@@ -32,8 +32,10 @@ CLIP_KEYS = (
     "transition",
     "audio",
     "speed_percent",
+    "overlays",
 )
-IMAGE_FORBIDDEN = ("in_ms", "out_ms", "audio", "speed_percent")
+IMAGE_FORBIDDEN = ("in_ms", "out_ms", "audio", "speed_percent", "overlays")
+OVERLAY_KEYS = ("image", "from_ms", "to_ms", "x", "y")
 TRANSITIONS = ("fade", "black")
 BLACK_EXPR = (
     "if(gt(P,0.5),A*(2*P-1)+if(PLANE,128,16)*(2-2*P),B*(1-2*P)+if(PLANE,128,16)*2*P)"
@@ -97,6 +99,32 @@ def _file_field(obj, path, key, base):
     return str(base / value)
 
 
+def _overlays(clip_raw, where, in_ms, out_ms, base):
+    """Validates a video clip's "overlays" list and returns the normalised overlays.
+
+    \\detail Absent gives []. Checks, first violation raised: the list type; then overlay by
+    overlay: object, unknown keys, image, from_ms, to_ms, x, y, then
+    in_ms <= from_ms < to_ms <= out_ms.
+    """
+    raw = clip_raw.get("overlays", [])
+    if not isinstance(raw, list):
+        raise EditError(f"{where}: overlays must be a list")
+    overlays = []
+    for j, item in enumerate(raw):
+        path = f"{where}.overlays[{j}]"
+        _object(item, path)
+        _check_keys(item, path, OVERLAY_KEYS)
+        image = _file_field(item, path, "image", base)
+        fields = {
+            key: _int_field(item, path, key, None, 0, "a non-negative integer")
+            for key in OVERLAY_KEYS[1:]
+        }
+        if not in_ms <= fields["from_ms"] < fields["to_ms"] <= out_ms:
+            raise EditError(f"{path}: needs in_ms <= from_ms < to_ms <= out_ms")
+        overlays.append({"image": image, **fields})
+    return overlays
+
+
 def _clip(clip_raw, where, k, previous, base):
     """Validates clips[k] and returns its normalised dict (the clip fields load_edit lists);
     `previous` holds the already normalised clips before it.
@@ -104,7 +132,7 @@ def _clip(clip_raw, where, k, previous, base):
     \\detail Checks, first violation raised: unknown keys; the kind (exactly one of file,
     image); the keys the kind forbids; the fields in the order file/image, in_ms, out_ms,
     duration_ms, xfade_ms, transition, audio, speed_percent; then out_ms > in_ms, a sped-up
-    length of at least 1 ms, the xfade rules and transition needing an xfade.
+    length of at least 1 ms, the xfade rules, transition needing an xfade, then the overlays.
     """
     _object(clip_raw, where)
     _check_keys(clip_raw, where, CLIP_KEYS)
@@ -150,6 +178,7 @@ def _clip(clip_raw, where, k, previous, base):
         raise EditError(f"{where}: xfade_ms must be below both clip lengths")
     if "transition" in clip_raw and xfade == 0:
         raise EditError(f"{where}: transition needs xfade_ms above 0")
+    overlays = [] if is_image else _overlays(clip_raw, where, in_ms, out_ms, base)
     return {
         "kind": "image" if is_image else "video",
         "file": file,
@@ -160,6 +189,7 @@ def _clip(clip_raw, where, k, previous, base):
         "transition": transition,
         "audio": audio and not is_image and speed == 100,
         "speed_percent": speed,
+        "overlays": overlays,
     }
 
 
@@ -181,14 +211,14 @@ def load_edit(path: pathlib.Path) -> dict:
     timeline length: out_ms - in_ms for a video clip at speed_percent 100, (out_ms - in_ms) *
     100 // speed_percent otherwise, duration_ms for an image clip), "xfade_ms", "transition",
     "audio" (False for an image clip and for speed_percent != 100, whatever the list says) and
-    "speed_percent" (100 for an image clip). A crossfade must be below both neighbouring clips'
+    "speed_percent" (100 for an image clip) and "overlays". A crossfade must be below both neighbouring clips'
     length_ms.
 
     Raises EditError(message) on the first violation, in document order (output, font, clips in
     order, titles in order, music). Within one clip the order is: unknown keys; the kind; the
     keys the kind forbids; the fields in the order file/image, in_ms, out_ms, duration_ms,
     xfade_ms, transition, audio, speed_percent; then out_ms > in_ms, the sped-up length, the
-    xfade rules and transition needing an xfade. Does not touch any file but `path`. Messages,
+    xfade rules, transition needing an xfade, then the overlays. Does not touch any file but `path`. Messages,
     where <where> is `output`, `clips[<k>]`, `titles[<k>]` or `music`, and <path> is the
     edit-list path as given (used for top-level violations):
     - `<path>: cannot read (<reason>)` for a missing or unreadable file;
@@ -220,6 +250,23 @@ def load_edit(path: pathlib.Path) -> dict:
       first;
     - `titles[<k>]: ends after the clip (<end> > <total>)` (ending exactly at the total is ok);
     - `titles[<k>]: fade_ms exceeds half the duration` (exactly half is ok).
+
+    A video clip may hold "overlays": a list (may be empty) of objects with exactly the keys
+    "image" (a non-empty string, a path relative to the edit list's directory), "from_ms",
+    "to_ms", "x" and "y" (each a non-negative integer); from_ms and to_ms are in the clip's
+    source clock, like in_ms and out_ms, and must satisfy in_ms <= from_ms < to_ms <= out_ms.
+    Each clip in the result has "overlays": a list of {"image": absolute path string,
+    "from_ms", "to_ms", "x", "y"} in list order ([] when absent and for every image clip).
+    Overlays are checked after the clip's other rules (after "transition needs xfade_ms above
+    0"), overlay by overlay, keys in the order image, from_ms, to_ms, x, y, then the window.
+    Messages (<where> = clips[<k>], <o> = clips[<k>].overlays[<j>]):
+    - `<where>: overlays is not allowed on an image clip` (in the order above, after
+      speed_percent);
+    - `<where>: overlays must be a list`;
+    - `<o>: must be an object`; `<o>: unknown key '<key>'`; `<o>: <key> is required`;
+    - `<o>: image must be a string` (also for an empty string); `<o>: <key> must be a
+      non-negative integer` (from_ms, to_ms, x, y; a bool or float is not an integer);
+    - `<o>: needs in_ms <= from_ms < to_ms <= out_ms`.
     """
     path = pathlib.Path(path)
     base = path.resolve().parent
@@ -417,6 +464,19 @@ def build_command(edit: dict, out_path: pathlib.Path, font: str) -> list[str]:
     from black over the second, so the darkest frame is mid-fade. amix appears only with music;
     the music fade-out starts at the total minus fade_out_ms, clamped at 0. The final labels are
     [vout] and [aout].
+
+    Overlays: after the music input and the per-clip audio inputs, one input per overlay, clips
+    in order and each clip's overlays in order: "-loop", "1", "-framerate", "<fps>", "-t",
+    "<clip length_ms / 1000 + 1, three decimals>", "-i", "<image>". A video clip with overlays
+    ends its chain (after format=yuv420p) in an intermediate label instead of [v<k>]; then per
+    overlay an overlay filter onto the previous label:
+    overlay=x=<x>:y=<y>:shortest=1:enable='gte(t,<a>)*lt(t,<b>)' with
+    a = (from_ms - in_ms) * 100 / speed_percent / 1000 and
+    b = (to_ms - in_ms) * 100 / speed_percent / 1000 seconds (three decimals); the last one is
+    followed by ,format=yuv420p and ends in [v<k>]. So an overlay shows exactly while the
+    clip's source time is in [from_ms, to_ms), and it fades with the clip in a join. A clip
+    dict without an "overlays" key has none. Clips without overlays give the same argv as
+    without the feature.
     """
     output = edit["output"]
     clips = edit["clips"]
@@ -435,6 +495,14 @@ def build_command(edit: dict, out_path: pathlib.Path, font: str) -> list[str]:
         if clip["audio"]:
             audio_input[k] = len(clips) + (music is not None) + len(audio_input)
             argv += ["-i", clip["file"]]
+    overlay_input = {}
+    next_input = len(clips) + (music is not None) + len(audio_input)
+    for k, clip in enumerate(clips):
+        for j, overlay in enumerate(clip.get("overlays", [])):
+            overlay_input[(k, j)] = next_input
+            next_input += 1
+            argv += ["-loop", "1", "-framerate", str(fps)]
+            argv += ["-t", _seconds(clip["length_ms"] + 1000), "-i", overlay["image"]]
 
     chains = []
     frame = (
@@ -444,16 +512,30 @@ def build_command(edit: dict, out_path: pathlib.Path, font: str) -> list[str]:
     for k, clip in enumerate(clips):
         start, end = _seconds(clip["in_ms"]), _seconds(clip["out_ms"])
         length = _seconds(clip["length_ms"])
+        overlays = clip.get("overlays", [])
+        out = f"vb{k}" if overlays else f"v{k}"
         if clip["kind"] == "image":
-            chains.append(f"[{k}:v]{frame},trim=duration={length}[v{k}]")
+            chains.append(f"[{k}:v]{frame},trim=duration={length}[{out}]")
         elif clip["speed_percent"] != 100:
             chains.append(
                 f"[{k}:v]trim=start={start}:end={end},"
                 f"setpts=(PTS-STARTPTS)*100/{clip['speed_percent']},"
-                f"trim=duration={length},{frame}[v{k}]"
+                f"trim=duration={length},{frame}[{out}]"
             )
         else:
-            chains.append(f"[{k}:v]trim=start={start}:end={end},setpts=PTS-STARTPTS,{frame}[v{k}]")
+            chains.append(f"[{k}:v]trim=start={start}:end={end},setpts=PTS-STARTPTS,{frame}[{out}]")
+        for j, overlay in enumerate(overlays):
+            speed = clip["speed_percent"]
+            a = _seconds((overlay["from_ms"] - clip["in_ms"]) * 100 / speed)
+            b = _seconds((overlay["to_ms"] - clip["in_ms"]) * 100 / speed)
+            last = j == len(overlays) - 1
+            target = f"v{k}" if last else f"vo{k}_{j}"
+            tail = ",format=yuv420p" if last else ""
+            chains.append(
+                f"[{out}][{overlay_input[(k, j)]}:v]overlay=x={overlay['x']}:y={overlay['y']}:"
+                f"shortest=1:enable='gte(t,{a})*lt(t,{b})'{tail}[{target}]"
+            )
+            out = target
         if clip["audio"]:
             chains.append(
                 f"[{audio_input[k]}:a]atrim=start={start}:end={end},"
@@ -555,6 +637,7 @@ def _run(argv):
     inputs = [c["file"] for c in edit["clips"]]
     if edit["music"] is not None:
         inputs.append(edit["music"]["file"])
+    inputs += [o["image"] for c in edit["clips"] for o in c.get("overlays", [])]
     for file in inputs:
         if not pathlib.Path(file).is_file():
             raise EditError(f"missing file '{file}'")
@@ -580,7 +663,7 @@ def main(argv: list[str]) -> int:
     input). Wrong argument count prints usage to stderr and returns 2.
 
     \\detail A bad, missing or unreadable edit list (messages of load_edit), a missing input file
-    (`missing file '<path>'`, for a clip's video or image file or the music file), an
+    (`missing file '<path>'`, for a clip's video or image file, the music file or an overlay image), an
     unresolvable font (`no font found; set "font"`) or an output or
     font path containing ' or : (`<label> path must not contain ' or ': <value>`, <label> being
     `output` or `font`; checked also on the path fc-match returns) prints "edit: <message>" to
