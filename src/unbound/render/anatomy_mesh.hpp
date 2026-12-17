@@ -6,6 +6,7 @@
 
 #include "src/unbound/animation/hand_pose.hpp"
 #include "src/unbound/render/entity_vertex.hpp"
+#include "unbound/common/gender.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 
 // The high-detail suit's base meshes: the anatomy undersuit of every part with `hasAnatomy`
@@ -44,6 +45,34 @@ inline constexpr std::size_t k_undersuit_suit_triangle_max = 60000;
 /// \pre as `undersuitCellMm`.
 /// \todo ISSUE 26-09-28-06 Give visor and undersuit colours their own roles
 [[nodiscard]] EntityMeshData buildUndersuitPartMesh(suit::SuitType suit, std::size_t part_index);
+
+/// \brief The female undersuit's triangle budget: a female suit's undersuit meshes
+///   (`buildUndersuitPartMesh(suit, Gender::k_female, i)` over every part with `hasAnatomy`)
+///   together have at most this many triangles, on every suit.
+inline constexpr std::size_t k_female_undersuit_suit_triangle_max = 90000;
+
+/// \brief `mannequinCellMm(anatomyHost(suit, gender, part_index))`. `Gender::k_male` equals
+///   `undersuitCellMm(suit, part_index)`. Pure.
+/// \pre `suit` valid; `gender` declared; `hasAnatomy(genderCoreBody(suit,
+/// gender)[part_index].kind)`.
+[[nodiscard]] double undersuitCellMm(suit::SuitType suit, Gender gender, std::size_t part_index);
+
+/// \brief Part `part_index`'s undersuit for `gender`, in the frame and with the guarantees of
+///   `buildUndersuitPartMesh(suit, part_index)` (closed, non-empty, deterministic, every vertex
+///   within one cell of the meshed solid's surface, every vertex `k_undersuit`), over
+///   `undersuitOutsideMm(suit, gender, part_index, ·)` and the bounds of `genderBody(suit,
+///   gender)[part_index]` grown by two cells, cell `undersuitCellMm(suit, gender, part_index)`.
+///   `Gender::k_male`: exactly `buildUndersuitPartMesh(suit, part_index)`. `Gender::k_female`:
+///   the yoke as the male rule (the male neck form `neckFormOutsideMm` joined by
+///   `k_neck_fillet_blend_mm`, bounds joined with `neckFormBounds`); the pelvis `smin(host,
+///   femaleSeatJoinOutsideMm(suit, ·), k_female_seat_blend_mm)` over the bounds joined with
+///   `femaleSeatJoinBounds(suit)` (render/female_form.hpp); the chest `smin(host,
+///   eggFormOutsideMm(bustForm(suit), ·), bustBlendMm(suit))` over the bounds joined with
+///   `bustBounds(suit)`; every other part the plain host. `smin(f, g, k) = min(f, g) - max(k -
+///   |f - g|, 0)² / (4 k)`.
+/// \pre as `undersuitCellMm(suit, gender, part_index)`.
+[[nodiscard]] EntityMeshData buildUndersuitPartMesh(suit::SuitType suit, Gender gender,
+                                                    std::size_t part_index);
 
 /// \brief The helmet shell in the head bone's rest frame (local `(x, y, z) = (right, up, forward)`
 ///   minus `suitSkeleton(suit).joint[k_head]`): surface nets of `helmetShellOutsideMm` over the

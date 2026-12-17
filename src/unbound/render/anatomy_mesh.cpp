@@ -8,16 +8,19 @@
 #include <cstdint>
 #include <span>
 
+#include "src/unbound/render/female_form.hpp"
 #include "src/unbound/render/mannequin_mesh.hpp"
 #include "src/unbound/render/neck_form.hpp"
 #include "src/unbound/render/seat_form.hpp"
 #include "src/unbound/render/surface_nets.hpp"
 #include "unbound/common/enum.hpp"
+#include "unbound/common/gender.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/anatomy.hpp"
 #include "unbound/modelling/suit/armor.hpp"
 #include "unbound/modelling/suit/body.hpp"
+#include "unbound/modelling/suit/female_body.hpp"
 #include "unbound/modelling/suit/hand.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
@@ -99,47 +102,72 @@ Point boneJointOf(suit::SuitType suit, BodyPart const& part) {
         suitSkeleton(suit).joint[toUnderlying(bodyPartBones(part.kind, part.side).bone)]);
 }
 
-}  // namespace
-
-double undersuitCellMm(suit::SuitType suit, std::size_t part_index) {
-    return mannequinCellMm(anatomyHost(suit, part_index));
+/// \brief The smooth minimum `min(x, y) - max(k - |x - y|, 0)^2 / (4k)`.
+/// \pre `k > 0`.
+double smoothMin(double x, double y, double k) {
+    double const h = std::max(k - std::fabs(x - y), 0.0);
+    return std::min(x, y) - (h * h / (4.0 * k));
 }
 
-EntityMeshData buildUndersuitPartMesh(suit::SuitType suit, std::size_t part_index) {
-    BodyPart const& drawn = suitBody(suit)[part_index];
+/// \brief `bounds` joined with `extra`.
+template <typename Box>
+void joinBounds(Bounds& bounds, Box const& extra) {
+    for (std::size_t axis = 0; axis < 3; ++axis) {
+        bounds.low[axis] = std::min(bounds.low[axis], extra.low[axis]);
+        bounds.high[axis] = std::max(bounds.high[axis], extra.high[axis]);
+    }
+}
+
+}  // namespace
+
+double undersuitCellMm(suit::SuitType suit, Gender gender, std::size_t part_index) {
+    return mannequinCellMm(anatomyHost(suit, gender, part_index));
+}
+
+double undersuitCellMm(suit::SuitType suit, std::size_t part_index) {
+    return undersuitCellMm(suit, Gender::k_male, part_index);
+}
+
+EntityMeshData buildUndersuitPartMesh(suit::SuitType suit, Gender gender, std::size_t part_index) {
+    BodyPart const& drawn = genderBody(suit, gender)[part_index];
     Point const joint = boneJointOf(suit, drawn);
-    double const cell = undersuitCellMm(suit, part_index);
+    double const cell = undersuitCellMm(suit, gender, part_index);
+    bool const female = gender == Gender::k_female;
     bool const seated = drawn.kind == BodyPartKind::k_pelvis;
     bool const filleted = drawn.kind == BodyPartKind::k_yoke;
+    bool const bust = female && drawn.kind == BodyPartKind::k_chest;
+    EggForm const breast = bust ? bustForm(suit) : EggForm{};
+    double const bust_blend = bust ? bustBlendMm(suit) : 0.0;
     auto const outside = [&](std::array<double, 3> const& local) {
         Point const p{local[0] + joint[0], local[2] + joint[1], local[1] + joint[2]};
-        double const plain = undersuitOutsideMm(suit, part_index, p[0], p[1], p[2]);
+        double const plain = undersuitOutsideMm(suit, gender, part_index, p[0], p[1], p[2]);
         if (filleted) {
-            double const form = neckFormOutsideMm(suit, p[0], p[1], p[2]);
-            double const h = std::max(k_neck_fillet_blend_mm - std::fabs(plain - form), 0.0);
-            return std::min(plain, form) - (h * h / (4.0 * k_neck_fillet_blend_mm));
+            return smoothMin(plain, neckFormOutsideMm(suit, p[0], p[1], p[2]),
+                             k_neck_fillet_blend_mm);
         }
+        if (bust) return smoothMin(plain, eggFormOutsideMm(breast, p[0], p[1], p[2]), bust_blend);
         if (!seated) return plain;
-        double const seat = seatJoinOutsideMm(suit, p[0], p[1], p[2]);
-        double const h = std::max(k_seat_blend_mm - std::fabs(plain - seat), 0.0);
-        return std::min(plain, seat) - (h * h / (4.0 * k_seat_blend_mm));
+        if (female) {
+            return smoothMin(plain, femaleSeatJoinOutsideMm(suit, p[0], p[1], p[2]),
+                             k_female_seat_blend_mm);
+        }
+        return smoothMin(plain, seatJoinOutsideMm(suit, p[0], p[1], p[2]), k_seat_blend_mm);
     };
     Bounds bounds = boundsOf(drawn);
     if (seated) {
-        SeatBounds const seat = seatJoinBounds(suit);
-        for (std::size_t axis = 0; axis < 3; ++axis) {
-            bounds.low[axis] = std::min(bounds.low[axis], seat.low[axis]);
-            bounds.high[axis] = std::max(bounds.high[axis], seat.high[axis]);
+        if (female) {
+            joinBounds(bounds, femaleSeatJoinBounds(suit));
+        } else {
+            joinBounds(bounds, seatJoinBounds(suit));
         }
     }
-    if (filleted) {
-        NeckFormBounds const form = neckFormBounds(suit);
-        for (std::size_t axis = 0; axis < 3; ++axis) {
-            bounds.low[axis] = std::min(bounds.low[axis], form.low[axis]);
-            bounds.high[axis] = std::max(bounds.high[axis], form.high[axis]);
-        }
-    }
+    if (bust) joinBounds(bounds, bustBounds(suit));
+    if (filleted) joinBounds(bounds, neckFormBounds(suit));
     return buildSurfaceNets(outside, gridAround(bounds, joint, cell), MeshTone::k_undersuit);
+}
+
+EntityMeshData buildUndersuitPartMesh(suit::SuitType suit, std::size_t part_index) {
+    return buildUndersuitPartMesh(suit, Gender::k_male, part_index);
 }
 
 EntityMeshData buildHelmetShellMesh(suit::SuitType suit) {
