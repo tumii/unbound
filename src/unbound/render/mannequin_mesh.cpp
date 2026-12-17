@@ -107,6 +107,7 @@ EntityMeshData meshSolid(std::function<double(double, double, double)> const& ou
     return buildSurfaceNets(local_outside, grid, tone);
 }
 
+// ISSUE 26-12-17-12 Mannequin copies the female seat helpers
 /// \brief The smooth minimum `min(x, y) - max(k - |x - y|, 0)^2 / (4k)`.
 /// \pre `k > 0`.
 double smoothMin(double x, double y, double k) {

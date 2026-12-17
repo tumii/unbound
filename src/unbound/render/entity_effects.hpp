@@ -1537,6 +1537,7 @@ void addFirstPersonBody(unbound::render3d::EntityRenderer& entity_renderer,
 ///   `addTranslucentRigidMesh` at `k_core_dome_alpha * alpha`, same palette, glow times
 ///   `k_core_dome_glow_share`, pattern `k_milk_shell`. A piece with `part_index >=
 ///   k_body_part_max` draws nothing.
+/// \todo ISSUE 26-12-17-13 addDebris draws are not observable in tests
 void addDebris(unbound::render3d::EntityRenderer& entity_renderer,
                std::span<DebrisPiece const> pieces, std::int64_t pose_ns, SuitModel model,
                std::span<SuitMeshTable const, k_faction_count> tables,
