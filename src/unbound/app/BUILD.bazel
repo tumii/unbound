@@ -2893,3 +2893,29 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# Smoke: a female ego's Shazbot in local play renders from the shipped female DEEP voice bank.
+cc_test(
+    name = "female_voice_smoke_test",
+    srcs = ["female_voice_smoke_test.cc"],
+    data = ["//sounds:voice_samples"],
+    deps = [
+        ":voice_samples",
+        "//src/unbound/audio:sound",
+        "//src/unbound/audio:sound_types",
+        "//src/unbound/config",
+        "//src/unbound/render:api",
+        "//src/unbound/render:faction_style",
+        "//src/unbound/server:game_server",
+        "//src/unbound/session:local_voice",
+        "//src/unbound/session:session_agent",
+        "//src/unbound/session:voice_feed",
+        "//src/unbound/shell:session_datums",
+        "//unbound/common:gender",
+        "//unbound/game:voice_line",
+        "//unbound/state:agent_identity",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
