@@ -190,8 +190,9 @@ struct CameraTrackShot {
 
 /// \brief The interactive preview's per-session track state.
 struct CameraTrackState {
-    bool released = false;                ///< a spectator, speed or fly key handed control back
-    std::optional<int> last_speed_sent;   ///< the track's last k_set_speed not yet seen applied
+    bool released = false;               ///< a spectator, speed or fly key handed control back
+    std::optional<int> last_speed_sent;  ///< the track's last k_set_speed not yet seen applied
+    /// \todo ISSUE 26-12-17-08 close_summary track key: unstated limits and no shell test
     std::size_t closed_summary_keys = 0;  ///< how many of the track's close_summary keys have
                                           ///< already closed the summary screen
 };
