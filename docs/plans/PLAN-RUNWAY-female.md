@@ -53,7 +53,7 @@ The series runs on branch `feature/female`; it merges into `main` when the serie
 
 1. FB-2a voice packs: done on `feature/female` (`sounds/voice/standin_{deep,core,merc}_female/`, `generate_standin.py --gender`).
 2. FB-2b: done on `feature/female`: six voice banks (faction × gender); every callout picks its speaker's gender from the roster on the live, host, client and replay paths.
-3. FB-2c `PLAN-female-voice-keys.md` (ready, Pair low; after FB-2b): keys `voice_pack_{deep,core,merc}_female`.
+3. FB-2c: done on `feature/female`: keys `voice_pack_{deep,core,merc}_female`.
 
 FB-2 may run beside FB-3 (disjoint files).
 

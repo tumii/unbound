@@ -1387,6 +1387,13 @@ Settings: 3D, 1280x720, default input bindings unless a step rebinds; `./play --
   5. Listen host `./play --host` (ctf, team DEEP, `player_gender = female`) and `./play --connect 127.0.0.1` (team CORE, `player_gender = male`). From each side say a Global line: on both machines the host's line is the American female voice and the joiner's the British male voice.
   6. In local play as female on team DEEP: `/record start`, say two voice lines, `/record stop`, quit, then `./play --replay replays/<file>`: the lines play in the American female voice.
   - Wrong: a male voice for a female player or the reverse; a line in the listener's faction or gender; a silent line or a `[sound] voice line '...': missing` console line.
+- P-VGS-19 Classic T2 female voice (`./play` from the repo root; local play on a CTF map; a Tribes 2 install or its `GameData/base`):
+  1. `python3 tools/voice/import_t2_voices.py generated/t2/x/vl2 --set Fem1` (or your own `GameData/base`); it reports the lines written and the pack directory `sounds/voice/t2_fem1/`.
+  2. In the sound tab set `voice_pack_core_female = t2_fem1` (the row shows "(restart)") and restart. The console shows `[sound] voice pack 't2_fem1': <n> of <total> lines, the rest from 'standin_core_female'`.
+  3. With `player_gender = female` on team CORE, play the Vicinity, Flag, Taunt and Compliment lines.
+     - Correct: the classic Tribes 2 female voice, clean, about as loud as the stand-in; lines without a T2 clip (e.g. "Roaming") are the British female stand-in.
+     - Wrong: the male T2 voice, the male stand-in, noise, silence, chipmunk or slow speech.
+  4. Switch `player_gender = male` (live): the lines are the British male stand-in (or `voice_pack_core`'s pack).
 - P-VGS-14 Voice clarity (`./play`, local play on any CTF map, default sound settings, wired headphones, `voice_line_sound_percent = 100`):
   1. Play "Shazbot!", "Cover me!", "Defend our flag!", "Spot the enemy flag capper!" from the voice menu, each twice.
   - Correct: the s-, sh- and t-sounds are crisp, with no buzz or metallic hiss riding on them; the voice sounds like a clean recording at its bandwidth.
