@@ -309,6 +309,31 @@ TEST(VoicePacksOfTest, ADefaultConfigGivesTheStandinPacks) {
     }
 }
 
+TEST(VoicePacksOfTest, HasOneEntryPerBankAndTheFemaleBanksIgnoreTheConfig) {
+    GameConfig config;
+    config.voice_pack_merc = "m";
+    config.voice_pack_core = "c";
+    config.voice_pack_deep = "d";
+    auto const packs = voicePacksOf(config);
+    ASSERT_EQ(packs.size(), 6U);
+    EXPECT_EQ(packs[0], "m");
+    EXPECT_EQ(packs[1], "c");
+    EXPECT_EQ(packs[2], "d");
+    EXPECT_EQ(packs[3], "standin_merc_female");
+    EXPECT_EQ(packs[4], "standin_core_female");
+    EXPECT_EQ(packs[5], "standin_deep_female");
+}
+
+TEST(StandinVoicePacksTest, NamesOnePackPerBankInBankOrder) {
+    ASSERT_EQ(k_standin_voice_packs.size(), 6U);
+    EXPECT_EQ(k_standin_voice_packs[0], "standin_merc");
+    EXPECT_EQ(k_standin_voice_packs[1], "standin_core");
+    EXPECT_EQ(k_standin_voice_packs[2], "standin_deep");
+    EXPECT_EQ(k_standin_voice_packs[3], "standin_merc_female");
+    EXPECT_EQ(k_standin_voice_packs[4], "standin_core_female");
+    EXPECT_EQ(k_standin_voice_packs[5], "standin_deep_female");
+}
+
 // -- loadVoiceBanks --------------------------------------------------
 
 // Each bank's stand-in clips have a length of their own, distinct from k_pack_len and from each
@@ -396,6 +421,20 @@ TEST(LoadVoiceBanksTest, TheShippedStandinsFillEveryLineOfEveryBank) {
             EXPECT_FALSE(banks[b][i]->samples.empty()) << b << " " << i;
         }
     }
+}
+
+TEST(LoadVoiceBanksTest, TheShippedDefaultBanksVoiceMaleAndFemaleDeepDifferently) {
+    VoiceBanks const banks =
+        loadVoiceBanks({fs::current_path().string()}, voicePacksOf(GameConfig{}));
+    for (std::size_t b = 0; b < k_voice_bank_count; ++b) {
+        for (std::size_t i = 0; i < k_lines; ++i) {
+            if (sampleFile(i).empty()) continue;
+            EXPECT_TRUE(banks[b][i].has_value()) << b << " " << i;
+        }
+    }
+    ASSERT_TRUE(banks[2][k_shazbot].has_value());
+    ASSERT_TRUE(banks[5][k_shazbot].has_value());
+    EXPECT_NE(banks[2][k_shazbot]->samples, banks[5][k_shazbot]->samples);
 }
 
 }  // namespace
