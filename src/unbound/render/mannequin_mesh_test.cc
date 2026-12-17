@@ -23,11 +23,14 @@
 #include <vector>
 
 #include "src/unbound/render/entity_vertex.hpp"
+#include "src/unbound/render/female_form.hpp"
 #include "unbound/common/enum.hpp"
+#include "unbound/common/gender.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/body_solid.hpp"
+#include "unbound/modelling/suit/female_body.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 
@@ -454,6 +457,271 @@ TEST(BuildMannequinMeshesTest, EverySuitStaysWithinTheTriangleBudget) {
         for (EntityMeshData const& m : buildMannequinMeshes(suit))
             triangles += m.indices.size() / 3;
         EXPECT_LE(triangles, k_mannequin_suit_triangle_max) << suit::name(suit);
+        EXPECT_GT(triangles, 0u) << suit::name(suit);
+    }
+}
+
+// --- buildMannequinMeshes(suit, gender) ---
+
+using MannequinMeshes = std::array<EntityMeshData, k_body_part_max>;
+
+// The female mannequin of each suit, built once (surface nets are slow).
+MannequinMeshes const& femaleMeshes(suit::SuitType suit) {
+    static std::array<MannequinMeshes, 3> const k_built = [] {
+        std::array<MannequinMeshes, 3> built;
+        for (std::size_t i = 0; i < k_suits.size(); ++i) {
+            built[i] = buildMannequinMeshes(k_suits[i], Gender::k_female);
+        }
+        return built;
+    }();
+    return k_built[static_cast<std::size_t>(suit)];
+}
+
+MannequinMeshes const& maleMeshes(suit::SuitType suit) {
+    static std::array<MannequinMeshes, 3> const k_built = [] {
+        std::array<MannequinMeshes, 3> built;
+        for (std::size_t i = 0; i < k_suits.size(); ++i)
+            built[i] = buildMannequinMeshes(k_suits[i]);
+        return built;
+    }();
+    return k_built[static_cast<std::size_t>(suit)];
+}
+
+std::size_t indexOfKind(std::span<BodyPart const> body, BodyPartKind kind, BodySide side) {
+    for (std::size_t i = 0; i < body.size(); ++i) {
+        if (body[i].kind == kind && body[i].side == side) return i;
+    }
+    return body.size();
+}
+
+// `smin` as render/female_form.hpp states it.
+double smin(double f, double g, double k) {
+    double const h = std::max(k - std::abs(f - g), 0.0);
+    return std::min(f, g) - (h * h / (4.0 * k));
+}
+
+// An egg grown by `g`: every semi-axis and `radius_down` plus `g`.
+EggForm grown(EggForm e, double g) {
+    for (double& r : e.radii) r += g;
+    e.radius_down += g;
+    return e;
+}
+
+// One cheek's egg value with `x` in place of `|right|` (eggFormOutsideMm's rule).
+double cheekOutsideMm(EggForm const& e, double x, double forward, double up) {
+    double const qx = (x - e.center[0]) / e.radii[0];
+    double const qy = (forward - e.center[1]) / e.radii[1];
+    double const qz = (up - e.center[2]) / (up >= e.center[2] ? e.radii[2] : e.radius_down);
+    double const m = std::min({e.radii[0], e.radii[1], e.radii[2], e.radius_down});
+    return (std::sqrt((qx * qx) + (qy * qy) + (qz * qz)) - 1.0) * m;
+}
+
+double drawnGrowthMm(suit::SuitType suit) {
+    return mmOf(
+        drawnInflation(BodyPartKind::k_chest, genderProportions(suit, Gender::k_female).inflation));
+}
+
+// The documented solid of the female chest at body point `p`.
+double femaleChestOutsideMm(suit::SuitType suit, BodyPart const& chest, V p) {
+    EggForm const bust = grown(bustForm(suit), drawnGrowthMm(suit));
+    return smin(outsideAt(chest, p), eggFormOutsideMm(bust, p.r, p.f, p.u), bustBlendMm(suit));
+}
+
+// The documented solid of the female pelvis at body point `p`.
+double femalePelvisOutsideMm(suit::SuitType suit, BodyPart const& pelvis, V p) {
+    double const g = drawnGrowthMm(suit);
+    EggForm glute = grown(femaleGluteForm(suit), g);
+    glute.center[1] += g;
+    EggForm const flare = grown(hipFlareForm(suit), g);
+    double const cheeks = smin(cheekOutsideMm(glute, p.r, p.f, p.u),
+                               cheekOutsideMm(glute, -p.r, p.f, p.u), k_glute_midline_blend_mm);
+    double const seat = smin(cheeks, eggFormOutsideMm(flare, p.r, p.f, p.u), k_flare_blend_mm);
+    return smin(outsideAt(pelvis, p), seat, k_female_seat_blend_mm);
+}
+
+// The documented solid of the female part `part` (index `i`) at body point `p`.
+double femaleSolidAt(suit::SuitType suit, BodyPart const& part, V p) {
+    if (part.kind == BodyPartKind::k_chest) return femaleChestOutsideMm(suit, part, p);
+    if (part.kind == BodyPartKind::k_pelvis) return femalePelvisOutsideMm(suit, part, p);
+    return outsideAt(part, p);
+}
+
+TEST(BuildMannequinMeshesGenderTest, TheMaleBodyIsTheOneArgumentMannequin) {
+    for (suit::SuitType const suit : k_suits) {
+        MannequinMeshes const male = buildMannequinMeshes(suit, Gender::k_male);
+        MannequinMeshes const& plain = maleMeshes(suit);
+        for (std::size_t i = 0; i < male.size(); ++i) {
+            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " part " << i);
+            expectSameMesh(plain[i], male[i]);
+        }
+    }
+}
+
+TEST(BuildMannequinMeshesGenderTest, EveryFemaleMeshIsClosedOutwardWoundAndNonEmpty) {
+    for (suit::SuitType const suit : k_suits) {
+        MannequinMeshes const& meshes = femaleMeshes(suit);
+        ASSERT_EQ(meshes.size(), genderBody(suit, Gender::k_female).size());
+        for (std::size_t i = 0; i < meshes.size(); ++i) {
+            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " part " << i);
+            EntityMeshData const& m = meshes[i];
+            ASSERT_FALSE(m.vertices.empty());
+            ASSERT_FALSE(m.indices.empty());
+            ASSERT_EQ(m.indices.size() % 3, 0u);
+            for (std::uint32_t const v : m.indices) ASSERT_LT(v, m.vertices.size());
+            expectClosed(m);
+            EXPECT_GT(signedVolume6(m), 0.0);
+        }
+    }
+}
+
+TEST(BuildMannequinMeshesGenderTest, TheFemaleMannequinIsDeterministic) {
+    for (suit::SuitType const suit : k_suits) {
+        MannequinMeshes const again = buildMannequinMeshes(suit, Gender::k_female);
+        for (std::size_t i = 0; i < again.size(); ++i) {
+            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " part " << i);
+            expectSameMesh(femaleMeshes(suit)[i], again[i]);
+        }
+    }
+}
+
+TEST(BuildMannequinMeshesGenderTest, EveryFemaleVertexHasItsKindsTone) {
+    for (suit::SuitType const suit : k_suits) {
+        std::span<BodyPart const> const body = genderBody(suit, Gender::k_female);
+        MannequinMeshes const& meshes = femaleMeshes(suit);
+        for (std::size_t i = 0; i < meshes.size(); ++i) {
+            auto const tone = static_cast<std::uint32_t>(mannequinTone(body[i].kind));
+            for (EntityVertex const& v : meshes[i].vertices) {
+                ASSERT_EQ(v.tone, tone) << suit::name(suit) << " part " << i;
+            }
+        }
+    }
+}
+
+TEST(BuildMannequinMeshesGenderTest, EveryFemaleVertexLiesWithinOneCellOfItsDocumentedSolid) {
+    for (suit::SuitType const suit : k_suits) {
+        std::span<BodyPart const> const body = genderBody(suit, Gender::k_female);
+        MannequinMeshes const& meshes = femaleMeshes(suit);
+        for (std::size_t i = 0; i < meshes.size(); ++i) {
+            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " part " << i);
+            FrameOffsetMm const joint = jointOf(suit, body[i]);
+            double worst = 0.0;
+            for (EntityVertex const& v : meshes[i].vertices) {
+                worst =
+                    std::max(worst, std::abs(femaleSolidAt(suit, body[i], bodyPointOf(v, joint))));
+            }
+            EXPECT_LE(worst, cellOf(body[i]));
+        }
+    }
+}
+
+// The extreme body-frame `forward` of the vertices of `meshes[i]` (largest when `front`).
+double extremeForward(MannequinMeshes const& meshes, std::span<BodyPart const> body,
+                      suit::SuitType suit, std::size_t i, bool front) {
+    double best =
+        front ? -std::numeric_limits<double>::infinity() : std::numeric_limits<double>::infinity();
+    FrameOffsetMm const joint = jointOf(suit, body[i]);
+    for (EntityVertex const& v : meshes[i].vertices) {
+        double const f = bodyPointOf(v, joint).f;
+        best = front ? std::max(best, f) : std::min(best, f);
+    }
+    return best;
+}
+
+TEST(BuildMannequinMeshesGenderTest, TheBustStandsInFrontOfTheMaleChest) {
+    for (suit::SuitType const suit : k_suits) {
+        std::span<BodyPart const> const female = genderBody(suit, Gender::k_female);
+        std::size_t const chest = indexOfKind(female, BodyPartKind::k_chest, BodySide::k_center);
+        ASSERT_LT(chest, female.size());
+        EXPECT_GT(extremeForward(femaleMeshes(suit), female, suit, chest, true),
+                  extremeForward(maleMeshes(suit), suitBody(suit), suit, chest, true))
+            << suit::name(suit);
+    }
+}
+
+TEST(BuildMannequinMeshesGenderTest, TheGlutesStandBehindTheMalePelvis) {
+    for (suit::SuitType const suit : k_suits) {
+        std::span<BodyPart const> const female = genderBody(suit, Gender::k_female);
+        std::size_t const pelvis = indexOfKind(female, BodyPartKind::k_pelvis, BodySide::k_center);
+        ASSERT_LT(pelvis, female.size());
+        EXPECT_LT(extremeForward(femaleMeshes(suit), female, suit, pelvis, false),
+                  extremeForward(maleMeshes(suit), suitBody(suit), suit, pelvis, false))
+            << suit::name(suit);
+    }
+}
+
+TEST(BuildMannequinMeshesGenderTest, NoFemalePelvisVertexLiesBehindThePacksRearFace) {
+    for (suit::SuitType const suit : k_suits) {
+        std::span<BodyPart const> const female = genderBody(suit, Gender::k_female);
+        std::span<BodyPart const> const core = genderCoreBody(suit, Gender::k_female);
+        std::size_t const pelvis = indexOfKind(female, BodyPartKind::k_pelvis, BodySide::k_center);
+        std::size_t const pack = indexOfKind(core, BodyPartKind::k_backpack, BodySide::k_center);
+        ASSERT_LT(pelvis, female.size());
+        ASSERT_LT(pack, core.size());
+        double const rear_face = mmOf(core[pack].a.forward) - mmOf(core[pack].half_extents.forward);
+        EXPECT_GE(extremeForward(femaleMeshes(suit), female, suit, pelvis, false),
+                  rear_face - cellOf(female[pelvis]))
+            << suit::name(suit);
+    }
+}
+
+// The largest distance of a mesh vertex (body frame) from the segment `a`-`b` of `part`.
+double radialExtentMm(EntityMeshData const& m, BodyPart const& part, FrameOffsetMm joint) {
+    V const a{mmOf(part.a.right), mmOf(part.a.forward), mmOf(part.a.up)};
+    V const b{mmOf(part.b.right), mmOf(part.b.forward), mmOf(part.b.up)};
+    V const ab{b.r - a.r, b.f - a.f, b.u - a.u};
+    double const ab2 = (ab.r * ab.r) + (ab.f * ab.f) + (ab.u * ab.u);
+    double worst = 0.0;
+    for (EntityVertex const& v : m.vertices) {
+        V const p = bodyPointOf(v, joint);
+        V const ap{p.r - a.r, p.f - a.f, p.u - a.u};
+        double const t =
+            ab2 > 0.0 ? std::clamp(((ap.r * ab.r) + (ap.f * ab.f) + (ap.u * ab.u)) / ab2, 0.0, 1.0)
+                      : 0.0;
+        V const d{ap.r - (t * ab.r), ap.f - (t * ab.f), ap.u - (t * ab.u)};
+        worst = std::max(worst, std::sqrt((d.r * d.r) + (d.f * d.f) + (d.u * d.u)));
+    }
+    return worst;
+}
+
+TEST(BuildMannequinMeshesGenderTest, TheFemaleArmsAndShinsAreThinner) {
+    for (suit::SuitType const suit : k_suits) {
+        std::span<BodyPart const> const female = genderBody(suit, Gender::k_female);
+        std::span<BodyPart const> const male = suitBody(suit);
+        for (BodyPartKind const kind :
+             {BodyPartKind::k_upper_arm, BodyPartKind::k_forearm, BodyPartKind::k_shin}) {
+            for (BodySide const side : {BodySide::k_left, BodySide::k_right}) {
+                std::size_t const i = indexOfKind(female, kind, side);
+                ASSERT_LT(i, female.size());
+                SCOPED_TRACE(::testing::Message() << suit::name(suit) << " part " << i);
+                EXPECT_LT(
+                    radialExtentMm(femaleMeshes(suit)[i], female[i], jointOf(suit, female[i])),
+                    radialExtentMm(maleMeshes(suit)[i], male[i], jointOf(suit, male[i])));
+            }
+        }
+    }
+}
+
+TEST(BuildMannequinMeshesGenderTest, ThePartsTheFemaleBodySharesGiveTheMaleMeshes) {
+    for (suit::SuitType const suit : k_suits) {
+        std::span<BodyPart const> const female = genderBody(suit, Gender::k_female);
+        for (std::size_t i = 0; i < female.size(); ++i) {
+            BodyPartKind const kind = female[i].kind;
+            if (kind != BodyPartKind::k_head && kind != BodyPartKind::k_jaw &&
+                kind != BodyPartKind::k_backpack && kind != BodyPartKind::k_hand &&
+                kind != BodyPartKind::k_foot) {
+                continue;
+            }
+            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " part " << i);
+            expectSameMesh(maleMeshes(suit)[i], femaleMeshes(suit)[i]);
+        }
+    }
+}
+
+TEST(BuildMannequinMeshesGenderTest, EverySuitsFemaleMannequinStaysWithinItsTriangleBudget) {
+    for (suit::SuitType const suit : k_suits) {
+        std::size_t triangles = 0;
+        for (EntityMeshData const& m : femaleMeshes(suit)) triangles += m.indices.size() / 3;
+        EXPECT_LE(triangles, k_female_mannequin_suit_triangle_max) << suit::name(suit);
         EXPECT_GT(triangles, 0u) << suit::name(suit);
     }
 }

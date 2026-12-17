@@ -4146,10 +4146,13 @@ cc_test(
     srcs = ["mannequin_mesh_test.cc"],
     deps = [
         ":entity_vertex",
+        ":female_form",
         ":mannequin_mesh",
         "//unbound/common:enum",
+        "//unbound/common:gender",
         "//unbound/common:suit",
         "//unbound/modelling:body_solid",
+        "//unbound/modelling:female_body",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
         "@googletest//:gtest",
