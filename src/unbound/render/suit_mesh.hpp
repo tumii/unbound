@@ -952,7 +952,10 @@ void bakeSkinRingFrom(EntityMeshData& mesh, MeshAxis along, std::span<EntityVert
 ///   covered (`scaleMailCovers`), the mail tone, the skin ring, the skin chains (neck to pelvis,
 ///   thigh to shin) and the plane mapping (torso and upper arm, the anvil box on the chest) as
 ///   `buildSuitMeshes` does them, on the parts of `genderCoreBody(suit, gender)`; then each left
-///   part is the mirrored right (`mirroredPart`). Grown: the male core skin as `buildSuitMeshes`
+///   part is the mirrored right, exactly: the same vertices in the same order with `position[0]`
+///   and `normal[0]` negated, `skin_ring[1]` negated and the mail axis `k_pos_x`/`k_neg_x` swapped
+///   on mail-toned vertices, every other field equal, and the same indices with each triangle's
+///   second and third index swapped. Grown: the male core skin as `buildSuitMeshes`
 ///   builds it, for either gender. Deterministic.
 /// \pre `suit` valid; `gender` declared; every field of `style` a declared enumerator.
 /// \detail `buildSuitMeshes(suit, style, quality)[i].base` equals `anatomyBaseMeshes(suit,

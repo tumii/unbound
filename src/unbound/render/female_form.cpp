@@ -20,9 +20,6 @@ namespace {
 /// \brief `v` in millimetres.
 double mmOf(MilliMeterI32 v) { return static_cast<double>(v.numerical_value_in(mm)); }
 
-/// \brief The bounds grow (mm) of `femaleSeatJoinBounds` and `bustBounds` on every side.
-constexpr double k_form_bounds_grow_mm = 30.0;
-
 /// \brief The part of `kind` on `side` in the female core body of `suit`.
 /// \pre the female core body has such a part.
 BodyPart const& femaleCorePart(suit::SuitType suit, BodyPartKind kind, BodySide side) {
@@ -44,28 +41,34 @@ double smoothMin(double x, double y, double k) {
     return std::min(x, y) - (reach * reach / (4.0 * k));
 }
 
-/// \brief `bounds` joined with both mirrored eggs of `form` (centre plus and minus each semi-axis,
-///   `radius_down` below).
-void joinEgg(SeatBounds& bounds, EggForm const& form) {
-    double const high_right = form.center[0] + form.radii[0];
+/// \brief `bounds` joined with both mirrored eggs of `form`, each semi-axis (`radius_down` below)
+///   grown by `semi-axis * drop / m`, `m` the smallest semi-axis: the eggs scaled about their
+///   centres as far as a value `drop` below the egg's reaches.
+void joinGrownEgg(SeatBounds& bounds, EggForm const& form, double drop) {
+    double const m = std::min({form.radii[0], form.radii[1], form.radii[2], form.radius_down});
+    double const scale = 1.0 + (drop / m);
+    double const high_right = form.center[0] + (form.radii[0] * scale);
     bounds.high[0] = std::max(bounds.high[0], high_right);
     bounds.low[0] = std::min(bounds.low[0], -high_right);
-    bounds.low[1] = std::min(bounds.low[1], form.center[1] - form.radii[1]);
-    bounds.high[1] = std::max(bounds.high[1], form.center[1] + form.radii[1]);
-    bounds.low[2] = std::min(bounds.low[2], form.center[2] - form.radius_down);
-    bounds.high[2] = std::max(bounds.high[2], form.center[2] + form.radii[2]);
+    bounds.low[1] = std::min(bounds.low[1], form.center[1] - (form.radii[1] * scale));
+    bounds.high[1] = std::max(bounds.high[1], form.center[1] + (form.radii[1] * scale));
+    bounds.low[2] = std::min(bounds.low[2], form.center[2] - (form.radius_down * scale));
+    bounds.high[2] = std::max(bounds.high[2], form.center[2] + (form.radii[2] * scale));
 }
 
-/// \brief The bounds of every egg in `forms`, grown by `k_form_bounds_grow_mm` on every side.
-template <std::size_t N>
-SeatBounds grownEggBounds(std::array<EggForm, N> const& forms) {
-    SeatBounds bounds{.low = {1e300, 1e300, 1e300}, .high = {-1e300, -1e300, -1e300}};
-    for (EggForm const& form : forms) joinEgg(bounds, form);
-    for (std::size_t axis = 0; axis < 3; ++axis) {
-        bounds.low[axis] -= k_form_bounds_grow_mm;
-        bounds.high[axis] += k_form_bounds_grow_mm;
-    }
-    return bounds;
+/// \brief The empty box, ready to be joined.
+SeatBounds emptyBounds() {
+    return SeatBounds{.low = {1e300, 1e300, 1e300}, .high = {-1e300, -1e300, -1e300}};
+}
+
+/// \brief One cheek of `form`: its egg value with `right` taken as is instead of `|right|`.
+double cheekOutsideMm(EggForm const& form, double right, double forward, double up) {
+    double const qr = (right - form.center[0]) / form.radii[0];
+    double const qf = (forward - form.center[1]) / form.radii[1];
+    double const qu =
+        (up - form.center[2]) / (up >= form.center[2] ? form.radii[2] : form.radius_down);
+    double const m = std::min({form.radii[0], form.radii[1], form.radii[2], form.radius_down});
+    return (std::sqrt((qr * qr) + (qf * qf) + (qu * qu)) - 1.0) * m;
 }
 
 }  // namespace
@@ -122,8 +125,12 @@ EggForm hipFlareForm(suit::SuitType suit) {
 }
 
 double femaleSeatOutsideMm(suit::SuitType suit, double right, double forward, double up) {
-    return smoothMin(eggFormOutsideMm(femaleGluteForm(suit), right, forward, up),
-                     eggFormOutsideMm(hipFlareForm(suit), right, forward, up), k_flare_blend_mm);
+    EggForm const glute = femaleGluteForm(suit);
+    double const cheeks =
+        smoothMin(cheekOutsideMm(glute, right, forward, up),
+                  cheekOutsideMm(glute, -right, forward, up), k_glute_midline_blend_mm);
+    return smoothMin(cheeks, eggFormOutsideMm(hipFlareForm(suit), right, forward, up),
+                     k_flare_blend_mm);
 }
 
 double femaleSeatJoinOutsideMm(suit::SuitType suit, double right, double forward, double up) {
@@ -139,9 +146,19 @@ double femaleSeatJoinOutsideMm(suit::SuitType suit, double right, double forward
 }
 
 SeatBounds femaleSeatJoinBounds(suit::SuitType suit) {
-    return grownEggBounds(std::array{femaleGluteForm(suit), hipFlareForm(suit)});
+    double const drop = (k_flare_blend_mm + k_glute_midline_blend_mm + k_seat_hip_blend_mm +
+                         k_female_seat_blend_mm) /
+                        4.0;
+    SeatBounds bounds = emptyBounds();
+    joinGrownEgg(bounds, femaleGluteForm(suit), drop);
+    joinGrownEgg(bounds, hipFlareForm(suit), drop);
+    return bounds;
 }
 
-SeatBounds bustBounds(suit::SuitType suit) { return grownEggBounds(std::array{bustForm(suit)}); }
+SeatBounds bustBounds(suit::SuitType suit) {
+    SeatBounds bounds = emptyBounds();
+    joinGrownEgg(bounds, bustForm(suit), bustBlendMm(suit) / 4.0);
+    return bounds;
+}
 
 }  // namespace unbound::render3d

@@ -2524,7 +2524,6 @@ cc_test(
     ],
 )
 
-# The seat form: the glutes behind a mesh suit's hips. Pure leaf.
 # The female forms: breasts, glutes and hip flares of the female undersuit.
 cc_library(
     name = "female_form",
@@ -2541,6 +2540,7 @@ cc_library(
     ],
 )
 
+# The seat form: the glutes behind a mesh suit's hips. Pure leaf.
 cc_library(
     name = "seat_form",
     srcs = ["seat_form.cpp"],

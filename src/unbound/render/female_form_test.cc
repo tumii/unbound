@@ -198,16 +198,6 @@ TEST(FemaleGluteFormTest, IsLongerBelowThanAbove) {
     }
 }
 
-// The header's detail promises this, but its own closed-form rule puts the centre beyond the half
-// width on some suits; disabled until the header and rule agree (reported as a defect).
-TEST(FemaleGluteFormTest, DISABLED_TheCheeksOverlapAtTheMidline) {
-    for (suit::SuitType const suit : k_suits) {
-        EggForm const g = femaleGluteForm(suit);
-        EXPECT_LT(g.center[0], g.radii[0]);
-        EXPECT_LT(eggFormOutsideMm(g, 0.0, g.center[1], g.center[2]), 0.0);
-    }
-}
-
 TEST(HipFlareFormTest, TheOutermostPointIsTheWidenedOuterHip) {
     for (suit::SuitType const suit : k_suits) {
         EggForm const f = hipFlareForm(suit);
@@ -353,12 +343,17 @@ double hipBallMm(suit::SuitType suit, V3 const& p) {
     return dist({std::fabs(p[0]), p[1], p[2]}, hipCentre(suit)) - b;
 }
 
-TEST(FemaleSeatOutsideMmTest, IsTheSmoothUnionOfGluteAndFlare) {
+TEST(FemaleSeatOutsideMmTest, IsTheSmoothUnionOfJoinedCheeksAndFlare) {
     for (suit::SuitType const suit : k_suits) {
         EggForm const g = femaleGluteForm(suit);
         EggForm const f = hipFlareForm(suit);
         for (V3 const& p : lattice(seatBox(suit), 30.0, 10.0)) {
-            double const a = egg(g, p);
+            double const right = egg(g, p);
+            double const left = egg(g, {std::fabs(p[0]) + (2.0 * g.center[0]), p[1], p[2]});
+            double const near = std::min(right, left);
+            double const far = std::max(right, left);
+            double const hm = std::max(k_glute_midline_blend_mm - (far - near), 0.0);
+            double const a = near - (hm * hm / (4.0 * k_glute_midline_blend_mm));
             double const b = egg(f, p);
             double const h = std::max(k_flare_blend_mm - std::fabs(a - b), 0.0);
             ASSERT_NEAR(seat(suit, p), std::min(a, b) - (h * h / (4.0 * k_flare_blend_mm)), 1e-9);
