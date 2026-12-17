@@ -604,3 +604,54 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_test(
+    name = "playtest_facts_test",
+    srcs = ["playtest_facts_test.cc"],
+    deps = [
+        ":codec",
+        ":format",
+        ":playback",
+        ":playtest_facts",
+        "//src/unbound/net:game_events",
+        "//src/unbound/net:messages",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/testing:net_test_util",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:flag",
+        "//unbound/game:match_event",
+        "//unbound/state:agent_identity",
+        "//unbound/state:flag",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# `replay_info --facts FILE` end to end against formatPlaytestFacts, and its error exits.
+cc_test(
+    name = "replay_info_facts_test",
+    srcs = ["replay_info_facts_test.cc"],
+    data = [":replay_info"],
+    env = {"REPLAY_INFO": "$(rootpath :replay_info)"},
+    deps = [
+        ":codec",
+        ":format",
+        ":playback",
+        ":playtest_facts",
+        "//src/unbound/net:game_events",
+        "//src/unbound/net:messages",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/testing:net_test_util",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:match_event",
+        "//unbound/state:agent_identity",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
