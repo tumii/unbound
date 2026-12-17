@@ -14,6 +14,7 @@
 #include "src/unbound/render/mesh_quality.hpp"
 #include "src/unbound/render/plate_mesh.hpp"
 #include "src/unbound/render/surface_hit.hpp"
+#include "unbound/common/gender.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/armor.hpp"
@@ -943,5 +944,21 @@ void bakeSkinRingFrom(EntityMeshData& mesh, MeshAxis along, std::span<EntityVert
 [[nodiscard]] std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(
     suit::SuitType suit, render::SuitMeshStyle const& style,
     render::MeshQuality quality = render::MeshQuality::k_high);
+
+/// \brief The base layer of every anatomy part of `suit`'s body of `gender` in mesh style `style`,
+///   in part order; entry `i` is empty unless `hasAnatomy(suitCoreBody(suit)[i].kind)`. Not grown
+///   (`style.armour != k_grown_muscle`): `buildUndersuitPartMesh(suit, gender, i)` per right or
+///   centre part, then, when the style's skin is on the suit (`skinOnSuit`) and the kind is mail
+///   covered (`scaleMailCovers`), the mail tone, the skin ring, the skin chains (neck to pelvis,
+///   thigh to shin) and the plane mapping (torso and upper arm, the anvil box on the chest) as
+///   `buildSuitMeshes` does them, on the parts of `genderCoreBody(suit, gender)`; then each left
+///   part is the mirrored right (`mirroredPart`). Grown: the male core skin as `buildSuitMeshes`
+///   builds it, for either gender. Deterministic.
+/// \pre `suit` valid; `gender` declared; every field of `style` a declared enumerator.
+/// \detail `buildSuitMeshes(suit, style, quality)[i].base` equals `anatomyBaseMeshes(suit,
+///   Gender::k_male, style)[i]` for every anatomy part `i` and every `quality`: `buildSuitMeshes`
+///   reads its anatomy bases from it.
+[[nodiscard]] std::array<EntityMeshData, k_body_part_max> anatomyBaseMeshes(
+    suit::SuitType suit, Gender gender, render::SuitMeshStyle const& style);
 
 }  // namespace unbound::render3d
