@@ -2194,7 +2194,7 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Correct:
     - six scenes on four maps (drop, rabbit hole, arx novena, dangerous crossing twice, drop);
     - in s2, Busch's first disc throws imot up and the slowed second disc catches him in the air;
-    - in s3 (the conc story) and s4 (Katar) everything as before: the burst knocks the flag loose, Katar craters, tumi's walk under 2 s, the capture between two slowed midairs;
+    - in s3 (the conc story) and s4 (Katar): the burst knocks the flag loose, Katar craters, tumi's walk under 2 s, the capture between two slowed midairs;
     - imot's three bounces at normal speed, the climbs between them fast with an x4 mark;
     - Peero's first disc misses and the second, slowed, leaves towards imot; the bullet cam crosses the map; the camera stops, swings once as the disc passes, follows the disc up to imot and holds imot falling after the hit;
     - s6 stays in imot's first person, slowed from the fire to the hit, the kill line shows before the end;
