@@ -18,6 +18,7 @@ constexpr double k_minus_60_db = -6.907755278982137;
 constexpr double k_min_hz = 1.0;
 constexpr double k_min_cutoff_hz = 20.0;
 constexpr double k_max_cutoff_share = 0.45;
+constexpr double k_min_string_hz = 20.0;
 constexpr std::uint32_t k_noise_seed = 0x1234567u;
 constexpr std::uint32_t k_noise_seed_step = 0x9E3779B9u;
 
@@ -33,6 +34,70 @@ double glideHz(SynthLayer const& layer, double t_ms) {
     double const end = std::max(k_min_hz, layer.end_hz);
     if (layer.sweep_ms <= 0.0 || t_ms >= layer.sweep_ms) return end;
     return start * std::pow(end / start, std::max(0.0, t_ms) / layer.sweep_ms);
+}
+
+/// \brief The layer's tonal filter cutoff `t_ms` into its own clock: filter_hz, or with
+///   filter_end_hz > 0 the exponential glide from filter_hz to filter_end_hz over filter_sweep_ms
+///   (filter_end_hz after; filter_sweep_ms <= 0 = filter_end_hz throughout).
+double filterCutoffHz(SynthLayer const& layer, double t_ms) {
+    if (layer.filter_end_hz <= 0.0) return layer.filter_hz;
+    if (layer.filter_sweep_ms <= 0.0 || t_ms >= layer.filter_sweep_ms) return layer.filter_end_hz;
+    double const start = std::max(k_min_hz, layer.filter_hz);
+    return start *
+           std::pow(layer.filter_end_hz / start, std::max(0.0, t_ms) / layer.filter_sweep_ms);
+}
+
+/// \brief A Karplus-Strong string: a ring buffer of past outputs, newest at `write - 1`.
+struct PluckString {
+    std::vector<double> line;
+    std::size_t write = 0;
+    bool started = false;
+};
+
+/// \brief Fills the string's line with one period (at `start_hz`, at least 20 Hz) of noise from
+///   `noise_state`, less the mean of its newest ceil(sample_rate / hz) samples (the span the loop
+///   reads, so the string carries no DC), the older samples zero; the line holds the lowest
+///   supported period.
+void startString(PluckString* string, double start_hz, int sample_rate,
+                 std::uint32_t* noise_state) {
+    double const sr = static_cast<double>(sample_rate);
+    auto const capacity = static_cast<std::size_t>(std::ceil(sr / k_min_string_hz)) + 2;
+    auto const period =
+        static_cast<std::size_t>(std::ceil(sr / std::max(k_min_string_hz, start_hz))) + 2;
+    string->line.assign(capacity, 0.0);
+    for (std::size_t k = 0; k < period; ++k) string->line[k] = nextNoise(noise_state);
+    std::size_t const read_span = period - 2;
+    double sum = 0.0;
+    for (std::size_t k = 2; k < period; ++k) sum += string->line[k];
+    double const mean = sum / static_cast<double>(read_span);
+    for (std::size_t k = 0; k < period; ++k) string->line[k] -= mean;
+    string->write = period % capacity;
+    string->started = true;
+}
+
+/// \brief The string's past output `delay` samples back (>= 1), linearly interpolated.
+double readString(PluckString const& string, double delay) {
+    std::size_t const size = string.line.size();
+    auto const whole = static_cast<std::size_t>(delay);
+    double const frac = delay - static_cast<double>(whole);
+    double const near = string.line[(string.write + size - whole) % size];
+    double const far = string.line[(string.write + size - whole - 1) % size];
+    return near + (far - near) * frac;
+}
+
+/// \brief The string's next output at `hz`: the line read one period back through the two-tap
+///   loop filter weighted `damping` on the older tap, written back into the line.
+/// \detail The loop filter delays by `older_weight` samples, so the read delay is one period less
+///   that, which keeps the loop length at sample_rate / hz.
+double stepString(PluckString* string, double hz, double damping, int sample_rate) {
+    double const older_weight = 0.5 * std::clamp(damping, 0.0, 1.0);
+    double const delay = std::max(
+        1.0, static_cast<double>(sample_rate) / std::max(k_min_string_hz, hz) - older_weight);
+    double const out = (1.0 - older_weight) * readString(*string, delay) +
+                       older_weight * readString(*string, delay + 1.0);
+    string->line[string->write] = out;
+    string->write = (string->write + 1) % string->line.size();
+    return out;
 }
 
 /// \brief The layer's envelope `t_ms` into its own clock (after its delay).
@@ -60,6 +125,8 @@ double oscillator(Waveform wave, double phase, std::uint32_t* noise_state) {
             return 2.0 * unit - 1.0;
         case Waveform::k_noise:
             return nextNoise(noise_state);
+        case Waveform::k_pluck:
+            return 0.0;
     }
     return 0.0;
 }
@@ -117,18 +184,33 @@ std::vector<float> renderRecipe(SynthRecipe const& recipe, int sample_rate) {
         SvfFilter filter;
         double phase = 0.0;
         double fm_phase = 0.0;
+        PluckString string;
         for (std::size_t i = 0; i < count; ++i) {
             double const t_ms = static_cast<double>(i) * dt_ms - layer.delay_ms;
             if (t_ms < 0.0) continue;
             double const env = envelope(layer, t_ms);
-            double const hz = glideHz(layer, t_ms);
+            double hz = glideHz(layer, t_ms);
+            if (layer.vibrato_hz > 0.0 && layer.vibrato_cents != 0.0 &&
+                layer.wave != Waveform::k_noise) {
+                hz *= std::pow(2.0, layer.vibrato_cents / 1200.0 *
+                                        std::sin(k_two_pi * layer.vibrato_hz * t_ms / 1000.0));
+            }
             double modulated = phase;
             if (layer.fm_index != 0.0) modulated += layer.fm_index * std::sin(fm_phase);
             modulated = std::fmod(modulated, k_two_pi);
             if (modulated < 0.0) modulated += k_two_pi;
-            double sample = oscillator(layer.wave, modulated, &noise_state);
+            double sample = 0.0;
+            if (layer.wave == Waveform::k_pluck) {
+                if (!string.started) startString(&string, hz, sample_rate, &noise_state);
+                sample = stepString(&string, hz, layer.pluck_damping, sample_rate);
+            } else {
+                sample = oscillator(layer.wave, modulated, &noise_state);
+            }
+            if (layer.drive > 0.0)
+                sample = std::tanh(layer.drive * sample) / std::tanh(layer.drive);
             if (layer.filter != FilterKind::k_none) {
-                double const cutoff = layer.wave == Waveform::k_noise ? hz : layer.filter_hz;
+                double const cutoff =
+                    layer.wave == Waveform::k_noise ? hz : filterCutoffHz(layer, t_ms);
                 sample = filter.process(layer.filter, sample, cutoff, layer.filter_q, sample_rate);
             }
             double tremolo = 1.0;
