@@ -6,12 +6,16 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <functional>
 #include <span>
 
+#include "src/unbound/render/female_form.hpp"
 #include "src/unbound/render/surface_nets.hpp"
 #include "unbound/common/enum.hpp"
+#include "unbound/common/gender.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/modelling/suit/body_solid.hpp"
+#include "unbound/modelling/suit/female_body.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 
@@ -69,6 +73,101 @@ BodyBounds partBounds(BodyPart const& part) {
     return boundsAbout(a, {radius, radius, radius});
 }
 
+/// \brief `bounds` joined with `extra` grown by `grow` on every side.
+BodyBounds joinedBounds(BodyBounds bounds, SeatBounds const& extra, double grow) {
+    for (std::size_t axis = 0; axis < 3; ++axis) {
+        bounds.low[axis] = std::min(bounds.low[axis], extra.low[axis] - grow);
+        bounds.high[axis] = std::max(bounds.high[axis], extra.high[axis] + grow);
+    }
+    return bounds;
+}
+
+/// \brief Surface nets of `outside` (body-frame `(right, forward, up)` mm) over `bounds` grown by
+///   two cells on every side (rounded up to whole cells, centred on the box), cell `cell`, in the
+///   frame of the bone whose rest joint is `bone_joint`, every vertex `tone`.
+EntityMeshData meshSolid(std::function<double(double, double, double)> const& outside,
+                         BodyBounds const& bounds, double cell, FrameOffsetMm bone_joint,
+                         MeshTone tone) {
+    std::array<double, 3> const joint = bodyPointOf(bone_joint);
+    std::array<double, 3> const low_local{bounds.low[0] - joint[0], bounds.low[2] - joint[2],
+                                          bounds.low[1] - joint[1]};
+    std::array<double, 3> const high_local{bounds.high[0] - joint[0], bounds.high[2] - joint[2],
+                                           bounds.high[1] - joint[1]};
+    SurfaceNetsGrid grid{.min_mm = {}, .cell_mm = cell, .cells = {}};
+    for (std::size_t axis = 0; axis < 3; ++axis) {
+        double const extent = high_local[axis] - low_local[axis] + (4.0 * cell);
+        int const cells = static_cast<int>(std::ceil(extent / cell));
+        double const middle = (low_local[axis] + high_local[axis]) * 0.5;
+        grid.cells[axis] = cells;
+        grid.min_mm[axis] = middle - (0.5 * cell * cells);
+    }
+    auto const local_outside = [&](std::array<double, 3> const& local) {
+        return outside(local[0] + joint[0], local[2] + joint[1], local[1] + joint[2]);
+    };
+    return buildSurfaceNets(local_outside, grid, tone);
+}
+
+/// \brief The smooth minimum `min(x, y) - max(k - |x - y|, 0)^2 / (4k)`.
+/// \pre `k > 0`.
+double smoothMin(double x, double y, double k) {
+    double const reach = std::max(k - std::fabs(x - y), 0.0);
+    return std::min(x, y) - (reach * reach / (4.0 * k));
+}
+
+/// \brief `form` grown by `g`: every semi-axis and `radius_down` plus `g`.
+EggForm grownEgg(EggForm form, double g) {
+    for (double& radius : form.radii) radius += g;
+    form.radius_down += g;
+    return form;
+}
+
+/// \brief One cheek of `form`: its egg value with `right` taken as is instead of `|right|`.
+double cheekOutsideMm(EggForm const& form, double right, double forward, double up) {
+    double const qr = (right - form.center[0]) / form.radii[0];
+    double const qf = (forward - form.center[1]) / form.radii[1];
+    double const qu =
+        (up - form.center[2]) / (up >= form.center[2] ? form.radii[2] : form.radius_down);
+    double const m = std::min({form.radii[0], form.radii[1], form.radii[2], form.radius_down});
+    return (std::sqrt((qr * qr) + (qf * qf) + (qu * qu)) - 1.0) * m;
+}
+
+/// \brief The female mannequin part `part` of `suit`: the chest joined with the grown bust, the
+///   pelvis with the grown seat, every other part plain (`buildMannequinMeshes(suit, k_female)`).
+EntityMeshData femaleMannequinPartMesh(suit::SuitType suit, BodyPart const& part,
+                                       FrameOffsetMm bone_joint) {
+    double const g = mmOf(
+        drawnInflation(BodyPartKind::k_chest, genderProportions(suit, Gender::k_female).inflation));
+    double const cell = mannequinCellMm(part);
+    MeshTone const tone = mannequinTone(part.kind);
+    if (part.kind == BodyPartKind::k_chest) {
+        EggForm const bust = grownEgg(bustForm(suit), g);
+        double const blend = bustBlendMm(suit);
+        auto const outside = [&](double right, double forward, double up) {
+            return smoothMin(bodyPartOutsideMm(part, right, forward, up),
+                             eggFormOutsideMm(bust, right, forward, up), blend);
+        };
+        return meshSolid(outside, joinedBounds(partBounds(part), bustBounds(suit), g), cell,
+                         bone_joint, tone);
+    }
+    if (part.kind == BodyPartKind::k_pelvis) {
+        EggForm glute = grownEgg(femaleGluteForm(suit), g);
+        glute.center[1] += g;
+        EggForm const flare = grownEgg(hipFlareForm(suit), g);
+        auto const outside = [&](double right, double forward, double up) {
+            double const cheeks =
+                smoothMin(cheekOutsideMm(glute, right, forward, up),
+                          cheekOutsideMm(glute, -right, forward, up), k_glute_midline_blend_mm);
+            double const seat =
+                smoothMin(cheeks, eggFormOutsideMm(flare, right, forward, up), k_flare_blend_mm);
+            return smoothMin(bodyPartOutsideMm(part, right, forward, up), seat,
+                             k_female_seat_blend_mm);
+        };
+        return meshSolid(outside, joinedBounds(partBounds(part), femaleSeatJoinBounds(suit), g),
+                         cell, bone_joint, tone);
+    }
+    return buildMannequinPartMesh(part, bone_joint);
+}
+
 }  // namespace
 
 double mannequinCellMm(BodyPart const& part) {
@@ -106,26 +205,11 @@ double mannequinCellMm(BodyPart const& part) {
 }
 
 EntityMeshData buildMannequinPartMesh(BodyPart const& part, FrameOffsetMm bone_joint) {
-    double const cell = mannequinCellMm(part);
-    std::array<double, 3> const joint = bodyPointOf(bone_joint);
-    BodyBounds const bounds = partBounds(part);
-    std::array<double, 3> const low_local{bounds.low[0] - joint[0], bounds.low[2] - joint[2],
-                                          bounds.low[1] - joint[1]};
-    std::array<double, 3> const high_local{bounds.high[0] - joint[0], bounds.high[2] - joint[2],
-                                           bounds.high[1] - joint[1]};
-    SurfaceNetsGrid grid{.min_mm = {}, .cell_mm = cell, .cells = {}};
-    for (std::size_t axis = 0; axis < 3; ++axis) {
-        double const extent = high_local[axis] - low_local[axis] + (4.0 * cell);
-        int const cells = static_cast<int>(std::ceil(extent / cell));
-        double const middle = (low_local[axis] + high_local[axis]) * 0.5;
-        grid.cells[axis] = cells;
-        grid.min_mm[axis] = middle - (0.5 * cell * cells);
-    }
-    auto const outside = [&](std::array<double, 3> const& local) {
-        return bodyPartOutsideMm(part, local[0] + joint[0], local[2] + joint[1],
-                                 local[1] + joint[2]);
+    auto const outside = [&](double right, double forward, double up) {
+        return bodyPartOutsideMm(part, right, forward, up);
     };
-    return buildSurfaceNets(outside, grid, mannequinTone(part.kind));
+    return meshSolid(outside, partBounds(part), mannequinCellMm(part), bone_joint,
+                     mannequinTone(part.kind));
 }
 
 std::array<EntityMeshData, k_body_part_max> buildMannequinMeshes(suit::SuitType suit) {
@@ -136,6 +220,20 @@ std::array<EntityMeshData, k_body_part_max> buildMannequinMeshes(suit::SuitType 
         BodyPart const& part = body[i];
         Bone const bone = bodyPartBones(part.kind, part.side).bone;
         meshes[i] = buildMannequinPartMesh(part, skeleton.joint[toUnderlying(bone)]);
+    }
+    return meshes;
+}
+
+std::array<EntityMeshData, k_body_part_max> buildMannequinMeshes(suit::SuitType suit,
+                                                                 Gender gender) {
+    if (gender == Gender::k_male) return buildMannequinMeshes(suit);
+    std::span<BodyPart const> const body = genderBody(suit, Gender::k_female);
+    Skeleton const& skeleton = suitSkeleton(suit);
+    std::array<EntityMeshData, k_body_part_max> meshes{};
+    for (std::size_t i = 0; i < body.size() && i < meshes.size(); ++i) {
+        BodyPart const& part = body[i];
+        Bone const bone = bodyPartBones(part.kind, part.side).bone;
+        meshes[i] = femaleMannequinPartMesh(suit, part, skeleton.joint[toUnderlying(bone)]);
     }
     return meshes;
 }
