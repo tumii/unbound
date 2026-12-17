@@ -6,6 +6,7 @@
 #include <cstddef>
 
 #include "src/unbound/render/entity_vertex.hpp"
+#include "unbound/common/gender.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/body.hpp"
@@ -33,6 +34,10 @@ inline constexpr double k_mannequin_pack_cell_min_mm = 8.0;
 /// \brief The triangle budget of one suit's mannequin: the 30 meshes of
 ///   `buildMannequinMeshes(suit)` together have at most this many triangles, on every suit.
 inline constexpr std::size_t k_mannequin_suit_triangle_max = 60000;
+
+/// \brief The female mannequin's triangle budget: the 30 meshes of `buildMannequinMeshes(suit,
+///   k_female)` together have at most this many triangles, on every suit.
+inline constexpr std::size_t k_female_mannequin_suit_triangle_max = 90000;
 
 /// \brief The tone of a mannequin part: `k_secondary` (the player colour) for `k_shoulder_joint`,
 ///   `k_elbow_joint`, `k_hand`, `k_hip_joint`, `k_knee_joint`, `k_ankle_joint`; `k_undersuit` for
@@ -97,5 +102,27 @@ inline constexpr std::size_t k_mannequin_suit_triangle_max = 60000;
 /// \pre `suit` valid.
 /// \todo ISSUE 26-10-11-01 Body pictures: pre-existing look leftovers
 [[nodiscard]] std::array<EntityMeshData, k_body_part_max> buildMannequinMeshes(suit::SuitType suit);
+
+/// \brief The mannequin of `suit`'s body of `gender`, part by part in `suitBody` order, each in its
+///   bone's rest frame (`suitSkeleton(suit).joint[bodyPartBones(kind, side).bone]`).
+///   `k_male`: exactly `buildMannequinMeshes(suit)`. `k_female`: `buildMannequinPartMesh` of each
+///   part of `genderBody(suit, k_female)`, except that, with `g = drawnInflation(k_chest,
+///   genderProportions(suit, k_female).inflation)`, the `k_chest` part meshes `smin(part,
+///   eggFormOutsideMm(bust grown by g), bustBlendMm(suit))` over its box joined with
+///   `bustBounds(suit)` grown by `g`, and the `k_pelvis` part meshes `smin(part, smin(G, flare
+///   grown by g, k_flare_blend_mm), k_female_seat_blend_mm)` over its box joined with
+///   `femaleSeatJoinBounds(suit)` grown by `g`, where `G` joins the two cheeks of the glute grown
+///   by `g` across the midline with `k_glute_midline_blend_mm` as `femaleSeatOutsideMm` does
+///   (`smin` and the cheeks as in render/female_form.hpp; no hip-ball join). An egg grown by `g`
+///   has every semi-axis and `radius_down` plus `g`; the grown glute's centre also moves `g`
+///   forward, so its rearmost point stays `k_glute_pack_inset_mm` in front of the pack's rear
+///   face. The joined box, like a plain part's, is grown by two cells and rounded up to whole
+///   cells. Each mesh is closed, non-empty and deterministic, with every vertex within one cell
+///   (`mannequinCellMm` of the female part) of its solid and with `mannequinTone(kind)`. Budget:
+///   the 30 female meshes together have at most `k_female_mannequin_suit_triangle_max` triangles
+///   on every suit.
+/// \pre `suit` valid; `gender` declared.
+[[nodiscard]] std::array<EntityMeshData, k_body_part_max> buildMannequinMeshes(suit::SuitType suit,
+                                                                               Gender gender);
 
 }  // namespace unbound::render3d

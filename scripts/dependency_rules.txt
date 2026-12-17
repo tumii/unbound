@@ -924,6 +924,8 @@ render:entity_effects -> render:suit_mesh
 # the 3D backend; mesh mode draws its stand-in kinds with them.
 render:mannequin_mesh -> modelling
 render:mannequin_mesh -> render:entity_vertex
+# The female mannequin joins the bust and the seat egg forms to its chest and pelvis.
+render:mannequin_mesh -> render:female_form
 # The CPU statement of the entity shader's scale-mail pattern.
 render:mail_pattern -> render:entity_vertex
 render:mail_pattern -> render:faction_style
