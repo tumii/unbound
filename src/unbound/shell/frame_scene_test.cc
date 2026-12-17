@@ -357,8 +357,9 @@ AgentIdentity genderedTag(std::uint64_t id, Gender gender) {
 
 TEST(BuildFrameSceneTest, ARosterTagsGenderWinsOverTheParityRuleInBothDirections) {
     FrameSceneInput input;
-    input.bots.push_back(makeState(4, {}, {}));  // even: botGender says male
-    input.bots.push_back(makeState(9, {}, {}));  // odd: botGender says female
+    // Id 4 is even (botGender says male), id 9 odd (botGender says female).
+    input.bots.push_back(makeState(4, {}, {}));
+    input.bots.push_back(makeState(9, {}, {}));
     input.roster.push_back(genderedTag(4, Gender::k_female));
     input.roster.push_back(genderedTag(9, Gender::k_male));
 

@@ -2,7 +2,8 @@
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
 # The female bodies -- light (agent 1, 2.5 m to the suits' left), medium (the ego, centre) and heavy
-# (agent 2, 2.5 m to the suits' right), all `gender=female`, standing, facing +x, no gun (the
+# (agent 2, 2.5 m to the suits' right), all `gender=female` and on team 0 (MERC; CORE's grown skin
+# replaces the undersuit and hides the female forms), standing, facing +x, no gun (each carries the
 # strapped melee weapon only), shot from the front, the side and the back (the side shot offsets
 # them along x), at 1280x720, once as the undersuit (`--suit-model mesh --mesh-armor off`) and once
 # as the mannequin (`--suit-model body`). Output: <out>/<camera>_<undersuit|body>_1280x720/.
@@ -38,9 +39,10 @@ for camera in front side back; do
             --out "$out/${camera}_${model}_1280x720" \
             --map flat \
             --suit medium \
+            --ego-team 0 \
             --gender female \
-            --agent "suit=light,gender=female,$light_at" \
-            --agent "suit=heavy,gender=female,$heavy_at" \
+            --agent "suit=light,gender=female,weapons=sword;none;none;none;none;none,$light_at" \
+            --agent "suit=heavy,gender=female,weapons=sword;none;none;none;none;none,$heavy_at" \
             --weapons sword,none,none,none,none,none \
             --camera "$camera" \
             --distance 9000 \

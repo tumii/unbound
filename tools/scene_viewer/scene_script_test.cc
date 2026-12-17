@@ -3437,19 +3437,21 @@ TEST(SceneGenderTest, AnUnknownGenderIsTheDocumentedError) {
 // female_a_bodies.sh's argument line for one camera and model (front, undersuit) parses with
 // every agent female and the documented suits, model and armour switch.
 TEST(SceneGenderTest, TheFemaleBodiesScriptLineParses) {
-    std::vector<std::string_view> const args = {"--out",        "/tmp/s/front_undersuit_1280x720",
-                                                "--map",        "flat",
-                                                "--suit",       "medium",
-                                                "--gender",     "female",
-                                                "--agent",      "suit=light,gender=female,y=2500",
-                                                "--agent",      "suit=heavy,gender=female,y=-2500",
-                                                "--weapons",    "sword,none,none,none,none,none",
-                                                "--camera",     "front",
-                                                "--distance",   "9000",
-                                                "--size",       "1280x720",
-                                                "--at",         "100",
-                                                "--suit-model", "mesh",
-                                                "--mesh-armor", "off"};
+    std::vector<std::string_view> const args = {
+        "--out",        "/tmp/s/front_undersuit_1280x720",
+        "--map",        "flat",
+        "--suit",       "medium",
+        "--ego-team",   "0",
+        "--gender",     "female",
+        "--agent",      "suit=light,gender=female,weapons=sword;none;none;none;none;none,y=2500",
+        "--agent",      "suit=heavy,gender=female,weapons=sword;none;none;none;none;none,y=-2500",
+        "--weapons",    "sword,none,none,none,none,none",
+        "--camera",     "front",
+        "--distance",   "9000",
+        "--size",       "1280x720",
+        "--at",         "100",
+        "--suit-model", "mesh",
+        "--mesh-armor", "off"};
     auto const result = parseSceneArgs(args);
     ASSERT_TRUE(std::holds_alternative<SceneScript>(result)) << std::get<std::string>(result);
     SceneScript const& script = std::get<SceneScript>(result);
@@ -3458,6 +3460,11 @@ TEST(SceneGenderTest, TheFemaleBodiesScriptLineParses) {
     EXPECT_EQ(script.agents[0].suit, unbound::suit::SuitType::k_medium);
     EXPECT_EQ(script.agents[1].suit, unbound::suit::SuitType::k_light);
     EXPECT_EQ(script.agents[2].suit, unbound::suit::SuitType::k_heavy);
+    EXPECT_EQ(script.agents[0].team, 0);
+    for (SceneAgentSpec const& agent : script.agents) {
+        ASSERT_TRUE(agent.weapons.has_value());
+        EXPECT_EQ((*agent.weapons)[1], unbound::weapon::WeaponType::k_none);
+    }
     EXPECT_EQ(script.camera, SceneCamera::k_front);
     EXPECT_EQ(script.suit_model, unbound::render::SuitModel::k_mesh);
     EXPECT_FALSE(script.mesh_armor);
