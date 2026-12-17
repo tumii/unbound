@@ -1,13 +1,8 @@
-# Arx novena 12-15 20:44, tumi 6 dives after Katar 5, who carries tumi's flag: tumi's impact impulse grenade (fired 1693370)
-# bursts 1.9 m from Katar at 1693780 and knocks the flag loose; Katar craters at 1695650; tumi returns the flag at 1700050.
-# First person to the throw, the bullet cam on the grenade, then a fixed camera behind the lying flag looking toward the crater.
-pov   @1689870 6
-speed @1693170 40 ramp 200
-chase @1693380 6 eye 0,-2500,600 at 0,4000,0 fov 70
-pose  @1693770 eye 28528,-128650,31349 at 26065,-74720,10497 fov 75
-speed @1694000 100 ramp 300
-speed @1695900 300 ramp 300
-speed @1699300 100 ramp 300
-# The low key shows the hop onto the flag.
-# Eye 12 m from the flag on the old eye's bearing, 4 m over the ground there (13.6 m); the ground along the eye-to-flag line stays at least 2.0 m below it.
-pose  @1699600 eye 23376,-112248,17610 at 19800,-100800,13300 fov 75
+# Rabbit hole 12-15 19:29, Busch 2 at about 26 m/s blasts standing imot 4 into the air (fire 3138890, knock 3139050),
+# then midairs him at 34.8 m/s from 37.5 m: fire 3140030, round end 3140250, imot last 3140240.
+# First person throughout: the first hit at half speed, the midair slowed.
+pov   @3136800 2
+speed @3138690 50 ramp 200
+speed @3139150 100 ramp 200
+speed @3139730 30 ramp 200
+speed @3140550 100 ramp 300
