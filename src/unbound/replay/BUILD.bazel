@@ -69,8 +69,8 @@ cc_library(
     ],
 )
 
-# `bazel run //src/unbound/replay:replay_info -- [--highlights] FILE`: the summary of one replay
-# file, or its highlights.
+# `bazel run //src/unbound/replay:replay_info -- [--highlights|--kills|--facts] FILE`: the summary
+# of one replay file, or its highlights, kills or playtest facts.
 cc_binary(
     name = "replay_info",
     srcs = ["replay_info_main.cpp"],
@@ -79,6 +79,7 @@ cc_binary(
         ":highlights",
         ":kill_list",
         ":playback",
+        ":playtest_facts",
         ":summary",
     ],
 )
@@ -164,6 +165,28 @@ cc_library(
         "//unbound/common:types",
         "//unbound/common:units",
         "//unbound/common:weapon",
+        "//unbound/game:match_event",
+        "//unbound/state:world",
+    ],
+)
+
+# The raw facts of one replay for playtest statistics (`replay_info --facts`): kills by another
+# agent, spawns, stand grabs, flag passes and fired rounds.
+cc_library(
+    name = "playtest_facts",
+    srcs = ["playtest_facts.cpp"],
+    hdrs = ["playtest_facts.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":kill_list",
+        ":playback",
+        "//src/unbound/net:game_events",
+        "//src/unbound/net:messages",
+        "//unbound/common:suit",
+        "//unbound/common:types",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:flag",
         "//unbound/game:match_event",
         "//unbound/state:world",
     ],
