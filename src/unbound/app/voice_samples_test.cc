@@ -410,6 +410,24 @@ TEST(LoadVoiceBanksTest, AnAbsentPackForOneFactionGivesItsStandinAndLeavesTheOth
     for (std::size_t b = 0; b < k_voice_bank_count; ++b) expectStandinBank(banks[b], b);
 }
 
+TEST(LoadVoiceBanksTest, AFemaleDeepPackWithOneLineMixesWithItsStandinAndLeavesMaleDeep) {
+    fs::path const root = standinsRoot("voice_banks_female_deep");
+    std::size_t const line = someLines().front();
+    writeLine(packDir(root, "t2_fem1"), line, packWav());
+    std::size_t const female_deep = 5;
+    auto requested = standinRequests();
+    requested[female_deep] = "t2_fem1";
+    VoiceBanks const banks = loadVoiceBanks({root.string()}, requested);
+    for (std::size_t i = 0; i < k_lines; ++i) {
+        if (sampleFile(i).empty()) continue;
+        ASSERT_TRUE(banks[female_deep][i].has_value()) << i;
+        EXPECT_EQ(banks[female_deep][i]->samples.size(),
+                  i == line ? k_pack_len : standinLen(female_deep))
+            << i;
+    }
+    for (std::size_t b = 0; b < female_deep; ++b) expectStandinBank(banks[b], b);
+}
+
 TEST(LoadVoiceBanksTest, TheShippedStandinsFillEveryLineOfEveryBank) {
     std::array<std::string, k_voice_bank_count> requested;
     for (std::size_t b = 0; b < k_voice_bank_count; ++b) {

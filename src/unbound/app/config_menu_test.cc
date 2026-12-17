@@ -556,6 +556,16 @@ TEST(ConfigMenuFieldAppliesLiveTest, EveryRestartFieldIsInTheDocumentedSet) {
     }
 }
 
+TEST(ConfigMenuFieldAppliesLiveTest, TheSixVoicePackKeysNeedARestartAndTheVolumesAreLive) {
+    for (std::string_view const key :
+         {"voice_pack_deep", "voice_pack_core", "voice_pack_merc", "voice_pack_deep_female",
+          "voice_pack_core_female", "voice_pack_merc_female"}) {
+        EXPECT_FALSE(fieldAppliesLive(descriptorFor(key))) << key;
+    }
+    EXPECT_TRUE(fieldAppliesLive(descriptorFor("master_volume_percent")));
+    EXPECT_TRUE(fieldAppliesLive(descriptorFor("voice_line_sound_percent")));
+}
+
 TEST(ConfigMenuFieldAppliesLiveTest, PlayerGenderAppliesLive) {
     EXPECT_TRUE(fieldAppliesLive(descriptorFor("player_gender")));
 }
