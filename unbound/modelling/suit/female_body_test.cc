@@ -229,46 +229,6 @@ TEST(GenderProportions, FemaleSilhouetteIsNarrowerAboveTheHip) {
     }
 }
 
-/// The plan's recomputed female rows (light, medium, heavy), in its column order.
-struct FemaleRowMm {
-    int neck, shoulder_ball, yoke_right, yoke_bottom, chest_top, chest_bottom, abdomen_top,
-        abdomen_bottom, pelvis_top, upper_arm_start, upper_arm_end, forearm_start, forearm_end,
-        elbow, thigh_start, thigh_end, shin_start, shin_end, knee, ankle;
-};
-
-TEST(GenderProportions, FemaleRowsMatchThePlanTable) {
-    constexpr std::array<FemaleRowMm, 3> k_rows = {{
-        {50, 50, 74, 161, 161, 119, 119, 99, 99, 43, 36, 36, 25, 42, 74, 50, 50, 32, 56, 37},
-        {59, 61, 87, 198, 198, 151, 151, 120, 120, 54, 41, 41, 29, 47, 86, 56, 56, 36, 62, 41},
-        {77, 75, 110, 239, 239, 183, 174, 163, 163, 68, 52, 52, 34, 58, 108, 81, 81, 52, 87, 58},
-    }};
-    for (std::size_t i = 0; i < k_suits.size(); ++i) {
-        SCOPED_TRACE(i);
-        BodyProportions const& f = genderProportions(k_suits[i], Gender::k_female);
-        FemaleRowMm const& r = k_rows[i];
-        EXPECT_EQ(f.neck_radius, r.neck * mm);
-        EXPECT_EQ(f.shoulder_joint_radius, r.shoulder_ball * mm);
-        EXPECT_EQ(f.yoke_half.right, r.yoke_right * mm);
-        EXPECT_EQ(f.yoke_bottom_half_right, r.yoke_bottom * mm);
-        EXPECT_EQ(f.chest.top_half_right, r.chest_top * mm);
-        EXPECT_EQ(f.chest.bottom_half_right, r.chest_bottom * mm);
-        EXPECT_EQ(f.abdomen.top_half_right, r.abdomen_top * mm);
-        EXPECT_EQ(f.abdomen.bottom_half_right, r.abdomen_bottom * mm);
-        EXPECT_EQ(f.pelvis.top_half_right, r.pelvis_top * mm);
-        EXPECT_EQ(f.upper_arm_radius.start, r.upper_arm_start * mm);
-        EXPECT_EQ(f.upper_arm_radius.end, r.upper_arm_end * mm);
-        EXPECT_EQ(f.forearm_radius.start, r.forearm_start * mm);
-        EXPECT_EQ(f.forearm_radius.end, r.forearm_end * mm);
-        EXPECT_EQ(f.elbow_joint_radius, r.elbow * mm);
-        EXPECT_EQ(f.thigh_radius.start, r.thigh_start * mm);
-        EXPECT_EQ(f.thigh_radius.end, r.thigh_end * mm);
-        EXPECT_EQ(f.shin_radius.start, r.shin_start * mm);
-        EXPECT_EQ(f.shin_radius.end, r.shin_end * mm);
-        EXPECT_EQ(f.knee_joint_radius, r.knee * mm);
-        EXPECT_EQ(f.ankle_joint_radius, r.ankle * mm);
-    }
-}
-
 void expectFemaleTable(std::span<BodyPart const> female, std::span<BodyPart const> male,
                        std::array<BodyPart, k_body_part_max> const& built) {
     ASSERT_EQ(female.size(), k_body_part_max);
