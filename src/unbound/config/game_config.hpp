@@ -70,6 +70,11 @@ struct GameConfig {
     std::string voice_pack_deep = "standin_deep";
     std::string voice_pack_core = "standin_core";
     std::string voice_pack_merc = "standin_merc";
+    // The female voice banks' pack directories, chosen like the male ones above; lines a pack
+    // lacks play from standin_<faction>_female. Restart to apply.
+    std::string voice_pack_deep_female = "standin_deep_female";
+    std::string voice_pack_core_female = "standin_core_female";
+    std::string voice_pack_merc_female = "standin_merc_female";
     // Render backend: "2d" (the SDL_Renderer slice view) or "3d" (the SDL_GPU
     // path). Default "2d" pending an explicit switch-over.
     // Any other value warns and keeps the default.
