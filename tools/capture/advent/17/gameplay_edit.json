@@ -2,7 +2,7 @@
   "output": {"width": 1920, "height": 1080, "fps": 60, "crf": 18},
   "clips": [
     {"file": "../../../../generated/advent/17/s1.mp4", "in_ms": 0, "out_ms": 5730, "audio": true},
-    {"file": "../../../../generated/advent/17/s2.mp4", "in_ms": 0, "out_ms": 4930, "audio": true, "xfade_ms": 200, "transition": "black"},
+    {"file": "../../../../generated/advent/17/s2.mp4", "in_ms": 1000, "out_ms": 13900, "audio": true, "xfade_ms": 200, "transition": "black"},
     {"file": "../../../../generated/advent/17/s3_pov1.mp4", "in_ms": 0, "out_ms": 2210, "audio": true, "xfade_ms": 200, "transition": "black"},
     {"file": "../../../../generated/advent/17/s3_ride.mp4", "in_ms": 0, "out_ms": 760, "audio": true},
     {"file": "../../../../generated/advent/17/s3_pov2.mp4", "in_ms": 0, "out_ms": 1740, "audio": true},
