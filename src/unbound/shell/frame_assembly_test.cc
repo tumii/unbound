@@ -45,6 +45,7 @@
 #include "src/unbound/world/color_palette.hpp"
 #include "src/unbound/world/color_scheme.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/common/gender.hpp"
 #include "unbound/common/interp.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/types.hpp"
@@ -1173,6 +1174,31 @@ TEST_F(FrameAssemblyTest, TimingIsCopiedIntoTheSceneAndTheHud) {
     EXPECT_DOUBLE_EQ(a.scene.pose_frac, 0.25);
 }
 
+// -- ego gender ----------------------------------------------------------------------------
+
+TEST_F(FrameAssemblyTest, PlayerGenderFemaleDrawsAFemaleEgo) {
+    m_config.player_gender = "female";
+    begin();
+    EXPECT_EQ(assemble().scene.ego_gender, Gender::k_female);
+}
+
+TEST_F(FrameAssemblyTest, PlayerGenderMaleDrawsAMaleEgo) {
+    m_config.player_gender = "female";
+    begin();
+    ASSERT_EQ(assemble().scene.ego_gender, Gender::k_female);
+    m_config.player_gender = "male";
+    begin();
+    EXPECT_EQ(assemble().scene.ego_gender, Gender::k_male);
+}
+
+TEST_F(FrameAssemblyTest, AnInvalidOrEmptyPlayerGenderDrawsAMaleEgo) {
+    for (char const* token : {"x", "", "Female"}) {
+        m_config.player_gender = token;
+        begin();
+        EXPECT_EQ(assemble().scene.ego_gender, Gender::k_male) << "'" << token << "'";
+    }
+}
+
 // -- debug spectate -------------------------------------------------------------------------
 
 class DebugSpectateAssemblyTest : public FrameAssemblyTest {
@@ -1215,6 +1241,19 @@ TEST_F(DebugSpectateAssemblyTest, TheEgoIsDrawnAsAnAgentInThirdPerson) {
     EXPECT_EQ(a.scene.roster.front().body_color.r, m_config.player_color_r);
     EXPECT_EQ(a.scene.roster.front().body_color.g, m_config.player_color_g);
     EXPECT_EQ(a.scene.roster.front().effect_color.b, m_config.effect_color_b);
+}
+
+TEST_F(DebugSpectateAssemblyTest, TheEgosRosterTagCarriesTheConfiguredGender) {
+    for (Gender const gender : {Gender::k_female, Gender::k_male}) {
+        m_config.player_gender = std::string(genderName(gender));
+        beginAssemblyFrame(m_state, *m_view, m_session, m_death, true, m_in.now_ns);
+        follow(42);
+        FrameAssembly const a = assemble();
+        EXPECT_EQ(a.scene.ego_gender, gender);
+        ASSERT_FALSE(a.scene.roster.empty());
+        EXPECT_EQ(a.scene.roster.front().agent_id, 42U);
+        EXPECT_EQ(a.scene.roster.front().gender, gender);
+    }
 }
 
 TEST_F(DebugSpectateAssemblyTest, OutsideDebugSpectateTheEgoIsTheEgo) {
