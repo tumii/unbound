@@ -17,6 +17,7 @@
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/sync/varint.hpp"
 #include "unbound/common/color.hpp"
+#include "unbound/common/gender.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/player_role.hpp"
 #include "unbound/state/agent_identity.hpp"
@@ -661,6 +662,7 @@ Datagram rawRosterBatch(Datagram const& agent_id, std::size_t name_length) {
     for (int c = 1; c <= 6; ++c) dg.push_back(static_cast<std::byte>(c));  // body, effect rgb
     dg.push_back(static_cast<std::byte>(name_length));
     for (std::size_t i = 0; i < name_length; ++i) dg.push_back(std::byte{'n'});
+    dg.push_back(std::byte{0});  // gender
     return dg;
 }
 
@@ -711,6 +713,74 @@ TEST(DecodeRosterBatchTest, RejectsANameLongerThanTheMaximum) {
     EXPECT_NO_THROW((void)decodeRosterBatch(rawRosterBatch(varintOf(1), k_max_player_name_bytes)));
     EXPECT_THROW((void)decodeRosterBatch(rawRosterBatch(varintOf(1), k_max_player_name_bytes + 1)),
                  std::runtime_error);
+}
+
+AgentIdentity genderedRow(std::uint64_t id, std::string name, Gender gender) {
+    AgentIdentity row = rosterRow(id, std::move(name));
+    row.gender = gender;
+    return row;
+}
+
+TEST(RosterBatchesTest, RowsOfBothGendersRoundTrip) {
+    std::vector<AgentIdentity> const rows{
+        genderedRow(1, "a", Gender::k_female), genderedRow(2, "b", Gender::k_male),
+        genderedRow(7, "c", Gender::k_male), genderedRow(8, "d", Gender::k_female)};
+    std::vector<AgentIdentity> const decoded = decodeAllRoster(encodeRosterBatches(rows, 4), 4);
+    ASSERT_EQ(decoded.size(), rows.size());
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        SCOPED_TRACE(i);
+        EXPECT_EQ(decoded[i].agent_id, rows[i].agent_id);
+        EXPECT_EQ(decoded[i].name, rows[i].name);
+        EXPECT_EQ(decoded[i].body_color, rows[i].body_color);
+        EXPECT_EQ(decoded[i].effect_color, rows[i].effect_color);
+        EXPECT_EQ(decoded[i].gender, rows[i].gender);
+    }
+}
+
+TEST(RosterBatchesTest, MaxNameRowsOfEitherGenderFitOnePerDatagramAtTheBoundary) {
+    std::size_t const max = k_row_batch_header_max_bytes + k_roster_row_max_bytes;
+    std::vector<AgentIdentity> const rows{
+        genderedRow(std::numeric_limits<std::uint64_t>::max(),
+                    std::string(k_max_player_name_bytes, 'f'), Gender::k_female),
+        genderedRow(std::numeric_limits<std::uint64_t>::max() - 1,
+                    std::string(k_max_player_name_bytes, 'm'), Gender::k_male)};
+    Batches const batches = encodeRosterBatches(rows, 5, max);
+    ASSERT_EQ(batches.size(), rows.size());
+    for (Datagram const& dg : batches) EXPECT_LE(dg.size(), max);
+    std::vector<AgentIdentity> const decoded = decodeAllRoster(batches, 5);
+    ASSERT_EQ(decoded.size(), rows.size());
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        SCOPED_TRACE(i);
+        EXPECT_EQ(decoded[i].agent_id, rows[i].agent_id);
+        EXPECT_EQ(decoded[i].name, rows[i].name);
+        EXPECT_EQ(decoded[i].gender, rows[i].gender);
+    }
+}
+
+TEST(DecodeRosterBatchTest, ReadsTheGenderByteAtTheEndOfTheRow) {
+    Datagram dg = rawRosterBatch(varintOf(4), 1);
+    dg.back() = static_cast<std::byte>(Gender::k_female);
+    RowBatch<AgentIdentity> const b = decodeRosterBatch(dg);
+    ASSERT_EQ(b.rows.size(), 1U);
+    EXPECT_EQ(b.rows[0].gender, Gender::k_female);
+}
+
+TEST(DecodeRosterBatchTest, RejectsAGenderByteOutOfRange) {
+    for (std::size_t const bad : {k_gender_count, std::size_t{255}}) {
+        Datagram dg = rawRosterBatch(varintOf(4), 1);
+        dg.back() = static_cast<std::byte>(bad);
+        EXPECT_THROW((void)decodeRosterBatch(dg), std::runtime_error) << bad;
+    }
+}
+
+TEST(DecodeRosterBatchTest, RejectsABatchCutBeforeTheLastRowsGenderByte) {
+    std::vector<AgentIdentity> const rows{genderedRow(1, "a", Gender::k_female),
+                                          genderedRow(2, "b", Gender::k_female)};
+    Batches const batches = encodeRosterBatches(rows, 6);
+    ASSERT_EQ(batches.size(), 1U);
+    Datagram cut = batches[0];
+    cut.pop_back();
+    EXPECT_THROW((void)decodeRosterBatch(cut), std::runtime_error);
 }
 
 TEST(SameRosterRowTest, ComparesOnlyTheAgentId) {

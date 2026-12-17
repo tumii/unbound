@@ -7,6 +7,8 @@
 #include <string>
 
 #include "src/unbound/sync/serialization.hpp"
+#include "unbound/common/enum.hpp"
+#include "unbound/common/gender.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/player_role.hpp"
 
@@ -212,6 +214,7 @@ std::vector<std::vector<std::byte>> encodeRosterBatches(std::span<AgentIdentity 
         for (std::size_t c = 0; c < name_len; ++c) {
             row.push_back(static_cast<std::byte>(identity.name[c]));
         }
+        row.push_back(static_cast<std::byte>(toUnderlying(identity.gender)));
         encoded.push_back(std::move(row));
     }
     return packRowBatches(MessageType::k_roster_batch, set, encoded, max_datagram_bytes);
@@ -238,6 +241,10 @@ RowBatch<AgentIdentity> decodeRosterBatch(std::vector<std::byte> const& datagram
         for (std::uint8_t c = 0; c < name_len; ++c) {
             identity.name.push_back(static_cast<char>(datagram[pos++]));
         }
+        std::uint8_t const gender = readByte(datagram, pos);
+        if (gender >= k_gender_count)
+            throw std::runtime_error("net message: roster batch: bad gender byte");
+        identity.gender = static_cast<Gender>(gender);
         batch.rows.push_back(std::move(identity));
     }
     return batch;
