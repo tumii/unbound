@@ -2190,16 +2190,15 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Correct: at each call's moment the chat shows "[<path>] <text>" and the call's voice sample plays once, in the speaking faction's voice. The timed grab call shows its offense timer counting down as it did live. Rewinding past a call and playing forward again plays it again. Scrubbing backward over it plays no voice.
   - Wrong: no chat line or no voice; a call plays twice at once; voice plays while the tape runs backward.
   - Repeat with a joined client (`./play --connect 127.0.0.1`) recording with F9 on its side: its file holds its own calls and the team calls it heard.
-- P-REP-109 Advent video 16, "highlights II". From the main checkout, with a display: run `tools/capture/advent/16/gameplay.sh`, then `python3 tools/capture/advent/assemble.py 16`; watch `generated/advent/final/16.mp4` at 1080p (about 60 s).
+- P-REP-111 Advent video 16, "highlights II". From the main checkout, with a display: run `tools/capture/advent/16/gameplay.sh`, then `python3 tools/capture/advent/assemble.py 16`; watch `generated/advent/final/16.mp4` at 1080p (about 63 s).
   - Correct:
-    - six scenes on four maps (drop, rabbit hole, arx novena, dangerous crossing twice, drop);
+    - the logo, then "thanks for the playtest, guys!", then five scenes on four maps (drop, rabbit hole, arx novena, dangerous crossing, drop);
     - in s2, Busch's first disc throws imot up and the slowed second disc catches him in the air;
     - in s3 (the conc story) and s4 (Katar): the burst knocks the flag loose, Katar craters, tumi's walk under 2 s, the capture between two slowed midairs;
-    - imot's three bounces at normal speed, the climbs between them fast with an x4 mark;
-    - Peero's first disc misses and the second, slowed, leaves towards imot; the bullet cam crosses the map; the camera stops, swings once as the disc passes, follows the disc up to imot and holds imot falling after the hit;
     - s6 stays in imot's first person, slowed from the fire to the hit, the kill line shows before the end;
+    - then "... and shenanigans": imot's three bounces at normal speed, the climbs between them fast with an x4 mark; Peero's first disc misses and the second, slowed, leaves towards imot; the bullet cam crosses the map; the camera stops, swings once as the disc passes, follows the disc up to imot and holds imot falling after the hit; then the ad;
     - a speed mark at the top centre for every slowed or sped stretch.
-  - Wrong: a cut onto an unrelated first-person view; a victim invisible at the fire; the stopped camera looking at empty sky when the disc arrives; the swing after the stop longer than about half a second.
+  - Wrong: imot's climb or Peero's shot inside the gameplay part; a cut onto an unrelated first-person view; a victim invisible at the fire; the stopped camera looking at empty sky when the disc arrives; the swing after the stop longer than about half a second.
   - Over: the swing so fast the disc is never seen leaving the camera.
 - P-REP-107 Advent video 17, "highlights III". From the main checkout, with a display: run `tools/capture/advent/17/gameplay.sh`, then `python3 tools/capture/advent/assemble.py 17`; watch `generated/advent/final/17.mp4` at 1080p.
   - Correct:
