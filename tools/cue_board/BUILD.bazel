@@ -1,0 +1,29 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
+
+# Every synthesized cue, the chaingun spin loops and short bursts of fire, built in memory as
+# stereo PCM files and listening sheets.
+cc_library(
+    name = "board",
+    srcs = ["board.cpp"],
+    hdrs = ["board.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/audio:sound",
+        "//src/unbound/audio:sound_types",
+        "//unbound/common:extension",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+    ],
+)
+
+# Writes the board to a directory as WAV files plus INDEX.txt, for judging recipes by ear.
+cc_binary(
+    name = "cue_board",
+    srcs = ["main.cpp"],
+    deps = [
+        ":board",
+        "//src/unbound/app:capture_audio",
+    ],
+)
