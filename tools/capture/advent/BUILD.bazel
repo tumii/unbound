@@ -206,3 +206,32 @@ py_test(
         ":interview",
     ],
 )
+
+py_test(
+    name = "playtest_stats_test",
+    srcs = ["playtest_stats_test.py"],
+    legacy_create_init = False,
+    main = "playtest_stats_test.py",
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        ":lesson",
+        ":playtest_stats",
+        "//tools/logo:make_title",
+    ],
+)
+
+# Two small facts files rendered for real into the 9 s card clip, checked with ffprobe; skips
+# without rsvg-convert, ffmpeg or ffprobe.
+py_test(
+    name = "playtest_stats_smoke_test",
+    srcs = ["playtest_stats_smoke_test.py"],
+    legacy_create_init = False,
+    main = "playtest_stats_smoke_test.py",
+    tags = [
+        "manual",
+        "smoke",
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
+    timeout = "long",
+    deps = [":playtest_stats"],
+)
