@@ -70,11 +70,11 @@ floored to 10 less 20 and the marks are kept, their `to_ms` clipped to it (in `g
 or `shenanigans_edit.json` for the s5 captures).
 
 `gameplay.mp4` (the cut of `gameplay_edit.json`): expected 33750 ms (the clips' trimmed lengths,
-34550, less four 200 ms fades), range 32700-34800, measured: to be measured by the capture run.
+34550, less four 200 ms fades), range 32700-34800, measured 33750 ms.
 `shenanigans.mp4` (the cut of `shenanigans_edit.json`, joined by cuts): expected 21040 ms
-(14260 + 2340 + 4440), range 20400-21700, measured: to be measured by the capture run.
+(14260 + 2340 + 4440), range 20400-21700, measured 21067 ms.
 `assemble.py 16` makes the final 2000 + 2500 + gameplay + 1500 + shenanigans + 4000 - 5 x 300 ms
-(63290 ms from the expected cuts; measured value to be recorded after the run).
+(63290 ms from the expected cuts; measured 63316 ms).
 
 ## Stills
 
