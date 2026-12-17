@@ -211,15 +211,16 @@ def load_edit(path: pathlib.Path) -> dict:
     timeline length: out_ms - in_ms for a video clip at speed_percent 100, (out_ms - in_ms) *
     100 // speed_percent otherwise, duration_ms for an image clip), "xfade_ms", "transition",
     "audio" (False for an image clip and for speed_percent != 100, whatever the list says) and
-    "speed_percent" (100 for an image clip) and "overlays". A crossfade must be below both neighbouring clips'
-    length_ms.
+    "speed_percent" (100 for an image clip) and "overlays". A crossfade must be below both
+    neighbouring clips' length_ms.
 
     Raises EditError(message) on the first violation, in document order (output, font, clips in
     order, titles in order, music). Within one clip the order is: unknown keys; the kind; the
     keys the kind forbids; the fields in the order file/image, in_ms, out_ms, duration_ms,
     xfade_ms, transition, audio, speed_percent; then out_ms > in_ms, the sped-up length, the
-    xfade rules, transition needing an xfade, then the overlays. Does not touch any file but `path`. Messages,
-    where <where> is `output`, `clips[<k>]`, `titles[<k>]` or `music`, and <path> is the
+    xfade rules, transition needing an xfade, then the overlays. Does not touch any file but
+    `path`. Messages, where <where> is `output`, `clips[<k>]`, `titles[<k>]` or `music`, and
+    <path> is the
     edit-list path as given (used for top-level violations):
     - `<path>: cannot read (<reason>)` for a missing or unreadable file;
     - `<path>: invalid JSON (<detail>)` for undecodable or malformed JSON;
@@ -466,13 +467,15 @@ def build_command(edit: dict, out_path: pathlib.Path, font: str) -> list[str]:
     [vout] and [aout].
 
     Overlays: after the music input and the per-clip audio inputs, one input per overlay, clips
-    in order and each clip's overlays in order: "-loop", "1", "-framerate", "<fps>", "-t",
-    "<clip length_ms / 1000 + 1, three decimals>", "-i", "<image>". A video clip with overlays
+    in order and each clip's overlays in order, each a plain "-i", "<image>" (one frame, no
+    -loop: a looped image input decodes frames ahead of a clip that starts late in the cut and
+    can stall the graph). A video clip with overlays
     ends its chain (after format=yuv420p) in an intermediate label instead of [v<k>]; then per
     overlay an overlay filter onto the previous label:
-    overlay=x=<x>:y=<y>:shortest=1:enable='gte(t,<a>)*lt(t,<b>)' with
+    overlay=x=<x>:y=<y>:eof_action=repeat:enable='gte(t,<a>)*lt(t,<b>)' with
     a = (from_ms - in_ms) * 100 / speed_percent / 1000 and
-    b = (to_ms - in_ms) * 100 / speed_percent / 1000 seconds (three decimals); the last one is
+    b = (to_ms - in_ms) * 100 / speed_percent / 1000 seconds (three decimals), the single image
+    frame repeated for the whole clip; the last one is
     followed by ,format=yuv420p and ends in [v<k>]. So an overlay shows exactly while the
     clip's source time is in [from_ms, to_ms), and it fades with the clip in a join. A clip
     dict without an "overlays" key has none. Clips without overlays give the same argv as
@@ -501,8 +504,7 @@ def build_command(edit: dict, out_path: pathlib.Path, font: str) -> list[str]:
         for j, overlay in enumerate(clip.get("overlays", [])):
             overlay_input[(k, j)] = next_input
             next_input += 1
-            argv += ["-loop", "1", "-framerate", str(fps)]
-            argv += ["-t", _seconds(clip["length_ms"] + 1000), "-i", overlay["image"]]
+            argv += ["-i", overlay["image"]]
 
     chains = []
     frame = (
@@ -533,7 +535,7 @@ def build_command(edit: dict, out_path: pathlib.Path, font: str) -> list[str]:
             tail = ",format=yuv420p" if last else ""
             chains.append(
                 f"[{out}][{overlay_input[(k, j)]}:v]overlay=x={overlay['x']}:y={overlay['y']}:"
-                f"shortest=1:enable='gte(t,{a})*lt(t,{b})'{tail}[{target}]"
+                f"eof_action=repeat:enable='gte(t,{a})*lt(t,{b})'{tail}[{target}]"
             )
             out = target
         if clip["audio"]:
@@ -663,13 +665,14 @@ def main(argv: list[str]) -> int:
     input). Wrong argument count prints usage to stderr and returns 2.
 
     \\detail A bad, missing or unreadable edit list (messages of load_edit), a missing input file
-    (`missing file '<path>'`, for a clip's video or image file, the music file or an overlay image), an
-    unresolvable font (`no font found; set "font"`) or an output or
+    (`missing file '<path>'`, for a clip's video or image file, the music file or an overlay
+    image), an unresolvable font (`no font found; set "font"`) or an output or
     font path containing ' or : (`<label> path must not contain ' or ': <value>`, <label> being
     `output` or `font`; checked also on the path fc-match returns) prints "edit: <message>" to
     stderr and returns 2. --dry-run prints
-    "# total_ms <T>", "# total_frames <F>" (total_frames) and then the ffmpeg argv, one shlex-quoted argument per line (the font
-    prints as <fc-match> when unset); it creates no file, runs no subprocess and checks no input
+    "# total_ms <T>", "# total_frames <F>" (total_frames) and then the ffmpeg argv, one
+    shlex-quoted argument per line (the font prints as <fc-match> when unset); it creates no
+    file, runs no subprocess and checks no input
     file. A real run writes the title text files to <OUT>.edit/ and passes ffmpeg's stderr through.
     """
     try:

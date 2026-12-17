@@ -822,7 +822,7 @@ class LoadEditOverlaysTest(_TmpCase):
 
 
 def _overlay_filters(graph):
-    return re.findall(r"overlay=x=(\d+):y=(\d+):shortest=1:enable='gte\(t,([\d.]+)\)\*lt\(t,([\d.]+)\)'",
+    return re.findall(r"overlay=x=(\d+):y=(\d+):eof_action=repeat:enable='gte\(t,([\d.]+)\)\*lt\(t,([\d.]+)\)'",
                       graph)
 
 
@@ -838,17 +838,16 @@ class BuildCommandOverlaysTest(_TmpCase):
         self.assertEqual([pathlib.Path(p).name for p in _inputs(argv)],
                          ["a.mp4", "b.mp4", "m.wav", "a.mp4", "b.mp4", "o1.png", "o2.png", "o3.png"])
         idx = [k for k, a in enumerate(argv) if a == "-i"]
-        self.assertEqual(argv[idx[5] - 6:idx[5]], ["-loop", "1", "-framerate", "30", "-t", "3.000"])
-        self.assertEqual(argv[idx[6] - 6:idx[6]], ["-loop", "1", "-framerate", "30", "-t", "3.000"])
-        self.assertEqual(argv[idx[7] - 6:idx[7]], ["-loop", "1", "-framerate", "30", "-t", "2.500"])
+        self.assertNotIn("-loop", argv[idx[4] + 2:idx[7]])
+        self.assertNotIn("-t", argv[idx[4] + 2:idx[7]])
 
-    def test_overlay_input_length_follows_sped_clip_length(self):
+    def test_overlay_input_is_a_plain_single_image_input(self):
         argv = self.cmd({"output": {"fps": 60},
                          "clips": [_clip("a.mp4", out_ms=4000, speed_percent=200,
                                          overlays=[_ov("o.png")])]})
         idx = [k for k, a in enumerate(argv) if a == "-i"][-1]
         self.assertEqual(pathlib.Path(argv[idx + 1]).name, "o.png")
-        self.assertEqual(argv[idx - 6:idx], ["-loop", "1", "-framerate", "60", "-t", "3.000"])
+        self.assertEqual(pathlib.Path(argv[idx - 1]).name, "a.mp4")
 
     def test_enable_window_at_speed_100(self):
         g = _filtergraph(self.cmd({"clips": [_clip(in_ms=1000, out_ms=5000,
