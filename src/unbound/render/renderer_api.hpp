@@ -21,6 +21,7 @@
 #include "src/unbound/world/color_palette.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/color.hpp"
+#include "unbound/common/gender.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
@@ -96,7 +97,10 @@ struct RenderAgent {
     /// What the viewing side knows of this agent (`infoFor`, kinematics/knowledge.hpp); nullopt =
     /// unrestricted (a teammate, no knowledge, a spectator or a replay): name, bar and minimap
     /// glyph as always, no corner marker.
-    std::optional<AgentInfo> info;
+    std::optional<AgentInfo> info;  /// The body the agent is drawn with: `agentGender` of the
+                                    /// roster for its id (a bot without a
+    /// roster entry: `botGender`), set by the shell. Presentation only.
+    Gender gender = Gender::k_male;
 };
 
 /// \brief A spawn-selection marker on the map-select screen: the point + facing overlay (own
@@ -442,6 +446,9 @@ struct FrameScene {
     /// The ego's resolved roles (`paletteAgent` of the local identity, set by the shell).
     RenderAgentColors ego_colors;
     std::string ego_name;
+    /// The body the ego is drawn with (the local `player_gender`), set by the shell; read only
+    /// while `ego_has_body`.
+    Gender ego_gender = Gender::k_male;
 
     std::vector<RenderAgent> agents;
     std::vector<ProjectileState> projectiles;

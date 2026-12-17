@@ -118,6 +118,7 @@ cc_library(
         "//src/unbound/world:map_data",
         "//src/unbound/world:overview_terrain",
         "//unbound/common:color",
+        "//unbound/common:gender",
         "//unbound/common:suit",
         "//unbound/common:types",
         "//unbound/common:weapon",
