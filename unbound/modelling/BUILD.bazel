@@ -456,3 +456,36 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# The female body proportions and part tables per suit (presentation only).
+cc_library(
+    name = "female_body",
+    hdrs = ["suit/female_body.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":suit",
+        "//unbound/common:enum",
+        "//unbound/common:fundamental_types",
+        "//unbound/common:gender",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+    ],
+)
+
+# The female rule, the gendered rows and part tables, and the smoke on bodyPartOutsideMm.
+cc_test(
+    name = "female_body_test",
+    srcs = ["suit/female_body_test.cc"],
+    deps = [
+        ":body_solid",
+        ":female_body",
+        ":frame_offset",
+        ":suit",
+        "//unbound/common:fundamental_types",
+        "//unbound/common:gender",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
