@@ -5217,9 +5217,12 @@ struct VoiceSession {
     VoiceJoiner near;
     VoiceJoiner far;
 
-    explicit VoiceSession(bool listen_host)
+    explicit VoiceSession(bool listen_host) : VoiceSession(listen_host, listen_host) {}
+
+    // `ego_body`: whether the world holds the host's ego, independent of whether it plays.
+    VoiceSession(bool listen_host, bool ego_body)
         : host(
-              makeFlatMap(), egoWorld(listen_host), &link.server(),
+              makeFlatMap(), egoWorld(ego_body), &link.server(),
               [this](Loadout const&, double, double) {
                   double const x = spawns++ == 0
                                        ? 1'000.0
@@ -5241,9 +5244,9 @@ struct VoiceSession {
         (void)host.takeLocalChat();
     }
 
-    static WorldState egoWorld(bool listen_host) {
+    static WorldState egoWorld(bool ego_body) {
         WorldState initial;
-        if (listen_host) initial.agents = {makeAgent(0.0, 5'000.0, k_ego_agent_id)};
+        if (ego_body) initial.agents = {makeAgent(0.0, 5'000.0, k_ego_agent_id)};
         return initial;
     }
 
@@ -5357,15 +5360,138 @@ TEST(GameHostVoiceTest, AJoinerWithoutAnAgentIdIsIgnored) {
     EXPECT_TRUE(s.host.takeLocalVoiceLines().empty());
 }
 
-TEST(GameHostVoiceTest, TheRecordFeedCarriesNoVoiceLine) {
+std::vector<VoiceDelivery> fedVoiceLines(GameHost& host) {
+    std::vector<VoiceDelivery> out;
+    for (std::vector<std::byte> const& dg : host.takeRecordFeed()) {
+        if (messageType(dg) == MessageType::k_voice_line) out.push_back(decodeVoiceLine(dg));
+    }
+    return out;
+}
+
+void startRecordFeed(GameHost& host) {
+    host.setRecordFeed(true);
+    (void)host.takeRecordFeed();
+}
+
+TEST(GameHostVoiceRecordFeedTest, AJoinersSaidCallIsFedOnceAsItsEncodedVoiceLine) {
     VoiceSession s(/*listen_host=*/true);
-    s.host.setRecordFeed(true);
+    ASSERT_NE(s.near.agent_id, k_unspawned_agent_id);
+    startRecordFeed(s.host);
+    s.near.stream.send(encodeVoiceCall(k_voice_all));
+    s.pump(8);
+    ASSERT_EQ(s.far.voice.size(), 1u) << "test setup: the call was not said";
+    std::vector<std::vector<std::byte>> lines;
+    for (std::vector<std::byte> const& dg : s.host.takeRecordFeed()) {
+        if (messageType(dg) == MessageType::k_voice_line) lines.push_back(dg);
+    }
+    ASSERT_EQ(lines.size(), 1u);
+    EXPECT_EQ(lines[0], encodeVoiceLine(VoiceDelivery{s.near.agent_id, k_voice_all}));
+}
+
+TEST(GameHostVoiceRecordFeedTest, TheHostsOwnCallIsFedWhenTheHostDoesNotPlay) {
+    VoiceSession s(/*listen_host=*/false, /*ego_body=*/true);
+    startRecordFeed(s.host);
     s.host.postLocalVoiceCall(k_voice_all);
     s.pump(6);
-    ASSERT_EQ(s.near.voice.size(), 1u);
-    for (std::vector<std::byte> const& dg : s.host.takeRecordFeed()) {
-        EXPECT_NE(messageType(dg), MessageType::k_voice_line);
+    EXPECT_TRUE(s.host.takeLocalVoiceLines().empty());
+    EXPECT_EQ(fedVoiceLines(s.host),
+              (std::vector<VoiceDelivery>{VoiceDelivery{k_ego_agent_id, k_voice_all}}));
+}
+
+TEST(GameHostVoiceRecordFeedTest, ATeamCallWithNoRecipientIsStillFedOnce) {
+    LoopbackLink link;
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5'000.0, k_ego_agent_id)};
+    GameHost host(
+        makeFlatMap(), std::move(initial), &link.server(),
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+    host.configureServerInfo("voice", "maps/ubdev_testbed.map.ubd", 8,
+                             /*local_player_is_playing=*/false);
+    host.tick();
+    startRecordFeed(host);
+    VoiceCall const team{VoiceLineId::k_shazbot, VoiceAudience::k_team, VoicePlacement::k_radio};
+    host.postLocalVoiceCall(team);
+    host.tick();
+    EXPECT_TRUE(host.takeLocalVoiceLines().empty()) << "no one hears it";
+    EXPECT_EQ(fedVoiceLines(host),
+              (std::vector<VoiceDelivery>{VoiceDelivery{k_ego_agent_id, team}}));
+}
+
+TEST(GameHostVoiceRecordFeedTest, AMutedSpeakersCallIsNotFed) {
+    VoiceSession s(/*listen_host=*/true);
+    ASSERT_NE(s.near.agent_id, k_unspawned_agent_id);
+    ASSERT_TRUE(s.host.setMuted(s.near.agent_id, true));
+    startRecordFeed(s.host);
+    s.host.routeVoiceCall(s.near.agent_id, k_voice_all);
+    s.pump(6);
+    EXPECT_TRUE(s.far.voice.empty()) << "test setup: the call was said";
+    EXPECT_TRUE(fedVoiceLines(s.host).empty());
+}
+
+TEST(GameHostVoiceRecordFeedTest, ASpectatorsRefusedCallIsNotFed) {
+    VoiceSession s(/*listen_host=*/true);
+    s.host.requestLocalSpectate();
+    s.pump(2);
+    startRecordFeed(s.host);
+    s.host.postLocalVoiceCall(k_voice_all);
+    s.pump(6);
+    EXPECT_TRUE(s.far.voice.empty()) << "test setup: the call was said";
+    EXPECT_TRUE(fedVoiceLines(s.host).empty());
+}
+
+TEST(GameHostVoiceRecordFeedTest, AMalformedRefusedCallIsNotFed) {
+    VoiceSession s(/*listen_host=*/true);
+    ASSERT_NE(s.near.agent_id, k_unspawned_agent_id);
+    startRecordFeed(s.host);
+    // A line without a time argument given a time step: voiceCallAllowed rejects it.
+    VoiceCall const malformed{VoiceLineId::k_shazbot,  VoiceAudience::k_all,
+                              VoicePlacement::k_radio, VoiceDirection::k_none,
+                              VoiceDirection::k_none,  1};
+    s.host.routeVoiceCall(s.near.agent_id, malformed);
+    s.pump(6);
+    EXPECT_TRUE(s.far.voice.empty()) << "test setup: the call was said";
+    EXPECT_TRUE(fedVoiceLines(s.host).empty());
+}
+
+TEST(GameHostVoiceRecordFeedTest, ARateLimitedCallIsNotFed) {
+    VoiceSession s(/*listen_host=*/true);
+    ASSERT_NE(s.near.agent_id, k_unspawned_agent_id);
+    startRecordFeed(s.host);
+    for (std::size_t i = 0; i < k_voice_rate_max_lines; ++i) {
+        s.host.routeVoiceCall(s.near.agent_id, k_voice_all);
     }
+    s.pump(6);
+    ASSERT_EQ(fedVoiceLines(s.host).size(), k_voice_rate_max_lines);
+    s.far.voice.clear();
+    s.host.routeVoiceCall(s.near.agent_id, k_voice_all);
+    s.pump(6);
+    ASSERT_TRUE(s.far.voice.empty()) << "test setup: the call was not rate-limited";
+    EXPECT_TRUE(fedVoiceLines(s.host).empty());
+}
+
+TEST(GameHostVoiceRecordFeedTest, ACallSaidWhileTheFeedWasOffIsNeverFed) {
+    VoiceSession s(/*listen_host=*/true);
+    s.host.postLocalVoiceCall(k_voice_all);
+    s.pump(6);
+    ASSERT_EQ(s.far.voice.size(), 1u) << "test setup: the call was not said";
+    s.host.setRecordFeed(true);
+    EXPECT_TRUE(fedVoiceLines(s.host).empty());
+    s.pump(6);
+    EXPECT_TRUE(fedVoiceLines(s.host).empty());
+}
+
+TEST(GameHostVoiceRecordFeedTest, TwoCallsInOneTickAreFedAsTwoLinesInCallOrder) {
+    VoiceSession s(/*listen_host=*/true);
+    ASSERT_NE(s.near.agent_id, k_unspawned_agent_id);
+    ASSERT_NE(s.far.agent_id, k_unspawned_agent_id);
+    startRecordFeed(s.host);
+    VoiceCall const second{VoiceLineId::k_quiet, VoiceAudience::k_all, VoicePlacement::k_radio};
+    s.host.routeVoiceCall(s.far.agent_id, second);
+    s.host.routeVoiceCall(s.near.agent_id, k_voice_all);
+    s.pump(1);
+    EXPECT_EQ(fedVoiceLines(s.host),
+              (std::vector<VoiceDelivery>{VoiceDelivery{s.far.agent_id, second},
+                                          VoiceDelivery{s.near.agent_id, k_voice_all}}));
 }
 
 // Smoke: CTF at score limit 1 on a flat map with one flag stand per team, two joiners and a
