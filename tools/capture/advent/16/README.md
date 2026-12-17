@@ -44,29 +44,29 @@ a speck at Peero's two shots (`s5_pov`).
 
 ## Captures
 
-Expected lengths are video ms at 60 fps; the measured column is filled by running
-`gameplay.sh` (ffprobe) and is still empty.
+Expected and measured lengths are video ms at 60 fps (ffprobe). Every measured length is within
+20 ms of the expected one, so no `out_ms` was adjusted.
 
 | capture | replay | from | to | track | HUD | expected | measured |
 |---|---|---|---|---|---|---|---|
-| s1 | R_DROP1 | 490400 | 493900 | s1 | ego | 5619 | |
-| s2 | R_RABBIT | 3136800 | 3141000 | s2 | ego | 6479 | |
-| s3_pov1 | R_ARX | 1689870 | 1693380 | s3 | ego | 3640 | |
-| s3_ride | R_ARX | 1693380 | 1693770 | s3 | killfeed | 975 | |
-| s3_after | R_ARX | 1693770 | 1700400 | s3 | killfeed | 4826 | |
-| s4 | R_DC | 317200 | 325000 | s4 | ego | 10576 | |
-| s5_climb | R_DC | 129700 | 171000 | s5_climb | killfeed | 14272 | |
-| s5_pov | R_DC | 170500 | 173420 | s5 | ego | 3363 | |
-| s5_tp | R_DC | 173420 | 176250 | s5 | killfeed | 4460 | |
-| s6 | R_DROP1 | 351270 | 354600 | s6 | ego | 5558 | |
+| s1 | R_DROP1 | 490400 | 493900 | s1 | ego | 5619 | 5633 |
+| s2 | R_RABBIT | 3136800 | 3141000 | s2 | ego | 6479 | 6483 |
+| s3_pov1 | R_ARX | 1689870 | 1693380 | s3 | ego | 3640 | 3650 |
+| s3_ride | R_ARX | 1693380 | 1693770 | s3 | killfeed | 975 | 983 |
+| s3_after | R_ARX | 1693770 | 1700400 | s3 | killfeed | 4826 | 4833 |
+| s4 | R_DC | 317200 | 325000 | s4 | ego | 10576 | 10583 |
+| s5_climb | R_DC | 129700 | 171000 | s5_climb | killfeed | 14272 | 14283 |
+| s5_pov | R_DC | 170500 | 173420 | s5 | ego | 3363 | 3367 |
+| s5_tp | R_DC | 173420 | 176250 | s5 | killfeed | 4460 | 4467 |
+| s6 | R_DROP1 | 351270 | 354600 | s6 | ego | 5558 | 5567 |
 
 A new capture is right when its measured length is within 8 % of the expected one; where it
 differs by more than 20 ms, the clip's `out_ms` in `gameplay_edit.json` is its measured length
 floored to 10 less 20 and the marks are kept, their `to_ms` clipped to it.
 
-`gameplay.mp4` (the cut of `gameplay_edit.json`): expected 54790 ms (the clips' trimmed lengths, 55590, less four 200 ms fades), range 51500-58000, measured
-not yet recorded. `assemble.py 16` makes the final 2000 + gameplay + 4000 - 600 ms (60190 ms
-expected).
+`gameplay.mp4` (the cut of `gameplay_edit.json`): expected 54790 ms (the clips' trimmed lengths,
+55590, less four 200 ms fades), range 51500-58000, measured 54800 ms. `assemble.py 16` makes the
+final 2000 + gameplay + 4000 - 600 ms (60200 ms from the measured cut).
 
 ## Stills
 
