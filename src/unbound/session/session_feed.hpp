@@ -177,7 +177,8 @@ class SpoolPublisher {
     ///      position is remembered (the last publish's, or the constructor's seed),
     ///      `!jumped` and p differs from it: every event of `playbackSoundEvents(
     ///      reader.oneShotsBetween(previous position, p'), previous position, p, viewerAt(p),
-    ///      world.agents, the remembered agent positions, tape, now_ns)` is pushed to
+    ///      world.agents, the view's stats after step 2 (empty when null), the remembered agent
+    ///      positions, tape, now_ns)` is pushed to
     ///      `sound_queue`, with p' = p at a positive
     ///      speed and p - k_max_cue_duration_ns at a negative one (so a reversed cue can start
     ///      before the tape reaches its event); then every event of `playbackVoiceSounds(the same

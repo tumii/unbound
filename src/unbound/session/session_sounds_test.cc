@@ -2,6 +2,7 @@
 
 #include "src/unbound/session/session_sounds.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -11,6 +12,7 @@
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "src/unbound/audio/sound_mixer.hpp"
 #include "src/unbound/audio/sound_queue.hpp"
 #include "src/unbound/audio/sound_types.hpp"
 #include "src/unbound/physics/world_state.hpp"
@@ -831,13 +833,13 @@ TEST(PushAuthoritativeFeedbackTest, AFlagEventsCueSoundsAtNowAndEveryAgentIsObse
     MatchEventData taken;
     taken.kind = MatchEventKind::k_flag_taken;
     taken.subject_agent = 3;
-    std::optional<SoundKind> const want = flagCueFor(taken);
+    std::optional<SoundKind> const want = flagCueFor(taken, 0);
     ASSERT_TRUE(want.has_value()) << "test setup: a flag grab has a cue";
 
     std::map<std::uint64_t, SoundVec3> last_positions;
     SoundQueue queue;
-    pushAuthoritativeFeedback(WorldStepEvents{}, world, {taken}, k_now, k_epoch, &last_positions,
-                              &queue);
+    pushAuthoritativeFeedback(WorldStepEvents{}, world, {taken}, {}, k_now, k_epoch,
+                              &last_positions, &queue);
     std::vector<SoundEvent> const out = queue.drain();
 
     bool found = false;
@@ -856,6 +858,52 @@ TEST(PushAuthoritativeFeedbackTest, AFlagEventsCueSoundsAtNowAndEveryAgentIsObse
         expectSameVec(last_positions.at(agent.spawn.agent_id),
                       toSoundVec3(agent.live.body.position));
     }
+}
+
+// The ego (k_ego_agent_id) counted on team 1 by its score row alone (no body in the world) hears
+// a k_flag_taken from the stand of `flag_team`: the events pushAuthoritativeFeedback queues.
+std::vector<SoundEvent> feedbackForEgoOnTeam1(std::uint8_t flag_team) {
+    MatchEventData taken;
+    taken.kind = MatchEventKind::k_flag_taken;
+    taken.subject_agent = 9;
+    taken.winner_team = flag_team;
+    taken.detail = 0;
+    PlayerScore ego;
+    ego.agent_id = k_ego_agent_id;
+    ego.team_id = 1;
+    std::map<std::uint64_t, SoundVec3> last_positions;
+    SoundQueue queue;
+    pushAuthoritativeFeedback(WorldStepEvents{}, WorldState{}, {taken}, {ego}, k_now, k_epoch,
+                              &last_positions, &queue);
+    return queue.drain();
+}
+
+TEST(PushAuthoritativeFeedbackTest, TheEgosOwnFlagTakenFromItsStandQueuesTheAlarmNotTheGrab) {
+    std::vector<SoundEvent> const kinds = feedbackForEgoOnTeam1(1);
+    EXPECT_EQ(countKind(kinds, SoundKind::k_flag_alarm), 1u);
+    EXPECT_EQ(countKind(kinds, SoundKind::k_flag_grab), 0u);
+}
+
+TEST(PushAuthoritativeFeedbackTest, AnotherTeamsFlagTakenQueuesTheGrab) {
+    std::vector<SoundEvent> const kinds = feedbackForEgoOnTeam1(2);
+    EXPECT_EQ(countKind(kinds, SoundKind::k_flag_grab), 1u);
+    EXPECT_EQ(countKind(kinds, SoundKind::k_flag_alarm), 0u);
+}
+
+// ---- smoke: the flag alarm from the authoritative feed through the mixer ------------------
+
+TEST(SessionSoundsSmokeTest, TheEgosFlagAlarmIsQueuedAndRendersAudibly) {
+    std::vector<SoundEvent> const events = feedbackForEgoOnTeam1(1);
+    auto const alarm = std::find_if(events.begin(), events.end(), [](SoundEvent const& e) {
+        return e.kind == SoundKind::k_flag_alarm;
+    });
+    ASSERT_NE(alarm, events.end());
+
+    constexpr int k_rate = 48'000;
+    SoundMixer mixer(k_rate);
+    mixer.push(*alarm);
+    std::vector<float> const pcm = mixer.renderChunk(alarm->play_at_ns, k_rate);
+    EXPECT_TRUE(std::any_of(pcm.begin(), pcm.end(), [](float s) { return s != 0.0F; }));
 }
 
 // ---- smoke: one authoritative disc shot through a GameServer -----------------------------
@@ -884,7 +932,7 @@ TEST(SessionSoundsSmokeTest, OneDiscShotSoundsOneFireAndOneExplosion) {
         server.tick();
         produceAuthoritativeSounds(server.state(), server.events(), in, server.map(), now, k_epoch,
                                    &scheduled, &queue);
-        pushAuthoritativeFeedback(server.events(), server.state(), {}, now, k_epoch,
+        pushAuthoritativeFeedback(server.events(), server.state(), {}, {}, now, k_epoch,
                                   &last_positions, &queue);
         for (SoundEvent const& e : queue.drain()) heard.push_back(e);
         if (!server.events().explosions.empty()) detonated = true;

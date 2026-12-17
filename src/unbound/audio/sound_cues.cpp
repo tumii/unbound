@@ -455,6 +455,31 @@ SynthRecipe flagCaptureRecipe() {
     return SynthRecipe{std::move(layers), 0.22, 523.0};
 }
 
+/// \brief The own-flag alarm: two siren calls, each a square-wave rise then fall.
+SynthRecipe flagAlarmRecipe() {
+    constexpr double k_low_hz = 600.0;
+    constexpr double k_high_hz = 1200.0;
+    constexpr double k_glide_ms = 120.0;
+    constexpr double k_call_gap_ms = 330.0;
+    std::vector<SynthLayer> layers;
+    for (int call = 0; call < 2; ++call) {
+        double const start_ms = k_call_gap_ms * call;
+        SynthLayer rise =
+            filtered(tone(Waveform::k_square, k_low_hz, k_high_hz, k_glide_ms, 30.0, 1.0, 5.0),
+                     FilterKind::k_lowpass, 3000.0);
+        rise.hold_ms = 115.0;
+        rise.delay_ms = start_ms;
+        SynthLayer fall =
+            filtered(tone(Waveform::k_square, k_high_hz, k_low_hz, k_glide_ms, 40.0, 1.0, 5.0),
+                     FilterKind::k_lowpass, 3000.0);
+        fall.hold_ms = 115.0;
+        fall.delay_ms = start_ms + k_glide_ms;
+        layers.push_back(rise);
+        layers.push_back(fall);
+    }
+    return SynthRecipe{std::move(layers), 0.22, k_low_hz};
+}
+
 /// \brief `recipe` with every layer's start_hz and end_hz swapped.
 SynthRecipe swapGlides(SynthRecipe recipe) {
     for (SynthLayer& layer : recipe.layers) std::swap(layer.start_hz, layer.end_hz);
@@ -540,6 +565,9 @@ SynthRecipe cueRecipe(SoundEvent const& event) {
         case SoundKind::k_hit_blocked:
             recipe = hitBlockedRecipe();
             break;
+        case SoundKind::k_flag_alarm:
+            recipe = flagAlarmRecipe();
+            break;
     }
     if (event.origin == SoundOrigin::k_remote && hasRemoteTimbre(event.kind)) {
         scaleFrequencies(&recipe, k_remote_freq_scale);
@@ -561,6 +589,7 @@ bool isPositional(SoundEvent const& event, std::optional<std::uint64_t> listener
         case SoundKind::k_flag_grab:
         case SoundKind::k_flag_drop:
         case SoundKind::k_flag_capture:
+        case SoundKind::k_flag_alarm:
         case SoundKind::k_kill:
             return false;
         case SoundKind::k_death:
@@ -604,6 +633,7 @@ VoiceClass voiceClass(SoundKind kind) {
         case SoundKind::k_flag_grab:
         case SoundKind::k_flag_drop:
         case SoundKind::k_flag_capture:
+        case SoundKind::k_flag_alarm:
         case SoundKind::k_voice_line:
             return VoiceClass::k_announcer;
     }
