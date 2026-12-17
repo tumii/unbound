@@ -321,6 +321,7 @@ void runPhysicsThread(
     std::optional<replay::RecordingSession> recording;
     LocalRecordFeed record_feed;
     std::vector<ChatLine> recorded_chat;
+    std::vector<VoiceDelivery> recorded_voice;
     RequestCursor replay_cursor;
     if (replay_settings) {
         recording.emplace(replay::Role::k_server, *replay_settings);
@@ -552,10 +553,14 @@ void runPhysicsThread(
         static_cast<void>(poll_cursor.take(poll_buffer));
         if (std::optional<VoiceRequest> const voice_request = voice_cursor.take(voice_buffer)) {
             std::int64_t const now_ns = nowNs();
-            LocalVoiceOutcome const outcome =
-                localVoiceOutcome(server.admitVoiceCall(k_ego_agent_id, voice_request->call),
-                                  k_ego_agent_id, voice_request->call, server.state().agents,
-                                  *session_view.current().stats, now_ns, sound_epoch_ns);
+            GameServer::VoiceAdmission const admission =
+                server.admitVoiceCall(k_ego_agent_id, voice_request->call);
+            if (recording && admission.kind == GameServer::VoiceAdmissionKind::k_said) {
+                recorded_voice.push_back(VoiceDelivery{k_ego_agent_id, voice_request->call});
+            }
+            LocalVoiceOutcome const outcome = localVoiceOutcome(
+                admission, k_ego_agent_id, voice_request->call, server.state().agents,
+                *session_view.current().stats, now_ns, sound_epoch_ns);
             if (outcome.chat_line) {
                 publishChatLine(*outcome.chat_line, now_ns, &chat_ring, &session_view,
                                 outcome.chat_call);
@@ -702,10 +707,12 @@ void runPhysicsThread(
                 SessionInfoData{server.state().rules.constraint, respawn_delay_s, 0.0,
                                 loaded_map_name, true},
                 mode_changes};
-            recording->serverTick(server.state(), &server.history().newest().input,
-                                  record_feed.afterTick(server, facts, recorded_chat),
-                                  server.presentation());
+            recording->serverTick(
+                server.state(), &server.history().newest().input,
+                record_feed.afterTick(server, facts, recorded_chat, recorded_voice),
+                server.presentation());
             recorded_chat.clear();
+            recorded_voice.clear();
         }
 
         if (tutorial.director != nullptr) {

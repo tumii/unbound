@@ -81,7 +81,7 @@ struct Rig {
 
     Datagrams step(std::vector<ChatLine> const& chat = {}) {
         server.tick();
-        return feed.afterTick(server, facts, chat);
+        return feed.afterTick(server, facts, chat, {});
     }
 };
 
@@ -275,7 +275,7 @@ TEST(LocalRecordFeedTest, MatchEventsAndLoadoutsPassThroughInOrderBeforeChat) {
         loadouts.insert(loadouts.end(), rig.server.loadoutChanges().begin(),
                         rig.server.loadoutChanges().end());
         events = rig.server.matchEvents();
-        feed = rig.feed.afterTick(rig.server, rig.facts, chat);
+        feed = rig.feed.afterTick(rig.server, rig.facts, chat, {});
         if (!events.empty()) break;
     }
     ASSERT_FALSE(events.empty()) << "test setup: the kill made no match event";
