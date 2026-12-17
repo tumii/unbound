@@ -56,7 +56,7 @@ The series runs on branch `feature/musical-sound-effects`; it merges into `main`
 
 `bazel run //tools/cue_board -- --out DIR` renders every cue, the chaingun spin loops, chaingun bursts and listening sheets to WAV files with an index. The tool for the ear-picking rounds of MS-2 and MS-3, and for the developer's later tuning.
 
-### MS-1 Synth instruments: `PLAN-synth-instruments.md` (ready, Pair normal)
+### MS-1 Synth instruments: done on `feature/musical-sound-effects` (`audio/synth.hpp`)
 
 `SynthLayer` gains drive, vibrato and a cutoff glide for tonal layers, plus `Waveform::k_pluck`; `k_max_synth_layers` 6 to 8. Every existing recipe renders bit-identical PCM. May run beside MS-0 and MS-4 (disjoint files).
 
