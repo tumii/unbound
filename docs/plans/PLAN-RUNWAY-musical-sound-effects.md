@@ -69,7 +69,7 @@ Before it is ready: a probe renders two or three candidate recipes per instrumen
 
 Rewrites `explosionRecipe`: each gun's blast is its instrument (lower, longer) plus the crack; thrown payloads by the rules above. Replaces the "within one payload" load law with a law within one instrument family, keeps the 2 dB loudness margin over every fire cue and the 0.95 peak bound. Revisits P-AUD-20's wording.
 
-### MS-4 Own-flag alarm: `PLAN-flag-alarm.md` (ready, Pair normal)
+### MS-4 Own-flag alarm: done on `feature/musical-sound-effects` (`k_flag_alarm`)
 
 `SoundKind::k_flag_alarm`, the team-aware `flagCueFor`, one shared team rule (`agentTeam`) behind `voiceSpeakerTeam` and the alarm. May run beside MS-0 and MS-1; it edits `sound_cues.cpp` and so runs before MS-2 or after it, not at the same time.
 
@@ -86,3 +86,9 @@ None for MS-0, MS-1 and MS-4. MS-2 and MS-3 wait for the ear rounds.
 ## For the orchestrator
 
 Run nothing from this file as a task. Create `feature/musical-sound-effects` from `main`, implement the plans marked `Status: ready` on it, and ping the planner when MS-0 and MS-1 have merged (the ear rounds of MS-2 need both).
+
+### Playtest steps held for the merge into main
+
+PLAYTEST.md is over its 150-step cap; these go in when the branch merges into `main`, against steps retired then.
+
+- P-AUD-22 Own-flag alarm: headphones, default volumes, `./play --host`, `game_mode = ctf`, `bots = 6`, a map with flag stands, 3D first person. Stay near your own stand until a bot takes your flag from it: a short double "uiu uiu" siren (two rising-and-falling calls, under 1 s in all), centred, and no rising swoosh with it. Then take the enemy flag from its stand yourself: the rising swoosh, no siren. Kill the bot carrying your flag and let another bot pick it up from the ground: the swoosh, no siren. Repeat the first case as a joiner (`./play --connect 127.0.0.1` on the defending team) and in a replay of the match from your own view (`./play --replay replays/<file>`): the siren where it played live. Wrong: a siren when you take the enemy flag, or on a ground pick-up, or no siren on a stand take. Over-corrected: a siren that masks gunfire and blasts at 10 m, or lasts longer than a second.
