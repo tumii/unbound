@@ -2178,12 +2178,14 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
     - s6 has one bullet ride, then the fixed camera, and no repeat;
     - in the shenanigans clip the camera visibly travels round a curve while both players and the rope stay in frame, then holds still before the pillar catch;
     - nothing stutters at a speed change or at the s5 replay's freeze.
+    - a speed mark (two triangles and a label such as `x0.25` or `x4`) shows at the top centre exactly while the picture runs slowed or sped, its number matching the felt speed;
   - Wrong:
     - a cut lands on a first-person view of an unrelated player (a key named an absent agent);
     - the s5 replay jumps by more than a few degrees at the freeze;
     - the s6 fixed camera shows no disc before the burst;
     - the shenanigans camera swings wildly or loses both players for longer than a blink outside the pillar catch;
     - a slow-motion stretch drags on after the hit outside the two held hits.
+    - a speed mark at normal speed for more than a moment, a slowed or sped stretch without one, or marks flickering on and off within a second;
 - P-REP-105 Voice in recordings: `./play --host`, ctf, one bot per team, F9 to start a file recording. Pick the capper role in the spawn funnel. From the voice menu (V), say three calls: a Basics line, a Flag line, and on the role page (R) the timed grab call with a digit ("Grabbing in Ns"). F9 again, then open the file from the config page's replays tab.
   - Correct: at each call's moment the chat shows "[<path>] <text>" and the call's voice sample plays once, in the speaking faction's voice. The timed grab call shows its offense timer counting down as it did live. Rewinding past a call and playing forward again plays it again. Scrubbing backward over it plays no voice.
   - Wrong: no chat line or no voice; a call plays twice at once; voice plays while the tape runs backward.
@@ -2210,11 +2212,13 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
     - in s2 the grab reads as taken in flight at speed, both hits land at normal speed, the run home reads as fast travel rather than a blur, and the capture plays at normal speed;
     - in s5 the flag is visible in the air from Busch's first person before the catch, and the capture follows within about 2 s at normal speed;
     - the mortar ride ends on tumi without the camera jumping to another player.
+    - a speed mark (two triangles and a label such as `x0.25` or `x4`) shows at the top centre exactly while the picture runs slowed or sped, its number matching the felt speed;
   - Wrong:
     - a cut lands on an unrelated first-person view;
     - in s2 the 400 % stretch is too long to watch (it lasts about 7 s);
     - the flag is never on screen in s5;
     - the slowed stretches drag past the hit.
+    - a speed mark at normal speed for more than a moment, a slowed or sped stretch without one, or marks flickering on and off within a second;
 
 ## FUNNEL Spawn screen column
 
