@@ -712,6 +712,90 @@ TEST(TrackSpeedPercentTest, InsideARampTheSpeedIsAPlaybackStepBetweenItsEnds) {
     EXPECT_EQ(trackSpeedPercent(t, 1'700'000'000), std::optional<int>{25});
 }
 
+// --- close_summary keys: parsing and trackSummaryCloses.
+
+TEST(CloseSummaryKeyTest, LinesFillCloseSummaryNsInFileOrderAndAreNoCameraKeys) {
+    CameraTrack const t = track(
+        "close_summary @100\n"
+        "pose @0 eye 0,0,0 at 1000,0,0\n"
+        "close_summary @2500\n"
+        "pose @3000 eye 0,0,0 at 0,1000,0\n");
+    EXPECT_EQ(t.close_summary_ns, (std::vector<std::int64_t>{100 * k_ms, 2500 * k_ms}));
+    ASSERT_EQ(t.keys.size(), 2U);
+    EXPECT_EQ(t.keys[0].at_ns, 0);
+    EXPECT_EQ(t.keys[1].at_ns, 3000 * k_ms);
+    EXPECT_TRUE(t.speed_keys.empty());
+}
+
+TEST(CloseSummaryKeyTest, ATrackWithoutCloseSummaryLinesHasNone) {
+    EXPECT_TRUE(track("pose @0 eye 0,0,0 at 1000,0,0\n").close_summary_ns.empty());
+}
+
+TEST(CloseSummaryKeyTest, CloseSummaryTimeIgnoresCameraKeyOrder) {
+    // A close_summary time earlier than the camera key above it is no ordering error.
+    expectAccepted("pose @5000 eye 0,0,0 at 1000,0,0\nclose_summary @10\n");
+}
+
+TEST(CloseSummaryKeyTest, TimeFollowsTheKeyTimeRules) {
+    expectError("pose @0 eye 0,0,0 at 1,0,0\nclose_summary\n", 2, "close_summary needs @<ms>");
+    expectError("pose @0 eye 0,0,0 at 1,0,0\nclose_summary 100\n", 2, "close_summary needs @<ms>");
+    expectError("pose @0 eye 0,0,0 at 1,0,0\nclose_summary @5\n", 2, "invalid time '@5'");
+    expectError("pose @0 eye 0,0,0 at 1,0,0\nclose_summary @-10\n", 2, "invalid time '@-10'");
+    expectAccepted("pose @0 eye 0,0,0 at 1,0,0\nclose_summary @0\n");
+}
+
+TEST(CloseSummaryKeyTest, ATokenAfterTheTimeIsUnexpected) {
+    expectError("pose @0 eye 0,0,0 at 1,0,0\nclose_summary @100 cut\n", 2, "unexpected 'cut'");
+}
+
+TEST(CloseSummaryKeyTest, ATimeNotAfterThePreviousCloseSummaryIsAnError) {
+    expectError("pose @0 eye 0,0,0 at 1,0,0\nclose_summary @200\n\nclose_summary @200\n", 4,
+                "close_summary time 200 is not after the previous close_summary key's 200");
+    expectError("pose @0 eye 0,0,0 at 1,0,0\nclose_summary @200\nclose_summary @100\n", 3,
+                "close_summary time 100 is not after the previous close_summary key's 200");
+}
+
+TEST(CloseSummaryKeyTest, CloseSummaryLinesAloneHaveNoCameraKey) {
+    expectError("close_summary @100\n", 0, "the track has no camera key");
+    expectError("close_summary @100\nspeed @200 50\n", 0, "the track has no camera key");
+}
+
+TEST(TrackSummaryClosesTest, ATrackWithoutCloseSummaryKeysCountsZero) {
+    CameraTrack const t = track("pose @0 eye 0,0,0 at 1000,0,0\n");
+    for (std::int64_t const ms : {0, 500, 60000}) {
+        EXPECT_EQ(trackSummaryCloses(t, ms * k_ms), 0U) << ms;
+    }
+}
+
+TEST(TrackSummaryClosesTest, CountsTheKeysAtOrBeforeTheRecordingTime) {
+    CameraTrack const t =
+        track("pose @0 eye 0,0,0 at 1000,0,0\nclose_summary @1000\nclose_summary @3000\n");
+    EXPECT_EQ(trackSummaryCloses(t, 0), 0U);
+    EXPECT_EQ(trackSummaryCloses(t, 1000 * k_ms - 1), 0U);
+    EXPECT_EQ(trackSummaryCloses(t, 1000 * k_ms), 1U);
+    EXPECT_EQ(trackSummaryCloses(t, 2999 * k_ms), 1U);
+    EXPECT_EQ(trackSummaryCloses(t, 3000 * k_ms), 2U);
+    EXPECT_EQ(trackSummaryCloses(t, 600'000 * k_ms), 2U);
+}
+
+TEST(TrackSummaryClosesTest, CountIsMonotonicInRecordingTime) {
+    CameraTrack const t = track(
+        "pose @0 eye 0,0,0 at 1000,0,0\nclose_summary @10\nclose_summary @20\nclose_summary "
+        "@990\n");
+    std::size_t prev = 0;
+    for (std::int64_t ms = 0; ms <= 1000; ms += 5) {
+        std::size_t const n = trackSummaryCloses(t, ms * k_ms);
+        EXPECT_GE(n, prev) << ms;
+        EXPECT_LE(n, t.close_summary_ns.size()) << ms;
+        prev = n;
+    }
+    EXPECT_EQ(prev, 3U);
+}
+
+TEST(CameraTrackStateTest, ADefaultStateHasClosedNoSummaryKeys) {
+    EXPECT_EQ(CameraTrackState{}.closed_summary_keys, 0U);
+}
+
 // --- pov with an agent and chase: parsing.
 
 TEST(ParseCameraTrackTest, PovTakesAnOptionalAgentId) {
