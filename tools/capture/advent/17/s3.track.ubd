@@ -1,5 +1,6 @@
 # Dangerous crossing 12-15 22:06, Busch 7's disc kills Katar 5 from 37.5 m at about 32 m/s each: fire 805370, round end 805620, Katar last 805640.
 # First person to the fire, the bullet cam on the disc, then first person again until Busch's own death.
+# ISSUE 26-12-17-02 camera leftovers after the art review
 pov   @803600 7
 speed @805070 30 ramp 200
 chase @805390 7 eye 0,-2500,600 at 0,4000,0 fov 70
