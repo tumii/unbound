@@ -97,8 +97,8 @@ struct RenderAgent {
     /// What the viewing side knows of this agent (`infoFor`, kinematics/knowledge.hpp); nullopt =
     /// unrestricted (a teammate, no knowledge, a spectator or a replay): name, bar and minimap
     /// glyph as always, no corner marker.
-    std::optional<AgentInfo> info;  /// The body the agent is drawn with: `agentGender` of the
-                                    /// roster for its id (a bot without a
+    std::optional<AgentInfo> info;
+    /// The body the agent is drawn with: `agentGender` of the roster for its id (a bot without a
     /// roster entry: `botGender`), set by the shell. Presentation only.
     Gender gender = Gender::k_male;
 };
