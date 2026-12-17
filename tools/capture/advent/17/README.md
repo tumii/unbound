@@ -47,7 +47,7 @@ Expected and measured lengths are video ms at 60 fps (ffprobe).
 | s4 | R_ARX | 4063600 | 4066800 | s4 | ego | 5207 | 5250 |
 | s6_tp | R_DROP1 | 662840 | 664700 | s6 | killfeed | 3083 | 3150 |
 
-`gameplay.mp4` (the cut of `gameplay_edit.json`): expected 33570 (range 32500-34700), measured: not yet captured.
+`gameplay.mp4` (the cut of `gameplay_edit.json`): expected 33570 (range 32500-34700), measured 33583 ms.
 
 ## Stills
 
@@ -116,14 +116,14 @@ The camera pose is the best of a search over 1920 poses round the midpoint of st
 
 | capture | replay | from | to | track | HUD | expected | measured |
 |---|---|---|---|---|---|---|---|
-| sh_tumi | R_ARX | 3603000 | 3606900 | sh_tumi | ego | 3900 | not yet captured |
-| sh_busch | R_ARX | 3606900 | 3608100 | sh_busch | ego | 2515 | not yet captured |
-| sh_replay | R_ARX | 3606500 | 3613300 | sh_replay | killfeed | 7564 | not yet captured |
+| sh_tumi | R_ARX | 3603000 | 3606900 | sh_tumi | ego | 3900 | 3917 |
+| sh_busch | R_ARX | 3606900 | 3608100 | sh_busch | ego | 2515 | 2517 |
+| sh_replay | R_ARX | 3606500 | 3613300 | sh_replay | killfeed | 7564 | 7567 |
 
-`out_ms` of each clip is the expected length floored to 10 ms less 20 ms (3880, 2490, 7540); where a measured capture differs from its expected length by more than 20 ms, `out_ms` is set to the measured length floored to 10 ms less 20 ms and a mark's `to_ms` is clipped to it. `shenanigans.mp4`: expected 13910 (range 13200-14600), measured: not yet captured. The capture line at video 6954 of the replay clip leaves 586 ms, the last 300 under the reel's fade to black.
+`out_ms` of each clip is the expected length floored to 10 ms less 20 ms (3880, 2490, 7540); where a measured capture differs from its expected length by more than 20 ms, `out_ms` is set to the measured length floored to 10 ms less 20 ms and a mark's `to_ms` is clipped to it. `shenanigans.mp4`: expected 13910 (range 13200-14600), measured 13933 ms. The capture line at video 6954 of the replay clip leaves 586 ms, the last 300 under the reel's fade to black.
 
 Stills in `generated/advent/17/stills/`: `sh_tumi_3604000` (the take-flag line starts, the stand ahead), `sh_tumi_3606870` (the throw), `sh_busch_3607120` (the boom blaster fire, tumi ahead), `sh_busch_3607500` (tumi blown off), `sh_replay_3606870`, `sh_replay_3607120`, `sh_replay_3608990`, `sh_replay_3610530`, `sh_replay_3612690`, `sh_replay_3613240` (the capture line in the feed), `shenanigans_mark_x0.4` and `shenanigans_mark_x0.5` (the speed mark at the top centre).
 
 ## Reel
 
-`series.json` video 17: the logo, the card "thanks for the playtest, guys!" (2500 ms), `gameplay.mp4`, `stats.mp4`, the title "... and shenanigans", `shenanigans.mp4`. Expected length 64680 ms (2000 + 2500 + 33570 + 9000 + 1500 + 13910 + 4000 - 6 x 300), measured: not yet assembled.
+`series.json` video 17: the logo, the card "thanks for the playtest, guys!" (2500 ms), `gameplay.mp4`, `stats.mp4`, the title "... and shenanigans", `shenanigans.mp4`. Expected length 64680 ms (2000 + 2500 + 33570 + 9000 + 1500 + 13910 + 4000 - 6 x 300), measured 64716 ms.
