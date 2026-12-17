@@ -22,6 +22,7 @@
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/common/gender.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
@@ -1468,6 +1469,59 @@ TEST(DebrisAtTest, APieceMovesRigidlyWithItsFrame) {
         EXPECT_NEAR(dot3(off0, p.frame_right), dot3(off1, after.frame_right), 1e-6);
         EXPECT_NEAR(dot3(off0, p.frame_forward), dot3(off1, after.frame_forward), 1e-6);
         EXPECT_NEAR(dot3(off0, p.frame_up), dot3(off1, after.frame_up), 1e-6);
+    }
+}
+
+// --- spawnDebris: gender ---
+
+void expectSameColors(std::array<RenderColor, 4> const& e, std::array<RenderColor, 4> const& a) {
+    for (std::size_t i = 0; i < e.size(); ++i) {
+        EXPECT_EQ(e[i].r, a[i].r) << i;
+        EXPECT_EQ(e[i].g, a[i].g) << i;
+        EXPECT_EQ(e[i].b, a[i].b) << i;
+        EXPECT_EQ(e[i].a, a[i].a) << i;
+    }
+}
+
+TEST_P(SpawnDebrisTest, AFemaleSuitsPiecesAllCarryTheFemaleGender) {
+    DebrisSuit suit = suitOf(7, 1000, -500);
+    suit.gender = Gender::k_female;
+    std::vector<DebrisPiece> const pieces = spawnDebris(suit, {}, k_pose_ns);
+    ASSERT_EQ(pieces.size(), k_pieces_per_suit);
+    for (DebrisPiece const& p : pieces) EXPECT_EQ(p.gender, Gender::k_female);
+}
+
+TEST_P(SpawnDebrisTest, AMaleSuitsPiecesAllCarryTheMaleGender) {
+    DebrisSuit suit = suitOf(7, 1000, -500);
+    suit.gender = Gender::k_male;
+    for (DebrisPiece const& p : spawnDebris(suit, {}, k_pose_ns)) {
+        EXPECT_EQ(p.gender, Gender::k_male);
+    }
+}
+
+TEST_P(SpawnDebrisTest, TheGenderChangesNoOtherFieldOfAnyPiece) {
+    DebrisSuit male = suitOf(42, -3000, 2500, {5000, 0, 3000});
+    male.gender = Gender::k_male;
+    DebrisSuit female = male;
+    female.gender = Gender::k_female;
+    std::vector<Explosion> const blasts{blastAt({-3000.0, 2500.0, 100.0}, k_pose_ns)};
+    std::vector<DebrisPiece> const m = spawnDebris(male, blasts, k_pose_ns);
+    std::vector<DebrisPiece> const f = spawnDebris(female, blasts, k_pose_ns);
+    expectSamePieces(m, f);
+    ASSERT_EQ(m.size(), f.size());
+    for (std::size_t i = 0; i < m.size(); ++i) {
+        SCOPED_TRACE(i);
+        EXPECT_EQ(m[i].suit_type, f[i].suit_type);
+        EXPECT_EQ(m[i].part_index, f[i].part_index);
+        EXPECT_EQ(m[i].faction, f[i].faction);
+        expectLengthVecNear(m[i].part.frame_origin, f[i].part.frame_origin);
+        expectVecNear(m[i].frame_origin, f[i].frame_origin, 1e-9);
+        expectVecNear(m[i].frame_right, f[i].frame_right, 1e-12);
+        expectVecNear(m[i].frame_forward, f[i].frame_forward, 1e-12);
+        expectVecNear(m[i].frame_up, f[i].frame_up, 1e-12);
+        EXPECT_QUANTITY_NEAR(m[i].part.radius, f[i].part.radius, 1e-9 * mm);
+        expectSameColors(m[i].palette, f[i].palette);
+        expectSameColors(m[i].body_palette, f[i].body_palette);
     }
 }
 
