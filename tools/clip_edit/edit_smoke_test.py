@@ -1,7 +1,8 @@
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
 """End-to-end renders checked by ffprobe: two clips with a crossfade and a title, and a clip
-joined through black into an image card followed by a 400 % speed clip.
+joined through black into an image card followed by a 400 % speed clip, and a 2-clip edit with
+an overlay on clip 2 compared frame by frame against the same edit without it.
 
 Skips when ffmpeg, ffprobe or a font from fc-match is missing.
 """
@@ -109,6 +110,51 @@ class RenderSmokeTest(unittest.TestCase):
             duration_ms = float(json.loads(probe.stdout)["format"]["duration"]) * 1000.0
             self.assertLessEqual(abs(duration_ms - total), 1000.0 / FPS + 1e-6)
 
+
+    def test_overlay_shows_only_inside_its_window(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d = pathlib.Path(tmp)
+            for name in ("a.mp4", "b.mp4"):
+                subprocess.run(
+                    ["ffmpeg", "-v", "error", "-f", "lavfi", "-i",
+                     f"testsrc2=size={W}x{H}:rate={FPS}:duration=2", "-f", "lavfi", "-i",
+                     "sine=frequency=440:duration=2", "-shortest", "-c:v", "libx264",
+                     "-pix_fmt", "yuv420p", "-c:a", "aac", "-y", str(d / name)],
+                    check=True)
+            subprocess.run(
+                ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=red:size=120x80",
+                 "-frames:v", "1", "-y", str(d / "mark.png")],
+                check=True)
+            (d / "f.ttf").write_bytes(b"")
+            clips = [{"file": "a.mp4", "in_ms": 0, "out_ms": 2000},
+                     {"file": "b.mp4", "in_ms": 0, "out_ms": 2000}]
+            base = {"output": {"width": W, "height": H, "fps": FPS, "crf": 30}, "font": "f.ttf"}
+            plain, marked = d / "plain.json", d / "marked.json"
+            plain.write_text(json.dumps({**base, "clips": clips}))
+            marked_clips = [clips[0], {**clips[1], "overlays": [
+                {"image": "mark.png", "from_ms": 500, "to_ms": 1500, "x": 10, "y": 10}]}]
+            marked.write_text(json.dumps({**base, "clips": marked_clips}))
+            self.assertEqual(edit.main([str(plain), str(d / "plain.mp4")]), 0)
+            self.assertEqual(edit.main([str(marked), str(d / "marked.mp4")]), 0)
+
+            def frame(video, t):
+                return subprocess.run(
+                    ["ffmpeg", "-v", "error", "-ss", f"{t:.3f}", "-i", str(video),
+                     "-frames:v", "1", "-vf", "crop=120:80:10:10", "-f", "rawvideo",
+                     "-pix_fmt", "rgb24", "-"],
+                    capture_output=True, check=True).stdout
+
+            def diff(x, y):
+                self.assertEqual(len(x), len(y))
+                return sum(abs(p - q) for p, q in zip(x, y)) / len(x)
+
+            # Clip 2 starts at 2.000 s; source 1000 ms is inside the window, 1800 ms outside.
+            inside = diff(frame(d / "plain.mp4", 3.0), frame(d / "marked.mp4", 3.0))
+            outside = diff(frame(d / "plain.mp4", 3.8), frame(d / "marked.mp4", 3.8))
+            before = diff(frame(d / "plain.mp4", 1.0), frame(d / "marked.mp4", 1.0))
+            self.assertGreater(inside, 20.0)
+            self.assertLess(outside, 3.0)
+            self.assertLess(before, 3.0)
 
 if __name__ == "__main__":
     unittest.main()

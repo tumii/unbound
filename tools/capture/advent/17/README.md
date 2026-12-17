@@ -35,6 +35,10 @@ checkout:
 No capture moved earlier for knowledge: the first-person stills at each fire (`s1_934220`,
 `s3_pov1_805370`, `s4_4065380`, `s6_pov_662820`) show the victim.
 
+## Speed marks
+
+While a capture's track runs slowed or sped up, the cut shows a speed mark at the top centre (x 800, y 24 of the 1920x1080 frame): two right-pointing triangles and the label `x` plus the speed percent / 100 without trailing zeros (25 % gives `x0.25`, 400 % gives `x4`), the same symbol for slow and fast stretches. A mark starts where the ramp away from 100 % starts and ends where the ramp back starts; a window under 300 ms is dropped, or absorbed by a window that starts where it ends. The windows are the `overlays` of `gameplay_edit.json`; the scripts render the mark PNGs with `speed_mark.py` into `generated/advent/17/marks/`.
+
 ## Captures
 
 Expected and measured lengths are video ms at 60 fps (ffprobe).
@@ -78,4 +82,5 @@ In `generated/advent/17/stills/`, named by capture and recording ms:
 - `s6_tp_663500`: behind the shell, tumi in the middle third as it arrives;
 - `s6_tp_663620`: the fixed camera, the blast centred on tumi;
 - `s6_replay_663200`: the bullet cam, the shell mid-arc;
-- `s6_replay_663620`: the fixed camera, the blast centred on tumi.
+- `s6_replay_663620`: the fixed camera, the blast centred on tumi;
+- `gameplay_mark_x0.3`, `gameplay_mark_x4`: frames 180 and 720 of `gameplay.mp4`, the speed mark at the top centre.

@@ -1070,6 +1070,15 @@ class MarkSvgTest(unittest.TestCase):
                 else:
                     self.assertAlmostEqual(x + lesson.text_width(label, 40, True), 300, delta=1)
 
+    def test_group_carries_dark_rim_stroke(self):
+        for kind in ("fast", "slow"):
+            with self.subTest(kind=kind):
+                (group,) = self.root(kind, "2x").iter(SVG + "g")
+                self.assertEqual(group.get("stroke"), "#000000")
+                self.assertEqual(float(group.get("stroke-width")), 4)
+                self.assertEqual(group.get("stroke-linejoin"), "round")
+                self.assertEqual(group.get("paint-order"), "stroke")
+
     def test_pure(self):
         self.assertEqual(lesson.mark_svg("slow", "2x"), lesson.mark_svg("slow", "2x"))
 

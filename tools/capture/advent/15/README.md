@@ -25,6 +25,10 @@ The s5 replay orbit uses phase 90: of 0, 90, 180 and 270 it is the one whose fra
 2875900 shows tumi's impaler round beside imot, and freezes at 2875960 so the impaler hit and both kill
 lines show. Every victim is visible in the shooter's first person at the fire (`s4_tumi_597040` too), so no capture moved earlier for knowledge.
 
+## Speed marks
+
+While a capture's track runs slowed or sped up, the cut shows a speed mark at the top centre (x 800, y 24 of the 1920x1080 frame): two right-pointing triangles and the label `x` plus the speed percent / 100 without trailing zeros (25 % gives `x0.25`, 400 % gives `x4`), the same symbol for slow and fast stretches. A mark starts where the ramp away from 100 % starts and ends where the ramp back starts; a window under 300 ms is dropped, or absorbed by a window that starts where it ends. The windows are the `overlays` of `gameplay_edit.json` and `shenanigans_edit.json`; the scripts render the mark PNGs with `speed_mark.py` into `generated/advent/15/marks/`.
+
 ## Captures
 
 Expected and measured lengths are video ms at 60 fps (ffprobe).
@@ -47,6 +51,8 @@ Expected and measured lengths are video ms at 60 fps (ffprobe).
 | s6_tp | R_RABBIT | 2401390 | 2403000 | s6 | killfeed | 3433 | 3500 |
 | shenanigans | R_DROP2 | 242800 | 266400 | shenanigans | no | 10354 | 10400 |
 
+`shenanigans.mp4` (the cut of `shenanigans_edit.json`, the mux `shenanigans_raw.mp4` from 0 to out 10380, the measured 10400 less 20).
+
 `gameplay.mp4` (the cut of `gameplay_edit.json`): expected 45544, measured 45633.
 
 ## Stills
@@ -66,4 +72,5 @@ In `generated/advent/15/stills/`, named by capture and recording ms:
 - `s5_replay_2876200`: the frozen orbit after imot broke up, both kill lines in the killfeed;
 - `s6_tp_2402200`: the fixed camera beyond Busch, Busch in the middle third, the disc's trail coming at him;
 - `shenanigans_255600`: the circling camera during the sprint, imot, tumi and the rope in frame;
-- `shenanigans_264600`: the rope bent round the pillar.
+- `shenanigans_264600`: the rope bent round the pillar;
+- `gameplay_mark_x0.3`, `gameplay_mark_x3`, `shenanigans_mark_x4`: frames 180, 1560 and 180 of the edited videos, the speed mark at the top centre.

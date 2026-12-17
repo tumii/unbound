@@ -1,19 +1,19 @@
 {
   "output": {"width": 1920, "height": 1080, "fps": 60, "crf": 18},
   "clips": [
-    {"file": "../../../../generated/advent/15/s1.mp4", "in_ms": 0, "out_ms": 5330, "audio": true},
-    {"file": "../../../../generated/advent/15/s2.mp4", "in_ms": 0, "out_ms": 5780, "audio": true, "xfade_ms": 200, "transition": "black"},
-    {"file": "../../../../generated/advent/15/s3_pov.mp4", "in_ms": 0, "out_ms": 2190, "audio": true, "xfade_ms": 200, "transition": "black"},
-    {"file": "../../../../generated/advent/15/s3_tp.mp4", "in_ms": 0, "out_ms": 2460, "audio": true},
+    {"file": "../../../../generated/advent/15/s1.mp4", "in_ms": 0, "out_ms": 5330, "audio": true, "overlays": [{"image": "../../../../generated/advent/15/marks/x0.3.png", "from_ms": 2000, "to_ms": 4263, "x": 800, "y": 24}]},
+    {"file": "../../../../generated/advent/15/s2.mp4", "in_ms": 0, "out_ms": 5780, "audio": true, "xfade_ms": 200, "transition": "black", "overlays": [{"image": "../../../../generated/advent/15/marks/x0.3.png", "from_ms": 1710, "to_ms": 4639, "x": 800, "y": 24}]},
+    {"file": "../../../../generated/advent/15/s3_pov.mp4", "in_ms": 0, "out_ms": 2190, "audio": true, "xfade_ms": 200, "transition": "black", "overlays": [{"image": "../../../../generated/advent/15/marks/x0.4.png", "from_ms": 1590, "to_ms": 2190, "x": 800, "y": 24}]},
+    {"file": "../../../../generated/advent/15/s3_tp.mp4", "in_ms": 0, "out_ms": 2460, "audio": true, "overlays": [{"image": "../../../../generated/advent/15/marks/x0.25.png", "from_ms": 0, "to_ms": 1131, "x": 800, "y": 24}]},
     {"file": "../../../../generated/advent/15/s4_m1.mp4", "in_ms": 1000, "out_ms": 2690, "audio": true, "xfade_ms": 200, "transition": "black"},
     {"file": "../../../../generated/advent/15/s4_m2.mp4", "in_ms": 1000, "out_ms": 2760, "audio": true},
     {"file": "../../../../generated/advent/15/s4_m3.mp4", "in_ms": 1000, "out_ms": 2690, "audio": true},
-    {"file": "../../../../generated/advent/15/s4_tumi.mp4", "in_ms": 1000, "out_ms": 2990, "audio": true},
-    {"file": "../../../../generated/advent/15/s4_pov.mp4", "in_ms": 1000, "out_ms": 7780, "audio": true},
-    {"file": "../../../../generated/advent/15/s4_cap.mp4", "in_ms": 0, "out_ms": 1960, "audio": true},
-    {"file": "../../../../generated/advent/15/s5.mp4", "in_ms": 0, "out_ms": 4710, "audio": true, "xfade_ms": 200, "transition": "black"},
-    {"file": "../../../../generated/advent/15/s5_replay.mp4", "in_ms": 0, "out_ms": 3990, "audio": true},
-    {"file": "../../../../generated/advent/15/s6_pov.mp4", "in_ms": 0, "out_ms": 2810, "audio": true, "xfade_ms": 200, "transition": "black"},
-    {"file": "../../../../generated/advent/15/s6_tp.mp4", "in_ms": 0, "out_ms": 3480, "audio": true}
+    {"file": "../../../../generated/advent/15/s4_tumi.mp4", "in_ms": 1000, "out_ms": 2990, "audio": true, "overlays": [{"image": "../../../../generated/advent/15/marks/x0.4.png", "from_ms": 1800, "to_ms": 2990, "x": 800, "y": 24}]},
+    {"file": "../../../../generated/advent/15/s4_pov.mp4", "in_ms": 1000, "out_ms": 7780, "audio": true, "overlays": [{"image": "../../../../generated/advent/15/marks/x0.5.png", "from_ms": 1660, "to_ms": 3142, "x": 800, "y": 24}, {"image": "../../../../generated/advent/15/marks/x3.png", "from_ms": 3142, "to_ms": 7151, "x": 800, "y": 24}, {"image": "../../../../generated/advent/15/marks/x0.5.png", "from_ms": 7151, "to_ms": 7780, "x": 800, "y": 24}]},
+    {"file": "../../../../generated/advent/15/s4_cap.mp4", "in_ms": 0, "out_ms": 1960, "audio": true, "overlays": [{"image": "../../../../generated/advent/15/marks/x0.5.png", "from_ms": 0, "to_ms": 1400, "x": 800, "y": 24}]},
+    {"file": "../../../../generated/advent/15/s5.mp4", "in_ms": 0, "out_ms": 4710, "audio": true, "xfade_ms": 200, "transition": "black", "overlays": [{"image": "../../../../generated/advent/15/marks/x0.25.png", "from_ms": 1600, "to_ms": 4710, "x": 800, "y": 24}]},
+    {"file": "../../../../generated/advent/15/s5_replay.mp4", "in_ms": 0, "out_ms": 3990, "audio": true, "overlays": [{"image": "../../../../generated/advent/15/marks/x0.25.png", "from_ms": 0, "to_ms": 3990, "x": 800, "y": 24}]},
+    {"file": "../../../../generated/advent/15/s6_pov.mp4", "in_ms": 0, "out_ms": 2810, "audio": true, "xfade_ms": 200, "transition": "black", "overlays": [{"image": "../../../../generated/advent/15/marks/x0.3.png", "from_ms": 2070, "to_ms": 2810, "x": 800, "y": 24}]},
+    {"file": "../../../../generated/advent/15/s6_tp.mp4", "in_ms": 0, "out_ms": 3480, "audio": true, "overlays": [{"image": "../../../../generated/advent/15/marks/x0.25.png", "from_ms": 696, "to_ms": 2694, "x": 800, "y": 24}]}
   ]
 }
