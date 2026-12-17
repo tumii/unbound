@@ -42,7 +42,7 @@ Expected and measured lengths are video ms at 60 fps (ffprobe).
 | capture | replay | from | to | track | HUD | expected | measured |
 |---|---|---|---|---|---|---|---|
 | s1 | R_DROP1 | 932400 | 935800 | s1 | ego | 5711 | 5750 |
-| s2 | R_ARX | 3379140 | 3414000 | s2 | ego | 13921 | not yet measured |
+| s2 | R_ARX | 3379140 | 3414000 | s2 | ego | 13921 | 13933 |
 | s3_pov1 | R_DC | 803600 | 805390 | s3 | ego | 2220 | 2233 |
 | s3_ride | R_DC | 805390 | 805620 | s3 | killfeed | 767 | 783 |
 | s3_pov2 | R_DC | 805620 | 807140 | s3 | ego | 1736 | 1767 |
@@ -53,7 +53,7 @@ Expected and measured lengths are video ms at 60 fps (ffprobe).
 | s6_tp | R_DROP1 | 662840 | 664700 | s6 | killfeed | 3083 | 3150 |
 | s6_replay | R_DROP1 | 662840 | 663900 | s6_replay | killfeed | 2120 | 2133 |
 
-`gameplay.mp4` (the cut of `gameplay_edit.json`): expected 45242, measured not yet measured (range 43000-47500).
+`gameplay.mp4` (the cut of `gameplay_edit.json`): expected 45242, measured 45333 (range 43000-47500).
 
 ## Stills
 
@@ -62,7 +62,7 @@ In `generated/advent/17/stills/`, named by capture and recording ms:
 - `s1_934220`: imot's view at the first fire, tumi in the centre, the round leaving;
 - `s1_934630`: imot's view, both impaler trails converging on tumi;
 - `s2_3381640`: imot's view at the grab, high over the flag stand;
-- `s2_3383350`: imot's view at the second hit, armor down, the flag still carried;
+- `s2_3383350`: imot's view at the second hit, armor down, the flag still carried; no enemy is in view, the hit reads from the armor bar (1447/3500);
 - `s2_3398000`: imot's view inside the 400 % stretch, the speed bars;
 - `s2_3413340`: imot's view at the capture, the "imot captured" line in the feed;
 - `s3_pov1_805370`: Busch's view at the fire, Katar in the air above the crosshair;

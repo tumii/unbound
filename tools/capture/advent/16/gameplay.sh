@@ -59,11 +59,12 @@ still() { mkdir -p "$out/stills"; ffmpeg -v error -y -i "$out/$1.mp4" -vf "selec
 still s1 178 s1_492600
 still s1 208 s1_492750
 still s2_pov1 216 s2_pov1_1693370
-still s2_ride 48 s2_ride_1693700
+still s2_ride 33 s2_ride_1693600
 still s2_after 20 s2_after_1693900
 still s2_after 140 s2_after_1695600
 still s2_after 200 s2_after_1697800
-still s2_after 267 s2_after_1700050
+still s2_after 264 s2_after_1700000
+still s2_after 276 s2_after_1700100
 still s3 126 s3_318920
 still s3 136 s3_318970
 still s3 279 s3_320610

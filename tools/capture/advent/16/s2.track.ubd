@@ -8,3 +8,5 @@ pose  @1693770 eye 28528,-128650,31349 at 26065,-74720,10497 fov 75
 speed @1694000 100 ramp 300
 speed @1695900 300 ramp 300
 speed @1699300 100 ramp 300
+# The low key shows the hop onto the flag.
+pose  @1699600 eye 28528,-128650,15300 at 19800,-100800,13300 fov 75

@@ -46,9 +46,9 @@ Expected and measured lengths are video ms at 60 fps (ffprobe).
 | capture | replay | from | to | track | HUD | expected | measured |
 |---|---|---|---|---|---|---|---|
 | s1 | R_DROP1 | 490400 | 493900 | s1 | ego | 5577 | 5633 |
-| s2_pov1 | R_ARX | 1689870 | 1693380 | s2 | ego | 3632 | not yet measured |
-| s2_ride | R_ARX | 1693380 | 1693770 | s2 | killfeed | 975 | not yet measured |
-| s2_after | R_ARX | 1693770 | 1700400 | s2 | killfeed | 4799 | not yet measured |
+| s2_pov1 | R_ARX | 1689870 | 1693380 | s2 | ego | 3632 | 3650 |
+| s2_ride | R_ARX | 1693380 | 1693770 | s2 | killfeed | 975 | 983 |
+| s2_after | R_ARX | 1693770 | 1700400 | s2 | killfeed | 4799 | 4833 |
 | s3 | R_DC | 317200 | 325000 | s3 | ego | 10508 | 10583 |
 | s4_climb | R_DC | 129700 | 171000 | s4_climb | killfeed | 14243 | 14283 |
 | s4_pov | R_DC | 171800 | 173420 | s4 | killfeed | 2050 | 2067 |
@@ -58,7 +58,7 @@ Expected and measured lengths are video ms at 60 fps (ffprobe).
 | s5_replay | R_DROP1 | 353290 | 353940 | s5_replay | killfeed | 1300 | 1317 |
 
 `gameplay.mp4` (the cut of `gameplay_edit.json`): expected 52217 (the captures' expected
-lengths less `s2_pov1`'s 1000 ms warm-up and three 200 ms fades), measured not yet measured (range 49000-55500). `assemble.py 16` makes the final 2000 + gameplay + 4000 - 600 ms, not yet measured.
+lengths less `s2_pov1`'s 1000 ms warm-up and three 200 ms fades), measured 52317 (range 49000-55500). `assemble.py 16` makes the final 2000 + 52317 + 4000 - 600 = 57717 ms.
 
 ## Stills
 
@@ -67,11 +67,12 @@ In `generated/advent/16/stills/`, named by capture and recording ms:
 - `s1_492600`: tumi's view at the disc's fire, Busch in the centre;
 - `s1_492750`: tumi's view, the disc at Busch;
 - `s2_pov1_1693370`: tumi's view at the grenade throw, Katar ahead and below with the flag;
-- `s2_ride_1693700`: the bullet cam, the grenade close to Katar;
+- `s2_ride_1693600`: the bullet cam, the grenade close to Katar;
 - `s2_after_1693900`: the fixed camera just after the burst, the flag loose near Katar;
 - `s2_after_1695600`: Katar far up the frame just before the crater, the flag in the foreground;
 - `s2_after_1697800`: inside the 300 % stretch, the flag lying, tumi walking;
-- `s2_after_1700050`: tumi at the flag, the return line in the killfeed;
+- `s2_after_1700000`: tumi at the flag;
+- `s2_after_1700100`: the return line in the killfeed;
 - `s3_318920`: Katar's view at the fire, Busch in the air;
 - `s3_318970`: Katar's view, the disc at Busch;
 - `s3_320610`: Katar's view at the capture, the flag at the stand;
