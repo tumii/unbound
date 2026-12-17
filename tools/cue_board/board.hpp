@@ -39,8 +39,8 @@ struct SheetEntry {
 ///   k_ball_launcher, k_flag_throw and k_disc_launcher_s;
 ///   - `cue_<kind>.wav` for k_melee_swing (local), k_mine_armed, k_mine_alert, k_hit_local,
 ///   k_hit_confirmed, k_hit_midair, k_flag_grab, k_flag_drop, k_flag_capture, k_death, k_kill,
-///   k_buckler_block, k_hit_blocked (weapon k_none, intensity 1), and `cue_hurt_<i>.wav`,
-///   `cue_crash_<i>.wav` for intensity 0, 0.5, 1 with `<i>` 0, 50, 100;
+///   k_buckler_block, k_hit_blocked, k_flag_alarm (weapon k_none, intensity 1), and
+///   `cue_hurt_<i>.wav`, `cue_crash_<i>.wav` for intensity 0, 0.5, 1 with `<i>` 0, 50, 100;
 ///   - `spin_<w>.wav` and `burst_<w>.wav` for each chaingun (spinPass without and with fire);
 ///   - `burst_<w>.wav` for the other guns (k_pistol, k_revolver, k_shotgun, k_thumper,
 ///   k_impaler_xs, k_imploder_xs, the disc, shuriken, impaler, imploder and grenade-launcher
