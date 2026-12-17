@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-# Builds generated/advent/16/gameplay.mp4, the playtest highlights of video 16 (about 54 s,
-# 1920x1080, 60 fps), from three server recordings of the 12-15 playtest, in 9 captures joined
+# Builds generated/advent/16/gameplay.mp4, the playtest highlights of video 16 (about 52 s,
+# 1920x1080, 60 fps), from three server recordings of the 12-15 playtest, in 11 captures joined
 # by gameplay_edit.json (hard cuts within a map, a 200 ms fade through black on a map change):
 # - s1, drop: tumi chips Busch with two pistol rounds from 64 m, then discs him;
-# - s2, arx novena: imot's shuriken launcher kills Busch twice, the gap at 400 %;
+# - s2, arx novena: tumi's impact impulse grenade knocks the flag out of Katar's hands, the
+#   bullet cam on the grenade; a fixed camera on Katar cratering and tumi returning the flag;
 # - s3, dangerous crossing: Katar carrying the flag midairs Busch, captures, then midairs imot;
 # - s4, dangerous crossing: imot's sped-up climb on three rubber grenade bounces, then Peero's
 #   368.4 m disc hit on him, over his shoulder, then the bullet cam;
@@ -40,7 +41,9 @@ capture() {
 }
 
 capture s1 "$r_drop1" 490400 493900 s1 ego
-capture s2 "$r_arx" 2773600 2787100 s2 ego
+capture s2_pov1 "$r_arx" 1689870 1693380 s2 ego
+capture s2_ride "$r_arx" 1693380 1693770 s2 killfeed
+capture s2_after "$r_arx" 1693770 1700400 s2 killfeed
 capture s3 "$r_dc" 317200 325000 s3 ego
 capture s4_climb "$r_dc" 129700 171000 s4_climb killfeed
 capture s4_pov "$r_dc" 171800 173420 s4 killfeed
@@ -55,10 +58,12 @@ python3 tools/clip_edit/edit.py "$here/gameplay_edit.json" "$out/gameplay.mp4"
 still() { mkdir -p "$out/stills"; ffmpeg -v error -y -i "$out/$1.mp4" -vf "select=eq(n\,$2)" -frames:v 1 "$out/stills/$3.png"; }
 still s1 178 s1_492600
 still s1 208 s1_492750
-still s2 135 s2_2775660
-still s2 174 s2_2775920
-still s2 267 s2_2780000
-still s2 447 s2_2786080
+still s2_pov1 216 s2_pov1_1693370
+still s2_ride 48 s2_ride_1693700
+still s2_after 20 s2_after_1693900
+still s2_after 140 s2_after_1695600
+still s2_after 200 s2_after_1697800
+still s2_after 267 s2_after_1700050
 still s3 126 s3_318920
 still s3 136 s3_318970
 still s3 279 s3_320610
