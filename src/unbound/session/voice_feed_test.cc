@@ -20,10 +20,12 @@
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/ui/voice_menu.hpp"
 #include "src/unbound/world/chat.hpp"
+#include "unbound/common/gender.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/voice_line.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/agent_identity.hpp"
 
 // A delivered voice line as its receiver's chat line and one-shot sound.
 namespace unbound {
@@ -207,6 +209,114 @@ TEST(VoiceLineSoundTest, AnAbsentSpeakerHasNoSource) {
     EXPECT_DOUBLE_EQ(e.source_position.z, 0.0);
 }
 
+// --- voiceBank and the speaker's gender ----------------------------------------------------
+
+TEST(VoiceBankTest, TheSixFactionGenderPairsGiveZeroToFiveInBankOrder) {
+    using F = render::Faction;
+    struct Case {
+        F faction;
+        Gender gender;
+        std::uint8_t bank;
+    };
+    std::vector<std::uint8_t> seen;
+    for (Case const c :
+         {Case{F::k_merc, Gender::k_male, 0}, Case{F::k_core, Gender::k_male, 1},
+          Case{F::k_deep, Gender::k_male, 2}, Case{F::k_merc, Gender::k_female, 3},
+          Case{F::k_core, Gender::k_female, 4}, Case{F::k_deep, Gender::k_female, 5}}) {
+        std::uint8_t const bank = voiceBank(c.faction, c.gender);
+        EXPECT_EQ(bank, c.bank) << static_cast<int>(c.bank);
+        EXPECT_LT(bank, k_voice_bank_count) << static_cast<int>(c.bank);
+        EXPECT_EQ(std::count(seen.begin(), seen.end(), bank), 0) << static_cast<int>(c.bank);
+        seen.push_back(bank);
+    }
+}
+
+AgentIdentity entry(std::uint64_t id, Gender gender) {
+    return AgentIdentity{.agent_id = id, .gender = gender};
+}
+
+std::uint8_t bankOfSpeaker(std::uint64_t speaker, std::uint8_t team,
+                           std::vector<AgentIdentity> const& roster) {
+    return voiceLineSound(VoiceDelivery{speaker, k_vgs}, {teamAgent(speaker, team)},
+                          {row(speaker, team)}, roster, k_now, k_epoch)
+        .voice_bank;
+}
+
+TEST(VoiceLineSoundTest, TheSpeakersRosterEntryChoosesTheGenderBank) {
+    EXPECT_EQ(bankOfSpeaker(k_speaker, 2, {entry(k_speaker, Gender::k_female)}),
+              voiceBank(render::Faction::k_deep, Gender::k_female));
+    EXPECT_EQ(bankOfSpeaker(k_speaker, 2, {entry(k_speaker, Gender::k_male)}),
+              voiceBank(render::Faction::k_deep, Gender::k_male));
+}
+
+TEST(VoiceLineSoundTest, AnEmptyRosterVoicesAnOddIdFemaleAndAnEvenIdMale) {
+    EXPECT_EQ(bankOfSpeaker(7, 2, {}), voiceBank(render::Faction::k_deep, Gender::k_female));
+    EXPECT_EQ(bankOfSpeaker(8, 2, {}), voiceBank(render::Faction::k_deep, Gender::k_male));
+}
+
+TEST(VoiceLineSoundTest, AMaleEntryAtAnOddIdWinsOverTheBotRule) {
+    EXPECT_EQ(bankOfSpeaker(7, 2, {entry(7, Gender::k_male)}),
+              voiceBank(render::Faction::k_deep, Gender::k_male));
+}
+
+TEST(VoiceLineSoundTest, EntriesOfOtherIdsLeaveTheBotRule) {
+    EXPECT_EQ(bankOfSpeaker(k_speaker, 2, {entry(k_speaker + 1, Gender::k_female)}),
+              voiceBank(render::Faction::k_deep, Gender::k_male));
+}
+
+TEST(VoiceLineSoundTest, TheFirstRosterEntryForTheSpeakerCounts) {
+    EXPECT_EQ(bankOfSpeaker(k_speaker, 2,
+                            {entry(k_speaker, Gender::k_female), entry(k_speaker, Gender::k_male)}),
+              voiceBank(render::Faction::k_deep, Gender::k_female));
+}
+
+TEST(VoiceLineSoundTest, AFemaleSpeakerTakesTheFemaleBankOfHerTeamsFaction) {
+    struct Case {
+        std::uint8_t team;
+        render::Faction faction;
+    };
+    for (Case const c :
+         {Case{1, render::Faction::k_core}, Case{2, render::Faction::k_deep},
+          Case{0, render::Faction::k_merc}, Case{k_spectator_team, render::Faction::k_merc}}) {
+        EXPECT_EQ(bankOfSpeaker(k_speaker, c.team, {entry(k_speaker, Gender::k_female)}),
+                  voiceBank(c.faction, Gender::k_female))
+            << static_cast<int>(c.team);
+    }
+}
+
+TEST(VoiceLineSoundTest, TheRowsTeamWinsOverTheBodysWithTheRostersGender) {
+    SoundEvent const e =
+        voiceLineSound(VoiceDelivery{k_speaker, k_vgs}, {teamAgent(k_speaker, 1)},
+                       {row(k_speaker, 2)}, {entry(k_speaker, Gender::k_female)}, k_now, k_epoch);
+    EXPECT_EQ(e.voice_bank, voiceBank(render::Faction::k_deep, Gender::k_female));
+}
+
+TEST(VoiceLineSoundTest, AFemaleSpeakersSourceIsHerBodyWhenPresentElseNone) {
+    std::vector<AgentIdentity> const roster{entry(k_speaker, Gender::k_female)};
+    std::vector<PlayerState> const agents{movingAgent(2), movingAgent(k_speaker)};
+    SoundEvent const present =
+        voiceLineSound(VoiceDelivery{k_speaker, k_vvs}, agents, {}, roster, k_now, k_epoch);
+    EXPECT_EQ(present.kind, SoundKind::k_voice_line);
+    EXPECT_EQ(present.origin, SoundOrigin::k_local);
+    EXPECT_EQ(present.voice_line, k_vvs.line);
+    EXPECT_EQ(present.voice_placement, k_vvs.placement);
+    EXPECT_EQ(present.play_at_ns, k_now);
+    EXPECT_EQ(present.tape_epoch_ns, k_epoch);
+    EXPECT_FALSE(present.reversed);
+    ASSERT_EQ(present.source_id, std::optional<std::uint64_t>{k_speaker});
+    SoundVec3 const pos = toSoundVec3(agents[1].live.body.position);
+    EXPECT_DOUBLE_EQ(present.source_position.x, pos.x);
+    EXPECT_DOUBLE_EQ(present.source_position.y, pos.y);
+    EXPECT_DOUBLE_EQ(present.source_position.z, pos.z);
+
+    SoundEvent const absent = voiceLineSound(VoiceDelivery{k_speaker, k_vvs}, {movingAgent(2)}, {},
+                                             roster, k_now, k_epoch);
+    EXPECT_FALSE(absent.source_id.has_value());
+    EXPECT_DOUBLE_EQ(absent.source_position.x, 0.0);
+    EXPECT_DOUBLE_EQ(absent.source_position.y, 0.0);
+    EXPECT_DOUBLE_EQ(absent.source_position.z, 0.0);
+}
+
 // --- playbackVoiceSounds ---------------------------------------------------------------------
 
 NanosecondI64 at(std::int64_t v) { return NanosecondI64{v * ns}; }
@@ -315,6 +425,14 @@ TEST(PlaybackVoiceSoundsTest, TheBankFollowsTheSpeakersRowThenItsBody) {
         voiceSounds(messages, k_from, k_to, forward(), {teamAgent(k_speaker, 1)}, {});
     ASSERT_EQ(by_body.size(), 1u);
     EXPECT_EQ(by_body[0].voice_bank, bankOf(render::Faction::k_core));
+}
+
+TEST(PlaybackVoiceSoundsTest, AFemaleSpeakerPlaysFromTheFemaleBankOfHerTeam) {
+    std::vector<SoundEvent> const out = playbackVoiceSounds(
+        {voiceAt(15'000, {k_speaker, k_vgs})}, at(k_from), at(k_to), {}, {row(k_speaker, 2)},
+        {entry(k_speaker, Gender::k_female)}, forward(), k_now);
+    ASSERT_EQ(out.size(), 1u);
+    EXPECT_EQ(out[0].voice_bank, voiceBank(render::Faction::k_deep, Gender::k_female));
 }
 
 TEST(PlaybackVoiceSoundsTest, PlayAtIsNowPlusTheTapeDistanceOverTheRate) {
