@@ -20,10 +20,13 @@
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/render/session_types.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
+#include "unbound/game/game_mode.hpp"
+#include "unbound/game/match_event.hpp"
 
 // The pure event/world -> sound mapping of every session path.
 namespace unbound {
@@ -700,6 +703,40 @@ TEST(BounceSoundEventsTest, OnePerBounceWithTheGivenOrigin) {
     EXPECT_TRUE(bounceSoundEvents({}, SoundOrigin::k_local, k_now, k_epoch).empty());
 }
 
+// ---- agentTeam ---------------------------------------------------------------------------
+
+PlayerScore scoreRow(std::uint64_t id, std::uint8_t team) {
+    PlayerScore score;
+    score.agent_id = id;
+    score.team_id = team;
+    return score;
+}
+
+PlayerState bodyOnTeam(std::uint64_t id, std::uint8_t team) {
+    PlayerState p = agentWith(id, WeaponType::k_none);
+    p.spawn.team_id = team;
+    return p;
+}
+
+TEST(AgentTeamTest, TheScoreRowsTeamWins) {
+    EXPECT_EQ(agentTeam(5, {scoreRow(2, 1), scoreRow(5, 2)}, {}), 2);
+    EXPECT_EQ(agentTeam(5, {scoreRow(5, 1)}, {bodyOnTeam(5, 2)}), 1);
+}
+
+TEST(AgentTeamTest, WithoutARowTheBodysTeam) {
+    EXPECT_EQ(agentTeam(5, {scoreRow(2, 1)}, {bodyOnTeam(3, 1), bodyOnTeam(5, 2)}), 2);
+}
+
+TEST(AgentTeamTest, NeitherRowNorBodyIsZero) {
+    EXPECT_EQ(agentTeam(5, {scoreRow(2, 1)}, {bodyOnTeam(3, 2)}), 0);
+    EXPECT_EQ(agentTeam(5, {}, {}), 0);
+}
+
+TEST(AgentTeamTest, TheFirstMatchingRowOrBodyCounts) {
+    EXPECT_EQ(agentTeam(5, {scoreRow(5, 1), scoreRow(5, 2)}, {}), 1);
+    EXPECT_EQ(agentTeam(5, {}, {bodyOnTeam(5, 2), bodyOnTeam(5, 1)}), 2);
+}
+
 // ---- flagCueFor -------------------------------------------------------------------------
 
 TEST(FlagCueForTest, FlagKindsMapToTheirCues) {
@@ -713,6 +750,58 @@ TEST(FlagCueForTest, FlagKindsMapToTheirCues) {
          {MatchEventKind::k_round_start, MatchEventKind::k_flag_returned, MatchEventKind::k_kill,
           MatchEventKind::k_overtime}) {
         EXPECT_EQ(flagCueFor({.kind = other}, 0), std::nullopt) << static_cast<int>(other);
+    }
+}
+
+MatchEventData takenFromStand(std::uint8_t flag_team, std::uint8_t detail = 0) {
+    return MatchEventData{
+        .kind = MatchEventKind::k_flag_taken, .winner_team = flag_team, .detail = detail};
+}
+
+TEST(FlagCueForTest, OwnFlagTakenFromItsStandIsTheAlarmForEveryNumberedTeam) {
+    for (std::uint8_t team = 1; team <= k_max_teams; ++team) {
+        EXPECT_EQ(flagCueFor(takenFromStand(team), team), SoundKind::k_flag_alarm)
+            << static_cast<int>(team);
+    }
+}
+
+TEST(FlagCueForTest, AnotherTeamsFlagTakenIsTheGrab) {
+    for (std::uint8_t team = 1; team <= k_max_teams; ++team) {
+        std::uint8_t const other = team == k_max_teams ? 1 : static_cast<std::uint8_t>(team + 1);
+        EXPECT_EQ(flagCueFor(takenFromStand(team), other), SoundKind::k_flag_grab)
+            << static_cast<int>(team);
+    }
+}
+
+TEST(FlagCueForTest, MercSpectatorAndOutOfRangeTeamsNeverHearTheAlarm) {
+    EXPECT_EQ(flagCueFor(takenFromStand(0), 0), SoundKind::k_flag_grab);
+    EXPECT_EQ(flagCueFor(takenFromStand(k_spectator_team), k_spectator_team),
+              SoundKind::k_flag_grab);
+    auto const above = static_cast<std::uint8_t>(k_max_teams + 1);
+    EXPECT_EQ(flagCueFor(takenFromStand(above), above), SoundKind::k_flag_grab);
+}
+
+TEST(FlagCueForTest, OwnFlagTakenOffTheStandIsTheGrab) {
+    for (std::uint8_t const detail : {1, 2}) {
+        EXPECT_EQ(flagCueFor(takenFromStand(1, detail), 1), SoundKind::k_flag_grab)
+            << static_cast<int>(detail);
+    }
+}
+
+TEST(FlagCueForTest, DropAndCaptureIgnoreTheListenersTeam) {
+    for (std::uint8_t const listener : {1, 2}) {
+        EXPECT_EQ(flagCueFor({.kind = MatchEventKind::k_flag_dropped, .winner_team = 1}, listener),
+                  SoundKind::k_flag_drop);
+        EXPECT_EQ(flagCueFor({.kind = MatchEventKind::k_flag_captured, .winner_team = 1}, listener),
+                  SoundKind::k_flag_capture);
+    }
+}
+
+TEST(FlagCueForTest, NonFlagCueKindsAreSilentForTheFlagsTeam) {
+    for (MatchEventKind const other :
+         {MatchEventKind::k_flag_returned, MatchEventKind::k_kill, MatchEventKind::k_round_start}) {
+        EXPECT_EQ(flagCueFor({.kind = other, .winner_team = 1}, 1), std::nullopt)
+            << static_cast<int>(other);
     }
 }
 
@@ -774,6 +863,23 @@ TEST(PlaybackSoundEventsTest, ForwardPlaysEventsInTheHalfOpenWindowAtTheirTapeTi
 
     EXPECT_EQ(out[4].kind, SoundKind::k_fire);
     EXPECT_EQ(out[4].play_at_ns, k_now + 2 * k_s);
+}
+
+TEST(PlaybackSoundEventsTest, TheViewersOwnFlagTakenFromItsStandIsTheAlarm) {
+    std::vector<replay::TimedMessage> const messages{replay::TimedMessage{
+        .time = 1'500 * k_ms_ns * ns, .datagram = encodeMatchEvent(takenFromStand(2))}};
+    auto cues = [&](std::optional<std::uint64_t> viewer, std::vector<PlayerScore> const& scores) {
+        std::vector<SoundKind> kinds;
+        for (SoundEvent const& e :
+             playbackSoundEvents(messages, 1 * k_s * ns, 2 * k_s * ns, viewer, {}, scores, {},
+                                 TapeState{.rate = 1.0}, k_now)) {
+            kinds.push_back(e.kind);
+        }
+        return kinds;
+    };
+    EXPECT_EQ(cues(7, {scoreRow(7, 2)}), std::vector<SoundKind>{SoundKind::k_flag_alarm});
+    EXPECT_EQ(cues(7, {scoreRow(7, 1)}), std::vector<SoundKind>{SoundKind::k_flag_grab});
+    EXPECT_EQ(cues(std::nullopt, {scoreRow(7, 2)}), std::vector<SoundKind>{SoundKind::k_flag_grab});
 }
 
 TEST(PlaybackSoundEventsTest, AnUndecodableDatagramIsSkipped) {

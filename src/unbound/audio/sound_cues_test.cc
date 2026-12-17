@@ -28,6 +28,7 @@ constexpr std::array k_all_kinds{
     SoundKind::k_crash,        SoundKind::k_flag_grab,     SoundKind::k_flag_drop,
     SoundKind::k_flag_capture, SoundKind::k_hit_midair,    SoundKind::k_death,
     SoundKind::k_kill,         SoundKind::k_buckler_block, SoundKind::k_hit_blocked,
+    SoundKind::k_flag_alarm,
 };
 
 std::vector<WeaponType> allWeapons() {
@@ -516,6 +517,54 @@ TEST(CueRecipeTest, HitBlockedIsAnOctaveBelowTheConfirmationAndShorter) {
     EXPECT_LT(cueDurationNs(e), cueDurationNs(confirmed));
 }
 
+TEST(CueRecipeTest, FlagAlarmIsOneRecipeForEveryWeaponIntensityAndOrigin) {
+    SynthRecipe const alarm = cueRecipe(cue(SoundKind::k_flag_alarm));
+    for (WeaponType const w : allWeapons()) {
+        for (SoundOrigin const origin : {SoundOrigin::k_local, SoundOrigin::k_remote}) {
+            for (double const intensity : {-1.0, 0.0, 0.5, 1.0, 2.0}) {
+                EXPECT_EQ(cueRecipe(cue(SoundKind::k_flag_alarm, w, origin, intensity)), alarm)
+                    << static_cast<int>(w) << "/" << static_cast<int>(origin) << "/" << intensity;
+            }
+        }
+    }
+}
+
+TEST(CueRecipeTest, FlagAlarmDiffersFromEveryOtherKind) {
+    SynthRecipe const alarm = cueRecipe(cue(SoundKind::k_flag_alarm));
+    for (SoundKind const kind : k_all_kinds) {
+        if (kind == SoundKind::k_flag_alarm) continue;
+        for (WeaponType const w : allWeapons()) {
+            for (SoundOrigin const origin : {SoundOrigin::k_local, SoundOrigin::k_remote}) {
+                for (double const intensity : {0.0, 1.0}) {
+                    EXPECT_NE(cueRecipe(cue(kind, w, origin, intensity)), alarm)
+                        << static_cast<int>(kind) << "/" << static_cast<int>(w) << "/"
+                        << static_cast<int>(origin) << "/" << intensity;
+                }
+            }
+        }
+    }
+}
+
+TEST(CueRecipeTest, FlagAlarmIsTwoRisingAndTwoFallingCallsAQuarterSecondApart) {
+    SoundEvent const e = cue(SoundKind::k_flag_alarm);
+    SynthRecipe const alarm = cueRecipe(e);
+    ASSERT_GE(alarm.layers.size(), 4u);
+    ASSERT_LE(alarm.layers.size(), k_max_synth_layers);
+    std::vector<double> rising_delays;
+    int falling = 0;
+    for (SynthLayer const& layer : alarm.layers) {
+        if (layer.end_hz > layer.start_hz) rising_delays.push_back(layer.delay_ms);
+        if (layer.end_hz < layer.start_hz) ++falling;
+    }
+    EXPECT_GE(rising_delays.size(), 2u);
+    EXPECT_GE(falling, 2);
+    ASSERT_FALSE(rising_delays.empty());
+    auto const [lo, hi] = std::minmax_element(rising_delays.begin(), rising_delays.end());
+    EXPECT_GE(*hi - *lo, 250) << "a second call at least 250 ms after the first";
+    EXPECT_GT(cueDurationNs(e), 500'000'000);
+    EXPECT_LE(cueDurationNs(e), 1'000'000'000);
+}
+
 // ---- isPositional ---------------------------------------------------------------
 
 TEST(IsPositionalTest, FeedbackAndAnnouncerAreNeverPlaced) {
@@ -573,6 +622,16 @@ TEST(IsPositionalTest, WithoutSourceDecidedByKind) {
     EXPECT_FALSE(isPositional(cue(SoundKind::k_hurt), 7));
 }
 
+TEST(IsPositionalTest, FlagAlarmIsNeverPlaced) {
+    SoundEvent e = cue(SoundKind::k_flag_alarm);
+    EXPECT_FALSE(isPositional(e, 7));
+    EXPECT_FALSE(isPositional(e, std::nullopt));
+    e.source_id = 9;
+    EXPECT_FALSE(isPositional(e, 7));
+    EXPECT_FALSE(isPositional(e, 9));
+    EXPECT_FALSE(isPositional(e, std::nullopt));
+}
+
 TEST(IsPositionalTest, KillIsNeverPlaced) {
     SoundEvent e = cue(SoundKind::k_kill);
     EXPECT_FALSE(isPositional(e, 7));
@@ -620,6 +679,7 @@ TEST(VoiceClassTest, EachKindHasItsClass) {
     EXPECT_EQ(voiceClass(SoundKind::k_kill), VoiceClass::k_feedback);
     EXPECT_EQ(voiceClass(SoundKind::k_buckler_block), VoiceClass::k_impact);
     EXPECT_EQ(voiceClass(SoundKind::k_hit_blocked), VoiceClass::k_feedback);
+    EXPECT_EQ(voiceClass(SoundKind::k_flag_alarm), VoiceClass::k_announcer);
 }
 
 TEST(HasFlybyTest, FollowsTheProjectileType) {
