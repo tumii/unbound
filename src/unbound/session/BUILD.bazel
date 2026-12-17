@@ -211,11 +211,13 @@ cc_library(
         "//src/unbound/replay:playback",
         "//src/unbound/ui:voice_menu",
         "//src/unbound/world:chat",
+        "//unbound/common:enum",
         "//unbound/common:gender",
         "//unbound/common:units",
         "//unbound/game:voice_line",
         "//unbound/game:voice_rules",
         "//unbound/state:agent",
+        "//unbound/state:agent_identity",
     ],
 )
 
@@ -258,6 +260,7 @@ cc_library(
         "//src/unbound/world:chat",
         "//unbound/game:voice_line",
         "//unbound/state:agent",
+        "//unbound/state:agent_identity",
     ],
 )
 
@@ -277,6 +280,7 @@ cc_test(
         "//unbound/state:agent",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/state:agent_identity",
     ],
 )
 
