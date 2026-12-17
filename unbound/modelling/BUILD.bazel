@@ -420,8 +420,10 @@ cc_library(
     hdrs = ["suit/anatomy.hpp"],
     deps = [
         ":body_solid",
+        ":female_body",
         ":suit",
         "//unbound/common:fundamental_types",
+        "//unbound/common:gender",
         "//unbound/common:suit",
         "//unbound/common:units",
     ],
