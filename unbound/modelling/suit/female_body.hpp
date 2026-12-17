@@ -29,6 +29,7 @@ inline constexpr I32 k_female_limb_permille = 900;
 /// \brief The share (per mille) of the male shoulder ball, yoke half width (top and bottom) and
 ///   chest top half width a female body keeps: the narrower shoulder.
 inline constexpr I32 k_female_shoulder_permille = 920;
+/// \todo ISSUE 26-12-17-14 Female underbust ledge
 /// \brief The share (per mille) of the male chest bottom and abdomen top half widths a female body
 ///   keeps: the upper waist.
 inline constexpr I32 k_female_chest_waist_permille = 916;

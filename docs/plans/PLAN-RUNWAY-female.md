@@ -62,7 +62,7 @@ FB-2 may run beside FB-3 (disjoint files).
 1. FB-3a: done on `feature/female`: the female `BodyProportions` rule and the female core and drawn bodies per suit in a new presentation-only leaf `//unbound/modelling:female_body`; same skeleton static_asserted.
 2. FB-3b: done on `feature/female`: the breast, glute and hip-flare forms in the render leaf `female_form`; the anatomy host and undersuit for a gender; `anatomyBaseMeshes(suit, gender, style)` extracted from `buildSuitMeshes`; the measured contacts listed.
 3. FB-3c: done on `feature/female`: the female mannequin; female mesh tables built eagerly at start-up (probe `female-build-1`: 436 ms for undersuit and mannequin over three suits in `-c opt`, under the 1500 ms rule); `RenderAgent::gender`, `FrameScene::ego_gender`; `meshesFor(state, gender)`; debris by gender.
-4. FB-3d `PLAN-female-body-feed.md` (ready, Pair normal; after FB-3c): the shell fills the gender (roster, `player_gender`); the scene viewer's `--gender` / `--agent gender=` keys and the art critic's scene `female_a_bodies.sh`; playtest `P-REN-149`.
+4. FB-3d: done on `feature/female`: the shell fills the gender (roster, `player_gender`); the scene viewer's `--gender` / `--agent gender=` keys and the art critic's scene `female_a_bodies.sh`; playtest `P-REN-149`.
 
 This replaces the earlier FB-3 (data and mannequin) and FB-4 (undersuit). FB-3c was split, because as one plan it would have touched about 18 files.
 
@@ -85,3 +85,26 @@ None for FB-2 and FB-3.
 ## For the orchestrator
 
 Run nothing from this file as a task. Implement the plans marked `Status: ready` on `feature/female` and ping the planner on each merge.
+
+### Playtest steps held for the merge into main
+
+PLAYTEST.md is over its 150-step cap; these go in when the branch merges into `main`, against steps retired then.
+
+`P-REN-149` Female bodies in play. Set up `./play --host` on map `flat`, mode tdm, `bots 4`, 3D, 1280x720 then 1920x1080; `suit_model = mesh`, then `body`; `mesh_quality = high`, then `ultra`.
+- (1) Set `player_gender = female` in the player config. Pick each suit in turn, in third person, and orbit at 2 m and 5 m.
+  - Correct: your suit shows breasts on the chest, a narrower waist, thinner arms and legs, and round glutes and broader hips under the pack. Its height and stance are unchanged.
+  - Wrong: your body looks the same as with `player_gender = male`; or a female form floats apart from the body.
+- (2) Look at the four bots in each faction (`/bot spawn <team> <count> [l|m|h]` for others).
+  - Correct: about half of them are female (the odd agent ids).
+- (3) A second client, `./play --connect 127.0.0.1` with `player_gender = male`, watches the host.
+  - Correct: it sees the host female and itself male.
+  - Then set the joiner to female and reconnect: the host now sees the joiner female.
+- (4) Kill a female bot with debris on.
+  - Correct: its falling pieces show the breasts and glutes.
+- Known and accepted for now:
+  - in `mesh` the male chest and pelvis armour sits over the female forms, and the forms show through or under it (MERC, DEEP), until FB-5 and FB-6;
+  - CORE's grown skin hides the female forms until FB-7;
+  - the left arm crosses the breasts when aiming (runway FB-8);
+  - the rest exhaust flames pass through the glute edges.
+
+It supersedes no existing step.
