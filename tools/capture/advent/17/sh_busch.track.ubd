@@ -1,0 +1,5 @@
+# Busch 7's first person from tumi 6's throw: the boom blaster at tumi at 3607120, tumi blown off to the south.
+# 40 % until 3607700.
+pov   @3606900 7
+speed @3606900 40
+speed @3607700 100 ramp 200
