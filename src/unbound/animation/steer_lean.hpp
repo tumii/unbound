@@ -2,6 +2,8 @@
 
 #pragma once
 
+// ISSUE 26-12-17-06 Ski key lean reads as a stiff tilt; the inside knee bend is not visible
+
 #include <algorithm>
 #include <cmath>
 #include <numbers>

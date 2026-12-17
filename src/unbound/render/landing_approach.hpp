@@ -2,6 +2,8 @@
 
 #pragma once
 
+// ISSUE 26-12-17-07 No promise bounds how far the legs are down at touchdown
+
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/state/agent.hpp"
 
