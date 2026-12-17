@@ -508,6 +508,10 @@ std::variant<SceneAgentSpec, std::string> parseAgentSpec(std::string_view value)
             std::optional<SceneColor> const color = parseHexColor(val);
             if (!color) return "invalid --agent effect '" + std::string(val) + "'";
             spec.effect_color = *color;
+        } else if (key == "gender") {
+            std::optional<Gender> const gender = genderFromName(val);
+            if (!gender) return "--agent: unknown gender '" + std::string(val) + "'";
+            spec.gender = *gender;
         } else if (key == "flag") {
             auto const n = parseI64(std::string(val));
             if (!n || *n < 0 || *n > 4) {
@@ -608,6 +612,7 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
     std::optional<int> ego_energy_pct;
     std::optional<int> ego_shield_pct;
     int ego_flag_team = 0;
+    Gender ego_gender = Gender::k_male;
     bool camera_given = false;
     std::vector<SceneAgentSpec> scripted_agents;
     std::optional<std::string> camera_agent_text;
@@ -729,6 +734,10 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
             auto const n = parseI64(std::string(value));
             if (!n || *n < 0 || *n > 4) return "invalid --ego-flag '" + std::string(value) + "'";
             ego_flag_team = static_cast<int>(*n);
+        } else if (flag == "--gender") {
+            std::optional<Gender> const gender = genderFromName(value);
+            if (!gender) return "unknown --gender '" + std::string(value) + "'";
+            ego_gender = *gender;
         } else if (flag == "--loadout") {
             if (value == "default") {
                 script.loadout_index = 0;
@@ -1259,6 +1268,7 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
     ego.energy_pct = ego_energy_pct;
     ego.shield_pct = ego_shield_pct;
     ego.flag_team = ego_flag_team;
+    ego.gender = ego_gender;
     script.agents.clear();
     script.agents.push_back(ego);
     for (SceneAgentSpec const& agent : scripted_agents) script.agents.push_back(agent);

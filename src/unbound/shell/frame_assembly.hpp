@@ -326,10 +326,12 @@ void endHudDrags(AssemblyState& state);
 ///   hidden), the frame is as before. In
 ///   debug spectate with the ego in the world, the scene draws the ego as any other agent:
 ///   scene.ego_has_body is false, the ego's state is appended to scene.bots with a roster tag (its
-///   agent id, config.player_name and the configured player and effect colours) put first in
+///   agent id, config.player_name, the configured player and effect colours and scene.ego_gender)
+///   put first in
 ///   scene.roster, and scene.view_mode is k_third, so the follow camera never sits inside a drawn
 ///   ego and no first-person arms are drawn for it. The ego is in the world when it has a body and
-///   no kill-cam is on. While the spectator layout is drawn (spectator_hud_active and not
+///   no kill-cam is on. scene.ego_gender is genderFromName(config.player_gender), k_male when
+///   that is nullopt. While the spectator layout is drawn (spectator_hud_active and not
 ///   follow_hud_active), spectator_rows are rebuilt from the agents (ego
 ///   in the world first, then every other) with the followed agent marked; otherwise they are
 ///   cleared. overview_agents and overview_frame are rebuilt the same way, the viewer being the
