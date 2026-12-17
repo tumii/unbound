@@ -345,8 +345,6 @@ TEST_P(UndersuitPartMeshTest, EveryFemaleAnatomyPartIsAClosedNonEmptyUndersuitMe
 }
 
 // The strict form of closed the male undersuit meets: every edge shared by exactly two triangles.
-// Disabled: the female pelvis of the light and the medium has edges shared by four triangles
-// (reported as a defect).
 TEST_P(UndersuitPartMeshTest, EveryFemaleAnatomyPartIsTwoManifold) {
     std::span<BodyPart const> const core = genderCoreBody(GetParam(), Gender::k_female);
     std::array<EntityMeshData, k_body_part_max> const& meshes = femaleMeshes(GetParam());

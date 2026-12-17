@@ -450,6 +450,119 @@ TEST(BustBoundsTest, HoldsEveryGridPointInsideEitherBreast) {
     }
 }
 
+// --- the midline gap between the cheeks ---
+
+TEST(FemaleGluteFormTest, TheCheeksOverlapOnTheHeavyAndLeaveAtMostThreeMillimetresElsewhere) {
+    for (suit::SuitType const suit : k_suits) {
+        EggForm const g = femaleGluteForm(suit);
+        double const gap = 2.0 * (g.center[0] - g.radii[0]);
+        if (suit == suit::SuitType::k_heavy) {
+            EXPECT_LT(gap, 0.0);
+        } else {
+            EXPECT_LE(gap, 3.0) << static_cast<int>(suit);
+        }
+    }
+}
+
+TEST(FemaleSeatOutsideMmTest, TheSeatClosesTheMidlineBetweenTheCheeks) {
+    for (suit::SuitType const suit : k_suits) {
+        EggForm const g = femaleGluteForm(suit);
+        EXPECT_LT(seat(suit, {0.0, g.center[1], g.center[2]}), 0.0) << static_cast<int>(suit);
+    }
+}
+
+TEST(FemaleSeatOutsideMmTest, TheJoinedCheeksAreTheGluteEggAwayFromTheMidline) {
+    for (suit::SuitType const suit : k_suits) {
+        EggForm const g = femaleGluteForm(suit);
+        EggForm const f = hipFlareForm(suit);
+        int away = 0;
+        for (V3 const& p : lattice(seatBox(suit), 30.0, 10.0)) {
+            double const right = egg(g, p);
+            double const left = egg(g, {std::fabs(p[0]) + (2.0 * g.center[0]), p[1], p[2]});
+            if (std::fabs(right - left) < k_glute_midline_blend_mm) continue;
+            double const b = egg(f, p);
+            if (std::fabs(right - b) < k_flare_blend_mm) continue;
+            ++away;
+            ASSERT_NEAR(seat(suit, p), std::min(right, b), 1e-9);
+        }
+        EXPECT_GT(away, 0);
+    }
+}
+
+// --- per-axis growth of the bounds ---
+
+SeatBounds grownBox(std::span<EggForm const> eggs, double drop) {
+    SeatBounds out{.low = {1e300, 1e300, 1e300}, .high = {-1e300, -1e300, -1e300}};
+    for (EggForm const& e : eggs) {
+        double const m = std::min({e.radii[0], e.radii[1], e.radii[2], e.radius_down});
+        std::array<double, 3> const lo_r{e.radii[0], e.radii[1], e.radius_down};
+        for (double const side : {1.0, -1.0}) {
+            for (std::size_t k = 0; k < 3; ++k) {
+                double const c = k == 0 ? side * e.center[0] : e.center[k];
+                out.low[k] = std::min(out.low[k], c - (lo_r[k] * (1.0 + (drop / m))));
+                out.high[k] = std::max(out.high[k], c + (e.radii[k] * (1.0 + (drop / m))));
+            }
+        }
+    }
+    return out;
+}
+
+TEST(FemaleSeatJoinBoundsTest, IsEachEggGrownPerAxisByTheLargestDrop) {
+    double const drop = (k_flare_blend_mm + k_glute_midline_blend_mm + k_seat_hip_blend_mm +
+                         k_female_seat_blend_mm) /
+                        4.0;
+    for (suit::SuitType const suit : k_suits) {
+        std::array<EggForm, 2> const eggs{femaleGluteForm(suit), hipFlareForm(suit)};
+        SeatBounds const want = grownBox(eggs, drop);
+        SeatBounds const b = femaleSeatJoinBounds(suit);
+        for (std::size_t k = 0; k < 3; ++k) {
+            EXPECT_NEAR(b.low[k], want.low[k], 1e-9) << k;
+            EXPECT_NEAR(b.high[k], want.high[k], 1e-9) << k;
+        }
+    }
+}
+
+TEST(BustBoundsTest, IsEachBreastGrownPerAxisByAQuarterOfTheBlend) {
+    for (suit::SuitType const suit : k_suits) {
+        std::array<EggForm, 1> const eggs{bustForm(suit)};
+        SeatBounds const want = grownBox(eggs, bustBlendMm(suit) / 4.0);
+        SeatBounds const b = bustBounds(suit);
+        for (std::size_t k = 0; k < 3; ++k) {
+            EXPECT_NEAR(b.low[k], want.low[k], 1e-9) << k;
+            EXPECT_NEAR(b.high[k], want.high[k], 1e-9) << k;
+        }
+    }
+}
+
+// smin by k lies at most k / 4 below the smaller value, so the region a blend with any solid can
+// reach is where the value is at most k / 4.
+TEST(FemaleSeatJoinBoundsTest, HoldsEveryGridPointTheSeatBlendCanReach) {
+    for (suit::SuitType const suit : k_suits) {
+        SeatBounds const b = femaleSeatJoinBounds(suit);
+        int reached = 0;
+        for (V3 const& p : lattice(b, 40.0, 10.0)) {
+            if (seatJoin(suit, p) > k_female_seat_blend_mm / 4.0) continue;
+            ++reached;
+            expectHolds(b, p);
+        }
+        EXPECT_GT(reached, 0);
+    }
+}
+
+TEST(BustBoundsTest, HoldsEveryGridPointTheBustBlendCanReach) {
+    for (suit::SuitType const suit : k_suits) {
+        EggForm const e = bustForm(suit);
+        SeatBounds const b = bustBounds(suit);
+        int reached = 0;
+        for (V3 const& p : lattice(b, 40.0, 10.0)) {
+            if (egg(e, p) > bustBlendMm(suit) / 4.0) continue;
+            ++reached;
+            expectHolds(b, p);
+        }
+        EXPECT_GT(reached, 0);
+    }
+}
+
 // --- rest relations of glutes and flares ---
 
 std::vector<V3> seatSurface(suit::SuitType suit) {

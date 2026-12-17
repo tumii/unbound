@@ -8922,6 +8922,34 @@ std::vector<std::tuple<long long, long long, long long>> positionKeys(EntityMesh
     return out;
 }
 
+// `left` is `right` mirrored exactly as `anatomyBaseMeshes` states: the same vertices in order with
+// position and normal x, skin_ring[1] negated and the mail x axis swapped, every other field equal,
+// and each triangle's second and third index swapped.
+void expectExactMirror(EntityMeshData const& left, EntityMeshData const& right) {
+    ASSERT_EQ(left.vertices.size(), right.vertices.size());
+    ASSERT_EQ(left.indices.size(), right.indices.size());
+    for (std::size_t v = 0; v < left.vertices.size(); ++v) {
+        EntityVertex const& a = left.vertices[v];
+        EntityVertex const& b = right.vertices[v];
+        ASSERT_EQ(a.position[0], -b.position[0]) << v;
+        ASSERT_EQ(a.position[1], b.position[1]) << v;
+        ASSERT_EQ(a.position[2], b.position[2]) << v;
+        ASSERT_EQ(a.normal[0], -b.normal[0]) << v;
+        ASSERT_EQ(a.normal[1], b.normal[1]) << v;
+        ASSERT_EQ(a.normal[2], b.normal[2]) << v;
+        ASSERT_EQ(a.tone, mirroredTone(b.tone)) << v;
+        ASSERT_EQ(a.skin_ring[0], b.skin_ring[0]) << v;
+        ASSERT_EQ(a.skin_ring[1], -b.skin_ring[1]) << v;
+        ASSERT_EQ(a.skin_girth_mm, b.skin_girth_mm) << v;
+        ASSERT_EQ(a.skin_t_mm, b.skin_t_mm) << v;
+    }
+    for (std::size_t t = 0; t + 2 < left.indices.size(); t += 3) {
+        ASSERT_EQ(left.indices[t], right.indices[t]) << t;
+        ASSERT_EQ(left.indices[t + 1], right.indices[t + 2]) << t;
+        ASSERT_EQ(left.indices[t + 2], right.indices[t + 1]) << t;
+    }
+}
+
 TEST_P(AnatomyBaseMeshesTest, TheMaleBasesAreBuildSuitMeshesBasesForEveryFactionStyle) {
     std::span<BodyPart const> const core = suitCoreBody(GetParam());
     for (render::Faction const faction : k_base_factions) {
@@ -8961,8 +8989,7 @@ TEST_P(AnatomyBaseMeshesTest, TheFemaleBasesFillExactlyTheAnatomyPartsAndMirrorR
                 if (core[r].side != BodySide::k_right || core[r].kind != core[l].kind) continue;
                 ++pairs;
                 SCOPED_TRACE(l);
-                EXPECT_EQ(positionKeys(bases[l], false), positionKeys(bases[r], true));
-                EXPECT_EQ(bases[l].indices.size(), bases[r].indices.size());
+                expectExactMirror(bases[l], bases[r]);
             }
         }
         EXPECT_GT(pairs, 0);
