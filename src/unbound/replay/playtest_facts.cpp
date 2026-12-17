@@ -34,6 +34,7 @@ struct PendingThrow {
 
 /// \brief True when, at every k_pass_sample_ms step after `throw_ms` up to `catch_ms` -
 ///   k_pass_sample_ms, the first flag of team `team` in the world is k_flying.
+// ISSUE 26-12-17-11 Raw flag pointer and dead weapon guard in playtest facts
 bool flewWholeWay(ReplayReader& reader, std::uint8_t team, std::int64_t throw_ms,
                   std::int64_t catch_ms) {
     for (std::int64_t t = throw_ms + k_pass_sample_ms; t <= catch_ms - k_pass_sample_ms;
