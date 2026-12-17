@@ -36,13 +36,13 @@ inline constexpr I32 k_female_chest_waist_permille = 916;
 ///   keeps: the waist.
 inline constexpr I32 k_female_waist_permille = 860;
 
-namespace detail {
+namespace female_body_detail {
 
 [[nodiscard]] constexpr MilliMeterI32 femaleScaled(MilliMeterI32 male, I32 permille) {
     return (((male.numerical_value_in(mm) * permille) + 500) / 1000) * mm;
 }
 
-}  // namespace detail
+}  // namespace female_body_detail
 
 /// \brief The female proportions of a suit's male row `male`: every field equal to `male`'s except
 ///   the narrowed ones. With `s(v, k) = (v * k + 500) / 1000` on the mm value (integer division):
@@ -58,7 +58,7 @@ namespace detail {
 ///   `buildSkeleton(femaleProportions(m)) == buildSkeleton(m)`; keeps `thigh_radius.start` and
 ///   `hip_joint_radius`.
 [[nodiscard]] constexpr BodyProportions femaleProportions(BodyProportions const& male) {
-    using detail::femaleScaled;
+    using female_body_detail::femaleScaled;
     BodyProportions f = male;
     f.neck_radius = femaleScaled(male.neck_radius, k_female_limb_permille);
     f.upper_arm_radius = {
@@ -87,7 +87,7 @@ namespace detail {
     return f;
 }
 
-namespace detail {
+namespace female_body_detail {
 
 struct FemaleSuitBody {
     BodyProportions proportions;
@@ -145,20 +145,23 @@ inline constexpr std::array<FemaleSuitBody, 3> k_female_suit_bodies = {
            sf.chest < sm.chest && sf.waist < sm.waist && sf.hip == sm.hip && fw * mc < mw * fc;
 }
 
-}  // namespace detail
+}  // namespace female_body_detail
 
-static_assert(detail::femaleRowHolds(suit::SuitType::k_light));
-static_assert(detail::femaleRowHolds(suit::SuitType::k_medium));
-static_assert(detail::femaleRowHolds(suit::SuitType::k_heavy));
+static_assert(female_body_detail::femaleRowHolds(suit::SuitType::k_light));
+static_assert(female_body_detail::femaleRowHolds(suit::SuitType::k_medium));
+static_assert(female_body_detail::femaleRowHolds(suit::SuitType::k_heavy));
 static_assert(
-    detail::femaleSuitBody(suit::SuitType::k_light).proportions.chest.top_half_right <
-        detail::femaleSuitBody(suit::SuitType::k_medium).proportions.chest.top_half_right &&
-    detail::femaleSuitBody(suit::SuitType::k_medium).proportions.chest.top_half_right <
-        detail::femaleSuitBody(suit::SuitType::k_heavy).proportions.chest.top_half_right);
-static_assert(detail::femaleSuitBody(suit::SuitType::k_light).proportions.neck_radius <
-                  detail::femaleSuitBody(suit::SuitType::k_medium).proportions.neck_radius &&
-              detail::femaleSuitBody(suit::SuitType::k_medium).proportions.neck_radius <
-                  detail::femaleSuitBody(suit::SuitType::k_heavy).proportions.neck_radius);
+    female_body_detail::femaleSuitBody(suit::SuitType::k_light).proportions.chest.top_half_right <
+        female_body_detail::femaleSuitBody(suit::SuitType::k_medium)
+            .proportions.chest.top_half_right &&
+    female_body_detail::femaleSuitBody(suit::SuitType::k_medium).proportions.chest.top_half_right <
+        female_body_detail::femaleSuitBody(suit::SuitType::k_heavy)
+            .proportions.chest.top_half_right);
+static_assert(
+    female_body_detail::femaleSuitBody(suit::SuitType::k_light).proportions.neck_radius <
+        female_body_detail::femaleSuitBody(suit::SuitType::k_medium).proportions.neck_radius &&
+    female_body_detail::femaleSuitBody(suit::SuitType::k_medium).proportions.neck_radius <
+        female_body_detail::femaleSuitBody(suit::SuitType::k_heavy).proportions.neck_radius);
 
 /// \brief The proportions a body of `gender` on suit `suit` is drawn with:
 ///   `suitGeometry(suit).body_proportions` for `k_male`, `femaleProportions` of it for
@@ -179,7 +182,7 @@ static_assert(detail::femaleSuitBody(suit::SuitType::k_light).proportions.neck_r
 ///     strictly increasing.
 [[nodiscard]] constexpr BodyProportions const& genderProportions(suit::SuitType suit,
                                                                  Gender gender) {
-    if (gender == Gender::k_female) return detail::femaleSuitBody(suit).proportions;
+    if (gender == Gender::k_female) return female_body_detail::femaleSuitBody(suit).proportions;
     return suitGeometry(suit).body_proportions;
 }
 
@@ -194,7 +197,7 @@ static_assert(detail::femaleSuitBody(suit::SuitType::k_light).proportions.neck_r
 [[nodiscard]] constexpr std::span<BodyPart const> genderCoreBody(suit::SuitType suit,
                                                                  Gender gender) {
     if (gender == Gender::k_female)
-        return std::span<BodyPart const>(detail::femaleSuitBody(suit).core);
+        return std::span<BodyPart const>(female_body_detail::femaleSuitBody(suit).core);
     return suitCoreBody(suit);
 }
 
@@ -205,7 +208,7 @@ static_assert(detail::femaleSuitBody(suit::SuitType::k_light).proportions.neck_r
 /// \detail Same kind/side/shape agreement and the same five equal kinds as `genderCoreBody`.
 [[nodiscard]] constexpr std::span<BodyPart const> genderBody(suit::SuitType suit, Gender gender) {
     if (gender == Gender::k_female)
-        return std::span<BodyPart const>(detail::femaleSuitBody(suit).drawn);
+        return std::span<BodyPart const>(female_body_detail::femaleSuitBody(suit).drawn);
     return suitBody(suit);
 }
 
