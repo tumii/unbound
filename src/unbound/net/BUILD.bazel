@@ -216,7 +216,9 @@ cc_test(
     srcs = ["messages_test.cc"],
     deps = [
         "//src/unbound/sync:varint",
+        "//unbound/common:enum",
         "//unbound/common:game_version",
+        "//unbound/common:gender",
         "//unbound/state:match_stats",
         ":fragment",
         ":messages",
@@ -684,6 +686,7 @@ cc_test(
         "//src/unbound/sync:serialization",
         "//src/unbound/sync:varint",
         "//unbound/common:color",
+        "//unbound/common:gender",
         "//unbound/common:suit",
         "//unbound/game:player_role",
         "//unbound/state:agent_identity",
