@@ -13,6 +13,7 @@
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
+#include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
@@ -118,6 +119,23 @@ TEST(FlagThrowSpeedTest, EqualsTheArmThrowEnergyFormulaFromTheWeaponAndProjectil
         arm_launch_speed_mm_per_s * std::sqrt(grenade_mass_kg / flag_mass_kg) * mm / s;
 
     EXPECT_QUANTITY_NEAR(expected, flagThrowSpeed(), 0.01 * (mm / s));
+}
+
+TEST(FlagThrowSpeedTest, MatchesTheArmEnergyFormulaWithinOnePartPerBillion) {
+    double const grenade_mass_kg =
+        weapon::describe(weapon::ProjectileType::k_grenade).mass.numerical_value_in(kg);
+    double const flag_mass_kg =
+        weapon::describe(weapon::ProjectileType::k_flag).mass.numerical_value_in(kg);
+    Speed const expected = launchSpeedMmPerSecond(weapon::k_default_arm_throw) *
+                           std::sqrt(grenade_mass_kg / flag_mass_kg) * mm / s;
+    EXPECT_QUANTITY_NEAR(expected, flagThrowSpeed(), expected * 1e-9);
+}
+
+// The brief: lower than the arm's own throw speed whenever the flag body outweighs the grenade's.
+TEST(FlagThrowSpeedTest, IsBelowTheArmThrowSpeedWhileTheFlagBodyOutweighsTheGrenadeBody) {
+    ASSERT_GT(weapon::describe(weapon::ProjectileType::k_flag).mass,
+              weapon::describe(weapon::ProjectileType::k_grenade).mass);
+    EXPECT_LT(flagThrowSpeed(), Speed{weapon::k_arm_throw_speed});
 }
 
 // --- flagCarryVelocityCorrection ---
@@ -268,6 +286,51 @@ TEST(FlagCarryVelocityCorrectionTest, AVerySmallPositiveDtStillOpposesVelocityAn
 }
 
 // --- flagIndexHeldBy ---
+
+// Thrust and drag together: the documented formula with m and c read from the k_flag row.
+TEST(FlagCarryVelocityCorrectionTest, ThrustAndDragTogetherFollowTheFormulaFromTheFlagRow) {
+    weapon::ProjectileDescription const& body = weapon::describe(weapon::ProjectileType::k_flag);
+    KilogramF64 const suit_mass = suit::describe(suit::SuitType::k_heavy).mass;
+    Vec3<Speed> const v{25.0 * (m / s), -10.0 * (m / s), 5.0 * (m / s)};
+    Vec3<Speed> const dv{0.3 * (m / s), 0.1 * (m / s), -0.2 * (m / s)};
+    NanosecondI64 const dt = 10'000'000 * ns;
+    double const share = (body.mass / (suit_mass + body.mass)).numerical_value_in(mp_units::one);
+    Vec3<Speed> const expected = (dv + v * (body.air_drag * magnitude(v)) * dt) * (-share);
+
+    Vec3<Speed> const result = flagCarryVelocityCorrection(suit_mass, v, dv, dt);
+
+    EXPECT_QUANTITY_NEAR(expected.x, result.x, 1e-9 * (m / s));
+    EXPECT_QUANTITY_NEAR(expected.y, result.y, 1e-9 * (m / s));
+    EXPECT_QUANTITY_NEAR(expected.z, result.z, 1e-9 * (m / s));
+}
+
+// With dv_non_gravity along or across the velocity the correction opposes both.
+TEST(FlagCarryVelocityCorrectionTest, OpposesBothTheThrustAndTheVelocity) {
+    KilogramF64 const suit_mass = suit::describe(suit::SuitType::k_light).mass;
+    NanosecondI64 const dt = 10'000'000 * ns;
+    Vec3<Speed> const v{30.0 * (m / s), 0.0 * (m / s), 0.0 * (m / s)};
+    for (Vec3<Speed> const& dv : {Vec3<Speed>{0.5 * (m / s), 0.0 * (m / s), 0.0 * (m / s)},
+                                  Vec3<Speed>{0.0 * (m / s), 0.5 * (m / s), 0.0 * (m / s)},
+                                  Vec3<Speed>{0.0 * (m / s), 0.0 * (m / s), 2.0 * (m / s)}}) {
+        Vec3<Speed> const c = flagCarryVelocityCorrection(suit_mass, v, dv, dt);
+        EXPECT_LT(dot(c, dv).numerical_value_in(m * m / (s * s)), 0.0);
+        EXPECT_LT(dot(c, v).numerical_value_in(m * m / (s * s)), 0.0);
+    }
+}
+
+// |result| <= |dv_non_gravity| + c |v|^2 dt, c from the k_flag row, for every suit.
+TEST(FlagCarryVelocityCorrectionTest, MagnitudeNeverExceedsThrustPlusTheFlagBodysDrag) {
+    weapon::ProjectileDescription const& body = weapon::describe(weapon::ProjectileType::k_flag);
+    NanosecondI64 const dt = 10'000'000 * ns;
+    Vec3<Speed> const v{40.0 * (m / s), 20.0 * (m / s), -30.0 * (m / s)};
+    Vec3<Speed> const dv{-1.0 * (m / s), 2.0 * (m / s), 0.5 * (m / s)};
+    Speed const bound = magnitude(dv) + body.air_drag * magnitude(v) * magnitude(v) * dt;
+    for (suit::SuitType const t :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        Vec3<Speed> const c = flagCarryVelocityCorrection(suit::describe(t).mass, v, dv, dt);
+        EXPECT_LE(magnitude(c), bound);
+    }
+}
 
 TEST(FlagIndexHeldByTest, NoFlagCarriedYieldsNullopt) {
     std::vector<FlagState> flags(2);

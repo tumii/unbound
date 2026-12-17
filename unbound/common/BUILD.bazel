@@ -321,6 +321,18 @@ cc_test(
     ],
 )
 
+# weapon/weapons.hpp's k_arm_throw_speed: every thrown arm row shares it, placed rows launch at 0.
+cc_test(
+    name = "arm_throw_speed_test",
+    srcs = ["weapon/arm_throw_speed_test.cc"],
+    deps = [
+        ":units",
+        ":weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # weapon/round_mass.hpp's roundMass: its row, else its body's mass.
 cc_test(
     name = "round_mass_test",
