@@ -59,7 +59,7 @@ FB-2 may run beside FB-3 (disjoint files).
 
 ### FB-3 Female body: planned, four plans, in this order
 
-1. FB-3a `PLAN-female-body-data.md` (ready, Pair low): the female `BodyProportions` rule and the female core and drawn bodies per suit in a new presentation-only leaf `//unbound/modelling:female_body`; same skeleton static_asserted.
+1. FB-3a: done on `feature/female`: the female `BodyProportions` rule and the female core and drawn bodies per suit in a new presentation-only leaf `//unbound/modelling:female_body`; same skeleton static_asserted.
 2. FB-3b `PLAN-female-body-meshes.md` (ready, Pair normal; after FB-3a): the breast, glute and hip-flare forms in the render leaf `female_form`; the anatomy host and undersuit for a gender; `anatomyBaseMeshes(suit, gender, style)` extracted from `buildSuitMeshes`; the measured contacts listed.
 3. FB-3c `PLAN-female-body-draw.md` (ready, Pair normal; after FB-3b): the female mannequin; female mesh tables built eagerly at start-up (probe `female-build-1`: 436 ms for undersuit and mannequin over three suits in `-c opt`, under the 1500 ms rule); `RenderAgent::gender`, `FrameScene::ego_gender`; `meshesFor(state, gender)`; debris by gender.
 4. FB-3d `PLAN-female-body-feed.md` (ready, Pair normal; after FB-3c): the shell fills the gender (roster, `player_gender`); the scene viewer's `--gender` / `--agent gender=` keys and the art critic's scene `female_a_bodies.sh`; playtest `P-REN-149`.
