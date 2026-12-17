@@ -309,19 +309,22 @@ TEST(VoicePacksOfTest, ADefaultConfigGivesTheStandinPacks) {
     }
 }
 
-TEST(VoicePacksOfTest, HasOneEntryPerBankAndTheFemaleBanksIgnoreTheConfig) {
+TEST(VoicePacksOfTest, HasOneEntryPerBankAndTheFemaleBanksFollowTheirKeys) {
     GameConfig config;
     config.voice_pack_merc = "m";
     config.voice_pack_core = "c";
     config.voice_pack_deep = "d";
+    config.voice_pack_merc_female = "mf";
+    config.voice_pack_core_female = "cf";
+    config.voice_pack_deep_female = "df";
     auto const packs = voicePacksOf(config);
     ASSERT_EQ(packs.size(), 6U);
     EXPECT_EQ(packs[0], "m");
     EXPECT_EQ(packs[1], "c");
     EXPECT_EQ(packs[2], "d");
-    EXPECT_EQ(packs[3], "standin_merc_female");
-    EXPECT_EQ(packs[4], "standin_core_female");
-    EXPECT_EQ(packs[5], "standin_deep_female");
+    EXPECT_EQ(packs[3], "mf");
+    EXPECT_EQ(packs[4], "cf");
+    EXPECT_EQ(packs[5], "df");
 }
 
 TEST(StandinVoicePacksTest, NamesOnePackPerBankInBankOrder) {
@@ -405,6 +408,24 @@ TEST(LoadVoiceBanksTest, AnAbsentPackForOneFactionGivesItsStandinAndLeavesTheOth
     requested[deep] = "nosuchpack";
     VoiceBanks const banks = loadVoiceBanks({root.string()}, requested);
     for (std::size_t b = 0; b < k_voice_bank_count; ++b) expectStandinBank(banks[b], b);
+}
+
+TEST(LoadVoiceBanksTest, AFemaleDeepPackWithOneLineMixesWithItsStandinAndLeavesMaleDeep) {
+    fs::path const root = standinsRoot("voice_banks_female_deep");
+    std::size_t const line = someLines().front();
+    writeLine(packDir(root, "t2_fem1"), line, packWav());
+    std::size_t const female_deep = 5;
+    auto requested = standinRequests();
+    requested[female_deep] = "t2_fem1";
+    VoiceBanks const banks = loadVoiceBanks({root.string()}, requested);
+    for (std::size_t i = 0; i < k_lines; ++i) {
+        if (sampleFile(i).empty()) continue;
+        ASSERT_TRUE(banks[female_deep][i].has_value()) << i;
+        EXPECT_EQ(banks[female_deep][i]->samples.size(),
+                  i == line ? k_pack_len : standinLen(female_deep))
+            << i;
+    }
+    for (std::size_t b = 0; b < female_deep; ++b) expectStandinBank(banks[b], b);
 }
 
 TEST(LoadVoiceBanksTest, TheShippedStandinsFillEveryLineOfEveryBank) {

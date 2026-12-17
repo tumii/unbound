@@ -69,8 +69,8 @@ struct VoicePackLoad {
                                           std::string_view requested, std::string_view fallback);
 
 /// \brief The pack each voice bank requests, in bank order: voice_pack_merc, voice_pack_core,
-///   voice_pack_deep of `config`, then k_standin_voice_packs[3..5] (the female banks have no
-///   config key). Pure.
+///   voice_pack_deep, voice_pack_merc_female, voice_pack_core_female,
+///   voice_pack_deep_female of `config`. Pure.
 [[nodiscard]] std::array<std::string, k_voice_bank_count> voicePacksOf(GameConfig const& config);
 
 /// \brief Every voice bank: bank b is loadVoicePack(roots, requested[b],

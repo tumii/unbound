@@ -690,6 +690,60 @@ TEST(GameConfigTest, TheOldSingleVoicePackKeyWarnsOnceAndKeepsTheThreeDefaults) 
     EXPECT_EQ(parsed.voice_pack_merc, GameConfig{}.voice_pack_merc);
 }
 
+TEST(GameConfigTest, FemaleVoicePacksDefaultToTheFemaleStandins) {
+    GameConfig const defaults;
+    EXPECT_EQ(defaults.voice_pack_deep_female, "standin_deep_female");
+    EXPECT_EQ(defaults.voice_pack_core_female, "standin_core_female");
+    EXPECT_EQ(defaults.voice_pack_merc_female, "standin_merc_female");
+}
+
+TEST(GameConfigTest, FemaleVoicePacksEachRoundTripAPackName) {
+    std::vector<std::string> warnings;
+    GameConfig const parsed = parseGameConfig(
+        "voice_pack_deep_female = t2_fem1\nvoice_pack_core_female = t2_fem2\n"
+        "voice_pack_merc_female = t2_fem3\n",
+        &warnings);
+    EXPECT_TRUE(warnings.empty());
+    EXPECT_EQ(parsed.voice_pack_deep_female, "t2_fem1");
+    EXPECT_EQ(parsed.voice_pack_core_female, "t2_fem2");
+    EXPECT_EQ(parsed.voice_pack_merc_female, "t2_fem3");
+    EXPECT_EQ(parsed.voice_pack_deep, GameConfig{}.voice_pack_deep);
+    std::string const text = serializeGameConfig(parsed);
+    GameConfig const again = parseGameConfig(text, &warnings);
+    EXPECT_EQ(again.voice_pack_deep_female, "t2_fem1");
+    EXPECT_EQ(again.voice_pack_core_female, "t2_fem2");
+    EXPECT_EQ(again.voice_pack_merc_female, "t2_fem3");
+    EXPECT_EQ(serializeGameConfig(again), text);
+}
+
+TEST(GameConfigTest, AMissingFemaleVoicePackKeyKeepsItsDefault) {
+    std::vector<std::string> warnings;
+    GameConfig const parsed = parseGameConfig("voice_pack_core_female = t2_fem1\n", &warnings);
+    EXPECT_EQ(parsed.voice_pack_core_female, "t2_fem1");
+    EXPECT_EQ(parsed.voice_pack_deep_female, GameConfig{}.voice_pack_deep_female);
+    EXPECT_EQ(parsed.voice_pack_merc_female, GameConfig{}.voice_pack_merc_female);
+}
+
+TEST(GameConfigTest, FemaleVoicePackKeysAreSoundFieldsLikeTheMaleOnesWithHelp) {
+    FieldDescriptor const* male = nullptr;
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.key == "voice_pack_deep") male = &field;
+    }
+    ASSERT_NE(male, nullptr);
+    for (std::string_view const key :
+         {"voice_pack_deep_female", "voice_pack_core_female", "voice_pack_merc_female"}) {
+        FieldDescriptor const* female = nullptr;
+        for (FieldDescriptor const& field : fieldDescriptors()) {
+            if (field.key == key) female = &field;
+        }
+        ASSERT_NE(female, nullptr) << key;
+        EXPECT_EQ(female->section, ConfigSection::k_sound) << key;
+        EXPECT_EQ(female->section, male->section) << key;
+        EXPECT_EQ(female->spec.index(), male->spec.index()) << key;
+        EXPECT_FALSE(female->help.empty()) << key;
+    }
+}
+
 TEST(GameConfigTest, VoiceLineSoundPercentIsAGraphicsIntFieldLikeTheOtherCueVolumes) {
     FieldDescriptor const* voice = nullptr;
     FieldDescriptor const* hit = nullptr;

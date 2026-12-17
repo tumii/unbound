@@ -343,7 +343,7 @@ bool isAdvancedKey(std::string_view key) {
 
 // Tooltip text per key, applied to FieldDescriptor::help by the same pass that marks advanced
 // keys; every server key has one.
-constexpr std::array<std::pair<std::string_view, std::string_view>, 33> k_field_help = {{
+constexpr std::array<std::pair<std::string_view, std::string_view>, 36> k_field_help = {{
     {"server_name", "Name shown to players who query this server."},
     {"map_path",
      "Map the server starts on: a catalogue stem (ubd_drop) or a map file path ending in "
@@ -419,6 +419,15 @@ constexpr std::array<std::pair<std::string_view, std::string_view>, 33> k_field_
     {"voice_pack_merc",
      "MERC voice: a voice pack folder under sounds/voice/. Lines it lacks play from standin_merc. "
      "Restart to apply."},
+    {"voice_pack_deep_female",
+     "DEEP female voice: a voice pack folder under sounds/voice/. Lines it lacks play from "
+     "standin_deep_female. Restart to apply."},
+    {"voice_pack_core_female",
+     "CORE female voice: a voice pack folder under sounds/voice/. Lines it lacks play from "
+     "standin_core_female. Restart to apply."},
+    {"voice_pack_merc_female",
+     "MERC female voice: a voice pack folder under sounds/voice/. Lines it lacks play from "
+     "standin_merc_female. Restart to apply."},
 }};
 
 /// \brief The help text of `key` from k_field_help, or an empty view when it has none.
@@ -456,6 +465,12 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
         {"voice_pack_deep", ConfigSection::k_sound, StringField{&GameConfig::voice_pack_deep}},
         {"voice_pack_core", ConfigSection::k_sound, StringField{&GameConfig::voice_pack_core}},
         {"voice_pack_merc", ConfigSection::k_sound, StringField{&GameConfig::voice_pack_merc}},
+        {"voice_pack_deep_female", ConfigSection::k_sound,
+         StringField{&GameConfig::voice_pack_deep_female}},
+        {"voice_pack_core_female", ConfigSection::k_sound,
+         StringField{&GameConfig::voice_pack_core_female}},
+        {"voice_pack_merc_female", ConfigSection::k_sound,
+         StringField{&GameConfig::voice_pack_merc_female}},
         {"render_mode", ConfigSection::k_graphics,
          EnumField{&GameConfig::render_mode, {"2d", "3d"}}},
         {"view_mode", ConfigSection::k_game,

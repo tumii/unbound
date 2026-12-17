@@ -42,14 +42,15 @@ enum class ConfigWidgetKind {
 
 /// \brief Whether an edit to this field takes effect in the running game with no restart.
 /// \detail True for every field of the input, player, hud, recording and loadouts domains; in
-///   sound for every field except voice_pack_deep, voice_pack_core and voice_pack_merc (the voice
-///   banks are loaded once at start); in game for
+///   sound for every field except the six voice pack keys voice_pack_deep, voice_pack_core,
+///   voice_pack_merc, voice_pack_deep_female, voice_pack_core_female and voice_pack_merc_female
+///   (the voice banks are loaded once at start); in game for
 ///   every field except view_mode (the view the game starts in) and simulated_ping_ms (read at
 ///   session start); in graphics for window_mode, suit_model, body_motion, death_debris,
 ///   glow_percent, local_lights, bounds_grid_distance_m, self_view, vsync, max_render_fps and
 ///   screenshot_dir; in server for spawn_reservation_distance_m only (local play and hosting; a
-///   joined client uses the host's value). False for every other field: voice_pack_deep,
-///   voice_pack_core, voice_pack_merc, view_mode, simulated_ping_ms, window_width, window_height,
+///   joined client uses the host's value). False for every other field: the six voice pack
+///   keys, view_mode, simulated_ping_ms, window_width, window_height,
 ///   ui_scale_percent, render_mode, mesh_quality and the rest of server (respawn_delay_s included:
 ///   the host announces it to joiners once at start). main.cpp republishes the volumes to the sound
 ///   thread on change; window_mode is re-applied to the live SDL_Window* and written back to the
