@@ -32,6 +32,20 @@ py_library(
     deps = [":lesson"],
 )
 
+# The playtest statistics card of video 17: aggregates `replay_info --facts` output into six rows
+# and renders them as a 9 s clip with a silent audio track.
+py_library(
+    name = "playtest_stats",
+    srcs = ["playtest_stats.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":lesson",
+        "//tools/logo:make_message",
+        "//tools/logo:make_title",
+    ],
+)
+
 py_test(
     name = "speed_mark_test",
     srcs = ["speed_mark_test.py"],
