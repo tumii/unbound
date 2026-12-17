@@ -1,0 +1,5 @@
+# Drop 12-15 20:27, imot 4 at 33.5 m/s discs tumi 1 from 82.2 m: fire 353270, round end 353950, tumi last 353940.
+# First person throughout, slowed from just before the fire to the hit.
+pov   @351000 4
+speed @352970 30 ramp 200
+speed @353950 100 ramp 300

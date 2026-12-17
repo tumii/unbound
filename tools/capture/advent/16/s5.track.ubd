@@ -1,9 +1,35 @@
-# Drop 12-15 20:27, imot 4 at 33.5 m/s discs tumi 1 from 82.2 m: fire 353270, round end 353950, tumi last 353940.
-# First person to the fire, the bullet cam on the disc, then behind and above the shooter.
-pov    @351000 4
-speed  @352970 30 ramp 200
-chase  @353290 4 eye 0,-2500,600 at 0,4000,0 fov 70
-speed  @353300 100 ramp 200
-speed  @353600 25 ramp 200
-follow @353940 4 eye 2500,-4000,1500 at 0,12000,0 fov 70
-speed  @353950 100 ramp 300
+# Dangerous crossing 12-15 22:06, Peero 10 standing at (-136.0, -190.2, 121.1) m fires two discs at imot 8 high above:
+# 172280 misses, 173400 hits him from 368.4 m at 176050 (round gone 176090); imot falls on with a small push.
+# Peero's first person through both shots, the bullet cam ahead of the disc looking back down its path, then the camera
+# stops 24.5 m below the hit (the chase eye at 175850), turns with the disc and holds imot after the hit.
+pov   @170500 10
+speed @173100 30 ramp 200
+chase @173420 10 eye 1500,3000,1000 at 0,-6000,0 fov 70
+speed @173450 100 ramp 200
+speed @175650 25 ramp 200
+pose  @175850 eye -108818,-100784,454221 at -110837,-101910,444492 fov 70
+pose  @175860 linear 10 eye -108818,-100784,454221 at -110118,-99874,452393 fov 70
+pose  @175870 linear 10 eye -108818,-100784,454221 at -110014,-99510,453724 fov 70
+pose  @175880 linear 10 eye -108818,-100784,454221 at -109910,-99146,455055 fov 70
+pose  @175890 linear 10 eye -108818,-100784,454221 at -109806,-98782,456386 fov 70
+pose  @175900 linear 10 eye -108818,-100784,454221 at -109702,-98418,457717 fov 70
+pose  @175910 linear 10 eye -108818,-100784,454221 at -109598,-98054,459048 fov 70
+pose  @175920 linear 10 eye -108818,-100784,454221 at -109494,-97690,460379 fov 70
+pose  @175930 linear 10 eye -108818,-100784,454221 at -109390,-97326,461710 fov 70
+pose  @175940 linear 10 eye -108818,-100784,454221 at -109286,-96962,463041 fov 70
+pose  @175950 linear 10 eye -108818,-100784,454221 at -109182,-96598,464372 fov 70
+pose  @175960 linear 10 eye -108818,-100784,454221 at -109078,-96234,465702 fov 70
+pose  @175970 linear 10 eye -108818,-100784,454221 at -108974,-95870,467032 fov 70
+pose  @175980 linear 10 eye -108818,-100784,454221 at -108870,-95506,468363 fov 70
+pose  @175990 linear 10 eye -108818,-100784,454221 at -108766,-95142,469693 fov 70
+pose  @176000 linear 10 eye -108818,-100784,454221 at -108662,-94778,471023 fov 70
+pose  @176010 linear 10 eye -108818,-100784,454221 at -108562,-94429,472300 fov 70
+pose  @176020 linear 10 eye -108818,-100784,454221 at -108462,-94079,473577 fov 70
+pose  @176030 linear 10 eye -108818,-100784,454221 at -108363,-93730,474853 fov 70
+pose  @176040 linear 10 eye -108818,-100784,454221 at -108263,-93380,476130 fov 70
+pose  @176050 linear 10 eye -108818,-100784,454221 at -108163,-93031,477407 fov 70
+pose  @176060 linear 10 eye -108818,-100784,454221 at -108163,-93031,477407 fov 70
+pose  @176070 linear 10 eye -108818,-100784,454221 at -108163,-93031,477407 fov 70
+pose  @176080 linear 10 eye -108818,-100784,454221 at -108163,-93031,477407 fov 70
+pose  @176090 linear 10 eye -108818,-100784,454221 at -108163,-93031,477407 fov 70
+look_at @176100 linear 60 8 eye -108818,-100784,454221 fov 70
