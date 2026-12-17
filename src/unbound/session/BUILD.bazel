@@ -211,6 +211,7 @@ cc_library(
         "//src/unbound/replay:playback",
         "//src/unbound/ui:voice_menu",
         "//src/unbound/world:chat",
+        "//unbound/common:units",
         "//unbound/game:voice_line",
         "//unbound/game:voice_rules",
         "//unbound/state:agent",
@@ -515,6 +516,7 @@ cc_library(
         "//src/unbound/server:game_server",
         "//src/unbound/server:record_feed",
         "//src/unbound/world:chat",
+        "//unbound/game:voice_line",
         "//unbound/state:agent_identity",
     ],
 )

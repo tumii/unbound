@@ -395,9 +395,10 @@ void SpoolPublisher::publish(replay::ReplayReader& reader, replay::PlaybackClock
             sound_queue->push(event);
         }
         std::shared_ptr<std::vector<PlayerScore> const> const stats = view->current().stats;
-        for (SoundEvent const& event :
-             playbackVoiceSounds(messages, *m_previous_position, position, world.agents,
-                                 stats ? *stats : std::vector<PlayerScore>{}, tape, now_ns)) {
+        std::vector<PlayerScore> const no_scores;
+        std::vector<PlayerScore> const& scores = stats ? *stats : no_scores;
+        for (SoundEvent const& event : playbackVoiceSounds(messages, *m_previous_position, position,
+                                                           world.agents, scores, tape, now_ns)) {
             sound_queue->push(event);
         }
     }

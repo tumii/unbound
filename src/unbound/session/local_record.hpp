@@ -13,6 +13,7 @@
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/world/chat.hpp"
+#include "unbound/game/voice_line.hpp"
 #include "unbound/state/agent_identity.hpp"
 
 namespace unbound {
