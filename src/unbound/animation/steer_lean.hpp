@@ -23,8 +23,7 @@ namespace unbound {
 inline constexpr double k_air_steer_lean = 10.0 * std::numbers::pi / 180.0;
 
 /// \brief The ski key lean toward the held direction, radians (10 degrees). The promise J sweep
-///   (body_motion_drive.hpp) holds at it; at 12 degrees the medium's right hand keeps less than
-///   20 mm to the grip.
+///   (body_motion_drive.hpp) is checked at it.
 inline constexpr double k_ski_steer_lean = 10.0 * std::numbers::pi / 180.0;
 
 /// \brief The largest backward ski key lean, radians (4 degrees). Promise J holds at it.

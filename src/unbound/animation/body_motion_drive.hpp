@@ -121,11 +121,10 @@
 //      larger of the capsule radius and its unleaned ski reach at the same aim by more than the
 //      on-foot lean of length k_ground_lean_max (forward, left, right, both forward diagonals,
 //      standing still, same grid) moves it, and never further at all on a suit whose on-foot
-//      lean keeps the torso inside (medium and heavy). Measured: light 18.1 mm against the
-//      on-foot lean's 23.5 (its head is already 42 mm outside its 300 mm radius looking down);
-//      medium and heavy at least 96 mm inside. The feet may leave the capsule (light up to 455 mm
-//      from the axis at radius 300); they stay on the board, whose long axis is the held
-//      direction.
+//      lean keeps the torso inside (medium and heavy). Measured (torso excess beyond the larger
+//      of radius and unleaned reach, ski lean against on-foot lean): light 6.67 mm against
+//      10.34 mm, medium -99.48 against -95.82 mm, heavy -247.09 against -242.73 mm. The feet may
+//      leave the capsule; they stay on the board, whose long axis is the held direction.
 // E and A/D for walkers, measured (weapon_clearance_test's walking sweeps: speeds 2 mm/s above
 // `k_walk_min_speed` and `k_run_top_speed`, view yaw 0; E forward, backward, both sideways and
 // diagonally at gait phases in 1/16 steps and view pitches -45 to +45 in 15-degree steps, A/D
@@ -635,10 +634,13 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 ///     a walkable structure top, never riding a steep structure face or a shaft wall): with `d`
 ///     the unit horizontal velocity, `s` its speed and `t = (dot(d, h.right), dot(d,
 ///     h.horizontal))`: `drop = walkDrop(suit) * k` and each foot is
-///     `scaledFootStep(steadyFootStep(suit, foot, t, s, stride_phase, theta), k)`. Otherwise both
-///     feet are the flight rule's (zero without a forward flight lean or a swing). `stride_phase`
-///     has no other effect. The feet stay within `legSweepRadius(suit)` of their rest places, the
-///     disc `walkDrop` is searched against.
+///     `scaledFootStep(steadyFootStep(suit, foot, t, s, stride_phase, theta), k)`. This rule comes
+///     after the ski stance and wins over it: a walker in the ski stance (preparing to ski while
+///     walking) takes these feet and this drop instead of the zero steps and `skiLeanDrop`, and
+///     keeps the ski stance's lean and `feet_level == 1` (so the drop is then raised to
+///     `levelStanceDrop`). Otherwise both feet are the flight rule's (zero without a forward flight
+///     lean or a swing). `stride_phase` has no other effect. The feet stay within
+///     `legSweepRadius(suit)` of their rest places, the disc `walkDrop` is searched against.
 ///   `leg_swing` has no effect in the on-foot and lock cases; `LegSwingInput{}` gives the old
 ///   motion bit for bit except `feet_level` in the ski stance and a speed lean longer than
 ///   `k_air_lean_max` (a diagonal), which is now shortened to it.

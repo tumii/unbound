@@ -14,7 +14,8 @@
 # - fly_sideways (front view): the same, moving to the right. Correct: the body rolls toward the
 #   travel side about the shoulders (the right key adds its own roll from the first frame), and
 #   the straight legs swing away from the travel side: to the suit's left, about 35 degrees from
-#   the body, along the plume.
+#   the body, along the plume (about 45 from vertical when hovering; travelling, the roll grows
+#   with the speed, so the angle from vertical has no fixed value).
 # Wrong in every shot: the pack, stowed guns or thrusters left behind the body; the gun inside the
 # body; the hands off the gun. The flight speed a shot reaches depends on the suit; the lean is
 # largest at 20 m/s. Extra arguments after the output directory go to the scene viewer
