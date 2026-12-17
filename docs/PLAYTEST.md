@@ -1388,7 +1388,7 @@ Settings: 3D, 1280x720, default input bindings unless a step rebinds; `./play --
   6. In local play as female on team DEEP: `/record start`, say two voice lines, `/record stop`, quit, then `./play --replay replays/<file>`: the lines play in the American female voice.
   - Wrong: a male voice for a female player or the reverse; a line in the listener's faction or gender; a silent line or a `[sound] voice line '...': missing` console line.
 - P-VGS-19 Classic T2 female voice (`./play` from the repo root; local play on a CTF map; a Tribes 2 install or its `GameData/base`):
-  1. `python3 tools/voice/import_t2_voices.py generated/t2/x/vl2 --set Fem1` (or your own `GameData/base`); it reports the lines written and the pack directory `sounds/voice/t2_fem1/`.
+  1. `python3 tools/voice/import_t2_voices.py generated/t2/x/vl2 --set Fem1` (or your own `GameData/base`); it reports the lines written and the new pack directory `t2_fem1` under `sounds/voice/`.
   2. In the sound tab set `voice_pack_core_female = t2_fem1` (the row shows "(restart)") and restart. The console shows `[sound] voice pack 't2_fem1': <n> of <total> lines, the rest from 'standin_core_female'`.
   3. With `player_gender = female` on team CORE, play the Vicinity, Flag, Taunt and Compliment lines.
      - Correct: the classic Tribes 2 female voice, clean, about as loud as the stand-in; lines without a T2 clip (e.g. "Roaming") are the British female stand-in.
