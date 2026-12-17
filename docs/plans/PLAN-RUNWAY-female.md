@@ -14,13 +14,6 @@ Source: the developer's request in the planning session of 26-12-17 (no backlog 
 
 Owner: planner + developer.
 
-## Hand-off to the orchestrator (planner → orchestrator; delete this section once done)
-
-1. Commit this runway and the two plans below (untracked).
-2. `PLAN-gender-wire` (FB-1a) is `Status: ready`, Pair normal.
-3. `PLAN-gender-setting` (FB-1b) is `Status: ready`, Pair low. It needs FB-1a merged (it reads `Gender` and `AgentIdentity::gender`); do not start it in parallel.
-4. Ping the planner when FB-1a merges: FB-2 (voices) and FB-3 (body data) are planned then.
-
 ## Goal of the series
 
 A player picks male or female in the player config; every client draws that player's suit with a female or male body and voices their callouts with a female or male voice, in every faction, suit and mesh quality.
@@ -45,13 +38,7 @@ Gameplay does not change: no sim rule, hitbox, hold table, muzzle, kernel hash o
 
 ## Pieces
 
-### FB-1a Gender on the wire (`PLAN-gender-wire`, ready, Pair normal)
-
-`Gender` in `//unbound/common:gender` with `botGender`; `AgentIdentity::gender` and `agentGender(roster, id)`; one byte in `k_player_info`, `k_roster`, `k_roster_batch`; snapshot format 87, kernel hashes re-pinned.
-
-### FB-1b The `player_gender` setting (`PLAN-gender-setting`, ready, Pair low)
-
-`player_gender = male | female` in the player domain (both editors, live), `PlayerIdentity::gender`, `toAgentIdentity` copies it, `main.cpp` re-announces on edit.
+### FB-1a, FB-1b Gender on the wire and the `player_gender` setting: done on `feature/female`
 
 ### FB-2 Female voices (after FB-1a; plan then)
 
