@@ -53,6 +53,7 @@
 #include "src/unbound/world/jet_clearance.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/extension.hpp"
+#include "unbound/common/gender.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/marker.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
@@ -2499,14 +2500,17 @@ void addFirstPersonBody(unbound::render3d::EntityRenderer& entity_renderer,
 
 void addDebris(unbound::render3d::EntityRenderer& entity_renderer,
                std::span<DebrisPiece const> pieces, std::int64_t pose_ns, SuitModel model,
-               std::span<SuitMeshTable const, k_faction_count> tables) {
+               std::span<SuitMeshTable const, k_faction_count> tables,
+               std::span<SuitMeshTable const, k_faction_count> female_tables) {
     std::vector<std::size_t> mesh_indices;
     mesh_indices.reserve(3);
     for (DebrisPiece const& piece : pieces) {
         float const alpha = debrisAlpha(pose_ns - piece.born_ns);
         if (alpha <= 0.0f) continue;
         if (piece.part_index >= unbound::k_body_part_max) continue;
-        SuitMeshTable const& meshes = tables[factionIndex(piece.faction)];
+        SuitMeshTable const& meshes =
+            (piece.gender == Gender::k_female ? female_tables
+                                              : tables)[factionIndex(piece.faction)];
         bool const mesh_model = model == SuitModel::k_mesh;
         if (!mesh_model && piece.part.kind == unbound::BodyPartKind::k_backpack) continue;
         auto const s = static_cast<std::size_t>(piece.suit_type);
