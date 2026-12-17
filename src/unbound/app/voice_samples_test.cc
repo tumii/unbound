@@ -309,19 +309,22 @@ TEST(VoicePacksOfTest, ADefaultConfigGivesTheStandinPacks) {
     }
 }
 
-TEST(VoicePacksOfTest, HasOneEntryPerBankAndTheFemaleBanksIgnoreTheConfig) {
+TEST(VoicePacksOfTest, HasOneEntryPerBankAndTheFemaleBanksFollowTheirKeys) {
     GameConfig config;
     config.voice_pack_merc = "m";
     config.voice_pack_core = "c";
     config.voice_pack_deep = "d";
+    config.voice_pack_merc_female = "mf";
+    config.voice_pack_core_female = "cf";
+    config.voice_pack_deep_female = "df";
     auto const packs = voicePacksOf(config);
     ASSERT_EQ(packs.size(), 6U);
     EXPECT_EQ(packs[0], "m");
     EXPECT_EQ(packs[1], "c");
     EXPECT_EQ(packs[2], "d");
-    EXPECT_EQ(packs[3], "standin_merc_female");
-    EXPECT_EQ(packs[4], "standin_core_female");
-    EXPECT_EQ(packs[5], "standin_deep_female");
+    EXPECT_EQ(packs[3], "mf");
+    EXPECT_EQ(packs[4], "cf");
+    EXPECT_EQ(packs[5], "df");
 }
 
 TEST(StandinVoicePacksTest, NamesOnePackPerBankInBankOrder) {

@@ -2,7 +2,7 @@
 
 A voice pack is a directory of `<stem>.wav`, one clip per voice line, where the stem is the `VoiceLineId` enumerator name without `k_` (`k_dont_know` is `dont_know.wav`).
 The shipped stand-in packs are `standin_deep/`, `standin_core/`, `standin_merc/` and their female counterparts `standin_deep_female/`, `standin_core_female/`, `standin_merc_female/`, 48 clips each.
-The sound keys `voice_pack_deep`, `voice_pack_core` and `voice_pack_merc` choose each faction's pack; the three male stand-ins are their defaults and fill the lines a chosen pack lacks. A female speaker's lines always play from the female stand-in of her faction (`standin_<faction>_female`); the speaker's gender, not a key, selects it.
+The sound keys `voice_pack_deep`, `voice_pack_core` and `voice_pack_merc` choose each faction's male pack, and `voice_pack_deep_female`, `voice_pack_core_female` and `voice_pack_merc_female` its female pack; the six stand-ins are their defaults and each fills the lines its chosen pack lacks. The speaker's gender selects the male or the female bank.
 
 ## Voices
 

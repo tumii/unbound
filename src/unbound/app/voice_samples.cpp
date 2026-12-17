@@ -138,9 +138,12 @@ std::array<std::string, k_voice_bank_count> voicePacksOf(GameConfig const& confi
     packs[render::factionIndex(render::Faction::k_merc)] = config.voice_pack_merc;
     packs[render::factionIndex(render::Faction::k_core)] = config.voice_pack_core;
     packs[render::factionIndex(render::Faction::k_deep)] = config.voice_pack_deep;
-    for (std::size_t b = render::k_faction_count; b < k_voice_bank_count; ++b) {
-        packs[b] = k_standin_voice_packs[b];
-    }
+    packs[render::k_faction_count + render::factionIndex(render::Faction::k_merc)] =
+        config.voice_pack_merc_female;
+    packs[render::k_faction_count + render::factionIndex(render::Faction::k_core)] =
+        config.voice_pack_core_female;
+    packs[render::k_faction_count + render::factionIndex(render::Faction::k_deep)] =
+        config.voice_pack_deep_female;
     return packs;
 }
 

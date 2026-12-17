@@ -535,10 +535,19 @@ TEST(MeshQualityTokensTest, ConfigChoicesAreTheRenderTokensInOrder) {
 // -- The live rule: every restart-only field is in the documented restart set --
 
 TEST(ConfigMenuFieldAppliesLiveTest, EveryRestartFieldIsInTheDocumentedSet) {
-    std::set<std::string_view> const restart = {
-        "view_mode",        "simulated_ping_ms", "window_width", "window_height",
-        "ui_scale_percent", "render_mode",       "mesh_quality", "voice_pack_deep",
-        "voice_pack_core",  "voice_pack_merc"};
+    std::set<std::string_view> const restart = {"view_mode",
+                                                "simulated_ping_ms",
+                                                "window_width",
+                                                "window_height",
+                                                "ui_scale_percent",
+                                                "render_mode",
+                                                "mesh_quality",
+                                                "voice_pack_deep",
+                                                "voice_pack_core",
+                                                "voice_pack_merc",
+                                                "voice_pack_deep_female",
+                                                "voice_pack_core_female",
+                                                "voice_pack_merc_female"};
     for (FieldDescriptor const& field : fieldDescriptors()) {
         bool const server_restart =
             field.section == ConfigSection::k_server && field.key != "spawn_reservation_distance_m";
