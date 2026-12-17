@@ -1,6 +1,7 @@
 # Advent 16: playtest highlights II
 
-`gameplay.sh` writes `generated/advent/16/gameplay.mp4` (six scenes on four maps). It needs a
+`gameplay.sh` writes `generated/advent/16/gameplay.mp4` (s1-s4 and s6, five scenes on four maps)
+and `shenanigans.mp4` (s5, the closing "... and shenanigans" section). It needs a
 display and the 12-15 server recordings in `replays/` of the main checkout:
 
 - R_DROP1 `20261215-202700-ubd_drop-server-low.replay.ubd`
@@ -16,7 +17,7 @@ display and the 12-15 server recordings in `replays/` of the main checkout:
 | s2 | rabbit hole | Busch at about 26 m/s blasts standing imot into the air (fire 3138890), then midairs him at 34.8 m/s from 37.5 m (fire 3140030); Busch's first person | `s2` |
 | s3 | arx novena | tumi's impact impulse grenade knocks the flag out of diving Katar's hands (Katar lives, craters 1.9 s later); a fixed camera holds the flag, the crater and tumi's return 6.3 s after the burst | `s3` |
 | s4 | dangerous crossing | Katar carrying the flag midairs Busch, captures 1.6 s later, then midairs imot | `s4` |
-| s5 | dangerous crossing | imot's climb on three rubber grenade bounces to about 658 m (orbit, 400 % between the bounces), then Peero's two discs from his first person, the bullet cam, a camera that stops below the hit and turns onto imot | `s5_climb`, `s5` |
+| s5 (shenanigans) | dangerous crossing | imot's climb on three rubber grenade bounces to about 658 m (orbit, 400 % between the bounces), then Peero's two discs from his first person, the bullet cam, a camera that stops below the hit and turns onto imot | `s5_climb`, `s5` |
 | s6 | drop | imot at 33.5 m/s discs tumi from 82.2 m, in his first person | `s6` |
 
 In s2 the camera is Busch's first person (`pov @3136800 2`): imot stands ahead at the first
@@ -26,7 +27,7 @@ recording time (it stays closed until the next summary arrives); without the key
 the summary over every frame.
 
 Every slowed or sped stretch carries a speed mark at the top centre (the `overlays` of
-`gameplay_edit.json`; `gameplay.sh` renders the mark images with `speed_mark.py` into
+`gameplay_edit.json` and `shenanigans_edit.json`; `gameplay.sh` renders the mark images with `speed_mark.py` into
 `generated/advent/16/marks/`).
 
 Changes against the planned keys and windows, each for what the first cut showed:
@@ -65,11 +66,15 @@ Expected and measured lengths are video ms at 60 fps (ffprobe). Every measured l
 
 A new capture is right when its measured length is within 8 % of the expected one; where it
 differs by more than 20 ms, the clip's `out_ms` in `gameplay_edit.json` is its measured length
-floored to 10 less 20 and the marks are kept, their `to_ms` clipped to it.
+floored to 10 less 20 and the marks are kept, their `to_ms` clipped to it (in `gameplay_edit.json`,
+or `shenanigans_edit.json` for the s5 captures).
 
-`gameplay.mp4` (the cut of `gameplay_edit.json`): expected 54790 ms (the clips' trimmed lengths,
-55590, less four 200 ms fades), range 51500-58000, measured 54800 ms. `assemble.py 16` makes the
-final 2000 + gameplay + 4000 - 600 ms (60200 ms from the measured cut).
+`gameplay.mp4` (the cut of `gameplay_edit.json`): expected 33750 ms (the clips' trimmed lengths,
+34550, less four 200 ms fades), range 32700-34800, measured: to be measured by the capture run.
+`shenanigans.mp4` (the cut of `shenanigans_edit.json`, joined by cuts): expected 21040 ms
+(14260 + 2340 + 4440), range 20400-21700, measured: to be measured by the capture run.
+`assemble.py 16` makes the final 2000 + 2500 + gameplay + 1500 + shenanigans + 4000 - 5 x 300 ms
+(63290 ms from the expected cuts; measured value to be recorded after the run).
 
 ## Stills
 
@@ -105,4 +110,5 @@ In `generated/advent/16/stills/`, named by capture and recording ms:
 - `s6_353270`: imot's view at the fire, tumi ahead;
 - `s6_353940`: the disc at tumi in imot's view;
 - `s6_354400`: the kill line;
-- `gameplay_mark_x0.3`, `gameplay_mark_x4`: frames 540 and 2220 of `gameplay.mp4`, the speed mark at the top centre.
+- `gameplay_mark_x0.3`: frame 540 of `gameplay.mp4`, the speed mark at the top centre;
+- `shenanigans_mark_x4`: frame 180 of `shenanigans.mp4`, the x4 mark at the top centre over imot's climb.
