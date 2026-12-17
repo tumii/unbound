@@ -2200,19 +2200,15 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
     - a speed mark at the top centre for every slowed or sped stretch.
   - Wrong: imot's climb or Peero's shot inside the gameplay part; a cut onto an unrelated first-person view; a victim invisible at the fire; the stopped camera looking at empty sky when the disc arrives; the swing after the stop longer than about half a second.
   - Over: the swing so fast the disc is never seen leaving the camera.
-- P-REP-107 Advent video 17, "highlights III". From the main checkout, with a display: run `tools/capture/advent/17/gameplay.sh`, then `python3 tools/capture/advent/assemble.py 17`; watch `generated/advent/final/17.mp4` at 1080p.
+- P-REP-110 Advent video 17, "highlights III". From the main checkout, with a display: run `tools/capture/advent/17/stats.sh`, `tools/capture/advent/17/gameplay.sh` and `tools/capture/advent/17/shenanigans.sh`, then `python3 tools/capture/advent/assemble.py 17`; watch `generated/advent/final/17.mp4` at 1080p (about 65 s), with sound.
   - Correct:
-    - six scenes on three maps;
-    - in s2 the grab reads as taken in flight at speed, both hits land at normal speed, the run home reads as fast travel rather than a blur, and the capture plays at normal speed;
-    - in s5 the flag is visible in the air from Busch's first person before the catch, and the capture follows within about 2 s at normal speed;
-    - the mortar ride ends on tumi without the camera jumping to another player.
-    - a speed mark (two triangles and a label such as `x0.25` or `x4`) shows at the top centre exactly while the picture runs slowed or sped, its number matching the felt speed;
-  - Wrong:
-    - a cut lands on an unrelated first-person view;
-    - in s2 the 400 % stretch is too long to watch (it lasts about 7 s);
-    - the flag is never on screen in s5;
-    - the slowed stretches drag past the hit.
-    - a speed mark at normal speed for more than a moment, a slowed or sped stretch without one, or marks flickering on and off within a second;
+    - the logo, then "thanks for the playtest, guys!", then five scenes on three maps: imot's impaler pair on drop, imot's grab and run on arx, Busch's disc on Katar on dangerous crossing, tumi's impaler pair on arx, Busch's mortar on tumi on drop, which is shown once;
+    - the statistics card: weapons, suits and chaingun rounds at once, then longest midair, fastest grab (m/s, km/h and mph) and longest pass fading in one by one about 1.5 s apart, while "we can do better!" under them glows through green and the three faction colours and settles green; the finished card stays about 4 s;
+    - "... and shenanigans", then tumi flying in to the stand while "Take the flag from me!" plays; a cut to Busch's view, slowed, as he fires the boom blaster at tumi and says "Thanks!"; a cut to a still camera above and behind the stand where the throw, the blast, tumi's flight to the crater, the catch and the capture play out; the "captured" line shows before the fade to the ad;
+    - both voice lines clearly audible over the game sound, in one voice that fits a team-1 player;
+    - a speed mark at the top centre exactly while the picture runs slowed or sped.
+  - Wrong: the mortar hit shown twice; a voice line that is drowned out, clipped or cut off by a cut; the still camera losing tumi before the crater or Busch before the capture; the video ending before the capture line shows.
+  - Over: the voices so loud they clip or drown the blast.
 
 ## FUNNEL Spawn screen column
 
