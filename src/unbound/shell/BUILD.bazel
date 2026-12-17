@@ -1115,6 +1115,7 @@ cc_library(
         "//src/unbound/ui:tutorial_view",
         "//src/unbound/world:map_data",
         "//src/unbound/world:overview_terrain",
+        "//unbound/common:gender",
         "//unbound/common:interp",
         "//unbound/common:playback_speed",
         "//unbound/common:suit",
