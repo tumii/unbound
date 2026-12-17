@@ -705,6 +705,208 @@ def _run_main(argv):
     return code, out.getvalue(), err.getvalue()
 
 
+def _ov(image="mark.png", from_ms=0, to_ms=1000, x=800, y=24, **kw):
+    return {"image": image, "from_ms": from_ms, "to_ms": to_ms, "x": x, "y": y, **kw}
+
+
+class LoadEditOverlaysTest(_TmpCase):
+    def test_zero_one_and_two_overlays_normalised(self):
+        e = self.load({"clips": [_clip(), _clip(overlays=[]),
+                                 _clip(overlays=[_ov("a.png", 100, 500, 1, 2)]),
+                                 _clip(overlays=[_ov("a.png"), _ov("sub/b.png", 1000, 2000, 0, 0)]),
+                                 _image()]})
+        clips = e["clips"]
+        self.assertEqual(clips[0]["overlays"], [])
+        self.assertEqual(clips[1]["overlays"], [])
+        self.assertEqual(clips[2]["overlays"], [{"image": str(self.dir / "a.png"), "from_ms": 100,
+                                                 "to_ms": 500, "x": 1, "y": 2}])
+        self.assertEqual([o["image"] for o in clips[3]["overlays"]],
+                         [str(self.dir / "a.png"), str(self.dir / "sub" / "b.png")])
+        self.assertEqual(clips[3]["overlays"][1],
+                         {"image": str(self.dir / "sub" / "b.png"), "from_ms": 1000,
+                          "to_ms": 2000, "x": 0, "y": 0})
+        self.assertEqual(clips[4]["overlays"], [])
+
+    def test_image_path_is_absolute(self):
+        e = self.load({"clips": [_clip(overlays=[_ov("m.png")])]})
+        self.assertTrue(pathlib.Path(e["clips"][0]["overlays"][0]["image"]).is_absolute())
+
+    def test_not_allowed_on_image_clip(self):
+        self.assert_error({"clips": [_image(overlays=[])]},
+                          "clips[0]: overlays is not allowed on an image clip")
+
+    def test_image_clip_with_bad_overlay_reports_image_clip_first(self):
+        self.assert_error({"clips": [_image(overlays=[{"bogus": 1}])]},
+                          "clips[0]: overlays is not allowed on an image clip")
+
+    def test_speed_percent_named_before_overlays_on_image_clip(self):
+        self.assert_error({"clips": [_image(speed_percent=200, overlays=[])]},
+                          "clips[0]: speed_percent is not allowed on an image clip")
+
+    def test_not_a_list(self):
+        for value in ({}, "a.png", 1, None):
+            with self.subTest(value=value):
+                self.assert_error({"clips": [_clip(overlays=value)]},
+                                  "clips[0]: overlays must be a list")
+
+    def test_element_not_an_object(self):
+        for value in ([], "a.png", 3):
+            with self.subTest(value=value):
+                self.assert_error({"clips": [_clip(), _clip(overlays=[_ov(), value])]},
+                                  "clips[1].overlays[1]: must be an object")
+
+    def test_unknown_key(self):
+        self.assert_error({"clips": [_clip(overlays=[_ov(opacity=1)])]},
+                          "clips[0].overlays[0]: unknown key 'opacity'")
+
+    def test_each_key_required(self):
+        for key in ("image", "from_ms", "to_ms", "x", "y"):
+            with self.subTest(key=key):
+                o = _ov()
+                del o[key]
+                self.assert_error({"clips": [_clip(overlays=[o])]},
+                                  f"clips[0].overlays[0]: {key} is required")
+
+    def test_image_must_be_non_empty_string(self):
+        for value in ("", 3, None, ["a.png"]):
+            with self.subTest(value=value):
+                self.assert_error({"clips": [_clip(overlays=[_ov(image=value)])]},
+                                  "clips[0].overlays[0]: image must be a string")
+
+    def test_integer_keys_refuse_negative_float_and_bool(self):
+        for key in ("from_ms", "to_ms", "x", "y"):
+            for value in (-1, 1.5, 100.0, True, False):
+                with self.subTest(key=key, value=value):
+                    self.assert_error({"clips": [_clip(overlays=[_ov(**{key: value})])]},
+                                      f"clips[0].overlays[0]: {key} must be a non-negative integer")
+
+    def test_key_order_image_from_to_x_y(self):
+        self.assert_error({"clips": [_clip(overlays=[_ov(image="", from_ms=-1, to_ms=-1, x=-1, y=-1)])]},
+                          "clips[0].overlays[0]: image must be a string")
+        self.assert_error({"clips": [_clip(overlays=[_ov(from_ms=-1, to_ms=-1, x=-1, y=-1)])]},
+                          "clips[0].overlays[0]: from_ms must be a non-negative integer")
+        self.assert_error({"clips": [_clip(overlays=[_ov(to_ms=-1, x=-1, y=-1)])]},
+                          "clips[0].overlays[0]: to_ms must be a non-negative integer")
+        self.assert_error({"clips": [_clip(overlays=[_ov(x=-1, y=-1)])]},
+                          "clips[0].overlays[0]: x must be a non-negative integer")
+
+    def test_overlays_checked_in_order(self):
+        self.assert_error({"clips": [_clip(overlays=[_ov(), _ov(x=-1), _ov(y=-1)])]},
+                          "clips[0].overlays[1]: x must be a non-negative integer")
+
+    def test_overlays_checked_after_clip_rules(self):
+        self.assert_error({"clips": [_clip(), _clip(transition="black", overlays=5)]},
+                          "clips[1]: transition needs xfade_ms above 0")
+        self.assert_error({"clips": [_clip(in_ms=500, out_ms=500, overlays=5)]},
+                          "clips[0]: out_ms must exceed in_ms")
+
+    def test_window_bounds_accepted(self):
+        e = self.load({"clips": [_clip(in_ms=1000, out_ms=3000,
+                                       overlays=[_ov(from_ms=1000, to_ms=1001),
+                                                 _ov(from_ms=2999, to_ms=3000),
+                                                 _ov(from_ms=1000, to_ms=3000)])]})
+        self.assertEqual(len(e["clips"][0]["overlays"]), 3)
+
+    def test_window_violations(self):
+        message = "clips[0].overlays[0]: needs in_ms <= from_ms < to_ms <= out_ms"
+        for from_ms, to_ms in ((999, 2000), (1500, 3001), (2000, 2000), (2500, 2000)):
+            with self.subTest(from_ms=from_ms, to_ms=to_ms):
+                self.assert_error({"clips": [_clip(in_ms=1000, out_ms=3000,
+                                                   overlays=[_ov(from_ms=from_ms, to_ms=to_ms)])]},
+                                  message)
+
+    def test_window_on_sped_clip_uses_source_clock(self):
+        e = self.load({"clips": [_clip(in_ms=0, out_ms=4000, speed_percent=400,
+                                       overlays=[_ov(from_ms=3000, to_ms=4000)])]})
+        self.assertEqual(e["clips"][0]["overlays"][0]["to_ms"], 4000)
+
+
+def _overlay_filters(graph):
+    return re.findall(r"overlay=x=(\d+):y=(\d+):shortest=1:enable='gte\(t,([\d.]+)\)\*lt\(t,([\d.]+)\)'",
+                      graph)
+
+
+class BuildCommandOverlaysTest(_TmpCase):
+    def cmd(self, data, out="out.mp4"):
+        return edit.build_command(self.load(data), self.dir / out, "/fonts/f.ttf")
+
+    def test_overlay_inputs_after_audio_inputs_in_clip_then_overlay_order(self):
+        argv = self.cmd({"output": {"fps": 30},
+                         "clips": [_clip("a.mp4", out_ms=2000, overlays=[_ov("o1.png"), _ov("o2.png")]),
+                                   _clip("b.mp4", out_ms=1500, overlays=[_ov("o3.png")])],
+                         "music": {"file": "m.wav"}})
+        self.assertEqual([pathlib.Path(p).name for p in _inputs(argv)],
+                         ["a.mp4", "b.mp4", "m.wav", "a.mp4", "b.mp4", "o1.png", "o2.png", "o3.png"])
+        idx = [k for k, a in enumerate(argv) if a == "-i"]
+        self.assertEqual(argv[idx[5] - 6:idx[5]], ["-loop", "1", "-framerate", "30", "-t", "3.000"])
+        self.assertEqual(argv[idx[6] - 6:idx[6]], ["-loop", "1", "-framerate", "30", "-t", "3.000"])
+        self.assertEqual(argv[idx[7] - 6:idx[7]], ["-loop", "1", "-framerate", "30", "-t", "2.500"])
+
+    def test_overlay_input_length_follows_sped_clip_length(self):
+        argv = self.cmd({"output": {"fps": 60},
+                         "clips": [_clip("a.mp4", out_ms=4000, speed_percent=200,
+                                         overlays=[_ov("o.png")])]})
+        idx = [k for k, a in enumerate(argv) if a == "-i"][-1]
+        self.assertEqual(pathlib.Path(argv[idx + 1]).name, "o.png")
+        self.assertEqual(argv[idx - 6:idx], ["-loop", "1", "-framerate", "60", "-t", "3.000"])
+
+    def test_enable_window_at_speed_100(self):
+        g = _filtergraph(self.cmd({"clips": [_clip(in_ms=1000, out_ms=5000,
+                                                   overlays=[_ov(from_ms=1500, to_ms=3250, x=800, y=24)])]}))
+        self.assertEqual(_overlay_filters(g), [("800", "24", "0.500", "2.250")])
+
+    def test_enable_window_at_speed_200(self):
+        g = _filtergraph(self.cmd({"clips": [_clip(in_ms=1000, out_ms=5000, speed_percent=200,
+                                                   overlays=[_ov(from_ms=1500, to_ms=3250, x=7, y=9)])]}))
+        self.assertEqual(_overlay_filters(g), [("7", "9", "0.250", "1.125")])
+
+    def test_overlays_chain_in_order_and_end_in_yuv420p(self):
+        g = _filtergraph(self.cmd({"clips": [_clip(out_ms=4000, overlays=[
+            _ov(from_ms=0, to_ms=1000, x=1), _ov(from_ms=2000, to_ms=3000, x=2)])]}))
+        found = _overlay_filters(g)
+        self.assertEqual([f[0] for f in found], ["1", "2"])
+        last = g.rindex("overlay=x=2")
+        tail = g[last:].split(";")[0]
+        self.assertIn(",format=yuv420p", tail)
+        self.assertTrue(tail.rstrip().endswith("[v0]"), tail)
+
+    def test_caller_built_clip_without_overlays_key(self):
+        e = self.load({"clips": [_clip(), _clip()]})
+        before = edit.build_command(e, self.dir / "o.mp4", "/fonts/f.ttf")
+        for c in e["clips"]:
+            c.pop("overlays", None)
+        self.assertEqual(edit.build_command(e, self.dir / "o.mp4", "/fonts/f.ttf"), before)
+        self.assertNotIn("overlay=", _filtergraph(before))
+
+    def test_empty_overlays_leave_argv_unchanged(self):
+        data = json.loads(EXAMPLE.read_text())
+        before = self.cmd(data)
+        for c in data["clips"]:
+            if "file" in c:
+                c["overlays"] = []
+        after = self.cmd(data)
+        self.assertEqual(after, before)
+        self.assertNotIn("overlay=", _filtergraph(after))
+
+
+class MainOverlaysTest(_TmpCase):
+    def test_real_run_missing_overlay_image(self):
+        (self.dir / "a.mp4").write_bytes(b"")
+        (self.dir / "f.ttf").write_bytes(b"")
+        src = self.write({"font": "f.ttf", "clips": [_clip("a.mp4", overlays=[_ov("missing.png")])]})
+        boom = mock.Mock(side_effect=AssertionError("ffmpeg must not run"))
+        with mock.patch.object(subprocess, "run", boom):
+            code, _, err = _run_main([str(src), str(self.dir / "o.mp4")])
+        self.assertEqual(code, 2)
+        self.assertIn(f"edit: missing file '{self.dir / 'missing.png'}'", err)
+
+    def test_dry_run_does_not_check_overlay_image(self):
+        src = self.write({"clips": [_clip("a.mp4", overlays=[_ov("missing.png")])]})
+        code, out, _ = _run_main([str(src), str(self.dir / "o.mp4"), "--dry-run"])
+        self.assertEqual(code, 0)
+        self.assertIn("missing.png", out)
+
+
 class MainTest(_TmpCase):
     def test_wrong_argument_count(self):
         for argv in ([], ["a.json"], ["a.json", "b.mp4", "--dry-run", "x"]):

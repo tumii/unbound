@@ -32,6 +32,31 @@ py_library(
     deps = [":lesson"],
 )
 
+py_test(
+    name = "speed_mark_test",
+    srcs = ["speed_mark_test.py"],
+    legacy_create_init = False,
+    main = "speed_mark_test.py",
+    deps = [
+        ":lesson",
+        ":speed_mark",
+    ],
+)
+
+# The fast mark rendered for real, checked for size and alpha; skips without rsvg-convert.
+py_test(
+    name = "speed_mark_smoke_test",
+    srcs = ["speed_mark_smoke_test.py"],
+    legacy_create_init = False,
+    main = "speed_mark_smoke_test.py",
+    tags = [
+        "manual",
+        "smoke",
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [":speed_mark"],
+)
+
 # Builds an interview video (question card with the interviewer's voice, the recorded answer
 # with popping bullet points) from an interview file, reusing assemble's series timing.
 py_library(
