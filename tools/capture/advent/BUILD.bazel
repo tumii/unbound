@@ -24,6 +24,14 @@ py_library(
     ],
 )
 
+py_library(
+    name = "speed_mark",
+    srcs = ["speed_mark.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+    deps = [":lesson"],
+)
+
 # Builds an interview video (question card with the interviewer's voice, the recorded answer
 # with popping bullet points) from an interview file, reusing assemble's series timing.
 py_library(
