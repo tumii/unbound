@@ -18,57 +18,70 @@ Owner: planner + developer.
 
 A player picks male or female in the player config; every client draws that player's suit with a female or male body and voices their callouts with a female or male voice, in every faction, suit and mesh quality.
 Gameplay does not change: no sim rule, hitbox, hold table, muzzle, kernel hash or tuning value reads the gender.
+The series runs on branch `feature/female`; it merges into `main` when the series is complete.
 
 ## Decisions that bind (developer, 26-12-17)
 
-- **Same skeleton.** The female body keeps every joint and length of its suit's male row (every `*_up`, `shoulder_half_width`, `hip_half_width`, `upper_arm_length`, `forearm_length`, eye, helmet): `buildSkeleton(female) == buildSkeleton(male)` is static_asserted. Only drawn surfaces change: thinner limb radii, smaller shoulder balls and yoke (the narrower shoulder), narrower waist (abdomen bottom), wider pelvis block, larger glutes (`render/seat_form.hpp`), and new breast forms. Thrusters, pack, stows, tube arms and carrier arms stay derived from the male row.
+- **Same skeleton.** The female body keeps every joint and length of its suit's male row (every `*_up`, `shoulder_half_width`, `hip_half_width`, `upper_arm_length`, `forearm_length`, eye, helmet): `buildSkeleton(female) == buildSkeleton(male)` is static_asserted. Only drawn surfaces change: thinner limb radii, smaller shoulder balls and yoke (the narrower shoulder), narrower waist, new breast, glute and hip-flare forms. Thrusters, pack, stows, tube arms and carrier arms stay derived from the male row.
 - **Bots alternate by agent id:** odd id female, even id male (`botGender`, FB-1a). Agent ids are minted sequentially from 1 (`GameServer::m_next_agent_id`), so a batch of bots alternates.
 - **Voices:** DEEP `af_heart` (`en-us`), CORE `bf_emma` (`en-gb`), MERC `af_alloy` (`en-us`), Kokoro-82M as the male stand-ins. No accented voices: the developer found that non-English Kokoro voices read English words with their own language's letter rules.
-- **Order:** the setting and wire first (FB-1a, FB-1b), then voices (FB-2) and body data (FB-3) in parallel, then the per-faction armour.
-- **Clipping tolerance:** a first-pass female body may intersect an attachment, a held gun or an animated arm by up to 10 mm. Each body plan measures and lists these contacts with their depth; above 10 mm the female form is changed, never an animation or a hold search.
+- **Order:** the setting and wire first (FB-1a, FB-1b), then voices (FB-2) and the body (FB-3) in parallel, then the per-faction armour.
+- **Clipping tolerance:** a first-pass female body may intersect an attachment, a held gun or an animated arm by up to 10 mm. Each body plan measures and lists these contacts with their depth. Two exceptions the developer accepted after measuring (26-12-17, probes `female-clear-1`, `female-clear-2`): the support arm crossing the breasts (below), and thruster exhaust columns through the glutes and hip flare (below). Neither is fixed by changing an animation or a hold search inside this series.
+- **The female look (developer's picks from probes `female-look-1` … `female-look-3`, `female-clear-1`):** limbs 10 % thinner, shoulders 8 % narrower, waist 14 % narrower; breasts sized 4.75 % / 5.5 % / 6.25 % of stature (light / medium / heavy); egg-shaped glutes (round on top, tapering into the thigh) whose rearmost point lies 5 mm inside the pack's rear face, cheeks halfway between the hip joint and a slight overlap; a hip flare widening the outer hip by 5 %. The exact rules are in FB-3a and FB-3b.
 
-## Measured facts (26-12-17, BASE `eafb4574b`)
+## Measured facts
 
-- Dependents (`bazel query 'rdeps(//..., T)' | wc -l`): `//unbound/state:agent_identity` 453, `//unbound/modelling:suit` 762, `//unbound/game:voice_line` 477, `//src/unbound/render:faction_style` 151, `:anatomy_mesh` 58, `:seat_form` 61, `:core_muscle` 51, `:suit_mesh` 47, `//src/unbound/session:voice_feed` 61. So the female rows must not go into `//unbound/modelling:suit` (`suit_geometry.hpp`): a presentation-only leaf keeps the sim out of the rebuild.
-- Sim readers of body proportions: `kinematics/weapon_pose.hpp` (`shoulder_up`) and `kinematics/look_rig.hpp` (eye rest point, proportions), both joint-level; no physics, sync, server or rules file reads `suitBody`, `suitCoreBody` or `bodyLandmarks` (grep over `src/unbound/{physics,sync,server,rules}`, `unbound/{game,state,kinematics}`).
-- Drawn suit: `graphics` `suit_model` is `body` (the mannequin, `buildMannequinMeshes(suit)`), `capsule` or `mesh`; `mesh_quality` `high` or `ultra` (`config/game_config_fields.cpp`). The mesh model is `buildSuitMeshes(suit, factionStyle(f).mesh, quality)` (`render/suit_mesh.hpp`): an anatomy undersuit (`render/anatomy_mesh.hpp`, surface nets of `undersuitOutsideMm`, pelvis with the seat form, yoke with the neck form) plus the faction's armour (`ArmourStyle`: MERC `k_faceted_plates`, CORE `k_grown_muscle`, DEEP `k_scale_plates`). `buildSuitMeshUpload` (`render/renderer3d_impl.cpp`) builds every suit × faction style at start-up into one `SuitMeshTable` per faction; a female table per faction doubles that work.
+26-12-17, BASE `eafb4574b` (dependents) and `5ffefa16c` (probes; the modelling and animation sources are identical on `feature/female`):
+
+- Dependents (`bazel query 'rdeps(//..., T)' | wc -l`): `//unbound/state:agent_identity` 453, `//unbound/modelling:suit` 762, `//unbound/modelling:anatomy` 96, `//unbound/modelling:body_solid` 179, `//unbound/game:voice_line` 477, `//src/unbound/render:faction_style` 151, `:anatomy_mesh` 58, `:seat_form` 61, `:mannequin_mesh` 60, `:core_muscle` 51, `:suit_mesh` 47, `:entity_effects` 30, `//src/unbound/session:voice_feed` 61. So the female rows must not go into `//unbound/modelling:suit` (`suit_geometry.hpp`): a presentation-only leaf keeps the sim out of the rebuild.
+- Sim readers of body proportions: `kinematics/weapon_pose.hpp` (`shoulder_up`) and `kinematics/look_rig.hpp` (eye rest point, proportions), both joint-level; no physics, sync, server or rules file reads `suitBody`, `suitCoreBody` or `bodyLandmarks`.
+- Drawn suit: `graphics` `suit_model` is `body` (the mannequin, `buildMannequinMeshes(suit)`), `capsule` or `mesh`; `mesh_quality` `high` or `ultra`. The mesh model is `buildSuitMeshes(suit, factionStyle(f).mesh, quality)`: an anatomy undersuit (`render/anatomy_mesh.hpp`, 13 parts per suit, independent of the faction style) plus the faction's armour (MERC `k_faceted_plates`, CORE `k_grown_muscle` whose base layer is the grown skin, not the undersuit, DEEP `k_scale_plates`). `buildSuitMeshUpload` (`render/renderer3d_impl.cpp`) builds every suit × distinct style at start-up into one `SuitMeshTable` per faction. A female body changes only the undersuit base meshes and the mannequin meshes, so a female table is the male table with those indices replaced.
+- Clearance of the chosen female forms (probes `female-clear-1`, `female-clear-2`, over the weapon-clearance contract poses: every suit, carrier, contract weapon, yaw 0 and 125, every contract pitch):
+  - Held weapons never enter the breasts, glutes or flare (0 mm on every suit).
+  - The left upper arm (the support arm) enters the breasts: deepest 42 / 42 / 64 mm with the male core arm, 52 / 62 / 94 mm with the drawn arm (light / medium / heavy). Narrowing the breasts does not cure it (the slimmest tried still 19 / 23 / 46 mm at pitches from level to −45°). Accepted as first-pass clipping; a female support-arm pose is a follow-up (see Pieces).
+  - Rest exhaust columns of the lower thruster cells pass about 25 mm into the glutes and 24 / 24 / 25 mm into the flare (the shipped male glute: 9.9 / 12.6 / −2.2 mm; accepted overlap `k_seat_column_overlap_mm` 13). Trimming the glute by up to 38 % of its volume leaves it at 25 mm: the columns run through where the glutes sit. Accepted by the developer.
+  - The glutes stay 0.1 / 5.9 / 10.5 mm off the nearest orb at rest (no contact; the male glute keeps 15) and 33 / 42 / 30 mm off every stowed weapon.
+- Start-up cost (probe `female-build-1`, `-c opt`): one suit's 13 undersuit meshes take 108–141 ms and its mannequin 21–26 ms; male undersuit 44.6k–47.7k and male mannequin 51.5k–57.1k triangles (budgets 60000 each). `.bazelrc` builds every configuration at `-O2`, so fastbuild times equal these.
 - 2D draws every suit as a capsule: unaffected.
-- Identity: `AgentIdentity` (`unbound/state/agent_identity.hpp`) travels in `k_player_info`, `k_roster` (recordings) and `k_roster_batch` (wire); bots have no roster entry.
-- Voices: three banks indexed by `render::factionIndex` (`audio/sound_types.hpp` `k_voice_bank_count = 3`); `session/voice_feed.hpp` `voiceLineSound` picks the bank from the speaker's team only; packs and keys `voice_pack_{deep,core,merc}` (`app/voice_samples.hpp`, `sounds/voice/README.md`). Kokoro model, voices file and a venv with kokoro-onnx are local at `generated/kokoro/` (git-ignored); the voices file holds 11 American (`af_*`), 4 British (`bf_*`) and 14 other female voices.
+- Identity: `AgentIdentity` (`unbound/state/agent_identity.hpp`) travels in `k_player_info`, `k_roster` (recordings) and `k_roster_batch` (wire); bots have no roster entry (`agentGender` gives `botGender`).
 
 ## Pieces
 
 ### FB-1a, FB-1b Gender on the wire and the `player_gender` setting: done on `feature/female`
 
-### FB-2 Female voices (after FB-1a; plan then)
+### FB-2 Female voices: planned, three plans, in this order
 
-- Three packs `sounds/voice/standin_{deep,core,merc}_female/` (48 clips each, the male packs' line set and shaping), `generate_standin.py --gender female` with the voices above; README table.
-- `k_voice_bank_count` 3 → 6, bank = `factionIndex + 3 × toUnderlying(gender)`; sound keys `voice_pack_{deep,core,merc}_female` (restart-only, as the male keys); a female pack falls back to its own stand-in.
-- `voiceLineSound` and `playbackVoiceSounds` pick the bank with `agentGender(roster, speaker)`; the roster reaches the voice feed on the live and replay paths.
-- Pair low or normal depending on the feed plumbing; a playtest step to hear the three voices.
+1. FB-2a `PLAN-female-voice-packs.md` (ready, Pair low): three Kokoro stand-in packs `sounds/voice/standin_{deep,core,merc}_female/`.
+2. FB-2b `PLAN-female-voice-banks.md` (ready, Pair normal; after FB-2a): six voice banks (faction × gender); every callout picks its speaker's gender from the roster on the live, host, client and replay paths.
+3. FB-2c `PLAN-female-voice-keys.md` (ready, Pair low; after FB-2b): keys `voice_pack_{deep,core,merc}_female`.
 
-### FB-3 Female body data and the body model (after FB-1a; plan then; Pair art-ultra)
+FB-2 may run beside FB-3 (disjoint files).
 
-- Female `BodyProportions` per suit in a new presentation-only leaf (not `:suit`), same skeleton static_asserted; breast form and female seat-form shares in a render leaf beside `seat_form`.
-- The mannequin (`suit_model = body`) per gender; the renderer picks the table with `agentGender`; the scene viewer's script grammar gets a gender for an agent so the art critic can judge it.
-- Probes before ready: (1) the female forms against the hold table's held guns, the arm and hand poses, the stows, pack and orbs, at rest and over the hold pitches, deepest contact per pair (developer's 10 mm rule); (2) the start-up mesh build time and GPU mesh memory with the female tables (decide eager versus on first female agent).
+### FB-3 Female body: planned, four plans, in this order
 
-### FB-4 Female anatomy undersuit in the mesh model (after FB-3; Pair art-ultra)
+1. FB-3a `PLAN-female-body-data.md` (ready, Pair low): the female `BodyProportions` rule and the female core and drawn bodies per suit in a new presentation-only leaf `//unbound/modelling:female_body`; same skeleton static_asserted.
+2. FB-3b `PLAN-female-body-meshes.md` (ready, Pair normal; after FB-3a): the breast, glute and hip-flare forms in the render leaf `female_form`; the anatomy host and undersuit for a gender; `anatomyBaseMeshes(suit, gender, style)` extracted from `buildSuitMeshes`; the measured contacts listed.
+3. FB-3c `PLAN-female-body-draw.md` (ready, Pair normal; after FB-3b): the female mannequin; female mesh tables built eagerly at start-up (probe `female-build-1`: 436 ms for undersuit and mannequin over three suits in `-c opt`, under the 1500 ms rule); `RenderAgent::gender`, `FrameScene::ego_gender`; `meshesFor(state, gender)`; debris by gender.
+4. FB-3d `PLAN-female-body-feed.md` (ready, Pair normal; after FB-3c): the shell fills the gender (roster, `player_gender`); the scene viewer's `--gender` / `--agent gender=` keys and the art critic's scene `female_a_bodies.sh`; playtest `P-REN-149`.
 
-`buildUndersuitPartMesh` and the seat form over the female host parts; the female `SuitMeshTable` per faction style; the undersuit triangle budget (`k_undersuit_suit_triangle_max` 60000) holds for the female body. Armour still from the male body until FB-5 … FB-7, so this piece shows the light suit (mostly undersuit) first.
+This replaces the earlier FB-3 (data and mannequin) and FB-4 (undersuit). FB-3c was split, because as one plan it would have touched about 18 files.
 
-### FB-5 MERC faceted plates over the female body; FB-6 DEEP scale plates and the heavy's chest shell; FB-7 CORE grown muscle (after FB-4; one plan each, Pair art-ultra)
+### FB-5 MERC faceted plates over the female body; FB-6 DEEP scale plates and the heavy's chest shell; FB-7 CORE grown muscle (after FB-3; one plan each, Pair art-ultra)
 
-Each fits its faction's chest and pelvis armour over the breast and hip forms so the breasts read clearly on every suit, the heavy included, and keeps that faction's envelope and clearance clauses in `buildSuitMeshes`' contract (or lists the measured exceptions within 10 mm).
+Each fits its faction's chest and pelvis armour over the breast, glute and hip forms so the breasts read clearly on every suit, the heavy included, and keeps that faction's envelope and clearance clauses in `buildSuitMeshes`' contract (or lists the measured exceptions). Until then the armour is the male one: the breasts show through or under the male chest plates, and CORE's grown skin hides the female undersuit.
 
-### FB-8 Front-end picks (follow-up, not planned)
+### FB-8 Female support-arm pose (follow-up, not planned)
+
+The left upper arm crosses the breasts (above). A female offset of the support arm (the upper arm swung out a few degrees) is an animation change with its own hold and clearance re-runs; planned after FB-3 when the developer asks.
+
+### FB-9 Front-end picks (follow-up, not planned)
 
 The first-start wizard (`serve/first_start`) and the tutorial name dialog (`app/tutorial_front.cpp`) set name and colours today; a gender pick there is a small follow-up. The tutorial's scripted agents (`tutorial/director.cpp` `rosterIdentities`) stay male.
 
 ## Open decisions for the developer
 
-- How strong each female form is per suit (breast size and projection, hip and glute widening, waist): FB-3 proposes numbers with scene-viewer shots for the developer's look before the faction pieces start.
+None for FB-2 and FB-3.
 
 ## For the orchestrator
 
-Run nothing from this file as a task. Implement the plans marked `Status: ready` and ping the planner on each merge.
+Run nothing from this file as a task. Implement the plans marked `Status: ready` on `feature/female` and ping the planner on each merge.
