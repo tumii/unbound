@@ -211,6 +211,7 @@ cc_library(
         "//src/unbound/replay:playback",
         "//src/unbound/ui:voice_menu",
         "//src/unbound/world:chat",
+        "//unbound/common:gender",
         "//unbound/common:units",
         "//unbound/game:voice_line",
         "//unbound/game:voice_rules",

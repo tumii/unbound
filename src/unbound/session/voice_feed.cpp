@@ -10,11 +10,12 @@
 #include "src/unbound/render/faction_style.hpp"
 #include "src/unbound/session/sound_feed.hpp"
 #include "src/unbound/ui/voice_menu.hpp"
+#include "unbound/common/gender.hpp"
 #include "unbound/game/voice_rules.hpp"
 
 namespace unbound {
 
-static_assert(render::k_faction_count == k_voice_bank_count);
+static_assert(render::k_faction_count * k_gender_count == k_voice_bank_count);
 
 bool voiceDeliveryShown(VoiceDelivery const& delivery) {
     return voiceCallWellFormed(delivery.call);

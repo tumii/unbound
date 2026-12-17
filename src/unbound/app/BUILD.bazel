@@ -2460,6 +2460,7 @@ cc_library(
         "//src/unbound/config",
         "//src/unbound/platform:paths",
         "//src/unbound/render:faction_style",
+        "//unbound/common:gender",
         "//unbound/game:voice_line",
     ],
 )

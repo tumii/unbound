@@ -762,8 +762,8 @@ TEST(SoundMixerVoiceLineTest, ASpeakerApproachingTheListenerRaisesThePitch) {
 VoiceBanks threeBanks(float l0, float l1, float l2) {
     VoiceBanks banks;
     float const levels[] = {l0, l1, l2};
-    static_assert(k_voice_bank_count == 3);
-    for (std::size_t b = 0; b < k_voice_bank_count; ++b) {
+    static_assert(k_voice_bank_count >= 3);
+    for (std::size_t b = 0; b < 3; ++b) {
         banks[b][static_cast<std::size_t>(VoiceLineId::k_shazbot)] =
             constantClip(k_rate, 100 * k_ms, levels[b]);
     }
