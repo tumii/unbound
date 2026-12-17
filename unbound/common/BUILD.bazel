@@ -59,6 +59,11 @@ cc_test(
 )
 
 cc_library(
+    name = "gender",
+    hdrs = ["gender.hpp"],
+)
+
+cc_library(
     name = "playback_speed",
     hdrs = ["playback_speed.hpp"],
 )
