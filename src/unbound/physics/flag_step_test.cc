@@ -2212,7 +2212,11 @@ TEST(StepWorldFlagIntegrationTest, ACtfCaptureRunCompletesWithTheCarrierNeverFas
     }
 
     EXPECT_TRUE(captured) << "the ctf scene never completed a capture within the tick budget";
-    EXPECT_LT(carrier_top_speed_mm_s, twin_top_speed_mm_s);
+    // The correction opposes the carrier's velocity every tick, but no contract keeps it strictly
+    // below the run cap both runners reach: at the cap the two may differ by fixed-point rounding
+    // only, so the carrier is never faster beyond a hundredth of a mm/s.
+    constexpr double k_rounding_mm_s = 0.01;
+    EXPECT_LE(carrier_top_speed_mm_s, twin_top_speed_mm_s + k_rounding_mm_s);
 }
 
 TEST(StepWorldFlagIntegrationTest,
