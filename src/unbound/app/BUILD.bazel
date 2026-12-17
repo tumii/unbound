@@ -1188,6 +1188,7 @@ cc_binary(
     deps = [
         "//unbound/common:file_kinds",
         "//unbound/common:game_version",
+        "//unbound/common:gender",
         ":staged_load",
         "//src/unbound/shell:load_progress",
         "//src/unbound/session:command_rules",
