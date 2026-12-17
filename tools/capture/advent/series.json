@@ -22,6 +22,11 @@
                     {"title": "... and shenanigans"},
                     "shenanigans.mp4"]},
     "16": {"logo_from": "deep.effect", "reel": ["gameplay.mp4"]},
-    "17": {"logo_from": "deep.player", "reel": ["gameplay.mp4"]}
+    "17": {"logo_from": "deep.player",
+           "reel": [{"message": {"lines": ["thanks for the playtest, guys!"], "ms": 2500}},
+                    "gameplay.mp4",
+                    "stats.mp4",
+                    {"title": "... and shenanigans"},
+                    "shenanigans.mp4"]}
   }
 }
