@@ -40,7 +40,9 @@ inline constexpr double k_heavy_bullet_pitch = 0.7;
 ///     filter_hz, filter_end_hz, drive and pluck_damping per layer, the same k_noise start_hz
 ///     and end_hz, and the same recipe gain (the thumper's gain is its own); each non-noise
 ///     layer's start_hz and end_hz divided by nominal_hz are equal across the sizes; envelope
-///     times are equal across the sizes except in the chaingun family.
+///     times (every layer's delay_ms, attack_ms, hold_ms, decay_ms, sweep_ms and
+///     filter_sweep_ms) are equal across the sizes except in the chaingun family, whose layers'
+///     decay_ms follow the size's cooldown.
 ///     The heavy pistol's recipe is the pistol's with every layer's start_hz, end_hz and
 ///     filter_hz, and nominal_hz, times k_heavy_bullet_pitch, plus at least one further layer:
 ///     its nominal_hz is strictly below the pistol's for either origin, and it differs from
@@ -92,6 +94,9 @@ inline constexpr double k_heavy_bullet_pitch = 0.7;
 ///   unfiltered k_noise layer low-passed with start_hz = end_hz = 4000, a filtered non-noise
 ///   layer's filter_hz and filter_end_hz halved, an unfiltered non-noise layer low-passed at
 ///   filter_hz = 2 x max(start_hz, end_hz), filter_q 0.707; every other field unchanged.
+///   Every class occurs among these cues: k_melee_swing has an unfiltered k_noise layer, the
+///   chaingun's kick is an unfiltered k_sine, and the disc launcher's chord is filtered
+///   k_pluck layers (filtered k_noise layers occur in the explosions and the chaingun's click).
 ///   Origin is ignored for every other kind. intensity is clamped to
 ///   [0, 1] (so -1 equals 0, 2 equals 1) and ignored where it has no meaning; weapon is ignored
 ///   for kinds that do not name one. Every result has 1..k_max_synth_layers layers and

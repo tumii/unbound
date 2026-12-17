@@ -72,7 +72,8 @@ class OneShotVoice {
 ///   state is the ramp); rotor i's pitch and gain follow spinLevel(i); only spinRotorCount(weapon)
 ///   rotors sound (rotor 1 is ignored for s and m); a k_spin rotor sounds as a low-passed
 ///   motor tone and a rattle of short clicks at the barrel-pass rate, both rates and the rotor's
-///   gain rising with spinLevel(i), and a rotor at level 0 is silent; k_spin has no attack/release
+///   gain rising with spinLevel(i), a rotor at level 0 is silent, and a rotor at level 1 is
+///   non-silent once the voice has run 50 ms; k_spin has no attack/release
 ///   envelope of its own (its gain is its rotor levels). finished(): for k_spin, releasing() and
 ///   every sounding rotor's level below 1e-4; for every other kind, releasing() and the envelope at
 ///   0. spinLevel(i) is 0 for every other kind and for i >= spinRotorCount(weapon). `weapon` names
