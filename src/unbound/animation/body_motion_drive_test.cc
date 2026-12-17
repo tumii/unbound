@@ -14,12 +14,14 @@
 #include <numbers>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/leg_swing.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
+#include "src/unbound/animation/steer_lean.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -597,7 +599,8 @@ TEST(BodyMotionTargetStrideTest, AirborneSkiingOrAttachedSuppressTheStride) {
 
 // On a structure top, or skiing a face within the layer (grounded), any horizontal normal or
 // a level face: the body does not lean onto it (on a structure top it takes only the on-foot
-// lean of its velocity), and the normal changes nothing in the target.
+// lean of its velocity, skiing with no key the ski stance's zero lean), both stand on level feet,
+// and the normal changes nothing in the target.
 TEST(BodyMotionTargetStrideTest, AttachedTheBodyDoesNotLeanAndTheNormalChangesNothing) {
     double const full = k_air_lean_full_speed.numerical_value_in(mm / s);
     for (suit::SuitType const suit : k_suits) {
@@ -631,7 +634,7 @@ TEST(BodyMotionTargetStrideTest, AttachedTheBodyDoesNotLeanAndTheNormalChangesNo
                         on_foot = groundLean(v, v, heading.horizontal, heading.right,
                                              std::asin(aimAt(pitch_deg).frame.z));
                     }
-                    EXPECT_EQ(m.feet_level, flag == 0 ? 1.0 : 0.0);
+                    EXPECT_EQ(m.feet_level, 1.0);
                     EXPECT_EQ(m.root_pitch, on_foot.pitch);
                     EXPECT_EQ(m.root_roll, on_foot.roll);
                     expectSameMotion(reference, m);
@@ -1826,7 +1829,8 @@ TEST(BodyMotionTargetGroundLeanTest, AnEmptyLaggedVelocityIsTheCurrentVelocity) 
     }
 }
 
-// Airborne, skiing, locked and preparing: feet_level 0, and the lagged velocity has no effect.
+// Airborne and locked: feet_level 0; skiing on the ground and preparing (the ski stance):
+// feet_level 1; in none of them has the lagged velocity an effect.
 TEST(BodyMotionTargetGroundLeanTest, OffFootTheFeetAreNotLevelAndTheLaggedVelocityIsIgnored) {
     double const top = topMmS();
     for (suit::SuitType const suit : k_suits) {
@@ -1840,14 +1844,16 @@ TEST(BodyMotionTargetGroundLeanTest, OffFootTheFeetAreNotLevelAndTheLaggedVeloci
         PlayerState const preparing = walking(suit, top * 0.5, 0.0);
         AgentPresentation preparing_presentation;
         preparing_presentation.ski_preparing = true;
-        for (auto const& [state, presentation] :
-             {std::pair{flying, AgentPresentation{}}, std::pair{skiing, AgentPresentation{}},
-              std::pair{locked, AgentPresentation{}}, std::pair{preparing, preparing_presentation},
-              std::pair{airborne(suit, 0.0, 0.0), preparing_presentation}}) {
+        for (auto const& [state, presentation, level] :
+             {std::tuple{flying, AgentPresentation{}, 0.0},
+              std::tuple{skiing, AgentPresentation{}, 1.0},
+              std::tuple{locked, AgentPresentation{}, 0.0},
+              std::tuple{preparing, preparing_presentation, 1.0},
+              std::tuple{airborne(suit, 0.0, 0.0), preparing_presentation, 1.0}}) {
             WeaponAim const aim = aimAt(5.0);
             BodyMotion const m = bodyMotionTarget(state, aim, presentation, 0.2);
             SCOPED_TRACE(suit::name(suit));
-            EXPECT_EQ(m.feet_level, 0.0);
+            EXPECT_EQ(m.feet_level, level);
             for (Vec3<double> const& w : {Vec3<double>{}, Vec3<double>{-top, top, 0.0},
                                           Vec3<double>{3.0 * top, 0.0, 0.0}}) {
                 EXPECT_TRUE(m == bodyMotionTarget(state, aim, presentation, 0.2, w));
@@ -2397,6 +2403,7 @@ TEST(BodyMotionTargetFlightTuckTest, AirborneBackwardOrSidewaysKeepsTheLegsStrai
     }
 }
 
+// Preparing to ski in flight is the ski stance: no flight lean, straight legs on level feet.
 TEST(BodyMotionTargetFlightTuckTest, PreparingInFlightKeepsTheLegsStraight) {
     double const full = k_air_lean_full_speed.numerical_value_in(mm / s);
     AgentPresentation preparing;
@@ -2405,7 +2412,9 @@ TEST(BodyMotionTargetFlightTuckTest, PreparingInFlightKeepsTheLegsStraight) {
         BodyMotion const m = bodyMotionTarget(airborne(suit, full, 0.0), aimAt(0.0), preparing);
         SCOPED_TRACE(suit::name(suit));
         expectNoStride(m);
-        EXPECT_EQ(m.feet_level, 0.0);
+        EXPECT_EQ(m.root_pitch, 0.0);
+        EXPECT_EQ(m.root_roll, 0.0);
+        EXPECT_EQ(m.feet_level, 1.0);
     }
 }
 
@@ -2435,7 +2444,7 @@ TEST(BodyMotionTargetFlightTuckTest, OnTheGroundSkiingOrLockedTheFeetAreNotSeate
         skiing.live.body.skiing = true;
         BodyMotion const ski = bodyMotionTarget(skiing, aimAt(0.0));
         expectNoStride(ski);
-        EXPECT_EQ(ski.feet_level, 0.0);
+        EXPECT_EQ(ski.feet_level, 1.0);
         PlayerState locked = skiing;
         locked.live.body.ski_locked = true;
         double const n = std::sqrt(0.3 * 0.3 + 0.95 * 0.95);
@@ -2610,51 +2619,126 @@ TEST(BodyMotionTargetLegSwingTest, TheDefaultInputIsTheCallWithoutIt) {
     }
 }
 
+// The flight lean bodyMotionTarget documents for an airborne `state` aiming along `aim` with the
+// steer `steer`: the velocity lean V plus the key lean, capped by flightLean at k_air_lean_max.
+SteerLean expectedFlightLean(PlayerState const& state, WeaponAim const& aim,
+                             Vec3<double> const& steer) {
+    detail::HeadingBasis const h = detail::headingBasis(aim.frame);
+    Vec3<double> const v{
+        static_cast<double>(state.live.body.velocity.x.numerical_value_in(mm / s)),
+        static_cast<double>(state.live.body.velocity.y.numerical_value_in(mm / s)),
+        static_cast<double>(state.live.body.velocity.z.numerical_value_in(mm / s))};
+    double const full = k_air_lean_full_speed.numerical_value_in(mm / s);
+    SteerLean const velocity_lean{
+        .pitch = k_air_lean_max * std::clamp(dot(v, h.horizontal) / full, -1.0, 1.0),
+        .roll = k_air_lean_max * std::clamp(dot(v, h.right) / full, -1.0, 1.0)};
+    return flightLean(velocity_lean, steerShareOf(steer, h.horizontal, h.right), k_air_lean_max);
+}
+
+// The ski stance's lean for `steer` aiming along `aim`.
+SteerLean expectedSkiLean(WeaponAim const& aim, Vec3<double> const& steer) {
+    detail::HeadingBasis const h = detail::headingBasis(aim.frame);
+    return skiSteerLean(steerShareOf(steer, h.horizontal, h.right));
+}
+
+void expectRoot(SteerLean const& expected, BodyMotion const& m) {
+    EXPECT_NEAR(m.root_pitch, expected.pitch, 1e-12);
+    EXPECT_NEAR(m.root_roll, expected.roll, 1e-12);
+}
+
+// The look fields applyLookPose gives the root of `m` at the aim's elevation.
+void expectLookOfTheRoot(WeaponAim const& aim, BodyMotion const& m) {
+    BodyMotion root;
+    root.root_pitch = m.root_pitch;
+    root.root_roll = m.root_roll;
+    BodyMotion const look = applyLookPose(root, std::asin(std::clamp(aim.frame.z, -1.0, 1.0)));
+    EXPECT_EQ(m.torso_pitch, look.torso_pitch);
+    EXPECT_EQ(m.head_pitch, look.head_pitch);
+    EXPECT_EQ(m.neck_pitch, look.neck_pitch);
+    EXPECT_EQ(m.hip_back, look.hip_back);
+}
+
+// Airborne, not skiing: the root is the flight lean of the velocity and the held keys, both feet
+// the swing taken in that root, and the rest is the flight rule's (no drop, no level feet, the
+// look of the leaned root).
 TEST(BodyMotionTargetLegSwingTest, AirborneNotSkiingASwingSetsBothFeetAndTheFootRoll) {
     for (suit::SuitType const suit : k_suits) {
         for (PlayerState const& state :
              {airborne(suit, 0.0, 0.0), airborne(suit, 12'000.0, -6'000.0, 3000.0),
               airborne(suit, -9'000.0, 4'000.0)}) {
             WeaponAim const aim = aimAt(-20.0);
-            BodyMotion const without = bodyMotionTarget(state, aim);
             BodyMotion const with =
                 bodyMotionTarget(state, aim, {}, 0.0, std::nullopt, k_swing_input);
+            expectRoot(expectedFlightLean(state, aim, k_swing_input.steer), with);
             std::optional<LegSwing> const swing = legSwingOf(k_swing_input, targetRoot(aim, with));
             ASSERT_TRUE(swing.has_value());
             FootStep const step = legSwingStep(suit, *swing);
             EXPECT_EQ(with.left_foot, step);
             EXPECT_EQ(with.right_foot, step);
             EXPECT_EQ(with.foot_roll, legSwingFootRoll(*swing));
-            // Everything but the feet and the foot roll is the motion without the swing.
-            BodyMotion rest = with;
-            rest.left_foot = without.left_foot;
-            rest.right_foot = without.right_foot;
-            rest.foot_roll = without.foot_roll;
-            expectIdenticalMotion(without, rest);
+            EXPECT_QUANTITY_EQ(with.drop, 0.0 * mm);
+            EXPECT_EQ(with.feet_level, 0.0);
+            EXPECT_EQ(with.foot_pitch, 0.0);
+            EXPECT_EQ(with.board_roll, 0.0);
+            expectLookOfTheRoot(aim, with);
         }
     }
 }
 
+// A steer with no swing: pure down leaves the motion as without any input; a forward down-jet
+// leans the body toward the key and seats the feet at that lean's tuck, with no foot roll.
 TEST(BodyMotionTargetLegSwingTest, AnEmptySwingLeavesTheFlightRule) {
     for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(suit::name(suit));
         PlayerState const state = airborne(suit, 15'000.0, 0.0);
         WeaponAim const aim = aimAt(0.0);
-        // A down-jet has no swing.
-        LegSwingInput const down{.steer = Vec3<double>{1.0, 0.0, -1.0}};
+        LegSwingInput const down{.steer = Vec3<double>{0.0, 0.0, -1.0}};
         expectIdenticalMotion(bodyMotionTarget(state, aim),
                               bodyMotionTarget(state, aim, {}, 0.0, std::nullopt, down));
+        // A down-jet has no swing; its forward part is a held key.
+        LegSwingInput const forward_down{.steer = Vec3<double>{1.0, 0.0, -1.0}};
+        BodyMotion const m = bodyMotionTarget(state, aim, {}, 0.0, std::nullopt, forward_down);
+        expectRoot(expectedFlightLean(state, aim, forward_down.steer), m);
+        expectFlightFeet(suit, m);
+        EXPECT_EQ(m.foot_roll, 0.0);
+        EXPECT_EQ(m.feet_level, 0.0);
     }
 }
 
+// Off the flight rule's swing the steer swings no leg: standing, walking and locked it changes
+// nothing; in the ski stance (skiing on the ground, preparing on the ground or in the air) it
+// leans the root by skiSteerLean on level feet (straight, or a walker's stride); airborne skiing it
+// leans the root by the flight lean and the feet keep that lean's tuck.
 TEST(BodyMotionTargetLegSwingTest, OffTheFlightRuleTheSwingHasNoEffect) {
     for (suit::SuitType const suit : k_suits) {
         for (SwingCase const& c : swingCases(suit)) {
-            if (std::string(c.name) == "airborne") continue;
-            SCOPED_TRACE(c.name);
+            std::string const name = c.name;
+            if (name == "airborne") continue;
+            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " " << name);
             WeaponAim const aim = aimAt(10.0);
-            expectIdenticalMotion(
-                bodyMotionTarget(c.state, aim, c.presentation, 0.25),
-                bodyMotionTarget(c.state, aim, c.presentation, 0.25, std::nullopt, k_swing_input));
+            BodyMotion const without = bodyMotionTarget(c.state, aim, c.presentation, 0.25);
+            BodyMotion const with =
+                bodyMotionTarget(c.state, aim, c.presentation, 0.25, std::nullopt, k_swing_input);
+            if (name == "standing" || name == "walking" || name == "locked") {
+                expectIdenticalMotion(without, with);
+            } else if (name == "airborne skiing") {
+                expectRoot(expectedFlightLean(c.state, aim, k_swing_input.steer), with);
+                expectFlightFeet(suit, with);
+                EXPECT_EQ(with.foot_roll, 0.0);
+            } else {
+                expectRoot(expectedSkiLean(aim, k_swing_input.steer), with);
+                // A walker preparing to ski keeps the walking rule's stride.
+                if (walksOnFoot(c.state)) {
+                    EXPECT_EQ(with.left_foot, without.left_foot);
+                    EXPECT_EQ(with.right_foot, without.right_foot);
+                } else {
+                    expectNoStride(with);
+                }
+                EXPECT_EQ(with.feet_level, 1.0);
+                EXPECT_EQ(with.foot_roll, 0.0);
+                EXPECT_EQ(with.foot_pitch, 0.0);
+                EXPECT_EQ(with.board_roll, 0.0);
+            }
         }
     }
 }
@@ -2731,6 +2815,212 @@ TEST(ResolveBodyMotionLegSwingTest, ASnapLandsOnTheSwingTarget) {
         EXPECT_EQ(m.left_foot, target.left_foot);
         EXPECT_EQ(m.right_foot, target.right_foot);
         EXPECT_EQ(m.foot_roll, target.foot_roll);
+    }
+}
+
+// --- the key lean (bodyMotionTarget's `leg_swing.steer` in flight and in the ski stance) ---
+
+// At yaw 0 and a level aim the heading is +x and its right -y.
+LegSwingInput keyed(double forward, double right) {
+    return LegSwingInput{.steer = Vec3<double>{forward, -right, 0.0}};
+}
+
+TEST(BodyMotionTargetKeyLeanTest, HoveringAKeyLeansTheKeyLeanTowardIt) {
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        PlayerState const hover = airborne(suit, 0.0, 0.0);
+        BodyMotion const forward =
+            bodyMotionTarget(hover, aimAt(0.0), {}, 0.0, std::nullopt, keyed(1.0, 0.0));
+        EXPECT_DOUBLE_EQ(forward.root_pitch, k_air_steer_lean);
+        EXPECT_NEAR(forward.root_roll, 0.0, 1e-15);
+        BodyMotion const right =
+            bodyMotionTarget(hover, aimAt(0.0), {}, 0.0, std::nullopt, keyed(0.0, 1.0));
+        EXPECT_DOUBLE_EQ(right.root_roll, k_air_steer_lean);
+        EXPECT_NEAR(right.root_pitch, 0.0, 1e-15);
+    }
+}
+
+TEST(BodyMotionTargetKeyLeanTest, AtFullForwardSpeedTheBackKeyTakesTheKeyLeanAway) {
+    double const full = k_air_lean_full_speed.numerical_value_in(mm / s);
+    for (suit::SuitType const suit : k_suits) {
+        BodyMotion const m = bodyMotionTarget(airborne(suit, full, 0.0), aimAt(0.0), {}, 0.0,
+                                              std::nullopt, keyed(-1.0, 0.0));
+        EXPECT_NEAR(m.root_pitch, k_air_lean_max - k_air_steer_lean, 1e-12) << suit::name(suit);
+        EXPECT_NEAR(m.root_roll, 0.0, 1e-12) << suit::name(suit);
+    }
+}
+
+TEST(BodyMotionTargetKeyLeanTest, ADiagonalFullSpeedWithNoKeyLeansTheCapAlongTheDiagonal) {
+    double const full = k_air_lean_full_speed.numerical_value_in(mm / s);
+    for (suit::SuitType const suit : k_suits) {
+        for (auto const [vx, vy] : {std::pair{1.0, 1.0}, std::pair{1.0, -1.0}, std::pair{-1.0, 1.0},
+                                    std::pair{-1.0, -1.0}}) {
+            BodyMotion const m = bodyMotionTarget(airborne(suit, vx * full, vy * full), aimAt(0.0));
+            EXPECT_NEAR(std::hypot(m.root_pitch, m.root_roll), k_air_lean_max, 1e-12)
+                << suit::name(suit);
+            EXPECT_NEAR(std::abs(m.root_pitch), std::abs(m.root_roll), 1e-12);
+        }
+    }
+}
+
+TEST(BodyMotionTargetKeyLeanTest, NoFlightStateLeansLongerThanTheCap) {
+    double const full = k_air_lean_full_speed.numerical_value_in(mm / s);
+    for (suit::SuitType const suit : k_suits) {
+        for (int i = -4; i <= 4; ++i) {
+            for (int j = -4; j <= 4; ++j) {
+                PlayerState const state = airborne(suit, full * i / 2.0, full * j / 2.0, 3000.0);
+                for (int k = -1; k < 8; ++k) {
+                    double const a = k * std::numbers::pi / 4.0;
+                    LegSwingInput const input =
+                        k < 0 ? LegSwingInput{} : keyed(std::cos(a), std::sin(a));
+                    for (double const pitch_deg : {-45.0, 0.0, 30.0}) {
+                        BodyMotion const m =
+                            bodyMotionTarget(state, aimAt(pitch_deg), {}, 0.0, std::nullopt, input);
+                        EXPECT_LE(std::hypot(m.root_pitch, m.root_roll), k_air_lean_max + 1e-12)
+                            << suit::name(suit) << " v " << i << "," << j << " key " << k;
+                    }
+                }
+            }
+        }
+    }
+}
+
+PlayerState groundSkier(suit::SuitType suit) {
+    PlayerState state = walking(suit, briskRunMmS(), 0.0);
+    state.live.body.skiing = true;
+    return state;
+}
+
+// The hip-to-ankle distance (mm) of one leg of `state` posed by `motion`.
+double legSpanMm(PlayerState const& state, WeaponAim const& aim, BodyMotion const& motion,
+                 Bone thigh, Bone foot) {
+    SkeletonPose const pose = torsoSkeletonPose(state, aim.frame, motion);
+    return magnitude(pose.bones[toUnderlying(foot)].origin - pose.bones[toUnderlying(thigh)].origin)
+        .numerical_value_in(mm);
+}
+
+TEST(BodyMotionTargetKeyLeanTest, AGroundSkierWithNoKeyCrouchesUnleanedOnLevelFeet) {
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        for (double const pitch_deg : {-30.0, 0.0, 20.0}) {
+            WeaponAim const aim = aimAt(pitch_deg);
+            BodyMotion const m = bodyMotionTarget(groundSkier(suit), aim);
+            EXPECT_EQ(m.root_pitch, 0.0);
+            EXPECT_EQ(m.root_roll, 0.0);
+            EXPECT_EQ(m.feet_level, 1.0);
+            EXPECT_QUANTITY_EQ(m.drop, crouchDrop(suit));
+            expectNoStride(m);
+            expectLookOfTheRoot(aim, m);
+        }
+    }
+}
+
+TEST(BodyMotionTargetKeyLeanTest, AGroundSkierLeansIntoTheKeyAndTheInsideKneeBendsDeeper) {
+    WeaponAim const aim = aimAt(0.0);
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        PlayerState const state = groundSkier(suit);
+        BodyMotion const right =
+            bodyMotionTarget(state, aim, {}, 0.0, std::nullopt, keyed(0.0, 1.0));
+        EXPECT_DOUBLE_EQ(right.root_roll, k_ski_steer_lean);
+        EXPECT_NEAR(right.root_pitch, 0.0, 1e-15);
+        EXPECT_GT(right.drop, crouchDrop(suit));
+        EXPECT_EQ(right.feet_level, 1.0);
+        BodyMotion crouched;
+        crouched.drop = crouchDrop(suit);
+        EXPECT_NEAR(legSpanMm(state, aim, right, Bone::k_left_thigh, Bone::k_left_foot),
+                    legSpanMm(state, aim, crouched, Bone::k_left_thigh, Bone::k_left_foot), 1e-6);
+        EXPECT_LT(legSpanMm(state, aim, right, Bone::k_right_thigh, Bone::k_right_foot),
+                  legSpanMm(state, aim, crouched, Bone::k_right_thigh, Bone::k_right_foot));
+        BodyMotion const back =
+            bodyMotionTarget(state, aim, {}, 0.0, std::nullopt, keyed(-1.0, 0.0));
+        EXPECT_DOUBLE_EQ(back.root_pitch, -k_ski_steer_lean_back);
+        EXPECT_GE(back.drop, crouchDrop(suit));
+    }
+}
+
+TEST(BodyMotionTargetKeyLeanTest, LockedAndOnFootAnyKeyChangesNothing) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState locked = groundSkier(suit);
+        locked.live.body.grounded = false;
+        locked.live.body.ski_locked = true;
+        locked.live.body.ski_normal = Vec3<double>{1.0, 0.0, 0.0};
+        AgentPresentation attached;
+        attached.structure_supported = true;
+        for (auto const& [name, state, presentation] :
+             {std::tuple{"standing", grounded(suit), AgentPresentation{}},
+              std::tuple{"walking", walking(suit, briskRunMmS(), 400.0), AgentPresentation{}},
+              std::tuple{"on a structure", airborne(suit, 900.0, 0.0), attached},
+              std::tuple{"locked", locked, AgentPresentation{}}}) {
+            for (int k = 0; k < 8; ++k) {
+                double const a = k * std::numbers::pi / 4.0;
+                for (double const z : {0.0, 1.0}) {
+                    LegSwingInput input = keyed(std::cos(a), std::sin(a));
+                    input.steer.z = z;
+                    SCOPED_TRACE(::testing::Message()
+                                 << suit::name(suit) << " " << name << " key " << k << " z " << z);
+                    WeaponAim const aim = aimAt(10.0);
+                    expectIdenticalMotion(
+                        bodyMotionTarget(state, aim, presentation, 0.25),
+                        bodyMotionTarget(state, aim, presentation, 0.25, std::nullopt, input));
+                }
+            }
+        }
+    }
+}
+
+// A walker preparing to ski takes the walking rule's feet and drop and keeps the ski stance's
+// lean and level feet, the drop raised to levelStanceDrop.
+TEST(BodyMotionTargetKeyLeanTest, AWalkerInTheSkiStanceTakesTheWalkingFeetAndTheSkiLean) {
+    AgentPresentation preparing;
+    preparing.ski_preparing = true;
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = walking(suit, briskRunMmS(), 300.0);
+        ASSERT_TRUE(walksOnFoot(state));
+        for (double const pitch_deg : {-20.0, 0.0, 25.0}) {
+            WeaponAim const aim = aimAt(pitch_deg);
+            double const theta = std::asin(std::clamp(aim.frame.z, -1.0, 1.0));
+            for (LegSwingInput const& input :
+                 {LegSwingInput{}, keyed(0.0, 1.0), keyed(-1.0, 0.0)}) {
+                SCOPED_TRACE(::testing::Message() << suit::name(suit) << " pitch " << pitch_deg);
+                BodyMotion const m =
+                    bodyMotionTarget(state, aim, preparing, 0.3, std::nullopt, input);
+                BodyMotion const unkeyed = bodyMotionTarget(state, aim, preparing, 0.3);
+                expectRoot(expectedSkiLean(aim, input.steer), m);
+                EXPECT_EQ(m.feet_level, 1.0);
+                EXPECT_EQ(m.left_foot, unkeyed.left_foot);
+                EXPECT_EQ(m.right_foot, unkeyed.right_foot);
+                EXPECT_NE(m.left_foot, m.right_foot);
+                EXPECT_QUANTITY_EQ(m.drop, std::max(walkDrop(suit) * walkLookScale(theta),
+                                                    levelStanceDrop(state, aim.frame, m)));
+            }
+        }
+    }
+}
+
+// Skiing with a key pressed and released, the drawn motion settles on each target and its feet
+// stay level throughout.
+TEST(ResolveBodyMotionKeyLeanTest, AKeyPressAndReleaseOnSkisSettlesAndKeepsTheFeetLevel) {
+    WeaponAim const aim = aimAt(0.0);
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        PlayerState state = groundSkier(suit);
+        state.spawn.agent_id = 11;
+        BodyMotionHold hold;
+        std::int64_t t = k_t0;
+        static_cast<void>(resolveBodyMotion(hold, state, aim, t));
+        BodyMotion m{};
+        for (LegSwingInput const& input : {keyed(0.0, 1.0), LegSwingInput{}, keyed(1.0, -1.0)}) {
+            for (int frame = 0; frame < 240; ++frame) {
+                t += k_frame;
+                m = resolveBodyMotion(hold, state, aim, t, {}, input);
+                EXPECT_EQ(m.feet_level, 1.0) << frame;
+            }
+            BodyMotion const target = bodyMotionTarget(state, aim, {}, 0.0, std::nullopt, input);
+            expectMotionNear(target, m, 1e-6);
+            expectSameFoot(target.left_foot, m.left_foot);
+            expectSameFoot(target.right_foot, m.right_foot);
+        }
     }
 }
 

@@ -3,9 +3,14 @@
 // The leg swing end to end: an agent of each suit, 10 m over flat ground, holds forward, the jet
 // and up through stepWorld; its body motion is resolved per 10 ms frame with the leg swing input a
 // renderer builds (steeredJetDirection, landingApproach). Climbing, the legs trail back along the
-// plume; released and falling with forward held, the legs are down again by touchdown.
+// plume; released and falling with forward held, from the frame the surface is near the drawn
+// feet close on the flight target under the held keys at least as fast as resolveBodyMotion's
+// time constant promises, up to touchdown. How much of that distance is left at touchdown is not
+// promised: landingApproach looks 0.4 s ahead along the current velocity, and a fall speeding up
+// meets the ground sooner, so no header bounds the approach's duration.
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <numbers>
@@ -67,7 +72,8 @@ LegSwingInput swingInput(PlayerState const& state, GameMap const& map) {
                          .near_surface = render::landingApproach(state, map)};
 }
 
-TEST(LegSwingSmokeTest, ClimbingTheLegsTrailThePlumeAndTheyAreDownByTouchdown) {
+TEST(LegSwingSmokeTest,
+     ClimbingTheLegsTrailThePlumeAndNearTheSurfaceTheyCloseOnTheFlightTargetAtTheSmoothingRate) {
     GameMap const map = wideFlatFloor();
     for (suit::SuitType const suit :
          {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
@@ -87,8 +93,12 @@ TEST(LegSwingSmokeTest, ClimbingTheLegsTrailThePlumeAndTheyAreDownByTouchdown) {
         std::optional<BodyMotion> climb_target;
         bool climbing = true;
         bool landed = false;
-        BodyMotion last_air_target;
         bool approached = false;
+        // The first frame of the current approach and the drawn feet's distance from the target
+        // then (mm).
+        std::optional<std::int64_t> approach_ns;
+        double approach_distance_mm = 0.0;
+        int checked_frames = 0;
         while (toNanos(world.tick) - start_ns < k_fall_limit_ns) {
             if (climbing) world.agents.front().live.vitals.energy = suit::describe(suit).energy;
             in.controls.tick = world.tick + k_physics_tick_ns * ns;
@@ -118,22 +128,35 @@ TEST(LegSwingSmokeTest, ClimbingTheLegsTrailThePlumeAndTheyAreDownByTouchdown) {
             if (climbing) continue;
             if (b.live.body.grounded) {
                 landed = true;
-                double const swing_size = stepSizeMm(climb_target->right_foot);
-                ASSERT_GT(swing_size, 0.0);
-                for (auto const [drawn, settled] :
-                     {std::pair{motion.left_foot, last_air_target.left_foot},
-                      std::pair{motion.right_foot, last_air_target.right_foot}}) {
-                    EXPECT_LE(stepDistanceMm(drawn, settled), 0.1 * swing_size)
-                        << "swing step " << swing_size << " mm";
-                }
                 break;
             }
             approached = approached || input.near_surface;
-            // The flight rule without any swing: the tuck the legs must be back in by touchdown.
-            last_air_target = bodyMotionTarget(b, aim);
+            if (!input.near_surface) {
+                approach_ns.reset();
+                continue;
+            }
+            // The flight target under the held keys (their lean included, no swing near the
+            // surface): the pose the drawn feet approach by touchdown.
+            BodyMotion const air_target = bodyMotionTarget(b, aim, {}, 0.0, std::nullopt, input);
+            double const distance_mm =
+                std::max(stepDistanceMm(motion.left_foot, air_target.left_foot),
+                         stepDistanceMm(motion.right_foot, air_target.right_foot));
+            if (!approach_ns) {
+                approach_ns = now_ns;
+                approach_distance_mm = distance_mm;
+                continue;
+            }
+            double const decay = std::exp(-static_cast<double>(now_ns - *approach_ns) /
+                                          static_cast<double>(k_body_motion_time_constant_ns));
+            // 2 % and 1 mm for the target's own drift while the fall speeds up.
+            EXPECT_LE(distance_mm, approach_distance_mm * decay * 1.02 + 1.0)
+                << "at " << now_ns / 1'000'000 << " ms, approach from " << *approach_ns / 1'000'000
+                << " ms";
+            ++checked_frames;
         }
         EXPECT_TRUE(landed);
         EXPECT_TRUE(approached);
+        EXPECT_GT(checked_frames, 0);
     }
 }
 

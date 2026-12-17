@@ -298,6 +298,7 @@ cc_library(
         ":body_motion",
         ":gait",
         ":leg_swing",
+        ":steer_lean",
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:vec3",
@@ -305,6 +306,23 @@ cc_library(
         "//unbound/kinematics:suit",
         "//unbound/kinematics:tuning",
         "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
+    ],
+)
+
+# What the held move keys add to a suit's lean (flightLean, skiSteerLean, skiLeanDrop).
+cc_library(
+    name = "steer_lean",
+    hdrs = ["steer_lean.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":body_motion",
+        ":skeleton_frame",
+        "//unbound/common:enum",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/modelling:suit",
         "//unbound/state:agent",
         "//unbound/state:agent_presentation",
     ],
@@ -1539,6 +1557,7 @@ cc_test(
         ":leg_swing",
         ":pose",
         ":skeleton_frame",
+        ":steer_lean",
         ":weapon",
         "//unbound/common:suit",
         "//unbound/common:units",
@@ -1640,6 +1659,28 @@ cc_test(
         "//unbound/kinematics:tuning",
         "//unbound/kinematics:weapon_pose",
         "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# steer_lean.hpp against its Doxygen.
+cc_test(
+    name = "steer_lean_test",
+    srcs = ["steer_lean_test.cc"],
+    deps = [
+        ":body_motion",
+        ":skeleton_frame",
+        ":steer_lean",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:weapon_pose",
         "//unbound/modelling:suit",
         "//unbound/state:agent",
         "//unbound/state:agent_presentation",

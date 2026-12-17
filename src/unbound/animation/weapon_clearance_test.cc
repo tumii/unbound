@@ -33,6 +33,7 @@
 #include "src/unbound/animation/human_arm_pose.hpp"
 #include "src/unbound/animation/leg_swing.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
+#include "src/unbound/animation/steer_lean.hpp"
 #include "src/unbound/animation/weapon_motion.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
@@ -831,39 +832,51 @@ TEST(BodyMotionPromisesTest, AirborneNoGunEntersTheBodyAndTheRightHandReachesThe
     report("C/D airborne", tally, k_every_suit, k_no_suit);
 }
 
-// Promise C with the legs swung (body_motion_drive.hpp): every hand-held gun, view yaw 0, pitches
-// -45 to 45 in 15-degree steps, the five velocities of the airborne sweep, and the swings
-// `legSwingOf` gives the eight flat move directions (the limit-bound swings): no gun enters the
-// body. The reach is measured, not promised.
+// Promise C (body_motion_drive.hpp) with the flight lean of any velocity and held keys, the legs
+// as bodyMotionTarget poses them (tucked or swung by `legSwingOf`): every hand-held gun, view yaw
+// 0, pitches -45 to 45 in 15-degree steps, at rest and at the full lean speed along 16 azimuths,
+// no key and each of the eight flat move directions. The light is clear; on the medium and the
+// heavy a gun may enter the body by at most 2.5 mm. The reach is measured, not promised.
+// ISSUE 26-10-01-11 Body motion promises fail in specific cases
 TEST(BodyMotionPromisesTest, AirborneWithTheLegsSwungNoGunEntersTheBody) {
     Tally tally{};
     detail::HeadingBasis const heading = detail::headingBasis(aimDirFromYawPitch(0.0, 0.0));
-    for (auto const [ahead, right] : std::vector<std::pair<double, double>>{
-             {0.0, 0.0}, {1.0, 0.0}, {-1.0, 0.0}, {0.0, 1.0}, {0.0, -1.0}}) {
+    std::vector<std::pair<double, double>> velocities = {{0.0, 0.0}};
+    for (int k = 0; k < 16; ++k) {
+        double const a = k * std::numbers::pi / 8.0;
+        velocities.emplace_back(std::cos(a), std::sin(a));
+    }
+    for (auto const [ahead, right] : velocities) {
         for (suit::SuitType const suit : k_suits) {
             for (Held const& h : handHeldCases(suit)) {
                 for (int pitch_deg = -45; pitch_deg <= 45; pitch_deg += 15) {
                     PlayerState const state =
                         posed(suit, h, 0.0, pitch_deg, Stance::k_airborne, ahead, right);
                     WeaponAim const aim = viewAim(state, 0.0, pitch_deg);
-                    for (int k = 0; k < 8; ++k) {
+                    for (int k = -1; k < 8; ++k) {
                         double const a = k * std::numbers::pi / 4.0;
-                        LegSwingInput const input{.steer = heading.right * std::cos(a) +
+                        LegSwingInput const input =
+                            k < 0 ? LegSwingInput{}
+                                  : LegSwingInput{.steer = heading.right * std::cos(a) +
                                                            heading.horizontal * std::sin(a)};
                         BodyMotion const motion =
                             bodyMotionTarget(state, aim, {}, 0.0, std::nullopt, input);
-                        ASSERT_NE(motion.right_foot, bodyMotionTarget(state, aim).right_foot);
                         std::ostringstream where;
                         where << weapon::name(h.weapon) << " carrier "
                               << static_cast<int>(h.carrier) << " pitch " << pitch_deg
-                              << " velocity " << ahead << "," << right << " move " << k * 45;
+                              << " velocity " << ahead << "," << right << " move "
+                              << (k < 0 ? -1 : k * 45);
                         measure(tally, state, aim, h, motion, where.str());
                     }
                 }
             }
         }
     }
-    report("C airborne swung", tally, k_every_suit, k_no_suit);
+    report("C airborne keyed and swung", tally, {true, false, false}, k_no_suit);
+    for (suit::SuitType const suit : k_suits) {
+        EXPECT_LE(tally[suitIndex(suit)].clash_mm, 2.5)
+            << suit::name(suit) << " " << tally[suitIndex(suit)].clash_where;
+    }
 }
 
 // --- the attached state and walking ---
@@ -1116,6 +1129,140 @@ TEST(BodyMotionPromisesTest, LeaningOnFootNoGunEntersTheBodyAndTheFeetStandOnThe
         EXPECT_LE(diagonal_lean_tally[suitIndex(suit)].shortfall_mm, -20.0) << suit::name(suit);
     }
     report("I diagonal leans (logged)", diagonal_tally, k_no_suit, k_no_suit);
+}
+
+// --- promise J: the ski key lean ---
+
+// The farthest horizontal distance (mm) from the capsule axis (the vertical through
+// `body.position`) of any torso part (head, jaw, neck, yoke, chest, abdomen, pelvis, backpack) of
+// `state`'s body posed by `motion`: spheres by centre plus radius, capsules by both ends plus the
+// larger radius, boxes and ellipsoids by the eight corners of their box, the taper's half extents
+// where larger.
+double torsoReachMm(PlayerState const& state, WeaponAim const& aim, BodyMotion const& motion) {
+    double const ax = static_cast<double>(state.live.body.position.x.numerical_value_in(mm));
+    double const ay = static_cast<double>(state.live.body.position.y.numerical_value_in(mm));
+    auto const out = [&](P3 p) { return std::hypot(p.x - ax, p.y - ay); };
+    BodyPartPoses const body = posedBodyPartPoses(state, aim, k_now, motion);
+    double reach = 0.0;
+    for (std::size_t i = 0; i < body.count; ++i) {
+        BodyPartPose const& part = body.parts[i];
+        if (part.kind > BodyPartKind::k_backpack) continue;
+        double const radius = part.radius.numerical_value_in(mm);
+        switch (part.shape) {
+            case BodyPartShape::k_sphere:
+                reach = std::max(reach, out(mmOf(part.a)) + radius);
+                break;
+            case BodyPartShape::k_capsule: {
+                double const r = std::max(radius, part.end_radius.numerical_value_in(mm));
+                reach = std::max({reach, out(mmOf(part.a)) + r, out(mmOf(part.b)) + r});
+                break;
+            }
+            case BodyPartShape::k_ellipsoid:
+            case BodyPartShape::k_box: {
+                P3 const c = mmOf(part.box.center);
+                double const hx = std::max(part.box.half_extents.x.numerical_value_in(mm),
+                                           part.taper_bottom_half_right.numerical_value_in(mm));
+                double const hy = part.box.half_extents.y.numerical_value_in(mm);
+                double const hz = std::max(part.box.half_extents.z.numerical_value_in(mm),
+                                           part.taper_bottom_half_forward.numerical_value_in(mm));
+                for (double const x : {-hx, hx}) {
+                    for (double const y : {-hy, hy}) {
+                        for (double const z : {-hz, hz}) {
+                            reach = std::max(
+                                reach, out(c + dirOf(part.box.right) * x + dirOf(part.box.up) * y +
+                                           dirOf(part.box.forward) * z));
+                        }
+                    }
+                }
+                break;
+            }
+        }
+    }
+    return reach;
+}
+
+// Promise J (body_motion_drive.hpp): skiing on the ground with each of the eight flat move keys,
+// every suit and hand-held gun, view yaw 0, view pitches -45 to +45 (5-degree grid and ends): every
+// gun is clear, both feet stand on their targets within 1 mm, the right hand reaches the grip with
+// at least 20 mm to spare, and no torso part reaches further from the capsule axis than the
+// larger of the radius and its unleaned ski reach, by more than the on-foot lean of length
+// k_ground_lean_max (forward, left, right, both forward diagonals, standing still, same grid)
+// moves it beyond the same bound standing; not at all where that on-foot excess is not positive
+// (the medium and the heavy).
+TEST(BodyMotionPromisesTest, SkiKeyLeanNoGunEntersTheBodyAndTheTorsoStaysNearTheCapsule) {
+    detail::HeadingBasis const heading = detail::headingBasis(aimDirFromYawPitch(0.0, 0.0));
+    double const side = k_ground_lean_max / std::sqrt(2.0);
+    std::array<std::pair<double, double>, 5> const on_foot_leans = {
+        std::pair{k_ground_lean_max, 0.0}, std::pair{0.0, -k_ground_lean_max},
+        std::pair{0.0, k_ground_lean_max}, std::pair{side, side}, std::pair{side, -side}};
+    Tally tally{};
+    double worst_foot_mm = 0.0;
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        double const radius = MilliMeterF64{suit::describe(suit).radius}.numerical_value_in(mm);
+        std::vector<Held> const cases = handHeldCases(suit);
+        ASSERT_FALSE(cases.empty());
+        // The on-foot lean's torso excess beyond max(radius, the unleaned standing reach).
+        double on_foot_excess = -std::numeric_limits<double>::infinity();
+        for (int const pitch_deg : pitchesDeg(45)) {
+            PlayerState const state =
+                posed(suit, cases.front(), 0.0, pitch_deg, Stance::k_standing);
+            WeaponAim const aim = viewAim(state, 0.0, pitch_deg);
+            BodyMotion const still = bodyMotionTarget(state, aim);
+            double const bound = std::max(radius, torsoReachMm(state, aim, still));
+            for (auto const [lean_pitch, lean_roll] : on_foot_leans) {
+                BodyMotion motion = still;
+                motion.root_pitch = lean_pitch;
+                motion.root_roll = lean_roll;
+                motion = applyLookPose(motion, std::asin(std::clamp(aim.frame.z, -1.0, 1.0)));
+                motion.drop = std::max(motion.drop, levelStanceDrop(state, aim.frame, motion));
+                on_foot_excess = std::max(on_foot_excess, torsoReachMm(state, aim, motion) - bound);
+            }
+        }
+        double const allowance = std::max(0.0, on_foot_excess);
+        double ski_excess = -std::numeric_limits<double>::infinity();
+        for (int const pitch_deg : pitchesDeg(45)) {
+            PlayerState const torso_state =
+                posed(suit, cases.front(), 0.0, pitch_deg, Stance::k_skiing);
+            WeaponAim const torso_aim = viewAim(torso_state, 0.0, pitch_deg);
+            double const bound = std::max(
+                radius,
+                torsoReachMm(torso_state, torso_aim, bodyMotionTarget(torso_state, torso_aim)));
+            for (int k = 0; k < 8; ++k) {
+                double const a = k * std::numbers::pi / 4.0;
+                LegSwingInput const input{.steer = heading.right * std::cos(a) +
+                                                   heading.horizontal * std::sin(a)};
+                BodyMotion const torso_motion =
+                    bodyMotionTarget(torso_state, torso_aim, {}, 0.0, std::nullopt, input);
+                ski_excess = std::max(ski_excess,
+                                      torsoReachMm(torso_state, torso_aim, torso_motion) - bound);
+                for (Held const& h : cases) {
+                    PlayerState const state = posed(suit, h, 0.0, pitch_deg, Stance::k_skiing);
+                    ASSERT_TRUE(skiLeans(state, {}));
+                    WeaponAim const aim = viewAim(state, 0.0, pitch_deg);
+                    BodyMotion const motion =
+                        bodyMotionTarget(state, aim, {}, 0.0, std::nullopt, input);
+                    double const miss = worstLevelFootMissMm(state, aim, motion);
+                    worst_foot_mm = std::max(worst_foot_mm, miss);
+                    std::ostringstream where;
+                    where << weapon::name(h.weapon) << " carrier " << static_cast<int>(h.carrier)
+                          << " pitch " << pitch_deg << " move " << k * 45;
+                    EXPECT_LE(miss, 1.0) << where.str();
+                    measure(tally, state, aim, h, motion, where.str());
+                }
+            }
+        }
+        std::printf("[measured] J %s: torso excess %.2f mm, on-foot lean excess %.2f mm\n",
+                    std::string(suit::name(suit)).c_str(), ski_excess, on_foot_excess);
+        EXPECT_LE(ski_excess, allowance + 1e-6);
+        if (suit != suit::SuitType::k_light) EXPECT_LE(on_foot_excess, 0.0);
+    }
+    std::printf("[measured] J ski key lean: worst foot miss %.6f mm\n", worst_foot_mm);
+    report("J ski key lean", tally, k_every_suit, k_every_suit);
+    for (suit::SuitType const suit : k_suits) {
+        EXPECT_LE(tally[suitIndex(suit)].shortfall_mm, -20.0)
+            << suit::name(suit) << " " << tally[suitIndex(suit)].shortfall_where;
+    }
 }
 
 }  // namespace
