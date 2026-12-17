@@ -1,5 +1,6 @@
-# Arx novena 12-15 20:44, vorpalkitty 9 in first person through his 100.5 m/s peak at 3673100, half speed at the peak.
-# ISSUE 26-12-17-02 camera leftovers after the art review
-pov   @3670600 9
-speed @3672700 50 ramp 300
-speed @3673500 100 ramp 300
+# Arx novena 12-15 20:44, imot 8 grabs the flag in the air at 61.7 m/s (3381640), takes two hits at 3383050 and 3383350
+# and keeps it, and captures at 3413340 after a 30 s run home.
+# First person: the grab and the hits at normal speed, the run home at 400 %, the capture at normal speed.
+pov   @3379140 8
+speed @3383700 400 ramp 300
+speed @3411500 100 ramp 300
