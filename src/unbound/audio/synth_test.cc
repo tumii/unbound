@@ -194,7 +194,7 @@ TEST(RenderRecipeTest, ALayerIsSilentAfterItsEnd) {
     for (std::size_t i = end + 1; i < pcm.size(); ++i) EXPECT_EQ(pcm[i], 0.0F) << i;
 }
 
-TEST(RenderRecipeTest, NewFieldsAtTheirDefaultsRenderTheOldRecipeUnchanged) {
+TEST(RenderRecipeTest, ZeroedNewFieldsRenderLikeTheOldFieldsAlone) {
     SynthRecipe const old_style = twoLayerRecipe();
     SynthRecipe explicit_defaults = old_style;
     for (SynthLayer& layer : explicit_defaults.layers) {
@@ -219,8 +219,6 @@ TEST(RenderRecipeTest, EightLayersAreAccepted) {
     EXPECT_TRUE(std::ranges::any_of(pcm, [](float s) { return s != 0.0F; }));
 }
 
-// drive
-
 TEST(DriveTest, NonPositiveDriveIsOff) {
     SynthLayer layer = flatLayer(Waveform::k_sine, 220.0);
     std::vector<float> const off = renderRecipe(flatRecipe(layer), k_rate);
@@ -237,7 +235,7 @@ TEST(DriveTest, ThirdHarmonicGrowsWithDriveAndSecondStaysAbsent) {
         double const third = harmonicRatio(pcm, at(50.0), 220.0, 660.0);
         double const second = harmonicRatio(pcm, at(50.0), 220.0, 440.0);
         EXPECT_GT(third, previous) << "drive " << drive;
-        EXPECT_LT(second, 0.01) << "drive " << drive;  // more than 40 dB down
+        EXPECT_LT(second, 0.01) << "drive " << drive;
         previous = third;
     }
 }
@@ -266,8 +264,6 @@ TEST(DriveTest, DriveAppliesBeforeTheFilter) {
         harmonicRatio(renderRecipe(flatRecipe(layer), k_rate), at(50.0), 220.0, 660.0);
     EXPECT_LT(filtered, unfiltered);
 }
-
-// vibrato
 
 TEST(VibratoTest, OffWhenEitherFieldIsZero) {
     SynthLayer layer = flatLayer(Waveform::k_sine, 440.0);
@@ -315,8 +311,6 @@ TEST(VibratoTest, NoiseIgnoresVibrato) {
     EXPECT_EQ(renderRecipe(flatRecipe(layer), k_rate), plain);
 }
 
-// filter glide
-
 TEST(FilterGlideTest, ZeroEndKeepsTheFixedCutoff) {
     SynthLayer layer = flatLayer(Waveform::k_saw, 110.0);
     layer.filter = FilterKind::k_lowpass;
@@ -358,8 +352,6 @@ TEST(FilterGlideTest, NoiseIgnoresTheFilterGlide) {
     EXPECT_EQ(renderRecipe(flatRecipe(layer), k_rate), plain);
 }
 
-// k_pluck
-
 struct PluckPitchCase {
     double hz;
     int rate;
@@ -397,14 +389,28 @@ TEST(PluckTest, RendersAreDeterministicAndLayerIndicesDiffer) {
     EXPECT_NE(a, b);
 }
 
-TEST(PluckTest, FullDampingFadesFasterThanNone) {
-    auto decay_ratio = [](double damping) {
+TEST(PluckTest, FullDampingIsQuieterLateThanNone) {
+    auto late_rms = [](double damping) {
         SynthLayer layer = flatLayer(Waveform::k_pluck, 440.0);
         layer.pluck_damping = damping;
         std::vector<float> const pcm = renderRecipe(flatRecipe(layer), k_rate);
-        return rms(pcm, at(400.0), at(500.0)) / rms(pcm, 0, at(100.0));
+        return rms(pcm, at(400.0), at(500.0));
     };
-    EXPECT_LT(decay_ratio(1.0), decay_ratio(0.0));
+    EXPECT_LT(late_rms(1.0), late_rms(0.0));
+}
+
+TEST(PluckTest, SustainedStringHasNoDcOffset) {
+    for (double const damping : {0.0, 1.0}) {
+        SynthLayer layer = flatLayer(Waveform::k_pluck, 220.0);
+        layer.pluck_damping = damping;
+        std::vector<float> const pcm = renderRecipe(flatRecipe(layer), k_rate);
+        std::size_t const begin = at(100.0);
+        std::size_t const n = wholePeriods(220.0, 200.0);
+        double sum = 0.0;
+        for (std::size_t i = begin; i < begin + n; ++i) sum += pcm[i];
+        double const mean = sum / static_cast<double>(n);
+        EXPECT_LT(std::abs(mean), 0.02 * rms(pcm, begin, begin + n)) << "damping " << damping;
+    }
 }
 
 TEST(PluckTest, BrightnessFallsOverTimeAtFullDamping) {
@@ -446,8 +452,6 @@ TEST(PluckTest, GlideEndsAtTheEndPitch) {
     std::vector<float> const pcm = renderRecipe(flatRecipe(layer), k_rate);
     EXPECT_NEAR(autocorrelationHz(pcm, at(200.0), 440.0), 440.0, 4.4);
 }
-
-// Smoke: every new field in one eight-layer recipe.
 
 TEST(SynthInstrumentsSmokeTest, EightLayerRecipeWithEveryNewFieldRendersInRange) {
     SynthRecipe recipe;
