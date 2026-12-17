@@ -58,7 +58,7 @@ Expected and measured lengths are video ms at 60 fps (ffprobe).
 | s5_replay | R_DROP1 | 353290 | 353940 | s5_replay | killfeed | 1300 | 1317 |
 
 `gameplay.mp4` (the cut of `gameplay_edit.json`): expected 52217 (the captures' expected
-lengths less `s2_pov1`'s 1000 ms warm-up and three 200 ms fades), measured 52317 (range 49000-55500). `assemble.py 16` makes the final 2000 + 52317 + 4000 - 600 = 57717 ms.
+lengths less `s2_pov1`'s 1000 ms warm-up and three 200 ms fades), measured 52400 (range 49000-55500). `assemble.py 16` makes the final 2000 + 52400 + 4000 - 600 = 57800 ms.
 
 ## Stills
 

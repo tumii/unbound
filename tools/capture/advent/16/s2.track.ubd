@@ -9,4 +9,5 @@ speed @1694000 100 ramp 300
 speed @1695900 300 ramp 300
 speed @1699300 100 ramp 300
 # The low key shows the hop onto the flag.
-pose  @1699600 eye 28528,-128650,15300 at 19800,-100800,13300 fov 75
+# Eye 12 m from the flag on the old eye's bearing, 4 m over the ground there (13.6 m); the ground along the eye-to-flag line stays at least 2.0 m below it.
+pose  @1699600 eye 23376,-112248,17610 at 19800,-100800,13300 fov 75
