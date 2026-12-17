@@ -839,6 +839,12 @@ class Frame {
                 m_out.frame.scene.fov_target_deg = shot->fov_deg;
                 m_out.frame.scene.fov_transition_ms = 0.0;
             }
+            if (std::size_t const closes = trackSummaryCloses(*m_session.camera_track, track_ns);
+                closes > m_s.camera_track.closed_summary_keys) {
+                m_s.camera_track.closed_summary_keys = closes;
+                closeMatchSummary(m_s.match_summary);
+                m_panels.match_summary_focused = m_s.match_summary.focused;
+            }
             std::optional<int> const track_percent =
                 trackSpeedPercent(*m_session.camera_track, track_ns);
             if (track_percent && *track_percent == m_view.replay_playback.percent) {

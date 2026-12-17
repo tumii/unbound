@@ -20,7 +20,10 @@ display and the 12-15 server recordings in `replays/` of the main checkout:
 | s6 | drop | imot at 33.5 m/s discs tumi from 82.2 m, in his first person | `s6` |
 
 In s2 the camera is Busch's first person (`pov @3136800 2`): imot stands ahead at the first
-fire and is in the air at the second.
+fire and is in the air at the second. This part of the recording lies after the match ended, so
+the track opens with `close_summary @3136000`, which closes the post-match summary screen at that
+recording time (it stays closed until the next summary arrives); without the key a capture draws
+the summary over every frame.
 
 Every slowed or sped stretch carries a speed mark at the top centre (the `overlays` of
 `gameplay_edit.json`; `gameplay.sh` renders the mark images with `speed_mark.py` into
@@ -50,7 +53,7 @@ Expected and measured lengths are video ms at 60 fps (ffprobe). Every measured l
 | capture | replay | from | to | track | HUD | expected | measured |
 |---|---|---|---|---|---|---|---|
 | s1 | R_DROP1 | 490400 | 493900 | s1 | ego | 5619 | 5633 |
-| s2 | R_RABBIT | 3136800 | 3141000 | s2 | ego | 6479 | 6483 |
+| s2 | R_RABBIT | 3136800 | 3141000 | s2 | ego | 6479 | 6483 (to be re-measured) |
 | s3_pov1 | R_ARX | 1689870 | 1693380 | s3 | ego | 3640 | 3650 |
 | s3_ride | R_ARX | 1693380 | 1693770 | s3 | killfeed | 975 | 983 |
 | s3_after | R_ARX | 1693770 | 1700400 | s3 | killfeed | 4826 | 4833 |
