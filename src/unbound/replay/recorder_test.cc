@@ -100,15 +100,20 @@ TEST(RecordedMessageTest, ConvergentIsExactlyTheSixRestatedTypes) {
     }
 }
 
-TEST(RecordedMessageTest, TheServerSetIsTheConvergentTypesPlusChatMatchLoadoutsAndGameEvents) {
+TEST(RecordedMessageTest, TheServerSetIsTheConvergentTypesPlusChatMatchLoadoutsEventsAndVoice) {
     std::set<MessageType> expected = k_convergent;
     expected.insert({MessageType::k_chat_line, MessageType::k_match_event,
                      MessageType::k_match_summary, MessageType::k_agent_loadouts,
-                     MessageType::k_game_events});
+                     MessageType::k_game_events, MessageType::k_voice_line});
     for (MessageType type : everyMessageType()) {
         EXPECT_EQ(isRecordedMessage(Role::k_server, type), expected.contains(type))
             << static_cast<int>(type);
     }
+}
+
+TEST(RecordedMessageTest, AVoiceLineIsRecordedByBothRoles) {
+    EXPECT_TRUE(isRecordedMessage(Role::k_server, MessageType::k_voice_line));
+    EXPECT_TRUE(isRecordedMessage(Role::k_client, MessageType::k_voice_line));
 }
 
 TEST(RecordedMessageTest, TheClientSetIsTheServerSetPlusHitConfirmAndTeamAssigned) {

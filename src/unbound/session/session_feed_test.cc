@@ -23,6 +23,7 @@
 #include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/replay/round_sightings.hpp"
 #include "src/unbound/session/session_view.hpp"
+#include "src/unbound/session/voice_feed.hpp"
 #include "src/unbound/shell/killcam.hpp"
 #include "src/unbound/shell/playback_command.hpp"
 #include "src/unbound/shell/session_datums.hpp"
@@ -330,6 +331,49 @@ TEST(ApplyViewMessageTest, AMatchEventGoesToTheRingWithTheStamp) {
     EXPECT_EQ(f.state.match_event_ring[0].event.kind, MatchEventKind::k_round_end);
     EXPECT_EQ(f.state.match_event_ring[0].event.round_index, 5u);
     EXPECT_EQ(f.state.match_event_ring[0].received_at_ns, k_stamp);
+}
+
+TEST(ApplyViewMessageTest, AShownVoiceLineIsPublishedAsItsChatLineWithItsCall) {
+    for (VoiceAudience const audience : {VoiceAudience::k_all, VoiceAudience::k_team}) {
+        Fixture f;
+        VoiceDelivery const delivery{
+            7, VoiceCall{VoiceLineId::k_shazbot, audience, VoicePlacement::k_radio}};
+        ASSERT_TRUE(voiceDeliveryShown(delivery));
+        f.apply(encodeVoiceLine(delivery));
+        ChatLine const expected = voiceChatLine(delivery);
+        auto const& chat = *f.view.current().chat;
+        ASSERT_EQ(chat.size(), 1u);
+        EXPECT_EQ(chat[0].from_agent, 7u);
+        EXPECT_EQ(chat[0].scope,
+                  audience == VoiceAudience::k_team ? ChatScope::k_team : ChatScope::k_all);
+        EXPECT_EQ(chat[0].text, expected.text);
+        EXPECT_EQ(chat[0].received_at_ns, k_stamp);
+        EXPECT_EQ(chat[0].voice_call, std::optional<VoiceCall>{delivery.call});
+        ASSERT_EQ(f.state.chat_ring.size(), 1u);
+        EXPECT_EQ(f.state.chat_ring[0].voice_call, std::optional<VoiceCall>{delivery.call});
+    }
+}
+
+void expectUntouched(Fixture const& f);
+
+TEST(ApplyViewMessageTest, AVoiceLineThatIsNotShownChangesNothing) {
+    Fixture f;
+    // A role line without its direction: the wire carries it, voiceDeliveryShown rejects it.
+    VoiceDelivery const wrong_shape{
+        7, VoiceCall{VoiceLineId::k_attack_via, VoiceAudience::k_team, VoicePlacement::k_radio,
+                     VoiceDirection::k_none, VoiceDirection::k_none, 0}};
+    ASSERT_FALSE(voiceDeliveryShown(wrong_shape));
+    EXPECT_NO_THROW(f.apply(encodeVoiceLine(wrong_shape)));
+    expectUntouched(f);
+}
+
+TEST(ApplyViewMessageTest, ATruncatedVoiceLineChangesNothingAndDoesNotThrow) {
+    Fixture f;
+    std::vector<std::byte> line = encodeVoiceLine(VoiceDelivery{
+        7, VoiceCall{VoiceLineId::k_shazbot, VoiceAudience::k_all, VoicePlacement::k_radio}});
+    line.resize(line.size() - 2);
+    EXPECT_NO_THROW(f.apply(line));
+    expectUntouched(f);
 }
 
 void expectUntouched(Fixture const& f) {

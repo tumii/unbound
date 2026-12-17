@@ -19,6 +19,7 @@
 #include "src/unbound/world/chat.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_phase.hpp"
+#include "unbound/game/voice_line.hpp"
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/world.hpp"
 
@@ -81,7 +82,7 @@ struct Rig {
 
     Datagrams step(std::vector<ChatLine> const& chat = {}) {
         server.tick();
-        return feed.afterTick(server, facts, chat);
+        return feed.afterTick(server, facts, chat, {});
     }
 };
 
@@ -258,6 +259,65 @@ TEST(LocalRecordFeedTest, ChatLinesPassThroughInOrderBeforeTheConvergentGroup) {
     EXPECT_LT(last_chat, first_convergent);
 }
 
+VoiceDelivery const k_said_all{
+    k_ego_agent_id,
+    VoiceCall{VoiceLineId::k_shazbot, VoiceAudience::k_all, VoicePlacement::k_radio}};
+VoiceDelivery const k_said_team{
+    k_bot_id, VoiceCall{VoiceLineId::k_quiet, VoiceAudience::k_team, VoicePlacement::k_radio}};
+
+TEST(LocalRecordFeedTest, VoiceEntriesAddOnlyTheirVoiceLinesToTheSameTick) {
+    Rig plain;
+    Rig voiced;
+    std::vector<ChatLine> const chat = {
+        ChatLine{.from_agent = k_ego_agent_id, .scope = ChatScope::k_all, .text = "hello"}};
+    std::vector<VoiceDelivery> const voice = {k_said_all};
+    for (int t = 0; t < 3; ++t) {
+        plain.server.tick();
+        voiced.server.tick();
+        Datagrams const without = plain.feed.afterTick(plain.server, plain.facts, chat, {});
+        Datagrams const with = voiced.feed.afterTick(voiced.server, voiced.facts, chat, voice);
+        Datagrams stripped;
+        for (std::vector<std::byte> const& dg : with) {
+            if (messageType(dg) != MessageType::k_voice_line) stripped.push_back(dg);
+        }
+        EXPECT_EQ(stripped, without) << "tick " << t;
+        EXPECT_EQ(firstOf(without, MessageType::k_voice_line), nullptr) << "tick " << t;
+    }
+}
+
+TEST(LocalRecordFeedTest, VoiceLinesFollowTheLastChatLineAndPrecedeTheConvergentGroup) {
+    Rig rig;
+    std::vector<ChatLine> const chat = {
+        ChatLine{.from_agent = k_ego_agent_id, .scope = ChatScope::k_all, .text = "hello"},
+        ChatLine{.from_agent = k_bot_id, .scope = ChatScope::k_team, .text = "team line"}};
+    std::vector<VoiceDelivery> const voice = {k_said_all, k_said_team};
+
+    rig.server.tick();
+    Datagrams const feed = rig.feed.afterTick(rig.server, rig.facts, chat, voice);
+
+    std::ptrdiff_t last_chat = -1;
+    std::ptrdiff_t first_convergent = static_cast<std::ptrdiff_t>(feed.size());
+    std::vector<std::ptrdiff_t> voice_at;
+    std::vector<VoiceDelivery> decoded;
+    for (std::size_t i = 0; i < feed.size(); ++i) {
+        MessageType const type = messageType(feed[i]);
+        auto const at = static_cast<std::ptrdiff_t>(i);
+        if (type == MessageType::k_chat_line) last_chat = at;
+        if (type == MessageType::k_voice_line) {
+            voice_at.push_back(at);
+            decoded.push_back(decodeVoiceLine(feed[i]));
+            EXPECT_EQ(feed[i], encodeVoiceLine(voice[decoded.size() - 1]));
+        }
+        if (isConvergent(type)) first_convergent = std::min(first_convergent, at);
+    }
+    EXPECT_EQ(decoded, voice);
+    ASSERT_EQ(voice_at.size(), 2u);
+    ASSERT_GE(last_chat, 0);
+    EXPECT_EQ(voice_at[0], last_chat + 1) << "right after the last chat line";
+    EXPECT_EQ(voice_at[1], voice_at[0] + 1);
+    EXPECT_EQ(first_convergent, voice_at[1] + 1) << "right before the first convergent datagram";
+}
+
 TEST(LocalRecordFeedTest, MatchEventsAndLoadoutsPassThroughInOrderBeforeChat) {
     Rig rig;
     (void)rig.step();
@@ -275,7 +335,7 @@ TEST(LocalRecordFeedTest, MatchEventsAndLoadoutsPassThroughInOrderBeforeChat) {
         loadouts.insert(loadouts.end(), rig.server.loadoutChanges().begin(),
                         rig.server.loadoutChanges().end());
         events = rig.server.matchEvents();
-        feed = rig.feed.afterTick(rig.server, rig.facts, chat);
+        feed = rig.feed.afterTick(rig.server, rig.facts, chat, {});
         if (!events.empty()) break;
     }
     ASSERT_FALSE(events.empty()) << "test setup: the kill made no match event";

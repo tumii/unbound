@@ -23,9 +23,9 @@ void emitConvergent(std::vector<std::vector<std::byte>>& out, std::vector<std::b
 
 }  // namespace
 
-std::vector<std::vector<std::byte>> LocalRecordFeed::afterTick(GameServer const& server,
-                                                               LocalRecordFacts const& facts,
-                                                               std::span<ChatLine const> chat) {
+std::vector<std::vector<std::byte>> LocalRecordFeed::afterTick(
+    GameServer const& server, LocalRecordFacts const& facts, std::span<ChatLine const> chat,
+    std::span<VoiceDelivery const> voice) {
     std::vector<std::vector<std::byte>> out;
     std::vector<AgentLoadoutEntryData> const& loadouts = server.loadoutChanges();
     for (std::size_t first = 0; first < loadouts.size(); first += 255) {
@@ -44,6 +44,7 @@ std::vector<std::vector<std::byte>> LocalRecordFeed::afterTick(GameServer const&
         out.push_back(std::move(datagram));
     }
     for (ChatLine const& line : chat) out.push_back(encodeChatLine(line));
+    for (VoiceDelivery const& delivery : voice) out.push_back(encodeVoiceLine(delivery));
 
     bool const all = m_calls % k_roster_rebroadcast_ticks == 0;
     ++m_calls;

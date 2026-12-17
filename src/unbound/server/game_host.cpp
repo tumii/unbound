@@ -741,6 +741,7 @@ void GameHost::routeVoiceCall(std::uint64_t speaker, VoiceCall call) {
             joiner.reliable.send(encodeVoiceLine(delivery));
         }
     }
+    feedRecord(encodeVoiceLine(delivery));
 }
 
 void GameHost::postLocalVoiceCall(VoiceCall call) { routeVoiceCall(k_ego_agent_id, call); }

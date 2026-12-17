@@ -6,12 +6,16 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 #include "gtest/gtest.h"
 #include "src/unbound/audio/sound_mixer.hpp"
+#include "src/unbound/audio/sound_types.hpp"
+#include "src/unbound/net/messages.hpp"
 #include "src/unbound/render/faction_style.hpp"
 #include "src/unbound/render/session_types.hpp"
+#include "src/unbound/replay/reader.hpp"
 #include "src/unbound/session/sound_feed.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/ui/voice_menu.hpp"
@@ -200,6 +204,128 @@ TEST(VoiceLineSoundTest, AnAbsentSpeakerHasNoSource) {
     EXPECT_DOUBLE_EQ(e.source_position.x, 0.0);
     EXPECT_DOUBLE_EQ(e.source_position.y, 0.0);
     EXPECT_DOUBLE_EQ(e.source_position.z, 0.0);
+}
+
+// --- playbackVoiceSounds ---------------------------------------------------------------------
+
+NanosecondI64 at(std::int64_t v) { return NanosecondI64{v * ns}; }
+
+constexpr std::int64_t k_from = 10'000;
+constexpr std::int64_t k_to = 20'000;
+
+replay::TimedMessage voiceAt(std::int64_t t, VoiceDelivery const& delivery) {
+    return replay::TimedMessage{at(t), encodeVoiceLine(delivery)};
+}
+
+TapeState forward(double rate = 1.0) { return TapeState{rate, k_epoch}; }
+
+std::vector<SoundEvent> voiceSounds(std::vector<replay::TimedMessage> const& messages,
+                                    std::int64_t from, std::int64_t to, TapeState tape,
+                                    std::vector<PlayerState> const& agents = {},
+                                    std::vector<PlayerScore> const& scores = {}) {
+    return playbackVoiceSounds(messages, at(from), at(to), agents, scores, tape, k_now);
+}
+
+TEST(PlaybackVoiceSoundsTest, ALineInsideTheSpanGivesOneVoiceEvent) {
+    VoiceDelivery const delivery{k_speaker, k_vgs};
+    std::vector<SoundEvent> const out =
+        voiceSounds({voiceAt(15'000, delivery)}, k_from, k_to, forward());
+    ASSERT_EQ(out.size(), 1u);
+    SoundEvent const expected = voiceLineSound(delivery, {}, {}, out[0].play_at_ns, k_epoch);
+    EXPECT_EQ(out[0].kind, SoundKind::k_voice_line);
+    EXPECT_EQ(out[0].voice_line, expected.voice_line);
+    EXPECT_EQ(out[0].voice_placement, expected.voice_placement);
+    EXPECT_EQ(out[0].voice_bank, expected.voice_bank);
+    EXPECT_EQ(out[0].tape_epoch_ns, k_epoch);
+    EXPECT_FALSE(out[0].reversed);
+}
+
+TEST(PlaybackVoiceSoundsTest, TheSpanIsOpenAtFromAndClosedAtTo) {
+    VoiceDelivery const delivery{k_speaker, k_vgs};
+    EXPECT_TRUE(voiceSounds({voiceAt(k_from, delivery)}, k_from, k_to, forward()).empty());
+    EXPECT_EQ(voiceSounds({voiceAt(k_to, delivery)}, k_from, k_to, forward()).size(), 1u);
+    EXPECT_TRUE(voiceSounds({voiceAt(k_to + 1, delivery)}, k_from, k_to, forward()).empty());
+}
+
+TEST(PlaybackVoiceSoundsTest, APausedOrReversedTapeGivesNothing) {
+    std::vector<replay::TimedMessage> const messages{voiceAt(15'000, {k_speaker, k_vgs})};
+    EXPECT_TRUE(voiceSounds(messages, k_from, k_to, forward(0.0)).empty());
+    EXPECT_TRUE(voiceSounds(messages, k_from, k_to, forward(-1.0)).empty());
+}
+
+TEST(PlaybackVoiceSoundsTest, AnEmptyOrBackwardSpanGivesNothing) {
+    std::vector<replay::TimedMessage> const messages{voiceAt(15'000, {k_speaker, k_vgs})};
+    EXPECT_TRUE(voiceSounds(messages, 15'000, 15'000, forward()).empty());
+    EXPECT_TRUE(voiceSounds(messages, k_to, k_from, forward()).empty());
+}
+
+TEST(PlaybackVoiceSoundsTest, OtherTypesUndecodableAndUnshownLinesAreSkipped) {
+    std::vector<std::byte> truncated = encodeVoiceLine({k_speaker, k_vgs});
+    truncated.resize(truncated.size() - 2);
+    VoiceDelivery const unshown{
+        k_speaker,
+        teamCall(VoiceLineId::k_attack_via, VoiceDirection::k_none, VoiceDirection::k_none, 0)};
+    ASSERT_FALSE(voiceDeliveryShown(unshown));
+    std::vector<replay::TimedMessage> const messages{
+        replay::TimedMessage{
+            at(11'000), std::vector<std::byte>{static_cast<std::byte>(MessageType::k_game_events)}},
+        replay::TimedMessage{at(12'000),
+                             encodeChatLine(ChatLine{k_speaker, ChatScope::k_all, "hi"})},
+        replay::TimedMessage{at(13'000), truncated},
+        replay::TimedMessage{at(14'000), {}},
+        voiceAt(15'000, unshown),
+        voiceAt(16'000, {k_speaker, k_vgs}),
+    };
+    std::vector<SoundEvent> out;
+    EXPECT_NO_THROW(out = voiceSounds(messages, k_from, k_to, forward()));
+    ASSERT_EQ(out.size(), 1u);
+    EXPECT_EQ(out[0].kind, SoundKind::k_voice_line);
+}
+
+TEST(PlaybackVoiceSoundsTest, LinesComeInMessageOrder) {
+    VoiceCall const quiet{VoiceLineId::k_quiet, VoiceAudience::k_all, VoicePlacement::k_radio};
+    std::vector<SoundEvent> const out =
+        voiceSounds({voiceAt(12'000, {k_speaker, k_vgs}), voiceAt(18'000, {k_speaker, quiet})},
+                    k_from, k_to, forward());
+    ASSERT_EQ(out.size(), 2u);
+    EXPECT_EQ(out[0].voice_line, VoiceLineId::k_shazbot);
+    EXPECT_EQ(out[1].voice_line, VoiceLineId::k_quiet);
+}
+
+TEST(PlaybackVoiceSoundsTest, ASpeakerWithABodyIsTheSource) {
+    std::vector<PlayerState> const agents{movingAgent(2), movingAgent(k_speaker)};
+    std::vector<SoundEvent> const present =
+        voiceSounds({voiceAt(15'000, {k_speaker, k_vvs})}, k_from, k_to, forward(), agents);
+    ASSERT_EQ(present.size(), 1u);
+    EXPECT_EQ(present[0].source_id, std::optional<std::uint64_t>{k_speaker});
+    std::vector<SoundEvent> const absent = voiceSounds({voiceAt(15'000, {k_speaker, k_vvs})},
+                                                       k_from, k_to, forward(), {movingAgent(2)});
+    ASSERT_EQ(absent.size(), 1u);
+    EXPECT_FALSE(absent[0].source_id.has_value());
+}
+
+TEST(PlaybackVoiceSoundsTest, TheBankFollowsTheSpeakersRowThenItsBody) {
+    std::vector<replay::TimedMessage> const messages{voiceAt(15'000, {k_speaker, k_vgs})};
+    std::vector<SoundEvent> const by_row = voiceSounds(
+        messages, k_from, k_to, forward(), {teamAgent(k_speaker, 1)}, {row(k_speaker, 2)});
+    ASSERT_EQ(by_row.size(), 1u);
+    EXPECT_EQ(by_row[0].voice_bank, bankOf(render::Faction::k_deep));
+    std::vector<SoundEvent> const by_body =
+        voiceSounds(messages, k_from, k_to, forward(), {teamAgent(k_speaker, 1)}, {});
+    ASSERT_EQ(by_body.size(), 1u);
+    EXPECT_EQ(by_body[0].voice_bank, bankOf(render::Faction::k_core));
+}
+
+TEST(PlaybackVoiceSoundsTest, PlayAtIsNowPlusTheTapeDistanceOverTheRate) {
+    constexpr std::int64_t k_t = 16'000;
+    std::vector<SoundEvent> const out =
+        voiceSounds({voiceAt(k_t, {k_speaker, k_vgs})}, k_from, k_to, forward(2.0));
+    ASSERT_EQ(out.size(), 1u);
+    EXPECT_EQ(out[0].play_at_ns, k_now + ((k_t - k_from) / 2));
+    std::vector<SoundEvent> const unit =
+        voiceSounds({voiceAt(k_t, {k_speaker, k_vgs})}, k_from, k_to, forward(1.0));
+    ASSERT_EQ(unit.size(), 1u);
+    EXPECT_EQ(unit[0].play_at_ns - k_now, 2 * (out[0].play_at_ns - k_now));
 }
 
 // The receiving end of the VGS smoke scenario: the delivered call shows "[VGS] Shazbot" and a

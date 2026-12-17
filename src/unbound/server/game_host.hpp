@@ -749,8 +749,10 @@ class GameHost {
     ///   VoiceDelivery{speaker, call} goes, exactly once each, to every recipient
     ///   GameServer::voiceReaches admits: k_ego_agent_id's local queue (takeLocalVoiceLines) on a
     ///   listen host only (configureServerInfo's local_player_is_playing), and every joiner with
-    ///   an agent id as one k_voice_line on its reliable stream. Never fed to the record feed,
-    ///   never kept for a later joiner's Hello. handleDatagram routes a joiner's k_voice_call
+    ///   an agent id as one k_voice_line on its reliable stream. k_said also feeds one
+    ///   encodeVoiceLine(VoiceDelivery{speaker, call}) to the record feed (see setRecordFeed),
+    ///   once, whatever the call's audience and whether or not any recipient exists. Never kept
+    ///   for a later joiner's Hello. handleDatagram routes a joiner's k_voice_call
     ///   with its agent id (a joiner without one is ignored) and ignores an inbound k_voice_line.
     /// \pre Called on the thread that ticks and polls this host.
     void routeVoiceCall(std::uint64_t speaker, VoiceCall call);
@@ -1205,6 +1207,8 @@ class GameHost {
     ///   - one k_chat_line per line `deliverChat` routes, whatever its scope or recipients (never
     ///     private command replies or other `deliverPrivateChat` lines, nor the recent chat a Hello
     ///     that restarts a joiner's stream replays to it);
+    ///   - one k_voice_line per call routeVoiceCall says (k_said), in call order, whatever its
+    ///     audience or recipients; never a muted, refused or rate-limited call;
     ///   - at the end of every `changeMap`, the convergent group again, describing the new map
     ///     (its k_session_info names it), so a recording rolled to the new map starts with that
     ///     map's state rather than the previous map's.

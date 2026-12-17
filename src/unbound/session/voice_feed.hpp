@@ -7,7 +7,9 @@
 
 #include "src/unbound/audio/sound_types.hpp"
 #include "src/unbound/render/session_types.hpp"
+#include "src/unbound/replay/reader.hpp"
 #include "src/unbound/world/chat.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/game/voice_line.hpp"
 #include "unbound/state/agent.hpp"
 
@@ -49,5 +51,18 @@ namespace unbound {
                                         std::vector<PlayerState> const& agents,
                                         std::vector<PlayerScore> const& scores, std::int64_t now_ns,
                                         std::int64_t epoch_ns);
+
+/// \brief The voice samples due while the tape moved forward from `from` to `to` (recording ns).
+/// \detail Empty when tape.rate <= 0 (reverse or paused: voice never plays backward) or when
+///   to <= from. Otherwise, for each datagram of `messages` in order whose type is k_voice_line,
+///   whose time t satisfies from < t <= to, and whose decoded delivery is voiceDeliveryShown:
+///   one voiceLineSound(delivery, agents, scores, play_at, tape.epoch_ns) with play_at =
+///   now_ns + (t - from) / tape.rate (the forward timing of playbackSoundEvents, rounded to the
+///   nearest ns), reversed false. Datagrams of other types, undecodable ones (messageType or
+///   decodeVoiceLine throws) and lines voiceDeliveryShown rejects are skipped. Pure.
+[[nodiscard]] std::vector<SoundEvent> playbackVoiceSounds(
+    std::vector<replay::TimedMessage> const& messages, NanosecondI64 from, NanosecondI64 to,
+    std::vector<PlayerState> const& agents, std::vector<PlayerScore> const& scores, TapeState tape,
+    std::int64_t now_ns);
 
 }  // namespace unbound

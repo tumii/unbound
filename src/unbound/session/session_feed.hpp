@@ -94,9 +94,11 @@ struct StreamViewState {
 ///   `state->match_state` and setSession(current session, its team_count) (the match view itself
 ///   is the caller's: makeMatchView needs the world clock); k_session_info -> setSession(its
 ///   sessionInfoOf, current team_count); k_chat_line -> publishChatLine at
-///   `stamp_ns` into `state->chat_ring`; k_match_event -> pushMatchEvent at `stamp_ns` into
-///   `state->match_event_ring` (the builder is unchanged); k_match_summary ->
-///   setMatchSummary(decoded, stamp_ns). Any other type, and a datagram
+///   `stamp_ns` into `state->chat_ring`; k_voice_line -> when voiceDeliveryShown(decoded),
+///   publishChatLine(voiceChatLine(decoded), stamp_ns, &state->chat_ring, view, decoded.call)
+///   (the live client's rule); a line that is not shown changes nothing; k_match_event ->
+///   pushMatchEvent at `stamp_ns` into `state->match_event_ring` (the builder is unchanged);
+///   k_match_summary -> setMatchSummary(decoded, stamp_ns). Any other type, and a datagram
 ///   `messageType` or its decoder rejects, changes nothing and does not throw.
 /// \pre `state` and `view` are non-null.
 void applyViewMessage(std::vector<std::byte> const& datagram, std::int64_t stamp_ns,
@@ -178,10 +180,12 @@ class SpoolPublisher {
     ///      world.agents, the remembered agent positions, tape, now_ns)` is pushed to
     ///      `sound_queue`, with p' = p at a positive
     ///      speed and p - k_max_cue_duration_ns at a negative one (so a reversed cue can start
-    ///      before the tape reaches its event). Then every agent position of `world` is remembered
-    ///      (observeAgentPositions; the memory is cleared on `reset` and when `jumped`). Scene
-    ///      (always published to `scene_queue`): `collectSoundScene(world, tape, now_ns)` with its
-    ///      loops emptied while `clock.paused()`.
+    ///      before the tape reaches its event); then every event of `playbackVoiceSounds(the same
+    ///      messages, previous position, p, world.agents, the view's stats after step 2 (empty
+    ///      when null), tape, now_ns)` is pushed, after them. Then every agent position of `world`
+    ///      is remembered (observeAgentPositions; the memory is cleared on `reset` and when
+    ///      `jumped`). Scene (always published to `scene_queue`): `collectSoundScene(world, tape,
+    ///      now_ns)` with its loops emptied while `clock.paused()`.
     ///   4. Trails: `resetRounds()` when `jumped`, the speed is negative, or the world tick is
     ///      earlier than the last one observed since the last reset; otherwise
     ///      `observeRounds(world)` (the world with its ghosts), then the queue's
