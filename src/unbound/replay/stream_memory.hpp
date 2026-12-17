@@ -19,7 +19,8 @@ namespace unbound::replay {
 
 /// \brief Whether a received or fed datagram of `type` is written to a `role` recording.
 /// \detail Both roles: the six convergent types, k_chat_line, k_match_event, k_match_summary,
-///   k_agent_loadouts, k_game_events. k_client only, in addition: k_hit_confirm, k_team_assigned.
+///   k_agent_loadouts, k_game_events, k_voice_line. k_client only, in addition: k_hit_confirm,
+///   k_team_assigned.
 ///   False for every other type (including k_welcome, k_snapshot, which becomes a world
 ///   record, and k_actions, which a client records only through Recorder::recordOwnActions).
 [[nodiscard]] bool isRecordedMessage(Role role, MessageType type);

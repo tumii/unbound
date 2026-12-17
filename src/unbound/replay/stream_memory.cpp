@@ -28,6 +28,7 @@ bool isRecordedMessage(Role role, MessageType type) {
         case MessageType::k_match_summary:
         case MessageType::k_agent_loadouts:
         case MessageType::k_game_events:
+        case MessageType::k_voice_line:
             return true;
         case MessageType::k_hit_confirm:
         case MessageType::k_team_assigned:
