@@ -5,7 +5,9 @@
 // renderer builds (steeredJetDirection, landingApproach). Climbing, the legs trail back along the
 // plume; released and falling with forward held, from the frame the surface is near the drawn
 // feet close on the flight target under the held keys at least as fast as resolveBodyMotion's
-// time constant promises, up to touchdown.
+// time constant promises, up to touchdown. How much of that distance is left at touchdown is not
+// promised: landingApproach looks 0.4 s ahead along the current velocity, and a fall speeding up
+// meets the ground sooner, so no header bounds the approach's duration.
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -70,7 +72,8 @@ LegSwingInput swingInput(PlayerState const& state, GameMap const& map) {
                          .near_surface = render::landingApproach(state, map)};
 }
 
-TEST(LegSwingSmokeTest, ClimbingTheLegsTrailThePlumeAndTheyAreDownByTouchdown) {
+TEST(LegSwingSmokeTest,
+     ClimbingTheLegsTrailThePlumeAndNearTheSurfaceTheyCloseOnTheFlightTargetAtTheSmoothingRate) {
     GameMap const map = wideFlatFloor();
     for (suit::SuitType const suit :
          {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {

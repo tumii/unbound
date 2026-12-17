@@ -2969,6 +2969,35 @@ TEST(BodyMotionTargetKeyLeanTest, LockedAndOnFootAnyKeyChangesNothing) {
     }
 }
 
+// A walker preparing to ski takes the walking rule's feet and drop and keeps the ski stance's
+// lean and level feet, the drop raised to levelStanceDrop.
+TEST(BodyMotionTargetKeyLeanTest, AWalkerInTheSkiStanceTakesTheWalkingFeetAndTheSkiLean) {
+    AgentPresentation preparing;
+    preparing.ski_preparing = true;
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = walking(suit, briskRunMmS(), 300.0);
+        ASSERT_TRUE(walksOnFoot(state));
+        for (double const pitch_deg : {-20.0, 0.0, 25.0}) {
+            WeaponAim const aim = aimAt(pitch_deg);
+            double const theta = std::asin(std::clamp(aim.frame.z, -1.0, 1.0));
+            for (LegSwingInput const& input :
+                 {LegSwingInput{}, keyed(0.0, 1.0), keyed(-1.0, 0.0)}) {
+                SCOPED_TRACE(::testing::Message() << suit::name(suit) << " pitch " << pitch_deg);
+                BodyMotion const m =
+                    bodyMotionTarget(state, aim, preparing, 0.3, std::nullopt, input);
+                BodyMotion const unkeyed = bodyMotionTarget(state, aim, preparing, 0.3);
+                expectRoot(expectedSkiLean(aim, input.steer), m);
+                EXPECT_EQ(m.feet_level, 1.0);
+                EXPECT_EQ(m.left_foot, unkeyed.left_foot);
+                EXPECT_EQ(m.right_foot, unkeyed.right_foot);
+                EXPECT_NE(m.left_foot, m.right_foot);
+                EXPECT_QUANTITY_EQ(m.drop, std::max(walkDrop(suit) * walkLookScale(theta),
+                                                    levelStanceDrop(state, aim.frame, m)));
+            }
+        }
+    }
+}
+
 // Skiing with a key pressed and released, the drawn motion settles on each target and its feet
 // stay level throughout.
 TEST(ResolveBodyMotionKeyLeanTest, AKeyPressAndReleaseOnSkisSettlesAndKeepsTheFeetLevel) {
