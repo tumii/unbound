@@ -456,3 +456,18 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# The female body proportions and part tables per suit (presentation only).
+cc_library(
+    name = "female_body",
+    hdrs = ["suit/female_body.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":suit",
+        "//unbound/common:enum",
+        "//unbound/common:fundamental_types",
+        "//unbound/common:gender",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+    ],
+)
