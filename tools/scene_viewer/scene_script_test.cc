@@ -21,6 +21,7 @@
 #include "src/unbound/render/suit_model.hpp"
 #include "src/unbound/render/view_state.hpp"
 #include "src/unbound/ui/voice_menu.hpp"
+#include "unbound/common/gender.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
@@ -33,6 +34,7 @@
 namespace {
 
 using unbound::ArmItem;
+using unbound::Gender;
 using unbound::HudVoiceTimer;
 using unbound::InventorySlot;
 using unbound::k_inventory_slot_count;
@@ -3390,6 +3392,75 @@ TEST(ParseSceneArgsTest, TheLastHitMarkerWins) {
         parseSceneArgs({"--out", "/tmp/s", "--hit-marker", "blocked", "--hit-marker", "predicted"});
     ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
     EXPECT_EQ(std::get<SceneScript>(result).hit_marker, SceneHitMarker::k_predicted);
+}
+
+// -- --gender and --agent gender= --------------------------------------------------------------
+
+TEST(SceneGenderTest, EveryAgentDefaultsToMaleWhateverItsId) {
+    SceneScript const script = stagingParsed({"--agent", "x=1000", "--agent", "x=2000"});
+    ASSERT_EQ(script.agents.size(), 3U);
+    for (SceneAgentSpec const& agent : script.agents) EXPECT_EQ(agent.gender, Gender::k_male);
+}
+
+TEST(SceneGenderTest, AgentGenderKeySetsThatAgent) {
+    SceneScript const script =
+        stagingParsed({"--agent", "gender=female", "--agent", "gender=male"});
+    ASSERT_EQ(script.agents.size(), 3U);
+    EXPECT_EQ(script.agents[0].gender, Gender::k_male);
+    EXPECT_EQ(script.agents[1].gender, Gender::k_female);
+    EXPECT_EQ(script.agents[2].gender, Gender::k_male);
+}
+
+TEST(SceneGenderTest, GenderFlagSetsTheEgoOnly) {
+    SceneScript const script = stagingParsed({"--gender", "female", "--agent", "x=1000"});
+    ASSERT_EQ(script.agents.size(), 2U);
+    EXPECT_EQ(script.agents[0].gender, Gender::k_female);
+    EXPECT_EQ(script.agents[1].gender, Gender::k_male);
+}
+
+TEST(SceneGenderTest, TheLastGenderFlagWins) {
+    EXPECT_EQ(stagingParsed({"--gender", "female", "--gender", "male"}).agents[0].gender,
+              Gender::k_male);
+    EXPECT_EQ(stagingParsed({"--gender", "male", "--gender", "female"}).agents[0].gender,
+              Gender::k_female);
+}
+
+TEST(SceneGenderTest, AnUnknownGenderIsTheDocumentedError) {
+    for (std::string_view const v : {"f", "", "Female"}) {
+        EXPECT_EQ(stagingErrorOf({"--gender", v}), "unknown --gender '" + std::string(v) + "'");
+        std::string const pair = "gender=" + std::string(v);
+        EXPECT_EQ(stagingErrorOf({"--agent", pair}),
+                  "--agent: unknown gender '" + std::string(v) + "'");
+    }
+}
+
+// female_a_bodies.sh's argument line for one camera and model (front, undersuit) parses with
+// every agent female and the documented suits, model and armour switch.
+TEST(SceneGenderTest, TheFemaleBodiesScriptLineParses) {
+    std::vector<std::string_view> const args = {"--out",        "/tmp/s/front_undersuit_1280x720",
+                                                "--map",        "flat",
+                                                "--suit",       "medium",
+                                                "--gender",     "female",
+                                                "--agent",      "suit=light,gender=female,y=2500",
+                                                "--agent",      "suit=heavy,gender=female,y=-2500",
+                                                "--weapons",    "sword,none,none,none,none,none",
+                                                "--camera",     "front",
+                                                "--distance",   "9000",
+                                                "--size",       "1280x720",
+                                                "--at",         "100",
+                                                "--suit-model", "mesh",
+                                                "--mesh-armor", "off"};
+    auto const result = parseSceneArgs(args);
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result)) << std::get<std::string>(result);
+    SceneScript const& script = std::get<SceneScript>(result);
+    ASSERT_EQ(script.agents.size(), 3U);
+    for (SceneAgentSpec const& agent : script.agents) EXPECT_EQ(agent.gender, Gender::k_female);
+    EXPECT_EQ(script.agents[0].suit, unbound::suit::SuitType::k_medium);
+    EXPECT_EQ(script.agents[1].suit, unbound::suit::SuitType::k_light);
+    EXPECT_EQ(script.agents[2].suit, unbound::suit::SuitType::k_heavy);
+    EXPECT_EQ(script.camera, SceneCamera::k_front);
+    EXPECT_EQ(script.suit_model, unbound::render::SuitModel::k_mesh);
+    EXPECT_FALSE(script.mesh_armor);
 }
 
 }  // namespace
