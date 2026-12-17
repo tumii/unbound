@@ -814,7 +814,6 @@ def summary_svg(title, rows):
     return _svg(FRAME_W, FRAME_H, parts)
 
 
-# ISSUE 26-12-11-07 Lesson speed mark loses contrast over pale terrain
 def mark_svg(kind, label):
     r"""\brief A 320x80 speed mark as an SVG string with a transparent background (no
     background rect).
@@ -823,7 +822,9 @@ def mark_svg(kind, label):
     12 x 48 bar 8 px to its right (the step symbol). Then `label` in 40 px bold sans-serif,
     text-anchor end at x 300, 12 px after the symbol (the label's width by text_width, bold).
     Symbol and label are #ffffff in one group of opacity 0.85, the symbol spanning y 16-64 and
-    the label's baseline at y 54, both centred on y 40.
+    the label's baseline at y 54, both centred on y 40. The group also carries stroke #000000,
+    stroke-width 4, stroke-linejoin round and paint-order stroke: every shape and the label get
+    a 2 px dark rim outside their white fill.
     \pre kind in ("fast", "slow"); label passed load_lesson's mark check. Pure."""
     m = MARK
     right = m["label_end"] - text_width(label, m["label_px"], True) - m["gap"]
@@ -843,7 +844,8 @@ def mark_svg(kind, label):
     baseline = m["h"] / 2 + round(m["label_px"] * 0.7 / 2)
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {m["w"]} {m["h"]}" '
             f'width="{m["w"]}" height="{m["h"]}">'
-            f'<g fill="#ffffff" opacity="{m["opacity"]}">{symbol}'
+            f'<g fill="#ffffff" opacity="{m["opacity"]}" stroke="#000000" stroke-width="4" '
+            f'stroke-linejoin="round" paint-order="stroke">{symbol}'
             f'<text x="{m["label_end"]}" y="{baseline:g}" font-family="sans-serif" '
             f'font-size="{m["label_px"]}" font-weight="bold" text-anchor="end">'
             f'{escape(label)}</text></g></svg>\n')
