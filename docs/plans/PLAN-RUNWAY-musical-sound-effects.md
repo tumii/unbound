@@ -52,7 +52,7 @@ The series runs on branch `feature/musical-sound-effects`; it merges into `main`
 
 ## Pieces
 
-### MS-0 Cue board: `PLAN-cue-board.md` (ready, Pair low)
+### MS-0 Cue board: done on `feature/musical-sound-effects` (`tools/cue_board`)
 
 `bazel run //tools/cue_board -- --out DIR` renders every cue, the chaingun spin loops, chaingun bursts and listening sheets to WAV files with an index. The tool for the ear-picking rounds of MS-2 and MS-3, and for the developer's later tuning.
 
