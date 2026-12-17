@@ -10,12 +10,14 @@ LocalVoiceOutcome localVoiceOutcome(GameServer::VoiceAdmission const admission,
                                     std::uint64_t const speaker, VoiceCall const& call,
                                     std::vector<PlayerState> const& agents,
                                     std::vector<PlayerScore> const& scores,
+                                    std::vector<AgentIdentity> const& roster,
                                     std::int64_t const now_ns, std::int64_t const epoch_ns) {
     switch (admission.kind) {
         case GameServer::VoiceAdmissionKind::k_said: {
             VoiceDelivery const delivery{speaker, call};
-            return LocalVoiceOutcome{voiceChatLine(delivery), call,
-                                     voiceLineSound(delivery, agents, scores, now_ns, epoch_ns)};
+            return LocalVoiceOutcome{
+                voiceChatLine(delivery), call,
+                voiceLineSound(delivery, agents, scores, roster, now_ns, epoch_ns)};
         }
         case GameServer::VoiceAdmissionKind::k_rate_limited:
             return LocalVoiceOutcome{ChatLine{k_server_chat_agent_id, ChatScope::k_all,

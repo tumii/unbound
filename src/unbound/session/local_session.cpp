@@ -558,9 +558,10 @@ void runPhysicsThread(
             if (recording && admission.kind == GameServer::VoiceAdmissionKind::k_said) {
                 recorded_voice.push_back(VoiceDelivery{k_ego_agent_id, voice_request->call});
             }
-            LocalVoiceOutcome const outcome = localVoiceOutcome(
-                admission, k_ego_agent_id, voice_request->call, server.state().agents,
-                *session_view.current().stats, now_ns, sound_epoch_ns);
+            LocalVoiceOutcome const outcome =
+                localVoiceOutcome(admission, k_ego_agent_id, voice_request->call,
+                                  server.state().agents, *session_view.current().stats,
+                                  *session_view.current().roster, now_ns, sound_epoch_ns);
             if (outcome.chat_line) {
                 publishChatLine(*outcome.chat_line, now_ns, &chat_ring, &session_view,
                                 outcome.chat_call);

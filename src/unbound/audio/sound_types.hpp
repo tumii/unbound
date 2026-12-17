@@ -177,9 +177,10 @@ struct PcmClip {
 using VoiceSampleBank =
     std::array<std::optional<PcmClip>, static_cast<std::size_t>(VoiceLineId::k_count)>;
 
-/// \brief How many voice banks the mixer holds: one per faction a speaker is drawn as, numbered
-///   as render::factionIndex numbers the factions (0 MERC, 1 CORE, 2 DEEP).
-inline constexpr std::size_t k_voice_bank_count = 3;
+/// \brief How many voice banks the mixer holds: one per faction a speaker is drawn as and gender,
+///   numbered `factionIndex + 3 × gender` (`voiceBank`, session/voice_feed.hpp): 0 MERC, 1 CORE,
+///   2 DEEP male; 3 MERC, 4 CORE, 5 DEEP female.
+inline constexpr std::size_t k_voice_bank_count = 6;
 
 /// \brief Every voice bank's clips, indexed [bank][VoiceLineId]; an empty entry has none.
 using VoiceBanks = std::array<VoiceSampleBank, k_voice_bank_count>;

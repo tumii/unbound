@@ -10,11 +10,12 @@
 #include "src/unbound/render/faction_style.hpp"
 #include "src/unbound/session/sound_feed.hpp"
 #include "src/unbound/ui/voice_menu.hpp"
+#include "unbound/common/gender.hpp"
 #include "unbound/game/voice_rules.hpp"
 
 namespace unbound {
 
-static_assert(render::k_faction_count == k_voice_bank_count);
+static_assert(render::k_faction_count * k_gender_count == k_voice_bank_count);
 
 bool voiceDeliveryShown(VoiceDelivery const& delivery) {
     return voiceCallWellFormed(delivery.call);
@@ -43,7 +44,8 @@ std::uint8_t voiceSpeakerTeam(std::uint64_t const speaker, std::vector<PlayerSco
 }
 
 SoundEvent voiceLineSound(VoiceDelivery const& delivery, std::vector<PlayerState> const& agents,
-                          std::vector<PlayerScore> const& scores, std::int64_t now_ns,
+                          std::vector<PlayerScore> const& scores,
+                          std::vector<AgentIdentity> const& roster, std::int64_t now_ns,
                           std::int64_t epoch_ns) {
     SoundEvent event;
     event.kind = SoundKind::k_voice_line;
@@ -55,8 +57,9 @@ SoundEvent voiceLineSound(VoiceDelivery const& delivery, std::vector<PlayerState
     event.play_at_ns = now_ns;
     event.tape_epoch_ns = epoch_ns;
     event.reversed = false;
-    event.voice_bank = render::factionIndex(
-        render::factionOfTeam(voiceSpeakerTeam(delivery.speaker, scores, agents)));
+    event.voice_bank =
+        voiceBank(render::factionOfTeam(voiceSpeakerTeam(delivery.speaker, scores, agents)),
+                  agentGender(roster, delivery.speaker));
     auto const speaker = std::ranges::find_if(agents, [&delivery](PlayerState const& agent) {
         return agent.spawn.agent_id == delivery.speaker;
     });
@@ -71,8 +74,9 @@ SoundEvent voiceLineSound(VoiceDelivery const& delivery, std::vector<PlayerState
 std::vector<SoundEvent> playbackVoiceSounds(std::vector<replay::TimedMessage> const& messages,
                                             NanosecondI64 from, NanosecondI64 to,
                                             std::vector<PlayerState> const& agents,
-                                            std::vector<PlayerScore> const& scores, TapeState tape,
-                                            std::int64_t now_ns) {
+                                            std::vector<PlayerScore> const& scores,
+                                            std::vector<AgentIdentity> const& roster,
+                                            TapeState tape, std::int64_t now_ns) {
     std::vector<SoundEvent> out;
     std::int64_t const from_ns = from.numerical_value_in(ns);
     std::int64_t const to_ns = to.numerical_value_in(ns);
@@ -90,7 +94,7 @@ std::vector<SoundEvent> playbackVoiceSounds(std::vector<replay::TimedMessage> co
         if (!voiceDeliveryShown(delivery)) continue;
         std::int64_t const play_at =
             now_ns + std::llround(static_cast<double>(t - from_ns) / tape.rate);
-        out.push_back(voiceLineSound(delivery, agents, scores, play_at, tape.epoch_ns));
+        out.push_back(voiceLineSound(delivery, agents, scores, roster, play_at, tape.epoch_ns));
     }
     return out;
 }

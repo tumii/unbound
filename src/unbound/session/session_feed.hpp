@@ -182,10 +182,10 @@ class SpoolPublisher {
     ///      speed and p - k_max_cue_duration_ns at a negative one (so a reversed cue can start
     ///      before the tape reaches its event); then every event of `playbackVoiceSounds(the same
     ///      messages, previous position, p, world.agents, the view's stats after step 2 (empty
-    ///      when null), tape, now_ns)` is pushed, after them. Then every agent position of `world`
-    ///      is remembered (observeAgentPositions; the memory is cleared on `reset` and when
-    ///      `jumped`). Scene (always published to `scene_queue`): `collectSoundScene(world, tape,
-    ///      now_ns)` with its loops emptied while `clock.paused()`.
+    ///      when null), the view's roster, tape, now_ns)` is pushed, after them. Then every agent
+    ///      position of `world` is remembered (observeAgentPositions; the memory is cleared on
+    ///      `reset` and when `jumped`). Scene (always published to `scene_queue`):
+    ///      `collectSoundScene(world, tape, now_ns)` with its loops emptied while `clock.paused()`.
     ///   4. Trails: `resetRounds()` when `jumped`, the speed is negative, or the world tick is
     ///      earlier than the last one observed since the last reset; otherwise
     ///      `observeRounds(world)` (the world with its ghosts), then the queue's

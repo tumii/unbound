@@ -762,8 +762,8 @@ TEST(SoundMixerVoiceLineTest, ASpeakerApproachingTheListenerRaisesThePitch) {
 VoiceBanks threeBanks(float l0, float l1, float l2) {
     VoiceBanks banks;
     float const levels[] = {l0, l1, l2};
-    static_assert(k_voice_bank_count == 3);
-    for (std::size_t b = 0; b < k_voice_bank_count; ++b) {
+    static_assert(k_voice_bank_count >= 3);
+    for (std::size_t b = 0; b < 3; ++b) {
         banks[b][static_cast<std::size_t>(VoiceLineId::k_shazbot)] =
             constantClip(k_rate, 100 * k_ms, levels[b]);
     }
@@ -805,6 +805,18 @@ TEST(SoundMixerVoiceBankTest, ALineMissingFromItsBankDoesNotFallBackToAnother) {
     mixer.push(radioLineInBank(2));
     EXPECT_TRUE(mixer.oneShotVoices().empty());
     EXPECT_TRUE(allZero(mixer.renderChunk(k_t0, 50 * k_ms)));
+}
+
+TEST(SoundMixerVoiceBankTest, TheLastFemaleBankPlaysAndTheBankPastItIsSilent) {
+    static_assert(k_voice_bank_count == 6);
+    VoiceBanks banks;
+    banks[5][static_cast<std::size_t>(VoiceLineId::k_shazbot)] = constantClip(k_rate, 100 * k_ms);
+    SoundMixer five(k_rate, banks);
+    five.push(radioLineInBank(5));
+    EXPECT_FALSE(allZero(five.renderChunk(k_t0, 50 * k_ms)));
+    SoundMixer six(k_rate, banks);
+    six.push(radioLineInBank(6));
+    EXPECT_TRUE(allZero(six.renderChunk(k_t0, 50 * k_ms)));
 }
 
 TEST(SoundMixerVoiceBankTest, TheDefaultBankIsBankZero) {

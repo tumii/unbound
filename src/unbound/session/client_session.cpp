@@ -986,7 +986,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                                         delivery.call);
                         spool.liveSounds()->push(voiceLineSound(
                             delivery, client ? client->state().agents : std::vector<PlayerState>{},
-                            *session_view.current().stats, nowNs(), spool.live_epoch_ns));
+                            *session_view.current().stats, *session_view.current().roster, nowNs(),
+                            spool.live_epoch_ns));
                         break;
                     }
                     case MessageType::k_hit_confirm: {

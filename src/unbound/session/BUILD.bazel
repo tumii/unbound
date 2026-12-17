@@ -211,10 +211,13 @@ cc_library(
         "//src/unbound/replay:playback",
         "//src/unbound/ui:voice_menu",
         "//src/unbound/world:chat",
+        "//unbound/common:enum",
+        "//unbound/common:gender",
         "//unbound/common:units",
         "//unbound/game:voice_line",
         "//unbound/game:voice_rules",
         "//unbound/state:agent",
+        "//unbound/state:agent_identity",
     ],
 )
 
@@ -234,10 +237,12 @@ cc_test(
         "//src/unbound/testing:net_test_util",
         "//src/unbound/ui:voice_menu",
         "//src/unbound/world:chat",
+        "//unbound/common:gender",
         "//unbound/common:units",
         "//unbound/game:game_mode",
         "//unbound/game:voice_line",
         "//unbound/state:agent",
+        "//unbound/state:agent_identity",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -257,6 +262,7 @@ cc_library(
         "//src/unbound/world:chat",
         "//unbound/game:voice_line",
         "//unbound/state:agent",
+        "//unbound/state:agent_identity",
     ],
 )
 
@@ -265,6 +271,7 @@ cc_test(
     srcs = ["local_voice_test.cc"],
     deps = [
         ":local_voice",
+        ":voice_feed",
         "//src/unbound/audio:sound_types",
         "//src/unbound/render:api",
         "//src/unbound/render:faction_style",
@@ -272,8 +279,10 @@ cc_test(
         "//src/unbound/testing:net_test_util",
         "//src/unbound/ui:voice_menu",
         "//src/unbound/world:chat",
+        "//unbound/common:gender",
         "//unbound/game:voice_line",
         "//unbound/state:agent",
+        "//unbound/state:agent_identity",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

@@ -16,11 +16,12 @@
 #include "src/unbound/audio/sample_bank.hpp"
 #include "src/unbound/platform/paths.hpp"
 #include "src/unbound/render/faction_style.hpp"
+#include "unbound/common/gender.hpp"
 #include "unbound/game/voice_line.hpp"
 
 namespace unbound::app {
 
-static_assert(render::k_faction_count == k_voice_bank_count);
+static_assert(render::k_faction_count * k_gender_count == k_voice_bank_count);
 static_assert(k_standin_voice_packs[render::factionIndex(render::Faction::k_merc)] ==
               "standin_merc");
 static_assert(k_standin_voice_packs[render::factionIndex(render::Faction::k_core)] ==
@@ -137,6 +138,9 @@ std::array<std::string, k_voice_bank_count> voicePacksOf(GameConfig const& confi
     packs[render::factionIndex(render::Faction::k_merc)] = config.voice_pack_merc;
     packs[render::factionIndex(render::Faction::k_core)] = config.voice_pack_core;
     packs[render::factionIndex(render::Faction::k_deep)] = config.voice_pack_deep;
+    for (std::size_t b = render::k_faction_count; b < k_voice_bank_count; ++b) {
+        packs[b] = k_standin_voice_packs[b];
+    }
     return packs;
 }
 
