@@ -101,6 +101,7 @@ FrameScene buildFrameScene(FrameSceneInput const& input, ColorPalette const& pal
                             palette.viewer.team_id, input.ego_player, input.ego_effect};
     scene.ego_colors = renderAgentColorsOf(paletteAgent(palette, ego_identity));
     scene.ego_name = input.ego_name;
+    scene.ego_gender = input.ego_gender;
 
     scene.agents.reserve(input.bots.size());
     for (PlayerState const& other : input.bots) {
@@ -108,6 +109,7 @@ FrameScene buildFrameScene(FrameSceneInput const& input, ColorPalette const& pal
         agent.state = interpolate_agent(other);
         agent.presentation = presentationOf(input.presentation, other.spawn.agent_id);
         if (input.knowledge != nullptr) agent.info = infoFor(*input.knowledge, other);
+        agent.gender = agentGender(input.roster, other.spawn.agent_id);
         if (AgentIdentity const* tag = findRosterTag(input.roster, other.spawn.agent_id);
             tag != nullptr) {
             agent.colors = renderAgentColorsOf(paletteAgent(
