@@ -2161,3 +2161,31 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# Smoke: a joiner's voice call recorded by a server RecordingSession plays once from the saved file.
+cc_test(
+    name = "voice_recording_smoke_test",
+    srcs = ["voice_recording_smoke_test.cc"],
+    deps = [
+        ":session_feed",
+        ":session_view",
+        "//src/unbound/audio:sound_queue",
+        "//src/unbound/audio:sound_types",
+        "//src/unbound/net",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_stream",
+        "//src/unbound/replay:codec",
+        "//src/unbound/replay:format",
+        "//src/unbound/replay:playback",
+        "//src/unbound/replay:recording_session",
+        "//src/unbound/server:game_host",
+        "//src/unbound/testing:net_test_util",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/game:voice_line",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
