@@ -134,6 +134,7 @@ constexpr std::array k_cue_kinds = std::to_array<CueKind>({
     {SoundKind::k_kill, "kill"},
     {SoundKind::k_buckler_block, "buckler_block"},
     {SoundKind::k_hit_blocked, "hit_blocked"},
+    {SoundKind::k_flag_alarm, "flag_alarm"},
 });
 
 constexpr std::array k_bounce_weapons = std::to_array<WeaponType>({
