@@ -150,6 +150,7 @@ void SoundMixer::setScene(SoundScene const& scene) {
             ++voices_of_kind;
             if (loop.voice->releasing() || released_in_pass) ++releasing_of_kind;
             if (picked_keys.contains(key) || loop.voice->releasing()) continue;
+            // ISSUE 26-12-18-01 a waiting loop releases the flyby grace voice by the wrong gain
             double gain = spatialize(m_listener, loop.source.position).gain;
             if (isOwnLoop(loop.source, m_listener)) gain = 1.0;
             if (loop.source.kind == LoopKind::k_beam_hum) {
