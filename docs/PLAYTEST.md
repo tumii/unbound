@@ -2255,6 +2255,13 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Correct: after picking CORE, only CORE's zones show on the map; after picking DEEP, only DEEP's. On the team step, hovering CORE shows only CORE's zones and hovering DEEP only DEEP's. As SPECTATE, M shows every zone.
   - Wrong: the other team's zone visible, even dimmed, after a team pick.
   - Over-corrected: your own zone missing, or no zone at all on the team step without a hover.
+- P-FUNNEL-27 Role counts (`./play --host`, server preset CTF, `bots 0`, 1280x720 then 1920x1080; a second `./play --connect 127.0.0.1` and a third client; everyone joins CORE):
+  1. Host picks CORE. Correct: CAPPER (0/1), OFFENSE (0/1), DEFENSE (0/1), ON FLAG (0/1), each count red and bold (two lines per button, nothing clipped); AUTO/FLEX shows no count.
+  2. Host picks DEFENSE and spawns; the second client picks CORE. Correct: on the second client DEFENSE reads (1/2) in the normal colour, the other three (0/2) in red and bold.
+  3. The second client picks DEFENSE and spawns; the third client picks CORE. Correct: on the third client DEFENSE reads (2/3) in yellow, the other three (0/3) in red and bold.
+  4. While the third client still has not spawned, the host presses M, clicks SELECT TEAM, then CORE. Correct: the host's DEFENSE reads (1/2) in the normal colour. Its own row is not counted, and the unspawned third client is not in the team yet.
+  - Wrong: a count that includes the other team or the asking player; a count on AUTO/FLEX.
+  - Over-corrected: no counts when the role step is reopened after a role was picked.
 
 ## SHELL Frame shell (key routing, screens, cameras)
 
