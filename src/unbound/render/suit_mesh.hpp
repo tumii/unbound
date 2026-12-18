@@ -972,7 +972,32 @@ enum class SuitPackBuild : std::uint8_t {
 ///     - the base of every anatomy part is `anatomyBaseMeshes(suit, Gender::k_female, style)[i]`;
 ///     - armour is non-empty on exactly the parts where the male's is;
 ///     - the forearm tube is the male one (`forearmHull` is gender-independent);
-///     - the pelvis plate casts onto the female core pelvis and `femaleSeatOutsideMm(suit, ·)`.
+///     - the pelvis plate casts onto the female core pelvis and `femaleSeatOutsideMm(suit, ·)`;
+///     - the chest plate (in place of the 5-column chest clause), in the chest's bone frame, `c`
+///       the chest part's `a` minus the joint, `hx(y)` its half width at height `y` relative to
+///       `c`, `hy`, `ρ` its half height and rounding, `B = bustForm(suit)`, `x_b = B.center[0] -
+///       joint.right - c.x`, `y_r = B.center[2] - joint.up - c.y`: a single-layer plate of
+///       thickness `t`, normals `+z`, on a grid of 6 rows `y ∈ {top, (top + y_u) / 2, y_u, y_r,
+///       (y_r + bottom) / 2, bottom}` (`top = hy - ρ / 4`, `bottom = -hy + ρ`, `y_u = min(y_r +
+///       0.75 B.radii[2], (top + y_r) / 2)`) and 7 columns `x ∈ {-e, -o, -x_b, 0, x_b, o, e}` per
+///       row (`e = 0.9 hx(y)`, `o = (x_b + e) / 2`), each grid point at `d(x, y) + L` along `z`:
+///       `d` the front cast onto `smin(bodyPartOutsideMm(core chest, ·), eggFormOutsideMm(B, ·),
+///       bustBlendMm(suit))` (`c.z` on a miss), `L >= k_plate_seat_gap` one shared lift, the
+///       smallest with which every flat triangle of either triangulation of every grid cell stands
+///       at least `k_plate_seat_gap` in front of that surface at its 7 x 7 barycentric samples. So
+///       at row `y_r` the plate is deepest over each breast (`x = ±x_b`) and shallower at the
+///       midline (`x = 0`) by the cast surface's difference there. Then the male plate's closed
+///       wedge (`plateSkirt`) behind its rim. No front vertex of the chest base (`z > c.z`) lies in
+///       front of the plate (measured: the nearest under it 1.38 mm behind the plate's inner
+///       face, heavy);
+///     - the heavy's chest shell: one slab `2 k_chest_shell_layer` thick over grid rows 2…4 and
+///       columns 1…5, each point lifted `2 t + k_shell_gap` further along `+z`, standoffs `t +
+///       k_shell_gap` and `k_primary`; its side faces keep their own normals;
+///     - envelope: the male clause on the female solids, with the chest's solid the core chest
+///       smoothly joined with both breasts (`smin` by `bustBlendMm(suit)`), the pelvis' the male
+///       pelvis solid with `femaleSeatJoinOutsideMm` in place of the seat form, and the pelvis
+///       reach `mercArmourReachMm(suit, k_pelvis) + 3 mm` (measured +2.73 mm on the heavy);
+///     - clearance: the male clause, unchanged.
 ///   Deterministic.
 /// \pre `suit` valid; `gender` declared; every field of `style` a declared enumerator; `quality` a
 ///   declared enumerator; `pack` a declared enumerator.
