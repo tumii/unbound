@@ -13,6 +13,7 @@
 #include <cstdlib>
 #include <deque>
 #include <exception>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <optional>
@@ -1543,10 +1544,13 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         // snapshot, their jet bit from the prediction, which steps them on their carried controls.
         // The render world is not read past this point, so the sound scene takes it over.
         observeAgentPositions(render_world.agents, &kill_positions);
+        TickPoint const scene_tick = render_world.tick;
         SoundScene live_scene =
             collectSoundScene(withSnapshotLoopFields(std::move(render_world),
                                                      client->lastSnapshot(), joiner_link.local_id),
                               TapeState{1.0, spool.live_epoch_ns}, nowNs());
+        std::ranges::copy(beamHumLoops(*session_view.current().ended_rounds, scene_tick),
+                          std::back_inserter(live_scene.loops));
 
         // The tick's one atomic publish (see runPhysicsThread's identical tail comment): the live
         // view, or the rewind buffer's while spooled.

@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <exception>
 #include <functional>
+#include <iterator>
 #include <memory>
 #include <stdexcept>
 #include <unordered_map>
@@ -382,6 +383,8 @@ void SpoolPublisher::publish(replay::ReplayReader& reader, replay::PlaybackClock
     m_forward = forward;
     TapeState const tape{clock.paused() ? 0.0 : rate, *m_epoch_ns};
     SoundScene scene = collectSoundScene(world, tape, now_ns);
+    std::ranges::copy(beamHumLoops(*view->current().ended_rounds, world.tick),
+                      std::back_inserter(scene.loops));
     if (clock.paused()) scene.loops.clear();
     scene_queue->publish(std::move(scene));
     if (jumped) m_last_positions.clear();
