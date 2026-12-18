@@ -11,8 +11,10 @@
 #include "src/unbound/audio/sound_cues.hpp"
 #include "src/unbound/audio/spatial.hpp"
 #include "src/unbound/net/messages.hpp"
+#include "src/unbound/render/beam_timing.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/extension.hpp"
+#include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/common/weapon/shockwave.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
@@ -123,6 +125,25 @@ SoundScene collectSoundScene(WorldState const& world, TapeState tape, std::int64
                                           toSoundVelocity(agent.live.body.velocity)});
     }
     return scene;
+}
+
+std::vector<LoopSource> beamHumLoops(std::span<EndedRound const> rounds, TickPoint now) {
+    std::vector<LoopSource> loops;
+    for (EndedRound const& round : rounds) {
+        if (!isBeamProjectile(weapon::projectile(round.weapon))) continue;
+        double const level = beamFadeLevel(toNanos(now) - toNanos(round.spawn_tick));
+        if (level <= 0.0) continue;
+        LoopSource source;
+        source.source_id = round.id;
+        source.kind = LoopKind::k_beam_hum;
+        source.weapon = round.weapon;
+        source.owner = round.owner;
+        source.position = toSoundVec3(round.muzzle);
+        source.path_end = toSoundVec3(round.end_position);
+        source.level = level;
+        loops.push_back(source);
+    }
+    return loops;
 }
 
 WorldState withSnapshotLoopFields(WorldState world, WorldState const* snapshot,

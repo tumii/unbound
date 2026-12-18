@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <map>
 #include <optional>
+#include <span>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -23,6 +24,7 @@
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/match_event.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/ended_round.hpp"
 #include "unbound/state/events.hpp"
 #include "unbound/state/world.hpp"
 
@@ -65,6 +67,16 @@ inline constexpr double k_attach_work_reference_mm_s = 1'500.0;
 ///   body.position, body.velocity} in `agents`. No state is carried between calls. Pure.
 [[nodiscard]] SoundScene collectSoundScene(WorldState const& world, TapeState tape,
                                            std::int64_t stamp_ns);
+
+/// \brief The beam hum sources of `rounds` at world tick `now`.
+/// \detail One LoopSource per round whose weapon fires a beam (isBeamProjectile(
+///   weapon::projectile(round.weapon))) and whose age, toNanos(now) - toNanos(round.spawn_tick),
+///   has beamFadeLevel(age) > 0, in `rounds` order: kind k_beam_hum, source_id = round.id,
+///   owner = round.owner, weapon = round.weapon, position = round.muzzle, path_end =
+///   round.end_position (both mm), velocity zero, thrust_dir zero, level = beamFadeLevel(age).
+///   Every other round contributes nothing. Pure.
+[[nodiscard]] std::vector<LoopSource> beamHumLoops(std::span<EndedRound const> rounds,
+                                                   TickPoint now);
 
 /// \brief `world` with every remote agent's loop inputs from `snapshot`.
 /// \detail For each agent of `world` whose agent_id != local_agent and that `snapshot` holds
