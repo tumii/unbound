@@ -1481,6 +1481,7 @@ cc_library(
         "//src/unbound/world:map_data",
         "//src/unbound/world:spawn_surface",
         "//src/unbound/world:volume_sample",
+        "//unbound/game:game_mode",
     ],
 )
 
@@ -1497,6 +1498,7 @@ cc_test(
         "//src/unbound/world:overview_terrain_build",
         "//src/unbound/world:spawn_surface",
         "//unbound/common:units",
+        "//unbound/game:game_mode",
         "//unbound/structure:structure_primitive",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -3189,6 +3191,7 @@ cc_test(
         "//src/unbound/world:map_data",
         "//third_party/sdl3",
         "//unbound/common:color",
+        "//unbound/game:game_mode",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

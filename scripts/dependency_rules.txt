@@ -87,6 +87,8 @@ visibility -> state
 visibility -> game
 
 render:api -> game
+# spawnZoneShown names k_spectator_team (game_mode, a dependency-free leaf).
+render:spawn_zone_mesh -> game
 render:api -> state
 render:api -> overview
 render:api -> render:hud_layout

@@ -467,6 +467,8 @@ void drawBirdsEyeView(SDL_Renderer* renderer, BirdsEyeCamera const& camera,
 ///   the overview pixel under the zone becomes that pixel times the tint per channel) plus its
 ///   `spawnZoneOutlineColor(effect, serves)` outline drawn with the caller's draw blend mode.
 ///   Every fill is drawn before any outline, so no zone's fill tints another zone's outline.
+///   A fill for which `render3d::spawnZoneShown(team, viewer_team)` is false (team as below) is
+///   drawn neither as fill nor as outline.
 ///   `effect` is `opaqueSdlColor(paletteTeam(palette, team).effect)`: each of r, g, b is the
 ///   palette byte / 255, alpha 1 whatever the palette's alpha. `serves` is false for a zone
 ///   `viewer_team` may not use, which tints weaker and outlines darker.
