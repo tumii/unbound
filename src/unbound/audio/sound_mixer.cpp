@@ -36,10 +36,17 @@ bool flybyAllowed(LoopSource const& source, ListenerPose const& listener) {
 }
 
 /// \brief Whether `source` is the listener's own loop: `listener.agent_id` is set and equals
-///   `source.owner`, and the kind is not k_flyby.
+///   `source.owner`, and the kind is neither k_flyby nor k_beam_hum.
 bool isOwnLoop(LoopSource const& source, ListenerPose const& listener) {
-    return source.kind != LoopKind::k_flyby && listener.agent_id &&
-           *listener.agent_id == source.owner;
+    return source.kind != LoopKind::k_flyby && source.kind != LoopKind::k_beam_hum &&
+           listener.agent_id && *listener.agent_id == source.owner;
+}
+
+/// \brief The audible gain of the k_beam_hum `source` heard by `listener`: beamHumGain of the
+///   listener's distance to the beam segment times the source's level clamped to [0, 1].
+double beamHumAudibleGain(LoopSource const& source, ListenerPose const& listener) {
+    return beamHumGain(closestApproachMm(listener.position, source.position, source.path_end)) *
+           std::clamp(source.level, 0.0, 1.0);
 }
 
 }  // namespace
@@ -91,6 +98,8 @@ void SoundMixer::setScene(SoundScene const& scene) {
             SoundVec3 const ahead = extrapolatePosition(source.position, source.velocity,
                                                         scene.tape.rate, k_flyby_lookahead_ns);
             gain = flybyGain(closestApproachMm(m_listener.position, source.position, ahead));
+        } else if (source.kind == LoopKind::k_beam_hum) {
+            gain = beamHumAudibleGain(source, m_listener);
         } else if (isOwnLoop(source, m_listener)) {
             gain = 1.0;
         } else {
@@ -141,9 +150,11 @@ void SoundMixer::setScene(SoundScene const& scene) {
             ++voices_of_kind;
             if (loop.voice->releasing() || released_in_pass) ++releasing_of_kind;
             if (picked_keys.contains(key) || loop.voice->releasing()) continue;
-            double const gain = isOwnLoop(loop.source, m_listener)
-                                    ? 1.0
-                                    : spatialize(m_listener, loop.source.position).gain;
+            double gain = spatialize(m_listener, loop.source.position).gain;
+            if (isOwnLoop(loop.source, m_listener)) gain = 1.0;
+            if (loop.source.kind == LoopKind::k_beam_hum) {
+                gain = beamHumAudibleGain(loop.source, m_listener);
+            }
             if (quietest == nullptr || gain < quietest_gain) {
                 quietest = &loop;
                 quietest_gain = gain;
@@ -304,6 +315,16 @@ std::vector<float> SoundMixer::renderChunk(std::int64_t now_ns, int samples) {
             double const pan =
                 source.kind == LoopKind::k_jet ? ownJetPan(m_listener, source.thrust_dir) : 0.0;
             loop.voice->setPlacement(stereoGainFrom(Spatialization{1.0, pan}));
+            loop.voice->setPitchFactor(std::abs(speed));
+            loop.voice->render(&out, samples);
+            continue;
+        }
+        if (source.kind == LoopKind::k_beam_hum) {
+            Spatialization placement = spatialize(
+                m_listener,
+                closestPointOnSegment(m_listener.position, source.position, source.path_end));
+            placement.gain = beamHumAudibleGain(source, m_listener);
+            loop.voice->setPlacement(stereoGainFrom(placement));
             loop.voice->setPitchFactor(std::abs(speed));
             loop.voice->render(&out, samples);
             continue;

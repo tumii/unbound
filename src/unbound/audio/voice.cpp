@@ -48,6 +48,14 @@ constexpr double k_spin_gain = 0.143;
 constexpr double k_spin_detune = 1.03;
 constexpr double k_spin_silent = 1e-4;
 constexpr double k_flyby_gain = 0.2;
+constexpr double k_beam_hum_freq_hz = 164.81377845643496;
+constexpr double k_beam_hum_detune = 0.997;
+constexpr double k_beam_hum_second_share = 0.6;
+constexpr double k_beam_hum_vibrato_hz = 6.0;
+constexpr double k_beam_hum_vibrato_cents = 30.0;
+constexpr double k_beam_hum_cutoff_hz = 625.0;
+constexpr double k_beam_hum_q = 1.0;
+constexpr double k_beam_hum_gain = 0.0644;
 
 /// \brief The next sample of a deterministic LCG noise source in [-1, 1].
 double nextNoise(std::uint32_t* state) {
@@ -256,6 +264,18 @@ double LoopVoice::nextSample(double smooth) {
                        m_spin[i];
             }
             return sum;
+        }
+        case LoopKind::k_beam_hum: {
+            double const vibrato = std::exp2(k_beam_hum_vibrato_cents / 1200.0 *
+                                             std::sin(k_two_pi * k_beam_hum_vibrato_hz * m_time_s));
+            double const hz = k_beam_hum_freq_hz * vibrato * m_pitch;
+            m_phase = advance(m_phase, hz, m_sample_rate);
+            m_mod_phase = advance(m_mod_phase, hz * k_beam_hum_detune, m_sample_rate);
+            double const raw =
+                (m_phase / k_pi - 1.0) + k_beam_hum_second_share * (m_mod_phase / k_pi - 1.0);
+            return m_filter.process(FilterKind::k_lowpass, raw, k_beam_hum_cutoff_hz, k_beam_hum_q,
+                                    m_sample_rate) *
+                   k_beam_hum_gain;
         }
         case LoopKind::k_flyby:
             break;

@@ -128,7 +128,16 @@ struct ListenerPose {
 };
 
 /// \brief A continuous, looping voice driven by agent or round state, not one-shot events.
-enum class LoopKind : std::uint8_t { k_jet, k_attach, k_ski, k_overcharge, k_spin, k_flyby };
+/// \detail k_beam_hum: a beam's hum along the segment from `position` to `path_end`, at `level`.
+enum class LoopKind : std::uint8_t {
+    k_jet,
+    k_attach,
+    k_ski,
+    k_overcharge,
+    k_spin,
+    k_flyby,
+    k_beam_hum
+};
 
 /// \brief One continuous source that should sound now.
 /// \detail `source_id`: the agent id for agent loops, the projectile id for k_flyby. `owner`: the
@@ -149,6 +158,12 @@ struct LoopSource {
     SoundVec3 thrust_dir;
     double carve_work = 0.0;
     std::array<double, 2> spin_levels{0.0, 0.0};
+    /// The far end of the beam for k_beam_hum (`position` is its muzzle end), mm; zero for every
+    /// other kind.
+    SoundVec3 path_end;
+    /// The beam's fade in [0, 1] for k_beam_hum (1 while it holds, falling to 0 as it fades);
+    /// 1 for every other kind and ignored there.
+    double level = 1.0;
 };
 
 /// \brief One agent's body pose of a producer iteration: world mm, mm/s.

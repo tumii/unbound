@@ -67,6 +67,8 @@ std::size_t loopCap(LoopKind kind) {
             return 6;
         case LoopKind::k_flyby:
             return 8;
+        case LoopKind::k_beam_hum:
+            return 3;
     }
     return 0;
 }

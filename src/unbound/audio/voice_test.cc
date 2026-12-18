@@ -8,7 +8,9 @@
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "src/unbound/audio/sound_cues.hpp"
 #include "src/unbound/audio/spatial.hpp"
+#include "src/unbound/audio/synth.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 
 namespace unbound {
@@ -352,6 +354,88 @@ TEST(OneShotVoiceTest, StopFadeEndsWithinItsLength) {
     voice.stop(10.0);
     voice.stop(100.0);
     EXPECT_LE(samplesUntilFinished(&voice, 1.0, 48'000), 10 * k_ms + 1);
+}
+
+}  // namespace
+}  // namespace unbound
+
+namespace unbound {
+namespace {
+
+// ---- Beam hum loudness against the railgun shot ------------------------------------
+
+constexpr int k_hum_rate = 48'000;
+
+// 2nd-order RBJ high-pass at 100 Hz, Q 0.707 (direct form I); the cue loudness metric.
+std::vector<double> highPass100(std::vector<float> const& in) {
+    double const pi = std::acos(-1.0);
+    double const w0 = 2.0 * pi * 100.0 / k_hum_rate;
+    double const alpha = std::sin(w0) / (2.0 * 0.707);
+    double const cw = std::cos(w0);
+    double const a0 = 1.0 + alpha;
+    double const b0 = (1.0 + cw) / 2.0 / a0;
+    double const b1 = -(1.0 + cw) / a0;
+    double const b2 = b0;
+    double const a1 = -2.0 * cw / a0;
+    double const a2 = (1.0 - alpha) / a0;
+    std::vector<double> out(in.size());
+    double x1 = 0.0, x2 = 0.0, y1 = 0.0, y2 = 0.0;
+    for (std::size_t i = 0; i < in.size(); ++i) {
+        double const x = in[i];
+        double const y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+        x2 = x1;
+        x1 = x;
+        y2 = y1;
+        y1 = y;
+        out[i] = y;
+    }
+    return out;
+}
+
+// The loudest 50 ms RMS of the 100 Hz high-passed `pcm`, in dB, on a 1 ms hop.
+double loudestWindowDb(std::vector<float> pcm) {
+    std::size_t const window = k_hum_rate / 20;
+    if (pcm.size() < window) pcm.resize(window, 0.0F);
+    std::vector<double> const hp = highPass100(pcm);
+    std::vector<double> prefix(hp.size() + 1, 0.0);
+    for (std::size_t i = 0; i < hp.size(); ++i) prefix[i + 1] = prefix[i] + hp[i] * hp[i];
+    double best = 0.0;
+    for (std::size_t start = 0; start + window <= hp.size(); start += k_hum_rate / 1000) {
+        best = std::max(best, prefix[start + window] - prefix[start]);
+    }
+    return 10.0 * std::log10(std::max(best / static_cast<double>(window), 1e-30));
+}
+
+TEST(LoopVoiceBeamHumTest, SitsSixDbBelowTheLocalRailgunShot) {
+    LoopVoice voice(LoopKind::k_beam_hum, k_hum_rate, weapon::WeaponType::k_railgun);
+    voice.setPlacement(stereoGainFrom(Spatialization{1.0, 0.0}));
+    voice.setPitchFactor(1.0);
+    voice.attack();
+    int const frames = k_hum_rate * 3 / 2;
+    std::vector<float> out(2u * static_cast<std::size_t>(frames), 0.0F);
+    voice.render(&out, frames);
+    std::vector<float> left(static_cast<std::size_t>(frames));
+    for (std::size_t i = 0; i < left.size(); ++i) left[i] = out[2 * i];
+
+    SoundEvent const shot{.kind = SoundKind::k_fire,
+                          .origin = SoundOrigin::k_local,
+                          .weapon = weapon::WeaponType::k_railgun};
+    double const shot_db = loudestWindowDb(renderRecipe(cueRecipe(shot), k_hum_rate));
+    double const below = shot_db - loudestWindowDb(left);
+    EXPECT_GE(below, 5.5);
+    EXPECT_LE(below, 6.5);
+}
+
+TEST(LoopVoiceBeamHumTest, FinishesAfterRelease) {
+    LoopVoice voice(LoopKind::k_beam_hum, k_hum_rate, weapon::WeaponType::k_railgun);
+    voice.setPlacement(stereoGainFrom(Spatialization{1.0, 0.0}));
+    voice.attack();
+    std::vector<float> out(2u * 4'800u, 0.0F);
+    voice.render(&out, 4'800);
+    EXPECT_FALSE(voice.finished());
+    voice.release();
+    for (int chunk = 0; chunk < 40 && !voice.finished(); ++chunk) voice.render(&out, 4'800);
+    EXPECT_TRUE(voice.finished());
 }
 
 }  // namespace

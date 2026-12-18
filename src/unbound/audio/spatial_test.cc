@@ -435,3 +435,84 @@ TEST(OwnJetPanTest, NeverExceedsTheMaximum) {
 
 }  // namespace
 }  // namespace unbound
+
+namespace unbound {
+namespace {
+
+// ---- Beam hum gain ------------------------------------------------
+
+TEST(BeamHumGainTest, FullUpToTheFullDistanceInclusive) {
+    EXPECT_DOUBLE_EQ(beamHumGain(0.0), 1.0);
+    EXPECT_DOUBLE_EQ(beamHumGain(k_beam_hum_full_mm - 1.0), 1.0);
+    EXPECT_DOUBLE_EQ(beamHumGain(k_beam_hum_full_mm), 1.0);
+}
+
+TEST(BeamHumGainTest, NegativeDistanceCountsAsZero) { EXPECT_DOUBLE_EQ(beamHumGain(-1.0), 1.0); }
+
+TEST(BeamHumGainTest, FallsJustPastTheFullDistance) {
+    double const g = beamHumGain(k_beam_hum_full_mm + 1.0);
+    EXPECT_LT(g, 1.0);
+    EXPECT_GT(g, 0.99);
+}
+
+TEST(BeamHumGainTest, AudibleJustBelowCutoffSilentAtAndBeyond) {
+    double const g = beamHumGain(k_beam_hum_max_mm - 1.0);
+    EXPECT_GT(g, 0.0);
+    EXPECT_LT(g, 0.01);
+    EXPECT_EQ(beamHumGain(k_beam_hum_max_mm), 0.0);
+    EXPECT_EQ(beamHumGain(k_beam_hum_max_mm + 1.0), 0.0);
+    EXPECT_EQ(beamHumGain(10.0 * k_beam_hum_max_mm), 0.0);
+}
+
+TEST(BeamHumGainTest, LinearBetweenFullAndCutoff) {
+    double const mid = (k_beam_hum_full_mm + k_beam_hum_max_mm) / 2.0;
+    EXPECT_NEAR(beamHumGain(mid), 0.5, 1e-9);
+}
+
+TEST(BeamHumGainTest, NonIncreasingOverASweep) {
+    double previous = beamHumGain(-1'000.0);
+    for (double d = -1'000.0; d <= 2.0 * k_beam_hum_max_mm; d += 37.0) {
+        double const g = beamHumGain(d);
+        EXPECT_LE(g, previous) << d;
+        previous = g;
+    }
+}
+
+// ---- Closest point on a segment -------------------------------------
+
+void expectPointNear(SoundVec3 const& a, SoundVec3 const& b) {
+    EXPECT_NEAR(a.x, b.x, 1e-9);
+    EXPECT_NEAR(a.y, b.y, 1e-9);
+    EXPECT_NEAR(a.z, b.z, 1e-9);
+}
+
+TEST(ClosestPointOnSegmentTest, PointBesideTheMiddleProjectsToItsFoot) {
+    expectPointNear(closestPointOnSegment({4.0, 7.0, -2.0}, {0.0, 0.0, 0.0}, {10.0, 0.0, 0.0}),
+                    {4.0, 0.0, 0.0});
+}
+
+TEST(ClosestPointOnSegmentTest, PointsBeyondEitherEndClampToThatEnd) {
+    SoundVec3 const from{1.0, 2.0, 3.0};
+    SoundVec3 const to{11.0, 2.0, 3.0};
+    expectPointNear(closestPointOnSegment({-5.0, 9.0, 3.0}, from, to), from);
+    expectPointNear(closestPointOnSegment({20.0, -4.0, 0.0}, from, to), to);
+}
+
+TEST(ClosestPointOnSegmentTest, ZeroLengthSegmentGivesFrom) {
+    SoundVec3 const p{2.0, 2.0, 2.0};
+    expectPointNear(closestPointOnSegment({7.0, -3.0, 1.0}, p, p), p);
+}
+
+TEST(ClosestPointOnSegmentTest, DistanceToTheResultIsTheClosestApproach) {
+    SoundVec3 const from{-300.0, 120.0, 40.0};
+    SoundVec3 const to{800.0, -250.0, 90.0};
+    for (SoundVec3 const point : {SoundVec3{0.0, 0.0, 0.0}, SoundVec3{-900.0, 10.0, 5.0},
+                                  SoundVec3{2'000.0, 0.0, -50.0}, SoundVec3{250.0, 500.0, 300.0}}) {
+        SoundVec3 const q = closestPointOnSegment(point, from, to);
+        double const d = std::hypot(point.x - q.x, point.y - q.y, point.z - q.z);
+        EXPECT_NEAR(d, closestApproachMm(point, from, to), 1e-9);
+    }
+}
+
+}  // namespace
+}  // namespace unbound
