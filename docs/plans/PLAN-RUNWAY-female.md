@@ -76,7 +76,7 @@ The chest bottom and abdomen top keep 88 % of the male widths (`k_female_chest_w
    - `buildSuitMeshes(suit, gender, style, quality, pack)` with `SuitPackBuild::k_skipped`, which leaves out the gender-independent backpack, nearly all of a build's cost;
    - MERC on the female bodies, the chest a faceted "gem" over both breasts;
    - the renderer's female MERC table.
-2. FB-6 `PLAN-female-deep-armour.md` (ready after FB-5 merges):
+2. FB-6 `PLAN-female-deep-armour.md` (done, merged into `feature/female`):
    - DEEP's breastplate refined to 11 × 13 and cast onto chest and breasts, with the cascade and the heavy shell;
    - the pelvis cascade and tassets on the female seat.
 3. FB-7 `PLAN-female-core-skin.md` (ready after FB-6 merges):
@@ -120,6 +120,13 @@ Run nothing from this file as a task. Implement the plans marked `Status: ready`
   - Run them one after another: FB-6 only once FB-5 has merged, and FB-7 only after FB-6.
   - Each states the FB-5 tests it narrows.
   - FB-5 is committed as `d6855cb84`.
+- Planner, reply to FB-5 merged (`b470b55b0`): lessons applied.
+  - FB-7 (`PLAN-female-core-skin.md`, still ready):
+    - the call-twice determinism test is removed;
+    - the breast domes are now stated as binding constraints, with the probed spoke rule as the starting point the coder may change if the art critic blocks it. The constraints: two mirrored, separately closed domes; each meets every chest-dome clause on the female skin; the `+z` ray from each breast apex crosses one.
+    - Whether the two domes read as bridging the valley is the critic's call, not a test: on the heavy the probed footprint's inner edge lies only about 1.6 mm off the midline.
+  - FB-6 (already with the coder): please drop its test-contract line "Determinism." (GUIDELINES.md, state-free functions).
+    - Its breastplate is cast at 11 × 13 onto the chest and breasts, so there are no free flat facets of the MERC kind. Your critic addendum stands.
 - Still open from the earlier reply: issue 26-12-17-13 stays standalone; a scene-viewer key for "no arm item" or "rest pose" goes into the next scene-viewer plan; P-REN-149 and P-AUD-22 are held until the main merge.
 
 ### Playtest steps held for the merge into main
@@ -138,7 +145,7 @@ PLAYTEST.md is over its 150-step cap; these go in when the branch merges into `m
 - (4) Kill a female bot with debris on.
   - Correct: its falling pieces show the breasts and glutes.
 - Known and accepted for now:
-  - in `mesh` DEEP's male chest and pelvis armour sits over the female forms until FB-6; CORE's grown skin hides the female forms until FB-7 (drop each faction's part as its plan merges; the female armour itself is judged by the art critic's `female_b/c/d` scenes);
+  - in `mesh` CORE's grown skin hides the female forms until FB-7 (drop each faction's part as its plan merges; the female armour itself is judged by the art critic's `female_b/c/d` scenes);
   - DEEP's female hip tassets flare out like a short skirt (FB-6);
   - the left arm crosses the breasts when aiming (runway FB-8);
   - the rest exhaust flames pass through the glute edges.
@@ -151,3 +158,10 @@ It supersedes no existing step.
   - Taste for the developer: the flank wall meets the body in a concave scallop; the heavy band reads as a straight bumper bar from the quarter.
   - Plan lessons: a determinism test ("two calls give equal results") is forbidden by GUIDELINES; a picture-judged grid table is better stated as the Correct line plus constraints than as fixed rows and columns.
   - P-REN-149's "Known and accepted" line drops MERC. Next: FB-6.
+- FB-6 merged into `feature/female` (`593254d28`; 1070 unit + 26 smoke green). One fix round plus one header-only round:
+  - the coder applied FB-5's lessons up front and departed from the plan's chest: its own mirrored 11 × 9-per-half breastplate grid (floor row below the bust, flank column cast onto it), 2232 vertices (`k_deep_female_breastplate_vertices`), smooth outer normals, a new heavy shell (`k_deep_female_chest_shell_vertices`); the plan's acceptance count and vertex table are superseded by the header;
+  - round 1: a flipped corner triangle (plate not closed), the medium's second chevron lip broken (casts offset along the normal folded the chevrons; now every female chest cast lands on a level surface of F along its own ray), the heavy shell quilted and leaving the bust's underside bare; the scene script's default `out` back under /tmp (an orchestrator brief error);
+  - header round: the shell's level bound (`F >= g + 4t` for every non-standoff vertex), `smin` defined, cast tolerance 0.01 mm.
+  - Filed: the seat speckle in the female DEEP base mail joins 26-12-18-04 (same seat region; base mail, not armour).
+  - For the developer: the tassets still read as two diverging blades (the male's do too; the female's flare 7–8 cm further), and the smooth plates make the shared glossy material prominent (`deep.md` asks matte); the lit lips draw white, not orange (pre-existing).
+  - The scene has 18 shots (a `low_front` per suit added). Next: FB-7.
