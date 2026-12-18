@@ -450,6 +450,22 @@ double frameSeatOutsideMm(CastFrame const& frame, std::array<double, 3> const& p
                           : seatFormOutsideMm(suit, p[0], p[1], p[2]);
 }
 
+/// \brief How far body-frame point `p` (right, forward, up) lies outside `frame`'s cast surface:
+///   the parts' union; with `bust_of` smoothly joined with both breasts; then, with `seat_of`,
+///   united with the frame's seat (`frameSeatOutsideMm`).
+double frameOutsideMm(CastFrame const& frame, std::array<double, 3> const& p) {
+    double outside = std::numeric_limits<double>::infinity();
+    for (BodyPart const& part : frame.parts) {
+        outside = std::min(outside, bodyPartOutsideMm(part, p[0], p[1], p[2]));
+    }
+    if (frame.bust_of.has_value()) {
+        outside = smoothMin(outside, eggFormOutsideMm(bustForm(*frame.bust_of), p[0], p[1], p[2]),
+                            bustBlendMm(*frame.bust_of));
+    }
+    if (frame.seat_of.has_value()) outside = std::min(outside, frameSeatOutsideMm(frame, p));
+    return outside;
+}
+
 /// \brief One grid point of a torso plate: its inner point and the surface normal there, in the
 ///   bone frame.
 struct SeatedPoint {
@@ -469,17 +485,7 @@ std::optional<SeatedPoint> seat(CastFrame const& frame, P3 const& origin, P3 con
     std::array<double, 3> const from{origin.x + jr, origin.z + jf, origin.y + ju};
     std::array<double, 3> const along{direction.x, direction.z, direction.y};
     auto const with_forms = [&](std::array<double, 3> const& p) {
-        double outside = std::numeric_limits<double>::infinity();
-        for (BodyPart const& part : frame.parts) {
-            outside = std::min(outside, bodyPartOutsideMm(part, p[0], p[1], p[2]));
-        }
-        if (frame.bust_of.has_value()) {
-            outside =
-                smoothMin(outside, eggFormOutsideMm(bustForm(*frame.bust_of), p[0], p[1], p[2]),
-                          bustBlendMm(*frame.bust_of));
-        }
-        if (frame.seat_of.has_value()) outside = std::min(outside, frameSeatOutsideMm(frame, p));
-        return outside;
+        return frameOutsideMm(frame, p);
     };
     std::optional<SurfaceHit> const hit =
         frame.seat_of.has_value() || frame.bust_of.has_value()
@@ -1899,20 +1905,42 @@ constexpr std::array<double, 5> k_merc_lower_torso_columns{-0.85, -0.45, 0.0, 0.
 constexpr int k_merc_forearm_segments = 32;
 /// \brief The chest ridge row's height as a share of the chest's half height.
 constexpr double k_merc_chest_ridge_share = 0.1;
-/// \brief The female chest gem's grid: rows top to bottom, columns left to right.
-constexpr int k_merc_female_chest_rows = 6;
-constexpr int k_merc_female_chest_cols = 7;
-/// \brief How far above the breasts' centre the gem's upper bust row lies, as a share of the
-///   bust's upward semi-axis.
+/// \brief The female chest gem's grid on the wearer's right half: rows top to bottom, columns from
+///   the midline outward, and the grid point over the breast's apex.
+constexpr int k_merc_female_chest_rows = 5;
+constexpr int k_merc_female_chest_cols = 4;
+constexpr int k_merc_female_apex_row = 2;
+constexpr int k_merc_female_apex_col = 1;
+/// \brief How far above and below the breasts' centre the gem's upper and lower bust rows lie, as
+///   shares of the bust's upward and downward semi-axes.
 constexpr double k_merc_female_bust_upper_share = 0.75;
-/// \brief The steps per grid cell edge of the samples the gem's lift is fitted on.
+constexpr double k_merc_female_bust_lower_share = 0.55;
+/// \brief Where the gem's column between the breast's centre and its edge lies, as a share of
+///   that span.
+constexpr double k_merc_female_mid_column_share = 0.6;
+/// \brief How far in front of the bust's centre a flank vertex is cast from the side, as a share
+///   of the bust's forward semi-axis at the row.
+constexpr double k_merc_female_flank_forward_share = 0.3;
+/// \brief The floor row's outer column past the breast's centre, as a share of the bust's width
+///   semi-axis.
+constexpr double k_merc_female_bottom_span_share = 0.5;
+/// \brief The lowest the gem's floor row may lie above the chest box's bottom face, as a share of
+///   the box's rounding: low enough to pass under the bust, high enough for its casts to hit.
+constexpr double k_merc_female_floor_rounding_share = 0.2;
+/// \brief The gem's lift fit: sample steps per facet edge, the largest lift (mm) and the
+///   bisection's steps.
 constexpr int k_merc_female_lift_samples = 6;
-/// \brief The part of the gem's grid the heavy's chest shell covers: its first row and column and
-///   its row and column counts.
-constexpr int k_merc_female_shell_first_row = 2;
-constexpr int k_merc_female_shell_first_col = 1;
-constexpr int k_merc_female_shell_rows = 3;
-constexpr int k_merc_female_shell_cols = 5;
+constexpr double k_merc_female_lift_max_mm = 80.0;
+constexpr int k_merc_female_lift_steps = 16;
+/// \brief The heavy's female chest shell: its half width past the breast's centre as a share of
+///   the bust's width semi-axis, its half height as a share of the bust's upward semi-axis, how
+///   steeply its outer face falls back above and below the ridge and along the wings, and the
+///   lattice steps its depth is fitted on.
+constexpr double k_merc_female_shell_span_share = 0.6;
+constexpr double k_merc_female_shell_height_share = 0.5;
+constexpr double k_merc_female_shell_rise_slope = 0.25;
+constexpr double k_merc_female_shell_wing_slope = 0.3;
+constexpr int k_merc_female_shell_samples = 32;
 /// \brief The share of its column shares the pelvis plate keeps at its bottom row.
 constexpr double k_merc_pelvis_narrowing = 0.45;
 /// \brief The upper-arm tube's start as a share of the part's length.
@@ -2147,128 +2175,310 @@ EntityMeshData mercChestArmour(BodyPart const& part, FrameOffsetMm joint, double
     return mesh;
 }
 
-/// \brief One point of the female chest gem relative to the chest box's centre in `x` and `y`, its
-///   `z` the front cast's in the bone frame.
-struct GemPoint {
-    double x = 0.0;
-    double y = 0.0;
-    double z = 0.0;
+/// \brief One vertex of the female chest gem: the point of the body's surface it stands on and
+///   the unit direction it is lifted along, in the bone frame.
+struct GemVertex {
+    P3 surface;
+    P3 out;
 };
 
-/// \brief `a wa + b wb + c wc`, component by component.
-GemPoint gemBlend(GemPoint const& a, double wa, GemPoint const& b, double wb, GemPoint const& c,
-                  double wc) {
-    return GemPoint{.x = (a.x * wa) + (b.x * wb) + (c.x * wc),
-                    .y = (a.y * wa) + (b.y * wb) + (c.y * wc),
-                    .z = (a.z * wa) + (b.z * wb) + (c.z * wc)};
+/// \brief One flat facet, its corners counter-clockwise seen from outside.
+struct GemTriangle {
+    P3 a;
+    P3 b;
+    P3 c;
+};
+
+/// \brief `p` mirrored across the plane `x = mirror_x`.
+P3 mirroredAcross(P3 const& p, double mirror_x) { return P3{(2.0 * mirror_x) - p.x, p.y, p.z}; }
+
+/// \brief The facets of the gem's right half over its `k_merc_female_chest_rows` x
+///   `k_merc_female_chest_cols` grid `at(row, column)` (row 0 the top, column 0 the midline): two
+///   per cell, split along the diagonal that runs toward the apex grid point, so eight facets meet
+///   at the apex and every other facet's long edge points at it.
+template <typename At>
+std::vector<GemTriangle> gemHalfFacets(At at) {
+    std::vector<GemTriangle> facets;
+    for (int i = 0; i + 1 < k_merc_female_chest_rows; ++i) {
+        for (int j = 0; j + 1 < k_merc_female_chest_cols; ++j) {
+            P3 const top_left = at(i, j);
+            P3 const top_right = at(i, j + 1);
+            P3 const bottom_left = at(i + 1, j);
+            P3 const bottom_right = at(i + 1, j + 1);
+            bool const above = i < k_merc_female_apex_row;
+            bool const outward = j >= k_merc_female_apex_col;
+            if (above == outward) {
+                facets.push_back({top_left, bottom_left, top_right});
+                facets.push_back({bottom_left, bottom_right, top_right});
+            } else {
+                facets.push_back({top_left, bottom_left, bottom_right});
+                facets.push_back({top_left, bottom_right, top_right});
+            }
+        }
+    }
+    return facets;
 }
 
-/// \brief The chest's MERC armour on the female body of `suit`: a faceted gem over both breasts
-///   with a valley between them. `k_merc_female_chest_rows` x `k_merc_female_chest_cols` grid
-///   points, heights relative to the box centre `{top, (top + y_u) / 2, y_u, y_r, (y_r + bottom) /
-///   2, bottom}` (`top = hy - rounding / 4`, `bottom = -hy + rounding`, `y_r` the breasts' centre
-///   height, `y_u = min(y_r + k_merc_female_bust_upper_share B.radii[2], (top + y_r) / 2)`),
-///   columns `{-e, -o, -x_b, 0, x_b, o, e}` per row (`x_b` the right breast's centre, `e =
-///   k_merc_torso_span hx(y)`, `o = (x_b + e) / 2`); each point at the front cast onto the chest
-///   smoothly joined with both breasts (the box centre's depth on a miss) plus one shared lift
-///   along `+z`, normals `+z`, closed by `plateSkirt` back to the box centre. With `chest_shell`
-///   one slab `2 k_chest_shell_layer` thick over grid rows 2 to 4 and columns 1 to 5, lifted a
-///   further `2 t + k_shell_gap`, on `k_primary` standoffs `t + k_shell_gap` long.
-/// \detail The lift is the smallest value of at least `k_plate_seat_gap` with which the flat
-///   triangles of every grid cell, under either diagonal, stand `k_plate_seat_gap` in front of
-///   the cast surface at every sample `u, v` in steps of `1 / k_merc_female_lift_samples` across
-///   the cell, so no facet cuts into a breast whichever diagonal the plate builder takes.
+/// \brief The largest `z` of `facets` over `(x, y)`, each facet taken as a height field over its
+///   projection; nothing where no facet lies over the point.
+std::optional<double> facetHeightAt(std::span<GemTriangle const> facets, double x, double y) {
+    std::optional<double> height;
+    for (GemTriangle const& f : facets) {
+        double const d = ((f.b.y - f.c.y) * (f.a.x - f.c.x)) + ((f.c.x - f.b.x) * (f.a.y - f.c.y));
+        if (std::fabs(d) < 1e-9) continue;
+        double const wa = (((f.b.y - f.c.y) * (x - f.c.x)) + ((f.c.x - f.b.x) * (y - f.c.y))) / d;
+        double const wb = (((f.c.y - f.a.y) * (x - f.c.x)) + ((f.a.x - f.c.x) * (y - f.c.y))) / d;
+        double const wc = 1.0 - wa - wb;
+        if (wa < -1e-9 || wb < -1e-9 || wc < -1e-9) continue;
+        double const z = (wa * f.a.z) + (wb * f.b.z) + (wc * f.c.z);
+        height = height.has_value() ? std::max(*height, z) : z;
+    }
+    return height;
+}
+
+/// \brief The faces of the box of half sizes `half` about `center`, `k_primary`.
+void appendBoxFaces(std::vector<FacetedFace>& faces, P3 const& center, P3 const& half) {
+    auto const corner = [&](double sx, double sy, double sz) {
+        return toFloat3(center + P3{sx * half.x, sy * half.y, sz * half.z});
+    };
+    for (double const s : {-1.0, 1.0}) {
+        faces.push_back(FacetedFace{
+            .corners = {corner(s, -1, -1), corner(s, s, -s), corner(s, 1, 1), corner(s, -s, s)},
+            .tone = MeshTone::k_primary});
+        faces.push_back(FacetedFace{
+            .corners = {corner(-1, s, -1), corner(-s, s, s), corner(1, s, 1), corner(s, s, -s)},
+            .tone = MeshTone::k_primary});
+        faces.push_back(FacetedFace{
+            .corners = {corner(-1, -1, s), corner(s, -s, s), corner(1, 1, s), corner(-s, s, s)},
+            .tone = MeshTone::k_primary});
+    }
+}
+
+/// \brief The heavy's chest shell over the female gem `gem` (its front facets, both halves): a
+///   closed slab `2 k_chest_shell_layer` thick, one calm band across both breasts that bridges the
+///   valley. Its base outline spans `|x - mid_x| <= x_s`, `|y - ridge_y| <= a` (`x_s = x_b +
+///   k_merc_female_shell_span_share rx`, `a = k_merc_female_shell_height_share ru`); its outer
+///   face is inset by the slab's thickness on every side, so a chamfer as wide as the slab is
+///   thick runs round it and outlines it from the front. Outer face at depth `Z - s_y |y -
+///   ridge_y| - s_x max(|x - mid_x| - x_b, 0)`: flat between the two apexes, falling back along
+///   the wings and above and below the ridge; the base lies the slab's thickness behind. `Z` is
+///   the lowest that keeps the base `t + k_shell_gap` in front of the gem on a lattice of
+///   `k_merc_female_shell_samples` steps each way. Two `k_primary` standoffs join the gem's apexes
+///   to the base.
+EntityMeshData femaleChestShell(std::span<GemTriangle const> gem, double mid_x, double ridge_y,
+                                double x_b, double rx, double ru, std::array<P3, 2> const& apexes,
+                                double t) {
+    double const slab = 2.0 * mmD(k_chest_shell_layer);
+    double const gap = t + mmD(k_shell_gap);
+    double const x_s = x_b + (k_merc_female_shell_span_share * rx);
+    double const a = k_merc_female_shell_height_share * ru;
+    auto const fall = [&](double dx, double dy) {
+        return (k_merc_female_shell_rise_slope * std::fabs(dy)) +
+               (k_merc_female_shell_wing_slope * std::max(std::fabs(dx) - x_b, 0.0));
+    };
+    double peak = -std::numeric_limits<double>::infinity();
+    for (int m = 0; m <= k_merc_female_shell_samples; ++m) {
+        for (int n = 0; n <= k_merc_female_shell_samples; ++n) {
+            double const dx = x_s * (-1.0 + (2.0 * m / k_merc_female_shell_samples));
+            double const dy = a * (-1.0 + (2.0 * n / k_merc_female_shell_samples));
+            std::optional<double> const under = facetHeightAt(gem, mid_x + dx, ridge_y + dy);
+            if (under.has_value()) peak = std::max(peak, *under + gap + slab + fall(dx, dy));
+        }
+    }
+    for (P3 const& apex : apexes) {
+        peak = std::max(peak, apex.z + gap + slab + fall(apex.x - mid_x, apex.y - ridge_y));
+    }
+    std::array<double, 5> const base_x{-x_s, -x_b, 0.0, x_b, x_s};
+    std::array<double, 3> const base_y{a, 0.0, -a};
+    std::array<double, 5> const outer_x{-x_s + slab, -x_b, 0.0, x_b, x_s - slab};
+    std::array<double, 3> const outer_y{a - slab, 0.0, -a + slab};
+    auto const outer = [&](std::size_t r, std::size_t s) {
+        return toFloat3(
+            P3{mid_x + outer_x[s], ridge_y + outer_y[r], peak - fall(outer_x[s], outer_y[r])});
+    };
+    auto const base = [&](std::size_t r, std::size_t s) {
+        return toFloat3(
+            P3{mid_x + base_x[s], ridge_y + base_y[r], peak - slab - fall(base_x[s], base_y[r])});
+    };
+    std::vector<FacetedFace> faces;
+    auto const add = [&](std::array<float, 3> const& p, std::array<float, 3> const& q,
+                         std::array<float, 3> const& r, std::array<float, 3> const& s) {
+        faces.push_back(FacetedFace{.corners = {p, q, r, s}, .tone = MeshTone::k_primary});
+    };
+    for (std::size_t r = 0; r + 1 < base_y.size(); ++r) {
+        for (std::size_t s = 0; s + 1 < base_x.size(); ++s) {
+            add(outer(r, s), outer(r + 1, s), outer(r + 1, s + 1), outer(r, s + 1));
+            add(base(r, s), base(r, s + 1), base(r + 1, s + 1), base(r + 1, s));
+        }
+    }
+    std::size_t const last_row = base_y.size() - 1;
+    std::size_t const last_col = base_x.size() - 1;
+    for (std::size_t s = 0; s < last_col; ++s) {
+        add(outer(0, s), outer(0, s + 1), base(0, s + 1), base(0, s));
+        add(outer(last_row, s + 1), outer(last_row, s), base(last_row, s), base(last_row, s + 1));
+    }
+    for (std::size_t r = 0; r < last_row; ++r) {
+        add(outer(r + 1, last_col), base(r + 1, last_col), base(r, last_col), outer(r, last_col));
+        add(outer(r, 0), base(r, 0), base(r + 1, 0), outer(r + 1, 0));
+    }
+    double const post = k_shell_standoff_half_share * t;
+    for (P3 const& apex : apexes) {
+        double const from = apex.z - t;
+        double const to = peak - slab;
+        appendBoxFaces(faces, P3{apex.x, apex.y, (from + to) / 2.0},
+                       P3{post, post, (to - from) / 2.0});
+    }
+    return buildFacetedSolid(faces);
+}
+
+/// \brief The chest's MERC armour on the female body of `suit`: a closed faceted gem over both
+///   breasts with a valley between them, mirror-symmetric across the chest box's centre `x`.
+///   The right half is a grid of `k_merc_female_chest_rows` x `k_merc_female_chest_cols` vertices.
+///   Rows, heights relative to the box centre: `top = hy - rounding / 4`; `y_u = min(y_r +
+///   k_merc_female_bust_upper_share ru, (top + y_r) / 2)`; `y_r`, the breasts' centre height; `y_r
+///   - k_merc_female_bust_lower_share rd`; `floor = max(y_r - rd - blend / 4, -hy +
+///   k_merc_female_floor_rounding_share rounding)`, at or below the bust's lowest point. Columns:
+///   the midline, `x_b` (the breast's centre), `x_b + k_merc_female_mid_column_share (edge -
+///   x_b)` and `edge`, where `edge` is `k_merc_torso_span hx(y)` on the two rows above the bust,
+///   `x_b + k_merc_female_bottom_span_share rx` on the floor row and the bust's flank on the two
+///   bust rows. A vertex stands on the front cast onto the chest smoothly joined with both breasts
+///   (the box centre's depth on a miss), lifted along `+z`; a flank vertex stands on the cast
+///   from the side toward `-x` at depth `bust centre + k_merc_female_flank_forward_share ry w`
+///   (`w` the bust's width share at the row's height), lifted along the surface normal there.
+///   Every vertex is lifted by one shared `lift + t`. Facets as `gemHalfFacets`, mirrored for the
+///   left half. Behind its rim the gem is closed by walls back to the box centre's plane, each
+///   rim point's wall ending at most `k_merc_torso_span hx(y)` from the centre `x`, and a back
+///   face. With `chest_shell`, `femaleChestShell` follows.
+/// \detail `lift` is the smallest value of at least `k_plate_seat_gap`, found by bisection up to
+///   `k_merc_female_lift_max_mm`, with which every facet's samples (barycentric steps of `1 /
+///   k_merc_female_lift_samples`) lie at least `k_plate_seat_gap + t` outside the cast surface, so
+///   a plate of thickness `t` under the outer face clears the body by the seat gap.
 EntityMeshData mercFemaleChestArmour(BodyPart const& part, FrameOffsetMm joint, double t,
                                      MercArmour const& armour, suit::SuitType suit) {
     std::array<BodyPart, 1> const parts{part};
     CastFrame const frame{.parts = parts, .joint = joint, .bust_of = suit};
     TorsoBox const box = torsoBox(part, joint);
     double const seat_gap = mmD(k_plate_seat_gap);
-    double const top = box.half.y - (box.rounding / 4.0);
-    double const bottom = -box.half.y + box.rounding;
     EggForm const bust = bustForm(suit);
+    double const rx = bust.radii[0];
+    double const ry = bust.radii[1];
+    double const ru = bust.radii[2];
+    double const rd = bust.radius_down;
     double const x_b = bust.center[0] - mmD(joint.right) - box.center.x;
     double const y_r = bust.center[2] - mmD(joint.up) - box.center.y;
-    double const y_u =
-        std::min(y_r + (k_merc_female_bust_upper_share * bust.radii[2]), (top + y_r) / 2.0);
-    std::array<double, k_merc_female_chest_rows> const heights{top, (top + y_u) / 2.0,    y_u,
-                                                               y_r, (y_r + bottom) / 2.0, bottom};
-    auto const cast_z = [&](double x, double y) {
-        std::optional<SeatedPoint> const hit = frontSeat(frame, box, x, y, 0.0);
-        return hit.has_value() ? hit->point.z : box.center.z;
-    };
-    std::vector<GemPoint> grid;
-    for (double const y : heights) {
-        double const edge = k_merc_torso_span * halfWidthAt(box, y);
-        double const outer = (x_b + edge) / 2.0;
-        for (double const x : {-edge, -outer, -x_b, 0.0, x_b, outer, edge}) {
-            grid.push_back(GemPoint{.x = x, .y = y, .z = cast_z(x, y)});
+    double const bust_z = bust.center[1] - mmD(joint.forward);
+    double const top = box.half.y - (box.rounding / 4.0);
+    double const floor =
+        std::max(y_r - rd - (bustBlendMm(suit) / 4.0),
+                 -box.half.y + (k_merc_female_floor_rounding_share * box.rounding));
+    double const y_u = std::min(y_r + (k_merc_female_bust_upper_share * ru), (top + y_r) / 2.0);
+    double const y_l = y_r - (k_merc_female_bust_lower_share * rd);
+    std::array<double, k_merc_female_chest_rows> const heights{top, y_u, y_r, y_l, floor};
+    std::array<double, k_merc_female_chest_rows> const flank_share{
+        0.0, 0.0, 1.0,
+        std::sqrt(1.0 - (k_merc_female_bust_lower_share * k_merc_female_bust_lower_share)), 0.0};
+    std::vector<GemVertex> grid;
+    for (std::size_t i = 0; i < heights.size(); ++i) {
+        double const y = heights[i];
+        double const share = flank_share[i];
+        bool const flank = share > 0.0;
+        double const edge =
+            flank ? x_b + (rx * share)
+                  : (i + 1 == heights.size() ? x_b + (k_merc_female_bottom_span_share * rx)
+                                             : k_merc_torso_span * halfWidthAt(box, y));
+        for (double const x :
+             {0.0, x_b, x_b + (k_merc_female_mid_column_share * (edge - x_b)), edge}) {
+            bool const side = flank && x == edge;
+            double const depth = bust_z + (k_merc_female_flank_forward_share * ry * share);
+            std::optional<SeatedPoint> const hit =
+                side ? seat(frame, P3{box.center.x + k_cast_distance_mm, box.center.y + y, depth},
+                            P3{-1.0, 0.0, 0.0}, 0.0)
+                     : frontSeat(frame, box, x, y, 0.0);
+            P3 const fallback{box.center.x + x, box.center.y + y, side ? depth : box.center.z};
+            P3 const along = side ? P3{1.0, 0.0, 0.0} : P3{0.0, 0.0, 1.0};
+            grid.push_back(hit.has_value()
+                               ? GemVertex{.surface = hit->point, .out = side ? hit->normal : along}
+                               : GemVertex{.surface = fallback, .out = along});
         }
     }
-    auto const corner = [&](int i, int j) -> GemPoint const& {
-        return grid[static_cast<std::size_t>((i * k_merc_female_chest_cols) + j)];
+    auto const lifted = [&](double lift) {
+        return [&grid, lift, t](int i, int j) {
+            GemVertex const& vertex =
+                grid[static_cast<std::size_t>((i * k_merc_female_chest_cols) + j)];
+            return vertex.surface + (vertex.out * (lift + t));
+        };
     };
-    double lift = seat_gap;
-    for (int i = 0; i + 1 < k_merc_female_chest_rows; ++i) {
-        for (int j = 0; j + 1 < k_merc_female_chest_cols; ++j) {
-            GemPoint const& c00 = corner(i, j);
-            GemPoint const& c01 = corner(i, j + 1);
-            GemPoint const& c10 = corner(i + 1, j);
-            GemPoint const& c11 = corner(i + 1, j + 1);
+    std::array<double, 3> const joint_at{mmD(joint.right), mmD(joint.forward), mmD(joint.up)};
+    auto const clear = [&](double lift) {
+        for (GemTriangle const& f : gemHalfFacets(lifted(lift))) {
             for (int m = 0; m <= k_merc_female_lift_samples; ++m) {
-                for (int n = 0; n <= k_merc_female_lift_samples; ++n) {
+                for (int n = 0; m + n <= k_merc_female_lift_samples; ++n) {
                     double const u = static_cast<double>(m) / k_merc_female_lift_samples;
                     double const v = static_cast<double>(n) / k_merc_female_lift_samples;
-                    std::array<GemPoint, 2> const samples{
-                        u >= v ? gemBlend(c00, 1.0 - u, c01, u - v, c11, v)
-                               : gemBlend(c00, 1.0 - v, c10, v - u, c11, u),
-                        u + v <= 1.0 ? gemBlend(c00, 1.0 - u - v, c01, u, c10, v)
-                                     : gemBlend(c11, u + v - 1.0, c01, 1.0 - v, c10, 1.0 - u)};
-                    for (GemPoint const& sample : samples) {
-                        lift = std::max(lift, cast_z(sample.x, sample.y) + seat_gap - sample.z);
-                    }
+                    P3 const p = (f.a * (1.0 - u - v)) + (f.b * u) + (f.c * v);
+                    double const outside = frameOutsideMm(
+                        frame, {p.x + joint_at[0], p.z + joint_at[1], p.y + joint_at[2]});
+                    if (outside < seat_gap + t) return false;
                 }
             }
         }
-    }
-    auto const lifted = [&](int i, int j, double by) {
-        GemPoint const& point = corner(i, j);
-        return P3{box.center.x + point.x, box.center.y + point.y, point.z + by};
+        return true;
     };
-    P3 const forward{0.0, 0.0, 1.0};
-    std::vector<std::optional<SeatedPoint>> points;
-    for (int i = 0; i < k_merc_female_chest_rows; ++i) {
-        for (int j = 0; j < k_merc_female_chest_cols; ++j) {
-            points.push_back(SeatedPoint{.point = lifted(i, j, lift), .normal = forward});
+    double lift = seat_gap;
+    if (!clear(lift)) {
+        double low = seat_gap;
+        double high = k_merc_female_lift_max_mm;
+        for (int step = 0; step < k_merc_female_lift_steps; ++step) {
+            double const middle = (low + high) / 2.0;
+            (clear(middle) ? high : low) = middle;
         }
+        lift = high;
     }
-    EntityMeshData mesh = seatedPlate(points, k_merc_female_chest_rows, k_merc_female_chest_cols, t,
-                                      MeshTone::k_primary, std::nullopt);
-    appendMesh(mesh, plateSkirt(gridRim(points, k_merc_female_chest_rows, k_merc_female_chest_cols),
-                                forward, box.center));
+    auto const at = lifted(lift);
+    double const mid_x = box.center.x;
+    std::vector<GemTriangle> gem = gemHalfFacets(at);
+    std::size_t const half_count = gem.size();
+    for (std::size_t k = 0; k < half_count; ++k) {
+        gem.push_back({mirroredAcross(gem[k].a, mid_x), mirroredAcross(gem[k].c, mid_x),
+                       mirroredAcross(gem[k].b, mid_x)});
+    }
+    std::vector<P3> rim;
+    int const last_row = k_merc_female_chest_rows - 1;
+    int const last_col = k_merc_female_chest_cols - 1;
+    for (int j = 0; j < last_col; ++j) rim.push_back(at(last_row, j));
+    for (int i = last_row; i > 0; --i) rim.push_back(at(i, last_col));
+    for (int j = last_col; j > 0; --j) rim.push_back(at(0, j));
+    std::size_t const right_count = rim.size();
+    rim.push_back(at(0, 0));
+    for (std::size_t k = right_count; k > 1; --k) {
+        rim.push_back(mirroredAcross(rim[k - 1], mid_x));
+    }
+    auto const root = [&](P3 const& p) {
+        double const y = std::clamp(p.y - box.center.y, -box.half.y, box.half.y);
+        double const reach = k_merc_torso_span * halfWidthAt(box, y);
+        return P3{mid_x + std::clamp(p.x - mid_x, -reach, reach), p.y, box.center.z};
+    };
+    P3 middle{};
+    for (P3 const& p : rim) middle = middle + (root(p) * (1.0 / static_cast<double>(rim.size())));
+    std::vector<FacetedFace> faces;
+    auto const add = [&](P3 const& a, P3 const& b, P3 const& c) {
+        faces.push_back(FacetedFace{.corners = {toFloat3(a), toFloat3(b), toFloat3(c)},
+                                    .tone = MeshTone::k_primary});
+    };
+    for (GemTriangle const& f : gem) add(f.a, f.b, f.c);
+    for (std::size_t k = 0; k < rim.size(); ++k) {
+        P3 const& p = rim[k];
+        P3 const& q = rim[(k + 1) % rim.size()];
+        add(p, root(p), root(q));
+        add(p, root(q), q);
+        add(middle, root(q), root(p));
+    }
+    EntityMeshData mesh = buildFacetedSolid(faces);
     if (!armour.chest_shell) return mesh;
-    double const shell_lift = t + mmD(k_shell_gap) + t;
-    ShellPlateShape shape{
-        .rows = k_merc_female_shell_rows,
-        .cols = k_merc_female_shell_cols,
-        .thickness = static_cast<float>(2.0 * mmD(k_chest_shell_layer)),
-        .layer_gap = 0.0f,
-        .inset = k_shell_outer_inset,
-        .standoff = static_cast<float>(shell_lift - t),
-        .standoff_half = static_cast<float>(k_shell_standoff_half_share * t),
-        .tone = MeshTone::k_primary,
-        .standoff_tone = MeshTone::k_primary,
-        .double_layer = false,
-    };
-    for (int i = 0; i < k_merc_female_shell_rows; ++i) {
-        for (int j = 0; j < k_merc_female_shell_cols; ++j) {
-            shape.inner.push_back(
-                toFloat3(lifted(i + k_merc_female_shell_first_row,
-                                j + k_merc_female_shell_first_col, lift + shell_lift)));
-            shape.normal.push_back(toFloat3(forward));
-        }
-    }
-    appendMesh(mesh, buildShellPlate(shape));
+    std::array<P3, 2> const apexes{
+        at(k_merc_female_apex_row, k_merc_female_apex_col),
+        mirroredAcross(at(k_merc_female_apex_row, k_merc_female_apex_col), mid_x)};
+    appendMesh(mesh, femaleChestShell(gem, mid_x, box.center.y + y_r, x_b, rx, ru, apexes, t));
     return mesh;
 }
 
