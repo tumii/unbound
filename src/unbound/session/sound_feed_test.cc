@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <map>
 #include <optional>
+#include <span>
 #include <unordered_set>
 #include <vector>
 
@@ -20,10 +21,15 @@
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/render/beam_timing.hpp"
+#include "src/unbound/render/session_types.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
+#include "unbound/game/game_mode.hpp"
+#include "unbound/game/match_event.hpp"
+#include "unbound/state/ended_round.hpp"
 
 // The pure event/world -> sound mapping of every session path.
 namespace unbound {
@@ -700,19 +706,105 @@ TEST(BounceSoundEventsTest, OnePerBounceWithTheGivenOrigin) {
     EXPECT_TRUE(bounceSoundEvents({}, SoundOrigin::k_local, k_now, k_epoch).empty());
 }
 
+// ---- agentTeam ---------------------------------------------------------------------------
+
+PlayerScore scoreRow(std::uint64_t id, std::uint8_t team) {
+    PlayerScore score;
+    score.agent_id = id;
+    score.team_id = team;
+    return score;
+}
+
+PlayerState bodyOnTeam(std::uint64_t id, std::uint8_t team) {
+    PlayerState p = agentWith(id, WeaponType::k_none);
+    p.spawn.team_id = team;
+    return p;
+}
+
+TEST(AgentTeamTest, TheScoreRowsTeamWins) {
+    EXPECT_EQ(agentTeam(5, {scoreRow(2, 1), scoreRow(5, 2)}, {}), 2);
+    EXPECT_EQ(agentTeam(5, {scoreRow(5, 1)}, {bodyOnTeam(5, 2)}), 1);
+}
+
+TEST(AgentTeamTest, WithoutARowTheBodysTeam) {
+    EXPECT_EQ(agentTeam(5, {scoreRow(2, 1)}, {bodyOnTeam(3, 1), bodyOnTeam(5, 2)}), 2);
+}
+
+TEST(AgentTeamTest, NeitherRowNorBodyIsZero) {
+    EXPECT_EQ(agentTeam(5, {scoreRow(2, 1)}, {bodyOnTeam(3, 2)}), 0);
+    EXPECT_EQ(agentTeam(5, {}, {}), 0);
+}
+
+TEST(AgentTeamTest, TheFirstMatchingRowOrBodyCounts) {
+    EXPECT_EQ(agentTeam(5, {scoreRow(5, 1), scoreRow(5, 2)}, {}), 1);
+    EXPECT_EQ(agentTeam(5, {}, {bodyOnTeam(5, 2), bodyOnTeam(5, 1)}), 2);
+}
+
 // ---- flagCueFor -------------------------------------------------------------------------
 
 TEST(FlagCueForTest, FlagKindsMapToTheirCues) {
-    EXPECT_EQ(flagCueFor({.kind = MatchEventKind::k_flag_taken}), SoundKind::k_flag_grab);
-    EXPECT_EQ(flagCueFor({.kind = MatchEventKind::k_flag_dropped, .detail = 0}),
+    EXPECT_EQ(flagCueFor({.kind = MatchEventKind::k_flag_taken}, 0), SoundKind::k_flag_grab);
+    EXPECT_EQ(flagCueFor({.kind = MatchEventKind::k_flag_dropped, .detail = 0}, 0),
               SoundKind::k_flag_drop);
-    EXPECT_EQ(flagCueFor({.kind = MatchEventKind::k_flag_dropped, .detail = 1}),
+    EXPECT_EQ(flagCueFor({.kind = MatchEventKind::k_flag_dropped, .detail = 1}, 0),
               SoundKind::k_flag_drop);
-    EXPECT_EQ(flagCueFor({.kind = MatchEventKind::k_flag_captured}), SoundKind::k_flag_capture);
+    EXPECT_EQ(flagCueFor({.kind = MatchEventKind::k_flag_captured}, 0), SoundKind::k_flag_capture);
     for (MatchEventKind const other :
          {MatchEventKind::k_round_start, MatchEventKind::k_flag_returned, MatchEventKind::k_kill,
           MatchEventKind::k_overtime}) {
-        EXPECT_EQ(flagCueFor({.kind = other}), std::nullopt) << static_cast<int>(other);
+        EXPECT_EQ(flagCueFor({.kind = other}, 0), std::nullopt) << static_cast<int>(other);
+    }
+}
+
+MatchEventData takenFromStand(std::uint8_t flag_team, std::uint8_t detail = 0) {
+    return MatchEventData{
+        .kind = MatchEventKind::k_flag_taken, .winner_team = flag_team, .detail = detail};
+}
+
+TEST(FlagCueForTest, OwnFlagTakenFromItsStandIsTheAlarmForEveryNumberedTeam) {
+    for (std::uint8_t team = 1; team <= k_max_teams; ++team) {
+        EXPECT_EQ(flagCueFor(takenFromStand(team), team), SoundKind::k_flag_alarm)
+            << static_cast<int>(team);
+    }
+}
+
+TEST(FlagCueForTest, AnotherTeamsFlagTakenIsTheGrab) {
+    for (std::uint8_t team = 1; team <= k_max_teams; ++team) {
+        std::uint8_t const other = team == k_max_teams ? 1 : static_cast<std::uint8_t>(team + 1);
+        EXPECT_EQ(flagCueFor(takenFromStand(team), other), SoundKind::k_flag_grab)
+            << static_cast<int>(team);
+    }
+}
+
+TEST(FlagCueForTest, MercSpectatorAndOutOfRangeTeamsNeverHearTheAlarm) {
+    EXPECT_EQ(flagCueFor(takenFromStand(0), 0), SoundKind::k_flag_grab);
+    EXPECT_EQ(flagCueFor(takenFromStand(k_spectator_team), k_spectator_team),
+              SoundKind::k_flag_grab);
+    auto const above = static_cast<std::uint8_t>(k_max_teams + 1);
+    EXPECT_EQ(flagCueFor(takenFromStand(above), above), SoundKind::k_flag_grab);
+}
+
+TEST(FlagCueForTest, OwnFlagTakenOffTheStandIsTheGrab) {
+    for (std::uint8_t const detail : {1, 2}) {
+        EXPECT_EQ(flagCueFor(takenFromStand(1, detail), 1), SoundKind::k_flag_grab)
+            << static_cast<int>(detail);
+    }
+}
+
+TEST(FlagCueForTest, DropAndCaptureIgnoreTheListenersTeam) {
+    for (std::uint8_t const listener : {1, 2}) {
+        EXPECT_EQ(flagCueFor({.kind = MatchEventKind::k_flag_dropped, .winner_team = 1}, listener),
+                  SoundKind::k_flag_drop);
+        EXPECT_EQ(flagCueFor({.kind = MatchEventKind::k_flag_captured, .winner_team = 1}, listener),
+                  SoundKind::k_flag_capture);
+    }
+}
+
+TEST(FlagCueForTest, NonFlagCueKindsAreSilentForTheFlagsTeam) {
+    for (MatchEventKind const other :
+         {MatchEventKind::k_flag_returned, MatchEventKind::k_kill, MatchEventKind::k_round_start}) {
+        EXPECT_EQ(flagCueFor({.kind = other, .winner_team = 1}, 1), std::nullopt)
+            << static_cast<int>(other);
     }
 }
 
@@ -747,7 +839,7 @@ TEST(PlaybackSoundEventsTest, ForwardPlaysEventsInTheHalfOpenWindowAtTheirTapeTi
     };
     TapeState const tape{.rate = 0.5, .epoch_ns = 31};
     std::vector<SoundEvent> const out =
-        playbackSoundEvents(messages, 1 * k_s * ns, 2 * k_s * ns, 7, agents, {}, tape, k_now);
+        playbackSoundEvents(messages, 1 * k_s * ns, 2 * k_s * ns, 7, agents, {}, {}, tape, k_now);
     ASSERT_EQ(out.size(), 5U);
     for (SoundEvent const& e : out) EXPECT_EQ(e.tape_epoch_ns, 31);
 
@@ -776,6 +868,23 @@ TEST(PlaybackSoundEventsTest, ForwardPlaysEventsInTheHalfOpenWindowAtTheirTapeTi
     EXPECT_EQ(out[4].play_at_ns, k_now + 2 * k_s);
 }
 
+TEST(PlaybackSoundEventsTest, TheViewersOwnFlagTakenFromItsStandIsTheAlarm) {
+    std::vector<replay::TimedMessage> const messages{replay::TimedMessage{
+        .time = 1'500 * k_ms_ns * ns, .datagram = encodeMatchEvent(takenFromStand(2))}};
+    auto cues = [&](std::optional<std::uint64_t> viewer, std::vector<PlayerScore> const& scores) {
+        std::vector<SoundKind> kinds;
+        for (SoundEvent const& e :
+             playbackSoundEvents(messages, 1 * k_s * ns, 2 * k_s * ns, viewer, {}, scores, {},
+                                 TapeState{.rate = 1.0}, k_now)) {
+            kinds.push_back(e.kind);
+        }
+        return kinds;
+    };
+    EXPECT_EQ(cues(7, {scoreRow(7, 2)}), std::vector<SoundKind>{SoundKind::k_flag_alarm});
+    EXPECT_EQ(cues(7, {scoreRow(7, 1)}), std::vector<SoundKind>{SoundKind::k_flag_grab});
+    EXPECT_EQ(cues(std::nullopt, {scoreRow(7, 2)}), std::vector<SoundKind>{SoundKind::k_flag_grab});
+}
+
 TEST(PlaybackSoundEventsTest, AnUndecodableDatagramIsSkipped) {
     std::vector<std::byte> broken = encodeGameEvents({netEvent(NetEventKind::k_fire, 1, 8)});
     broken.resize(broken.size() - 3);
@@ -783,8 +892,8 @@ TEST(PlaybackSoundEventsTest, AnUndecodableDatagramIsSkipped) {
         replay::TimedMessage{.time = 1'200 * k_ms_ns * ns, .datagram = broken},
         gameEventsAt(1'300 * k_ms_ns, {netEvent(NetEventKind::k_fire, 2, 8)}),
     };
-    std::vector<SoundEvent> const out =
-        playbackSoundEvents(messages, 1 * k_s * ns, 2 * k_s * ns, std::nullopt, {}, {}, {}, k_now);
+    std::vector<SoundEvent> const out = playbackSoundEvents(messages, 1 * k_s * ns, 2 * k_s * ns,
+                                                            std::nullopt, {}, {}, {}, {}, k_now);
     ASSERT_EQ(out.size(), 1U);
     EXPECT_EQ(out[0].origin, SoundOrigin::k_remote);
 }
@@ -792,10 +901,10 @@ TEST(PlaybackSoundEventsTest, AnUndecodableDatagramIsSkipped) {
 TEST(PlaybackSoundEventsTest, PausedOrStillTapeIsEmpty) {
     std::vector<replay::TimedMessage> const messages{
         gameEventsAt(1'500 * k_ms_ns, {netEvent(NetEventKind::k_fire, 2, 8)})};
-    EXPECT_TRUE(playbackSoundEvents(messages, 1 * k_s * ns, 2 * k_s * ns, std::nullopt, {}, {},
+    EXPECT_TRUE(playbackSoundEvents(messages, 1 * k_s * ns, 2 * k_s * ns, std::nullopt, {}, {}, {},
                                     TapeState{.rate = 0.0}, k_now)
                     .empty());
-    EXPECT_TRUE(playbackSoundEvents(messages, 1 * k_s * ns, 1 * k_s * ns, std::nullopt, {}, {},
+    EXPECT_TRUE(playbackSoundEvents(messages, 1 * k_s * ns, 1 * k_s * ns, std::nullopt, {}, {}, {},
                                     TapeState{.rate = 1.0}, k_now)
                     .empty());
 }
@@ -805,7 +914,7 @@ TEST(PlaybackSoundEventsTest, ReverseLeadsEachCueByItsReversedLength) {
         netEvent(NetEventKind::k_explosion, 1, 8, WeaponType::k_grenade_impact_explosive);
     std::vector<SoundEvent> const probe =
         playbackSoundEvents({gameEventsAt(1 * k_s, {blast})}, 0 * ns, 1 * k_s * ns, std::nullopt,
-                            {}, {}, TapeState{.rate = 1.0}, k_now);
+                            {}, {}, {}, TapeState{.rate = 1.0}, k_now);
     ASSERT_EQ(probe.size(), 1U);
     double const rate = -1.0;
     std::int64_t const lead = reverseLeadNs(cueDurationNs(probe[0]), rate);
@@ -816,7 +925,7 @@ TEST(PlaybackSoundEventsTest, ReverseLeadsEachCueByItsReversedLength) {
     TapeState const tape{.rate = rate, .epoch_ns = 9};
     auto at = [&](std::int64_t t_ns) {
         return playbackSoundEvents({gameEventsAt(t_ns, {blast})}, from * ns, to * ns, std::nullopt,
-                                   {}, {}, tape, k_now);
+                                   {}, {}, {}, tape, k_now);
     };
     std::vector<SoundEvent> const at_to = at(to - lead);
     ASSERT_EQ(at_to.size(), 1U);
@@ -1369,7 +1478,7 @@ TEST(PlaybackSoundEventsTest, SwingsTakeTheirOriginFromTheViewer) {
         netEvent(NetEventKind::k_melee_swing, 2, 8, WeaponType::k_none)};
     std::vector<replay::TimedMessage> const messages{gameEventsAt(1'500 * k_ms_ns, swings)};
     std::vector<SoundEvent> const out = playbackSoundEvents(
-        messages, 1 * k_s * ns, 2 * k_s * ns, 7, agents, {}, TapeState{.rate = 1.0}, k_now);
+        messages, 1 * k_s * ns, 2 * k_s * ns, 7, agents, {}, {}, TapeState{.rate = 1.0}, k_now);
     ASSERT_EQ(out.size(), 2U);
     SoundOrigin const origins[] = {SoundOrigin::k_local, SoundOrigin::k_remote};
     for (std::size_t i = 0; i < 2; ++i) {
@@ -1388,7 +1497,7 @@ TEST(PlaybackSoundEventsTest, AKillMatchEventPlaysItsKillCuesForTheViewer) {
     std::map<std::uint64_t, SoundVec3> const positions{{8, at}};
     std::vector<replay::TimedMessage> const messages{killAt(1'500 * k_ms_ns, 8, 7)};
     std::vector<SoundEvent> const out = playbackSoundEvents(
-        messages, 1 * k_s * ns, 2 * k_s * ns, 7, {}, positions, TapeState{.rate = 1.0}, k_now);
+        messages, 1 * k_s * ns, 2 * k_s * ns, 7, {}, {}, positions, TapeState{.rate = 1.0}, k_now);
     std::vector<SoundEvent> const expected =
         killSoundEvents(killOf(8, 7), 7, positions, k_now + 500 * k_ms_ns, 0);
     ASSERT_EQ(out.size(), expected.size());
@@ -1412,10 +1521,11 @@ TEST(PlaybackSoundEventsTest, EveryEventIsReversedAtANegativeRateOnly) {
         matchEventAt(1'600 * k_ms_ns, MatchEventKind::k_flag_captured),
         killAt(1'700 * k_ms_ns, 8, 7),
     };
-    std::vector<SoundEvent> const forward = playbackSoundEvents(
-        messages, 1 * k_s * ns, 10 * k_s * ns, 7, agents, positions, TapeState{.rate = 1.0}, k_now);
+    std::vector<SoundEvent> const forward =
+        playbackSoundEvents(messages, 1 * k_s * ns, 10 * k_s * ns, 7, agents, {}, positions,
+                            TapeState{.rate = 1.0}, k_now);
     std::vector<SoundEvent> const backward =
-        playbackSoundEvents(messages, 10 * k_s * ns, 1 * k_s * ns, 7, agents, positions,
+        playbackSoundEvents(messages, 10 * k_s * ns, 1 * k_s * ns, 7, agents, {}, positions,
                             TapeState{.rate = -1.0}, k_now);
     ASSERT_EQ(forward.size(), 6U);
     ASSERT_EQ(backward.size(), 6U);
@@ -1554,6 +1664,107 @@ TEST(OwnJetPanSmokeTest, TheLocalAgentJettingLeftIsHeardRightOfCentreThroughout)
                             (static_cast<double>(expected.right) * expected.right);
         EXPECT_NEAR(left / right, want, 1e-3) << "chunk " << c;
     }
+}
+
+// ---- beamHumLoops ------------------------------------------------------------------
+
+constexpr std::int64_t k_fired_ns = 2'000'000'000;
+
+EndedRound endedRound(std::uint64_t id, WeaponType weapon, std::int64_t spawn_ns) {
+    EndedRound r;
+    r.id = id;
+    r.weapon = weapon;
+    r.muzzle = pointMm(1000 + static_cast<std::int64_t>(id), -2000, 3000);
+    r.end_position = pointMm(-4000, 5000 + static_cast<std::int64_t>(id), 600);
+    r.spawn_tick = tickFromNanos(spawn_ns);
+    r.end_tick = tickFromNanos(spawn_ns + 50 * k_ms_ns);
+    r.owner = 40 + id;
+    r.owner_team = 2;
+    return r;
+}
+
+std::vector<LoopSource> humsAtAge(EndedRound const& r, std::int64_t age_ns) {
+    return beamHumLoops(std::span<EndedRound const>(&r, 1),
+                        tickFromNanos(toNanos(r.spawn_tick) + age_ns));
+}
+
+TEST(BeamHumLoopsTest, NoRoundsGiveNoSources) {
+    EXPECT_TRUE(beamHumLoops(std::span<EndedRound const>{}, tickFromNanos(k_now)).empty());
+}
+
+TEST(BeamHumLoopsTest, ARailRoundMapsEveryFieldOfItsHum) {
+    EndedRound const r = endedRound(7, WeaponType::k_railgun, k_fired_ns);
+    std::vector<LoopSource> const loops = humsAtAge(r, 0);
+    ASSERT_EQ(loops.size(), 1U);
+    LoopSource const& l = loops[0];
+    EXPECT_EQ(l.kind, LoopKind::k_beam_hum);
+    EXPECT_EQ(l.source_id, r.id);
+    EXPECT_EQ(l.owner, r.owner);
+    EXPECT_EQ(l.weapon, WeaponType::k_railgun);
+    expectVecEq(l.position, toSoundVec3(r.muzzle));
+    expectVecEq(l.position, SoundVec3{1007.0, -2000.0, 3000.0});
+    expectVecEq(l.path_end, toSoundVec3(r.end_position));
+    expectVecEq(l.path_end, SoundVec3{-4000.0, 5007.0, 600.0});
+    expectVecEq(l.velocity, k_zero);
+    expectVecEq(l.thrust_dir, k_zero);
+    EXPECT_DOUBLE_EQ(l.level, 1.0);
+}
+
+TEST(BeamHumLoopsTest, TheLevelFollowsTheBeamFadeWhileItShows) {
+    EndedRound const r = endedRound(7, WeaponType::k_railgun, k_fired_ns);
+    for (std::int64_t const age :
+         {std::int64_t{0}, k_beam_hold_ns, k_beam_hold_ns + k_beam_fade_ns / 2}) {
+        std::vector<LoopSource> const loops = humsAtAge(r, age);
+        ASSERT_EQ(loops.size(), 1U) << age;
+        EXPECT_DOUBLE_EQ(loops[0].level, beamFadeLevel(age)) << age;
+        EXPECT_EQ(loops[0].source_id, r.id) << age;
+        expectVecEq(loops[0].position, toSoundVec3(r.muzzle));
+        expectVecEq(loops[0].path_end, toSoundVec3(r.end_position));
+    }
+    EXPECT_DOUBLE_EQ(humsAtAge(r, k_beam_hold_ns)[0].level, 1.0);
+    EXPECT_NEAR(humsAtAge(r, k_beam_hold_ns + k_beam_fade_ns / 2)[0].level, 0.5, 1e-9);
+}
+
+TEST(BeamHumLoopsTest, AFadedBeamHumsNoMore) {
+    EndedRound const r = endedRound(7, WeaponType::k_railgun, k_fired_ns);
+    EXPECT_TRUE(humsAtAge(r, k_beam_hold_ns + k_beam_fade_ns).empty());
+    EXPECT_TRUE(humsAtAge(r, k_beam_hold_ns + 3 * k_beam_fade_ns).empty());
+}
+
+TEST(BeamHumLoopsTest, ARoundSpawnedAfterNowHumsAtFullLevel) {
+    EndedRound const r = endedRound(7, WeaponType::k_railgun, k_fired_ns);
+    std::vector<LoopSource> const loops = humsAtAge(r, -50 * k_ms_ns);
+    ASSERT_EQ(loops.size(), 1U);
+    EXPECT_DOUBLE_EQ(loops[0].level, 1.0);
+}
+
+TEST(BeamHumLoopsTest, ANonBeamRoundHumsNever) {
+    for (WeaponType const weapon :
+         {WeaponType::k_disc_launcher_m, WeaponType::k_disc_launcher_s, WeaponType::k_chaingun_m}) {
+        EndedRound const r = endedRound(7, weapon, k_fired_ns);
+        EXPECT_TRUE(humsAtAge(r, 0).empty()) << static_cast<int>(weapon);
+    }
+}
+
+TEST(BeamHumLoopsTest, TwoRailRoundsGiveTwoSourcesInInputOrder) {
+    std::vector<EndedRound> const rounds = {endedRound(9, WeaponType::k_railgun, k_fired_ns),
+                                            endedRound(3, WeaponType::k_railgun, k_fired_ns)};
+    std::vector<LoopSource> const loops = beamHumLoops(rounds, tickFromNanos(k_fired_ns));
+    ASSERT_EQ(loops.size(), 2U);
+    EXPECT_EQ(loops[0].source_id, 9U);
+    EXPECT_EQ(loops[1].source_id, 3U);
+    expectVecEq(loops[0].position, toSoundVec3(rounds[0].muzzle));
+    expectVecEq(loops[1].position, toSoundVec3(rounds[1].muzzle));
+}
+
+TEST(BeamHumLoopsTest, OnlyTheShowingRailRoundsOfAMixedListHum) {
+    std::vector<EndedRound> const rounds = {
+        endedRound(1, WeaponType::k_disc_launcher_m, k_fired_ns),
+        endedRound(2, WeaponType::k_railgun, k_fired_ns - k_beam_hold_ns - k_beam_fade_ns),
+        endedRound(3, WeaponType::k_railgun, k_fired_ns)};
+    std::vector<LoopSource> const loops = beamHumLoops(rounds, tickFromNanos(k_fired_ns));
+    ASSERT_EQ(loops.size(), 1U);
+    EXPECT_EQ(loops[0].source_id, 3U);
 }
 
 }  // namespace

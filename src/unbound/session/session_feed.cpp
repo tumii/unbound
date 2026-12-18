@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <exception>
 #include <functional>
+#include <iterator>
 #include <memory>
 #include <stdexcept>
 #include <unordered_map>
@@ -381,7 +382,13 @@ void SpoolPublisher::publish(replay::ReplayReader& reader, replay::PlaybackClock
     if (!m_epoch_ns || jumped || (m_forward && *m_forward != forward)) m_epoch_ns = now_ns;
     m_forward = forward;
     TapeState const tape{clock.paused() ? 0.0 : rate, *m_epoch_ns};
+    bool const resets_rounds = jumped || clock.percent() < 0 ||
+                               (m_last_observed_tick && world.tick < *m_last_observed_tick);
     SoundScene scene = collectSoundScene(world, tape, now_ns);
+    if (!resets_rounds) {
+        std::ranges::copy(beamHumLoops(*view->current().ended_rounds, world.tick),
+                          std::back_inserter(scene.loops));
+    }
     if (clock.paused()) scene.loops.clear();
     scene_queue->publish(std::move(scene));
     if (jumped) m_last_positions.clear();
@@ -389,14 +396,14 @@ void SpoolPublisher::publish(replay::ReplayReader& reader, replay::PlaybackClock
         NanosecondI64 const query_to = forward ? position : position - k_max_cue_duration_ns * ns;
         std::vector<replay::TimedMessage> const messages =
             reader.oneShotsBetween(*m_previous_position, query_to);
-        for (SoundEvent const& event :
-             playbackSoundEvents(messages, *m_previous_position, position, viewer, world.agents,
-                                 m_last_positions, tape, now_ns)) {
-            sound_queue->push(event);
-        }
         std::shared_ptr<std::vector<PlayerScore> const> const stats = view->current().stats;
         std::vector<PlayerScore> const no_scores;
         std::vector<PlayerScore> const& scores = stats ? *stats : no_scores;
+        for (SoundEvent const& event :
+             playbackSoundEvents(messages, *m_previous_position, position, viewer, world.agents,
+                                 scores, m_last_positions, tape, now_ns)) {
+            sound_queue->push(event);
+        }
         for (SoundEvent const& event : playbackVoiceSounds(messages, *m_previous_position, position,
                                                            world.agents, scores, tape, now_ns)) {
             sound_queue->push(event);
@@ -404,8 +411,7 @@ void SpoolPublisher::publish(replay::ReplayReader& reader, replay::PlaybackClock
     }
     observeAgentPositions(world.agents, &m_last_positions);
 
-    bool const tick_went_back = m_last_observed_tick && world.tick < *m_last_observed_tick;
-    if (jumped || clock.percent() < 0 || tick_went_back) {
+    if (resets_rounds) {
         view->resetRounds();
         m_last_observed_tick.reset();
     } else {

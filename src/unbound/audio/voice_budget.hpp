@@ -61,7 +61,7 @@ struct Admission {
                                      OneShotCandidate const& incoming);
 
 /// \brief The most simultaneous voices of `kind`: jet 6, attach 4, ski 6, overcharge 4, spin 6,
-///   fly-by 8.
+///   fly-by 8, beam hum 3.
 [[nodiscard]] std::size_t loopCap(LoopKind kind);
 
 /// \brief One loop source competing for a voice.

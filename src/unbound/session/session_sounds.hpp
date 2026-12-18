@@ -17,6 +17,7 @@
 #include "src/unbound/audio/sound_queue.hpp"
 #include "src/unbound/audio/sound_types.hpp"
 #include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/render/session_types.hpp"
 #include "src/unbound/session/mine_sound_edges.hpp"
 #include "src/unbound/session/session_view.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -147,13 +148,15 @@ void pushMineSoundCues(std::vector<MineSoundCueOut> const& cues, SoundOrigin ori
 
 /// \brief The authoritative paths' feedback and announcer cues of one tick, pushed to `queue`:
 ///   the hit duo (authoritativeHitSounds), the ego's hurt/crash cue (damageTakenBy with the ego's
-///   shield + armor after the tick, 0 when it was pruned) and, per match event, its flagCueFor cue
-///   and its killSoundEvents (local agent k_ego_agent_id, victims placed from `last_positions`),
-///   all at `now_ns` under `epoch_ns`. Then `world`'s agent positions are observed into
-///   `last_positions`, so a victim pruned on a later tick is still placed.
+///   shield + armor after the tick, 0 when it was pruned) and, per match event, its
+///   flagCueFor(event, agentTeam(k_ego_agent_id, scores, world.agents)) cue and its killSoundEvents
+///   (local agent k_ego_agent_id, victims placed from `last_positions`), all at `now_ns` under
+///   `epoch_ns`. Then `world`'s agent positions are observed into `last_positions`, so a victim
+///   pruned on a later tick is still placed.
 /// \pre last_positions and queue are non-null.
 void pushAuthoritativeFeedback(WorldStepEvents const& events, WorldState const& world,
-                               std::vector<MatchEventData> const& match_events, std::int64_t now_ns,
+                               std::vector<MatchEventData> const& match_events,
+                               std::vector<PlayerScore> const& scores, std::int64_t now_ns,
                                std::int64_t epoch_ns,
                                std::map<std::uint64_t, SoundVec3>* last_positions,
                                SoundQueue* queue);

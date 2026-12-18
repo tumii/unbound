@@ -8,6 +8,7 @@
 #include <deque>
 #include <optional>
 
+#include "src/unbound/render/beam_timing.hpp"
 #include "src/unbound/render/shield_blink.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/color_palette.hpp"
@@ -127,12 +128,8 @@ inline constexpr std::int64_t k_explosion_visual_lifetime_ns = 350'000'000;  // 
 // rounds get a short one, slow heavy projectiles a long one -- so both render
 // paths must read THIS table, never a re-hardcoded duration.
 
-// A beam trail (isBeamTrailProjectile) holds full bright long enough to always be sighted on a
-// joined client (its readability IS the whole "who shot from where" signal), then fades out quickly
-// rather than the general streak's immediate linear fade. Numbers are draft (1.3s full, fade over
-// the next 200ms).
-inline constexpr std::int64_t k_beam_hold_ns = 1'300'000'000;  // 1.3s full bright
-inline constexpr std::int64_t k_beam_fade_ns = 200'000'000;    // 200ms fade to 0
+// A beam trail (isBeamTrailProjectile) holds full bright, then fades out quickly rather than the
+// general streak's immediate linear fade, by the shared timing of beam_timing.hpp.
 
 /// \brief The fade window (ns) for a projectile of `kind`'s trail streak; see the section comment
 ///   above for the shared trail-rendering model. `k_rail_slug` (a beam trail,

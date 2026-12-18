@@ -146,7 +146,8 @@ bool isLocalConfirmedHit(DamageEvent const& event, std::uint64_t local_agent_id)
 }
 
 void pushAuthoritativeFeedback(WorldStepEvents const& events, WorldState const& world,
-                               std::vector<MatchEventData> const& match_events, std::int64_t now_ns,
+                               std::vector<MatchEventData> const& match_events,
+                               std::vector<PlayerScore> const& scores, std::int64_t now_ns,
                                std::int64_t epoch_ns,
                                std::map<std::uint64_t, SoundVec3>* last_positions,
                                SoundQueue* queue) {
@@ -163,8 +164,9 @@ void pushAuthoritativeFeedback(WorldStepEvents const& events, WorldState const& 
             damageTakenBy(events, k_ego_agent_id, pool_after)) {
         queue->push(hurtSoundEvent(*taken, now_ns, epoch_ns));
     }
+    std::uint8_t const listener_team = agentTeam(k_ego_agent_id, scores, world.agents);
     for (MatchEventData const& match_event : match_events) {
-        if (std::optional<SoundKind> const cue = flagCueFor(match_event)) {
+        if (std::optional<SoundKind> const cue = flagCueFor(match_event, listener_team)) {
             queue->push(SoundEvent{.kind = *cue, .play_at_ns = now_ns, .tape_epoch_ns = epoch_ns});
         }
         for (SoundEvent const& event :

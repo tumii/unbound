@@ -664,6 +664,8 @@ session -> platform
 session -> profile
 session -> rules
 session -> render:api
+# the beam hum fades with the drawn beam.
+session -> render:beam_timing
 # voice_feed voices a speaker from the bank of the faction their suit is drawn as.
 session -> render:faction_style
 # session builds the replay timeline's highlight markers (render data leaf) from replay highlights.
@@ -878,6 +880,8 @@ render:entity_visual_tuning -> render:faction_style
 # :shield_blink is the shared blink half period, a leaf without deps.
 render:overcharge_visual -> render:shield_blink
 render:visuals -> render:shield_blink
+# visuals draws the beam by the timing the beam hum shares.
+render:visuals -> render:beam_timing
 
 # Death debris: a vanished suit's parts as loose pieces against the static map. :debris reads
 # state and kinematics only, never physics (check_structural_deps.sh assertion 11).
@@ -1289,3 +1293,7 @@ render:structure_outline -> render:detail_level
 render:structure_renderer -> render:detail_level
 render:structure_renderer -> render:structure_outline
 render:structure_renderer -> render:structure_outline_surface_frag
+
+# tools/cue_board: dev tool that renders every cue to WAV files for listening.
+tools/cue_board -> app
+tools/cue_board -> audio

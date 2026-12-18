@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -18,10 +19,6 @@ namespace {
 
 using weapon::WeaponType;
 
-constexpr double k_size_sa = 1.19;
-constexpr double k_size_m = 0.84;
-constexpr double k_size_l = 0.71;
-constexpr double k_remote_freq_scale = 0.8;
 constexpr double k_remote_gain_scale = 0.7;
 constexpr double k_chaingun_cue_share = 0.6;
 constexpr double k_chaingun_cue_margin_ms = 0.01;
@@ -79,24 +76,163 @@ void scaleFrequencies(SynthRecipe* recipe, double factor) {
     recipe->nominal_hz *= factor;
 }
 
-/// \brief The size factor of a sized family member (s 1, m 0.84, l 0.71).
-double sizeOf(WeaponType small, WeaponType w) {
-    auto const step = static_cast<int>(w) - static_cast<int>(small);
-    if (step == 1) return k_size_m;
-    if (step == 2) return k_size_l;
-    return 1.0;
-}
-
-/// \brief Applies the size law of the sized family starting at `small` to `recipe`.
-SynthRecipe sized(SynthRecipe recipe, WeaponType small, WeaponType w) {
-    scaleFrequencies(&recipe, sizeOf(small, w));
-    return recipe;
-}
-
 /// \brief Whether `w` is `small` or one of the two next sizes of its sized family.
 bool inFamily(WeaponType small, WeaponType w) {
     auto const step = static_cast<int>(w) - static_cast<int>(small);
     return step >= 0 && step <= 2;
+}
+
+// The H-E-A-D scale: each family's small size plays A, medium E and large H (fourths down), the
+// side-arm size D (a fourth up). Equal temperament: a fourth is 2^(5/12).
+constexpr double k_fourth = 1.3348398541700344;
+constexpr double k_note_a2 = 110.0;
+constexpr double k_note_a3 = 220.0;
+constexpr double k_note_a4 = 440.0;
+constexpr double k_gain_kick = 0.315;
+constexpr double k_gain_disc = 0.135;
+constexpr double k_gain_shuriken = 0.328;
+constexpr double k_gain_impaler = 0.074;
+constexpr double k_gain_imploder = 0.046;
+constexpr double k_gain_grenade_bass = 0.142;
+constexpr double k_gain_thumper = 0.19;
+constexpr double k_gain_big_tom = 0.212;
+constexpr double k_gain_deep_bass = 0.419;
+
+/// \brief The note of `w` in the sized family starting at `small`, whose small size plays
+///   `small_hz`: a fourth lower per size step.
+double familyNote(WeaponType small, WeaponType w, double small_hz) {
+    auto const step = static_cast<int>(w) - static_cast<int>(small);
+    if (step == 1) return small_hz / k_fourth;
+    if (step == 2) return small_hz / (k_fourth * k_fourth);
+    return small_hz;
+}
+
+SynthLayer pluckLayer(double hz, double damping, double decay_ms, double gain) {
+    SynthLayer layer = tone(Waveform::k_pluck, hz, hz, 0.0, decay_ms, gain, 0.5);
+    layer.pluck_damping = damping;
+    return layer;
+}
+
+SynthLayer glidingLowpass(SynthLayer layer, double from_hz, double to_hz, double sweep_ms,
+                          double q) {
+    layer.filter = FilterKind::k_lowpass;
+    layer.filter_hz = from_hz;
+    layer.filter_end_hz = to_hz;
+    layer.filter_sweep_ms = sweep_ms;
+    layer.filter_q = q;
+    return layer;
+}
+
+SynthLayer driven(SynthLayer layer, double drive) {
+    layer.drive = drive;
+    return layer;
+}
+
+/// \brief The chaingun's kick drum at `note`, 0.6 x its cooldown long at most.
+SynthRecipe chaingunKick(WeaponType w, double note) {
+    double const cooldown_ms =
+        static_cast<double>(weapon::describe(w).cooldown.numerical_value_in(ns)) / 1e6;
+    double const total_ms = k_chaingun_cue_share * cooldown_ms - k_chaingun_cue_margin_ms;
+    return SynthRecipe{{tone(Waveform::k_sine, 3.0 * note, note, 25.0, total_ms - 0.5, 1.0, 0.5),
+                        noise(FilterKind::k_lowpass, 3000.0, 3000.0, 0.0,
+                              std::min(4.0, total_ms - 0.3), 0.35, 0.707, 0.3)},
+                       k_gain_kick,
+                       note};
+}
+
+/// \brief The disc launcher's distorted power chord on `note` (root, fifth, octave).
+SynthRecipe discChord(double note) {
+    auto string = [](double hz, double gain) {
+        return glidingLowpass(driven(pluckLayer(hz, 0.6, 600.0, gain), 6.0), 3500.0, 1800.0, 300.0,
+                              0.9);
+    };
+    return SynthRecipe{{string(note, 1.0), string(1.5 * note, 0.7), string(2.0 * note, 0.4),
+                        noise(FilterKind::k_bandpass, 2500.0, 2500.0, 0.0, 15.0, 0.3, 1.2, 0.3)},
+                       k_gain_disc,
+                       note};
+}
+
+/// \brief The shuriken launcher's clean chorused guitar on `note`.
+SynthRecipe shurikenChorus(double note) {
+    auto string = [](double hz) {
+        return filtered(pluckLayer(hz, 0.5, 500.0, 0.7), FilterKind::k_lowpass, 3500.0);
+    };
+    return SynthRecipe{{string(note * 1.004), string(note * 0.996)}, k_gain_shuriken, note};
+}
+
+/// \brief The impaler family's synth pluck on `note`: two detuned saws under a falling low-pass.
+SynthRecipe impalerPluck(double note) {
+    double const detune = std::pow(2.0, 8.0 / 1200.0);
+    auto saw = [](double hz) {
+        return glidingLowpass(tone(Waveform::k_saw, hz, hz, 0.0, 250.0, 0.6, 1.0), 5000.0, 600.0,
+                              150.0, 2.0);
+    };
+    return SynthRecipe{{saw(note * detune), saw(note / detune)}, k_gain_impaler, note};
+}
+
+/// \brief The imploder family's brass stab on `note`: two driven saws under a rising low-pass.
+SynthRecipe imploderBrass(double note) {
+    auto saw = [](double hz) {
+        SynthLayer layer = tone(Waveform::k_saw, hz, hz, 0.0, 200.0, 0.6, 8.0);
+        layer.hold_ms = 50.0;
+        return glidingLowpass(driven(layer, 2.0), 400.0, 3000.0, 60.0, 1.2);
+    };
+    return SynthRecipe{{saw(note), saw(note * 1.005)}, k_gain_imploder, note};
+}
+
+/// \brief The grenade launcher's (and the thumper's) gritty synth bass on `note`.
+SynthRecipe grenadeBass(double note, double gain) {
+    return SynthRecipe{
+        {filtered(driven(tone(Waveform::k_square, note, note, 0.0, 250.0, 0.7, 1.0), 4.0),
+                  FilterKind::k_lowpass, 700.0, 1.5),
+         pluckLayer(note, 1.0, 120.0, 0.5),
+         noise(FilterKind::k_bandpass, 2000.0, 2000.0, 0.0, 8.0, 0.25, 0.707, 0.3)},
+        gain,
+        note};
+}
+
+/// \brief The mortar's big tom on `note`.
+SynthRecipe bigTom(double note) {
+    return SynthRecipe{{tone(Waveform::k_sine, 1.6 * note, note, 120.0, 500.0, 1.0, 2.0),
+                        noise(FilterKind::k_lowpass, 800.0, 800.0, 0.0, 60.0, 0.3, 0.707, 0.5)},
+                       k_gain_big_tom,
+                       note};
+}
+
+/// \brief The boom blaster's deep electronic bass on `note` (an 808).
+SynthRecipe deepBass(double note) {
+    return SynthRecipe{
+        {driven(tone(Waveform::k_sine, 2.0 * note, note, 40.0, 700.0, 1.0, 2.0), 1.5)},
+        k_gain_deep_bass,
+        note};
+}
+
+/// \brief The remote variant of a local recipe: same notes, darker, quieter. Noise cutoffs
+///   halve; a filtered tonal layer's cutoffs halve; an unfiltered tonal layer gets a low-pass at
+///   twice its highest frequency; an unfiltered noise layer gets a low-pass at 4000 Hz.
+void darken(SynthRecipe* recipe) {
+    for (SynthLayer& layer : recipe->layers) {
+        if (layer.wave == Waveform::k_noise) {
+            if (layer.filter == FilterKind::k_none) {
+                layer.filter = FilterKind::k_lowpass;
+                layer.start_hz = 4000.0;
+                layer.end_hz = 4000.0;
+            } else {
+                layer.start_hz *= 0.5;
+                layer.end_hz *= 0.5;
+            }
+            continue;
+        }
+        if (layer.filter == FilterKind::k_none) {
+            layer.filter = FilterKind::k_lowpass;
+            layer.filter_hz = 2.0 * std::max(layer.start_hz, layer.end_hz);
+            layer.filter_q = 0.707;
+            continue;
+        }
+        layer.filter_hz *= 0.5;
+        layer.filter_end_hz *= 0.5;
+    }
+    recipe->gain *= k_remote_gain_scale;
 }
 
 /// \brief The pistol fire cue (the protector reuses it pitched up).
@@ -117,71 +253,26 @@ SynthRecipe revolverFire() {
     return recipe;
 }
 
-/// \brief The chaingun fire cue of size `w`, 0.6 x its cooldown long at most.
-SynthRecipe chaingunFire(WeaponType w) {
-    double const cooldown_ms =
-        static_cast<double>(weapon::describe(w).cooldown.numerical_value_in(ns)) / 1e6;
-    double const total_ms = k_chaingun_cue_share * cooldown_ms - k_chaingun_cue_margin_ms;
-    double const click_ms = std::min(4.0, total_ms);
-    SynthRecipe recipe{
-        {tone(Waveform::k_sine, 160.0, 55.0, total_ms, total_ms - 0.5, 1.0, 0.5),
-         noise(FilterKind::k_lowpass, 2500.0, 800.0, click_ms, click_ms - 0.2, 0.35, 0.707, 0.3)},
-        0.32,
-        160.0};
-    return sized(std::move(recipe), WeaponType::k_chaingun_s, w);
-}
-
-/// \brief The impaler family's fire cue at size s.
-SynthRecipe impalerFire() {
-    return SynthRecipe{{tone(Waveform::k_sine, 1100.0, 600.0, 35.0, 35.0, 0.8, 1.0),
-                        filtered(tone(Waveform::k_saw, 1100.0, 1100.0, 0.0, 60.0, 0.3),
-                                 FilterKind::k_lowpass, 2000.0)},
-                       0.24,
-                       1100.0};
-}
-
-/// \brief The imploder family's fire cue at size s: the impaler's plus a low thump.
-SynthRecipe imploderFire() {
-    SynthRecipe recipe = impalerFire();
-    recipe.layers.push_back(tone(Waveform::k_sine, 220.0, 220.0, 0.0, 80.0, 0.5));
-    return recipe;
-}
-
-/// \brief `recipe` at the side-arm size, one step above s.
-SynthRecipe sideArmSized(SynthRecipe recipe) {
-    scaleFrequencies(&recipe, k_size_sa);
-    return recipe;
-}
-
 /// \brief The k_fire cue of `w` by weapon family (local timbre).
 SynthRecipe fireRecipe(WeaponType w) {
-    if (inFamily(WeaponType::k_chaingun_s, w)) return chaingunFire(w);
+    if (inFamily(WeaponType::k_chaingun_s, w)) {
+        return chaingunKick(w, familyNote(WeaponType::k_chaingun_s, w, k_note_a2));
+    }
     if (inFamily(WeaponType::k_disc_launcher_s, w)) {
-        return sized(
-            SynthRecipe{{tone(Waveform::k_sine, 340.0, 220.0, 140.0, 140.0, 0.9),
-                         noise(FilterKind::k_bandpass, 1000.0, 600.0, 140.0, 140.0, 0.5, 1.2)},
-                        0.28,
-                        340.0},
-            WeaponType::k_disc_launcher_s, w);
+        return discChord(familyNote(WeaponType::k_disc_launcher_s, w, k_note_a3));
     }
     if (inFamily(WeaponType::k_shuriken_launcher_s, w)) {
-        SynthLayer metal = tone(Waveform::k_triangle, 680.0, 520.0, 90.0, 90.0, 0.9, 1.0);
-        metal.fm_ratio = 3.5;
-        metal.fm_index = 1.6;
-        return sized(SynthRecipe{{metal}, 0.26, 680.0}, WeaponType::k_shuriken_launcher_s, w);
+        return shurikenChorus(familyNote(WeaponType::k_shuriken_launcher_s, w, k_note_a3));
     }
     if (inFamily(WeaponType::k_impaler_s, w)) {
-        return sized(impalerFire(), WeaponType::k_impaler_s, w);
+        return impalerPluck(familyNote(WeaponType::k_impaler_s, w, k_note_a4));
     }
     if (inFamily(WeaponType::k_imploder_s, w)) {
-        return sized(imploderFire(), WeaponType::k_imploder_s, w);
+        return imploderBrass(familyNote(WeaponType::k_imploder_s, w, k_note_a4));
     }
     if (inFamily(WeaponType::k_grenade_launcher_s, w)) {
-        return sized(SynthRecipe{{tone(Waveform::k_sine, 240.0, 140.0, 80.0, 80.0, 0.9, 3.0),
-                                  noise(FilterKind::k_lowpass, 800.0, 800.0, 0.0, 80.0, 0.4)},
-                                 0.26,
-                                 240.0},
-                     WeaponType::k_grenade_launcher_s, w);
+        return grenadeBass(familyNote(WeaponType::k_grenade_launcher_s, w, k_note_a2),
+                           k_gain_grenade_bass);
     }
     if (weapon::isArmThrowable(w) || w == WeaponType::k_flag_throw) {
         return SynthRecipe{
@@ -198,34 +289,39 @@ SynthRecipe fireRecipe(WeaponType w) {
                                0.3,
                                90.0};
         case WeaponType::k_thumper:
-            return SynthRecipe{{tone(Waveform::k_sine, 180.0, 70.0, 120.0, 120.0, 0.9, 3.0),
-                                noise(FilterKind::k_lowpass, 600.0, 600.0, 0.0, 100.0, 0.4)},
-                               0.3,
-                               180.0};
+            return grenadeBass(k_note_a2 * k_fourth, k_gain_thumper);
         case WeaponType::k_ball_launcher:
             return SynthRecipe{
                 {tone(Waveform::k_sine, 520.0, 880.0, 90.0, 90.0, 0.9)}, 0.25, 520.0};
         case WeaponType::k_impaler_xs:
-            return sideArmSized(impalerFire());
+            return impalerPluck(k_note_a4 * k_fourth);
         case WeaponType::k_imploder_xs:
-            return sideArmSized(imploderFire());
+            return imploderBrass(k_note_a4 * k_fourth);
         case WeaponType::k_mortar:
-            return SynthRecipe{{tone(Waveform::k_sine, 120.0, 60.0, 200.0, 200.0, 0.9, 4.0),
-                                noise(FilterKind::k_lowpass, 400.0, 400.0, 0.0, 300.0, 0.5)},
-                               0.32,
-                               120.0};
+            return bigTom(k_note_a2 / k_fourth);
         case WeaponType::k_boom_blaster:
-            return SynthRecipe{{tone(Waveform::k_sine, 60.0, 60.0, 350.0, 350.0, 1.0, 4.0),
-                                noise(FilterKind::k_lowpass, 300.0, 300.0, 0.0, 400.0, 0.6)},
-                               0.55,
-                               60.0};
-        case WeaponType::k_railgun:
-            return SynthRecipe{{filtered(tone(Waveform::k_saw, 1600.0, 1600.0, 0.0, 120.0, 0.4),
-                                         FilterKind::k_bandpass, 1600.0, 2.0),
-                                noise(FilterKind::k_highpass, 4000.0, 4000.0, 0.0, 20.0, 0.6),
-                                tone(Waveform::k_sine, 3200.0, 800.0, 120.0, 120.0, 0.7, 1.0)},
-                               0.3,
-                               1600.0};
+            return deepBass(k_note_a2 / (2.0 * k_fourth));
+        case WeaponType::k_railgun: {
+            double const note = k_note_a4 * std::pow(2.0, 7.0 / 12.0);
+            SynthLayer violin = tone(Waveform::k_saw, note, note, 0.0, 400.0, 1.0, 5.0);
+            violin.hold_ms = 150.0;
+            violin.vibrato_hz = 6.0;
+            violin.vibrato_cents = 30.0;
+            violin.filter = FilterKind::k_lowpass;
+            violin.filter_hz = 6000.0;
+            violin.filter_end_hz = 2500.0;
+            violin.filter_sweep_ms = 150.0;
+            violin.filter_q = 1.0;
+            SynthLayer detuned = violin;
+            detuned.start_hz = note * 0.997;
+            detuned.end_hz = note * 0.997;
+            detuned.gain = 0.6;
+            return SynthRecipe{
+                {violin, detuned,
+                 noise(FilterKind::k_highpass, 4000.0, 4000.0, 0.0, 20.0, 0.4, 0.707, 0.3)},
+                0.0936,
+                note};
+        }
         case WeaponType::k_grapple:
             return SynthRecipe{
                 {noise(FilterKind::k_bandpass, 1000.0, 3000.0, 60.0, 60.0, 1.0, 1.5)},
@@ -243,15 +339,155 @@ SynthRecipe fireRecipe(WeaponType w) {
     }
 }
 
-/// \brief The k_explosion cue of `w` by payload, scaled by its blast load.
+constexpr double k_blast_gain_disc = 0.2694;
+constexpr double k_blast_gain_grenade_bass = 0.6456;
+constexpr double k_blast_gain_thumper = 0.4613;
+constexpr double k_blast_gain_imploder = 0.1883;
+constexpr double k_blast_gain_mortar = 0.4219;
+constexpr double k_blast_gain_thrown_explosive = 0.2845;
+constexpr double k_blast_gain_thrown_impulse = 0.6423;
+constexpr double k_blast_gain_thrown_shock = 0.2869;
+constexpr double k_blast_crash_hz = 1047.0;
+
+/// \brief The crack on top of every musical blast: 1500 Hz band-passed noise, 100 ms.
+SynthLayer blastCrack() {
+    return noise(FilterKind::k_bandpass, k_explosion_crack_hz, k_explosion_crack_hz, 0.0, 100.0,
+                 1.0, 0.9, 0.5);
+}
+
+/// \brief The disc launcher's blast for fire note `note`: the power chord an octave down, driven
+///   plucks under a falling low-pass, a falling noise boom and the crack; nominal_hz `note / 2`.
+SynthRecipe chordBlast(double note) {
+    auto string = [](double hz, double gain) {
+        return glidingLowpass(driven(pluckLayer(hz, 0.6, 1200.0, gain), 8.0), 2500.0, 600.0, 500.0,
+                              0.9);
+    };
+    return SynthRecipe{
+        {string(note * 0.5, 1.0), string(note * 0.75, 0.7), string(note, 0.4),
+         noise(FilterKind::k_lowpass, 2000.0, 300.0, 300.0, 400.0, 0.6), blastCrack()},
+        1.0,
+        note * 0.5};
+}
+
+/// \brief The grenade launcher's (and thumper's) blast for fire note `note`: a driven pluck bass
+///   an octave down, a falling sub sine and the crack; nominal_hz `note / 2`.
+SynthRecipe bassBlast(double note) {
+    return SynthRecipe{
+        {glidingLowpass(driven(pluckLayer(note * 0.5, 1.0, 900.0, 1.0), 10.0), 800.0, 250.0, 500.0,
+                        0.9),
+         tone(Waveform::k_sine, note * 0.5, note * 0.25, 400.0, 800.0, 0.8, 2.0), blastCrack()},
+        1.0,
+        note * 0.5};
+}
+
+/// \brief The imploder's blast for fire note `note`: a driven brass stab an octave down held
+///   150 ms, a falling noise boom and the crack; nominal_hz `note / 2`.
+SynthRecipe brassBlast(double note) {
+    auto saw = [](double hz) {
+        SynthLayer layer = tone(Waveform::k_saw, hz, hz, 0.0, 600.0, 0.6, 8.0);
+        layer.hold_ms = 150.0;
+        return glidingLowpass(driven(layer, 3.0), 400.0, 2500.0, 80.0, 1.2);
+    };
+    return SynthRecipe{
+        {saw(note * 0.5), saw(note * 0.5 * 1.005),
+         noise(FilterKind::k_lowpass, 1500.0, 250.0, 300.0, 500.0, 0.6), blastCrack()},
+        1.0,
+        note * 0.5};
+}
+
+/// \brief The mortar's blast for fire note `note`: the big tom driven hard with its octave, a
+///   held falling noise boom, a mid-band noise roar and the crack; nominal_hz `note / 2`.
+SynthRecipe tomBlast(double note) {
+    double const hz = note * 0.5;
+    SynthLayer fundamental = tone(Waveform::k_sine, 1.6 * hz, hz, 150.0, 1100.0, 1.0, 2.0);
+    fundamental.hold_ms = 120.0;
+    SynthLayer octave = tone(Waveform::k_sine, 3.2 * hz, 2.0 * hz, 150.0, 700.0, 0.5, 2.0);
+    octave.hold_ms = 80.0;
+    return SynthRecipe{
+        {driven(fundamental, 8.0), driven(octave, 4.0),
+         noise(FilterKind::k_lowpass, 1500.0, 250.0, 500.0, 900.0, 0.8), blastCrack(),
+         noise(FilterKind::k_bandpass, 500.0, 300.0, 600.0, 1000.0, 0.7, 0.8, 3.0)},
+        1.0,
+        hz};
+}
+
+/// \brief The shock payload's blast: a high-passed noise wash, an FM metal tone and the crack,
+///   a crash cymbal; nominal_hz 1047.
+SynthRecipe crashBlast() {
+    SynthLayer metal =
+        filtered(tone(Waveform::k_square, k_blast_crash_hz, k_blast_crash_hz, 0.0, 800.0, 0.3, 1.0),
+                 FilterKind::k_highpass, 4000.0);
+    metal.fm_ratio = 1.47;
+    metal.fm_index = 4.0;
+    return SynthRecipe{
+        {noise(FilterKind::k_highpass, 3000.0, 3000.0, 0.0, 1200.0, 1.0), metal, blastCrack()},
+        1.0,
+        k_blast_crash_hz};
+}
+
+/// \brief The musical blast recipe of `w` with its family gain, or nullopt when `w` is not one of
+///   the weapons that play their gun's instrument (disc, grenade launcher, thumper, imploder,
+///   mortar, and the explosive, impulse and shock thrown and placed weapons).
+std::optional<SynthRecipe> musicalBlast(WeaponType w) {
+    auto with_gain = [](SynthRecipe recipe, double gain) {
+        recipe.gain = gain;
+        return recipe;
+    };
+    if (inFamily(WeaponType::k_disc_launcher_s, w)) {
+        return with_gain(chordBlast(familyNote(WeaponType::k_disc_launcher_s, w, k_note_a3)),
+                         k_blast_gain_disc);
+    }
+    if (inFamily(WeaponType::k_grenade_launcher_s, w)) {
+        return with_gain(bassBlast(familyNote(WeaponType::k_grenade_launcher_s, w, k_note_a2)),
+                         k_blast_gain_grenade_bass);
+    }
+    if (inFamily(WeaponType::k_imploder_s, w)) {
+        return with_gain(brassBlast(familyNote(WeaponType::k_imploder_s, w, k_note_a4)),
+                         k_blast_gain_imploder);
+    }
+    switch (w) {
+        case WeaponType::k_thumper:
+            return with_gain(bassBlast(k_note_a2 * k_fourth), k_blast_gain_thumper);
+        case WeaponType::k_imploder_xs:
+            return with_gain(brassBlast(k_note_a4 * k_fourth), k_blast_gain_imploder);
+        case WeaponType::k_mortar:
+            return with_gain(tomBlast(k_note_a2 / k_fourth), k_blast_gain_mortar);
+        case WeaponType::k_grenade_impact_explosive:
+        case WeaponType::k_grenade_bouncy_explosive:
+        case WeaponType::k_grenade_sticky_explosive:
+        case WeaponType::k_mine_explosive:
+        case WeaponType::k_ground_mine_explosive:
+            return with_gain(chordBlast(k_note_a3 / k_fourth), k_blast_gain_thrown_explosive);
+        case WeaponType::k_grenade_impact_impulse:
+        case WeaponType::k_grenade_bouncy_impulse:
+        case WeaponType::k_grenade_sticky_impulse:
+        case WeaponType::k_mine_impulse:
+        case WeaponType::k_ground_mine_impulse:
+            return with_gain(bassBlast(k_note_a2 / k_fourth), k_blast_gain_thrown_impulse);
+        case WeaponType::k_grenade_impact_shock:
+        case WeaponType::k_grenade_bouncy_shock:
+        case WeaponType::k_grenade_sticky_shock:
+        case WeaponType::k_mine_shock:
+        case WeaponType::k_ground_mine_shock:
+            return with_gain(crashBlast(), k_blast_gain_thrown_shock);
+        default:
+            return std::nullopt;
+    }
+}
+
+/// \brief The k_explosion cue of `w`: its gun's instrument for the weapons of `musicalBlast`,
+///   else a recipe by payload, scaled by its blast load.
 SynthRecipe explosionRecipe(WeaponType w) {
     double const scale =
         std::clamp(blastCentreHitpoints(w) / k_explosion_reference_load, 0.25, 2.5);
+    double const load_factor = (1.0 - k_explosion_load_share) + k_explosion_load_share * scale;
+    if (std::optional<SynthRecipe> blast = musicalBlast(w)) {
+        blast->gain *= load_factor;
+        return *blast;
+    }
     double const pitch = 1.0 / std::sqrt(scale);
     double const length = 0.6 + 0.7 * scale;
-    double const load_factor = (1.0 - k_explosion_load_share) + k_explosion_load_share * scale;
-    SynthLayer const crack = noise(FilterKind::k_bandpass, k_explosion_crack_hz,
-                                   k_explosion_crack_hz, 0.0, 100.0, 1.0, 0.9, 0.5);
+    SynthLayer const crack = blastCrack();
     SynthRecipe recipe;
     switch (weapon::payload(w)) {
         case weapon::PayloadType::k_impulse:
@@ -455,6 +691,31 @@ SynthRecipe flagCaptureRecipe() {
     return SynthRecipe{std::move(layers), 0.22, 523.0};
 }
 
+/// \brief The own-flag alarm: two siren calls, each a square-wave rise then fall.
+SynthRecipe flagAlarmRecipe() {
+    constexpr double k_low_hz = 600.0;
+    constexpr double k_high_hz = 1200.0;
+    constexpr double k_glide_ms = 120.0;
+    constexpr double k_call_gap_ms = 330.0;
+    std::vector<SynthLayer> layers;
+    for (int call = 0; call < 2; ++call) {
+        double const start_ms = k_call_gap_ms * call;
+        SynthLayer rise =
+            filtered(tone(Waveform::k_square, k_low_hz, k_high_hz, k_glide_ms, 30.0, 1.0, 5.0),
+                     FilterKind::k_lowpass, 3000.0);
+        rise.hold_ms = 115.0;
+        rise.delay_ms = start_ms;
+        SynthLayer fall =
+            filtered(tone(Waveform::k_square, k_high_hz, k_low_hz, k_glide_ms, 40.0, 1.0, 5.0),
+                     FilterKind::k_lowpass, 3000.0);
+        fall.hold_ms = 115.0;
+        fall.delay_ms = start_ms + k_glide_ms;
+        layers.push_back(rise);
+        layers.push_back(fall);
+    }
+    return SynthRecipe{std::move(layers), 0.22, k_low_hz};
+}
+
 /// \brief `recipe` with every layer's start_hz and end_hz swapped.
 SynthRecipe swapGlides(SynthRecipe recipe) {
     for (SynthLayer& layer : recipe.layers) std::swap(layer.start_hz, layer.end_hz);
@@ -540,11 +801,11 @@ SynthRecipe cueRecipe(SoundEvent const& event) {
         case SoundKind::k_hit_blocked:
             recipe = hitBlockedRecipe();
             break;
+        case SoundKind::k_flag_alarm:
+            recipe = flagAlarmRecipe();
+            break;
     }
-    if (event.origin == SoundOrigin::k_remote && hasRemoteTimbre(event.kind)) {
-        scaleFrequencies(&recipe, k_remote_freq_scale);
-        recipe.gain *= k_remote_gain_scale;
-    }
+    if (event.origin == SoundOrigin::k_remote && hasRemoteTimbre(event.kind)) darken(&recipe);
     return recipe;
 }
 
@@ -561,6 +822,7 @@ bool isPositional(SoundEvent const& event, std::optional<std::uint64_t> listener
         case SoundKind::k_flag_grab:
         case SoundKind::k_flag_drop:
         case SoundKind::k_flag_capture:
+        case SoundKind::k_flag_alarm:
         case SoundKind::k_kill:
             return false;
         case SoundKind::k_death:
@@ -604,6 +866,7 @@ VoiceClass voiceClass(SoundKind kind) {
         case SoundKind::k_flag_grab:
         case SoundKind::k_flag_drop:
         case SoundKind::k_flag_capture:
+        case SoundKind::k_flag_alarm:
         case SoundKind::k_voice_line:
             return VoiceClass::k_announcer;
     }

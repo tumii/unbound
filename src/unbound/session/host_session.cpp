@@ -2,12 +2,14 @@
 
 #include "src/unbound/session/host_session.hpp"
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <deque>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <optional>
@@ -487,8 +489,9 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         }
         // The host's own ego is k_ego_agent_id too (GameHost::setLocalInput).
         publishHitConfirmation(host.events(), k_ego_agent_id, host_now_ns, &session_view);
-        pushAuthoritativeFeedback(host.events(), host.state(), host.matchEvents(), host_now_ns,
-                                  spool.live_epoch_ns, &kill_positions, spool.liveSounds());
+        pushAuthoritativeFeedback(host.events(), host.state(), host.matchEvents(),
+                                  *session_view.current().stats, host_now_ns, spool.live_epoch_ns,
+                                  &kill_positions, spool.liveSounds());
         pushMineSoundCues(mine_sound_edges.update(host.state().deployables, host.state().tick),
                           SoundOrigin::k_local, host_now_ns, spool.live_epoch_ns,
                           spool.liveSounds());
@@ -497,6 +500,8 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                                    spool.liveSounds());
         SoundScene live_scene =
             collectSoundScene(host.state(), TapeState{1.0, spool.live_epoch_ns}, host_now_ns);
+        std::ranges::copy(beamHumLoops(*session_view.current().ended_rounds, host.state().tick),
+                          std::back_inserter(live_scene.loops));
         session_view.setWorld(
             host.state(), k_ego_agent_id, {},
             sessionBodilessKind(host.matchState(), host.localTeam(), /*has_id=*/true,
