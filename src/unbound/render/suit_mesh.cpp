@@ -793,6 +793,413 @@ EntityMeshData chestArmour(BodyPart const& part, FrameOffsetMm joint, ArmorLayou
 
 namespace {
 
+/// \brief The female DEEP breastplate's rows across each breast: `2 k_deep_female_arc_steps + 1`
+///   of them, `k_deep_female_arc_step` (rad) apart on the breast's arc, and as many columns.
+constexpr int k_deep_female_arc_steps = 3;
+constexpr double k_deep_female_arc_step = 22.0 * std::numbers::pi / 180.0;
+/// \brief The female DEEP breastplate's grid: the rows (the top, the end of the top rounding, the
+///   row above the bust, the bust rows, the floor) and the columns of its right half (the midline,
+///   the bust columns, the edge).
+constexpr int k_deep_female_breast_rows = (2 * k_deep_female_arc_steps) + 5;
+constexpr int k_deep_female_breast_half_cols = (2 * k_deep_female_arc_steps) + 3;
+static_assert(k_deep_female_breastplate_vertices ==
+              2 * ((12 * (k_deep_female_breast_rows - 1) * (k_deep_female_breast_half_cols - 1)) +
+                   (6 *
+                    ((2 * (k_deep_female_breast_half_cols - 1)) + k_deep_female_breast_rows - 1))));
+/// \brief The female DEEP breastplate's floor row, at least this share of the chest's rounding
+///   above its bottom face.
+constexpr double k_deep_female_floor_rounding_share = 0.2;
+/// \brief The largest step (mm) in drop between a female DEEP chest chevron's grid rows below its
+///   lip band, and the columns of its right half (the point's column first).
+constexpr double k_deep_female_chevron_row_gap_mm = 20.0;
+constexpr int k_deep_female_chevron_half_cols = (2 * k_chevron_facets) + 1;
+/// \brief DEEP's chest shell over the female chest: its grid, `chestShell`'s refined once.
+constexpr int k_deep_female_chest_shell_rows = (2 * k_deep_chest_shell_rows) - 1;
+constexpr int k_deep_female_chest_shell_cols = (2 * k_deep_chest_shell_cols) - 1;
+static_assert(k_deep_female_chest_shell_vertices ==
+              (36 * (k_deep_female_chest_shell_rows + 1) * (k_deep_female_chest_shell_cols + 1)) +
+                  (36 * (k_deep_female_chest_shell_rows - 1) *
+                   (k_deep_female_chest_shell_cols - 1)) +
+                  144);
+/// \brief The female chest shell's lower edge rises toward its ends by this share of the male
+///   shell's point drop: a shallow point under both breasts.
+constexpr double k_deep_female_shell_bottom_drop_share = 1.0 / 3.0;
+/// \brief A female chest shell vertex is lit with the surface's normal when its own lies within
+///   this cosine of it (the layers' faces and the rim's slants, not the side faces).
+constexpr double k_deep_female_shell_smooth_cos = 0.8;
+
+/// \brief One grid point of a `mirroredPlate`: its inner and its outer corner and the normal its
+///   outer corner is lit with, in the bone frame.
+struct PlatePoint {
+    P3 inner;
+    P3 outer;
+    P3 normal;
+};
+
+/// \brief A draped plate that is mirror-symmetric across `x = 0`, triangle by triangle. `points`
+///   is the right half's grid of `rows` x `cols` points (row-major, column 0 on the plane `x =
+///   0`); the left half is the right half's mesh mirrored (`mirroredInX`), and follows it. With
+///   `lip_tone` the outer face of every row-0 cell has that tone.
+/// \pre `rows >= 2`, `cols >= 2`, `points.size() == rows * cols`; the grid runs as a torso
+///   plate's does: at every point, (the next column's point minus it) cross (the next row's point
+///   minus it) points from the outer corners toward the inner ones.
+/// \detail Cells row by row; per cell its inner face, its outer face, then a side face on each of
+///   its edges that lies on the half's outline (row 0, the last column, the last row; none on the
+///   plane `x = 0`, where the halves meet, and none between cells). Each face is two triangles of
+///   their own vertices (`buildFacetedSolid`), every vertex `k_primary` but the lip's: `12 (rows
+///   - 1)(cols - 1) + 6 (2 (cols - 1) + rows - 1)` vertices per half. The winding follows the
+///   grid's order alone (never the cell's shape), so every edge of the two halves together is
+///   shared by exactly two triangles that run along it in opposite directions: one closed plate,
+///   however far a cell bends. The inner and the outer face of a cell split on the same diagonal,
+///   the one that makes the outer face a ridge (the diagonal whose midpoint stands further out
+///   along the corners' summed normals), so a curved plate folds outward everywhere; a side face
+///   splits from its first inner corner. Every vertex of an outer face carries its grid point's
+///   normal, so the plate's face is lit as one smooth sheet like a flat plate's, not as facets;
+///   every other face keeps its flat normal, so the plate's edges stay hard. Empty when a point
+///   is absent (a cast missed).
+EntityMeshData mirroredPlate(std::vector<std::optional<PlatePoint>> const& points, int rows,
+                             int cols, std::optional<MeshTone> lip_tone) {
+    for (std::optional<PlatePoint> const& point : points) {
+        if (!point.has_value()) return {};
+    }
+    auto const at = [&](int i, int j) -> PlatePoint const& {
+        return *points[(static_cast<std::size_t>(i) * static_cast<std::size_t>(cols)) +
+                       static_cast<std::size_t>(j)];
+    };
+    struct Corner {
+        P3 position;
+        P3 normal;
+    };
+    std::vector<FacetedFace> faces;
+    std::vector<std::optional<std::array<P3, 3>>> smooth;
+    auto const add = [&](Corner const& a, Corner const& b, Corner const& c, MeshTone tone,
+                         bool rounded) {
+        faces.push_back(FacetedFace{
+            .corners = {toFloat3(a.position), toFloat3(b.position), toFloat3(c.position)},
+            .tone = tone});
+        smooth.push_back(rounded ? std::optional<std::array<P3, 3>>{{a.normal, b.normal, c.normal}}
+                                 : std::nullopt);
+    };
+    auto const quad = [&](std::array<Corner, 4> const& q, bool first_diagonal, MeshTone tone,
+                          bool rounded) {
+        if (first_diagonal) {
+            add(q[0], q[1], q[2], tone, rounded);
+            add(q[0], q[2], q[3], tone, rounded);
+        } else {
+            add(q[0], q[1], q[3], tone, rounded);
+            add(q[1], q[2], q[3], tone, rounded);
+        }
+    };
+    for (int i = 0; i + 1 < rows; ++i) {
+        for (int j = 0; j + 1 < cols; ++j) {
+            std::array<PlatePoint const*, 4> const ring{&at(i, j), &at(i, j + 1), &at(i + 1, j + 1),
+                                                        &at(i + 1, j)};
+            std::array<Corner, 4> inner{};
+            std::array<Corner, 4> outer{};
+            P3 out{};
+            for (std::size_t k = 0; k < ring.size(); ++k) {
+                inner[k] = {.position = ring[k]->inner, .normal = ring[k]->normal};
+                outer[k] = {.position = ring[k]->outer, .normal = ring[k]->normal};
+                out = out + ring[k]->normal;
+            }
+            bool const ridge = dotP(((outer[0].position + outer[2].position) * 0.5) -
+                                        ((outer[1].position + outer[3].position) * 0.5),
+                                    out) >= 0.0;
+            quad(inner, ridge, MeshTone::k_primary, false);
+            quad({outer[0], outer[3], outer[2], outer[1]}, ridge,
+                 lip_tone.has_value() && i == 0 ? *lip_tone : MeshTone::k_primary, true);
+            std::array<bool, 4> const on_outline{i == 0, j + 2 == cols, i + 2 == rows, false};
+            for (std::size_t k = 0; k < ring.size(); ++k) {
+                if (!on_outline[k]) continue;
+                std::size_t const next = (k + 1) % ring.size();
+                quad({inner[k], outer[k], outer[next], inner[next]}, true, MeshTone::k_primary,
+                     false);
+            }
+        }
+    }
+    EntityMeshData mesh = buildFacetedSolid(faces);
+    for (std::size_t f = 0; f < smooth.size(); ++f) {
+        if (!smooth[f].has_value()) continue;
+        for (std::size_t k = 0; k < 3; ++k) {
+            mesh.vertices[(3 * f) + k].normal = toFloat3((*smooth[f])[k]);
+        }
+    }
+    appendMesh(mesh, mirroredInX(mesh));
+    return mesh;
+}
+
+/// \brief How far the bone-frame point `p` lies outside `frame`'s cast surface (`frameOutsideMm`).
+double frameOutsideAt(CastFrame const& frame, P3 const& p) {
+    return frameOutsideMm(frame, {p.x + mmD(frame.joint.right), p.z + mmD(frame.joint.forward),
+                                  p.y + mmD(frame.joint.up)});
+}
+
+/// \brief The cast from `origin` along the unit `direction` (bone frame) onto the surface that
+///   stands `level` outside `frame`'s cast surface (`frameOutsideMm = level`): the hit and that
+///   surface's normal there; nothing on a miss. The hit lies on the ray, so a front cast keeps
+///   its `(x, y)`, and the surfaces of two levels never cross.
+std::optional<SeatedPoint> levelSeat(CastFrame const& frame, P3 const& origin, P3 const& direction,
+                                     double level) {
+    double const jr = mmD(frame.joint.right);
+    double const jf = mmD(frame.joint.forward);
+    double const ju = mmD(frame.joint.up);
+    std::optional<SurfaceHit> const hit =
+        surfaceHit([&](std::array<double, 3> const& p) { return frameOutsideMm(frame, p) - level; },
+                   {origin.x + jr, origin.z + jf, origin.y + ju},
+                   {direction.x, direction.z, direction.y}, 2.0 * k_cast_distance_mm);
+    if (!hit.has_value()) return std::nullopt;
+    return SeatedPoint{.point = P3{hit->point[0] - jr, hit->point[2] - ju, hit->point[1] - jf},
+                       .normal = P3{hit->normal[0], hit->normal[2], hit->normal[1]}};
+}
+
+/// \brief The plate point of one cast ray: its inner corner the `levelSeat` at `inner_level`, its
+///   outer corner and its normal the `levelSeat` at `outer_level`; with `midline` both corners'
+///   `x` and the normal's `x` are zero (the normal unit again). Nothing when a cast misses.
+std::optional<PlatePoint> platePoint(CastFrame const& frame, P3 const& origin, P3 const& direction,
+                                     double inner_level, double outer_level, bool midline) {
+    std::optional<SeatedPoint> const inner = levelSeat(frame, origin, direction, inner_level);
+    std::optional<SeatedPoint> const outer = levelSeat(frame, origin, direction, outer_level);
+    if (!inner.has_value() || !outer.has_value()) return std::nullopt;
+    PlatePoint point{.inner = inner->point, .outer = outer->point, .normal = outer->normal};
+    if (midline) {
+        point.inner.x = 0.0;
+        point.outer.x = 0.0;
+        point.normal.x = 0.0;
+        point.normal = unitOrZero(point.normal);
+    }
+    return point;
+}
+
+/// \brief The front-cast `platePoint` at `(x, y)` relative to `box`'s centre, on the midline for
+///   `x == 0`.
+std::optional<PlatePoint> frontPlatePoint(CastFrame const& frame, TorsoBox const& box, double x,
+                                          double y, double inner_level, double outer_level) {
+    return platePoint(frame, box.center + P3{x, y, k_cast_distance_mm}, P3{0.0, 0.0, -1.0},
+                      inner_level, outer_level, x == 0.0);
+}
+
+/// \brief The female DEEP breastplate on `box` (the core chest of `suit`'s female body, `frame`
+///   with `bust_of`): a `mirroredPlate` of `k_deep_female_breast_rows` rows and
+///   `k_deep_female_breast_half_cols` columns per half that covers both breasts down to below
+///   their lowest point and out to their flanks, its inner face on the surface `k_plate_seat_gap`
+///   outside the body and its outer face on the one `thickness` further out.
+/// \detail With `B = bustForm(suit)` (semi-axes `rx`, `ru`, `rd`), `x_b`, `y_r` its centre
+///   relative to the box's centre, `s = k_deep_female_arc_step`, `n = k_deep_female_arc_steps`:
+///   rows at `hy - rounding / 4`, `hy - rounding`, `y_r + ru + blend / 4`, then `y_r + r sin(k
+///   s)` for `k = n .. -n` (`r = ru` above the centre, `rd` below; the row's width share `w =
+///   cos(k s)`), then the floor `max(y_r - rd - blend / 4, -hy +
+///   k_deep_female_floor_rounding_share rounding)`; `w = 0` on the rows off the bust. Columns of
+///   the right half, with `e = k_breastplate_span hx(y)`: the midline; for `c = 1 .. 2n + 1` the
+///   front cast at `x = (1 - w) e c / (2n + 2) + w (x_b + rx w sin((c - n - 1) s))`, so the
+///   columns spread evenly on a flat row and stand `s` apart on the breast's arc at its centre
+///   row; the edge, on a row where the breast's flank `x_b + rx w` lies past `e` the cast from
+///   the right toward `-x` at the bust centre's depth (onto the flank), else the front cast at
+///   `e`. Both corners of a grid point lie on its cast ray (`platePoint`). Empty when a cast
+///   misses.
+EntityMeshData femaleBreastplate(CastFrame const& frame, TorsoBox const& box, double thickness,
+                                 suit::SuitType suit) {
+    EggForm const bust = bustForm(suit);
+    double const rx = bust.radii[0];
+    double const x_b = bust.center[0] - mmD(frame.joint.right) - box.center.x;
+    double const y_r = bust.center[2] - mmD(frame.joint.up) - box.center.y;
+    double const bust_z = bust.center[1] - mmD(frame.joint.forward);
+    double const margin = bustBlendMm(suit) / 4.0;
+    struct Row {
+        double y = 0.0;
+        double width_share = 0.0;
+    };
+    std::vector<Row> grid_rows{{.y = box.half.y - (box.rounding / 4.0)},
+                               {.y = box.half.y - box.rounding},
+                               {.y = y_r + bust.radii[2] + margin}};
+    for (int k = k_deep_female_arc_steps; k >= -k_deep_female_arc_steps; --k) {
+        double const angle = k * k_deep_female_arc_step;
+        grid_rows.push_back(
+            {.y = y_r + ((k >= 0 ? bust.radii[2] : bust.radius_down) * std::sin(angle)),
+             .width_share = std::cos(angle)});
+    }
+    grid_rows.push_back(
+        {.y = std::max(y_r - bust.radius_down - margin,
+                       -box.half.y + (k_deep_female_floor_rounding_share * box.rounding))});
+    double const gap = mmD(k_plate_seat_gap);
+    int const last = k_deep_female_breast_half_cols - 1;
+    std::vector<std::optional<PlatePoint>> points;
+    for (Row const& row : grid_rows) {
+        double const w = row.width_share;
+        double const edge = k_breastplate_span * halfWidthAt(box, row.y);
+        for (int c = 0; c < last; ++c) {
+            double const angle = (c - k_deep_female_arc_steps - 1) * k_deep_female_arc_step;
+            double const x =
+                c == 0 ? 0.0
+                       : ((1.0 - w) * edge * c / last) + (w * (x_b + (rx * w * std::sin(angle))));
+            points.push_back(frontPlatePoint(frame, box, x, row.y, gap, gap + thickness));
+        }
+        bool const flank = x_b + (rx * w) > edge;
+        points.push_back(
+            flank ? platePoint(frame,
+                               P3{box.center.x + k_cast_distance_mm, box.center.y + row.y, bust_z},
+                               P3{-1.0, 0.0, 0.0}, gap, gap + thickness, false)
+                  : frontPlatePoint(frame, box, edge, row.y, gap, gap + thickness));
+    }
+    return mirroredPlate(points, k_deep_female_breast_rows, k_deep_female_breast_half_cols,
+                         std::nullopt);
+}
+
+/// \brief The female DEEP chest cascade: `seatedCascade`'s chevrons (the same ends, reaches,
+///   drops, heights and lips, every chevron lifted `2 t`, lit for `k > 0`) on a finer grid, each
+///   a `mirroredPlate`, so a chevron bends over the breasts and its two wings are mirror images.
+///   The right half's columns `j = 0 .. N - 1`, `N = k_deep_female_chevron_half_cols`, at `x =
+///   reach j / (N - 1)`; rows at drop 0, `band = min(k_chevron_lip_band_mm, height / 3)`, then
+///   the fewest equal steps of at most `k_deep_female_chevron_row_gap_mm` down to `height`. A
+///   grid point is the front cast at its `(x, y)`: its inner corner on the surface `base + 2 t (1
+///   - drop / height)` outside the body, its outer corner on the one `t` further out, a lit
+///   chevron's row 0 `chevronLipRise(t)` less. So seen from the front every lip is the same band,
+///   and where two chevrons overlap the lower one's lip lies outside the upper one's face.
+template <typename SpanOf>
+EntityMeshData femaleChestCascade(CastFrame const& frame, TorsoBox const& box, double top,
+                                  double bottom, int count, double overlap, double thickness,
+                                  double base, SpanOf span_of) {
+    EntityMeshData mesh;
+    int const cols = k_deep_female_chevron_half_cols;
+    for (int k = 0; k < count; ++k) {
+        CascadeChevron const c = cascadeChevron(box, top, bottom, count, overlap, span_of, k);
+        double const band = std::min(k_chevron_lip_band_mm, c.height / 3.0);
+        int const steps = std::max(
+            1, static_cast<int>(std::ceil((c.height - band) / k_deep_female_chevron_row_gap_mm)));
+        std::vector<double> row_drop{0.0, band};
+        for (int i = 1; i <= steps; ++i) {
+            row_drop.push_back(band + ((c.height - band) * i / steps));
+        }
+        bool const lit = k > 0;
+        std::vector<std::optional<PlatePoint>> points;
+        for (double const drop : row_drop) {
+            double const level = base + (k_lap_lift_share * thickness * (1.0 - (drop / c.height)));
+            double const plate =
+                lit && drop == 0.0 ? thickness - chevronLipRise(thickness) : thickness;
+            for (int j = 0; j < cols; ++j) {
+                double const share = static_cast<double>(j) / (cols - 1);
+                double const y = c.ends_y - (c.drop * (1.0 - share)) - drop;
+                points.push_back(
+                    frontPlatePoint(frame, box, share * c.reach, y, level, level + plate));
+            }
+        }
+        appendMesh(mesh, mirroredPlate(
+                             points, static_cast<int>(row_drop.size()), cols,
+                             lit ? std::optional<MeshTone>{MeshTone::k_emissive} : std::nullopt));
+    }
+    return mesh;
+}
+
+/// \brief `mesh` (bone frame) lit as a smooth sheet over `frame`'s cast surface: a vertex whose
+///   normal lies within `k_deep_female_shell_smooth_cos` of the surface's gradient there takes
+///   the gradient, one as close to its opposite takes the opposite; every other vertex (a side
+///   face's) keeps its normal, so outlines stay hard.
+EntityMeshData smoothedOver(CastFrame const& frame, EntityMeshData mesh) {
+    constexpr double k_half_step = 0.5;
+    for (EntityVertex& vertex : mesh.vertices) {
+        P3 const p = toP3(vertex.position);
+        auto const slope = [&](P3 const& axis) {
+            return frameOutsideAt(frame, p + (axis * k_half_step)) -
+                   frameOutsideAt(frame, p + (axis * -k_half_step));
+        };
+        P3 const gradient = unitOrZero(
+            P3{slope(P3{1.0, 0.0, 0.0}), slope(P3{0.0, 1.0, 0.0}), slope(P3{0.0, 0.0, 1.0})});
+        double const along = dotP(toP3(vertex.normal), gradient);
+        if (std::fabs(along) < k_deep_female_shell_smooth_cos) continue;
+        vertex.normal = toFloat3(gradient * (along > 0.0 ? 1.0 : -1.0));
+    }
+    return mesh;
+}
+
+/// \brief DEEP's chest shell over the female chest: `chestShell`'s layers, standoffs, rim and
+///   glow on `k_deep_female_chest_shell_rows` x `k_deep_female_chest_shell_cols`, one dome over
+///   both breasts that reaches round their underside. With `R(y) = k_deep_chest_shell_span
+///   hx(y)`, `y_e = hy - rounding / 4`, `D = k_chevron_drop_slope R(y_e)`, `c = |j - K| / K`:
+///   rows even from `top(c) = y_e - D (1 - c)` (the male shell's top edge) down to `bottom(c) =
+///   f + k_deep_female_shell_bottom_drop_share D c`, `f` the breastplate's floor height `max(y_r
+///   - rd - blend / 4, -hy + k_deep_female_floor_rounding_share rounding)`; `x = (-1 + j / K)
+///   R(y)`. Every grid point is the front cast at its `(x, y)` onto the surface `k_plate_seat_gap
+///   + 4 t + k_shell_gap` outside the chest smoothly joined with both breasts (`levelSeat`), with
+///   that surface's normal, so the shell fills the valley and stays that far from the body
+///   everywhere. The left half's grid points are the right half's mirrored across `x = 0`. The
+///   mesh is `buildShellPlate`'s, lit as a smooth sheet (`smoothedOver`). Empty when a cast
+///   misses.
+EntityMeshData deepFemaleChestShell(CastFrame const& frame, TorsoBox const& box, double thickness,
+                                    suit::SuitType suit) {
+    int const rows = k_deep_female_chest_shell_rows;
+    int const cols = k_deep_female_chest_shell_cols;
+    int const half_cols = (cols - 1) / 2;
+    EggForm const bust = bustForm(suit);
+    double const y_r = bust.center[2] - mmD(frame.joint.up) - box.center.y;
+    double const floor =
+        std::max(y_r - bust.radius_down - (bustBlendMm(suit) / 4.0),
+                 -box.half.y + (k_deep_female_floor_rounding_share * box.rounding));
+    double const y_ends = box.half.y - (box.rounding / 4.0);
+    double const drop = k_chevron_drop_slope * k_deep_chest_shell_span * halfWidthAt(box, y_ends);
+    double const level = mmD(k_plate_seat_gap) + (4.0 * thickness) + mmD(k_shell_gap);
+    ShellPlateShape shape{
+        .rows = rows,
+        .cols = cols,
+        .thickness = static_cast<float>(mmD(k_chest_shell_layer)),
+        .layer_gap = static_cast<float>(mmD(k_shell_layer_gap)),
+        .inset = k_shell_outer_inset,
+        .standoff = static_cast<float>((3.0 * thickness) + mmD(k_shell_gap)),
+        .standoff_half = static_cast<float>(k_shell_standoff_half_share * thickness),
+        .tone = MeshTone::k_primary,
+        .standoff_tone = MeshTone::k_undersuit,
+    };
+    for (int i = 0; i < rows; ++i) {
+        std::vector<SeatedPoint> right;
+        for (int j = half_cols; j < cols; ++j) {
+            double const c = static_cast<double>(j - half_cols) / half_cols;
+            double const top = y_ends - (drop * (1.0 - c));
+            double const bottom = floor + (k_deep_female_shell_bottom_drop_share * drop * c);
+            double const y = top - ((top - bottom) * i / (rows - 1));
+            double const x = c * k_deep_chest_shell_span * halfWidthAt(box, y);
+            std::optional<SeatedPoint> seated = levelSeat(
+                frame, box.center + P3{x, y, k_cast_distance_mm}, P3{0.0, 0.0, -1.0}, level);
+            if (!seated.has_value()) return {};
+            if (j == half_cols) {
+                seated->point.x = 0.0;
+                seated->normal.x = 0.0;
+                seated->normal = unitOrZero(seated->normal);
+            }
+            right.push_back(*seated);
+        }
+        for (int j = 0; j < cols; ++j) {
+            SeatedPoint seated = right[static_cast<std::size_t>(std::abs(j - half_cols))];
+            if (j < half_cols) {
+                seated.point.x = -seated.point.x;
+                seated.normal.x = -seated.normal.x;
+            }
+            shape.inner.push_back(toFloat3(seated.point));
+            shape.normal.push_back(toFloat3(seated.normal));
+        }
+    }
+    return smoothedOver(frame, buildShellPlate(glowing(std::move(shape))));
+}
+
+/// \brief The chest's DEEP armour on the female body of `suit` (core chest `part`, rest joint
+///   `joint`): `femaleBreastplate`, then `chestArmour`'s cascade as a `femaleChestCascade` and,
+///   with `layout.chest_shell`, `deepFemaleChestShell`, every cast landing on a surface a set
+///   distance outside the chest smoothly joined with both breasts.
+EntityMeshData deepFemaleChestArmour(BodyPart const& part, FrameOffsetMm joint,
+                                     ArmorLayout const& layout, suit::SuitType suit) {
+    double const thickness = thicknessMm(layout);
+    std::array<BodyPart, 1> const parts{part};
+    CastFrame const frame{.parts = parts, .joint = joint, .bust_of = suit};
+    TorsoBox const box = torsoBox(part, joint);
+    EntityMeshData mesh = femaleBreastplate(frame, box, thickness, suit);
+    int const count = layout.chest_chevrons;
+    appendMesh(mesh, femaleChestCascade(
+                         frame, box, box.half.y - thickness, -box.half.y + (3.0 * thickness), count,
+                         layout.chevron_overlap_percent / 100.0, thickness,
+                         mmD(k_plate_seat_gap) + thickness, [&](int k) {
+                             return k_breastplate_span * torsoChevronSpan(layout, true, k, count);
+                         }));
+    if (layout.chest_shell) appendMesh(mesh, deepFemaleChestShell(frame, box, thickness, suit));
+    return mesh;
+}
+
 /// \brief The abdomen's cascade top: a share of its half height above its centre.
 double abdomenCascadeTop(TorsoBox const& box) { return box.half.y * k_abdomen_chevron_top_share; }
 
@@ -859,7 +1266,8 @@ struct TassetSurface {
 ///   centre column's row 0, values `f + tassetArc`: the floor `f` is the `x` of the cast along
 ///   `-x` from `k_cast_distance_mm` right of the centre onto `frame`'s parts (the core pelvis,
 ///   the drawn right hip ball and the core right thigh) and its seat form filled out toward the
-///   hip balls (`seatJoinOutsideMm`) plus `k_plate_seat_gap`, and for `k > 0`, at a grid point at
+///   hip balls (`seatJoinOutsideMm`, for a female frame `femaleSeatJoinOutsideMm`) plus
+///   `k_plate_seat_gap`, and for `k > 0`, at a grid point at
 ///   or above chevron `k - 1`'s lower edge in its column (within 1e-6), at least chevron `k -
 ///   1`'s surface there plus `t + k_tasset_lap_gap_mm`. Each grid point's normal is the grid's
 ///   (the cross product of its central differences along the row and down the column, the point
@@ -962,19 +1370,20 @@ P3 jointShift(FrameOffsetMm from, FrameOffsetMm to) {
 
 /// \brief The pelvis' armour (core `pelvis`, rest joint `joint`; core `abdomen`, rest joint
 ///   `abdomen_joint`; `hip_parts` the drawn right hip ball and the core right thigh): with `n =
-///   pelvis_chevrons > 0` the front cascade cast onto the pelvis and `suit`'s seat form, every
-///   chevron lit,
+///   pelvis_chevrons > 0` the front cascade cast onto the pelvis and `suit`'s seat of `gender`
+///   (male `seatFormOutsideMm`, female `femaleSeatOutsideMm`), every chevron lit,
 ///   continuing the abdomen's: with `L` the abdomen cascade's last chevron (`cascadeChevron` of
 ///   `abdomenArmour`'s cascade) moved into the pelvis' frame, the first chevron's ends at `L.ends_y
 ///   - L.height` and its reach `L.reach` (so its top edge runs along `L`'s lower edge), lifted
 ///   only by the bevel rise `r` (row 0 at `k_plate_seat_gap + r`);
 ///   spans linear from that share of the pelvis' half width to `k_pelvis_bottom_span`, the last
 ///   one's point's lower edge at `-hy + 2 t`, base offset `k_plate_seat_gap`. Then the right hip
-///   tasset (`hipTasset`, resting on the pelvis, `hip_parts` and the seat form) and the left (the
-///   right mirrored in `x`).
+///   tasset (`hipTasset`, resting on the pelvis, `hip_parts` and the seat of `gender` filled out
+///   toward the hip balls) and the left (the right mirrored in `x`).
 EntityMeshData pelvisArmour(suit::SuitType suit, BodyPart const& pelvis, FrameOffsetMm joint,
                             BodyPart const& abdomen, FrameOffsetMm abdomen_joint,
-                            std::array<BodyPart, 2> const& hip_parts, ArmorLayout const& layout) {
+                            std::array<BodyPart, 2> const& hip_parts, ArmorLayout const& layout,
+                            Gender gender) {
     double const thickness = thicknessMm(layout);
     double const gap = mmD(k_plate_seat_gap);
     double const overlap = layout.chevron_overlap_percent / 100.0;
@@ -995,7 +1404,7 @@ EntityMeshData pelvisArmour(suit::SuitType suit, BodyPart const& pelvis, FrameOf
         double const top = last.ends_y + dy - last.height;
         double const first = last.reach / halfWidthAt(box, top);
         mesh = seatedCascade(
-            CastFrame{.parts = parts, .joint = joint, .seat_of = suit}, box, top,
+            CastFrame{.parts = parts, .joint = joint, .seat_of = suit, .gender = gender}, box, top,
             -box.half.y + (2.0 * thickness), count, overlap, thickness, gap,
             [&](int k) {
                 return count > 1 ? first + ((k_pelvis_bottom_span - first) * k / (count - 1))
@@ -1004,9 +1413,12 @@ EntityMeshData pelvisArmour(suit::SuitType suit, BodyPart const& pelvis, FrameOf
             true, true);
     }
     std::array<BodyPart, 3> const tasset_parts{pelvis, hip_parts[0], hip_parts[1]};
-    EntityMeshData const right = hipTasset(
-        CastFrame{.parts = tasset_parts, .joint = joint, .seat_of = suit, .hip_join = true}, pelvis,
-        layout);
+    EntityMeshData const right = hipTasset(CastFrame{.parts = tasset_parts,
+                                                     .joint = joint,
+                                                     .seat_of = suit,
+                                                     .hip_join = true,
+                                                     .gender = gender},
+                                           pelvis, layout);
     appendMesh(mesh, right);
     appendMesh(mesh, mirroredInX(right));
     return mesh;
@@ -1502,7 +1914,8 @@ SuitPartMeshes partMesh(BodyPart const& part, FrameOffsetMm joint, PartContext c
         case BodyPartKind::k_pelvis:
             return {.base = {},
                     .armor = pelvisArmour(context.suit, part, joint, context.abdomen,
-                                          context.abdomen_joint, context.hip_parts, layout)};
+                                          context.abdomen_joint, context.hip_parts, layout,
+                                          context.gender)};
         case BodyPartKind::k_thigh: {
             std::array<BodyPart, 1> const parts{part};
             return {.base = {},
@@ -1522,7 +1935,10 @@ SuitPartMeshes partMesh(BodyPart const& part, FrameOffsetMm joint, PartContext c
         case BodyPartKind::k_yoke:
             return {.base = {}, .armor = {}};
         case BodyPartKind::k_chest:
-            return {.base = {}, .armor = chestArmour(part, joint, layout)};
+            return {.base = {},
+                    .armor = context.gender == Gender::k_female
+                                 ? deepFemaleChestArmour(part, joint, layout, context.suit)
+                                 : chestArmour(part, joint, layout)};
         case BodyPartKind::k_abdomen:
             return {.base = {}, .armor = abdomenArmour(part, joint, layout)};
         case BodyPartKind::k_backpack:
@@ -3259,7 +3675,7 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
                                                             render::MeshQuality quality,
                                                             SuitPackBuild pack) {
     bool const female = gender == Gender::k_female;
-    if (female && style.armour != render::ArmourStyle::k_faceted_plates) {
+    if (female && style.armour == render::ArmourStyle::k_grown_muscle) {
         std::array<SuitPartMeshes, k_body_part_max> meshes =
             buildSuitMeshes(suit, Gender::k_male, style, quality, pack);
         std::array<EntityMeshData, k_body_part_max> bases =

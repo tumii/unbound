@@ -3497,4 +3497,27 @@ TEST(SceneGenderTest, TheFemaleMercArmourScriptLineParses) {
     EXPECT_EQ(script.camera_frame, SceneCameraFrame::k_body);
     EXPECT_TRUE(script.camera_at.has_value());
 }
+
+TEST(SceneGenderTest, TheFemaleDeepArmourScriptLineParses) {
+    std::vector<std::string_view> const args = {"--out",          "/tmp/s/medium_front_1280x720",
+                                                "--ego-team",     "2",
+                                                "--gender",       "female",
+                                                "--suit",         "medium",
+                                                "--suit-model",   "mesh",
+                                                "--weapons",      "sword,none,none,none,none,none",
+                                                "--camera",       "free",
+                                                "--camera-frame", "body",
+                                                "--camera-at",    "0,2500,1000",
+                                                "--look-at",      "0,10,1000",
+                                                "--at",           "100",
+                                                "--size",         "1280x720"};
+    auto const result = parseSceneArgs(args);
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result)) << std::get<std::string>(result);
+    SceneScript const& script = std::get<SceneScript>(result);
+    ASSERT_FALSE(script.agents.empty());
+    EXPECT_EQ(script.agents[0].gender, Gender::k_female);
+    EXPECT_EQ(script.agents[0].team, 2);
+    EXPECT_EQ(script.agents[0].suit, unbound::suit::SuitType::k_medium);
+    EXPECT_EQ(script.suit_model, unbound::render::SuitModel::k_mesh);
+}
 }  // namespace

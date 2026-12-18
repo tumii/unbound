@@ -43,7 +43,7 @@
 #include "unbound/modelling/suit/thruster_mount.hpp"
 
 // buildSuitMeshes' gender overload against suit_mesh.hpp: the male result equals the 3-argument
-// one, the female non-faceted result swaps only the anatomy bases, the female faceted (MERC)
+// one, the female grown (CORE) result swaps only the anatomy bases, the female faceted (MERC)
 // armour covers the bust and keeps the male clause's envelope and clearances on the female
 // solids, and the pack switch empties only the backpack.
 namespace unbound::render3d {
@@ -154,17 +154,16 @@ TEST_P(GenderOverloadMaleTest, CoreEqualsTheThreeArgumentBuild) {
                     buildSuitMeshes(GetParam(), styleOf(render::Faction::k_core)));
 }
 
-// --- female, non-faceted ---
+// --- female, grown ---
 
-class FemaleNonFacetedTest
+class FemaleGrownTest
     : public ::testing::TestWithParam<std::tuple<suit::SuitType, render::Faction>> {};
 
-INSTANTIATE_TEST_SUITE_P(DeepAndCore, FemaleNonFacetedTest,
+INSTANTIATE_TEST_SUITE_P(Core, FemaleGrownTest,
                          ::testing::Combine(::testing::ValuesIn(k_suits),
-                                            ::testing::Values(render::Faction::k_deep,
-                                                              render::Faction::k_core)));
+                                            ::testing::Values(render::Faction::k_core)));
 
-TEST_P(FemaleNonFacetedTest, OnlyTheAnatomyBasesDifferFromTheMaleAndTheyAreTheFemaleAnatomy) {
+TEST_P(FemaleGrownTest, OnlyTheAnatomyBasesDifferFromTheMaleAndTheyAreTheFemaleAnatomy) {
     auto const [suit, faction] = GetParam();
     Layers const& female = cached(suit, Gender::k_female, faction);
     Layers const& male = cached(suit, Gender::k_male, faction);

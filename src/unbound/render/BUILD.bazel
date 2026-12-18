@@ -5362,3 +5362,41 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# buildSuitMeshes' gender overload, female with DEEP's scale plates: breastplate, envelope, seat,
+# clearances and the pack switch on every suit.
+cc_test(
+    name = "female_deep_armour_test",
+    timeout = "long",
+    shard_count = 4,
+    srcs = ["female_deep_armour_test.cc"],
+    tags = [
+        "manual",
+        "smoke",
+    ],
+    deps = [
+        ":entity_vertex",
+        ":faction_style",
+        ":female_form",
+        ":mesh_quality",
+        ":plate_mesh",
+        ":suit_mesh",
+        "//src/unbound/animation:arm_layout",
+        "//src/unbound/animation:thruster_exhaust",
+        "//src/unbound/animation:thruster_firing",
+        "//src/unbound/animation:thruster_housing",
+        "//src/unbound/animation:thruster_layout_check",
+        "//unbound/common:gender",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/modelling:anatomy",
+        "//unbound/modelling:body_solid",
+        "//unbound/modelling:female_body",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:thruster_layout",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
