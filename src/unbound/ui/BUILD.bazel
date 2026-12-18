@@ -757,3 +757,16 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# How many teammates hold each role against the team's size, and the tone and text the role step's
+# buttons draw it with. Pure rules (no ImGui), unit-tested.
+cc_library(
+    name = "role_counts",
+    srcs = ["role_counts.cpp"],
+    hdrs = ["role_counts.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/render:api",
+        "//unbound/game:player_role",
+    ],
+)
