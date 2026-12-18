@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "src/unbound/audio/sound_queue.hpp"
+#include "src/unbound/audio/sound_types.hpp"
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/render/session_types.hpp"
@@ -1803,6 +1804,132 @@ TEST(SpoolPublisherGhostTest, PlayingBackwardsShowsNoGhost) {
         f.step();
         EXPECT_TRUE(f.ghosts().empty()) << n;
     }
+}
+
+// --- SpoolPublisher: beam hums across a replay jump ---------------------------------------------
+
+constexpr std::uint64_t k_rail = 601;
+constexpr std::int64_t k_rail_last_held = 11;
+constexpr std::int64_t k_rail_reader_last_tick = 60;
+
+/// A reader with a world key every tick over [0, k_rail_reader_last_tick]; the worlds of ticks
+/// 10..k_rail_last_held hold railgun round k_rail of k_shooter, later worlds no longer do.
+replay::ReplayReader railReader() {
+    std::vector<replay::Record> records;
+    for (std::int64_t n = 0; n <= k_rail_reader_last_tick; ++n) {
+        WorldState world;
+        world.tick = tickFromNanos(n * k_tick);
+        world.agents = {makeAgent(0.0, 5000.0, k_shooter)};
+        if (n >= 10 && n <= k_rail_last_held) {
+            ProjectileState rail;
+            rail.spawn.id = k_rail;
+            rail.spawn.owner = k_shooter;
+            rail.spawn.weapon = weapon::WeaponType::k_railgun;
+            rail.spawn.spawn_timestamp = tickFromNanos(10 * k_tick);
+            rail.spawn.origin = mmPoint(0, 0, 0);
+            rail.live.prev_position = mmPoint(0, 0, 0);
+            rail.live.position = mmPoint(9000, 0, 0);
+            world.projectiles.push_back(rail);
+        }
+        records.push_back(record(replay::RecordKind::k_world_key, k_t0 + (n * k_tick),
+                                 serializeWorldState(world, SnapshotSections::k_full)));
+    }
+    replay::ReplayReader reader(replay::Header{});
+    reader.append(std::move(records));
+    return reader;
+}
+
+/// Publishes like the replay thread does: the publisher, then the view to its buffer.
+struct RailSpool {
+    replay::ReplayReader reader = railReader();
+    replay::PlaybackClock clock{NanosecondI64{k_t0 * ns},
+                                NanosecondI64{(k_t0 + (k_rail_reader_last_tick * k_tick)) * ns}};
+    SessionViewBuilder view;
+    SnapshotBuffer<SessionView> buffer;
+    SoundQueue sounds;
+    SoundSceneQueue loops;
+    SpoolPublisher publisher;
+
+    void publish(bool jumped) {
+        publisher.publish(reader, clock, jumped, false, false, "t", 0, &view, &sounds, &loops);
+        view.publish(&buffer);
+        (void)sounds.drain();
+    }
+    void step() {
+        clock.advance(NanosecondI64{k_tick * ns});
+        publish(false);
+    }
+    void jumpToTick(std::int64_t n, bool jumped) {
+        clock.jumpTo(NanosecondI64{(k_t0 + (n * k_tick)) * ns});
+        publish(jumped);
+    }
+    [[nodiscard]] std::size_t hums() const {
+        std::vector<LoopSource> const all = loops.read().loops;
+        return static_cast<std::size_t>(
+            std::count_if(all.begin(), all.end(), [](LoopSource const& l) {
+                return l.kind == LoopKind::k_beam_hum && l.source_id == k_rail;
+            }));
+    }
+    /// Forward steps until the scene hums or `max_steps` ran out; true when it hummed.
+    bool playUntilHum(int max_steps) {
+        for (int i = 0; i < max_steps; ++i) {
+            step();
+            if (hums() > 0) return true;
+        }
+        return false;
+    }
+};
+
+TEST(SpoolPublisherBeamHumTest, ForwardPlayPastARailShotHumsOnce) {
+    RailSpool f;
+    f.publish(false);
+    ASSERT_TRUE(f.playUntilHum(20));
+    EXPECT_EQ(f.hums(), 1u);
+}
+
+TEST(SpoolPublisherBeamHumTest, AJumpBackBeforeTheShotDoesNotHum) {
+    RailSpool f;
+    f.publish(false);
+    ASSERT_TRUE(f.playUntilHum(20));
+    f.jumpToTick(5, true);
+    EXPECT_EQ(f.hums(), 0u);
+}
+
+TEST(SpoolPublisherBeamHumTest, ANegativeSpeedPublishAfterTheShotDoesNotHum) {
+    RailSpool f;
+    f.publish(false);
+    ASSERT_TRUE(f.playUntilHum(20));
+    setPercent(&f.clock, -100);
+    ASSERT_LT(f.clock.percent(), 0);
+    f.step();
+    EXPECT_EQ(f.hums(), 0u);
+}
+
+TEST(SpoolPublisherBeamHumTest, AnEarlierWorldTickWithoutAJumpFlagDoesNotHum) {
+    RailSpool f;
+    f.publish(false);
+    ASSERT_TRUE(f.playUntilHum(20));
+    TickPoint const before = f.buffer.read().world_tick;
+    f.jumpToTick(k_rail_last_held, false);
+    ASSERT_LT(f.buffer.read().world_tick, before);
+    ASSERT_GT(f.clock.percent(), 0);
+    EXPECT_EQ(f.hums(), 0u);
+}
+
+TEST(SpoolPublisherBeamHumTest, ForwardJumpBackForwardHumsOnlyAfterTheShotEachTime) {
+    RailSpool f;
+    f.publish(false);
+    ASSERT_TRUE(f.playUntilHum(20));
+    EXPECT_EQ(f.hums(), 1u);
+    f.jumpToTick(5, true);
+    EXPECT_EQ(f.hums(), 0u) << "the jumped publish";
+    for (std::int64_t n = 6; n < 10; ++n) {
+        f.step();
+        ASSERT_LT(f.buffer.read().world_tick, tickFromNanos(10 * k_tick));
+        EXPECT_EQ(f.hums(), 0u) << "before the shot, tick " << n;
+    }
+    ASSERT_TRUE(f.playUntilHum(20)) << "the hum returns after the shot";
+    EXPECT_EQ(f.hums(), 1u);
 }
 
 }  // namespace

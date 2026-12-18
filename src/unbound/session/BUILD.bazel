@@ -418,6 +418,7 @@ cc_test(
         ":session_feed",
         ":voice_feed",
         "//src/unbound/audio:sound_queue",
+        "//src/unbound/audio:sound_types",
         "//src/unbound/net:game_events",
         "//src/unbound/net:messages",
         "//src/unbound/render:api",
