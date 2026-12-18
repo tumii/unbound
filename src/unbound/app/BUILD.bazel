@@ -790,6 +790,19 @@ cc_library(
 )
 
 cc_library(
+    name = "ui_script_input",
+    srcs = ["ui_script_input.cpp"],
+    hdrs = ["ui_script_input.hpp"],
+    deps = [
+        ":frame_pump",
+        ":ui_script",
+        "//src/unbound/shell:frame_inputs",
+        "//third_party/sdl3",
+        "@imgui",
+    ],
+)
+
+cc_library(
     name = "frame_pump",
     srcs = ["frame_pump.cpp"],
     hdrs = ["frame_pump.hpp"],
