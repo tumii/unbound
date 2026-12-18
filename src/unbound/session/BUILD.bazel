@@ -2209,7 +2209,7 @@ cc_test(
     deps = [
         ":session_view",
         ":sound_feed",
-        "//src/unbound/audio:sound",
+        "//src/unbound/audio:sound_types",
         "//src/unbound/session:render_smoothing",
         "//src/unbound/shell:session_datums",
         "//src/unbound/sync",
