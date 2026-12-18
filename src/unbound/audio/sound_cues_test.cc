@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -1181,6 +1182,31 @@ TEST(CueRecipeTest, MortarBlastIsAtLeast3DbLouderThanEveryOtherBlast) {
     }
     EXPECT_GE(mortar, runner_up + 3.0)
         << "runner-up " << static_cast<int>(runner) << " margin " << mortar - runner_up << " dB";
+}
+
+TEST(CueRecipeTest, RailgunFireIsPitchedOnE5) {
+    SynthRecipe const r = cueRecipe(cue(SoundKind::k_fire, WeaponType::k_railgun));
+    double const e5 = 440.0 * std::pow(2.0, 7.0 / 12.0);
+    EXPECT_NEAR(r.nominal_hz, e5, e5 * 1e-9);
+}
+
+TEST(CueRecipeTest, RailgunFireIsTwoVibratoSawsThenANoiseLayer) {
+    SynthRecipe const r = cueRecipe(cue(SoundKind::k_fire, WeaponType::k_railgun));
+    ASSERT_GE(r.layers.size(), 3u);
+    for (std::size_t i = 0; i < 2; ++i) {
+        SynthLayer const& l = r.layers[i];
+        EXPECT_EQ(l.wave, Waveform::k_saw) << i;
+        EXPECT_NE(l.vibrato_hz, 0.0) << i;
+        EXPECT_NE(l.vibrato_cents, 0.0) << i;
+        EXPECT_EQ(l.start_hz, l.end_hz) << i;
+    }
+    EXPECT_EQ(r.layers[2].wave, Waveform::k_noise);
+}
+
+TEST(CueRecipeTest, RailgunFireIsShorterThanTheBeamHold) {
+    // 1.3 s is k_beam_hold_ns (render/visuals.hpp); audio tests do not depend on render.
+    constexpr std::int64_t k_beam_hold_ns = 1'300'000'000;
+    EXPECT_LT(cueDurationNs(cue(SoundKind::k_fire, WeaponType::k_railgun)), k_beam_hold_ns);
 }
 
 }  // namespace
