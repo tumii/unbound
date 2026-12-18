@@ -784,6 +784,12 @@ cc_library(
 )
 
 cc_library(
+    name = "ui_script",
+    srcs = ["ui_script.cpp"],
+    hdrs = ["ui_script.hpp"],
+)
+
+cc_library(
     name = "frame_pump",
     srcs = ["frame_pump.cpp"],
     hdrs = ["frame_pump.hpp"],
