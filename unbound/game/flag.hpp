@@ -100,7 +100,7 @@ inline constexpr DegreeI32 k_flag_unearth_min_elevation = 10 * deg;
 /// \brief Speed a kinetic ("conc") direct hit adds to a carried flag on top of the carrier's
 ///   velocity before the hit, at `k_flag_conc_elevation_deg` above the grenade's heading: 7200
 ///   mm/s, so on level ground the flag of a resting carrier lands about 5 m from where it was hit
-///   (5027 mm measured). See `physics/flag_step.hpp`'s `applyForcedFlagDrops`.
+///   (5162 mm measured). See `physics/flag_step.hpp`'s `applyForcedFlagDrops`.
 inline constexpr std::int64_t k_flag_conc_speed_mm_s = 7200;
 
 /// \brief The conc kick's elevation above the horizontal, in degrees: 45.

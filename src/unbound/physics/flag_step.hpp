@@ -112,9 +112,10 @@ void advanceFlags(WorldState* next, GameMap const& map, NanosecondI64 dt,
                   WorldStepEvents* events_out);
 
 /// \brief How long after a flag's launch its launcher (the flying flag projectile's `spawn.owner`)
-///   cannot catch or intercept it: 1.1 s. Every launch starts at the launcher's own position, and a
-///   conc'd flag's flight on level ground lasts about 1.02 s next to a carrier the hit barely
-///   moved, so a shorter grace hands the flag straight back. A planted flag is not covered.
+///   cannot catch or intercept it: 1.1 s, longer than the flight of a flag conc'd from a resting
+///   carrier on level ground (about 1.03 s measured). Every launch starts at the launcher's own
+///   position, so a grace shorter than that flight hands the flag straight back. A planted flag is
+///   not covered.
 inline constexpr NanosecondI64 k_flag_owner_catch_grace_ns = 1'100'000'000 * ns;
 
 /// \brief Resolves this tick's flag touches, agents then flags in vector order, at most one action
