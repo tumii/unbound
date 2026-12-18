@@ -989,9 +989,12 @@ inline constexpr std::size_t k_deep_female_chest_shell_vertices = 11232;
 ///       breastplate, then the chest chevrons, then with `chest_shell` the shell. Every cast
 ///       lands on a level surface `F = d` of `F = smin(bodyPartOutsideMm(core chest, ·),
 ///       eggFormOutsideMm(bustForm(suit), ·), bustBlendMm(suit))`, the surface `d` outside the
-///       chest smoothly joined with both breasts; the hit lies on the cast's ray, so a front cast
-///       keeps its `(x, y)` and the surfaces of two levels never cross, also not in the valley
-///       between the breasts. In the chest's bone frame, `c`
+///       chest smoothly joined with both breasts (`smin(f, g, k) = min(f, g) - max(k - |f - g|,
+///       0)² / (4 k)`, as in render/anatomy_mesh.hpp); the hit lies on the cast's ray, so a front
+///       cast keeps its `(x, y)` and the surfaces of two levels never cross, also not in the
+///       valley between the breasts. A cast stops within 0.01 mm of its level (`surfaceHit`,
+///       render/surface_hit.hpp), so a cast point's `F` is its level to that tolerance. In the
+///       chest's bone frame, `c`
 ///       the chest part's `a` minus the joint (`c.x = 0`), `hx(y)` its half width at height `y`
 ///       relative to `c`, `hy`, `ρ` its half height and rounding, `B = bustForm(suit)` with
 ///       semi-axes `rx`, `ry`, `ru` and `rd` (down), `x_b = B.center[0] - joint.right`, `y_r =
@@ -1044,8 +1047,12 @@ inline constexpr std::size_t k_deep_female_chest_shell_vertices = 11232;
 ///         reaches round the underside of both breasts with a shallow point on the midline; rows
 ///         even between them, `x = (-1 + j / 8) 0.9 hx(y)`. Each grid point is the front cast at
 ///         its `(x, y)` onto `F = g + 4 t + k_shell_gap`, with that surface's normal: one dome
-///         over both breasts, shallower in the valley than the plates below. The left half's
-///         grid points are the right half's mirrored. A vertex whose flat normal lies within
+///         over both breasts, shallower in the valley than the plates below. Only the grid
+///         points lie on that level: the rim's refined points (`buildShellPlate`) lie on chords
+///         between grid points, and a chord across the dome dips below it. Every shell vertex
+///         but the standoffs (the last 144) lies at `F >= g + 4 t`, the highest level a chest
+///         chevron's outer corner is cast onto. The left half's grid points are the right
+///         half's mirrored. A vertex whose flat normal lies within
 ///         `acos(0.8)` of the gradient of `F` at its position (or of its opposite) carries that
 ///         gradient (or its opposite) instead: the layers' faces are lit as smooth sheets, the
 ///         side faces keep their flat normals. The clause "over every chest chevron point the
