@@ -1182,8 +1182,7 @@ TEST(SoundMixerBeamHumTest, AtMostTheCapOfFourEqualBeamsSound) {
     std::vector<LoopSource> beams;
     for (std::uint64_t id = 1; id <= 4; ++id) beams.push_back(beamAt(3'000.0, 1.0, id, 30 + id));
     mixer.setScene(sceneOf(beams, k_t0));
-    EXPECT_LE(countKind(mixer, LoopKind::k_beam_hum), 3u);
-    EXPECT_GT(countKind(mixer, LoopKind::k_beam_hum), 0u);
+    EXPECT_EQ(countKind(mixer, LoopKind::k_beam_hum), loopCap(LoopKind::k_beam_hum));
 }
 
 // The end-to-end walk: one beam hum, the listener stepping away from 2 m to 20 m off it.

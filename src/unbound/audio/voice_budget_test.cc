@@ -222,3 +222,11 @@ TEST(SelectLoopsTest, TiesBreakByLowerSourceId) {
 
 }  // namespace
 }  // namespace unbound
+
+namespace unbound {
+namespace {
+
+TEST(LoopCapTest, BeamHumHoldsThreeVoices) { EXPECT_EQ(loopCap(LoopKind::k_beam_hum), 3u); }
+
+}  // namespace
+}  // namespace unbound

@@ -409,6 +409,7 @@ double loudestWindowDb(std::vector<float> pcm) {
 TEST(LoopVoiceBeamHumTest, SitsSixDbBelowTheLocalRailgunShot) {
     LoopVoice voice(LoopKind::k_beam_hum, k_hum_rate, weapon::WeaponType::k_railgun);
     voice.setPlacement(stereoGainFrom(Spatialization{1.0, 0.0}));
+    voice.setPitchFactor(1.0);
     voice.attack();
     int const frames = k_hum_rate * 3 / 2;
     std::vector<float> out(2u * static_cast<std::size_t>(frames), 0.0F);
