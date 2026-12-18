@@ -163,7 +163,7 @@ INSTANTIATE_TEST_SUITE_P(Core, FemaleGrownTest,
                          ::testing::Combine(::testing::ValuesIn(k_suits),
                                             ::testing::Values(render::Faction::k_core)));
 
-TEST_P(FemaleGrownTest, OnlyTheAnatomyBasesDifferFromTheMaleAndTheyAreTheFemaleAnatomy) {
+TEST_P(FemaleGrownTest, TheAnatomyBasesAreTheFemaleSkinWithNoArmourAndShellsWhereTheMaleHasThem) {
     auto const [suit, faction] = GetParam();
     Layers const& female = cached(suit, Gender::k_female, faction);
     Layers const& male = cached(suit, Gender::k_male, faction);
@@ -172,9 +172,9 @@ TEST_P(FemaleGrownTest, OnlyTheAnatomyBasesDifferFromTheMaleAndTheyAreTheFemaleA
     std::span<BodyPart const> const body = genderCoreBody(suit, Gender::k_female);
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         SCOPED_TRACE(i);
-        expectSameMesh(female[i].armor, male[i].armor);
-        expectSameMesh(female[i].shell, male[i].shell);
-        expectSameMesh(female[i].base, hasAnatomy(body[i].kind) ? anatomy[i] : male[i].base);
+        EXPECT_TRUE(empty(female[i].armor));
+        EXPECT_EQ(empty(female[i].shell), empty(male[i].shell));
+        if (hasAnatomy(body[i].kind)) expectSameMesh(female[i].base, anatomy[i]);
     }
 }
 

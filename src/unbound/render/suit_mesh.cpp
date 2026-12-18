@@ -3499,19 +3499,51 @@ DomeShellShape coreDome(double rise, SpokeAt const& spoke_at) {
     return domeOverSpokes(spokes);
 }
 
+/// \brief A breast dome's footprint as a share of the breast's semi-axes right and up: small
+///   enough that the dome, its thickness included, stays on its own side of the mirror plane.
+constexpr double k_dome_breast_share = 0.8;
+
+/// \brief The dome grid over the right breast of `suit`'s female chest `part` (part `index`, rest
+///   joint `joint` of its bone).
+/// \detail With `B = bustForm(suit)`, `x_b = B.center[0] - joint.right` and `y_b = B.center[2] -
+///   joint.up`: the spokes go along `+z` from the chest box centre's depth through `(x_b +
+///   k_dome_breast_share ρ B.radii[0] cos θ, y_b + k_dome_breast_share ρ B.radii[2] sin θ)`, cast
+///   outside `coreSkinOutsideMm(suit, Gender::k_female, index, ·)`, rise `k_dome_chest_rise hz`
+///   as the male chest site.
+DomeShellShape femaleBreastDome(suit::SuitType suit, std::size_t index, BodyPart const& part,
+                                FrameOffsetMm joint) {
+    TorsoBox const box = torsoBox(part, joint);
+    EggForm const breast = bustForm(suit);
+    double const x_b = breast.center[0] - mmD(joint.right);
+    double const y_b = breast.center[2] - mmD(joint.up);
+    BodyOutside const outside = [suit, index](std::array<double, 3> const& p) {
+        return coreSkinOutsideMm(suit, Gender::k_female, index, p[0], p[1], p[2]);
+    };
+    return coreDome(k_dome_chest_rise * box.half.z, [&](double rho, double theta, double lift) {
+        double const x = x_b + (k_dome_breast_share * rho * breast.radii[0] * std::cos(theta));
+        double const y = y_b + (k_dome_breast_share * rho * breast.radii[2] * std::sin(theta));
+        return castSpoke(outside, joint, P3{x, y, box.center.z}, P3{0.0, 0.0, 1.0}, lift);
+    });
+}
+
 /// \brief The CORE heavy's dome grid of part `index` of `suit` (a centre or right part, rest joint
-///   `joint` of its bone), empty for a part without a site (`buildSuitMeshes`' clause).
+///   `joint` of its bone) on the body and skin of `context.gender`, empty for a part without a
+///   site (`buildSuitMeshes`' clause). On the female chest: the right breast's dome
+///   (`femaleBreastDome`).
 DomeShellShape coreDomeShape(suit::SuitType suit, std::span<BodyPart const> body, std::size_t index,
                              FrameOffsetMm joint, PartContext const& context) {
     BodyPart const& part = body[index];
-    auto const skin_of = [suit](std::size_t i) {
-        return [suit, i](std::array<double, 3> const& p) {
-            return coreSkinOutsideMm(suit, i, p[0], p[1], p[2]);
+    auto const skin_of = [suit, gender = context.gender](std::size_t i) {
+        return [suit, gender, i](std::array<double, 3> const& p) {
+            return coreSkinOutsideMm(suit, gender, i, p[0], p[1], p[2]);
         };
     };
     P3 const a = localPoint(part.a, joint);
     switch (part.kind) {
         case BodyPartKind::k_chest: {
+            if (context.gender == Gender::k_female) {
+                return femaleBreastDome(suit, index, part, joint);
+            }
             TorsoBox const box = torsoBox(part, joint);
             BodyOutside const outside = skin_of(index);
             return coreDome(
@@ -3600,8 +3632,7 @@ DomeShellShape coreDomeShape(suit::SuitType suit, std::span<BodyPart const> body
 std::array<EntityMeshData, k_body_part_max> anatomyBaseMeshes(suit::SuitType suit, Gender gender,
                                                               render::SuitMeshStyle const& style) {
     bool const grown = style.armour == render::ArmourStyle::k_grown_muscle;
-    std::span<BodyPart const> const body =
-        grown ? suitCoreBody(suit) : genderCoreBody(suit, gender);
+    std::span<BodyPart const> const body = genderCoreBody(suit, gender);
     Skeleton const& skeleton = suitSkeleton(suit);
     bool const skin = skinOnSuit(style.skin, armorLayout(suit).scale_mail);
     std::array<EntityMeshData, k_body_part_max> bases{};
@@ -3612,7 +3643,8 @@ std::array<EntityMeshData, k_body_part_max> anatomyBaseMeshes(suit::SuitType sui
         BodyPart const& part = body[i];
         if (part.side == BodySide::k_left || !hasAnatomy(part.kind)) continue;
         FrameOffsetMm const joint = joint_of(part);
-        bases[i] = grown ? buildCoreSkinPartMesh(suit, i) : buildUndersuitPartMesh(suit, gender, i);
+        bases[i] = grown ? buildCoreSkinPartMesh(suit, gender, i)
+                         : buildUndersuitPartMesh(suit, gender, i);
         if (skin && scaleMailCovers(part.kind)) {
             std::uint32_t const tone = mailTone(MeshTone::k_undersuit, mailAxis(part, joint));
             for (EntityVertex& vertex : bases[i].vertices) vertex.tone = tone;
@@ -3674,18 +3706,6 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
                                                             render::SuitMeshStyle const& style,
                                                             render::MeshQuality quality,
                                                             SuitPackBuild pack) {
-    bool const female = gender == Gender::k_female;
-    if (female && style.armour == render::ArmourStyle::k_grown_muscle) {
-        std::array<SuitPartMeshes, k_body_part_max> meshes =
-            buildSuitMeshes(suit, Gender::k_male, style, quality, pack);
-        std::array<EntityMeshData, k_body_part_max> bases =
-            anatomyBaseMeshes(suit, Gender::k_female, style);
-        std::span<BodyPart const> const parts = genderCoreBody(suit, Gender::k_female);
-        for (std::size_t i = 0; i < parts.size() && i < meshes.size(); ++i) {
-            if (hasAnatomy(parts[i].kind)) meshes[i].base = std::move(bases[i]);
-        }
-        return meshes;
-    }
     std::span<BodyPart const> const body = genderCoreBody(suit, gender);
     Skeleton const& skeleton = suitSkeleton(suit);
     double thigh_radius = 0.0;
@@ -3771,6 +3791,9 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
         }
         if (grown && suit == suit::SuitType::k_heavy) {
             meshes[i].shell = buildDomeShell(coreDomeShape(suit, body, i, joint, context));
+            if (gender == Gender::k_female && part.kind == BodyPartKind::k_chest) {
+                appendMesh(meshes[i].shell, mirroredInX(meshes[i].shell));
+            }
         }
     }
     std::optional<SkinBox> const anvil_box = anvilSkinBox(suit);
