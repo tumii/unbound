@@ -576,6 +576,16 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 
+cc_test(
+    name = "beam_timing_test",
+    srcs = ["beam_timing_test.cc"],
+    deps = [
+        ":beam_timing",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The one team/entity palette both render paths draw from. SDL-free (SDL_FColor
 # is a plain-old-data struct, not a live SDL resource).
 cc_library(
@@ -607,6 +617,7 @@ cc_test(
     name = "visuals_test",
     srcs = ["visuals_test.cc"],
     deps = [
+        ":beam_timing",
         ":visuals",
         "//src/unbound/world:team_palette",
         "//unbound/common:color",

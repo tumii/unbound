@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <map>
 #include <optional>
+#include <span>
 #include <unordered_set>
 #include <vector>
 
@@ -20,6 +21,7 @@
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/render/beam_timing.hpp"
 #include "src/unbound/render/session_types.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -27,6 +29,7 @@
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_event.hpp"
+#include "unbound/state/ended_round.hpp"
 
 // The pure event/world -> sound mapping of every session path.
 namespace unbound {
@@ -1661,6 +1664,107 @@ TEST(OwnJetPanSmokeTest, TheLocalAgentJettingLeftIsHeardRightOfCentreThroughout)
                             (static_cast<double>(expected.right) * expected.right);
         EXPECT_NEAR(left / right, want, 1e-3) << "chunk " << c;
     }
+}
+
+// ---- beamHumLoops ------------------------------------------------------------------
+
+constexpr std::int64_t k_fired_ns = 2'000'000'000;
+
+EndedRound endedRound(std::uint64_t id, WeaponType weapon, std::int64_t spawn_ns) {
+    EndedRound r;
+    r.id = id;
+    r.weapon = weapon;
+    r.muzzle = pointMm(1000 + static_cast<std::int64_t>(id), -2000, 3000);
+    r.end_position = pointMm(-4000, 5000 + static_cast<std::int64_t>(id), 600);
+    r.spawn_tick = tickFromNanos(spawn_ns);
+    r.end_tick = tickFromNanos(spawn_ns + 50 * k_ms_ns);
+    r.owner = 40 + id;
+    r.owner_team = 2;
+    return r;
+}
+
+std::vector<LoopSource> humsAtAge(EndedRound const& r, std::int64_t age_ns) {
+    return beamHumLoops(std::span<EndedRound const>(&r, 1),
+                        tickFromNanos(toNanos(r.spawn_tick) + age_ns));
+}
+
+TEST(BeamHumLoopsTest, NoRoundsGiveNoSources) {
+    EXPECT_TRUE(beamHumLoops(std::span<EndedRound const>{}, tickFromNanos(k_now)).empty());
+}
+
+TEST(BeamHumLoopsTest, ARailRoundMapsEveryFieldOfItsHum) {
+    EndedRound const r = endedRound(7, WeaponType::k_railgun, k_fired_ns);
+    std::vector<LoopSource> const loops = humsAtAge(r, 0);
+    ASSERT_EQ(loops.size(), 1U);
+    LoopSource const& l = loops[0];
+    EXPECT_EQ(l.kind, LoopKind::k_beam_hum);
+    EXPECT_EQ(l.source_id, r.id);
+    EXPECT_EQ(l.owner, r.owner);
+    EXPECT_EQ(l.weapon, WeaponType::k_railgun);
+    expectVecEq(l.position, toSoundVec3(r.muzzle));
+    expectVecEq(l.position, SoundVec3{1007.0, -2000.0, 3000.0});
+    expectVecEq(l.path_end, toSoundVec3(r.end_position));
+    expectVecEq(l.path_end, SoundVec3{-4000.0, 5007.0, 600.0});
+    expectVecEq(l.velocity, k_zero);
+    expectVecEq(l.thrust_dir, k_zero);
+    EXPECT_DOUBLE_EQ(l.level, 1.0);
+}
+
+TEST(BeamHumLoopsTest, TheLevelFollowsTheBeamFadeWhileItShows) {
+    EndedRound const r = endedRound(7, WeaponType::k_railgun, k_fired_ns);
+    for (std::int64_t const age :
+         {std::int64_t{0}, k_beam_hold_ns, k_beam_hold_ns + k_beam_fade_ns / 2}) {
+        std::vector<LoopSource> const loops = humsAtAge(r, age);
+        ASSERT_EQ(loops.size(), 1U) << age;
+        EXPECT_DOUBLE_EQ(loops[0].level, beamFadeLevel(age)) << age;
+        EXPECT_EQ(loops[0].source_id, r.id) << age;
+        expectVecEq(loops[0].position, toSoundVec3(r.muzzle));
+        expectVecEq(loops[0].path_end, toSoundVec3(r.end_position));
+    }
+    EXPECT_DOUBLE_EQ(humsAtAge(r, k_beam_hold_ns)[0].level, 1.0);
+    EXPECT_NEAR(humsAtAge(r, k_beam_hold_ns + k_beam_fade_ns / 2)[0].level, 0.5, 1e-9);
+}
+
+TEST(BeamHumLoopsTest, AFadedBeamHumsNoMore) {
+    EndedRound const r = endedRound(7, WeaponType::k_railgun, k_fired_ns);
+    EXPECT_TRUE(humsAtAge(r, k_beam_hold_ns + k_beam_fade_ns).empty());
+    EXPECT_TRUE(humsAtAge(r, k_beam_hold_ns + 3 * k_beam_fade_ns).empty());
+}
+
+TEST(BeamHumLoopsTest, ARoundSpawnedAfterNowHumsAtFullLevel) {
+    EndedRound const r = endedRound(7, WeaponType::k_railgun, k_fired_ns);
+    std::vector<LoopSource> const loops = humsAtAge(r, -50 * k_ms_ns);
+    ASSERT_EQ(loops.size(), 1U);
+    EXPECT_DOUBLE_EQ(loops[0].level, 1.0);
+}
+
+TEST(BeamHumLoopsTest, ANonBeamRoundHumsNever) {
+    for (WeaponType const weapon :
+         {WeaponType::k_disc_launcher_m, WeaponType::k_disc_launcher_s, WeaponType::k_chaingun_m}) {
+        EndedRound const r = endedRound(7, weapon, k_fired_ns);
+        EXPECT_TRUE(humsAtAge(r, 0).empty()) << static_cast<int>(weapon);
+    }
+}
+
+TEST(BeamHumLoopsTest, TwoRailRoundsGiveTwoSourcesInInputOrder) {
+    std::vector<EndedRound> const rounds = {endedRound(9, WeaponType::k_railgun, k_fired_ns),
+                                            endedRound(3, WeaponType::k_railgun, k_fired_ns)};
+    std::vector<LoopSource> const loops = beamHumLoops(rounds, tickFromNanos(k_fired_ns));
+    ASSERT_EQ(loops.size(), 2U);
+    EXPECT_EQ(loops[0].source_id, 9U);
+    EXPECT_EQ(loops[1].source_id, 3U);
+    expectVecEq(loops[0].position, toSoundVec3(rounds[0].muzzle));
+    expectVecEq(loops[1].position, toSoundVec3(rounds[1].muzzle));
+}
+
+TEST(BeamHumLoopsTest, OnlyTheShowingRailRoundsOfAMixedListHum) {
+    std::vector<EndedRound> const rounds = {
+        endedRound(1, WeaponType::k_disc_launcher_m, k_fired_ns),
+        endedRound(2, WeaponType::k_railgun, k_fired_ns - k_beam_hold_ns - k_beam_fade_ns),
+        endedRound(3, WeaponType::k_railgun, k_fired_ns)};
+    std::vector<LoopSource> const loops = beamHumLoops(rounds, tickFromNanos(k_fired_ns));
+    ASSERT_EQ(loops.size(), 1U);
+    EXPECT_EQ(loops[0].source_id, 3U);
 }
 
 }  // namespace
