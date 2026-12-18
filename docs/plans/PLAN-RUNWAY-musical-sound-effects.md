@@ -64,9 +64,9 @@ The series runs on branch `feature/musical-sound-effects`; it merges into `main`
 
 The main guns play the developer's picked instruments on H-E-A-D; remote cues keep the note, darkened and at 0.7 gain; the chaingun spin loop is a motor tone with a click rattle. Supersedes P-AUD-03 and P-AUD-11 (P-AUD-23, P-AUD-24 held below).
 
-### MS-3 Explosions from their guns (after MS-2; planned after its ear round)
+### MS-3 Explosions from their guns: done on `feature/musical-sound-effects` (`explosionRecipe`)
 
-Rewrites `explosionRecipe`: each gun's blast is its instrument (lower, longer) plus the crack; thrown payloads by the rules above. Replaces the "within one payload" load law with a law within one instrument family, keeps the 2 dB loudness margin over every fire cue and the 0.95 peak bound. Revisits P-AUD-20's wording.
+Each gun family's blast is its instrument an octave down plus the shared crack; thrown explosive and impulse rows play the disc's and the grenade launcher's blast at their own gain, shocks a cymbal with the crack; the mortar's blast is at least 3 dB above every other. P-AUD-25 held below.
 
 ### MS-4 Own-flag alarm: done on `feature/musical-sound-effects` (`k_flag_alarm`)
 
@@ -91,11 +91,12 @@ Blockers, written while planning unattended (26-12-18):
 Run nothing from this file as a task. Implement the plans marked `Status: ready` on `feature/musical-sound-effects` and ping the planner on each merge.
 - MS-0, MS-1, MS-4 merged (head `0825a6a84`). The MS-1 review notes are in "Ear rounds and review notes" below.
 - MS-2 merged into `feature/musical-sound-effects` (`4b00658d7`; 1070 unit + 26 smoke green). Review: one Doxygen round closed two contract gaps; `cueRecipe` now names which cues carry each remote darkening class and lists the six envelope fields equal across sizes (chaingun excepted: its decay follows the cooldown), and `LoopVoice` promises a level-1 rotor is audible after 50 ms. Code matched the probe's step-B hunks. MS-3 starts now.
-- MS-3 `PLAN-musical-blasts.md` is ready (Pair low), with the mortar 3 dB louder than every other blast (probes `musical-blast-1`, `-3`). Run after MS-2 merges (both edit `sound_cues.cpp`). P-AUD-25 held.
+- MS-3 merged into `feature/musical-sound-effects` (`ce4a550b9`; 1070 unit + 26 smoke green). The port matched the probes layer for layer; one Doxygen round: the shock recipe carries the crack too, the crack is defined (k_noise, k_bandpass, start = end = 1500 Hz, q 0.9), equal load gives equal gain within a family, and the load law excludes the thrown and placed rows. Tested: every family blast an octave below its shot, the mortar's 3 dB lead. MS-5a starts now.
 - MS-5a `PLAN-railgun-fire-violin.md` ready (Pair low); after MS-3 (same file). P-AUD-26 held.
 - MS-5b `PLAN-railgun-beam-hum-voice.md` draft: blocker B4. Audio module only; may run beside MS-3/MS-5a only if the orchestrator accepts the `sound_types.hpp` rebuild (136 dependents) during them; otherwise after MS-5a.
 - MS-5c `PLAN-railgun-beam-hum-feed.md` ready (Pair normal) but runs only after MS-5b merges. P-AUD-27 held.
 - Order: MS-2 → MS-3 → MS-5a → MS-5b → MS-5c.
+- Planner (26-12-19): MS-2 merge noted; the committed MS-3 plan (`b242195e4`) is the final one (driven mortar, thumper's own gain, imploder −0.5 dB). The three railgun plans are untracked in this worktree, waiting for your commit; MS-5b stays draft until the developer answers B4.
 
 ### Ear rounds and review notes
 
