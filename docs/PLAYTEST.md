@@ -199,11 +199,14 @@ Settings: local or `--host` + joiner, `testbed`, bots on, unless stated.
   - Hook a box top, drop below the roof line from the far side, then from the near side: the rope bends over the edge you can see, never through the box.
 - P-WPN-21 Grapple cuts and flags: `--host` plus a client, CTF teams, `friendly_fire = false`: while the host swings, the client's disc through the rope snaps it; a teammate's chaingun through it snaps it; your own disc fired along the rope snaps it; firing ahead while the rope runs up and back does not; a rubber grenade does not. A snap reads as the rope vanishing at once, no retract, nothing left behind.
   - Flags: throw the flag away, hook it from 10 m: it scoots toward you, hookable mid-air, never grabbed by the pull. Drag a dropped enemy-held flag while a defender runs onto it: it jerks along, the defender returns it on touch (Wrong: can't return while taut, hangs in air).
-- P-WPN-22 Flag throw/carry: thrown standing at 45 deg lands ~16 m away, plants upright; at base wall from 5 m hits, drops along it, plants at foot (Wrong: through wall, sticks mid-air, keeps bouncing); joiner sees same flights.
+- P-WPN-22 Flag throw/carry: thrown standing at 45 deg lands and plants upright; at base wall from 5 m hits, drops along it, plants at foot (Wrong: through wall, sticks mid-air, keeps bouncing); joiner sees same flights.
   - Carrying while jetting (light, heavy): noticeably heavier, not double load.
   - Carrier killed by a shock grenade: flag drops in place. Carrier hit directly by an impulse grenade: the flag flies off along the grenade's heading and lands about 5 m away on level ground.
   - Thrown onto your team's mine or enemy protector: mine doesn't explode, protector neither damaged nor shoots.
   - Heavy dead-bouncing object (Over: acts like a grenade).
+  - Passing feel (`/force mode ctf`, `/force map dangerous_crossing_ta`, one bot per team, light then heavy): skiing downhill at speed, throw the flag forward and slightly up to a free spot. Correct: it flies ahead and lands well ahead, never seems to hang in mid-air. Wrong: you overtake it in the air.
+  - Carrying the enemy flag across that map: heavier than running empty (Over: like dragging an anchor).
+  - Grenades thrown from standstill at about 20 deg across open ground land beyond 100 m; a throw steeper than about 30 deg ends in the air after about 5 s, before landing.
 - P-WPN-23 Flag hit by weapons (disc pushes on flying and planted flags: P-WPN-62): a disc explodes on the cloth, flying or planted; chaingun drifts a flying flag slightly; GL/ball launcher at planted cloth bounce off.
   - Planted flag (drop on flat ground, 10 m back): thumper touching pole may twitch it; chaingun at its base, disc 6 m away, direct pole shot: stays planted (Wrong: the flag hops or tips).
 - P-WPN-24 Map edge (`rolling_hills`, also 2D slice): disc, mortar, chaingun, grenade fired over edge fly through the boundary wall, fade within ~1 s, never explode, no grid flash (Wrong: blast at edge; Over: vanish at wall).
