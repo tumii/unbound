@@ -1267,6 +1267,32 @@ cc_test(
     ],
 )
 
+# Flag throws end to end through stepWorld: the standing 45 deg reach of every suit, a pass from a
+# fast flight that outruns its thrower, a conc'd flag landing within the owner's catch grace.
+cc_test(
+    name = "flag_throw_reach_test",
+    srcs = ["flag_throw_reach_test.cc"],
+    deps = [
+        ":sim",
+        "//src/unbound/testing:agent_fixtures",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world:map_data",
+        "//unbound/common:angle",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/game:arm",
+        "//unbound/game:flag",
+        "//unbound/kinematics:tuning",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:flag",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # physics/flag_step.hpp's per-tick algorithm (advanceFlags, resolveFlagTouches,
 # launchFlag) plus the stepWorld integration cases -- needs :sim for stepWorld and the ground
 # probe, sync/serialization for the plant-normal round trip.
