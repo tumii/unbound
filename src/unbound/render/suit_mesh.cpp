@@ -2642,6 +2642,7 @@ EntityMeshData mercPartArmour(BodyPart const& part, FrameOffsetMm joint, PartCon
             return context.gender == Gender::k_female
                        ? mercFemaleChestArmour(part, joint, t, armour, suit)
                        : mercChestArmour(part, joint, t, armour, base);
+        // ISSUE 26-12-18-03 the female pelvis plate's top stands proud of the abdomen plate
         case BodyPartKind::k_abdomen:
         case BodyPartKind::k_pelvis: {
             bool const abdomen = part.kind == BodyPartKind::k_abdomen;

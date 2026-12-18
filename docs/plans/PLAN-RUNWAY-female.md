@@ -70,9 +70,21 @@ This replaces the earlier FB-3 (data and mannequin) and FB-4 (undersuit). FB-3c 
 
 The chest bottom and abdomen top keep 88 % of the male widths (`k_female_chest_waist_permille`), the developer's pick from probes `female-look-4`, `female-look-5`. The breasts' horizontal underside is intended. Not taken: a larger or narrower bust, a softer bust underside, smaller glutes with a thigh fillet, an 8 % flare. Issue 26-12-17-12 (seat join) stays open; the DEEP undersuit colour is ISSUE 26-09-28-06.
 
-### FB-5 MERC faceted plates over the female body; FB-6 DEEP scale plates and the heavy's chest shell; FB-7 CORE grown muscle (after FB-3; one plan each, Pair art-ultra)
+### FB-5 … FB-7 Female armour per faction: planned, three plans, strictly in this order (they share `suit_mesh.cpp/.hpp` and the renderer's female pass)
 
-Each fits its faction's chest and pelvis armour over the breast, glute and hip forms so the breasts read clearly on every suit, the heavy included, and keeps that faction's envelope and clearance clauses in `buildSuitMeshes`' contract (or lists the measured exceptions). Until then the armour is the male one: the breasts show through or under the male chest plates, and CORE's grown skin hides the female undersuit.
+1. FB-5 `PLAN-female-merc-armour.md` (done, merged into `feature/female`):
+   - `buildSuitMeshes(suit, gender, style, quality, pack)` with `SuitPackBuild::k_skipped`, which leaves out the gender-independent backpack, nearly all of a build's cost;
+   - MERC on the female bodies, the chest a faceted "gem" over both breasts;
+   - the renderer's female MERC table.
+2. FB-6 `PLAN-female-deep-armour.md` (ready after FB-5 merges):
+   - DEEP's breastplate refined to 11 × 13 and cast onto chest and breasts, with the cascade and the heavy shell;
+   - the pelvis cascade and tassets on the female seat.
+3. FB-7 `PLAN-female-core-skin.md` (ready after FB-6 merges):
+   - the gendered CORE skin (pectorals and pelvis muscles dropped, breasts and female seat fused on);
+   - the heavy's two breast domes;
+   - start-up grows by about 1.9 s (`-c opt`) for the female CORE skin.
+
+Probes `female-merc-1` … `female-merc-7` (`probes/`, BASE `d51ba3426`; round 7 `d6855cb84`) carry every number in those plans.
 
 ### FB-8 Female support-arm pose (follow-up, not planned)
 
@@ -84,13 +96,30 @@ The first-start wizard (`serve/first_start`) and the tutorial name dialog (`app/
 
 ## Open decisions for the developer
 
-None for FB-2 and FB-3.
+None blocking. Three look calls the planner took unattended on 26-12-18 are in ready plans. Each can be vetoed before its plan starts:
+- **FB-5, MERC chest "gem":** a 6 × 7 faceted grid lifted over both breasts, with a valley of 35 / 43 / 51 mm between them (light / medium / heavy).
+  - Rejected: two planar cups, which read as one pointed prow from the side (probe `female-merc-1`).
+- **FB-6, DEEP tassets flare like a short skirt:**
+  - cast onto the female seat, they hang straight from the hip flare, so the outermost point is at 320 / 350 mm against the male 243 / 269 (medium / heavy);
+  - the alternative, the male seat, let the flare poke 9 / 14 mm through the plates;
+  - this outcome was the rule fixed before probe `female-merc-3`.
+- **FB-7, CORE heavy, two milky breast domes in place of the one chest dome:** one dome across both breasts would hide the valley.
+
+## Start-up cost after FB-7
+
+- The renderer builds the female tables eagerly: about +1.9 s in `-c opt`, all of it CORE's female skin.
+- MERC and DEEP cost about what their female undersuit pass costs today.
+- A lazy or threaded build is a follow-up for the developer to order.
 
 ## For the orchestrator
 
 Run nothing from this file as a task. Implement the plans marked `Status: ready` on `feature/female` and ping the planner on each merge.
 
 - FB-3e merged into `feature/female` (`bf0731cf4`). Art critic: mergeable, no blockers; the narrowing reads on the medium in the close 1920x1080 front shot and, where the arms leave the outline free, on light and heavy. Its notes: the bots' sword rest pose holds the forearms over the waist and hides that region on light and heavy (already the scene-viewer follow-up above); a faint shading crease where chest meets abdomen, visible only enlarged (taste, low confidence). Next ready piece: none; FB-5 … FB-7 wait for the planner.
+- Planner, 26-12-18: FB-5, FB-6 and FB-7 are written and `Status: ready`.
+  - Run them one after another: FB-6 only once FB-5 has merged, and FB-7 only after FB-6.
+  - Each states the FB-5 tests it narrows.
+  - FB-5 is committed as `d6855cb84`.
 - Still open from the earlier reply: issue 26-12-17-13 stays standalone; a scene-viewer key for "no arm item" or "rest pose" goes into the next scene-viewer plan; P-REN-149 and P-AUD-22 are held until the main merge.
 
 ### Playtest steps held for the merge into main
@@ -109,9 +138,16 @@ PLAYTEST.md is over its 150-step cap; these go in when the branch merges into `m
 - (4) Kill a female bot with debris on.
   - Correct: its falling pieces show the breasts and glutes.
 - Known and accepted for now:
-  - in `mesh` the male chest and pelvis armour sits over the female forms, and the forms show through or under it (MERC, DEEP), until FB-5 and FB-6;
-  - CORE's grown skin hides the female forms until FB-7;
+  - in `mesh` DEEP's male chest and pelvis armour sits over the female forms until FB-6; CORE's grown skin hides the female forms until FB-7 (drop each faction's part as its plan merges; the female armour itself is judged by the art critic's `female_b/c/d` scenes);
+  - DEEP's female hip tassets flare out like a short skirt (FB-6);
   - the left arm crosses the breasts when aiming (runway FB-8);
   - the rest exhaust flames pass through the glute edges.
 
 It supersedes no existing step.
+- FB-5 merged into `feature/female` (`b470b55b0`; 1070 unit + 25 smoke green). Two fix rounds:
+  - art critic round 1 blocked the plan's 6 × 7 grid: undersuit showed under and beside the bust, and the same-way diagonals read as a sawtooth. The coder replaced it with a 5 × 4 mirrored grid per half (floor row below the bust, flank column round it, diagonals toward each apex, lift by bisection) and the heavy's shell with a chamfered band bridging the valley; the header holds the current rule, the plan's grid table does not;
+  - round 2 mirrored the rim walls' splits and tied `k_merc_female_chest_plate_vertices` to the grid.
+  - Filed: 26-12-18-03 (the female pelvis plate's top stands 1.3–4.5 mm proud of the abdomen plate: two bright dashes in close shots), 26-12-18-04 (pre-existing: torn lattice at the female seat-to-waist seam and shoulders).
+  - Taste for the developer: the flank wall meets the body in a concave scallop; the heavy band reads as a straight bumper bar from the quarter.
+  - Plan lessons: a determinism test ("two calls give equal results") is forbidden by GUIDELINES; a picture-judged grid table is better stated as the Correct line plus constraints than as fixed rows and columns.
+  - P-REN-149's "Known and accepted" line drops MERC. Next: FB-6.

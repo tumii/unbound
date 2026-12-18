@@ -147,6 +147,7 @@ EntityMeshData buildUndersuitPartMesh(suit::SuitType suit, Gender gender, std::s
         }
         if (bust) return smoothMin(plain, eggFormOutsideMm(breast, p[0], p[1], p[2]), bust_blend);
         if (!seated) return plain;
+        // ISSUE 26-12-18-04 torn lattice where the female seat meets the waist
         if (female) {
             return smoothMin(plain, femaleSeatJoinOutsideMm(suit, p[0], p[1], p[2]),
                              k_female_seat_blend_mm);
