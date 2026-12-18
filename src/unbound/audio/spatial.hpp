@@ -111,6 +111,22 @@ inline constexpr std::int64_t k_max_extrapolation_ns = 50'000'000;
 [[nodiscard]] double closestApproachMm(SoundVec3 const& point, SoundVec3 const& from,
                                        SoundVec3 const& to);
 
+/// \brief The point of the segment from `from` to `to` nearest `point` (`from` when the segment
+///   has zero length). closestApproachMm(point, from, to) equals the distance from `point` to
+///   this point. Pure.
+[[nodiscard]] SoundVec3 closestPointOnSegment(SoundVec3 const& point, SoundVec3 const& from,
+                                              SoundVec3 const& to);
+
+/// \brief Beam hum full-gain distance from the beam, mm.
+inline constexpr double k_beam_hum_full_mm = 5'000.0;
+/// \brief Beam hum cutoff distance from the beam, mm.
+inline constexpr double k_beam_hum_max_mm = 15'000.0;
+
+/// \brief The beam hum's gain at distance `distance_mm` from the beam: 1 up to
+///   k_beam_hum_full_mm, then linear down to exactly 0 at k_beam_hum_max_mm, 0 at and beyond.
+///   Non-increasing in d; a negative d counts as 0. Pure.
+[[nodiscard]] double beamHumGain(double distance_mm);
+
 /// \brief The signed speed a voice reads at under tape `rate`: 0 for rate 0, otherwise
 ///   sign(rate) * clamp(|rate|, k_playback_rate_min, k_playback_rate_max). Pure.
 [[nodiscard]] double tapeSpeed(double rate);

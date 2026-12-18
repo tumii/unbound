@@ -95,14 +95,25 @@ SoundVec3 extrapolatePosition(SoundVec3 const& position, SoundVec3 const& veloci
                      position.z + velocity.z * seconds};
 }
 
-double closestApproachMm(SoundVec3 const& point, SoundVec3 const& from, SoundVec3 const& to) {
+SoundVec3 closestPointOnSegment(SoundVec3 const& point, SoundVec3 const& from,
+                                SoundVec3 const& to) {
     SoundVec3 const segment = minus(to, from);
     double const length_sq = dot(segment, segment);
     double t = 0.0;
     if (length_sq > 0.0) t = std::clamp(dot(minus(point, from), segment) / length_sq, 0.0, 1.0);
-    SoundVec3 const nearest{from.x + segment.x * t, from.y + segment.y * t, from.z + segment.z * t};
-    SoundVec3 const offset = minus(point, nearest);
+    return SoundVec3{from.x + segment.x * t, from.y + segment.y * t, from.z + segment.z * t};
+}
+
+double closestApproachMm(SoundVec3 const& point, SoundVec3 const& from, SoundVec3 const& to) {
+    SoundVec3 const offset = minus(point, closestPointOnSegment(point, from, to));
     return std::sqrt(dot(offset, offset));
+}
+
+double beamHumGain(double distance_mm) {
+    double const d = std::max(0.0, distance_mm);
+    if (d >= k_beam_hum_max_mm) return 0.0;
+    if (d <= k_beam_hum_full_mm) return 1.0;
+    return (k_beam_hum_max_mm - d) / (k_beam_hum_max_mm - k_beam_hum_full_mm);
 }
 
 double tapeSpeed(double rate) {
