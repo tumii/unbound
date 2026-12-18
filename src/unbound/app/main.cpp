@@ -1721,6 +1721,8 @@ int main(int argc, char** argv) {
                 std::printf("[ui-script] start %s script %dx%d window %dx%d\n",
                             net.ui_script_path->c_str(), script_w, script_h, script_window.width,
                             script_window.height);
+                // The backend re-shows the OS cursor every frame unless ImGui may not change it.
+                ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
                 SDL_HideCursor();
             }
             unbound::app::UiScriptFrame const script_frame = ui_script_injector->inject(
@@ -1733,8 +1735,10 @@ int main(int argc, char** argv) {
                                 static_cast<long long>(timed.edge.at_ms), timed.edge.text.c_str());
                 }
             }
+            // Marks log script time; finished and quit log real time since the script's start.
             if (script_frame.finished) {
                 std::printf("[ui-script] finished %lld\n", elapsed_ms);
+                ImGui::GetIO().ConfigFlags &= ~ImGuiConfigFlags_NoMouseCursorChange;
                 SDL_ShowCursor();
             }
             if (script_frame.quit) {
@@ -1917,12 +1921,15 @@ int main(int argc, char** argv) {
             renderer->setVsync(config.vsync);
             applied_vsync = config.vsync;
         }
-        renderer->beginFrame();
-        // The script's cursor goes in last, over the backend's global-mouse fallback.
+        // The script's cursor is the last mouse position ImGui applies this frame, over the
+        // backend's global-mouse fallback and mouse-leave event.
+        std::optional<std::pair<float, float>> ui_mouse_override;
         if (ui_script_frame && !SDL_GetWindowRelativeMouseMode(window)) {
             auto const [cursor_x, cursor_y] = ui_script_injector->cursorWindow();
-            ImGui::GetIO().AddMousePosEvent(cursor_x / ui.scale, cursor_y / ui.scale);
+            ui_mouse_override = std::pair{cursor_x / ui.scale, cursor_y / ui.scale};
         }
+        renderer->setUiMouseOverride(ui_mouse_override);
+        renderer->beginFrame();
 
         if (map_load_frame.draw_box) {
             unbound::app::drawMapLoadBox(

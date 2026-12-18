@@ -59,7 +59,9 @@ class UiScriptInjector {
     ///      twin with cursor_ray(x, y)): for each button, key or text edge, a motion to the
     ///      cursor at the edge's time first when it differs from the last position sent, then the
     ///      edge's event; after the last edge, a motion to the frame-end cursor when it differs or
-    ///      the frame has look counts. Only that last motion carries the look counts in
+    ///      the frame has look counts (nothing having been sent before, the first call always
+    ///      sends a motion: with no edge in its frame, the one to the frame-end cursor, which at
+    ///      elapsed 0 is the start centre). Only that last motion carries the look counts in
     ///      xrel/yrel; the others carry 0. Mark and quit edges add no event;
     ///   3. inputs.mouse_x/y become the mapped frame-end cursor, mouse_buttons the held mask (SDL
     ///      masks 1/2/4), mouse_dx/dy the frame's look counts and held_keys a
@@ -68,9 +70,10 @@ class UiScriptInjector {
     ///   state = held mask. Button: button 1/2/3, clicks 1. Key: scancode, key = key_of, mod = the
     ///   Shift/Ctrl/Alt/GUI bits of the keys held after the edge, repeat false. Text: `text`
     ///   points into this injector's storage, valid until the next inject. Positions are mapped
-    ///   with uiScriptToWindow. Returns the player's frame. Does nothing to `pump` once finished()
-    ///   was true before the call (then returns a frame with no edges and finished true).
-    /// \pre now_ns never decreases between calls; `pump` came from pumpFrame this frame.
+    ///   with uiScriptToWindow. Returns the player's frame. Does nothing to `pump` once running()
+    ///   was false before the call (then returns a frame with no edges and finished true).
+    /// \pre now_ns never decreases between calls; `pump` is non-null and came from pumpFrame
+    ///   this frame.
     UiScriptFrame inject(std::int64_t now_ns, UiScriptWindow const& window, FramePump* pump,
                          WorldPicker const& pick_world, CursorRayer const& cursor_ray);
 
@@ -98,6 +101,7 @@ class UiScriptInjector {
 /// \brief Draws the script cursor with its tip at `tip` (UI logical px) on `draw_list`: an arrow
 ///   with outline (0,0) (0,16) (4,12) (7,19) (10,18) (7,11) (12,11) from the tip, white fill and
 ///   a 1 px black outline. ImGui; not unit-tested.
+/// \pre draw_list is non-null.
 void drawUiScriptCursor(ImDrawList* draw_list, ImVec2 tip);
 
 }  // namespace unbound::app

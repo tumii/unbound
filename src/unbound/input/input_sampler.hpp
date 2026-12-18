@@ -13,7 +13,9 @@ namespace unbound {
 /// \brief The action levels of `held_keys` (indexed by SDL scancode; an index past its end is not
 ///   held) and `mouse_buttons` (SDL_BUTTON_*MASK bits), then ORs in `notches` (see
 ///   applyWheelNotches): an action is held when either of its keys is held or its mouse_mask meets
-///   mouse_buttons. Pure. Takes the vector<bool> of FrameInputs::held_keys, which no span can view.
+///   mouse_buttons. A key slot of 0 (SDL_SCANCODE_UNKNOWN, unbound) is never held, even when
+///   held_keys[0] is set. Pure. Takes the vector<bool> of FrameInputs::held_keys, which no span can
+///   view.
 [[nodiscard]] ActionLevels actionLevelsFrom(InputBindings const& bindings,
                                             std::vector<bool> const& held_keys,
                                             std::uint32_t mouse_buttons, WheelNotches notches);

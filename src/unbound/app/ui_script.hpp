@@ -19,27 +19,42 @@
 // and its arguments, separated by runs of ASCII whitespace. Commands run one after another; each
 // starts when the previous one ends. Times are integers in ms.
 //
-// | command              | arguments                                   | duration | effect |
-// |----------------------|---------------------------------------------|----------|--------|
-// | `size W H`           | W 64..7680, H 64..4320                      | 0        | script
-// coordinate space; must be the first command, exactly once | | `wait MS`            | MS 0..600000
-// | MS       | nothing | | `move X Y MS [linear]` | X 0..W-1, Y 0..H-1, MS 0..600000          | MS
-// | the cursor glides from where it is to (X, Y); eased (smoothstep 3s^2-2s^3 of the elapsed
-// fraction s) unless `linear`; MS 0 jumps | | `down [BUTTON]`, `up [BUTTON]` | BUTTON
-// `left`/`middle`/`right`, default `left` | 0 | press / release at the cursor | | `click [BUTTON]`
-// |                                             | 80       | down at the start, up after
-// k_ui_script_tap_ms | | `drag X Y MS [BUTTON]` | as `move` (eased)                         | MS |
-// down at the start, eased glide to (X, Y), up at the end | | `key NAME`           | NAME = the
-// rest of the line, an SDL scancode name (`Return`, `Left Shift`, `Y`) | 80 | key down at the
-// start, up after 80 | | `keydown NAME`, `keyup NAME` | as `key`                            | 0 |
-// key down / up | | `type TEXT`          | TEXT = the rest of the line after the word and its
-// whitespace, verbatim, non-empty | n x 60 | one text-input event per UTF-8 code point, the i-th
-// (from 0) at start + i x k_ui_script_type_step_ms; n = code points | | `look DX DY MS`      | DX,
-// DY -100000..100000, MS 1..600000        | MS       | relative mouse motion of (DX, DY) counts,
-// spread linearly over MS (mouselook); counts are not scaled to the window | | `mark TEXT` | TEXT
-// non-empty, the rest of the line        | 0        | logs `[ui-script] mark <ms> <TEXT>` | |
-// `quit`               |                                             | 0        | ends the client;
-// nothing may follow |
+// clang-format off
+// Commands (arguments; duration; effect):
+//   size W H              W 64..7680, H 64..4320; 0 ms.
+//                         The script coordinate space; must be the first command, exactly once.
+//   wait MS               MS 0..600000; MS.
+//                         Nothing.
+//   move X Y MS [linear]  X 0..W-1, Y 0..H-1, MS 0..600000; MS.
+//                         The cursor glides from where it is to (X, Y), eased (smoothstep
+//                         3s^2 - 2s^3 of the elapsed fraction s) unless `linear`; MS 0 jumps.
+//   down [BUTTON]         BUTTON left, middle or right, default left; 0 ms.
+//                         Press at the cursor.
+//   up [BUTTON]           as down; 0 ms.
+//                         Release at the cursor.
+//   click [BUTTON]        as down; k_ui_script_tap_ms (80).
+//                         Down at the start, up after k_ui_script_tap_ms.
+//   drag X Y MS [BUTTON]  as move and down; MS.
+//                         Down at the start, eased glide to (X, Y), up at the end.
+//   key NAME              NAME = the rest of the line, an SDL scancode name (`Return`,
+//                         `Left Shift`, `Y`); 80 ms.
+//                         Key down at the start, up after 80 ms.
+//   keydown NAME          as key; 0 ms.
+//                         Key down.
+//   keyup NAME            as key; 0 ms.
+//                         Key up.
+//   type TEXT             TEXT = the rest of the line after the word and its whitespace,
+//                         verbatim, non-empty; n x k_ui_script_type_step_ms (60), n = code points.
+//                         One text-input event per UTF-8 code point, the i-th (from 0) at
+//                         start + i x k_ui_script_type_step_ms.
+//   look DX DY MS         DX, DY -100000..100000, MS 1..600000; MS.
+//                         Relative mouse motion of (DX, DY) counts, spread linearly over MS
+//                         (mouselook); counts are not scaled to the window.
+//   mark TEXT             TEXT non-empty, the rest of the line; 0 ms.
+//                         Logs `[ui-script] mark <ms> <TEXT>`, ms in script time.
+//   quit                  no arguments; 0 ms.
+//                         Ends the client; nothing may follow.
+// clang-format on
 //
 // The cursor starts at (W / 2, H / 2), integer division. `down` of a held button or `keydown` of
 // a held key is an error, as is `up`/`keyup` of one not held (and `click`, `drag` or `key` of a
