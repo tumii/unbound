@@ -531,8 +531,9 @@ struct FrameScene {
     // zones, painted in their teams' colours so the server's relocation
     // (selectSpawn) is never a surprise. The GEOMETRY is static map data both
     // backends build once at construction -- the shell only says whether the
-    // overlay shows and which team is picking (its own zones read at full
-    // strength, the rest dimmed; see render/visuals.hpp).
+    // overlay shows and which team's zones light: only zones render3d::spawnZoneShown accepts
+    // are drawn; of those, the ones serving this team read at full strength unless
+    // spawn_zone_own_dimmed (see render/visuals.hpp).
     bool show_spawn_zones = false;
     std::uint8_t spawn_zone_team = 0;
     // A mode's live per-zone ownership, resolved to the team each `map.spawn_zones` entry
