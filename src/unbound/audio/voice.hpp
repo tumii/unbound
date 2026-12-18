@@ -80,8 +80,11 @@ class OneShotVoice {
 ///   the chaingun (k_spin) or the round (k_flyby, its timbre by weapon::projectile;
 ///   k_launcher_grenade has k_grenade's timbre; k_bullet_heavy has k_bullet_light's timbre with its
 ///   band centre times k_heavy_bullet_pitch, so at equal placement and pitch factor its output
-///   changes sign less often than the light bullet's) and is ignored otherwise. attack() revives a
-///   releasing voice without resetting its phase.
+///   changes sign less often than the light bullet's) and is ignored otherwise. k_beam_hum: a
+///   sustained, darkened bowed tone two octaves below the railgun's k_fire nominal_hz; at
+///   placement gain 1 its loudest 100 Hz high-passed 50 ms RMS lies 6 dB (+-0.5) below that of
+///   the local railgun k_fire cue. attack() revives a releasing voice without resetting its
+///   phase.
 /// \todo ISSUE 26-09-30-24 Replay playback and recording API/doc nits
 class LoopVoice {
    public:
