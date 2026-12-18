@@ -959,16 +959,94 @@ enum class SuitPackBuild : std::uint8_t {
 ///   chest shell and its standoffs follow them.
 inline constexpr std::size_t k_merc_female_chest_plate_vertices = 324;
 
+/// \brief The vertices of the female DEEP breastplate: the first vertices of the chest's armour in
+///   `buildSuitMeshes(suit, Gender::k_female, ...)` with `k_scale_plates`, its right half then its
+///   left; the chest chevrons and the heavy's chest shell follow them.
+inline constexpr std::size_t k_deep_female_breastplate_vertices = 2232;
+
 /// \brief `suit`'s meshes on the body of `gender` in mesh style `style` at `quality`, in part order
 ///   of `genderCoreBody(suit, gender)` (the male part order). With `pack == k_skipped` every
 ///   `k_backpack` part is empty (base, armour, shell) and every other part equals the
 ///   `k_built` result's; with `k_built` the `k_backpack` parts are equal for both genders.
 ///   - `Gender::k_male`: exactly `buildSuitMeshes(suit, style, quality)`: every part's base, armour
 ///     and shell, every vertex field and index.
-///   - `Gender::k_female`, `style.armour != k_faceted_plates`: every part's armour and shell are
-///     the male's, exactly; the base of every part with `hasAnatomy(kind)` is
-///     `anatomyBaseMeshes(suit, Gender::k_female, style)[i]`, every other part's base the male's
-///     (grown: the whole result equals the male one).
+///   - `Gender::k_female`, `k_grown_muscle`: every part's armour and shell are the male's,
+///     exactly; the base of every part with `hasAnatomy(kind)` is `anatomyBaseMeshes(suit,
+///     Gender::k_female, style)[i]`, the male skin, every other part's base the male's: the whole
+///     result equals the male one.
+///   - `Gender::k_female`, `k_scale_plates`: the scale-plate clauses of `buildSuitMeshes(suit,
+///     style, quality)` on `genderCoreBody(suit, k_female)` and `genderBody(suit, k_female)` in
+///     place of `suitCoreBody(suit)` and `suitBody(suit)` (every "drawn" and "core" part there is
+///     the female one, the reach still `armorReach(armorLayout(suit), kind)`), except:
+///     - the base of every anatomy part is `anatomyBaseMeshes(suit, Gender::k_female, style)[i]`;
+///     - armour and shell are non-empty on exactly the parts where the male's are;
+///     - `k_chest` (in place of the breastplate, chest cascade and chest shell clauses): the
+///       breastplate, then the chest chevrons, then with `chest_shell` the shell. Every cast
+///       lands on the surface `S`: `F = 0` with `F = smin(bodyPartOutsideMm(core chest, ·),
+///       eggFormOutsideMm(bustForm(suit), ·), bustBlendMm(suit))`. In the chest's bone frame, `c`
+///       the chest part's `a` minus the joint (`c.x = 0`), `hx(y)` its half width at height `y`
+///       relative to `c`, `hy`, `ρ` its half height and rounding, `B = bustForm(suit)` with
+///       semi-axes `rx`, `ry`, `ru` and `rd` (down), `x_b = B.center[0] - joint.right`, `y_r =
+///       B.center[2] - joint.up - c.y`, `m = bustBlendMm(suit) / 4`, `s = 22°`, `g =
+///       k_plate_seat_gap`:
+///       - breastplate: the first `k_deep_female_breastplate_vertices` vertices, a plate of
+///         thickness `t` whose inner face stands `g` off `S` at its grid points. Its right half
+///         is a grid of 11 rows x 9 columns. Rows at `y`: `hy - ρ / 4`; `hy - ρ`; `y_r + ru + m`;
+///         `y_r + r sin(k s)` for `k = 3 .. -3` (`r = ru` for `k >= 0`, else `rd`; the row's
+///         width share `w = cos(k s)`); the floor `max(y_r - rd - m, -hy + ρ / 5)`, below the
+///         bust's lowest point `y_r - rd` on every suit (`w = 0` on the four rows off the
+///         bust). Columns, with `e = 0.85 hx(y)`: the midline `x = 0`; for
+///         `n = 1 .. 7` the front cast at `x = (1 - w) e n / 8 + w (x_b + rx w sin((n - 4) s))`
+///         (spread evenly on a flat row, `s` apart on the breast's arc on its centre row); the
+///         edge: on a row with `x_b + rx w > e` the cast from the right toward `-x` at height `y`
+///         and depth `B.center[1] - joint.forward`, which lands on the breast's flank at or
+///         past `x_b + rx w`, else the front cast at `x = e`. So the plate covers both breasts
+///         to below their lowest point and round their flanks: seen from the front, no vertex of
+///         the chest base that lies on a breast (`eggFormOutsideMm < 3 mm`, its normal's `z`
+///         above 0.2) is outside the plate's outline or in front of its outer face (measured:
+///         the base at least 3.17 mm behind it along `z`);
+///       - breastplate mesh: per half `12 * 10 * 8 + 6 * (2 * 8 + 10)` vertices; per grid cell
+///         two triangles of the inner face and two of the outer face (the outer corners `t`
+///         along the surface normal), split on the diagonal that makes the outer face a ridge;
+///         side faces only along the top row, the floor row and the edge column, none between
+///         cells and none on the midline. The left half is the right half mirrored across `x =
+///         0`, vertex by vertex and triangle by triangle (positions and normals with `x` negated,
+///         the winding turned), so the plate is exactly mirror-symmetric and closed. Each
+///         outer-face vertex carries the surface normal of its grid point (the plate's face is
+///         lit as one smooth sheet with a valley between the breasts); inner and side faces
+///         carry their flat normals;
+///       - chest chevrons: the chest cascade clause's chevrons (the same count, ends, reaches,
+///         point drops, heights, lap lift `2 t`, lips, base offset `g + t`; lit for `k > 0`),
+///         each built as the breastplate is: a right half of `R` rows x 9 columns (`x = reach j
+///         / 8`, `j = 0 .. 8`; rows at drop 0, `band = min(k_chevron_lip_band_mm, h / 3)`, then
+///         the fewest equal steps of at most 20 mm down to the height `h`), `12 * 8 (R - 1) + 6
+///         * (16 + R - 1)` vertices, then its mirror image. So a chevron bends over both breasts
+///         and dips into the valley, and each is exactly mirror-symmetric. A lit chevron's row
+///         0 is `chevronLipRise` thinner and the outer face of its row-0 cells is `k_emissive`;
+///         every other vertex is `k_primary`;
+///       - chest shell (heavy): the chest shell clause's curved chevron (the same outline `x`,
+///         `y`, layers, standoffs, rim and glow) on 9 rows x 17 columns, each grid point the
+///         front cast at its `(x, y)` onto the surface `F = g + 4 t + k_shell_gap`, with that
+///         surface's normal: one dome over both breasts, shallower in the valley than the plates
+///         below. The left half's grid points are the right half's mirrored. The clause "over
+///         every chest chevron point the shell's body-side surface stands at least `k_shell_gap
+///         - 1 mm` higher" is not promised; measured, no breastplate or chevron vertex reaches
+///         the shell's inner layer (at least 5.38 mm short along `z`);
+///     - `k_pelvis`: the cascade casts onto the core pelvis and `femaleSeatOutsideMm(suit, ·)`,
+///       the tassets' floor casts onto `{P_v, B, T}` (the female hip ball and thigh) and the solid
+///       of `femaleSeatJoinOutsideMm(suit, ·)`; no pelvis armour vertex lies deeper than
+///       `k_suit_mesh_envelope_tolerance_mm` inside `femaleSeatOutsideMm` (measured at least 0.64
+///       mm outside). The tassets hang straight down from the hip flare, so they stand off the
+///       slimmer thigh like a short skirt;
+///     - envelope: the male clause on the female solids, the chest's solid `F` (all of the
+///       chest's armour, shell included, within `armorReach(A, k_chest) +
+///       k_suit_mesh_envelope_tolerance_mm`), the pelvis' with `femaleSeatJoinOutsideMm` in
+///       place of `seatJoinOutsideMm`, and the hip tassets within `armorReach(A, k_pelvis) +
+///       k_tasset_overhang_mm + 55 mm` of it at rest (measured 54.03 mm on the medium, 32.06 mm
+///       on the heavy);
+///     - clearance: the torso clearance clause, with a hip tasset vertex at most
+///       `k_female_seat_column_overlap_mm` (render/female_form.hpp) inside one checked column
+///       (measured 25.47 mm on the heavy, at a vertex).
 ///   - `Gender::k_female`, `k_faceted_plates`: the faceted clause of `buildSuitMeshes(suit, style,
 ///     quality)` on `genderCoreBody(suit, k_female)` and `genderBody(suit, k_female)` in place of
 ///     `suitCoreBody(suit)` and `suitBody(suit)` (every "drawn" and "core" part there is the
