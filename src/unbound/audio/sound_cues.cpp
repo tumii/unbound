@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -324,15 +325,155 @@ SynthRecipe fireRecipe(WeaponType w) {
     }
 }
 
-/// \brief The k_explosion cue of `w` by payload, scaled by its blast load.
+constexpr double k_blast_gain_disc = 0.2694;
+constexpr double k_blast_gain_grenade_bass = 0.6456;
+constexpr double k_blast_gain_thumper = 0.4613;
+constexpr double k_blast_gain_imploder = 0.1883;
+constexpr double k_blast_gain_mortar = 0.4219;
+constexpr double k_blast_gain_thrown_explosive = 0.2845;
+constexpr double k_blast_gain_thrown_impulse = 0.6423;
+constexpr double k_blast_gain_thrown_shock = 0.2869;
+constexpr double k_blast_crash_hz = 1047.0;
+
+/// \brief The crack on top of every musical blast: 1500 Hz band-passed noise, 100 ms.
+SynthLayer blastCrack() {
+    return noise(FilterKind::k_bandpass, k_explosion_crack_hz, k_explosion_crack_hz, 0.0, 100.0,
+                 1.0, 0.9, 0.5);
+}
+
+/// \brief The disc launcher's blast for fire note `note`: the power chord an octave down, driven
+///   plucks under a falling low-pass, a falling noise boom and the crack; nominal_hz `note / 2`.
+SynthRecipe chordBlast(double note) {
+    auto string = [](double hz, double gain) {
+        return glidingLowpass(driven(pluckLayer(hz, 0.6, 1200.0, gain), 8.0), 2500.0, 600.0, 500.0,
+                              0.9);
+    };
+    return SynthRecipe{
+        {string(note * 0.5, 1.0), string(note * 0.75, 0.7), string(note, 0.4),
+         noise(FilterKind::k_lowpass, 2000.0, 300.0, 300.0, 400.0, 0.6), blastCrack()},
+        1.0,
+        note * 0.5};
+}
+
+/// \brief The grenade launcher's (and thumper's) blast for fire note `note`: a driven pluck bass
+///   an octave down, a falling sub sine and the crack; nominal_hz `note / 2`.
+SynthRecipe bassBlast(double note) {
+    return SynthRecipe{
+        {glidingLowpass(driven(pluckLayer(note * 0.5, 1.0, 900.0, 1.0), 10.0), 800.0, 250.0, 500.0,
+                        0.9),
+         tone(Waveform::k_sine, note * 0.5, note * 0.25, 400.0, 800.0, 0.8, 2.0), blastCrack()},
+        1.0,
+        note * 0.5};
+}
+
+/// \brief The imploder's blast for fire note `note`: a driven brass stab an octave down held
+///   150 ms, a falling noise boom and the crack; nominal_hz `note / 2`.
+SynthRecipe brassBlast(double note) {
+    auto saw = [](double hz) {
+        SynthLayer layer = tone(Waveform::k_saw, hz, hz, 0.0, 600.0, 0.6, 8.0);
+        layer.hold_ms = 150.0;
+        return glidingLowpass(driven(layer, 3.0), 400.0, 2500.0, 80.0, 1.2);
+    };
+    return SynthRecipe{
+        {saw(note * 0.5), saw(note * 0.5 * 1.005),
+         noise(FilterKind::k_lowpass, 1500.0, 250.0, 300.0, 500.0, 0.6), blastCrack()},
+        1.0,
+        note * 0.5};
+}
+
+/// \brief The mortar's blast for fire note `note`: the big tom driven hard with its octave, a
+///   held falling noise boom, a mid-band noise roar and the crack; nominal_hz `note / 2`.
+SynthRecipe tomBlast(double note) {
+    double const hz = note * 0.5;
+    SynthLayer fundamental = tone(Waveform::k_sine, 1.6 * hz, hz, 150.0, 1100.0, 1.0, 2.0);
+    fundamental.hold_ms = 120.0;
+    SynthLayer octave = tone(Waveform::k_sine, 3.2 * hz, 2.0 * hz, 150.0, 700.0, 0.5, 2.0);
+    octave.hold_ms = 80.0;
+    return SynthRecipe{
+        {driven(fundamental, 8.0), driven(octave, 4.0),
+         noise(FilterKind::k_lowpass, 1500.0, 250.0, 500.0, 900.0, 0.8), blastCrack(),
+         noise(FilterKind::k_bandpass, 500.0, 300.0, 600.0, 1000.0, 0.7, 0.8, 3.0)},
+        1.0,
+        hz};
+}
+
+/// \brief The shock payload's blast: a high-passed noise wash, an FM metal tone and the crack,
+///   a crash cymbal; nominal_hz 1047.
+SynthRecipe crashBlast() {
+    SynthLayer metal =
+        filtered(tone(Waveform::k_square, k_blast_crash_hz, k_blast_crash_hz, 0.0, 800.0, 0.3, 1.0),
+                 FilterKind::k_highpass, 4000.0);
+    metal.fm_ratio = 1.47;
+    metal.fm_index = 4.0;
+    return SynthRecipe{
+        {noise(FilterKind::k_highpass, 3000.0, 3000.0, 0.0, 1200.0, 1.0), metal, blastCrack()},
+        1.0,
+        k_blast_crash_hz};
+}
+
+/// \brief The musical blast recipe of `w` with its family gain, or nullopt when `w` is not one of
+///   the weapons that play their gun's instrument (disc, grenade launcher, thumper, imploder,
+///   mortar, and the explosive, impulse and shock thrown and placed weapons).
+std::optional<SynthRecipe> musicalBlast(WeaponType w) {
+    auto with_gain = [](SynthRecipe recipe, double gain) {
+        recipe.gain = gain;
+        return recipe;
+    };
+    if (inFamily(WeaponType::k_disc_launcher_s, w)) {
+        return with_gain(chordBlast(familyNote(WeaponType::k_disc_launcher_s, w, k_note_a3)),
+                         k_blast_gain_disc);
+    }
+    if (inFamily(WeaponType::k_grenade_launcher_s, w)) {
+        return with_gain(bassBlast(familyNote(WeaponType::k_grenade_launcher_s, w, k_note_a2)),
+                         k_blast_gain_grenade_bass);
+    }
+    if (inFamily(WeaponType::k_imploder_s, w)) {
+        return with_gain(brassBlast(familyNote(WeaponType::k_imploder_s, w, k_note_a4)),
+                         k_blast_gain_imploder);
+    }
+    switch (w) {
+        case WeaponType::k_thumper:
+            return with_gain(bassBlast(k_note_a2 * k_fourth), k_blast_gain_thumper);
+        case WeaponType::k_imploder_xs:
+            return with_gain(brassBlast(k_note_a4 * k_fourth), k_blast_gain_imploder);
+        case WeaponType::k_mortar:
+            return with_gain(tomBlast(k_note_a2 / k_fourth), k_blast_gain_mortar);
+        case WeaponType::k_grenade_impact_explosive:
+        case WeaponType::k_grenade_bouncy_explosive:
+        case WeaponType::k_grenade_sticky_explosive:
+        case WeaponType::k_mine_explosive:
+        case WeaponType::k_ground_mine_explosive:
+            return with_gain(chordBlast(k_note_a3 / k_fourth), k_blast_gain_thrown_explosive);
+        case WeaponType::k_grenade_impact_impulse:
+        case WeaponType::k_grenade_bouncy_impulse:
+        case WeaponType::k_grenade_sticky_impulse:
+        case WeaponType::k_mine_impulse:
+        case WeaponType::k_ground_mine_impulse:
+            return with_gain(bassBlast(k_note_a2 / k_fourth), k_blast_gain_thrown_impulse);
+        case WeaponType::k_grenade_impact_shock:
+        case WeaponType::k_grenade_bouncy_shock:
+        case WeaponType::k_grenade_sticky_shock:
+        case WeaponType::k_mine_shock:
+        case WeaponType::k_ground_mine_shock:
+            return with_gain(crashBlast(), k_blast_gain_thrown_shock);
+        default:
+            return std::nullopt;
+    }
+}
+
+/// \brief The k_explosion cue of `w`: its gun's instrument for the weapons of `musicalBlast`,
+///   else a recipe by payload, scaled by its blast load.
 SynthRecipe explosionRecipe(WeaponType w) {
     double const scale =
         std::clamp(blastCentreHitpoints(w) / k_explosion_reference_load, 0.25, 2.5);
+    double const load_factor = (1.0 - k_explosion_load_share) + k_explosion_load_share * scale;
+    if (std::optional<SynthRecipe> blast = musicalBlast(w)) {
+        blast->gain *= load_factor;
+        return *blast;
+    }
     double const pitch = 1.0 / std::sqrt(scale);
     double const length = 0.6 + 0.7 * scale;
-    double const load_factor = (1.0 - k_explosion_load_share) + k_explosion_load_share * scale;
-    SynthLayer const crack = noise(FilterKind::k_bandpass, k_explosion_crack_hz,
-                                   k_explosion_crack_hz, 0.0, 100.0, 1.0, 0.9, 0.5);
+    SynthLayer const crack = blastCrack();
     SynthRecipe recipe;
     switch (weapon::payload(w)) {
         case weapon::PayloadType::k_impulse:

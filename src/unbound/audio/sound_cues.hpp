@@ -50,13 +50,33 @@ inline constexpr double k_heavy_bullet_pitch = 0.7;
 ///     weapon::describe(w).cooldown. The chaingun family's first layer is a k_sine whose
 ///     end_hz < start_hz (a falling thump), and every chaingun's nominal_hz is below the
 ///     pistol's (local origin).
-///   - k_explosion: by weapon::payload(weapon): explosive, impulse, shock (others as explosive);
-///     the three differ. Within one payload a larger blastCentreHitpoints(weapon)
-///     (unbound/game/damage.hpp, the blast load) gives nominal_hz not higher, duration not shorter
-///     and gain not lower. Loudness: for every weapon w with blastCentreHitpoints(w) > 0, the
-///     local-origin k_explosion cue of w, rendered by renderRecipe at 48 kHz and high-passed at
-///     100 Hz (2nd order), has a loudest 50 ms RMS at least 2 dB above that of the local-origin
-///     k_fire cue of every weapon, and its rendered peak stays below 0.95.
+///   - k_explosion: blast families, each its gun's instrument an octave down with one shared
+///     crack layer: the disc launcher (s, m, l), the grenade
+///     launcher (s, m, l, thumper), the imploder (XS, s, m, l) and the mortar each have
+///     nominal_hz = half the weapon's local k_fire nominal_hz. The mortar's blast is the
+///     loudest: its loudest 50 ms RMS (measured as in the loudness clause below) is at least
+///     3 dB above that of the local-origin k_explosion cue of every other weapon w with
+///     blastCentreHitpoints(w) > 0. Thrown and placed explosives
+///     (k_grenade_impact_explosive, k_grenade_bouncy_explosive, k_grenade_sticky_explosive,
+///     k_mine_explosive, k_ground_mine_explosive) play k_disc_launcher_m's blast recipe; the five
+///     impulse ones play k_grenade_launcher_m's; in both cases only the recipe gain may differ.
+///     The five shock ones share one recipe (a cymbal) that differs from every gun's blast.
+///     The families and the shock recipe each carry the crack layer: a k_noise layer with
+///     filter k_bandpass, start_hz = end_hz = 1500 and filter_q 0.9.
+///     Within each blast family every member has the same layer count, per-layer wave, filter,
+///     filter_q, filter_hz, filter_end_hz, drive, pluck_damping and envelope, the same
+///     recipeDurationNs, each non-noise layer's start_hz and end_hz divided by nominal_hz equal
+///     across members, and each k_noise layer's start_hz and end_hz equal across members; recipe
+///     gain is non-decreasing in blastCentreHitpoints(weapon) (unbound/game/damage.hpp, the blast
+///     load), and equal for equal load, within a family and within each thrown/placed payload,
+///     except that the thumper's recipe gain is its own (it shares the grenade launcher's
+///     structure, not its gain). Every other weapon by weapon::payload(weapon): explosive, impulse,
+///     shock (others as explosive); within one of these payloads among the weapons outside the
+///     families and the thrown and placed rows above, a larger blast load gives nominal_hz not
+///     higher, duration not shorter and gain not lower. Loudness: for every weapon w with
+///     blastCentreHitpoints(w) > 0, the local-origin k_explosion cue of w, rendered by renderRecipe
+///     at 48 kHz and high-passed at 100 Hz (2nd order), has a loudest 50 ms RMS at least 2 dB above
+///     that of the local-origin k_fire cue of every weapon, and its rendered peak stays below 0.95.
 ///   - k_melee_swing: fixed.
 ///   - k_mine_armed, k_mine_alert: fixed; alert nominal_hz = 1.5 x armed; neither equals the
 ///     nominal_hz of any k_fire recipe (every weapon, either origin).
