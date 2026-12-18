@@ -156,14 +156,14 @@ TEST_P(GenderOverloadMaleTest, CoreEqualsTheThreeArgumentBuild) {
 
 // --- female, grown ---
 
-class FemaleNonFacetedTest
+class FemaleGrownTest
     : public ::testing::TestWithParam<std::tuple<suit::SuitType, render::Faction>> {};
 
-INSTANTIATE_TEST_SUITE_P(Core, FemaleNonFacetedTest,
+INSTANTIATE_TEST_SUITE_P(Core, FemaleGrownTest,
                          ::testing::Combine(::testing::ValuesIn(k_suits),
                                             ::testing::Values(render::Faction::k_core)));
 
-TEST_P(FemaleNonFacetedTest, OnlyTheAnatomyBasesDifferFromTheMaleAndTheyAreTheFemaleAnatomy) {
+TEST_P(FemaleGrownTest, OnlyTheAnatomyBasesDifferFromTheMaleAndTheyAreTheFemaleAnatomy) {
     auto const [suit, faction] = GetParam();
     Layers const& female = cached(suit, Gender::k_female, faction);
     Layers const& male = cached(suit, Gender::k_male, faction);

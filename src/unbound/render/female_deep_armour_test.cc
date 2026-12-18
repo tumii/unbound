@@ -118,6 +118,9 @@ std::string suitName(::testing::TestParamInfo<suit::SuitType> const& info) {
 
 // A seated torso chevron's vertices (suit_mesh.hpp: 3 rows x 2K + 1 columns, 36 per cell pair):
 // the pelvis cascade's chevrons come first in the pelvis armour, the hip tassets after them.
+// mm: how far a cast's hit may miss its level surface (float positions, the cast's convergence).
+constexpr double k_level_tol = 0.05;
+
 constexpr std::size_t k_torso_chevron_vertices =
     36 * 2 * 2 * static_cast<std::size_t>(k_chevron_facets);
 
@@ -222,6 +225,34 @@ std::vector<ExhaustRay> checkedRays(suit::SuitType suit, std::span<ExhaustRay co
     return checked;
 }
 
+// Every directed edge of `tris` is used once and its reverse once (closed, consistently wound),
+// and the enclosed volume is positive.
+void expectClosed(std::vector<std::array<V3, 3>> const& tris) {
+    ASSERT_FALSE(tris.empty());
+    using Key = std::tuple<long long, long long, long long>;
+    auto const key = [](V3 const& p) {
+        return Key{std::llround(p[0] * 1000.0), std::llround(p[1] * 1000.0),
+                   std::llround(p[2] * 1000.0)};
+    };
+    std::map<std::pair<Key, Key>, int> edges;
+    double volume6 = 0.0;
+    for (auto const& [a, b, c] : tris) {
+        ++edges[{key(a), key(b)}];
+        ++edges[{key(b), key(c)}];
+        ++edges[{key(c), key(a)}];
+        volume6 += (a[0] * ((b[1] * c[2]) - (b[2] * c[1]))) +
+                   (a[1] * ((b[2] * c[0]) - (b[0] * c[2]))) +
+                   (a[2] * ((b[0] * c[1]) - (b[1] * c[0])));
+    }
+    for (auto const& [edge, count] : edges) {
+        EXPECT_EQ(count, 1) << "a directed edge used twice";
+        auto const reverse = edges.find({edge.second, edge.first});
+        ASSERT_TRUE(reverse != edges.end()) << "an open edge";
+        EXPECT_EQ(reverse->second, 1);
+    }
+    EXPECT_GT(volume6, 0.0);
+}
+
 // --- the breastplate's vertex count ---
 
 TEST(FemaleDeepBreastplateTest, TheVertexConstantIsTwoHalvesOfTheDocumentedGrid) {
@@ -276,6 +307,18 @@ class FemaleDeepTest : public ::testing::TestWithParam<suit::SuitType> {
             .first(std::min(m.vertices.size(), k_deep_female_breastplate_vertices));
     }
     double t() const { return mmOf(layout().plate_thickness); }
+
+    // The first chest shell vertex: the armour's size without a shell.
+    std::size_t shellBegin() const {
+        std::size_t const n = chestArmour().vertices.size();
+        return layout().chest_shell ? n - std::min(n, k_deep_female_chest_shell_vertices) : n;
+    }
+
+    // F of the chest clause at a chest-armour vertex (mesh frame of the chest bone).
+    double chestLevel(std::array<float, 3> const& position) const {
+        BodyPart const& chest = core()[indexOf(BodyPartKind::k_chest)];
+        return envelopeOutside(chest, bodyFramePoint(position, jointOf(suit(), chest)));
+    }
 
     // The frontmost breastplate vertex z within 2 mm of (c.x + x, c.y + y), or nothing.
     std::optional<double> frontmostNear(double x, double y) const {
@@ -421,59 +464,120 @@ TEST_P(FemaleDeepTest, TheBreastplateSurfaceIsMirrorSymmetricTriangleByTriangle)
     expectSurfaceMirrored(chestArmour(), 0, k_deep_female_breastplate_vertices, chestFrame().c[0]);
 }
 
-// The chevrons, each exactly mirror-symmetric; with the shell only its grid points are mirrored,
-// so the heavy's surface is not held to the triangle-by-triangle check.
 TEST_P(FemaleDeepTest, TheChestChevronsAreMirrorSymmetricTriangleByTriangle) {
     if (layout().chest_chevrons == 0) GTEST_SKIP() << "no chest chevrons on this suit";
-    if (layout().chest_shell) GTEST_SKIP() << "the shell's triangles are not promised mirrored";
-    expectSurfaceMirrored(chestArmour(), k_deep_female_breastplate_vertices,
-                          chestArmour().vertices.size(), chestFrame().c[0]);
+    expectSurfaceMirrored(chestArmour(), k_deep_female_breastplate_vertices, shellBegin(),
+                          chestFrame().c[0]);
 }
 
-TEST_P(FemaleDeepTest, EveryChestArmourVertexAfterTheBreastplateHasItsMirrorTwin) {
-    EntityMeshData const& m = chestArmour();
-    if (m.vertices.size() == k_deep_female_breastplate_vertices) {
-        GTEST_SKIP() << "only the breastplate on this suit";
+TEST_P(FemaleDeepTest, TheChestChevronsTogetherAreClosedSolidsOfPositiveVolume) {
+    if (layout().chest_chevrons == 0) GTEST_SKIP() << "no chest chevrons on this suit";
+    expectClosed(trianglesIn(chestArmour(), k_deep_female_breastplate_vertices, shellBegin()));
+}
+
+TEST_P(FemaleDeepTest, OnlyASuitWithAChestShellCarriesTheShellsVerticesLast) {
+    std::size_t const n = chestArmour().vertices.size();
+    if (layout().chest_shell) {
+        EXPECT_GE(n, k_deep_female_breastplate_vertices + k_deep_female_chest_shell_vertices);
+        // Every shell triangle uses shell vertices only.
+        EXPECT_FALSE(trianglesIn(chestArmour(), shellBegin(), n).empty());
+    } else {
+        EXPECT_EQ(shellBegin(), n);
     }
+}
+
+TEST_P(FemaleDeepTest, TheShellsVerticesAreMirroredAcrossTheMidline) {
+    if (!layout().chest_shell) GTEST_SKIP() << "no chest shell on this suit";
     double const mid = chestFrame().c[0];
-    std::span<EntityVertex const> const rest =
-        std::span<EntityVertex const>(m.vertices).subspan(k_deep_female_breastplate_vertices);
-    for (std::size_t v = 0; v < rest.size(); ++v) {
-        V3 const mirrored{(2.0 * mid) - rest[v].position[0], rest[v].position[1],
-                          rest[v].position[2]};
+    std::span<EntityVertex const> const shell =
+        std::span<EntityVertex const>(chestArmour().vertices).subspan(shellBegin());
+    for (std::size_t v = 0; v < shell.size(); ++v) {
+        V3 const mirrored{(2.0 * mid) - shell[v].position[0], shell[v].position[1],
+                          shell[v].position[2]};
         double nearest = std::numeric_limits<double>::infinity();
-        for (EntityVertex const& w : rest)
+        for (EntityVertex const& w : shell)
             nearest = std::min(nearest, dist(mirrored, v3(w.position)));
         ASSERT_LE(nearest, 0.01) << v;
     }
 }
 
+// The standoffs (the last 144) stand between the plates and the shell's layers: none in front of
+// the shell's frontmost layer vertex.
+TEST_P(FemaleDeepTest, TheStandoffsAreTheShellsLastVerticesBehindItsLayers) {
+    if (!layout().chest_shell) GTEST_SKIP() << "no chest shell on this suit";
+    std::vector<EntityVertex> const& m = chestArmour().vertices;
+    std::size_t const standoffs = m.size() - 144;
+    double layers_front = -std::numeric_limits<double>::infinity();
+    for (std::size_t v = shellBegin(); v < standoffs; ++v) {
+        layers_front = std::max<double>(layers_front, m[v].position[2]);
+    }
+    for (std::size_t v = standoffs; v < m.size(); ++v)
+        EXPECT_LT(m[v].position[2], layers_front) << v;
+    double const mid = chestFrame().c[0];
+    for (std::size_t v = standoffs; v < m.size(); ++v) {
+        V3 const mirrored{(2.0 * mid) - m[v].position[0], m[v].position[1], m[v].position[2]};
+        double nearest = std::numeric_limits<double>::infinity();
+        for (std::size_t w = standoffs; w < m.size(); ++w) {
+            nearest = std::min(nearest, dist(mirrored, v3(m[w].position)));
+        }
+        ASSERT_LE(nearest, 0.01) << v;
+    }
+}
+
+TEST_P(FemaleDeepTest, TheShellReachesBelowTheBustsLowestPoint) {
+    if (!layout().chest_shell) GTEST_SKIP() << "no chest shell on this suit";
+    ChestFrame const f = chestFrame();
+    std::vector<EntityVertex> const& m = chestArmour().vertices;
+    double lowest = std::numeric_limits<double>::infinity();
+    for (std::size_t v = shellBegin(); v < m.size() - 144; ++v) {
+        lowest = std::min<double>(lowest, m[v].position[1]);
+    }
+    EXPECT_LT(lowest, f.c[1] + f.y_r - f.rd);
+}
+
+// Level surfaces: breastplate corners on F = g (inner) and F = g + t (outer); chevron corners from
+// F = g + t up to F = g + 4 t.
+TEST_P(FemaleDeepTest, EveryBreastplateVertexLiesBetweenItsTwoLevelSurfaces) {
+    double const g = mmOf(k_plate_seat_gap);
+    for (std::size_t v = 0; v < plate().size(); ++v) {
+        double const value = chestLevel(plate()[v].position);
+        EXPECT_GE(value, g - k_level_tol) << v;
+        EXPECT_LE(value, g + t() + k_level_tol) << v;
+    }
+}
+
+TEST_P(FemaleDeepTest, EveryChevronVertexLiesBetweenItsLevelSurfaces) {
+    if (layout().chest_chevrons == 0) GTEST_SKIP() << "no chest chevrons on this suit";
+    double const g = mmOf(k_plate_seat_gap);
+    std::vector<EntityVertex> const& m = chestArmour().vertices;
+    for (std::size_t v = k_deep_female_breastplate_vertices; v < shellBegin(); ++v) {
+        double const value = chestLevel(m[v].position);
+        EXPECT_GE(value, g + t() - k_level_tol) << v;
+        EXPECT_LE(value, g + (4.0 * t()) + k_level_tol) << v;
+    }
+}
+
+TEST_P(FemaleDeepTest, EveryChestArmourNormalIsUnitLength) {
+    for (EntityVertex const& v : chestArmour().vertices) {
+        EXPECT_NEAR(std::hypot(v.normal[0], v.normal[1], v.normal[2]), 1.0, 1e-3);
+    }
+}
+
+// Tones: k_primary everywhere but the lit chevrons' row-0 outer faces, which are k_emissive.
+TEST_P(FemaleDeepTest, TheChevronsAreFlatPrimaryButForTheLitLips) {
+    if (layout().chest_chevrons == 0) GTEST_SKIP() << "no chest chevrons on this suit";
+    std::vector<EntityVertex> const& m = chestArmour().vertices;
+    std::size_t emissive = 0;
+    for (std::size_t v = k_deep_female_breastplate_vertices; v < shellBegin(); ++v) {
+        MeshTone const tone = paletteToneOf(m[v].tone);
+        EXPECT_TRUE(tone == MeshTone::k_primary || tone == MeshTone::k_emissive) << v;
+        if (tone == MeshTone::k_emissive) ++emissive;
+    }
+    EXPECT_EQ(emissive > 0, layout().chest_chevrons > 1);
+}
+
 TEST_P(FemaleDeepTest, TheBreastplateIsAClosedSolidOfPositiveVolume) {
-    std::vector<std::array<V3, 3>> const tris =
-        trianglesIn(chestArmour(), 0, k_deep_female_breastplate_vertices);
-    ASSERT_FALSE(tris.empty());
-    using Key = std::tuple<long long, long long, long long>;
-    auto const key = [](V3 const& p) {
-        return Key{std::llround(p[0] * 1000.0), std::llround(p[1] * 1000.0),
-                   std::llround(p[2] * 1000.0)};
-    };
-    std::map<std::pair<Key, Key>, int> edges;
-    double volume6 = 0.0;
-    for (auto const& [a, b, c] : tris) {
-        ++edges[{key(a), key(b)}];
-        ++edges[{key(b), key(c)}];
-        ++edges[{key(c), key(a)}];
-        volume6 += (a[0] * ((b[1] * c[2]) - (b[2] * c[1]))) +
-                   (a[1] * ((b[2] * c[0]) - (b[0] * c[2]))) +
-                   (a[2] * ((b[0] * c[1]) - (b[1] * c[0])));
-    }
-    for (auto const& [edge, count] : edges) {
-        EXPECT_EQ(count, 1) << "a directed edge used twice";
-        auto const reverse = edges.find({edge.second, edge.first});
-        ASSERT_TRUE(reverse != edges.end()) << "an open edge";
-        EXPECT_EQ(reverse->second, 1);
-    }
-    EXPECT_GT(volume6, 0.0);
+    expectClosed(trianglesIn(chestArmour(), 0, k_deep_female_breastplate_vertices));
 }
 
 TEST_P(FemaleDeepTest, TheBreastplateReachesBelowTheBustsLowestPoint) {
