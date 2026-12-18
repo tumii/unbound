@@ -382,10 +382,13 @@ void SpoolPublisher::publish(replay::ReplayReader& reader, replay::PlaybackClock
     if (!m_epoch_ns || jumped || (m_forward && *m_forward != forward)) m_epoch_ns = now_ns;
     m_forward = forward;
     TapeState const tape{clock.paused() ? 0.0 : rate, *m_epoch_ns};
+    bool const resets_rounds = jumped || clock.percent() < 0 ||
+                               (m_last_observed_tick && world.tick < *m_last_observed_tick);
     SoundScene scene = collectSoundScene(world, tape, now_ns);
-    // ISSUE 26-12-18-02 a backward replay jump plays one scene of beam hums for beams not drawn
-    std::ranges::copy(beamHumLoops(*view->current().ended_rounds, world.tick),
-                      std::back_inserter(scene.loops));
+    if (!resets_rounds) {
+        std::ranges::copy(beamHumLoops(*view->current().ended_rounds, world.tick),
+                          std::back_inserter(scene.loops));
+    }
     if (clock.paused()) scene.loops.clear();
     scene_queue->publish(std::move(scene));
     if (jumped) m_last_positions.clear();
@@ -408,8 +411,7 @@ void SpoolPublisher::publish(replay::ReplayReader& reader, replay::PlaybackClock
     }
     observeAgentPositions(world.agents, &m_last_positions);
 
-    bool const tick_went_back = m_last_observed_tick && world.tick < *m_last_observed_tick;
-    if (jumped || clock.percent() < 0 || tick_went_back) {
+    if (resets_rounds) {
         view->resetRounds();
         m_last_observed_tick.reset();
     } else {

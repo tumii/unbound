@@ -186,7 +186,10 @@ class SpoolPublisher {
     ///      when null), tape, now_ns)` is pushed, after them. Then every agent position of `world`
     ///      is remembered (observeAgentPositions; the memory is cleared on `reset` and when
     ///      `jumped`). Scene (always published to `scene_queue`): `collectSoundScene(world, tape,
-    ///      now_ns)` with its loops emptied while `clock.paused()`.
+    ///      now_ns)`, then, unless step 4 resets the rounds in this call (jumped, a negative speed,
+    ///      or the world tick earlier than the last one observed), the loops of
+    ///      `beamHumLoops(the view's ended_rounds as last published, world.tick)` appended; its
+    ///      loops emptied while `clock.paused()`.
     ///   4. Trails: `resetRounds()` when `jumped`, the speed is negative, or the world tick is
     ///      earlier than the last one observed since the last reset; otherwise
     ///      `observeRounds(world)` (the world with its ghosts), then the queue's
