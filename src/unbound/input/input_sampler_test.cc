@@ -100,5 +100,12 @@ TEST(ActionLevelsFromTest, ANotchHoldsItsBoundActionWithNothingElseHeld) {
         actionLevelsFrom(bindings, heldKeys({}), 0, down)[index(InputAction::k_weapon_slot_1)]);
 }
 
+TEST(ActionLevelsFromTest, AnUnboundSlotIsNeverHeld) {
+    InputBindings bindings;
+    slot(&bindings, InputAction::k_jump).keys[1] = 44;
+    ActionLevels const levels = actionLevelsFrom(bindings, heldKeys({0}), 0, {});
+    for (bool const level : levels) EXPECT_FALSE(level);
+}
+
 }  // namespace
 }  // namespace unbound

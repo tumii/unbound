@@ -344,6 +344,21 @@ TEST(UiScriptInjectorTest, ScriptSizeAndCursorBeforeTheFirstInject) {
     EXPECT_EQ(injector.cursorWindow(), (std::pair<float, float>{0.0F, 0.0F}));
 }
 
+TEST(UiScriptInjectorTest, TheFirstNoEdgeFrameSendsOneMotionToTheStartCentre) {
+    UiScriptInjector injector(scriptOf("size 100 100\nwait 50\n"), fakeKeyOf);
+    FramePump pump = realPump();
+    (void)injector.inject(k_start_ns, k_window, &pump, noPick, noRay);
+    std::vector<SDL_Event> const events = scripted(pump);
+    ASSERT_EQ(events.size(), 1U);
+    EXPECT_EQ(events[0].type, SDL_EVENT_MOUSE_MOTION);
+    EXPECT_FLOAT_EQ(events[0].motion.x, 100.0F);
+    EXPECT_FLOAT_EQ(events[0].motion.y, 100.0F);
+    EXPECT_EQ(pump.raw.size(), 2U);
+    FramePump later = realPump();
+    (void)injector.inject(k_start_ns + 10 * k_ms, k_window, &later, noPick, noRay);
+    EXPECT_TRUE(scripted(later).empty());
+}
+
 // --- loadUiScript --------------------------------------------------------------------------
 
 TEST(LoadUiScriptTest, AMissingFileIsACannotReadError) {
