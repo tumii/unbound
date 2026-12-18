@@ -1148,17 +1148,22 @@ TEST(CueRecipeTest, ThrownBlastGainFollowsTheLoadWithinAPayload) {
     expectGainFollowsBlastLoad({k_thrown_impulse.begin(), k_thrown_impulse.end()});
 }
 
-// A k_noise layer's cutoff is its start_hz -> end_hz glide (synth.hpp), so the crack's
-// "k_bandpass noise at 1500 Hz" is a band-pass noise layer held at 1500 Hz.
+bool hasCrack(SynthRecipe const& r) {
+    return std::ranges::any_of(r.layers, [](SynthLayer const& l) {
+        return l.wave == Waveform::k_noise && l.filter == FilterKind::k_bandpass &&
+               l.start_hz == 1500.0 && l.end_hz == 1500.0 && l.filter_q == 0.9;
+    });
+}
+
 TEST(CueRecipeTest, EveryFamilyBlastHasTheCrackLayer) {
     for (BlastFamily const& family : blastFamilies()) {
-        for (WeaponType const w : family) {
-            EXPECT_TRUE(std::ranges::any_of(blast(w).layers, [](SynthLayer const& l) {
-                return l.wave == Waveform::k_noise && l.filter == FilterKind::k_bandpass &&
-                       l.start_hz == 1500.0 && l.end_hz == 1500.0;
-            })) << static_cast<int>(w);
-        }
+        for (WeaponType const w : family) EXPECT_TRUE(hasCrack(blast(w))) << static_cast<int>(w);
     }
+}
+
+TEST(CueRecipeTest, TheShockBlastHasTheCrackLayer) {
+    for (WeaponType const w : k_thrown_shock)
+        EXPECT_TRUE(hasCrack(blast(w))) << static_cast<int>(w);
 }
 
 TEST(CueRecipeTest, MortarBlastIsAtLeast3DbLouderThanEveryOtherBlast) {
