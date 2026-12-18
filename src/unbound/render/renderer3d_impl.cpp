@@ -239,8 +239,8 @@ struct SuitMeshUpload {
 ///   twin rule of the male loop):
 ///   - plated (`style.armour != k_grown_muscle`, so faceted and scale plates): one call of
 ///     `buildSuitMeshes(suit, k_female, style, quality, SuitPackBuild::k_skipped)`; for every part
-///     `i` whose kind is not
-///     `k_backpack`, in the part order of `suitCoreBody(suit)` (which the female body shares),
+///     `i` whose kind is not `k_backpack`, in the part order of `suitCoreBody(suit)` (which the
+///     female body shares),
 ///     append its base and set `female_tables[f].base_mesh[s][i]`, then its armour and its shell
 ///     when non-empty and set `armor_mesh[s][i]` and `shell_mesh[s][i]`. The `k_backpack` indices
 ///     stay the male table's (the pack is equal for both genders), as does the armour or shell

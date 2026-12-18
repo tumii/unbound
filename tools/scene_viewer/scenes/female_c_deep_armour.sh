@@ -20,7 +20,7 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-out="/ai/unbound/generated/sv/female-deep-armour/female_c_deep_armour"
+out="/tmp/unbound_sv/female/female_c_deep_armour"
 if [[ $# -gt 0 && "$1" != --* ]]; then
     out="${1:-$out}"
     shift
