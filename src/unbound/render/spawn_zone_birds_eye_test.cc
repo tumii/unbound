@@ -74,11 +74,12 @@ class SpawnZoneBirdsEyeTest : public ::testing::Test {
         if (m_surface != nullptr) SDL_DestroySurface(m_surface);
     }
 
-    void drawZones(std::uint8_t viewer_team) {
+    void drawZones(std::uint8_t viewer_team, bool own_dimmed = false) {
         GameMap const map = oneZoneMap();
         std::vector<render3d::SpawnZoneFill> const fills = render3d::buildSpawnZoneFills(map);
         ASSERT_EQ(fills.size(), 1u);
-        drawSpawnZonesBirdsEye(m_renderer, wholeSurfaceView(map), fills, m_palette, viewer_team);
+        drawSpawnZonesBirdsEye(m_renderer, wholeSurfaceView(map), fills, m_palette, viewer_team,
+                               /*effective_teams=*/{}, own_dimmed);
         ASSERT_TRUE(SDL_FlushRenderer(m_renderer)) << SDL_GetError();
     }
 
@@ -115,8 +116,7 @@ TEST_F(SpawnZoneBirdsEyeTest, AServingZoneMultipliesTheOverviewByItsTint) {
 }
 
 TEST_F(SpawnZoneBirdsEyeTest, AForeignZoneMultipliesTheOverviewByItsWeakerTint) {
-    ASSERT_FALSE(zoneTeamServes(k_zone_team, k_other_team));
-    drawZones(/*viewer_team=*/k_other_team);
+    drawZones(/*viewer_team=*/k_zone_team, /*own_dimmed=*/true);
     expectGreyTimes(pixelAt(k_size_px / 2, k_size_px / 2),
                     spawnZoneTint(effectOfZoneTeam(), /*serves_viewer=*/false));
 }
