@@ -38,7 +38,7 @@ The handover between planner sessions for video 18. A planner reads it before wr
 
 | # | plan | pair | state | depends on |
 |---|---|---|---|---|
-| 1 | `PLAN-own-team-spawn-markers.md` | low | ready | none |
+| 1 | `PLAN-own-team-spawn-markers.md` | low | merged | none |
 | 2 | `PLAN-own-team-spawn-zones.md` | low | ready | none (disjoint files from 1) |
 | 3 | `PLAN-role-counts.md` | low | ready | none (disjoint files from 1 and 2) |
 | 4 | `PLAN-ui-script.md` | normal | ready | none (touches `app/main.cpp`; run it after 3, which also edits `main.cpp`) |
