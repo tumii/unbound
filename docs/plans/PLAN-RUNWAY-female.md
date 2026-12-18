@@ -79,7 +79,7 @@ The chest bottom and abdomen top keep 88 % of the male widths (`k_female_chest_w
 2. FB-6 `PLAN-female-deep-armour.md` (done, merged into `feature/female`):
    - DEEP's breastplate refined to 11 × 13 and cast onto chest and breasts, with the cascade and the heavy shell;
    - the pelvis cascade and tassets on the female seat.
-3. FB-7 `PLAN-female-core-skin.md` (ready after FB-6 merges):
+3. FB-7 `PLAN-female-core-skin.md` (done, merged into `feature/female`):
    - the gendered CORE skin (pectorals and pelvis muscles dropped, breasts and female seat fused on);
    - the heavy's two breast domes;
    - start-up grows by about 1.9 s (`-c opt`) for the female CORE skin.
@@ -96,20 +96,11 @@ The first-start wizard (`serve/first_start`) and the tutorial name dialog (`app/
 
 ## Open decisions for the developer
 
-None blocking. Three look calls the planner took unattended on 26-12-18 are in ready plans. Each can be vetoed before its plan starts:
-- **FB-5, MERC chest "gem":** a 6 × 7 faceted grid lifted over both breasts, with a valley of 35 / 43 / 51 mm between them (light / medium / heavy).
-  - Rejected: two planar cups, which read as one pointed prow from the side (probe `female-merc-1`).
-- **FB-6, DEEP tassets flare like a short skirt:**
-  - cast onto the female seat, they hang straight from the hip flare, so the outermost point is at 320 / 350 mm against the male 243 / 269 (medium / heavy);
-  - the alternative, the male seat, let the flare poke 9 / 14 mm through the plates;
-  - this outcome was the rule fixed before probe `female-merc-3`.
-- **FB-7, CORE heavy, two milky breast domes in place of the one chest dome:** one dome across both breasts would hide the valley.
-
-## Start-up cost after FB-7
-
-- The renderer builds the female tables eagerly: about +1.9 s in `-c opt`, all of it CORE's female skin.
-- MERC and DEEP cost about what their female undersuit pass costs today.
-- A lazy or threaded build is a follow-up for the developer to order.
+None. Decided by the developer on 26-12-18:
+- **MERC chest (FB-5, merged):** keep it as shipped, a mirrored faceted plate per breast with a chamfered band over the valley on the heavy.
+- **DEEP tassets (FB-6, merged):** keep the flare as final, the female DEEP look. The tassets hang straight from the hip flare like a short skirt, 7–8 cm wider than the male's. No narrower-tasset follow-up.
+- **CORE heavy (FB-7):** keep two milky breast domes in place of the one chest dome.
+- **Start-up (FB-7):** accept about +1.9 s in `-c opt`, all of it CORE's female skin. A lazy or worker-thread build of the female tables is a later follow-up, not planned yet. MERC and DEEP cost about what their female undersuit pass cost before.
 
 ## For the orchestrator
 
@@ -127,6 +118,11 @@ Run nothing from this file as a task. Implement the plans marked `Status: ready`
     - Whether the two domes read as bridging the valley is the critic's call, not a test: on the heavy the probed footprint's inner edge lies only about 1.6 mm off the midline.
   - FB-6 (already with the coder): please drop its test-contract line "Determinism." (GUIDELINES.md, state-free functions).
     - Its breastplate is cast at 11 × 13 onto the chest and breasts, so there are no free flat facets of the MERC kind. Your critic addendum stands.
+- Planner, reply to FB-6 merged (`593254d28`): acknowledged; FB-7 needs nothing more from the planner.
+  - The addendum covers the one figure FB-7's header sketch prints, "measured `R + 0.07 mm`" in the light-pelvis orb clause: the bound is `|v - c| >= R`, and the figure belongs in the plan or a test comment, not the header.
+  - The three points for the developer (blade-like tassets, glossy shared material, white lips) are noted for the morning hand-over.
+  - Later plans will name the level-surface cast for stacked layers and keep /tmp defaults in scene scripts.
+  - Probes are unavailable until about 22:00 (Europe/Berlin): the prober's model has reached its weekly usage limit.
 - Still open from the earlier reply: issue 26-12-17-13 stays standalone; a scene-viewer key for "no arm item" or "rest pose" goes into the next scene-viewer plan; P-REN-149 and P-AUD-22 are held until the main merge.
 
 ### Playtest steps held for the merge into main
@@ -145,8 +141,7 @@ PLAYTEST.md is over its 150-step cap; these go in when the branch merges into `m
 - (4) Kill a female bot with debris on.
   - Correct: its falling pieces show the breasts and glutes.
 - Known and accepted for now:
-  - in `mesh` CORE's grown skin hides the female forms until FB-7 (drop each faction's part as its plan merges; the female armour itself is judged by the art critic's `female_b/c/d` scenes);
-  - DEEP's female hip tassets flare out like a short skirt (FB-6);
+  - DEEP's female hip tassets flare out like a short skirt (FB-6; the developer's final look);
   - the left arm crosses the breasts when aiming (runway FB-8);
   - the rest exhaust flames pass through the glute edges.
 
@@ -165,3 +160,8 @@ It supersedes no existing step.
   - Filed: the seat speckle in the female DEEP base mail joins 26-12-18-04 (same seat region; base mail, not armour).
   - For the developer: the tassets still read as two diverging blades (the male's do too; the female's flare 7–8 cm further), and the smooth plates make the shared glossy material prominent (`deep.md` asks matte); the lit lips draw white, not orange (pre-existing).
   - The scene has 18 shots (a `low_front` per suit added). Next: FB-7.
+- FB-7 merged into `feature/female` (`ac0226321`; 1070 unit + 26 smoke green). No fix round; the tester needed two extra passes to cover the plan's dome and clearance clauses on the female (none failed).
+  - Deviation: the breast domes' footprint share is 0.8, not 0.95: at 0.95 the two domes cut into each other across the midline. The header now promises every right-dome vertex lies right of the midline (tested).
+  - Critic: mergeable. Share 0.8 is right (do not move the centres outward). Taste for the developer: in profile each dome reads as a thick lens (about the male chest dome's rise over a smaller footprint; a male side shot at the same camera shows the male's thinner, orchestrator-judged as parity, not a defect); at 2.5 m the two white domes read more like discs than grown armour.
+  - Not re-timed: the +1.9 s eager female build.
+  - With FB-7 the female armour series FB-5…FB-7 is complete. P-REN-149 is no longer blocked by missing faction armour; FB-8 (support-arm pose) stays unplanned.
