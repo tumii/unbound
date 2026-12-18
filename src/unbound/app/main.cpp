@@ -59,6 +59,7 @@
 #include "src/unbound/app/shell_panels.hpp"
 #include "src/unbound/app/staged_load.hpp"
 #include "src/unbound/app/tutorial_front.hpp"
+#include "src/unbound/app/ui_script.hpp"
 #include "src/unbound/app/ui_script_input.hpp"
 #include "src/unbound/app/voice_samples.hpp"
 #include "src/unbound/app/window_mode_apply.hpp"
