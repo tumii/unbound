@@ -442,6 +442,11 @@ TEST_P(FemaleMercTest, EveryGemVertexHasItsMirrorImage) {
     double const mid = chestFrame().c[0];
     std::span<EntityVertex const> const gem = plate();
     ASSERT_EQ(gem.size(), k_merc_female_chest_plate_vertices);
+    if (suit() == suit::SuitType::k_heavy) {
+        EXPECT_GT(chestArmour().vertices.size(), k_merc_female_chest_plate_vertices);
+    } else {
+        EXPECT_EQ(chestArmour().vertices.size(), k_merc_female_chest_plate_vertices);
+    }
     for (std::size_t v = 0; v < gem.size(); ++v) {
         V3 const mirrored{(2.0 * mid) - gem[v].position[0], gem[v].position[1], gem[v].position[2]};
         double nearest = std::numeric_limits<double>::infinity();
@@ -453,12 +458,89 @@ TEST_P(FemaleMercTest, EveryGemVertexHasItsMirrorImage) {
     }
 }
 
-// The facets (every corner in front of the back plane z = c.z): the left half the right one
-// mirrored, diagonals alike. The rim walls are left out: the header does not mirror their split.
-TEST_P(FemaleMercTest, TheGemsFacetsAreMirrorSymmetricAcrossTheMidline) {
+// Facets, walls and back face: the left half the right one mirrored, triangle by triangle.
+TEST_P(FemaleMercTest, TheWholeGemIsMirrorSymmetricAcrossTheMidline) {
+    expectSurfaceMirrored(chestArmour(), 0, k_merc_female_chest_plate_vertices, chestFrame().c[0]);
+}
+
+// The gem's triangles: those whose indices all lie below `k_merc_female_chest_plate_vertices`.
+std::vector<std::array<V3, 3>> gemTriangles(EntityMeshData const& m) {
+    std::vector<std::array<V3, 3>> tris;
+    for (std::size_t t = 0; t + 2 < m.indices.size(); t += 3) {
+        if (std::max({m.indices[t], m.indices[t + 1], m.indices[t + 2]}) >=
+            k_merc_female_chest_plate_vertices) {
+            continue;
+        }
+        std::array<V3, 3> tri{};
+        for (std::size_t k = 0; k < 3; ++k) {
+            auto const& p = m.vertices[m.indices[t + k]].position;
+            tri[k] = {p[0], p[1], p[2]};
+        }
+        tris.push_back(tri);
+    }
+    return tris;
+}
+
+TEST_P(FemaleMercTest, TheGemIsAClosedSolidOfPositiveVolume) {
+    std::vector<std::array<V3, 3>> const tris = gemTriangles(chestArmour());
+    ASSERT_FALSE(tris.empty());
+    using Key = std::tuple<long long, long long, long long>;
+    auto const key = [](V3 const& p) {
+        return Key{std::llround(p[0] * 1000.0), std::llround(p[1] * 1000.0),
+                   std::llround(p[2] * 1000.0)};
+    };
+    std::map<std::pair<Key, Key>, int> edges;
+    double volume6 = 0.0;
+    for (auto const& [a, b, c] : tris) {
+        ++edges[{key(a), key(b)}];
+        ++edges[{key(b), key(c)}];
+        ++edges[{key(c), key(a)}];
+        volume6 += (a[0] * ((b[1] * c[2]) - (b[2] * c[1]))) +
+                   (a[1] * ((b[2] * c[0]) - (b[0] * c[2]))) +
+                   (a[2] * ((b[0] * c[1]) - (b[1] * c[0])));
+    }
+    for (auto const& [edge, count] : edges) {
+        EXPECT_EQ(count, 1) << "a directed edge used twice";
+        auto const reverse = edges.find({edge.second, edge.first});
+        ASSERT_TRUE(reverse != edges.end()) << "an open edge";
+        EXPECT_EQ(reverse->second, 1);
+    }
+    EXPECT_GT(volume6, 0.0);
+}
+
+TEST_P(FemaleMercTest, EightFacetsMeetAtEachApex) {
     ChestFrame const f = chestFrame();
-    expectSurfaceMirrored(chestArmour(), 0, k_merc_female_chest_plate_vertices, f.c[0],
-                          f.c[2] + 0.5);
+    std::vector<std::array<V3, 3>> const tris = gemTriangles(chestArmour());
+    for (double const side : {1.0, -1.0}) {
+        std::optional<double> const z = frontmostNear(side * f.x_b, f.y_r);
+        ASSERT_TRUE(z.has_value());
+        V3 const apex{f.c[0] + (side * f.x_b), f.c[1] + f.y_r, *z};
+        std::size_t meeting = 0;
+        for (auto const& tri : tris) {
+            if (std::ranges::any_of(tri, [&](V3 const& p) { return dist(p, apex) <= 0.01; })) {
+                ++meeting;
+            }
+        }
+        EXPECT_EQ(meeting, 8u) << side;
+    }
+}
+
+TEST_P(FemaleMercTest, TheWallsEndWithinNineTenthsOfTheChestsHalfWidth) {
+    ChestFrame const f = chestFrame();
+    BodyPart const& chest = core()[indexOf(BodyPartKind::k_chest)];
+    double const hy = static_cast<double>(chest.half_extents.up.numerical_value_in(mm));
+    double const hx = static_cast<double>(chest.half_extents.right.numerical_value_in(mm));
+    double const hx_b =
+        chest.taper_bottom_half_right == 0 * mm ? hx : mmOf(chest.taper_bottom_half_right);
+    std::size_t back = 0;
+    for (EntityVertex const& v : plate()) {
+        if (std::abs(v.position[2] - f.c[2]) > 0.01) continue;
+        ++back;
+        double const y = v.position[1] - f.c[1];
+        double const half = hx_b + ((hx - hx_b) * (y + hy) / (2.0 * hy));
+        EXPECT_LE(std::abs(v.position[0] - f.c[0]), (0.9 * half) + 0.01) << y;
+    }
+    EXPECT_GT(back, 0u);
 }
 
 TEST_P(FemaleMercTest, OnlyTheHeavyCarriesAChestShellAfterTheGem) {
