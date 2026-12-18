@@ -257,6 +257,8 @@ double LoopVoice::nextSample(double smooth) {
             }
             return sum;
         }
+        case LoopKind::k_beam_hum:
+            return 0.0;
         case LoopKind::k_flyby:
             break;
     }
