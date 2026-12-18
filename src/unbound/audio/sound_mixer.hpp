@@ -60,12 +60,14 @@ class SoundMixer {
     ///   equals the listener's agent_id or whose weapon has no fly-by (hasFlyby), and minus k_spin
     ///   sources whose spin levels are all 0 (whether or not they have a voice: such a voice is not
     ///   picked and sustains its grace, then releases); audible gain = spatialize
-    ///   gain (1 for an own loop: owner equals the listener's agent_id, set, and kind not k_flyby;
-    ///   for k_flyby: flybyGain of closestApproachMm from the listener to the source's path
-    ///   from its position to extrapolatePosition(position, velocity, rate, 10 ms)); selectLoops
-    ///   picks; a picked source gets or keeps its voice (attack(), carve work, spin levels). A
-    ///   voice whose source is absent or not picked keeps sustaining for k_loop_grace_ns of
-    ///   continuous absence, measured on scene stamp_ns, and then releases (immediately while
+    ///   gain (1 for an own loop: owner equals the listener's agent_id, set, and kind neither
+    ///   k_flyby nor k_beam_hum; for k_flyby: flybyGain of closestApproachMm from the listener to
+    ///   the source's path from its position to extrapolatePosition(position, velocity, rate,
+    ///   10 ms); for k_beam_hum: beamHumGain(closestApproachMm(listener position, position,
+    ///   path_end)) x clamp(level, 0, 1); a k_beam_hum loop is never the listener's own);
+    ///   selectLoops picks; a picked source gets or keeps its voice (attack(), carve work, spin
+    ///   levels). A voice whose source is absent or not picked keeps sustaining for k_loop_grace_ns
+    ///   of continuous absence, measured on scene stamp_ns, and then releases (immediately while
     ///   scene.tape.rate
     ///   == 0); one that returns within the grace keeps its voice (no restart). Voices sustaining
     ///   through their grace and releasing voices count against loopCap(kind): at most
@@ -113,8 +115,11 @@ class SoundMixer {
     ///   pitched by dopplerFactor with their push velocity (non-positional: {1, 1}, pitch 1); loops
     ///   are placed at extrapolatePosition(source position, velocity, tape rate, cursor - scene
     ///   stamp) (k_flyby gain flybyGain of that position's distance), pitched by |tapeSpeed(rate)|
-    ///   x dopplerFactor; a loop whose source.owner equals listener.agent_id (set) and whose kind
-    ///   is not k_flyby is the listener's own: it is placed with gain 1 and pan
+    ///   x dopplerFactor; a k_beam_hum voice is placed by spatialize at
+    ///   closestPointOnSegment(listener position, position, path_end) with that gain, pitched by
+    ///   |tapeSpeed(rate)| alone (no Doppler); a loop whose source.owner equals listener.agent_id
+    ///   (set) and whose kind is neither k_flyby nor k_beam_hum is the listener's own: it is placed
+    ///   with gain 1 and pan
     ///   ownJetPan(listener, source.thrust_dir) for k_jet, 0 for the other kinds, whatever its
     ///   extrapolated position, and pitched by |tapeSpeed(rate)| alone (no Doppler); one-shots
     ///   read at tapeSpeed(rate);
