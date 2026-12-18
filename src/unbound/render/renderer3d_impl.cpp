@@ -235,14 +235,24 @@ struct SuitMeshUpload {
 ///   member but `base_mesh`, `armor_mesh`, `shell_mesh`, `optics_mesh` and `faction` is equal
 ///   across `tables`; `tables[i].faction` is `Faction(i)`.
 ///   After the male suit loop, and before the flags, each `female_tables[f]` starts as a copy of
-///   `tables[f]`. Then, per suit `s`: not grown (`style.armour != k_grown_muscle`) and not a twin
-///   of an earlier faction (the twin rule of the male loop): for every anatomy part `i` of
-///   `anatomyBaseMeshes(suit, k_female, style)`, append the mesh and set
-///   `female_tables[f].base_mesh[s][i]` to its index; a twin copies the indices of the faction it
-///   twins. Grown: keep the male base indices. Then append the 30 meshes of
-///   `buildMannequinMeshes(suit, k_female)` and set `mannequin_mesh[s][i]` in every
-///   `female_tables[f]`. All other members of a female table (`armor_mesh`, `shell_mesh`,
-///   `optics_mesh`, hands, arm, pod, clearance, faction) are the male table's.
+///   `tables[f]`. Then, per suit `s` and faction `f` that is not a twin of an earlier faction (the
+///   twin rule of the male loop):
+///   - faceted (`style.armour == k_faceted_plates`): one call of `buildSuitMeshes(suit, k_female,
+///     style, quality, SuitPackBuild::k_skipped)`; for every part `i` whose kind is not
+///     `k_backpack`, in the part order of `suitCoreBody(suit)` (which the female body shares),
+///     append its base and set `female_tables[f].base_mesh[s][i]`, then its armour and its shell
+///     when non-empty and set `armor_mesh[s][i]` and `shell_mesh[s][i]`. The `k_backpack` indices
+///     stay the male table's (the pack is equal for both genders), as does the armour or shell
+///     index of a part whose female layer is empty (the female armour is non-empty exactly where
+///     the male's is);
+///   - grown (`k_grown_muscle`): keep the male indices;
+///   - every other style: for every anatomy part `i` of `anatomyBaseMeshes(suit, k_female,
+///     style)`, append the mesh and set `female_tables[f].base_mesh[s][i]` to its index; armour
+///     and shell stay the male table's.
+///   A twin copies `base_mesh[s]`, `armor_mesh[s]` and `shell_mesh[s]` of the female table of the
+///   faction it twins. Then append the 30 meshes of `buildMannequinMeshes(suit, k_female)` and set
+///   `mannequin_mesh[s][i]` in every `female_tables[f]`. All other members of a female table
+///   (`optics_mesh`, hands, arm, pod, clearance, faction) are the male table's.
 ///   Last, `buildFlagMesh(Faction(f), quality)` per faction in `Faction` order, `flag_mesh[f]` its
 ///   index.
 [[nodiscard]] SuitMeshUpload buildSuitMeshUpload(render::MeshQuality quality) {
@@ -344,6 +354,28 @@ struct SuitMeshUpload {
             render::SuitMeshTable& table = upload.female_tables[f];
             if (twin != f) {
                 table.base_mesh[s] = upload.female_tables[twin].base_mesh[s];
+                table.armor_mesh[s] = upload.female_tables[twin].armor_mesh[s];
+                table.shell_mesh[s] = upload.female_tables[twin].shell_mesh[s];
+                continue;
+            }
+            if (style.armour == render::ArmourStyle::k_faceted_plates) {
+                std::span<BodyPart const> const body = suitCoreBody(suit);
+                std::array<render3d::SuitPartMeshes, k_body_part_max> parts =
+                    render3d::buildSuitMeshes(suit, Gender::k_female, style, quality,
+                                              render3d::SuitPackBuild::k_skipped);
+                for (std::size_t i = 0; i < body.size() && i < parts.size(); ++i) {
+                    if (body[i].kind == BodyPartKind::k_backpack) continue;
+                    table.base_mesh[s][i] = upload.meshes.size();
+                    upload.meshes.push_back(std::move(parts[i].base));
+                    if (!parts[i].armor.vertices.empty()) {
+                        table.armor_mesh[s][i] = upload.meshes.size();
+                        upload.meshes.push_back(std::move(parts[i].armor));
+                    }
+                    if (!parts[i].shell.vertices.empty()) {
+                        table.shell_mesh[s][i] = upload.meshes.size();
+                        upload.meshes.push_back(std::move(parts[i].shell));
+                    }
+                }
                 continue;
             }
             std::array<render3d::EntityMeshData, k_body_part_max> bases =
