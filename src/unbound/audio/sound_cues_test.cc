@@ -427,6 +427,49 @@ TEST(CueRecipeTest, RemoteIsTheLocalRecipeDarkerAndQuieterForTheFourWorldKinds) 
     for (std::size_t c = 0; c < classes.size(); ++c) EXPECT_TRUE(classes[c]) << "class " << c;
 }
 
+// The remote clause names a carrier for each layer class.
+TEST(CueRecipeTest, RemoteLayerClassesOccurInTheirNamedCues) {
+    auto has = [](SynthRecipe const& r, auto pred) { return std::ranges::any_of(r.layers, pred); };
+    EXPECT_TRUE(has(cueRecipe(cue(SoundKind::k_melee_swing)), [](SynthLayer const& l) {
+        return l.wave == Waveform::k_noise && l.filter == FilterKind::k_none;
+    }));
+    for (WeaponType const w :
+         {WeaponType::k_chaingun_s, WeaponType::k_chaingun_m, WeaponType::k_chaingun_l}) {
+        SynthRecipe const r = cueRecipe(cue(SoundKind::k_fire, w));
+        ASSERT_GE(r.layers.size(), 1u);
+        EXPECT_EQ(r.layers[0].wave, Waveform::k_sine) << static_cast<int>(w);
+        EXPECT_EQ(r.layers[0].filter, FilterKind::k_none) << static_cast<int>(w);
+        EXPECT_TRUE(has(r,
+                        [](SynthLayer const& l) {
+                            return l.wave == Waveform::k_noise && l.filter != FilterKind::k_none;
+                        }))
+            << "click of " << static_cast<int>(w);
+    }
+    for (WeaponType const w : {WeaponType::k_disc_launcher_s, WeaponType::k_disc_launcher_m,
+                               WeaponType::k_disc_launcher_l}) {
+        SynthRecipe const r = cueRecipe(cue(SoundKind::k_fire, w));
+        int plucks = 0;
+        for (SynthLayer const& l : r.layers) {
+            if (l.wave == Waveform::k_pluck) {
+                ++plucks;
+                EXPECT_NE(l.filter, FilterKind::k_none) << static_cast<int>(w);
+            }
+        }
+        EXPECT_GE(plucks, 2) << "chord of " << static_cast<int>(w);
+    }
+    int blasting = 0;
+    for (WeaponType const w : allWeapons()) {
+        if (!(blastCentreHitpoints(w) > 0)) continue;
+        ++blasting;
+        EXPECT_TRUE(has(cueRecipe(cue(SoundKind::k_explosion, w)),
+                        [](SynthLayer const& l) {
+                            return l.wave == Waveform::k_noise && l.filter != FilterKind::k_none;
+                        }))
+            << "explosion of " << static_cast<int>(w);
+    }
+    EXPECT_GT(blasting, 0);
+}
+
 TEST(CueRecipeTest, OriginIsIgnoredForEveryNonWorldKindAndWeapon) {
     for (SoundKind const kind : k_all_kinds) {
         if (kind == SoundKind::k_fire || kind == SoundKind::k_explosion ||
@@ -868,6 +911,9 @@ TEST(CueRecipeTest, SizedFireFamiliesPlayTheFourthScale) {
                     EXPECT_EQ(a.attack_ms, b.attack_ms) << i;
                     EXPECT_EQ(a.hold_ms, b.hold_ms) << i;
                     EXPECT_EQ(a.decay_ms, b.decay_ms) << i;
+                    EXPECT_EQ(a.delay_ms, b.delay_ms) << i;
+                    EXPECT_EQ(a.sweep_ms, b.sweep_ms) << i;
+                    EXPECT_EQ(a.filter_sweep_ms, b.filter_sweep_ms) << i;
                 }
             }
         }
