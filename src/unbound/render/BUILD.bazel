@@ -569,6 +569,23 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 
+# The drawn beam's hold-then-fade timing, shared by the renderer and the beam hum feed.
+cc_library(
+    name = "beam_timing",
+    hdrs = ["beam_timing.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "beam_timing_test",
+    srcs = ["beam_timing_test.cc"],
+    deps = [
+        ":beam_timing",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The one team/entity palette both render paths draw from. SDL-free (SDL_FColor
 # is a plain-old-data struct, not a live SDL resource).
 cc_library(
@@ -576,6 +593,7 @@ cc_library(
     hdrs = ["visuals.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":beam_timing",
         ":shield_blink",
         "//src/unbound/world:chat",
         "//src/unbound/world:color_palette",
@@ -599,6 +617,7 @@ cc_test(
     name = "visuals_test",
     srcs = ["visuals_test.cc"],
     deps = [
+        ":beam_timing",
         ":visuals",
         "//src/unbound/world:team_palette",
         "//unbound/common:color",

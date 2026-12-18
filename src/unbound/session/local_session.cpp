@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdio>
 #include <deque>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <optional>
@@ -842,10 +843,13 @@ void runPhysicsThread(
                                        sound_now_ns, sound_epoch_ns, &scheduled_explosions,
                                        sound_queue);
         }
-        // Continuous loops (jet/attach) for every audible agent, from this
-        // frame's rendered state -- a replace-set the sound thread cross-fades.
-        scene_queue->publish(
-            collectSoundScene(rendered_world(), TapeState{1.0, sound_epoch_ns}, sound_now_ns));
+        // Continuous loops for every audible agent and every drawn rail beam, from this frame's
+        // rendered state -- a replace-set the sound thread cross-fades.
+        SoundScene live_scene =
+            collectSoundScene(rendered_world(), TapeState{1.0, sound_epoch_ns}, sound_now_ns);
+        std::ranges::copy(beamHumLoops(*session_view.current().ended_rounds, rendered_world().tick),
+                          std::back_inserter(live_scene.loops));
+        scene_queue->publish(std::move(live_scene));
 
         // The tick's one atomic publish: every setter this iteration called (world, roster,
         // stats, match, chat, session info, ping, session profile, hit, tutorial) lands on the
