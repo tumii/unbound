@@ -975,10 +975,28 @@ inline constexpr std::size_t k_deep_female_chest_shell_vertices = 11232;
 ///   `k_built` result's; with `k_built` the `k_backpack` parts are equal for both genders.
 ///   - `Gender::k_male`: exactly `buildSuitMeshes(suit, style, quality)`: every part's base, armour
 ///     and shell, every vertex field and index.
-///   - `Gender::k_female`, `k_grown_muscle`: every part's armour and shell are the male's,
-///     exactly; the base of every part with `hasAnatomy(kind)` is `anatomyBaseMeshes(suit,
-///     Gender::k_female, style)[i]`, the male skin, every other part's base the male's: the whole
-///     result equals the male one.
+///   - `Gender::k_female`, `k_grown_muscle`: the grown-muscle clauses on `genderCoreBody(suit,
+///     k_female)` and `genderBody(suit, k_female)`, the skin `buildCoreSkinPartMesh(suit,
+///     k_female, i)` and every site cast outside `coreSkinOutsideMm(suit, k_female, ·)`, except:
+///     - the bases together have at most `k_female_core_skin_suit_triangle_max` triangles;
+///     - envelope: on `k_pelvis` every skin vertex lies within `coreSkinCellMm` of the female
+///       undersuit pelvis's solid (`coreSkinOutsideMm(suit, k_female, ·)` there) in place of the
+///       reach clause; on `k_chest` within `coreMuscleReachMm(suit, k_chest) + coreSkinCellMm`
+///       outside `smin(drawn chest, eggFormOutsideMm(bustForm(suit), ·), bustBlendMm(suit))`, or
+///       within a cell of the ridge;
+///     - clearance: a `k_pelvis` seat vertex (`femaleSeatOutsideMm <= k_female_seat_blend_mm / 4`)
+///       lies at most `k_female_seat_column_overlap_mm` inside one checked column; on the light,
+///       a `k_pelvis` skin vertex lies outside every orb (`|v - c| >= R`) in place of `R +
+///       k_pack_orb_gap_mm`; every other clause as the male's;
+///     - heavy shell: the `k_chest` shell is two domes, the right one then its mirror (the mirror
+///       rule), each with the dome clauses of the chest site against `coreSkinOutsideMm(suit,
+///       k_female, chest, ·)`; with `B = bustForm(suit)`, `x_b = B.center[0]`, `y_b =
+///       B.center[2]` (body frame), the ray along `+z` from each breast's apex `(±x_b,
+///       B.center[1] + B.radii[1], y_b)` crosses a dome; each dome closed on its own, and the
+///       two apart: every vertex of the right dome has `x > 0` in the chest's bone frame, so
+///       the valley's skin shows between them. Shipped rule: spokes along `+z` through `(x_b +
+///       0.8 ρ B.radii[0] cos θ, y_b + 0.8 ρ B.radii[2] sin θ)` (bone frame, `x_b` and `y_b`
+///       less the joint), `H = 0.12 hz`.
 ///   - `Gender::k_female`, `k_scale_plates`: the scale-plate clauses of `buildSuitMeshes(suit,
 ///     style, quality)` on `genderCoreBody(suit, k_female)` and `genderBody(suit, k_female)` in
 ///     place of `suitCoreBody(suit)` and `suitBody(suit)` (every "drawn" and "core" part there is
@@ -1159,8 +1177,9 @@ inline constexpr std::size_t k_deep_female_chest_shell_vertices = 11232;
 ///   part is the mirrored right, exactly: the same vertices in the same order with `position[0]`
 ///   and `normal[0]` negated, `skin_ring[1]` negated and the mail axis `k_pos_x`/`k_neg_x` swapped
 ///   on mail-toned vertices, every other field equal, and the same indices with each triangle's
-///   second and third index swapped. Grown: the male core skin as `buildSuitMeshes`
-///   builds it, for either gender. Deterministic.
+///   second and third index swapped. Grown: `buildCoreSkinPartMesh(suit, gender, i)` per right
+///   or centre part of `genderCoreBody(suit, gender)`, with the Skin clause's tones and ring bake
+///   as `buildSuitMeshes` does them, each left part the mirrored right. Deterministic.
 /// \pre `suit` valid; `gender` declared; every field of `style` a declared enumerator.
 /// \detail `buildSuitMeshes(suit, style, quality)[i].base` equals `anatomyBaseMeshes(suit,
 ///   Gender::k_male, style)[i]` for every anatomy part `i` and every `quality`: `buildSuitMeshes`

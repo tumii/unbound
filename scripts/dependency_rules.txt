@@ -1193,6 +1193,8 @@ render:female_form -> modelling
 render:female_form -> render:seat_form
 render:anatomy_mesh -> render:female_form
 render:core_muscle -> render:seat_form
+# The female CORE skin unites the breasts and the female seat.
+render:core_muscle -> render:female_form
 render:suit_mesh -> render:seat_form
 # The female faceted plates are cast onto the breasts and the female seat.
 render:suit_mesh -> render:female_form

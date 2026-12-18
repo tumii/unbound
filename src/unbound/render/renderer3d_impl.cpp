@@ -236,17 +236,15 @@ struct SuitMeshUpload {
 ///   across `tables`; `tables[i].faction` is `Faction(i)`.
 ///   After the male suit loop, and before the flags, each `female_tables[f]` starts as a copy of
 ///   `tables[f]`. Then, per suit `s` and faction `f` that is not a twin of an earlier faction (the
-///   twin rule of the male loop):
-///   - plated (`style.armour != k_grown_muscle`, so faceted and scale plates): one call of
-///     `buildSuitMeshes(suit, k_female, style, quality, SuitPackBuild::k_skipped)`; for every part
-///     `i` whose kind is not `k_backpack`, in the part order of `suitCoreBody(suit)` (which the
-///     female body shares),
-///     append its base and set `female_tables[f].base_mesh[s][i]`, then its armour and its shell
-///     when non-empty and set `armor_mesh[s][i]` and `shell_mesh[s][i]`. The `k_backpack` indices
-///     stay the male table's (the pack is equal for both genders), as does the armour or shell
-///     index of a part whose female layer is empty (the female armour is non-empty exactly where
-///     the male's is);
-///   - grown (`k_grown_muscle`): keep the male indices.
+///   twin rule of the male loop), whatever its armour style: one call of
+///   `buildSuitMeshes(suit, k_female, style, quality, SuitPackBuild::k_skipped)`; for every part
+///   `i` whose kind is not `k_backpack`, in the part order of `suitCoreBody(suit)` (which the
+///   female body shares),
+///   append its base and set `female_tables[f].base_mesh[s][i]`, then its armour and its shell
+///   when non-empty and set `armor_mesh[s][i]` and `shell_mesh[s][i]`. The `k_backpack` indices
+///   stay the male table's (the pack is equal for both genders), as does the armour or shell
+///   index of a part whose female layer is empty (the female armour and shell are non-empty
+///   exactly where the male's are).
 ///   A twin copies `base_mesh[s]`, `armor_mesh[s]` and `shell_mesh[s]` of the female table of the
 ///   faction it twins. Then append the 30 meshes of `buildMannequinMeshes(suit, k_female)` and set
 ///   `mannequin_mesh[s][i]` in every `female_tables[f]`. All other members of a female table
@@ -346,7 +344,6 @@ struct SuitMeshUpload {
         for (std::size_t f = 0; f < render::k_faction_count; ++f) {
             render::SuitMeshStyle const style =
                 render::factionStyle(static_cast<render::Faction>(f)).mesh;
-            if (style.armour == render::ArmourStyle::k_grown_muscle) continue;
             std::size_t twin = 0;
             while (render::factionStyle(static_cast<render::Faction>(twin)).mesh != style) ++twin;
             render::SuitMeshTable& table = upload.female_tables[f];
