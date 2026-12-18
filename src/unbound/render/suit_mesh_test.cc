@@ -9011,14 +9011,20 @@ TEST_P(AnatomyBaseMeshesTest, TheFemaleBasesDifferFromTheMaleOnTheChestAndPelvis
     }
 }
 
-TEST_P(AnatomyBaseMeshesTest, WithTheGrownStyleTheFemaleBasesAreTheMale) {
-    std::array<EntityMeshData, k_body_part_max> const male =
-        anatomyBaseMeshes(GetParam(), Gender::k_male, grownStyle());
+TEST_P(AnatomyBaseMeshesTest, WithTheGrownStyleTheFemaleBasesAreTheFemaleSkin) {
     std::array<EntityMeshData, k_body_part_max> const female =
         anatomyBaseMeshes(GetParam(), Gender::k_female, grownStyle());
+    std::span<BodyPart const> const body = genderCoreBody(GetParam(), Gender::k_female);
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         SCOPED_TRACE(i);
-        expectSameMesh(female[i], male[i]);
+        if (!hasAnatomy(body[i].kind) || body[i].side == BodySide::k_left) continue;
+        EntityMeshData const skin = buildCoreSkinPartMesh(GetParam(), Gender::k_female, i);
+        auto based = positionKeys(female[i], false);
+        auto plain = positionKeys(skin, false);
+        based.erase(std::unique(based.begin(), based.end()), based.end());
+        plain.erase(std::unique(plain.begin(), plain.end()), plain.end());
+        EXPECT_EQ(female[i].indices.size(), skin.indices.size());
+        EXPECT_EQ(based, plain);
     }
 }
 
