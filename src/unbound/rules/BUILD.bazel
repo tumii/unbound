@@ -45,6 +45,27 @@ cc_library(
     ],
 )
 
+cc_library(
+    name = "spawn_marker_visibility",
+    hdrs = ["spawn_marker_visibility.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":spawn_select",
+        "//unbound/game:game_mode",
+    ],
+)
+
+cc_test(
+    name = "spawn_marker_visibility_test",
+    srcs = ["spawn_marker_visibility_test.cc"],
+    deps = [
+        ":spawn_marker_visibility",
+        "//unbound/game:game_mode",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "spawn_select_test",
     srcs = ["spawn_select_test.cc"],

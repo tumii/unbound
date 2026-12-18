@@ -1148,10 +1148,12 @@ class GameHost {
     std::vector<SpawnMarkerEntryData> spawnMarkers() const;
 
     /// \brief The spawn-marker rows sent to the joiner at `peer` (as k_spawn_markers_batch
-    ///   datagrams, encodeSpawnMarkerBatches): spawnMarkers() without
-    ///   that joiner's own entry when it has no agent id (it cannot recognise an entry under
-    ///   k_unspawned_agent_id as its own); spawnMarkers() unchanged when it has one, or when no
-    ///   joiner is at `peer`.
+    ///   datagrams, encodeSpawnMarkerBatches): the rows of spawnMarkers(), in that order, that
+    ///   spawnMarkerVisibleTo(row.team_id, viewer) accepts, where viewer is the joiner's team as
+    ///   spawnMarkers() computes it (teamOf(agent id) with an agent id, else its pending team, else
+    ///   0); the joiner's own entry is also left out when it has no agent id (it cannot recognise
+    ///   an entry under k_unspawned_agent_id as its own). spawnMarkers() unchanged when no joiner
+    ///   is at `peer`.
     [[nodiscard]] std::vector<SpawnMarkerEntryData> spawnMarkersFor(PeerId peer) const;
 
     /// \brief Scoreboard rows (per-agent stats) from the underlying GameServer, one per id

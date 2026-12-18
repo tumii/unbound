@@ -22,6 +22,7 @@
 #include "src/unbound/net/row_batches.hpp"
 #include "src/unbound/rules/match.hpp"
 #include "src/unbound/rules/spawn_gate.hpp"
+#include "src/unbound/rules/spawn_marker_visibility.hpp"
 #include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/server/action_intake.hpp"
 #include "src/unbound/server/chat_commands.hpp"
@@ -457,7 +458,12 @@ std::vector<SpawnMarkerEntryData> GameHost::spawnMarkers() const {
 std::vector<SpawnMarkerEntryData> GameHost::spawnMarkersFor(PeerId peer) const {
     std::vector<SpawnMarkerEntryData> entries = spawnMarkers();
     std::size_t index = m_local_spawn_marker ? 1 : 0;
+    std::optional<std::uint8_t> viewer_team;
     for (Joiner const& joiner : m_joiners) {
+        if (joiner.peer == peer) {
+            viewer_team = joiner.agent_id ? m_server.teamOf(*joiner.agent_id)
+                                          : joiner.pending_team.value_or(0);
+        }
         if (!joiner.spawn_marker) continue;
         if (joiner.peer == peer && !joiner.agent_id) {
             entries.erase(entries.begin() + static_cast<std::ptrdiff_t>(index));
@@ -465,6 +471,10 @@ std::vector<SpawnMarkerEntryData> GameHost::spawnMarkersFor(PeerId peer) const {
         }
         ++index;
     }
+    if (!viewer_team) return entries;
+    std::erase_if(entries, [&](SpawnMarkerEntryData const& entry) {
+        return !spawnMarkerVisibleTo(entry.team_id, *viewer_team);
+    });
     return entries;
 }
 
