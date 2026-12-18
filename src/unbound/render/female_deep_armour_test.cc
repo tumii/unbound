@@ -118,8 +118,8 @@ std::string suitName(::testing::TestParamInfo<suit::SuitType> const& info) {
 
 // A seated torso chevron's vertices (suit_mesh.hpp: 3 rows x 2K + 1 columns, 36 per cell pair):
 // the pelvis cascade's chevrons come first in the pelvis armour, the hip tassets after them.
-// mm: how far a cast's hit may miss its level surface (float positions, the cast's convergence).
-constexpr double k_level_tol = 0.05;
+// mm: a cast stops within 0.01 mm of its level (suit_mesh.hpp).
+constexpr double k_level_tol = 0.01;
 
 constexpr std::size_t k_torso_chevron_vertices =
     36 * 2 * 2 * static_cast<std::size_t>(k_chevron_facets);
@@ -554,6 +554,15 @@ TEST_P(FemaleDeepTest, EveryChevronVertexLiesBetweenItsLevelSurfaces) {
         double const value = chestLevel(m[v].position);
         EXPECT_GE(value, g + t() - k_level_tol) << v;
         EXPECT_LE(value, g + (4.0 * t()) + k_level_tol) << v;
+    }
+}
+
+TEST_P(FemaleDeepTest, EveryShellVertexButTheStandoffsLiesAtOrAboveTheChevronsTopLevel) {
+    if (!layout().chest_shell) GTEST_SKIP() << "no chest shell on this suit";
+    double const level = mmOf(k_plate_seat_gap) + (4.0 * t());
+    std::vector<EntityVertex> const& m = chestArmour().vertices;
+    for (std::size_t v = shellBegin(); v < m.size() - 144; ++v) {
+        EXPECT_GE(chestLevel(m[v].position), level - k_level_tol) << v;
     }
 }
 
