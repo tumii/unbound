@@ -770,3 +770,15 @@ cc_library(
         "//unbound/game:player_role",
     ],
 )
+
+cc_test(
+    name = "role_counts_test",
+    srcs = ["role_counts_test.cc"],
+    deps = [
+        ":role_counts",
+        "//src/unbound/render:api",
+        "//unbound/game:player_role",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
