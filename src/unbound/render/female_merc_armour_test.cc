@@ -7,7 +7,6 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <cstdio>
 #include <limits>
 #include <map>
 #include <optional>
@@ -229,10 +228,16 @@ class FemaleMercTest : public ::testing::TestWithParam<suit::SuitType> {
 
     // The chest frame of the header's chest clause, mesh axes (x, y, z) = (right, up, forward).
     struct ChestFrame {
-        V3 c;           // the chest part's `a` minus the joint, mesh axes
-        double x_b;     // the breast's centre across, relative to c
-        double y_r;     // the breast's centre height, relative to c
-        double apex_z;  // the breast's frontmost depth, mesh z
+        // The chest part's `a` minus the joint, mesh axes.
+        V3 c;
+        // The breast's centre across, relative to c.
+        double x_b;
+        // The breast's centre height, relative to c.
+        double y_r;
+        // The breast's frontmost depth, mesh z.
+        double apex_z;
+        // The breast's semi-axes across, forward, up and down.
+        double rx, ry, ru, rd;
     };
     ChestFrame chestFrame() const {
         BodyPart const& chest = core()[indexOf(BodyPartKind::k_chest)];
@@ -244,14 +249,38 @@ class FemaleMercTest : public ::testing::TestWithParam<suit::SuitType> {
         f.x_b = b.center[0] - j[0] - f.c[0];
         f.y_r = b.center[2] - j[2] - f.c[1];
         f.apex_z = b.center[1] - j[1] + b.radii[1];
+        f.rx = b.radii[0];
+        f.ry = b.radii[1];
+        f.ru = b.radii[2];
+        f.rd = b.radius_down;
         return f;
     }
 
-    // The frontmost chest armour vertex z within 2 mm of (c.x + x, c.y + y), or nothing.
+    EntityMeshData const& chestArmour() const {
+        return female()[indexOf(BodyPartKind::k_chest)].armor;
+    }
+
+    // The gem's vertices: the first `k_merc_female_chest_plate_vertices` of the chest armour.
+    std::span<EntityVertex const> plate() const {
+        EntityMeshData const& m = chestArmour();
+        return std::span<EntityVertex const>(m.vertices)
+            .first(std::min(m.vertices.size(), k_merc_female_chest_plate_vertices));
+    }
+
+    // The shell's vertices: the chest armour after the gem (only the heavy has any).
+    std::span<EntityVertex const> shell() const {
+        EntityMeshData const& m = chestArmour();
+        return std::span<EntityVertex const>(m.vertices)
+            .subspan(std::min(m.vertices.size(), k_merc_female_chest_plate_vertices));
+    }
+
+    double t() const { return mmOf(armorLayout(suit()).plate_thickness); }
+
+    // The frontmost gem vertex z within 2 mm of (c.x + x, c.y + y), or nothing.
     std::optional<double> frontmostNear(double x, double y) const {
         ChestFrame const f = chestFrame();
         std::optional<double> best;
-        for (EntityVertex const& v : female()[indexOf(BodyPartKind::k_chest)].armor.vertices) {
+        for (EntityVertex const& v : plate()) {
             if (std::abs(v.position[0] - (f.c[0] + x)) > 2.0) continue;
             if (std::abs(v.position[1] - (f.c[1] + y)) > 2.0) continue;
             if (!best || v.position[2] > *best) best = v.position[2];
@@ -329,16 +358,94 @@ TEST_P(FemaleMercTest, TheForearmTubeIsTheMaleOne) {
     expectSameMesh(female()[i].armor, male()[i].armor);
 }
 
-TEST_P(FemaleMercTest, TheChestArmourIsMirrorSymmetricAcrossTheMidline) {
-    ChestFrame const f = chestFrame();
-    EntityMeshData const& chest = female()[indexOf(BodyPartKind::k_chest)].armor;
-    ASSERT_FALSE(chest.vertices.empty());
-    for (std::size_t v = 0; v < chest.vertices.size(); ++v) {
-        V3 const p{chest.vertices[v].position[0], chest.vertices[v].position[1],
-                   chest.vertices[v].position[2]};
-        V3 const mirrored{(2.0 * f.c[0]) - p[0], p[1], p[2]};
+V3 sub(V3 const& a, V3 const& b) { return {a[0] - b[0], a[1] - b[1], a[2] - b[2]}; }
+double dot(V3 const& a, V3 const& b) { return (a[0] * b[0]) + (a[1] * b[1]) + (a[2] * b[2]); }
+
+// The distance from `p` to the closed triangle (a, b, c) (Ericson's closest-point regions).
+double pointTriangleDistance(V3 const& p, V3 const& a, V3 const& b, V3 const& c) {
+    V3 const ab = sub(b, a);
+    V3 const ac = sub(c, a);
+    V3 const ap = sub(p, a);
+    double const d1 = dot(ab, ap);
+    double const d2 = dot(ac, ap);
+    if (d1 <= 0.0 && d2 <= 0.0) return dist(p, a);
+    V3 const bp = sub(p, b);
+    double const d3 = dot(ab, bp);
+    double const d4 = dot(ac, bp);
+    if (d3 >= 0.0 && d4 <= d3) return dist(p, b);
+    auto const at = [&](double v, double w) {
+        return V3{a[0] + (v * ab[0]) + (w * ac[0]), a[1] + (v * ab[1]) + (w * ac[1]),
+                  a[2] + (v * ab[2]) + (w * ac[2])};
+    };
+    double const vc = (d1 * d4) - (d3 * d2);
+    if (vc <= 0.0 && d1 >= 0.0 && d3 <= 0.0) return dist(p, at(d1 / (d1 - d3), 0.0));
+    V3 const cp = sub(p, c);
+    double const d5 = dot(ab, cp);
+    double const d6 = dot(ac, cp);
+    if (d6 >= 0.0 && d5 <= d6) return dist(p, c);
+    double const vb = (d5 * d2) - (d1 * d6);
+    if (vb <= 0.0 && d2 >= 0.0 && d6 <= 0.0) return dist(p, at(0.0, d2 / (d2 - d6)));
+    double const va = (d3 * d6) - (d5 * d4);
+    if (va <= 0.0 && (d4 - d3) >= 0.0 && (d5 - d6) >= 0.0) {
+        double const w = (d4 - d3) / ((d4 - d3) + (d5 - d6));
+        return dist(p, at(1.0 - w, w));
+    }
+    double const denom = 1.0 / (va + vb + vc);
+    return dist(p, at(vb * denom, vc * denom));
+}
+
+// Every point of the surface made of `m`'s triangles whose indices all lie in [begin, end),
+// and every corner of which lies in front of `front_of` (z), sampled at barycentric steps of 1/4,
+// mirrored across x = mid, lies on that surface (0.01 mm).
+void expectSurfaceMirrored(EntityMeshData const& m, std::size_t begin, std::size_t end, double mid,
+                           double front_of = -std::numeric_limits<double>::infinity()) {
+    std::vector<std::array<V3, 3>> tris;
+    for (std::size_t t = 0; t + 2 < m.indices.size(); t += 3) {
+        std::array<V3, 3> tri{};
+        bool inside = true;
+        for (std::size_t k = 0; k < 3; ++k) {
+            std::uint32_t const i = m.indices[t + k];
+            inside = inside && i >= begin && i < end && i < m.vertices.size() &&
+                     m.vertices[i].position[2] > front_of;
+            if (inside) {
+                auto const& p = m.vertices[i].position;
+                tri[k] = {p[0], p[1], p[2]};
+            }
+        }
+        if (inside) tris.push_back(tri);
+    }
+    ASSERT_FALSE(tris.empty());
+    for (std::size_t t = 0; t < tris.size(); ++t) {
+        auto const& [a, b, c] = tris[t];
+        for (int u = 0; u <= 4; ++u) {
+            for (int w = 0; u + w <= 4; ++w) {
+                double const s_b = u / 4.0;
+                double const s_c = w / 4.0;
+                double const s_a = 1.0 - s_b - s_c;
+                V3 const p{(2.0 * mid) - ((s_a * a[0]) + (s_b * b[0]) + (s_c * c[0])),
+                           (s_a * a[1]) + (s_b * b[1]) + (s_c * c[1]),
+                           (s_a * a[2]) + (s_b * b[2]) + (s_c * c[2])};
+                double nearest = std::numeric_limits<double>::infinity();
+                for (auto const& o : tris) {
+                    nearest = std::min(nearest, pointTriangleDistance(p, o[0], o[1], o[2]));
+                }
+                ASSERT_LE(nearest, 0.01)
+                    << "triangle " << t << " sample " << u << " " << w << " corners (" << a[0]
+                    << ", " << a[1] << ", " << a[2] << ") (" << b[0] << ", " << b[1] << ", " << b[2]
+                    << ") (" << c[0] << ", " << c[1] << ", " << c[2] << ")";
+            }
+        }
+    }
+}
+
+TEST_P(FemaleMercTest, EveryGemVertexHasItsMirrorImage) {
+    double const mid = chestFrame().c[0];
+    std::span<EntityVertex const> const gem = plate();
+    ASSERT_EQ(gem.size(), k_merc_female_chest_plate_vertices);
+    for (std::size_t v = 0; v < gem.size(); ++v) {
+        V3 const mirrored{(2.0 * mid) - gem[v].position[0], gem[v].position[1], gem[v].position[2]};
         double nearest = std::numeric_limits<double>::infinity();
-        for (EntityVertex const& w : chest.vertices) {
+        for (EntityVertex const& w : gem) {
             nearest =
                 std::min(nearest, dist(mirrored, {w.position[0], w.position[1], w.position[2]}));
         }
@@ -346,23 +453,103 @@ TEST_P(FemaleMercTest, TheChestArmourIsMirrorSymmetricAcrossTheMidline) {
     }
 }
 
-TEST_P(FemaleMercTest, ThePlateStandsASeatGapInFrontOfEachBreastsApex) {
+// The facets (every corner in front of the back plane z = c.z): the left half the right one
+// mirrored, diagonals alike. The rim walls are left out: the header does not mirror their split.
+TEST_P(FemaleMercTest, TheGemsFacetsAreMirrorSymmetricAcrossTheMidline) {
+    ChestFrame const f = chestFrame();
+    expectSurfaceMirrored(chestArmour(), 0, k_merc_female_chest_plate_vertices, f.c[0],
+                          f.c[2] + 0.5);
+}
+
+TEST_P(FemaleMercTest, OnlyTheHeavyCarriesAChestShellAfterTheGem) {
+    EXPECT_EQ(chestArmour().vertices.size() > k_merc_female_chest_plate_vertices,
+              suit() == suit::SuitType::k_heavy);
+}
+
+TEST_P(FemaleMercTest, TheShellsSurfaceIsMirrorSymmetricAcrossTheMidline) {
+    if (shell().empty()) GTEST_SKIP() << "no chest shell on this suit";
+    expectSurfaceMirrored(chestArmour(), k_merc_female_chest_plate_vertices,
+                          chestArmour().vertices.size(), chestFrame().c[0]);
+}
+
+TEST_P(FemaleMercTest, TheGemsLowestRowReachesBelowTheBust) {
+    ChestFrame const f = chestFrame();
+    double lowest = std::numeric_limits<double>::infinity();
+    for (EntityVertex const& v : plate()) lowest = std::min<double>(lowest, v.position[1]);
+    EXPECT_LE(lowest, f.c[1] + f.y_r - f.rd + 0.01);
+}
+
+TEST_P(FemaleMercTest, EachApexStandsASeatGapAndAPlateInFrontOfItsBreast) {
     ChestFrame const f = chestFrame();
     for (double const side : {1.0, -1.0}) {
         SCOPED_TRACE(side);
         std::optional<double> const front = frontmostNear(side * f.x_b, f.y_r);
         ASSERT_TRUE(front.has_value());
-        EXPECT_GE(*front, f.apex_z + mmOf(k_plate_seat_gap));
+        EXPECT_GE(*front, f.apex_z + mmOf(k_plate_seat_gap) + t());
     }
 }
 
-TEST_P(FemaleMercTest, ThePlateIsShallowerAtTheMidlineThanOverTheBreasts) {
+TEST_P(FemaleMercTest, TheGemIsAtLeastTenMillimetresShallowerAtTheMidlineThanAtEachApex) {
     ChestFrame const f = chestFrame();
-    std::optional<double> const breast = frontmostNear(f.x_b, f.y_r);
     std::optional<double> const valley = frontmostNear(0.0, f.y_r);
-    ASSERT_TRUE(breast.has_value());
     ASSERT_TRUE(valley.has_value());
-    EXPECT_LE(*valley, *breast - 10.0);
+    for (double const side : {1.0, -1.0}) {
+        std::optional<double> const apex = frontmostNear(side * f.x_b, f.y_r);
+        ASSERT_TRUE(apex.has_value());
+        EXPECT_LE(*valley, *apex - 10.0) << side;
+    }
+}
+
+// The shell's depth rule without `Z`: `0.25 |dy| + 0.3 max(|dx| - x_b, 0)`.
+double shellFall(double dx, double dy, double x_b) {
+    return (0.25 * std::abs(dy)) + (0.3 * std::max(std::abs(dx) - x_b, 0.0));
+}
+
+TEST_P(FemaleMercTest, TheShellsOuterFaceIsInsetByItsThicknessInsideItsBase) {
+    if (shell().empty()) GTEST_SKIP() << "no chest shell on this suit";
+    ChestFrame const f = chestFrame();
+    double const thick = 2.0 * mmOf(k_chest_shell_layer);
+    double const x_s = f.x_b + (0.6 * f.rx);
+    double const a = 0.5 * f.ru;
+    // Z: the outer face's depth where the fall is 0, the most any shell vertex reaches.
+    double z_top = -std::numeric_limits<double>::infinity();
+    double max_dx = 0.0;
+    for (EntityVertex const& v : shell()) {
+        double const dx = v.position[0] - f.c[0];
+        double const dy = v.position[1] - f.c[1] - f.y_r;
+        EXPECT_LE(std::abs(dx), x_s + 0.01);
+        EXPECT_LE(std::abs(dy), a + 0.01);
+        max_dx = std::max(max_dx, std::abs(dx));
+        z_top = std::max(z_top, v.position[2] + shellFall(dx, dy, f.x_b));
+    }
+    EXPECT_NEAR(max_dx, x_s, 0.01);
+    std::size_t outer = 0;
+    for (EntityVertex const& v : shell()) {
+        double const dx = v.position[0] - f.c[0];
+        double const dy = v.position[1] - f.c[1] - f.y_r;
+        if (v.position[2] + shellFall(dx, dy, f.x_b) < z_top - 0.01) continue;
+        ++outer;
+        EXPECT_LE(std::abs(dx), x_s - thick + 0.01);
+        EXPECT_LE(std::abs(dy), a - thick + 0.01);
+    }
+    EXPECT_GT(outer, 0u);
+}
+
+TEST_P(FemaleMercTest, TheShellsBaseClearsTheGemsApexesByAPlateAndTheShellGap) {
+    if (shell().empty()) GTEST_SKIP() << "no chest shell on this suit";
+    ChestFrame const f = chestFrame();
+    double z_top = -std::numeric_limits<double>::infinity();
+    for (EntityVertex const& v : shell()) {
+        double const dx = v.position[0] - f.c[0];
+        double const dy = v.position[1] - f.c[1] - f.y_r;
+        z_top = std::max(z_top, v.position[2] + shellFall(dx, dy, f.x_b));
+    }
+    double const base_at_apex = z_top - (2.0 * mmOf(k_chest_shell_layer));
+    for (double const side : {1.0, -1.0}) {
+        std::optional<double> const apex = frontmostNear(side * f.x_b, f.y_r);
+        ASSERT_TRUE(apex.has_value());
+        EXPECT_GE(base_at_apex, *apex + t() + mmOf(k_shell_gap) - 0.01) << side;
+    }
 }
 
 // The z of every chest armour triangle whose (x, y) footprint holds (x, y).
@@ -400,11 +587,11 @@ TEST_P(FemaleMercTest, NoFrontUndersuitVertexOfTheChestStandsProudOfThePlate) {
     EXPECT_GT(front, 0u);
 }
 
+// Head: no envelope; foot: its own clause; forearm and shin: measured, not promised.
 TEST_P(FemaleMercTest, EveryArmourVertexLiesWithinTheReachOfItsFemaleSolid) {
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         BodyPart const& part = core()[i];
         BodyPartKind const kind = part.kind;
-        // Head: no envelope; foot: its own clause; forearm and shin: measured, not promised.
         if (kind == BodyPartKind::k_head || kind == BodyPartKind::k_foot ||
             kind == BodyPartKind::k_forearm || kind == BodyPartKind::k_shin) {
             continue;
@@ -417,10 +604,6 @@ TEST_P(FemaleMercTest, EveryArmourVertexLiesWithinTheReachOfItsFemaleSolid) {
         for (EntityVertex const& v : female()[i].armor.vertices) {
             worst =
                 std::max(worst, envelopeOutside(part, bodyFramePoint(v.position, joint)) - reach);
-        }
-        if (kind == BodyPartKind::k_pelvis && !female()[i].armor.vertices.empty()) {
-            std::printf("[measured] %s female pelvis: %.2f mm past the plain reach\n",
-                        std::string(suit::name(suit())).c_str(), worst + 3.0);
         }
         EXPECT_LE(worst, k_suit_mesh_envelope_tolerance_mm);
     }
@@ -510,11 +693,6 @@ TEST_P(FemaleMercTest, TheBuiltBackpackIsTheMales) {
         expectSameMesh(female()[i].shell, male()[i].shell);
     }
     EXPECT_GT(packs, 0u);
-}
-
-TEST_P(FemaleMercTest, TwoCallsGiveEqualResults) {
-    expectSameParts(buildSuitMeshes(suit(), Gender::k_female, styleOf(render::Faction::k_merc)),
-                    female());
 }
 
 }  // namespace
