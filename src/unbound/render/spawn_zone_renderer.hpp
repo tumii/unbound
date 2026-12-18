@@ -74,6 +74,8 @@ class SpawnZoneRenderer {
     ///   `effective_teams` (FrameScene::spawn_zone_effective_teams, empty = none) overrides each
     ///   zone's authored team, one entry per `map.spawn_zones`. `own_dimmed`
     ///   (FrameScene::spawn_zone_own_dimmed) draws the zones `viewer_team` may use like the rest.
+    ///   A zone for which `spawnZoneShown(t, viewer_team)` is false (render/spawn_zone_mesh.hpp)
+    ///   draws neither fill nor outline in the following `render`; the veil is unaffected.
     ///   The veil (FrameScene::spawn_zone_veil) is one quad over the map extent grown by 100 km on
     ///   every side, so it covers the whole map-select view at any aspect, at 1 m above the
     ///   highest terrain sample or structure top, in k_spawn_veil_rgb at `veil_alpha`,
@@ -131,6 +133,8 @@ class SpawnZoneRenderer {
     bool m_prepared = false;
     /// \brief Whether the last `prepare` asked for the veil.
     bool m_draw_veil = false;
+    /// \brief Per zone of `m_zones`, whether the last `prepare` found it shown (spawnZoneShown).
+    std::vector<bool> m_zone_shown;
 };
 
 }  // namespace unbound::render3d

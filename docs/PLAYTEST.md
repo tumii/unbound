@@ -2247,6 +2247,14 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - (2) A first spawn: while its spawn countdown runs press M and pick a new spot: the body moves there, the countdown starts over and the body releases by itself when it ends, like the first spawn (no SPAWN NOW wait). Die, wait for the held body, M and pick a new spot: the body moves, the countdown starts over and it still waits for SPAWN NOW. After the countdown, M and a pick only reserve the spot for the next life.
   - (3) Tutorial with SELECT TEAM locked over an active map, and the compact board in a tdm spawn screen: left and right presses on the locked panel and on the board neither pick a spot nor pan the map; the same presses beside the column do.
   - Wrong: Enter re-places the held body or restarts any countdown; a first spawn's re-pick waiting for SPAWN NOW; M alone removes the body; a press on the column pans or picks.
+- P-FUNNEL-25 Enemy spawn markers hidden (`./play --host` on `ubd_drop`, `bots 0`, tdm, 1280x720; a second `./play --connect 127.0.0.1` and a third client, the second on the host's team, the third on the other team). Every player picks a spawn point and stays on the spawn screen.
+  - Correct: host and second client each see two markers (their own and the teammate's), never the third client's; the third client sees only its own. After the third client picks SPECTATE and presses M, it sees all three.
+  - Wrong: a marker of the other team on any team player's map.
+  - Over-corrected: the teammate's marker missing, or a spectator seeing none.
+- P-FUNNEL-26 Own spawn zones only (`./play --host`, `bots 0`, 1920x1080, 3D, then `view_mode` 2D; tdm on `ubd_drop`, then `/force mode ctf`, `/force map arx_novena_ta`):
+  - Correct: after picking CORE, only CORE's zones show on the map; after picking DEEP, only DEEP's. On the team step, hovering CORE shows only CORE's zones and hovering DEEP only DEEP's. As SPECTATE, M shows every zone.
+  - Wrong: the other team's zone visible, even dimmed, after a team pick.
+  - Over-corrected: your own zone missing, or no zone at all on the team step without a hover.
 
 ## SHELL Frame shell (key routing, screens, cameras)
 
