@@ -360,6 +360,7 @@ cc_library(
         ":vote",
         "//src/unbound/rules:match",
         "//src/unbound/rules:spawn_gate",
+        "//src/unbound/rules:spawn_marker_visibility",
         "//src/unbound/rules:spawn_select",
         "//src/unbound/net",
         "//src/unbound/net:fragment",

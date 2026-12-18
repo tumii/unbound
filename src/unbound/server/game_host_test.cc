@@ -1012,6 +1012,166 @@ TEST_F(SpawnMarkerIdentityTest, AMarkerChangeSendsEveryPeerTheBatchesOfItsOwnLis
     }
 }
 
+// A tdm host (two teams) on makeFlatMap with three reservations: the host ego's on team 1, joiner
+// P (client 0) on team 1 and joiner Q (client 1) on team 2, each spawned with an agent id.
+class SpawnMarkerTeamTest : public ::testing::Test {
+   protected:
+    SpawnMarkerTeamTest()
+        : m_q_link(m_link.addClient()),
+          m_host(
+              m_map, WorldState{}, &m_link.server(),
+              [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5) {
+        m_host.setModeRules(rulesFor(ModeKind::k_tdm));
+        m_host.setSpawnReservationDistance(0.0);
+        EXPECT_TRUE(m_host.requestLocalTeam(1));
+        m_host.respawnLocal(makeAgent(100.0, 5000.0, k_ego_agent_id), Vec3d{1.0, 0.0, 0.0},
+                            /*reserve_only=*/true);
+        m_p_id = handshakeWithTeamPick(m_host, m_link, m_link.client(), m_p_stream, 1);
+        m_q_id = handshakeWithTeamPick(m_host, m_link, m_q_link, m_q_stream, 2);
+        for (int t = 0; t < 10; ++t) step();
+    }
+
+    void step() {
+        m_link.advance();
+        m_host.poll();
+        m_host.tick();
+        for (Channel* c : m_clients) (void)c->receive();
+    }
+
+    std::uint8_t teamOfRow(std::uint64_t id) const {
+        for (SpawnMarkerEntryData const& m : m_host.spawnMarkers()) {
+            if (m.agent_id == id) return m.team_id;
+        }
+        ADD_FAILURE() << "no marker for agent " << id;
+        return 0;
+    }
+
+    static bool holds(std::vector<SpawnMarkerEntryData> const& rows, std::uint64_t id) {
+        return std::any_of(rows.begin(), rows.end(),
+                           [&](SpawnMarkerEntryData const& m) { return m.agent_id == id; });
+    }
+
+    PeerId peerP() const { return m_link.peerOf(0); }
+    PeerId peerQ() const { return m_link.peerOf(1); }
+
+    GameMap const m_map = makeFlatMap();
+    LoopbackLink m_link;
+    Channel& m_q_link;
+    GameHost m_host;
+    ReliableStream m_p_stream;
+    ReliableStream m_q_stream;
+    std::vector<Channel*> m_clients{&m_link.client(), &m_q_link};
+    std::uint64_t m_p_id = k_unspawned_agent_id;
+    std::uint64_t m_q_id = k_unspawned_agent_id;
+};
+
+TEST_F(SpawnMarkerTeamTest, TheFixtureHoldsOneMarkerPerSideAsSetUp) {
+    ASSERT_NE(m_p_id, k_unspawned_agent_id);
+    ASSERT_NE(m_q_id, k_unspawned_agent_id);
+    ASSERT_EQ(m_host.spawnMarkers().size(), 3U);
+    EXPECT_EQ(teamOfRow(k_ego_agent_id), 1);
+    EXPECT_EQ(teamOfRow(m_p_id), 1);
+    EXPECT_EQ(teamOfRow(m_q_id), 2);
+}
+
+TEST_F(SpawnMarkerTeamTest, ATeamOneJoinerGetsItsOwnAndTheHostsRowsButNotTeamTwos) {
+    std::vector<SpawnMarkerEntryData> const for_p = m_host.spawnMarkersFor(peerP());
+    EXPECT_EQ(for_p.size(), 2U);
+    EXPECT_TRUE(holds(for_p, m_p_id));
+    EXPECT_TRUE(holds(for_p, k_ego_agent_id));
+    for (SpawnMarkerEntryData const& m : for_p) EXPECT_NE(m.team_id, 2) << "agent " << m.agent_id;
+}
+
+TEST_F(SpawnMarkerTeamTest, ATeamTwoJoinerGetsOnlyItsOwnRow) {
+    std::vector<SpawnMarkerEntryData> const for_q = m_host.spawnMarkersFor(peerQ());
+    ASSERT_EQ(for_q.size(), 1U);
+    EXPECT_EQ(for_q[0].agent_id, m_q_id);
+    EXPECT_EQ(for_q[0].team_id, 2);
+}
+
+TEST_F(SpawnMarkerTeamTest, TheKeptRowsFollowSpawnMarkersOrder) {
+    std::vector<SpawnMarkerEntryData> expected;
+    for (SpawnMarkerEntryData const& m : m_host.spawnMarkers()) {
+        if (m.team_id != 2) expected.push_back(m);
+    }
+    expectSameMarkers(m_host.spawnMarkersFor(peerP()), expected);
+}
+
+TEST_F(SpawnMarkerTeamTest, TheWholeListStillCarriesEverySide) {
+    std::vector<SpawnMarkerEntryData> const all = m_host.spawnMarkers();
+    EXPECT_TRUE(holds(all, k_ego_agent_id));
+    EXPECT_TRUE(holds(all, m_p_id));
+    EXPECT_TRUE(holds(all, m_q_id));
+}
+
+TEST_F(SpawnMarkerTeamTest, AJoinerMovedToSpectatorsGetsEveryRow) {
+    Channel& r_link = m_link.addClient();
+    m_clients.push_back(&r_link);
+    ReliableStream r_stream;
+    std::uint64_t const r_id = handshakeWithTeamPick(m_host, m_link, r_link, r_stream, 1);
+    ASSERT_NE(r_id, k_unspawned_agent_id);
+    for (std::int64_t t = 0; t < k_team_request_refill_ns / k_physics_tick_ns; ++t) step();
+    r_stream.send(encodeTeamRequest(TeamRequestData{TeamRequestKind::k_spectate, 0}));
+    for (std::vector<std::byte>& dg : r_stream.drainOutgoing(1000)) r_link.send(std::move(dg));
+    for (int t = 0; t < 10; ++t) step();
+    bool spectating = false;
+    for (ScoreEntryData const& e : m_host.scores()) {
+        if (e.agent_id == r_id) spectating = e.team_id == k_spectator_team;
+    }
+    ASSERT_TRUE(spectating) << "the spectate request did not land";
+
+    std::vector<SpawnMarkerEntryData> const all = m_host.spawnMarkers();
+    EXPECT_TRUE(holds(all, k_ego_agent_id));
+    EXPECT_TRUE(holds(all, m_p_id));
+    EXPECT_TRUE(holds(all, m_q_id));
+    expectSameMarkers(m_host.spawnMarkersFor(m_link.peerOf(2)), all);
+}
+
+TEST_F(SpawnMarkerTeamTest, AJoinerWithNoIdAndNoTeamGetsEveryRowButItsOwn) {
+    Channel& r_link = m_link.addClient();
+    m_clients.push_back(&r_link);
+    r_link.send(encodeHello());
+    r_link.send(encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light), -7000,
+                                                    3000, 0, 1000, /*reserve_only=*/true}));
+    for (int t = 0; t < 10; ++t) step();
+    std::vector<SpawnMarkerEntryData> expected;
+    for (SpawnMarkerEntryData const& m : m_host.spawnMarkers()) {
+        bool const own =
+            m.agent_id == k_unspawned_agent_id && m.marker.x_mm == -7000 && m.marker.y_mm == 3000;
+        if (!own) expected.push_back(m);
+    }
+    EXPECT_TRUE(holds(expected, m_q_id)) << "a teamless viewer must keep the team-2 row";
+    EXPECT_TRUE(holds(expected, m_p_id));
+    expectSameMarkers(m_host.spawnMarkersFor(m_link.peerOf(2)), expected);
+}
+
+// The scenario the app runs: both joiners send a new reserve-only spawn request; the
+// k_spawn_markers_batch datagrams each peer gets after the tick decode to rows of its own side.
+TEST_F(SpawnMarkerTeamTest, EachPeersMarkerDatagramsCarryOnlyItsOwnSidesRows) {
+    m_link.client().send(encodeSpawnRequest(SpawnRequestData{
+        defaultLoadout(suit::SuitType::k_light), 2000, 1000, 0, 1000, /*reserve_only=*/true}));
+    m_q_link.send(encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light),
+                                                      -2000, -1000, 0, 1000,
+                                                      /*reserve_only=*/true}));
+    m_link.advance();
+    m_host.poll();
+    m_host.tick();
+    m_link.advance();
+    for (auto const& [client, team] :
+         {std::pair{&m_link.client(), std::uint8_t{1}}, std::pair{&m_q_link, std::uint8_t{2}}}) {
+        int rows = 0;
+        for (auto const& [from, dg] : client->receive()) {
+            if (messageType(dg) != MessageType::k_spawn_markers_batch) continue;
+            for (SpawnMarkerEntryData const& m : decodeSpawnMarkerBatch(dg).rows) {
+                ++rows;
+                EXPECT_TRUE(m.team_id == team || m.team_id == 0)
+                    << "peer on team " << int{team} << " got a team " << int{m.team_id} << " row";
+            }
+        }
+        EXPECT_GT(rows, 0) << "peer on team " << int{team} << " got no marker rows";
+    }
+}
+
 // After a roster change every peer gets the k_roster_batch datagrams of one set, newer than every
 // roster set it got before, that are encodeRosterBatches(roster(), set) (no uid on the wire); the
 // record feed gets one whole k_roster equal to encodeRoster(roster()).
