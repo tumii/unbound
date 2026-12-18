@@ -1,4 +1,0 @@
-* vorpal cap: start by tumi's perspective (he shots and misses, switch to vorpal first person for the grab)
-* double kill after: needs to stay few hundred ms more so the the kill on imot registers
-* the long distance on rabbit seems buggy: we have the bullet cam (following the disc, fine), but then the camera switches to tumi rather than doing a fixed camera of the exploding bush; also the bullet cam is repeated (don't....)
-* shenanigans needs wider cam that follows the pair on a circular route around the map; ideally, the camera really has the circular trajectory and has the two always in view, even if not centered, cam can stay in position shortly before the wrap around.
