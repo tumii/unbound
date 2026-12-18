@@ -2914,3 +2914,29 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_test(
+    name = "ui_script_test",
+    srcs = ["ui_script_test.cc"],
+    deps = [
+        ":ui_script",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "ui_script_input_test",
+    srcs = ["ui_script_input_test.cc"],
+    data = ["//tools/capture/ui_script:funnel_demo.uis"],
+    deps = [
+        ":frame_pump",
+        ":ui_script",
+        ":ui_script_input",
+        "//src/unbound/shell:frame_inputs",
+        "//third_party/sdl3",
+        "//unbound/common:vec3",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
