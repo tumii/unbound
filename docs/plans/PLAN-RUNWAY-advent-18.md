@@ -41,7 +41,7 @@ The handover between planner sessions for video 18. A planner reads it before wr
 | 1 | `PLAN-own-team-spawn-markers.md` | low | merged | none |
 | 2 | `PLAN-own-team-spawn-zones.md` | low | merged | none (disjoint files from 1) |
 | 3 | `PLAN-role-counts.md` | low | merged | none (disjoint files from 1 and 2) |
-| 4 | `PLAN-ui-script.md` | normal | ready | none (touches `app/main.cpp`; run it after 3, which also edits `main.cpp`) |
+| 4 | `PLAN-ui-script.md` | normal | merged | none (touches `app/main.cpp`; run it after 3, which also edits `main.cpp`) |
 | 5 | live capture (`PLAN-live-capture`, not written) | normal | to plan | 4 |
 | 6 | card narration (`PLAN-lesson-narration`, not written) | normal | to plan | none |
 | 7 | video 18 scenes and assembly (`PLAN-advent-18`, not written) | normal | to plan | 1–6 |
