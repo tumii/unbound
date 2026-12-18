@@ -2895,6 +2895,7 @@ cc_test(
         ":core_muscle",
         ":entity_vertex",
         ":faction_style",
+        ":female_form",
         ":helmet_style_mesh",
         ":loft_mesh",
         ":mail_pattern",
