@@ -816,40 +816,53 @@ constexpr int k_deep_female_chevron_half_cols = (2 * k_chevron_facets) + 1;
 /// \brief DEEP's chest shell over the female chest: its grid, `chestShell`'s refined once.
 constexpr int k_deep_female_chest_shell_rows = (2 * k_deep_chest_shell_rows) - 1;
 constexpr int k_deep_female_chest_shell_cols = (2 * k_deep_chest_shell_cols) - 1;
+static_assert(k_deep_female_chest_shell_vertices ==
+              (36 * (k_deep_female_chest_shell_rows + 1) * (k_deep_female_chest_shell_cols + 1)) +
+                  (36 * (k_deep_female_chest_shell_rows - 1) *
+                   (k_deep_female_chest_shell_cols - 1)) +
+                  144);
+/// \brief The female chest shell's lower edge rises toward its ends by this share of the male
+///   shell's point drop: a shallow point under both breasts.
+constexpr double k_deep_female_shell_bottom_drop_share = 1.0 / 3.0;
+/// \brief A female chest shell vertex is lit with the surface's normal when its own lies within
+///   this cosine of it (the layers' faces and the rim's slants, not the side faces).
+constexpr double k_deep_female_shell_smooth_cos = 0.8;
 
-/// \brief A plate lit along its top edge: the row-0 grid points' outer corners stand
-///   `edge_thickness` out and the outer face of every row-0 cell has `tone`.
-struct PlateLip {
-    MeshTone tone = MeshTone::k_emissive;
-    double edge_thickness = 0.0;
+/// \brief One grid point of a `mirroredPlate`: its inner and its outer corner and the normal its
+///   outer corner is lit with, in the bone frame.
+struct PlatePoint {
+    P3 inner;
+    P3 outer;
+    P3 normal;
 };
 
 /// \brief A draped plate that is mirror-symmetric across `x = 0`, triangle by triangle. `points`
-///   is the right half's grid of `rows` x `cols` inner points (row-major, column 0 on the plane `x
-///   = 0`, columns toward `+x`); the left half is the right half's mesh mirrored (`mirroredInX`),
-///   and follows it.
-/// \pre `rows >= 2`, `cols >= 2`, `points.size() == rows * cols`, `thickness > 0`; with `lip`, `0
-///   < lip->edge_thickness <= thickness`.
-/// \detail The outer corner of a grid point stands `thickness` along its normal (with `lip` a
-///   row-0 point's `edge_thickness`). Cells row by row; per cell its inner face, its outer face,
-///   then a side face on each of its edges that lies on the half's outline (row 0, the last
-///   column, the last row; none on the plane `x = 0`, where the halves meet, and none between
-///   cells). Each face is two triangles of their own vertices (`buildFacetedSolid`), wound away
-///   from the cell's corner centroid, every vertex `k_primary` but the lip's: `12 (rows - 1)(cols
-///   - 1) + 6 (2 (cols - 1) + rows - 1)` vertices per half, and the two halves together are one
-///   closed plate. The inner and the outer face of a cell split on the same diagonal, the one
-///   that makes the outer face a ridge (the diagonal whose midpoint stands further out along the
-///   corners' summed normals), so a curved plate folds outward everywhere; a side face splits
-///   from its first inner corner. Every vertex of an outer face carries its grid point's normal,
-///   so the plate's face is lit as one smooth sheet like a flat plate's, not as facets; every
-///   other face keeps its flat normal, so the plate's edges stay hard. Empty when a point is
-///   absent (a cast missed).
-EntityMeshData mirroredPlate(std::vector<std::optional<SeatedPoint>> const& points, int rows,
-                             int cols, double thickness, std::optional<PlateLip> lip) {
-    for (std::optional<SeatedPoint> const& point : points) {
+///   is the right half's grid of `rows` x `cols` points (row-major, column 0 on the plane `x =
+///   0`); the left half is the right half's mesh mirrored (`mirroredInX`), and follows it. With
+///   `lip_tone` the outer face of every row-0 cell has that tone.
+/// \pre `rows >= 2`, `cols >= 2`, `points.size() == rows * cols`; the grid runs as a torso
+///   plate's does: at every point, (the next column's point minus it) cross (the next row's point
+///   minus it) points from the outer corners toward the inner ones.
+/// \detail Cells row by row; per cell its inner face, its outer face, then a side face on each of
+///   its edges that lies on the half's outline (row 0, the last column, the last row; none on the
+///   plane `x = 0`, where the halves meet, and none between cells). Each face is two triangles of
+///   their own vertices (`buildFacetedSolid`), every vertex `k_primary` but the lip's: `12 (rows
+///   - 1)(cols - 1) + 6 (2 (cols - 1) + rows - 1)` vertices per half. The winding follows the
+///   grid's order alone (never the cell's shape), so every edge of the two halves together is
+///   shared by exactly two triangles that run along it in opposite directions: one closed plate,
+///   however far a cell bends. The inner and the outer face of a cell split on the same diagonal,
+///   the one that makes the outer face a ridge (the diagonal whose midpoint stands further out
+///   along the corners' summed normals), so a curved plate folds outward everywhere; a side face
+///   splits from its first inner corner. Every vertex of an outer face carries its grid point's
+///   normal, so the plate's face is lit as one smooth sheet like a flat plate's, not as facets;
+///   every other face keeps its flat normal, so the plate's edges stay hard. Empty when a point
+///   is absent (a cast missed).
+EntityMeshData mirroredPlate(std::vector<std::optional<PlatePoint>> const& points, int rows,
+                             int cols, std::optional<MeshTone> lip_tone) {
+    for (std::optional<PlatePoint> const& point : points) {
         if (!point.has_value()) return {};
     }
-    auto const at = [&](int i, int j) -> SeatedPoint const& {
+    auto const at = [&](int i, int j) -> PlatePoint const& {
         return *points[(static_cast<std::size_t>(i) * static_cast<std::size_t>(cols)) +
                        static_cast<std::size_t>(j)];
     };
@@ -859,59 +872,47 @@ EntityMeshData mirroredPlate(std::vector<std::optional<SeatedPoint>> const& poin
     };
     std::vector<FacetedFace> faces;
     std::vector<std::optional<std::array<P3, 3>>> smooth;
+    auto const add = [&](Corner const& a, Corner const& b, Corner const& c, MeshTone tone,
+                         bool rounded) {
+        faces.push_back(FacetedFace{
+            .corners = {toFloat3(a.position), toFloat3(b.position), toFloat3(c.position)},
+            .tone = tone});
+        smooth.push_back(rounded ? std::optional<std::array<P3, 3>>{{a.normal, b.normal, c.normal}}
+                                 : std::nullopt);
+    };
+    auto const quad = [&](std::array<Corner, 4> const& q, bool first_diagonal, MeshTone tone,
+                          bool rounded) {
+        if (first_diagonal) {
+            add(q[0], q[1], q[2], tone, rounded);
+            add(q[0], q[2], q[3], tone, rounded);
+        } else {
+            add(q[0], q[1], q[3], tone, rounded);
+            add(q[1], q[2], q[3], tone, rounded);
+        }
+    };
     for (int i = 0; i + 1 < rows; ++i) {
         for (int j = 0; j + 1 < cols; ++j) {
-            std::array<SeatedPoint const*, 4> const ring{&at(i, j), &at(i, j + 1),
-                                                         &at(i + 1, j + 1), &at(i + 1, j)};
+            std::array<PlatePoint const*, 4> const ring{&at(i, j), &at(i, j + 1), &at(i + 1, j + 1),
+                                                        &at(i + 1, j)};
             std::array<Corner, 4> inner{};
             std::array<Corner, 4> outer{};
             P3 out{};
-            P3 centroid{};
             for (std::size_t k = 0; k < ring.size(); ++k) {
-                bool const tapered = lip.has_value() && i == 0 && (k == 0 || k == 1);
-                inner[k] = {.position = ring[k]->point, .normal = ring[k]->normal};
-                outer[k] = {
-                    .position = ring[k]->point +
-                                (ring[k]->normal * (tapered ? lip->edge_thickness : thickness)),
-                    .normal = ring[k]->normal};
+                inner[k] = {.position = ring[k]->inner, .normal = ring[k]->normal};
+                outer[k] = {.position = ring[k]->outer, .normal = ring[k]->normal};
                 out = out + ring[k]->normal;
-                centroid = centroid + ((inner[k].position + outer[k].position) * 0.125);
             }
             bool const ridge = dotP(((outer[0].position + outer[2].position) * 0.5) -
                                         ((outer[1].position + outer[3].position) * 0.5),
                                     out) >= 0.0;
-            auto const add = [&](Corner const& a, Corner const& b, Corner const& c, MeshTone tone,
-                                 bool rounded) {
-                bool const outward = dotP(crossP(b.position - a.position, c.position - a.position),
-                                          a.position - centroid) >= 0.0;
-                Corner const& second = outward ? b : c;
-                Corner const& third = outward ? c : b;
-                faces.push_back(
-                    FacetedFace{.corners = {toFloat3(a.position), toFloat3(second.position),
-                                            toFloat3(third.position)},
-                                .tone = tone});
-                smooth.push_back(
-                    rounded
-                        ? std::optional<std::array<P3, 3>>{{a.normal, second.normal, third.normal}}
-                        : std::nullopt);
-            };
-            auto const quad = [&](std::array<Corner, 4> const& q, bool first_diagonal,
-                                  MeshTone tone, bool rounded) {
-                if (first_diagonal) {
-                    add(q[0], q[1], q[2], tone, rounded);
-                    add(q[0], q[2], q[3], tone, rounded);
-                } else {
-                    add(q[0], q[1], q[3], tone, rounded);
-                    add(q[1], q[2], q[3], tone, rounded);
-                }
-            };
             quad(inner, ridge, MeshTone::k_primary, false);
-            quad(outer, ridge, lip.has_value() && i == 0 ? lip->tone : MeshTone::k_primary, true);
+            quad({outer[0], outer[3], outer[2], outer[1]}, ridge,
+                 lip_tone.has_value() && i == 0 ? *lip_tone : MeshTone::k_primary, true);
             std::array<bool, 4> const on_outline{i == 0, j + 2 == cols, i + 2 == rows, false};
             for (std::size_t k = 0; k < ring.size(); ++k) {
                 if (!on_outline[k]) continue;
                 std::size_t const next = (k + 1) % ring.size();
-                quad({inner[k], inner[next], outer[next], outer[k]}, true, MeshTone::k_primary,
+                quad({inner[k], outer[k], outer[next], inner[next]}, true, MeshTone::k_primary,
                      false);
             }
         }
@@ -927,20 +928,61 @@ EntityMeshData mirroredPlate(std::vector<std::optional<SeatedPoint>> const& poin
     return mesh;
 }
 
-/// \brief `seated` as a point of the plane `x = 0`: its `x` and its normal's `x` zero, the normal
-///   unit again.
-std::optional<SeatedPoint> onMidline(std::optional<SeatedPoint> seated) {
-    if (!seated.has_value()) return seated;
-    seated->point.x = 0.0;
-    seated->normal.x = 0.0;
-    seated->normal = unitOrZero(seated->normal);
-    return seated;
+/// \brief How far the bone-frame point `p` lies outside `frame`'s cast surface (`frameOutsideMm`).
+double frameOutsideAt(CastFrame const& frame, P3 const& p) {
+    return frameOutsideMm(frame, {p.x + mmD(frame.joint.right), p.z + mmD(frame.joint.forward),
+                                  p.y + mmD(frame.joint.up)});
+}
+
+/// \brief The cast from `origin` along the unit `direction` (bone frame) onto the surface that
+///   stands `level` outside `frame`'s cast surface (`frameOutsideMm = level`): the hit and that
+///   surface's normal there; nothing on a miss. The hit lies on the ray, so a front cast keeps
+///   its `(x, y)`, and the surfaces of two levels never cross.
+std::optional<SeatedPoint> levelSeat(CastFrame const& frame, P3 const& origin, P3 const& direction,
+                                     double level) {
+    double const jr = mmD(frame.joint.right);
+    double const jf = mmD(frame.joint.forward);
+    double const ju = mmD(frame.joint.up);
+    std::optional<SurfaceHit> const hit =
+        surfaceHit([&](std::array<double, 3> const& p) { return frameOutsideMm(frame, p) - level; },
+                   {origin.x + jr, origin.z + jf, origin.y + ju},
+                   {direction.x, direction.z, direction.y}, 2.0 * k_cast_distance_mm);
+    if (!hit.has_value()) return std::nullopt;
+    return SeatedPoint{.point = P3{hit->point[0] - jr, hit->point[2] - ju, hit->point[1] - jf},
+                       .normal = P3{hit->normal[0], hit->normal[2], hit->normal[1]}};
+}
+
+/// \brief The plate point of one cast ray: its inner corner the `levelSeat` at `inner_level`, its
+///   outer corner and its normal the `levelSeat` at `outer_level`; with `midline` both corners'
+///   `x` and the normal's `x` are zero (the normal unit again). Nothing when a cast misses.
+std::optional<PlatePoint> platePoint(CastFrame const& frame, P3 const& origin, P3 const& direction,
+                                     double inner_level, double outer_level, bool midline) {
+    std::optional<SeatedPoint> const inner = levelSeat(frame, origin, direction, inner_level);
+    std::optional<SeatedPoint> const outer = levelSeat(frame, origin, direction, outer_level);
+    if (!inner.has_value() || !outer.has_value()) return std::nullopt;
+    PlatePoint point{.inner = inner->point, .outer = outer->point, .normal = outer->normal};
+    if (midline) {
+        point.inner.x = 0.0;
+        point.outer.x = 0.0;
+        point.normal.x = 0.0;
+        point.normal = unitOrZero(point.normal);
+    }
+    return point;
+}
+
+/// \brief The front-cast `platePoint` at `(x, y)` relative to `box`'s centre, on the midline for
+///   `x == 0`.
+std::optional<PlatePoint> frontPlatePoint(CastFrame const& frame, TorsoBox const& box, double x,
+                                          double y, double inner_level, double outer_level) {
+    return platePoint(frame, box.center + P3{x, y, k_cast_distance_mm}, P3{0.0, 0.0, -1.0},
+                      inner_level, outer_level, x == 0.0);
 }
 
 /// \brief The female DEEP breastplate on `box` (the core chest of `suit`'s female body, `frame`
 ///   with `bust_of`): a `mirroredPlate` of `k_deep_female_breast_rows` rows and
 ///   `k_deep_female_breast_half_cols` columns per half that covers both breasts down to below
-///   their lowest point and out to their flanks, offset `k_plate_seat_gap`.
+///   their lowest point and out to their flanks, its inner face on the surface `k_plate_seat_gap`
+///   outside the body and its outer face on the one `thickness` further out.
 /// \detail With `B = bustForm(suit)` (semi-axes `rx`, `ru`, `rd`), `x_b`, `y_r` its centre
 ///   relative to the box's centre, `s = k_deep_female_arc_step`, `n = k_deep_female_arc_steps`:
 ///   rows at `hy - rounding / 4`, `hy - rounding`, `y_r + ru + blend / 4`, then `y_r + r sin(k
@@ -952,7 +994,8 @@ std::optional<SeatedPoint> onMidline(std::optional<SeatedPoint> seated) {
 ///   columns spread evenly on a flat row and stand `s` apart on the breast's arc at its centre
 ///   row; the edge, on a row where the breast's flank `x_b + rx w` lies past `e` the cast from
 ///   the right toward `-x` at the bust centre's depth (onto the flank), else the front cast at
-///   `e`. Empty when a cast misses.
+///   `e`. Both corners of a grid point lie on its cast ray (`platePoint`). Empty when a cast
+///   misses.
 EntityMeshData femaleBreastplate(CastFrame const& frame, TorsoBox const& box, double thickness,
                                  suit::SuitType suit) {
     EggForm const bust = bustForm(suit);
@@ -979,35 +1022,38 @@ EntityMeshData femaleBreastplate(CastFrame const& frame, TorsoBox const& box, do
                        -box.half.y + (k_deep_female_floor_rounding_share * box.rounding))});
     double const gap = mmD(k_plate_seat_gap);
     int const last = k_deep_female_breast_half_cols - 1;
-    std::vector<std::optional<SeatedPoint>> points;
+    std::vector<std::optional<PlatePoint>> points;
     for (Row const& row : grid_rows) {
         double const w = row.width_share;
         double const edge = k_breastplate_span * halfWidthAt(box, row.y);
-        points.push_back(onMidline(frontSeat(frame, box, 0.0, row.y, gap)));
-        for (int c = 1; c < last; ++c) {
+        for (int c = 0; c < last; ++c) {
             double const angle = (c - k_deep_female_arc_steps - 1) * k_deep_female_arc_step;
             double const x =
-                ((1.0 - w) * edge * c / last) + (w * (x_b + (rx * w * std::sin(angle))));
-            points.push_back(frontSeat(frame, box, x, row.y, gap));
+                c == 0 ? 0.0
+                       : ((1.0 - w) * edge * c / last) + (w * (x_b + (rx * w * std::sin(angle))));
+            points.push_back(frontPlatePoint(frame, box, x, row.y, gap, gap + thickness));
         }
         bool const flank = x_b + (rx * w) > edge;
         points.push_back(
-            flank ? seat(frame, P3{box.center.x + k_cast_distance_mm, box.center.y + row.y, bust_z},
-                         P3{-1.0, 0.0, 0.0}, gap)
-                  : frontSeat(frame, box, edge, row.y, gap));
+            flank ? platePoint(frame,
+                               P3{box.center.x + k_cast_distance_mm, box.center.y + row.y, bust_z},
+                               P3{-1.0, 0.0, 0.0}, gap, gap + thickness, false)
+                  : frontPlatePoint(frame, box, edge, row.y, gap, gap + thickness));
     }
     return mirroredPlate(points, k_deep_female_breast_rows, k_deep_female_breast_half_cols,
-                         thickness, std::nullopt);
+                         std::nullopt);
 }
 
 /// \brief The female DEEP chest cascade: `seatedCascade`'s chevrons (the same ends, reaches,
-///   drops, heights, offsets and lips, every chevron lifted `2 t`, lit for `k > 0`) on a finer
-///   grid, each a `mirroredPlate`, so a chevron bends over the breasts and its two wings are
-///   mirror images. The right half's columns `j = 0 .. N - 1`, `N =
-///   k_deep_female_chevron_half_cols`, at `x = reach j / (N - 1)`; rows at drop 0, `band =
-///   min(k_chevron_lip_band_mm, height / 3)`, then the fewest equal steps of at most
-///   `k_deep_female_chevron_row_gap_mm` down to `height`, the offset `base + 2 t (1 - drop /
-///   height)`.
+///   drops, heights and lips, every chevron lifted `2 t`, lit for `k > 0`) on a finer grid, each
+///   a `mirroredPlate`, so a chevron bends over the breasts and its two wings are mirror images.
+///   The right half's columns `j = 0 .. N - 1`, `N = k_deep_female_chevron_half_cols`, at `x =
+///   reach j / (N - 1)`; rows at drop 0, `band = min(k_chevron_lip_band_mm, height / 3)`, then
+///   the fewest equal steps of at most `k_deep_female_chevron_row_gap_mm` down to `height`. A
+///   grid point is the front cast at its `(x, y)`: its inner corner on the surface `base + 2 t (1
+///   - drop / height)` outside the body, its outer corner on the one `t` further out, a lit
+///   chevron's row 0 `chevronLipRise(t)` less. So seen from the front every lip is the same band,
+///   and where two chevrons overlap the lower one's lip lies outside the upper one's face.
 template <typename SpanOf>
 EntityMeshData femaleChestCascade(CastFrame const& frame, TorsoBox const& box, double top,
                                   double bottom, int count, double overlap, double thickness,
@@ -1023,59 +1069,72 @@ EntityMeshData femaleChestCascade(CastFrame const& frame, TorsoBox const& box, d
         for (int i = 1; i <= steps; ++i) {
             row_drop.push_back(band + ((c.height - band) * i / steps));
         }
-        std::vector<std::optional<SeatedPoint>> points;
+        bool const lit = k > 0;
+        std::vector<std::optional<PlatePoint>> points;
         for (double const drop : row_drop) {
-            double const offset = base + (k_lap_lift_share * thickness * (1.0 - (drop / c.height)));
+            double const level = base + (k_lap_lift_share * thickness * (1.0 - (drop / c.height)));
+            double const plate =
+                lit && drop == 0.0 ? thickness - chevronLipRise(thickness) : thickness;
             for (int j = 0; j < cols; ++j) {
                 double const share = static_cast<double>(j) / (cols - 1);
                 double const y = c.ends_y - (c.drop * (1.0 - share)) - drop;
-                std::optional<SeatedPoint> const seated =
-                    frontSeat(frame, box, share * c.reach, y, offset);
-                points.push_back(j == 0 ? onMidline(seated) : seated);
+                points.push_back(
+                    frontPlatePoint(frame, box, share * c.reach, y, level, level + plate));
             }
         }
-        bool const lit = k > 0;
-        appendMesh(mesh,
-                   mirroredPlate(points, static_cast<int>(row_drop.size()), cols, thickness,
-                                 lit ? std::optional<PlateLip>{PlateLip{
-                                           .tone = MeshTone::k_emissive,
-                                           .edge_thickness = thickness - chevronLipRise(thickness)}}
-                                     : std::nullopt));
+        appendMesh(mesh, mirroredPlate(
+                             points, static_cast<int>(row_drop.size()), cols,
+                             lit ? std::optional<MeshTone>{MeshTone::k_emissive} : std::nullopt));
     }
     return mesh;
 }
 
-/// \brief The front cast at `(x, y)` relative to `box`'s centre onto the surface that stands
-///   `level` outside `frame`'s cast surface (`frameOutsideMm = level`): the hit, at `(x, y)`, and
-///   that surface's normal there; nothing on a miss.
-std::optional<SeatedPoint> frontSeatAtLevel(CastFrame const& frame, TorsoBox const& box, double x,
-                                            double y, double level) {
-    double const jr = mmD(frame.joint.right);
-    double const jf = mmD(frame.joint.forward);
-    double const ju = mmD(frame.joint.up);
-    std::optional<SurfaceHit> const hit = surfaceHit(
-        [&](std::array<double, 3> const& p) { return frameOutsideMm(frame, p) - level; },
-        {box.center.x + x + jr, box.center.z + k_cast_distance_mm + jf, box.center.y + y + ju},
-        {0.0, -1.0, 0.0}, 2.0 * k_cast_distance_mm);
-    if (!hit.has_value()) return std::nullopt;
-    return SeatedPoint{.point = P3{hit->point[0] - jr, hit->point[2] - ju, hit->point[1] - jf},
-                       .normal = P3{hit->normal[0], hit->normal[2], hit->normal[1]}};
+/// \brief `mesh` (bone frame) lit as a smooth sheet over `frame`'s cast surface: a vertex whose
+///   normal lies within `k_deep_female_shell_smooth_cos` of the surface's gradient there takes
+///   the gradient, one as close to its opposite takes the opposite; every other vertex (a side
+///   face's) keeps its normal, so outlines stay hard.
+EntityMeshData smoothedOver(CastFrame const& frame, EntityMeshData mesh) {
+    constexpr double k_half_step = 0.5;
+    for (EntityVertex& vertex : mesh.vertices) {
+        P3 const p = toP3(vertex.position);
+        auto const slope = [&](P3 const& axis) {
+            return frameOutsideAt(frame, p + (axis * k_half_step)) -
+                   frameOutsideAt(frame, p + (axis * -k_half_step));
+        };
+        P3 const gradient = unitOrZero(
+            P3{slope(P3{1.0, 0.0, 0.0}), slope(P3{0.0, 1.0, 0.0}), slope(P3{0.0, 0.0, 1.0})});
+        double const along = dotP(toP3(vertex.normal), gradient);
+        if (std::fabs(along) < k_deep_female_shell_smooth_cos) continue;
+        vertex.normal = toFloat3(gradient * (along > 0.0 ? 1.0 : -1.0));
+    }
+    return mesh;
 }
 
-/// \brief DEEP's chest shell over the female chest: `chestShell`'s curved chevron (the same
-///   outline, layers, standoffs and glow) on `k_deep_female_chest_shell_rows` x
-///   `k_deep_female_chest_shell_cols`, every grid point the front cast at its `(x, y)` onto the
-///   surface `k_plate_seat_gap + 4 t + k_shell_gap` outside the chest smoothly joined with both
-///   breasts (`frontSeatAtLevel`), so the shell is one smooth dome over both breasts that fills
-///   the valley and stays that far from the body everywhere. The left half's grid points are the
-///   right half's mirrored across `x = 0`. Empty when a cast misses.
-EntityMeshData deepFemaleChestShell(CastFrame const& frame, TorsoBox const& box, double thickness) {
+/// \brief DEEP's chest shell over the female chest: `chestShell`'s layers, standoffs, rim and
+///   glow on `k_deep_female_chest_shell_rows` x `k_deep_female_chest_shell_cols`, one dome over
+///   both breasts that reaches round their underside. With `R(y) = k_deep_chest_shell_span
+///   hx(y)`, `y_e = hy - rounding / 4`, `D = k_chevron_drop_slope R(y_e)`, `c = |j - K| / K`:
+///   rows even from `top(c) = y_e - D (1 - c)` (the male shell's top edge) down to `bottom(c) =
+///   f + k_deep_female_shell_bottom_drop_share D c`, `f` the breastplate's floor height `max(y_r
+///   - rd - blend / 4, -hy + k_deep_female_floor_rounding_share rounding)`; `x = (-1 + j / K)
+///   R(y)`. Every grid point is the front cast at its `(x, y)` onto the surface `k_plate_seat_gap
+///   + 4 t + k_shell_gap` outside the chest smoothly joined with both breasts (`levelSeat`), with
+///   that surface's normal, so the shell fills the valley and stays that far from the body
+///   everywhere. The left half's grid points are the right half's mirrored across `x = 0`. The
+///   mesh is `buildShellPlate`'s, lit as a smooth sheet (`smoothedOver`). Empty when a cast
+///   misses.
+EntityMeshData deepFemaleChestShell(CastFrame const& frame, TorsoBox const& box, double thickness,
+                                    suit::SuitType suit) {
     int const rows = k_deep_female_chest_shell_rows;
     int const cols = k_deep_female_chest_shell_cols;
     int const half_cols = (cols - 1) / 2;
+    EggForm const bust = bustForm(suit);
+    double const y_r = bust.center[2] - mmD(frame.joint.up) - box.center.y;
+    double const floor =
+        std::max(y_r - bust.radius_down - (bustBlendMm(suit) / 4.0),
+                 -box.half.y + (k_deep_female_floor_rounding_share * box.rounding));
     double const y_ends = box.half.y - (box.rounding / 4.0);
     double const drop = k_chevron_drop_slope * k_deep_chest_shell_span * halfWidthAt(box, y_ends);
-    double const point = k_deep_chest_shell_point_share * box.half.y;
     double const level = mmD(k_plate_seat_gap) + (4.0 * thickness) + mmD(k_shell_gap);
     ShellPlateShape shape{
         .rows = rows,
@@ -1093,12 +1152,18 @@ EntityMeshData deepFemaleChestShell(CastFrame const& frame, TorsoBox const& box,
         for (int j = half_cols; j < cols; ++j) {
             double const c = static_cast<double>(j - half_cols) / half_cols;
             double const top = y_ends - (drop * (1.0 - c));
-            double const bottom = point + (drop * c);
+            double const bottom = floor + (k_deep_female_shell_bottom_drop_share * drop * c);
             double const y = top - ((top - bottom) * i / (rows - 1));
             double const x = c * k_deep_chest_shell_span * halfWidthAt(box, y);
-            std::optional<SeatedPoint> const seated = frontSeatAtLevel(frame, box, x, y, level);
+            std::optional<SeatedPoint> seated = levelSeat(
+                frame, box.center + P3{x, y, k_cast_distance_mm}, P3{0.0, 0.0, -1.0}, level);
             if (!seated.has_value()) return {};
-            right.push_back(j == half_cols ? *onMidline(seated) : *seated);
+            if (j == half_cols) {
+                seated->point.x = 0.0;
+                seated->normal.x = 0.0;
+                seated->normal = unitOrZero(seated->normal);
+            }
+            right.push_back(*seated);
         }
         for (int j = 0; j < cols; ++j) {
             SeatedPoint seated = right[static_cast<std::size_t>(std::abs(j - half_cols))];
@@ -1110,13 +1175,13 @@ EntityMeshData deepFemaleChestShell(CastFrame const& frame, TorsoBox const& box,
             shape.normal.push_back(toFloat3(seated.normal));
         }
     }
-    return buildShellPlate(glowing(std::move(shape)));
+    return smoothedOver(frame, buildShellPlate(glowing(std::move(shape))));
 }
 
 /// \brief The chest's DEEP armour on the female body of `suit` (core chest `part`, rest joint
 ///   `joint`): `femaleBreastplate`, then `chestArmour`'s cascade as a `femaleChestCascade` and,
-///   with `layout.chest_shell`, `deepFemaleChestShell`, every cast landing on the chest smoothly
-///   joined with both breasts.
+///   with `layout.chest_shell`, `deepFemaleChestShell`, every cast landing on a surface a set
+///   distance outside the chest smoothly joined with both breasts.
 EntityMeshData deepFemaleChestArmour(BodyPart const& part, FrameOffsetMm joint,
                                      ArmorLayout const& layout, suit::SuitType suit) {
     double const thickness = thicknessMm(layout);
@@ -1131,7 +1196,7 @@ EntityMeshData deepFemaleChestArmour(BodyPart const& part, FrameOffsetMm joint,
                          mmD(k_plate_seat_gap) + thickness, [&](int k) {
                              return k_breastplate_span * torsoChevronSpan(layout, true, k, count);
                          }));
-    if (layout.chest_shell) appendMesh(mesh, deepFemaleChestShell(frame, box, thickness));
+    if (layout.chest_shell) appendMesh(mesh, deepFemaleChestShell(frame, box, thickness, suit));
     return mesh;
 }
 
