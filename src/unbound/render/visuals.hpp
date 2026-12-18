@@ -128,6 +128,158 @@ inline constexpr std::int64_t k_explosion_visual_lifetime_ns = 350'000'000;  // 
 // rounds get a short one, slow heavy projectiles a long one -- so both render
 // paths must read THIS table, never a re-hardcoded duration.
 
+// A beam trail (isBeamTrailProjectile) holds full bright, then fades out quickly rather than the
+// general streak's immediate linear fade, by the shared timing of beam_timing.hpp.
+
+/// \brief The fade window (ns) for a projectile of `kind`'s trail streak; see the section comment
+///   above for the shared trail-rendering model. `k_rail_slug` (a beam trail,
+///   `isBeamTrailProjectile`) is `k_beam_hold_ns + k_beam_fade_ns` -- its own hold-then-fade
+///   window, not a linear one -- `k_shockwave` (a push wave part, drawn as a growing sphere) is 0:
+///   no streak -- so `k_trail_history_retention_ns` (which must cover every kind's
+///   window) stays correct off this same return value. `k_launcher_grenade` gets `k_grenade`'s
+///   window (500 ms, shared with `k_mine`); `k_bullet_heavy` shares `k_bullet_light`'s.
+/// \todo ISSUE 26-07-18-00 Rework projectile trails and fix trail start artifacts
+inline constexpr std::int64_t trailWindowNsForProjectile(weapon::ProjectileType kind) {
+    switch (kind) {
+        case weapon::ProjectileType::k_bullet_light:
+        case weapon::ProjectileType::k_bullet_heavy:
+            return 100'000'000;
+        case weapon::ProjectileType::k_disc:
+            return 250'000'000;
+        case weapon::ProjectileType::k_ball:
+            return 300'000'000;
+        case weapon::ProjectileType::k_grenade:
+        case weapon::ProjectileType::k_launcher_grenade:
+        case weapon::ProjectileType::k_mine:
+            return 500'000'000;
+        case weapon::ProjectileType::k_mortar_shell:
+            return 800'000'000;
+        case weapon::ProjectileType::k_rail_slug:
+            return k_beam_hold_ns + k_beam_fade_ns;
+        // bolt: flies fast and flat like the disc, same window.
+        case weapon::ProjectileType::k_bolt:
+            return 250'000'000;
+        case weapon::ProjectileType::k_shockwave:
+            return 0;
+        default:
+            return 300'000'000;
+    }
+}
+
+/// \brief The opacity of a shockwave part at the muzzle; it fades with `shockwaveFade`
+///   (kinematics/projectile.hpp) to 0 at the range. Overlapping parts compound, so the cluster
+///   reads as a dense core with a softer rim.
+inline constexpr float k_shockwave_part_alpha = 0.3f;
+
+// Jet/ego motion trail window.
+inline constexpr std::int64_t k_ego_trail_window_ns = 500'000'000;  // 500ms
+/// k_trail_history_retention_ns (unbound/state/ended_round.hpp): history deques retain at least the
+/// longest window above so a trail can always fade smoothly to its oldest edge.
+static_assert(k_trail_history_retention_ns >= k_beam_hold_ns + k_beam_fade_ns);
+inline constexpr float k_trail_start_alpha = 0.5f;
+
+/// \brief The drawn radius of a round's own head sphere AND its own trail/streak (both render
+///   backends' live-head draw, persistent trail tube and, in the 3D backend, the tracer streak
+///   samples): `k_bullet_draw_radius` (//unbound/modelling:weapon, 12 mm) for a bullet
+///   (`weapon::isBullet(kind)`),
+///   else `weapon::describe(kind).radius` (every other kind -- head and trail agree).
+[[nodiscard]] inline MilliMeterF64 projectileHeadRenderRadiusMm(weapon::ProjectileType kind) {
+    if (weapon::isBullet(kind)) return MilliMeterF64{k_bullet_draw_radius};
+    return weapon::describe(kind).radius;
+}
+
+/// \brief Minimum on-screen full width, in pixels, of every non-beam projectile's head and trail
+///   in both backends (a little bolder than the grapple line's 2.5 px).
+inline constexpr double k_projectile_trail_min_px = 3.0;
+
+/// \brief The smallest 3D radius a non-beam projectile's head or trail sample
+///   `camera_distance_mm` from the camera is drawn at: `(k_projectile_trail_min_px / 2) *
+///   camera_distance_mm / viewport_px_per_radian`, the radius that subtends
+///   `k_projectile_trail_min_px` on screen. 0 at distance 0, linear in distance. Pure.
+/// \pre `camera_distance_mm >= 0`; `viewport_px_per_radian > 0`.
+[[nodiscard]] inline MilliMeterF64 projectileTrailFloorRadiusMm(double camera_distance_mm,
+                                                                double viewport_px_per_radian) {
+    return ((k_projectile_trail_min_px / 2.0) * camera_distance_mm / viewport_px_per_radian) * mm;
+}
+
+/// \brief The 3D draw radius of a `kind` head/trail sample `camera_distance_mm` from the camera:
+///   `max(projectileHeadRenderRadiusMm(kind), (k_projectile_trail_min_px / 2) *
+///   camera_distance_mm / viewport_px_per_radian)`, so the sample never subtends less than
+///   `k_projectile_trail_min_px` on screen. Pure.
+/// \pre `camera_distance_mm >= 0`; `viewport_px_per_radian > 0`.
+[[nodiscard]] inline MilliMeterF64 projectileTrailRadiusMm(weapon::ProjectileType kind,
+                                                           double camera_distance_mm,
+                                                           double viewport_px_per_radian) {
+    double const floor_mm = projectileTrailFloorRadiusMm(camera_distance_mm, viewport_px_per_radian)
+                                .numerical_value_in(mm);
+    double const head_mm = projectileHeadRenderRadiusMm(kind).numerical_value_in(mm);
+    return (head_mm > floor_mm ? head_mm : floor_mm) * mm;
+}
+
+/// \brief Largest on-screen full width, in pixels, of a non-beam round's trail sample (never of
+///   its head): a trail near the camera reads as a thin streak.
+inline constexpr double k_projectile_trail_max_px = 8.0;
+
+/// \brief The 3D radius a trail sample of own radius `radius_mm` is drawn at, `camera_distance_mm`
+///   from the camera and `view_depth_mm` along the camera's forward axis:
+///   `min(max(radius_mm, projectileTrailFloorRadiusMm(d, ppr)), (k_projectile_trail_max_px / 2) *
+///   max(view_depth_mm, 0)^2 / d / ppr)`; 0 when `camera_distance_mm == 0`.
+/// \detail A sphere `d` from the camera at angle t off the view axis (`view_depth_mm = d cos t`)
+///   projects at most `f r / (d cos^2 t) = f r d / view_depth^2` pixels in radius, `f` the
+///   projection's focal length in pixels. The cap therefore keeps the sample's on-screen full
+///   width at or below `k_projectile_trail_max_px` anywhere on screen whenever `ppr >= f` (true
+///   for `ppr = viewport height / vertical fov`, since `tan x >= x`). The floor keeps the on-axis
+///   meaning of `projectileTrailFloorRadiusMm`; where the two cross (far off axis, `cos^2 t <
+///   min_px / max_px`) the cap wins. A sample at or behind the camera plane (`view_depth_mm <= 0`)
+///   gets 0. Pure.
+/// \pre `camera_distance_mm >= 0`; `|view_depth_mm| <= camera_distance_mm`;
+///   `viewport_px_per_radian > 0`; `radius_mm >= 0`.
+[[nodiscard]] inline MilliMeterF64 projectileTrailSampleRadiusMm(double radius_mm,
+                                                                 double camera_distance_mm,
+                                                                 double view_depth_mm,
+                                                                 double viewport_px_per_radian) {
+    if (camera_distance_mm <= 0.0) return 0.0 * mm;
+    double const floor_mm = projectileTrailFloorRadiusMm(camera_distance_mm, viewport_px_per_radian)
+                                .numerical_value_in(mm);
+    double const depth_mm = view_depth_mm > 0.0 ? view_depth_mm : 0.0;
+    double const cap_mm = (k_projectile_trail_max_px / 2.0) * depth_mm * depth_mm /
+                          camera_distance_mm / viewport_px_per_radian;
+    double const widened_mm = radius_mm > floor_mm ? radius_mm : floor_mm;
+    return (widened_mm < cap_mm ? widened_mm : cap_mm) * mm;
+}
+
+/// \brief The 3D radius a trail sample of `kind` on the view axis at `camera_distance_mm` is drawn
+///   at: `min(projectileTrailRadiusMm(kind, d, ppr), (k_projectile_trail_max_px / 2) * d / ppr)`,
+///   the radius form above with `projectileHeadRenderRadiusMm(kind)` and `view_depth_mm == d`.
+/// \detail So a sample subtends at least `k_projectile_trail_min_px` and at most
+///   `k_projectile_trail_max_px` on screen when the round's own radius lies outside that band,
+///   and exactly its own radius in between. 0 at distance 0. Never larger than
+///   `projectileTrailRadiusMm`. Pure.
+/// \pre `camera_distance_mm >= 0`; `viewport_px_per_radian > 0`.
+[[nodiscard]] inline MilliMeterF64 projectileTrailSampleRadiusMm(weapon::ProjectileType kind,
+                                                                 double camera_distance_mm,
+                                                                 double viewport_px_per_radian) {
+    return projectileTrailSampleRadiusMm(projectileHeadRenderRadiusMm(kind).numerical_value_in(mm),
+                                         camera_distance_mm, camera_distance_mm,
+                                         viewport_px_per_radian);
+}
+
+/// \brief Whether `kind`'s own trail renders as ONE fading beam segment (muzzle straight to its
+///   impact/despawn point) instead of the general per-kind streak of intermediate samples.
+/// \detail True only for the railgun's near-hitscan slug: its entire flight resolves within its own
+///   spawn tick, so a streak of small samples spaced along its ~500m straight-line path reads as an
+///   invisible dim smudge rather than a visible shot. `kind` has no gravity/drag
+///   (`weapon::describe`), so its path is exactly straight for its whole flight and one segment is
+///   always correct -- never a chain of them. Forwards to
+///   `unbound/common/weapon/projectile_properties.hpp`'s
+///   `isBeamProjectile` -- that is the one place the kind list is spelled out.
+inline constexpr bool isBeamTrailProjectile(weapon::ProjectileType kind) {
+    return isBeamProjectile(kind);
+}
+
+/// \brief The trail's alpha at age 0 ("head brightness"): full bright (1.0) for a beam trail
+///   (`isBeamTrailProjectile`), the shared muted streak brightness (`k_trail_start_alpha`)
+///   otherwise.
 inline constexpr float trailHeadAlphaForProjectile(weapon::ProjectileType kind) {
     return isBeamTrailProjectile(kind) ? 1.0f : k_trail_start_alpha;
 }
