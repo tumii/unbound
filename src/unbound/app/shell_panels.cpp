@@ -651,6 +651,7 @@ void drawColumnPanel(char const* window_name, char const* title, ui::PanelRect c
 
 }  // namespace
 
+// ISSUE 26-12-19-01 2D backend: stray tick marks in the loadout panel at 1920x1080
 void drawFunnelColumn(FunnelColumnView const& view, FunnelColumnActions const& actions) {
     bool const nag_shows = view.nag_panel.has_value() && !view.nag_blink_on;
     auto const nagging = [&](ui::FunnelPanelId panel) {

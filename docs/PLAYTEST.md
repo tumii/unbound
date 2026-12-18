@@ -2251,6 +2251,10 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Correct: host and second client each see two markers (their own and the teammate's), never the third client's; the third client sees only its own. After the third client picks SPECTATE and presses M, it sees all three.
   - Wrong: a marker of the other team on any team player's map.
   - Over-corrected: the teammate's marker missing, or a spectator seeing none.
+- P-FUNNEL-26 Own spawn zones only (`./play --host`, `bots 0`, 1920x1080, 3D, then `view_mode` 2D; tdm on `ubd_drop`, then `/force mode ctf`, `/force map arx_novena_ta`):
+  - Correct: after picking CORE, only CORE's zones show on the map; after picking DEEP, only DEEP's. On the team step, hovering CORE shows only CORE's zones and hovering DEEP only DEEP's. As SPECTATE, M shows every zone.
+  - Wrong: the other team's zone visible, even dimmed, after a team pick.
+  - Over-corrected: your own zone missing, or no zone at all on the team step without a hover.
 
 ## SHELL Frame shell (key routing, screens, cameras)
 
