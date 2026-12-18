@@ -2839,6 +2839,7 @@ cc_library(
         ":entity_vertex",
         ":entity_visual_tuning",
         ":faction_style",
+        ":female_form",
         ":helmet_style_mesh",
         ":loft_mesh",
         ":mail_pattern",

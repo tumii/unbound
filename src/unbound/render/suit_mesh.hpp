@@ -4,6 +4,7 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <span>
 #include <vector>
@@ -934,6 +935,7 @@ void bakeSkinRingFrom(EntityMeshData& mesh, MeshAxis along, std::span<EntityVert
 ///     `t + k_shell_gap + 2 k_chest_shell_layer` above the chest plate's.
 /// \pre `suit` valid; every field of `style` a declared enumerator; `quality` a declared
 ///   enumerator.
+/// \detail Equals `buildSuitMeshes(suit, Gender::k_male, style, quality)`.
 /// \todo ISSUE 26-10-24-00 Torso chevron lips and wing ends read poorly from above and far
 /// \todo ISSUE 26-10-24-01 Torso armour contract and tests loose off the shipped layouts
 /// \todo ISSUE 26-10-24-04 Arm armour: medium cap reads as a decal, shoulder armour in firable
@@ -944,6 +946,40 @@ void bakeSkinRingFrom(EntityMeshData& mesh, MeshAxis along, std::span<EntityVert
 [[nodiscard]] std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(
     suit::SuitType suit, render::SuitMeshStyle const& style,
     render::MeshQuality quality = render::MeshQuality::k_high);
+
+/// \brief Whether `buildSuitMeshes` builds the `k_backpack` part (the pack ridge or spine ridge,
+///   its chevrons and the arm sockets or pads), the costly part that depends on neither gender.
+enum class SuitPackBuild : std::uint8_t {
+    k_built,    ///< every part, as the contract states
+    k_skipped,  ///< every `k_backpack` part's base, armour and shell empty, every other part equal
+};
+
+/// \brief `suit`'s meshes on the body of `gender` in mesh style `style` at `quality`, in part order
+///   of `genderCoreBody(suit, gender)` (the male part order). With `pack == k_skipped` every
+///   `k_backpack` part is empty (base, armour, shell) and every other part equals the
+///   `k_built` result's; with `k_built` the `k_backpack` parts are equal for both genders.
+///   - `Gender::k_male`: exactly `buildSuitMeshes(suit, style, quality)`: every part's base, armour
+///     and shell, every vertex field and index.
+///   - `Gender::k_female`, `style.armour != k_faceted_plates`: every part's armour and shell
+///   exactly
+///     the male's; the base of every part with `hasAnatomy(kind)` is `anatomyBaseMeshes(suit,
+///     Gender::k_female, style)[i]`, every other part's base the male's (grown: the whole result
+///     equals the male one).
+///   - `Gender::k_female`, `k_faceted_plates`: the faceted clause of `buildSuitMeshes(suit, style,
+///     quality)` on `genderCoreBody(suit, k_female)` and `genderBody(suit, k_female)` in place of
+///     `suitCoreBody(suit)` and `suitBody(suit)` (every "drawn" and "core" part there is the
+///     female one, the reach still `mercArmourReachMm(suit, kind)`), except:
+///     - the base of every anatomy part is `anatomyBaseMeshes(suit, Gender::k_female, style)[i]`;
+///     - armour is non-empty on exactly the parts where the male's is;
+///     - the forearm tube is the male one (`forearmHull` is gender-independent);
+///     - the pelvis plate casts onto the female core pelvis and `femaleSeatOutsideMm(suit, ·)`.
+///   Deterministic.
+/// \pre `suit` valid; `gender` declared; every field of `style` a declared enumerator; `quality` a
+///   declared enumerator; `pack` a declared enumerator.
+[[nodiscard]] std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(
+    suit::SuitType suit, Gender gender, render::SuitMeshStyle const& style,
+    render::MeshQuality quality = render::MeshQuality::k_high,
+    SuitPackBuild pack = SuitPackBuild::k_built);
 
 /// \brief The base layer of every anatomy part of `suit`'s body of `gender` in mesh style `style`,
 ///   in part order; entry `i` is empty unless `hasAnatomy(suitCoreBody(suit)[i].kind)`. Not grown

@@ -20,6 +20,7 @@
 #include "src/unbound/render/core_muscle.hpp"
 #include "src/unbound/render/dome_shell_mesh.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
+#include "src/unbound/render/female_form.hpp"
 #include "src/unbound/render/helmet_style_mesh.hpp"
 #include "src/unbound/render/mail_pattern.hpp"
 #include "src/unbound/render/mannequin_mesh.hpp"
@@ -414,15 +415,40 @@ ShellPlateShape glowing(ShellPlateShape shape, float band = k_shell_rim_band_mm,
 }
 
 /// \brief The core parts a torso plate is cast onto, and the rest joint of the bone whose frame the
-///   plate is built in; with `seat_of` the seat form of that suit is part of the cast surface,
-///   with `hip_join` filled out toward the hip balls (half of `seatJoinOutsideMm`, a bound a cast
-///   may take).
+///   plate is built in; with `seat_of` the seat form of that suit and `gender` is part of the cast
+///   surface (male: `seatFormOutsideMm`, female: `femaleSeatOutsideMm`), with `hip_join` filled
+///   out toward the hip balls (half of `seatJoinOutsideMm` or `femaleSeatJoinOutsideMm`, a bound a
+///   cast may take); with `bust_of` both breasts of that suit's female body are smoothly joined to
+///   the parts (`bustForm`, `bustBlendMm`).
 struct CastFrame {
     std::span<BodyPart const> parts;
     FrameOffsetMm joint;
     std::optional<suit::SuitType> seat_of = std::nullopt;
     bool hip_join = false;
+    Gender gender = Gender::k_male;
+    std::optional<suit::SuitType> bust_of = std::nullopt;
 };
+
+/// \brief The smooth minimum `min(x, y) - max(k - |x - y|, 0)^2 / (4k)`.
+/// \pre `k > 0`.
+double smoothMin(double x, double y, double k) {
+    double const reach = std::max(k - std::fabs(x - y), 0.0);
+    return std::min(x, y) - (reach * reach / (4.0 * k));
+}
+
+/// \brief The seat of `frame.seat_of` at body-frame point `p` (right, forward, up): the male seat
+///   form or the female seat by `frame.gender`, with `hip_join` half of the form filled out toward
+///   the hip balls.
+/// \pre `frame.seat_of` set.
+double frameSeatOutsideMm(CastFrame const& frame, std::array<double, 3> const& p) {
+    suit::SuitType const suit = *frame.seat_of;
+    if (frame.gender == Gender::k_female) {
+        return frame.hip_join ? 0.5 * femaleSeatJoinOutsideMm(suit, p[0], p[1], p[2])
+                              : femaleSeatOutsideMm(suit, p[0], p[1], p[2]);
+    }
+    return frame.hip_join ? 0.5 * seatJoinOutsideMm(suit, p[0], p[1], p[2])
+                          : seatFormOutsideMm(suit, p[0], p[1], p[2]);
+}
 
 /// \brief One grid point of a torso plate: its inner point and the surface normal there, in the
 ///   bone frame.
@@ -431,9 +457,10 @@ struct SeatedPoint {
     P3 normal;
 };
 
-/// \brief The cast of `frame`'s parts, united with the seat form when the frame names a suit, from
-///   `origin` along the unit `direction` (both in the bone frame's mesh axes), moved `offset`
-///   along the hit's normal, in the bone frame; nothing on a miss.
+/// \brief The cast of `frame`'s parts, from `origin` along the unit `direction` (both in the bone
+///   frame's mesh axes), moved `offset` along the hit's normal, in the bone frame; nothing on a
+///   miss. The cast surface is the parts' union; with `bust_of` smoothly joined with both breasts;
+///   then, with `seat_of`, united with the frame's seat (`frameSeatOutsideMm`).
 std::optional<SeatedPoint> seat(CastFrame const& frame, P3 const& origin, P3 const& direction,
                                 double offset) {
     double const jr = mmD(frame.joint.right);
@@ -441,17 +468,23 @@ std::optional<SeatedPoint> seat(CastFrame const& frame, P3 const& origin, P3 con
     double const ju = mmD(frame.joint.up);
     std::array<double, 3> const from{origin.x + jr, origin.z + jf, origin.y + ju};
     std::array<double, 3> const along{direction.x, direction.z, direction.y};
-    auto const with_seat = [&](std::array<double, 3> const& p) {
-        double outside = frame.hip_join ? 0.5 * seatJoinOutsideMm(*frame.seat_of, p[0], p[1], p[2])
-                                        : seatFormOutsideMm(*frame.seat_of, p[0], p[1], p[2]);
+    auto const with_forms = [&](std::array<double, 3> const& p) {
+        double outside = std::numeric_limits<double>::infinity();
         for (BodyPart const& part : frame.parts) {
             outside = std::min(outside, bodyPartOutsideMm(part, p[0], p[1], p[2]));
         }
+        if (frame.bust_of.has_value()) {
+            outside =
+                smoothMin(outside, eggFormOutsideMm(bustForm(*frame.bust_of), p[0], p[1], p[2]),
+                          bustBlendMm(*frame.bust_of));
+        }
+        if (frame.seat_of.has_value()) outside = std::min(outside, frameSeatOutsideMm(frame, p));
         return outside;
     };
     std::optional<SurfaceHit> const hit =
-        frame.seat_of.has_value() ? surfaceHit(with_seat, from, along, 2.0 * k_cast_distance_mm)
-                                  : surfaceHit(frame.parts, from, along, 2.0 * k_cast_distance_mm);
+        frame.seat_of.has_value() || frame.bust_of.has_value()
+            ? surfaceHit(with_forms, from, along, 2.0 * k_cast_distance_mm)
+            : surfaceHit(frame.parts, from, along, 2.0 * k_cast_distance_mm);
     if (!hit.has_value()) return std::nullopt;
     P3 const normal{hit->normal[0], hit->normal[2], hit->normal[1]};
     P3 const point{hit->point[0] - jr, hit->point[2] - ju, hit->point[1] - jf};
@@ -1041,6 +1074,7 @@ struct PartContext {
     BodyPart abdomen;
     FrameOffsetMm abdomen_joint;
     std::vector<ThrusterGeometry> heel_pods;
+    Gender gender = Gender::k_male;
 };
 
 /// \brief The limb taper: `radius` at `a` (`along` 0) to `k_limb_taper` of it at `b` (`along`
@@ -2257,7 +2291,8 @@ EntityMeshData mercPartArmour(BodyPart const& part, FrameOffsetMm joint, PartCon
             TorsoFacets const facets = fitFacets(
                 CastFrame{.parts = parts,
                           .joint = joint,
-                          .seat_of = abdomen ? std::nullopt : std::optional(suit)},
+                          .seat_of = abdomen ? std::nullopt : std::optional(suit),
+                          .gender = context.gender},
                 box, base, heights, std::nullopt, k_merc_lower_torso_columns.back(), narrowing, t);
             return mercTorsoPiece(box, facets, heights, narrowing, k_merc_lower_torso_columns, t);
         }
@@ -2851,7 +2886,26 @@ std::array<EntityMeshData, k_body_part_max> anatomyBaseMeshes(suit::SuitType sui
 std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
                                                             render::SuitMeshStyle const& style,
                                                             render::MeshQuality quality) {
-    std::span<BodyPart const> const body = suitCoreBody(suit);
+    return buildSuitMeshes(suit, Gender::k_male, style, quality);
+}
+
+std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit, Gender gender,
+                                                            render::SuitMeshStyle const& style,
+                                                            render::MeshQuality quality,
+                                                            SuitPackBuild pack) {
+    bool const female = gender == Gender::k_female;
+    if (female && style.armour != render::ArmourStyle::k_faceted_plates) {
+        std::array<SuitPartMeshes, k_body_part_max> meshes =
+            buildSuitMeshes(suit, Gender::k_male, style, quality, pack);
+        std::array<EntityMeshData, k_body_part_max> bases =
+            anatomyBaseMeshes(suit, Gender::k_female, style);
+        std::span<BodyPart const> const parts = genderCoreBody(suit, Gender::k_female);
+        for (std::size_t i = 0; i < parts.size() && i < meshes.size(); ++i) {
+            if (hasAnatomy(parts[i].kind)) meshes[i].base = std::move(bases[i]);
+        }
+        return meshes;
+    }
+    std::span<BodyPart const> const body = genderCoreBody(suit, gender);
     Skeleton const& skeleton = suitSkeleton(suit);
     double thigh_radius = 0.0;
     ArmorLayout const layout = armorLayout(suit);
@@ -2859,7 +2913,7 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
     BodyPart core_upper_arm{};
     std::array<BodyPart, 2> hip_parts{};
     BodyPart abdomen{};
-    for (BodyPart const& part : suitBody(suit)) {
+    for (BodyPart const& part : genderBody(suit, gender)) {
         if (part.kind == BodyPartKind::k_upper_arm && part.side == BodySide::k_right) {
             upper_arm = part;
         }
@@ -2902,10 +2956,11 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
                               .abdomen = abdomen,
                               .abdomen_joint = skeleton.joint[toUnderlying(
                                   bodyPartBones(BodyPartKind::k_abdomen, BodySide::k_center).bone)],
-                              .heel_pods = std::move(heel_pods)};
+                              .heel_pods = std::move(heel_pods),
+                              .gender = gender};
     bool const grown = style.armour == render::ArmourStyle::k_grown_muscle;
     std::array<EntityMeshData, k_body_part_max> anatomy_bases =
-        anatomyBaseMeshes(suit, Gender::k_male, style);
+        anatomyBaseMeshes(suit, gender, style);
     std::array<SuitPartMeshes, k_body_part_max> meshes{};
     for (std::size_t i = 0; i < body.size() && i < meshes.size(); ++i) {
         BodyPart const& part = body[i];
@@ -2941,6 +2996,10 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
     FrameOffsetMm const chest_joint = skeleton.joint[toUnderlying(Bone::k_chest)];
     for (std::size_t i = 0; i < body.size() && i < meshes.size(); ++i) {
         if (body[i].kind != BodyPartKind::k_backpack) continue;
+        if (pack == SuitPackBuild::k_skipped) {
+            meshes[i] = {};
+            continue;
+        }
         EntityMeshData slot;
         EntityMeshData plates;
         if (style.armour == render::ArmourStyle::k_faceted_plates) {
