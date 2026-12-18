@@ -12,24 +12,11 @@ RUNWAY
   * near50clip gives small defects on both nvidia and amd, what to do about this?
   * button wizard, retire "simplified" and "advanced"
   * check jump+up+jet on uphill slopes stopping the players rather than boosting them up
-  * flag throw improvements (roughly double from stand as now, what are the tuning knobs? primarily drag?)
 
 * next playtest:
-  * leaning while skiing (from input) and also while in-air from input rather than just speed.
-  * sound pass (the musical update):
-    - chaingun sound: basedrum like, spin whir mechanical low rumble (current version still "annoying")
-    - disc: e-guitar like sound
-    - grenade launcher: e-base guitar like sound
-    - impaler: synth/keyboard sound
-    - derived weapons accordingly (we can have different notes per size, e.g., H-E-A-(D) for large/medium/small/s-a), and different drums for the pistol/revolver
-    - mortar: big tom
-    - boom blaster: deep electronic base sound
-    - explosions shall also all sound different (derived from their guns, but keep the clap-band they have atm in addition; shock may get a cymbal, explosive is like disc, impulse like gren launcher )
-    - rail: violine like?
   * map improvements: skatepark (more details below, raise middle guard, fill edge holes) => most likely not in CW50 playtest
   * new maps (still needs better concept): closer quarters, icy_shore
   
-
 features:
   * route editor in browser
   * bring map editor to configure page (like we did with info page)
