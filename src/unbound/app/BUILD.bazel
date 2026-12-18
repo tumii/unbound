@@ -784,6 +784,25 @@ cc_library(
 )
 
 cc_library(
+    name = "ui_script",
+    srcs = ["ui_script.cpp"],
+    hdrs = ["ui_script.hpp"],
+)
+
+cc_library(
+    name = "ui_script_input",
+    srcs = ["ui_script_input.cpp"],
+    hdrs = ["ui_script_input.hpp"],
+    deps = [
+        ":frame_pump",
+        ":ui_script",
+        "//src/unbound/shell:frame_inputs",
+        "//third_party/sdl3",
+        "@imgui",
+    ],
+)
+
+cc_library(
     name = "frame_pump",
     srcs = ["frame_pump.cpp"],
     hdrs = ["frame_pump.hpp"],
@@ -1187,6 +1206,8 @@ cc_binary(
     ],
     visibility = ["//visibility:public"],
     deps = [
+        ":ui_script",
+        ":ui_script_input",
         "//unbound/common:file_kinds",
         "//unbound/common:game_version",
         ":staged_load",
@@ -2889,6 +2910,32 @@ cc_test(
         "//src/unbound/session:session_view",
         "//src/unbound/sync",
         "//unbound/state:events",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "ui_script_test",
+    srcs = ["ui_script_test.cc"],
+    deps = [
+        ":ui_script",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "ui_script_input_test",
+    srcs = ["ui_script_input_test.cc"],
+    data = ["//tools/capture/ui_script:funnel_demo.uis"],
+    deps = [
+        ":frame_pump",
+        ":ui_script",
+        ":ui_script_input",
+        "//src/unbound/shell:frame_inputs",
+        "//third_party/sdl3",
+        "//unbound/common:vec3",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

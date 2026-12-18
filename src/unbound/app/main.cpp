@@ -59,6 +59,8 @@
 #include "src/unbound/app/shell_panels.hpp"
 #include "src/unbound/app/staged_load.hpp"
 #include "src/unbound/app/tutorial_front.hpp"
+#include "src/unbound/app/ui_script.hpp"
+#include "src/unbound/app/ui_script_input.hpp"
 #include "src/unbound/app/voice_samples.hpp"
 #include "src/unbound/app/window_mode_apply.hpp"
 #include "src/unbound/app/world_overlays.hpp"
@@ -411,6 +413,27 @@ int main(int argc, char** argv) {
     // config.net_port as its default, so parseNetConfig runs again once the
     // config is loaded.
     NetConfig early_net = parseNetConfig(argc, argv, 0);
+    // --ui-script is checked and loaded before any window, like --capture.
+    std::optional<unbound::app::UiScript> ui_script;
+    if (early_net.ui_script_path) {
+        if (early_net.ui_script_path->empty()) {
+            std::printf("--ui-script needs a file\n");
+            return 2;
+        }
+        bool const interactive_mode = early_net.mode == NetMode::k_local ||
+                                      early_net.mode == NetMode::k_host ||
+                                      early_net.mode == NetMode::k_client;
+        if (!interactive_mode || early_net.configure_first || !early_net.capture_args.empty()) {
+            std::printf("--ui-script needs local play, --host or --connect\n");
+            return 2;
+        }
+        unbound::app::UiScriptParse loaded = unbound::app::loadUiScript(*early_net.ui_script_path);
+        if (!loaded.script) {
+            std::printf("%s\n", loaded.error.c_str());
+            return 2;
+        }
+        ui_script = std::move(loaded.script);
+    }
     // Portable folder support: "unbound.portable" beside the
     // executable marks an unzipped, no-installer run -- a launch that named no mode opens the
     // browser panel first instead of starting local play silently. Applied through one lambda
@@ -1374,6 +1397,15 @@ int main(int argc, char** argv) {
     unbound::app::ProfileInstall const main_profile_install(&main_profile);
     unbound::app::LiveProfilePublisher main_profile_publisher;
     bool running = true;
+    // The running --ui-script: replaces the real keyboard and mouse from its first frame until it
+    // finishes.
+    std::optional<unbound::app::UiScriptInjector> ui_script_injector;
+    if (ui_script.has_value()) {
+        ui_script_injector.emplace(std::move(*ui_script), [](SDL_Scancode scancode) {
+            return SDL_GetKeyFromScancode(scancode, SDL_KMOD_NONE, true);
+        });
+    }
+    std::optional<std::int64_t> ui_script_start_ns;
     // 0 unless a capture failed to write a frame or its audio.
     int exit_code = 0;
     unbound::shell::KnowledgeFor const knowledge_for =
@@ -1678,6 +1710,42 @@ int main(int argc, char** argv) {
             unbound::app::pumpFrame(now_ns, pump_panels, render3d, renderer->supportsMouselook(),
                                     ui_scale_percent, pick_world, cursor_ray, window);
         unbound::shell::FrameInputs& frame = frame_pump.inputs;
+        bool const ui_script_frame =
+            ui_script_injector.has_value() && ui_script_injector->running();
+        if (ui_script_frame) {
+            unbound::app::UiScriptWindow script_window{SDL_GetWindowID(window), 0, 0};
+            SDL_GetWindowSize(window, &script_window.width, &script_window.height);
+            if (!ui_script_start_ns) {
+                ui_script_start_ns = now_ns;
+                auto const [script_w, script_h] = ui_script_injector->scriptSize();
+                std::printf("[ui-script] start %s script %dx%d window %dx%d\n",
+                            net.ui_script_path->c_str(), script_w, script_h, script_window.width,
+                            script_window.height);
+                // The backend re-shows the OS cursor every frame unless ImGui may not change it.
+                ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
+                SDL_HideCursor();
+            }
+            unbound::app::UiScriptFrame const script_frame = ui_script_injector->inject(
+                now_ns, script_window, &frame_pump, pick_world, cursor_ray);
+            auto const elapsed_ms =
+                static_cast<long long>((now_ns - *ui_script_start_ns) / 1'000'000);
+            for (unbound::app::UiScriptFrame::Timed const& timed : script_frame.edges) {
+                if (timed.edge.kind == unbound::app::UiScriptEdge::Kind::k_mark) {
+                    std::printf("[ui-script] mark %lld %s\n",
+                                static_cast<long long>(timed.edge.at_ms), timed.edge.text.c_str());
+                }
+            }
+            // Marks log script time; finished and quit log real time since the script's start.
+            if (script_frame.finished) {
+                std::printf("[ui-script] finished %lld\n", elapsed_ms);
+                ImGui::GetIO().ConfigFlags &= ~ImGuiConfigFlags_NoMouseCursorChange;
+                SDL_ShowCursor();
+            }
+            if (script_frame.quit) {
+                std::printf("[ui-script] quit %lld\n", elapsed_ms);
+                running = false;
+            }
+        }
         frame.epoch_now_ns = capture_frame.has_value()
                                  ? capture_frame->epoch_now_ns
                                  : std::chrono::duration_cast<std::chrono::nanoseconds>(
@@ -1688,7 +1756,8 @@ int main(int argc, char** argv) {
             SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window));
         frame.display_refresh_hz =
             display_mode != nullptr ? static_cast<double>(display_mode->refresh_rate) : 0.0;
-        frame.levels = unbound::sampleActions(bindings, unbound::WheelNotches{});
+        frame.levels = unbound::actionLevelsFrom(bindings, frame.held_keys, frame.mouse_buttons,
+                                                 unbound::WheelNotches{});
         bool const debug_spectate_flying =
             shell.cameras.debug_spectate &&
             shell.cameras.spectator_camera.mode() != unbound::ui::SpectatorMode::k_follow;
@@ -1852,6 +1921,14 @@ int main(int argc, char** argv) {
             renderer->setVsync(config.vsync);
             applied_vsync = config.vsync;
         }
+        // The script's cursor is the last mouse position ImGui applies this frame, over the
+        // backend's global-mouse fallback and mouse-leave event.
+        std::optional<std::pair<float, float>> ui_mouse_override;
+        if (ui_script_frame && !SDL_GetWindowRelativeMouseMode(window)) {
+            auto const [cursor_x, cursor_y] = ui_script_injector->cursorWindow();
+            ui_mouse_override = std::pair{cursor_x / ui.scale, cursor_y / ui.scale};
+        }
+        renderer->setUiMouseOverride(ui_mouse_override);
         renderer->beginFrame();
 
         if (map_load_frame.draw_box) {
@@ -2408,6 +2485,11 @@ int main(int argc, char** argv) {
                     drawSpawnButton(button.rect, button.text, button.ready, hue, button.key_hint);
                 }
             }
+        }
+        if (ui_script_frame && !SDL_GetWindowRelativeMouseMode(window)) {
+            auto const [cursor_x, cursor_y] = ui_script_injector->cursorWindow();
+            unbound::app::drawUiScriptCursor(ImGui::GetForegroundDrawList(),
+                                             ImVec2(cursor_x / ui.scale, cursor_y / ui.scale));
         }
         if (capture_mode) renderer->requestScreenshot();
         phase.emplace("main.draw");

@@ -150,7 +150,15 @@ class Renderer2d final : public Renderer {
         ImGui_ImplSDLRenderer3_NewFrame();
         ImGui_ImplSDL3_NewFrame();
         render::applyUiViewport(m_ui);
+        if (m_ui_mouse_override) {
+            ImGui::GetIO().AddMousePosEvent(m_ui_mouse_override->first,
+                                            m_ui_mouse_override->second);
+        }
         ImGui::NewFrame();
+    }
+
+    void setUiMouseOverride(std::optional<std::pair<float, float>> ui_mouse) override {
+        m_ui_mouse_override = ui_mouse;
     }
 
     [[nodiscard]] Vec3d aimWorldPosition(ViewMode /*view_mode*/, bool /*fly_active*/,
@@ -527,6 +535,7 @@ class Renderer2d final : public Renderer {
     render::SkiDishHold m_ski_dish_hold;
     int m_width = 0;
     int m_height = 0;
+    std::optional<std::pair<float, float>> m_ui_mouse_override;
     render::UiViewport m_ui;  // the logical UI viewport of the m_width x m_height drawable
     Camera m_camera;
     BirdsEyeCamera m_birds_eye_fit;               // the whole-map fit, built once per map

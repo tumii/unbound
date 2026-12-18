@@ -421,7 +421,15 @@ class Renderer3d final : public Renderer {
         m_gpu->newFrame();
         ImGui_ImplSDL3_NewFrame();
         render::applyUiViewport(m_ui);
+        if (m_ui_mouse_override) {
+            ImGui::GetIO().AddMousePosEvent(m_ui_mouse_override->first,
+                                            m_ui_mouse_override->second);
+        }
         ImGui::NewFrame();
+    }
+
+    void setUiMouseOverride(std::optional<std::pair<float, float>> ui_mouse) override {
+        m_ui_mouse_override = ui_mouse;
     }
 
     [[nodiscard]] Vec3d aimWorldPosition(ViewMode view_mode, bool fly_active, Slice const& slice,
@@ -2826,6 +2834,7 @@ class Renderer3d final : public Renderer {
     std::optional<render::DebrisWorker> m_debris_worker;
     int m_width = 0;
     int m_height = 0;
+    std::optional<std::pair<float, float>> m_ui_mouse_override;
     render::UiViewport m_ui;  // the logical UI viewport of the m_width x m_height drawable
 
     std::optional<render3d::GpuContext> m_gpu;

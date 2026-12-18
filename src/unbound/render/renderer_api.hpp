@@ -9,6 +9,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "src/unbound/render/camera_pose.hpp"
@@ -651,7 +652,14 @@ class Renderer {
     /// \pre Called outside a frame (before beginFrame or after drawFrame returned).
     virtual void setVsync(bool vsync) = 0;
 
-    /// \brief Starts the ImGui/backend frame (NewFrame lifecycle).
+    /// \brief Sets the ImGui mouse position (UI logical px) that every later beginFrame queues
+    ///   after the SDL backend's own frame step and before ImGui::NewFrame, so it is the last
+    ///   mouse-position event that frame applies (over the backend's global-mouse fallback and its
+    ///   mouse-leave event); nullopt queues nothing. Starts as nullopt.
+    virtual void setUiMouseOverride(std::optional<std::pair<float, float>> ui_mouse) = 0;
+
+    /// \brief Starts the ImGui/backend frame (NewFrame lifecycle), queueing the
+    ///   setUiMouseOverride position, if any, between the backend's frame step and ImGui::NewFrame.
     /// \pre Call before the shell draws its own ImGui (settings menu, loadout, respawn) and before
     ///   drawFrame.
     virtual void beginFrame() = 0;
