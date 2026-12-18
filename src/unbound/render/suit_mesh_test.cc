@@ -9351,5 +9351,183 @@ TEST(FemaleCoreDomeShellTest, EveryCastDomeKeepsItsStandoffBounds) {
     }
 }
 
+TEST(FemaleCoreDomeShellTest, NeighbouringGridNormalsTurnAtMostTheBound) {
+    auto const rings = static_cast<std::size_t>(k_core_dome_rings);
+    auto const segments = static_cast<std::size_t>(k_core_dome_segments);
+    double const cos_max = std::cos(k_core_dome_turn_max_deg * std::numbers::pi / 180.0);
+    for (BodyPartKind const kind : k_cast_dome_kinds) {
+        SCOPED_TRACE(static_cast<int>(kind));
+        EntityMeshData const& shell = femaleDomeLayers()[femalePart(k_dome_suit, kind)].shell;
+        ASSERT_FALSE(shell.vertices.empty());
+        for (std::size_t const first : femaleDomeStarts(kind)) {
+            auto const expect_near = [&](std::size_t a, std::size_t b) {
+                EXPECT_GE(
+                    dot(v3(shell.vertices[first + a].normal), v3(shell.vertices[first + b].normal)),
+                    cos_max - 1e-6)
+                    << first << ": " << a << " " << b;
+            };
+            for (std::size_t k = 0; k < rings; ++k) {
+                for (std::size_t j = 0; j < segments; ++j) {
+                    std::size_t const here = 1 + (k * segments) + j;
+                    expect_near(here, 1 + (k * segments) + ((j + 1) % segments));
+                    expect_near(here, k == 0 ? 0 : here - segments);
+                }
+            }
+        }
+    }
+}
+
+TEST(FemaleCoreDomeShellTest, EveryShoulderShellVertexStandsOffTheArmSocketBalls) {
+    std::span<BodyPart const> const body = genderCoreBody(k_dome_suit, Gender::k_female);
+    std::vector<ArmSocket> const sockets = armSockets(k_dome_suit);
+    ASSERT_FALSE(sockets.empty());
+    int shoulders = 0;
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        if (body[i].kind != BodyPartKind::k_shoulder_joint) continue;
+        ++shoulders;
+        SCOPED_TRACE(i);
+        FrameOffsetMm const joint = domeJoint(body[i]);
+        ASSERT_FALSE(femaleDomeLayers()[i].shell.vertices.empty());
+        double nearest = std::numeric_limits<double>::max();
+        for (EntityVertex const& v : femaleDomeLayers()[i].shell.vertices) {
+            V3 const p = bodyFramePoint(v, joint);
+            for (ArmSocket const& socket : sockets) {
+                nearest = std::min(nearest, dist(p, socket.root) - socket.joint_radius_mm);
+            }
+        }
+        EXPECT_GE(nearest, k_core_dome_socket_clear_mm - k_tol);
+    }
+    EXPECT_EQ(shoulders, 2);
+}
+
+TEST(FemaleCoreDomeShellTest, EveryShellVertexKeepsItsClearancesAtRest) {
+    std::vector<ExhaustRay> const rays = suitExhaustRays(k_dome_suit);
+    std::vector<ArmLayoutStow> const stows = armLayoutStows(k_dome_suit);
+    std::span<ThrusterGeometry const> const pods = suitThrusters(k_dome_suit);
+    std::span<BodyPart const> const body = genderCoreBody(k_dome_suit, Gender::k_female);
+    double const stow_gap = mmOf(k_stow_gap - 1 * mm);
+    int checked = 0;
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        SCOPED_TRACE(i);
+        FrameOffsetMm const joint = domeJoint(body[i]);
+        std::vector<ExhaustRay> const checked_rays = checkedRays(k_dome_suit, rays, body[i].kind);
+        for (EntityVertex const& v : femaleDomeLayers()[i].shell.vertices) {
+            ++checked;
+            V3 const p = bodyFramePoint(v, joint);
+            Vec3<double> const q{p[0], p[1], p[2]};
+            EXPECT_LE(exhaustCarveMm(checked_rays, q), 0.0);
+            for (ArmLayoutStow const& s : stows) {
+                for (std::size_t k = 0; k < s.solid_count; ++k) {
+                    EXPECT_GE(weaponBoxOutsideMm(s.solids[k], q), stow_gap - k_tol);
+                }
+            }
+            for (ThrusterGeometry const& pod : pods) {
+                EXPECT_GE(dist(p, rfu(pod.center)), mmOf(pod.radius) + k_pack_orb_gap_mm - k_tol);
+            }
+        }
+    }
+    EXPECT_GT(checked, 0);
+}
+
+TEST(FemaleCoreDomeShellTest, EveryShellSurfaceKeepsItsClearancesBetweenItsVertices) {
+    std::vector<ExhaustRay> const rays = suitExhaustRays(k_dome_suit);
+    std::vector<ArmLayoutStow> const stows = armLayoutStows(k_dome_suit);
+    std::span<ThrusterGeometry const> const pods = suitThrusters(k_dome_suit);
+    std::span<BodyPart const> const body = genderCoreBody(k_dome_suit, Gender::k_female);
+    double const stow_gap = mmOf(k_stow_gap - 1 * mm);
+    constexpr int k_steps = 4;
+    int checked = 0;
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        SCOPED_TRACE(i);
+        EntityMeshData const& shell = femaleDomeLayers()[i].shell;
+        FrameOffsetMm const joint = domeJoint(body[i]);
+        std::vector<ExhaustRay> const checked_rays = checkedRays(k_dome_suit, rays, body[i].kind);
+        for (std::size_t t = 0; t < triangleCount(shell); ++t) {
+            V3 const a = v3(shell.vertices[shell.indices[3 * t]].position);
+            V3 const b = v3(shell.vertices[shell.indices[(3 * t) + 1]].position);
+            V3 const c = v3(shell.vertices[shell.indices[(3 * t) + 2]].position);
+            for (int u = 0; u <= k_steps; ++u) {
+                for (int w = 0; u + w <= k_steps; ++w) {
+                    V3 const local = add(a, add(scale(sub(b, a), double(u) / k_steps),
+                                                scale(sub(c, a), double(w) / k_steps)));
+                    EntityVertex sample{};
+                    sample.position = {static_cast<float>(local[0]), static_cast<float>(local[1]),
+                                       static_cast<float>(local[2])};
+                    V3 const p = bodyFramePoint(sample, joint);
+                    Vec3<double> const q{p[0], p[1], p[2]};
+                    ++checked;
+                    ASSERT_LE(exhaustCarveMm(checked_rays, q), 0.0) << t;
+                    for (ArmLayoutStow const& s : stows) {
+                        for (std::size_t k = 0; k < s.solid_count; ++k) {
+                            ASSERT_GE(weaponBoxOutsideMm(s.solids[k], q), stow_gap - k_tol) << t;
+                        }
+                    }
+                    for (ThrusterGeometry const& pod : pods) {
+                        ASSERT_GE(dist(p, rfu(pod.center)),
+                                  mmOf(pod.radius) + k_pack_orb_gap_mm - k_tol)
+                            << t;
+                    }
+                }
+            }
+        }
+    }
+    EXPECT_GT(checked, 0);
+}
+
+TEST(FemaleCoreDomeShellTest, EveryDomeRunsItsEdgeShareFromTheCentreToItsRim) {
+    int domes = 0;
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        EntityMeshData const& shell = femaleDomeLayers()[i].shell;
+        if (shell.vertices.empty()) continue;
+        SCOPED_TRACE(i);
+        bool const chest =
+            genderCoreBody(k_dome_suit, Gender::k_female)[i].kind == BodyPartKind::k_chest;
+        std::size_t const half = chest ? shell.vertices.size() / 2 : shell.vertices.size();
+        for (std::size_t first = 0; first < shell.vertices.size(); first += half) {
+            ++domes;
+            auto const begin = shell.vertices.begin() + static_cast<std::ptrdiff_t>(first);
+            auto const [low, high] =
+                std::minmax_element(begin, begin + static_cast<std::ptrdiff_t>(half),
+                                    [](EntityVertex const& x, EntityVertex const& y) {
+                                        return x.skin_t_mm < y.skin_t_mm;
+                                    });
+            EXPECT_EQ(low->skin_t_mm, 0.0f) << first;
+            EXPECT_EQ(high->skin_t_mm, 1.0f) << first;
+        }
+    }
+    EXPECT_EQ(domes, 8);
+}
+
+TEST(FemaleCoreDomeShellTest, ALeftShellIsItsRightTwinsMirroredInX) {
+    std::span<BodyPart const> const body = genderCoreBody(k_dome_suit, Gender::k_female);
+    int pairs = 0;
+    for (std::size_t l = 0; l < k_body_part_max; ++l) {
+        if (body[l].side != BodySide::k_left || !wearsDome(body[l].kind)) continue;
+        ++pairs;
+        SCOPED_TRACE(l);
+        EntityMeshData const& left = femaleDomeLayers()[l].shell;
+        EntityMeshData const& right =
+            femaleDomeLayers()[femalePart(k_dome_suit, body[l].kind)].shell;
+        ASSERT_EQ(left.vertices.size(), right.vertices.size());
+        ASSERT_EQ(left.indices.size(), right.indices.size());
+        ASSERT_FALSE(left.vertices.empty());
+        for (std::size_t v = 0; v < left.vertices.size(); ++v) {
+            EXPECT_FLOAT_EQ(left.vertices[v].position[0], -right.vertices[v].position[0]);
+            EXPECT_FLOAT_EQ(left.vertices[v].position[1], right.vertices[v].position[1]);
+            EXPECT_FLOAT_EQ(left.vertices[v].position[2], right.vertices[v].position[2]);
+            EXPECT_FLOAT_EQ(left.vertices[v].normal[0], -right.vertices[v].normal[0]);
+            EXPECT_FLOAT_EQ(left.vertices[v].normal[1], right.vertices[v].normal[1]);
+            EXPECT_FLOAT_EQ(left.vertices[v].normal[2], right.vertices[v].normal[2]);
+            EXPECT_EQ(left.vertices[v].tone, right.vertices[v].tone);
+        }
+        for (std::size_t t = 0; t < triangleCount(left); ++t) {
+            EXPECT_EQ(left.indices[3 * t], right.indices[3 * t]);
+            EXPECT_EQ(left.indices[3 * t + 1], right.indices[3 * t + 2]);
+            EXPECT_EQ(left.indices[3 * t + 2], right.indices[3 * t + 1]);
+        }
+    }
+    EXPECT_EQ(pairs, 3);
+}
+
 }  // namespace
 }  // namespace unbound::render3d
