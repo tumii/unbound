@@ -145,6 +145,7 @@
 #include "src/unbound/ui/funnel_panels.hpp"
 #include "src/unbound/ui/join_flow.hpp"
 #include "src/unbound/ui/match_summary_layout.hpp"
+#include "src/unbound/ui/role_counts.hpp"
 #include "src/unbound/ui/session_derivations.hpp"
 #include "src/unbound/ui/spawn_screen_exit.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
@@ -2107,6 +2108,16 @@ int main(int argc, char** argv) {
                 column.suit_counts[s] =
                     unbound::ui::suitCountFor(view->match, local_body_team, local_body_suit,
                                               funnel_team, suit, others_in_suit);
+            }
+            if (column.panels.role_step) {
+                std::size_t const role_team_size =
+                    unbound::ui::suitCapTeamSize(view->match, local_body_team, funnel_team);
+                for (auto const role :
+                     {unbound::PlayerRole::k_capper, unbound::PlayerRole::k_offense,
+                      unbound::PlayerRole::k_defense, unbound::PlayerRole::k_on_flag}) {
+                    column.role_counts[static_cast<std::size_t>(role)] = unbound::ui::roleCountFor(
+                        *view->stats, funnel_team, role, view->local.agent_id, role_team_size);
+                }
             }
             column.spawn_text = unbound::ui::spawnPanelText(
                 !view->local.has_body && unbound::ui::teamOutOfLives(view->match, funnel_team),
