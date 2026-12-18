@@ -23,17 +23,20 @@
 #include "src/unbound/animation/thruster_layout_check.hpp"
 #include "src/unbound/render/anatomy_mesh.hpp"
 #include "src/unbound/render/entity_vertex.hpp"
+#include "src/unbound/render/female_form.hpp"
 #include "src/unbound/render/mount_mesh.hpp"
 #include "src/unbound/render/neck_form.hpp"
 #include "src/unbound/render/pack_ridge.hpp"
 #include "src/unbound/render/seat_form.hpp"
 #include "unbound/common/enum.hpp"
+#include "unbound/common/gender.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/anatomy.hpp"
 #include "unbound/modelling/suit/body.hpp"
+#include "unbound/modelling/suit/female_body.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/suit/thruster_mount.hpp"
 
@@ -727,6 +730,209 @@ TEST_P(CoreSkinTest, TheChestSkinDrawsTheRidgesFootWiderThanItsStemBelowTheFloor
         double const across = std::fabs(p[0]);
         return p[2] < floor - t && p[1] < back - t && across > stem && across <= foot;
     }));
+}
+
+// --- the gendered skin ---
+
+class GenderedCoreSkinTest : public ::testing::TestWithParam<suit::SuitType> {
+   protected:
+    static suit::SuitType suit() { return GetParam(); }
+    static std::span<BodyPart const> femaleBody() {
+        return genderCoreBody(GetParam(), Gender::k_female);
+    }
+    static std::vector<std::size_t> femaleParts() {
+        std::vector<std::size_t> parts;
+        for (std::size_t i = 0; i < k_body_part_max; ++i) {
+            if (hasAnatomy(femaleBody()[i].kind)) parts.push_back(i);
+        }
+        return parts;
+    }
+    static double female(std::size_t i, V3 const& p) {
+        return coreSkinOutsideMm(GetParam(), Gender::k_female, i, p[0], p[1], p[2]);
+    }
+    // Part `i`'s female skin mesh, built once for the whole run.
+    static EntityMeshData const& femaleSkin(std::size_t i) {
+        static std::map<std::pair<suit::SuitType, std::size_t>, EntityMeshData> cache;
+        auto const key = std::pair{GetParam(), i};
+        auto found = cache.find(key);
+        if (found == cache.end()) {
+            found =
+                cache.emplace(key, buildCoreSkinPartMesh(GetParam(), Gender::k_female, i)).first;
+        }
+        return found->second;
+    }
+};
+
+INSTANTIATE_TEST_SUITE_P(EverySuit, GenderedCoreSkinTest, ::testing::ValuesIn(k_suit_types));
+
+// A 7 x 7 x 7 grid over the box from `lo` to `hi` grown by `margin` on every side.
+std::vector<V3> grid(V3 lo, V3 hi, double margin) {
+    constexpr int k_steps = 6;
+    std::vector<V3> points;
+    for (int a = 0; a <= k_steps; ++a) {
+        for (int b = 0; b <= k_steps; ++b) {
+            for (int c = 0; c <= k_steps; ++c) {
+                std::array<int, 3> const steps{a, b, c};
+                V3 p{};
+                for (std::size_t k = 0; k < 3; ++k) {
+                    p[k] = lo[k] - margin + ((hi[k] - lo[k] + (2.0 * margin)) * steps[k] / k_steps);
+                }
+                points.push_back(p);
+            }
+        }
+    }
+    return points;
+}
+
+// The grid over the body-frame bounds of `mesh` (in `part`'s bone frame) grown by 50 mm.
+std::vector<V3> gridAround(suit::SuitType suit, BodyPart const& part, EntityMeshData const& mesh) {
+    double const big = std::numeric_limits<double>::max();
+    V3 lo{big, big, big};
+    V3 hi{-big, -big, -big};
+    for (EntityVertex const& v : mesh.vertices) {
+        V3 const p = bodyPoint(suit, part, v);
+        for (std::size_t k = 0; k < 3; ++k) {
+            lo[k] = std::min(lo[k], p[k]);
+            hi[k] = std::max(hi[k], p[k]);
+        }
+    }
+    return grid(lo, hi, 50.0);
+}
+
+double smin(double f, double g, double k) {
+    double const h = std::max(k - std::fabs(f - g), 0.0);
+    return std::min(f, g) - (h * h / (4.0 * k));
+}
+
+TEST_P(GenderedCoreSkinTest, TheMaleValueIsTheFourArgumentSkins) {
+    for (std::size_t const i : anatomyParts(suit())) {
+        SCOPED_TRACE(i);
+        for (V3 const& p : gridAround(suit(), suitCoreBody(suit())[i], cachedSkin(suit(), i))) {
+            ASSERT_EQ(coreSkinOutsideMm(suit(), Gender::k_male, i, p[0], p[1], p[2]),
+                      skin(suit(), i, p));
+        }
+    }
+}
+
+TEST_P(GenderedCoreSkinTest, TheMaleCellIsTheTwoArgumentCell) {
+    for (std::size_t const i : anatomyParts(suit())) {
+        EXPECT_EQ(coreSkinCellMm(suit(), Gender::k_male, i), coreSkinCellMm(suit(), i)) << i;
+    }
+}
+
+TEST_P(GenderedCoreSkinTest, TheMaleMeshIsTheTwoArgumentMesh) {
+    for (std::size_t const i : anatomyParts(suit())) {
+        SCOPED_TRACE(i);
+        EntityMeshData const male = buildCoreSkinPartMesh(suit(), Gender::k_male, i);
+        EntityMeshData const& plain_mesh = cachedSkin(suit(), i);
+        ASSERT_EQ(male.vertices.size(), plain_mesh.vertices.size());
+        ASSERT_EQ(male.indices, plain_mesh.indices);
+        for (std::size_t v = 0; v < male.vertices.size(); ++v) {
+            ASSERT_EQ(male.vertices[v].position, plain_mesh.vertices[v].position) << v;
+            ASSERT_EQ(male.vertices[v].normal, plain_mesh.vertices[v].normal) << v;
+            ASSERT_EQ(male.vertices[v].tone, plain_mesh.vertices[v].tone) << v;
+        }
+    }
+}
+
+TEST_P(GenderedCoreSkinTest, TheFemaleCellIsTheFemaleUndersuitsCappedAtTheCoarsest) {
+    for (std::size_t const i : femaleParts()) {
+        EXPECT_EQ(coreSkinCellMm(suit(), Gender::k_female, i),
+                  std::min(undersuitCellMm(suit(), Gender::k_female, i), k_core_skin_cell_max_mm))
+            << i;
+    }
+}
+
+TEST_P(GenderedCoreSkinTest, TheFemalePelvisIsTheFemaleUndersuitPelvisSolid) {
+    int checked = 0;
+    for (std::size_t const i : femaleParts()) {
+        if (femaleBody()[i].kind != BodyPartKind::k_pelvis) continue;
+        for (V3 const& p : gridAround(suit(), femaleBody()[i], femaleSkin(i))) {
+            ++checked;
+            double const solid =
+                smin(undersuitOutsideMm(suit(), Gender::k_female, i, p[0], p[1], p[2]),
+                     femaleSeatJoinOutsideMm(suit(), p[0], p[1], p[2]), k_female_seat_blend_mm);
+            ASSERT_NEAR(female(i, p), solid, 1e-9) << p[0] << " " << p[1] << " " << p[2];
+        }
+    }
+    EXPECT_GT(checked, 0);
+}
+
+TEST_P(GenderedCoreSkinTest, EveryPointInsideABreastIsInsideTheFemaleChestSkin) {
+    EggForm const bust = bustForm(suit());
+    SeatBounds const box = bustBounds(suit());
+    int inside = 0;
+    for (std::size_t const i : femaleParts()) {
+        if (femaleBody()[i].kind != BodyPartKind::k_chest) continue;
+        std::vector<V3> points = gridAround(suit(), femaleBody()[i], femaleSkin(i));
+        std::vector<V3> const near = grid({box.low[0], box.low[1], box.low[2]},
+                                          {box.high[0], box.high[1], box.high[2]}, 0.0);
+        points.insert(points.end(), near.begin(), near.end());
+        for (V3 const& p : points) {
+            if (eggFormOutsideMm(bust, p[0], p[1], p[2]) > 0.0) continue;
+            ++inside;
+            ASSERT_LE(female(i, p), 0.0) << p[0] << " " << p[1] << " " << p[2];
+        }
+    }
+    EXPECT_GT(inside, 0);
+}
+
+TEST_P(GenderedCoreSkinTest, EveryPointInsideTheFemaleUndersuitIsInsideTheFemaleSkin) {
+    for (std::size_t const i : femaleParts()) {
+        SCOPED_TRACE(i);
+        int inside = 0;
+        for (V3 const& p : gridAround(suit(), femaleBody()[i], femaleSkin(i))) {
+            if (undersuitOutsideMm(suit(), Gender::k_female, i, p[0], p[1], p[2]) > 0.0) continue;
+            ++inside;
+            ASSERT_LE(female(i, p), 0.0) << p[0] << " " << p[1] << " " << p[2];
+        }
+        EXPECT_GT(inside, 0);
+    }
+}
+
+TEST_P(GenderedCoreSkinTest, EveryFemaleMeshIsNonEmptyClosedAndUndersuitToned) {
+    for (std::size_t const i : femaleParts()) {
+        SCOPED_TRACE(i);
+        EntityMeshData const& mesh = femaleSkin(i);
+        ASSERT_FALSE(mesh.vertices.empty());
+        ASSERT_EQ(mesh.indices.size() % 3, 0U);
+        for (EntityVertex const& v : mesh.vertices) {
+            ASSERT_EQ(v.tone, static_cast<std::uint32_t>(MeshTone::k_undersuit));
+        }
+        using Key = std::tuple<long long, long long, long long>;
+        auto const key = [&](std::uint32_t k) {
+            auto const& p = mesh.vertices[k].position;
+            return Key{std::llround(p[0] * 1000.0), std::llround(p[1] * 1000.0),
+                       std::llround(p[2] * 1000.0)};
+        };
+        std::map<std::pair<Key, Key>, int> edges;
+        for (std::size_t t = 0; t + 2 < mesh.indices.size(); t += 3) {
+            for (std::size_t k = 0; k < 3; ++k) {
+                ++edges[{key(mesh.indices[t + k]), key(mesh.indices[t + ((k + 1) % 3)])}];
+            }
+        }
+        for (auto const& [edge, count] : edges) {
+            auto const reverse = edges.find({edge.second, edge.first});
+            ASSERT_TRUE(reverse != edges.end()) << "an open edge";
+            EXPECT_EQ(reverse->second, count);
+        }
+    }
+}
+
+TEST_P(GenderedCoreSkinTest, EveryFemaleMeshVertexLiesWithinOneCellOfTheFemaleSkin) {
+    for (std::size_t const i : femaleParts()) {
+        SCOPED_TRACE(i);
+        double const cell = coreSkinCellMm(suit(), Gender::k_female, i);
+        for (EntityVertex const& v : femaleSkin(i).vertices) {
+            ASSERT_LE(std::abs(female(i, bodyPoint(suit(), femaleBody()[i], v))), cell);
+        }
+    }
+}
+
+TEST_P(GenderedCoreSkinTest, TheFemaleMeshesKeepTheFemaleTriangleBudget) {
+    std::size_t triangles = 0;
+    for (std::size_t const i : femaleParts()) triangles += femaleSkin(i).indices.size() / 3;
+    EXPECT_LE(triangles, k_female_core_skin_suit_triangle_max);
 }
 
 }  // namespace

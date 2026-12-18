@@ -3520,4 +3520,30 @@ TEST(SceneGenderTest, TheFemaleDeepArmourScriptLineParses) {
     EXPECT_EQ(script.agents[0].suit, unbound::suit::SuitType::k_medium);
     EXPECT_EQ(script.suit_model, unbound::render::SuitModel::k_mesh);
 }
+
+// female_d_core_skin.sh's argument line for one suit and view (heavy, stowed back) parses with the
+// ego female on team 1.
+TEST(SceneGenderTest, TheFemaleCoreSkinScriptLineParses) {
+    std::vector<std::string_view> const args = {
+        "--out",          "/tmp/s/heavy_stowed_back_1280x720",
+        "--ego-team",     "1",
+        "--gender",       "female",
+        "--suit",         "heavy",
+        "--suit-model",   "mesh",
+        "--weapons",      "sword,shotgun,chaingun_s,disc_launcher_m,mortar,none",
+        "--camera",       "free",
+        "--camera-frame", "body",
+        "--camera-at",    "0,-2500,1100",
+        "--look-at",      "0,10,1100",
+        "--at",           "300",
+        "--size",         "1280x720"};
+    auto const result = parseSceneArgs(args);
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result)) << std::get<std::string>(result);
+    SceneScript const& script = std::get<SceneScript>(result);
+    ASSERT_FALSE(script.agents.empty());
+    EXPECT_EQ(script.agents[0].gender, Gender::k_female);
+    EXPECT_EQ(script.agents[0].team, 1);
+    EXPECT_EQ(script.agents[0].suit, unbound::suit::SuitType::k_heavy);
+    EXPECT_EQ(script.suit_model, unbound::render::SuitModel::k_mesh);
+}
 }  // namespace

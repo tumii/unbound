@@ -20,6 +20,7 @@
 #include "src/unbound/animation/thruster_firing.hpp"
 #include "src/unbound/animation/thruster_housing.hpp"
 #include "src/unbound/animation/thruster_layout_check.hpp"
+#include "src/unbound/render/core_muscle.hpp"
 #include "src/unbound/render/entity_vertex.hpp"
 #include "src/unbound/render/faction_style.hpp"
 #include "src/unbound/render/female_form.hpp"
@@ -43,7 +44,8 @@
 #include "unbound/modelling/suit/thruster_mount.hpp"
 
 // buildSuitMeshes' gender overload against suit_mesh.hpp: the male result equals the 3-argument
-// one, the female grown (CORE) result swaps only the anatomy bases, the female faceted (MERC)
+// one, the female grown (CORE) result is the female skin with the heavy's two breast domes, the
+// female faceted (MERC)
 // armour covers the bust and keeps the male clause's envelope and clearances on the female
 // solids, and the pack switch empties only the backpack.
 namespace unbound::render3d {
@@ -178,6 +180,107 @@ TEST_P(FemaleGrownTest, TheAnatomyBasesAreTheFemaleSkinWithNoArmourAndShellsWher
     }
 }
 
+std::size_t chestOf(suit::SuitType suit) {
+    std::span<BodyPart const> const body = genderCoreBody(suit, Gender::k_female);
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        if (body[i].kind == BodyPartKind::k_chest) return i;
+    }
+    ADD_FAILURE() << "no chest";
+    return 0;
+}
+
+EntityMeshData const& coreShell(suit::SuitType suit, Gender gender) {
+    return cached(suit, gender, render::Faction::k_core)[chestOf(suit)].shell;
+}
+
+TEST(FemaleGrownHeavyChestTest, TheShellIsTwiceTheMalesChestDome) {
+    EntityMeshData const& male = coreShell(suit::SuitType::k_heavy, Gender::k_male);
+    ASSERT_FALSE(male.vertices.empty());
+    EXPECT_EQ(coreShell(suit::SuitType::k_heavy, Gender::k_female).vertices.size(),
+              2 * male.vertices.size());
+}
+
+TEST(FemaleGrownHeavyChestTest, TheSecondDomeMirrorsTheFirstVertexByVertex) {
+    EntityMeshData const& shell = coreShell(suit::SuitType::k_heavy, Gender::k_female);
+    ASSERT_EQ(shell.vertices.size() % 2, 0U);
+    std::size_t const n = shell.vertices.size() / 2;
+    for (std::size_t v = 0; v < n; ++v) {
+        EntityVertex const& r = shell.vertices[v];
+        EntityVertex const& l = shell.vertices[n + v];
+        ASSERT_EQ(l.position[0], -r.position[0]) << v;
+        ASSERT_EQ(l.position[1], r.position[1]) << v;
+        ASSERT_EQ(l.position[2], r.position[2]) << v;
+        ASSERT_EQ(l.normal[0], -r.normal[0]) << v;
+        ASSERT_EQ(l.tone, r.tone) << v;
+    }
+}
+
+// Each triangle lies wholly in one dome: the two domes are apart.
+TEST(FemaleGrownHeavyChestTest, NoTriangleJoinsTheTwoDomes) {
+    EntityMeshData const& shell = coreShell(suit::SuitType::k_heavy, Gender::k_female);
+    std::size_t const n = shell.vertices.size() / 2;
+    for (std::size_t t = 0; t + 2 < shell.indices.size(); t += 3) {
+        bool const right = shell.indices[t] < n;
+        ASSERT_EQ(shell.indices[t + 1] < n, right) << t;
+        ASSERT_EQ(shell.indices[t + 2] < n, right) << t;
+    }
+}
+
+TEST(FemaleGrownHeavyChestTest, EveryRightDomeVertexLiesRightOfTheMidline) {
+    EntityMeshData const& shell = coreShell(suit::SuitType::k_heavy, Gender::k_female);
+    std::size_t const n = shell.vertices.size() / 2;
+    ASSERT_GT(n, 0U);
+    for (std::size_t v = 0; v < n; ++v) ASSERT_GT(shell.vertices[v].position[0], 0.0F) << v;
+}
+
+TEST(FemaleGrownHeavyChestTest, TheForwardRayFromEachBreastsApexCrossesTheShell) {
+    suit::SuitType const suit = suit::SuitType::k_heavy;
+    EntityMeshData const& shell = coreShell(suit, Gender::k_female);
+    V3 const joint = rfu(jointOf(suit, genderCoreBody(suit, Gender::k_female)[chestOf(suit)]));
+    EggForm const b = bustForm(suit);
+    for (double const sign : {1.0, -1.0}) {
+        SCOPED_TRACE(sign);
+        // Bone frame (x, y, z) = (right, up, forward) less the joint.
+        double const ax = (sign * b.center[0]) - joint[0];
+        double const ay = b.center[2] - joint[2];
+        double const az = b.center[1] + b.radii[1] - joint[1];
+        bool crossed = false;
+        for (std::size_t t = 0; t + 2 < shell.indices.size() && !crossed; t += 3) {
+            std::array<V3, 3> p{};
+            for (std::size_t k = 0; k < 3; ++k) {
+                auto const& q = shell.vertices[shell.indices[t + k]].position;
+                p[k] = {q[0], q[1], q[2]};
+            }
+            double const d = ((p[1][1] - p[2][1]) * (p[0][0] - p[2][0])) +
+                             ((p[2][0] - p[1][0]) * (p[0][1] - p[2][1]));
+            if (d == 0.0) continue;
+            double const l0 =
+                (((p[1][1] - p[2][1]) * (ax - p[2][0])) + ((p[2][0] - p[1][0]) * (ay - p[2][1]))) /
+                d;
+            double const l1 =
+                (((p[2][1] - p[0][1]) * (ax - p[2][0])) + ((p[0][0] - p[2][0]) * (ay - p[2][1]))) /
+                d;
+            double const l2 = 1.0 - l0 - l1;
+            if (l0 < 0.0 || l1 < 0.0 || l2 < 0.0) continue;
+            crossed = (l0 * p[0][2]) + (l1 * p[1][2]) + (l2 * p[2][2]) >= az;
+        }
+        EXPECT_TRUE(crossed);
+    }
+}
+
+TEST(FemaleGrownBudgetTest, TheBasesKeepTheFemaleSkinsTriangleBudget) {
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        Layers const& layers = cached(suit, Gender::k_female, render::Faction::k_core);
+        std::span<BodyPart const> const body = genderCoreBody(suit, Gender::k_female);
+        std::size_t triangles = 0;
+        for (std::size_t i = 0; i < k_body_part_max; ++i) {
+            if (hasAnatomy(body[i].kind)) triangles += layers[i].base.indices.size() / 3;
+        }
+        EXPECT_LE(triangles, k_female_core_skin_suit_triangle_max);
+    }
+}
+
 // --- pack switch ---
 
 class PackBuildTest : public ::testing::TestWithParam<std::tuple<suit::SuitType, Gender>> {};
@@ -186,10 +289,9 @@ INSTANTIATE_TEST_SUITE_P(EverySuitBothGenders, PackBuildTest,
                          ::testing::Combine(::testing::ValuesIn(k_suits),
                                             ::testing::Values(Gender::k_male, Gender::k_female)));
 
-TEST_P(PackBuildTest, SkippingEmptiesEveryBackpackAndLeavesEveryOtherPartEqual) {
-    auto const [suit, gender] = GetParam();
-    Layers const& built = cached(suit, gender, render::Faction::k_merc);
-    Layers const& skipped = cached(suit, gender, render::Faction::k_merc, SuitPackBuild::k_skipped);
+void expectPackSkipped(suit::SuitType suit, Gender gender, render::Faction faction) {
+    Layers const& built = cached(suit, gender, faction);
+    Layers const& skipped = cached(suit, gender, faction, SuitPackBuild::k_skipped);
     std::span<BodyPart const> const body = genderCoreBody(suit, gender);
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         SCOPED_TRACE(i);
@@ -204,6 +306,16 @@ TEST_P(PackBuildTest, SkippingEmptiesEveryBackpackAndLeavesEveryOtherPartEqual) 
             expectSameMesh(skipped[i].shell, built[i].shell);
         }
     }
+}
+
+TEST_P(PackBuildTest, SkippingEmptiesEveryBackpackAndLeavesEveryOtherPartEqual) {
+    auto const [suit, gender] = GetParam();
+    expectPackSkipped(suit, gender, render::Faction::k_merc);
+}
+
+TEST_P(PackBuildTest, WithTheGrownStyleSkippingEmptiesEveryBackpackAndLeavesEveryOtherPartEqual) {
+    auto const [suit, gender] = GetParam();
+    expectPackSkipped(suit, gender, render::Faction::k_core);
 }
 
 // --- female, faceted ---
