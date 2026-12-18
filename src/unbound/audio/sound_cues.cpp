@@ -301,13 +301,27 @@ SynthRecipe fireRecipe(WeaponType w) {
             return bigTom(k_note_a2 / k_fourth);
         case WeaponType::k_boom_blaster:
             return deepBass(k_note_a2 / (2.0 * k_fourth));
-        case WeaponType::k_railgun:
-            return SynthRecipe{{filtered(tone(Waveform::k_saw, 1600.0, 1600.0, 0.0, 120.0, 0.4),
-                                         FilterKind::k_bandpass, 1600.0, 2.0),
-                                noise(FilterKind::k_highpass, 4000.0, 4000.0, 0.0, 20.0, 0.6),
-                                tone(Waveform::k_sine, 3200.0, 800.0, 120.0, 120.0, 0.7, 1.0)},
-                               0.3,
-                               1600.0};
+        case WeaponType::k_railgun: {
+            double const note = k_note_a4 * std::pow(2.0, 7.0 / 12.0);
+            SynthLayer violin = tone(Waveform::k_saw, note, note, 0.0, 400.0, 1.0, 5.0);
+            violin.hold_ms = 150.0;
+            violin.vibrato_hz = 6.0;
+            violin.vibrato_cents = 30.0;
+            violin.filter = FilterKind::k_lowpass;
+            violin.filter_hz = 6000.0;
+            violin.filter_end_hz = 2500.0;
+            violin.filter_sweep_ms = 150.0;
+            violin.filter_q = 1.0;
+            SynthLayer detuned = violin;
+            detuned.start_hz = note * 0.997;
+            detuned.end_hz = note * 0.997;
+            detuned.gain = 0.6;
+            return SynthRecipe{
+                {violin, detuned,
+                 noise(FilterKind::k_highpass, 4000.0, 4000.0, 0.0, 20.0, 0.4, 0.707, 0.3)},
+                0.0936,
+                note};
+        }
         case WeaponType::k_grapple:
             return SynthRecipe{
                 {noise(FilterKind::k_bandpass, 1000.0, 3000.0, 60.0, 60.0, 1.0, 1.5)},

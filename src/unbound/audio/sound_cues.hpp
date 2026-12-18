@@ -50,6 +50,10 @@ inline constexpr double k_heavy_bullet_pitch = 0.7;
 ///     weapon::describe(w).cooldown. The chaingun family's first layer is a k_sine whose
 ///     end_hz < start_hz (a falling thump), and every chaingun's nominal_hz is below the
 ///     pistol's (local origin).
+///     The railgun's k_fire recipe (local origin) has nominal_hz = 440 x 2^(7/12) (E5); its
+///     first two layers are k_saw with nonzero vibrato_hz and vibrato_cents and start_hz ==
+///     end_hz, followed by a k_noise layer; its recipeDurationNs is below 1.3 s, the railgun
+///     beam's hold, so the beam hum carries the sustained part.
 ///   - k_explosion: blast families, each its gun's instrument an octave down with one shared
 ///     crack layer: the disc launcher (s, m, l), the grenade
 ///     launcher (s, m, l, thumper), the imploder (XS, s, m, l) and the mortar each have
