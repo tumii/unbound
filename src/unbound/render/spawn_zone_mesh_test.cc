@@ -21,6 +21,7 @@
 #include "src/unbound/world/spawn_surface.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/game/game_mode.hpp"
 #include "unbound/structure/structure_primitive.hpp"
 
 namespace unbound::render3d {
@@ -586,6 +587,49 @@ TEST(SpawnZoneMesh, EveryFillVertexOfEveryShippedMapSitsOnTheSpawnSurface) {
 }
 
 // Smoke: the skatepark, whose layer 0 is buried under every zone.
+TEST(SpawnZoneShown, ATeamViewerSeesItsOwnZones) { EXPECT_TRUE(spawnZoneShown(1, 1)); }
+
+TEST(SpawnZoneShown, ATeamViewerDoesNotSeeAnotherTeamsZones) { EXPECT_FALSE(spawnZoneShown(2, 1)); }
+
+TEST(SpawnZoneShown, ATeamViewerSeesUnboundZones) { EXPECT_TRUE(spawnZoneShown(0, 1)); }
+
+TEST(SpawnZoneShown, ViewerZeroSeesEveryOpenZone) {
+    EXPECT_TRUE(spawnZoneShown(0, 0));
+    EXPECT_TRUE(spawnZoneShown(1, 0));
+    EXPECT_TRUE(spawnZoneShown(2, 0));
+}
+
+TEST(SpawnZoneShown, AClosedZoneIsHiddenFromEveryPlayer) {
+    EXPECT_FALSE(spawnZoneShown(k_zone_closed, 0));
+    EXPECT_FALSE(spawnZoneShown(k_zone_closed, 1));
+}
+
+TEST(SpawnZoneShown, ASpectatorSeesEveryZoneClosedOnesIncluded) {
+    EXPECT_TRUE(spawnZoneShown(k_zone_closed, k_spectator_team));
+    EXPECT_TRUE(spawnZoneShown(2, k_spectator_team));
+    EXPECT_TRUE(spawnZoneShown(0, k_spectator_team));
+}
+
+TEST(SpawnZoneShown, FourTeamsEachViewerSeesOnlyItsOwnTeamsZones) {
+    EXPECT_FALSE(spawnZoneShown(4, 3));
+    EXPECT_TRUE(spawnZoneShown(3, 3));
+}
+
+TEST(SpawnZoneShown, EqualsZoneTeamServesForEveryNonSpectatorViewer) {
+    for (int viewer = 0; viewer < 255; ++viewer) {
+        for (int zone = 0; zone < 256; ++zone) {
+            auto const v = static_cast<std::uint8_t>(viewer);
+            auto const z = static_cast<std::uint8_t>(zone);
+            ASSERT_EQ(spawnZoneShown(z, v), zoneTeamServes(z, v)) << zone << " " << viewer;
+        }
+    }
+}
+
+TEST(SpawnZoneShown, IsUsableAtCompileTime) {
+    static_assert(spawnZoneShown(1, 1));
+    static_assert(!spawnZoneShown(2, 1));
+}
+
 TEST(SpawnZoneMeshSmoke, SkateparkFillsSitOnTheSpawnSurfaceNotOnBuriedLayerZero) {
     GameMap const map = loadMap("maps/ubd_skatepark.map.ubd");
     OverviewTerrain const overview =

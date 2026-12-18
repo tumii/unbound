@@ -8,6 +8,7 @@
 
 #include <cstdint>
 #include <cstdlib>
+#include <span>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -21,6 +22,7 @@
 #include "src/unbound/world/region.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
 #include "unbound/common/color.hpp"
+#include "unbound/game/game_mode.hpp"
 
 namespace unbound {
 namespace {
@@ -74,12 +76,13 @@ class SpawnZoneBirdsEyeTest : public ::testing::Test {
         if (m_surface != nullptr) SDL_DestroySurface(m_surface);
     }
 
-    void drawZones(std::uint8_t viewer_team, bool own_dimmed = false) {
+    void drawZones(std::uint8_t viewer_team, bool own_dimmed = false,
+                   std::span<std::uint8_t const> effective_teams = {}) {
         GameMap const map = oneZoneMap();
         std::vector<render3d::SpawnZoneFill> const fills = render3d::buildSpawnZoneFills(map);
         ASSERT_EQ(fills.size(), 1u);
         drawSpawnZonesBirdsEye(m_renderer, wholeSurfaceView(map), fills, m_palette, viewer_team,
-                               /*effective_teams=*/{}, own_dimmed);
+                               effective_teams, own_dimmed);
         ASSERT_TRUE(SDL_FlushRenderer(m_renderer)) << SDL_GetError();
     }
 
@@ -99,8 +102,14 @@ class SpawnZoneBirdsEyeTest : public ::testing::Test {
         EXPECT_LE(std::abs(p.b - static_cast<int>(k_grey * tint.b + 0.5f)), k_tolerance) << p.b;
     }
 
-    SDL_FColor effectOfZoneTeam() const {
-        ColorF32 const c = toFloat(paletteTeam(m_palette, k_zone_team).effect);
+    void expectUntouched(Pixel p) const {
+        EXPECT_EQ(p.r, k_grey);
+        EXPECT_EQ(p.g, k_grey);
+        EXPECT_EQ(p.b, k_grey);
+    }
+
+    SDL_FColor effectOfZoneTeam(std::uint8_t team = k_zone_team) const {
+        ColorF32 const c = toFloat(paletteTeam(m_palette, team).effect);
         return SDL_FColor{c.r, c.g, c.b, c.a};
     }
 
@@ -115,10 +124,47 @@ TEST_F(SpawnZoneBirdsEyeTest, AServingZoneMultipliesTheOverviewByItsTint) {
                     spawnZoneTint(effectOfZoneTeam(), /*serves_viewer=*/true));
 }
 
-TEST_F(SpawnZoneBirdsEyeTest, AForeignZoneMultipliesTheOverviewByItsWeakerTint) {
+TEST_F(SpawnZoneBirdsEyeTest, AnOwnZoneDimmedLikeTheRestMultipliesTheOverviewByItsWeakerTint) {
     drawZones(/*viewer_team=*/k_zone_team, /*own_dimmed=*/true);
     expectGreyTimes(pixelAt(k_size_px / 2, k_size_px / 2),
                     spawnZoneTint(effectOfZoneTeam(), /*serves_viewer=*/false));
+}
+
+TEST_F(SpawnZoneBirdsEyeTest, AnotherTeamsZoneIsNotDrawnForATeamViewer) {
+    drawZones(/*viewer_team=*/k_other_team);
+    expectUntouched(pixelAt(k_size_px / 2, k_size_px / 2));
+}
+
+TEST_F(SpawnZoneBirdsEyeTest, AnotherTeamsZoneStaysHiddenWhenOwnZonesAreDimmed) {
+    drawZones(/*viewer_team=*/k_other_team, /*own_dimmed=*/true);
+    expectUntouched(pixelAt(k_size_px / 2, k_size_px / 2));
+}
+
+TEST_F(SpawnZoneBirdsEyeTest, ALiveOwnerOverrideDecidesWhoSeesTheZone) {
+    std::uint8_t const live[] = {k_other_team};
+    drawZones(/*viewer_team=*/k_zone_team, /*own_dimmed=*/false, live);
+    expectUntouched(pixelAt(k_size_px / 2, k_size_px / 2));
+}
+
+TEST_F(SpawnZoneBirdsEyeTest, AClosedZoneIsNotDrawnForAnyPlayer) {
+    std::uint8_t const live[] = {k_zone_closed};
+    for (std::uint8_t const viewer : {std::uint8_t{0}, k_zone_team, k_other_team}) {
+        drawZones(viewer, /*own_dimmed=*/false, live);
+        expectUntouched(pixelAt(k_size_px / 2, k_size_px / 2));
+    }
+}
+
+TEST_F(SpawnZoneBirdsEyeTest, ASpectatorSeesAnotherTeamsZoneAsNotServingThem) {
+    drawZones(/*viewer_team=*/k_spectator_team);
+    expectGreyTimes(pixelAt(k_size_px / 2, k_size_px / 2),
+                    spawnZoneTint(effectOfZoneTeam(), /*serves_viewer=*/false));
+}
+
+TEST_F(SpawnZoneBirdsEyeTest, ASpectatorSeesAClosedZone) {
+    std::uint8_t const live[] = {k_zone_closed};
+    drawZones(/*viewer_team=*/k_spectator_team, /*own_dimmed=*/false, live);
+    expectGreyTimes(pixelAt(k_size_px / 2, k_size_px / 2),
+                    spawnZoneTint(effectOfZoneTeam(k_zone_closed), /*serves_viewer=*/false));
 }
 
 TEST_F(SpawnZoneBirdsEyeTest, GroundWellOutsideTheZoneIsUntouched) {
