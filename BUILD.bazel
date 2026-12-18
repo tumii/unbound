@@ -34,6 +34,7 @@ test_suite(
         "//src/unbound/physics:collision_performance_test",
         "//src/unbound/render:cutaway_smoke_test",
         "//src/unbound/render:feature_mesh_smoke_test",
+        "//src/unbound/render:female_merc_armour_test",
         "//src/unbound/render:mount_mesh_test",
         "//src/unbound/render:pack_ridge_test",
         "//src/unbound/render:suit_mesh_quality_test",

@@ -4,6 +4,7 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <span>
 #include <vector>
@@ -934,6 +935,7 @@ void bakeSkinRingFrom(EntityMeshData& mesh, MeshAxis along, std::span<EntityVert
 ///     `t + k_shell_gap + 2 k_chest_shell_layer` above the chest plate's.
 /// \pre `suit` valid; every field of `style` a declared enumerator; `quality` a declared
 ///   enumerator.
+/// \detail Equals `buildSuitMeshes(suit, Gender::k_male, style, quality)`.
 /// \todo ISSUE 26-10-24-00 Torso chevron lips and wing ends read poorly from above and far
 /// \todo ISSUE 26-10-24-01 Torso armour contract and tests loose off the shipped layouts
 /// \todo ISSUE 26-10-24-04 Arm armour: medium cap reads as a decal, shoulder armour in firable
@@ -944,6 +946,104 @@ void bakeSkinRingFrom(EntityMeshData& mesh, MeshAxis along, std::span<EntityVert
 [[nodiscard]] std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(
     suit::SuitType suit, render::SuitMeshStyle const& style,
     render::MeshQuality quality = render::MeshQuality::k_high);
+
+/// \brief Whether `buildSuitMeshes` builds the `k_backpack` part (the pack ridge or spine ridge,
+///   its chevrons and the arm sockets or pads), the costly part that depends on neither gender.
+enum class SuitPackBuild : std::uint8_t {
+    k_built,    ///< every part, as the contract states
+    k_skipped,  ///< every `k_backpack` part's base, armour and shell empty, every other part equal
+};
+
+/// \brief The vertices of the female MERC chest plate (the gem): the first vertices of the chest's
+///   armour in `buildSuitMeshes(suit, Gender::k_female, ...)` with `k_faceted_plates`; the heavy's
+///   chest shell and its standoffs follow them.
+inline constexpr std::size_t k_merc_female_chest_plate_vertices = 324;
+
+/// \brief `suit`'s meshes on the body of `gender` in mesh style `style` at `quality`, in part order
+///   of `genderCoreBody(suit, gender)` (the male part order). With `pack == k_skipped` every
+///   `k_backpack` part is empty (base, armour, shell) and every other part equals the
+///   `k_built` result's; with `k_built` the `k_backpack` parts are equal for both genders.
+///   - `Gender::k_male`: exactly `buildSuitMeshes(suit, style, quality)`: every part's base, armour
+///     and shell, every vertex field and index.
+///   - `Gender::k_female`, `style.armour != k_faceted_plates`: every part's armour and shell are
+///     the male's, exactly; the base of every part with `hasAnatomy(kind)` is
+///     `anatomyBaseMeshes(suit, Gender::k_female, style)[i]`, every other part's base the male's
+///     (grown: the whole result equals the male one).
+///   - `Gender::k_female`, `k_faceted_plates`: the faceted clause of `buildSuitMeshes(suit, style,
+///     quality)` on `genderCoreBody(suit, k_female)` and `genderBody(suit, k_female)` in place of
+///     `suitCoreBody(suit)` and `suitBody(suit)` (every "drawn" and "core" part there is the
+///     female one, the reach still `mercArmourReachMm(suit, kind)`), except:
+///     - the base of every anatomy part is `anatomyBaseMeshes(suit, Gender::k_female, style)[i]`;
+///     - armour is non-empty on exactly the parts where the male's is;
+///     - the forearm tube is the male one (`forearmHull` is gender-independent);
+///     - the pelvis plate casts onto the female core pelvis and `femaleSeatOutsideMm(suit, ·)`;
+///     - the chest plate (in place of the 5-column chest clause) is a closed faceted solid, the
+///       gem, the first `k_merc_female_chest_plate_vertices` vertices of the chest's armour. In
+///       the chest's bone frame, `c` the chest part's `a` minus the joint, `hx(y)` its half width
+///       at height `y` relative to `c`, `hy`, `ρ` its half height and rounding, `B =
+///       bustForm(suit)` with semi-axes `rx`, `ry`, `ru` (right, forward, up) and `rd` (down),
+///       `x_b = B.center[0] - joint.right - c.x`, `y_r = B.center[2] - joint.up - c.y`, `S` the
+///       surface `smin(bodyPartOutsideMm(core chest, ·), eggFormOutsideMm(B, ·),
+///       bustBlendMm(suit)) = 0`:
+///       - extent: its right half is a grid of 5 rows x 4 columns. Rows `y ∈ {top, y_u, y_r, y_l,
+///         floor}`: `top = hy - ρ / 4`, `y_u = min(y_r + 0.75 ru, (top + y_r) / 2)`, `y_l = y_r -
+///         0.55 rd`, `floor = max(y_r - rd - bustBlendMm(suit) / 4, -hy + ρ / 5)`, so the lowest
+///         row lies at or below the bust's lowest point `y_r - rd` on every suit. Columns `x ∈ {0,
+///         x_b, x_b + 0.6 (e - x_b), e}` with `e = 0.9 hx(y)` on the rows `top` and `y_u`, `e = x_b
+///         + 0.5 rx` on `floor`, and `e` the bust's flank on `y_r` and `y_l`;
+///       - vertices: each stands on `S` and is lifted by `L + t`, `L >= k_plate_seat_gap` one
+///         shared lift. A vertex of the columns `0`, `x_b`, the third and of `e` on `top`, `y_u`
+///         and `floor` stands on the front cast at `(x, y)` (`c.z` on a miss) and is lifted
+///         along `+z`. A flank vertex (`e` on `y_r`, `y_l`) stands on the cast from the right
+///         toward `-x` at height `y` and depth `B.center[1] - joint.forward + 0.3 ry w` (`w` 1 on
+///         `y_r`, `sqrt(1 - 0.55²)` on `y_l`) and is lifted along the surface normal there, so
+///         the gem reaches round the bust's widest point; a flank cast that misses falls back
+///         to the point `(c.x + x_b + rx w, y)` at that depth, lifted along `+x`. `L` is the
+///         smallest lift, by bisection up to 80 mm, with which every facet lies at least
+///         `k_plate_seat_gap + t` outside `S` at its barycentric samples in steps of 1/6: a plate
+///         of thickness `t` under the outer face clears the body by the seat gap. When no lift
+///         up to 80 mm clears, `L` is 80 mm and the clearance is not promised;
+///       - facets: flat triangles, two per grid cell, each cell split along the diagonal that
+///         runs toward the apex vertex `(x_b, y_r)`: eight facets meet at each apex, the valley
+///         is the one crease along `x = 0`. The left half is the right half mirrored, vertices
+///         and diagonals alike, so the plate is mirror-symmetric across `x = c.x` (every vertex
+///         has its mirror image within 0.01 mm);
+///       - behind its rim the gem is closed by walls back to the plane `z = c.z`, each rim
+///         point's wall ending at `|x - c.x| = min(|x - c.x|, 0.9 hx(y))`, and a back face on
+///         that plane; no lid, no inner face. The wall behind a rim edge is two triangles, and
+///         the left half's split is the mirror image of the right half's, so the walls and the
+///         back face are mirror-symmetric across `x = c.x` triangle by triangle, like the
+///         facets;
+///       - apex: the vertex at `(±x_b, y_r)` lies at least `k_plate_seat_gap + t` in front of the
+///         breast's apex depth `B.center[1] - joint.forward + ry`;
+///       - valley: at row `y_r` the plate's vertex at `x = 0` lies at least 10 mm behind its
+///         vertices at `x = ±x_b`;
+///       - no front vertex of the chest base (`z > c.z`) lies in front of the gem;
+///     - the heavy's chest shell follows the gem in the chest's armour: one closed slab `T = 2
+///       k_chest_shell_layer` thick, one band across both breasts that bridges the valley, then
+///       two `k_primary` standoff boxes from the gem's apexes to the slab. With `x_s = x_b + 0.6
+///       rx`, `a = 0.5 ru`, `dx = x - c.x`, `dy = y - c.y - y_r`: its base (inner face) spans
+///       `|dx| <= x_s`, `|dy| <= a`; its outer face spans `|dx| <= x_s - T`, `|dy| <= a - T`, so
+///       a chamfer `T` wide joins them on all four sides. The outer face lies at depth `Z - 0.25
+///       |dy| - 0.3 max(|dx| - x_b, 0)`, flat between the apexes, and the base `T` behind the
+///       same rule; `Z` is the lowest that keeps the base `t + k_shell_gap` in front of the gem
+///       on a 33 x 33 lattice over the base and at both apexes. So at row `y_r` the shell is as
+///       far forward at `x = 0` as over the breasts: the valley clause holds for the plate, not
+///       for the heavy's armour as a whole. Mirror-symmetric across `x = c.x` like the plate.
+///       Every face keeps its own flat normal (`buildFacetedSolid`): the chamfers are lit as
+///       themselves, not as the outer face, unlike the male chest shell's side faces;
+///     - envelope: the male clause on the female solids, with the chest's solid the core chest
+///       smoothly joined with both breasts (`smin` by `bustBlendMm(suit)`), the pelvis' the male
+///       pelvis solid with `femaleSeatJoinOutsideMm` in place of the seat form, and the pelvis
+///       reach `mercArmourReachMm(suit, k_pelvis) + 3 mm` (measured +2.73 mm on the heavy);
+///     - clearance: the male clause, unchanged.
+///   Deterministic.
+/// \pre `suit` valid; `gender` declared; every field of `style` a declared enumerator; `quality` a
+///   declared enumerator; `pack` a declared enumerator.
+[[nodiscard]] std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(
+    suit::SuitType suit, Gender gender, render::SuitMeshStyle const& style,
+    render::MeshQuality quality = render::MeshQuality::k_high,
+    SuitPackBuild pack = SuitPackBuild::k_built);
 
 /// \brief The base layer of every anatomy part of `suit`'s body of `gender` in mesh style `style`,
 ///   in part order; entry `i` is empty unless `hasAnatomy(suitCoreBody(suit)[i].kind)`. Not grown

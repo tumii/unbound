@@ -1194,6 +1194,8 @@ render:female_form -> render:seat_form
 render:anatomy_mesh -> render:female_form
 render:core_muscle -> render:seat_form
 render:suit_mesh -> render:seat_form
+# The female faceted plates are cast onto the breasts and the female seat.
+render:suit_mesh -> render:female_form
 render:thruster_root -> render:seat_form
 # The neck form (the fillets beside the neck): a leaf under the suit tables and the look rig,
 # whose head range bounds the helmet's sweep that cuts it. The yoke base meshes unite it.
