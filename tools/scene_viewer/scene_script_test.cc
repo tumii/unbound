@@ -3470,4 +3470,31 @@ TEST(SceneGenderTest, TheFemaleBodiesScriptLineParses) {
     EXPECT_FALSE(script.mesh_armor);
 }
 
+// female_b_merc_armour.sh's argument line for one suit and view (heavy, front) parses with the ego
+// female on team 0, the mesh model and the free body-frame camera.
+TEST(SceneGenderTest, TheFemaleMercArmourScriptLineParses) {
+    std::vector<std::string_view> const args = {"--out",          "/tmp/s/heavy_front_1280x720",
+                                                "--ego-team",     "0",
+                                                "--gender",       "female",
+                                                "--suit",         "heavy",
+                                                "--suit-model",   "mesh",
+                                                "--weapons",      "sword,none,none,none,none,none",
+                                                "--camera",       "free",
+                                                "--camera-frame", "body",
+                                                "--camera-at",    "0,2500,1100",
+                                                "--look-at",      "0,10,1100",
+                                                "--at",           "100",
+                                                "--size",         "1280x720"};
+    auto const result = parseSceneArgs(args);
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result)) << std::get<std::string>(result);
+    SceneScript const& script = std::get<SceneScript>(result);
+    ASSERT_FALSE(script.agents.empty());
+    EXPECT_EQ(script.agents[0].gender, Gender::k_female);
+    EXPECT_EQ(script.agents[0].team, 0);
+    EXPECT_EQ(script.agents[0].suit, unbound::suit::SuitType::k_heavy);
+    EXPECT_EQ(script.suit_model, unbound::render::SuitModel::k_mesh);
+    EXPECT_EQ(script.camera, SceneCamera::k_free);
+    EXPECT_EQ(script.camera_frame, SceneCameraFrame::k_body);
+    EXPECT_TRUE(script.camera_at.has_value());
+}
 }  // namespace

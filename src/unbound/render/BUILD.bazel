@@ -2927,6 +2927,44 @@ cc_test(
     ],
 )
 
+# buildSuitMeshes' gender overload: male equality, the female bases and MERC armour, the pack switch.
+cc_test(
+    name = "female_merc_armour_test",
+    timeout = "long",
+    shard_count = 4,
+    srcs = ["female_merc_armour_test.cc"],
+    tags = [
+        "manual",
+        "smoke",
+    ],
+    deps = [
+        ":entity_vertex",
+        ":faction_style",
+        ":female_form",
+        ":merc_armour_mesh",
+        ":mesh_quality",
+        ":plate_mesh",
+        ":suit_mesh",
+        "//src/unbound/animation:arm_layout",
+        "//src/unbound/animation:thruster_exhaust",
+        "//src/unbound/animation:thruster_firing",
+        "//src/unbound/animation:thruster_housing",
+        "//src/unbound/animation:thruster_layout_check",
+        "//unbound/common:gender",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/modelling:anatomy",
+        "//unbound/modelling:body_solid",
+        "//unbound/modelling:female_body",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:thruster_layout",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The round parts' segment counts at both mesh qualities, and a smoke over every suit and faction.
 cc_test(
     name = "round_parts_quality_test",
