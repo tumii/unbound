@@ -1097,3 +1097,107 @@ TEST(SoundMixerOwnLoopTest, RemoteJetClosingFastIsDopplerShifted) {
 
 }  // namespace
 }  // namespace unbound
+
+namespace unbound {
+namespace {
+
+// ---- Beam hum: gain by distance to the beam, placement at its nearest point ----------
+
+constexpr std::uint64_t k_beam_listener = 21;
+constexpr std::uint64_t k_beam_shooter = 22;
+
+// A 20 m beam along x, centred over the listener at the origin, `off_y` mm to the side
+// (yaw 0: +y is the listener's left, -y the right).
+LoopSource beamAt(double off_y, double level = 1.0, std::uint64_t id = 100,
+                  std::uint64_t owner = k_beam_shooter) {
+    return LoopSource{.source_id = id,
+                      .kind = LoopKind::k_beam_hum,
+                      .weapon = WeaponType::k_railgun,
+                      .owner = owner,
+                      .position = {-10'000.0, off_y, 0.0},
+                      .path_end = {10'000.0, off_y, 0.0},
+                      .level = level};
+}
+
+// 300 ms of `loops` on a fresh mixer heard by the listener at the origin.
+std::vector<float> renderBeams(std::vector<LoopSource> loops) {
+    SoundMixer mixer(k_rate);
+    mixer.setListener(ListenerPose{.agent_id = k_beam_listener});
+    mixer.setScene(sceneOf(std::move(loops), k_t0));
+    return mixer.renderChunk(k_t0, 300 * k_ms);
+}
+
+// RMS of channel `channel` (0 left, 1 right, 2 both) over the last 100 ms of `out`.
+double tailRms(std::vector<float> const& out, int channel = 2) {
+    std::size_t const frames = out.size() / 2;
+    std::size_t const from = frames - 100 * k_ms;
+    double sum = 0.0;
+    std::size_t n = 0;
+    for (std::size_t i = from; i < frames; ++i) {
+        for (int c = 0; c < 2; ++c) {
+            if (channel != 2 && channel != c) continue;
+            double const s = out[2 * i + static_cast<std::size_t>(c)];
+            sum += s * s;
+            ++n;
+        }
+    }
+    return std::sqrt(sum / static_cast<double>(n));
+}
+
+TEST(SoundMixerBeamHumTest, AudibleNearTheBeamSilentFarFromIt) {
+    EXPECT_GT(tailRms(renderBeams({beamAt(3'000.0)})), 0.0);
+    EXPECT_TRUE(allZero(renderBeams({beamAt(20'000.0)})));
+}
+
+TEST(SoundMixerBeamHumTest, FartherFromTheBeamIsQuieter) {
+    double const near = tailRms(renderBeams({beamAt(3'000.0)}));
+    double const far = tailRms(renderBeams({beamAt(10'000.0)}));
+    EXPECT_GT(far, 0.0);
+    EXPECT_LT(far, near);
+}
+
+TEST(SoundMixerBeamHumTest, LevelZeroIsSilent) {
+    EXPECT_TRUE(allZero(renderBeams({beamAt(3'000.0, 0.0)})));
+}
+
+TEST(SoundMixerBeamHumTest, HalfLevelIsQuieterThanFullLevel) {
+    double const full = tailRms(renderBeams({beamAt(3'000.0, 1.0)}));
+    double const half = tailRms(renderBeams({beamAt(3'000.0, 0.5)}));
+    EXPECT_GT(half, 0.0);
+    EXPECT_LT(half, full);
+}
+
+TEST(SoundMixerBeamHumTest, ABeamOwnedByTheListenerIsNotItsOwnLoop) {
+    EXPECT_TRUE(allZero(renderBeams({beamAt(20'000.0, 1.0, 100, k_beam_listener)})));
+}
+
+TEST(SoundMixerBeamHumTest, ABeamOnTheListenersRightIsLouderOnTheRight) {
+    std::vector<float> const out = renderBeams({beamAt(-3'000.0)});
+    EXPECT_GT(tailRms(out, 1), tailRms(out, 0));
+}
+
+TEST(SoundMixerBeamHumTest, AtMostTheCapOfFourEqualBeamsSound) {
+    SoundMixer mixer(k_rate);
+    mixer.setListener(ListenerPose{.agent_id = k_beam_listener});
+    std::vector<LoopSource> beams;
+    for (std::uint64_t id = 1; id <= 4; ++id) beams.push_back(beamAt(3'000.0, 1.0, id, 30 + id));
+    mixer.setScene(sceneOf(beams, k_t0));
+    EXPECT_LE(countKind(mixer, LoopKind::k_beam_hum), 3u);
+    EXPECT_GT(countKind(mixer, LoopKind::k_beam_hum), 0u);
+}
+
+// The end-to-end walk: one beam hum, the listener stepping away from 2 m to 20 m off it.
+TEST(SoundMixerBeamHumTest, WalkingAwayFromTheBeamNeverGetsLouderAndEndsSilent) {
+    double previous = 1e9;
+    for (double off = 2'000.0; off <= 20'000.0; off += 2'000.0) {
+        std::vector<float> const out = renderBeams({beamAt(off)});
+        double const rms = tailRms(out);
+        // Inside the full-gain distance the level is equal up to float rounding.
+        EXPECT_LE(rms, previous * (1.0 + 1e-5)) << off;
+        previous = rms;
+    }
+    EXPECT_EQ(previous, 0.0);
+}
+
+}  // namespace
+}  // namespace unbound
