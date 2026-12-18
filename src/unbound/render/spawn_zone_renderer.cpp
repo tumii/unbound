@@ -366,6 +366,12 @@ void SpawnZoneRenderer::prepare(SDL_GPUCommandBuffer* cmd, float const mvp[16],
     SDL_UploadToGPUBuffer(copy, &source, &destination, /*cycle=*/true);
     SDL_EndGPUCopyPass(copy);
 
+    m_zone_shown.assign(m_zones.size(), false);
+    for (std::size_t zone = 0; zone < m_zones.size(); ++zone) {
+        std::uint8_t const zone_team =
+            teamOfFill(m_zones[zone].team_id, effective_teams, m_zones[zone].spawn_zone_index);
+        m_zone_shown[zone] = spawnZoneShown(zone_team, viewer_team);
+    }
     m_draw_veil = veil_alpha > 0.0f;
     m_prepared = true;
 }
@@ -407,6 +413,7 @@ void SpawnZoneRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pas
     SDL_BindGPUVertexBuffers(pass, 0, &vbind, 1);
     SDL_BindGPUIndexBuffer(pass, &ibind, SDL_GPU_INDEXELEMENTSIZE_32BIT);
     for (std::size_t zone = 0; zone < m_zones.size(); ++zone) {
+        if (!m_zone_shown[zone]) continue;
         push_record(1 + zone);
         SDL_DrawGPUIndexedPrimitives(pass, m_zones[zone].num_indices, 1, m_zones[zone].first_index,
                                      m_zones[zone].vertex_offset, 0);
@@ -415,7 +422,7 @@ void SpawnZoneRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pas
     bind_pipeline(m_outline_pipeline);
     SDL_BindGPUVertexBuffers(pass, 0, &vbind, 1);
     for (std::size_t zone = 0; zone < m_zones.size(); ++zone) {
-        if (m_zones[zone].outline_vertex_count < 2) continue;
+        if (!m_zone_shown[zone] || m_zones[zone].outline_vertex_count < 2) continue;
         push_record(1 + m_zones.size() + zone);
         SDL_DrawGPUPrimitives(pass, m_zones[zone].outline_vertex_count, 1,
                               m_zones[zone].outline_first_vertex, 0);
