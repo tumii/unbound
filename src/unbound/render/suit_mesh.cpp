@@ -1114,8 +1114,9 @@ EntityMeshData deepFemaleChestShell(CastFrame const& frame, TorsoBox const& box,
 }
 
 /// \brief The chest's DEEP armour on the female body of `suit` (core chest `part`, rest joint
-///   `joint`): `femaleBreastplate`, then `chestArmour`'s cascade and, with `layout.chest_shell`,
-///   its shell, every cast landing on the chest smoothly joined with both breasts.
+///   `joint`): `femaleBreastplate`, then `chestArmour`'s cascade as a `femaleChestCascade` and,
+///   with `layout.chest_shell`, `deepFemaleChestShell`, every cast landing on the chest smoothly
+///   joined with both breasts.
 EntityMeshData deepFemaleChestArmour(BodyPart const& part, FrameOffsetMm joint,
                                      ArmorLayout const& layout, suit::SuitType suit) {
     double const thickness = thicknessMm(layout);
