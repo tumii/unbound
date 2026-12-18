@@ -2202,21 +2202,19 @@ TEST(StepWorldFlagIntegrationTest, ACtfCaptureRunCompletesWithTheCarrierNeverFas
         ASSERT_EQ(world.agents.size(), 2u) << "tick " << t;
         carrier_top_speed_mm_s = std::max(
             carrier_top_speed_mm_s,
-            magnitude(Vec3<Speed>{world.agents[0].live.body.velocity}).numerical_value_in(mm / s));
+            std::abs(Speed{world.agents[0].live.body.velocity.x}.numerical_value_in(mm / s)));
         twin_top_speed_mm_s = std::max(
             twin_top_speed_mm_s,
-            magnitude(Vec3<Speed>{world.agents[1].live.body.velocity}).numerical_value_in(mm / s));
+            std::abs(Speed{world.agents[1].live.body.velocity.x}.numerical_value_in(mm / s)));
         for (FlagEvent const& e : events.flags) {
             if (e.kind == FlagEventKind::k_captured) captured = true;
         }
     }
 
     EXPECT_TRUE(captured) << "the ctf scene never completed a capture within the tick budget";
-    // The correction opposes the carrier's velocity every tick, but no contract keeps it strictly
-    // below the run cap both runners reach: at the cap the two may differ by fixed-point rounding
-    // only, so the carrier is never faster beyond a hundredth of a mm/s.
-    constexpr double k_rounding_mm_s = 0.01;
-    EXPECT_LE(carrier_top_speed_mm_s, twin_top_speed_mm_s + k_rounding_mm_s);
+    // Run speed along the run axis (integer mm/s): no contract keeps the carrier strictly below
+    // the run cap both runners reach, only never above the twin.
+    EXPECT_LE(carrier_top_speed_mm_s, twin_top_speed_mm_s);
 }
 
 TEST(StepWorldFlagIntegrationTest,

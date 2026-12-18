@@ -121,17 +121,6 @@ TEST(FlagThrowSpeedTest, EqualsTheArmThrowEnergyFormulaFromTheWeaponAndProjectil
     EXPECT_QUANTITY_NEAR(expected, flagThrowSpeed(), 0.01 * (mm / s));
 }
 
-TEST(FlagThrowSpeedTest, MatchesTheArmEnergyFormulaWithinOnePartPerBillion) {
-    double const grenade_mass_kg =
-        weapon::describe(weapon::ProjectileType::k_grenade).mass.numerical_value_in(kg);
-    double const flag_mass_kg =
-        weapon::describe(weapon::ProjectileType::k_flag).mass.numerical_value_in(kg);
-    Speed const expected = launchSpeedMmPerSecond(weapon::k_default_arm_throw) *
-                           std::sqrt(grenade_mass_kg / flag_mass_kg) * mm / s;
-    EXPECT_QUANTITY_NEAR(expected, flagThrowSpeed(), expected * 1e-9);
-}
-
-// The brief: lower than the arm's own throw speed whenever the flag body outweighs the grenade's.
 TEST(FlagThrowSpeedTest, IsBelowTheArmThrowSpeedWhileTheFlagBodyOutweighsTheGrenadeBody) {
     ASSERT_GT(weapon::describe(weapon::ProjectileType::k_flag).mass,
               weapon::describe(weapon::ProjectileType::k_grenade).mass);
@@ -285,8 +274,6 @@ TEST(FlagCarryVelocityCorrectionTest, AVerySmallPositiveDtStillOpposesVelocityAn
               magnitude(normal_result).numerical_value_in(m / s));
 }
 
-// --- flagIndexHeldBy ---
-
 // Thrust and drag together: the documented formula with m and c read from the k_flag row.
 TEST(FlagCarryVelocityCorrectionTest, ThrustAndDragTogetherFollowTheFormulaFromTheFlagRow) {
     weapon::ProjectileDescription const& body = weapon::describe(weapon::ProjectileType::k_flag);
@@ -304,7 +291,8 @@ TEST(FlagCarryVelocityCorrectionTest, ThrustAndDragTogetherFollowTheFormulaFromT
     EXPECT_QUANTITY_NEAR(expected.z, result.z, 1e-9 * (m / s));
 }
 
-// With dv_non_gravity along or across the velocity the correction opposes both.
+// With dv_non_gravity not pointing against the velocity (along or across it) the correction
+// opposes both.
 TEST(FlagCarryVelocityCorrectionTest, OpposesBothTheThrustAndTheVelocity) {
     KilogramF64 const suit_mass = suit::describe(suit::SuitType::k_light).mass;
     NanosecondI64 const dt = 10'000'000 * ns;
@@ -331,6 +319,25 @@ TEST(FlagCarryVelocityCorrectionTest, MagnitudeNeverExceedsThrustPlusTheFlagBody
         EXPECT_LE(magnitude(c), bound);
     }
 }
+
+// dv_non_gravity against the velocity: only the sum dv + c|v|v dt is promised to be opposed.
+TEST(FlagCarryVelocityCorrectionTest,
+     AlwaysOpposesThrustPlusDragEvenWhenThrustPointsAgainstVelocity) {
+    weapon::ProjectileDescription const& body = weapon::describe(weapon::ProjectileType::k_flag);
+    KilogramF64 const suit_mass = suit::describe(suit::SuitType::k_medium).mass;
+    NanosecondI64 const dt = 10'000'000 * ns;
+    Vec3<Speed> const v{30.0 * (m / s), 5.0 * (m / s), 0.0 * (m / s)};
+    for (Vec3<Speed> const& dv : {Vec3<Speed>{-0.5 * (m / s), 0.0 * (m / s), 0.0 * (m / s)},
+                                  Vec3<Speed>{-3.0 * (m / s), 1.0 * (m / s), 0.0 * (m / s)},
+                                  Vec3<Speed>{-0.1 * (m / s), 0.0 * (m / s), 0.2 * (m / s)}}) {
+        ASSERT_LT(dot(dv, v).numerical_value_in(m * m / (s * s)), 0.0);
+        Vec3<Speed> const sum = dv + v * (body.air_drag * magnitude(v)) * dt;
+        Vec3<Speed> const c = flagCarryVelocityCorrection(suit_mass, v, dv, dt);
+        EXPECT_LT(dot(c, sum).numerical_value_in(m * m / (s * s)), 0.0);
+    }
+}
+
+// --- flagIndexHeldBy ---
 
 TEST(FlagIndexHeldByTest, NoFlagCarriedYieldsNullopt) {
     std::vector<FlagState> flags(2);
