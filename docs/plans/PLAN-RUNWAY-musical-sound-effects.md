@@ -60,10 +60,9 @@ The series runs on branch `feature/musical-sound-effects`; it merges into `main`
 
 `SynthLayer` gains drive, vibrato and a cutoff glide for tonal layers, plus `Waveform::k_pluck`; `k_max_synth_layers` 6 to 8. Every existing recipe renders bit-identical PCM. May run beside MS-0 and MS-4 (disjoint files).
 
-### MS-2 Fire cues as instruments, the chaingun spin loop (after MS-0 and MS-1; planned after the ear round)
+### MS-2 Fire cues as instruments, the chaingun spin loop: done on `feature/musical-sound-effects` (`fireRecipe`, `k_spin`)
 
-Rewrites `fireRecipe` per the instrument list and the H-E-A-D notes, the remote rule, and the `k_spin` loop in `voice.cpp`. Changes the `cueRecipe` contract's size law (fourths), the remote law (same `nominal_hz`, cutoffs halved), the chaingun clauses and the heavy pistol clause. Supersedes P-AUD-03 and P-AUD-11.
-Before it is ready: a probe renders two or three candidate recipes per instrument through the cue board; the developer picks.
+The main guns play the developer's picked instruments on H-E-A-D; remote cues keep the note, darkened and at 0.7 gain; the chaingun spin loop is a motor tone with a click rattle. Supersedes P-AUD-03 and P-AUD-11 (P-AUD-23, P-AUD-24 held below).
 
 ### MS-3 Explosions from their guns (after MS-2; planned after its ear round)
 
@@ -81,13 +80,22 @@ Rewrites `explosionRecipe`: each gun's blast is its instrument (lower, longer) p
 
 ## Open decisions for the developer
 
-None for MS-0, MS-1 and MS-4. MS-2 and MS-3 wait for the ear rounds.
+Blockers, written while planning unattended (26-12-18):
+- B1 resolved (26-12-19): the developer confirmed the imploder and mortar blasts of `probes/musical-blast-1/wav/` by ear. B2 resolved (developer: "GLs fine"), then superseded for the thumper by the mortar rule below: the thumper gets its own blast gain at today's loudness and the imploder family drops 0.5 dB, so the mortar leads by 3.12 dB. Earlier default, for the record: the thumper shares the grenade-launcher blast gain (2.9 dB louder than today; the mortar 0.39 dB and the grenade launcher L 0.09 dB quieter, all capped by peak); a separate thumper gain is a later tweak if a playtest asks for it.
+- B3 decided (26-12-19, as proposed): railgun fire `b_marcato`; the beam hum two octaves below it; full level within 5 m of the beam, silent beyond 15 m; the own beam hums too.
+- **B4 (MS-5b) open.** The beam hum's brightness: `/ai/unbound/probes/musical-rail-1/wav/01_shot_and_a_hum_dark.wav` (planned) or `02_shot_and_b_hum_bright.wav`; `03_shot_only.wav` is the new stroke alone.
+- Mortar (developer, 26-12-19): "the mortar should be louder than any normal explosion, it is BY FAR the biggest explosion in game". Planner's rule: its blast's loudest high-passed 50 ms window is at least 3 dB above every other k_explosion's, peak < 0.95.
 
 ## For the orchestrator
 
 Run nothing from this file as a task. Implement the plans marked `Status: ready` on `feature/musical-sound-effects` and ping the planner on each merge.
 - MS-0, MS-1, MS-4 merged (head `0825a6a84`). The MS-1 review notes are in "Ear rounds and review notes" below.
-- MS-2 `PLAN-musical-fire-cues.md` is ready (Pair low). Its code is the step-B hunks of `/ai/unbound/probes/musical-fire-3/probe.patch`; its playtest steps P-AUD-23 and P-AUD-24 are held with P-AUD-22 for the main merge and supersede P-AUD-03 and P-AUD-11. MS-3 (explosions) follows after MS-2 merges.
+- MS-2 merged into `feature/musical-sound-effects` (`4b00658d7`; 1070 unit + 26 smoke green). Review: one Doxygen round closed two contract gaps; `cueRecipe` now names which cues carry each remote darkening class and lists the six envelope fields equal across sizes (chaingun excepted: its decay follows the cooldown), and `LoopVoice` promises a level-1 rotor is audible after 50 ms. Code matched the probe's step-B hunks. MS-3 starts now.
+- MS-3 `PLAN-musical-blasts.md` is ready (Pair low), with the mortar 3 dB louder than every other blast (probes `musical-blast-1`, `-3`). Run after MS-2 merges (both edit `sound_cues.cpp`). P-AUD-25 held.
+- MS-5a `PLAN-railgun-fire-violin.md` ready (Pair low); after MS-3 (same file). P-AUD-26 held.
+- MS-5b `PLAN-railgun-beam-hum-voice.md` draft: blocker B4. Audio module only; may run beside MS-3/MS-5a only if the orchestrator accepts the `sound_types.hpp` rebuild (136 dependents) during them; otherwise after MS-5a.
+- MS-5c `PLAN-railgun-beam-hum-feed.md` ready (Pair normal) but runs only after MS-5b merges. P-AUD-27 held.
+- Order: MS-2 → MS-3 → MS-5a → MS-5b → MS-5c.
 
 ### Ear rounds and review notes
 
@@ -96,6 +104,7 @@ Run nothing from this file as a task. Implement the plans marked `Status: ready`
 - Round 2 (`probes/musical-fire-2/`, BASE `0825a6a84`), picks 26-12-18: grenade launcher and thumper `c_grit_synth` (a driven square bass with a short pluck and a click); disc blast in the style of `a_chord_low` (the power chord an octave down with a falling noise boom and the crack), grenade blast in the style of `a_bass_low` (the bass an octave down, driven, with a falling sub and the crack) — both for MS-3.
 - Probe `musical-fire-3` (BASE `0825a6a84`): the MS-2 change on production code. Blast-over-shot margin 2.74 dB (today 2.86; loudest shot the boom blaster −20.14 dB, quietest blast −17.40 dB, `loudestWindowDb`); largest fire peak 0.415; only the two rewritten contract tests fail. MS-3's new blasts must keep the margin against these shots.
 - Follow-up MS-5, railgun rework (developer, 26-12-18): one fire sound at the shot, then the beam hums that sound one or two octaves lower for as long as it shows (`render/visuals.hpp` `k_beam_hold_ns` 1.3 s + `k_beam_fade_ns` 0.2 s), audible only within a short distance of the beam. The developer liked round 2's held violins `a_legato` and `b_marcato` as material. A beam loop is a new loop source (`LoopKind`) placed along the beam, not a one-shot; planned after MS-3.
+  Planner's sketch (unattended, 26-12-18), for the plan after B3: the railgun round lives one sim step, but the session's `RoundLedger` (`src/unbound/session/round_ledger.hpp`) keeps each ended round as an `EndedRound` (`unbound/state/ended_round.hpp`: muzzle, end position, end tick, weapon); `collectSoundScene` (`session/sound_feed.hpp`) adds one `LoopKind::k_beam_hum` source per railgun `EndedRound` younger than `k_beam_hold_ns + k_beam_fade_ns`, placed at the point on the muzzle-to-end segment nearest the listener, its level following `beamTrailAlpha` (one shared predicate with `render/visuals.hpp`, which audio may not include today: the plan moves the beam timing to a header both may use). `LoopKind` lives in `audio/sound_types.hpp` (132 dependents), so the plan's first step adds the enum value alone. Split: MS-5a fire cue (one file, after B3's instrument pick), MS-5b the hum loop.
 
 ### Playtest steps held for the merge into main
 
