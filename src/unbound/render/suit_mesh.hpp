@@ -997,22 +997,27 @@ inline constexpr std::size_t k_merc_female_chest_plate_vertices = 324;
 ///         along `+z`. A flank vertex (`e` on `y_r`, `y_l`) stands on the cast from the right
 ///         toward `-x` at height `y` and depth `B.center[1] - joint.forward + 0.3 ry w` (`w` 1 on
 ///         `y_r`, `sqrt(1 - 0.55²)` on `y_l`) and is lifted along the surface normal there, so
-///         the gem reaches round the bust's widest point. `L` is the smallest lift, by bisection
-///         up to 80 mm, with which every facet lies at least `k_plate_seat_gap + t` outside `S`
-///         at its barycentric samples in steps of 1/6: a plate of thickness `t` under the outer
-///         face clears the body by the seat gap;
+///         the gem reaches round the bust's widest point; a flank cast that misses falls back
+///         to the point `(c.x + x_b + rx w, y)` at that depth, lifted along `+x`. `L` is the
+///         smallest lift, by bisection up to 80 mm, with which every facet lies at least
+///         `k_plate_seat_gap + t` outside `S` at its barycentric samples in steps of 1/6: a plate
+///         of thickness `t` under the outer face clears the body by the seat gap. When no lift
+///         up to 80 mm clears, `L` is 80 mm and the clearance is not promised;
 ///       - facets: flat triangles, two per grid cell, each cell split along the diagonal that
 ///         runs toward the apex vertex `(x_b, y_r)`: eight facets meet at each apex, the valley
 ///         is the one crease along `x = 0`. The left half is the right half mirrored, vertices
 ///         and diagonals alike, so the plate is mirror-symmetric across `x = c.x` (every vertex
 ///         has its mirror image within 0.01 mm);
-///       - behind its rim the gem is closed by flat walls back to the plane `z = c.z`, each rim
+///       - behind its rim the gem is closed by walls back to the plane `z = c.z`, each rim
 ///         point's wall ending at `|x - c.x| = min(|x - c.x|, 0.9 hx(y))`, and a back face on
-///         that plane; no lid, no inner face;
+///         that plane; no lid, no inner face. The wall behind a rim edge is two triangles, and
+///         the left half's split is the mirror image of the right half's, so the walls and the
+///         back face are mirror-symmetric across `x = c.x` triangle by triangle, like the
+///         facets;
 ///       - apex: the vertex at `(±x_b, y_r)` lies at least `k_plate_seat_gap + t` in front of the
 ///         breast's apex depth `B.center[1] - joint.forward + ry`;
 ///       - valley: at row `y_r` the plate's vertex at `x = 0` lies at least 10 mm behind its
-///         vertices at `x = ±x_b` (measured 35.0 / 43.0 / 51.1 mm, light / medium / heavy);
+///         vertices at `x = ±x_b`;
 ///       - no front vertex of the chest base (`z > c.z`) lies in front of the gem;
 ///     - the heavy's chest shell follows the gem in the chest's armour: one closed slab `T = 2
 ///       k_chest_shell_layer` thick, one band across both breasts that bridges the valley, then

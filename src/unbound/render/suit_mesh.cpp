@@ -1911,6 +1911,13 @@ constexpr int k_merc_female_chest_rows = 5;
 constexpr int k_merc_female_chest_cols = 4;
 constexpr int k_merc_female_apex_row = 2;
 constexpr int k_merc_female_apex_col = 1;
+/// \brief The gem's rim edges (both halves) and its vertices: three per triangle, two front
+///   triangles per grid cell of each half, two wall triangles and one back triangle per rim edge.
+constexpr int k_merc_female_rim_edges =
+    2 * ((2 * (k_merc_female_chest_cols - 1)) + (k_merc_female_chest_rows - 1));
+static_assert(k_merc_female_chest_plate_vertices ==
+              3 * ((4 * (k_merc_female_chest_rows - 1) * (k_merc_female_chest_cols - 1)) +
+                   (3 * k_merc_female_rim_edges)));
 /// \brief How far above and below the breasts' centre the gem's upper and lower bust rows lie, as
 ///   shares of the bust's upward and downward semi-axes.
 constexpr double k_merc_female_bust_upper_share = 0.75;
@@ -2348,7 +2355,8 @@ EntityMeshData femaleChestShell(std::span<GemTriangle const> gem, double mid_x, 
 ///   Every vertex is lifted by one shared `lift + t`. Facets as `gemHalfFacets`, mirrored for the
 ///   left half. Behind its rim the gem is closed by walls back to the box centre's plane, each
 ///   rim point's wall ending at most `k_merc_torso_span hx(y)` from the centre `x`, and a back
-///   face. With `chest_shell`, `femaleChestShell` follows.
+///   face; a wall is two triangles, the left half's split the mirror image of the right half's.
+///   With `chest_shell`, `femaleChestShell` follows.
 /// \detail `lift` is the smallest value of at least `k_plate_seat_gap`, found by bisection up to
 ///   `k_merc_female_lift_max_mm`, with which every facet's samples (barycentric steps of `1 /
 ///   k_merc_female_lift_samples`) lie at least `k_plate_seat_gap + t` outside the cast surface, so
@@ -2469,8 +2477,13 @@ EntityMeshData mercFemaleChestArmour(BodyPart const& part, FrameOffsetMm joint, 
     for (std::size_t k = 0; k < rim.size(); ++k) {
         P3 const& p = rim[k];
         P3 const& q = rim[(k + 1) % rim.size()];
-        add(p, root(p), root(q));
-        add(p, root(q), q);
+        if (k < rim.size() / 2) {
+            add(p, root(p), root(q));
+            add(p, root(q), q);
+        } else {
+            add(p, root(p), q);
+            add(q, root(p), root(q));
+        }
         add(middle, root(q), root(p));
     }
     EntityMeshData mesh = buildFacetedSolid(faces);
