@@ -153,7 +153,8 @@ struct SceneReplayResult {
 ///     `k_shield_regen_delay` − 10 ms.
 ///   - With staged stats, a k_stats record at recording time 0 whose row of each staged agent has
 ///     the staged kills, deaths, damage dealt and damage taken plus whatever tick 0 added, a top
-///     speed at least the staged one, and the score `scoreboardScore` gives after tick 0. With
+///     speed at least the staged one, and the score `scoreboardScore` gives after tick 0, which
+///     ignores the staged damage taken and top speed. With
 ///     staged roles, every k_stats row of a staged agent carries its role. The MERC carrier holds
 ///     the team-0 flag (`k_carried`, holder i) in the first recorded world. A staged speed shows in
 ///     the first recorded world's velocity of that agent, changed by one tick of the sim (gravity,
@@ -174,7 +175,8 @@ struct SceneReplayResult {
 /// \pre `args` came from `parseSceneReplayArgs`; `base_map` is
 ///   `resolveSceneMap(args.script.map_name)`; `config` is `loadSceneConfig(args.script)` after
 ///   `installLoadoutChoices()`; `work_dir` exists and is writable; `route_agents` went
-///   through `applySceneRouteAgents` for `args.script` and `base_map` without an error.
+///   through `applySceneRouteAgents` for `args.script` and `base_map` without an error; every
+///   `args.options.stats` row has `top_speed_mm_s <= INT32_MAX` (the parse guarantees it).
 /// \throws std::runtime_error `"match not live after <k_scene_preroll_max_ticks> ticks"` when the
 ///   pre-roll ends without the live phase; `"agent <i> could not be placed"` when `placeAgent`
 ///   refuses; `"match staging refused"` when stageLiveMatch refuses; `"agent <i>: no home flag

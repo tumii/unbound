@@ -1,4 +1,4 @@
-# b_ftdm.track.ubd: scene b_ftdm, a fixed eye east of the gap between the two lines looking west
-# (team 2 right of frame, team 1 left), the Tab scoreboard held open.
-pose @0 eye 192000,0,14000 at 140000,0,4000 fov 70
+# b_ftdm.track.ubd: scene b_ftdm, a fixed eye high on team 1's side of the crest ring looking across
+# both lines (team 1 in the lower third, team 2 above it), the Tab scoreboard held open.
+pose @0 eye 145000,-45000,22000 at 145000,0,4000 fov 70
 scoreboard @0 on

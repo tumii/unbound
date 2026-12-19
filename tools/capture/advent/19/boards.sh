@@ -28,7 +28,7 @@ for i in 0 1 2 3 4; do
     ftdm_do+=(--do "$j:aim_lead:$i@0" --do "$j:fire_hold:4000@0")
 done
 for i in 0 1 2 3 4 5 6 7 8 9; do
-    if ((i % 2 == 0)); then
+    if ((i < 5)); then
         ftdm_do+=(--do "$i:move:l:1500@0" --do "$i:move:r:1500@1500")
     else
         ftdm_do+=(--do "$i:move:r:1500@0" --do "$i:move:l:1500@1500")
