@@ -29,6 +29,8 @@ cc_test(
         ":scene_replay_args",
         "//unbound/common:file_kinds",
         "//unbound/game:game_mode",
+        "//unbound/game:player_role",
+        "//unbound/game:rule_settings",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
