@@ -4,15 +4,18 @@
 
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <optional>
 
 #include "src/unbound/shell/session_datums.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/types.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/game/arm_item.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/weapon.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 namespace unbound::app {
 namespace {
@@ -131,6 +134,44 @@ TEST(EgoContextFromTest, NoNormalGivenWhenThereIsABodyStaysEmpty) {
     EgoContext const ego = egoContextFrom(view, std::nullopt);
 
     EXPECT_FALSE(ego.facing_face_normal.has_value());
+}
+
+TEST(EgoContextFromTest, VelocitySkiNormalAndJumpCooldownComeFromTheBody) {
+    SessionView view;
+    view.local.has_body = true;
+    view.local.state.live.body.velocity =
+        Vec3<ExactSpeed>{3000 * mm / s, -1500 * mm / s, 250 * mm / s};
+    view.local.state.live.body.ski_normal = Vec3<double>{-0.6, 0.0, 0.8};
+    view.local.state.live.body.jump_cooldown_remaining = std::int64_t{400'000'000} * ns;
+
+    EgoContext const ego = egoContextFrom(view, std::nullopt);
+
+    EXPECT_DOUBLE_EQ(ego.velocity_mm_s.x, 3000.0);
+    EXPECT_DOUBLE_EQ(ego.velocity_mm_s.y, -1500.0);
+    EXPECT_DOUBLE_EQ(ego.velocity_mm_s.z, 250.0);
+    EXPECT_DOUBLE_EQ(ego.ski_normal.x, -0.6);
+    EXPECT_DOUBLE_EQ(ego.ski_normal.y, 0.0);
+    EXPECT_DOUBLE_EQ(ego.ski_normal.z, 0.8);
+    EXPECT_QUANTITY_EQ(ego.jump_cooldown_remaining, std::int64_t{400'000'000} * ns);
+}
+
+TEST(EgoContextFromTest, VelocitySkiNormalAndJumpCooldownAreZeroWithoutABody) {
+    SessionView view;
+    view.local.has_body = false;
+    view.local.state.live.body.velocity =
+        Vec3<ExactSpeed>{3000 * mm / s, -1500 * mm / s, 250 * mm / s};
+    view.local.state.live.body.ski_normal = Vec3<double>{-0.6, 0.0, 0.8};
+    view.local.state.live.body.jump_cooldown_remaining = std::int64_t{400'000'000} * ns;
+
+    EgoContext const ego = egoContextFrom(view, std::nullopt);
+
+    EXPECT_DOUBLE_EQ(ego.velocity_mm_s.x, 0.0);
+    EXPECT_DOUBLE_EQ(ego.velocity_mm_s.y, 0.0);
+    EXPECT_DOUBLE_EQ(ego.velocity_mm_s.z, 0.0);
+    EXPECT_DOUBLE_EQ(ego.ski_normal.x, 0.0);
+    EXPECT_DOUBLE_EQ(ego.ski_normal.y, 0.0);
+    EXPECT_DOUBLE_EQ(ego.ski_normal.z, 0.0);
+    EXPECT_QUANTITY_EQ(ego.jump_cooldown_remaining, 0 * ns);
 }
 
 }  // namespace
