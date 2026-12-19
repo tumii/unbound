@@ -24,9 +24,11 @@
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/match_phase.hpp"
+#include "unbound/game/player_role.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/flag.hpp"
+#include "unbound/state/stats.hpp"
 #include "unbound/state/world.hpp"
 
 namespace unbound {
@@ -194,6 +196,138 @@ TEST(GameHostStageTest, SmokeStagedCarryCapturesAndWins) {
     ASSERT_TRUE(captured) << "the carrier never captured";
     EXPECT_EQ(rig.host.matchState().team_scores[1], limit);
     EXPECT_EQ(rig.host.matchState().team_scores[2], limit - 1);
+}
+// --- stageAgentStats and stageAgentRole -----------------------------------------------------
+
+// A live host under `mode` that counts its ticks since construction (the cadence's count).
+struct CountingRig {
+    LoopbackLink link;
+    GameHost host;
+    std::uint64_t ticks = 0;
+    bool live = false;
+
+    explicit CountingRig(ModeKind mode)
+        : host(
+              ctfCavern(), teamWorld(), &link.server(),
+              [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5) {
+        ModeRules rules = rulesFor(mode);
+        rules.warmup_s = 1;
+        host.setModeRules(rules);
+        for (int t = 0; t < k_tick_budget && host.match().phase != MatchPhase::k_live; ++t) {
+            if (!host.match().ready_forced) host.forceReady(k_red);
+            step();
+        }
+        live = host.match().phase == MatchPhase::k_live;
+        step();  // every agent has a stats row now
+    }
+    void step() {
+        host.tick();
+        ++ticks;
+    }
+    // Ticks until the next tick() is (on_cadence) or is not (!on_cadence) a cadence tick.
+    void alignNextTick(bool on_cadence) {
+        for (std::uint64_t i = 0; i < k_roster_rebroadcast_ticks + 1; ++i) {
+            bool const next_on = (ticks + 1) % k_roster_rebroadcast_ticks == 0;
+            if (next_on == on_cadence) return;
+            step();
+        }
+    }
+};
+
+std::vector<std::vector<ScoreEntryData>> statsRecordsOf(Datagrams const& feed) {
+    std::vector<std::vector<ScoreEntryData>> out;
+    for (std::vector<std::byte> const& dg : feed) {
+        if (messageType(dg) == MessageType::k_stats) out.push_back(decodeStats(dg));
+    }
+    return out;
+}
+
+std::optional<ScoreEntryData> rowOf(std::vector<ScoreEntryData> const& rows, std::uint64_t id) {
+    for (ScoreEntryData const& r : rows) {
+        if (r.agent_id == id) return r;
+    }
+    return std::nullopt;
+}
+
+PlayerStats statsOf(std::int64_t kills, std::int64_t deaths, std::int64_t damage) {
+    PlayerStats s;
+    s.kills = kills;
+    s.deaths = deaths;
+    s.damage_dealt = damage;
+    return s;
+}
+
+TEST(GameHostStageTest, StagedStatsFeedOneStatsRecordOnTheNextTickOffTheCadence) {
+    CountingRig rig(ModeKind::k_tdm);
+    ASSERT_TRUE(rig.live);
+    rig.alignNextTick(false);
+    rig.host.setRecordFeed(true);
+    (void)rig.host.takeRecordFeed();
+
+    ASSERT_TRUE(rig.host.stageAgentStats(k_red, statsOf(9, 4, 2150), std::nullopt));
+    rig.step();
+
+    std::vector<std::vector<ScoreEntryData>> const records =
+        statsRecordsOf(rig.host.takeRecordFeed());
+    ASSERT_EQ(records.size(), 1U);
+    std::optional<ScoreEntryData> const row = rowOf(records[0], k_red);
+    ASSERT_TRUE(row.has_value());
+    EXPECT_EQ(row->kills, 9);
+    EXPECT_EQ(row->deaths, 4);
+    EXPECT_EQ(row->damage_dealt, 2150);
+}
+
+TEST(GameHostStageTest, RefusedStagedStatsFeedNothingExtra) {
+    CountingRig rig(ModeKind::k_tdm);
+    ASSERT_TRUE(rig.live);
+    rig.alignNextTick(false);
+    rig.host.setRecordFeed(true);
+    (void)rig.host.takeRecordFeed();
+
+    EXPECT_FALSE(rig.host.stageAgentStats(k_red, statsOf(-1, 0, 0), std::nullopt));
+    rig.step();
+
+    EXPECT_TRUE(statsRecordsOf(rig.host.takeRecordFeed()).empty());
+}
+
+TEST(GameHostStageTest, StagedStatsOnACadenceTickFeedOneRecordNotTwo) {
+    CountingRig rig(ModeKind::k_tdm);
+    ASSERT_TRUE(rig.live);
+    rig.alignNextTick(true);
+    rig.host.setRecordFeed(true);
+    (void)rig.host.takeRecordFeed();
+
+    ASSERT_TRUE(rig.host.stageAgentStats(k_red, statsOf(2, 1, 300), std::nullopt));
+    rig.step();
+
+    std::vector<std::vector<ScoreEntryData>> const records =
+        statsRecordsOf(rig.host.takeRecordFeed());
+    ASSERT_EQ(records.size(), 1U);
+    std::optional<ScoreEntryData> const row = rowOf(records[0], k_red);
+    ASSERT_TRUE(row.has_value());
+    EXPECT_EQ(row->kills, 2);
+}
+
+TEST(GameHostStageTest, StageAgentRoleSetsABotsRoleInCtf) {
+    CountingRig rig(ModeKind::k_ctf);
+    ASSERT_TRUE(rig.live);
+    EXPECT_TRUE(rig.host.stageAgentRole(k_blue, PlayerRole::k_capper));
+    std::optional<ScoreEntryData> const row = rowOf(rig.host.scores(), k_blue);
+    ASSERT_TRUE(row.has_value());
+    EXPECT_EQ(row->role, PlayerRole::k_capper);
+}
+
+TEST(GameHostStageTest, StageAgentRoleIsRefusedInTdm) {
+    CountingRig rig(ModeKind::k_tdm);
+    ASSERT_TRUE(rig.live);
+    EXPECT_FALSE(rig.host.stageAgentRole(k_blue, PlayerRole::k_capper));
+}
+
+TEST(GameHostStageTest, StageAgentRoleIsRefusedForATeamZeroAgent) {
+    CountingRig rig(ModeKind::k_ctf);
+    ASSERT_TRUE(rig.live);
+    // 999 is unknown to the server: teamOf reads 0.
+    EXPECT_FALSE(rig.host.stageAgentRole(999, PlayerRole::k_capper));
 }
 
 }  // namespace
