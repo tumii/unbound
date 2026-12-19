@@ -27,7 +27,7 @@ Every client uses the HUD set `voice` (written by `scenes.sh`). Helpers run at 1
 
 Script times of the marks (ms); the video times come from each scene's `capture.json`:
 
-| s12 | teams 20500, auto 24700, loadout 26980, refused 30660, spot 33940, drag 35640, views 37740, release 41080, ready 43580, menu 50140, respawn 78660, end 84740 |
+| s12 | teams 20500, auto 24700, loadout 26980, refused 30660, spot 33940, drag 35640, views 37740, release 41080, ready 43580, menu 50140, respawn 78660, end 86620 |
 |---|---|
 | s3 | teams 14000, roles 18880, loadout 25860, spot 27940, voice 31220, end 35660 |
 
@@ -47,7 +47,7 @@ Staging geometry (UI scale 1 at both window sizes, so script coordinates are log
 | 3 | s12.mp4 | 30460 | 37740 | spawn |
 | 4 | s12.mp4 | 37540 | 43580 | spawn |
 | 5 | s12.mp4 | 43380 | 50140 | ready |
-| 6 | s12.mp4 | 49940 | 84740 | loadout menu |
+| 6 | s12.mp4 | 49940 | 86620 | loadout menu |
 | 7 | s3.mp4 | 13800 | 35660 | roles |
 
 These are script times; replace them with the captures' mark `video_ms` after a run.
@@ -61,7 +61,7 @@ Not yet run: the `capture.json` summaries of s12 and s3, the measured length of 
 - s12 `warmup_s` is 30, not 5. Warmup goes live on its clock while no counting human is on a team, and once a ready countdown starts it runs to live whoever counts. With 5 s the match would go live before Ann joins; 30 s outlasts her join and still lets the POV's V W start the countdown.
 - Ann types `/ready` after the POV's `refused` mark, not before `auto`. Before the POV is on CORE, Ann alone is CORE's majority, so her ready would start the countdown and go live in the middle of the funnel beats.
 - `release` has no input: a first spawn releases by itself when its countdown ends (K there would be a suicide). The `release` mark follows the views.
-- `respawn` presses K twice after closing the editor. With a live body past its countdown, the "Test" pick only reserves; the first K returns to play, the second is the suicide, and the body comes back at the remembered spot in "Test" with a fresh countdown.
+- `respawn` presses K twice after closing the editor. With a live body past its countdown, the "Test" pick only reserves; the first K returns to play, the second is the suicide, and after the 3 s death countdown a third K respawns the body at the remembered spot in "Test", held with a fresh countdown.
 - Every client uses the HUD set `voice` (ego with chat and the voice menu kept), not `ego`. The chat element also draws the chat field, so under `ego` the typed `/bot spawn 2 5` and `/ready` were never sent: DEEP got no bots and AUTO put the POV on DEEP.
 - Every client sets `third_3_enabled = false`, so C cycles first person, behind, left shoulder, first person.
 - Lines wider than 328 px without a comma are split at a word: "auto joins / the smaller team", "pick with a hotkey / in game", "released after / the countdown", "type {!\/}ready / or press V-W", "score depends / on your role", "teammates keep / a distance", "stat differences / highlighted".

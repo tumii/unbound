@@ -138,7 +138,9 @@ key K
 wait 600
 mark respawn
 key K
-wait 6000
+wait 3800
+key K
+wait 4000
 mark end
 wait 500
 quit
