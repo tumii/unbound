@@ -2303,11 +2303,36 @@ class SpokenTextsTest(LoadLessonCase):
         data["segments"] = [self.seg(1, ["x", "", "y"])]
         self.assertEqual(self.texts(data)["segment_1"], "x. y.")
 
+    def test_a_first_list_segment_reads_neither_keyword_nor_note(self):
+        data = narrated_lesson()
+        data["points"] = ["kw", "other"]
+        data["segments"] = [self.seg(1, ["x", "y"], note="careful")]
+        text = self.texts(data)["segment_1"]
+        self.assertEqual(text, "x. y.")
+        self.assertNotIn("kw", text)
+        self.assertNotIn("careful", text)
+
+    def test_a_list_that_does_not_extend_the_previous_reads_all_entries(self):
+        data = narrated_lesson()
+        data["segments"] = [self.seg(1, ["x", "y"]), self.seg(1, ["x", "z", "w"]),
+                            self.seg(1, ["x"])]
+        texts = self.texts(data)
+        self.assertEqual(texts["segment_2"], "x. z. w.")
+        self.assertEqual(texts["segment_3"], "x.")
+
+    def test_a_design_segment_in_between_breaks_the_continuation(self):
+        data = narrated_lesson()
+        data["segments"] = [self.seg(1, ["x"]), dict(DESIGN), self.seg(1, ["x", "y"]),
+                            self.seg(1, "t"), dict(DESIGN), self.seg(1, "t")]
+        texts = self.texts(data)
+        self.assertEqual(texts["segment_3"], "x. y.")
+        self.assertEqual(texts["segment_6"], "t.")
+
     def test_say_replaces_the_segment_text_and_empty_say_is_silent(self):
         data = narrated_lesson()
         data["segments"] = [self.seg(1, "b", say="Look here!"), self.seg(1, "c", say="")]
         texts = self.texts(data)
-        self.assertIn(texts["segment_1"], ("Look here!",))
+        self.assertEqual(texts["segment_1"], "Look here!")
         self.assertEqual(texts["segment_2"], "")
 
     def test_design_card_reads_heading_lines_and_accents(self):
