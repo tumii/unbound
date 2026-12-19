@@ -59,8 +59,7 @@ ADVANCE_BOLD = (
     0.394, 0.572,
 )
 
-USAGE = ("usage: lesson.py NN [--sections DIR] [--work DIR] [--out FILE] [--lesson FILE] "
-         "[--kokoro DIR] [--dry-run]")
+USAGE = "usage: lesson.py NN [--sections DIR] [--work DIR] [--out FILE] [--dry-run]"
 REPO = pathlib.Path(__file__).resolve().parents[3]
 
 GREEN = "#8fd6a0"
