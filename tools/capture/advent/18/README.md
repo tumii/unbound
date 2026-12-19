@@ -27,7 +27,7 @@ Every client uses the HUD set `voice` (written by `scenes.sh`). Helpers run at 1
 
 Script times of the marks (ms); the video times come from each scene's `capture.json`:
 
-| s12 | teams 20500, auto 24700, loadout 26980, refused 30660, spot 33940, drag 35640, views 37740, release 41080, ready 43580, menu 50140, respawn 78660, end 84660 |
+| s12 | teams 20500, auto 24700, loadout 26980, refused 30660, spot 33940, drag 35640, views 37740, release 41080, ready 43580, menu 50140, respawn 78660, end 84740 |
 |---|---|
 | s3 | teams 14000, roles 18880, loadout 25860, spot 27940, voice 31220, end 35660 |
 
@@ -47,7 +47,7 @@ Staging geometry (UI scale 1 at both window sizes, so script coordinates are log
 | 3 | s12.mp4 | 30460 | 37740 | spawn |
 | 4 | s12.mp4 | 37540 | 43580 | spawn |
 | 5 | s12.mp4 | 43380 | 50140 | ready |
-| 6 | s12.mp4 | 49940 | 84660 | loadout menu |
+| 6 | s12.mp4 | 49940 | 84740 | loadout menu |
 | 7 | s3.mp4 | 13800 | 35660 | roles |
 
 These are script times; replace them with the captures' mark `video_ms` after a run.
