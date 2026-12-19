@@ -40,9 +40,9 @@ constexpr std::int64_t k_ms = 1'000'000;
 constexpr std::int64_t k_frame_ns = 16'000'000;
 constexpr KeyCode k_spec_next_key = 10;
 
-std::shared_ptr<CameraTrack const> loadExample() {
-    std::ifstream in(k_track_path, std::ios::binary);
-    EXPECT_TRUE(in.good()) << k_track_path;
+std::shared_ptr<CameraTrack const> loadExample(char const* path = k_track_path) {
+    std::ifstream in(path, std::ios::binary);
+    EXPECT_TRUE(in.good()) << path;
     std::string const text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
     CameraTrackParse p = parseCameraTrack(text);
     EXPECT_TRUE(p.track.has_value()) << p.error;
@@ -173,6 +173,33 @@ TEST_F(ReplayTrackPreviewSmokeTest, ASpectatorKeyInTheSlowStretchEndsTheShotsAnd
             << ms;
         EXPECT_EQ(r.frame.scene.fly_active, p.frame.scene.fly_active) << ms;
         EXPECT_EQ(r.frame.scene.follow_first_person, p.frame.scene.follow_first_person) << ms;
+    }
+}
+
+// The shipped scoreboard example track through the same rig: the track holds the board open
+// inside its on stretch until a speed key releases it.
+class ReplayTrackScoreboardSmokeTest : public ReplayTrackPreviewSmokeTest {
+   protected:
+    static constexpr KeyCode k_faster_key = 11;
+
+    ReplayTrackScoreboardSmokeTest() {
+        m_tracked.camera_track = loadExample("tools/capture/examples/scoreboard.track.ubd");
+        m_bindings.spec_faster.keys[0] = k_faster_key;
+        m_state = makeShellState(m_tracked, m_config);
+    }
+};
+
+TEST_F(ReplayTrackScoreboardSmokeTest, TheTrackShowsTheBoardUntilASpeedKeyReleasesIt) {
+    for (int i = 0; i < 3; ++i) frame(1000);
+    auto const [plain, tracked] = frame(1000);
+    EXPECT_FALSE(plain.frame.overlays.show_scoreboard);
+    EXPECT_TRUE(tracked.frame.overlays.show_scoreboard);
+
+    auto const [p, released] = frame(1000, {KeyEvent{k_faster_key, true, false, 0}});
+    ASSERT_TRUE(m_state.camera_track.released);
+    EXPECT_FALSE(released.frame.overlays.show_scoreboard);
+    for (int i = 0; i < 2; ++i) {
+        EXPECT_FALSE(frame(1000).second.frame.overlays.show_scoreboard) << i;
     }
 }
 

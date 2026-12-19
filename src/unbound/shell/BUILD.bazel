@@ -1439,7 +1439,10 @@ cc_test(
 cc_test(
     name = "replay_track_preview_smoke_test",
     srcs = ["replay_track_preview_smoke_test.cc"],
-    data = ["//tools/capture:examples/demo_b_slowmo.track.ubd"],
+    data = [
+        "//tools/capture:examples/demo_b_slowmo.track.ubd",
+        "//tools/capture:examples/scoreboard.track.ubd",
+    ],
     deps = [
         ":camera_track",
         ":frame_inputs",
