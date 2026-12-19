@@ -5,10 +5,10 @@ RUNWAY
 * omega lane: homepage improvements?
 
 * intermediate:
-  * default hud bug (see screenshot)
-  * contribution markdown
   * revamp map: cave -> 4 similar quarters mirrored, colored holes, round highway around, vision blockers around central arena, ball in middle crater (with flag for team-0 flag modes); interesting "outside highway" area -> correct scale houses?, rock gardens? becomes default ftdm map.
+  * default hud bug (see screenshot)
   * homepage improvements: about
+  * homepage improvements: contribution markdown
   * near50clip gives small defects on both nvidia and amd, what to do about this?
 
 
