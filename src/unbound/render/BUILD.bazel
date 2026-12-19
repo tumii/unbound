@@ -91,6 +91,12 @@ cc_test(
 )
 
 cc_library(
+    name = "capture_frame",
+    hdrs = ["capture_frame.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+cc_library(
     name = "api",
     hdrs = [
         "camera_pose.hpp",
