@@ -166,3 +166,27 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# Test contract: up_jump_jet through the real KeyMapper and GameServer::tick() on tilted planes:
+# uphill it flies exactly like jet + up for every suit, downhill it still jumps, and held on flat
+# ground no grounded tick is left without a jump or a jet.
+cc_test(
+    name = "composite_slope_jump_smoke_test",
+    size = "medium",
+    srcs = ["composite_slope_jump_smoke_test.cc"],
+    deps = [
+        ":maneuvers",
+        "//src/unbound/input:keymap",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world:map_data",
+        "//unbound/common:suit",
+        "//unbound/common:types",
+        "//unbound/common:units",
+        "//unbound/kinematics:jump_cooldown",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:controls",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
