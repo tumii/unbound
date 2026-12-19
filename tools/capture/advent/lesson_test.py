@@ -2916,6 +2916,11 @@ class SegmentCommandCalloutsTableTest(unittest.TestCase):
         graph = " ".join(self.argv(self.split(blackout={"to_ms": 3200, "fade_ms": 500})))
         self.assertIn("fade=t=in:st=3.0:d=0.5", graph)
 
+    def test_blackout_with_fade_ms_zero_is_a_one_frame_cut_at_to_ms(self):
+        graph = " ".join(self.argv(self.split(blackout={"to_ms": 3200, "fade_ms": 0})))
+        self.assertIn("fade=t=in:st=3.0:nb_frames=1", graph)
+        self.assertNotIn(":d=0", graph)
+
     def test_no_blackout_no_fade(self):
         self.assertNotIn("fade=t=in", " ".join(self.argv(self.split())))
 
