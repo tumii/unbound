@@ -128,6 +128,7 @@ GameConfig allBindingsUnbound() {
     config.bind_down = {"", ""};
     config.bind_jump = {"", ""};
     config.bind_up_jump = {"", ""};
+    config.bind_up_jet = {"", ""};
     config.bind_up_jump_jet = {"", ""};
     config.bind_ski = {"", ""};
     config.bind_ski_down = {"", ""};
@@ -238,6 +239,44 @@ TEST(HudKeyLabelsTest, UpJumpBeatsUpJumpJetForUpAndJump) {
     EXPECT_EQ(labels.jet, "Mouse Right");
 }
 
+TEST(HudKeyLabelsTest, UpJetAloneCaptionsUpAndJetButNotJump) {
+    GameConfig config = allBindingsUnbound();
+    config.bind_up_jet = {"Mouse Right", ""};
+    HudKeyLabels const labels = hudKeyLabels(config);
+    EXPECT_EQ(labels.up, "Mouse Right");
+    EXPECT_EQ(labels.jet, "Mouse Right");
+    EXPECT_TRUE(labels.jump.empty());
+}
+
+TEST(HudKeyLabelsTest, ElementalUpAndJetBeatUpJet) {
+    GameConfig config = allBindingsUnbound();
+    config.bind_up_jet = {"Mouse Right", ""};
+    config.bind_up = {"U", ""};
+    EXPECT_EQ(hudKeyLabels(config).up, "U");
+    EXPECT_EQ(hudKeyLabels(config).jet, "Mouse Right");
+    config.bind_jet = {"J", ""};
+    EXPECT_EQ(hudKeyLabels(config).jet, "J");
+}
+
+TEST(HudKeyLabelsTest, UpJumpBeatsUpJetForUp) {
+    GameConfig config = allBindingsUnbound();
+    config.bind_up_jet = {"Mouse Right", ""};
+    config.bind_up_jump = {"Left Shift", ""};
+    HudKeyLabels const labels = hudKeyLabels(config);
+    EXPECT_EQ(labels.up, "Left Shift");
+    EXPECT_EQ(labels.jet, "Mouse Right");
+}
+
+TEST(HudKeyLabelsTest, UpJetBeatsUpJumpJetForUpAndJet) {
+    GameConfig config = allBindingsUnbound();
+    config.bind_up_jet = {"Mouse Right", ""};
+    config.bind_up_jump_jet = {"J", ""};
+    HudKeyLabels const labels = hudKeyLabels(config);
+    EXPECT_EQ(labels.up, "Mouse Right");
+    EXPECT_EQ(labels.jet, "Mouse Right");
+    EXPECT_EQ(labels.jump, "J");
+}
+
 TEST(HudKeyLabelsTest, SecondaryOnlyBindingCaptionsTheListCaps) {
     struct Case {
         GameConfig::Binding GameConfig::* member;
@@ -257,6 +296,8 @@ TEST(HudKeyLabelsTest, SecondaryOnlyBindingCaptionsTheListCaps) {
         {&GameConfig::bind_ski_down, &HudKeyLabels::ski, "bind_ski_down/ski"},
         {&GameConfig::bind_jet, &HudKeyLabels::jet, "bind_jet"},
         {&GameConfig::bind_up_jump_jet, &HudKeyLabels::jet, "bind_up_jump_jet/jet"},
+        {&GameConfig::bind_up_jet, &HudKeyLabels::up, "bind_up_jet/up"},
+        {&GameConfig::bind_up_jet, &HudKeyLabels::jet, "bind_up_jet/jet"},
     };
     for (Case const& c : cases) {
         SCOPED_TRACE(c.name);
