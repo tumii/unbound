@@ -46,6 +46,7 @@ std::vector<NamedBinding> tableBindings() {
         {"bind_up", &GameConfig::bind_up},
         {"bind_jump", &GameConfig::bind_jump},
         {"bind_attach", &GameConfig::bind_attach},
+        {"bind_up_jet", &GameConfig::bind_up_jet},
         {"bind_up_jump_jet", &GameConfig::bind_up_jump_jet},
         {"bind_jet", &GameConfig::bind_jet},
         {"bind_fire", &GameConfig::bind_fire},
@@ -65,6 +66,7 @@ TEST(DefaultInputKeysTest, SchemaDefaultsCarryTheDesignedLayout) {
     expectBinding(d.bind_up, {"", ""}, "bind_up");
     expectBinding(d.bind_jump, {"", ""}, "bind_jump");
     expectBinding(d.bind_attach, {"", ""}, "bind_attach");
+    expectBinding(d.bind_up_jet, {"", ""}, "bind_up_jet");
     expectBinding(d.bind_up_jump_jet, {"", ""}, "bind_up_jump_jet");
     expectBinding(d.bind_jet, {"Mouse Right", ""}, "bind_jet");
     expectBinding(d.bind_fire, {"Mouse Left", ""}, "bind_fire");

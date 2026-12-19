@@ -447,10 +447,11 @@ struct GameConfig {
     Binding bind_jet{"Mouse Right", ""};
     // Composite bindings: each expands to more than one elemental action in
     // the key mapper (bind_ski_down = ski + down, bind_up_jump = jump + up,
-    // bind_up_jump_jet = jump on the ground/attached, jet + up airborne). Only
-    // bind_up_jump (Left Shift) is bound by default.
+    // bind_up_jet = jet + up, never a jump, bind_up_jump_jet = jump on the ground/attached, jet +
+    // up airborne). Only bind_up_jump (Left Shift) is bound by default.
     Binding bind_ski_down{"", ""};
     Binding bind_up_jump{"Left Shift", ""};
+    Binding bind_up_jet{"", ""};
     Binding bind_up_jump_jet{"", ""};
     Binding bind_fire{"Mouse Left", ""};
     // The arm's throw: spins up on press, launches a

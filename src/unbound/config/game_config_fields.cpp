@@ -663,6 +663,7 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
         {"bind_jet", ConfigSection::k_input, BindingField{&GameConfig::bind_jet}},
         {"bind_ski_down", ConfigSection::k_input, BindingField{&GameConfig::bind_ski_down}},
         {"bind_up_jump", ConfigSection::k_input, BindingField{&GameConfig::bind_up_jump}},
+        {"bind_up_jet", ConfigSection::k_input, BindingField{&GameConfig::bind_up_jet}},
         {"bind_up_jump_jet", ConfigSection::k_input, BindingField{&GameConfig::bind_up_jump_jet}},
         {"bind_fire", ConfigSection::k_input, BindingField{&GameConfig::bind_fire}},
         {"bind_throw", ConfigSection::k_input, BindingField{&GameConfig::bind_throw}},
