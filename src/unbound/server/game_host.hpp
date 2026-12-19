@@ -99,7 +99,8 @@ inline constexpr int k_stale_takeover_ticks = 100;
 ///   after that tick's step), in index order, under one new set per cadence (a per-host counter
 ///   starting at 1), and to the record feed as one whole k_stats
 ///   (`encodeStats(scores())`); no k_stats goes to a peer. A tick after a successful
-///   stageAgentStats sends the stats this way too, off the cadence (once on a cadence tick).
+///   stageAgentStats or stageAgentRole sends the stats this way too, off the cadence (once on a
+///   cadence tick).
 inline constexpr std::uint64_t k_roster_rebroadcast_ticks = 200;
 
 /// \brief The private line a refused forfeit (outside warmup) answers with.
@@ -561,12 +562,11 @@ class GameHost {
                          std::optional<std::int64_t> banked);
 
     /// \brief GameServer::setAgentRole(agent_id, role) for any agent, a bot included; returns its
-    ///   result (false: a mode without roles, or the agent not on a numbered team). The role
-    ///   reaches the stats rows with their next send.
+    ///   result (false: a mode without roles, or the agent not on a numbered team). When it
+    ///   returns true, the next tick() sends the stats rows as after stageAgentStats, so they carry
+    ///   the role.
     /// \pre Between ticks.
-    [[nodiscard]] bool stageAgentRole(std::uint64_t agent_id, PlayerRole role) {
-        return m_server.setAgentRole(agent_id, role);
-    }
+    [[nodiscard]] bool stageAgentRole(std::uint64_t agent_id, PlayerRole role);
 
     /// \brief Two-tier cadence: a joiner's first snapshot is FULL (every section), and so is its
     ///   n-th snapshot (counted from 0 since its Hello or the last changeMap) whenever
@@ -1636,7 +1636,7 @@ class GameHost {
     // The host's own reservation (see respawnLocal). Never sim state.
     std::optional<SpawnMarkerData> m_local_spawn_marker;
     bool m_spawn_markers_dirty = false;
-    // Staged stats rows wait for the next tick's send (stageAgentStats).
+    // Staged stats rows wait for the next tick's send (stageAgentStats, stageAgentRole).
     bool m_stats_dirty = false;
     // The ego's own counterpart of Joiner::last_spawn_request -- what
     // spawnPromoted replays for k_ego_agent_id.

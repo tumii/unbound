@@ -265,6 +265,12 @@ bool GameHost::stageAgentStats(std::uint64_t agent_id, PlayerStats const& stats,
     return true;
 }
 
+bool GameHost::stageAgentRole(std::uint64_t agent_id, PlayerRole role) {
+    if (!m_server.setAgentRole(agent_id, role)) return false;
+    m_stats_dirty = true;
+    return true;
+}
+
 void GameHost::configureServerInfo(std::string server_name, std::string map_name, int max_players,
                                    bool local_player_is_playing) {
     m_server_info_base.server_name = std::move(server_name);
