@@ -1121,6 +1121,8 @@ tools/course_dims -> structure
 tools/course_dims -> state
 tools/course_dims -> game
 tools/course_dims -> kinematics
+# Its smoke tests drive the real key mapper, so composite keys resolve as in play.
+tools/course_dims -> input
 
 # route: flag-run routes, the data, the closed-loop follower and its one-tick run over the pure stepWorld, and the route JSON.
 route -> physics
