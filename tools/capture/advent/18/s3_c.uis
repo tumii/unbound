@@ -1,0 +1,18 @@
+# Video 18, scene 3: Cid, a helper joiner (window 1280x720, UI scale 1). Joins CORE, picks
+# DEFENSE, takes loadout 1 and spawns at world (250, -450 m) (map fit 0.1618 px/m, map centre
+# (464, 360)). Ends after the POV.
+size 1280 720
+wait 6000
+move 1120 42 500
+click
+wait 1000
+move 1046 82 500
+click
+wait 1000
+move 1120 177 500
+click
+wait 1000
+move 505 433 600
+click
+wait 60000
+quit

@@ -13,6 +13,11 @@
 #include <system_error>
 #include <utility>
 
+#ifndef _WIN32
+#include <fcntl.h>
+#include <poll.h>
+#endif
+
 #include "src/unbound/app/capture_audio.hpp"
 #include "src/unbound/audio/sound_player.hpp"
 
@@ -338,6 +343,47 @@ void LiveCapture::writeFrame(Queued queued) {
     m_pending = std::move(queued.frame);
 }
 
+namespace {
+
+/// \brief The pipe size asked for the encoder's stdin: one 1536x1080 BGRA frame and then some.
+constexpr int k_encoder_pipe_bytes = 8 * 1024 * 1024;
+
+/// \brief The file descriptor behind `input`, or -1 when SDL exposes none.
+int encoderInputFd(SDL_IOStream* input) {
+    return static_cast<int>(SDL_GetNumberProperty(SDL_GetIOProperties(input),
+                                                  SDL_PROP_IOSTREAM_FILE_DESCRIPTOR_NUMBER, -1));
+}
+
+/// \brief Waits until the encoder's stdin `input` can take more bytes: up to 100 ms for the
+///   pipe to become writable where its descriptor is known (POSIX), else 1 ms.
+void waitForEncoderInput(SDL_IOStream* input) {
+#ifndef _WIN32
+    int const fd = encoderInputFd(input);
+    if (fd >= 0) {
+        pollfd ready{fd, POLLOUT, 0};
+        poll(&ready, 1, 100);
+        return;
+    }
+#endif
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+}
+
+/// \brief Asks for a pipe of min(k_encoder_pipe_bytes, /proc/sys/fs/pipe-max-size) behind
+///   `input` (Linux); keeps the default size when that file cannot be read, the descriptor is
+///   unknown, the call fails or the platform has no such call.
+void enlargeEncoderPipe([[maybe_unused]] SDL_IOStream* input) {
+#ifdef F_SETPIPE_SZ
+    int const fd = encoderInputFd(input);
+    if (fd < 0) return;
+    std::ifstream max_file("/proc/sys/fs/pipe-max-size");
+    long max_bytes = 0;
+    if (!(max_file >> max_bytes) || max_bytes <= 0) return;
+    fcntl(fd, F_SETPIPE_SZ, static_cast<int>(std::min<long>(k_encoder_pipe_bytes, max_bytes)));
+#endif
+}
+
+}  // namespace
+
 bool LiveCapture::writePending(std::int64_t count) {
     if (count == 0 || m_pending == nullptr) return true;
     SDL_IOStream* const input = SDL_GetProcessInput(m_process);
@@ -361,7 +407,7 @@ bool LiveCapture::writePending(std::int64_t count) {
                 fail("the encoder exited with " + std::to_string(exit_code));
                 return false;
             }
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            waitForEncoderInput(input);
         }
     }
     return true;
@@ -384,6 +430,8 @@ bool LiveCapture::startEncoder(CaptureFrame const& frame) {
         fail(std::string("cannot start ffmpeg: ") + SDL_GetError());
         return false;
     }
+    SDL_IOStream* const input = SDL_GetProcessInput(m_process);
+    if (input != nullptr) enlargeEncoderPipe(input);
     return true;
 }
 

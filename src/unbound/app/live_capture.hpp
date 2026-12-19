@@ -121,12 +121,16 @@ struct LiveCaptureSummary {
 /// \brief A running live capture: the writer thread, the ffmpeg child, the counts.
 /// \detail The writer thread takes queued frames in order. The first frame sets t0 (its stamp),
 ///   the video size and byte order, and starts the video ffmpeg (liveCaptureVideoArgs, found on
-///   PATH) with its stdin as a pipe. A later frame of another size is dropped and counted as
-///   dropped. Every other frame goes through a LiveCapturePacer at liveCaptureSlot(stamp, t0),
-///   and each write the pacer asks for sends the pending frame's bytes to the pipe, retrying
-///   partial writes until every byte is taken. ffmpeg failing to start, a write error or ffmpeg
-///   exiting stops the capture with one "[ui-capture] failed: <reason>" line; later frames are
-///   discarded and the game keeps running.
+///   PATH) with its stdin as a pipe. On Linux the pipe is resized to min(8 MiB,
+///   /proc/sys/fs/pipe-max-size); it keeps its default size when that file is unreadable, SDL
+///   exposes no descriptor or the resize fails. A later frame of another size is dropped and
+///   counted as dropped. Every other frame goes through a LiveCapturePacer at
+///   liveCaptureSlot(stamp, t0), and each write the pacer asks for sends the pending frame's bytes
+///   to the pipe, retrying partial writes until every byte is taken; between two partial writes
+///   it waits until the pipe is writable again: a POSIX poll on its descriptor of at most 100 ms
+///   per wait, or a 1 ms sleep when SDL exposes no descriptor (and on Windows). ffmpeg failing to
+///   start, a write error or ffmpeg exiting stops the capture with one "[ui-capture] failed:
+///   <reason>" line; later frames are discarded and the game keeps running.
 class LiveCapture {
    public:
     /// \brief Creates `dir` (with its parents), logs "[ui-capture] start <dir>" and starts the
