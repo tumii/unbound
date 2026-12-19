@@ -31,6 +31,19 @@ TEST(LiveCaptureSlotTest, TheSlotTurnsOverHalfAPeriodAfterItsStart) {
     EXPECT_EQ(liveCaptureSlot(k_t0 + 8'333'333, k_t0), 1);
 }
 
+TEST(LiveCaptureSlotTest, TheMiddleOfSlotKIsSlotK) {
+    constexpr std::int64_t k_period = 16'666'666;
+    EXPECT_EQ(liveCaptureSlot(k_t0 + (7 * k_period), k_t0), 7);
+    EXPECT_EQ(liveCaptureSlot(k_t0 + (7 * k_period) + 8'333'332, k_t0), 7);
+    EXPECT_EQ(liveCaptureSlot(k_t0 + (7 * k_period) + 8'333'333, k_t0), 8);
+}
+
+TEST(LiveCaptureSlotTest, StampsOneDisplayPeriodApartGetConsecutiveSlots) {
+    for (std::int64_t i = 0; i < 600; ++i) {
+        ASSERT_EQ(liveCaptureSlot(k_t0 + (i * 16'666'667), k_t0), i) << i;
+    }
+}
+
 TEST(LiveCaptureSlotTest, OneSecondIsSixtySlots) {
     EXPECT_EQ(liveCaptureSlot(k_t0 + 1'000'000'000, k_t0), 60);
 }
