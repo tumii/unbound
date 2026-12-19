@@ -29,12 +29,15 @@ struct SceneRouteAgentArg {
     friend bool operator==(SceneRouteAgentArg const&, SceneRouteAgentArg const&) = default;
 };
 
-/// \brief One `--stats <i>=<kills>:<deaths>:<damage>[:<banked>]`.
+/// \brief One `--stats <i>=<kills>:<deaths>:<damage>[:<banked>]` or
+///   `--stats <i>=<kills>:<deaths>:<damage>:<taken>:<top_mm_s>[:<banked>]`.
 struct SceneStatsArg {
     std::int64_t kills = 0;
     std::int64_t deaths = 0;
     std::int64_t damage_dealt = 0;
-    std::optional<std::int64_t> banked;  ///< the fourth field, when given
+    std::int64_t damage_taken = 0;       ///< the 4th of 5 or 6 fields; 0 with 3 or 4 fields
+    std::int64_t top_speed_mm_s = 0;     ///< the 5th of 5 or 6 fields, <= INT32_MAX; 0 with 3 or 4
+    std::optional<std::int64_t> banked;  ///< the last field with 4 or 6 fields
     friend bool operator==(SceneStatsArg const&, SceneStatsArg const&) = default;
 };
 
@@ -102,7 +105,7 @@ struct SceneReplayArgs {
 
 /// \brief Parses scene_replay's argv tail (program name stripped): `--mode <v>`, `--viewer <v>`,
 ///   `--team-score <t>=<n>`, `--clock-left <s>`, `--route-agent <i>=<file>`, `--role <i>=<word>`,
-///   `--speed <i>=<km/h>`, `--stats <i>=<k>:<d>:<dmg>[:<b>]`, `--merc-flag <i>` and
+///   `--speed <i>=<km/h>`, `--stats <i>=<k>:<d>:<dmg>[:<taken>:<top>][:<b>]`, `--merc-flag <i>` and
 ///   `--voice <i>=<path>@<ms>` are taken out
 ///   wherever they stand (a repeated one: the last wins; for `--team-score` the last per team;
 ///   for `--role`, `--speed` and `--stats` the last per agent; every `--route-agent` and `--voice`
@@ -164,11 +167,13 @@ struct SceneReplayArgs {
 ///   15. Each `--speed <v>` in argv order: not `<int>=<int>` with the speed in 0..400: `"invalid
 ///      --speed '<v>'"`; the index outside [0, agents.size()): `"--speed: no agent <i>"`; the
 ///      index a route agent: `"agent <i> follows a route and takes no --speed"`.
-///   16. Each `--stats <v>` in argv order: not `<int>=` followed by three or four colon-separated
-///      decimal integers, each >= 0: `"invalid --stats '<v>'"`; the index outside
+///   16. Each `--stats <v>` in argv order: not `<int>=` followed by 3 to 6 colon-separated
+///      decimal integers, each >= 0, the 5th (top speed, mm/s) of 5 or 6 at most 2147483647:
+///      `"invalid --stats '<v>'"`. 3 or 4 fields are kills, deaths, damage dealt[, banked]; 5 or 6
+///      are kills, deaths, damage dealt, damage taken, top speed[, banked]. The index outside
 ///      [0, agents.size()): `"--stats: no agent <i>"`; in a teamless k_kills mode
-///      (`team_count == 0`, scoring `k_kills`; ffa, rabbit) without the fourth field: `"--stats:
-///      <mode> needs a banked score"`; with it in any other mode: `"--stats: <mode> has no
+///      (`team_count == 0`, scoring `k_kills`; ffa, rabbit) with 3 or 5 fields: `"--stats:
+///      <mode> needs a banked score"`; with 4 or 6 in any other mode: `"--stats: <mode> has no
 ///      banked score"`; the banked value outside 0..score_limit - 1: `"--stats <v> is outside
 ///      0..<hi> for <mode>"`.
 ///   17. The (last) `--merc-flag <v>`: not a decimal integer in [0, agents.size()): `"invalid

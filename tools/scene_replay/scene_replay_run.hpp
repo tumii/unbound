@@ -108,7 +108,8 @@ struct SceneReplayResult {
 ///     `stageFlagCarry(flag_team, i)`: the agent carries the map's flag of that team. Then
 ///     `stageFlagCarry(0, merc_flag_agent)` when set, then `stageAgentRole` per `options.roles`
 ///     entry in agent order, then `stageAgentStats` per `options.stats` entry in agent order
-///     (`PlayerStats{kills, deaths, damage_dealt}`, every other field 0, and `banked`).
+///     (`PlayerStats{kills, deaths, damage_dealt, damage_taken, top_speed_mm_s}`, every other field
+///     0, and `banked`).
 ///   - Start the recording, then step ticks 0..`lastSceneTick(script)` with `sceneInputsForTick`
 ///     resolved against the host's state.
 ///   - Before stepping tick k, every `options.voices` entry with `at_ms / k_scene_tick_ms == k`,
@@ -151,11 +152,12 @@ struct SceneReplayResult {
 ///     exactly; that shield holds while no damage reaches the agent for the recording's first
 ///     `k_shield_regen_delay` − 10 ms.
 ///   - With staged stats, a k_stats record at recording time 0 whose row of each staged agent has
-///     the staged kills, deaths and damage dealt plus whatever tick 0 added, and the score
-///     `scoreboardScore` gives after tick 0. With staged roles, every k_stats row of a staged
-///     agent carries its role. The MERC carrier holds the team-0 flag (`k_carried`, holder i) in
-///     the first recorded world. A staged speed shows in the first recorded world's velocity of
-///     that agent, changed by one tick of the sim (gravity, drag, ground contact).
+///     the staged kills, deaths, damage dealt and damage taken plus whatever tick 0 added, a top
+///     speed at least the staged one, and the score `scoreboardScore` gives after tick 0. With
+///     staged roles, every k_stats row of a staged agent carries its role. The MERC carrier holds
+///     the team-0 flag (`k_carried`, holder i) in the first recorded world. A staged speed shows in
+///     the first recorded world's velocity of that agent, changed by one tick of the sim (gravity,
+///     drag, ground contact).
 ///
 ///   The trace is the bridge's own (the server's world and events per tick). For a scene in which
 ///   no agent reaches a flag, its `agent`, `projectile` and `event` lines equal `stepScene`'s.

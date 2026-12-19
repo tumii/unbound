@@ -659,12 +659,12 @@ TEST(ParseSceneReplayArgs, RouteAgentTakesNoSpeed) {
 // Step 16.
 TEST(ParseSceneReplayArgs, StatsWithThreeFieldsInATeamMode) {
     SceneReplayArgs const args = parsed(with(base(), {"--stats", "1=9:4:2150"}));
-    EXPECT_EQ(args.options.stats.at(1), (SceneStatsArg{9, 4, 2150, std::nullopt}));
+    EXPECT_EQ(args.options.stats.at(1), (SceneStatsArg{9, 4, 2150, 0, 0, std::nullopt}));
 }
 
 TEST(ParseSceneReplayArgs, StatsWithABankedScoreInRabbit) {
     SceneReplayArgs const args = parsed(with(teamless("rabbit"), {"--stats", "1=3:1:900:120"}));
-    EXPECT_EQ(args.options.stats.at(1), (SceneStatsArg{3, 1, 900, 120}));
+    EXPECT_EQ(args.options.stats.at(1), (SceneStatsArg{3, 1, 900, 0, 0, 120}));
 }
 
 TEST(ParseSceneReplayArgs, StatsWithTwoOrFiveFieldsIsInvalid) {
@@ -685,7 +685,7 @@ TEST(ParseSceneReplayArgs, StatsWithANegativeOrMalformedFieldIsInvalid) {
 TEST(ParseSceneReplayArgs, LastStatsForOneAgentWins) {
     SceneReplayArgs const args = parsed(with(base(), {"--stats", "1=1:1:1", "--stats", "1=2:3:4"}));
     ASSERT_EQ(args.options.stats.size(), 1U);
-    EXPECT_EQ(args.options.stats.at(1), (SceneStatsArg{2, 3, 4, std::nullopt}));
+    EXPECT_EQ(args.options.stats.at(1), (SceneStatsArg{2, 3, 4, 0, 0, std::nullopt}));
 }
 
 TEST(ParseSceneReplayArgs, StatsForAMissingAgentIsRefused) {
