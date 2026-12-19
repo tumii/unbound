@@ -3,11 +3,13 @@
 // arm_bust.hpp: swivelledElbow keeps shoulder, wrist and both segment lengths, turns right-handed
 // about the shoulder-to-wrist axis and commutes with translation; bustClearSwivelDeg returns 0 on
 // clear arms, the smallest clearing angle on deep ones and the limit on unclearable ones;
-// heldArmBustDepthMm is invariant under translation. No angle or coordinate is pinned.
+// heldArmBustDepthMm is invariant under translation and keeps its sample count for a segment a
+// hair above a multiple of 5 mm. No angle or coordinate is pinned.
 #include "src/unbound/animation/arm_bust.hpp"
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <numbers>
 #include <optional>
@@ -22,12 +24,14 @@
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/enum.hpp"
+#include "unbound/common/gender.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/frame_offset.hpp"
+#include "unbound/modelling/suit/female_body.hpp"
 #include "unbound/modelling/suit/female_bust.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/state/agent.hpp"
@@ -389,6 +393,63 @@ TEST(HeldArmBustDepthTranslationTest, TranslatingPoseAndArmKeepsTheDepth) {
             moved.elbow = moved.elbow + off;
             moved.wrist = moved.wrist + off;
             EXPECT_NEAR(depth(suit, a, torso), depth(suit, moved, moved_pose), 1e-6);
+        }
+    }
+}
+
+// An arm along the chest's up axis whose upper arm (`upper` true) or forearm crosses the right
+// breast's centre 160 mm (a multiple of 5) past the segment's start, so its deepest sample is an
+// interior one; `extra` lengthens that segment past the suit's female rest length.
+HumanArmPose verticalArmThroughBust(suit::SuitType suit, SkeletonPose const& torso, bool upper,
+                                    Length extra) {
+    BoneFrame const& k = torso.bones[toUnderlying(Bone::k_chest)];
+    BodyProportions const& p = genderProportions(suit, Gender::k_female);
+    Length const upper_len = MilliMeterF64{p.upper_arm_length} + (upper ? extra : Length{0.0 * mm});
+    Length const fore_len = MilliMeterF64{p.forearm_length} + (upper ? Length{0.0 * mm} : extra);
+    Vec3<Length> const c = worldOf(suit, torso, bustForm(suit).center);
+    HumanArmPose arm = detail::readyArmPose(torso, BodySide::k_right);
+    Vec3<Length> const start = c - k.up * (160.0 * mm);
+    if (upper) {
+        arm.shoulder = start;
+        arm.elbow = start + k.up * upper_len;
+        arm.wrist = arm.elbow + k.up * fore_len;
+    } else {
+        arm.elbow = start;
+        arm.shoulder = start - k.up * upper_len;
+        arm.wrist = start + k.up * fore_len;
+    }
+    return arm;
+}
+
+TEST(HeldArmBustDepthStepTest, AHairAboveAMultipleOfFiveMmKeepsTheSampleCount) {
+    for (suit::SuitType const suit : k_suits) {
+        SkeletonPose const torso = standingTorso(suit);
+        for (bool const upper : {true, false}) {
+            SCOPED_TRACE(std::string(suit::name(suit)) + (upper ? " upper arm" : " forearm"));
+            BodyProportions const& p = genderProportions(suit, Gender::k_female);
+            ASSERT_EQ((upper ? p.upper_arm_length : p.forearm_length)
+                              .numerical_value_in(mp_units::si::milli<mp_units::si::metre>) %
+                          5,
+                      0);
+            HumanArmPose const arm = verticalArmThroughBust(suit, torso, upper, 0.0 * mm);
+            double const d = depth(suit, arm, torso);
+            // The maximum lies inside the crossed segment: it exceeds what any segment end, with
+            // the largest radius of the arm, could contribute.
+            double const r_max = static_cast<double>(
+                std::max({p.upper_arm_radius.start, p.forearm_radius.start, p.elbow_joint_radius})
+                    .numerical_value_in(mp_units::si::milli<mp_units::si::metre>));
+            BoneFrame const& k = torso.bones[toUnderlying(Bone::k_chest)];
+            for (Vec3<Length> const& w : {arm.shoulder, arm.elbow, arm.wrist}) {
+                Vec3<Length> const rel = w - worldOf(suit, torso, {0.0, 0.0, 0.0});
+                double const outside =
+                    eggFormOutsideMm(bustForm(suit), dot(rel, k.right).numerical_value_in(mm),
+                                     dot(rel, k.forward).numerical_value_in(mm),
+                                     dot(rel, k.up).numerical_value_in(mm));
+                ASSERT_LT(r_max - outside, d);
+            }
+            ASSERT_GT(d, 0.0);
+            HumanArmPose const longer = verticalArmThroughBust(suit, torso, upper, 1e-7 * mm);
+            EXPECT_NEAR(depth(suit, longer, torso), d, 1e-4);
         }
     }
 }

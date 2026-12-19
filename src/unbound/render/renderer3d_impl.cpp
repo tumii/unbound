@@ -233,13 +233,13 @@ class Renderer3d final : public Renderer {
         : m_width(width),
           m_height(height),
           m_ui(render::uiViewport(width, height, ui_scale_percent)) {
+        m_suit_build_start = std::chrono::steady_clock::now();
         m_gpu.emplace(window);
         render::SuitMeshUpload suit_meshes = background
                                                  ? render::buildStartSuitMeshUpload(mesh_quality)
                                                  : render::buildSuitMeshUpload(mesh_quality);
         loadSuitMeshes(suit_meshes);
         if (background) {
-            m_suit_build_start = std::chrono::steady_clock::now();
             m_suit_builder.emplace(
                 mesh_quality, render::suitMeshBuildThreads(std::thread::hardware_concurrency()));
         }
@@ -441,7 +441,8 @@ class Renderer3d final : public Renderer {
     /// \brief When a background suit build is running and ready: takes its upload, recreates
     ///   the entity pass on it (`loadSuitMeshes`), marks the faction meshes loaded, drops the
     ///   builder and prints `[render] suit meshes ready after <s.s> s (upload <ms> ms)` to stdout
-    ///   (seconds since construction, milliseconds of the recreation). Otherwise does nothing.
+    ///   (seconds since the constructor began, the start upload included; milliseconds of the
+    ///   recreation). Otherwise does nothing.
     void swapInBuiltSuitMeshes() {
         if (!m_suit_builder.has_value() || !m_suit_builder->ready()) return;
         render::SuitMeshUpload const upload = m_suit_builder->take();

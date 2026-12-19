@@ -3534,6 +3534,33 @@ TEST(SetupRoutesTest, PageCarriesTheGenderSelectWithMaleAndFemaleOptions) {
     });
 }
 
+TEST(SetupRoutesTest, PageGenderSelectPreselectsMale) {
+    std::string const config_dir = firstStartDir("config_server_test_setup_page_gender_selected");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        std::string const page = responseBody(httpRequest(port, "GET", "/"));
+        std::size_t const at = page.find("id=\"setup-gender\"");
+        ASSERT_NE(at, std::string::npos);
+        std::size_t const end = page.find("</select>", at);
+        ASSERT_NE(end, std::string::npos);
+        std::string const select = page.substr(at, end - at);
+        // The <option ...> tag carrying `value`.
+        auto const option_tag = [&](std::string const& value) {
+            std::size_t const v = select.find("value=\"" + value + "\"");
+            if (v == std::string::npos) return std::string{};
+            std::size_t const open = select.rfind("<option", v);
+            std::size_t const close = select.find('>', v);
+            if (open == std::string::npos || close == std::string::npos) return std::string{};
+            return select.substr(open, close - open + 1);
+        };
+        std::string const male = option_tag("male");
+        std::string const female = option_tag("female");
+        ASSERT_FALSE(male.empty()) << select;
+        ASSERT_FALSE(female.empty()) << select;
+        EXPECT_NE(male.find(" selected"), std::string::npos) << male;
+        EXPECT_EQ(female.find("selected"), std::string::npos) << female;
+    });
+}
+
 TEST(SetupRoutesTest, PageCarriesTheWizardAndNameplateIdsWithTheKeyWizardDisabled) {
     std::string const config_dir = firstStartDir("config_server_test_setup_page");
     withPanel(config_dir, [&](std::uint16_t port) {

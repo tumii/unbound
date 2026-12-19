@@ -799,6 +799,9 @@ int main(int argc, char** argv) {
         preview_track = std::move(loaded.track);
     }
     bool const capture_mode = capture_options.has_value();
+    // A recorded run (--capture or --ui-capture) builds every suit skin before its first frame,
+    // so no captured frame shows the mannequin stand-in.
+    bool const blocking_suit_build = capture_mode || early_net.ui_capture_dir.has_value();
     std::string const replay_map_name =
         replay_mode ? unbound::mapPathForStem(replay_map_stem) : std::string{};
     std::string const map_path =
@@ -1006,7 +1009,7 @@ int main(int argc, char** argv) {
     auto const make_renderer = [&](bool want_3d) -> std::unique_ptr<unbound::Renderer> {
         applied_vsync.reset();
 #if defined(UNBOUND_HAVE_3D)
-        if (want_3d && !capture_mode)
+        if (want_3d && !blocking_suit_build)
             return unbound::create3dRendererBuildingSuits(window, map, window_width, window_height,
                                                           ui_scale_percent, mesh_quality);
         if (want_3d)
@@ -1024,7 +1027,7 @@ int main(int argc, char** argv) {
     auto const make_mapless_renderer = [&](bool want_3d) -> std::unique_ptr<unbound::Renderer> {
         applied_vsync.reset();
 #if defined(UNBOUND_HAVE_3D)
-        if (want_3d && !capture_mode)
+        if (want_3d && !blocking_suit_build)
             return unbound::create3dRendererBuildingSuits(window, window_width, window_height,
                                                           ui_scale_percent, mesh_quality);
         if (want_3d)
