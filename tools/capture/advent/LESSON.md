@@ -8,7 +8,7 @@ python3 tools/capture/advent/lesson.py NN [--sections DIR] [--work DIR] [--out F
 
 - `NN` is two decimal digits; the lesson file is `tools/capture/advent/NN/lesson.json`. `NN` need not be in `series.json`, which gives only the timing and the ad text.
 - `--sections` (default `<main>/generated/advent/NN`) holds the captures the lesson names.
-- `--work` (default `<checkout>/generated/advent/NN/lesson`) receives `logo_from.png`, `logo.png`, `title.png`, `u_tile.png` (only with a `"U"` grid tile), `panel_<k>.png` (split and grid segments), `design_<k>.png` (design segments), `coda_design_<j>.png` (one per coda entry), `summary.png`, `outro_title.png` (only with an outro), `ad.png`, `segment_<k>.mp4`, `outro_<j>.mp4` (one per outro clip), `coda_<j>.mp4` (one per coda entry) and `assembly.json`.
+- `--work` (default `<checkout>/generated/advent/NN/lesson`) receives `logo_from.png`, `logo.png`, `title.png`, `u_tile.png` (only with a `"U"` grid tile), `panel_<k>.png` (split, grid and table segments), `mark_<k>_<j>.png` and `callout_<k>_<j>.png` (per split mark and callout), `table_<k>.png` (table segments), `design_<k>.png` (design segments), `coda_design_<j>.png` (one per coda entry), `summary.png`, `outro_title.png` (only with an outro), `ad.png`, `segment_<k>.mp4`, `outro_<j>.mp4` (one per outro clip), `coda_<j>.mp4` (one per coda entry) and `assembly.json`.
 - `--out` (default `<main>/generated/advent/final/NN.mp4`) is the finished video.
 - `--dry-run` measures the captures and prints the edit list as JSON (the coda clips after the summary, before the ad); it writes nothing.
 - Exit codes:
@@ -46,22 +46,25 @@ python3 tools/capture/advent/lesson.py NN [--sections DIR] [--work DIR] [--out F
   - `split`: a capture file, played over `[in_ms, out_ms)`;
   - `grid`: 2, 4, 9 or 16 tiles, each `"U"` (the logo's U, still) or `{"file", "in_ms", "still"?}` (plays `[in_ms, in_ms + duration_ms)`);
   - `still` (a tile's optional boolean, default false): the tile shows the one frame at its `in_ms` for the whole segment, played span and hold, and needs only that frame of its capture. To continue a tile that played in the previous segment, set its still's `in_ms` to the previous `in_ms + duration_ms - 17` (17 ms is one frame at 60 fps); the composer does not check it. A design segment's `left` and `right` take no `still`;
-  - `design`: a design-note card (see "Design segments"), which takes no `point`, `body`, `note`, `marks`, `pointers`, `boxes` or `spotlights`.
+  - `design`: a design-note card (see "Design segments"), which takes no `point`, `body`, `note`, `marks`, `pointers`, `boxes` or `spotlights`;
+  - `table`: a table in the video area (see "Table segments").
 
-  A split or grid has `point`, `body` and an optional `note` for the info panel; every kind has an optional `hold_ms`.
+  A split, grid or table has `point`, `body` and an optional `note` for the info panel; every kind has an optional `hold_ms`.
 - `body` and `note` are each a text, wrapped to the panel, or a list of 1 to 6 entries, each a text drawn as one line in order and never wrapped, or exactly `""`, a blank line that takes a line's place and draws nothing; the first and the last entry must be texts, and a listed text wider than 328 px is refused.
 - `hold_ms` (integer, at least 0, default 0): after the played span the segment shows its last played frame for `hold_ms` more, with the panel and silence; a grid holds each tile's own last frame. The capture only needs to cover the played span.
 - `marks` (split only, optional): a list of speed marks `{"from_ms", "to_ms", "kind", "label"}`, times in the capture's clock with `in_ms <= from_ms < to_ms <= out_ms`, each starting at or after the previous one's `to_ms`; `kind` is `fast` (two right-pointing triangles, fast-forward) or `slow` (a triangle and a bar, step); `label` is a text of at most 6 characters, e.g. `x2`, `x0.5`. While the played capture time is in `[from_ms, to_ms)` the mark shows in the video area's top-right corner; the hold never shows one.
 - `pointers` (split only, optional): 1 to 2 arrows in the info column, see "Pointers".
 - `boxes` (split only, optional): 1 to 8 outlines in the video area, see "Boxes".
 - `spotlights` (split only, optional): 1 to 4 gray-out windows with one lit rectangle each, see "Spotlights".
+- `callouts` (split only, optional): 1 to 8 timed large texts above the crosshair, see "Callouts".
+- `blackout` (split only, optional): black from the segment's start, then a fade up, see "Blackout".
 - A file is a name without `/` or `\` ending in `.mp4`.
 - Every text (`kicker`, `title`, points, bodies, notes, summary keys and bodies) is printable ASCII (space to `~`) and not only spaces.
 - `summary`: 1 to 6 rows, a `key` of at most 19 characters and 520 px, a `body` of at most 52 characters and 1000 px (widths as below).
 - `outro` (optional): a full-screen finale after the summary. `title` is a text in the logo alphabet, shown as a title card with the default tagline `in Unbound` and no kicker; `clips` is a list of 1 to 4 `{"file", "in_ms", "out_ms"}` (`in_ms` at least 0, `out_ms` above `in_ms`, in the capture's clock), each fitted to 1920 × 1080 on black with no info column, speed mark or hold, with the capture's audio or silence when it has none. Every clip must be longer than `fade_ms`.
 - `coda` (optional): a list of 1 to 2 design segments, played after the summary and before the ad, each faded in. A lesson has an `outro` or a `coda`, not both (`lesson: outro and coda exclude each other`).
 - `narration`, `title_say`, `say`: see "Narration".
-- No other key is allowed; `load_lesson` names the first violation (`lesson`, `segments[i]`, `segments[i].grid[j]`, `segments[i].pointers[j]`, `segments[i].boxes[j]`, `segments[i].design`, `segments[i].design.lines[j]`, `segments[i].left`, `segments[i].right`, `summary[i]`, `outro`, `outro.clips[j]` or `coda[j]` and the same suffixes below it).
+- No other key is allowed; `load_lesson` names the first violation (`lesson`, `segments[i]`, `segments[i].grid[j]`, `segments[i].pointers[j]`, `segments[i].boxes[j]`, `segments[i].callouts[j]`, `segments[i].blackout`, `segments[i].table`, `segments[i].design`, `segments[i].design.lines[j]`, `segments[i].left`, `segments[i].right`, `summary[i]`, `outro`, `outro.clips[j]` or `coda[j]` and the same suffixes below it).
 
 ### Pointers
 
@@ -87,7 +90,36 @@ python3 tools/capture/advent/lesson.py NN [--sections DIR] [--work DIR] [--out F
 - One to 4 entries, in increasing time with no overlap: each `from_ms` is at least the previous entry's `to_ms` (touching is allowed).
 - Integers in frame pixels, inside the video area: x ≥ 0, y ≥ 0, w ≥ 8, h ≥ 8, x + w ≤ 1536, y + h ≤ 1080. Times as for boxes: `in_ms <= from_ms < to_ms <= out_ms` in the capture's clock.
 - While the played capture time is in `[from_ms, to_ms)`, every pixel of the 1920 × 1080 frame outside the rectangle is gray at 0.4 of its Rec.601 luma (0.299 R + 0.587 G + 0.114 B); the rectangle keeps the source pixels. The edge is hard. The panel is overlaid afterwards and never dims.
-- Drawing order: area padded to 1920 × 1080, spotlights, boxes, marks, panel. A box drawn around the lit rectangle therefore stays in colour.
+- Drawing order: area (with its blackout fade) padded to 1920 × 1080, spotlights, boxes, marks, callouts, panel. A box drawn around the lit rectangle therefore stays in colour.
+
+### Callouts
+
+`"callouts": [{"text": "+900", "from_ms": 2400, "to_ms": 3400}]`
+
+- One to 8 entries, in increasing time with no overlap: each `from_ms` is at least the previous entry's `to_ms` (touching is allowed). Times as for boxes: `in_ms <= from_ms < to_ms <= out_ms` in the capture's clock.
+- `text` is a text at most 1400 px wide at 72 px bold.
+- Drawn as `callout_<k>_<j>.png` (1536 × 200, transparent): the text 72 px bold sans-serif, white, over a 6 px black stroke (`paint-order: stroke`), centred at x 768 with its baseline at y 160. The PNG is overlaid at frame (0, 300), so the baseline sits at frame y 460, 80 px above the crosshair centre (768, 540) of a 1536 × 1080 capture.
+- Shown while the played capture time is in `[from_ms, to_ms)` with hard cuts; the hold never shows one.
+
+### Blackout
+
+`"blackout": {"to_ms": 3000, "fade_ms": 500}`
+
+- Integers with `in_ms < to_ms`, `fade_ms >= 0` and `to_ms + fade_ms <= out_ms`, in the capture's clock.
+- The video area is black from the segment's start to `to_ms`, then fades up linearly over `fade_ms` (`fade=t=in` on the area before the pad). With `fade_ms` 0 the cut is hard: black up to and including the frame at `to_ms`, the full image from the next frame. The audio plays unchanged; boxes, marks and callouts inside the black still draw; the panel never dims.
+
+### Table segments
+
+```json
+{"table": {"header": ["flag", "who", "points"],
+           "rows": [["capture", "carrier", "900"], ["return", "returner", "300"]]},
+ "duration_ms": 6000, "point": 2, "body": "shared points"}
+```
+
+- `table` has `rows` (1 to 9 rows) and an optional `header`; every row and the header have the same number of cells, 2 or 3, each a text. `duration_ms` (a positive integer), `point` and `body` are required; `note`, `hold_ms` and `say` optional. A table takes no `marks`, `pointers`, `boxes`, `spotlights`, `callouts` or `blackout`.
+- Drawn as `table_<k>.png`, 1536 × 1080 on black, in the video area: the header at baseline 190, 26 px regular `#808890`; row r (0-based) at baseline 260 + 80 r (the ninth at 900), 38 px; a 1344 × 2 rule `#303840` at x 96, 52 px above every row's baseline. Column 0 is left-aligned at x 96, white regular; with 3 columns the middle one is left-aligned at x 760, `#b0b8c0` regular; the last column is right-aligned at x 1440, `#8fd6a0` bold. Header cells take their column's position.
+- Width limits (38 px; header cells at 26 px regular): column 0 at most 1000 px with 2 columns, 620 with 3; the middle 440; the last 300 (bold).
+- The segment shows the table for `duration_ms` plus `hold_ms` with the panel and silence, and counts for runs, fades and points like a split.
 
 ### Design segments
 
@@ -107,12 +139,12 @@ python3 tools/capture/advent/lesson.py NN [--sections DIR] [--work DIR] [--out F
 
 ### Narration
 
-`"narration": true` (optional boolean, default false) makes the interviewer's Kokoro voice (`af_heart`, `en-us`, as in INTERVIEW.md) read the title card, every split, grid and design segment, every coda entry and the summary. Without it nothing below happens and the video is built exactly as without the key.
+`"narration"` (optional boolean, default true) makes the interviewer's Kokoro voice (`af_heart`, `en-us`, as in INTERVIEW.md) read the title card, every split, grid, table and design segment, every coda entry and the summary. With `"narration": false` nothing below happens and the video is built silent.
 
-- `title_say` (top level) and `say` (on a split, grid or design segment, a coda entry or a summary row): a text, or exactly `""`, replacing that card's automatic spoken text; `""` makes the card (or the row) silent. Either key without `"narration": true` is refused with `lesson: say needs narration`.
+- `title_say` (top level) and `say` (on a split, grid, table or design segment, a coda entry or a summary row): a text, or exactly `""`, replacing that card's automatic spoken text; `""` makes the card (or the row) silent. Either key with `"narration": false` is refused with `lesson: say needs narration`.
 - Spoken text, each part made a sentence (trailing spaces dropped, `.` appended unless it ends in `.`, `!`, `?` or `:`) and joined by one space:
   - title: `title_say` verbatim, else `kicker + " " + title`; neither is made a sentence (no trailing `.`);
-  - split or grid: `say`, else the body's new lines only; the point's keyword and the note are never read. With a previous segment of the same point that is not a design segment: a list body reads only the entries after that segment's body when that body is a list and a prefix of this one, and a text body equal to that segment's is not read again. Blank `""` lines are skipped; an empty result is a silent segment;
+  - split, grid or table: `say`, else the body's new lines only; the point's keyword and the note are never read. With a previous segment of the same point that is not a design segment: a list body reads only the entries after that segment's body when that body is a list and a prefix of this one, and a text body equal to that segment's is not read again. Blank `""` lines are skipped; an empty result is a silent segment;
   - design segment and coda entry: `say`, else the heading, then each line's text and its accent;
   - summary: per row its `say`, else `key: body`.
 - Timing: the voice starts 400 ms into its card (the 300 ms fade plus 100 ms) and the card lasts at least 400 + voice + 400 ms. The title and the summary grow their `title_ms` / `summary_ms`; a segment, design segment or coda entry grows its `hold_ms`, never its played span. The outro, the ad and the outro title are never narrated.

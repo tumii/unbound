@@ -118,6 +118,13 @@ NARRATION_LEAD_MS = 400
 NARRATION_TAIL_MS = 400
 NARRATION_DUCK = 0.3
 SAY_WHAT = 'a text or ""'
+CALLOUT = {"limit": 8, "px": 72, "width": 1400, "w": VIDEO_W, "h": 200, "x": 768,
+           "baseline": 160, "stroke": 6, "frame_y": 300}
+TABLE = {"rows": 9, "cols": (2, 3), "header_px": 26, "header_baseline": 190,
+         "header_colour": "#808890", "px": 38, "first": 260, "pitch": 80,
+         "rule": {"x": 96, "width": 1344, "height": 2, "above": 52, "colour": "#303840"},
+         "left": 96, "middle": 760, "right": 1440, "middle_colour": "#b0b8c0",
+         "limits": {2: (1000, 300), 3: (620, 440, 300)}}
 
 
 class LessonError(Exception):
@@ -446,6 +453,80 @@ def _check_design(segment, where):
     _check_hold(segment, where)
 
 
+def _check_callouts(segment, where):
+    r"""\brief Checks a split's "callouts" list as load_lesson documents; raises LessonError on
+    the first violation."""
+    callouts = segment["callouts"]
+    _require(isinstance(callouts, list) and 1 <= len(callouts) <= CALLOUT["limit"], where,
+             "callouts", f"a list of 1 to {CALLOUT['limit']} callouts")
+    previous_end = None
+    for j, callout in enumerate(callouts):
+        callout_where = f"{where}.callouts[{j}]"
+        _object(callout, callout_where)
+        _keys(callout, callout_where, ("text", "from_ms", "to_ms"))
+        _require(_text(callout["text"]), callout_where, "text", TEXT_WHAT)
+        width = text_width(callout["text"], CALLOUT["px"], True)
+        if width > CALLOUT["width"]:
+            raise LessonError(f"{callout_where}: text is {width:g} px wide, over "
+                              f"{CALLOUT['width']}")
+        start, end = callout["from_ms"], callout["to_ms"]
+        if not (_is_int(start) and _is_int(end)
+                and segment["in_ms"] <= start < end <= segment["out_ms"]):
+            raise LessonError(f"{callout_where}: from_ms and to_ms must be integers with in_ms <= "
+                              "from_ms < to_ms <= out_ms")
+        if previous_end is not None and start < previous_end:
+            raise LessonError(f"{callout_where}: starts before the previous callout ends")
+        previous_end = end
+
+
+def _check_blackout(segment, where):
+    r"""\brief Checks a split's "blackout" as load_lesson documents; raises LessonError on the
+    first violation."""
+    blackout = segment["blackout"]
+    blackout_where = f"{where}.blackout"
+    _object(blackout, blackout_where)
+    _keys(blackout, blackout_where, ("to_ms", "fade_ms"))
+    to_ms, fade_ms = blackout["to_ms"], blackout["fade_ms"]
+    if not (_is_int(to_ms) and _is_int(fade_ms) and fade_ms >= 0
+            and segment["in_ms"] < to_ms and to_ms + fade_ms <= segment["out_ms"]):
+        raise LessonError(f"{blackout_where}: to_ms and fade_ms must be integers with in_ms < "
+                          "to_ms and to_ms + fade_ms <= out_ms, fade_ms >= 0")
+
+
+def _check_table(segment, where):
+    r"""\brief Checks a table segment's "table" as load_lesson documents; raises LessonError on
+    the first violation."""
+    table = segment["table"]
+    table_where = f"{where}.table"
+    _object(table, table_where)
+    _keys(table, table_where, ("rows",), ("header",))
+    rows = table["rows"]
+    if not (isinstance(rows, list) and 1 <= len(rows) <= TABLE["rows"]
+            and all(isinstance(row, list) and len(row) in TABLE["cols"]
+                    and all(_text(cell) for cell in row) for row in rows)):
+        raise LessonError(f"{table_where}: rows must be a list of 1 to {TABLE['rows']} rows of "
+                          "2 or 3 texts")
+    count = len(rows[0])
+    header = table.get("header")
+    if "header" in table:
+        _require(isinstance(header, list) and all(_text(cell) for cell in header), table_where,
+                 "header", "a list of texts")
+    if any(len(row) != count for row in rows) or (header is not None and len(header) != count):
+        raise LessonError(f"{table_where}: every row and the header must have the same number "
+                          "of cells")
+    limits = TABLE["limits"][count]
+    named = ([(f"{table_where}.header", header, TABLE["header_px"], False)]
+             if header is not None else [])
+    named += [(f"{table_where}.rows[{r}]", row, TABLE["px"], True) for r, row in enumerate(rows)]
+    for name, row, px, bold_last in named:
+        for c, cell in enumerate(row):
+            width = text_width(cell, px, bold_last and c == count - 1)
+            if width > limits[c]:
+                raise LessonError(f"{name}[{c}]: {cell} is {width:g} px wide, over {limits[c]}")
+    _require(_is_int(segment["duration_ms"]) and segment["duration_ms"] > 0, where,
+             "duration_ms", "a positive integer")
+
+
 def _check_say(block, where, narrated):
     r"""\brief Checks an optional "say" of `block`: "lesson: say needs narration" when the lesson
     is not narrated, "<where>: say must be a text or \"\"" when it is neither a text nor ""."""
@@ -464,15 +545,16 @@ def _check_hold(segment, where):
             raise LessonError(f"{where}: hold_ms must be a non-negative integer")
 
 
-def _check_segment(segment, where, points, narrated=False):
+def _check_segment(segment, where, points, narrated=True):
     _object(segment, where)
-    kind = [k for k in ("split", "grid", "design") if k in segment]
+    kind = [k for k in ("split", "grid", "design", "table") if k in segment]
     common = ("point", "body")
     if len(kind) != 1:
-        _keys(segment, where, (), ("split", "grid", "design", "left", "right", "in_ms", "out_ms",
-                                   "duration_ms", *common, "note", "hold_ms", "marks",
-                                   "pointers", "boxes", "spotlights", "say"))
-        raise LessonError(f"{where}: exactly one of split, grid, design")
+        _keys(segment, where, (), ("split", "grid", "design", "table", "left", "right", "in_ms",
+                                   "out_ms", "duration_ms", *common, "note", "hold_ms", "marks",
+                                   "pointers", "boxes", "spotlights", "callouts", "blackout",
+                                   "say"))
+        raise LessonError(f"{where}: exactly one of split, grid, design, table")
     if kind[0] == "design":
         _keys(segment, where, ("design", "left", "right", "duration_ms"), ("hold_ms", "say"))
         _check_design(segment, where)
@@ -480,12 +562,16 @@ def _check_segment(segment, where, points, narrated=False):
         return
     if kind[0] == "split":
         _keys(segment, where, ("split", "in_ms", "out_ms", *common),
-              ("note", "hold_ms", "marks", "pointers", "boxes", "spotlights", "say"))
+              ("note", "hold_ms", "marks", "pointers", "boxes", "spotlights", "callouts",
+               "blackout", "say"))
         _require(_is_file(segment["split"]), where, "split", "a file name ending in .mp4")
         _require(_is_int(segment["in_ms"]) and segment["in_ms"] >= 0, where, "in_ms",
                  "a non-negative integer")
         _require(_is_int(segment["out_ms"]) and segment["out_ms"] > segment["in_ms"], where,
                  "out_ms", "an integer above in_ms")
+    elif kind[0] == "table":
+        _keys(segment, where, ("table", "duration_ms", *common), ("note", "hold_ms", "say"))
+        _check_table(segment, where)
     else:
         _keys(segment, where, ("grid", "duration_ms", *common), ("note", "hold_ms", "say"))
         grid = segment["grid"]
@@ -523,6 +609,10 @@ def _check_segment(segment, where, points, narrated=False):
         _check_boxes(segment, where)
     if "spotlights" in segment:
         _check_spotlights(segment, where)
+    if "callouts" in segment:
+        _check_callouts(segment, where)
+    if "blackout" in segment:
+        _check_blackout(segment, where)
     _check_say(segment, where, narrated)
 
 
@@ -539,7 +629,7 @@ def _check_coda(lesson):
         _object(entry, where)
         _keys(entry, where, ("design", "left", "right", "duration_ms"), ("hold_ms", "say"))
         _check_design(entry, where)
-        _check_say(entry, where, lesson.get("narration", False))
+        _check_say(entry, where, lesson.get("narration", True))
 
 
 def _check_outro(outro):
@@ -610,7 +700,7 @@ def load_lesson(path, point_limit=POINT_LIMIT):
     kicker and title are each checked with alphabet.check_text right after their text check
     (kicker first); a refusal gives "lesson: kicker: <message>" or "lesson: title: <message>".
     A file is a non-empty str without "/" or "\\", ending in ".mp4". A segment has exactly one of
-    "split" and "grid". Text fit, checked with the panel and summary rules of LESSON.md: each
+    "split", "grid", "design" and "table". Text fit, checked with the panel and summary rules of LESSON.md: each
     segment's panel (its point's keyword, its body and its note, a text wrapped by wrap_text at
     328 px and a list taking one line per entry) ends at a baseline <= 1040; each summary key
     has at most 19 characters and a text_width (48 px bold) of at most 520 px, each body at
@@ -623,7 +713,7 @@ def load_lesson(path, point_limit=POINT_LIMIT):
     file name ending in .mp4", "<where>: in_ms must be a non-negative integer", "<where>: out_ms
     must be an integer above in_ms". A lesson without "outro" loads as before.
     Checked in document order: the top-level keys (unknown first, then required), logo_from,
-    kicker, title, points, segments (each: unknown keys, split/grid, required keys, then its
+    kicker, title, points, segments (each: unknown keys, its kind, required keys, then its
     values: the kind's values (the tiles row-major), point, body, note, hold_ms, marks, then its
     panel fit), summary_ms, summary
     (each row: keys, key, body, key length, key width, body length, body width).
@@ -631,13 +721,13 @@ def load_lesson(path, point_limit=POINT_LIMIT):
     (<reason>)", "<path>: invalid JSON (<detail>)", "<where>: must be an object" (a level that is
     not an object; for a tile "<where>: must be \"U\" or an object"), "<where>: unknown key
     '<key>'", "<where>: <key> is required", "<where>: <key> must be <what>", "<where>: exactly
-    one of split, grid", the wrap_text message, "<where>: panel text runs past the column's
+    one of split, grid, design, table", the wrap_text message, "<where>: panel text runs past the column's
     bottom", "<where>: key is longer than 19 characters", "<where>: key is wider than 520 px",
     "<where>: body is longer than 52 characters", "<where>: body is wider than 1000 px";
     <where> is "lesson", "segments[<i>]", "segments[<i>].grid[<j>]", "summary[<i>]" (0-based),
     "outro" or "outro.clips[<j>]".
-    A segment has exactly one of "split", "grid", "design" (else "<where>: exactly one of
-    split, grid, design", after the unknown-key check over every key any kind takes).
+    A segment has exactly one of "split", "grid", "design", "table" (else "<where>: exactly one
+    of split, grid, design, table", after the unknown-key check over every key any kind takes).
     Pointers (split only, optional, checked after the panel fit): "pointers" a list of 1..2
     (else "<where>: pointers must be a list of 1 to 2 pointers"); per pointer, where
     "<where>.pointers[<j>]": must be an object; keys "y" and "text"; "y must be an integer";
@@ -681,8 +771,30 @@ def load_lesson(path, point_limit=POINT_LIMIT):
     true or false", right after the top-level keys); "title_say" (top level, after kicker and
     title) and "say" (on a split, grid or design segment, a coda entry and a summary row,
     checked last at its level) each a text or exactly "" (else "<where>: <key> must be a text
-    or \"\""); either present while narration is not true gives "lesson: say needs
-    narration" before its value is checked."""
+    or \"\""); either present while narration is false gives "lesson: say needs
+    narration" before its value is checked. "narration" defaults to true.
+    Callouts (split only, optional, after spotlights): "callouts" a list of 1..8 (else
+    "<where>: callouts must be a list of 1 to 8 callouts"); per callout, where
+    "<where>.callouts[<j>]": must be an object; keys "text", "from_ms", "to_ms"; "text must be
+    a non-empty string of printable ASCII, not only spaces"; "text is <w> px wide, over 1400"
+    (text_width at 72 px bold); "from_ms and to_ms must be integers with in_ms <= from_ms <
+    to_ms <= out_ms"; "starts before the previous callout ends" (touching is allowed).
+    Blackout (split only, optional, after callouts): "blackout" an object (where
+    "<where>.blackout") with keys "to_ms" and "fade_ms"; "<where>.blackout: to_ms and fade_ms
+    must be integers with in_ms < to_ms and to_ms + fade_ms <= out_ms, fade_ms >= 0".
+    Table segments {"table": {"rows": list of 1..9 lists of 2 or 3 texts, "header"?: list of
+    texts}, "duration_ms": int > 0, "point", "body", "note"?, "hold_ms"?, "say"?}, checked
+    after the keys: "<where>.table: must be an object", its keys; "<where>.table: rows must be
+    a list of 1 to 9 rows of 2 or 3 texts"; "<where>.table: header must be a list of texts";
+    "<where>.table: every row and the header must have the same number of cells"; per cell,
+    header first, then rows in order, "<where>.table.rows[<r>][<c>]: <text> is <w> px wide,
+    over <limit>" ("<where>.table.header[<c>]" for the header; text_width at 38 px, the last
+    column bold, header cells at 26 px regular; limits with 2 columns 1000, 300, with 3
+    columns 620, 440, 300); "<where>: duration_ms must be a positive integer"; then point,
+    body, note, hold_ms, panel fit and say as for a grid. A table segment takes no "marks",
+    "pointers", "boxes", "spotlights", "callouts" or "blackout", and a grid or design segment
+    no "callouts" or "blackout" (the unknown-key message). With a table kind, the kind message
+    is "<where>: exactly one of split, grid, design, table"."""
     try:
         text = pathlib.Path(path).read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as error:
@@ -695,7 +807,7 @@ def load_lesson(path, point_limit=POINT_LIMIT):
     _keys(lesson, "lesson",
           ("logo_from", "kicker", "title", "points", "segments", "summary_ms", "summary"),
           ("outro", "coda", "narration", "title_say"))
-    narrated = lesson.get("narration", False)
+    narrated = lesson.get("narration", True)
     _require(isinstance(narrated, bool), "lesson", "narration", "true or false")
     _require(isinstance(lesson["logo_from"], str) and lesson["logo_from"] in assemble.LOGO_FROM,
              "lesson", "logo_from", "one of " + ", ".join(assemble.LOGO_FROM))
@@ -888,6 +1000,50 @@ def mark_svg(kind, label):
             f'{escape(label)}</text></g></svg>\n')
 
 
+def callout_svg(text):
+    r"""\brief The 1536x200 transparent SVG (no background rect) of one callout: `text` in 72 px
+    bold sans-serif, fill #ffffff over a 6 px #000000 stroke (paint-order stroke, so the stroke
+    lies under the fill), text-anchor middle at x 768, baseline y 160.
+    \pre text passed load_lesson's callout check. Pure."""
+    c = CALLOUT
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {c["w"]} {c["h"]}" '
+            f'width="{c["w"]}" height="{c["h"]}">'
+            f'<text x="{c["x"]}" y="{c["baseline"]}" font-family="sans-serif" '
+            f'font-size="{c["px"]}" font-weight="bold" fill="#ffffff" stroke="#000000" '
+            f'stroke-width="{c["stroke"]}" paint-order="stroke" '
+            f'text-anchor="middle">{escape(text)}</text></svg>\n')
+
+
+def table_svg(table):
+    r"""\brief The 1536x1080 black SVG of a table segment's "table".
+    \detail The header (when present) at baseline 190, 26 px regular #808890; row r (0-based) at
+    baseline 260 + 80 r, 38 px; above every row a 1344 x 2 rule #303840 at x 96, its top 52 px
+    above the row's baseline. Column 0 is left-aligned at x 96 (rows white regular); with 3
+    columns the middle one is left-aligned at x 760 (rows #b0b8c0 regular); the last column is
+    right-aligned (text-anchor end) at x 1440 (rows #8fd6a0 bold). Header cells take their
+    column's position and anchor.
+    \pre table passed load_lesson. Pure."""
+    t = TABLE
+    count = len(table["rows"][0])
+    columns = [(t["left"], "start", "#ffffff", False)]
+    if count == 3:
+        columns.append((t["middle"], "start", t["middle_colour"], False))
+    columns.append((t["right"], "end", GREEN, True))
+    parts = []
+    if "header" in table:
+        style = {"px": t["header_px"], "colour": t["header_colour"]}
+        for cell, (x, anchor, _, _) in zip(table["header"], columns):
+            parts.append(_svg_text(x, t["header_baseline"], style, False, cell, anchor))
+    rule = t["rule"]
+    for r, row in enumerate(table["rows"]):
+        y = t["first"] + t["pitch"] * r
+        parts.append(f'<rect x="{rule["x"]}" y="{y - rule["above"]}" width="{rule["width"]}" '
+                     f'height="{rule["height"]}" fill="{rule["colour"]}"/>')
+        for cell, (x, anchor, colour, bold) in zip(row, columns):
+            parts.append(_svg_text(x, y, {"px": t["px"], "colour": colour}, bold, cell, anchor))
+    return _svg(VIDEO_W, FRAME_H, parts)
+
+
 def _starts_run(segments, k):
     r"""\brief Whether segment k starts a run: the first, a design segment, the one after a design
     segment, or one whose point differs from the previous one's."""
@@ -922,7 +1078,7 @@ def _design_sentences(design):
 
 
 def _segment_sentences(segments, k):
-    r"""\brief The automatic spoken text of split or grid segment k (0-based): its body's new
+    r"""\brief The automatic spoken text of split, grid or table segment k (0-based): its body's new
     lines only, as spoken_texts says (LESSON.md, "Narration")."""
     segment = segments[k]
     previous = segments[k - 1] if k > 0 else None
@@ -944,8 +1100,9 @@ def _segment_sentences(segments, k):
 def spoken_texts(lesson):
     r"""\brief The narrated cards of `lesson` in timeline order as (key, text) pairs: "title",
     "segment_<k>" (k from 1, every segment), "coda_<j>" (j from 1), "summary"; text "" for a
-    silent card. Empty list when lesson lacks "narration": true.
-    \detail title: "title_say", else kicker + " " + title. A split or grid segment: its "say",
+    silent card. Empty list when lesson has "narration": false; a lesson without the key is
+    narrated. A table segment is read like a split.
+    \detail title: "title_say", else kicker + " " + title. A split, grid or table segment: its "say",
     else the sentences of its body's new lines, joined by one space (a list body: the entries
     after the previous segment's body when that segment has the same point, is not a design
     segment and its body is a list that is a prefix of this one, otherwise all entries, ""
@@ -955,7 +1112,7 @@ def spoken_texts(lesson):
     heading, then each line's text and its accent when present. summary: per row its "say"
     (skipped when "") or key + ": " + body, each through sentence, joined by one space.
     \pre lesson passed load_lesson. Pure."""
-    if not lesson.get("narration", False):
+    if not lesson.get("narration", True):
         return []
     texts = [("title", lesson.get("title_say", f"{lesson['kicker']} {lesson['title']}"))]
     segments = lesson["segments"]
@@ -1174,20 +1331,22 @@ def _git_path(args):
 
 def _segment_uses(segment):
     r"""\brief (file, end_ms) for every capture use of a segment, tiles row-major, a design
-    segment's left then right."""
+    segment's left then right; none for a table segment."""
     if "split" in segment:
         return [(segment["split"], segment["out_ms"])]
     if "design" in segment:
         return [(segment[side]["file"], segment[side]["in_ms"] + segment["duration_ms"])
                 for side in ("left", "right")]
+    if "table" in segment:
+        return []
     return [(tile["file"], tile["in_ms"] + (STILL_MS if tile.get("still", False)
                                             else segment["duration_ms"]))
             for tile in segment["grid"] if tile != "U"]
 
 
 def _played_ms(segment):
-    r"""\brief The played span in ms: a split's out_ms - in_ms, a grid's or design segment's
-    duration_ms."""
+    r"""\brief The played span in ms: a split's out_ms - in_ms, a grid's, design or table
+    segment's duration_ms."""
     if "split" in segment:
         return segment["out_ms"] - segment["in_ms"]
     return segment["duration_ms"]
@@ -1258,7 +1417,7 @@ def _card_command(png, voice_wav, length_ms, out):
 
 
 def _segment_command(segment, sections, panel, u_tile, marks, audio_file, audio_in_ms, out,
-                     voice=None):
+                     voice=None, callouts=(), table=None):
     r"""\brief The ffmpeg argv rendering one segment to a 1920x1080, 60 fps mp4: the video area
     left, the panel at x 1536, audio from `audio_file` at `audio_in_ms` or silence when it is
     None; the source audio is cut to the played span and padded with silence to played +
@@ -1279,7 +1438,16 @@ def _segment_command(segment, sections, panel, u_tile, marks, audio_file, audio_
     the panel: a drawbox outline of thickness 4 in 0x8fd6a0 at (x, y, w, h), enabled over the
     same clock window as a mark. `voice` (wav path, voice_ms), when given, is one more input
     mixed over the audio as _voice_filters says; the output keeps its length.
-    \pre `segment` is a split or grid segment."""
+    A table segment's area is the PNG `table` looped, at 60 fps, trimmed to played + hold_ms,
+    with silence (`audio_file` None). A split's "blackout" is fade=t=in:st=(to_ms - in_ms) /
+    1000:d=fade_ms / 1000 on the area chain after the fit and before the hold, so the area is
+    black up to to_ms and fades up linearly over fade_ms; with fade_ms 0 it is
+    fade=t=in:st=(to_ms - in_ms) / 1000:nb_frames=1, a hard cut: black up to and including the
+    frame at to_ms, the full image from the next frame; the audio and every overlay are
+    unchanged. `callouts` are the callout PNG paths of the split's "callouts" in order, each
+    overlaid at (0, 300) after the marks and before the panel while the segment's clock is in
+    [(from_ms - in_ms) / 1000, (to_ms - in_ms) / 1000) s.
+    \pre `segment` is a split, grid or table segment; `table` is given for a table segment."""
     played = _played_ms(segment) / 1000
     length = _segment_ms(segment) / 1000
     hold = segment.get("hold_ms", 0) / 1000
@@ -1288,10 +1456,21 @@ def _segment_command(segment, sections, panel, u_tile, marks, audio_file, audio_
     if "split" in segment:
         inputs += ["-i", str(sections / segment["split"])]
         start, end = segment["in_ms"] / 1000, segment["out_ms"] / 1000
+        fade = ""
+        if "blackout" in segment:
+            blackout = segment["blackout"]
+            ramp = (f"d={blackout['fade_ms'] / 1000}" if blackout["fade_ms"] > 0
+                    else "nb_frames=1")
+            fade = f"fade=t=in:st={(blackout['to_ms'] - segment['in_ms']) / 1000}:{ramp},"
         filters.append(f"[0:v]trim=start={start}:end={end},setpts=PTS-STARTPTS,fps=60,"
-                       f"{_fit(VIDEO_W, FRAME_H)},{pad}[area]")
+                       f"{_fit(VIDEO_W, FRAME_H)},{fade}{pad}[area]")
         video_inputs = 1
         audio_index = 0
+    elif "table" in segment:
+        inputs += ["-loop", "1", "-t", f"{length + 1}", "-i", str(table)]
+        filters.append(f"[0:v]fps=60,setpts=PTS-STARTPTS,trim=duration={length}[area]")
+        video_inputs = 1
+        audio_index = None
     else:
         # ISSUE 26-12-11-04 Lesson grids: the top row starts moving before rows 2 and 3
         names = []
@@ -1355,12 +1534,21 @@ def _segment_command(segment, sections, panel, u_tile, marks, audio_file, audio_
         filters.append(f"{base}[{index}:v]overlay=x={MARK['x']}:y={MARK['y']}:shortest=1:"
                        f"enable='gte(t,{start})*lt(t,{end})'[mark{j}]")
         base = f"[mark{j}]"
+    for j, (callout, png) in enumerate(zip(segment.get("callouts", ()), callouts)):
+        index = _input_count(inputs)
+        inputs += ["-loop", "1", "-t", f"{length + 1}", "-i", str(png)]
+        start = (callout["from_ms"] - segment["in_ms"]) / 1000
+        end = (callout["to_ms"] - segment["in_ms"]) / 1000
+        filters.append(f"{base}[{index}:v]overlay=x=0:y={CALLOUT['frame_y']}:shortest=1:"
+                       f"enable='gte(t,{start})*lt(t,{end})'[callout{j}]")
+        base = f"[callout{j}]"
     filters.append(f"{base}[{video_inputs}:v]overlay=x={VIDEO_W}:y=0:shortest=1,format=yuv420p"
                    "[v]")
     label = "[a]" if voice is None else "[src]"
     if audio_file is None:
+        silence = _input_count(inputs)
         inputs += ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
-        filters.append(f"[{video_inputs + 1 + len(marks)}:a]atrim=duration={length}{label}")
+        filters.append(f"[{silence}:a]atrim=duration={length}{label}")
     else:
         filters.append(f"[{audio_index}:a]atrim=start={audio_in_ms / 1000}:duration={played},"
                        f"asetpts=PTS-STARTPTS,aresample=48000,apad,atrim=duration={length}"
@@ -1489,14 +1677,17 @@ def main(argv):
     <kicker>), u_tile.png (make_title U --tagline "" --size 4096x2880, only when a grid has a "U"
     tile; the grid crops it around the glyph so the U fills about 80 % of its tile's height),
     panel_<k>.png (rsvg-convert of panel_svg on stdin, 384x1080), mark_<k>_<j>.png per split
-    mark (k 1-based, j 0-based; rsvg-convert of mark_svg, 320x80), with the split's pointers;
+    mark (k 1-based, j 0-based; rsvg-convert of mark_svg, 320x80), callout_<k>_<j>.png per
+    split callout (rsvg-convert of callout_svg, 1536x200), table_<k>.png per table segment
+    (rsvg-convert of table_svg, 1536x1080), with the split's pointers;
     no panel for a design segment, whose design_<k>.png (rsvg-convert of design_svg,
     1920x540) and each coda entry's coda_design_<j>.png (j 1-based) render before the panels;
     summary.png (rsvg-convert of
     summary_svg, 1920x1080), outro_title.png (only with an outro: make_title <outro title>,
     default tagline, no kicker), ad.png (make_ad, as assemble), then per segment k
     an ffprobe of its audio source's audio streams (a split's capture, a grid's first file tile
-    row-major that is not a still; skipped for a grid without one, which is silent) and segment_<k>.mp4 (ffmpeg, 1920x1080,
+    row-major that is not a still; skipped for a grid without one and for a table segment,
+    which are silent) and segment_<k>.mp4 (ffmpeg, 1920x1080,
     60 fps, H.264 yuv420p, crf assemble.OUTPUT["crf"], AAC 48 kHz; silence when the source has
     no audio stream; each mark overlaid at (1536 - 328, 24) while the segment's clock t is in
     [(from_ms - in_ms) / 1000, (to_ms - in_ms) / 1000) s; a segment with hold_ms renders to
@@ -1515,7 +1706,7 @@ def main(argv):
     run measures, prints build_edit's list (json, indent 2; it lists the outro and coda clips,
     the coda's after the summary and before the ad) and writes
     nothing.
-    Narration (only with "narration": true in the lesson; otherwise all of this is skipped and
+    Narration (unless the lesson has "narration": false; then all of this is skipped and
     the output is as above): --kokoro DIR defaults to <checkout>/generated/kokoro (git
     --show-toplevel then also runs for it). After the fade_ms checks, a run that is not a dry
     run with <DIR>/venv/bin/python missing exits 3 with "lesson: missing <DIR>/venv/bin/python".
@@ -1555,7 +1746,7 @@ def main(argv):
             main_checkout = _git_path(
                 ["rev-parse", "--path-format=absolute", "--git-common-dir"]).parent
         checkout = None
-        narrated = lesson.get("narration", False)
+        narrated = lesson.get("narration", True)
         if options["work"] is None or (narrated and options["kokoro"] is None):
             checkout = _git_path(["rev-parse", "--show-toplevel"])
     except (OSError, subprocess.CalledProcessError) as error:
@@ -1689,6 +1880,15 @@ def main(argv):
                             ["rsvg-convert", "-w", str(MARK["w"]), "-h", str(MARK["h"]), "-o",
                              str(work / f"mark_{k}_{j}.png")],
                             mark_svg(mark["kind"], mark["label"])))
+        for j, callout in enumerate(segment.get("callouts", ())):
+            renders.append(("rsvg-convert",
+                            ["rsvg-convert", "-w", str(CALLOUT["w"]), "-h", str(CALLOUT["h"]),
+                             "-o", str(work / f"callout_{k}_{j}.png")],
+                            callout_svg(callout["text"])))
+        if "table" in segment:
+            renders.append(("rsvg-convert",
+                            ["rsvg-convert", "-w", str(VIDEO_W), "-h", str(FRAME_H), "-o",
+                             str(work / f"table_{k}.png")], table_svg(segment["table"])))
     renders.append(("rsvg-convert",
                     ["rsvg-convert", "-w", str(FRAME_W), "-h", str(FRAME_H), "-o",
                      stills["summary"]], summary_svg(lesson["title"], lesson["summary"])))
@@ -1722,6 +1922,8 @@ def main(argv):
             continue
         if "split" in segment:
             source, source_in = segment["split"], segment["in_ms"]
+        elif "table" in segment:
+            source, source_in = None, 0
         else:
             tiles = [tile for tile in segment["grid"]
                      if tile != "U" and not tile.get("still", False)]
@@ -1733,9 +1935,11 @@ def main(argv):
             if not audio:
                 source = None
         marks = [work / f"mark_{k}_{j}.png" for j in range(len(segment.get("marks", ())))]
+        callouts = [work / f"callout_{k}_{j}.png"
+                    for j in range(len(segment.get("callouts", ())))]
         command = _segment_command(segment, sections, work / f"panel_{k}.png", u_tile, marks,
                                    source, source_in, assets[f"segment_{k}"],
-                                   voice(f"segment_{k}"))
+                                   voice(f"segment_{k}"), callouts, work / f"table_{k}.png")
         if _run_tool("ffmpeg", command) is None:
             return 1
 

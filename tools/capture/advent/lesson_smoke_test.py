@@ -117,7 +117,7 @@ def lesson_file():
             {"split": "small.mp4", "in_ms": 200, "out_ms": 2000, "point": 2,
              "body": "the gauge drains while you jet"},
         ],
-        "summary_ms": 2000,
+        "summary_ms": 2000, "narration": False,
         "summary": [{"key": "ground effect", "body": "more lift near the floor"},
                     {"key": "fuel", "body": "drains while jetting, refills on the ground"}],
     }  # fmt: skip
@@ -147,7 +147,7 @@ def compose_lesson_file():
              "boxes": [{"x": x, "y": y, "w": w, "h": h, "from_ms": 300, "to_ms": 900}]},
             design,
         ],
-        "summary_ms": 2000,
+        "summary_ms": 2000, "narration": False,
         "summary": [{"key": "ground effect", "body": "more lift near the floor"}],
         "coda": [dict(design, duration_ms=1200)],
     }  # fmt: skip
@@ -352,7 +352,7 @@ class LessonSmokeTest(unittest.TestCase):
                                 "from_ms": 300, "to_ms": 900}],
                      "spotlights": [{"x": sx, "y": sy, "w": sw, "h": sh,
                                      "from_ms": 300, "to_ms": 900}]}],
-                "summary_ms": 2000,
+                "summary_ms": 2000, "narration": False,
                 "summary": [{"key": "ground effect", "body": "more lift near the floor"}],
             }  # fmt: skip
             (lessons / "07" / "lesson.json").write_text(json.dumps(data))
@@ -454,7 +454,7 @@ def grid_lesson_file():
                       dict(flip, file="silent.mp4"), dict(flip, file="silent.mp4")],
              "duration_ms": GRID_MS, "point": 1, "body": "stills are silent"},
         ],
-        "summary_ms": 2000,
+        "summary_ms": 2000, "narration": False,
         "summary": [{"key": "ground effect", "body": "more lift near the floor"}],
     }  # fmt: skip
 
@@ -561,7 +561,7 @@ class LessonPairGridSmokeTest(unittest.TestCase):
                               {"file": "right.mp4", "in_ms": 0, "still": True}],
                      "duration_ms": 1000, "point": 1, "body": ["one", "", "two"]},
                 ],
-                "summary_ms": 2000,
+                "summary_ms": 2000, "narration": False,
                 "summary": [{"key": "ground effect", "body": "more lift near the floor"}],
             }  # fmt: skip
             (lessons / "07" / "lesson.json").write_text(json.dumps(data))
@@ -669,6 +669,60 @@ class NarrationSmokeTest(unittest.TestCase):
             self.assertEqual(probe(work / "title.mp4", "stream=codec_type", "a"), ["audio"])
             voiced = rms(work / "segment_1.mp4", 0.4, 1.4)
             self.assertGreater(voiced, rms(sections / "a.mp4", 0.4, 1.4), voiced)
+
+
+@unittest.skipUnless(
+    shutil.which("ffmpeg") and shutil.which("ffprobe") and shutil.which("rsvg-convert"),
+    "needs ffmpeg, ffprobe and rsvg-convert",
+)
+class LessonCalloutTableSmokeTest(unittest.TestCase):
+    def test_split_with_callouts_and_blackout_and_a_table_segment_render(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            sections, work, out = root / "sections", root / "work", root / "final" / "out.mp4"
+            for d in (sections, work):
+                d.mkdir(parents=True)
+            make_capture(sections / "a.mp4", "1536x1080")
+            data = {
+                "logo_from": "core.effect", "kicker": "today we learn about",
+                "title": "jetting", "points": ["ground effect", "score"], "narration": False,
+                "segments": [
+                    {"split": "a.mp4", "in_ms": 0, "out_ms": 1800, "point": 1,
+                     "body": "higher near the floor",
+                     "callouts": [{"text": "+900", "from_ms": 600, "to_ms": 1000},
+                                  {"text": "+2700 (900 x 3)", "from_ms": 1000, "to_ms": 1600}],
+                     "blackout": {"to_ms": 300, "fade_ms": 200}},
+                    {"table": {"header": ["kill", "why", "points"],
+                               "rows": [["one", "ground", "+900"], ["two", "air", "+1800"]]},
+                     "duration_ms": 1000, "hold_ms": 400, "point": 2, "body": "it adds up"}],
+                "summary_ms": 1000,
+                "summary": [{"key": "score", "body": "kills add up"}],
+            }  # fmt: skip
+            lesson_path = root / "lesson.json"
+            lesson_path.write_text(json.dumps(data))
+            series = root / "series.json"
+            shutil.copyfile(SERIES, series)
+            printed = io.StringIO()
+            with (unittest.mock.patch.object(assemble, "SERIES_PATH", series),
+                  contextlib.redirect_stdout(printed)):
+                code = lesson.main(["07", "--lesson", str(lesson_path), "--sections",
+                                    str(sections), "--work", str(work), "--out", str(out)])
+            self.assertEqual(code, 0, printed.getvalue())
+
+            for png in ("callout_1_0.png", "callout_1_1.png", "table_2.png"):
+                self.assertTrue((work / png).is_file(), png)
+            self.assertEqual(probe(work / "table_2.png", "stream=width,height"), ["1536", "1080"])
+            for k, ms in ((1, 1800), (2, 1400)):
+                with self.subTest(segment=k):
+                    got = float(probe(work / f"segment_{k}.mp4", "format=duration")[0]) * 1000
+                    self.assertLessEqual(abs(got - ms), 34, got)
+                    self.assertEqual(probe(work / f"segment_{k}.mp4", "stream=width,height", "v"),
+                                     ["1920", "1080"])
+            self.assertEqual(probe(work / "segment_2.mp4", "stream=codec_type", "a"), ["audio"])
+            timing = assemble.load_series(series)["timing"]
+            expected = lesson.expected_length_ms(timing, data, [1800, 1400])
+            duration_ms = float(probe(out, "format=duration")[0]) * 1000
+            self.assertLessEqual(abs(duration_ms - expected), 17, (duration_ms, expected))
 
 
 if __name__ == "__main__":

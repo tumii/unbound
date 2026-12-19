@@ -232,5 +232,6 @@
         "out_ms": 1200
       }
     ]
-  }
+  },
+  "narration": false
 }

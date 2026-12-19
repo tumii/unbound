@@ -500,5 +500,6 @@
         "heavy: + large"
       ]
     }
-  ]
+  ],
+  "narration": false
 }
