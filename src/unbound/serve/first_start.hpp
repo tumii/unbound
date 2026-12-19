@@ -10,6 +10,7 @@
 
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/config/window_mode.hpp"
+#include "unbound/common/gender.hpp"
 
 // The first-start setup wizard's model: whether a config dir still needs a player, the player-set
 // creation and selection the panel's nameplate and wizard drive, and the pure display/key presets
@@ -50,7 +51,8 @@ inline constexpr char const* k_setup_display_range_text =
 /// \brief Creates a fresh player set and makes it active for all nine domains.
 /// \detail Starts from freshPlayerConfig(dir) (default's domains, the tutorial loadouts), sets
 ///   player_name = `name` with surrounding whitespace (space, tab, CR, LF, VT, FF) trimmed,
-///   player_color/effect_color from the channels, and player_uid = generatePlayerUid(). The slug is
+///   player_color/effect_color from the channels, player_gender = genderName(`gender`) (a call
+///   without `gender` writes "male"), and player_uid = generatePlayerUid(). The slug is
 ///   uniqueConfigName(dir, configNameFromPlayerName(trimmed name)); an existing set is never
 ///   overwritten: when any domain file of that slug (`<slug>.<domain>.cfg` for any
 ///   allConfigSections() domain) already exists, which happens when the base and all of
@@ -59,12 +61,14 @@ inline constexpr char const* k_setup_display_range_text =
 ///   outside 0..255, every candidate slug is taken, or installPlayerConfig fails (active.cfg is
 ///   then left as it was; domain files written before the failure stay). Nothing is written on a
 ///   nullopt from an empty name, a bad channel or a taken slug.
+/// \pre `gender` is a declared enumerator.
 /// \post On success: readActiveSelection(dir) maps every domain to the slug, firstStartNeeded
 ///   is false, and the slug is a listPlayers entry.
 [[nodiscard]] std::optional<std::string> createPlayerSet(std::string const& dir,
                                                          std::string const& name,
                                                          std::array<int, 3> suit_rgb,
-                                                         std::array<int, 3> effect_rgb);
+                                                         std::array<int, 3> effect_rgb,
+                                                         Gender gender = Gender::k_male);
 
 /// \brief `config` with the display step's answers applied (graphics and hud domains only).
 /// \detail Sets window_width = `width`, window_height = `height`, window_mode =
