@@ -5,14 +5,16 @@ scenes with an info column, design-note cards, a summary card, an optional coda 
 cards and the ad card.
 
 Usage: python3 tools/capture/advent/lesson.py NN [--sections DIR] [--work DIR] [--out FILE]
-                                              [--dry-run]
+                                              [--lesson FILE] [--kokoro DIR] [--dry-run]
 
 Reads LESSON_ROOT/NN/lesson.json and the timing and ad of assemble.SERIES_PATH, renders the stills,
 info panels and segments into --work, writes --work/assembly.json (a tools/clip_edit list) and
 runs tools/clip_edit/edit.py. LESSON.md documents the lesson file, the layout and the length.
 
 Public API: LESSON_ROOT, ADVANCE_REGULAR, ADVANCE_BOLD, POINTER_TEXT_W, LessonError, text_width, wrap_text,
-grid_tile_rects, load_lesson, panel_svg, design_svg, summary_svg, mark_svg, expected_length_ms, build_edit, main.
+grid_tile_rects, load_lesson, panel_svg, design_svg, summary_svg, mark_svg, expected_length_ms, build_edit, main,
+NARRATION_VOICE, NARRATION_LANG, NARRATION_LEAD_MS, NARRATION_TAIL_MS, sentence, spoken_texts,
+narrated_card_ms, narrated_timing, narration_path, synthesize.
 """
 
 import copy
@@ -1109,14 +1111,14 @@ def build_edit(timing, lesson, segment_ms, assets, coda_ms=(), narrated_cards=fr
 
 def _parse_args(argv):
     video = None
-    options = {"sections": None, "work": None, "out": None}
+    options = {"sections": None, "work": None, "out": None, "lesson": None, "kokoro": None}
     dry_run = False
     index = 0
     while index < len(argv):
         arg = argv[index]
         if arg == "--dry-run":
             dry_run = True
-        elif arg in ("--sections", "--work", "--out"):
+        elif arg in ("--sections", "--work", "--out", "--lesson", "--kokoro"):
             index += 1
             if index >= len(argv):
                 return None
@@ -1205,7 +1207,56 @@ def _fit(width, height, even=False):
             f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:black,setsar=1")
 
 
-def _segment_command(segment, sections, panel, u_tile, marks, audio_file, audio_in_ms, out):
+def synthesize(text, out_wav, kokoro_dir):
+    r"""\brief Runs tools/voice/speak.py under <kokoro_dir>/venv/bin/python with the models
+    <kokoro_dir>/models/kokoro-v1.0.onnx and voices-v1.0.bin, voice NARRATION_VOICE and language
+    NARRATION_LANG, to write `text` spoken to out_wav; when speak.py fails it prints "lesson:
+    speak failed" and raises SystemExit(1)."""
+    kokoro = pathlib.Path(kokoro_dir)
+    command = [str(kokoro / "venv/bin/python"), str(REPO / "tools/voice/speak.py"),
+               "--model", str(kokoro / "models/kokoro-v1.0.onnx"),
+               "--voices", str(kokoro / "models/voices-v1.0.bin"),
+               "--voice", NARRATION_VOICE, "--lang", NARRATION_LANG, "--text", text,
+               "--out", str(out_wav)]
+    if _run_tool("speak", command) is None:
+        raise SystemExit(1)
+
+
+def _voice_filters(source, voice_index, voice_ms):
+    r"""\brief The filters mixing input `voice_index`'s audio (the narration) over the audio
+    label `source` into "[a]": the source ducked to NARRATION_DUCK for t in [NARRATION_LEAD_MS,
+    NARRATION_LEAD_MS + voice_ms] (in seconds), the voice resampled to 48 kHz stereo and delayed
+    by NARRATION_LEAD_MS, mixed without normalising for the source's duration."""
+    lead = NARRATION_LEAD_MS / 1000
+    end = (NARRATION_LEAD_MS + voice_ms) / 1000
+    return [f"{source}aformat=channel_layouts=stereo,"
+            f"volume='if(between(t,{lead},{end}),{NARRATION_DUCK},1)':eval=frame[duck]",
+            f"[{voice_index}:a]aresample=48000,aformat=channel_layouts=stereo,"
+            f"adelay={NARRATION_LEAD_MS}:all=1[voice]",
+            "[duck][voice]amix=inputs=2:normalize=0:duration=first[a]"]
+
+
+def _input_count(inputs):
+    return sum(1 for arg in inputs if arg == "-i")
+
+
+def _card_command(png, voice_wav, length_ms, out):
+    r"""\brief The ffmpeg argv rendering a narrated still card to a 60 fps mp4 of length_ms: the
+    PNG looped, the voice delayed by NARRATION_LEAD_MS and padded with silence to the length,
+    AAC 48 kHz stereo, H.264 yuv420p at assemble.OUTPUT["crf"]."""
+    length = length_ms / 1000
+    inputs = ["-loop", "1", "-t", f"{length + 1}", "-i", str(png), "-i", str(voice_wav)]
+    filters = ["[0:v]fps=60,setsar=1,format=yuv420p[v]",
+               f"[1:a]aresample=48000,aformat=channel_layouts=stereo,"
+               f"adelay={NARRATION_LEAD_MS}:all=1,apad,atrim=duration={length}[a]"]
+    return ["ffmpeg", "-y", "-v", "error", *inputs, "-filter_complex", ";".join(filters),
+            "-map", "[v]", "-map", "[a]", "-t", f"{length}", "-r", "60", "-c:v", "libx264",
+            "-pix_fmt", "yuv420p", "-crf", str(assemble.OUTPUT["crf"]), "-c:a", "aac",
+            "-ar", "48000", "-ac", "2", str(out)]
+
+
+def _segment_command(segment, sections, panel, u_tile, marks, audio_file, audio_in_ms, out,
+                     voice=None):
     r"""\brief The ffmpeg argv rendering one segment to a 1920x1080, 60 fps mp4: the video area
     left, the panel at x 1536, audio from `audio_file` at `audio_in_ms` or silence when it is
     None; the source audio is cut to the played span and padded with silence to played +
@@ -1224,7 +1275,9 @@ def _segment_command(segment, sections, panel, u_tile, marks, audio_file, audio_
     (0.299 R + 0.587 G + 0.114 B), and the rectangle keeps the source; outside the window the
     frame is unchanged. A split's "boxes" are drawn in order after the area is padded to 1920x1080 and before the marks and
     the panel: a drawbox outline of thickness 4 in 0x8fd6a0 at (x, y, w, h), enabled over the
-    same clock window as a mark. \pre `segment` is a split or grid segment."""
+    same clock window as a mark. `voice` (wav path, voice_ms), when given, is one more input
+    mixed over the audio as _voice_filters says; the output keeps its length.
+    \pre `segment` is a split or grid segment."""
     played = _played_ms(segment) / 1000
     length = _segment_ms(segment) / 1000
     hold = segment.get("hold_ms", 0) / 1000
@@ -1302,25 +1355,31 @@ def _segment_command(segment, sections, panel, u_tile, marks, audio_file, audio_
         base = f"[mark{j}]"
     filters.append(f"{base}[{video_inputs}:v]overlay=x={VIDEO_W}:y=0:shortest=1,format=yuv420p"
                    "[v]")
+    label = "[a]" if voice is None else "[src]"
     if audio_file is None:
         inputs += ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
-        filters.append(f"[{video_inputs + 1 + len(marks)}:a]atrim=duration={length}[a]")
+        filters.append(f"[{video_inputs + 1 + len(marks)}:a]atrim=duration={length}{label}")
     else:
         filters.append(f"[{audio_index}:a]atrim=start={audio_in_ms / 1000}:duration={played},"
-                       f"asetpts=PTS-STARTPTS,aresample=48000,apad,atrim=duration={length}[a]")
+                       f"asetpts=PTS-STARTPTS,aresample=48000,apad,atrim=duration={length}"
+                       f"{label}")
+    if voice is not None:
+        filters += _voice_filters(label, _input_count(inputs), voice[1])
+        inputs += ["-i", str(voice[0])]
     return ["ffmpeg", "-y", "-v", "error", *inputs, "-filter_complex", ";".join(filters),
             "-map", "[v]", "-map", "[a]", "-t", f"{length}", "-r", "60", "-c:v", "libx264",
             "-pix_fmt", "yuv420p", "-crf", str(assemble.OUTPUT["crf"]), "-c:a", "aac",
             "-ar", "48000", str(out)]
 
 
-def _design_command(segment, sections, top, audio_file, out):
+def _design_command(segment, sections, top, audio_file, out, voice=None):
     r"""\brief The ffmpeg argv rendering one design segment to a 1920x1080, 60 fps mp4: the PNG
     `top` (1920x540) above two cells of 960x540, left's capture at x 0 and right's at x 960,
     each played over [in_ms, in_ms + duration_ms), fitted to 956x536 and padded on black, its
     last frame held for hold_ms; audio from `audio_file` (left's capture) at left's in_ms for
     the played span, padded with silence over the hold, or silence when it is None; H.264
-    yuv420p at assemble.OUTPUT["crf"], AAC 48 kHz; the output lasts duration_ms + hold_ms."""
+    yuv420p at assemble.OUTPUT["crf"], AAC 48 kHz; the output lasts duration_ms + hold_ms.
+    `voice` (wav path, voice_ms), when given, is mixed over the audio as _voice_filters says."""
     played = _played_ms(segment) / 1000
     length = _segment_ms(segment) / 1000
     hold = segment.get("hold_ms", 0) / 1000
@@ -1338,12 +1397,17 @@ def _design_command(segment, sections, top, audio_file, out):
     filters.append("[left][right]hstack=inputs=2[bottom]")
     filters.append("[2:v]fps=60,setsar=1,format=yuv420p[top]")
     filters.append("[top][bottom]vstack=inputs=2:shortest=1,format=yuv420p[v]")
+    label = "[a]" if voice is None else "[src]"
     if audio_file is None:
         inputs += ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
-        filters.append(f"[3:a]atrim=duration={length}[a]")
+        filters.append(f"[3:a]atrim=duration={length}{label}")
     else:
         filters.append(f"[0:a]atrim=start={segment['left']['in_ms'] / 1000}:duration={played},"
-                       f"asetpts=PTS-STARTPTS,aresample=48000,apad,atrim=duration={length}[a]")
+                       f"asetpts=PTS-STARTPTS,aresample=48000,apad,atrim=duration={length}"
+                       f"{label}")
+    if voice is not None:
+        filters += _voice_filters(label, _input_count(inputs), voice[1])
+        inputs += ["-i", str(voice[0])]
     return ["ffmpeg", "-y", "-v", "error", *inputs, "-filter_complex", ";".join(filters),
             "-map", "[v]", "-map", "[a]", "-t", f"{length}", "-r", "60", "-c:v", "libx264",
             "-pix_fmt", "yuv420p", "-crf", str(assemble.OUTPUT["crf"]), "-c:a", "aac",
@@ -1372,22 +1436,23 @@ def _outro_command(clip, sections, audio_file, out):
             "-ar", "48000", str(out)]
 
 
-def _render_design(segment, sections, top, out):
+def _render_design(segment, sections, top, out, voice=None):
     r"""\brief _design_command's argv for a design segment after an ffprobe of left's audio
     streams (silence when it has none), or None when that ffprobe failed."""
     audio = _has_audio(sections / segment["left"]["file"])
     if audio is None:
         return None
     return _design_command(segment, sections, top, sections / segment["left"]["file"]
-                           if audio else None, out)
+                           if audio else None, out, voice)
 
 
 def main(argv):
-    r"""\brief CLI: lesson.py NN [--sections DIR] [--work DIR] [--out FILE] [--dry-run]; returns
-    the exit code.
+    r"""\brief CLI: lesson.py NN [--sections DIR] [--work DIR] [--out FILE] [--lesson FILE]
+    [--kokoro DIR] [--dry-run]; returns the exit code.
     \detail NN is two decimal digits. Series: assemble.load_series(assemble.SERIES_PATH), the
     module attribute read at the call (timing and ad only; NN need not be in its videos).
-    Lesson: LESSON_ROOT / NN / "lesson.json", the module attribute read at the call. Dirs
+    Lesson: --lesson FILE, else LESSON_ROOT / NN / "lesson.json", the module attribute read at
+    the call; everything else still follows NN. Dirs
     default as assemble.py's (sections <main>/generated/advent/NN, work
     <checkout>/generated/advent/NN/lesson, out <main>/generated/advent/final/NN.mp4). Segment
     and tile files are <sections>/<file>.
@@ -1447,7 +1512,19 @@ def main(argv):
     [sys.executable, <repo>/tools/...]); a failed one stops the run before the next. The dry
     run measures, prints build_edit's list (json, indent 2; it lists the outro and coda clips,
     the coda's after the summary and before the ad) and writes
-    nothing."""
+    nothing.
+    Narration (only with "narration": true in the lesson; otherwise all of this is skipped and
+    the output is as above): --kokoro DIR defaults to <checkout>/generated/kokoro (git
+    --show-toplevel then also runs for it). After the fade_ms checks, a run that is not a dry
+    run with <DIR>/venv/bin/python missing exits 3 with "lesson: missing <DIR>/venv/bin/python".
+    For each non-empty text of spoken_texts, in order, the voice is narration_path(work, text),
+    synthesized with synthesize when the file is missing (a dry run skips a missing one, which
+    counts as 0 ms) and measured with ffprobe (failure exits 1). The timing and lesson used
+    from then on are narrated_timing's; a narrated title or summary is title.mp4 / summary.mp4
+    (_card_command over its PNG, rendered after the stills) and enters build_edit through
+    narrated_cards; a segment, design segment or coda entry with a voice gets it mixed in with
+    ducking (_voice_filters). The dry run prints that stretched edit list; "lesson: wrote"
+    prints the stretched length."""
     parsed = _parse_args(argv)
     if parsed is None:
         print(USAGE)
@@ -1458,7 +1535,8 @@ def main(argv):
     except assemble.SeriesError as error:
         print(f"lesson: {error}")
         return 2
-    lesson_path = LESSON_ROOT / video / "lesson.json"
+    lesson_path = (pathlib.Path(options["lesson"]) if options["lesson"] is not None
+                   else LESSON_ROOT / video / "lesson.json")
     if not lesson_path.is_file():
         print(f"lesson: no lesson file {lesson_path}")
         return 2
@@ -1474,7 +1552,8 @@ def main(argv):
             main_checkout = _git_path(
                 ["rev-parse", "--path-format=absolute", "--git-common-dir"]).parent
         checkout = None
-        if options["work"] is None:
+        narrated = lesson.get("narration", False)
+        if options["work"] is None or (narrated and options["kokoro"] is None):
             checkout = _git_path(["rev-parse", "--show-toplevel"])
     except (OSError, subprocess.CalledProcessError) as error:
         print(f"lesson: cannot find the checkout for the default directories ({error})")
@@ -1483,6 +1562,8 @@ def main(argv):
         options["sections"] or main_checkout / "generated/advent" / video).resolve()
     work = pathlib.Path(options["work"] or checkout / "generated/advent" / video / "lesson")
     out = pathlib.Path(options["out"] or main_checkout / "generated/advent/final" / f"{video}.mp4")
+    kokoro = (pathlib.Path(options["kokoro"] or checkout / "generated/kokoro") if narrated
+              else None)
 
     segments = lesson["segments"]
     uses = [use for segment in segments for use in _segment_uses(segment)]
@@ -1523,8 +1604,38 @@ def main(argv):
         return 3
 
     work = work.resolve()
-    assets = {name: str(work / f"{name}.png")
+    if narrated and not dry_run and not (kokoro / "venv/bin/python").is_file():
+        print(f"lesson: missing {kokoro / 'venv/bin/python'}")
+        return 3
+    voices = {}
+    voice_ms = {}
+    for key, text in spoken_texts(lesson):
+        if text == "":
+            continue
+        wav = narration_path(work, text)
+        if not wav.is_file():
+            if dry_run:
+                continue
+            wav.parent.mkdir(parents=True, exist_ok=True)
+            synthesize(text, wav, kokoro)
+        ms = _measure_ms(wav)
+        if ms is None:
+            return 1
+        voices[key] = wav
+        voice_ms[key] = ms
+    voice_ms = {key: ms for key, ms in voice_ms.items() if ms > 0}
+    if narrated:
+        timing, lesson = narrated_timing(timing, lesson, voice_ms)
+        segments = lesson["segments"]
+        segment_ms = [_segment_ms(s) for s in segments]
+        coda = lesson.get("coda", [])
+        coda_ms = [_segment_ms(entry) for entry in coda]
+    narrated_cards = frozenset(key for key in ("title", "summary") if key in voice_ms)
+    stills = {name: str(work / f"{name}.png")
               for name in ("logo_from", "logo", "title", "summary", "ad")}
+    assets = dict(stills)
+    for key in narrated_cards:
+        assets[key] = str(work / f"{key}.mp4")
     for k in range(1, len(segments) + 1):
         assets[f"segment_{k}"] = str(work / f"segment_{k}.mp4")
     if outro_clips:
@@ -1533,7 +1644,7 @@ def main(argv):
             assets[f"outro_{j}"] = str(work / f"outro_{j}.mp4")
     for j in range(1, len(coda) + 1):
         assets[f"coda_{j}"] = str(work / f"coda_{j}.mp4")
-    edit = build_edit(timing, lesson, segment_ms, assets, coda_ms)
+    edit = build_edit(timing, lesson, segment_ms, assets, coda_ms, narrated_cards)
     if dry_run:
         print(json.dumps(edit, indent=2))
         return 0
@@ -1548,7 +1659,7 @@ def main(argv):
          [py, logo_tool, "--still", assets["logo_from"], "--color", lesson["logo_from"]], None),
         ("make_logo_anim", [py, logo_tool, "--still", assets["logo"]], None),
         ("make_title",
-         [py, title_tool, lesson["title"], assets["title"], "--kicker", lesson["kicker"]], None),
+         [py, title_tool, lesson["title"], stills["title"], "--kicker", lesson["kicker"]], None),
     ]
     if any(tile == "U" for s in segments for tile in s.get("grid", ())):
         renders.append(("make_title", [py, title_tool, "U", str(u_tile), "--tagline", "",
@@ -1577,7 +1688,7 @@ def main(argv):
                             mark_svg(mark["kind"], mark["label"])))
     renders.append(("rsvg-convert",
                     ["rsvg-convert", "-w", str(FRAME_W), "-h", str(FRAME_H), "-o",
-                     assets["summary"]], summary_svg(lesson["title"], lesson["summary"])))
+                     stills["summary"]], summary_svg(lesson["title"], lesson["summary"])))
     if outro_clips:
         renders.append(("make_title",
                         [py, title_tool, lesson["outro"]["title"], assets["outro_title"]], None))
@@ -1591,11 +1702,18 @@ def main(argv):
     for name, command, document in renders:
         if _run_tool(name, command, document) is None:
             return 1
+    for key in sorted(narrated_cards, key=("title", "summary").index):
+        ms = timing["title_ms"] if key == "title" else lesson["summary_ms"]
+        if _run_tool("ffmpeg", _card_command(stills[key], voices[key], ms, assets[key])) is None:
+            return 1
+
+    def voice(key):
+        return (voices[key], voice_ms[key]) if key in voice_ms else None
 
     for k, segment in enumerate(segments, start=1):
         if "design" in segment:
             command = _render_design(segment, sections, work / f"design_{k}.png",
-                                     assets[f"segment_{k}"])
+                                     assets[f"segment_{k}"], voice(f"segment_{k}"))
             if command is None or _run_tool("ffmpeg", command) is None:
                 return 1
             continue
@@ -1613,7 +1731,8 @@ def main(argv):
                 source = None
         marks = [work / f"mark_{k}_{j}.png" for j in range(len(segment.get("marks", ())))]
         command = _segment_command(segment, sections, work / f"panel_{k}.png", u_tile, marks,
-                                   source, source_in, assets[f"segment_{k}"])
+                                   source, source_in, assets[f"segment_{k}"],
+                                   voice(f"segment_{k}"))
         if _run_tool("ffmpeg", command) is None:
             return 1
 
@@ -1628,7 +1747,7 @@ def main(argv):
 
     for j, entry in enumerate(coda, start=1):
         command = _render_design(entry, sections, work / f"coda_design_{j}.png",
-                                 assets[f"coda_{j}"])
+                                 assets[f"coda_{j}"], voice(f"coda_{j}"))
         if command is None or _run_tool("ffmpeg", command) is None:
             return 1
 
