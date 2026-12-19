@@ -922,8 +922,8 @@ def _design_sentences(design):
 
 
 def _segment_sentences(segments, k, points):
-    r"""\brief The automatic spoken text of split or grid segment k (0-based): Design "Spoken
-    text" of LESSON.md ("Narration")."""
+    r"""\brief The automatic spoken text of split or grid segment k (0-based), as spoken_texts says (LESSON.md,
+    "Narration")."""
     segment = segments[k]
     previous = segments[k - 1] if k > 0 else None
     if previous is not None and ("design" in previous or previous["point"] != segment["point"]):
