@@ -3139,10 +3139,6 @@ Build first: `bazel build //...`.
 
 ## ADV Advent video tools
 
-- P-ADV-03 Video 18 (spawning): play `generated/advent/final/18.mp4` with sound (render it with `python3 tools/capture/advent/lesson.py 18 --kokoro generated/kokoro` after `tools/capture/advent/18/scenes.sh all`).
-  - Correct: each card's voice says only its large text, never the small grey text; "customize your loadouts any time. A new loadout applies on the next spawn." plays while suit and weapons are picked; the V-R voice line starts as the role line appears in chat; game sound in both scenes plays without stutter, dropouts or crackle.
-  - Wrong: a small text read aloud; the V-R line before the V menu shows; choppy or crackling game sound.
-  - Over-corrected: the voice audibly lagging the chat line (more than about half a second).
 
 ## WIN Windows and packaging
 - P-WIN-01 Windows portable build (`WINDOWS.md`): sound steps P-AUD-20, P-AUD-23, P-AUD-10 give the same result with no extra latency.
