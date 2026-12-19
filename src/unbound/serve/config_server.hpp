@@ -413,11 +413,17 @@ struct ModelRenderResult {
 //                                 slug taken); nothing is written on a 400
 //   POST /setup/display          body lines "width=<int>", "height=<int>",
 //                                 "window_mode=windowed|borderless|fullscreen",
-//                                 "detail=low|medium|high", "ui_scale_percent=<int>" (same line
-//                                 rules; all five required) -> applyDisplaySetup on the active
-//                                 set (the player domain's active name), graphics and hud
+//                                 "detail=low|medium|high", "ui_scale_percent=<int>" and
+//                                 optionally "vsync=true|false" and "max_render_fps=<int>" (same
+//                                 line rules; the first five required) -> applyDisplaySetup on
+//                                 the active set (the player domain's active name), then vsync
+//                                 and max_render_fps set from their lines when present (a field
+//                                 without its line keeps the set's value), graphics and hud
 //                                 domains saved to it; 200 "saved\n"; 400 "bad setup\n" on a
-//                                 malformed body, which includes a ui_scale_percent that is not
+//                                 malformed body, which includes a vsync value other than
+//                                 exactly "true" or "false", a max_render_fps that is not an
+//                                 integer in [k_min_render_fps, k_max_render_fps], and a
+//                                 ui_scale_percent that is not
 //                                 an integer in [k_min_ui_scale_percent,
 //                                 k_max_ui_scale_percent] (the percent is checked first, so
 //                                 its error answers "bad setup\n" even when the size is also

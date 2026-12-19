@@ -3152,6 +3152,38 @@ TEST(SetupRoutesTest, PostSetupDisplaySavesGraphicsAndRejectsSizesOutOfBounds) {
     });
 }
 
+TEST(SetupRoutesTest, PostSetupDisplaySetsVsyncAndFrameCapOnlyFromTheirLines) {
+    std::string const config_dir = firstStartDir("config_server_test_setup_display_vsync");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        ASSERT_EQ(statusOf(httpRequest(port, "POST", "/setup/player", k_player_body)), 200);
+        std::string const slug = readActiveSelection(config_dir).at(ConfigSection::k_player);
+        auto const before = snapshotConfigFiles(config_dir);
+        for (std::string const extra :
+             {std::string("vsync=yes\n"), std::string("vsync=True\n"),
+              std::string("max_render_fps=29\n"), std::string("max_render_fps=1001\n"),
+              std::string("max_render_fps=144.5\n")}) {
+            auto const rejected =
+                httpRequest(port, "POST", "/setup/display", k_display_body + extra);
+            EXPECT_EQ(statusOf(rejected), 400) << extra;
+            EXPECT_EQ(responseBody(rejected), "bad setup\n") << extra;
+        }
+        EXPECT_EQ(snapshotConfigFiles(config_dir), before);
+
+        GameConfig const original = loadGameConfigNamedSet(config_dir, slug);
+        ASSERT_EQ(statusOf(httpRequest(port, "POST", "/setup/display", k_display_body)), 200);
+        GameConfig const untouched = loadGameConfigNamedSet(config_dir, slug);
+        EXPECT_EQ(untouched.vsync, original.vsync);
+        EXPECT_EQ(untouched.max_render_fps, original.max_render_fps);
+
+        auto const capped = httpRequest(port, "POST", "/setup/display",
+                                        k_display_body + "vsync=false\nmax_render_fps=144\n");
+        EXPECT_EQ(statusOf(capped), 200) << *capped;
+        GameConfig const set = loadGameConfigNamedSet(config_dir, slug);
+        EXPECT_FALSE(set.vsync);
+        EXPECT_EQ(set.max_render_fps, 144.0);
+    });
+}
+
 TEST(SetupRoutesTest, PostSetupDisplayBelowTheMinimumAnswersTheRangeText) {
     std::string const config_dir = firstStartDir("config_server_test_setup_display_range");
     withPanel(config_dir, [&](std::uint16_t port) {
