@@ -2353,6 +2353,63 @@ cc_test(
     ],
 )
 
+# arm_bust.hpp against its Doxygen: the elbow swivel, the clearing angle, the depth's translation
+# invariance.
+cc_test(
+    name = "arm_bust_test",
+    size = "small",
+    srcs = ["arm_bust_test.cc"],
+    deps = [
+        ":arm_bust",
+        ":body_motion",
+        ":held_arm_model",
+        ":human_arm",
+        ":human_arm_types",
+        ":skeleton_frame",
+        "//unbound/common:angle",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:female_bust",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/state:agent",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Every full held case: the settled right arm within the female breast allowance. Enormous: the
+# full case set of all three suits takes minutes in fastbuild. In the smoke stage for that reason.
+cc_test(
+    name = "arm_bust_smoke_test",
+    size = "enormous",
+    srcs = ["arm_bust_smoke_test.cc"],
+    data = [":joint_limit_tables"],
+    tags = [
+        "manual",
+        "smoke",
+    ],
+    deps = [
+        ":arm_bust",
+        ":body_motion",
+        ":held_arm_model",
+        ":human_arm",
+        ":human_arm_types",
+        ":joint_limits",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/kinematics:weapon_pose",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # heldArmBustDepthMm: the female breast depth of an arm on a posed chest.
 cc_test(
     name = "held_arm_bust_test",
