@@ -848,6 +848,40 @@ TEST_F(FrameAssemblyTest, TabHeldInTheOpenChatFieldShowsNoScoreboard) {
     EXPECT_FALSE(closed.overlays.scoreboard.empty());
 }
 
+TEST_F(FrameAssemblyTest, ATrackScoreboardShowsTheBoardWithoutTab) {
+    m_view->local.has_body = true;
+    PlayerScore row;
+    row.agent_id = 1;
+    m_view->stats = std::make_shared<std::vector<PlayerScore> const>(std::vector<PlayerScore>{row});
+    begin();
+    m_context.track_scoreboard = true;
+    FrameAssembly const a = assemble();
+    EXPECT_TRUE(a.overlays.show_scoreboard);
+    EXPECT_FALSE(a.overlays.scoreboard.empty());
+    EXPECT_TRUE(buildAssembledScene(a, ColorPalette{}).show_scoreboard);
+}
+
+TEST_F(FrameAssemblyTest, ATrackScoreboardShowsTheBoardWhileTheChatFieldIsOpen) {
+    m_view->local.has_body = true;
+    begin();
+    m_context.track_scoreboard = true;
+    m_context.chat_input_open = true;
+    m_in.held_keys[k_key_tab] = true;
+    EXPECT_TRUE(assemble().overlays.show_scoreboard);
+}
+
+TEST_F(FrameAssemblyTest, NeitherTabNorATrackScoreboardHidesTheBoard) {
+    m_view->local.has_body = true;
+    PlayerScore row;
+    row.agent_id = 1;
+    m_view->stats = std::make_shared<std::vector<PlayerScore> const>(std::vector<PlayerScore>{row});
+    begin();
+    m_context.track_scoreboard = false;
+    FrameAssembly const a = assemble();
+    EXPECT_FALSE(a.overlays.show_scoreboard);
+    EXPECT_TRUE(a.overlays.scoreboard.empty());
+}
+
 TEST_F(FrameAssemblyTest, TheOpenChatFieldLeavesTheSpawnColumnScoreRows) {
     spawnScreenWithAZone();
     PlayerScore row;

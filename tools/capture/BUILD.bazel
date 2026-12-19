@@ -40,4 +40,5 @@ exports_files([
     "examples/demo_a_chase.track.ubd",
     "examples/demo_b.track.ubd",
     "examples/demo_b_slowmo.track.ubd",
+    "examples/scoreboard.track.ubd",
 ])

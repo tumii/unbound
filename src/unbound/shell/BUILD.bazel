@@ -1422,12 +1422,27 @@ cc_test(
     ],
 )
 
+# The shipped scoreboard example track: parses and holds the scoreboard open at 1 s.
+cc_test(
+    name = "scoreboard_track_example_test",
+    srcs = ["scoreboard_track_example_test.cc"],
+    data = ["//tools/capture:examples/scoreboard.track.ubd"],
+    deps = [
+        ":camera_track",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The shipped slow-motion example track previewed live through stepShell: its speed commands and
 # the hand-back on a spectator key.
 cc_test(
     name = "replay_track_preview_smoke_test",
     srcs = ["replay_track_preview_smoke_test.cc"],
-    data = ["//tools/capture:examples/demo_b_slowmo.track.ubd"],
+    data = [
+        "//tools/capture:examples/demo_b_slowmo.track.ubd",
+        "//tools/capture:examples/scoreboard.track.ubd",
+    ],
     deps = [
         ":camera_track",
         ":frame_inputs",

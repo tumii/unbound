@@ -1,0 +1,5 @@
+# scoreboard (any tools/scene_replay demo output): a still shot with the scoreboard held open from
+# 0.5 s to 2.5 s.
+pose       @0    eye -25000,-40000,127000 at -44300,5300,122500 fov 80
+scoreboard @500  on
+scoreboard @2500 off

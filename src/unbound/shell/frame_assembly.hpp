@@ -143,6 +143,10 @@ struct AssemblyContext {
     HudKeyLabels key_labels;         ///< the keymap element's labels, copied to the HUD
     /// The chat field is open: Tab completes there and shows no scoreboard.
     bool chat_input_open = false;
+    /// A camera track holds the scoreboard open (trackScoreboardShown at the displayed recording
+    ///   time, while the track drives the replay). Shows it whatever the Tab key and the chat
+    ///   field.
+    bool track_scoreboard = false;
     bool modal_open = false;                     ///< settings, loadout screen or the connecting box
     ui::TutorialView const* tutorial = nullptr;  ///< null outside a tutorial
     float mouse_x = 0.0F;                        ///< the cursor's x in pixels, copied to the scene
@@ -376,8 +380,9 @@ void endHudDrags(AssemblyState& state);
 ///   colour with alpha 1, copied; empty without a tutorial); show_flag_markers, false exactly while
 ///   context.tutorial is non-null and its show_flags is false (true without a tutorial); the
 ///   scoreboard rows (ui::scoreRowsFrom with bot_suit_memory) while Tab is held at the pump and
-///   context.chat_input_open is false, or app_mode is k_birds_eye_select_spawn with
-///   panels.scoreboard_over_lower (show_scoreboard is Tab held with the chat field closed), where,
+///   context.chat_input_open is false, or context.track_scoreboard is true, or app_mode is
+///   k_birds_eye_select_spawn with panels.scoreboard_over_lower (show_scoreboard is Tab held with
+///   the chat field closed, or track_scoreboard), where,
 ///   while context.tutorial is non-null and its show_teams is false, every row's team_id is 0 (one
 ///   table); and
 ///   `*context.match` copied (a default MatchHudView, and hud.match null, when context.match is
