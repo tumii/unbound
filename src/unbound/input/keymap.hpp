@@ -126,7 +126,33 @@ struct EgoContext {
     /// The outward normal of the lock face within the ski field's reach (physics/ski_field.hpp's
     /// `skiLockFaceNear`), empty when there is none.
     std::optional<Vec3d> facing_face_normal;
+    /// The ego's velocity, mm/s (AgentLive::body.velocity); zero without a body.
+    Vec3d velocity_mm_s{};
+    /// The outward unit normal of the surface the ego skis on (AgentLive::body.ski_normal); zero
+    /// while it does not ski and without a body.
+    Vec3d ski_normal{};
+    /// The ego's jump cooldown (AgentLive::body.jump_cooldown_remaining); 0 without a body.
+    NanosecondI64 jump_cooldown_remaining = 0 * ns;
 };
+
+/// \brief The least uphill steepness along the travel (sine of the slope angle times the cosine of
+///   the angle between the travel and the slope's fall line) at which up_jump_jet stops jumping.
+///   Above slope 0.1 (5.7 degrees) straight up; measured, see compositeJumpAgainstSlope.
+inline constexpr double k_composite_jump_uphill_min = 0.1;
+
+/// \brief The least horizontal speed, mm/s, at which a jump can count as against the travel.
+inline constexpr double k_composite_jump_min_speed_mm_s = 500.0;
+
+/// \brief Whether a jump off the ego's ski surface would push against its travel up the slope, so
+///   up_jump_jet resolves as jet + up instead of a jump.
+/// \detail With `n_h = (ski_normal.x, ski_normal.y)` and `v_h = (velocity_mm_s.x,
+///   velocity_mm_s.y)`: true iff `has_body && !attached`, `|n_h| > 0`, `|v_h| >=
+///   k_composite_jump_min_speed_mm_s` and `-dot(n_h, v_h) / |v_h| > k_composite_jump_uphill_min`.
+///   So: never while attached (a wall jump-off stays a jump), never without a ski normal (not
+///   skiing, airborne, flat ground has `n_h == 0`), never below the speed floor, never downhill or
+///   across the fall line (`dot >= 0`). `velocity_mm_s.z` is not read, nor is `grounded`: without
+///   a ski normal there is nothing to gate. Pure.
+[[nodiscard]] bool compositeJumpAgainstSlope(EgoContext const& ego);
 
 /// \brief The app's mouselook heading + camera pitch, radians, SDL-free.
 struct MouseLookAngles {
@@ -138,12 +164,14 @@ struct MouseLookAngles {
 /// \pre map() is called at most once per rendered frame with a non-decreasing `now`; reset()
 ///   between lives.
 /// \detail Stateful only in what edge detection needs (previous elemental jump/jet/fire/melee/
-///   reload levels, previous raw levels for the weapon-select actions, the last jet rising-edge
-///   time, the attach toggle latch and whether the ego was attached
+///   reload levels, the previous raw jet-key level, previous raw levels for the weapon-select
+///   actions, the last dash-tap time, the attach toggle latch and whether the ego was attached
 ///   last frame, and the previous
 ///   ego slot so a change can be remembered for `k_weapon_last`). Elemental expansion:
-///   `up_jump_jet` resolves to a jump when `ego.has_body && (ego.grounded || ego.attached)`,
-///   otherwise to a jet-up (`jet_held`, `thrust_z` +1 and no `jump_pressed`), also without a body
+///   `up_jump_jet` resolves to a jump when `ego.has_body && (ego.grounded || ego.attached) &&
+///   jumpCooldownOpen(ego.jump_cooldown_remaining) && !compositeJumpAgainstSlope(ego)`
+///   (kinematics/jump_cooldown.hpp: the jump physics would admit), otherwise to a jet-up
+///   (`jet_held`, `thrust_z` +1 and no `jump_pressed`), also without a body
 ///   (`!ego.has_body`, whatever `grounded`/`attached` say: there is no body for it to move);
 ///   `up_jet` is a jet with up: `jet_held` and an up for `thrust_z`, grounded, attached, airborne
 ///   and without a body alike; it never sets `jump_pressed`.
@@ -152,30 +180,34 @@ struct MouseLookAngles {
 ///   `jet_held` and `ski_held` are not affected. Not attached, every source counts as before.
 ///   `down` and `ski_down` thrust down only when `jet_down_enabled`;
 ///   `thrust_z` is `+1` for up-only, `-1` for down-only, `0` for neither or both. `jump_pressed`,
-///   `fire_pressed` and `dash_pressed` are rising edges of the expanded jump/fire/jet signals; a
-///   dash fires when the jet signal rises again within `dash_double_tap_window` of its previous
-///   rise -- EXCEPT when `!settings.dash_while_carrying &&
-///   ego.arm_item == ArmItem::k_flag`, where a would-be dash never sets `dash_pressed` at all (a
-///   dash overcharges its carrier, which drops the flag): the double-tap is simply consumed, not
-///   deferred -- `m_last_jet_rise` still advances to `now` exactly as it would otherwise, so the
-///   ordinary double-tap window rule (a later press outside the window behaves as a fresh first
-///   tap) is unaffected once the flag is not held. Attach engages by `k_attach`, by
-///   `k_ski`/`k_ski_down` together with a held `k_move_forward` when `attach_with_ski` (the
-///   forward key's level, whatever `k_move_back` does), or by a movement direction (rotated by
-///   `view`'s yaw) into `ego.facing_face_normal` when `attach_with_direction`; `attach_mode`
-///   selects between reporting that engage level directly (`k_hold`) or toggling on its rising edge
-///   and clearing itself the frame the ego stops being attached (`k_toggle`). Re-arm block (both
-///   modes): set by a lost lock or a jump while attached; it stores the face normal of that frame
-///   (or, with none, the last one seen). While set, `attach_held` is false. It lifts on the first
-///   frame where `ego.facing_face_normal` is empty (or has no horizontal part), its horizontal part
-///   has `dot(n_h, stored) < k_rearm_face_min_cos`, or the engage level rises; the lift is judged
-///   before the frame's set, so a rising engage both lifts and engages. In `k_hold`, `attach_held =
-///   engage && !block`; in `k_toggle`, setting the block clears the toggle, and the toggle edge
-///   that lifts the block also toggles. `reset()` clears toggle and block. `controls.melee_held`
-///   and `intents.melee_pressed`. While the toggle is inactive (`!settings.melee_deploy_toggle`, or
-///   the ego's melee weapon `ego.weapons[k_melee]` is not `holdsToDeploy`, game/speed_lance.hpp),
-///   `melee_held` is the level of `k_melee_attack` this frame (true on every frame the key is down,
-///   the edge frame included) and `melee_pressed` its rising edge, the direct-use melee shortcut
+///   `fire_pressed` and `dash_pressed` derive from the expanded jump/fire/jet signals: jump and
+///   fire are their rising edges; a dash tap is a frame where the expanded jet signal rises AND the
+///   level of `k_jet || k_up_jet || k_up_jump_jet` rises, and a dash fires when a tap comes within
+///   `dash_double_tap_window` of the previous tap. A jet that comes back on while its key stays
+///   held (up_jump_jet after a landing or while its jump cooldown runs) and a press that resolves
+///   to a jump are no taps and leave the window untouched -- EXCEPT when
+///   `!settings.dash_while_carrying && ego.arm_item == ArmItem::k_flag`, where a would-be dash
+///   never sets `dash_pressed` at all (a dash overcharges its carrier, which drops the flag): the
+///   double-tap is simply consumed, not deferred -- `m_last_jet_rise` still advances to `now` on
+///   the tap exactly as it would otherwise, so the ordinary double-tap window rule (a later press
+///   outside the window behaves as a fresh first tap) is unaffected once the flag is not held.
+///   Attach engages by `k_attach`, by `k_ski`/`k_ski_down` together with a held `k_move_forward`
+///   when `attach_with_ski` (the forward key's level, whatever `k_move_back` does), or by a
+///   movement direction (rotated by `view`'s yaw) into `ego.facing_face_normal` when
+///   `attach_with_direction`; `attach_mode` selects between reporting that engage level directly
+///   (`k_hold`) or toggling on its rising edge and clearing itself the frame the ego stops being
+///   attached (`k_toggle`). Re-arm block (both modes): set by a lost lock or a jump while attached;
+///   it stores the face normal of that frame (or, with none, the last one seen). While set,
+///   `attach_held` is false. It lifts on the first frame where `ego.facing_face_normal` is empty
+///   (or has no horizontal part), its horizontal part has `dot(n_h, stored) <
+///   k_rearm_face_min_cos`, or the engage level rises; the lift is judged before the frame's set,
+///   so a rising engage both lifts and engages. In `k_hold`, `attach_held = engage && !block`; in
+///   `k_toggle`, setting the block clears the toggle, and the toggle edge that lifts the block also
+///   toggles. `reset()` clears toggle and block. `controls.melee_held` and `intents.melee_pressed`.
+///   While the toggle is inactive (`!settings.melee_deploy_toggle`, or the ego's melee weapon
+///   `ego.weapons[k_melee]` is not `holdsToDeploy`, game/speed_lance.hpp), `melee_held` is the
+///   level of `k_melee_attack` this frame (true on every frame the key is down, the edge frame
+///   included) and `melee_pressed` its rising edge, the direct-use melee shortcut
 ///   (physics_world.hpp's step() also treats a `fire_pressed` edge as a melee request when the
 ///   melee slot is equipped, so this is the ADDITIONAL always-ready key, not the only way to
 ///   swing); the toggle latch is cleared. While the toggle is active, in this order: (1) the latch
@@ -244,6 +276,7 @@ class KeyMapper {
     ActionLevels m_prev_levels{};
     bool m_prev_jump = false;
     bool m_prev_jet = false;
+    bool m_prev_jet_key = false;
     bool m_prev_fire = false;
     bool m_prev_melee = false;
     bool m_melee_toggled = false;
