@@ -1,4 +1,5 @@
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+# ISSUE 26-12-19-08 lesson.py: two docstrings still describe split and grid only
 
 """Builds a learning video from a lesson file: logo, a three-line title card, split and grid
 scenes with an info column, design-note cards, a summary card, an optional coda of design-note
