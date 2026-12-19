@@ -22,6 +22,9 @@ Nothing in the game's rules or numbers changes for the video; the series adds to
 - **Faux scoreboards are staged:** scene_replay seeds each player's scoreboard row (kills, deaths, damage; the banked tally in rabbit) plus the existing `--team-score`/`--clock-left`; the short bot fire then moves them a little.
 - **The black card before the multiplier scenes is a `lesson.py` blackout window:** the video area stays black while the capture's own audio (the capper bot's recorded VR4 voice line) plays, then fades up into the scene.
 - **Narration is the default for lessons from now on** (developer, 2026-12-19), reading the main text (the body, as the narration rule already says). `PLAN-lesson-callouts` flips `lesson.py`'s default and pins `"narration": false` into 06–10 so their re-renders stay silent. Video 19 is narrated.
+- **The faux boards stage TAKEN and TOP too** (developer, 2026-12-19): `--stats` takes `<k>:<d>:<dmg>:<taken>:<top_mm_s>[:<banked>]` besides the old forms (piece 5). The board's fire need not land: the boards are fully staged (planner, after probes 5-1/5-2 showed no hits at those ranges).
+- **Late grabs by re-placing** (developer, 2026-12-19): the VR4 set uses a new `scene_replay --place` (piece 5b); the capper says VR4 at scene 0 and is re-placed flying at the stand so it grabs at 19, 17 and 15 s (the timing window counts either side of the zero, `rules/grab_timing.hpp`); the capture cuts over the jump. A re-place keeps `grabCallZero` (erased only by a grab, resetWorld or going live).
+- **Piece 6 is split** (developer, 2026-12-19): 6a capper (the showcase), 6b offense, defense, on flag.
 - **Card texts:** the planner drafts a first version (below, "Storyboard, first version"); a second round of plans improves the details after the developer sees the first render, as usual.
 
 ## Facts the video rests on (read from code, 2026-12-19)
@@ -30,7 +33,7 @@ Nothing in the game's rules or numbers changes for the video; the series adds to
   - ctf (`k_captures`): 1000 per capture, 100 per return, 10 per kill; plus role, base and spot points (`extra_points_milli / 1000`).
   - every other mode, ftdm included: 100 per kill, 1 per 100 damage dealt, plus spot points in team modes.
   - rabbit (teamless `k_kills`): the scoreboard SCORE is the banked tally `match().agent_kills`.
-- **Presets** (`unbound/game/rule_settings.hpp` `k_mode_presets`): ftdm = tdm, score limit 50, a kill banks 2 for the team while the killer holds the flag, 1 otherwise. Rabbit = ffa, score limit 300, a kill banks 10 while holding the flag, 0 otherwise, plus 1 per second held.
+- **Presets** (`unbound/game/rule_settings.hpp` `k_mode_presets`): ftdm = tdm (`k_lives`: a team score is lives left out of 50, counting down), a death by an enemy costs 2 lives while the killer holds the flag, 1 otherwise. Rabbit = ffa, score limit 300, a kill banks 10 while holding the flag, 0 otherwise, plus 1 per second held.
 - **CTF role table** (`rules/role_points.hpp`, thousandths in code, points here):
   - CAPPER: stand grab 300 × grab speed multiplier × grab timing; capture assist 100.
   - OFFENSE: kill near the enemy flag 20, damage near the enemy flag 0.01 per hitpoint, kill within 5 s of an own grab 50, kill of an enemy defense 10.
@@ -55,15 +58,17 @@ Dependent counts (`bazel query 'rdeps(//..., T)' | wc -l`, 2026-12-19): `//src/u
 | 2 | `PLAN-scene-replay-voice-points.md`: `--voice <i>=<menu path>@<ms>` through `routeVoiceCall` (now returning its verdict); trace `voice` and `score` lines; new edge `tools/scene_replay -> ui` | low | merged | 1 merged (same files in `tools/scene_replay`) |
 | 3 | `PLAN-capture-scoreboard-key.md`: track line `scoreboard @<ms> on\|off` holds the Tab scoreboard open in track-driven replay playback and captures | low | merged | none (disjoint from 1, 2) |
 | 4 | `PLAN-lesson-callouts.md`: `lesson.py` callouts (72 px text, baseline 80 px above the crosshair), `blackout` (black from the start, fade up), `table` segments (2–3 columns, up to 9 rows), narration on by default | normal | merged | none (Python only) |
-| 5 | `PLAN-advent-19-scoreboards.md`: ftdm on `ubd_drop` (5v5, close at 2/3 of the limit) and rabbit on `ubd_rabbit_hole` (3 bots, follow the carrier), spectator camera, scoreboard open, 2 s each | normal | planned | 1, 3 merged (its probes use their flags) |
-| 6 | `PLAN-advent-19-roles.md`: `katabatic_ta`, 7v7 bots (per team 2 cap, 2 clear, 2 defense, 1 on flag); capper speed grabs, the VR4 multiplier set, offense, defense and on-flag beats with probed choreography; first probe: the offense timer rows in a replay capture | normal | planned | 1, 2, 3 merged |
-| 7 | `PLAN-advent-19.md`: `19/lesson.json` from the storyboard below (widths measured), narrated, render | normal | planned | 4, 5, 6 |
+| 5 | `PLAN-advent-19-scoreboards.md`: `--stats` with TAKEN and TOP; `tools/capture/advent/19/` (`scene_lib.sh`, `boards.sh`, tracks, README); ftdm on `ubd_drop` (18:16 lives of 50, 4:00 left) and rabbit on `ubd_rabbit_hole` (follow the carrier), board held open | normal | ready | 1, 3 merged (done) |
+| 5b | `PLAN-scene-replay-place.md`: `--place <i>=<x>,<y>,<z>,<yaw>,<pitch>,<kmh>@<ms>` re-places a living agent mid-run (keeps its life and grab-call zero) | low | ready | 5 merged (same scene_replay files) |
+| 6a | `PLAN-advent-19-capper.md`: `katabatic_ta` 7v7 with roles; capper grabs at 30 km/h, >100, >200 (+300/+600/+900); VR4 at 0 then `--place` grabs at 19/17/15 s (+2700/+1800/+1350) | normal | planned | 5, 5b merged (probes need `--place`, scene_lib) |
+| 6b | `PLAN-advent-19-roles.md`: offense, defense and on-flag beats with probed kills, spot and return; first probe: the offense timer rows in a replay capture | normal | planned | 6a merged |
+| 7 | `PLAN-advent-19.md`: `19/lesson.json` from the storyboard below (widths measured), narrated, render | normal | planned | 4, 5, 6a, 6b |
 
 1, 3 and 4 have disjoint files and can run in parallel. 2 waits for 1 (both edit `tools/scene_replay/scene_replay_{args,run}.*`).
 
 ## Scenes from the draft, with what each needs
 
-- **ftdm scoreboard** (draft "faux ftdm status on drop ... 5v5 bots ... close match, played for 2/3 of its score limit"): ftdm's limit is 50, so team scores near 33, close; spectator pose, scoreboard open for 2 s while bots fire. Needs 1 (`--mode ftdm`, `--stats`), 3.
+- **ftdm scoreboard** (draft "faux ftdm status on drop ... 5v5 bots ... close match, played for 2/3 of its score limit"): ftdm counts 50 lives down, so 2/3 played is 18:16 lives left, close; spectator pose, scoreboard open for 2 s while bots fire. Needs 1 (`--mode ftdm`, `--stats`), 3.
 - **rabbit scoreboard** (draft "3 bots on rabbit_hole ... following the one carrying the flag"): rabbit's limit is 300; the carrier holds the MERC flag from frame 0 (`--merc-flag`), staged tallies. Needs 1, 3.
 - **ctf shared points** (draft "a table of the shared points instead of a game capture on the main slide"): a table card, no capture. Needs 4.
 - **capper** (draft "walks over the flag stand (30kph) ... flies with >100, then >200 and takes the flag"): three grabs at 300, 600, 900; then the black VR4 card and the same grabs at different clock readings with "+Z (X * Y)". Needs 1 (`--speed`, `--role`), 2 (VR4 call, score lines), 3, 4.
@@ -75,9 +80,12 @@ Dependent counts (`bazel query 'rdeps(//..., T)' | wc -l`, 2026-12-19): `//src/u
 ## Notes for the next planner
 
 - Piece 2 resolves a voice menu path to a call with `ui::stepVoiceMenu` from "V" (`src/unbound/ui/voice_menu.hpp`), under a voice availability with the speaker's role; the scene grammar already links `//src/unbound/ui:voice_menu` (`scene_script.hpp` `--voice-menu`).
-- Piece 6's first probe: whether the offense timer rows draw in a replay capture at all. They fold from the chat ring (`shell.cpp:794`, `foldVoiceTimers`) and are timed by `frame.epoch_now_ns` (`app/main.cpp:2418`), which a capture takes from its virtual clock (`main.cpp:1790`). Unproven; if they do not draw, a fix plan comes before 6.
+- Piece 6a: the VR4 capture runs about 20 s; the lesson's blackout covers the call (about 2 s of audio), then a second segment of the same capture starts just before each grab. The three timed grabs are three scenes (one grab each, since a grab uses up the zero). A `--place` onto the enemy home flag's position at ≥ 200 km/h touches on that tick or the next; with the role capper, the trace's `score` line jumps by 300 × 3 × timing (`rules/role_points.hpp`, `grabSpeedMultiplier`, `grabTimingPercent`), which is what the callouts show. Placed agents need a `look` at the place time (else the view returns to the spec's yaw).
+- Piece 6b's first probe: whether the offense timer rows draw in a replay capture at all. They fold from the chat ring (`shell.cpp:794`, `foldVoiceTimers`) and are timed by `frame.epoch_now_ns` (`app/main.cpp:2418`), which a capture takes from its virtual clock (`main.cpp:1790`). Unproven; if they do not draw, a fix plan comes before 6.
 - Piece 6 needs probes for every beat (speed at the touch, grab-clock offsets, the kills and the return); the grab speed is the body's speed at the touch, not at placement.
 - Pieces 5 and 6 are written only after 1–3 merge, because their probes run the new flags.
+- Placement lessons (probes 5-1, 5-2, `probes/advent-19-5-*/output.txt`): on `ubd_rabbit_hole` a ground-placed agent at x ≈ ±50 m (cross tunnels) or |y| ≤ 5 m (main tunnel band) lands on a tunnel floor (z < 0); the hill is a cos² dome, 30 m high, semi-axes 100 × 37.5 m. On `ubd_drop` the ripple crests sit at r = 30, 70, 110, 150, 190 m; at r ≈ 150 m the surface is near flat (z 3–6.6 m). Bots with `aim_lead` + `fire_hold` at 44 m land no hits there (discs burst near the firer); piece 6's kills need probed ranges and weapons.
+- Board scenes: the scene's ego is agent 0 (`--spawn-xy`, `--suit`, `--ego-team`, `--name`); agent index = agent id in track keys.
 - The scoreboard draw is not gated by the capture's clean-picture rule (`render/renderer3d_impl.cpp:790`), so any capture HUD set shows it.
 
 ## Storyboard, first version (planner draft, 2026-12-19; piece 7 measures widths and may reword to fit)
@@ -86,7 +94,7 @@ Title: kicker "today we learn about", title "scoring". Points (6): "modes", "ctf
 
 | seg | point | shot | body (narrated) | callouts |
 |---|---|---|---|---|
-| 1 | modes | ftdm scoreboard, drop, 5v5, ~33:31 of 50 | "ftdm: kills and damage" | – |
+| 1 | modes | ftdm scoreboard, drop, 5v5, 18:16 lives left of 50 | "ftdm: kills and damage" | – |
 | 2 | modes | rabbit scoreboard, rabbit_hole, follow the carrier | + "rabbit: time holding the flag" | – |
 | 3 | ctf | table: capture 1000, flag return 100, kill 10, capture assist 100, carrier kill 100, carrier assist 50, spot the capper 10, spot anyone else 1 | "everyone scores team play" | – |
 | 4 | capper | walk over the stand at 30 km/h, fly >100, fly >200 and grab | "grab fast: up to x3" | "+300", "+600", "+900" |
