@@ -1,13 +1,14 @@
 /// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-// layout_search.hpp's support search on the medium and heavy suits and their baked joint-limit
-// tables (held_search_test covers the light suit): the entries
-// searchSteadyIntervals gives for the guns of the side-arm carrier are the rows
-// k_steady_pitch_intervals holds for them (no row, k_no_steady_pitch, when the search finds no
-// support pitch). Never pins a searched value.
+// layout_search.hpp's support and steady search on the suits' baked joint-limit tables: the
+// entries searchSteadyIntervals gives are the rows k_steady_pitch_intervals holds for them (no
+// row, k_no_steady_pitch, when the search finds no support or steady pitch), on the medium and
+// heavy side arms and, as the table guard, on every gun of every suit; and every non-empty row
+// holds from -30 to 30 degrees. Never pins a searched value.
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstring>
 #include <fstream>
@@ -66,6 +67,37 @@ TEST(SupportSearchTest, TheMediumSideArmRowsAreWhatTheSearchPrints) {
 
 TEST(SupportSearchTest, TheHeavySideArmRowsAreWhatTheSearchPrints) {
     expectSideArmRowsAreTheSearchs(suit::SuitType::k_heavy);
+}
+
+// The table guard: for every suit, every entry of the search (every gun, every carrier) is the
+// table's interval for it, and every table row of the suit is a gun the search lists.
+TEST(SupportSearchTest, EverySuitsRowsAreWhatTheSearchPrints) {
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        std::vector<SteadyPitchEntry> const result = searchSteadyIntervals(suit, baked(suit));
+        EXPECT_FALSE(result.empty()) << suit::name(suit);
+        for (SteadyPitchEntry const& e : result) {
+            EXPECT_EQ(e.suit, suit);
+            EXPECT_EQ(steadyPitchInterval(suit, e.weapon), e.interval)
+                << suit::name(suit) << " " << weapon::name(e.weapon);
+        }
+        for (SteadyPitchEntry const& row : k_steady_pitch_intervals) {
+            if (row.suit != suit) continue;
+            EXPECT_TRUE(std::ranges::any_of(
+                result, [&](SteadyPitchEntry const& e) { return e.weapon == row.weapon; }))
+                << suit::name(suit) << " " << weapon::name(row.weapon);
+        }
+    }
+}
+
+TEST(SupportSearchTest, EveryNonEmptyRowHoldsFromMinusThirtyToThirty) {
+    for (SteadyPitchEntry const& row : k_steady_pitch_intervals) {
+        if (row.interval.min_deg > row.interval.max_deg) continue;
+        EXPECT_LE(row.interval.min_deg, -30)
+            << suit::name(row.suit) << " " << weapon::name(row.weapon);
+        EXPECT_GE(row.interval.max_deg, 30)
+            << suit::name(row.suit) << " " << weapon::name(row.weapon);
+    }
 }
 
 }  // namespace
