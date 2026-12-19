@@ -3,7 +3,7 @@
 # x 1200..1520; team buttons y 24..60 and 64..100, AUTO/SPECTATE y 104..132; loadout row i
 # centre y 151 + 30 i; EDIT LOADOUTS y 434..462. Map fit: 1.591 px/m, map centre (592, 540),
 # north up. Ann's spot is world (0, -150 m); refused click (587, 778) is 3.2 m west of it, the
-# valid spot (606, 778) 8.8 m east, on the far side from the cursor's approach. The loadout editor coordinates are its window at 1536x1080.
+# valid spot (613, 778) 13.2 m east, on the far side from the cursor's approach. The loadout editor coordinates are its window at 1536x1080.
 size 1536 1080
 wait 5000
 key Y
@@ -34,12 +34,12 @@ wait 300
 click
 wait 1700
 mark spot
-move 606 778 600
+move 613 778 600
 wait 200
 down
 wait 900
 mark drag
-move 606 700 900
+move 613 700 900
 up
 move 760 620 400
 wait 800

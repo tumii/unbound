@@ -127,7 +127,7 @@
     {
       "split": "s3.mp4",
       "in_ms": 13800,
-      "out_ms": 40200,
+      "out_ms": 34260,
       "point": 6,
       "body": [
         "cap, offense, defense,",

@@ -29,12 +29,12 @@ Script times of the marks (ms); the video times come from each scene's `capture.
 
 | s12 | teams 20500, auto 24700, loadout 26980, refused 30660, spot 33940, drag 35640, views 37740, release 41080, ready 43580, menu 50140, respawn 78660, end 86620 |
 |---|---|
-| s3 | teams 14000, roles 18880, loadout 31800, spot 33880, voice 35760, end 40200 |
+| s3 | teams 14000, roles 18880, loadout 25860, spot 27940, voice 29820, end 34260 |
 
 Staging geometry (UI scale 1 at both window sizes, so script coordinates are logical px):
 - funnel column x 1200..1520 (POV) and 944..1264 (helpers); team or role rows y 24..60 and 64..100, AUTO y 104..132, loadout row i centred on y 151 + 30 i, EDIT LOADOUTS y 434..462;
 - the map fits at 1.591 px/m (POV) and 1.061 px/m (helpers) on `ubd_drop`, 0.2428 and 0.1618 px/m on `arx_novena_ta`, north up, centred at (592, 540) and (464, 360);
-- Ann's spot is world (0, −150 m); the POV's refused click is 3.2 m west of it, its valid spot 8.8 m east (14 px at 1.591 px/m), on the far side from the cursor's approach, and the cursor then leaves both markers; the map screen has no zoom a script can reach (the wheel is not in the script language);
+- Ann's spot is world (0, −150 m); the POV's refused click is 3.2 m west of it, its valid spot 13.2 m east (21 px at 1.591 px/m), on the far side from the cursor's approach, and the cursor then leaves both markers; the map screen has no zoom a script can reach (the wheel is not in the script language);
 - the POV's s3 spot is world (169, −420 m) in CORE's zone, south of CORE's flag; Bob at (100, −450 m), Cid at (250, −450 m);
 - the loadout editor steps were laid out against the editor drawn headless at 1536x1080.
 
@@ -48,7 +48,7 @@ Staging geometry (UI scale 1 at both window sizes, so script coordinates are log
 | 4 | s12.mp4 | 37540 | 43580 | spawn |
 | 5 | s12.mp4 | 43380 | 50140 | ready |
 | 6 | s12.mp4 | 49940 | 86620 | loadout menu |
-| 7 | s3.mp4 | 13800 | 40200 | roles |
+| 7 | s3.mp4 | 13800 | 34260 | roles |
 
 These equal the captures' mark `video_ms`.
 
@@ -74,10 +74,11 @@ The output path does not follow `--sections`: run from a worktree, the render st
 - `release` has no input: a first spawn releases by itself when its countdown ends (K there would be a suicide). The `release` mark follows the views.
 - `respawn` presses K twice after closing the editor. With a live body past its countdown, the "Test" pick only reserves; the first K returns to play, the second is the suicide, and after the 3 s death countdown a third K respawns the body at the remembered spot in "Test", held with a fresh countdown.
 - Every client uses the HUD set `voice` (ego with chat and the voice menu kept), not `ego`. The chat element also draws the chat field, so under `ego` the typed `/bot spawn 2 5` and `/ready` were never sent: DEEP got no bots and AUTO put the POV on DEEP.
-- s3's POV picks ON FLAG, reopens the team panel and clicks CORE again, which brings the role step back with ON FLAG (1/3) counted, then picks ON FLAG again; a role pick goes straight to the loadout step, so the count of the own pick never shows otherwise. Role hovers rest on the button's title line so the counts stay readable.
+- The role step never counts the player's own pick (a reopened role step still reads ON FLAG (0/3)), so the "(1/3)" beat is not shown. Role hovers rest on the button's title line so the counts stay readable.
 - s3's voice call follows the spot pick within 0.6 s, so the chat line appears while the body is still held.
-- Stills are taken after their mark, where the effect is on screen: refused +2300 ms, spot +1000, views +1500 (left shoulder), respawn +4840, roles +9600 (the reopened role step), voice +1500.
+- Stills are taken after their mark, where the effect is on screen: refused +2300 ms, spot +1000, views +1500 (left shoulder), respawn +4840, roles +2600, drag +1000 (the separated markers), voice +1500.
+- The POV's valid spot is 13.2 m from Ann's, not 6–9 m: Ann's marker ring is 24 px across and the POV's marker 12 px, so at 1.591 px/m the markers only separate beyond 11.3 m.
 - Every client sets `third_3_enabled = false`, so C cycles first person, behind, left shoulder, first person.
 - Lines wider than 328 px without a comma are split at a word: "auto joins / the smaller team", "pick with a hotkey / in game", "released after / the countdown", "type {!\/}ready / or press V-W", "score depends / on your role", "teammates keep / a distance", "stat differences / highlighted".
-- Segments 6 (menu to end, 36.7 s) and 7 (roles, 26.4 s) are over 20 s and have no `x2` speed mark: a lesson speed mark is a label only and does not speed up the clip.
+- Segments 6 (menu to end, 36.7 s) and 7 (roles, 20.5 s) are over 20 s and have no `x2` speed mark: a lesson speed mark is a label only and does not speed up the clip.
 - Every client's config dir has an `active.cfg` naming the `player` set; without one the client opens the first-start setup instead of playing.

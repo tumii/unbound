@@ -23,17 +23,7 @@ wait 700
 move 1456 69 600
 wait 900
 click
-wait 1200
-move 1360 78 600
-click
-wait 900
-move 1382 42 500
-click
-wait 600
-move 1456 69 400
-wait 1800
-click
-wait 1200
+wait 1500
 mark loadout
 move 1380 237 800
 click
