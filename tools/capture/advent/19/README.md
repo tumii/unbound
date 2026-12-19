@@ -208,9 +208,9 @@ HUD set `cap`, 1536x1080, config dir `generated/advent/19/config`.
 
 | capture | scene | track | recording ms | beats inside (ms) | raw length |
 |---|---|---|---|---|---|
-| `r_offense.mp4` | `r_offense` | `r_pov9` (Maul) | 1300–2600 | grab 1620, kill 2360 | not measured |
-| `r_defense.mp4` | `r_defense` | `r_pov2` (Warden) | 0–3150 | spot 190, kill 990, grab 1620, capper kill 2060 | not measured |
-| `r_onflag.mp4` | `r_onflag` | `r_pov0` (Bastion) | 1300–3700 | grab 1620, kill 2060, return 3420 | not measured |
+| `r_offense.mp4` | `r_offense` | `r_pov9` (Maul) | 1300–2600 | grab 1620, kill 2360 | 1.32 s |
+| `r_defense.mp4` | `r_defense` | `r_pov2` (Warden) | 0–3150 | spot 190, kill 990, grab 1620, capper kill 2060 | 3.17 s |
+| `r_onflag.mp4` | `r_onflag` | `r_pov0` (Bastion) | 1300–3700 | grab 1620, kill 2060, return 3420 | 2.42 s |
 
 ## Stills
 
