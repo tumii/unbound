@@ -52,7 +52,7 @@ Dependent counts (`bazel query 'rdeps(//..., T)' | wc -l`, 2026-12-19): `//src/u
 | # | plan | pair | state | depends on |
 |---|---|---|---|---|
 | 1 | `PLAN-scene-replay-score-staging.md`: `--mode rabbit\|ftdm`, `--role`, `--speed`, `--stats`, `--merc-flag` | normal | merged | none |
-| 2 | `PLAN-scene-replay-voice-points.md`: `--voice <i>=<menu path>@<ms>` through `routeVoiceCall` (now returning its verdict); trace `voice` and `score` lines; new edge `tools/scene_replay -> ui` | low | ready | 1 merged (same files in `tools/scene_replay`) |
+| 2 | `PLAN-scene-replay-voice-points.md`: `--voice <i>=<menu path>@<ms>` through `routeVoiceCall` (now returning its verdict); trace `voice` and `score` lines; new edge `tools/scene_replay -> ui` | low | merged | 1 merged (same files in `tools/scene_replay`) |
 | 3 | `PLAN-capture-scoreboard-key.md`: track line `scoreboard @<ms> on\|off` holds the Tab scoreboard open in track-driven replay playback and captures | low | merged | none (disjoint from 1, 2) |
 | 4 | `PLAN-lesson-callouts.md`: `lesson.py` callouts (72 px text, baseline 80 px above the crosshair), `blackout` (black from the start, fade up), `table` segments (2–3 columns, up to 9 rows), narration on by default | normal | ready | none (Python only) |
 | 5 | `PLAN-advent-19-scoreboards.md`: ftdm on `ubd_drop` (5v5, close at 2/3 of the limit) and rabbit on `ubd_rabbit_hole` (3 bots, follow the carrier), spectator camera, scoreboard open, 2 s each | normal | planned | 1, 3 merged (its probes use their flags) |
