@@ -539,7 +539,9 @@ HumanArmPoses humanArmPoses(PlayerState const& state, WeaponAim const& aim, Tick
         }
     }
     std::optional<ReloadMotion> const reload = reloadMotion(state, now);
-    Vec3<double> left_hint = -chest.right - chest.up;
+    Vec3<double> left_hint = left_hold == HandHold::k_steady || left_hold == HandHold::k_support
+                                 ? detail::supportElbowHint(chest)
+                                 : -chest.right - chest.up;
     double ready_elbow_share = 0.0;
     if (reload.has_value()) {
         WeaponBoxPose const reload_held = firingWeaponPose(state, reload_aim, current);

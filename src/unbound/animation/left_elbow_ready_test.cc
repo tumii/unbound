@@ -324,8 +324,8 @@ Settled settledAt(suit::SuitType suit, InventorySlot slot, double pitch_deg) {
 // The left arm solved toward the settled left target with the default hint.
 HumanArmPose defaultSolve(Settled const& s) {
     return detail::solvedArmPose(s.state, s.rig.ready, s.targets.left,
-                                 detail::defaultElbowHint(s.rig.chest, BodySide::k_left),
-                                 s.targets.left_hold, s.rig.chest.right);
+                                 detail::supportElbowHint(s.rig.chest), s.targets.left_hold,
+                                 s.rig.chest.right);
 }
 
 constexpr std::array<InventorySlot, 2> k_eased_slots = {k_side_slot, k_small_slot};

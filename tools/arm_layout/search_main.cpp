@@ -201,6 +201,8 @@ char const* heldKindName(HeldArmViolationKind kind) {
             return "k_limb";
         case HeldArmViolationKind::k_arm_gun:
             return "k_arm_gun";
+        case HeldArmViolationKind::k_bust:
+            return "k_bust";
     }
     return "?";
 }
