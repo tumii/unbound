@@ -1041,6 +1041,20 @@ Settings: local roam, 3D, bots on, 720p and 1080p, third person (C); `suit_model
 - P-REN-144 Smooth rounds in slowed captures (stills and frames `generated/sv/smooth-slow/`, scripts `shots.sh`, `r2.sh`, `r3.sh`). (1) Record a replay on `rabbit_hole` in which you fire a disc at a bot, capture 500 ms of the disc's flight with `--capture-speed 25`, mux and play at 60 fps. Correct: the disc glides toward the target in every frame. Wrong: it stutters in groups or blinks. (2) `./play`, first person, each suit, throw a grenade level and 45 degrees down. Correct: a thin streak leaves the hand and stays one unbroken line, no wider than a pencil stroke at 1280x720 and 1920x1080; the hand stays visible; the faint brighter beads along the line read as the streak's texture. Wrong: a string of separate dots; a wide translucent band over the upper right; beads that read as flickering noise. Over-corrected: no trail visible near the hand. (3) Grapple at the ground nearby in a 25 % capture or replay at 25 %. Correct: the cord shortens every frame as it reels in. Known: the grenade head fills the corner for one tick at release (ISSUE 26-12-06-13); a flying hook steps per tick (ISSUE 26-12-06-12); the first-person view in a slowed capture turns once per tick (ISSUE 26-12-06-11).
 - P-REN-147 Terrain grid and height lines in high views (3D, 1280x720 and 1920x1080; maps `raindance_t1`, `katabatic_t2`). (1) Die (K) with the kill cam on and watch the whole zoom-out. Correct: the grid and the height lines thin out together while the camera rises and are gone at the top, so the cut to map select shows the same plain relief. Wrong: dashed lines or rectangular loops over the T1 terraces at 400 m and more. Over-corrected: the grid gone or faded while jetting about 50 m above a hilltop. (2) Spectate, free-fly straight up from the ground to about 600 m above the highest peak. Correct: no step or pop as the lines fade; back at ground level the grid shows in full at your feet.
 - P-REN-148 Thrusters with the camera inside a suit (3D, `suit_model = mesh`, each suit). (1) Chase camera: back into a wall or rock face so the camera boom pulls the camera into your own suit, then jet. (2) Spectator free camera: fly into another suit while it jets. Correct: while the body is hidden, no thruster roots, trunks or orbs float in the air; the flames still burn from where the orbs would be. Wrong: floating orbs or trunk pieces, or the flames vanishing too. Leaving the suit, the whole suit with its thrusters reappears at once.
+- P-REN-149 Female bodies in play. Set up `./play --host` on map `flat`, mode tdm, `bots 4`, 3D, 1280x720 then 1920x1080; `suit_model = mesh`, then `body`; `mesh_quality = high`, then `ultra`.
+  - (1) Set `player_gender = female` in the player config. Pick each suit in turn, in third person, and orbit at 2 m and 5 m.
+    - Correct: your suit shows breasts on the chest, a narrower waist, thinner arms and legs, and round glutes and broader hips under the pack. Its height and stance are unchanged.
+    - Wrong: your body looks the same as with `player_gender = male`; or a female form floats apart from the body.
+  - (2) Look at the four bots in each faction (`/bot spawn <team> <count> [l|m|h]` for others).
+    - Correct: about half of them are female (the odd agent ids).
+  - (3) A second client, `./play --connect 127.0.0.1` with `player_gender = male`, watches the host.
+    - Correct: it sees the host female and itself male.
+    - Then set the joiner to female and reconnect: the host now sees the joiner female.
+  - (4) Kill a female bot with debris on.
+    - Correct: its falling pieces show the breasts and glutes.
+  - Known and accepted for now:
+    - DEEP's female hip tassets flare out like a short skirt (FB-6; the developer's final look);
+    - the rest exhaust flames pass through the glute edges.
 
 ## HUD HUD and UI
 Settings: local `./play`, default `hud` config (delete the personal hud file so the default seeds), 720p and 1080p, both backends unless stated.
@@ -2300,9 +2314,6 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Wrong: lines out of order, a bar that goes backwards, a step stuck at "[>]", a box cut at the screen edge, no hold.
   - Over-corrected: a box on `/force restart` or `/force mode`.
 - P-SHELL-10 Start-up progress box (unphotographed), 3D, at 1280x720 and 1920x1080 (`window_mode` windowed at both sizes).
-  - (a) `./play` (local play) with `map_path = maps/dangerous_crossing_t2.map.ubd`.
-    - Correct: the window appears at once, black, with the box "loading dangerous_crossing_t2 (<mode>)", a bar and 6 lines ticking from "[ ]" to "[x]". Then the game.
-    - stdout has 6 `[load]` lines and a total.
   - (b) `./play --connect <host>`: the same box without a mode, then the connect box.
   - (c) `render_mode = 2d`: 3 lines.
   - (f) Close the window during the box: exit 0, no crash.
@@ -2319,6 +2330,9 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Wrong: stutter (repeats above 1 %), sound off by a visible amount, an OS cursor in the frames, a missing audio stream.
   - Over-corrected: the game itself stutters during the capture (the readback or the writer blocking the main thread).
 - P-SHELL-15 Same, at `window_width = 1536`, `window_height = 1080` (the lesson split size), and once with the 2D backend. Correct: as P-SHELL-14 at 1536x1080. In 2D, repeats may exceed 1 % (its readback is synchronous) but the video plays at 60 fps with correct sound.
+- P-SHELL-16 Start-up with background suit build, 3D, `suit_model = mesh`, `mesh_quality = high`, at 1280x720 and 1920x1080 windowed; `./play` local play with `map_path = maps/dangerous_crossing_t2.map.ubd`.
+  - Correct: the window shows the loading box "loading dangerous_crossing_t2 (<mode>)" within 2 s of launch, its 6 lines ticking from "[ ]" to "[x]"; on the spawn screen and in play, suits first show as the plain mannequin, then switch to their faction skins in a single frame (that one frame may stutter); stdout has one line `[render] suit meshes ready after <s> s (upload <ms> ms)` with `<s>` at most 15 on an 8-core or larger machine; closing the window during the loading box exits 0 within 10 s.
+  - Wrong: a black window for more than 5 s before the box; suits that never get their skins; the ready line missing or printed twice; skins flickering between mannequin and mesh.
 
 ## CFG Config and front end
 - P-CFG-01 In-game menu (Escape): live rebinds, sensitivity, identity apply and feel right.
