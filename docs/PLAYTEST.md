@@ -2296,6 +2296,11 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Wrong: the arrow jumps, a click misses its button, moving the real mouse during the run moves the arrow or hovers buttons, or the chat text arrives all at once.
   - Over-corrected: real input stays dead after a script that ends without `quit` (edit a copy without its last line: after the script the real mouse and keyboard work again).
 - P-SHELL-13 UI script in game (`./play`, local play, any map, 1280x720 windowed): a copy of the demo script with `size 1920 1080` kept. Correct: everything lands on the same controls, scaled to the smaller window. Then append before `quit`: `wait 5000`, `keydown W`, `wait 1500`, `keyup W`, `look 400 0 1000`. The body walks forward for 1.5 s, then turns right smoothly. Wrong: no movement (held keys not reaching the game), or a turn in one step.
+- P-SHELL-14 Live capture of the funnel demo (`./play --ui-script tools/capture/ui_script/funnel_demo.uis --ui-capture generated/ui_capture/demo` with `window_mode = windowed`, `window_width = 1920`, `window_height = 1080`, `ui_scale_percent = 100`, 3D, `game_mode = tdm` on `ubd_drop`, `bots 7`, sound on):
+  - Correct: the client closes by itself; the log ends with `[ui-capture] F frames (R repeated, D dropped, U unread) ...` where R + D + U is at most 1 % of F; `capture.mp4` plays at 1920x1080 and 60 fps. In it the arrow glides smoothly, clicks land on the buttons, "gl hf" types letter by letter, and the click and chat sounds coincide with what is seen (no audible lead or lag). `capture.json`'s five marks have `video_ms` within 50 ms of the moments they name in the video.
+  - Wrong: stutter (repeats above 1 %), sound off by a visible amount, an OS cursor in the frames, a missing audio stream.
+  - Over-corrected: the game itself stutters during the capture (the readback or the writer blocking the main thread).
+- P-SHELL-15 Same, at `window_width = 1536`, `window_height = 1080` (the lesson split size), and once with the 2D backend. Correct: as P-SHELL-14 at 1536x1080. In 2D, repeats may exceed 1 % (its readback is synchronous) but the video plays at 60 fps with correct sound.
 
 ## CFG Config and front end
 - P-CFG-01 In-game menu (Escape): live rebinds, sensitivity, identity apply and feel right.
