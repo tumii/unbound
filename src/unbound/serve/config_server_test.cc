@@ -54,6 +54,7 @@
 #include "unbound/common/color.hpp"
 #include "unbound/common/file_kinds.hpp"
 #include "unbound/common/game_version.hpp"
+#include "unbound/common/gender.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
@@ -2989,6 +2990,111 @@ TEST(SetupRoutesTest, PostSetupPlayerWithABadBodyIs400AndWritesNothing) {
     EXPECT_EQ(snapshotConfigFiles(config_dir), before);
 }
 
+// The player_gender of the set a 200 POST /setup/player answered with.
+std::string genderOfCreatedSet(std::string const& config_dir, std::string const& reply_body) {
+    EXPECT_FALSE(reply_body.empty());
+    if (reply_body.empty()) {
+        return {};
+    }
+    EXPECT_EQ(reply_body.back(), '\n');
+    std::string const slug = reply_body.substr(0, reply_body.size() - 1);
+    return loadGameConfigNamedSet(config_dir, slug).player_gender;
+}
+
+TEST(SetupRoutesTest, PostSetupPlayerWritesEachValidGender) {
+    for (std::string const value : {"male", "female"}) {
+        std::string const config_dir =
+            firstStartDir(("config_server_test_setup_gender_" + value).c_str());
+        withPanel(config_dir, [&](std::uint16_t port) {
+            auto const created = httpRequest(port, "POST", "/setup/player",
+                                             k_player_body + "gender=" + value + "\n");
+            ASSERT_EQ(statusOf(created), 200) << value;
+            EXPECT_EQ(genderOfCreatedSet(config_dir, responseBody(created)), value);
+        });
+    }
+}
+
+TEST(SetupRoutesTest, PostSetupPlayerWithoutAGenderLineWritesMale) {
+    std::string const config_dir = firstStartDir("config_server_test_setup_gender_none");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const created = httpRequest(port, "POST", "/setup/player", k_player_body);
+        ASSERT_EQ(statusOf(created), 200);
+        EXPECT_EQ(genderOfCreatedSet(config_dir, responseBody(created)),
+                  genderName(Gender::k_male));
+    });
+}
+
+TEST(SetupRoutesTest, PostSetupPlayerGenderLineEndingInCarriageReturnIsAccepted) {
+    std::string const config_dir = firstStartDir("config_server_test_setup_gender_cr");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const created =
+            httpRequest(port, "POST", "/setup/player", k_player_body + "gender=female\r\n");
+        ASSERT_EQ(statusOf(created), 200);
+        EXPECT_EQ(genderOfCreatedSet(config_dir, responseBody(created)), "female");
+    });
+}
+
+TEST(SetupRoutesTest, PostSetupPlayerWithARejectedGenderIs400AndWritesNothing) {
+    std::string const config_dir = firstStartDir("config_server_test_setup_gender_bad");
+    auto const before = snapshotConfigFiles(config_dir);
+    withPanel(config_dir, [&](std::uint16_t port) {
+        for (std::string const value : {"", "Female", "FEMALE", "f", "female ", " female"}) {
+            auto const rejected = httpRequest(port, "POST", "/setup/player",
+                                              k_player_body + "gender=" + value + "\n");
+            EXPECT_EQ(statusOf(rejected), 400) << '"' << value << '"';
+            EXPECT_EQ(responseBody(rejected), "bad setup\n") << '"' << value << '"';
+        }
+    });
+    EXPECT_EQ(snapshotConfigFiles(config_dir), before);
+    EXPECT_TRUE(listPlayers(config_dir).empty());
+    EXPECT_TRUE(firstStartNeeded(config_dir));
+}
+
+TEST(SetupRoutesTest, PostSetupPlayerRepeatedGenderKeepsTheLastValue) {
+    std::string const config_dir = firstStartDir("config_server_test_setup_gender_repeat");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const created = httpRequest(port, "POST", "/setup/player",
+                                         k_player_body + "gender=male\ngender=female\n");
+        ASSERT_EQ(statusOf(created), 200);
+        EXPECT_EQ(genderOfCreatedSet(config_dir, responseBody(created)), "female");
+    });
+}
+
+TEST(SetupRoutesTest, PostSetupPlayerGenderLineMayStandAnywhere) {
+    std::vector<std::string> const bodies = {
+        "gender=female\nname=Ada\nsuit=#FF0000\neffect=#00FFFF\n",
+        "name=Ada\ngender=female\nsuit=#FF0000\neffect=#00FFFF\n",
+        "name=Ada\nsuit=#FF0000\neffect=#00FFFF\ngender=female\n",
+    };
+    for (std::size_t i = 0; i < bodies.size(); ++i) {
+        std::string const config_dir =
+            firstStartDir(("config_server_test_setup_gender_order_" + std::to_string(i)).c_str());
+        withPanel(config_dir, [&](std::uint16_t port) {
+            auto const created = httpRequest(port, "POST", "/setup/player", bodies[i]);
+            ASSERT_EQ(statusOf(created), 200) << bodies[i];
+            EXPECT_EQ(genderOfCreatedSet(config_dir, responseBody(created)), "female") << bodies[i];
+        });
+    }
+}
+
+// Smoke: a female pick through the wizard's player route leaves a female set and no first start.
+TEST(SetupRoutesTest, SmokeSetupPlayerWithFemaleGenderCreatesAFemaleSet) {
+    std::string const config_dir = firstStartDir("config_server_test_setup_gender_smoke");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const created = httpRequest(port, "POST", "/setup/player",
+                                         "name=Ada\nsuit=#FF0000\neffect=#00FFFF\ngender=female\n");
+        ASSERT_EQ(statusOf(created), 200);
+        std::string const body = responseBody(created);
+        ASSERT_FALSE(body.empty());
+        ASSERT_EQ(body.back(), '\n');
+        std::string const slug = body.substr(0, body.size() - 1);
+        EXPECT_EQ(genderFromName(loadGameConfigNamedSet(config_dir, slug).player_gender),
+                  Gender::k_female);
+        auto const setup = httpRequest(port, "GET", "/setup");
+        EXPECT_NE(responseBody(setup).find("\"needed\":false"), std::string::npos) << *setup;
+    });
+}
+
 std::string const k_display_body =
     "width=1920\nheight=1080\nwindow_mode=windowed\ndetail=high\nui_scale_percent=100\n";
 
@@ -3408,6 +3514,23 @@ TEST(SetupRoutesTest, PageCarriesTheUiScaleSelect) {
         std::size_t const open = page.rfind('<', at);
         ASSERT_NE(open, std::string::npos);
         EXPECT_EQ(page.compare(open, 7, "<select"), 0) << page.substr(open, 40);
+    });
+}
+
+TEST(SetupRoutesTest, PageCarriesTheGenderSelectWithMaleAndFemaleOptions) {
+    std::string const config_dir = firstStartDir("config_server_test_setup_page_gender");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        std::string const page = responseBody(httpRequest(port, "GET", "/"));
+        std::size_t const at = page.find("id=\"setup-gender\"");
+        ASSERT_NE(at, std::string::npos);
+        std::size_t const open = page.rfind('<', at);
+        ASSERT_NE(open, std::string::npos);
+        EXPECT_EQ(page.compare(open, 7, "<select"), 0) << page.substr(open, 40);
+        std::size_t const end = page.find("</select>", at);
+        ASSERT_NE(end, std::string::npos);
+        std::string const select = page.substr(at, end - at);
+        EXPECT_NE(select.find("value=\"male\""), std::string::npos) << select;
+        EXPECT_NE(select.find("value=\"female\""), std::string::npos) << select;
     });
 }
 

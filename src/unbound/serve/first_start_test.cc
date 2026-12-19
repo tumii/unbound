@@ -23,6 +23,7 @@
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/hud_row_geometry.hpp"
 #include "src/unbound/render/ui_scale.hpp"
+#include "unbound/common/gender.hpp"
 
 // first_start.hpp's contract: the first-start predicate, player-set creation, listing and
 // selection in a config dir, and the pure display/key presets of the setup wizard.
@@ -305,6 +306,31 @@ TEST(CreatePlayerSetTest, AnUnwritableDomainFileFailsAndLeavesActiveCfgUnchanged
 TEST(CreatePlayerSetTest, ChannelBoundsZeroAnd255AreAccepted) {
     std::string const dir = seededDir("first_start_create_channel_bounds");
     EXPECT_TRUE(createPlayerSet(dir, "Edge", {0, 255, 0}, {255, 0, 255}).has_value());
+}
+
+TEST(CreatePlayerSetTest, EachGenderIsWrittenAsItsName) {
+    std::string const dir = seededDir("first_start_create_gender");
+    for (Gender const gender : {Gender::k_male, Gender::k_female}) {
+        std::optional<std::string> const slug =
+            createPlayerSet(dir, "Ada", {1, 2, 3}, {4, 5, 6}, gender);
+        ASSERT_TRUE(slug.has_value()) << genderName(gender);
+        EXPECT_EQ(loadGameConfigNamedSet(dir, *slug).player_gender, genderName(gender));
+    }
+}
+
+TEST(CreatePlayerSetTest, OmittedGenderWritesMale) {
+    std::string const dir = seededDir("first_start_create_gender_omitted");
+    std::optional<std::string> const slug = createPlayerSet(dir, "Ada", {1, 2, 3}, {4, 5, 6});
+    ASSERT_TRUE(slug.has_value());
+    EXPECT_EQ(loadGameConfigNamedSet(dir, *slug).player_gender, genderName(Gender::k_male));
+}
+
+TEST(CreatePlayerSetTest, FailureWithAFemaleGenderStillWritesNothing) {
+    std::string const dir = seededDir("first_start_create_gender_fail");
+    EXPECT_FALSE(createPlayerSet(dir, "  ", {1, 2, 3}, {4, 5, 6}, Gender::k_female).has_value());
+    EXPECT_FALSE(createPlayerSet(dir, "Ada", {256, 0, 0}, {4, 5, 6}, Gender::k_female).has_value());
+    EXPECT_FALSE(std::filesystem::exists(dir + "/active.cfg"));
+    EXPECT_TRUE(listPlayers(dir).empty());
 }
 
 TEST(CreatePlayerSetTest, NonAsciiOrPunctuatedNameStillYieldsAValidSlug) {
