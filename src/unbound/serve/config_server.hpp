@@ -450,7 +450,9 @@ struct ModelRenderResult {
 //                                 setup-keys-advanced, setup-keys-manual, setup-keys-wizard (the
 //                                 last with the `disabled` attribute), setup-tutorial-start,
 //                                 setup-tutorial-skip, player-plate, player-menu, setup-ui-scale
-//                                 (a <select> in setup-step-display). On load it
+//                                 (a <select> in setup-step-display), setup-gender (a <select>
+//                                 in setup-step-player with options male and female, male
+//                                 selected). On load it
 //                                 asks GET /setup and opens the wizard overlay on step
 //                                 setup-step-player when "needed" is true.
 //   POST /start                  body "local" | "host" | "connect <addr>" | "serve" |

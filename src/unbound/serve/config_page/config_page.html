@@ -125,8 +125,9 @@ button.action:disabled { background:#333; color:#778; cursor:not-allowed; }
 <div id="setup-wizard"><div class="setup-box">
 <h1>first-start setup</h1>
 <div class="setup-step" id="setup-step-player">
-<p>Who are you? Your name and colours go into your own config set.</p>
+<p>Who are you? Your name, gender and colours go into your own config set.</p>
 <div class="row"><label>name</label><input id="setup-name" maxlength="64"></div>
+<div class="row"><label>gender</label><select id="setup-gender"><option value="male" selected>male</option><option value="female">female</option></select></div>
 <div class="row"><label>player color</label><input type="color" id="setup-suit" value="#FFFFFF"></div>
 <div class="row"><label>effect color</label><input type="color" id="setup-effect" value="#00FFFF"></div>
 <button class="action" onclick="setupPlayerNext()">Next</button>
@@ -3467,6 +3468,7 @@ function closeSetupWizard() {
 function openSetupWizard() {
   document.getElementById('player-menu').classList.remove('open');
   document.getElementById('setup-name').value = '';
+  document.getElementById('setup-gender').value = 'male';
   showSetupStep('setup-step-player');
 }
 async function setupPost(path, body) {
@@ -3478,7 +3480,8 @@ async function setupPost(path, body) {
 async function setupPlayerNext() {
   const body = 'name=' + document.getElementById('setup-name').value.replace(/[\r\n]/g, ' ') +
     '\nsuit=' + document.getElementById('setup-suit').value.toUpperCase() +
-    '\neffect=' + document.getElementById('setup-effect').value.toUpperCase() + '\n';
+    '\neffect=' + document.getElementById('setup-effect').value.toUpperCase() +
+    '\ngender=' + document.getElementById('setup-gender').value + '\n';
   if ((await setupPost('/setup/player', body)) === null) return;
   await loadPlayers();
   setupDisplayModeChanged();
