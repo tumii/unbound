@@ -122,13 +122,32 @@ The left upper arm crosses the breasts (above). Developer's decisions (26-12-19)
 
 The tutorial's scripted agents (`tutorial/director.cpp` `rosterIdentities`) stay male.
 
+### FB-10 Gun arm clear of the breasts: ready, one plan
+
+- FB-10 `PLAN-right-arm-bust.md` (ready, pair normal; module `animation`, seven files). Closes issue 26-12-19-02.
+- Where the right arm's core would lie more than 10 mm inside the female breasts, its elbow turns about the shoulder→wrist line (at most −30°, measured −19.8° at worst) just far enough to clear. The hand and gun do not move.
+- The pose is shared, so male elbows move up to 53 mm (within the accepted 5–9 cm). It affects presentation only: no sim, server or net target depends on `:human_arm`.
+- Probes `right-arm-1` … `-4`:
+  - worst depth 10.0 / 10.0 / −12.9 mm (light / medium / heavy), from 38.4 / 43.8 / −12.9;
+  - hold tables unchanged;
+  - full suite 1074 of 1074 with the 5 mm sample-count fix.
+
+### FB-11 Suit skins built after start-up: ready, one plan
+
+- FB-11 `PLAN-suit-mesh-background.md` (ready, pair normal; modules `render` and `app`, six files). The developer asked for it on 26-12-19: skins may appear within the first seconds.
+- Today the window stays black about 25.5 s while every faction skin builds (`startup-1`). Built on 14 worker threads they take about 8 s, and the result is byte-identical.
+- Until they are ready, `mesh` suits draw as the mannequin.
+- The scene viewer, offscreen and `--capture` runs keep the blocking build.
+- Up front it still builds the mannequins, hands, arms, clearance tables, orbs and flags: 0.42 s (`startup-2`).
+- It shares no file with FB-10, so the two may run in parallel.
+
 ## Open decisions for the developer
 
 None. Decided by the developer on 26-12-18:
 - **MERC chest (FB-5, merged):** keep it as shipped, a mirrored faceted plate per breast with a chamfered band over the valley on the heavy.
 - **DEEP tassets (FB-6, merged):** keep the flare as final, the female DEEP look. The tassets hang straight from the hip flare like a short skirt, 7–8 cm wider than the male's. No narrower-tasset follow-up.
 - **CORE heavy (FB-7):** keep two milky breast domes in place of the one chest dome.
-- **Start-up (FB-7):** accept about +1.9 s in `-c opt`, all of it CORE's female skin. A lazy or worker-thread build of the female tables is a later follow-up, not planned yet. MERC and DEEP cost about what their female undersuit pass cost before.
+- **Start-up (FB-7):** accept about +1.9 s in `-c opt`, all of it CORE's female skin. The worker-thread build of all faction skins is FB-11. MERC and DEEP cost about what their female undersuit pass cost before.
 
 ## Branch rules
 
