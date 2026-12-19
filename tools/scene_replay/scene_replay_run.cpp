@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <map>
 #include <numbers>
 #include <optional>
 #include <span>
@@ -18,6 +19,7 @@
 
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/net/loopback_link.hpp"
+#include "src/unbound/net/messages.hpp"
 #include "src/unbound/replay/recording_session.hpp"
 #include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/route/route.hpp"
@@ -25,6 +27,7 @@
 #include "src/unbound/rules/match.hpp"
 #include "src/unbound/rules/spawn_state.hpp"
 #include "src/unbound/server/game_host.hpp"
+#include "src/unbound/server/game_server.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/spawn_surface.hpp"
 #include "tools/scene_replay/scene_replay_args.hpp"
@@ -294,6 +297,7 @@ SceneReplayResult runSceneReplay(SceneReplayArgs const& args, GameMap const& bas
     bool const with_digest = !script.digest_path.empty();
     SceneDigest digest;
     std::optional<WorldState> before;
+    std::map<std::uint64_t, std::int64_t> printed_scores;
     for (std::int64_t tick = 0; tick <= last_tick; ++tick) {
         WorldInput const input = sceneInputsForTick(script, host.state(), tick);
         for (std::size_t k = 0; k < input.agent_inputs.size() && k < host.state().agents.size();
@@ -313,6 +317,20 @@ SceneReplayResult runSceneReplay(SceneReplayArgs const& args, GameMap const& bas
                                      : route::followRoute(run.agent->route, run.stands, base_map,
                                                           *body, run.max_energy, &run.follower));
         }
+        std::string said;
+        for (SceneVoiceArg const& voice : options.voices) {
+            if (voice.at_ms / k_scene_tick_ms != tick) continue;
+            GameServer::VoiceAdmissionKind const verdict =
+                host.routeVoiceCall(static_cast<std::uint64_t>(voice.agent), voice.call);
+            if (verdict != GameServer::VoiceAdmissionKind::k_said) {
+                throw std::runtime_error(
+                    "agent " + std::to_string(voice.agent) + ": voice '" + voice.path + "' at " +
+                    std::to_string(voice.at_ms) + " ms was " +
+                    (verdict == GameServer::VoiceAdmissionKind::k_rate_limited ? "rate limited"
+                                                                               : "refused"));
+            }
+            said += "voice " + std::to_string(voice.agent) + " " + voice.path + "\n";
+        }
         if (with_digest) before = host.state();
         step();
         for (RouteAgentRun& run : route_runs) {
@@ -321,6 +339,16 @@ SceneReplayResult runSceneReplay(SceneReplayArgs const& args, GameMap const& bas
                                   static_cast<std::uint64_t>(run.agent->agent), &run.follower);
         }
         appendTrace(&result.trace, host.state(), host.events());
+        result.trace += said;
+        std::vector<ScoreEntryData> rows = host.scores();
+        std::ranges::sort(rows, {}, &ScoreEntryData::agent_id);
+        for (ScoreEntryData const& row : rows) {
+            auto const [slot, fresh] = printed_scores.try_emplace(row.agent_id, row.score);
+            if (!fresh && slot->second == row.score) continue;
+            slot->second = row.score;
+            result.trace +=
+                "score " + std::to_string(row.agent_id) + " " + std::to_string(row.score) + "\n";
+        }
         if (with_digest) {
             accumulateDigest(&digest, script, tick, *before, host.state(), host.events());
         }

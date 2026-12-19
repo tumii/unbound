@@ -16,11 +16,14 @@
 #include <vector>
 
 #include "src/unbound/server/flag_presence.hpp"
+#include "src/unbound/ui/voice_menu.hpp"
+#include "tools/scene_viewer/scene_runner.hpp"
 #include "tools/scene_viewer/scene_script.hpp"
 #include "unbound/common/file_kinds.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/player_role.hpp"
 #include "unbound/game/rule_settings.hpp"
+#include "unbound/game/voice_line.hpp"
 
 namespace unbound::tools {
 
@@ -112,6 +115,30 @@ std::string modeLabel(SceneReplayOptions const& options) {
     return options.preset ? *options.preset : std::string(modeName(options.mode));
 }
 
+std::optional<VoiceCall> sceneVoiceCall(SceneReplayOptions const& options, int agent,
+                                        std::string_view path) {
+    if (path.size() < 2 || path.front() != 'V') return std::nullopt;
+    ui::VoiceMenuAvailability available;
+    if (modeHasRoles(options.mode)) {
+        auto const found = options.roles.find(agent);
+        available.role = found == options.roles.end() ? PlayerRole::k_flex : found->second;
+    }
+    std::string page(1, 'V');
+    for (std::size_t i = 1; i < path.size(); ++i) {
+        ui::VoiceMenuStep const step = ui::stepVoiceMenu(page, path[i], available);
+        bool const last = i + 1 == path.size();
+        if (last) {
+            auto const* const say = std::get_if<ui::VoiceMenuSay>(&step);
+            if (say == nullptr) return std::nullopt;
+            return say->call;
+        }
+        auto const* const descend = std::get_if<ui::VoiceMenuDescend>(&step);
+        if (descend == nullptr) return std::nullopt;
+        page = descend->path;
+    }
+    return std::nullopt;
+}
+
 std::variant<SceneReplayArgs, std::string> parseSceneReplayArgs(
     std::vector<std::string_view> const& args) {
     std::optional<std::string_view> mode_text;
@@ -123,6 +150,7 @@ std::variant<SceneReplayArgs, std::string> parseSceneReplayArgs(
     std::vector<std::string_view> speed_texts;
     std::vector<std::string_view> stats_texts;
     std::optional<std::string_view> merc_text;
+    std::vector<std::string_view> voice_texts;
     std::vector<std::string_view> scene_args;
     scene_args.reserve(args.size());
     for (std::size_t i = 0; i < args.size(); ++i) {
@@ -133,12 +161,14 @@ std::variant<SceneReplayArgs, std::string> parseSceneReplayArgs(
             ++i;
             continue;
         }
-        if (arg == "--route-agent" || arg == "--role" || arg == "--speed" || arg == "--stats") {
+        if (arg == "--route-agent" || arg == "--role" || arg == "--speed" || arg == "--stats" ||
+            arg == "--voice") {
             if (i + 1 >= args.size()) return std::string(arg) + " needs a value";
             std::vector<std::string_view>& texts = arg == "--route-agent" ? route_texts
                                                    : arg == "--role"      ? role_texts
                                                    : arg == "--speed"     ? speed_texts
-                                                                          : stats_texts;
+                                                   : arg == "--stats"     ? stats_texts
+                                                                          : voice_texts;
             texts.push_back(args[i + 1]);
             ++i;
             continue;
@@ -384,6 +414,32 @@ std::variant<SceneReplayArgs, std::string> parseSceneReplayArgs(
                    " follows a route and cannot start with a flag";
         }
         out.options.merc_flag_agent = static_cast<int>(agent);
+    }
+
+    std::int64_t const last_ms = lastSceneTick(script) * k_scene_tick_ms;
+    for (std::string_view const text : voice_texts) {
+        std::size_t const at = text.rfind('@');
+        auto const parsed_voice = indexed(text.substr(0, at));
+        std::optional<std::int64_t> const time =
+            at == std::string_view::npos ? std::nullopt : decimal(text.substr(at + 1));
+        if (!parsed_voice || !time || parsed_voice->second.empty()) {
+            return "invalid --voice '" + std::string(text) + "'";
+        }
+        std::int64_t const index = parsed_voice->first;
+        if (!isAgent(index, script.agents.size())) {
+            return "--voice: no agent " + std::to_string(index);
+        }
+        if (*time < 0 || *time % k_scene_tick_ms != 0 || *time > last_ms) {
+            return "--voice: time " + std::to_string(*time) + " is not a scene tick";
+        }
+        std::string const path(parsed_voice->second);
+        std::optional<VoiceCall> const call =
+            sceneVoiceCall(out.options, static_cast<int>(index), path);
+        if (!call) {
+            return "--voice: '" + path + "' is not a line agent " + std::to_string(index) +
+                   " can say in " + mode_name;
+        }
+        out.options.voices.push_back({static_cast<int>(index), path, *call, *time});
     }
     return out;
 }

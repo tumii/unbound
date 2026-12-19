@@ -31,6 +31,7 @@
 #include "src/unbound/route/route_follow.hpp"
 #include "src/unbound/rules/spawn_state.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/score_rules.hpp"
 #include "src/unbound/world/spawn_surface.hpp"
 #include "tools/scene_replay/scene_replay_args.hpp"
 #include "tools/scene_viewer/scene_map.hpp"
@@ -46,6 +47,7 @@
 #include "unbound/game/player_role.hpp"
 #include "unbound/game/rule_settings.hpp"
 #include "unbound/game/shield.hpp"
+#include "unbound/game/voice_line.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
@@ -1187,6 +1189,170 @@ TEST(RunSceneReplay, TwoScoreStagedRunsAreByteIdentical) {
     EXPECT_EQ(a.trace, b.trace);
     EXPECT_EQ(a.digest, b.digest);
     EXPECT_EQ(readBytes(a.file), readBytes(b.file));
+}
+
+// -- Scripted voice calls and score lines ------------------------------------------------------
+
+// A two-agent ctf scene on katabatic_ta; agent 1 (team 2) a capper; `extra` appended.
+Args voiceArgs(Args const& extra) {
+    return with({"--out", "voice.replay.ubd", "--map", "katabatic_ta", "--mode", "ctf",
+                 "--spawn-xy", "0,0", "--ego-team", "1", "--agent", "suit=medium,team=2,x=6000,y=0",
+                 "--role", "1=capper", "--until", "1000"},
+                extra);
+}
+
+// Every k_voice_line of a file, in file order.
+std::vector<VoiceDelivery> voiceLinesOf(std::filesystem::path const& file) {
+    std::vector<VoiceDelivery> out;
+    for (replay::Record const& r : replay::decodeReplay(readBytes(file)).records) {
+        if (r.kind != replay::RecordKind::k_message) continue;
+        if (messageType(r.payload) != MessageType::k_voice_line) continue;
+        out.push_back(decodeVoiceLine(r.payload));
+    }
+    return out;
+}
+
+// The scene tick (0-based count of `tick` headers before it) of each line of `trace` that
+// starts with `prefix`, with the line.
+std::vector<std::pair<std::int64_t, std::string>> linesByTick(std::string const& trace,
+                                                              std::string_view prefix) {
+    std::vector<std::pair<std::int64_t, std::string>> out;
+    std::int64_t tick = -1;
+    for (std::string const& line : linesOf(trace)) {
+        if (startsWith(line, "tick ")) ++tick;
+        if (startsWith(line, prefix)) out.emplace_back(tick, line);
+    }
+    return out;
+}
+
+struct ScoreLine {
+    std::int64_t tick = 0;
+    std::uint64_t agent = 0;
+    std::int64_t score = 0;
+};
+
+std::vector<ScoreLine> scoreLines(std::string const& trace) {
+    std::vector<ScoreLine> out;
+    for (auto const& [tick, line] : linesByTick(trace, "score ")) {
+        std::istringstream in(line.substr(6));
+        ScoreLine s;
+        s.tick = tick;
+        in >> s.agent >> s.score;
+        EXPECT_TRUE(static_cast<bool>(in)) << line;
+        out.push_back(s);
+    }
+    return out;
+}
+
+std::string thrownBy(SceneReplayArgs const& args, std::string const& dir) {
+    try {
+        (void)run(args, dir);
+    } catch (std::exception const& e) {
+        return e.what();
+    }
+    return "<no throw>";
+}
+
+TEST(RunSceneReplayVoice, ASaidCallIsInTheFileAndOnItsTickInTheTrace) {
+    SceneReplayArgs const args = parsed(voiceArgs({"--voice", "1=VR4@500"}));
+    ASSERT_EQ(args.options.voices.size(), 1U);
+    SceneReplayResult const result = run(args, "voice_said");
+    std::vector<VoiceDelivery> const lines = voiceLinesOf(result.file);
+    ASSERT_EQ(lines.size(), 1U);
+    EXPECT_EQ(lines[0].speaker, 1U);
+    EXPECT_EQ(lines[0].call.line, VoiceLineId::k_grab_time);
+    EXPECT_EQ(lines[0].call.time_step, 4);
+    EXPECT_EQ(lines[0].call, args.options.voices[0].call);
+    std::vector<std::pair<std::int64_t, std::string>> const traced =
+        linesByTick(result.trace, "voice ");
+    ASSERT_EQ(traced.size(), 1U);
+    EXPECT_EQ(traced[0].first, 500 / k_scene_tick_ms);
+    EXPECT_EQ(traced[0].second, "voice 1 VR4");
+}
+
+TEST(RunSceneReplayVoice, TwoCallsOnOneTickAreTracedInCallOrder) {
+    SceneReplayArgs const args =
+        parsed(voiceArgs({"--voice", "1=VGS@200", "--voice", "0=VBS@200"}));
+    SceneReplayResult const result = run(args, "voice_two");
+    std::vector<std::pair<std::int64_t, std::string>> const traced =
+        linesByTick(result.trace, "voice ");
+    ASSERT_EQ(traced.size(), 2U);
+    EXPECT_EQ(traced[0].second, "voice 1 VGS");
+    EXPECT_EQ(traced[1].second, "voice 0 VBS");
+    EXPECT_EQ(traced[0].first, traced[1].first);
+    EXPECT_EQ(voiceLinesOf(result.file).size(), 2U);
+}
+
+TEST(RunSceneReplayVoice, ARefusedCallThrowsNamingItsPathAndTime) {
+    // A capper line from an agent without the capper role: the parser would refuse it, so it is
+    // put in after parsing.
+    SceneReplayArgs args = parsed(voiceArgs({}));
+    args.options.roles.clear();
+    VoiceCall const grab_time{VoiceLineId::k_grab_time, VoiceAudience::k_team,
+                              VoicePlacement::k_radio,  VoiceDirection::k_none,
+                              VoiceDirection::k_none,   4};
+    args.options.voices.push_back(SceneVoiceArg{1, "VR4", grab_time, 500});
+    EXPECT_EQ(thrownBy(args, "voice_refused"), "agent 1: voice 'VR4' at 500 ms was refused");
+}
+
+TEST(RunSceneReplayVoice, TheCallBeyondTheRateBudgetThrowsRateLimited) {
+    Args extra;
+    for (std::size_t i = 0; i <= k_voice_rate_max_lines; ++i) {
+        extra.push_back("--voice");
+        extra.push_back("1=VGS@300");
+    }
+    SceneReplayArgs const args = parsed(voiceArgs(extra));
+    EXPECT_EQ(thrownBy(args, "voice_rate"), "agent 1: voice 'VGS' at 300 ms was rate limited");
+}
+
+TEST(RunSceneReplayVoice, TwoEqualVoicedRunsAreByteIdentical) {
+    SceneReplayArgs const args = parsed(voiceArgs({"--voice", "1=VR4@500", "--voice", "0=VGS@0"}));
+    SceneReplayResult const a = run(args, "voice_twin_a");
+    SceneReplayResult const b = run(args, "voice_twin_b");
+    EXPECT_EQ(a.trace, b.trace);
+    EXPECT_EQ(readBytes(a.file), readBytes(b.file));
+}
+
+TEST(RunSceneReplayScore, FirstTickHasOneScoreLinePerAgentInAscendingId) {
+    SceneReplayResult const result = run(parsed(probeArgs()), "score_first");
+    std::vector<std::uint64_t> first;
+    for (ScoreLine const& s : scoreLines(result.trace)) {
+        if (s.tick == 0) first.push_back(s.agent);
+    }
+    EXPECT_EQ(first, (std::vector<std::uint64_t>{0, 1}));
+}
+
+TEST(RunSceneReplayScore, LaterScoreLinesOnlyOnChange) {
+    SceneReplayResult const result = run(parsed(demoArgs()), "score_change");
+    std::vector<ScoreLine> const lines = scoreLines(result.trace);
+    for (std::size_t i = 0; i < lines.size(); ++i) {
+        for (std::size_t j = i + 1; j < lines.size(); ++j) {
+            if (lines[j].agent != lines[i].agent) continue;
+            EXPECT_GT(lines[j].tick, lines[i].tick) << "one line per agent and tick";
+            EXPECT_NE(lines[j].score, lines[i].score) << "agent " << lines[i].agent << " ticks "
+                                                      << lines[i].tick << ", " << lines[j].tick;
+            break;
+        }
+    }
+}
+
+TEST(RunSceneReplayScore, AKillRaisesTheKillersScoreByTheModesKillWeight) {
+    SceneReplayArgs const args = parsed(demoArgs());
+    SceneReplayResult const result = run(args, "score_kill");
+    std::vector<std::pair<std::int64_t, std::string>> const deaths =
+        linesByTick(result.trace, "event death 0 1");
+    ASSERT_FALSE(deaths.empty()) << "no kill of agent 1 by agent 0";
+    std::int64_t const kill_tick = deaths[0].first;
+    std::optional<std::int64_t> before;
+    std::optional<std::int64_t> at;
+    for (ScoreLine const& s : scoreLines(result.trace)) {
+        if (s.agent != 0) continue;
+        if (s.tick < kill_tick) before = s.score;
+        if (s.tick == kill_tick) at = s.score;
+    }
+    ASSERT_TRUE(before.has_value());
+    ASSERT_TRUE(at.has_value()) << "no score line for the killer on the kill's tick";
+    EXPECT_EQ(*at - *before, scoreWeightsFor(optionRules(args.options).scoring).per_kill);
 }
 
 }  // namespace

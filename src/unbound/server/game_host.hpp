@@ -757,7 +757,7 @@ class GameHost {
     [[nodiscard]] std::vector<ChatLine> takeLocalChat();
 
     /// \brief Routes `call` from `speaker`: the one entry for the host's own menu, a joiner's
-    ///   k_voice_call and any program (later bots and context lines).
+    ///   k_voice_call and any program (scripted scenes). Returns what happened to it.
     /// \detail A muted speaker's (isMuted) call is dropped before admitVoiceCall (it uses no rate
     ///   budget); the speaker alone gets deliverPrivateChat(speaker, {"you are muted"}).
     ///   Otherwise GameServer::admitVoiceCall(speaker, call) decides. k_refused: nothing happens.
@@ -771,8 +771,10 @@ class GameHost {
     ///   once, whatever the call's audience and whether or not any recipient exists. Never kept
     ///   for a later joiner's Hello. handleDatagram routes a joiner's k_voice_call
     ///   with its agent id (a joiner without one is ignored) and ignores an inbound k_voice_line.
+    ///   Returns k_refused for a muted speaker's call and for admitVoiceCall's k_refused,
+    ///   k_rate_limited for its k_rate_limited, k_said for k_said.
     /// \pre Called on the thread that ticks and polls this host.
-    void routeVoiceCall(std::uint64_t speaker, VoiceCall call);
+    GameServer::VoiceAdmissionKind routeVoiceCall(std::uint64_t speaker, VoiceCall call);
     /// \brief The host's own voice call: routeVoiceCall(k_ego_agent_id, call).
     void postLocalVoiceCall(VoiceCall call);
     /// \brief Voice lines delivered to the local player since the last call, in delivery order;

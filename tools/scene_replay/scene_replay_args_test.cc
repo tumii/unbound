@@ -12,10 +12,14 @@
 #include <variant>
 #include <vector>
 
+#include "src/unbound/ui/voice_menu.hpp"
+#include "tools/scene_viewer/scene_runner.hpp"
+#include "tools/scene_viewer/scene_script.hpp"
 #include "unbound/common/file_kinds.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/player_role.hpp"
 #include "unbound/game/rule_settings.hpp"
+#include "unbound/game/voice_line.hpp"
 
 // parseSceneReplayArgs: the bridge's options, the scene grammar beneath them and the refusals.
 namespace unbound::tools {
@@ -755,6 +759,131 @@ TEST(ParseSceneReplayArgs, NewChecksRunInTheDocumentedOrder) {
     EXPECT_EQ(errorOf(with(base(), {"--merc-flag", "x", "--stats", "x", "--speed", "x"})),
               "invalid --speed 'x'");
     EXPECT_EQ(errorOf(with(base(), {"--merc-flag", "x", "--stats", "x"})), "invalid --stats 'x'");
+}
+
+// sceneVoiceCall and step 18 (--voice).
+SceneReplayOptions capperOptions() { return parsed(with(base(), {"--role", "1=capper"})).options; }
+
+// The call `path` resolves to says exactly that path back.
+void expectSaysPath(SceneReplayOptions const& options, std::string_view path) {
+    std::optional<VoiceCall> const call = sceneVoiceCall(options, 1, path);
+    ASSERT_TRUE(call.has_value()) << path;
+    EXPECT_EQ(ui::voiceMenuPath(*call), std::optional<std::string>(std::string(path))) << path;
+}
+
+TEST(SceneVoiceCall, BasicsAndGlobalLeavesResolveForAnyAgent) {
+    SceneReplayOptions const options = parsed(base()).options;
+    expectSaysPath(options, "VBS");
+    expectSaysPath(options, "VGS");
+}
+
+TEST(SceneVoiceCall, CapperRoleLeafWithADigitResolvesUnderCapper) {
+    SceneReplayOptions const options = capperOptions();
+    expectSaysPath(options, "VR4");
+    std::optional<VoiceCall> const call = sceneVoiceCall(options, 1, "VR4");
+    ASSERT_TRUE(call.has_value());
+    EXPECT_EQ(call->line, VoiceLineId::k_grab_time);
+    EXPECT_EQ(call->time_step, 4);
+}
+
+TEST(SceneVoiceCall, CapperGrabRouteResolvesUnderCapper) {
+    expectSaysPath(capperOptions(), "VRWS4");
+}
+
+TEST(SceneVoiceCall, MalformedOrUnavailablePathsAreNullopt) {
+    SceneReplayOptions const capper = capperOptions();
+    for (std::string_view const path : {"", "V", "X", "VW", "VBSX", "vbs", "Vbs"}) {
+        EXPECT_EQ(sceneVoiceCall(capper, 1, path), std::nullopt) << "'" << path << "'";
+    }
+}
+
+TEST(SceneVoiceCall, RoleLeafNeedsThatRole) {
+    EXPECT_EQ(sceneVoiceCall(parsed(base()).options, 1, "VR4"), std::nullopt) << "flex";
+    EXPECT_EQ(sceneVoiceCall(parsed(with(base(), {"--role", "1=offense"})).options, 1, "VR4"),
+              std::nullopt)
+        << "offense";
+}
+
+TEST(SceneVoiceCall, RoleLeafIsNulloptInAModeWithoutRoles) {
+    SceneReplayOptions const options = parsed(with(base(), {"--mode", "tdm"})).options;
+    ASSERT_FALSE(modeHasRoles(options.mode));
+    EXPECT_EQ(sceneVoiceCall(options, 1, "VR4"), std::nullopt);
+}
+
+Args voiced(Args const& extra) { return with(base(), with({"--until", "500"}, extra)); }
+
+TEST(ParseSceneReplayArgs, VoiceAsLastArgumentNeedsAValue) {
+    EXPECT_EQ(errorOf(with(base(), {"--voice"})), "--voice needs a value");
+}
+
+TEST(ParseSceneReplayArgs, VoiceIsKeptWithItsResolvedCall) {
+    SceneReplayArgs const args = parsed(voiced({"--voice", "1=VGS@500"}));
+    ASSERT_EQ(args.options.voices.size(), 1U);
+    SceneVoiceArg const& voice = args.options.voices[0];
+    EXPECT_EQ(voice.agent, 1);
+    EXPECT_EQ(voice.path, "VGS");
+    EXPECT_EQ(voice.at_ms, 500);
+    EXPECT_EQ(sceneVoiceCall(args.options, 1, "VGS"), std::optional<VoiceCall>(voice.call));
+}
+
+TEST(ParseSceneReplayArgs, NoVoiceByDefault) { EXPECT_TRUE(parsed(base()).options.voices.empty()); }
+
+TEST(ParseSceneReplayArgs, SeveralVoicesAreKeptInArgvOrder) {
+    SceneReplayArgs const args =
+        parsed(voiced({"--voice", "1=VGS@100", "--voice", "0=VBS@0", "--voice", "1=VBS@100"}));
+    ASSERT_EQ(args.options.voices.size(), 3U);
+    EXPECT_EQ(args.options.voices[0].path, "VGS");
+    EXPECT_EQ(args.options.voices[1].agent, 0);
+    EXPECT_EQ(args.options.voices[2].path, "VBS");
+    EXPECT_EQ(args.options.voices[2].agent, 1);
+}
+
+TEST(ParseSceneReplayArgs, MalformedVoiceIsInvalid) {
+    for (std::string_view const v : {"x", "1=VGS", "1=@500", "a=VGS@500", "1=VGS@x", "=VGS@0"}) {
+        EXPECT_EQ(errorOf(voiced({"--voice", v})), "invalid --voice '" + std::string(v) + "'") << v;
+    }
+}
+
+TEST(ParseSceneReplayArgs, VoiceForAMissingAgentIsRefused) {
+    EXPECT_EQ(errorOf(voiced({"--voice", "2=VGS@0"})), "--voice: no agent 2");
+    EXPECT_EQ(errorOf(voiced({"--voice", "-1=VGS@0"})), "--voice: no agent -1");
+}
+
+TEST(ParseSceneReplayArgs, VoiceTimeBoundaries) {
+    SceneScript const script = parsed(voiced({})).script;
+    std::int64_t const last_ms = lastSceneTick(script) * k_scene_tick_ms;
+    std::string const at_last = "1=VGS@" + std::to_string(last_ms);
+    std::string const beyond = "1=VGS@" + std::to_string(last_ms + k_scene_tick_ms);
+    std::string const off_tick = "1=VGS@" + std::to_string(k_scene_tick_ms + 5);
+    EXPECT_EQ(errorOf(voiced({"--voice", "1=VGS@0"})), "<parsed>");
+    EXPECT_EQ(errorOf(voiced({"--voice", at_last})), "<parsed>");
+    EXPECT_EQ(
+        errorOf(voiced({"--voice", beyond})),
+        "--voice: time " + std::to_string(last_ms + k_scene_tick_ms) + " is not a scene tick");
+    EXPECT_EQ(errorOf(voiced({"--voice", off_tick})),
+              "--voice: time " + std::to_string(k_scene_tick_ms + 5) + " is not a scene tick");
+    EXPECT_EQ(errorOf(voiced({"--voice", "1=VGS@-10"})), "--voice: time -10 is not a scene tick");
+}
+
+TEST(ParseSceneReplayArgs, VoiceLineTheAgentCannotSayIsRefused) {
+    EXPECT_EQ(errorOf(voiced({"--voice", "1=VR4@500"})),
+              "--voice: 'VR4' is not a line agent 1 can say in ctf");
+    EXPECT_EQ(errorOf(voiced({"--role", "1=capper", "--voice", "1=VR4@500"})), "<parsed>");
+}
+
+TEST(ParseSceneReplayArgs, VoicesAreCheckedInArgvOrder) {
+    EXPECT_EQ(errorOf(voiced({"--voice", "1=VW@0", "--voice", "x"})),
+              "--voice: 'VW' is not a line agent 1 can say in ctf");
+    EXPECT_EQ(errorOf(voiced({"--voice", "x", "--voice", "1=VW@0"})), "invalid --voice 'x'");
+}
+
+TEST(ParseSceneReplayArgs, VoicePathEndsAtTheLastAt) {
+    EXPECT_EQ(errorOf(voiced({"--voice", "1=V@G@0"})),
+              "--voice: 'V@G' is not a line agent 1 can say in ctf");
+}
+
+TEST(ParseSceneReplayArgs, VoiceIsCheckedAfterMercFlag) {
+    EXPECT_EQ(errorOf(voiced({"--voice", "x", "--merc-flag", "x"})), "invalid --merc-flag 'x'");
 }
 
 // optionRules and modeLabel.

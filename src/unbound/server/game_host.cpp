@@ -737,20 +737,20 @@ void GameHost::postLocalChat(ChatScope scope, std::string_view text) {
 
 std::vector<ChatLine> GameHost::takeLocalChat() { return std::exchange(m_local_chat, {}); }
 
-void GameHost::routeVoiceCall(std::uint64_t speaker, VoiceCall call) {
+GameServer::VoiceAdmissionKind GameHost::routeVoiceCall(std::uint64_t speaker, VoiceCall call) {
     if (isMuted(speaker)) {
         std::array<std::string, 1> const line{"you are muted"};
         deliverPrivateChat(speaker, line);
-        return;
+        return GameServer::VoiceAdmissionKind::k_refused;
     }
     GameServer::VoiceAdmission const admission = m_server.admitVoiceCall(speaker, call);
     switch (admission.kind) {
         case GameServer::VoiceAdmissionKind::k_refused:
-            return;
+            return GameServer::VoiceAdmissionKind::k_refused;
         case GameServer::VoiceAdmissionKind::k_rate_limited: {
             std::array<std::string, 1> const line{GameServer::voiceBlockedLine(admission.wait_ns)};
             deliverPrivateChat(speaker, line);
-            return;
+            return GameServer::VoiceAdmissionKind::k_rate_limited;
         }
         case GameServer::VoiceAdmissionKind::k_said:
             break;
@@ -765,6 +765,7 @@ void GameHost::routeVoiceCall(std::uint64_t speaker, VoiceCall call) {
         }
     }
     feedRecord(encodeVoiceLine(delivery));
+    return GameServer::VoiceAdmissionKind::k_said;
 }
 
 void GameHost::postLocalVoiceCall(VoiceCall call) { routeVoiceCall(k_ego_agent_id, call); }

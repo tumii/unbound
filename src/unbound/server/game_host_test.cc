@@ -5691,6 +5691,48 @@ TEST(GameHostVoiceRecordFeedTest, TwoCallsInOneTickAreFedAsTwoLinesInCallOrder) 
                                           VoiceDelivery{s.near.agent_id, k_voice_all}}));
 }
 
+// routeVoiceCall's verdict.
+TEST(GameHostVoiceVerdictTest, AnAllowedCallIsSaidAndFedOnce) {
+    VoiceSession s(/*listen_host=*/true);
+    ASSERT_NE(s.near.agent_id, k_unspawned_agent_id);
+    startRecordFeed(s.host);
+    EXPECT_EQ(s.host.routeVoiceCall(s.near.agent_id, k_voice_all),
+              GameServer::VoiceAdmissionKind::k_said);
+    s.pump(1);
+    EXPECT_EQ(fedVoiceLines(s.host),
+              (std::vector<VoiceDelivery>{VoiceDelivery{s.near.agent_id, k_voice_all}}));
+}
+
+TEST(GameHostVoiceVerdictTest, AMutedSpeakersCallIsRefused) {
+    VoiceSession s(/*listen_host=*/true);
+    ASSERT_NE(s.near.agent_id, k_unspawned_agent_id);
+    ASSERT_TRUE(s.host.setMuted(s.near.agent_id, true));
+    EXPECT_EQ(s.host.routeVoiceCall(s.near.agent_id, k_voice_all),
+              GameServer::VoiceAdmissionKind::k_refused);
+}
+
+TEST(GameHostVoiceVerdictTest, ARoleLineFromASpeakerWithoutThatRoleIsRefused) {
+    VoiceSession s(/*listen_host=*/true);
+    ASSERT_NE(s.near.agent_id, k_unspawned_agent_id);
+    VoiceCall const grab_time{VoiceLineId::k_grab_time, VoiceAudience::k_team,
+                              VoicePlacement::k_radio,  VoiceDirection::k_none,
+                              VoiceDirection::k_none,   4};
+    EXPECT_EQ(s.host.routeVoiceCall(s.near.agent_id, grab_time),
+              GameServer::VoiceAdmissionKind::k_refused);
+}
+
+TEST(GameHostVoiceVerdictTest, TheCallAfterTheRateBudgetIsRateLimited) {
+    VoiceSession s(/*listen_host=*/true);
+    ASSERT_NE(s.near.agent_id, k_unspawned_agent_id);
+    for (std::size_t i = 0; i < k_voice_rate_max_lines; ++i) {
+        ASSERT_EQ(s.host.routeVoiceCall(s.near.agent_id, k_voice_all),
+                  GameServer::VoiceAdmissionKind::k_said)
+            << i;
+    }
+    EXPECT_EQ(s.host.routeVoiceCall(s.near.agent_id, k_voice_all),
+              GameServer::VoiceAdmissionKind::k_rate_limited);
+}
+
 // Smoke: CTF at score limit 1 on a flat map with one flag stand per team, two joiners and a
 // bodiless one. Joiner A (team 2) spawns within touch of both stands, so it takes team 1's flag
 // and then scores it at its own; every joiner, the bodiless one included, receives the k_map

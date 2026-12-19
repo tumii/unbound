@@ -85,7 +85,7 @@ struct SceneRouteAgent {
 struct SceneReplayResult {
     /// The recording, inside `work_dir`, under RecordingSession's name.
     std::filesystem::path file;
-    std::string trace;               ///< appendTrace lines of every scene tick, tick 0 first
+    std::string trace;  ///< appendTrace, voice and score lines of every scene tick, tick 0 first
     std::int64_t preroll_ticks = 0;  ///< ticks stepped before the live phase
     /// formatDigest of the run when `script.digest_path` is non-empty, else empty.
     std::string digest;
@@ -111,6 +111,8 @@ struct SceneReplayResult {
 ///     (`PlayerStats{kills, deaths, damage_dealt}`, every other field 0, and `banked`).
 ///   - Start the recording, then step ticks 0..`lastSceneTick(script)` with `sceneInputsForTick`
 ///     resolved against the host's state.
+///   - Before stepping tick k, every `options.voices` entry with `at_ms / k_scene_tick_ms == k`,
+///     in argv order: `routeVoiceCall(agent, call)`. A verdict other than k_said ends the run.
 ///
 ///   Route agents:
 ///   - Each one's `max_energy` is its `vitals.energy` in the host's state just before tick 0,
@@ -127,7 +129,8 @@ struct SceneReplayResult {
 ///     every route agent that has not stopped.
 ///   - Without route agents and without `preset`, `roles`, `speeds_kmh`, `stats` and
 ///     `merc_flag_agent` the file, trace and digest equal those of the same arguments with no
-///     route agent or staging support for them, byte for byte.
+///     route agent or staging support for them, byte for byte (kernel lines: the `score` lines
+///     below appear in every run).
 ///
 ///   The file:
 ///   - Its header is role server, fidelity high, `map_stem == script.map_name`, started
@@ -138,6 +141,7 @@ struct SceneReplayResult {
 ///     sceneAgentIdentity(agents[i]).name]`.
 ///   - With `options.viewer = v`, every key frame group has a k_viewer naming agent v. Without
 ///     it there is no k_viewer.
+///   - It holds one k_voice_line per said scripted call, as routeVoiceCall records it.
 ///   - No k_chat_line or k_match_event of the pre-roll is in it. Staging records neither.
 ///   - With staged scores or clock, the k_match_state at recording time 0 has the staged scores
 ///     and `phase_ends_ns` = the first recorded world's tick + `clock_left_s` s - 10 ms, within
@@ -156,6 +160,11 @@ struct SceneReplayResult {
 ///   The trace is the bridge's own (the server's world and events per tick). For a scene in which
 ///   no agent reaches a flag, its `agent`, `projectile` and `event` lines equal `stepScene`'s.
 ///   In ctf and roam it also has `flag` lines for the map's seeded flags.
+///   After each tick's appendTrace lines come one `voice <agent> <path>` per scripted call said
+///   on that tick, in call order, then one `score <agent> <score>` per row of `host.scores()` in
+///   ascending agent id: every row on the first recorded tick, afterwards each row whose score
+///   differs from the last value printed for that agent (a row appearing for the first time
+///   counts as changed).
 ///   With `script.digest_path` set, `digest` is the scene's digest (accumulateDigest over every
 ///   scene tick, formatDigest of the last world): its `t_ms` are on the scene's own tick base
 ///   (scene tick × 10), so pre-roll ticks never count. Without it `digest` is empty.
@@ -170,7 +179,9 @@ struct SceneReplayResult {
 ///   of team <t> to carry"` when stageFlagCarry refuses (e.g. a mode or map without that flag);
 ///   `"agent <i>: no home MERC flag to carry"` when the MERC stageFlagCarry refuses; `"agent <i>:
 ///   role refused"` when stageAgentRole refuses; `"agent <i>: stats refused"` when
-///   stageAgentStats refuses;
+///   stageAgentStats refuses; `"agent <i>: voice '<path>' at <ms> ms was refused"` or `"... was
+///   rate limited"` when routeVoiceCall's verdict for a scripted call is k_refused or
+///   k_rate_limited;
 ///   whatever RecordingSession throws when the file cannot be created.
 [[nodiscard]] SceneReplayResult runSceneReplay(SceneReplayArgs const& args, GameMap const& base_map,
                                                GameConfig const& config,
