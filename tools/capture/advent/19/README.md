@@ -48,7 +48,7 @@ HUD set `video`, 1536x1080, config dir `generated/advent/19/config`.
 
 # Video 19: capper scenes (walk, flights, VR4 grab clock)
 
-`capper.sh` runs six scene_replay scenes on `katabatic_ta` (ctf, 7v7 with roles) seen from the capper's first-person view, checks them, writes one step file per scene, captures seven clips and five stills, all to `generated/advent/19/`.
+`capper.sh` runs seven scene_replay scenes on `katabatic_ta` (ctf, 7v7 with roles) seen from the capper's first-person view, checks them, writes a step file per grab scene (six), captures seven clips and five stills, all to `generated/advent/19/`.
 `CAPPER_CHECKS_ONLY=1 tools/capture/advent/19/capper.sh` runs the scenes and checks and stops before the captures.
 The captures need a display. The HUD set `cap` is `ego.hud.cfg` plus the offense voice-timer box (`scene19_cap_hud`).
 Times follow the same rule as above: `--do`, `--voice` and `--place` times are scene ms; captures and track keys take recording ms = scene ms − 10.
@@ -85,6 +85,7 @@ Agent 1 faces yaw −123.53, pitch 0 in every scene.
 | `c_walk` | (−307873, −532718), ground | `--speed 1=30`, `1:move:f:3000@0` | 2000 |
 | `c_fly150` | (−289276, −504654, 38000) | `--speed 1=150`, `1:look:-123.53,-8.19@0` | 2000 |
 | `c_fly250` | (−273932, −481499, 38000) | `--speed 1=250`, `1:look:-123.53,-4.94@0` | 2000 |
+| `c_vr4_call` | (−273932, −481499), ground | `--voice 1=VR4@500`, no other action | 3000 |
 | `c_vr4_x3` | (−273932, −481499), ground | `--voice 1=VR4@0`, `--place 1=-273932,-481499,38000,-123.53,0,250@17970`, look at 17970 | 19700 |
 | `c_vr4_x2` | as `c_vr4_x3` | the same with place and look at 15970 | 17700 |
 | `c_vr4_x15` | as `c_vr4_x3` | the same with place and look at 13970 | 15700 |
@@ -97,10 +98,11 @@ Before any capture; a failure prints `capper: scene <name>: ...`.
 
 | scene | check |
 |---|---|
-| all six | agents 0, 2, 3 start above z 31000 mm |
+| all seven | agents 0, 2, 3 start above z 31000 mm |
 | `c_walk` | agent 1 score step +300 in 680..880 ms |
 | `c_fly150` | +600 in 890..1090 ms |
 | `c_fly250` | +900 in 930..1130 ms |
+| `c_vr4_call` | trace line `voice 1 VR4` at 200..1000 ms (inside the capture's window) |
 | `c_vr4_x3` | trace line `voice 1 VR4`; +2700 in 18900..19100 ms |
 | `c_vr4_x2` | +1800 in 16900..17100 ms |
 | `c_vr4_x15` | +1350 in 14900..15100 ms |
@@ -129,11 +131,11 @@ HUD set `cap`, 1536x1080, track `c_pov.track.ubd` (first-person view of agent 1)
 | `c_walk.mp4` | `c_walk` | 0–1500 | 1.52 s |
 | `c_fly150.mp4` | `c_fly150` | 0–1600 | 1.62 s |
 | `c_fly250.mp4` | `c_fly250` | 0–1650 | 1.67 s |
-| `c_vr4_call.mp4` | `c_vr4_x3` | 0–3000 | 3.02 s |
+| `c_vr4_call.mp4` | `c_vr4_call` | 0–3000 | 3.02 s |
 | `c_vr4_x3.mp4` | `c_vr4_x3` | 17970–19620 | 1.67 s |
 | `c_vr4_x2.mp4` | `c_vr4_x2` | 15970–17620 | 1.67 s |
 | `c_vr4_x15.mp4` | `c_vr4_x15` | 13970–15620 | 1.67 s |
 
 ## Stills
 
-`stills/c_walk_700.png`, `stills/c_fly150_900.png`, `stills/c_fly250_900.png`, `stills/c_vr4_x3_900.png` and `stills/c_vr4_call_1000.png`: the capture of that name at that video ms.
+`stills/c_walk_700.png`, `stills/c_fly150_900.png`, `stills/c_fly250_900.png`, `stills/c_vr4_x3_700.png` and `stills/c_vr4_call_1000.png`: the capture of that name at that video ms.

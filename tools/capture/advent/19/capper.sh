@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-# Builds the capper footage of advent video 19: six scene_replay scenes on katabatic_ta (ctf, 7v7
+# Builds the capper footage of advent video 19: seven scene_replay scenes on katabatic_ta (ctf, 7v7
 # with roles) seen from the capper's first-person view, their checks and step files, seven captures
 # and five stills, all under generated/advent/19/.
 # - c_walk, c_fly150, c_fly250: the capper (agent 1, team 2 light) takes the enemy stand flag at
 #   30, 150 and 250 km/h (steps +300, +600, +900).
+# - c_vr4_call: the capper on the ridge calls VR4 at 500 ms, for the capture whose audio plays
+#   under the lesson's black card (the call's sound must fall inside the capture's 0-3000 window).
 # - c_vr4_x3, c_vr4_x2, c_vr4_x15: the capper calls VR4 on tick 0 (zero at 20 s) and is placed
 #   into the 250 km/h flight so the grab lands 1, 3 and 5 s before the zero (+2700, +1800, +1350).
 #
@@ -71,11 +73,12 @@ capper_scene c_fly150 \
 capper_scene c_fly250 \
     "suit=light,team=2,x=-273932,y=-481499,z=38000,yaw=-123.53,pitch=0,name=Vex" 2000 \
     --speed 1=250 --do 1:look:-123.53,-4.94@0
+capper_scene c_vr4_call "$vex_ridge" 3000 --voice 1=VR4@500
 vr4_scene c_vr4_x3 17970 19700
 vr4_scene c_vr4_x2 15970 17700
 vr4_scene c_vr4_x15 13970 15700
 
-for scene in c_walk c_fly150 c_fly250 c_vr4_x3 c_vr4_x2 c_vr4_x15; do
+for scene in c_walk c_fly150 c_fly250 c_vr4_call c_vr4_x3 c_vr4_x2 c_vr4_x15; do
     for i in 0 2 3; do
         scene19_expect_start_z "$scene" "$i" 31000
     done
@@ -84,6 +87,13 @@ scene19_expect_step c_walk 1 300 680 880
 scene19_expect_step c_fly150 1 600 890 1090
 scene19_expect_step c_fly250 1 900 930 1130
 scene19_expect_trace c_vr4_x3 "voice 1 VR4"
+scene19_expect_trace c_vr4_call "voice 1 VR4"
+voice_ms=$(awk '$1 == "tick" { t++ } $1 == "voice" { print 10 * (t - 1); exit }' \
+    "$scene19_out/c_vr4_call.trace")
+if [[ -z "$voice_ms" ]] || ((voice_ms < 200 || voice_ms > 1000)); then
+    echo "capper: scene c_vr4_call: voice at ${voice_ms:-none} ms, expected 200..1000" >&2
+    exit 1
+fi
 scene19_expect_step c_vr4_x3 1 2700 18900 19100
 scene19_expect_step c_vr4_x2 1 1800 16900 17100
 scene19_expect_step c_vr4_x15 1 1350 14900 15100
@@ -95,12 +105,12 @@ fi
 scene19_capture c_walk c_walk c_pov 0 1500 cap
 scene19_capture c_fly150 c_fly150 c_pov 0 1600 cap
 scene19_capture c_fly250 c_fly250 c_pov 0 1650 cap
-scene19_capture c_vr4_call c_vr4_x3 c_pov 0 3000 cap
+scene19_capture c_vr4_call c_vr4_call c_pov 0 3000 cap
 scene19_capture c_vr4_x3 c_vr4_x3 c_pov 17970 19620 cap
 scene19_capture c_vr4_x2 c_vr4_x2 c_pov 15970 17620 cap
 scene19_capture c_vr4_x15 c_vr4_x15 c_pov 13970 15620 cap
 scene19_still c_walk 700
 scene19_still c_fly150 900
 scene19_still c_fly250 900
-scene19_still c_vr4_x3 900
+scene19_still c_vr4_x3 700
 scene19_still c_vr4_call 1000
