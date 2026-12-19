@@ -15,6 +15,7 @@ cc_library(
         "//unbound/game:arm_item",
         "//unbound/game:loadout",
         "//unbound/game:speed_lance",
+        "//unbound/kinematics:jump_cooldown",
         "//unbound/kinematics:weapon",
         "//unbound/state:controls",
     ],

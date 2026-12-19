@@ -8,6 +8,7 @@
 #include "unbound/common/angle.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/speed_lance.hpp"
+#include "unbound/kinematics/jump_cooldown.hpp"
 
 namespace unbound {
 
@@ -37,23 +38,38 @@ std::uint8_t nextOccupiedSlot(std::array<weapon::WeaponType, k_inventory_slot_co
 
 }  // namespace
 
+bool compositeJumpAgainstSlope(EgoContext const& ego) {
+    if (!ego.has_body || ego.attached) return false;
+    double const n_len = std::hypot(ego.ski_normal.x, ego.ski_normal.y);
+    if (n_len <= 0.0) return false;
+    double const v_len = std::hypot(ego.velocity_mm_s.x, ego.velocity_mm_s.y);
+    if (v_len < k_composite_jump_min_speed_mm_s) return false;
+    double const dot =
+        ego.ski_normal.x * ego.velocity_mm_s.x + ego.ski_normal.y * ego.velocity_mm_s.y;
+    return -dot / v_len > k_composite_jump_uphill_min;
+}
+
 PlayerInputState KeyMapper::map(ActionLevels const& levels, EgoContext const& ego,
                                 KeymapSettings const& settings, TickPoint now,
                                 Vec3d const& aim_world_target, MouseLookAngles const& view) {
     auto const at = [&](InputAction action) { return levels[static_cast<std::size_t>(action)]; };
 
     bool const can_jump = ego.has_body && (ego.grounded || ego.attached);
+    bool const ujj_jumps = can_jump && jumpCooldownOpen(ego.jump_cooldown_remaining) &&
+                           !compositeJumpAgainstSlope(ego);
     bool const attached = ego.has_body && ego.attached;
     bool const up_composite =
-        at(InputAction::k_up_jet) || (at(InputAction::k_up_jump_jet) && !can_jump);
+        at(InputAction::k_up_jet) || (at(InputAction::k_up_jump_jet) && !ujj_jumps);
     bool const up =
         at(InputAction::k_up) || at(InputAction::k_up_jump) || (!attached && up_composite);
     bool const down = at(InputAction::k_down) || (!attached && at(InputAction::k_ski_down));
     bool const jump = at(InputAction::k_jump) || at(InputAction::k_up_jump) ||
-                      (at(InputAction::k_up_jump_jet) && can_jump);
+                      (at(InputAction::k_up_jump_jet) && ujj_jumps);
     bool const ski = at(InputAction::k_ski) || at(InputAction::k_ski_down);
     bool const jet = at(InputAction::k_jet) || at(InputAction::k_up_jet) ||
-                     (at(InputAction::k_up_jump_jet) && !can_jump);
+                     (at(InputAction::k_up_jump_jet) && !ujj_jumps);
+    bool const jet_key =
+        at(InputAction::k_jet) || at(InputAction::k_up_jet) || at(InputAction::k_up_jump_jet);
     bool const attach_key = at(InputAction::k_attach);
 
     PlayerInputState out;
@@ -100,9 +116,9 @@ PlayerInputState KeyMapper::map(ActionLevels const& levels, EgoContext const& eg
     out.controls.attach_held = level && !m_rearm_block;
     if (face.has_value()) m_last_face = face;
 
-    bool const jet_rising = risingEdge(jet, m_prev_jet);
+    bool const jet_tap = risingEdge(jet, m_prev_jet) && risingEdge(jet_key, m_prev_jet_key);
     out.intents.dash_pressed = false;
-    if (jet_rising) {
+    if (jet_tap) {
         if (m_last_jet_rise.has_value() &&
             now - *m_last_jet_rise <= settings.dash_double_tap_window) {
             out.intents.dash_pressed = true;
@@ -207,6 +223,7 @@ PlayerInputState KeyMapper::map(ActionLevels const& levels, EgoContext const& eg
     m_prev_levels = levels;
     m_prev_jump = jump;
     m_prev_jet = jet;
+    m_prev_jet_key = jet_key;
     m_prev_fire = out.controls.fire_held;
     m_prev_melee = at(InputAction::k_melee_attack);
     m_prev_reload = at(InputAction::k_reload);
@@ -240,6 +257,7 @@ void KeyMapper::reset() {
     m_prev_levels.fill(true);
     m_prev_jump = true;
     m_prev_jet = true;
+    m_prev_jet_key = true;
     m_prev_fire = true;
     m_prev_melee = true;
     m_melee_toggled = false;
