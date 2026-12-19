@@ -3,8 +3,13 @@
 #include "src/unbound/render/suit_mesh_upload.hpp"
 
 #include <array>
+#include <atomic>
 #include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <optional>
 #include <span>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -27,18 +32,117 @@
 
 namespace unbound::render {
 
-SuitMeshUpload buildSuitMeshUpload(render::MeshQuality quality) {
+namespace {
+
+constexpr std::size_t k_suit_count = SuitMeshTable::k_suits;
+
+/// \brief The suits in the order the upload lists them.
+constexpr std::array<suit::SuitType, 3> k_upload_suits{
+    suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
+
+/// \brief The suits in the order the builder's workers take their faction items: the slowest first.
+constexpr std::array<suit::SuitType, 3> k_build_suits{
+    suit::SuitType::k_heavy, suit::SuitType::k_light, suit::SuitType::k_medium};
+
+/// \brief The first faction whose `factionStyle(...).mesh` equals faction `f`'s; `f` itself when
+///   no earlier faction has it.
+[[nodiscard]] std::size_t twinOf(std::size_t f) {
+    SuitMeshStyle const style = factionStyle(static_cast<Faction>(f)).mesh;
+    std::size_t twin = 0;
+    while (factionStyle(static_cast<Faction>(twin)).mesh != style) ++twin;
+    return twin;
+}
+
+/// \brief One male faction build: the suit's parts and its helmet optics.
+struct MaleItem {
+    std::array<render3d::SuitPartMeshes, k_body_part_max> parts;
+    render3d::EntityMeshData optics;
+};
+
+/// \brief One female faction build: the suit's parts, the pack skipped.
+using FemaleItem = std::array<render3d::SuitPartMeshes, k_body_part_max>;
+
+/// \brief Everything of one suit the upload holds besides its faction builds.
+struct SuitRest {
+    std::array<render3d::EntityMeshData, k_hand_part_count> hands;
+    render3d::ArmMeshSet arm;
+    std::array<render3d::EntityMeshData, k_body_part_max> mannequin;
+    std::array<ThrusterClearance, k_thruster_tuck_steps> clearance;
+    render3d::EntityMeshData pod;
+    std::array<render3d::EntityMeshData, k_body_part_max> female_mannequin;
+};
+
+/// \brief Everything the upload holds besides the faction builds, per suit, and the flags.
+struct RestItem {
+    std::array<SuitRest, k_suit_count> suits;
+    std::array<render3d::EntityMeshData, k_faction_count> flags;
+};
+
+/// \brief The faction builds per suit and faction; empty for a twin faction.
+struct FactionItems {
+    std::array<std::array<std::optional<MaleItem>, k_faction_count>, k_suit_count> male;
+    std::array<std::array<std::optional<FemaleItem>, k_faction_count>, k_suit_count> female;
+};
+
+/// \brief `buildSuitMeshes(suit, style, quality)` and the optics of
+///   `buildHelmetStyleMeshes(suit, style.helmet, quality)` for faction `f`'s style; for a
+///   `k_twin_domes` helmet also one call of `coreBeardStrands(suit, 0)`, which builds the suit's
+///   beard table. Pure.
+[[nodiscard]] MaleItem buildMaleItem(suit::SuitType suit, std::size_t f, MeshQuality quality) {
+    SuitMeshStyle const style = factionStyle(static_cast<Faction>(f)).mesh;
+    MaleItem item{render3d::buildSuitMeshes(suit, style, quality),
+                  render3d::buildHelmetStyleMeshes(suit, style.helmet, quality).optics};
+    if (style.helmet == HelmetStyle::k_twin_domes) {
+        static_cast<void>(coreBeardStrands(suit, 0.0));
+    }
+    return item;
+}
+
+/// \brief `buildSuitMeshes(suit, k_female, style, quality, SuitPackBuild::k_skipped)` for faction
+///   `f`'s style. Pure.
+[[nodiscard]] FemaleItem buildFemaleItem(suit::SuitType suit, std::size_t f, MeshQuality quality) {
+    return render3d::buildSuitMeshes(suit, Gender::k_female,
+                                     factionStyle(static_cast<Faction>(f)).mesh, quality,
+                                     render3d::SuitPackBuild::k_skipped);
+}
+
+/// \brief Per suit its hand boxes, arm set, male mannequin, clearance tables, thruster orb and
+///   female mannequin; then every faction's flag. Pure.
+[[nodiscard]] RestItem buildRestItem(MeshQuality quality) {
+    RestItem rest;
+    for (suit::SuitType const suit : k_upload_suits) {
+        SuitRest& r = rest.suits[static_cast<std::size_t>(suit)];
+        for (std::size_t p = 0; p < k_hand_part_count; ++p) {
+            r.hands[p] = render3d::buildHandPartMesh(suit, static_cast<HandPart>(p));
+        }
+        r.arm = render3d::armMeshSet(suit, quality);
+        r.mannequin = render3d::buildMannequinMeshes(suit);
+        for (std::size_t n = 0; n < k_thruster_tuck_steps; ++n) {
+            r.clearance[n] = buildThrusterClearance(suit, n, k_thruster_flame_length_mm * mm);
+        }
+        r.pod = render3d::buildThrusterOrb(
+            static_cast<float>(suitThrusters(suit).front().radius.numerical_value_in(mm)), quality);
+        r.female_mannequin = render3d::buildMannequinMeshes(suit, Gender::k_female);
+    }
+    for (std::size_t f = 0; f < k_faction_count; ++f) {
+        rest.flags[f] = render3d::buildFlagMesh(static_cast<Faction>(f), quality);
+    }
+    return rest;
+}
+
+/// \brief The upload in `buildSuitMeshUpload`'s order from the built parts, moved out of `faction`
+///   and `rest`. Without `faction` every faction-build step is skipped, so `base_mesh`,
+///   `armor_mesh`, `shell_mesh` and `optics_mesh` keep their defaults.
+/// \pre `faction`, when given, holds the item of every suit and every faction that is not a twin.
+[[nodiscard]] SuitMeshUpload assembleUpload(FactionItems* faction, RestItem& rest) {
     SuitMeshUpload upload;
-    render::SuitMeshTable& first = upload.tables[0];
-    for (suit::SuitType const suit :
-         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+    SuitMeshTable& first = upload.tables[0];
+    for (suit::SuitType const suit : k_upload_suits) {
         auto const s = static_cast<std::size_t>(suit);
-        for (std::size_t f = 0; f < render::k_faction_count; ++f) {
-            render::SuitMeshTable& table = upload.tables[f];
-            render::SuitMeshStyle const style =
-                render::factionStyle(static_cast<render::Faction>(f)).mesh;
-            std::size_t twin = 0;
-            while (render::factionStyle(static_cast<render::Faction>(twin)).mesh != style) ++twin;
+        SuitRest& r = rest.suits[s];
+        for (std::size_t f = 0; faction != nullptr && f < k_faction_count; ++f) {
+            SuitMeshTable& table = upload.tables[f];
+            std::size_t const twin = twinOf(f);
             if (twin != f) {
                 table.base_mesh[s] = upload.tables[twin].base_mesh[s];
                 table.armor_mesh[s] = upload.tables[twin].armor_mesh[s];
@@ -46,8 +150,8 @@ SuitMeshUpload buildSuitMeshUpload(render::MeshQuality quality) {
                 table.optics_mesh[s] = upload.tables[twin].optics_mesh[s];
                 continue;
             }
-            std::array<render3d::SuitPartMeshes, k_body_part_max> parts =
-                render3d::buildSuitMeshes(suit, style, quality);
+            MaleItem& item = *faction->male[s][f];
+            std::array<render3d::SuitPartMeshes, k_body_part_max>& parts = item.parts;
             for (std::size_t i = 0; i < parts.size(); ++i) {
                 table.base_mesh[s][i] = upload.meshes.size();
                 upload.meshes.push_back(std::move(parts[i].base));
@@ -62,67 +166,50 @@ SuitMeshUpload buildSuitMeshUpload(render::MeshQuality quality) {
                 table.shell_mesh[s][i] = upload.meshes.size();
                 upload.meshes.push_back(std::move(parts[i].shell));
             }
-            render3d::EntityMeshData optics =
-                render3d::buildHelmetStyleMeshes(suit, style.helmet, quality).optics;
-            if (!optics.vertices.empty()) {
+            if (!item.optics.vertices.empty()) {
                 table.optics_mesh[s] = upload.meshes.size();
-                upload.meshes.push_back(std::move(optics));
-            }
-            if (style.helmet == render::HelmetStyle::k_twin_domes) {
-                static_cast<void>(render::coreBeardStrands(suit, 0.0));
+                upload.meshes.push_back(std::move(item.optics));
             }
         }
         for (std::size_t p = 0; p < k_hand_part_count; ++p) {
             first.hand_mesh[s][p] = upload.meshes.size();
-            upload.meshes.push_back(render3d::buildHandPartMesh(suit, static_cast<HandPart>(p)));
+            upload.meshes.push_back(std::move(r.hands[p]));
         }
-        render3d::ArmMeshSet arm = render3d::armMeshSet(suit, quality);
-        for (render3d::ArmSegmentMesh& segment : arm.segments) {
+        for (render3d::ArmSegmentMesh& segment : r.arm.segments) {
             first.arm[s].segments.emplace_back(segment.length_mm, upload.meshes.size());
             upload.meshes.push_back(std::move(segment.mesh));
         }
-        for (render3d::ArmBallMesh& ball : arm.balls) {
+        for (render3d::ArmBallMesh& ball : r.arm.balls) {
             first.arm[s].balls.emplace_back(ball.radius_mm, upload.meshes.size());
             upload.meshes.push_back(std::move(ball.mesh));
         }
-        for (render3d::ArmBlockMesh& block : arm.blocks) {
+        for (render3d::ArmBlockMesh& block : r.arm.blocks) {
             first.arm[s].blocks.emplace_back(block.half_mm, upload.meshes.size());
             upload.meshes.push_back(std::move(block.mesh));
         }
-        std::array<render3d::EntityMeshData, k_body_part_max> mannequin =
-            render3d::buildMannequinMeshes(suit);
-        for (std::size_t i = 0; i < mannequin.size(); ++i) {
+        for (std::size_t i = 0; i < r.mannequin.size(); ++i) {
             first.mannequin_mesh[s][i] = upload.meshes.size();
-            upload.meshes.push_back(std::move(mannequin[i]));
+            upload.meshes.push_back(std::move(r.mannequin[i]));
         }
-        for (std::size_t n = 0; n < k_thruster_tuck_steps; ++n) {
-            first.clearance[s][n] =
-                buildThrusterClearance(suit, n, render::k_thruster_flame_length_mm * mm);
-        }
+        first.clearance[s] = r.clearance;
         first.pod_mesh[s] = upload.meshes.size();
-        upload.meshes.push_back(render3d::buildThrusterOrb(
-            static_cast<float>(suitThrusters(suit).front().radius.numerical_value_in(mm)),
-            quality));
+        upload.meshes.push_back(std::move(r.pod));
     }
-    for (std::size_t f = 0; f < render::k_faction_count; ++f) {
-        render::SuitMeshTable& table = upload.tables[f];
+    for (std::size_t f = 0; f < k_faction_count; ++f) {
+        SuitMeshTable& table = upload.tables[f];
         table.hand_mesh = first.hand_mesh;
         table.mannequin_mesh = first.mannequin_mesh;
         table.pod_mesh = first.pod_mesh;
         table.clearance = first.clearance;
         table.arm = first.arm;
-        table.faction = static_cast<render::Faction>(f);
+        table.faction = static_cast<Faction>(f);
     }
     upload.female_tables = upload.tables;
-    for (suit::SuitType const suit :
-         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+    for (suit::SuitType const suit : k_upload_suits) {
         auto const s = static_cast<std::size_t>(suit);
-        for (std::size_t f = 0; f < render::k_faction_count; ++f) {
-            render::SuitMeshStyle const style =
-                render::factionStyle(static_cast<render::Faction>(f)).mesh;
-            std::size_t twin = 0;
-            while (render::factionStyle(static_cast<render::Faction>(twin)).mesh != style) ++twin;
-            render::SuitMeshTable& table = upload.female_tables[f];
+        for (std::size_t f = 0; faction != nullptr && f < k_faction_count; ++f) {
+            std::size_t const twin = twinOf(f);
+            SuitMeshTable& table = upload.female_tables[f];
             if (twin != f) {
                 table.base_mesh[s] = upload.female_tables[twin].base_mesh[s];
                 table.armor_mesh[s] = upload.female_tables[twin].armor_mesh[s];
@@ -130,8 +217,7 @@ SuitMeshUpload buildSuitMeshUpload(render::MeshQuality quality) {
                 continue;
             }
             std::span<BodyPart const> const body = suitCoreBody(suit);
-            std::array<render3d::SuitPartMeshes, k_body_part_max> parts = render3d::buildSuitMeshes(
-                suit, Gender::k_female, style, quality, render3d::SuitPackBuild::k_skipped);
+            FemaleItem& parts = *faction->female[s][f];
             for (std::size_t i = 0; i < body.size() && i < parts.size(); ++i) {
                 if (body[i].kind == BodyPartKind::k_backpack) continue;
                 table.base_mesh[s][i] = upload.meshes.size();
@@ -146,19 +232,144 @@ SuitMeshUpload buildSuitMeshUpload(render::MeshQuality quality) {
                 }
             }
         }
-        std::array<render3d::EntityMeshData, k_body_part_max> mannequin =
-            render3d::buildMannequinMeshes(suit, Gender::k_female);
+        std::array<render3d::EntityMeshData, k_body_part_max>& mannequin =
+            rest.suits[s].female_mannequin;
         for (std::size_t i = 0; i < mannequin.size(); ++i) {
-            for (render::SuitMeshTable& table : upload.female_tables) {
+            for (SuitMeshTable& table : upload.female_tables) {
                 table.mannequin_mesh[s][i] = upload.meshes.size();
             }
             upload.meshes.push_back(std::move(mannequin[i]));
         }
     }
-    for (std::size_t f = 0; f < render::k_faction_count; ++f) {
+    for (std::size_t f = 0; f < k_faction_count; ++f) {
         upload.flag_mesh[f] = upload.meshes.size();
-        upload.meshes.push_back(render3d::buildFlagMesh(static_cast<render::Faction>(f), quality));
+        upload.meshes.push_back(std::move(rest.flags[f]));
     }
+    return upload;
+}
+
+/// \brief One unit of a `SuitMeshBuilder`'s work.
+struct BuildItem {
+    enum class Kind : std::uint8_t { k_male, k_female, k_rest };
+    Kind kind = Kind::k_rest;
+    suit::SuitType suit = suit::SuitType::k_light;
+    std::size_t faction = 0;
+};
+
+/// \brief The builder's items in the order its workers take them: per suit of `k_build_suits` the
+///   male build of every faction that is no twin (`Faction` order), then the female ones in the
+///   same order, then the rest.
+[[nodiscard]] std::vector<BuildItem> buildItems() {
+    std::vector<BuildItem> items;
+    for (BuildItem::Kind const kind : {BuildItem::Kind::k_male, BuildItem::Kind::k_female}) {
+        for (suit::SuitType const suit : k_build_suits) {
+            for (std::size_t f = 0; f < k_faction_count; ++f) {
+                if (twinOf(f) == f) items.push_back({kind, suit, f});
+            }
+        }
+    }
+    items.push_back({BuildItem::Kind::k_rest});
+    return items;
+}
+
+}  // namespace
+
+SuitMeshUpload buildSuitMeshUpload(MeshQuality quality) {
+    FactionItems faction;
+    for (suit::SuitType const suit : k_upload_suits) {
+        auto const s = static_cast<std::size_t>(suit);
+        for (std::size_t f = 0; f < k_faction_count; ++f) {
+            if (twinOf(f) == f) faction.male[s][f] = buildMaleItem(suit, f, quality);
+        }
+    }
+    for (suit::SuitType const suit : k_upload_suits) {
+        auto const s = static_cast<std::size_t>(suit);
+        for (std::size_t f = 0; f < k_faction_count; ++f) {
+            if (twinOf(f) == f) faction.female[s][f] = buildFemaleItem(suit, f, quality);
+        }
+    }
+    RestItem rest = buildRestItem(quality);
+    return assembleUpload(&faction, rest);
+}
+
+SuitMeshUpload buildStartSuitMeshUpload(MeshQuality quality) {
+    RestItem rest = buildRestItem(quality);
+    return assembleUpload(nullptr, rest);
+}
+
+/// \brief The builder's shared state: its items, their results, the progress counters and the
+///   assembled upload. `phase` is 0 while building, 1 once assembled, 2 once taken.
+struct SuitMeshBuilder::State {
+    MeshQuality quality = MeshQuality::k_high;
+    std::vector<BuildItem> items;
+    FactionItems faction;
+    std::optional<RestItem> rest;
+    std::atomic<std::size_t> next{0};
+    std::atomic<std::size_t> finished{0};
+    std::atomic<bool> stop{false};
+    std::atomic<int> phase{0};
+    SuitMeshUpload upload;
+    std::vector<std::jthread> workers;
+};
+
+/// \brief One worker: takes the next item until none is left or the builder stops, builds it into
+///   its slot, and the worker finishing the last item assembles the upload and publishes it.
+void SuitMeshBuilder::runWorker(State& state) {
+    while (!state.stop.load(std::memory_order_acquire)) {
+        std::size_t const i = state.next.fetch_add(1, std::memory_order_relaxed);
+        if (i >= state.items.size()) return;
+        BuildItem const& item = state.items[i];
+        auto const s = static_cast<std::size_t>(item.suit);
+        switch (item.kind) {
+            case BuildItem::Kind::k_male:
+                state.faction.male[s][item.faction] =
+                    buildMaleItem(item.suit, item.faction, state.quality);
+                break;
+            case BuildItem::Kind::k_female:
+                state.faction.female[s][item.faction] =
+                    buildFemaleItem(item.suit, item.faction, state.quality);
+                break;
+            case BuildItem::Kind::k_rest:
+                state.rest = buildRestItem(state.quality);
+                break;
+        }
+        if (state.finished.fetch_add(1, std::memory_order_acq_rel) + 1 == state.items.size()) {
+            state.upload = assembleUpload(&state.faction, *state.rest);
+            state.phase.store(1, std::memory_order_release);
+            state.phase.notify_all();
+        }
+    }
+}
+
+SuitMeshBuilder::SuitMeshBuilder(MeshQuality quality, unsigned threads)
+    : m_state(std::make_unique<State>()) {
+    m_state->quality = quality;
+    m_state->items = buildItems();
+    m_state->workers.reserve(threads);
+    for (unsigned t = 0; t < threads; ++t) {
+        m_state->workers.emplace_back([state = m_state.get()] { runWorker(*state); });
+    }
+}
+
+SuitMeshBuilder::~SuitMeshBuilder() {
+    m_state->stop.store(true, std::memory_order_release);
+    m_state->workers.clear();
+}
+
+bool SuitMeshBuilder::ready() const { return m_state->phase.load(std::memory_order_acquire) == 1; }
+
+void SuitMeshBuilder::wait() const {
+    int phase = m_state->phase.load(std::memory_order_acquire);
+    while (phase == 0) {
+        m_state->phase.wait(0, std::memory_order_acquire);
+        phase = m_state->phase.load(std::memory_order_acquire);
+    }
+}
+
+SuitMeshUpload SuitMeshBuilder::take() {
+    SuitMeshUpload upload = std::move(m_state->upload);
+    m_state->phase.store(2, std::memory_order_release);
+    m_state->phase.notify_all();
     return upload;
 }
 
