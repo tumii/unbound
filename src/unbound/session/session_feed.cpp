@@ -404,8 +404,9 @@ void SpoolPublisher::publish(replay::ReplayReader& reader, replay::PlaybackClock
                                  scores, m_last_positions, tape, now_ns)) {
             sound_queue->push(event);
         }
-        for (SoundEvent const& event : playbackVoiceSounds(messages, *m_previous_position, position,
-                                                           world.agents, scores, tape, now_ns)) {
+        for (SoundEvent const& event :
+             playbackVoiceSounds(messages, *m_previous_position, position, world.agents, scores,
+                                 *view->current().roster, tape, now_ns)) {
             sound_queue->push(event);
         }
     }

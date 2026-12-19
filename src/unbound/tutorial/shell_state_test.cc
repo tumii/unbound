@@ -12,6 +12,7 @@
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/tutorial/app_state.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
+#include "unbound/common/gender.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/loadout.hpp"
 
@@ -169,6 +170,49 @@ TEST(TutorialShellNameDialogTest, OutsideTheTutorialNoDialogIsOpen) {
     EXPECT_FALSE(shell.nameDialogOpen());
     EXPECT_FALSE(shell.currentPopup().has_value());
     EXPECT_FALSE(shell.dialogOpen());
+}
+
+// -- name dialog: gender ---------------------------------------------------------------------
+
+TEST(NameDialogResultTest, GenderDefaultsToMale) {
+    EXPECT_EQ(NameDialogResult{}.gender, Gender::k_male);
+    NameDialogResult const three{"Ada", {1, 2, 3}, {4, 5, 6}};
+    EXPECT_EQ(three.gender, Gender::k_male);
+}
+
+TEST(TutorialShellNameDialogTest, AnAcceptedConfirmCarriesThePickedGenderUnchanged) {
+    for (Gender const gender : {Gender::k_male, Gender::k_female}) {
+        TutorialShell shell;
+        ShellEvents events;
+        events.name_confirmed = NameDialogResult{"  Ada \t", {-5, 300, 128}, {256, 0, -1}, gender};
+        TutorialShellActions const actions = shell.update(activeTutorialView(), events);
+        ASSERT_TRUE(actions.install_player_config.has_value()) << genderName(gender);
+        EXPECT_EQ(actions.install_player_config->gender, gender);
+        EXPECT_EQ(actions.install_player_config->name, *ui::tutorialNameFromInput("  Ada \t"));
+        EXPECT_EQ(actions.install_player_config->suit_rgb, (std::array<int, 3>{0, 255, 128}));
+        EXPECT_EQ(actions.install_player_config->effect_rgb, (std::array<int, 3>{255, 0, 0}));
+    }
+}
+
+TEST(TutorialShellNameDialogTest, ARejectedNameYieldsNoActionWhateverTheGender) {
+    for (Gender const gender : {Gender::k_male, Gender::k_female}) {
+        TutorialShell shell;
+        ShellEvents events;
+        events.name_confirmed = NameDialogResult{"   ", {1, 2, 3}, {4, 5, 6}, gender};
+        EXPECT_TRUE(allFalse(shell.update(activeTutorialView(), events))) << genderName(gender);
+    }
+}
+
+TEST(TutorialShellNameDialogTest, ASecondConfirmWithTheOtherGenderYieldsNothing) {
+    TutorialShell shell;
+    SessionView const view = activeTutorialView();
+    ShellEvents first;
+    first.name_confirmed = NameDialogResult{"Ada", {}, {}, Gender::k_female};
+    ASSERT_TRUE(shell.update(view, first).install_player_config.has_value());
+
+    ShellEvents second;
+    second.name_confirmed = NameDialogResult{"Ada", {}, {}, Gender::k_male};
+    EXPECT_FALSE(shell.update(view, second).install_player_config.has_value());
 }
 
 // -- teaching popups ---------------------------------------------------------------------------

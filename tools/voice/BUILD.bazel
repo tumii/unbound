@@ -30,7 +30,7 @@ py_test(
     deps = [":import_t2_voices"],
 )
 
-# shape, FACTIONS, main's exit code without kokoro_onnx, and the three shipped faction packs.
+# shape, FACTIONS, main's exit code without kokoro_onnx, and the six shipped packs (three factions, two genders).
 py_test(
     name = "generate_standin_test",
     srcs = ["generate_standin_test.py"],

@@ -492,11 +492,13 @@ std::vector<std::byte> encodeSnapshotPart(SnapshotPartHeader const& header,
     std::vector<std::byte> const& datagram);
 /// \brief A k_player_info datagram: `identity` without its `agent_id` (the server knows the
 ///   sender) -- r, g, b of `body_color`, r, g, b of `effect_color`, u8 name length, the name
-///   truncated to `k_max_player_name_bytes`, u64 `uid` little-endian. Alpha is not sent.
+///   truncated to `k_max_player_name_bytes`, u64 `uid` little-endian, u8 `gender`
+///   (`toUnderlying`). Alpha is not sent.
 std::vector<std::byte> encodePlayerInfo(AgentIdentity const& identity);
 /// \brief A k_roster datagram: u8 count (at most 255; later entries are dropped), then per
-///   entry u64 `agent_id` little-endian followed by the k_player_info body of that identity.
-///   Recordings and the record feed keep it; peers get k_roster_batch (net/row_batches.hpp).
+///   entry u64 `agent_id` little-endian followed by the k_player_info body of that identity
+///   (its gender byte last). Recordings and the record feed keep it; peers get k_roster_batch
+///   (net/row_batches.hpp).
 std::vector<std::byte> encodeRoster(std::vector<AgentIdentity> const& entries);
 std::vector<std::byte> encodeServerInfoRequest();
 /// \brief k_server_info: the type byte, short-string server_name, short-string map_name,
@@ -764,11 +766,13 @@ std::int64_t decodePing(std::vector<std::byte> const& datagram);
 std::int64_t decodePong(std::vector<std::byte> const& datagram);
 std::int64_t decodeSnapshotAck(std::vector<std::byte> const& datagram);
 /// \brief The identity a k_player_info datagram carries: `agent_id` 0, both colours with alpha
-///   255. Throws std::runtime_error on a wrong type byte, a truncated body or a name longer than
-///   `k_max_player_name_bytes`.
+///   255, the gender as sent. Throws std::runtime_error on a wrong type byte, a truncated body
+///   (one that ends before the gender byte included), a name longer than
+///   `k_max_player_name_bytes`, or a gender byte `>= k_gender_count`.
 AgentIdentity decodePlayerInfo(std::vector<std::byte> const& datagram);
-/// \brief The identities a k_roster datagram carries, in order, each with its `agent_id` and
-///   both colours with alpha 255. Throws std::runtime_error like `decodePlayerInfo`.
+/// \brief The identities a k_roster datagram carries, in order, each with its `agent_id`, both
+///   colours with alpha 255 and its gender. Throws std::runtime_error like `decodePlayerInfo`,
+///   for any entry.
 std::vector<AgentIdentity> decodeRoster(std::vector<std::byte> const& datagram);
 /// \brief The inverse of encodeServerInfo.
 /// \detail Throws std::runtime_error on a wrong type or a cut before the two count bytes.

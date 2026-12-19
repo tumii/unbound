@@ -4,6 +4,7 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <span>
 #include <vector>
@@ -14,6 +15,7 @@
 #include "src/unbound/render/mesh_quality.hpp"
 #include "src/unbound/render/plate_mesh.hpp"
 #include "src/unbound/render/surface_hit.hpp"
+#include "unbound/common/gender.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/armor.hpp"
@@ -933,6 +935,7 @@ void bakeSkinRingFrom(EntityMeshData& mesh, MeshAxis along, std::span<EntityVert
 ///     `t + k_shell_gap + 2 k_chest_shell_layer` above the chest plate's.
 /// \pre `suit` valid; every field of `style` a declared enumerator; `quality` a declared
 ///   enumerator.
+/// \detail Equals `buildSuitMeshes(suit, Gender::k_male, style, quality)`.
 /// \todo ISSUE 26-10-24-00 Torso chevron lips and wing ends read poorly from above and far
 /// \todo ISSUE 26-10-24-01 Torso armour contract and tests loose off the shipped layouts
 /// \todo ISSUE 26-10-24-04 Arm armour: medium cap reads as a decal, shoulder armour in firable
@@ -943,5 +946,245 @@ void bakeSkinRingFrom(EntityMeshData& mesh, MeshAxis along, std::span<EntityVert
 [[nodiscard]] std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(
     suit::SuitType suit, render::SuitMeshStyle const& style,
     render::MeshQuality quality = render::MeshQuality::k_high);
+
+/// \brief Whether `buildSuitMeshes` builds the `k_backpack` part (the pack ridge or spine ridge,
+///   its chevrons and the arm sockets or pads), the costly part that depends on neither gender.
+enum class SuitPackBuild : std::uint8_t {
+    k_built,    ///< every part, as the contract states
+    k_skipped,  ///< every `k_backpack` part's base, armour and shell empty, every other part equal
+};
+
+/// \brief The vertices of the female MERC chest plate (the gem): the first vertices of the chest's
+///   armour in `buildSuitMeshes(suit, Gender::k_female, ...)` with `k_faceted_plates`; the heavy's
+///   chest shell and its standoffs follow them.
+inline constexpr std::size_t k_merc_female_chest_plate_vertices = 324;
+
+/// \brief The vertices of the female DEEP breastplate: the first vertices of the chest's armour in
+///   `buildSuitMeshes(suit, Gender::k_female, ...)` with `k_scale_plates`, its right half then its
+///   left; the chest chevrons and the heavy's chest shell follow them.
+inline constexpr std::size_t k_deep_female_breastplate_vertices = 2232;
+/// \brief The vertices of the female DEEP chest shell: the last vertices of the chest's armour in
+///   `buildSuitMeshes(suit, Gender::k_female, ...)` with `k_scale_plates` on a suit whose layout
+///   has `chest_shell` (the chest chevrons lie between the breastplate and them); the last 144 of
+///   them are its four standoffs.
+inline constexpr std::size_t k_deep_female_chest_shell_vertices = 11232;
+
+/// \brief `suit`'s meshes on the body of `gender` in mesh style `style` at `quality`, in part order
+///   of `genderCoreBody(suit, gender)` (the male part order). With `pack == k_skipped` every
+///   `k_backpack` part is empty (base, armour, shell) and every other part equals the
+///   `k_built` result's; with `k_built` the `k_backpack` parts are equal for both genders.
+///   - `Gender::k_male`: exactly `buildSuitMeshes(suit, style, quality)`: every part's base, armour
+///     and shell, every vertex field and index.
+///   - `Gender::k_female`, `k_grown_muscle`: the grown-muscle clauses on `genderCoreBody(suit,
+///     k_female)` and `genderBody(suit, k_female)`, the skin `buildCoreSkinPartMesh(suit,
+///     k_female, i)` and every site cast outside `coreSkinOutsideMm(suit, k_female, ·)`, except:
+///     - the bases together have at most `k_female_core_skin_suit_triangle_max` triangles;
+///     - envelope: on `k_pelvis` every skin vertex lies within `coreSkinCellMm` of the female
+///       undersuit pelvis's solid (`coreSkinOutsideMm(suit, k_female, ·)` there) in place of the
+///       reach clause; on `k_chest` within `coreMuscleReachMm(suit, k_chest) + coreSkinCellMm`
+///       outside `smin(drawn chest, eggFormOutsideMm(bustForm(suit), ·), bustBlendMm(suit))`, or
+///       within a cell of the ridge;
+///     - clearance: a `k_pelvis` seat vertex (`femaleSeatOutsideMm <= k_female_seat_blend_mm / 4`)
+///       lies at most `k_female_seat_column_overlap_mm` inside one checked column; on the light,
+///       a `k_pelvis` skin vertex lies outside every orb (`|v - c| >= R`) in place of `R +
+///       k_pack_orb_gap_mm`; every other clause as the male's;
+///     - heavy shell: the `k_chest` shell is two domes, the right one then its mirror (the mirror
+///       rule), each with the dome clauses of the chest site against `coreSkinOutsideMm(suit,
+///       k_female, chest, ·)`; with `B = bustForm(suit)`, `x_b = B.center[0]`, `y_b =
+///       B.center[2]` (body frame), the ray along `+z` from each breast's apex `(±x_b,
+///       B.center[1] + B.radii[1], y_b)` crosses a dome; each dome closed on its own, and the
+///       two apart: every vertex of the right dome has `x > 0` in the chest's bone frame, so
+///       the valley's skin shows between them. Shipped rule: spokes along `+z` through `(x_b +
+///       0.8 ρ B.radii[0] cos θ, y_b + 0.8 ρ B.radii[2] sin θ)` (bone frame, `x_b` and `y_b`
+///       less the joint), `H = 0.12 hz`.
+///   - `Gender::k_female`, `k_scale_plates`: the scale-plate clauses of `buildSuitMeshes(suit,
+///     style, quality)` on `genderCoreBody(suit, k_female)` and `genderBody(suit, k_female)` in
+///     place of `suitCoreBody(suit)` and `suitBody(suit)` (every "drawn" and "core" part there is
+///     the female one, the reach still `armorReach(armorLayout(suit), kind)`), except:
+///     - the base of every anatomy part is `anatomyBaseMeshes(suit, Gender::k_female, style)[i]`;
+///     - armour and shell are non-empty on exactly the parts where the male's are;
+///     - `k_chest` (in place of the breastplate, chest cascade and chest shell clauses): the
+///       breastplate, then the chest chevrons, then with `chest_shell` the shell. Every cast
+///       lands on a level surface `F = d` of `F = smin(bodyPartOutsideMm(core chest, ·),
+///       eggFormOutsideMm(bustForm(suit), ·), bustBlendMm(suit))`, the surface `d` outside the
+///       chest smoothly joined with both breasts (`smin(f, g, k) = min(f, g) - max(k - |f - g|,
+///       0)² / (4 k)`, as in render/anatomy_mesh.hpp); the hit lies on the cast's ray, so a front
+///       cast keeps its `(x, y)` and the surfaces of two levels never cross, also not in the
+///       valley between the breasts. A cast stops within 0.01 mm of its level (`surfaceHit`,
+///       render/surface_hit.hpp), so a cast point's `F` is its level to that tolerance. In the
+///       chest's bone frame, `c`
+///       the chest part's `a` minus the joint (`c.x = 0`), `hx(y)` its half width at height `y`
+///       relative to `c`, `hy`, `ρ` its half height and rounding, `B = bustForm(suit)` with
+///       semi-axes `rx`, `ry`, `ru` and `rd` (down), `x_b = B.center[0] - joint.right`, `y_r =
+///       B.center[2] - joint.up - c.y`, `m = bustBlendMm(suit) / 4`, `s = 22°`, `g =
+///       k_plate_seat_gap`:
+///       - breastplate: the first `k_deep_female_breastplate_vertices` vertices. Every grid point
+///         has an inner corner, its cast onto `F = g`, and an outer corner, the same cast onto `F
+///         = g + t`. Its right half is a grid of 11 rows x 9 columns. Rows at `y`: `hy - ρ / 4`;
+///         `hy - ρ`; `y_r + ru + m`; `y_r + r sin(k s)` for `k = 3 .. -3` (`r = ru` for `k >= 0`,
+///         else `rd`; the row's width share `w = cos(k s)`); the floor `max(y_r - rd - m, -hy + ρ /
+///         5)`, below the bust's lowest point `y_r - rd` on every suit (`w = 0` on the four rows
+///         off the bust). Columns, with `e = 0.85 hx(y)`: the midline `x = 0`; for `n = 1 .. 7` the
+///         front cast at `x = (1 - w) e n / 8 + w (x_b + rx w sin((n - 4) s))` (spread evenly on a
+///         flat row, `s` apart on the breast's arc on its centre row); the edge: on a row with `x_b
+///         + rx w > e` the cast from the right toward `-x` at height `y` and depth `B.center[1] -
+///         joint.forward`, which lands past the breast's flank `x_b + rx w`, else the front cast at
+///         `x = e`. So the plate covers both breasts to below their lowest point and round their
+///         flanks: seen from the front, no vertex of the chest base that lies on a breast
+///         (`eggFormOutsideMm < 3 mm`, its normal's `z` above 0.2) is outside the plate's outline
+///         or in front of its outer face;
+///       - breastplate mesh: per half `12 * 10 * 8 + 6 * (2 * 8 + 10)` vertices; per grid cell
+///         two triangles of the inner face and two of the outer face, split on the diagonal that
+///         makes the outer face a ridge; side faces only along the top row, the floor row and
+///         the edge column, none between cells and none on the midline. The winding follows the
+///         grid's order, not the cell's shape. The left half is the right half mirrored across
+///         `x = 0`, vertex by vertex and triangle by triangle (positions and normals with `x`
+///         negated, the winding turned), so the plate is exactly mirror-symmetric and closed:
+///         every edge is shared by exactly two triangles that run along it in opposite
+///         directions, and the enclosed volume is positive. Each outer-face vertex carries the
+///         normal of the surface `F = g + t` at its grid point (the plate's face is lit as one
+///         smooth sheet with a valley between the breasts); inner and side faces carry their
+///         flat normals;
+///       - chest chevrons: the chest cascade clause's chevrons (the same count, ends, reaches,
+///         point drops, heights, lap lift `2 t`, lips, base offset `g + t`; lit for `k > 0`),
+///         each built as the breastplate is: a right half of `R` rows x 9 columns (`x = reach j
+///         / 8`, `j = 0 .. 8`; rows at drop `q` = 0, `band = min(k_chevron_lip_band_mm, h / 3)`,
+///         then the fewest equal steps of at most 20 mm down to the height `h`), `12 * 8 (R - 1)
+///         + 6 * (16 + R - 1)` vertices, then its mirror image. A grid point is the front cast at
+///         its `(x, y)`: the inner corner onto `F = g + t + 2 t (1 - q / h)`, the outer corner
+///         onto the level `t` higher, on a lit chevron's row 0 `chevronLipRise(t)` less. So a
+///         chevron bends over both breasts and dips into the valley, each is exactly
+///         mirror-symmetric and closed as the breastplate is, and seen from the front every lip
+///         is the same band along the chevron's top edge, unbroken through the midline. The
+///         outer face of a lit chevron's row-0 cells is `k_emissive`; every other vertex is
+///         `k_primary`;
+///       - chest shell (heavy): the last `k_deep_female_chest_shell_vertices` vertices, the
+///         chest shell clause's layers, standoffs, rim and glow on 9 rows x 17 columns. Its top
+///         edge is the male shell's (`top(c) = y_e - D (1 - c)`, `c = |j - 8| / 8`); its lower
+///         edge is `bottom(c) = f + D c / 3`, `f` the breastplate's floor height, so the shell
+///         reaches round the underside of both breasts with a shallow point on the midline; rows
+///         even between them, `x = (-1 + j / 8) 0.9 hx(y)`. Each grid point is the front cast at
+///         its `(x, y)` onto `F = g + 4 t + k_shell_gap`, with that surface's normal: one dome
+///         over both breasts, shallower in the valley than the plates below. Only the grid
+///         points lie on that level: the rim's refined points (`buildShellPlate`) lie on chords
+///         between grid points, and a chord across the dome dips below it. Every shell vertex
+///         but the standoffs (the last 144) lies at `F >= g + 4 t`, the highest level a chest
+///         chevron's outer corner is cast onto. The left half's grid points are the right
+///         half's mirrored. A vertex whose flat normal lies within
+///         `acos(0.8)` of the gradient of `F` at its position (or of its opposite) carries that
+///         gradient (or its opposite) instead: the layers' faces are lit as smooth sheets, the
+///         side faces keep their flat normals. The clause "over every chest chevron point the
+///         shell's body-side surface stands at least `k_shell_gap - 1 mm` higher" is not
+///         promised;
+///     - `k_pelvis`: the cascade casts onto the core pelvis and `femaleSeatOutsideMm(suit, ·)`,
+///       the tassets' floor casts onto `{P_v, B, T}` (the female hip ball and thigh) and the solid
+///       of `femaleSeatJoinOutsideMm(suit, ·)`; no pelvis armour vertex lies deeper than
+///       `k_suit_mesh_envelope_tolerance_mm` inside `femaleSeatOutsideMm`. The tassets hang
+///       straight down from the hip flare, so they stand off the slimmer thigh like a short
+///       skirt;
+///     - envelope: the male clause on the female solids, the chest's solid `F` (all of the
+///       chest's armour, shell included, within `armorReach(A, k_chest) +
+///       k_suit_mesh_envelope_tolerance_mm`), the pelvis' with `femaleSeatJoinOutsideMm` in
+///       place of `seatJoinOutsideMm`, and the hip tassets within `armorReach(A, k_pelvis) +
+///       k_tasset_overhang_mm + 55 mm` of it at rest (measured 54.03 mm on the medium, 32.06 mm
+///       on the heavy);
+///     - clearance: the torso clearance clause, with a hip tasset vertex at most
+///       `k_female_seat_column_overlap_mm` (render/female_form.hpp) inside one checked column
+///       (measured 25.47 mm on the heavy, at a vertex).
+///   - `Gender::k_female`, `k_faceted_plates`: the faceted clause of `buildSuitMeshes(suit, style,
+///     quality)` on `genderCoreBody(suit, k_female)` and `genderBody(suit, k_female)` in place of
+///     `suitCoreBody(suit)` and `suitBody(suit)` (every "drawn" and "core" part there is the
+///     female one, the reach still `mercArmourReachMm(suit, kind)`), except:
+///     - the base of every anatomy part is `anatomyBaseMeshes(suit, Gender::k_female, style)[i]`;
+///     - armour is non-empty on exactly the parts where the male's is;
+///     - the forearm tube is the male one (`forearmHull` is gender-independent);
+///     - the pelvis plate casts onto the female core pelvis and `femaleSeatOutsideMm(suit, ·)`;
+///     - the chest plate (in place of the 5-column chest clause) is a closed faceted solid, the
+///       gem, the first `k_merc_female_chest_plate_vertices` vertices of the chest's armour. In
+///       the chest's bone frame, `c` the chest part's `a` minus the joint, `hx(y)` its half width
+///       at height `y` relative to `c`, `hy`, `ρ` its half height and rounding, `B =
+///       bustForm(suit)` with semi-axes `rx`, `ry`, `ru` (right, forward, up) and `rd` (down),
+///       `x_b = B.center[0] - joint.right - c.x`, `y_r = B.center[2] - joint.up - c.y`, `S` the
+///       surface `smin(bodyPartOutsideMm(core chest, ·), eggFormOutsideMm(B, ·),
+///       bustBlendMm(suit)) = 0`:
+///       - extent: its right half is a grid of 5 rows x 4 columns. Rows `y ∈ {top, y_u, y_r, y_l,
+///         floor}`: `top = hy - ρ / 4`, `y_u = min(y_r + 0.75 ru, (top + y_r) / 2)`, `y_l = y_r -
+///         0.55 rd`, `floor = max(y_r - rd - bustBlendMm(suit) / 4, -hy + ρ / 5)`, so the lowest
+///         row lies at or below the bust's lowest point `y_r - rd` on every suit. Columns `x ∈ {0,
+///         x_b, x_b + 0.6 (e - x_b), e}` with `e = 0.9 hx(y)` on the rows `top` and `y_u`, `e = x_b
+///         + 0.5 rx` on `floor`, and `e` the bust's flank on `y_r` and `y_l`;
+///       - vertices: each stands on `S` and is lifted by `L + t`, `L >= k_plate_seat_gap` one
+///         shared lift. A vertex of the columns `0`, `x_b`, the third and of `e` on `top`, `y_u`
+///         and `floor` stands on the front cast at `(x, y)` (`c.z` on a miss) and is lifted
+///         along `+z`. A flank vertex (`e` on `y_r`, `y_l`) stands on the cast from the right
+///         toward `-x` at height `y` and depth `B.center[1] - joint.forward + 0.3 ry w` (`w` 1 on
+///         `y_r`, `sqrt(1 - 0.55²)` on `y_l`) and is lifted along the surface normal there, so
+///         the gem reaches round the bust's widest point; a flank cast that misses falls back
+///         to the point `(c.x + x_b + rx w, y)` at that depth, lifted along `+x`. `L` is the
+///         smallest lift, by bisection up to 80 mm, with which every facet lies at least
+///         `k_plate_seat_gap + t` outside `S` at its barycentric samples in steps of 1/6: a plate
+///         of thickness `t` under the outer face clears the body by the seat gap. When no lift
+///         up to 80 mm clears, `L` is 80 mm and the clearance is not promised;
+///       - facets: flat triangles, two per grid cell, each cell split along the diagonal that
+///         runs toward the apex vertex `(x_b, y_r)`: eight facets meet at each apex, the valley
+///         is the one crease along `x = 0`. The left half is the right half mirrored, vertices
+///         and diagonals alike, so the plate is mirror-symmetric across `x = c.x` (every vertex
+///         has its mirror image within 0.01 mm);
+///       - behind its rim the gem is closed by walls back to the plane `z = c.z`, each rim
+///         point's wall ending at `|x - c.x| = min(|x - c.x|, 0.9 hx(y))`, and a back face on
+///         that plane; no lid, no inner face. The wall behind a rim edge is two triangles, and
+///         the left half's split is the mirror image of the right half's, so the walls and the
+///         back face are mirror-symmetric across `x = c.x` triangle by triangle, like the
+///         facets;
+///       - apex: the vertex at `(±x_b, y_r)` lies at least `k_plate_seat_gap + t` in front of the
+///         breast's apex depth `B.center[1] - joint.forward + ry`;
+///       - valley: at row `y_r` the plate's vertex at `x = 0` lies at least 10 mm behind its
+///         vertices at `x = ±x_b`;
+///       - no front vertex of the chest base (`z > c.z`) lies in front of the gem;
+///     - the heavy's chest shell follows the gem in the chest's armour: one closed slab `T = 2
+///       k_chest_shell_layer` thick, one band across both breasts that bridges the valley, then
+///       two `k_primary` standoff boxes from the gem's apexes to the slab. With `x_s = x_b + 0.6
+///       rx`, `a = 0.5 ru`, `dx = x - c.x`, `dy = y - c.y - y_r`: its base (inner face) spans
+///       `|dx| <= x_s`, `|dy| <= a`; its outer face spans `|dx| <= x_s - T`, `|dy| <= a - T`, so
+///       a chamfer `T` wide joins them on all four sides. The outer face lies at depth `Z - 0.25
+///       |dy| - 0.3 max(|dx| - x_b, 0)`, flat between the apexes, and the base `T` behind the
+///       same rule; `Z` is the lowest that keeps the base `t + k_shell_gap` in front of the gem
+///       on a 33 x 33 lattice over the base and at both apexes. So at row `y_r` the shell is as
+///       far forward at `x = 0` as over the breasts: the valley clause holds for the plate, not
+///       for the heavy's armour as a whole. Mirror-symmetric across `x = c.x` like the plate.
+///       Every face keeps its own flat normal (`buildFacetedSolid`): the chamfers are lit as
+///       themselves, not as the outer face, unlike the male chest shell's side faces;
+///     - envelope: the male clause on the female solids, with the chest's solid the core chest
+///       smoothly joined with both breasts (`smin` by `bustBlendMm(suit)`), the pelvis' the male
+///       pelvis solid with `femaleSeatJoinOutsideMm` in place of the seat form, and the pelvis
+///       reach `mercArmourReachMm(suit, k_pelvis) + 3 mm` (measured +2.73 mm on the heavy);
+///     - clearance: the male clause, unchanged.
+///   Deterministic.
+/// \pre `suit` valid; `gender` declared; every field of `style` a declared enumerator; `quality` a
+///   declared enumerator; `pack` a declared enumerator.
+[[nodiscard]] std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(
+    suit::SuitType suit, Gender gender, render::SuitMeshStyle const& style,
+    render::MeshQuality quality = render::MeshQuality::k_high,
+    SuitPackBuild pack = SuitPackBuild::k_built);
+
+/// \brief The base layer of every anatomy part of `suit`'s body of `gender` in mesh style `style`,
+///   in part order; entry `i` is empty unless `hasAnatomy(suitCoreBody(suit)[i].kind)`. Not grown
+///   (`style.armour != k_grown_muscle`): `buildUndersuitPartMesh(suit, gender, i)` per right or
+///   centre part, then, when the style's skin is on the suit (`skinOnSuit`) and the kind is mail
+///   covered (`scaleMailCovers`), the mail tone, the skin ring, the skin chains (neck to pelvis,
+///   thigh to shin) and the plane mapping (torso and upper arm, the anvil box on the chest) as
+///   `buildSuitMeshes` does them, on the parts of `genderCoreBody(suit, gender)`; then each left
+///   part is the mirrored right, exactly: the same vertices in the same order with `position[0]`
+///   and `normal[0]` negated, `skin_ring[1]` negated and the mail axis `k_pos_x`/`k_neg_x` swapped
+///   on mail-toned vertices, every other field equal, and the same indices with each triangle's
+///   second and third index swapped. Grown: `buildCoreSkinPartMesh(suit, gender, i)` per right
+///   or centre part of `genderCoreBody(suit, gender)`, with the Skin clause's tones and ring bake
+///   as `buildSuitMeshes` does them, each left part the mirrored right. Deterministic.
+/// \pre `suit` valid; `gender` declared; every field of `style` a declared enumerator.
+/// \detail `buildSuitMeshes(suit, style, quality)[i].base` equals `anatomyBaseMeshes(suit,
+///   Gender::k_male, style)[i]` for every anatomy part `i` and every `quality`: `buildSuitMeshes`
+///   reads its anatomy bases from it.
+[[nodiscard]] std::array<EntityMeshData, k_body_part_max> anatomyBaseMeshes(
+    suit::SuitType suit, Gender gender, render::SuitMeshStyle const& style);
 
 }  // namespace unbound::render3d

@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "src/unbound/config/window_mode.hpp"
+#include "unbound/common/gender.hpp"
 #include "unbound/game/bot_limit.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/offered_modes.hpp"
@@ -342,7 +343,7 @@ bool isAdvancedKey(std::string_view key) {
 
 // Tooltip text per key, applied to FieldDescriptor::help by the same pass that marks advanced
 // keys; every server key has one.
-constexpr std::array<std::pair<std::string_view, std::string_view>, 33> k_field_help = {{
+constexpr std::array<std::pair<std::string_view, std::string_view>, 36> k_field_help = {{
     {"server_name", "Name shown to players who query this server."},
     {"map_path",
      "Map the server starts on: a catalogue stem (ubd_drop) or a map file path ending in "
@@ -418,6 +419,15 @@ constexpr std::array<std::pair<std::string_view, std::string_view>, 33> k_field_
     {"voice_pack_merc",
      "MERC voice: a voice pack folder under sounds/voice/. Lines it lacks play from standin_merc. "
      "Restart to apply."},
+    {"voice_pack_deep_female",
+     "DEEP female voice: a voice pack folder under sounds/voice/. Lines it lacks play from "
+     "standin_deep_female. Restart to apply."},
+    {"voice_pack_core_female",
+     "CORE female voice: a voice pack folder under sounds/voice/. Lines it lacks play from "
+     "standin_core_female. Restart to apply."},
+    {"voice_pack_merc_female",
+     "MERC female voice: a voice pack folder under sounds/voice/. Lines it lacks play from "
+     "standin_merc_female. Restart to apply."},
 }};
 
 /// \brief The help text of `key` from k_field_help, or an empty view when it has none.
@@ -455,6 +465,12 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
         {"voice_pack_deep", ConfigSection::k_sound, StringField{&GameConfig::voice_pack_deep}},
         {"voice_pack_core", ConfigSection::k_sound, StringField{&GameConfig::voice_pack_core}},
         {"voice_pack_merc", ConfigSection::k_sound, StringField{&GameConfig::voice_pack_merc}},
+        {"voice_pack_deep_female", ConfigSection::k_sound,
+         StringField{&GameConfig::voice_pack_deep_female}},
+        {"voice_pack_core_female", ConfigSection::k_sound,
+         StringField{&GameConfig::voice_pack_core_female}},
+        {"voice_pack_merc_female", ConfigSection::k_sound,
+         StringField{&GameConfig::voice_pack_merc_female}},
         {"render_mode", ConfigSection::k_graphics,
          EnumField{&GameConfig::render_mode, {"2d", "3d"}}},
         {"view_mode", ConfigSection::k_game,
@@ -523,6 +539,9 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
         {"effect_color", ConfigSection::k_player,
          ColorField{&GameConfig::effect_color_r, &GameConfig::effect_color_g,
                     &GameConfig::effect_color_b}},
+        {"player_gender", ConfigSection::k_player,
+         EnumField{&GameConfig::player_gender,
+                   {genderName(Gender::k_male), genderName(Gender::k_female)}}},
         {"color_scheme", ConfigSection::k_game,
          EnumField{&GameConfig::color_scheme, {"default", "canonical", "override"}}},
         {"color_own_team", ConfigSection::k_game,

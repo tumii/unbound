@@ -1,7 +1,8 @@
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-"""Tests generate_standin.py from its documented contract and the shipped faction packs."""
+"""Tests generate_standin.py from its documented contract and the shipped faction packs of both genders."""
 
+import array
 import math
 import os
 import re
@@ -84,6 +85,57 @@ class FactionsTest(unittest.TestCase):
                 self.assertIn(lang, ("en-us", "en-gb"))
 
 
+class FemaleFactionsTest(unittest.TestCase):
+    def test_female_factions_keys(self):
+        self.assertEqual(set(g.FEMALE_FACTIONS), {"deep", "core", "merc"})
+
+    def test_female_voice_and_lang_forms(self):
+        for faction, (voice, lang) in g.FEMALE_FACTIONS.items():
+            with self.subTest(faction=faction):
+                self.assertRegex(voice, r"^[ab]f_[a-z]+$")
+                self.assertIn(lang, ("en-us", "en-gb"))
+
+    def test_female_lang_matches_male_lang(self):
+        for faction in g.FACTIONS:
+            with self.subTest(faction=faction):
+                self.assertEqual(g.FEMALE_FACTIONS[faction][1], g.FACTIONS[faction][1])
+
+
+class VoiceForTest(unittest.TestCase):
+    def test_male_is_factions_entry(self):
+        for faction in g.FACTIONS:
+            with self.subTest(faction=faction):
+                self.assertEqual(g.voice_for(faction, "male"), g.FACTIONS[faction])
+
+    def test_female_is_female_factions_entry(self):
+        for faction in g.FACTIONS:
+            with self.subTest(faction=faction):
+                self.assertEqual(g.voice_for(faction, "female"), g.FEMALE_FACTIONS[faction])
+
+    def test_unknown_faction_raises_key_error(self):
+        for gender in g.GENDERS:
+            with self.subTest(gender=gender), self.assertRaises(KeyError):
+                g.voice_for("pirate", gender)
+
+    def test_unknown_gender_raises_key_error(self):
+        for gender in ("Female", ""):
+            with self.subTest(gender=gender), self.assertRaises(KeyError):
+                g.voice_for("deep", gender)
+
+
+class PackNameTest(unittest.TestCase):
+    def test_male_and_female_names(self):
+        for faction in g.FACTIONS:
+            with self.subTest(faction=faction):
+                self.assertEqual(g.pack_name(faction, "male"), "standin_" + faction)
+                self.assertEqual(g.pack_name(faction, "female"), "standin_" + faction + "_female")
+
+    def test_unknown_gender_raises_key_error(self):
+        for gender in ("Female", "", "other"):
+            with self.subTest(gender=gender), self.assertRaises(KeyError):
+                g.pack_name("deep", gender)
+
+
 class MainTest(unittest.TestCase):
     def _run(self, *args):
         code = ("import runpy, sys; sys.modules['kokoro_onnx'] = None; "
@@ -103,17 +155,29 @@ class MainTest(unittest.TestCase):
         self.assertNotIn("kokoro_onnx", res.stderr)
 
 
-def _pack_dir(faction):
+    def test_unknown_gender_exits_2_before_kokoro(self):
+        res = self._run("--model", "m", "--voices", "v", "--out", "o", "--faction", "deep",
+                        "--gender", "other")
+        self.assertEqual(res.returncode, 2, res.stderr)
+        self.assertNotIn("kokoro_onnx", res.stderr)
+
+    def test_female_gender_without_faction_exits_2(self):
+        res = self._run("--model", "m", "--voices", "v", "--out", "o", "--gender", "female")
+        self.assertEqual(res.returncode, 2, res.stderr)
+        self.assertNotIn("kokoro_onnx", res.stderr)
+
+
+def _pack_dir(faction, gender="male"):
     return os.path.join(os.environ["TEST_SRCDIR"], os.environ["TEST_WORKSPACE"], "sounds",
-                        "voice", "standin_" + faction)
+                        "voice", g.pack_name(faction, gender))
 
 
 class ShippedPacksTest(unittest.TestCase):
     def test_each_pack_holds_shaped_pcm16_mono_clip_per_line(self):
         rates = set()
-        for faction in g.FACTIONS:
+        for faction, gender in [(f, x) for f in g.FACTIONS for x in g.GENDERS]:
             for stem, _ in g.LINES:
-                path = os.path.join(_pack_dir(faction), stem + ".wav")
+                path = os.path.join(_pack_dir(faction, gender), stem + ".wav")
                 with self.subTest(path=path):
                     self.assertTrue(os.path.isfile(path))
                     with wave.open(path, "rb") as w:
@@ -124,6 +188,8 @@ class ShippedPacksTest(unittest.TestCase):
                     self.assertGreaterEqual(len(frames), 4)
                     self.assertEqual(frames[:2], b"\0\0")
                     self.assertEqual(frames[-2:], b"\0\0")
+                    peak = max(abs(v) for v in array.array("h", frames))
+                    self.assertLessEqual(peak, _peak() + 1)
         self.assertEqual(len(rates), 1, rates)
 
 

@@ -50,10 +50,13 @@ ui::BodilessKind sessionBodilessKind(MatchStateData const& state, std::uint8_t l
 }
 
 AgentIdentity toAgentIdentity(PlayerIdentity const& identity, std::uint64_t agent_id) {
-    return AgentIdentity{agent_id, identity.name,
-                         identityColor(identity.color_r, identity.color_g, identity.color_b),
-                         identityColor(identity.effect_r, identity.effect_g, identity.effect_b),
-                         identity.uid};
+    return AgentIdentity{
+        .agent_id = agent_id,
+        .name = identity.name,
+        .body_color = identityColor(identity.color_r, identity.color_g, identity.color_b),
+        .effect_color = identityColor(identity.effect_r, identity.effect_g, identity.effect_b),
+        .uid = identity.uid,
+        .gender = identity.gender};
 }
 
 }  // namespace unbound

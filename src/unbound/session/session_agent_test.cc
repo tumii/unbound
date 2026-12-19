@@ -6,10 +6,12 @@
 #include <optional>
 
 #include "gtest/gtest.h"
+#include "src/unbound/config/game_config.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/ui/bodiless_kind.hpp"
 #include "src/unbound/ui/duel_spawn.hpp"
+#include "unbound/common/gender.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_phase.hpp"
 #include "unbound/game/round_roster.hpp"
@@ -220,6 +222,38 @@ TEST(ToAgentIdentityTest, EachColourChannelIsTheByteCastWithOpaqueAlpha) {
     EXPECT_EQ(got.effect_color.g, 7);
     EXPECT_EQ(got.effect_color.b, 0);
     EXPECT_EQ(got.effect_color.a, 255);
+}
+
+TEST(ToAgentIdentityTest, CopiesEachGender) {
+    for (Gender const gender : {Gender::k_female, Gender::k_male}) {
+        PlayerIdentity identity;
+        identity.name = "pilot";
+        identity.color_r = 10;
+        identity.effect_b = 200;
+        identity.uid = 99;
+        identity.gender = gender;
+        AgentIdentity const got = toAgentIdentity(identity, 5);
+        EXPECT_EQ(got.gender, gender) << int(gender);
+        EXPECT_EQ(got.name, "pilot");
+        EXPECT_EQ(got.body_color.r, 10);
+        EXPECT_EQ(got.body_color.a, 255);
+        EXPECT_EQ(got.effect_color.b, 200);
+        EXPECT_EQ(got.effect_color.a, 255);
+        EXPECT_EQ(got.uid, 99u);
+        EXPECT_EQ(got.agent_id, 5u);
+    }
+}
+
+// The config -> identity -> player-info path the app takes for the local player.
+TEST(GenderSettingSmokeTest, AFemaleConfigReachesThePlayerInfoWire) {
+    DomainParseResult const parsed =
+        parseGameConfigDomain(ConfigSection::k_player, "player_gender = female\n");
+    ASSERT_TRUE(parsed.warnings.empty());
+    PlayerIdentity identity;
+    identity.name = parsed.config.player_name;
+    identity.gender = genderFromName(parsed.config.player_gender).value_or(Gender::k_male);
+    AgentIdentity const decoded = decodePlayerInfo(encodePlayerInfo(toAgentIdentity(identity, 7)));
+    EXPECT_EQ(decoded.gender, Gender::k_female);
 }
 
 }  // namespace

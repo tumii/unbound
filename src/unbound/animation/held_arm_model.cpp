@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <numbers>
 #include <span>
 #include <sstream>
@@ -367,6 +368,12 @@ CaseFinding poseFinding(JointLimitTable const& table, PlayerState const& state,
         }
         if (gun_depth > 0.0) {
             finding.violations.push_back({side, HeldArmViolationKind::k_arm_gun, gun_depth});
+        }
+        if (targets != nullptr) {
+            double const bust_depth = heldArmBustDepthMm(suit, arm, pose);
+            if (bust_depth > k_held_bust_overlap_mm) {
+                finding.violations.push_back({side, HeldArmViolationKind::k_bust, bust_depth});
+            }
         }
     }
     return finding;

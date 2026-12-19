@@ -651,6 +651,29 @@ cc_library(
     ],
 )
 
+# A core arm against the female breast form: heldArmBustDepthMm, swivelledElbow and
+# bustClearSwivelDeg. Includes no other animation header but human_arm_types.hpp and
+# skeleton_frame.hpp.
+cc_library(
+    name = "arm_bust",
+    srcs = ["arm_bust.cpp"],
+    hdrs = ["arm_bust.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":human_arm_types",
+        ":skeleton_frame",
+        "//unbound/common:enum",
+        "//unbound/common:gender",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/modelling:female_body",
+        "//unbound/modelling:female_bust",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+    ],
+)
+
 # The human arm's plain data (HandHold, HandGrip, DigitCurl, HumanArmPose(s), detail::HandTarget):
 # a leaf so neutral consumers can name it without the arm rules. //unbound/common only.
 cc_library(
@@ -687,6 +710,7 @@ cc_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
+        ":arm_bust",
         ":arm_chain",
         ":arm_ready",
         ":body_motion",
@@ -925,6 +949,7 @@ cc_library(
     hdrs = ["held_arm_model.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":arm_bust",
         ":arm_layout",
         ":body",
         ":body_motion",
@@ -2328,6 +2353,92 @@ cc_test(
     ],
 )
 
+# arm_bust.hpp against its Doxygen: the elbow swivel, the clearing angle, the depth's translation
+# invariance.
+cc_test(
+    name = "arm_bust_test",
+    size = "small",
+    srcs = ["arm_bust_test.cc"],
+    deps = [
+        ":arm_bust",
+        ":body_motion",
+        ":held_arm_model",
+        ":human_arm",
+        ":human_arm_types",
+        ":skeleton_frame",
+        "//unbound/common:angle",
+        "//unbound/common:enum",
+        "//unbound/common:gender",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:female_body",
+        "//unbound/modelling:female_bust",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/state:agent",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Every full held case: the settled right arm within the female breast allowance. Enormous: the
+# full case set of all three suits takes minutes in fastbuild. In the smoke stage for that reason.
+cc_test(
+    name = "arm_bust_smoke_test",
+    size = "enormous",
+    srcs = ["arm_bust_smoke_test.cc"],
+    tags = [
+        "manual",
+        "smoke",
+    ],
+    deps = [
+        ":arm_bust",
+        ":body_motion",
+        ":held_arm_model",
+        ":human_arm",
+        ":human_arm_types",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/kinematics:weapon_pose",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# heldArmBustDepthMm: the female breast depth of an arm on a posed chest.
+cc_test(
+    name = "held_arm_bust_test",
+    size = "small",
+    srcs = ["held_arm_bust_test.cc"],
+    deps = [
+        ":body_motion",
+        ":held_arm_model",
+        ":human_arm",
+        ":human_arm_types",
+        ":skeleton_frame",
+        "//unbound/common:angle",
+        "//unbound/common:enum",
+        "//unbound/common:gender",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:female_body",
+        "//unbound/modelling:female_bust",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/state:agent",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The held-arm promises on the baked tables: A3 consistency, A4 (the right hand on the full set,
 # reach exempted above each gun's grip top), A5 (steady intervals, palm steps), the grip's
 # monotonicity and the
@@ -3030,6 +3141,32 @@ cc_test(
         "//unbound/state:agent",
         "//unbound/state:agent_presentation",
         "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# detail::supportElbowHint and the settled left hint rule of detail::solvedHoldArms.
+cc_test(
+    name = "support_elbow_hint_test",
+    size = "small",
+    srcs = ["support_elbow_hint_test.cc"],
+    deps = [
+        ":body_motion",
+        ":human_arm",
+        ":human_arm_types",
+        ":skeleton_frame",
+        "//unbound/common:angle",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/kinematics:wrist_laser",
+        "//unbound/modelling:suit",
+        "//unbound/state:agent",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

@@ -9,15 +9,18 @@
 
 #include "src/unbound/animation/pack_shell.hpp"
 #include "src/unbound/render/anatomy_mesh.hpp"
+#include "src/unbound/render/female_form.hpp"
 #include "src/unbound/render/neck_form.hpp"
 #include "src/unbound/render/pack_ridge.hpp"
 #include "src/unbound/render/seat_form.hpp"
 #include "src/unbound/render/spine_foot.hpp"
 #include "src/unbound/render/surface_nets.hpp"
 #include "unbound/common/enum.hpp"
+#include "unbound/common/gender.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/body_solid.hpp"
+#include "unbound/modelling/suit/female_body.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 
@@ -130,9 +133,10 @@ PlacedMuscle placeOnBox(BodyPart const& host, CoreMuscle const& muscle, double f
                         .height = h};
 }
 
-/// \brief `muscle` on `suit`'s host at `part_index`.
-PlacedMuscle placed(suit::SuitType suit, std::size_t part_index, CoreMuscle const& muscle) {
-    BodyPart const host = anatomyHost(suit, part_index);
+/// \brief `muscle` on the host at `part_index` of `suit`'s body of `gender`.
+PlacedMuscle placed(suit::SuitType suit, Gender gender, std::size_t part_index,
+                    CoreMuscle const& muscle) {
+    BodyPart const host = anatomyHost(suit, gender, part_index);
     double const fullness = k_core_muscle_fullness[static_cast<std::size_t>(suit)];
     return muscle.anchor == MuscleAnchor::k_limb ? placeOnLimb(host, muscle, fullness)
                                                  : placeOnBox(host, muscle, fullness);
@@ -157,10 +161,16 @@ struct EndPlane {
 };
 
 /// \brief A part's skin resolved once, so that meshing it asks the suit tables only here.
-/// \detail `suit` is the skin's suit; `carries_ridge` that the part unites the spine ridge.
+/// \detail `suit` and `gender` are the skin's body; `carries_ridge` that the part unites the spine
+///   ridge; `carries_bust` that it unites `breast` (`bustForm(suit)`) by `bust_blend_mm`
+///   (`bustBlendMm(suit)`), the female chest.
 struct SkinSolid {
     suit::SuitType suit;
+    Gender gender;
     bool carries_ridge;
+    bool carries_bust;
+    EggForm breast;
+    double bust_blend_mm;
     BodyPart host;
     std::vector<PlacedMuscle> muscles;
     std::vector<EndPlane> ends;
@@ -185,19 +195,36 @@ std::vector<EndPlane> endPlanes(BodyPart const& host) {
     return ends;
 }
 
-/// \brief The skin of the right or centre part `part_index` of `suit`.
-SkinSolid skinSolid(suit::SuitType suit, std::size_t part_index) {
+/// \brief Whether the female skin keeps `muscle`: no `k_pelvis` row (the female seat takes the
+///   glutes' and hip masses' place) and no `k_chest` row facing forward (the pectorals: the
+///   breasts take their place).
+bool femaleKeeps(CoreMuscle const& muscle) {
+    if (muscle.kind == BodyPartKind::k_pelvis) return false;
+    return muscle.kind != BodyPartKind::k_chest || muscle.dir[2] <= 0.5f;
+}
+
+/// \brief The skin of the right or centre part `part_index` of `suit`'s body of `gender`.
+SkinSolid skinSolid(suit::SuitType suit, Gender gender, std::size_t part_index) {
     SkinSolid solid{.suit = suit,
+                    .gender = gender,
                     .carries_ridge = false,
-                    .host = anatomyHost(suit, part_index),
+                    .carries_bust = false,
+                    .breast = {},
+                    .bust_blend_mm = 0.0,
+                    .host = anatomyHost(suit, gender, part_index),
                     .muscles = {},
                     .ends = {}};
     solid.carries_ridge = solid.host.kind == BodyPartKind::k_chest;
+    solid.carries_bust = solid.carries_ridge && gender == Gender::k_female;
+    if (solid.carries_bust) {
+        solid.breast = bustForm(suit);
+        solid.bust_blend_mm = bustBlendMm(suit);
+    }
     solid.ends = endPlanes(solid.host);
     for (CoreMuscle const& muscle : k_core_muscles) {
-        if (muscle.kind == solid.host.kind) {
-            solid.muscles.push_back(placed(suit, part_index, muscle));
-        }
+        if (muscle.kind != solid.host.kind) continue;
+        if (gender == Gender::k_female && !femaleKeeps(muscle)) continue;
+        solid.muscles.push_back(placed(suit, gender, part_index, muscle));
     }
     return solid;
 }
@@ -208,6 +235,10 @@ double musclesOutsideMm(SkinSolid const& solid, Point const& p) {
     if (solid.carries_ridge) {
         plain = smoothMin(plain, spineRidgeDrawnOutsideMm(solid.suit, p[0], p[1], p[2]),
                           k_core_muscle_union_mm);
+    }
+    if (solid.carries_bust) {
+        plain =
+            smoothMin(plain, eggFormOutsideMm(solid.breast, p[0], p[1], p[2]), solid.bust_blend_mm);
     }
     if (solid.muscles.empty()) return plain;
     double muscle = ellipsoidOutsideMm(solid.muscles.front(), p);
@@ -231,6 +262,10 @@ double skinOutsideMm(SkinSolid const& solid, Point const& p) {
                          k_neck_fillet_blend_mm);
     }
     if (solid.host.kind != BodyPartKind::k_pelvis) return skin;
+    if (solid.gender == Gender::k_female) {
+        return smoothMin(skin, femaleSeatJoinOutsideMm(solid.suit, p[0], p[1], p[2]),
+                         k_female_seat_blend_mm);
+    }
     return smoothMin(skin, seatFormOutsideMm(solid.suit, p[0], p[1], p[2]), k_seat_blend_mm);
 }
 
@@ -276,15 +311,20 @@ std::array<Point, 2> boundsOf(BodyPart const& part) {
 std::pair<std::array<double, 3>, std::array<double, 3>> coreMuscleApex(suit::SuitType suit,
                                                                        std::size_t part_index,
                                                                        CoreMuscle const& muscle) {
-    PlacedMuscle const place = placed(suit, part_index, muscle);
+    PlacedMuscle const place = placed(suit, Gender::k_male, part_index, muscle);
     return {place.apex, place.dir};
+}
+
+double coreSkinOutsideMm(suit::SuitType suit, Gender gender, std::size_t part_index, double right,
+                         double forward, double up) {
+    std::size_t const source = skinPartIndex(suit, part_index);
+    return skinOutsideMm(skinSolid(suit, gender, source),
+                         {source == part_index ? right : -right, forward, up});
 }
 
 double coreSkinOutsideMm(suit::SuitType suit, std::size_t part_index, double right, double forward,
                          double up) {
-    std::size_t const source = skinPartIndex(suit, part_index);
-    return skinOutsideMm(skinSolid(suit, source),
-                         {source == part_index ? right : -right, forward, up});
+    return coreSkinOutsideMm(suit, Gender::k_male, part_index, right, forward, up);
 }
 
 float coreMuscleReachMm(suit::SuitType suit, BodyPartKind kind) {
@@ -294,7 +334,7 @@ float coreMuscleReachMm(suit::SuitType suit, BodyPartKind kind) {
         if (muscle.kind != kind) continue;
         any = true;
         std::size_t const index = centreOrRightIndex(suit, kind);
-        PlacedMuscle const place = placed(suit, index, muscle);
+        PlacedMuscle const place = placed(suit, Gender::k_male, index, muscle);
         BodyPart const host = anatomyHost(suit, index);
         auto const off_host = [&](Point const& p) {
             return bodyPartOutsideMm(host, p[0], p[1], p[2]);
@@ -343,18 +383,23 @@ float coreMuscleReachMm(suit::SuitType suit, BodyPartKind kind) {
     return static_cast<float>(std::max(skin_reach, fillet_reach));
 }
 
-double coreSkinCellMm(suit::SuitType suit, std::size_t part_index) {
-    return std::min(undersuitCellMm(suit, part_index), k_core_skin_cell_max_mm);
+double coreSkinCellMm(suit::SuitType suit, Gender gender, std::size_t part_index) {
+    return std::min(undersuitCellMm(suit, gender, part_index), k_core_skin_cell_max_mm);
 }
 
-EntityMeshData buildCoreSkinPartMesh(suit::SuitType suit, std::size_t part_index) {
-    BodyPart const& drawn = suitBody(suit)[part_index];
+double coreSkinCellMm(suit::SuitType suit, std::size_t part_index) {
+    return coreSkinCellMm(suit, Gender::k_male, part_index);
+}
+
+EntityMeshData buildCoreSkinPartMesh(suit::SuitType suit, Gender gender, std::size_t part_index) {
+    BodyPart const& drawn = genderBody(suit, gender)[part_index];
     Point const joint =
         pointOf(suitSkeleton(suit).joint[toUnderlying(bodyPartBones(drawn.kind, drawn.side).bone)]);
-    double const cell = coreSkinCellMm(suit, part_index);
+    double const cell = coreSkinCellMm(suit, gender, part_index);
     std::size_t const source = skinPartIndex(suit, part_index);
     double const sign = source == part_index ? 1.0 : -1.0;
-    SkinSolid const solid = skinSolid(suit, source);
+    SkinSolid const solid = skinSolid(suit, gender, source);
+    bool const female = gender == Gender::k_female;
     std::array<Point, 2> bounds = boundsOf(drawn);
     for (PlacedMuscle const& muscle : solid.muscles) {
         for (std::size_t axis = 0; axis < 3; ++axis) {
@@ -370,10 +415,17 @@ EntityMeshData buildCoreSkinPartMesh(suit::SuitType suit, std::size_t part_index
         }
     }
     if (solid.host.kind == BodyPartKind::k_pelvis) {
-        SeatBounds const seat = seatFormBounds(suit);
+        SeatBounds const seat = female ? femaleSeatJoinBounds(suit) : seatFormBounds(suit);
         for (std::size_t axis = 0; axis < 3; ++axis) {
             bounds[0][axis] = std::min(bounds[0][axis], seat.low[axis]);
             bounds[1][axis] = std::max(bounds[1][axis], seat.high[axis]);
+        }
+    }
+    if (solid.carries_bust) {
+        SeatBounds const bust = bustBounds(suit);
+        for (std::size_t axis = 0; axis < 3; ++axis) {
+            bounds[0][axis] = std::min(bounds[0][axis], bust.low[axis]);
+            bounds[1][axis] = std::max(bounds[1][axis], bust.high[axis]);
         }
     }
     if (solid.host.kind == BodyPartKind::k_yoke) {
@@ -406,6 +458,10 @@ EntityMeshData buildCoreSkinPartMesh(suit::SuitType suit, std::size_t part_index
             solid, {sign * (local[0] + joint[0]), local[2] + joint[1], local[1] + joint[2]});
     };
     return buildSurfaceNets(outside, grid, MeshTone::k_undersuit);
+}
+
+EntityMeshData buildCoreSkinPartMesh(suit::SuitType suit, std::size_t part_index) {
+    return buildCoreSkinPartMesh(suit, Gender::k_male, part_index);
 }
 
 }  // namespace unbound::render3d

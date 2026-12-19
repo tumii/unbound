@@ -10,3 +10,4 @@ States the viewer still cannot reach; done when each is photographed or accepted
 - [ ] (c) An open loadout combo cannot be scripted, so a combo's list cannot be photographed.
 - [ ] (d) `--camera first` ignores `--camera-agent` and always shows the ego, and `--spawn air` drops from only 10 m, so a first-person view at speed (the speed lance's lit rings from the wielder's eye) cannot be photographed.
 - [ ] (e) A teamless ffa score row and a team-0 flag: `--match --match-mode ffa` passes no score rows or flags, so the solo score element only ever reads "0" with an empty flag column.
+- [ ] No key for "no arm item" or "rest pose": the bots' sword rest pose hides the waist on light and heavy suits.

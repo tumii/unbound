@@ -70,6 +70,11 @@ struct GameConfig {
     std::string voice_pack_deep = "standin_deep";
     std::string voice_pack_core = "standin_core";
     std::string voice_pack_merc = "standin_merc";
+    // The female voice banks' pack directories, chosen like the male ones above; lines a pack
+    // lacks play from standin_<faction>_female. Restart to apply.
+    std::string voice_pack_deep_female = "standin_deep_female";
+    std::string voice_pack_core_female = "standin_core_female";
+    std::string voice_pack_merc_female = "standin_merc_female";
     // Render backend: "2d" (the SDL_Renderer slice view) or "3d" (the SDL_GPU
     // path). Default "2d" pending an explicit switch-over.
     // Any other value warns and keeps the default.
@@ -194,6 +199,10 @@ struct GameConfig {
     int effect_color_r = 51;
     int effect_color_g = 204;
     int effect_color_b = 255;
+    // Join metadata like player_color ("player_gender = male|female"), announced through the
+    // roster: the body and voice other players see and hear for this player (no gameplay
+    // effect). Any other value is rejected at parse time (the EnumField path). Applies live.
+    std::string player_gender = "male";
     // A stable per-player id, announced alongside name/color as join metadata
     // (unbound/state/agent_identity.hpp AgentIdentity::uid) so the server's stats accumulator
     // survives a reconnect (a fresh connection otherwise gets a fresh agent

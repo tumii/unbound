@@ -18,6 +18,7 @@
 #include "src/unbound/config/player_set.hpp"
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/ui_scale.hpp"
+#include "unbound/common/gender.hpp"
 
 namespace unbound {
 
@@ -89,7 +90,7 @@ bool firstStartNeeded(std::string const& dir) {
 
 std::optional<std::string> createPlayerSet(std::string const& dir, std::string const& name,
                                            std::array<int, 3> suit_rgb,
-                                           std::array<int, 3> effect_rgb) {
+                                           std::array<int, 3> effect_rgb, Gender gender) {
     std::string const trimmed = trimWhitespace(name);
     if (trimmed.empty()) return std::nullopt;
     if (!std::ranges::all_of(suit_rgb, isChannel) || !std::ranges::all_of(effect_rgb, isChannel)) {
@@ -103,6 +104,7 @@ std::optional<std::string> createPlayerSet(std::string const& dir, std::string c
     config.effect_color_r = effect_rgb[0];
     config.effect_color_g = effect_rgb[1];
     config.effect_color_b = effect_rgb[2];
+    config.player_gender = std::string(genderName(gender));
     config.player_uid = generatePlayerUid();
     std::string const slug = uniqueConfigName(dir, configNameFromPlayerName(trimmed));
     bool const slug_taken = std::ranges::any_of(allConfigSections(), [&](ConfigSection domain) {

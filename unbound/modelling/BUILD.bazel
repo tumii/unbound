@@ -404,9 +404,11 @@ cc_test(
     deps = [
         ":anatomy",
         ":body_solid",
+        ":female_body",
         ":frame_offset",
         ":suit",
         "//unbound/common:enum",
+        "//unbound/common:gender",
         "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -420,8 +422,10 @@ cc_library(
     hdrs = ["suit/anatomy.hpp"],
     deps = [
         ":body_solid",
+        ":female_body",
         ":suit",
         "//unbound/common:fundamental_types",
+        "//unbound/common:gender",
         "//unbound/common:suit",
         "//unbound/common:units",
     ],
@@ -452,6 +456,69 @@ cc_test(
         "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The female body proportions and part tables per suit (presentation only).
+cc_library(
+    name = "female_body",
+    hdrs = ["suit/female_body.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":suit",
+        "//unbound/common:enum",
+        "//unbound/common:fundamental_types",
+        "//unbound/common:gender",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+    ],
+)
+
+# The female breast form (presentation only): render draws it, the held-arm model clears it.
+cc_library(
+    name = "female_bust",
+    srcs = ["suit/female_bust.cpp"],
+    hdrs = ["suit/female_bust.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":female_body",
+        ":suit",
+        "//unbound/common:gender",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+    ],
+)
+
+# The bust size, the breast form and its outside measure against the Doxygen.
+cc_test(
+    name = "female_bust_test",
+    srcs = ["suit/female_bust_test.cc"],
+    deps = [
+        ":female_body",
+        ":female_bust",
+        "//unbound/common:gender",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The female rule, the gendered rows and part tables, and the smoke on bodyPartOutsideMm.
+cc_test(
+    name = "female_body_test",
+    srcs = ["suit/female_body_test.cc"],
+    deps = [
+        ":body_solid",
+        ":female_body",
+        ":frame_offset",
+        ":suit",
+        "//unbound/common:fundamental_types",
+        "//unbound/common:gender",
+        "//unbound/common:suit",
+        "//unbound/common:units",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

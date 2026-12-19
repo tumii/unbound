@@ -13,12 +13,14 @@
 #include <vector>
 
 #include "unbound/common/enum.hpp"
+#include "unbound/common/gender.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/armor.hpp"
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/body_solid.hpp"
+#include "unbound/modelling/suit/female_body.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 
 // Test contract for anatomy.hpp: the host rule, the undersuit's containment and the helmet shell,
@@ -200,6 +202,128 @@ TEST(UndersuitOutsideMmTest, IsTheHostAndFitsTheDrawnPart) {
                 if (u < 0.0 && outsideOf(drawn[i], q) > 0.0) ++outside_drawn;
                 if (std::fabs(u - outsideOf(host, q)) > 1e-9) ++not_host;
             });
+            EXPECT_EQ(outside_drawn, 0);
+            EXPECT_EQ(not_host, 0);
+        }
+    }
+}
+
+// --- anatomyHost, undersuitOutsideMm for a gender ---
+
+TEST(GenderAnatomyHostTest, TheMaleHostIsTheGenderlessHost) {
+    for (suit::SuitType const suit : k_suit_types) {
+        for (std::size_t i = 0; i < k_body_part_max; ++i) {
+            EXPECT_EQ(anatomyHost(suit, Gender::k_male, i), anatomyHost(suit, i))
+                << suit::name(suit) << " " << i;
+        }
+    }
+}
+
+TEST(GenderAnatomyHostTest, TheMaleUndersuitIsTheGenderlessUndersuit) {
+    for (suit::SuitType const suit : k_suit_types) {
+        std::span<BodyPart const> const core = suitCoreBody(suit);
+        for (std::size_t i = 0; i < k_body_part_max; ++i) {
+            if (!hasAnatomy(core[i].kind)) continue;
+            int differ = 0;
+            forLattice(boundsOf(core[i]), 10.0, 10.0, [&](P3 const& q) {
+                if (undersuitOutsideMm(suit, Gender::k_male, i, q[0], q[1], q[2]) !=
+                    undersuitOutsideMm(suit, i, q[0], q[1], q[2])) {
+                    ++differ;
+                }
+            });
+            EXPECT_EQ(differ, 0) << suit::name(suit) << " " << i;
+        }
+    }
+}
+
+TEST(GenderAnatomyHostTest, TheFemaleHostIsTheFemaleCorePartForEveryKindButNeckAndPelvis) {
+    for (suit::SuitType const suit : k_suit_types) {
+        std::span<BodyPart const> const core = genderCoreBody(suit, Gender::k_female);
+        for (std::size_t i = 0; i < k_body_part_max; ++i) {
+            if (core[i].kind == BodyPartKind::k_neck || core[i].kind == BodyPartKind::k_pelvis) {
+                continue;
+            }
+            EXPECT_EQ(anatomyHost(suit, Gender::k_female, i), core[i])
+                << suit::name(suit) << " " << i;
+        }
+    }
+}
+
+TEST(GenderAnatomyHostTest, TheFemaleNeckEndIsClampedByTheHelmetRule) {
+    for (suit::SuitType const suit : k_suit_types) {
+        BodyProportions const& p = genderProportions(suit, Gender::k_female);
+        std::span<BodyPart const> const core = genderCoreBody(suit, Gender::k_female);
+        int necks = 0;
+        for (std::size_t i = 0; i < k_body_part_max; ++i) {
+            if (core[i].kind != BodyPartKind::k_neck) continue;
+            ++necks;
+            BodyPart expected = core[i];
+            expected.end_radius =
+                std::min(core[i].end_radius,
+                         p.helmet_half.right * k_neck_end_numerator / k_neck_end_denominator);
+            BodyPart const host = anatomyHost(suit, Gender::k_female, i);
+            EXPECT_EQ(host, expected) << suit::name(suit);
+            EXPECT_LT(host.end_radius, p.helmet_half.right) << suit::name(suit);
+        }
+        EXPECT_EQ(necks, 1);
+    }
+}
+
+TEST(GenderAnatomyHostTest, TheFemalePelvisBottomIsAtMostTheHipHalfWidth) {
+    for (suit::SuitType const suit : k_suit_types) {
+        BodyProportions const& p = genderProportions(suit, Gender::k_female);
+        std::span<BodyPart const> const core = genderCoreBody(suit, Gender::k_female);
+        int pelvises = 0;
+        for (std::size_t i = 0; i < k_body_part_max; ++i) {
+            if (core[i].kind != BodyPartKind::k_pelvis) continue;
+            ++pelvises;
+            MilliMeterI32 const bottom = core[i].taper_bottom_half_right > 0 * mm
+                                             ? core[i].taper_bottom_half_right
+                                             : core[i].half_extents.right;
+            BodyPart expected = core[i];
+            expected.taper_bottom_half_right = std::min(bottom, p.hip_half_width);
+            EXPECT_EQ(anatomyHost(suit, Gender::k_female, i), expected) << suit::name(suit);
+        }
+        EXPECT_EQ(pelvises, 1);
+    }
+}
+
+TEST(GenderAnatomyHostTest, EveryFemaleHostIsContainedInItsFemaleCorePart) {
+    for (suit::SuitType const suit : k_suit_types) {
+        std::span<BodyPart const> const core = genderCoreBody(suit, Gender::k_female);
+        for (std::size_t i = 0; i < k_body_part_max; ++i) {
+            if (!hasAnatomy(core[i].kind)) continue;
+            BodyPart const host = anatomyHost(suit, Gender::k_female, i);
+            int bad = 0;
+            forLattice(boundsOf(core[i]), 10.0, 5.0, [&](P3 const& q) {
+                if (outsideOf(host, q) <= 0.0 && outsideOf(core[i], q) > 1e-9) ++bad;
+            });
+            EXPECT_EQ(bad, 0) << suit::name(suit) << " part " << i;
+        }
+    }
+}
+
+// On a 5 mm lattice over each female drawn part grown by 10 mm: the female undersuit is its host
+// and lies in the female drawn part.
+TEST(GenderUndersuitOutsideMmTest, TheFemaleUndersuitIsTheHostAndFitsTheFemaleDrawnPart) {
+    for (suit::SuitType const suit : k_suit_types) {
+        SCOPED_TRACE(suit::name(suit));
+        std::span<BodyPart const> const core = genderCoreBody(suit, Gender::k_female);
+        std::span<BodyPart const> const drawn = genderBody(suit, Gender::k_female);
+        for (std::size_t i = 0; i < k_body_part_max; ++i) {
+            if (!hasAnatomy(core[i].kind)) continue;
+            SCOPED_TRACE(i);
+            BodyPart const host = anatomyHost(suit, Gender::k_female, i);
+            int outside_drawn = 0;
+            int not_host = 0;
+            int inside = 0;
+            forLattice(boundsOf(drawn[i]), 10.0, 5.0, [&](P3 const& q) {
+                double const u = undersuitOutsideMm(suit, Gender::k_female, i, q[0], q[1], q[2]);
+                if (u < 0.0) ++inside;
+                if (u < 0.0 && outsideOf(drawn[i], q) > 0.0) ++outside_drawn;
+                if (std::fabs(u - outsideOf(host, q)) > 1e-9) ++not_host;
+            });
+            EXPECT_GT(inside, 0);
             EXPECT_EQ(outside_drawn, 0);
             EXPECT_EQ(not_host, 0);
         }

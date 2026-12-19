@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 
 #include "src/unbound/animation/arm_chain.hpp"
 #include "src/unbound/animation/arm_ready_pose.hpp"
@@ -217,6 +218,13 @@ Vec3<double> defaultElbowHint(BoneFrame const& chest, BodySide side) {
 Vec3<double> keyElbowHint(BoneFrame const& chest) { return chest.forward * -1.0; }
 
 Vec3<double> liftElbowHint(BoneFrame const& chest) { return chest.right; }
+
+Vec3<double> supportElbowHint(BoneFrame const& chest) {
+    double const d = k_support_elbow_down_deg * std::numbers::pi / 180.0;
+    double const f = k_support_elbow_forward_deg * std::numbers::pi / 180.0;
+    return chest.right * (-std::cos(d) * std::cos(f)) - chest.up * std::sin(d) +
+           chest.forward * (std::cos(d) * std::sin(f));
+}
 
 Vec3<double> blendedHint(Vec3<double> const& from, Vec3<double> const& to, double s) {
     double const c = std::clamp(s, 0.0, 1.0);

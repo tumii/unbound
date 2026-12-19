@@ -11,6 +11,7 @@
 #include "src/unbound/world/color_palette.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
 #include "unbound/common/color.hpp"
+#include "unbound/common/gender.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
@@ -84,10 +85,14 @@ struct FrameSceneInput {
     /// The ego's configured effect colour (`effect_color`), resolved into `FrameScene::ego_colors`.
     Color ego_effect{0, 255, 255, 255};
     std::string ego_name;
+    /// The body the ego is drawn with (`FrameScene::ego_gender`); the caller resolves it from the
+    ///   local `player_gender`.
+    Gender ego_gender = Gender::k_male;
 
     /// Every other agent to draw; each is resolved against `roster` by `agent_id` into a
-    /// `RenderAgent` (a matching tag's name and configured colours, or no configured colours +
-    /// `botDisplayName(suit_type)` (unbound/game/bot_name.hpp) when `roster` has no entry for it).
+    /// `RenderAgent` (a matching tag's name, configured colours and gender, or no configured
+    /// colours + `botDisplayName(suit_type)` (unbound/game/bot_name.hpp) + `botGender(agent_id)`
+    /// when `roster` has no entry for it).
     /// `roster` may be empty (a scene with no other players).
     std::vector<PlayerState> bots;
     std::vector<AgentIdentity> roster;
@@ -163,7 +168,9 @@ struct FrameSceneInput {
 ///   local player resolves on the team the server has it on; each `RenderAgent::colors` is
 ///   `paletteAgent(palette, {id, team, tag body_color, tag effect_color})` for an agent with a
 ///   roster tag (alpha forced to 255) and `paletteAgent(palette, {id, team, nullopt, nullopt})` for
-///   one without (a bot). Pure.
+///   one without (a bot). Genders: `ego_gender` is `input.ego_gender`; each `RenderAgent::gender`
+///   is `agentGender(input.roster, agent_id)` (its roster tag's gender, `botGender` without one);
+///   the gender changes no name or colour. Pure.
 /// \pre `0 <= input.pose_frac <= 1`.
 /// \todo ISSUE 26-09-28-07 Close mesh-mode test gaps and code nits
 [[nodiscard]] FrameScene buildFrameScene(FrameSceneInput const& input, ColorPalette const& palette);

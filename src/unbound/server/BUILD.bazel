@@ -682,6 +682,7 @@ cc_test(
     srcs = ["game_host_test.cc"],
     deps = [
         "//unbound/common:game_version",
+        "//unbound/common:gender",
         ":game_host",
         "//unbound/test_support:quantity_matchers",
         ":game_server",

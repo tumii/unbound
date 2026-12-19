@@ -28,6 +28,7 @@
 #include "src/unbound/ui/spawn_screen_exit.hpp"
 #include "src/unbound/ui/spectate.hpp"
 #include "src/unbound/ui/spectator_rows.hpp"
+#include "unbound/common/gender.hpp"
 #include "unbound/common/interp.hpp"
 #include "unbound/common/playback_speed.hpp"
 #include "unbound/common/units.hpp"
@@ -423,6 +424,7 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
         Color{static_cast<U8>(config.effect_color_r), static_cast<U8>(config.effect_color_g),
               static_cast<U8>(config.effect_color_b), 255};
     scene.ego_name = config.player_name;
+    scene.ego_gender = genderFromName(config.player_gender).value_or(Gender::k_male);
     scene.bots = bots;
     scene.roster = roster;
     scene.knowledge = in.knowledge;
@@ -435,6 +437,7 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
         tag.name = config.player_name;
         tag.body_color = scene.ego_player;
         tag.effect_color = scene.ego_effect;
+        tag.gender = scene.ego_gender;
         scene.roster.insert(scene.roster.begin(), tag);
     }
     scene.projectiles = *view.projectiles;

@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "unbound/common/fundamental_types.hpp"
+#include "unbound/common/gender.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/modelling/suit/body.hpp"
 
@@ -50,6 +51,22 @@ inline constexpr I32 k_neck_end_denominator = 10;
 /// \pre `suit` valid; `hasAnatomy(suitCoreBody(suit)[part_index].kind)`.
 [[nodiscard]] double undersuitOutsideMm(suit::SuitType suit, std::size_t part_index, double right,
                                         double forward, double up);
+
+/// \brief As `anatomyHost(suit, part_index)` on the body of `gender`: the part of
+///   `genderCoreBody(suit, gender)` at `part_index`, `k_neck` with `end_radius = min(end_radius,
+///   helmet_half.right * k_neck_end_numerator / k_neck_end_denominator)` and `k_pelvis` with
+///   `taper_bottom_half_right = min(bottom, hip_half_width)`, both on `genderProportions(suit,
+///   gender)`. `anatomyHost(suit, Gender::k_male, i) == anatomyHost(suit, i)`. Never larger than
+///   the gender's core part. Pure.
+/// \pre `suit` valid; `gender` declared; `part_index < k_body_part_max`.
+[[nodiscard]] BodyPart anatomyHost(suit::SuitType suit, Gender gender, std::size_t part_index);
+
+/// \brief `bodyPartOutsideMm(anatomyHost(suit, gender, part_index), right, forward, up)`. Negative
+///   inside. Every point with a negative value lies inside or on `genderBody(suit,
+///   gender)[part_index]`. `Gender::k_male` equals `undersuitOutsideMm(suit, part_index, ·)`. Pure.
+/// \pre as `anatomyHost(suit, gender, part_index)`; `hasAnatomy` of the part's kind.
+[[nodiscard]] double undersuitOutsideMm(suit::SuitType suit, Gender gender, std::size_t part_index,
+                                        double right, double forward, double up);
 
 /// \brief How far body-frame point `(right, forward, up)` (mm) lies outside the mesh-mode helmet
 ///   shell of `suit`: `smin(E, J, k_h)` (the smooth minimum `min(f, g) - max(k - |f - g|, 0)^2 /

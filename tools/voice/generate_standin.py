@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-"""Generates one faction's stand-in voice pack (sounds/voice/standin_<faction>/) with Kokoro-82M.
+"""Generates one faction's stand-in voice pack (sounds/voice/standin_<faction>[_female]/) with Kokoro-82M.
 
 Usage: generate_standin.py --model kokoro-v1.0.onnx --voices voices-v1.0.bin --out DIR
-       --faction {deep,core,merc}
+       --faction {deep,core,merc} [--gender {male,female}]
+
+--gender picks the voice table: FACTIONS for male (the default), FEMALE_FACTIONS for female.
 
 Needs `pip install kokoro-onnx` and the two model files of the kokoro-onnx release
 model-files-v1.0. Writes one PCM16 mono WAV at Kokoro's rate per entry of LINES, named
@@ -30,6 +32,32 @@ FACTIONS = {
     "core": ("bm_george", "en-gb"),
     "merc": ("am_santa", "en-us"),
 }
+
+# The female counterpart of FACTIONS: faction name to (Kokoro voice, Kokoro lang).
+FEMALE_FACTIONS = {
+    "deep": ("af_heart", "en-us"),
+    "core": ("bf_emma", "en-gb"),
+    "merc": ("af_alloy", "en-us"),
+}
+GENDERS = ("male", "female")
+
+
+def voice_for(faction, gender):
+    """Returns (Kokoro voice, Kokoro lang) of `faction`'s stand-in for `gender`.
+
+    FACTIONS[faction] for "male", FEMALE_FACTIONS[faction] for "female". Raises KeyError for a
+    faction outside deep/core/merc or a gender outside GENDERS.
+    """
+    return {"male": FACTIONS, "female": FEMALE_FACTIONS}[gender][faction]
+
+
+def pack_name(faction, gender):
+    """Returns the pack directory name under sounds/voice/ for `faction` and `gender`.
+
+    "standin_<faction>" for "male", "standin_<faction>_female" for "female". Raises KeyError for
+    a gender outside GENDERS.
+    """
+    return {"male": "standin_" + faction, "female": "standin_" + faction + "_female"}[gender]
 
 # (file stem, spoken text). Stems are the VoiceLineId enumerator names without "k_"; a line
 # with arguments speaks its base phrase only.
@@ -132,17 +160,19 @@ def write_wav(path, values, rate):
 def main(argv):
     """Writes one PCM16 mono WAV at Kokoro's rate per LINES entry to DIR/<stem>.wav.
 
-    Takes --model, --voices, --out DIR and --faction {deep,core,merc} (required); prints one line
-    per clip and returns 0. An unknown or missing --faction is an argparse error (exit 2) raised
-    before kokoro_onnx is imported.
+    Takes --model, --voices, --out DIR, --faction {deep,core,merc} (required) and --gender
+    {male,female} (default male); speaks with voice_for(faction, gender), so female uses
+    FEMALE_FACTIONS; prints one line per clip and returns 0. An unknown or missing --faction or an
+    unknown --gender is an argparse error (exit 2) raised before kokoro_onnx is imported.
     """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--model", required=True)
     parser.add_argument("--voices", required=True)
     parser.add_argument("--out", required=True)
     parser.add_argument("--faction", required=True, choices=sorted(FACTIONS))
+    parser.add_argument("--gender", choices=GENDERS, default="male")
     args = parser.parse_args(argv)
-    voice, lang = FACTIONS[args.faction]
+    voice, lang = voice_for(args.faction, args.gender)
     from kokoro_onnx import Kokoro
 
     kokoro = Kokoro(args.model, args.voices)

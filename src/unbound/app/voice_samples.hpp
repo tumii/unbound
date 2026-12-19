@@ -14,11 +14,13 @@
 
 namespace unbound::app {
 
-/// \brief The generated stand-in pack of each voice bank, in bank order (render::factionIndex):
-///   "standin_merc", "standin_core", "standin_deep". Each is shipped under sounds/voice/ and is
-///   both its faction's default and its fallback.
+/// \brief The generated stand-in pack of each voice bank, in bank order (`voiceBank`):
+///   "standin_merc", "standin_core", "standin_deep", "standin_merc_female",
+///   "standin_core_female", "standin_deep_female". Each is shipped under sounds/voice/ and is
+///   both its bank's default and its fallback.
 inline constexpr std::array<std::string_view, k_voice_bank_count> k_standin_voice_packs = {
-    "standin_merc", "standin_core", "standin_deep"};
+    "standin_merc",        "standin_core",        "standin_deep",
+    "standin_merc_female", "standin_core_female", "standin_deep_female"};
 
 /// \brief Every voice line's sample: `pack_dir` / voiceLineDescription(line).sample_file read
 ///   whole and decodeWav'd. A missing or undecodable file leaves that entry empty and prints one
@@ -66,13 +68,14 @@ struct VoicePackLoad {
 [[nodiscard]] VoicePackLoad loadVoicePack(std::vector<std::string> const& roots,
                                           std::string_view requested, std::string_view fallback);
 
-/// \brief The three voice_pack_* keys of `config` in bank order (render::factionIndex):
-///   {voice_pack_merc, voice_pack_core, voice_pack_deep}. Pure.
+/// \brief The pack each voice bank requests, in bank order: voice_pack_merc, voice_pack_core,
+///   voice_pack_deep, voice_pack_merc_female, voice_pack_core_female,
+///   voice_pack_deep_female of `config`. Pure.
 [[nodiscard]] std::array<std::string, k_voice_bank_count> voicePacksOf(GameConfig const& config);
 
 /// \brief Every voice bank: bank b is loadVoicePack(roots, requested[b],
 ///   k_standin_voice_packs[b]).bank, loaded in bank order (so the console lines come MERC, CORE,
-///   DEEP). Reads files only; prints what loadVoicePack prints.
+///   DEEP, then the female MERC, CORE, DEEP). Reads files only; prints what loadVoicePack prints.
 [[nodiscard]] VoiceBanks loadVoiceBanks(
     std::vector<std::string> const& roots,
     std::array<std::string, k_voice_bank_count> const& requested);

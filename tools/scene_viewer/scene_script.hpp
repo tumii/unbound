@@ -17,6 +17,7 @@
 #include "src/unbound/render/suit_model.hpp"
 #include "src/unbound/render/view_state.hpp"
 #include "src/unbound/ui/voice_menu.hpp"
+#include "unbound/common/gender.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/game/game_mode.hpp"
@@ -308,6 +309,12 @@ struct SceneAgentSpec {
     ///   `--agent flag=<0..4>`, and for agents[0] by `--ego-flag <0..4>` (else `"invalid
     ///   --ego-flag '<v>'"`; the last occurrence wins).
     int flag_team = 0;
+    /// `gender=<male|female>` (`genderFromName`; else `"--agent: unknown gender '<v>'"`), and for
+    ///   `agents[0]` `--gender <male|female>` (else `"unknown --gender '<v>'"`; the last occurrence
+    ///   wins): the body the agent is drawn with. Default `k_male` for every agent whatever its id
+    ///   (the scene viewer sets `RenderAgent::gender` and `FrameScene::ego_gender` from it after
+    ///   `buildFrameScene`, never through the roster's `botGender`).
+    Gender gender = Gender::k_male;
     /// `body=<hex>` (parseHexColor; else `"invalid --agent body '<v>'"`): the agent's body colour.
     ///   Unset = the bot default tint for that role. For `agents[0]` (the ego) it is always set,
     ///   from `SceneScript::body_color`.
@@ -792,7 +799,8 @@ struct SceneScript {
 ///   `agents[0].shield_pct`, and
 ///   `--ego-flag <team>` (an integer in 0..4, else `"invalid --ego-flag '<v>'"`), copied into
 ///   `agents[0].flag_team` with the same meaning as `--agent flag=` (each of the four: the
-///   last occurrence wins), the `aim_point` action (see
+///   last occurrence wins), the ego's `--gender <male|female>` (else `"unknown --gender '<v>'"`;
+///   the last occurrence wins), copied into `agents[0].gender`, the `aim_point` action (see
 ///   `aimPointForTick`), `--trace <path>|-`, `--until <ms>`, `--fov <deg>` (0 < deg < 180),
 ///   `--agent-frac <f>` (0 <= f <= 1, see `SceneScript::agent_frac`),
 ///   `--suit-model body|capsule|mesh` (repeatable: a later occurrence replaces an earlier one, so

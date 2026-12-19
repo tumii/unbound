@@ -36,6 +36,7 @@ cc_library(
     deps = [
         "//unbound/common:file_kinds",
         "//unbound/common:game_version",
+        "//unbound/common:gender",
         ":first_start",
         ":model_shot_spec",
         ":route_view",
@@ -295,6 +296,7 @@ cc_library(
     hdrs = ["first_start.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/common:gender",
         "//src/unbound/config",
         "//src/unbound/config:player_set",
         "//src/unbound/config:window_mode",
@@ -314,6 +316,7 @@ cc_test(
         "//src/unbound/render:ui_scale",
         "//src/unbound/render:hud_layout",
         "//src/unbound/render:hud_row_geometry",
+        "//unbound/common:gender",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -369,6 +372,7 @@ cc_test(
         "//unbound/common:color",
         "//unbound/common:file_kinds",
         "//unbound/common:game_version",
+        "//unbound/common:gender",
         "//unbound/common:projectile_palette",
         "//unbound/common:suit",
         "//unbound/common:units",

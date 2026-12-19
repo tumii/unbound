@@ -43,6 +43,7 @@
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/plan_shape.hpp"
 #include "unbound/common/game_version.hpp"
+#include "unbound/common/gender.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/types.hpp"
@@ -528,6 +529,42 @@ TEST(GameHostTest, BroadcastsRosterWithHostAndJoinerIdentity) {
         }
     }
     EXPECT_TRUE(roster_seen) << "no roster with both identities arrived";
+}
+
+// Gender end to end: the host's own identity and a joiner's announced one reach a peer's
+// assembled k_roster_batch roster, which agentGender reads; an id in neither entry is a bot.
+TEST(GameHostTest, RosterBatchCarriesTheHostAndJoinerGendersToAgentGender) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    GameHost host(
+        map, initial, &link.server(),
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+    host.setLocalIdentity(AgentIdentity{.name = "hosty", .gender = Gender::k_female});
+
+    std::uint64_t const my_id = handshake(host, link);
+    ASSERT_NE(my_id, k_unspawned_agent_id);
+    link.client().send(encodePlayerInfo(AgentIdentity{.name = "joiny", .gender = Gender::k_male}));
+
+    std::vector<AgentIdentity> roster;
+    for (int t = 0; t < static_cast<int>(k_roster_rebroadcast_ticks) && roster.size() != 2; ++t) {
+        link.advance();
+        host.poll();
+        host.tick();
+        for (auto const& [from, dg] : link.client().receive()) {
+            if (messageType(dg) != MessageType::k_roster_batch) continue;
+            RowBatch<AgentIdentity> const batch = decodeRosterBatch(dg);
+            if (batch.count == 1 && batch.rows.size() == 2) roster = batch.rows;
+        }
+    }
+    ASSERT_EQ(roster.size(), 2U) << "no roster with both identities arrived";
+    EXPECT_EQ(agentGender(roster, k_ego_agent_id), Gender::k_female);
+    EXPECT_EQ(agentGender(roster, my_id), Gender::k_male);
+    std::uint64_t absent = std::max(k_ego_agent_id, my_id) + 1;
+    for (std::uint64_t const id : {absent, absent + 1}) {
+        EXPECT_EQ(agentGender(roster, id), botGender(id)) << id;
+    }
 }
 
 TEST(GameHostTest, SetLocalIdentityIgnoresAgentIdAndKeysTheEgo) {

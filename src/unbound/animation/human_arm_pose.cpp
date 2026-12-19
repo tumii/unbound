@@ -2,6 +2,8 @@
 
 #include "src/unbound/animation/human_arm_pose.hpp"
 
+#include "src/unbound/animation/arm_bust.hpp"
+
 namespace unbound {
 
 namespace {
@@ -142,9 +144,14 @@ HumanArmPoses solvedHoldArms(PlayerState const& state, SkeletonPose const& torso
     HumanArmPose const ready_right = readyArmPose(torso, BodySide::k_right);
     HumanArmPoses poses{.left = ready_left, .right = ready_right};
     if (targets.left_hold != HandHold::k_ready || targets.left_eased) {
-        Vec3<double> hint = targets.left_hold == HandHold::k_reload
-                                ? left_hint
-                                : targets.left_hint.value_or(-chest.right - chest.up);
+        Vec3<double> hint =
+            targets.left_hold == HandHold::k_reload
+                ? left_hint
+                : targets.left_hint.value_or(targets.left_hold == HandHold::k_steady ||
+                                                     targets.left_hold == HandHold::k_support ||
+                                                     targets.left_hold == HandHold::k_ready
+                                                 ? supportElbowHint(chest)
+                                                 : -chest.right - chest.up);
         if (targets.left_hold != HandHold::k_reload && targets.left_ready_share > 0.0) {
             Vec3<double> const usual = normalized(hint);
             hint = blendedHint(readyElbowHint(ready_left, usual), usual,
@@ -163,6 +170,8 @@ HumanArmPoses solvedHoldArms(PlayerState const& state, SkeletonPose const& torso
                                     targets.right_hold, chest.right);
         poses.right.open_share = targets.right_open_share;
     }
+    double const swivel = bustClearSwivelDeg(state.spawn.suit_type, poses.right, torso);
+    if (swivel != 0.0) poses.right = swivelledElbow(poses.right, swivel);
     return poses;
 }
 
@@ -534,7 +543,9 @@ HumanArmPoses humanArmPoses(PlayerState const& state, WeaponAim const& aim, Tick
         }
     }
     std::optional<ReloadMotion> const reload = reloadMotion(state, now);
-    Vec3<double> left_hint = -chest.right - chest.up;
+    Vec3<double> left_hint = left_hold == HandHold::k_steady || left_hold == HandHold::k_support
+                                 ? detail::supportElbowHint(chest)
+                                 : -chest.right - chest.up;
     double ready_elbow_share = 0.0;
     if (reload.has_value()) {
         WeaponBoxPose const reload_held = firingWeaponPose(state, reload_aim, current);

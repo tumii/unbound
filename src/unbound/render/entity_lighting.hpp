@@ -11,6 +11,7 @@
 // no SDL, no GPU.
 namespace unbound::render3d {
 
+// ISSUE 26-12-19-05 Female suit visual leftovers: DEEP lips gloss, heavy chest highlight
 /// \brief The soft cap's factor on a lit colour whose peak channel is `peak`:
 ///   `(1 + peak / white^2) / (1 + peak)`.
 /// \pre `peak >= 0`; `white > 0`.

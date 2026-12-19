@@ -23,7 +23,9 @@
 #include "src/unbound/sync/varint.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
+#include "unbound/common/enum.hpp"
 #include "unbound/common/game_version.hpp"
+#include "unbound/common/gender.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
@@ -871,6 +873,106 @@ TEST(MessagesTest, PlayerInfoDecodeRejectsOverlongName) {
     msg[k_length_at] = static_cast<std::byte>(k_max_player_name_bytes + 1);
     msg.insert(msg.begin() + static_cast<std::ptrdiff_t>(k_length_at + 1), std::byte{'n'});
     EXPECT_THROW(decodePlayerInfo(msg), std::runtime_error);
+}
+
+// --- gender byte in k_player_info / k_roster ---
+
+AgentIdentity genderedInfo(Gender gender, std::string name = "pilot") {
+    return AgentIdentity{.agent_id = 77,
+                         .name = std::move(name),
+                         .body_color = {11, 22, 33, 255},
+                         .effect_color = {44, 55, 66, 255},
+                         .uid = 0x0102030405060708ULL,
+                         .gender = gender};
+}
+
+TEST(MessagesTest, PlayerInfoRoundTripsEitherGenderWithTheOtherFieldsUnchanged) {
+    for (Gender const g : {Gender::k_male, Gender::k_female}) {
+        SCOPED_TRACE(genderName(g));
+        AgentIdentity const sent = genderedInfo(g);
+        AgentIdentity const got = decodePlayerInfo(encodePlayerInfo(sent));
+        EXPECT_EQ(got.gender, g);
+        EXPECT_EQ(got.agent_id, 0U);
+        EXPECT_EQ(got.name, sent.name);
+        EXPECT_EQ(got.body_color, sent.body_color);
+        EXPECT_EQ(got.effect_color, sent.effect_color);
+        EXPECT_EQ(got.uid, sent.uid);
+    }
+}
+
+TEST(MessagesTest, PlayerInfoEndsWithTheGenderByte) {
+    for (Gender const g : {Gender::k_male, Gender::k_female}) {
+        std::vector<std::byte> const msg = encodePlayerInfo(genderedInfo(g));
+        ASSERT_FALSE(msg.empty());
+        EXPECT_EQ(msg.back(), static_cast<std::byte>(toUnderlying(g))) << genderName(g);
+    }
+}
+
+TEST(MessagesTest, ADefaultIdentityDecodesAsMale) {
+    EXPECT_EQ(decodePlayerInfo(encodePlayerInfo(AgentIdentity{})).gender, Gender::k_male);
+}
+
+TEST(MessagesTest, PlayerInfoWithoutItsGenderByteIsRejected) {
+    std::vector<std::byte> msg = encodePlayerInfo(genderedInfo(Gender::k_female));
+    msg.pop_back();
+    EXPECT_THROW((void)decodePlayerInfo(msg), std::runtime_error);
+}
+
+TEST(MessagesTest, PlayerInfoWithAGenderByteOutOfRangeIsRejected) {
+    for (std::uint8_t const bad : {std::uint8_t{k_gender_count}, std::uint8_t{255}}) {
+        std::vector<std::byte> msg = encodePlayerInfo(genderedInfo(Gender::k_female));
+        msg.back() = static_cast<std::byte>(bad);
+        EXPECT_THROW((void)decodePlayerInfo(msg), std::runtime_error) << int{bad};
+    }
+}
+
+TEST(MessagesTest, AMaxLengthNamedFemalePlayerInfoRoundTrips) {
+    AgentIdentity const sent =
+        genderedInfo(Gender::k_female, std::string(k_max_player_name_bytes, 'w'));
+    AgentIdentity const got = decodePlayerInfo(encodePlayerInfo(sent));
+    EXPECT_EQ(got.name, sent.name);
+    EXPECT_EQ(got.gender, Gender::k_female);
+    EXPECT_EQ(got.uid, sent.uid);
+}
+
+std::vector<AgentIdentity> threeGenderedEntries() {
+    std::vector<AgentIdentity> entries{genderedInfo(Gender::k_female, "a"),
+                                       genderedInfo(Gender::k_male, "b"),
+                                       genderedInfo(Gender::k_female, "c")};
+    entries[0].agent_id = 12;
+    entries[1].agent_id = 3;
+    entries[2].agent_id = 40;
+    return entries;
+}
+
+TEST(MessagesTest, RosterKeepsOrderIdsAndGenders) {
+    std::vector<AgentIdentity> const sent = threeGenderedEntries();
+    std::vector<AgentIdentity> const got = decodeRoster(encodeRoster(sent));
+    ASSERT_EQ(got.size(), sent.size());
+    for (std::size_t i = 0; i < sent.size(); ++i) {
+        EXPECT_EQ(got[i].agent_id, sent[i].agent_id) << i;
+        EXPECT_EQ(got[i].name, sent[i].name) << i;
+        EXPECT_EQ(got[i].gender, sent[i].gender) << i;
+    }
+}
+
+TEST(MessagesTest, RosterWithAnOutOfRangeGenderInTheSecondEntryIsRejected) {
+    std::vector<AgentIdentity> const sent = threeGenderedEntries();
+    std::vector<std::byte> msg = encodeRoster(sent);
+    // The second entry's gender byte is its k_player_info body's last byte: the roster's prefix
+    // (type, count) plus the first two entries (u64 id + body without the type byte) ends there.
+    std::size_t const body0 = encodePlayerInfo(sent[0]).size() - 1;
+    std::size_t const body1 = encodePlayerInfo(sent[1]).size() - 1;
+    std::size_t const at = 1 + 1 + (8 + body0) + (8 + body1) - 1;
+    ASSERT_EQ(msg.at(at), static_cast<std::byte>(toUnderlying(Gender::k_male)));
+    msg.at(at) = static_cast<std::byte>(k_gender_count);
+    EXPECT_THROW((void)decodeRoster(msg), std::runtime_error);
+}
+
+TEST(MessagesTest, RosterCutBeforeTheLastEntrysGenderByteIsRejected) {
+    std::vector<std::byte> msg = encodeRoster(threeGenderedEntries());
+    msg.pop_back();
+    EXPECT_THROW((void)decodeRoster(msg), std::runtime_error);
 }
 
 // Every ScoreEntryData field round-trips with a distinct value (so a swapped field fails), a

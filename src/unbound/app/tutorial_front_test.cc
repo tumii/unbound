@@ -5,15 +5,21 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <filesystem>
+#include <optional>
 #include <string>
 #include <vector>
 
+#include "src/unbound/config/config_section.hpp"
 #include "src/unbound/config/game_config.hpp"
+#include "src/unbound/config/player_set.hpp"
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/tutorial/app_state.hpp"
 #include "src/unbound/tutorial/director.hpp"
+#include "src/unbound/tutorial/shell_state.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/common/gender.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/loadout.hpp"
 
@@ -122,6 +128,74 @@ TEST(TutorialFrontEndTest, ThirdPortAndEnabledPortsReachThePublishedAppState) {
     tutorial::TutorialAppState const state = publishedAfter(front, awaitingNameView(), facts);
     EXPECT_EQ(state.third_port, 3);
     EXPECT_EQ(state.third_ports_enabled, (std::array<bool, 3>{false, true, true}));
+}
+
+// -- withNameDialogAnswers ---------------------------------------------------------------------
+
+// A config whose player fields and some non-player fields differ from the schema defaults and
+// from the answers below.
+GameConfig distinctConfig() {
+    GameConfig config;
+    config.player_name = "someone";
+    config.player_uid = "0123456789abcdef";
+    config.player_gender = "female";
+    config.window_width = 1777;
+    config.map_path = "elsewhere";
+    config.tutorial_completed = true;
+    return config;
+}
+
+TEST(WithNameDialogAnswersTest, WritesTheNameColoursAndGenderAndLeavesEverythingElse) {
+    for (Gender const gender : {Gender::k_male, Gender::k_female}) {
+        GameConfig const fresh = distinctConfig();
+        tutorial::NameDialogResult const chosen{"Ada", {10, 20, 30}, {40, 50, 60}, gender};
+        GameConfig const out = withNameDialogAnswers(fresh, chosen);
+
+        EXPECT_EQ(out.player_name, "Ada");
+        EXPECT_EQ(out.player_color_r, 10);
+        EXPECT_EQ(out.player_color_g, 20);
+        EXPECT_EQ(out.player_color_b, 30);
+        EXPECT_EQ(out.effect_color_r, 40);
+        EXPECT_EQ(out.effect_color_g, 50);
+        EXPECT_EQ(out.effect_color_b, 60);
+        EXPECT_EQ(out.player_gender, genderName(gender));
+
+        EXPECT_EQ(out.player_uid, fresh.player_uid);
+        EXPECT_EQ(out.tutorial_completed, fresh.tutorial_completed);
+        EXPECT_EQ(out.window_width, fresh.window_width);
+        EXPECT_EQ(out.map_path, fresh.map_path);
+        // Every domain but the player's is untouched as a whole.
+        for (ConfigSection const domain : allConfigSections()) {
+            if (domain != ConfigSection::k_player) {
+                EXPECT_FALSE(domainDiffers(domain, out, fresh)) << configSectionName(domain);
+            }
+        }
+    }
+}
+
+TEST(WithNameDialogAnswersTest, AMalePickOverwritesAFemaleConfig) {
+    GameConfig fresh;
+    fresh.player_gender = std::string{genderName(Gender::k_female)};
+    tutorial::NameDialogResult const chosen{"Ada", {}, {}, Gender::k_male};
+    EXPECT_EQ(withNameDialogAnswers(fresh, chosen).player_gender, genderName(Gender::k_male));
+}
+
+// End to end through the entry points the app uses: the shell's install action, then the
+// fresh config set it is written into.
+TEST(GenderPickTutorialSmokeTest, AFemaleConfirmBecomesAFemaleFreshConfig) {
+    tutorial::TutorialShell shell;
+    tutorial::ShellEvents events;
+    events.name_confirmed =
+        tutorial::NameDialogResult{"Ada", {255, 0, 0}, {0, 255, 255}, Gender::k_female};
+    tutorial::TutorialShellActions const actions = shell.update(awaitingNameView(), events);
+    ASSERT_TRUE(actions.install_player_config.has_value());
+
+    std::string const dir = ::testing::TempDir() + "/gender_pick_tutorial_smoke";
+    std::filesystem::remove_all(dir);
+    GameConfig const out =
+        withNameDialogAnswers(freshPlayerConfig(dir), *actions.install_player_config);
+    EXPECT_EQ(genderFromName(out.player_gender), std::optional<Gender>{Gender::k_female});
+    EXPECT_EQ(out.player_name, "Ada");
 }
 
 }  // namespace

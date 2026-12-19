@@ -399,12 +399,18 @@ struct ModelRenderResult {
 //                                 in its order (hex upper-case); "active" is the player domain's
 //                                 readActiveSelection name, null when it is protected
 //   POST /setup/player           body lines "name=<text>", "suit=#RRGGBB", "effect=#RRGGBB"
-//                                 (any order, all three required; hex digits of either case; a
+//                                 and optionally "gender=male|female" (any order; name, suit
+//                                 and effect required; hex digits of either case; a
 //                                 trailing '\r' per line and empty lines are ignored; a line
-//                                 without '=' or with another key is malformed) ->
-//                                 createPlayerSet; 200 body "<slug>\n"; 400 "bad setup\n" on a
-//                                 missing/malformed line or a nullopt result (which includes a
-//                                 set that cannot be written and every candidate slug taken)
+//                                 without '=' or with another key is malformed; the gender
+//                                 value must equal genderName of a Gender exactly, no
+//                                 trimming or case folding; a repeated key keeps its last
+//                                 value) -> createPlayerSet with genderFromName(value), or
+//                                 k_male without a gender line; 200 body "<slug>\n"; 400
+//                                 "bad setup\n" on a missing/malformed line, a gender value
+//                                 genderFromName rejects, or a nullopt result (which
+//                                 includes a set that cannot be written and every candidate
+//                                 slug taken); nothing is written on a 400
 //   POST /setup/display          body lines "width=<int>", "height=<int>",
 //                                 "window_mode=windowed|borderless|fullscreen",
 //                                 "detail=low|medium|high", "ui_scale_percent=<int>" (same line
@@ -444,7 +450,9 @@ struct ModelRenderResult {
 //                                 setup-keys-advanced, setup-keys-manual, setup-keys-wizard (the
 //                                 last with the `disabled` attribute), setup-tutorial-start,
 //                                 setup-tutorial-skip, player-plate, player-menu, setup-ui-scale
-//                                 (a <select> in setup-step-display). On load it
+//                                 (a <select> in setup-step-display), setup-gender (a <select>
+//                                 in setup-step-player with options male and female, male
+//                                 selected). On load it
 //                                 asks GET /setup and opens the wizard overlay on step
 //                                 setup-step-player when "needed" is true.
 //   POST /start                  body "local" | "host" | "connect <addr>" | "serve" |

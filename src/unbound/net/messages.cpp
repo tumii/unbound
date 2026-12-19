@@ -17,6 +17,7 @@
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/sync/varint.hpp"
 #include "unbound/common/angle.hpp"
+#include "unbound/common/gender.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/player_role.hpp"
 #include "unbound/game/suit_cap.hpp"
@@ -445,11 +446,11 @@ std::vector<std::byte> decodeSnapshotPartDelta(std::vector<std::byte> const& dat
 
 namespace {
 
-// {r,g,b, effect_r,effect_g,effect_b, u8 name_len, name bytes, u64 uid} -- the
-// shared body of player-info and roster entries. Name capped on encode;
-// over-long lengths rejected on decode. uid is a fixed 8 bytes (any bit
-// pattern is wire-legal -- see AgentIdentity::uid), so only truncation can
-// make it malformed.
+// {r,g,b, effect_r,effect_g,effect_b, u8 name_len, name bytes, u64 uid,
+// u8 gender} -- the shared body of player-info and roster entries. Name capped
+// on encode; over-long lengths rejected on decode. uid is a fixed 8 bytes (any
+// bit pattern is wire-legal -- see AgentIdentity::uid), so only truncation can
+// make it malformed. A gender byte >= k_gender_count is rejected.
 void putPlayerInfo(std::vector<std::byte>& out, AgentIdentity const& info) {
     out.push_back(static_cast<std::byte>(info.body_color.r));
     out.push_back(static_cast<std::byte>(info.body_color.g));
@@ -465,6 +466,7 @@ void putPlayerInfo(std::vector<std::byte>& out, AgentIdentity const& info) {
     for (int i = 0; i < 8; ++i) {
         out.push_back(static_cast<std::byte>((info.uid >> (8 * i)) & 0xFFU));  // little-endian
     }
+    out.push_back(static_cast<std::byte>(toUnderlying(info.gender)));
 }
 
 AgentIdentity getPlayerInfo(std::vector<std::byte> const& bytes, std::size_t* pos) {
@@ -487,6 +489,9 @@ AgentIdentity getPlayerInfo(std::vector<std::byte> const& bytes, std::size_t* po
     for (int i = 0; i < 8; ++i) {
         info.uid |= static_cast<std::uint64_t>(u8()) << (8 * i);
     }
+    std::uint8_t const gender = u8();
+    if (gender >= k_gender_count) throw std::runtime_error("net message: bad gender byte");
+    info.gender = static_cast<Gender>(gender);
     return info;
 }
 

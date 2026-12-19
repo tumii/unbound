@@ -7,6 +7,7 @@
 #include <utility>
 #include <vector>
 
+#include "src/unbound/animation/arm_bust.hpp"
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/human_arm_pose.hpp"
 #include "src/unbound/animation/joint_limits.hpp"
@@ -152,8 +153,10 @@ struct HeldArmCase {
 ///   `k_hold_reach_fraction` of the reach, or a steadying hand's wrist target beyond that
 ///   fraction; `k_limits` an arm outside
 ///   the joint-limit table and not greenlit; `k_limb` an arm overlapping the other arm, a leg or
-///   its own shoulder ball; `k_arm_gun` the upper arm, elbow or forearm inside the held gun.
-enum class HeldArmViolationKind : U8 { k_reach, k_limits, k_limb, k_arm_gun };
+///   its own shoulder ball; `k_arm_gun` the upper arm, elbow or forearm inside the held gun;
+///   `k_bust` an arm deeper than `k_held_bust_overlap_mm` inside the female breasts
+///   (`heldArmBustDepthMm`).
+enum class HeldArmViolationKind : U8 { k_reach, k_limits, k_limb, k_arm_gun, k_bust };
 
 /// \brief One violation: the case, the arm (`k_left` or `k_right`), the kind and its worst depth
 ///   (mm: for `k_reach` the wrist target's excess over `k_hold_reach_fraction` of the reach; 0
@@ -249,6 +252,8 @@ struct HeldArmReport {
 ///       0, carrier)` (the trigger box included; each part as its oriented box of half extents
 ///       `pose.half_extents`, a cylinder's radial extents both taken as the larger of
 ///       its `x` and `y`); depth the largest radius minus distance. The hands are exempt.
+///     - `k_bust`, every checked arm (the laser included): `D =
+///       heldArmBustDepthMm(suit, arm, S)`; an entry when `D > k_held_bust_overlap_mm`, depth `D`.
 ///   One violation per (case, arm, kind) that occurs. Both lists sorted by (carrier, weapon,
 ///   family, pitch, label, laser), the violations then by (arm `k_left` before `k_right`, kind in
 ///   enum order).
@@ -265,7 +270,8 @@ struct HeldArmPoseFinding {
     double depth_mm = 0.0;
 };
 
-/// \brief The `k_limits`, `k_limb` and `k_arm_gun` predicates of `heldArmReportFor` (no `k_reach`)
+/// \brief The `k_limits`, `k_limb` and `k_arm_gun` predicates of `heldArmReportFor` (no `k_reach`,
+/// no `k_bust`)
 ///   on the arms `arms` of `state` posed for `aim` and `motion`, holding `weapon` on `carrier` as
 ///   the box `held` (the gun the `k_arm_gun` check measures against): every arm that is not the
 ///   ready pose is checked; one finding per (arm, kind) that occurs, the left arm first, kinds in

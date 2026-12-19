@@ -112,6 +112,7 @@ cc_library(
         "//src/unbound/ui:bodiless_kind",
         "//src/unbound/ui:tutorial_view",
         "//src/unbound/world:chat",
+        "//unbound/common:gender",
         "//unbound/common:types",
         "//unbound/common:units",
         "//unbound/common:vec3",
@@ -982,6 +983,7 @@ cc_library(
         "//src/unbound/world:map_data",
         "//src/unbound/world:color_palette",
         "//unbound/common:color",
+        "//unbound/common:gender",
         "//unbound/common:interp",
         "//unbound/common:types",
         "//unbound/common:units",
@@ -1013,6 +1015,7 @@ cc_test(
         "//src/unbound/world:color_scheme",
         "//src/unbound/world:team_palette",
         "//unbound/common:color",
+        "//unbound/common:gender",
         "//unbound/common:interp",
         "//unbound/common:suit",
         "//unbound/common:types",
@@ -1114,6 +1117,7 @@ cc_library(
         "//src/unbound/ui:tutorial_view",
         "//src/unbound/world:map_data",
         "//src/unbound/world:overview_terrain",
+        "//unbound/common:gender",
         "//unbound/common:interp",
         "//unbound/common:playback_speed",
         "//unbound/common:suit",
@@ -1158,6 +1162,7 @@ cc_test(
         "//src/unbound/ui:tutorial_view",
         "//src/unbound/world:map_data",
         "//src/unbound/world:color_palette",
+        "//unbound/common:gender",
         "//unbound/common:interp",
         "//unbound/common:suit",
         "//unbound/common:types",
@@ -1627,6 +1632,18 @@ cc_test(
         "//unbound/kinematics:tuning",
         "//unbound/state:agent",
         "//unbound/state:projectile",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PlayerIdentity: the gender default and member-wise equality.
+cc_test(
+    name = "player_identity_test",
+    srcs = ["player_identity_test.cc"],
+    deps = [
+        ":session_datums",
+        "//unbound/common:gender",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

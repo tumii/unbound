@@ -22,6 +22,7 @@
 #include "src/unbound/config/game_config_fields.hpp"
 #include "src/unbound/render/hud_layout.hpp"
 #include "unbound/common/file_kinds.hpp"
+#include "unbound/common/gender.hpp"
 #include "unbound/game/bot_limit.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/offered_modes.hpp"
@@ -687,6 +688,60 @@ TEST(GameConfigTest, TheOldSingleVoicePackKeyWarnsOnceAndKeepsTheThreeDefaults) 
     EXPECT_EQ(parsed.voice_pack_deep, GameConfig{}.voice_pack_deep);
     EXPECT_EQ(parsed.voice_pack_core, GameConfig{}.voice_pack_core);
     EXPECT_EQ(parsed.voice_pack_merc, GameConfig{}.voice_pack_merc);
+}
+
+TEST(GameConfigTest, FemaleVoicePacksDefaultToTheFemaleStandins) {
+    GameConfig const defaults;
+    EXPECT_EQ(defaults.voice_pack_deep_female, "standin_deep_female");
+    EXPECT_EQ(defaults.voice_pack_core_female, "standin_core_female");
+    EXPECT_EQ(defaults.voice_pack_merc_female, "standin_merc_female");
+}
+
+TEST(GameConfigTest, FemaleVoicePacksEachRoundTripAPackName) {
+    std::vector<std::string> warnings;
+    GameConfig const parsed = parseGameConfig(
+        "voice_pack_deep_female = t2_fem1\nvoice_pack_core_female = t2_fem2\n"
+        "voice_pack_merc_female = t2_fem3\n",
+        &warnings);
+    EXPECT_TRUE(warnings.empty());
+    EXPECT_EQ(parsed.voice_pack_deep_female, "t2_fem1");
+    EXPECT_EQ(parsed.voice_pack_core_female, "t2_fem2");
+    EXPECT_EQ(parsed.voice_pack_merc_female, "t2_fem3");
+    EXPECT_EQ(parsed.voice_pack_deep, GameConfig{}.voice_pack_deep);
+    std::string const text = serializeGameConfig(parsed);
+    GameConfig const again = parseGameConfig(text, &warnings);
+    EXPECT_EQ(again.voice_pack_deep_female, "t2_fem1");
+    EXPECT_EQ(again.voice_pack_core_female, "t2_fem2");
+    EXPECT_EQ(again.voice_pack_merc_female, "t2_fem3");
+    EXPECT_EQ(serializeGameConfig(again), text);
+}
+
+TEST(GameConfigTest, AMissingFemaleVoicePackKeyKeepsItsDefault) {
+    std::vector<std::string> warnings;
+    GameConfig const parsed = parseGameConfig("voice_pack_core_female = t2_fem1\n", &warnings);
+    EXPECT_EQ(parsed.voice_pack_core_female, "t2_fem1");
+    EXPECT_EQ(parsed.voice_pack_deep_female, GameConfig{}.voice_pack_deep_female);
+    EXPECT_EQ(parsed.voice_pack_merc_female, GameConfig{}.voice_pack_merc_female);
+}
+
+TEST(GameConfigTest, FemaleVoicePackKeysAreSoundFieldsLikeTheMaleOnesWithHelp) {
+    FieldDescriptor const* male = nullptr;
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.key == "voice_pack_deep") male = &field;
+    }
+    ASSERT_NE(male, nullptr);
+    for (std::string_view const key :
+         {"voice_pack_deep_female", "voice_pack_core_female", "voice_pack_merc_female"}) {
+        FieldDescriptor const* female = nullptr;
+        for (FieldDescriptor const& field : fieldDescriptors()) {
+            if (field.key == key) female = &field;
+        }
+        ASSERT_NE(female, nullptr) << key;
+        EXPECT_EQ(female->section, ConfigSection::k_sound) << key;
+        EXPECT_EQ(female->section, male->section) << key;
+        EXPECT_EQ(female->spec.index(), male->spec.index()) << key;
+        EXPECT_FALSE(female->help.empty()) << key;
+    }
 }
 
 TEST(GameConfigTest, VoiceLineSoundPercentIsAGraphicsIntFieldLikeTheOtherCueVolumes) {
@@ -3875,6 +3930,71 @@ TEST(GameConfigRetiredKeyTest, DevBlastPushT2IsAnUnknownKeyThatWarnsOnceAndKeeps
 
 TEST(GameConfigRetiredKeyTest, SerializedDefaultsDoNotWriteDevBlastPushT2) {
     EXPECT_EQ(serializeGameConfig(GameConfig{}).find("dev_blast_push_t2"), std::string::npos);
+}
+
+// --- player_gender --------------------------------------------------------------
+
+TEST(GameConfigTest, PlayerGenderDefaultsToMale) { EXPECT_EQ(GameConfig{}.player_gender, "male"); }
+
+TEST(GameConfigTest, PlayerGenderParsesEachTokenWithoutAWarning) {
+    for (std::string const token : {"female", "male"}) {
+        DomainParseResult const result =
+            parseGameConfigDomain(ConfigSection::k_player, "player_gender = " + token + "\n");
+        EXPECT_TRUE(result.warnings.empty()) << token;
+        EXPECT_EQ(result.config.player_gender, token);
+    }
+}
+
+TEST(GameConfigTest, PlayerGenderRejectsAnyOtherTokenWithOneWarningAndKeepsMale) {
+    for (std::string const token : {"Female", "f", "", "other"}) {
+        DomainParseResult const result =
+            parseGameConfigDomain(ConfigSection::k_player, "player_gender = " + token + "\n");
+        EXPECT_EQ(result.warnings.size(), 1u) << "'" << token << "'";
+        EXPECT_EQ(result.config.player_gender, "male") << "'" << token << "'";
+    }
+}
+
+TEST(GameConfigTest, PlayerGenderMissingFromThePlayerFileKeepsMale) {
+    DomainParseResult const result =
+        parseGameConfigDomain(ConfigSection::k_player, "player_name = pilot\n");
+    EXPECT_TRUE(result.warnings.empty());
+    EXPECT_EQ(result.config.player_gender, "male");
+}
+
+TEST(GameConfigTest, PlayerGenderRoundTripsThroughThePlayerDomainForEachValue) {
+    for (std::string const token : {"female", "male"}) {
+        GameConfig custom;
+        custom.player_gender = token;
+        DomainParseResult const again = parseGameConfigDomain(
+            ConfigSection::k_player, serializeGameConfigDomain(ConfigSection::k_player, custom));
+        EXPECT_TRUE(again.warnings.empty()) << token;
+        EXPECT_EQ(again.config.player_gender, token);
+    }
+}
+
+TEST(GameConfigTest, PlayerGenderIsAPlayerDomainEnumOfMaleThenFemale) {
+    auto const& fields = fieldDescriptors();
+    auto const it = std::find_if(fields.begin(), fields.end(),
+                                 [](FieldDescriptor const& f) { return f.key == "player_gender"; });
+    ASSERT_NE(it, fields.end());
+    EXPECT_EQ(it->section, ConfigSection::k_player);
+    EnumField const* const spec = std::get_if<EnumField>(&it->spec);
+    ASSERT_NE(spec, nullptr);
+    EXPECT_EQ(spec->choices, (std::vector<std::string_view>{genderName(Gender::k_male),
+                                                            genderName(Gender::k_female)}));
+    EXPECT_TRUE(spec->unlisted.empty());
+}
+
+TEST(GameConfigTest, ConfigSchemaJsonPlayerGenderIsAMaleFemaleEnumDefaultingToMale) {
+    std::string const object = schemaObjectFor(configSchemaJson(), "player_gender");
+    ASSERT_FALSE(object.empty());
+    EXPECT_EQ(schemaArrayTokens(object, "choices"), (std::vector<std::string>{"male", "female"}))
+        << object;
+    EXPECT_NE(object.find("\"default\":\"male\""), std::string::npos) << object;
+    EXPECT_EQ(object.find("\"unlisted\""), std::string::npos) << object;
+    EXPECT_NE(object.find(std::string(configSectionName(ConfigSection::k_player))),
+              std::string::npos)
+        << object;
 }
 
 }  // namespace

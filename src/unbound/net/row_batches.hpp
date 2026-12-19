@@ -173,24 +173,25 @@ inline constexpr std::size_t k_stats_row_max_bytes =
 [[nodiscard]] bool sameStatsRow(ScoreEntryData const& a, ScoreEntryData const& b);
 
 /// \brief The most bytes one roster row takes: a 10-byte agent id varint, six colour bytes,
-///   the name length and k_max_player_name_bytes.
+///   the name length, k_max_player_name_bytes and the gender byte.
 inline constexpr std::size_t k_roster_row_max_bytes =
-    k_max_varint_bytes + 7 + k_max_player_name_bytes;
+    k_max_varint_bytes + 8 + k_max_player_name_bytes;
 
 /// \brief The first k_max_rows_per_set of `rows`, in order, as k_roster_batch datagrams
 ///   (packRowBatches). A row: `varint agent_id`, body r, g, b, effect r, g, b (u8 each),
-///   `u8 name length` and the name truncated to k_max_player_name_bytes. uid and alpha are not
-///   carried. Pure.
+///   `u8 name length`, the name truncated to k_max_player_name_bytes, `u8 gender`
+///   (`toUnderlying`). uid and alpha are not carried. Pure.
 /// \pre max_datagram_bytes >= k_row_batch_header_max_bytes + k_roster_row_max_bytes.
 [[nodiscard]] std::vector<std::vector<std::byte>> encodeRosterBatches(
     std::span<AgentIdentity const> rows, std::uint32_t set,
     std::size_t max_datagram_bytes = k_max_whole_payload_bytes);
 
-/// \brief The batch encodeRosterBatches wrote: agent ids, colours and names as encoded (names
-///   truncated), alpha 255, uid 0.
-/// \throws std::runtime_error as readRowBatchHeader, and on truncation inside a row, a
-///   malformed varint, or a name length above k_max_player_name_bytes. Bytes after the last
-///   row are ignored.
+/// \brief The batch encodeRosterBatches wrote: agent ids, colours, names (truncated) and genders
+///   as encoded, alpha 255, uid 0.
+/// \throws std::runtime_error as readRowBatchHeader, and on truncation inside a row (a row that
+///   ends before its gender byte included), a malformed varint, a name length above
+///   k_max_player_name_bytes, or a gender byte `>= k_gender_count`. Bytes after the last row are
+///   ignored.
 [[nodiscard]] RowBatch<AgentIdentity> decodeRosterBatch(std::vector<std::byte> const& datagram);
 
 /// \brief Roster rows name the same entry when their agent_id is equal. Pure.

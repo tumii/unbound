@@ -1520,7 +1520,8 @@ void addFirstPersonBody(unbound::render3d::EntityRenderer& entity_renderer,
 /// \brief Draws every piece of `pieces` (render/debris.hpp) at pose time `pose_ns` while
 ///   `debrisAlpha(pose_ns - born_ns)` is above 0 (a piece at alpha 0 draws nothing). A piece with
 ///   `part_index < k_body_part_max` draws on its frame (`frame_origin`, `frame_right`, `frame_up`,
-///   `frame_forward`), with `meshes = tables[factionIndex(piece.faction)]`: with `model == k_mesh`
+///   `frame_forward`), with `meshes = (piece.gender == Gender::k_female ? female_tables :
+///   tables)[factionIndex(piece.faction)]`: with `model == k_mesh`
 ///   `meshes.base_mesh[suit_type][part_index]`, then
 ///   `meshes.armor_mesh[suit_type][part_index]` when it has a value (never affected by
 ///   `FrameScene::mesh_armor`), each in its `palette` with `k_glow_peak_suit_seam` and
@@ -1536,9 +1537,11 @@ void addFirstPersonBody(unbound::render3d::EntityRenderer& entity_renderer,
 ///   `addTranslucentRigidMesh` at `k_core_dome_alpha * alpha`, same palette, glow times
 ///   `k_core_dome_glow_share`, pattern `k_milk_shell`. A piece with `part_index >=
 ///   k_body_part_max` draws nothing.
+/// \todo ISSUE 26-12-17-13 addDebris draws are not observable in tests
 void addDebris(unbound::render3d::EntityRenderer& entity_renderer,
                std::span<DebrisPiece const> pieces, std::int64_t pose_ns, SuitModel model,
-               std::span<SuitMeshTable const, k_faction_count> tables);
+               std::span<SuitMeshTable const, k_faction_count> tables,
+               std::span<SuitMeshTable const, k_faction_count> female_tables);
 
 }  // namespace unbound::render
 

@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "src/unbound/render/entity_vertex.hpp"
+#include "unbound/common/gender.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/modelling/suit/anatomy.hpp"
 #include "unbound/modelling/suit/body.hpp"
@@ -16,6 +17,8 @@
 // minimum, one seamless solid per part, fuller from the light to the heavy. Every shape is relative
 // to the part's anatomy host, so it scales with every suit's proportions. Pure; `buildSuitMeshes`
 // (suit_mesh.hpp) meshes it as the base of every anatomy part of the `k_grown_muscle` style.
+// The female skin is the same rule on the female body: the breasts stand in place of the pectorals
+// and the female seat in place of the glute and hip muscles (render/female_form.hpp).
 namespace unbound::render3d {
 
 /// \brief How a muscle is anchored on its host: on a limb (capsule) or on a torso box.
@@ -321,6 +324,11 @@ inline constexpr double k_core_dome_socket_clear_mm = 70.0;
 ///   outside it: `k_core_dome_rings` and `k_core_dome_segments` fix their count.
 inline constexpr std::size_t k_core_skin_suit_triangle_max = 72000;
 
+/// \brief The female CORE skin's triangle budget: a female suit's `buildCoreSkinPartMesh(suit,
+///   Gender::k_female, i)` over every part with `hasAnatomy` together have at most this many
+///   triangles, on every suit.
+inline constexpr std::size_t k_female_core_skin_suit_triangle_max = 90000;
+
 namespace detail {
 
 /// \brief Whether `m` keeps the per-row relations `k_core_muscles` documents.
@@ -409,6 +417,27 @@ static_assert(k_core_muscle_fullness[0] < k_core_muscle_fullness[1] &&
 [[nodiscard]] double coreSkinOutsideMm(suit::SuitType suit, std::size_t part_index, double right,
                                        double forward, double up);
 
+/// \brief `coreSkinOutsideMm(suit, part_index, ·)` on the body of `gender`. `Gender::k_male`:
+///   exactly `coreSkinOutsideMm(suit, part_index, right, forward, up)`. `Gender::k_female`: the
+///   same rule with `U = undersuitOutsideMm(suit, Gender::k_female, part_index, ·)`, the muscles
+///   placed on `anatomyHost(suit, Gender::k_female, part_index)` and windowed by its end planes,
+///   and:
+///   - no `k_pelvis` row of `k_core_muscles` and no `k_chest` row facing `+z` (the pectorals: the
+///     breasts take their place); every other row as the male's;
+///   - on `k_chest`, `U` after the ridge union is further `smin(U, eggFormOutsideMm(bustForm(suit),
+///     ·), bustBlendMm(suit))` (render/female_form.hpp): every point inside a breast is inside;
+///   - on `k_pelvis` the seat term is `smin(·, femaleSeatJoinOutsideMm(suit, ·),
+///     k_female_seat_blend_mm)`; with no pelvis muscle the value equals `smin(undersuitOutsideMm(
+///     suit, Gender::k_female, part_index, ·), femaleSeatJoinOutsideMm(suit, ·),
+///     k_female_seat_blend_mm)`, the female undersuit pelvis's solid;
+///   - on `k_yoke` the male neck form, as the female undersuit.
+///   Every point inside the female undersuit (`undersuitOutsideMm(suit, Gender::k_female,
+///   part_index, ·) <= 0`) is inside. Pure.
+/// \pre `suit` valid; `gender` declared; `hasAnatomy(genderCoreBody(suit,
+/// gender)[part_index].kind)`.
+[[nodiscard]] double coreSkinOutsideMm(suit::SuitType suit, Gender gender, std::size_t part_index,
+                                       double right, double forward, double up);
+
 /// \brief How far (mm) `suit`'s CORE skin of a part of `kind` reaches past the plain undersuit:
 ///   the largest `undersuitOutsideMm` over the kind's muscles' apexes and their ellipsoids' 26
 ///   points in the axis and diagonal directions, plus `k_core_muscle_blend_mm / 4 +
@@ -426,6 +455,11 @@ static_assert(k_core_muscle_fullness[0] < k_core_muscle_fullness[1] &&
 ///   `min(undersuitCellMm(suit, part_index), k_core_skin_cell_max_mm)`. Pure.
 /// \pre as `coreSkinOutsideMm`.
 [[nodiscard]] double coreSkinCellMm(suit::SuitType suit, std::size_t part_index);
+
+/// \brief `min(undersuitCellMm(suit, gender, part_index), k_core_skin_cell_max_mm)`.
+///   `Gender::k_male` equals `coreSkinCellMm(suit, part_index)`. Pure.
+/// \pre as `coreSkinOutsideMm(suit, gender, part_index, ·)`.
+[[nodiscard]] double coreSkinCellMm(suit::SuitType suit, Gender gender, std::size_t part_index);
 
 /// \brief Part `part_index`'s CORE skin in its bone's rest frame (as `buildUndersuitPartMesh`):
 ///   surface nets of `coreSkinOutsideMm(suit, part_index, ·)` over the axis-aligned bounds of the
@@ -450,5 +484,17 @@ static_assert(k_core_muscle_fullness[0] < k_core_muscle_fullness[1] &&
 ///   k_spine_foot_half_width_mm[suit]`, wider than the ridge's stem there (measured).
 /// \pre as `coreSkinOutsideMm`.
 [[nodiscard]] EntityMeshData buildCoreSkinPartMesh(suit::SuitType suit, std::size_t part_index);
+
+/// \brief Part `part_index`'s CORE skin on the body of `gender`, with the guarantees of
+///   `buildCoreSkinPartMesh(suit, part_index)` (frame, `k_undersuit` vertices, closed, non-empty,
+///   deterministic, every vertex within one cell of the surface) over `coreSkinOutsideMm(suit,
+///   gender, part_index, ·)`, the bounds of `genderBody(suit, gender)[part_index]` and the muscles'
+///   ellipsoids, cell `coreSkinCellMm(suit, gender, part_index)`; on the female `k_pelvis`
+///   `femaleSeatJoinBounds(suit)` in place of `seatFormBounds(suit)`, on the female `k_chest` the
+///   bounds also holding `bustBounds(suit)`; the ridge clauses on `k_chest` as the male's.
+///   `Gender::k_male`: exactly `buildCoreSkinPartMesh(suit, part_index)`.
+/// \pre as `coreSkinOutsideMm(suit, gender, part_index, ·)`.
+[[nodiscard]] EntityMeshData buildCoreSkinPartMesh(suit::SuitType suit, Gender gender,
+                                                   std::size_t part_index);
 
 }  // namespace unbound::render3d

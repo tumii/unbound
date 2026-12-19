@@ -225,6 +225,7 @@ std::vector<DebrisPiece> spawnDebris(DebrisSuit const& suit, std::span<Explosion
     for (DebrisPiece& piece : pieces) {
         piece.suit_type = suit.state.spawn.suit_type;
         piece.faction = faction;
+        piece.gender = suit.gender;
         piece.palette = palette;
         piece.body_palette = body_palette;
     }

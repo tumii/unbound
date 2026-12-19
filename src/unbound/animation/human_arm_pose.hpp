@@ -123,7 +123,9 @@ struct HoldTargets {
 /// \brief Both arms solved from `targets` on `torso` (the last step of `humanArmPoses`): the left
 ///   arm is the ready pose when its hold is `k_ready` and it is not `left_eased`; otherwise
 ///   `solvedArmPose` toward `targets.left` with the hint `H`: `left_hint` for a `k_reload` hold,
-///   else `targets.left_hint` or, when that is empty, `-K.right - K.up` (`K` the torso's chest);
+///   else `targets.left_hint` or, when that is empty, `supportElbowHint(K)` for a `k_steady`,
+///   `k_support` or (eased) `k_ready` left hold and `-K.right - K.up` for every other (`K` the
+///   torso's chest);
 ///   and when the hold is not `k_reload` and `r = targets.left_ready_share > 0`, the hint is
 ///   instead `blendedHint(readyElbowHint(ready left arm, Hu), Hu, 1 - min(r, 1))` with `Hu = H /
 ///   |H|`. So at `r = 0` the hint is `H` itself, and at `r = 1` the arm solved toward the ready
@@ -132,7 +134,9 @@ struct HoldTargets {
 ///   elbow is then moved toward the ready elbow by `ready_elbow_share`. The right arm is the ready
 ///   pose when its hold is `k_ready`, else `solvedArmPose` toward `targets.right` with hint
 ///   `targets.right_hint`, or when that is empty `K.right - K.up`, and `open_share`
-///   `targets.right_open_share`. Every other `open_share` is 0.
+///   `targets.right_open_share`. Every other `open_share` is 0. Last, the right arm becomes
+///   `swivelledElbow(right, bustClearSwivelDeg(state.spawn.suit_type, right, torso))` when that
+///   angle is not 0 (arm_bust.hpp), shared by both genders.
 /// \pre `torso` is `torsoSkeletonPose(state, aim.frame, motion)`; the targets' forwards unit; `H`
 ///   not zero.
 [[nodiscard]] HumanArmPoses solvedHoldArms(PlayerState const& state, SkeletonPose const& torso,
@@ -155,7 +159,9 @@ struct HoldTargets {
 ///   put-back running (`meleeStowProgress(state)` a value `< 1`), except the right arm while
 ///   `carriedHandSlot(state, {})` is engaged (`humanArmPoses`' Carry rule: the right
 ///   hand keeps the hand gun in its carry while a robot-carried slot is current). Every
-///   "Consequences" statement of `humanArmPoses` holds for the result. Pure.
+///   "Consequences" statement of `humanArmPoses` holds for the result. The right arm's elbow is
+///   then swivelled by `bustClearSwivelDeg` (arm_bust.hpp), shared by both genders; its shoulder
+///   and wrist are unchanged. Pure.
 /// \detail The grip. For a `k_side_arm`, `k_small` or `k_medium` carrier the right arm holds the
 ///   `k_grip` target `G = grip(B, weapon, right)` at every pitch (the palm `gripPalmPoint`, a fixed
 ///   offset in the gun's frame from its holder contact point `weaponGripPoint`, which the hold
@@ -175,7 +181,7 @@ struct HoldTargets {
 ///   held one-handed (`w == 0`). The turn's continuity caveat of the eased steady below applies.
 ///   The arm is solved with the left ready share `max(0, 1 - 2w)` (`detail::solvedHoldArms`): at
 ///   `w -> 0` the elbow is within 2 mm of the ready elbow, so the arm leaves the ready pose without
-///   a jump; from `w = 1/2` on the hint is the default one.
+///   a jump; from `w = 1/2` on the hint is `detail::supportElbowHint(K)`.
 ///
 ///   The eased steady. For a `k_small` or `k_medium`
 ///   carrier with the laser not shown (`laserShown(state)` false), with `w =
@@ -195,7 +201,8 @@ struct HoldTargets {
 ///     `w >= 1/2` and `k_ready` below. Such a `k_ready` arm is not the ready pose: its palm is on
 ///     the blend. The arm is solved with the left ready share `max(0, 1 - 2w)`
 ///     (`detail::solvedHoldArms`): at `w -> 0` the elbow is within 2 mm of the ready elbow, so the
-///     arm leaves the ready pose without a jump; from `w = 1/2` on the hint is the default one.
+///     arm leaves the ready pose without a jump; from `w = 1/2` on the hint is
+///     `detail::supportElbowHint(K)`.
 ///   Should rounding make `leftSteadyPoint` give `nullopt` at a margin just above 0, the arm is the
 ///   ready pose. `w` is continuous in the aim, the view pitch and the body motion and eases over
 ///   about 50 mm of margin or 5 degrees of pitch. The hand is continuous only while `turnedHand`
@@ -586,31 +593,33 @@ inline constexpr double k_tube_lift_hint_back_share = 0.85;
 ///   detail::shotgunBreechPoint(G, detail::shotgunBreakShare(p) * detail::shotgunBreakMaxRad())`
 ///   (the centre of the broken barrels' rear faces, `shotgunBreakRad`), `forward = G.forward`,
 ///   `up = +G.up` (back of the hand up). The palm is on `K(p)`'s palm where its wrist is within
-///   reach, else the wrist is at the arm's full reach toward `K(p)`'s wrist. When `N`'s hold was
-///   `k_ready` (the ready target, or a support or steady eased less than halfway in; not when it
-///   was `k_support`, `k_steady` or `k_laser`), the reload arm bends toward
-///   `detail::readyElbowHint(ready left arm)` instead of the usual left hint, and its elbow is
-///   blended toward the ready elbow by `1 - p / 0.2` for `p < 0.2` and `(p - 0.8) / 0.2` for `p >=
-///   0.8` (`elbow = E + (ready_elbow - E) * share`, `E` the solved elbow), so the arm equals the
-///   ready pose at `p = 0` and returns to it continuously: no elbow jump. In those blend windows
-///   the two segment lengths may differ from the suit's by the ready pose's own offset from a
-///   two-bone solve (no numeric bound is promised); the wrist is still the solved one. For
-///   `k_shotgun_break` the left grip is `k_fist` for every `p` (also in the blend windows, where
-///   the blend alone would show `N`'s grip for the first and last share); for `k_pistol_magazine`
-///   and `k_revolver_drum` the grip follows the blend (`k_open` for `0.2 <= p < 0.8`). The current
-///   side arm's held box, its elbow pole and its settled hold targets, and the reload gun `G` of
-///   this rule, are posed for `A = reloadHoldAim(state, aim, now)` (reload_pose.hpp) instead of
-///   `aim`. During a pistol or revolver reload on the side-arm carrier, the gun and the right arm
-///   take the settled hold of the reload pitch, eased in over `p < 0.2` and out over `p > 0.8`;
-///   elsewhere `A == aim`. Every other part of this rule reads `aim`. The right arm is the settled
-///   right arm for `A`: `humanArmPoses(state, aim, now, motion, presentation).right` equals
-///   `humanArmPoses(S, A, now, motion, presentation).right`, with `S` the same state with no reload
-///   running. During a pistol or revolver reload on the side-arm carrier, for `0.2 <= p < 0.8`, the
-///   left palm centre (`left.wrist + left.hand_forward * detail::wristToPalm(suit)`, the point
-///   `P` of the `k_reload` target rule) is within 1 mm of `K(p)`'s palm at every view pitch (the
-///   reload pose keeps
-///   the gun inside the band where it is in reach), and no point of a part of `looseReloadParts`
-///   lies strictly inside a box of the left hand (`humanHandPoses`).
+///   reach, else the wrist is at the arm's full reach toward `K(p)`'s wrist. The usual left hint
+///   of the reload arm is `detail::supportElbowHint(K)` when `N`'s hold was `k_support` or
+///   `k_steady` (the settled hold's own hint, so the arm leaves and rejoins it without an elbow
+///   jump), else `-K.right - K.up`. When `N`'s hold was `k_ready` (the ready target, or a support
+///   or steady eased less than halfway in; not when it was `k_support`, `k_steady` or `k_laser`),
+///   the reload arm bends toward `detail::readyElbowHint(ready left arm)` instead of the usual left
+///   hint, and its elbow is blended toward the ready elbow by `1 - p / 0.2` for `p < 0.2` and `(p -
+///   0.8) / 0.2` for `p >= 0.8` (`elbow = E + (ready_elbow - E) * share`, `E` the solved elbow), so
+///   the arm equals the ready pose at `p = 0` and returns to it continuously: no elbow jump. In
+///   those blend windows the two segment lengths may differ from the suit's by the ready pose's own
+///   offset from a two-bone solve (no numeric bound is promised); the wrist is still the solved
+///   one. For `k_shotgun_break` the left grip is `k_fist` for every `p` (also in the blend windows,
+///   where the blend alone would show `N`'s grip for the first and last share); for
+///   `k_pistol_magazine` and `k_revolver_drum` the grip follows the blend (`k_open` for `0.2 <= p <
+///   0.8`). The current side arm's held box, its elbow pole and its settled hold targets, and the
+///   reload gun `G` of this rule, are posed for `A = reloadHoldAim(state, aim, now)`
+///   (reload_pose.hpp) instead of `aim`. During a pistol or revolver reload on the side-arm
+///   carrier, the gun and the right arm take the settled hold of the reload pitch, eased in over `p
+///   < 0.2` and out over `p > 0.8`; elsewhere `A == aim`. Every other part of this rule reads
+///   `aim`. The right arm is the settled right arm for `A`: `humanArmPoses(state, aim, now, motion,
+///   presentation).right` equals `humanArmPoses(S, A, now, motion, presentation).right`, with `S`
+///   the same state with no reload running. During a pistol or revolver reload on the side-arm
+///   carrier, for `0.2 <= p < 0.8`, the left palm centre (`left.wrist + left.hand_forward *
+///   detail::wristToPalm(suit)`, the point `P` of the `k_reload` target rule) is within 1 mm of
+///   `K(p)`'s palm at every view pitch (the reload pose keeps the gun inside the band where it is
+///   in reach), and no point of a part of `looseReloadParts` lies strictly inside a box of the left
+///   hand (`humanHandPoses`).
 ///
 ///   Hand follow. With `motion.hand_follow` set (animation/hand_follow.hpp's offsets), outside
 ///   the buckler and the melee rules (neither `bucklerUp(state)` nor a swing in flight nor a
@@ -756,7 +765,10 @@ inline constexpr double k_tube_lift_hint_back_share = 0.85;
 ///   0.1 degrees apart within [-85, 85] the left palm centre moves at most 25 mm (asserted by
 ///   held_arm_model_test), and on the suits' own mounts no upper arm, elbow or forearm enters the
 ///   held gun at any whole-degree view pitch, between the model's 5-degree samples too (asserted by
-///   held_arm_report_test).
+///   held_arm_report_test). Where both arms come from `detail::solvedHoldArms` and the right
+///   hand does not follow (no right-hand re-solve, not the speed lance, no melee swing or stow),
+///   the right arm's elbow is swivelled by `bustClearSwivelDeg` (arm_bust.hpp), shared by both
+///   genders; its shoulder and wrist are unchanged. The other paths do not swivel it.
 ///   Pure.
 ///   `presentation`: the agent's presentation (kinematics/presentation_fold.hpp); its
 ///   `previous_slot` (the outgoing slot of a swap) and `hand_slot` (the hands' slot, through the

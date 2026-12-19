@@ -20,6 +20,7 @@
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/color.hpp"
+#include "unbound/common/gender.hpp"
 #include "unbound/common/interp.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/types.hpp"
@@ -324,6 +325,84 @@ TEST(BuildFrameSceneTest, EmptyRosterIsAcceptedForAnUnmatchedBot) {
 
     ASSERT_EQ(scene.agents.size(), 1u);
     EXPECT_EQ(scene.agents[0].name, std::string(botDisplayName(suit::SuitType::k_light)));
+}
+
+// -- genders: buildFrameScene's "Genders" sentence ---------------------------------------------
+
+TEST(BuildFrameSceneTest, EgoGenderIsTheInputsForBothGenders) {
+    FrameSceneInput input;
+    EXPECT_EQ(buildFrameScene(input, ColorPalette{}).ego_gender, Gender::k_male);
+    input.ego_gender = Gender::k_female;
+    EXPECT_EQ(buildFrameScene(input, ColorPalette{}).ego_gender, Gender::k_female);
+    input.ego_gender = Gender::k_male;
+    EXPECT_EQ(buildFrameScene(input, ColorPalette{}).ego_gender, Gender::k_male);
+}
+
+bool sameColors(RenderAgentColors const& a, RenderAgentColors const& b) {
+    auto const same = [](RenderColor x, RenderColor y) {
+        return x.r == y.r && x.g == y.g && x.b == y.b && x.a == y.a;
+    };
+    return same(a.team, b.team) && same(a.player, b.player) && same(a.effect, b.effect);
+}
+
+AgentIdentity genderedTag(std::uint64_t id, Gender gender) {
+    AgentIdentity tag;
+    tag.agent_id = id;
+    tag.name = "Tagged";
+    tag.body_color = Color{10, 20, 30, 255};
+    tag.effect_color = Color{40, 50, 60, 255};
+    tag.gender = gender;
+    return tag;
+}
+
+TEST(BuildFrameSceneTest, ARosterTagsGenderWinsOverTheParityRuleInBothDirections) {
+    FrameSceneInput input;
+    // Id 4 is even (botGender says male), id 9 odd (botGender says female).
+    input.bots.push_back(makeState(4, {}, {}));
+    input.bots.push_back(makeState(9, {}, {}));
+    input.roster.push_back(genderedTag(4, Gender::k_female));
+    input.roster.push_back(genderedTag(9, Gender::k_male));
+
+    FrameScene const scene = buildFrameScene(input, ColorPalette{});
+
+    ASSERT_EQ(scene.agents.size(), 2u);
+    EXPECT_EQ(scene.agents[0].gender, Gender::k_female);
+    EXPECT_EQ(scene.agents[1].gender, Gender::k_male);
+}
+
+TEST(BuildFrameSceneTest, AnUntaggedAgentGetsBotGenderOfItsId) {
+    FrameSceneInput input;
+    input.bots.push_back(makeState(6, {}, {}));
+    input.bots.push_back(makeState(11, {}, {}));
+
+    FrameScene const scene = buildFrameScene(input, ColorPalette{});
+
+    ASSERT_EQ(scene.agents.size(), 2u);
+    EXPECT_EQ(scene.agents[0].gender, botGender(6));
+    EXPECT_EQ(scene.agents[1].gender, botGender(11));
+}
+
+TEST(BuildFrameSceneTest, GenderChangesNoNameOrColour) {
+    FrameSceneInput male;
+    male.bots.push_back(makeState(3, {}, {}, suit::SuitType::k_medium));
+    male.bots.push_back(makeState(8, {}, {}, suit::SuitType::k_heavy));
+    male.roster.push_back(genderedTag(3, Gender::k_male));
+    male.roster.push_back(genderedTag(8, Gender::k_male));
+    FrameSceneInput female = male;
+    for (AgentIdentity& tag : female.roster) tag.gender = Gender::k_female;
+    female.ego_gender = Gender::k_female;
+
+    FrameScene const a = buildFrameScene(male, ColorPalette{});
+    FrameScene const b = buildFrameScene(female, ColorPalette{});
+
+    ASSERT_EQ(a.agents.size(), 2u);
+    ASSERT_EQ(b.agents.size(), 2u);
+    for (std::size_t i = 0; i < 2; ++i) {
+        EXPECT_NE(a.agents[i].gender, b.agents[i].gender);
+        EXPECT_EQ(a.agents[i].name, b.agents[i].name);
+        EXPECT_TRUE(sameColors(a.agents[i].colors, b.agents[i].colors));
+    }
+    EXPECT_TRUE(sameColors(a.ego_colors, b.ego_colors));
 }
 
 // Projectiles/explosions are named explicitly as NOT part of the

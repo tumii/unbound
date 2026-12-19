@@ -1383,6 +1383,24 @@ Settings: 3D, 1280x720, default input bindings unless a step rebinds; `./play --
   4. Joiner switches to capper and calls V R 4, then dies (a fall from height) during the count. Correct on the host: a skull in the row's colour (grey, then white with the row) left of the joiner's name within a second of the death, blinking with the row near zero. The joiner respawns before the zero: the skull goes.
   5. Host calls V R 6 and grabs the enemy flag before the zero. Correct on the joiner: a small flag in the enemy team's colour left of the host's name, staying until the row fades.
   6. Wrong: an "O" or "D" anywhere in the boxes; the blink so fast or so dim the seconds cannot be read; the box frame flickering with the blink; a skull on a living capper or a flag on a capper who has none; a mark in the defense box. Over-corrected: the bold so heavy that the name runs into the call at 1280x720; the bright row as loud as the score.
+- P-VGS-18 Female faction voices (`./play` from the repo root; fresh `UNBOUND_CONFIG_DIR`; default sound settings; headphones; in the config menu's player tab set `player_gender = female` before joining):
+  1. Local play on any CTF map; pick team DEEP in the funnel. Say "Shazbot!", "Cover me!", "Defend our flag!" and "Good game!".
+     - Correct: an American female voice, the same speaker for every line.
+  2. Switch to team CORE and say the same four lines.
+     - Correct: a British female voice, clearly a different speaker from step 1.
+  3. `/mode ffa` and say the same four lines.
+     - Correct: a third female voice (American), clearly different from step 1's.
+  4. Set `player_gender = male` in the player tab without restarting and say "Shazbot!" on any team: the male voice of that faction.
+  5. Listen host `./play --host` (ctf, team DEEP, `player_gender = female`) and `./play --connect 127.0.0.1` (team CORE, `player_gender = male`). From each side say a Global line: on both machines the host's line is the American female voice and the joiner's the British male voice.
+  6. In local play as female on team DEEP: `/record start`, say two voice lines, `/record stop`, quit, then `./play --replay replays/<file>`: the lines play in the American female voice.
+  - Wrong: a male voice for a female player or the reverse; a line in the listener's faction or gender; a silent line or a `[sound] voice line '...': missing` console line.
+- P-VGS-19 Classic T2 female voice (`./play` from the repo root; local play on a CTF map; a Tribes 2 install or its `GameData/base`):
+  1. `python3 tools/voice/import_t2_voices.py generated/t2/x/vl2 --set Fem1` (or your own `GameData/base`); it reports the lines written and the new pack directory `t2_fem1` under `sounds/voice/`.
+  2. In the sound tab set `voice_pack_core_female = t2_fem1` (the row shows "(restart)") and restart. The console shows `[sound] voice pack 't2_fem1': <n> of <total> lines, the rest from 'standin_core_female'`.
+  3. With `player_gender = female` on team CORE, play the Vicinity, Flag, Taunt and Compliment lines.
+     - Correct: the classic Tribes 2 female voice, clean, about as loud as the stand-in; lines without a T2 clip (e.g. "Roaming") are the British female stand-in.
+     - Wrong: the male T2 voice, the male stand-in, noise, silence, chipmunk or slow speech.
+  4. Switch `player_gender = male` (live): the lines are the British male stand-in (or `voice_pack_core`'s pack).
 - P-VGS-14 Voice clarity (`./play`, local play on any CTF map, default sound settings, wired headphones, `voice_line_sound_percent = 100`):
   1. Play "Shazbot!", "Cover me!", "Defend our flag!", "Spot the enemy flag capper!" from the voice menu, each twice.
   - Correct: the s-, sh- and t-sounds are crisp, with no buzz or metallic hiss riding on them; the voice sounds like a clean recording at its bandwidth.
@@ -2330,9 +2348,13 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Option off: zoomed as fast as unzoomed.
   - Also F5 debug spectate and spectator camera.
 - P-CFG-08 Suit stats: loadout screen shows Light/Medium/Heavy with the same mass, armor, energy, thrusters, weapon slots; heavy equips mortar and large weapons (not limited to two weapon positions), light cannot; HUD armor/energy bars start full; minimap bots read `bot_light`/`bot_medium`/`bot_heavy` with per-suit glyphs. A leftover line for a removed binding in an input config loads with an unknown-key warning.
-- P-CFG-09 First start: `mkdir -p /tmp/ub && cp configs/default.*.cfg /tmp/ub/`, `./play --config-dir /tmp/ub`.
-  - Correct: the browser opens on the setup wizard (name and two colours), no game window. Wrong: the game starts, or the normal tabs show without the wizard.
+- P-CFG-62 First start with a gender: `rm -rf /tmp/ub && mkdir -p /tmp/ub && cp configs/default.*.cfg /tmp/ub/`, then `./play --config-dir /tmp/ub`.
+  - Correct: the browser opens on the setup wizard (name, gender, two colours), and no game window opens. Pick female, go through display and keys with the defaults, then "skip". Play local from the panel and press the third-person view key: your suit has the female body (breasts, narrow waist). `grep player_gender /tmp/ub/*.player.cfg` shows `female` on the new set.
+  - Wrong: the game starts, or the normal tabs show without the wizard; a male body; `male` in the file.
   - With `active.cfg` present, or with `--host`/`--play`/`--tutorial`, the game window opens straight into local play, the hosted game or the tutorial, with no browser panel.
+- P-CFG-63 WELCOME gender pick, at 1280x720 and at 1920x1080 windowed. Use a fresh dir: `rm -rf /tmp/ubt && mkdir -p /tmp/ubt && cp configs/default.*.cfg /tmp/ubt/`, then `./play --config-dir /tmp/ubt --tutorial`.
+  - Correct: the WELCOME dialog shows the name field, then a "Male"/"Female" radio pair with "Gender" on its right, with Male set, then the two colour pickers and "Start", all inside the dialog box. Type a name, click Female, press Enter. Play to the 3D step (C) and take the third-person view: your suit has the female body. `grep player_gender /tmp/ubt/*.player.cfg` shows `female` on the new set.
+  - Wrong: no radio pair; a male body after picking Female; `male` in the file; the radio row clipped or outside the box.
 - P-CFG-10 Setup at 720p: windowed 1280x720, detail low, keys simplified, skip; Play local from the panel. Start from a player set whose hud domain is `default` or re-run the display step (a personal hud file fitted at 1080p before the UI scale holds 1080p numbers and now overflows); take PrintScreen shots at each size.
   - Correct: the compass sits between the status and weapons boxes; both speed bars run from below the minimap to above the boxes; chat (left), announcements (centre, under the score) and event log (right) stay in their own columns; with a heavy loadout the grown six-row weapons panel clears the right speed bar. Wrong: any overlap. Over-corrected: chat or event log so narrow that a 30-character kill line wraps.
 - P-CFG-11 Setup at 1080p: nameplate, "New player…", borderless 1920x1080, high. Correct: the HUD at 1.25x its 720p size (`ui_scale_percent = 100`), text crisp, not blurred. Wrong: 1 px lines that shimmer. At 1280x720 the 10 px values (bar numbers, keycap sublabels) read sharp in the vector font (Wrong: soft or smeared digits). Judge the size for ISSUE 26-12-11-35.

@@ -24,6 +24,7 @@
 #include "src/unbound/ui/tutorial_view.hpp"
 #include "src/unbound/ui/voice_menu.hpp"
 #include "src/unbound/world/color_palette.hpp"
+#include "unbound/common/gender.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/player_role.hpp"
@@ -196,19 +197,23 @@ void drawFunnelColumn(FunnelColumnView const& view, FunnelColumnActions const& a
 
 /// \brief The name dialog's edit state, owned by main.cpp for the dialog's lifetime.
 /// \detail `name` is the edit buffer (k_tutorial_name_max_bytes + 1 bytes, NUL-terminated);
-///   colours are 0..1 floats for ImGui::ColorEdit3, seeded once from the running config.
+///   colours are 0..1 floats for ImGui::ColorEdit3, seeded once from the running config;
+///   `gender` is the radio pick, seeded once from the running config.
 struct NameDialogState {
     std::array<char, ui::k_tutorial_name_max_bytes + 1> name{};
     std::array<float, 3> suit_rgb{};
     std::array<float, 3> effect_rgb{};
+    Gender gender = Gender::k_male;
 };
 
 /// \brief Submits the centred, auto-sized "WELCOME" dialog: the line "What should we call you?",
-///   a name field capped at k_tutorial_name_max_bytes, "Suit colour" and "Effect colour" pickers
-///   and a "Start" button enabled iff ui::tutorialNameFromInput(name) has a value.
+///   a name field capped at k_tutorial_name_max_bytes, "Male" and "Female" radio buttons with
+///   the label "Gender", "Suit colour" and "Effect colour" pickers and a "Start" button enabled
+///   iff ui::tutorialNameFromInput(name) has a value.
 /// \detail Returns the result on the frame Start is clicked or Enter is pressed while the name
 ///   is valid, else nullopt: the raw typed name (TutorialShell sanitizes it) and the colours
-///   rounded to 0..255. `state` holds the edit buffer and colours between frames. The caller
+///   rounded to 0..255 and `state->gender`. `state` holds the edit buffer, colours and gender
+///   between frames. The caller
 ///   draws drawModalDim() first.
 /// \pre state != nullptr; window_width > 0 && window_height > 0.
 std::optional<tutorial::NameDialogResult> drawTutorialNameDialog(NameDialogState* state,

@@ -18,6 +18,7 @@
 #include "src/unbound/tutorial/shell_state.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/common/gender.hpp"
 
 // The client's tutorial run as main.cpp sees it: one object that owns the director, its app-state
 // channel, the shell-side latches, the name dialog and the config set the run writes to, called in
@@ -51,6 +52,15 @@ struct TutorialFrameResult {
     bool quit_game = false;  ///< the completion popup's Quit was taken: end the process
 };
 
+/// \brief `fresh` with the WELCOME dialog's answers written into its player fields.
+/// \detail player_name = chosen.name; player_color_r/g/b = chosen.suit_rgb[0..2];
+///   effect_color_r/g/b = chosen.effect_rgb[0..2]; player_gender = genderName(chosen.gender).
+///   Every other field, player_uid included, is returned unchanged. The values are copied as
+///   given (TutorialShell already sanitised the name and clamped the channels). Pure.
+/// \pre `chosen.gender` is a declared enumerator.
+[[nodiscard]] GameConfig withNameDialogAnswers(GameConfig fresh,
+                                               tutorial::NameDialogResult const& chosen);
+
 /// \brief The client's tutorial run: the director and its app-state channel, the shell-side
 ///   latches (tutorial::TutorialShell), the name dialog's buffer, and the config set the run
 ///   writes to. main.cpp owns at most one and calls it in frame order.
@@ -77,7 +87,8 @@ class TutorialFrontEnd {
     ///   ShellEvents::popup_quit; each is consumed once). Then its
     ///   actions are applied:
     ///   install_player_config: freshPlayerConfig(config_dir) (default with the newcomer
-    ///     loadouts) gets the name, the colours and a new uid, and is installed under
+    ///     loadouts) gets the name, the colours, the gender (withNameDialogAnswers) and a new
+    ///     uid, and is installed under
     ///     uniqueConfigName(config_dir,
     ///     configNameFromPlayerName(name)). On success that slug becomes the run's config set
     ///     ("[tutorial] config '<slug>' is now active"); on failure "[tutorial] could not write
@@ -98,9 +109,9 @@ class TutorialFrontEnd {
     void publishAppState();
     /// \brief Draws the name dialog while TutorialShell::nameDialogOpen(), else the current
     ///   popup if any (dismissible per popupDismissible). The modal dim goes under it when `dim`.
-    ///   The first time the name dialog shows, its colours are seeded from `config`'s player and
-    ///   effect colours. Records a confirm, dismiss or Quit for the next update. ImGui; not
-    ///   unit-tested.
+    ///   The first time the name dialog shows, its colours and its gender
+    ///   (genderFromName(config.player_gender), k_male when invalid) are seeded from `config`.
+    ///   Records a confirm, dismiss or Quit for the next update. ImGui; not unit-tested.
     void drawDialogs(GameConfig const& config, bool dim, int ui_w, int ui_h);
 
    private:

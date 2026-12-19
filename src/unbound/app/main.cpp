@@ -167,6 +167,7 @@
 #include "unbound/common/angle.hpp"
 #include "unbound/common/file_kinds.hpp"
 #include "unbound/common/game_version.hpp"
+#include "unbound/common/gender.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/game/bot_name.hpp"
@@ -180,6 +181,10 @@
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/rules.hpp"
+
+#if defined(UNBOUND_HAVE_3D)
+#include "src/unbound/render/renderer3d_background.hpp"
+#endif
 
 // The app shell: SDL/ImGui window, input sampling, the event loop, and the
 // per-frame FrameScene assembly it hands to the abstract render:api Renderer.
@@ -401,6 +406,22 @@ std::optional<std::string> hostedMapRefusal(unbound::ModeRules const& rules,
     }
     return unbound::flagModeRefusal(rules, game_mode, map.flag_modes,
                                     unbound::stemOfMapPath(map_path));
+}
+
+/// \brief The local player's `PlayerIdentity` as `config` currently holds it: name, both
+///   colours, the uid parsed by `parsePlayerUid`, and the gender `genderFromName(player_gender)`
+///   names (`k_male` when the token is invalid). Pure.
+[[nodiscard]] unbound::PlayerIdentity localIdentityOf(unbound::GameConfig const& config) {
+    return unbound::PlayerIdentity{
+        .name = config.player_name,
+        .color_r = config.player_color_r,
+        .color_g = config.player_color_g,
+        .color_b = config.player_color_b,
+        .effect_r = config.effect_color_r,
+        .effect_g = config.effect_color_g,
+        .effect_b = config.effect_color_b,
+        .uid = unbound::parsePlayerUid(config.player_uid),
+        .gender = unbound::genderFromName(config.player_gender).value_or(unbound::Gender::k_male)};
 }
 
 }  // namespace
@@ -778,6 +799,9 @@ int main(int argc, char** argv) {
         preview_track = std::move(loaded.track);
     }
     bool const capture_mode = capture_options.has_value();
+    // A recorded run (--capture or --ui-capture) builds every suit skin before its first frame,
+    // so no captured frame shows the mannequin stand-in.
+    bool const blocking_suit_build = capture_mode || early_net.ui_capture_dir.has_value();
     std::string const replay_map_name =
         replay_mode ? unbound::mapPathForStem(replay_map_stem) : std::string{};
     std::string const map_path =
@@ -985,6 +1009,9 @@ int main(int argc, char** argv) {
     auto const make_renderer = [&](bool want_3d) -> std::unique_ptr<unbound::Renderer> {
         applied_vsync.reset();
 #if defined(UNBOUND_HAVE_3D)
+        if (want_3d && !blocking_suit_build)
+            return unbound::create3dRendererBuildingSuits(window, map, window_width, window_height,
+                                                          ui_scale_percent, mesh_quality);
         if (want_3d)
             return unbound::create3dRenderer(window, map, window_width, window_height,
                                              ui_scale_percent, mesh_quality);
@@ -1000,6 +1027,9 @@ int main(int argc, char** argv) {
     auto const make_mapless_renderer = [&](bool want_3d) -> std::unique_ptr<unbound::Renderer> {
         applied_vsync.reset();
 #if defined(UNBOUND_HAVE_3D)
+        if (want_3d && !blocking_suit_build)
+            return unbound::create3dRendererBuildingSuits(window, window_width, window_height,
+                                                          ui_scale_percent, mesh_quality);
         if (want_3d)
             return unbound::create3dRenderer(window, window_width, window_height, ui_scale_percent,
                                              mesh_quality);
@@ -1200,11 +1230,7 @@ int main(int argc, char** argv) {
     // Mutable: tracks the last identity PUBLISHED to the session thread (see
     // identity_buffer below), so the render loop can detect a config-menu edit
     // by diffing it against the live `config` fields every frame.
-    unbound::PlayerIdentity local_identity{
-        config.player_name,    config.player_color_r,
-        config.player_color_g, config.player_color_b,
-        config.effect_color_r, config.effect_color_g,
-        config.effect_color_b, unbound::parsePlayerUid(config.player_uid)};
+    unbound::PlayerIdentity local_identity = localIdentityOf(config);
     // The tutorial run: director, app-state channel, shell latches, name dialog and the config
     // set it writes to. Built only when tutorial_active (local play only), owned here so it
     // outlives both the physics thread and the render loop below.
@@ -2312,22 +2338,12 @@ int main(int argc, char** argv) {
             ImGui::End();
         }
 
-        // Live identity: a menu edit to name/color/effect_color (or a `player` domain load) diffs
-        // against the last-published local_identity, so it takes effect immediately -- the ego's
-        // own tint, and (via identity_buffer) the running session's roster.
-        if (config.player_name != local_identity.name ||
-            config.player_color_r != local_identity.color_r ||
-            config.player_color_g != local_identity.color_g ||
-            config.player_color_b != local_identity.color_b ||
-            config.effect_color_r != local_identity.effect_r ||
-            config.effect_color_g != local_identity.effect_g ||
-            config.effect_color_b != local_identity.effect_b) {
-            // The uid is not menu-editable, but it must survive a name/color edit.
-            local_identity = unbound::PlayerIdentity{
-                config.player_name,    config.player_color_r,
-                config.player_color_g, config.player_color_b,
-                config.effect_color_r, config.effect_color_g,
-                config.effect_color_b, unbound::parsePlayerUid(config.player_uid)};
+        // Live identity: a menu edit to name/color/effect_color/gender (or a `player` domain
+        // load) diffs against the last-published local_identity, so it takes effect immediately
+        // -- the ego's own tint, and (via identity_buffer) the running session's roster.
+        if (unbound::PlayerIdentity const wanted = localIdentityOf(config);
+            wanted != local_identity) {
+            local_identity = wanted;
             unbound::shell::ShellRequests identity_request;
             unbound::shell::issue(app_request_ids, identity_request,
                                   unbound::IdentityRequest{0, local_identity});
