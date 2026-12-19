@@ -1,6 +1,6 @@
 /// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-// The cave regressions, driven against the real maps/ubd_cave.map.ubd rather
+// The cave regressions, driven against the frozen maps/ubdev_cave_fixture.map.ubd rather
 // than a stand-in: the geometric fundamentals behind them are pinned on the
 // fixtures (testing/map_fixtures.hpp, volume_contact_test.cc), and these are
 // the shipped map's own confirmation that the two meet.
@@ -30,11 +30,11 @@ namespace {
 constexpr TickPoint k_step_now = tickFromNanos(k_physics_tick_ns);
 
 GameMap const& cave() {
-    static GameMap const k_map = loadMap("maps/ubd_cave.map.ubd");
+    static GameMap const k_map = loadMap("maps/ubdev_cave_fixture.map.ubd");
     return k_map;
 }
 
-// gen_cave.py's own geometry, in world mm: five exit shafts through the
+// gen_cave_fixture.py's own geometry, in world mm: five exit shafts through the
 // mountain slab, and the half-height divider standing on the cavern floor.
 struct Shaft {
     double x_mm, y_mm, radius_mm;
