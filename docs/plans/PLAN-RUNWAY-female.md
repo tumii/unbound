@@ -86,9 +86,33 @@ The chest bottom and abdomen top keep 88 % of the male widths (`k_female_chest_w
 
 Probes `female-merc-1` … `female-merc-7` (`probes/`, BASE `d51ba3426`; round 7 `d6855cb84`) carry every number in those plans.
 
-### FB-8 Female support-arm pose (follow-up, not planned)
+### FB-8 Support-arm pose that clears the breasts (in planning)
 
-The left upper arm crosses the breasts (above). A female offset of the support arm (the upper arm swung out a few degrees) is an animation change with its own hold and clearance re-runs; planned after FB-3 when the developer asks.
+The left upper arm crosses the breasts (above). Developer's decisions (26-12-19):
+- One shared skeleton and one shared pose set for both genders. The male left arm may move; only a large change justifies two pose sets. "Large" means the male left elbow moving more than 5 cm from today's pose at any settled hold.
+- Target: the female *core* left arm (upper arm, elbow, forearm) sinks at most 10 mm into the breasts (issue 26-12-17-10's tolerance).
+- Every aim pitch from −89° to +89°. Letting go of the gun with the support hand at extreme pitches is accepted. That is today's mechanism: the per-gun steady intervals of `k_steady_pitch_intervals`, searched against the male body.
+- Levers, in this order:
+  1. a shared settled left elbow hint, replacing today's `-chest.right - chest.up`;
+  2. shared steady intervals re-searched with the female breasts as an extra left-arm check;
+  3. a female-only hint, only where levers 1 and 2 would cost a gun its steady near level aim.
+- Probes `female-arm-1` … `-3` (BASE `f9add5150`):
+  - no shared hint keeps the male elbow within 5 cm and the female arm within 10 mm;
+  - the cheapest that does turns the elbow 30° below outward and 20° forward;
+  - its male elbow shift is median 4.6 / 4.8 / 6.1 cm and at most 6.8 / 6.7 / 8.8 cm (light / medium / heavy).
+- Developer, 26-12-19:
+  - "Shared, accept ~5–9 cm": one pose set.
+  - Accepts the support hand letting go on steep down-aim, as long as nothing changes inside ±30°.
+  - Asked whether shoulder-fired large guns were checked in hand. They were not: the held-arm cases cover only the side-arm, small and medium carriers (2–4), never the large one (5).
+- The laser hold keeps today's hint: under the new hint the male laser arm left its joint limits at −80…−89°.
+- The right (gripping) arm also enters the breasts, up to 38 / 44 mm on light and medium, worst airborne with a side arm. It is not addressed here; it is a follow-up.
+- Plans:
+  - FB-8a `PLAN-female-bust-model.md` (merged) moves the breast form into `//unbound/modelling` so the held-arm model can read it;
+  - FB-8b `PLAN-support-arm-pose.md` (ready after FB-8a merges, pair normal):
+    - the support elbow hint (30° down, 20° forward) for steady and support holds, the laser keeping today's;
+    - the held-arm model's left-arm breast check (`k_bust`, more than 10 mm);
+    - `k_steady_pitch_intervals` re-searched, closing issues 26-12-17-10 and 26-11-28-02.
+    - Probe `female-arm-4` ran the real search: every window keeps [−30, 30], and A4 has 0 violations on all suits.
 
 ### FB-9 Front-end picks (follow-up, not planned)
 
@@ -123,6 +147,11 @@ Run nothing from this file as a task. Implement the plans marked `Status: ready`
   - The three points for the developer (blade-like tassets, glossy shared material, white lips) are noted for the morning hand-over.
   - Later plans will name the level-surface cast for stacked layers and keep /tmp defaults in scene scripts.
   - Probes are unavailable until about 22:00 (Europe/Berlin): the prober's model has reached its weekly usage limit.
+- Planner, 26-12-19: FB-8 is planned as two plans, strictly in this order:
+  - FB-8a `PLAN-female-bust-model.md` (ready, pair low), the move of the breast form into `//unbound/modelling`;
+  - then FB-8b `PLAN-support-arm-pose.md` (ready after FB-8a, pair normal).
+  - FB-8b changes the male left arm too; the developer accepted that. Its scene shoots both genders.
+  - At FB-8b's merge, file the right-arm issue its Out-of-scope section names, delete issues 26-12-17-10 and 26-11-28-02, and swap the P-REN-149 known line as marked below.
 - Still open from the earlier reply: issue 26-12-17-13 stays standalone; a scene-viewer key for "no arm item" or "rest pose" goes into the next scene-viewer plan; P-REN-149 and P-AUD-22 are held until the main merge.
 
 ### Playtest steps held for the merge into main
@@ -142,7 +171,7 @@ PLAYTEST.md is over its 150-step cap; these go in when the branch merges into `m
   - Correct: its falling pieces show the breasts and glutes.
 - Known and accepted for now:
   - DEEP's female hip tassets flare out like a short skirt (FB-6; the developer's final look);
-  - the left arm crosses the breasts when aiming (runway FB-8);
+  - the left arm crosses the breasts when aiming (until FB-8b merges; then replace this line with: "the right (gun) arm may enter the breasts when airborne with a side arm");
   - the rest exhaust flames pass through the glute edges.
 
 It supersedes no existing step.
