@@ -1,0 +1,391 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
+// The baked maps/ubd_cave.map.ubd, checked against the Contract section of its generator
+// (maps/ubd_cave_source/gen_cave.py) as relations: the shape, the mirror symmetry, the plaza, the
+// trough, the outer floor, the bowl, the crater and holes open to the sky, the cliffs, the hole
+// colours, the clearance, the crater top, the spawn zones and the sun. Column checks keep at least
+// 10 degrees off both axes and 40 m off the origin, where later structures stand.
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <numbers>
+#include <optional>
+#include <vector>
+
+#include "gtest/gtest.h"
+#include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/map_flag_modes.hpp"
+#include "src/unbound/world/region.hpp"
+#include "src/unbound/world/spawn_surface.hpp"
+#include "src/unbound/world/spawn_zone.hpp"
+#include "src/unbound/world/volume_sample.hpp"
+#include "unbound/structure/layer_style.hpp"
+#include "unbound/structure/structure_style.hpp"
+
+namespace unbound {
+namespace {
+
+using namespace mp_units::si::unit_symbols;
+
+constexpr double k_m = 1000.0;  // mm per m
+constexpr double k_pi = std::numbers::pi;
+constexpr std::size_t k_floor = 2;
+constexpr std::size_t k_ceiling = 3;
+constexpr std::size_t k_top = 4;
+// The documented contract values (mm).
+constexpr double k_plaza = 10000.0;
+constexpr double k_outer = 11500.0;
+constexpr double k_highway = 101333.3;
+constexpr double k_inner_lip = 98935.4;
+constexpr double k_outer_lip = 105805.5;
+constexpr double k_pipe_low = 9500.0;
+constexpr double k_crater = 48000.0;
+constexpr double k_hole_r = 28000.0;
+constexpr double k_hole_d = 112000.0;
+// Column sample angles, off both axes and off the grid (degrees).
+constexpr double k_column_deg[] = {13.0, 33.0, 61.0, 118.0, 207.0, 299.0};
+constexpr double k_hole_deg[] = {45.0, 135.0, 225.0, 315.0};
+
+GameMap const& caveMap() {
+    static GameMap const k_map = [] {
+        GameMap m = loadMap("maps/ubd_cave.map.ubd");
+        buildRegionIndex(&m);
+        return m;
+    }();
+    return k_map;
+}
+
+double rad(double deg) { return deg * k_pi / 180.0; }
+
+double layerAt(std::size_t layer, double x_mm, double y_mm) {
+    return layerSurfaceAt(caveMap(), layer, x_mm * mm, y_mm * mm).height_mm.numerical_value_in(mm);
+}
+
+std::vector<SolidInterval> column(double x_mm, double y_mm) {
+    return solidIntervals(caveMap(), x_mm * mm, y_mm * mm);
+}
+
+double hi(SolidInterval const& iv) { return iv.upper->height_mm.numerical_value_in(mm); }
+double lo(SolidInterval const& iv) { return iv.lower->height_mm.numerical_value_in(mm); }
+
+// The top of the highest solid interval ending below the ceiling there; nullopt when none.
+std::optional<double> highestTopUnderCeiling(double x_mm, double y_mm) {
+    double const ceil = layerAt(k_ceiling, x_mm, y_mm);
+    std::optional<double> best;
+    for (SolidInterval const& iv : column(x_mm, y_mm)) {
+        if (!iv.upper || hi(iv) >= ceil - 1.0) continue;
+        best = std::max(best.value_or(hi(iv)), hi(iv));
+    }
+    return best;
+}
+
+// Whether any solid lies strictly inside (z0, z1) at the column.
+bool solidBetween(double x_mm, double y_mm, double z0, double z1) {
+    for (SolidInterval const& iv : column(x_mm, y_mm)) {
+        double const a = iv.lower ? lo(iv) : -1e18;
+        double const b = iv.upper ? hi(iv) : 1e18;
+        if (a < z1 && b > z0) return true;
+    }
+    return false;
+}
+
+void expectFloorBand(double r0, double r1, double want) {
+    for (double const deg : k_column_deg) {
+        for (int k = 0; k <= 20; ++k) {
+            double const r = r0 + (r1 - r0) * k / 20.0;
+            double const x = r * std::cos(rad(deg));
+            double const y = r * std::sin(rad(deg));
+            std::optional<double> const top = highestTopUnderCeiling(x, y);
+            ASSERT_TRUE(top.has_value()) << deg << " deg r " << r;
+            EXPECT_NEAR(*top, want, 1.0) << deg << " deg r " << r;
+        }
+    }
+}
+
+// --- shape ---
+
+TEST(UbdCaveMap, HasFiveLayersOneMetreCellsA400MetreSquareAndNoFlagModes) {
+    GameMap const& m = caveMap();
+    EXPECT_EQ(m.layers.size(), 5u);
+    EXPECT_NEAR(m.cell_size_m, 1.0, 1e-9);
+    EXPECT_NEAR(m.width_m, 400.0, 1e-6);
+    EXPECT_NEAR(m.depth_m, 400.0, 1e-6);
+    EXPECT_EQ(m.spawn_layer, std::optional<std::uint32_t>{2});
+    EXPECT_EQ(m.overview_layer, std::optional<std::uint32_t>{4});
+    EXPECT_EQ(m.flag_modes, MapFlagModes{});
+}
+
+TEST(UbdCaveMap, EveryLayerIsMirrorSymmetricAboutBothAxes) {
+    int failures = 0;
+    for (double x = 0.37 * k_m; x < 199.0 * k_m; x += 6.13 * k_m) {
+        for (double y = 0.71 * k_m; y < 199.0 * k_m; y += 6.29 * k_m) {
+            for (std::size_t l = 0; l < 5; ++l) {
+                double const a = layerAt(l, x, y);
+                double const bx = layerAt(l, -x, y);
+                double const by = layerAt(l, x, -y);
+                if ((std::abs(a - bx) > 2.0 || std::abs(a - by) > 2.0) && ++failures <= 10) {
+                    ADD_FAILURE() << "layer " << l << " at " << x << "," << y << ": " << a << " "
+                                  << bx << " " << by;
+                }
+            }
+        }
+    }
+    EXPECT_EQ(failures, 0);
+}
+
+// --- floors ---
+
+TEST(UbdCaveMap, PlazaFloorIsThePlazaHeightFromTheCraterEdgeToTheInnerLip) {
+    expectFloorBand(52.0 * k_m, k_inner_lip - 50.0, k_plaza);
+}
+
+TEST(UbdCaveMap, OuterFloorIsOneAndAHalfMetresAboveThePlazaPastTheOuterLip) {
+    expectFloorBand(k_outer_lip + 50.0, 132.0 * k_m, k_outer);
+}
+
+TEST(UbdCaveMap, TroughIsOpenFromBelowThePipesLowestPointToTheCeiling) {
+    for (double const deg : k_column_deg) {
+        for (int k = 0; k <= 20; ++k) {
+            double const r = (k_inner_lip + 50.0) + (k_outer_lip - k_inner_lip - 100.0) * k / 20.0;
+            double const x = r * std::cos(rad(deg));
+            double const y = r * std::sin(rad(deg));
+            double const ceil = layerAt(k_ceiling, x, y);
+            EXPECT_FALSE(solidBetween(x, y, k_pipe_low, ceil - 1.0)) << deg << " deg r " << r;
+            std::optional<double> const top = highestTopUnderCeiling(x, y);
+            ASSERT_TRUE(top.has_value()) << deg << " deg r " << r;
+            EXPECT_LE(*top, 8500.0) << deg << " deg r " << r;
+        }
+    }
+}
+
+TEST(UbdCaveMap, BowlFloorIsEightMetresUnderThePlazaAtTheOriginAndBelowItInsideTheCrater) {
+    EXPECT_NEAR(layerAt(k_floor, 0.0, 0.0), k_plaza - 8000.0, 1.0);
+    for (int a = 0; a < 360; a += 15) {
+        for (double r = 1.0; r < 48.0; r += 3.0) {
+            EXPECT_LT(layerAt(k_floor, r * k_m * std::cos(rad(a)), r * k_m * std::sin(rad(a))),
+                      k_plaza)
+                << a << " deg r " << r;
+        }
+    }
+}
+
+// --- crater, holes, cliffs ---
+
+// The column's last solid interval ends at the floor: nothing above it, and it has a top.
+void expectOpenToSky(double x, double y) {
+    std::vector<SolidInterval> const c = column(x, y);
+    ASSERT_FALSE(c.empty()) << x << "," << y;
+    ASSERT_TRUE(c.back().upper.has_value()) << x << "," << y;
+    EXPECT_NEAR(hi(c.back()), layerAt(k_floor, x, y), 1.0) << x << "," << y;
+}
+
+TEST(UbdCaveMap, CraterIsOpenFromTheFloorToTheSky) {
+    for (double const deg : k_column_deg) {
+        expectOpenToSky(42.0 * k_m * std::cos(rad(deg)), 42.0 * k_m * std::sin(rad(deg)));
+    }
+}
+
+TEST(UbdCaveMap, EachHoleIsOpenFromTheFloorToTheSkyJustInsideItsOuterWall) {
+    for (double const psi : k_hole_deg) {
+        double const cx = k_hole_d * std::cos(rad(psi));
+        double const cy = k_hole_d * std::sin(rad(psi));
+        for (double k = -44.0; k <= 44.0; k += 11.0) {
+            double const a = rad(psi + k);
+            expectOpenToSky(cx + 27.9 * k_m * std::cos(a), cy + 27.9 * k_m * std::sin(a));
+        }
+    }
+}
+
+TEST(UbdCaveMap, OutwardOfEachHoleTheColumnIsSolidFromBelowTheFloorToTheTop) {
+    for (double const psi : k_hole_deg) {
+        double const cx = k_hole_d * std::cos(rad(psi));
+        double const cy = k_hole_d * std::sin(rad(psi));
+        for (double const d : {28.1, 40.0}) {
+            for (double k = -44.0; k <= 44.0; k += 11.0) {
+                double const a = rad(psi + k);
+                double const x = cx + d * k_m * std::cos(a);
+                double const y = cy + d * k_m * std::sin(a);
+                std::vector<SolidInterval> const c = column(x, y);
+                ASSERT_EQ(c.size(), 1u) << psi << " d " << d << " k " << k;
+                if (c[0].lower) EXPECT_LT(lo(c[0]), layerAt(k_floor, x, y));
+                ASSERT_TRUE(c[0].upper.has_value());
+                EXPECT_NEAR(hi(c[0]), layerAt(k_top, x, y), 1.0) << psi << " d " << d << " k " << k;
+            }
+        }
+    }
+}
+
+TEST(UbdCaveMap, TowardTheMapCentreEachHoleLeavesTheCaveOpen) {
+    for (double const psi : k_hole_deg) {
+        double const r = k_hole_d - 28.1 * k_m;
+        double const x = r * std::cos(rad(psi));
+        double const y = r * std::sin(rad(psi));
+        EXPECT_FALSE(
+            solidBetween(x, y, layerAt(k_floor, x, y) + 1.0, layerAt(k_ceiling, x, y) - 1.0))
+            << psi;
+    }
+}
+
+// The quadrant colour a hole's outline shows: 0 yellow, 1 blue, 2 green, 3 red, -1 none.
+int colourClass(LayerRgba const& c) {
+    if (c.r > c.b && c.g > c.b && std::abs(c.r - c.g) < 0.3f) return 0;
+    if (c.b > c.r && c.b > c.g) return 1;
+    if (c.g > c.r && c.g > c.b) return 2;
+    if (c.r > c.g && c.r > c.b) return 3;
+    return -1;
+}
+
+TEST(UbdCaveMap, FourHolesOnTheBisectorsCarryTheirQuadrantColours) {
+    GameMap const& m = caveMap();
+    int holes = 0;
+    for (Region const& r : m.regions) {
+        if (r.shape != RegionShape::k_circle || r.sign != RegionSign::k_void || r.base_layer != 3 ||
+            std::abs(r.radius_mm - k_hole_r) > 1.0) {
+            continue;
+        }
+        ++holes;
+        EXPECT_NEAR(std::hypot(r.center_x_mm, r.center_y_mm), k_hole_d, 1.0);
+        EXPECT_NEAR(std::abs(r.center_x_mm), std::abs(r.center_y_mm), 1.0);
+        ASSERT_TRUE(r.style.has_value());
+        int const want = r.center_y_mm > 0.0 ? (r.center_x_mm > 0.0 ? 0 : 1)   // NE yellow, NW blue
+                                             : (r.center_x_mm < 0.0 ? 2 : 3);  // SW green, SE red
+        EXPECT_EQ(colourClass(r.style->outline_color), want)
+            << r.center_x_mm << "," << r.center_y_mm;
+    }
+    EXPECT_EQ(holes, 4);
+}
+
+// --- clearance and top ---
+
+TEST(UbdCaveMap, CeilingClearsTheFloorBy20MetresAtTheHighway15At125And10At145) {
+    struct Ring {
+        double r_mm;
+        double min_mm;
+    };
+    for (Ring const ring :
+         {Ring{k_highway, 20000.0}, Ring{125000.0, 15000.0}, Ring{145000.0, 10000.0}}) {
+        for (int a = 0; a < 360; a += 5) {
+            double const x = ring.r_mm * std::cos(rad(a));
+            double const y = ring.r_mm * std::sin(rad(a));
+            EXPECT_GE(layerAt(k_ceiling, x, y) - layerAt(k_floor, x, y), ring.min_mm)
+                << "r " << ring.r_mm << " at " << a;
+        }
+    }
+}
+
+bool inCraterOrHole(double x, double y) {
+    if (std::hypot(x, y) <= k_crater) return true;
+    return std::ranges::any_of(k_hole_deg, [&](double psi) {
+        return std::hypot(x - k_hole_d * std::cos(rad(psi)), y - k_hole_d * std::sin(rad(psi))) <=
+               k_hole_r;
+    });
+}
+
+TEST(UbdCaveMap, TopIsWithinTwoMetresOfFiftyMetresInsideThePocks) {
+    int failures = 0;
+    for (double x = -158.0 * k_m; x <= 158.0 * k_m; x += 1.7 * k_m) {
+        for (double y = -158.0 * k_m; y <= 158.0 * k_m; y += 1.9 * k_m) {
+            if (std::hypot(x, y) > 158.0 * k_m || inCraterOrHole(x, y)) continue;
+            double const z = layerAt(k_top, x, y);
+            if ((z < 48000.0 || z > 52000.0) && ++failures <= 10) {
+                ADD_FAILURE() << x << "," << y << ": " << z;
+            }
+        }
+    }
+    EXPECT_EQ(failures, 0);
+}
+
+TEST(UbdCaveMap, TopIsEightyMetresPastTheRimCrest) {
+    for (int a = 0; a < 360; a += 5) {
+        for (double const r : {193.0, 196.0, 199.5}) {
+            EXPECT_NEAR(layerAt(k_top, r * k_m * std::cos(rad(a)), r * k_m * std::sin(rad(a))),
+                        80000.0, 2.0)
+                << a << " r " << r;
+        }
+    }
+    EXPECT_NEAR(layerAt(k_top, 199.5 * k_m, 199.5 * k_m), 80000.0, 2.0);
+}
+
+// --- spawn zones ---
+
+RegionPoint vertexAverage(SpawnZone const& z) {
+    GameMap const& m = caveMap();
+    RegionPoint avg{};
+    for (std::uint32_t i = 0; i < z.footprint.point_count; ++i) {
+        avg.x_mm += m.region_points[z.footprint.first_point + i].x_mm;
+        avg.y_mm += m.region_points[z.footprint.first_point + i].y_mm;
+    }
+    avg.x_mm /= z.footprint.point_count;
+    avg.y_mm /= z.footprint.point_count;
+    return avg;
+}
+
+TEST(UbdCaveMap, EightSpawnZonesFourPerTeamOnTheOuterFloorInTheirOwnHalf) {
+    GameMap const& m = caveMap();
+    ASSERT_EQ(m.spawn_zones.size(), 8u);
+    int count[3] = {0, 0, 0};
+    for (SpawnZone const& z : m.spawn_zones) {
+        ASSERT_TRUE(z.team_id == 1 || z.team_id == 2);
+        ++count[z.team_id];
+        ASSERT_EQ(z.footprint.shape, RegionShape::k_polygon);
+        ASSERT_GT(z.footprint.point_count, 2u);
+        for (std::uint32_t i = 0; i < z.footprint.point_count; ++i) {
+            RegionPoint const p = m.region_points[z.footprint.first_point + i];
+            if (z.team_id == 1) {
+                EXPECT_LT(p.y_mm, 0.0);
+            } else {
+                EXPECT_GT(p.y_mm, 0.0);
+            }
+            double const r = std::hypot(p.x_mm, p.y_mm);
+            EXPECT_GE(r, 108000.0 - 0.01) << p.x_mm << "," << p.y_mm;
+            EXPECT_LE(r, 132010.0) << p.x_mm << "," << p.y_mm;
+            double const off_x = std::abs(std::asin(std::abs(p.y_mm) / r));  // from the x axis
+            EXPECT_GE(off_x, rad(10.0) - 1e-6) << p.x_mm << "," << p.y_mm;
+            EXPECT_LE(off_x, rad(80.0) + 1e-6) << p.x_mm << "," << p.y_mm;
+        }
+        RegionPoint const c = vertexAverage(z);
+        EXPECT_NEAR(spawnSurfaceHeight(m, c.x_mm * mm, c.y_mm * mm).numerical_value_in(mm), k_outer,
+                    1.0);
+    }
+    EXPECT_EQ(count[1], 4);
+    EXPECT_EQ(count[2], 4);
+}
+
+// --- sun ---
+
+TEST(UbdCaveMap, HasABlueSunEightTimesTheRealSunsDiameter) {
+    ASSERT_TRUE(caveMap().skybox.sun.has_value());
+    SkySun const& s = *caveMap().skybox.sun;
+    EXPECT_NEAR(s.diameter_rad, rad(8.0 * 0.53), rad(0.01));
+    EXPECT_GT(s.color[2], s.color[0]);
+    EXPECT_GT(s.color[2], s.color[1]);
+}
+
+// --- smoke ---
+
+TEST(UbdCaveMap, SmokeEachTeamsFirstZoneSpawnsOnTheOuterFloorUnderOpenCave) {
+    GameMap map = loadMap("maps/ubd_cave.map.ubd");
+    buildRegionIndex(&map);
+    for (std::uint8_t const team : {std::uint8_t{1}, std::uint8_t{2}}) {
+        auto const it = std::ranges::find_if(map.spawn_zones,
+                                             [&](SpawnZone const& z) { return z.team_id == team; });
+        ASSERT_NE(it, map.spawn_zones.end()) << int{team};
+        RegionPoint const c = vertexAverage(*it);
+        double const surface =
+            spawnSurfaceHeight(map, c.x_mm * mm, c.y_mm * mm).numerical_value_in(mm);
+        EXPECT_NEAR(surface, k_outer, 1.0) << int{team};
+        double const ceil = layerSurfaceAt(map, k_ceiling, c.x_mm * mm, c.y_mm * mm)
+                                .height_mm.numerical_value_in(mm);
+        ASSERT_GT(ceil, surface) << int{team};
+        for (SolidInterval const& iv : solidIntervals(map, c.x_mm * mm, c.y_mm * mm)) {
+            double const a = iv.lower ? lo(iv) : -1e18;
+            double const b = iv.upper ? hi(iv) : 1e18;
+            EXPECT_FALSE(a < ceil - 1.0 && b > surface + 1.0)
+                << "team " << int{team} << " solid " << a << ".." << b;
+        }
+    }
+}
+
+}  // namespace
+}  // namespace unbound

@@ -1507,6 +1507,24 @@ cc_test(
     ],
 )
 
+# The baked ubd_cave against its generator's Contract: shape, symmetry, floors, trough, crater and
+# holes open to the sky, cliffs, hole colours, clearance, top, spawn zones, sun.
+cc_test(
+    name = "ubd_cave_map_test",
+    srcs = ["ubd_cave_map_test.cc"],
+    data = ["//maps:ubd_cave"],
+    deps = [
+        ":map_data",
+        ":map_flag_modes",
+        ":spawn_surface",
+        ":volume_sample",
+        "//unbound/structure:layer_style",
+        "//unbound/structure:structure_style",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "drop_map_test",
     srcs = ["drop_map_test.cc"],
