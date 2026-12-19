@@ -46,6 +46,7 @@
 #include "src/unbound/app/frame_pump.hpp"
 #include "src/unbound/app/knowledge_worker.hpp"
 #include "src/unbound/app/launch.hpp"
+#include "src/unbound/app/live_capture.hpp"
 #include "src/unbound/app/loadout_screen.hpp"
 #include "src/unbound/app/local_knowledge.hpp"
 #include "src/unbound/app/match_hud_view.hpp"
@@ -59,11 +60,14 @@
 #include "src/unbound/app/shell_panels.hpp"
 #include "src/unbound/app/staged_load.hpp"
 #include "src/unbound/app/tutorial_front.hpp"
+#include "src/unbound/app/ui_script.hpp"
+#include "src/unbound/app/ui_script_input.hpp"
 #include "src/unbound/app/voice_samples.hpp"
 #include "src/unbound/app/window_mode_apply.hpp"
 #include "src/unbound/app/world_overlays.hpp"
 #include "src/unbound/audio/sound_player.hpp"
 #include "src/unbound/audio/sound_queue.hpp"
+#include "src/unbound/audio/sound_tap.hpp"
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/config/game_config_fields.hpp"
 #include "src/unbound/config/loadout_config.hpp"
@@ -145,6 +149,7 @@
 #include "src/unbound/ui/funnel_panels.hpp"
 #include "src/unbound/ui/join_flow.hpp"
 #include "src/unbound/ui/match_summary_layout.hpp"
+#include "src/unbound/ui/role_counts.hpp"
 #include "src/unbound/ui/session_derivations.hpp"
 #include "src/unbound/ui/spawn_screen_exit.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
@@ -427,6 +432,43 @@ int main(int argc, char** argv) {
     // config.net_port as its default, so parseNetConfig runs again once the
     // config is loaded.
     NetConfig early_net = parseNetConfig(argc, argv, 0);
+    // --ui-script is checked and loaded before any window, like --capture.
+    std::optional<unbound::app::UiScript> ui_script;
+    if (early_net.ui_script_path) {
+        if (early_net.ui_script_path->empty()) {
+            std::printf("--ui-script needs a file\n");
+            return 2;
+        }
+        bool const interactive_mode = early_net.mode == NetMode::k_local ||
+                                      early_net.mode == NetMode::k_host ||
+                                      early_net.mode == NetMode::k_client;
+        if (!interactive_mode || early_net.configure_first || !early_net.capture_args.empty()) {
+            std::printf("--ui-script needs local play, --host or --connect\n");
+            return 2;
+        }
+        unbound::app::UiScriptParse loaded = unbound::app::loadUiScript(*early_net.ui_script_path);
+        if (!loaded.script) {
+            std::printf("%s\n", loaded.error.c_str());
+            return 2;
+        }
+        ui_script = std::move(loaded.script);
+    }
+    // --ui-capture records the --ui-script run; checked before any window, like --ui-script.
+    if (early_net.ui_capture_dir) {
+        if (early_net.ui_capture_dir->empty()) {
+            std::printf("--ui-capture needs a directory\n");
+            return 2;
+        }
+        if (!early_net.ui_script_path) {
+            std::printf("--ui-capture needs --ui-script FILE\n");
+            return 2;
+        }
+        if (std::optional<std::string> const dir_error =
+                unbound::app::liveCaptureDirError(*early_net.ui_capture_dir)) {
+            std::printf("%s\n", dir_error->c_str());
+            return 2;
+        }
+    }
     // Portable folder support: "unbound.portable" beside the
     // executable marks an unzipped, no-installer run -- a launch that named no mode opens the
     // browser panel first instead of starting local play silently. Applied through one lambda
@@ -1157,12 +1199,13 @@ int main(int argc, char** argv) {
     kind_volumes_buffer.publish(kind_volumes_of(config));
     unbound::VoiceBanks const voice_banks = unbound::app::loadVoiceBanks(
         unbound::platform::runtimeSearchRoots(), unbound::app::voicePacksOf(config));
+    unbound::SoundTap sound_tap;
     // A capture mixes its own audio offline (CaptureRun), so it starts no sound thread.
     std::jthread sound_thread;
     if (!capture_mode) {
         sound_thread =
             std::jthread(unbound::runSoundThread, &sound_queue, &listener_buffer, &scene_queue,
-                         &master_volume_buffer, &kind_volumes_buffer, &voice_banks);
+                         &master_volume_buffer, &kind_volumes_buffer, &voice_banks, &sound_tap);
     }
     // Mutable: tracks the last volume PUBLISHED to the sound thread (see
     // master_volume_buffer above), so the render loop can detect a config-menu
@@ -1386,7 +1429,26 @@ int main(int argc, char** argv) {
     unbound::app::ProfileInstall const main_profile_install(&main_profile);
     unbound::app::LiveProfilePublisher main_profile_publisher;
     bool running = true;
-    // 0 unless a capture failed to write a frame or its audio.
+    // The running --ui-script: replaces the real keyboard and mouse from its first frame until it
+    // finishes.
+    std::optional<unbound::app::UiScriptInjector> ui_script_injector;
+    if (ui_script.has_value()) {
+        ui_script_injector.emplace(std::move(*ui_script), [](SDL_Scancode scancode) {
+            return SDL_GetKeyFromScancode(scancode, SDL_KMOD_NONE, true);
+        });
+    }
+    std::optional<std::int64_t> ui_script_start_ns;
+    // The running --ui-capture: from the script's first frame through its finishing or quitting
+    // frame. Each captured frame's tag indexes its stamp (frame.epoch_now_ns).
+    std::optional<unbound::app::LiveCapture> live_capture;
+    std::vector<std::int64_t> live_capture_stamps;
+    // Unread frames so far: each renderer's captureFramesSkipped growth while it was the one
+    // drawing, so a renderer swap during the capture starts a new baseline instead of wrapping.
+    std::int64_t live_capture_unread = 0;
+    std::uint64_t live_capture_skipped_seen = 0;
+    unbound::Renderer const* live_capture_renderer = nullptr;
+    // 0 unless a replay capture failed to write a frame or its audio, or a live capture failed or
+    // ended before its script finished.
     int exit_code = 0;
     unbound::shell::KnowledgeFor const knowledge_for =
         [&](std::optional<std::uint64_t> knowledge_pov) {
@@ -1690,6 +1752,54 @@ int main(int argc, char** argv) {
             unbound::app::pumpFrame(now_ns, pump_panels, render3d, renderer->supportsMouselook(),
                                     ui_scale_percent, pick_world, cursor_ray, window);
         unbound::shell::FrameInputs& frame = frame_pump.inputs;
+        bool const ui_script_frame =
+            ui_script_injector.has_value() && ui_script_injector->running();
+        bool live_capture_ending = false;
+        if (ui_script_frame) {
+            unbound::app::UiScriptWindow script_window{SDL_GetWindowID(window), 0, 0};
+            SDL_GetWindowSize(window, &script_window.width, &script_window.height);
+            if (!ui_script_start_ns) {
+                ui_script_start_ns = now_ns;
+                auto const [script_w, script_h] = ui_script_injector->scriptSize();
+                std::printf("[ui-script] start %s script %dx%d window %dx%d\n",
+                            net.ui_script_path->c_str(), script_w, script_h, script_window.width,
+                            script_window.height);
+                // The backend re-shows the OS cursor every frame unless ImGui may not change it.
+                ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
+                SDL_HideCursor();
+                if (net.ui_capture_dir) {
+                    live_capture.emplace(*net.ui_capture_dir);
+                    live_capture_renderer = renderer.get();
+                    live_capture_skipped_seen = renderer->captureFramesSkipped();
+                    sound_tap.setEnabled(true);
+                }
+            }
+            unbound::app::UiScriptFrame const script_frame = ui_script_injector->inject(
+                now_ns, script_window, &frame_pump, pick_world, cursor_ray);
+            auto const elapsed_ms =
+                static_cast<long long>((now_ns - *ui_script_start_ns) / 1'000'000);
+            for (unbound::app::UiScriptFrame::Timed const& timed : script_frame.edges) {
+                if (timed.edge.kind == unbound::app::UiScriptEdge::Kind::k_mark) {
+                    std::printf("[ui-script] mark %lld %s\n",
+                                static_cast<long long>(timed.edge.at_ms), timed.edge.text.c_str());
+                    if (live_capture.has_value()) {
+                        live_capture->addMark({timed.edge.text, timed.edge.at_ms});
+                    }
+                }
+            }
+            // Marks log script time; finished and quit log real time since the script's start.
+            if (script_frame.finished) {
+                std::printf("[ui-script] finished %lld\n", elapsed_ms);
+                ImGui::GetIO().ConfigFlags &= ~ImGuiConfigFlags_NoMouseCursorChange;
+                SDL_ShowCursor();
+            }
+            if (script_frame.quit) {
+                std::printf("[ui-script] quit %lld\n", elapsed_ms);
+                running = false;
+            }
+            live_capture_ending =
+                live_capture.has_value() && (script_frame.finished || script_frame.quit);
+        }
         frame.epoch_now_ns = capture_frame.has_value()
                                  ? capture_frame->epoch_now_ns
                                  : std::chrono::duration_cast<std::chrono::nanoseconds>(
@@ -1700,7 +1810,8 @@ int main(int argc, char** argv) {
             SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window));
         frame.display_refresh_hz =
             display_mode != nullptr ? static_cast<double>(display_mode->refresh_rate) : 0.0;
-        frame.levels = unbound::sampleActions(bindings, unbound::WheelNotches{});
+        frame.levels = unbound::actionLevelsFrom(bindings, frame.held_keys, frame.mouse_buttons,
+                                                 unbound::WheelNotches{});
         bool const debug_spectate_flying =
             shell.cameras.debug_spectate &&
             shell.cameras.spectator_camera.mode() != unbound::ui::SpectatorMode::k_follow;
@@ -1864,6 +1975,14 @@ int main(int argc, char** argv) {
             renderer->setVsync(config.vsync);
             applied_vsync = config.vsync;
         }
+        // The script's cursor is the last mouse position ImGui applies this frame, over the
+        // backend's global-mouse fallback and mouse-leave event.
+        std::optional<std::pair<float, float>> ui_mouse_override;
+        if (ui_script_frame && !SDL_GetWindowRelativeMouseMode(window)) {
+            auto const [cursor_x, cursor_y] = ui_script_injector->cursorWindow();
+            ui_mouse_override = std::pair{cursor_x / ui.scale, cursor_y / ui.scale};
+        }
+        renderer->setUiMouseOverride(ui_mouse_override);
         renderer->beginFrame();
 
         if (map_load_frame.draw_box) {
@@ -1962,6 +2081,7 @@ int main(int argc, char** argv) {
             // The chat window's rect comes from the layout's first ENABLED `chat` element.
             unbound::render::HudLayout const& active_hud_layout =
                 unbound::shell::activeHudLayout(shell.assembly, shell.reload);
+            // ISSUE 26-12-19-03 Typed chat is lost when the HUD set has no chat element
             unbound::render::HudElement const* chat_element = nullptr;
             for (unbound::render::HudElement const& element : active_hud_layout.elements) {
                 if (element.enabled && element.type == unbound::render::HudElementType::k_chat) {
@@ -2120,6 +2240,16 @@ int main(int argc, char** argv) {
                 column.suit_counts[s] =
                     unbound::ui::suitCountFor(view->match, local_body_team, local_body_suit,
                                               funnel_team, suit, others_in_suit);
+            }
+            if (column.panels.role_step) {
+                std::size_t const role_team_size =
+                    unbound::ui::suitCapTeamSize(view->match, local_body_team, funnel_team);
+                for (auto const role :
+                     {unbound::PlayerRole::k_capper, unbound::PlayerRole::k_offense,
+                      unbound::PlayerRole::k_defense, unbound::PlayerRole::k_on_flag}) {
+                    column.role_counts[static_cast<std::size_t>(role)] = unbound::ui::roleCountFor(
+                        *view->stats, funnel_team, role, view->local.agent_id, role_team_size);
+                }
             }
             column.spawn_text = unbound::ui::spawnPanelText(
                 !view->local.has_body && unbound::ui::teamOutOfLives(view->match, funnel_team),
@@ -2401,9 +2531,52 @@ int main(int argc, char** argv) {
                 }
             }
         }
+        if (ui_script_frame && !SDL_GetWindowRelativeMouseMode(window)) {
+            auto const [cursor_x, cursor_y] = ui_script_injector->cursorWindow();
+            unbound::app::drawUiScriptCursor(ImGui::GetForegroundDrawList(),
+                                             ImVec2(cursor_x / ui.scale, cursor_y / ui.scale));
+        }
         if (capture_mode) renderer->requestScreenshot();
+        // The tap stops before the capture's last draw, which waits for every frame in flight; a
+        // chunk the sound thread was still pushing almost always lands during that wait, before
+        // the queue is drained below. A chunk that misses it is lost and the tail is padded
+        // with silence.
+        if (live_capture.has_value()) {
+            renderer->requestCaptureFrame(live_capture_stamps.size());
+            live_capture_stamps.push_back(frame.epoch_now_ns);
+            if (live_capture_ending) {
+                renderer->finishCaptureFrames();
+                sound_tap.setEnabled(false);
+            }
+        }
         phase.emplace("main.draw");
         renderer->drawFrame(scene, hud_state, shell.palette);
+        if (live_capture.has_value()) {
+            std::vector<unbound::CaptureFramePtr> captured = renderer->takeCaptureFrames();
+            std::vector<std::int64_t> stamps;
+            stamps.reserve(captured.size());
+            for (unbound::CaptureFramePtr const& shot : captured) {
+                stamps.push_back(live_capture_stamps[shot->tag]);
+            }
+            live_capture->addFrames(std::move(captured), std::move(stamps));
+            std::uint64_t const skipped_now = renderer->captureFramesSkipped();
+            if (renderer.get() != live_capture_renderer ||
+                skipped_now < live_capture_skipped_seen) {
+                live_capture_renderer = renderer.get();
+                live_capture_unread += static_cast<std::int64_t>(skipped_now);
+            } else {
+                live_capture_unread +=
+                    static_cast<std::int64_t>(skipped_now - live_capture_skipped_seen);
+            }
+            live_capture_skipped_seen = skipped_now;
+            if (live_capture_ending) {
+                if (!live_capture->finish(live_capture_unread, sound_tap.drain(),
+                                          live_capture_stamps.front())) {
+                    exit_code = 1;
+                }
+                live_capture.reset();
+            }
+        }
 
         phase.emplace("main.screenshot");
         if (capture_run.has_value()) {
@@ -2461,6 +2634,14 @@ int main(int argc, char** argv) {
             std::printf("[profile] wrote %s/trace.json and %s/summary.json\n",
                         net.profile_out.c_str(), net.profile_out.c_str());
         }
+    }
+    // A run that ends before its script finished (window closed, a quit from the game, a failed
+    // renderer) leaves its live capture unfinished: no capture.mp4, a failure line and exit 1.
+    if (live_capture.has_value()) {
+        sound_tap.setEnabled(false);
+        std::printf("[ui-capture] failed: run ended before the script finished\n");
+        live_capture.reset();
+        exit_code = 1;
     }
     if (sound_thread.joinable()) {
         sound_thread.request_stop();

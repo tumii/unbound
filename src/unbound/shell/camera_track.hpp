@@ -55,11 +55,14 @@ inline constexpr double k_chase_min_speed_mm_s = 1000.0;
 ///   error.
 inline constexpr std::int64_t k_max_speed_ramp_ns = 600'000'000'000;
 
-/// \brief A parsed .track.ubd file: camera keys and speed keys, each in their own time order.
+/// \brief A parsed .track.ubd file: camera keys, speed keys and summary-close keys, each in their
+///   own time order.
 struct CameraTrack {
-    std::vector<CameraKey> keys;               ///< camera keys, strictly increasing at_ns, >= 1
-    std::vector<replay::SpeedKey> speed_keys;  ///< speed keys, strictly increasing at_ns, each
-                                               ///< at_ns + ramp_ns <= the next one's at_ns
+    std::vector<CameraKey> keys;                 ///< camera keys, strictly increasing at_ns, >= 1
+    std::vector<replay::SpeedKey> speed_keys;    ///< speed keys, strictly increasing at_ns, each
+                                                 ///< at_ns + ramp_ns <= the next one's at_ns
+    std::vector<std::int64_t> close_summary_ns;  ///< close_summary times in recording ns,
+                                                 ///< strictly increasing; may be empty
 };
 
 /// \brief parseCameraTrack's result: a track exactly when error is empty.
@@ -80,6 +83,7 @@ struct CameraTrackParse {
 ///     pov     @<ms> [<id>]
 ///     chase   @<ms> [<blend>] <id> eye <r,f,u> at <r,f,u> [fov <deg>]
 ///     speed   @<ms> <percent> [ramp <ms>]
+///     close_summary @<ms>
 ///     <blend> := cut | linear <ms> | smooth <ms>   (absent: cut)
 ///   Value rules: <ms> after '@' and a blend duration are decimal integers (std::from_chars over
 ///   the whole token, no sign) that are multiples of 10, the time >= 0 and the duration > 0; a
@@ -93,7 +97,10 @@ struct CameraTrackParse {
 ///   k_playback_speed_step_percent; its ramp is a duration under the blend duration's rules and
 ///   at most k_max_speed_ramp_ns (a longer one is an invalid ramp duration). Speed
 ///   lines fill `speed_keys` in file order and may stand between camera keys; the speed before
-///   the first speed key is the caller's.
+///   the first speed key is the caller's. A close_summary line takes only its time (the same time
+///   rules) and fills `close_summary_ns` in file order; like a speed line it may stand between
+///   camera keys and is no camera key; the shell closes the open match or map summary screen at
+///   that recording time (see CameraTrackState::closed_summary_keys).
 ///   The first failure, reading lines top to bottom and tokens left to right, is the error, with
 ///   `line` its line:
 ///   - "unknown key '<word>'" for a first token that is no key name;
@@ -114,6 +121,9 @@ struct CameraTrackParse {
 ///     after pov's agent id included);
 ///   - on a speed line, after its time: "speed needs a percent"; "invalid percent '<token>'";
 ///     "ramp needs a duration"; "invalid ramp duration '<token>'"; then "unexpected '<token>'";
+///   - on a close_summary line, after its time: "unexpected '<token>'"; "close_summary time <ms>
+///     is not after the previous close_summary key's <ms>" for a time not after the previous
+///     close_summary time (each <ms> a bare decimal count);
 ///   - "time <ms> is not after the previous key's <ms>", here and below each <ms> a bare decimal
 ///     millisecond count (no '@'); this and the next two compare a camera key with the previous
 ///     camera key only, speed keys taking no part;
@@ -123,8 +133,8 @@ struct CameraTrackParse {
 ///   - "speed time <ms> is not after the previous speed key's <ms>" and "speed key at <ms> starts
 ///     before the ramp of line <n> ends at <ms>" (the previous speed key's at + ramp > this key's
 ///     at; equal is allowed), comparing a speed key with the previous speed key only.
-///   A file without a camera key line (speed lines alone included) gives line 0, "the track has
-///   no camera key". On error `track` is nullopt.
+///   A file without a camera key line (speed and close_summary lines alone included) gives line 0,
+///   "the track has no camera key". On error `track` is nullopt.
 [[nodiscard]] CameraTrackParse parseCameraTrack(std::string_view text);
 
 /// \brief What a track draws on one frame.
@@ -182,6 +192,9 @@ struct CameraTrackShot {
 struct CameraTrackState {
     bool released = false;               ///< a spectator, speed or fly key handed control back
     std::optional<int> last_speed_sent;  ///< the track's last k_set_speed not yet seen applied
+    /// \todo ISSUE 26-12-17-08 close_summary track key: unstated limits and no shell test
+    std::size_t closed_summary_keys = 0;  ///< how many of the track's close_summary keys have
+                                          ///< already closed the summary screen
 };
 
 /// \brief The playback speed the track asks for at `recording_ns`, snapped to a playback step:
@@ -191,6 +204,12 @@ struct CameraTrackState {
 /// \pre track came from parseCameraTrack.
 [[nodiscard]] std::optional<int> trackSpeedPercent(CameraTrack const& track,
                                                    std::int64_t recording_ns);
+
+/// \brief How many close_summary keys of `track` have a time <= `recording_ns`: the count of
+///   leading entries of track.close_summary_ns that are <= recording_ns. 0 for a track without
+///   such keys. Pure.
+/// \pre track came from parseCameraTrack.
+[[nodiscard]] std::size_t trackSummaryCloses(CameraTrack const& track, std::int64_t recording_ns);
 
 /// \brief The recording time a replay frame shows: playback.position_ns - k_physics_tick_ns +
 ///   llround(sub_tick_frac * k_physics_tick_ns). Exact for a capture frame (its views come from

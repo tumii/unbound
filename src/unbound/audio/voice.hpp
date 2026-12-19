@@ -70,15 +70,23 @@ class OneShotVoice {
 ///   setSpinLevels sets the target level of rotor 0 and rotor 1 (each clamped to [0, 1]);
 ///   spinLevel(i) follows its target with the 10 ms one-pole and has no ramp of its own (the sim's
 ///   state is the ramp); rotor i's pitch and gain follow spinLevel(i); only spinRotorCount(weapon)
-///   rotors sound (rotor 1 is ignored for s and m); k_spin has no attack/release envelope of its
-///   own (its gain is its rotor levels). finished(): for k_spin, releasing() and every sounding
-///   rotor's level below 1e-4; for every other kind, releasing() and the envelope at 0.
-///   spinLevel(i) is 0 for every other kind and for i >= spinRotorCount(weapon). `weapon` names the
-///   chaingun (k_spin) or the round (k_flyby, its timbre by weapon::projectile; k_launcher_grenade
-///   has k_grenade's timbre; k_bullet_heavy has k_bullet_light's timbre with its band centre times
-///   k_heavy_bullet_pitch, so at equal placement and pitch factor its output changes sign less
-///   often than the light bullet's) and is ignored otherwise. attack() revives a releasing voice
-///   without resetting its phase.
+///   rotors sound (rotor 1 is ignored for s and m); a k_spin rotor sounds as a low-passed
+///   motor tone and a rattle of short clicks at the barrel-pass rate, both rates and the rotor's
+///   gain rising with spinLevel(i), a rotor at level 0 is silent, and a rotor at level 1 is
+///   non-silent once the voice has run 50 ms; k_spin has no attack/release
+///   envelope of its own (its gain is its rotor levels). finished(): for k_spin, releasing() and
+///   every sounding rotor's level below 1e-4; for every other kind, releasing() and the envelope at
+///   0. spinLevel(i) is 0 for every other kind and for i >= spinRotorCount(weapon). `weapon` names
+///   the chaingun (k_spin) or the round (k_flyby, its timbre by weapon::projectile;
+///   k_launcher_grenade has k_grenade's timbre; k_bullet_heavy has k_bullet_light's timbre with its
+///   band centre times k_heavy_bullet_pitch, so at equal placement and pitch factor its output
+///   changes sign less often than the light bullet's) and is ignored otherwise. k_beam_hum: a
+///   sustained, darkened bowed tone two octaves below the railgun's k_fire nominal_hz; after
+///   the attack, at setPlacement(stereoGainFrom(Spatialization{1.0, 0.0})) and pitch factor 1,
+///   its left channel at 48 kHz, high-passed at 100 Hz (2nd order), has a loudest 50 ms RMS
+///   6 dB (+-0.5) below that of the local-origin railgun k_fire cue rendered by renderRecipe at
+///   48 kHz and high-passed the same way. attack() revives a releasing voice without resetting
+///   its phase.
 /// \todo ISSUE 26-09-30-24 Replay playback and recording API/doc nits
 class LoopVoice {
    public:
@@ -128,6 +136,10 @@ class LoopVoice {
     std::uint32_t m_noise_state = 0x9E3779B9u;
     SvfFilter m_filter;
     std::array<SvfFilter, 2> m_rotor_filter{};
+    std::array<SvfFilter, 2> m_click_filter{};
+    std::array<double, 2> m_click_phase{0.0, 0.0};
+    std::array<double, 2> m_click_env{0.0, 0.0};
+    std::array<std::uint32_t, 2> m_click_noise{12345u, 13322u};
 };
 
 /// \brief Maps a normalized carve-work rate to a loop pitch multiplier: 1.0 at rest (base hum)

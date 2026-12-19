@@ -1,8 +1,10 @@
-# Arx novena 12-15 20:44, imot 8's shuriken launcher kills Busch 7 twice: last 2775940 and 2786340; the gap plays at 400 %.
-# First person throughout.
-pov   @2773600 8
-speed @2775400 40 ramp 200
-speed @2776100 400 ramp 300
-speed @2784000 100 ramp 300
-speed @2785900 40 ramp 200
-speed @2786500 100 ramp 300
+# Rabbit hole 12-15 19:29, Busch 2 at about 26 m/s blasts standing imot 4 into the air (fire 3138890, knock 3139050),
+# then midairs him at 34.8 m/s from 37.5 m: fire 3140030, round end 3140250, imot last 3140240.
+# First person throughout: the first hit at half speed, the midair slowed. The match is over by now, so the
+# summary screen is closed first.
+close_summary @3136000
+pov   @3136800 2
+speed @3138690 50 ramp 200
+speed @3139150 100 ramp 200
+speed @3139730 30 ramp 200
+speed @3140550 100 ramp 300

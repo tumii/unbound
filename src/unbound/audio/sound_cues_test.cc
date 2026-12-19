@@ -5,8 +5,10 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -28,6 +30,7 @@ constexpr std::array k_all_kinds{
     SoundKind::k_crash,        SoundKind::k_flag_grab,     SoundKind::k_flag_drop,
     SoundKind::k_flag_capture, SoundKind::k_hit_midair,    SoundKind::k_death,
     SoundKind::k_kill,         SoundKind::k_buckler_block, SoundKind::k_hit_blocked,
+    SoundKind::k_flag_alarm,
 };
 
 std::vector<WeaponType> allWeapons() {
@@ -244,14 +247,43 @@ TEST(CueRecipeTest, ExplosionPayloadsDiffer) {
 }
 
 TEST(CueRecipeTest, LargerBlastLoadIsLowerLongerLouderWithinAPayload) {
+    using W = WeaponType;
+    std::vector<WeaponType> const musical = {W::k_disc_launcher_s,
+                                             W::k_disc_launcher_m,
+                                             W::k_disc_launcher_l,
+                                             W::k_grenade_launcher_s,
+                                             W::k_grenade_launcher_m,
+                                             W::k_grenade_launcher_l,
+                                             W::k_thumper,
+                                             W::k_imploder_xs,
+                                             W::k_imploder_s,
+                                             W::k_imploder_m,
+                                             W::k_imploder_l,
+                                             W::k_mortar,
+                                             W::k_grenade_impact_explosive,
+                                             W::k_grenade_bouncy_explosive,
+                                             W::k_grenade_sticky_explosive,
+                                             W::k_mine_explosive,
+                                             W::k_ground_mine_explosive,
+                                             W::k_grenade_impact_impulse,
+                                             W::k_grenade_bouncy_impulse,
+                                             W::k_grenade_sticky_impulse,
+                                             W::k_mine_impulse,
+                                             W::k_ground_mine_impulse,
+                                             W::k_grenade_impact_shock,
+                                             W::k_grenade_bouncy_shock,
+                                             W::k_grenade_sticky_shock,
+                                             W::k_mine_shock,
+                                             W::k_ground_mine_shock};
     for (weapon::PayloadType const payload :
          {weapon::PayloadType::k_explosive, weapon::PayloadType::k_impulse,
           weapon::PayloadType::k_shock}) {
         std::vector<WeaponType> weapons;
         for (WeaponType const w : allWeapons()) {
-            if (weapon::payload(w) == payload) weapons.push_back(w);
+            if (weapon::payload(w) != payload) continue;
+            if (std::find(musical.begin(), musical.end(), w) != musical.end()) continue;
+            weapons.push_back(w);
         }
-        int compared = 0;
         for (WeaponType const small : weapons) {
             for (WeaponType const large : weapons) {
                 if (!(blastCentreHitpoints(small) < blastCentreHitpoints(large))) continue;
@@ -260,10 +292,8 @@ TEST(CueRecipeTest, LargerBlastLoadIsLowerLongerLouderWithinAPayload) {
                 EXPECT_LE(cueRecipe(el).nominal_hz, cueRecipe(es).nominal_hz);
                 EXPECT_GE(cueDurationNs(el), cueDurationNs(es));
                 EXPECT_GE(cueRecipe(el).gain, cueRecipe(es).gain);
-                ++compared;
             }
         }
-        if (payload == weapon::PayloadType::k_explosive) EXPECT_GT(compared, 0);
     }
 }
 
@@ -375,7 +405,7 @@ TEST(CueRecipeTest, FlagDropIsGrabWithItsSweepsReversed) {
     EXPECT_EQ(cueRecipe(cue(SoundKind::k_flag_drop)), swapped);
 }
 
-TEST(CueRecipeTest, RemoteIsLowerAndQuieterForTheFourWorldKinds) {
+TEST(CueRecipeTest, RemoteIsTheLocalRecipeDarkerAndQuieterForTheFourWorldKinds) {
     std::vector<SoundEvent> local_cues;
     for (WeaponType const w : allWeapons()) {
         local_cues.push_back(cue(SoundKind::k_fire, w));
@@ -383,13 +413,102 @@ TEST(CueRecipeTest, RemoteIsLowerAndQuieterForTheFourWorldKinds) {
         local_cues.push_back(cue(SoundKind::k_bounce, w));
     }
     local_cues.push_back(cue(SoundKind::k_melee_swing));
+    std::array<bool, 4> classes{};  // filtered noise, unfiltered noise, filtered, unfiltered tonal
     for (SoundEvent const& local : local_cues) {
+        for (SynthLayer const& layer : cueRecipe(local).layers) {
+            bool const noise = layer.wave == Waveform::k_noise;
+            bool const filtered = layer.filter != FilterKind::k_none;
+            classes[(noise ? 0 : 2) + (filtered ? 0 : 1)] = true;
+        }
         SoundEvent remote = local;
         remote.origin = SoundOrigin::k_remote;
-        EXPECT_LT(cueRecipe(remote).nominal_hz, cueRecipe(local).nominal_hz)
-            << static_cast<int>(local.kind) << "/" << static_cast<int>(local.weapon);
-        EXPECT_LT(cueRecipe(remote).gain, cueRecipe(local).gain)
-            << static_cast<int>(local.kind) << "/" << static_cast<int>(local.weapon);
+        SynthRecipe const l = cueRecipe(local);
+        SynthRecipe const r = cueRecipe(remote);
+        std::string const where = std::to_string(static_cast<int>(local.kind)) + "/" +
+                                  std::to_string(static_cast<int>(local.weapon));
+        EXPECT_EQ(r.nominal_hz, l.nominal_hz) << where;
+        EXPECT_NEAR(r.gain, 0.7 * l.gain, 1e-12) << where;
+        ASSERT_EQ(r.layers.size(), l.layers.size()) << where;
+        for (std::size_t i = 0; i < l.layers.size(); ++i) {
+            SynthLayer expected = l.layers[i];
+            bool const filtered = expected.filter != FilterKind::k_none;
+            if (expected.wave == Waveform::k_noise) {
+                if (filtered) {
+                    expected.start_hz *= 0.5;
+                    expected.end_hz *= 0.5;
+                } else {
+                    expected.filter = FilterKind::k_lowpass;
+                    expected.start_hz = 4000.0;
+                    expected.end_hz = 4000.0;
+                }
+            } else if (filtered) {
+                expected.filter_hz *= 0.5;
+                expected.filter_end_hz *= 0.5;
+            } else {
+                expected.filter = FilterKind::k_lowpass;
+                expected.filter_hz = 2.0 * std::max(expected.start_hz, expected.end_hz);
+                expected.filter_q = 0.707;
+            }
+            EXPECT_EQ(r.layers[i], expected) << where << " layer " << i;
+        }
+    }
+    for (std::size_t c = 0; c < classes.size(); ++c) EXPECT_TRUE(classes[c]) << "class " << c;
+}
+
+// The remote clause names a carrier for each layer class.
+TEST(CueRecipeTest, RemoteLayerClassesOccurInTheirNamedCues) {
+    auto has = [](SynthRecipe const& r, auto pred) { return std::ranges::any_of(r.layers, pred); };
+    EXPECT_TRUE(has(cueRecipe(cue(SoundKind::k_melee_swing)), [](SynthLayer const& l) {
+        return l.wave == Waveform::k_noise && l.filter == FilterKind::k_none;
+    }));
+    for (WeaponType const w :
+         {WeaponType::k_chaingun_s, WeaponType::k_chaingun_m, WeaponType::k_chaingun_l}) {
+        SynthRecipe const r = cueRecipe(cue(SoundKind::k_fire, w));
+        ASSERT_GE(r.layers.size(), 1u);
+        EXPECT_EQ(r.layers[0].wave, Waveform::k_sine) << static_cast<int>(w);
+        EXPECT_EQ(r.layers[0].filter, FilterKind::k_none) << static_cast<int>(w);
+        EXPECT_TRUE(has(r,
+                        [](SynthLayer const& l) {
+                            return l.wave == Waveform::k_noise && l.filter != FilterKind::k_none;
+                        }))
+            << "click of " << static_cast<int>(w);
+    }
+    for (WeaponType const w : {WeaponType::k_disc_launcher_s, WeaponType::k_disc_launcher_m,
+                               WeaponType::k_disc_launcher_l}) {
+        SynthRecipe const r = cueRecipe(cue(SoundKind::k_fire, w));
+        int plucks = 0;
+        for (SynthLayer const& l : r.layers) {
+            if (l.wave == Waveform::k_pluck) {
+                ++plucks;
+                EXPECT_NE(l.filter, FilterKind::k_none) << static_cast<int>(w);
+            }
+        }
+        EXPECT_GE(plucks, 2) << "chord of " << static_cast<int>(w);
+    }
+    int blasting = 0;
+    for (WeaponType const w : allWeapons()) {
+        if (!(blastCentreHitpoints(w) > 0)) continue;
+        ++blasting;
+        EXPECT_TRUE(has(cueRecipe(cue(SoundKind::k_explosion, w)),
+                        [](SynthLayer const& l) {
+                            return l.wave == Waveform::k_noise && l.filter != FilterKind::k_none;
+                        }))
+            << "explosion of " << static_cast<int>(w);
+    }
+    EXPECT_GT(blasting, 0);
+}
+
+TEST(CueRecipeTest, OriginIsIgnoredForEveryNonWorldKindAndWeapon) {
+    for (SoundKind const kind : k_all_kinds) {
+        if (kind == SoundKind::k_fire || kind == SoundKind::k_explosion ||
+            kind == SoundKind::k_melee_swing || kind == SoundKind::k_bounce) {
+            continue;
+        }
+        for (WeaponType const w : allWeapons()) {
+            EXPECT_EQ(cueRecipe(cue(kind, w, SoundOrigin::k_local, 0.5)),
+                      cueRecipe(cue(kind, w, SoundOrigin::k_remote, 0.5)))
+                << static_cast<int>(kind) << "/" << static_cast<int>(w);
+        }
     }
 }
 
@@ -516,6 +635,54 @@ TEST(CueRecipeTest, HitBlockedIsAnOctaveBelowTheConfirmationAndShorter) {
     EXPECT_LT(cueDurationNs(e), cueDurationNs(confirmed));
 }
 
+TEST(CueRecipeTest, FlagAlarmIsOneRecipeForEveryWeaponIntensityAndOrigin) {
+    SynthRecipe const alarm = cueRecipe(cue(SoundKind::k_flag_alarm));
+    for (WeaponType const w : allWeapons()) {
+        for (SoundOrigin const origin : {SoundOrigin::k_local, SoundOrigin::k_remote}) {
+            for (double const intensity : {-1.0, 0.0, 0.5, 1.0, 2.0}) {
+                EXPECT_EQ(cueRecipe(cue(SoundKind::k_flag_alarm, w, origin, intensity)), alarm)
+                    << static_cast<int>(w) << "/" << static_cast<int>(origin) << "/" << intensity;
+            }
+        }
+    }
+}
+
+TEST(CueRecipeTest, FlagAlarmDiffersFromEveryOtherKind) {
+    SynthRecipe const alarm = cueRecipe(cue(SoundKind::k_flag_alarm));
+    for (SoundKind const kind : k_all_kinds) {
+        if (kind == SoundKind::k_flag_alarm) continue;
+        for (WeaponType const w : allWeapons()) {
+            for (SoundOrigin const origin : {SoundOrigin::k_local, SoundOrigin::k_remote}) {
+                for (double const intensity : {0.0, 1.0}) {
+                    EXPECT_NE(cueRecipe(cue(kind, w, origin, intensity)), alarm)
+                        << static_cast<int>(kind) << "/" << static_cast<int>(w) << "/"
+                        << static_cast<int>(origin) << "/" << intensity;
+                }
+            }
+        }
+    }
+}
+
+TEST(CueRecipeTest, FlagAlarmIsTwoRisingAndTwoFallingCallsAQuarterSecondApart) {
+    SoundEvent const e = cue(SoundKind::k_flag_alarm);
+    SynthRecipe const alarm = cueRecipe(e);
+    ASSERT_GE(alarm.layers.size(), 4u);
+    ASSERT_LE(alarm.layers.size(), k_max_synth_layers);
+    std::vector<double> rising_delays;
+    int falling = 0;
+    for (SynthLayer const& layer : alarm.layers) {
+        if (layer.end_hz > layer.start_hz) rising_delays.push_back(layer.delay_ms);
+        if (layer.end_hz < layer.start_hz) ++falling;
+    }
+    EXPECT_GE(rising_delays.size(), 2u);
+    EXPECT_GE(falling, 2);
+    ASSERT_FALSE(rising_delays.empty());
+    auto const [lo, hi] = std::minmax_element(rising_delays.begin(), rising_delays.end());
+    EXPECT_GE(*hi - *lo, 250) << "a second call at least 250 ms after the first";
+    EXPECT_GT(cueDurationNs(e), 500'000'000);
+    EXPECT_LE(cueDurationNs(e), 1'000'000'000);
+}
+
 // ---- isPositional ---------------------------------------------------------------
 
 TEST(IsPositionalTest, FeedbackAndAnnouncerAreNeverPlaced) {
@@ -573,6 +740,16 @@ TEST(IsPositionalTest, WithoutSourceDecidedByKind) {
     EXPECT_FALSE(isPositional(cue(SoundKind::k_hurt), 7));
 }
 
+TEST(IsPositionalTest, FlagAlarmIsNeverPlaced) {
+    SoundEvent e = cue(SoundKind::k_flag_alarm);
+    EXPECT_FALSE(isPositional(e, 7));
+    EXPECT_FALSE(isPositional(e, std::nullopt));
+    e.source_id = 9;
+    EXPECT_FALSE(isPositional(e, 7));
+    EXPECT_FALSE(isPositional(e, 9));
+    EXPECT_FALSE(isPositional(e, std::nullopt));
+}
+
 TEST(IsPositionalTest, KillIsNeverPlaced) {
     SoundEvent e = cue(SoundKind::k_kill);
     EXPECT_FALSE(isPositional(e, 7));
@@ -620,6 +797,7 @@ TEST(VoiceClassTest, EachKindHasItsClass) {
     EXPECT_EQ(voiceClass(SoundKind::k_kill), VoiceClass::k_feedback);
     EXPECT_EQ(voiceClass(SoundKind::k_buckler_block), VoiceClass::k_impact);
     EXPECT_EQ(voiceClass(SoundKind::k_hit_blocked), VoiceClass::k_feedback);
+    EXPECT_EQ(voiceClass(SoundKind::k_flag_alarm), VoiceClass::k_announcer);
 }
 
 TEST(HasFlybyTest, FollowsTheProjectileType) {
@@ -698,23 +876,80 @@ TEST(SoundCuesVoiceLineTest, AVoiceLineIsAnAnnouncer) {
     EXPECT_EQ(voiceClass(SoundKind::k_voice_line), VoiceClass::k_announcer);
 }
 
-TEST(CueRecipeTest, ImpalerXssAreTheirFamilysSmallRecipeScaledByOneCommonFactor) {
-    for (auto const& [gun, small] :
-         {std::pair{WeaponType::k_impaler_xs, WeaponType::k_impaler_s},
-          std::pair{WeaponType::k_imploder_xs, WeaponType::k_imploder_s}}) {
-        SynthRecipe const g = cueRecipe(cue(SoundKind::k_fire, gun));
-        SynthRecipe const s = cueRecipe(cue(SoundKind::k_fire, small));
-        double const factor = g.nominal_hz / s.nominal_hz;
-        EXPECT_GT(factor, 1.0);
-        ASSERT_EQ(g.layers.size(), s.layers.size());
-        for (std::size_t i = 0; i < g.layers.size(); ++i) {
-            EXPECT_NEAR(g.layers[i].start_hz, s.layers[i].start_hz * factor, 1e-6) << i;
-            EXPECT_NEAR(g.layers[i].end_hz, s.layers[i].end_hz * factor, 1e-6) << i;
-            if (s.layers[i].filter != FilterKind::k_none) {
-                EXPECT_NEAR(g.layers[i].filter_hz, s.layers[i].filter_hz * factor, 1e-6) << i;
+TEST(CueRecipeTest, SizedFireFamiliesPlayTheFourthScale) {
+    double const fourth = std::pow(2.0, 5.0 / 12.0);
+    struct Family {
+        WeaponType s, m, l;
+        std::optional<WeaponType> extra;
+        double small_hz;
+    };
+    std::vector<Family> const families = {
+        {WeaponType::k_chaingun_s, WeaponType::k_chaingun_m, WeaponType::k_chaingun_l, std::nullopt,
+         110.0},
+        {WeaponType::k_disc_launcher_s, WeaponType::k_disc_launcher_m,
+         WeaponType::k_disc_launcher_l, std::nullopt, 220.0},
+        {WeaponType::k_shuriken_launcher_s, WeaponType::k_shuriken_launcher_m,
+         WeaponType::k_shuriken_launcher_l, std::nullopt, 220.0},
+        {WeaponType::k_impaler_s, WeaponType::k_impaler_m, WeaponType::k_impaler_l,
+         WeaponType::k_impaler_xs, 440.0},
+        {WeaponType::k_imploder_s, WeaponType::k_imploder_m, WeaponType::k_imploder_l,
+         WeaponType::k_imploder_xs, 440.0},
+        {WeaponType::k_grenade_launcher_s, WeaponType::k_grenade_launcher_m,
+         WeaponType::k_grenade_launcher_l, WeaponType::k_thumper, 110.0},
+    };
+    for (Family const& f : families) {
+        SynthRecipe const s = cueRecipe(cue(SoundKind::k_fire, f.s));
+        SynthRecipe const m = cueRecipe(cue(SoundKind::k_fire, f.m));
+        SynthRecipe const l = cueRecipe(cue(SoundKind::k_fire, f.l));
+        EXPECT_NEAR(s.nominal_hz, f.small_hz, f.small_hz * 1e-9);
+        EXPECT_NEAR(m.nominal_hz / s.nominal_hz, std::pow(2.0, -5.0 / 12.0), 1e-9);
+        EXPECT_NEAR(l.nominal_hz / s.nominal_hz, std::pow(2.0, -10.0 / 12.0), 1e-9);
+        std::vector<SynthRecipe> members = {m, l};
+        if (f.extra) {
+            SynthRecipe const x = cueRecipe(cue(SoundKind::k_fire, *f.extra));
+            EXPECT_NEAR(x.nominal_hz / s.nominal_hz, fourth, 1e-9);
+            members.push_back(x);
+        }
+        bool const chaingun = f.s == WeaponType::k_chaingun_s;
+        EXPECT_EQ(m.gain, s.gain) << static_cast<int>(f.s);
+        EXPECT_EQ(l.gain, s.gain) << static_cast<int>(f.s);
+        if (f.extra && *f.extra != WeaponType::k_thumper) {
+            EXPECT_EQ(members.back().gain, s.gain) << static_cast<int>(*f.extra);
+        }
+        for (SynthRecipe const& o : members) {
+            ASSERT_EQ(o.layers.size(), s.layers.size());
+            for (std::size_t i = 0; i < s.layers.size(); ++i) {
+                SynthLayer const& a = s.layers[i];
+                SynthLayer const& b = o.layers[i];
+                EXPECT_EQ(a.wave, b.wave) << i;
+                EXPECT_EQ(a.filter, b.filter) << i;
+                EXPECT_EQ(a.filter_q, b.filter_q) << i;
+                EXPECT_EQ(a.filter_hz, b.filter_hz) << i;
+                EXPECT_EQ(a.filter_end_hz, b.filter_end_hz) << i;
+                EXPECT_EQ(a.drive, b.drive) << i;
+                EXPECT_EQ(a.pluck_damping, b.pluck_damping) << i;
+                if (a.wave == Waveform::k_noise) {
+                    EXPECT_EQ(a.start_hz, b.start_hz) << i;
+                    EXPECT_EQ(a.end_hz, b.end_hz) << i;
+                } else {
+                    EXPECT_NEAR(a.start_hz / s.nominal_hz, b.start_hz / o.nominal_hz, 1e-9) << i;
+                    EXPECT_NEAR(a.end_hz / s.nominal_hz, b.end_hz / o.nominal_hz, 1e-9) << i;
+                }
+                if (!chaingun) {
+                    EXPECT_EQ(a.attack_ms, b.attack_ms) << i;
+                    EXPECT_EQ(a.hold_ms, b.hold_ms) << i;
+                    EXPECT_EQ(a.decay_ms, b.decay_ms) << i;
+                    EXPECT_EQ(a.delay_ms, b.delay_ms) << i;
+                    EXPECT_EQ(a.sweep_ms, b.sweep_ms) << i;
+                    EXPECT_EQ(a.filter_sweep_ms, b.filter_sweep_ms) << i;
+                }
             }
         }
     }
+    double const mortar = cueRecipe(cue(SoundKind::k_fire, WeaponType::k_mortar)).nominal_hz;
+    EXPECT_NEAR(mortar, 110.0 / fourth, 1e-9);
+    EXPECT_NEAR(cueRecipe(cue(SoundKind::k_fire, WeaponType::k_boom_blaster)).nominal_hz,
+                mortar / 2.0, 1e-9);
 }
 
 // ---- Explosion loudness over every shot ---------------------------------------
@@ -792,6 +1027,186 @@ TEST(CueRecipeTest, EveryBlastingExplosionPeaksBelowPoint95) {
         for (float const x : pcm) peak = std::max(peak, std::abs(x));
         EXPECT_LT(peak, 0.95F) << static_cast<int>(w);
     }
+}
+
+// ---- Blast families ------------------------------------------------------------
+
+using BlastFamily = std::vector<WeaponType>;
+
+std::vector<BlastFamily> blastFamilies() {
+    using W = WeaponType;
+    return {
+        {W::k_disc_launcher_s, W::k_disc_launcher_m, W::k_disc_launcher_l},
+        {W::k_grenade_launcher_s, W::k_grenade_launcher_m, W::k_grenade_launcher_l, W::k_thumper},
+        {W::k_imploder_xs, W::k_imploder_s, W::k_imploder_m, W::k_imploder_l},
+        {W::k_mortar}};
+}
+
+SynthRecipe blast(WeaponType w) { return cueRecipe(cue(SoundKind::k_explosion, w)); }
+
+constexpr std::array k_thrown_explosive{
+    WeaponType::k_grenade_impact_explosive, WeaponType::k_grenade_bouncy_explosive,
+    WeaponType::k_grenade_sticky_explosive, WeaponType::k_mine_explosive,
+    WeaponType::k_ground_mine_explosive};
+constexpr std::array k_thrown_impulse{
+    WeaponType::k_grenade_impact_impulse, WeaponType::k_grenade_bouncy_impulse,
+    WeaponType::k_grenade_sticky_impulse, WeaponType::k_mine_impulse,
+    WeaponType::k_ground_mine_impulse};
+constexpr std::array k_thrown_shock{
+    WeaponType::k_grenade_impact_shock, WeaponType::k_grenade_bouncy_shock,
+    WeaponType::k_grenade_sticky_shock, WeaponType::k_mine_shock, WeaponType::k_ground_mine_shock};
+
+TEST(CueRecipeTest, EveryFamilyBlastIsAnOctaveBelowItsGun) {
+    for (BlastFamily const& family : blastFamilies()) {
+        for (WeaponType const w : family) {
+            double const fire = cueRecipe(cue(SoundKind::k_fire, w)).nominal_hz;
+            EXPECT_NEAR(blast(w).nominal_hz, 0.5 * fire, 1e-9 * fire) << static_cast<int>(w);
+        }
+    }
+}
+
+TEST(CueRecipeTest, ThrownExplosivesAndImpulsesPlayTheirGunsBlastAtTheirOwnGain) {
+    auto expect_same_but_gain = [](WeaponType thrown, WeaponType gun) {
+        SynthRecipe r = blast(thrown);
+        SynthRecipe const g = blast(gun);
+        r.gain = g.gain;
+        EXPECT_EQ(r, g) << static_cast<int>(thrown);
+    };
+    for (WeaponType const w : k_thrown_explosive) {
+        expect_same_but_gain(w, WeaponType::k_disc_launcher_m);
+    }
+    for (WeaponType const w : k_thrown_impulse) {
+        expect_same_but_gain(w, WeaponType::k_grenade_launcher_m);
+    }
+}
+
+TEST(CueRecipeTest, ThrownShocksShareOneBlastUnlikeEveryGunsBlast) {
+    SynthRecipe const shock = blast(k_thrown_shock[0]);
+    for (WeaponType const w : k_thrown_shock) EXPECT_EQ(blast(w), shock) << static_cast<int>(w);
+    for (BlastFamily const& family : blastFamilies()) {
+        for (WeaponType const w : family) EXPECT_NE(blast(w), shock) << static_cast<int>(w);
+    }
+}
+
+TEST(CueRecipeTest, BlastFamilyMembersShareTheirStructure) {
+    for (BlastFamily const& family : blastFamilies()) {
+        SynthRecipe const first = blast(family[0]);
+        for (WeaponType const w : family) {
+            SynthRecipe const r = blast(w);
+            EXPECT_EQ(recipeDurationNs(r), recipeDurationNs(first)) << static_cast<int>(w);
+            ASSERT_EQ(r.layers.size(), first.layers.size()) << static_cast<int>(w);
+            for (std::size_t i = 0; i < r.layers.size(); ++i) {
+                SynthLayer const& a = r.layers[i];
+                SynthLayer const& b = first.layers[i];
+                SCOPED_TRACE(testing::Message()
+                             << "weapon " << static_cast<int>(w) << " layer " << i);
+                EXPECT_EQ(a.wave, b.wave);
+                EXPECT_EQ(a.filter, b.filter);
+                EXPECT_EQ(a.filter_q, b.filter_q);
+                EXPECT_EQ(a.filter_hz, b.filter_hz);
+                EXPECT_EQ(a.filter_end_hz, b.filter_end_hz);
+                EXPECT_EQ(a.drive, b.drive);
+                EXPECT_EQ(a.pluck_damping, b.pluck_damping);
+                EXPECT_EQ(a.attack_ms, b.attack_ms);
+                EXPECT_EQ(a.hold_ms, b.hold_ms);
+                EXPECT_EQ(a.decay_ms, b.decay_ms);
+                if (a.wave == Waveform::k_noise) {
+                    EXPECT_EQ(a.start_hz, b.start_hz);
+                    EXPECT_EQ(a.end_hz, b.end_hz);
+                } else {
+                    EXPECT_NEAR(a.start_hz / r.nominal_hz, b.start_hz / first.nominal_hz, 1e-9);
+                    EXPECT_NEAR(a.end_hz / r.nominal_hz, b.end_hz / first.nominal_hz, 1e-9);
+                }
+            }
+        }
+    }
+}
+
+// Recipe gain is non-decreasing in blast load across `weapons`; equal loads give equal gain.
+void expectGainFollowsBlastLoad(std::vector<WeaponType> const& weapons) {
+    for (WeaponType const a : weapons) {
+        for (WeaponType const b : weapons) {
+            if (blastCentreHitpoints(a) < blastCentreHitpoints(b)) {
+                EXPECT_LE(blast(a).gain, blast(b).gain)
+                    << static_cast<int>(a) << " vs " << static_cast<int>(b);
+            } else if (blastCentreHitpoints(a) == blastCentreHitpoints(b)) {
+                EXPECT_EQ(blast(a).gain, blast(b).gain)
+                    << static_cast<int>(a) << " vs " << static_cast<int>(b);
+            }
+        }
+    }
+}
+
+TEST(CueRecipeTest, BlastGainFollowsTheLoadWithinAFamilyExceptTheThumper) {
+    for (BlastFamily family : blastFamilies()) {
+        std::erase(family, WeaponType::k_thumper);
+        expectGainFollowsBlastLoad(family);
+    }
+}
+
+TEST(CueRecipeTest, ThrownBlastGainFollowsTheLoadWithinAPayload) {
+    expectGainFollowsBlastLoad({k_thrown_explosive.begin(), k_thrown_explosive.end()});
+    expectGainFollowsBlastLoad({k_thrown_impulse.begin(), k_thrown_impulse.end()});
+}
+
+bool hasCrack(SynthRecipe const& r) {
+    return std::ranges::any_of(r.layers, [](SynthLayer const& l) {
+        return l.wave == Waveform::k_noise && l.filter == FilterKind::k_bandpass &&
+               l.start_hz == 1500.0 && l.end_hz == 1500.0 && l.filter_q == 0.9;
+    });
+}
+
+TEST(CueRecipeTest, EveryFamilyBlastHasTheCrackLayer) {
+    for (BlastFamily const& family : blastFamilies()) {
+        for (WeaponType const w : family) EXPECT_TRUE(hasCrack(blast(w))) << static_cast<int>(w);
+    }
+}
+
+TEST(CueRecipeTest, TheShockBlastHasTheCrackLayer) {
+    for (WeaponType const w : k_thrown_shock)
+        EXPECT_TRUE(hasCrack(blast(w))) << static_cast<int>(w);
+}
+
+TEST(CueRecipeTest, MortarBlastIsAtLeast3DbLouderThanEveryOtherBlast) {
+    double const mortar = loudestWindowDb(cue(SoundKind::k_explosion, WeaponType::k_mortar));
+    ASSERT_GT(blastCentreHitpoints(WeaponType::k_mortar), 0);
+    double runner_up = -1e9;
+    WeaponType runner = WeaponType::k_none;
+    for (WeaponType const w : allWeapons()) {
+        if (w == WeaponType::k_mortar || !(blastCentreHitpoints(w) > 0)) continue;
+        double const db = loudestWindowDb(cue(SoundKind::k_explosion, w));
+        if (db > runner_up) {
+            runner_up = db;
+            runner = w;
+        }
+    }
+    EXPECT_GE(mortar, runner_up + 3.0)
+        << "runner-up " << static_cast<int>(runner) << " margin " << mortar - runner_up << " dB";
+}
+
+TEST(CueRecipeTest, RailgunFireIsPitchedOnE5) {
+    SynthRecipe const r = cueRecipe(cue(SoundKind::k_fire, WeaponType::k_railgun));
+    double const e5 = 440.0 * std::pow(2.0, 7.0 / 12.0);
+    EXPECT_NEAR(r.nominal_hz, e5, e5 * 1e-9);
+}
+
+TEST(CueRecipeTest, RailgunFireIsTwoVibratoSawsThenANoiseLayer) {
+    SynthRecipe const r = cueRecipe(cue(SoundKind::k_fire, WeaponType::k_railgun));
+    ASSERT_GE(r.layers.size(), 3u);
+    for (std::size_t i = 0; i < 2; ++i) {
+        SynthLayer const& l = r.layers[i];
+        EXPECT_EQ(l.wave, Waveform::k_saw) << i;
+        EXPECT_NE(l.vibrato_hz, 0.0) << i;
+        EXPECT_NE(l.vibrato_cents, 0.0) << i;
+        EXPECT_EQ(l.start_hz, l.end_hz) << i;
+    }
+    EXPECT_EQ(r.layers[2].wave, Waveform::k_noise);
+}
+
+TEST(CueRecipeTest, RailgunFireIsShorterThanTheBeamHold) {
+    // 1.3 s is k_beam_hold_ns (render/visuals.hpp); audio tests do not depend on render.
+    constexpr std::int64_t k_beam_hold_ns = 1'300'000'000;
+    EXPECT_LT(cueDurationNs(cue(SoundKind::k_fire, WeaponType::k_railgun)), k_beam_hold_ns);
 }
 
 }  // namespace

@@ -21,6 +21,11 @@ namespace weapon {
 ///   the flag throw share it.
 inline constexpr NanosecondI64 k_arm_throw_cooldown = 300'000'000 * ns;
 
+/// \brief Launch speed of every thrown arm row (grenades and hover mines; ground mines are
+///   placed and have none): 52'500 mm/s, one speed for all, so every grenade flies the same
+///   trajectory. The flag throw's speed derives from it (kinematics/flag.hpp flagThrowSpeed).
+inline constexpr MilliMeterPerSecondI32 k_arm_throw_speed = 52'500 * mm / s;
+
 /// @brief Container for all weapons and their properties, indexed by \ref WeaponType
 /// @details per-concern data lives in the extension tables (melee.hpp, explosion.hpp,
 ///          magazine.hpp, fuse.hpp)
@@ -507,7 +512,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .behavior = ImpactBehavior::k_impact,
          .payload = PayloadType::k_explosive,
          .cooldown = k_arm_throw_cooldown,
-         .launch_speed = 41'667 * mm / s,
+         .launch_speed = k_arm_throw_speed,
          .lifetime = 6'000'000'000 * ns},
         {//
          .type = WeaponType::k_grenade_impact_impulse,
@@ -519,7 +524,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .behavior = ImpactBehavior::k_impact,
          .payload = PayloadType::k_impulse,
          .cooldown = k_arm_throw_cooldown,
-         .launch_speed = 41'667 * mm / s,
+         .launch_speed = k_arm_throw_speed,
          .lifetime = 6'000'000'000 * ns,
          .firing = {}},
         {//
@@ -532,7 +537,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .behavior = ImpactBehavior::k_impact,
          .payload = PayloadType::k_shock,
          .cooldown = k_arm_throw_cooldown,
-         .launch_speed = 41'667 * mm / s,
+         .launch_speed = k_arm_throw_speed,
          .lifetime = 6'000'000'000 * ns},
         {//
          .type = WeaponType::k_grenade_impact_rubber,
@@ -544,7 +549,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .behavior = ImpactBehavior::k_impact,
          .payload = PayloadType::k_rubber,
          .cooldown = k_arm_throw_cooldown,
-         .launch_speed = 41'667 * mm / s,
+         .launch_speed = k_arm_throw_speed,
          .lifetime = 6'000'000'000 * ns},
         {//
          .type = WeaponType::k_grenade_bouncy_explosive,
@@ -556,7 +561,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .behavior = ImpactBehavior::k_bouncy,
          .payload = PayloadType::k_explosive,
          .cooldown = k_arm_throw_cooldown,
-         .launch_speed = 41'667 * mm / s,
+         .launch_speed = k_arm_throw_speed,
          .lifetime = 3'000'000'000 * ns},
         {//
          .type = WeaponType::k_grenade_bouncy_impulse,
@@ -568,7 +573,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .behavior = ImpactBehavior::k_bouncy,
          .payload = PayloadType::k_impulse,
          .cooldown = k_arm_throw_cooldown,
-         .launch_speed = 41'667 * mm / s,
+         .launch_speed = k_arm_throw_speed,
          .lifetime = 3'000'000'000 * ns,
          .firing = {}},
         {//
@@ -581,7 +586,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .behavior = ImpactBehavior::k_bouncy,
          .payload = PayloadType::k_shock,
          .cooldown = k_arm_throw_cooldown,
-         .launch_speed = 41'667 * mm / s,
+         .launch_speed = k_arm_throw_speed,
          .lifetime = 3'000'000'000 * ns},
         {//
          .type = WeaponType::k_grenade_bouncy_rubber,
@@ -593,7 +598,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .behavior = ImpactBehavior::k_bouncy,
          .payload = PayloadType::k_rubber,
          .cooldown = k_arm_throw_cooldown,
-         .launch_speed = 41'667 * mm / s,
+         .launch_speed = k_arm_throw_speed,
          .lifetime = 3'000'000'000 * ns},
         {//
          .type = WeaponType::k_grenade_sticky_explosive,
@@ -605,7 +610,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .behavior = ImpactBehavior::k_sticky,
          .payload = PayloadType::k_explosive,
          .cooldown = k_arm_throw_cooldown,
-         .launch_speed = 41'667 * mm / s,
+         .launch_speed = k_arm_throw_speed,
          .lifetime = 6'000'000'000 * ns},
         {//
          .type = WeaponType::k_grenade_sticky_impulse,
@@ -617,7 +622,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .behavior = ImpactBehavior::k_sticky,
          .payload = PayloadType::k_impulse,
          .cooldown = k_arm_throw_cooldown,
-         .launch_speed = 41'667 * mm / s,
+         .launch_speed = k_arm_throw_speed,
          .lifetime = 6'000'000'000 * ns,
          .firing = {}},
         {//
@@ -630,7 +635,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .behavior = ImpactBehavior::k_sticky,
          .payload = PayloadType::k_shock,
          .cooldown = k_arm_throw_cooldown,
-         .launch_speed = 41'667 * mm / s,
+         .launch_speed = k_arm_throw_speed,
          .lifetime = 6'000'000'000 * ns},
         {//
          .type = WeaponType::k_grenade_sticky_rubber,
@@ -642,7 +647,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .behavior = ImpactBehavior::k_sticky,
          .payload = PayloadType::k_rubber,
          .cooldown = k_arm_throw_cooldown,
-         .launch_speed = 41'667 * mm / s,
+         .launch_speed = k_arm_throw_speed,
          .lifetime = 6'000'000'000 * ns},
         {//
          .type = WeaponType::k_mine_explosive,
@@ -654,7 +659,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .behavior = ImpactBehavior::k_hover,
          .payload = PayloadType::k_explosive,
          .cooldown = k_arm_throw_cooldown,
-         .launch_speed = 41'667 * mm / s,
+         .launch_speed = k_arm_throw_speed,
          .lifetime = k_infinite_lifetime},
         {//
          .type = WeaponType::k_mine_impulse,
@@ -666,7 +671,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .behavior = ImpactBehavior::k_hover,
          .payload = PayloadType::k_impulse,
          .cooldown = k_arm_throw_cooldown,
-         .launch_speed = 41'667 * mm / s,
+         .launch_speed = k_arm_throw_speed,
          .lifetime = k_infinite_lifetime,
          .firing = {}},
         {//
@@ -679,7 +684,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .behavior = ImpactBehavior::k_hover,
          .payload = PayloadType::k_shock,
          .cooldown = k_arm_throw_cooldown,
-         .launch_speed = 41'667 * mm / s,
+         .launch_speed = k_arm_throw_speed,
          .lifetime = k_infinite_lifetime},
         {//
          .type = WeaponType::k_mine_rubber,
@@ -691,7 +696,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .behavior = ImpactBehavior::k_hover,
          .payload = PayloadType::k_rubber,
          .cooldown = k_arm_throw_cooldown,
-         .launch_speed = 41'667 * mm / s,
+         .launch_speed = k_arm_throw_speed,
          .lifetime = k_infinite_lifetime},
         {//
          .type = WeaponType::k_ground_mine_explosive,
@@ -824,6 +829,26 @@ static_assert(detail::everyHitYieldIsNonNegative(), "hit_yield >= 0 on every row
     return d.category == WeaponCategoryType::k_arm &&
            (d.projectile == ProjectileType::k_grenade || d.projectile == ProjectileType::k_mine);
 }
+
+namespace detail {
+/// \brief Whether every \ref isArmThrowable row launches at \ref k_arm_throw_speed, except the
+///   \ref ImpactBehavior::k_placed rows, which launch at 0.
+consteval bool everyThrownArmRowSharesArmThrowSpeed() {
+    for (auto const& w : k_weapons) {
+        if (!isArmThrowable(w.type)) {
+            continue;
+        }
+        auto const expected =
+            w.behavior == ImpactBehavior::k_placed ? 0 * mm / s : k_arm_throw_speed;
+        if (w.launch_speed != expected) {
+            return false;
+        }
+    }
+    return true;
+}
+}  // namespace detail
+static_assert(detail::everyThrownArmRowSharesArmThrowSpeed(),
+              "every thrown arm row shares k_arm_throw_speed");
 
 /// @brief Whether \p t is an arm item (a throwable, the grapple, the protector) rather than a
 ///        weapon for an inventory slot: arm category and not \ref WeaponType::k_railgun

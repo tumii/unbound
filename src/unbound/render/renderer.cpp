@@ -2316,10 +2316,16 @@ void drawSpawnZonesBirdsEye(SDL_Renderer* renderer, render::OverviewView const& 
                         !own_dimmed && zoneTeamServes(dim_team, viewer_team)};
     };
 
+    auto const shown = [&](render3d::SpawnZoneFill const& fill) {
+        return render3d::spawnZoneShown(
+            render3d::teamOfFill(fill.team_id, effective_teams, fill.zone_index), viewer_team);
+    };
+
     SDL_BlendMode previous_blend_mode = SDL_BLENDMODE_NONE;
     SDL_GetRenderDrawBlendMode(renderer, &previous_blend_mode);
     SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_MUL);
     for (render3d::SpawnZoneFill const& fill : fills) {
+        if (!shown(fill)) continue;
         ZoneLook const look = look_of(fill);
         SDL_FColor const color = spawnZoneTint(look.effect, look.serves_viewer);
 
@@ -2346,6 +2352,7 @@ void drawSpawnZonesBirdsEye(SDL_Renderer* renderer, render::OverviewView const& 
     SDL_SetRenderDrawBlendMode(renderer, previous_blend_mode);
 
     for (render3d::SpawnZoneFill const& fill : fills) {
+        if (!shown(fill)) continue;
         ZoneLook const look = look_of(fill);
         SDL_FColor const outline = spawnZoneOutlineColor(look.effect, look.serves_viewer);
         SDL_SetRenderDrawColor(renderer, static_cast<Uint8>(outline.r * 255.0f),

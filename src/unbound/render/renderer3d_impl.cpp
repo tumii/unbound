@@ -483,7 +483,15 @@ class Renderer3d final : public Renderer {
         m_gpu->newFrame();
         ImGui_ImplSDL3_NewFrame();
         render::applyUiViewport(m_ui);
+        if (m_ui_mouse_override) {
+            ImGui::GetIO().AddMousePosEvent(m_ui_mouse_override->first,
+                                            m_ui_mouse_override->second);
+        }
         ImGui::NewFrame();
+    }
+
+    void setUiMouseOverride(std::optional<std::pair<float, float>> ui_mouse) override {
+        m_ui_mouse_override = ui_mouse;
     }
 
     [[nodiscard]] Vec3d aimWorldPosition(ViewMode view_mode, bool fly_active, Slice const& slice,
@@ -585,6 +593,12 @@ class Renderer3d final : public Renderer {
     }
 
     void drawFrame(FrameScene const& s, HudState const& hud, ColorPalette const& palette) override {
+        {
+            std::vector<unbound::CaptureFramePtr> ready;
+            m_gpu->collectCaptureFrames(false, &ready);
+            for (unbound::CaptureFramePtr& frame : ready)
+                m_capture_ready.push_back(std::move(frame));
+        }
         std::optional<profile::Scope> phase;
         phase.emplace("render.cameras");
         // Re-derived every frame from the whole-map fit and the current zoom/pan state, so both
@@ -2290,8 +2304,10 @@ class Renderer3d final : public Renderer {
         std::vector<std::uint8_t> screenshot_buf;
         bool const want_screenshot = m_screenshot_requested;
         m_screenshot_requested = false;
+        std::optional<std::uint64_t> const capture_tag = m_capture_tag;
+        m_capture_tag.reset();
         phase.emplace("render.gpu");
-        m_gpu->renderFrame(
+        bool const captured = m_gpu->renderFrame(
             render::skyClearColor(*m_map), render::glowStrength(s.glow_percent),
             [&](SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass) {
                 // An orthographic top-down view has no sky; drawn stars land under the funnel
@@ -2327,7 +2343,16 @@ class Renderer3d final : public Renderer {
                                                    static_cast<std::uint32_t>(m_height),
                                                    detail_scale, cutaway);
                 m_entity->prepare(cmd);
-            });
+            },
+            want_screenshot ? std::nullopt : capture_tag);
+        if (capture_tag && !captured) ++m_capture_skipped;
+        if (m_capture_finish) {
+            std::vector<unbound::CaptureFramePtr> ready;
+            m_gpu->collectCaptureFrames(true, &ready);
+            m_capture_finish = false;
+            for (unbound::CaptureFramePtr& frame : ready)
+                m_capture_ready.push_back(std::move(frame));
+        }
         if (!screenshot_buf.empty()) {
             m_screenshot_result = std::make_unique<unbound::ScreenshotPixels>(
                 unbound::ScreenshotPixels{std::move(screenshot_buf), m_width, m_height});
@@ -2904,6 +2929,7 @@ class Renderer3d final : public Renderer {
     std::optional<render::DebrisWorker> m_debris_worker;
     int m_width = 0;
     int m_height = 0;
+    std::optional<std::pair<float, float>> m_ui_mouse_override;
     render::UiViewport m_ui;  // the logical UI viewport of the m_width x m_height drawable
 
     std::optional<render3d::GpuContext> m_gpu;

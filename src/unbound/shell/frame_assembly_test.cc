@@ -51,6 +51,7 @@
 #include "unbound/common/types.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/game/bot_name.hpp"
+#include "unbound/game/game_mode.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
@@ -1956,6 +1957,72 @@ TEST_F(OwnSpawnMarkerTest, LocalPlayDrawsItsRememberedSpawn) {
     EXPECT_DOUBLE_EQ(out.overlays.spawn_markers.front().origin.x, 1500.0);
     EXPECT_EQ(out.overlays.spawn_markers.front().name, "own-name");
     EXPECT_EQ(out.overlays.spawn_markers.front().exclusion_radius_mm, 0.0);
+}
+
+// -- spawn markers by side --------------------------------------------------------------------
+
+// The spawn screen of a joined client (an agent id, so no remembered marker) whose view lists
+// one marker on team 1 (agent 11) and one on team 2 (agent 12).
+class SpawnMarkerSideTest : public FrameAssemblyTest {
+   protected:
+    SpawnMarkerSideTest() {
+        m_screen.app_mode = AppMode::k_birds_eye_select_spawn;
+        m_session.net_mode = ShellNetMode::k_none;
+        m_view->local.agent_id = 5;
+        setMarkers({tag(11, 1, 300.0), tag(12, 2, -300.0)});
+    }
+
+    static SpawnMarkerTag tag(std::uint64_t id, std::uint8_t team, double x) {
+        SpawnMarkerTag t;
+        t.agent_id = id;
+        t.team_id = team;
+        t.origin = Vec3d{x, 0.0, 0.0};
+        return t;
+    }
+
+    void setMarkers(std::vector<SpawnMarkerTag> tags) {
+        m_view->spawn_markers =
+            std::make_shared<std::vector<SpawnMarkerTag> const>(std::move(tags));
+    }
+
+    std::vector<double> drawnXs(std::uint8_t picking_team) {
+        m_funnel.server_team = picking_team;
+        EXPECT_EQ(pickingTeam(m_funnel), picking_team);
+        begin();
+        std::vector<double> xs;
+        for (SpawnMarker const& m : assemble().overlays.spawn_markers) xs.push_back(m.origin.x);
+        std::sort(xs.begin(), xs.end());
+        return xs;
+    }
+};
+
+TEST_F(SpawnMarkerSideTest, PickingTeamOneDrawsNoTeamTwoMarker) {
+    EXPECT_EQ(drawnXs(1), (std::vector<double>{300.0}));
+}
+
+TEST_F(SpawnMarkerSideTest, PickingTeamTwoDrawsNoTeamOneMarker) {
+    EXPECT_EQ(drawnXs(2), (std::vector<double>{-300.0}));
+}
+
+TEST_F(SpawnMarkerSideTest, PickingSpectatorsDrawsBothSides) {
+    EXPECT_EQ(drawnXs(k_spectator_team), (std::vector<double>{-300.0, 300.0}));
+}
+
+TEST_F(SpawnMarkerSideTest, ATeamlessModeDrawsEveryMarker) {
+    m_view->team_count = 0;
+    setMarkers({tag(11, 0, 300.0), tag(12, 0, -300.0), tag(13, 0, 900.0)});
+    EXPECT_EQ(drawnXs(0), (std::vector<double>{-300.0, 300.0, 900.0}));
+}
+
+TEST_F(SpawnMarkerSideTest, LocalPlaysRememberedSpawnIsDrawnWhateverThePickingTeam) {
+    m_session.net_mode = ShellNetMode::k_local;
+    m_view->local.agent_id = 0;
+    setMarkers({});
+    m_funnel.remembered_spawn = Slice{Vec3d{1500.0, -2500.0, 0.0}, Vec3d{1.0, 0.0, 0.0}};
+    for (std::uint8_t team :
+         {std::uint8_t{0}, std::uint8_t{1}, std::uint8_t{2}, k_spectator_team}) {
+        EXPECT_EQ(drawnXs(team), (std::vector<double>{1500.0})) << "picking team " << int{team};
+    }
 }
 
 // -- local lights ---------------------------------------------------------------------------

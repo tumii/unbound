@@ -1,10 +1,19 @@
 {
   "sandbox": {
     "filesystem": {
-      "allowRead": [".", "~/.cache/bazelisk"]
+      "allowRead": [
+        ".",
+        "~/.cache/bazelisk",
+        "~/.config/gh"]
     },
     "network": {
-      "allowedDomains": ["releases.bazel.build", "bcr.bazel.build", "github.com", "codeload.github.com", "*.githubusercontent.com"]
+      "allowedDomains": [
+        "releases.bazel.build",
+        "bcr.bazel.build",
+        "github.com",
+        "api.github.com",
+        "codeload.github.com",
+        "*.githubusercontent.com"]
     }
   },
   "permissions": {
@@ -20,6 +29,9 @@
       "Bash(git add *)",
       "Bash(git commit *)",
       "Bash(git merge --no-ff *)",
+      "Bash(git push origin feature/*)",
+      "Bash(gh workflow run *)",
+      "Bash(gh run *)",
       "Bash(grep *)",
       "Bash(rg *)",
       "Bash(find *)",

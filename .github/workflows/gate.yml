@@ -1,0 +1,122 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
+# The merge gate in the cloud: tools/merge_gate.sh (unit and smoke stages, then the unused-deps,
+# dependency-graph and docs checks) inside the portable dev image (tools/docker/), so the cloud run
+# builds with the same compiler and libraries as a local `tools/docker/run.sh`.
+#
+# Runs on every push to main (which also leaves a Bazel disk cache that every branch can restore)
+# and on demand for a feature branch at its end (docs/ORCHESTRATION.md, "Feature branches"):
+#
+#   gh workflow run gate.yml --ref feature/<slug>                 # full gate, smoke included
+#   gh workflow run gate.yml --ref feature/<slug> -f stage=smoke  # only bazel test //:smoke
+#
+# The job summary ends with the PASS/FAIL line of every gate and the git tree id it judged; a merge
+# commit with the same tree needs no second local run of the suite. Failed tests' logs are uploaded
+# as the artifact `gate-logs`.
+#
+# Runner: a GitHub-hosted ubuntu runner unless the repository variable UNBOUND_GATE_RUNNER names
+# another label (a self-hosted machine keeps its Bazel cache in the docker volume of
+# tools/docker/run.sh; the hosted runner restores and saves the disk cache through actions/cache).
+name: gate
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: "full: tools/merge_gate.sh with the smoke stage; smoke: only bazel test //:smoke"
+        type: choice
+        options: [full, smoke]
+        default: full
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    runs-on: ${{ vars.UNBOUND_GATE_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 355
+    env:
+      STAGE: ${{ inputs.stage || 'full' }}
+      UNBOUND_DOCKER_BUILD_ARGS: --build-arg INSTALL_CLAUDE_CODE=0
+      # Cloud cores are slower than the developer's machine: twice the default timeout of every
+      # size (short, moderate, long, eternal) keeps a test's own size meaningful without
+      # timing out on the runner.
+      TIMEOUTS: --test_timeout=120,600,1800,7200
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Make room and place the Bazel cache
+        if: runner.environment == 'github-hosted'
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
+              /opt/hostedtoolcache/CodeQL /usr/share/swift
+          cache=/mnt/unbound-bazel
+          if ! sudo mkdir -p "$cache" 2>/dev/null; then cache="$RUNNER_TEMP/unbound-bazel"; mkdir -p "$cache"; fi
+          sudo chown "$(id -u):$(id -g)" "$cache"
+          echo "UNBOUND_BAZEL_CACHE=$cache" >> "$GITHUB_ENV"
+          df -h / "$cache"
+
+      - name: Restore the Bazel disk cache
+        if: runner.environment == 'github-hosted'
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.UNBOUND_BAZEL_CACHE }}/disk_cache
+          key: bazel-disk-linux-${{ github.sha }}-${{ github.run_id }}
+          restore-keys: bazel-disk-linux-
+
+      - name: Gate
+        run: |
+          touch "$RUNNER_TEMP/gate-start"
+          mkdir -p generated/ci
+          if [ "$STAGE" = smoke ]; then
+              cmd="bazel test --config=quiet $TIMEOUTS //:smoke"
+          else
+              cmd="UNBOUND_SMOKE=1 UNBOUND_GATE_LOGS=generated/ci/testlogs tools/merge_gate.sh --config=quiet $TIMEOUTS"
+          fi
+          echo "stage $STAGE on $(git rev-parse HEAD), tree $(git rev-parse 'HEAD^{tree}')"
+          tools/docker/run.sh bash -c "$cmd" 2>&1 | tee generated/ci/gate.log
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### gate ($STAGE) on \`${GITHUB_REF_NAME}\` at \`$(git rev-parse --short HEAD)\`"
+            echo '```'
+            grep -E ' (FAILED|TIMEOUT|NO STATUS|FLAKY|INCOMPLETE)( |$)|^(PASS|FAIL) |^tree |^Executed ' generated/ci/gate.log || true
+            echo "tree $(git rev-parse 'HEAD^{tree}')"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the failed tests' logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gate-logs
+          path: generated/ci/
+          retention-days: 14
+          if-no-files-found: ignore
+
+      # The cache keeps only what this run used once it passes 6 GB (Bazel marks a disk-cache entry
+      # as used by touching it), so the saved archive stays well inside the repository's 10 GB.
+      - name: Prune the disk cache
+        if: always() && runner.environment == 'github-hosted'
+        run: |
+          dir="$UNBOUND_BAZEL_CACHE/disk_cache"
+          [ -d "$dir" ] || exit 0
+          if [ "$(du -sm "$dir" | cut -f1)" -gt 6000 ]; then
+              find "$dir" -type f ! -newer "$RUNNER_TEMP/gate-start" -delete
+          fi
+          du -sh "$dir"
+
+      - name: Save the Bazel disk cache
+        if: always() && runner.environment == 'github-hosted'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.UNBOUND_BAZEL_CACHE }}/disk_cache
+          key: bazel-disk-linux-${{ github.sha }}-${{ github.run_id }}

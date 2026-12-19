@@ -58,6 +58,12 @@ struct NetConfig {
     /// --camera-track: the .track.ubd file a --replay session previews live; nullopt when absent,
     /// "" for a trailing flag with no value.
     std::optional<std::string> camera_track_path;
+    /// --ui-script: the script a run plays (app/ui_script_input.hpp); nullopt when absent, "" for a
+    /// trailing flag with no value.
+    std::optional<std::string> ui_script_path;
+    /// --ui-capture: where a --ui-script run is recorded (app/live_capture.hpp); nullopt when
+    /// absent, "" for a trailing flag with no value.
+    std::optional<std::string> ui_capture_dir;
     /// --profile-out: the capture directory (written at exit); empty = no capture.
     std::string profile_out;
     /// --profile-seconds: quit after this many seconds of frames; nullopt = run until closed.
@@ -91,7 +97,11 @@ struct NetConfig {
 ///   entry, whatever it is (a trailing flag is appended alone). They set no other field, do not
 ///   set explicit_mode and are not warned about. `--camera-track` consumes the following argv
 ///   entry into camera_track_path (a trailing flag stores ""); it sets no other field, does not
-///   set explicit_mode and is not warned about. Any other token is ignored and
+///   set explicit_mode and is not warned about. `--ui-script` consumes the following argv entry
+///   into ui_script_path (a trailing flag stores ""); it sets no other field and does not set
+///   explicit_mode. `--ui-capture` consumes the following argv entry into ui_capture_dir (a
+///   trailing flag stores ""); it sets no other field and does not set explicit_mode. Any other
+///   token is ignored and
 ///   warned to stdout. Later flags win over earlier ones for the same field (an invalid or
 ///   trailing later profile flag resets its field to empty or nullopt).
 [[nodiscard]] NetConfig parseNetConfig(int argc, char** argv, std::uint16_t default_port);

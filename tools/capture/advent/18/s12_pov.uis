@@ -1,0 +1,148 @@
+# Video 18, scenes 1 and 2 (TDM on ubd_drop): the listen host's POV, captured.
+# Window 1536x1080 at ui_scale_percent 100 (UI scale 1, logical px = pixels). Funnel column
+# x 1200..1520; team buttons y 24..60 and 64..100, AUTO/SPECTATE y 104..132; loadout row i
+# centre y 151 + 30 i; EDIT LOADOUTS y 434..462. Map fit: 1.591 px/m, map centre (592, 540),
+# north up. Ann's spot is world (0, -150 m); refused click (587, 778) is 3.2 m west of it, the
+# valid spot (613, 778) 13.2 m east, on the far side from the cursor's approach.
+# The loadout editor coordinates are its window at 1536x1080.
+size 1536 1080
+wait 5000
+key Y
+wait 300
+type /bot spawn 2 5
+wait 200
+key Return
+wait 14000
+mark teams
+move 1382 42 900
+wait 1300
+move 1382 82 700
+wait 1300
+mark auto
+move 1300 118 700
+click
+wait 1500
+mark loadout
+move 1380 177 600
+move 1380 327 900
+move 1380 387 600
+wait 300
+click
+wait 1200
+mark refused
+move 587 778 1200
+wait 300
+click
+wait 1700
+mark spot
+move 613 778 600
+wait 200
+down
+wait 900
+mark drag
+move 613 700 900
+up
+move 760 620 400
+wait 800
+mark views
+key C
+wait 700
+key C
+wait 1800
+key C
+wait 600
+mark release
+wait 2500
+mark ready
+key V
+wait 400
+key W
+wait 6000
+mark menu
+key M
+wait 1200
+move 1380 177 700
+move 1380 387 900
+wait 300
+move 1360 448 500
+click
+wait 1200
+move 380 180 600
+click
+wait 600
+move 400 256 500
+click
+keydown Left Ctrl
+key A
+keyup Left Ctrl
+type Test
+wait 500
+move 440 278 500
+click
+wait 600
+move 420 302 400
+click
+wait 500
+move 400 360 400
+click
+wait 500
+move 420 325 400
+click
+wait 500
+move 400 366 400
+click
+wait 500
+move 420 371 400
+click
+wait 500
+move 400 480 400
+click
+wait 500
+move 395 394 400
+click
+wait 500
+move 390 435 400
+click
+wait 500
+move 540 394 400
+click
+wait 500
+move 520 537 400
+click
+wait 700
+move 395 394 400
+click
+wait 500
+move 390 418 400
+click
+wait 500
+move 430 417 400
+click
+wait 500
+move 420 441 400
+click
+wait 500
+move 545 417 400
+click
+wait 500
+move 540 475 400
+click
+wait 700
+move 340 62 500
+click
+wait 600
+move 350 440 500
+click
+wait 600
+key Escape
+wait 500
+key K
+wait 600
+mark respawn
+key K
+wait 3800
+key K
+wait 4000
+mark end
+wait 500
+quit

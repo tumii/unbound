@@ -11,7 +11,10 @@
 #include "src/unbound/audio/sound_cues.hpp"
 #include "src/unbound/audio/spatial.hpp"
 #include "src/unbound/net/messages.hpp"
+#include "src/unbound/render/beam_timing.hpp"
+#include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/extension.hpp"
+#include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/common/weapon/shockwave.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
@@ -122,6 +125,25 @@ SoundScene collectSoundScene(WorldState const& world, TapeState tape, std::int64
                                           toSoundVelocity(agent.live.body.velocity)});
     }
     return scene;
+}
+
+std::vector<LoopSource> beamHumLoops(std::span<EndedRound const> rounds, TickPoint now) {
+    std::vector<LoopSource> loops;
+    for (EndedRound const& round : rounds) {
+        if (!isBeamProjectile(weapon::projectile(round.weapon))) continue;
+        double const level = beamFadeLevel(toNanos(now) - toNanos(round.spawn_tick));
+        if (level <= 0.0) continue;
+        LoopSource source;
+        source.source_id = round.id;
+        source.kind = LoopKind::k_beam_hum;
+        source.weapon = round.weapon;
+        source.owner = round.owner;
+        source.position = toSoundVec3(round.muzzle);
+        source.path_end = toSoundVec3(round.end_position);
+        source.level = level;
+        loops.push_back(source);
+    }
+    return loops;
 }
 
 WorldState withSnapshotLoopFields(WorldState world, WorldState const* snapshot,
@@ -406,9 +428,28 @@ std::vector<SoundEvent> bounceSoundEvents(std::vector<BounceEvent> const& bounce
     return out;
 }
 
-std::optional<SoundKind> flagCueFor(MatchEventData const& event) {
+std::uint8_t agentTeam(std::uint64_t const agent, std::vector<PlayerScore> const& scores,
+                       std::vector<PlayerState> const& agents) {
+    auto const row = std::ranges::find_if(
+        scores, [agent](PlayerScore const& score) { return score.agent_id == agent; });
+    if (row != scores.end()) {
+        return row->team_id;
+    }
+    auto const body = std::ranges::find_if(
+        agents, [agent](PlayerState const& state) { return state.spawn.agent_id == agent; });
+    if (body != agents.end()) {
+        return body->spawn.team_id;
+    }
+    return 0;
+}
+
+std::optional<SoundKind> flagCueFor(MatchEventData const& event, std::uint8_t const listener_team) {
     switch (event.kind) {
         case MatchEventKind::k_flag_taken:
+            if (event.detail == 0 && isNumberedTeam(listener_team) &&
+                listener_team == event.winner_team) {
+                return SoundKind::k_flag_alarm;
+            }
             return SoundKind::k_flag_grab;
         case MatchEventKind::k_flag_dropped:
             return SoundKind::k_flag_drop;
@@ -426,13 +467,15 @@ namespace {
 std::vector<SoundEvent> recordedSounds(std::vector<std::byte> const& datagram,
                                        std::optional<std::uint64_t> viewer,
                                        std::vector<PlayerState> const& agents,
+                                       std::vector<PlayerScore> const& scores,
                                        std::map<std::uint64_t, SoundVec3> const& last_positions) {
     std::vector<SoundEvent> out;
     try {
         MessageType const type = messageType(datagram);
         if (type == MessageType::k_match_event) {
             MatchEventData const event = decodeMatchEvent(datagram);
-            if (std::optional<SoundKind> const cue = flagCueFor(event)) {
+            if (std::optional<SoundKind> const cue =
+                    flagCueFor(event, viewer ? agentTeam(*viewer, scores, agents) : 0)) {
                 out.push_back(SoundEvent{.kind = *cue});
             }
             std::vector<SoundEvent> const kills =
@@ -486,6 +529,7 @@ std::vector<SoundEvent> recordedSounds(std::vector<std::byte> const& datagram,
 std::vector<SoundEvent> playbackSoundEvents(
     std::vector<replay::TimedMessage> const& messages, NanosecondI64 from, NanosecondI64 to,
     std::optional<std::uint64_t> viewer, std::vector<PlayerState> const& agents,
+    std::vector<PlayerScore> const& scores,
     std::map<std::uint64_t, SoundVec3> const& last_positions, TapeState tape, std::int64_t now_ns) {
     std::vector<SoundEvent> out;
     if (tape.rate == 0.0 || from == to) return out;
@@ -495,7 +539,8 @@ std::vector<SoundEvent> playbackSoundEvents(
     bool const forward = from_ns < to_ns;
     for (replay::TimedMessage const& message : messages) {
         std::int64_t const t = message.time.numerical_value_in(ns);
-        for (SoundEvent sound : recordedSounds(message.datagram, viewer, agents, last_positions)) {
+        for (SoundEvent sound :
+             recordedSounds(message.datagram, viewer, agents, scores, last_positions)) {
             std::int64_t wait_ns = 0;
             if (forward) {
                 if (t <= from_ns || t > to_ns) continue;

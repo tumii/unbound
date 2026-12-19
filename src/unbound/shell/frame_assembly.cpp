@@ -13,6 +13,7 @@
 #include "src/unbound/render/spectator_hud_geometry.hpp"
 #include "src/unbound/render/speed_unit.hpp"
 #include "src/unbound/render/suit_model.hpp"
+#include "src/unbound/rules/spawn_marker_visibility.hpp"
 #include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/shell/frame_pacing.hpp"
 #include "src/unbound/shell/funnel.hpp"
@@ -69,6 +70,7 @@ void issueSpeed(RequestState& ids, ShellRequests& requests, int percent) {
     GameConfig const& config = *in.config;
     std::vector<SpawnMarker> markers;
     for (SpawnMarkerTag const& m : *view.spawn_markers) {
+        if (!spawnMarkerVisibleTo(m.team_id, pickingTeam(funnel))) continue;
         SpawnMarker marker;
         marker.origin = m.origin;
         marker.direction = m.direction;

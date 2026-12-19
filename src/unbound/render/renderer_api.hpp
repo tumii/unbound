@@ -4,14 +4,17 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "src/unbound/render/camera_pose.hpp"
+#include "src/unbound/render/capture_frame.hpp"
 #include "src/unbound/render/mesh_quality.hpp"
 #include "src/unbound/render/mesh_view.hpp"
 #include "src/unbound/render/screenshot.hpp"
@@ -538,8 +541,9 @@ struct FrameScene {
     // zones, painted in their teams' colours so the server's relocation
     // (selectSpawn) is never a surprise. The GEOMETRY is static map data both
     // backends build once at construction -- the shell only says whether the
-    // overlay shows and which team is picking (its own zones read at full
-    // strength, the rest dimmed; see render/visuals.hpp).
+    // overlay shows and which team's zones light: only zones render3d::spawnZoneShown accepts
+    // are drawn; of those, the ones serving this team read at full strength unless
+    // spawn_zone_own_dimmed (see render/visuals.hpp).
     bool show_spawn_zones = false;
     std::uint8_t spawn_zone_team = 0;
     // A mode's live per-zone ownership, resolved to the team each `map.spawn_zones` entry
@@ -646,6 +650,30 @@ class Renderer {
     ///   (never requested, or the request has not yet been serviced by a frame).
     ScreenshotPtr takeScreenshot() { return std::move(m_screenshot_result); }
 
+    /// \brief Tags the next drawFrame for the capture tap: that frame is read back without
+    ///   stalling the caller and delivered later by takeCaptureFrames with this tag. A second call
+    ///   before that drawFrame replaces the tag (the first tag is dropped, not counted as skipped).
+    ///   drawLoadingFrame leaves the tag pending.
+    void requestCaptureFrame(std::uint64_t tag) { m_capture_tag = tag; }
+    /// \brief Every tagged frame completed since the last call, in increasing tag order; empty
+    ///   when none. 3D delivers a frame at the start of a later drawFrame (usually the next or
+    ///   the one after); 2D during the drawFrame itself.
+    [[nodiscard]] std::vector<CaptureFramePtr> takeCaptureFrames() {
+        std::vector<CaptureFramePtr> frames;
+        frames.reserve(m_capture_ready.size());
+        for (CaptureFramePtr& frame : m_capture_ready) frames.push_back(std::move(frame));
+        m_capture_ready.clear();
+        return frames;
+    }
+    /// \brief The next drawFrame waits for every tagged frame still in flight, including the one
+    ///   it draws itself, so after it takeCaptureFrames returns all of them. 2D has nothing in
+    ///   flight (it delivers during drawFrame), so there it is a no-op.
+    void finishCaptureFrames() { m_capture_finish = true; }
+    /// \brief Tagged frames that were drawn but not read back (3D: no free download slot or a
+    ///   screenshot in the same frame; either backend: a frame the backend skipped or could not
+    ///   read back), since construction.
+    [[nodiscard]] std::uint64_t captureFramesSkipped() const { return m_capture_skipped; }
+
     /// \brief True only for a backend that has the 3D mouselook cameras. The shell gates the
     ///   third/first-person view toggles on this.
     [[nodiscard]] virtual bool supportsMouselook() const = 0;
@@ -657,7 +685,14 @@ class Renderer {
     /// \pre Called outside a frame (before beginFrame or after drawFrame returned).
     virtual void setVsync(bool vsync) = 0;
 
-    /// \brief Starts the ImGui/backend frame (NewFrame lifecycle).
+    /// \brief Sets the ImGui mouse position (UI logical px) that every later beginFrame queues
+    ///   after the SDL backend's own frame step and before ImGui::NewFrame, so it is the last
+    ///   mouse-position event that frame applies (over the backend's global-mouse fallback and its
+    ///   mouse-leave event); nullopt queues nothing. Starts as nullopt.
+    virtual void setUiMouseOverride(std::optional<std::pair<float, float>> ui_mouse) = 0;
+
+    /// \brief Starts the ImGui/backend frame (NewFrame lifecycle), queueing the
+    ///   setUiMouseOverride position, if any, between the backend's frame step and ImGui::NewFrame.
     /// \pre Call before the shell draws its own ImGui (settings menu, loadout, respawn) and before
     ///   drawFrame.
     virtual void beginFrame() = 0;
@@ -770,6 +805,14 @@ class Renderer {
    protected:
     bool m_screenshot_requested = false;
     ScreenshotPtr m_screenshot_result;
+    /// \brief The tag for the next drawFrame's capture; nullopt when none was requested.
+    std::optional<std::uint64_t> m_capture_tag;
+    /// \brief Whether the next drawFrame waits for every capture still in flight.
+    bool m_capture_finish = false;
+    /// \brief Completed captures not yet taken, in increasing tag order.
+    std::deque<CaptureFramePtr> m_capture_ready;
+    /// \brief Tagged frames not read back since construction.
+    std::uint64_t m_capture_skipped = 0;
 };
 
 // Backend factories. Each is DEFINED only in its own backend library, so a

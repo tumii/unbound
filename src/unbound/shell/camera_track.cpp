@@ -566,6 +566,30 @@ CameraTrackParse parseCameraTrack(std::string_view text) {
             speed_line = line_number;
             continue;
         }
+        if (tokens[0] == "close_summary") {
+            KeyLineReader reader(tokens, "close_summary");
+            std::int64_t at_ns = 0;
+            std::string error;
+            if (!reader.readTime(&at_ns)) {
+                error = reader.error();
+            } else {
+                reader.finish();
+                error = reader.error();
+            }
+            if (error.empty() && !track.close_summary_ns.empty() &&
+                at_ns <= track.close_summary_ns.back()) {
+                error = "close_summary time " + msText(at_ns) +
+                        " is not after the previous close_summary key's " +
+                        msText(track.close_summary_ns.back());
+            }
+            if (!error.empty()) {
+                result.line = line_number;
+                result.error = std::move(error);
+                return result;
+            }
+            track.close_summary_ns.push_back(at_ns);
+            continue;
+        }
         CameraKey key;
         key.line = line_number;
         std::string error = parseKeyLine(tokens, &key);
@@ -663,6 +687,14 @@ std::optional<std::uint64_t> trackPovAgent(CameraTrack const& track, std::int64_
         return std::nullopt;
     }
     return active->pov_agent_id;
+}
+
+std::size_t trackSummaryCloses(CameraTrack const& track, std::int64_t recording_ns) {
+    std::size_t count = 0;
+    while (count < track.close_summary_ns.size() && track.close_summary_ns[count] <= recording_ns) {
+        ++count;
+    }
+    return count;
 }
 
 std::int64_t displayedRecordingNs(PlaybackView const& playback, double sub_tick_frac) {

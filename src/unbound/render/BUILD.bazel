@@ -91,6 +91,12 @@ cc_test(
 )
 
 cc_library(
+    name = "capture_frame",
+    hdrs = ["capture_frame.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+cc_library(
     name = "api",
     hdrs = [
         "camera_pose.hpp",
@@ -102,6 +108,7 @@ cc_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
+        ":capture_frame",
         ":feed_glyph",
         ":hud_layout",
         ":mesh_quality",
@@ -552,6 +559,16 @@ config_setting(
 )
 
 cc_test(
+    name = "capture_frame_test",
+    srcs = ["capture_frame_test.cc"],
+    deps = [
+        ":capture_frame",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "renderer_api_test",
     srcs = ["renderer_api_test.cc"],
     deps = [
@@ -570,6 +587,23 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 
+# The drawn beam's hold-then-fade timing, shared by the renderer and the beam hum feed.
+cc_library(
+    name = "beam_timing",
+    hdrs = ["beam_timing.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "beam_timing_test",
+    srcs = ["beam_timing_test.cc"],
+    deps = [
+        ":beam_timing",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The one team/entity palette both render paths draw from. SDL-free (SDL_FColor
 # is a plain-old-data struct, not a live SDL resource).
 cc_library(
@@ -577,6 +611,7 @@ cc_library(
     hdrs = ["visuals.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":beam_timing",
         ":shield_blink",
         "//src/unbound/world:chat",
         "//src/unbound/world:color_palette",
@@ -600,6 +635,7 @@ cc_test(
     name = "visuals_test",
     srcs = ["visuals_test.cc"],
     deps = [
+        ":beam_timing",
         ":visuals",
         "//src/unbound/world:team_palette",
         "//unbound/common:color",
@@ -1463,6 +1499,7 @@ cc_library(
         "//src/unbound/world:map_data",
         "//src/unbound/world:spawn_surface",
         "//src/unbound/world:volume_sample",
+        "//unbound/game:game_mode",
     ],
 )
 
@@ -1479,6 +1516,7 @@ cc_test(
         "//src/unbound/world:overview_terrain_build",
         "//src/unbound/world:spawn_surface",
         "//unbound/common:units",
+        "//unbound/game:game_mode",
         "//unbound/structure:structure_primitive",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -3264,6 +3302,7 @@ cc_test(
         "//src/unbound/world:map_data",
         "//third_party/sdl3",
         "//unbound/common:color",
+        "//unbound/game:game_mode",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -3285,6 +3324,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":bloom_renderer",
+        ":capture_frame",
         ":depth_convention",
         ":glow_tuning",
         ":gpu_debug",

@@ -30,17 +30,7 @@ ChatLine voiceChatLine(VoiceDelivery const& delivery) {
 
 std::uint8_t voiceSpeakerTeam(std::uint64_t const speaker, std::vector<PlayerScore> const& scores,
                               std::vector<PlayerState> const& agents) {
-    auto const row = std::ranges::find_if(
-        scores, [speaker](PlayerScore const& score) { return score.agent_id == speaker; });
-    if (row != scores.end()) {
-        return row->team_id;
-    }
-    auto const body = std::ranges::find_if(
-        agents, [speaker](PlayerState const& agent) { return agent.spawn.agent_id == speaker; });
-    if (body != agents.end()) {
-        return body->spawn.team_id;
-    }
-    return 0;
+    return agentTeam(speaker, scores, agents);
 }
 
 SoundEvent voiceLineSound(VoiceDelivery const& delivery, std::vector<PlayerState> const& agents,

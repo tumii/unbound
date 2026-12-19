@@ -20,6 +20,7 @@
 #include "src/unbound/ui/funnel_panels.hpp"
 #include "src/unbound/ui/join_flow.hpp"
 #include "src/unbound/ui/poll_panel.hpp"
+#include "src/unbound/ui/role_counts.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
 #include "src/unbound/ui/voice_menu.hpp"
 #include "src/unbound/world/color_palette.hpp"
@@ -145,6 +146,9 @@ struct FunnelColumnView {
     std::optional<int> selected_loadout;         ///< 1..9, the row pending_loadout came from
     std::array<bool, 3> suit_open{};             ///< index = SuitType: the team may field it
     std::array<ui::SuitCount, 3> suit_counts{};  ///< index = SuitType
+    /// Index = PlayerRole value: the count each named role button shows during the role step
+    /// (ui::roleCountFor); the k_flex entry is not drawn. Default (0 of 0) outside the role step.
+    std::array<ui::RoleCount, k_player_role_count> role_counts{};
     char const* spawn_text = "";                 ///< ui::spawnPanelText
     std::optional<ui::FunnelPanelId> nag_panel;  ///< the owed panel during an exit nag
     bool nag_blink_on = true;                    ///< ui::spawnZoneBlinkOn of the nag's age
@@ -176,7 +180,10 @@ struct FunnelColumnActions {
 ///   spectate at full width, no AUTO; FORFEIT while ui::isLocalDuelist). While panels.role_step
 ///   the active team panel shows the role buttons instead: CAPPER and OFFENSE, then DEFENSE and
 ///   ON FLAG, at half width and the team button height, then AUTO/FLEX at full width and the AUTO
-///   button height (playerRoleLabel), none glowing; a click calls request_role. The active loadout
+///   button height (playerRoleLabel), none glowing; a click calls request_role. Each of the four
+///   named role buttons shows its label over ui::roleCountText(role_counts[role]), both lines
+///   centred and in the colour of ui::roleCountTone: red and faux-bold for k_empty, yellow for
+///   k_crowded, the text colour for k_normal; AUTO/FLEX shows no count. The active loadout
 ///   panel shows nine rows (key cap with the row number, button with the loadout's name, suit
 ///   letter, ui::suitCountText readout), by ui::loadoutRowColumns, a row disabled while its suit is
 ///   closed or no team is picked, then EDIT LOADOUTS, disabled while

@@ -538,6 +538,7 @@ cc_library(
         "//src/unbound/ui:funnel_panels",
         "//src/unbound/ui:join_flow",
         "//src/unbound/ui:poll_panel",
+        "//src/unbound/ui:role_counts",
         "//src/unbound/ui:tutorial_view",
         "//src/unbound/ui:voice_grid",
         "//src/unbound/ui:voice_menu",
@@ -784,6 +785,25 @@ cc_library(
 )
 
 cc_library(
+    name = "ui_script",
+    srcs = ["ui_script.cpp"],
+    hdrs = ["ui_script.hpp"],
+)
+
+cc_library(
+    name = "ui_script_input",
+    srcs = ["ui_script_input.cpp"],
+    hdrs = ["ui_script_input.hpp"],
+    deps = [
+        ":frame_pump",
+        ":ui_script",
+        "//src/unbound/shell:frame_inputs",
+        "//third_party/sdl3",
+        "@imgui",
+    ],
+)
+
+cc_library(
     name = "frame_pump",
     srcs = ["frame_pump.cpp"],
     hdrs = ["frame_pump.hpp"],
@@ -962,6 +982,51 @@ cc_library(
         "//src/unbound/audio:sound",
         "//src/unbound/audio:sound_queue",
         "//src/unbound/audio:sound_types",
+    ],
+)
+
+# A --ui-script run recorded live: frames paced to 60 fps into an ffmpeg child, the sound tap's
+# audio aligned to them, the mux and capture.json.
+cc_library(
+    name = "live_capture",
+    srcs = ["live_capture.cpp"],
+    hdrs = ["live_capture.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":capture_audio",
+        "//src/unbound/audio:sound_player",
+        "//src/unbound/audio:sound_tap",
+        "//src/unbound/render:capture_frame",
+        "//third_party/sdl3",
+    ],
+)
+
+cc_test(
+    name = "live_capture_test",
+    srcs = ["live_capture_test.cc"],
+    deps = [
+        ":live_capture",
+        "//src/unbound/audio:sound_player",
+        "//src/unbound/audio:sound_tap",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Runs ffmpeg and ffprobe from PATH (skipped without them) and paces frames in real time.
+cc_test(
+    name = "live_capture_smoke_test",
+    srcs = ["live_capture_smoke_test.cc"],
+    tags = [
+        "manual",
+        "smoke",
+    ],
+    deps = [
+        ":live_capture",
+        "//src/unbound/audio:sound_tap",
+        "//src/unbound/render:capture_frame",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 
@@ -1187,6 +1252,9 @@ cc_binary(
     ],
     visibility = ["//visibility:public"],
     deps = [
+        ":live_capture",
+        ":ui_script",
+        ":ui_script_input",
         "//unbound/common:file_kinds",
         "//unbound/common:game_version",
         "//unbound/common:gender",
@@ -1257,6 +1325,7 @@ cc_binary(
         ":app_icon",
         "//src/unbound/animation:human_arm",
         "//src/unbound/audio:sound_player",
+        "//src/unbound/audio:sound_tap",
         "//src/unbound/audio:sound_queue",
         "//src/unbound/config",
         "//src/unbound/config:player_set",
@@ -1300,6 +1369,7 @@ cc_binary(
         "//src/unbound/ui:funnel_panels",
         "//src/unbound/ui:join_flow",
         "//src/unbound/ui:match_summary_layout",
+        "//src/unbound/ui:role_counts",
         "//src/unbound/ui:session_derivations",
         "//src/unbound/ui:spawn_screen_exit",
         "//src/unbound/ui:tutorial_view",
@@ -2920,6 +2990,32 @@ cc_test(
         "//unbound/game:voice_line",
         "//unbound/state:agent_identity",
         "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "ui_script_test",
+    srcs = ["ui_script_test.cc"],
+    deps = [
+        ":ui_script",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "ui_script_input_test",
+    srcs = ["ui_script_input_test.cc"],
+    data = ["//tools/capture/ui_script:funnel_demo.uis"],
+    deps = [
+        ":frame_pump",
+        ":ui_script",
+        ":ui_script_input",
+        "//src/unbound/shell:frame_inputs",
+        "//third_party/sdl3",
+        "//unbound/common:vec3",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

@@ -180,11 +180,12 @@ struct SceneOverlays {
     /// ui::k_spawn_veil_max_alpha, when spawn_veil_at_ns is set. Else 0.
     float spawn_zone_veil = 0.0F;
     std::vector<std::uint8_t> spawn_zone_effective_teams;
-    /// One marker per entry of the view's spawn_markers (roster colours and name by agent id, else
-    /// grey "player"; an exclusion ring when on the picking team's side), plus the local player's
-    /// own funnel.remembered_spawn (config colours and name, no ring) while not playing, when
-    /// session->net_mode is k_local or the view's local.agent_id is empty (an unspawned joined
-    /// client, whose own reservation the host leaves out of its list).
+    /// One marker per entry of the view's spawn_markers that
+    /// spawnMarkerVisibleTo(entry.team_id, pickingTeam(funnel)) accepts (roster colours and name
+    /// by agent id, else grey "player"; an exclusion ring when on the picking team's side), plus
+    /// the local player's own funnel.remembered_spawn (config colours and name, no ring) while not
+    /// playing, when session->net_mode is k_local or the view's local.agent_id is empty (an
+    /// unspawned joined client, whose own reservation the host leaves out of its list).
     std::vector<SpawnMarker> spawn_markers;
     std::vector<CourseMarker> course_markers;
     std::vector<CourseProp> course_props;
@@ -362,21 +363,23 @@ void endHudDrags(AssemblyState& state);
 ///   funnel.hovered_team, else the picking team, and spawn_zone_own_dimmed is whether no team is
 ///   hovered; any other !panels.map_active -> spawn_zone_own_dimmed true (the hover does not
 ///   count); !panels.map_active -> spawn_zone_veil is ui::k_map_inactive_veil_alpha in place of the
-///   refused-pick veil; panels.map_active leaves the values above. The view's spawn markers (roster
+///   refused-pick veil; panels.map_active leaves the values above. The view's spawn markers that
+///   spawnMarkerVisibleTo(entry.team_id, pickingTeam(funnel)) accepts (roster
 ///   colours and name, else grey "player"; an exclusion ring of reservation_distance_mm on the
 ///   picking team's side) plus, in local play off play, the remembered spawn in the player's
-///   colours; the tutorial's checkpoint marker in its own fixed hue, chosen so the marker never
-///   reads as a team, a spawn zone or a deployable; course_props, one per context.tutorial->props
-///   entry in order (empty without a tutorial): the centre copied, `suit` = the TutorialProp's suit
-///   when is_suit (weapon left k_none), else `weapon` = its weapon (suit empty), outline_half_x_mm
-///   / outline_half_y_mm / floor_z_mm = its half_x_mm / half_y_mm / floor_z_mm; course_glows, one
-///   per context.tutorial->glows entry in order (centre, radius, and colour with alpha 1, copied;
-///   empty without a tutorial); show_flag_markers, false exactly while context.tutorial is non-null
-///   and its show_flags is false (true without a tutorial); the scoreboard rows (ui::scoreRowsFrom
-///   with bot_suit_memory) while Tab is held at the pump and context.chat_input_open is false, or
-///   app_mode is k_birds_eye_select_spawn with panels.scoreboard_over_lower (show_scoreboard is
-///   Tab held with the chat field closed), where, while context.tutorial is non-null and its
-///   show_teams is false, every row's team_id is 0 (one table); and
+///   colours (never filtered); the tutorial's checkpoint marker in its own fixed hue, chosen so the
+///   marker never reads as a team, a spawn zone or a deployable; course_props, one per
+///   context.tutorial->props entry in order (empty without a tutorial): the centre copied, `suit` =
+///   the TutorialProp's suit when is_suit (weapon left k_none), else `weapon` = its weapon (suit
+///   empty), outline_half_x_mm / outline_half_y_mm / floor_z_mm = its half_x_mm / half_y_mm /
+///   floor_z_mm; course_glows, one per context.tutorial->glows entry in order (centre, radius, and
+///   colour with alpha 1, copied; empty without a tutorial); show_flag_markers, false exactly while
+///   context.tutorial is non-null and its show_flags is false (true without a tutorial); the
+///   scoreboard rows (ui::scoreRowsFrom with bot_suit_memory) while Tab is held at the pump and
+///   context.chat_input_open is false, or app_mode is k_birds_eye_select_spawn with
+///   panels.scoreboard_over_lower (show_scoreboard is Tab held with the chat field closed), where,
+///   while context.tutorial is non-null and its show_teams is false, every row's team_id is 0 (one
+///   table); and
 ///   `*context.match` copied (a default MatchHudView, and hud.match null, when context.match is
 ///   null). The hit marker and the death prompt are not assembled here. Runs after every other
 ///   module's update of the frame and after the hot reload: it reads `funnel`, `death`, `cameras`

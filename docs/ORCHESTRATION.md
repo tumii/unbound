@@ -39,7 +39,7 @@ They block the ordinary ways of doing the wrong thing and tell the agent why; th
    The plan carries the public API sketch with Doxygen and the test contract; that is what makes the coder and
    the tester independent of the conversation.
    When a premise needs a measurement on a built tree, the planner runs a probe through the `prober` within the same session (below).
-3. `claude --agent orchestrator`: it asks which ready plan to run, spawns the coder of the plan's pair (below) into a fresh worktree (`.claude/worktrees/<name>`, branch `worktree-<name>`, branched from the session's current `HEAD`, so it spawns coders only while standing on `main`), then enters that
+3. `claude --agent orchestrator`: it asks which ready plan to run, spawns the coder of the plan's pair (below) into a fresh worktree (`.claude/worktrees/<name>`, branch `worktree-<name>`, branched from the session's current `HEAD`, so it spawns coders only while standing on `main`, or on the feature branch's worktree for a plan with a `Branch:` line, below), then enters that
    worktree to run the tester, the reviewer and, when the plan changes what a
    player sees, the art critic on a screenshot batch.
    Must-fix findings go back to the same coder, at most two rounds.
@@ -50,12 +50,14 @@ They block the ordinary ways of doing the wrong thing and tell the agent why; th
    Your uncommitted changes on `main` do not stop a merge as long as it touches none of your files; if it touches one, it waits.
    When another branch landed after this branch's base, it first merges `main` into the coder's worktree and runs the suite there, since two branches that each passed can still break `main` together.
    It judges every gate by its exit code, not by its last lines.
-   It merges with `--no-ff`, runs `tools/run_tests.sh`, `python3 scripts/unused_deps.py --check`, `scripts/dependency-graph.sh --check` and `python3 scripts/check_docs_refs.py --check` on `main`, updates the knowledge docs, removes the worktree and branch, and reports what landed and what to playtest.
+   It merges with `--no-ff`, runs `tools/run_tests.sh`, `python3 scripts/unused_deps.py --check`, `scripts/dependency-graph.sh --check` and `python3 scripts/check_docs_refs.py --check` on `main` (`tools/merge_gate.sh` runs all four and prints one line each), updates the knowledge docs, removes the worktree and branch, and reports what landed and what to playtest.
    Tests run in two stages. The unit stage is `bazel test //...`, run at every coder step. The smoke stage is `//:smoke`: wall-time probes, and every test that has timed out in a full run at its size or whose full-run wall time exceeds half its timeout. Those tests are tagged `manual` and `smoke`, and every test tagged `smoke` is listed in the suite. `tools/run_tests.sh` runs both stages and is run once before a plan's merge: by the coder and the tester before they report, by the reviewer, and as the merge gate on `main`.
    It never rewrites history: no rebase, amend, reset or force anywhere; a bad merge is reverted with a new commit.
 5. You playtest on `main` whenever you like; the agents never touch `main`'s working tree except for that merge.
   Report findings to the orchestrator in chat, by `PLAYTEST.md` step ID (`P-<AREA>-<NN>`) where one exists.
   It files defects as issue files (with code links), deletes confirmed steps, rewrites or deletes failed ones, and hands feature ideas back to you for the backlog.
+
+A series too large for one plan (a runway, `docs/plans/PLAN-RUNWAY-*.md`) runs on a feature branch instead of `main`; see "Feature branches" below.
 
 Two coders can run in parallel on plans with disjoint file sets; the orchestrator says so in each brief.
 More than two is not worth the Bazel cost.
@@ -68,6 +70,53 @@ Two Bazel commands in one worktree restart each other's server, so the orchestra
 CPU perf gate: after a merge that changes code under `src/` or `unbound/`, the orchestrator runs `python3 tools/bench/perf_gate.py check dev` on `main` in a slot of its own (no agent builds). Exit 0 passes. Exit 1 (a scope regressed past both thresholds on its mean) makes the regression the next task, like a red suite: fix forward through a coder or revert. Exit 3 (another CPU or a busy machine) is retried when the machine is quiet. A merge that is meant to move costs (a speed-up, or a deliberate new cost the plan accepts) re-records with `perf_gate.py record dev` and commits `tools/bench/baselines/dev/` in the same doc commit.
 GPU perf gate: after a merge that changes `src/unbound/render/`, `src/unbound/app/offscreen_renderer.*`, `tools/scene_viewer/` or `maps/`, the orchestrator runs `python3 tools/bench/perf_gate.py check dev --render igpu`, then `--render dgpu`, on `main` outside the sandbox (it needs `/dev/dri`), in a slot of its own. Exit codes as for the CPU gate; a deliberate cost change re-records `dev-igpu` and `dev-dgpu` and commits `tools/bench/baselines/dev-igpu/` and `dev-dgpu/`.
 Agents' hand-backs sometimes never arrive; the orchestrator then reads the branch and runs the gate itself instead of waiting.
+
+## Feature branches
+
+A runway (a series of plans that together make one feature) runs on its own branch for a day or longer, and merges into `main` once, at its end.
+Several feature branches can be open at once, and the planner and orchestrator sessions that serve them change in between: whoever picks a branch up starts cold, from what the branch itself holds.
+
+**Names.** Branch `feature/<slug>`, runway `docs/plans/PLAN-RUNWAY-<slug>.md`, worktree `.claude/worktrees/<slug>`; the runway's header names the actual branch and worktree, which is what counts when an older branch differs.
+Open branches: `git branch --list 'feature/*'` and `git worktree list`; a branch's state without entering it: `git show feature/<slug>:docs/plans/PLAN-RUNWAY-<slug>.md`.
+
+**The branch holds its own plans.** The runway and every plan of the series live and are committed on the branch only, never on `main` (an untracked copy in `main`'s checkout is a second truth that drifts).
+Each plan of the series carries `Branch: feature/<slug>` under its `Status:` line.
+`main`'s checkout keeps only plans that run on `main`.
+
+**The runway is the handover.** It follows `docs/plans/PLAN-RUNWAY-TEMPLATE.md`; a cold planner or orchestrator continues the series from it alone, after the usual cold start.
+The planner owns its goal, decisions, measured facts and pieces; the orchestrator owns its state sections ("Branch state", "In flight", "Resume here", "Leftovers for the cleanup plan", "Held playtest steps") and rewrites them at every merge into the branch and before it leaves the branch, then commits them on the branch.
+State that lives only in a session's context or in `.handover/` is lost when the session changes.
+
+**Planner.** Started inside the branch worktree (`cd .claude/worktrees/<slug> && claude --agent planner`), so every file it reads is the branch's code and every probe branches from the branch's head.
+It writes plans into that worktree's `docs/plans/`; the orchestrator commits them on the branch.
+
+**Orchestrator.** One session can serve several branches, one at a time: it enters a branch's worktree (`EnterWorktree`, or a session started there), and spawns that branch's coders from there, so they branch from the feature head (`worktree.baseRef: head`).
+Testers, reviewers and critics run in the coder's worktree as on `main`; a reviewed branch merges into the feature branch with `--no-ff`, inside the feature worktree.
+The lane rules hold across branches: one non-isolated agent at a time, worktrees switched only between their runs.
+A `main` plan is never spawned from a feature worktree, and a feature plan never from `main`.
+Knowledge docs (STATUS, `docs/status/`, MAP, KEYS, issues) are kept current on the branch at each merge into it, as on `main`; new playtest steps go into the runway's "Held playtest steps", not into `PLAYTEST.md`, until the branch end.
+Merging `main` into the branch during the series is allowed unless the runway forbids it (a branch that pins its own kernel does).
+
+**Smoke deferred.** A feature branch carries a `.smoke-deferred` file in its root from its first commit; while it is there, `tools/run_tests.sh` runs the SPIR-V check and the unit stage and skips `//:smoke` with a note.
+Coders and testers still run the smoke tests they add or change by label.
+The full suite with smoke runs once, at the branch end, preferably in the cloud (below).
+On `main` the file fails `tools/run_tests.sh`, so it cannot be merged by mistake.
+
+**Branch end.** When every piece of the runway is done, in this order, on the branch:
+1. Merge `main` into the branch and run the unit gate there.
+2. Reconcile the docs against `main` (orchestrator): every held playtest step and every `PLAYTEST.md` change of the branch is checked against `main`'s list.
+   A step that duplicates or is superseded by one on `main` is merged or dropped; a step a machine can check is either checked now by the orchestrator (scene viewer, `scene_trace`, a headless run, a test by label) and dropped when it holds, or listed for the cleanup plan to turn into a test or scene; what remains is the human part, written to the `PLAYTEST.md` rules.
+   STATUS, `docs/status/`, MAP and KEYS: no bullet twice, the version block matches the merged code.
+3. The cleanup plan, always the last piece: the planner writes `PLAN-<slug>-cleanup.md` from the runway's "Leftovers for the cleanup plan" (review nits, deferred should-fix items, critic taste notes the developer accepted), the issue files the branch opened, and the step conversions from 2; usually `Pair: low`.
+   Leftovers that do not fit stay or become issue files, so the branch closes clean.
+   It runs through the normal loop on the branch.
+4. Delete `.smoke-deferred`, commit, and run the full gate with smoke: the cloud gate (push the branch, `gh workflow run gate.yml --ref feature/<slug>`), or locally `tools/merge_gate.sh --config=quiet` when the cloud is unavailable.
+   A red gate goes to a coder on the branch like a red `main`.
+5. Merge into `main` on the developer's word (or on its own when the runway's "Branch end" section says so): `git merge --no-ff feature/<slug>` on `main`.
+   When `main` has not moved since step 1, the merge commit's tree is the tree the cloud gate judged (the run's summary prints it): compare `git rev-parse HEAD^{tree}` and skip the local suite.
+   When `main` moved, merge `main` into the branch again and rerun the gate there first.
+   The CPU and GPU perf gates run on `main` as after any merge.
+6. Docs commit on `main`: the held playtest steps go into `PLAYTEST.md` (cap rule applies), the runway is deleted (or trimmed to its unplanned follow-ups, which then live on `main`), the game version is cut (Game version cut), the worktree is removed and the branch deleted (When something is stuck has the commands); a tag on the branch tip first when the runway asks for one.
 
 ## The pairs
 
@@ -165,6 +214,24 @@ Sessions are shared between the two, so`claude --resume` picks up either.
   `coder` and `coder_high` set `experimental.cacheTtl: 1h` in their frontmatter, since their fix rounds and long builds idle past five minutes; the other agents stay on the default, where an hour's write price does not pay back.
 - Spend: `/usage` shows the plan's usage and each subagent type's share; `scripts/usage_gauge.py` prints an advisory figure from local transcripts when run by hand.
   Both are proxies, not gates.
+
+## Cloud gate and releases (GitHub Actions)
+
+The repository is public, so GitHub-hosted runners cost nothing: 4 vCPU, 16 GB RAM, a 6-hour job limit, 10 GB of Actions cache per repository.
+Both workflows build in the same environment as `tools/docker/run.sh` where they can.
+
+- `.github/workflows/gate.yml` runs `tools/merge_gate.sh` (the whole merge gate, smoke included, with every test timeout doubled for the slower cores) in the dev image.
+  It runs on every push to `main`, which also saves the Bazel disk cache that every branch restores (a branch can read `main`'s caches, never another branch's), and on demand: `gh workflow run gate.yml --ref feature/<slug>` (`-f stage=smoke` for `//:smoke` alone).
+  Watch it with `gh run list --workflow gate.yml --branch feature/<slug> --limit 1`, then `gh run watch <id> --exit-status` (in the background) and, when red, `gh run view <id> --log-failed`; failed tests' logs are the run's artifact `gate-logs`.
+  The job summary lists each gate's PASS/FAIL line and the tree id it judged.
+  The repository variable `UNBOUND_GATE_RUNNER` moves the job to another runner label (a self-hosted machine keeps its cache in the docker volume instead).
+- `.github/workflows/release.yml` builds the packages and uploads them to a draft release: Linux client and server tarballs and the classic map packs through `tools/package-linux.sh`, the Windows zip through `tools/windows/build.ps1 -Package` with LLVM 21 installed on the runner.
+  `gh workflow run release.yml --ref <ref> -f tag=<name> -f map_set=all|playtest`, or push a tag `release-*` (every map) or `playtest-*` (`--config=playtest`).
+  Publishing the draft is the developer's step: a published release of a public repository is public.
+- What a session needs: the `gh` CLI, logged in (`gh auth login`); pushing a feature branch (`git push origin feature/<slug>`, never `main`) and `gh` run outside the sandbox, or with `api.github.com` and `~/.config/gh` allowed in its settings.
+  Workflow changes reach `workflow_dispatch` only once they are on GitHub's `main`, which only the developer pushes.
+  A branch forked before a workflow change has it after step 1 of the branch end.
+- When the cloud is unavailable (no `gh`, no network, the workflow broken), the same gate runs locally: `tools/merge_gate.sh --config=quiet` with `UNBOUND_SMOKE=1` on a branch that still carries `.smoke-deferred`.
 
 ## Crash survival
 

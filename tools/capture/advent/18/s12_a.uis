@@ -1,0 +1,21 @@
+# Video 18, scenes 1 and 2: Ann, a helper joiner (window 1280x720, UI scale 1). Joins CORE,
+# takes loadout 1, places her spot at world (0, -150 m) on the CORE side (map fit 1.061 px/m,
+# map centre (464, 360)), then readies after the POV is on CORE. Ends after the POV.
+size 1280 720
+wait 6000
+move 1120 42 500
+click
+wait 1000
+move 1120 177 500
+click
+wait 1000
+move 464 519 600
+click
+wait 25000
+key Y
+wait 300
+type /ready
+wait 200
+key Return
+wait 70000
+quit

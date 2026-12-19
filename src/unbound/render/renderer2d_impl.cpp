@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <deque>
@@ -150,7 +151,15 @@ class Renderer2d final : public Renderer {
         ImGui_ImplSDLRenderer3_NewFrame();
         ImGui_ImplSDL3_NewFrame();
         render::applyUiViewport(m_ui);
+        if (m_ui_mouse_override) {
+            ImGui::GetIO().AddMousePosEvent(m_ui_mouse_override->first,
+                                            m_ui_mouse_override->second);
+        }
         ImGui::NewFrame();
+    }
+
+    void setUiMouseOverride(std::optional<std::pair<float, float>> ui_mouse) override {
+        m_ui_mouse_override = ui_mouse;
     }
 
     [[nodiscard]] Vec3d aimWorldPosition(ViewMode /*view_mode*/, bool /*fly_active*/,
@@ -368,6 +377,34 @@ class Renderer2d final : public Renderer {
                 SDL_DestroySurface(surface);
             }
         }
+        if (m_capture_tag) {
+            std::uint64_t const tag = *m_capture_tag;
+            m_capture_tag.reset();
+            bool captured = false;
+            SDL_Surface* surface = SDL_RenderReadPixels(m_renderer, nullptr);
+            if (surface) {
+                SDL_Surface* rgba = SDL_ConvertSurface(surface, SDL_PIXELFORMAT_RGBA32);
+                if (rgba) {
+                    auto frame = std::make_unique<unbound::CaptureFrame>();
+                    frame->tag = tag;
+                    frame->width = rgba->w;
+                    frame->height = rgba->h;
+                    frame->bgra = false;
+                    auto const* src = static_cast<std::uint8_t const*>(rgba->pixels);
+                    frame->data.reserve(static_cast<std::size_t>(rgba->w) *
+                                        static_cast<std::size_t>(rgba->h) * 4);
+                    for (int y = 0; y < rgba->h; ++y) {
+                        auto const* row = src + static_cast<std::ptrdiff_t>(y) * rgba->pitch;
+                        frame->data.insert(frame->data.end(), row, row + rgba->w * 4);
+                    }
+                    m_capture_ready.push_back(std::move(frame));
+                    captured = true;
+                    SDL_DestroySurface(rgba);
+                }
+                SDL_DestroySurface(surface);
+            }
+            if (!captured) ++m_capture_skipped;
+        }
         SDL_RenderPresent(m_renderer);
     }
 
@@ -527,6 +564,7 @@ class Renderer2d final : public Renderer {
     render::SkiDishHold m_ski_dish_hold;
     int m_width = 0;
     int m_height = 0;
+    std::optional<std::pair<float, float>> m_ui_mouse_override;
     render::UiViewport m_ui;  // the logical UI viewport of the m_width x m_height drawable
     Camera m_camera;
     BirdsEyeCamera m_birds_eye_fit;               // the whole-map fit, built once per map

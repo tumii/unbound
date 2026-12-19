@@ -58,6 +58,10 @@ NetConfig parseNetConfig(int argc, char** argv, std::uint16_t default_port) {
             config.explicit_mode = true;
         } else if (arg == "--camera-track") {
             config.camera_track_path = i + 1 < argc ? std::string(argv[++i]) : std::string();
+        } else if (arg == "--ui-script") {
+            config.ui_script_path = i + 1 < argc ? std::string(argv[++i]) : std::string();
+        } else if (arg == "--ui-capture") {
+            config.ui_capture_dir = i + 1 < argc ? std::string(argv[++i]) : std::string();
         } else if (arg == "--model-shot") {
             config.mode = NetMode::k_model_shot;
             config.explicit_mode = true;

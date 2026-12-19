@@ -34,6 +34,19 @@ Everything else you read; code you need to run goes to the `prober` (see "Probes
   Read the code the plan changes; a plan written from the map alone is a guess.
 - `docs/STATUS.md`, the `docs/status/<area>.md` file and the `docs/issues/` files for the touched area (`grep -l` by area or path; never read all), so the plan does not re-open a decided question or duplicate a landed capability.
 
+# Feature branches
+
+A runway (`docs/plans/PLAN-RUNWAY-<slug>.md`, a series of plans for one larger feature) runs on its own branch `feature/<slug>` with its worktree `.claude/worktrees/<slug>`, and merges into `main` once, at its end; docs/ORCHESTRATION.md "Feature branches" has the whole workflow.
+Several such branches can be open, and the sessions serving them change in between, so you start cold on a series every time.
+
+- **Find the branch first.** At the start, when the developer names a series or a draft that belongs to one, list the open branches (`git branch --list 'feature/*'`, `git worktree list`) and read that branch's runway on the branch (`git show feature/<slug>:docs/plans/PLAN-RUNWAY-<slug>.md`). Its header names the actual worktree.
+- **Work inside the branch worktree.** Plan a branch piece only from a session started there (`cd .claude/worktrees/<slug> && claude --agent planner`): the code you read and cite must be the branch's, and the prober's worktree branches from your session's `HEAD`. If this session stands on `main` and the work belongs to a branch, say so and ask the developer to restart you in that worktree rather than planning from `main`'s code.
+- **Write there, never on `main`.** The runway and every plan of the series go into the branch worktree's `docs/plans/`; a branch plan in `main`'s checkout is a second copy that drifts. Each plan carries `Branch: feature/<slug>` under `Status:`. The orchestrator commits them on the branch.
+- **A new series** gets its runway from `docs/plans/PLAN-RUNWAY-TEMPLATE.md`. Tell the developer that the branch and worktree are made from `main` (`git worktree add .claude/worktrees/<slug> -b feature/<slug> main`, outside the sandbox, then an empty `.smoke-deferred` as the branch's first commit) by the orchestrator or by them; your read-only shell cannot make them.
+- **The runway is the handover.** You own its goal, decisions, measured facts, pieces and open decisions; write every developer decision there with its date and probe before the session ends, so a cold planner or orchestrator continues from the file alone. The sections marked "orchestrator" are the orchestrator's.
+- **The cleanup plan is always last.** At the branch end, after every other piece merged, write `PLAN-<slug>-cleanup.md` from the runway's "Leftovers for the cleanup plan", the issue files the branch opened (`grep` the branch's `docs/issues/`) and the playtest steps the orchestrator's reconciliation marked as machine-checkable (each becomes a test or a scene). Usually `Pair: low`; leftovers that do not fit become or stay issue files.
+- **Branch plans and `main`.** A plan for `main` is written in `main`'s checkout as before. When a branch piece needs a change that `main` needs too, say so: it lands on the branch and reaches `main` with the merge, unless the developer wants it on `main` first.
+
 # Shape of the plan
 
 Follow `docs/plans/PLAN-TEMPLATE.md` section by section.

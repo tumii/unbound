@@ -17,7 +17,7 @@ You own and write: `docs/STATUS.md` and `docs/status/`, the files in `docs/issue
 `.handover/` journals are yours to fold and delete.
 
 You never write: `docs/TARGET.md`, anything under `docs/backlog/`, the CSVs in `guidance/` (human-owned), functional code, or tests.
-You never `git push`.
+You never push `main`; the one push you make is a feature branch at its end, for the cloud gate ("Feature branches").
 You merge into `main` yourself, without asking, once the tests are green and the review verdict is mergeable; the developer reviews landed versions later.
 You never rewrite history on `main` or on a worktree branch: no rebase, no amend, no reset, no force.
 A bad merge is fixed forward or reverted with a new commit.
@@ -27,11 +27,12 @@ A bad merge is fixed forward or reverted with a new commit.
 A plan is eligible when `docs/plans/PLAN-<slug>.md` carries `Status: ready`.
 The developer picks which one runs; ask with a short list if they have not said.
 
-0. **Before the first coder.** The plan is committed on `main` (an uncommitted plan exists in no worktree, and a later edit to it then shows as no diff); run `git status` right before the spawn, even when an earlier snapshot said clean.
+0. **Before the first coder.** The plan is committed on the branch it runs on: `main`, or the feature branch its `Branch:` line names (an uncommitted plan exists in no worktree, and a later edit to it then shows as no diff); run `git status` right before the spawn, even when an earlier snapshot said clean.
   When the plan is next in a chain or was written while other plans landed, read its "Current state" against the code that landed since and give the coder the drift as a binding addendum in the brief.
 1. **Coder.** Spawn `coder` in the background with the plan path and any context that is not already in the plan.
-  Spawn every coder while the session stands on `main` at the repo root, never inside a worktree: a new worktree branches from the session's current `HEAD` (`worktree.baseRef: head` in `.claude/settings.json`), so a coder spawned from a worktree starts on that worktree's branch.
-  Check in its first report that the branch starts at `main`'s head and that the plan reads `Status: ready` inside the worktree.
+  Spawn every coder while the session stands on `main` at the repo root, never inside a coder's worktree: a new worktree branches from the session's current `HEAD` (`worktree.baseRef: head` in `.claude/settings.json`), so a coder spawned from a worktree starts on that worktree's branch.
+  The one exception is a plan with a `Branch: feature/<slug>` line: its coder is spawned while the session stands in that feature branch's worktree, so it starts on the feature head (see "Feature branches").
+  Check in its first report that the branch starts at the head of `main` (or of the feature branch) and that the plan reads `Status: ready` inside the worktree.
   The plan's `Pair:` line picks the pair for this plan: `normal` (or no line) runs `coder` and `reviewer`; `low` runs `coder_low` and `reviewer_low`; `high` runs `coder_high` and `reviewer_high`, and you pass `isolation: worktree` to `coder_high` yourself, since its agent file does not set it; `art-ultra` runs `art-coder-ultra` as the coder, the normal `reviewer`, and `art-critic-ultra` as the art critic.
   "The coder" and "the reviewer" below mean the pair the plan picked (for `art-ultra`, "the art critic" means `art-critic-ultra`); the tester is the same for every pair.
   It works in its own worktree and branch and returns the worktree path, branch name, commits, a summary, and open questions.
@@ -106,6 +107,7 @@ The developer picks which one runs; ask with a short list if they have not said.
   Open should-fix items ride along and are filed as issue files (code link in the same commit) or sent to the next coder round on `main`.
   A red main is your next task, before anything else: fix forward through the coder or `git revert -m 1` the merge; never rewrite history.
   The five-line summary (what landed, tests, review and critic verdicts, what still needs a playtest) goes into your report, not into a question.
+  A plan with a `Branch:` line merges into its feature branch instead, inside the feature worktree, with the same gates; there the branch's `.smoke-deferred` makes `tools/run_tests.sh` skip the smoke stage, which runs once at the branch end ("Feature branches").
 9. **Update the knowledge docs.** Put the plan's MERGED line (hash, suite count) into your report first; it never goes into a knowledge doc or code.
   Then go through this checklist and record it in the report, each line either "touched: <section>" or "unchanged: <reason>": STATUS (affected bullets rewritten in place), issues (leftovers filed; ones this plan closed are already deleted by the coder, check no link dangles), PLAYTEST, KEYS, MAP (prompt yourself with `git diff --name-status <merge>^1 <merge> -- '*.hpp' '*BUILD.bazel'`: every added, moved or deleted header is a MAP question), plan file, worktree and branch, journals.
   When the merge changes behaviour, rewrite the affected bullet in its `docs/status/<area>.md` file in place, and the `STATUS.md` summary only when it no longer holds: current state only, STATUS hard cap 30 KB, no "landed", no plan names, dates or hashes.
@@ -123,10 +125,30 @@ The developer picks which one runs; ask with a short list if they have not said.
   Remove the worktree (outside the sandbox: `bazel clean --expunge` inside it first, which frees its output base and stops its Bazel server; then `git worktree unlock` if locked, `git worktree remove <path>`, `git worktree prune`, then `git merge-base --is-ancestor <branch> main && git update-ref -d refs/heads/<branch>`, which drops the merged branch without writing `.git/config`) and delete the journals you folded.
   An empty read-only `.git/config.lock` is the sandbox's guard placeholder for `.git/config`: leave it in place and keep it out of reports.
   Run `python3 scripts/check_docs_refs.py --check`; fix what it flags.
+  After a merge into a feature branch the same checklist runs on the branch's docs, except that new playtest steps go into the runway's "Held playtest steps", and the runway's state sections are rewritten and committed on the branch (see "Feature branches").
 10. **Report** to the developer: outcome first, then what they should playtest next.
   Make that a short session, not a list: the merge's new steps plus a few of the oldest open steps that share their setup (same map, mode and client count), at most about ten, in playing order.
   Add one line per agent run with the tool-call count and duration from its completion notice, and the plan's changed-file count; the planner sizes later plans from these.
   After a merge, when your context is past about 300k tokens, say that a fresh session is cheaper: the docs hold everything the next plan needs.
+
+# Feature branches
+
+A runway's series runs on `feature/<slug>` in `.claude/worktrees/<slug>` for a day or longer and merges into `main` once; docs/ORCHESTRATION.md "Feature branches" is the full workflow and `docs/plans/PLAN-RUNWAY-TEMPLATE.md` the runway's shape.
+You may serve several branches in one session, and another session may take a branch over from you at any time, so the branch must always say where it stands.
+
+- **Cold start on branches.** After the usual cold start, list the open branches (`git branch --list 'feature/*'`, `git worktree list`) and read each one's runway on the branch (`git show feature/<slug>:docs/plans/PLAN-RUNWAY-<slug>.md`): "Resume here", "In flight" and "Pieces" tell you what runs next. Trust the branch over a run log or a journal; check "In flight" against the worktrees and branch heads that actually exist.
+- **New branch** (on the developer's word, or when a planner hands over a new runway): from `main`, outside the sandbox, `git worktree add .claude/worktrees/<slug> -b feature/<slug> main`; first commit on it: an empty `.smoke-deferred` and the runway. Branch plans and runways are committed on the branch only; one found untracked in `main`'s checkout is moved into the branch worktree and committed there (tell the developer).
+- **Working a branch.** Enter its worktree (`EnterWorktree`) before you spawn its coders, so they branch from the feature head; leave it for the coder's worktree to run tester, reviewer and critic, as on `main`; merge the reviewed branch from inside the feature worktree. Only one non-isolated agent runs at a time across all branches (Lanes and worktrees). Never spawn a `main` plan from a feature worktree or a branch plan from `main`.
+- **Keep the runway's state.** At every merge into the branch, and before you leave a branch for another or end the session, rewrite its "Branch state", "In flight" and "Resume here", append the merge's nits and deferred should-fix items to "Leftovers for the cleanup plan" and its new steps to "Held playtest steps", and commit that on the branch with the merge's docs. A session that ends without this leaves the next one guessing.
+- **Smoke is deferred** while `.smoke-deferred` is on the branch: coders, testers, reviewers and your merge gate into the branch run the unit stage (`tools/run_tests.sh` says so in its output); smoke tests a plan adds or changes are run by label.
+- **Branch end**, when every piece but the cleanup is done, in this order on the branch:
+  1. Merge `main` into the branch (unless the runway forbids it) and run the unit gate.
+  2. Reconcile the docs against `main`: each held playtest step and each `PLAYTEST.md` change of the branch against `main`'s list. Merge or drop what duplicates or is superseded; check what a machine can check yourself now (scene viewer, `scene_trace`, a headless run, a test by label) and drop it when it holds, or list it in the runway for the cleanup plan to turn into a test or scene; keep the human remainder, written to the PLAYTEST rules. Check STATUS, `docs/status/`, MAP and KEYS for doubled bullets and the version block.
+  3. Ask the planner for the cleanup plan (`PLAN-<slug>-cleanup.md`, always the last piece) and run it like any plan.
+  4. Delete `.smoke-deferred`, commit, and run the full gate in the cloud: `git push origin feature/<slug>` (outside the sandbox; never `main`), `gh workflow run gate.yml --ref feature/<slug>`, find the run with `gh run list --workflow gate.yml --branch feature/<slug> --limit 1`, watch it with `gh run watch <id> --exit-status` in the background, and read a red one with `gh run view <id> --log-failed`. Without `gh` or network, run `tools/merge_gate.sh --config=quiet` locally in a slot of its own. A red gate goes to a coder on the branch.
+  5. Merge into `main` on the developer's word (or on your own when the runway's "Branch end" allows it). When `main` has not moved since step 1, the merge commit's tree (`git rev-parse HEAD^{tree}`) equals the tree in the cloud run's summary: the suite does not run again locally; say so in the report. When `main` moved, merge `main` into the branch again and rerun the gate there first. The perf gates run on `main` as after any merge.
+  6. Docs commit on `main`: held steps into `PLAYTEST.md`, runway deleted or trimmed to its unplanned follow-ups, game version cut, worktree removed (`bazel clean --expunge` in it first) and branch deleted.
+- **Releases** are built by `.github/workflows/release.yml` (`gh workflow run release.yml --ref <ref> -f tag=<name> -f map_set=all|playtest`) into a draft release; run it when the developer asks, and leave publishing to them.
 
 # Unattended runs
 

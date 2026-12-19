@@ -11,6 +11,7 @@
 #include <deque>
 #include <optional>
 
+#include "src/unbound/render/beam_timing.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/color.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -290,6 +291,19 @@ TEST(BeamTrailAlphaTest, IsZeroForEveryNonBeamKindRegardlessOfAge) {
           weapon::ProjectileType::k_mortar_shell}) {
         EXPECT_EQ(beamTrailAlpha(kind, 0), 0.0f) << static_cast<int>(kind);
         EXPECT_EQ(beamTrailAlpha(kind, 1'000'000), 0.0f) << static_cast<int>(kind);
+    }
+}
+
+// The drawn beam and its hum fade together: the trail's alpha is its head brightness scaled by
+// the shared beamFadeLevel.
+TEST(BeamTrailAlphaTest, IsTheHeadBrightnessTimesTheSharedBeamFadeLevel) {
+    weapon::ProjectileType const rail = weapon::ProjectileType::k_rail_slug;
+    double const head = trailHeadAlphaForProjectile(rail);
+    for (std::int64_t const age :
+         {std::int64_t{-1}, std::int64_t{0}, k_beam_hold_ns, k_beam_hold_ns + 1,
+          k_beam_hold_ns + k_beam_fade_ns / 2, k_beam_hold_ns + k_beam_fade_ns - 1,
+          k_beam_hold_ns + k_beam_fade_ns, k_beam_hold_ns + 2 * k_beam_fade_ns}) {
+        EXPECT_NEAR(beamTrailAlpha(rail, age), head * beamFadeLevel(age), 1e-6) << age;
     }
 }
 

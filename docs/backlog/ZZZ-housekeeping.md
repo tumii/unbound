@@ -4,25 +4,19 @@ RUNWAY
 * alpha lane: finish backside leftovers, then visual fidelity leftovers; then new maps
 * omega lane: homepage improvements?
 
-* monday:
+* intermediate:
   * default hud bug (see screenshot)
-  * generate A/B test for nvidia for near clipping
-
-* tuesday:
   * contribution markdown
-  * make repo public
-  * 
-  * map improvements t2_riverdance and add to the playtest pool
   * revamp map: cave -> 4 similar quarters mirrored, colored holes, round highway around, vision blockers around central arena, ball in middle crater (with flag for team-0 flag modes); interesting "outside highway" area -> correct scale houses?, rock gardens? becomes default ftdm map.
   * homepage improvements: about
+  * near50clip gives small defects on both nvidia and amd, what to do about this?
+  * button wizard, retire "simplified" and "advanced"
+  * check jump+up+jet on uphill slopes stopping the players rather than boosting them up
 
 * next playtest:
-  * leaning while skiing (from input) and also while in-air from input rather than just speed.
-  * chaingun sound: basedrum like, spin whir mechanical low rumble (current version still "annoying")
   * map improvements: skatepark (more details below, raise middle guard, fill edge holes) => most likely not in CW50 playtest
   * new maps (still needs better concept): closer quarters, icy_shore
   
-
 features:
   * route editor in browser
   * bring map editor to configure page (like we did with info page)

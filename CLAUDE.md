@@ -11,11 +11,13 @@ tools/run_tests.sh         # the safety net: bazel test //..., then //:smoke
 python3 scripts/unused_deps.py --check   # unused first-party deps (part of the merge gate)
 scripts/dependency-graph.sh --check      # every first-party edge allowed by scripts/dependency_rules.txt (part of the merge gate)
 python3 scripts/check_docs_refs.py --check   # no history in code or knowledge docs (part of the merge gate); --orphans lists issues no code links to
+tools/merge_gate.sh --config=quiet       # all four gates above in one run, one PASS/FAIL line each
 ./play                     # client; --host / --connect IP / --serve / --configure
 ```
 
 Lint and format run in the pre-commit hook (`tools/format_and_tidy.sh`); do not run clang-format or clang-tidy by hand.
 Never `git push` on main.
+A runway's series runs on its own branch `feature/<slug>` (worktree `.claude/worktrees/<slug>`; the runway and its plans live on that branch), defers the smoke stage to the branch end (`.smoke-deferred`) and runs it there in the cloud (`.github/workflows/gate.yml`): `docs/ORCHESTRATION.md`, "Feature branches".
 
 ## Where things are written down
 
@@ -31,7 +33,7 @@ Never `git push` on main.
 | `docs/PLAYTEST.md` | What a human still has to confirm, as steps `P-<AREA>-<NN>`. |
 | `docs/KEYS.md` | Every key the game reads. |
 | `docs/backlog/` | Human-owned rough drafts waiting for a plan. Agents never write here. |
-| `docs/plans/PLAN-*.md` | Refined, implementable plans. `PLAN-TEMPLATE.md` is the shape. |
+| `docs/plans/PLAN-*.md` | Refined, implementable plans. `PLAN-TEMPLATE.md` is the shape; a runway (`PLAN-RUNWAY-*.md`, shape `PLAN-RUNWAY-TEMPLATE.md`) is a series on a feature branch, read on that branch. |
 | `docs/ORCHESTRATION.md` | How the agent loop is run and who owns which file. |
 | `guidance/` | The game-design source of truth (CSVs). Human-owned. `deviation-*.md`: accepted deviations of the game from a CSV row. `under-playtest-*.md`: changes parked for playtesting, not finally decided. |
 

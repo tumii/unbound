@@ -1,12 +1,12 @@
 {
   "approach_mm": [
     [
-      -210421,
-      -63509
+      -303390,
+      -87110
     ]
   ],
   "enemy_arrive_dz_mm": 1500,
-  "home_arrive_dz_mm": 5625,
+  "home_arrive_dz_mm": 5440,
   "limits": {
     "max_yaw_step": 655,
     "min_leg_ticks": 50
@@ -14,53 +14,42 @@
   "map": "raindance_t1",
   "policies": [
     {
-      "jet_off_pct": 20,
-      "jet_on_pct": 50,
+      "jet_off_pct": 30,
+      "jet_on_pct": 80,
       "jump": "none",
       "mode": "high"
     },
     {
-      "jet_off_pct": 15,
-      "jet_on_pct": 60,
+      "jet_off_pct": 30,
+      "jet_on_pct": 80,
       "jump": "none",
-      "mode": "low"
+      "mode": "high"
     },
     {
-      "jet_off_pct": 20,
-      "jet_on_pct": 60,
+      "jet_off_pct": 30,
+      "jet_on_pct": 69,
       "jump": "none",
-      "mode": "low"
-    },
-    {
-      "jet_off_pct": 23,
-      "jet_on_pct": 60,
-      "jump": "none",
-      "mode": "low"
+      "mode": "high"
     }
   ],
-  "return_mm": [
-    [
-      64487,
-      23293
-    ]
-  ],
+  "return_mm": [],
   "score": {
-    "capture_tick": 6288,
+    "capture_tick": 4974,
     "end": "captured",
-    "end_armor": 358,
-    "grab_tick": 4137,
-    "max_hspeed_mm_s": 49403,
-    "min_gap_enemy_mm": 5,
+    "end_armor": 341,
+    "grab_tick": 2846,
+    "max_hspeed_mm_s": 44734,
+    "min_gap_enemy_mm": 35,
     "min_gap_home_mm": 0,
     "start_armor": 500,
-    "ticks": 6289,
+    "ticks": 4975,
     "tier": 5
   },
   "spawn_mm": [
     -191813,
     -458602
   ],
-  "spawn_yaw_deg": 93,
+  "spawn_yaw_deg": 107,
   "suit": "light",
   "team": 1,
   "weapons": [

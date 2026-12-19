@@ -475,4 +475,69 @@ TEST(CommandLineTextTest, NamesTheProgramThenEveryArgumentAfterArgvZero) {
     EXPECT_EQ(unbound::app::commandLineText("play", 1, argv.data()), "play");
 }
 
+TEST(CliArgsTest, UiScriptTakesTheFollowingEntry) {
+    EXPECT_EQ(parse({"--ui-script", "demo.uis"}).ui_script_path,
+              std::optional<std::string>{"demo.uis"});
+}
+
+TEST(CliArgsTest, ATrailingUiScriptStoresAnEmptyPath) {
+    EXPECT_EQ(parse({"--ui-script"}).ui_script_path, std::optional<std::string>{""});
+}
+
+TEST(CliArgsTest, AnAbsentUiScriptIsNullopt) {
+    EXPECT_FALSE(parse({}).ui_script_path.has_value());
+    EXPECT_FALSE(parse({"--host"}).ui_script_path.has_value());
+}
+
+TEST(CliArgsTest, UiScriptLeavesTheModeAndExplicitModeAlone) {
+    unbound::app::NetConfig const alone = parse({"--ui-script", "demo.uis"});
+    unbound::app::NetConfig const none = parse({});
+    EXPECT_EQ(alone.mode, none.mode);
+    EXPECT_EQ(alone.explicit_mode, none.explicit_mode);
+    EXPECT_FALSE(alone.explicit_mode);
+    unbound::app::NetConfig const host =
+        parse({"--host", "--ui-script", "demo.uis", "--port", "9000"});
+    EXPECT_EQ(host.mode, unbound::app::NetMode::k_host);
+    EXPECT_TRUE(host.explicit_mode);
+    EXPECT_EQ(host.port, 9000);
+    EXPECT_EQ(host.ui_script_path, std::optional<std::string>{"demo.uis"});
+}
+
+TEST(CliArgsTest, ALaterUiScriptWins) {
+    EXPECT_EQ(parse({"--ui-script", "a.uis", "--ui-script", "b.uis"}).ui_script_path,
+              std::optional<std::string>{"b.uis"});
+}
+
+TEST(CliArgsTest, UiCaptureTakesTheFollowingEntry) {
+    EXPECT_EQ(parse({"--ui-capture", "out/demo"}).ui_capture_dir,
+              std::optional<std::string>{"out/demo"});
+}
+
+TEST(CliArgsTest, ATrailingUiCaptureStoresAnEmptyDir) {
+    EXPECT_EQ(parse({"--ui-capture"}).ui_capture_dir, std::optional<std::string>{""});
+}
+
+TEST(CliArgsTest, AnAbsentUiCaptureIsNullopt) {
+    EXPECT_FALSE(parse({}).ui_capture_dir.has_value());
+    EXPECT_FALSE(parse({"--ui-script", "demo.uis"}).ui_capture_dir.has_value());
+}
+
+TEST(CliArgsTest, UiCaptureSetsNoOtherField) {
+    unbound::app::NetConfig const alone = parse({"--ui-capture", "out"});
+    unbound::app::NetConfig const none = parse({});
+    EXPECT_EQ(alone.mode, none.mode);
+    EXPECT_FALSE(alone.explicit_mode);
+    EXPECT_EQ(alone.ui_script_path, none.ui_script_path);
+    unbound::app::NetConfig const both =
+        parse({"--ui-script", "demo.uis", "--ui-capture", "out", "--port", "9000"});
+    EXPECT_EQ(both.ui_script_path, std::optional<std::string>{"demo.uis"});
+    EXPECT_EQ(both.ui_capture_dir, std::optional<std::string>{"out"});
+    EXPECT_EQ(both.port, 9000);
+}
+
+TEST(CliArgsTest, ALaterUiCaptureWins) {
+    EXPECT_EQ(parse({"--ui-capture", "a", "--ui-capture", "b"}).ui_capture_dir,
+              std::optional<std::string>{"b"});
+}
+
 }  // namespace

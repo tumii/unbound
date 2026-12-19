@@ -21,6 +21,7 @@
 #include "src/unbound/render/keycaps.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/ui/funnel_keys.hpp"
+#include "src/unbound/ui/role_counts.hpp"
 #include "src/unbound/ui/voice_grid.hpp"
 #include "src/unbound/world/color_palette.hpp"
 #include "src/unbound/world/team_palette.hpp"
@@ -393,6 +394,10 @@ constexpr float k_funnel_panel_bg_alpha = 0.72f;
 constexpr ImVec4 k_glow_text{0.06f, 0.06f, 0.08f, 1.0f};
 /// \brief The fill of a glowing button that is not a team button, and of a lit key cap.
 constexpr ImVec4 k_glow_fill = render::k_keycap_glow_fill;
+/// \brief The colour of a role count nobody holds: the refusal red.
+constexpr ImU32 k_role_empty_color = IM_COL32(255, 80, 64, 255);
+/// \brief The colour of a role count held by more than half the team.
+constexpr ImU32 k_role_crowded_color = IM_COL32(255, 210, 64, 255);
 /// \brief The nag border's thickness, px.
 constexpr float k_nag_border_px = 3.0f;
 /// \brief The flags every window of the column shares.
@@ -514,27 +519,54 @@ void drawTeamPanelBody(FunnelColumnView const& view, FunnelColumnActions const& 
     if (spectate_clicked && actions.request_spectate) actions.request_spectate();
 }
 
+/// \brief Draws `label` over `count_text` centred in the rect `min`..`max` (the pair centred
+///   vertically), in `color`; twice, one px apart horizontally, when `bold`.
+void drawRoleLines(ImVec2 min, ImVec2 max, char const* label, char const* count_text, ImU32 color,
+                   bool bold) {
+    ImDrawList* const draw_list = ImGui::GetWindowDrawList();
+    float const line_h = ImGui::GetFontSize();
+    float const top = min.y + ((max.y - min.y - (2.0f * line_h)) * 0.5f);
+    std::array<char const*, 2> const lines{label, count_text};
+    for (std::size_t i = 0; i < lines.size(); ++i) {
+        float const x = min.x + ((max.x - min.x - ImGui::CalcTextSize(lines[i]).x) * 0.5f);
+        ImVec2 const position(std::round(x), std::round(top + (static_cast<float>(i) * line_h)));
+        draw_list->AddText(position, color, lines[i]);
+        if (bold) draw_list->AddText(ImVec2(position.x + 1.0f, position.y), color, lines[i]);
+    }
+}
+
 /// \brief The role step's contents in the active team panel: two rows of two half-width role
 ///   buttons, then AUTO/FLEX at full width, each behind a key box showing its ui::roleDigit; a
-///   click on the box or the button calls request_role.
-void drawRolePanelBody(FunnelColumnActions const& actions) {
+///   click on the box or the button calls request_role. Each named role button shows its label
+///   over its count (view.role_counts) in the count's tone colour; AUTO/FLEX shows its label only.
+void drawRolePanelBody(FunnelColumnView const& view, FunnelColumnActions const& actions) {
     float const inner_w = ImGui::GetContentRegionAvail().x;
     float const half_w = (inner_w - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
-    auto const role_button = [&](PlayerRole role, float width, float height) {
+    auto const role_button = [&](PlayerRole role, float width, float height, bool counted) {
         std::string const label(playerRoleLabel(role));
         ImGui::PushID(static_cast<int>(role));
-        bool const clicked = keyedButton(label.c_str(), ui::roleDigit(role), ImVec2(width, height),
-                                         std::nullopt, nullptr);
+        bool const clicked = keyedButton(counted ? "" : label.c_str(), ui::roleDigit(role),
+                                         ImVec2(width, height), std::nullopt, nullptr);
+        if (counted) {
+            ui::RoleCount const& count = view.role_counts[static_cast<std::size_t>(role)];
+            ui::RoleCountTone const tone = ui::roleCountTone(count);
+            ImU32 color = ImGui::GetColorU32(ImGuiCol_Text);
+            if (tone == ui::RoleCountTone::k_empty) color = k_role_empty_color;
+            if (tone == ui::RoleCountTone::k_crowded) color = k_role_crowded_color;
+            drawRoleLines(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), label.c_str(),
+                          ui::roleCountText(count).c_str(), color,
+                          tone == ui::RoleCountTone::k_empty);
+        }
         ImGui::PopID();
         if (clicked && actions.request_role) actions.request_role(role);
     };
-    role_button(PlayerRole::k_capper, half_w, ui::k_funnel_team_button_height_px);
+    role_button(PlayerRole::k_capper, half_w, ui::k_funnel_team_button_height_px, true);
     ImGui::SameLine();
-    role_button(PlayerRole::k_offense, half_w, ui::k_funnel_team_button_height_px);
-    role_button(PlayerRole::k_defense, half_w, ui::k_funnel_team_button_height_px);
+    role_button(PlayerRole::k_offense, half_w, ui::k_funnel_team_button_height_px, true);
+    role_button(PlayerRole::k_defense, half_w, ui::k_funnel_team_button_height_px, true);
     ImGui::SameLine();
-    role_button(PlayerRole::k_on_flag, half_w, ui::k_funnel_team_button_height_px);
-    role_button(PlayerRole::k_flex, inner_w, ui::k_funnel_auto_spectate_height_px);
+    role_button(PlayerRole::k_on_flag, half_w, ui::k_funnel_team_button_height_px, true);
+    role_button(PlayerRole::k_flex, inner_w, ui::k_funnel_auto_spectate_height_px, false);
 }
 
 /// \brief The active loadout panel's contents: nine rows and EDIT LOADOUTS.
@@ -651,6 +683,7 @@ void drawColumnPanel(char const* window_name, char const* title, ui::PanelRect c
 
 }  // namespace
 
+// ISSUE 26-12-19-01 2D backend: stray tick marks in the loadout panel at 1920x1080
 void drawFunnelColumn(FunnelColumnView const& view, FunnelColumnActions const& actions) {
     bool const nag_shows = view.nag_panel.has_value() && !view.nag_blink_on;
     auto const nagging = [&](ui::FunnelPanelId panel) {
@@ -661,7 +694,7 @@ void drawFunnelColumn(FunnelColumnView const& view, FunnelColumnActions const& a
     drawColumnPanel("##funnel_team", ui::k_team_panel_title, view.layout.team, view.panels.team,
                     nagging(ui::FunnelPanelId::k_team), actions, [&] {
                         if (view.panels.role_step) {
-                            drawRolePanelBody(actions);
+                            drawRolePanelBody(view, actions);
                         } else {
                             drawTeamPanelBody(view, actions, &hovered);
                         }

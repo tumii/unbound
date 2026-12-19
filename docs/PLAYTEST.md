@@ -199,11 +199,14 @@ Settings: local or `--host` + joiner, `testbed`, bots on, unless stated.
   - Hook a box top, drop below the roof line from the far side, then from the near side: the rope bends over the edge you can see, never through the box.
 - P-WPN-21 Grapple cuts and flags: `--host` plus a client, CTF teams, `friendly_fire = false`: while the host swings, the client's disc through the rope snaps it; a teammate's chaingun through it snaps it; your own disc fired along the rope snaps it; firing ahead while the rope runs up and back does not; a rubber grenade does not. A snap reads as the rope vanishing at once, no retract, nothing left behind.
   - Flags: throw the flag away, hook it from 10 m: it scoots toward you, hookable mid-air, never grabbed by the pull. Drag a dropped enemy-held flag while a defender runs onto it: it jerks along, the defender returns it on touch (Wrong: can't return while taut, hangs in air).
-- P-WPN-22 Flag throw/carry: thrown standing at 45 deg lands ~16 m away, plants upright; at base wall from 5 m hits, drops along it, plants at foot (Wrong: through wall, sticks mid-air, keeps bouncing); joiner sees same flights.
+- P-WPN-22 Flag throw/carry: thrown standing at 45 deg lands and plants upright; at base wall from 5 m hits, drops along it, plants at foot (Wrong: through wall, sticks mid-air, keeps bouncing); joiner sees same flights.
   - Carrying while jetting (light, heavy): noticeably heavier, not double load.
   - Carrier killed by a shock grenade: flag drops in place. Carrier hit directly by an impulse grenade: the flag flies off along the grenade's heading and lands about 5 m away on level ground.
   - Thrown onto your team's mine or enemy protector: mine doesn't explode, protector neither damaged nor shoots.
   - Heavy dead-bouncing object (Over: acts like a grenade).
+  - Passing feel (`/force mode ctf`, `/force map dangerous_crossing_ta`, one bot per team, light then heavy): skiing downhill at speed, throw the flag forward and slightly up to a free spot. Correct: it flies ahead and lands well ahead, never seems to hang in mid-air. Wrong: you overtake it in the air.
+  - Carrying the enemy flag across that map: heavier than running empty (Over: like dragging an anchor).
+  - Grenades thrown from standstill at about 20 deg across open ground land beyond 100 m; a throw steeper than about 30 deg ends in the air after about 5 s, before landing.
 - P-WPN-23 Flag hit by weapons (disc pushes on flying and planted flags: P-WPN-62): a disc explodes on the cloth, flying or planted; chaingun drifts a flying flag slightly; GL/ball launcher at planted cloth bounce off.
   - Planted flag (drop on flat ground, 10 m back): thumper touching pole may twitch it; chaingun at its base, disc 6 m away, direct pole shot: stays planted (Wrong: the flag hops or tips).
 - P-WPN-24 Map edge (`rolling_hills`, also 2D slice): disc, mortar, chaingun, grenade fired over edge fly through the boundary wall, fade within ~1 s, never explode, no grid flash (Wrong: blast at edge; Over: vanish at wall).
@@ -1289,7 +1292,6 @@ Settings: headphones, default `master_volume_percent`, 3D view. Nothing in the s
   - Wrong: the jet swings into the left ear when you strafe left, or wanders between ears during one strafe. Over-corrected: no side is audible at all while strafing.
   - Let a bot jet past you within 2 m: its sound passes from one side to the other without a jump at the closest point.
 - P-AUD-02 Doppler: ski over 60 m/s past a bot firing a chaingun, and stand still while a disc flies past. Pitch drops noticeably as sources pass; never a squeal or click. Over: siren-like octave jump on slow passes (tune `k_doppler_exaggeration`).
-- P-AUD-03 Chaingun: heavy L, hold fire 3 s, release, repeat; medium M, light S. Spin sound rises with the barrels (~0.75 s L, ~0.5 M, ~0.25 S), first shot where it reaches full, holds while firing, winds down with the sim; L two slightly beating rotors; per-shot a fast minigun rattle, not a smear. Same wind-up when watching another heavy on a joiner.
 - P-AUD-04 Many rounds: `bots = 7`, `max_players = 8`, plus a joiner holding a large chaingun past you; stand in the crossfire. Whiz-bys from several directions, explosions and hit sounds audible over the rattle, no crackle or dropouts.
 - P-AUD-05 Hit duo (joiner at 50-150 ms ping): hit a bot with a disc and with a chaingun. Thump at once, pling one round trip later, gap grows with ping; chaingun gives a thump train and a pling train offset by the ping, each hit a clean onset; a rejected prediction gives a lone thump. Host: thump and pling together as one chord.
 - P-AUD-06 Getting hit: chaingun graze, direct disc, near-lethal mortar: louder, longer, harsher with severity; a fall from height and a crash into a player give an "oomph", not the hit sound; same on the joiner.
@@ -1306,7 +1308,6 @@ Settings: headphones, default `master_volume_percent`, 3D view. Nothing in the s
   - Live spool (`spectator_rewind_buffer = true`, watch, Left to rewind, End to go live): old sounds cut cleanly both ways; rewind while a fight goes on: no live sound in the frame you rewind; End: live sounds resume on the first frame back.
   - Kill and swing on the tape: forward, a swing and a death play once each; backwards, both play reversed.
 
-- P-AUD-11 Chaingun fire (S, M, L): hold fire at a wall in first and third person, then a bot firing at you from 20 m: a deep, punchy "brrrt" of falling thumps, clearly heard in a fight but never over disc fire or explosions; L deepest, S tightest; remote fire duller and quieter (Wrong: a hiss or click; Over: a boomy rumble that masks other cues, or barely audible on laptop speakers; name the speaker type).
 - P-AUD-12 Kill and death: `bots = 6`, `game_mode = tdm`, `--host`. Kill a bot, die to a bot, press K, crater from a height. Correct: on your kill a short rising two-note plus the bot's falling death sound from where it died; on your own deaths the death sound centred (K and crater too, without the kill note); bot-on-bot deaths faint from their place. Repeat as a joiner at 50-150 ms ping: same cues, one round trip later. Over: the death sound masks fire and explosions, or the kill note is louder than the hit pling. Expected: the kill-cam replays your death sound at the replayed moment.
 - P-AUD-13 Swings: as a joiner, swing the sword and the shock baton (light and heavy) near a host bot that swings at you. Your swing is instant; the bot's is heard from its side when its wedge shows; replay the recording and hear both. Wrong: silent remote swings.
 - P-AUD-14 Joiner explosion lead (`./play --host` on `testbed`, tdm, bots off; `./play --connect 127.0.0.1` on the other team, 3D first person, headphones; loopback delay `sudo tc qdisc add dev lo root netem delay 50ms` for 100 ms RTT, `sudo tc qdisc change dev lo root netem delay 100ms` for 200 ms, `sudo tc qdisc del dev lo root` afterwards). At 0, 100 and 200 ms RTT:
@@ -1328,6 +1329,12 @@ Settings: headphones, default `master_volume_percent`, 3D view. Nothing in the s
 - P-AUD-19 Long busy match and loops (`./play` local, `bots = 7`, `game_mode = tdm`, headphones; 15 minutes with chaingun-heavy bots):
   - Correct: fire sounds only when a round is fired; ski, jet and fly-by loops start with their source and stop when it ends, and a fly-by swaps in when a louder round passes while several already whizz.
   - Wrong: every few minutes a sudden burst of many shots at once with no new firing on screen; a loop that stays silent or hangs on after its source has gone.
+- P-AUD-22 Own-flag alarm: headphones, default volumes, `./play --host`, `game_mode = ctf`, `bots = 6`, a map with flag stands, 3D first person. Stay near your own stand until a bot takes your flag from it: a short double "uiu uiu" siren (two rising-and-falling calls, under 1 s in all), centred, and no rising swoosh with it. Then take the enemy flag from its stand yourself: the rising swoosh, no siren. Kill the bot carrying your flag and let another bot pick it up from the ground: the swoosh, no siren. Repeat the first case as a joiner (`./play --connect 127.0.0.1` on the defending team) and in a replay of the match from your own view (`./play --replay replays/<file>`): the siren where it played live. Wrong: a siren when you take the enemy flag, or on a ground pick-up, or no siren on a stand take. Over-corrected: a siren that masks gunfire and blasts at 10 m, or lasts longer than a second.
+- P-AUD-23 Chaingun as a drum: headphones, default volumes, `./play --host`, testbed, a heavy with chaingun L, then a medium with M, then a light with S. Hold fire at a wall for 3 s, release, repeat; then let a bot fire a chaingun at you from 20 m. Correct: the spin-up is a low motor hum with a mechanical "krrr" rattle that speeds up with the barrels (~0.75 s L, ~0.5 s M, ~0.25 s S), never a whine; the first shot comes where it reaches full; each shot is a short kick-drum punch, L deepest, S tightest; the bot's chaingun has the same notes, darker and quieter. Wrong: a whine or a high saw tone during the spin, or shots that sound like clicks. Over-corrected: the rattle or kick masks disc shots and explosions at 20 m.
+- P-AUD-24 The band: same settings, `bots = 6`, `game_mode = tdm`. Fire each of disc S/M/L, shuriken S/M/L, impaler S/M/L and the wrist crossbow, imploder S/M/L/XS, grenade launcher S/M/L and the thumper, mortar, boom blaster at a wall, then listen to bots using them from 20–40 m. Correct: disc a distorted guitar power chord, shuriken a clean chorused guitar, impaler a synth pluck, imploder a short brass stab, grenade launcher a gritty synth bass, mortar a big tom, boom blaster a deep 808; within a family the large plays lowest and each smaller size a fourth higher; bots' shots keep their notes, darker and quieter, from their side. Wrong: two families that sound alike, or a size out of order. Over-corrected: any shot louder than an explosion at the same distance.
+- P-AUD-25 Blasts as instruments: headphones, default volumes, `./play --host`, testbed, bots off. Fire at a wall 15 m away, one shot each: disc S, M, L; grenade launcher S, M, L; thumper; imploder S, M, L and XS; mortar; then throw an explosive, an impulse and a shock grenade. Correct: each disc blast is a heavy distorted guitar chord with a boom, lower for larger discs; grenade-launcher and impulse blasts a deep, dry, distorted bass thump; imploder blasts a held brass chord; the mortar a deep, driven tom boom with a roar, plainly the loudest blast of all at 15 m and still the loudest at 60 m; the shock grenade a crash cymbal; each with a short bright crack on top; the explosive grenade sounds like the disc M blast. Wrong: two blast families that sound alike, or a blast without a crack. Over-corrected: a blast that rings on longer than about a second and a half, or distorts at 15 m.
+- P-AUD-26 Railgun shot: headphones, default volumes, `./play --host`, testbed, a railgun. Fire at a wall 30 m away, then let a bot fire one past you. Correct: each shot is one short, bright violin stroke (about half a second) with a tiny snap at the start; the bot's shot the same stroke, darker and quieter. Wrong: a sustained violin note that outlasts the stroke (that is MS-5b's hum, not this cue), or the old electronic zap. Over-corrected: the stroke is shrill or louder than a disc shot.
+- P-AUD-27 Rail beam hum: headphones, default volumes, `./play --host`, testbed, `bots = 2`. (1) Fire the railgun at a wall 30 m away, standing still: after the violin stroke, a low bowed hum sounds as long as the beam is drawn and fades out with it. (2) Fire, then jet sideways away from the beam at full speed: the hum fades within about 15 m and is gone before the beam vanishes. (3) Stand 3 m beside a beam a bot fires past you: its hum comes from the beam's side. Wrong: a hum that outlasts the drawn beam, a hum heard from 30 m away, or no hum on your own beam. (4) In a replay of that match, scrub back to just before a rail shot and play: no hum before the shot, the hum with the beam after it. Over-corrected: the hum masks footsteps, shots or the hit sounds within 5 m.
 
 ## VGS Voice commands
 Settings: 3D, 1280x720, default input bindings unless a step rebinds; `./play --host`, game_mode ctf, a second `./play --connect 127.0.0.1` on the same team. The scene viewer cannot stage role pages or the Unready label: these steps are their only check.
@@ -2196,31 +2203,37 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
     - s6 has one bullet ride, then the fixed camera, and no repeat;
     - in the shenanigans clip the camera visibly travels round a curve while both players and the rope stay in frame, then holds still before the pillar catch;
     - nothing stutters at a speed change or at the s5 replay's freeze.
+    - a speed mark (two triangles and a label such as `x0.25` or `x4`) shows at the top centre exactly while the picture runs slowed or sped, its number matching the felt speed;
   - Wrong:
     - a cut lands on a first-person view of an unrelated player (a key named an absent agent);
     - the s5 replay jumps by more than a few degrees at the freeze;
     - the s6 fixed camera shows no disc before the burst;
     - the shenanigans camera swings wildly or loses both players for longer than a blink outside the pillar catch;
     - a slow-motion stretch drags on after the hit outside the two held hits.
+    - a speed mark at normal speed for more than a moment, a slowed or sped stretch without one, or marks flickering on and off within a second;
 - P-REP-105 Voice in recordings: `./play --host`, ctf, one bot per team, F9 to start a file recording. Pick the capper role in the spawn funnel. From the voice menu (V), say three calls: a Basics line, a Flag line, and on the role page (R) the timed grab call with a digit ("Grabbing in Ns"). F9 again, then open the file from the config page's replays tab.
   - Correct: at each call's moment the chat shows "[<path>] <text>" and the call's voice sample plays once, in the speaking faction's voice. The timed grab call shows its offense timer counting down as it did live. Rewinding past a call and playing forward again plays it again. Scrubbing backward over it plays no voice.
   - Wrong: no chat line or no voice; a call plays twice at once; voice plays while the tape runs backward.
   - Repeat with a joined client (`./play --connect 127.0.0.1`) recording with F9 on its side: its file holds its own calls and the team calls it heard.
-- P-REP-102 Advent video 16, "highlights II". From the main checkout, with a display: run `tools/capture/advent/16/gameplay.sh`, then `python3 tools/capture/advent/assemble.py 16`; watch `generated/advent/final/16.mp4` at 1080p.
+- P-REP-111 Advent video 16, "highlights II". From the main checkout, with a display: run `tools/capture/advent/16/gameplay.sh`, then `python3 tools/capture/advent/assemble.py 16`; watch `generated/advent/final/16.mp4` at 1080p (about 63 s).
   - Correct:
-    - five scenes on three maps;
-    - s2's fast-forward reads as one quick jump between two kills, not as a glitch;
-    - in s3 the flag carrier's capture plays at normal speed between two slowed midairs;
-    - imot's three bounces play at normal speed and the climbs between them fast, each bounce reaching higher;
-    - s4's bullet ride shows the disc crossing the map for about 2 s before it slows at imot;
-    - s5's instant replay follows at once.
-  - Wrong: a cut lands on an unrelated first-person view; a victim is invisible at the fire; s2's 400 % stretch drags longer than about 2 s.
-- P-REP-103 Advent video 17, "highlights III". From the main checkout, with a display: run `tools/capture/advent/17/gameplay.sh`, then `python3 tools/capture/advent/assemble.py 17`; watch `generated/advent/final/17.mp4` at 1080p.
+    - the logo, then "thanks for the playtest, guys!", then five scenes on four maps (drop, rabbit hole, arx novena, dangerous crossing, drop);
+    - in s2, Busch's first disc throws imot up and the slowed second disc catches him in the air;
+    - in s3 (the conc story) and s4 (Katar): the burst knocks the flag loose, Katar craters, tumi's walk under 2 s, the capture between two slowed midairs;
+    - s6 stays in imot's first person, slowed from the fire to the hit, the kill line shows before the end;
+    - then "... and shenanigans": imot's three bounces at normal speed, the climbs between them fast with an x4 mark; Peero's first disc misses and the second, slowed, leaves towards imot; the bullet cam crosses the map; the camera stops, swings once as the disc passes, follows the disc up to imot and holds imot falling after the hit; then the ad;
+    - a speed mark at the top centre for every slowed or sped stretch.
+  - Wrong: imot's climb or Peero's shot inside the gameplay part; a cut onto an unrelated first-person view; a victim invisible at the fire; the stopped camera looking at empty sky when the disc arrives; the swing after the stop longer than about half a second.
+  - Over: the swing so fast the disc is never seen leaving the camera.
+- P-REP-110 Advent video 17, "highlights III". From the main checkout, with a display: run `tools/capture/advent/17/stats.sh`, `tools/capture/advent/17/gameplay.sh` and `tools/capture/advent/17/shenanigans.sh`, then `python3 tools/capture/advent/assemble.py 17`; watch `generated/advent/final/17.mp4` at 1080p (about 65 s), with sound.
   - Correct:
-    - six scenes on three maps;
-    - in s5 the flag is visible in the air from Busch's first person before the catch, and the capture follows within about 2 s at normal speed;
-    - the mortar ride ends on tumi without the camera jumping to another player.
-  - Wrong: a cut lands on an unrelated first-person view; the flag is never on screen in s5; the slowed stretches drag past the hit.
+    - the logo, then "thanks for the playtest, guys!", then five scenes on three maps: imot's impaler pair on drop, imot's grab and run on arx, Busch's disc on Katar on dangerous crossing, tumi's impaler pair on arx, Busch's mortar on tumi on drop, which is shown once;
+    - the statistics card: weapons, suits and chaingun rounds at once, then longest midair, fastest grab (m/s, km/h and mph) and longest pass fading in one by one about 1.5 s apart, while "we can do better!" under them glows through green and the three faction colours and settles green; the finished card stays about 4 s;
+    - "... and shenanigans", then tumi flying in to the stand while "Take the flag from me!" plays; a cut to Busch's view, slowed, as he fires the boom blaster at tumi and says "Thanks!"; a cut to a still camera above and behind the stand where the throw, the blast, tumi's flight to the crater, the catch and the capture play out; the "captured" line shows before the fade to the ad;
+    - both voice lines clearly audible over the game sound, in one voice that fits a team-1 player;
+    - a speed mark at the top centre exactly while the picture runs slowed or sped.
+  - Wrong: the mortar hit shown twice; a voice line that is drowned out, clipped or cut off by a cut; the still camera losing tumi before the crater or Busch before the capture; the video ending before the capture line shows.
+  - Over: the voices so loud they clip or drown the blast.
 
 ## FUNNEL Spawn screen column
 
@@ -2252,6 +2265,21 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - (2) A first spawn: while its spawn countdown runs press M and pick a new spot: the body moves there, the countdown starts over and the body releases by itself when it ends, like the first spawn (no SPAWN NOW wait). Die, wait for the held body, M and pick a new spot: the body moves, the countdown starts over and it still waits for SPAWN NOW. After the countdown, M and a pick only reserve the spot for the next life.
   - (3) Tutorial with SELECT TEAM locked over an active map, and the compact board in a tdm spawn screen: left and right presses on the locked panel and on the board neither pick a spot nor pan the map; the same presses beside the column do.
   - Wrong: Enter re-places the held body or restarts any countdown; a first spawn's re-pick waiting for SPAWN NOW; M alone removes the body; a press on the column pans or picks.
+- P-FUNNEL-25 Enemy spawn markers hidden (`./play --host` on `ubd_drop`, `bots 0`, tdm, 1280x720; a second `./play --connect 127.0.0.1` and a third client, the second on the host's team, the third on the other team). Every player picks a spawn point and stays on the spawn screen.
+  - Correct: host and second client each see two markers (their own and the teammate's), never the third client's; the third client sees only its own. After the third client picks SPECTATE and presses M, it sees all three.
+  - Wrong: a marker of the other team on any team player's map.
+  - Over-corrected: the teammate's marker missing, or a spectator seeing none.
+- P-FUNNEL-26 Own spawn zones only (`./play --host`, `bots 0`, 1920x1080, 3D, then `view_mode` 2D; tdm on `ubd_drop`, then `/force mode ctf`, `/force map arx_novena_ta`):
+  - Correct: after picking CORE, only CORE's zones show on the map; after picking DEEP, only DEEP's. On the team step, hovering CORE shows only CORE's zones and hovering DEEP only DEEP's. As SPECTATE, M shows every zone.
+  - Wrong: the other team's zone visible, even dimmed, after a team pick.
+  - Over-corrected: your own zone missing, or no zone at all on the team step without a hover.
+- P-FUNNEL-27 Role counts (`./play --host`, server preset CTF, `bots 0`, 1280x720 then 1920x1080; a second `./play --connect 127.0.0.1` and a third client; everyone joins CORE):
+  1. Host picks CORE. Correct: CAPPER (0/1), OFFENSE (0/1), DEFENSE (0/1), ON FLAG (0/1), each count red and bold (two lines per button, nothing clipped); AUTO/FLEX shows no count.
+  2. Host picks DEFENSE and spawns; the second client picks CORE. Correct: on the second client DEFENSE reads (1/2) in the normal colour, the other three (0/2) in red and bold.
+  3. The second client picks DEFENSE and spawns; the third client picks CORE. Correct: on the third client DEFENSE reads (2/3) in yellow, the other three (0/3) in red and bold.
+  4. While the third client still has not spawned, the host presses M, clicks SELECT TEAM, then CORE. Correct: the host's DEFENSE reads (1/2) in the normal colour. Its own row is not counted, and the unspawned third client is not in the team yet.
+  - Wrong: a count that includes the other team or the asking player; a count on AUTO/FLEX.
+  - Over-corrected: no counts when the role step is reopened after a role was picked.
 
 ## SHELL Frame shell (key routing, screens, cameras)
 
@@ -2281,6 +2309,16 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Wrong: the box after a long blank window, a missing line, a crash on any error path, a box left on the first game frame.
 - P-SHELL-11 Window icon, wider U gap (Linux): `bazel run -c opt //src/unbound/app:app_icon_preview -- $PWD/generated/app_icon`, open the 64, 128 and 256 px PNGs, then `./play` windowed and look at the taskbar and Alt+Tab. Correct: the U spans a little over half the shield's width (about 56 %) and about 60 % of its height. The black gap between the rim's glow and the U is about twice as wide as the rim's glow band at 64 px and wider still at 256 px, and the U stays centred left to right with equal gaps above and below. Wrong: the U touches or blurs into the rim anywhere. Over-corrected: the U is so small that the shield reads as mostly empty black, or the U reads as a solid green blob at 64 px (report it).
   - Then re-run P-WIN-16 (Windows 11, 100 % and 150 % scaling) and report whether the U reads as a U at 100 %. That is ISSUE 26-11-25-21's done-criterion.
+- P-SHELL-12 UI script demo (`./play --ui-script tools/capture/ui_script/funnel_demo.uis` with `window_mode = windowed`, `window_width = 1920`, `window_height = 1080`, `ui_scale_percent = 100`, server config `game_mode = tdm` on `ubd_drop`, `bots 7`). Do not touch mouse or keyboard after the window opens.
+  - Correct: a white arrow glides (no jumps, slowing in and out) to the first team button, then the second, and each lights its zones while hovered. It clicks AUTO, then the "Clear" loadout row, which glows. It glides onto the map and drags a spawn arrow (or the map shows the refusal veil if that spot is outside the zone). The chat field opens, "gl hf" appears letter by letter and is sent. The client then closes by itself. The OS cursor is never visible over the window. The terminal shows `[ui-script] start ...`, five `mark` lines and `[ui-script] quit ...`.
+  - Wrong: the arrow jumps, a click misses its button, moving the real mouse during the run moves the arrow or hovers buttons, or the chat text arrives all at once.
+  - Over-corrected: real input stays dead after a script that ends without `quit` (edit a copy without its last line: after the script the real mouse and keyboard work again).
+- P-SHELL-13 UI script in game (`./play`, local play, any map, 1280x720 windowed): a copy of the demo script with `size 1920 1080` kept. Correct: everything lands on the same controls, scaled to the smaller window. Then append before `quit`: `wait 5000`, `keydown W`, `wait 1500`, `keyup W`, `look 400 0 1000`. The body walks forward for 1.5 s, then turns right smoothly. Wrong: no movement (held keys not reaching the game), or a turn in one step.
+- P-SHELL-14 Live capture of the funnel demo (`./play --ui-script tools/capture/ui_script/funnel_demo.uis --ui-capture generated/ui_capture/demo` with `window_mode = windowed`, `window_width = 1920`, `window_height = 1080`, `ui_scale_percent = 100`, 3D, `game_mode = tdm` on `ubd_drop`, `bots 7`, sound on):
+  - Correct: the client closes by itself; the log ends with `[ui-capture] F frames (R repeated, D dropped, U unread) ...` where R + D + U is at most 1 % of F; `capture.mp4` plays at 1920x1080 and 60 fps. In it the arrow glides smoothly, clicks land on the buttons, "gl hf" types letter by letter, and the click and chat sounds coincide with what is seen (no audible lead or lag). `capture.json`'s five marks have `video_ms` within 50 ms of the moments they name in the video.
+  - Wrong: stutter (repeats above 1 %), sound off by a visible amount, an OS cursor in the frames, a missing audio stream.
+  - Over-corrected: the game itself stutters during the capture (the readback or the writer blocking the main thread).
+- P-SHELL-15 Same, at `window_width = 1536`, `window_height = 1080` (the lesson split size), and once with the 2D backend. Correct: as P-SHELL-14 at 1536x1080. In 2D, repeats may exceed 1 % (its readback is synchronous) but the video plays at 60 fps with correct sound.
 
 ## CFG Config and front end
 - P-CFG-01 In-game menu (Escape): live rebinds, sensitivity, identity apply and feel right.
@@ -3085,8 +3123,19 @@ Build first: `bazel build //...`.
   - Wrong: tracer halos twinkle or crawl from frame to frame, or a halo jumps in steps as its source moves.
   - Over-corrected: halos so soft that a tracer at 30 m shows no glow.
 
+## ADV Advent video tools
+
+- P-ADV-01 Narrated lesson: copy `tools/capture/advent/10/lesson.json` to `generated/advent/narration_check/lesson.json`, add `"narration": true`, and run `python3 tools/capture/advent/lesson.py 10 --lesson generated/advent/narration_check/lesson.json --work generated/advent/narration_check/work --out generated/advent/narration_check/10.mp4` (video 10's captures in `generated/advent/10/` must exist, as for its own render).
+  - Correct: the title card says "today we learn about weapons" in the interview voice and stays until the sentence ends; each point's first segment names its point, then its new lines; the game sound dips while the voice speaks and comes back; the summary is read row by row; no sentence is cut off at a card's end; the ad card is silent.
+  - Wrong: a voice running into the next card, a card read twice, the game sound not ducked.
+  - Over-corrected: cards held long after the voice ends (more than about half a second of silence before the fade).
+- P-ADV-02 Video 18 (spawning): play `generated/advent/final/18.mp4` (render it with `python3 tools/capture/advent/lesson.py 18 --kokoro generated/kokoro` after `tools/capture/advent/18/scenes.sh all`).
+  - Correct: the title says "today we learn about spawning" in the interview voice; every narrated sentence ends before its card fades; the narration names what is on screen as it happens (the refused click, the left-shoulder capsule view, the respawn in the edited "Test" loadout, the team voice line while still held).
+  - Wrong: a voice running into the next card or over the wrong beat, a card read twice, narration reading a note.
+  - Over-corrected: long stretches with nothing moving and nothing said (more than about 2 s).
+
 ## WIN Windows and packaging
-- P-WIN-01 Windows portable build (`WINDOWS.md`): sound steps P-AUD-20, P-AUD-03, P-AUD-10 give the same result with no extra latency.
+- P-WIN-01 Windows portable build (`WINDOWS.md`): sound steps P-AUD-20, P-AUD-23, P-AUD-10 give the same result with no extra latency.
 - P-WIN-02 Windows 1920x1080, busy fight: note FPS with `glow_percent` 0 vs 100 (report both). Host with 16 bots, all heavy if the loadout allows (~50k-vertex scale-mail suits): report the frame rate against `suit_model = body` and the start-up time to the first 3D frame (clearance tables ~36 ms); judge for ISSUE 26-12-11-61.
 - P-WIN-03 NumLock on: Shift+Keypad digits are delivered so the fly variants and Shift+Keypad 1 glide are reachable.
 - P-WIN-04 Map editor `index.html` from `file://` in Edge: P-MAP-06 and the box-handle part of P-MAP-07 work (nothing to build).

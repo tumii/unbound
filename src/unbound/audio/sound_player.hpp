@@ -8,7 +8,11 @@
 
 namespace unbound {
 
+/// \brief The sound thread's output rate in Hz (stereo float).
+inline constexpr int k_sound_sample_rate = 44'100;
+
 class SoundQueue;
+class SoundTap;
 class SoundSceneQueue;
 template <typename T>
 class SnapshotBuffer;
@@ -19,11 +23,14 @@ class SnapshotBuffer;
 ///   `master_volume` (read fresh each poll), clipped to [-1, 1].
 /// \detail If no audio device is available it logs and returns (the game stays playable, just
 ///   silent). SDL's audio subsystem is init/quit inside here. `banks` is handed to the
-///   SoundMixer constructor.
-/// \pre every pointer is non-null and outlives the call.
+///   SoundMixer constructor. `tap` (nullable): every chunk queued on the device, after gain and
+///   clamp, is also pushed to it with the render time passed to renderChunk. Without an audio
+///   device nothing is pushed.
+/// \pre every pointer except `tap` is non-null; every non-null pointer outlives the call.
 void runSoundThread(std::stop_token stop_token, SoundQueue* queue,
                     SnapshotBuffer<ListenerPose>* listener, SoundSceneQueue* scenes,
                     SnapshotBuffer<float>* master_volume,
-                    SnapshotBuffer<SoundKindVolumes>* kind_volumes, VoiceBanks const* banks);
+                    SnapshotBuffer<SoundKindVolumes>* kind_volumes, VoiceBanks const* banks,
+                    SoundTap* tap);
 
 }  // namespace unbound

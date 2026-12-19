@@ -32,6 +32,11 @@ bazel build //src/unbound/app:main
 
 source tools/capture/advent/config.sh
 advent_config "$config"
+python3 tools/capture/advent/speed_mark.py "$out/marks/x0.3.png" x0.3
+python3 tools/capture/advent/speed_mark.py "$out/marks/x0.4.png" x0.4
+python3 tools/capture/advent/speed_mark.py "$out/marks/x0.25.png" x0.25
+python3 tools/capture/advent/speed_mark.py "$out/marks/x0.5.png" x0.5
+python3 tools/capture/advent/speed_mark.py "$out/marks/x3.png" x3
 
 # capture NAME REPLAY FROM TO TRACK HUD: captures and muxes $out/NAME.mp4.
 capture() {
@@ -73,3 +78,5 @@ still s5 278 s5_2875960
 still s5_replay 120 s5_replay_2875900
 still s5_replay 192 s5_replay_2876200
 still s6_tp 88 s6_tp_2402200
+still gameplay 180 gameplay_mark_x0.3
+still gameplay 1560 gameplay_mark_x3

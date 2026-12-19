@@ -28,7 +28,9 @@ namespace unbound {
 ///   `launchSpeedMmPerSecond(weapon::k_default_arm_throw) * sqrt(grenade body mass / flag body
 ///   mass)`, both masses from `weapon::describe(ProjectileType)` (`k_grenade`, `k_flag`). Lower
 ///   than the arm's own throw speed whenever the flag body is heavier than the grenade body.
-/// \detail Pure.
+/// \detail Pure. With the k_flag body, a flag thrown from standstill at 45 deg above the horizontal
+///   on level ground comes to rest at least 39 832 mm from the thrower's
+///   feet, for every suit.
 [[nodiscard]] inline Speed flagThrowSpeed() {
     double const grenade_mass_kg =
         weapon::describe(weapon::ProjectileType::k_grenade).mass.numerical_value_in(kg);
@@ -70,8 +72,9 @@ namespace unbound {
 ///   the full change, unmodified, whenever gravity was instead already cancelled or partly
 ///   cancelled by a ground/attach reaction or an outright jetting cancel (physics/agent_drive.hpp
 ///   `flagCarryLoad`'s doc names exactly which states those are). Zero `velocity` and zero
-///   `dv_non_gravity` give zero. The result always opposes `dv_non_gravity` and `velocity`; its
-///   magnitude never exceeds `|dv_non_gravity| + c |v|^2 dt`. Pure.
+///   `dv_non_gravity` give zero. The result always opposes `dv_non_gravity + c |v| v dt`, and
+///   opposes `velocity` whenever `dv_non_gravity` does not point against it; its magnitude never
+///   exceeds `|dv_non_gravity| + c |v|^2 dt`. Pure.
 [[nodiscard]] inline Vec3<Speed> flagCarryVelocityCorrection(KilogramF64 suit_mass,
                                                              Vec3<Speed> const& velocity,
                                                              Vec3<Speed> const& dv_non_gravity,
