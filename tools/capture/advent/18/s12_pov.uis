@@ -65,73 +65,97 @@ move 1380 177 700
 move 1380 387 900
 wait 300
 move 1360 448 500
+wait 500
 click
 wait 1200
 move 380 180 600
+wait 500
 click
 wait 600
 move 400 256 500
+wait 500
 click
+wait 500
 keydown Left Ctrl
 key A
 keyup Left Ctrl
 type Test
+mark build
 wait 500
 move 440 278 500
+wait 500
 click
 wait 600
 move 420 302 400
+wait 500
 click
 wait 500
 move 400 360 400
+wait 500
 click
 wait 500
 move 420 325 400
+wait 500
 click
 wait 500
 move 400 366 400
+wait 500
 click
 wait 500
 move 420 371 400
+wait 500
 click
 wait 500
 move 400 480 400
+wait 500
 click
 wait 500
 move 395 394 400
+wait 500
 click
 wait 500
 move 390 435 400
+wait 500
 click
 wait 500
 move 540 394 400
+wait 500
 click
 wait 500
 move 520 537 400
+wait 500
 click
 wait 700
 move 395 394 400
+wait 500
 click
 wait 500
 move 390 418 400
+wait 500
 click
 wait 500
 move 430 417 400
+wait 500
 click
 wait 500
 move 420 441 400
+wait 500
 click
 wait 500
 move 545 417 400
+wait 500
 click
 wait 500
 move 540 475 400
+wait 500
 click
 wait 700
 move 340 62 500
+wait 500
 click
 wait 600
 move 350 440 500
+wait 500
 click
 wait 600
 key Escape
