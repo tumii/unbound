@@ -132,7 +132,7 @@ The tutorial's scripted agents (`tutorial/director.cpp` `rosterIdentities`) stay
   - hold tables unchanged;
   - full suite 1074 of 1074 with the 5 mm sample-count fix.
 
-### FB-11 Suit skins built after start-up: ready, one plan
+### FB-11 Suit skins built after start-up: done, merged into `feature/female`
 
 - FB-11 `PLAN-suit-mesh-background.md` (ready, pair normal; modules `render` and `app`, six files). The developer asked for it on 26-12-19: skins may appear within the first seconds.
 - Today the window stays black about 25.5 s while every faction skin builds (`startup-1`). Built on 14 worker threads they take about 8 s, and the result is byte-identical.
@@ -159,21 +159,17 @@ None. Decided by the developer on 26-12-18:
 ## Branch state (orchestrator)
 
 - Forked from `main` at `eafb4574b`; `main` last merged in at `e14f40f82` (merge `a35ad68e0`; kernel hash re-pinned to `0x198460c6c9e081e4`, ski-lock hash and snapshot format 87 kept).
-- Branch head after that merge: `a35ad68e0`; unit gate green there: 1091 tests (smoke deferred).
+- Branch head after the FB-11 merge `520d18374`; unit gate green there: 1092 tests (smoke deferred).
 - Open issue files the branch filed: 26-12-17-12, 26-12-17-13, 26-12-18-03, 26-12-18-04, 26-12-19-02.
-- Done and merged into the branch: FB-1a/1b, FB-2 (three plans), FB-3a–3e, FB-5, FB-6, FB-7, FB-8a, FB-8b, FB-9a, FB-9b.
+- Done and merged into the branch: FB-1a/1b, FB-2 (three plans), FB-3a–3e, FB-5, FB-6, FB-7, FB-8a, FB-8b, FB-9a, FB-9b, FB-11.
 
 ## In flight (orchestrator)
 
-None.
+- FB-10 `PLAN-right-arm-bust.md`: coder done on `worktree-agent-a29d7ca52d301804f` (worktree `.claude/worktrees/agent-a29d7ca52d301804f`, based on `57478c197`, before the FB-11 merge); tester, reviewer and critic not run yet.
 
 ## Resume here (orchestrator)
 
-Two pieces are drafted by the planner and not ready; nothing runs until one reads `Status: ready`:
-- FB-10 `PLAN-right-arm-bust.md` (untracked draft in the worktree): waits for probe `right-arm-4`. Closes issue 26-12-19-02 and the P-REN-149 known line on the right arm.
-- FB-11 `PLAN-suit-mesh-background.md` (untracked draft in the worktree): waits for probe `startup-2`. Shares no file with FB-10, so the two may run in parallel.
-
-Spawn each coder while the session stands in this worktree, and check its base against the branch head. After FB-10 and FB-11: the branch end (below), with the cleanup plan `PLAN-female-cleanup.md` as the last piece.
+Run FB-10's tester (write the plan's test contract, including the enormous smoke test over every `heldCases(k_full)` case), reviewer and art critic in its worktree; merge the branch head into it first if the reviewer needs FB-11 (disjoint files). After FB-10: the branch end (below), with the cleanup plan `PLAN-female-cleanup.md` as the last piece.
 
 ## Leftovers for the cleanup plan (orchestrator)
 
@@ -185,6 +181,8 @@ Spawn each coder while the session stands in this worktree, and check its base a
 - FB-9b nit: the tutorial WELCOME dialog's "Gender" label sits right of its radio pair (matches the colour pickers).
 - A scene-viewer key for "no arm item" or "rest pose" (the bots' sword rest pose hides the waist on light and heavy) belongs in the next scene-viewer plan.
 - `//src/unbound/render:spine_foot_test` runs near its 300 s timeout under load (it timed out once at load 16-21, passed alone); may need a larger `size` or `timeout`.
+- FB-11 nits: the ready line's clock starts after the start upload, not at the constructor (`renderer3d_impl.cpp`, `m_suit_build_start`); `suit_mesh_upload.cpp` names `ThrusterClearance` without its include and without the `//src/unbound/animation:thruster_clearance` dep; `suit_mesh_upload_test.cc` uses `std::optional` without `<optional>` and compares `ThrusterClearance` member by member; the blocking build briefly holds a second copy of the faction meshes.
+- FB-11, at the merge into `main`: check that `main`'s `--ui-capture` live-capture runs build blocking like `--capture` (`capture_mode` in `app/main.cpp`).
 
 ## Held playtest steps (orchestrator)
 
@@ -207,6 +205,10 @@ PLAYTEST.md is over its 150-step cap; these go in when the branch merges into `m
   - the rest exhaust flames pass through the glute edges.
 
 It supersedes no existing step.
+
+`P-SHELL-12` Start-up with background suit build, 3D, `suit_model = mesh`, `mesh_quality = high`, at 1280x720 and 1920x1080 windowed; `./play` local play with `map_path = maps/dangerous_crossing_t2.map.ubd`. It supersedes `P-SHELL-10` (a) (delete that part at the merge into `main`).
+- Correct: the window shows the loading box "loading dangerous_crossing_t2 (<mode>)" within 2 s of launch, its 6 lines ticking from "[ ]" to "[x]"; on the spawn screen and in play, suits first show as the plain mannequin, then switch to their faction skins in a single frame (that one frame may stutter); stdout has one line `[render] suit meshes ready after <s> s (upload <ms> ms)` with `<s>` at most 15 on an 8-core or larger machine; closing the window during the loading box exits 0 within 10 s.
+- Wrong: a black window for more than 5 s before the box; suits that never get their skins; the ready line missing or printed twice; skins flickering between mannequin and mesh.
 
 ## Branch end
 
