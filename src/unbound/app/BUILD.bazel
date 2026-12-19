@@ -542,6 +542,7 @@ cc_library(
         "//src/unbound/ui:voice_grid",
         "//src/unbound/ui:voice_menu",
         "//src/unbound/world:color_palette",
+        "//unbound/common:gender",
         "//unbound/common:types",
         "//unbound/game:loadout",
         "//unbound/game:player_role",
