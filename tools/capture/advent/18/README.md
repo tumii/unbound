@@ -63,7 +63,7 @@ Stills for review, in `generated/advent/18/stills/`: `s12_refused_32960` (the re
 
 The respawn after the suicide is in live play, so it releases at once: no capsule shows in the "Test" respawn.
 
-The rendered length is recorded after the Kokoro render of these captures. `expected_length_ms` (assemble.py) applies only to videos listed in `series.json`, which 18 is not, so there is no expected length to compare against.
+The Kokoro render wrote `generated/advent/final/18.mp4` at 111682 ms. `expected_length_ms` (assemble.py) applies only to videos listed in `series.json`, which 18 is not, so there is no expected length to compare against.
 
 The output path does not follow `--sections`: run from a worktree, the render still writes to the main checkout's `generated/advent/final/18.mp4`.
 
