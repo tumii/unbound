@@ -122,7 +122,7 @@ The left upper arm crosses the breasts (above). Developer's decisions (26-12-19)
 
 The tutorial's scripted agents (`tutorial/director.cpp` `rosterIdentities`) stay male.
 
-### FB-10 Gun arm clear of the breasts: ready, one plan
+### FB-10 Gun arm clear of the breasts: done, merged into `feature/female`
 
 - FB-10 `PLAN-right-arm-bust.md` (ready, pair normal; module `animation`, seven files). Closes issue 26-12-19-02.
 - Where the right arm's core would lie more than 10 mm inside the female breasts, its elbow turns about the shoulder→wrist line (at most −30°, measured −19.8° at worst) just far enough to clear. The hand and gun do not move.
@@ -159,17 +159,17 @@ None. Decided by the developer on 26-12-18:
 ## Branch state (orchestrator)
 
 - Forked from `main` at `eafb4574b`; `main` last merged in at `e14f40f82` (merge `a35ad68e0`; kernel hash re-pinned to `0x198460c6c9e081e4`, ski-lock hash and snapshot format 87 kept).
-- Branch head after the FB-11 merge `520d18374`; unit gate green there: 1092 tests (smoke deferred).
-- Open issue files the branch filed: 26-12-17-12, 26-12-17-13, 26-12-18-03, 26-12-18-04, 26-12-19-02.
-- Done and merged into the branch: FB-1a/1b, FB-2 (three plans), FB-3a–3e, FB-5, FB-6, FB-7, FB-8a, FB-8b, FB-9a, FB-9b, FB-11.
+- Branch head after the FB-10 merge `f07161f1c`; unit gate green there: 1093 tests (smoke deferred).
+- Open issue files the branch filed: 26-12-17-12, 26-12-17-13, 26-12-18-03, 26-12-18-04.
+- Done and merged into the branch: FB-1a/1b, FB-2 (three plans), FB-3a–3e, FB-5, FB-6, FB-7, FB-8a, FB-8b, FB-9a, FB-9b, FB-10, FB-11.
 
 ## In flight (orchestrator)
 
-- FB-10 `PLAN-right-arm-bust.md`: coder done on `worktree-agent-a29d7ca52d301804f` (worktree `.claude/worktrees/agent-a29d7ca52d301804f`, based on `57478c197`, before the FB-11 merge); tester, reviewer and critic not run yet.
+None.
 
 ## Resume here (orchestrator)
 
-Run FB-10's tester (write the plan's test contract, including the enormous smoke test over every `heldCases(k_full)` case), reviewer and art critic in its worktree; merge the branch head into it first if the reviewer needs FB-11 (disjoint files). After FB-10: the branch end (below), with the cleanup plan `PLAN-female-cleanup.md` as the last piece.
+Every piece but the cleanup is done. Next: the branch end (below), step 1 (merge `main` into the branch, unit gate), step 2 (reconcile docs and held steps against `main`), then the planner writes `PLAN-female-cleanup.md` from "Leftovers for the cleanup plan" and the orchestrator runs it.
 
 ## Leftovers for the cleanup plan (orchestrator)
 
@@ -183,6 +183,7 @@ Run FB-10's tester (write the plan's test contract, including the enormous smoke
 - `//src/unbound/render:spine_foot_test` runs near its 300 s timeout under load (it timed out once at load 16-21, passed alone); may need a larger `size` or `timeout`.
 - FB-11 nits: the ready line's clock starts after the start upload, not at the constructor (`renderer3d_impl.cpp`, `m_suit_build_start`); `suit_mesh_upload.cpp` names `ThrusterClearance` without its include and without the `//src/unbound/animation:thruster_clearance` dep; `suit_mesh_upload_test.cc` uses `std::optional` without `<optional>` and compares `ThrusterClearance` member by member; the blocking build briefly holds a second copy of the faction meshes.
 - FB-11, at the merge into `main`: check that `main`'s `--ui-capture` live-capture runs build blocking like `--capture` (`capture_mode` in `app/main.cpp`).
+- FB-10: `arm_bust_smoke_test`'s assertion that `heldArmPoseViolations` reports no right-arm `k_bust` holds by contract (that function never reports `k_bust`); drop it or base it on `heldArmReport`. `HeldArmBustDepthTranslationTest` does not by itself prove the 5 mm step-count fix. Intermediate commit `0e0c4385d` is red (commits in reverse plan order). Critic, pre-existing: the small chaingun's grip shows a thin grey wire rectangle like a debug frame; the chaingun barrels overlap the helmet in the front view.
 
 ## Held playtest steps (orchestrator)
 
@@ -201,7 +202,6 @@ PLAYTEST.md is over its 150-step cap; these go in when the branch merges into `m
   - Correct: its falling pieces show the breasts and glutes.
 - Known and accepted for now:
   - DEEP's female hip tassets flare out like a short skirt (FB-6; the developer's final look);
-  - the right (gun) arm may enter the breasts when airborne with a side arm;
   - the rest exhaust flames pass through the glute edges.
 
 It supersedes no existing step.
