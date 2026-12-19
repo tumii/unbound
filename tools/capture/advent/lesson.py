@@ -15,6 +15,8 @@ Public API: LESSON_ROOT, ADVANCE_REGULAR, ADVANCE_BOLD, POINTER_TEXT_W, LessonEr
 grid_tile_rects, load_lesson, panel_svg, design_svg, summary_svg, mark_svg, expected_length_ms, build_edit, main.
 """
 
+import copy
+import hashlib
 import json
 import math
 import pathlib
@@ -57,7 +59,8 @@ ADVANCE_BOLD = (
     0.394, 0.572,
 )
 
-USAGE = "usage: lesson.py NN [--sections DIR] [--work DIR] [--out FILE] [--dry-run]"
+USAGE = ("usage: lesson.py NN [--sections DIR] [--work DIR] [--out FILE] [--lesson FILE] "
+         "[--kokoro DIR] [--dry-run]")
 REPO = pathlib.Path(__file__).resolve().parents[3]
 
 GREEN = "#8fd6a0"
@@ -108,6 +111,12 @@ DESIGN_LEVEL = ({"x": 160, "px": 48, "bold": True},
                 {"dash_x": 200, "x": 240, "px": 38, "bold": False, "dash_colour": "#b0b8c0"})
 DESIGN_CELL = {"cell_w": 960, "cell_h": 540, "w": 956, "h": 536}
 CODA_LIMIT = 2
+NARRATION_VOICE = "af_heart"
+NARRATION_LANG = "en-us"
+NARRATION_LEAD_MS = 400
+NARRATION_TAIL_MS = 400
+NARRATION_DUCK = 0.3
+SAY_WHAT = 'a text or ""'
 
 
 class LessonError(Exception):
@@ -436,6 +445,16 @@ def _check_design(segment, where):
     _check_hold(segment, where)
 
 
+def _check_say(block, where, narrated):
+    r"""\brief Checks an optional "say" of `block`: "lesson: say needs narration" when the lesson
+    is not narrated, "<where>: say must be a text or \"\"" when it is neither a text nor ""."""
+    if "say" not in block:
+        return
+    if not narrated:
+        raise LessonError("lesson: say needs narration")
+    _require(block["say"] == "" or _text(block["say"]), where, "say", SAY_WHAT)
+
+
 def _check_hold(segment, where):
     r"""\brief Checks an optional hold_ms is an int >= 0."""
     if "hold_ms" in segment:
@@ -444,29 +463,30 @@ def _check_hold(segment, where):
             raise LessonError(f"{where}: hold_ms must be a non-negative integer")
 
 
-def _check_segment(segment, where, points):
+def _check_segment(segment, where, points, narrated=False):
     _object(segment, where)
     kind = [k for k in ("split", "grid", "design") if k in segment]
     common = ("point", "body")
     if len(kind) != 1:
         _keys(segment, where, (), ("split", "grid", "design", "left", "right", "in_ms", "out_ms",
                                    "duration_ms", *common, "note", "hold_ms", "marks",
-                                   "pointers", "boxes", "spotlights"))
+                                   "pointers", "boxes", "spotlights", "say"))
         raise LessonError(f"{where}: exactly one of split, grid, design")
     if kind[0] == "design":
-        _keys(segment, where, ("design", "left", "right", "duration_ms"), ("hold_ms",))
+        _keys(segment, where, ("design", "left", "right", "duration_ms"), ("hold_ms", "say"))
         _check_design(segment, where)
+        _check_say(segment, where, narrated)
         return
     if kind[0] == "split":
         _keys(segment, where, ("split", "in_ms", "out_ms", *common),
-              ("note", "hold_ms", "marks", "pointers", "boxes", "spotlights"))
+              ("note", "hold_ms", "marks", "pointers", "boxes", "spotlights", "say"))
         _require(_is_file(segment["split"]), where, "split", "a file name ending in .mp4")
         _require(_is_int(segment["in_ms"]) and segment["in_ms"] >= 0, where, "in_ms",
                  "a non-negative integer")
         _require(_is_int(segment["out_ms"]) and segment["out_ms"] > segment["in_ms"], where,
                  "out_ms", "an integer above in_ms")
     else:
-        _keys(segment, where, ("grid", "duration_ms", *common), ("note", "hold_ms"))
+        _keys(segment, where, ("grid", "duration_ms", *common), ("note", "hold_ms", "say"))
         grid = segment["grid"]
         _require(isinstance(grid, list) and len(grid) in GRID_COUNTS, where, "grid",
                  "a list of 2, 4, 9 or 16 tiles")
@@ -502,6 +522,7 @@ def _check_segment(segment, where, points):
         _check_boxes(segment, where)
     if "spotlights" in segment:
         _check_spotlights(segment, where)
+    _check_say(segment, where, narrated)
 
 
 def _check_coda(lesson):
@@ -515,8 +536,9 @@ def _check_coda(lesson):
     for j, entry in enumerate(coda):
         where = f"coda[{j}]"
         _object(entry, where)
-        _keys(entry, where, ("design", "left", "right", "duration_ms"), ("hold_ms",))
+        _keys(entry, where, ("design", "left", "right", "duration_ms"), ("hold_ms", "say"))
         _check_design(entry, where)
+        _check_say(entry, where, lesson.get("narration", False))
 
 
 def _check_outro(outro):
@@ -653,7 +675,13 @@ def load_lesson(path, point_limit=POINT_LIMIT):
     Coda (top level, optional, after outro): with "outro" present "lesson: outro and coda
     exclude each other"; "lesson: coda must be a list of 1 to 2 design segments"; each entry
     j with where "coda[<j>]": must be an object; keys of a design segment (a "split" or
-    "grid" key is an unknown key); then the design checks above."""
+    "grid" key is an unknown key); then the design checks above.
+    Narration (optional): top-level "narration" true or false (else "lesson: narration must be
+    true or false", right after the top-level keys); "title_say" (top level, after kicker and
+    title) and "say" (on a split, grid or design segment, a coda entry and a summary row,
+    checked last at its level) each a text or exactly "" (else "<where>: <key> must be a text
+    or \"\""); either present while narration is not true gives "lesson: say needs
+    narration" before its value is checked."""
     try:
         text = pathlib.Path(path).read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as error:
@@ -665,7 +693,9 @@ def load_lesson(path, point_limit=POINT_LIMIT):
     _object(lesson, "lesson")
     _keys(lesson, "lesson",
           ("logo_from", "kicker", "title", "points", "segments", "summary_ms", "summary"),
-          ("outro", "coda"))
+          ("outro", "coda", "narration", "title_say"))
+    narrated = lesson.get("narration", False)
+    _require(isinstance(narrated, bool), "lesson", "narration", "true or false")
     _require(isinstance(lesson["logo_from"], str) and lesson["logo_from"] in assemble.LOGO_FROM,
              "lesson", "logo_from", "one of " + ", ".join(assemble.LOGO_FROM))
     for key in ("kicker", "title"):
@@ -673,6 +703,11 @@ def load_lesson(path, point_limit=POINT_LIMIT):
         problem = alphabet.check_text(lesson[key])
         if problem is not None:
             raise LessonError(f"lesson: {key}: {problem}")
+    if "title_say" in lesson:
+        if not narrated:
+            raise LessonError("lesson: say needs narration")
+        _require(lesson["title_say"] == "" or _text(lesson["title_say"]), "lesson", "title_say",
+                 SAY_WHAT)
     points = lesson["points"]
     _require(isinstance(points, list) and 1 <= len(points) <= point_limit
              and all(_text(p) for p in points), "lesson", "points",
@@ -680,7 +715,7 @@ def load_lesson(path, point_limit=POINT_LIMIT):
     segments = lesson["segments"]
     _require(isinstance(segments, list) and segments, "lesson", "segments", "a non-empty list")
     for i, segment in enumerate(segments):
-        _check_segment(segment, f"segments[{i}]", points)
+        _check_segment(segment, f"segments[{i}]", points, narrated)
     _require(_is_int(lesson["summary_ms"]) and lesson["summary_ms"] > 0, "lesson", "summary_ms",
              "a positive integer")
     rows = lesson["summary"]
@@ -689,9 +724,10 @@ def load_lesson(path, point_limit=POINT_LIMIT):
     for i, row in enumerate(rows):
         where = f"summary[{i}]"
         _object(row, where)
-        _keys(row, where, ("key", "body"))
+        _keys(row, where, ("key", "body"), ("say",))
         _require(_text(row["key"]), where, "key", TEXT_WHAT)
         _require(_text(row["body"]), where, "body", TEXT_WHAT)
+        _check_say(row, where, narrated)
         for name, style, bold in (("key", SUMMARY_KEY, True), ("body", SUMMARY_BODY, False)):
             if len(row[name]) > style["chars"]:
                 raise LessonError(f"{where}: {name} is longer than {style['chars']} characters")
@@ -863,6 +899,130 @@ def _runs(segments):
     return sum(1 for k in range(len(segments)) if _starts_run(segments, k))
 
 
+def sentence(text):
+    r"""\brief `text` with trailing spaces removed and "." appended unless it ends in ".", "!",
+    "?" or ":". Pure."""
+    text = text.rstrip(" ")
+    return text if text.endswith((".", "!", "?", ":")) else text + "."
+
+
+def _design_sentences(design):
+    r"""\brief The sentences of a design card: its heading, then each line's text and, when it
+    has one, its accent."""
+    parts = [sentence(design["heading"])]
+    for entry in design["lines"]:
+        if isinstance(entry, str):
+            parts.append(sentence(entry))
+            continue
+        parts.append(sentence(entry["text"]))
+        if "accent" in entry:
+            parts.append(sentence(entry["accent"]))
+    return " ".join(parts)
+
+
+def _segment_sentences(segments, k, points):
+    r"""\brief The automatic spoken text of split or grid segment k (0-based): Design "Spoken
+    text" of LESSON.md ("Narration")."""
+    segment = segments[k]
+    previous = segments[k - 1] if k > 0 else None
+    if previous is not None and ("design" in previous or previous["point"] != segment["point"]):
+        previous = None
+    parts = []
+    if _starts_run(segments, k):
+        parts.append(sentence(points[segment["point"] - 1]))
+    body = segment["body"]
+    if isinstance(body, list):
+        before = previous["body"] if previous is not None else None
+        new = body
+        if isinstance(before, list) and body[:len(before)] == before:
+            new = body[len(before):]
+        parts += [sentence(line) for line in new if line != ""]
+    elif previous is None or previous["body"] != body:
+        parts.append(sentence(body))
+    note = segment.get("note")
+    if note is not None and (previous is None or previous.get("note") != note):
+        lines = note if isinstance(note, list) else [note]
+        parts += [sentence(line) for line in lines if line != ""]
+    return " ".join(parts)
+
+
+def spoken_texts(lesson):
+    r"""\brief The narrated cards of `lesson` in timeline order as (key, text) pairs: "title",
+    "segment_<k>" (k from 1, every segment), "coda_<j>" (j from 1), "summary"; text "" for a
+    silent card. Empty list when lesson lacks "narration": true.
+    \detail title: "title_say", else kicker + " " + title. A split or grid segment: its "say",
+    else the sentences of, joined by one space: its point's keyword when it starts a run (as
+    build_edit's fade rule); its body's new lines (a list body: the entries after the previous
+    segment's body when that segment has the same point, is not a design segment and its body
+    is a list that is a prefix of this one, otherwise all entries, "" entries skipped; a text
+    body: the text unless that same-point previous segment's body is the same text); its note
+    when present and not equal to that previous segment's note (a list note read line by
+    line, "" skipped). A design segment or coda entry: its "say", else the sentences of the
+    heading, then each line's text and its accent when present. summary: per row its "say"
+    (skipped when "") or key + ": " + body, each through sentence, joined by one space.
+    \pre lesson passed load_lesson. Pure."""
+    if not lesson.get("narration", False):
+        return []
+    texts = [("title", lesson.get("title_say", f"{lesson['kicker']} {lesson['title']}"))]
+    segments = lesson["segments"]
+    for k, segment in enumerate(segments):
+        if "say" in segment:
+            text = segment["say"]
+        elif "design" in segment:
+            text = _design_sentences(segment["design"])
+        else:
+            text = _segment_sentences(segments, k, lesson["points"])
+        texts.append((f"segment_{k + 1}", text))
+    for j, entry in enumerate(lesson.get("coda", []), start=1):
+        texts.append((f"coda_{j}", entry["say"] if "say" in entry
+                      else _design_sentences(entry["design"])))
+    rows = []
+    for row in lesson["summary"]:
+        said = row.get("say", f"{row['key']}: {row['body']}")
+        if said != "":
+            rows.append(sentence(said))
+    texts.append(("summary", " ".join(rows)))
+    return texts
+
+
+def narrated_card_ms(card_ms, voice_ms):
+    r"""\brief max(card_ms, NARRATION_LEAD_MS + voice_ms + NARRATION_TAIL_MS), or card_ms when
+    voice_ms is 0. \pre card_ms >= 0, voice_ms >= 0. Pure."""
+    if voice_ms == 0:
+        return card_ms
+    return max(card_ms, NARRATION_LEAD_MS + voice_ms + NARRATION_TAIL_MS)
+
+
+def narrated_timing(timing, lesson, voice_ms):
+    r"""\brief (timing', lesson') copies with title_ms, summary_ms and every segment's and coda
+    entry's hold_ms extended; voice_ms maps spoken_texts keys to measured ms (a missing key
+    counts as 0). The inputs are not modified. Pure.
+    \detail title_ms becomes narrated_card_ms(title_ms, voice_ms["title"]), summary_ms likewise
+    with "summary". Segment k ("segment_<k>") and coda entry j ("coda_<j>") of length L (played
+    span + hold_ms) get hold_ms + narrated_card_ms(L, voice) - L; the played span never
+    changes, and a card that needs no extension keeps its hold_ms as it was (absent stays
+    absent). Every other field, the outro included, is copied unchanged."""
+    timing = copy.deepcopy(timing)
+    lesson = copy.deepcopy(lesson)
+    timing["title_ms"] = narrated_card_ms(timing["title_ms"], voice_ms.get("title", 0))
+    lesson["summary_ms"] = narrated_card_ms(lesson["summary_ms"], voice_ms.get("summary", 0))
+    cards = [(f"segment_{k}", s) for k, s in enumerate(lesson["segments"], start=1)]
+    cards += [(f"coda_{j}", e) for j, e in enumerate(lesson.get("coda", []), start=1)]
+    for key, card in cards:
+        length = _segment_ms(card)
+        extra = narrated_card_ms(length, voice_ms.get(key, 0)) - length
+        if extra > 0:
+            card["hold_ms"] = card.get("hold_ms", 0) + extra
+    return timing, lesson
+
+
+def narration_path(work, text):
+    r"""\brief <work>/narration/<first 16 hex of sha1(NARRATION_VOICE + "\n" + text)>.wav.
+    Pure."""
+    digest = hashlib.sha1(f"{NARRATION_VOICE}\n{text}".encode()).hexdigest()[:16]
+    return pathlib.Path(work) / "narration" / f"{digest}.wav"
+
+
 # ISSUE 26-12-10-03 Lesson segments of a non-whole frame count may each come out one frame long
 def expected_length_ms(timing, lesson, segment_ms, coda_ms=()):
     r"""\brief logo_ms + title_ms + sum(segment_ms) + summary_ms + ad_ms - (runs + 3) * fade_ms,
@@ -885,7 +1045,7 @@ def expected_length_ms(timing, lesson, segment_ms, coda_ms=()):
     return length
 
 
-def build_edit(timing, lesson, segment_ms, assets, coda_ms=()):
+def build_edit(timing, lesson, segment_ms, assets, coda_ms=(), narrated_cards=frozenset()):
     r"""\brief The clip_edit list {"output": assemble.OUTPUT, "clips": [...]} of the timeline.
     \pre assets maps "logo_from", "logo", "title", "summary", "ad" and "segment_<k>" (k from 1)
     to absolute paths, and also "outro_title" and "outro_<j>" (j from 1) when lesson has
@@ -904,10 +1064,15 @@ def build_edit(timing, lesson, segment_ms, assets, coda_ms=()):
     entry and the ad carry "xfade_ms" fade_ms and "transition" "black"; any other segment
     carries "xfade_ms" 0 and no "transition"; with fade_ms 0 no join after the logo has a
     "transition". Its clip_edit length equals expected_length_ms(timing, lesson, segment_ms,
-    coda_ms). Pure."""
+    coda_ms). A key of narrated_cards ("title", "summary") makes that clip {"file":
+    assets[key], "in_ms": 0, "out_ms": its ms, "audio": true} (a rendered card with its voice)
+    in place of the image clip, with the same join; with the default every clip is as above.
+    Pure."""
     fade = timing["fade_ms"]
 
     def image(key, duration_ms):
+        if key in narrated_cards:
+            return {"file": assets[key], "in_ms": 0, "out_ms": duration_ms, "audio": True}
         return {"image": assets[key], "duration_ms": duration_ms}
 
     def join(clip, faded):
