@@ -199,6 +199,42 @@ TEST(HeldArmModelTest, EverySettledHoldOfTheFullSetIsReachableWithinLimitsAndCli
     }
 }
 
+// k_bust is a left-arm check: the full set's report never lists it on the right arm.
+TEST(HeldArmBustTest, TheRightArmNeverHasABustEntry) {
+    for (suit::SuitType const suit : k_suits) {
+        for (HeldArmViolation const& v :
+             heldArmReport(baked(suit), suit, HeldCaseSet::k_full).violations) {
+            if (v.arm != BodySide::k_right) continue;
+            EXPECT_NE(v.kind, HeldArmViolationKind::k_bust)
+                << suit::name(suit) << " " << caseName(v.where);
+        }
+    }
+}
+
+// The check is live: on the light suit, every gun steadying at every pitch sinks the left arm into
+// the breasts somewhere, and still never the right arm.
+TEST(HeldArmBustTest, AWiderSteadyTableGivesALeftBustEntry) {
+    suit::SuitType const light = suit::SuitType::k_light;
+    std::vector<SteadyPitchEntry> wide;
+    for (SteadyPitchEntry e : k_steady_pitch_intervals) {
+        if (e.suit != light) continue;
+        e.interval = SteadyPitchInterval{.min_deg = -89, .max_deg = 89};
+        wide.push_back(e);
+    }
+    ASSERT_FALSE(wide.empty());
+    HeldArmReport const report = heldArmReportFor(
+        baked(light), light, HeldCaseSet::k_full, k_hold_curves[static_cast<std::size_t>(light)],
+        std::span<SteadyPitchEntry const>(wide.data(), wide.size()));
+    int left_bust = 0;
+    for (HeldArmViolation const& v : report.violations) {
+        if (v.kind != HeldArmViolationKind::k_bust) continue;
+        EXPECT_EQ(v.arm, BodySide::k_left) << caseName(v.where);
+        EXPECT_GT(v.depth_mm, k_held_bust_overlap_mm) << caseName(v.where);
+        ++left_bust;
+    }
+    EXPECT_GT(left_bust, 0);
+}
+
 // heldArmRecordedDeviation: the driven state its Doxygen names.
 DrivenMotion recordedState(int dir) {
     DrivenMotion d;
