@@ -154,7 +154,7 @@ The cast of the Capper section, with these differences. Positions in mm.
 |---|---|
 | 0 Bastion (ego) | 5 % armor and no shield in `r_offense` (`--armor 5 --shield 0`); spawn (−317294, −536073), in `r_defense` (−307290, −542701), off Warden's laser line; `--slot 2` (chaingun) in `r_onflag` |
 | 1 Vex | light, F1 + 15 m up the plateau edge (−304006, −526883), yaw −123.53, armor 10, shield 0; walks at 30 km/h |
-| 2 Warden | `slot=2` (chaingun) in `r_defense` and `r_onflag` |
+| 2 Warden | `slot=2` (chaingun) in `r_defense` and `r_onflag`; `r_offense`: (−322222, −529777), off Maul's line of fire at Bastion |
 | 9 Maul | `r_offense`: (−309821, −530227), `slot=2`; `r_defense`: (−313979, −531071), armor 5, shield 0; `r_onflag`: (−302700, −497757) |
 
 ## Scenes
@@ -165,7 +165,7 @@ The cast of the Capper section, with these differences. Positions in mm.
 | `r_defense` | `--speed 1=30`, `1:move:f:4000@0`, `2:aim_at:1@0`, `2:laser:300@100`, `2:aim_at:9@500`, `2:fire_hold:600@600`, `2:aim_at:1@1300`, `2:fire_hold:600@1750`, `2:move:f:2500@2500` | 5000 |
 | `r_onflag` | `--slot 2 --speed 1=30`, `1:move:f:4000@0`, `0:aim_at:1@1500`, `0:fire_hold:800@1750`, `2:aim_at:1@1500`, `2:move:f:2500@2500` | 5000 |
 
-Wisp's `VREQ8` is the capper menu path To East, From West, 8 x 5 s = 40 s; Vex makes no grab call.
+The `r_defense` capture ends before Warden reaches the dropped flag; the return step check stays in the scene and the return is seen in `r_onflag`. Wisp's `VREQ8` is the capper menu path To East, From West, 8 x 5 s = 40 s; Vex makes no grab call.
 
 ## Checks
 
@@ -208,10 +208,10 @@ HUD set `cap`, 1536x1080, config dir `generated/advent/19/config`.
 
 | capture | scene | track | recording ms | beats inside (ms) | raw length |
 |---|---|---|---|---|---|
-| `r_offense.mp4` | `r_offense` | `r_pov9` (Maul) | 1300–2800 | grab 1620, kill 2360 | 1.52 s |
-| `r_defense.mp4` | `r_defense` | `r_pov2` (Warden) | 0–3700 | spot 190, kill 990, grab 1620, capper kill 2060, return 3420 | 3.72 s |
+| `r_offense.mp4` | `r_offense` | `r_pov9` (Maul) | 1300–2600 | grab 1620, kill 2360 | 1.52 s |
+| `r_defense.mp4` | `r_defense` | `r_pov2` (Warden) | 0–3150 | spot 190, kill 990, grab 1620, capper kill 2060, return 3420 | 3.72 s |
 | `r_onflag.mp4` | `r_onflag` | `r_pov0` (Bastion) | 1300–3700 | grab 1620, kill 2060, return 3420 | 2.42 s |
 
 ## Stills
 
-`stills/r_offense_1000.png` (recording 2300, before the kill, with Wisp's timer row), `stills/r_defense_300.png` (the laser on Vex), `stills/r_defense_2100.png` (after the capper kill), `stills/r_onflag_800.png` (recording 2100, after the kill) and `stills/r_onflag_2200.png` (recording 3500, after the return): the capture of that name at that video ms.
+`stills/r_offense_1000.png` (recording 2300, before the kill, with Wisp's timer row), `stills/r_defense_300.png` (the laser on Vex), `stills/r_defense_2250.png` (recording 2250, after the capper kill), `stills/r_onflag_950.png` (recording 2250, after the kill) and `stills/r_onflag_2200.png` (recording 3500, after the return): the capture of that name at that video ms.

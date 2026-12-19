@@ -27,6 +27,7 @@ scene19_cap_hud
 
 WARDEN="suit=medium,team=1,x=-321723,y=-539136,name=Warden"
 WARDEN_GUN="suit=medium,team=1,x=-321723,y=-539136,slot=2,name=Warden"
+WARDEN_OFF="suit=medium,team=1,x=-322222,y=-529777,name=Warden"
 MAUL="suit=medium,team=2,x=-302700,y=-497757,name=Maul"
 VEX15="suit=light,team=2,x=-304006,y=-526883,yaw=-123.53,pitch=0,armor=10,shield=0,name=Vex"
 
@@ -54,7 +55,7 @@ roles_scene() {
         --role 10=offense --role 11=defense --role 12=defense --role 13=on_flag "$@"
 }
 
-roles_scene r_offense 3500 "$VEX15" "$WARDEN" "suit=medium,team=2,x=-309821,y=-530227,slot=2,name=Maul" \
+roles_scene r_offense 3500 "$VEX15" "$WARDEN_OFF" "suit=medium,team=2,x=-309821,y=-530227,slot=2,name=Maul" \
     --armor 5 --shield 0 --speed 1=30 --do 1:move:f:4000@0 --voice 8=VREQ8@0 \
     --do 9:aim_at:0@0 --do 9:fire_hold:1000@1700
 
@@ -83,11 +84,11 @@ if [[ "${ROLES_CHECKS_ONLY:-}" == 1 ]]; then
     exit 0
 fi
 
-scene19_capture r_offense r_offense r_pov9 1300 2800 cap
-scene19_capture r_defense r_defense r_pov2 0 3700 cap
+scene19_capture r_offense r_offense r_pov9 1300 2600 cap
+scene19_capture r_defense r_defense r_pov2 0 3150 cap
 scene19_capture r_onflag r_onflag r_pov0 1300 3700 cap
 scene19_still r_offense 1000
 scene19_still r_defense 300
-scene19_still r_defense 2100
-scene19_still r_onflag 800
+scene19_still r_defense 2250
+scene19_still r_onflag 950
 scene19_still r_onflag 2200
