@@ -13,6 +13,8 @@
 #include "src/unbound/world/map_data.hpp"
 #include "tools/scene_replay/scene_replay_args.hpp"
 #include "tools/scene_viewer/scene_script.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/state/agent_identity.hpp"
 
@@ -31,6 +33,18 @@ inline constexpr std::int64_t k_scene_replay_unix_s = 0;
 /// \brief The rules a scene runs `mode` under: `rulesFor(mode)` with `warmup_s = 0` and every
 ///   `suit_cap_thirds` entry 3 (no cap). Every other field is the preset's. Pure.
 [[nodiscard]] ModeRules sceneReplayRules(ModeKind mode);
+
+/// \brief sceneReplayRules(options.mode) with withModePreset of options.preset applied when set:
+///   the rules a scene runs under. Pure.
+/// \pre options.preset, when set, names an entry of k_mode_presets.
+[[nodiscard]] ModeRules sceneReplayRules(SceneReplayOptions const& options);
+
+/// \brief The velocity `--speed` stages: (cos p cos y, cos p sin y, sin p) times
+///   kmh * 10000 / 36 mm/s, y = yaw_deg and p = pitch_deg in radians, each component rounded to
+///   the nearest mm/s (halves away from zero). Its length is kmh * 10000 / 36 mm/s within one
+///   mm/s per component. kmh 0 gives the zero vector. Pure.
+/// \pre 0 <= kmh <= 400; pitch_deg in [-89, 89].
+[[nodiscard]] Vec3<ExactSpeed> sceneStagedVelocity(double yaw_deg, double pitch_deg, int kmh);
 
 /// \brief The roster identity of a scene agent.
 /// \detail `name` = `spec.name`, else `botDisplayName(spec.suit)`; `body_color` =
@@ -77,7 +91,7 @@ struct SceneReplayResult {
     std::string digest;
 };
 
-/// \brief Runs `args.script` through a GameHost under `sceneReplayRules(args.options.mode)` and
+/// \brief Runs `args.script` through a GameHost under `sceneReplayRules(args.options)` and
 ///   records it as a server, k_high replay in `work_dir`.
 /// \detail The sequence:
 ///   - Build the scene (`buildSceneSetup`) and the host from its world with `flags` cleared, so
@@ -85,11 +99,16 @@ struct SceneReplayResult {
 ///   - Identities from `sceneAgentIdentity`.
 ///   - Pre-roll until live (`forceReady` of the ego, then ticks).
 ///   - `placeAgent` of every scene body; a body whose spec has `shield_pct` is placed with
-///     `live.vitals.last_damage` = the host's tick at placement.
+///     `live.vitals.last_damage` = the host's tick at placement, and agent i with
+///     `options.speeds_kmh[i]` with `live.body.velocity = sceneStagedVelocity(spec yaw_deg, spec
+///     pitch_deg, kmh)` (the `--agent` yaw and pitch, not later `look` actions).
 ///   - When any `options.team_scores` entry is set or `options.clock_left_s > 0`:
-///     `stageLiveMatch(startingScores(sceneReplayRules(mode)) with each set entry overriding its
-///     team, clock_left_s)`. Then, per agent i in index order with `flag_team != 0`,
-///     `stageFlagCarry(flag_team, i)`: the agent carries the map's flag of that team.
+///     `stageLiveMatch(startingScores(sceneReplayRules(options)) with each set entry overriding
+///     its team, clock_left_s)`. Then, per agent i in index order with `flag_team != 0`,
+///     `stageFlagCarry(flag_team, i)`: the agent carries the map's flag of that team. Then
+///     `stageFlagCarry(0, merc_flag_agent)` when set, then `stageAgentRole` per `options.roles`
+///     entry in agent order, then `stageAgentStats` per `options.stats` entry in agent order
+///     (`PlayerStats{kills, deaths, damage_dealt}`, every other field 0, and `banked`).
 ///   - Start the recording, then step ticks 0..`lastSceneTick(script)` with `sceneInputsForTick`
 ///     resolved against the host's state.
 ///
@@ -106,8 +125,9 @@ struct SceneReplayResult {
 ///     respawned body idles.
 ///   - After each tick, `noteFlagEvents(route, host.events().flags, agent, &follower)` runs for
 ///     every route agent that has not stopped.
-///   - Without route agents the file, trace and digest equal those of the same arguments with
-///     no route agent support, byte for byte.
+///   - Without route agents and without `preset`, `roles`, `speeds_kmh`, `stats` and
+///     `merc_flag_agent` the file, trace and digest equal those of the same arguments with no
+///     route agent or staging support for them, byte for byte.
 ///
 ///   The file:
 ///   - Its header is role server, fidelity high, `map_stem == script.map_name`, started
@@ -126,6 +146,12 @@ struct SceneReplayResult {
 ///     plus at most one tick of regeneration, and each agent with `shield_pct` its staged shield
 ///     exactly; that shield holds while no damage reaches the agent for the recording's first
 ///     `k_shield_regen_delay` − 10 ms.
+///   - With staged stats, a k_stats record at recording time 0 whose row of each staged agent has
+///     the staged kills, deaths and damage dealt plus whatever tick 0 added, and the score
+///     `scoreboardScore` gives after tick 0. With staged roles, every k_stats row of a staged
+///     agent carries its role. The MERC carrier holds the team-0 flag (`k_carried`, holder i) in
+///     the first recorded world. A staged speed shows in the first recorded world's velocity of
+///     that agent, changed by one tick of the sim (gravity, drag, ground contact).
 ///
 ///   The trace is the bridge's own (the server's world and events per tick). For a scene in which
 ///   no agent reaches a flag, its `agent`, `projectile` and `event` lines equal `stepScene`'s.
@@ -142,6 +168,9 @@ struct SceneReplayResult {
 ///   pre-roll ends without the live phase; `"agent <i> could not be placed"` when `placeAgent`
 ///   refuses; `"match staging refused"` when stageLiveMatch refuses; `"agent <i>: no home flag
 ///   of team <t> to carry"` when stageFlagCarry refuses (e.g. a mode or map without that flag);
+///   `"agent <i>: no home MERC flag to carry"` when the MERC stageFlagCarry refuses; `"agent <i>:
+///   role refused"` when stageAgentRole refuses; `"agent <i>: stats refused"` when
+///   stageAgentStats refuses;
 ///   whatever RecordingSession throws when the file cannot be created.
 [[nodiscard]] SceneReplayResult runSceneReplay(SceneReplayArgs const& args, GameMap const& base_map,
                                                GameConfig const& config,

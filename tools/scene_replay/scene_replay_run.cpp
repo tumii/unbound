@@ -4,9 +4,11 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <numbers>
 #include <optional>
 #include <span>
 #include <stdexcept>
@@ -34,9 +36,11 @@
 #include "unbound/game/bot_name.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_phase.hpp"
+#include "unbound/game/rule_settings.hpp"
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/events.hpp"
+#include "unbound/state/stats.hpp"
 #include "unbound/state/world.hpp"
 
 namespace unbound::tools {
@@ -130,6 +134,23 @@ ModeRules sceneReplayRules(ModeKind mode) {
     return rules;
 }
 
+ModeRules sceneReplayRules(SceneReplayOptions const& options) {
+    ModeRules const rules = sceneReplayRules(options.mode);
+    if (!options.preset) return rules;
+    return withModePreset(rules, *findModePreset(*options.preset));
+}
+
+Vec3<ExactSpeed> sceneStagedVelocity(double yaw_deg, double pitch_deg, int kmh) {
+    double const yaw = yaw_deg * std::numbers::pi / 180.0;
+    double const pitch = pitch_deg * std::numbers::pi / 180.0;
+    double const speed_mm_s = static_cast<double>(kmh) * 10000.0 / 36.0;
+    auto const component = [&](double unit) {
+        return static_cast<std::int64_t>(std::llround(unit * speed_mm_s)) * (mm / s);
+    };
+    return Vec3<ExactSpeed>{component(std::cos(pitch) * std::cos(yaw)),
+                            component(std::cos(pitch) * std::sin(yaw)), component(std::sin(pitch))};
+}
+
 AgentIdentity sceneAgentIdentity(SceneAgentSpec const& spec) {
     AgentIdentity identity;
     identity.name = spec.name.value_or(std::string(botDisplayName(spec.suit)));
@@ -154,7 +175,7 @@ SceneReplayResult runSceneReplay(SceneReplayArgs const& args, GameMap const& bas
             return makeSpawnState(map, x_mm, y_mm, loadout, NanosecondI64{});
         },
         256, 5);
-    host.setModeRules(sceneReplayRules(args.options.mode));
+    host.setModeRules(sceneReplayRules(args.options));
     for (std::size_t i = 0; i < script.agents.size(); ++i) {
         AgentIdentity identity = sceneAgentIdentity(script.agents[i]);
         if (i == 0) {
@@ -199,6 +220,12 @@ SceneReplayResult runSceneReplay(SceneReplayArgs const& args, GameMap const& bas
         if (script.agents[agent.spawn.agent_id].shield_pct.has_value()) {
             agent.live.vitals.last_damage = host.state().tick;
         }
+        auto const speed = args.options.speeds_kmh.find(static_cast<int>(agent.spawn.agent_id));
+        if (speed != args.options.speeds_kmh.end()) {
+            SceneAgentSpec const& spec = script.agents[agent.spawn.agent_id];
+            agent.live.body.velocity =
+                sceneStagedVelocity(spec.yaw_deg, spec.pitch_deg, speed->second);
+        }
         if (!host.placeAgent(agent.spawn.agent_id, agent)) {
             throw std::runtime_error("agent " + std::to_string(agent.spawn.agent_id) +
                                      " could not be placed");
@@ -212,7 +239,7 @@ SceneReplayResult runSceneReplay(SceneReplayArgs const& args, GameMap const& bas
     }
     if (score_staged || options.clock_left_s > 0) {
         std::array<std::int64_t, k_max_teams + 1> scores =
-            startingScores(sceneReplayRules(options.mode));
+            startingScores(sceneReplayRules(options));
         for (std::size_t t = 0; t < scores.size(); ++t) {
             if (options.team_scores[t]) scores[t] = *options.team_scores[t];
         }
@@ -227,6 +254,25 @@ SceneReplayResult runSceneReplay(SceneReplayArgs const& args, GameMap const& bas
                                  static_cast<std::uint64_t>(i))) {
             throw std::runtime_error("agent " + std::to_string(i) + ": no home flag of team " +
                                      std::to_string(flag_team) + " to carry");
+        }
+    }
+    if (options.merc_flag_agent &&
+        !host.stageFlagCarry(0, static_cast<std::uint64_t>(*options.merc_flag_agent))) {
+        throw std::runtime_error("agent " + std::to_string(*options.merc_flag_agent) +
+                                 ": no home MERC flag to carry");
+    }
+    for (auto const& [agent, role] : options.roles) {
+        if (!host.stageAgentRole(static_cast<std::uint64_t>(agent), role)) {
+            throw std::runtime_error("agent " + std::to_string(agent) + ": role refused");
+        }
+    }
+    for (auto const& [agent, row] : options.stats) {
+        PlayerStats stats;
+        stats.kills = row.kills;
+        stats.deaths = row.deaths;
+        stats.damage_dealt = row.damage_dealt;
+        if (!host.stageAgentStats(static_cast<std::uint64_t>(agent), stats, row.banked)) {
+            throw std::runtime_error("agent " + std::to_string(agent) + ": stats refused");
         }
     }
 

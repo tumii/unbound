@@ -671,6 +671,28 @@ bool GameServer::stageFlagCarry(std::uint8_t flag_team, std::uint64_t agent_id) 
     return true;
 }
 
+bool GameServer::stageAgentStats(std::uint64_t agent_id, PlayerStats const& stats,
+                                 std::optional<std::int64_t> banked) {
+    if (m_match.phase != MatchPhase::k_live) return false;
+    if (stats.kills < 0 || stats.deaths < 0 || stats.damage_dealt < 0 || stats.damage_taken < 0 ||
+        stats.top_speed_mm_s < 0 || stats.captures < 0 || stats.returns < 0 || stats.midairs < 0) {
+        return false;
+    }
+    bool const teamless_kills =
+        m_match.rules.team_count == 0 && m_match.rules.scoring == ScoringKind::k_kills;
+    if (banked.has_value() != teamless_kills) return false;
+    if (banked.has_value()) {
+        if (*banked < 0) return false;
+        if (m_match.rules.score_limit != 0 &&
+            *banked >= static_cast<std::int64_t>(m_match.rules.score_limit)) {
+            return false;
+        }
+        m_match.agent_kills[agent_id] = *banked;
+    }
+    m_stats[agent_id] = stats;
+    return true;
+}
+
 bool GameServer::resetAgent(std::uint64_t agent_id, PlayerState state) {
     // A spectator is never spawned.
     if (teamOf(agent_id) == k_spectator_team) return false;

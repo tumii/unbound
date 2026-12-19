@@ -6,6 +6,7 @@
 #include <charconv>
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -14,9 +15,12 @@
 #include <variant>
 #include <vector>
 
+#include "src/unbound/server/flag_presence.hpp"
 #include "tools/scene_viewer/scene_script.hpp"
 #include "unbound/common/file_kinds.hpp"
 #include "unbound/game/game_mode.hpp"
+#include "unbound/game/player_role.hpp"
+#include "unbound/game/rule_settings.hpp"
 
 namespace unbound::tools {
 
@@ -64,7 +68,49 @@ namespace {
     return value;
 }
 
+/// \brief The role `--role` names by `word` (`flex`, `capper`, `offense`, `defense`,
+///   `on_flag`); nullopt for any other text.
+[[nodiscard]] std::optional<PlayerRole> roleWord(std::string_view word) {
+    static constexpr std::array<std::pair<std::string_view, PlayerRole>, 5> k_words{{
+        {"flex", PlayerRole::k_flex},
+        {"capper", PlayerRole::k_capper},
+        {"offense", PlayerRole::k_offense},
+        {"defense", PlayerRole::k_defense},
+        {"on_flag", PlayerRole::k_on_flag},
+    }};
+    for (auto const& [name, role] : k_words) {
+        if (name == word) return role;
+    }
+    return std::nullopt;
+}
+
+/// \brief `text` split at its first `=` into a decimal index and the rest; nullopt without `=`
+///   or with a non-decimal index.
+[[nodiscard]] std::optional<std::pair<std::int64_t, std::string_view>> indexed(
+    std::string_view text) {
+    std::size_t const eq = text.find('=');
+    if (eq == std::string_view::npos) return std::nullopt;
+    std::optional<std::int64_t> const index = decimal(text.substr(0, eq));
+    if (!index) return std::nullopt;
+    return std::pair{*index, text.substr(eq + 1)};
+}
+
+/// \brief Whether `index` names one of `count` agents.
+[[nodiscard]] bool isAgent(std::int64_t index, std::size_t count) {
+    return index >= 0 && static_cast<std::uint64_t>(index) < count;
+}
+
 }  // namespace
+
+ModeRules optionRules(SceneReplayOptions const& options) {
+    ModeRules const rules = rulesFor(options.mode);
+    if (!options.preset) return rules;
+    return withModePreset(rules, *findModePreset(*options.preset));
+}
+
+std::string modeLabel(SceneReplayOptions const& options) {
+    return options.preset ? *options.preset : std::string(modeName(options.mode));
+}
 
 std::variant<SceneReplayArgs, std::string> parseSceneReplayArgs(
     std::vector<std::string_view> const& args) {
@@ -73,6 +119,10 @@ std::variant<SceneReplayArgs, std::string> parseSceneReplayArgs(
     std::optional<std::string_view> clock_text;
     std::vector<std::string_view> score_texts;
     std::vector<std::string_view> route_texts;
+    std::vector<std::string_view> role_texts;
+    std::vector<std::string_view> speed_texts;
+    std::vector<std::string_view> stats_texts;
+    std::optional<std::string_view> merc_text;
     std::vector<std::string_view> scene_args;
     scene_args.reserve(args.size());
     for (std::size_t i = 0; i < args.size(); ++i) {
@@ -83,9 +133,19 @@ std::variant<SceneReplayArgs, std::string> parseSceneReplayArgs(
             ++i;
             continue;
         }
-        if (arg == "--route-agent") {
+        if (arg == "--route-agent" || arg == "--role" || arg == "--speed" || arg == "--stats") {
             if (i + 1 >= args.size()) return std::string(arg) + " needs a value";
-            route_texts.push_back(args[i + 1]);
+            std::vector<std::string_view>& texts = arg == "--route-agent" ? route_texts
+                                                   : arg == "--role"      ? role_texts
+                                                   : arg == "--speed"     ? speed_texts
+                                                                          : stats_texts;
+            texts.push_back(args[i + 1]);
+            ++i;
+            continue;
+        }
+        if (arg == "--merc-flag") {
+            if (i + 1 >= args.size()) return std::string(arg) + " needs a value";
+            merc_text = args[i + 1];
             ++i;
             continue;
         }
@@ -111,8 +171,16 @@ std::variant<SceneReplayArgs, std::string> parseSceneReplayArgs(
 
     if (mode_text) {
         std::optional<ModeKind> const mode = sceneMode(*mode_text);
-        if (!mode) return "unsupported --mode '" + std::string(*mode_text) + "'";
-        out.options.mode = *mode;
+        ModePreset const* const preset = findModePreset(*mode_text);
+        if (!mode && preset == nullptr) {
+            return "unsupported --mode '" + std::string(*mode_text) + "'";
+        }
+        if (mode) {
+            out.options.mode = *mode;
+        } else {
+            out.options.mode = preset->kind;
+            out.options.preset = std::string(preset->name);
+        }
     }
     if (script.map_name.empty() || script.map_name == "flat" ||
         script.map_name.ends_with(k_map_file_suffix)) {
@@ -125,13 +193,14 @@ std::variant<SceneReplayArgs, std::string> parseSceneReplayArgs(
         return "--out must end in " + std::string(k_replay_file_suffix);
     }
 
-    int const team_count = rulesFor(out.options.mode).team_count;
+    ModeRules const rules = optionRules(out.options);
+    std::string const mode_name = modeLabel(out.options);
+    int const team_count = rules.team_count;
     for (std::size_t i = 0; i < script.agents.size(); ++i) {
         int const team = script.agents[i].team;
         if (team > team_count) {
             return "agent " + std::to_string(i) + ": team " + std::to_string(team) + " is beyond " +
-                   std::string(modeName(out.options.mode)) + "'s " + std::to_string(team_count) +
-                   " teams";
+                   mode_name + "'s " + std::to_string(team_count) + " teams";
         }
     }
 
@@ -147,8 +216,6 @@ std::variant<SceneReplayArgs, std::string> parseSceneReplayArgs(
         out.options.viewer = viewer;
     }
 
-    ModeRules const rules = rulesFor(out.options.mode);
-    std::string const mode_name(modeName(out.options.mode));
     for (std::string_view const text : score_texts) {
         std::size_t const eq = text.find('=');
         std::optional<std::int64_t> const team =
@@ -230,6 +297,93 @@ std::variant<SceneReplayArgs, std::string> parseSceneReplayArgs(
         if (follows[i] && script.agents[i].flag_team != 0) {
             return "agent " + std::to_string(i) + " follows a route and cannot start with a flag";
         }
+    }
+
+    for (std::string_view const text : role_texts) {
+        auto const parsed_role = indexed(text);
+        std::optional<PlayerRole> const role =
+            parsed_role ? roleWord(parsed_role->second) : std::nullopt;
+        if (!role) return "invalid --role '" + std::string(text) + "'";
+        std::int64_t const index = parsed_role->first;
+        if (!isAgent(index, script.agents.size())) {
+            return "--role: no agent " + std::to_string(index);
+        }
+        if (!modeHasRoles(out.options.mode)) return "--role: " + mode_name + " has no roles";
+        int const team = script.agents[static_cast<std::size_t>(index)].team;
+        if (team < 1 || team > team_count) {
+            return "agent " + std::to_string(index) + ": a role needs a numbered team";
+        }
+        out.options.roles[static_cast<int>(index)] = *role;
+    }
+
+    for (std::string_view const text : speed_texts) {
+        auto const parsed_speed = indexed(text);
+        std::optional<std::int64_t> const kmh =
+            parsed_speed ? decimal(parsed_speed->second) : std::nullopt;
+        if (!kmh || *kmh < 0 || *kmh > 400) return "invalid --speed '" + std::string(text) + "'";
+        std::int64_t const index = parsed_speed->first;
+        if (!isAgent(index, script.agents.size())) {
+            return "--speed: no agent " + std::to_string(index);
+        }
+        if (follows[static_cast<std::size_t>(index)]) {
+            return "agent " + std::to_string(index) + " follows a route and takes no --speed";
+        }
+        out.options.speeds_kmh[static_cast<int>(index)] = static_cast<int>(*kmh);
+    }
+
+    bool const teamless_kills = team_count == 0 && rules.scoring == ScoringKind::k_kills;
+    for (std::string_view const text : stats_texts) {
+        auto const parsed_stats = indexed(text);
+        std::vector<std::int64_t> fields;
+        bool valid = parsed_stats.has_value();
+        if (valid) {
+            std::string_view rest = parsed_stats->second;
+            while (valid) {
+                std::size_t const colon = rest.find(':');
+                std::optional<std::int64_t> const field = decimal(rest.substr(0, colon));
+                if (!field || *field < 0) valid = false;
+                if (valid) fields.push_back(*field);
+                if (colon == std::string_view::npos) break;
+                rest = rest.substr(colon + 1);
+            }
+        }
+        if (!valid || fields.size() < 3 || fields.size() > 4) {
+            return "invalid --stats '" + std::string(text) + "'";
+        }
+        std::int64_t const index = parsed_stats->first;
+        if (!isAgent(index, script.agents.size())) {
+            return "--stats: no agent " + std::to_string(index);
+        }
+        bool const has_banked = fields.size() == 4;
+        if (teamless_kills && !has_banked) return "--stats: " + mode_name + " needs a banked score";
+        if (!teamless_kills && has_banked) return "--stats: " + mode_name + " has no banked score";
+        SceneStatsArg row{fields[0], fields[1], fields[2], std::nullopt};
+        if (has_banked) {
+            std::int64_t const hi = static_cast<std::int64_t>(rules.score_limit) - 1;
+            if (rules.score_limit != 0 && fields[3] > hi) {
+                return "--stats " + std::string(text) + " is outside 0.." + std::to_string(hi) +
+                       " for " + mode_name;
+            }
+            row.banked = fields[3];
+        }
+        out.options.stats[static_cast<int>(index)] = row;
+    }
+
+    if (merc_text) {
+        std::optional<std::int64_t> const index = decimal(*merc_text);
+        if (!index || !isAgent(*index, script.agents.size())) {
+            return "invalid --merc-flag '" + std::string(*merc_text) + "'";
+        }
+        if (!flagScoringOn(rules)) return "--merc-flag: " + mode_name + " has no MERC flag";
+        std::size_t const agent = static_cast<std::size_t>(*index);
+        if (script.agents[agent].flag_team != 0) {
+            return "agent " + std::to_string(agent) + ": carries a team flag already";
+        }
+        if (follows[agent]) {
+            return "agent " + std::to_string(agent) +
+                   " follows a route and cannot start with a flag";
+        }
+        out.options.merc_flag_agent = static_cast<int>(agent);
     }
     return out;
 }

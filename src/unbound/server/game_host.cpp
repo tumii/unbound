@@ -258,6 +258,19 @@ bool GameHost::stageFlagCarry(std::uint8_t flag_team, std::uint64_t agent_id) {
     return m_server.stageFlagCarry(flag_team, agent_id);
 }
 
+bool GameHost::stageAgentStats(std::uint64_t agent_id, PlayerStats const& stats,
+                               std::optional<std::int64_t> banked) {
+    if (!m_server.stageAgentStats(agent_id, stats, banked)) return false;
+    m_stats_dirty = true;
+    return true;
+}
+
+bool GameHost::stageAgentRole(std::uint64_t agent_id, PlayerRole role) {
+    if (!m_server.setAgentRole(agent_id, role)) return false;
+    m_stats_dirty = true;
+    return true;
+}
+
 void GameHost::configureServerInfo(std::string server_name, std::string map_name, int max_players,
                                    bool local_player_is_playing) {
     m_server_info_base.server_name = std::move(server_name);
@@ -2536,13 +2549,17 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
     }
     // Stats scoreboard: broadcast on the same slow cadence (they change every
     // tick, but the scoreboard is a low-rate overlay -- no need for 100 Hz).
-    if (m_ticks_since_start % k_roster_rebroadcast_ticks == 0) {
+    // A staged row goes out on the next tick, once.
+    if (m_ticks_since_start % k_roster_rebroadcast_ticks == 0 || m_stats_dirty) {
+        m_stats_dirty = false;
         std::vector<ScoreEntryData> const rows = scores();
         ++m_stats_set;
         for (std::vector<std::byte>& batch : encodeStatsBatches(rows, m_stats_set)) {
             m_link->broadcast(std::move(batch));
         }
         feedRecord(encodeStats(rows));
+    }
+    if (m_ticks_since_start % k_roster_rebroadcast_ticks == 0) {
         // Session info (clamp + respawn delay) on the same cadence: heals a
         // lost join-time announce (both are fixed for the session, so
         // re-sending is cheap).

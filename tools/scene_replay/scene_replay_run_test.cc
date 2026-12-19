@@ -5,6 +5,7 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -15,6 +16,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -41,6 +43,8 @@
 #include "unbound/game/bot_name.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_phase.hpp"
+#include "unbound/game/player_role.hpp"
+#include "unbound/game/rule_settings.hpp"
 #include "unbound/game/shield.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
@@ -960,6 +964,229 @@ TEST(RunSceneReplay, TwoRouteRunsAreByteIdentical) {
     RouteRunOut const b = runRouteScene({"--until", "3000"}, "route_b");
     EXPECT_EQ(readBytes(a.result.file), readBytes(b.result.file));
     EXPECT_EQ(a.result.trace, b.result.trace);
+}
+// -- Score staging: presets, --stats, --role, --merc-flag, --speed -----------------------------
+
+ExactSpeed mmps(double v) { return static_cast<std::int64_t>(std::llround(v)) * mm / s; }
+
+TEST(SceneStagedVelocity, ZeroKmhIsTheZeroVector) {
+    Vec3<ExactSpeed> const v = sceneStagedVelocity(37.0, 12.0, 0);
+    EXPECT_QUANTITY_EQ(v.x, mmps(0));
+    EXPECT_QUANTITY_EQ(v.y, mmps(0));
+    EXPECT_QUANTITY_EQ(v.z, mmps(0));
+}
+
+TEST(SceneStagedVelocity, YawZeroPitchZeroPointsAlongPlusX) {
+    Vec3<ExactSpeed> const v = sceneStagedVelocity(0.0, 0.0, 100);
+    EXPECT_QUANTITY_NEAR(v.x, mmps(100 * 10000.0 / 36.0), mmps(1));
+    EXPECT_QUANTITY_EQ(v.y, mmps(0));
+    EXPECT_QUANTITY_EQ(v.z, mmps(0));
+}
+
+TEST(SceneStagedVelocity, YawNinetyPointsAlongPlusY) {
+    Vec3<ExactSpeed> const v = sceneStagedVelocity(90.0, 0.0, 250);
+    EXPECT_QUANTITY_NEAR(v.x, mmps(0), mmps(1));
+    EXPECT_QUANTITY_NEAR(v.y, mmps(250 * 10000.0 / 36.0), mmps(1));
+    EXPECT_QUANTITY_EQ(v.z, mmps(0));
+}
+
+TEST(SceneStagedVelocity, PitchEightyNineIsAlmostStraightUp) {
+    Vec3<ExactSpeed> const v = sceneStagedVelocity(0.0, 89.0, 100);
+    double const len = 100 * 10000.0 / 36.0;
+    EXPECT_GT(v.z, mmps(0.999 * len));
+    EXPECT_GT(v.x, mmps(0));
+    EXPECT_LT(v.x, mmps(0.02 * len));
+    EXPECT_QUANTITY_NEAR(v.y, mmps(0), mmps(1));
+}
+
+TEST(SceneStagedVelocity, EachComponentIsTheDirectionTimesTheSpeedWithinOneMillimetrePerSecond) {
+    constexpr double k_pi = 3.14159265358979323846;
+    for (int const kmh : {1, 30, 101, 400}) {
+        for (auto const [yaw, pitch] : {std::pair{0.0, 0.0}, std::pair{33.0, -20.0},
+                                        std::pair{-120.0, 45.0}, std::pair{270.0, -89.0}}) {
+            double const len = kmh * 10000.0 / 36.0;
+            double const y = yaw * k_pi / 180.0;
+            double const p = pitch * k_pi / 180.0;
+            Vec3<ExactSpeed> const v = sceneStagedVelocity(yaw, pitch, kmh);
+            EXPECT_QUANTITY_NEAR(v.x, mmps(std::cos(p) * std::cos(y) * len), mmps(1)) << kmh;
+            EXPECT_QUANTITY_NEAR(v.y, mmps(std::cos(p) * std::sin(y) * len), mmps(1)) << kmh;
+            EXPECT_QUANTITY_NEAR(v.z, mmps(std::sin(p) * len), mmps(1)) << kmh;
+        }
+    }
+}
+
+TEST(SceneReplayRulesOptions, PlainOptionsEqualTheModeOverload) {
+    for (ModeKind const mode : k_modes) {
+        SceneReplayOptions options;
+        options.mode = mode;
+        EXPECT_EQ(sceneReplayRules(options), sceneReplayRules(mode)) << modeName(mode);
+    }
+}
+
+TEST(SceneReplayRulesOptions, PresetIsAppliedOverTheModeRules) {
+    for (ModePreset const& preset : k_mode_presets) {
+        SceneReplayOptions options;
+        options.mode = preset.kind;
+        options.preset = std::string(preset.name);
+        EXPECT_EQ(sceneReplayRules(options), withModePreset(sceneReplayRules(preset.kind), preset))
+            << preset.name;
+    }
+}
+
+// Every k_stats record of a file, in file order, with its time.
+std::vector<std::pair<NanosecondI64, std::vector<ScoreEntryData>>> statsRecords(
+    std::filesystem::path const& file) {
+    std::vector<std::pair<NanosecondI64, std::vector<ScoreEntryData>>> out;
+    for (replay::Record const& r : replay::decodeReplay(readBytes(file)).records) {
+        if (r.kind != replay::RecordKind::k_message) continue;
+        if (messageType(r.payload) != MessageType::k_stats) continue;
+        out.emplace_back(r.time, decodeStats(r.payload));
+    }
+    return out;
+}
+
+std::optional<ScoreEntryData> rowFor(std::vector<ScoreEntryData> const& rows, std::uint64_t id) {
+    for (ScoreEntryData const& row : rows) {
+        if (row.agent_id == id) return row;
+    }
+    return std::nullopt;
+}
+
+// The k_stats convergent at the recording's start.
+std::vector<ScoreEntryData> statsAtStart(std::filesystem::path const& file) {
+    replay::ReplayReader reader(replay::decodeReplay(readBytes(file)));
+    for (std::vector<std::byte> const& dg : reader.convergentAt(reader.start())) {
+        if (messageType(dg) == MessageType::k_stats) return decodeStats(dg);
+    }
+    ADD_FAILURE() << "no k_stats at the start";
+    return {};
+}
+
+// ftdm on ubd_drop: two agents a team, nobody fires; agent 1 staged.
+Args ftdmDropArgs(Args const& extra) {
+    return with({"--out",        "ftdm.replay.ubd",
+                 "--map",        "ubd_drop",
+                 "--mode",       "ftdm",
+                 "--spawn-xy",   "0,0",
+                 "--ego-team",   "1",
+                 "--agent",      "suit=medium,team=2,x=6000,y=0",
+                 "--agent",      "suit=light,team=1,x=-6000,y=0",
+                 "--agent",      "suit=heavy,team=2,x=0,y=6000",
+                 "--team-score", "1=33",
+                 "--team-score", "2=31",
+                 "--stats",      "1=9:4:2150",
+                 "--until",      "300"},
+                extra);
+}
+
+TEST(RunSceneReplay, FtdmStagedStatsAreInTheStatsRecordAtTimeZero) {
+    SceneReplayResult const result = run(parsed(ftdmDropArgs({})), "ftdm_stats");
+    std::vector<std::pair<NanosecondI64, std::vector<ScoreEntryData>>> const records =
+        statsRecords(result.file);
+    ASSERT_FALSE(records.empty());
+    replay::ReplayReader reader(replay::decodeReplay(readBytes(result.file)));
+    EXPECT_EQ(records.front().first, reader.start());
+    std::optional<ScoreEntryData> const row = rowFor(statsAtStart(result.file), 1);
+    ASSERT_TRUE(row.has_value());
+    // Nobody fires and nobody is hit at tick 0.
+    EXPECT_EQ(row->kills, 9);
+    EXPECT_EQ(row->deaths, 4);
+    EXPECT_EQ(row->damage_dealt, 2150);
+}
+
+TEST(RunSceneReplay, RabbitMercCarrierHoldsTheFlagAndStartsAtItsBankedScore) {
+    SceneReplayArgs const args =
+        parsed({"--out", "rabbit.replay.ubd", "--map", "ubd_rabbit_hole", "--mode", "rabbit",
+                "--spawn-xy", "0,0", "--ego-team", "0", "--agent", "suit=medium,team=0,x=6000,y=0",
+                "--merc-flag", "1", "--stats", "1=3:1:900:120", "--until", "300"});
+    SceneReplayResult const result = run(args, "rabbit_merc");
+    replay::ReplayReader reader(replay::decodeReplay(readBytes(result.file)));
+    WorldState const first = reader.worldAt(reader.start());
+    int carried = 0;
+    for (FlagState const& flag : first.flags) {
+        if (flag.live.phase != FlagPhase::k_carried) continue;
+        ++carried;
+        EXPECT_EQ(flag.spawn.team_id, 0);
+        EXPECT_EQ(flag.live.holder, 1U);
+    }
+    EXPECT_EQ(carried, 1);
+    std::optional<ScoreEntryData> const row = rowFor(statsAtStart(result.file), 1);
+    ASSERT_TRUE(row.has_value());
+    // The banked value plus whatever tick 0 banked.
+    EXPECT_GE(row->score, 120);
+    EXPECT_GE(row->kills, 3);
+}
+
+TEST(RunSceneReplay, StagedRoleIsOnEveryStatsRowOfTheAgent) {
+    SceneReplayArgs const args =
+        parsed({"--out", "role.replay.ubd", "--map", "katabatic_ta", "--mode", "ctf", "--spawn-xy",
+                "0,0", "--ego-team", "1", "--agent", "suit=medium,team=2,x=6000,y=0", "--agent",
+                "suit=light,team=2,x=-6000,y=0", "--role", "2=capper", "--until", "300"});
+    SceneReplayResult const result = run(args, "role_capper");
+    std::vector<std::pair<NanosecondI64, std::vector<ScoreEntryData>>> const records =
+        statsRecords(result.file);
+    ASSERT_FALSE(records.empty());
+    int rows = 0;
+    for (auto const& [time, entries] : records) {
+        std::optional<ScoreEntryData> const row = rowFor(entries, 2);
+        if (!row) continue;
+        ++rows;
+        EXPECT_EQ(row->role, PlayerRole::k_capper) << "at " << toNanos(time);
+    }
+    EXPECT_GT(rows, 0);
+}
+
+// The vx, vy, vz (mm/s) of `agent <id>` on the trace's first tick.
+std::optional<std::array<double, 3>> firstTickVelocity(std::string const& trace, std::uint64_t id) {
+    int ticks = 0;
+    std::string const prefix = "agent " + std::to_string(id) + " ";
+    for (std::string const& line : linesOf(trace)) {
+        if (startsWith(line, "tick ") && ++ticks > 1) break;
+        if (!startsWith(line, prefix)) continue;
+        std::istringstream in(line);
+        std::string word;
+        double team = 0;
+        double x = 0;
+        double y = 0;
+        double z = 0;
+        std::array<double, 3> v{};
+        in >> word >> word >> team >> x >> y >> z >> v[0] >> v[1] >> v[2];
+        if (!in) return std::nullopt;
+        return v;
+    }
+    return std::nullopt;
+}
+
+TEST(RunSceneReplay, StagedSpeedOfAnAirborneAgentShowsOnTheFirstTraceTick) {
+    // Agent 1's ground height on the map, read from an unstaged run.
+    Args base = {
+        "--out", "speed.replay.ubd", "--map", "katabatic_ta", "--mode", "ctf",     "--spawn-xy",
+        "0,0",   "--ego-team",       "1",     "--trace",      "-",      "--until", "100"};
+    SceneReplayResult const probe =
+        run(parsed(with(base, {"--agent", "suit=medium,team=2,x=6000,y=0"})), "speed_probe");
+    replay::ReplayReader reader(replay::decodeReplay(readBytes(probe.file)));
+    PlayerState const* grounded = agentOf(reader.worldAt(reader.start()), 1);
+    ASSERT_NE(grounded, nullptr);
+    std::string const z = std::to_string(toMillimeters(grounded->live.body.position.z) + 30000);
+    std::string const agent = "suit=medium,team=2,x=6000,y=0,z=" + z + ",yaw=90,pitch=0";
+
+    SceneReplayResult const result =
+        run(parsed(with(base, {"--agent", agent, "--speed", "1=250"})), "speed_staged");
+    std::optional<std::array<double, 3>> const v = firstTickVelocity(result.trace, 1);
+    ASSERT_TRUE(v.has_value()) << result.trace.substr(0, 400);
+    double const want = 250 * 10000.0 / 36.0;
+    double const got = std::sqrt((*v)[0] * (*v)[0] + (*v)[1] * (*v)[1] + (*v)[2] * (*v)[2]);
+    EXPECT_NEAR(got, want, 0.02 * want);
+    EXPECT_GT((*v)[1], 0.9 * want) << "yaw 90 is north (+y)";
+}
+
+TEST(RunSceneReplay, TwoScoreStagedRunsAreByteIdentical) {
+    SceneReplayArgs const args = parsed(ftdmDropArgs({"--speed", "2=120", "--digest", "-"}));
+    SceneReplayResult const a = run(args, "score_twin_a");
+    SceneReplayResult const b = run(args, "score_twin_b");
+    EXPECT_EQ(a.trace, b.trace);
+    EXPECT_EQ(a.digest, b.digest);
+    EXPECT_EQ(readBytes(a.file), readBytes(b.file));
 }
 
 }  // namespace

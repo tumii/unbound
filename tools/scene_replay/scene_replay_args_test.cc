@@ -14,6 +14,8 @@
 
 #include "unbound/common/file_kinds.hpp"
 #include "unbound/game/game_mode.hpp"
+#include "unbound/game/player_role.hpp"
+#include "unbound/game/rule_settings.hpp"
 
 // parseSceneReplayArgs: the bridge's options, the scene grammar beneath them and the refusals.
 namespace unbound::tools {
@@ -527,6 +529,254 @@ TEST(ParseSceneReplayArgs, RouteAgentIsTakenOutWhereverItStands) {
                 "--ego-team", "1", "--agent", "suit=medium,team=2,x=6000,y=0"});
     EXPECT_EQ(args.options.route_agents, (std::vector<SceneRouteAgentArg>{{1, "a.json"}}));
     EXPECT_EQ(args.script.agents.size(), 2U);
+}
+// -- Presets, --role, --speed, --stats, --merc-flag: errors 1, 3, 14 to 17 -----------------------
+
+// A valid two-agent teamless scene (ego and agent 1 on team 0) in `mode`.
+Args teamless(std::string_view mode) {
+    return {"--out",      "out/scene.replay.ubd",
+            "--map",      "t2_katabatic",
+            "--ego-team", "0",
+            "--mode",     mode,
+            "--agent",    "suit=medium,team=0,x=6000,y=0"};
+}
+
+TEST(ParseSceneReplayArgs, NewFlagsAsLastArgumentNeedAValue) {
+    for (std::string_view const flag : {"--role", "--speed", "--stats", "--merc-flag"}) {
+        EXPECT_EQ(errorOf(with(base(), {flag})), std::string(flag) + " needs a value");
+    }
+}
+
+TEST(ParseSceneReplayArgs, PresetModeSetsItsKindAndName) {
+    SceneReplayArgs const rabbit = parsed(teamless("rabbit"));
+    EXPECT_EQ(rabbit.options.mode, ModeKind::k_ffa);
+    EXPECT_EQ(rabbit.options.preset, std::optional<std::string>("rabbit"));
+    SceneReplayArgs const ftdm = parsed(with(base(), {"--mode", "ftdm"}));
+    EXPECT_EQ(ftdm.options.mode, ModeKind::k_tdm);
+    EXPECT_EQ(ftdm.options.preset, std::optional<std::string>("ftdm"));
+}
+
+TEST(ParseSceneReplayArgs, PlainModeSetsNoPresetAndNoStaging) {
+    SceneReplayArgs const args = parsed(with(base(), {"--mode", "tdm"}));
+    EXPECT_FALSE(args.options.preset.has_value());
+    EXPECT_TRUE(args.options.roles.empty());
+    EXPECT_TRUE(args.options.speeds_kmh.empty());
+    EXPECT_TRUE(args.options.stats.empty());
+    EXPECT_FALSE(args.options.merc_flag_agent.has_value());
+}
+
+TEST(ParseSceneReplayArgs, PresetNameIsMatchedExactly) {
+    EXPECT_EQ(errorOf(with(base(), {"--mode", "Rabbit"})), "unsupported --mode 'Rabbit'");
+}
+
+TEST(ParseSceneReplayArgs, MessagesInAPresetNameThePreset) {
+    EXPECT_EQ(errorOf(with(base(), {"--mode", "ftdm", "--agent", "suit=light,team=3,x=0,y=3000"})),
+              "agent 2: team 3 is beyond ftdm's 2 teams");
+    EXPECT_EQ(errorOf(with(base(), {"--mode", "ftdm", "--role", "1=capper"})),
+              "--role: ftdm has no roles");
+    EXPECT_EQ(errorOf(with(teamless("rabbit"), {"--stats", "1=3:1:900"})),
+              "--stats: rabbit needs a banked score");
+}
+
+// Step 14.
+TEST(ParseSceneReplayArgs, RoleIsKeptByAgent) {
+    SceneReplayArgs const args =
+        parsed(with(base(), {"--role", "1=capper", "--role", "0=on_flag"}));
+    EXPECT_EQ(args.options.roles.at(1), PlayerRole::k_capper);
+    EXPECT_EQ(args.options.roles.at(0), PlayerRole::k_on_flag);
+}
+
+TEST(ParseSceneReplayArgs, LastRoleForOneAgentWins) {
+    SceneReplayArgs const args =
+        parsed(with(base(), {"--role", "1=capper", "--role", "1=defense"}));
+    ASSERT_EQ(args.options.roles.size(), 1U);
+    EXPECT_EQ(args.options.roles.at(1), PlayerRole::k_defense);
+}
+
+TEST(ParseSceneReplayArgs, EveryRoleWordParses) {
+    for (std::string_view const word : {"flex", "capper", "offense", "defense", "on_flag"}) {
+        std::string const v = "1=" + std::string(word);
+        EXPECT_EQ(errorOf(with(base(), {"--role", v})), "<parsed>") << word;
+    }
+}
+
+TEST(ParseSceneReplayArgs, MalformedRoleIsInvalid) {
+    for (std::string_view const v : {"1", "1=", "x=capper", "1=Capper", "1=medic", "=capper"}) {
+        EXPECT_EQ(errorOf(with(base(), {"--role", v})), "invalid --role '" + std::string(v) + "'")
+            << v;
+    }
+}
+
+TEST(ParseSceneReplayArgs, RoleForAMissingAgentIsRefused) {
+    EXPECT_EQ(errorOf(with(base(), {"--role", "2=capper"})), "--role: no agent 2");
+    EXPECT_EQ(errorOf(with(base(), {"--role", "-1=capper"})), "--role: no agent -1");
+}
+
+TEST(ParseSceneReplayArgs, RoleInAModeWithoutRolesIsRefused) {
+    EXPECT_EQ(errorOf(with(base(), {"--mode", "tdm", "--role", "1=capper"})),
+              "--role: tdm has no roles");
+}
+
+TEST(ParseSceneReplayArgs, RoleNeedsANumberedTeam) {
+    EXPECT_EQ(
+        errorOf(with(base(), {"--agent", "suit=light,team=0,x=0,y=3000", "--role", "2=capper"})),
+        "agent 2: a role needs a numbered team");
+}
+
+// Step 15.
+TEST(ParseSceneReplayArgs, SpeedBoundariesZeroAndFourHundredAreAccepted) {
+    SceneReplayArgs const args = parsed(with(base(), {"--speed", "0=0", "--speed", "1=400"}));
+    EXPECT_EQ(args.options.speeds_kmh.at(0), 0);
+    EXPECT_EQ(args.options.speeds_kmh.at(1), 400);
+}
+
+TEST(ParseSceneReplayArgs, SpeedOutsideItsRangeOrMalformedIsInvalid) {
+    for (std::string_view const v : {"1=-1", "1=401", "1", "1=", "x=5", "1=5.5"}) {
+        EXPECT_EQ(errorOf(with(base(), {"--speed", v})), "invalid --speed '" + std::string(v) + "'")
+            << v;
+    }
+}
+
+TEST(ParseSceneReplayArgs, LastSpeedForOneAgentWins) {
+    SceneReplayArgs const args = parsed(with(base(), {"--speed", "1=100", "--speed", "1=250"}));
+    ASSERT_EQ(args.options.speeds_kmh.size(), 1U);
+    EXPECT_EQ(args.options.speeds_kmh.at(1), 250);
+}
+
+TEST(ParseSceneReplayArgs, SpeedForAMissingAgentIsRefused) {
+    EXPECT_EQ(errorOf(with(base(), {"--speed", "2=100"})), "--speed: no agent 2");
+}
+
+TEST(ParseSceneReplayArgs, RouteAgentTakesNoSpeed) {
+    EXPECT_EQ(errorOf(with(base(), {"--route-agent", "1=a", "--speed", "1=100"})),
+              "agent 1 follows a route and takes no --speed");
+}
+
+// Step 16.
+TEST(ParseSceneReplayArgs, StatsWithThreeFieldsInATeamMode) {
+    SceneReplayArgs const args = parsed(with(base(), {"--stats", "1=9:4:2150"}));
+    EXPECT_EQ(args.options.stats.at(1), (SceneStatsArg{9, 4, 2150, std::nullopt}));
+}
+
+TEST(ParseSceneReplayArgs, StatsWithABankedScoreInRabbit) {
+    SceneReplayArgs const args = parsed(with(teamless("rabbit"), {"--stats", "1=3:1:900:120"}));
+    EXPECT_EQ(args.options.stats.at(1), (SceneStatsArg{3, 1, 900, 120}));
+}
+
+TEST(ParseSceneReplayArgs, StatsWithTwoOrFiveFieldsIsInvalid) {
+    for (std::string_view const v : {"1=9:4", "1=9:4:2150:1:2"}) {
+        EXPECT_EQ(errorOf(with(base(), {"--stats", v})), "invalid --stats '" + std::string(v) + "'")
+            << v;
+    }
+}
+
+TEST(ParseSceneReplayArgs, StatsWithANegativeOrMalformedFieldIsInvalid) {
+    for (std::string_view const v :
+         {"1=-1:0:0", "1=0:-1:0", "1=0:0:-5", "1=a:0:0", "1", "x=1:2:3"}) {
+        EXPECT_EQ(errorOf(with(base(), {"--stats", v})), "invalid --stats '" + std::string(v) + "'")
+            << v;
+    }
+}
+
+TEST(ParseSceneReplayArgs, LastStatsForOneAgentWins) {
+    SceneReplayArgs const args = parsed(with(base(), {"--stats", "1=1:1:1", "--stats", "1=2:3:4"}));
+    ASSERT_EQ(args.options.stats.size(), 1U);
+    EXPECT_EQ(args.options.stats.at(1), (SceneStatsArg{2, 3, 4, std::nullopt}));
+}
+
+TEST(ParseSceneReplayArgs, StatsForAMissingAgentIsRefused) {
+    EXPECT_EQ(errorOf(with(base(), {"--stats", "2=1:1:1"})), "--stats: no agent 2");
+}
+
+TEST(ParseSceneReplayArgs, TeamlessKillsModesNeedABankedScore) {
+    EXPECT_EQ(errorOf(with(teamless("ffa"), {"--stats", "1=3:1:900"})),
+              "--stats: ffa needs a banked score");
+    EXPECT_EQ(errorOf(with(teamless("rabbit"), {"--stats", "1=3:1:900"})),
+              "--stats: rabbit needs a banked score");
+}
+
+TEST(ParseSceneReplayArgs, OtherModesHaveNoBankedScore) {
+    EXPECT_EQ(errorOf(with(base(), {"--stats", "1=3:1:900:5"})),
+              "--stats: ctf has no banked score");
+    EXPECT_EQ(errorOf(with(base(), {"--mode", "ftdm", "--stats", "1=3:1:900:5"})),
+              "--stats: ftdm has no banked score");
+}
+
+TEST(ParseSceneReplayArgs, BankedScoreBoundariesInRabbit) {
+    std::int64_t const limit = optionRules(parsed(teamless("rabbit")).options).score_limit;
+    ASSERT_GT(limit, 0);
+    std::string const top = "1=0:0:0:" + std::to_string(limit - 1);
+    std::string const at = "1=0:0:0:" + std::to_string(limit);
+    EXPECT_EQ(errorOf(with(teamless("rabbit"), {"--stats", "1=0:0:0:0"})), "<parsed>");
+    EXPECT_EQ(errorOf(with(teamless("rabbit"), {"--stats", top})), "<parsed>");
+    EXPECT_EQ(errorOf(with(teamless("rabbit"), {"--stats", at})),
+              "--stats " + at + " is outside 0.." + std::to_string(limit - 1) + " for rabbit");
+    EXPECT_EQ(errorOf(with(teamless("rabbit"), {"--stats", "1=0:0:0:-1"})),
+              "invalid --stats '1=0:0:0:-1'");
+}
+
+// Step 17.
+TEST(ParseSceneReplayArgs, MercFlagIsKept) {
+    SceneReplayArgs const args = parsed(with(teamless("rabbit"), {"--merc-flag", "1"}));
+    EXPECT_EQ(args.options.merc_flag_agent, std::optional<int>(1));
+}
+
+TEST(ParseSceneReplayArgs, MalformedOrMissingMercFlagAgentIsInvalid) {
+    for (std::string_view const v : {"x", "2", "-1", "1.0"}) {
+        EXPECT_EQ(errorOf(with(teamless("rabbit"), {"--merc-flag", v})),
+                  "invalid --merc-flag '" + std::string(v) + "'")
+            << v;
+    }
+}
+
+TEST(ParseSceneReplayArgs, MercFlagNeedsFlagScoring) {
+    EXPECT_EQ(errorOf(with(teamless("ffa"), {"--merc-flag", "1"})),
+              "--merc-flag: ffa has no MERC flag");
+}
+
+TEST(ParseSceneReplayArgs, MercFlagOnATeamFlagCarrierIsRefused) {
+    // ftdm scores flag kills, so it has a MERC flag, and its teams can name a team flag.
+    EXPECT_EQ(errorOf({"--out", "out/scene.replay.ubd", "--map", "t2_katabatic", "--ego-team", "1",
+                       "--mode", "ftdm", "--agent", "suit=medium,team=2,x=6000,y=0,flag=1",
+                       "--merc-flag", "1"}),
+              "agent 1: carries a team flag already");
+}
+
+TEST(ParseSceneReplayArgs, RouteAgentCannotStartWithTheMercFlag) {
+    EXPECT_EQ(errorOf(with(teamless("rabbit"), {"--route-agent", "1=a", "--merc-flag", "1"})),
+              "agent 1 follows a route and cannot start with a flag");
+}
+
+TEST(ParseSceneReplayArgs, NewChecksRunInTheDocumentedOrder) {
+    // 14 before 15 before 16 before 17, whatever the argv order.
+    EXPECT_EQ(
+        errorOf(with(base(), {"--merc-flag", "x", "--stats", "x", "--speed", "x", "--role", "x"})),
+        "invalid --role 'x'");
+    EXPECT_EQ(errorOf(with(base(), {"--merc-flag", "x", "--stats", "x", "--speed", "x"})),
+              "invalid --speed 'x'");
+    EXPECT_EQ(errorOf(with(base(), {"--merc-flag", "x", "--stats", "x"})), "invalid --stats 'x'");
+}
+
+// optionRules and modeLabel.
+TEST(OptionRules, PlainModeEqualsRulesFor) {
+    for (ModeKind const mode :
+         {ModeKind::k_roam, ModeKind::k_ffa, ModeKind::k_tdm, ModeKind::k_ctf}) {
+        SceneReplayOptions options;
+        options.mode = mode;
+        EXPECT_EQ(optionRules(options), rulesFor(mode)) << modeName(mode);
+        EXPECT_EQ(modeLabel(options), std::string(modeName(mode)));
+    }
+}
+
+TEST(OptionRules, PresetIsAppliedOverItsKind) {
+    for (ModePreset const& preset : k_mode_presets) {
+        SceneReplayOptions options;
+        options.mode = preset.kind;
+        options.preset = std::string(preset.name);
+        EXPECT_EQ(optionRules(options), withModePreset(rulesFor(preset.kind), preset))
+            << preset.name;
+        EXPECT_EQ(modeLabel(options), std::string(preset.name));
+    }
 }
 
 }  // namespace

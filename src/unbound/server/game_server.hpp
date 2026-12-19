@@ -301,6 +301,21 @@ class GameServer {
     ///   follows the holder's body position).
     bool stageFlagCarry(std::uint8_t flag_team, std::uint64_t agent_id);
 
+    /// \brief Stages one agent's scoreboard numbers for a scripted scene.
+    /// \pre Between ticks.
+    /// \detail Returns false and changes nothing when the phase is not MatchPhase::k_live, when any
+    ///   field of `stats` is negative, when `banked` is set and either the match is not teamless
+    ///   k_kills (modeRules().team_count != 0 or scoring != ScoringKind::k_kills) or *banked is
+    ///   outside [0, modeRules().score_limit - 1] (score_limit 0: any *banked >= 0), or when
+    ///   `banked` is not set in a teamless k_kills match. Otherwise stats()[agent_id] becomes
+    ///   `stats` (the row is created when missing; an existing row is replaced whole), and with
+    ///   `banked`, match().agent_kills[agent_id] becomes *banked (an entry of 0 is kept as an
+    ///   entry). Returns true. scoreboardScore(agent_id) reads the staged values from then on, and
+    ///   later ticks accumulate onto them. No event, no chat line, no world change; team scores
+    ///   are untouched (stageLiveMatch stages those).
+    bool stageAgentStats(std::uint64_t agent_id, PlayerStats const& stats,
+                         std::optional<std::int64_t> banked);
+
     /// \brief Replaces a living agent's inventory in place -- `weapons`, `current_slot`, every
     ///   `slot_cooldown_remaining` zeroed, and every `magazine_rounds`/`magazine_reload_remaining`
     ///   re-stamped from the new weapons (same rule as a fresh spawn), the spin (`slots.spin_ns`)
