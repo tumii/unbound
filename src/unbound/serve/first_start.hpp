@@ -98,6 +98,33 @@ inline constexpr char const* k_setup_display_range_text =
 [[nodiscard]] GameConfig applyKeyScheme(GameConfig config, GameConfig const& defaults,
                                         KeyScheme scheme);
 
+/// \brief The answers of the setup wizard's key step. The member defaults are the step's
+///   preselection, which yields the shipped default layout.
+struct KeyWizardAnswers {
+    bool jet_up = false;    ///< the jet key always thrusts up
+    bool jet_jump = false;  ///< with jet_up: the jet key also jumps (read only when jet_up)
+    bool down_jet = true;   ///< a down-jet is enabled
+    bool ski_down = false;  ///< with down_jet: the down-jet rides on the ski key (read only when
+                            ///< down_jet)
+};
+
+/// \brief `config` with its input domain replaced by the layout the key answers describe, built
+///   on `defaults`.
+/// \detail Every input-domain field first takes `defaults`' value. Then:
+///   - `jet_up && jet_jump`: bind_up_jump_jet = defaults.bind_jet, bind_jet = {"", ""};
+///   - `jet_up && !jet_jump`: bind_up_jet = defaults.bind_jet, bind_jet = {"", ""};
+///   - `!jet_up`: no jet change (`jet_jump` is ignored);
+///   - `!down_jet`: jet_down_enabled = false, bind_down = {"", ""}, bind_ski_down = {"", ""}
+///     (`ski_down` is ignored);
+///   - `down_jet && ski_down`: jet_down_enabled = true, bind_ski_down = defaults.bind_ski,
+///     bind_ski = {"", ""}, bind_down = {"", ""};
+///   - `down_jet && !ski_down`: jet_down_enabled = true.
+///   Every other input field keeps `defaults`' value; fields of the other domains are returned
+///   unchanged. With `KeyWizardAnswers{}` and a `defaults` whose jet_down_enabled is true, the
+///   input domain equals `defaults`'. Pure.
+[[nodiscard]] GameConfig applyKeyWizard(GameConfig config, GameConfig const& defaults,
+                                        KeyWizardAnswers answers);
+
 /// \brief `config` after the setup wizard's veteran choice ("I am a veteran, give me the gist").
 /// \detail tutorial_completed = true. When `config`'s loadouts domain equals `tutorial`'s
 ///   (!domainDiffers(k_loadouts, config, tutorial)) -- the set still holds the newcomer

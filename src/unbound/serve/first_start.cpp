@@ -179,6 +179,36 @@ GameConfig applyKeyScheme(GameConfig config, GameConfig const& defaults, KeySche
     return config;
 }
 
+GameConfig applyKeyWizard(GameConfig config, GameConfig const& defaults, KeyWizardAnswers answers) {
+    for (FieldDescriptor const& descriptor : fieldDescriptors()) {
+        if (descriptor.section == ConfigSection::k_input) {
+            copyField(descriptor.spec, config, defaults);
+        }
+    }
+    GameConfig::Binding const unbound_key{.primary = "", .secondary = ""};
+    if (answers.jet_up) {
+        if (answers.jet_jump) {
+            config.bind_up_jump_jet = defaults.bind_jet;
+        } else {
+            config.bind_up_jet = defaults.bind_jet;
+        }
+        config.bind_jet = unbound_key;
+    }
+    if (!answers.down_jet) {
+        config.jet_down_enabled = false;
+        config.bind_down = unbound_key;
+        config.bind_ski_down = unbound_key;
+    } else {
+        config.jet_down_enabled = true;
+        if (answers.ski_down) {
+            config.bind_ski_down = defaults.bind_ski;
+            config.bind_ski = unbound_key;
+            config.bind_down = unbound_key;
+        }
+    }
+    return config;
+}
+
 GameConfig applyVeteranSetup(GameConfig config, GameConfig const& tutorial,
                              GameConfig const& defaults) {
     config.tutorial_completed = true;
