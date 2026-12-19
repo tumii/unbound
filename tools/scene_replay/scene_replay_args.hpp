@@ -51,6 +51,21 @@ struct SceneVoiceArg {
     friend bool operator==(SceneVoiceArg const&, SceneVoiceArg const&) = default;
 };
 
+/// \brief One `--place <i>=<x>,<y>,<z>,<yaw>,<pitch>,<kmh>@<ms>`: before scene tick ms / 10,
+///   agent `agent`'s body moves to (x, y, z) mm (feet), moving at `kmh` along (yaw, pitch) and
+///   looking that way.
+struct ScenePlaceArg {
+    int agent = 0;
+    std::int64_t x_mm = 0;
+    std::int64_t y_mm = 0;
+    std::int64_t z_mm = 0;
+    double yaw_deg = 0.0;    ///< finite
+    double pitch_deg = 0.0;  ///< in [-89, 89]
+    int kmh = 0;             ///< in [0, 400]
+    std::int64_t at_ms = 0;  ///< a positive multiple of k_scene_tick_ms
+    friend bool operator==(ScenePlaceArg const&, ScenePlaceArg const&) = default;
+};
+
 /// \brief The bridge's own options, beside the scene grammar.
 struct SceneReplayOptions {
     /// `--mode roam|ffa|tdm|ctf`, or a preset's kind (`rabbit`: ffa, `ftdm`: tdm); default ctf.
@@ -76,6 +91,8 @@ struct SceneReplayOptions {
     std::optional<int> merc_flag_agent;
     /// `--voice`, repeatable, in argv order.
     std::vector<SceneVoiceArg> voices;
+    /// `--place`, repeatable, in argv order.
+    std::vector<ScenePlaceArg> places;
 };
 
 /// \brief rulesFor(options.mode), with withModePreset(*findModePreset(*options.preset)) applied
@@ -106,14 +123,15 @@ struct SceneReplayArgs {
 /// \brief Parses scene_replay's argv tail (program name stripped): `--mode <v>`, `--viewer <v>`,
 ///   `--team-score <t>=<n>`, `--clock-left <s>`, `--route-agent <i>=<file>`, `--role <i>=<word>`,
 ///   `--speed <i>=<km/h>`, `--stats <i>=<k>:<d>:<dmg>[:<taken>:<top>][:<b>]`, `--merc-flag <i>` and
-///   `--voice <i>=<path>@<ms>` are taken out
+///   `--voice <i>=<path>@<ms>` and `--place <i>=<x>,<y>,<z>,<yaw>,<pitch>,<km/h>@<ms>` are taken
+///   out
 ///   wherever they stand (a repeated one: the last wins; for `--team-score` the last per team;
-///   for `--role`, `--speed` and `--stats` the last per agent; every `--route-agent` and `--voice`
-///   is kept, in argv order), the rest goes to
+///   for `--role`, `--speed` and `--stats` the last per agent; every `--route-agent`, `--voice` and
+///   `--place` is kept, in argv order), the rest goes to
 ///   `parseSceneArgs`, then the bridge's checks run.
 /// \detail Returns the first error, in this order:
 ///   1. `--mode`, `--viewer`, `--team-score`, `--clock-left`, `--route-agent`, `--role`,
-///      `--speed`, `--stats`, `--merc-flag` or `--voice` as the last argument:
+///      `--speed`, `--stats`, `--merc-flag`, `--voice` or `--place` as the last argument:
 ///      `"<flag> needs a value"` (e.g. `"--mode needs a value"`).
 ///   2. Any `parseSceneArgs` error, unchanged (so `"--out is required"` as there).
 ///   3. A mode other than `roam`, `ffa`, `tdm`, `ctf` (exact `modeName` spelling) or a preset
@@ -187,6 +205,15 @@ struct SceneReplayArgs {
 ///      k_scene_tick_ms or above `lastSceneTick(script) * k_scene_tick_ms`: `"--voice: time <ms>
 ///      is not a scene tick"`; `sceneVoiceCall` nullopt: `"--voice: '<path>' is not a line agent
 ///      <i> can say in <mode>"`.
+///   19. Each `--place <v>` in argv order: `<v>` not `<int>=` then six comma-separated values
+///      and `@<int>` (x, y, z decimal integers in mm; yaw and pitch finite decimal numbers,
+///      std::from_chars over the whole part; km/h a decimal integer), or the pitch outside
+///      [-89, 89], or the km/h outside 0..400: `"invalid --place '<v>'"`; the index outside
+///      [0, agents.size()): `"--place: no agent <i>"`; the index a route agent: `"agent <i>
+///      follows a route and takes no --place"`; the time not positive, not a multiple of
+///      k_scene_tick_ms or above `lastSceneTick(script) * k_scene_tick_ms`: `"--place: time <ms>
+///      is not a scene tick"`; an earlier `--place` with the same agent and time: `"--place: agent
+///      <i> is placed twice at <ms> ms"`.
 ///   `--agent armor=`/`energy=` and `--armor`/`--energy`/`--ego-flag` parse in parseSceneArgs.
 ///   Every other scene flag (cameras, render options, `--at`, `--trace`, `--until`) parses as in
 ///   parseSceneArgs. Only `--trace` and `--until` change the run; the rest are ignored. Pure.
