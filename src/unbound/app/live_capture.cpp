@@ -368,12 +368,17 @@ void waitForEncoderInput(SDL_IOStream* input) {
     std::this_thread::sleep_for(std::chrono::milliseconds(1));
 }
 
-/// \brief Asks for a k_encoder_pipe_bytes pipe behind `input` (Linux); keeps the default size
-///   when the system refuses or the platform has no such call.
+/// \brief Asks for a pipe of min(k_encoder_pipe_bytes, /proc/sys/fs/pipe-max-size) behind
+///   `input` (Linux); keeps the default size when that file cannot be read, the descriptor is
+///   unknown, the call fails or the platform has no such call.
 void enlargeEncoderPipe([[maybe_unused]] SDL_IOStream* input) {
 #ifdef F_SETPIPE_SZ
     int const fd = encoderInputFd(input);
-    if (fd >= 0) fcntl(fd, F_SETPIPE_SZ, k_encoder_pipe_bytes);
+    if (fd < 0) return;
+    std::ifstream max_file("/proc/sys/fs/pipe-max-size");
+    long max_bytes = 0;
+    if (!(max_file >> max_bytes) || max_bytes <= 0) return;
+    fcntl(fd, F_SETPIPE_SZ, static_cast<int>(std::min<long>(k_encoder_pipe_bytes, max_bytes)));
 #endif
 }
 

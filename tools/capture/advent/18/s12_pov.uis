@@ -2,8 +2,8 @@
 # Window 1536x1080 at ui_scale_percent 100 (UI scale 1, logical px = pixels). Funnel column
 # x 1200..1520; team buttons y 24..60 and 64..100, AUTO/SPECTATE y 104..132; loadout row i
 # centre y 151 + 30 i; EDIT LOADOUTS y 434..462. Map fit: 1.591 px/m, map centre (592, 540),
-# north up. Ann's spot is world (0, -150 m); refused click (597, 778) is 3.2 m from it, the
-# valid spot (604, 778) 7.6 m. The loadout editor coordinates are its window at 1536x1080.
+# north up. Ann's spot is world (0, -150 m); refused click (587, 778) is 3.2 m west of it, the
+# valid spot (606, 778) 8.8 m east, on the far side from the cursor's approach. The loadout editor coordinates are its window at 1536x1080.
 size 1536 1080
 wait 5000
 key Y
@@ -29,19 +29,20 @@ wait 300
 click
 wait 1200
 mark refused
-move 597 778 1200
+move 587 778 1200
 wait 300
 click
 wait 1700
 mark spot
-move 604 778 600
+move 606 778 600
 wait 200
 down
 wait 900
 mark drag
-move 604 700 900
+move 606 700 900
 up
-wait 1200
+move 760 620 400
+wait 800
 mark views
 key C
 wait 700

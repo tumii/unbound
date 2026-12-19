@@ -120,7 +120,7 @@ for key, ok in checks:
         sys.exit(1)
 lost = info["repeated"] + info["dropped"] + info["unread"]
 if lost * 100 > info["frames"]:
-    print(f"scenes: {scene}: repeated+dropped+unread {lost} of {info['frames']} frames")
+    print(f"scenes: {scene}: repeated+dropped+unread {lost}")
     sys.exit(1)
 print(f"scenes: {scene}: frames {info['frames']} repeated {info['repeated']} "
       f"dropped {info['dropped']} unread {info['unread']} video_ms {info['video_ms']}")

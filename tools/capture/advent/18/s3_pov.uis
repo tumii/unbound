@@ -1,7 +1,7 @@
 # Video 18, scene 3 (CTF on arx_novena_ta): the listen host's POV, captured.
 # Window 1536x1080, UI scale 1. Team buttons y 24..60 and 64..100; the role step's buttons
 # CAPPER/OFFENSE y 24..60, DEFENSE/ON FLAG y 64..100, left half x 1208..1356, right half
-# x 1364..1512; loadout row i centre y 151 + 30 i. Map fit: 0.2428 px/m, map centre (592, 540),
+# x 1364..1512 (the cursor rests on a button's title line, above its count); loadout row i centre y 151 + 30 i. Map fit: 0.2428 px/m, map centre (592, 540),
 # north up; the spot (633, 642) is world (169, -420 m), inside CORE's zone south of its flag.
 size 1536 1080
 wait 14000
@@ -14,16 +14,26 @@ move 1382 42 600
 click
 wait 1200
 mark roles
-move 1300 42 600
+move 1300 29 600
 wait 700
-move 1450 42 600
+move 1456 29 600
 wait 700
-move 1300 82 600
+move 1300 69 600
 wait 700
-move 1450 82 600
+move 1456 69 600
 wait 900
 click
-wait 1500
+wait 1200
+move 1360 78 600
+click
+wait 900
+move 1382 42 500
+click
+wait 600
+move 1456 69 400
+wait 1800
+click
+wait 1200
 mark loadout
 move 1380 237 800
 click
@@ -31,7 +41,7 @@ wait 1200
 mark spot
 move 633 642 1200
 click
-wait 2000
+wait 600
 mark voice
 key V
 wait 600
