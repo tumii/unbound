@@ -223,6 +223,24 @@ TEST(SceneReplaySmoke, FiveFieldStatsOnATdmSceneExitsZero) {
         << readText(dir / "stderr.txt");
 }
 
+// A --place of agent 1 on a ctf scene runs to exit 0.
+TEST(SceneReplaySmoke, PlaceOnACtfSceneExitsZero) {
+    std::filesystem::path const dir =
+        std::filesystem::path(::testing::TempDir()) / "scene_replay_smoke_place";
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir);
+    std::vector<std::string> const args = {"--out",      (dir / "p.replay.ubd").string(),
+                                           "--map",      "katabatic_ta",
+                                           "--mode",     "ctf",
+                                           "--spawn-xy", "0,0",
+                                           "--ego-team", "1",
+                                           "--agent",    "suit=medium,team=2,x=6000,y=0",
+                                           "--place",    "1=6000,4000,80000,90,0,150@200",
+                                           "--until",    "500"};
+    EXPECT_EQ(runBinary(args, dir / "stdout.txt", dir / "stderr.txt"), 0)
+        << readText(dir / "stderr.txt");
+}
+
 // The ftdm acceptance scene: five agents a team on ubd_drop, staged team scores and agent 1's
 // stats; the file's stats at recording time 0 show the staged scoreboard.
 TEST(SceneReplaySmoke, FtdmStagedScoreboardIsInTheFileAtTimeZero) {

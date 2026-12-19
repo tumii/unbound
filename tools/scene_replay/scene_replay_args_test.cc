@@ -949,6 +949,102 @@ TEST(ParseSceneReplayArgs, VoiceIsCheckedAfterMercFlag) {
     EXPECT_EQ(errorOf(voiced({"--voice", "x", "--merc-flag", "x"})), "invalid --merc-flag 'x'");
 }
 
+// Step 19 (--place).
+Args placed(Args const& extra) { return with(base(), with({"--until", "500"}, extra)); }
+
+std::string invalidPlace(std::string_view v) { return "invalid --place '" + std::string(v) + "'"; }
+
+TEST(ParseSceneReplayArgs, PlaceAsLastArgumentNeedsAValue) {
+    EXPECT_EQ(errorOf(with(base(), {"--place"})), "--place needs a value");
+}
+
+TEST(ParseSceneReplayArgs, NoPlaceByDefault) { EXPECT_TRUE(parsed(base()).options.places.empty()); }
+
+TEST(ParseSceneReplayArgs, PlaceFieldsAreKept) {
+    SceneReplayArgs const args = parsed(placed({"--place", "1=-100,2500,30000,-37.5,-89,400@10"}));
+    ASSERT_EQ(args.options.places.size(), 1U);
+    EXPECT_EQ(args.options.places[0], (ScenePlaceArg{1, -100, 2500, 30000, -37.5, -89.0, 400, 10}));
+}
+
+TEST(ParseSceneReplayArgs, PlaceAcceptsIntegerAndFractionalYawAndEachPitchBoundary) {
+    for (std::string_view const v :
+         {"0=0,0,0,90,0,0@10", "0=0,0,0,-37.5,0,0@10", "0=0,0,0,0,-89,0@10", "0=0,0,0,0,89,0@10",
+          "0=0,0,0,0,0,400@10"}) {
+        EXPECT_EQ(errorOf(placed({"--place", v})), "<parsed>") << v;
+    }
+}
+
+TEST(ParseSceneReplayArgs, PlacesAreKeptInArgvOrder) {
+    SceneReplayArgs const args =
+        parsed(placed({"--place", "1=5,0,0,0,0,0@200", "--place", "1=6,0,0,0,0,0@100", "--place",
+                       "0=7,0,0,0,0,0@100"}));
+    ASSERT_EQ(args.options.places.size(), 3U);
+    EXPECT_EQ(args.options.places[0].x_mm, 5);
+    EXPECT_EQ(args.options.places[0].at_ms, 200);
+    EXPECT_EQ(args.options.places[1].x_mm, 6);
+    EXPECT_EQ(args.options.places[1].at_ms, 100);
+    EXPECT_EQ(args.options.places[2].agent, 0);
+    EXPECT_EQ(args.options.places[2].at_ms, 100);
+}
+
+TEST(ParseSceneReplayArgs, MalformedPlaceIsInvalid) {
+    for (std::string_view const v :
+         {"1=0,0,0,0,0@10", "1=0,0,0,0,0,0,0@10", "1=0,0,0,0,0,0", "1=0.5,0,0,0,0,0@10",
+          "1=0,0,0,nan,0,0@10", "1=0,0,0,0,nan,0@10", "1=0,0,0,0,-89.5,0@10", "1=0,0,0,0,89.5,0@10",
+          "1=0,0,0,0,0,-1@10", "1=0,0,0,0,0,401@10"}) {
+        EXPECT_EQ(errorOf(placed({"--place", v})), invalidPlace(v)) << v;
+    }
+}
+
+TEST(ParseSceneReplayArgs, PlaceForAMissingAgentIsRefused) {
+    EXPECT_EQ(errorOf(placed({"--place", "2=0,0,0,0,0,0@10"})), "--place: no agent 2");
+}
+
+TEST(ParseSceneReplayArgs, RouteAgentTakesNoPlace) {
+    EXPECT_EQ(errorOf(placed({"--route-agent", "1=r.json", "--place", "1=0,0,0,0,0,0@10"})),
+              "agent 1 follows a route and takes no --place");
+}
+
+TEST(ParseSceneReplayArgs, PlaceTimeBoundaries) {
+    SceneScript const script = parsed(placed({})).script;
+    std::int64_t const last_ms = lastSceneTick(script) * k_scene_tick_ms;
+    std::string const at_last = "1=0,0,0,0,0,0@" + std::to_string(last_ms);
+    std::string const beyond = "1=0,0,0,0,0,0@" + std::to_string(last_ms + k_scene_tick_ms);
+    std::string const first = "1=0,0,0,0,0,0@" + std::to_string(k_scene_tick_ms);
+    std::string const off_tick = "1=0,0,0,0,0,0@" + std::to_string(k_scene_tick_ms + 5);
+    auto const refused = [](std::int64_t ms) {
+        return "--place: time " + std::to_string(ms) + " is not a scene tick";
+    };
+    EXPECT_EQ(errorOf(placed({"--place", first})), "<parsed>");
+    EXPECT_EQ(errorOf(placed({"--place", at_last})), "<parsed>");
+    EXPECT_EQ(errorOf(placed({"--place", "1=0,0,0,0,0,0@0"})), refused(0));
+    EXPECT_EQ(errorOf(placed({"--place", "1=0,0,0,0,0,0@5"})), refused(5));
+    EXPECT_EQ(errorOf(placed({"--place", off_tick})), refused(k_scene_tick_ms + 5));
+    EXPECT_EQ(errorOf(placed({"--place", "1=0,0,0,0,0,0@-10"})), refused(-10));
+    EXPECT_EQ(errorOf(placed({"--place", beyond})), refused(last_ms + k_scene_tick_ms));
+}
+
+TEST(ParseSceneReplayArgs, SameAgentPlacedTwiceAtOneTimeIsRefused) {
+    EXPECT_EQ(errorOf(placed({"--place", "1=0,0,0,0,0,0@100", "--place", "1=5,0,0,0,0,0@100"})),
+              "--place: agent 1 is placed twice at 100 ms");
+}
+
+TEST(ParseSceneReplayArgs, PlaceIsTakenOutWhereverItStands) {
+    SceneReplayArgs const args =
+        parsed(with({"--place", "1=0,0,0,0,0,0@100", "--until", "500"}, base()));
+    EXPECT_EQ(args.options.places.size(), 1U);
+}
+
+TEST(ParseSceneReplayArgs, PlacesAreCheckedInArgvOrder) {
+    EXPECT_EQ(errorOf(placed({"--place", "2=0,0,0,0,0,0@10", "--place", "x"})),
+              "--place: no agent 2");
+    EXPECT_EQ(errorOf(placed({"--place", "x", "--place", "2=0,0,0,0,0,0@10"})), invalidPlace("x"));
+}
+
+TEST(ParseSceneReplayArgs, PlaceIsCheckedAfterVoice) {
+    EXPECT_EQ(errorOf(placed({"--place", "x", "--voice", "x"})), "invalid --voice 'x'");
+}
+
 // optionRules and modeLabel.
 TEST(OptionRules, PlainModeEqualsRulesFor) {
     for (ModeKind const mode :

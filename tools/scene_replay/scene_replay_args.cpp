@@ -99,6 +99,19 @@ namespace {
     return std::pair{*index, text.substr(eq + 1)};
 }
 
+/// \brief `text` as a finite decimal number (std::from_chars over the whole text); nullopt
+///   otherwise.
+[[nodiscard]] std::optional<double> finiteNumber(std::string_view text) {
+    double value = 0.0;
+    char const* const first = text.data();
+    char const* const last = first + text.size();
+    auto const [end, ec] = std::from_chars(first, last, value);
+    if (ec != std::errc{} || end != last || text.empty() || !std::isfinite(value)) {
+        return std::nullopt;
+    }
+    return value;
+}
+
 /// \brief Whether `index` names one of `count` agents.
 [[nodiscard]] bool isAgent(std::int64_t index, std::size_t count) {
     return index >= 0 && static_cast<std::uint64_t>(index) < count;
@@ -152,6 +165,7 @@ std::variant<SceneReplayArgs, std::string> parseSceneReplayArgs(
     std::vector<std::string_view> stats_texts;
     std::optional<std::string_view> merc_text;
     std::vector<std::string_view> voice_texts;
+    std::vector<std::string_view> place_texts;
     std::vector<std::string_view> scene_args;
     scene_args.reserve(args.size());
     for (std::size_t i = 0; i < args.size(); ++i) {
@@ -163,13 +177,14 @@ std::variant<SceneReplayArgs, std::string> parseSceneReplayArgs(
             continue;
         }
         if (arg == "--route-agent" || arg == "--role" || arg == "--speed" || arg == "--stats" ||
-            arg == "--voice") {
+            arg == "--voice" || arg == "--place") {
             if (i + 1 >= args.size()) return std::string(arg) + " needs a value";
             std::vector<std::string_view>& texts = arg == "--route-agent" ? route_texts
                                                    : arg == "--role"      ? role_texts
                                                    : arg == "--speed"     ? speed_texts
                                                    : arg == "--stats"     ? stats_texts
-                                                                          : voice_texts;
+                                                   : arg == "--voice"     ? voice_texts
+                                                                          : place_texts;
             texts.push_back(args[i + 1]);
             ++i;
             continue;
@@ -448,6 +463,53 @@ std::variant<SceneReplayArgs, std::string> parseSceneReplayArgs(
                    " can say in " + mode_name;
         }
         out.options.voices.push_back({static_cast<int>(index), path, *call, *time});
+    }
+    for (std::string_view const text : place_texts) {
+        std::string const invalid = "invalid --place '" + std::string(text) + "'";
+        std::size_t const at = text.rfind('@');
+        auto const parsed_place = indexed(text.substr(0, at));
+        std::optional<std::int64_t> const time =
+            at == std::string_view::npos ? std::nullopt : decimal(text.substr(at + 1));
+        if (!parsed_place || !time) return invalid;
+        std::array<std::string_view, 6> fields{};
+        std::string_view rest = parsed_place->second;
+        for (std::size_t f = 0; f < 6; ++f) {
+            std::size_t const comma = rest.find(',');
+            if (f < 5 && comma == std::string_view::npos) return invalid;
+            fields[f] = rest.substr(0, comma);
+            if (f < 5)
+                rest.remove_prefix(comma + 1);
+            else if (comma != std::string_view::npos)
+                return invalid;
+        }
+        std::optional<std::int64_t> const x = decimal(fields[0]);
+        std::optional<std::int64_t> const y = decimal(fields[1]);
+        std::optional<std::int64_t> const z = decimal(fields[2]);
+        std::optional<double> const yaw = finiteNumber(fields[3]);
+        std::optional<double> const pitch = finiteNumber(fields[4]);
+        std::optional<std::int64_t> const kmh = decimal(fields[5]);
+        if (!x || !y || !z || !yaw || !pitch || !kmh || *pitch < -89.0 || *pitch > 89.0 ||
+            *kmh < 0 || *kmh > 400) {
+            return invalid;
+        }
+        std::int64_t const index = parsed_place->first;
+        if (!isAgent(index, script.agents.size())) {
+            return "--place: no agent " + std::to_string(index);
+        }
+        if (follows[static_cast<std::size_t>(index)]) {
+            return "agent " + std::to_string(index) + " follows a route and takes no --place";
+        }
+        if (*time <= 0 || *time % k_scene_tick_ms != 0 || *time > last_ms) {
+            return "--place: time " + std::to_string(*time) + " is not a scene tick";
+        }
+        for (ScenePlaceArg const& earlier : out.options.places) {
+            if (earlier.agent == index && earlier.at_ms == *time) {
+                return "--place: agent " + std::to_string(index) + " is placed twice at " +
+                       std::to_string(*time) + " ms";
+            }
+        }
+        out.options.places.push_back(
+            {static_cast<int>(index), *x, *y, *z, *yaw, *pitch, static_cast<int>(*kmh), *time});
     }
     return out;
 }
