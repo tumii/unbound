@@ -700,7 +700,7 @@ def load_lesson(path, point_limit=POINT_LIMIT):
     kicker and title are each checked with alphabet.check_text right after their text check
     (kicker first); a refusal gives "lesson: kicker: <message>" or "lesson: title: <message>".
     A file is a non-empty str without "/" or "\\", ending in ".mp4". A segment has exactly one of
-    "split" and "grid". Text fit, checked with the panel and summary rules of LESSON.md: each
+    "split", "grid", "design" and "table". Text fit, checked with the panel and summary rules of LESSON.md: each
     segment's panel (its point's keyword, its body and its note, a text wrapped by wrap_text at
     328 px and a list taking one line per entry) ends at a baseline <= 1040; each summary key
     has at most 19 characters and a text_width (48 px bold) of at most 520 px, each body at
@@ -713,7 +713,7 @@ def load_lesson(path, point_limit=POINT_LIMIT):
     file name ending in .mp4", "<where>: in_ms must be a non-negative integer", "<where>: out_ms
     must be an integer above in_ms". A lesson without "outro" loads as before.
     Checked in document order: the top-level keys (unknown first, then required), logo_from,
-    kicker, title, points, segments (each: unknown keys, split/grid, required keys, then its
+    kicker, title, points, segments (each: unknown keys, its kind, required keys, then its
     values: the kind's values (the tiles row-major), point, body, note, hold_ms, marks, then its
     panel fit), summary_ms, summary
     (each row: keys, key, body, key length, key width, body length, body width).
@@ -721,13 +721,13 @@ def load_lesson(path, point_limit=POINT_LIMIT):
     (<reason>)", "<path>: invalid JSON (<detail>)", "<where>: must be an object" (a level that is
     not an object; for a tile "<where>: must be \"U\" or an object"), "<where>: unknown key
     '<key>'", "<where>: <key> is required", "<where>: <key> must be <what>", "<where>: exactly
-    one of split, grid", the wrap_text message, "<where>: panel text runs past the column's
+    one of split, grid, design, table", the wrap_text message, "<where>: panel text runs past the column's
     bottom", "<where>: key is longer than 19 characters", "<where>: key is wider than 520 px",
     "<where>: body is longer than 52 characters", "<where>: body is wider than 1000 px";
     <where> is "lesson", "segments[<i>]", "segments[<i>].grid[<j>]", "summary[<i>]" (0-based),
     "outro" or "outro.clips[<j>]".
-    A segment has exactly one of "split", "grid", "design" (else "<where>: exactly one of
-    split, grid, design", after the unknown-key check over every key any kind takes).
+    A segment has exactly one of "split", "grid", "design", "table" (else "<where>: exactly one
+    of split, grid, design, table", after the unknown-key check over every key any kind takes).
     Pointers (split only, optional, checked after the panel fit): "pointers" a list of 1..2
     (else "<where>: pointers must be a list of 1 to 2 pointers"); per pointer, where
     "<where>.pointers[<j>]": must be an object; keys "y" and "text"; "y must be an integer";
@@ -1441,7 +1441,9 @@ def _segment_command(segment, sections, panel, u_tile, marks, audio_file, audio_
     A table segment's area is the PNG `table` looped, at 60 fps, trimmed to played + hold_ms,
     with silence (`audio_file` None). A split's "blackout" is fade=t=in:st=(to_ms - in_ms) /
     1000:d=fade_ms / 1000 on the area chain after the fit and before the hold, so the area is
-    black up to to_ms and fades up linearly over fade_ms; the audio and every overlay are
+    black up to to_ms and fades up linearly over fade_ms; with fade_ms 0 it is
+    fade=t=in:st=(to_ms - in_ms) / 1000:nb_frames=1, a hard cut: black up to and including the
+    frame at to_ms, the full image from the next frame; the audio and every overlay are
     unchanged. `callouts` are the callout PNG paths of the split's "callouts" in order, each
     overlaid at (0, 300) after the marks and before the panel while the segment's clock is in
     [(from_ms - in_ms) / 1000, (to_ms - in_ms) / 1000) s.
@@ -1457,8 +1459,9 @@ def _segment_command(segment, sections, panel, u_tile, marks, audio_file, audio_
         fade = ""
         if "blackout" in segment:
             blackout = segment["blackout"]
-            fade = (f"fade=t=in:st={(blackout['to_ms'] - segment['in_ms']) / 1000}:"
-                    f"d={blackout['fade_ms'] / 1000},")
+            ramp = (f"d={blackout['fade_ms'] / 1000}" if blackout["fade_ms"] > 0
+                    else "nb_frames=1")
+            fade = f"fade=t=in:st={(blackout['to_ms'] - segment['in_ms']) / 1000}:{ramp},"
         filters.append(f"[0:v]trim=start={start}:end={end},setpts=PTS-STARTPTS,fps=60,"
                        f"{_fit(VIDEO_W, FRAME_H)},{fade}{pad}[area]")
         video_inputs = 1

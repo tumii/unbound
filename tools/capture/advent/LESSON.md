@@ -106,7 +106,7 @@ python3 tools/capture/advent/lesson.py NN [--sections DIR] [--work DIR] [--out F
 `"blackout": {"to_ms": 3000, "fade_ms": 500}`
 
 - Integers with `in_ms < to_ms`, `fade_ms >= 0` and `to_ms + fade_ms <= out_ms`, in the capture's clock.
-- The video area is black from the segment's start to `to_ms`, then fades up linearly over `fade_ms` (`fade=t=in` on the area before the pad). The audio plays unchanged; boxes, marks and callouts inside the black still draw; the panel never dims.
+- The video area is black from the segment's start to `to_ms`, then fades up linearly over `fade_ms` (`fade=t=in` on the area before the pad). With `fade_ms` 0 the cut is hard: black up to and including the frame at `to_ms`, the full image from the next frame. The audio plays unchanged; boxes, marks and callouts inside the black still draw; the panel never dims.
 
 ### Table segments
 
