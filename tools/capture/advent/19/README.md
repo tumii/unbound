@@ -215,3 +215,41 @@ HUD set `cap`, 1536x1080, config dir `generated/advent/19/config`.
 ## Stills
 
 `stills/r_offense_1000.png` (recording 2300, before the kill, with Wisp's timer row), `stills/r_defense_300.png` (the laser on Vex), `stills/r_defense_2250.png` (recording 2250, after the capper kill), `stills/r_onflag_950.png` (recording 2250, after the kill) and `stills/r_onflag_2200.png` (recording 3500, after the return): the capture of that name at that video ms.
+
+# Video 19: lesson
+
+`lesson.json` builds the narrated video `generated/advent/final/19.mp4` from the board, capper and role captures above.
+
+## How to run
+
+```sh
+python3 tools/capture/advent/lesson.py 19 --dry-run
+python3 tools/capture/advent/lesson.py 19 --kokoro <dir holding venv/ and models/>
+```
+
+`--dry-run` checks the texts and the capture lengths and prints the edit list; the render synthesizes the narration and writes `generated/advent/final/19.mp4`.
+
+## Segments
+
+| # | file | in–out ms | point | callouts (video ms, step file) |
+|---|---|---|---|---|
+| 1 | `b_ftdm.mp4` | 0–3000 | modes | none; spotlight on the score and board from 800 |
+| 2 | `b_rabbit.mp4` | 0–2400 | modes | none; box on the board |
+| 3 | table, 5000 ms | | ctf | none |
+| 4 | `c_walk.mp4` | 0–1500 | capper | +300 at 780, `c_walk.step` |
+| 5 | `c_fly150.mp4` | 0–1600 | capper | +600 at 990, `c_fly150.step` |
+| 6 | `c_fly250.mp4` | 0–1650 | capper | +900 at 1030, `c_fly250.step` |
+| 7 | `c_vr4_call.mp4` | 0–3000 | capper | none; blackout to 2400, silent card |
+| 8 | `c_vr4_x3.mp4` | 0–1650 | capper | +2700 at 1030, `c_vr4_x3.step` |
+| 9 | `c_vr4_x2.mp4` | 0–1650 | capper | +1800 at 1030, `c_vr4_x2.step` |
+| 10 | `c_vr4_x15.mp4` | 0–1650 | capper | +1350 at 1030, `c_vr4_x15.step` |
+| 11 | `r_offense.mp4` | 300–1800 | offense | +80 at 1060, `r_offense.kill.step` |
+| 12 | `r_defense.mp4` | 0–3150 | defense | +10 at 190 `r_defense.step`, +32 at 990 `r_defense.clear.step`, +50 at 1620 `r_defense.grab.step`, +272 at 2060 `r_defense.capper.step` |
+| 13 | `r_onflag.mp4` | 0–2900 | on flag | +220 at 760 `r_onflag.capper.step`, Warden +100 at 2120 `r_onflag.return.step` |
+| coda | `b_ftdm.mp4` and `r_defense.mp4` | 0–3000 | design note | none |
+
+## Lengths
+
+All texts pass the dry run's checks unchanged.
+The dry run with the re-captured `r_offense` and `r_onflag` and the render are pending; their total and the final file's ffprobe length are recorded here once they ran.
+Without cached narration the edit list sums to about 44.2 s (13 segments, table, summary, coda and ad, less the cross-fades).
