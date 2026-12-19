@@ -806,6 +806,13 @@ class Frame {
         context.weapon_keys = m_in.weapon_key_labels;
         context.key_labels = m_in.key_labels;
         context.chat_input_open = m_s.routing.chat_input_open;
+        if (m_session.replay_mode && m_session.camera_track && m_out.requests.playback) {
+            PlaybackCommandKind const kind = m_out.requests.playback->kind;
+            if (kind == PlaybackCommandKind::k_faster || kind == PlaybackCommandKind::k_slower ||
+                kind == PlaybackCommandKind::k_reset || kind == PlaybackCommandKind::k_set_speed) {
+                m_s.camera_track.released = true;
+            }
+        }
         std::optional<std::int64_t> track_ns;
         if (m_session.replay_mode && m_session.camera_track && !m_s.camera_track.released &&
             m_view.replay_playback.active) {
@@ -821,13 +828,6 @@ class Frame {
         context.ego_lock_face = m_in.ego_lock_face;
         m_out.frame = assembleFrame(m_s.assembly, m_frame_in, context, m_s.screen, m_s.cameras,
                                     m_s.death, m_s.funnel, m_s.reload);
-        if (m_session.replay_mode && m_session.camera_track && m_out.requests.playback) {
-            PlaybackCommandKind const kind = m_out.requests.playback->kind;
-            if (kind == PlaybackCommandKind::k_faster || kind == PlaybackCommandKind::k_slower ||
-                kind == PlaybackCommandKind::k_reset || kind == PlaybackCommandKind::k_set_speed) {
-                m_s.camera_track.released = true;
-            }
-        }
         if (track_ns && !m_s.camera_track.released) {
             std::optional<CameraTrackShot> const shot =
                 cameraTrackShot(*m_session.camera_track, *track_ns, *m_view.others,

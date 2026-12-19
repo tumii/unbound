@@ -338,6 +338,13 @@ struct ShellOutputs {
 ///   (the view's replay_playback.start_ns while a live rewind plays outside a replay, else
 ///   session.replay_start_ns); k_end gives k_jump_to the end (INT64_MAX while a live rewind plays
 ///   outside a replay, else session.replay_end_ns).
+///   Track scoreboard: while session.replay_mode, session.camera_track, replay playback active and
+///   the track not released, it sets AssemblyContext::track_scoreboard to
+///   trackScoreboardShown(track, displayed recording time) before assembling the frame, so the
+///   scoreboard shows whatever the Tab key and the chat field. A playback command that releases
+///   the track (k_faster, k_slower, k_reset, k_set_speed) is judged first, so the board drops on
+///   that same frame; a released track, or a frame without playback, leaves track_scoreboard
+///   false and the board shows only while Tab is held.
 [[nodiscard]] ShellOutputs stepShell(ShellState& state, FrameInputs const& in);
 
 /// \brief The agent whose first person the drawn shot shows, for whose side knowledge filters
