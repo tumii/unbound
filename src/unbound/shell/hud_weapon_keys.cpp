@@ -43,11 +43,12 @@ HudKeyLabels hudKeyLabels(GameConfig const& config) {
         return std::string{};
     };
     HudKeyLabels labels;
-    labels.up = first_bound({&config.bind_up, &config.bind_up_jump, &config.bind_up_jump_jet});
+    labels.up = first_bound(
+        {&config.bind_up, &config.bind_up_jump, &config.bind_up_jet, &config.bind_up_jump_jet});
     labels.jump = first_bound({&config.bind_jump, &config.bind_up_jump, &config.bind_up_jump_jet});
     labels.down = first_bound({&config.bind_down, &config.bind_ski_down});
     labels.ski = first_bound({&config.bind_ski, &config.bind_ski_down});
-    labels.jet = first_bound({&config.bind_jet, &config.bind_up_jump_jet});
+    labels.jet = first_bound({&config.bind_jet, &config.bind_up_jet, &config.bind_up_jump_jet});
     labels.move_left = bindingKeyLabel(config.bind_move_left);
     labels.move_right = bindingKeyLabel(config.bind_move_right);
     labels.move_forward = bindingKeyLabel(config.bind_move_forward);

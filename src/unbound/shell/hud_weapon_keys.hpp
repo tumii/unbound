@@ -35,12 +35,14 @@ namespace unbound::app {
 /// \detail A binding's label is its primary name, else its secondary, else empty (unbound). Each
 ///   cap takes the label of the first BOUND binding in its list, most specialized first (an
 ///   elemental before a two-action composite before `bind_up_jump_jet`): `up` = `bind_up`,
-///   `bind_up_jump`, `bind_up_jump_jet`; `jump` = `bind_jump`, `bind_up_jump`, `bind_up_jump_jet`;
+///   `bind_up_jump`, `bind_up_jet`, `bind_up_jump_jet`; `jump` = `bind_jump`, `bind_up_jump`,
+///   `bind_up_jump_jet`;
 ///   `down` = `bind_down`, `bind_ski_down`; `ski` = `bind_ski`, `bind_ski_down`; `jet` =
-///   `bind_jet`, `bind_up_jump_jet`; empty when none of its list is bound. `move_left/move_right/
-///   move_forward/move_back/fire/reload/mark` are the labels of `bind_move_left/move_right/
-///   move_forward/move_back/fire/reload/marker_laser`. A set bound only through a composite shows
-///   that key on every cap the composite feeds. `bind_attach` is not read. Pure.
+///   `bind_jet`, `bind_up_jet`, `bind_up_jump_jet`; empty when none of its list is bound.
+///   `move_left/move_right/ move_forward/move_back/fire/reload/mark` are the labels of
+///   `bind_move_left/move_right/ move_forward/move_back/fire/reload/marker_laser`. A set bound only
+///   through a composite shows that key on every cap the composite feeds. `bind_attach` is not
+///   read. Pure.
 [[nodiscard]] HudKeyLabels hudKeyLabels(GameConfig const& config);
 
 /// \brief Reads `config`'s bindings into a `ui::TutorialKeyNames` (the tutorial panel's

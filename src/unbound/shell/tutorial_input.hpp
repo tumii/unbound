@@ -12,8 +12,8 @@ namespace unbound::app {
 
 /// \brief `levels` with every action the gates do not allow set to false.
 /// \detail move gates k_move_left/right/forward/back; jump gates k_up, k_jump, k_up_jump,
-///   k_up_jump_jet; ski gates k_down, k_ski, k_ski_down; jet gates k_jet (and k_up_jump_jet
-///   needs BOTH jump and jet); fire gates k_fire; k_weapon_slot_1 passes when
+///   k_up_jet, k_up_jump_jet; ski gates k_down, k_ski, k_ski_down; jet gates k_jet (and k_up_jet
+///   and k_up_jump_jet need BOTH jump and jet); fire gates k_fire; k_weapon_slot_1 passes when
 ///   `gates.weapon_select || gates.weapon_slot_1`; weapon_select alone gates k_weapon_slot_2..4,
 ///   k_weapon_slot_melee, k_weapon_slot_arm, k_weapon_next/prev/last; melee gates
 ///   k_melee_attack (true from k_melee on); throw_grenade gates k_throw (true from k_grenades on,
@@ -36,6 +36,7 @@ namespace unbound::app {
     mask(InputAction::k_up, gates.jump);
     mask(InputAction::k_jump, gates.jump);
     mask(InputAction::k_up_jump, gates.jump);
+    mask(InputAction::k_up_jet, gates.jump && gates.jet);
     mask(InputAction::k_up_jump_jet, gates.jump && gates.jet);
     mask(InputAction::k_down, gates.ski);
     mask(InputAction::k_ski, gates.ski);

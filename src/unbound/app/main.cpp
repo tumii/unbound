@@ -630,6 +630,7 @@ int main(int argc, char** argv) {
         resolveAction(config.bind_jet, action_binding(unbound::InputAction::k_jet));
         resolveAction(config.bind_ski_down, action_binding(unbound::InputAction::k_ski_down));
         resolveAction(config.bind_up_jump, action_binding(unbound::InputAction::k_up_jump));
+        resolveAction(config.bind_up_jet, action_binding(unbound::InputAction::k_up_jet));
         resolveAction(config.bind_up_jump_jet, action_binding(unbound::InputAction::k_up_jump_jet));
         resolveAction(config.bind_fire, action_binding(unbound::InputAction::k_fire));
         resolveAction(config.bind_throw, action_binding(unbound::InputAction::k_throw));
