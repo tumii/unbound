@@ -3125,14 +3125,10 @@ Build first: `bazel build //...`.
 
 ## ADV Advent video tools
 
-- P-ADV-01 Narrated lesson: copy `tools/capture/advent/10/lesson.json` to `generated/advent/narration_check/lesson.json`, add `"narration": true`, and run `python3 tools/capture/advent/lesson.py 10 --lesson generated/advent/narration_check/lesson.json --work generated/advent/narration_check/work --out generated/advent/narration_check/10.mp4` (video 10's captures in `generated/advent/10/` must exist, as for its own render).
-  - Correct: the title card says "today we learn about weapons" in the interview voice and stays until the sentence ends; each point's first segment names its point, then its new lines; the game sound dips while the voice speaks and comes back; the summary is read row by row; no sentence is cut off at a card's end; the ad card is silent.
-  - Wrong: a voice running into the next card, a card read twice, the game sound not ducked.
-  - Over-corrected: cards held long after the voice ends (more than about half a second of silence before the fade).
-- P-ADV-02 Video 18 (spawning): play `generated/advent/final/18.mp4` (render it with `python3 tools/capture/advent/lesson.py 18 --kokoro generated/kokoro` after `tools/capture/advent/18/scenes.sh all`).
-  - Correct: the title says "today we learn about spawning" in the interview voice; every narrated sentence ends before its card fades; the narration names what is on screen as it happens (the refused click, the left-shoulder capsule view, the respawn in the edited "Test" loadout, the team voice line while still held).
-  - Wrong: a voice running into the next card or over the wrong beat, a card read twice, narration reading a note.
-  - Over-corrected: long stretches with nothing moving and nothing said (more than about 2 s).
+- P-ADV-03 Video 18 (spawning): play `generated/advent/final/18.mp4` with sound (render it with `python3 tools/capture/advent/lesson.py 18 --kokoro generated/kokoro` after `tools/capture/advent/18/scenes.sh all`).
+  - Correct: each card's voice says only its large text, never the small grey text; "customize your loadouts any time. A new loadout applies on the next spawn." plays while suit and weapons are picked; the V-R voice line starts as the role line appears in chat; game sound in both scenes plays without stutter, dropouts or crackle.
+  - Wrong: a small text read aloud; the V-R line before the V menu shows; choppy or crackling game sound.
+  - Over-corrected: the voice audibly lagging the chat line (more than about half a second).
 
 ## WIN Windows and packaging
 - P-WIN-01 Windows portable build (`WINDOWS.md`): sound steps P-AUD-20, P-AUD-23, P-AUD-10 give the same result with no extra latency.

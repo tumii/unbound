@@ -130,20 +130,23 @@ TEST(AlignLiveCaptureAudioTest, TheLengthFollowsTheVideoFrameCount) {
 TEST(AlignLiveCaptureAudioTest, ALateFirstChunkGetsLeadingSilence) {
     std::vector<float> const a = ramp(300);
     std::vector<float> const b = ramp(500);
-    std::vector<SoundTapChunk> const chunks{{k_t0 + 10'000'000, a},
-                                            {k_t0 + 999'000'000, b}};  // later render_ns unused
-    std::vector<float> const out = alignLiveCaptureAudio(chunks, k_t0, 60);
-    ASSERT_EQ(out.size(), stereoFramesFor(60) * 2);
+    std::vector<SoundTapChunk> const chunks{{k_t0 + 10'000'000, a}, {k_t0 + 999'000'000, b}};
+    std::size_t const b_start = 44056 * 2;
+    std::vector<float> const out = alignLiveCaptureAudio(chunks, k_t0, 120);
+    ASSERT_EQ(out.size(), stereoFramesFor(120) * 2);
     for (std::size_t i = 0; i < 441 * 2; ++i) {
         ASSERT_EQ(out[i], 0.0F) << i;
     }
     for (std::size_t i = 0; i < a.size(); ++i) {
         ASSERT_EQ(out[(441 * 2) + i], a[i]) << i;
     }
-    for (std::size_t i = 0; i < b.size(); ++i) {
-        ASSERT_EQ(out[(441 * 2) + a.size() + i], b[i]) << i;
+    for (std::size_t i = (441 * 2) + a.size(); i < b_start; ++i) {
+        ASSERT_EQ(out[i], 0.0F) << i;
     }
-    for (std::size_t i = (441 * 2) + a.size() + b.size(); i < out.size(); ++i) {
+    for (std::size_t i = 0; i < b.size(); ++i) {
+        ASSERT_EQ(out[b_start + i], b[i]) << i;
+    }
+    for (std::size_t i = b_start + b.size(); i < out.size(); ++i) {
         ASSERT_EQ(out[i], 0.0F) << i;
     }
 }
@@ -169,6 +172,74 @@ TEST(AlignLiveCaptureAudioTest, ALongStreamIsCutToTheVideo) {
     ASSERT_EQ(out.size(), stereoFramesFor(1) * 2);
     for (std::size_t i = 0; i < out.size(); ++i) {
         ASSERT_EQ(out[i], a[i]) << i;
+    }
+}
+
+// The stamp that lands exactly on stereo frame `f` after t0.
+std::int64_t stampAtFrame(std::int64_t f) {
+    return k_t0 + (((f * 1'000'000'000) + (k_sound_sample_rate / 2)) / k_sound_sample_rate);
+}
+
+TEST(AlignLiveCaptureAudioTest, ContiguousStampsEqualOneConcatenatedChunk) {
+    std::vector<float> const all = ramp(441 * 4);
+    std::vector<SoundTapChunk> split;
+    for (std::size_t c = 0; c < 4; ++c) {
+        auto const from = all.begin() + static_cast<std::ptrdiff_t>(c * 441 * 2);
+        split.push_back({k_t0 + (static_cast<std::int64_t>(c) * k_sound_chunk_ns),
+                         std::vector<float>(from, from + (441 * 2))});
+    }
+    std::vector<SoundTapChunk> const whole{{k_t0, all}};
+    EXPECT_EQ(alignLiveCaptureAudio(split, k_t0, 12), alignLiveCaptureAudio(whole, k_t0, 12));
+}
+
+TEST(AlignLiveCaptureAudioTest, AStampAtTheResyncLimitIsPlacedContiguously) {
+    std::vector<float> const a = ramp(300);
+    std::vector<float> const b = ramp(200);
+    std::vector<SoundTapChunk> const chunks{
+        {k_t0, a}, {stampAtFrame(300 + k_live_capture_audio_resync_frames), b}};
+    std::vector<float> const out = alignLiveCaptureAudio(chunks, k_t0, 60);
+    for (std::size_t i = 0; i < a.size(); ++i) {
+        ASSERT_EQ(out[i], a[i]) << i;
+    }
+    for (std::size_t i = 0; i < b.size(); ++i) {
+        ASSERT_EQ(out[a.size() + i], b[i]) << i;
+    }
+    for (std::size_t i = a.size() + b.size(); i < out.size(); ++i) {
+        ASSERT_EQ(out[i], 0.0F) << i;
+    }
+}
+
+TEST(AlignLiveCaptureAudioTest, AStampOneFramePastTheResyncLimitStartsAtItsStamp) {
+    std::vector<float> const a = ramp(300);
+    std::vector<float> const b = ramp(200);
+    std::int64_t const s = 300 + k_live_capture_audio_resync_frames + 1;
+    std::vector<SoundTapChunk> const chunks{{k_t0, a}, {stampAtFrame(s), b}};
+    std::vector<float> const out = alignLiveCaptureAudio(chunks, k_t0, 60);
+    auto const b_start = static_cast<std::size_t>(s) * 2;
+    for (std::size_t i = 0; i < a.size(); ++i) {
+        ASSERT_EQ(out[i], a[i]) << i;
+    }
+    for (std::size_t i = a.size(); i < b_start; ++i) {
+        ASSERT_EQ(out[i], 0.0F) << i;
+    }
+    for (std::size_t i = 0; i < b.size(); ++i) {
+        ASSERT_EQ(out[b_start + i], b[i]) << i;
+    }
+}
+
+TEST(AlignLiveCaptureAudioTest, AStampBehindThePreviousEndIsPlacedContiguously) {
+    std::vector<float> const a = ramp(300);
+    std::vector<float> const b = ramp(200);
+    std::vector<SoundTapChunk> const chunks{{stampAtFrame(100), a}, {k_t0, b}};
+    std::vector<float> const out = alignLiveCaptureAudio(chunks, k_t0, 60);
+    for (std::size_t i = 0; i < 100 * 2; ++i) {
+        ASSERT_EQ(out[i], 0.0F) << i;
+    }
+    for (std::size_t i = 0; i < a.size(); ++i) {
+        ASSERT_EQ(out[(100 * 2) + i], a[i]) << i;
+    }
+    for (std::size_t i = 0; i < b.size(); ++i) {
+        ASSERT_EQ(out[(100 * 2) + a.size() + i], b[i]) << i;
     }
 }
 

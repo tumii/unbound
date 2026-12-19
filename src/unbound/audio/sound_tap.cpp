@@ -22,4 +22,13 @@ std::vector<SoundTapChunk> SoundTap::drain() {
     return std::exchange(m_chunks, {});
 }
 
+std::vector<std::int64_t> captureChunkTimes(std::int64_t cursor_ns, std::int64_t now_ns) {
+    std::int64_t const start = cursor_ns < now_ns - k_capture_max_lag_ns ? now_ns : cursor_ns;
+    std::vector<std::int64_t> times;
+    for (std::int64_t t = start; t < now_ns + k_capture_lead_ns; t += k_sound_chunk_ns) {
+        times.push_back(t);
+    }
+    return times;
+}
+
 }  // namespace unbound
