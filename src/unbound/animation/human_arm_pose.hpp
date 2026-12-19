@@ -765,8 +765,10 @@ inline constexpr double k_tube_lift_hint_back_share = 0.85;
 ///   0.1 degrees apart within [-85, 85] the left palm centre moves at most 25 mm (asserted by
 ///   held_arm_model_test), and on the suits' own mounts no upper arm, elbow or forearm enters the
 ///   held gun at any whole-degree view pitch, between the model's 5-degree samples too (asserted by
-///   held_arm_report_test). The right arm's elbow is then swivelled by `bustClearSwivelDeg`
-///   (arm_bust.hpp), shared by both genders; its shoulder and wrist are unchanged.
+///   held_arm_report_test). Where both arms come from `detail::solvedHoldArms` and the right
+///   hand does not follow (no right-hand re-solve, not the speed lance, no melee swing or stow),
+///   the right arm's elbow is swivelled by `bustClearSwivelDeg` (arm_bust.hpp), shared by both
+///   genders; its shoulder and wrist are unchanged. The other paths do not swivel it.
 ///   Pure.
 ///   `presentation`: the agent's presentation (kinematics/presentation_fold.hpp); its
 ///   `previous_slot` (the outgoing slot of a swap) and `hand_slot` (the hands' slot, through the

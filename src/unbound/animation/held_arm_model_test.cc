@@ -199,7 +199,8 @@ TEST(HeldArmModelTest, EverySettledHoldOfTheFullSetIsReachableWithinLimitsAndCli
     }
 }
 
-// k_bust is a left-arm check: the full set's report never lists it on the right arm.
+// k_bust is checked on both arms; the right arm's elbow swivel keeps it within the allowance, so
+// the full set's report never lists it on the right arm.
 TEST(HeldArmBustTest, TheRightArmNeverHasABustEntry) {
     for (suit::SuitType const suit : k_suits) {
         for (HeldArmViolation const& v :
@@ -212,7 +213,7 @@ TEST(HeldArmBustTest, TheRightArmNeverHasABustEntry) {
 }
 
 // The check is live: on the light suit, every gun steadying at every pitch sinks the left arm into
-// the breasts somewhere, and still never the right arm.
+// the breasts somewhere, while the swivelled right arm stays within the allowance.
 TEST(HeldArmBustTest, AWiderSteadyTableGivesALeftBustEntry) {
     suit::SuitType const light = suit::SuitType::k_light;
     std::vector<SteadyPitchEntry> wide;
