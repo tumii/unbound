@@ -18,6 +18,7 @@
 #include <functional>
 #include <iostream>
 #include <iterator>
+#include <limits>
 #include <map>
 #include <memory>
 #include <numbers>
@@ -318,6 +319,34 @@ void drawLoadoutNotice(unbound::shell::LoadoutNoticeView const& notice) {
         }
         y += line_height;
     }
+}
+
+/// \brief The banner the last 2D frame before the first 2D-to-3D backend swap shows, since that
+///   swap blocks the main thread until the 3D backend is up.
+constexpr char const* k_loading_3d_banner_text =
+    "loading 3d for the first time, please wait... (this might take a minute)";
+constexpr float k_loading_3d_banner_padding_px = 16.0f;
+constexpr ImU32 k_loading_3d_banner_fill_color = IM_COL32(12, 12, 16, 230);
+
+/// \brief Draws `k_loading_3d_banner_text` in the time-scale amber at
+///   `k_killcam_label_font_scale`, centred on the main viewport over a dark box
+///   `k_loading_3d_banner_padding_px` wider than the text on every side, on ImGui's foreground
+///   draw list.
+/// \pre An ImGui frame is open.
+void drawLoading3dBanner() {
+    ImGuiViewport const* const viewport = ImGui::GetMainViewport();
+    float const size = ImGui::GetFontSize() * k_killcam_label_font_scale;
+    ImVec2 const text_size = ImGui::GetFont()->CalcTextSizeA(
+        size, std::numeric_limits<float>::max(), 0.0f, k_loading_3d_banner_text);
+    float const centre_x = viewport->Pos.x + (viewport->Size.x * 0.5f);
+    float const centre_y = viewport->Pos.y + (viewport->Size.y * 0.5f);
+    float const half_w = (text_size.x * 0.5f) + k_loading_3d_banner_padding_px;
+    float const half_h = (text_size.y * 0.5f) + k_loading_3d_banner_padding_px;
+    ImGui::GetForegroundDrawList()->AddRectFilled(ImVec2{centre_x - half_w, centre_y - half_h},
+                                                  ImVec2{centre_x + half_w, centre_y + half_h},
+                                                  k_loading_3d_banner_fill_color);
+    drawCentredText(k_loading_3d_banner_text, k_killcam_label_font_scale, centre_x, centre_y,
+                    k_time_scale_label_color);
 }
 
 /// \brief The SPAWN NOW label's font size as a multiple of the HUD font ("prominently").
@@ -1056,6 +1085,9 @@ int main(int argc, char** argv) {
         return 1;
     }
     if (capture_mode) renderer->setVsync(false);
+    // Whether a 3D backend has stood up in this run; until then the frame that asks for a
+    // 2D-to-3D swap shows drawLoading3dBanner, since that first swap blocks for a while.
+    bool loaded_3d_once = render3d;
 
     {
         auto const load_origin = std::chrono::steady_clock::now();
@@ -1518,6 +1550,7 @@ int main(int argc, char** argv) {
             bool const swapped = renderer != nullptr;
             if (swapped) {
                 render3d = want_3d;
+                if (render3d) loaded_3d_once = true;
             } else {
                 // Re-stand the previous backend rather than crashing on a device-loss swap.
                 renderer = make_renderer(render3d);
@@ -2527,6 +2560,11 @@ int main(int argc, char** argv) {
             }
             if (labels.loadout_notice.has_value()) {
                 drawLoadoutNotice(*labels.loadout_notice);
+            }
+            // The 2D-to-3D swap runs at the next frame top and blocks until the backend is up, so
+            // this is the last frame on screen before it.
+            if (shell.cameras.pending_backend_swap && !render3d && !loaded_3d_once) {
+                drawLoading3dBanner();
             }
             // The way back to the summary while a highlight replays.
             if (labels.highlight_hint) {
