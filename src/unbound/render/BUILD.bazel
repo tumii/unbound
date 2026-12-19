@@ -5482,3 +5482,20 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_test(
+    name = "suit_mesh_upload_test",
+    size = "enormous",
+    srcs = ["suit_mesh_upload_test.cc"],
+    deps = [
+        ":entity_effects",
+        ":entity_vertex",
+        ":faction_style",
+        ":mesh_quality",
+        ":suit_mesh_upload",
+        ":suit_model",
+        "//src/unbound/animation:thruster_clearance",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
