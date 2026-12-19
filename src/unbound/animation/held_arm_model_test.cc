@@ -95,6 +95,8 @@ char const* kindName(HeldArmViolationKind kind) {
             return "limb";
         case HeldArmViolationKind::k_arm_gun:
             return "arm_gun";
+        case HeldArmViolationKind::k_bust:
+            return "bust";
     }
     return "?";
 }
@@ -195,6 +197,42 @@ TEST(HeldArmModelTest, EverySettledHoldOfTheFullSetIsReachableWithinLimitsAndCli
             std::string(suit::name(suit)).c_str(), heldCases(suit, HeldCaseSet::k_full).size(),
             report.violations.size(), recorded, report.greenlit.size());
     }
+}
+
+// k_bust is a left-arm check: the full set's report never lists it on the right arm.
+TEST(HeldArmBustTest, TheRightArmNeverHasABustEntry) {
+    for (suit::SuitType const suit : k_suits) {
+        for (HeldArmViolation const& v :
+             heldArmReport(baked(suit), suit, HeldCaseSet::k_full).violations) {
+            if (v.arm != BodySide::k_right) continue;
+            EXPECT_NE(v.kind, HeldArmViolationKind::k_bust)
+                << suit::name(suit) << " " << caseName(v.where);
+        }
+    }
+}
+
+// The check is live: on the light suit, every gun steadying at every pitch sinks the left arm into
+// the breasts somewhere, and still never the right arm.
+TEST(HeldArmBustTest, AWiderSteadyTableGivesALeftBustEntry) {
+    suit::SuitType const light = suit::SuitType::k_light;
+    std::vector<SteadyPitchEntry> wide;
+    for (SteadyPitchEntry e : k_steady_pitch_intervals) {
+        if (e.suit != light) continue;
+        e.interval = SteadyPitchInterval{.min_deg = -89, .max_deg = 89};
+        wide.push_back(e);
+    }
+    ASSERT_FALSE(wide.empty());
+    HeldArmReport const report = heldArmReportFor(
+        baked(light), light, HeldCaseSet::k_full, k_hold_curves[static_cast<std::size_t>(light)],
+        std::span<SteadyPitchEntry const>(wide.data(), wide.size()));
+    int left_bust = 0;
+    for (HeldArmViolation const& v : report.violations) {
+        if (v.kind != HeldArmViolationKind::k_bust) continue;
+        EXPECT_EQ(v.arm, BodySide::k_left) << caseName(v.where);
+        EXPECT_GT(v.depth_mm, k_held_bust_overlap_mm) << caseName(v.where);
+        ++left_bust;
+    }
+    EXPECT_GT(left_bust, 0);
 }
 
 // heldArmRecordedDeviation: the driven state its Doxygen names.
@@ -407,6 +445,34 @@ PlayerState swinging(suit::SuitType suit, double pitch_deg, double p) {
     state.live.melee.swing_yaw = state.live.look.view_yaw;
     state.live.melee.swing_pitch = state.live.look.view_pitch;
     return state;
+}
+
+// heldArmPoseViolations has no k_bust: not on the pistol's magazine reload, the shotgun's break
+// or the melee swing, every suit, pitches -45, 0 and 45, progress k/20.
+TEST(HeldArmPoseViolationsTest, NeverReportsABustFinding) {
+    for (suit::SuitType const suit : k_suits) {
+        for (PlayerState (*make)(suit::SuitType, double, double) :
+             {pistolReloading, shotgunBreaking, swinging}) {
+            for (double const pitch : {-45.0, 0.0, 45.0}) {
+                for (int k = 0; k <= 20; ++k) {
+                    PlayerState const state = make(suit, pitch, k / 20.0);
+                    WeaponAim const aim = viewAim(state, pitch);
+                    BodyMotion const motion = bodyMotionTarget(state, aim);
+                    auto const slot = static_cast<InventorySlot>(state.live.slots.current);
+                    weapon::WeaponType const w =
+                        state.spawn.loadout.weapons[static_cast<std::size_t>(slot)];
+                    for (HeldArmPoseFinding const& f : heldArmPoseViolations(
+                             baked(suit), state, aim, motion,
+                             humanArmPoses(state, aim, k_now, motion),
+                             firingWeaponPose(state, aim, slot), w,
+                             carrierClass(suit, state.spawn.loadout.weapons, slot))) {
+                        EXPECT_NE(f.kind, HeldArmViolationKind::k_bust)
+                            << suit::name(suit) << " pitch " << pitch << " k " << k;
+                    }
+                }
+            }
+        }
+    }
 }
 
 // Report (measured): greenlit cases, reload and melee arms.

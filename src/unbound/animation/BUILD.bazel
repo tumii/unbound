@@ -937,6 +937,7 @@ cc_library(
         "//unbound/common:angle",
         "//unbound/common:enum",
         "//unbound/common:fundamental_types",
+        "//unbound/common:gender",
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:vec3",
@@ -946,6 +947,8 @@ cc_library(
         "//unbound/kinematics:suit",
         "//unbound/kinematics:weapon_pose",
         "//unbound/kinematics:wrist_laser",
+        "//unbound/modelling:female_body",
+        "//unbound/modelling:female_bust",
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
         "//unbound/state:agent",
@@ -2328,6 +2331,35 @@ cc_test(
     ],
 )
 
+# heldArmBustDepthMm: the female breast depth of an arm on a posed chest.
+cc_test(
+    name = "held_arm_bust_test",
+    size = "small",
+    srcs = ["held_arm_bust_test.cc"],
+    deps = [
+        ":body_motion",
+        ":held_arm_model",
+        ":human_arm",
+        ":human_arm_types",
+        ":skeleton_frame",
+        "//unbound/common:angle",
+        "//unbound/common:enum",
+        "//unbound/common:gender",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:female_body",
+        "//unbound/modelling:female_bust",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/state:agent",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The held-arm promises on the baked tables: A3 consistency, A4 (the right hand on the full set,
 # reach exempted above each gun's grip top), A5 (steady intervals, palm steps), the grip's
 # monotonicity and the
@@ -3030,6 +3062,32 @@ cc_test(
         "//unbound/state:agent",
         "//unbound/state:agent_presentation",
         "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# detail::supportElbowHint and the settled left hint rule of detail::solvedHoldArms.
+cc_test(
+    name = "support_elbow_hint_test",
+    size = "small",
+    srcs = ["support_elbow_hint_test.cc"],
+    deps = [
+        ":body_motion",
+        ":human_arm",
+        ":human_arm_types",
+        ":skeleton_frame",
+        "//unbound/common:angle",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/kinematics:wrist_laser",
+        "//unbound/modelling:suit",
+        "//unbound/state:agent",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
