@@ -118,6 +118,13 @@ NARRATION_LEAD_MS = 400
 NARRATION_TAIL_MS = 400
 NARRATION_DUCK = 0.3
 SAY_WHAT = 'a text or ""'
+CALLOUT = {"limit": 8, "px": 72, "width": 1400, "w": VIDEO_W, "h": 200, "x": 768,
+           "baseline": 160, "stroke": 6, "frame_y": 300}
+TABLE = {"rows": 9, "cols": (2, 3), "header_px": 26, "header_baseline": 190,
+         "header_colour": "#808890", "px": 38, "first": 260, "pitch": 80,
+         "rule": {"x": 96, "width": 1344, "height": 2, "above": 52, "colour": "#303840"},
+         "left": 96, "middle": 760, "right": 1440, "middle_colour": "#b0b8c0",
+         "limits": {2: (1000, 300), 3: (620, 440, 300)}}
 
 
 class LessonError(Exception):
@@ -446,6 +453,80 @@ def _check_design(segment, where):
     _check_hold(segment, where)
 
 
+def _check_callouts(segment, where):
+    r"""\brief Checks a split's "callouts" list as load_lesson documents; raises LessonError on
+    the first violation."""
+    callouts = segment["callouts"]
+    _require(isinstance(callouts, list) and 1 <= len(callouts) <= CALLOUT["limit"], where,
+             "callouts", f"a list of 1 to {CALLOUT['limit']} callouts")
+    previous_end = None
+    for j, callout in enumerate(callouts):
+        callout_where = f"{where}.callouts[{j}]"
+        _object(callout, callout_where)
+        _keys(callout, callout_where, ("text", "from_ms", "to_ms"))
+        _require(_text(callout["text"]), callout_where, "text", TEXT_WHAT)
+        width = text_width(callout["text"], CALLOUT["px"], True)
+        if width > CALLOUT["width"]:
+            raise LessonError(f"{callout_where}: text is {width:g} px wide, over "
+                              f"{CALLOUT['width']}")
+        start, end = callout["from_ms"], callout["to_ms"]
+        if not (_is_int(start) and _is_int(end)
+                and segment["in_ms"] <= start < end <= segment["out_ms"]):
+            raise LessonError(f"{callout_where}: from_ms and to_ms must be integers with in_ms <= "
+                              "from_ms < to_ms <= out_ms")
+        if previous_end is not None and start < previous_end:
+            raise LessonError(f"{callout_where}: starts before the previous callout ends")
+        previous_end = end
+
+
+def _check_blackout(segment, where):
+    r"""\brief Checks a split's "blackout" as load_lesson documents; raises LessonError on the
+    first violation."""
+    blackout = segment["blackout"]
+    blackout_where = f"{where}.blackout"
+    _object(blackout, blackout_where)
+    _keys(blackout, blackout_where, ("to_ms", "fade_ms"))
+    to_ms, fade_ms = blackout["to_ms"], blackout["fade_ms"]
+    if not (_is_int(to_ms) and _is_int(fade_ms) and fade_ms >= 0
+            and segment["in_ms"] < to_ms and to_ms + fade_ms <= segment["out_ms"]):
+        raise LessonError(f"{blackout_where}: to_ms and fade_ms must be integers with in_ms < "
+                          "to_ms and to_ms + fade_ms <= out_ms, fade_ms >= 0")
+
+
+def _check_table(segment, where):
+    r"""\brief Checks a table segment's "table" as load_lesson documents; raises LessonError on
+    the first violation."""
+    table = segment["table"]
+    table_where = f"{where}.table"
+    _object(table, table_where)
+    _keys(table, table_where, ("rows",), ("header",))
+    rows = table["rows"]
+    if not (isinstance(rows, list) and 1 <= len(rows) <= TABLE["rows"]
+            and all(isinstance(row, list) and len(row) in TABLE["cols"]
+                    and all(_text(cell) for cell in row) for row in rows)):
+        raise LessonError(f"{table_where}: rows must be a list of 1 to {TABLE['rows']} rows of "
+                          "2 or 3 texts")
+    count = len(rows[0])
+    header = table.get("header")
+    if "header" in table:
+        _require(isinstance(header, list) and all(_text(cell) for cell in header), table_where,
+                 "header", "a list of texts")
+    if any(len(row) != count for row in rows) or (header is not None and len(header) != count):
+        raise LessonError(f"{table_where}: every row and the header must have the same number "
+                          "of cells")
+    limits = TABLE["limits"][count]
+    named = ([(f"{table_where}.header", header, TABLE["header_px"], False)]
+             if header is not None else [])
+    named += [(f"{table_where}.rows[{r}]", row, TABLE["px"], True) for r, row in enumerate(rows)]
+    for name, row, px, bold_last in named:
+        for c, cell in enumerate(row):
+            width = text_width(cell, px, bold_last and c == count - 1)
+            if width > limits[c]:
+                raise LessonError(f"{name}[{c}]: {cell} is {width:g} px wide, over {limits[c]}")
+    _require(_is_int(segment["duration_ms"]) and segment["duration_ms"] > 0, where,
+             "duration_ms", "a positive integer")
+
+
 def _check_say(block, where, narrated):
     r"""\brief Checks an optional "say" of `block`: "lesson: say needs narration" when the lesson
     is not narrated, "<where>: say must be a text or \"\"" when it is neither a text nor ""."""
@@ -464,15 +545,16 @@ def _check_hold(segment, where):
             raise LessonError(f"{where}: hold_ms must be a non-negative integer")
 
 
-def _check_segment(segment, where, points, narrated=False):
+def _check_segment(segment, where, points, narrated=True):
     _object(segment, where)
-    kind = [k for k in ("split", "grid", "design") if k in segment]
+    kind = [k for k in ("split", "grid", "design", "table") if k in segment]
     common = ("point", "body")
     if len(kind) != 1:
-        _keys(segment, where, (), ("split", "grid", "design", "left", "right", "in_ms", "out_ms",
-                                   "duration_ms", *common, "note", "hold_ms", "marks",
-                                   "pointers", "boxes", "spotlights", "say"))
-        raise LessonError(f"{where}: exactly one of split, grid, design")
+        _keys(segment, where, (), ("split", "grid", "design", "table", "left", "right", "in_ms",
+                                   "out_ms", "duration_ms", *common, "note", "hold_ms", "marks",
+                                   "pointers", "boxes", "spotlights", "callouts", "blackout",
+                                   "say"))
+        raise LessonError(f"{where}: exactly one of split, grid, design, table")
     if kind[0] == "design":
         _keys(segment, where, ("design", "left", "right", "duration_ms"), ("hold_ms", "say"))
         _check_design(segment, where)
@@ -480,12 +562,16 @@ def _check_segment(segment, where, points, narrated=False):
         return
     if kind[0] == "split":
         _keys(segment, where, ("split", "in_ms", "out_ms", *common),
-              ("note", "hold_ms", "marks", "pointers", "boxes", "spotlights", "say"))
+              ("note", "hold_ms", "marks", "pointers", "boxes", "spotlights", "callouts",
+               "blackout", "say"))
         _require(_is_file(segment["split"]), where, "split", "a file name ending in .mp4")
         _require(_is_int(segment["in_ms"]) and segment["in_ms"] >= 0, where, "in_ms",
                  "a non-negative integer")
         _require(_is_int(segment["out_ms"]) and segment["out_ms"] > segment["in_ms"], where,
                  "out_ms", "an integer above in_ms")
+    elif kind[0] == "table":
+        _keys(segment, where, ("table", "duration_ms", *common), ("note", "hold_ms", "say"))
+        _check_table(segment, where)
     else:
         _keys(segment, where, ("grid", "duration_ms", *common), ("note", "hold_ms", "say"))
         grid = segment["grid"]
@@ -523,6 +609,10 @@ def _check_segment(segment, where, points, narrated=False):
         _check_boxes(segment, where)
     if "spotlights" in segment:
         _check_spotlights(segment, where)
+    if "callouts" in segment:
+        _check_callouts(segment, where)
+    if "blackout" in segment:
+        _check_blackout(segment, where)
     _check_say(segment, where, narrated)
 
 
@@ -539,7 +629,7 @@ def _check_coda(lesson):
         _object(entry, where)
         _keys(entry, where, ("design", "left", "right", "duration_ms"), ("hold_ms", "say"))
         _check_design(entry, where)
-        _check_say(entry, where, lesson.get("narration", False))
+        _check_say(entry, where, lesson.get("narration", True))
 
 
 def _check_outro(outro):
@@ -681,8 +771,30 @@ def load_lesson(path, point_limit=POINT_LIMIT):
     true or false", right after the top-level keys); "title_say" (top level, after kicker and
     title) and "say" (on a split, grid or design segment, a coda entry and a summary row,
     checked last at its level) each a text or exactly "" (else "<where>: <key> must be a text
-    or \"\""); either present while narration is not true gives "lesson: say needs
-    narration" before its value is checked."""
+    or \"\""); either present while narration is false gives "lesson: say needs
+    narration" before its value is checked. "narration" defaults to true.
+    Callouts (split only, optional, after spotlights): "callouts" a list of 1..8 (else
+    "<where>: callouts must be a list of 1 to 8 callouts"); per callout, where
+    "<where>.callouts[<j>]": must be an object; keys "text", "from_ms", "to_ms"; "text must be
+    a non-empty string of printable ASCII, not only spaces"; "text is <w> px wide, over 1400"
+    (text_width at 72 px bold); "from_ms and to_ms must be integers with in_ms <= from_ms <
+    to_ms <= out_ms"; "starts before the previous callout ends" (touching is allowed).
+    Blackout (split only, optional, after callouts): "blackout" an object (where
+    "<where>.blackout") with keys "to_ms" and "fade_ms"; "<where>.blackout: to_ms and fade_ms
+    must be integers with in_ms < to_ms and to_ms + fade_ms <= out_ms, fade_ms >= 0".
+    Table segments {"table": {"rows": list of 1..9 lists of 2 or 3 texts, "header"?: list of
+    texts}, "duration_ms": int > 0, "point", "body", "note"?, "hold_ms"?, "say"?}, checked
+    after the keys: "<where>.table: must be an object", its keys; "<where>.table: rows must be
+    a list of 1 to 9 rows of 2 or 3 texts"; "<where>.table: header must be a list of texts";
+    "<where>.table: every row and the header must have the same number of cells"; per cell,
+    header first, then rows in order, "<where>.table.rows[<r>][<c>]: <text> is <w> px wide,
+    over <limit>" ("<where>.table.header[<c>]" for the header; text_width at 38 px, the last
+    column bold, header cells at 26 px regular; limits with 2 columns 1000, 300, with 3
+    columns 620, 440, 300); "<where>: duration_ms must be a positive integer"; then point,
+    body, note, hold_ms, panel fit and say as for a grid. A table segment takes no "marks",
+    "pointers", "boxes", "spotlights", "callouts" or "blackout", and a grid or design segment
+    no "callouts" or "blackout" (the unknown-key message). With a table kind, the kind message
+    is "<where>: exactly one of split, grid, design, table"."""
     try:
         text = pathlib.Path(path).read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as error:
@@ -695,7 +807,7 @@ def load_lesson(path, point_limit=POINT_LIMIT):
     _keys(lesson, "lesson",
           ("logo_from", "kicker", "title", "points", "segments", "summary_ms", "summary"),
           ("outro", "coda", "narration", "title_say"))
-    narrated = lesson.get("narration", False)
+    narrated = lesson.get("narration", True)
     _require(isinstance(narrated, bool), "lesson", "narration", "true or false")
     _require(isinstance(lesson["logo_from"], str) and lesson["logo_from"] in assemble.LOGO_FROM,
              "lesson", "logo_from", "one of " + ", ".join(assemble.LOGO_FROM))
@@ -922,7 +1034,7 @@ def _design_sentences(design):
 
 
 def _segment_sentences(segments, k):
-    r"""\brief The automatic spoken text of split or grid segment k (0-based): its body's new
+    r"""\brief The automatic spoken text of split, grid or table segment k (0-based): its body's new
     lines only, as spoken_texts says (LESSON.md, "Narration")."""
     segment = segments[k]
     previous = segments[k - 1] if k > 0 else None
@@ -944,8 +1056,9 @@ def _segment_sentences(segments, k):
 def spoken_texts(lesson):
     r"""\brief The narrated cards of `lesson` in timeline order as (key, text) pairs: "title",
     "segment_<k>" (k from 1, every segment), "coda_<j>" (j from 1), "summary"; text "" for a
-    silent card. Empty list when lesson lacks "narration": true.
-    \detail title: "title_say", else kicker + " " + title. A split or grid segment: its "say",
+    silent card. Empty list when lesson has "narration": false; a lesson without the key is
+    narrated. A table segment is read like a split.
+    \detail title: "title_say", else kicker + " " + title. A split, grid or table segment: its "say",
     else the sentences of its body's new lines, joined by one space (a list body: the entries
     after the previous segment's body when that segment has the same point, is not a design
     segment and its body is a list that is a prefix of this one, otherwise all entries, ""
@@ -955,7 +1068,7 @@ def spoken_texts(lesson):
     heading, then each line's text and its accent when present. summary: per row its "say"
     (skipped when "") or key + ": " + body, each through sentence, joined by one space.
     \pre lesson passed load_lesson. Pure."""
-    if not lesson.get("narration", False):
+    if not lesson.get("narration", True):
         return []
     texts = [("title", lesson.get("title_say", f"{lesson['kicker']} {lesson['title']}"))]
     segments = lesson["segments"]
@@ -1515,7 +1628,7 @@ def main(argv):
     run measures, prints build_edit's list (json, indent 2; it lists the outro and coda clips,
     the coda's after the summary and before the ad) and writes
     nothing.
-    Narration (only with "narration": true in the lesson; otherwise all of this is skipped and
+    Narration (unless the lesson has "narration": false; then all of this is skipped and
     the output is as above): --kokoro DIR defaults to <checkout>/generated/kokoro (git
     --show-toplevel then also runs for it). After the fade_ms checks, a run that is not a dry
     run with <DIR>/venv/bin/python missing exits 3 with "lesson: missing <DIR>/venv/bin/python".
@@ -1555,7 +1668,7 @@ def main(argv):
             main_checkout = _git_path(
                 ["rev-parse", "--path-format=absolute", "--git-common-dir"]).parent
         checkout = None
-        narrated = lesson.get("narration", False)
+        narrated = lesson.get("narration", True)
         if options["work"] is None or (narrated and options["kokoro"] is None):
             checkout = _git_path(["rev-parse", "--show-toplevel"])
     except (OSError, subprocess.CalledProcessError) as error:

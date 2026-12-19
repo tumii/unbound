@@ -276,5 +276,6 @@
       "key": "dash",
       "body": "double-tap: a costly burst"
     }
-  ]
+  ],
+  "narration": false
 }

@@ -117,7 +117,7 @@ def lesson_file():
             {"split": "small.mp4", "in_ms": 200, "out_ms": 2000, "point": 2,
              "body": "the gauge drains while you jet"},
         ],
-        "summary_ms": 2000,
+        "summary_ms": 2000, "narration": False,
         "summary": [{"key": "ground effect", "body": "more lift near the floor"},
                     {"key": "fuel", "body": "drains while jetting, refills on the ground"}],
     }  # fmt: skip
@@ -147,7 +147,7 @@ def compose_lesson_file():
              "boxes": [{"x": x, "y": y, "w": w, "h": h, "from_ms": 300, "to_ms": 900}]},
             design,
         ],
-        "summary_ms": 2000,
+        "summary_ms": 2000, "narration": False,
         "summary": [{"key": "ground effect", "body": "more lift near the floor"}],
         "coda": [dict(design, duration_ms=1200)],
     }  # fmt: skip
@@ -352,7 +352,7 @@ class LessonSmokeTest(unittest.TestCase):
                                 "from_ms": 300, "to_ms": 900}],
                      "spotlights": [{"x": sx, "y": sy, "w": sw, "h": sh,
                                      "from_ms": 300, "to_ms": 900}]}],
-                "summary_ms": 2000,
+                "summary_ms": 2000, "narration": False,
                 "summary": [{"key": "ground effect", "body": "more lift near the floor"}],
             }  # fmt: skip
             (lessons / "07" / "lesson.json").write_text(json.dumps(data))
@@ -454,7 +454,7 @@ def grid_lesson_file():
                       dict(flip, file="silent.mp4"), dict(flip, file="silent.mp4")],
              "duration_ms": GRID_MS, "point": 1, "body": "stills are silent"},
         ],
-        "summary_ms": 2000,
+        "summary_ms": 2000, "narration": False,
         "summary": [{"key": "ground effect", "body": "more lift near the floor"}],
     }  # fmt: skip
 
@@ -561,7 +561,7 @@ class LessonPairGridSmokeTest(unittest.TestCase):
                               {"file": "right.mp4", "in_ms": 0, "still": True}],
                      "duration_ms": 1000, "point": 1, "body": ["one", "", "two"]},
                 ],
-                "summary_ms": 2000,
+                "summary_ms": 2000, "narration": False,
                 "summary": [{"key": "ground effect", "body": "more lift near the floor"}],
             }  # fmt: skip
             (lessons / "07" / "lesson.json").write_text(json.dumps(data))

@@ -51,6 +51,7 @@ def valid_lesson():
                       "body": "higher near the floor"}],
         "summary_ms": 2000,
         "summary": [{"key": "ground effect", "body": "more lift near the floor"}],
+        "narration": False,
     }  # fmt: skip
 
 
@@ -180,7 +181,7 @@ class LoadLessonTest(LoadLessonCase):
         self.assertEqual(self.load(data), data)
 
     def test_each_required_key_missing(self):
-        for key in valid_lesson():
+        for key in (k for k in valid_lesson() if k != "narration"):
             with self.subTest(key=key):
                 self.assertError(self.mutated(lambda d: d.pop(key)), "lesson",
                                  f"{key} is required")
@@ -227,7 +228,7 @@ class LoadLessonTest(LoadLessonCase):
         both = self.mutated(lambda d: d["segments"][0].update(grid=grid_segment()["grid"]))
         neither = self.mutated(lambda d: d["segments"][0].pop("split"))
         for data in (both, neither):
-            self.assertEqual(self.error(data), "segments[0]: exactly one of split, grid, design")
+            self.assertEqual(self.error(data), "segments[0]: exactly one of split, grid, design, table")
 
     def test_grid_of_4_9_or_16_tiles_loads_and_other_counts_are_refused(self):
         tile = {"file": "a.mp4", "in_ms": 0}
@@ -1649,7 +1650,7 @@ class LoadLessonDesignTest(LoadLessonCase):
     def test_split_grid_design_exclusive(self):
         seg = dict(design_segment(), split="a.mp4")
         self.assertEqual(self.design_error(seg),
-                         "segments[1]: exactly one of split, grid, design")
+                         "segments[1]: exactly one of split, grid, design, table")
 
     def test_line_count(self):
         for n in (0, 7):
