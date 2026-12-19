@@ -12,6 +12,11 @@ RUNWAY
   * near50clip gives small defects on both nvidia and amd, what to do about this?
   * button wizard, retire "simplified" and "advanced"
   * check jump+up+jet on uphill slopes stopping the players rather than boosting them up
+  * add info in tutorial regarding wait time for 2d/3d switch
+  * initial gfx wizard:
+    * only show max fps if vsync is not set
+    * only show resolution if windowed mode (fullscreen/borderless use default resolution, correct?)
+
 
 * next playtest:
   * map improvements: skatepark (more details below, raise middle guard, fill edge holes) => most likely not in CW50 playtest
