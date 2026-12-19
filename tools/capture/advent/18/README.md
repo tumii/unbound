@@ -20,14 +20,14 @@ It prints each mark's `video_ms`; `lesson.json`'s `in_ms` is a from-mark's `vide
 
 | scene | map, mode | clients | marks (in order) |
 |---|---|---|---|
-| s12 | `ubd_drop`, tdm, port 7781 | POV tumi (host, 1536x1080), Ann (+2 s) | teams, auto, loadout, refused, spot, drag, views, release, ready, menu, respawn, end |
+| s12 | `ubd_drop`, tdm, port 7781 | POV tumi (host, 1536x1080), Ann (+2 s) | teams, auto, loadout, refused, spot, drag, views, release, ready, menu, build, respawn, end |
 | s3 | `arx_novena_ta`, ctf, port 7782 | POV tumi (host, 1536x1080), Bob (+2 s), Cid (+4 s) | teams, roles, loadout, spot, voice, end |
 
 Every client uses the HUD set `voice` (written by `scenes.sh`). Helpers run at 1280x720, `max_render_fps = 30`, `vsync = false`, `mesh_quality = low`.
 
 Script times of the marks (ms); the video times come from each scene's `capture.json`:
 
-| s12 | teams 20500, auto 24700, loadout 26980, refused 30660, spot 33940, drag 35640, views 37740, release 41080, ready 43580, menu 50140, respawn 78660, end 86620 |
+| s12 | teams 20500, auto 24700, loadout 26980, refused 30660, spot 33940, drag 35640, views 37740, release 41080, ready 43580, menu 50140, build 59280, respawn 90160, end 98120 |
 |---|---|
 | s3 | teams 14000, roles 18880, loadout 25860, spot 27940, voice 29820, end 34260 |
 
@@ -45,25 +45,29 @@ Staging geometry (UI scale 1 at both window sizes, so script coordinates are log
 | 1 | s12.mp4 | 20300 | 26980 | team |
 | 2 | s12.mp4 | 26780 | 30660 | loadout |
 | 3 | s12.mp4 | 30460 | 37740 | spawn |
-| 4 | s12.mp4 | 37540 | 43580 | spawn |
-| 5 | s12.mp4 | 43380 | 50140 | ready |
-| 6 | s12.mp4 | 49940 | 86620 | loadout menu |
-| 7 | s3.mp4 | 13800 | 34260 | roles |
+| 4 | s12.mp4 | 37740 | 43580 | spawn |
+| 5 | s12.mp4 | 43380 | 50140 | warmup |
+| 6 | s12.mp4 | 49940 | 59280 | loadout menu |
+| 7 | s12.mp4 | 59280 | 98120 | loadout menu |
+| 8 | s3.mp4 | 18680 | 25860 | roles |
+| 9 | s3.mp4 | 25860 | 34260 | roles |
 
-These equal the captures' mark `video_ms`.
+These equal the captures' mark `video_ms`. A segment that continues the previous one's point starts at that segment's `out_ms`, so no frames repeat.
 
 ## Captures
 
 `capture.json` summaries (marks omitted; each mark's `video_ms` equals its script ms above):
 
-- s12: `{"fps": 60, "width": 1536, "height": 1080, "frames": 5229, "repeated": 0, "dropped": 0, "unread": 0, "video_ms": 87150, "audio": true}`
+- s12: `{"fps": 60, "width": 1536, "height": 1080, "frames": 5919, "repeated": 0, "dropped": 0, "unread": 0, "video_ms": 98650, "audio": true}`
 - s3: `{"fps": 60, "width": 1536, "height": 1080, "frames": 2087, "repeated": 2, "dropped": 0, "unread": 0, "video_ms": 34783, "audio": true}`
 
-Stills for review, in `generated/advent/18/stills/`: `s12_refused_32960` (the refusal beside Ann's marker), `s12_spot_34940` (the POV's marker beside Ann's), `s12_drag_36340` (the facing arrow, markers separated), `s12_views_39240` (left shoulder, capsule in view), `s12_respawn_83500` (the body back in "Test"), `s3_roles_21480` (role counts), `s3_voice_31320` (the role line in chat while the body is held).
+Stills for review, in `generated/advent/18/stills/`: `s12_refused_32960` (the refusal beside Ann's marker), `s12_spot_34940` (the POV's marker beside Ann's), `s12_drag_36340` (the facing arrow, markers separated), `s12_views_39240` (left shoulder, capsule in view), `s12_respawn_95000` (the body back in "Test"), `s3_roles_21480` (role counts), `s3_voice_31320` (the role line in chat while the body is held).
 
 The respawn after the suicide is in live play, so it releases at once: no capsule shows in the "Test" respawn.
 
-The Kokoro render wrote `generated/advent/final/18.mp4` at 111682 ms. `expected_length_ms` (assemble.py) applies only to videos listed in `series.json`, which 18 is not, so there is no expected length to compare against.
+V-R clip onset in s3.mp4: 31243 ms (second R at voice + 1200 = 31020 ms).
+
+The Kokoro render wrote `generated/advent/final/18.mp4` at 114223 ms. `expected_length_ms` (assemble.py) applies only to videos listed in `series.json`, which 18 is not, so there is no expected length to compare against.
 
 The output path does not follow `--sections`: run from a worktree, the render still writes to the main checkout's `generated/advent/final/18.mp4`.
 
@@ -79,6 +83,7 @@ The output path does not follow `--sections`: run from a worktree, the render st
 - Stills are taken after their mark, where the effect is on screen: refused +2300 ms, spot +1000, views +1500 (left shoulder), respawn +4840, roles +2600, drag +700 (the facing arrow beside the separated markers; the map closes before +1000), voice +1500.
 - The POV's valid spot is 13.2 m from Ann's, not 6–9 m: Ann's marker ring is 24 px across and the POV's marker 12 px, so at 1.591 px/m the markers only separate beyond 11.3 m.
 - Every client sets `third_3_enabled = false`, so C cycles first person, behind, left shoulder, first person.
-- Lines wider than 328 px without a comma are split at a word: "auto joins / the smaller team", "pick with a hotkey / in game", "released after / the countdown", "type {!\/}ready / or press V-W", "score depends / on your role", "teammates keep / a distance", "stat differences / highlighted".
-- Segments 6 (menu to end, 36.7 s) and 7 (roles, 20.5 s) are over 20 s and have no `x2` speed mark: a lesson speed mark is a label only and does not speed up the clip.
+- Each card's main text is short and its details are small text; lines wider than 328 px are split at a word: "click a spot, / drag a direction", "rounds start once / everybody is ready", "scoring depends / on your role", and the notes "invulnerable during / countdown", "minimum distance / is enforced", "more details in / tomorrow's video".
+- Segment 7 (build to end) is over 20 s; segment 6 and the roles cards are under. A lesson speed mark is a label only and does not speed up the clip.
+- The loadout editor's clicks rest 500 ms before and after, so each stat-difference view is on screen.
 - Every client's config dir has an `active.cfg` naming the `player` set; without one the client opens the first-start setup instead of playing.

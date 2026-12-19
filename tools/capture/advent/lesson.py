@@ -921,16 +921,14 @@ def _design_sentences(design):
     return " ".join(parts)
 
 
-def _segment_sentences(segments, k, points):
-    r"""\brief The automatic spoken text of split or grid segment k (0-based), as
-    spoken_texts says (LESSON.md, "Narration")."""
+def _segment_sentences(segments, k):
+    r"""\brief The automatic spoken text of split or grid segment k (0-based): its body's new
+    lines only, as spoken_texts says (LESSON.md, "Narration")."""
     segment = segments[k]
     previous = segments[k - 1] if k > 0 else None
     if previous is not None and ("design" in previous or previous["point"] != segment["point"]):
         previous = None
     parts = []
-    if _starts_run(segments, k):
-        parts.append(sentence(points[segment["point"] - 1]))
     body = segment["body"]
     if isinstance(body, list):
         before = previous["body"] if previous is not None else None
@@ -940,10 +938,6 @@ def _segment_sentences(segments, k, points):
         parts += [sentence(line) for line in new if line != ""]
     elif previous is None or previous["body"] != body:
         parts.append(sentence(body))
-    note = segment.get("note")
-    if note is not None and (previous is None or previous.get("note") != note):
-        lines = note if isinstance(note, list) else [note]
-        parts += [sentence(line) for line in lines if line != ""]
     return " ".join(parts)
 
 
@@ -952,13 +946,12 @@ def spoken_texts(lesson):
     "segment_<k>" (k from 1, every segment), "coda_<j>" (j from 1), "summary"; text "" for a
     silent card. Empty list when lesson lacks "narration": true.
     \detail title: "title_say", else kicker + " " + title. A split or grid segment: its "say",
-    else the sentences of, joined by one space: its point's keyword when it starts a run (as
-    build_edit's fade rule); its body's new lines (a list body: the entries after the previous
-    segment's body when that segment has the same point, is not a design segment and its body
-    is a list that is a prefix of this one, otherwise all entries, "" entries skipped; a text
-    body: the text unless that same-point previous segment's body is the same text); its note
-    when present and not equal to that previous segment's note (a list note read line by
-    line, "" skipped). A design segment or coda entry: its "say", else the sentences of the
+    else the sentences of its body's new lines, joined by one space (a list body: the entries
+    after the previous segment's body when that segment has the same point, is not a design
+    segment and its body is a list that is a prefix of this one, otherwise all entries, ""
+    entries skipped; a text body: the text unless that same-point previous segment's body is
+    the same text); the point's keyword and the note are never read, and an empty result is
+    a silent segment. A design segment or coda entry: its "say", else the sentences of the
     heading, then each line's text and its accent when present. summary: per row its "say"
     (skipped when "") or key + ": " + body, each through sentence, joined by one space.
     \pre lesson passed load_lesson. Pure."""
@@ -972,7 +965,7 @@ def spoken_texts(lesson):
         elif "design" in segment:
             text = _design_sentences(segment["design"])
         else:
-            text = _segment_sentences(segments, k, lesson["points"])
+            text = _segment_sentences(segments, k)
         texts.append((f"segment_{k + 1}", text))
     for j, entry in enumerate(lesson.get("coda", []), start=1):
         texts.append((f"coda_{j}", entry["say"] if "say" in entry
