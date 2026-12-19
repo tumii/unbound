@@ -142,9 +142,14 @@ HumanArmPoses solvedHoldArms(PlayerState const& state, SkeletonPose const& torso
     HumanArmPose const ready_right = readyArmPose(torso, BodySide::k_right);
     HumanArmPoses poses{.left = ready_left, .right = ready_right};
     if (targets.left_hold != HandHold::k_ready || targets.left_eased) {
-        Vec3<double> hint = targets.left_hold == HandHold::k_reload
-                                ? left_hint
-                                : targets.left_hint.value_or(-chest.right - chest.up);
+        Vec3<double> hint =
+            targets.left_hold == HandHold::k_reload
+                ? left_hint
+                : targets.left_hint.value_or(targets.left_hold == HandHold::k_steady ||
+                                                     targets.left_hold == HandHold::k_support ||
+                                                     targets.left_hold == HandHold::k_ready
+                                                 ? supportElbowHint(chest)
+                                                 : -chest.right - chest.up);
         if (targets.left_hold != HandHold::k_reload && targets.left_ready_share > 0.0) {
             Vec3<double> const usual = normalized(hint);
             hint = blendedHint(readyElbowHint(ready_left, usual), usual,

@@ -123,7 +123,9 @@ struct HoldTargets {
 /// \brief Both arms solved from `targets` on `torso` (the last step of `humanArmPoses`): the left
 ///   arm is the ready pose when its hold is `k_ready` and it is not `left_eased`; otherwise
 ///   `solvedArmPose` toward `targets.left` with the hint `H`: `left_hint` for a `k_reload` hold,
-///   else `targets.left_hint` or, when that is empty, `-K.right - K.up` (`K` the torso's chest);
+///   else `targets.left_hint` or, when that is empty, `supportElbowHint(K)` for a `k_steady`,
+///   `k_support` or (eased) `k_ready` left hold and `-K.right - K.up` for every other (`K` the
+///   torso's chest);
 ///   and when the hold is not `k_reload` and `r = targets.left_ready_share > 0`, the hint is
 ///   instead `blendedHint(readyElbowHint(ready left arm, Hu), Hu, 1 - min(r, 1))` with `Hu = H /
 ///   |H|`. So at `r = 0` the hint is `H` itself, and at `r = 1` the arm solved toward the ready
@@ -195,7 +197,8 @@ struct HoldTargets {
 ///     `w >= 1/2` and `k_ready` below. Such a `k_ready` arm is not the ready pose: its palm is on
 ///     the blend. The arm is solved with the left ready share `max(0, 1 - 2w)`
 ///     (`detail::solvedHoldArms`): at `w -> 0` the elbow is within 2 mm of the ready elbow, so the
-///     arm leaves the ready pose without a jump; from `w = 1/2` on the hint is the default one.
+///     arm leaves the ready pose without a jump; from `w = 1/2` on the hint is
+///     `detail::supportElbowHint(K)`.
 ///   Should rounding make `leftSteadyPoint` give `nullopt` at a margin just above 0, the arm is the
 ///   ready pose. `w` is continuous in the aim, the view pitch and the body motion and eases over
 ///   about 50 mm of margin or 5 degrees of pitch. The hand is continuous only while `turnedHand`

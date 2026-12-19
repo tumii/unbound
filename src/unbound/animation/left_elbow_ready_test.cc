@@ -183,8 +183,6 @@ detail::HoldTargets leftTargets(detail::HandTarget const& left, HandHold hold, d
     return t;
 }
 
-Vec3<double> defaultHint(BoneFrame const& chest) { return -chest.right - chest.up; }
-
 // --- detail::solvedHoldArms ---
 
 TEST(LeftReadyShareSolveTest, AtShareZeroTheLeftArmIsTheUsualHintSolve) {
@@ -194,7 +192,7 @@ TEST(LeftReadyShareSolveTest, AtShareZeroTheLeftArmIsTheUsualHintSolve) {
         for (HandHold const hold : {HandHold::k_steady, HandHold::k_support}) {
             detail::HoldTargets const t = leftTargets(offTarget(r), hold, 0.0);
             HumanArmPose const want = detail::solvedArmPose(
-                r.state, r.ready, t.left, defaultHint(r.chest), hold, r.chest.right);
+                r.state, r.ready, t.left, detail::supportElbowHint(r.chest), hold, r.chest.right);
             expectExactArm(want,
                            detail::solvedHoldArms(r.state, r.torso, t, {0.0, 0.0, 1.0}, 0.0).left);
         }
@@ -223,7 +221,7 @@ TEST(LeftReadyShareSolveTest, BetweenZeroAndOneTheHintIsTheDocumentedBlend) {
     for (suit::SuitType const suit : k_suits) {
         SCOPED_TRACE(std::string(suit::name(suit)));
         Rig const r = rigOf(suit);
-        Vec3<double> const hu = normalized(defaultHint(r.chest));
+        Vec3<double> const hu = normalized(detail::supportElbowHint(r.chest));
         for (double const share : {0.25, 0.5, 0.8}) {
             SCOPED_TRACE("share " + std::to_string(share));
             detail::HoldTargets const t = leftTargets(offTarget(r), HandHold::k_steady, share);

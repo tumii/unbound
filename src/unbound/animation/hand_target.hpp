@@ -216,7 +216,8 @@ inline constexpr double k_hand_turn_long_way = 2.0 * std::numbers::pi / 3.0;
 
 /// \brief The default elbow hint of the arm on `side` (`k_left` or `k_right`) on the chest `chest`:
 ///   `unit(chest.right - chest.up)` for the right arm, `unit(-chest.right - chest.up)` for the left
-///   (elbow out and down; every settled hold).
+///   (elbow out and down; every settled hold but a steady or support left arm, which uses
+///   `supportElbowHint`).
 [[nodiscard]] Vec3<double> defaultElbowHint(BoneFrame const& chest, BodySide side);
 
 /// \brief The elbow hint of the right arm taking a tube-stowed gun at the right hand-over key
@@ -229,6 +230,19 @@ inline constexpr double k_hand_turn_long_way = 2.0 * std::numbers::pi / 3.0;
 ///   (`humanArmPoses`' incoming tube rule) on the chest `chest`: `chest.right` (elbow straight
 ///   out, so the gun passes between the hip and the arm).
 [[nodiscard]] Vec3<double> liftElbowHint(BoneFrame const& chest);
+
+/// \brief How far (degrees) the support elbow hint points below the chest's outward axis.
+inline constexpr double k_support_elbow_down_deg = 30.0;
+/// \brief How far (degrees) the support elbow hint turns from outward toward the chest's forward.
+inline constexpr double k_support_elbow_forward_deg = 20.0;
+
+/// \brief The left elbow hint of a settled or easing steady or support hold on the chest `chest`:
+///   `-cos d cos f * chest.right - sin d * chest.up + cos d sin f * chest.forward`, `d =
+///   k_support_elbow_down_deg`, `f = k_support_elbow_forward_deg`: elbow out, down and a little
+///   forward, so the upper arm passes outside a female chest's breasts. Unit when `chest`'s axes
+///   are orthonormal. Pure.
+/// \pre `chest`'s axes orthonormal.
+[[nodiscard]] Vec3<double> supportElbowHint(BoneFrame const& chest);
 
 /// \brief The hint `from` turned toward `to` by `s` (clamped to [0, 1]): `unit((1 - s) from + s
 ///   to)`, `to` when that is shorter than 1e-9. `from` at `s == 0`, `to` at `s == 1`.
