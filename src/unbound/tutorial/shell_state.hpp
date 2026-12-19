@@ -10,6 +10,7 @@
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/tutorial/app_state.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
+#include "unbound/common/gender.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/loadout.hpp"
 
@@ -19,11 +20,13 @@
 // config) from what the director's TutorialView reports each frame.
 namespace unbound::tutorial {
 
-/// \brief What the name dialog returned: the typed name and two colours, each channel 0..255.
+/// \brief What the name dialog returned: the typed name, two colours (each channel 0..255) and
+///   the picked gender (`k_male` when not set).
 struct NameDialogResult {
     std::string name;
     std::array<int, 3> suit_rgb{};
     std::array<int, 3> effect_rgb{};
+    Gender gender = Gender::k_male;
 };
 
 /// \brief What the shell tells `TutorialShell::update` happened this frame, on top of the
@@ -66,7 +69,8 @@ struct ShellEvents {
 ///   field is empty/false on every call that does not cross the latch it names.
 struct TutorialShellActions {
     /// Set on the one frame an accepted name_confirmed arrives: the sanitized name
-    /// (tutorialNameFromInput) and the clamped colours to install as a fresh config set.
+    /// (tutorialNameFromInput), the clamped colours and the confirmed gender, unchanged, to
+    /// install as a fresh config set.
     std::optional<NameDialogResult> install_player_config;
     /// Write `tutorial_completed = true` into the tutorial's config set -- the frame the director's
     /// view first reports `completed`, once.

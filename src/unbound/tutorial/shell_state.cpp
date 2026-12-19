@@ -44,9 +44,9 @@ TutorialShellActions TutorialShell::update(SessionView const& view, ShellEvents 
                 ui::tutorialNameFromInput(events.name_confirmed->name)) {
             m_name_answered = true;
             m_player_name = *name;
-            actions.install_player_config =
-                NameDialogResult{*name, clampedRgb(events.name_confirmed->suit_rgb),
-                                 clampedRgb(events.name_confirmed->effect_rgb)};
+            actions.install_player_config = NameDialogResult{
+                *name, clampedRgb(events.name_confirmed->suit_rgb),
+                clampedRgb(events.name_confirmed->effect_rgb), events.name_confirmed->gender};
         }
     }
 

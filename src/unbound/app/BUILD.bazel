@@ -542,6 +542,7 @@ cc_library(
         "//src/unbound/ui:voice_grid",
         "//src/unbound/ui:voice_menu",
         "//src/unbound/world:color_palette",
+        "//unbound/common:gender",
         "//unbound/common:types",
         "//unbound/game:loadout",
         "//unbound/game:player_role",
@@ -2501,6 +2502,7 @@ cc_library(
         "//src/unbound/tutorial:shell_state",
         "//src/unbound/ui:tutorial_view",
         "//src/unbound/world:map_data",
+        "//unbound/common:gender",
     ],
 )
 
@@ -2513,10 +2515,13 @@ cc_test(
     deps = [
         ":tutorial_front",
         "//src/unbound/config",
+        "//src/unbound/config:player_set",
         "//src/unbound/shell:session_datums",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/tutorial:app_state",
         "//src/unbound/tutorial:director",
+        "//src/unbound/tutorial:shell_state",
+        "//unbound/common:gender",
         "//unbound/common:suit",
         "//unbound/game:loadout",
         "//src/unbound/world:map_data",

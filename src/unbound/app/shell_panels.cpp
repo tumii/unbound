@@ -726,6 +726,13 @@ std::optional<tutorial::NameDialogResult> drawTutorialNameDialog(NameDialogState
     ImGui::TextUnformatted("What should we call you?");
     if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
     ImGui::InputText("##tutorial_name", state->name.data(), state->name.size());
+    if (ImGui::RadioButton("Male", state->gender == Gender::k_male)) state->gender = Gender::k_male;
+    ImGui::SameLine();
+    if (ImGui::RadioButton("Female", state->gender == Gender::k_female)) {
+        state->gender = Gender::k_female;
+    }
+    ImGui::SameLine();
+    ImGui::TextUnformatted("Gender");
     ImGui::ColorEdit3("Suit colour", state->suit_rgb.data());
     ImGui::ColorEdit3("Effect colour", state->effect_rgb.data());
     bool const valid = ui::tutorialNameFromInput(state->name.data()).has_value();
@@ -740,7 +747,8 @@ std::optional<tutorial::NameDialogResult> drawTutorialNameDialog(NameDialogState
         {byteChannel(state->suit_rgb[0]), byteChannel(state->suit_rgb[1]),
          byteChannel(state->suit_rgb[2])},
         {byteChannel(state->effect_rgb[0]), byteChannel(state->effect_rgb[1]),
-         byteChannel(state->effect_rgb[2])}};
+         byteChannel(state->effect_rgb[2])},
+        state->gender};
 }
 
 TutorialPopupChoice drawTutorialPopup(ui::TutorialPopup const& popup, bool dismissible,
