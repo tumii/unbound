@@ -3194,6 +3194,87 @@ TEST(SetupRoutesTest, PostSetupKeysSavesTheAnswersAndRejectsOthers) {
     });
 }
 
+TEST(SetupRoutesTest, PostSetupKeysJetUpWithoutJumpMovesTheDefaultJetKeyToUpJet) {
+    std::string const config_dir = firstStartDir("config_server_test_setup_keys_up_jet");
+    GameConfig const defaults = loadGameConfigNamedSet(config_dir, "default");
+    ASSERT_FALSE(defaults.bind_jet.primary.empty());
+    withPanel(config_dir, [&](std::uint16_t port) {
+        ASSERT_EQ(statusOf(httpRequest(port, "POST", "/setup/player", k_player_body)), 200);
+        std::string const slug = readActiveSelection(config_dir).at(ConfigSection::k_player);
+        auto const saved = httpRequest(port, "POST", "/setup/keys",
+                                       "jet_up=yes\njet_jump=no\ndown_jet=yes\nski_down=no\n");
+        EXPECT_EQ(statusOf(saved), 200) << *saved;
+        EXPECT_EQ(responseBody(saved), "saved\n");
+        GameConfig const set = loadGameConfigNamedSet(config_dir, slug);
+        EXPECT_EQ(set.bind_up_jet.primary, defaults.bind_jet.primary);
+        EXPECT_EQ(set.bind_up_jet.secondary, defaults.bind_jet.secondary);
+        EXPECT_TRUE(set.bind_jet.primary.empty());
+        EXPECT_TRUE(set.bind_jet.secondary.empty());
+        EXPECT_EQ(set.bind_down.primary, defaults.bind_down.primary);
+        EXPECT_TRUE(set.jet_down_enabled);
+    });
+}
+
+TEST(SetupRoutesTest, PostSetupKeysAcceptsAnyOrderCrlfAndARepeatedKeyKeepsTheLast) {
+    std::string const config_dir = firstStartDir("config_server_test_setup_keys_lines");
+    GameConfig const defaults = loadGameConfigNamedSet(config_dir, "default");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        ASSERT_EQ(statusOf(httpRequest(port, "POST", "/setup/player", k_player_body)), 200);
+        std::string const slug = readActiveSelection(config_dir).at(ConfigSection::k_player);
+        // Reordered, CRLF, down_jet first "yes" then "no": the last value wins.
+        auto const saved = httpRequest(
+            port, "POST", "/setup/keys",
+            "down_jet=yes\r\nski_down=no\r\n\r\njet_jump=no\r\njet_up=no\r\ndown_jet=no\r\n");
+        EXPECT_EQ(statusOf(saved), 200) << *saved;
+        EXPECT_EQ(responseBody(saved), "saved\n");
+        GameConfig const set = loadGameConfigNamedSet(config_dir, slug);
+        EXPECT_FALSE(set.jet_down_enabled);
+        EXPECT_TRUE(set.bind_down.primary.empty());
+        EXPECT_EQ(set.bind_jet.primary, defaults.bind_jet.primary);
+        EXPECT_EQ(set.bind_ski.primary, defaults.bind_ski.primary);
+    });
+}
+
+TEST(SetupRoutesTest, PostSetupKeysWithABadBodyIs400AndWritesNothing) {
+    std::string const config_dir = firstStartDir("config_server_test_setup_keys_bad");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        ASSERT_EQ(statusOf(httpRequest(port, "POST", "/setup/player", k_player_body)), 200);
+        auto const before = snapshotConfigFiles(config_dir);
+        for (std::string const body : {
+                 std::string("jet_up=yes\njet_jump=yes\ndown_jet=yes\n"),  // missing ski_down
+                 std::string("jet_up=yes\njet_jump=yes\ndown_jet=yes\nski_down=yes\nhover=no\n"),
+                 std::string("jet_up=yes\njet_jump=yes\ndown_jet=yes\nski_down\n"),
+                 std::string("jet_up=Yes\njet_jump=yes\ndown_jet=yes\nski_down=yes\n"),
+                 std::string("jet_up=true\njet_jump=yes\ndown_jet=yes\nski_down=yes\n"),
+                 std::string("jet_up=1\njet_jump=yes\ndown_jet=yes\nski_down=yes\n"),
+                 std::string("jet_up=\njet_jump=yes\ndown_jet=yes\nski_down=yes\n"),
+                 std::string("jet_up= yes\njet_jump=yes\ndown_jet=yes\nski_down=yes\n"),
+                 std::string("simplified"),
+                 std::string("advanced"),
+                 std::string(""),
+             }) {
+            auto const rejected = httpRequest(port, "POST", "/setup/keys", body);
+            EXPECT_EQ(statusOf(rejected), 400) << body;
+            EXPECT_EQ(responseBody(rejected), "bad setup\n") << body;
+        }
+        EXPECT_EQ(snapshotConfigFiles(config_dir), before);
+    });
+}
+
+TEST(SetupRoutesTest, PostSetupKeysWithoutAPlayerIs409AndAMalformedBodyIs400) {
+    std::string const config_dir = firstStartDir("config_server_test_setup_keys_409");
+    auto const before = snapshotConfigFiles(config_dir);
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const conflict = httpRequest(port, "POST", "/setup/keys", k_keys_preselection_body);
+        EXPECT_EQ(statusOf(conflict), 409);
+        EXPECT_EQ(responseBody(conflict), "no player selected\n");
+        auto const malformed = httpRequest(port, "POST", "/setup/keys", "jet_up=maybe\n");
+        EXPECT_EQ(statusOf(malformed), 400);
+        EXPECT_EQ(responseBody(malformed), "bad setup\n");
+    });
+    EXPECT_EQ(snapshotConfigFiles(config_dir), before);
+}
+
 TEST(SetupRoutesTest, PostSetupFinishSkipMarksTheTutorialCompleted) {
     std::string const config_dir = firstStartDir("config_server_test_setup_finish_skip");
     std::vector<StartAction> const launched = withRecordingPanel(config_dir, [&](std::uint16_t p) {
@@ -3585,6 +3666,69 @@ TEST(SetupRoutesTest, PageCarriesTheWizardAndNameplateIdsWithDownJetPreselected)
         EXPECT_NE(page.substr(open, close - open).find("checked"), std::string::npos)
             << page.substr(open, close - open);
     });
+}
+
+TEST(SetupRoutesTest, PageKeyStepChecksOnlyDownJetAndDropsTheSchemeButtons) {
+    std::string const config_dir = firstStartDir("config_server_test_setup_page_keys");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        std::string const page = responseBody(httpRequest(port, "GET", "/"));
+        auto const tag_of = [&](std::string const& id) {
+            std::size_t const at = page.find("id=\"" + id + "\"");
+            if (at == std::string::npos) return std::string();
+            std::size_t const open = page.rfind('<', at);
+            std::size_t const close = page.find('>', at);
+            if (open == std::string::npos || close == std::string::npos) return std::string();
+            return page.substr(open, close - open);
+        };
+        std::size_t const step = page.find("id=\"setup-step-keys\"");
+        ASSERT_NE(step, std::string::npos);
+        for (std::string const id : {"setup-key-jet-up", "setup-key-jet-jump", "setup-key-down-jet",
+                                     "setup-key-ski-down"}) {
+            std::string const tag = tag_of(id);
+            ASSERT_FALSE(tag.empty()) << id;
+            EXPECT_NE(tag.find("checkbox"), std::string::npos) << tag;
+            EXPECT_GT(page.find("id=\"" + id + "\""), step) << id;
+            bool const want_checked = id == "setup-key-down-jet";
+            EXPECT_EQ(tag.find("checked") != std::string::npos, want_checked) << tag;
+        }
+        for (std::string const id : {"setup-keys-done", "setup-keys-customize"}) {
+            EXPECT_NE(page.find("id=\"" + id + "\""), std::string::npos) << id;
+        }
+        for (std::string const id : {"setup-keys-simplified", "setup-keys-advanced",
+                                     "setup-keys-manual", "setup-keys-wizard"}) {
+            EXPECT_EQ(page.find("id=\"" + id + "\""), std::string::npos) << id;
+        }
+    });
+}
+
+// The plan's smoke: player, display, then every key question answered yes on a fresh dir.
+TEST(SetupRoutesTest, SmokeAllYesKeyAnswersBundleJetAndDownJetOntoTheDefaultKeys) {
+    std::string const config_dir = firstStartDir("config_server_test_setup_keys_smoke");
+    GameConfig const defaults = loadGameConfigNamedSet(config_dir, "default");
+    ASSERT_FALSE(defaults.bind_jet.primary.empty());
+    ASSERT_FALSE(defaults.bind_ski.primary.empty());
+    std::string slug;
+    withPanel(config_dir, [&](std::uint16_t p) {
+        auto const created = httpRequest(p, "POST", "/setup/player", k_player_body);
+        ASSERT_EQ(statusOf(created), 200);
+        slug = responseBody(created);
+        slug.pop_back();
+        EXPECT_EQ(statusOf(httpRequest(p, "POST", "/setup/display", k_display_body)), 200);
+        EXPECT_EQ(statusOf(httpRequest(p, "POST", "/setup/keys", k_keys_all_yes_body)), 200);
+    });
+    ASSERT_FALSE(slug.empty());
+    std::vector<std::string> warnings;
+    GameConfig const set = loadGameConfigFromDomains(config_dir, &warnings);
+    EXPECT_TRUE(warnings.empty()) << (warnings.empty() ? "" : warnings.front());
+    EXPECT_EQ(set.bind_up_jump_jet.primary, defaults.bind_jet.primary);
+    EXPECT_EQ(set.bind_up_jump_jet.secondary, defaults.bind_jet.secondary);
+    EXPECT_EQ(set.bind_ski_down.primary, defaults.bind_ski.primary);
+    EXPECT_EQ(set.bind_ski_down.secondary, defaults.bind_ski.secondary);
+    EXPECT_TRUE(set.bind_jet.primary.empty() && set.bind_jet.secondary.empty());
+    EXPECT_TRUE(set.bind_ski.primary.empty() && set.bind_ski.secondary.empty());
+    EXPECT_TRUE(set.bind_down.primary.empty() && set.bind_down.secondary.empty());
+    EXPECT_TRUE(set.jet_down_enabled);
+    EXPECT_EQ(set.bind_up_jump.primary, defaults.bind_up_jump.primary);
 }
 
 // The wizard's whole HTTP sequence on a fresh dir, then the resulting set as the game loads it.
