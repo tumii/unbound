@@ -2689,6 +2689,7 @@ cc_library(
 
 cc_test(
     name = "spine_foot_test",
+    size = "large",
     srcs = ["spine_foot_test.cc"],
     deps = [
         ":entity_vertex",
@@ -3403,6 +3404,7 @@ cc_library(
         ":suit_mesh",
         ":suit_model",
         "//src/unbound/animation:hand",
+        "//src/unbound/animation:thruster_clearance",
         "//src/unbound/animation:thruster_firing",
         "//src/unbound/animation:thruster_tuck",
         "//unbound/common:gender",

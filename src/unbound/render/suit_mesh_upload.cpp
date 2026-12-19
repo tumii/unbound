@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "src/unbound/animation/hand_pose.hpp"
+#include "src/unbound/animation/thruster_clearance.hpp"
 #include "src/unbound/animation/thruster_firing.hpp"
 #include "src/unbound/animation/thruster_tuck.hpp"
 #include "src/unbound/render/anatomy_mesh.hpp"
