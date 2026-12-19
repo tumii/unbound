@@ -1,5 +1,6 @@
 /// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
+// ISSUE 26-12-19-09 ego_context: undeclared direct deps; keymap doc nits
 #include "src/unbound/shell/ego_context.hpp"
 
 namespace unbound::app {

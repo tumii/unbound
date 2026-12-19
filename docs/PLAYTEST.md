@@ -132,6 +132,11 @@ Settings: local roam on `maps/ubdev_rolling_hills.map.ubd` (NW speed park), `ren
   - Correct: right mouse alone lifts you off the ground and climbs, and never hops. Right mouse + Space with no move key hangs in place in the air. On a steep wall, Space + W locks you on; holding right mouse with W keeps you at the same height along the wall, and A/D still climb or descend.
   - Wrong: right mouse hops on the ground, or right mouse + Space sinks or climbs. Right mouse climbs you up the wall, or Space pulls you down it.
   - Over-corrected: Shift no longer jumps or climbs on the wall.
+- P-MOV-43 Up+jump+jet uphill (fresh dir `rm -rf "$TMPDIR/ub-ujj"; ./play --config-dir "$TMPDIR/ub-ujj"`, wizard to the end, skip the tutorial; in the browser input tab set `bind_up_jump_jet = Mouse Right` and clear `bind_jet`; local skatepark, 3D first person, each suit once).
+  - Ski down a slope, then up the opposite one while holding right mouse the whole time.
+  - Correct: going up, you lift off and climb with the jet and do not hop. Going down or on flat ground, a fresh right-mouse press hops. Held on flat ground, it hops, jets, and after landing keeps jetting until it hops again, with no moment where nothing happens. The energy bar drains evenly while you hold it over bumps.
+  - Wrong: a hop on the uphill that kills your speed. A sudden burst (dash) and an energy drop when you touch down and lift off again.
+  - Over-corrected: no hop at all on flat ground, or no jump-off from a wall ride.
 
 ## WPN Weapons, projectiles, deployables, grapple, flag physics
 Settings: local or `--host` + joiner, `testbed`, bots on, unless stated.
@@ -313,7 +318,7 @@ Settings: local or `--host` + joiner, `testbed`, bots on, unless stated.
   - Sword: a fresh light dies in 3 swings and a medium in 8. Over-corrected: a medium in 7.
   - Shock baton on the light: about 106 armor per hit before reduction, plus the shock; the bot is nudged about 1 m/s.
   - Speed lance standing still (closing speed near 0) on the light: 113 per hit before reduction. At about 300 km/h closing speed (HUD `speed_unit kmh`) on the heavy: one hit kills. The lance's rings light at about 101 km/h (light), 192 km/h (medium) and 300 km/h (heavy).
-  - Loadout screen (L), melee slot, 1280x720 then 1920x1080: sword "per hit 213 (armor)", baton "per hit 106 (armor)", lance "per hit 113 + speed² (armor)". Knockback lines: sword and lance "knockback 200 N·s", baton "knockback 100 N·s".
+  - Loadout screen (L), melee slot, 1280x720 then 1920x1080: sword "per hit 313 (armor)", baton "per hit 106 (armor)", lance "per hit 113 + speed² (armor)". Knockback lines: sword and lance "knockback 200 N·s", baton "knockback 100 N·s".
 - P-WPN-67 Buckler row (`./play`, 1280x720): loadout screen (L), melee slot: the combo lists Sword, Shock Baton, Speed Lance, Buckler. Pick Buckler. Correct: the card reads "frontal block 2 energy per hp", "drain 20 energy/s, no regen", "setup 0.2 s". Tutorial (`./play` -> Tutorial, armory): a Buckler booth stands in the melee row with the same three lines on its sign. Info page and browser panel: a Buckler card among the melee cards, its damage readouts noted "no damage, blocks frontal hits for energy" and no "ignores shield". Wrong: the buckler missing from a list, a crash, a buckler press damaging a bot. Unphotographed: the open combo, the booth, the info page, the browser panel.
 - P-WPN-69 Buckler block (`testbed`, tdm, 3D; `./play --host` for the buckler player, a second `./play --connect 127.0.0.1` on the other team as the shooter with a disc launcher; buckler player light, then heavy; melee Buckler, weapon 1 disc):
   - The joined shooter, at 0 and then 200 ms RTT with the loopback delay of P-AUD-14, hears the dull clack the instant each disc meets the raised buckler, never together with the hit pling for that hit, and the pling for a hit from behind or the side. Wrong: silence on a block. Over-corrected: a clack on a hit that went through.

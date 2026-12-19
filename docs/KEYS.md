@@ -23,7 +23,7 @@ Two mechanisms exist:
 | Ski + jet down (composite; while attached its down is dropped) | `bind_ski_down` | unbound |
 | Up + jump (composite) | `bind_up_jump` | Left Shift |
 | Jet + up (composite; never jumps; while attached its up is dropped so the ride stays level) | `bind_up_jet` | unbound |
-| Up + jump + jet (composite) | `bind_up_jump_jet` | unbound |
+| Up + jump + jet (composite; jets up instead of jumping while skiing up a slope steeper than about 6 degrees, or while the jump cooldown still runs) | `bind_up_jump_jet` | unbound |
 | Fire | `bind_fire` | Mouse Left |
 | Throw / place. Utility arm: hold >= 0.5 s spins up, release throws a grenade or places the deployable; with the flag carried, throws the flag. Weapon arm: selects the arm slot. Grapple arm: fires on release; press again to release the rope, in flight or attached | `bind_throw` | F |
 | Melee attack (locks fire and throw for the swing; holds the speed lance out or the buckler up while held; with input setting `melee_deploy_toggle = true` a press raises them and the next press lowers them, and after the sim drops one the next press raises it; fire with the melee slot drawn still holds) | `bind_melee` | E, Mouse X2 |
@@ -86,6 +86,8 @@ Dash is a double-tap of jet with a direction held, not a binding. Input setting
 `dash_while_carrying` (default `false`): while you carry the flag the double-tap
 is swallowed, because a dash overcharges you and an overcharged carrier drops
 the flag.
+A jet that comes back on while its key stays held (up+jump+jet after a landing)
+is no tap.
 
 The first-start wizard's "simplified" scheme starts from the defaults and binds
 `bind_up_jump_jet` = Mouse Right and `bind_ski` = Space, unbinds `bind_jet`,
