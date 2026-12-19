@@ -89,13 +89,17 @@ the flag.
 A jet that comes back on while its key stays held (up+jump+jet after a landing)
 is no tap.
 
-The first-start wizard's "simplified" scheme starts from the defaults and binds
-`bind_up_jump_jet` = Mouse Right and `bind_ski` = Space, unbinds `bind_jet`,
-`bind_up_jump`, `bind_ski_down`, `bind_up` and `bind_down`, and sets
-`jet_down_enabled = false`, `attach_mode = hold`, `attach_with_ski = true`:
-one key jumps or jets up, Space skis and attaches, nothing thrusts down.
-"Advanced" is the defaults unchanged: Left Shift jumps and jets up, Left Ctrl
-jets down, right mouse jets, Space skis and holds an attach.
+A first start asks four key questions, preselected to the shipped default layout:
+"Right mouse (jet) always lifts you up", then "... and jumps while you stand or
+ride a wall" (shown only after a yes to the first), "Jet down with Left Ctrl
+(recommended)" (ticked), then "... on Space together with ski instead (fewer
+keys)" (shown only while the third is ticked). Both jet answers yes bind
+`bind_up_jump_jet` to the default jet key; jet-up yes without jumps binds
+`bind_up_jet` to it; either way `bind_jet` is unbound. No down jet sets
+`jet_down_enabled = false` and unbinds `bind_down` and `bind_ski_down`; down jet
+on ski binds `bind_ski_down` to the default ski key and unbinds `bind_ski` and
+`bind_down`. `bind_up_jump` is always kept. "Done" goes on to the tutorial step;
+"Customize" saves and opens settings > input with "Finish setup".
 
 ## Mouse wheel
 
