@@ -1448,6 +1448,7 @@ cc_test(
         "//maps:ubd_stalactite",
         "//maps:ubd_stalactite_s",
         "//maps:ubd_tutorial",
+        "//maps:ubdev_cave_fixture",
         "//maps:ubdev_cave_stress",
         "//maps:ubdev_testbed",
     ],

@@ -574,7 +574,7 @@ TEST(CutawayBakedMaps, MapsWhoseTeamsSpawnOnTheUpmostLayerNeverCut) {
 }
 
 TEST(CutawayBakedMaps, CaveSkylightShaftsLoseTheirWallsAndTheFloorRegionsStay) {
-    GameMap const map = loadIndexed("ubd_cave");
+    GameMap const map = loadIndexed("ubdev_cave_fixture");
     GameMap const cut = cutawayWallMap(map, 0);
     std::size_t shafts = 0;
     std::size_t floor_regions = 0;

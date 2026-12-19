@@ -450,6 +450,12 @@ filegroup(
 )
 
 filegroup(
+    name = "ubdev_cave_fixture_source_files",
+    srcs = glob(["ubdev_cave_fixture_source/**"]),
+    visibility = ["//src/unbound/world:__pkg__"],
+)
+
+filegroup(
     name = "ubdev_cave_stress_source_files",
     srcs = glob(["ubdev_cave_stress_source/**"]),
     visibility = ["//src/unbound/world:__pkg__"],
