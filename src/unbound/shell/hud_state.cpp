@@ -156,7 +156,8 @@ HudState buildHudState(HudStateInput const& input) {
     hud_state.bar_stat_visible = input.bar_stat_visible;
     hud_state.live_owned_placed = input.live_owned_placed;
     hud_state.match = input.match;
-    hud_state.local_team = input.local_team;
+    hud_state.local_team =
+        input.followed != nullptr ? input.followed->spawn.team_id : input.local_team;
     hud_state.flags = input.flags;
     hud_state.fov_deg = input.fov_deg;
     hud_state.compass_yaw_rad =
