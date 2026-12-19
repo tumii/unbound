@@ -29,8 +29,8 @@ Before any capture; a failure prints `boards: scene <name>: ...`.
 
 ## Tracks
 
-- `b_ftdm.track.ubd`: fixed eye at (145, −45, 22) m looking at (145, 0, 4) m, fov 70, across both lines from team 1's side; scoreboard on from 0.
-- `b_rabbit.track.ubd`: follow agent 0, eye offset (8, 8, 2.5) m (right, forward, up), look offset (−2, −30, −5) m, looking back past the carrier at the chasers, fov 70; scoreboard on from 0.
+- `b_ftdm.track.ubd`: fixed eye at (137, −54, 42) m looking at (137, 0, 16.7) m, fov 70, high behind team 1 so team 2 shows just below the board; scoreboard on from 0.
+- `b_rabbit.track.ubd`: follow agent 0, eye offset (6, 10, 10) m (right, forward, up), look offset (−2, −30, −8) m, looking back past the carrier at the chasers, fov 70; scoreboard on from 0.
 
 ## Captures
 
