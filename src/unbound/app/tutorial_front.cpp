@@ -8,8 +8,21 @@
 #include "src/unbound/app/config_menu.hpp"
 #include "src/unbound/config/player_set.hpp"
 #include "src/unbound/tutorial/course.hpp"
+#include "unbound/common/gender.hpp"
 
 namespace unbound::app {
+
+GameConfig withNameDialogAnswers(GameConfig fresh, tutorial::NameDialogResult const& chosen) {
+    fresh.player_name = chosen.name;
+    fresh.player_color_r = chosen.suit_rgb[0];
+    fresh.player_color_g = chosen.suit_rgb[1];
+    fresh.player_color_b = chosen.suit_rgb[2];
+    fresh.effect_color_r = chosen.effect_rgb[0];
+    fresh.effect_color_g = chosen.effect_rgb[1];
+    fresh.effect_color_b = chosen.effect_rgb[2];
+    fresh.player_gender = std::string(genderName(chosen.gender));
+    return fresh;
+}
 
 std::vector<std::string> TutorialFrontEnd::begin(GameMap const* map,
                                                  std::string const& active_player,
@@ -45,14 +58,7 @@ TutorialFrameResult TutorialFrontEnd::update(SessionView const& view,
     bool rebind = false;
     if (actions.install_player_config.has_value()) {
         tutorial::NameDialogResult const& chosen = *actions.install_player_config;
-        GameConfig fresh = freshPlayerConfig(config_dir);
-        fresh.player_name = chosen.name;
-        fresh.player_color_r = chosen.suit_rgb[0];
-        fresh.player_color_g = chosen.suit_rgb[1];
-        fresh.player_color_b = chosen.suit_rgb[2];
-        fresh.effect_color_r = chosen.effect_rgb[0];
-        fresh.effect_color_g = chosen.effect_rgb[1];
-        fresh.effect_color_b = chosen.effect_rgb[2];
+        GameConfig fresh = withNameDialogAnswers(freshPlayerConfig(config_dir), chosen);
         fresh.player_uid = generatePlayerUid();
         std::string const slug =
             uniqueConfigName(config_dir, configNameFromPlayerName(chosen.name));
@@ -90,6 +96,7 @@ void TutorialFrontEnd::drawDialogs(GameConfig const& config, bool dim, int ui_w,
             m_name_dialog.effect_rgb = {static_cast<float>(config.effect_color_r) / 255.0f,
                                         static_cast<float>(config.effect_color_g) / 255.0f,
                                         static_cast<float>(config.effect_color_b) / 255.0f};
+            m_name_dialog.gender = genderFromName(config.player_gender).value_or(Gender::k_male);
         }
         if (dim) drawModalDim();
         if (std::optional<tutorial::NameDialogResult> result =

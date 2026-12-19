@@ -2502,6 +2502,7 @@ cc_library(
         "//src/unbound/tutorial:shell_state",
         "//src/unbound/ui:tutorial_view",
         "//src/unbound/world:map_data",
+        "//unbound/common:gender",
     ],
 )
 
