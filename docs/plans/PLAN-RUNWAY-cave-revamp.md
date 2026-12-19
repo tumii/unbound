@@ -1,0 +1,139 @@
+# PLAN-RUNWAY-cave-revamp: ubd_cave revamp, the series
+
+Status: runway (not implementable; no coder reads this as a task)
+Branch: `feature/cave-revamp`, worktree `.claude/worktrees/cave-revamp`
+Concept rows: guidance/unbound - gametypes.csv rows "maps: are always symmetrical, approximate dimensions by traveltime base2base: 30[s] (no-boost)" and "spawn zones: usually approx 25% of the map close to your base; ..."; no deviation file touches them.
+Source: docs/backlog/map-rework-cave.md (human-owned; quoted below), and the bullet in docs/backlog/ZZZ-housekeeping.md it grew from ("revamp map: cave -> 4 similar quarters mirrored, colored holes, round highway around, vision blockers around central arena, ball in middle crater (with flag for team-0 flag modes); interesting "outside highway" area -> correct scale houses?, rock gardens? becomes default ftdm map.").
+Owner: planner + developer for the goal, decisions, facts and pieces; the orchestrator keeps the state sections current (marked "orchestrator").
+
+The branch, its worktree and this file are the whole state of the series (docs/ORCHESTRATION.md, "Feature branches").
+A planner or orchestrator that picks the series up starts cold from the usual cold start plus this file, read on the branch; nothing that matters may live only in a session or in `.handover/`.
+
+Bootstrap: this runway and its first plans were written in `main`'s checkout because the branch did not exist yet; `PLAN-cave-revamp-setup.md` makes the branch and moves them onto it.
+From then on they live on the branch only.
+
+## Goal of the series
+
+`ubd_cave` becomes a four-quarter cave arena for ftdm: a central crater with a floating orb that carries the team-0 flag, four divider walls along the compass axes with a circular highway tunnel and a small outer tunnel each, a ring highway, four coloured skylight holes with a vertical outer cave wall under them, a pock-marked crater top with a 30 m rim wall, a large blue sun, and a two-storey house on each side of each wall with a cellar joining the pair under the wall.
+`configs/ftdm.server.cfg` plays on it.
+Today's cave keeps its role as a test fixture under a new internal name, so no geometry regression test loses its map.
+
+Must not change: the simulation kernel, the wire and snapshot formats, the `.map.ubd` format, every other map.
+Only map sources, map tests, one server preset and docs change; any C++ outside tests is out of scope for this series and needs the planner first.
+
+The draft, verbatim:
+
+> 4 walls along the compass axes, one to each side from the central plaza; height: the full cave; extend: from plaza to the edge with 2 perfectly circular tunnels through each: one for the highway that runs in a perfect circle with 2/3 of cave radius; tunnel diameter is 6m; and a smaller tunnel at the outer edge with 3m radius (heavy fits through, but not two);
+> Wall thickness is 4m.
+>
+> Highway is a circular pipe with a 6m radius, and 1m thickness; though only the lower part. Note that the inner floor height is 1.5m deeper than the outer. The pipe cut gives a natural small slope up into the circle segment (so the outer radius of the highway pipe is exactly on the height of the inner plaza, the bottom of the highway may be a bit below that level actually, dependent on the angles you cut the pipe; target is roughly the same, optimally 0.5 m below plaza level for lowest inner surface)
+>
+> In the middle of the central crater, there is a flying orb with the team-0 flag ontop
+> The floor exactly below the middle crater is a bowl shape.
+>
+> On the walls, there is a house in realistic-ish dimensions with its back to the wall. (See sketch)
+>
+> the outer wall shape shall be adapted such that it moves inward exactly where the 4 outer colored holes are (if the holes are not colored yet, color-code them like on skatepark).
+> the idea is that the quarter of the hole wall that faces away from the center goes directly over into the wall. But: the wall then receeds back to the original outer border.
+>
+> The top floor stays the round-ish shape, but gets crater 30m walls all around its outside, on the "floor" of the crater (upper level), add some smaller craters (max 2m depth from bottom to rim) to give the whole floor a pock-marked moon-like design.
+> Adapt the "sun" to be 8 times the normal moon size and make it blue
+
+## Decisions that bind
+
+All taken with the developer on 2026-12-20.
+
+- D1 Series shape: a runway on `feature/cave-revamp`, merged into `main` once at its end.
+- D2 Tunnel sizes: the highway tunnel through each wall has radius 6 m, concentric with the highway pipe's axis, so the highway trough runs on through the wall.
+  The outer tunnel has radius 1.5 m (diameter 3 m): the draft's intent "heavy fits through, but not two" wins over its "3 m radius".
+  Heavy suit: height 2200 mm, radius 700 mm (`unbound/common/suit/suits.hpp`).
+- D3 Fixture: today's `ubd_cave` (generator, manifest, heightmaps) is frozen as the internal map `ubdev_cave_fixture`, and every test that pins its geometry moves to it (CR-1).
+  `ubd_cave` is then free to change.
+  The developer's follow-up: minimal geometry test maps (the repo already has some) take over that testing instead of full-size maps (CR-7).
+- D4 Quarter layout: the four coloured holes sit on the quarter bisectors (45°, 135°, 225°, 315°), in the colours of `ubd_skatepark`'s `ENTRANCES` (`maps/ubd_skatepark_source/gen_skatepark.py`): NW blue (0.10, 0.55, 1.0), NE yellow (1.0, 0.90, 0.10), SE red (1.0, 0.15, 0.15), SW green (0.20, 1.0, 0.35).
+  Team 1 spawns in the south half (SW and SE quarters), team 2 in the north half (NW and NE), both in the band outside the highway.
+- D5 ftdm: the map declares `"modes": ["one_flag"]` with a team-0 flag stand on the orb; `configs/ftdm.server.cfg` sets `map_path = ubd_cave` (today `ubd_rabbit_hole`).
+  The game's default `map_path` (`ubd_drop`) does not change.
+- D6 Highway cross-section: floor inside the ring (the plaza) at level P; floor outside the ring at P + 1.5 m; the pipe's ride surface (radius 6 m, wall 1 m, concave) lowest at P − 0.5 m.
+  The inner lip is cut where the ride surface reaches P, the outer lip where it reaches P + 1.5 m.
+  The centreline circle has radius 2/3 of the open cavern's radius (152 m in today's generator, `RIM_INNER` 38 cells × 4 m), so 101.33 m.
+- D7 Walls start at the central crater's rim and run to the cave edge, 4 m thick, from the floor to the ceiling.
+  House pairs stand between the highway's outer lip and the outer tunnel, one house on each side of each wall, its back to the wall; the cellar passage runs under the wall and joins the pair (4 pairs, 8 houses).
+- D8 House: a dummy two-storey gable-roof house with a cellar until the developer's sketch arrives (announced for 2026-12-21); the sketch replaces the dummy in CR-6.
+- D9 Sun: `diameter_deg` = 8 × `k_default_sun_diameter_deg` (0.53°, `src/unbound/world/map_compile_lib.hpp`) = 4.24°, inside the manifest's [0, 10] range; colour blue.
+
+## Measured facts
+
+Derived from the draft's numbers (no probe yet; CR-2 and CR-3 carry their own probes before they are ready):
+
+- Highway lips (D6), ride radius 6 m, ride bottom 0.5 m below P:
+  - inner lip at rise 0.5 m: half-angle acos(5.5 / 6) = 23.56°, 2.40 m inward of the bottom;
+  - outer lip at rise 2.0 m: half-angle acos(4 / 6) = 48.19°, 4.47 m outward of the bottom;
+  - trough 6.87 m wide, axis at P + 5.5 m, so the full-circle wall tunnel's top is at P + 11.5 m.
+  - Centreline 101.33 m, so the inner lip is at 98.93 m and the outer lip at 105.80 m from the centre.
+- Coloured holes today: radius 28 m at 112 m from the centre (`gen_cave.py` `SIDE_EXITS`), so they span 84 m to 140 m along their bisector and the highway passes under each of them.
+  A hole's outer quarter arc reaches 140 m, 12 m inside today's open-cavern edge (152 m).
+- Outer tunnel (D2): one heavy fits with 0.4 m to spare (its capsule reaches 1.1 m from the tunnel axis when centred); two side by side do not (each would reach 1.506 m > 1.5 m).
+  CR-3's probe confirms this through `runScripted`.
+- Dependents: `rdeps(//..., //maps:ubd_cave)` = 70 targets, 46 of them tests (most through `//maps:all`); 11 tests name it directly: `world:cave_map_test`, `world:jet_clearance_test`, `world:map_flag_modes_test`, `world:refined_layered_maps_test`, `world:region_test`, `physics:cave_sim_test`, `physics:refined_terrain_smoke_test`, `render:cutaway_test`, `render:terrain_shipped_faces_test`, `net:net_session_test`, `session:client_session_test`.
+  `//src/unbound/testing:map_fixtures` has 242 dependents, so no piece edits it except the cleanup.
+
+## Branch rules
+
+- Merges from `main`: allowed whenever the orchestrator likes (the series touches map sources and tests only).
+- Kernel hash and snapshot format: must not change.
+- Issue IDs: taken as on `main` (`ls docs/issues` on the branch at filing time). New playtest steps go into "Held playtest steps", area `MAP`, numbered at the branch end.
+- Smoke: deferred (`.smoke-deferred` on the branch) until "Branch end".
+
+## Pieces
+
+- CR-0 `PLAN-cave-revamp-setup.md`: the orchestrator makes the branch and worktree and moves this runway and CR-1 onto it. No coder. State: done.
+- CR-1 `PLAN-cave-revamp-fixture.md`, Pair low: freeze today's cave as the internal `ubdev_cave_fixture` and retarget the geometry-pinning tests. Depends on CR-0. State: ready.
+- CR-2 `PLAN-cave-revamp-shell.md`, Pair normal: the new generator for `ubd_cave` as a frozen layout record with `--check` (the `ubd_stalactite` pattern): layer 0 floor (plaza P, outer floor P + 1.5 m, trough band under the highway, bowl under the crater), layer 1 ceiling, layer 2 crater top with the 30 m rim and pockmarks, the central crater shaft, four coloured holes on the bisectors with the vertical outer wall bulging in under each, D4 spawn zones, D9 sun, and a map test that pins the layout as relations.
+  It rewrites the wording of P-REN-69, P-REN-139 (c), P-MAP-37, P-MAP-38 and the `ubd_cave` line of the step at PLAYTEST.md line 3020 for the new map (held steps).
+  It decides ISSUE 26-11-30-15 (the overview look) for the new map.
+  Depends on CR-1. State: planned. Needs a probe: the bake accepts the layout, and the refined floor stays at or below the pipe's ride surface across the trough band.
+- CR-3 `PLAN-cave-revamp-walls.md`, Pair normal: the four divider walls (boxes with square box cuts lined by closed arc rings for the two circular tunnels), the ring highway (concave bends, D6 section), the outer tunnels at the highest clear spot near the edge.
+  Depends on CR-2. State: planned. Needs probes: a heavy passes the outer tunnel and two do not (`runScripted`); a body rides the highway through a wall tunnel without a snag; the wall tops stay under the ceiling.
+- CR-4 `PLAN-cave-revamp-orb.md`, Pair low: the floating orb (a sphere structure with a flat cap) over the bowl, the team-0 flag stand on it, `"modes": ["one_flag"]`, `configs/ftdm.server.cfg` `map_path = ubd_cave`.
+  Depends on CR-2. State: planned.
+- CR-5 `PLAN-cave-revamp-houses.md`, Pair normal: the dummy house (D8) placed on both sides of each wall (D7), cellars and the passage under each wall.
+  Depends on CR-3. State: planned.
+- CR-6 `PLAN-cave-revamp-house-sketch.md`, Pair art-ultra: the house from the developer's sketch replaces the dummy.
+  Depends on CR-5 and the sketch. State: planned.
+- CR-7 `PLAN-cave-revamp-minimal-fixtures.md`: minimal geometry test maps take over the tests CR-1 moved to `ubdev_cave_fixture`; the full-size fixture is deleted where nothing needs it any more (D3).
+  Depends on CR-1. State: follow-up, not planned.
+- CR-8 `PLAN-cave-revamp-cleanup.md`: always last, written at the branch end. Known so far: the `gen_cave.py` comments in `src/unbound/testing/map_fixtures.hpp` (lines 369 and 407) name the frozen fixture's shapes and must say `gen_cave_fixture.py` (kept out of CR-1 because of the header's 242 dependents).
+
+## Branch state (orchestrator)
+
+- Forked from `main` at d60f06d7d; `main` never merged in.
+- Branch head after the last merge: none yet (no piece merged).
+- Open issue files the branch filed: none.
+
+## In flight (orchestrator)
+
+Empty.
+
+## Resume here (orchestrator)
+
+CR-0 is done. Next: CR-1 (`PLAN-cave-revamp-fixture.md`, ready) on the branch.
+The planner writes CR-2 next, from a session started in `.claude/worktrees/cave-revamp`.
+
+## Leftovers for the cleanup plan (orchestrator)
+
+- `src/unbound/testing/map_fixtures.hpp` lines 369 and 407: "gen_cave.py's actual ... shape" must name `maps/ubdev_cave_fixture_source/gen_cave_fixture.py` (deferred from CR-1, 242 dependents).
+
+## Held playtest steps (orchestrator)
+
+None yet.
+
+## Branch end
+
+The steps of docs/ORCHESTRATION.md "Feature branches".
+The orchestrator merges into `main` only on the developer's word.
+No tag, no recordings to re-capture (replays name the map by stem; `replays/outdated/` already holds the old cave's).
+
+## Open decisions for the developer
+
+- ISSUE 26-12-11-46 (should `ubd_cave`'s minimap show its roof or its floor): the new top is a crater with its own relief, which changes the trade-off. Blocks CR-2's `overview_layer` line only; without a decision CR-2 keeps `overview_layer` 2 (the top).
