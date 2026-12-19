@@ -57,6 +57,7 @@
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/file_kinds.hpp"
 #include "unbound/common/game_version.hpp"
+#include "unbound/common/gender.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
@@ -1235,7 +1236,7 @@ SetupReply savedOrFailed(bool written) {
 /// \brief POST /setup/player: parses the body and creates the player set.
 SetupReply setupPlayer(std::string const& config_dir, std::string const& body) {
     std::optional<std::map<std::string, std::string>> const fields =
-        parseSetupBody(body, {"name", "suit", "effect"});
+        parseSetupBody(body, {"name", "suit", "effect", "gender"});
     if (!fields || !fields->contains("name") || !fields->contains("suit") ||
         !fields->contains("effect")) {
         return badSetup();
@@ -1243,8 +1244,14 @@ SetupReply setupPlayer(std::string const& config_dir, std::string const& body) {
     std::optional<std::array<int, 3>> const suit = parseSetupColor(fields->at("suit"));
     std::optional<std::array<int, 3>> const effect = parseSetupColor(fields->at("effect"));
     if (!suit || !effect) return badSetup();
+    Gender gender = Gender::k_male;
+    if (fields->contains("gender")) {
+        std::optional<Gender> const picked = genderFromName(fields->at("gender"));
+        if (!picked) return badSetup();
+        gender = *picked;
+    }
     std::optional<std::string> const slug =
-        createPlayerSet(config_dir, fields->at("name"), *suit, *effect);
+        createPlayerSet(config_dir, fields->at("name"), *suit, *effect, gender);
     if (!slug) return badSetup();
     return {.status = "200 OK", .body = *slug + "\n"};
 }
