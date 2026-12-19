@@ -330,5 +330,36 @@ TEST(GameHostStageTest, StageAgentRoleIsRefusedForATeamZeroAgent) {
     EXPECT_FALSE(rig.host.stageAgentRole(999, PlayerRole::k_capper));
 }
 
+TEST(GameHostStageTest, StagedRoleFeedsOneStatsRecordCarryingItOffTheCadence) {
+    CountingRig rig(ModeKind::k_ctf);
+    ASSERT_TRUE(rig.live);
+    rig.alignNextTick(false);
+    rig.host.setRecordFeed(true);
+    (void)rig.host.takeRecordFeed();
+
+    ASSERT_TRUE(rig.host.stageAgentRole(k_blue, PlayerRole::k_capper));
+    rig.step();
+
+    std::vector<std::vector<ScoreEntryData>> const records =
+        statsRecordsOf(rig.host.takeRecordFeed());
+    ASSERT_EQ(records.size(), 1U);
+    std::optional<ScoreEntryData> const row = rowOf(records[0], k_blue);
+    ASSERT_TRUE(row.has_value());
+    EXPECT_EQ(row->role, PlayerRole::k_capper);
+}
+
+TEST(GameHostStageTest, RefusedRoleFeedsNoStatsRecordOffTheCadence) {
+    CountingRig rig(ModeKind::k_tdm);
+    ASSERT_TRUE(rig.live);
+    rig.alignNextTick(false);
+    rig.host.setRecordFeed(true);
+    (void)rig.host.takeRecordFeed();
+
+    EXPECT_FALSE(rig.host.stageAgentRole(k_blue, PlayerRole::k_capper));
+    rig.step();
+
+    EXPECT_TRUE(statsRecordsOf(rig.host.takeRecordFeed()).empty());
+}
+
 }  // namespace
 }  // namespace unbound
