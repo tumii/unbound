@@ -2331,10 +2331,7 @@ cc_test(
     ],
 )
 
-# The held-arm promises on the baked tables: A3 consistency, A4 (the right hand on the full set,
-# reach exempted above each gun's grip top), A5 (steady intervals, palm steps), the grip's
-# monotonicity and the
-# measured report.
+# heldArmBustDepthMm: the female breast depth of an arm on a posed chest.
 cc_test(
     name = "held_arm_bust_test",
     size = "small",
@@ -2363,6 +2360,10 @@ cc_test(
     ],
 )
 
+# The held-arm promises on the baked tables: A3 consistency, A4 (the right hand on the full set,
+# reach exempted above each gun's grip top), A5 (steady intervals, palm steps), the grip's
+# monotonicity and the
+# measured report.
 cc_test(
     name = "held_arm_model_test",
     size = "large",
@@ -3066,8 +3067,7 @@ cc_test(
     ],
 )
 
-# The left arm's ready share: detail::solvedHoldArms' blended left hint, the eased support and
-# steady of the settled hold near the ready elbow, and switches leaving the ready pose.
+# detail::supportElbowHint and the settled left hint rule of detail::solvedHoldArms.
 cc_test(
     name = "support_elbow_hint_test",
     size = "small",
@@ -3093,6 +3093,8 @@ cc_test(
     ],
 )
 
+# The left arm's ready share: detail::solvedHoldArms' blended left hint, the eased support and
+# steady of the settled hold near the ready elbow, and switches leaving the ready pose.
 cc_test(
     name = "left_elbow_ready_test",
     size = "medium",

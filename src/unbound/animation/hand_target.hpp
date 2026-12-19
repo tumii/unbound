@@ -216,8 +216,8 @@ inline constexpr double k_hand_turn_long_way = 2.0 * std::numbers::pi / 3.0;
 
 /// \brief The default elbow hint of the arm on `side` (`k_left` or `k_right`) on the chest `chest`:
 ///   `unit(chest.right - chest.up)` for the right arm, `unit(-chest.right - chest.up)` for the left
-///   (elbow out and down; every settled hold but a steady or support left arm, which uses
-///   `supportElbowHint`).
+///   (elbow out and down; every settled hold but a steady, support or eased `k_ready`
+///   left arm, which uses `supportElbowHint`).
 [[nodiscard]] Vec3<double> defaultElbowHint(BoneFrame const& chest, BodySide side);
 
 /// \brief The elbow hint of the right arm taking a tube-stowed gun at the right hand-over key

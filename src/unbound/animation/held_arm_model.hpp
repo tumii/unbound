@@ -288,7 +288,8 @@ struct HeldArmPoseFinding {
     double depth_mm = 0.0;
 };
 
-/// \brief The `k_limits`, `k_limb` and `k_arm_gun` predicates of `heldArmReportFor` (no `k_reach`)
+/// \brief The `k_limits`, `k_limb` and `k_arm_gun` predicates of `heldArmReportFor` (no `k_reach`,
+/// no `k_bust`)
 ///   on the arms `arms` of `state` posed for `aim` and `motion`, holding `weapon` on `carrier` as
 ///   the box `held` (the gun the `k_arm_gun` check measures against): every arm that is not the
 ///   ready pose is checked; one finding per (arm, kind) that occurs, the left arm first, kinds in

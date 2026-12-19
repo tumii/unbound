@@ -252,9 +252,8 @@ bool limbPartner(BodyPartKind kind, BodySide side, BodySide arm) {
     return side != arm && armPartKind(kind);
 }
 
-/// \brief The depth of the sphere at world point `w` of radius `r` inside the breasts `form`, in
-/// the
-///   chest frame `K` offset by `J`.
+/// \brief The depth (mm) of the sphere at world point `w` of radius `r` inside the breasts `form`,
+///   with `w` mapped into the body frame by the chest bone `chest` and its rest joint `joint`.
 double bustPointDepthMm(EggForm const& form, BoneFrame const& chest, FrameOffsetMm const& joint,
                         Vec3<Length> const& w, double r) {
     Vec3<Length> const d = w - chest.origin;
@@ -268,7 +267,8 @@ double bustPointDepthMm(EggForm const& form, BoneFrame const& chest, FrameOffset
 }
 
 /// \brief The largest depth of a tapered segment from `a` (radius `ra`) to `b` (radius `rb`)
-///   inside the breasts `form`, sampled every 5 mm or closer, in the chest frame `K` offset by `J`.
+///   inside the breasts `form`, sampled every 5 mm or closer, mapped by `chest` and `joint` as
+///   `bustPointDepthMm`.
 double segmentBustDepthMm(EggForm const& form, BoneFrame const& chest, FrameOffsetMm const& joint,
                           Vec3<Length> const& a, Vec3<Length> const& b, double ra, double rb) {
     double const length = magnitude(b - a).numerical_value_in(mm);

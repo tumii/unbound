@@ -42,8 +42,8 @@ struct SteadyPitchEntry {
 ///   carrier that holds the weapon (`k_side_arm`, `k_small` and `k_medium` alike), so the search
 ///   clears it on all of them. A non-empty interval contains level aim with
 ///   `k_steady_release_pitch_band` to spare on each side (`steadyPitchWeight(interval, 0) == 1`).
-///   The heavy holds its thin hand-held guns (pistol, shotgun, ball launcher, impaler S, thumper,
-///   grenade launcher S) one-handed at every pitch by design: `k_no_steady_pitch`.
+///   Every non-empty interval contains [-30, 30]. The heavy holds its impaler S, imploder S and
+///   grenade launcher S one-handed at every pitch: `k_no_steady_pitch`.
 inline constexpr std::array<SteadyPitchEntry, 51> k_steady_pitch_intervals{{
     {suit::SuitType::k_light, weapon::WeaponType::k_chaingun_s, {.min_deg = -50, .max_deg = 70}},
     {suit::SuitType::k_light,

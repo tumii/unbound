@@ -177,7 +177,7 @@ struct HoldTargets {
 ///   held one-handed (`w == 0`). The turn's continuity caveat of the eased steady below applies.
 ///   The arm is solved with the left ready share `max(0, 1 - 2w)` (`detail::solvedHoldArms`): at
 ///   `w -> 0` the elbow is within 2 mm of the ready elbow, so the arm leaves the ready pose without
-///   a jump; from `w = 1/2` on the hint is the default one.
+///   a jump; from `w = 1/2` on the hint is `detail::supportElbowHint(K)`.
 ///
 ///   The eased steady. For a `k_small` or `k_medium`
 ///   carrier with the laser not shown (`laserShown(state)` false), with `w =
