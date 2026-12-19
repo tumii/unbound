@@ -6,12 +6,12 @@
   "points": ["team", "loadout", "spawn", "warmup", "loadout menu", "roles"],
   "summary_ms": 6000,
   "summary": [
-    {"key": "team", "body": "select your team"},
-    {"key": "loadout", "body": "select your loadout"},
-    {"key": "spawn", "body": "click a spot, drag a direction"},
-    {"key": "warmup", "body": "ready up to start the round"},
-    {"key": "loadout menu", "body": "select from 9 slots", "say": "loadout menu: select from nine slots."},
-    {"key": "roles", "body": "pick one, score by it"}
+    {"key": "team", "body": "select your team", "say": "Today we learned about spawning in Unbound."},
+    {"key": "loadout", "body": "select your loadout", "say": ""},
+    {"key": "spawn", "body": "click a spot, drag a direction", "say": ""},
+    {"key": "warmup", "body": "ready up to start the round", "say": ""},
+    {"key": "loadout menu", "body": "select from 9 slots", "say": ""},
+    {"key": "roles", "body": "pick one, score by it", "say": ""}
   ],
   "segments": [
     {"split": "s12.mp4", "in_ms": 20300, "out_ms": 26980, "point": 1,

@@ -4,7 +4,7 @@ Area: presentation (advent capture, HUD, menus)
 Where: `tools/capture/advent/18/`, `generated/advent/final/18.mp4`; the in-game items name their module
 
 - [x] Card 4 and the summary card show the set notation `{!\/}ready` literally; the `\/` reads as "V" beside "V-W", and the narration says only "exclamation mark ready" (wording from the runway; the developer's call).
-- [ ] The summary card holds about 18 s of static frame (`summary.mp4` 17.97 s against `summary_ms` 6000), driven by the narration length.
+- [x] The summary card holds about 18 s of static frame (`summary.mp4` 17.97 s against `summary_ms` 6000), driven by the narration length.
 - [ ] Segment 6 runs in real time over the 20 s guideline; a speed mark is a label only, so nothing shortens it (segment 7 accepted as long).
 - [ ] The s3 spot faces a dark overhang that covers the top-left quarter of the closing frame (still `s3_voice_31320`).
 - [ ] The build tag and map name sit at the top centre of every captured frame.
