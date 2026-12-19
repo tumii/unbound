@@ -278,7 +278,11 @@ None in PLAYTEST.md. The developer watches `19.mp4` and states the second round'
 
 ## Sequencing
 
-1. `roles.sh` windows. Run `tools/capture/advent/19/roles.sh` outside the sandbox (display), and update the README capture table with the new raw lengths. Commit "Advent 19: longer offense and on-flag captures for the callouts".
+1. `roles.sh` windows. Then re-capture all first-person footage with `PLAN-hud-followed-team-colors` merged, so the HUD frames wear the followed agent's team colours:
+   - run `tools/capture/advent/19/capper.sh` and `tools/capture/advent/19/roles.sh` outside the sandbox (display);
+   - update the README capture tables with the measured raw lengths.
+
+   Commit "Advent 19: team-coloured HUD captures; longer offense and on-flag windows".
 2. `19/lesson.json` and the README Lesson section. Run `lesson.py 19 --dry-run` until it exits 0, shortening a refused text only as Design says. Commit "Advent 19: lesson file".
 3. Render: `python3 tools/capture/advent/lesson.py 19`, needing the display-free ffmpeg tools and Kokoro. Then the stills and the README lengths. Commit "Advent 19: first render".
 
