@@ -1313,3 +1313,23 @@ render:structure_renderer -> render:structure_outline_surface_frag
 # tools/cue_board: dev tool that renders every cue to WAV files for listening.
 tools/cue_board -> app
 tools/cue_board -> audio
+
+# render:suit_mesh_upload: every suit's generated meshes for the 3D entity renderer (the full and
+# the start upload, built blocking or on worker threads); it reads the suit, hand, arm, mannequin,
+# flag and thruster mesh builders and the bodies and tuck tables they are made from.
+render:backend_3d -> render:suit_mesh_upload
+render:suit_mesh_upload -> animation
+render:suit_mesh_upload -> modelling
+render:suit_mesh_upload -> render:anatomy_mesh
+render:suit_mesh_upload -> render:arm_mesh
+render:suit_mesh_upload -> render:core_beard
+render:suit_mesh_upload -> render:entity_effects
+render:suit_mesh_upload -> render:entity_vertex
+render:suit_mesh_upload -> render:entity_visual_tuning
+render:suit_mesh_upload -> render:faction_style
+render:suit_mesh_upload -> render:flag_mesh
+render:suit_mesh_upload -> render:helmet_style_mesh
+render:suit_mesh_upload -> render:mannequin_mesh
+render:suit_mesh_upload -> render:mesh_quality
+render:suit_mesh_upload -> render:suit_mesh
+render:suit_mesh_upload -> render:suit_model

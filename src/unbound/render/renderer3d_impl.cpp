@@ -6,9 +6,11 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <deque>
 #include <limits>
@@ -17,6 +19,7 @@
 #include <optional>
 #include <span>
 #include <string_view>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -74,6 +77,7 @@
 #include "src/unbound/render/minimap_layout.hpp"
 #include "src/unbound/render/mount_mesh.hpp"
 #include "src/unbound/render/pose_fraction.hpp"
+#include "src/unbound/render/renderer3d_background.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/rubber_patch_visual.hpp"
 #include "src/unbound/render/scene_light.hpp"
@@ -91,6 +95,7 @@
 #include "src/unbound/render/step_dip_view.hpp"
 #include "src/unbound/render/structure_renderer.hpp"
 #include "src/unbound/render/suit_mesh.hpp"
+#include "src/unbound/render/suit_mesh_upload.hpp"
 #include "src/unbound/render/suit_render.hpp"
 #include "src/unbound/render/terrain_mesh.hpp"
 #include "src/unbound/render/terrain_renderer.hpp"
@@ -207,185 +212,6 @@ Vec3 toVec3(unbound::Vec3<double> const& v) { return Vec3{v.x, v.y, v.z}; }
     return render::glowForAlpha(render::k_glow_overcharge_rim, render::k_overcharge_outline_alpha);
 }
 
-/// \brief Every suit's generated meshes in one list for the `EntityRenderer`, and per faction the
-///   table that finds each part's mesh in it.
-struct SuitMeshUpload {
-    std::vector<render3d::EntityMeshData> meshes;
-    std::array<render::SuitMeshTable, render::k_faction_count> tables;
-    /// \brief Per faction the table of the female body (`Faction` order).
-    std::array<render::SuitMeshTable, render::k_faction_count> female_tables;
-    /// \brief Each faction's `buildFlagMesh` index in `meshes`, `Faction` order.
-    std::array<std::size_t, render::k_faction_count> flag_mesh{};
-};
-
-/// \brief Per suit (light, medium, heavy, in that order) and per faction (`Faction` order), unless
-///   an earlier faction has an equal `factionStyle(f).mesh` and its indices are copied: the base
-///   layers of `buildSuitMeshes(suit, factionStyle(f).mesh, quality)` in part order, then its
-///   non-empty armour layers in part order, then its non-empty shell layers in part order, then the
-///   non-empty `buildHelmetStyleMeshes(suit, style.helmet, quality). optics` (`optics_mesh[s]`),
-///   then, for a `k_twin_domes` helmet, one call of `coreBeardStrands(suit, 0)` (its result
-///   unused), so the suit's beard table is built here and not on the first drawn frame;
-///   then, once per suit, its seven `buildHandPartMesh` boxes in `HandPart` order
-///   (`hand_mesh[s][p]`), its `armMeshSet(suit, quality)` segments, balls and blocks in order
-///   (`arm[s]`, keyed as the set), its `buildMannequinMeshes` part by part, then its
-///   `buildThrusterOrb` (the radius of its first pod, at `quality`). `base_mesh[s][i]`,
-///   `armor_mesh[s][i]` and `shell_mesh[s][i]` (each empty for a part without that layer),
-///   `mannequin_mesh[s][i]` and `pod_mesh[s]` are their indices in `meshes`; `clearance[s][n]` is
-///   `buildThrusterClearance(suit, n, k_thruster_flame_length_mm)` for every tuck step `n`. Every
-///   member but `base_mesh`, `armor_mesh`, `shell_mesh`, `optics_mesh` and `faction` is equal
-///   across `tables`; `tables[i].faction` is `Faction(i)`.
-///   After the male suit loop, and before the flags, each `female_tables[f]` starts as a copy of
-///   `tables[f]`. Then, per suit `s` and faction `f` that is not a twin of an earlier faction (the
-///   twin rule of the male loop), whatever its armour style: one call of
-///   `buildSuitMeshes(suit, k_female, style, quality, SuitPackBuild::k_skipped)`; for every part
-///   `i` whose kind is not `k_backpack`, in the part order of `suitCoreBody(suit)` (which the
-///   female body shares),
-///   append its base and set `female_tables[f].base_mesh[s][i]`, then its armour and its shell
-///   when non-empty and set `armor_mesh[s][i]` and `shell_mesh[s][i]`. The `k_backpack` indices
-///   stay the male table's (the pack is equal for both genders), as does the armour or shell
-///   index of a part whose female layer is empty (the female armour and shell are non-empty
-///   exactly where the male's are).
-///   A twin copies `base_mesh[s]`, `armor_mesh[s]` and `shell_mesh[s]` of the female table of the
-///   faction it twins. Then append the 30 meshes of `buildMannequinMeshes(suit, k_female)` and set
-///   `mannequin_mesh[s][i]` in every `female_tables[f]`. All other members of a female table
-///   (`optics_mesh`, hands, arm, pod, clearance, faction) are the male table's.
-///   Last, `buildFlagMesh(Faction(f), quality)` per faction in `Faction` order, `flag_mesh[f]` its
-///   index.
-[[nodiscard]] SuitMeshUpload buildSuitMeshUpload(render::MeshQuality quality) {
-    SuitMeshUpload upload;
-    render::SuitMeshTable& first = upload.tables[0];
-    for (suit::SuitType const suit :
-         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
-        auto const s = static_cast<std::size_t>(suit);
-        for (std::size_t f = 0; f < render::k_faction_count; ++f) {
-            render::SuitMeshTable& table = upload.tables[f];
-            render::SuitMeshStyle const style =
-                render::factionStyle(static_cast<render::Faction>(f)).mesh;
-            std::size_t twin = 0;
-            while (render::factionStyle(static_cast<render::Faction>(twin)).mesh != style) ++twin;
-            if (twin != f) {
-                table.base_mesh[s] = upload.tables[twin].base_mesh[s];
-                table.armor_mesh[s] = upload.tables[twin].armor_mesh[s];
-                table.shell_mesh[s] = upload.tables[twin].shell_mesh[s];
-                table.optics_mesh[s] = upload.tables[twin].optics_mesh[s];
-                continue;
-            }
-            std::array<render3d::SuitPartMeshes, k_body_part_max> parts =
-                render3d::buildSuitMeshes(suit, style, quality);
-            for (std::size_t i = 0; i < parts.size(); ++i) {
-                table.base_mesh[s][i] = upload.meshes.size();
-                upload.meshes.push_back(std::move(parts[i].base));
-            }
-            for (std::size_t i = 0; i < parts.size(); ++i) {
-                if (parts[i].armor.vertices.empty()) continue;
-                table.armor_mesh[s][i] = upload.meshes.size();
-                upload.meshes.push_back(std::move(parts[i].armor));
-            }
-            for (std::size_t i = 0; i < parts.size(); ++i) {
-                if (parts[i].shell.vertices.empty()) continue;
-                table.shell_mesh[s][i] = upload.meshes.size();
-                upload.meshes.push_back(std::move(parts[i].shell));
-            }
-            render3d::EntityMeshData optics =
-                render3d::buildHelmetStyleMeshes(suit, style.helmet, quality).optics;
-            if (!optics.vertices.empty()) {
-                table.optics_mesh[s] = upload.meshes.size();
-                upload.meshes.push_back(std::move(optics));
-            }
-            if (style.helmet == render::HelmetStyle::k_twin_domes) {
-                static_cast<void>(render::coreBeardStrands(suit, 0.0));
-            }
-        }
-        for (std::size_t p = 0; p < k_hand_part_count; ++p) {
-            first.hand_mesh[s][p] = upload.meshes.size();
-            upload.meshes.push_back(render3d::buildHandPartMesh(suit, static_cast<HandPart>(p)));
-        }
-        render3d::ArmMeshSet arm = render3d::armMeshSet(suit, quality);
-        for (render3d::ArmSegmentMesh& segment : arm.segments) {
-            first.arm[s].segments.emplace_back(segment.length_mm, upload.meshes.size());
-            upload.meshes.push_back(std::move(segment.mesh));
-        }
-        for (render3d::ArmBallMesh& ball : arm.balls) {
-            first.arm[s].balls.emplace_back(ball.radius_mm, upload.meshes.size());
-            upload.meshes.push_back(std::move(ball.mesh));
-        }
-        for (render3d::ArmBlockMesh& block : arm.blocks) {
-            first.arm[s].blocks.emplace_back(block.half_mm, upload.meshes.size());
-            upload.meshes.push_back(std::move(block.mesh));
-        }
-        std::array<render3d::EntityMeshData, k_body_part_max> mannequin =
-            render3d::buildMannequinMeshes(suit);
-        for (std::size_t i = 0; i < mannequin.size(); ++i) {
-            first.mannequin_mesh[s][i] = upload.meshes.size();
-            upload.meshes.push_back(std::move(mannequin[i]));
-        }
-        for (std::size_t n = 0; n < k_thruster_tuck_steps; ++n) {
-            first.clearance[s][n] =
-                buildThrusterClearance(suit, n, render::k_thruster_flame_length_mm * mm);
-        }
-        first.pod_mesh[s] = upload.meshes.size();
-        upload.meshes.push_back(render3d::buildThrusterOrb(
-            static_cast<float>(suitThrusters(suit).front().radius.numerical_value_in(mm)),
-            quality));
-    }
-    for (std::size_t f = 0; f < render::k_faction_count; ++f) {
-        render::SuitMeshTable& table = upload.tables[f];
-        table.hand_mesh = first.hand_mesh;
-        table.mannequin_mesh = first.mannequin_mesh;
-        table.pod_mesh = first.pod_mesh;
-        table.clearance = first.clearance;
-        table.arm = first.arm;
-        table.faction = static_cast<render::Faction>(f);
-    }
-    upload.female_tables = upload.tables;
-    for (suit::SuitType const suit :
-         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
-        auto const s = static_cast<std::size_t>(suit);
-        for (std::size_t f = 0; f < render::k_faction_count; ++f) {
-            render::SuitMeshStyle const style =
-                render::factionStyle(static_cast<render::Faction>(f)).mesh;
-            std::size_t twin = 0;
-            while (render::factionStyle(static_cast<render::Faction>(twin)).mesh != style) ++twin;
-            render::SuitMeshTable& table = upload.female_tables[f];
-            if (twin != f) {
-                table.base_mesh[s] = upload.female_tables[twin].base_mesh[s];
-                table.armor_mesh[s] = upload.female_tables[twin].armor_mesh[s];
-                table.shell_mesh[s] = upload.female_tables[twin].shell_mesh[s];
-                continue;
-            }
-            std::span<BodyPart const> const body = suitCoreBody(suit);
-            std::array<render3d::SuitPartMeshes, k_body_part_max> parts = render3d::buildSuitMeshes(
-                suit, Gender::k_female, style, quality, render3d::SuitPackBuild::k_skipped);
-            for (std::size_t i = 0; i < body.size() && i < parts.size(); ++i) {
-                if (body[i].kind == BodyPartKind::k_backpack) continue;
-                table.base_mesh[s][i] = upload.meshes.size();
-                upload.meshes.push_back(std::move(parts[i].base));
-                if (!parts[i].armor.vertices.empty()) {
-                    table.armor_mesh[s][i] = upload.meshes.size();
-                    upload.meshes.push_back(std::move(parts[i].armor));
-                }
-                if (!parts[i].shell.vertices.empty()) {
-                    table.shell_mesh[s][i] = upload.meshes.size();
-                    upload.meshes.push_back(std::move(parts[i].shell));
-                }
-            }
-        }
-        std::array<render3d::EntityMeshData, k_body_part_max> mannequin =
-            render3d::buildMannequinMeshes(suit, Gender::k_female);
-        for (std::size_t i = 0; i < mannequin.size(); ++i) {
-            for (render::SuitMeshTable& table : upload.female_tables) {
-                table.mannequin_mesh[s][i] = upload.meshes.size();
-            }
-            upload.meshes.push_back(std::move(mannequin[i]));
-        }
-    }
-    for (std::size_t f = 0; f < render::k_faction_count; ++f) {
-        upload.flag_mesh[f] = upload.meshes.size();
-        upload.meshes.push_back(render3d::buildFlagMesh(static_cast<render::Faction>(f), quality));
-    }
-    return upload;
-}
-
 // The PlayerState carrying `agent_id`, or nullptr: the ego (if it has a body) or one of the other
 // drawn agents -- the only two places a flag's holder can be found in a FrameScene.
 PlayerState const* findHolder(FrameScene const& s, std::uint64_t agent_id) {
@@ -398,23 +224,26 @@ PlayerState const* findHolder(FrameScene const& s, std::uint64_t agent_id) {
 
 class Renderer3d final : public Renderer {
    public:
+    /// \brief Creates the GPU context, the entity and star passes, mapless. `background` false
+    ///   builds `buildSuitMeshUpload(mesh_quality)` here; true builds only
+    ///   `buildStartSuitMeshUpload(mesh_quality)` and starts a `SuitMeshBuilder` whose upload
+    ///   `swapInBuiltSuitMeshes` loads once it is ready.
     Renderer3d(SDL_Window* window, int width, int height, int ui_scale_percent,
-               render::MeshQuality mesh_quality)
+               render::MeshQuality mesh_quality, bool background)
         : m_width(width),
           m_height(height),
           m_ui(render::uiViewport(width, height, ui_scale_percent)) {
         m_gpu.emplace(window);
-        SuitMeshUpload suit_meshes = buildSuitMeshUpload(mesh_quality);
-        m_suit_meshes = suit_meshes.tables;
-        m_female_suit_meshes = suit_meshes.female_tables;
-        m_flag_meshes = suit_meshes.flag_mesh;
-        m_entity.emplace(m_gpu->device(), render3d::k_scene_color_format, render3d::k_depth_format,
-                         std::array<render3d::EntityRenderer::CapsuleDims,
-                                    render3d::EntityRenderer::k_suit_mesh_count>{
-                             render::capsuleDimsForSuit(suit::SuitType::k_light),
-                             render::capsuleDimsForSuit(suit::SuitType::k_medium),
-                             render::capsuleDimsForSuit(suit::SuitType::k_heavy)},
-                         suit_meshes.meshes);
+        render::SuitMeshUpload suit_meshes = background
+                                                 ? render::buildStartSuitMeshUpload(mesh_quality)
+                                                 : render::buildSuitMeshUpload(mesh_quality);
+        loadSuitMeshes(suit_meshes);
+        if (background) {
+            m_suit_build_start = std::chrono::steady_clock::now();
+            m_suit_builder.emplace(
+                mesh_quality, render::suitMeshBuildThreads(std::thread::hardware_concurrency()));
+        }
+        m_suit_meshes_ready = !background;
         m_star.emplace(m_gpu->device(), render3d::k_scene_color_format, render3d::k_depth_format);
         m_override.far_mm = render::k_free_camera_far_mm;
     }
@@ -422,6 +251,7 @@ class Renderer3d final : public Renderer {
     ~Renderer3d() override {
         // GpuContext's dtor waits for GPU idle and shuts down the ImGui SDLGPU3
         // + platform backends; reset the passes first (order mirrors teardown).
+        m_suit_builder.reset();
         m_debris_worker.reset();
         m_skybox.reset();
         m_star.reset();
@@ -592,7 +422,43 @@ class Renderer3d final : public Renderer {
         m_last_projectile_trail_tick_ns = -1;
     }
 
+    /// \brief (Re)creates the entity pass on `upload`'s meshes, with the capsule of every suit
+    ///   type, and takes its male and female tables and flag indices.
+    void loadSuitMeshes(render::SuitMeshUpload const& upload) {
+        m_suit_meshes = upload.tables;
+        m_female_suit_meshes = upload.female_tables;
+        m_flag_meshes = upload.flag_mesh;
+        m_entity.reset();
+        m_entity.emplace(m_gpu->device(), render3d::k_scene_color_format, render3d::k_depth_format,
+                         std::array<render3d::EntityRenderer::CapsuleDims,
+                                    render3d::EntityRenderer::k_suit_mesh_count>{
+                             render::capsuleDimsForSuit(suit::SuitType::k_light),
+                             render::capsuleDimsForSuit(suit::SuitType::k_medium),
+                             render::capsuleDimsForSuit(suit::SuitType::k_heavy)},
+                         upload.meshes);
+    }
+
+    /// \brief When a background suit build is running and ready: takes its upload, recreates
+    ///   the entity pass on it (`loadSuitMeshes`), marks the faction meshes loaded, drops the
+    ///   builder and prints `[render] suit meshes ready after <s.s> s (upload <ms> ms)` to stdout
+    ///   (seconds since construction, milliseconds of the recreation). Otherwise does nothing.
+    void swapInBuiltSuitMeshes() {
+        if (!m_suit_builder.has_value() || !m_suit_builder->ready()) return;
+        render::SuitMeshUpload const upload = m_suit_builder->take();
+        auto const upload_start = std::chrono::steady_clock::now();
+        loadSuitMeshes(upload);
+        auto const upload_end = std::chrono::steady_clock::now();
+        m_suit_meshes_ready = true;
+        m_suit_builder.reset();
+        std::printf("[render] suit meshes ready after %.1f s (upload %.0f ms)\n",
+                    std::chrono::duration<double>(upload_end - m_suit_build_start).count(),
+                    std::chrono::duration<double, std::milli>(upload_end - upload_start).count());
+        std::fflush(stdout);
+    }
+
     void drawFrame(FrameScene const& s, HudState const& hud, ColorPalette const& palette) override {
+        swapInBuiltSuitMeshes();
+        m_suit_model = render::effectiveSuitModel(s.suit_model, m_suit_meshes_ready);
         {
             std::vector<unbound::CaptureFramePtr> ready;
             m_gpu->collectCaptureFrames(false, &ready);
@@ -1022,7 +888,7 @@ class Renderer3d final : public Renderer {
     }
 
     /// \brief Advances the debris to this frame and draws its pieces.
-    /// \detail Debris is active when `s.death_debris` and `s.suit_model` is `k_body` or `k_mesh`.
+    /// \detail Debris is active when `s.death_debris` and `m_suit_model` is `k_body` or `k_mesh`.
     ///   Then the suits of this frame (the ego when `s.ego_has_body`, with `ego_aim` and the ego
     ///   colours; every `s.agents` entry with the aim and the resolved player, team and effect
     ///   colours it is drawn with; each with `motionOf`) go with `s.explosions`, `s.pose_ns` and
@@ -1030,13 +896,13 @@ class Renderer3d final : public Renderer {
     ///   {"debris", no retention limit, no warm-up, k_main_frame_budget_ns}; `m_debris` cleared)
     ///   when `!s.debris_synchronous`, or to `updateDebrisField` on `m_debris` (the worker joined
     ///   and dropped) when `s.debris_synchronous`; then `addDebris` draws the pieces with
-    ///   `s.suit_model` and each piece's faction's table of its gender, suit-lit
+    ///   `m_suit_model` and each piece's faction's table of its gender, suit-lit
     ///   (`beginSuitLighting`) and flat again afterwards. Inactive: the worker is joined and
     ///   dropped and the field cleared, so switching back on spawns nothing for the suits standing
     ///   then.
     void updateDebris(FrameScene const& s, WeaponAim const& ego_aim, SDL_FColor ego_color,
                       SDL_FColor ego_armor_color, SDL_FColor ego_effect_color) {
-        if (!s.death_debris || s.suit_model == render::SuitModel::k_capsule) {
+        if (!s.death_debris || m_suit_model == render::SuitModel::k_capsule) {
             m_debris_worker.reset();
             render::clearDebrisField(m_debris);
             return;
@@ -1079,8 +945,8 @@ class Renderer3d final : public Renderer {
             }
             pieces = &m_debris_worker->update(suits, s.explosions, s.pose_ns, s.round_epoch);
         }
-        beginSuitLighting(s.suit_model);
-        render::addDebris(*m_entity, *pieces, s.pose_ns, s.suit_model, m_suit_meshes,
+        beginSuitLighting(m_suit_model);
+        render::addDebris(*m_entity, *pieces, s.pose_ns, m_suit_model, m_suit_meshes,
                           m_female_suit_meshes);
         endSuitLighting();
     }
@@ -1683,29 +1549,29 @@ class Renderer3d final : public Renderer {
     }
 
     /// \brief The body part of `d`'s first-person self, drawn before the jet-trail flush: the
-    ///   buckler view dome, then by `selfViewDraws(s.self_view, s.suit_model)` the headless body
+    ///   buckler view dome, then by `selfViewDraws(s.self_view, m_suit_model)` the headless body
     ///   (`body`) and the contact shadow, ski dish, thrusters and melee swing (`body_effects`;
     ///   without them the thrusters are only observed, undrawn).
     void drawFirstPersonBody(FrameScene const& s, FirstPersonDraw const& d, Camera3D const& cam,
                              unbound::TickPoint frame_tick,
                              unbound::MovementConstraint const& steer_constraint) {
-        render::SelfViewDraws const fp = render::selfViewDraws(s.self_view, s.suit_model);
+        render::SelfViewDraws const fp = render::selfViewDraws(s.self_view, m_suit_model);
         render::addBucklerViewDome(*m_entity, d.state, d.presentation, frame_tick, cam, d.effect);
         if (fp.body) {
-            beginSuitLighting(s.suit_model);
+            beginSuitLighting(m_suit_model);
             render::addFirstPersonBody(*m_entity, d.state, d.presentation, d.aim, frame_tick,
-                                       s.suit_model, meshesFor(d.state, d.gender), d.color, d.armor,
+                                       m_suit_model, meshesFor(d.state, d.gender), d.color, d.armor,
                                        d.effect, d.motion, s.mesh_armor);
             endSuitLighting();
         }
         if (fp.body_effects) {
-            addContactShadow(d.state, s.suit_model);
+            addContactShadow(d.state, m_suit_model);
             render::addSkiDish(*m_entity, skiDishDrawOf(d.state.spawn.agent_id), *m_map, d.effect,
                                skiDiscLeanOf(s, d.state, d.aim, d.motion));
             observeThrusters(
                 d.state.spawn.agent_id, d.effect,
                 render::addThrusters(*m_entity, *m_map, d.state, d.presentation, frame_tick, d.aim,
-                                     d.color, d.armor, d.effect, d.motion, s.suit_model,
+                                     d.color, d.armor, d.effect, d.motion, m_suit_model,
                                      meshesFor(d.state, d.gender), m_thruster_aim_hold, s.pose_ns,
                                      steer_constraint),
                 unbound::dashFlashActive(d.presentation, frame_tick));
@@ -1726,14 +1592,14 @@ class Renderer3d final : public Renderer {
     void drawSelfHeld(FrameScene const& s, FirstPersonDraw const& d, bool first_person,
                       Camera3D const& cam, unbound::TickPoint frame_tick,
                       double grapple_line_viewport_px_per_radian) {
-        render::SelfViewDraws const fp = render::selfViewDraws(s.self_view, s.suit_model);
+        render::SelfViewDraws const fp = render::selfViewDraws(s.self_view, m_suit_model);
         // ISSUE 26-09-28-03 Reduce first-person viewmodel and overlay clutter
         bool const draw_held = !first_person || fp.held_items;
         std::optional<render::SuitPoseFrame> const poses =
             draw_held ? std::optional<render::SuitPoseFrame>{render::suitPoseFrame(
                             d.state, d.presentation, d.aim, frame_tick, d.motion)}
                       : std::nullopt;
-        beginSuitLighting(s.suit_model);
+        beginSuitLighting(m_suit_model);
         if (draw_held) {
             // ISSUE 26-10-18-05 Capsule suit model: held items float outside the capsule
             render::addWeaponBoxes(*m_entity, d.state, d.presentation, d.aim, frame_tick,
@@ -1741,15 +1607,15 @@ class Renderer3d final : public Renderer {
             // ISSUE 26-11-03-12 The ego's arms are posed from the tick's look, its lance from the
             // frame's look
             render::addSpeedLance(*m_entity, d.look_state, d.color);
-            beginSuitEffectLighting(s.suit_model);
+            beginSuitEffectLighting(m_suit_model);
             render::addBucklerProjector(*m_entity, d.state, d.presentation, frame_tick, d.aim,
                                         d.effect, d.motion);
-            beginSuitLighting(s.suit_model);
+            beginSuitLighting(m_suit_model);
         }
         if (first_person && fp.arms) {
             // ISSUE 26-09-07-00 Polish ego first-person beam, ports and arms
             render::addFirstPersonArms(*m_entity, d.state, d.presentation, d.aim, frame_tick,
-                                       s.suit_model, meshesFor(d.state, d.gender), d.color, d.armor,
+                                       m_suit_model, meshesFor(d.state, d.gender), d.color, d.armor,
                                        d.effect, d.motion, s.mesh_armor);
         }
         if (draw_held) {
@@ -1757,7 +1623,7 @@ class Renderer3d final : public Renderer {
                                     weaponColor, d.motion);
             // ISSUE 26-09-19-01 Fix held weapon and pose art defects
             render::addArm(*m_entity, d.state, d.presentation, d.aim, frame_tick, s.flags,
-                           s.flag_presentation, d.color, d.effect, d.motion, s.suit_model,
+                           s.flag_presentation, d.color, d.effect, d.motion, m_suit_model,
                            meshesFor(d.state, d.gender), d.armor);
         }
         endSuitLighting();
@@ -1766,9 +1632,9 @@ class Renderer3d final : public Renderer {
                                      d.color);
             render::addHeldThrowable(*m_entity, d.state, d.aim, frame_tick, colorForProjectile,
                                      d.motion);
-            beginSuitLighting(s.suit_model);
+            beginSuitLighting(m_suit_model);
             render::addCarrierArms(*m_entity, d.state, d.presentation, d.aim, frame_tick, d.color,
-                                   d.motion, s.suit_model, meshesFor(d.state, d.gender), d.armor,
+                                   d.motion, m_suit_model, meshesFor(d.state, d.gender), d.armor,
                                    d.effect, *poses);
             endSuitLighting();
         }
@@ -2034,7 +1900,7 @@ class Renderer3d final : public Renderer {
                         withBallisticTilt(s, agent.state, weaponAimOf(agent.state, s.aim_clamp)),
                         motionOf(agent.state.spawn.agent_id), toFColor(agent.colors.effect),
                         s.pose_ns, frame_tick, steer_constraint);
-                    addContactShadow(agent.state, s.suit_model);
+                    addContactShadow(agent.state, m_suit_model);
                     if (grappleCordVisible(agent.state)) {
                         render::addGrappleLine(
                             *m_entity, agent.state, *m_map, agent.presentation,
@@ -2055,14 +1921,14 @@ class Renderer3d final : public Renderer {
                     agent.state, agent.presentation, remote_aim, frame_tick, motion);
                 bool const hide_body = cameraInsideAgent(cam.position, agent.state);
                 if (!hide_body) {
-                    beginSuitLighting(s.suit_model);
+                    beginSuitLighting(m_suit_model);
                     render::addSuitBody(*m_entity, agent.state, agent.presentation, remote_aim,
-                                        frame_tick, s.suit_model,
+                                        frame_tick, m_suit_model,
                                         meshesFor(agent.state, agent.gender), color, armor, effect,
                                         motion, s.mesh_armor, poses);
                     endSuitLighting();
                 }
-                addContactShadow(agent.state, s.suit_model);
+                addContactShadow(agent.state, m_suit_model);
                 if (!hide_body) {
                     if (std::optional<SDL_FColor> const shell_color = agentShieldShellColor(
                             agent.state, agent.presentation, frame_tick, effect)) {
@@ -2087,37 +1953,37 @@ class Renderer3d final : public Renderer {
                     agent.state.spawn.agent_id, effect,
                     render::addThrusters(*m_entity, *m_map, agent.state, agent.presentation,
                                          frame_tick, remote_aim, color, armor, effect, motion,
-                                         s.suit_model, meshesFor(agent.state, agent.gender),
+                                         m_suit_model, meshesFor(agent.state, agent.gender),
                                          m_thruster_aim_hold, s.pose_ns, steer_constraint,
                                          hide_body ? render::ThrusterParts::k_flames_only
                                                    : render::ThrusterParts::k_all),
                     unbound::dashFlashActive(agent.presentation, frame_tick));
                 render::addMeleeSwing(*m_entity, agent.state, effect);
-                beginSuitLighting(s.suit_model);
+                beginSuitLighting(m_suit_model);
                 render::addWeaponBoxes(*m_entity, agent.state, agent.presentation, remote_aim,
                                        frame_tick, weaponColor, motion, poses);
                 render::addSpeedLance(*m_entity, agent.state, color);
-                beginSuitEffectLighting(s.suit_model);
+                beginSuitEffectLighting(m_suit_model);
                 render::addBucklerProjector(*m_entity, agent.state, agent.presentation, frame_tick,
                                             remote_aim, effect, motion);
                 if (!hide_body) {
                     render::addBucklerDome(*m_entity, agent.state, agent.presentation, frame_tick,
                                            effect);
                 }
-                beginSuitLighting(s.suit_model);
+                beginSuitLighting(m_suit_model);
                 render::addArmWeaponBox(*m_entity, agent.state, agent.presentation, remote_aim,
                                         frame_tick, weaponColor, motion);
                 render::addArm(*m_entity, agent.state, agent.presentation, remote_aim, frame_tick,
-                               s.flags, s.flag_presentation, color, effect, motion, s.suit_model,
+                               s.flags, s.flag_presentation, color, effect, motion, m_suit_model,
                                meshesFor(agent.state, agent.gender), armor);
                 endSuitLighting();
                 render::addHeldPlaceable(*m_entity, agent.state, remote_aim, frame_tick, motion,
                                          armor, color);
                 render::addHeldThrowable(*m_entity, agent.state, remote_aim, frame_tick,
                                          colorForProjectile, motion);
-                beginSuitLighting(s.suit_model);
+                beginSuitLighting(m_suit_model);
                 render::addCarrierArms(*m_entity, agent.state, agent.presentation, remote_aim,
-                                       frame_tick, color, motion, s.suit_model,
+                                       frame_tick, color, motion, m_suit_model,
                                        meshesFor(agent.state, agent.gender), armor, effect, poses);
                 endSuitLighting();
                 render::addGrappleLine(*m_entity, agent.state, *m_map, agent.presentation,
@@ -2138,7 +2004,7 @@ class Renderer3d final : public Renderer {
             WeaponAim const ego_aim = egoAim(s);
             BodyMotion const ego_motion = egoMotion(s, subject);
             bool const ego_first = subject == render::FirstPersonSubject::k_ego;
-            render::SelfViewDraws const fp = render::selfViewDraws(s.self_view, s.suit_model);
+            render::SelfViewDraws const fp = render::selfViewDraws(s.self_view, m_suit_model);
             PlayerState const ego_look =
                 s.view_mode == ViewMode::k_side
                     ? s.ego
@@ -2149,16 +2015,16 @@ class Renderer3d final : public Renderer {
             if (!ego_first && s.ego_has_body) {
                 bool const hide_body = cameraInsideAgent(cam.position, s.ego);
                 if (!hide_body) {
-                    beginSuitLighting(s.suit_model);
+                    beginSuitLighting(m_suit_model);
                     render::addSuitBody(*m_entity, s.ego, s.ego_presentation, ego_aim, frame_tick,
-                                        s.suit_model, meshesFor(s.ego, s.ego_gender), player_color,
+                                        m_suit_model, meshesFor(s.ego, s.ego_gender), player_color,
                                         player_armor_color, player_effect_color, ego_motion,
                                         s.mesh_armor,
                                         render::suitPoseFrame(s.ego, s.ego_presentation, ego_aim,
                                                               frame_tick, ego_motion));
                     endSuitLighting();
                 }
-                addContactShadow(s.ego, s.suit_model);
+                addContactShadow(s.ego, m_suit_model);
                 if (!hide_body) {
                     if (std::optional<SDL_FColor> const shell_color = agentShieldShellColor(
                             s.ego, s.ego_presentation, frame_tick, player_effect_color)) {
@@ -2181,7 +2047,7 @@ class Renderer3d final : public Renderer {
                                  render::addThrusters(
                                      *m_entity, *m_map, s.ego, s.ego_presentation, frame_tick,
                                      ego_aim, player_color, player_armor_color, player_effect_color,
-                                     ego_motion, s.suit_model, meshesFor(s.ego, s.ego_gender),
+                                     ego_motion, m_suit_model, meshesFor(s.ego, s.ego_gender),
                                      m_thruster_aim_hold, s.pose_ns, steer_constraint,
                                      hide_body ? render::ThrusterParts::k_flames_only
                                                : render::ThrusterParts::k_all),
@@ -2925,6 +2791,16 @@ class Renderer3d final : public Renderer {
     /// \brief Each faction's `buildFlagMesh` index in the entity renderer's meshes, in
     ///   `Faction` order.
     std::array<std::size_t, render::k_faction_count> m_flag_meshes{};
+    /// \brief Whether the faction suit meshes are loaded: from construction on a blocking
+    ///   build, from the swap on a background one.
+    bool m_suit_meshes_ready = false;
+    /// \brief This frame's `effectiveSuitModel` of the scene's configured suit model, set at the
+    ///   top of `drawFrame`.
+    render::SuitModel m_suit_model = render::SuitModel::k_body;
+    /// \brief The background suit build, until its upload is swapped in.
+    std::optional<render::SuitMeshBuilder> m_suit_builder;
+    /// \brief When the background suit build started (the constructor).
+    std::chrono::steady_clock::time_point m_suit_build_start;
     /// Declared after `m_map`, so it is destroyed (and its thread joined) first.
     std::optional<render::DebrisWorker> m_debris_worker;
     int m_width = 0;
@@ -3000,13 +2876,29 @@ class Renderer3d final : public Renderer {
 std::unique_ptr<Renderer> create3dRenderer(void* window, int width, int height,
                                            int ui_scale_percent, render::MeshQuality mesh_quality) {
     return std::make_unique<Renderer3d>(static_cast<SDL_Window*>(window), width, height,
-                                        ui_scale_percent, mesh_quality);
+                                        ui_scale_percent, mesh_quality, false);
 }
 
 std::unique_ptr<Renderer> create3dRenderer(void* window, GameMap const& map, int width, int height,
                                            int ui_scale_percent, render::MeshQuality mesh_quality) {
     std::unique_ptr<Renderer> renderer =
         create3dRenderer(window, width, height, ui_scale_percent, mesh_quality);
+    for (RendererMapStage const& stage : renderer->mapStages(map)) stage.run();
+    return renderer;
+}
+
+std::unique_ptr<Renderer> create3dRendererBuildingSuits(void* window, int width, int height,
+                                                        int ui_scale_percent,
+                                                        render::MeshQuality mesh_quality) {
+    return std::make_unique<Renderer3d>(static_cast<SDL_Window*>(window), width, height,
+                                        ui_scale_percent, mesh_quality, true);
+}
+
+std::unique_ptr<Renderer> create3dRendererBuildingSuits(void* window, GameMap const& map, int width,
+                                                        int height, int ui_scale_percent,
+                                                        render::MeshQuality mesh_quality) {
+    std::unique_ptr<Renderer> renderer =
+        create3dRendererBuildingSuits(window, width, height, ui_scale_percent, mesh_quality);
     for (RendererMapStage const& stage : renderer->mapStages(map)) stage.run();
     return renderer;
 }
