@@ -191,6 +191,13 @@ TEST(HudKeyLevelsFromActionLevelsTest, CompositeActionsLightEveryCapTheyFeed) {
                               HudKeyLevels{.up = true, .jump = true, .jet = true}));
 }
 
+TEST(HudKeyLevelsFromActionLevelsTest, UpJetLightsUpAndJetButNotJump) {
+    ActionLevels levels{};
+    levels[static_cast<std::size_t>(InputAction::k_up_jet)] = true;
+    EXPECT_TRUE(
+        sameKeyLevels(hudKeyLevelsFromActionLevels(levels), HudKeyLevels{.up = true, .jet = true}));
+}
+
 // -- hudKeyLevelsFromInput -------------------------------------------------------------------
 
 TEST(HudKeyLevelsFromInputTest, DefaultInputYieldsAllFalse) {

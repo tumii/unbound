@@ -43,9 +43,10 @@ namespace unbound::app {
 /// \brief This frame's `HudKeyLevels` off the sampled `ActionLevels`, for the `keymap` HUD
 ///   element -- render:api may not depend on `input`, so this is the one place the two
 ///   vocabularies cross.
-/// \detail Lit by effect: `up` = `k_up || k_up_jump || k_up_jump_jet`; `jump` = `k_jump ||
+/// \detail Lit by effect: `up` = `k_up || k_up_jump || k_up_jet || k_up_jump_jet`; `jump` = `k_jump
+/// ||
 ///   k_up_jump || k_up_jump_jet`; `down` = `k_down || k_ski_down`; `ski` = `k_ski || k_ski_down`;
-///   `jet` = `k_jet || k_up_jump_jet`; `move_left/right/forward/back` = `k_move_left/
+///   `jet` = `k_jet || k_up_jet || k_up_jump_jet`; `move_left/right/forward/back` = `k_move_left/
 ///   k_move_right/k_move_forward/k_move_back`; `fire` = `k_fire`; `reload` = `k_reload`; `mark` =
 ///   `k_marker_laser`; `arm` = `k_throw || k_weapon_slot_arm`. Every other action (`k_attach`,
 ///   melee, the numbered weapon slots, view, FOV and trajectory keys) is ignored. Pure.

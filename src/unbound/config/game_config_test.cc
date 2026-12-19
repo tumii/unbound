@@ -239,6 +239,19 @@ TEST(GameConfigTest, AutoCloseSpawnScreenIsAnAdvancedGameDomainBool) {
     EXPECT_EQ(field->member, &GameConfig::auto_close_spawn_screen);
 }
 
+TEST(GameConfigTest, BindUpJetDefaultsUnboundAndRoundTripsThroughTheInputDomain) {
+    EXPECT_TRUE(GameConfig{}.bind_up_jet.primary.empty());
+    EXPECT_TRUE(GameConfig{}.bind_up_jet.secondary.empty());
+    GameConfig bound;
+    bound.bind_up_jet = {"Mouse Right", "Keypad 7"};
+    DomainParseResult const input = parseGameConfigDomain(
+        ConfigSection::k_input, serializeGameConfigDomain(ConfigSection::k_input, bound));
+    EXPECT_TRUE(input.ok());
+    EXPECT_TRUE(input.warnings.empty());
+    EXPECT_EQ(input.config.bind_up_jet.primary, "Mouse Right");
+    EXPECT_EQ(input.config.bind_up_jet.secondary, "Keypad 7");
+}
+
 TEST(GameConfigTest, AutoCloseSpawnScreenRoundTripsThroughTheGameDomain) {
     GameConfig off;
     off.auto_close_spawn_screen = false;

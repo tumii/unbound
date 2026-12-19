@@ -20,8 +20,9 @@ Two mechanisms exist:
 | Move left / right (while ski-locked, the key toward the face climbs and the key away descends) | `bind_move_left` / `bind_move_right` | A, Left / D, Right |
 | Move forward / back | `bind_move_forward` / `bind_move_back` | W / S |
 | Jet | `bind_jet` | Mouse Right |
-| Ski + jet down (composite) | `bind_ski_down` | unbound |
+| Ski + jet down (composite; while attached its down is dropped) | `bind_ski_down` | unbound |
 | Up + jump (composite) | `bind_up_jump` | Left Shift |
+| Jet + up (composite; never jumps; while attached its up is dropped so the ride stays level) | `bind_up_jet` | unbound |
 | Up + jump + jet (composite) | `bind_up_jump_jet` | unbound |
 | Fire | `bind_fire` | Mouse Left |
 | Throw / place. Utility arm: hold >= 0.5 s spins up, release throws a grenade or places the deployable; with the flag carried, throws the flag. Weapon arm: selects the arm slot. Grapple arm: fires on release; press again to release the rope, in flight or attached | `bind_throw` | F |

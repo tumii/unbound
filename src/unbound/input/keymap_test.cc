@@ -181,6 +181,147 @@ TEST(KeyMapperUpJumpJetTest, WithoutABodyItIsAJetUpEvenWhenGroundedOrAttached) {
 }
 
 // --------------------------------------------------------------------------
+// k_up_jet: a jet with up in every ego class, never a jump; level attach drops the
+// composite up of k_up_jet and the composite down of k_ski_down.
+// --------------------------------------------------------------------------
+
+struct EgoClass {
+    char const* name;
+    EgoContext ego;
+    bool level_attach;  // has_body && attached
+};
+
+std::vector<EgoClass> egoClasses() {
+    EgoContext const none;  // no body
+    EgoContext const grounded = defaultEgo();
+    EgoContext airborne;
+    airborne.has_body = true;
+    EgoContext attached_grounded = defaultEgo();
+    attached_grounded.attached = true;
+    EgoContext attached_airborne = airborne;
+    attached_airborne.attached = true;
+    return {{"no body", none, false},
+            {"grounded", grounded, false},
+            {"airborne", airborne, false},
+            {"attached grounded", attached_grounded, true},
+            {"attached airborne", attached_airborne, true}};
+}
+
+TEST(KeyMapperUpJetTest, AloneJetsWithoutJumpingAndThrustsUpUnlessAttached) {
+    for (EgoClass const& c : egoClasses()) {
+        SCOPED_TRACE(c.name);
+        KeyMapper mapper;
+        ActionLevels const held = with({InputAction::k_up_jet});
+        PlayerInputState const press = mapAt(mapper, held, c.ego, KeymapSettings{}, 0);
+        PlayerInputState const hold = mapAt(mapper, held, c.ego, KeymapSettings{}, 10);
+        for (PlayerInputState const& out : {press, hold}) {
+            EXPECT_TRUE(out.controls.jet_held);
+            EXPECT_FALSE(out.intents.jump_pressed);
+            EXPECT_EQ(out.controls.thrust_z, c.level_attach ? 0 : 1);
+        }
+    }
+}
+
+TEST(KeyMapperUpJetTest, WithoutABodyTheAttachedFlagDoesNotLevel) {
+    for (bool const attached : {false, true}) {
+        KeyMapper mapper;
+        EgoContext ego;
+        ego.attached = attached;
+        ego.grounded = attached;
+        PlayerInputState const out =
+            mapAt(mapper, with({InputAction::k_up_jet}), ego, KeymapSettings{}, 0);
+        EXPECT_EQ(out.controls.thrust_z, 1) << attached;
+    }
+}
+
+EgoContext attachedEgo(bool grounded) {
+    EgoContext ego;
+    ego.has_body = true;
+    ego.grounded = grounded;
+    ego.attached = true;
+    return ego;
+}
+
+int thrustOnce(std::initializer_list<InputAction> actions, EgoContext const& ego,
+               KeymapSettings const& settings = KeymapSettings{}) {
+    KeyMapper mapper;
+    return mapAt(mapper, with(actions), ego, settings, 0).controls.thrust_z;
+}
+
+TEST(KeyMapperLevelAttachTest, SkiDownPlusJetHoldsLevelAndKeepsSkiing) {
+    for (bool const grounded : {false, true}) {
+        KeyMapper mapper;
+        PlayerInputState const out =
+            mapAt(mapper, with({InputAction::k_ski_down, InputAction::k_jet}),
+                  attachedEgo(grounded), KeymapSettings{}, 0);
+        EXPECT_EQ(out.controls.thrust_z, 0) << grounded;
+        EXPECT_TRUE(out.controls.ski_held) << grounded;
+        EXPECT_TRUE(out.controls.jet_held) << grounded;
+    }
+}
+
+TEST(KeyMapperLevelAttachTest, ElementalDownStillThrustsDown) {
+    for (bool const grounded : {false, true}) {
+        EXPECT_EQ(thrustOnce({InputAction::k_down, InputAction::k_jet}, attachedEgo(grounded)), -1)
+            << grounded;
+    }
+}
+
+TEST(KeyMapperLevelAttachTest, ElementalUpWithUpJetStillThrustsUp) {
+    for (bool const grounded : {false, true}) {
+        EXPECT_EQ(thrustOnce({InputAction::k_up, InputAction::k_up_jet}, attachedEgo(grounded)), 1)
+            << grounded;
+    }
+}
+
+TEST(KeyMapperLevelAttachTest, UpJumpStillJumpsAndThrustsUp) {
+    for (bool const grounded : {false, true}) {
+        KeyMapper mapper;
+        PlayerInputState const out = mapAt(mapper, with({InputAction::k_up_jump}),
+                                           attachedEgo(grounded), KeymapSettings{}, 0);
+        EXPECT_TRUE(out.intents.jump_pressed) << grounded;
+        EXPECT_EQ(out.controls.thrust_z, 1) << grounded;
+    }
+}
+
+TEST(KeyMapperLevelAttachTest, UpJetPlusSkiDownHoldsLevel) {
+    for (bool const grounded : {false, true}) {
+        EXPECT_EQ(
+            thrustOnce({InputAction::k_up_jet, InputAction::k_ski_down}, attachedEgo(grounded)), 0)
+            << grounded;
+    }
+}
+
+TEST(KeyMapperLevelAttachTest, NotAttachedEveryCompositeSourceCounts) {
+    EgoContext airborne;
+    airborne.has_body = true;
+    for (EgoContext const& ego : {defaultEgo(), airborne}) {
+        SCOPED_TRACE(ego.grounded ? "grounded" : "airborne");
+        EXPECT_EQ(thrustOnce({InputAction::k_ski_down, InputAction::k_jet}, ego), -1);
+        EXPECT_EQ(thrustOnce({InputAction::k_up_jet, InputAction::k_ski_down}, ego), 0);
+        EXPECT_EQ(thrustOnce({InputAction::k_up_jet}, ego), 1);
+    }
+}
+
+TEST(KeyMapperLevelAttachTest, JetDownDisabledLeavesUpJetUpAgainstSkiDown) {
+    KeymapSettings settings;
+    settings.jet_down_enabled = false;
+    EgoContext airborne;
+    airborne.has_body = true;
+    EXPECT_EQ(thrustOnce({InputAction::k_up_jet, InputAction::k_ski_down}, airborne, settings), 1);
+}
+
+TEST(KeyMapperLevelAttachTest, AttachmentFlipChangesThrustWithNoCarryOver) {
+    KeyMapper mapper;
+    ActionLevels const held = with({InputAction::k_up_jet});
+    EgoContext detached = attachedEgo(false);
+    detached.attached = false;
+    EXPECT_EQ(mapAt(mapper, held, attachedEgo(false), KeymapSettings{}, 0).controls.thrust_z, 0);
+    EXPECT_EQ(mapAt(mapper, held, detached, KeymapSettings{}, 10).controls.thrust_z, 1);
+    EXPECT_EQ(mapAt(mapper, held, attachedEgo(false), KeymapSettings{}, 20).controls.thrust_z, 0);
+}
+
+// --------------------------------------------------------------------------
 // Rising-edge behavior: jump_pressed/fire_pressed fire once per press, and
 // reset() suppresses a fresh edge for an action still held across it.
 // --------------------------------------------------------------------------
@@ -338,6 +479,29 @@ TEST(KeyMapperDashTest, ANarrowerCustomWindowRejectsA200MsGap) {
     PlayerInputState const second = mapAt(mapper, pressed, defaultEgo(), settings, 200);
 
     EXPECT_FALSE(second.intents.dash_pressed);
+}
+
+TEST(KeyMapperDashTest, UpJetDoubleTapDashesLikeJet) {
+    for (InputAction const key : {InputAction::k_jet, InputAction::k_up_jet}) {
+        KeyMapper mapper;
+        KeymapSettings const settings;  // default 300ms window
+        ActionLevels const pressed = with({key});
+        PlayerInputState const first = mapAt(mapper, pressed, defaultEgo(), settings, 0);
+        mapAt(mapper, ActionLevels{}, defaultEgo(), settings, 10);
+        PlayerInputState const second = mapAt(mapper, pressed, defaultEgo(), settings, 200);
+        EXPECT_FALSE(first.intents.dash_pressed) << static_cast<int>(key);
+        EXPECT_TRUE(second.intents.dash_pressed) << static_cast<int>(key);
+    }
+}
+
+TEST(KeyMapperDashTest, UpJetTapsOutsideTheWindowDoNotDash) {
+    KeyMapper mapper;
+    KeymapSettings settings;
+    settings.dash_double_tap_window = 50'000'000 * ns;  // 50ms
+    ActionLevels const pressed = with({InputAction::k_up_jet});
+    mapAt(mapper, pressed, defaultEgo(), settings, 0);
+    mapAt(mapper, ActionLevels{}, defaultEgo(), settings, 10);
+    EXPECT_FALSE(mapAt(mapper, pressed, defaultEgo(), settings, 200).intents.dash_pressed);
 }
 
 // --------------------------------------------------------------------------

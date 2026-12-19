@@ -67,14 +67,15 @@ std::string crosshairNameFromLayout(render::HudLayout const& layout) {
 HudKeyLevels hudKeyLevelsFromActionLevels(ActionLevels const& levels) {
     auto const at = [&](InputAction action) { return levels[static_cast<std::size_t>(action)]; };
     bool const up_jump = at(InputAction::k_up_jump);
+    bool const up_jet = at(InputAction::k_up_jet);
     bool const up_jump_jet = at(InputAction::k_up_jump_jet);
     bool const ski_down = at(InputAction::k_ski_down);
     HudKeyLevels keys;
-    keys.up = at(InputAction::k_up) || up_jump || up_jump_jet;
+    keys.up = at(InputAction::k_up) || up_jump || up_jet || up_jump_jet;
     keys.jump = at(InputAction::k_jump) || up_jump || up_jump_jet;
     keys.down = at(InputAction::k_down) || ski_down;
     keys.ski = at(InputAction::k_ski) || ski_down;
-    keys.jet = at(InputAction::k_jet) || up_jump_jet;
+    keys.jet = at(InputAction::k_jet) || up_jet || up_jump_jet;
     keys.move_left = at(InputAction::k_move_left);
     keys.move_right = at(InputAction::k_move_right);
     keys.move_forward = at(InputAction::k_move_forward);

@@ -109,5 +109,36 @@ TEST(KeymapDefaultsSmokeTest, ShippedLayoutCaptionsAndLightsTheCapsByEffect) {
     }
 }
 
+// The shipped layout with the jet key moved onto bind_up_jet: the UP and JET caps carry that key
+// and light while k_up_jet is held; JUMP keeps the shipped jump key and stays dark.
+TEST(KeymapDefaultsSmokeTest, UpJetOnTheShippedJetKeyCaptionsAndLightsUpAndJet) {
+    std::string const text = readFile("configs/default.input.cfg");
+    ASSERT_FALSE(text.empty());
+    DomainParseResult const parsed = parseGameConfigDomain(ConfigSection::k_input, text);
+    ASSERT_TRUE(parsed.ok());
+    GameConfig config = parsed.config;
+    std::string const jet_key = labelOf(config.bind_jet);
+    ASSERT_FALSE(jet_key.empty());
+    config.bind_up_jet = config.bind_jet;
+    config.bind_jet = {"", ""};
+    config.bind_up = {"", ""};
+    config.bind_up_jump = {"", ""};
+    HudKeyLabels const labels = app::hudKeyLabels(config);
+    HudKeyLevels const held = levelsHolding(InputAction::k_up_jet);
+
+    for (render::HudKeySet const set : {render::HudKeySet::k_free, render::HudKeySet::k_slice}) {
+        std::vector<render::Keycap> const caps = render::keymapCaps(set, held, labels);
+        for (std::string_view const tag : {"UP", "JET"}) {
+            SCOPED_TRACE(tag);
+            render::Keycap const* cap = capOfTag(caps, set, tag);
+            ASSERT_NE(cap, nullptr);
+            EXPECT_EQ(boundKeyOf(*cap, set), jet_key);
+            EXPECT_TRUE(cap->lit);
+        }
+        render::Keycap const* jump = capOfTag(caps, set, "JUMP");
+        if (jump != nullptr) EXPECT_FALSE(jump->lit);
+    }
+}
+
 }  // namespace
 }  // namespace unbound

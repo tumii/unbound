@@ -43,13 +43,17 @@ PlayerInputState KeyMapper::map(ActionLevels const& levels, EgoContext const& eg
     auto const at = [&](InputAction action) { return levels[static_cast<std::size_t>(action)]; };
 
     bool const can_jump = ego.has_body && (ego.grounded || ego.attached);
-    bool const up = at(InputAction::k_up) || at(InputAction::k_up_jump) ||
-                    (at(InputAction::k_up_jump_jet) && !can_jump);
-    bool const down = at(InputAction::k_down) || at(InputAction::k_ski_down);
+    bool const attached = ego.has_body && ego.attached;
+    bool const up_composite =
+        at(InputAction::k_up_jet) || (at(InputAction::k_up_jump_jet) && !can_jump);
+    bool const up =
+        at(InputAction::k_up) || at(InputAction::k_up_jump) || (!attached && up_composite);
+    bool const down = at(InputAction::k_down) || (!attached && at(InputAction::k_ski_down));
     bool const jump = at(InputAction::k_jump) || at(InputAction::k_up_jump) ||
                       (at(InputAction::k_up_jump_jet) && can_jump);
     bool const ski = at(InputAction::k_ski) || at(InputAction::k_ski_down);
-    bool const jet = at(InputAction::k_jet) || (at(InputAction::k_up_jump_jet) && !can_jump);
+    bool const jet = at(InputAction::k_jet) || at(InputAction::k_up_jet) ||
+                     (at(InputAction::k_up_jump_jet) && !can_jump);
     bool const attach_key = at(InputAction::k_attach);
 
     PlayerInputState out;

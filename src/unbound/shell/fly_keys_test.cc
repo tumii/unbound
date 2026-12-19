@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
@@ -67,6 +68,12 @@ TEST(FlyInputFromLevels, EveryUpActionFliesUp) {
         EXPECT_EQ(in.forward, 0);
         EXPECT_EQ(in.right, 0);
     }
+}
+
+TEST(FlyInputFromLevels, UpJetIsAnUpActionAndFliesUp) {
+    EXPECT_NE(std::find(k_fly_up_actions.begin(), k_fly_up_actions.end(), InputAction::k_up_jet),
+              k_fly_up_actions.end());
+    EXPECT_EQ(flyInputFromLevels(levelsWith({InputAction::k_up_jet}), false).up, 1);
 }
 
 TEST(FlyInputFromLevels, EveryDownActionFliesDown) {

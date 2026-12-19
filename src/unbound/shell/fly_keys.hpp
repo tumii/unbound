@@ -14,8 +14,9 @@
 namespace unbound::shell {
 
 /// \brief The actions that fly the spectator camera up.
-inline constexpr std::array<InputAction, 4> k_fly_up_actions{
-    InputAction::k_up, InputAction::k_jump, InputAction::k_up_jump, InputAction::k_up_jump_jet};
+inline constexpr std::array<InputAction, 5> k_fly_up_actions{
+    InputAction::k_up, InputAction::k_jump, InputAction::k_up_jump, InputAction::k_up_jet,
+    InputAction::k_up_jump_jet};
 /// \brief The actions that fly the spectator camera down.
 inline constexpr std::array<InputAction, 3> k_fly_down_actions{
     InputAction::k_down, InputAction::k_ski, InputAction::k_ski_down};

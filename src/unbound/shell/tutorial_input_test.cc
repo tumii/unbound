@@ -61,6 +61,26 @@ TEST(ApplyTutorialGatesTest, JumpGateControlsUpJumpAndUpJumpButUpJumpJetAlsoNeed
     EXPECT_TRUE(at(both, InputAction::k_up_jump_jet));
 }
 
+TEST(ApplyTutorialGatesTest, UpJetNeedsBothJumpAndJet) {
+    for (bool const jump : {false, true}) {
+        for (bool const jet : {false, true}) {
+            ui::TutorialGates gates;
+            gates.jump = jump;
+            gates.jet = jet;
+            ActionLevels const out = applyTutorialGates(allTrue(), gates, /*completed=*/false);
+            EXPECT_EQ(at(out, InputAction::k_up_jet), jump && jet) << jump << jet;
+        }
+    }
+}
+
+TEST(ApplyTutorialGatesTest, CompletedPassesUpJet) {
+    ui::TutorialGates gates;
+    gates.jump = false;
+    gates.jet = false;
+    EXPECT_TRUE(
+        at(applyTutorialGates(allTrue(), gates, /*completed=*/true), InputAction::k_up_jet));
+}
+
 TEST(ApplyTutorialGatesTest, SkiGateControlsDownSkiAndSkiDown) {
     ui::TutorialGates gates;
     gates.ski = false;
