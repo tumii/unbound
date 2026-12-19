@@ -162,13 +162,13 @@ button.action:disabled { background:#333; color:#778; cursor:not-allowed; }
 <button class="action" onclick="setupDisplayNext()">Next</button>
 </div>
 <div class="setup-step" id="setup-step-keys">
-<p>Keys. Simplified: right mouse jumps on the ground and jets in the air, Space skis and holds
-an attach, no down-jet. Advanced: the default bindings: Left Shift jumps and jets up, Left Ctrl
-jets down, right mouse jets, Space skis and holds an attach.</p>
-<button class="action" id="setup-keys-simplified" onclick="setupKeys('simplified')">Simplified</button>
-<button class="action" id="setup-keys-advanced" onclick="setupKeys('advanced')">Advanced</button>
-<button class="action" id="setup-keys-wizard" disabled>Guided setup (coming later)</button>
-<button class="action" id="setup-keys-manual" onclick="setupKeysManual()">Manual</button>
+<p>Keys. Every key can be changed later in settings &gt; input.</p>
+<div><label><input type="checkbox" id="setup-key-jet-up" onchange="setupKeyRows()"> Right mouse (jet) always lifts you up</label></div>
+<div id="setup-key-jet-jump-row" style="display:none"><label><input type="checkbox" id="setup-key-jet-jump"> ... and jumps while you stand or ride a wall</label></div>
+<div><label><input type="checkbox" id="setup-key-down-jet" checked onchange="setupKeyRows()"> Jet down with Left Ctrl (recommended)</label></div>
+<div id="setup-key-ski-down-row"><label><input type="checkbox" id="setup-key-ski-down"> ... on Space together with ski instead (fewer keys)</label></div>
+<button class="action" id="setup-keys-done" onclick="setupKeysDone()">Done</button>
+<button class="action" id="setup-keys-customize" onclick="setupKeysCustomize()">Customize</button>
 </div>
 <div class="setup-step" id="setup-step-tutorial">
 <p>Play the tutorial now, or skip it and read what sets unbound apart from other jetpack shooters?</p>
@@ -3540,12 +3540,29 @@ async function setupDisplayNext() {
   if ((await setupPost('/setup/display', body)) === null) return;
   showSetupStep('setup-step-keys');
 }
-async function setupKeys(scheme) {
-  if ((await setupPost('/setup/keys', scheme)) === null) return;
+// Shows each follow-up question only while its parent question is ticked.
+function setupKeyRows() {
+  document.getElementById('setup-key-jet-jump-row').style.display =
+    document.getElementById('setup-key-jet-up').checked ? '' : 'none';
+  document.getElementById('setup-key-ski-down-row').style.display =
+    document.getElementById('setup-key-down-jet').checked ? '' : 'none';
+}
+// The /setup/keys body: the four answers as yes/no lines; a hidden follow-up is sent as no.
+function setupKeysBody() {
+  const ticked = (id) => document.getElementById(id).checked;
+  const jetUp = ticked('setup-key-jet-up');
+  const downJet = ticked('setup-key-down-jet');
+  const answer = (on) => (on ? 'yes' : 'no');
+  return 'jet_up=' + answer(jetUp) + '\njet_jump=' + answer(jetUp && ticked('setup-key-jet-jump')) +
+    '\ndown_jet=' + answer(downJet) + '\nski_down=' + answer(downJet && ticked('setup-key-ski-down')) +
+    '\n';
+}
+async function setupKeysDone() {
+  if ((await setupPost('/setup/keys', setupKeysBody())) === null) return;
   showSetupStep('setup-step-tutorial');
 }
-async function setupKeysManual() {
-  if ((await setupPost('/setup/keys', 'advanced')) === null) return;
+async function setupKeysCustomize() {
+  if ((await setupPost('/setup/keys', setupKeysBody())) === null) return;
   closeSetupWizard();
   await load();
   showPage('settings', 'input');

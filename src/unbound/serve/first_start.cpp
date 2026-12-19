@@ -158,23 +158,32 @@ GameConfig applyDisplaySetup(GameConfig config, int width, int height, WindowMod
     return config;
 }
 
-GameConfig applyKeyScheme(GameConfig config, GameConfig const& defaults, KeyScheme scheme) {
+GameConfig applyKeyWizard(GameConfig config, GameConfig const& defaults, KeyWizardAnswers answers) {
     for (FieldDescriptor const& descriptor : fieldDescriptors()) {
         if (descriptor.section == ConfigSection::k_input) {
             copyField(descriptor.spec, config, defaults);
         }
     }
-    if (scheme == KeyScheme::k_simplified) {
-        config.bind_up_jump_jet = {.primary = "Mouse Right", .secondary = ""};
-        config.bind_ski = {.primary = "Space", .secondary = ""};
-        for (GameConfig::Binding GameConfig::* const unbound_member :
-             {&GameConfig::bind_jet, &GameConfig::bind_up_jump, &GameConfig::bind_ski_down,
-              &GameConfig::bind_up, &GameConfig::bind_down}) {
-            config.*unbound_member = {.primary = "", .secondary = ""};
+    GameConfig::Binding const unbound_key{.primary = "", .secondary = ""};
+    if (answers.jet_up) {
+        if (answers.jet_jump) {
+            config.bind_up_jump_jet = defaults.bind_jet;
+        } else {
+            config.bind_up_jet = defaults.bind_jet;
         }
+        config.bind_jet = unbound_key;
+    }
+    if (!answers.down_jet) {
         config.jet_down_enabled = false;
-        config.attach_mode = "hold";
-        config.attach_with_ski = true;
+        config.bind_down = unbound_key;
+        config.bind_ski_down = unbound_key;
+    } else {
+        config.jet_down_enabled = true;
+        if (answers.ski_down) {
+            config.bind_ski_down = defaults.bind_ski;
+            config.bind_ski = unbound_key;
+            config.bind_down = unbound_key;
+        }
     }
     return config;
 }

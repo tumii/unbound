@@ -569,7 +569,7 @@ TEST(ApplyDisplaySetupTest, TheSetupMinimumIsTheUiReferenceSize) {
     EXPECT_EQ(static_cast<float>(k_setup_min_height), render::k_ui_reference_height);
 }
 
-// -- applyKeyScheme ----------------------------------------------------------------------------
+// -- applyKeyWizard ----------------------------------------------------------------------------
 
 GameConfig keyDefaults() {
     GameConfig d;
@@ -579,48 +579,191 @@ GameConfig keyDefaults() {
     return d;
 }
 
-TEST(ApplyKeySchemeTest, AdvancedTakesTheDefaultsInputDomain) {
+TEST(ApplyKeyWizardTest, PreselectionTakesTheDefaultsInputDomain) {
     GameConfig const defaults = keyDefaults();
-    GameConfig const out = applyKeyScheme(customized(), defaults, KeyScheme::k_advanced);
+    GameConfig const out = applyKeyWizard(customized(), defaults, KeyWizardAnswers{});
     EXPECT_FALSE(domainDiffers(ConfigSection::k_input, out, defaults));
 }
 
-TEST(ApplyKeySchemeTest, SimplifiedAppliesExactlyTheListedOverrides) {
-    GameConfig const defaults = keyDefaults();
-    GameConfig out = applyKeyScheme(customized(), defaults, KeyScheme::k_simplified);
-    EXPECT_EQ(out.bind_up_jump_jet.primary, "Mouse Right");
-    EXPECT_EQ(out.bind_up_jump_jet.secondary, "");
-    EXPECT_EQ(out.bind_ski.primary, "Space");
-    EXPECT_EQ(out.bind_ski.secondary, "");
-    for (GameConfig::Binding const* b :
-         {&out.bind_jet, &out.bind_up_jump, &out.bind_ski_down, &out.bind_up, &out.bind_down}) {
-        EXPECT_EQ(b->primary, "");
-        EXPECT_EQ(b->secondary, "");
-    }
-    EXPECT_FALSE(out.jet_down_enabled);
-    EXPECT_EQ(out.attach_mode, "hold");
-    EXPECT_TRUE(out.attach_with_ski);
-
-    for (GameConfig::Binding GameConfig::* m :
-         {&GameConfig::bind_up_jump_jet, &GameConfig::bind_ski, &GameConfig::bind_jet,
-          &GameConfig::bind_up_jump, &GameConfig::bind_ski_down, &GameConfig::bind_up,
-          &GameConfig::bind_down}) {
-        out.*m = defaults.*m;
-    }
-    out.jet_down_enabled = defaults.jet_down_enabled;
-    out.attach_mode = defaults.attach_mode;
-    out.attach_with_ski = defaults.attach_with_ski;
-    EXPECT_FALSE(domainDiffers(ConfigSection::k_input, out, defaults));
-}
-
-TEST(ApplyKeySchemeTest, BothSchemesLeaveTheOtherFiveDomainsUnchanged) {
+TEST(ApplyKeyWizardTest, AnyAnswersLeaveTheOtherDomainsUnchanged) {
     GameConfig const input = customized();
-    for (KeyScheme const scheme : {KeyScheme::k_simplified, KeyScheme::k_advanced}) {
-        GameConfig const out = applyKeyScheme(input, keyDefaults(), scheme);
+    for (KeyWizardAnswers const answers :
+         {KeyWizardAnswers{},
+          KeyWizardAnswers{
+              .jet_up = true, .jet_jump = true, .down_jet = false, .ski_down = true}}) {
+        GameConfig const out = applyKeyWizard(input, keyDefaults(), answers);
         for (ConfigSection const domain : domainsExcept({ConfigSection::k_input})) {
             EXPECT_FALSE(domainDiffers(domain, out, input)) << configSectionName(domain);
         }
     }
+}
+
+// Defaults whose movement bindings are all distinct and non-empty, so that every move shows.
+GameConfig distinctMovementDefaults() {
+    GameConfig d;
+    d.bind_jet = GameConfig::Binding{"Kj1", "Kj2"};
+    d.bind_up_jet = GameConfig::Binding{"Kuj1", "Kuj2"};
+    d.bind_up_jump_jet = GameConfig::Binding{"Kujj1", "Kujj2"};
+    d.bind_down = GameConfig::Binding{"Kd1", "Kd2"};
+    d.bind_ski = GameConfig::Binding{"Ks1", "Ks2"};
+    d.bind_ski_down = GameConfig::Binding{"Ksd1", "Ksd2"};
+    d.bind_up_jump = GameConfig::Binding{"Kuu1", "Kuu2"};
+    d.bind_up = GameConfig::Binding{"Ku1", "Ku2"};
+    d.bind_jump = GameConfig::Binding{"Kjp1", "Kjp2"};
+    d.jet_down_enabled = true;
+    return d;
+}
+
+// A config whose input fields differ from distinctMovementDefaults() in many places.
+GameConfig otherInput() {
+    GameConfig c = customized();
+    c.bind_jet = GameConfig::Binding{"Oj", ""};
+    c.bind_up_jet = GameConfig::Binding{"Ouj", ""};
+    c.bind_up_jump_jet = GameConfig::Binding{"Oujj", ""};
+    c.bind_down = GameConfig::Binding{"Od", ""};
+    c.bind_ski = GameConfig::Binding{"Os", ""};
+    c.bind_ski_down = GameConfig::Binding{"Osd", ""};
+    c.bind_up_jump = GameConfig::Binding{"Ouu", ""};
+    c.bind_up = GameConfig::Binding{"Ou", ""};
+    c.bind_jump = GameConfig::Binding{"Ojp", ""};
+    c.bind_fire = GameConfig::Binding{"Of", "Of2"};
+    c.bind_reload = GameConfig::Binding{"Or", ""};
+    c.attach_mode = "toggle";
+    c.attach_with_ski = false;
+    c.jet_down_enabled = false;
+    return c;
+}
+
+void expectBinding(GameConfig::Binding const& actual, GameConfig::Binding const& want,
+                   char const* what) {
+    EXPECT_EQ(actual.primary, want.primary) << what;
+    EXPECT_EQ(actual.secondary, want.secondary) << what;
+}
+
+GameConfig::Binding const k_unbound{"", ""};
+
+std::string describe(KeyWizardAnswers a) {
+    return std::string("jet_up=") + (a.jet_up ? "1" : "0") +
+           " jet_jump=" + (a.jet_jump ? "1" : "0") + " down_jet=" + (a.down_jet ? "1" : "0") +
+           " ski_down=" + (a.ski_down ? "1" : "0");
+}
+
+std::vector<KeyWizardAnswers> allAnswerCombinations() {
+    std::vector<KeyWizardAnswers> out;
+    for (int bits = 0; bits < 16; ++bits) {
+        out.push_back(KeyWizardAnswers{.jet_up = (bits & 1) != 0,
+                                       .jet_jump = (bits & 2) != 0,
+                                       .down_jet = (bits & 4) != 0,
+                                       .ski_down = (bits & 8) != 0});
+    }
+    return out;
+}
+
+TEST(ApplyKeyWizardTest, EveryAnswerCombinationSetsTheMappedMovementBindings) {
+    GameConfig const d = distinctMovementDefaults();
+    for (KeyWizardAnswers const a : allAnswerCombinations()) {
+        SCOPED_TRACE(describe(a));
+        GameConfig const out = applyKeyWizard(otherInput(), d, a);
+        if (a.jet_up && a.jet_jump) {
+            expectBinding(out.bind_up_jump_jet, d.bind_jet, "bind_up_jump_jet");
+            expectBinding(out.bind_up_jet, d.bind_up_jet, "bind_up_jet");
+            expectBinding(out.bind_jet, k_unbound, "bind_jet");
+        } else if (a.jet_up) {
+            expectBinding(out.bind_up_jet, d.bind_jet, "bind_up_jet");
+            expectBinding(out.bind_up_jump_jet, d.bind_up_jump_jet, "bind_up_jump_jet");
+            expectBinding(out.bind_jet, k_unbound, "bind_jet");
+        } else {
+            expectBinding(out.bind_jet, d.bind_jet, "bind_jet");
+            expectBinding(out.bind_up_jet, d.bind_up_jet, "bind_up_jet");
+            expectBinding(out.bind_up_jump_jet, d.bind_up_jump_jet, "bind_up_jump_jet");
+        }
+        if (!a.down_jet) {
+            EXPECT_FALSE(out.jet_down_enabled);
+            expectBinding(out.bind_down, k_unbound, "bind_down");
+            expectBinding(out.bind_ski_down, k_unbound, "bind_ski_down");
+            expectBinding(out.bind_ski, d.bind_ski, "bind_ski");
+        } else if (a.ski_down) {
+            EXPECT_TRUE(out.jet_down_enabled);
+            expectBinding(out.bind_ski_down, d.bind_ski, "bind_ski_down");
+            expectBinding(out.bind_ski, k_unbound, "bind_ski");
+            expectBinding(out.bind_down, k_unbound, "bind_down");
+        } else {
+            EXPECT_TRUE(out.jet_down_enabled);
+            expectBinding(out.bind_down, d.bind_down, "bind_down");
+            expectBinding(out.bind_ski, d.bind_ski, "bind_ski");
+            expectBinding(out.bind_ski_down, d.bind_ski_down, "bind_ski_down");
+        }
+        expectBinding(out.bind_up_jump, d.bind_up_jump, "bind_up_jump");
+    }
+}
+
+TEST(ApplyKeyWizardTest, JetJumpWithoutJetUpIsIgnored) {
+    GameConfig const d = distinctMovementDefaults();
+    for (bool const down_jet : {false, true}) {
+        for (bool const ski_down : {false, true}) {
+            GameConfig const with = applyKeyWizard(
+                otherInput(), d,
+                {.jet_up = false, .jet_jump = true, .down_jet = down_jet, .ski_down = ski_down});
+            GameConfig const without = applyKeyWizard(
+                otherInput(), d,
+                {.jet_up = false, .jet_jump = false, .down_jet = down_jet, .ski_down = ski_down});
+            EXPECT_FALSE(domainDiffers(ConfigSection::k_input, with, without));
+        }
+    }
+}
+
+TEST(ApplyKeyWizardTest, SkiDownWithoutDownJetIsIgnored) {
+    GameConfig const d = distinctMovementDefaults();
+    for (bool const jet_up : {false, true}) {
+        for (bool const jet_jump : {false, true}) {
+            GameConfig const with = applyKeyWizard(
+                otherInput(), d,
+                {.jet_up = jet_up, .jet_jump = jet_jump, .down_jet = false, .ski_down = true});
+            GameConfig const without = applyKeyWizard(
+                otherInput(), d,
+                {.jet_up = jet_up, .jet_jump = jet_jump, .down_jet = false, .ski_down = false});
+            EXPECT_FALSE(domainDiffers(ConfigSection::k_input, with, without));
+        }
+    }
+}
+
+TEST(ApplyKeyWizardTest, InputFieldsOutsideTheMappingTakeTheDefaults) {
+    GameConfig const d = distinctMovementDefaults();
+    GameConfig const config = otherInput();
+    ASSERT_TRUE(domainDiffers(ConfigSection::k_input, config, d));
+    for (KeyWizardAnswers const a : allAnswerCombinations()) {
+        SCOPED_TRACE(describe(a));
+        // Put the mapped fields back to the defaults' values; the rest must already be them.
+        GameConfig out = applyKeyWizard(config, d, a);
+        out.bind_jet = d.bind_jet;
+        out.bind_up_jet = d.bind_up_jet;
+        out.bind_up_jump_jet = d.bind_up_jump_jet;
+        out.bind_down = d.bind_down;
+        out.bind_ski = d.bind_ski;
+        out.bind_ski_down = d.bind_ski_down;
+        out.jet_down_enabled = d.jet_down_enabled;
+        EXPECT_FALSE(domainDiffers(ConfigSection::k_input, out, d));
+    }
+}
+
+TEST(ApplyKeyWizardTest, PlayerAndGraphicsFieldsAreUnchangedForEveryCombination) {
+    GameConfig const config = otherInput();
+    for (KeyWizardAnswers const a : allAnswerCombinations()) {
+        SCOPED_TRACE(describe(a));
+        GameConfig const out = applyKeyWizard(config, distinctMovementDefaults(), a);
+        EXPECT_EQ(out.player_name, config.player_name);
+        EXPECT_EQ(out.window_width, config.window_width);
+        for (ConfigSection const domain : domainsExcept({ConfigSection::k_input})) {
+            EXPECT_FALSE(domainDiffers(domain, out, config)) << configSectionName(domain);
+        }
+    }
+}
+
+TEST(ApplyKeyWizardTest, PreselectionOnTheShippedDefaultSetKeepsItsInputDomain) {
+    GameConfig const shipped = loadGameConfigNamedSet("configs", "default");
+    ASSERT_TRUE(shipped.jet_down_enabled);
+    GameConfig const out = applyKeyWizard(otherInput(), shipped, KeyWizardAnswers{});
+    EXPECT_FALSE(domainDiffers(ConfigSection::k_input, out, shipped));
 }
 
 // -- listPlayers -------------------------------------------------------------------------------
