@@ -590,6 +590,39 @@ CameraTrackParse parseCameraTrack(std::string_view text) {
             track.close_summary_ns.push_back(at_ns);
             continue;
         }
+        if (tokens[0] == "scoreboard") {
+            KeyLineReader reader(tokens, "scoreboard");
+            ScoreboardKey key;
+            std::string error;
+            if (!reader.readTime(&key.at_ns)) {
+                error = reader.error();
+            } else if (!reader.more()) {
+                error = "scoreboard needs 'on' or 'off'";
+            } else {
+                std::string_view const word = reader.peek();
+                if (word != "on" && word != "off") {
+                    error = "invalid scoreboard state '" + std::string(word) + "'";
+                } else {
+                    key.on = word == "on";
+                    reader.skip();
+                    reader.finish();
+                    error = reader.error();
+                }
+            }
+            if (error.empty() && !track.scoreboard_keys.empty() &&
+                key.at_ns <= track.scoreboard_keys.back().at_ns) {
+                error = "scoreboard time " + msText(key.at_ns) +
+                        " is not after the previous scoreboard key's " +
+                        msText(track.scoreboard_keys.back().at_ns);
+            }
+            if (!error.empty()) {
+                result.line = line_number;
+                result.error = std::move(error);
+                return result;
+            }
+            track.scoreboard_keys.push_back(key);
+            continue;
+        }
         CameraKey key;
         key.line = line_number;
         std::string error = parseKeyLine(tokens, &key);
@@ -695,6 +728,17 @@ std::size_t trackSummaryCloses(CameraTrack const& track, std::int64_t recording_
         ++count;
     }
     return count;
+}
+
+bool trackScoreboardShown(CameraTrack const& track, std::int64_t recording_ns) {
+    bool shown = false;
+    for (ScoreboardKey const& key : track.scoreboard_keys) {
+        if (key.at_ns > recording_ns) {
+            break;
+        }
+        shown = key.on;
+    }
+    return shown;
 }
 
 std::int64_t displayedRecordingNs(PlaybackView const& playback, double sub_tick_frac) {

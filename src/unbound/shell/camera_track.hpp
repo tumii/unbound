@@ -55,14 +55,22 @@ inline constexpr double k_chase_min_speed_mm_s = 1000.0;
 ///   error.
 inline constexpr std::int64_t k_max_speed_ramp_ns = 600'000'000'000;
 
-/// \brief A parsed .track.ubd file: camera keys, speed keys and summary-close keys, each in their
-///   own time order.
+/// \brief One `scoreboard @<ms> on|off` line.
+struct ScoreboardKey {
+    std::int64_t at_ns = 0;  ///< recording time
+    bool on = false;         ///< whether the scoreboard is held open from at_ns on
+    bool operator==(ScoreboardKey const&) const = default;
+};
+
+/// \brief A parsed .track.ubd file: camera keys, speed keys, summary-close keys and scoreboard
+///   keys, each in their own time order.
 struct CameraTrack {
     std::vector<CameraKey> keys;                 ///< camera keys, strictly increasing at_ns, >= 1
     std::vector<replay::SpeedKey> speed_keys;    ///< speed keys, strictly increasing at_ns, each
                                                  ///< at_ns + ramp_ns <= the next one's at_ns
     std::vector<std::int64_t> close_summary_ns;  ///< close_summary times in recording ns,
                                                  ///< strictly increasing; may be empty
+    std::vector<ScoreboardKey> scoreboard_keys;  ///< strictly increasing at_ns; may be empty
 };
 
 /// \brief parseCameraTrack's result: a track exactly when error is empty.
@@ -84,6 +92,7 @@ struct CameraTrackParse {
 ///     chase   @<ms> [<blend>] <id> eye <r,f,u> at <r,f,u> [fov <deg>]
 ///     speed   @<ms> <percent> [ramp <ms>]
 ///     close_summary @<ms>
+///     scoreboard @<ms> on|off
 ///     <blend> := cut | linear <ms> | smooth <ms>   (absent: cut)
 ///   Value rules: <ms> after '@' and a blend duration are decimal integers (std::from_chars over
 ///   the whole token, no sign) that are multiples of 10, the time >= 0 and the duration > 0; a
@@ -100,7 +109,9 @@ struct CameraTrackParse {
 ///   the first speed key is the caller's. A close_summary line takes only its time (the same time
 ///   rules) and fills `close_summary_ns` in file order; like a speed line it may stand between
 ///   camera keys and is no camera key; the shell closes the open match or map summary screen at
-///   that recording time (see CameraTrackState::closed_summary_keys).
+///   that recording time (see CameraTrackState::closed_summary_keys). A scoreboard line takes its
+///   time (the same time rules) and the case-sensitive word on or off and fills `scoreboard_keys`
+///   in file order; like a speed line it may stand between camera keys and is no camera key.
 ///   The first failure, reading lines top to bottom and tokens left to right, is the error, with
 ///   `line` its line:
 ///   - "unknown key '<word>'" for a first token that is no key name;
@@ -124,6 +135,10 @@ struct CameraTrackParse {
 ///   - on a close_summary line, after its time: "unexpected '<token>'"; "close_summary time <ms>
 ///     is not after the previous close_summary key's <ms>" for a time not after the previous
 ///     close_summary time (each <ms> a bare decimal count);
+///   - on a scoreboard line, after its time: "scoreboard needs 'on' or 'off'" when the line ends;
+///     "invalid scoreboard state '<token>'" for any other word; then "unexpected '<token>'";
+///     "scoreboard time <ms> is not after the previous scoreboard key's <ms>" for a time not after
+///     the previous scoreboard key's (scoreboard keys compared among themselves only);
 ///   - "time <ms> is not after the previous key's <ms>", here and below each <ms> a bare decimal
 ///     millisecond count (no '@'); this and the next two compare a camera key with the previous
 ///     camera key only, speed keys taking no part;
@@ -133,8 +148,8 @@ struct CameraTrackParse {
 ///   - "speed time <ms> is not after the previous speed key's <ms>" and "speed key at <ms> starts
 ///     before the ramp of line <n> ends at <ms>" (the previous speed key's at + ramp > this key's
 ///     at; equal is allowed), comparing a speed key with the previous speed key only.
-///   A file without a camera key line (speed and close_summary lines alone included) gives line 0,
-///   "the track has no camera key". On error `track` is nullopt.
+///   A file without a camera key line (speed, close_summary and scoreboard lines alone included)
+///   gives line 0, "the track has no camera key". On error `track` is nullopt.
 [[nodiscard]] CameraTrackParse parseCameraTrack(std::string_view text);
 
 /// \brief What a track draws on one frame.
@@ -210,6 +225,12 @@ struct CameraTrackState {
 ///   such keys. Pure.
 /// \pre track came from parseCameraTrack.
 [[nodiscard]] std::size_t trackSummaryCloses(CameraTrack const& track, std::int64_t recording_ns);
+
+/// \brief Whether the track holds the scoreboard open at `recording_ns`: the `on` of the last
+///   entry of track.scoreboard_keys with at_ns <= recording_ns; false before the first entry and
+///   for a track without entries. Pure.
+/// \pre track came from parseCameraTrack.
+[[nodiscard]] bool trackScoreboardShown(CameraTrack const& track, std::int64_t recording_ns);
 
 /// \brief The recording time a replay frame shows: playback.position_ns - k_physics_tick_ns +
 ///   llround(sub_tick_frac * k_physics_tick_ns). Exact for a capture frame (its views come from
