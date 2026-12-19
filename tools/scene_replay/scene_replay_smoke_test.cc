@@ -14,14 +14,20 @@
 #include <fstream>
 #include <iterator>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <variant>
 #include <vector>
 
 #include "gtest/gtest.h"
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/config/loadout_config.hpp"
+#include "src/unbound/net/messages.hpp"
+#include "src/unbound/replay/reader.hpp"
+#include "src/unbound/replay/replay_codec.hpp"
+#include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/replay/summary.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "tools/cpp/runfiles/runfiles.h"
@@ -29,6 +35,7 @@
 #include "tools/scene_replay/scene_replay_run.hpp"
 #include "tools/scene_viewer/scene_map.hpp"
 #include "tools/scene_viewer/scene_runner.hpp"
+#include "unbound/common/units.hpp"
 
 extern char** environ;
 
@@ -193,6 +200,63 @@ TEST(SceneReplaySmoke, UnwritableDigestPathExitsFive) {
     EXPECT_EQ(runBinary(digestArgs(dir / "d.replay.ubd", digest.string()), dir / "stdout.txt",
                         dir / "stderr.txt"),
               5);
+}
+// The ftdm acceptance scene: five agents a team on ubd_drop, staged team scores and agent 1's
+// stats; the file's stats at recording time 0 show the staged scoreboard.
+TEST(SceneReplaySmoke, FtdmStagedScoreboardIsInTheFileAtTimeZero) {
+    std::filesystem::path const dir =
+        std::filesystem::path(::testing::TempDir()) / "scene_replay_smoke_ftdm";
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir);
+    std::filesystem::path const out = dir / "a.replay.ubd";
+    std::vector<std::string> args = {
+        "--out",        out.string(), "--map",      "ubd_drop",   "--mode",       "ftdm",
+        "--spawn-xy",   "0,0",        "--ego-team", "1",          "--team-score", "1=33",
+        "--team-score", "2=31",       "--stats",    "1=9:4:2150", "--until",      "300"};
+    for (int i = 1; i < 10; ++i) {
+        int const team = i % 2 == 1 ? 2 : 1;
+        args.emplace_back("--agent");
+        args.emplace_back("suit=medium,team=" + std::to_string(team) +
+                          ",x=" + std::to_string(-12000 + i * 3000) +
+                          ",y=" + std::to_string(team == 1 ? -4000 : 4000));
+    }
+    ASSERT_EQ(runBinary(args, dir / "stdout.txt", dir / "stderr.txt"), 0)
+        << readText(dir / "stderr.txt");
+
+    std::string const file = readText(out);
+    std::vector<std::byte> bytes(file.size());
+    for (std::size_t i = 0; i < file.size(); ++i) bytes[i] = static_cast<std::byte>(file[i]);
+    replay::DecodedReplay decoded = replay::decodeReplay(bytes);
+    std::optional<NanosecondI64> first_stats;
+    for (replay::Record const& r : decoded.records) {
+        if (r.kind == replay::RecordKind::k_message &&
+            messageType(r.payload) == MessageType::k_stats) {
+            first_stats = r.time;
+            break;
+        }
+    }
+    replay::ReplayReader reader(std::move(decoded));
+    ASSERT_TRUE(first_stats.has_value());
+    EXPECT_EQ(*first_stats, reader.start());
+
+    std::vector<ScoreEntryData> rows;
+    std::optional<MatchStateData> match;
+    for (std::vector<std::byte> const& dg : reader.convergentAt(reader.start())) {
+        if (messageType(dg) == MessageType::k_stats) rows = decodeStats(dg);
+        if (messageType(dg) == MessageType::k_match_state) match = decodeMatchState(dg);
+    }
+    bool found = false;
+    for (ScoreEntryData const& row : rows) {
+        if (row.agent_id != 1) continue;
+        found = true;
+        EXPECT_EQ(row.kills, 9);
+        EXPECT_EQ(row.deaths, 4);
+        EXPECT_EQ(row.damage_dealt, 2150);
+    }
+    EXPECT_TRUE(found) << "no stats row for agent 1";
+    ASSERT_TRUE(match.has_value());
+    EXPECT_EQ(match->team_scores[1], 33);
+    EXPECT_EQ(match->team_scores[2], 31);
 }
 
 }  // namespace
