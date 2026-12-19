@@ -21,9 +21,6 @@ namespace unbound {
 /// \brief The detail level of the setup wizard's display step.
 enum class DetailLevel : std::uint8_t { k_low, k_medium, k_high };
 
-/// \brief The key scheme of the setup wizard's key step.
-enum class KeyScheme : std::uint8_t { k_simplified, k_advanced };
-
 /// \brief One known player of a config dir.
 struct PlayerEntry {
     std::string config_name;          ///< the set's slug (`<config_name>.player.cfg`)
@@ -88,15 +85,6 @@ inline constexpr char const* k_setup_display_range_text =
 [[nodiscard]] GameConfig applyDisplaySetup(GameConfig config, int width, int height,
                                            WindowMode mode, DetailLevel detail,
                                            int ui_scale_percent);
-
-/// \brief `config` with its input domain replaced by a key scheme built on `defaults`.
-/// \detail k_advanced: every input-domain field takes `defaults`' value. k_simplified: the same
-///   as k_advanced, then bind_up_jump_jet = {"Mouse Right", ""}, bind_ski = {"Space", ""},
-///   bind_jet, bind_up_jump, bind_ski_down, bind_up and bind_down = {"", ""} (both slots
-///   unbound), jet_down_enabled = false, attach_mode = "hold", attach_with_ski = true. Fields of
-///   the other five domains are returned unchanged. Pure.
-[[nodiscard]] GameConfig applyKeyScheme(GameConfig config, GameConfig const& defaults,
-                                        KeyScheme scheme);
 
 /// \brief The answers of the setup wizard's key step. The member defaults are the step's
 ///   preselection, which yields the shipped default layout.

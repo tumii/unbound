@@ -569,7 +569,7 @@ TEST(ApplyDisplaySetupTest, TheSetupMinimumIsTheUiReferenceSize) {
     EXPECT_EQ(static_cast<float>(k_setup_min_height), render::k_ui_reference_height);
 }
 
-// -- applyKeyScheme ----------------------------------------------------------------------------
+// -- applyKeyWizard ----------------------------------------------------------------------------
 
 GameConfig keyDefaults() {
     GameConfig d;
@@ -579,44 +579,19 @@ GameConfig keyDefaults() {
     return d;
 }
 
-TEST(ApplyKeySchemeTest, AdvancedTakesTheDefaultsInputDomain) {
+TEST(ApplyKeyWizardTest, PreselectionTakesTheDefaultsInputDomain) {
     GameConfig const defaults = keyDefaults();
-    GameConfig const out = applyKeyScheme(customized(), defaults, KeyScheme::k_advanced);
+    GameConfig const out = applyKeyWizard(customized(), defaults, KeyWizardAnswers{});
     EXPECT_FALSE(domainDiffers(ConfigSection::k_input, out, defaults));
 }
 
-TEST(ApplyKeySchemeTest, SimplifiedAppliesExactlyTheListedOverrides) {
-    GameConfig const defaults = keyDefaults();
-    GameConfig out = applyKeyScheme(customized(), defaults, KeyScheme::k_simplified);
-    EXPECT_EQ(out.bind_up_jump_jet.primary, "Mouse Right");
-    EXPECT_EQ(out.bind_up_jump_jet.secondary, "");
-    EXPECT_EQ(out.bind_ski.primary, "Space");
-    EXPECT_EQ(out.bind_ski.secondary, "");
-    for (GameConfig::Binding const* b :
-         {&out.bind_jet, &out.bind_up_jump, &out.bind_ski_down, &out.bind_up, &out.bind_down}) {
-        EXPECT_EQ(b->primary, "");
-        EXPECT_EQ(b->secondary, "");
-    }
-    EXPECT_FALSE(out.jet_down_enabled);
-    EXPECT_EQ(out.attach_mode, "hold");
-    EXPECT_TRUE(out.attach_with_ski);
-
-    for (GameConfig::Binding GameConfig::* m :
-         {&GameConfig::bind_up_jump_jet, &GameConfig::bind_ski, &GameConfig::bind_jet,
-          &GameConfig::bind_up_jump, &GameConfig::bind_ski_down, &GameConfig::bind_up,
-          &GameConfig::bind_down}) {
-        out.*m = defaults.*m;
-    }
-    out.jet_down_enabled = defaults.jet_down_enabled;
-    out.attach_mode = defaults.attach_mode;
-    out.attach_with_ski = defaults.attach_with_ski;
-    EXPECT_FALSE(domainDiffers(ConfigSection::k_input, out, defaults));
-}
-
-TEST(ApplyKeySchemeTest, BothSchemesLeaveTheOtherFiveDomainsUnchanged) {
+TEST(ApplyKeyWizardTest, AnyAnswersLeaveTheOtherDomainsUnchanged) {
     GameConfig const input = customized();
-    for (KeyScheme const scheme : {KeyScheme::k_simplified, KeyScheme::k_advanced}) {
-        GameConfig const out = applyKeyScheme(input, keyDefaults(), scheme);
+    for (KeyWizardAnswers const answers :
+         {KeyWizardAnswers{},
+          KeyWizardAnswers{
+              .jet_up = true, .jet_jump = true, .down_jet = false, .ski_down = true}}) {
+        GameConfig const out = applyKeyWizard(input, keyDefaults(), answers);
         for (ConfigSection const domain : domainsExcept({ConfigSection::k_input})) {
             EXPECT_FALSE(domainDiffers(domain, out, input)) << configSectionName(domain);
         }

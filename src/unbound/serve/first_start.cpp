@@ -158,27 +158,6 @@ GameConfig applyDisplaySetup(GameConfig config, int width, int height, WindowMod
     return config;
 }
 
-GameConfig applyKeyScheme(GameConfig config, GameConfig const& defaults, KeyScheme scheme) {
-    for (FieldDescriptor const& descriptor : fieldDescriptors()) {
-        if (descriptor.section == ConfigSection::k_input) {
-            copyField(descriptor.spec, config, defaults);
-        }
-    }
-    if (scheme == KeyScheme::k_simplified) {
-        config.bind_up_jump_jet = {.primary = "Mouse Right", .secondary = ""};
-        config.bind_ski = {.primary = "Space", .secondary = ""};
-        for (GameConfig::Binding GameConfig::* const unbound_member :
-             {&GameConfig::bind_jet, &GameConfig::bind_up_jump, &GameConfig::bind_ski_down,
-              &GameConfig::bind_up, &GameConfig::bind_down}) {
-            config.*unbound_member = {.primary = "", .secondary = ""};
-        }
-        config.jet_down_enabled = false;
-        config.attach_mode = "hold";
-        config.attach_with_ski = true;
-    }
-    return config;
-}
-
 GameConfig applyKeyWizard(GameConfig config, GameConfig const& defaults, KeyWizardAnswers answers) {
     for (FieldDescriptor const& descriptor : fieldDescriptors()) {
         if (descriptor.section == ConfigSection::k_input) {
