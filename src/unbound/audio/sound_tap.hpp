@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include <atomic>
 #include <cstdint>
 #include <mutex>
 #include <span>
@@ -17,21 +18,23 @@ struct SoundTapChunk {
 };
 
 /// \brief A thread-safe copy of the sound thread's output for a capture. Disabled at
-///   construction. Every member may be called from any thread.
+///   construction. Every member may be called from any thread. While enabled the queue is
+///   unbounded: nothing is dropped, so the caller must drain it.
 class SoundTap {
    public:
     /// \brief Starts or stops copying; disabling keeps chunks already queued.
     void setEnabled(bool enabled);
     /// \brief Whether push currently copies.
     [[nodiscard]] bool enabled() const;
-    /// \brief Appends a copy of `samples` with `render_ns` when enabled; a no-op otherwise.
+    /// \brief Appends a copy of `samples` with `render_ns` when enabled; a no-op otherwise, and
+    ///   then lock-free.
     void push(std::int64_t render_ns, std::span<float const> samples);
     /// \brief Moves out every queued chunk, oldest first, leaving the queue empty.
     [[nodiscard]] std::vector<SoundTapChunk> drain();
 
    private:
     mutable std::mutex m_mutex;
-    bool m_enabled = false;
+    std::atomic<bool> m_enabled{false};
     std::vector<SoundTapChunk> m_chunks;
 };
 

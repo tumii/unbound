@@ -447,32 +447,37 @@ bool GpuContext::renderFrame(SDL_FColor clear_color, float glow_strength,
 }
 
 void GpuContext::collectCaptureFrames(bool wait, std::vector<CaptureFramePtr>* out) {
-    bool const bgra = colorTargetFormat() == SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM;
-    std::vector<CaptureFramePtr> done;
+    std::array<CaptureSlot*, k_capture_ring_slots> busy{};
+    std::size_t busy_count = 0;
     for (CaptureSlot& slot : m_capture_slots) {
-        if (slot.fence == nullptr) continue;
+        if (slot.fence != nullptr) busy[busy_count++] = &slot;
+    }
+    std::sort(busy.begin(), busy.begin() + static_cast<std::ptrdiff_t>(busy_count),
+              [](CaptureSlot const* a, CaptureSlot const* b) { return a->tag < b->tag; });
+    std::optional<bool> bgra;
+    for (std::size_t i = 0; i < busy_count; ++i) {
+        CaptureSlot& slot = *busy[i];
         if (wait) {
             SDL_WaitForGPUFences(m_device, true, &slot.fence, 1);
         } else if (!SDL_QueryGPUFence(m_device, slot.fence)) {
-            continue;
+            break;
         }
+        if (!bgra) bgra = colorTargetFormat() == SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM;
         void* data = SDL_MapGPUTransferBuffer(m_device, slot.buffer, false);
         if (data != nullptr) {
             auto frame = std::make_unique<CaptureFrame>();
             frame->tag = slot.tag;
             frame->width = static_cast<int>(slot.width);
             frame->height = static_cast<int>(slot.height);
-            frame->bgra = bgra;
+            frame->bgra = *bgra;
             auto const* src = static_cast<std::uint8_t const*>(data);
             frame->data.assign(src, src + slot.bytes);
             SDL_UnmapGPUTransferBuffer(m_device, slot.buffer);
-            done.push_back(std::move(frame));
+            out->push_back(std::move(frame));
         }
         SDL_ReleaseGPUFence(m_device, slot.fence);
         slot.fence = nullptr;
     }
-    std::ranges::sort(done, {}, [](CaptureFramePtr const& frame) { return frame->tag; });
-    for (CaptureFramePtr& frame : done) out->push_back(std::move(frame));
 }
 
 }  // namespace unbound::render3d

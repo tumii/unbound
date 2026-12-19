@@ -533,8 +533,7 @@ class Renderer3d final : public Renderer {
     void drawFrame(FrameScene const& s, HudState const& hud, ColorPalette const& palette) override {
         {
             std::vector<unbound::CaptureFramePtr> ready;
-            m_gpu->collectCaptureFrames(m_capture_finish, &ready);
-            m_capture_finish = false;
+            m_gpu->collectCaptureFrames(false, &ready);
             for (unbound::CaptureFramePtr& frame : ready)
                 m_capture_ready.push_back(std::move(frame));
         }
@@ -2271,6 +2270,13 @@ class Renderer3d final : public Renderer {
             },
             want_screenshot ? std::nullopt : capture_tag);
         if (capture_tag && !captured) ++m_capture_skipped;
+        if (m_capture_finish) {
+            std::vector<unbound::CaptureFramePtr> ready;
+            m_gpu->collectCaptureFrames(true, &ready);
+            m_capture_finish = false;
+            for (unbound::CaptureFramePtr& frame : ready)
+                m_capture_ready.push_back(std::move(frame));
+        }
         if (!screenshot_buf.empty()) {
             m_screenshot_result = std::make_unique<unbound::ScreenshotPixels>(
                 unbound::ScreenshotPixels{std::move(screenshot_buf), m_width, m_height});

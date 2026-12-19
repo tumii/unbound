@@ -391,6 +391,8 @@ class Renderer2d final : public Renderer {
                     frame->height = rgba->h;
                     frame->bgra = false;
                     auto const* src = static_cast<std::uint8_t const*>(rgba->pixels);
+                    frame->data.reserve(static_cast<std::size_t>(rgba->w) *
+                                        static_cast<std::size_t>(rgba->h) * 4);
                     for (int y = 0; y < rgba->h; ++y) {
                         auto const* row = src + static_cast<std::ptrdiff_t>(y) * rgba->pitch;
                         frame->data.insert(frame->data.end(), row, row + rgba->w * 4);

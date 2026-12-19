@@ -118,12 +118,15 @@ class GpuContext {
                      SceneUpload const& scene_upload = {},
                      std::optional<std::uint64_t> capture_tag = std::nullopt);
 
-    /// \brief Delivers every capture-ring frame whose GPU work has finished: each busy slot's
-    ///   fence is polled without blocking (SDL_QueryGPUFence), or, with `wait`, waited on, so
-    ///   every busy slot finishes. Each finished slot's bytes are copied into a new CaptureFrame
+    /// \brief Delivers capture-ring frames whose GPU work has finished, in increasing tag order:
+    ///   busy slots are visited in tag order and each fence is polled without blocking
+    ///   (SDL_QueryGPUFence), stopping at the first unsignalled one so a later tag is never
+    ///   delivered before an earlier one; with `wait`, each is waited on instead, so every busy
+    ///   slot finishes. Each finished slot's bytes are copied into a new CaptureFrame
     ///   (its tag and size, unswizzled, `bgra` when colorTargetFormat() is
     ///   SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM), its fence is released and the slot freed. The new
-    ///   frames are appended to `out` in increasing tag order. A slot whose buffer cannot be
+    ///   frames are appended to `out` in increasing tag order; colorTargetFormat() is read only
+    ///   when a slot has finished. A slot whose buffer cannot be
     ///   mapped is freed without a frame.
     /// \pre `out` is non-null.
     void collectCaptureFrames(bool wait, std::vector<CaptureFramePtr>* out);

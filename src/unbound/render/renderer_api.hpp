@@ -658,12 +658,13 @@ class Renderer {
         m_capture_ready.clear();
         return frames;
     }
-    /// \brief The next drawFrame first waits for every tagged frame still in flight, so after it
-    ///   takeCaptureFrames returns all of them.
+    /// \brief The next drawFrame waits for every tagged frame still in flight, including the one
+    ///   it draws itself, so after it takeCaptureFrames returns all of them. 2D has nothing in
+    ///   flight (it delivers during drawFrame), so there it is a no-op.
     void finishCaptureFrames() { m_capture_finish = true; }
-    /// \brief Tagged frames that were drawn but not read back (no free download slot, a
-    ///   screenshot in the same frame, or a frame the backend skipped or could not read back),
-    ///   since construction.
+    /// \brief Tagged frames that were drawn but not read back (3D: no free download slot or a
+    ///   screenshot in the same frame; either backend: a frame the backend skipped or could not
+    ///   read back), since construction.
     [[nodiscard]] std::uint64_t captureFramesSkipped() const { return m_capture_skipped; }
 
     /// \brief True only for a backend that has the 3D mouselook cameras. The shell gates the

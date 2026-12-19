@@ -127,8 +127,6 @@ cc_test(
     ],
 )
 
-# The sound "render" thread: SDL audio around one SoundMixer. Isolated from ":sound" so only the
-# app binary links SDL audio.
 cc_library(
     name = "sound_tap",
     srcs = ["sound_tap.cpp"],
@@ -146,6 +144,8 @@ cc_test(
     ],
 )
 
+# The sound "render" thread: SDL audio around one SoundMixer. Isolated from ":sound" so only the
+# app binary links SDL audio.
 cc_library(
     name = "sound_player",
     srcs = ["sound_player.cpp"],

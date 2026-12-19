@@ -6,19 +6,13 @@
 
 namespace unbound {
 
-void SoundTap::setEnabled(bool enabled) {
-    std::scoped_lock const lock(m_mutex);
-    m_enabled = enabled;
-}
+void SoundTap::setEnabled(bool enabled) { m_enabled.store(enabled); }
 
-bool SoundTap::enabled() const {
-    std::scoped_lock const lock(m_mutex);
-    return m_enabled;
-}
+bool SoundTap::enabled() const { return m_enabled.load(); }
 
 void SoundTap::push(std::int64_t render_ns, std::span<float const> samples) {
+    if (!m_enabled.load()) return;
     std::scoped_lock const lock(m_mutex);
-    if (!m_enabled) return;
     m_chunks.push_back(
         SoundTapChunk{render_ns, std::vector<float>(samples.begin(), samples.end())});
 }
