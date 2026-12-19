@@ -13,27 +13,23 @@
 
 #include "src/unbound/audio/sound_mixer.hpp"
 #include "src/unbound/audio/sound_queue.hpp"
+#include "src/unbound/audio/sound_tap.hpp"
 #include "src/unbound/audio/sound_types.hpp"
 #include "src/unbound/sync/snapshot_buffer.hpp"
 
 namespace unbound {
 
-namespace {
-
-constexpr int k_sample_rate = 44100;
-
-}  // namespace
-
 void runSoundThread(std::stop_token stop_token, SoundQueue* queue,
                     SnapshotBuffer<ListenerPose>* listener, SoundSceneQueue* scenes,
                     SnapshotBuffer<float>* master_volume,
-                    SnapshotBuffer<SoundKindVolumes>* kind_volumes, VoiceBanks const* banks) {
+                    SnapshotBuffer<SoundKindVolumes>* kind_volumes, VoiceBanks const* banks,
+                    SoundTap* tap) {
     if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
         SDL_Log("[sound] audio unavailable, playing silently: %s", SDL_GetError());
         return;
     }
     SDL_AudioSpec spec{};
-    spec.freq = k_sample_rate;
+    spec.freq = k_sound_sample_rate;
     spec.format = SDL_AUDIO_F32;
     spec.channels = 2;
     SDL_AudioStream* stream =
@@ -45,8 +41,8 @@ void runSoundThread(std::stop_token stop_token, SoundQueue* queue,
     }
     SDL_ResumeAudioStreamDevice(stream);
 
-    SoundMixer mixer(k_sample_rate, *banks);
-    constexpr int k_chunk_frames = k_sample_rate / 100;
+    SoundMixer mixer(k_sound_sample_rate, *banks);
+    constexpr int k_chunk_frames = k_sound_sample_rate / 100;
     constexpr int k_chunk_bytes = k_chunk_frames * 2 * static_cast<int>(sizeof(float));
     constexpr int k_target_buffered_chunks = 2;
     auto const now_ns = [] {
@@ -68,10 +64,12 @@ void runSoundThread(std::stop_token stop_token, SoundQueue* queue,
         for (int i = 0; i <= k_target_buffered_chunks &&
                         SDL_GetAudioStreamQueued(stream) < k_target_buffered_chunks * k_chunk_bytes;
              ++i) {
-            std::vector<float> chunk = mixer.renderChunk(now_ns(), k_chunk_frames);
+            std::int64_t const render_ns = now_ns();
+            std::vector<float> chunk = mixer.renderChunk(render_ns, k_chunk_frames);
             for (float& v : chunk) v = std::clamp(v * gain, -1.0F, 1.0F);
             SDL_PutAudioStreamData(stream, chunk.data(),
                                    static_cast<int>(chunk.size() * sizeof(float)));
+            if (tap != nullptr) tap->push(render_ns, chunk);
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }

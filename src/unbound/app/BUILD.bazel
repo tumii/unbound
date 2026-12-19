@@ -1277,6 +1277,7 @@ cc_binary(
         ":app_icon",
         "//src/unbound/animation:human_arm",
         "//src/unbound/audio:sound_player",
+        "//src/unbound/audio:sound_tap",
         "//src/unbound/audio:sound_queue",
         "//src/unbound/config",
         "//src/unbound/config:player_set",

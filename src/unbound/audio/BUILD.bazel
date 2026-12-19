@@ -130,6 +130,13 @@ cc_test(
 # The sound "render" thread: SDL audio around one SoundMixer. Isolated from ":sound" so only the
 # app binary links SDL audio.
 cc_library(
+    name = "sound_tap",
+    srcs = ["sound_tap.cpp"],
+    hdrs = ["sound_tap.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+cc_library(
     name = "sound_player",
     srcs = ["sound_player.cpp"],
     hdrs = ["sound_player.hpp"],
@@ -137,6 +144,7 @@ cc_library(
     deps = [
         ":sound",
         ":sound_queue",
+        ":sound_tap",
         ":sound_types",
         "//src/unbound/sync",
         "//third_party/sdl3",
