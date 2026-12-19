@@ -1264,11 +1264,35 @@ std::optional<DetailLevel> detailLevelFromToken(std::string const& token) {
     return std::nullopt;
 }
 
+/// \brief "true" | "false" as a bool; nullopt for any other token.
+std::optional<bool> parseSetupBool(std::string const& text) {
+    if (text == "true") return true;
+    if (text == "false") return false;
+    return std::nullopt;
+}
+
 /// \brief POST /setup/display: applies the display answers to the active set.
 SetupReply setupDisplay(std::string const& config_dir, std::string const& body) {
     std::optional<std::map<std::string, std::string>> const fields =
-        parseSetupBody(body, {"width", "height", "window_mode", "detail", "ui_scale_percent"});
-    if (!fields || fields->size() != 5) return badSetup();
+        parseSetupBody(body, {"width", "height", "window_mode", "detail", "ui_scale_percent",
+                              "vsync", "max_render_fps"});
+    if (!fields) return badSetup();
+    for (char const* const key : {"width", "height", "window_mode", "detail", "ui_scale_percent"}) {
+        if (!fields->contains(key)) return badSetup();
+    }
+    std::optional<bool> vsync;
+    if (fields->contains("vsync")) {
+        vsync = parseSetupBool(fields->at("vsync"));
+        if (!vsync) return badSetup();
+    }
+    std::optional<int> max_render_fps;
+    if (fields->contains("max_render_fps")) {
+        max_render_fps = parseSetupInt(fields->at("max_render_fps"));
+        if (!max_render_fps || *max_render_fps < k_min_render_fps ||
+            *max_render_fps > k_max_render_fps) {
+            return badSetup();
+        }
+    }
     std::optional<int> const width = parseSetupInt(fields->at("width"));
     std::optional<int> const height = parseSetupInt(fields->at("height"));
     std::optional<WindowMode> const mode = windowModeFromToken(fields->at("window_mode"));
@@ -1284,8 +1308,10 @@ SetupReply setupDisplay(std::string const& config_dir, std::string const& body) 
     }
     std::optional<std::string> const name = activePlayerSet(config_dir);
     if (!name) return noPlayerSelected();
-    GameConfig const updated = applyDisplaySetup(loadGameConfigNamedSet(config_dir, *name), *width,
-                                                 *height, *mode, *detail, *ui_scale_percent);
+    GameConfig updated = applyDisplaySetup(loadGameConfigNamedSet(config_dir, *name), *width,
+                                           *height, *mode, *detail, *ui_scale_percent);
+    if (vsync) updated.vsync = *vsync;
+    if (max_render_fps) updated.max_render_fps = *max_render_fps;
     return savedOrFailed(writeSetDomains(config_dir, *name, updated,
                                          {ConfigSection::k_graphics, ConfigSection::k_hud}));
 }

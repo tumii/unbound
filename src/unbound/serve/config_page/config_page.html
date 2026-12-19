@@ -139,12 +139,15 @@ button.action:disabled { background:#333; color:#778; cursor:not-allowed; }
 <option value="borderless" selected>borderless</option>
 <option value="fullscreen">fullscreen</option>
 </select></div>
-<div class="row"><label>resolution</label><select id="setup-resolution">
+<div class="row" id="setup-resolution-row"><label>resolution</label><select id="setup-resolution">
 <option value="1280x720" selected>1280x720</option>
 <option value="1600x900">1600x900</option>
 <option value="1920x1080">1920x1080</option>
 <option value="2560x1440">2560x1440</option>
-</select><span class="dim" id="setup-screen-size" style="margin-left:0.8em"></span></div>
+</select></div>
+<div class="row" id="setup-screen-size-row"><label>resolution</label><span class="dim" id="setup-screen-size"></span></div>
+<div class="row"><label>vsync</label><input type="checkbox" id="setup-vsync" checked onchange="setupVsyncChanged()"><span class="dim" style="margin-left:0.8em">frames paced at the display's refresh rate</span></div>
+<div class="row" id="setup-max-fps-row"><label>max fps</label><input type="number" id="setup-max-fps" min="30" max="1000" step="1" value="240"></div>
 <div class="row"><label>detail</label><select id="setup-detail">
 <option value="low">low</option>
 <option value="medium" selected>medium</option>
@@ -573,17 +576,33 @@ function makeCheckRow(parent, field, key, value) {
   input.type = 'checkbox';
   input.id = 'k_' + key;
   input.checked = value === 'true';
-  input.addEventListener('change', () => { values[key] = input.checked ? 'true' : 'false'; });
+  input.addEventListener('change', () => {
+    values[key] = input.checked ? 'true' : 'false';
+    if (key === 'vsync') applyModeRows();
+  });
   row.append(input);
   parent.append(row);
 }
 
+// Rows that only matter while another field holds a value: max_render_fps caps the frame rate
+// only with vsync off (with vsync on the display's refresh paces the frames), window_width and
+// window_height size only the windowed window (borderless and fullscreen take the display's own
+// resolution).
+const k_dependent_rows = {
+  max_render_fps: () => values.vsync !== 'true',
+  window_width: () => values.window_mode !== 'borderless' && values.window_mode !== 'fullscreen',
+  window_height: () => values.window_mode !== 'borderless' && values.window_mode !== 'fullscreen',
+};
+
 // Hides (class `off-mode`) every field row whose schema entry lists "modes" without the selected
-// game_mode; shows it again otherwise. The hidden row's value stays in `values`.
+// game_mode, and every k_dependent_rows row whose condition fails; shows it again otherwise. The
+// hidden row's value stays in `values`.
 function applyModeRows() {
   for (const row of document.querySelectorAll('.row[data-key]')) {
     const field = fieldsByKey[row.dataset.key];
-    const off = !!(field && field.modes && !field.modes.includes(values.game_mode));
+    const dependent = k_dependent_rows[row.dataset.key];
+    const off = !!(field && field.modes && !field.modes.includes(values.game_mode)) ||
+      (dependent !== undefined && !dependent());
     row.classList.toggle('off-mode', off);
   }
   refreshPlayButtons();
@@ -1506,7 +1525,7 @@ function makeSelectRow(parent, field, key, value) {
   }
   select.onchange = () => {
     values[key] = select.value;
-    if (key === 'game_mode') applyModeRows();
+    if (key === 'game_mode' || key === 'window_mode') applyModeRows();
   };
   row.append(select);
   parent.append(row);
@@ -3485,18 +3504,26 @@ async function setupPlayerNext() {
   if ((await setupPost('/setup/player', body)) === null) return;
   await loadPlayers();
   setupDisplayModeChanged();
+  setupVsyncChanged();
   showSetupStep('setup-step-display');
 }
 function setupScreenSize() {
   const ratio = window.devicePixelRatio || 1;
   return [Math.round(screen.width * ratio), Math.round(screen.height * ratio)];
 }
+// Windowed picks a resolution; borderless and fullscreen use the display's own, shown instead.
 function setupDisplayModeChanged() {
   const windowed = document.getElementById('setup-window-mode').value === 'windowed';
-  document.getElementById('setup-resolution').disabled = !windowed;
+  document.getElementById('setup-resolution-row').style.display = windowed ? '' : 'none';
+  document.getElementById('setup-screen-size-row').style.display = windowed ? 'none' : '';
   const size = setupScreenSize();
   document.getElementById('setup-screen-size').textContent =
-    windowed ? '' : 'screen: ' + size[0] + 'x' + size[1];
+    'screen: ' + size[0] + 'x' + size[1];
+}
+// The fps cap applies only with vsync off; with vsync on the display's refresh paces the frames.
+function setupVsyncChanged() {
+  document.getElementById('setup-max-fps-row').style.display =
+    document.getElementById('setup-vsync').checked ? 'none' : '';
 }
 async function setupDisplayNext() {
   const mode = document.getElementById('setup-window-mode').value;
@@ -3504,9 +3531,12 @@ async function setupDisplayNext() {
   if (mode === 'windowed') {
     size = document.getElementById('setup-resolution').value.split('x').map(Number);
   }
+  const vsync = document.getElementById('setup-vsync').checked;
   const body = 'width=' + size[0] + '\nheight=' + size[1] + '\nwindow_mode=' + mode +
     '\ndetail=' + document.getElementById('setup-detail').value +
-    '\nui_scale_percent=' + document.getElementById('setup-ui-scale').value + '\n';
+    '\nui_scale_percent=' + document.getElementById('setup-ui-scale').value +
+    '\nvsync=' + vsync + '\n' +
+    (vsync ? '' : 'max_render_fps=' + document.getElementById('setup-max-fps').value + '\n');
   if ((await setupPost('/setup/display', body)) === null) return;
   showSetupStep('setup-step-keys');
 }
