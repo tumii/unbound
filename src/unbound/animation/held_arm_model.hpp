@@ -154,7 +154,7 @@ struct HeldArmCase {
 ///   fraction; `k_limits` an arm outside
 ///   the joint-limit table and not greenlit; `k_limb` an arm overlapping the other arm, a leg or
 ///   its own shoulder ball; `k_arm_gun` the upper arm, elbow or forearm inside the held gun;
-///   `k_bust` the left arm deeper than `k_held_bust_overlap_mm` inside the female breasts
+///   `k_bust` an arm deeper than `k_held_bust_overlap_mm` inside the female breasts
 ///   (`heldArmBustDepthMm`).
 enum class HeldArmViolationKind : U8 { k_reach, k_limits, k_limb, k_arm_gun, k_bust };
 
@@ -252,7 +252,7 @@ struct HeldArmReport {
 ///       0, carrier)` (the trigger box included; each part as its oriented box of half extents
 ///       `pose.half_extents`, a cylinder's radial extents both taken as the larger of
 ///       its `x` and `y`); depth the largest radius minus distance. The hands are exempt.
-///     - `k_bust`, left arm only (every checked left arm, the laser included): `D =
+///     - `k_bust`, every checked arm (the laser included): `D =
 ///       heldArmBustDepthMm(suit, arm, S)`; an entry when `D > k_held_bust_overlap_mm`, depth `D`.
 ///   One violation per (case, arm, kind) that occurs. Both lists sorted by (carrier, weapon,
 ///   family, pitch, label, laser), the violations then by (arm `k_left` before `k_right`, kind in
