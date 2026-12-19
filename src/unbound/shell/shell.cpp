@@ -806,6 +806,12 @@ class Frame {
         context.weapon_keys = m_in.weapon_key_labels;
         context.key_labels = m_in.key_labels;
         context.chat_input_open = m_s.routing.chat_input_open;
+        std::optional<std::int64_t> track_ns;
+        if (m_session.replay_mode && m_session.camera_track && !m_s.camera_track.released &&
+            m_view.replay_playback.active) {
+            track_ns = displayedRecordingNs(m_view.replay_playback, sub_tick_frac);
+            context.track_scoreboard = trackScoreboardShown(*m_session.camera_track, *track_ns);
+        }
         context.modal_open = m_panels.settings_open || m_panels.loadout_screen_open || m_connecting;
         context.tutorial = m_session.tutorial_active ? &tutorial_view : nullptr;
         context.mouse_x = m_in.mouse_x;
@@ -822,12 +828,9 @@ class Frame {
                 m_s.camera_track.released = true;
             }
         }
-        if (m_session.replay_mode && m_session.camera_track && !m_s.camera_track.released &&
-            m_view.replay_playback.active) {
-            std::int64_t const track_ns =
-                displayedRecordingNs(m_view.replay_playback, sub_tick_frac);
+        if (track_ns && !m_s.camera_track.released) {
             std::optional<CameraTrackShot> const shot =
-                cameraTrackShot(*m_session.camera_track, track_ns, *m_view.others,
+                cameraTrackShot(*m_session.camera_track, *track_ns, *m_view.others,
                                 *m_view.projectiles, m_view.local.world_tick, sub_tick_frac,
                                 m_out.controls.fov_target_deg, m_in.map.map);
             if (shot) {
@@ -839,14 +842,14 @@ class Frame {
                 m_out.frame.scene.fov_target_deg = shot->fov_deg;
                 m_out.frame.scene.fov_transition_ms = 0.0;
             }
-            if (std::size_t const closes = trackSummaryCloses(*m_session.camera_track, track_ns);
+            if (std::size_t const closes = trackSummaryCloses(*m_session.camera_track, *track_ns);
                 closes > m_s.camera_track.closed_summary_keys) {
                 m_s.camera_track.closed_summary_keys = closes;
                 closeMatchSummary(m_s.match_summary);
                 m_panels.match_summary_focused = m_s.match_summary.focused;
             }
             std::optional<int> const track_percent =
-                trackSpeedPercent(*m_session.camera_track, track_ns);
+                trackSpeedPercent(*m_session.camera_track, *track_ns);
             if (track_percent && *track_percent == m_view.replay_playback.percent) {
                 m_s.camera_track.last_speed_sent.reset();
             } else if (track_percent && !m_view.replay_playback.paused &&
