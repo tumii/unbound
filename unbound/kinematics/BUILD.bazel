@@ -295,6 +295,16 @@ cc_library(
 )
 
 cc_library(
+    name = "jump_cooldown",
+    hdrs = ["jump_cooldown.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":tuning",
+        "//unbound/common:units",
+    ],
+)
+
+cc_library(
     name = "tuning",
     hdrs = ["tuning.hpp"],
     deps = ["//unbound/common:units"],

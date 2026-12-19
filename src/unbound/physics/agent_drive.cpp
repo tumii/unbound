@@ -14,6 +14,7 @@
 #include "unbound/kinematics/flag.hpp"
 #include "unbound/kinematics/jet_ground_effect.hpp"
 #include "unbound/kinematics/jet_hover.hpp"
+#include "unbound/kinematics/jump_cooldown.hpp"
 #include "unbound/kinematics/steer.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
@@ -156,8 +157,8 @@ std::vector<AgentAction> takeDashes(PlayerState const& prev, PlayerInputState co
 JumpTake takeJumps(PlayerState const& prev, PlayerInputState const& input, TickPoint now, bool held,
                    bool grounded, std::array<std::int8_t, 3> const& thrust,
                    AuthoredActions& authored) {
-    NanosecondI64 const decayed_jump_cooldown = std::max<NanosecondI64>(
-        0 * ns, prev.live.body.jump_cooldown_remaining - k_physics_tick_ns * ns);
+    NanosecondI64 const decayed_jump_cooldown =
+        decayedJumpCooldown(prev.live.body.jump_cooldown_remaining);
     bool jump_rising_edge =
         grounded && input.intents.jump_pressed && jumpGate(grounded, decayed_jump_cooldown);
     std::vector<AgentAction> jumps;
