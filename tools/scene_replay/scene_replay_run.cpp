@@ -34,6 +34,7 @@
 #include "tools/scene_viewer/scene_digest.hpp"
 #include "tools/scene_viewer/scene_runner.hpp"
 #include "tools/scene_viewer/scene_script.hpp"
+#include "unbound/common/angle.hpp"
 #include "unbound/common/color.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/game/bot_name.hpp"
@@ -301,6 +302,29 @@ SceneReplayResult runSceneReplay(SceneReplayArgs const& args, GameMap const& bas
     std::optional<WorldState> before;
     std::map<std::uint64_t, std::int64_t> printed_scores;
     for (std::int64_t tick = 0; tick <= last_tick; ++tick) {
+        for (ScenePlaceArg const& place : options.places) {
+            if (place.at_ms / k_scene_tick_ms != tick) continue;
+            PlayerState const* const found =
+                findAgent(host.state(), static_cast<std::uint64_t>(place.agent));
+            if (found == nullptr || found->live.vitals.armor <= 0) {
+                throw std::runtime_error("agent " + std::to_string(place.agent) + ": --place at " +
+                                         std::to_string(place.at_ms) + " ms found no body");
+            }
+            PlayerState body = *found;
+            Vec3Point<ExactLength> const point{exactLengthFromMm(place.x_mm),
+                                               exactLengthFromMm(place.y_mm),
+                                               exactLengthFromMm(place.z_mm)};
+            body.live.body.position = point;
+            body.live.body.prev_position = point;
+            body.live.body.velocity =
+                sceneStagedVelocity(place.yaw_deg, place.pitch_deg, place.kmh);
+            body.live.look.view_yaw = yawToQuantum(place.yaw_deg * std::numbers::pi / 180.0);
+            body.live.look.view_pitch = pitchToQuantum(place.pitch_deg * std::numbers::pi / 180.0);
+            if (!host.placeAgent(static_cast<std::uint64_t>(place.agent), body)) {
+                throw std::runtime_error("agent " + std::to_string(place.agent) + ": --place at " +
+                                         std::to_string(place.at_ms) + " ms was refused");
+            }
+        }
         WorldInput const input = sceneInputsForTick(script, host.state(), tick);
         for (std::size_t k = 0; k < input.agent_inputs.size() && k < host.state().agents.size();
              ++k) {

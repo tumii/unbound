@@ -67,6 +67,7 @@ cc_library(
         "//tools/scene_viewer:scene_digest",
         "//tools/scene_viewer:scene_runner",
         "//tools/scene_viewer:scene_script",
+        "//unbound/common:angle",
         "//unbound/common:color",
         "//unbound/common:units",
         "//unbound/game:bot_name",

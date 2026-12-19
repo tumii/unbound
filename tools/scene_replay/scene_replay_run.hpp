@@ -114,6 +114,15 @@ struct SceneReplayResult {
 ///     resolved against the host's state.
 ///   - Before stepping tick k, every `options.voices` entry with `at_ms / k_scene_tick_ms == k`,
 ///     in argv order: `routeVoiceCall(agent, call)`. A verdict other than k_said ends the run.
+///   - Before stepping tick k, before that tick's inputs and voice calls, every `options.places`
+///     entry with `at_ms / k_scene_tick_ms == k`, in argv order: agent i's body in the host's
+///     state with position and prev_position = (x_mm, y_mm, z_mm), velocity =
+///     sceneStagedVelocity(yaw_deg, pitch_deg, kmh) and view yaw/pitch = yaw_deg/pitch_deg
+///     (yawToQuantum/pitchToQuantum of the radians), everything else kept, through placeAgent.
+///     No body with armor above 0: `"agent <i>: --place at <ms> ms found no body"`; placeAgent
+///     refusing: `"agent <i>: --place at <ms> ms was refused"`. The scene's input for that agent
+///     follows the script as before (without a `look` at the same time the view returns to the
+///     spec's on the next input).
 ///
 ///   Route agents:
 ///   - Each one's `max_energy` is its `vitals.energy` in the host's state just before tick 0,
@@ -134,6 +143,8 @@ struct SceneReplayResult {
 ///     below appear in every run).
 ///
 ///   The file:
+///   - A place shows in the first recorded world after its tick at the placed position, moved by
+///     one tick of the sim. The agent keeps its stats life and its announced grab time.
 ///   - Its header is role server, fidelity high, `map_stem == script.map_name`, started
 ///     `k_scene_replay_unix_s`.
 ///   - Its records run from recording time 0 (the world after scene tick 0) to `lastSceneTick ×
