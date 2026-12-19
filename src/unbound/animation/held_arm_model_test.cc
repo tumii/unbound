@@ -447,6 +447,34 @@ PlayerState swinging(suit::SuitType suit, double pitch_deg, double p) {
     return state;
 }
 
+// heldArmPoseViolations has no k_bust: not on the pistol's magazine reload, the shotgun's break
+// or the melee swing, every suit, pitches -45, 0 and 45, progress k/20.
+TEST(HeldArmPoseViolationsTest, NeverReportsABustFinding) {
+    for (suit::SuitType const suit : k_suits) {
+        for (PlayerState (*make)(suit::SuitType, double, double) :
+             {pistolReloading, shotgunBreaking, swinging}) {
+            for (double const pitch : {-45.0, 0.0, 45.0}) {
+                for (int k = 0; k <= 20; ++k) {
+                    PlayerState const state = make(suit, pitch, k / 20.0);
+                    WeaponAim const aim = viewAim(state, pitch);
+                    BodyMotion const motion = bodyMotionTarget(state, aim);
+                    auto const slot = static_cast<InventorySlot>(state.live.slots.current);
+                    weapon::WeaponType const w =
+                        state.spawn.loadout.weapons[static_cast<std::size_t>(slot)];
+                    for (HeldArmPoseFinding const& f : heldArmPoseViolations(
+                             baked(suit), state, aim, motion,
+                             humanArmPoses(state, aim, k_now, motion),
+                             firingWeaponPose(state, aim, slot), w,
+                             carrierClass(suit, state.spawn.loadout.weapons, slot))) {
+                        EXPECT_NE(f.kind, HeldArmViolationKind::k_bust)
+                            << suit::name(suit) << " pitch " << pitch << " k " << k;
+                    }
+                }
+            }
+        }
+    }
+}
+
 // Report (measured): greenlit cases, reload and melee arms.
 TEST(HeldArmModelTest, TheReportIsMeasured) {
     for (suit::SuitType const suit : k_suits) {

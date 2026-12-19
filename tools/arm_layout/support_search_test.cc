@@ -90,6 +90,7 @@ TEST(SupportSearchTest, EverySuitsRowsAreWhatTheSearchPrints) {
     }
 }
 
+// steady_pitch.hpp: every non-empty interval contains [-30, 30].
 TEST(SupportSearchTest, EveryNonEmptyRowHoldsFromMinusThirtyToThirty) {
     for (SteadyPitchEntry const& row : k_steady_pitch_intervals) {
         if (row.interval.min_deg > row.interval.max_deg) continue;
@@ -97,6 +98,16 @@ TEST(SupportSearchTest, EveryNonEmptyRowHoldsFromMinusThirtyToThirty) {
             << suit::name(row.suit) << " " << weapon::name(row.weapon);
         EXPECT_GE(row.interval.max_deg, 30)
             << suit::name(row.suit) << " " << weapon::name(row.weapon);
+    }
+}
+
+// steady_pitch.hpp: the heavy holds its impaler S, imploder S and grenade launcher S one-handed.
+TEST(SupportSearchTest, TheHeavyHoldsItsThreeSmallGunsOneHanded) {
+    for (weapon::WeaponType const w :
+         {weapon::WeaponType::k_impaler_s, weapon::WeaponType::k_imploder_s,
+          weapon::WeaponType::k_grenade_launcher_s}) {
+        EXPECT_EQ(steadyPitchInterval(suit::SuitType::k_heavy, w), k_no_steady_pitch)
+            << weapon::name(w);
     }
 }
 
