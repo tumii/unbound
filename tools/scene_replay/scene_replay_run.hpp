@@ -196,7 +196,9 @@ struct SceneReplayResult {
 ///   role refused"` when stageAgentRole refuses; `"agent <i>: stats refused"` when
 ///   stageAgentStats refuses; `"agent <i>: voice '<path>' at <ms> ms was refused"` or `"... was
 ///   rate limited"` when routeVoiceCall's verdict for a scripted call is k_refused or
-///   k_rate_limited;
+///   k_rate_limited; `"agent <i>: --place at <ms> ms found no body"` when the agent has no body
+///   or armor <= 0 at the place tick; `"agent <i>: --place at <ms> ms was refused"` when
+///   placeAgent refuses the place;
 ///   whatever RecordingSession throws when the file cannot be created.
 [[nodiscard]] SceneReplayResult runSceneReplay(SceneReplayArgs const& args, GameMap const& base_map,
                                                GameConfig const& config,
