@@ -7,6 +7,7 @@
 #include <array>
 #include <cstddef>
 #include <cstring>
+#include <optional>
 
 #include "src/unbound/animation/thruster_clearance.hpp"
 #include "src/unbound/render/entity_effects.hpp"
