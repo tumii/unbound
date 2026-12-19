@@ -64,7 +64,7 @@ Dependent counts (`bazel query 'rdeps(//..., T)' | wc -l`, 2026-12-19): `//src/u
 | 5 | `PLAN-advent-19-scoreboards.md`: `--stats` with TAKEN and TOP; `tools/capture/advent/19/` (`scene_lib.sh`, `boards.sh`, tracks, README); ftdm on `ubd_drop` (18:16 lives of 50, 4:00 left) and rabbit on `ubd_rabbit_hole` (follow the carrier), board held open | normal | merged | 1, 3 merged (done) |
 | 5b | `PLAN-scene-replay-place.md`: `--place <i>=<x>,<y>,<z>,<yaw>,<pitch>,<kmh>@<ms>` re-places a living agent mid-run (keeps its life and grab-call zero) | low | merged | 5 merged (same scene_replay files) |
 | 6a | `PLAN-advent-19-capper.md`: `katabatic_ta` 7v7 cast with roles; capper pov grabs walking at 30 km/h, flying 150 and 250 km/h (+300/+600/+900); VR4 at 0 then `--place` grabs at 19/17/15 s (+2700/+1800/+1350); `scene19_expect_step` writes `<scene>.step` for piece 7's callouts; HUD set `cap` (ego + offense timer box). Scripts only | low | merged | 5, 5b merged (done) |
-| 6b | `PLAN-advent-19-roles.md`: `roles.sh` with r_offense (+80, Wisp's VREQ8 row), r_defense (+10 spot, +32, +50, +272, +100 return), r_onflag (+220, +100); `scene19_expect_event_step` writes `<scene>.<tag>.step`. Scripts only, probes 6b-1/6b-2 | low | ready | 6a merged (done) |
+| 6b | `PLAN-advent-19-roles.md`: `roles.sh` with r_offense (+80, Wisp's VREQ8 row), r_defense (+10 spot, +32, +50, +272, +100 return), r_onflag (+220, +100); `scene19_expect_event_step` writes `<scene>.<tag>.step`. Scripts only, probes 6b-1/6b-2 | low | merged | 6a merged (done) |
 | 7 | `PLAN-advent-19.md`: `19/lesson.json` from the storyboard below (widths measured), narrated, render | normal | planned | 4, 5, 6a, 6b |
 
 1, 3 and 4 have disjoint files and can run in parallel. 2 waits for 1 (both edit `tools/scene_replay/scene_replay_{args,run}.*`).
@@ -95,6 +95,7 @@ Dependent counts (`bazel query 'rdeps(//..., T)' | wc -l`, 2026-12-19): `//src/u
 - Board scenes: the scene's ego is agent 0 (`--spawn-xy`, `--suit`, `--ego-team`, `--name`); agent index = agent id in track keys.
 - The scoreboard draw is not gated by the capture's clean-picture rule (`render/renderer3d_impl.cpp:790`), so any capture HUD set shows it.
 - Capper footage (piece 6a): the VR4 call card's audio comes from its own call-only scene (`c_vr4_call`, voice at 500 ms), not from `c_vr4_x3`. Its still `c_vr4_call_1000` falls on the faint half of the timer blink; pick a bright frame if the card shows one. The carried flag clips the capper's first-person view just after each grab (issue 26-12-17-03): cut or crop right after the grab. The timer row keeps counting after a grab, so place the "+Z (X × Y)" overlay clear of it. The game's own "(228 km/h) Vex grabbed [CORE FLAG]" line is legible and usable on screen.
+- Role footage (piece 6b): the defense return is shown only in `r_onflag` (`r_defense` ends at 3150, before Warden walks through the dropped flag). In `r_defense` a tan tube crosses the frame from 333 to 2033 ms (issue 26-12-20-01), over the Clear kill and the grab. In `r_onflag` no tracer shows before the kill (issue 26-12-20-02), so let the kill feed carry that beat.
 
 ## Storyboard, first version (planner draft, 2026-12-19; piece 7 measures widths and may reword to fit)
 
