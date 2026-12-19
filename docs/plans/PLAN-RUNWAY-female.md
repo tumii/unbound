@@ -86,7 +86,7 @@ The chest bottom and abdomen top keep 88 % of the male widths (`k_female_chest_w
 
 Probes `female-merc-1` … `female-merc-7` (`probes/`, BASE `d51ba3426`; round 7 `d6855cb84`) carry every number in those plans.
 
-### FB-8 Support-arm pose that clears the breasts (in planning)
+### FB-8 Support-arm pose that clears the breasts (done)
 
 The left upper arm crosses the breasts (above). Developer's decisions (26-12-19):
 - One shared skeleton and one shared pose set for both genders. The male left arm may move; only a large change justifies two pose sets. "Large" means the male left elbow moving more than 5 cm from today's pose at any settled hold.
@@ -108,7 +108,7 @@ The left upper arm crosses the breasts (above). Developer's decisions (26-12-19)
 - The right (gripping) arm also enters the breasts, up to 38 / 44 mm on light and medium, worst airborne with a side arm. It is not addressed here; it is a follow-up.
 - Plans:
   - FB-8a `PLAN-female-bust-model.md` (merged) moves the breast form into `//unbound/modelling` so the held-arm model can read it;
-  - FB-8b `PLAN-support-arm-pose.md` (ready after FB-8a merges, pair normal):
+  - FB-8b `PLAN-support-arm-pose.md` (merged):
     - the support elbow hint (30° down, 20° forward) for steady and support holds, the laser keeping today's;
     - the held-arm model's left-arm breast check (`k_bust`, more than 10 mm);
     - `k_steady_pitch_intervals` re-searched, closing issues 26-12-17-10 and 26-11-28-02.
@@ -171,7 +171,7 @@ PLAYTEST.md is over its 150-step cap; these go in when the branch merges into `m
   - Correct: its falling pieces show the breasts and glutes.
 - Known and accepted for now:
   - DEEP's female hip tassets flare out like a short skirt (FB-6; the developer's final look);
-  - the left arm crosses the breasts when aiming (until FB-8b merges; then replace this line with: "the right (gun) arm may enter the breasts when airborne with a side arm");
+  - the right (gun) arm may enter the breasts when airborne with a side arm;
   - the rest exhaust flames pass through the glute edges.
 
 It supersedes no existing step.

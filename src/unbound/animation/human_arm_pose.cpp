@@ -162,6 +162,7 @@ HumanArmPoses solvedHoldArms(PlayerState const& state, SkeletonPose const& torso
                 poses.left.elbow + (ready_left.elbow - poses.left.elbow) * ready_elbow_share;
         }
     }
+    // ISSUE 26-12-19-02 Female right arm enters the breasts when airborne with a side arm
     if (targets.right_hold != HandHold::k_ready) {
         poses.right = solvedArmPose(state, ready_right, targets.right,
                                     targets.right_hint.value_or(chest.right - chest.up),
