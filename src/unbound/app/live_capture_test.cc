@@ -130,20 +130,23 @@ TEST(AlignLiveCaptureAudioTest, TheLengthFollowsTheVideoFrameCount) {
 TEST(AlignLiveCaptureAudioTest, ALateFirstChunkGetsLeadingSilence) {
     std::vector<float> const a = ramp(300);
     std::vector<float> const b = ramp(500);
-    std::vector<SoundTapChunk> const chunks{{k_t0 + 10'000'000, a},
-                                            {k_t0 + 999'000'000, b}};  // later render_ns unused
-    std::vector<float> const out = alignLiveCaptureAudio(chunks, k_t0, 60);
-    ASSERT_EQ(out.size(), stereoFramesFor(60) * 2);
+    std::vector<SoundTapChunk> const chunks{{k_t0 + 10'000'000, a}, {k_t0 + 999'000'000, b}};
+    std::size_t const b_start = 44056 * 2;
+    std::vector<float> const out = alignLiveCaptureAudio(chunks, k_t0, 120);
+    ASSERT_EQ(out.size(), stereoFramesFor(120) * 2);
     for (std::size_t i = 0; i < 441 * 2; ++i) {
         ASSERT_EQ(out[i], 0.0F) << i;
     }
     for (std::size_t i = 0; i < a.size(); ++i) {
         ASSERT_EQ(out[(441 * 2) + i], a[i]) << i;
     }
-    for (std::size_t i = 0; i < b.size(); ++i) {
-        ASSERT_EQ(out[(441 * 2) + a.size() + i], b[i]) << i;
+    for (std::size_t i = (441 * 2) + a.size(); i < b_start; ++i) {
+        ASSERT_EQ(out[i], 0.0F) << i;
     }
-    for (std::size_t i = (441 * 2) + a.size() + b.size(); i < out.size(); ++i) {
+    for (std::size_t i = 0; i < b.size(); ++i) {
+        ASSERT_EQ(out[b_start + i], b[i]) << i;
+    }
+    for (std::size_t i = b_start + b.size(); i < out.size(); ++i) {
         ASSERT_EQ(out[i], 0.0F) << i;
     }
 }

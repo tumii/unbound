@@ -67,15 +67,20 @@ class LiveCapturePacer {
     std::int64_t m_repeated = 0;
 };
 
+/// \brief A tap chunk whose stamp runs more than this many stereo frames (20 ms at 44 100 Hz)
+///   ahead of the audio placed before it starts at its stamp instead.
+inline constexpr std::int64_t k_live_capture_audio_resync_frames = 882;
+
 /// \brief The audio of a capture whose frame 0 is stamped `t0_ns`, stereo interleaved, exactly
 ///   video_frames * k_sound_sample_rate / 60 stereo frames (integer division of the product).
 ///   Pure.
-/// \detail The chunks' samples, concatenated in order, form one stream whose first sample plays
-///   at the first chunk's render_ns. With offset = that render_ns - t0_ns, a positive offset
-///   prepends round(offset * 44100 / 1e9) silent stereo frames, a negative one drops that many
-///   leading stereo frames. The result is then cut, or padded with silence, to the length above.
-///   No chunks gives silence of that length.
-/// \pre every chunk's samples.size() is even; video_frames >= 0.
+/// \detail A chunk's stamp position is s = llround((render_ns - t0_ns) * 44100 / 1e9) stereo
+///   frames. The first chunk starts at its s. Each later chunk starts where the previous one
+///   ended (p), unless its s > p + k_live_capture_audio_resync_frames: then it starts at its s
+///   and the frames in between are silent. A stamp at or behind p + the resync frames, earlier
+///   than p included, places the chunk at p. Frames before 0 are dropped; the result is cut, or
+///   padded with silence, to the length above. No chunks gives silence of that length.
+/// \pre every chunk's samples.size() is even; video_frames >= 0; chunks in push order.
 [[nodiscard]] std::vector<float> alignLiveCaptureAudio(std::span<SoundTapChunk const> chunks,
                                                        std::int64_t t0_ns,
                                                        std::int64_t video_frames);

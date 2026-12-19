@@ -123,10 +123,13 @@ std::vector<float> alignLiveCaptureAudio(std::span<SoundTapChunk const> chunks, 
     std::int64_t const stereo_frames = video_frames * k_sound_sample_rate / k_live_capture_fps;
     std::vector<float> out(static_cast<std::size_t>(stereo_frames) * 2, 0.0F);
     if (chunks.empty()) return out;
-    auto const offset_ns = static_cast<double>(chunks.front().render_ns - t0_ns);
-    std::int64_t const shift = std::llround(offset_ns * k_sound_sample_rate / k_ns_per_second);
-    std::int64_t target = shift;
+    std::int64_t target = 0;
+    bool first = true;
     for (SoundTapChunk const& chunk : chunks) {
+        auto const offset_ns = static_cast<double>(chunk.render_ns - t0_ns);
+        std::int64_t const stamp = std::llround(offset_ns * k_sound_sample_rate / k_ns_per_second);
+        if (first || stamp > target + k_live_capture_audio_resync_frames) target = stamp;
+        first = false;
         for (std::size_t i = 0; i + 1 < chunk.samples.size(); i += 2) {
             if (target >= stereo_frames) return out;
             if (target >= 0) {
