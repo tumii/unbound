@@ -939,11 +939,11 @@ cc_test(
 
 # The cave's baked integration fixture, matching testbed_map_test.cc: an
 # in-test builder of the cave's own geometry, checked against the actual
-# compiled maps/ubd_cave.map.ubd.
+# compiled maps/ubdev_cave_fixture.map.ubd.
 cc_test(
     name = "cave_map_test",
     srcs = ["cave_map_test.cc"],
-    data = ["//maps:ubd_cave"],
+    data = ["//maps:ubdev_cave_fixture"],
     deps = [
         ":map_data",
         ":terrain_refine",
@@ -1289,9 +1289,9 @@ cc_test(
     data = [
         "//maps:katabatic_t2",
         "//maps:raindance_ta",
-        "//maps:ubd_cave",
         "//maps:ubd_drop",
         "//maps:ubd_tutorial",
+        "//maps:ubdev_cave_fixture",
     ],
     deps = [
         ":map_compile_lib",
@@ -1654,6 +1654,8 @@ cc_test(
     data = [
         "//maps:ubd_cave",
         "//maps:ubd_cave_source_files",
+        "//maps:ubdev_cave_fixture",
+        "//maps:ubdev_cave_fixture_source_files",
         "//maps:ubdev_cave_stress",
         "//maps:ubdev_cave_stress_source_files",
         "//maps:ubd_skatepark",
