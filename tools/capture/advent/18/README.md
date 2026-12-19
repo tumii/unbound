@@ -50,11 +50,20 @@ Staging geometry (UI scale 1 at both window sizes, so script coordinates are log
 | 6 | s12.mp4 | 49940 | 86620 | loadout menu |
 | 7 | s3.mp4 | 13800 | 35660 | roles |
 
-These are script times; replace them with the captures' mark `video_ms` after a run.
+These equal the captures' mark `video_ms`.
 
 ## Captures
 
-Not yet run: the `capture.json` summaries of s12 and s3, the measured length of `generated/advent/final/18.mp4` and `expected_length_ms` go here.
+`capture.json` summaries (marks omitted; each mark's `video_ms` equals its script ms above):
+
+- s12: `{"fps": 60, "width": 1536, "height": 1080, "frames": 5228, "repeated": 0, "dropped": 0, "unread": 0, "video_ms": 87133, "audio": true}`
+- s3: `{"fps": 60, "width": 1536, "height": 1080, "frames": 2171, "repeated": 0, "dropped": 0, "unread": 0, "video_ms": 36183, "audio": true}`
+
+Stills for review, in `generated/advent/18/stills/`: `s12_refused_32960` (the refusal beside Ann's marker), `s12_spot_34940` (the POV's marker beside Ann's), `s12_views_39240` (left shoulder, capsule in view), `s12_respawn_83500` (the body back in "Test"), `s3_roles_21500` (role counts), `s3_voice_34500` (the role line in chat).
+
+The respawn after the suicide is in live play, so it releases at once: no capsule shows in the "Test" respawn.
+
+The length of `generated/advent/final/18.mp4` and `expected_length_ms` are recorded after the Kokoro render.
 
 ## Deviations
 
