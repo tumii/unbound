@@ -667,6 +667,17 @@ genrule(
     visibility = ["//visibility:public"],
 )
 
+# The checked-in ubd_cave outputs are what gen_cave.py writes, byte for byte, and its
+# layer-order and pock-depth guards pass.
+py_test(
+    name = "cave_gen_check_test",
+    srcs = ["ubd_cave_source/gen_cave.py"],
+    args = ["--check"],
+    data = glob(["ubd_cave_source/ubd_cave*"]),
+    legacy_create_init = False,
+    main = "ubd_cave_source/gen_cave.py",
+)
+
 # The checked-in stalactite outputs are what gen_stalactite.py writes, byte for byte, and its
 # layer-order, ramp-grade and crystal-host guards pass.
 py_test(
