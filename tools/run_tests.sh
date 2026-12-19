@@ -8,12 +8,31 @@
 # probes and load-dependent tests, tagged `manual` so `//...` skips them). Extra arguments go to
 # both bazel invocations. The exit status is the failing stage's: a failing stage stops the script
 # (set -e), so no later stage runs after it.
+#
+# Feature branches defer the smoke stage to the branch end (docs/ORCHESTRATION.md, "Feature
+# branches"): while a `.smoke-deferred` file sits in the repo root, the smoke stage is skipped with
+# a note, unless UNBOUND_SMOKE=1 is set (the branch-end run and CI set it). On `main` the file is
+# an error: it must be deleted on the branch before the branch merges.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+smoke=1
+if [ -e .smoke-deferred ]; then
+    if [ "$(git rev-parse --abbrev-ref HEAD 2>/dev/null)" = main ]; then
+        echo "run_tests.sh: .smoke-deferred is on main; delete it (it belongs to a feature branch only)" >&2
+        exit 1
+    fi
+    if [ "${UNBOUND_SMOKE:-}" != 1 ]; then
+        smoke=0
+    fi
+fi
 if command -v glslc >/dev/null 2>&1; then
     tools/shaders/recompile.sh --check
 else
     echo "run_tests.sh: glslc not found on PATH, skipping the SPIR-V staleness check" >&2
 fi
 bazel test //... "$@"
-bazel test //:smoke "$@"
+if [ "$smoke" = 1 ]; then
+    bazel test //:smoke "$@"
+else
+    echo "run_tests.sh: smoke stage deferred to the branch end (.smoke-deferred); run a smoke test you touched by its label, or set UNBOUND_SMOKE=1" >&2
+fi

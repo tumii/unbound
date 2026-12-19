@@ -1,0 +1,207 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
+# Release packages on GitHub-hosted runners, uploaded to a draft GitHub release:
+#   linux:   tools/package-linux.sh: unbound-linux-x64.tar.gz, unbound-server-linux-x64.tar.gz and
+#            the classic map packs unbound-classic-{t1,t2,ta}.zip, built in the dev image and
+#            checked in the stock image (glibc floor, no unresolved library, SDL backends)
+#   windows: tools/windows/build.ps1 -Package: unbound-windows-x64.zip, clang-cl from the pinned
+#            LLVM 21 against the runner's Visual Studio
+#
+# The release stays a draft: drafts are visible only to the repository's collaborators, and this
+# repository is public, so publishing it is the developer's step on the releases page. The two
+# packaging jobs upload independently, so one failing leaves the other's files in the draft.
+#
+#   gh workflow run release.yml --ref main -f tag=playtest-2652A -f map_set=playtest
+#   git push origin release-2652A      # a pushed release-* tag: all maps; playtest-*: playtest maps
+name: release
+
+on:
+  push:
+    tags: ['release-*', 'playtest-*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (created when the draft is published); empty: build-<run number>"
+        type: string
+        default: ''
+      map_set:
+        description: "all: every map (//maps:default); playtest: --config=playtest (//maps:playtest)"
+        type: choice
+        options: [all, playtest]
+        default: all
+      windows:
+        description: "Also build the Windows zip"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  LLVM_VERSION: 21.1.8
+
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.names.outputs.tag }}
+      config: ${{ steps.names.outputs.config }}
+    steps:
+      - name: Name the release and pick the map set
+        id: names
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_MAP_SET: ${{ inputs.map_set }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+              tag="$GITHUB_REF_NAME"
+              case "$tag" in playtest-*) map_set=playtest ;; *) map_set=all ;; esac
+          else
+              tag="${INPUT_TAG:-build-$GITHUB_RUN_NUMBER}"
+              map_set="${INPUT_MAP_SET:-all}"
+          fi
+          case "$tag" in *[!A-Za-z0-9._-]*) echo "bad tag name: $tag" >&2; exit 1 ;; esac
+          config=""
+          if [ "$map_set" = playtest ]; then config=playtest; fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "config=$config" >> "$GITHUB_OUTPUT"
+
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.names.outputs.tag }}
+          CONFIG: ${{ steps.names.outputs.config }}
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              echo "release $TAG exists; its files are replaced"
+          else
+              gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --prerelease \
+                  --target "$GITHUB_SHA" --title "$TAG" \
+                  --notes "Built from $GITHUB_SHA (map set: ${CONFIG:-all}) by run $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID."
+          fi
+
+  linux:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    env:
+      UNBOUND_DOCKER_BUILD_ARGS: --build-arg INSTALL_CLAUDE_CODE=0
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Make room and place the Bazel cache
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
+              /opt/hostedtoolcache/CodeQL /usr/share/swift
+          cache=/mnt/unbound-bazel
+          if ! sudo mkdir -p "$cache" 2>/dev/null; then cache="$RUNNER_TEMP/unbound-bazel"; mkdir -p "$cache"; fi
+          sudo chown "$(id -u):$(id -g)" "$cache"
+          echo "UNBOUND_BAZEL_CACHE=$cache" >> "$GITHUB_ENV"
+          df -h / "$cache"
+
+      # Restores the newest cache the gate workflow saved; a release never saves one, so it does not
+      # push the gate's cache out of the repository's 10 GB.
+      - name: Restore the Bazel disk cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.UNBOUND_BAZEL_CACHE }}/disk_cache
+          key: bazel-disk-linux-${{ github.sha }}
+          restore-keys: bazel-disk-linux-
+
+      - name: Package
+        env:
+          CONFIG: ${{ needs.prepare.outputs.config }}
+        run: |
+          if [ -n "$CONFIG" ]; then
+              tools/package-linux.sh "--config=$CONFIG"
+          else
+              tools/package-linux.sh
+          fi
+
+      - name: Upload to the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber \
+              dist-out/unbound-linux-x64.tar.gz dist-out/unbound-server-linux-x64.tar.gz \
+              dist-out/unbound-classic-t1.zip dist-out/unbound-classic-t2.zip dist-out/unbound-classic-ta.zip
+
+  windows:
+    needs: prepare
+    if: github.event_name == 'push' || inputs.windows
+    runs-on: windows-2025
+    timeout-minutes: 300
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Long paths for git
+        run: git config --system core.longpaths true
+
+      - uses: actions/checkout@v5
+
+      # What tools/windows/setup.ps1 does on a player's machine, without winget: LLVM 21 (never 22,
+      # llvm/llvm-project#175831) in its own folder beside the runner's preinstalled LLVM, the
+      # BAZEL_LLVM/BAZEL_VC/BAZEL_SH variables, symlinks and a short output root in ~/.bazelrc.
+      - name: Toolchain
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ProgressPreference = 'SilentlyContinue'
+          $installer = Join-Path $env:RUNNER_TEMP "LLVM-$env:LLVM_VERSION-win64.exe"
+          Invoke-WebRequest -UseBasicParsing -OutFile $installer `
+              -Uri "https://github.com/llvm/llvm-project/releases/download/llvmorg-$env:LLVM_VERSION/LLVM-$env:LLVM_VERSION-win64.exe"
+          Start-Process -Wait -FilePath $installer -ArgumentList '/S', '/D=C:\LLVM21'
+          $version = & 'C:\LLVM21\bin\clang-cl.exe' --version | Select-Object -First 1
+          Write-Host $version
+          if ($version -notmatch 'version 21\.') { throw "expected clang-cl 21, got: $version" }
+
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsInstall = & $vswhere -products * -latest -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $gitInstall = (Get-ItemProperty -Path 'HKLM:\SOFTWARE\GitForWindows').InstallPath
+          Add-Content -Path $env:GITHUB_ENV -Value @(
+              "BAZEL_LLVM=C:\LLVM21",
+              "BAZEL_VC=$(Join-Path $vsInstall 'VC')",
+              "BAZEL_SH=$(Join-Path $gitInstall 'usr\bin\bash.exe')"
+          )
+
+          reg add "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock" /v AllowDevelopmentWithoutDevLicense /t REG_DWORD /d 1 /f
+          New-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem" -Name "LongPathsEnabled" -Value 1 -PropertyType DWORD -Force | Out-Null
+          Set-Content -Path (Join-Path $env:USERPROFILE ".bazelrc") -Encoding ascii -Value @(
+              "startup --output_user_root=C:/b",
+              "startup --windows_enable_symlinks"
+          )
+
+      # Windows PowerShell, as on a player's machine.
+      - name: Package
+        shell: powershell
+        env:
+          CONFIG: ${{ needs.prepare.outputs.config }}
+        run: |
+          if ($env:CONFIG) {
+              & .\tools\windows\build.ps1 -Package -Config $env:CONFIG
+          } else {
+              & .\tools\windows\build.ps1 -Package
+          }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload the build log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-build-log
+          path: windows-build-log.txt
+          retention-days: 14
+          if-no-files-found: ignore
+
+      - name: Upload to the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          gh release upload $env:TAG --repo $env:GITHUB_REPOSITORY --clobber dist-out\unbound-windows-x64.zip
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

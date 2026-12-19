@@ -21,6 +21,14 @@
 # on both sides. Bazel's output base and disk cache live in the docker volume
 # `unbound-bazel-cache`; `docker volume rm unbound-bazel-cache` starts from scratch. Extra
 # `docker run` arguments go in UNBOUND_DOCKER_ARGS.
+#
+# Environment:
+#   UNBOUND_BAZEL_CACHE        a docker volume name or an absolute host directory mounted as the
+#                              container's ~/.cache/bazel (default: the volume above); CI mounts a
+#                              host directory so it can save the disk cache between runs
+#   UNBOUND_DOCKER_BUILD_ARGS  extra `docker build` arguments, e.g. `--build-arg
+#                              INSTALL_CLAUDE_CODE=0` (CI); they are part of the image tag, so an
+#                              image built with them never stands in for one built without
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 dockerfile="$root/tools/docker/Dockerfile"
@@ -48,15 +56,22 @@ if [ "$uid" = 0 ]; then
     uid=1000
     gid=1000
 fi
-tag="$(sha256sum "$dockerfile" | cut -c1-12)-$uid-$gid"
+# shellcheck disable=SC2206 # word splitting of the user's extra build arguments is intended
+extra_build_args=(${UNBOUND_DOCKER_BUILD_ARGS:-})
+build_args=(--build-arg "UID=$uid" --build-arg "GID=$gid" "${extra_build_args[@]}")
+if [ "${#extra_build_args[@]}" -eq 0 ]; then
+    tag="$(sha256sum "$dockerfile" | cut -c1-12)-$uid-$gid"
+else
+    tag="$( (cat "$dockerfile"; printf '%s\n' "${extra_build_args[@]}") | sha256sum | cut -c1-12)-$uid-$gid"
+fi
 image="unbound-dev:$tag"
 
 if [ "$rebuild" = 1 ] || ! docker image inspect "$image" >/dev/null 2>&1; then
-    docker build --build-arg "UID=$uid" --build-arg "GID=$gid" -t "$image" -f "$dockerfile" \
-        "$root/tools/docker"
+    docker build "${build_args[@]}" -t "$image" -f "$dockerfile" "$root/tools/docker"
 fi
 
-args=(--rm --init -v "$root:$root" -w "$root" -v unbound-bazel-cache:/home/dev/.cache/bazel)
+cache="${UNBOUND_BAZEL_CACHE:-unbound-bazel-cache}"
+args=(--rm --init -v "$root:$root" -w "$root" -v "$cache:/home/dev/.cache/bazel")
 if [ -t 0 ] && [ -t 1 ]; then
     args+=(-it)
 fi

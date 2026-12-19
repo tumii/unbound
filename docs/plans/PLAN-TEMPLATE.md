@@ -1,6 +1,7 @@
 # PLAN-<slug>: <title>
 
 Status: draft | ready | in-progress | done
+Branch: feature/<slug> (only for a plan of a series that runs on a feature branch; see its runway and docs/ORCHESTRATION.md "Feature branches". Without this line the plan runs on `main`)
 Pair: normal | low | high | art-ultra (optional, default normal; `low` runs coder_low and reviewer_low for a small, fully specified plan, `high` runs coder_high and reviewer_high, `art-ultra` runs art-coder-ultra and art-critic-ultra with the normal reviewer for a plan judged mainly by how it looks, see docs/ORCHESTRATION.md)
 Backlog source: docs/backlog/<file>.md
 Concept sources: guidance/<file>.csv rows "<quoted row>", ... (and any guidance/deviation-*.md touching them)
