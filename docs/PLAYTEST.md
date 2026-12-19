@@ -3096,6 +3096,13 @@ Build first: `bazel build //...`.
   - Wrong: tracer halos twinkle or crawl from frame to frame, or a halo jumps in steps as its source moves.
   - Over-corrected: halos so soft that a tracer at 30 m shows no glow.
 
+## ADV Advent video tools
+
+- P-ADV-01 Narrated lesson: copy `tools/capture/advent/10/lesson.json` to `generated/advent/narration_check/lesson.json`, add `"narration": true`, and run `python3 tools/capture/advent/lesson.py 10 --lesson generated/advent/narration_check/lesson.json --work generated/advent/narration_check/work --out generated/advent/narration_check/10.mp4` (video 10's captures in `generated/advent/10/` must exist, as for its own render).
+  - Correct: the title card says "today we learn about weapons" in the interview voice and stays until the sentence ends; each point's first segment names its point, then its new lines; the game sound dips while the voice speaks and comes back; the summary is read row by row; no sentence is cut off at a card's end; the ad card is silent.
+  - Wrong: a voice running into the next card, a card read twice, the game sound not ducked.
+  - Over-corrected: cards held long after the voice ends (more than about half a second of silence before the fade).
+
 ## WIN Windows and packaging
 - P-WIN-01 Windows portable build (`WINDOWS.md`): sound steps P-AUD-20, P-AUD-23, P-AUD-10 give the same result with no extra latency.
 - P-WIN-02 Windows 1920x1080, busy fight: note FPS with `glow_percent` 0 vs 100 (report both). Host with 16 bots, all heavy if the loadout allows (~50k-vertex scale-mail suits): report the frame rate against `suit_model = body` and the start-up time to the first 3D frame (clearance tables ~36 ms); judge for ISSUE 26-12-11-61.
