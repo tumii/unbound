@@ -321,7 +321,8 @@ Settled settledAt(suit::SuitType suit, InventorySlot slot, double pitch_deg) {
     return s;
 }
 
-// The left arm solved toward the settled left target with the default hint.
+// The left arm solved toward the settled left target with the support hint (the usual hint of a
+// steady, support or eased left hold).
 HumanArmPose defaultSolve(Settled const& s) {
     return detail::solvedArmPose(s.state, s.rig.ready, s.targets.left,
                                  detail::supportElbowHint(s.rig.chest), s.targets.left_hold,
