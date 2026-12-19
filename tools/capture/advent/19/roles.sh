@@ -84,11 +84,11 @@ if [[ "${ROLES_CHECKS_ONLY:-}" == 1 ]]; then
     exit 0
 fi
 
-scene19_capture r_offense r_offense r_pov9 1300 2600 cap
+scene19_capture r_offense r_offense r_pov9 1300 3100 cap
 # ISSUE 26-12-20-01 A tan translucent tube crosses the advent 19 defense scene
 scene19_capture r_defense r_defense r_pov2 0 3150 cap
 # ISSUE 26-12-20-02 No visible fire before the kill in the advent 19 on-flag scene
-scene19_capture r_onflag r_onflag r_pov0 1300 3700 cap
+scene19_capture r_onflag r_onflag r_pov0 1300 4200 cap
 scene19_still r_offense 1000
 scene19_still r_defense 300
 scene19_still r_defense 2250
