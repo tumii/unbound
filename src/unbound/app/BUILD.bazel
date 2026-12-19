@@ -1222,6 +1222,7 @@ cc_binary(
     ],
     visibility = ["//visibility:public"],
     deps = [
+        ":live_capture",
         ":ui_script",
         ":ui_script_input",
         "//unbound/common:file_kinds",
