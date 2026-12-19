@@ -30,6 +30,7 @@ test_suite(
         "//src/unbound/animation:joint_limit_build_test",
         "//src/unbound/animation:joint_limits_rigor_test",
         "//src/unbound/animation:weapon_clearance_test",
+        "//src/unbound/app:live_capture_smoke_test",
         "//src/unbound/net:udp_admission_smoke_test",
         "//src/unbound/physics:collision_performance_test",
         "//src/unbound/render:cutaway_smoke_test",

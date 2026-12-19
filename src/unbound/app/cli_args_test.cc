@@ -508,4 +508,36 @@ TEST(CliArgsTest, ALaterUiScriptWins) {
               std::optional<std::string>{"b.uis"});
 }
 
+TEST(CliArgsTest, UiCaptureTakesTheFollowingEntry) {
+    EXPECT_EQ(parse({"--ui-capture", "out/demo"}).ui_capture_dir,
+              std::optional<std::string>{"out/demo"});
+}
+
+TEST(CliArgsTest, ATrailingUiCaptureStoresAnEmptyDir) {
+    EXPECT_EQ(parse({"--ui-capture"}).ui_capture_dir, std::optional<std::string>{""});
+}
+
+TEST(CliArgsTest, AnAbsentUiCaptureIsNullopt) {
+    EXPECT_FALSE(parse({}).ui_capture_dir.has_value());
+    EXPECT_FALSE(parse({"--ui-script", "demo.uis"}).ui_capture_dir.has_value());
+}
+
+TEST(CliArgsTest, UiCaptureSetsNoOtherField) {
+    unbound::app::NetConfig const alone = parse({"--ui-capture", "out"});
+    unbound::app::NetConfig const none = parse({});
+    EXPECT_EQ(alone.mode, none.mode);
+    EXPECT_FALSE(alone.explicit_mode);
+    EXPECT_EQ(alone.ui_script_path, none.ui_script_path);
+    unbound::app::NetConfig const both =
+        parse({"--ui-script", "demo.uis", "--ui-capture", "out", "--port", "9000"});
+    EXPECT_EQ(both.ui_script_path, std::optional<std::string>{"demo.uis"});
+    EXPECT_EQ(both.ui_capture_dir, std::optional<std::string>{"out"});
+    EXPECT_EQ(both.port, 9000);
+}
+
+TEST(CliArgsTest, ALaterUiCaptureWins) {
+    EXPECT_EQ(parse({"--ui-capture", "a", "--ui-capture", "b"}).ui_capture_dir,
+              std::optional<std::string>{"b"});
+}
+
 }  // namespace

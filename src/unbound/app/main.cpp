@@ -46,6 +46,7 @@
 #include "src/unbound/app/frame_pump.hpp"
 #include "src/unbound/app/knowledge_worker.hpp"
 #include "src/unbound/app/launch.hpp"
+#include "src/unbound/app/live_capture.hpp"
 #include "src/unbound/app/loadout_screen.hpp"
 #include "src/unbound/app/local_knowledge.hpp"
 #include "src/unbound/app/match_hud_view.hpp"
@@ -434,6 +435,22 @@ int main(int argc, char** argv) {
             return 2;
         }
         ui_script = std::move(loaded.script);
+    }
+    // --ui-capture records the --ui-script run; checked before any window, like --ui-script.
+    if (early_net.ui_capture_dir) {
+        if (early_net.ui_capture_dir->empty()) {
+            std::printf("--ui-capture needs a directory\n");
+            return 2;
+        }
+        if (!early_net.ui_script_path) {
+            std::printf("--ui-capture needs --ui-script FILE\n");
+            return 2;
+        }
+        if (std::optional<std::string> const dir_error =
+                unbound::app::liveCaptureDirError(*early_net.ui_capture_dir)) {
+            std::printf("%s\n", dir_error->c_str());
+            return 2;
+        }
     }
     // Portable folder support: "unbound.portable" beside the
     // executable marks an unzipped, no-installer run -- a launch that named no mode opens the
@@ -1408,7 +1425,17 @@ int main(int argc, char** argv) {
         });
     }
     std::optional<std::int64_t> ui_script_start_ns;
-    // 0 unless a capture failed to write a frame or its audio.
+    // The running --ui-capture: from the script's first frame through its finishing or quitting
+    // frame. Each captured frame's tag indexes its stamp (frame.epoch_now_ns).
+    std::optional<unbound::app::LiveCapture> live_capture;
+    std::vector<std::int64_t> live_capture_stamps;
+    // Unread frames so far: each renderer's captureFramesSkipped growth while it was the one
+    // drawing, so a renderer swap during the capture starts a new baseline instead of wrapping.
+    std::int64_t live_capture_unread = 0;
+    std::uint64_t live_capture_skipped_seen = 0;
+    unbound::Renderer const* live_capture_renderer = nullptr;
+    // 0 unless a replay capture failed to write a frame or its audio, or a live capture failed or
+    // ended before its script finished.
     int exit_code = 0;
     unbound::shell::KnowledgeFor const knowledge_for =
         [&](std::optional<std::uint64_t> knowledge_pov) {
@@ -1714,6 +1741,7 @@ int main(int argc, char** argv) {
         unbound::shell::FrameInputs& frame = frame_pump.inputs;
         bool const ui_script_frame =
             ui_script_injector.has_value() && ui_script_injector->running();
+        bool live_capture_ending = false;
         if (ui_script_frame) {
             unbound::app::UiScriptWindow script_window{SDL_GetWindowID(window), 0, 0};
             SDL_GetWindowSize(window, &script_window.width, &script_window.height);
@@ -1726,6 +1754,12 @@ int main(int argc, char** argv) {
                 // The backend re-shows the OS cursor every frame unless ImGui may not change it.
                 ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
                 SDL_HideCursor();
+                if (net.ui_capture_dir) {
+                    live_capture.emplace(*net.ui_capture_dir);
+                    live_capture_renderer = renderer.get();
+                    live_capture_skipped_seen = renderer->captureFramesSkipped();
+                    sound_tap.setEnabled(true);
+                }
             }
             unbound::app::UiScriptFrame const script_frame = ui_script_injector->inject(
                 now_ns, script_window, &frame_pump, pick_world, cursor_ray);
@@ -1735,6 +1769,9 @@ int main(int argc, char** argv) {
                 if (timed.edge.kind == unbound::app::UiScriptEdge::Kind::k_mark) {
                     std::printf("[ui-script] mark %lld %s\n",
                                 static_cast<long long>(timed.edge.at_ms), timed.edge.text.c_str());
+                    if (live_capture.has_value()) {
+                        live_capture->addMark({timed.edge.text, timed.edge.at_ms});
+                    }
                 }
             }
             // Marks log script time; finished and quit log real time since the script's start.
@@ -1747,6 +1784,8 @@ int main(int argc, char** argv) {
                 std::printf("[ui-script] quit %lld\n", elapsed_ms);
                 running = false;
             }
+            live_capture_ending =
+                live_capture.has_value() && (script_frame.finished || script_frame.quit);
         }
         frame.epoch_now_ns = capture_frame.has_value()
                                  ? capture_frame->epoch_now_ns
@@ -2494,8 +2533,46 @@ int main(int argc, char** argv) {
                                              ImVec2(cursor_x / ui.scale, cursor_y / ui.scale));
         }
         if (capture_mode) renderer->requestScreenshot();
+        // The tap stops before the capture's last draw, which waits for every frame in flight; a
+        // chunk the sound thread was still pushing almost always lands during that wait, before
+        // the queue is drained below. A chunk that misses it is lost and the tail is padded
+        // with silence.
+        if (live_capture.has_value()) {
+            renderer->requestCaptureFrame(live_capture_stamps.size());
+            live_capture_stamps.push_back(frame.epoch_now_ns);
+            if (live_capture_ending) {
+                renderer->finishCaptureFrames();
+                sound_tap.setEnabled(false);
+            }
+        }
         phase.emplace("main.draw");
         renderer->drawFrame(scene, hud_state, shell.palette);
+        if (live_capture.has_value()) {
+            std::vector<unbound::CaptureFramePtr> captured = renderer->takeCaptureFrames();
+            std::vector<std::int64_t> stamps;
+            stamps.reserve(captured.size());
+            for (unbound::CaptureFramePtr const& shot : captured) {
+                stamps.push_back(live_capture_stamps[shot->tag]);
+            }
+            live_capture->addFrames(std::move(captured), std::move(stamps));
+            std::uint64_t const skipped_now = renderer->captureFramesSkipped();
+            if (renderer.get() != live_capture_renderer ||
+                skipped_now < live_capture_skipped_seen) {
+                live_capture_renderer = renderer.get();
+                live_capture_unread += static_cast<std::int64_t>(skipped_now);
+            } else {
+                live_capture_unread +=
+                    static_cast<std::int64_t>(skipped_now - live_capture_skipped_seen);
+            }
+            live_capture_skipped_seen = skipped_now;
+            if (live_capture_ending) {
+                if (!live_capture->finish(live_capture_unread, sound_tap.drain(),
+                                          live_capture_stamps.front())) {
+                    exit_code = 1;
+                }
+                live_capture.reset();
+            }
+        }
 
         phase.emplace("main.screenshot");
         if (capture_run.has_value()) {
@@ -2553,6 +2630,14 @@ int main(int argc, char** argv) {
             std::printf("[profile] wrote %s/trace.json and %s/summary.json\n",
                         net.profile_out.c_str(), net.profile_out.c_str());
         }
+    }
+    // A run that ends before its script finished (window closed, a quit from the game, a failed
+    // renderer) leaves its live capture unfinished: no capture.mp4, a failure line and exit 1.
+    if (live_capture.has_value()) {
+        sound_tap.setEnabled(false);
+        std::printf("[ui-capture] failed: run ended before the script finished\n");
+        live_capture.reset();
+        exit_code = 1;
     }
     if (sound_thread.joinable()) {
         sound_thread.request_stop();

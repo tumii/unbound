@@ -984,6 +984,51 @@ cc_library(
     ],
 )
 
+# A --ui-script run recorded live: frames paced to 60 fps into an ffmpeg child, the sound tap's
+# audio aligned to them, the mux and capture.json.
+cc_library(
+    name = "live_capture",
+    srcs = ["live_capture.cpp"],
+    hdrs = ["live_capture.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":capture_audio",
+        "//src/unbound/audio:sound_player",
+        "//src/unbound/audio:sound_tap",
+        "//src/unbound/render:capture_frame",
+        "//third_party/sdl3",
+    ],
+)
+
+cc_test(
+    name = "live_capture_test",
+    srcs = ["live_capture_test.cc"],
+    deps = [
+        ":live_capture",
+        "//src/unbound/audio:sound_player",
+        "//src/unbound/audio:sound_tap",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Runs ffmpeg and ffprobe from PATH (skipped without them) and paces frames in real time.
+cc_test(
+    name = "live_capture_smoke_test",
+    srcs = ["live_capture_smoke_test.cc"],
+    tags = [
+        "manual",
+        "smoke",
+    ],
+    deps = [
+        ":live_capture",
+        "//src/unbound/audio:sound_tap",
+        "//src/unbound/render:capture_frame",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # One offline replay capture, driven by the frame loop: the lockstep feed, the frame PNGs and
 # audio.wav.
 cc_library(
@@ -1206,6 +1251,7 @@ cc_binary(
     ],
     visibility = ["//visibility:public"],
     deps = [
+        ":live_capture",
         ":ui_script",
         ":ui_script_input",
         "//unbound/common:file_kinds",
