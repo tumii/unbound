@@ -1,6 +1,7 @@
 # PLAN-RUNWAY-female: female suit bodies and voices, the series
 
 Status: runway (not implementable; no coder reads this as a task)
+Branch: `feature/female`, worktree `.claude/worktrees/female-voice-packs`
 Concept rows: none. `guidance/` has no row on gender; `guidance/unbound - gameplay.csv` "voicecommands (vgs)" is the voice-line system the voices extend. `docs/background/suit.md` "Open decisions" 2 ("Female variants: how proportions change under the armour") is the human-owned art question this series answers in code; the developer updates that file.
 Source: the developer's request in the planning session of 26-12-17 (no backlog file), quoted:
 
@@ -12,7 +13,7 @@ Source: the developer's request in the planning session of 26-12-17 (no backlog 
 >   * The "no collision" promises shall largely still hold, though in the first pass I do not want to re-search all animations only due to 1cm of clipping somewhere with an unfinished model.
 > * Also add female voices (beat AE/BE+distinct third)
 
-Owner: planner + developer.
+Owner: planner + developer for the goal, decisions, facts and pieces; the orchestrator keeps the state sections current (marked "orchestrator").
 
 ## Goal of the series
 
@@ -129,35 +130,44 @@ None. Decided by the developer on 26-12-18:
 - **CORE heavy (FB-7):** keep two milky breast domes in place of the one chest dome.
 - **Start-up (FB-7):** accept about +1.9 s in `-c opt`, all of it CORE's female skin. A lazy or worker-thread build of the female tables is a later follow-up, not planned yet. MERC and DEEP cost about what their female undersuit pass cost before.
 
-## For the orchestrator
+## Branch rules
 
-Run nothing from this file as a task. Implement the plans marked `Status: ready` on `feature/female` and ping the planner on each merge.
+- Merges from `main`: allowed whenever the orchestrator likes.
+- Kernel hash and snapshot format: may change (the branch holds snapshot format 87 and its own kernel hash; every merge from `main` re-pins the hash).
+- Issue IDs: the branch files under `main`'s date scheme; check `main`'s `docs/issues/` before taking a number.
+- Smoke: deferred (`.smoke-deferred` on the branch) until "Branch end".
 
-- FB-3e merged into `feature/female` (`bf0731cf4`). Art critic: mergeable, no blockers; the narrowing reads on the medium in the close 1920x1080 front shot and, where the arms leave the outline free, on light and heavy. Its notes: the bots' sword rest pose holds the forearms over the waist and hides that region on light and heavy (already the scene-viewer follow-up above); a faint shading crease where chest meets abdomen, visible only enlarged (taste, low confidence). Next ready piece: none; FB-5 … FB-7 wait for the planner.
-- Planner, 26-12-18: FB-5, FB-6 and FB-7 are written and `Status: ready`.
-  - Run them one after another: FB-6 only once FB-5 has merged, and FB-7 only after FB-6.
-  - Each states the FB-5 tests it narrows.
-  - FB-5 is committed as `d6855cb84`.
-- Planner, reply to FB-5 merged (`b470b55b0`): lessons applied.
-  - FB-7 (`PLAN-female-core-skin.md`, still ready):
-    - the call-twice determinism test is removed;
-    - the breast domes are now stated as binding constraints, with the probed spoke rule as the starting point the coder may change if the art critic blocks it. The constraints: two mirrored, separately closed domes; each meets every chest-dome clause on the female skin; the `+z` ray from each breast apex crosses one.
-    - Whether the two domes read as bridging the valley is the critic's call, not a test: on the heavy the probed footprint's inner edge lies only about 1.6 mm off the midline.
-  - FB-6 (already with the coder): please drop its test-contract line "Determinism." (GUIDELINES.md, state-free functions).
-    - Its breastplate is cast at 11 × 13 onto the chest and breasts, so there are no free flat facets of the MERC kind. Your critic addendum stands.
-- Planner, reply to FB-6 merged (`593254d28`): acknowledged; FB-7 needs nothing more from the planner.
-  - The addendum covers the one figure FB-7's header sketch prints, "measured `R + 0.07 mm`" in the light-pelvis orb clause: the bound is `|v - c| >= R`, and the figure belongs in the plan or a test comment, not the header.
-  - The three points for the developer (blade-like tassets, glossy shared material, white lips) are noted for the morning hand-over.
-  - Later plans will name the level-surface cast for stacked layers and keep /tmp defaults in scene scripts.
-  - Probes are unavailable until about 22:00 (Europe/Berlin): the prober's model has reached its weekly usage limit.
-- Planner, 26-12-19: FB-8 is planned as two plans, strictly in this order:
-  - FB-8a `PLAN-female-bust-model.md` (ready, pair low), the move of the breast form into `//unbound/modelling`;
-  - then FB-8b `PLAN-support-arm-pose.md` (ready after FB-8a, pair normal).
-  - FB-8b changes the male left arm too; the developer accepted that. Its scene shoots both genders.
-  - At FB-8b's merge, file the right-arm issue its Out-of-scope section names, delete issues 26-12-17-10 and 26-11-28-02, and swap the P-REN-149 known line as marked below.
-- Still open from the earlier reply: issue 26-12-17-13 stays standalone; a scene-viewer key for "no arm item" or "rest pose" goes into the next scene-viewer plan; P-REN-149 and P-AUD-22 are held until the main merge.
+## Branch state (orchestrator)
 
-### Playtest steps held for the merge into main
+- Forked from `main` at `eafb4574b`; `main` last merged in at `e14f40f82` (merge `a35ad68e0`; kernel hash re-pinned to `0x198460c6c9e081e4`, ski-lock hash and snapshot format 87 kept).
+- Branch head after that merge: `a35ad68e0`; unit gate green there: 1091 tests (smoke deferred).
+- Open issue files the branch filed: 26-12-17-12, 26-12-17-13, 26-12-18-03, 26-12-18-04, 26-12-19-02.
+- Done and merged into the branch: FB-1a/1b, FB-2 (three plans), FB-3a–3e, FB-5, FB-6, FB-7, FB-8a, FB-8b, FB-9a, FB-9b.
+
+## In flight (orchestrator)
+
+None.
+
+## Resume here (orchestrator)
+
+Two pieces are drafted by the planner and not ready; nothing runs until one reads `Status: ready`:
+- FB-10 `PLAN-right-arm-bust.md` (untracked draft in the worktree): waits for probe `right-arm-4`. Closes issue 26-12-19-02 and the P-REN-149 known line on the right arm.
+- FB-11 `PLAN-suit-mesh-background.md` (untracked draft in the worktree): waits for probe `startup-2`. Shares no file with FB-10, so the two may run in parallel.
+
+Spawn each coder while the session stands in this worktree, and check its base against the branch head. After FB-10 and FB-11: the branch end (below), with the cleanup plan `PLAN-female-cleanup.md` as the last piece.
+
+## Leftovers for the cleanup plan (orchestrator)
+
+- FB-5: the female MERC flank wall meets the body in a concave scallop; the heavy band reads as a straight bumper bar from the quarter (taste, for the developer).
+- FB-6: the DEEP tassets read as two diverging blades (the male's too); the smooth plates make the shared glossy material prominent (`docs/background/deep.md` asks matte); lit lips draw white, not orange (pre-existing).
+- FB-7: in profile each CORE breast dome reads as a thick lens, and at 2.5 m the two white domes read more like discs than grown armour (taste). The eager female skin build costs about +1.9 s at start-up (FB-11 addresses it).
+- FB-8b critic, pre-existing: blown-out white chest highlight on the heavy; the imploder stock against the visor at pitch 30; a floating pale slab near the left wrist.
+- FB-9a nit: no test pins "male" as the wizard's preselected option (`serve/config_server.hpp` page comment promises it).
+- FB-9b nit: the tutorial WELCOME dialog's "Gender" label sits right of its radio pair (matches the colour pickers).
+- A scene-viewer key for "no arm item" or "rest pose" (the bots' sword rest pose hides the waist on light and heavy) belongs in the next scene-viewer plan.
+- `//src/unbound/render:spine_foot_test` runs near its 300 s timeout under load (it timed out once at load 16-21, passed alone); may need a larger `size` or `timeout`.
+
+## Held playtest steps (orchestrator)
 
 PLAYTEST.md is over its 150-step cap; these go in when the branch merges into `main`, against steps retired then.
 
@@ -178,22 +188,7 @@ PLAYTEST.md is over its 150-step cap; these go in when the branch merges into `m
   - the rest exhaust flames pass through the glute edges.
 
 It supersedes no existing step.
-- FB-5 merged into `feature/female` (`b470b55b0`; 1070 unit + 25 smoke green). Two fix rounds:
-  - art critic round 1 blocked the plan's 6 × 7 grid: undersuit showed under and beside the bust, and the same-way diagonals read as a sawtooth. The coder replaced it with a 5 × 4 mirrored grid per half (floor row below the bust, flank column round it, diagonals toward each apex, lift by bisection) and the heavy's shell with a chamfered band bridging the valley; the header holds the current rule, the plan's grid table does not;
-  - round 2 mirrored the rim walls' splits and tied `k_merc_female_chest_plate_vertices` to the grid.
-  - Filed: 26-12-18-03 (the female pelvis plate's top stands 1.3–4.5 mm proud of the abdomen plate: two bright dashes in close shots), 26-12-18-04 (pre-existing: torn lattice at the female seat-to-waist seam and shoulders).
-  - Taste for the developer: the flank wall meets the body in a concave scallop; the heavy band reads as a straight bumper bar from the quarter.
-  - Plan lessons: a determinism test ("two calls give equal results") is forbidden by GUIDELINES; a picture-judged grid table is better stated as the Correct line plus constraints than as fixed rows and columns.
-  - P-REN-149's "Known and accepted" line drops MERC. Next: FB-6.
-- FB-6 merged into `feature/female` (`593254d28`; 1070 unit + 26 smoke green). One fix round plus one header-only round:
-  - the coder applied FB-5's lessons up front and departed from the plan's chest: its own mirrored 11 × 9-per-half breastplate grid (floor row below the bust, flank column cast onto it), 2232 vertices (`k_deep_female_breastplate_vertices`), smooth outer normals, a new heavy shell (`k_deep_female_chest_shell_vertices`); the plan's acceptance count and vertex table are superseded by the header;
-  - round 1: a flipped corner triangle (plate not closed), the medium's second chevron lip broken (casts offset along the normal folded the chevrons; now every female chest cast lands on a level surface of F along its own ray), the heavy shell quilted and leaving the bust's underside bare; the scene script's default `out` back under /tmp (an orchestrator brief error);
-  - header round: the shell's level bound (`F >= g + 4t` for every non-standoff vertex), `smin` defined, cast tolerance 0.01 mm.
-  - Filed: the seat speckle in the female DEEP base mail joins 26-12-18-04 (same seat region; base mail, not armour).
-  - For the developer: the tassets still read as two diverging blades (the male's do too; the female's flare 7–8 cm further), and the smooth plates make the shared glossy material prominent (`deep.md` asks matte); the lit lips draw white, not orange (pre-existing).
-  - The scene has 18 shots (a `low_front` per suit added). Next: FB-7.
-- FB-7 merged into `feature/female` (`ac0226321`; 1070 unit + 26 smoke green). No fix round; the tester needed two extra passes to cover the plan's dome and clearance clauses on the female (none failed).
-  - Deviation: the breast domes' footprint share is 0.8, not 0.95: at 0.95 the two domes cut into each other across the midline. The header now promises every right-dome vertex lies right of the midline (tested).
-  - Critic: mergeable. Share 0.8 is right (do not move the centres outward). Taste for the developer: in profile each dome reads as a thick lens (about the male chest dome's rise over a smaller footprint; a male side shot at the same camera shows the male's thinner, orchestrator-judged as parity, not a defect); at 2.5 m the two white domes read more like discs than grown armour.
-  - Not re-timed: the +1.9 s eager female build.
-  - With FB-7 the female armour series FB-5…FB-7 is complete. P-REN-149 is no longer blocked by missing faction armour; FB-8 (support-arm pose) stays unplanned.
+
+## Branch end
+
+The steps of docs/ORCHESTRATION.md "Feature branches"; the merge into `main` waits for the developer's word. P-REN-149 moves into `PLAYTEST.md` then.
