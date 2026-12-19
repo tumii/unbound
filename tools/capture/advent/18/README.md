@@ -67,7 +67,7 @@ The respawn after the suicide is in live play, so it releases at once: no capsul
 
 V-R clip onset in s3.mp4: 31243 ms (second R at voice + 1200 = 31020 ms).
 
-The Kokoro render wrote `generated/advent/final/18.mp4` at 114223 ms. `expected_length_ms` (assemble.py) applies only to videos listed in `series.json`, which 18 is not, so there is no expected length to compare against.
+The Kokoro render wrote `generated/advent/final/18.mp4` at 105753 ms. `expected_length_ms` (assemble.py) applies only to videos listed in `series.json`, which 18 is not, so there is no expected length to compare against.
 
 The output path does not follow `--sections`: run from a worktree, the render still writes to the main checkout's `generated/advent/final/18.mp4`.
 
