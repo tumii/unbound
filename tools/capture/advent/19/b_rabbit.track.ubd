@@ -1,0 +1,4 @@
+# b_rabbit.track.ubd: scene b_rabbit, a follow camera behind and above the MERC flag carrier, the Tab
+# scoreboard held open.
+follow @0 0 eye 0,-7000,3000 at 0,5000,0 fov 70
+scoreboard @0 on
