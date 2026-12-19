@@ -558,6 +558,16 @@ config_setting(
 )
 
 cc_test(
+    name = "capture_frame_test",
+    srcs = ["capture_frame_test.cc"],
+    deps = [
+        ":capture_frame",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "renderer_api_test",
     srcs = ["renderer_api_test.cc"],
     deps = [

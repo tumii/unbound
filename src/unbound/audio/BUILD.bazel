@@ -136,6 +136,16 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 
+cc_test(
+    name = "sound_tap_test",
+    srcs = ["sound_tap_test.cc"],
+    deps = [
+        ":sound_tap",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "sound_player",
     srcs = ["sound_player.cpp"],
