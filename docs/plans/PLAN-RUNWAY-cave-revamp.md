@@ -61,6 +61,13 @@ All taken with the developer on 2026-12-20.
   House pairs stand between the highway's outer lip and the outer tunnel, one house on each side of each wall, its back to the wall; the cellar passage runs under the wall and joins the pair (4 pairs, 8 houses).
 - D8 House: a dummy two-storey gable-roof house with a cellar until the developer's sketch arrives (announced for 2026-12-21); the sketch replaces the dummy in CR-6.
 - D9 Sun: `diameter_deg` = 8 × `k_default_sun_diameter_deg` (0.53°, `src/unbound/world/map_compile_lib.hpp`) = 4.24°, inside the manifest's [0, 10] range; colour blue.
+- D10 Planning from `main`'s checkout (developer, 2026-12-20, while away until 2026-12-21): the planner may write this series' plans from a session in `main`'s checkout, into this worktree's `docs/plans/`, reading the branch's code through `git show feature/cave-revamp:...` and basing its probes on the branch head.
+
+Planner decisions (2026-12-20, from the probes; a later plan changes them only through the planner):
+- P1 Layer stack (CR-2): deep floor, its coincident twin, floor (spawn layer 2), ceiling, top (overview layer 4). The highway trough is a `void` circle at the outer lip and a `solid` circle at the inner lip on `base_layer` 1, so both lips are exact circles flush with the floors. Plaza P = 10 m, outer floor 11.5 m, deep floor = floor - 3 m, bowl 8 m deep under the 48 m crater; the floor step lies in the middle of the trough (102.37 m).
+- P2 Hole cliffs (CR-2): one `solid` `layer_gap` polygon on `base_layer` 2 per hole: the hole's outer quarter arc (radius 28 m) and a far arc at 90 m from the hole centre.
+- P3 Spawn zones (CR-2): eight convex pieces between 108 m (chord midpoint) and 132 m, 10 degrees clear of each axis; annular sectors break the spawn-fill fan.
+- P4 Keep-outs for later pieces: CR-3's walls and CR-5's houses lie within 10 degrees of the axes at r >= 52 m; CR-4's orb lies within 40 m of the origin. CR-2's map test samples columns outside these, so the later pieces need not rewrite it (except its one trough check, which CR-3 replaces).
 
 ## Measured facts
 
@@ -75,6 +82,7 @@ Derived from the draft's numbers (no probe yet; CR-2 and CR-3 carry their own pr
   A hole's outer quarter arc reaches 140 m, 12 m inside today's open-cavern edge (152 m).
 - Outer tunnel (D2): one heavy fits with 0.4 m to spare (its capsule reaches 1.1 m from the tunnel axis when centred); two side by side do not (each would reach 1.506 m > 1.5 m).
   CR-3's probe confirms this through `runScripted`.
+- `probes/cave-revamp-1/` and `probes/cave-revamp-2/` (BASE `ba81b096e`; sanity: the fixture's layer 0 at the origin reads its authored 1333.0 mm): the five-layer cave bakes (13.96 MB); both lips hold at 10 angles (10000 mm inside the inner lip, 11500 mm past the outer lip, open slot between); every hole's cliff is solid from below the floor to the top at 28.1 m from its centre and open at 27.9 m; spawn surface 11500 mm; ceiling minus floor at least 31.7 m at r = 48 m, 23.6 m at 101.3 m, 17.2 m at 125 m, 11.9 m at 145 m, 9.9 m at 152 m (CR-3 and CR-5 size their walls, tunnels and houses against these); the ceiling's highest point is 41.7 m, the top lies at 48.7-50.5 m inside 158 m.
 - Dependents: `rdeps(//..., //maps:ubd_cave)` = 70 targets, 46 of them tests (most through `//maps:all`); 11 tests name it directly: `world:cave_map_test`, `world:jet_clearance_test`, `world:map_flag_modes_test`, `world:refined_layered_maps_test`, `world:region_test`, `physics:cave_sim_test`, `physics:refined_terrain_smoke_test`, `render:cutaway_test`, `render:terrain_shipped_faces_test`, `net:net_session_test`, `session:client_session_test`.
   `//src/unbound/testing:map_fixtures` has 242 dependents, so no piece edits it except the cleanup.
 
@@ -89,10 +97,9 @@ Derived from the draft's numbers (no probe yet; CR-2 and CR-3 carry their own pr
 
 - CR-0 `PLAN-cave-revamp-setup.md`: the orchestrator makes the branch and worktree and moves this runway and CR-1 onto it. No coder. State: done.
 - CR-1 `PLAN-cave-revamp-fixture.md` (merged), Pair low: freeze today's cave as the internal `ubdev_cave_fixture` and retarget the geometry-pinning tests. Depends on CR-0. State: merged.
-- CR-2 `PLAN-cave-revamp-shell.md`, Pair normal: the new generator for `ubd_cave` as a frozen layout record with `--check` (the `ubd_stalactite` pattern): layer 0 floor (plaza P, outer floor P + 1.5 m, trough band under the highway, bowl under the crater), layer 1 ceiling, layer 2 crater top with the 30 m rim and pockmarks, the central crater shaft, four coloured holes on the bisectors with the vertical outer wall bulging in under each, D4 spawn zones, D9 sun, and a map test that pins the layout as relations.
-  It rewrites the wording of P-REN-69, P-REN-139 (c), P-MAP-37, P-MAP-38 and the `ubd_cave` line of the step at PLAYTEST.md line 3020 for the new map (held steps).
-  It decides ISSUE 26-11-30-15 (the overview look) for the new map.
-  Depends on CR-1. State: planned. Needs a probe: the bake accepts the layout, and the refined floor stays at or below the pipe's ride surface across the trough band.
+- CR-2 `PLAN-cave-revamp-shell.md`, Pair normal: the new generator for `ubd_cave` (frozen `Layout`, `--check`, the `ubd_stalactite` pattern): five layers (deep floor, its twin, floor, ceiling, top), the plaza, bowl, outer floor and highway trough, the crater shaft, four coloured holes on the bisectors with a cliff region under each, eight convex spawn zones, the D9 sun, and a map test of the layout's relations.
+  It rewords P-MAP-38 and P-MAP-43's `ubd_cave` line (held). ISSUE 26-11-30-15 stays open; its link moves into the new generator.
+  Depends on CR-1. State: ready (probes `cave-revamp-1`, `cave-revamp-2`).
 - CR-3 `PLAN-cave-revamp-walls.md`, Pair normal: the four divider walls (boxes with square box cuts lined by closed arc rings for the two circular tunnels), the ring highway (concave bends, D6 section), the outer tunnels at the highest clear spot near the edge.
   Depends on CR-2. State: planned. Needs probes: a heavy passes the outer tunnel and two do not (`runScripted`); a body rides the highway through a wall tunnel without a snag; the wall tops stay under the ceiling.
 - CR-4 `PLAN-cave-revamp-orb.md`, Pair low: the floating orb (a sphere structure with a flat cap) over the bowl, the team-0 flag stand on it, `"modes": ["one_flag"]`, `configs/ftdm.server.cfg` `map_path = ubd_cave`.
@@ -117,8 +124,8 @@ Empty.
 
 ## Resume here (orchestrator)
 
-CR-0 and CR-1 are merged. Next: CR-2 (`PLAN-cave-revamp-shell.md`) once the planner commits it here with `Status: ready`; it needs a probe first.
-The planner writes CR-2 next, from a session started in `.claude/worktrees/cave-revamp`.
+CR-0 and CR-1 are merged. Next: CR-2 (`PLAN-cave-revamp-shell.md`, `Status: ready`, written by the planner into this worktree untracked; commit it with this runway and run it).
+The planner writes CR-3 next (D10: from `main`'s session is allowed).
 
 ## Leftovers for the cleanup plan (orchestrator)
 
