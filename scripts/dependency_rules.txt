@@ -1167,6 +1167,8 @@ tools/scene_replay -> game
 tools/scene_replay -> state
 # A route agent is driven by the route follower.
 tools/scene_replay -> route
+# --voice resolves a canonical voice-menu path to its call.
+tools/scene_replay -> ui
 
 # The map-sign stroke layout reads the segment font; the 3D backend draws its strokes.
 render:sign_mesh -> render:segment_font

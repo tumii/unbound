@@ -11,9 +11,11 @@
 #include <variant>
 #include <vector>
 
+#include "src/unbound/ui/voice_menu.hpp"
 #include "tools/scene_viewer/scene_script.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/player_role.hpp"
+#include "unbound/game/voice_line.hpp"
 
 // tools/scene_replay argv: the scene grammar of tools/scene_viewer plus the bridge's own options
 // and the refusals of everything a server replay of a catalogue map cannot carry.
@@ -34,6 +36,16 @@ struct SceneStatsArg {
     std::int64_t damage_dealt = 0;
     std::optional<std::int64_t> banked;  ///< the fourth field, when given
     friend bool operator==(SceneStatsArg const&, SceneStatsArg const&) = default;
+};
+
+/// \brief One `--voice <i>=<path>@<ms>`: agent `agent` says `call` (the leaf at `path`) on the
+///   scene tick at_ms / 10.
+struct SceneVoiceArg {
+    int agent = 0;
+    std::string path;  ///< canonical keys, root first, e.g. "VR4"
+    VoiceCall call;    ///< the leaf's call, resolved at parse time
+    std::int64_t at_ms = 0;
+    friend bool operator==(SceneVoiceArg const&, SceneVoiceArg const&) = default;
 };
 
 /// \brief The bridge's own options, beside the scene grammar.
@@ -59,6 +71,8 @@ struct SceneReplayOptions {
     std::map<int, SceneStatsArg> stats;
     /// `--merc-flag <i>`: the agent that starts with the MERC flag.
     std::optional<int> merc_flag_agent;
+    /// `--voice`, repeatable, in argv order.
+    std::vector<SceneVoiceArg> voices;
 };
 
 /// \brief rulesFor(options.mode), with withModePreset(*findModePreset(*options.preset)) applied
@@ -70,6 +84,16 @@ struct SceneReplayOptions {
 ///   Pure.
 [[nodiscard]] std::string modeLabel(SceneReplayOptions const& options);
 
+/// \brief The call agent `agent`'s menu says at `path`, or nullopt.
+/// \detail Availability: role = options.roles[agent] (k_flex without an entry) when
+///   modeHasRoles(options.mode), else nullopt; no vote, no ready. `path` must start with 'V';
+///   stepping each later character from the page so far (stepVoiceMenu) must give a
+///   VoiceMenuDescend for every character but the last and a VoiceMenuSay for the last, whose
+///   call is returned. Anything else (empty, "V" alone, a miss, an action leaf such as "VW", a
+///   leaf before the end such as "VBSX") is nullopt. Pure.
+[[nodiscard]] std::optional<VoiceCall> sceneVoiceCall(SceneReplayOptions const& options, int agent,
+                                                      std::string_view path);
+
 /// \brief A parsed scene_replay invocation.
 struct SceneReplayArgs {
     SceneReplayOptions options;
@@ -78,14 +102,15 @@ struct SceneReplayArgs {
 
 /// \brief Parses scene_replay's argv tail (program name stripped): `--mode <v>`, `--viewer <v>`,
 ///   `--team-score <t>=<n>`, `--clock-left <s>`, `--route-agent <i>=<file>`, `--role <i>=<word>`,
-///   `--speed <i>=<km/h>`, `--stats <i>=<k>:<d>:<dmg>[:<b>]` and `--merc-flag <i>` are taken out
+///   `--speed <i>=<km/h>`, `--stats <i>=<k>:<d>:<dmg>[:<b>]`, `--merc-flag <i>` and
+///   `--voice <i>=<path>@<ms>` are taken out
 ///   wherever they stand (a repeated one: the last wins; for `--team-score` the last per team;
-///   for `--role`, `--speed` and `--stats` the last per agent; every `--route-agent` is kept, in
-///   argv order), the rest goes to
+///   for `--role`, `--speed` and `--stats` the last per agent; every `--route-agent` and `--voice`
+///   is kept, in argv order), the rest goes to
 ///   `parseSceneArgs`, then the bridge's checks run.
 /// \detail Returns the first error, in this order:
 ///   1. `--mode`, `--viewer`, `--team-score`, `--clock-left`, `--route-agent`, `--role`,
-///      `--speed`, `--stats` or `--merc-flag` as the last argument:
+///      `--speed`, `--stats`, `--merc-flag` or `--voice` as the last argument:
 ///      `"<flag> needs a value"` (e.g. `"--mode needs a value"`).
 ///   2. Any `parseSceneArgs` error, unchanged (so `"--out is required"` as there).
 ///   3. A mode other than `roam`, `ffa`, `tdm`, `ctf` (exact `modeName` spelling) or a preset
@@ -151,6 +176,12 @@ struct SceneReplayArgs {
 ///      no MERC flag"`; the agent also has `flag_team != 0`: `"agent <i>: carries a team flag
 ///      already"`; the agent a route agent: `"agent <i> follows a route and cannot start with a
 ///      flag"`.
+///   18. Each `--voice <v>` in argv order: `<v>` not `<int>=<path>@<int>` with a non-empty path
+///      (the path ends at the last `@`): `"invalid --voice '<v>'"`; the index outside
+///      [0, agents.size()): `"--voice: no agent <i>"`; the time negative, not a multiple of
+///      k_scene_tick_ms or above `lastSceneTick(script) * k_scene_tick_ms`: `"--voice: time <ms>
+///      is not a scene tick"`; `sceneVoiceCall` nullopt: `"--voice: '<path>' is not a line agent
+///      <i> can say in <mode>"`.
 ///   `--agent armor=`/`energy=` and `--armor`/`--energy`/`--ego-flag` parse in parseSceneArgs.
 ///   Every other scene flag (cameras, render options, `--at`, `--trace`, `--until`) parses as in
 ///   parseSceneArgs. Only `--trace` and `--until` change the run; the rest are ignored. Pure.

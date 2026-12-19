@@ -14,11 +14,14 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/server:flag_presence",
+        "//src/unbound/ui:voice_menu",
         "//unbound/common:file_kinds",
+        "//tools/scene_viewer:scene_runner",
         "//tools/scene_viewer:scene_script",
         "//unbound/game:game_mode",
         "//unbound/game:player_role",
         "//unbound/game:rule_settings",
+        "//unbound/game:voice_line",
     ],
 )
 
