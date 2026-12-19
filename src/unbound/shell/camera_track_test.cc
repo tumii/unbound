@@ -792,6 +792,103 @@ TEST(TrackSummaryClosesTest, CountIsMonotonicInRecordingTime) {
     EXPECT_EQ(prev, 3U);
 }
 
+// --- scoreboard keys: parsing and trackScoreboardShown.
+
+constexpr char const* k_pose = "pose @0 eye 0,0,0 at 1,0,0\n";
+
+TEST(ScoreboardKeyTest, ATrackWithoutScoreboardLinesHasNone) {
+    EXPECT_TRUE(track(k_pose).scoreboard_keys.empty());
+}
+
+TEST(ScoreboardKeyTest, OneLineGivesOneKeyAndNoCameraKey) {
+    CameraTrack const t = track(std::string(k_pose) + "scoreboard @500 on\n");
+    EXPECT_EQ(t.scoreboard_keys, (std::vector<ScoreboardKey>{{500 * k_ms, true}}));
+    EXPECT_EQ(t.keys.size(), 1U);
+    EXPECT_TRUE(t.speed_keys.empty());
+    EXPECT_TRUE(t.close_summary_ns.empty());
+}
+
+TEST(ScoreboardKeyTest, AlternatingLinesFillTheKeysInFileOrderBetweenCameraKeys) {
+    CameraTrack const t = track(
+        "scoreboard @100 on\n"
+        "pose @0 eye 0,0,0 at 1000,0,0\n"
+        "scoreboard @2500 off\n"
+        "pose @3000 eye 0,0,0 at 0,1000,0\n"
+        "scoreboard @4000 on\n");
+    EXPECT_EQ(t.scoreboard_keys,
+              (std::vector<ScoreboardKey>{
+                  {100 * k_ms, true}, {2500 * k_ms, false}, {4000 * k_ms, true}}));
+    ASSERT_EQ(t.keys.size(), 2U);
+}
+
+TEST(ScoreboardKeyTest, TwoOnKeysInARowAreAccepted) {
+    CameraTrack const t = track(std::string(k_pose) + "scoreboard @100 on\nscoreboard @200 on\n");
+    EXPECT_EQ(t.scoreboard_keys,
+              (std::vector<ScoreboardKey>{{100 * k_ms, true}, {200 * k_ms, true}}));
+}
+
+TEST(ScoreboardKeyTest, AMissingStateIsAnError) {
+    expectError(std::string(k_pose) + "scoreboard @100\n", 2, "scoreboard needs 'on' or 'off'");
+}
+
+TEST(ScoreboardKeyTest, TheStateIsCaseSensitive) {
+    expectError(std::string(k_pose) + "scoreboard @100 ON\n", 2, "invalid scoreboard state 'ON'");
+    expectError(std::string(k_pose) + "scoreboard @100 yes\n", 2, "invalid scoreboard state 'yes'");
+}
+
+TEST(ScoreboardKeyTest, ATokenAfterTheStateIsUnexpected) {
+    expectError(std::string(k_pose) + "scoreboard @100 on cut\n", 2, "unexpected 'cut'");
+}
+
+TEST(ScoreboardKeyTest, ATimeNotAfterThePreviousScoreboardKeyIsAnError) {
+    expectError(std::string(k_pose) + "scoreboard @200 on\n\nscoreboard @200 off\n", 4,
+                "scoreboard time 200 is not after the previous scoreboard key's 200");
+    expectError(std::string(k_pose) + "scoreboard @200 on\nscoreboard @100 off\n", 3,
+                "scoreboard time 100 is not after the previous scoreboard key's 200");
+}
+
+TEST(ScoreboardKeyTest, ScoreboardTimesIgnoreOtherKeys) {
+    expectAccepted("pose @5000 eye 0,0,0 at 1,0,0\nclose_summary @300\nscoreboard @10 on\n");
+}
+
+TEST(ScoreboardKeyTest, TimeFollowsTheKeyTimeRules) {
+    expectError(std::string(k_pose) + "scoreboard @5 on\n", 2, "invalid time '@5'");
+    expectError(std::string(k_pose) + "scoreboard @-10 on\n", 2, "invalid time '@-10'");
+    expectAccepted(std::string(k_pose) + "scoreboard @0 on\n");
+}
+
+TEST(ScoreboardKeyTest, ScoreboardLinesAloneHaveNoCameraKey) {
+    expectError("scoreboard @100 on\n", 0, "the track has no camera key");
+    expectError("scoreboard @100 on\nscoreboard @200 off\n", 0, "the track has no camera key");
+}
+
+TEST(TrackScoreboardShownTest, ATrackWithoutScoreboardKeysNeverShowsIt) {
+    CameraTrack const t = track(k_pose);
+    for (std::int64_t const ms : {0, 500, 60000}) {
+        EXPECT_FALSE(trackScoreboardShown(t, ms * k_ms)) << ms;
+    }
+}
+
+TEST(TrackScoreboardShownTest, FollowsTheLastKeyAtOrBeforeTheRecordingTime) {
+    CameraTrack const t = track(std::string(k_pose) +
+                                "scoreboard @1000 on\nscoreboard @3000 off\nscoreboard @5000 on\n");
+    EXPECT_FALSE(trackScoreboardShown(t, 0));
+    EXPECT_FALSE(trackScoreboardShown(t, 1000 * k_ms - 1));
+    EXPECT_TRUE(trackScoreboardShown(t, 1000 * k_ms));
+    EXPECT_TRUE(trackScoreboardShown(t, 2000 * k_ms));
+    EXPECT_TRUE(trackScoreboardShown(t, 3000 * k_ms - 1));
+    EXPECT_FALSE(trackScoreboardShown(t, 3000 * k_ms));
+    EXPECT_FALSE(trackScoreboardShown(t, 4000 * k_ms));
+    EXPECT_TRUE(trackScoreboardShown(t, 5000 * k_ms));
+    EXPECT_TRUE(trackScoreboardShown(t, 600'000 * k_ms));
+}
+
+TEST(TrackScoreboardShownTest, AnOffFirstKeyKeepsItHidden) {
+    CameraTrack const t = track(std::string(k_pose) + "scoreboard @1000 off\n");
+    EXPECT_FALSE(trackScoreboardShown(t, 0));
+    EXPECT_FALSE(trackScoreboardShown(t, 2000 * k_ms));
+}
+
 TEST(CameraTrackStateTest, ADefaultStateHasClosedNoSummaryKeys) {
     EXPECT_EQ(CameraTrackState{}.closed_summary_keys, 0U);
 }
