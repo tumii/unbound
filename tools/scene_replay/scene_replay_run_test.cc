@@ -11,6 +11,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <numbers>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
@@ -29,7 +30,10 @@
 #include "src/unbound/replay/summary.hpp"
 #include "src/unbound/route/route.hpp"
 #include "src/unbound/route/route_follow.hpp"
+#include "src/unbound/rules/grab_timing.hpp"
+#include "src/unbound/rules/role_points.hpp"
 #include "src/unbound/rules/spawn_state.hpp"
+#include "src/unbound/rules/speed_class.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/score_rules.hpp"
 #include "src/unbound/world/spawn_surface.hpp"
@@ -1405,6 +1409,145 @@ TEST(RunSceneReplayScore, AKillRaisesTheKillersScoreByTheModesKillWeight) {
     ASSERT_TRUE(before.has_value());
     ASSERT_TRUE(at.has_value()) << "no score line for the killer on the kill's tick";
     EXPECT_EQ(*at - *before, scoreWeightsFor(optionRules(args.options).scoring).per_kill);
+}
+
+// -- --place -------------------------------------------------------------------------------------
+
+// A two-agent ctf scene on katabatic_ta (agent 1 a team-2 capper, as voiceArgs) until `until_ms`.
+Args placeArgs(std::string const& until_ms, Args const& extra) {
+    return with({"--out", "place.replay.ubd", "--map", "katabatic_ta", "--mode", "ctf",
+                 "--spawn-xy", "0,0", "--ego-team", "1", "--agent", "suit=medium,team=2,x=6000,y=0",
+                 "--role", "1=capper", "--until", until_ms},
+                extra);
+}
+
+// The recorded world after scene tick `tick`.
+WorldState worldAfterTick(replay::ReplayReader& reader, std::int64_t tick) {
+    return reader.worldAt(reader.start() + tick * fromNanos(k_physics_tick_ns));
+}
+
+// The place value `<agent>=<x>,<y>,<z>,<yaw>,<pitch>,<kmh>@<ms>`.
+std::string placeValue(int agent, std::int64_t x, std::int64_t y, std::int64_t z,
+                       std::string_view yaw, int kmh, std::int64_t ms) {
+    return std::to_string(agent) + "=" + std::to_string(x) + "," + std::to_string(y) + "," +
+           std::to_string(z) + "," + std::string(yaw) + ",0," + std::to_string(kmh) + "@" +
+           std::to_string(ms);
+}
+
+double mmPerS(ExactSpeed v) { return static_cast<double>(v.numerical_value_in(v.unit)); }
+
+// Agent 1's first recorded position on an unplaced run of placeArgs.
+Vec3Point<ExactLength> agentOneStart() {
+    SceneReplayResult const probe = run(parsed(placeArgs("100", {})), "place_probe");
+    replay::ReplayReader reader(replay::decodeReplay(readBytes(probe.file)));
+    PlayerState const* agent = agentOf(reader.worldAt(reader.start()), 1);
+    EXPECT_NE(agent, nullptr);
+    return agent != nullptr ? agent->live.body.position : Vec3Point<ExactLength>{};
+}
+
+TEST(RunScenePlace, ThePlacedPointIsReachedWithinOneTickOfMotionMovingAlongThePlacedYaw) {
+    Vec3Point<ExactLength> const start = agentOneStart();
+    // 30 m above agent 1's own ground, well clear of the terrain, 80 m off along x.
+    std::int64_t const x = toMillimeters(start.x) + 80000;
+    std::int64_t const y = toMillimeters(start.y);
+    std::int64_t const z = toMillimeters(start.z) + 30000;
+    int const kmh = 100;
+    std::int64_t const at_ms = 200;
+    std::string const value = placeValue(1, x, y, z, "-37.5", kmh, at_ms);
+    SceneReplayResult const result =
+        run(parsed(placeArgs("400", {"--place", value})), "place_reached");
+    replay::ReplayReader reader(replay::decodeReplay(readBytes(result.file)));
+    PlayerState const* agent = agentOf(worldAfterTick(reader, at_ms / k_scene_tick_ms), 1);
+    ASSERT_NE(agent, nullptr);
+
+    // One tick of travel at the placed speed, plus one tick of gravity's fall.
+    double const speed = kmh * 10000.0 / 36.0;
+    double const one_tick_mm = (speed + 1000.0) * 0.01;
+    double const dx = static_cast<double>(toMillimeters(agent->live.body.position.x) - x);
+    double const dy = static_cast<double>(toMillimeters(agent->live.body.position.y) - y);
+    double const dz = static_cast<double>(toMillimeters(agent->live.body.position.z) - z);
+    EXPECT_LE(std::sqrt(dx * dx + dy * dy + dz * dz), one_tick_mm);
+
+    double const vx = mmPerS(agent->live.body.velocity.x);
+    double const vy = mmPerS(agent->live.body.velocity.y);
+    EXPECT_GT(std::hypot(vx, vy), 0.5 * speed);
+    double const yaw_deg = std::atan2(vy, vx) * 180.0 / std::numbers::pi;
+    EXPECT_NEAR(yaw_deg, -37.5, 2.0);
+}
+
+TEST(RunScenePlace, APlaceDoesNotGrabAFlagOnlySweptThrough) {
+    // The enemy (team 1) home flag's stand, read from an unplaced run.
+    SceneReplayResult const probe = run(parsed(placeArgs("100", {})), "place_sweep_probe");
+    replay::ReplayReader probe_reader(replay::decodeReplay(readBytes(probe.file)));
+    std::optional<Vec3Point<ExactLength>> stand;
+    for (FlagState const& flag : probe_reader.worldAt(probe_reader.start()).flags) {
+        if (flag.spawn.team_id == 1 && !stand) stand = flag.spawn.stand;
+    }
+    ASSERT_TRUE(stand.has_value());
+    std::int64_t const sx = toMillimeters(stand->x);
+    std::int64_t const sy = toMillimeters(stand->y);
+    std::int64_t const sz = toMillimeters(stand->z);
+
+    // Agent 1 hovers 20 m on one side of the stand at its height and is placed 20 m on the
+    // other side, still; the segment between crosses the stand.
+    std::string const agent = "suit=medium,team=2,x=" + std::to_string(sx - 20000) +
+                              ",y=" + std::to_string(sy) + ",z=" + std::to_string(sz + 500);
+    std::string const value = placeValue(1, sx + 20000, sy, sz + 500, "0", 0, 100);
+    SceneReplayResult const result = run(
+        parsed({"--out", "place.replay.ubd", "--map", "katabatic_ta", "--mode", "ctf", "--spawn-xy",
+                "0,0", "--ego-team", "1", "--agent", agent, "--until", "300", "--place", value}),
+        "place_sweep");
+    replay::ReplayReader reader(replay::decodeReplay(readBytes(result.file)));
+    for (std::int64_t tick = 0; tick <= 30; ++tick) {
+        for (FlagState const& flag : worldAfterTick(reader, tick).flags) {
+            EXPECT_NE(flag.live.phase, FlagPhase::k_carried) << "tick " << tick;
+        }
+    }
+}
+
+TEST(RunScenePlace, ACapperPlacedOnTheStandNearItsGrabCallScoresTheTimedGrab) {
+    SceneReplayResult const probe = run(parsed(placeArgs("100", {})), "place_cap_probe");
+    replay::ReplayReader probe_reader(replay::decodeReplay(readBytes(probe.file)));
+    std::optional<Vec3Point<ExactLength>> stand;
+    for (FlagState const& flag : probe_reader.worldAt(probe_reader.start()).flags) {
+        if (flag.spawn.team_id == 1 && !stand) stand = flag.spawn.stand;
+    }
+    ASSERT_TRUE(stand.has_value());
+
+    int const kmh = 250;
+    std::string const value = placeValue(1, toMillimeters(stand->x), toMillimeters(stand->y),
+                                         toMillimeters(stand->z), "0", kmh, 19000);
+    SceneReplayResult const result =
+        run(parsed(placeArgs("19500", {"--voice", "1=VR4@0", "--place", value})), "place_capper");
+
+    // VR4 announces a grab 20 s after the call; the place is 1 s before that.
+    std::int64_t const grab_tick = 19000 / k_scene_tick_ms;
+    std::optional<std::int64_t> before;
+    std::optional<std::int64_t> after;
+    for (ScoreLine const& s : scoreLines(result.trace)) {
+        if (s.agent != 1) continue;
+        if (s.tick < grab_tick) before = s.score;
+        if (s.tick >= grab_tick && s.tick <= grab_tick + 1 && !after) after = s.score;
+    }
+    ASSERT_TRUE(before.has_value());
+    ASSERT_TRUE(after.has_value())
+        << "no score change for the capper on the place tick or the next";
+    std::int64_t const multiplier = grabSpeedMultiplier(speedClassOf(kmh * 10000 / 36));
+    std::int64_t const percent = grabTimingPercent(fromNanos(-1'000'000'000));
+    std::int64_t const want_milli =
+        rolePointsMilli(RoleAction::k_stand_grab, multiplier, PlayerRole::k_capper) * percent / 100;
+    EXPECT_EQ(*after - *before, want_milli / 1000);
+}
+
+TEST(RunScenePlace, PlacingADeadAgentEndsTheRun) {
+    std::vector<std::pair<std::int64_t, std::string>> const deaths =
+        linesByTick(run(parsed(demoArgs()), "place_dead_probe").trace, "event death 0 1");
+    ASSERT_FALSE(deaths.empty()) << "no kill of agent 1 in the demo scene";
+    std::int64_t const at_ms = (deaths[0].first + 10) * k_scene_tick_ms;
+    std::string const value = placeValue(1, 0, 0, 0, "0", 0, at_ms);
+    SceneReplayArgs const args = parsed(with(demoArgs(), {"--place", value}));
+    EXPECT_EQ(thrownBy(args, "place_dead"),
+              "agent 1: --place at " + std::to_string(at_ms) + " ms found no body");
 }
 
 }  // namespace
