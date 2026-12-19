@@ -10,11 +10,13 @@
 #include <unistd.h>
 
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <memory>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -35,7 +37,9 @@
 #include "tools/scene_replay/scene_replay_run.hpp"
 #include "tools/scene_viewer/scene_map.hpp"
 #include "tools/scene_viewer/scene_runner.hpp"
+#include "tools/scene_viewer/scene_script.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/game/voice_line.hpp"
 
 extern char** environ;
 
@@ -257,6 +261,48 @@ TEST(SceneReplaySmoke, FtdmStagedScoreboardIsInTheFileAtTimeZero) {
     ASSERT_TRUE(match.has_value());
     EXPECT_EQ(match->team_scores[1], 33);
     EXPECT_EQ(match->team_scores[2], 31);
+}
+
+// The voice acceptance command: agent 1, a capper, says "VR4" at 500 ms; the file holds that one
+// k_voice_line and the trace prints `voice 1 VR4` under scene tick 50's header.
+TEST(SceneReplaySmoke, ScriptedVoiceCallIsInTheFileAndTheTrace) {
+    std::filesystem::path const dir =
+        std::filesystem::path(::testing::TempDir()) / "scene_replay_smoke_voice";
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir);
+    std::filesystem::path const out = dir / "v.replay.ubd";
+    std::vector<std::string> const args = {
+        "--out",      out.string(), "--map",      "katabatic_ta",
+        "--mode",     "ctf",        "--spawn-xy", "0,0",
+        "--ego-team", "1",          "--agent",    "suit=medium,team=2,x=6000,y=0",
+        "--role",     "1=capper",   "--voice",    "1=VR4@500",
+        "--until",    "1000",       "--trace",    "-"};
+    ASSERT_EQ(runBinary(args, dir / "stdout.txt", dir / "stderr.txt"), 0)
+        << readText(dir / "stderr.txt");
+
+    std::string const file = readText(out);
+    std::vector<std::byte> bytes(file.size());
+    for (std::size_t i = 0; i < file.size(); ++i) bytes[i] = static_cast<std::byte>(file[i]);
+    std::vector<VoiceDelivery> lines;
+    for (replay::Record const& r : replay::decodeReplay(bytes).records) {
+        if (r.kind == replay::RecordKind::k_message &&
+            messageType(r.payload) == MessageType::k_voice_line) {
+            lines.push_back(decodeVoiceLine(r.payload));
+        }
+    }
+    ASSERT_EQ(lines.size(), 1U);
+    EXPECT_EQ(lines[0].speaker, 1U);
+    EXPECT_EQ(lines[0].call.line, VoiceLineId::k_grab_time);
+    EXPECT_EQ(lines[0].call.time_step, 4);
+
+    std::int64_t tick = -1;
+    std::int64_t voice_tick = -1;
+    std::istringstream trace(readText(dir / "stdout.txt"));
+    for (std::string line; std::getline(trace, line);) {
+        if (line.rfind("tick ", 0) == 0) ++tick;
+        if (line == "voice 1 VR4") voice_tick = tick;
+    }
+    EXPECT_EQ(voice_tick, 500 / k_scene_tick_ms);
 }
 
 }  // namespace

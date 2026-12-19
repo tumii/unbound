@@ -242,6 +242,7 @@ cc_test(
     target_compatible_with = ["@platforms//os:linux"],
     data = [
         ":scene_replay",
+        "//maps:katabatic_ta",
         "//maps:t2_katabatic",
         "//maps:ubd_drop",
     ],
@@ -258,7 +259,9 @@ cc_test(
         "//src/unbound/world:map_data",
         "//tools/scene_viewer:scene_map",
         "//tools/scene_viewer:scene_runner",
+        "//tools/scene_viewer:scene_script",
         "//unbound/common:units",
+        "//unbound/game:voice_line",
         "@bazel_tools//tools/cpp/runfiles",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
