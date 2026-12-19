@@ -91,6 +91,12 @@ cc_test(
 )
 
 cc_library(
+    name = "capture_frame",
+    hdrs = ["capture_frame.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+cc_library(
     name = "api",
     hdrs = [
         "camera_pose.hpp",
@@ -102,6 +108,7 @@ cc_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
+        ":capture_frame",
         ":feed_glyph",
         ":hud_layout",
         ":mesh_quality",
@@ -548,6 +555,16 @@ config_setting(
     name = "backend_3d_flag",
     flag_values = {":backend": "3d"},
     visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "capture_frame_test",
+    srcs = ["capture_frame_test.cc"],
+    deps = [
+        ":capture_frame",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
 )
 
 cc_test(
@@ -3213,6 +3230,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":bloom_renderer",
+        ":capture_frame",
         ":depth_convention",
         ":glow_tuning",
         ":gpu_debug",

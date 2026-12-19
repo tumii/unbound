@@ -6,8 +6,10 @@
 #include <imgui_impl_sdl3.h>
 #include <imgui_impl_sdlgpu3.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <memory>
 #include <optional>
 #include <stdexcept>
 
@@ -82,6 +84,10 @@ GpuContext::~GpuContext() {
     if (m_depth_texture != nullptr) SDL_ReleaseGPUTexture(m_device, m_depth_texture);
     if (m_screenshot_texture != nullptr) SDL_ReleaseGPUTexture(m_device, m_screenshot_texture);
     if (m_download_buffer != nullptr) SDL_ReleaseGPUTransferBuffer(m_device, m_download_buffer);
+    for (CaptureSlot& slot : m_capture_slots) {
+        if (slot.fence != nullptr) SDL_ReleaseGPUFence(m_device, slot.fence);
+        if (slot.buffer != nullptr) SDL_ReleaseGPUTransferBuffer(m_device, slot.buffer);
+    }
     ImGui_ImplSDLGPU3_Shutdown();
     ImGui_ImplSDL3_Shutdown();
     SDL_ReleaseWindowFromGPUDevice(m_device, m_window);
@@ -208,14 +214,15 @@ bool GpuContext::ensureSceneColorTexture(std::uint32_t width, std::uint32_t heig
     return true;
 }
 
-void GpuContext::renderFrame(SDL_FColor clear_color, float glow_strength,
+bool GpuContext::renderFrame(SDL_FColor clear_color, float glow_strength,
                              SceneDraw const& scene_draw, std::vector<std::uint8_t>* screenshot_out,
-                             SceneUpload const& scene_upload) {
+                             SceneUpload const& scene_upload,
+                             std::optional<std::uint64_t> capture_tag) {
     ImDrawData* draw_data = ImGui::GetDrawData();
     bool const is_minimized = draw_data->DisplaySize.x <= 0.0f || draw_data->DisplaySize.y <= 0.0f;
 
     SDL_GPUCommandBuffer* command_buffer = SDL_AcquireGPUCommandBuffer(m_device);
-    if (command_buffer == nullptr) return;
+    if (command_buffer == nullptr) return false;
 
     // A hidden window (scene_viewer's headless mode -- SDL_WINDOW_HIDDEN, never
     // shown) has no live swapchain to present into: SDL_GPU's Vulkan backend
@@ -240,18 +247,29 @@ void GpuContext::renderFrame(SDL_FColor clear_color, float glow_strength,
                                               &target_w, &target_h);
     }
 
-    bool const want_offscreen_target = window_hidden || screenshot_out != nullptr;
+    CaptureSlot* capture_slot = nullptr;
+    if (capture_tag && screenshot_out == nullptr) {
+        for (CaptureSlot& slot : m_capture_slots) {
+            if (slot.fence == nullptr) {
+                capture_slot = &slot;
+                break;
+            }
+        }
+    }
+    bool const want_offscreen_target =
+        window_hidden || screenshot_out != nullptr || capture_slot != nullptr;
     bool const has_offscreen_target =
         want_offscreen_target && ensureScreenshotTexture(target_w, target_h);
     bool const has_render_target =
         window_hidden ? has_offscreen_target : swapchain_texture != nullptr;
     if (!has_render_target || is_minimized || !ensureSceneColorTexture(target_w, target_h)) {
         SDL_SubmitGPUCommandBuffer(command_buffer);
-        return;
+        return false;
     }
 
     bool const has_depth = ensureDepthTexture(target_w, target_h);
     bool const take_screenshot = screenshot_out != nullptr && has_offscreen_target;
+    bool const take_capture = capture_slot != nullptr && has_offscreen_target;
 
     std::optional<profile::Scope> phase;
     phase.emplace("render.passes");
@@ -294,8 +312,9 @@ void GpuContext::renderFrame(SDL_FColor clear_color, float glow_strength,
     }
 
     SDL_GPUTexture* color_target =
-        window_hidden ? m_screenshot_texture
-                      : (take_screenshot ? m_screenshot_texture : swapchain_texture);
+        window_hidden
+            ? m_screenshot_texture
+            : (take_screenshot || take_capture ? m_screenshot_texture : swapchain_texture);
 
     SDL_GPUColorTargetInfo output_target_info = {};
     output_target_info.texture = color_target;
@@ -365,6 +384,53 @@ void GpuContext::renderFrame(SDL_FColor clear_color, float glow_strength,
         } else {
             SDL_SubmitGPUCommandBuffer(command_buffer);
         }
+    } else if (take_capture) {
+        if (!window_hidden) {
+            SDL_GPUBlitInfo blit_info = {};
+            blit_info.source.texture = m_screenshot_texture;
+            blit_info.source.w = target_w;
+            blit_info.source.h = target_h;
+            blit_info.destination.texture = swapchain_texture;
+            blit_info.destination.w = target_w;
+            blit_info.destination.h = target_h;
+            blit_info.filter = SDL_GPU_FILTER_NEAREST;
+            SDL_BlitGPUTexture(command_buffer, &blit_info);
+        }
+        std::uint32_t const byte_count = target_w * target_h * 4;
+        if (capture_slot->buffer != nullptr && capture_slot->bytes != byte_count) {
+            SDL_ReleaseGPUTransferBuffer(m_device, capture_slot->buffer);
+            capture_slot->buffer = nullptr;
+            capture_slot->bytes = 0;
+        }
+        if (capture_slot->buffer == nullptr) {
+            SDL_GPUTransferBufferCreateInfo tb_info = {};
+            tb_info.usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD;
+            tb_info.size = byte_count;
+            capture_slot->buffer = SDL_CreateGPUTransferBuffer(m_device, &tb_info);
+            if (capture_slot->buffer != nullptr) capture_slot->bytes = byte_count;
+        }
+        if (capture_slot->buffer == nullptr) {
+            SDL_SubmitGPUCommandBuffer(command_buffer);
+            return false;
+        }
+        SDL_GPUCopyPass* copy_pass = SDL_BeginGPUCopyPass(command_buffer);
+        SDL_GPUTextureRegion src_region = {};
+        src_region.texture = m_screenshot_texture;
+        src_region.w = target_w;
+        src_region.h = target_h;
+        src_region.d = 1;
+        SDL_GPUTextureTransferInfo dst_transfer = {};
+        dst_transfer.transfer_buffer = capture_slot->buffer;
+        dst_transfer.pixels_per_row = target_w;
+        dst_transfer.rows_per_layer = target_h;
+        SDL_DownloadFromGPUTexture(copy_pass, &src_region, &dst_transfer);
+        SDL_EndGPUCopyPass(copy_pass);
+        capture_slot->fence = SDL_SubmitGPUCommandBufferAndAcquireFence(command_buffer);
+        if (capture_slot->fence == nullptr) return false;
+        capture_slot->tag = *capture_tag;
+        capture_slot->width = target_w;
+        capture_slot->height = target_h;
+        return true;
     } else if (m_sync_frames) {
         SDL_GPUFence* fence = SDL_SubmitGPUCommandBufferAndAcquireFence(command_buffer);
         if (fence != nullptr) {
@@ -376,6 +442,41 @@ void GpuContext::renderFrame(SDL_FColor clear_color, float glow_strength,
         }
     } else {
         SDL_SubmitGPUCommandBuffer(command_buffer);
+    }
+    return false;
+}
+
+void GpuContext::collectCaptureFrames(bool wait, std::vector<CaptureFramePtr>* out) {
+    std::array<CaptureSlot*, k_capture_ring_slots> busy{};
+    std::size_t busy_count = 0;
+    for (CaptureSlot& slot : m_capture_slots) {
+        if (slot.fence != nullptr) busy[busy_count++] = &slot;
+    }
+    std::sort(busy.begin(), busy.begin() + static_cast<std::ptrdiff_t>(busy_count),
+              [](CaptureSlot const* a, CaptureSlot const* b) { return a->tag < b->tag; });
+    std::optional<bool> bgra;
+    for (std::size_t i = 0; i < busy_count; ++i) {
+        CaptureSlot& slot = *busy[i];
+        if (wait) {
+            SDL_WaitForGPUFences(m_device, true, &slot.fence, 1);
+        } else if (!SDL_QueryGPUFence(m_device, slot.fence)) {
+            break;
+        }
+        if (!bgra) bgra = colorTargetFormat() == SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM;
+        void* data = SDL_MapGPUTransferBuffer(m_device, slot.buffer, false);
+        if (data != nullptr) {
+            auto frame = std::make_unique<CaptureFrame>();
+            frame->tag = slot.tag;
+            frame->width = static_cast<int>(slot.width);
+            frame->height = static_cast<int>(slot.height);
+            frame->bgra = *bgra;
+            auto const* src = static_cast<std::uint8_t const*>(data);
+            frame->data.assign(src, src + slot.bytes);
+            SDL_UnmapGPUTransferBuffer(m_device, slot.buffer);
+            out->push_back(std::move(frame));
+        }
+        SDL_ReleaseGPUFence(m_device, slot.fence);
+        slot.fence = nullptr;
     }
 }
 

@@ -66,6 +66,7 @@
 #include "src/unbound/app/world_overlays.hpp"
 #include "src/unbound/audio/sound_player.hpp"
 #include "src/unbound/audio/sound_queue.hpp"
+#include "src/unbound/audio/sound_tap.hpp"
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/config/game_config_fields.hpp"
 #include "src/unbound/config/loadout_config.hpp"
@@ -1164,12 +1165,13 @@ int main(int argc, char** argv) {
     kind_volumes_buffer.publish(kind_volumes_of(config));
     unbound::VoiceBanks const voice_banks = unbound::app::loadVoiceBanks(
         unbound::platform::runtimeSearchRoots(), unbound::app::voicePacksOf(config));
+    unbound::SoundTap sound_tap;
     // A capture mixes its own audio offline (CaptureRun), so it starts no sound thread.
     std::jthread sound_thread;
     if (!capture_mode) {
         sound_thread =
             std::jthread(unbound::runSoundThread, &sound_queue, &listener_buffer, &scene_queue,
-                         &master_volume_buffer, &kind_volumes_buffer, &voice_banks);
+                         &master_volume_buffer, &kind_volumes_buffer, &voice_banks, &sound_tap);
     }
     // Mutable: tracks the last volume PUBLISHED to the sound thread (see
     // master_volume_buffer above), so the render loop can detect a config-menu

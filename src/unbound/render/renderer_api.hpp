@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -13,6 +14,7 @@
 #include <vector>
 
 #include "src/unbound/render/camera_pose.hpp"
+#include "src/unbound/render/capture_frame.hpp"
 #include "src/unbound/render/mesh_quality.hpp"
 #include "src/unbound/render/mesh_view.hpp"
 #include "src/unbound/render/screenshot.hpp"
@@ -641,6 +643,30 @@ class Renderer {
     ///   (never requested, or the request has not yet been serviced by a frame).
     ScreenshotPtr takeScreenshot() { return std::move(m_screenshot_result); }
 
+    /// \brief Tags the next drawFrame for the capture tap: that frame is read back without
+    ///   stalling the caller and delivered later by takeCaptureFrames with this tag. A second call
+    ///   before that drawFrame replaces the tag (the first tag is dropped, not counted as skipped).
+    ///   drawLoadingFrame leaves the tag pending.
+    void requestCaptureFrame(std::uint64_t tag) { m_capture_tag = tag; }
+    /// \brief Every tagged frame completed since the last call, in increasing tag order; empty
+    ///   when none. 3D delivers a frame at the start of a later drawFrame (usually the next or
+    ///   the one after); 2D during the drawFrame itself.
+    [[nodiscard]] std::vector<CaptureFramePtr> takeCaptureFrames() {
+        std::vector<CaptureFramePtr> frames;
+        frames.reserve(m_capture_ready.size());
+        for (CaptureFramePtr& frame : m_capture_ready) frames.push_back(std::move(frame));
+        m_capture_ready.clear();
+        return frames;
+    }
+    /// \brief The next drawFrame waits for every tagged frame still in flight, including the one
+    ///   it draws itself, so after it takeCaptureFrames returns all of them. 2D has nothing in
+    ///   flight (it delivers during drawFrame), so there it is a no-op.
+    void finishCaptureFrames() { m_capture_finish = true; }
+    /// \brief Tagged frames that were drawn but not read back (3D: no free download slot or a
+    ///   screenshot in the same frame; either backend: a frame the backend skipped or could not
+    ///   read back), since construction.
+    [[nodiscard]] std::uint64_t captureFramesSkipped() const { return m_capture_skipped; }
+
     /// \brief True only for a backend that has the 3D mouselook cameras. The shell gates the
     ///   third/first-person view toggles on this.
     [[nodiscard]] virtual bool supportsMouselook() const = 0;
@@ -772,6 +798,14 @@ class Renderer {
    protected:
     bool m_screenshot_requested = false;
     ScreenshotPtr m_screenshot_result;
+    /// \brief The tag for the next drawFrame's capture; nullopt when none was requested.
+    std::optional<std::uint64_t> m_capture_tag;
+    /// \brief Whether the next drawFrame waits for every capture still in flight.
+    bool m_capture_finish = false;
+    /// \brief Completed captures not yet taken, in increasing tag order.
+    std::deque<CaptureFramePtr> m_capture_ready;
+    /// \brief Tagged frames not read back since construction.
+    std::uint64_t m_capture_skipped = 0;
 };
 
 // Backend factories. Each is DEFINED only in its own backend library, so a
