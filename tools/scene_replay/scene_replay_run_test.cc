@@ -1141,6 +1141,21 @@ TEST(RunSceneReplay, RabbitMercCarrierHoldsTheFlagAndStartsAtItsBankedScore) {
     EXPECT_GE(row->kills, 3);
 }
 
+TEST(RunSceneReplay, RabbitSixFieldStatsStageTakenTopSpeedAndBankedAtTimeZero) {
+    SceneReplayArgs const args =
+        parsed({"--out", "rabbit6.replay.ubd", "--map", "ubd_rabbit_hole", "--mode", "rabbit",
+                "--spawn-xy", "0,0", "--ego-team", "0", "--agent", "suit=medium,team=0,x=6000,y=0",
+                "--merc-flag", "1", "--stats", "1=3:1:900:1800:61000:120", "--until", "300"});
+    SceneReplayResult const result = run(args, "rabbit_six");
+    std::optional<ScoreEntryData> const row = rowFor(statsAtStart(result.file), 1);
+    ASSERT_TRUE(row.has_value());
+    // The staged values plus whatever tick 0 added.
+    EXPECT_GE(row->kills, 3);
+    EXPECT_GE(row->damage_taken, 1800);
+    EXPECT_GE(row->top_speed_mm_s, 61000);
+    EXPECT_GE(row->score, 120);
+}
+
 TEST(RunSceneReplay, StagedRoleIsOnEveryStatsRowOfTheAgent) {
     SceneReplayArgs const args =
         parsed({"--out", "role.replay.ubd", "--map", "katabatic_ta", "--mode", "ctf", "--spawn-xy",
