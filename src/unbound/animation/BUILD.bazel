@@ -2336,6 +2336,34 @@ cc_test(
 # monotonicity and the
 # measured report.
 cc_test(
+    name = "held_arm_bust_test",
+    size = "small",
+    srcs = ["held_arm_bust_test.cc"],
+    deps = [
+        ":body_motion",
+        ":held_arm_model",
+        ":human_arm",
+        ":human_arm_types",
+        ":skeleton_frame",
+        "//unbound/common:angle",
+        "//unbound/common:enum",
+        "//unbound/common:gender",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:female_body",
+        "//unbound/modelling:female_bust",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/state:agent",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "held_arm_model_test",
     size = "large",
     srcs = ["held_arm_model_test.cc"],
