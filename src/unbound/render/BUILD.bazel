@@ -108,6 +108,7 @@ cc_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
+        ":capture_frame",
         ":feed_glyph",
         ":hud_layout",
         ":mesh_quality",
@@ -3219,6 +3220,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":bloom_renderer",
+        ":capture_frame",
         ":depth_convention",
         ":glow_tuning",
         ":gpu_debug",

@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <deque>
@@ -375,6 +376,32 @@ class Renderer2d final : public Renderer {
                 }
                 SDL_DestroySurface(surface);
             }
+        }
+        if (m_capture_tag) {
+            std::uint64_t const tag = *m_capture_tag;
+            m_capture_tag.reset();
+            bool captured = false;
+            SDL_Surface* surface = SDL_RenderReadPixels(m_renderer, nullptr);
+            if (surface) {
+                SDL_Surface* rgba = SDL_ConvertSurface(surface, SDL_PIXELFORMAT_RGBA32);
+                if (rgba) {
+                    auto frame = std::make_unique<unbound::CaptureFrame>();
+                    frame->tag = tag;
+                    frame->width = rgba->w;
+                    frame->height = rgba->h;
+                    frame->bgra = false;
+                    auto const* src = static_cast<std::uint8_t const*>(rgba->pixels);
+                    for (int y = 0; y < rgba->h; ++y) {
+                        auto const* row = src + static_cast<std::ptrdiff_t>(y) * rgba->pitch;
+                        frame->data.insert(frame->data.end(), row, row + rgba->w * 4);
+                    }
+                    m_capture_ready.push_back(std::move(frame));
+                    captured = true;
+                    SDL_DestroySurface(rgba);
+                }
+                SDL_DestroySurface(surface);
+            }
+            if (!captured) ++m_capture_skipped;
         }
         SDL_RenderPresent(m_renderer);
     }

@@ -4,12 +4,14 @@
 
 #include <SDL3/SDL.h>
 
+#include <array>
 #include <cstdint>
 #include <functional>
 #include <optional>
 #include <vector>
 
 #include "src/unbound/render/bloom_renderer.hpp"
+#include "src/unbound/render/capture_frame.hpp"
 #include "src/unbound/render/depth_convention.hpp"
 
 // The 3D render path's GPU backend. Owns an SDL_GPUDevice (Vulkan/SPIR-V on
@@ -101,16 +103,51 @@ class GpuContext {
     ///   waits for it inside the profile scope `render.gpu_wait`, nested in `render.submit`; a null
     ///   fence skips the wait. Without it the command buffer is submitted and the call returns at
     ///   once.
-    void renderFrame(SDL_FColor clear_color, float glow_strength, SceneDraw const& scene_draw = {},
+    ///
+    ///   With `capture_tag` (and a null `screenshot_out`), the frame renders through the offscreen
+    ///   screenshot texture and is blitted to the swapchain exactly as a screenshot frame is, then
+    ///   downloaded into a free slot of the k_capture_ring_slots capture ring in the same command
+    ///   buffer, which is submitted with a fence that is kept, not waited on (also with
+    ///   synchronous frames on); collectCaptureFrames delivers it. With no free slot, a failed
+    ///   download buffer, a null fence or a skipped frame, the frame renders as without a tag and
+    ///   nothing is downloaded. A non-null `screenshot_out` ignores `capture_tag`.
+    /// \return True when `capture_tag` was given and its frame is now in flight in the ring;
+    ///   false otherwise (also without a tag).
+    bool renderFrame(SDL_FColor clear_color, float glow_strength, SceneDraw const& scene_draw = {},
                      std::vector<std::uint8_t>* screenshot_out = nullptr,
-                     SceneUpload const& scene_upload = {});
+                     SceneUpload const& scene_upload = {},
+                     std::optional<std::uint64_t> capture_tag = std::nullopt);
+
+    /// \brief Delivers every capture-ring frame whose GPU work has finished: each busy slot's
+    ///   fence is polled without blocking (SDL_QueryGPUFence), or, with `wait`, waited on, so
+    ///   every busy slot finishes. Each finished slot's bytes are copied into a new CaptureFrame
+    ///   (its tag and size, unswizzled, `bgra` when colorTargetFormat() is
+    ///   SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM), its fence is released and the slot freed. The new
+    ///   frames are appended to `out` in increasing tag order. A slot whose buffer cannot be
+    ///   mapped is freed without a frame.
+    /// \pre `out` is non-null.
+    void collectCaptureFrames(bool wait, std::vector<CaptureFramePtr>* out);
 
     [[nodiscard]] SDL_GPUDevice* device() const { return m_device; }
     /// \brief The swapchain color format: the output target's format (composite and ImGui). Scene
     ///   pipelines target k_scene_color_format instead.
     [[nodiscard]] SDL_GPUTextureFormat colorTargetFormat() const;
 
+    /// \brief Download slots of the capture ring: one frame in flight on the GPU, one being
+    ///   mapped, one spare.
+    static constexpr std::size_t k_capture_ring_slots = 3;
+
    private:
+    /// \brief One capture-ring download slot: busy while `fence` is non-null.
+    struct CaptureSlot {
+        SDL_GPUTransferBuffer* buffer = nullptr;
+        std::uint32_t bytes = 0;
+        SDL_GPUFence* fence = nullptr;
+        std::uint64_t tag = 0;
+        std::uint32_t width = 0;
+        std::uint32_t height = 0;
+    };
+
     // Ensures the depth texture exists at width x height, recreating it on a
     // size mismatch (the window is non-resizable today, but the swapchain can
     // still report a differing size -- don't crash). Returns false on failure.
@@ -142,6 +179,9 @@ class GpuContext {
     ///   created per frame would leak its size every frame.
     SDL_GPUTransferBuffer* m_download_buffer = nullptr;
     std::uint32_t m_download_bytes = 0;
+    /// \brief The capture ring; each slot's buffer is kept and reused like `m_download_buffer`,
+    ///   recreated only when the frame size changes.
+    std::array<CaptureSlot, k_capture_ring_slots> m_capture_slots{};
     SDL_GPUTexture* m_scene_color_texture = nullptr;
     std::uint32_t m_scene_color_width = 0;
     std::uint32_t m_scene_color_height = 0;
