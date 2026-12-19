@@ -88,7 +88,7 @@ Derived from the draft's numbers (no probe yet; CR-2 and CR-3 carry their own pr
 ## Pieces
 
 - CR-0 `PLAN-cave-revamp-setup.md`: the orchestrator makes the branch and worktree and moves this runway and CR-1 onto it. No coder. State: done.
-- CR-1 `PLAN-cave-revamp-fixture.md`, Pair low: freeze today's cave as the internal `ubdev_cave_fixture` and retarget the geometry-pinning tests. Depends on CR-0. State: ready.
+- CR-1 `PLAN-cave-revamp-fixture.md` (merged), Pair low: freeze today's cave as the internal `ubdev_cave_fixture` and retarget the geometry-pinning tests. Depends on CR-0. State: merged.
 - CR-2 `PLAN-cave-revamp-shell.md`, Pair normal: the new generator for `ubd_cave` as a frozen layout record with `--check` (the `ubd_stalactite` pattern): layer 0 floor (plaza P, outer floor P + 1.5 m, trough band under the highway, bowl under the crater), layer 1 ceiling, layer 2 crater top with the 30 m rim and pockmarks, the central crater shaft, four coloured holes on the bisectors with the vertical outer wall bulging in under each, D4 spawn zones, D9 sun, and a map test that pins the layout as relations.
   It rewrites the wording of P-REN-69, P-REN-139 (c), P-MAP-37, P-MAP-38 and the `ubd_cave` line of the step at PLAYTEST.md line 3020 for the new map (held steps).
   It decides ISSUE 26-11-30-15 (the overview look) for the new map.
@@ -108,7 +108,7 @@ Derived from the draft's numbers (no probe yet; CR-2 and CR-3 carry their own pr
 ## Branch state (orchestrator)
 
 - Forked from `main` at d60f06d7d; `main` never merged in.
-- Branch head after the last merge: none yet (no piece merged).
+- Branch head after the last merge: 73763760d (CR-1); unit gate green there: 1096 tests.
 - Open issue files the branch filed: none.
 
 ## In flight (orchestrator)
@@ -117,12 +117,14 @@ Empty.
 
 ## Resume here (orchestrator)
 
-CR-0 is done. Next: CR-1 (`PLAN-cave-revamp-fixture.md`, ready) on the branch.
+CR-0 and CR-1 are merged. Next: CR-2 (`PLAN-cave-revamp-shell.md`) once the planner commits it here with `Status: ready`; it needs a probe first.
 The planner writes CR-2 next, from a session started in `.claude/worktrees/cave-revamp`.
 
 ## Leftovers for the cleanup plan (orchestrator)
 
 - `src/unbound/testing/map_fixtures.hpp` lines 369 and 407: "gen_cave.py's actual ... shape" must name `maps/ubdev_cave_fixture_source/gen_cave_fixture.py` (deferred from CR-1, 242 dependents).
+- `src/unbound/physics/cave_sim_test.cc` header: "these are the shipped map's own confirmation" now describes the internal fixture (CR-1 review nit).
+- `src/unbound/world/map_flag_modes_test.cc:300` `ShippedMapsDeclareTheirModes` now includes the internal fixture; rename or split (CR-1 review nit).
 
 ## Held playtest steps (orchestrator)
 
