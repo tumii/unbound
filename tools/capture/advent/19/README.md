@@ -126,13 +126,13 @@ HUD set `cap`, 1536x1080, track `c_pov.track.ubd` (first-person view of agent 1)
 
 | capture | scene | recording ms | raw length |
 |---|---|---|---|
-| `c_walk.mp4` | `c_walk` | 0–1500 | not measured |
-| `c_fly150.mp4` | `c_fly150` | 0–1600 | not measured |
-| `c_fly250.mp4` | `c_fly250` | 0–1650 | not measured |
-| `c_vr4_call.mp4` | `c_vr4_x3` | 0–3000 | not measured |
-| `c_vr4_x3.mp4` | `c_vr4_x3` | 17970–19620 | not measured |
-| `c_vr4_x2.mp4` | `c_vr4_x2` | 15970–17620 | not measured |
-| `c_vr4_x15.mp4` | `c_vr4_x15` | 13970–15620 | not measured |
+| `c_walk.mp4` | `c_walk` | 0–1500 | 1.52 s |
+| `c_fly150.mp4` | `c_fly150` | 0–1600 | 1.62 s |
+| `c_fly250.mp4` | `c_fly250` | 0–1650 | 1.67 s |
+| `c_vr4_call.mp4` | `c_vr4_x3` | 0–3000 | 3.02 s |
+| `c_vr4_x3.mp4` | `c_vr4_x3` | 17970–19620 | 1.67 s |
+| `c_vr4_x2.mp4` | `c_vr4_x2` | 15970–17620 | 1.67 s |
+| `c_vr4_x15.mp4` | `c_vr4_x15` | 13970–15620 | 1.67 s |
 
 ## Stills
 
