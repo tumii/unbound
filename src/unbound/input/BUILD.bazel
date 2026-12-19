@@ -31,6 +31,7 @@ cc_test(
         "//unbound/game:arm_item",
         "//unbound/game:loadout",
         "//unbound/kinematics:suit",
+        "//unbound/kinematics:tuning",
         "//unbound/kinematics:weapon",
         "//unbound/state:controls",
         "//unbound/test_support:quantity_matchers",

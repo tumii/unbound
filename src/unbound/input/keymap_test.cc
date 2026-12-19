@@ -17,6 +17,7 @@
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/suit.hpp"
+#include "unbound/kinematics/tuning.hpp"
 #include "unbound/kinematics/weapon.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
@@ -1656,6 +1657,330 @@ TEST(KeyMapperMeleeToggleTest, FireIsIdenticalWithToggleOnAndOff) {
             ms += 10;
         }
     }
+}
+
+// --------------------------------------------------------------------------
+// compositeJumpAgainstSlope: a jump off the ski surface against an uphill travel.
+// --------------------------------------------------------------------------
+
+// The outward unit normal of a plane of slope `s` falling along -x (so uphill is +x).
+Vec3d slopeNormal(double s) {
+    double const len = std::sqrt(s * s + 1.0);
+    return Vec3d{-s / len, 0.0, 1.0 / len};
+}
+
+// The slope whose fall-line steepness `s / sqrt(1 + s^2)` is `steepness`.
+double slopeForSteepness(double steepness) {
+    return steepness / std::sqrt(1.0 - steepness * steepness);
+}
+
+// A skiing ego with a body on a slope `s`, travelling at `speed_mm_s` in the horizontal direction
+// `deg_from_up` degrees from straight up the slope (+x).
+EgoContext skiingEgo(double s, double speed_mm_s, double deg_from_up = 0.0, double vz = 0.0) {
+    EgoContext ego = defaultEgo();
+    ego.ski_normal = slopeNormal(s);
+    double const a = deg_from_up * k_pi / 180.0;
+    ego.velocity_mm_s = Vec3d{speed_mm_s * std::cos(a), speed_mm_s * std::sin(a), vz};
+    return ego;
+}
+
+TEST(CompositeJumpAgainstSlopeTest, TravelStraightUpASteepSlopeIsAgainst) {
+    EXPECT_TRUE(compositeJumpAgainstSlope(skiingEgo(0.4, 10000.0)));
+}
+
+TEST(CompositeJumpAgainstSlopeTest, NoBodyIsNeverAgainst) {
+    EgoContext ego = skiingEgo(0.4, 10000.0);
+    ego.has_body = false;
+    EXPECT_FALSE(compositeJumpAgainstSlope(ego));
+}
+
+TEST(CompositeJumpAgainstSlopeTest, AttachedIsNeverAgainst) {
+    EgoContext ego = skiingEgo(0.4, 10000.0);
+    ego.attached = true;
+    EXPECT_FALSE(compositeJumpAgainstSlope(ego));
+}
+
+TEST(CompositeJumpAgainstSlopeTest, NotSkiingZeroNormalIsNeverAgainst) {
+    EgoContext ego = skiingEgo(0.4, 10000.0);
+    ego.ski_normal = Vec3d{};
+    EXPECT_FALSE(compositeJumpAgainstSlope(ego));
+}
+
+TEST(CompositeJumpAgainstSlopeTest, FlatSkiNormalIsNeverAgainst) {
+    EgoContext ego = skiingEgo(0.4, 10000.0);
+    ego.ski_normal = Vec3d{0.0, 0.0, 1.0};
+    EXPECT_FALSE(compositeJumpAgainstSlope(ego));
+}
+
+TEST(CompositeJumpAgainstSlopeTest, SpeedFloorIsInclusive) {
+    double const floor = k_composite_jump_min_speed_mm_s;
+    EXPECT_FALSE(compositeJumpAgainstSlope(skiingEgo(0.4, 0.0)));
+    EXPECT_FALSE(compositeJumpAgainstSlope(skiingEgo(0.4, floor - 1.0)));
+    EXPECT_TRUE(compositeJumpAgainstSlope(skiingEgo(0.4, floor)));
+    EXPECT_TRUE(compositeJumpAgainstSlope(skiingEgo(0.4, floor + 1.0)));
+}
+
+TEST(CompositeJumpAgainstSlopeTest, DownhillAndAcrossTheFallLineAreNeverAgainst) {
+    EXPECT_FALSE(compositeJumpAgainstSlope(skiingEgo(0.7, 10000.0, 180.0)));
+    EXPECT_FALSE(compositeJumpAgainstSlope(skiingEgo(0.7, 10000.0, 90.0)));
+    EXPECT_FALSE(compositeJumpAgainstSlope(skiingEgo(0.7, 10000.0, -90.0)));
+    EXPECT_FALSE(compositeJumpAgainstSlope(skiingEgo(0.7, 10000.0, 135.0)));
+}
+
+TEST(CompositeJumpAgainstSlopeTest, DiagonalUphillTravelIsAgainst) {
+    EXPECT_TRUE(compositeJumpAgainstSlope(skiingEgo(0.4, 10000.0, 45.0)));
+    EXPECT_TRUE(compositeJumpAgainstSlope(skiingEgo(0.4, 10000.0, -45.0)));
+}
+
+TEST(CompositeJumpAgainstSlopeTest, SteepnessBoundaryStraightUpTheSlope) {
+    double const t = k_composite_jump_uphill_min;
+    EXPECT_FALSE(compositeJumpAgainstSlope(skiingEgo(slopeForSteepness(t - 0.0001), 10000.0)));
+    EXPECT_TRUE(compositeJumpAgainstSlope(skiingEgo(slopeForSteepness(t + 0.0001), 10000.0)));
+}
+
+// On slope 0.4 the fall-line steepness is about 0.371; at 60 degrees off straight up its
+// along-travel part is half that (above the threshold), at 75 degrees about a quarter (below).
+TEST(CompositeJumpAgainstSlopeTest, TravelAngleScalesTheSteepnessByItsCosine) {
+    EXPECT_TRUE(compositeJumpAgainstSlope(skiingEgo(0.4, 10000.0, 60.0)));
+    EXPECT_FALSE(compositeJumpAgainstSlope(skiingEgo(0.4, 10000.0, 75.0)));
+}
+
+TEST(CompositeJumpAgainstSlopeTest, VerticalVelocityDoesNotMatter) {
+    for (double const vz : {-20000.0, -1000.0, 0.0, 1000.0, 20000.0}) {
+        EXPECT_TRUE(compositeJumpAgainstSlope(skiingEgo(0.4, 10000.0, 0.0, vz))) << vz;
+        EXPECT_FALSE(compositeJumpAgainstSlope(skiingEgo(0.4, 10000.0, 180.0, vz))) << vz;
+        EXPECT_FALSE(compositeJumpAgainstSlope(
+            skiingEgo(0.4, k_composite_jump_min_speed_mm_s - 1.0, 0.0, vz)))
+            << vz;
+    }
+}
+
+TEST(CompositeJumpAgainstSlopeTest, GroundedIsNotRead) {
+    EgoContext ego = skiingEgo(0.4, 10000.0);
+    ego.grounded = false;
+    EXPECT_TRUE(compositeJumpAgainstSlope(ego));
+}
+
+// --------------------------------------------------------------------------
+// k_up_jump_jet under the slope gate and the jump cooldown.
+// --------------------------------------------------------------------------
+
+constexpr NanosecondI64 k_tick_ns = k_physics_tick_ns * ns;
+constexpr NanosecondI64 k_one_ns = std::int64_t{1} * ns;
+
+void expectJetUp(PlayerInputState const& out, std::int8_t thrust_z = 1) {
+    EXPECT_TRUE(out.controls.jet_held);
+    EXPECT_EQ(out.controls.thrust_z, thrust_z);
+    EXPECT_FALSE(out.intents.jump_pressed);
+}
+
+void expectJumpNoJet(PlayerInputState const& out) {
+    EXPECT_TRUE(out.intents.jump_pressed);
+    EXPECT_FALSE(out.controls.jet_held);
+}
+
+TEST(KeyMapperUpJumpJetCooldownTest, ClosedCooldownJetsUpOpenCooldownJumps) {
+    EgoContext ego = defaultEgo();
+    ego.jump_cooldown_remaining = k_tick_ns + k_one_ns;
+    {
+        KeyMapper mapper;
+        expectJetUp(mapAt(mapper, with({InputAction::k_up_jump_jet}), ego, KeymapSettings{}, 0));
+    }
+    ego.jump_cooldown_remaining = k_tick_ns;
+    {
+        KeyMapper mapper;
+        expectJumpNoJet(
+            mapAt(mapper, with({InputAction::k_up_jump_jet}), ego, KeymapSettings{}, 0));
+    }
+}
+
+TEST(KeyMapperUpJumpJetCooldownTest, HeldKeyJumpsOnTheFrameTheCooldownOpensWithoutADash) {
+    KeyMapper mapper;
+    KeymapSettings const settings;
+    ActionLevels const held = with({InputAction::k_up_jump_jet});
+    EgoContext ego = defaultEgo();
+    ego.jump_cooldown_remaining = k_jump_min_interval;
+    expectJetUp(mapAt(mapper, held, ego, settings, 0));
+    ego.jump_cooldown_remaining = k_tick_ns + k_one_ns;
+    expectJetUp(mapAt(mapper, held, ego, settings, 16));
+    ego.jump_cooldown_remaining = 0 * ns;
+    PlayerInputState const opening = mapAt(mapper, held, ego, settings, 33);
+    EXPECT_TRUE(opening.intents.jump_pressed);
+    EXPECT_FALSE(opening.intents.dash_pressed);
+}
+
+TEST(KeyMapperUpJumpJetCooldownTest, AttachedClosedCooldownJetsLevelOpenCooldownJumps) {
+    EgoContext ego = defaultEgo();
+    ego.grounded = false;
+    ego.attached = true;
+    ego.jump_cooldown_remaining = k_tick_ns + k_one_ns;
+    {
+        KeyMapper mapper;
+        expectJetUp(mapAt(mapper, with({InputAction::k_up_jump_jet}), ego, KeymapSettings{}, 0), 0);
+    }
+    ego.jump_cooldown_remaining = 0 * ns;
+    {
+        KeyMapper mapper;
+        EXPECT_TRUE(mapAt(mapper, with({InputAction::k_up_jump_jet}), ego, KeymapSettings{}, 0)
+                        .intents.jump_pressed);
+    }
+}
+
+TEST(KeyMapperUpJumpJetCooldownTest, ElementalJumpsIgnoreTheCooldown) {
+    EgoContext ego = defaultEgo();
+    ego.jump_cooldown_remaining = k_jump_min_interval;
+    for (InputAction const key : {InputAction::k_jump, InputAction::k_up_jump}) {
+        KeyMapper mapper;
+        EXPECT_TRUE(mapAt(mapper, with({key}), ego, KeymapSettings{}, 0).intents.jump_pressed)
+            << static_cast<int>(key);
+    }
+}
+
+TEST(KeyMapperUpJumpJetSlopeTest, AgainstTheSlopeJetsUpInsteadOfJumping) {
+    KeyMapper mapper;
+    EgoContext const ego = skiingEgo(0.4, 10000.0);
+    ASSERT_TRUE(compositeJumpAgainstSlope(ego));
+    expectJetUp(mapAt(mapper, with({InputAction::k_up_jump_jet}), ego, KeymapSettings{}, 0));
+}
+
+TEST(KeyMapperUpJumpJetSlopeTest, EachUngatedClassJumpsWithoutJetting) {
+    struct Case {
+        char const* name;
+        EgoContext ego;
+    };
+    EgoContext zero_normal = skiingEgo(0.4, 10000.0);
+    zero_normal.ski_normal = Vec3d{};
+    EgoContext flat = skiingEgo(0.4, 10000.0);
+    flat.ski_normal = Vec3d{0.0, 0.0, 1.0};
+    std::vector<Case> const cases = {
+        {"zero normal", zero_normal},
+        {"flat normal", flat},
+        {"below speed floor", skiingEgo(0.4, k_composite_jump_min_speed_mm_s - 1.0)},
+        {"downhill", skiingEgo(0.4, 10000.0, 180.0)},
+        {"across", skiingEgo(0.4, 10000.0, 90.0)},
+        {"gentle slope",
+         skiingEgo(slopeForSteepness(k_composite_jump_uphill_min - 0.0001), 10000.0)},
+    };
+    for (Case const& c : cases) {
+        ASSERT_FALSE(compositeJumpAgainstSlope(c.ego)) << c.name;
+        KeyMapper mapper;
+        PlayerInputState const out =
+            mapAt(mapper, with({InputAction::k_up_jump_jet}), c.ego, KeymapSettings{}, 0);
+        EXPECT_TRUE(out.intents.jump_pressed) << c.name;
+        EXPECT_FALSE(out.controls.jet_held) << c.name;
+    }
+}
+
+TEST(KeyMapperUpJumpJetSlopeTest, AttachedIsNeverSlopeGated) {
+    for (bool const grounded : {false, true}) {
+        KeyMapper mapper;
+        EgoContext ego = skiingEgo(0.4, 10000.0);
+        ego.grounded = grounded;
+        ego.attached = true;
+        EXPECT_TRUE(mapAt(mapper, with({InputAction::k_up_jump_jet}), ego, KeymapSettings{}, 0)
+                        .intents.jump_pressed)
+            << grounded;
+    }
+}
+
+TEST(KeyMapperUpJumpJetSlopeTest, ElementalJumpsIgnoreTheSlopeGate) {
+    EgoContext const ego = skiingEgo(0.4, 10000.0);
+    ASSERT_TRUE(compositeJumpAgainstSlope(ego));
+    for (InputAction const key : {InputAction::k_jump, InputAction::k_up_jump}) {
+        KeyMapper mapper;
+        EXPECT_TRUE(mapAt(mapper, with({key}), ego, KeymapSettings{}, 0).intents.jump_pressed)
+            << static_cast<int>(key);
+    }
+}
+
+// --------------------------------------------------------------------------
+// Dash taps need a rise of the jet key itself.
+// --------------------------------------------------------------------------
+
+EgoContext airborneEgo() {
+    EgoContext ego = defaultEgo();
+    ego.grounded = false;
+    return ego;
+}
+
+std::int64_t windowMs(KeymapSettings const& settings) {
+    return settings.dash_double_tap_window.numerical_value_in(ns) / 1'000'000;
+}
+
+// (a): held up_jump_jet, airborne (a tap), lands for two frames (a jump, jet off) and takes off
+// again within the window: the jet coming back on under the held key is no tap.
+// The last frame is at 60 ms.
+void heldAcrossALanding(KeyMapper& mapper, KeymapSettings const& settings) {
+    ActionLevels const held = with({InputAction::k_up_jump_jet});
+    PlayerInputState const first = mapAt(mapper, held, airborneEgo(), settings, 0);
+    EXPECT_TRUE(first.controls.jet_held);
+    EXPECT_FALSE(first.intents.dash_pressed);
+    EXPECT_FALSE(mapAt(mapper, held, defaultEgo(), settings, 20).controls.jet_held);
+    EXPECT_FALSE(mapAt(mapper, held, defaultEgo(), settings, 40).controls.jet_held);
+    PlayerInputState const again = mapAt(mapper, held, airborneEgo(), settings, 60);
+    EXPECT_TRUE(again.controls.jet_held);
+    EXPECT_FALSE(again.intents.dash_pressed);
+}
+
+TEST(KeyMapperDashTapTest, HeldUpJumpJetAcrossALandingDoesNotDash) {
+    KeyMapper mapper;
+    KeymapSettings const settings;
+    ASSERT_GT(windowMs(settings), 100);
+    heldAcrossALanding(mapper, settings);
+}
+
+TEST(KeyMapperDashTapTest, ARealSecondPressAfterALandingDashesAgainstTheFirstKeyRise) {
+    KeyMapper mapper;
+    KeymapSettings const settings;
+    ASSERT_GT(windowMs(settings), 100);
+    heldAcrossALanding(mapper, settings);
+    mapAt(mapper, ActionLevels{}, airborneEgo(), settings, 80);
+    EXPECT_TRUE(mapAt(mapper, with({InputAction::k_up_jump_jet}), airborneEgo(), settings, 100)
+                    .intents.dash_pressed);
+}
+
+TEST(KeyMapperDashTapTest, ResetForgetsThePreviousTap) {
+    KeyMapper mapper;
+    KeymapSettings const settings;
+    ASSERT_GT(windowMs(settings), 100);
+    heldAcrossALanding(mapper, settings);
+    mapper.reset();
+    mapAt(mapper, ActionLevels{}, airborneEgo(), settings, 80);
+    EXPECT_FALSE(mapAt(mapper, with({InputAction::k_up_jump_jet}), airborneEgo(), settings, 100)
+                     .intents.dash_pressed);
+}
+
+TEST(KeyMapperDashTapTest, TwoJetPressesDashInsideTheDefaultWindowOnly) {
+    KeymapSettings const settings;
+    std::int64_t const w = windowMs(settings);
+    ActionLevels const pressed = with({InputAction::k_jet});
+    {
+        KeyMapper mapper;
+        mapAt(mapper, pressed, defaultEgo(), settings, 0);
+        mapAt(mapper, ActionLevels{}, defaultEgo(), settings, 10);
+        EXPECT_TRUE(mapAt(mapper, pressed, defaultEgo(), settings, w * 2 / 3).intents.dash_pressed);
+    }
+    {
+        KeyMapper mapper;
+        mapAt(mapper, pressed, defaultEgo(), settings, 0);
+        mapAt(mapper, ActionLevels{}, defaultEgo(), settings, 10);
+        EXPECT_FALSE(
+            mapAt(mapper, pressed, defaultEgo(), settings, w * 4 / 3).intents.dash_pressed);
+    }
+}
+
+TEST(KeyMapperDashTapTest, APressThatResolvesToAJumpIsNoTap) {
+    KeyMapper mapper;
+    KeymapSettings const settings;
+    ASSERT_GT(windowMs(settings), 100);
+    ActionLevels const pressed = with({InputAction::k_up_jump_jet});
+    PlayerInputState const jump = mapAt(mapper, pressed, defaultEgo(), settings, 0);
+    ASSERT_TRUE(jump.intents.jump_pressed);
+    ASSERT_FALSE(jump.controls.jet_held);
+    mapAt(mapper, ActionLevels{}, airborneEgo(), settings, 20);
+    PlayerInputState const jet = mapAt(mapper, pressed, airborneEgo(), settings, 100);
+    EXPECT_TRUE(jet.controls.jet_held);
+    EXPECT_FALSE(jet.intents.dash_pressed);
 }
 
 }  // namespace
