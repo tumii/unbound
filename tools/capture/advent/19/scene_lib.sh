@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-# Sourced by the advent video-19 capture scripts; defines six functions and runs nothing.
+# Sourced by the advent video-19 capture scripts; defines eight functions and runs nothing.
 #
 # scene19_setup SCRIPT: prepares a video-19 script run.
 #   cds to the repo root, sources tools/capture/advent/config.sh, sets scene19_script=SCRIPT (the
@@ -17,6 +17,19 @@
 # scene19_expect_start_z NAME AGENT MIN_MM: exits 1 unless the z (6th field) of the first
 #   "agent AGENT " line of $scene19_out/NAME.trace is greater than MIN_MM. On failure it prints
 #   "SCRIPT: scene NAME: agent AGENT starts at z <z>, not above MIN_MM" to stderr.
+#
+# scene19_cap_hud: writes $scene19_out/config/cap.hud.cfg, ego.hud.cfg with its blank
+#   hud_element_23 replaced by the offense voice-timer box of configs/default.hud.cfg (timers_o).
+#   Exits 1 unless the file then has exactly one type=voice_timers line, printing
+#   "SCRIPT: cap.hud.cfg has no voice_timers line". Run after scene19_setup.
+#
+# scene19_expect_step NAME AGENT DELTA FROM_MS TO_MS: the first change of AGENT's score in
+#   $scene19_out/NAME.trace after its first score line: a line's recording ms is 10 x (number of
+#   "tick " lines before it - 1). Passes when the change is DELTA and its ms lies in FROM_MS..TO_MS
+#   (inclusive): writes "<ms> <delta>" to $scene19_out/NAME.step and prints
+#   "SCRIPT: scene NAME: agent AGENT +<delta> at <ms> ms". Otherwise exits 1 with
+#   "SCRIPT: scene NAME: agent AGENT steps <delta> at <ms> ms, expected DELTA in FROM_MS..TO_MS",
+#   or "SCRIPT: scene NAME: agent AGENT has no score step" when the score never changes.
 #
 # scene19_capture NAME SCENE TRACK FROM TO HUD: removes $scene19_out/cap_NAME, captures the replay of
 #   scene SCENE through $scene19_here/TRACK.track.ubd from FROM to TO ms with HUD set HUD, frame
@@ -57,6 +70,37 @@ scene19_expect_start_z() {
         echo "$scene19_script: scene $1: agent $2 starts at z $z, not above $3" >&2
         exit 1
     fi
+}
+
+scene19_cap_hud() {
+    local timers="type=voice_timers name=timers_o anchor=top pivot=top-right offset=-8,80 size=220,40 timers=offense bg=#00000070 border=1 team_border=1 team_bg=1 font=13"
+    local hud="$scene19_out/config/cap.hud.cfg"
+    sed "s|^hud_element_23 = \$|hud_element_23 = $timers|" "$scene19_out/config/ego.hud.cfg" >"$hud"
+    if (($(grep -c 'type=voice_timers' "$hud") != 1)); then
+        echo "$scene19_script: cap.hud.cfg has no voice_timers line" >&2
+        exit 1
+    fi
+}
+
+scene19_expect_step() {
+    local result
+    result=$(awk -v a="$2" '
+        $1 == "tick" { t++; next }
+        $1 == "score" && $2 == a {
+            if (!seen) { seen = 1; base = $3 }
+            else if ($3 != base) { print 10 * (t - 1), $3 - base; exit }
+        }' "$scene19_out/$1.trace")
+    if [[ -z "$result" ]]; then
+        echo "$scene19_script: scene $1: agent $2 has no score step" >&2
+        exit 1
+    fi
+    local ms="${result% *}" delta="${result#* }"
+    if ((delta != $3 || ms < $4 || ms > $5)); then
+        echo "$scene19_script: scene $1: agent $2 steps $delta at $ms ms, expected $3 in $4..$5" >&2
+        exit 1
+    fi
+    echo "$ms $delta" >"$scene19_out/$1.step"
+    echo "$scene19_script: scene $1: agent $2 +$delta at $ms ms"
 }
 
 scene19_capture() {
