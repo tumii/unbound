@@ -102,6 +102,8 @@ render:backend_3d -> render:mesh_quality
 # The scene viewer's mesh inspection view rides in FrameScene.
 render:api -> render:mesh_view
 render:api -> render:self_view
+# The capture tap hands out read-back frames (render:capture_frame, a std-only leaf).
+render:api -> render:capture_frame
 render:api -> kinematics
 render:api -> world
 # HudState carries the main and session threads' live profiles (//unbound/profile:data).
@@ -318,6 +320,8 @@ render:gpu_context -> render:glow_tuning
 # The opt-in environment switch for GPU debug mode.
 render:gpu_context -> render:gpu_debug
 render:gpu_context -> render:present_mode
+# The capture ring delivers its downloads as CaptureFrame.
+render:gpu_context -> render:capture_frame
 # The render.acquire, render.passes and render.submit scopes of renderFrame.
 render:gpu_context -> profile
 
