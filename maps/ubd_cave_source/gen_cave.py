@@ -1,215 +1,389 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-"""Generates the 3-layer cave fixture (a central cavern with multiple exits to
-the surface) as authorable map source: three 16-bit grayscale PNG layers plus
-a JSON manifest with a `regions` array, written next to this script.
+"""Generates ubd_cave, a 400 m square cave under a pock-marked crater top, as authorable map
+source: five 16-bit grayscale PNG layers plus a JSON manifest, written next to this script.
 
-Layer doctrine (bottom-up): layer 0 = cave floor (fully defined); layer 1 =
-cave ceiling (mountain underside); layer 2 = mountain outer top. Layers 1 and
-2 bound one slab (the mountain rock). Heights are total everywhere -- a
-region masks a surface out, but the height data underneath stays a real,
-interpolatable value, so every exit shaft is a circular VOID region through
-the slab (`layer_gap`, base_layer 1) rather than a hole punched in the
-heightmaps themselves. The cavern also carries two showcase solid regions: a
-straight vertical side (floor-to-ceiling) and a half-height divider that
-sections part of the interior without reaching the ceiling.
+The cave is a plaza around a bowl under the central crater, ringed by the highway trough and a
+higher outer floor; four coloured skylight holes on the quarter bisectors open the roof, and the
+outer quarter of each hole's wall drops as a sheer cliff to the cave floor. Past the open radius
+the ceiling curves down onto the floor and closes the cave. Every number lives in the frozen
+`Layout` record; the height functions, region builders and zone builders only combine its fields.
 
-The cavern is bounded by rock, not by the map edge: past RIM_INNER the
-ceiling curves down onto the floor, so the void between layers 0 and 1
-pinches shut on layer PARITY alone -- no region, the pinch constraint's own
-case.
+Layer doctrine (bottom-up): layer 0 = deep floor (the floor 3 m lower), layer 1 = its twin with
+identical samples, layer 2 = cave floor (spawn layer), layer 3 = cave ceiling, layer 4 = crater top
+(overview layer). The 0-1 gap has zero thickness, so the slab 1-2 is ground everywhere until a
+region opens it: the trough is a void circle through that slab re-filled inside its inner lip, which
+gives it exact vertical, circular lips flush with both floors. The crater and the holes are void
+circles through the roof slab 3-4; the cliffs are solid polygons filling the cave gap 2-3.
 
-Run from anywhere:  python3 maps/ubd_cave_source/gen_cave.py
+Contract (what the map test may pin):
+- 5 layers at 1 m baked cells (`cell_mm` / `refine`), a 2 `half_extent_m` square, `spawn_layer` 2,
+  `overview_layer` 4, no modes.
+- The map is mirror-symmetric about both axes.
+- Plaza: between the crater and `inner_lip_m` the floor is `plaza_m`; the bowl inside
+  `crater_radius_m` lies below it, `bowl_depth_m` deep at the origin.
+- Outer floor: from `outer_lip_m` outward it is `plaza_m` + `outer_rise_m`.
+- Trough: between `inner_lip_m` and `outer_lip_m` the only solid under the ceiling is the deep
+  floor, `deep_drop_m` under the floors, below the pipe's lowest point (`highway_radius_m`'s pipe of
+  `pipe_radius_m` whose bottom lies `pipe_bottom_below_plaza_m` under the plaza).
+- The crater (`crater_radius_m`) and the four holes (`hole_radius_m` at `hole_distance_m` on the
+  bisectors) are open from the floor to the sky; the holes carry the quadrant colours NE yellow,
+  NW blue, SW green, SE red as outline colours.
+- Cliffs: outward of each hole's outer quarter, out to `bulge_outer_m` from its centre, the column
+  is solid from below the floor to the top; toward the map centre the cave stays open.
+- Clearance: ceiling minus floor is at least 20 m at `highway_radius_m`, 15 m at 125 m and 10 m at
+  145 m.
+- Top: inside `pock_max_centre_m` it lies within `pock_depth_max_m` of `top_m` (pock marks at most
+  that deep, their rims at most a quarter of it high); past `top_rim_crest_m` it is `top_m` +
+  `top_rim_rise_m`.
+- Spawn: eight convex zones, four per team (team 1 south, team 2 north), between `spawn_r_in_m` and
+  `spawn_r_out_m` and `spawn_wall_margin_deg` off both axes, all on the outer floor.
+- Sun: a blue sun of `sun_diameter_deg`.
+
+Run from anywhere:  python3 maps/ubd_cave_source/gen_cave.py [--check]
 """
 import json
 import math
 import os
+import random
 import struct
+import sys
 import zlib
-
-MOON_AZIMUTH_DEG = 51
-MOON_ELEVATION_DEG = 50
-MOON_DIAMETER_DEG = 0
-# ISSUE 26-11-30-15 ubd_cave: map-select overview is a flat dark square
-MOON_COLOR = [0.80, 0.86, 1.0]
-MOON_INTENSITY = 0.6
-MOON_AMBIENT = 0.65
-
-W = H = 101
-CELL_MM = 4000
-CX = CY = (W - 1) / 2.0
-
-# Exit shafts: (col, row, radius) in cells, converted to mm regions below.
-CENTRAL_EXIT = (CX, CY, 12.0)
-SIDE_EXITS = [(CX - 28, CY, 7.0), (CX + 28, CY, 7.0),
-              (CX, CY - 28, 7.0), (CX, CY + 28, 7.0)]
-EXITS = [CENTRAL_EXIT] + SIDE_EXITS
+from dataclasses import dataclass
 
 
-def radius(ix, iy):
-    return math.hypot(ix - CX, iy - CY)
+@dataclass(frozen=True)
+class Layout:
+    cell_mm: int = 2000
+    refine: int = 2
+    half_extent_m: float = 200.0
+    plaza_m: float = 10.0
+    outer_rise_m: float = 1.5
+    deep_drop_m: float = 3.0
+    crater_radius_m: float = 48.0
+    bowl_depth_m: float = 8.0
+    open_radius_m: float = 152.0
+    rim_outer_m: float = 184.0
+    ceil_base_m: float = 14.0
+    ceil_dome_m: float = 30.0
+    ceil_dome_radius_m: float = 175.0
+    pipe_radius_m: float = 6.0
+    pipe_bottom_below_plaza_m: float = 0.5
+    hole_radius_m: float = 28.0
+    hole_distance_m: float = 112.0
+    hole_angles_deg: tuple = (45.0, 135.0, 225.0, 315.0)
+    hole_colors: tuple = ((1.0, 0.90, 0.10), (0.10, 0.55, 1.0), (0.20, 1.0, 0.35), (1.0, 0.15, 0.15))
+    hole_fill_color: tuple = (0.08, 0.08, 0.09, 1.0)
+    hole_grid_alpha: float = 0.35
+    bulge_outer_m: float = 90.0
+    top_m: float = 50.0
+    top_rim_rise_m: float = 30.0
+    top_rim_inner_m: float = 170.0
+    top_rim_crest_m: float = 190.0
+    pock_per_quadrant: int = 12
+    pock_seed: int = 7
+    pock_max_centre_m: float = 160.0
+    pock_radius_min_m: float = 4.0
+    pock_radius_max_m: float = 10.0
+    pock_depth_min_m: float = 0.8
+    pock_depth_max_m: float = 2.0
+    pock_edge_margin_m: float = 1.0
+    pock_clearance_m: float = 4.0
+    pock_max_tries: int = 100000
+    spawn_r_in_m: float = 108.0
+    spawn_r_out_m: float = 132.0
+    spawn_wall_margin_deg: float = 10.0
+    # ISSUE 26-11-30-15 ubd_cave: map-select overview is a flat dark square
+    sun_azimuth_deg: float = 51
+    sun_elevation_deg: float = 50
+    sun_diameter_deg: float = 4.24
+    sun_color: tuple = (0.30, 0.50, 1.0)
+    sun_intensity: float = 0.6
+    sun_ambient: float = 0.65
+    z_zero_mm: int = -10000
+    z_step_mm: int = 2
+
+    @property
+    def samples(self):
+        """Authored samples per side."""
+        return int(round(2 * self.half_extent_m * 1000 / self.cell_mm)) + 1
+
+    @property
+    def highway_radius_m(self):
+        """Radius of the highway's centre line: two thirds of the open radius."""
+        return 2.0 / 3.0 * self.open_radius_m
+
+    @property
+    def inner_lip_m(self):
+        """Radius where the pipe's circle crosses the plaza floor."""
+        r = self.pipe_radius_m
+        d = r - self.pipe_bottom_below_plaza_m
+        return self.highway_radius_m - math.sqrt(r * r - d * d)
+
+    @property
+    def outer_lip_m(self):
+        """Radius where the pipe's circle crosses the outer floor."""
+        r = self.pipe_radius_m
+        d = r - self.pipe_bottom_below_plaza_m - self.outer_rise_m
+        return self.highway_radius_m + math.sqrt(r * r - d * d)
+
+    @property
+    def step_radius_m(self):
+        """Radius of the floor step from plaza to outer floor, midway between the lips."""
+        return 0.5 * (self.inner_lip_m + self.outer_lip_m)
 
 
-def floor_mm(ix, iy):
-    # Gently varying cave floor, dipping to 0 in places (a legitimate height,
-    # not a hole -- height 0 carries no special meaning anywhere anymore).
-    return max(0, int(round(1200 + 1200 * math.sin(ix / 9.0) * math.cos(iy / 11.0))))
-
-
-# The annulus over which the ceiling curves down onto the floor and shuts the
-# cavern. Inside RIM_INNER is open cave; outside RIM_OUTER the two layers touch.
-# RIM_INNER clears the outermost side shaft (centre 28 + radius 7 in cells),
-# so no exit is ever swallowed by the closing rim.
-RIM_INNER = 38.0
-RIM_OUTER = 46.0
-
-
-def rim_blend(ix, iy):
-    # 0 in the open cavern, 1 where the ceiling has landed on the floor, with a
-    # zero-derivative ease at both ends so the rock meets each surface
-    # tangentially rather than creasing into it.
-    t = (radius(ix, iy) - RIM_INNER) / (RIM_OUTER - RIM_INNER)
+def smoothstep(t):
+    """Cubic ease t^2 (3 - 2t) on t clamped to [0, 1]."""
     t = min(1.0, max(0.0, t))
     return t * t * (3.0 - 2.0 * t)
 
 
-def ceiling_mm(ix, iy):
-    # Domed cavern ceiling: high (~24 m) at the centre, pinching to ~6 m, then
-    # curving down onto the floor across the rim so the cavern is enclosed.
-    # Computed everywhere, including under the exit shafts -- the regions
-    # carve solidity out of this surface, the surface itself stays whole.
-    dome = max(0.0, 1.0 - (radius(ix, iy) / 45.0) ** 2)
-    cavern = 6000 + 18000 * dome
-    floor = floor_mm(ix, iy)
-    blend = rim_blend(ix, iy)
-    # Never below the floor: the two faces are allowed to touch, never cross.
-    return max(floor, int(round(cavern + (floor - cavern) * blend)))
+def sample_xy(lay, ix, iy):
+    """Metres east and north of the map centre of authored sample (ix, iy)."""
+    c = (lay.samples - 1) / 2.0
+    cell_m = lay.cell_mm / 1000.0
+    return (ix - c) * cell_m, (iy - c) * cell_m
 
 
-def top_mm(ix, iy):
-    # Mountain outer surface: a taller dome, above the ceiling everywhere.
-    dome = max(0.0, 1.0 - (radius(ix, iy) / 60.0) ** 2)
-    return int(round(40000 + 20000 * dome))
+def floor_height(lay, x, y):
+    """Cave floor: the bowl inside the crater, the plaza out to the step, the outer floor beyond."""
+    r = math.hypot(x, y)
+    if r < lay.crater_radius_m:
+        q = 1.0 - (r / lay.crater_radius_m) ** 2
+        return lay.plaza_m - lay.bowl_depth_m * q * q
+    if r < lay.step_radius_m:
+        return lay.plaza_m
+    return lay.plaza_m + lay.outer_rise_m
 
 
-def write_png16(path, samples):
+def ceiling_height(lay, x, y):
+    """Domed ceiling that curves down onto the floor across the closing rim, never below the floor."""
+    r = math.hypot(x, y)
+    dome = lay.ceil_base_m + lay.ceil_dome_m * (1.0 - (r / lay.ceil_dome_radius_m) ** 2)
+    f = floor_height(lay, x, y)
+    t = smoothstep((r - lay.open_radius_m) / (lay.rim_outer_m - lay.open_radius_m))
+    return max(f, dome + (f - dome) * t)
+
+
+def hole_centre(lay, deg):
+    """Centre of the hole on the bisector at deg degrees."""
+    a = math.radians(deg)
+    return lay.hole_distance_m * math.cos(a), lay.hole_distance_m * math.sin(a)
+
+
+def pock_marks(lay):
+    """Seeded pock marks (x, y, radius, depth) of the first quadrant, mirrored into all four."""
+    rng = random.Random(lay.pock_seed)
+    quad = []
+    tries = 0
+    hx, hy = hole_centre(lay, lay.hole_angles_deg[0])
+    while len(quad) < lay.pock_per_quadrant and tries < lay.pock_max_tries:
+        tries += 1
+        a = rng.uniform(lay.pock_radius_min_m, lay.pock_radius_max_m)
+        depth = rng.uniform(lay.pock_depth_min_m, lay.pock_depth_max_m)
+        x = rng.uniform(a + lay.pock_edge_margin_m, lay.pock_max_centre_m)
+        y = rng.uniform(a + lay.pock_edge_margin_m, lay.pock_max_centre_m)
+        if math.hypot(x, y) > lay.pock_max_centre_m - a:
+            continue
+        if math.hypot(x, y) < lay.crater_radius_m + a + lay.pock_clearance_m:
+            continue
+        if math.hypot(x - hx, y - hy) < lay.hole_radius_m + a + lay.pock_clearance_m:
+            continue
+        if any(math.hypot(x - qx, y - qy) < 1.6 * (a + qa) for qx, qy, qa, _ in quad):
+            continue
+        quad.append((x, y, a, depth))
+    out = []
+    for sx in (1, -1):
+        for sy in (1, -1):
+            out += [(sx * x, sy * y, a, d) for x, y, a, d in quad]
+    return out
+
+
+def top_height(lay, pocks, x, y):
+    """Crater top: flat inside the rim, rising to the crest, with every pock mark's dent and rim."""
+    r = math.hypot(x, y)
+    z = lay.top_m + lay.top_rim_rise_m * smoothstep((r - lay.top_rim_inner_m) /
+                                                     (lay.top_rim_crest_m - lay.top_rim_inner_m))
+    for cx, cy, a, depth in pocks:
+        rho = math.hypot(x - cx, y - cy) / a
+        if rho >= 2.0:
+            continue
+        if rho < 1.0:
+            q = 1.0 - rho * rho
+            z -= 0.75 * depth * q * q
+        z += 0.25 * depth * math.exp(-((rho - 1.0) / 0.25) ** 2)
+    return z
+
+
+def png16(lay, rows_m):
+    """16-bit grayscale PNG bytes of a grid of heights in metres, rows written north to south."""
     def chunk(tag, data):
         body = tag + data
         return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
 
-    ihdr = struct.pack(">IIBBBBB", W, H, 16, 0, 0, 0, 0)  # 16-bit grayscale
-    # Rows written north-to-south (grid row H-1 first) so loadHeightmapPng's
+    def px(h_m):
+        return int(round((h_m * 1000.0 - lay.z_zero_mm) / lay.z_step_mm))
+
+    n = lay.samples
+    ihdr = struct.pack(">IIBBBBB", n, n, 16, 0, 0, 0, 0)
+    # Rows written north-to-south (grid row n-1 first) so loadHeightmapPng's
     # flip-on-load reproduces this script's own grid row order exactly (see
     # map_compile_lib.cpp's writeHeightmapPng, the inverse of the same rule).
     raw = b"".join(
-        b"\x00" + b"".join(struct.pack(">H", samples[H - 1 - row][ix]) for ix in range(W))
-        for row in range(H)
-    )
-    with open(path, "wb") as f:
-        f.write(b"\x89PNG\r\n\x1a\n")
-        f.write(chunk(b"IHDR", ihdr))
-        f.write(chunk(b"IDAT", zlib.compress(raw, 9)))
-        f.write(chunk(b"IEND", b""))
+        b"\x00" + b"".join(struct.pack(">H", px(rows_m[n - 1 - row][ix])) for ix in range(n))
+        for row in range(n))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(raw, 9)) +
+            chunk(b"IEND", b""))
+
+
+def mm(v):
+    """Metres to millimetres, rounded to a micrometre."""
+    return round(v * 1000.0, 3)
+
+
+def circle(cx, cy, r, sign, base, style=None):
+    """A layer_gap circle region on base_layer base, with optional colour fields."""
+    d = {"shape": "circle", "sign": sign, "extent": "layer_gap", "base_layer": base,
+         "center_mm": [mm(cx), mm(cy)], "radius_mm": mm(r)}
+    if style:
+        d.update(style)
+    return d
+
+
+def cliff(lay, deg):
+    """Solid cave-gap polygon outward of the hole at deg: its outer quarter, then the far arc."""
+    cx, cy = hole_centre(lay, deg)
+    pts = []
+    for k in range(-45, 46):
+        a = math.radians(deg + k)
+        pts.append([mm(cx + lay.hole_radius_m * math.cos(a)), mm(cy + lay.hole_radius_m * math.sin(a))])
+    for k in range(45, -46, -1):
+        a = math.radians(deg + k)
+        pts.append([mm(cx + lay.bulge_outer_m * math.cos(a)), mm(cy + lay.bulge_outer_m * math.sin(a))])
+    return {"shape": "polygon", "sign": "solid", "extent": "layer_gap", "base_layer": 2, "points_mm": pts}
+
+
+def regions(lay):
+    """Trough cut and refill, crater, the four coloured holes, then the four cliffs."""
+    out = [circle(0.0, 0.0, lay.outer_lip_m, "void", 1),
+           circle(0.0, 0.0, lay.inner_lip_m, "solid", 1),
+           circle(0.0, 0.0, lay.crater_radius_m, "void", 3)]
+    for deg, rgb in zip(lay.hole_angles_deg, lay.hole_colors):
+        cx, cy = hole_centre(lay, deg)
+        out.append(circle(cx, cy, lay.hole_radius_m, "void", 3, {
+            "fill_color": list(lay.hole_fill_color),
+            "grid_color": [rgb[0], rgb[1], rgb[2], lay.hole_grid_alpha],
+            "outline_color": [rgb[0], rgb[1], rgb[2], 1.0]}))
+    for deg in lay.hole_angles_deg:
+        out.append(cliff(lay, deg))
+    return out
+
+
+def zone_piece(lay, t0, t1, team):
+    """A convex zone piece: the outer arc at spawn_r_out_m from t0 to t1, then a straight inner chord
+    whose midpoint lies at spawn_r_in_m (its corners at spawn_r_in_m / cos(half the span))."""
+    half = math.radians(0.5 * (t1 - t0))
+    r_in = lay.spawn_r_in_m / math.cos(half)
+    n = int(round((t1 - t0) / 2.5))
+    pts = []
+    for k in range(n + 1):
+        a = math.radians(t0 + (t1 - t0) * k / n)
+        pts.append([mm(lay.spawn_r_out_m * math.cos(a)), mm(lay.spawn_r_out_m * math.sin(a))])
+    for a_deg in (t1, t0):
+        a = math.radians(a_deg)
+        pts.append([mm(r_in * math.cos(a)), mm(r_in * math.sin(a))])
+    return {"shape": "polygon", "points_mm": pts, "team": team}
+
+
+def spawn_zones(lay):
+    """Two convex pieces per quarter, kept off both axes: team 1 south, team 2 north."""
+    m = lay.spawn_wall_margin_deg
+    out = []
+    for lo, hi, team in ((-90.0, 0.0, 1), (-180.0, -90.0, 1), (0.0, 90.0, 2), (90.0, 180.0, 2)):
+        a0, a1 = lo + m, hi - m
+        mid = 0.5 * (a0 + a1)
+        out += [zone_piece(lay, a0, mid, team), zone_piece(lay, mid, a1, team)]
+    return out
+
+
+def layer_grids(lay):
+    """The five layer grids in metres, bottom up, and the pock marks of the top."""
+    n = lay.samples
+    pocks = pock_marks(lay)
+    pts = [[sample_xy(lay, ix, iy) for ix in range(n)] for iy in range(n)]
+    floor = [[floor_height(lay, x, y) for x, y in row] for row in pts]
+    deep = [[v - lay.deep_drop_m for v in row] for row in floor]
+    ceil = [[ceiling_height(lay, x, y) for x, y in row] for row in pts]
+    top = [[top_height(lay, pocks, x, y) for x, y in row] for row in pts]
+    return [deep, deep, floor, ceil, top], pocks
+
+
+def guard_failure(lay, grids, pocks):
+    """Reason the outputs must not be written, or None: unordered layers, too deep a pock mark or a
+    height outside the 16-bit range."""
+    for i in range(len(grids) - 1):
+        for row_lo, row_hi in zip(grids[i], grids[i + 1]):
+            if any(lo > hi for lo, hi in zip(row_lo, row_hi)):
+                return "layer %d rises above layer %d" % (i, i + 1)
+    for _, _, _, depth in pocks:
+        if depth > lay.pock_depth_max_m:
+            return "pock mark deeper than %.1f m" % lay.pock_depth_max_m
+    top_m = (lay.z_zero_mm + 65535 * lay.z_step_mm) / 1000.0
+    for grid in grids:
+        for row in grid:
+            if min(row) < lay.z_zero_mm / 1000.0 or max(row) > top_m:
+                return "height outside the PNG range"
+    return None
+
+
+def build(lay):
+    """Renders the manifest and the five PNG layers into memory, keyed by file name."""
+    grids, pocks = layer_grids(lay)
+    failure = guard_failure(lay, grids, pocks)
+    outputs = {}
+    for i, rows in enumerate(grids):
+        outputs["ubd_cave_layer%d.png" % i] = png16(lay, rows)
+    manifest = {
+        "name": "ubd_cave",
+        "skybox": {"sun": {"azimuth_deg": lay.sun_azimuth_deg, "elevation_deg": lay.sun_elevation_deg,
+                           "diameter_deg": lay.sun_diameter_deg, "color": list(lay.sun_color),
+                           "intensity": lay.sun_intensity, "ambient": lay.sun_ambient}},
+        "cell_size_mm": lay.cell_mm,
+        "refine": lay.refine,
+        "layers": [{"heightmap": "ubd_cave_layer%d.png" % i, "z_zero_mm": lay.z_zero_mm,
+                    "z_step_mm": lay.z_step_mm} for i in range(len(grids))],
+        "spawn_layer": 2,
+        "overview_layer": 4,
+        "regions": regions(lay),
+        "spawn_zones": spawn_zones(lay),
+    }
+    outputs["ubd_cave.json"] = (json.dumps(manifest, indent=2) + "\n").encode()
+    return outputs, failure
 
 
 def main():
+    """Writes the outputs next to this script; with --check, compares them byte for byte instead."""
     here = os.path.dirname(os.path.abspath(__file__))
-    layer0 = [[floor_mm(ix, iy) for ix in range(W)] for iy in range(H)]
-    layer1 = [[ceiling_mm(ix, iy) for ix in range(W)] for iy in range(H)]
-    layer2 = [[top_mm(ix, iy) for ix in range(W)] for iy in range(H)]
-    write_png16(os.path.join(here, "ubd_cave_layer0.png"), layer0)
-    write_png16(os.path.join(here, "ubd_cave_layer1.png"), layer1)
-    write_png16(os.path.join(here, "ubd_cave_layer2.png"), layer2)
-
-    regions = []
-    for hx, hy, hr in EXITS:
-        regions.append({
-            "shape": "circle",
-            "sign": "void",
-            "extent": "layer_gap",
-            "base_layer": 1,
-            "center_mm": [(hx - CX) * CELL_MM, (hy - CY) * CELL_MM],
-            "radius_mm": hr * CELL_MM,
-        })
-
-    # Vertical cavern side: a straight solid wall spanning the full floor-to-
-    # ceiling gap, well clear of every shaft and inside RIM_INNER.
-    regions.append({
-        "shape": "wall",
-        "sign": "solid",
-        "extent": "layer_gap",
-        "base_layer": 0,
-        "from_mm": [-30000.0, -70000.0],
-        "to_mm": [30000.0, -70000.0],
-        "half_width_mm": 1500.0,
-    })
-
-    # Half-height divider: a solid wall standing 2.2 m above the floor,
-    # sectioning part of the cavern's interior without reaching the ceiling
-    # (cavern gap here is several metres tall).
-    regions.append({
-        "shape": "wall",
-        "sign": "solid",
-        "extent": "layer_offset",
-        "base_layer": 0,
-        "z_min_mm": 0.0,
-        "z_max_mm": 2200.0,
-        "from_mm": [70000.0, -30000.0],
-        "to_mm": [70000.0, 30000.0],
-        "half_width_mm": 600.0,
-    })
-
-    # One corner-triangle spawn zone per duelist team, fitted to the actual
-    # walkable cave floor rather than the map's bounding box: the cavern is
-    # circular, bounded by the closing rim (RIM_INNER..RIM_OUTER cells from
-    # centre -- see rim_blend), not by the square map edge, so a zone placed
-    # against the literal map corner would bake fine (the bake only checks the
-    # zone's anchor) and then spawn players inside solid rock. Every vertex
-    # here sits at radius <= 126491 mm from the origin, comfortably inside
-    # RIM_INNER (38 * CELL_MM = 152000 mm) with a 25+ m margin; the whole
-    # triangle then follows (a disk is convex, and distance-from-centre is
-    # convex, so its max over a triangle is attained at a vertex). South
-    # (team 1) and north (team 2), with the apex pointing at the centre: the south triangle's
-    # apex sits at y = -75000 mm, clearing the solid wall at y = -70000 +- 1500 mm (the
-    # wall's y-range never reaches past -68500 mm) by 6.5 m; the north
-    # triangle mirrors it across y = 0. Neither triangle's x range (+-50000
-    # mm) reaches the divider at x = 70000 mm.
-    spawn_zones = [
-        {
-            "shape": "polygon",
-            "points_mm": [[50000.0, -116000.0], [-50000.0, -116000.0], [0.0, -75000.0]],
-            "team": 1,
-        },
-        {
-            "shape": "polygon",
-            "points_mm": [[-50000.0, 116000.0], [50000.0, 116000.0], [0.0, 75000.0]],
-            "team": 2,
-        },
-    ]
-
-    manifest = {
-        "name": "ubd_cave",
-        "skybox": {"sun": {"azimuth_deg": MOON_AZIMUTH_DEG, "elevation_deg": MOON_ELEVATION_DEG,
-                           "diameter_deg": MOON_DIAMETER_DEG, "color": MOON_COLOR,
-                           "intensity": MOON_INTENSITY, "ambient": MOON_AMBIENT}},
-        "cell_size_mm": CELL_MM,
-        "refine": 4,
-        "layers": [
-            {"heightmap": "ubd_cave_layer0.png", "z_zero_mm": 0, "z_step_mm": 1},
-            {"heightmap": "ubd_cave_layer1.png", "z_zero_mm": 0, "z_step_mm": 1},
-            {"heightmap": "ubd_cave_layer2.png", "z_zero_mm": 0, "z_step_mm": 1},
-        ],
-        "spawn_layer": 0,
-        "overview_layer": 2,
-        "regions": regions,
-        "spawn_zones": spawn_zones,
-    }
-    with open(os.path.join(here, "ubd_cave.json"), "w") as f:
-        json.dump(manifest, f, indent=2)
-        f.write("\n")
-    print(f"wrote ubd_cave.json + 3 PNG layers ({W}x{H}) to {here}")
+    lay = Layout()
+    outputs, failure = build(lay)
+    if failure is not None:
+        print("refusing to write: " + failure)
+        return 1
+    if "--check" in sys.argv[1:]:
+        for name, data in outputs.items():
+            path = os.path.join(here, name)
+            if not os.path.exists(path) or open(path, "rb").read() != data:
+                print(name + " differs")
+                return 1
+        return 0
+    for name, data in outputs.items():
+        with open(os.path.join(here, name), "wb") as f:
+            f.write(data)
+    print("wrote ubd_cave.json + %d PNG layers (%dx%d) to %s" % (len(outputs) - 1, lay.samples, lay.samples, here))
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
