@@ -134,7 +134,9 @@ struct HoldTargets {
 ///   elbow is then moved toward the ready elbow by `ready_elbow_share`. The right arm is the ready
 ///   pose when its hold is `k_ready`, else `solvedArmPose` toward `targets.right` with hint
 ///   `targets.right_hint`, or when that is empty `K.right - K.up`, and `open_share`
-///   `targets.right_open_share`. Every other `open_share` is 0.
+///   `targets.right_open_share`. Every other `open_share` is 0. Last, the right arm becomes
+///   `swivelledElbow(right, bustClearSwivelDeg(state.spawn.suit_type, right, torso))` when that
+///   angle is not 0 (arm_bust.hpp), shared by both genders.
 /// \pre `torso` is `torsoSkeletonPose(state, aim.frame, motion)`; the targets' forwards unit; `H`
 ///   not zero.
 [[nodiscard]] HumanArmPoses solvedHoldArms(PlayerState const& state, SkeletonPose const& torso,
@@ -157,7 +159,9 @@ struct HoldTargets {
 ///   put-back running (`meleeStowProgress(state)` a value `< 1`), except the right arm while
 ///   `carriedHandSlot(state, {})` is engaged (`humanArmPoses`' Carry rule: the right
 ///   hand keeps the hand gun in its carry while a robot-carried slot is current). Every
-///   "Consequences" statement of `humanArmPoses` holds for the result. Pure.
+///   "Consequences" statement of `humanArmPoses` holds for the result. The right arm's elbow is
+///   then swivelled by `bustClearSwivelDeg` (arm_bust.hpp), shared by both genders; its shoulder
+///   and wrist are unchanged. Pure.
 /// \detail The grip. For a `k_side_arm`, `k_small` or `k_medium` carrier the right arm holds the
 ///   `k_grip` target `G = grip(B, weapon, right)` at every pitch (the palm `gripPalmPoint`, a fixed
 ///   offset in the gun's frame from its holder contact point `weaponGripPoint`, which the hold
@@ -761,7 +765,8 @@ inline constexpr double k_tube_lift_hint_back_share = 0.85;
 ///   0.1 degrees apart within [-85, 85] the left palm centre moves at most 25 mm (asserted by
 ///   held_arm_model_test), and on the suits' own mounts no upper arm, elbow or forearm enters the
 ///   held gun at any whole-degree view pitch, between the model's 5-degree samples too (asserted by
-///   held_arm_report_test).
+///   held_arm_report_test). The right arm's elbow is then swivelled by `bustClearSwivelDeg`
+///   (arm_bust.hpp), shared by both genders; its shoulder and wrist are unchanged.
 ///   Pure.
 ///   `presentation`: the agent's presentation (kinematics/presentation_fold.hpp); its
 ///   `previous_slot` (the outgoing slot of a swap) and `hand_slot` (the hands' slot, through the

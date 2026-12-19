@@ -2,6 +2,8 @@
 
 #include "src/unbound/animation/human_arm_pose.hpp"
 
+#include "src/unbound/animation/arm_bust.hpp"
+
 namespace unbound {
 
 namespace {
@@ -162,13 +164,14 @@ HumanArmPoses solvedHoldArms(PlayerState const& state, SkeletonPose const& torso
                 poses.left.elbow + (ready_left.elbow - poses.left.elbow) * ready_elbow_share;
         }
     }
-    // ISSUE 26-12-19-02 Female right arm enters the breasts when airborne with a side arm
     if (targets.right_hold != HandHold::k_ready) {
         poses.right = solvedArmPose(state, ready_right, targets.right,
                                     targets.right_hint.value_or(chest.right - chest.up),
                                     targets.right_hold, chest.right);
         poses.right.open_share = targets.right_open_share;
     }
+    double const swivel = bustClearSwivelDeg(state.spawn.suit_type, poses.right, torso);
+    if (swivel != 0.0) poses.right = swivelledElbow(poses.right, swivel);
     return poses;
 }
 
