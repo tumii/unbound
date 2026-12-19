@@ -20,10 +20,10 @@ It prints each mark's `video_ms`; `lesson.json`'s `in_ms` is a from-mark's `vide
 
 | scene | map, mode | clients | marks (in order) |
 |---|---|---|---|
-| s12 | `ubd_drop`, tdm, port 7781 | POV tumi (host, 1536x1080, HUD `ego`), Ann (+2 s) | teams, auto, loadout, refused, spot, drag, views, release, ready, menu, respawn, end |
-| s3 | `arx_novena_ta`, ctf, port 7782 | POV tumi (host, 1536x1080, HUD `voice`), Bob (+2 s), Cid (+4 s) | teams, roles, loadout, spot, voice, end |
+| s12 | `ubd_drop`, tdm, port 7781 | POV tumi (host, 1536x1080), Ann (+2 s) | teams, auto, loadout, refused, spot, drag, views, release, ready, menu, respawn, end |
+| s3 | `arx_novena_ta`, ctf, port 7782 | POV tumi (host, 1536x1080), Bob (+2 s), Cid (+4 s) | teams, roles, loadout, spot, voice, end |
 
-Helpers run at 1280x720, `max_render_fps = 30`, `vsync = false`, `mesh_quality = low`.
+Every client uses the HUD set `voice` (written by `scenes.sh`). Helpers run at 1280x720, `max_render_fps = 30`, `vsync = false`, `mesh_quality = low`.
 
 Script times of the marks (ms); the video times come from each scene's `capture.json`:
 
@@ -61,7 +61,7 @@ Not yet run: the `capture.json` summaries of s12 and s3, the measured length of 
 - s12 `warmup_s` is 30, not 5. Warmup goes live on its clock while no counting human is on a team, and once a ready countdown starts it runs to live whoever counts. With 5 s the match would go live before Ann joins; 30 s outlasts her join and still lets the POV's V W start the countdown.
 - Ann types `/ready` after the POV's `refused` mark, not before `auto`. Before the POV is on CORE, Ann alone is CORE's majority, so her ready would start the countdown and go live in the middle of the funnel beats.
 - `release` presses K (the respawn key, which releases a held body), not a mouse click.
-- s3's POV uses the HUD set `voice` (ego with chat and the voice menu kept), written by `scenes.sh`; `ego` drops the chat line the `voice` beat shows.
+- Every client uses the HUD set `voice` (ego with chat and the voice menu kept), not `ego`. The chat element also draws the chat field, so under `ego` the typed `/bot spawn 2 5` and `/ready` were never sent: DEEP got no bots and AUTO put the POV on DEEP.
 - Every client sets `third_3_enabled = false`, so C cycles first person, behind, left shoulder, first person.
 - Lines wider than 328 px without a comma are split at a word: "auto joins / the smaller team", "pick with a hotkey / in game", "released after / the countdown", "type {!\/}ready / or press V-W", "score depends / on your role", "teammates keep / a distance", "stat differences / highlighted".
 - Segment 6 (menu to end, about 31 s) has no `x2` speed mark: a lesson speed mark is a label only and does not speed up the clip.

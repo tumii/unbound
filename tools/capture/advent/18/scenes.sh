@@ -29,13 +29,14 @@ set_key() {
     sed -i "s|^$2 = .*|$2 = $3|" "$1"
 }
 
-# client_config DIR NAME WIDTH HEIGHT HUD: a config dir for one client; every domain is the
-# player.* set advent_config writes, the HUD set is HUD.
+# client_config DIR NAME WIDTH HEIGHT: a config dir for one client; every domain is the player.*
+# set advent_config writes, the HUD set is voice (voice_hud).
 client_config() {
     local dir="$1"
     advent_config "$dir"
+    voice_hud "$dir"
     printf '%s\n' "player = player" "game = player" "graphics = player" "sound = player" \
-        "hud = $5" "input = player" "loadouts = player" "recording = player" \
+        "hud = voice" "input = player" "loadouts = player" "recording = player" \
         "server = player" > "$dir/active.cfg"
     set_key "$dir/player.player.cfg" player_name "$2"
     set_key "$dir/player.player.cfg" tutorial_completed true
@@ -51,23 +52,24 @@ client_config() {
 
 # helper_config DIR NAME: a helper joiner's config dir (1280x720, light rendering).
 helper_config() {
-    client_config "$1" "$2" 1280 720 ego
+    client_config "$1" "$2" 1280 720
     set_key "$1/player.graphics.cfg" max_render_fps "$helper_fps"
     set_key "$1/player.graphics.cfg" vsync false
     set_key "$1/player.graphics.cfg" mesh_quality low
 }
 
-# pov_config DIR HUD KEY=VALUE...: the POV's config dir (1536x1080), server keys as given.
+# pov_config DIR KEY=VALUE...: the POV's config dir (1536x1080), server keys as given.
 pov_config() {
-    local dir="$1" hud="$2" pair
-    shift 2
-    client_config "$dir" tumi 1536 1080 "$hud"
+    local dir="$1" pair
+    shift
+    client_config "$dir" tumi 1536 1080
     for pair in "$@"; do
         set_key "$dir/player.server.cfg" "${pair%%=*}" "${pair#*=}"
     done
 }
 
-# voice_hud DIR: writes DIR/voice.hud.cfg, ego with the chat and the voice menu kept.
+# voice_hud DIR: writes DIR/voice.hud.cfg, ego with the chat and the voice menu kept. The chat
+# element also draws the chat field, so without it typed lines (/bot, /ready) are never sent.
 voice_hud() {
     sed -E -e 's/^(hud_element_[0-9]+ = )type=(ping|fps|debug_vectors|keymap|score|announce) .*/\1/' \
         -e 's/^(spectator_element_[0-9]+ = )type=(panel|bar|weapons|chat|crosshair|minimap|score|compass|announce|banner|match_strip) .*/\1/' \
@@ -129,16 +131,15 @@ EOF
 }
 
 scene_s12() {
-    pov_config "$out/config/s12_pov" ego map_path=ubd_drop game_mode=tdm team_count=2 \
+    pov_config "$out/config/s12_pov" map_path=ubd_drop game_mode=tdm team_count=2 \
         warmup_s=30 score_limit=50 bots=3 bot_team=1 net_port=7781
     helper_config "$out/config/s12_a" Ann
     run_scene s12 7781 a:2
 }
 
 scene_s3() {
-    pov_config "$out/config/s3_pov" voice map_path=arx_novena_ta game_mode=ctf team_count=2 \
+    pov_config "$out/config/s3_pov" map_path=arx_novena_ta game_mode=ctf team_count=2 \
         warmup_s=600 bots=0 net_port=7782
-    voice_hud "$out/config/s3_pov"
     helper_config "$out/config/s3_b" Bob
     helper_config "$out/config/s3_c" Cid
     run_scene s3 7782 b:2 c:4
