@@ -158,32 +158,30 @@ None. Decided by the developer on 26-12-18:
 
 ## Branch state (orchestrator)
 
-- Forked from `main` at `eafb4574b`; `main` last merged in at `e14f40f82` (merge `a35ad68e0`; kernel hash re-pinned to `0x198460c6c9e081e4`, ski-lock hash and snapshot format 87 kept).
-- Branch head after merging `main` (`242e169dd`; `main` at `b7e2f40af`, no kernel-hash or snapshot change from `main`); unit gate green there: 1093 tests (smoke deferred).
-- Open issue files the branch filed: 26-12-17-12, 26-12-17-13, 26-12-18-03, 26-12-18-04.
-- Done and merged into the branch: FB-1a/1b, FB-2 (three plans), FB-3a–3e, FB-5, FB-6, FB-7, FB-8a, FB-8b, FB-9a, FB-9b, FB-10, FB-11.
+- Forked from `main` at `eafb4574b`; `main` last merged in at `242e169dd` (`main` at `b7e2f40af`; kernel hash `0x198460c6c9e081e4`, snapshot format 87).
+- Branch head after the cleanup merge (`0657c9c31`); unit gate green there: 1093 tests (smoke deferred).
+- Open issue files the branch filed: 26-12-17-12, 26-12-17-13, 26-12-18-03, 26-12-18-04, 26-12-19-05, 26-12-19-06.
+- Done and merged into the branch: FB-1a/1b, FB-2 (three plans), FB-3a–3e, FB-5, FB-6, FB-7, FB-8a, FB-8b, FB-9a, FB-9b, FB-10, FB-11, cleanup.
+
 
 ## In flight (orchestrator)
 
 None.
 
+
 ## Resume here (orchestrator)
 
-Every piece but the cleanup is done. Branch end step 1 done (`main` merged at `242e169dd`, unit gate green, 1093 tests). Next: step 2 (reconcile docs and held steps against `main`), then the planner writes `PLAN-female-cleanup.md` from "Leftovers for the cleanup plan" and the orchestrator runs it.
+Every piece including the cleanup is merged. Next: branch end step 2 (reconcile held steps and the branch's docs against `main`), then step 4 (delete `.smoke-deferred`, push, cloud gate), then the merge into `main` on the developer's word. After that merge, run one advent script with `--ui-capture`: no `[render] suit meshes ready` line, skinned suits from the first frame.
+
 
 ## Leftovers for the cleanup plan (orchestrator)
 
-- FB-5: the female MERC flank wall meets the body in a concave scallop; the heavy band reads as a straight bumper bar from the quarter (taste, for the developer).
-- FB-6: the DEEP tassets read as two diverging blades (the male's too); the smooth plates make the shared glossy material prominent (`docs/background/deep.md` asks matte); lit lips draw white, not orange (pre-existing).
-- FB-7: in profile each CORE breast dome reads as a thick lens, and at 2.5 m the two white domes read more like discs than grown armour (taste). The eager female skin build costs about +1.9 s at start-up (FB-11 addresses it).
-- FB-8b critic, pre-existing: blown-out white chest highlight on the heavy; the imploder stock against the visor at pitch 30; a floating pale slab near the left wrist.
-- FB-9a nit: no test pins "male" as the wizard's preselected option (`serve/config_server.hpp` page comment promises it).
-- FB-9b nit: the tutorial WELCOME dialog's "Gender" label sits right of its radio pair (matches the colour pickers).
-- A scene-viewer key for "no arm item" or "rest pose" (the bots' sword rest pose hides the waist on light and heavy) belongs in the next scene-viewer plan.
-- `//src/unbound/render:spine_foot_test` runs near its 300 s timeout under load (it timed out once at load 16-21, passed alone); may need a larger `size` or `timeout`.
-- FB-11 nits: the ready line's clock starts after the start upload, not at the constructor (`renderer3d_impl.cpp`, `m_suit_build_start`); `suit_mesh_upload.cpp` names `ThrusterClearance` without its include and without the `//src/unbound/animation:thruster_clearance` dep; `suit_mesh_upload_test.cc` uses `std::optional` without `<optional>` and compares `ThrusterClearance` member by member; the blocking build briefly holds a second copy of the faction meshes.
-- FB-11, **must-fix before the branch merges into `main`**: `--ui-capture` live captures (the advent videos) build the suit skins in the background, so captured `mesh` suits draw as the mannequin for the first seconds. `capture_mode` (`app/main.cpp:801`) is `--capture` only; the two `want_3d && !capture_mode` choices of `create3dRendererBuildingSuits` (`app/main.cpp:1009`, `:1027`) must also exclude `early_net.ui_capture_dir`. Checked after merging `main` at `242e169dd`.
-- FB-10: `arm_bust_smoke_test`'s assertion that `heldArmPoseViolations` reports no right-arm `k_bust` holds by contract (that function never reports `k_bust`); drop it or base it on `heldArmReport`. `HeldArmBustDepthTranslationTest` does not by itself prove the 5 mm step-count fix. Intermediate commit `0e0c4385d` is red (commits in reverse plan order). Critic, pre-existing: the small chaingun's grip shows a thin grey wire rectangle like a debug frame; the chaingun barrels overlap the helmet in the front view.
+Done by the cleanup plan; the remainder is filed (26-12-19-05, 26-12-19-06, bullets in 26-09-07-09 and 26-09-15-12).
+
+Taste notes for the developer at the merge word (planner recommends accepting): FB-5 MERC flank scallop and heavy band as a bumper bar; FB-6 DEEP tassets as two diverging blades; FB-7 CORE breast domes as a thick lens in profile and discs at 2.5 m.
+
+Cleanup nits (reviewer): `arm_bust_test` asserts the female rest lengths are multiples of 5 mm (a proportion retune fails it for an unrelated reason); its vertical test arm is a geometry no settled arm takes.
+
 
 ## Held playtest steps (orchestrator)
 

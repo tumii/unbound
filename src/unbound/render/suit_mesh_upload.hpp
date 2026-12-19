@@ -101,6 +101,7 @@ struct SuitMeshUpload {
 ///   member and mesh for mesh. `ready()`, `wait()` and `take()` may be called from any one
 ///   thread; the workers touch nothing outside the builder. The destructor skips items not yet
 ///   started and joins every worker, waiting for the items in flight. Not copyable, not movable.
+/// \todo ISSUE 26-12-19-06 Suit mesh build: no process-wide cache, slow heavy builds
 class SuitMeshBuilder {
    public:
     /// \brief Starts `threads` workers building the upload for `quality`.
