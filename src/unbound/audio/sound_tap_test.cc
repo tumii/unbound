@@ -82,4 +82,35 @@ TEST(SoundTapTest, ConcurrentPushAndDrainLoseNothing) {
     for (std::int64_t i = 0; i < k_count; ++i) EXPECT_EQ(seen[static_cast<std::size_t>(i)], i);
 }
 
+TEST(SoundTapTest, WhileEnabledNothingIsDroppedWithoutDraining) {
+    constexpr std::int64_t k_count = 20000;
+    unbound::SoundTap tap;
+    tap.setEnabled(true);
+    std::array<float, 2> const s{0.f, 0.f};
+    for (std::int64_t i = 0; i < k_count; ++i) tap.push(i, s);
+    std::vector<unbound::SoundTapChunk> const chunks = tap.drain();
+    ASSERT_EQ(chunks.size(), static_cast<std::size_t>(k_count));
+    EXPECT_EQ(chunks.front().render_ns, 0);
+    EXPECT_EQ(chunks.back().render_ns, k_count - 1);
+}
+
+// Toggling from one thread while another pushes: every chunk drained is one that was pushed,
+// in push order, and the tap ends in the state last set.
+TEST(SoundTapTest, TogglingWhilePushingFromAnotherThreadKeepsOrder) {
+    constexpr std::int64_t k_count = 5000;
+    unbound::SoundTap tap;
+    std::thread pusher([&tap] {
+        std::array<float, 2> const s{0.f, 0.f};
+        for (std::int64_t i = 0; i < k_count; ++i) tap.push(i, s);
+    });
+    for (int i = 0; i < 1000; ++i) tap.setEnabled(i % 2 == 0);
+    pusher.join();
+    EXPECT_FALSE(tap.enabled());
+    std::vector<unbound::SoundTapChunk> const chunks = tap.drain();
+    EXPECT_LE(chunks.size(), static_cast<std::size_t>(k_count));
+    for (std::size_t i = 1; i < chunks.size(); ++i) {
+        EXPECT_LT(chunks[i - 1].render_ns, chunks[i].render_ns);
+    }
+}
+
 }  // namespace
