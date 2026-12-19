@@ -113,4 +113,63 @@ TEST(SoundTapTest, TogglingWhilePushingFromAnotherThreadKeepsOrder) {
     }
 }
 
+using unbound::captureChunkTimes;
+using unbound::k_capture_lead_ns;
+using unbound::k_capture_max_lag_ns;
+using unbound::k_sound_chunk_ns;
+
+constexpr std::int64_t k_now = 10'000'000'000;
+
+void expectEvenSteps(std::vector<std::int64_t> const& times) {
+    for (std::size_t i = 1; i < times.size(); ++i) {
+        EXPECT_EQ(times[i] - times[i - 1], k_sound_chunk_ns) << i;
+    }
+}
+
+TEST(CaptureChunkTimesTest, ACursorAtNowRendersUpToTheLead) {
+    std::vector<std::int64_t> const t = captureChunkTimes(k_now, k_now);
+    std::vector<std::int64_t> const expected{k_now, k_now + k_sound_chunk_ns};
+    EXPECT_EQ(t, expected);
+}
+
+TEST(CaptureChunkTimesTest, ACursorJustInsideTheLeadRendersOneChunk) {
+    std::int64_t const cursor = k_now + k_capture_lead_ns - 1;
+    EXPECT_EQ(captureChunkTimes(cursor, k_now), std::vector<std::int64_t>{cursor});
+}
+
+TEST(CaptureChunkTimesTest, ACursorAtTheLeadRendersNothing) {
+    EXPECT_TRUE(captureChunkTimes(k_now + k_capture_lead_ns, k_now).empty());
+}
+
+TEST(CaptureChunkTimesTest, ACursorExactlyMaxLagBehindIsKept) {
+    std::int64_t const cursor = k_now - k_capture_max_lag_ns;
+    std::vector<std::int64_t> const t = captureChunkTimes(cursor, k_now);
+    ASSERT_FALSE(t.empty());
+    EXPECT_EQ(t.front(), cursor);
+    expectEvenSteps(t);
+    EXPECT_LT(t.back(), k_now + k_capture_lead_ns);
+    EXPECT_GE(t.back() + k_sound_chunk_ns, k_now + k_capture_lead_ns);
+}
+
+TEST(CaptureChunkTimesTest, ACursorFurtherBehindRestartsAtNow) {
+    std::vector<std::int64_t> const at_now = captureChunkTimes(k_now, k_now);
+    EXPECT_EQ(captureChunkTimes(k_now - k_capture_max_lag_ns - 1, k_now), at_now);
+}
+
+TEST(CaptureChunkTimesTest, ANeverStartedMixerStartsAtNow) {
+    EXPECT_EQ(captureChunkTimes(0, k_now), captureChunkTimes(k_now, k_now));
+}
+
+TEST(CaptureChunkTimesTest, EveryResultIsStrictlyIncreasingInChunkSteps) {
+    for (std::int64_t const cursor :
+         {std::int64_t{0}, k_now - k_capture_max_lag_ns - 1, k_now - k_capture_max_lag_ns,
+          k_now - 123'457, k_now, k_now + 7, k_now + k_capture_lead_ns - 1}) {
+        std::vector<std::int64_t> const t = captureChunkTimes(cursor, k_now);
+        for (std::size_t i = 1; i < t.size(); ++i) {
+            EXPECT_GT(t[i], t[i - 1]) << cursor;
+        }
+        expectEvenSteps(t);
+    }
+}
+
 }  // namespace
