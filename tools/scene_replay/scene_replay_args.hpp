@@ -155,6 +155,8 @@ struct SceneReplayArgs {
 ///   Every other scene flag (cameras, render options, `--at`, `--trace`, `--until`) parses as in
 ///   parseSceneArgs. Only `--trace` and `--until` change the run; the rest are ignored. Pure.
 /// \pre None.
+/// \todo ISSUE 26-12-19-07 scene_replay: --merc-flag on a map without a MERC stand fails in the
+/// run, not the parser
 [[nodiscard]] std::variant<SceneReplayArgs, std::string> parseSceneReplayArgs(
     std::vector<std::string_view> const& args);
 

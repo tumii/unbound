@@ -51,7 +51,7 @@ Dependent counts (`bazel query 'rdeps(//..., T)' | wc -l`, 2026-12-19): `//src/u
 
 | # | plan | pair | state | depends on |
 |---|---|---|---|---|
-| 1 | `PLAN-scene-replay-score-staging.md`: `--mode rabbit\|ftdm`, `--role`, `--speed`, `--stats`, `--merc-flag` | normal | ready | none |
+| 1 | `PLAN-scene-replay-score-staging.md`: `--mode rabbit\|ftdm`, `--role`, `--speed`, `--stats`, `--merc-flag` | normal | merged | none |
 | 2 | `PLAN-scene-replay-voice-points.md`: `--voice <i>=<menu path>@<ms>` through `routeVoiceCall` (now returning its verdict); trace `voice` and `score` lines; new edge `tools/scene_replay -> ui` | low | ready | 1 merged (same files in `tools/scene_replay`) |
 | 3 | `PLAN-capture-scoreboard-key.md`: track line `scoreboard @<ms> on\|off` holds the Tab scoreboard open in track-driven replay playback and captures | low | ready | none (disjoint from 1, 2) |
 | 4 | `PLAN-lesson-callouts.md`: `lesson.py` callouts (72 px text, baseline 80 px above the crosshair), `blackout` (black from the start, fade up), `table` segments (2–3 columns, up to 9 rows), narration on by default | normal | ready | none (Python only) |
