@@ -6,6 +6,7 @@
 
 #include "src/unbound/render/seat_form.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/modelling/suit/female_bust.hpp"
 
 // The female forms: the breasts on the chest, the glutes and the hip flares on the pelvis of the
 // female body, as mirrored egg forms the female undersuit joins to its host parts. Drawn only.
@@ -16,17 +17,12 @@
 // `k_female_seat_column_overlap_mm` inside a firable rest exhaust column.
 namespace unbound::render3d {
 
-/// \brief One mirrored egg form, the right one, body frame at rest (mm): an ellipsoid with
-///   semi-axes `radii` (right, forward, up) whose vertical semi-axis below the centre is
-///   `radius_down` instead of `radii[2]`. The left form is its mirror in `right`.
-struct EggForm {
-    std::array<double, 3> center{};
-    std::array<double, 3> radii{};
-    double radius_down = 0.0;
-};
+using unbound::bustForm;
+using unbound::bustSizeMm;
+using unbound::EggForm;
+using unbound::eggFormOutsideMm;
+using unbound::k_bust_stature_share;
 
-/// \brief The breast size of a suit as a share of its stature (light, medium, heavy).
-inline constexpr std::array<double, 3> k_bust_stature_share = {0.0475, 0.055, 0.0625};
 /// \brief The female hip radius as a share of the thigh's start radius: the glutes and the flare
 ///   size themselves from it.
 inline constexpr double k_female_hip_share = 1.07;
@@ -50,24 +46,6 @@ inline constexpr double k_female_seat_column_overlap_mm = 27.0;
 /// \brief `T = round(k_female_hip_share * thigh_radius.start)` of `suit`'s female proportions (mm).
 /// \pre `suit` valid.
 [[nodiscard]] double femaleHipRadiusMm(suit::SuitType suit);
-
-/// \brief How far body-frame point `(right, forward, up)` lies outside both mirrored eggs of
-///   `form`: `(|q| - 1) m`, `q = ((|right| - c[0]) / radii[0], (forward - c[1]) / radii[1], (up -
-///   c[2]) / (up >= c[2] ? radii[2] : radius_down))`, `m` the smallest of the four semi-axes.
-///   Negative inside, zero on the surface of the union of both mirrored eggs (the smaller of the
-///   two eggs' values), even in `right`, never above the Euclidean distance to
-///   the surface from outside. Pure.
-/// \pre every semi-axis > 0; `center[0] >= 0`; finite point.
-[[nodiscard]] double eggFormOutsideMm(EggForm const& form, double right, double forward, double up);
-
-/// \brief The right breast of `suit`'s female body: with `p = genderProportions(suit, k_female)`,
-///   `S = k_bust_stature_share[suit] * stature`, `U = round(chest_joint_up + 0.35 (shoulder_up -
-///   chest_joint_up))`, `F = torsoHalfForwardAt(p, U)`: centre `(0.42 chest.top_half_right, F -
-///   0.2 S, U)`, radii `(0.8 S, 0.75 S, 0.85 S)`, `radius_down = 0.85 S`. Pure.
-/// \pre `suit` valid.
-/// \detail Its apex `F + 0.55 S` lies in front of the chest; size and apex grow from light to
-/// heavy.
-[[nodiscard]] EggForm bustForm(suit::SuitType suit);
 
 /// \brief `k_bust_blend_share * S` of `bustForm(suit)` (mm).
 /// \pre `suit` valid.
