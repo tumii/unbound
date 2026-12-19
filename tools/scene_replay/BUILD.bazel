@@ -57,6 +57,7 @@ cc_library(
         "//src/unbound/rules:match",
         "//src/unbound/rules:spawn_state",
         "//src/unbound/server:game_host",
+        "//src/unbound/server:game_server",
         "//src/unbound/world:map_data",
         "//src/unbound/world:spawn_surface",
         "//tools/scene_viewer:scene_digest",
