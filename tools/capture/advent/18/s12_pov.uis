@@ -135,8 +135,10 @@ wait 600
 key Escape
 wait 500
 key K
+wait 600
 mark respawn
-wait 4000
+key K
+wait 6000
 mark end
 wait 500
 quit
