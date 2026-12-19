@@ -1000,6 +1000,50 @@ def mark_svg(kind, label):
             f'{escape(label)}</text></g></svg>\n')
 
 
+def callout_svg(text):
+    r"""\brief The 1536x200 transparent SVG (no background rect) of one callout: `text` in 72 px
+    bold sans-serif, fill #ffffff over a 6 px #000000 stroke (paint-order stroke, so the stroke
+    lies under the fill), text-anchor middle at x 768, baseline y 160.
+    \pre text passed load_lesson's callout check. Pure."""
+    c = CALLOUT
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {c["w"]} {c["h"]}" '
+            f'width="{c["w"]}" height="{c["h"]}">'
+            f'<text x="{c["x"]}" y="{c["baseline"]}" font-family="sans-serif" '
+            f'font-size="{c["px"]}" font-weight="bold" fill="#ffffff" stroke="#000000" '
+            f'stroke-width="{c["stroke"]}" paint-order="stroke" '
+            f'text-anchor="middle">{escape(text)}</text></svg>\n')
+
+
+def table_svg(table):
+    r"""\brief The 1536x1080 black SVG of a table segment's "table".
+    \detail The header (when present) at baseline 190, 26 px regular #808890; row r (0-based) at
+    baseline 260 + 80 r, 38 px; above every row a 1344 x 2 rule #303840 at x 96, its top 52 px
+    above the row's baseline. Column 0 is left-aligned at x 96 (rows white regular); with 3
+    columns the middle one is left-aligned at x 760 (rows #b0b8c0 regular); the last column is
+    right-aligned (text-anchor end) at x 1440 (rows #8fd6a0 bold). Header cells take their
+    column's position and anchor.
+    \pre table passed load_lesson. Pure."""
+    t = TABLE
+    count = len(table["rows"][0])
+    columns = [(t["left"], "start", "#ffffff", False)]
+    if count == 3:
+        columns.append((t["middle"], "start", t["middle_colour"], False))
+    columns.append((t["right"], "end", GREEN, True))
+    parts = []
+    if "header" in table:
+        style = {"px": t["header_px"], "colour": t["header_colour"]}
+        for cell, (x, anchor, _, _) in zip(table["header"], columns):
+            parts.append(_svg_text(x, t["header_baseline"], style, False, cell, anchor))
+    rule = t["rule"]
+    for r, row in enumerate(table["rows"]):
+        y = t["first"] + t["pitch"] * r
+        parts.append(f'<rect x="{rule["x"]}" y="{y - rule["above"]}" width="{rule["width"]}" '
+                     f'height="{rule["height"]}" fill="{rule["colour"]}"/>')
+        for cell, (x, anchor, colour, bold) in zip(row, columns):
+            parts.append(_svg_text(x, y, {"px": t["px"], "colour": colour}, bold, cell, anchor))
+    return _svg(VIDEO_W, FRAME_H, parts)
+
+
 def _starts_run(segments, k):
     r"""\brief Whether segment k starts a run: the first, a design segment, the one after a design
     segment, or one whose point differs from the previous one's."""
@@ -1287,20 +1331,22 @@ def _git_path(args):
 
 def _segment_uses(segment):
     r"""\brief (file, end_ms) for every capture use of a segment, tiles row-major, a design
-    segment's left then right."""
+    segment's left then right; none for a table segment."""
     if "split" in segment:
         return [(segment["split"], segment["out_ms"])]
     if "design" in segment:
         return [(segment[side]["file"], segment[side]["in_ms"] + segment["duration_ms"])
                 for side in ("left", "right")]
+    if "table" in segment:
+        return []
     return [(tile["file"], tile["in_ms"] + (STILL_MS if tile.get("still", False)
                                             else segment["duration_ms"]))
             for tile in segment["grid"] if tile != "U"]
 
 
 def _played_ms(segment):
-    r"""\brief The played span in ms: a split's out_ms - in_ms, a grid's or design segment's
-    duration_ms."""
+    r"""\brief The played span in ms: a split's out_ms - in_ms, a grid's, design or table
+    segment's duration_ms."""
     if "split" in segment:
         return segment["out_ms"] - segment["in_ms"]
     return segment["duration_ms"]
@@ -1371,7 +1417,7 @@ def _card_command(png, voice_wav, length_ms, out):
 
 
 def _segment_command(segment, sections, panel, u_tile, marks, audio_file, audio_in_ms, out,
-                     voice=None):
+                     voice=None, callouts=(), table=None):
     r"""\brief The ffmpeg argv rendering one segment to a 1920x1080, 60 fps mp4: the video area
     left, the panel at x 1536, audio from `audio_file` at `audio_in_ms` or silence when it is
     None; the source audio is cut to the played span and padded with silence to played +
@@ -1392,7 +1438,14 @@ def _segment_command(segment, sections, panel, u_tile, marks, audio_file, audio_
     the panel: a drawbox outline of thickness 4 in 0x8fd6a0 at (x, y, w, h), enabled over the
     same clock window as a mark. `voice` (wav path, voice_ms), when given, is one more input
     mixed over the audio as _voice_filters says; the output keeps its length.
-    \pre `segment` is a split or grid segment."""
+    A table segment's area is the PNG `table` looped, at 60 fps, trimmed to played + hold_ms,
+    with silence (`audio_file` None). A split's "blackout" is fade=t=in:st=(to_ms - in_ms) /
+    1000:d=fade_ms / 1000 on the area chain after the fit and before the hold, so the area is
+    black up to to_ms and fades up linearly over fade_ms; the audio and every overlay are
+    unchanged. `callouts` are the callout PNG paths of the split's "callouts" in order, each
+    overlaid at (0, 300) after the marks and before the panel while the segment's clock is in
+    [(from_ms - in_ms) / 1000, (to_ms - in_ms) / 1000) s.
+    \pre `segment` is a split, grid or table segment; `table` is given for a table segment."""
     played = _played_ms(segment) / 1000
     length = _segment_ms(segment) / 1000
     hold = segment.get("hold_ms", 0) / 1000
@@ -1401,10 +1454,20 @@ def _segment_command(segment, sections, panel, u_tile, marks, audio_file, audio_
     if "split" in segment:
         inputs += ["-i", str(sections / segment["split"])]
         start, end = segment["in_ms"] / 1000, segment["out_ms"] / 1000
+        fade = ""
+        if "blackout" in segment:
+            blackout = segment["blackout"]
+            fade = (f"fade=t=in:st={(blackout['to_ms'] - segment['in_ms']) / 1000}:"
+                    f"d={blackout['fade_ms'] / 1000},")
         filters.append(f"[0:v]trim=start={start}:end={end},setpts=PTS-STARTPTS,fps=60,"
-                       f"{_fit(VIDEO_W, FRAME_H)},{pad}[area]")
+                       f"{_fit(VIDEO_W, FRAME_H)},{fade}{pad}[area]")
         video_inputs = 1
         audio_index = 0
+    elif "table" in segment:
+        inputs += ["-loop", "1", "-t", f"{length + 1}", "-i", str(table)]
+        filters.append(f"[0:v]fps=60,setpts=PTS-STARTPTS,trim=duration={length}[area]")
+        video_inputs = 1
+        audio_index = None
     else:
         # ISSUE 26-12-11-04 Lesson grids: the top row starts moving before rows 2 and 3
         names = []
@@ -1468,12 +1531,21 @@ def _segment_command(segment, sections, panel, u_tile, marks, audio_file, audio_
         filters.append(f"{base}[{index}:v]overlay=x={MARK['x']}:y={MARK['y']}:shortest=1:"
                        f"enable='gte(t,{start})*lt(t,{end})'[mark{j}]")
         base = f"[mark{j}]"
+    for j, (callout, png) in enumerate(zip(segment.get("callouts", ()), callouts)):
+        index = _input_count(inputs)
+        inputs += ["-loop", "1", "-t", f"{length + 1}", "-i", str(png)]
+        start = (callout["from_ms"] - segment["in_ms"]) / 1000
+        end = (callout["to_ms"] - segment["in_ms"]) / 1000
+        filters.append(f"{base}[{index}:v]overlay=x=0:y={CALLOUT['frame_y']}:shortest=1:"
+                       f"enable='gte(t,{start})*lt(t,{end})'[callout{j}]")
+        base = f"[callout{j}]"
     filters.append(f"{base}[{video_inputs}:v]overlay=x={VIDEO_W}:y=0:shortest=1,format=yuv420p"
                    "[v]")
     label = "[a]" if voice is None else "[src]"
     if audio_file is None:
+        silence = _input_count(inputs)
         inputs += ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
-        filters.append(f"[{video_inputs + 1 + len(marks)}:a]atrim=duration={length}{label}")
+        filters.append(f"[{silence}:a]atrim=duration={length}{label}")
     else:
         filters.append(f"[{audio_index}:a]atrim=start={audio_in_ms / 1000}:duration={played},"
                        f"asetpts=PTS-STARTPTS,aresample=48000,apad,atrim=duration={length}"
@@ -1602,14 +1674,17 @@ def main(argv):
     <kicker>), u_tile.png (make_title U --tagline "" --size 4096x2880, only when a grid has a "U"
     tile; the grid crops it around the glyph so the U fills about 80 % of its tile's height),
     panel_<k>.png (rsvg-convert of panel_svg on stdin, 384x1080), mark_<k>_<j>.png per split
-    mark (k 1-based, j 0-based; rsvg-convert of mark_svg, 320x80), with the split's pointers;
+    mark (k 1-based, j 0-based; rsvg-convert of mark_svg, 320x80), callout_<k>_<j>.png per
+    split callout (rsvg-convert of callout_svg, 1536x200), table_<k>.png per table segment
+    (rsvg-convert of table_svg, 1536x1080), with the split's pointers;
     no panel for a design segment, whose design_<k>.png (rsvg-convert of design_svg,
     1920x540) and each coda entry's coda_design_<j>.png (j 1-based) render before the panels;
     summary.png (rsvg-convert of
     summary_svg, 1920x1080), outro_title.png (only with an outro: make_title <outro title>,
     default tagline, no kicker), ad.png (make_ad, as assemble), then per segment k
     an ffprobe of its audio source's audio streams (a split's capture, a grid's first file tile
-    row-major that is not a still; skipped for a grid without one, which is silent) and segment_<k>.mp4 (ffmpeg, 1920x1080,
+    row-major that is not a still; skipped for a grid without one and for a table segment,
+    which are silent) and segment_<k>.mp4 (ffmpeg, 1920x1080,
     60 fps, H.264 yuv420p, crf assemble.OUTPUT["crf"], AAC 48 kHz; silence when the source has
     no audio stream; each mark overlaid at (1536 - 328, 24) while the segment's clock t is in
     [(from_ms - in_ms) / 1000, (to_ms - in_ms) / 1000) s; a segment with hold_ms renders to
@@ -1802,6 +1877,15 @@ def main(argv):
                             ["rsvg-convert", "-w", str(MARK["w"]), "-h", str(MARK["h"]), "-o",
                              str(work / f"mark_{k}_{j}.png")],
                             mark_svg(mark["kind"], mark["label"])))
+        for j, callout in enumerate(segment.get("callouts", ())):
+            renders.append(("rsvg-convert",
+                            ["rsvg-convert", "-w", str(CALLOUT["w"]), "-h", str(CALLOUT["h"]),
+                             "-o", str(work / f"callout_{k}_{j}.png")],
+                            callout_svg(callout["text"])))
+        if "table" in segment:
+            renders.append(("rsvg-convert",
+                            ["rsvg-convert", "-w", str(VIDEO_W), "-h", str(FRAME_H), "-o",
+                             str(work / f"table_{k}.png")], table_svg(segment["table"])))
     renders.append(("rsvg-convert",
                     ["rsvg-convert", "-w", str(FRAME_W), "-h", str(FRAME_H), "-o",
                      stills["summary"]], summary_svg(lesson["title"], lesson["summary"])))
@@ -1835,6 +1919,8 @@ def main(argv):
             continue
         if "split" in segment:
             source, source_in = segment["split"], segment["in_ms"]
+        elif "table" in segment:
+            source, source_in = None, 0
         else:
             tiles = [tile for tile in segment["grid"]
                      if tile != "U" and not tile.get("still", False)]
@@ -1846,9 +1932,11 @@ def main(argv):
             if not audio:
                 source = None
         marks = [work / f"mark_{k}_{j}.png" for j in range(len(segment.get("marks", ())))]
+        callouts = [work / f"callout_{k}_{j}.png"
+                    for j in range(len(segment.get("callouts", ())))]
         command = _segment_command(segment, sections, work / f"panel_{k}.png", u_tile, marks,
                                    source, source_in, assets[f"segment_{k}"],
-                                   voice(f"segment_{k}"))
+                                   voice(f"segment_{k}"), callouts, work / f"table_{k}.png")
         if _run_tool("ffmpeg", command) is None:
             return 1
 
