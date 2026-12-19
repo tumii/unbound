@@ -2215,5 +2215,361 @@ class MainStillTest(MainCase):
                                   r"shorter than 2100 ms")
 
 
+def narrated_lesson():
+    data = valid_lesson()
+    data["narration"] = True
+    return data
+
+
+DESIGN = {"design": {"heading": "why it works",
+                     "lines": ["Ground effect",
+                               {"text": "more lift", "level": 1, "accent": "near the floor"}]},
+          "left": {"file": "b.mp4", "in_ms": 0}, "right": {"file": "c.mp4", "in_ms": 200},
+          "duration_ms": 1500}  # fmt: skip
+
+
+class SentenceTest(unittest.TestCase):
+    def test_appends_a_period_unless_the_text_ends_in_punctuation(self):
+        for text, want in (("a", "a."), ("a.", "a."), ("a?", "a?"), ("a!", "a!"),
+                           ("a:", "a:"), ("a  ", "a.")):
+            with self.subTest(text=text):
+                self.assertEqual(lesson.sentence(text), want)
+
+
+class SpokenTextsTest(LoadLessonCase):
+    def texts(self, data):
+        return dict(lesson.spoken_texts(self.load(data)))
+
+    def seg(self, point, body, **extra):
+        return dict({"split": "a.mp4", "in_ms": 0, "out_ms": 1000, "point": point,
+                     "body": body}, **extra)
+
+    def test_without_narration_nothing_is_spoken(self):
+        self.assertEqual(lesson.spoken_texts(self.load(valid_lesson())), [])
+        data = valid_lesson()
+        data["narration"] = False
+        self.assertEqual(lesson.spoken_texts(self.load(data)), [])
+
+    def test_keys_in_timeline_order(self):
+        data = narrated_lesson()
+        data["segments"].append(dict(DESIGN))
+        data["coda"] = [dict(DESIGN)]
+        keys = [key for key, _ in lesson.spoken_texts(self.load(data))]
+        self.assertEqual(keys, ["title", "segment_1", "segment_2", "coda_1", "summary"])
+
+    def test_title_reads_kicker_and_title_unless_title_say(self):
+        data = narrated_lesson()
+        self.assertEqual(self.texts(data)["title"], "today we learn about jetting")
+        data["title_say"] = "Let us jet"
+        self.assertEqual(self.texts(data)["title"], "Let us jet")
+        data["title_say"] = ""
+        self.assertEqual(self.texts(data)["title"], "")
+
+    def test_growing_list_bodies_read_only_the_new_lines(self):
+        data = narrated_lesson()
+        data["points"] = ["kw", "other"]
+        data["segments"] = [self.seg(1, ["x"]), self.seg(1, ["x", "y"]),
+                            self.seg(1, ["x", "y", "z"])]
+        texts = self.texts(data)
+        self.assertEqual([texts[f"segment_{k}"] for k in (1, 2, 3)], ["kw. x.", "y.", "z."])
+
+    def test_a_segment_of_another_point_reads_its_keyword(self):
+        data = narrated_lesson()
+        data["points"] = ["kw", "other"]
+        data["segments"] = [self.seg(1, ["x"]), self.seg(2, ["x"]), self.seg(1, ["x", "y"])]
+        texts = self.texts(data)
+        self.assertEqual(texts["segment_2"], "other. x.")
+        self.assertEqual(texts["segment_3"], "kw. x. y.")
+
+    def test_a_repeated_text_body_is_skipped(self):
+        data = narrated_lesson()
+        data["segments"] = [self.seg(1, "same"), self.seg(1, "same"), self.seg(1, "new")]
+        texts = self.texts(data)
+        self.assertEqual(texts["segment_1"], "ground effect. same.")
+        self.assertEqual(texts["segment_2"], "")
+        self.assertEqual(texts["segment_3"], "new.")
+
+    def test_a_changed_note_is_read_and_an_unchanged_one_is_not(self):
+        data = narrated_lesson()
+        data["segments"] = [self.seg(1, "b", note="n1"), self.seg(1, "b", note="n1"),
+                            self.seg(1, "b", note="n2")]
+        texts = self.texts(data)
+        self.assertEqual(texts["segment_1"], "ground effect. b. n1.")
+        self.assertEqual(texts["segment_2"], "")
+        self.assertEqual(texts["segment_3"], "n2.")
+
+    def test_blank_lines_are_skipped(self):
+        data = narrated_lesson()
+        data["segments"] = [self.seg(1, ["x", "", "y"])]
+        self.assertEqual(self.texts(data)["segment_1"], "ground effect. x. y.")
+
+    def test_say_replaces_the_segment_text_and_empty_say_is_silent(self):
+        data = narrated_lesson()
+        data["segments"] = [self.seg(1, "b", say="Look here!"), self.seg(1, "c", say="")]
+        texts = self.texts(data)
+        self.assertIn(texts["segment_1"], ("Look here!",))
+        self.assertEqual(texts["segment_2"], "")
+
+    def test_design_card_reads_heading_lines_and_accents(self):
+        data = narrated_lesson()
+        data["segments"].append(dict(DESIGN))
+        data["coda"] = [dict(DESIGN)]
+        texts = self.texts(data)
+        want = "why it works. Ground effect. more lift. near the floor."
+        self.assertEqual(texts["segment_2"], want)
+        self.assertEqual(texts["coda_1"], want)
+        data["coda"] = [dict(DESIGN, say="")]
+        self.assertEqual(self.texts(data)["coda_1"], "")
+
+    def test_summary_reads_key_and_body_per_row_and_a_row_say_replaces_it(self):
+        data = narrated_lesson()
+        data["summary"] = [{"key": "lift", "body": "near the floor"},
+                           {"key": "fuel", "body": "drains"}]
+        self.assertEqual(self.texts(data)["summary"], "lift: near the floor. fuel: drains.")
+        data["summary"][0]["say"] = "Lift is free"
+        self.assertEqual(self.texts(data)["summary"], "Lift is free. fuel: drains.")
+        data["summary"][0]["say"] = ""
+        self.assertEqual(self.texts(data)["summary"], "fuel: drains.")
+
+
+class NarratedTimingTest(unittest.TestCase):
+    def test_narrated_card_ms(self):
+        pad = lesson.NARRATION_LEAD_MS + lesson.NARRATION_TAIL_MS
+        self.assertEqual(lesson.narrated_card_ms(1500, 0), 1500)
+        self.assertEqual(lesson.narrated_card_ms(1500, 1500 - pad - 100), 1500)
+        self.assertEqual(lesson.narrated_card_ms(1500, 1500 - pad), 1500)
+        self.assertEqual(lesson.narrated_card_ms(1500, 1500 - pad + 1), 1501)
+        self.assertEqual(lesson.narrated_card_ms(1500, 1000), pad + 1000)
+        self.assertEqual(lesson.narrated_card_ms(0, 0), 0)
+
+    def data(self):
+        data = narrated_lesson()
+        data["segments"] = [
+            {"split": "a.mp4", "in_ms": 0, "out_ms": 4000, "point": 1, "body": "a"},
+            {"split": "a.mp4", "in_ms": 0, "out_ms": 1000, "point": 1, "body": "b",
+             "hold_ms": 50},
+            dict(DESIGN, hold_ms=200)]
+        data["coda"] = [dict(DESIGN)]
+        return data
+
+    def test_cards_are_extended_and_inputs_unchanged(self):
+        pad = lesson.NARRATION_LEAD_MS + lesson.NARRATION_TAIL_MS
+        timing, data = dict(TIMING), self.data()
+        before = (copy.deepcopy(timing), copy.deepcopy(data))
+        voice = {"title": 5000, "summary": 6000, "segment_1": 3500, "coda_1": 3000}
+        new_timing, new_data = lesson.narrated_timing(timing, data, voice)
+        self.assertEqual((timing, data), before)
+        self.assertEqual(new_timing["title_ms"], 5000 + pad)
+        self.assertEqual(new_data["summary_ms"], 6000 + pad)
+        self.assertEqual(new_data["segments"][0]["hold_ms"], 3500 + pad - 4000)
+        self.assertEqual(new_data["segments"][0]["out_ms"], 4000)
+        # Missing voice keys count as 0: those segments keep their hold as it was.
+        self.assertEqual(new_data["segments"][1]["hold_ms"], 50)
+        self.assertEqual(new_data["segments"][2]["hold_ms"], 200)
+        self.assertEqual(new_data["coda"][0]["hold_ms"], 3000 + pad - 1500)
+        self.assertEqual(new_data["coda"][0]["duration_ms"], 1500)
+        for key in TIMING:
+            if key != "title_ms":
+                self.assertEqual(new_timing[key], TIMING[key])
+
+    def test_short_voice_changes_nothing(self):
+        timing, data = dict(TIMING), self.data()
+        new_timing, new_data = lesson.narrated_timing(
+            timing, data, {"title": 10, "summary": 10, "segment_1": 10})
+        self.assertEqual((new_timing, new_data), (timing, data))
+        self.assertNotIn("hold_ms", new_data["segments"][0])
+
+
+class NarrationPathTest(unittest.TestCase):
+    def test_paths_follow_the_text_under_the_narration_dir(self):
+        work = pathlib.Path("/w")
+        a = pathlib.Path(lesson.narration_path(work, "hello."))
+        self.assertEqual(a, pathlib.Path(lesson.narration_path(work, "hello.")))
+        self.assertNotEqual(a, pathlib.Path(lesson.narration_path(work, "hello!")))
+        self.assertEqual(a.parent, work / "narration")
+        self.assertEqual(a.suffix, ".wav")
+        self.assertRegex(a.stem, r"^[0-9a-f]{16}$")
+
+    def test_the_key_ignores_the_language(self):
+        work = pathlib.Path("/w")
+        before = lesson.narration_path(work, "hello.")
+        with unittest.mock.patch.object(lesson, "NARRATION_LANG", "en-gb"):
+            self.assertEqual(lesson.narration_path(work, "hello."), before)
+
+
+class LoadLessonNarrationTest(LoadLessonCase):
+    def test_narrated_lesson_with_every_say_loads(self):
+        data = narrated_lesson()
+        data["title_say"] = ""
+        data["segments"][0]["say"] = "hello"
+        data["segments"].append(dict(DESIGN, say=""))
+        data["summary"][0]["say"] = "bye"
+        data["coda"] = [dict(DESIGN, say="end")]
+        self.assertEqual(self.load(data), data)
+
+    def test_narration_must_be_a_bool(self):
+        for value in ("yes", 1, None):
+            with self.subTest(value=value):
+                data = valid_lesson()
+                data["narration"] = value
+                self.assertEqual(self.error(data), "lesson: narration must be true or false")
+
+    def test_say_values_must_be_a_text_or_empty(self):
+        cases = (("lesson", lambda d: d.__setitem__("title_say", 5), "title_say"),
+                 ("segments[0]", lambda d: d["segments"][0].__setitem__("say", " "), "say"),
+                 ("summary[0]", lambda d: d["summary"][0].__setitem__("say", ["x"]), "say"),
+                 ("coda[0]", lambda d: d.__setitem__("coda", [dict(DESIGN, say=3)]), "say"),
+                 ("segments[1]", lambda d: d["segments"].append(dict(DESIGN, say=3)), "say"))
+        for where, fn, key in cases:
+            with self.subTest(where=where):
+                data = narrated_lesson()
+                fn(data)
+                self.assertEqual(self.error(data), f'{where}: {key} must be a text or ""')
+
+    def test_say_without_narration_is_refused(self):
+        cases = (lambda d: d.__setitem__("title_say", "x"),
+                 lambda d: d["segments"][0].__setitem__("say", 5),
+                 lambda d: d["summary"][0].__setitem__("say", ""),
+                 lambda d: d.__setitem__("coda", [dict(DESIGN, say="x")]))
+        for j, fn in enumerate(cases):
+            for narration in (None, False):
+                with self.subTest(case=j, narration=narration):
+                    data = valid_lesson()
+                    if narration is not None:
+                        data["narration"] = narration
+                    fn(data)
+                    self.assertEqual(self.error(data), "lesson: say needs narration")
+
+
+class NarratedEditTest(EditCase):
+    def test_narrated_cards_become_audio_clips_with_the_same_join(self):
+        data = valid_lesson()
+        assets = with_assets(1)
+        plain = lesson.build_edit(TIMING, data, segment_ms(data), assets)
+        self.assertEqual(plain, lesson.build_edit(TIMING, data, segment_ms(data), assets,
+                                                  narrated_cards=frozenset()))
+        assets = dict(assets, title="/abs/title.mp4", summary="/abs/summary.mp4")
+        narrated = lesson.build_edit(TIMING, data, segment_ms(data), assets,
+                                     narrated_cards=frozenset({"title", "summary"}))
+        clips, before = narrated["clips"], plain["clips"]
+        self.assertEqual(len(clips), len(before))
+        cards = {2: ("title", TIMING["title_ms"]), 4: ("summary", data["summary_ms"])}
+        for k, (old, new) in enumerate(zip(before, clips)):
+            with self.subTest(clip=k):
+                if k not in cards:
+                    self.assertEqual(new, old)
+                    continue
+                key, ms = cards[k]
+                self.assertEqual({f: new[f] for f in ("file", "in_ms", "out_ms", "audio")},
+                                 {"file": assets[key], "in_ms": 0, "out_ms": ms, "audio": True})
+                for join in ("xfade_ms", "transition"):
+                    self.assertEqual(new.get(join), old.get(join))
+        self.assertEqual(self.edit_length(narrated), self.edit_length(plain))
+
+
+class MainNarrationTest(MainCase, EditCase):
+    def test_lesson_and_kokoro_flags_need_a_value(self):
+        for flag in ("--lesson", "--kokoro"):
+            with self.subTest(flag=flag):
+                self.assertIsNotNone(lesson._parse_args(["07", flag, "x"]))
+                self.assertIsNone(lesson._parse_args(["07", flag]))
+                code, out = self.run_main(self.argv(flag))
+                self.assertEqual(code, 2)
+                self.assertIn("usage: lesson.py", out)
+
+    def test_malformed_command_lines_parse_to_none(self):
+        for argv in (["07", "--bogus"], ["07", "08"], ["7"], ["ab"], ["007"]):
+            with self.subTest(argv=argv):
+                self.assertIsNone(lesson._parse_args(argv))
+
+    def test_parsed_options_hold_the_flag_values_or_none(self):
+        video, options, dry_run = lesson._parse_args(
+            ["07", "--lesson", "l.json", "--kokoro", "k", "--dry-run"])
+        self.assertEqual((video, dry_run), ("07", True))
+        self.assertEqual((options["lesson"], options["kokoro"]), ("l.json", "k"))
+        video, options, dry_run = lesson._parse_args(["07"])
+        self.assertFalse(dry_run)
+        self.assertEqual(options, dict.fromkeys(("sections", "work", "out", "lesson", "kokoro")))
+
+    @unittest.skipUnless(HAS_FFMPEG, "needs ffmpeg and ffprobe")
+    def test_dry_run_prints_the_list_stretched_by_cached_voices(self):
+        make_capture(self.sections / "hover.mp4", seconds=2)
+        data = narrated_lesson()
+        self.write_lesson(data)
+        texts = dict(lesson.spoken_texts(data))
+        cached = {"title": 3, "segment_1": 2}  # seconds; the summary has no cached voice
+        for key, seconds in cached.items():
+            wav = pathlib.Path(lesson.narration_path(self.work, texts[key]))
+            wav.parent.mkdir(parents=True, exist_ok=True)
+            subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi",
+                            "-i", f"sine=frequency=440:sample_rate=24000:duration={seconds}",
+                            str(wav)], check=True)  # fmt: skip
+        voices = {key: int(float(subprocess.run(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of",
+             "default=noprint_wrappers=1:nokey=1",
+             str(lesson.narration_path(self.work, texts[key]))],
+            capture_output=True, text=True, check=True).stdout) * 1000)
+            for key in cached}  # fmt: skip
+        fake, calls = self.recorder()
+        with unittest.mock.patch.object(lesson, "synthesize") as synth:
+            code, out = self.run_main(
+                self.argv("--kokoro", str(pathlib.Path(self.dir.name) / "k"), "--dry-run"), fake)
+        self.assertEqual(code, 0, out)
+        synth.assert_not_called()
+        printed, _ = json.JSONDecoder().raw_decode(out[out.index("{"):])
+        timing, stretched = lesson.narrated_timing(series_fixture()["timing"], data, voices)
+        self.assertGreater(timing["title_ms"], series_fixture()["timing"]["title_ms"])
+        self.assertIn("hold_ms", stretched["segments"][0])
+        seg = stretched["segments"][0]
+        lengths = [c["out_ms"] - c.get("in_ms", 0) for c in printed["clips"]
+                   if "out_ms" in c]
+        played = seg["out_ms"] - seg["in_ms"] + seg["hold_ms"]
+        self.assertIn(played, lengths)
+        self.assertNotIn(seg["out_ms"] - seg["in_ms"], lengths)
+        self.assertEqual(self.edit_length(printed), lesson.expected_length_ms(
+            timing, stretched, [played]))
+
+    def test_lesson_flag_loads_that_file(self):
+        missing = pathlib.Path(self.dir.name) / "elsewhere" / "lesson.json"
+        code, out = self.run_main(self.argv("--lesson", str(missing)))
+        self.assertEqual(code, 2)
+        self.assertIn(f"lesson: no lesson file {missing}", out)
+        bad = pathlib.Path(self.dir.name) / "bad.json"
+        data = valid_lesson()
+        data["title_say"] = "x"
+        bad.write_text(json.dumps(data))
+        self.write_lesson(valid_lesson())
+        code, out = self.run_main(self.argv("--lesson", str(bad), "--dry-run"))
+        self.assertEqual(code, 2)
+        self.assertIn("lesson: lesson: say needs narration", out)
+
+    @unittest.skipUnless(HAS_FFMPEG, "needs ffmpeg and ffprobe")
+    def test_narrated_render_without_the_kokoro_python_exits_3(self):
+        make_capture(self.sections / "hover.mp4", seconds=2)
+        self.write_lesson(narrated_lesson())
+        kokoro = pathlib.Path(self.dir.name) / "kokoro"
+        fake, calls = self.recorder()
+        code, out = self.run_main(self.argv("--kokoro", str(kokoro)), fake)
+        self.assertEqual(code, 3, out)
+        self.assertIn(f"lesson: missing {kokoro / 'venv' / 'bin' / 'python'}", out)
+
+    @unittest.skipUnless(HAS_FFMPEG, "needs ffmpeg and ffprobe")
+    def test_dry_run_without_cached_voices_prints_the_unstretched_list(self):
+        make_capture(self.sections / "hover.mp4", seconds=2)
+        kokoro = pathlib.Path(self.dir.name) / "kokoro"
+        outputs = []
+        for data in (valid_lesson(), narrated_lesson()):
+            self.write_lesson(data)
+            fake, calls = self.recorder()
+            with unittest.mock.patch.object(lesson, "synthesize") as synth:
+                code, out = self.run_main(self.argv("--kokoro", str(kokoro), "--dry-run"), fake)
+            self.assertEqual(code, 0, out)
+            synth.assert_not_called()
+            outputs.append(out)
+        self.assertEqual(outputs[0], outputs[1])
+        self.assertFalse((self.work / "narration").exists() and
+                         any((self.work / "narration").iterdir()))
+
+
 if __name__ == "__main__":
     unittest.main()

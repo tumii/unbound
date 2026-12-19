@@ -60,6 +60,7 @@ python3 tools/capture/advent/lesson.py NN [--sections DIR] [--work DIR] [--out F
 - `summary`: 1 to 6 rows, a `key` of at most 19 characters and 520 px, a `body` of at most 52 characters and 1000 px (widths as below).
 - `outro` (optional): a full-screen finale after the summary. `title` is a text in the logo alphabet, shown as a title card with the default tagline `in Unbound` and no kicker; `clips` is a list of 1 to 4 `{"file", "in_ms", "out_ms"}` (`in_ms` at least 0, `out_ms` above `in_ms`, in the capture's clock), each fitted to 1920 × 1080 on black with no info column, speed mark or hold, with the capture's audio or silence when it has none. Every clip must be longer than `fade_ms`.
 - `coda` (optional): a list of 1 to 2 design segments, played after the summary and before the ad, each faded in. A lesson has an `outro` or a `coda`, not both (`lesson: outro and coda exclude each other`).
+- `narration`, `title_say`, `say`: see "Narration".
 - No other key is allowed; `load_lesson` names the first violation (`lesson`, `segments[i]`, `segments[i].grid[j]`, `segments[i].pointers[j]`, `segments[i].boxes[j]`, `segments[i].design`, `segments[i].design.lines[j]`, `segments[i].left`, `segments[i].right`, `summary[i]`, `outro`, `outro.clips[j]` or `coda[j]` and the same suffixes below it).
 
 ### Pointers
@@ -103,6 +104,21 @@ python3 tools/capture/advent/lesson.py NN [--sections DIR] [--work DIR] [--out F
 - `design` has a `heading` (a text) and `lines`: 1 to 6 entries, each a text (level 0) or `{"text", "level"?: 0 | 1 (default 0), "accent"?: text}`.
 - `left` and `right` are `{"file", "in_ms"}` like grid tiles; each plays `[in_ms, in_ms + duration_ms)`. The audio is `left`'s, or silence when it has none.
 - Checks: the last line's baseline is at most 500; every line's right end (its accent's when it has one) is at most x 1760; the heading is at most 1600 px wide.
+
+### Narration
+
+`"narration": true` (optional boolean, default false) makes the interviewer's Kokoro voice (`af_heart`, `en-us`, as in INTERVIEW.md) read the title card, every split, grid and design segment, every coda entry and the summary. Without it nothing below happens and the video is built exactly as without the key.
+
+- `title_say` (top level) and `say` (on a split, grid or design segment, a coda entry or a summary row): a text, or exactly `""`, replacing that card's automatic spoken text; `""` makes the card (or the row) silent. Either key without `"narration": true` is refused with `lesson: say needs narration`.
+- Spoken text, each part made a sentence (trailing spaces dropped, `.` appended unless it ends in `.`, `!`, `?` or `:`) and joined by one space:
+  - title: `title_say` verbatim, else `kicker + " " + title`; neither is made a sentence (no trailing `.`);
+  - split or grid: `say`, else the point's keyword when the segment starts a run (the fade rule of "Order and length"), then the body's new lines, then the note when it changed. With a previous segment of the same point that is not a design segment: a list body reads only the entries after that segment's body when that body is a list and a prefix of this one, a text body equal to that segment's is not read again, and an unchanged note is not read. Blank `""` lines are skipped; an empty result is a silent segment;
+  - design segment and coda entry: `say`, else the heading, then each line's text and its accent;
+  - summary: per row its `say`, else `key: body`.
+- Timing: the voice starts 400 ms into its card (the 300 ms fade plus 100 ms) and the card lasts at least 400 + voice + 400 ms. The title and the summary grow their `title_ms` / `summary_ms`; a segment, design segment or coda entry grows its `hold_ms`, never its played span. The outro, the ad and the outro title are never narrated.
+- Mixing: a narrated title or summary is rendered to `title.mp4` / `summary.mp4` (the card PNG with the voice). Under a segment's voice its own sound (capture or silence) is ducked to 0.3 (about -10.5 dB) for the voice's span; the voice is mixed over it at full level.
+- Synthesis: `<kokoro>/venv/bin/python tools/voice/speak.py` with `<kokoro>/models/kokoro-v1.0.onnx` and `voices-v1.0.bin`; `--kokoro DIR` defaults to `<checkout>/generated/kokoro`, and a render without `<DIR>/venv/bin/python` exits 3 (`lesson: missing <path>`). Voices are cached as `<work>/narration/<hash>.wav` (first 16 hex digits of sha1 of the voice name, a newline and the text) and reused. A `--dry-run` measures cached voices only, counts a missing one as 0 ms and prints the stretched edit list.
+- `--lesson FILE` loads that lesson file in place of `NN/lesson.json`; sections, work, out and timing still follow NN.
 
 ## Layout
 

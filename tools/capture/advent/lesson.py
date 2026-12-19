@@ -5,16 +5,20 @@ scenes with an info column, design-note cards, a summary card, an optional coda 
 cards and the ad card.
 
 Usage: python3 tools/capture/advent/lesson.py NN [--sections DIR] [--work DIR] [--out FILE]
-                                              [--dry-run]
+                                              [--lesson FILE] [--kokoro DIR] [--dry-run]
 
 Reads LESSON_ROOT/NN/lesson.json and the timing and ad of assemble.SERIES_PATH, renders the stills,
 info panels and segments into --work, writes --work/assembly.json (a tools/clip_edit list) and
 runs tools/clip_edit/edit.py. LESSON.md documents the lesson file, the layout and the length.
 
 Public API: LESSON_ROOT, ADVANCE_REGULAR, ADVANCE_BOLD, POINTER_TEXT_W, LessonError, text_width, wrap_text,
-grid_tile_rects, load_lesson, panel_svg, design_svg, summary_svg, mark_svg, expected_length_ms, build_edit, main.
+grid_tile_rects, load_lesson, panel_svg, design_svg, summary_svg, mark_svg, expected_length_ms, build_edit, main,
+NARRATION_VOICE, NARRATION_LANG, NARRATION_LEAD_MS, NARRATION_TAIL_MS, sentence, spoken_texts,
+narrated_card_ms, narrated_timing, narration_path, synthesize.
 """
 
+import copy
+import hashlib
 import json
 import math
 import pathlib
@@ -108,6 +112,12 @@ DESIGN_LEVEL = ({"x": 160, "px": 48, "bold": True},
                 {"dash_x": 200, "x": 240, "px": 38, "bold": False, "dash_colour": "#b0b8c0"})
 DESIGN_CELL = {"cell_w": 960, "cell_h": 540, "w": 956, "h": 536}
 CODA_LIMIT = 2
+NARRATION_VOICE = "af_heart"
+NARRATION_LANG = "en-us"
+NARRATION_LEAD_MS = 400
+NARRATION_TAIL_MS = 400
+NARRATION_DUCK = 0.3
+SAY_WHAT = 'a text or ""'
 
 
 class LessonError(Exception):
@@ -436,6 +446,16 @@ def _check_design(segment, where):
     _check_hold(segment, where)
 
 
+def _check_say(block, where, narrated):
+    r"""\brief Checks an optional "say" of `block`: "lesson: say needs narration" when the lesson
+    is not narrated, "<where>: say must be a text or \"\"" when it is neither a text nor ""."""
+    if "say" not in block:
+        return
+    if not narrated:
+        raise LessonError("lesson: say needs narration")
+    _require(block["say"] == "" or _text(block["say"]), where, "say", SAY_WHAT)
+
+
 def _check_hold(segment, where):
     r"""\brief Checks an optional hold_ms is an int >= 0."""
     if "hold_ms" in segment:
@@ -444,29 +464,30 @@ def _check_hold(segment, where):
             raise LessonError(f"{where}: hold_ms must be a non-negative integer")
 
 
-def _check_segment(segment, where, points):
+def _check_segment(segment, where, points, narrated=False):
     _object(segment, where)
     kind = [k for k in ("split", "grid", "design") if k in segment]
     common = ("point", "body")
     if len(kind) != 1:
         _keys(segment, where, (), ("split", "grid", "design", "left", "right", "in_ms", "out_ms",
                                    "duration_ms", *common, "note", "hold_ms", "marks",
-                                   "pointers", "boxes", "spotlights"))
+                                   "pointers", "boxes", "spotlights", "say"))
         raise LessonError(f"{where}: exactly one of split, grid, design")
     if kind[0] == "design":
-        _keys(segment, where, ("design", "left", "right", "duration_ms"), ("hold_ms",))
+        _keys(segment, where, ("design", "left", "right", "duration_ms"), ("hold_ms", "say"))
         _check_design(segment, where)
+        _check_say(segment, where, narrated)
         return
     if kind[0] == "split":
         _keys(segment, where, ("split", "in_ms", "out_ms", *common),
-              ("note", "hold_ms", "marks", "pointers", "boxes", "spotlights"))
+              ("note", "hold_ms", "marks", "pointers", "boxes", "spotlights", "say"))
         _require(_is_file(segment["split"]), where, "split", "a file name ending in .mp4")
         _require(_is_int(segment["in_ms"]) and segment["in_ms"] >= 0, where, "in_ms",
                  "a non-negative integer")
         _require(_is_int(segment["out_ms"]) and segment["out_ms"] > segment["in_ms"], where,
                  "out_ms", "an integer above in_ms")
     else:
-        _keys(segment, where, ("grid", "duration_ms", *common), ("note", "hold_ms"))
+        _keys(segment, where, ("grid", "duration_ms", *common), ("note", "hold_ms", "say"))
         grid = segment["grid"]
         _require(isinstance(grid, list) and len(grid) in GRID_COUNTS, where, "grid",
                  "a list of 2, 4, 9 or 16 tiles")
@@ -502,6 +523,7 @@ def _check_segment(segment, where, points):
         _check_boxes(segment, where)
     if "spotlights" in segment:
         _check_spotlights(segment, where)
+    _check_say(segment, where, narrated)
 
 
 def _check_coda(lesson):
@@ -515,8 +537,9 @@ def _check_coda(lesson):
     for j, entry in enumerate(coda):
         where = f"coda[{j}]"
         _object(entry, where)
-        _keys(entry, where, ("design", "left", "right", "duration_ms"), ("hold_ms",))
+        _keys(entry, where, ("design", "left", "right", "duration_ms"), ("hold_ms", "say"))
         _check_design(entry, where)
+        _check_say(entry, where, lesson.get("narration", False))
 
 
 def _check_outro(outro):
@@ -653,7 +676,13 @@ def load_lesson(path, point_limit=POINT_LIMIT):
     Coda (top level, optional, after outro): with "outro" present "lesson: outro and coda
     exclude each other"; "lesson: coda must be a list of 1 to 2 design segments"; each entry
     j with where "coda[<j>]": must be an object; keys of a design segment (a "split" or
-    "grid" key is an unknown key); then the design checks above."""
+    "grid" key is an unknown key); then the design checks above.
+    Narration (optional): top-level "narration" true or false (else "lesson: narration must be
+    true or false", right after the top-level keys); "title_say" (top level, after kicker and
+    title) and "say" (on a split, grid or design segment, a coda entry and a summary row,
+    checked last at its level) each a text or exactly "" (else "<where>: <key> must be a text
+    or \"\""); either present while narration is not true gives "lesson: say needs
+    narration" before its value is checked."""
     try:
         text = pathlib.Path(path).read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as error:
@@ -665,7 +694,9 @@ def load_lesson(path, point_limit=POINT_LIMIT):
     _object(lesson, "lesson")
     _keys(lesson, "lesson",
           ("logo_from", "kicker", "title", "points", "segments", "summary_ms", "summary"),
-          ("outro", "coda"))
+          ("outro", "coda", "narration", "title_say"))
+    narrated = lesson.get("narration", False)
+    _require(isinstance(narrated, bool), "lesson", "narration", "true or false")
     _require(isinstance(lesson["logo_from"], str) and lesson["logo_from"] in assemble.LOGO_FROM,
              "lesson", "logo_from", "one of " + ", ".join(assemble.LOGO_FROM))
     for key in ("kicker", "title"):
@@ -673,6 +704,11 @@ def load_lesson(path, point_limit=POINT_LIMIT):
         problem = alphabet.check_text(lesson[key])
         if problem is not None:
             raise LessonError(f"lesson: {key}: {problem}")
+    if "title_say" in lesson:
+        if not narrated:
+            raise LessonError("lesson: say needs narration")
+        _require(lesson["title_say"] == "" or _text(lesson["title_say"]), "lesson", "title_say",
+                 SAY_WHAT)
     points = lesson["points"]
     _require(isinstance(points, list) and 1 <= len(points) <= point_limit
              and all(_text(p) for p in points), "lesson", "points",
@@ -680,7 +716,7 @@ def load_lesson(path, point_limit=POINT_LIMIT):
     segments = lesson["segments"]
     _require(isinstance(segments, list) and segments, "lesson", "segments", "a non-empty list")
     for i, segment in enumerate(segments):
-        _check_segment(segment, f"segments[{i}]", points)
+        _check_segment(segment, f"segments[{i}]", points, narrated)
     _require(_is_int(lesson["summary_ms"]) and lesson["summary_ms"] > 0, "lesson", "summary_ms",
              "a positive integer")
     rows = lesson["summary"]
@@ -689,9 +725,10 @@ def load_lesson(path, point_limit=POINT_LIMIT):
     for i, row in enumerate(rows):
         where = f"summary[{i}]"
         _object(row, where)
-        _keys(row, where, ("key", "body"))
+        _keys(row, where, ("key", "body"), ("say",))
         _require(_text(row["key"]), where, "key", TEXT_WHAT)
         _require(_text(row["body"]), where, "body", TEXT_WHAT)
+        _check_say(row, where, narrated)
         for name, style, bold in (("key", SUMMARY_KEY, True), ("body", SUMMARY_BODY, False)):
             if len(row[name]) > style["chars"]:
                 raise LessonError(f"{where}: {name} is longer than {style['chars']} characters")
@@ -863,6 +900,130 @@ def _runs(segments):
     return sum(1 for k in range(len(segments)) if _starts_run(segments, k))
 
 
+def sentence(text):
+    r"""\brief `text` with trailing spaces removed and "." appended unless it ends in ".", "!",
+    "?" or ":". Pure."""
+    text = text.rstrip(" ")
+    return text if text.endswith((".", "!", "?", ":")) else text + "."
+
+
+def _design_sentences(design):
+    r"""\brief The sentences of a design card: its heading, then each line's text and, when it
+    has one, its accent."""
+    parts = [sentence(design["heading"])]
+    for entry in design["lines"]:
+        if isinstance(entry, str):
+            parts.append(sentence(entry))
+            continue
+        parts.append(sentence(entry["text"]))
+        if "accent" in entry:
+            parts.append(sentence(entry["accent"]))
+    return " ".join(parts)
+
+
+def _segment_sentences(segments, k, points):
+    r"""\brief The automatic spoken text of split or grid segment k (0-based), as
+    spoken_texts says (LESSON.md, "Narration")."""
+    segment = segments[k]
+    previous = segments[k - 1] if k > 0 else None
+    if previous is not None and ("design" in previous or previous["point"] != segment["point"]):
+        previous = None
+    parts = []
+    if _starts_run(segments, k):
+        parts.append(sentence(points[segment["point"] - 1]))
+    body = segment["body"]
+    if isinstance(body, list):
+        before = previous["body"] if previous is not None else None
+        new = body
+        if isinstance(before, list) and body[:len(before)] == before:
+            new = body[len(before):]
+        parts += [sentence(line) for line in new if line != ""]
+    elif previous is None or previous["body"] != body:
+        parts.append(sentence(body))
+    note = segment.get("note")
+    if note is not None and (previous is None or previous.get("note") != note):
+        lines = note if isinstance(note, list) else [note]
+        parts += [sentence(line) for line in lines if line != ""]
+    return " ".join(parts)
+
+
+def spoken_texts(lesson):
+    r"""\brief The narrated cards of `lesson` in timeline order as (key, text) pairs: "title",
+    "segment_<k>" (k from 1, every segment), "coda_<j>" (j from 1), "summary"; text "" for a
+    silent card. Empty list when lesson lacks "narration": true.
+    \detail title: "title_say", else kicker + " " + title. A split or grid segment: its "say",
+    else the sentences of, joined by one space: its point's keyword when it starts a run (as
+    build_edit's fade rule); its body's new lines (a list body: the entries after the previous
+    segment's body when that segment has the same point, is not a design segment and its body
+    is a list that is a prefix of this one, otherwise all entries, "" entries skipped; a text
+    body: the text unless that same-point previous segment's body is the same text); its note
+    when present and not equal to that previous segment's note (a list note read line by
+    line, "" skipped). A design segment or coda entry: its "say", else the sentences of the
+    heading, then each line's text and its accent when present. summary: per row its "say"
+    (skipped when "") or key + ": " + body, each through sentence, joined by one space.
+    \pre lesson passed load_lesson. Pure."""
+    if not lesson.get("narration", False):
+        return []
+    texts = [("title", lesson.get("title_say", f"{lesson['kicker']} {lesson['title']}"))]
+    segments = lesson["segments"]
+    for k, segment in enumerate(segments):
+        if "say" in segment:
+            text = segment["say"]
+        elif "design" in segment:
+            text = _design_sentences(segment["design"])
+        else:
+            text = _segment_sentences(segments, k, lesson["points"])
+        texts.append((f"segment_{k + 1}", text))
+    for j, entry in enumerate(lesson.get("coda", []), start=1):
+        texts.append((f"coda_{j}", entry["say"] if "say" in entry
+                      else _design_sentences(entry["design"])))
+    rows = []
+    for row in lesson["summary"]:
+        said = row.get("say", f"{row['key']}: {row['body']}")
+        if said != "":
+            rows.append(sentence(said))
+    texts.append(("summary", " ".join(rows)))
+    return texts
+
+
+def narrated_card_ms(card_ms, voice_ms):
+    r"""\brief max(card_ms, NARRATION_LEAD_MS + voice_ms + NARRATION_TAIL_MS), or card_ms when
+    voice_ms is 0. \pre card_ms >= 0, voice_ms >= 0. Pure."""
+    if voice_ms == 0:
+        return card_ms
+    return max(card_ms, NARRATION_LEAD_MS + voice_ms + NARRATION_TAIL_MS)
+
+
+def narrated_timing(timing, lesson, voice_ms):
+    r"""\brief (timing', lesson') copies with title_ms, summary_ms and every segment's and coda
+    entry's hold_ms extended; voice_ms maps spoken_texts keys to measured ms (a missing key
+    counts as 0). The inputs are not modified. Pure.
+    \detail title_ms becomes narrated_card_ms(title_ms, voice_ms["title"]), summary_ms likewise
+    with "summary". Segment k ("segment_<k>") and coda entry j ("coda_<j>") of length L (played
+    span + hold_ms) get hold_ms + narrated_card_ms(L, voice) - L; the played span never
+    changes, and a card that needs no extension keeps its hold_ms as it was (absent stays
+    absent). Every other field, the outro included, is copied unchanged."""
+    timing = copy.deepcopy(timing)
+    lesson = copy.deepcopy(lesson)
+    timing["title_ms"] = narrated_card_ms(timing["title_ms"], voice_ms.get("title", 0))
+    lesson["summary_ms"] = narrated_card_ms(lesson["summary_ms"], voice_ms.get("summary", 0))
+    cards = [(f"segment_{k}", s) for k, s in enumerate(lesson["segments"], start=1)]
+    cards += [(f"coda_{j}", e) for j, e in enumerate(lesson.get("coda", []), start=1)]
+    for key, card in cards:
+        length = _segment_ms(card)
+        extra = narrated_card_ms(length, voice_ms.get(key, 0)) - length
+        if extra > 0:
+            card["hold_ms"] = card.get("hold_ms", 0) + extra
+    return timing, lesson
+
+
+def narration_path(work, text):
+    r"""\brief <work>/narration/<first 16 hex of sha1(NARRATION_VOICE + "\n" + text)>.wav.
+    The key covers the voice and the text only, not NARRATION_LANG or the model. Pure."""
+    digest = hashlib.sha1(f"{NARRATION_VOICE}\n{text}".encode()).hexdigest()[:16]
+    return pathlib.Path(work) / "narration" / f"{digest}.wav"
+
+
 # ISSUE 26-12-10-03 Lesson segments of a non-whole frame count may each come out one frame long
 def expected_length_ms(timing, lesson, segment_ms, coda_ms=()):
     r"""\brief logo_ms + title_ms + sum(segment_ms) + summary_ms + ad_ms - (runs + 3) * fade_ms,
@@ -885,7 +1046,7 @@ def expected_length_ms(timing, lesson, segment_ms, coda_ms=()):
     return length
 
 
-def build_edit(timing, lesson, segment_ms, assets, coda_ms=()):
+def build_edit(timing, lesson, segment_ms, assets, coda_ms=(), narrated_cards=frozenset()):
     r"""\brief The clip_edit list {"output": assemble.OUTPUT, "clips": [...]} of the timeline.
     \pre assets maps "logo_from", "logo", "title", "summary", "ad" and "segment_<k>" (k from 1)
     to absolute paths, and also "outro_title" and "outro_<j>" (j from 1) when lesson has
@@ -904,10 +1065,15 @@ def build_edit(timing, lesson, segment_ms, assets, coda_ms=()):
     entry and the ad carry "xfade_ms" fade_ms and "transition" "black"; any other segment
     carries "xfade_ms" 0 and no "transition"; with fade_ms 0 no join after the logo has a
     "transition". Its clip_edit length equals expected_length_ms(timing, lesson, segment_ms,
-    coda_ms). Pure."""
+    coda_ms). A key of narrated_cards ("title", "summary") makes that clip {"file":
+    assets[key], "in_ms": 0, "out_ms": its ms, "audio": true} (a rendered card with its voice)
+    in place of the image clip, with the same join; with the default every clip is as above.
+    Pure."""
     fade = timing["fade_ms"]
 
     def image(key, duration_ms):
+        if key in narrated_cards:
+            return {"file": assets[key], "in_ms": 0, "out_ms": duration_ms, "audio": True}
         return {"image": assets[key], "duration_ms": duration_ms}
 
     def join(clip, faded):
@@ -944,15 +1110,21 @@ def build_edit(timing, lesson, segment_ms, assets, coda_ms=()):
 
 
 def _parse_args(argv):
+    r"""\brief (video, options, dry_run) from the command line, or None when it is malformed.
+    \detail options maps "sections", "work", "out", "lesson" and "kokoro" to the value of
+    --sections, --work, --out, --lesson, --kokoro, or None when the flag is absent; each of
+    these flags needs a value (a flag as the last argument gives None). --dry-run sets
+    dry_run. None also for an unknown flag, a second positional or a video that is not two
+    decimal digits."""
     video = None
-    options = {"sections": None, "work": None, "out": None}
+    options = {"sections": None, "work": None, "out": None, "lesson": None, "kokoro": None}
     dry_run = False
     index = 0
     while index < len(argv):
         arg = argv[index]
         if arg == "--dry-run":
             dry_run = True
-        elif arg in ("--sections", "--work", "--out"):
+        elif arg in ("--sections", "--work", "--out", "--lesson", "--kokoro"):
             index += 1
             if index >= len(argv):
                 return None
@@ -1041,7 +1213,59 @@ def _fit(width, height, even=False):
             f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:black,setsar=1")
 
 
-def _segment_command(segment, sections, panel, u_tile, marks, audio_file, audio_in_ms, out):
+def synthesize(text, out_wav, kokoro_dir):
+    r"""\brief Runs tools/voice/speak.py under <kokoro_dir>/venv/bin/python with the models
+    <kokoro_dir>/models/kokoro-v1.0.onnx and voices-v1.0.bin, voice NARRATION_VOICE and language
+    NARRATION_LANG, to write `text` spoken to out_wav. The caller creates out_wav's parent
+    directory (main does). When speak.py fails it prints "lesson: speak failed" and raises
+    SystemExit(1)."""
+    kokoro = pathlib.Path(kokoro_dir)
+    command = [str(kokoro / "venv/bin/python"), str(REPO / "tools/voice/speak.py"),
+               "--model", str(kokoro / "models/kokoro-v1.0.onnx"),
+               "--voices", str(kokoro / "models/voices-v1.0.bin"),
+               "--voice", NARRATION_VOICE, "--lang", NARRATION_LANG, "--text", text,
+               "--out", str(out_wav)]
+    if _run_tool("speak", command) is None:
+        raise SystemExit(1)
+
+
+def _voice_filters(source, voice_index, voice_ms):
+    r"""\brief The filters mixing input `voice_index`'s audio (the narration) over the audio
+    label `source` into "[a]": the source ducked to NARRATION_DUCK for t in [NARRATION_LEAD_MS,
+    NARRATION_LEAD_MS + voice_ms] (in seconds), the voice resampled to 48 kHz stereo and delayed
+    by NARRATION_LEAD_MS, mixed without normalising for the source's duration."""
+    lead = NARRATION_LEAD_MS / 1000
+    end = (NARRATION_LEAD_MS + voice_ms) / 1000
+    return [f"{source}aformat=channel_layouts=stereo,"
+            f"volume='if(between(t,{lead},{end}),{NARRATION_DUCK},1)':eval=frame[duck]",
+            f"[{voice_index}:a]aresample=48000,aformat=channel_layouts=stereo,"
+            f"adelay={NARRATION_LEAD_MS}:all=1[voice]",
+            "[duck][voice]amix=inputs=2:normalize=0:duration=first[a]"]
+
+
+def _input_count(inputs):
+    r"""\brief The number of "-i" entries in the ffmpeg argv fragment `inputs`, which is the
+    index the next input gets."""
+    return sum(1 for arg in inputs if arg == "-i")
+
+
+def _card_command(png, voice_wav, length_ms, out):
+    r"""\brief The ffmpeg argv rendering a narrated still card to a 60 fps mp4 of length_ms: the
+    PNG looped, the voice delayed by NARRATION_LEAD_MS and padded with silence to the length,
+    AAC 48 kHz stereo, H.264 yuv420p at assemble.OUTPUT["crf"]."""
+    length = length_ms / 1000
+    inputs = ["-loop", "1", "-t", f"{length + 1}", "-i", str(png), "-i", str(voice_wav)]
+    filters = ["[0:v]fps=60,setsar=1,format=yuv420p[v]",
+               f"[1:a]aresample=48000,aformat=channel_layouts=stereo,"
+               f"adelay={NARRATION_LEAD_MS}:all=1,apad,atrim=duration={length}[a]"]
+    return ["ffmpeg", "-y", "-v", "error", *inputs, "-filter_complex", ";".join(filters),
+            "-map", "[v]", "-map", "[a]", "-t", f"{length}", "-r", "60", "-c:v", "libx264",
+            "-pix_fmt", "yuv420p", "-crf", str(assemble.OUTPUT["crf"]), "-c:a", "aac",
+            "-ar", "48000", "-ac", "2", str(out)]
+
+
+def _segment_command(segment, sections, panel, u_tile, marks, audio_file, audio_in_ms, out,
+                     voice=None):
     r"""\brief The ffmpeg argv rendering one segment to a 1920x1080, 60 fps mp4: the video area
     left, the panel at x 1536, audio from `audio_file` at `audio_in_ms` or silence when it is
     None; the source audio is cut to the played span and padded with silence to played +
@@ -1060,7 +1284,9 @@ def _segment_command(segment, sections, panel, u_tile, marks, audio_file, audio_
     (0.299 R + 0.587 G + 0.114 B), and the rectangle keeps the source; outside the window the
     frame is unchanged. A split's "boxes" are drawn in order after the area is padded to 1920x1080 and before the marks and
     the panel: a drawbox outline of thickness 4 in 0x8fd6a0 at (x, y, w, h), enabled over the
-    same clock window as a mark. \pre `segment` is a split or grid segment."""
+    same clock window as a mark. `voice` (wav path, voice_ms), when given, is one more input
+    mixed over the audio as _voice_filters says; the output keeps its length.
+    \pre `segment` is a split or grid segment."""
     played = _played_ms(segment) / 1000
     length = _segment_ms(segment) / 1000
     hold = segment.get("hold_ms", 0) / 1000
@@ -1138,25 +1364,31 @@ def _segment_command(segment, sections, panel, u_tile, marks, audio_file, audio_
         base = f"[mark{j}]"
     filters.append(f"{base}[{video_inputs}:v]overlay=x={VIDEO_W}:y=0:shortest=1,format=yuv420p"
                    "[v]")
+    label = "[a]" if voice is None else "[src]"
     if audio_file is None:
         inputs += ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
-        filters.append(f"[{video_inputs + 1 + len(marks)}:a]atrim=duration={length}[a]")
+        filters.append(f"[{video_inputs + 1 + len(marks)}:a]atrim=duration={length}{label}")
     else:
         filters.append(f"[{audio_index}:a]atrim=start={audio_in_ms / 1000}:duration={played},"
-                       f"asetpts=PTS-STARTPTS,aresample=48000,apad,atrim=duration={length}[a]")
+                       f"asetpts=PTS-STARTPTS,aresample=48000,apad,atrim=duration={length}"
+                       f"{label}")
+    if voice is not None:
+        filters += _voice_filters(label, _input_count(inputs), voice[1])
+        inputs += ["-i", str(voice[0])]
     return ["ffmpeg", "-y", "-v", "error", *inputs, "-filter_complex", ";".join(filters),
             "-map", "[v]", "-map", "[a]", "-t", f"{length}", "-r", "60", "-c:v", "libx264",
             "-pix_fmt", "yuv420p", "-crf", str(assemble.OUTPUT["crf"]), "-c:a", "aac",
             "-ar", "48000", str(out)]
 
 
-def _design_command(segment, sections, top, audio_file, out):
+def _design_command(segment, sections, top, audio_file, out, voice=None):
     r"""\brief The ffmpeg argv rendering one design segment to a 1920x1080, 60 fps mp4: the PNG
     `top` (1920x540) above two cells of 960x540, left's capture at x 0 and right's at x 960,
     each played over [in_ms, in_ms + duration_ms), fitted to 956x536 and padded on black, its
     last frame held for hold_ms; audio from `audio_file` (left's capture) at left's in_ms for
     the played span, padded with silence over the hold, or silence when it is None; H.264
-    yuv420p at assemble.OUTPUT["crf"], AAC 48 kHz; the output lasts duration_ms + hold_ms."""
+    yuv420p at assemble.OUTPUT["crf"], AAC 48 kHz; the output lasts duration_ms + hold_ms.
+    `voice` (wav path, voice_ms), when given, is mixed over the audio as _voice_filters says."""
     played = _played_ms(segment) / 1000
     length = _segment_ms(segment) / 1000
     hold = segment.get("hold_ms", 0) / 1000
@@ -1174,12 +1406,17 @@ def _design_command(segment, sections, top, audio_file, out):
     filters.append("[left][right]hstack=inputs=2[bottom]")
     filters.append("[2:v]fps=60,setsar=1,format=yuv420p[top]")
     filters.append("[top][bottom]vstack=inputs=2:shortest=1,format=yuv420p[v]")
+    label = "[a]" if voice is None else "[src]"
     if audio_file is None:
         inputs += ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
-        filters.append(f"[3:a]atrim=duration={length}[a]")
+        filters.append(f"[3:a]atrim=duration={length}{label}")
     else:
         filters.append(f"[0:a]atrim=start={segment['left']['in_ms'] / 1000}:duration={played},"
-                       f"asetpts=PTS-STARTPTS,aresample=48000,apad,atrim=duration={length}[a]")
+                       f"asetpts=PTS-STARTPTS,aresample=48000,apad,atrim=duration={length}"
+                       f"{label}")
+    if voice is not None:
+        filters += _voice_filters(label, _input_count(inputs), voice[1])
+        inputs += ["-i", str(voice[0])]
     return ["ffmpeg", "-y", "-v", "error", *inputs, "-filter_complex", ";".join(filters),
             "-map", "[v]", "-map", "[a]", "-t", f"{length}", "-r", "60", "-c:v", "libx264",
             "-pix_fmt", "yuv420p", "-crf", str(assemble.OUTPUT["crf"]), "-c:a", "aac",
@@ -1208,22 +1445,23 @@ def _outro_command(clip, sections, audio_file, out):
             "-ar", "48000", str(out)]
 
 
-def _render_design(segment, sections, top, out):
+def _render_design(segment, sections, top, out, voice=None):
     r"""\brief _design_command's argv for a design segment after an ffprobe of left's audio
     streams (silence when it has none), or None when that ffprobe failed."""
     audio = _has_audio(sections / segment["left"]["file"])
     if audio is None:
         return None
     return _design_command(segment, sections, top, sections / segment["left"]["file"]
-                           if audio else None, out)
+                           if audio else None, out, voice)
 
 
 def main(argv):
-    r"""\brief CLI: lesson.py NN [--sections DIR] [--work DIR] [--out FILE] [--dry-run]; returns
-    the exit code.
+    r"""\brief CLI: lesson.py NN [--sections DIR] [--work DIR] [--out FILE] [--lesson FILE]
+    [--kokoro DIR] [--dry-run]; returns the exit code.
     \detail NN is two decimal digits. Series: assemble.load_series(assemble.SERIES_PATH), the
     module attribute read at the call (timing and ad only; NN need not be in its videos).
-    Lesson: LESSON_ROOT / NN / "lesson.json", the module attribute read at the call. Dirs
+    Lesson: --lesson FILE, else LESSON_ROOT / NN / "lesson.json", the module attribute read at
+    the call; everything else still follows NN. Dirs
     default as assemble.py's (sections <main>/generated/advent/NN, work
     <checkout>/generated/advent/NN/lesson, out <main>/generated/advent/final/NN.mp4). Segment
     and tile files are <sections>/<file>.
@@ -1283,7 +1521,20 @@ def main(argv):
     [sys.executable, <repo>/tools/...]); a failed one stops the run before the next. The dry
     run measures, prints build_edit's list (json, indent 2; it lists the outro and coda clips,
     the coda's after the summary and before the ad) and writes
-    nothing."""
+    nothing.
+    Narration (only with "narration": true in the lesson; otherwise all of this is skipped and
+    the output is as above): --kokoro DIR defaults to <checkout>/generated/kokoro (git
+    --show-toplevel then also runs for it). After the fade_ms checks, a run that is not a dry
+    run with <DIR>/venv/bin/python missing exits 3 with "lesson: missing <DIR>/venv/bin/python".
+    For each non-empty text of spoken_texts, in order, the voice is narration_path(work, text),
+    synthesized with synthesize when the file is missing (a speak failure leaves main by
+    SystemExit(1), not by a return) (a dry run skips a missing one, which
+    counts as 0 ms) and measured with ffprobe (failure exits 1). The timing and lesson used
+    from then on are narrated_timing's; a narrated title or summary is title.mp4 / summary.mp4
+    (_card_command over its PNG, rendered after the stills) and enters build_edit through
+    narrated_cards; a segment, design segment or coda entry with a voice gets it mixed in with
+    ducking (_voice_filters). The dry run prints that stretched edit list; "lesson: wrote"
+    prints the stretched length."""
     parsed = _parse_args(argv)
     if parsed is None:
         print(USAGE)
@@ -1294,7 +1545,8 @@ def main(argv):
     except assemble.SeriesError as error:
         print(f"lesson: {error}")
         return 2
-    lesson_path = LESSON_ROOT / video / "lesson.json"
+    lesson_path = (pathlib.Path(options["lesson"]) if options["lesson"] is not None
+                   else LESSON_ROOT / video / "lesson.json")
     if not lesson_path.is_file():
         print(f"lesson: no lesson file {lesson_path}")
         return 2
@@ -1310,7 +1562,8 @@ def main(argv):
             main_checkout = _git_path(
                 ["rev-parse", "--path-format=absolute", "--git-common-dir"]).parent
         checkout = None
-        if options["work"] is None:
+        narrated = lesson.get("narration", False)
+        if options["work"] is None or (narrated and options["kokoro"] is None):
             checkout = _git_path(["rev-parse", "--show-toplevel"])
     except (OSError, subprocess.CalledProcessError) as error:
         print(f"lesson: cannot find the checkout for the default directories ({error})")
@@ -1319,6 +1572,8 @@ def main(argv):
         options["sections"] or main_checkout / "generated/advent" / video).resolve()
     work = pathlib.Path(options["work"] or checkout / "generated/advent" / video / "lesson")
     out = pathlib.Path(options["out"] or main_checkout / "generated/advent/final" / f"{video}.mp4")
+    kokoro = (pathlib.Path(options["kokoro"] or checkout / "generated/kokoro") if narrated
+              else None)
 
     segments = lesson["segments"]
     uses = [use for segment in segments for use in _segment_uses(segment)]
@@ -1359,8 +1614,38 @@ def main(argv):
         return 3
 
     work = work.resolve()
-    assets = {name: str(work / f"{name}.png")
+    if narrated and not dry_run and not (kokoro / "venv/bin/python").is_file():
+        print(f"lesson: missing {kokoro / 'venv/bin/python'}")
+        return 3
+    voices = {}
+    voice_ms = {}
+    for key, text in spoken_texts(lesson):
+        if text == "":
+            continue
+        wav = narration_path(work, text)
+        if not wav.is_file():
+            if dry_run:
+                continue
+            wav.parent.mkdir(parents=True, exist_ok=True)
+            synthesize(text, wav, kokoro)
+        ms = _measure_ms(wav)
+        if ms is None:
+            return 1
+        voices[key] = wav
+        voice_ms[key] = ms
+    voice_ms = {key: ms for key, ms in voice_ms.items() if ms > 0}
+    if narrated:
+        timing, lesson = narrated_timing(timing, lesson, voice_ms)
+        segments = lesson["segments"]
+        segment_ms = [_segment_ms(s) for s in segments]
+        coda = lesson.get("coda", [])
+        coda_ms = [_segment_ms(entry) for entry in coda]
+    narrated_cards = frozenset(key for key in ("title", "summary") if key in voice_ms)
+    stills = {name: str(work / f"{name}.png")
               for name in ("logo_from", "logo", "title", "summary", "ad")}
+    assets = dict(stills)
+    for key in narrated_cards:
+        assets[key] = str(work / f"{key}.mp4")
     for k in range(1, len(segments) + 1):
         assets[f"segment_{k}"] = str(work / f"segment_{k}.mp4")
     if outro_clips:
@@ -1369,7 +1654,7 @@ def main(argv):
             assets[f"outro_{j}"] = str(work / f"outro_{j}.mp4")
     for j in range(1, len(coda) + 1):
         assets[f"coda_{j}"] = str(work / f"coda_{j}.mp4")
-    edit = build_edit(timing, lesson, segment_ms, assets, coda_ms)
+    edit = build_edit(timing, lesson, segment_ms, assets, coda_ms, narrated_cards)
     if dry_run:
         print(json.dumps(edit, indent=2))
         return 0
@@ -1384,7 +1669,7 @@ def main(argv):
          [py, logo_tool, "--still", assets["logo_from"], "--color", lesson["logo_from"]], None),
         ("make_logo_anim", [py, logo_tool, "--still", assets["logo"]], None),
         ("make_title",
-         [py, title_tool, lesson["title"], assets["title"], "--kicker", lesson["kicker"]], None),
+         [py, title_tool, lesson["title"], stills["title"], "--kicker", lesson["kicker"]], None),
     ]
     if any(tile == "U" for s in segments for tile in s.get("grid", ())):
         renders.append(("make_title", [py, title_tool, "U", str(u_tile), "--tagline", "",
@@ -1413,7 +1698,7 @@ def main(argv):
                             mark_svg(mark["kind"], mark["label"])))
     renders.append(("rsvg-convert",
                     ["rsvg-convert", "-w", str(FRAME_W), "-h", str(FRAME_H), "-o",
-                     assets["summary"]], summary_svg(lesson["title"], lesson["summary"])))
+                     stills["summary"]], summary_svg(lesson["title"], lesson["summary"])))
     if outro_clips:
         renders.append(("make_title",
                         [py, title_tool, lesson["outro"]["title"], assets["outro_title"]], None))
@@ -1427,11 +1712,18 @@ def main(argv):
     for name, command, document in renders:
         if _run_tool(name, command, document) is None:
             return 1
+    for key in sorted(narrated_cards, key=("title", "summary").index):
+        ms = timing["title_ms"] if key == "title" else lesson["summary_ms"]
+        if _run_tool("ffmpeg", _card_command(stills[key], voices[key], ms, assets[key])) is None:
+            return 1
+
+    def voice(key):
+        return (voices[key], voice_ms[key]) if key in voice_ms else None
 
     for k, segment in enumerate(segments, start=1):
         if "design" in segment:
             command = _render_design(segment, sections, work / f"design_{k}.png",
-                                     assets[f"segment_{k}"])
+                                     assets[f"segment_{k}"], voice(f"segment_{k}"))
             if command is None or _run_tool("ffmpeg", command) is None:
                 return 1
             continue
@@ -1449,7 +1741,8 @@ def main(argv):
                 source = None
         marks = [work / f"mark_{k}_{j}.png" for j in range(len(segment.get("marks", ())))]
         command = _segment_command(segment, sections, work / f"panel_{k}.png", u_tile, marks,
-                                   source, source_in, assets[f"segment_{k}"])
+                                   source, source_in, assets[f"segment_{k}"],
+                                   voice(f"segment_{k}"))
         if _run_tool("ffmpeg", command) is None:
             return 1
 
@@ -1464,7 +1757,7 @@ def main(argv):
 
     for j, entry in enumerate(coda, start=1):
         command = _render_design(entry, sections, work / f"coda_design_{j}.png",
-                                 assets[f"coda_{j}"])
+                                 assets[f"coda_{j}"], voice(f"coda_{j}"))
         if command is None or _run_tool("ffmpeg", command) is None:
             return 1
 
