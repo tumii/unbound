@@ -36,6 +36,7 @@ enum class InputAction : std::uint8_t {
     k_jet,
     k_ski_down,
     k_up_jump,
+    k_up_jet,
     k_up_jump_jet,
     k_fire,
     k_throw,
@@ -144,6 +145,11 @@ struct MouseLookAngles {
 ///   `up_jump_jet` resolves to a jump when `ego.has_body && (ego.grounded || ego.attached)`,
 ///   otherwise to a jet-up (`jet_held`, `thrust_z` +1 and no `jump_pressed`), also without a body
 ///   (`!ego.has_body`, whatever `grounded`/`attached` say: there is no body for it to move);
+///   `up_jet` is a jet with up: `jet_held` and an up for `thrust_z`, grounded, attached, airborne
+///   and without a body alike; it never sets `jump_pressed`.
+///   Level attach: while `ego.has_body && ego.attached`, the up of `up_jet` and the down of
+///   `ski_down` are dropped: the up counts only `k_up` and `k_up_jump`, the down only `k_down`;
+///   `jet_held` and `ski_held` are not affected. Not attached, every source counts as before.
 ///   `down` and `ski_down` thrust down only when `jet_down_enabled`;
 ///   `thrust_z` is `+1` for up-only, `-1` for down-only, `0` for neither or both. `jump_pressed`,
 ///   `fire_pressed` and `dash_pressed` are rising edges of the expanded jump/fire/jet signals; a
