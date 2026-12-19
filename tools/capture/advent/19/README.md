@@ -251,5 +251,8 @@ python3 tools/capture/advent/lesson.py 19 --kokoro <dir holding venv/ and models
 ## Lengths
 
 All texts pass the dry run's checks unchanged.
-The dry run with the re-captured `r_offense` and `r_onflag` and the render are pending; their total and the final file's ffprobe length are recorded here once they ran.
-Without cached narration the edit list sums to about 44.2 s (13 segments, table, summary, coda and ad, less the cross-fades).
+`lesson.py 19 --dry-run` exits 0; without narration its edit list sums to 44.15 s, with the cached narration's stretched holds to 85.06 s.
+`generated/advent/final/19.mp4`: 1920x1080 with audio, ffprobe length 85.07 s.
+
+Segment starts in the final file (stretched edit list, ms): ftdm 3631, rabbit 9620, table 13606, walk 19224, fly150 21872, fly250 25335, VR4 call 29625, x3 32625, x2 37195, x1.5 39418, offense 41791, defense 48603, on flag 52761, summary 58680, coda 64380, ad 81064.
+Stills from the final file at those starts plus an offset are in `generated/advent/19/lesson_stills/` (`<segment>_<ms>.png`).
