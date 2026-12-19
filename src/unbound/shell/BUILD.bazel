@@ -323,6 +323,7 @@ cc_test(
         "//unbound/common:weapon",
         "//unbound/game:arm_item",
         "//unbound/game:deployable",
+        "//unbound/game:game_mode",
         "//unbound/game:loadout",
         "//unbound/kinematics:arm_pouch",
         "//unbound/kinematics:suit",
