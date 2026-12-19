@@ -61,10 +61,13 @@ cc_library(
         "//unbound/common:units",
         "//unbound/game:bot_name",
         "//unbound/game:game_mode",
+        "//unbound/common:vec3",
         "//unbound/game:match_phase",
+        "//unbound/game:rule_settings",
         "//unbound/state:agent_identity",
         "//unbound/state:controls",
         "//unbound/state:events",
+        "//unbound/state:stats",
         "//unbound/state:world",
     ],
 )
