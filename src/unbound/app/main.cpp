@@ -182,6 +182,10 @@
 #include "unbound/state/controls.hpp"
 #include "unbound/state/rules.hpp"
 
+#if defined(UNBOUND_HAVE_3D)
+#include "src/unbound/render/renderer3d_background.hpp"
+#endif
+
 // The app shell: SDL/ImGui window, input sampling, the event loop, and the
 // per-frame FrameScene assembly it hands to the abstract render:api Renderer.
 // The concrete 2D (SDL_Renderer) / 3D (SDL_GPU) backend is a build-time choice
@@ -1002,6 +1006,9 @@ int main(int argc, char** argv) {
     auto const make_renderer = [&](bool want_3d) -> std::unique_ptr<unbound::Renderer> {
         applied_vsync.reset();
 #if defined(UNBOUND_HAVE_3D)
+        if (want_3d && !capture_mode)
+            return unbound::create3dRendererBuildingSuits(window, map, window_width, window_height,
+                                                          ui_scale_percent, mesh_quality);
         if (want_3d)
             return unbound::create3dRenderer(window, map, window_width, window_height,
                                              ui_scale_percent, mesh_quality);
@@ -1017,6 +1024,9 @@ int main(int argc, char** argv) {
     auto const make_mapless_renderer = [&](bool want_3d) -> std::unique_ptr<unbound::Renderer> {
         applied_vsync.reset();
 #if defined(UNBOUND_HAVE_3D)
+        if (want_3d && !capture_mode)
+            return unbound::create3dRendererBuildingSuits(window, window_width, window_height,
+                                                          ui_scale_percent, mesh_quality);
         if (want_3d)
             return unbound::create3dRenderer(window, window_width, window_height, ui_scale_percent,
                                              mesh_quality);
