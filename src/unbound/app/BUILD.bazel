@@ -2515,10 +2515,13 @@ cc_test(
     deps = [
         ":tutorial_front",
         "//src/unbound/config",
+        "//src/unbound/config:player_set",
         "//src/unbound/shell:session_datums",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/tutorial:app_state",
         "//src/unbound/tutorial:director",
+        "//src/unbound/tutorial:shell_state",
+        "//unbound/common:gender",
         "//unbound/common:suit",
         "//unbound/game:loadout",
         "//src/unbound/world:map_data",
