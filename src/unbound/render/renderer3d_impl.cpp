@@ -91,6 +91,7 @@
 #include "src/unbound/render/step_dip_view.hpp"
 #include "src/unbound/render/structure_renderer.hpp"
 #include "src/unbound/render/suit_mesh.hpp"
+#include "src/unbound/render/suit_mesh_upload.hpp"
 #include "src/unbound/render/suit_render.hpp"
 #include "src/unbound/render/terrain_mesh.hpp"
 #include "src/unbound/render/terrain_renderer.hpp"
@@ -207,185 +208,6 @@ Vec3 toVec3(unbound::Vec3<double> const& v) { return Vec3{v.x, v.y, v.z}; }
     return render::glowForAlpha(render::k_glow_overcharge_rim, render::k_overcharge_outline_alpha);
 }
 
-/// \brief Every suit's generated meshes in one list for the `EntityRenderer`, and per faction the
-///   table that finds each part's mesh in it.
-struct SuitMeshUpload {
-    std::vector<render3d::EntityMeshData> meshes;
-    std::array<render::SuitMeshTable, render::k_faction_count> tables;
-    /// \brief Per faction the table of the female body (`Faction` order).
-    std::array<render::SuitMeshTable, render::k_faction_count> female_tables;
-    /// \brief Each faction's `buildFlagMesh` index in `meshes`, `Faction` order.
-    std::array<std::size_t, render::k_faction_count> flag_mesh{};
-};
-
-/// \brief Per suit (light, medium, heavy, in that order) and per faction (`Faction` order), unless
-///   an earlier faction has an equal `factionStyle(f).mesh` and its indices are copied: the base
-///   layers of `buildSuitMeshes(suit, factionStyle(f).mesh, quality)` in part order, then its
-///   non-empty armour layers in part order, then its non-empty shell layers in part order, then the
-///   non-empty `buildHelmetStyleMeshes(suit, style.helmet, quality). optics` (`optics_mesh[s]`),
-///   then, for a `k_twin_domes` helmet, one call of `coreBeardStrands(suit, 0)` (its result
-///   unused), so the suit's beard table is built here and not on the first drawn frame;
-///   then, once per suit, its seven `buildHandPartMesh` boxes in `HandPart` order
-///   (`hand_mesh[s][p]`), its `armMeshSet(suit, quality)` segments, balls and blocks in order
-///   (`arm[s]`, keyed as the set), its `buildMannequinMeshes` part by part, then its
-///   `buildThrusterOrb` (the radius of its first pod, at `quality`). `base_mesh[s][i]`,
-///   `armor_mesh[s][i]` and `shell_mesh[s][i]` (each empty for a part without that layer),
-///   `mannequin_mesh[s][i]` and `pod_mesh[s]` are their indices in `meshes`; `clearance[s][n]` is
-///   `buildThrusterClearance(suit, n, k_thruster_flame_length_mm)` for every tuck step `n`. Every
-///   member but `base_mesh`, `armor_mesh`, `shell_mesh`, `optics_mesh` and `faction` is equal
-///   across `tables`; `tables[i].faction` is `Faction(i)`.
-///   After the male suit loop, and before the flags, each `female_tables[f]` starts as a copy of
-///   `tables[f]`. Then, per suit `s` and faction `f` that is not a twin of an earlier faction (the
-///   twin rule of the male loop), whatever its armour style: one call of
-///   `buildSuitMeshes(suit, k_female, style, quality, SuitPackBuild::k_skipped)`; for every part
-///   `i` whose kind is not `k_backpack`, in the part order of `suitCoreBody(suit)` (which the
-///   female body shares),
-///   append its base and set `female_tables[f].base_mesh[s][i]`, then its armour and its shell
-///   when non-empty and set `armor_mesh[s][i]` and `shell_mesh[s][i]`. The `k_backpack` indices
-///   stay the male table's (the pack is equal for both genders), as does the armour or shell
-///   index of a part whose female layer is empty (the female armour and shell are non-empty
-///   exactly where the male's are).
-///   A twin copies `base_mesh[s]`, `armor_mesh[s]` and `shell_mesh[s]` of the female table of the
-///   faction it twins. Then append the 30 meshes of `buildMannequinMeshes(suit, k_female)` and set
-///   `mannequin_mesh[s][i]` in every `female_tables[f]`. All other members of a female table
-///   (`optics_mesh`, hands, arm, pod, clearance, faction) are the male table's.
-///   Last, `buildFlagMesh(Faction(f), quality)` per faction in `Faction` order, `flag_mesh[f]` its
-///   index.
-[[nodiscard]] SuitMeshUpload buildSuitMeshUpload(render::MeshQuality quality) {
-    SuitMeshUpload upload;
-    render::SuitMeshTable& first = upload.tables[0];
-    for (suit::SuitType const suit :
-         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
-        auto const s = static_cast<std::size_t>(suit);
-        for (std::size_t f = 0; f < render::k_faction_count; ++f) {
-            render::SuitMeshTable& table = upload.tables[f];
-            render::SuitMeshStyle const style =
-                render::factionStyle(static_cast<render::Faction>(f)).mesh;
-            std::size_t twin = 0;
-            while (render::factionStyle(static_cast<render::Faction>(twin)).mesh != style) ++twin;
-            if (twin != f) {
-                table.base_mesh[s] = upload.tables[twin].base_mesh[s];
-                table.armor_mesh[s] = upload.tables[twin].armor_mesh[s];
-                table.shell_mesh[s] = upload.tables[twin].shell_mesh[s];
-                table.optics_mesh[s] = upload.tables[twin].optics_mesh[s];
-                continue;
-            }
-            std::array<render3d::SuitPartMeshes, k_body_part_max> parts =
-                render3d::buildSuitMeshes(suit, style, quality);
-            for (std::size_t i = 0; i < parts.size(); ++i) {
-                table.base_mesh[s][i] = upload.meshes.size();
-                upload.meshes.push_back(std::move(parts[i].base));
-            }
-            for (std::size_t i = 0; i < parts.size(); ++i) {
-                if (parts[i].armor.vertices.empty()) continue;
-                table.armor_mesh[s][i] = upload.meshes.size();
-                upload.meshes.push_back(std::move(parts[i].armor));
-            }
-            for (std::size_t i = 0; i < parts.size(); ++i) {
-                if (parts[i].shell.vertices.empty()) continue;
-                table.shell_mesh[s][i] = upload.meshes.size();
-                upload.meshes.push_back(std::move(parts[i].shell));
-            }
-            render3d::EntityMeshData optics =
-                render3d::buildHelmetStyleMeshes(suit, style.helmet, quality).optics;
-            if (!optics.vertices.empty()) {
-                table.optics_mesh[s] = upload.meshes.size();
-                upload.meshes.push_back(std::move(optics));
-            }
-            if (style.helmet == render::HelmetStyle::k_twin_domes) {
-                static_cast<void>(render::coreBeardStrands(suit, 0.0));
-            }
-        }
-        for (std::size_t p = 0; p < k_hand_part_count; ++p) {
-            first.hand_mesh[s][p] = upload.meshes.size();
-            upload.meshes.push_back(render3d::buildHandPartMesh(suit, static_cast<HandPart>(p)));
-        }
-        render3d::ArmMeshSet arm = render3d::armMeshSet(suit, quality);
-        for (render3d::ArmSegmentMesh& segment : arm.segments) {
-            first.arm[s].segments.emplace_back(segment.length_mm, upload.meshes.size());
-            upload.meshes.push_back(std::move(segment.mesh));
-        }
-        for (render3d::ArmBallMesh& ball : arm.balls) {
-            first.arm[s].balls.emplace_back(ball.radius_mm, upload.meshes.size());
-            upload.meshes.push_back(std::move(ball.mesh));
-        }
-        for (render3d::ArmBlockMesh& block : arm.blocks) {
-            first.arm[s].blocks.emplace_back(block.half_mm, upload.meshes.size());
-            upload.meshes.push_back(std::move(block.mesh));
-        }
-        std::array<render3d::EntityMeshData, k_body_part_max> mannequin =
-            render3d::buildMannequinMeshes(suit);
-        for (std::size_t i = 0; i < mannequin.size(); ++i) {
-            first.mannequin_mesh[s][i] = upload.meshes.size();
-            upload.meshes.push_back(std::move(mannequin[i]));
-        }
-        for (std::size_t n = 0; n < k_thruster_tuck_steps; ++n) {
-            first.clearance[s][n] =
-                buildThrusterClearance(suit, n, render::k_thruster_flame_length_mm * mm);
-        }
-        first.pod_mesh[s] = upload.meshes.size();
-        upload.meshes.push_back(render3d::buildThrusterOrb(
-            static_cast<float>(suitThrusters(suit).front().radius.numerical_value_in(mm)),
-            quality));
-    }
-    for (std::size_t f = 0; f < render::k_faction_count; ++f) {
-        render::SuitMeshTable& table = upload.tables[f];
-        table.hand_mesh = first.hand_mesh;
-        table.mannequin_mesh = first.mannequin_mesh;
-        table.pod_mesh = first.pod_mesh;
-        table.clearance = first.clearance;
-        table.arm = first.arm;
-        table.faction = static_cast<render::Faction>(f);
-    }
-    upload.female_tables = upload.tables;
-    for (suit::SuitType const suit :
-         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
-        auto const s = static_cast<std::size_t>(suit);
-        for (std::size_t f = 0; f < render::k_faction_count; ++f) {
-            render::SuitMeshStyle const style =
-                render::factionStyle(static_cast<render::Faction>(f)).mesh;
-            std::size_t twin = 0;
-            while (render::factionStyle(static_cast<render::Faction>(twin)).mesh != style) ++twin;
-            render::SuitMeshTable& table = upload.female_tables[f];
-            if (twin != f) {
-                table.base_mesh[s] = upload.female_tables[twin].base_mesh[s];
-                table.armor_mesh[s] = upload.female_tables[twin].armor_mesh[s];
-                table.shell_mesh[s] = upload.female_tables[twin].shell_mesh[s];
-                continue;
-            }
-            std::span<BodyPart const> const body = suitCoreBody(suit);
-            std::array<render3d::SuitPartMeshes, k_body_part_max> parts = render3d::buildSuitMeshes(
-                suit, Gender::k_female, style, quality, render3d::SuitPackBuild::k_skipped);
-            for (std::size_t i = 0; i < body.size() && i < parts.size(); ++i) {
-                if (body[i].kind == BodyPartKind::k_backpack) continue;
-                table.base_mesh[s][i] = upload.meshes.size();
-                upload.meshes.push_back(std::move(parts[i].base));
-                if (!parts[i].armor.vertices.empty()) {
-                    table.armor_mesh[s][i] = upload.meshes.size();
-                    upload.meshes.push_back(std::move(parts[i].armor));
-                }
-                if (!parts[i].shell.vertices.empty()) {
-                    table.shell_mesh[s][i] = upload.meshes.size();
-                    upload.meshes.push_back(std::move(parts[i].shell));
-                }
-            }
-        }
-        std::array<render3d::EntityMeshData, k_body_part_max> mannequin =
-            render3d::buildMannequinMeshes(suit, Gender::k_female);
-        for (std::size_t i = 0; i < mannequin.size(); ++i) {
-            for (render::SuitMeshTable& table : upload.female_tables) {
-                table.mannequin_mesh[s][i] = upload.meshes.size();
-            }
-            upload.meshes.push_back(std::move(mannequin[i]));
-        }
-    }
-    for (std::size_t f = 0; f < render::k_faction_count; ++f) {
-        upload.flag_mesh[f] = upload.meshes.size();
-        upload.meshes.push_back(render3d::buildFlagMesh(static_cast<render::Faction>(f), quality));
-    }
-    return upload;
-}
-
 // The PlayerState carrying `agent_id`, or nullptr: the ego (if it has a body) or one of the other
 // drawn agents -- the only two places a flag's holder can be found in a FrameScene.
 PlayerState const* findHolder(FrameScene const& s, std::uint64_t agent_id) {
@@ -404,7 +226,7 @@ class Renderer3d final : public Renderer {
           m_height(height),
           m_ui(render::uiViewport(width, height, ui_scale_percent)) {
         m_gpu.emplace(window);
-        SuitMeshUpload suit_meshes = buildSuitMeshUpload(mesh_quality);
+        render::SuitMeshUpload suit_meshes = render::buildSuitMeshUpload(mesh_quality);
         m_suit_meshes = suit_meshes.tables;
         m_female_suit_meshes = suit_meshes.female_tables;
         m_flag_meshes = suit_meshes.flag_mesh;

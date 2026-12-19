@@ -3381,6 +3381,37 @@ cc_library(
     ],
 )
 
+# Every suit's generated meshes for the 3D entity renderer: the full and the start upload, the
+# worker-thread builder and the model drawn while the full upload is not loaded.
+cc_library(
+    name = "suit_mesh_upload",
+    srcs = ["suit_mesh_upload.cpp"],
+    hdrs = ["suit_mesh_upload.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":anatomy_mesh",
+        ":arm_mesh",
+        ":core_beard",
+        ":entity_effects",
+        ":entity_vertex",
+        ":entity_visual_tuning",
+        ":faction_style",
+        ":flag_mesh",
+        ":helmet_style_mesh",
+        ":mannequin_mesh",
+        ":mesh_quality",
+        ":suit_mesh",
+        ":suit_model",
+        "//src/unbound/animation:hand",
+        "//src/unbound/animation:thruster_firing",
+        "//src/unbound/animation:thruster_tuck",
+        "//unbound/common:gender",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/modelling:suit",
+    ],
+)
+
 # The 3D (SDL_GPU) backend behind the render:api Renderer seam: owns the scene
 # passes + cameras + 3D HUD overlays, hiding the seven sub-passes from the
 # shell. `defines` lets the shell compile in the 3D factory + hot-swap leg only
@@ -3450,6 +3481,7 @@ cc_library(
         ":step_dip_view",
         ":structure_renderer",
         ":suit_mesh",
+        ":suit_mesh_upload",
         ":suit_render",
         ":terrain_mesh",
         ":terrain_renderer",
