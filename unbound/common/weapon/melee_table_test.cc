@@ -65,11 +65,11 @@ TEST(MeleeTest, EveryMeleeRowsYieldIsNonNegative) {
     }
 }
 
-TEST(MeleeTest, ShockBatonPushAndYieldAreHalfTheBlades) {
+TEST(MeleeTest, ShockBatonPushIsHalfTheBladesAndItsYieldIs100) {
     weapon::Melee const& blade = meleeOf(weapon::WeaponType::k_sword);
     weapon::Melee const& baton = meleeOf(weapon::WeaponType::k_shock_baton);
     EXPECT_QUANTITY_EQ(baton.hit_impulse * 2.0, blade.hit_impulse);
-    EXPECT_DOUBLE_EQ(baton.hit_yield * 2.0, blade.hit_yield);
+    EXPECT_DOUBLE_EQ(baton.hit_yield, 100.0);
 }
 
 // The buckler is its own melee weapon that reaches, pushes and yields nothing (melee.hpp's table

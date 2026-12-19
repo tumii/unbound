@@ -40,7 +40,7 @@ TEST(WeaponRatingTest, SizeFactorPercentMatchesTheDocumentedFactors) {
 TEST(WeaponRatingTest, ProfileFactorPercentMatchesTheDocumentedFactors) {
     EXPECT_EQ(profileFactorPercent(weapon::DamageProfile::k_explosive), 100);
     EXPECT_EQ(profileFactorPercent(weapon::DamageProfile::k_direct_impact), 133);
-    EXPECT_EQ(profileFactorPercent(weapon::DamageProfile::k_sustained), 66);
+    EXPECT_EQ(profileFactorPercent(weapon::DamageProfile::k_sustained), 60);
     EXPECT_EQ(profileFactorPercent(weapon::DamageProfile::k_alpha), 50);
 }
 

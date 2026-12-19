@@ -107,7 +107,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .cooldown = 66'666'667 * ns,
          .launch_speed = 833'333 * mm / s,
          .lifetime = 1'500'000'000 * ns,
-         .firing = {.automatic = true, .hit_yield = 31.0, .profile = DamageProfile::k_sustained}},
+         .firing = {.automatic = true, .hit_yield = 28.0, .profile = DamageProfile::k_sustained}},
         {//
          .type = WeaponType::k_revolver,
          .name = "revolver",
@@ -120,7 +120,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .cooldown = 150'000'000 * ns,
          .launch_speed = 833'333 * mm / s,
          .lifetime = 1'500'000'000 * ns,
-         .firing = {.hit_yield = 64.0, .profile = DamageProfile::k_direct_impact}},
+         .firing = {.hit_yield = 60.0, .profile = DamageProfile::k_direct_impact}},
         {//
          .type = WeaponType::k_shotgun,
          .name = "shotgun",
@@ -133,7 +133,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .cooldown = 900'000'000 * ns,
          .launch_speed = 833'333 * mm / s,
          .lifetime = 1'500'000'000 * ns,
-         .firing = {.pellets = 8, .hit_yield = 31.0, .profile = DamageProfile::k_alpha}},
+         .firing = {.pellets = 8, .hit_yield = 28.0, .profile = DamageProfile::k_alpha}},
         {//
          .type = WeaponType::k_thumper,
          .name = "thumper",
@@ -198,7 +198,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .cooldown = 66'666'667 * ns,
          .launch_speed = 833'333 * mm / s,
          .lifetime = 1'500'000'000 * ns,
-         .firing = {.automatic = true, .hit_yield = 31.0, .profile = DamageProfile::k_sustained}},
+         .firing = {.automatic = true, .hit_yield = 28.0, .profile = DamageProfile::k_sustained}},
         {//
          .type = WeaponType::k_chaingun_m,
          .name = "chaingun_m",
@@ -211,7 +211,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .cooldown = 50'000'000 * ns,
          .launch_speed = 833'333 * mm / s,
          .lifetime = 1'500'000'000 * ns,
-         .firing = {.automatic = true, .hit_yield = 31.0, .profile = DamageProfile::k_sustained}},
+         .firing = {.automatic = true, .hit_yield = 28.0, .profile = DamageProfile::k_sustained}},
         {//
          .type = WeaponType::k_chaingun_l,
          .name = "chaingun_l",
@@ -224,7 +224,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .cooldown = 40'000'000 * ns,
          .launch_speed = 833'333 * mm / s,
          .lifetime = 1'500'000'000 * ns,
-         .firing = {.automatic = true, .hit_yield = 31.0, .profile = DamageProfile::k_sustained}},
+         .firing = {.automatic = true, .hit_yield = 28.0, .profile = DamageProfile::k_sustained}},
         {//
          .type = WeaponType::k_disc_launcher_s,
          .name = "disc_launcher_s",

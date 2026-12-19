@@ -43,7 +43,7 @@ inline constexpr double k_rating_tolerance = 0.15;
     }
 }
 
-/// \brief Damage-profile factor in percent: explosive 100, direct impact 133, sustained 66,
+/// \brief Damage-profile factor in percent: explosive 100, direct impact 133, sustained 60,
 ///   alpha 50.
 [[nodiscard]] constexpr int profileFactorPercent(weapon::DamageProfile profile) {
     switch (profile) {
@@ -52,7 +52,7 @@ inline constexpr double k_rating_tolerance = 0.15;
         case weapon::DamageProfile::k_direct_impact:
             return 133;
         case weapon::DamageProfile::k_sustained:
-            return 66;
+            return 60;
         case weapon::DamageProfile::k_alpha:
             return 50;
         default:  // k_none: an unrated row
@@ -203,7 +203,7 @@ inline constexpr double k_rating_tolerance = 0.15;
 ///   `k_pistol` and of `k_revolver` lies within `k_magazine_sidearm_dps_tolerance` of it
 ///   (static_asserted below). Developer decision; not part of the rating rule (`ratingApplies` is
 ///   false for these rows).
-inline constexpr double k_magazine_sidearm_target_dps = 314.5;
+inline constexpr double k_magazine_sidearm_target_dps = 295.0;
 
 /// \brief Allowed relative deviation of a magazine side arm's `nominalDps` from
 ///   `k_magazine_sidearm_target_dps`.

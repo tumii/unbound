@@ -30,19 +30,19 @@ struct Melee {
 };
 
 /// @brief The blade's swing (`k_sword`): 2.5 m reach, a 120 degree arc, 200 kg*m/s push,
-///        yield 200, a 250 ms swing, free.
+///        yield 300, a 250 ms swing, free.
 inline constexpr Melee k_blade_melee{.range = 2500.0 * mm,
                                      .half_angle_cos = 0.5,
                                      .hit_impulse = 200.0 * kg * m / s,
-                                     .hit_yield = 200.0,
+                                     .hit_yield = 300.0,
                                      .swing = 250'000'000 * ns,
                                      .energy_cost = 0};
 
 /// @brief \ref Melee of every melee weapon
-/// @details the shock baton's push and yield are half the blade's, following the shock payload's
-///          half push; the speed lance swings the blade's numbers with yield 100 (its speed term
-///          comes on top, unbound/game/speed_lance.hpp); the buckler reaches, pushes and yields
-///          nothing (it is never swung; its rules are unbound/game/buckler.hpp)
+/// @details the shock baton's push is half the blade's, following the shock payload's
+///          half push, and its yield is 100; the speed lance swings the blade's numbers with yield
+///          100 (its speed term comes on top, unbound/game/speed_lance.hpp); the buckler reaches,
+///          pushes and yields nothing (it is never swung; its rules are unbound/game/buckler.hpp)
 inline constexpr std::array k_melee_extensions =
     std::to_array<ExtensionEntry<WeaponType, Melee>>(  //
         {
