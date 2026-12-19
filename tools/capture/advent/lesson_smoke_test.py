@@ -588,5 +588,88 @@ class LessonPairGridSmokeTest(unittest.TestCase):
                     self.assertLessEqual(abs(bottom - top + 1 - 537), 2, (top, bottom))
 
 
+def make_quiet_capture(path, size):
+    """A 2 s capture whose audio is a quiet 220 Hz tone."""
+    subprocess.run(
+        ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+         "-f", "lavfi", "-i", f"testsrc=size={size}:rate=60:duration=2",
+         "-f", "lavfi", "-i", "sine=frequency=220:sample_rate=48000:duration=2,volume=0.05",
+         "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(path)],
+        check=True,
+    )  # fmt: skip
+
+
+def fake_synthesize(text, out_wav, kokoro_dir):
+    """Stands in for Kokoro: a 1.0 s 440 Hz tone WAV at out_wav."""
+    pathlib.Path(out_wav).parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(
+        ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
+         "sine=frequency=440:sample_rate=24000:duration=1", str(out_wav)],
+        check=True,
+    )  # fmt: skip
+
+
+@unittest.skipUnless(
+    shutil.which("ffmpeg") and shutil.which("ffprobe") and shutil.which("rsvg-convert"),
+    "needs ffmpeg, ffprobe and rsvg-convert",
+)
+class NarrationSmokeTest(unittest.TestCase):
+    def test_narrated_run_lasts_the_stretched_length_and_carries_the_voice(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            sections, work, out = root / "sections", root / "work", root / "final" / "out.mp4"
+            kokoro = root / "kokoro"
+            for p in (sections, work, kokoro / "venv" / "bin"):
+                p.mkdir(parents=True)
+            (kokoro / "venv" / "bin" / "python").write_text("")
+            for name in ("a.mp4", "small.mp4"):
+                make_quiet_capture(sections / name, "1536x1080")
+            data = {
+                "logo_from": "core.effect", "kicker": "today we learn about",
+                "title": "jetting", "points": ["ground effect", "fuel"], "narration": True,
+                "segments": [
+                    {"split": "a.mp4", "in_ms": 0, "out_ms": 1800, "point": 1,
+                     "body": "higher near the floor"},
+                    {"split": "small.mp4", "in_ms": 200, "out_ms": 1200, "point": 2,
+                     "body": "drains while you jet"}],
+                "summary_ms": 1000,
+                "summary": [{"key": "fuel", "body": "drains while jetting"}],
+            }  # fmt: skip
+            lesson_path = root / "narrated.json"
+            lesson_path.write_text(json.dumps(data))
+            series = root / "series.json"
+            shutil.copyfile(SERIES, series)
+            printed = io.StringIO()
+            with contextlib.ExitStack() as stack:
+                stack.enter_context(unittest.mock.patch.object(assemble, "SERIES_PATH", series))
+                stack.enter_context(
+                    unittest.mock.patch.object(lesson, "synthesize", fake_synthesize))
+                stack.enter_context(contextlib.redirect_stdout(printed))
+                code = lesson.main(["07", "--lesson", str(lesson_path), "--sections",
+                                    str(sections), "--work", str(work), "--out", str(out),
+                                    "--kokoro", str(kokoro)])
+            self.assertEqual(code, 0, printed.getvalue())
+
+            voices = {}
+            for key, text in lesson.spoken_texts(data):
+                if text:
+                    wav = pathlib.Path(lesson.narration_path(work, text))
+                    self.assertTrue(wav.is_file(), (key, wav))
+                    voices[key] = int(float(probe(wav, "format=duration")[0]) * 1000)
+            self.assertEqual(set(voices), {"title", "segment_1", "segment_2", "summary"})
+            timing = assemble.load_series(series)["timing"]
+            n_timing, n_data = lesson.narrated_timing(timing, data, voices)
+            segment_ms = [s["out_ms"] - s["in_ms"] + s.get("hold_ms", 0)
+                          for s in n_data["segments"]]
+            expected = lesson.expected_length_ms(n_timing, n_data, segment_ms)
+            self.assertGreater(expected, lesson.expected_length_ms(
+                timing, data, [1800, 1000]))
+            duration_ms = float(probe(out, "format=duration")[0]) * 1000
+            self.assertLessEqual(abs(duration_ms - expected), 17, (duration_ms, expected))
+            self.assertEqual(probe(work / "title.mp4", "stream=codec_type", "a"), ["audio"])
+            voiced = rms(work / "segment_1.mp4", 0.4, 1.4)
+            self.assertGreater(voiced, rms(sections / "a.mp4", 0.4, 1.4), voiced)
+
+
 if __name__ == "__main__":
     unittest.main()
