@@ -1019,7 +1019,7 @@ def narrated_timing(timing, lesson, voice_ms):
 
 def narration_path(work, text):
     r"""\brief <work>/narration/<first 16 hex of sha1(NARRATION_VOICE + "\n" + text)>.wav.
-    Pure."""
+    The key covers the voice and the text only, not NARRATION_LANG or the model. Pure."""
     digest = hashlib.sha1(f"{NARRATION_VOICE}\n{text}".encode()).hexdigest()[:16]
     return pathlib.Path(work) / "narration" / f"{digest}.wav"
 
@@ -1110,6 +1110,12 @@ def build_edit(timing, lesson, segment_ms, assets, coda_ms=(), narrated_cards=fr
 
 
 def _parse_args(argv):
+    r"""\brief (video, options, dry_run) from the command line, or None when it is malformed.
+    \detail options maps "sections", "work", "out", "lesson" and "kokoro" to the value of
+    --sections, --work, --out, --lesson, --kokoro, or None when the flag is absent; each of
+    these flags needs a value (a flag as the last argument gives None). --dry-run sets
+    dry_run. None also for an unknown flag, a second positional or a video that is not two
+    decimal digits."""
     video = None
     options = {"sections": None, "work": None, "out": None, "lesson": None, "kokoro": None}
     dry_run = False
@@ -1210,8 +1216,9 @@ def _fit(width, height, even=False):
 def synthesize(text, out_wav, kokoro_dir):
     r"""\brief Runs tools/voice/speak.py under <kokoro_dir>/venv/bin/python with the models
     <kokoro_dir>/models/kokoro-v1.0.onnx and voices-v1.0.bin, voice NARRATION_VOICE and language
-    NARRATION_LANG, to write `text` spoken to out_wav; when speak.py fails it prints "lesson:
-    speak failed" and raises SystemExit(1)."""
+    NARRATION_LANG, to write `text` spoken to out_wav. The caller creates out_wav's parent
+    directory (main does). When speak.py fails it prints "lesson: speak failed" and raises
+    SystemExit(1)."""
     kokoro = pathlib.Path(kokoro_dir)
     command = [str(kokoro / "venv/bin/python"), str(REPO / "tools/voice/speak.py"),
                "--model", str(kokoro / "models/kokoro-v1.0.onnx"),
@@ -1237,6 +1244,8 @@ def _voice_filters(source, voice_index, voice_ms):
 
 
 def _input_count(inputs):
+    r"""\brief The number of "-i" entries in the ffmpeg argv fragment `inputs`, which is the
+    index the next input gets."""
     return sum(1 for arg in inputs if arg == "-i")
 
 
@@ -1518,7 +1527,8 @@ def main(argv):
     --show-toplevel then also runs for it). After the fade_ms checks, a run that is not a dry
     run with <DIR>/venv/bin/python missing exits 3 with "lesson: missing <DIR>/venv/bin/python".
     For each non-empty text of spoken_texts, in order, the voice is narration_path(work, text),
-    synthesized with synthesize when the file is missing (a dry run skips a missing one, which
+    synthesized with synthesize when the file is missing (a speak failure leaves main by
+    SystemExit(1), not by a return) (a dry run skips a missing one, which
     counts as 0 ms) and measured with ffprobe (failure exits 1). The timing and lesson used
     from then on are narrated_timing's; a narrated title or summary is title.mp4 / summary.mp4
     (_card_command over its PNG, rendered after the stills) and enters build_edit through

@@ -111,7 +111,7 @@ python3 tools/capture/advent/lesson.py NN [--sections DIR] [--work DIR] [--out F
 
 - `title_say` (top level) and `say` (on a split, grid or design segment, a coda entry or a summary row): a text, or exactly `""`, replacing that card's automatic spoken text; `""` makes the card (or the row) silent. Either key without `"narration": true` is refused with `lesson: say needs narration`.
 - Spoken text, each part made a sentence (trailing spaces dropped, `.` appended unless it ends in `.`, `!`, `?` or `:`) and joined by one space:
-  - title: `title_say`, else `kicker title` as written;
+  - title: `title_say` verbatim, else `kicker + " " + title`; neither is made a sentence (no trailing `.`);
   - split or grid: `say`, else the point's keyword when the segment starts a run (the fade rule of "Order and length"), then the body's new lines, then the note when it changed. With a previous segment of the same point that is not a design segment: a list body reads only the entries after that segment's body when that body is a list and a prefix of this one, a text body equal to that segment's is not read again, and an unchanged note is not read. Blank `""` lines are skipped; an empty result is a silent segment;
   - design segment and coda entry: `say`, else the heading, then each line's text and its accent;
   - summary: per row its `say`, else `key: body`.
