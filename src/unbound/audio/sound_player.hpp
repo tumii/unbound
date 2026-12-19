@@ -23,8 +23,13 @@ class SnapshotBuffer;
 ///   `master_volume` (read fresh each poll), clipped to [-1, 1].
 /// \detail If no audio device is available it logs and returns (the game stays playable, just
 ///   silent). SDL's audio subsystem is init/quit inside here. `banks` is handed to the
-///   SoundMixer constructor. `tap` (nullable): every chunk queued on the device, after gain and
-///   clamp, is also pushed to it with the render time passed to renderChunk. Without an audio
+///   SoundMixer constructor.
+///   `tap` (nullable): while it is enabled, each poll renders one chunk at each time of
+///   captureChunkTimes(mixer cursor, now) and pushes every chunk, after gain and clamp, to the
+///   tap with that time; the device gets a chunk only while fewer than 10 chunks are queued on it.
+///   The tapped stream thus follows wall time without gaps even when the device pulls late.
+///   While the tap is disabled or null, the poll renders as described above and pushes each
+///   device chunk to an enabled tap with the render time passed to renderChunk. Without an audio
 ///   device nothing is pushed.
 /// \pre every pointer except `tap` is non-null; every non-null pointer outlives the call.
 void runSoundThread(std::stop_token stop_token, SoundQueue* queue,
