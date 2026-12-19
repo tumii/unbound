@@ -1,0 +1,144 @@
+{
+  "logo_from": "merc.effect",
+  "kicker": "today we learn about",
+  "title": "spawning",
+  "narration": true,
+  "points": [
+    "team",
+    "loadout",
+    "spawn",
+    "ready",
+    "loadout menu",
+    "roles"
+  ],
+  "summary_ms": 6000,
+  "summary": [
+    {
+      "key": "team",
+      "body": "auto joins the smaller team"
+    },
+    {
+      "key": "loadout",
+      "body": "define in the menu, pick by hotkey"
+    },
+    {
+      "key": "spawn",
+      "body": "click, drag, released after the countdown"
+    },
+    {
+      "key": "ready",
+      "body": "{!\\/}ready or V-W",
+      "say": "ready: exclamation mark ready, or V W."
+    },
+    {
+      "key": "loadout menu",
+      "body": "9 slots, 3 suits",
+      "say": "loadout menu: nine slots, three suits."
+    },
+    {
+      "key": "roles",
+      "body": "pick one, score by it"
+    }
+  ],
+  "segments": [
+    {
+      "split": "s12.mp4",
+      "in_ms": 15300,
+      "out_ms": 21980,
+      "point": 1,
+      "body": [
+        "auto joins",
+        "the smaller team"
+      ],
+      "note": [
+        "or spectate from the start"
+      ],
+      "say": "team. auto joins the smaller team."
+    },
+    {
+      "split": "s12.mp4",
+      "in_ms": 21780,
+      "out_ms": 25660,
+      "point": 2,
+      "body": [
+        "define in the menu",
+        "pick with a hotkey",
+        "in game"
+      ]
+    },
+    {
+      "split": "s12.mp4",
+      "in_ms": 25460,
+      "out_ms": 32740,
+      "point": 3,
+      "body": [
+        "click a spot,",
+        "drag a direction"
+      ],
+      "note": [
+        "teammates keep",
+        "a distance",
+        "kept until you pick again"
+      ],
+      "say": "spawn. click a spot, drag a direction."
+    },
+    {
+      "split": "s12.mp4",
+      "in_ms": 32540,
+      "out_ms": 40160,
+      "point": 3,
+      "body": [
+        "click a spot,",
+        "drag a direction",
+        "released after",
+        "the countdown"
+      ],
+      "note": [
+        "held and indestructible"
+      ],
+      "say": "released after the countdown."
+    },
+    {
+      "split": "s12.mp4",
+      "in_ms": 39960,
+      "out_ms": 46720,
+      "point": 4,
+      "body": [
+        "type {!\\/}ready",
+        "or press V-W"
+      ],
+      "say": "ready. type exclamation mark ready, or press V, then W."
+    },
+    {
+      "split": "s12.mp4",
+      "in_ms": 46520,
+      "out_ms": 78060,
+      "point": 5,
+      "body": [
+        "9 slots, 3 suits"
+      ],
+      "note": [
+        "melee, suit slots, arm slot",
+        "stat differences",
+        "highlighted"
+      ],
+      "say": "loadout menu. nine slots, three suits."
+    },
+    {
+      "split": "s3.mp4",
+      "in_ms": 13800,
+      "out_ms": 35660,
+      "point": 6,
+      "body": [
+        "cap, offense, defense,",
+        "on flag or flex",
+        "score depends",
+        "on your role"
+      ],
+      "note": [
+        "announce it with V-R"
+      ],
+      "say": "roles. cap, offense, defense, on flag or flex. score depends on your role."
+    }
+  ]
+}

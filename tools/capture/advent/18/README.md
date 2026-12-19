@@ -1,0 +1,68 @@
+# Advent video 18: spawning
+
+A learning video built by `lesson.py` from two live `--ui-capture` runs of scripted games.
+
+## How to run
+
+From the repo root, with a display, an otherwise idle machine and the client built:
+
+```sh
+bazel build //...
+tools/capture/advent/18/scenes.sh all          # or s12 / s3
+python3 tools/capture/advent/lesson.py 18 --dry-run
+python3 tools/capture/advent/lesson.py 18 --kokoro <dir holding venv/ and models/>
+```
+
+`scenes.sh` writes everything under `generated/advent/18/`: the config dirs `config/<scene>_<client>/`, the logs `<scene>_<client>.log`, the raw capture `cap_<scene>/` and the copied `<scene>.mp4`.
+It prints each mark's `video_ms`; `lesson.json`'s `in_ms` is a from-mark's `video_ms` − 200 and its `out_ms` the to-mark's `video_ms`.
+
+## Scenes
+
+| scene | map, mode | clients | marks (in order) |
+|---|---|---|---|
+| s12 | `ubd_drop`, tdm, port 7781 | POV tumi (host, 1536x1080, HUD `ego`), Ann (+2 s) | teams, auto, loadout, refused, spot, drag, views, release, ready, menu, respawn, end |
+| s3 | `arx_novena_ta`, ctf, port 7782 | POV tumi (host, 1536x1080, HUD `voice`), Bob (+2 s), Cid (+4 s) | teams, roles, loadout, spot, voice, end |
+
+Helpers run at 1280x720, `max_render_fps = 30`, `vsync = false`, `mesh_quality = low`.
+
+Script times of the marks (ms); the video times come from each scene's `capture.json`:
+
+| s12 | teams 15500, auto 19700, loadout 21980, refused 25660, spot 28940, drag 30640, views 32740, release 37580, ready 40160, menu 46720, respawn 74060, end 78060 |
+|---|---|
+| s3 | teams 14000, roles 18880, loadout 25860, spot 27940, voice 31220, end 35660 |
+
+Staging geometry (UI scale 1 at both window sizes, so script coordinates are logical px):
+- funnel column x 1200..1520 (POV) and 944..1264 (helpers); team or role rows y 24..60 and 64..100, AUTO y 104..132, loadout row i centred on y 151 + 30 i, EDIT LOADOUTS y 434..462;
+- the map fits at 1.591 px/m (POV) and 1.061 px/m (helpers) on `ubd_drop`, 0.2428 and 0.1618 px/m on `arx_novena_ta`, north up, centred at (592, 540) and (464, 360);
+- Ann's spot is world (0, −150 m); the POV's refused click is 3.2 m from it, its valid spot 7.6 m;
+- the POV's s3 spot is world (169, −420 m) in CORE's zone, south of CORE's flag; Bob at (100, −450 m), Cid at (250, −450 m);
+- the loadout editor steps were laid out against the editor drawn headless at 1536x1080.
+
+## Segments
+
+| seg | file | in_ms | out_ms | point |
+|---|---|---|---|---|
+| 1 | s12.mp4 | 15300 | 21980 | team |
+| 2 | s12.mp4 | 21780 | 25660 | loadout |
+| 3 | s12.mp4 | 25460 | 32740 | spawn |
+| 4 | s12.mp4 | 32540 | 40160 | spawn |
+| 5 | s12.mp4 | 39960 | 46720 | ready |
+| 6 | s12.mp4 | 46520 | 78060 | loadout menu |
+| 7 | s3.mp4 | 13800 | 35660 | roles |
+
+These are script times; replace them with the captures' mark `video_ms` after a run.
+
+## Captures
+
+Not yet run: the `capture.json` summaries of s12 and s3, the measured length of `generated/advent/final/18.mp4` and `expected_length_ms` go here.
+
+## Deviations
+
+- s12 `warmup_s` is 30, not 5. Warmup goes live on its clock while no counting human is on a team, and once a ready countdown starts it runs to live whoever counts. With 5 s the match would go live before Ann joins; 30 s outlasts her join and still lets the POV's V W start the countdown.
+- Ann types `/ready` after the POV's `refused` mark, not before `auto`. Before the POV is on CORE, Ann alone is CORE's majority, so her ready would start the countdown and go live in the middle of the funnel beats.
+- `release` presses K (the respawn key, which releases a held body), not a mouse click.
+- s3's POV uses the HUD set `voice` (ego with chat and the voice menu kept), written by `scenes.sh`; `ego` drops the chat line the `voice` beat shows.
+- Every client sets `third_3_enabled = false`, so C cycles first person, behind, left shoulder, first person.
+- Lines wider than 328 px without a comma are split at a word: "auto joins / the smaller team", "pick with a hotkey / in game", "released after / the countdown", "type {!\/}ready / or press V-W", "score depends / on your role", "teammates keep / a distance", "stat differences / highlighted".
+- Segment 6 (menu to end, about 31 s) has no `x2` speed mark: a lesson speed mark is a label only and does not speed up the clip.
+- Every client's config dir has an `active.cfg` naming the `player` set; without one the client opens the first-start setup instead of playing.
