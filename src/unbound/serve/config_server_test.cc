@@ -2898,6 +2898,8 @@ std::string firstStartDir(char const* name) {
 }
 
 std::string const k_player_body = "name=Alice\nsuit=#0aBcDe\neffect=#FF8000\n";
+std::string const k_keys_all_yes_body = "jet_up=yes\njet_jump=yes\ndown_jet=yes\nski_down=yes\n";
+std::string const k_keys_preselection_body = "jet_up=no\njet_jump=no\ndown_jet=yes\nski_down=no\n";
 
 // Runs `body` against a panel over `config_dir` and returns every start action it handed over.
 std::vector<StartAction> withRecordingPanel(std::string const& config_dir,
@@ -3171,20 +3173,22 @@ TEST(SetupRoutesTest, PostSetupDisplayBelowTheMinimumAnswersTheRangeText) {
     });
 }
 
-TEST(SetupRoutesTest, PostSetupKeysSavesEitherSchemeAndRejectsOthers) {
+TEST(SetupRoutesTest, PostSetupKeysSavesTheAnswersAndRejectsOthers) {
     std::string const config_dir = firstStartDir("config_server_test_setup_keys");
     withPanel(config_dir, [&](std::uint16_t port) {
-        auto const conflict = httpRequest(port, "POST", "/setup/keys", "simplified");
+        auto const conflict = httpRequest(port, "POST", "/setup/keys", k_keys_all_yes_body);
         EXPECT_EQ(statusOf(conflict), 409);
         ASSERT_EQ(statusOf(httpRequest(port, "POST", "/setup/player", k_player_body)), 200);
         std::string const slug = readActiveSelection(config_dir).at(ConfigSection::k_player);
 
-        EXPECT_EQ(statusOf(httpRequest(port, "POST", "/setup/keys", "manual")), 400);
-        auto const simplified = httpRequest(port, "POST", "/setup/keys", "  simplified\r\n");
-        EXPECT_EQ(statusOf(simplified), 200) << *simplified;
-        EXPECT_EQ(loadGameConfigNamedSet(config_dir, slug).bind_ski.primary, "Space");
+        EXPECT_EQ(statusOf(httpRequest(port, "POST", "/setup/keys", "simplified")), 400);
+        EXPECT_EQ(statusOf(httpRequest(port, "POST", "/setup/keys", "advanced")), 400);
+        auto const all_yes = httpRequest(port, "POST", "/setup/keys", k_keys_all_yes_body);
+        EXPECT_EQ(statusOf(all_yes), 200) << *all_yes;
+        EXPECT_TRUE(loadGameConfigNamedSet(config_dir, slug).bind_ski.primary.empty());
 
-        EXPECT_EQ(statusOf(httpRequest(port, "POST", "/setup/keys", "advanced")), 200);
+        EXPECT_EQ(statusOf(httpRequest(port, "POST", "/setup/keys", k_keys_preselection_body)),
+                  200);
         EXPECT_FALSE(domainDiffers(ConfigSection::k_input, loadGameConfigNamedSet(config_dir, slug),
                                    loadGameConfigNamedSet(config_dir, "default")));
     });
@@ -3561,24 +3565,24 @@ TEST(SetupRoutesTest, PageGenderSelectPreselectsMale) {
     });
 }
 
-TEST(SetupRoutesTest, PageCarriesTheWizardAndNameplateIdsWithTheKeyWizardDisabled) {
+TEST(SetupRoutesTest, PageCarriesTheWizardAndNameplateIdsWithDownJetPreselected) {
     std::string const config_dir = firstStartDir("config_server_test_setup_page");
     withPanel(config_dir, [&](std::uint16_t port) {
         std::string const page = responseBody(httpRequest(port, "GET", "/"));
         for (std::string const id :
              {"setup-wizard", "setup-step-player", "setup-step-display", "setup-step-keys",
-              "setup-step-tutorial", "setup-keys-simplified", "setup-keys-advanced",
-              "setup-keys-manual", "setup-keys-wizard", "setup-tutorial-start",
-              "setup-tutorial-skip", "player-plate", "player-menu"}) {
+              "setup-step-tutorial", "setup-key-jet-up", "setup-key-jet-jump", "setup-key-down-jet",
+              "setup-key-ski-down", "setup-keys-done", "setup-keys-customize",
+              "setup-tutorial-start", "setup-tutorial-skip", "player-plate", "player-menu"}) {
             EXPECT_NE(page.find("id=\"" + id + "\""), std::string::npos) << id;
         }
-        std::size_t const at = page.find("id=\"setup-keys-wizard\"");
+        std::size_t const at = page.find("id=\"setup-key-down-jet\"");
         ASSERT_NE(at, std::string::npos);
         std::size_t const open = page.rfind('<', at);
         std::size_t const close = page.find('>', at);
         ASSERT_NE(open, std::string::npos);
         ASSERT_NE(close, std::string::npos);
-        EXPECT_NE(page.substr(open, close - open).find("disabled"), std::string::npos)
+        EXPECT_NE(page.substr(open, close - open).find("checked"), std::string::npos)
             << page.substr(open, close - open);
     });
 }
@@ -3597,7 +3601,7 @@ TEST(SetupRoutesTest, SmokeWizardSequenceLeavesALoadableActiveSet) {
         slug = responseBody(created);
         slug.pop_back();
         EXPECT_EQ(statusOf(httpRequest(p, "POST", "/setup/display", k_display_body)), 200);
-        EXPECT_EQ(statusOf(httpRequest(p, "POST", "/setup/keys", "simplified")), 200);
+        EXPECT_EQ(statusOf(httpRequest(p, "POST", "/setup/keys", k_keys_all_yes_body)), 200);
         EXPECT_EQ(statusOf(httpRequest(p, "POST", "/setup/finish", "skip")), 200);
         EXPECT_NE(responseBody(httpRequest(p, "GET", "/setup")).find("\"needed\":false"),
                   std::string::npos);
@@ -3634,9 +3638,12 @@ TEST(SetupRoutesTest, SmokeWizardSequenceLeavesALoadableActiveSet) {
     EXPECT_FALSE(domainDiffers(ConfigSection::k_graphics, loaded, displayed));
     EXPECT_FALSE(domainDiffers(ConfigSection::k_hud, loaded, displayed));
 
-    // Criterion 6: the input domain is the simplified scheme on the default set.
-    EXPECT_FALSE(domainDiffers(ConfigSection::k_input, loaded,
-                               applyKeyScheme(defaults, defaults, KeyScheme::k_simplified)));
+    // Criterion 6: the input domain is the all-yes key answers on the default set.
+    EXPECT_FALSE(domainDiffers(
+        ConfigSection::k_input, loaded,
+        applyKeyWizard(defaults, defaults,
+                       KeyWizardAnswers{
+                           .jet_up = true, .jet_jump = true, .down_jet = true, .ski_down = true})));
 
     // Criterion 7, skip: the tutorial counts as done.
     EXPECT_TRUE(loaded.tutorial_completed);

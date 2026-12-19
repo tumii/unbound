@@ -1290,19 +1290,35 @@ SetupReply setupDisplay(std::string const& config_dir, std::string const& body) 
                                          {ConfigSection::k_graphics, ConfigSection::k_hud}));
 }
 
-/// \brief POST /setup/keys: applies the key scheme to the active set's input domain.
+/// \brief One key-step answer: true for exactly "yes", false for exactly "no", nullopt otherwise.
+std::optional<bool> keyAnswer(std::map<std::string, std::string> const& fields,
+                              std::string const& key) {
+    auto const it = fields.find(key);
+    if (it == fields.end()) return std::nullopt;
+    if (it->second == "yes") return true;
+    if (it->second == "no") return false;
+    return std::nullopt;
+}
+
+/// \brief POST /setup/keys: applies the four key answers to the active set's input domain.
 SetupReply setupKeys(std::string const& config_dir, std::string const& body) {
-    std::string const choice = trimmed(body);
-    std::optional<KeyScheme> scheme;
-    if (choice == "simplified") scheme = KeyScheme::k_simplified;
-    if (choice == "advanced") scheme = KeyScheme::k_advanced;
-    if (!scheme) return badSetup();
+    std::optional<std::map<std::string, std::string>> const fields =
+        parseSetupBody(body, {"jet_up", "jet_jump", "down_jet", "ski_down"});
+    if (!fields) return badSetup();
+    std::optional<bool> const jet_up = keyAnswer(*fields, "jet_up");
+    std::optional<bool> const jet_jump = keyAnswer(*fields, "jet_jump");
+    std::optional<bool> const down_jet = keyAnswer(*fields, "down_jet");
+    std::optional<bool> const ski_down = keyAnswer(*fields, "ski_down");
+    if (!jet_up || !jet_jump || !down_jet || !ski_down) return badSetup();
     std::optional<std::string> const name = activePlayerSet(config_dir);
     if (!name) return noPlayerSelected();
     GameConfig const defaults =
         loadGameConfigNamedSet(config_dir, std::string(k_protected_config_name));
-    GameConfig const updated =
-        applyKeyScheme(loadGameConfigNamedSet(config_dir, *name), defaults, *scheme);
+    GameConfig const updated = applyKeyWizard(loadGameConfigNamedSet(config_dir, *name), defaults,
+                                              KeyWizardAnswers{.jet_up = *jet_up,
+                                                               .jet_jump = *jet_jump,
+                                                               .down_jet = *down_jet,
+                                                               .ski_down = *ski_down});
     return savedOrFailed(writeSetDomains(config_dir, *name, updated, {ConfigSection::k_input}));
 }
 

@@ -427,10 +427,14 @@ struct ModelRenderResult {
 //                                 selected\n" when the active player name is protected (a body
 //                                 is checked first, so a malformed body is 400 either way);
 //                                 nothing written on any non-200
-//   POST /setup/keys             body "simplified" | "advanced" (surrounding whitespace
-//                                 trimmed) -> applyKeyScheme(active set,
-//                                 loadGameConfigNamedSet(config_dir,"default")), input domain
-//                                 saved; 200 / 400 / 409 as /setup/display
+//   POST /setup/keys             body lines "jet_up=yes|no", "jet_jump=yes|no",
+//                                 "down_jet=yes|no", "ski_down=yes|no" (the line rules of
+//                                 /setup/player; all four required; values exactly "yes" or
+//                                 "no", no trimming or case folding) -> applyKeyWizard(active
+//                                 set, loadGameConfigNamedSet(config_dir, "default"), answers),
+//                                 input domain saved; 200 "saved\n"; 400 "bad setup\n" on a
+//                                 missing, unknown or malformed line or another value; 409 / 500
+//                                 as /setup/display; nothing written on any non-200
 //   POST /setup/finish           body "tutorial" -> the k_tutorial start action (like /start
 //                                 tutorial), 200 with the launcher's status line; body "skip"
 //                                 -> applyVeteranSetup(active set, the "tutorial" set,
@@ -446,9 +450,11 @@ struct ModelRenderResult {
 //                                 config\n".
 //   GET  /                       (in addition to the above) carries elements with
 //                                 ids setup-wizard, setup-step-player, setup-step-display,
-//                                 setup-step-keys, setup-step-tutorial, setup-keys-simplified,
-//                                 setup-keys-advanced, setup-keys-manual, setup-keys-wizard (the
-//                                 last with the `disabled` attribute), setup-tutorial-start,
+//                                 setup-step-keys, setup-step-tutorial, setup-key-jet-up,
+//                                 setup-key-jet-jump, setup-key-down-jet, setup-key-ski-down
+//                                 (checkboxes in setup-step-keys; setup-key-down-jet carries
+//                                 `checked`, the other three do not), setup-keys-done,
+//                                 setup-keys-customize, setup-tutorial-start,
 //                                 setup-tutorial-skip, player-plate, player-menu, setup-ui-scale
 //                                 (a <select> in setup-step-display), setup-gender (a <select>
 //                                 in setup-step-player with options male and female, male
