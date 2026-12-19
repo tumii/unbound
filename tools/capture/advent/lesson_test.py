@@ -2597,5 +2597,420 @@ class MainNarrationTest(MainCase, EditCase):
                          any((self.work / "narration").iterdir()))
 
 
+def callout(text="+2700", from_ms=100, to_ms=400):
+    return {"text": text, "from_ms": from_ms, "to_ms": to_ms}
+
+
+def table_segment(rows=None, header=None, **extra):
+    table = {"rows": rows if rows is not None else [["ground", "lift", "+2700"]]}
+    if header is not None:
+        table["header"] = header
+    return dict({"table": table, "duration_ms": 1000, "point": 1, "body": "the numbers"},
+                **extra)
+
+
+class LoadLessonCalloutsTest(LoadLessonCase):
+    """Callouts on a split: in_ms 0, out_ms 1000 (valid_lesson)."""
+
+    SPAN = "from_ms and to_ms must be integers with in_ms <= from_ms < to_ms <= out_ms"
+
+    def with_callouts(self, callouts, **segment):
+        def change(d):
+            d["segments"][0].update(segment)
+            d["segments"][0]["callouts"] = callouts
+        return self.mutated(change)
+
+    def test_one_and_eight_callouts_load(self):
+        for callouts in ([callout()],
+                         [callout(from_ms=100 * k, to_ms=100 * k + 100) for k in range(8)]):
+            with self.subTest(n=len(callouts)):
+                data = self.with_callouts(callouts)
+                self.assertEqual(self.load(data), data)
+
+    def test_zero_nine_or_not_a_list_refused(self):
+        nine = [callout(from_ms=100 * k, to_ms=100 * k + 100) for k in range(9)]
+        for callouts in ([], nine, callout()):
+            with self.subTest(callouts=callouts):
+                self.assertEqual(self.error(self.with_callouts(callouts)),
+                                 "segments[0]: callouts must be a list of 1 to 8 callouts")
+
+    def test_touching_windows_load_and_overlapping_refused(self):
+        data = self.with_callouts([callout(from_ms=0, to_ms=500), callout(from_ms=500, to_ms=900)])
+        self.assertEqual(self.load(data), data)
+        self.assertEqual(
+            self.error(self.with_callouts([callout(from_ms=0, to_ms=500),
+                                           callout(from_ms=499, to_ms=900)])),
+            "segments[0].callouts[1]: starts before the previous callout ends")
+
+    def test_window_at_the_split_edges_loads_and_one_ms_outside_refused(self):
+        edges = {"in_ms": 200, "out_ms": 1000}
+        data = self.with_callouts([callout(from_ms=200, to_ms=1000)], **edges)
+        self.assertEqual(self.load(data), data)
+        for c in (callout(from_ms=199, to_ms=1000), callout(from_ms=200, to_ms=1001),
+                  callout(from_ms=500, to_ms=500), callout(from_ms="200", to_ms=1000)):
+            with self.subTest(callout=c):
+                self.assertEqual(self.error(self.with_callouts([c], **edges)),
+                                 f"segments[0].callouts[0]: {self.SPAN}")
+
+    def test_text_width_boundary_at_1400_px(self):
+        n = longest("m", 72, True, width=1400)
+        data = self.with_callouts([callout(text="m" * n)])
+        self.assertEqual(self.load(data), data)
+        message = self.error(self.with_callouts([callout(text="m" * (n + 1))]))
+        self.assertTrue(message.startswith("segments[0].callouts[0]: text is "), message)
+        self.assertTrue(message.endswith(" px wide, over 1400"), message)
+
+    def test_bad_text_and_shape_refused(self):
+        for c, needle in ((dict(callout(), text="  "), "text must be a non-empty string of "
+                           "printable ASCII, not only spaces"),
+                          ("x", "must be an object"),
+                          (dict(callout(), size=3), "unknown key 'size'")):
+            with self.subTest(callout=c):
+                self.assertEqual(self.error(self.with_callouts([c])),
+                                 f"segments[0].callouts[0]: {needle}")
+        missing = callout()
+        missing.pop("text")
+        self.assertEqual(self.error(self.with_callouts([missing])),
+                         "segments[0].callouts[0]: text is required")
+
+
+class LoadLessonBlackoutTest(LoadLessonCase):
+    """A blackout on a split with in_ms 200, out_ms 1000."""
+
+    RULE = ("segments[0].blackout: to_ms and fade_ms must be integers with in_ms < to_ms and "
+            "to_ms + fade_ms <= out_ms, fade_ms >= 0")
+
+    def with_blackout(self, blackout):
+        return self.mutated(lambda d: d["segments"][0].update(in_ms=200, blackout=blackout))
+
+    def test_accepted_values(self):
+        for blackout in ({"to_ms": 500, "fade_ms": 0}, {"to_ms": 600, "fade_ms": 400},
+                         {"to_ms": 201, "fade_ms": 0}):
+            with self.subTest(blackout=blackout):
+                data = self.with_blackout(blackout)
+                self.assertEqual(self.load(data), data)
+
+    def test_refused_values(self):
+        for blackout in ({"to_ms": 200, "fade_ms": 0}, {"to_ms": 600, "fade_ms": 401},
+                         {"to_ms": 600, "fade_ms": -1}, {"to_ms": 600.0, "fade_ms": 0},
+                         {"to_ms": 600, "fade_ms": True}):
+            with self.subTest(blackout=blackout):
+                self.assertEqual(self.error(self.with_blackout(blackout)), self.RULE)
+
+    def test_shape_refused(self):
+        self.assertEqual(self.error(self.with_blackout([500, 0])),
+                         "segments[0].blackout: must be an object")
+        self.assertEqual(self.error(self.with_blackout({"to_ms": 500})),
+                         "segments[0].blackout: fade_ms is required")
+        self.assertEqual(self.error(self.with_blackout({"to_ms": 500, "fade_ms": 0, "x": 1})),
+                         "segments[0].blackout: unknown key 'x'")
+
+    def test_callouts_and_blackout_on_a_grid_or_design_segment_are_unknown_keys(self):
+        for key, value in (("callouts", [callout()]), ("blackout", {"to_ms": 500, "fade_ms": 0})):
+            for seg in (grid_segment(), dict(DESIGN)):
+                with self.subTest(key=key, kind=next(iter(seg))):
+                    data = self.mutated(lambda d: d["segments"].append(dict(seg, **{key: value})))
+                    self.assertEqual(self.error(data), f"segments[1]: unknown key '{key}'")
+
+
+class LoadLessonTableTest(LoadLessonCase):
+    ROWS = "segments[1].table: rows must be a list of 1 to 9 rows of 2 or 3 texts"
+    SAME = "segments[1].table: every row and the header must have the same number of cells"
+    LIMITS = {2: (1000, 300), 3: (620, 440, 300)}
+
+    def with_table(self, seg):
+        return self.mutated(lambda d: d["segments"].append(seg))
+
+    def table_error(self, seg):
+        return self.error(self.with_table(seg))
+
+    def test_one_and_nine_rows_of_two_or_three_cells_load(self):
+        for cols in (2, 3):
+            for n in (1, 9):
+                with self.subTest(cols=cols, rows=n):
+                    seg = table_segment(rows=[["a"] * cols] * n, header=["h"] * cols)
+                    data = self.with_table(seg)
+                    self.assertEqual(self.load(data), data)
+
+    def test_row_and_column_counts_refused(self):
+        for rows in ([], [["a", "b"]] * 10, [["a"]], [["a"] * 4], "rows", [["a", ""]],
+                     [["a", 1]]):
+            with self.subTest(rows=rows):
+                self.assertEqual(self.table_error(table_segment(rows=rows)), self.ROWS)
+
+    def test_mixed_counts_and_a_mismatched_header_refused(self):
+        self.assertEqual(self.table_error(table_segment(rows=[["a", "b"], ["a", "b", "c"]])),
+                         self.SAME)
+        self.assertEqual(self.table_error(table_segment(rows=[["a", "b"]], header=["x", "y", "z"])),
+                         self.SAME)
+
+    def test_header_must_be_a_list_of_texts(self):
+        for header in ("h", [1, 2], ["a", " "]):
+            with self.subTest(header=header):
+                self.assertEqual(self.table_error(table_segment(rows=[["a", "b"]], header=header)),
+                                 "segments[1].table: header must be a list of texts")
+
+    def test_each_column_width_limit(self):
+        for cols, limits in self.LIMITS.items():
+            for c, limit in enumerate(limits):
+                bold = c == cols - 1
+                n = longest("m", 38, bold, width=limit)
+                with self.subTest(cols=cols, column=c):
+                    rows = [["a"] * cols]
+                    rows[0][c] = "m" * n
+                    data = self.with_table(table_segment(rows=rows))
+                    self.assertEqual(self.load(data), data)
+                    rows[0][c] = "m" * (n + 1)
+                    message = self.table_error(table_segment(rows=rows))
+                    self.assertTrue(message.startswith(f"segments[1].table.rows[0][{c}]: "
+                                                       f"{'m' * (n + 1)} is "), message)
+                    self.assertTrue(message.endswith(f" px wide, over {limit}"), message)
+
+    def test_header_cells_measured_at_26_px_regular(self):
+        limit = self.LIMITS[2][1]
+        n = longest("m", 26, False, width=limit)
+        ok = table_segment(rows=[["a", "b"]], header=["k", "m" * n])
+        self.assertEqual(self.load(self.with_table(ok)), self.with_table(ok))
+        message = self.table_error(table_segment(rows=[["a", "b"]], header=["k", "m" * (n + 1)]))
+        self.assertTrue(message.startswith("segments[1].table.header[1]: "), message)
+        self.assertTrue(message.endswith(f" px wide, over {limit}"), message)
+
+    def test_duration_must_be_positive(self):
+        for value in (0, -1, 1.5, True):
+            with self.subTest(duration_ms=value):
+                self.assertEqual(self.table_error(table_segment(duration_ms=value)),
+                                 "segments[1]: duration_ms must be a positive integer")
+
+    def test_split_only_keys_on_a_table_are_unknown_keys(self):
+        for key, value in (("marks", []), ("callouts", [callout()]),
+                           ("blackout", {"to_ms": 500, "fade_ms": 0}),
+                           ("pointers", [{"y": 900, "text": "x"}]), ("boxes", [box()]),
+                           ("spotlights", [spotlight()])):
+            with self.subTest(key=key):
+                self.assertEqual(self.table_error(table_segment(**{key: value})),
+                                 f"segments[1]: unknown key '{key}'")
+
+    def test_table_with_another_kind_refused(self):
+        self.assertEqual(self.table_error(table_segment(split="a.mp4")),
+                         "segments[1]: exactly one of split, grid, design, table")
+
+    def test_table_not_an_object(self):
+        self.assertEqual(self.table_error(dict(table_segment(), table=[["a", "b"]])),
+                         "segments[1].table: must be an object")
+
+
+class CalloutSvgTest(unittest.TestCase):
+    def test_documented_frame_and_text(self):
+        root = ET.fromstring(lesson.callout_svg("+2700 (900 x 3)"))
+        self.assertEqual(float(root.get("width")), 1536)
+        self.assertEqual(float(root.get("height")), 200)
+        self.assertEqual(list(root.iter(SVG + "rect")), [])
+        (t,) = texts(root)
+        self.assertEqual(text_of(t), "+2700 (900 x 3)")
+        self.assertEqual(t.get("text-anchor"), "middle")
+        self.assertEqual(float(t.get("x")), 768)
+        self.assertEqual(baseline(t), 160)
+        self.assertEqual(float(t.get("font-size")), 72)
+        self.assertEqual(t.get("font-weight"), "bold")
+        self.assertEqual(t.get("fill").lower(), "#ffffff")
+        self.assertEqual(t.get("stroke").lower(), "#000000")
+        self.assertEqual(float(t.get("stroke-width")), 6)
+        self.assertEqual(t.get("paint-order"), "stroke")
+
+    def test_pure(self):
+        self.assertEqual(lesson.callout_svg("a"), lesson.callout_svg("a"))
+
+
+class TableSvgTest(unittest.TestCase):
+    def table(self, cols=3, rows=6, header=True):
+        t = {"rows": [[f"r{r}c{c}" for c in range(cols)] for r in range(rows)]}
+        if header:
+            t["header"] = [f"h{c}" for c in range(cols)]
+        return t
+
+    def cells(self, table):
+        root = ET.fromstring(lesson.table_svg(table))
+        return root, {text_of(t): t for t in texts(root)}
+
+    def test_black_1536_by_1080_frame(self):
+        root, _ = self.cells(self.table())
+        self.assertEqual(float(root.get("width")), 1536)
+        self.assertEqual(float(root.get("height")), 1080)
+        self.assertTrue(any(float(r.get("width")) >= 1536 and float(r.get("height")) >= 1080
+                            and r.get("fill").lower() in ("#000000", "#000", "black")
+                            for r in root.iter(SVG + "rect")))
+
+    def test_row_baselines_follow_the_pitch(self):
+        _, cells = self.cells(self.table())
+        for r in range(6):
+            with self.subTest(row=r):
+                self.assertEqual(baseline(cells[f"r{r}c0"]), 260 + 80 * r)
+        self.assertEqual(baseline(cells["r5c0"]), 660)
+
+    def test_three_column_positions_colours_and_weights(self):
+        _, cells = self.cells(self.table())
+        for r in range(6):
+            first, middle, last = (cells[f"r{r}c{c}"] for c in range(3))
+            with self.subTest(row=r):
+                self.assertEqual((float(first.get("x")), first.get("text-anchor", "start")),
+                                 (96, "start"))
+                self.assertEqual(first.get("fill").lower(), "#ffffff")
+                self.assertEqual((float(middle.get("x")), middle.get("text-anchor", "start")),
+                                 (760, "start"))
+                self.assertEqual(middle.get("fill").lower(), "#b0b8c0")
+                self.assertEqual((float(last.get("x")), last.get("text-anchor")), (1440, "end"))
+                self.assertEqual(last.get("fill").lower(), GREEN)
+                self.assertEqual(last.get("font-weight"), "bold")
+                self.assertNotEqual(first.get("font-weight"), "bold")
+                for t in (first, middle, last):
+                    self.assertEqual(float(t.get("font-size")), 38)
+
+    def test_two_columns_first_left_last_right(self):
+        _, cells = self.cells(self.table(cols=2, rows=2))
+        self.assertEqual(float(cells["r0c0"].get("x")), 96)
+        self.assertEqual((float(cells["r0c1"].get("x")), cells["r0c1"].get("text-anchor")),
+                         (1440, "end"))
+
+    def test_header_takes_its_columns_position_at_26_px(self):
+        _, cells = self.cells(self.table())
+        for c, (x, anchor) in enumerate(((96, "start"), (760, "start"), (1440, "end"))):
+            h = cells[f"h{c}"]
+            with self.subTest(column=c):
+                self.assertEqual(baseline(h), 190)
+                self.assertEqual(float(h.get("font-size")), 26)
+                self.assertEqual(h.get("fill").lower(), "#808890")
+                self.assertEqual((float(h.get("x")), h.get("text-anchor", "start")), (x, anchor))
+
+    def test_no_header_draws_no_header(self):
+        _, cells = self.cells(self.table(header=False))
+        self.assertFalse(any(baseline(t) == 190 for t in cells.values()))
+
+    def test_a_rule_above_every_row(self):
+        root, _ = self.cells(self.table())
+        rules = [r for r in root.iter(SVG + "rect") if r.get("fill").lower() == "#303840"]
+        tops = sorted(float(r.get("y")) for r in rules)
+        self.assertEqual(tops, [260 + 80 * r - 52 for r in range(6)])
+        for r in rules:
+            self.assertEqual((float(r.get("x")), float(r.get("width")), float(r.get("height"))),
+                             (96, 1344, 2))
+
+    def test_pure(self):
+        self.assertEqual(lesson.table_svg(self.table()), lesson.table_svg(self.table()))
+
+
+class SegmentCommandCalloutsTableTest(unittest.TestCase):
+    """The ffmpeg argv of _segment_command with a blackout, callouts and a table."""
+
+    def argv(self, segment, marks=(), callouts=(), table=None):
+        argv = lesson._segment_command(segment, pathlib.Path("/abs/sections"),
+                                       pathlib.Path("/abs/panel.png"), pathlib.Path("/abs/u.png"),
+                                       list(marks), None, 0, pathlib.Path("/abs/out.mp4"),
+                                       callouts=list(callouts), table=table)
+        return [str(a) for a in argv]
+
+    def split(self, **extra):
+        return dict({"split": "a.mp4", "in_ms": 200, "out_ms": 5000, "point": 1, "body": "b"},
+                    **extra)
+
+    def test_blackout_fades_in_from_to_ms_over_fade_ms(self):
+        graph = " ".join(self.argv(self.split(blackout={"to_ms": 3200, "fade_ms": 500})))
+        self.assertIn("fade=t=in:st=3.0:d=0.5", graph)
+
+    def test_no_blackout_no_fade(self):
+        self.assertNotIn("fade=t=in", " ".join(self.argv(self.split())))
+
+    def test_one_callout_overlay_per_callout_after_marks_before_panel(self):
+        seg = self.split(
+            marks=[{"from_ms": 300, "to_ms": 900, "kind": "fast", "label": "2x"}],
+            callouts=[callout(from_ms=300, to_ms=900), callout(from_ms=900, to_ms=1500)])
+        graph = " ".join(self.argv(seg, marks=["/abs/m.png"],
+                                   callouts=["/abs/c0.png", "/abs/c1.png"]))
+        overlays = [m.start() for m in re.finditer(r"overlay=x=0:y=300", graph)]
+        self.assertEqual(len(overlays), 2)
+        mark = graph.index("overlay=x=1208:y=24")
+        panel = graph.index("overlay=x=1536")
+        for pos, c in zip(overlays, seg["callouts"]):
+            with self.subTest(callout=c):
+                self.assertLess(mark, pos)
+                self.assertLess(pos, panel)
+                start, end = (c["from_ms"] - 200) / 1000, (c["to_ms"] - 200) / 1000
+                window = re.match(r"overlay=x=0:y=300[^;\[]*enable='gte\(t,([0-9.]+)\)\*lt"
+                                  r"\(t,([0-9.]+)\)'", graph[pos:])
+                self.assertIsNotNone(window, graph[pos:pos + 120])
+                self.assertAlmostEqual(float(window.group(1)), start)
+                self.assertAlmostEqual(float(window.group(2)), end)
+        for png in ("/abs/c0.png", "/abs/c1.png"):
+            self.assertIn(png, self.argv(seg, marks=["/abs/m.png"],
+                                         callouts=["/abs/c0.png", "/abs/c1.png"]))
+
+    def test_no_callouts_no_callout_overlay(self):
+        self.assertNotIn("overlay=x=0:y=300", " ".join(self.argv(self.split())))
+
+    def test_table_is_a_looped_image_with_the_panel_and_silence(self):
+        argv = self.argv(table_segment(hold_ms=300), table=pathlib.Path("/abs/table_2.png"))
+        inputs = [argv[k + 1] for k, a in enumerate(argv) if a == "-i"]
+        self.assertIn("/abs/table_2.png", inputs)
+        self.assertIn("/abs/panel.png", inputs)
+        self.assertTrue(any(i.startswith("anullsrc") for i in inputs), inputs)
+        self.assertEqual(len(inputs), 3, inputs)
+        k = argv.index("/abs/table_2.png")
+        self.assertIn("-loop", argv[max(0, k - 5):k])
+        self.assertFalse(any(i.endswith(".mp4") for i in inputs), inputs)
+        self.assertAlmostEqual(float(argv[argv.index("-t", argv.index("-filter_complex")) + 1]), 1.3)
+
+
+class SegmentKindsTableTest(unittest.TestCase):
+    def test_a_table_uses_no_capture_and_plays_its_duration(self):
+        seg = table_segment(duration_ms=1700, hold_ms=300)
+        self.assertEqual(list(lesson._segment_uses(seg)), [])
+        self.assertEqual(lesson._played_ms(seg), 1700)
+
+
+class SpokenTextsTableAndDefaultTest(LoadLessonCase):
+    def test_a_lesson_without_narration_reads_title_segments_and_summary(self):
+        data = valid_lesson()
+        del data["narration"]
+        spoken = lesson.spoken_texts(self.load(data))
+        self.assertEqual([k for k, _ in spoken], ["title", "segment_1", "summary"])
+        self.assertTrue(all(text for _, text in spoken), spoken)
+
+    def test_narration_false_reads_nothing(self):
+        data = valid_lesson()
+        data["segments"].append(table_segment())
+        self.assertEqual(lesson.spoken_texts(self.load(data)), [])
+
+    def test_a_table_body_is_read_and_its_say_overrides(self):
+        data = narrated_lesson()
+        data["points"].append("numbers")
+        data["segments"].append(table_segment(point=2, body="the score adds up"))
+        texts = dict(lesson.spoken_texts(self.load(data)))
+        self.assertEqual(texts["segment_2"], lesson.sentence("the score adds up"))
+        data["segments"][1]["say"] = "three kills"
+        texts = dict(lesson.spoken_texts(self.load(data)))
+        self.assertEqual(texts["segment_2"], "three kills")
+
+    def test_say_on_a_table_needs_narration(self):
+        data = valid_lesson()
+        data["segments"].append(table_segment(say="x"))
+        self.assertEqual(self.error(data), "lesson: say needs narration")
+
+
+class MainTableTest(MainCase):
+    def test_dry_run_lists_a_table_segment_of_duration_plus_hold(self):
+        data = valid_lesson()
+        data["segments"][0].update(
+            callouts=[callout(from_ms=100, to_ms=400), callout(from_ms=400, to_ms=700)],
+            blackout={"to_ms": 300, "fade_ms": 200})
+        data["segments"].append(table_segment(duration_ms=1200, hold_ms=400))
+        self.write_lesson(data)
+        make_capture(self.sections / "hover.mp4")
+        code, out = self.run_main(self.argv("--dry-run"))
+        self.assertEqual(code, 0, out)
+        clips = json.loads(out[out.index("{"):])["clips"]
+        table = [c for c in clips if str(c.get("file", "")).endswith("segment_2.mp4")]
+        self.assertEqual([c["out_ms"] - c.get("in_ms", 0) for c in table], [1600])
+        self.assertEqual(list(self.work.iterdir()), [])
+
+
 if __name__ == "__main__":
     unittest.main()
