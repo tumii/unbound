@@ -99,11 +99,11 @@ Derived from the draft's numbers (no probe yet; CR-2 and CR-3 carry their own pr
 - CR-1 `PLAN-cave-revamp-fixture.md` (merged), Pair low: freeze today's cave as the internal `ubdev_cave_fixture` and retarget the geometry-pinning tests. Depends on CR-0. State: merged.
 - CR-2 `PLAN-cave-revamp-shell.md`, Pair normal: the new generator for `ubd_cave` (frozen `Layout`, `--check`, the `ubd_stalactite` pattern): five layers (deep floor, its twin, floor, ceiling, top), the plaza, bowl, outer floor and highway trough, the crater shaft, four coloured holes on the bisectors with a cliff region under each, eight convex spawn zones, the D9 sun, and a map test of the layout's relations.
   It rewords P-MAP-38 and P-MAP-43's `ubd_cave` line (held). ISSUE 26-11-30-15 stays open; its link moves into the new generator.
-  Depends on CR-1. State: ready (probes `cave-revamp-1`, `cave-revamp-2`).
+  Depends on CR-1. State: merged.
 - CR-3 `PLAN-cave-revamp-walls.md`, Pair normal: the four divider walls (boxes with square box cuts lined by closed arc rings for the two circular tunnels), the ring highway (concave bends, D6 section), the outer tunnels at the highest clear spot near the edge.
-  Depends on CR-2. State: planned. Needs probes: a heavy passes the outer tunnel and two do not (`runScripted`); a body rides the highway through a wall tunnel without a snag; the wall tops stay under the ceiling.
-- CR-4 `PLAN-cave-revamp-orb.md`, Pair low: the floating orb (a sphere structure with a flat cap) over the bowl, the team-0 flag stand on it, `"modes": ["one_flag"]`, `configs/ftdm.server.cfg` `map_path = ubd_cave`.
-  Depends on CR-2. State: planned.
+  Depends on CR-2. State: ready (probes `cave-revamp-3`, `cave-revamp-4`: tunnels exact circles, heavy/medium/light ski through the 1.5 m tunnel, the highway crossing a wall keeps 91-94 % of its speed). Note for every later plan: `solidIntervals` reads terrain and regions only; structure checks use `structureContainsPoint`.
+- CR-4 `PLAN-cave-revamp-orb.md`, Pair low: the floating orb (a 3 m sphere at 26 m, `ubd_drop`'s pattern) over the bowl, the team-0 flag stand on its apex, `"modes": ["one_flag"]`, `configs/ftdm.server.cfg` `map_path = ubd_cave`.
+  Depends on CR-2. State: ready. Runs after CR-2 and before or after CR-3 (both touch `gen_cave.py`; never in parallel).
 - CR-5 `PLAN-cave-revamp-houses.md`, Pair normal: the dummy house (D8) placed on both sides of each wall (D7), cellars and the passage under each wall.
   Depends on CR-3. State: planned.
 - CR-6 `PLAN-cave-revamp-house-sketch.md`, Pair art-ultra: the house from the developer's sketch replaces the dummy.
@@ -115,7 +115,7 @@ Derived from the draft's numbers (no probe yet; CR-2 and CR-3 carry their own pr
 ## Branch state (orchestrator)
 
 - Forked from `main` at d60f06d7d; `main` never merged in.
-- Branch head after the last merge: 73763760d (CR-1); unit gate green there: 1096 tests.
+- Branch head after the last merge: 74fb521c7 (CR-2); unit gate green there: 1098 tests.
 - Open issue files the branch filed: none.
 
 ## In flight (orchestrator)
@@ -124,18 +124,22 @@ Empty.
 
 ## Resume here (orchestrator)
 
-CR-0 and CR-1 are merged. Next: CR-2 (`PLAN-cave-revamp-shell.md`, `Status: ready`, written by the planner into this worktree untracked; commit it with this runway and run it).
-The planner writes CR-3 next (D10: from `main`'s session is allowed).
+CR-0, CR-1 and CR-2 are merged. Next: CR-3 (walls, ready), then CR-4 (orb, ready); both edit `gen_cave.py`, so never in parallel.
 
 ## Leftovers for the cleanup plan (orchestrator)
 
 - `src/unbound/testing/map_fixtures.hpp` lines 369 and 407: "gen_cave.py's actual ... shape" must name `maps/ubdev_cave_fixture_source/gen_cave_fixture.py` (deferred from CR-1, 242 dependents).
 - `src/unbound/physics/cave_sim_test.cc` header: "these are the shipped map's own confirmation" now describes the internal fixture (CR-1 review nit).
 - `src/unbound/world/map_flag_modes_test.cc:300` `ShippedMapsDeclareTheirModes` now includes the internal fixture; rename or split (CR-1 review nit).
+- `maps/ubd_cave_source/gen_cave.py` docstring Contract, first bullet: "a 2 `half_extent_m` square" should read a square 2 x `half_extent_m` on a side (CR-2 review nit).
+- `gen_cave.py` `build(lay)` returns `(outputs, failure)`, not the plan's `dict[str, bytes]`; `Layout` has no docstring and some fields (`bulge_outer_m`, `pock_edge_margin_m`, `hole_grid_alpha`) no comment (CR-2 review nits).
+- `src/unbound/world/ubd_cave_map_test.cc` helpers `caveMap`, `rad`, `layerAt`, `column`, `hi`, `lo`, `expectFloorBand`, `inCraterOrHole`, `vertexAverage` carry no comment (CR-2 review nit).
 
 ## Held playtest steps (orchestrator)
 
-None yet.
+- P-MAP-38: "along the cave's long dividers and shafts" becomes "along the cave's hole cliffs, the trough lips and the shafts" (CR-2).
+- P-MAP-43, the `/force map ubd_cave` sub-bullet: "the minimap shows the roof as a light field with five dark shaft holes" becomes "the minimap shows the crater top: a disc inside its rim ring with five dark shaft holes" (CR-2).
+- P-REN-69, P-REN-139 (c) and P-MAP-37 stay valid for the new shell as written.
 
 ## Branch end
 

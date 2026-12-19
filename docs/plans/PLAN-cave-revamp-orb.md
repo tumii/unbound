@@ -67,7 +67,7 @@ None.
 
 ## Test contract
 
-- `src/unbound/world/ubd_cave_map_test.cc` (extend CR-2's test): `flag_modes` is one_flag and not two_flag (replaces CR-2's "none"); the map has exactly one `k_flag_stand` objective, team 0, at plan position (0, 0); at the origin `solidIntervals` shows the orb as a solid interval separate from the floor, the stand's z equals that interval's top within 1 mm, more than 15 m of open air lie between the floor's top and the orb's bottom, and nothing solid lies above the stand.
+- `src/unbound/world/ubd_cave_map_test.cc` (extend CR-2's test): `flag_modes` is one_flag and not two_flag (replaces CR-2's "none"); the map has exactly one `k_flag_stand` objective, team 0, at plan position (0, 0); sampling `structureContainsPoint` (`src/unbound/world/structure_contains.hpp`, dep `:structure_contains`; `solidIntervals` reads terrain and regions only, never structures) over `map.structures` up the origin's column every 10 mm: the structure-occupied run is one run whose top equals the stand's z within 10 mm, its bottom lies more than 15 m above layer 2's height at the origin, and no structure occupies any height above the stand.
   CR-2's checks are unchanged (they keep 40 m away from the origin).
 - `src/unbound/server/flag_presence_test.cc` (add `"//maps:ubd_cave"` to the test's `data`), smoke: rules = `withModePreset(rulesFor(preset->kind), *preset)` with `preset = findModePreset("ftdm")`; on `loadMap("maps/ubd_cave.map.ubd")`, `flagModeRefusal(rules, map.flag_modes, "tdm", "ubd_cave")` is nullopt and `seededFlags(map, rules)` holds exactly one flag, team 0, at home at the map's team-0 stand.
 - Do not test: the orb's radius or height as numbers, the preset file's text (the config test owns it).
