@@ -56,14 +56,14 @@ These equal the captures' mark `video_ms`.
 
 `capture.json` summaries (marks omitted; each mark's `video_ms` equals its script ms above):
 
-- s12: `{"fps": 60, "width": 1536, "height": 1080, "frames": 5228, "repeated": 0, "dropped": 0, "unread": 0, "video_ms": 87133, "audio": true}`
-- s3: `{"fps": 60, "width": 1536, "height": 1080, "frames": 2171, "repeated": 0, "dropped": 0, "unread": 0, "video_ms": 36183, "audio": true}`
+- s12: `{"fps": 60, "width": 1536, "height": 1080, "frames": 5229, "repeated": 0, "dropped": 0, "unread": 0, "video_ms": 87150, "audio": true}`
+- s3: `{"fps": 60, "width": 1536, "height": 1080, "frames": 2087, "repeated": 2, "dropped": 0, "unread": 0, "video_ms": 34783, "audio": true}`
 
-Stills for review, in `generated/advent/18/stills/`: `s12_refused_32960` (the refusal beside Ann's marker), `s12_spot_34940` (the POV's marker beside Ann's), `s12_views_39240` (left shoulder, capsule in view), `s12_respawn_83500` (the body back in "Test"), `s3_roles_21500` (role counts), `s3_voice_34500` (the role line in chat).
+Stills for review, in `generated/advent/18/stills/`: `s12_refused_32960` (the refusal beside Ann's marker), `s12_spot_34940` (the POV's marker beside Ann's), `s12_drag_36340` (the facing arrow, markers separated), `s12_views_39240` (left shoulder, capsule in view), `s12_respawn_83500` (the body back in "Test"), `s3_roles_21480` (role counts), `s3_voice_31320` (the role line in chat while the body is held).
 
 The respawn after the suicide is in live play, so it releases at once: no capsule shows in the "Test" respawn.
 
-The Kokoro render wrote `generated/advent/final/18.mp4` at 113082 ms. `expected_length_ms` (assemble.py) applies only to videos listed in `series.json`, which 18 is not, so there is no expected length to compare against.
+The rendered length is recorded after the Kokoro render of these captures. `expected_length_ms` (assemble.py) applies only to videos listed in `series.json`, which 18 is not, so there is no expected length to compare against.
 
 The output path does not follow `--sections`: run from a worktree, the render still writes to the main checkout's `generated/advent/final/18.mp4`.
 
@@ -76,7 +76,7 @@ The output path does not follow `--sections`: run from a worktree, the render st
 - Every client uses the HUD set `voice` (ego with chat and the voice menu kept), not `ego`. The chat element also draws the chat field, so under `ego` the typed `/bot spawn 2 5` and `/ready` were never sent: DEEP got no bots and AUTO put the POV on DEEP.
 - The role step never counts the player's own pick (a reopened role step still reads ON FLAG (0/3)), so the "(1/3)" beat is not shown. Role hovers rest on the button's title line so the counts stay readable.
 - s3's voice call follows the spot pick within 0.6 s, so the chat line appears while the body is still held.
-- Stills are taken after their mark, where the effect is on screen: refused +2300 ms, spot +1000, views +1500 (left shoulder), respawn +4840, roles +2600, drag +1000 (the separated markers), voice +1500.
+- Stills are taken after their mark, where the effect is on screen: refused +2300 ms, spot +1000, views +1500 (left shoulder), respawn +4840, roles +2600, drag +700 (the facing arrow beside the separated markers; the map closes before +1000), voice +1500.
 - The POV's valid spot is 13.2 m from Ann's, not 6–9 m: Ann's marker ring is 24 px across and the POV's marker 12 px, so at 1.591 px/m the markers only separate beyond 11.3 m.
 - Every client sets `third_3_enabled = false`, so C cycles first person, behind, left shoulder, first person.
 - Lines wider than 328 px without a comma are split at a word: "auto joins / the smaller team", "pick with a hotkey / in game", "released after / the countdown", "type {!\/}ready / or press V-W", "score depends / on your role", "teammates keep / a distance", "stat differences / highlighted".
