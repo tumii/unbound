@@ -10,12 +10,6 @@ RUNWAY
   * revamp map: cave -> 4 similar quarters mirrored, colored holes, round highway around, vision blockers around central arena, ball in middle crater (with flag for team-0 flag modes); interesting "outside highway" area -> correct scale houses?, rock gardens? becomes default ftdm map.
   * homepage improvements: about
   * near50clip gives small defects on both nvidia and amd, what to do about this?
-  * button wizard, retire "simplified" and "advanced"
-  * check jump+up+jet on uphill slopes stopping the players rather than boosting them up
-  * add info in tutorial regarding wait time for 2d/3d switch
-  * initial gfx wizard:
-    * only show max fps if vsync is not set
-    * only show resolution if windowed mode (fullscreen/borderless use default resolution, correct?)
 
 
 * next playtest:
@@ -23,8 +17,10 @@ RUNWAY
   * new maps (still needs better concept): closer quarters, icy_shore
   
 features:
-  * route editor in browser
+  * route editor in browser (click start and end points on 2d map, have 2d render of the slice; in 2d, you can then fine tune start and end of the segments)
   * bring map editor to configure page (like we did with info page)
+    * improve before
+    * let this be door 24 (i.e., code ready at 22, 1 day for fixing and 1 for video)
   * investigate automation of map improvements now that we have examples
   * evaluate "server browser" option (every server registers at "some address", and every client queries that address for the servers => what do we technically need to add and what would be a low cost option to host that registration address "at home" for the playtest (just limited amount of time, one evening))
   * animations - add reload animations for all weapons; these do not need to involve the other hand but can also be "passive" like the one for the impaler variants.
