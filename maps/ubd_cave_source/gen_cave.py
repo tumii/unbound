@@ -40,6 +40,18 @@ Contract (what the map test may pin):
 - Spawn: eight convex zones, four per team (team 1 south, team 2 north), between `spawn_r_in_m` and
   `spawn_r_out_m` and `spawn_wall_margin_deg` off both axes, all on the outer floor.
 - Sun: a blue sun of `sun_diameter_deg`.
+- Walls: on each compass axis a box from `wall_inner_m` to `wall_outer_m` out, 2
+  `wall_half_thickness_m` thick, from `wall_bottom_m` (below the deep floor) to `wall_top_m` (above
+  the ceiling, below the top), solid without a gap except where its two tunnels pierce it.
+- Tunnels: each wall is pierced by two exact circles across its thickness, the highway tunnel of
+  `pipe_radius_m` about the pipe axis at `highway_radius_m` and the outer tunnel of
+  `outer_tunnel_radius_m` at `outer_tunnel_at_m`, whose lowest point lies on the outer floor. A heavy
+  (capsule radius 0.7 m, height 2.2 m) standing in it reaches 1.1 m from the axis; two side by side
+  would reach 1.506 m, so only one fits at a time.
+- Highway: the lower part of the pipe, `pipe_thickness_m` thick, in a full circle through all four
+  walls; its ride surface is the pipe's circle and it ends at `inner_lip_m` and `outer_lip_m`, flush
+  with the plaza and the outer floor.
+- The walls, tunnels and highway keep both mirror symmetries.
 
 Run from anywhere:  python3 maps/ubd_cave_source/gen_cave.py [--check]
 """
@@ -94,6 +106,16 @@ class Layout:
     spawn_r_in_m: float = 108.0
     spawn_r_out_m: float = 132.0
     spawn_wall_margin_deg: float = 10.0
+    wall_inner_m: float = 48.0
+    wall_outer_m: float = 184.0
+    wall_half_thickness_m: float = 2.0
+    wall_bottom_m: float = 6.0
+    wall_top_m: float = 45.0
+    pipe_thickness_m: float = 1.0
+    highway_lining_thickness_m: float = 2.6
+    outer_tunnel_radius_m: float = 1.5
+    outer_tunnel_at_m: float = 145.0
+    outer_lining_thickness_m: float = 0.7
     # ISSUE 26-11-30-15 ubd_cave: map-select overview is a flat dark square
     sun_azimuth_deg: float = 51
     sun_elevation_deg: float = 50
@@ -308,6 +330,54 @@ def spawn_zones(lay):
     return out
 
 
+def wall_tunnel(lay, deg, at_m, axis_z, radius_m, lining_m):
+    """Closed arc lining a wall's square tunnel cut: it fills the cut outside the tunnel's circle of
+    radius_m about the point at_m out along the wall at deg, height axis_z, through the wall's
+    thickness."""
+    a = math.radians(deg)
+    return {"kind": "arc", "center_mm": [mm(at_m * math.cos(a)), mm(at_m * math.sin(a)), mm(axis_z)],
+            "yaw_deg": deg, "length_mm": mm(2.0 * lay.wall_half_thickness_m), "radius_mm": mm(radius_m),
+            "thickness_mm": mm(lining_m), "sweep_start_deg": 0, "sweep_deg": 360}
+
+
+def walls_and_highway(lay):
+    """The four axis walls, each a box with a square cut per tunnel and the two linings that round
+    the cuts into circles, then the highway: the lower part of the pipe as one closed bend, from its
+    inner lip on the plaza to its outer lip on the outer floor."""
+    mid_m = 0.5 * (lay.wall_inner_m + lay.wall_outer_m)
+    half_m = 0.5 * (lay.wall_outer_m - lay.wall_inner_m)
+    mid_z = 0.5 * (lay.wall_bottom_m + lay.wall_top_m)
+    half_z = 0.5 * (lay.wall_top_m - lay.wall_bottom_m)
+    axis_z = lay.plaza_m - lay.pipe_bottom_below_plaza_m + lay.pipe_radius_m
+    outer_axis_z = lay.plaza_m + lay.outer_rise_m + lay.outer_tunnel_radius_m
+    r_hw = lay.highway_radius_m
+    cut_half_y = lay.wall_half_thickness_m + 1.0
+    out = []
+    for k in range(4):
+        deg = 90.0 * k
+        a = math.radians(deg)
+        out.append({
+            "kind": "box",
+            "center_mm": [mm(mid_m * math.cos(a)), mm(mid_m * math.sin(a)), mm(mid_z)],
+            "half_mm": [mm(half_m), mm(lay.wall_half_thickness_m), mm(half_z)],
+            "yaw_deg": deg,
+            "cuts": [{"center_mm": [mm(r_hw - mid_m), 0.0, mm(axis_z - mid_z)],
+                      "half_mm": [mm(lay.pipe_radius_m), mm(cut_half_y), mm(lay.pipe_radius_m)]},
+                     {"center_mm": [mm(lay.outer_tunnel_at_m - mid_m), 0.0, mm(outer_axis_z - mid_z)],
+                      "half_mm": [mm(lay.outer_tunnel_radius_m), mm(cut_half_y),
+                                  mm(lay.outer_tunnel_radius_m)]}]})
+        out.append(wall_tunnel(lay, deg, r_hw, axis_z, lay.pipe_radius_m, lay.highway_lining_thickness_m))
+        out.append(wall_tunnel(lay, deg, lay.outer_tunnel_at_m, outer_axis_z, lay.outer_tunnel_radius_m,
+                               lay.outer_lining_thickness_m))
+    r = lay.pipe_radius_m
+    inner_deg = math.degrees(math.acos((r - lay.pipe_bottom_below_plaza_m) / r))
+    outer_deg = math.degrees(math.acos((r - lay.pipe_bottom_below_plaza_m - lay.outer_rise_m) / r))
+    out.append({"kind": "bend", "center_mm": [0.0, 0.0, mm(axis_z)], "yaw_deg": 0, "bend_radius_mm": mm(r_hw),
+                "bend_deg": 360, "radius_mm": mm(r), "thickness_mm": mm(lay.pipe_thickness_m),
+                "sweep_start_deg": round(-inner_deg, 6), "sweep_deg": round(inner_deg + outer_deg, 6)})
+    return out
+
+
 def layer_grids(lay):
     """The five layer grids in metres, bottom up, and the pock marks of the top."""
     n = lay.samples
@@ -358,6 +428,7 @@ def build(lay):
         "overview_layer": 4,
         "regions": regions(lay),
         "spawn_zones": spawn_zones(lay),
+        "structures": walls_and_highway(lay),
     }
     outputs["ubd_cave.json"] = (json.dumps(manifest, indent=2) + "\n").encode()
     return outputs, failure
