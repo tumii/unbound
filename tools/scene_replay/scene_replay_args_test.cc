@@ -659,16 +659,16 @@ TEST(ParseSceneReplayArgs, RouteAgentTakesNoSpeed) {
 // Step 16.
 TEST(ParseSceneReplayArgs, StatsWithThreeFieldsInATeamMode) {
     SceneReplayArgs const args = parsed(with(base(), {"--stats", "1=9:4:2150"}));
-    EXPECT_EQ(args.options.stats.at(1), (SceneStatsArg{9, 4, 2150, std::nullopt}));
+    EXPECT_EQ(args.options.stats.at(1), (SceneStatsArg{9, 4, 2150, 0, 0, std::nullopt}));
 }
 
 TEST(ParseSceneReplayArgs, StatsWithABankedScoreInRabbit) {
     SceneReplayArgs const args = parsed(with(teamless("rabbit"), {"--stats", "1=3:1:900:120"}));
-    EXPECT_EQ(args.options.stats.at(1), (SceneStatsArg{3, 1, 900, 120}));
+    EXPECT_EQ(args.options.stats.at(1), (SceneStatsArg{3, 1, 900, 0, 0, 120}));
 }
 
-TEST(ParseSceneReplayArgs, StatsWithTwoOrFiveFieldsIsInvalid) {
-    for (std::string_view const v : {"1=9:4", "1=9:4:2150:1:2"}) {
+TEST(ParseSceneReplayArgs, StatsWithTwoOrSevenFieldsIsInvalid) {
+    for (std::string_view const v : {"1=9:4", "1=9:4:2150:1:2:3:4"}) {
         EXPECT_EQ(errorOf(with(base(), {"--stats", v})), "invalid --stats '" + std::string(v) + "'")
             << v;
     }
@@ -685,7 +685,70 @@ TEST(ParseSceneReplayArgs, StatsWithANegativeOrMalformedFieldIsInvalid) {
 TEST(ParseSceneReplayArgs, LastStatsForOneAgentWins) {
     SceneReplayArgs const args = parsed(with(base(), {"--stats", "1=1:1:1", "--stats", "1=2:3:4"}));
     ASSERT_EQ(args.options.stats.size(), 1U);
-    EXPECT_EQ(args.options.stats.at(1), (SceneStatsArg{2, 3, 4, std::nullopt}));
+    EXPECT_EQ(args.options.stats.at(1), (SceneStatsArg{2, 3, 4, 0, 0, std::nullopt}));
+}
+
+TEST(ParseSceneReplayArgs, FourFieldsInFfaLeaveTakenAndTopSpeedZero) {
+    SceneReplayArgs const args = parsed(with(teamless("ffa"), {"--stats", "1=3:1:900:7"}));
+    EXPECT_EQ(args.options.stats.at(1), (SceneStatsArg{3, 1, 900, 0, 0, 7}));
+}
+
+TEST(ParseSceneReplayArgs, FiveFieldsInATeamModeSetAllFiveWithoutBanked) {
+    SceneReplayArgs const args = parsed(with(base(), {"--stats", "1=9:4:2150:1800:61000"}));
+    EXPECT_EQ(args.options.stats.at(1), (SceneStatsArg{9, 4, 2150, 1800, 61000, std::nullopt}));
+    SceneReplayArgs const ftdm = parsed(with(base(), {"--mode", "ftdm", "--stats", "1=1:2:3:4:5"}));
+    EXPECT_EQ(ftdm.options.stats.at(1), (SceneStatsArg{1, 2, 3, 4, 5, std::nullopt}));
+}
+
+TEST(ParseSceneReplayArgs, SixFieldsInTeamlessKillsModesSetAllFiveAndBanked) {
+    for (std::string_view const mode : {"ffa", "rabbit"}) {
+        SceneReplayArgs const args =
+            parsed(with(teamless(mode), {"--stats", "1=3:1:900:400:52000:12"}));
+        EXPECT_EQ(args.options.stats.at(1), (SceneStatsArg{3, 1, 900, 400, 52000, 12})) << mode;
+    }
+}
+
+TEST(ParseSceneReplayArgs, FiveFieldsInTeamlessKillsModesNeedABankedScore) {
+    EXPECT_EQ(errorOf(with(teamless("ffa"), {"--stats", "1=3:1:900:4:5"})),
+              "--stats: ffa needs a banked score");
+    EXPECT_EQ(errorOf(with(teamless("rabbit"), {"--stats", "1=3:1:900:4:5"})),
+              "--stats: rabbit needs a banked score");
+}
+
+TEST(ParseSceneReplayArgs, SixFieldsInATeamModeHaveNoBankedScore) {
+    EXPECT_EQ(errorOf(with(base(), {"--mode", "tdm", "--stats", "1=3:1:900:4:5:6"})),
+              "--stats: tdm has no banked score");
+}
+
+TEST(ParseSceneReplayArgs, EmptyOrNegativeFieldInTheLongFormsIsInvalid) {
+    for (std::string_view const v : {"1=1:2:3::5", "1=1:2:3:4:", "1=1:2:3:-4:5", "1=1:2:3:4:-5"}) {
+        EXPECT_EQ(errorOf(with(base(), {"--stats", v})), "invalid --stats '" + std::string(v) + "'")
+            << v;
+    }
+    for (std::string_view const v : {"1=1:2:3:4:5:", "1=1:2:3:4:5:-1"}) {
+        EXPECT_EQ(errorOf(with(teamless("ffa"), {"--stats", v})),
+                  "invalid --stats '" + std::string(v) + "'")
+            << v;
+    }
+}
+
+TEST(ParseSceneReplayArgs, TopSpeedIsBoundedByInt32ButDamageTakenIsNot) {
+    SceneReplayArgs const top = parsed(with(base(), {"--stats", "1=0:0:0:0:2147483647"}));
+    EXPECT_EQ(top.options.stats.at(1).top_speed_mm_s, 2147483647);
+    EXPECT_EQ(errorOf(with(base(), {"--stats", "1=0:0:0:0:2147483648"})),
+              "invalid --stats '1=0:0:0:0:2147483648'");
+    SceneReplayArgs const taken = parsed(with(base(), {"--stats", "1=0:0:0:2147483648:0"}));
+    EXPECT_EQ(taken.options.stats.at(1).damage_taken, 2147483648LL);
+}
+
+TEST(ParseSceneReplayArgs, BankedScoreBoundariesHoldForTheSixFieldForm) {
+    std::int64_t const limit = optionRules(parsed(teamless("rabbit")).options).score_limit;
+    ASSERT_GT(limit, 0);
+    std::string const top = "1=0:0:0:0:0:" + std::to_string(limit - 1);
+    std::string const at = "1=0:0:0:0:0:" + std::to_string(limit);
+    EXPECT_EQ(errorOf(with(teamless("rabbit"), {"--stats", top})), "<parsed>");
+    EXPECT_EQ(errorOf(with(teamless("rabbit"), {"--stats", at})),
+              "--stats " + at + " is outside 0.." + std::to_string(limit - 1) + " for rabbit");
 }
 
 TEST(ParseSceneReplayArgs, StatsForAMissingAgentIsRefused) {

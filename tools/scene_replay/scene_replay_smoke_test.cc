@@ -205,6 +205,24 @@ TEST(SceneReplaySmoke, UnwritableDigestPathExitsFive) {
                         dir / "stderr.txt"),
               5);
 }
+// The long --stats form (damage taken and top speed) on a tdm scene runs to exit 0.
+TEST(SceneReplaySmoke, FiveFieldStatsOnATdmSceneExitsZero) {
+    std::filesystem::path const dir =
+        std::filesystem::path(::testing::TempDir()) / "scene_replay_smoke_stats5";
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir);
+    std::vector<std::string> const args = {"--out",      (dir / "a.replay.ubd").string(),
+                                           "--map",      "ubd_drop",
+                                           "--mode",     "tdm",
+                                           "--spawn-xy", "0,0",
+                                           "--ego-team", "1",
+                                           "--agent",    "suit=medium,team=2,x=6000,y=0",
+                                           "--stats",    "1=9:4:2150:1800:61000",
+                                           "--until",    "300"};
+    EXPECT_EQ(runBinary(args, dir / "stdout.txt", dir / "stderr.txt"), 0)
+        << readText(dir / "stderr.txt");
+}
+
 // The ftdm acceptance scene: five agents a team on ubd_drop, staged team scores and agent 1's
 // stats; the file's stats at recording time 0 show the staged scoreboard.
 TEST(SceneReplaySmoke, FtdmStagedScoreboardIsInTheFileAtTimeZero) {

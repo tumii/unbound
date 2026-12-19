@@ -274,6 +274,8 @@ SceneReplayResult runSceneReplay(SceneReplayArgs const& args, GameMap const& bas
         stats.kills = row.kills;
         stats.deaths = row.deaths;
         stats.damage_dealt = row.damage_dealt;
+        stats.damage_taken = row.damage_taken;
+        stats.top_speed_mm_s = static_cast<std::int32_t>(row.top_speed_mm_s);
         if (!host.stageAgentStats(static_cast<std::uint64_t>(agent), stats, row.banked)) {
             throw std::runtime_error("agent " + std::to_string(agent) + ": stats refused");
         }

@@ -6,6 +6,7 @@
 #include <charconv>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <map>
 #include <optional>
 #include <string>
@@ -377,24 +378,31 @@ std::variant<SceneReplayArgs, std::string> parseSceneReplayArgs(
                 rest = rest.substr(colon + 1);
             }
         }
-        if (!valid || fields.size() < 3 || fields.size() > 4) {
+        bool const extended = fields.size() == 5 || fields.size() == 6;
+        if (valid && extended && fields[4] > std::numeric_limits<std::int32_t>::max())
+            valid = false;
+        if (!valid || fields.size() < 3 || fields.size() > 6) {
             return "invalid --stats '" + std::string(text) + "'";
         }
         std::int64_t const index = parsed_stats->first;
         if (!isAgent(index, script.agents.size())) {
             return "--stats: no agent " + std::to_string(index);
         }
-        bool const has_banked = fields.size() == 4;
+        bool const has_banked = fields.size() == 4 || fields.size() == 6;
         if (teamless_kills && !has_banked) return "--stats: " + mode_name + " needs a banked score";
         if (!teamless_kills && has_banked) return "--stats: " + mode_name + " has no banked score";
-        SceneStatsArg row{fields[0], fields[1], fields[2], std::nullopt};
+        SceneStatsArg row{fields[0], fields[1], fields[2], 0, 0, std::nullopt};
+        if (extended) {
+            row.damage_taken = fields[3];
+            row.top_speed_mm_s = fields[4];
+        }
         if (has_banked) {
             std::int64_t const hi = static_cast<std::int64_t>(rules.score_limit) - 1;
-            if (rules.score_limit != 0 && fields[3] > hi) {
+            if (rules.score_limit != 0 && fields.back() > hi) {
                 return "--stats " + std::string(text) + " is outside 0.." + std::to_string(hi) +
                        " for " + mode_name;
             }
-            row.banked = fields[3];
+            row.banked = fields.back();
         }
         out.options.stats[static_cast<int>(index)] = row;
     }

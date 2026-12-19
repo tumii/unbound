@@ -1096,6 +1096,28 @@ TEST(RunSceneReplay, FtdmStagedStatsAreInTheStatsRecordAtTimeZero) {
     EXPECT_EQ(row->damage_dealt, 2150);
 }
 
+TEST(RunSceneReplay, StagedDamageTakenIsInTheStatsRecordAtTimeZero) {
+    SceneReplayArgs const args = parsed(ftdmDropArgs({"--stats", "1=9:4:2150:1800:61000"}));
+    SceneReplayResult const result = run(args, "ftdm_taken");
+    std::optional<ScoreEntryData> const row = rowFor(statsAtStart(result.file), 1);
+    ASSERT_TRUE(row.has_value());
+    // The staged value plus whatever tick 0 added.
+    EXPECT_GE(row->damage_taken, 1800);
+}
+
+TEST(RunSceneReplay, StagedTopSpeedHoldsInEveryStatsRecordOfAStillAgent) {
+    SceneReplayArgs const args = parsed(ftdmDropArgs({"--stats", "1=9:4:2150:1800:61000"}));
+    SceneReplayResult const result = run(args, "ftdm_top");
+    std::vector<std::pair<NanosecondI64, std::vector<ScoreEntryData>>> const records =
+        statsRecords(result.file);
+    ASSERT_FALSE(records.empty());
+    for (auto const& [time, rows] : records) {
+        std::optional<ScoreEntryData> const row = rowFor(rows, 1);
+        ASSERT_TRUE(row.has_value());
+        EXPECT_GE(row->top_speed_mm_s, 61000);
+    }
+}
+
 TEST(RunSceneReplay, RabbitMercCarrierHoldsTheFlagAndStartsAtItsBankedScore) {
     SceneReplayArgs const args =
         parsed({"--out", "rabbit.replay.ubd", "--map", "ubd_rabbit_hole", "--mode", "rabbit",
@@ -1117,6 +1139,21 @@ TEST(RunSceneReplay, RabbitMercCarrierHoldsTheFlagAndStartsAtItsBankedScore) {
     // The banked value plus whatever tick 0 banked.
     EXPECT_GE(row->score, 120);
     EXPECT_GE(row->kills, 3);
+}
+
+TEST(RunSceneReplay, RabbitSixFieldStatsStageTakenTopSpeedAndBankedAtTimeZero) {
+    SceneReplayArgs const args =
+        parsed({"--out", "rabbit6.replay.ubd", "--map", "ubd_rabbit_hole", "--mode", "rabbit",
+                "--spawn-xy", "0,0", "--ego-team", "0", "--agent", "suit=medium,team=0,x=6000,y=0",
+                "--merc-flag", "1", "--stats", "1=3:1:900:1800:61000:120", "--until", "300"});
+    SceneReplayResult const result = run(args, "rabbit_six");
+    std::optional<ScoreEntryData> const row = rowFor(statsAtStart(result.file), 1);
+    ASSERT_TRUE(row.has_value());
+    // The staged values plus whatever tick 0 added.
+    EXPECT_GE(row->kills, 3);
+    EXPECT_GE(row->damage_taken, 1800);
+    EXPECT_GE(row->top_speed_mm_s, 61000);
+    EXPECT_GE(row->score, 120);
 }
 
 TEST(RunSceneReplay, StagedRoleIsOnEveryStatsRowOfTheAgent) {
@@ -1311,6 +1348,21 @@ TEST(RunSceneReplayVoice, TwoEqualVoicedRunsAreByteIdentical) {
     SceneReplayResult const b = run(args, "voice_twin_b");
     EXPECT_EQ(a.trace, b.trace);
     EXPECT_EQ(readBytes(a.file), readBytes(b.file));
+}
+
+TEST(RunSceneReplayScore, TakenAndTopSpeedDoNotMoveTheFirstTicksScoreLines) {
+    auto tick_zero = [](std::string const& trace) {
+        std::vector<std::pair<std::uint64_t, std::int64_t>> out;
+        for (ScoreLine const& s : scoreLines(trace)) {
+            if (s.tick == 0) out.emplace_back(s.agent, s.score);
+        }
+        return out;
+    };
+    SceneReplayResult const three = run(parsed(ftdmDropArgs({})), "score_three");
+    SceneReplayResult const five =
+        run(parsed(ftdmDropArgs({"--stats", "1=9:4:2150:1800:61000"})), "score_five");
+    EXPECT_FALSE(tick_zero(three.trace).empty());
+    EXPECT_EQ(tick_zero(five.trace), tick_zero(three.trace));
 }
 
 TEST(RunSceneReplayScore, FirstTickHasOneScoreLinePerAgentInAscendingId) {
