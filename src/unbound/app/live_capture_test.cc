@@ -26,9 +26,9 @@ constexpr std::int64_t k_t0 = 5'000'000'000;
 
 TEST(LiveCaptureSlotTest, TheFirstStampIsSlotZero) { EXPECT_EQ(liveCaptureSlot(k_t0, k_t0), 0); }
 
-TEST(LiveCaptureSlotTest, TheSlotTurnsOverAtOneSixtiethOfASecond) {
-    EXPECT_EQ(liveCaptureSlot(k_t0 + 16'666'666, k_t0), 0);
-    EXPECT_EQ(liveCaptureSlot(k_t0 + 16'666'667, k_t0), 1);
+TEST(LiveCaptureSlotTest, TheSlotTurnsOverHalfAPeriodAfterItsStart) {
+    EXPECT_EQ(liveCaptureSlot(k_t0 + 8'333'332, k_t0), 0);
+    EXPECT_EQ(liveCaptureSlot(k_t0 + 8'333'333, k_t0), 1);
 }
 
 TEST(LiveCaptureSlotTest, OneSecondIsSixtySlots) {

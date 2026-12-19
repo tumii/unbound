@@ -1429,8 +1429,13 @@ int main(int argc, char** argv) {
     // frame. Each captured frame's tag indexes its stamp (frame.epoch_now_ns).
     std::optional<unbound::app::LiveCapture> live_capture;
     std::vector<std::int64_t> live_capture_stamps;
-    std::uint64_t live_capture_skipped_at_start = 0;
-    // 0 unless a capture failed to write a frame or its audio.
+    // Unread frames so far: each renderer's captureFramesSkipped growth while it was the one
+    // drawing, so a renderer swap during the capture starts a new baseline instead of wrapping.
+    std::int64_t live_capture_unread = 0;
+    std::uint64_t live_capture_skipped_seen = 0;
+    unbound::Renderer const* live_capture_renderer = nullptr;
+    // 0 unless a replay capture failed to write a frame or its audio, or a live capture failed or
+    // ended before its script finished.
     int exit_code = 0;
     unbound::shell::KnowledgeFor const knowledge_for =
         [&](std::optional<std::uint64_t> knowledge_pov) {
@@ -1751,7 +1756,8 @@ int main(int argc, char** argv) {
                 SDL_HideCursor();
                 if (net.ui_capture_dir) {
                     live_capture.emplace(*net.ui_capture_dir);
-                    live_capture_skipped_at_start = renderer->captureFramesSkipped();
+                    live_capture_renderer = renderer.get();
+                    live_capture_skipped_seen = renderer->captureFramesSkipped();
                     sound_tap.setEnabled(true);
                 }
             }
@@ -2527,8 +2533,10 @@ int main(int argc, char** argv) {
                                              ImVec2(cursor_x / ui.scale, cursor_y / ui.scale));
         }
         if (capture_mode) renderer->requestScreenshot();
-        // The tap stops before the capture's last draw, which waits for every frame in flight;
-        // a chunk the sound thread was still pushing has landed when the queue is drained below.
+        // The tap stops before the capture's last draw, which waits for every frame in flight; a
+        // chunk the sound thread was still pushing almost always lands during that wait, before
+        // the queue is drained below. A chunk that misses it is lost and the tail is padded
+        // with silence.
         if (live_capture.has_value()) {
             renderer->requestCaptureFrame(live_capture_stamps.size());
             live_capture_stamps.push_back(frame.epoch_now_ns);
@@ -2547,11 +2555,21 @@ int main(int argc, char** argv) {
                 stamps.push_back(live_capture_stamps[shot->tag]);
             }
             live_capture->addFrames(std::move(captured), std::move(stamps));
+            std::uint64_t const skipped_now = renderer->captureFramesSkipped();
+            if (renderer.get() != live_capture_renderer ||
+                skipped_now < live_capture_skipped_seen) {
+                live_capture_renderer = renderer.get();
+                live_capture_unread += static_cast<std::int64_t>(skipped_now);
+            } else {
+                live_capture_unread +=
+                    static_cast<std::int64_t>(skipped_now - live_capture_skipped_seen);
+            }
+            live_capture_skipped_seen = skipped_now;
             if (live_capture_ending) {
-                auto const unread = static_cast<std::int64_t>(renderer->captureFramesSkipped() -
-                                                              live_capture_skipped_at_start);
-                static_cast<void>(
-                    live_capture->finish(unread, sound_tap.drain(), live_capture_stamps.front()));
+                if (!live_capture->finish(live_capture_unread, sound_tap.drain(),
+                                          live_capture_stamps.front())) {
+                    exit_code = 1;
+                }
                 live_capture.reset();
             }
         }
@@ -2612,6 +2630,14 @@ int main(int argc, char** argv) {
             std::printf("[profile] wrote %s/trace.json and %s/summary.json\n",
                         net.profile_out.c_str(), net.profile_out.c_str());
         }
+    }
+    // A run that ends before its script finished (window closed, a quit from the game, a failed
+    // renderer) leaves its live capture unfinished: no capture.mp4, a failure line and exit 1.
+    if (live_capture.has_value()) {
+        sound_tap.setEnabled(false);
+        std::printf("[ui-capture] failed: run ended before the script finished\n");
+        live_capture.reset();
+        exit_code = 1;
     }
     if (sound_thread.joinable()) {
         sound_thread.request_stop();

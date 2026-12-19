@@ -31,8 +31,12 @@ inline constexpr std::size_t k_live_capture_queue_frames = 30;
 ///   when it does not exist (it is created when the capture starts) or is an empty directory.
 [[nodiscard]] std::optional<std::string> liveCaptureDirError(std::string const& dir);
 
-/// \brief The 60 fps slot of a frame stamped `stamp_ns` in a capture whose frame 0 is stamped
-///   `t0_ns`: floor((stamp_ns - t0_ns) * 60 / 1'000'000'000). Pure.
+/// \brief The 60 fps slot nearest to a frame stamped `stamp_ns` in a capture whose frame 0 is
+///   stamped `t0_ns`: floor((stamp_ns - t0_ns + 8'333'333) / 16'666'666), with the period
+///   1'000'000'000 / 60 = 16'666'666 ns (integer division) and half of it 8'333'333 ns. Slot 1
+///   starts at t0_ns + 8'333'333 (t0_ns + 8'333'332 is still slot 0). Pure.
+/// \detail Rounding to the nearest slot keeps frames stamped one display period apart on
+///   distinct slots under timing jitter, where frame 0 lies exactly on a slot boundary.
 /// \pre stamp_ns >= t0_ns.
 [[nodiscard]] std::int64_t liveCaptureSlot(std::int64_t stamp_ns, std::int64_t t0_ns);
 

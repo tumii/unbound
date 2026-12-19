@@ -87,7 +87,8 @@ std::optional<std::string> liveCaptureDirError(std::string const& dir) {
 }
 
 std::int64_t liveCaptureSlot(std::int64_t stamp_ns, std::int64_t t0_ns) {
-    return (stamp_ns - t0_ns) * k_live_capture_fps / k_ns_per_second;
+    std::int64_t const period_ns = k_ns_per_second / k_live_capture_fps;
+    return (stamp_ns - t0_ns + (period_ns / 2)) / period_ns;
 }
 
 std::int64_t LiveCapturePacer::arrive(std::int64_t slot) {
