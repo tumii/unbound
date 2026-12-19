@@ -28,7 +28,8 @@ namespace {
 
 using namespace mp_units::si::unit_symbols;
 
-constexpr double k_m = 1000.0;  // mm per m
+// mm per m.
+constexpr double k_m = 1000.0;
 constexpr double k_pi = std::numbers::pi;
 constexpr std::size_t k_floor = 2;
 constexpr std::size_t k_ceiling = 3;
@@ -248,8 +249,9 @@ TEST(UbdCaveMap, FourHolesOnTheBisectorsCarryTheirQuadrantColours) {
         EXPECT_NEAR(std::hypot(r.center_x_mm, r.center_y_mm), k_hole_d, 1.0);
         EXPECT_NEAR(std::abs(r.center_x_mm), std::abs(r.center_y_mm), 1.0);
         ASSERT_TRUE(r.style.has_value());
-        int const want = r.center_y_mm > 0.0 ? (r.center_x_mm > 0.0 ? 0 : 1)   // NE yellow, NW blue
-                                             : (r.center_x_mm < 0.0 ? 2 : 3);  // SW green, SE red
+        // NE yellow, NW blue, SW green, SE red.
+        int const want =
+            r.center_y_mm > 0.0 ? (r.center_x_mm > 0.0 ? 0 : 1) : (r.center_x_mm < 0.0 ? 2 : 3);
         EXPECT_EQ(colourClass(r.style->outline_color), want)
             << r.center_x_mm << "," << r.center_y_mm;
     }
@@ -340,9 +342,9 @@ TEST(UbdCaveMap, EightSpawnZonesFourPerTeamOnTheOuterFloorInTheirOwnHalf) {
             double const r = std::hypot(p.x_mm, p.y_mm);
             EXPECT_GE(r, 108000.0 - 0.01) << p.x_mm << "," << p.y_mm;
             EXPECT_LE(r, 132010.0) << p.x_mm << "," << p.y_mm;
-            double const off_x = std::abs(std::asin(std::abs(p.y_mm) / r));  // from the x axis
-            EXPECT_GE(off_x, rad(10.0) - 1e-6) << p.x_mm << "," << p.y_mm;
-            EXPECT_LE(off_x, rad(80.0) + 1e-6) << p.x_mm << "," << p.y_mm;
+            double const off_x_axis = std::abs(std::asin(std::abs(p.y_mm) / r));
+            EXPECT_GE(off_x_axis, rad(10.0) - 1e-6) << p.x_mm << "," << p.y_mm;
+            EXPECT_LE(off_x_axis, rad(80.0) + 1e-6) << p.x_mm << "," << p.y_mm;
         }
         RegionPoint const c = vertexAverage(z);
         EXPECT_NEAR(spawnSurfaceHeight(m, c.x_mm * mm, c.y_mm * mm).numerical_value_in(mm), k_outer,
