@@ -1,4 +1,4 @@
-Next: D8, O3
+Next: D10, O3
 
 # Unattended run 2026-12-18: flag throw reach on main; female and musical-sound-effects series on their feature branches
 
@@ -11,6 +11,8 @@ Next: D8, O3
 - D5: Musical series order kept strict (MS-2, then MS-3, then MS-5a; MS-5c after MS-5b), because each plan edits `sound_cues.cpp`; plans marked ready ahead of their predecessor wait.
 - D6: Flag throw reach: accepted the tester's change of the carrier-versus-twin test to the integer run-axis speed with no tolerance (the 3D speed is 0.001 mm/s over the twin's); the reviewer accepted it and called the missing 3D promise a gap, not a must-fix.
 - D7: P-WPN-108 (flag passing feel) went in as bullets under P-WPN-22, not as a new step, because PLAYTEST holds 852 open steps (cap rule).
+- D8: Live capture: a failed capture, or a run that ends before its script, exits 1 (as a failed replay capture does); the plan left the exit code open.
+- D9: Live capture pacing rounds a frame to the nearest 60 fps slot instead of the plan's floor: with floor, frames of a 60 Hz display sit on slot boundaries and jitter repeats about one in four, which would fail P-SHELL-14's 1 % budget.
 
 ## Open points for the developer
 
@@ -115,3 +117,22 @@ Checklist: status/presentation join-funnel bullet; issues unchanged; PLAYTEST +1
 `./play --ui-script FILE` plays a timed mouse, key, text and mouselook script into the live client, hiding the OS cursor and drawing an arrow, with a funnel demo script. One fix round: the reviewer found two defects in the plan's own ImGui design (the backend re-showed the OS cursor every frame, and the re-asserted mouse position landed a frame late behind the global-mouse fallback), fixed with `ImGuiConfigFlags_NoMouseCursorChange` and a new `Renderer::setUiMouseOverride` queued inside `beginFrame`; re-review mergeable, one nit (the override doc overstates "last that frame" on frames with a button edge). Merged without pictures: the scene viewer cannot stage a live `./play` run.
 MERGED 135e05088 into `main` (1079 unit + 26 smoke).
 Checklist: status/network (UI scripts bullet); issues unchanged; PLAYTEST +2 (P-SHELL-12, P-SHELL-13; 861 open); KEYS unchanged (no bindings); MAP app (`ui_script`, `ui_script_input`), input (`actionLevelsFrom`), tools (`tools/capture/ui_script/`); plan deleted, runway piece 4 ticked (bc303a3ea); worktree and branch removed.
+
+
+### PLAN-capture-taps (main)
+
+The renderer can tag frames for a non-blocking readback (a three-slot download ring in 3D, synchronous in 2D, delivered in tag order) and the sound thread can copy every mixed chunk into a `SoundTap`. One fix round: frames could leave the ring out of tag order across two collects; nits on the disabled tap's lock, the per-frame format query and docs rode along.
+MERGED bb15c3bff into `main` (1081 unit + 26 smoke).
+Checklist: status/network (capture taps bullet); issues unchanged; PLAYTEST unchanged (5b's steps exercise it); KEYS unchanged; MAP render (`capture_frame`, capture members), audio (`sound_tap`); plan deleted (3859f0ba3); worktree and branch removed.
+
+### PLAN-lesson-narration (main)
+
+A lesson with `"narration": true` has Kokoro read its title, points, design and coda cards and summary; cards stretch to the voice and the game sound ducks under it; voices are cached by voice and text. One doc-and-test round (stretched dry run untested, ambiguous title wording); not re-reviewed, I read the diff.
+MERGED 256216044 into `main` (1081 unit + 26 smoke).
+Checklist: status/presentation (lesson videos bullet); issues unchanged; PLAYTEST +1 (P-ADV-01, new ADV section; 862 open); KEYS, MAP unchanged (no new module); plan deleted (00d9b17a8); worktree and branch removed.
+
+### PLAN-live-capture (main)
+
+`./play --ui-script FILE --ui-capture DIR` records the run as a 60 fps `capture.mp4` with sound plus `capture.json`, through the 5a taps and an ffmpeg writer thread. One fix round: exit code on failure (D8), nearest-slot pacing (D9), early end handled as a failure, unread count safe across a renderer swap. Not seen on a screen: P-SHELL-14/15 carry it.
+MERGED bdf612ee6 into `main` (1082 unit + 27 smoke).
+Checklist: status/network (live capture bullet); issues: tidy gap on `main.cpp` added to 26-09-04-02; PLAYTEST +2 (P-SHELL-14, P-SHELL-15; 864 open); KEYS unchanged; MAP app (`live_capture`); plan deleted (7fd4b8736); worktree and branch removed.
