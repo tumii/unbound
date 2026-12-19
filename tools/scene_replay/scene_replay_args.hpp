@@ -4,6 +4,7 @@
 
 #include <array>
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -12,6 +13,7 @@
 
 #include "tools/scene_viewer/scene_script.hpp"
 #include "unbound/game/game_mode.hpp"
+#include "unbound/game/player_role.hpp"
 
 // tools/scene_replay argv: the scene grammar of tools/scene_viewer plus the bridge's own options
 // and the refusals of everything a server replay of a catalogue map cannot carry.
@@ -25,9 +27,18 @@ struct SceneRouteAgentArg {
     friend bool operator==(SceneRouteAgentArg const&, SceneRouteAgentArg const&) = default;
 };
 
+/// \brief One `--stats <i>=<kills>:<deaths>:<damage>[:<banked>]`.
+struct SceneStatsArg {
+    std::int64_t kills = 0;
+    std::int64_t deaths = 0;
+    std::int64_t damage_dealt = 0;
+    std::optional<std::int64_t> banked;  ///< the fourth field, when given
+    friend bool operator==(SceneStatsArg const&, SceneStatsArg const&) = default;
+};
+
 /// \brief The bridge's own options, beside the scene grammar.
 struct SceneReplayOptions {
-    /// `--mode roam|ffa|tdm|ctf`; default ctf.
+    /// `--mode roam|ffa|tdm|ctf`, or a preset's kind (`rabbit`: ffa, `ftdm`: tdm); default ctf.
     ModeKind mode = ModeKind::k_ctf;
     /// `--viewer <i>`: the agent the file follows (its k_viewer records); nullopt = none (the
     ///   player starts on a free camera).
@@ -38,7 +49,26 @@ struct SceneReplayOptions {
     std::int64_t clock_left_s = 0;
     /// `--route-agent <i>=<file>`, repeatable, in argv order.
     std::vector<SceneRouteAgentArg> route_agents;
+    /// `--mode <preset>`: the k_mode_presets name; nullopt for a plain mode.
+    std::optional<std::string> preset;
+    /// `--role <i>=<word>` by agent index.
+    std::map<int, PlayerRole> roles;
+    /// `--speed <i>=<km/h>` by agent index.
+    std::map<int, int> speeds_kmh;
+    /// `--stats <i>=...` by agent index.
+    std::map<int, SceneStatsArg> stats;
+    /// `--merc-flag <i>`: the agent that starts with the MERC flag.
+    std::optional<int> merc_flag_agent;
 };
+
+/// \brief rulesFor(options.mode), with withModePreset(*findModePreset(*options.preset)) applied
+///   when options.preset is set. Pure.
+/// \pre options.preset, when set, names an entry of k_mode_presets.
+[[nodiscard]] ModeRules optionRules(SceneReplayOptions const& options);
+
+/// \brief The mode's name in messages: *options.preset when set, else modeName(options.mode).
+///   Pure.
+[[nodiscard]] std::string modeLabel(SceneReplayOptions const& options);
 
 /// \brief A parsed scene_replay invocation.
 struct SceneReplayArgs {
@@ -47,17 +77,21 @@ struct SceneReplayArgs {
 };
 
 /// \brief Parses scene_replay's argv tail (program name stripped): `--mode <v>`, `--viewer <v>`,
-///   `--team-score <t>=<n>`, `--clock-left <s>` and `--route-agent <i>=<file>` are taken out
+///   `--team-score <t>=<n>`, `--clock-left <s>`, `--route-agent <i>=<file>`, `--role <i>=<word>`,
+///   `--speed <i>=<km/h>`, `--stats <i>=<k>:<d>:<dmg>[:<b>]` and `--merc-flag <i>` are taken out
 ///   wherever they stand (a repeated one: the last wins; for `--team-score` the last per team;
-///   every `--route-agent` is kept, in argv order), the rest goes to
+///   for `--role`, `--speed` and `--stats` the last per agent; every `--route-agent` is kept, in
+///   argv order), the rest goes to
 ///   `parseSceneArgs`, then the bridge's checks run.
 /// \detail Returns the first error, in this order:
-///   1. `--mode`, `--viewer`, `--team-score`, `--clock-left` or `--route-agent` as the last
-///      argument:
+///   1. `--mode`, `--viewer`, `--team-score`, `--clock-left`, `--route-agent`, `--role`,
+///      `--speed`, `--stats` or `--merc-flag` as the last argument:
 ///      `"<flag> needs a value"` (e.g. `"--mode needs a value"`).
 ///   2. Any `parseSceneArgs` error, unchanged (so `"--out is required"` as there).
-///   3. A mode other than `roam`, `ffa`, `tdm`, `ctf` (exact `modeName` spelling): `"unsupported
-///      --mode '<v>'"`.
+///   3. A mode other than `roam`, `ffa`, `tdm`, `ctf` (exact `modeName` spelling) or a preset
+///      name of k_mode_presets (`rabbit`, `ftdm`): `"unsupported --mode '<v>'"`. A preset sets
+///      `options.mode` to its kind and `options.preset` to its name. From here on `<mode>` in a
+///      message is `modeLabel(options)`.
 ///   4. `script.map_name` empty, `"flat"` or ending in `.map.ubd`: `"--map must be a catalogue
 ///      map stem"`. The replay player loads the map by its stem.
 ///   5. The first of these that the script sets, in this order, gives `"scene_replay does not
@@ -70,13 +104,13 @@ struct SceneReplayArgs {
 ///   6. `script.out_dir` not ending in k_replay_file_suffix: `"--out must end in " +
 ///   k_replay_file_suffix`
 ///      (reads "--out must end in .replay.ubd").
-///   7. The lowest index i whose agent team t exceeds `rulesFor(mode).team_count` n:
+///   7. The lowest index i whose agent team t exceeds `optionRules(options).team_count` n:
 ///      `"agent <i>: team <t> is beyond <mode>'s <n> teams"`. The scene's ego defaults to team
 ///      1, so ffa and roam scenes need `--ego-team 0`.
 ///   8. A `--viewer` value that is not a decimal integer in [0, agents.size()): `"invalid
 ///      --viewer '<v>'"`.
-///   Steps 9 to 11 read `rules = rulesFor(mode)` (whose team count, scoring, score limit and
-///   live clock equal `sceneReplayRules(mode)`'s) and `n = rules.team_count`.
+///   Steps 9 to 11 read `rules = optionRules(options)` (whose team count, scoring, score limit
+///   and live clock equal `sceneReplayRules(options)`'s) and `n = rules.team_count`.
 ///   9. Each `--team-score <v>` in argv order: not two decimal integers around one `=`:
 ///      `"invalid --team-score '<v>'"`; team t outside 1..n: `"--team-score: team <t> is beyond
 ///      <mode>'s <n> teams"`; the value outside 1..score_limit for ScoringKind::k_lives, or
@@ -97,6 +131,26 @@ struct SceneReplayArgs {
 ///   13. The first `--do` action (in `script.actions` order) whose agent is a route agent:
 ///      `"agent <i> follows a route and takes no --do actions"`. Then the lowest-index route
 ///      agent with `flag_team != 0`: `"agent <i> follows a route and cannot start with a flag"`.
+///   14. Each `--role <v>` in argv order: not a decimal integer, `=`, then one of `flex`,
+///      `capper`, `offense`, `defense`, `on_flag`: `"invalid --role '<v>'"`; the index outside
+///      [0, agents.size()): `"--role: no agent <i>"`; `!modeHasRoles(options.mode)`: `"--role:
+///      <mode> has no roles"`; the agent's team outside 1..team_count: `"agent <i>: a role needs
+///      a numbered team"`.
+///   15. Each `--speed <v>` in argv order: not `<int>=<int>` with the speed in 0..400: `"invalid
+///      --speed '<v>'"`; the index outside [0, agents.size()): `"--speed: no agent <i>"`; the
+///      index a route agent: `"agent <i> follows a route and takes no --speed"`.
+///   16. Each `--stats <v>` in argv order: not `<int>=` followed by three or four colon-separated
+///      decimal integers, each >= 0: `"invalid --stats '<v>'"`; the index outside
+///      [0, agents.size()): `"--stats: no agent <i>"`; in a teamless k_kills mode
+///      (`team_count == 0`, scoring `k_kills`; ffa, rabbit) without the fourth field: `"--stats:
+///      <mode> needs a banked score"`; with it in any other mode: `"--stats: <mode> has no
+///      banked score"`; the banked value outside 0..score_limit - 1: `"--stats <v> is outside
+///      0..<hi> for <mode>"`.
+///   17. The (last) `--merc-flag <v>`: not a decimal integer in [0, agents.size()): `"invalid
+///      --merc-flag '<v>'"`; `!flagScoringOn(optionRules(options))`: `"--merc-flag: <mode> has
+///      no MERC flag"`; the agent also has `flag_team != 0`: `"agent <i>: carries a team flag
+///      already"`; the agent a route agent: `"agent <i> follows a route and cannot start with a
+///      flag"`.
 ///   `--agent armor=`/`energy=` and `--armor`/`--energy`/`--ego-flag` parse in parseSceneArgs.
 ///   Every other scene flag (cameras, render options, `--at`, `--trace`, `--until`) parses as in
 ///   parseSceneArgs. Only `--trace` and `--until` change the run; the rest are ignored. Pure.

@@ -13,9 +13,12 @@ cc_library(
     testonly = True,
     visibility = ["//visibility:public"],
     deps = [
+        "//src/unbound/server:flag_presence",
         "//unbound/common:file_kinds",
         "//tools/scene_viewer:scene_script",
         "//unbound/game:game_mode",
+        "//unbound/game:player_role",
+        "//unbound/game:rule_settings",
     ],
 )
 
