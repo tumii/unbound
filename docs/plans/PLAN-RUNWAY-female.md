@@ -159,7 +159,7 @@ None. Decided by the developer on 26-12-18:
 ## Branch state (orchestrator)
 
 - Forked from `main` at `eafb4574b`; `main` last merged in at `e14f40f82` (merge `a35ad68e0`; kernel hash re-pinned to `0x198460c6c9e081e4`, ski-lock hash and snapshot format 87 kept).
-- Branch head after the FB-10 merge `f07161f1c`; unit gate green there: 1093 tests (smoke deferred).
+- Branch head after merging `main` (`242e169dd`; `main` at `b7e2f40af`, no kernel-hash or snapshot change from `main`); unit gate green there: 1093 tests (smoke deferred).
 - Open issue files the branch filed: 26-12-17-12, 26-12-17-13, 26-12-18-03, 26-12-18-04.
 - Done and merged into the branch: FB-1a/1b, FB-2 (three plans), FB-3a–3e, FB-5, FB-6, FB-7, FB-8a, FB-8b, FB-9a, FB-9b, FB-10, FB-11.
 
@@ -169,7 +169,7 @@ None.
 
 ## Resume here (orchestrator)
 
-Every piece but the cleanup is done. Next: the branch end (below), step 1 (merge `main` into the branch, unit gate), step 2 (reconcile docs and held steps against `main`), then the planner writes `PLAN-female-cleanup.md` from "Leftovers for the cleanup plan" and the orchestrator runs it.
+Every piece but the cleanup is done. Branch end step 1 done (`main` merged at `242e169dd`, unit gate green, 1093 tests). Next: step 2 (reconcile docs and held steps against `main`), then the planner writes `PLAN-female-cleanup.md` from "Leftovers for the cleanup plan" and the orchestrator runs it.
 
 ## Leftovers for the cleanup plan (orchestrator)
 
@@ -182,7 +182,7 @@ Every piece but the cleanup is done. Next: the branch end (below), step 1 (merge
 - A scene-viewer key for "no arm item" or "rest pose" (the bots' sword rest pose hides the waist on light and heavy) belongs in the next scene-viewer plan.
 - `//src/unbound/render:spine_foot_test` runs near its 300 s timeout under load (it timed out once at load 16-21, passed alone); may need a larger `size` or `timeout`.
 - FB-11 nits: the ready line's clock starts after the start upload, not at the constructor (`renderer3d_impl.cpp`, `m_suit_build_start`); `suit_mesh_upload.cpp` names `ThrusterClearance` without its include and without the `//src/unbound/animation:thruster_clearance` dep; `suit_mesh_upload_test.cc` uses `std::optional` without `<optional>` and compares `ThrusterClearance` member by member; the blocking build briefly holds a second copy of the faction meshes.
-- FB-11, at the merge into `main`: check that `main`'s `--ui-capture` live-capture runs build blocking like `--capture` (`capture_mode` in `app/main.cpp`).
+- FB-11, **must-fix before the branch merges into `main`**: `--ui-capture` live captures (the advent videos) build the suit skins in the background, so captured `mesh` suits draw as the mannequin for the first seconds. `capture_mode` (`app/main.cpp:801`) is `--capture` only; the two `want_3d && !capture_mode` choices of `create3dRendererBuildingSuits` (`app/main.cpp:1009`, `:1027`) must also exclude `early_net.ui_capture_dir`. Checked after merging `main` at `242e169dd`.
 - FB-10: `arm_bust_smoke_test`'s assertion that `heldArmPoseViolations` reports no right-arm `k_bust` holds by contract (that function never reports `k_bust`); drop it or base it on `heldArmReport`. `HeldArmBustDepthTranslationTest` does not by itself prove the 5 mm step-count fix. Intermediate commit `0e0c4385d` is red (commits in reverse plan order). Critic, pre-existing: the small chaingun's grip shows a thin grey wire rectangle like a debug frame; the chaingun barrels overlap the helmet in the front view.
 
 ## Held playtest steps (orchestrator)
