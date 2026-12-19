@@ -2068,6 +2068,7 @@ int main(int argc, char** argv) {
             // The chat window's rect comes from the layout's first ENABLED `chat` element.
             unbound::render::HudLayout const& active_hud_layout =
                 unbound::shell::activeHudLayout(shell.assembly, shell.reload);
+            // ISSUE 26-12-19-03 Typed chat is lost when the HUD set has no chat element
             unbound::render::HudElement const* chat_element = nullptr;
             for (unbound::render::HudElement const& element : active_hud_layout.elements) {
                 if (element.enabled && element.type == unbound::render::HudElementType::k_chat) {

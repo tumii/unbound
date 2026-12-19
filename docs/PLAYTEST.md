@@ -3107,6 +3107,10 @@ Build first: `bazel build //...`.
   - Correct: the title card says "today we learn about weapons" in the interview voice and stays until the sentence ends; each point's first segment names its point, then its new lines; the game sound dips while the voice speaks and comes back; the summary is read row by row; no sentence is cut off at a card's end; the ad card is silent.
   - Wrong: a voice running into the next card, a card read twice, the game sound not ducked.
   - Over-corrected: cards held long after the voice ends (more than about half a second of silence before the fade).
+- P-ADV-02 Video 18 (spawning): play `generated/advent/final/18.mp4` (render it with `python3 tools/capture/advent/lesson.py 18 --kokoro generated/kokoro` after `tools/capture/advent/18/scenes.sh all`).
+  - Correct: the title says "today we learn about spawning" in the interview voice; every narrated sentence ends before its card fades; the narration names what is on screen as it happens (the refused click, the left-shoulder capsule view, the respawn in the edited "Test" loadout, the team voice line while still held).
+  - Wrong: a voice running into the next card or over the wrong beat, a card read twice, narration reading a note.
+  - Over-corrected: long stretches with nothing moving and nothing said (more than about 2 s).
 
 ## WIN Windows and packaging
 - P-WIN-01 Windows portable build (`WINDOWS.md`): sound steps P-AUD-20, P-AUD-23, P-AUD-10 give the same result with no extra latency.
