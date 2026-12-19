@@ -139,3 +139,79 @@ HUD set `cap`, 1536x1080, track `c_pov.track.ubd` (first-person view of agent 1)
 ## Stills
 
 `stills/c_walk_700.png`, `stills/c_fly150_900.png`, `stills/c_fly250_900.png`, `stills/c_vr4_x3_700.png` and `stills/c_vr4_call_1000.png`: the capture of that name at that video ms.
+
+# Video 19: role scenes (offense, defense, on flag)
+
+`roles.sh` runs three scene_replay scenes on `katabatic_ta` (ctf, 7v7 with roles), each seen from its scorer's first-person view, checks every scored beat, writes nine step files, captures three clips and five stills, all to `generated/advent/19/`.
+`ROLES_CHECKS_ONLY=1 tools/capture/advent/19/roles.sh` runs the scenes and checks and stops before the captures.
+The captures need a display. The HUD set is `cap`; times follow the rule of the Capper section.
+
+## Cast
+
+The cast of the Capper section, with these differences. Positions in mm.
+
+| agent | difference |
+|---|---|
+| 0 Bastion (ego) | 5 % armor and no shield in `r_offense` (`--armor 5 --shield 0`); spawn (−317294, −536073), in `r_defense` (−307290, −542701), off Warden's laser line; `--slot 2` (chaingun) in `r_onflag` |
+| 1 Vex | light, F1 + 15 m up the plateau edge (−304006, −526883), yaw −123.53, armor 10, shield 0; walks at 30 km/h |
+| 2 Warden | `slot=2` (chaingun) in `r_defense` and `r_onflag`; `r_offense`: (−322222, −529777), off Maul's line of fire at Bastion |
+| 9 Maul | `r_offense`: (−309821, −530227), `slot=2`; `r_defense`: (−313979, −531071), armor 5, shield 0; `r_onflag`: (−302700, −497757) |
+
+## Scenes
+
+| scene | actions | `--until` |
+|---|---|---|
+| `r_offense` | `--armor 5 --shield 0 --speed 1=30`, `1:move:f:4000@0`, `--voice 8=VREQ8@0`, `9:aim_at:0@0`, `9:fire_hold:1000@1700` | 3500 |
+| `r_defense` | `--speed 1=30`, `1:move:f:4000@0`, `2:aim_at:1@0`, `2:laser:300@100`, `2:aim_at:9@500`, `2:fire_hold:600@600`, `2:aim_at:1@1300`, `2:fire_hold:600@1750`, `2:move:f:2500@2500` | 5000 |
+| `r_onflag` | `--slot 2 --speed 1=30`, `1:move:f:4000@0`, `0:aim_at:1@1500`, `0:fire_hold:800@1750`, `2:aim_at:1@1500`, `2:move:f:2500@2500` | 5000 |
+
+The `r_defense` capture ends before Warden reaches the dropped flag; the return step check stays in the scene and the return is seen in `r_onflag`. Wisp's `VREQ8` is the capper menu path To East, From West, 8 x 5 s = 40 s; Vex makes no grab call.
+
+## Checks
+
+Before any capture; a failure prints `roles: scene <name>: <tag>: ...`. Each check is a score step on the tick of the event (`scene19_expect_event_step`).
+
+| scene | check | step file |
+|---|---|---|
+| `r_offense` | trace line `voice 8 VREQ8` | none |
+| `r_offense` | Vex +300 at the grab, 1520..1720 ms | `r_offense.grab.step` |
+| `r_offense` | Maul +80 at `event death 9 0`, 2260..2460 ms | `r_offense.kill.step` |
+| `r_defense` | Warden first step +10 (the spot), 90..290 ms | `r_defense.step` |
+| `r_defense` | Warden +32 at `event death 2 9`, 890..1090 ms | `r_defense.clear.step` |
+| `r_defense` | Warden +50 at the grab, 1520..1720 ms | `r_defense.grab.step` |
+| `r_defense` | Warden +272 at `event death 2 1`, 1960..2160 ms | `r_defense.capper.step` |
+| `r_defense` | Warden +100 at the flag return, 3320..3520 ms | `r_defense.return.step` |
+| `r_onflag` | Bastion +220 at `event death 0 1`, 1960..2160 ms | `r_onflag.capper.step` |
+| `r_onflag` | Warden +100 at the flag return, 3320..3520 ms | `r_onflag.return.step` |
+
+Run of the checks:
+
+```
+roles: scene r_offense: grab: agent 1 +300 at 1620 ms
+roles: scene r_offense: kill: agent 9 +80 at 2360 ms
+roles: scene r_defense: agent 2 +10 at 190 ms
+roles: scene r_defense: clear: agent 2 +32 at 990 ms
+roles: scene r_defense: grab: agent 2 +50 at 1620 ms
+roles: scene r_defense: capper: agent 2 +272 at 2060 ms
+roles: scene r_defense: return: agent 2 +100 at 3420 ms
+roles: scene r_onflag: capper: agent 0 +220 at 2060 ms
+roles: scene r_onflag: return: agent 2 +100 at 3420 ms
+```
+
+## Step files
+
+`generated/advent/19/<scene>.<tag>.step` holds one line `<ms> <delta>`: the scene's recording ms of the event's tick and the scorer's step on it. `r_defense.step` is the spot step in the same format.
+
+## Captures
+
+HUD set `cap`, 1536x1080, config dir `generated/advent/19/config`.
+
+| capture | scene | track | recording ms | beats inside (ms) | raw length |
+|---|---|---|---|---|---|
+| `r_offense.mp4` | `r_offense` | `r_pov9` (Maul) | 1300–2600 | grab 1620, kill 2360 | 1.32 s |
+| `r_defense.mp4` | `r_defense` | `r_pov2` (Warden) | 0–3150 | spot 190, kill 990, grab 1620, capper kill 2060 | 3.17 s |
+| `r_onflag.mp4` | `r_onflag` | `r_pov0` (Bastion) | 1300–3700 | grab 1620, kill 2060, return 3420 | 2.42 s |
+
+## Stills
+
+`stills/r_offense_1000.png` (recording 2300, before the kill, with Wisp's timer row), `stills/r_defense_300.png` (the laser on Vex), `stills/r_defense_2250.png` (recording 2250, after the capper kill), `stills/r_onflag_950.png` (recording 2250, after the kill) and `stills/r_onflag_2200.png` (recording 3500, after the return): the capture of that name at that video ms.

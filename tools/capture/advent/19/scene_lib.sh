@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-# Sourced by the advent video-19 capture scripts; defines eight functions and runs nothing.
+# Sourced by the advent video-19 capture scripts; defines nine functions and runs nothing.
 #
 # scene19_setup SCRIPT: prepares a video-19 script run.
 #   cds to the repo root, sources tools/capture/advent/config.sh, sets scene19_script=SCRIPT (the
@@ -30,6 +30,16 @@
 #   "SCRIPT: scene NAME: agent AGENT +<delta> at <ms> ms". Otherwise exits 1 with
 #   "SCRIPT: scene NAME: agent AGENT steps <delta> at <ms> ms, expected DELTA in FROM_MS..TO_MS",
 #   or "SCRIPT: scene NAME: agent AGENT has no score step" when the score never changes.
+#
+# scene19_expect_event_step NAME AGENT EVENT TAG DELTA FROM_MS TO_MS: AGENT's score step on the
+#   tick of the first line of $scene19_out/NAME.trace equal to EVENT (a whole line, e.g.
+#   "event death 2 9"): the AGENT score printed in that tick's block minus the last AGENT score
+#   printed before that block (0 when the block prints none). A line's recording ms is
+#   10 x (number of "tick " lines before it - 1). Passes when the step is DELTA and the tick's
+#   ms lies in FROM_MS..TO_MS (inclusive): writes "<ms> <delta>" to $scene19_out/NAME.TAG.step
+#   and prints "SCRIPT: scene NAME: TAG: agent AGENT +<delta> at <ms> ms". Otherwise exits 1
+#   with "SCRIPT: scene NAME: TAG: agent AGENT steps <delta> at <ms> ms, expected DELTA in
+#   FROM_MS..TO_MS", or "SCRIPT: scene NAME: TAG: no line 'EVENT'" when the trace has none.
 #
 # scene19_capture NAME SCENE TRACK FROM TO HUD: removes $scene19_out/cap_NAME, captures the replay of
 #   scene SCENE through $scene19_here/TRACK.track.ubd from FROM to TO ms with HUD set HUD, frame
@@ -101,6 +111,32 @@ scene19_expect_step() {
     fi
     echo "$ms $delta" >"$scene19_out/$1.step"
     echo "$scene19_script: scene $1: agent $2 +$delta at $ms ms"
+}
+
+scene19_expect_event_step() {
+    local result
+    result=$(awk -v a="$2" -v ev="$3" '
+        $1 == "tick" {
+            if (found) { print 10 * (found - 1), step; done = 1; exit }
+            t++; next
+        }
+        !found && $0 == ev { found = t; base = last; step = 0; next }
+        $1 == "score" && $2 == a {
+            if (found) step = $3 - base
+            else last = $3
+        }
+        END { if (found && !done) print 10 * (found - 1), step }' "$scene19_out/$1.trace")
+    if [[ -z "$result" ]]; then
+        echo "$scene19_script: scene $1: $4: no line '$3'" >&2
+        exit 1
+    fi
+    local ms="${result% *}" delta="${result#* }"
+    if ((delta != $5 || ms < $6 || ms > $7)); then
+        echo "$scene19_script: scene $1: $4: agent $2 steps $delta at $ms ms, expected $5 in $6..$7" >&2
+        exit 1
+    fi
+    echo "$ms $delta" >"$scene19_out/$1.$4.step"
+    echo "$scene19_script: scene $1: $4: agent $2 +$delta at $ms ms"
 }
 
 scene19_capture() {
