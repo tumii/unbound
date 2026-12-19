@@ -2259,10 +2259,9 @@ class SpokenTextsTest(LoadLessonCase):
 
     def test_title_reads_kicker_and_title_unless_title_say(self):
         data = narrated_lesson()
-        plain = "today we learn about jetting"
-        self.assertIn(self.texts(data)["title"], (plain, lesson.sentence(plain)))
+        self.assertEqual(self.texts(data)["title"], "today we learn about jetting")
         data["title_say"] = "Let us jet"
-        self.assertIn(self.texts(data)["title"], ("Let us jet", "Let us jet."))
+        self.assertEqual(self.texts(data)["title"], "Let us jet")
         data["title_say"] = ""
         self.assertEqual(self.texts(data)["title"], "")
 
@@ -2391,6 +2390,12 @@ class NarrationPathTest(unittest.TestCase):
         self.assertEqual(a.suffix, ".wav")
         self.assertRegex(a.stem, r"^[0-9a-f]{16}$")
 
+    def test_the_key_ignores_the_language(self):
+        work = pathlib.Path("/w")
+        before = lesson.narration_path(work, "hello.")
+        with unittest.mock.patch.object(lesson, "NARRATION_LANG", "en-gb"):
+            self.assertEqual(lesson.narration_path(work, "hello."), before)
+
 
 class LoadLessonNarrationTest(LoadLessonCase):
     def test_narrated_lesson_with_every_say_loads(self):
@@ -2462,7 +2467,7 @@ class NarratedEditTest(EditCase):
         self.assertEqual(self.edit_length(narrated), self.edit_length(plain))
 
 
-class MainNarrationTest(MainCase):
+class MainNarrationTest(MainCase, EditCase):
     def test_lesson_and_kokoro_flags_need_a_value(self):
         for flag in ("--lesson", "--kokoro"):
             with self.subTest(flag=flag):
@@ -2471,6 +2476,58 @@ class MainNarrationTest(MainCase):
                 code, out = self.run_main(self.argv(flag))
                 self.assertEqual(code, 2)
                 self.assertIn("usage: lesson.py", out)
+
+    def test_malformed_command_lines_parse_to_none(self):
+        for argv in (["07", "--bogus"], ["07", "08"], ["7"], ["ab"], ["007"]):
+            with self.subTest(argv=argv):
+                self.assertIsNone(lesson._parse_args(argv))
+
+    def test_parsed_options_hold_the_flag_values_or_none(self):
+        video, options, dry_run = lesson._parse_args(
+            ["07", "--lesson", "l.json", "--kokoro", "k", "--dry-run"])
+        self.assertEqual((video, dry_run), ("07", True))
+        self.assertEqual((options["lesson"], options["kokoro"]), ("l.json", "k"))
+        video, options, dry_run = lesson._parse_args(["07"])
+        self.assertFalse(dry_run)
+        self.assertEqual(options, dict.fromkeys(("sections", "work", "out", "lesson", "kokoro")))
+
+    @unittest.skipUnless(HAS_FFMPEG, "needs ffmpeg and ffprobe")
+    def test_dry_run_prints_the_list_stretched_by_cached_voices(self):
+        make_capture(self.sections / "hover.mp4", seconds=2)
+        data = narrated_lesson()
+        self.write_lesson(data)
+        texts = dict(lesson.spoken_texts(data))
+        cached = {"title": 3, "segment_1": 2}  # seconds; the summary has no cached voice
+        for key, seconds in cached.items():
+            wav = pathlib.Path(lesson.narration_path(self.work, texts[key]))
+            wav.parent.mkdir(parents=True, exist_ok=True)
+            subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi",
+                            "-i", f"sine=frequency=440:sample_rate=24000:duration={seconds}",
+                            str(wav)], check=True)  # fmt: skip
+        voices = {key: int(float(subprocess.run(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of",
+             "default=noprint_wrappers=1:nokey=1",
+             str(lesson.narration_path(self.work, texts[key]))],
+            capture_output=True, text=True, check=True).stdout) * 1000)
+            for key in cached}  # fmt: skip
+        fake, calls = self.recorder()
+        with unittest.mock.patch.object(lesson, "synthesize") as synth:
+            code, out = self.run_main(
+                self.argv("--kokoro", str(pathlib.Path(self.dir.name) / "k"), "--dry-run"), fake)
+        self.assertEqual(code, 0, out)
+        synth.assert_not_called()
+        printed, _ = json.JSONDecoder().raw_decode(out[out.index("{"):])
+        timing, stretched = lesson.narrated_timing(series_fixture()["timing"], data, voices)
+        self.assertGreater(timing["title_ms"], series_fixture()["timing"]["title_ms"])
+        self.assertIn("hold_ms", stretched["segments"][0])
+        seg = stretched["segments"][0]
+        lengths = [c["out_ms"] - c.get("in_ms", 0) for c in printed["clips"]
+                   if "out_ms" in c]
+        played = seg["out_ms"] - seg["in_ms"] + seg["hold_ms"]
+        self.assertIn(played, lengths)
+        self.assertNotIn(seg["out_ms"] - seg["in_ms"], lengths)
+        self.assertEqual(self.edit_length(printed), lesson.expected_length_ms(
+            timing, stretched, [played]))
 
     def test_lesson_flag_loads_that_file(self):
         missing = pathlib.Path(self.dir.name) / "elsewhere" / "lesson.json"
