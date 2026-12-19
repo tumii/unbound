@@ -667,8 +667,8 @@ TEST(ParseSceneReplayArgs, StatsWithABankedScoreInRabbit) {
     EXPECT_EQ(args.options.stats.at(1), (SceneStatsArg{3, 1, 900, 0, 0, 120}));
 }
 
-TEST(ParseSceneReplayArgs, StatsWithTwoOrFiveFieldsIsInvalid) {
-    for (std::string_view const v : {"1=9:4", "1=9:4:2150:1:2"}) {
+TEST(ParseSceneReplayArgs, StatsWithTwoOrSevenFieldsIsInvalid) {
+    for (std::string_view const v : {"1=9:4", "1=9:4:2150:1:2:3:4"}) {
         EXPECT_EQ(errorOf(with(base(), {"--stats", v})), "invalid --stats '" + std::string(v) + "'")
             << v;
     }
