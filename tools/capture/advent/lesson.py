@@ -454,6 +454,7 @@ def _check_design(segment, where):
     _check_hold(segment, where)
 
 
+# ISSUE 26-12-20-03 Lesson callouts, spotlights and boxes vanish during a segment's hold
 def _check_callouts(segment, where):
     r"""\brief Checks a split's "callouts" list as load_lesson documents; raises LessonError on
     the first violation."""
