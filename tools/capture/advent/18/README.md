@@ -27,7 +27,7 @@ Every client uses the HUD set `voice` (written by `scenes.sh`). Helpers run at 1
 
 Script times of the marks (ms); the video times come from each scene's `capture.json`:
 
-| s12 | teams 15500, auto 19700, loadout 21980, refused 25660, spot 28940, drag 30640, views 32740, release 37580, ready 40160, menu 46720, respawn 74060, end 78060 |
+| s12 | teams 20500, auto 24700, loadout 26980, refused 30660, spot 33940, drag 35640, views 37740, release 41080, ready 43580, menu 50140, respawn 78060, end 82060 |
 |---|---|
 | s3 | teams 14000, roles 18880, loadout 25860, spot 27940, voice 31220, end 35660 |
 
@@ -42,12 +42,12 @@ Staging geometry (UI scale 1 at both window sizes, so script coordinates are log
 
 | seg | file | in_ms | out_ms | point |
 |---|---|---|---|---|
-| 1 | s12.mp4 | 15300 | 21980 | team |
-| 2 | s12.mp4 | 21780 | 25660 | loadout |
-| 3 | s12.mp4 | 25460 | 32740 | spawn |
-| 4 | s12.mp4 | 32540 | 40160 | spawn |
-| 5 | s12.mp4 | 39960 | 46720 | ready |
-| 6 | s12.mp4 | 46520 | 78060 | loadout menu |
+| 1 | s12.mp4 | 20300 | 26980 | team |
+| 2 | s12.mp4 | 26780 | 30660 | loadout |
+| 3 | s12.mp4 | 30460 | 37740 | spawn |
+| 4 | s12.mp4 | 37540 | 43580 | spawn |
+| 5 | s12.mp4 | 43380 | 50140 | ready |
+| 6 | s12.mp4 | 49940 | 82060 | loadout menu |
 | 7 | s3.mp4 | 13800 | 35660 | roles |
 
 These are script times; replace them with the captures' mark `video_ms` after a run.
@@ -60,9 +60,10 @@ Not yet run: the `capture.json` summaries of s12 and s3, the measured length of 
 
 - s12 `warmup_s` is 30, not 5. Warmup goes live on its clock while no counting human is on a team, and once a ready countdown starts it runs to live whoever counts. With 5 s the match would go live before Ann joins; 30 s outlasts her join and still lets the POV's V W start the countdown.
 - Ann types `/ready` after the POV's `refused` mark, not before `auto`. Before the POV is on CORE, Ann alone is CORE's majority, so her ready would start the countdown and go live in the middle of the funnel beats.
-- `release` presses K (the respawn key, which releases a held body), not a mouse click.
+- `release` has no input: a first spawn releases by itself when its countdown ends (K there would be a suicide). The `release` mark follows the views.
+- `respawn` presses K after closing the editor: on the map screen K spawns at the remembered spot, so the body comes back in "Test" with a fresh countdown.
 - Every client uses the HUD set `voice` (ego with chat and the voice menu kept), not `ego`. The chat element also draws the chat field, so under `ego` the typed `/bot spawn 2 5` and `/ready` were never sent: DEEP got no bots and AUTO put the POV on DEEP.
 - Every client sets `third_3_enabled = false`, so C cycles first person, behind, left shoulder, first person.
 - Lines wider than 328 px without a comma are split at a word: "auto joins / the smaller team", "pick with a hotkey / in game", "released after / the countdown", "type {!\/}ready / or press V-W", "score depends / on your role", "teammates keep / a distance", "stat differences / highlighted".
-- Segment 6 (menu to end, about 31 s) has no `x2` speed mark: a lesson speed mark is a label only and does not speed up the clip.
+- Segment 6 (menu to end, about 32 s) has no `x2` speed mark: a lesson speed mark is a label only and does not speed up the clip.
 - Every client's config dir has an `active.cfg` naming the `player` set; without one the client opens the first-start setup instead of playing.

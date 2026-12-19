@@ -43,8 +43,8 @@
   "segments": [
     {
       "split": "s12.mp4",
-      "in_ms": 15300,
-      "out_ms": 21980,
+      "in_ms": 20300,
+      "out_ms": 26980,
       "point": 1,
       "body": [
         "auto joins",
@@ -57,8 +57,8 @@
     },
     {
       "split": "s12.mp4",
-      "in_ms": 21780,
-      "out_ms": 25660,
+      "in_ms": 26780,
+      "out_ms": 30660,
       "point": 2,
       "body": [
         "define in the menu",
@@ -68,8 +68,8 @@
     },
     {
       "split": "s12.mp4",
-      "in_ms": 25460,
-      "out_ms": 32740,
+      "in_ms": 30460,
+      "out_ms": 37740,
       "point": 3,
       "body": [
         "click a spot,",
@@ -84,8 +84,8 @@
     },
     {
       "split": "s12.mp4",
-      "in_ms": 32540,
-      "out_ms": 40160,
+      "in_ms": 37540,
+      "out_ms": 43580,
       "point": 3,
       "body": [
         "click a spot,",
@@ -100,8 +100,8 @@
     },
     {
       "split": "s12.mp4",
-      "in_ms": 39960,
-      "out_ms": 46720,
+      "in_ms": 43380,
+      "out_ms": 50140,
       "point": 4,
       "body": [
         "type {!\\/}ready",
@@ -111,8 +111,8 @@
     },
     {
       "split": "s12.mp4",
-      "in_ms": 46520,
-      "out_ms": 78060,
+      "in_ms": 49940,
+      "out_ms": 82060,
       "point": 5,
       "body": [
         "9 slots, 3 suits"

@@ -11,7 +11,7 @@ wait 300
 type /bot spawn 2 5
 wait 200
 key Return
-wait 9000
+wait 14000
 mark teams
 move 1382 42 900
 wait 1300
@@ -44,13 +44,12 @@ up
 wait 1200
 mark views
 key C
-wait 1500
+wait 700
 key C
-wait 2500
+wait 1800
 key C
 wait 600
 mark release
-key K
 wait 2500
 mark ready
 key V
@@ -134,6 +133,8 @@ move 350 440 500
 click
 wait 600
 key Escape
+wait 500
+key K
 mark respawn
 wait 4000
 mark end
