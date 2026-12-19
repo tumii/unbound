@@ -2271,37 +2271,37 @@ class SpokenTextsTest(LoadLessonCase):
         data["segments"] = [self.seg(1, ["x"]), self.seg(1, ["x", "y"]),
                             self.seg(1, ["x", "y", "z"])]
         texts = self.texts(data)
-        self.assertEqual([texts[f"segment_{k}"] for k in (1, 2, 3)], ["kw. x.", "y.", "z."])
+        self.assertEqual([texts[f"segment_{k}"] for k in (1, 2, 3)], ["x.", "y.", "z."])
 
-    def test_a_segment_of_another_point_reads_its_keyword(self):
+    def test_a_segment_of_another_point_reads_no_keyword(self):
         data = narrated_lesson()
         data["points"] = ["kw", "other"]
         data["segments"] = [self.seg(1, ["x"]), self.seg(2, ["x"]), self.seg(1, ["x", "y"])]
         texts = self.texts(data)
-        self.assertEqual(texts["segment_2"], "other. x.")
-        self.assertEqual(texts["segment_3"], "kw. x. y.")
+        self.assertEqual(texts["segment_2"], "x.")
+        self.assertEqual(texts["segment_3"], "x. y.")
 
     def test_a_repeated_text_body_is_skipped(self):
         data = narrated_lesson()
         data["segments"] = [self.seg(1, "same"), self.seg(1, "same"), self.seg(1, "new")]
         texts = self.texts(data)
-        self.assertEqual(texts["segment_1"], "ground effect. same.")
+        self.assertEqual(texts["segment_1"], "same.")
         self.assertEqual(texts["segment_2"], "")
         self.assertEqual(texts["segment_3"], "new.")
 
-    def test_a_changed_note_is_read_and_an_unchanged_one_is_not(self):
+    def test_a_note_is_never_read(self):
         data = narrated_lesson()
         data["segments"] = [self.seg(1, "b", note="n1"), self.seg(1, "b", note="n1"),
                             self.seg(1, "b", note="n2")]
         texts = self.texts(data)
-        self.assertEqual(texts["segment_1"], "ground effect. b. n1.")
+        self.assertEqual(texts["segment_1"], "b.")
         self.assertEqual(texts["segment_2"], "")
-        self.assertEqual(texts["segment_3"], "n2.")
+        self.assertEqual(texts["segment_3"], "")
 
     def test_blank_lines_are_skipped(self):
         data = narrated_lesson()
         data["segments"] = [self.seg(1, ["x", "", "y"])]
-        self.assertEqual(self.texts(data)["segment_1"], "ground effect. x. y.")
+        self.assertEqual(self.texts(data)["segment_1"], "x. y.")
 
     def test_say_replaces_the_segment_text_and_empty_say_is_silent(self):
         data = narrated_lesson()
