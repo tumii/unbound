@@ -114,9 +114,12 @@ The left upper arm crosses the breasts (above). Developer's decisions (26-12-19)
     - `k_steady_pitch_intervals` re-searched, closing issues 26-12-17-10 and 26-11-28-02.
     - Probe `female-arm-4` ran the real search: every window keeps [−30, 30], and A4 has 0 violations on all suits.
 
-### FB-9 Front-end picks (follow-up, not planned)
+### FB-9 Front-end picks: planned, two plans, independent (disjoint files, may run in parallel)
 
-The first-start wizard (`serve/first_start`) and the tutorial name dialog (`app/tutorial_front.cpp`) set name and colours today; a gender pick there is a small follow-up. The tutorial's scripted agents (`tutorial/director.cpp` `rosterIdentities`) stay male.
+- FB-9a `PLAN-gender-pick-wizard.md` (merged): a gender `<select>` on the first-start wizard's player step, an optional `gender=` line in POST /setup/player, a `gender` parameter on `createPlayerSet`. Module `serve` only. New playtest step P-CFG-62 supersedes P-CFG-09.
+- FB-9b `PLAN-gender-pick-tutorial.md` (ready, Pair low): a Male/Female radio pair in the tutorial WELCOME dialog, passed through `NameDialogResult` into the installed set (`withNameDialogAnswers`). Modules `tutorial` and `app`. New playtest step P-CFG-63.
+
+The tutorial's scripted agents (`tutorial/director.cpp` `rosterIdentities`) stay male.
 
 ## Open decisions for the developer
 
