@@ -94,6 +94,7 @@ Code facts the plans rest on (read at `50a713fc4`):
 | DR-2 | local play's death respawn, the refusal count in the session view (local, host, client, kill-cam spool) | normal | DR-1 | merged |
 | DR-3 | the shell on the always-a-body flow, refusal to the spawn screen, the fallback removed | high | DR-2 | merged |
 | DR-4 | `PLAN-death-cam.md`: the death cam timeline, kill-cam overlay, K cut | normal | DR-3 | merged |
+| DR-4b | `PLAN-death-cam-descent-orientation.md`: the descent's look at the held body's view target | normal (tie-breaker used) | DR-4 | merged |
 | DR-5 | `PLAN-death-respawn-cleanup.md` | low | DR-4 | planned (branch end) |
 
 DR-1 and DR-2 touch disjoint files but DR-2 reads DR-1's GameHost API: run them in order. DR-3 and DR-4 both change `shell/death.*`: in order.
@@ -102,8 +103,8 @@ Between DR-1 and DR-3 the branch is in a mixed state on purpose (the old shell s
 ## Branch state (orchestrator)
 
 - Forked from `main` at `50a713fc4`; `main` last merged in: never.
-- Branch head after the last merge: DR-4's merge, unit gate green at 1098 tests.
-- Open issue files the branch filed: 26-12-20-10 (cleared-start cost unmeasured; measure before the branch end), 26-12-20-11 (cleared start facing a wall), 26-12-20-12 (Decide: rise framing), 26-12-20-13 (descent orientation, decided: slerp toward the held body's view target; goes into DR-5).
+- Branch head after the last merge: DR-4b's merge, unit gate green at 1098 tests.
+- Open issue files the branch filed: 26-12-20-10 (cleared-start cost unmeasured; measure before the branch end), 26-12-20-11 (cleared start facing a wall), 26-12-20-12 (Decide: rise framing).
 
 ## In flight (orchestrator)
 
@@ -111,7 +112,7 @@ None.
 
 ## Resume here (orchestrator)
 
-Ask the planner for DR-5 (`PLAN-death-respawn-cleanup.md`, from the leftovers below), then the branch-end steps. Before the branch end: time `deathCamClearStart` (ISSUE 26-12-20-10) and settle the two open decisions below (slice-wars round end, shootout waiter refusal).
+The developer accepted DR-4b's descent as built (judged from playtests). Ask the planner for DR-5 (`PLAN-death-respawn-cleanup.md`, from the leftovers below), then the branch-end steps. Before the branch end: time `deathCamClearStart` (ISSUE 26-12-20-10) and settle the two open decisions below (slice-wars round end, shootout waiter refusal).
 
 ## Leftovers for the cleanup plan (orchestrator)
 
@@ -126,13 +127,17 @@ Ask the planner for DR-5 (`PLAN-death-respawn-cleanup.md`, from the leftovers be
 - DR-4 departs from its plan on purpose (plan deleted): the descent is a quadratic arc lifted above the straight line from low starts, and the start moves past solid geometry on its line to the top view (`app::deathCamClearStart`, new edge `shell -> render:camera_arm`); both art-critic blockers.
 - DR-4 nits: `DescendDeathCamPoseTest` calls into `ui::detail`; `/*repeat=*/true` argument comments in `routing_test.cc`; `DeathState::death_cam_posed` is shell frame state on the death module's struct (routing reads last frame's value); `deathCamClearStart`'s `\pre` names `buildRegionIndex` where `cameraPointClear` needs `validateLayerOrder`; the shell test for the rise passing the cleared start checks height, not equality; the remaining hold's one-tick offset, floor and nullopt untested; the kill-cam skip delay counts from the death (up to 300 ms earlier than before).
 
+- DR-4b departs from the developer's "one rotation" wording, accepted by the developer: yaw and pitch blend separately (one rotation spins the picture through the pole), the view target is pushed at least 10 m ahead of the camera along the own heading, and the first turn's direction is fixed once. Known limitations, judged in playtests, no blocker: a death ahead of the spawn glides in backwards looking down at ground ahead (reads as a lost camera); a spawn facing its own map edge passes a frame about two-thirds sky at s ≈ 0.84; deaths 2 m apart on either side of the own line half-turn opposite ways; the turn reaches about 5–6° per frame.
+- DR-4b nits: `BeforeTheTurnEndsThePitchFollowsTheDocumentedBlend` checks the pitch only, no yaw value inside the blends (a long-arc σ would pass); `k_death_cam_view_target_mm`'s `\brief` omits its role as the minimum lead ahead of the camera; the plan's per-frame figures come from an uncommitted model.
+- Pre-existing, seen by the DR-4b critic: the first-person viewmodel pops in at the death cam's hand-off (about 170 px in 10 ms); terrain shade and grid change with camera height, so the descent flickers in tone.
+
 ## Held playtest steps (orchestrator)
 
 ### Funnel
 
 - P-FUNNEL-40 Death loop over a real link: `./play --host` (ctf, `dangerous_crossing_ta`, `bots = 4`) and a second machine `./play --connect <host IP>`; on the client, die twenty times by every cause (shot by a bot, K, crater from the highest point), half of them clicking repeatedly and pressing K during the zoom-out and kill-cam. Correct: every time the client ends up in play on a held body at its last pick (SPAWN NOW countdown, then release on K or click), or with M on the spawn screen; the camera is never under the map or inside a structure; no spawn screen opens by itself. Wrong: any death that leaves the client in play without a body, a K/M prompt with an empty timer, or a camera at the map's origin.
 
-- P-FUNNEL-41 Death cam timing (local play `./play`, ffa, `bots = 2`, `respawn_delay_s = 8`, first person): press K. Correct: the camera lifts from behind the body to the top view in about 2 s, stays still, at "spawning in 3.0 s" glides down into first person on the held body in about 2 s, arriving at "spawning in 1.0 s" with no jump or turn at the arrival; sounds follow the camera. Wrong: any cut, a turn by more than half a circle, arriving early or late by more than a quarter second. Repeat with `respawn_delay_s = 4` (the lift turns into the glide down halfway, no pause), `3` (a short hop through the sky from the death site to the body, coming down from above), `1` (first person at once). Then `view_mode = third`: the glide ends exactly in the third-person view behind the body.
+- P-FUNNEL-41 Death cam timing (local play `./play`, ffa, `bots = 2`, `respawn_delay_s = 8`, first person): press K. Correct: the camera lifts from behind the body to the top view in about 2 s, stays still, at "spawning in 3.0 s" glides down into first person on the held body in about 2 s, arriving at "spawning in 1.0 s" with no jump or turn at the arrival; sounds follow the camera. Wrong: any cut, a turn by more than half a circle, arriving early or late by more than a quarter second. Repeat with `respawn_delay_s = 4` (the lift turns into the glide down halfway, no pause), `3` (a short hop through the sky from the death site to the body, coming down from above), `1` (first person at once). Then `view_mode = third`: the glide ends exactly in the third-person view behind the body. Die once well ahead of your spawn along the way it faces, and once behind it: the glide down turns one way only, never flips or spins, and ends on your own view; note whether the backwards glide over ground ahead reads acceptably.
 - P-FUNNEL-42 Kill-cam overlay (same, `respawn_delay_s = 8`, kill cam on): get shot by a bot; click once the kill-cam may be skipped. Correct: the camera is where it would be without the kill-cam: at the top view if the death was more than 2 s ago, part-way up otherwise; the countdown is unaffected. With the kill cam off the lift starts at the death for a shot death too. Wrong: the lift starts over after the kill-cam, or the camera snaps to first person.
 - P-FUNNEL-43 K, click and M during the hold (same, `respawn_delay_s = 8`): a click while the camera is up keeps it moving and the body starts moving at "ready" without another input; K cuts to first person at once and the body starts at "ready"; M opens the spawn screen, a new pick returns to play at the top view with the countdown restarted, and the glide down comes 3 s before its end. In the last second (first person on the held body) the player HUD shows, not the spectator HUD.
 
