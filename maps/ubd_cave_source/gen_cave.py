@@ -19,7 +19,7 @@ circles through the roof slab 3-4; the cliffs are solid polygons filling the cav
 
 Contract (what the map test may pin):
 - 5 layers at 1 m baked cells (`cell_mm` / `refine`), a 2 `half_extent_m` square, `spawn_layer` 2,
-  `overview_layer` 4, no modes.
+  `overview_layer` 4, mode one_flag.
 - The map is mirror-symmetric about both axes.
 - Plaza: between the crater and `inner_lip_m` the floor is `plaza_m`; the bowl inside
   `crater_radius_m` lies below it, `bowl_depth_m` deep at the origin.
@@ -54,6 +54,8 @@ Contract (what the map test may pin):
   walls; its ride surface is the pipe's circle and it ends at `inner_lip_m` and `outer_lip_m`, flush
   with the plaza and the outer floor.
 - The walls, tunnels and highway keep both mirror symmetries.
+- Orb: a sphere of `orb_radius_m` centred on both mirror axes at `orb_centre_m` height, floating
+  in the middle of the crater, with the team-0 flag stand on its apex.
 
 Run from anywhere:  python3 maps/ubd_cave_source/gen_cave.py [--check]
 """
@@ -119,6 +121,8 @@ class Layout:
     outer_tunnel_at_m: float = 145.0
     outer_lining_thickness_m: float = 0.7
     lining_proud_m: float = 0.05
+    orb_radius_m: float = 3.0
+    orb_centre_m: float = 26.0
     # ISSUE 26-11-30-15 ubd_cave: map-select overview is a flat dark square
     sun_azimuth_deg: float = 51
     sun_elevation_deg: float = 50
@@ -431,7 +435,11 @@ def build(lay):
         "overview_layer": 4,
         "regions": regions(lay),
         "spawn_zones": spawn_zones(lay),
-        "structures": walls_and_highway(lay),
+        "structures": walls_and_highway(lay) + [
+            {"kind": "sphere", "center_mm": [0, 0, mm(lay.orb_centre_m)], "radius_mm": mm(lay.orb_radius_m)}],
+        "objectives": [{"kind": "flag_stand", "team": 0,
+                        "position_mm": [0, 0, mm(lay.orb_centre_m + lay.orb_radius_m)]}],
+        "modes": ["one_flag"],
     }
     outputs["ubd_cave.json"] = (json.dumps(manifest, indent=2) + "\n").encode()
     return outputs, failure
