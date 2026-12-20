@@ -959,13 +959,16 @@ TEST(UbdCaveMap, TheOrbIsWhiteWithABlackOutline) {
 TEST(UbdCaveMap, TheOrbIsWiderThanAHeavyStandingOnItsApex) {
     std::optional<double> const stand_z = standZ();
     ASSERT_TRUE(stand_z.has_value());
+    EXPECT_NEAR(*stand_z, 29000.0, 1.0);  // the apex stays at 29 m
     std::vector<StructurePrimitive const*> const hits =
         structuresContaining(0.0, 0.0, *stand_z - 1000.0);
     ASSERT_EQ(hits.size(), 1u);
     double const z = *stand_z - 5000.0;
-    for (auto const [x, y] : {std::pair{4000.0, 0.0}, std::pair{-4000.0, 0.0},
-                              std::pair{0.0, 4000.0}, std::pair{0.0, -4000.0}}) {
-        EXPECT_TRUE(structureContainsPoint(*hits[0], Vec3<double>{x, y, z})) << x << ", " << y;
+    // Every 5 degrees round the vertical axis, 4 m out.
+    for (int deg = 0; deg < 360; deg += 5) {
+        double const x = 4000.0 * std::cos(rad(deg));
+        double const y = 4000.0 * std::sin(rad(deg));
+        EXPECT_TRUE(structureContainsPoint(*hits[0], Vec3<double>{x, y, z})) << deg << " deg";
     }
 }
 
