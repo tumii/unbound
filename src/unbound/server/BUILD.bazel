@@ -339,6 +339,18 @@ cc_test(
 )
 
 cc_library(
+    name = "round_end_respawn",
+    srcs = ["round_end_respawn.cpp"],
+    hdrs = ["round_end_respawn.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":game_server",
+        "//src/unbound/physics:types",
+        "//unbound/game:match_event",
+    ],
+)
+
+cc_library(
     name = "game_host",
     srcs = ["game_host.cpp"],
     hdrs = ["game_host.hpp"],
