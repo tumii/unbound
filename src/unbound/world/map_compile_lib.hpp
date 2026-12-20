@@ -779,8 +779,10 @@ inline constexpr double k_span_cut_slack_mm = 2.0;
 /// needs one block placement per block`.
 /// After the layer-count check, with n = the layer count: map.spawn_layer =
 /// spec.spawn_layer.value_or(n - 1) and map.overview_layer =
-/// spec.overview_layer.value_or(map.spawn_layer), so a baked map always has both; a missing
-/// spawn_layer means the upmost ground layer and a missing overview_layer the spawn layer. Each
+/// spec.overview_layer, else foldedGroundLayer(map, map.spawn_layer) on the baked layers, so a
+/// baked map always has both; a missing spawn_layer means the upmost ground layer and a missing
+/// overview_layer the spawn layer, or the first open ground layer above it when the spawn layer
+/// is closed (isClosedGroundLayer). Each
 /// resolved value g, missing key or not, is validated:
 /// - g odd or g >= n: `bake: spawn_layer <g> is not a ground layer (an even index below <n>)`,
 ///   and the same text with overview_layer;
@@ -788,7 +790,8 @@ inline constexpr double k_span_cut_slack_mm = 2.0;
 /// pair`;
 /// - overview layer g with g + 1 < n and layers[g + 1] pair_bounded: `bake: overview_layer <g>
 ///   lies under a bounded pair` when the manifest names it, `bake: overview_layer <g> (the spawn
-///   layer) lies under a bounded pair; name an overview_layer` when it is the spawn fallback.
+///   layer) lies under a bounded pair; name an overview_layer` when it is the folded spawn
+///   fallback (checked once the layers are built, after every other check named here).
 /// The spawn layer is checked before the overview layer. Mirror, flip and rotate leave both
 /// indices as they are.
 /// \pre `1 <= spec.refine <= k_max_refine` (parseManifest guarantees it).

@@ -238,10 +238,7 @@ TEST(OverviewSurfaceHeight, OnShippedMapsMatchesTheTopSurfaceOrTheCutFloorAtEver
         GameMap const map = loadMap("maps/" + name + ".map.ubd");
         ASSERT_TRUE(map.overview_layer.has_value()) << name;
         bool const upmost = *map.overview_layer == upmostGroundLayer(map);
-        if (!upmost && *map.overview_layer != 0) {
-            ADD_FAILURE() << name << " has a lower overview layer; no relation pinned for it";
-            continue;
-        }
+        std::uint32_t const g = *map.overview_layer;
         double const w_mm = map.width_m * 1000.0;
         double const d_mm = map.depth_m * 1000.0;
         for (int r = 0; r < k_cells; ++r) {
@@ -257,7 +254,7 @@ TEST(OverviewSurfaceHeight, OnShippedMapsMatchesTheTopSurfaceOrTheCutFloorAtEver
                         << name << " at " << x << "," << y;
                 } else {
                     MilliMeterF64 const ceiling =
-                        layerSurfaceAt(map, 1, milliMetersF64(x), milliMetersF64(y)).height_mm;
+                        layerSurfaceAt(map, g + 1, milliMetersF64(x), milliMetersF64(y)).height_mm;
                     EXPECT_GE(overview(map, x, y), ground(map, x, y) - milliMetersF64(0.001))
                         << name << " at " << x << "," << y;
                     EXPECT_LE(overview(map, x, y), ceiling + milliMetersF64(0.001))

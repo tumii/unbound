@@ -393,6 +393,7 @@ cc_library(
     hdrs = ["overview_surface.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":layer_pair",
         ":map_data",
         ":top_surface",
         ":volume_sample",
@@ -1039,6 +1040,7 @@ cc_library(
         ":map_feature",
         ":map_flag_modes",
         ":terrain_refine",
+        ":overview_surface",
         ":top_surface",
         "//third_party/json",
         "//third_party/stb:stb_image",
