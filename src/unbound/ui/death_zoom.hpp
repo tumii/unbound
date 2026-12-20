@@ -163,7 +163,7 @@ inline constexpr double k_death_cam_ego_blend_to = 0.95;
 ///   `elapsed_ns <= 0` gives `start` exactly, `elapsed_ns >= k_death_cam_rise_ns` gives `top`
 ///   exactly (every field, bit for bit). The distance to `top.position_mm` never increases with
 ///   `elapsed_ns`. Pure.
-/// \todo ISSUE 26-12-20-12 Decide: should the death cam's rise keep the death site in frame?
+/// \todo ISSUE 26-12-20-12 Death cam rise keeps the death site in frame for its first second
 [[nodiscard]] inline CameraPose deathCamRisePose(CameraPose const& start, CameraPose const& top,
                                                  std::int64_t elapsed_ns) {
     if (elapsed_ns <= 0) return start;
