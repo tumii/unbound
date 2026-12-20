@@ -1,0 +1,130 @@
+# PLAN-RUNWAY-death-respawn: a body at every death and the death cam timeline, the series
+
+Status: runway (not implementable; no coder reads this as a task)
+Branch: `feature/death-respawn`, worktree `.claude/worktrees/death-respawn`
+Concept rows: guidance/unbound - gameplay.csv row "respawn (k-out),there is a bind for suiciding and respawning; in a game where teamplay and positioning means more than k/d-ratio this is paramount" (K stays suicide and release); no deviation file touches it. The camera timeline has no concept row: the developer's request below is the source.
+Source: the developer's request of 2026-12-20, quoted:
+
+> Scrutinize the spawn funnel fix that landed earlier this week. I feel it is only a bandaid (you go to M screen automatically if client does not get a body).
+> The real fix is probably that at a player death, instantly a new body shall be provided in spawn lock; the zoom out shall be timed as follows: for 2s zoom out to orbit, stay until 3s before respawn timer ends, slerp to ego view for 2s, in user camera mode (usually 1st), stay for the final second. I.e., you only stay static in overview for respawn times >5s; for shorter periods, always the latest part wins (so 1s and below you instantly are in ego in hold; for 3s and below you instantly slerped to ego, for 4 you would move up, but halfway up would be slerped to the body.
+> Kill cam is an additional overlay that does not influence these timings, you join the camera once you closed/aborted the killcam and are at the same position you were if you had killcams disabled.
+
+Owner: planner + developer for the goal, decisions, facts and pieces; the orchestrator keeps the state sections current (marked "orchestrator").
+
+The branch, its worktree and this file are the whole state of the series (docs/ORCHESTRATION.md, "Feature branches").
+A planner or orchestrator that picks the series up starts cold from the usual cold start plus this file, read on the branch; nothing that matters may live only in a session or in `.handover/`.
+
+Bootstrap: the branch and its worktree were made from `main` at `50a713fc4`; this runway, its plans and `.smoke-deferred` were written into the worktree uncommitted. The orchestrator's first act on the branch is to commit them together.
+
+## Goal of the series
+
+After a death a human player always has a body: the server gives it, in the death's own tick, a body held until release at the player's last spawn pick and loadout.
+The client never asks for a re-spawn after a death any more, so the class of defect behind the playtest report (a published re-spawn that never became a body, the camera stuck at the world origin under the map, only M helping) has no path left to happen; where the server cannot give a body it says so, and the shell opens the spawn screen at once.
+The 2 s arrival fallback that landed on 2026-12-16 (`k_respawn_arrival_timeout_ns`) goes.
+On top of the guaranteed body the death view becomes one camera timeline, timed against the respawn hold, with the kill-cam as an overlay that never shifts it.
+
+Must not change: the simulation kernel and its hash, the snapshot format, bots (they still do not respawn), the shootout fighter flow, the tutorial's own respawn, the 2D backend's death view, the K suicide while alive.
+The wire gains one message type (`k_respawn_refused`); the game version is cut at the merge into `main`.
+
+## Why the bandaid is a bandaid (findings, 2026-12-20)
+
+- The 2026-12-16 plan (`PLAN-respawn-arrival-fallback`, deleted at `67074417e`) recorded "Not established: why the body did not arrive in the playtest". Its probe `probes/funnel-camera-fov-1/` showed only the symptom: a held re-spawn published at the death edge that never turns into a body leaves `awaiting_respawn`/`automatic_respawn_in_flight` set forever.
+- Today the after-death body is client-initiated: `shell/death.cpp` `updateDeath` publishes the held re-spawn on the death edge only with `had_real_spawn` and a remembered spot, `GameHost::applySpawnRequest` (`server/game_host.cpp`) applies it subject to the spawn-request spacing, a held team request, `spawnRefusalFor` and `resetAgent`'s silent gates, and a refusal reaches the client only as a chat line plus a Welcome that looks like success (ISSUE 26-08-04-11 (b)). Every one of these is a place where the body can silently not come; the shell then has no way to tell "late" from "never".
+- A server-made body in the death tick removes the request, its refusal paths on the client side and every shell flag that waits for it. The one remaining "no body" outcome is a server decision, and the server now states it (`k_respawn_refused`).
+- The same flow already exists for one case: the go-live respawn (`GameHost::respawnForLive`) gives every agent a body from its last spawn request and sends the joiner one plain Welcome. The death respawn follows it.
+
+## Decisions that bind
+
+All taken with the developer on 2026-12-20.
+
+- D1 Series shape: a runway on `feature/death-respawn`, merged into `main` once at its end.
+- D2 Always a body: on every death of a human (local play's ego, a listen host's ego, a joiner's agent) outside the tutorial and outside `k_shootout`, the server gives the agent a body held until release (`AgentSpawn::hold_until_release`) in the death's own tick, at its last spawn request's spot and loadout, with the session's spawn hold (`respawn_delay_s`). The client never publishes a re-spawn because of a death.
+- D3 Refusal is explicit: when the server gives no such body (no spawn request on record, out of lives, suit full, a round gate), a joiner gets `k_respawn_refused` and the ego's session view counts it; so does a refused non-reserve spawn request from the spawn screen. The shell opens the spawn screen at once on a refusal (after a kill-cam on screen ends).
+- D4 The 2 s arrival fallback is removed (developer: "Remove it"). M stays the manual way out.
+- D5 Death cam timeline (developer's words above): rise from the death to the top view in 2 s; hold the top view until 3 s before the hold ends; descend to the ego view in 2 s; the ego view, still held, for the final second. Phases are anchored to the end of the hold and the later phase wins, so the static top view only shows for holds over 5 s. The formal rule is in `PLAN-death-cam.md`.
+- D6 The kill-cam is an overlay: the timeline runs beneath it from the death; when the kill-cam ends, is skipped or aborted, the camera is where it would be with kill-cams off.
+- D7 The death cam runs for every death cause (killed, suicide, crater) and whether the `kill_cam` setting is on or off (today the zoom-out follows only suicide and crater, and only with `kill_cam` on).
+- D8 A re-pick during the hold (M then a spot, or a loadout pick) resets the hold, as today. Coming back from the spawn screen to play with the body still held counts as a finished rise: the camera is at the top view and stays there until 3 s before the hold ends (developer: "if you re-picked, you were on the M screen, that is to be equivalent to the full zoom out").
+- D9 K during the death cam or a kill-cam cuts to the ego view of the held body at once and latches the release; a click (any other input that requests the release in play) latches the release only, and the camera stays on the timeline. M opens the spawn screen.
+- D10 Bots are unchanged: they do not respawn.
+
+Engineering choices of the planner (the developer may overrule; each is restated in its plan):
+
+- E1 Holds between 1 s and 3 s: the descent starts at the death and is squeezed into the time left before the final second (never starts part-way, which would jump). 2 s hold: a 1 s descent, then 1 s ego.
+- E2 Side view (`ViewMode::k_side`): there is no ego pose to descend to through `app::followCameraPose`; the death cam ends where the descent would start (a cut to the chase camera).
+- E3 The 2D backend keeps today's death view (no timeline), as the zoom-out needs `supports_mouselook` today.
+- E4 The rise starts where today's zoom-out starts (`ui::deathZoomStartPose`, 6 m behind and 4 m above the last live feet position).
+- E5 A refusal that arrives while the predicted body still lives waits until there is no live body (the reliable message can overtake the snapshot that shows the death).
+
+## Measured facts
+
+Dependents (`bazel query 'rdeps(//..., T)' | wc -l` at `50a713fc4`):
+
+| Target | Dependents |
+|---|---|
+| `//src/unbound/net:messages` | 253 |
+| `//src/unbound/shell:session_datums` | 133 |
+| `//src/unbound/server:game_host` | 88 |
+| `//src/unbound/session:session_view` | 65 |
+| `//src/unbound/ui:death_zoom` | 22 |
+| `//src/unbound/shell:death` | 20 |
+| `//src/unbound/shell:frame_assembly` | 16 |
+| `//src/unbound/session:local_respawn` | 14 |
+
+Code facts the plans rest on (read at `50a713fc4`):
+
+- `stepWorld` prunes a dead body; `WorldStepEvents::deaths` (`unbound/state/events.hpp` `DeathEvent`) names each victim of the tick; `GameServer::events()` returns the last tick's.
+- A body with `hold_until_release` set never counts its hold below one tick (`physics/physics_world.hpp`); `LocalPlayerView::spawn_release_ready` is `hold_until_release && 0 < hold <= k_physics_tick_ns` (`session/session_view.cpp`).
+- A held body takes no damage (`applyDamage` no-ops while `spawn_hold_remaining_ns > 0`), so a player cannot die again before release.
+- A joined client keeps its agent id across deaths (only a map change resets `JoinerLink::local_id`); `GameClient::applySnapshot` adopts the local agent from every snapshot, so a lost Welcome does not lose the body.
+- Default `respawn_delay_s` is 3.0 (`config/game_config.hpp`): with the default, the death cam is a 2 s descent from the death pose and 1 s in the ego view; the top view only shows with a configured delay over 5 s.
+
+## Branch rules
+
+- Merges from `main`: allowed whenever the orchestrator likes.
+- Kernel hash and snapshot format: must stay as on `main`. One new message type (`k_respawn_refused = 47`); the game version is cut at the merge into `main`.
+- Playtest step IDs taken on the branch: `P-FUNNEL-40` to `P-FUNNEL-49`. Issue files: the usual date IDs.
+- Smoke: deferred (`.smoke-deferred` on the branch) until "Branch end".
+
+## Pieces
+
+| Id | Plan | Pair | Depends on | State |
+|---|---|---|---|---|
+| DR-1 | `PLAN-death-respawn-server.md`: the host's death respawn, `k_respawn_refused`, refusals of spawn requests | normal | none | ready |
+| DR-2 | `PLAN-death-respawn-session.md`: local play's death respawn, the refusal count in the session view (local, host, client, kill-cam spool) | normal | DR-1 | ready |
+| DR-3 | `PLAN-death-respawn-shell.md`: the shell on the always-a-body flow, refusal to the spawn screen, the fallback removed | high | DR-2 | ready |
+| DR-4 | `PLAN-death-cam.md`: the death cam timeline, kill-cam overlay, K cut | normal | DR-3 | ready |
+| DR-5 | `PLAN-death-respawn-cleanup.md` | low | DR-4 | planned (branch end) |
+
+DR-1 and DR-2 touch disjoint files but DR-2 reads DR-1's GameHost API: run them in order. DR-3 and DR-4 both change `shell/death.*`: in order.
+Between DR-1 and DR-3 the branch is in a mixed state on purpose (the old shell still publishes a re-spawn on a bodiless death edge, which the host answers as a re-placement of the held body); nothing ships from the branch before DR-4.
+
+## Branch state (orchestrator)
+
+- Forked from `main` at `50a713fc4`; `main` last merged in: never.
+- Branch head after the last merge: none yet.
+- Open issue files the branch filed: none.
+
+## In flight (orchestrator)
+
+None.
+
+## Resume here (orchestrator)
+
+Commit the runway, the four plans and `.smoke-deferred` on `feature/death-respawn` (one docs commit), then run DR-1.
+
+## Leftovers for the cleanup plan (orchestrator)
+
+None yet.
+
+## Held playtest steps (orchestrator)
+
+None yet. DR-3 and DR-4 carry steps `P-FUNNEL-40` onward; they supersede on `main`: P-AUD-15 (the 4 s zoom listener), and the zoom-out parts of P-REP-09; the orchestrator checks the rest of `PLAYTEST.md`'s "zoom-out" steps (P-REN-147 and the cutaway steps) at the branch end: they keep their purpose (a high camera after a death) but need "with the kill cam on" and "4 s" wording dropped and `respawn_delay_s = 8` set so the top view shows.
+
+## Branch end
+
+The steps of docs/ORCHESTRATION.md "Feature branches". The orchestrator merges into `main` only on the developer's word. No tag, no recordings to re-capture (old client recordings play: replay ignores the new message type, DR-2 asserts it).
+
+## Open decisions for the developer
+
+None.
