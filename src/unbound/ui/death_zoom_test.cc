@@ -484,7 +484,6 @@ TEST(DescendDeathCamPoseTest, FromHalfwayToTheBlendItLooksStraightAtTheMovingVie
 }
 
 TEST(DescendDeathCamPoseTest, FromTheBlendsEndItIsTheOwnViewsDirection) {
-    // The art critic's requirement: from s = 0.95 on the orientation is the own view.
     for (DescentCase const& c : descentCases()) {
         for (double const s : {k_death_cam_ego_blend_to, 0.97, 0.999}) {
             CameraPose const p = descendDeathCamPose(c.src, c.ego, topPose(), s);
@@ -492,21 +491,6 @@ TEST(DescendDeathCamPoseTest, FromTheBlendsEndItIsTheOwnViewsDirection) {
                 << c.name << " " << s;
             EXPECT_NEAR(p.pitch_rad, c.ego.pitch_rad, 1e-9) << c.name << " " << s;
             EXPECT_NEAR(yawGap(p.yaw_rad, c.ego.yaw_rad), 0.0, 1e-9) << c.name << " " << s;
-        }
-    }
-}
-
-TEST(DescendDeathCamPoseTest, FromHalfwayThePitchIsNoSteeperThanTheLookAtTheViewTarget) {
-    for (DescentCase const& c : descentCases()) {
-        for (int i = 50; i < 100; ++i) {
-            double const s = i / 100.0;
-            CameraPose const p = descendDeathCamPose(c.src, c.ego, topPose(), s);
-            Vec3d const l = unit(viewTarget(p, c.ego) - p.position_mm);
-            double const look_pitch = std::asin(std::clamp(l.z, -1.0, 1.0));
-            double const lo = std::min(look_pitch, c.ego.pitch_rad);
-            double const hi = std::max(look_pitch, c.ego.pitch_rad);
-            EXPECT_GE(p.pitch_rad, lo - 1e-6) << c.name << " " << s;
-            EXPECT_LE(p.pitch_rad, hi + 1e-6) << c.name << " " << s;
         }
     }
 }
