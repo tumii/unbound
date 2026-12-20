@@ -3019,3 +3019,205 @@ class MainTableTest(MainCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def card(text="a few moments later...", duration_ms=1500, **extra):
+    return dict({"card": text, "duration_ms": duration_ms}, **extra)
+
+
+class HeldOverlayWindowTest(unittest.TestCase):
+    """_segment_command: a spotlight, box or callout whose to_ms is the split's out_ms stays on
+    through the hold; one ending earlier, and every mark, keeps its bounded window."""
+
+    IN, OUT = 200, 1800
+
+    def enables(self, segment, marks=(), callouts=()):
+        argv = lesson._segment_command(segment, pathlib.Path("/abs/sections"),
+                                       pathlib.Path("/abs/panel.png"), pathlib.Path("/abs/u.png"),
+                                       list(marks), None, 0, pathlib.Path("/abs/out.mp4"),
+                                       callouts=list(callouts))
+        return re.findall(r"enable='([^']*)'", " ".join(str(a) for a in argv))
+
+    def split(self, **extra):
+        return dict({"split": "a.mp4", "in_ms": self.IN, "out_ms": self.OUT, "point": 1,
+                     "body": "b", "hold_ms": 500}, **extra)
+
+    def cases(self, to_ms):
+        item = {"from_ms": 300, "to_ms": to_ms}
+        return {"spotlight": (self.split(spotlights=[spotlight(**item)]), ()),
+                "box": (self.split(boxes=[box(**item)]), ()),
+                "callout": (self.split(callouts=[callout(**item)]), ["/abs/c0.png"])}
+
+    def unbounded(self, enables):
+        return [e for e in enables if re.fullmatch(r"gte\(t,[0-9.]+\)", e)]
+
+    def bounded_ends(self, enables):
+        return [float(m.group(1)) for e in enables
+                for m in [re.fullmatch(r"gte\(t,[0-9.]+\)\*lt\(t,([0-9.]+)\)", e)] if m]
+
+    def test_to_ms_at_out_ms_is_unbounded(self):
+        for kind, (segment, callouts) in self.cases(self.OUT).items():
+            with self.subTest(kind=kind):
+                enables = self.enables(segment, callouts=callouts)
+                self.assertEqual(len(self.unbounded(enables)), 1, enables)
+                start = float(self.unbounded(enables)[0][len("gte(t,"):-1])
+                self.assertAlmostEqual(start, (300 - self.IN) / 1000)
+
+    def test_to_ms_just_before_out_ms_is_bounded(self):
+        for kind, (segment, callouts) in self.cases(self.OUT - 10).items():
+            with self.subTest(kind=kind):
+                enables = self.enables(segment, callouts=callouts)
+                self.assertEqual(self.unbounded(enables), [], enables)
+                ends = self.bounded_ends(enables)
+                self.assertTrue(any(abs(e - (self.OUT - 10 - self.IN) / 1000) < 1e-9
+                                    for e in ends), enables)
+
+    def test_a_mark_at_out_ms_stays_bounded(self):
+        segment = self.split(marks=[{"from_ms": 300, "to_ms": self.OUT, "kind": "fast",
+                                     "label": "2x"}])
+        enables = self.enables(segment, marks=["/abs/m.png"])
+        self.assertEqual(self.unbounded(enables), [], enables)
+        self.assertTrue(any(abs(e - (self.OUT - self.IN) / 1000) < 1e-9
+                            for e in self.bounded_ends(enables)), enables)
+
+
+class LoadLessonCardTest(LoadLessonCase):
+    def with_card(self, segment):
+        data = valid_lesson()
+        data["segments"].append(segment)
+        return data
+
+    def test_valid_card_loads(self):
+        loaded = self.load(self.with_card(card(hold_ms=200)))
+        self.assertEqual(loaded["segments"][1]["card"], "a few moments later...")
+
+    def test_text_outside_the_alphabet_is_refused(self):
+        self.assertError(self.with_card(card("a few moments lAter")), "segments[1].card")
+
+    def test_text_wider_than_1600_px_is_refused(self):
+        n = 1
+        while True:
+            try:
+                self.load(self.with_card(card("w" * n)))
+            except lesson.LessonError as e:
+                self.assertIn("1600", str(e))
+                break
+            n += 1
+            self.assertLess(n, 500, "no width limit reached")
+        self.assertGreater(n, 1)
+
+    def test_each_forbidden_key_is_refused(self):
+        extras = {"point": 1, "body": "b", "say": "hi", "callouts": [callout()]}
+        for key, value in extras.items():
+            with self.subTest(key=key):
+                self.error(self.with_card(card(**{key: value})))
+
+    def test_missing_duration_is_refused(self):
+        segment = card()
+        del segment["duration_ms"]
+        self.error(self.with_card(segment))
+
+    def test_zero_duration_is_refused(self):
+        self.assertIn("duration_ms", self.error(self.with_card(card(duration_ms=0))))
+
+
+class CardRunsTest(EditCase):
+    """Card segments start a run and the segment after one starts a run too."""
+
+    def check(self, data, runs):
+        ms = [m + s.get("hold_ms", 0) for m, s in zip(segment_ms(data), data["segments"])]
+        n = len(data["segments"])
+        self.assertEqual(lesson.expected_length_ms(TIMING, data, ms),
+                         self.formula(TIMING, data, runs))
+        result = lesson.build_edit(TIMING, data, ms, with_assets(n))
+        self.assertEqual(self.edit_length(result), lesson.expected_length_ms(TIMING, data, ms))
+        starts = [lesson._starts_run(data["segments"], k) for k in range(n)]
+        self.assertEqual(sum(starts), runs)
+        for clip, start in zip(self.segment_clips(result, n), starts):
+            if start:
+                self.assertEqual((clip["xfade_ms"], clip["transition"]),
+                                 (TIMING["fade_ms"], "black"))
+            else:
+                self.assertEqual(clip.get("xfade_ms", 0), 0)
+                self.assertNotIn("transition", clip)
+        return starts
+
+    def split(self):
+        return dict(valid_lesson()["segments"][0])
+
+    def test_card_first(self):
+        data = valid_lesson()
+        data["segments"] = [card(), self.split(), self.split()]
+        self.assertEqual(self.check(data, 2), [True, True, False])
+
+    def test_card_last(self):
+        data = valid_lesson()
+        data["segments"] = [self.split(), self.split(), card()]
+        self.assertEqual(self.check(data, 2), [True, False, True])
+
+    def test_card_between_splits_of_the_same_point(self):
+        data = valid_lesson()
+        data["segments"] = [self.split(), card(), self.split()]
+        self.assertEqual(self.check(data, 3), [True, True, True])
+
+    def test_two_cards_in_a_row(self):
+        data = valid_lesson()
+        data["segments"] = [self.split(), card(), card("then"), self.split()]
+        self.assertEqual(self.check(data, 4), [True, True, True, True])
+
+
+class SpokenTextsCardTest(LoadLessonCase):
+    def texts(self, segments):
+        data = narrated_lesson()
+        data["points"] = ["ground effect", "fuel"]
+        data["segments"] = segments
+        return dict(lesson.spoken_texts(self.load(data)))
+
+    def seg(self, body, point=1):
+        return {"split": "a.mp4", "in_ms": 0, "out_ms": 1000, "point": point, "body": body}
+
+    def test_a_card_is_silent(self):
+        self.assertEqual(self.texts([self.seg("lift"), card()])["segment_2"], "")
+
+    def test_same_text_body_after_a_card_reads_nothing(self):
+        texts = self.texts([self.seg("lift"), card(), self.seg("lift")])
+        self.assertEqual(texts["segment_1"], "lift.")
+        self.assertEqual(texts["segment_3"], "")
+
+    def test_extending_list_after_a_card_reads_only_the_new_entries(self):
+        texts = self.texts([self.seg(["one"]), card(), self.seg(["one", "two"])])
+        self.assertEqual(texts["segment_3"], "two.")
+
+    def test_split_after_a_card_after_a_design_reads_its_whole_body(self):
+        texts = self.texts([self.seg(["one"]), dict(DESIGN, say=""), card(),
+                            self.seg(["one", "two"])])
+        self.assertEqual(texts["segment_4"], "one. two.")
+
+
+class DesignSentencesTest(unittest.TestCase):
+    def said(self, lines):
+        return lesson._design_sentences({"heading": "Head", "lines": lines})
+
+    def test_level_0_only(self):
+        self.assertEqual(self.said([{"text": "a"}, {"text": "b", "accent": "c"}]), "a. b. c.")
+
+    def test_mixed_levels_read_level_0_in_order(self):
+        lines = [{"text": "a"}, {"text": "x", "level": 1}, {"text": "b", "level": 0}]
+        self.assertEqual(self.said(lines), "a. b.")
+
+    def test_only_level_1_is_silent(self):
+        self.assertEqual(self.said([{"text": "x", "level": 1}, {"text": "y", "level": 1}]), "")
+
+    def test_accent_on_level_1_is_not_read(self):
+        lines = [{"text": "a"}, {"text": "x", "level": 1, "accent": "hidden"}]
+        self.assertEqual(self.said(lines), "a.")
+
+    def test_string_entry_is_level_0(self):
+        self.assertEqual(self.said(["a", {"text": "x", "level": 1}]), "a.")
+
+
+class CardSvgTest(unittest.TestCase):
+    def test_full_frame_svg_without_text_elements(self):
+        root = ET.fromstring(lesson.card_svg("a few moments later..."))
+        self.assertEqual((root.get("width"), root.get("height")), ("1920", "1080"))
+        self.assertEqual(texts(root), [])
