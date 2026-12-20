@@ -80,7 +80,11 @@ Contract (what the map test may pin):
   with the plaza and the outer floor.
 - The walls, tunnels and highway keep both mirror symmetries.
 - Orb: a sphere of `orb_radius_m` centred on both mirror axes at `orb_centre_m` height, floating
-  in the middle of the crater, with the team-0 flag stand on its apex.
+  in the middle of the crater, with the team-0 flag stand on its apex, in `orb_fill_color` with a
+  `orb_outline_color` outline: the fill is white, the outline black, and the grid
+  (`orb_grid_color`) a light grey below white, each channel at least 0.85.
+  The apex (the stand) stays at 29 m whatever the radius, and 5 m below the apex the orb reaches
+  at least 4 m from the vertical axis in every horizontal direction.
   Its bottom (`orb_centre_m` - `orb_radius_m`) lies more than 15 m above the bowl floor at the origin.
 - Houses: on each side of each wall, centred `house_centre_m` out along it, a house standing on the
   outer floor with its back on the wall's face, 2 `house_half_length_m` long and `house_depth_m`
@@ -171,8 +175,11 @@ class Layout:
     outer_tunnel_at_m: float = 145.0
     outer_lining_thickness_m: float = 0.7
     lining_proud_m: float = 0.05
-    orb_radius_m: float = 3.0
-    orb_centre_m: float = 26.0
+    orb_radius_m: float = 5.0
+    orb_centre_m: float = 24.0
+    orb_fill_color: tuple = (1.0, 1.0, 1.0, 1.0)
+    orb_grid_color: tuple = (0.93, 0.93, 0.93, 1.0)
+    orb_outline_color: tuple = (0.0, 0.0, 0.0, 1.0)
     house_centre_m: float = 124.0
     house_half_length_m: float = 5.0
     house_depth_m: float = 8.0
@@ -798,7 +805,9 @@ def build(lay):
         "regions": regions(lay) + cellar_regions(lay),
         "spawn_zones": spawn_zones(lay),
         "structures": walls_and_highway(lay) + [
-            {"kind": "sphere", "center_mm": [0, 0, mm(lay.orb_centre_m)], "radius_mm": mm(lay.orb_radius_m)}] + houses(lay),
+            {"kind": "sphere", "center_mm": [0, 0, mm(lay.orb_centre_m)], "radius_mm": mm(lay.orb_radius_m),
+             "fill_color": list(lay.orb_fill_color), "grid_color": list(lay.orb_grid_color),
+             "outline_color": list(lay.orb_outline_color)}] + houses(lay),
         "objectives": [{"kind": "flag_stand", "team": 0,
                         "position_mm": [0, 0, mm(lay.orb_centre_m + lay.orb_radius_m)]}],
         "modes": ["one_flag"],
