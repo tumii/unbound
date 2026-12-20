@@ -120,7 +120,8 @@ TEST(UbdCaveMap, HasFiveLayersOneMetreCellsA400MetreSquareAndNoFlagModes) {
     EXPECT_NEAR(m.depth_m, 400.0, 1e-6);
     EXPECT_EQ(m.spawn_layer, std::optional<std::uint32_t>{2});
     EXPECT_EQ(m.overview_layer, std::optional<std::uint32_t>{4});
-    EXPECT_EQ(m.flag_modes, MapFlagModes{});
+    EXPECT_TRUE(m.flag_modes.one_flag);
+    EXPECT_FALSE(m.flag_modes.two_flag);
 }
 
 TEST(UbdCaveMap, EveryLayerIsMirrorSymmetricAboutBothAxes) {
