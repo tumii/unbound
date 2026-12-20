@@ -557,7 +557,7 @@ def _check_segment(segment, where, points, narrated=True):
                                    "out_ms", "duration_ms", *common, "note", "hold_ms", "marks",
                                    "pointers", "boxes", "spotlights", "callouts", "blackout",
                                    "say"))
-        raise LessonError(f"{where}: exactly one of split, grid, design, table, card")
+        raise LessonError(f"{where}: exactly one of split, grid, design, table")
     if kind[0] == "card":
         _keys(segment, where, ("card", "duration_ms"), ("hold_ms",))
         _require(_text(segment["card"]), where, "card", TEXT_WHAT)
@@ -747,8 +747,8 @@ def load_lesson(path, point_limit=POINT_LIMIT):
     "<where>: body is longer than 52 characters", "<where>: body is wider than 1000 px";
     <where> is "lesson", "segments[<i>]", "segments[<i>].grid[<j>]", "summary[<i>]" (0-based),
     "outro" or "outro.clips[<j>]".
-    A segment has exactly one of "split", "grid", "design", "table" (else "<where>: exactly one
-    of split, grid, design, table", after the unknown-key check over every key any kind takes).
+    A segment has exactly one of "split", "grid", "design", "table", "card" (else "<where>:
+    exactly one of split, grid, design, table", after the unknown-key check over every key any kind takes).
     Pointers (split only, optional, checked after the panel fit): "pointers" a list of 1..2
     (else "<where>: pointers must be a list of 1 to 2 pointers"); per pointer, where
     "<where>.pointers[<j>]": must be an object; keys "y" and "text"; "y must be an integer";

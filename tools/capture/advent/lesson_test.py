@@ -2336,12 +2336,12 @@ class SpokenTextsTest(LoadLessonCase):
         self.assertEqual(texts["segment_1"], "Look here!")
         self.assertEqual(texts["segment_2"], "")
 
-    def test_design_card_reads_heading_lines_and_accents(self):
+    def test_design_card_reads_its_level_0_lines_only(self):
         data = narrated_lesson()
         data["segments"].append(dict(DESIGN))
         data["coda"] = [dict(DESIGN)]
         texts = self.texts(data)
-        want = "why it works. Ground effect. more lift. near the floor."
+        want = "Ground effect."
         self.assertEqual(texts["segment_2"], want)
         self.assertEqual(texts["coda_1"], want)
         data["coda"] = [dict(DESIGN, say="")]
