@@ -9,12 +9,12 @@
 #include <cstdint>
 #include <numbers>
 #include <optional>
+#include <vector>
 
 #include "src/unbound/render/camera_pose.hpp"
 #include "unbound/common/types.hpp"
 
-// death_zoom.hpp: the death cam's start pose and its rise to
-// the top view.
+// death_zoom.hpp: the death cam's start pose, its rise to the top view and its descent.
 namespace unbound::ui {
 namespace {
 
@@ -348,11 +348,14 @@ TEST(DescendDeathCamPoseTest, TheEndsAreTheSourceAndTheEgoExactly) {
     CameraPose const src = camStart();
     CameraPose const ego = egoPose();
     expectSamePose(descendDeathCamPose(src, ego, topPose(), 0.0), src);
-    CameraPose const end = descendDeathCamPose(src, ego, topPose(), 1.0);
-    EXPECT_EQ(end.position_mm.x, ego.position_mm.x);
-    EXPECT_EQ(end.position_mm.y, ego.position_mm.y);
-    EXPECT_EQ(end.position_mm.z, ego.position_mm.z);
-    expectNearPose(end, ego, 0.0, 1e-12);
+    expectSamePose(descendDeathCamPose(src, ego, topPose(), 1.0), ego);
+}
+
+TEST(DescendDeathCamPoseTest, OutOfRangeFractionsGiveTheSourceAndTheEgoExactly) {
+    CameraPose const src = camStart();
+    CameraPose const ego = egoPose();
+    expectSamePose(descendDeathCamPose(src, ego, topPose(), -0.1), src);
+    expectSamePose(descendDeathCamPose(src, ego, topPose(), 1.1), ego);
 }
 
 TEST(DescendDeathCamPoseTest, HorizontallyItIsTheStraightLine) {
@@ -360,10 +363,10 @@ TEST(DescendDeathCamPoseTest, HorizontallyItIsTheStraightLine) {
     CameraPose const ego = egoPose();
     for (double const s : {0.1, 0.25, 0.5, 0.8}) {
         CameraPose const p = descendDeathCamPose(src, ego, topPose(), s);
-        CameraPose const blend = detail::blendDeathCamPose(src, ego, s);
-        EXPECT_NEAR(p.position_mm.x, blend.position_mm.x, 1e-6) << s;
-        EXPECT_NEAR(p.position_mm.y, blend.position_mm.y, 1e-6) << s;
-        EXPECT_GE(p.position_mm.z, blend.position_mm.z - 1e-6) << s << " never below the line";
+        Vec3d const line = src.position_mm + ((ego.position_mm - src.position_mm) * s);
+        EXPECT_NEAR(p.position_mm.x, line.x, 1e-6) << s;
+        EXPECT_NEAR(p.position_mm.y, line.y, 1e-6) << s;
+        EXPECT_GE(p.position_mm.z, line.z - 1e-6) << s << " never below the line";
     }
 }
 
@@ -374,6 +377,122 @@ TEST(DescendDeathCamPoseTest, AStartAtTheTopViewsHeightGivesTheStraightLine) {
         CameraPose const p = descendDeathCamPose(src, ego, topPose(), s);
         Vec3d const line = src.position_mm + ((ego.position_mm - src.position_mm) * s);
         EXPECT_NEAR(length(p.position_mm - line), 0.0, 1e-6) << s;
+    }
+}
+
+// --- the descent's orientation ---
+
+Vec3d unit(Vec3d const& v) { return v * (1.0 / length(v)); }
+
+// The held body's view target T = ego + f(ego) * k_death_cam_view_target_mm.
+Vec3d viewTarget(CameraPose const& ego) {
+    return ego.position_mm + (viewAxis(ego) * k_death_cam_view_target_mm);
+}
+
+double angleBetween(Vec3d const& a, Vec3d const& b) {
+    return std::acos(std::clamp(dot(unit(a), unit(b)), -1.0, 1.0));
+}
+
+struct DescentCase {
+    char const* name;
+    CameraPose src;
+    CameraPose ego;
+};
+
+double const k_30deg = std::numbers::pi / 6.0;
+
+// The documented input classes: a short hold's rise pose above and behind the ego, the top view
+// (pitch near -89 degrees), and an ego looking up and down 30 degrees.
+std::vector<DescentCase> descentCases() {
+    CameraPose const rise = deathCamRisePose(camStart(), topPose(), k_r / 2);
+    CameraPose const top{Vec3d{1000.0, -2000.0, 90000.0}, 0.5, -1.55};
+    CameraPose ego_up = egoPose();
+    ego_up.pitch_rad = k_30deg;
+    CameraPose ego_down = egoPose();
+    ego_down.pitch_rad = -k_30deg;
+    return {{"rise", rise, egoPose()},     {"top", top, egoPose()},
+            {"rise_ego_up", rise, ego_up}, {"rise_ego_down", rise, ego_down},
+            {"top_ego_up", top, ego_up},   {"top_ego_down", top, ego_down}};
+}
+
+TEST(DescendDeathCamPoseTest, FromHalfwayOnItLooksStraightAtTheViewTarget) {
+    for (DescentCase const& c : descentCases()) {
+        for (double const s : {0.5, 0.6, 0.75, 0.9, 0.999}) {
+            CameraPose const p = descendDeathCamPose(c.src, c.ego, topPose(), s);
+            Vec3d const to_target = viewTarget(c.ego) - p.position_mm;
+            EXPECT_NEAR(angleBetween(viewAxis(p), to_target), 0.0, 1e-6) << c.name << " " << s;
+        }
+    }
+}
+
+TEST(DescendDeathCamPoseTest, TheOrientationIsContinuousInTheFraction) {
+    double const step = 1e-4;
+    for (DescentCase const& c : descentCases()) {
+        CameraPose last = descendDeathCamPose(c.src, c.ego, topPose(), 0.0);
+        for (double s = step; s <= 1.0 + 1e-12; s += step) {
+            CameraPose const p = descendDeathCamPose(c.src, c.ego, topPose(), s);
+            EXPECT_LE(angleBetween(viewAxis(p), viewAxis(last)), 0.01) << c.name << " " << s;
+            EXPECT_NEAR(p.pitch_rad, last.pitch_rad, 0.01) << c.name << " " << s;
+            // Near the top view's -89 degrees the yaw is ill-conditioned; the view axis says it.
+            if (std::abs(p.pitch_rad) < 1.4 && std::abs(last.pitch_rad) < 1.4) {
+                EXPECT_LE(yawGap(p.yaw_rad, last.yaw_rad), 0.01) << c.name << " " << s;
+            }
+            last = p;
+        }
+    }
+}
+
+TEST(DescendDeathCamPoseTest, ThePitchStaysWithinTheCameraLimit) {
+    for (DescentCase const& c : descentCases()) {
+        for (int i = 0; i <= 100; ++i) {
+            double const s = i / 100.0;
+            CameraPose const p = descendDeathCamPose(c.src, c.ego, topPose(), s);
+            EXPECT_LE(std::abs(p.pitch_rad), k_camera_pitch_limit_rad) << c.name << " " << s;
+        }
+    }
+}
+
+// All on one horizontal line: a source at the top view's height makes the path the straight line
+// along +x toward the ego, and the view target lies further along +x, so the direction to it is +x
+// throughout.
+CameraPose lineTop() { return CameraPose{Vec3d{0.0, 0.0, 1000.0}, 0.0, -1.5}; }
+CameraPose lineEgo() { return CameraPose{Vec3d{0.0, 0.0, 1000.0}, 0.0, 0.0}; }
+
+TEST(DescendDeathCamPoseTest, LookingAwayFromTheTargetItTurnsAtOnceAtTheHalfWeight) {
+    // w = smoothstep(min(2s, 1)) is 0.5 at s = 0.25.
+    CameraPose const src{Vec3d{-20000.0, 0.0, 1000.0}, std::numbers::pi, 0.0};
+    for (double const s : {0.05, 0.2, 0.24}) {
+        CameraPose const p = descendDeathCamPose(src, lineEgo(), lineTop(), s);
+        EXPECT_NEAR(angleBetween(viewAxis(p), viewAxis(src)), 0.0, 1e-6) << s;
+    }
+    for (double const s : {0.26, 0.4, 0.75}) {
+        CameraPose const p = descendDeathCamPose(src, lineEgo(), lineTop(), s);
+        EXPECT_NEAR(angleBetween(viewAxis(p), Vec3d{1.0, 0.0, 0.0}), 0.0, 1e-6) << s;
+    }
+}
+
+TEST(DescendDeathCamPoseTest, AlreadyLookingAtTheTargetItKeepsLooking) {
+    CameraPose const src{Vec3d{-20000.0, 0.0, 1000.0}, 0.0, 0.0};
+    for (double const s : {0.1, 0.25, 0.5, 0.9}) {
+        CameraPose const p = descendDeathCamPose(src, lineEgo(), lineTop(), s);
+        EXPECT_NEAR(angleBetween(viewAxis(p), Vec3d{1.0, 0.0, 0.0}), 0.0, 1e-9) << s;
+    }
+}
+
+TEST(DeathCamPoseTest, TheDescentIsDescendDeathCamPoseAtTheEasedFraction) {
+    for (std::int64_t const total : {10 * k_s, k_c + k_d + (k_r / 2), k_c + k_d}) {
+        std::int64_t const d0 = std::max<std::int64_t>(0, total - (k_c + k_d));
+        std::int64_t const d1 = total - k_d;
+        CameraPose const src = deathCamRisePose(camStart(), topPose(), d0);
+        for (int i = 0; i < 10; ++i) {
+            std::int64_t const e = d0 + ((d1 - d0) * i / 10);
+            double const x = static_cast<double>(e - d0) / static_cast<double>(d1 - d0);
+            double const s = (3.0 * x * x) - (2.0 * x * x * x);
+            std::optional<CameraPose> const p =
+                deathCamPose(camStart(), topPose(), egoPose(), e, total - e);
+            ASSERT_TRUE(p.has_value()) << total << " " << e;
+            expectNearPose(*p, descendDeathCamPose(src, egoPose(), topPose(), s), 1e-6, 1e-9);
+        }
     }
 }
 
