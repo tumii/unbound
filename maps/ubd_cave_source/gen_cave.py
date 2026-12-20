@@ -56,8 +56,10 @@ Contract (what the map test may pin):
   it stands up to `wall_top_m`. Its foot stays at `wall_inner_m` and its upper end meets the ceiling
   at the middle hole's rim; no part of it rises through the top.
 - Tunnels: each wall is pierced by two exact circles across its thickness, the highway tunnel of
-  `pipe_radius_m` about the pipe axis at `highway_radius_m`, whose height is the pipe's bottom
-  (`pipe_bottom_below_plaza_m` under `plaza_m`) plus `pipe_radius_m`, and the outer tunnel of
+  `pipe_radius_m` + `highway_lining_clear_m` about the pipe axis at `highway_radius_m`, whose
+  height is the pipe's bottom (`pipe_bottom_below_plaza_m` under `plaza_m`) plus `pipe_radius_m`
+  (the lining sits that clearance behind the highway's ride surface, so inside the wall the bend
+  is the only ride surface and no lining face is coplanar with it), and the outer tunnel of
   `outer_tunnel_radius_m` at `outer_tunnel_at_m`, whose axis lies `outer_tunnel_radius_m` over the
   outer floor (`plaza_m` + `outer_rise_m`), so its lowest point lies on the outer floor. A heavy
   (capsule radius 0.7 m, height 2.2 m) standing in it reaches 1.1 m from the axis; two side by side
@@ -81,6 +83,16 @@ Contract (what the map test may pin):
 - Cellars: under each house's interior the ground is open from `cellar_floor_m` up to the outer
   floor, and the two cellars of a wall are joined by a passage 2 `passage_half_width_m` wide through
   the wall's bottom over the same heights.
+- Houses: every record of a house carries its quadrant's hole colour as `outline_color`.
+- Highway: the bend is `obsidian_fill_color` with `highway_outline_color` (white).
+- Bowl: one terrain paint on layer 2, the circle of `crater_radius_m`, in the obsidian colours.
+- Crystals: per quadrant one crystal feature per `crystal_spots` entry (mirrored), capsules hanging
+  from the ceiling with the upper end in the rock, in the quadrant's colour; one light each (12 of
+  `k_max_local_lights`).
+- Rocks: `rock_per_quadrant` rock features per quadrant (mirrored), each centre inside
+  `rock_ring_m` and `rock_wall_margin_deg` off the walls, its reach (radius plus half length)
+  between `crater_radius_m` and `inner_lip_m`, sunk into the floor; the generator refuses to write
+  fewer.
 
 Run from anywhere:  python3 maps/ubd_cave_source/gen_cave.py [--check]
 """
@@ -143,6 +155,7 @@ class Layout:
     wall_top_m: float = 45.0
     pipe_thickness_m: float = 1.0
     highway_lining_thickness_m: float = 2.6
+    highway_lining_clear_m: float = 0.02
     outer_tunnel_radius_m: float = 1.5
     outer_tunnel_at_m: float = 145.0
     outer_lining_thickness_m: float = 0.7
@@ -172,6 +185,26 @@ class Layout:
     sky_zenith: tuple = (0.02, 0.03, 0.06)
     sky_horizon: tuple = (0.10, 0.11, 0.14)
     sky_face_size: int = 128
+    obsidian_fill_color: tuple = (0.03, 0.03, 0.04, 1.0)
+    obsidian_grid_color: tuple = (0.10, 0.10, 0.12, 1.0)
+    highway_outline_color: tuple = (1.0, 1.0, 1.0, 1.0)
+    crystal_spots: tuple = ((40.0, 45.0), (80.0, 22.0), (80.0, 68.0))
+    crystal_per_cluster: int = 5
+    crystal_seed: int = 11
+    crystal_spread_m: tuple = (0.3, 1.2)
+    crystal_radius_m: tuple = (0.4, 0.6)
+    crystal_half_length_m: tuple = (1.3, 2.2)
+    crystal_tilt_deg: tuple = (20.0, 30.0)
+    rock_per_quadrant: int = 12
+    rock_seed: int = 13
+    rock_ring_m: tuple = (55.0, 90.0)
+    rock_wall_margin_deg: float = 10.0
+    rock_radius_m: tuple = (0.8, 2.0)
+    rock_half_length_m: tuple = (0.0, 1.5)
+    rock_tilt_deg: tuple = (60.0, 90.0)
+    rock_sink: float = 0.5
+    rock_spacing: float = 1.6
+    rock_max_tries: int = 100000
     # ISSUE 26-11-30-15 ubd_cave: map-select overview is a flat dark square
     sun_azimuth_deg: float = 51
     sun_elevation_deg: float = 50
@@ -447,7 +480,8 @@ def walls_and_highway(lay):
             "half_mm": [mm(half_m), mm(lay.wall_half_thickness_m), mm(half_z)],
             "yaw_deg": deg,
             "cuts": [{"center_mm": [mm(r_hw - mid_m), 0.0, mm(axis_z - mid_z)],
-                      "half_mm": [mm(lay.pipe_radius_m), mm(cut_half_y), mm(lay.pipe_radius_m)]},
+                      "half_mm": [mm(lay.pipe_radius_m + lay.highway_lining_clear_m), mm(cut_half_y),
+                                  mm(lay.pipe_radius_m + lay.highway_lining_clear_m)]},
                      {"center_mm": [mm(lay.outer_tunnel_at_m - mid_m), 0.0, mm(outer_axis_z - mid_z)],
                       "half_mm": [mm(lay.outer_tunnel_radius_m), mm(cut_half_y),
                                   mm(lay.outer_tunnel_radius_m)]},
@@ -459,7 +493,8 @@ def walls_and_highway(lay):
                                     mm(0.5 * (lay.wall_bottom_m - 1.0 + z_s + rho) - mid_z)],
                       "half_mm": [mm(0.5 * (lay.wall_inner_m - u_end + 1.0)), mm(cut_half_y),
                                   mm(0.5 * (z_s + rho - lay.wall_bottom_m + 1.0))]}]})
-        out.append(wall_tunnel(lay, deg, r_hw, axis_z, lay.pipe_radius_m, lay.highway_lining_thickness_m))
+        out.append(wall_tunnel(lay, deg, r_hw, axis_z, lay.pipe_radius_m + lay.highway_lining_clear_m,
+                               lay.highway_lining_thickness_m - lay.highway_lining_clear_m))
         out.append(wall_tunnel(lay, deg, lay.outer_tunnel_at_m, outer_axis_z, lay.outer_tunnel_radius_m,
                                lay.outer_lining_thickness_m))
         out += arch(lay, deg)[3]
@@ -468,7 +503,9 @@ def walls_and_highway(lay):
     outer_deg = math.degrees(math.acos((r - lay.pipe_bottom_below_plaza_m - lay.outer_rise_m) / r))
     out.append({"kind": "bend", "center_mm": [0.0, 0.0, mm(axis_z)], "yaw_deg": 0, "bend_radius_mm": mm(r_hw),
                 "bend_deg": 360, "radius_mm": mm(r), "thickness_mm": mm(lay.pipe_thickness_m),
-                "sweep_start_deg": round(-inner_deg, 6), "sweep_deg": round(inner_deg + outer_deg, 6)})
+                "sweep_start_deg": round(-inner_deg, 6), "sweep_deg": round(inner_deg + outer_deg, 6),
+                "fill_color": list(lay.obsidian_fill_color), "grid_color": list(lay.obsidian_grid_color),
+                "outline_color": list(lay.highway_outline_color)})
     return out
 
 
@@ -476,6 +513,23 @@ def local_xy(k, u, v):
     """World (x, y) of the point u out along wall k's axis (at 90 k degrees) and v across it."""
     a = math.radians(90.0 * k)
     return u * math.cos(a) - v * math.sin(a), u * math.sin(a) + v * math.cos(a)
+
+
+QUADRANT_SIGNS = ((1, 1), (-1, 1), (-1, -1), (1, -1))
+
+
+def quadrant_rgba(lay, q):
+    """Quadrant q's colour, the colour of the hole on its bisector (hole_angles_deg[q]), opaque."""
+    rgb = lay.hole_colors[q]
+    return [rgb[0], rgb[1], rgb[2], 1.0]
+
+
+def mirrored_capsule(x, y, z, radius, half, tilt, toward, sx, sy):
+    """A capsule record at (sx x, sy y, z), its lean reflected the same way."""
+    t = math.radians(toward)
+    return {"kind": "capsule", "center_mm": [mm(sx * x), mm(sy * y), mm(z)], "radius_mm": mm(radius),
+            "half_length_mm": mm(half), "tilt_deg": round(tilt, 6),
+            "tilt_toward_deg": round(math.degrees(math.atan2(sy * math.sin(t), sx * math.cos(t))), 6)}
 
 
 def houses(lay):
@@ -500,6 +554,9 @@ def houses(lay):
     for k in range(4):
         a = 90.0 * k
         for sg in (1, -1):
+            start = len(out)
+            outline = quadrant_rgba(lay, round(((90.0 * k + 45.0 * sg) % 360.0 - 45.0) / 90.0))
+
             def put(u, v, z):
                 x, y = local_xy(k, u, v)
                 return [mm(x), mm(y), mm(z)]
@@ -524,6 +581,8 @@ def houses(lay):
                 yaw = a + (90.0 if sg * face > 0 else -90.0)
                 out.append({"kind": "wedge", "center_mm": put(u0, sg * vc, shell_top + roof_half_z),
                             "half_mm": [mm(0.25 * lay.house_depth_m), mm(hl), mm(roof_half_z)], "yaw_deg": yaw})
+            for rec in out[start:]:
+                rec["outline_color"] = outline
     return out
 
 
@@ -579,6 +638,70 @@ def guard_failure(lay, grids, pocks):
     return None
 
 
+def crystals(lay):
+    """Per quadrant one crystal feature per crystal spot (r, degrees in the first quadrant, mirrored):
+    seeded capsules hanging from the ceiling, the upper end in the rock, each leaning its upper end
+    toward the cluster's centre so the lower tips splay outward, in the quadrant's colour."""
+    rng = random.Random(lay.crystal_seed)
+    quad = []
+    for r, deg in lay.crystal_spots:
+        cx, cy = r * math.cos(math.radians(deg)), r * math.sin(math.radians(deg))
+        caps = []
+        for i in range(lay.crystal_per_cluster):
+            phi = 360.0 * i / lay.crystal_per_cluster + rng.uniform(-20.0, 20.0)
+            d = rng.uniform(*lay.crystal_spread_m)
+            x = cx + d * math.cos(math.radians(phi))
+            y = cy + d * math.sin(math.radians(phi))
+            radius = rng.uniform(*lay.crystal_radius_m)
+            half = rng.uniform(*lay.crystal_half_length_m)
+            tilt = rng.uniform(*lay.crystal_tilt_deg)
+            z = ceiling_height(lay, x, y) - 0.5 * half * math.cos(math.radians(tilt))
+            caps.append((x, y, z, radius, half, tilt, phi + 180.0))
+        quad.append(caps)
+    out = []
+    for q, (sx, sy) in enumerate(QUADRANT_SIGNS):
+        for j, caps in enumerate(quad):
+            out.append({"look": "crystal", "seed": lay.crystal_seed * 100 + q * len(quad) + j,
+                        "fill_color": quadrant_rgba(lay, q),
+                        "blocks": [mirrored_capsule(*c, sx, sy) for c in caps]})
+    return out
+
+
+def rocks(lay):
+    """`rock_per_quadrant` seeded rock capsules on the plaza between `rock_ring_m`, at least
+    `rock_wall_margin_deg` off the walls, mirrored into all four quadrants; each sunk `rock_sink` of
+    its radius into the floor, any two at least `rock_spacing` times their summed reach apart."""
+    rng = random.Random(lay.rock_seed)
+    quad = []
+    tries = 0
+    while len(quad) < lay.rock_per_quadrant and tries < lay.rock_max_tries:
+        tries += 1
+        r = rng.uniform(*lay.rock_ring_m)
+        deg = rng.uniform(lay.rock_wall_margin_deg, 90.0 - lay.rock_wall_margin_deg)
+        radius = rng.uniform(*lay.rock_radius_m)
+        half = rng.uniform(*lay.rock_half_length_m)
+        tilt = rng.uniform(*lay.rock_tilt_deg)
+        toward = rng.uniform(0.0, 360.0)
+        x, y = r * math.cos(math.radians(deg)), r * math.sin(math.radians(deg))
+        if any(math.hypot(x - c[0], y - c[1]) < lay.rock_spacing * (radius + half + c[3] + c[4]) for c in quad):
+            continue
+        quad.append((x, y, floor_height(lay, x, y) + lay.rock_sink * radius, radius, half, tilt, toward))
+    out = []
+    for q, (sx, sy) in enumerate(QUADRANT_SIGNS):
+        for i, c in enumerate(quad):
+            cap = mirrored_capsule(*c, sx, sy)
+            del cap["kind"]
+            out.append(dict({"look": "rock", "seed": lay.rock_seed * 100 + q * len(quad) + i}, **cap))
+    return out
+
+
+def bowl_paint(lay):
+    """The bowl painted obsidian on the floor layer: the circle of `crater_radius_m` as two half arcs."""
+    r = mm(lay.crater_radius_m)
+    return {"layers": [2], "points_mm": [[r, 0.0], [-r, 0.0]], "arc_deg": [180.0, 180.0],
+            "fill_color": list(lay.obsidian_fill_color), "grid_color": list(lay.obsidian_grid_color)}
+
+
 def sky_png(lay):
     """Dark equirect sky, 8-bit RGB: sky_zenith at the top row, sky_horizon from the middle row down."""
     width, height = lay.sky_size
@@ -600,6 +723,9 @@ def build(lay):
     """Renders the manifest, the five PNG layers and the sky image into memory, keyed by file name."""
     grids, pocks = layer_grids(lay)
     failure = guard_failure(lay, grids, pocks)
+    rock_features = rocks(lay)
+    if failure is None and len(rock_features) != 4 * lay.rock_per_quadrant:
+        failure = "rocks: placed %d of %d" % (len(rock_features), 4 * lay.rock_per_quadrant)
     outputs = {}
     for i, rows in enumerate(grids):
         outputs["ubd_cave_layer%d.png" % i] = png16(lay, rows)
@@ -624,6 +750,8 @@ def build(lay):
         "objectives": [{"kind": "flag_stand", "team": 0,
                         "position_mm": [0, 0, mm(lay.orb_centre_m + lay.orb_radius_m)]}],
         "modes": ["one_flag"],
+        "features": crystals(lay) + rock_features,
+        "terrain_paints": [bowl_paint(lay)],
     }
     outputs["ubd_cave.json"] = (json.dumps(manifest, indent=2) + "\n").encode()
     return outputs, failure

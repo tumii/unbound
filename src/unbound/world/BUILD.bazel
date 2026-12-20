@@ -1515,9 +1515,12 @@ cc_test(
     data = ["//maps:ubd_cave"],
     deps = [
         ":map_data",
+        ":map_feature",
         ":map_flag_modes",
+        ":paint_outline",
         ":spawn_surface",
         ":structure_contains",
+        ":terrain_paint",
         ":volume_sample",
         "//unbound/common:vec3",
         "//unbound/structure:layer_style",

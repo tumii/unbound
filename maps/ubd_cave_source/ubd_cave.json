@@ -3998,9 +3998,9 @@
             -10000.0
           ],
           "half_mm": [
-            6000.0,
+            6020.0,
             3000.0,
-            6000.0
+            6020.0
           ]
         },
         {
@@ -4050,8 +4050,8 @@
       ],
       "yaw_deg": 0.0,
       "length_mm": 4100.0,
-      "radius_mm": 6000.0,
-      "thickness_mm": 2600.0,
+      "radius_mm": 6020.0,
+      "thickness_mm": 2580.0,
       "sweep_start_deg": 0,
       "sweep_deg": 360
     },
@@ -4160,9 +4160,9 @@
             -10000.0
           ],
           "half_mm": [
-            6000.0,
+            6020.0,
             3000.0,
-            6000.0
+            6020.0
           ]
         },
         {
@@ -4212,8 +4212,8 @@
       ],
       "yaw_deg": 90.0,
       "length_mm": 4100.0,
-      "radius_mm": 6000.0,
-      "thickness_mm": 2600.0,
+      "radius_mm": 6020.0,
+      "thickness_mm": 2580.0,
       "sweep_start_deg": 0,
       "sweep_deg": 360
     },
@@ -4322,9 +4322,9 @@
             -10000.0
           ],
           "half_mm": [
-            6000.0,
+            6020.0,
             3000.0,
-            6000.0
+            6020.0
           ]
         },
         {
@@ -4374,8 +4374,8 @@
       ],
       "yaw_deg": 180.0,
       "length_mm": 4100.0,
-      "radius_mm": 6000.0,
-      "thickness_mm": 2600.0,
+      "radius_mm": 6020.0,
+      "thickness_mm": 2580.0,
       "sweep_start_deg": 0,
       "sweep_deg": 360
     },
@@ -4484,9 +4484,9 @@
             -10000.0
           ],
           "half_mm": [
-            6000.0,
+            6020.0,
             3000.0,
-            6000.0
+            6020.0
           ]
         },
         {
@@ -4536,8 +4536,8 @@
       ],
       "yaw_deg": 270.0,
       "length_mm": 4100.0,
-      "radius_mm": 6000.0,
-      "thickness_mm": 2600.0,
+      "radius_mm": 6020.0,
+      "thickness_mm": 2580.0,
       "sweep_start_deg": 0,
       "sweep_deg": 360
     },
@@ -4638,7 +4638,25 @@
       "radius_mm": 6000.0,
       "thickness_mm": 1000.0,
       "sweep_start_deg": -23.556464,
-      "sweep_deg": 71.746149
+      "sweep_deg": 71.746149,
+      "fill_color": [
+        0.03,
+        0.03,
+        0.04,
+        1.0
+      ],
+      "grid_color": [
+        0.1,
+        0.1,
+        0.12,
+        1.0
+      ],
+      "outline_color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
     },
     {
       "kind": "sphere",
@@ -4699,6 +4717,12 @@
             600.0
           ]
         }
+      ],
+      "outline_color": [
+        1.0,
+        0.9,
+        0.1,
+        1.0
       ]
     },
     {
@@ -4713,7 +4737,13 @@
         4000.0,
         3000.0
       ],
-      "yaw_deg": 0.0
+      "yaw_deg": 0.0,
+      "outline_color": [
+        1.0,
+        0.9,
+        0.1,
+        1.0
+      ]
     },
     {
       "kind": "box",
@@ -4727,7 +4757,13 @@
         4000.0,
         3000.0
       ],
-      "yaw_deg": 0.0
+      "yaw_deg": 0.0,
+      "outline_color": [
+        1.0,
+        0.9,
+        0.1,
+        1.0
+      ]
     },
     {
       "kind": "box",
@@ -4755,6 +4791,12 @@
             300.0
           ]
         }
+      ],
+      "outline_color": [
+        1.0,
+        0.9,
+        0.1,
+        1.0
       ]
     },
     {
@@ -4783,6 +4825,12 @@
             300.0
           ]
         }
+      ],
+      "outline_color": [
+        1.0,
+        0.9,
+        0.1,
+        1.0
       ]
     },
     {
@@ -4797,7 +4845,13 @@
         5000.0,
         1678.199
       ],
-      "yaw_deg": 90.0
+      "yaw_deg": 90.0,
+      "outline_color": [
+        1.0,
+        0.9,
+        0.1,
+        1.0
+      ]
     },
     {
       "kind": "wedge",
@@ -4811,7 +4865,13 @@
         5000.0,
         1678.199
       ],
-      "yaw_deg": -90.0
+      "yaw_deg": -90.0,
+      "outline_color": [
+        1.0,
+        0.9,
+        0.1,
+        1.0
+      ]
     },
     {
       "kind": "box",
@@ -4863,6 +4923,12 @@
             600.0
           ]
         }
+      ],
+      "outline_color": [
+        1.0,
+        0.15,
+        0.15,
+        1.0
       ]
     },
     {
@@ -4877,7 +4943,13 @@
         4000.0,
         3000.0
       ],
-      "yaw_deg": 0.0
+      "yaw_deg": 0.0,
+      "outline_color": [
+        1.0,
+        0.15,
+        0.15,
+        1.0
+      ]
     },
     {
       "kind": "box",
@@ -4891,7 +4963,13 @@
         4000.0,
         3000.0
       ],
-      "yaw_deg": 0.0
+      "yaw_deg": 0.0,
+      "outline_color": [
+        1.0,
+        0.15,
+        0.15,
+        1.0
+      ]
     },
     {
       "kind": "box",
@@ -4919,6 +4997,12 @@
             300.0
           ]
         }
+      ],
+      "outline_color": [
+        1.0,
+        0.15,
+        0.15,
+        1.0
       ]
     },
     {
@@ -4947,6 +5031,12 @@
             300.0
           ]
         }
+      ],
+      "outline_color": [
+        1.0,
+        0.15,
+        0.15,
+        1.0
       ]
     },
     {
@@ -4961,7 +5051,13 @@
         5000.0,
         1678.199
       ],
-      "yaw_deg": -90.0
+      "yaw_deg": -90.0,
+      "outline_color": [
+        1.0,
+        0.15,
+        0.15,
+        1.0
+      ]
     },
     {
       "kind": "wedge",
@@ -4975,7 +5071,13 @@
         5000.0,
         1678.199
       ],
-      "yaw_deg": 90.0
+      "yaw_deg": 90.0,
+      "outline_color": [
+        1.0,
+        0.15,
+        0.15,
+        1.0
+      ]
     },
     {
       "kind": "box",
@@ -5027,6 +5129,12 @@
             600.0
           ]
         }
+      ],
+      "outline_color": [
+        0.1,
+        0.55,
+        1.0,
+        1.0
       ]
     },
     {
@@ -5041,7 +5149,13 @@
         4000.0,
         3000.0
       ],
-      "yaw_deg": 90.0
+      "yaw_deg": 90.0,
+      "outline_color": [
+        0.1,
+        0.55,
+        1.0,
+        1.0
+      ]
     },
     {
       "kind": "box",
@@ -5055,7 +5169,13 @@
         4000.0,
         3000.0
       ],
-      "yaw_deg": 90.0
+      "yaw_deg": 90.0,
+      "outline_color": [
+        0.1,
+        0.55,
+        1.0,
+        1.0
+      ]
     },
     {
       "kind": "box",
@@ -5083,6 +5203,12 @@
             300.0
           ]
         }
+      ],
+      "outline_color": [
+        0.1,
+        0.55,
+        1.0,
+        1.0
       ]
     },
     {
@@ -5111,6 +5237,12 @@
             300.0
           ]
         }
+      ],
+      "outline_color": [
+        0.1,
+        0.55,
+        1.0,
+        1.0
       ]
     },
     {
@@ -5125,7 +5257,13 @@
         5000.0,
         1678.199
       ],
-      "yaw_deg": 180.0
+      "yaw_deg": 180.0,
+      "outline_color": [
+        0.1,
+        0.55,
+        1.0,
+        1.0
+      ]
     },
     {
       "kind": "wedge",
@@ -5139,7 +5277,13 @@
         5000.0,
         1678.199
       ],
-      "yaw_deg": 0.0
+      "yaw_deg": 0.0,
+      "outline_color": [
+        0.1,
+        0.55,
+        1.0,
+        1.0
+      ]
     },
     {
       "kind": "box",
@@ -5191,6 +5335,12 @@
             600.0
           ]
         }
+      ],
+      "outline_color": [
+        1.0,
+        0.9,
+        0.1,
+        1.0
       ]
     },
     {
@@ -5205,7 +5355,13 @@
         4000.0,
         3000.0
       ],
-      "yaw_deg": 90.0
+      "yaw_deg": 90.0,
+      "outline_color": [
+        1.0,
+        0.9,
+        0.1,
+        1.0
+      ]
     },
     {
       "kind": "box",
@@ -5219,7 +5375,13 @@
         4000.0,
         3000.0
       ],
-      "yaw_deg": 90.0
+      "yaw_deg": 90.0,
+      "outline_color": [
+        1.0,
+        0.9,
+        0.1,
+        1.0
+      ]
     },
     {
       "kind": "box",
@@ -5247,6 +5409,12 @@
             300.0
           ]
         }
+      ],
+      "outline_color": [
+        1.0,
+        0.9,
+        0.1,
+        1.0
       ]
     },
     {
@@ -5275,6 +5443,12 @@
             300.0
           ]
         }
+      ],
+      "outline_color": [
+        1.0,
+        0.9,
+        0.1,
+        1.0
       ]
     },
     {
@@ -5289,7 +5463,13 @@
         5000.0,
         1678.199
       ],
-      "yaw_deg": 0.0
+      "yaw_deg": 0.0,
+      "outline_color": [
+        1.0,
+        0.9,
+        0.1,
+        1.0
+      ]
     },
     {
       "kind": "wedge",
@@ -5303,7 +5483,13 @@
         5000.0,
         1678.199
       ],
-      "yaw_deg": 180.0
+      "yaw_deg": 180.0,
+      "outline_color": [
+        1.0,
+        0.9,
+        0.1,
+        1.0
+      ]
     },
     {
       "kind": "box",
@@ -5355,6 +5541,12 @@
             600.0
           ]
         }
+      ],
+      "outline_color": [
+        0.2,
+        1.0,
+        0.35,
+        1.0
       ]
     },
     {
@@ -5369,7 +5561,13 @@
         4000.0,
         3000.0
       ],
-      "yaw_deg": 180.0
+      "yaw_deg": 180.0,
+      "outline_color": [
+        0.2,
+        1.0,
+        0.35,
+        1.0
+      ]
     },
     {
       "kind": "box",
@@ -5383,7 +5581,13 @@
         4000.0,
         3000.0
       ],
-      "yaw_deg": 180.0
+      "yaw_deg": 180.0,
+      "outline_color": [
+        0.2,
+        1.0,
+        0.35,
+        1.0
+      ]
     },
     {
       "kind": "box",
@@ -5411,6 +5615,12 @@
             300.0
           ]
         }
+      ],
+      "outline_color": [
+        0.2,
+        1.0,
+        0.35,
+        1.0
       ]
     },
     {
@@ -5439,6 +5649,12 @@
             300.0
           ]
         }
+      ],
+      "outline_color": [
+        0.2,
+        1.0,
+        0.35,
+        1.0
       ]
     },
     {
@@ -5453,7 +5669,13 @@
         5000.0,
         1678.199
       ],
-      "yaw_deg": 270.0
+      "yaw_deg": 270.0,
+      "outline_color": [
+        0.2,
+        1.0,
+        0.35,
+        1.0
+      ]
     },
     {
       "kind": "wedge",
@@ -5467,7 +5689,13 @@
         5000.0,
         1678.199
       ],
-      "yaw_deg": 90.0
+      "yaw_deg": 90.0,
+      "outline_color": [
+        0.2,
+        1.0,
+        0.35,
+        1.0
+      ]
     },
     {
       "kind": "box",
@@ -5519,6 +5747,12 @@
             600.0
           ]
         }
+      ],
+      "outline_color": [
+        0.1,
+        0.55,
+        1.0,
+        1.0
       ]
     },
     {
@@ -5533,7 +5767,13 @@
         4000.0,
         3000.0
       ],
-      "yaw_deg": 180.0
+      "yaw_deg": 180.0,
+      "outline_color": [
+        0.1,
+        0.55,
+        1.0,
+        1.0
+      ]
     },
     {
       "kind": "box",
@@ -5547,7 +5787,13 @@
         4000.0,
         3000.0
       ],
-      "yaw_deg": 180.0
+      "yaw_deg": 180.0,
+      "outline_color": [
+        0.1,
+        0.55,
+        1.0,
+        1.0
+      ]
     },
     {
       "kind": "box",
@@ -5575,6 +5821,12 @@
             300.0
           ]
         }
+      ],
+      "outline_color": [
+        0.1,
+        0.55,
+        1.0,
+        1.0
       ]
     },
     {
@@ -5603,6 +5855,12 @@
             300.0
           ]
         }
+      ],
+      "outline_color": [
+        0.1,
+        0.55,
+        1.0,
+        1.0
       ]
     },
     {
@@ -5617,7 +5875,13 @@
         5000.0,
         1678.199
       ],
-      "yaw_deg": 90.0
+      "yaw_deg": 90.0,
+      "outline_color": [
+        0.1,
+        0.55,
+        1.0,
+        1.0
+      ]
     },
     {
       "kind": "wedge",
@@ -5631,7 +5895,13 @@
         5000.0,
         1678.199
       ],
-      "yaw_deg": 270.0
+      "yaw_deg": 270.0,
+      "outline_color": [
+        0.1,
+        0.55,
+        1.0,
+        1.0
+      ]
     },
     {
       "kind": "box",
@@ -5683,6 +5953,12 @@
             600.0
           ]
         }
+      ],
+      "outline_color": [
+        1.0,
+        0.15,
+        0.15,
+        1.0
       ]
     },
     {
@@ -5697,7 +5973,13 @@
         4000.0,
         3000.0
       ],
-      "yaw_deg": 270.0
+      "yaw_deg": 270.0,
+      "outline_color": [
+        1.0,
+        0.15,
+        0.15,
+        1.0
+      ]
     },
     {
       "kind": "box",
@@ -5711,7 +5993,13 @@
         4000.0,
         3000.0
       ],
-      "yaw_deg": 270.0
+      "yaw_deg": 270.0,
+      "outline_color": [
+        1.0,
+        0.15,
+        0.15,
+        1.0
+      ]
     },
     {
       "kind": "box",
@@ -5739,6 +6027,12 @@
             300.0
           ]
         }
+      ],
+      "outline_color": [
+        1.0,
+        0.15,
+        0.15,
+        1.0
       ]
     },
     {
@@ -5767,6 +6061,12 @@
             300.0
           ]
         }
+      ],
+      "outline_color": [
+        1.0,
+        0.15,
+        0.15,
+        1.0
       ]
     },
     {
@@ -5781,7 +6081,13 @@
         5000.0,
         1678.199
       ],
-      "yaw_deg": 360.0
+      "yaw_deg": 360.0,
+      "outline_color": [
+        1.0,
+        0.15,
+        0.15,
+        1.0
+      ]
     },
     {
       "kind": "wedge",
@@ -5795,7 +6101,13 @@
         5000.0,
         1678.199
       ],
-      "yaw_deg": 180.0
+      "yaw_deg": 180.0,
+      "outline_color": [
+        1.0,
+        0.15,
+        0.15,
+        1.0
+      ]
     },
     {
       "kind": "box",
@@ -5847,6 +6159,12 @@
             600.0
           ]
         }
+      ],
+      "outline_color": [
+        0.2,
+        1.0,
+        0.35,
+        1.0
       ]
     },
     {
@@ -5861,7 +6179,13 @@
         4000.0,
         3000.0
       ],
-      "yaw_deg": 270.0
+      "yaw_deg": 270.0,
+      "outline_color": [
+        0.2,
+        1.0,
+        0.35,
+        1.0
+      ]
     },
     {
       "kind": "box",
@@ -5875,7 +6199,13 @@
         4000.0,
         3000.0
       ],
-      "yaw_deg": 270.0
+      "yaw_deg": 270.0,
+      "outline_color": [
+        0.2,
+        1.0,
+        0.35,
+        1.0
+      ]
     },
     {
       "kind": "box",
@@ -5903,6 +6233,12 @@
             300.0
           ]
         }
+      ],
+      "outline_color": [
+        0.2,
+        1.0,
+        0.35,
+        1.0
       ]
     },
     {
@@ -5931,6 +6267,12 @@
             300.0
           ]
         }
+      ],
+      "outline_color": [
+        0.2,
+        1.0,
+        0.35,
+        1.0
       ]
     },
     {
@@ -5945,7 +6287,13 @@
         5000.0,
         1678.199
       ],
-      "yaw_deg": 180.0
+      "yaw_deg": 180.0,
+      "outline_color": [
+        0.2,
+        1.0,
+        0.35,
+        1.0
+      ]
     },
     {
       "kind": "wedge",
@@ -5959,7 +6307,13 @@
         5000.0,
         1678.199
       ],
-      "yaw_deg": 360.0
+      "yaw_deg": 360.0,
+      "outline_color": [
+        0.2,
+        1.0,
+        0.35,
+        1.0
+      ]
     }
   ],
   "objectives": [
@@ -5975,5 +6329,1528 @@
   ],
   "modes": [
     "one_flag"
+  ],
+  "features": [
+    {
+      "look": "crystal",
+      "seed": 1100,
+      "fill_color": [
+        1.0,
+        0.9,
+        0.1,
+        1.0
+      ],
+      "blocks": [
+        {
+          "kind": "capsule",
+          "center_mm": [
+            29087.622,
+            28257.554,
+            41610.472
+          ],
+          "radius_mm": 584.842,
+          "half_length_mm": 1719.085,
+          "tilt_deg": 25.078413,
+          "tilt_toward_deg": 178.095182
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            28401.033,
+            28735.607,
+            41576.238
+          ],
+          "radius_mm": 502.382,
+          "half_length_mm": 1866.894,
+          "tilt_deg": 27.929769,
+          "tilt_toward_deg": -104.504607
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            27933.315,
+            28737.293,
+            41522.365
+          ],
+          "radius_mm": 418.134,
+          "half_length_mm": 2028.68,
+          "tilt_deg": 26.934385,
+          "tilt_toward_deg": -52.235062
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            27156.189,
+            27924.792,
+            41666.139
+          ],
+          "radius_mm": 592.952,
+          "half_length_mm": 1888.53,
+          "tilt_deg": 26.155627,
+          "tilt_toward_deg": 17.675213
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            28307.776,
+            27971.653,
+            41820.629
+          ],
+          "radius_mm": 505.676,
+          "half_length_mm": 1353.596,
+          "tilt_deg": 21.902083,
+          "tilt_toward_deg": 94.299764
+        }
+      ]
+    },
+    {
+      "look": "crystal",
+      "seed": 1101,
+      "fill_color": [
+        1.0,
+        0.9,
+        0.1,
+        1.0
+      ],
+      "blocks": [
+        {
+          "kind": "capsule",
+          "center_mm": [
+            74496.489,
+            29909.921,
+            36941.205
+          ],
+          "radius_mm": 492.787,
+          "half_length_mm": 1696.478,
+          "tilt_deg": 28.424271,
+          "tilt_toward_deg": 169.677721
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            74434.338,
+            30805.444,
+            36780.759
+          ],
+          "radius_mm": 499.955,
+          "half_length_mm": 1896.205,
+          "tilt_deg": 24.573299,
+          "tilt_toward_deg": -107.235035
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            73325.804,
+            30813.692,
+            36887.544
+          ],
+          "radius_mm": 599.138,
+          "half_length_mm": 2056.194,
+          "tilt_deg": 27.078096,
+          "tilt_toward_deg": -44.873484
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            73729.882,
+            29725.889,
+            37205.56
+          ],
+          "radius_mm": 457.808,
+          "half_length_mm": 1363.201,
+          "tilt_deg": 27.662879,
+          "tilt_toward_deg": 28.611089
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            74431.899,
+            28938.218,
+            36802.278
+          ],
+          "radius_mm": 477.303,
+          "half_length_mm": 2162.238,
+          "tilt_deg": 28.473098,
+          "tilt_toward_deg": 104.015992
+        }
+      ]
+    },
+    {
+      "look": "crystal",
+      "seed": 1102,
+      "fill_color": [
+        1.0,
+        0.9,
+        0.1,
+        1.0
+      ],
+      "blocks": [
+        {
+          "kind": "capsule",
+          "center_mm": [
+            30427.862,
+            74007.722,
+            36980.128
+          ],
+          "radius_mm": 582.054,
+          "half_length_mm": 1722.989,
+          "tilt_deg": 29.803589,
+          "tilt_toward_deg": 160.021797
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            30106.144,
+            74513.565,
+            36750.3
+          ],
+          "radius_mm": 525.891,
+          "half_length_mm": 2000.66,
+          "tilt_deg": 22.697756,
+          "tilt_toward_deg": -112.103024
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            29603.798,
+            74650.277,
+            36758.396
+          ],
+          "radius_mm": 592.815,
+          "half_length_mm": 1982.236,
+          "tilt_deg": 21.179917,
+          "tilt_toward_deg": -52.514232
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            29616.72,
+            74004.217,
+            36839.217
+          ],
+          "radius_mm": 411.979,
+          "half_length_mm": 2017.319,
+          "tilt_deg": 21.776781,
+          "tilt_toward_deg": 25.855518
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            30213.139,
+            73515.976,
+            36899.101
+          ],
+          "radius_mm": 438.137,
+          "half_length_mm": 1958.705,
+          "tilt_deg": 21.309671,
+          "tilt_toward_deg": 110.371806
+        }
+      ]
+    },
+    {
+      "look": "crystal",
+      "seed": 1103,
+      "fill_color": [
+        0.1,
+        0.55,
+        1.0,
+        1.0
+      ],
+      "blocks": [
+        {
+          "kind": "capsule",
+          "center_mm": [
+            -29087.622,
+            28257.554,
+            41610.472
+          ],
+          "radius_mm": 584.842,
+          "half_length_mm": 1719.085,
+          "tilt_deg": 25.078413,
+          "tilt_toward_deg": 1.904818
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            -28401.033,
+            28735.607,
+            41576.238
+          ],
+          "radius_mm": 502.382,
+          "half_length_mm": 1866.894,
+          "tilt_deg": 27.929769,
+          "tilt_toward_deg": -75.495393
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            -27933.315,
+            28737.293,
+            41522.365
+          ],
+          "radius_mm": 418.134,
+          "half_length_mm": 2028.68,
+          "tilt_deg": 26.934385,
+          "tilt_toward_deg": -127.764938
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            -27156.189,
+            27924.792,
+            41666.139
+          ],
+          "radius_mm": 592.952,
+          "half_length_mm": 1888.53,
+          "tilt_deg": 26.155627,
+          "tilt_toward_deg": 162.324787
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            -28307.776,
+            27971.653,
+            41820.629
+          ],
+          "radius_mm": 505.676,
+          "half_length_mm": 1353.596,
+          "tilt_deg": 21.902083,
+          "tilt_toward_deg": 85.700236
+        }
+      ]
+    },
+    {
+      "look": "crystal",
+      "seed": 1104,
+      "fill_color": [
+        0.1,
+        0.55,
+        1.0,
+        1.0
+      ],
+      "blocks": [
+        {
+          "kind": "capsule",
+          "center_mm": [
+            -74496.489,
+            29909.921,
+            36941.205
+          ],
+          "radius_mm": 492.787,
+          "half_length_mm": 1696.478,
+          "tilt_deg": 28.424271,
+          "tilt_toward_deg": 10.322279
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            -74434.338,
+            30805.444,
+            36780.759
+          ],
+          "radius_mm": 499.955,
+          "half_length_mm": 1896.205,
+          "tilt_deg": 24.573299,
+          "tilt_toward_deg": -72.764965
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            -73325.804,
+            30813.692,
+            36887.544
+          ],
+          "radius_mm": 599.138,
+          "half_length_mm": 2056.194,
+          "tilt_deg": 27.078096,
+          "tilt_toward_deg": -135.126516
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            -73729.882,
+            29725.889,
+            37205.56
+          ],
+          "radius_mm": 457.808,
+          "half_length_mm": 1363.201,
+          "tilt_deg": 27.662879,
+          "tilt_toward_deg": 151.388911
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            -74431.899,
+            28938.218,
+            36802.278
+          ],
+          "radius_mm": 477.303,
+          "half_length_mm": 2162.238,
+          "tilt_deg": 28.473098,
+          "tilt_toward_deg": 75.984008
+        }
+      ]
+    },
+    {
+      "look": "crystal",
+      "seed": 1105,
+      "fill_color": [
+        0.1,
+        0.55,
+        1.0,
+        1.0
+      ],
+      "blocks": [
+        {
+          "kind": "capsule",
+          "center_mm": [
+            -30427.862,
+            74007.722,
+            36980.128
+          ],
+          "radius_mm": 582.054,
+          "half_length_mm": 1722.989,
+          "tilt_deg": 29.803589,
+          "tilt_toward_deg": 19.978203
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            -30106.144,
+            74513.565,
+            36750.3
+          ],
+          "radius_mm": 525.891,
+          "half_length_mm": 2000.66,
+          "tilt_deg": 22.697756,
+          "tilt_toward_deg": -67.896976
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            -29603.798,
+            74650.277,
+            36758.396
+          ],
+          "radius_mm": 592.815,
+          "half_length_mm": 1982.236,
+          "tilt_deg": 21.179917,
+          "tilt_toward_deg": -127.485768
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            -29616.72,
+            74004.217,
+            36839.217
+          ],
+          "radius_mm": 411.979,
+          "half_length_mm": 2017.319,
+          "tilt_deg": 21.776781,
+          "tilt_toward_deg": 154.144482
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            -30213.139,
+            73515.976,
+            36899.101
+          ],
+          "radius_mm": 438.137,
+          "half_length_mm": 1958.705,
+          "tilt_deg": 21.309671,
+          "tilt_toward_deg": 69.628194
+        }
+      ]
+    },
+    {
+      "look": "crystal",
+      "seed": 1106,
+      "fill_color": [
+        0.2,
+        1.0,
+        0.35,
+        1.0
+      ],
+      "blocks": [
+        {
+          "kind": "capsule",
+          "center_mm": [
+            -29087.622,
+            -28257.554,
+            41610.472
+          ],
+          "radius_mm": 584.842,
+          "half_length_mm": 1719.085,
+          "tilt_deg": 25.078413,
+          "tilt_toward_deg": -1.904818
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            -28401.033,
+            -28735.607,
+            41576.238
+          ],
+          "radius_mm": 502.382,
+          "half_length_mm": 1866.894,
+          "tilt_deg": 27.929769,
+          "tilt_toward_deg": 75.495393
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            -27933.315,
+            -28737.293,
+            41522.365
+          ],
+          "radius_mm": 418.134,
+          "half_length_mm": 2028.68,
+          "tilt_deg": 26.934385,
+          "tilt_toward_deg": 127.764938
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            -27156.189,
+            -27924.792,
+            41666.139
+          ],
+          "radius_mm": 592.952,
+          "half_length_mm": 1888.53,
+          "tilt_deg": 26.155627,
+          "tilt_toward_deg": -162.324787
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            -28307.776,
+            -27971.653,
+            41820.629
+          ],
+          "radius_mm": 505.676,
+          "half_length_mm": 1353.596,
+          "tilt_deg": 21.902083,
+          "tilt_toward_deg": -85.700236
+        }
+      ]
+    },
+    {
+      "look": "crystal",
+      "seed": 1107,
+      "fill_color": [
+        0.2,
+        1.0,
+        0.35,
+        1.0
+      ],
+      "blocks": [
+        {
+          "kind": "capsule",
+          "center_mm": [
+            -74496.489,
+            -29909.921,
+            36941.205
+          ],
+          "radius_mm": 492.787,
+          "half_length_mm": 1696.478,
+          "tilt_deg": 28.424271,
+          "tilt_toward_deg": -10.322279
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            -74434.338,
+            -30805.444,
+            36780.759
+          ],
+          "radius_mm": 499.955,
+          "half_length_mm": 1896.205,
+          "tilt_deg": 24.573299,
+          "tilt_toward_deg": 72.764965
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            -73325.804,
+            -30813.692,
+            36887.544
+          ],
+          "radius_mm": 599.138,
+          "half_length_mm": 2056.194,
+          "tilt_deg": 27.078096,
+          "tilt_toward_deg": 135.126516
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            -73729.882,
+            -29725.889,
+            37205.56
+          ],
+          "radius_mm": 457.808,
+          "half_length_mm": 1363.201,
+          "tilt_deg": 27.662879,
+          "tilt_toward_deg": -151.388911
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            -74431.899,
+            -28938.218,
+            36802.278
+          ],
+          "radius_mm": 477.303,
+          "half_length_mm": 2162.238,
+          "tilt_deg": 28.473098,
+          "tilt_toward_deg": -75.984008
+        }
+      ]
+    },
+    {
+      "look": "crystal",
+      "seed": 1108,
+      "fill_color": [
+        0.2,
+        1.0,
+        0.35,
+        1.0
+      ],
+      "blocks": [
+        {
+          "kind": "capsule",
+          "center_mm": [
+            -30427.862,
+            -74007.722,
+            36980.128
+          ],
+          "radius_mm": 582.054,
+          "half_length_mm": 1722.989,
+          "tilt_deg": 29.803589,
+          "tilt_toward_deg": -19.978203
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            -30106.144,
+            -74513.565,
+            36750.3
+          ],
+          "radius_mm": 525.891,
+          "half_length_mm": 2000.66,
+          "tilt_deg": 22.697756,
+          "tilt_toward_deg": 67.896976
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            -29603.798,
+            -74650.277,
+            36758.396
+          ],
+          "radius_mm": 592.815,
+          "half_length_mm": 1982.236,
+          "tilt_deg": 21.179917,
+          "tilt_toward_deg": 127.485768
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            -29616.72,
+            -74004.217,
+            36839.217
+          ],
+          "radius_mm": 411.979,
+          "half_length_mm": 2017.319,
+          "tilt_deg": 21.776781,
+          "tilt_toward_deg": -154.144482
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            -30213.139,
+            -73515.976,
+            36899.101
+          ],
+          "radius_mm": 438.137,
+          "half_length_mm": 1958.705,
+          "tilt_deg": 21.309671,
+          "tilt_toward_deg": -69.628194
+        }
+      ]
+    },
+    {
+      "look": "crystal",
+      "seed": 1109,
+      "fill_color": [
+        1.0,
+        0.15,
+        0.15,
+        1.0
+      ],
+      "blocks": [
+        {
+          "kind": "capsule",
+          "center_mm": [
+            29087.622,
+            -28257.554,
+            41610.472
+          ],
+          "radius_mm": 584.842,
+          "half_length_mm": 1719.085,
+          "tilt_deg": 25.078413,
+          "tilt_toward_deg": -178.095182
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            28401.033,
+            -28735.607,
+            41576.238
+          ],
+          "radius_mm": 502.382,
+          "half_length_mm": 1866.894,
+          "tilt_deg": 27.929769,
+          "tilt_toward_deg": 104.504607
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            27933.315,
+            -28737.293,
+            41522.365
+          ],
+          "radius_mm": 418.134,
+          "half_length_mm": 2028.68,
+          "tilt_deg": 26.934385,
+          "tilt_toward_deg": 52.235062
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            27156.189,
+            -27924.792,
+            41666.139
+          ],
+          "radius_mm": 592.952,
+          "half_length_mm": 1888.53,
+          "tilt_deg": 26.155627,
+          "tilt_toward_deg": -17.675213
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            28307.776,
+            -27971.653,
+            41820.629
+          ],
+          "radius_mm": 505.676,
+          "half_length_mm": 1353.596,
+          "tilt_deg": 21.902083,
+          "tilt_toward_deg": -94.299764
+        }
+      ]
+    },
+    {
+      "look": "crystal",
+      "seed": 1110,
+      "fill_color": [
+        1.0,
+        0.15,
+        0.15,
+        1.0
+      ],
+      "blocks": [
+        {
+          "kind": "capsule",
+          "center_mm": [
+            74496.489,
+            -29909.921,
+            36941.205
+          ],
+          "radius_mm": 492.787,
+          "half_length_mm": 1696.478,
+          "tilt_deg": 28.424271,
+          "tilt_toward_deg": -169.677721
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            74434.338,
+            -30805.444,
+            36780.759
+          ],
+          "radius_mm": 499.955,
+          "half_length_mm": 1896.205,
+          "tilt_deg": 24.573299,
+          "tilt_toward_deg": 107.235035
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            73325.804,
+            -30813.692,
+            36887.544
+          ],
+          "radius_mm": 599.138,
+          "half_length_mm": 2056.194,
+          "tilt_deg": 27.078096,
+          "tilt_toward_deg": 44.873484
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            73729.882,
+            -29725.889,
+            37205.56
+          ],
+          "radius_mm": 457.808,
+          "half_length_mm": 1363.201,
+          "tilt_deg": 27.662879,
+          "tilt_toward_deg": -28.611089
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            74431.899,
+            -28938.218,
+            36802.278
+          ],
+          "radius_mm": 477.303,
+          "half_length_mm": 2162.238,
+          "tilt_deg": 28.473098,
+          "tilt_toward_deg": -104.015992
+        }
+      ]
+    },
+    {
+      "look": "crystal",
+      "seed": 1111,
+      "fill_color": [
+        1.0,
+        0.15,
+        0.15,
+        1.0
+      ],
+      "blocks": [
+        {
+          "kind": "capsule",
+          "center_mm": [
+            30427.862,
+            -74007.722,
+            36980.128
+          ],
+          "radius_mm": 582.054,
+          "half_length_mm": 1722.989,
+          "tilt_deg": 29.803589,
+          "tilt_toward_deg": -160.021797
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            30106.144,
+            -74513.565,
+            36750.3
+          ],
+          "radius_mm": 525.891,
+          "half_length_mm": 2000.66,
+          "tilt_deg": 22.697756,
+          "tilt_toward_deg": 112.103024
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            29603.798,
+            -74650.277,
+            36758.396
+          ],
+          "radius_mm": 592.815,
+          "half_length_mm": 1982.236,
+          "tilt_deg": 21.179917,
+          "tilt_toward_deg": 52.514232
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            29616.72,
+            -74004.217,
+            36839.217
+          ],
+          "radius_mm": 411.979,
+          "half_length_mm": 2017.319,
+          "tilt_deg": 21.776781,
+          "tilt_toward_deg": -25.855518
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            30213.139,
+            -73515.976,
+            36899.101
+          ],
+          "radius_mm": 438.137,
+          "half_length_mm": 1958.705,
+          "tilt_deg": 21.309671,
+          "tilt_toward_deg": -110.371806
+        }
+      ]
+    },
+    {
+      "look": "rock",
+      "seed": 1300,
+      "center_mm": [
+        33979.717,
+        54311.519,
+        10810.449
+      ],
+      "radius_mm": 1620.898,
+      "half_length_mm": 1274.004,
+      "tilt_deg": 65.571725,
+      "tilt_toward_deg": 83.001099
+    },
+    {
+      "look": "rock",
+      "seed": 1301,
+      "center_mm": [
+        54172.334,
+        26142.926,
+        10840.414
+      ],
+      "radius_mm": 1680.828,
+      "half_length_mm": 195.32,
+      "tilt_deg": 75.939443,
+      "tilt_toward_deg": 77.006711
+    },
+    {
+      "look": "rock",
+      "seed": 1302,
+      "center_mm": [
+        49877.983,
+        42166.018,
+        10902.594
+      ],
+      "radius_mm": 1805.188,
+      "half_length_mm": 912.603,
+      "tilt_deg": 60.432972,
+      "tilt_toward_deg": 99.301267
+    },
+    {
+      "look": "rock",
+      "seed": 1303,
+      "center_mm": [
+        19587.988,
+        56855.187,
+        10885.844
+      ],
+      "radius_mm": 1771.688,
+      "half_length_mm": 1209.07,
+      "tilt_deg": 84.79096,
+      "tilt_toward_deg": -91.889945
+    },
+    {
+      "look": "rock",
+      "seed": 1304,
+      "center_mm": [
+        36497.245,
+        80323.313,
+        10554.025
+      ],
+      "radius_mm": 1108.05,
+      "half_length_mm": 1274.909,
+      "tilt_deg": 74.603565,
+      "tilt_toward_deg": -88.198614
+    },
+    {
+      "look": "rock",
+      "seed": 1305,
+      "center_mm": [
+        57198.771,
+        48115.416,
+        10618.522
+      ],
+      "radius_mm": 1237.043,
+      "half_length_mm": 644.733,
+      "tilt_deg": 69.412841,
+      "tilt_toward_deg": 42.249618
+    },
+    {
+      "look": "rock",
+      "seed": 1306,
+      "center_mm": [
+        70322.963,
+        53529.495,
+        10831.329
+      ],
+      "radius_mm": 1662.658,
+      "half_length_mm": 1399.467,
+      "tilt_deg": 61.296256,
+      "tilt_toward_deg": 51.028403
+    },
+    {
+      "look": "rock",
+      "seed": 1307,
+      "center_mm": [
+        30267.697,
+        77513.39,
+        10783.433
+      ],
+      "radius_mm": 1566.867,
+      "half_length_mm": 239.635,
+      "tilt_deg": 72.404727,
+      "tilt_toward_deg": -47.433053
+    },
+    {
+      "look": "rock",
+      "seed": 1308,
+      "center_mm": [
+        47011.872,
+        58860.722,
+        10615.611
+      ],
+      "radius_mm": 1231.221,
+      "half_length_mm": 1091.54,
+      "tilt_deg": 70.240017,
+      "tilt_toward_deg": 106.317026
+    },
+    {
+      "look": "rock",
+      "seed": 1309,
+      "center_mm": [
+        9707.013,
+        54242.389,
+        10472.91
+      ],
+      "radius_mm": 945.819,
+      "half_length_mm": 452.255,
+      "tilt_deg": 68.06833,
+      "tilt_toward_deg": -144.986793
+    },
+    {
+      "look": "rock",
+      "seed": 1310,
+      "center_mm": [
+        15190.491,
+        70767.585,
+        10710.012
+      ],
+      "radius_mm": 1420.024,
+      "half_length_mm": 711.333,
+      "tilt_deg": 80.08506,
+      "tilt_toward_deg": 106.76019
+    },
+    {
+      "look": "rock",
+      "seed": 1311,
+      "center_mm": [
+        39609.602,
+        39743.07,
+        10946.241
+      ],
+      "radius_mm": 1892.482,
+      "half_length_mm": 1107.56,
+      "tilt_deg": 67.749447,
+      "tilt_toward_deg": -113.742845
+    },
+    {
+      "look": "rock",
+      "seed": 1312,
+      "center_mm": [
+        -33979.717,
+        54311.519,
+        10810.449
+      ],
+      "radius_mm": 1620.898,
+      "half_length_mm": 1274.004,
+      "tilt_deg": 65.571725,
+      "tilt_toward_deg": 96.998901
+    },
+    {
+      "look": "rock",
+      "seed": 1313,
+      "center_mm": [
+        -54172.334,
+        26142.926,
+        10840.414
+      ],
+      "radius_mm": 1680.828,
+      "half_length_mm": 195.32,
+      "tilt_deg": 75.939443,
+      "tilt_toward_deg": 102.993289
+    },
+    {
+      "look": "rock",
+      "seed": 1314,
+      "center_mm": [
+        -49877.983,
+        42166.018,
+        10902.594
+      ],
+      "radius_mm": 1805.188,
+      "half_length_mm": 912.603,
+      "tilt_deg": 60.432972,
+      "tilt_toward_deg": 80.698733
+    },
+    {
+      "look": "rock",
+      "seed": 1315,
+      "center_mm": [
+        -19587.988,
+        56855.187,
+        10885.844
+      ],
+      "radius_mm": 1771.688,
+      "half_length_mm": 1209.07,
+      "tilt_deg": 84.79096,
+      "tilt_toward_deg": -88.110055
+    },
+    {
+      "look": "rock",
+      "seed": 1316,
+      "center_mm": [
+        -36497.245,
+        80323.313,
+        10554.025
+      ],
+      "radius_mm": 1108.05,
+      "half_length_mm": 1274.909,
+      "tilt_deg": 74.603565,
+      "tilt_toward_deg": -91.801386
+    },
+    {
+      "look": "rock",
+      "seed": 1317,
+      "center_mm": [
+        -57198.771,
+        48115.416,
+        10618.522
+      ],
+      "radius_mm": 1237.043,
+      "half_length_mm": 644.733,
+      "tilt_deg": 69.412841,
+      "tilt_toward_deg": 137.750382
+    },
+    {
+      "look": "rock",
+      "seed": 1318,
+      "center_mm": [
+        -70322.963,
+        53529.495,
+        10831.329
+      ],
+      "radius_mm": 1662.658,
+      "half_length_mm": 1399.467,
+      "tilt_deg": 61.296256,
+      "tilt_toward_deg": 128.971597
+    },
+    {
+      "look": "rock",
+      "seed": 1319,
+      "center_mm": [
+        -30267.697,
+        77513.39,
+        10783.433
+      ],
+      "radius_mm": 1566.867,
+      "half_length_mm": 239.635,
+      "tilt_deg": 72.404727,
+      "tilt_toward_deg": -132.566947
+    },
+    {
+      "look": "rock",
+      "seed": 1320,
+      "center_mm": [
+        -47011.872,
+        58860.722,
+        10615.611
+      ],
+      "radius_mm": 1231.221,
+      "half_length_mm": 1091.54,
+      "tilt_deg": 70.240017,
+      "tilt_toward_deg": 73.682974
+    },
+    {
+      "look": "rock",
+      "seed": 1321,
+      "center_mm": [
+        -9707.013,
+        54242.389,
+        10472.91
+      ],
+      "radius_mm": 945.819,
+      "half_length_mm": 452.255,
+      "tilt_deg": 68.06833,
+      "tilt_toward_deg": -35.013207
+    },
+    {
+      "look": "rock",
+      "seed": 1322,
+      "center_mm": [
+        -15190.491,
+        70767.585,
+        10710.012
+      ],
+      "radius_mm": 1420.024,
+      "half_length_mm": 711.333,
+      "tilt_deg": 80.08506,
+      "tilt_toward_deg": 73.23981
+    },
+    {
+      "look": "rock",
+      "seed": 1323,
+      "center_mm": [
+        -39609.602,
+        39743.07,
+        10946.241
+      ],
+      "radius_mm": 1892.482,
+      "half_length_mm": 1107.56,
+      "tilt_deg": 67.749447,
+      "tilt_toward_deg": -66.257155
+    },
+    {
+      "look": "rock",
+      "seed": 1324,
+      "center_mm": [
+        -33979.717,
+        -54311.519,
+        10810.449
+      ],
+      "radius_mm": 1620.898,
+      "half_length_mm": 1274.004,
+      "tilt_deg": 65.571725,
+      "tilt_toward_deg": -96.998901
+    },
+    {
+      "look": "rock",
+      "seed": 1325,
+      "center_mm": [
+        -54172.334,
+        -26142.926,
+        10840.414
+      ],
+      "radius_mm": 1680.828,
+      "half_length_mm": 195.32,
+      "tilt_deg": 75.939443,
+      "tilt_toward_deg": -102.993289
+    },
+    {
+      "look": "rock",
+      "seed": 1326,
+      "center_mm": [
+        -49877.983,
+        -42166.018,
+        10902.594
+      ],
+      "radius_mm": 1805.188,
+      "half_length_mm": 912.603,
+      "tilt_deg": 60.432972,
+      "tilt_toward_deg": -80.698733
+    },
+    {
+      "look": "rock",
+      "seed": 1327,
+      "center_mm": [
+        -19587.988,
+        -56855.187,
+        10885.844
+      ],
+      "radius_mm": 1771.688,
+      "half_length_mm": 1209.07,
+      "tilt_deg": 84.79096,
+      "tilt_toward_deg": 88.110055
+    },
+    {
+      "look": "rock",
+      "seed": 1328,
+      "center_mm": [
+        -36497.245,
+        -80323.313,
+        10554.025
+      ],
+      "radius_mm": 1108.05,
+      "half_length_mm": 1274.909,
+      "tilt_deg": 74.603565,
+      "tilt_toward_deg": 91.801386
+    },
+    {
+      "look": "rock",
+      "seed": 1329,
+      "center_mm": [
+        -57198.771,
+        -48115.416,
+        10618.522
+      ],
+      "radius_mm": 1237.043,
+      "half_length_mm": 644.733,
+      "tilt_deg": 69.412841,
+      "tilt_toward_deg": -137.750382
+    },
+    {
+      "look": "rock",
+      "seed": 1330,
+      "center_mm": [
+        -70322.963,
+        -53529.495,
+        10831.329
+      ],
+      "radius_mm": 1662.658,
+      "half_length_mm": 1399.467,
+      "tilt_deg": 61.296256,
+      "tilt_toward_deg": -128.971597
+    },
+    {
+      "look": "rock",
+      "seed": 1331,
+      "center_mm": [
+        -30267.697,
+        -77513.39,
+        10783.433
+      ],
+      "radius_mm": 1566.867,
+      "half_length_mm": 239.635,
+      "tilt_deg": 72.404727,
+      "tilt_toward_deg": 132.566947
+    },
+    {
+      "look": "rock",
+      "seed": 1332,
+      "center_mm": [
+        -47011.872,
+        -58860.722,
+        10615.611
+      ],
+      "radius_mm": 1231.221,
+      "half_length_mm": 1091.54,
+      "tilt_deg": 70.240017,
+      "tilt_toward_deg": -73.682974
+    },
+    {
+      "look": "rock",
+      "seed": 1333,
+      "center_mm": [
+        -9707.013,
+        -54242.389,
+        10472.91
+      ],
+      "radius_mm": 945.819,
+      "half_length_mm": 452.255,
+      "tilt_deg": 68.06833,
+      "tilt_toward_deg": 35.013207
+    },
+    {
+      "look": "rock",
+      "seed": 1334,
+      "center_mm": [
+        -15190.491,
+        -70767.585,
+        10710.012
+      ],
+      "radius_mm": 1420.024,
+      "half_length_mm": 711.333,
+      "tilt_deg": 80.08506,
+      "tilt_toward_deg": -73.23981
+    },
+    {
+      "look": "rock",
+      "seed": 1335,
+      "center_mm": [
+        -39609.602,
+        -39743.07,
+        10946.241
+      ],
+      "radius_mm": 1892.482,
+      "half_length_mm": 1107.56,
+      "tilt_deg": 67.749447,
+      "tilt_toward_deg": 66.257155
+    },
+    {
+      "look": "rock",
+      "seed": 1336,
+      "center_mm": [
+        33979.717,
+        -54311.519,
+        10810.449
+      ],
+      "radius_mm": 1620.898,
+      "half_length_mm": 1274.004,
+      "tilt_deg": 65.571725,
+      "tilt_toward_deg": -83.001099
+    },
+    {
+      "look": "rock",
+      "seed": 1337,
+      "center_mm": [
+        54172.334,
+        -26142.926,
+        10840.414
+      ],
+      "radius_mm": 1680.828,
+      "half_length_mm": 195.32,
+      "tilt_deg": 75.939443,
+      "tilt_toward_deg": -77.006711
+    },
+    {
+      "look": "rock",
+      "seed": 1338,
+      "center_mm": [
+        49877.983,
+        -42166.018,
+        10902.594
+      ],
+      "radius_mm": 1805.188,
+      "half_length_mm": 912.603,
+      "tilt_deg": 60.432972,
+      "tilt_toward_deg": -99.301267
+    },
+    {
+      "look": "rock",
+      "seed": 1339,
+      "center_mm": [
+        19587.988,
+        -56855.187,
+        10885.844
+      ],
+      "radius_mm": 1771.688,
+      "half_length_mm": 1209.07,
+      "tilt_deg": 84.79096,
+      "tilt_toward_deg": 91.889945
+    },
+    {
+      "look": "rock",
+      "seed": 1340,
+      "center_mm": [
+        36497.245,
+        -80323.313,
+        10554.025
+      ],
+      "radius_mm": 1108.05,
+      "half_length_mm": 1274.909,
+      "tilt_deg": 74.603565,
+      "tilt_toward_deg": 88.198614
+    },
+    {
+      "look": "rock",
+      "seed": 1341,
+      "center_mm": [
+        57198.771,
+        -48115.416,
+        10618.522
+      ],
+      "radius_mm": 1237.043,
+      "half_length_mm": 644.733,
+      "tilt_deg": 69.412841,
+      "tilt_toward_deg": -42.249618
+    },
+    {
+      "look": "rock",
+      "seed": 1342,
+      "center_mm": [
+        70322.963,
+        -53529.495,
+        10831.329
+      ],
+      "radius_mm": 1662.658,
+      "half_length_mm": 1399.467,
+      "tilt_deg": 61.296256,
+      "tilt_toward_deg": -51.028403
+    },
+    {
+      "look": "rock",
+      "seed": 1343,
+      "center_mm": [
+        30267.697,
+        -77513.39,
+        10783.433
+      ],
+      "radius_mm": 1566.867,
+      "half_length_mm": 239.635,
+      "tilt_deg": 72.404727,
+      "tilt_toward_deg": 47.433053
+    },
+    {
+      "look": "rock",
+      "seed": 1344,
+      "center_mm": [
+        47011.872,
+        -58860.722,
+        10615.611
+      ],
+      "radius_mm": 1231.221,
+      "half_length_mm": 1091.54,
+      "tilt_deg": 70.240017,
+      "tilt_toward_deg": -106.317026
+    },
+    {
+      "look": "rock",
+      "seed": 1345,
+      "center_mm": [
+        9707.013,
+        -54242.389,
+        10472.91
+      ],
+      "radius_mm": 945.819,
+      "half_length_mm": 452.255,
+      "tilt_deg": 68.06833,
+      "tilt_toward_deg": 144.986793
+    },
+    {
+      "look": "rock",
+      "seed": 1346,
+      "center_mm": [
+        15190.491,
+        -70767.585,
+        10710.012
+      ],
+      "radius_mm": 1420.024,
+      "half_length_mm": 711.333,
+      "tilt_deg": 80.08506,
+      "tilt_toward_deg": -106.76019
+    },
+    {
+      "look": "rock",
+      "seed": 1347,
+      "center_mm": [
+        39609.602,
+        -39743.07,
+        10946.241
+      ],
+      "radius_mm": 1892.482,
+      "half_length_mm": 1107.56,
+      "tilt_deg": 67.749447,
+      "tilt_toward_deg": 113.742845
+    }
+  ],
+  "terrain_paints": [
+    {
+      "layers": [
+        2
+      ],
+      "points_mm": [
+        [
+          48000.0,
+          0.0
+        ],
+        [
+          -48000.0,
+          0.0
+        ]
+      ],
+      "arc_deg": [
+        180.0,
+        180.0
+      ],
+      "fill_color": [
+        0.03,
+        0.03,
+        0.04,
+        1.0
+      ],
+      "grid_color": [
+        0.1,
+        0.1,
+        0.12,
+        1.0
+      ]
+    }
   ]
 }
