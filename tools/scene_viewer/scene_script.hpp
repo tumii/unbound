@@ -341,6 +341,13 @@ struct SceneAgentSpec {
     ///   buildSceneSetup applies it with the regen gate closed as after a hit at the setup's tick;
     ///   runSceneReplay closes it again at placement.
     std::optional<int> shield_pct;
+    /// `hold=<ms>`: 1..10000, the agent starts inside a spawn hold of that length (its body is
+    ///   held and drawn with the spawn shell until the hold runs out), else `"--agent: invalid
+    ///   hold '<v>'"`; repeated: the last wins. nullopt: no hold, and always for `agents[0]` (the
+    ///   ego has no such flag). buildSceneSetup applies it through makeSpawnState's spawn_hold
+    ///   (spawnHoldFromDelay(ms / 1000)); scene_replay places it after the pre-roll, so the hold
+    ///   runs from recording time 0.
+    std::optional<int> hold_ms;
 };
 
 /// \brief A fully parsed scene_viewer invocation: the scene to build (map/suit/loadout/camera/
@@ -779,7 +786,8 @@ struct SceneScript {
 ///   pairs)/ `arm`/`grenade` (`<chassis>:<payload>`
 ///   tokens)/`x`/`y`/`z`/`team`/`yaw`/`pitch`/`flag`/`slot`/ `body`/`effect`/`name`/`armor`
 ///   (1..100, else `"--agent: invalid armor '<v>'"`)/`energy` (0..100, else `"--agent: invalid
-///   energy '<v>'"`)/`shield` (0..100, else `"--agent: invalid shield '<v>'"`), all optional,
+///   energy '<v>'"`)/`shield` (0..100, else `"--agent: invalid shield '<v>'"`)/`hold` (1..10000
+///   ms, else `"--agent: invalid hold '<v>'"`), all optional,
 ///   see `SceneAgentSpec`), `--camera free` with `--camera-at`,
 ///   `--look-at`, `--camera-frame` and `--camera-agent`, `--body-color`, `--effect-color` (see
 ///   the `SceneScript` fields of those names for their errors), `--spawn-xy <x_mm>,<y_mm>[,<z_mm>]`
