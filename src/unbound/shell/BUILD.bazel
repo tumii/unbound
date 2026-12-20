@@ -1516,6 +1516,8 @@ cc_test(
     name = "shell_test",
     srcs = ["shell_test.cc"],
     deps = [
+        ":follow_camera_pose",
+        "//unbound/kinematics:tuning",
         ":camera_track",
         ":cameras",
         ":color_settings",
