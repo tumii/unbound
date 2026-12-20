@@ -358,16 +358,15 @@ TEST(ApplyViewMessageTest, AShownVoiceLineIsPublishedAsItsChatLineWithItsCall) {
 }
 
 // A replay rebuild stamps a one-shot `now - (p - its time)`; a timed grab call recorded N s
-// before the shown position lands N s before `now`. The longest grab call is 45 s (step 9).
+// before the shown position lands N s before `now`. The longest grab call takes the largest step.
 class RebuiltVoiceTimerTest : public ::testing::Test {
    protected:
     static constexpr std::int64_t k_s = 1'000'000'000;
     static constexpr std::int64_t k_now = 1000 * k_s;
-    static constexpr std::uint8_t k_longest_step = 9;
 
     static VoiceCall longestGrab() {
         return VoiceCall{VoiceLineId::k_grab_time, VoiceAudience::k_team,  VoicePlacement::k_radio,
-                         VoiceDirection::k_none,   VoiceDirection::k_none, k_longest_step};
+                         VoiceDirection::k_none,   VoiceDirection::k_none, k_voice_time_steps};
     }
 
     // The voice timer state the HUD folds from a view whose call was rebuilt `ago_ns` before now.
