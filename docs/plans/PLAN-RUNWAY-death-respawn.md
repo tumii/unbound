@@ -92,7 +92,7 @@ Code facts the plans rest on (read at `50a713fc4`):
 |---|---|---|---|---|
 | DR-1 | the host's death respawn, `k_respawn_refused`, refusals of spawn requests | normal | none | merged |
 | DR-2 | local play's death respawn, the refusal count in the session view (local, host, client, kill-cam spool) | normal | DR-1 | merged |
-| DR-3 | `PLAN-death-respawn-shell.md`: the shell on the always-a-body flow, refusal to the spawn screen, the fallback removed | high | DR-2 | ready |
+| DR-3 | the shell on the always-a-body flow, refusal to the spawn screen, the fallback removed | high | DR-2 | merged |
 | DR-4 | `PLAN-death-cam.md`: the death cam timeline, kill-cam overlay, K cut | normal | DR-3 | ready |
 | DR-5 | `PLAN-death-respawn-cleanup.md` | low | DR-4 | planned (branch end) |
 
@@ -102,7 +102,7 @@ Between DR-1 and DR-3 the branch is in a mixed state on purpose (the old shell s
 ## Branch state (orchestrator)
 
 - Forked from `main` at `50a713fc4`; `main` last merged in: never.
-- Branch head after the last merge: DR-2's merge, unit gate green at 1098 tests.
+- Branch head after the last merge: DR-3's merge, unit gate green at 1098 tests.
 - Open issue files the branch filed: none.
 
 ## In flight (orchestrator)
@@ -111,7 +111,7 @@ None.
 
 ## Resume here (orchestrator)
 
-Run DR-3 (`PLAN-death-respawn-shell.md`, Pair high). Before DR-3, settle the two open decisions below (slice-wars round end, shootout waiter refusal): DR-3 opens the spawn screen on every refusal.
+Run DR-4 (`PLAN-death-cam.md`; visible: art critic with scene-viewer shots). The two open decisions below (slice-wars round end, shootout waiter refusal) are server-side and must be settled before the branch end.
 
 ## Leftovers for the cleanup plan (orchestrator)
 
@@ -119,12 +119,18 @@ Run DR-3 (`PLAN-death-respawn-shell.md`, Pair high). Before DR-3, settle the two
 - DR-2 untested: a tutorial death gets no death respawn (no tutorial-director fixture in `src/unbound/testing/`), the remembered pick kept across `/map` and `/restart`, and the session-hold branch of a local death respawn whose `selectSpawn` point is not the pick (`local_session.hpp`; header-only fix, tester not rerun on it).
 - `death_respawn_smoke_test` (seven loopback cases with 0.5 to 2 s wall-clock bounds) runs in the unit stage; move it to `manual` + `smoke` if it flakes.
 - A client spawn request sent within the host's 250 ms spawn-request interval is re-sent once by the spawn retry before its deferred answer arrives (harmless; decide whether the retry should respect the interval).
+- DR-3 departs from its plan's wording on purpose: any armored body (held or not) clears `awaiting_respawn`; only a live body clears `after_death` and `respawn_refused` (orchestrator's call, reviewer_high agreed).
+- DR-3 nits: `refused_before_death` can outlive a refusal that answered no death edge until a live body (harmless; a later held-body death would land on the spawn screen); `respawn_refused` Doxygen no longer covers every way it is set; `funnel.hpp` class Doxygen reflowed into one paragraph ("Frame order" and tutorial sentences); `StepShellTest` smoke allows 4 frames for the zoom start where the header promises the count frame; suicide detection is this frame's count rise only (a client K suicide whose count precedes the held snapshot starts a needless grace).
 - Nit: `AnEgoOutOfALiveShootoutRoundCountsARefusedRespawnLocal` could check that the private round line arrives (`takeLocalChat`), not its wording.
 - Nits: vacuous body checks after the rewrite in `game_host_hardening_test.cc` (`ARawAndAReliable...`, `AThrowingWelcome...`; a position check against the new request restores them) and the zero-trip `!j.hasBody()` loop in `round_ids_smoke_test.cc`.
 
 ## Held playtest steps (orchestrator)
 
-None yet. DR-3 and DR-4 carry steps `P-FUNNEL-40` onward; they supersede on `main`: P-AUD-15 (the 4 s zoom listener), and the zoom-out parts of P-REP-09; the orchestrator checks the rest of `PLAYTEST.md`'s "zoom-out" steps (P-REN-147 and the cutaway steps) at the branch end: they keep their purpose (a high camera after a death) but need "with the kill cam on" and "4 s" wording dropped and `respawn_delay_s = 8` set so the top view shows.
+### Funnel
+
+- P-FUNNEL-40 Death loop over a real link: `./play --host` (ctf, `dangerous_crossing_ta`, `bots = 4`) and a second machine `./play --connect <host IP>`; on the client, die twenty times by every cause (shot by a bot, K, crater from the highest point), half of them clicking repeatedly and pressing K during the zoom-out and kill-cam. Correct: every time the client ends up in play on a held body at its last pick (SPAWN NOW countdown, then release on K or click), or with M on the spawn screen; the camera is never under the map or inside a structure; no spawn screen opens by itself. Wrong: any death that leaves the client in play without a body, a K/M prompt with an empty timer, or a camera at the map's origin.
+
+Notes: DR-4 carries steps `P-FUNNEL-40` onward; they supersede on `main`: P-AUD-15 (the 4 s zoom listener), and the zoom-out parts of P-REP-09; the orchestrator checks the rest of `PLAYTEST.md`'s "zoom-out" steps (P-REN-147 and the cutaway steps) at the branch end: they keep their purpose (a high camera after a death) but need "with the kill cam on" and "4 s" wording dropped and `respawn_delay_s = 8` set so the top view shows.
 
 ## Branch end
 
