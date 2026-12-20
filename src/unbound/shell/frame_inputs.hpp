@@ -23,7 +23,7 @@
 #include "src/unbound/shell/time_scale.hpp"
 #include "src/unbound/ui/match_summary_layout.hpp"
 #include "src/unbound/world/map_data.hpp"
-#include "src/unbound/world/overview_terrain.hpp"
+#include "src/unbound/world/overview_level.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
@@ -157,7 +157,7 @@ struct BackendSwap {
 ///   steps.
 struct ShellMap {
     GameMap const* map = nullptr;
-    OverviewTerrain const* overview_terrain = nullptr;
+    OverviewLevels const* overview_levels = nullptr;  ///< one overview grid per map level
     OverviewStructures const* overview_structures = nullptr;
     std::vector<MapObjective> const* flag_stands = nullptr;
     double max_terrain_mm = 0.0;  ///< the map's highest terrain (app::maxTerrainHeightMm)

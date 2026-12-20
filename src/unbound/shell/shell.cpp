@@ -785,7 +785,7 @@ class Frame {
         ui::TutorialView const tutorial_view = m_view.tutorial.value_or(ui::TutorialView{});
 
         AssemblyContext context{.map = *m_in.map.map,
-                                .overview_terrain = *m_in.map.overview_terrain,
+                                .overview_levels = *m_in.map.overview_levels,
                                 .overview_structures = *m_in.map.overview_structures,
                                 .flag_stands = *m_in.map.flag_stands};
         context.announcements =

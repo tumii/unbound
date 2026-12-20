@@ -36,7 +36,7 @@
 #include "src/unbound/ui/tutorial_view.hpp"
 #include "src/unbound/world/color_palette.hpp"
 #include "src/unbound/world/map_data.hpp"
-#include "src/unbound/world/overview_terrain.hpp"
+#include "src/unbound/world/overview_level.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/vec3.hpp"
@@ -70,6 +70,11 @@ struct AssemblyState {
     std::vector<PlayerState> overview_agents;
     /// The overview frame last assembled; FrameAssembly::hud.overview points here.
     OverviewFrame overview_frame;
+    /// The minimap level picked last frame for minimap_level_agent (overviewLevelAt's held
+    /// level); both empty while the minimap has no viewer.
+    std::optional<std::uint32_t> minimap_level;
+    /// The agent the minimap level was last picked for.
+    std::optional<std::uint64_t> minimap_level_agent;
     /// The agents the spectator cameras chose from in the last assembleFrame (spectatorTargets);
     /// FrameAssembly::hud.followed points into it, so that pointer stays valid until the next
     /// assembleFrame on this state (or until this state is destroyed).
@@ -124,7 +129,7 @@ struct HudPointerOutput {
 ///   is the physics-derived wall face the ego's ski lock would attach to (app computes it).
 struct AssemblyContext {
     GameMap const& map;                             ///< the loaded map
-    OverviewTerrain const& overview_terrain;        ///< the map's overview terrain
+    OverviewLevels const& overview_levels;          ///< the map's overview grid per level
     OverviewStructures const& overview_structures;  ///< the map's overview structures
     std::vector<MapObjective> const& flag_stands;   ///< the map's flag stands
     /// The match HUD view the app built this frame (its banners need the SDL palette); null when

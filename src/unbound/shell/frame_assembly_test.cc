@@ -165,12 +165,12 @@ class FrameAssemblyTest : public ::testing::Test {
     FrameInputs m_in;
     std::shared_ptr<SessionView> m_view;
     GameMap m_map = flatFloor();
-    OverviewTerrain m_terrain;
+    OverviewLevels m_overview_levels{.terrains = {OverviewTerrain{}}};
     OverviewStructures m_structures;
     std::vector<MapObjective> m_flag_stands;
     MatchHudView m_match;
     AssemblyContext m_context{.map = m_map,
-                              .overview_terrain = m_terrain,
+                              .overview_levels = m_overview_levels,
                               .overview_structures = m_structures,
                               .flag_stands = m_flag_stands};
     AssemblyState m_state = makeAssemblyState(k_second_ns);
