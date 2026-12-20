@@ -70,6 +70,7 @@ namespace {
 
 constexpr std::int64_t k_tick_ns = k_physics_tick_ns;
 
+// ISSUE 26-12-21-07 No test fixture runs the tutorial director in local play
 // Local playtest with simulated ping (runPhysicsThread's `simulated_ping_ms`, the round-trip).
 // When > 0, the render/input path runs through a GameClient that predicts locally and reconciles
 // against the in-process authoritative GameServer over a LoopbackLink carrying this round-trip

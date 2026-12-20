@@ -58,6 +58,8 @@ inline constexpr double k_death_cam_view_clear_mm = 2000.0;
 ///   `map.structure_grid` was built over `map.structures` as they are now (as
 ///   render3d::cameraObstacles needs); `max_terrain_mm == maxTerrainHeightMm(map)`.
 /// \todo ISSUE 26-12-20-10 The cleared start takes up to 5.4 ms on ubd_skatepark (centre death)
+/// \todo ISSUE 26-12-21-06 The terrain's shade and grid change with camera height (the death cam's
+/// descent flickers in tone)
 [[nodiscard]] CameraPose deathCamClearStart(GameMap const& map, CameraPose const& start,
                                             CameraPose const& top, double max_terrain_mm);
 

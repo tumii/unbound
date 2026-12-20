@@ -110,6 +110,7 @@ struct DeathState {
     /// This frame: the death cam shows its own pose (ui::deathCamPose has a value), not the
     /// player's own camera. Written by the shell (stepShell) before the assembly's frame start
     /// and again after updateDeath; the death module never reads it.
+    /// \todo ISSUE 26-12-21-04 The death cam's posed flag lives on the death module's state
     bool death_cam_posed = false;
     /// This frame: a kill-cam is on screen (the published one, unless the shell left it).
     bool killcam_on = false;

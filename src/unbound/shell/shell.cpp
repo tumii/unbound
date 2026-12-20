@@ -720,6 +720,7 @@ class Frame {
                 thirdPortRig(m_config, cameras.mouselook_view), m_in.third_person_distance_scale,
                 *m_in.map.map, agent_frac);
         }
+        // ISSUE 26-12-21-05 The first-person viewmodel pops in at the death cam's hand-off
         return ui::deathCamPose(cam.from_top ? m_top_view_pose : cam.start, m_top_view_pose, ego,
                                 m_frame_in.now_ns - cam.started_ns, remaining);
     }

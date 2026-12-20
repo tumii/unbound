@@ -97,7 +97,7 @@ Code facts the plans rest on (read at `50a713fc4`):
 | DR-3 | the shell on the always-a-body flow, refusal to the spawn screen, the fallback removed | high | DR-2 | merged |
 | DR-4 | `PLAN-death-cam.md`: the death cam timeline, kill-cam overlay, K cut | normal | DR-3 | merged |
 | DR-4b | `PLAN-death-cam-descent-orientation.md`: the descent's look at the held body's view target | normal (tie-breaker used) | DR-4 | merged |
-| DR-4c | `PLAN-death-cam-rise-framing.md`: the rise looks at the death site for its first second (ISSUE 26-12-20-12) | normal | DR-5 | draft: probe death-rise-1 (2026-12-20) failed the planned rule (a 180° flip, up to 17°/frame); the plan's open question 1 is the developer's. Runs after DR-5, which reworks `deathCamClearStart` first. |
+| DR-4c | `PLAN-death-cam-rise-framing.md`: the rise looks at the death site for its first second (ISSUE 26-12-20-12) | normal | DR-5 | merged |
 | DR-6 | `PLAN-slice-wars-round-end-bodies.md`: every human duelist gets a held body at a slice-wars round end | normal | DR-3 | merged |
 | DR-5 | `PLAN-death-respawn-cleanup.md` | low | DR-6 | ready; runs after DR-6 (both touch `game_host.hpp`), before DR-4c (planner, 2026-12-20, so DR-4c's stall blocks nothing). Probes 5-2 and 5-3 (2026-12-20): the bounded search with a precomputed max terrain returns identical results and is faster on every map (the `ubd_rabbit_hole` slowdown was the per-call `maxTerrainHeightMm`). The worst default map is `ubd_skatepark` at 5.4 ms, so ISSUE 26-12-20-10 is narrowed. |
 
@@ -107,8 +107,8 @@ Between DR-1 and DR-3 the branch is in a mixed state on purpose (the old shell s
 ## Branch state (orchestrator)
 
 - Forked from `main` at `50a713fc4`; `main` last merged in: never.
-- Branch head after the last merge: cf5209501 (DR-6), unit gate green at 1100 tests.
-- Open issue files the branch filed: 26-12-20-10 (cleared-start cost unmeasured; measure before the branch end), 26-12-20-11 (cleared start facing a wall), 26-12-20-12 (Decide: rise framing), 26-12-20-14 (local play never fills the ladder, so the local round-end respawn never fires).
+- Branch head after the last merge: 2e78f6c29 (DR-5), unit gate green at 1100 tests.
+- Open issue files the branch filed: 26-12-20-10 (cleared start up to 5.4 ms on `ubd_skatepark`), 26-12-21-04 (`death_cam_posed` on DeathState), 26-12-21-05 (viewmodel pop-in at the hand-off), 26-12-21-06 (terrain tone changes with camera height), 26-12-21-07 (no tutorial-director fixture), 26-12-20-12 (Decide: rise framing), 26-12-20-14 (local play never fills the ladder, so the local round-end respawn never fires).
 
 ## In flight (orchestrator)
 
@@ -116,9 +116,11 @@ None.
 
 ## Resume here (orchestrator)
 
-DR-6 is merged. Next: DR-5 (`PLAN-death-respawn-cleanup.md`, ready, Pair low), then DR-4c (draft, the developer's open question), then the branch-end steps. Before the branch end: time `deathCamClearStart` (ISSUE 26-12-20-10) and settle the two open decisions below (slice-wars round end, shootout waiter refusal).
+DR-6 and DR-5 are merged. Left: DR-4c (`PLAN-death-cam-rise-framing.md`, draft: its open question 1 is the developer's), then the branch-end steps (merge `main`, reconcile docs, final cleanup of the leftovers below, cloud gate). The branch merges into `main` only on the developer's word. Before the branch end: time `deathCamClearStart` (ISSUE 26-12-20-10) and settle the two open decisions below (slice-wars round end, shootout waiter refusal).
 
 ## Leftovers for the cleanup plan (orchestrator)
+
+- DR-5: `round_ids_smoke_test.cc:160-163` loop can run zero times (vacuous; the plan's "bodiless after the death" premise was false: the death respawn answers in the same tick); a replacement spawn request to a joiner with a body never moved it to x=1000 in 2000 steps (unexplained, likely ignored while bodied). Test-only pins: the remaining-hold "one tick left" case cannot tell flooring from no subtraction; the skatepark test picks fov 1.0 and aspect 16/9.
 
 - DR-6 review nits: `local_session.hpp` refusals paragraph leaves a stray short line "///   `tutorial` (default"; the plan's "depending on `:game_server` only" was too narrow (`round_end_respawn` also needs `physics:types` and `game:match_event`); the plan's "Smoke:" case is covered by `RoundEndHostTest.TheIntermissionEndsInTheNextRoundsStart` in the unit stage.
 
