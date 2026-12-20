@@ -20,6 +20,7 @@
 #include "gtest/gtest.h"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/map_flag_modes.hpp"
+#include "src/unbound/world/play_bounds.hpp"
 #include "src/unbound/world/region.hpp"
 #include "src/unbound/world/spawn_surface.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
@@ -385,6 +386,22 @@ TEST(UbdCaveMap, HasABlueSunEightTimesTheRealSunsDiameter) {
     EXPECT_GT(s.color[2], s.color[1]);
 }
 
+// --- sky and play bounds ---
+
+TEST(UbdCaveMap, HasASkyImageWithASun) {
+    EXPECT_GT(caveMap().skybox.face_size, 0u);
+    EXPECT_TRUE(caveMap().skybox.sun.has_value());
+}
+
+TEST(UbdCaveMap, PlayBoundsAreACircleOfTwoHundredMetresAboutTheOrigin) {
+    ASSERT_TRUE(caveMap().play_bounds.has_value());
+    PlayBoundsMm const& b = *caveMap().play_bounds;
+    EXPECT_EQ(b.shape, PlayBoundsShape::k_circle);
+    EXPECT_NEAR(b.center_x_mm, 0.0, 1e-6);
+    EXPECT_NEAR(b.center_y_mm, 0.0, 1e-6);
+    EXPECT_NEAR(b.radius_mm, 200000.0, 1e-6);
+}
+
 // --- walls, tunnels, highway (structure columns) ---
 
 constexpr double k_wall_deg[] = {0.0, 90.0, 180.0, 270.0};
@@ -546,6 +563,72 @@ TEST(UbdCaveMap, WallsTunnelsAndHighwayAreMirrorSymmetricAboutBothAxes) {
         std::vector<bool> const here = structureColumn(p.x, p.y);
         EXPECT_EQ(here, structureColumn(-p.x, p.y)) << p.x << "," << p.y << " mirrored in x";
         EXPECT_EQ(here, structureColumn(p.x, -p.y)) << p.x << "," << p.y << " mirrored in y";
+    }
+}
+
+// --- arch ---
+
+// u_end = middle_hole_radius_m + hidden_overlap_m; rho = wall_inner_m - u_end (mm).
+constexpr double k_arch_u_end = 24100.0;
+constexpr double k_arch_rho = 23900.0;
+constexpr double k_wall_top = 45000.0;
+
+TEST(UbdCaveMap, InsideTheWallsInnerEndTheArchIsOpenUnderItsCircleAndSolidAboveIt) {
+    for (double const a : k_wall_deg) {
+        Xy const end = wallPoint(a, k_arch_u_end, 0.0);
+        double const z_s = layerAt(k_ceiling, end.x, end.y) - k_arch_rho;
+        for (double const u : {24500.0, 30000.0, 36000.0, 42000.0, 47500.0}) {
+            double const du = u - k_arch_u_end;
+            double const arc = z_s + std::sqrt(k_arch_rho * k_arch_rho - du * du);
+            for (double const v : k_across) {
+                Xy const p = wallPoint(a, u, v);
+                double const floor = layerAt(k_floor, p.x, p.y);
+                if (arc - 50.0 > floor) expectSpan(p, floor, arc - 50.0, false, "under the arch");
+                if (arc + 50.0 < k_wall_top - 50.0) {
+                    expectSpan(p, arc + 50.0, k_wall_top - 50.0, true, "over the arch");
+                }
+            }
+        }
+    }
+}
+
+TEST(UbdCaveMap, NoStructureStandsInsideTheMiddleHoleOnAWallsAxis) {
+    for (double const a : k_wall_deg) {
+        for (double const v : k_across) {
+            expectSpan(wallPoint(a, 23900.0, v), 0.0, k_column_top, false,
+                       "inside the middle hole");
+        }
+    }
+}
+
+TEST(UbdCaveMap, PastTheArchsFootTheWallIsSolidFromSixToFortyFiveMetres) {
+    for (double const a : k_wall_deg) {
+        for (double const u : {48500.0, 60000.0}) {
+            for (double const v : k_across) {
+                expectSpan(wallPoint(a, u, v), 6050.0, 44950.0, true, "wall past the arch foot");
+            }
+        }
+    }
+}
+
+TEST(UbdCaveMap, NoWallStructurePokesThroughTheTop) {
+    int failures = 0;
+    for (double const a : k_wall_deg) {
+        for (double u = 24500.0; u <= 60000.0; u += 500.0) {
+            for (double const v : {-2100.0, 0.0, 2100.0}) {
+                Xy const p = wallPoint(a, u, v);
+                double const top = layerAt(k_top, p.x, p.y);
+                for (double z = top; z <= top + 40000.0; z += 50.0) {
+                    if (structureAt(p.x, p.y, z)) {
+                        if (++failures <= 10) {
+                            ADD_FAILURE() << a << " deg u " << u << " v " << v << ": structure at "
+                                          << z << " over the top at " << top;
+                        }
+                        break;
+                    }
+                }
+            }
+        }
     }
 }
 
