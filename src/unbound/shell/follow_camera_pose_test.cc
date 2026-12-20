@@ -11,13 +11,17 @@
 #include <limits>
 
 #include "src/unbound/render/camera3d.hpp"
+#include "src/unbound/render/camera_arm.hpp"
+#include "src/unbound/render/camera_pose.hpp"
 #include "src/unbound/render/view_cameras.hpp"
+#include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/layer_pair.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/region.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/structure/structure_primitive.hpp"
 
 namespace unbound::app {
 namespace {
@@ -151,6 +155,94 @@ TEST(FollowCameraPoseTest, ThirdPersonIsTheThirdPersonCameraOnTheMap) {
         EXPECT_DOUBLE_EQ(pose.yaw_rad, cam.yaw);
         EXPECT_DOUBLE_EQ(pose.pitch_rad, cam.pitch);
     }
+}
+
+// --- deathCamClearStart ---
+
+constexpr double k_roof_top_z_mm = 4500.0;
+
+// flatFloor plus a flat roof slab over the origin: 6 m x 6 m, its top at k_roof_top_z_mm.
+GameMap floorWithRoof() {
+    GameMap map = flatFloor();
+    StructurePrimitive roof;
+    roof.kind = StructureKind::k_box;
+    roof.center_z_mm = k_roof_top_z_mm - 500.0;
+    roof.half_x_mm = 3000.0;
+    roof.half_y_mm = 3000.0;
+    roof.half_z_mm = 500.0;
+    map.structures.push_back(roof);
+    return map;
+}
+
+bool clear(GameMap const& map, Vec3d const& p) {
+    return render3d::cameraPointClear(map, render3d::Vec3{p.x, p.y, p.z},
+                                      render::k_camera_arm_clearance_mm);
+}
+
+double length(Vec3d const& d) { return std::sqrt(dot(d, d)); }
+
+CameraPose pose(double x, double y, double z, double yaw, double pitch) {
+    return CameraPose{Vec3d{x, y, z}, yaw, pitch};
+}
+
+TEST(DeathCamClearStartTest, AnOpenAirStartIsReturnedUnchanged) {
+    GameMap const map = flatFloor();
+    CameraPose const start = pose(200.0, -300.0, 1600.0, 0.4, -0.3);
+    CameraPose const top = pose(1000.0, 500.0, 6000.0, 1.2, -1.4);
+    ASSERT_TRUE(clear(map, start.position_mm)) << "premise";
+    ASSERT_TRUE(clear(map, top.position_mm)) << "premise";
+    CameraPose const out = deathCamClearStart(map, start, top);
+    EXPECT_EQ(out.position_mm.x, start.position_mm.x);
+    EXPECT_EQ(out.position_mm.y, start.position_mm.y);
+    EXPECT_EQ(out.position_mm.z, start.position_mm.z);
+    EXPECT_EQ(out.yaw_rad, start.yaw_rad);
+    EXPECT_EQ(out.pitch_rad, start.pitch_rad);
+}
+
+TEST(DeathCamClearStartTest, AStartUnderARoofMovesAboveItOnTheSegmentKeepingYawAndPitch) {
+    GameMap const map = floorWithRoof();
+    CameraPose const start = pose(0.0, 0.0, 1600.0, 0.4, -0.3);
+    CameraPose const top = pose(500.0, 200.0, 12000.0, 1.2, -1.4);
+    ASSERT_TRUE(clear(map, start.position_mm)) << "premise: the start itself is clear";
+    CameraPose const out = deathCamClearStart(map, start, top);
+    EXPECT_GT(out.position_mm.z, k_roof_top_z_mm) << "past the roof";
+    EXPECT_LE(out.position_mm.z,
+              k_roof_top_z_mm + render::k_camera_arm_clearance_mm + render::k_camera_arm_step_mm)
+        << "about one step past the last blocked sample";
+    EXPECT_EQ(out.yaw_rad, start.yaw_rad);
+    EXPECT_EQ(out.pitch_rad, start.pitch_rad);
+    // on the start -> top segment
+    Vec3d const seg = top.position_mm - start.position_mm;
+    Vec3d const off = out.position_mm - start.position_mm;
+    double const t = dot(off, seg) / dot(seg, seg);
+    EXPECT_GT(t, 0.0);
+    EXPECT_LE(t, 1.0);
+    EXPECT_NEAR(length(off - seg * t), 0.0, 1e-6);
+}
+
+TEST(DeathCamClearStartTest, EverySampleFromTheMovedStartToTheTopIsClear) {
+    GameMap const map = floorWithRoof();
+    CameraPose const start = pose(-500.0, 400.0, 1600.0, 0.0, 0.0);
+    CameraPose const top = pose(800.0, -600.0, 12000.0, 0.0, -1.4);
+    CameraPose const out = deathCamClearStart(map, start, top);
+    Vec3d const rest = top.position_mm - out.position_mm;
+    double const len = length(rest);
+    ASSERT_GT(len, 0.0);
+    for (double d = 0.0; d < len; d += render::k_camera_arm_step_mm) {
+        SCOPED_TRACE(d);
+        EXPECT_TRUE(clear(map, out.position_mm + rest * (d / len)));
+    }
+    EXPECT_TRUE(clear(map, top.position_mm));
+}
+
+TEST(DeathCamClearStartTest, AStartInsideTheRoofMovesPastItToo) {
+    GameMap const map = floorWithRoof();
+    CameraPose const start = pose(0.0, 0.0, k_roof_top_z_mm - 500.0, 0.1, 0.2);
+    CameraPose const top = pose(0.0, 0.0, 12000.0, 0.0, -1.4);
+    ASSERT_FALSE(clear(map, start.position_mm)) << "premise";
+    CameraPose const out = deathCamClearStart(map, start, top);
+    EXPECT_GT(out.position_mm.z, k_roof_top_z_mm);
+    EXPECT_TRUE(clear(map, out.position_mm));
 }
 
 TEST(MaxTerrainHeightMmTest, IsTheHighestLayer) {

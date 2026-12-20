@@ -59,6 +59,7 @@
 #include "unbound/game/loadout.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/knowledge.hpp"
+#include "unbound/structure/structure_primitive.hpp"
 
 namespace unbound::shell {
 namespace {
@@ -711,6 +712,7 @@ class DeathCamTimelineTest : public StepShellTest {
     static constexpr std::int64_t k_step_ns = 16'000'000;
     static constexpr std::int64_t k_killcam_ns = 2'500'000'000;
 
+   public:
     struct Sample {
         std::int64_t since_death_ns = 0;
         std::int64_t remaining_ns = 0;
@@ -719,8 +721,10 @@ class DeathCamTimelineTest : public StepShellTest {
         bool spectator_hud = false;
         bool voice_menu_open = false;
         ListenerPose listener;
+        std::optional<DeathCam> death_cam;
     };
 
+   protected:
     // The frame `since` the death on which run() presses the voice-menu key.
     std::optional<std::int64_t> m_voice_key_at;
 
@@ -769,7 +773,8 @@ class DeathCamTimelineTest : public StepShellTest {
             ShellOutputs const out = look(v, std::move(events));
             samples.push_back({since, remaining, out.frame.scene.camera_override,
                                m_state.death.death_cam_posed, m_state.assembly.spectator_hud_active,
-                               m_state.routing.voice_menu.has_value(), out.listener});
+                               m_state.routing.voice_menu.has_value(), out.listener,
+                               m_state.death.death_cam});
         }
         return samples;
     }
@@ -854,6 +859,73 @@ TEST_F(DeathCamTimelineTest, SmokeAKillCamPlaysOverTheDeathCamWhichKeepsItsClock
     EXPECT_NEAR(distanceMm(a, b), 0.0, 1e-6);
     EXPECT_NEAR(a.yaw_rad, b.yaw_rad, 1e-9);
     EXPECT_NEAR(a.pitch_rad, b.pitch_rad, 1e-9);
+}
+
+// The death point (-4000, 500, 0) under a 6 m x 6 m roof slab whose top is at k_roof_top_z_mm.
+constexpr double k_roof_top_z_mm = 4500.0;
+
+GameMap teamFloorWithRoofOverTheDeathPoint() {
+    GameMap map = teamFloor();
+    StructurePrimitive roof;
+    roof.kind = StructureKind::k_box;
+    roof.center_x_mm = -4000.0;
+    roof.center_y_mm = 500.0;
+    roof.center_z_mm = k_roof_top_z_mm - 500.0;
+    roof.half_x_mm = 3000.0;
+    roof.half_y_mm = 3000.0;
+    roof.half_z_mm = 500.0;
+    map.structures.push_back(roof);
+    return map;
+}
+
+// The start of a death cam not from the top is cleared on its first frame and kept after.
+void expectStartClearedOnceAndKept(std::vector<DeathCamTimelineTest::Sample> const& s) {
+    std::optional<CameraPose> first;
+    for (DeathCamTimelineTest::Sample const& x : s) {
+        if (!x.death_cam) continue;
+        SCOPED_TRACE(x.since_death_ns);
+        ASSERT_FALSE(x.death_cam->from_top) << "premise: a death cam from the death point";
+        EXPECT_TRUE(x.death_cam->start_cleared);
+        if (!first) {
+            first = x.death_cam->start;
+            continue;
+        }
+        EXPECT_EQ(x.death_cam->start.position_mm.x, first->position_mm.x);
+        EXPECT_EQ(x.death_cam->start.position_mm.y, first->position_mm.y);
+        EXPECT_EQ(x.death_cam->start.position_mm.z, first->position_mm.z);
+        EXPECT_EQ(x.death_cam->start.yaw_rad, first->yaw_rad);
+        EXPECT_EQ(x.death_cam->start.pitch_rad, first->pitch_rad);
+    }
+    EXPECT_TRUE(first.has_value()) << "a death cam ran";
+}
+
+TEST_F(DeathCamTimelineTest, AnOpenAirStartIsClearedOnTheFirstFrameAndNotRecomputed) {
+    std::vector<Sample> const s = run(false);
+    expectStartClearedOnceAndKept(s);
+    for (Sample const& x : s) {
+        if (!x.death_cam) continue;
+        EXPECT_LT(x.death_cam->start.position_mm.z, k_roof_top_z_mm)
+            << "premise for the roof test: the open-air start is below the roof's height";
+        break;
+    }
+}
+
+TEST_F(DeathCamTimelineTest, UnderARoofTheStartMovesAboveItAndTheRiseStaysOutside) {
+    m_map = teamFloorWithRoofOverTheDeathPoint();
+    std::vector<Sample> const s = run(false);
+    expectStartClearedOnceAndKept(s);
+    std::int64_t const rise_ns = ui::k_death_cam_rise_ns;
+    bool saw_rise = false;
+    for (Sample const& x : s) {
+        SCOPED_TRACE(x.since_death_ns);
+        if (x.death_cam) {
+            EXPECT_GT(x.death_cam->start.position_mm.z, k_roof_top_z_mm);
+        }
+        if (x.since_death_ns > rise_ns || !x.override_pose) continue;
+        saw_rise = true;
+        EXPECT_GT(x.override_pose->position_mm.z, k_roof_top_z_mm) << "never under the roof";
+    }
+    EXPECT_TRUE(saw_rise);
 }
 
 // death_cam_posed follows the death cam's own pose; in the own-view phase the player HUD shows.
