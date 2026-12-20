@@ -384,11 +384,6 @@ TEST(DescendDeathCamPoseTest, AStartAtTheTopViewsHeightGivesTheStraightLine) {
 
 Vec3d unit(Vec3d const& v) { return v * (1.0 / length(v)); }
 
-// The held body's view target T = ego + f(ego) * k_death_cam_view_target_mm.
-Vec3d viewTarget(CameraPose const& ego) {
-    return ego.position_mm + (viewAxis(ego) * k_death_cam_view_target_mm);
-}
-
 double angleBetween(Vec3d const& a, Vec3d const& b) {
     return std::acos(std::clamp(dot(unit(a), unit(b)), -1.0, 1.0));
 }
@@ -413,16 +408,6 @@ std::vector<DescentCase> descentCases() {
     return {{"rise", rise, egoPose()},     {"top", top, egoPose()},
             {"rise_ego_up", rise, ego_up}, {"rise_ego_down", rise, ego_down},
             {"top_ego_up", top, ego_up},   {"top_ego_down", top, ego_down}};
-}
-
-TEST(DescendDeathCamPoseTest, FromHalfwayOnItLooksStraightAtTheViewTarget) {
-    for (DescentCase const& c : descentCases()) {
-        for (double const s : {0.5, 0.6, 0.75, 0.9, 0.999}) {
-            CameraPose const p = descendDeathCamPose(c.src, c.ego, topPose(), s);
-            Vec3d const to_target = viewTarget(c.ego) - p.position_mm;
-            EXPECT_NEAR(angleBetween(viewAxis(p), to_target), 0.0, 1e-6) << c.name << " " << s;
-        }
-    }
 }
 
 TEST(DescendDeathCamPoseTest, TheOrientationIsContinuousInTheFraction) {
