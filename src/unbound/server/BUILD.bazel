@@ -1659,3 +1659,23 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# roundEndRespawnIds: the bodiless duelists a slice-wars round end names.
+cc_test(
+    name = "round_end_respawn_test",
+    srcs = ["round_end_respawn_test.cc"],
+    deps = [
+        ":game_server",
+        ":round_end_respawn",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/testing:net_test_util",
+        "//unbound/common:suit",
+        "//unbound/game:game_mode",
+        "//unbound/game:match_event",
+        "//unbound/game:match_phase",
+        "//unbound/state:agent",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
