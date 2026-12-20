@@ -30,6 +30,7 @@
 #include "src/unbound/server/chat_commands.hpp"
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/server/game_server.hpp"
+#include "src/unbound/server/round_end_respawn.hpp"
 #include "src/unbound/server/server_command.hpp"
 #include "src/unbound/session/command_rules.hpp"
 #include "src/unbound/session/correction_smoother.hpp"
@@ -376,6 +377,17 @@ void runPhysicsThread(
         again.hold_until_release = true;
         serve_ego_respawn(again);
     };
+    // Answers a slice-wars round end that left the ego bodiless, right after the death answer:
+    // the last served request again, held until release; nothing before any request was served.
+    auto const answer_ego_round_end = [&] {
+        if (tutorial.director != nullptr || session_team == k_spectator_team) return;
+        if (!last_respawn) return;
+        std::vector<std::uint64_t> const ids = roundEndRespawnIds(server);
+        if (std::ranges::find(ids, k_ego_agent_id) == ids.end()) return;
+        RespawnRequest again = *last_respawn;
+        again.hold_until_release = true;
+        serve_ego_respawn(again);
+    };
     auto const refresh_after_rebuild = [&] {
         session_view.resetRounds();
         session_view.clearMatchSummaries();
@@ -700,6 +712,7 @@ void runPhysicsThread(
                 app::recordStepTiming(step_timing);
             }
             answer_ego_death();
+            answer_ego_round_end();
             // Verdicts on the ego's actions reach the predicting client directly (no simulated
             // delay; they are rare).
             std::vector<ActionVerdict> ego_verdicts;
@@ -727,6 +740,7 @@ void runPhysicsThread(
                 app::recordStepTiming(step_timing);
             }
             answer_ego_death();
+            answer_ego_round_end();
             session_view.observeRounds(server.state());
             session_view.setAgentDebug(std::move(server_debug));
         }

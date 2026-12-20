@@ -4947,10 +4947,9 @@ TEST(GameHostTest, PlayBoundsNeverStopsAnInFlightProjectile) {
 // Two joiners over a LoopbackLink on the 3-slice fixture in slice wars, both spawn-requesting at
 // (0, 0): both bodies land inside their own team's spawn zone of zones[1] (the initial front,
 // spawn_zones[2]/[3]); a kill (the ordinary suicide path, GameServer::killAgent, on team 2's
-// duelist) moves the front and strips both bodies; once both re-request the SAME spawn -- exactly
-// what the client's own auto re-request does -- they land in zones[2]'s spawn zones
-// (spawn_zones[4]/[5]) instead; and the live owners the whole way ride the k_match_state
-// broadcast a real client reads.
+// duelist) moves the front and the same tick gives both held bodies at their SAME last request,
+// now in zones[2]'s spawn zones (spawn_zones[4]/[5]); and the live owners the whole way ride the
+// k_match_state broadcast a real client reads.
 TEST(GameHostTest,
      SliceWarsSmokeBothJoinersSpawnInTheFrontAKillMovesItAndZoneOwnersRideMatchState) {
     GameMap const map = sliceWarsValidMap();
@@ -5027,8 +5026,8 @@ TEST(GameHostTest,
     ASSERT_EQ(host.match().phase, MatchPhase::k_live);
 
     // Team 2's duelist dies -- through the ordinary suicide path (GameServer::killAgent) -- so
-    // team 1 wins the round, moving the front toward zones[2]; the winner loses its body, the
-    // loser gets its held death-respawn body.
+    // team 1 wins the round, moving the front toward zones[2]; the round end takes the winner's
+    // body and gives it a held round-end-respawn body, the loser gets its held death-respawn body.
     client_b.stream.send(encodeSuicideRequest());
     for (int t = 0; t < 10; ++t) {
         link.advance();
@@ -5037,20 +5036,15 @@ TEST(GameHostTest,
         pumpClient(client_a);
         pumpClient(client_b);
     }
-    EXPECT_FALSE(position_of(client_a.agent_id).has_value())
-        << "the winner loses its body too, at every slice-wars round end";
+    EXPECT_TRUE(position_of(client_a.agent_id).has_value())
+        << "the winner gets a held body back at every slice-wars round end";
     EXPECT_TRUE(position_of(client_b.agent_id).has_value());
 
-    // Both re-request their SAME spawn point, exactly as the client's own auto re-request does.
-    link.client().send(
-        encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0}));
-    second_link.send(
-        encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0}));
-    pump_until_both_have_bodies(60);
+    // Both held bodies stand at their SAME last request, placed under the moved front.
     pos_a = position_of(client_a.agent_id);
     pos_b = position_of(client_b.agent_id);
-    ASSERT_TRUE(pos_a.has_value()) << "the first duelist never respawned after the round end";
-    ASSERT_TRUE(pos_b.has_value()) << "the second duelist never respawned after the round end";
+    ASSERT_TRUE(pos_a.has_value()) << "the first duelist has no body after the round end";
+    ASSERT_TRUE(pos_b.has_value()) << "the second duelist has no body after the round end";
     EXPECT_TRUE(pointInPlanShape(map, map.spawn_zones[4].footprint, toMillimeters(pos_a->x),
                                  toMillimeters(pos_a->y)))
         << "team 1 must now land in zones[2]'s own spawn zone (the new front)";

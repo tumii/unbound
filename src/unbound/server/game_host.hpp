@@ -648,7 +648,7 @@ class GameHost {
 
     /// \brief How many times the ego got no body since construction: a non-reserve respawnLocal
     ///   refused by spawnRefusalFor, or by resetAgent while the ego is not a spectator, and every
-    ///   refused death respawn of the ego (see tick()). Never decreases.
+    ///   refused death or round-end respawn of the ego (see tick()). Never decreases.
     [[nodiscard]] std::uint32_t localRespawnRefusals() const;
 
     /// The host's own suicide -- the local counterpart of a joiner's k_suicide_request, through
@@ -1068,6 +1068,15 @@ class GameHost {
     ///   victim gets k_respawn_round_line). A refused joiner is sent one k_respawn_refused with
     ///   the reason over its reliable stream; a refused ego adds one to localRespawnRefusals().
     ///   Bots are never answered. Never fed to the record feed.
+    /// \detail Round-end respawn: in every mode but k_shootout, after the death respawn, each id
+    ///   of roundEndRespawnIds(server) that is the ego (once it has picked a spawn: respawnLocal
+    ///   ran) or a joiner's agent, and that has a last spawn request, is answered exactly as the
+    ///   death respawn answers a death: it gets the spawn factory's body at selectSpawn with
+    ///   spawn.hold_until_release set, its spawn marker is updated and a joiner is sent one plain
+    ///   k_welcome, with the same refusals (k_no_lives, k_suit_full, k_round) and their
+    ///   k_respawn_refused or localRespawnRefusals(). An id without a request is skipped, with no
+    ///   refusal. An agent the death respawn already re-bodied has a body and is not named. Bots
+    ///   are never answered. Never fed to the record feed.
     /// \detail Match state on change: on a tick whose match phase, ready countdown (running or
     ///   not, MatchState::countdown_left > 0), GameServer::overtime() or
     ///   GameServer::shootoutShownLines() or MatchState::team_scores differs from what the last
@@ -1617,6 +1626,13 @@ class GameHost {
     // agent of this tick's deaths without a body gets a held spawn-factory body at its last
     // request, or a k_respawn_refused / localRespawnRefusals count.
     void respawnDead();
+    // Round-end respawn (see tick(); not in k_shootout): every ego (once it picked) or joiner
+    // agent roundEndRespawnIds names that has a last request is answered as respawnDead answers.
+    void respawnRoundEnd();
+    // The held-body answer of the death and round-end respawns for `id`: nothing for a bot, an
+    // unpicked ego or an agent with a body; without a request a k_no_spot refusal when
+    // `refuse_without_request`, else nothing; otherwise respawnDead's answer (see tick()).
+    void respawnHeld(std::uint64_t id, bool refuse_without_request);
     // Players occupying a slot right now: the local ego (listen-server only)
     // plus every connected joiner.
     [[nodiscard]] int occupiedSlots() const;
