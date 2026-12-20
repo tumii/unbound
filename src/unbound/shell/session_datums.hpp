@@ -304,7 +304,7 @@ struct LocalDeathView {
 ///   buffer (`PlaybackView`'s clock): `death_time_ns` is when the kill event entered the buffer
 ///   and `end_ns` = death_time_ns + k_killcam_tail_ns, where the kill-cam ends on its own unless
 ///   `interacted`. `ends` counts, for the whole session, the kill-cams that ended on their own
-///   (when it rises, the shell lands the death as `app::afterDeathView` says); it is published
+///   (when it rises, the shell lands the death); it is published
 ///   whether or not a kill-cam is active.
 struct KillCamView {
     bool active = false;
