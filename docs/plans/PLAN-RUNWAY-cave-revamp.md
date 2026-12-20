@@ -135,8 +135,8 @@ Derived from the draft's numbers (no probe yet; CR-2 and CR-3 carry their own pr
 ## Branch state (orchestrator)
 
 - Forked from `main` at d60f06d7d; `main` never merged in.
-- Branch head after the last merge: 2575ca702 (CR-11); unit gate green there: 1100 tests.
-- Open issue files the branch filed: high-26-12-20-06 (doors, windows and hatches do not read as openings: flat structure shading; for CR-6 or the structure renderer); low-26-12-20-05 (wall shadow staircase on the plaza, shadow map; pre-existing, shown by the drawn plaza); low-26-12-21-01 (structure outlines break along coplanar seams); low-26-12-21-02 (crystals blow out, no facets); nit-26-12-21-03 (middle hole's rim outline changes colour with the viewer's quadrant); low-26-12-21-08 (sawtooth where the wedges meet the ceiling).
+- Branch head after the last merge: aea6f123b (CR-12); unit gate green there: 1100 tests.
+- Open issue files the branch filed: high-26-12-20-06 (doors, windows and hatches do not read as openings: flat structure shading; for CR-6 or the structure renderer); low-26-12-20-05 (wall shadow staircase on the plaza, shadow map; pre-existing, shown by the drawn plaza); low-26-12-21-01 (structure outlines break along coplanar seams); low-26-12-21-02 (crystals blow out, no facets); nit-26-12-21-03 (middle hole's rim outline changes colour with the viewer's quadrant); low-26-12-21-08 (sawtooth where the wedges meet the ceiling); low-26-12-21-09 (the white orb renders light grey under the cave's light).
 
 ## In flight (orchestrator)
 
@@ -144,9 +144,11 @@ Empty.
 
 ## Resume here (orchestrator)
 
-CR-0 to CR-5, CR-9, CR-10, CR-13 and CR-11 are merged. Next: CR-12 (orb look), then CR-14 (main sync, ready; merge `main` into its coder's worktree first), one `gen_cave.py` piece at a time; CR-8 is last. CR-11's: `generated/sv/cave-wedges/shots.sh`. CR-13's shot scripts: `generated/sv/cave-dressing/{shots,extra}.sh` in `main`'s checkout. Waiting on the developer: the sketch for CR-6. Cave shot scripts for critics: `generated/sv/cave-feedback-shape/{shots,extra}.sh` in `main`'s checkout; extra.sh's cameras are checked against the 16 m bowl (shots.sh's hole_up, sky_hole and arch_side_a/b sit in or on the terrain). The scene viewer cannot show the top's pock marks (the roof is cut away above the highest terrain) nor the bounds grid (drawn only within 50 m of the followed agent).
+CR-0 to CR-5, CR-9 to CR-13 are merged. Next: CR-14 (main sync, ready; merge `main` into its coder's worktree first), one `gen_cave.py` piece at a time; CR-8 is last. CR-11's: `generated/sv/cave-wedges/shots.sh`; CR-12's: `generated/sv/cave-orb/shots.sh`. CR-13's shot scripts: `generated/sv/cave-dressing/{shots,extra}.sh` in `main`'s checkout. Waiting on the developer: the sketch for CR-6. Cave shot scripts for critics: `generated/sv/cave-feedback-shape/{shots,extra}.sh` in `main`'s checkout; extra.sh's cameras are checked against the 16 m bowl (shots.sh's hole_up, sky_hole and arch_side_a/b sit in or on the terrain). The scene viewer cannot show the top's pock marks (the roof is cut away above the highest terrain) nor the bounds grid (drawn only within 50 m of the followed agent).
 
 ## Leftovers for the cleanup plan (orchestrator)
+
+- CR-12 review nits: `EachHouseIsOutlinedInItsQuadrantsColour` skips every sphere, not only the orb; the test helper `standZ()` duplicates the inline stand lookup of `TheOrbIsOneFloatingRun...`. The held CR-4 step's "a grey stand ... on the top of the sphere" becomes "on the white sphere".
 
 - CR-11 departs from its plan: `wedge_tuck_m` is 0 (plan 2 m) and a solid `wedge_seal` crescent per hole closes the slit under the hole's outer arc (critic's blocker: the floor cells inside the hole's circle stuck into the shaft as a sawtooth), so `ubd_cave.json` keeps 15 regions; P2' above and the plan's measured meet radii describe the tucked form. Review nits: `wedge_seal` divides by `int(wedge_seal_deg)` with no precondition; the stale `// --- crater, holes, cliffs ---` marker in `ubd_cave_map_test.cc`; the wedge test skips the never-falls check on the meeting sample; the test literals 80 degrees and the 1.5 m foot are tuning margins.
 
@@ -205,6 +207,8 @@ No tag, no recordings to re-capture (replays name the map by stem; `replays/outd
 
 - CR-13 art critic, taste: the rocks read as pills (capsules); the bowl reads flat (no shading in the obsidian paint); crystal colours could be overridden per cluster. Keep, or plan a look pass?
 - ISSUE 26-12-20-06: doors and hatch now read with the outlines, windows only marginally. Critic's recommendation: CR-8 closes the issue, with a low issue kept for the windows if you want them stronger.
+
+- CR-12 art critic: the orb's data is white (fill 1, grid 0.93, black outline), but under the cave's light it renders light grey (about 105 of 255, against about 80 for the walls): the shader's ambient (0.65) times the map's sun ambient (0.65) with the orb in the ceiling's shadow. Its black outline disappears where the orb sits over the black hole disc or floor. Let one structure opt out of the shadowed ambient, raise the cave's light, or keep the grey? ISSUE 26-12-21-09.
 
 - CR-6's floor-plan sketch: the developer provides it on 2026-12-21.
 

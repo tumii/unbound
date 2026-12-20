@@ -80,6 +80,7 @@ Contract (what the map test may pin):
   with the plaza and the outer floor.
 - The walls, tunnels and highway keep both mirror symmetries.
 - Orb: a sphere of `orb_radius_m` centred on both mirror axes at `orb_centre_m` height, floating
+  # ISSUE 26-12-21-09 The cave's white orb renders light grey
   in the middle of the crater, with the team-0 flag stand on its apex, in `orb_fill_color` with a
   `orb_outline_color` outline: the fill is white, the outline black, and the grid
   (`orb_grid_color`) a light grey below white, each channel at least 0.85.
