@@ -40,8 +40,9 @@ namespace unbound::app {
 ///   point at min(t + step, length) along the segment, with `start`'s yaw and pitch: the death
 ///   cam starts past the last blocked sample, so it cuts to outside instead of climbing through
 ///   the roof. The test resolution is the step: a feature thinner than it can be missed. Pure.
-/// \pre `buildRegionIndex` has run on `map`; `map.structure_grid` as render3d::cameraObstacles
-///   needs.
+/// \pre `map` passes validateLayerOrder (as render3d::cameraPointClear needs) and
+///   `map.structure_grid` was built over `map.structures` as they are now (as
+///   render3d::cameraObstacles needs).
 /// \todo ISSUE 26-12-20-10 The death cam's cleared start is unmeasured on large maps
 /// \todo ISSUE 26-12-20-11 The death cam's cleared start can face a wall for its first frames
 [[nodiscard]] CameraPose deathCamClearStart(GameMap const& map, CameraPose const& start,

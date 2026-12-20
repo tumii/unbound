@@ -72,7 +72,9 @@ namespace detail {
 }  // namespace detail
 
 /// \brief How far ahead of the held body the descent's view target lies, along the player's own
-///   view direction, when the camera is at the eye's height or below.
+///   view direction, when the camera is at the eye's height or below, and the least lead of the
+///   view target ahead of the camera along the own heading (descendDeathCamPose pushes the target
+///   to keep it).
 inline constexpr double k_death_cam_view_target_mm = 10'000.0;
 /// \brief How much farther ahead the view target lies per mm the camera is above the eye, up to
 ///   k_death_cam_view_target_max_mm.
