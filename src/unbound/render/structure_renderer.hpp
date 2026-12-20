@@ -39,6 +39,7 @@
 
 namespace unbound::render3d {
 
+/// \todo ISSUE 26-12-20-06 Doors, windows and hatches in structures do not read as openings
 /// \brief The outline pass parameters structure.frag reads as `outline_params`.
 /// \detail `radius_px` 0 means no outline surfaces this frame (structure.frag draws no outline).
 struct StructureOutlineParams {

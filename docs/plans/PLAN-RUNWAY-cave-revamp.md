@@ -105,7 +105,7 @@ Derived from the draft's numbers (no probe yet; CR-2 and CR-3 carry their own pr
 - CR-4 `PLAN-cave-revamp-orb.md`, Pair low: the floating orb (a 3 m sphere at 26 m, `ubd_drop`'s pattern) over the bowl, the team-0 flag stand on its apex, `"modes": ["one_flag"]`, `configs/ftdm.server.cfg` `map_path = ubd_cave`.
   Depends on CR-2. State: merged. Runs after CR-2 and before or after CR-3 (both touch `gen_cave.py`; never in parallel).
 - CR-5 `PLAN-cave-revamp-houses.md`, Pair normal: the dummy house (D8) placed on both sides of each wall (D7), cellars and the passage under each wall.
-  Depends on CR-3. State: ready (probe `cave-revamp-5`: 10 x 8 m house at u 124 m, two 3 m storeys, 40-degree gable roof (ridge 20.86 m, ceiling 28.2+ m), floor hatches, cellar 9.0-11.5 m as a `z_span` void, a 3 x 2.5 m passage cut under the wall; a heavy and a light walk in the door, drop through the hatch and ski the passage to the other cellar). Runs after CR-3, never in parallel with CR-4.
+  Depends on CR-3. State: merged (probe `cave-revamp-5`: 10 x 8 m house at u 124 m, two 3 m storeys, 40-degree gable roof (ridge 20.86 m, ceiling 28.2+ m), floor hatches, cellar 9.0-11.5 m as a `z_span` void, a 3 x 2.5 m passage cut under the wall; a heavy and a light walk in the door, drop through the hatch and ski the passage to the other cellar). Runs after CR-3, never in parallel with CR-4.
   For CR-6: keep the house's place (u 119-129 m, v 2-10 m), the cellar region and the passage cut; only the house's shape changes.
 - CR-6 `PLAN-cave-revamp-house-sketch.md`, Pair art-ultra: the house from the developer's sketch replaces the dummy.
   Depends on CR-5 and the sketch. State: planned.
@@ -117,16 +117,16 @@ Derived from the draft's numbers (no probe yet; CR-2 and CR-3 carry their own pr
 ## Branch state (orchestrator)
 
 - Forked from `main` at d60f06d7d; `main` never merged in.
-- Branch head after the last merge: 1aa40c252 (CR-9); unit gate green there: 1100 tests.
-- Open issue files the branch filed: low-26-12-20-05 (wall shadow staircase on the plaza, shadow map; pre-existing, shown by the drawn plaza).
+- Branch head after the last merge: d0e0b50f2 (CR-5); unit gate green there: 1100 tests.
+- Open issue files the branch filed: high-26-12-20-06 (doors, windows and hatches do not read as openings: flat structure shading; for CR-6 or the structure renderer); low-26-12-20-05 (wall shadow staircase on the plaza, shadow map; pre-existing, shown by the drawn plaza).
 
 ## In flight (orchestrator)
 
-- CR-5 houses: coder done (worktree `agent-a39568e8ab4e15f9f`, base 0d5824ebd, before CR-9's merge; disjoint files); tester next, then reviewer and critic.
+Empty.
 
 ## Resume here (orchestrator)
 
-CR-0 to CR-4 and CR-9 are merged. CR-5 (houses) is in test; then CR-6 (sketch house, needs the sketch), CR-7 and the orb-size decision, then CR-8.
+CR-0 to CR-5 and CR-9 are merged. Waiting on the developer: the sketch for CR-6 (which also has to close ISSUE 26-12-20-06 or hand it to the renderer) and the orb-size decision. CR-7 is not planned yet; CR-8 is last.
 
 ## Leftovers for the cleanup plan (orchestrator)
 
@@ -145,6 +145,7 @@ CR-0 to CR-4 and CR-9 are merged. CR-5 (houses) is in test; then CR-6 (sketch ho
 - Art critic CR-4, taste for the developer: seen from the four axes the orb sits in front of a far wall's edge in the same grey and reads as a ball on a stick; 3 m is small for the map's only objective; the flat 3 m stand disc on a 3 m-radius dome may read as floating (its rim about 0.4 m above the sphere).
 - CR-9 review nits: the plan's test contract wanted no layer-0 cover at r 9.5 m (synthetic) and I - 0.5 m (ubd_cave), more than terrain_mesh.hpp promises in cells a clip loop crosses (layer 0 is drawn 3 m under the plaza there, invisible); `refill_render_test.cc` pins I and R as literals; `drawnAt` walks all clips of a layer across gaps, so a shaft on base L after a refill on base L-1 would cut a floor (no shipped map does this).
 - Cave shot set for later critics (world frame, mm): plaza overview at 35000,-80000,24000 to 80000,-35000,10000; inner lip at 76200,-44000,13000 to 90100,-52000,9000; suit on the plaza with `--spawn-xy 80000,-20000,10100`; bowl edge at 0,-30000,13000 to 40000,-60000,9000. Cameras on an axis sit inside a wall, and `--spawn-xy 0,-120000,300` puts the ego inside the south wall.
+- CR-5: the plan's Design text for the cellar region (top 11.5 m, back edge at v 2 m) and the passage cut (half (1.5, 3, 1.25) m) is stale; the code has top 11.6 m, back edge 0.1 m inside the wall, passage 0.1 m wider each side and down to 8.9 m (`hidden_overlap_m`), so no face lies on a terrain plane or a wall-box face. Review nits: tests pin plan numbers (house centre 124 m, cellar 9 m, slab tops, 40 degrees, 18 m eaves); `walls_and_highway` docstring has a ~130-character line; small comment mismatches in `ubd_cave_map_test.cc` ("front 10 m from the axis") and `ubd_cave_walls_sim_test.cc` (hatch offset written inline).
 
 ## Held playtest steps (orchestrator)
 
@@ -156,6 +157,7 @@ CR-0 to CR-4 and CR-9 are merged. CR-5 (houses) is in test; then CR-6 (sketch ho
   - Walk through each outer tunnel as a heavy. Correct: it passes upright at a walk. Wrong: the heavy sticks, crouches or is pushed back.
 
 - New, area MOD (CR-4; unphotographed: the scene viewer draws no stand on real maps, ISSUE 26-12-15-27): set `server = ftdm` in `configs/active.cfg`, `./play --host`, `/force bot spawn 2 3`, ready up, 1280x720, heavy. Correct: a grey stand and the MERC flag sit on the top of the sphere floating over the crater; jetting up from the plaza on one tank, the heavy lands on the top and takes the flag on touch; carrying it, a kill costs the enemy 2 lives. Wrong: no flag on the map, flag or stand floating apart from the sphere or sunk into it, or the top out of a heavy's reach from the plaza on one tank.
+- New, area MAP (CR-5): `./play --host`, `/force map ubd_cave`, 3D, 1280x720, heavy. Walk into a house by its door, drop through the floor hatch, run through the cellar passage under the wall, jet up through the other house's hatch and walk out of its door. Correct: every opening passable at a walk or a short jet; the cellar enclosed (no sky, no gap to the outside); the house's back flat on the wall; a plain gable roof. Wrong: snagging on a hatch rim or door frame, a gap between house and wall, light into the cellar from outside. CR-6 rewrites the shape wording.
 
 ## Branch end
 
