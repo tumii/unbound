@@ -20,12 +20,15 @@
 
 #include "gtest/gtest.h"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/map_feature.hpp"
 #include "src/unbound/world/map_flag_modes.hpp"
+#include "src/unbound/world/paint_outline.hpp"
 #include "src/unbound/world/play_bounds.hpp"
 #include "src/unbound/world/region.hpp"
 #include "src/unbound/world/spawn_surface.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
 #include "src/unbound/world/structure_contains.hpp"
+#include "src/unbound/world/terrain_paint.hpp"
 #include "src/unbound/world/volume_sample.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/structure/layer_style.hpp"
@@ -773,6 +776,258 @@ TEST(UbdCaveMap, TheOrbIsOneFloatingRunAtTheOriginWhoseTopCarriesTheStand) {
     ASSERT_EQ(runs, 1);
     EXPECT_NEAR(*top, *stand_z, k_column_step);
     EXPECT_GT(*bottom, floor + 15000.0);
+}
+
+// --- dressing ---
+
+// gen_cave.py's Contract (mm): the crater radius, the wall's half thickness, a house's half length
+// and depth.
+constexpr double k_crater = 48000.0;
+constexpr double k_wall_half = 2000.0;
+constexpr double k_house_half_length = 5000.0;
+constexpr double k_house_depth = 8000.0;
+
+// Quadrant index of (x, y): 0 NE, 1 NW, 2 SW, 3 SE.
+int quadrant(double x, double y) { return y > 0.0 ? (x > 0.0 ? 0 : 1) : (x < 0.0 ? 2 : 3); }
+
+// The outline colour of the hole in each quadrant, read from the baked regions.
+std::vector<LayerRgba> holeOutlines() {
+    std::vector<LayerRgba> out(4);
+    std::vector<bool> seen(4, false);
+    for (Region const& r : caveMap().regions) {
+        if (r.shape != RegionShape::k_circle || r.sign != RegionSign::k_void || r.base_layer != 3 ||
+            std::abs(r.radius_mm - k_hole_r) > 1.0 || !r.style) {
+            continue;
+        }
+        int const q = quadrant(r.center_x_mm, r.center_y_mm);
+        out[q] = r.style->outline_color;
+        seen[q] = true;
+    }
+    for (int q = 0; q < 4; ++q) EXPECT_TRUE(seen[q]) << "no hole in quadrant " << q;
+    return out;
+}
+
+bool sameRgb(LayerRgba const& a, LayerRgba const& b) {
+    return std::abs(a.r - b.r) <= 1e-6f && std::abs(a.g - b.g) <= 1e-6f &&
+           std::abs(a.b - b.b) <= 1e-6f;
+}
+
+bool isWhite(LayerRgba const& c) { return c.r == 1.0f && c.g == 1.0f && c.b == 1.0f; }
+
+std::vector<bool> featureMembers() {
+    std::vector<bool> in(caveMap().structures.size(), false);
+    for (MapFeature const& f : caveMap().features) {
+        for (std::uint32_t i = 0; i < f.structure_count; ++i) in[f.first_structure + i] = true;
+    }
+    return in;
+}
+
+// Whether the structure's centre lies in one of the house boxes along wall `deg`.
+bool inHouseBox(StructurePrimitive const& s, double deg) {
+    double const c = std::cos(rad(deg));
+    double const sn = std::sin(rad(deg));
+    double const u = s.center_x_mm * c + s.center_y_mm * sn;
+    double const v = -s.center_x_mm * sn + s.center_y_mm * c;
+    return std::abs(u - k_house_at) <= k_house_half_length + 500.0 && std::abs(v) >= k_wall_half &&
+           std::abs(v) <= k_wall_half + k_house_depth + 500.0 && s.center_z_mm >= k_outer - 1000.0;
+}
+
+TEST(UbdCaveMap, EachHouseIsOutlinedInItsQuadrantsColour) {
+    std::vector<LayerRgba> const hole = holeOutlines();
+    std::vector<bool> const member = featureMembers();
+    GameMap const& m = caveMap();
+    int per_quadrant[4] = {0, 0, 0, 0};
+    int house_records = 0;
+    for (std::size_t i = 0; i < m.structures.size(); ++i) {
+        if (member[i]) continue;
+        StructurePrimitive const& s = m.structures[i];
+        int const q = quadrant(s.center_x_mm, s.center_y_mm);
+        LayerRgba const& o = s.style.outline_color;
+        if (o.a > 0.5f && !isWhite(o)) {
+            EXPECT_TRUE(sameRgb(o, hole[q])) << "structure " << i << " at " << s.center_x_mm << ","
+                                             << s.center_y_mm << " quadrant " << q;
+            ++per_quadrant[q];
+        }
+        if (std::ranges::any_of(k_wall_deg, [&](double a) { return inHouseBox(s, a); })) {
+            ++house_records;
+            EXPECT_GT(o.a, 0.5f) << "house record " << i << " has no outline";
+            EXPECT_TRUE(sameRgb(o, hole[q]))
+                << "house record " << i << " at " << s.center_x_mm << "," << s.center_y_mm;
+        }
+    }
+    for (int q = 0; q < 4; ++q) EXPECT_GE(per_quadrant[q], 14) << "quadrant " << q;
+    EXPECT_GE(house_records, 8 * 7);
+}
+
+std::optional<StructurePrimitive> theBend() {
+    std::optional<StructurePrimitive> bend;
+    int n = 0;
+    for (StructurePrimitive const& s : caveMap().structures) {
+        if (s.kind != StructureKind::k_bend) continue;
+        ++n;
+        bend = s;
+    }
+    EXPECT_EQ(n, 1);
+    return bend;
+}
+
+TEST(UbdCaveMap, TheHighwayIsObsidianWithAWhiteOutline) {
+    std::optional<StructurePrimitive> const bend = theBend();
+    ASSERT_TRUE(bend.has_value());
+    LayerRgba const& f = bend->style.fill_color;
+    EXPECT_LE(f.r, 0.05f);
+    EXPECT_LE(f.g, 0.05f);
+    EXPECT_LE(f.b, 0.05f);
+    EXPECT_EQ(f.a, 1.0f);
+    LayerRgba const& o = bend->style.outline_color;
+    EXPECT_EQ(o.r, 1.0f);
+    EXPECT_EQ(o.g, 1.0f);
+    EXPECT_EQ(o.b, 1.0f);
+    EXPECT_EQ(o.a, 1.0f);
+}
+
+TEST(UbdCaveMap, TheBowlIsPaintedLikeTheHighway) {
+    GameMap const& m = caveMap();
+    ASSERT_EQ(m.terrain_paints.size(), 1u);
+    TerrainPaint const& p = m.terrain_paints[0];
+    EXPECT_EQ(p.layer_mask, 1u << k_floor);
+    std::optional<StructurePrimitive> const bend = theBend();
+    ASSERT_TRUE(bend.has_value());
+    EXPECT_EQ(p.fill_color, bend->style.fill_color);
+    EXPECT_TRUE(pointInPaintOutline(p.outline, 0.0, 0.0));
+    for (int a = 0; a < 360; a += 45) {
+        double const c = std::cos(rad(a));
+        double const sn = std::sin(rad(a));
+        EXPECT_TRUE(
+            pointInPaintOutline(p.outline, (k_crater - 1000.0) * c, (k_crater - 1000.0) * sn))
+            << a << " deg inside";
+        EXPECT_FALSE(
+            pointInPaintOutline(p.outline, (k_crater + 1000.0) * c, (k_crater + 1000.0) * sn))
+            << a << " deg outside";
+    }
+}
+
+struct Ends {
+    Vec3<double> upper, lower;
+};
+
+Ends capsuleEnds(StructurePrimitive const& s) {
+    Vec3<double> const axis{std::sin(s.pitch_rad) * std::cos(s.yaw_rad),
+                            std::sin(s.pitch_rad) * std::sin(s.yaw_rad), std::cos(s.pitch_rad)};
+    Vec3<double> const c{s.center_x_mm, s.center_y_mm, s.center_z_mm};
+    return {{c.x + s.half_z_mm * axis.x, c.y + s.half_z_mm * axis.y, c.z + s.half_z_mm * axis.z},
+            {c.x - s.half_z_mm * axis.x, c.y - s.half_z_mm * axis.y, c.z - s.half_z_mm * axis.z}};
+}
+
+StructurePrimitive const& firstBlock(MapFeature const& f) {
+    return caveMap().structures[f.first_structure];
+}
+
+TEST(UbdCaveMap, ThreeCrystalClustersPerQuadrantHangFromTheCeilingInItsColour) {
+    std::vector<LayerRgba> const hole = holeOutlines();
+    int per_quadrant[4] = {0, 0, 0, 0};
+    int crystals = 0;
+    for (MapFeature const& f : caveMap().features) {
+        if (f.look != FeatureLook::k_crystal) continue;
+        ++crystals;
+        ASSERT_GT(f.structure_count, 0u);
+        StructurePrimitive const& first = firstBlock(f);
+        int const q = quadrant(first.center_x_mm, first.center_y_mm);
+        ++per_quadrant[q];
+        EXPECT_TRUE(sameRgb(first.style.fill_color, hole[q]))
+            << "crystal at " << first.center_x_mm << "," << first.center_y_mm;
+        for (std::uint32_t i = 0; i < f.structure_count; ++i) {
+            StructurePrimitive const& s = caveMap().structures[f.first_structure + i];
+            ASSERT_EQ(s.kind, StructureKind::k_capsule);
+            Ends const e = capsuleEnds(s);
+            double const top = e.upper.z + s.radius_mm;
+            double const bottom = e.lower.z - s.radius_mm;
+            EXPECT_GE(top, layerAt(k_ceiling, e.upper.x, e.upper.y) + 500.0)
+                << s.center_x_mm << "," << s.center_y_mm << " upper end not in the rock";
+            EXPECT_LE(top, layerAt(k_top, e.upper.x, e.upper.y) - 1000.0)
+                << s.center_x_mm << "," << s.center_y_mm << " upper end near the top";
+            EXPECT_LE(bottom, layerAt(k_ceiling, e.lower.x, e.lower.y) - 1500.0)
+                << s.center_x_mm << "," << s.center_y_mm << " does not hang";
+            EXPECT_GE(bottom, layerAt(k_floor, e.lower.x, e.lower.y) + 20000.0)
+                << s.center_x_mm << "," << s.center_y_mm << " hangs too low";
+        }
+    }
+    EXPECT_EQ(crystals, 12);
+    for (int q = 0; q < 4; ++q) EXPECT_EQ(per_quadrant[q], 3) << "quadrant " << q;
+}
+
+TEST(UbdCaveMap, TwelveRocksPerQuadrantSitSunkOnThePlaza) {
+    int per_quadrant[4] = {0, 0, 0, 0};
+    int rocks = 0;
+    for (MapFeature const& f : caveMap().features) {
+        if (f.look != FeatureLook::k_rock) continue;
+        ++rocks;
+        ASSERT_GT(f.structure_count, 0u);
+        StructurePrimitive const& first = firstBlock(f);
+        ++per_quadrant[quadrant(first.center_x_mm, first.center_y_mm)];
+        for (std::uint32_t i = 0; i < f.structure_count; ++i) {
+            StructurePrimitive const& s = caveMap().structures[f.first_structure + i];
+            double const x = s.center_x_mm;
+            double const y = s.center_y_mm;
+            double const r = std::hypot(x, y);
+            double const reach = s.radius_mm + s.half_z_mm;
+            double const off_axis = std::asin(std::min(std::abs(x), std::abs(y)) / r);
+            EXPECT_GE(off_axis, rad(10.0) - 1e-9) << x << "," << y;
+            EXPECT_GT(r - reach, k_crater) << x << "," << y;
+            EXPECT_LT(r + reach, k_inner_lip) << x << "," << y;
+            Ends const e = capsuleEnds(s);
+            EXPECT_LT(e.lower.z - s.radius_mm, layerAt(k_floor, e.lower.x, e.lower.y))
+                << x << "," << y << " not sunk";
+            EXPECT_LE(e.upper.z + s.radius_mm, layerAt(k_floor, x, y) + 4000.0)
+                << x << "," << y << " too tall";
+        }
+    }
+    EXPECT_EQ(rocks, 48);
+    for (int q = 0; q < 4; ++q) EXPECT_EQ(per_quadrant[q], 12) << "quadrant " << q;
+}
+
+TEST(UbdCaveMap, RocksAndCrystalsAreMirrorSymmetricAboutBothAxes) {
+    auto const has = [](FeatureLook look, double x, double y, double z) {
+        return std::ranges::any_of(caveMap().features, [&](MapFeature const& f) {
+            StructurePrimitive const& s = firstBlock(f);
+            return f.look == look && std::abs(s.center_x_mm - x) <= 1.0 &&
+                   std::abs(s.center_y_mm - y) <= 1.0 && std::abs(s.center_z_mm - z) <= 1.0;
+        });
+    };
+    for (MapFeature const& f : caveMap().features) {
+        StructurePrimitive const& s = firstBlock(f);
+        double const x = s.center_x_mm;
+        double const y = s.center_y_mm;
+        double const z = s.center_z_mm;
+        EXPECT_TRUE(has(f.look, -x, y, z)) << x << "," << y << " mirrored in x";
+        EXPECT_TRUE(has(f.look, x, -y, z)) << x << "," << y << " mirrored in y";
+        EXPECT_TRUE(has(f.look, -x, -y, z)) << x << "," << y << " mirrored in both";
+    }
+}
+
+// No feature's solid reaches the orb's column or the columns just past the highway's lips (the
+// orb and lip tests above check those columns whole; this names the features as the cause).
+TEST(UbdCaveMap, SmokeNoFeatureStandsAtTheOriginOrAtTheLips) {
+    std::vector<bool> const member = featureMembers();
+    GameMap const& m = caveMap();
+    std::vector<Xy> points{{0.0, 0.0}};
+    for (double const deg : k_highway_deg) {
+        for (double const r : {k_inner_lip - 100.0, k_outer_lip + 100.0}) {
+            points.push_back({r * std::cos(rad(deg)), r * std::sin(rad(deg))});
+        }
+    }
+    for (std::size_t i = 0; i < m.structures.size(); ++i) {
+        if (!member[i]) continue;
+        for (Xy const p : points) {
+            for (double z = 0.0; z <= k_column_top; z += 100.0) {
+                if (structureContainsPoint(m.structures[i], Vec3<double>{p.x, p.y, z})) {
+                    ADD_FAILURE() << "feature structure " << i << " at " << p.x << "," << p.y
+                                  << " z " << z;
+                    break;
+                }
+            }
+        }
+    }
 }
 
 // --- smoke ---
