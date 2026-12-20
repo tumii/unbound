@@ -37,13 +37,15 @@ Contract (what the map test may pin):
   is solid from below the floor to the top; toward the map centre the cave stays open.
 - Clearance: ceiling minus floor is at least 20 m at `highway_radius_m`, 15 m at 125 m and 10 m at
   145 m.
-- Top: inside `pock_max_centre_m` and outside `crater_radius_m` it lies within `pock_depth_max_m` of `top_m` (pock marks at most
+- Top: inside `pock_max_centre_m` and outside `crater_radius_m` + `pock_clearance_m` it lies within `pock_depth_max_m` of `top_m` (pock marks at most
   that deep, their rims at most a quarter of it high); past `top_rim_crest_m` it is `top_m` +
   `top_rim_rise_m`.
 - Spawn: eight convex zones, four per team (team 1 south, team 2 north), between `spawn_r_in_m` and
   `spawn_r_out_m` and `spawn_wall_margin_deg` off both axes, all on the outer floor.
-- Sun: a blue sun of `sun_diameter_deg`, drawn as a disc on the sky image (`sky_size`, `sky_zenith`
-  at the zenith to `sky_horizon` at the horizon, `sky_face_size` cube faces).
+- Sky: a gradient image (`sky_size`, `sky_zenith` at the zenith to `sky_horizon` at the horizon)
+  baked to `sky_face_size` cube faces; it carries no disc.
+- Sun: a blue sun of `sun_diameter_deg`; the skybox pass draws its disc over the sky because the
+  map carries a sky image.
 - Play bounds: a circle of `bounds_radius_m` about the origin.
 - Walls: on each compass axis a wall from `wall_outer_m` in to u_end = `middle_hole_radius_m` +
   `hidden_overlap_m`, 2 `wall_half_thickness_m` thick, from `wall_bottom_m` (below the deep floor)

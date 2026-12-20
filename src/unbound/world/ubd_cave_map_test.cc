@@ -4,7 +4,8 @@
 // (maps/ubd_cave_source/gen_cave.py) as relations: the shape, the mirror symmetry, the plaza, the
 // trough, the outer floor, the bowl, the middle hole and holes open to the sky, the cliffs, the
 // hole colours, the clearance, the crater top, the spawn zones and the sun. Terrain column checks
-// keep at least 10 degrees off both axes and 40 m off the origin, where the structures stand. The
+// keep at least 10 degrees off both axes, where the walls stand, and off the origin's orb; the
+// middle-hole checks sample r 23 and 25 m. The
 // structures (the four axis walls, their two tunnels each and the highway pipe) are checked on
 // structure columns: the heights, every 10 mm from 0 to 50 m, some structure contains. The orb is
 // checked on the origin's structure column: one floating run whose top is the team-0 flag stand.
