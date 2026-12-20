@@ -56,6 +56,7 @@ Contract (what the map test may pin):
 - The walls, tunnels and highway keep both mirror symmetries.
 - Orb: a sphere of `orb_radius_m` centred on both mirror axes at `orb_centre_m` height, floating
   in the middle of the crater, with the team-0 flag stand on its apex.
+  Its bottom (`orb_centre_m` - `orb_radius_m`) lies more than 15 m above the bowl floor at the origin.
 
 Run from anywhere:  python3 maps/ubd_cave_source/gen_cave.py [--check]
 """
