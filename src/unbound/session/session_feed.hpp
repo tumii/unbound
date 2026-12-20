@@ -105,8 +105,10 @@ void applyViewMessage(std::vector<std::byte> const& datagram, std::int64_t stamp
                       StreamViewState* state, SessionViewBuilder* view);
 
 /// \brief How much scene time before the position the chat overlay and the event log are rebuilt
-///   from (longer than either one's on-screen life).
-inline constexpr std::int64_t k_one_shot_window_ns = 30'000'000'000;
+///   from: longer than either one's on-screen life and than the life of the longest voice timer
+///   a chat line starts (a 45 s call, its 3 s blink and 1 s fade), so a timer called up to 49 s
+///   before the position still shows its row.
+inline constexpr std::int64_t k_one_shot_window_ns = 50'000'000'000;
 
 /// \brief How long a replay keeps a recorded one-tick edge (jump, dash, fire, reload) in
 ///   `SessionView::replay_inputs`, ns. Engineering choice: a 10 ms edge falls between 60 fps
