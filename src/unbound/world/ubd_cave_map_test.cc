@@ -506,6 +506,23 @@ TEST(UbdCaveMap, EachWallHasACircularHighwayTunnelOfThePipesRadiusAboutThePipeAx
                  k_highway_lining_clear);
 }
 
+// The highway is only the pipe's lower part, so over the pipe axis the wall's lining is the first
+// solid: halfway between the ride radius and the lining's radius the column is still open, so the
+// lining stands behind the ride surface and never on it.
+TEST(UbdCaveMap, OverThePipeAxisTheHighwayTunnelsLiningStandsClearBehindTheRideRadius) {
+    for (double const a : k_wall_deg) {
+        for (double const d : {0.0, 1500.0, -1500.0}) {
+            double const half = k_highway_tunnel_r + k_highway_lining_clear / 2.0;
+            double const z = k_highway_axis_z + std::sqrt(half * half - d * d);
+            for (double const across : k_across) {
+                Xy const p = wallPoint(a, k_highway + d, across);
+                EXPECT_FALSE(structureAt(p.x, p.y, z)) << a << " deg d " << d << " across "
+                                                       << across << " lining inside the clearance";
+            }
+        }
+    }
+}
+
 TEST(UbdCaveMap, EachWallHasACircularOuterTunnelWhoseLowestPointIsOnTheOuterFloor) {
     expectTunnel(k_outer_tunnel_at, k_outer_tunnel_axis_z, k_outer_tunnel_r,
                  {0.0, 1000.0, -1000.0, 1400.0});
