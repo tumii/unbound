@@ -57,6 +57,18 @@ Contract (what the map test may pin):
 - Orb: a sphere of `orb_radius_m` centred on both mirror axes at `orb_centre_m` height, floating
   in the middle of the crater, with the team-0 flag stand on its apex.
   Its bottom (`orb_centre_m` - `orb_radius_m`) lies more than 15 m above the bowl floor at the origin.
+- Houses: on each side of each wall, centred `house_centre_m` out along it, a house standing on the
+  outer floor with its back on the wall's face, 2 `house_half_length_m` long and `house_depth_m`
+  deep from that face, two storeys of `storey_m` under a gable roof of `roof_pitch_deg`. Its front
+  and gable-end walls are `house_wall_m` thick (the front's inner face lies `house_depth_m` -
+  `house_wall_m` from the wall face); a door of 2 `door_half_width_m` by `door_height_m` from the
+  outer floor sits in the front's middle. The ground slab spans the outer floor down `slab_m`, the
+  upper slab `storey_m` higher, each over the interior; each has a 2 `hatch_half_m` square hatch
+  centred `hatch_axis_m` from the wall's axis, `hatch_offset_m` out from the house centre (ground)
+  or in toward the map centre (upper).
+- Cellars: under each house's interior the ground is open from `cellar_floor_m` up to the outer
+  floor, and the two cellars of a wall are joined by a passage 2 `passage_half_width_m` wide through
+  the wall's bottom over the same heights.
 
 Run from anywhere:  python3 maps/ubd_cave_source/gen_cave.py [--check]
 """
@@ -124,6 +136,23 @@ class Layout:
     lining_proud_m: float = 0.05
     orb_radius_m: float = 3.0
     orb_centre_m: float = 26.0
+    house_centre_m: float = 124.0
+    house_half_length_m: float = 5.0
+    house_depth_m: float = 8.0
+    house_wall_m: float = 0.3
+    slab_m: float = 0.3
+    storey_m: float = 3.0
+    roof_pitch_deg: float = 40.0
+    door_half_width_m: float = 0.8
+    door_height_m: float = 2.4
+    window_half_m: float = 0.6
+    window_sill_m: float = 4.0
+    hatch_half_m: float = 0.9
+    hatch_offset_m: float = 3.0
+    hatch_axis_m: float = 3.5
+    cellar_floor_m: float = 9.0
+    passage_half_width_m: float = 1.5
+    hidden_overlap_m: float = 0.1
     # ISSUE 26-11-30-15 ubd_cave: map-select overview is a flat dark square
     sun_azimuth_deg: float = 51
     sun_elevation_deg: float = 50
@@ -349,15 +378,18 @@ def wall_tunnel(lay, deg, at_m, axis_z, radius_m, lining_m):
 
 
 def walls_and_highway(lay):
-    """The four axis walls, each a box with a square cut per tunnel and the two linings that round
-    the cuts into circles, then the highway: the lower part of the pipe as one closed bend, from its
+    """The four axis walls, each a box with a square cut per tunnel, the cellar passage cut under the
+    houses (`hidden_overlap_m` wider on each side and deeper than the passage, so its faces lie in
+    the rock behind the cellar region's walls and floor) and the two linings that round the tunnel cuts into circles, then the highway: the lower part of the pipe as one closed bend, from its
     inner lip on the plaza to its outer lip on the outer floor."""
     mid_m = 0.5 * (lay.wall_inner_m + lay.wall_outer_m)
     half_m = 0.5 * (lay.wall_outer_m - lay.wall_inner_m)
     mid_z = 0.5 * (lay.wall_bottom_m + lay.wall_top_m)
     half_z = 0.5 * (lay.wall_top_m - lay.wall_bottom_m)
     axis_z = lay.plaza_m - lay.pipe_bottom_below_plaza_m + lay.pipe_radius_m
-    outer_axis_z = lay.plaza_m + lay.outer_rise_m + lay.outer_tunnel_radius_m
+    outer_floor = lay.plaza_m + lay.outer_rise_m
+    outer_axis_z = outer_floor + lay.outer_tunnel_radius_m
+    passage_bottom = lay.cellar_floor_m - lay.hidden_overlap_m
     r_hw = lay.highway_radius_m
     cut_half_y = lay.wall_half_thickness_m + 1.0
     out = []
@@ -373,7 +405,11 @@ def walls_and_highway(lay):
                       "half_mm": [mm(lay.pipe_radius_m), mm(cut_half_y), mm(lay.pipe_radius_m)]},
                      {"center_mm": [mm(lay.outer_tunnel_at_m - mid_m), 0.0, mm(outer_axis_z - mid_z)],
                       "half_mm": [mm(lay.outer_tunnel_radius_m), mm(cut_half_y),
-                                  mm(lay.outer_tunnel_radius_m)]}]})
+                                  mm(lay.outer_tunnel_radius_m)]},
+                     {"center_mm": [mm(lay.house_centre_m - mid_m), 0.0,
+                                    mm(0.5 * (passage_bottom + outer_floor) - mid_z)],
+                      "half_mm": [mm(lay.passage_half_width_m + lay.hidden_overlap_m), mm(cut_half_y),
+                                  mm(0.5 * (outer_floor - passage_bottom))]}]})
         out.append(wall_tunnel(lay, deg, r_hw, axis_z, lay.pipe_radius_m, lay.highway_lining_thickness_m))
         out.append(wall_tunnel(lay, deg, lay.outer_tunnel_at_m, outer_axis_z, lay.outer_tunnel_radius_m,
                                lay.outer_lining_thickness_m))
@@ -383,6 +419,83 @@ def walls_and_highway(lay):
     out.append({"kind": "bend", "center_mm": [0.0, 0.0, mm(axis_z)], "yaw_deg": 0, "bend_radius_mm": mm(r_hw),
                 "bend_deg": 360, "radius_mm": mm(r), "thickness_mm": mm(lay.pipe_thickness_m),
                 "sweep_start_deg": round(-inner_deg, 6), "sweep_deg": round(inner_deg + outer_deg, 6)})
+    return out
+
+
+def local_xy(k, u, v):
+    """World (x, y) of the point u out along wall k's axis (at 90 k degrees) and v across it."""
+    a = math.radians(90.0 * k)
+    return u * math.cos(a) - v * math.sin(a), u * math.sin(a) + v * math.cos(a)
+
+
+def houses(lay):
+    """Per wall k and side sg (+1, then -1), a two-storey house with its back on the wall's face: the
+    front wall with a door and two upper windows, the two gable-end walls, the ground and upper
+    slabs with a hatch each, and two solid roof wedges rising to the ridge over the house's middle."""
+    floor = lay.plaza_m + lay.outer_rise_m
+    hw = lay.wall_half_thickness_m
+    u0 = lay.house_centre_m
+    hl = lay.house_half_length_m
+    t = lay.house_wall_m
+    front_v = hw + lay.house_depth_m - 0.5 * t
+    shell_top = floor + 2.0 * lay.storey_m
+    roof_half_z = 0.25 * lay.house_depth_m * math.tan(math.radians(lay.roof_pitch_deg))
+    zc = floor + lay.storey_m
+    window_z = floor + lay.window_sill_m + lay.window_half_m - zc
+    iu = hl - t
+    iv0, iv1 = hw, hw + lay.house_depth_m - t
+    ivc = 0.5 * (iv0 + iv1)
+    ivh = 0.5 * (iv1 - iv0)
+    out = []
+    for k in range(4):
+        a = 90.0 * k
+        for sg in (1, -1):
+            def put(u, v, z):
+                x, y = local_xy(k, u, v)
+                return [mm(x), mm(y), mm(z)]
+            out.append({"kind": "box", "center_mm": put(u0, sg * front_v, zc),
+                        "half_mm": [mm(hl), mm(0.5 * t), mm(lay.storey_m)], "yaw_deg": a,
+                        "cuts": [{"center_mm": [0.0, 0.0, mm(floor + 0.5 * lay.door_height_m - zc)],
+                                  "half_mm": [mm(lay.door_half_width_m), mm(t), mm(0.5 * lay.door_height_m)]}] + [
+                            {"center_mm": [mm(du), 0.0, mm(window_z)],
+                             "half_mm": [mm(lay.window_half_m), mm(t), mm(lay.window_half_m)]}
+                            for du in (-0.5 * hl, 0.5 * hl)]})
+            for du in (-hl + 0.5 * t, hl - 0.5 * t):
+                out.append({"kind": "box", "center_mm": put(u0 + du, sg * (hw + 0.5 * lay.house_depth_m), zc),
+                            "half_mm": [mm(0.5 * t), mm(0.5 * lay.house_depth_m), mm(lay.storey_m)],
+                            "yaw_deg": a})
+            for zs, hatch_u in ((floor - 0.5 * lay.slab_m, lay.hatch_offset_m),
+                                (floor + lay.storey_m - 0.5 * lay.slab_m, -lay.hatch_offset_m)):
+                out.append({"kind": "box", "center_mm": put(u0, sg * ivc, zs),
+                            "half_mm": [mm(iu), mm(ivh), mm(0.5 * lay.slab_m)], "yaw_deg": a,
+                            "cuts": [{"center_mm": [mm(hatch_u), mm(sg * (lay.hatch_axis_m - ivc)), 0.0],
+                                      "half_mm": [mm(lay.hatch_half_m), mm(lay.hatch_half_m), mm(lay.slab_m)]}]})
+            for vc, face in ((hw + 0.25 * lay.house_depth_m, 1), (hw + 0.75 * lay.house_depth_m, -1)):
+                yaw = a + (90.0 if sg * face > 0 else -90.0)
+                out.append({"kind": "wedge", "center_mm": put(u0, sg * vc, shell_top + roof_half_z),
+                            "half_mm": [mm(0.25 * lay.house_depth_m), mm(hl), mm(roof_half_z)], "yaw_deg": yaw})
+    return out
+
+
+def cellar_regions(lay):
+    """Per wall, one z_span void from `cellar_floor_m` to `hidden_overlap_m` above the outer floor: the
+    H of the two cellars under its houses' interiors joined by the passage under the wall. The top
+    lies above the outer floor so the renderer's span cut removes that floor over the cellars, and
+    each cellar's back edge lies `hidden_overlap_m` inside the wall so the region's wall faces there
+    are hidden behind the wall box's face."""
+    hw = lay.wall_half_thickness_m - lay.hidden_overlap_m
+    u0, iu = lay.house_centre_m, lay.house_half_length_m - lay.house_wall_m
+    iv1 = hw + lay.house_depth_m - lay.house_wall_m
+    p = lay.passage_half_width_m
+    floor = lay.plaza_m + lay.outer_rise_m
+    out = []
+    for k in range(4):
+        uv = [(u0 - iu, hw), (u0 - iu, iv1), (u0 + iu, iv1), (u0 + iu, hw), (u0 + p, hw), (u0 + p, -hw),
+              (u0 + iu, -hw), (u0 + iu, -iv1), (u0 - iu, -iv1), (u0 - iu, -hw), (u0 - p, -hw), (u0 - p, hw)]
+        pts = [[mm(x), mm(y)] for x, y in (local_xy(k, u, v) for u, v in uv)]
+        out.append({"shape": "polygon", "sign": "void", "extent": "z_span", "base_layer": 0,
+                    "z_min_mm": mm(lay.cellar_floor_m), "z_max_mm": mm(floor + lay.hidden_overlap_m),
+                    "points_mm": pts})
     return out
 
 
@@ -434,10 +547,10 @@ def build(lay):
                     "z_step_mm": lay.z_step_mm} for i in range(len(grids))],
         "spawn_layer": 2,
         "overview_layer": 4,
-        "regions": regions(lay),
+        "regions": regions(lay) + cellar_regions(lay),
         "spawn_zones": spawn_zones(lay),
         "structures": walls_and_highway(lay) + [
-            {"kind": "sphere", "center_mm": [0, 0, mm(lay.orb_centre_m)], "radius_mm": mm(lay.orb_radius_m)}],
+            {"kind": "sphere", "center_mm": [0, 0, mm(lay.orb_centre_m)], "radius_mm": mm(lay.orb_radius_m)}] + houses(lay),
         "objectives": [{"kind": "flag_stand", "team": 0,
                         "position_mm": [0, 0, mm(lay.orb_centre_m + lay.orb_radius_m)]}],
         "modes": ["one_flag"],
