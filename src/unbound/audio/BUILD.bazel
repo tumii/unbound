@@ -10,6 +10,7 @@ cc_library(
     deps = [
         "//unbound/common:weapon",
         "//unbound/game:voice_line",
+        "//unbound/game:voice_words",
     ],
 )
 
@@ -60,6 +61,7 @@ cc_library(
         # The explosion cue's load law reads blastCentreHitpoints.
         "//unbound/game:damage",
         "//unbound/game:voice_line",
+        "//unbound/game:voice_words",
     ],
 )
 

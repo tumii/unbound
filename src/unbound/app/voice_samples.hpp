@@ -22,20 +22,24 @@ inline constexpr std::array<std::string_view, k_voice_bank_count> k_standin_voic
     "standin_merc",        "standin_core",        "standin_deep",
     "standin_merc_female", "standin_core_female", "standin_deep_female"};
 
-/// \brief Every voice line's sample: `pack_dir` / voiceLineDescription(line).sample_file read
-///   whole and decodeWav'd. A missing or undecodable file leaves that entry empty and prints one
-///   line "[sound] voice line '<sample_file>': missing" or "...: undecodable". A line whose
-///   sample_file is empty is left without a clip and prints nothing.
+/// \brief Every clip index's sample, lines and words: `pack_dir` / voiceClipFile(clip) read whole
+///   and decodeWav'd. A missing or undecodable file leaves that entry empty and prints one line
+///   "[sound] voice line '<file>': missing" or "...: undecodable", naming that file (a line's
+///   sample_file or a word's voiceWordFile). A line whose sample_file is empty is left without a
+///   clip and prints nothing.
 /// \detail `pack_dir` is one voice pack directory (`sounds/voice/<pack>/`), whose files are named
 ///   by sample_file directly. A `pack_dir` that does not exist leaves every entry empty and prints
-///   one "missing" line per line with a sample_file.
+///   one "missing" line per clip index with a file.
 [[nodiscard]] VoiceSampleBank loadVoiceSamples(std::filesystem::path const& pack_dir);
 
 /// \brief What loadVoicePack loaded.
 struct VoicePackLoad {
     VoiceSampleBank bank;  ///< per line: the pack's clip, else the fallback's, else empty
     std::string pack;      ///< the pack used: the requested name, or the fallback
-    std::size_t lines_from_pack = 0;  ///< entries filled from `pack`'s own directory
+    std::size_t lines_from_pack = 0;  ///< line entries filled from `pack`'s own directory
+    /// \brief Whether the requested pack supplied the word clips; false when requested ==
+    ///   fallback or the fallback is used.
+    bool words_from_pack = false;
 };
 
 /// \brief Whether `pack` can name a voice pack directory: 1 to 32 characters, each a lowercase
@@ -50,12 +54,14 @@ struct VoicePackLoad {
 /// \pre voicePackNameValid(fallback).
 /// \detail Fallback bank: loadVoiceSamples(resolveUnder(roots, "sounds/voice/<fallback>")),
 ///   which keeps printing its own "missing" and "undecodable" lines.
-///   - requested == fallback: that bank; pack = fallback; lines_from_pack = its filled entries;
+///   - requested == fallback: that bank (words included); pack = fallback; lines_from_pack = its
+///     filled line entries; words_from_pack false;
 ///     nothing else is printed.
 ///   - !voicePackNameValid(requested), or resolveUnder(roots, "sounds/voice/<requested>") is not
-///     an existing directory (absent under every root, or a regular file): the fallback bank;
-///     pack = fallback; lines_from_pack 0; one line "[sound] voice pack '<requested>': invalid
-///     name, using '<fallback>'" or "[sound] voice pack '<requested>': not found, using
+///     an existing directory (absent under every root, or a regular file): the fallback bank
+///     (its words kept); pack = fallback; lines_from_pack 0; words_from_pack false; one line
+///     "[sound] voice pack '<requested>': invalid name, using '<fallback>'" or "[sound] voice pack
+///     '<requested>': not found, using
 ///     '<fallback>'".
 ///   - else pack == requested; for each line with a sample_file, the pack directory's
 ///     sample_file, if it exists and decodeWav accepts it, replaces the fallback entry and counts
@@ -63,6 +69,11 @@ struct VoicePackLoad {
 ///     "[sound] voice line '<requested>/<sample_file>': undecodable" is printed. If it is missing,
 ///     the fallback stays and nothing is printed. Then one line "[sound] voice pack
 ///     '<requested>': <n> of <VoiceLineId::k_count> lines, the rest from '<fallback>'".
+///     Words (indices voiceWordClip(w)) are all or none: when the pack directory has every
+///     voiceWordFile and each decodes, all of them replace the fallback's and words_from_pack is
+///     true; otherwise every word entry is emptied (words_from_pack false) and each word file
+///     that exists but does not decode prints "[sound] voice line '<requested>/<file>':
+///     undecodable". lines_from_pack and the console line count line entries only.
 ///   A line missing from both keeps an empty entry. The first root holding the pack directory
 ///   wins, even when a later root also has one. Reads files only; prints to stdout.
 [[nodiscard]] VoicePackLoad loadVoicePack(std::vector<std::string> const& roots,

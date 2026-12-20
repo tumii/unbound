@@ -16,6 +16,7 @@
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/render/faction_style.hpp"
 #include "unbound/game/voice_line.hpp"
+#include "unbound/game/voice_words.hpp"
 
 namespace unbound::app {
 namespace {
@@ -89,7 +90,7 @@ TEST(LoadVoiceSamplesTest, OnlyShazbotsEntryHasAClipWhenOnlyItsFileExists) {
     writeSample(dir, monoWav({16384, -16384, 0}));
     ASSERT_TRUE(fs::exists(dir / "shazbot.wav"));
     VoiceSampleBank const bank = loadVoiceSamples(dir);
-    ASSERT_EQ(bank.size(), static_cast<std::size_t>(VoiceLineId::k_count));
+    ASSERT_EQ(bank.size(), k_voice_clip_count);
     for (std::size_t i = 0; i < bank.size(); ++i) {
         EXPECT_EQ(bank[i].has_value(), i == k_shazbot) << i;
     }
@@ -99,7 +100,7 @@ TEST(LoadVoiceSamplesTest, ANonexistentPackDirLeavesEveryEntryEmpty) {
     fs::path const dir = freshDir("voice_samples_absent") / "no_such_pack";
     ASSERT_FALSE(fs::exists(dir));
     VoiceSampleBank const bank = loadVoiceSamples(dir);
-    ASSERT_EQ(bank.size(), static_cast<std::size_t>(VoiceLineId::k_count));
+    ASSERT_EQ(bank.size(), k_voice_clip_count);
     for (std::size_t i = 0; i < bank.size(); ++i) EXPECT_FALSE(bank[i].has_value()) << i;
 }
 
@@ -435,7 +436,7 @@ TEST(LoadVoiceBanksTest, TheShippedStandinsFillEveryLineOfEveryBank) {
     }
     VoiceBanks const banks = loadVoiceBanks({fs::current_path().string()}, requested);
     for (std::size_t b = 0; b < k_voice_bank_count; ++b) {
-        ASSERT_EQ(banks[b].size(), k_lines) << b;
+        ASSERT_EQ(banks[b].size(), k_voice_clip_count) << b;
         for (std::size_t i = 0; i < k_lines; ++i) {
             ASSERT_TRUE(banks[b][i].has_value()) << b << " " << i;
             EXPECT_GT(banks[b][i]->sample_rate, 0) << b << " " << i;

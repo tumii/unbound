@@ -18,6 +18,7 @@
 #include "src/unbound/render/faction_style.hpp"
 #include "unbound/common/gender.hpp"
 #include "unbound/game/voice_line.hpp"
+#include "unbound/game/voice_words.hpp"
 
 namespace unbound::app {
 
@@ -53,13 +54,38 @@ ClipFileRead readClipFile(std::filesystem::path const& path) {
     return {true, decodeWav(bytes)};
 }
 
-/// \brief The number of entries of `bank` that hold a clip.
-std::size_t filledEntries(VoiceSampleBank const& bank) {
+/// \brief The number of line entries (indices below VoiceLineId::k_count) of `bank` that hold a
+///   clip; word entries are not counted.
+std::size_t filledLineEntries(VoiceSampleBank const& bank) {
     std::size_t filled = 0;
-    for (auto const& entry : bank) {
-        if (entry.has_value()) ++filled;
+    for (std::size_t i = 0; i < static_cast<std::size_t>(VoiceLineId::k_count); ++i) {
+        if (bank[i].has_value()) ++filled;
     }
     return filled;
+}
+
+/// \brief Replaces every word entry of `bank` with `dir`'s word files when all of them exist
+///   and decode; otherwise empties every word entry.
+/// \detail Each word file that exists but does not decode prints "[sound] voice line
+///   '<name>/<file>': undecodable". Returns whether the words were taken from `dir`.
+bool takeWordsAllOrNone(VoiceSampleBank& bank, std::filesystem::path const& dir,
+                        std::string const& name) {
+    std::array<std::optional<PcmClip>, static_cast<std::size_t>(VoiceWord::k_count)> words;
+    bool complete = true;
+    for (std::size_t w = 0; w < words.size(); ++w) {
+        std::string const file{voiceWordFile(static_cast<VoiceWord>(w))};
+        ClipFileRead read = readClipFile(dir / file);
+        if (read.found && !read.clip.has_value()) {
+            std::printf("[sound] voice line '%s/%s': undecodable\n", name.c_str(), file.c_str());
+        }
+        if (!read.clip.has_value()) complete = false;
+        words[w] = std::move(read.clip);
+    }
+    for (std::size_t w = 0; w < words.size(); ++w) {
+        bank[voiceWordClip(static_cast<VoiceWord>(w))] =
+            complete ? std::move(words[w]) : std::nullopt;
+    }
+    return complete;
 }
 
 }  // namespace
@@ -67,7 +93,7 @@ std::size_t filledEntries(VoiceSampleBank const& bank) {
 VoiceSampleBank loadVoiceSamples(std::filesystem::path const& pack_dir) {
     VoiceSampleBank bank;
     for (std::size_t i = 0; i < bank.size(); ++i) {
-        std::string const file{voiceLineDescription(static_cast<VoiceLineId>(i)).sample_file};
+        std::string const file{voiceClipFile(i)};
         if (file.empty()) continue;
         ClipFileRead read = readClipFile(pack_dir / file);
         if (!read.found) {
@@ -99,7 +125,7 @@ VoicePackLoad loadVoicePack(std::vector<std::string> const& roots, std::string_v
     load.pack = standin;
     std::string const name{requested};
     if (requested == fallback) {
-        load.lines_from_pack = filledEntries(load.bank);
+        load.lines_from_pack = filledLineEntries(load.bank);
         return load;
     }
     if (!voicePackNameValid(requested)) {
@@ -115,7 +141,7 @@ VoicePackLoad loadVoicePack(std::vector<std::string> const& roots, std::string_v
         return load;
     }
     load.pack = name;
-    for (std::size_t i = 0; i < load.bank.size(); ++i) {
+    for (std::size_t i = 0; i < static_cast<std::size_t>(VoiceLineId::k_count); ++i) {
         std::string const file{voiceLineDescription(static_cast<VoiceLineId>(i)).sample_file};
         if (file.empty()) continue;
         ClipFileRead read = readClipFile(dir / file);
@@ -127,6 +153,7 @@ VoicePackLoad loadVoicePack(std::vector<std::string> const& roots, std::string_v
         load.bank[i] = std::move(read.clip);
         ++load.lines_from_pack;
     }
+    load.words_from_pack = takeWordsAllOrNone(load.bank, dir, name);
     std::printf("[sound] voice pack '%s': %zu of %zu lines, the rest from '%s'\n", name.c_str(),
                 load.lines_from_pack, static_cast<std::size_t>(VoiceLineId::k_count),
                 standin.c_str());
