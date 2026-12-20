@@ -1136,6 +1136,7 @@ cc_library(
 cc_test(
     name = "frame_assembly_test",
     srcs = ["frame_assembly_test.cc"],
+    data = ["//maps:ubd_cave"],
     deps = [
         ":cameras",
         ":death",
@@ -1165,6 +1166,9 @@ cc_test(
         "//src/unbound/ui:spectator_camera",
         "//src/unbound/ui:tutorial_view",
         "//src/unbound/world:map_data",
+        "//src/unbound/world:overview_level",
+        "//src/unbound/world:volume_sample",
+        "//unbound/common:units",
         "//src/unbound/world:color_palette",
         "//unbound/common:gender",
         "//unbound/common:interp",
