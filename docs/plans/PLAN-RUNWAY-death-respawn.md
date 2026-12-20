@@ -90,7 +90,7 @@ Code facts the plans rest on (read at `50a713fc4`):
 
 | Id | Plan | Pair | Depends on | State |
 |---|---|---|---|---|
-| DR-1 | `PLAN-death-respawn-server.md`: the host's death respawn, `k_respawn_refused`, refusals of spawn requests | normal | none | ready |
+| DR-1 | the host's death respawn, `k_respawn_refused`, refusals of spawn requests | normal | none | merged |
 | DR-2 | `PLAN-death-respawn-session.md`: local play's death respawn, the refusal count in the session view (local, host, client, kill-cam spool) | normal | DR-1 | ready |
 | DR-3 | `PLAN-death-respawn-shell.md`: the shell on the always-a-body flow, refusal to the spawn screen, the fallback removed | high | DR-2 | ready |
 | DR-4 | `PLAN-death-cam.md`: the death cam timeline, kill-cam overlay, K cut | normal | DR-3 | ready |
@@ -102,7 +102,7 @@ Between DR-1 and DR-3 the branch is in a mixed state on purpose (the old shell s
 ## Branch state (orchestrator)
 
 - Forked from `main` at `50a713fc4`; `main` last merged in: never.
-- Branch head after the last merge: none yet.
+- Branch head after the last merge: DR-1's merge, unit gate green at 1097 tests.
 - Open issue files the branch filed: none.
 
 ## In flight (orchestrator)
@@ -111,11 +111,13 @@ None.
 
 ## Resume here (orchestrator)
 
-Commit the runway, the four plans and `.smoke-deferred` on `feature/death-respawn` (one docs commit), then run DR-1.
+Run DR-2 (`PLAN-death-respawn-session.md`). Before DR-3, settle the two open decisions below (slice-wars round end, shootout waiter refusal): DR-3 opens the spawn screen on every refusal.
 
 ## Leftovers for the cleanup plan (orchestrator)
 
-None yet.
+- DR-1 tests call `GameHost::resetTeamsForNewMode()` outside its `\pre` (after `setModeRules` and `changeMap`) as the public way to clear last spawn requests while bodies stay (`snapshot_delta_test.cc`, `net_session_test.cc` `k_gone` row, the two `k_no_spot` tests in `death_respawn_test.cc`): relax the `\pre` or route them through `changeMap`.
+- Nit: `AnEgoOutOfALiveShootoutRoundCountsARefusedRespawnLocal` could check that the private round line arrives (`takeLocalChat`), not its wording.
+- Nits: vacuous body checks after the rewrite in `game_host_hardening_test.cc` (`ARawAndAReliable...`, `AThrowingWelcome...`; a position check against the new request restores them) and the zero-trip `!j.hasBody()` loop in `round_ids_smoke_test.cc`.
 
 ## Held playtest steps (orchestrator)
 
@@ -127,4 +129,5 @@ The steps of docs/ORCHESTRATION.md "Feature branches". The orchestrator merges i
 
 ## Open decisions for the developer
 
-None.
+- Slice-wars round end: a death in the round-end tick gives the loser a held body after the round-end reset removed every body; the winner ends bodiless and gets no `k_respawn_refused`, so under D2 it would be stuck. Round end gives everyone a held body, or the winner a refusal? No plan covers it yet; must be settled before DR-3.
+- Shootout waiters: a line member's non-reserve pick in a live shootout now gets "out until the next round" and `k_respawn_refused(k_round)`; with DR-3 that opens the spawn screen. Wanted, or should shootout stay silent?
