@@ -357,6 +357,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":action_intake",
+        ":round_end_respawn",
         "//src/unbound/sync:actions_batch",
         "//unbound/common:file_kinds",
         "//unbound/common:game_version",

@@ -5027,8 +5027,8 @@ TEST(GameHostTest,
     ASSERT_EQ(host.match().phase, MatchPhase::k_live);
 
     // Team 2's duelist dies -- through the ordinary suicide path (GameServer::killAgent) -- so
-    // team 1 wins the round, moving the front toward zones[2]; the winner loses its body, the
-    // loser gets its held death-respawn body.
+    // team 1 wins the round, moving the front toward zones[2]; the round end takes the winner's
+    // body and gives it a held round-end-respawn body, the loser gets its held death-respawn body.
     client_b.stream.send(encodeSuicideRequest());
     for (int t = 0; t < 10; ++t) {
         link.advance();
@@ -5037,8 +5037,8 @@ TEST(GameHostTest,
         pumpClient(client_a);
         pumpClient(client_b);
     }
-    EXPECT_FALSE(position_of(client_a.agent_id).has_value())
-        << "the winner loses its body too, at every slice-wars round end";
+    EXPECT_TRUE(position_of(client_a.agent_id).has_value())
+        << "the winner gets a held body back at every slice-wars round end";
     EXPECT_TRUE(position_of(client_b.agent_id).has_value());
 
     // Both re-request their SAME spawn point, exactly as the client's own auto re-request does.
