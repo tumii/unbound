@@ -1351,6 +1351,7 @@ cc_test(
     deps = [
         ":map_compile_lib",
         ":map_data",
+        ":overview_surface",
         "//src/unbound/testing:map_fixtures",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
