@@ -1319,6 +1319,7 @@ cc_library(
         ":request_cursor",
         ":session_tuning",
         "//src/unbound/shell:spawn_hold",
+        "//src/unbound/rules:spawn_gate",
         ":local_death",
         ":local_respawn",
         ":mine_sound_edges",
