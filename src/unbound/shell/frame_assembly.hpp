@@ -36,7 +36,7 @@
 #include "src/unbound/ui/tutorial_view.hpp"
 #include "src/unbound/world/color_palette.hpp"
 #include "src/unbound/world/map_data.hpp"
-#include "src/unbound/world/overview_terrain.hpp"
+#include "src/unbound/world/overview_level.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/vec3.hpp"
@@ -70,6 +70,14 @@ struct AssemblyState {
     std::vector<PlayerState> overview_agents;
     /// The overview frame last assembled; FrameAssembly::hud.overview points here.
     OverviewFrame overview_frame;
+    /// The minimap level assembleFrame picked last for minimap_level_agent; it is passed to
+    /// overviewLevelAt as the held level only while minimap_level_agent is still the viewer, so a
+    /// viewer change resets it. Both fields are empty while the minimap has no viewer. A map
+    /// change does not clear them: a held level not below the new map's level count counts as
+    /// none, and a lower one is kept only inside its hysteresis band on the new map.
+    std::optional<std::uint32_t> minimap_level;
+    /// The agent id the minimap level was last picked for (see minimap_level).
+    std::optional<std::uint64_t> minimap_level_agent;
     /// The agents the spectator cameras chose from in the last assembleFrame (spectatorTargets);
     /// FrameAssembly::hud.followed points into it, so that pointer stays valid until the next
     /// assembleFrame on this state (or until this state is destroyed).
@@ -124,7 +132,7 @@ struct HudPointerOutput {
 ///   is the physics-derived wall face the ego's ski lock would attach to (app computes it).
 struct AssemblyContext {
     GameMap const& map;                             ///< the loaded map
-    OverviewTerrain const& overview_terrain;        ///< the map's overview terrain
+    OverviewLevels const& overview_levels;          ///< the map's overview grid per level
     OverviewStructures const& overview_structures;  ///< the map's overview structures
     std::vector<MapObjective> const& flag_stands;   ///< the map's flag stands
     /// The match HUD view the app built this frame (its banners need the SDL palette); null when
@@ -391,7 +399,18 @@ void endHudDrags(AssemblyState& state);
 ///   and `reload` as this frame left them; spectator_hud_active is the value beginAssemblyFrame
 ///   took from last frame's death state.
 /// \detail `scene.aim_clamp` is `view.constraint.plane`.
-/// \pre in.view, in.config and in.session are non-null.
+///   The minimap: its viewer is the followed agent when there is one, else the ego when
+///   ego_in_world, else none (the same viewer as the overview frame's). With a viewer, level =
+///   overviewLevelAt(context.map, context.overview_levels.layers, feet x, y, z) with the feet at
+///   the viewer's live.body.position (for the ego view.local.state.live.body.position) in
+///   millimetres, and held = state.minimap_level when state.minimap_level_agent is the viewer's
+///   agent id, else none (a viewer change resets the held level); then state.minimap_level = level
+///   and state.minimap_level_agent = the viewer's id. Without a viewer, level =
+///   context.overview_levels.default_level and both state fields are cleared. Then
+///   hud.overview_terrain = &context.overview_levels.at(level). Across a map change the state
+///   fields carry over as AssemblyState::minimap_level says.
+/// \pre in.view, in.config and in.session are non-null; context.overview_levels was built from
+///   context.map (buildOverviewLevels), so every level overviewLevelAt returns indexes it.
 [[nodiscard]] FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
                                           AssemblyContext const& context, ScreenState const& screen,
                                           CameraState const& cameras, DeathState const& death,
