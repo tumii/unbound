@@ -11,7 +11,7 @@
 #include "src/unbound/render/camera_pose.hpp"
 #include "unbound/common/types.hpp"
 
-// death_zoom.hpp: the zoom-out's start pose and its glide to
+// death_zoom.hpp: the death cam's start pose and its rise to
 // the top view.
 namespace unbound::ui {
 namespace {
@@ -58,22 +58,22 @@ void expectSamePose(CameraPose const& a, CameraPose const& b) {
     EXPECT_EQ(a.pitch_rad, b.pitch_rad);
 }
 
-TEST(DeathZoomPoseTest, AtOrBeforeTheStartItIsTheStartPose) {
+TEST(DeathCamRisePoseTest, AtOrBeforeTheStartItIsTheStartPose) {
     CameraPose const start = deathZoomStartPose(Vec3d{0.0, 0.0, 0.0}, 0.3);
-    expectSamePose(deathZoomPose(start, topPose(), 0), start);
-    expectSamePose(deathZoomPose(start, topPose(), -5), start);
+    expectSamePose(deathCamRisePose(start, topPose(), 0), start);
+    expectSamePose(deathCamRisePose(start, topPose(), -5), start);
 }
 
-TEST(DeathZoomPoseTest, AtOrAfterTheEndItIsTheTopPoseBitForBit) {
+TEST(DeathCamRisePoseTest, AtOrAfterTheEndItIsTheTopPoseBitForBit) {
     CameraPose const start = deathZoomStartPose(Vec3d{0.0, 0.0, 0.0}, 0.3);
-    expectSamePose(deathZoomPose(start, topPose(), k_death_zoom_ns), topPose());
-    expectSamePose(deathZoomPose(start, topPose(), k_death_zoom_ns * 3), topPose());
+    expectSamePose(deathCamRisePose(start, topPose(), k_death_cam_rise_ns), topPose());
+    expectSamePose(deathCamRisePose(start, topPose(), k_death_cam_rise_ns * 3), topPose());
 }
 
-TEST(DeathZoomPoseTest, HalfwayIsTheMidpoint) {
+TEST(DeathCamRisePoseTest, HalfwayIsTheMidpoint) {
     CameraPose const start = deathZoomStartPose(Vec3d{0.0, 0.0, 0.0}, 0.3);
     CameraPose const top = topPose();
-    CameraPose const mid = deathZoomPose(start, top, k_death_zoom_ns / 2);
+    CameraPose const mid = deathCamRisePose(start, top, k_death_cam_rise_ns / 2);
     EXPECT_NEAR(mid.position_mm.x, (start.position_mm.x + top.position_mm.x) / 2, 1e-6);
     EXPECT_NEAR(mid.position_mm.y, (start.position_mm.y + top.position_mm.y) / 2, 1e-6);
     EXPECT_NEAR(mid.position_mm.z, (start.position_mm.z + top.position_mm.z) / 2, 1e-6);
@@ -81,28 +81,28 @@ TEST(DeathZoomPoseTest, HalfwayIsTheMidpoint) {
     EXPECT_NEAR(mid.yaw_rad, (start.yaw_rad + top.yaw_rad) / 2, 1e-9);
 }
 
-TEST(DeathZoomPoseTest, TheDistanceToTheTopNeverIncreases) {
+TEST(DeathCamRisePoseTest, TheDistanceToTheTopNeverIncreases) {
     CameraPose const start = deathZoomStartPose(Vec3d{3000.0, 4000.0, 0.0}, -1.2);
     CameraPose const top = topPose();
     double last = length(start.position_mm - top.position_mm);
-    for (std::int64_t t = 0; t <= k_death_zoom_ns; t += k_death_zoom_ns / 40) {
-        double const d = length(deathZoomPose(start, top, t).position_mm - top.position_mm);
+    for (std::int64_t t = 0; t <= k_death_cam_rise_ns; t += k_death_cam_rise_ns / 40) {
+        double const d = length(deathCamRisePose(start, top, t).position_mm - top.position_mm);
         EXPECT_LE(d, last + 1e-9) << t;
         last = d;
     }
     EXPECT_EQ(last, 0.0);
 }
 
-TEST(DeathZoomPoseTest, YawTakesTheShortArcAcrossPi) {
+TEST(DeathCamRisePoseTest, YawTakesTheShortArcAcrossPi) {
     double const pi = std::numbers::pi;
     CameraPose start{Vec3d{}, pi - 0.1, 0.0};
     CameraPose top{Vec3d{}, -pi + 0.1, 0.0};
-    for (std::int64_t t = 0; t <= k_death_zoom_ns; t += k_death_zoom_ns / 10) {
-        double const yaw = deathZoomPose(start, top, t).yaw_rad;
+    for (std::int64_t t = 0; t <= k_death_cam_rise_ns; t += k_death_cam_rise_ns / 10) {
+        double const yaw = deathCamRisePose(start, top, t).yaw_rad;
         // On the short arc the heading stays within 0.1 rad of pi (mod 2 pi).
         EXPECT_LE(std::abs(std::remainder(yaw - pi, 2 * pi)), 0.1 + 1e-9) << t;
     }
-    CameraPose const mid = deathZoomPose(start, top, k_death_zoom_ns / 2);
+    CameraPose const mid = deathCamRisePose(start, top, k_death_cam_rise_ns / 2);
     EXPECT_NEAR(std::abs(std::remainder(mid.yaw_rad - pi, 2 * pi)), 0.0, 1e-9);
 }
 

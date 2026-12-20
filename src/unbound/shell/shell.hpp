@@ -261,9 +261,9 @@ struct ShellOutputs {
 ///      frame is still masked that frame; a key's release unmasks it from the next frame whichever
 ///      handler consumes the key up), both after updateWatching so the debug-spectate body route is
 ///      the one of the spectator mode this frame's keys left; then updateDeath, updateListener
-///      (with updateDeath's request and, while death.death_zoom is set, the zoom-out camera
-///      ui::deathZoomPose(start, top view, now - started_ns), the top view being the one
-///      assembleFrame gets), endFunnelFrame.
+///      (with updateDeath's request and, while death.death_cam is set and no kill-cam is on, the
+///      death cam's pose ui::deathCamPose(start or the top view, top view, ego, now - started_ns,
+///      remaining hold), the top view being the one assembleFrame gets), endFunnelFrame.
 ///   The summary screen (observeMatchSummaries) is folded last in the frame top, before routing;
 ///   ToggleMatchSummary and CloseMatchSummary apply toggleMatchSummary / closeMatchSummary, and
 ///   panels.match_summary_focused follows the screen's focus for routing, the relative mouse and
@@ -294,7 +294,7 @@ struct ShellOutputs {
 ///      (`view.replay_playback.active && live`) every action bound to a held playback key
 ///      (heldPlaybackKeys) is dropped from those levels first, otherwise (a live watcher without
 ///      rewind) a key bound to both a playback binding and a move action still flies; and with
-///      move_leaves_follow false in debug spectate, the kill-cam, the death zoom and a highlight,
+///      move_leaves_follow false in debug spectate, the kill-cam, the death cam and a highlight,
 ///      true otherwise; when `in.knowledge_for` is set, the frame's
 ///      knowledge becomes `in.knowledge_for(knowledgePovAgent(...))` of the stepped cameras; the
 ///      announce and event-log feeds; assembleFrame

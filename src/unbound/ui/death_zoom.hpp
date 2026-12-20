@@ -18,14 +18,12 @@
 // render/camera_pose.hpp (yaw 0 along +x, positive pitch up), positions are world mm.
 namespace unbound::ui {
 
-/// \brief How long the zoom-out glides from its start pose to the top view.
-inline constexpr std::int64_t k_death_zoom_ns = 4'000'000'000;
-/// \brief How far behind the death place the zoom-out starts, horizontally (engineering).
+/// \brief How far behind the death place the death cam starts, horizontally (engineering).
 inline constexpr double k_death_zoom_back_mm = 6000.0;
-/// \brief How far above the death place the zoom-out starts (engineering: ~34 degrees down).
+/// \brief How far above the death place the death cam starts (engineering: ~34 degrees down).
 inline constexpr double k_death_zoom_up_mm = 4000.0;
 
-/// \brief Where the zoom-out starts for a death at `death_point_mm` (the body's last feet point)
+/// \brief Where the death cam starts for a death at `death_point_mm` (the body's last feet point)
 ///   with the body's last view yaw `view_yaw_rad`: `k_death_zoom_back_mm` behind the point along
 ///   the yaw's horizontal direction `(cos yaw, sin yaw, 0)` and `k_death_zoom_up_mm` above it,
 ///   with `yaw_rad = view_yaw_rad` and `pitch_rad = -atan2(k_death_zoom_up_mm,
@@ -121,29 +119,6 @@ inline constexpr std::int64_t k_death_cam_ego_ns = 1'000'000'000;
     CameraPose const src = deathCamRisePose(start, top, d0);
     double const x = static_cast<double>(e - d0) / static_cast<double>(d1 - d0);
     return blendDeathCamPose(src, *ego, deathCamSmoothstep(x));
-}
-
-/// \brief The zoom-out's pose `elapsed_ns` after it started, from `start` toward the top view
-///   `top`.
-/// \detail With `x = clamp(elapsed_ns / k_death_zoom_ns, 0, 1)` and `e = 3x^2 - 2x^3`: position
-///   `start + (top - start) * e`, pitch likewise, yaw `start.yaw_rad + d * e` with `d` the yaw
-///   difference `top.yaw_rad - start.yaw_rad` wrapped into (-pi, pi] (the short arc). `elapsed_ns
-///   <= 0` gives `start` exactly; `elapsed_ns >= k_death_zoom_ns` gives `top` exactly (every
-///   field, bit for bit). The distance to `top.position_mm` never increases with `elapsed_ns`.
-///   Pure.
-[[nodiscard]] inline CameraPose deathZoomPose(CameraPose const& start, CameraPose const& top,
-                                              std::int64_t elapsed_ns) {
-    if (elapsed_ns <= 0) return start;
-    if (elapsed_ns >= k_death_zoom_ns) return top;
-    double const x = std::clamp(
-        static_cast<double>(elapsed_ns) / static_cast<double>(k_death_zoom_ns), 0.0, 1.0);
-    double const e = (3.0 * x * x) - (2.0 * x * x * x);
-    double const two_pi = 2.0 * std::numbers::pi;
-    double yaw_difference = std::remainder(top.yaw_rad - start.yaw_rad, two_pi);
-    if (yaw_difference <= -std::numbers::pi) yaw_difference += two_pi;
-    return CameraPose{start.position_mm + ((top.position_mm - start.position_mm) * e),
-                      start.yaw_rad + (yaw_difference * e),
-                      start.pitch_rad + ((top.pitch_rad - start.pitch_rad) * e)};
 }
 
 }  // namespace unbound::ui

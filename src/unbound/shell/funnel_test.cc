@@ -232,7 +232,7 @@ void setSpotAndDeath(FunnelState& funnel, DeathState& death, std::int64_t now_ns
     death.respawn_refused = true;
     death.vanish_wait_until_ns = now_ns;
     death.killcam_grace_until_ns = now_ns;
-    death.death_zoom = DeathZoom{};
+    death.death_cam = DeathCam{};
 }
 
 void expectSpotAndDeathCleared(FunnelState const& funnel, DeathState const& death) {
@@ -246,7 +246,7 @@ void expectSpotAndDeathCleared(FunnelState const& funnel, DeathState const& deat
     EXPECT_FALSE(death.respawn_refused);
     EXPECT_FALSE(death.vanish_wait_until_ns.has_value());
     EXPECT_FALSE(death.killcam_grace_until_ns.has_value());
-    EXPECT_FALSE(death.death_zoom.has_value());
+    EXPECT_FALSE(death.death_cam.has_value());
 }
 
 TEST_F(FunnelTest, ModeChangeCtfToTdmKeepsTeamTwo) {
@@ -300,14 +300,14 @@ TEST_F(FunnelTest, MapChangeFromPlayRestartsAtTheTeamStepWithNoSpot) {
     m_funnel.join_funnel.has_body = true;
     m_screen.app_mode = AppMode::k_playing;
     setSpotAndDeath(m_funnel, m_death, m_in.now_ns);
-    m_death.death_zoom.reset();
+    m_death.death_cam.reset();
     restartFunnelForMapChange(m_funnel, m_screen, m_death);
     EXPECT_EQ(m_screen.app_mode, AppMode::k_birds_eye_select_spawn);
     EXPECT_EQ(ui::joinStage(m_funnel.join_funnel), ui::JoinStage::k_pick_team);
     expectSpotAndDeathCleared(m_funnel, m_death);
 }
 
-TEST_F(FunnelTest, MapChangeDuringTheDeathZoomRestartsAtTheTeamStepWithNoSpot) {
+TEST_F(FunnelTest, MapChangeDuringTheDeathCamRestartsAtTheTeamStepWithNoSpot) {
     walkToSpawnStep();
     m_screen.app_mode = AppMode::k_playing;
     setSpotAndDeath(m_funnel, m_death, m_in.now_ns);
@@ -336,13 +336,6 @@ TEST_F(FunnelTest, AfterAMapChangeTheRespawnKeyPublishesNoSpawn) {
     command(RespawnKey{});
     EXPECT_FALSE(m_requests.respawn.has_value());
     EXPECT_EQ(respawnsIssued(), 0U);
-}
-
-TEST_F(FunnelTest, MapChangeEndsAPendingCraterZoom) {
-    m_screen.app_mode = AppMode::k_playing;
-    m_death.pending_crater_zoom.emplace();
-    restartFunnelForMapChange(m_funnel, m_screen, m_death);
-    EXPECT_FALSE(m_death.pending_crater_zoom.has_value());
 }
 
 TEST_F(FunnelTest, MapChangeDropsThePickedRole) {

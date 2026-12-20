@@ -643,7 +643,7 @@ TEST_F(StepShellTest, SmokeRefusedDeathOpensTheSpawnScreenAndAPickRespawns) {
 }
 
 // A crater death the server answers with a body held at the pick: the shell publishes nothing,
-// the zoom-out runs, K latches the release, which fires once the body is release-ready; a later
+// the death cam runs, K latches the release, which fires once the body is release-ready; a later
 // refusal of a further respawn opens the spawn screen.
 TEST_F(StepShellTest, SmokeHeldDeathAnswerZoomsLatchesAndReleasesThenARefusalOpensTheSpawnScreen) {
     m_bindings.respawn.keys[0] = k_respawn_key;
@@ -670,12 +670,12 @@ TEST_F(StepShellTest, SmokeHeldDeathAnswerZoomsLatchesAndReleasesThenARefusalOpe
     ShellOutputs const death_out = mouselook(held_view(false));
     EXPECT_FALSE(death_out.requests.respawn.has_value()) << "a death publishes no respawn";
     EXPECT_EQ(m_state.screen.app_mode, AppMode::k_playing);
-    bool zoomed = m_state.death.death_zoom.has_value();
+    bool zoomed = m_state.death.death_cam.has_value();
     for (int i = 0; i < 3 && !zoomed; ++i) {
         EXPECT_FALSE(mouselook(held_view(false)).requests.respawn.has_value());
-        zoomed = m_state.death.death_zoom.has_value();
+        zoomed = m_state.death.death_cam.has_value();
     }
-    EXPECT_TRUE(zoomed) << "the crater's zoom-out runs";
+    EXPECT_TRUE(zoomed) << "the crater's death cam runs";
 
     ShellOutputs const latch = mouselook(held_view(false), {keyDown(k_respawn_key)});
     EXPECT_FALSE(latch.requests.spawn_release.has_value()) << "not ready yet";

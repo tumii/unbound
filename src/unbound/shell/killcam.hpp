@@ -111,12 +111,7 @@ inline constexpr NanosecondI64 k_killcam_round_end_slack_ns = 50'000'000 * ns;
 [[nodiscard]] std::optional<std::uint64_t> killCamViewer(DeathCause cause,
                                                          MatchEventData const& event);
 
-/// \brief Whether a death with `cause` ends in the zoom-out to the top view: true for `k_suicide`
-///   and `k_crater` when `kill_cam_setting` (the player's `kill_cam`); false for `k_killed` and
-///   for every cause with the setting off. Pure.
-[[nodiscard]] bool deathZoomFollows(DeathCause cause, bool kill_cam_setting);
-
-/// \brief What one key or mouse event does while a kill-cam (or the death zoom-out) runs.
+/// \brief What one key or mouse event does while a kill-cam runs.
 enum class KillCamInput : std::uint8_t {
     k_interact,          ///< keeps the kill-cam up (and still does what it does as a spectator key)
     k_skip,              ///< ends the kill-cam; the shell lands the death
@@ -177,7 +172,7 @@ struct KillCamBindings {
     std::vector<int> map;
 };
 
-/// \brief Classifies one input event during a kill-cam or the death zoom-out. `body_held` says
+/// \brief Classifies one input event during a kill-cam. `body_held` says
 ///   whether the local player's re-spawned body is held for release (or on its way to be held).
 /// \detail In order:
 ///   - key up, mouse up and mouse motion -> k_ignore; a key repeat -> k_ignore (a key held from

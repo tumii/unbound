@@ -20,7 +20,6 @@
 #include "src/unbound/shell/keys.hpp"
 #include "src/unbound/shell/playback_command.hpp"
 #include "src/unbound/shell/replay_label.hpp"
-#include "src/unbound/ui/death_zoom.hpp"
 #include "src/unbound/ui/follow_announcement.hpp"
 #include "src/unbound/ui/funnel_panels.hpp"
 #include "src/unbound/ui/join_flow.hpp"
@@ -128,7 +127,7 @@ void beginAssemblyFrame(AssemblyState& state, SessionView const& view, ShellSess
     }
     state.spectator_hud_active =
         ui::usesSpectatorCameras(view.local.has_body, view.local.bodiless_kind) ||
-        session.replay_mode || death.killcam_on || death.death_zoom.has_value() ||
+        session.replay_mode || death.killcam_on || death.death_cam.has_value() ||
         view.highlight.active || debug_spectate;
     if (!state.spectator_hud_active) state.hud_hidden = false;
     state.teamless = view.team_count == 0;
@@ -409,9 +408,8 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
         scene.camera_override = context.spectator_frame->camera_override;
         scene.fly_active = context.spectator_frame->camera_override.has_value();
     }
-    if (death.death_zoom.has_value()) {
-        scene.camera_override = ui::deathZoomPose(death.death_zoom->start, context.top_view_pose,
-                                                  now_ns - death.death_zoom->started_ns);
+    if (context.death_cam_pose.has_value() && !death.killcam_on) {
+        scene.camera_override = context.death_cam_pose;
         scene.fly_active = true;
     }
     scene.follow_state = followed != nullptr ? *followed : PlayerState{};

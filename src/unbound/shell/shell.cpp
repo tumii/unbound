@@ -283,7 +283,7 @@ class Frame {
         context.panels = m_panels;
         context.app_mode = m_s.screen.app_mode;
         context.killcam_on = m_s.death.killcam_on;
-        context.death_cam_active = m_s.death.death_zoom.has_value();
+        context.death_cam_active = m_s.death.death_cam.has_value();
         context.spawn_button_shown = m_spawn_button_shown;
         context.body_waiting = m_body_waiting;
         context.killcam_skip_allowed = m_s.death.killcam_skip_allowed;
@@ -619,7 +619,7 @@ class Frame {
         }
         WatchContext watch_context;
         watch_context.killcam_on = m_s.death.killcam_on;
-        watch_context.death_cam_active = m_s.death.death_zoom.has_value();
+        watch_context.death_cam_active = deathCamPoseOfFrame(1.0).has_value();
         watch_context.highlight_active = m_view.highlight.active;
         watch_context.funnel_watching = m_s.funnel.join_funnel.watching;
         watch_context.supports_mouselook = m_in.supports_mouselook;
@@ -673,17 +673,46 @@ class Frame {
                         funnelContext(), m_s.request_ids, m_out.requests);
         applyFunnelEffects();
         m_top_view_pose = topViewPoseOfFrame();
-        std::optional<CameraPose> death_zoom_camera;
-        if (m_s.death.death_zoom.has_value()) {
-            death_zoom_camera =
-                ui::deathZoomPose(m_s.death.death_zoom->start, m_top_view_pose,
-                                  m_frame_in.now_ns - m_s.death.death_zoom->started_ns);
-        }
+        std::optional<CameraPose> const death_cam_pose =
+            m_s.death.killcam_on ? std::nullopt : deathCamPoseOfFrame(1.0);
         m_out.listener = updateListener(m_s.cameras, m_frame_in, death_camera, m_s.active_slice,
-                                        m_in.ego_velocity, death_zoom_camera);
+                                        m_in.ego_velocity, death_cam_pose);
         m_playing = m_s.screen.app_mode == AppMode::k_playing;
         m_connecting = m_s.screen.app_mode == AppMode::k_connecting;
         endFunnelFrame(m_s.funnel, m_s.screen);
+    }
+
+    /// \brief The death cam's pose this frame (ui::deathCamPose), or nullopt without a death cam
+    ///   or when the player's own camera shows.
+    /// \detail The start is the top view (m_top_view_pose) when from_top, else death_cam.start.
+    ///   The remaining hold is spawn_hold_left less one physics tick for a body held until release
+    ///   (it keeps one tick while ready), floored at 0, while spawnHeld(view.local); nullopt
+    ///   otherwise. The ego is app::followCameraPose of the local body in the view mode (k_first:
+    ///   first person, k_third: the mouselook port's rig) with the cameras' look and `agent_frac`;
+    ///   nullopt in k_side or without a body.
+    [[nodiscard]] std::optional<CameraPose> deathCamPoseOfFrame(double agent_frac) const {
+        if (!m_s.death.death_cam.has_value()) return std::nullopt;
+        DeathCam const& cam = *m_s.death.death_cam;
+        LocalPlayerView const& local = m_view.local;
+        std::optional<std::int64_t> remaining;
+        if (spawnHeld(local)) {
+            std::int64_t const tick = local.state.spawn.hold_until_release ? k_physics_tick_ns : 0;
+            remaining = std::max<std::int64_t>(0, toNanos(local.spawn_hold_left) - tick);
+        }
+        std::optional<CameraPose> ego;
+        CameraState const& cameras = m_s.cameras;
+        if (local.has_body && cameras.view_mode != ViewMode::k_side) {
+            ui::FollowView const follow_view = cameras.view_mode == ViewMode::k_first
+                                                   ? ui::FollowView::k_first
+                                                   : ui::FollowView::k_third;
+            ego = app::followCameraPose(
+                local.state, follow_view,
+                ui::FollowLook{cameras.look_heading_yaw, cameras.look_view_pitch},
+                thirdPortRig(m_config, cameras.mouselook_view), m_in.third_person_distance_scale,
+                *m_in.map.map, agent_frac);
+        }
+        return ui::deathCamPose(cam.from_top ? m_top_view_pose : cam.start, m_top_view_pose, ego,
+                                m_frame_in.now_ns - cam.started_ns, remaining);
     }
 
     /// \brief The whole map's top view at this frame's window aspect (16:9 without a height) and
@@ -752,7 +781,7 @@ class Frame {
             fly_levels,
             bindingHeld(m_in.bindings->spec_fly_boost, m_in.held_keys, m_in.mouse_buttons));
         step_context.move_leaves_follow = !m_s.cameras.debug_spectate && !m_s.death.killcam_on &&
-                                          !m_s.death.death_zoom.has_value() &&
+                                          !m_s.death.death_cam.has_value() &&
                                           !m_view.highlight.active;
         step_context.top_view_pose = top_view_pose;
         step_context.map = &map;
@@ -802,6 +831,7 @@ class Frame {
         context.sub_tick_frac = sub_tick_frac;
         context.spectator_frame = spectator_frame;
         context.top_view_pose = top_view_pose;
+        context.death_cam_pose = deathCamPoseOfFrame(sub_tick_frac);
         context.levels = m_out.controls.levels;
         context.weapon_keys = m_in.weapon_key_labels;
         context.key_labels = m_in.key_labels;
@@ -864,7 +894,7 @@ class Frame {
         DeathState const& death = m_s.death;
         if (m_playing && !m_panels.settings_open && !m_panels.loadout_screen_open &&
             !m_s.routing.chat_input_open &&
-            (death.killcam_on || death.death_zoom.has_value() || heldForRelease(local_view) ||
+            (death.killcam_on || death.death_cam.has_value() || heldForRelease(local_view) ||
              death.death_answer_pending)) {
             m_out.frame.death_prompt = DeathPromptView{
                 app::bindingKeyLabel(m_config.bind_respawn),
@@ -940,7 +970,7 @@ class Frame {
         summary_gates.loadout_screen_open = m_panels.loadout_screen_open;
         summary_gates.chat_open = m_s.routing.chat_input_open;
         summary_gates.app_mode = m_s.screen.app_mode;
-        summary_gates.after_death_view = death.killcam_on || death.death_zoom.has_value();
+        summary_gates.after_death_view = death.killcam_on || death.death_cam.has_value();
         summary_gates.highlight_active = m_view.highlight.active;
         if (matchSummaryDrawn(m_s.match_summary, summary_gates)) {
             labels.match_summary = m_s.match_summary.shown;
@@ -950,7 +980,7 @@ class Frame {
         labels.rewind_first_tick = m_view.rewind_first_tick;
         labels.highlight_hint = m_view.highlight.active;
         labels.chat_own_team =
-            cameras.spectating && !death.killcam_on && !death.death_zoom.has_value()
+            cameras.spectating && !death.killcam_on && !death.death_cam.has_value()
                 ? k_spectator_team
                 : snapshot.spawn.team_id;
     }

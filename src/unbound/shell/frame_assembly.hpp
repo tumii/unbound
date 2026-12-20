@@ -137,7 +137,10 @@ struct AssemblyContext {
     std::int64_t tick_wall_ns = 0;               ///< wall ns per sim tick at the current time scale
     double sub_tick_frac = 0.0;                  ///< advanceSubTick's fraction this frame
     std::optional<ui::SpectatorFrame> spectator_frame;  ///< stepSpectatorCamera's result
-    CameraPose top_view_pose{};      ///< the map's top view on this frame's display
+    CameraPose top_view_pose{};  ///< the map's top view on this frame's display
+    /// The death cam's pose this frame (ui::deathCamPose); nullopt without a death cam or while
+    /// the player's own camera shows.
+    std::optional<CameraPose> death_cam_pose;
     ActionLevels levels{};           ///< the controls' action levels this frame
     HudWeaponKeyLabels weapon_keys;  ///< the weapon keys' labels, copied to the HUD
     HudKeyLabels key_labels;         ///< the keymap element's labels, copied to the HUD
@@ -239,7 +242,7 @@ struct ReplayLabelView {
 ///   the fps window; once now_ns - fps_window_start_ns reaches 1 s, fps becomes the count over
 ///   the elapsed seconds and a new window starts at now_ns. spectator_hud_active becomes true
 ///   while the view's local player uses the spectator cameras (ui::usesSpectatorCameras), in a
-///   replay (session.replay_mode), while `death` shows a kill-cam or the death zoom-out, while a
+///   replay (session.replay_mode), while `death` shows a kill-cam or runs the death cam, while a
 ///   highlight runs (view.highlight.active), or while `debug_spectate` (F5's debug spectate,
 ///   CameraState::debug_spectate) is on. `death` is read as the death module left it last frame:
 ///   this runs before updateDeath, and the same value serves the HUD pointer and assembleFrame
@@ -351,9 +354,9 @@ void endHudDrags(AssemblyState& state);
 ///   scene.tick_wall_ns = context.tick_wall_ns, scene.agent_frac = scene.pose_frac =
 ///   context.sub_tick_frac. The scene input copies the camera (no override and fly_active false,
 ///   then the spectator frame's override, fly_active = whether it has one, and its look when set;
-///   then, while death.death_zoom is set, scene.camera_override =
-///   ui::deathZoomPose(death_zoom->start, context.top_view_pose, in.now_ns -
-///   death_zoom->started_ns) and scene.fly_active = true), the third-person rig of the followed
+///   then, while context.death_cam_pose has a value and death.killcam_on is false (a kill-cam
+///   plays over the death cam), scene.camera_override = context.death_cam_pose and
+///   scene.fly_active = true), the third-person rig of the followed
 ///   port (third-person follow) or of the mouselook view (k_third), the ego, the others and the
 ///   world lists. The overlays: the config's suit model, self view (an unparseable `self_view`
 ///   token falls back to k_med), body motion, death debris, glow, local lights and tilt; the live
