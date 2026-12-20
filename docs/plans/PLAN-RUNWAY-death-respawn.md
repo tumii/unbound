@@ -98,7 +98,7 @@ Code facts the plans rest on (read at `50a713fc4`):
 | DR-4 | `PLAN-death-cam.md`: the death cam timeline, kill-cam overlay, K cut | normal | DR-3 | merged |
 | DR-4b | `PLAN-death-cam-descent-orientation.md`: the descent's look at the held body's view target | normal (tie-breaker used) | DR-4 | merged |
 | DR-4c | `PLAN-death-cam-rise-framing.md`: the rise looks at the death site for its first second (ISSUE 26-12-20-12) | normal | DR-5 | draft: probe death-rise-1 (2026-12-20) failed the planned rule (a 180° flip, up to 17°/frame); the plan's open question 1 is the developer's. Runs after DR-5, which reworks `deathCamClearStart` first. |
-| DR-6 | `PLAN-slice-wars-round-end-bodies.md`: every human duelist gets a held body at a slice-wars round end | normal | DR-3 | ready; parallel to DR-4c (disjoint files) |
+| DR-6 | `PLAN-slice-wars-round-end-bodies.md`: every human duelist gets a held body at a slice-wars round end | normal | DR-3 | merged |
 | DR-5 | `PLAN-death-respawn-cleanup.md` | low | DR-6 | ready; runs after DR-6 (both touch `game_host.hpp`), before DR-4c (planner, 2026-12-20, so DR-4c's stall blocks nothing). Probes 5-2 and 5-3 (2026-12-20): the bounded search with a precomputed max terrain returns identical results and is faster on every map (the `ubd_rabbit_hole` slowdown was the per-call `maxTerrainHeightMm`). The worst default map is `ubd_skatepark` at 5.4 ms, so ISSUE 26-12-20-10 is narrowed. |
 
 DR-1 and DR-2 touch disjoint files but DR-2 reads DR-1's GameHost API: run them in order. DR-3 and DR-4 both change `shell/death.*`: in order.
@@ -107,8 +107,8 @@ Between DR-1 and DR-3 the branch is in a mixed state on purpose (the old shell s
 ## Branch state (orchestrator)
 
 - Forked from `main` at `50a713fc4`; `main` last merged in: never.
-- Branch head after the last merge: DR-4b's merge, unit gate green at 1098 tests.
-- Open issue files the branch filed: 26-12-20-10 (cleared-start cost unmeasured; measure before the branch end), 26-12-20-11 (cleared start facing a wall), 26-12-20-12 (Decide: rise framing).
+- Branch head after the last merge: cf5209501 (DR-6), unit gate green at 1100 tests.
+- Open issue files the branch filed: 26-12-20-10 (cleared-start cost unmeasured; measure before the branch end), 26-12-20-11 (cleared start facing a wall), 26-12-20-12 (Decide: rise framing), 26-12-20-14 (local play never fills the ladder, so the local round-end respawn never fires).
 
 ## In flight (orchestrator)
 
@@ -116,9 +116,11 @@ None.
 
 ## Resume here (orchestrator)
 
-The developer accepted DR-4b's descent as built (judged from playtests). Ask the planner for DR-5 (`PLAN-death-respawn-cleanup.md`, from the leftovers below), then the branch-end steps. Before the branch end: time `deathCamClearStart` (ISSUE 26-12-20-10) and settle the two open decisions below (slice-wars round end, shootout waiter refusal).
+DR-6 is merged. Next: DR-5 (`PLAN-death-respawn-cleanup.md`, ready, Pair low), then DR-4c (draft, the developer's open question), then the branch-end steps. Before the branch end: time `deathCamClearStart` (ISSUE 26-12-20-10) and settle the two open decisions below (slice-wars round end, shootout waiter refusal).
 
 ## Leftovers for the cleanup plan (orchestrator)
+
+- DR-6 review nits: `local_session.hpp` refusals paragraph leaves a stray short line "///   `tutorial` (default"; the plan's "depending on `:game_server` only" was too narrow (`round_end_respawn` also needs `physics:types` and `game:match_event`); the plan's "Smoke:" case is covered by `RoundEndHostTest.TheIntermissionEndsInTheNextRoundsStart` in the unit stage.
 
 - DR-1 tests call `GameHost::resetTeamsForNewMode()` outside its `\pre` (after `setModeRules` and `changeMap`) as the public way to clear last spawn requests while bodies stay (`snapshot_delta_test.cc`, `net_session_test.cc` `k_gone` row, the two `k_no_spot` tests in `death_respawn_test.cc`): relax the `\pre` or route them through `changeMap`.
 - DR-2 untested: a tutorial death gets no death respawn (no tutorial-director fixture in `src/unbound/testing/`), the remembered pick kept across `/map` and `/restart`, and the session-hold branch of a local death respawn whose `selectSpawn` point is not the pick (`local_session.hpp`; header-only fix, tester not rerun on it).
@@ -144,6 +146,8 @@ The developer accepted DR-4b's descent as built (judged from playtests). Ask the
 - P-FUNNEL-41 Death cam timing (local play `./play`, ffa, `bots = 2`, `respawn_delay_s = 8`, first person): press K. Correct: the camera lifts from behind the body to the top view in about 2 s, stays still, at "spawning in 3.0 s" glides down into first person on the held body in about 2 s, arriving at "spawning in 1.0 s" with no jump or turn at the arrival; sounds follow the camera. Wrong: any cut, a turn by more than half a circle, arriving early or late by more than a quarter second. Repeat with `respawn_delay_s = 4` (the lift turns into the glide down halfway, no pause), `3` (a short hop through the sky from the death site to the body, coming down from above), `1` (first person at once). Then `view_mode = third`: the glide ends exactly in the third-person view behind the body. Die once well ahead of your spawn along the way it faces, and once behind it: the glide down turns one way only, never flips or spins, and ends on your own view; note whether the backwards glide over ground ahead reads acceptably.
 - P-FUNNEL-42 Kill-cam overlay (same, `respawn_delay_s = 8`, kill cam on): get shot by a bot; click once the kill-cam may be skipped. Correct: the camera is where it would be without the kill-cam: at the top view if the death was more than 2 s ago, part-way up otherwise; the countdown is unaffected. With the kill cam off the lift starts at the death for a shot death too. Wrong: the lift starts over after the kill-cam, or the camera snaps to first person.
 - P-FUNNEL-43 K, click and M during the hold (same, `respawn_delay_s = 8`): a click while the camera is up keeps it moving and the body starts moving at "ready" without another input; K cuts to first person at once and the body starts at "ready"; M opens the spawn screen, a new pick returns to play at the top view with the countdown restarted, and the glide down comes 3 s before its end. In the last second (first person on the held body) the player HUD shows, not the spectator HUD.
+
+- P-FUNNEL-44 Slice-wars round end: `./play --host` with `game_mode = slice_wars` on `ubd_slice_valley`, plus one `./play --connect` client; both pick a spawn. Correct: when one kills the other, both screens show the death cam down onto a held body (the winner's too, with no death counted); after the intermission both release and the next round runs; the front has moved one slice. Wrong: the winner stays in play on its old body, either player is left without a body, or a spawn screen opens by itself. Then switch the host to another mode and back to slice wars (both clients now spawned by the default pick, no pick of their own) and play a round end: if a player stays bodiless, the spawn screen must open so they can pick.
 
 Notes: on `main` these supersede P-AUD-15 (the 4 s zoom listener) and the zoom-out parts of P-REP-09; at the branch end the orchestrator checks the rest of `PLAYTEST.md`'s "zoom-out" steps (P-REN-147 and the cutaway steps): they keep their purpose (a high camera after a death) but need "with the kill cam on" and "4 s" wording dropped and `respawn_delay_s = 8` set so the top view shows.
 

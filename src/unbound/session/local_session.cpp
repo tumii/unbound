@@ -379,6 +379,7 @@ void runPhysicsThread(
     };
     // Answers a slice-wars round end that left the ego bodiless, right after the death answer:
     // the last served request again, held until release; nothing before any request was served.
+    // ISSUE 26-12-20-14 local play never fills the ladder, so this never fires today.
     auto const answer_ego_round_end = [&] {
         if (tutorial.director != nullptr || session_team == k_spectator_team) return;
         if (!last_respawn) return;
