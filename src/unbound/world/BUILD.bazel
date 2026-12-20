@@ -369,6 +369,24 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "overview_level_test",
+    srcs = ["overview_level_test.cc"],
+    data = ["//maps:ubd_cave"],
+    deps = [
+        ":map_data",
+        ":overview_level",
+        ":overview_terrain",
+        ":overview_terrain_build",
+        ":volume_sample",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:units",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "overview_surface",
     srcs = ["overview_surface.cpp"],
