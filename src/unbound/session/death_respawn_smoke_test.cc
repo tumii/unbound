@@ -23,6 +23,7 @@
 #include "src/unbound/net/reliable_bundle.hpp"
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/rules/spawn_state.hpp"
+#include "src/unbound/server/game_host.hpp"
 #include "src/unbound/session/client_session.hpp"
 #include "src/unbound/session/host_session.hpp"
 #include "src/unbound/session/hosting.hpp"
@@ -405,6 +406,9 @@ TEST(DeathRespawnSmokeTest, ARefusedSpawnRequestIsNotRetried) {
     ASSERT_TRUE(waitFor([&] { return s.j.view.read().local.respawn_refusals == 1; },
                         std::chrono::seconds(2)))
         << "test setup: the death at no lives left must be refused";
+    // Past the host's per-joiner spawn rate limit, so the request is answered on arrival rather
+    // than deferred beyond the client's first retry wait.
+    std::this_thread::sleep_for(std::chrono::nanoseconds(k_spawn_request_min_interval_ns));
     int const sends = tap.sends();
 
     s.j.respawn.publish(s.respawnAt(20.0, 3));
