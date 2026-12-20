@@ -83,6 +83,12 @@ Contract (what the map test may pin):
   the wall's bottom over the same heights.
 - Houses: every record of a house carries its quadrant's hole colour as `outline_color`.
 - Highway: the bend is `obsidian_fill_color` with `highway_outline_color` (white).
+- Bowl: one terrain paint on layer 2, the circle of `crater_radius_m`, in the obsidian colours.
+- Crystals: per quadrant one crystal feature per `crystal_spots` entry (mirrored), capsules hanging
+  from the ceiling with the upper end in the rock, in the quadrant's colour; one light each (12 of
+  `k_max_local_lights`).
+- Rocks: `rock_per_quadrant` rock features per quadrant (mirrored), reach inside `rock_ring_m`,
+  `rock_wall_margin_deg` off the walls, sunk into the floor; the generator refuses to write fewer.
 
 Run from anywhere:  python3 maps/ubd_cave_source/gen_cave.py [--check]
 """
@@ -625,6 +631,70 @@ def guard_failure(lay, grids, pocks):
     return None
 
 
+def crystals(lay):
+    """Per quadrant one crystal feature per crystal spot (r, degrees in the first quadrant, mirrored):
+    seeded capsules hanging from the ceiling, the upper end in the rock, each leaning its upper end
+    toward the cluster's centre so the lower tips splay outward, in the quadrant's colour."""
+    rng = random.Random(lay.crystal_seed)
+    quad = []
+    for r, deg in lay.crystal_spots:
+        cx, cy = r * math.cos(math.radians(deg)), r * math.sin(math.radians(deg))
+        caps = []
+        for i in range(lay.crystal_per_cluster):
+            phi = 360.0 * i / lay.crystal_per_cluster + rng.uniform(-20.0, 20.0)
+            d = rng.uniform(*lay.crystal_spread_m)
+            x = cx + d * math.cos(math.radians(phi))
+            y = cy + d * math.sin(math.radians(phi))
+            radius = rng.uniform(*lay.crystal_radius_m)
+            half = rng.uniform(*lay.crystal_half_length_m)
+            tilt = rng.uniform(*lay.crystal_tilt_deg)
+            z = ceiling_height(lay, x, y) - 0.5 * half * math.cos(math.radians(tilt))
+            caps.append((x, y, z, radius, half, tilt, phi + 180.0))
+        quad.append(caps)
+    out = []
+    for q, (sx, sy) in enumerate(QUADRANT_SIGNS):
+        for j, caps in enumerate(quad):
+            out.append({"look": "crystal", "seed": lay.crystal_seed * 100 + q * len(quad) + j,
+                        "fill_color": quadrant_rgba(lay, q),
+                        "blocks": [mirrored_capsule(*c, sx, sy) for c in caps]})
+    return out
+
+
+def rocks(lay):
+    """`rock_per_quadrant` seeded rock capsules on the plaza between `rock_ring_m`, at least
+    `rock_wall_margin_deg` off the walls, mirrored into all four quadrants; each sunk `rock_sink` of
+    its radius into the floor, any two at least `rock_spacing` times their summed reach apart."""
+    rng = random.Random(lay.rock_seed)
+    quad = []
+    tries = 0
+    while len(quad) < lay.rock_per_quadrant and tries < lay.rock_max_tries:
+        tries += 1
+        r = rng.uniform(*lay.rock_ring_m)
+        deg = rng.uniform(lay.rock_wall_margin_deg, 90.0 - lay.rock_wall_margin_deg)
+        radius = rng.uniform(*lay.rock_radius_m)
+        half = rng.uniform(*lay.rock_half_length_m)
+        tilt = rng.uniform(*lay.rock_tilt_deg)
+        toward = rng.uniform(0.0, 360.0)
+        x, y = r * math.cos(math.radians(deg)), r * math.sin(math.radians(deg))
+        if any(math.hypot(x - c[0], y - c[1]) < lay.rock_spacing * (radius + half + c[3] + c[4]) for c in quad):
+            continue
+        quad.append((x, y, floor_height(lay, x, y) + lay.rock_sink * radius, radius, half, tilt, toward))
+    out = []
+    for q, (sx, sy) in enumerate(QUADRANT_SIGNS):
+        for i, c in enumerate(quad):
+            cap = mirrored_capsule(*c, sx, sy)
+            del cap["kind"]
+            out.append(dict({"look": "rock", "seed": lay.rock_seed * 100 + q * len(quad) + i}, **cap))
+    return out
+
+
+def bowl_paint(lay):
+    """The bowl painted obsidian on the floor layer: the circle of `crater_radius_m` as two half arcs."""
+    r = mm(lay.crater_radius_m)
+    return {"layers": [2], "points_mm": [[r, 0.0], [-r, 0.0]], "arc_deg": [180.0, 180.0],
+            "fill_color": list(lay.obsidian_fill_color), "grid_color": list(lay.obsidian_grid_color)}
+
+
 def sky_png(lay):
     """Dark equirect sky, 8-bit RGB: sky_zenith at the top row, sky_horizon from the middle row down."""
     width, height = lay.sky_size
@@ -646,6 +716,9 @@ def build(lay):
     """Renders the manifest, the five PNG layers and the sky image into memory, keyed by file name."""
     grids, pocks = layer_grids(lay)
     failure = guard_failure(lay, grids, pocks)
+    rock_features = rocks(lay)
+    if failure is None and len(rock_features) != 4 * lay.rock_per_quadrant:
+        failure = "rocks: placed %d of %d" % (len(rock_features), 4 * lay.rock_per_quadrant)
     outputs = {}
     for i, rows in enumerate(grids):
         outputs["ubd_cave_layer%d.png" % i] = png16(lay, rows)
@@ -670,6 +743,8 @@ def build(lay):
         "objectives": [{"kind": "flag_stand", "team": 0,
                         "position_mm": [0, 0, mm(lay.orb_centre_m + lay.orb_radius_m)]}],
         "modes": ["one_flag"],
+        "features": crystals(lay) + rock_features,
+        "terrain_paints": [bowl_paint(lay)],
     }
     outputs["ubd_cave.json"] = (json.dumps(manifest, indent=2) + "\n").encode()
     return outputs, failure
