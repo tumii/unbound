@@ -90,54 +90,66 @@ inline constexpr double k_death_cam_ego_blend_to = 0.95;
 /// \detail Position: the quadratic Bezier (1-s)^2 src + 2s(1-s) c + s^2 ego, c above the
 ///   horizontal midpoint of src and ego at height max((src.z + ego.z) / 2, (top.z + ego.z) / 2)
 ///   (from the top view the straight line; from lower down an arc that comes down onto `ego`).
-///   Orientation, with f(y, p) = (cos p cos y, cos p sin y, sin p) and arc(a, b, w) = a + d * w,
-///   d the difference b - a wrapped into (-pi, pi] (the short arc): the view target is T =
-///   ego.position_mm + f(ego) * D with D = min(k_death_cam_view_target_mm +
-///   k_death_cam_view_target_per_height * max(0, P.z - ego.z), k_death_cam_view_target_max_mm),
-///   P this pose's position, so it slides toward the held body as the camera comes down. The
-///   look at T has yaw ly = atan2 and pitch lp = asin of the unit vector from P to T (ego's yaw
-///   and pitch when nearer than 1 mm). With w1 = smoothstep(min(2s, 1)) and w2 =
-///   smoothstep((s - k_death_cam_ego_blend_from) / (k_death_cam_ego_blend_to -
-///   k_death_cam_ego_blend_from)): yaw = arc(arc(src.yaw, ly, w1), ego.yaw, w2) and pitch =
-///   (src.pitch + (lp - src.pitch) * w1) * (1 - w2) + ego.pitch * w2, clamped to
-///   +-k_camera_pitch_limit_rad. Yaw and pitch blend separately, so a steep look down never
-///   swings through the pole: a turn toward T finished by s = 0.5, a look straight at T up to
-///   s = k_death_cam_ego_blend_from, then a blend onto the own view, which it is (yaw up to a
-///   multiple of 2 pi) from s = k_death_cam_ego_blend_to on. s <= 0 gives `src` and s >= 1
-///   gives `ego`, exactly (every field). Pure.
+///   Orientation, with P this pose's position, E = ego.position_mm, f(y, p) = (cos p cos y,
+///   cos p sin y, sin p), the own heading h = (cos ego.yaw, sin ego.yaw, 0), h' = (-sin ego.yaw,
+///   cos ego.yaw, 0) and along(v) = v . h:
+///   - D = min(k_death_cam_view_target_mm + k_death_cam_view_target_per_height * max(0, P.z -
+///     E.z), k_death_cam_view_target_max_mm) and T0 = E + f(ego) * D, so the view target slides
+///     toward the held body as the camera comes down;
+///   - the view target T = T0 + h * max(0, along(P - E) + k_death_cam_view_target_mm - along(T0 -
+///     E)): pushed along the own heading so that along(T - P) >= k_death_cam_view_target_mm, so
+///     the camera never passes over T;
+///   - the look at T has the yaw offset d(P) = atan2((T - P) . h', (T - P) . h) from ego.yaw, in
+///     (-pi/2, pi/2), so the look's yaw stays within pi/2 of the own heading, and the pitch lp =
+///     asin((T - P).z / |T - P|);
+///   - d0 = d at P = src.position_mm (D from src.z) and sigma = d0 + wrap(src.yaw - ego.yaw - d0),
+///     wrap into (-pi, pi]: the source's yaw offset, chosen once for the whole descent;
+///   - w1 = smoothstep(min(2s, 1)) and w2 = smoothstep((s - k_death_cam_ego_blend_from) /
+///     (k_death_cam_ego_blend_to - k_death_cam_ego_blend_from));
+///   - yaw = ego.yaw + (sigma + (d - sigma) * w1) * (1 - w2) and pitch = (src.pitch + (lp -
+///     src.pitch) * w1) * (1 - w2) + ego.pitch * w2, clamped to +-k_camera_pitch_limit_rad.
+///
+///   So yaw and pitch are continuous in s on (0, 1), the yaw tending to src.yaw up to a multiple
+///   of 2 pi as s tends to 0; the turn toward T is finished by s = 0.5; for s in [0.5,
+///   k_death_cam_ego_blend_from] the camera looks straight at T (pitch within the clamp); then it
+///   blends onto the own view, and for s >= k_death_cam_ego_blend_to yaw and pitch equal ego's.
+///   s <= 0 gives `src` and s >= 1 gives `ego`, exactly (every field). Pure.
 /// \pre src, ego and top finite; ego.pitch_rad within +-k_camera_pitch_limit_rad.
 [[nodiscard]] inline CameraPose descendDeathCamPose(CameraPose const& src, CameraPose const& ego,
                                                     CameraPose const& top, double s) {
     if (s <= 0.0) return src;
     if (s >= 1.0) return ego;
-    auto const direction = [](double yaw, double pitch) {
-        return Vec3d{std::cos(pitch) * std::cos(yaw), std::cos(pitch) * std::sin(yaw),
-                     std::sin(pitch)};
-    };
     Vec3d const& a = src.position_mm;
     Vec3d const& b = ego.position_mm;
     Vec3d const control{(a.x + b.x) * 0.5, (a.y + b.y) * 0.5,
                         std::max((a.z + b.z) * 0.5, (top.position_mm.z + b.z) * 0.5)};
     double const u = 1.0 - s;
     Vec3d const position = (a * (u * u)) + (control * (2.0 * s * u)) + (b * (s * s));
-    Vec3d const ego_forward = direction(ego.yaw_rad, ego.pitch_rad);
-    double const ahead_mm =
-        std::min(k_death_cam_view_target_mm +
-                     (k_death_cam_view_target_per_height * std::max(0.0, position.z - b.z)),
-                 k_death_cam_view_target_max_mm);
-    Vec3d const to_target = b + (ego_forward * ahead_mm) - position;
-    double const distance = std::sqrt(dot(to_target, to_target));
-    double look_yaw = ego.yaw_rad;
-    double look_pitch = ego.pitch_rad;
-    if (distance >= 1.0) {
-        look_yaw = std::atan2(to_target.y, to_target.x);
-        look_pitch = std::asin(std::clamp(to_target.z / distance, -1.0, 1.0));
-    }
+    Vec3d const heading{std::cos(ego.yaw_rad), std::sin(ego.yaw_rad), 0.0};
+    Vec3d const side{-heading.y, heading.x, 0.0};
+    Vec3d const ego_forward{std::cos(ego.pitch_rad) * heading.x,
+                            std::cos(ego.pitch_rad) * heading.y, std::sin(ego.pitch_rad)};
+    auto const to_target = [&](Vec3d const& p) {
+        double const ahead_mm =
+            std::min(k_death_cam_view_target_mm +
+                         (k_death_cam_view_target_per_height * std::max(0.0, p.z - b.z)),
+                     k_death_cam_view_target_max_mm);
+        Vec3d const ahead = ego_forward * ahead_mm;
+        double const push_mm =
+            std::max(0.0, dot(p - b, heading) + k_death_cam_view_target_mm - dot(ahead, heading));
+        return b + ahead + (heading * push_mm) - p;
+    };
+    auto const offset = [&](Vec3d const& v) { return std::atan2(dot(v, side), dot(v, heading)); };
+    Vec3d const look = to_target(position);
+    double const look_offset = offset(look);
+    double const look_pitch = std::asin(std::clamp(look.z / std::sqrt(dot(look, look)), -1.0, 1.0));
+    double const src_offset =
+        detail::shortArcYaw(offset(to_target(a)), src.yaw_rad - ego.yaw_rad, 1.0);
     double const w1 = detail::deathCamSmoothstep(std::min(2.0 * s, 1.0));
     double const w2 = detail::deathCamSmoothstep(
         (s - k_death_cam_ego_blend_from) / (k_death_cam_ego_blend_to - k_death_cam_ego_blend_from));
     double const yaw =
-        detail::shortArcYaw(detail::shortArcYaw(src.yaw_rad, look_yaw, w1), ego.yaw_rad, w2);
+        ego.yaw_rad + ((src_offset + ((look_offset - src_offset) * w1)) * (1.0 - w2));
     double const pitch =
         ((src.pitch_rad + ((look_pitch - src.pitch_rad) * w1)) * (1.0 - w2)) + (ego.pitch_rad * w2);
     return CameraPose{position, yaw,

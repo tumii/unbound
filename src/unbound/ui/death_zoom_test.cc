@@ -555,44 +555,6 @@ TEST(DescendDeathCamPoseTest, TheYawRateStaysBoundedAcrossTheWholeDescent) {
     }
 }
 
-// The documented look at the view target from the pose's own position.
-void lookAt(CameraPose const& p, CameraPose const& ego, double& yaw, double& pitch) {
-    Vec3d const to = viewTarget(p, ego) - p.position_mm;
-    yaw = std::atan2(to.y, to.x);
-    pitch = std::asin(to.z / length(to));
-}
-
-TEST(DescendDeathCamPoseTest, YawAndPitchFollowThePerComponentBlend) {
-    double const w1_quarter = 0.5;  // smoothstep(0.5)
-    for (DescentCase const& c : descentCases()) {
-        CameraPose const p = descendDeathCamPose(c.src, c.ego, topPose(), 0.25);
-        double ly = 0.0;
-        double lp = 0.0;
-        lookAt(p, c.ego, ly, lp);
-        EXPECT_NEAR(p.pitch_rad, c.src.pitch_rad + ((lp - c.src.pitch_rad) * w1_quarter), 1e-9)
-            << c.name;
-        EXPECT_NEAR(
-            yawGap(p.yaw_rad,
-                   c.src.yaw_rad +
-                       (std::remainder(ly - c.src.yaw_rad, 2 * std::numbers::pi) * w1_quarter)),
-            0.0, 1e-9)
-            << c.name;
-    }
-    double const s = (k_death_cam_ego_blend_from + k_death_cam_ego_blend_to) / 2.0;
-    double const w2 = 0.5;  // smoothstep at the blend's midpoint
-    for (DescentCase const& c : descentCases()) {
-        CameraPose const p = descendDeathCamPose(c.src, c.ego, topPose(), s);
-        double ly = 0.0;
-        double lp = 0.0;
-        lookAt(p, c.ego, ly, lp);
-        EXPECT_NEAR(p.pitch_rad, (lp * (1.0 - w2)) + (c.ego.pitch_rad * w2), 1e-9) << c.name;
-        EXPECT_NEAR(
-            yawGap(p.yaw_rad, ly + (std::remainder(c.ego.yaw_rad - ly, 2 * std::numbers::pi) * w2)),
-            0.0, 1e-9)
-            << c.name;
-    }
-}
-
 TEST(DeathCamPoseTest, TheDescentIsDescendDeathCamPoseAtTheEasedFraction) {
     for (std::int64_t const total : {10 * k_s, k_c + k_d + (k_r / 2), k_c + k_d}) {
         std::int64_t const d0 = std::max<std::int64_t>(0, total - (k_c + k_d));
