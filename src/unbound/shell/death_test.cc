@@ -25,6 +25,7 @@
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/ui/bodiless_kind.hpp"
+#include "src/unbound/ui/funnel_panels.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -1133,6 +1134,277 @@ TEST_F(DeathTest, AfterDeathClockRunsWithTheKillCamAndClearsAfterIt) {
     killcamEndsOnItsOwn();
     (void)frame();
     EXPECT_FALSE(m_state.killcam_shown_at_ns.has_value());
+}
+
+// --- the death edge from the server's answer ---
+
+class DeathAnswerTest : public DeathTest {
+   protected:
+    // A kill-cam session in which a death in play starts the grace.
+    void killcamSession() {
+        m_session.killcam_possible = true;
+        m_context.respawn_hold = 5 * k_second_ns * ns;
+        ASSERT_GT(app::killCamLead(m_context.respawn_hold), 0 * ns);
+    }
+
+    // The view keeps its body state and takes a refusal count of `refusals`.
+    void refuse(std::uint32_t refusals) {
+        auto view = std::make_shared<SessionView>(*m_in.view);
+        view->local.respawn_refusals = refusals;
+        m_in.view = view;
+    }
+
+    // A frame at wall time `at_ns`.
+    CameraRequest frameAt(std::int64_t at_ns) {
+        m_in.now_ns = at_ns;
+        return frame();
+    }
+};
+
+TEST_F(DeathAnswerTest, LiveToHeldIsOneEdgeAndTheLaterCountIsNone) {
+    killcamSession();
+    setLiveBody();
+    (void)frame();
+    setHeldBody(false);
+    (void)frame();
+    EXPECT_TRUE(m_state.after_death) << "the held body alone is the edge";
+    EXPECT_FALSE(m_state.death_answer_pending) << "the answer is here";
+    EXPECT_EQ(respawnsIssued(), 0U);
+    EXPECT_FALSE(m_requests.respawn.has_value());
+    ASSERT_TRUE(m_state.killcam_grace_until_ns.has_value()) << "a kill-cam can follow";
+    std::int64_t const grace = *m_state.killcam_grace_until_ns;
+
+    (void)frame();
+    m_funnel.map_edit_mode = true;  // an edge would end it
+    ++m_death_view.count;
+    setHeldBody(false);
+    (void)frame();
+    EXPECT_TRUE(m_funnel.map_edit_mode) << "the count of the same death is no second edge";
+    ASSERT_TRUE(m_state.killcam_grace_until_ns.has_value());
+    EXPECT_EQ(*m_state.killcam_grace_until_ns, grace) << "the grace is not restarted";
+    EXPECT_EQ(respawnsIssued(), 0U);
+}
+
+TEST_F(DeathAnswerTest, CountInTheVanishWaitIsTheEdgeAndAHeldBodyAnswersIt) {
+    setLiveBody();
+    (void)frame();
+    setNoBody();  // the predicted vanish, no count yet
+    (void)frame();
+    EXPECT_FALSE(m_state.after_death) << "a vanish alone is no edge";
+    EXPECT_TRUE(m_state.vanish_wait_until_ns.has_value());
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
+
+    ++m_death_view.count;
+    setNoBody();
+    (void)frame();
+    EXPECT_TRUE(m_state.after_death);
+    EXPECT_TRUE(m_state.death_answer_pending);
+    EXPECT_FALSE(m_state.vanish_wait_until_ns.has_value());
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
+
+    setHeldBody(false);
+    (void)frame();
+    EXPECT_FALSE(m_state.death_answer_pending);
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
+    for (int i = 0; i < 3; ++i) {
+        (void)frame();
+        EXPECT_EQ(m_screen.app_mode, AppMode::k_playing) << "frame " << i;
+    }
+    EXPECT_EQ(respawnsIssued(), 0U);
+}
+
+TEST_F(DeathAnswerTest, VanishWithNoCountOpensTheSpawnScreenExactlyAtTheBound) {
+    setLiveBody();
+    (void)frame();
+    std::int64_t const vanished = m_in.now_ns;
+    setNoBody();
+    (void)frameAt(vanished);
+    std::int64_t const bound = vanished + app::k_killcam_start_grace_ns;
+    (void)frameAt(bound - k_frame_ns);
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_playing) << "inside the vanish wait";
+    (void)frameAt(bound - 1);
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_playing) << "the last moment before the bound";
+    (void)frameAt(bound);
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_birds_eye_select_spawn) << "a loss without a death";
+    EXPECT_FALSE(m_state.after_death);
+    EXPECT_EQ(respawnsIssued(), 0U);
+}
+
+TEST_F(DeathAnswerTest, CountJustBeforeTheVanishBoundIsAnEdgeAndNoSpawnScreen) {
+    setLiveBody();
+    (void)frame();
+    std::int64_t const vanished = m_in.now_ns;
+    setNoBody();
+    (void)frameAt(vanished);
+    std::int64_t const bound = vanished + app::k_killcam_start_grace_ns;
+    ++m_death_view.count;
+    setNoBody();
+    (void)frameAt(bound - k_frame_ns);
+    EXPECT_TRUE(m_state.after_death);
+    EXPECT_TRUE(m_state.death_answer_pending);
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
+    (void)frameAt(bound);
+    (void)frameAt(bound + k_frame_ns);
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_playing) << "the pending answer keeps play";
+}
+
+TEST_F(DeathAnswerTest, RefusalWithNoBodyAndNoKillCamOpensTheSpawnScreenAsTheMapKeyWould) {
+    (void)die();
+    command(LatchSpawnRelease{});
+    ASSERT_TRUE(m_state.death_answer_pending);
+    m_funnel.reopen_with_spot = !ui::reopenWithSpot(m_funnel.join_funnel, true);
+    refuse(1);
+    (void)frame();
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_birds_eye_select_spawn);
+    EXPECT_EQ(m_funnel.reopen_with_spot, ui::reopenWithSpot(m_funnel.join_funnel, true));
+    EXPECT_FALSE(m_state.death_answer_pending);
+    EXPECT_FALSE(m_state.awaiting_respawn);
+    EXPECT_FALSE(m_state.spawn_release_latched);
+    EXPECT_EQ(m_state.seen_respawn_refusals, 1U);
+    EXPECT_FALSE(m_requests.spawn_release.has_value());
+    EXPECT_EQ(respawnsIssued(), 0U);
+}
+
+TEST_F(DeathAnswerTest, RefusalDuringAKillCamWaitsForItsEndOnItsOwn) {
+    killcamSession();
+    (void)die();
+    killcamOn(7, 123);
+    (void)frame();
+    refuse(1);
+    (void)frame();
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_playing) << "the kill-cam stays";
+    EXPECT_TRUE(m_state.killcam_on);
+    EXPECT_TRUE(m_state.respawn_refused);
+
+    killcamEndsOnItsOwn();
+    refuse(1);
+    (void)frame();
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_birds_eye_select_spawn);
+    EXPECT_FALSE(m_state.respawn_refused);
+}
+
+TEST_F(DeathAnswerTest, RefusalDuringAKillCamLandsOnTheSpawnScreenWhenSkipped) {
+    killcamSession();
+    (void)die();
+    killcamOn(7, 123);
+    (void)frame();
+    refuse(1);
+    (void)frame();
+    ASSERT_EQ(m_screen.app_mode, AppMode::k_playing);
+    command(KillCamSkip{});
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_birds_eye_select_spawn);
+}
+
+TEST_F(DeathAnswerTest, RefusalDuringTheGraceLandsOnTheSpawnScreenWhenTheGraceEnds) {
+    killcamSession();
+    (void)die();
+    ASSERT_TRUE(m_state.killcam_grace_until_ns.has_value());
+    std::int64_t const grace = *m_state.killcam_grace_until_ns;
+    refuse(1);
+    (void)frame();
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_playing) << "the grace still runs";
+    EXPECT_TRUE(m_state.respawn_refused);
+    (void)frameAt(grace + k_frame_ns);
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_birds_eye_select_spawn);
+}
+
+TEST_F(DeathAnswerTest, RefusalWithALiveBodyWaitsForTheFirstFrameWithoutOne) {
+    setLiveBody();
+    (void)frame();
+    refuse(1);
+    (void)frame();
+    EXPECT_EQ(m_state.seen_respawn_refusals, 0U) << "not consumed while the body lives";
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
+
+    setNoBody();
+    refuse(1);
+    (void)frame();
+    EXPECT_EQ(m_state.seen_respawn_refusals, 1U);
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_birds_eye_select_spawn);
+}
+
+TEST_F(DeathAnswerTest, LatchWhilePendingFiresOnceTheHeldAnswerIsReady) {
+    (void)die();
+    ASSERT_TRUE(m_state.death_answer_pending);
+    command(LatchSpawnRelease{});
+    (void)frame();
+    EXPECT_TRUE(m_state.spawn_release_latched) << "a pending answer keeps the latch";
+    EXPECT_FALSE(m_requests.spawn_release.has_value());
+
+    setHeldBody(true);
+    (void)frame();
+    EXPECT_TRUE(m_requests.spawn_release.has_value());
+    m_requests = {};
+    setHeldBody(true);
+    (void)frame();
+    EXPECT_FALSE(m_requests.spawn_release.has_value()) << "one release only";
+}
+
+TEST_F(DeathAnswerTest, LatchWhilePendingLapsesOnARefusal) {
+    (void)die();
+    command(LatchSpawnRelease{});
+    refuse(1);
+    (void)frame();
+    EXPECT_FALSE(m_state.spawn_release_latched);
+    EXPECT_FALSE(m_requests.spawn_release.has_value());
+}
+
+TEST_F(DeathAnswerTest, TutorialTakesNoEdgeAndNoRefusal) {
+    m_session.tutorial_active = true;
+    (void)die();
+    EXPECT_FALSE(m_state.after_death);
+    refuse(1);
+    (void)frame();
+    EXPECT_FALSE(m_state.respawn_refused);
+    EXPECT_NE(m_screen.app_mode, AppMode::k_birds_eye_select_spawn);
+}
+
+TEST_F(DeathAnswerTest, WatchingTakesNoEdgeAndNoRefusal) {
+    m_funnel.join_funnel.watching = true;
+    (void)die();
+    EXPECT_FALSE(m_state.after_death);
+    refuse(1);
+    (void)frame();
+    EXPECT_FALSE(m_state.respawn_refused);
+    EXPECT_NE(m_screen.app_mode, AppMode::k_birds_eye_select_spawn);
+}
+
+TEST_F(DeathAnswerTest, WaitingAfterACountPlaysAndClearsTheLatch) {
+    (void)dieAs(ui::BodilessKind::k_waiting_turn);
+    command(LatchSpawnRelease{});
+    (void)frame();
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
+    EXPECT_FALSE(m_state.death_answer_pending);
+    EXPECT_FALSE(m_state.spawn_release_latched);
+}
+
+TEST_F(DeathAnswerTest, RepickWhilePendingRespawnsAtTheSpotHeldAsTheJoinHadARealSpawn) {
+    m_context.respawn_hold = 3 * k_second_ns * ns;  // publishRespawn holds only a positive hold
+    for (bool const real : {true, false}) {
+        SCOPED_TRACE(real);
+        m_ids = {};
+        m_state = {};
+        m_screen = {};
+        (void)die();
+        ASSERT_TRUE(m_state.death_answer_pending);
+        m_state.had_real_spawn = real;
+        m_state.loadout_repick_pending = true;
+        m_requests = {};
+        (void)frame();
+        EXPECT_EQ(respawnsIssued(), 1U);
+        ASSERT_TRUE(m_requests.respawn.has_value());
+        EXPECT_FALSE(m_requests.respawn->reserve_only);
+        EXPECT_NEAR(m_requests.respawn->slice.origin.x, m_funnel.remembered_spawn->origin.x, 1e-6);
+        EXPECT_NEAR(m_requests.respawn->slice.origin.y, m_funnel.remembered_spawn->origin.y, 1e-6);
+        EXPECT_EQ(m_requests.respawn->hold_until_release, real);
+        EXPECT_FALSE(m_state.loadout_repick_pending);
+    }
+}
+
+TEST_F(DeathAnswerTest, ForgetSpawnPicksKeepsTheSeenRefusalCount) {
+    m_state.seen_respawn_refusals = 3;
+    forgetSpawnPicks(m_funnel, m_state);
+    EXPECT_EQ(m_state.seen_respawn_refusals, 3U);
 }
 
 // --- direct helpers ---

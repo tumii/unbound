@@ -1283,6 +1283,15 @@ TEST_F(FunnelTest, LoadoutPickWithNoBodyAndARespawnAwaitedAsksForARepick) {
     EXPECT_TRUE(m_death.loadout_repick_pending);
 }
 
+TEST_F(FunnelTest, LoadoutPickWithNoBodyAndADeathAnswerPendingAsksForARepick) {
+    walkToSpawnStep();
+    m_death.death_answer_pending = true;
+    EXPECT_TRUE(
+        chooseLoadout(m_funnel, m_death, *m_in.view, 1, defaultLoadout(suit::SuitType::k_light)));
+    EXPECT_TRUE(m_death.loadout_repick_pending);
+    EXPECT_FALSE(m_death.loadout_reservation_pending);
+}
+
 TEST_F(FunnelTest, LoadoutPickWithALiveReleasedBodyAndNothingAwaitedAsksForNoRepick) {
     walkToSpawnStep();
     setLiveBody();
