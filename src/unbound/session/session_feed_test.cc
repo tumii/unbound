@@ -28,6 +28,7 @@
 #include "src/unbound/shell/killcam.hpp"
 #include "src/unbound/shell/playback_command.hpp"
 #include "src/unbound/shell/session_datums.hpp"
+#include "src/unbound/shell/voice_timers.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/sync/snapshot_buffer.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
@@ -38,6 +39,7 @@
 #include "unbound/game/match_event.hpp"
 #include "unbound/game/player_role.hpp"
 #include "unbound/game/voice_line.hpp"
+#include "unbound/game/voice_rules.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/controls.hpp"
@@ -352,6 +354,70 @@ TEST(ApplyViewMessageTest, AShownVoiceLineIsPublishedAsItsChatLineWithItsCall) {
         EXPECT_EQ(chat[0].voice_call, std::optional<VoiceCall>{delivery.call});
         ASSERT_EQ(f.state.chat_ring.size(), 1u);
         EXPECT_EQ(f.state.chat_ring[0].voice_call, std::optional<VoiceCall>{delivery.call});
+    }
+}
+
+// A replay rebuild stamps a one-shot `now - (p - its time)`; a timed grab call recorded N s
+// before the shown position lands N s before `now`. The longest grab call is 45 s (step 9).
+class RebuiltVoiceTimerTest : public ::testing::Test {
+   protected:
+    static constexpr std::int64_t k_s = 1'000'000'000;
+    static constexpr std::int64_t k_now = 1000 * k_s;
+    static constexpr std::uint8_t k_longest_step = 9;
+
+    static VoiceCall longestGrab() {
+        return VoiceCall{VoiceLineId::k_grab_time, VoiceAudience::k_team,  VoicePlacement::k_radio,
+                         VoiceDirection::k_none,   VoiceDirection::k_none, k_longest_step};
+    }
+
+    // The voice timer state the HUD folds from a view whose call was rebuilt `ago_ns` before now.
+    static shell::VoiceTimerState rebuiltAgo(std::int64_t ago_ns) {
+        StreamViewState state;
+        SessionViewBuilder view;
+        VoiceDelivery const delivery{7, longestGrab()};
+        EXPECT_TRUE(voiceDeliveryShown(delivery));
+        applyViewMessage(encodeVoiceLine(delivery), k_now - ago_ns, &state, &view);
+        shell::VoiceTimerState timers;
+        shell::foldVoiceTimers(&timers, *view.current().chat);
+        return timers;
+    }
+
+    static std::size_t offenseRowsAt(shell::VoiceTimerState const& timers, std::int64_t now) {
+        return shell::voiceTimerRows(
+                   timers, shell::VoiceTimerSide::k_offense, now,
+                   [](std::uint64_t) { return std::string("speaker"); },
+                   [](std::uint64_t) { return shell::VoiceTimerMark{}; })
+            .size();
+    }
+
+    static std::int64_t lifeNs() {
+        return *voiceGrabCallSeconds(longestGrab()) * k_s + shell::k_voice_timer_blink_ns +
+               shell::k_voice_timer_fade_ns;
+    }
+};
+
+TEST_F(RebuiltVoiceTimerTest, TheWindowCoversTheLongestGrabCallsWholeLife) {
+    EXPECT_GE(k_one_shot_window_ns, lifeNs());
+}
+
+TEST_F(RebuiltVoiceTimerTest, ACallFiveSecondsBeforeThePositionKeepsItsRow) {
+    std::int64_t const ago = 5 * k_s;
+    ASSERT_LE(ago, k_one_shot_window_ns);
+    EXPECT_EQ(offenseRowsAt(rebuiltAgo(ago), k_now), 1u);
+}
+
+TEST_F(RebuiltVoiceTimerTest, ACallThirtyEightSecondsBeforeThePositionKeepsItsRow) {
+    std::int64_t const ago = 38 * k_s;
+    ASSERT_LE(ago, k_one_shot_window_ns);
+    EXPECT_EQ(offenseRowsAt(rebuiltAgo(ago), k_now), 1u);
+}
+
+TEST_F(RebuiltVoiceTimerTest, ACallWhoseFadeHasEndedGivesNoRow) {
+    for (std::int64_t const ago : {5 * k_s, 38 * k_s}) {
+        shell::VoiceTimerState const timers = rebuiltAgo(ago);
+        std::int64_t const gone = k_now - ago + lifeNs();
+        EXPECT_EQ(offenseRowsAt(timers, gone - 1), 1u) << ago;
+        EXPECT_EQ(offenseRowsAt(timers, gone), 0u) << ago;
     }
 }
 
