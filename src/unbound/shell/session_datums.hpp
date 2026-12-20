@@ -235,6 +235,15 @@ struct LocalPlayerView {
     ///   host count the SetModeCommands they execute; a client counts how far
     ///   MatchStateData::mode_changes has advanced since the first k_match_state it received.
     std::uint32_t mode_changes = 0;
+    /// \brief How many times the server gave the local player no body this session: a refused
+    ///   non-reserve spawn request or a refused death respawn (no spawn on record, out of lives,
+    ///   suit full, out of the round). The shell reacts when the value rises.
+    /// \detail Published by the local, host and client thread mains
+    ///   (SessionViewBuilder::setRespawnRefusals): local play and the host count their own
+    ///   refusals of the ego (GameHost::localRespawnRefusals), a client counts the
+    ///   k_respawn_refused messages it received. Never decreases within a session thread; 0 in
+    ///   replays.
+    std::uint32_t respawn_refusals = 0;
     /// \brief Whether SPAWN NOW would release the local body now: the body
     ///   exists, `state.spawn.hold_until_release` is set and `0 < spawn_hold_remaining_ns <=
     ///   k_physics_tick_ns` (its hold has run out and only the release is missing).
