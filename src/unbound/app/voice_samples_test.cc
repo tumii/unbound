@@ -290,6 +290,109 @@ TEST(LoadVoicePackTest, APackNameThatIsARegularFileFallsBackToStandin) {
     expectStandinFallback(loadVoicePack({root.string()}, "mine", k_fb), root);
 }
 
+// -- word clips --------------------------------------------------------
+
+constexpr std::size_t k_words = static_cast<std::size_t>(VoiceWord::k_count);
+
+void writeWords(fs::path const& dir, std::string const& bytes, std::size_t skip = k_words) {
+    fs::create_directories(dir);
+    for (std::size_t w = 0; w < k_words; ++w) {
+        if (w == skip) continue;
+        std::ofstream(dir / std::string(voiceWordFile(static_cast<VoiceWord>(w))), std::ios::binary)
+            << bytes;
+    }
+}
+
+// A stand-in root whose fallback pack also holds every word.
+fs::path standinRootWithWords(std::string const& name) {
+    fs::path const root = standinRoot(name);
+    writeWords(root / "sounds" / "voice" / std::string(k_fb), standinWav());
+    return root;
+}
+
+std::size_t wordEntry(std::size_t w) { return voiceWordClip(static_cast<VoiceWord>(w)); }
+
+TEST(LoadVoiceSamplesTest, WordFilesFillTheirWordEntries) {
+    fs::path const dir = freshDir("voice_samples_words");
+    writeWords(dir, packWav());
+    VoiceSampleBank const bank = loadVoiceSamples(dir);
+    for (std::size_t w = 0; w < k_words; ++w) {
+        ASSERT_TRUE(bank[wordEntry(w)].has_value()) << w;
+        EXPECT_EQ(bank[wordEntry(w)]->samples.size(), k_pack_len) << w;
+    }
+}
+
+TEST(LoadVoicePackTest, RequestingTheFallbackKeepsItsWordsAndDoesNotCountThemAsFromPack) {
+    fs::path const root = standinRootWithWords("voice_pack_words_fb");
+    VoicePackLoad const load = loadVoicePack({root.string()}, k_fb, k_fb);
+    EXPECT_FALSE(load.words_from_pack);
+    for (std::size_t w = 0; w < k_words; ++w) {
+        ASSERT_TRUE(load.bank[wordEntry(w)].has_value()) << w;
+        EXPECT_EQ(load.bank[wordEntry(w)]->samples.size(), k_standin_len) << w;
+    }
+}
+
+TEST(LoadVoicePackTest, APackWithEveryWordSuppliesAllOfThem) {
+    fs::path const root = standinRootWithWords("voice_pack_words_all");
+    writeWords(packDir(root, "mine"), packWav());
+    VoicePackLoad const load = loadVoicePack({root.string()}, "mine", k_fb);
+    EXPECT_TRUE(load.words_from_pack);
+    EXPECT_EQ(load.lines_from_pack, 0U);
+    for (std::size_t w = 0; w < k_words; ++w) {
+        ASSERT_TRUE(load.bank[wordEntry(w)].has_value()) << w;
+        EXPECT_EQ(load.bank[wordEntry(w)]->samples.size(), k_pack_len) << w;
+    }
+}
+
+TEST(LoadVoicePackTest, APackMissingOneWordEmptiesEveryWordEntry) {
+    for (std::size_t skip : {std::size_t{0}, k_words - 1}) {
+        fs::path const root = standinRootWithWords("voice_pack_words_missing");
+        writeWords(packDir(root, "mine"), packWav(), skip);
+        writeLine(packDir(root, "mine"), someLines().front(), packWav());
+        VoicePackLoad const load = loadVoicePack({root.string()}, "mine", k_fb);
+        EXPECT_FALSE(load.words_from_pack) << skip;
+        EXPECT_EQ(load.lines_from_pack, 1U) << skip;
+        for (std::size_t w = 0; w < k_words; ++w) {
+            EXPECT_FALSE(load.bank[wordEntry(w)].has_value()) << skip << " " << w;
+        }
+    }
+}
+
+TEST(LoadVoicePackTest, APackWithLinesButNoWordsEmptiesEveryWordEntry) {
+    fs::path const root = standinRootWithWords("voice_pack_words_none");
+    writeLine(packDir(root, "mine"), someLines().front(), packWav());
+    VoicePackLoad const load = loadVoicePack({root.string()}, "mine", k_fb);
+    EXPECT_FALSE(load.words_from_pack);
+    for (std::size_t w = 0; w < k_words; ++w) {
+        EXPECT_FALSE(load.bank[wordEntry(w)].has_value()) << w;
+    }
+}
+
+TEST(LoadVoicePackTest, AnUndecodableWordEmptiesEveryWordEntryAndPrintsOneUndecodableLine) {
+    fs::path const root = standinRootWithWords("voice_pack_words_garbage");
+    fs::path const pack = packDir(root, "mine");
+    writeWords(pack, packWav());
+    std::string const bad(voiceWordFile(VoiceWord::k_in_40s));
+    std::ofstream(pack / bad, std::ios::binary) << "this is not a wave file at all";
+    testing::internal::CaptureStdout();
+    VoicePackLoad const load = loadVoicePack({root.string()}, "mine", k_fb);
+    std::string const out = testing::internal::GetCapturedStdout();
+    EXPECT_FALSE(load.words_from_pack);
+    for (std::size_t w = 0; w < k_words; ++w) {
+        EXPECT_FALSE(load.bank[wordEntry(w)].has_value()) << w;
+    }
+    std::string const line = "[sound] voice line 'mine/" + bad + "': undecodable";
+    std::size_t const at = out.find(line);
+    ASSERT_NE(at, std::string::npos) << out;
+    EXPECT_EQ(out.find(line, at + 1), std::string::npos) << out;
+    std::size_t count = 0;
+    for (std::size_t p = out.find("undecodable"); p != std::string::npos;
+         p = out.find("undecodable", p + 1)) {
+        ++count;
+    }
+    EXPECT_EQ(count, 1U) << out;
+}
+
 // -- voicePacksOf ----------------------------------------------------
 
 TEST(VoicePacksOfTest, ReturnsTheThreeKeysInBankOrder) {
@@ -429,7 +532,7 @@ TEST(LoadVoiceBanksTest, AFemaleDeepPackWithOneLineMixesWithItsStandinAndLeavesM
     for (std::size_t b = 0; b < female_deep; ++b) expectStandinBank(banks[b], b);
 }
 
-TEST(LoadVoiceBanksTest, TheShippedStandinsFillEveryLineOfEveryBank) {
+TEST(LoadVoiceBanksTest, TheShippedStandinsFillEveryLineAndWordOfEveryBank) {
     std::array<std::string, k_voice_bank_count> requested;
     for (std::size_t b = 0; b < k_voice_bank_count; ++b) {
         requested[b] = std::string(k_standin_voice_packs[b]);
@@ -437,7 +540,7 @@ TEST(LoadVoiceBanksTest, TheShippedStandinsFillEveryLineOfEveryBank) {
     VoiceBanks const banks = loadVoiceBanks({fs::current_path().string()}, requested);
     for (std::size_t b = 0; b < k_voice_bank_count; ++b) {
         ASSERT_EQ(banks[b].size(), k_voice_clip_count) << b;
-        for (std::size_t i = 0; i < k_lines; ++i) {
+        for (std::size_t i = 0; i < k_voice_clip_count; ++i) {
             ASSERT_TRUE(banks[b][i].has_value()) << b << " " << i;
             EXPECT_GT(banks[b][i]->sample_rate, 0) << b << " " << i;
             EXPECT_FALSE(banks[b][i]->samples.empty()) << b << " " << i;

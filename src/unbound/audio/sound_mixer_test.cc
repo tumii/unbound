@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <map>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -14,6 +15,8 @@
 #include "src/unbound/audio/spatial.hpp"
 #include "src/unbound/audio/synth.hpp"
 #include "src/unbound/audio/voice_budget.hpp"
+#include "unbound/game/voice_line.hpp"
+#include "unbound/game/voice_words.hpp"
 
 namespace unbound {
 namespace {
@@ -1208,6 +1211,106 @@ TEST(SoundMixerBeamHumTest, WalkingAwayFromTheBeamNeverGetsLouderAndEndsSilent) 
         previous = rms;
     }
     EXPECT_EQ(previous, 0.0);
+}
+
+// ---- composed grab calls -----------------------------------------------------------
+
+// Bank 0 with k_grab_route's own clip and the four words of {route, front, back, 4}, each a
+// constant clip of its own length; `skip` (if any) is left out.
+constexpr std::size_t k_route_len = 100 * k_ms;
+constexpr std::size_t k_back_len = 30 * k_ms;
+constexpr std::size_t k_to_len = 20 * k_ms;
+constexpr std::size_t k_front_len = 40 * k_ms;
+constexpr std::size_t k_in20_len = 60 * k_ms;
+
+VoiceBanks routeBank(std::optional<VoiceWord> skip = std::nullopt, bool with_line = true) {
+    VoiceBanks banks;
+    if (with_line) {
+        banks[0][voiceLineClip(VoiceLineId::k_grab_route)] =
+            constantClip(k_rate, k_route_len, 0.1F);
+    }
+    std::pair<VoiceWord, std::size_t> const words[] = {{VoiceWord::k_back, k_back_len},
+                                                       {VoiceWord::k_to, k_to_len},
+                                                       {VoiceWord::k_front, k_front_len},
+                                                       {VoiceWord::k_in_20s, k_in20_len}};
+    for (auto const& [w, n] : words) {
+        if (skip == w) continue;
+        banks[0][voiceWordClip(w)] = constantClip(k_rate, n, 0.4F);
+    }
+    banks[0][voiceLineClip(VoiceLineId::k_grab_time)] = constantClip(k_rate, k_route_len, 0.1F);
+    return banks;
+}
+
+SoundEvent callEvent(VoiceLineId line, VoiceDirection d1, VoiceDirection d2, std::uint8_t step) {
+    SoundEvent e = voiceLineEvent(VoicePlacement::k_radio, k_speaker);
+    e.voice_line = line;
+    e.voice_direction = d1;
+    e.voice_direction2 = d2;
+    e.voice_time_step = step;
+    return e;
+}
+
+SoundEvent routeEvent() {
+    return callEvent(VoiceLineId::k_grab_route, VoiceDirection::k_front, VoiceDirection::k_back, 4);
+}
+
+std::size_t playedLength(VoiceBanks const& banks, SoundEvent const& e) {
+    SoundMixer mixer(k_rate, banks);
+    mixer.push(e);
+    return playedFrames(mixer.renderChunk(k_t0, 500 * k_ms));
+}
+
+TEST(SoundMixerComposedCallTest, AComposedCallLastsTheSumOfItsClips) {
+    std::size_t const sum = k_route_len + k_back_len + k_to_len + k_front_len + k_in20_len;
+    EXPECT_NEAR(static_cast<double>(playedLength(routeBank(), routeEvent())),
+                static_cast<double>(sum), 2.0);
+}
+
+TEST(SoundMixerComposedCallTest, AMissingWordPlaysTheLineAlone) {
+    for (VoiceWord w : {VoiceWord::k_back, VoiceWord::k_to, VoiceWord::k_in_20s}) {
+        EXPECT_NEAR(static_cast<double>(playedLength(routeBank(w), routeEvent())),
+                    static_cast<double>(k_route_len), 2.0)
+            << static_cast<int>(w);
+    }
+}
+
+TEST(SoundMixerComposedCallTest, AMissingLineClipDropsTheCallEvenWithEveryWord) {
+    SoundMixer mixer(k_rate, routeBank(std::nullopt, false));
+    mixer.push(routeEvent());
+    EXPECT_TRUE(mixer.oneShotVoices().empty());
+    EXPECT_TRUE(allZero(mixer.renderChunk(k_t0, 300 * k_ms)));
+}
+
+TEST(SoundMixerComposedCallTest, GrabTimeWithoutATimeStepPlaysTheLineAlone) {
+    EXPECT_NEAR(static_cast<double>(playedLength(
+                    routeBank(), callEvent(VoiceLineId::k_grab_time, VoiceDirection::k_none,
+                                           VoiceDirection::k_none, 0))),
+                static_cast<double>(k_route_len), 2.0);
+}
+
+TEST(SoundMixerComposedCallTest, AReversedCallPlaysTheComposedPcmBackwards) {
+    // The line is quiet (0.1) and the words loud (0.4): forward starts quiet and ends loud,
+    // backwards the other way round; both last the composed length.
+    auto const render = [](bool reversed) {
+        SoundMixer mixer(k_rate, routeBank());
+        mixer.setScene(sceneOf({}, k_t0, 0.0, 300));
+        SoundEvent e = routeEvent();
+        e.tape_epoch_ns = 300;
+        e.reversed = reversed;
+        mixer.push(e);
+        EXPECT_EQ(mixer.oneShotVoices().size(), 1u);
+        mixer.setScene(sceneOf({}, k_t0, 1.0, 300));
+        return mixer.renderChunk(k_t0, 500 * k_ms);
+    };
+    std::vector<float> const forward = render(false);
+    std::vector<float> const backward = render(true);
+    std::size_t const n = playedFrames(forward);
+    ASSERT_GT(n, k_route_len + k_in20_len);
+    EXPECT_NEAR(static_cast<double>(playedFrames(backward)), static_cast<double>(n), 2.0);
+    std::size_t const early = 50 * k_ms;  // inside the line forward, inside in_20s backwards
+    std::size_t const late = n - 30 * k_ms;
+    EXPECT_LT(std::abs(forward[2 * early]), std::abs(forward[2 * late]));
+    EXPECT_GT(std::abs(backward[2 * early]), std::abs(backward[2 * late]));
 }
 
 }  // namespace

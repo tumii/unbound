@@ -113,6 +113,8 @@ cc_test(
     srcs = ["sound_mixer_test.cc"],
     deps = [
         ":sound",
+        "//unbound/game:voice_line",
+        "//unbound/game:voice_words",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
