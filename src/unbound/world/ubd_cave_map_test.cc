@@ -16,6 +16,7 @@
 #include <initializer_list>
 #include <numbers>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -913,6 +914,59 @@ TEST(UbdCaveMap, TheOrbIsOneFloatingRunAtTheOriginWhoseTopCarriesTheStand) {
     ASSERT_EQ(runs, 1);
     EXPECT_NEAR(*top, *stand_z, k_column_step);
     EXPECT_GT(*bottom, floor + 15000.0);
+}
+
+// The structures containing a point, given in mm.
+std::vector<StructurePrimitive const*> structuresContaining(double x_mm, double y_mm, double z_mm) {
+    std::vector<StructurePrimitive const*> out;
+    for (StructurePrimitive const& s : caveMap().structures) {
+        if (structureContainsPoint(s, Vec3<double>{x_mm, y_mm, z_mm})) out.push_back(&s);
+    }
+    return out;
+}
+
+std::optional<double> standZ() {
+    for (MapObjective const& o : caveMap().objectives) {
+        if (o.kind == ObjectiveKind::k_flag_stand) return o.z_mm;
+    }
+    return std::nullopt;
+}
+
+void expectRgba(LayerRgba const& c, double r, double g, double b, double a) {
+    EXPECT_NEAR(c.r, r, 1e-6);
+    EXPECT_NEAR(c.g, g, 1e-6);
+    EXPECT_NEAR(c.b, b, 1e-6);
+    EXPECT_NEAR(c.a, a, 1e-6);
+}
+
+// The one structure just under the stand is white, outlined black, with a light grid that shows.
+TEST(UbdCaveMap, TheOrbIsWhiteWithABlackOutline) {
+    std::optional<double> const stand_z = standZ();
+    ASSERT_TRUE(stand_z.has_value());
+    std::vector<StructurePrimitive const*> const hits =
+        structuresContaining(0.0, 0.0, *stand_z - 1000.0);
+    ASSERT_EQ(hits.size(), 1u);
+    StructureStyle const& st = hits[0]->style;
+    expectRgba(st.fill_color, 1.0, 1.0, 1.0, 1.0);
+    expectRgba(st.outline_color, 0.0, 0.0, 0.0, 1.0);
+    for (double const c : {st.grid_color.r, st.grid_color.g, st.grid_color.b}) {
+        EXPECT_GE(c, 0.85);
+        EXPECT_LT(c, 1.0);
+    }
+}
+
+// A heavy standing on the apex is covered: the orb reaches at least 4 m out at its centre height.
+TEST(UbdCaveMap, TheOrbIsWiderThanAHeavyStandingOnItsApex) {
+    std::optional<double> const stand_z = standZ();
+    ASSERT_TRUE(stand_z.has_value());
+    std::vector<StructurePrimitive const*> const hits =
+        structuresContaining(0.0, 0.0, *stand_z - 1000.0);
+    ASSERT_EQ(hits.size(), 1u);
+    double const z = *stand_z - 5000.0;
+    for (auto const [x, y] : {std::pair{4000.0, 0.0}, std::pair{-4000.0, 0.0},
+                              std::pair{0.0, 4000.0}, std::pair{0.0, -4000.0}}) {
+        EXPECT_TRUE(structureContainsPoint(*hits[0], Vec3<double>{x, y, z})) << x << ", " << y;
+    }
 }
 
 // --- dressing ---
