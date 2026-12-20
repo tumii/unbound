@@ -36,6 +36,7 @@
 #include "src/unbound/physics/ski_field.hpp"
 #include "src/unbound/physics/solid_set.hpp"
 #include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/render/fov.hpp"
 #include "src/unbound/render/gpu_debug.hpp"
 #include "src/unbound/render/hud_common.hpp"
 #include "src/unbound/render/hud_element_style.hpp"
@@ -49,15 +50,18 @@
 #include "src/unbound/session/session_view.hpp"
 #include "src/unbound/shell/cameras.hpp"
 #include "src/unbound/shell/connect_progress.hpp"
+#include "src/unbound/shell/follow_camera_pose.hpp"
 #include "src/unbound/shell/frame_scene.hpp"
 #include "src/unbound/shell/hud_state.hpp"
 #include "src/unbound/shell/hud_weapon_keys.hpp"
 #include "src/unbound/shell/killcam.hpp"
 #include "src/unbound/shell/time_scale.hpp"
+#include "src/unbound/ui/death_zoom.hpp"
 #include "src/unbound/ui/funnel_panels.hpp"
 #include "src/unbound/ui/join_flow.hpp"
 #include "src/unbound/ui/poll_panel.hpp"
 #include "src/unbound/ui/session_derivations.hpp"
+#include "src/unbound/ui/spectator_camera.hpp"
 #include "src/unbound/ui/spectator_rows.hpp"
 #include "src/unbound/ui/voice_grid.hpp"
 #include "src/unbound/ui/voice_menu.hpp"
@@ -698,6 +702,37 @@ int main(int argc, char** argv) {
         if (script.camera == unbound::tools::SceneCamera::k_third) {
             scene_input.third_person_rig =
                 unbound::shell::thirdPortRig(unbound::GameConfig{}, script.third_port);
+        }
+        // --death-cam: the shell's death cam pose (ui::deathCamPose) from the death point's start
+        // pose toward the map's top view and down to the ego's own camera; none is the own view.
+        if (script.death_cam.has_value() && !world.agents.empty()) {
+            unbound::PlayerState const& ego = world.agents.front();
+            auto const& feet = ego.live.body.position;
+            unbound::Vec3d const ego_feet{static_cast<double>(unbound::toMillimeters(feet.x)),
+                                          static_cast<double>(unbound::toMillimeters(feet.y)),
+                                          static_cast<double>(unbound::toMillimeters(feet.z))};
+            unbound::CameraPose const start = unbound::ui::deathZoomStartPose(
+                script.death_point.value_or(ego_feet), script.death_yaw.value_or(look_yaw));
+            double const aspect =
+                static_cast<double>(script.width) / static_cast<double>(script.height);
+            unbound::CameraPose const top = unbound::ui::topViewPose(
+                map.width_m * 1000.0, map.depth_m * 1000.0, unbound::app::maxTerrainHeightMm(map),
+                unbound::render::verticalFovRad(script.fov_deg, aspect), aspect);
+            unbound::ui::FollowView const follow_view =
+                script.camera == unbound::tools::SceneCamera::k_first
+                    ? unbound::ui::FollowView::k_first
+                    : unbound::ui::FollowView::k_third;
+            unbound::CameraPose const own = unbound::app::followCameraPose(
+                ego, follow_view, unbound::ui::FollowLook{look_yaw, look_pitch},
+                unbound::shell::thirdPortRig(unbound::GameConfig{}, script.third_port), 1.0, map,
+                std::clamp(scene_input.pose_frac, 0.0, 1.0));
+            std::int64_t const elapsed_ns = script.death_cam->elapsed_ms * 1'000'000;
+            std::int64_t const remaining_ns =
+                std::max<std::int64_t>(0, (script.death_cam->hold_ms * 1'000'000) - elapsed_ns);
+            std::optional<unbound::CameraPose> const pose =
+                unbound::ui::deathCamPose(start, top, own, elapsed_ns, remaining_ns);
+            scene_input.camera_override = pose;
+            scene_input.fly_active = pose.has_value();
         }
         scene_input.ego_has_body = !world.agents.empty();
         if (!world.agents.empty()) {

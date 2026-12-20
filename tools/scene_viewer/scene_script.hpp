@@ -91,6 +91,13 @@ struct SceneDeathPrompt {
     std::int64_t hold_left_ms = 0;
 };
 
+/// \brief `--death-cam <elapsed_ms>,<hold_ms>`: the death cam `elapsed_ms` after a death whose
+///   held body had `hold_ms` of hold at the death, so `hold_ms - elapsed_ms` remains.
+struct SceneDeathCam {
+    std::int64_t elapsed_ms = 0;
+    std::int64_t hold_ms = 0;
+};
+
 /// \brief One `--structure <box|wedge>:<x>,<y>,<z>,<hx>,<hy>,<hz>[,<yaw_deg>]`: centre in world mm,
 ///   half extents in mm, yaw in degrees about the centre (default 0).
 /// \detail Repeatable; flag order is kept. A wedge rises along its local +x. An unknown kind, a
@@ -770,6 +777,18 @@ struct SceneScript {
     /// `--killcam-label <name>`: draws the kill-cam label naming `<name>`. Empty is `"invalid
     ///   --killcam-label ''"`.
     std::optional<std::string> killcam_label;
+    /// `--death-cam <elapsed_ms>,<hold_ms>`: the camera is the game's death cam
+    ///   (ui::deathCamPose) from the death point toward the map's top view and down to the ego's
+    ///   own `--camera first|third` view; where the death cam gives no pose the own camera shows.
+    ///   Two non-negative integers, else `"invalid --death-cam '<v>'"`; needs `--camera first` or
+    ///   `--camera third`, else `"--death-cam needs --camera first or third"`.
+    std::optional<SceneDeathCam> death_cam;
+    /// `--death-point x,y,z`: the death's feet point in world mm (default: the ego's feet). Three
+    ///   finite numbers, else `"invalid --death-point '<v>'"`; needs `--death-cam`.
+    std::optional<Vec3d> death_point;
+    /// `--death-yaw r`: the body's view yaw at the death in radians (default: the ego's view
+    ///   yaw). A finite number, else `"invalid --death-yaw '<v>'"`; needs `--death-cam`.
+    std::optional<double> death_yaw;
 };
 
 /// \brief Parses `args` into a `SceneScript`, or an error naming the offending flag or token.
@@ -792,7 +811,8 @@ struct SceneScript {
 ///   `--death-prompt-blink`, `--name`, `--match-mode`, `--match-phase`, `--match-banner` (the three
 ///   match flags each need `--match`, checked after the whole argv in the order mode, phase,
 ///   banner, so flag order does not matter),
-///   `--killcam-label` (see the `SceneScript` fields), the ego's `--armor <pct>` (an integer in
+///   `--killcam-label`, `--death-cam`, `--death-point`, `--death-yaw` (see the `SceneScript`
+///   fields), the ego's `--armor <pct>` (an integer in
 ///   1..100, else `"invalid --armor '<v>'"`) and `--energy <pct>` (an integer in 0..100, else
 ///   `"invalid --energy '<v>'"`), copied into `agents[0].armor_pct`/`energy_pct`, the ego's
 ///   `--shield <pct>` (an integer in 0..100, else `"invalid --shield '<v>'"`), copied into
