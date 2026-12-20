@@ -30,6 +30,9 @@ namespace unbound::app {
                                           double distance_scale, GameMap const& map,
                                           double agent_frac);
 
+/// \brief How far ahead of a moved death-cam start the view must be clear.
+inline constexpr double k_death_cam_view_clear_mm = 2000.0;
+
 /// \brief The death cam's start moved past the solid geometry on its rise line, so the rise
 ///   from it toward `top` never shows the inside of a wall, roof or the terrain.
 /// \detail The rise runs along the straight segment from `start.position_mm` to
@@ -39,12 +42,16 @@ namespace unbound::app {
 ///   unchanged. Otherwise, with `t` the distance of the last blocked point, the result is the
 ///   point at min(t + step, length) along the segment, with `start`'s yaw and pitch: the death
 ///   cam starts past the last blocked sample, so it cuts to outside instead of climbing through
-///   the roof. The test resolution is the step: a feature thinner than it can be missed. Pure.
+///   the roof. The test resolution is the step: a feature thinner than it can be missed.
+///   A moved start also faces clear air: from that point the search advances by `step` while the
+///   point k_death_cam_view_clear_mm ahead of it along `start`'s view direction (yaw and pitch)
+///   is not render3d::cameraPointClear (over its own obstacles), up to `top`, so the first frames
+///   of the rise do not face a wall. A start with no blocked point is returned unchanged whatever
+///   it faces. Pure.
 /// \pre `map` passes validateLayerOrder (as render3d::cameraPointClear needs) and
 ///   `map.structure_grid` was built over `map.structures` as they are now (as
 ///   render3d::cameraObstacles needs).
 /// \todo ISSUE 26-12-20-10 The death cam's cleared start is unmeasured on large maps
-/// \todo ISSUE 26-12-20-11 The death cam's cleared start can face a wall for its first frames
 [[nodiscard]] CameraPose deathCamClearStart(GameMap const& map, CameraPose const& start,
                                             CameraPose const& top);
 

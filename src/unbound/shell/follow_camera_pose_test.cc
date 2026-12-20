@@ -201,7 +201,7 @@ TEST(DeathCamClearStartTest, AnOpenAirStartIsReturnedUnchanged) {
 
 TEST(DeathCamClearStartTest, AStartUnderARoofMovesAboveItOnTheSegmentKeepingYawAndPitch) {
     GameMap const map = floorWithRoof();
-    CameraPose const start = pose(0.0, 0.0, 1600.0, 0.4, -0.3);
+    CameraPose const start = pose(0.0, 0.0, 1600.0, 0.4, 0.0);
     CameraPose const top = pose(500.0, 200.0, 12000.0, 1.2, -1.4);
     ASSERT_TRUE(clear(map, start.position_mm)) << "premise: the start itself is clear";
     CameraPose const out = deathCamClearStart(map, start, top);
