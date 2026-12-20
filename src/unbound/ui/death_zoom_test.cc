@@ -194,13 +194,18 @@ void expectTimeline(std::int64_t total) {
     std::optional<CameraPose> const first = at(d0);
     ASSERT_TRUE(first.has_value());
     expectNearPose(*first, src, 1e-6, 1e-9);
-    // Within the descent the distance to the ego pose never increases.
-    double last = length(src.position_mm - ego.position_mm);
+    // Within the descent the horizontal distance to the ego pose never increases (the path may
+    // lift above the straight line).
+    auto horizontal = [&](Vec3d const& p) {
+        Vec3d const d = p - ego.position_mm;
+        return length(Vec3d{d.x, d.y, 0.0});
+    };
+    double last = horizontal(src.position_mm);
     for (int i = 1; i <= 20; ++i) {
         std::int64_t const e = d0 + ((d1 - 1 - d0) * i / 20);
         std::optional<CameraPose> const p = at(e);
         ASSERT_TRUE(p.has_value()) << e;
-        double const d = length(p->position_mm - ego.position_mm);
+        double const d = horizontal(p->position_mm);
         EXPECT_LE(d, last + 1e-6) << e;
         last = d;
     }
