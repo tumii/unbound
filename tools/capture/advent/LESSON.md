@@ -47,7 +47,8 @@ python3 tools/capture/advent/lesson.py NN [--sections DIR] [--work DIR] [--out F
   - `grid`: 2, 4, 9 or 16 tiles, each `"U"` (the logo's U, still) or `{"file", "in_ms", "still"?}` (plays `[in_ms, in_ms + duration_ms)`);
   - `still` (a tile's optional boolean, default false): the tile shows the one frame at its `in_ms` for the whole segment, played span and hold, and needs only that frame of its capture. To continue a tile that played in the previous segment, set its still's `in_ms` to the previous `in_ms + duration_ms - 17` (17 ms is one frame at 60 fps); the composer does not check it. A design segment's `left` and `right` take no `still`;
   - `design`: a design-note card (see "Design segments"), which takes no `point`, `body`, `note`, `marks`, `pointers`, `boxes` or `spotlights`;
-  - `table`: a table in the video area (see "Table segments").
+  - `table`: a table in the video area (see "Table segments");
+  - `card`: a full-frame black card with one line in the unbound lettering, silent, e.g. `{"card": "a few moments later...", "duration_ms": 1500}`. The text is in the logo alphabet and at most 1600 px wide at the tagline scale, drawn white with the small outline, centred on x 960 at baseline 560 (`card_<k>.png`). Keys: `card`, `duration_ms` (a positive integer) and `hold_ms`; any other key is refused. A card has no point counter and is never narrated; it lasts `duration_ms + hold_ms`.
 
   A split, grid or table has `point`, `body` and an optional `note` for the info panel; every kind has an optional `hold_ms`.
 - `body` and `note` are each a text, wrapped to the panel, or a list of 1 to 6 entries, each a text drawn as one line in order and never wrapped, or exactly `""`, a blank line that takes a line's place and draws nothing; the first and the last entry must be texts, and a listed text wider than 328 px is refused.
@@ -144,7 +145,7 @@ python3 tools/capture/advent/lesson.py NN [--sections DIR] [--work DIR] [--out F
 - `title_say` (top level) and `say` (on a split, grid, table or design segment, a coda entry or a summary row): a text, or exactly `""`, replacing that card's automatic spoken text; `""` makes the card (or the row) silent. Either key with `"narration": false` is refused with `lesson: say needs narration`.
 - Spoken text, each part made a sentence (trailing spaces dropped, `.` appended unless it ends in `.`, `!`, `?` or `:`) and joined by one space:
   - title: `title_say` verbatim, else `kicker + " " + title`; neither is made a sentence (no trailing `.`);
-  - split, grid or table: `say`, else the body's new lines only; the point's keyword and the note are never read. With a previous segment of the same point that is not a design segment: a list body reads only the entries after that segment's body when that body is a list and a prefix of this one, and a text body equal to that segment's is not read again. Blank `""` lines are skipped; an empty result is a silent segment;
+  - split, grid or table: `say`, else the body's new lines only; the point's keyword and the note are never read. The previous segment is the last one before it that is not a card. With a previous segment of the same point that is not a design segment: a list body reads only the entries after that segment's body when that body is a list and a prefix of this one, and a text body equal to that segment's is not read again. Blank `""` lines are skipped; an empty result is a silent segment;
   - design segment and coda entry: `say`, else each level-0 (bold) line's text and its accent, in line order; the heading and level-1 lines are not read, and a design without a level-0 line is silent;
   - summary: per row its `say`, else `key: body`.
 - Timing: the voice starts 400 ms into its card (the 300 ms fade plus 100 ms) and the card lasts at least 400 + voice + 400 ms. The title and the summary grow their `title_ms` / `summary_ms`; a segment, design segment or coda entry grows its `hold_ms`, never its played span. The outro, the ad and the outro title are never narrated.
@@ -190,12 +191,12 @@ Split: the capture scaled to fit 1536 × 1080 keeping its aspect, centred on bla
 ## Order and length
 
 Clips: `logo_from.png` (`logo_hold_ms + logo_fade_ms`), `logo.png` (`logo_ms - logo_hold_ms`, crossfaded in over `logo_fade_ms`), `title.png` (`title_ms`), each segment, `summary.png` (`summary_ms`), with an outro `outro_title.png` (`title_ms`) and each outro clip (`out_ms - in_ms`), with a coda each `coda_<j>.mp4` (`duration_ms + hold_ms`), `ad.png` (`ad_ms`).
-The title, the first segment, every design segment, every segment after a design segment, every segment whose `point` differs from the previous one, the summary, the outro title card, the first outro clip, every coda entry and the ad join by a `fade_ms` fade through black; any other segment and every outro clip after the first join by a cut. With `fade_ms` 0 every join is a cut.
+The title, the first segment, every design segment, every card segment, every segment after a design or card segment, every segment whose `point` differs from the previous one, the summary, the outro title card, the first outro clip, every coda entry and the ad join by a `fade_ms` fade through black; any other segment and every outro clip after the first join by a cut. With `fade_ms` 0 every join is a cut.
 
 ```
 length = logo_ms + title_ms + sum(segments) + summary_ms + ad_ms - (runs + 3) * fade_ms
 ```
 
-`runs` is the number of segments that start a run: the first, every design segment, every segment after a design segment, and every segment whose `point` differs from the previous one (without design segments, the maximal runs of equal `point`). A split lasts `out_ms - in_ms`, a grid or design segment `duration_ms`, each plus its `hold_ms`.
+`runs` is the number of segments that start a run: the first, every design or card segment, every segment after a design or card segment, and every segment whose `point` differs from the previous one (without design segments, the maximal runs of equal `point`). A split lasts `out_ms - in_ms`, a grid, table, design or card segment `duration_ms`, each plus its `hold_ms`.
 With an outro the length grows by `title_ms + sum(out_ms - in_ms over its clips) - 2 * fade_ms`.
 With a coda it grows by `sum(coda segments) - len(coda) * fade_ms`, each coda entry lasting `duration_ms + hold_ms`.
