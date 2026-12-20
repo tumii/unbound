@@ -242,5 +242,39 @@ TEST(RoundEndHostTest, AnEgoThatNeverPickedStaysBodilessAndCountsNothing) {
     EXPECT_EQ(rig.host.localRespawnRefusals(), refusals);
 }
 
+// A mode change forgets every joiner's request; the promotion then bodies the joiner without one.
+TEST(RoundEndHostTest, AJoinerWithoutARequestStaysBodilessAndIsSentNoRefusal) {
+    Rig rig;
+    ModeRules ffa = rulesFor(ModeKind::k_ffa);
+    ffa.time_limit_s = 0;
+    rig.host.setModeRules(ffa);
+    rig.egoPicks();
+    rig.join();
+    ASSERT_NE(rig.joiner.id, k_unspawned_agent_id);
+    ModeRules rules = rulesFor(ModeKind::k_slice_wars);
+    rules.warmup_s = 0;
+    rules.intermission_s = 1;
+    rig.host.setModeRules(rules);
+    rig.host.resetTeamsForNewMode();
+    rig.egoPicks();
+    ASSERT_TRUE(rig.goLive());
+    ASSERT_NE(rig.body(rig.joiner.id), nullptr) << "test setup: the promotion bodies the joiner";
+    ASSERT_NE(rig.body(k_ego_agent_id), nullptr) << "test setup: the ego has a body";
+    int const welcomes = rig.joiner.real_welcomes;
+
+    ASSERT_TRUE(rig.host.killLocal());
+    bool ended = false;
+    for (int t = 0; t < 60 && !ended; ++t) {
+        rig.step();
+        ended = rig.host.match().phase == MatchPhase::k_intermission;
+    }
+    ASSERT_TRUE(ended) << "test setup: the ego's death never ended the round";
+    EXPECT_EQ(rig.body(rig.joiner.id), nullptr);
+    rig.step();
+    rig.step();
+    EXPECT_TRUE(rig.joiner.refusals.empty());
+    EXPECT_EQ(rig.joiner.real_welcomes, welcomes);
+}
+
 }  // namespace
 }  // namespace unbound
