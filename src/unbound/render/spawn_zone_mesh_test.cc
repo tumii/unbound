@@ -632,8 +632,8 @@ TEST(SpawnZoneShown, IsUsableAtCompileTime) {
 
 TEST(SpawnZoneMeshSmoke, SkateparkFillsSitOnTheSpawnSurfaceNotOnBuriedLayerZero) {
     GameMap const map = loadMap("maps/ubd_skatepark.map.ubd");
-    OverviewTerrain const overview = buildOverviewTerrainOnLayer(
-        map, upmostGroundLayer(map), k_overview_terrain_cells, k_overview_terrain_cells);
+    OverviewTerrain const overview =
+        buildOverviewTerrain(map, k_overview_terrain_cells, k_overview_terrain_cells);
     EXPECT_FALSE(std::all_of(overview.shade.begin(), overview.shade.end(),
                              [&](std::uint8_t s) { return s == overview.shade.front(); }));
 

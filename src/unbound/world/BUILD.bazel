@@ -372,10 +372,14 @@ cc_library(
 cc_test(
     name = "overview_level_test",
     srcs = ["overview_level_test.cc"],
-    data = ["//maps:ubd_cave"],
+    data = [
+        "//maps:ubd_cave",
+        "//maps:ubd_skatepark",
+    ],
     deps = [
         ":map_data",
         ":overview_level",
+        ":overview_surface",
         ":overview_terrain",
         ":overview_terrain_build",
         ":volume_sample",

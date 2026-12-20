@@ -253,8 +253,7 @@ TEST(BuildOverviewTerrainTest, SingleLayerShippedMapsShadeLayerZeroUnchanged) {
 }
 
 TEST(BuildOverviewTerrainTest, SkateparkIsNotConstant) {
-    GameMap map = loadMap("maps/ubd_skatepark.map.ubd");
-    map.overview_layer = upmostGroundLayer(map);
+    GameMap const map = loadMap("maps/ubd_skatepark.map.ubd");
     EXPECT_FALSE(
         isConstant(buildOverviewTerrain(map, k_overview_terrain_cells, k_overview_terrain_cells)));
 }

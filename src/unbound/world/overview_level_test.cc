@@ -7,6 +7,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -15,6 +16,7 @@
 
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/overview_surface.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/overview_terrain_build.hpp"
 #include "src/unbound/world/region.hpp"
@@ -58,6 +60,12 @@ void expectSameGrid(OverviewTerrain const& a, OverviewTerrain const& b, char con
     EXPECT_EQ(a.map_depth_mm, b.map_depth_mm) << what;
     EXPECT_EQ(a.shade, b.shade) << what;
 }
+
+// Ground 0 open (ceiling 1000), ground 2 closed (its ceiling equals it), ground 4 open (ceiling
+// 5000), ground 6 upmost: levels on layers 0, 4 and 6.
+GameMap foldedMiddle() { return flatLayers({0.0, 1000.0, 2000.0, 2000.0, 4000.0, 5000.0, 6000.0}); }
+
+using Layers = std::vector<std::uint32_t>;
 
 constexpr double k_points[][2] = {{0.0, 0.0}, {3100.0, -2700.0}, {-7000.0, 6500.0}};
 
@@ -110,7 +118,91 @@ TEST(BuildOverviewLevels, EachGridIsItsLayersOverviewAndTheDefaultOneIsBuildOver
     }
 }
 
+// --- overviewLevelLayers / OverviewLevels::layers ---
+
+TEST(OverviewLevelLayers, WithoutClosedLayersEveryGroundLayerIsALevel) {
+    EXPECT_EQ(overviewLevelLayers(flatLayers({0.0})), Layers{0u});
+    EXPECT_EQ(overviewLevelLayers(flatLayers({0.0, 1000.0})), Layers{0u});
+    EXPECT_EQ(overviewLevelLayers(flatLayers({0.0, 1000.0, 2000.0, 3000.0, 4000.0})),
+              (Layers{0u, 2u, 4u}));
+}
+
+TEST(OverviewLevelLayers, AClosedGroundLayerIsNoLevel) {
+    EXPECT_EQ(overviewLevelLayers(flatLayers({0.0, 0.0, 1000.0})), Layers{2u});
+    EXPECT_EQ(overviewLevelLayers(flatLayers({0.0, 0.0, 1000.0, 2000.0, 3000.0})),
+              (Layers{2u, 4u}));
+    EXPECT_EQ(overviewLevelLayers(foldedMiddle()), (Layers{0u, 4u, 6u}));
+}
+
+TEST(OverviewLevelLayers, EveryEntryIsAnOpenGroundLayerAndTheLastIsTheUpmost) {
+    for (GameMap const& map : {foldedMiddle(), flatLayers({0.0, 0.0, 1000.0, 1000.0, 3000.0}),
+                               hillyGroundWithRoundShaft()}) {
+        Layers const layers = overviewLevelLayers(map);
+        ASSERT_FALSE(layers.empty());
+        EXPECT_EQ(layers.back(), upmostGroundLayer(map));
+        for (std::size_t k = 0; k < layers.size(); ++k) {
+            EXPECT_EQ(layers[k] % 2, 0u);
+            EXPECT_FALSE(isClosedGroundLayer(map, layers[k])) << layers[k];
+            if (k > 0) EXPECT_LT(layers[k - 1], layers[k]);
+        }
+    }
+}
+
+TEST(BuildOverviewLevels, LayersAreTheLevelLayersWithOneGridEachOnItsLayer) {
+    GameMap const map = foldedMiddle();
+    OverviewLevels const levels = buildOverviewLevels(map, 4, 3);
+    EXPECT_EQ(levels.layers, overviewLevelLayers(map));
+    ASSERT_EQ(levels.terrains.size(), levels.layers.size());
+    for (std::uint32_t k = 0; k < levels.terrains.size(); ++k) {
+        expectSameGrid(levels.terrains[k], buildOverviewTerrainOnLayer(map, levels.layers[k], 4, 3),
+                       "per level");
+    }
+}
+
+TEST(BuildOverviewLevels, TheDefaultLevelIsTheOneOnTheFoldedDefaultLayer) {
+    GameMap map = foldedMiddle();
+    for (Held const spawn : {Held{}, Held{0u}, Held{2u}, Held{4u}, Held{6u}}) {
+        map.spawn_layer = spawn;
+        OverviewLevels const levels = buildOverviewLevels(map, 4, 3);
+        ASSERT_LT(levels.default_level, levels.layers.size());
+        EXPECT_EQ(levels.layers[levels.default_level], defaultOverviewLayer(map));
+        expectSameGrid(levels.at(levels.default_level), buildOverviewTerrain(map, 4, 3), "default");
+    }
+    map.spawn_layer = 2u;  // closed: folds into the level on layer 4
+    EXPECT_EQ(buildOverviewLevels(map, 4, 3).default_level, 1u);
+}
+
 // --- overviewLevelBoundary ---
+
+TEST(OverviewLevelBoundary, BetweenFoldedLevelsIsTheMiddleOfTheLowerCeilingAndTheUpperGround) {
+    // Levels on layers 0, 4, 6: boundary 0 between layer 1 (1000) and layer 4 (4000), boundary 1
+    // between layer 5 (5000) and layer 6 (6000).
+    GameMap const map = foldedMiddle();
+    for (auto const& p : k_points) {
+        MilliMeterF64 const x = milliMetersF64(p[0]);
+        MilliMeterF64 const y = milliMetersF64(p[1]);
+        EXPECT_QUANTITY_EQ(milliMetersF64(2500.0), overviewLevelBoundary(map, 0, x, y));
+        EXPECT_QUANTITY_EQ(milliMetersF64(5500.0), overviewLevelBoundary(map, 1, x, y));
+    }
+}
+
+TEST(OverviewLevelAt, OnFoldedLevelsPicksEachLevelInItsOwnBand) {
+    GameMap const map = foldedMiddle();
+    // Boundaries 2500 and 5500, compared against the probe above the feet.
+    double const probe = k_overview_level_probe_mm;
+    EXPECT_EQ(levelAt(map, 0.0, Held{}), 0u);
+    EXPECT_EQ(levelAt(map, 2400.0 - probe, Held{}), 0u);
+    EXPECT_EQ(levelAt(map, 2500.0 - probe, Held{}), 1u);
+    EXPECT_EQ(levelAt(map, 5400.0 - probe, Held{}), 1u);
+    EXPECT_EQ(levelAt(map, 5500.0 - probe, Held{}), 2u);
+    EXPECT_EQ(levelAt(map, 6000.0, Held{}), 2u);
+    EXPECT_EQ(levelAt(map, 4000.0 - probe, Held{3u}), 1u) << "a held level at the count is ignored";
+}
+
+TEST(OverviewLevelAt, AMapWhoseOnlyOpenLayerIsTheTopHasOneLevel) {
+    GameMap const map = flatLayers({0.0, 0.0, 1000.0});
+    for (double z : {-5000.0, 0.0, 500.0, 50'000.0}) EXPECT_EQ(levelAt(map, z, Held{}), 0u) << z;
+}
 
 TEST(OverviewLevelBoundary, IsTheMiddleOfTheSlabBetweenCeilingAndNextGround) {
     GameMap const map = floorCeilingRoof();
@@ -280,6 +372,21 @@ TEST_F(OverviewLevelCave, AtTheShaftCentreTheLevelChangesWhereTheProbeCrossesThe
     ASSERT_LT(boundary, top);
     EXPECT_EQ(levelAt(map(), boundary - k_overview_level_probe_mm - 1000.0, Held{}), 0u);
     EXPECT_EQ(levelAt(map(), boundary - k_overview_level_probe_mm + 1000.0, Held{}), 1u);
+}
+
+// The baked skatepark: its floor is closed, so it has two levels, the upper on the upmost layer,
+// and its default grid is not constant.
+TEST(OverviewLevelsSkatepark, TwoLevelsAboveAClosedFloorWithAShadedDefault) {
+    GameMap const map = loadMap("maps/ubd_skatepark.map.ubd");
+    EXPECT_TRUE(isClosedGroundLayer(map, 0));
+    OverviewLevels const levels =
+        buildOverviewLevels(map, k_overview_terrain_cells, k_overview_terrain_cells);
+    ASSERT_EQ(levels.layers.size(), 2u);
+    EXPECT_GT(levels.layers.front(), 0u);
+    EXPECT_EQ(levels.layers.back(), upmostGroundLayer(map));
+    OverviewTerrain const& grid = levels.at(levels.default_level);
+    EXPECT_FALSE(std::all_of(grid.shade.begin(), grid.shade.end(),
+                             [&](std::uint8_t s) { return s == grid.shade.front(); }));
 }
 
 }  // namespace
