@@ -163,4 +163,5 @@ No tag, no recordings to re-capture (replays name the map by stem; `replays/outd
 
 ## Open decisions for the developer
 
-- ISSUE 26-12-11-46 (should `ubd_cave`'s minimap show its roof or its floor): the new top is a crater with its own relief, which changes the trade-off. Blocks CR-2's `overview_layer` line only; without a decision CR-2 keeps `overview_layer` 2 (the top).
+- ISSUE 26-12-11-46 (should `ubd_cave`'s minimap show its roof or its floor): the new top is a crater with its own relief, which changes the trade-off. Blocks CR-2's `overview_layer` line only; CR-2 merged with `overview_layer` 4 (the top of the five-layer stack); a "floor" decision changes it to 2.
+- Orb size and look (art critic on CR-4, see Leftovers): planner's recommendation is a larger orb (radius 5 m, stand still on its apex at 31 m; the ceiling over the crater leaves room, 31.7 m clearance at r 48 m and the crater is open to the sky) and a stand colour that contrasts with the walls. Needs the developer's word; a small Pair-low plan once decided, run before CR-8.
