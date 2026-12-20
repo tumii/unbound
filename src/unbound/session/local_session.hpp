@@ -57,10 +57,12 @@ namespace unbound {
 ///   `server.tick()` call (both the simulated-ping and the direct branch) and before anything
 ///   else reads that tick, a tick whose deaths name the ego while it has no body is answered
 ///   by re-serving the last RespawnRequest served to app::respawnLocalEgo with
-///   `hold_until_release` forced true, at that request's pick and with the hold of its
-///   `initial_state` (the shell stamps it with the session hold; a pick with hold 0 gives a live
-///   body). It is skipped while a tutorial runs and while the ego is on k_spectator_team. That
-///   remembered request is kept unchanged across `/map` and `/restart` (it is not relocated).
+///   `hold_until_release` forced true. The remembered request is kept unchanged (also across
+///   `/map` and `/restart`); app::respawnLocalEgo's selectSpawn decides where the body goes: at
+///   the pick it carries the hold of the request's `initial_state` (the shell stamps it with the
+///   session hold; a pick with hold 0 gives a live body), at any other point a fresh state with
+///   the session hold. It is skipped while a tutorial runs and while the ego is on
+///   k_spectator_team.
 ///   Refusals, each adding one to the published `LocalPlayerView::respawn_refusals`
 ///   (SessionViewBuilder::setRespawnRefusals), for a served request and a death respawn alike:
 ///   a SpawnRefusal posts its refusal line; a request served without a refusal that leaves the
