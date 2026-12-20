@@ -55,6 +55,7 @@ Engineering choices of the planner (the developer may overrule; each is restated
 - E3 The 2D backend keeps today's death view (no timeline), as the zoom-out needs `supports_mouselook` today.
 - E4 The rise starts where today's zoom-out starts (`ui::deathZoomStartPose`, 6 m behind and 4 m above the last live feet position).
 - E5 A refusal that arrives while the predicted body still lives waits until there is no live body (the reliable message can overtake the snapshot that shows the death).
+- E6 (developer, 2026-12-20) The prefix-pack maps (`t1_*`, `t2_*`, `ta_*`) are outside the default rotation and block nothing on this branch. Performance gates such as the death cam's cleared start (2 ms) apply to the other maps (the postfix defaults `*_t1`, `*_t2`, `*_ta`, and `ubd_*`, `ubdev_*`).
 
 ## Measured facts
 
@@ -77,6 +78,7 @@ Code facts the plans rest on (read at `50a713fc4`):
 - A body with `hold_until_release` set never counts its hold below one tick (`physics/physics_world.hpp`); `LocalPlayerView::spawn_release_ready` is `hold_until_release && 0 < hold <= k_physics_tick_ns` (`session/session_view.cpp`).
 - A held body takes no damage (`applyDamage` no-ops while `spawn_hold_remaining_ns > 0`), so a player cannot die again before release.
 - A joined client keeps its agent id across deaths (only a map change resets `JoinerLink::local_id`); `GameClient::applySnapshot` adopts the local agent from every snapshot, so a lost Welcome does not lose the body.
+- `app::deathCamClearStart` at `e315376c9` (probe `probes/death-respawn-5-1/`, `-c opt`, best of 3, deaths at map corners and centre): worst 28.7 ms on a default map (`ubd_skatepark`), 244 ms on a prefix pack (`ta_sun_star`). DR-5 carries the bounded search and the orchestrator's round 2.
 - Default `respawn_delay_s` is 3.0 (`config/game_config.hpp`): with the default, the death cam is a 2 s descent from the death pose and 1 s in the ego view; the top view only shows with a configured delay over 5 s.
 
 ## Branch rules
@@ -95,7 +97,7 @@ Code facts the plans rest on (read at `50a713fc4`):
 | DR-3 | the shell on the always-a-body flow, refusal to the spawn screen, the fallback removed | high | DR-2 | merged |
 | DR-4 | `PLAN-death-cam.md`: the death cam timeline, kill-cam overlay, K cut | normal | DR-3 | merged |
 | DR-4b | `PLAN-death-cam-descent-orientation.md`: the descent's look at the held body's view target | normal (tie-breaker used) | DR-4 | merged |
-| DR-5 | `PLAN-death-respawn-cleanup.md` | low | DR-4 | planned (branch end) |
+| DR-5 | `PLAN-death-respawn-cleanup.md` | low | DR-4b | ready (its step 3 gated on the orchestrator's probe death-respawn-5-2) |
 
 DR-1 and DR-2 touch disjoint files but DR-2 reads DR-1's GameHost API: run them in order. DR-3 and DR-4 both change `shell/death.*`: in order.
 Between DR-1 and DR-3 the branch is in a mixed state on purpose (the old shell still publishes a re-spawn on a bodiless death edge, which the host answers as a re-placement of the held body); nothing ships from the branch before DR-4.
@@ -149,5 +151,7 @@ The steps of docs/ORCHESTRATION.md "Feature branches". The orchestrator merges i
 
 ## Open decisions for the developer
 
-- Slice-wars round end: a death in the round-end tick gives the loser a held body after the round-end reset removed every body; the winner ends bodiless and gets no `k_respawn_refused`, so under D2 it would be stuck. Round end gives everyone a held body, or the winner a refusal? No plan covers it yet; must be settled before DR-3.
-- Shootout waiters: a line member's non-reserve pick in a live shootout now gets "out until the next round" and `k_respawn_refused(k_round)`; with DR-3 that opens the spawn screen. Wanted, or should shootout stay silent?
+None. Decided:
+- Slice-wars round end: everyone gets a held body at round end (the winner included); goes into DR-5.
+- Shootout waiters: the refusal and spawn screen stay on this branch; the upcoming friendly-spectator plan (on `main`) puts queued players into a pseudo-spectator mode that observes only their own team.
+- Death-cam rise (ISSUE 26-12-20-12): the camera keeps the death site in view for the first 1 s of the rise, then turns toward the top view; goes into DR-5.
