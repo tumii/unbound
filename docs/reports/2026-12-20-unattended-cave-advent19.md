@@ -1,6 +1,6 @@
 # Unattended run 2026-12-20: cave revamp and advent 19
 
-Next: D7, O3
+Next: D9, O4
 
 ## Decisions (taken without the developer)
 
@@ -13,7 +13,12 @@ Next: D7, O3
 - D5: CR-3 merged with the art critic's blocker B1 open. The plaza inside the highway's inner lip renders at the deep floor, because the renderer never draws a solid layer_gap refill. That comes from CR-2's shell plus the existing renderer, needs a renderer change beyond the data-only plan, and is filed as high-26-12-20-04; the planner is asked for a piece before the branch end.
 - D6: CR-3's fix round (tunnel linings 5 cm proud of the wall faces, against z-fighting) was judged by me from two new 1920x1080 shots, without a second critic run and without a tester rerun (generator data only, tests green in the gate).
 
+- D7: Ran CR-9 (the renderer refill piece the planner wrote for the plaza defect) in parallel with CR-4 and CR-5, since its files were disjoint; each lane got a quarter of the machine.
+- D8: CR-4's last round only stated the orb's clearance in the generator's Contract (a reviewer-confirmed gap). I merged without rerunning the tester, since the existing test already pins that clearance.
+
 ## Open points (for the developer)
+
+- O3: Orb size and look. The critic finds the 3 m orb small for the only objective, and it reads as a ball on a stick in front of a wall edge. The planner recommends radius 5 m and a contrasting stand colour, then a small plan before the cleanup.
 
 - O2: Cave plaza render defect (high-26-12-20-04): walls and the highway show through the plaza down to 7 m until a renderer piece lands. Decide whether the branch may end without it.
 
@@ -50,3 +55,15 @@ Checklist: status/maps touched on the branch (cave bullet); runway touched (stat
 Four axis walls, round highway and outer tunnels, and the ring highway. The tester added map tests and ski/ride runs (every suit through every outer tunnel; heavy and light keep at least 70 % of their speed through each wall). The reviewer found nits only. The critic found z-fighting at the tunnel linings, fixed in round 1, and a plaza render defect that predates the branch, filed (D5).
 MERGED into feature/cave-revamp: 953d7a996, 1099 unit tests.
 Checklist: status/maps touched (cave bullet); issues touched (26-12-20-04 filed, linked in `layer_clip.cpp`); runway touched (state, leftovers, held MAP steps); KEYS and MAP unchanged; plan deleted; worktree removed.
+
+### Cave CR-4: orb
+
+A 3 m orb floats at 26 m over the crater bowl and carries the team-0 stand. `ubd_cave` plays one_flag, and the `ftdm` preset uses it. The reviewer and critic both found it mergeable. The stand is not photographed (the scene viewer draws no stand on real maps), so it is a held MOD step.
+MERGED into feature/cave-revamp: b715b66bb, 1099 unit tests.
+Checklist: status/maps touched (cave bullet); runway touched (state, leftovers, held MOD step); issues, KEYS and MAP unchanged; plan deleted; worktree removed.
+
+### Cave CR-9: refill render
+
+The renderer now draws a solid layer_gap refill listed after a shaft, so the cave plaza is drawn at 10 m up to the walls and the inner lip. The reviewer and critic both found it mergeable. The critic's extra shots replaced three of mine that had cameras inside walls.
+MERGED into feature/cave-revamp: 1aa40c252, 1100 unit tests.
+Checklist: issues touched (26-12-20-04 closed by the coder; 26-12-20-05 shadow staircase filed, linked in `shadow_map.hpp`); status/maps touched; runway touched (state, leftovers, cave shot set); KEYS and MAP unchanged; plan deleted; worktree removed.
