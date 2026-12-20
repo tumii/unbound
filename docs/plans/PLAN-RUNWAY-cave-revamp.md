@@ -123,7 +123,7 @@ Derived from the draft's numbers (no probe yet; CR-2 and CR-3 carry their own pr
 - CR-7: taken off this branch (developer, 2026-12-20). It is planned on `main` as the draft `docs/plans/PLAN-cave-minimal-fixtures.md` in `main`'s checkout (Status: draft, refined after this branch merges), so `ubdev_cave_fixture` stays at the branch end.
 - CR-12 `PLAN-cave-revamp-orb-look.md`, Pair normal: the orb becomes radius 5 m, brilliant white (`fill_color` 1, `grid_color` 0.93) with a black outline (developer, 2026-12-20). The centre drops to 24 m so the apex and stand stay at 29 m (CR-4's reach). State: ready. Touches `gen_cave.py`, so not in parallel with CR-10, CR-11, CR-13 or CR-14; independent of CR-10's numbers. Run before CR-8.
 - CR-9 `PLAN-cave-revamp-refill.md`, Pair normal: the renderer draws a solid layer_gap refill listed after a shaft on the same base (ISSUE 26-12-20-04: the plaza inside the highway showed the deep floor). `layer_clip` gains `refill` clips and an order-dependent `drawnAt`; only `ubd_cave`'s mesh changes. State: merged. Render files only, so it may run in parallel with CR-4 and CR-5; merge it before their art review.
-- CR-10 `PLAN-cave-revamp-feedback-shape.md`, Pair normal: feedback round 1's shape (F1, F2, F4): middle hole 24 m, arched wall ends (box cut + five quarter-ring sectors), bowl 16 m deep, pock marks doubled, circular play bounds, a generated dark sky image so the sun disc draws. State: ready (probe `cave-revamp-6`). Touches `gen_cave.py`.
+- CR-10 `PLAN-cave-revamp-feedback-shape.md`, Pair normal: feedback round 1's shape (F1, F2, F4): middle hole 24 m, arched wall ends (box cut + five quarter-ring sectors), bowl 16 m deep, pock marks doubled, circular play bounds, a generated dark sky image so the sun disc draws. State: merged (probe `cave-revamp-6`). Touches `gen_cave.py`.
 - CR-11 `PLAN-cave-revamp-hole-wedges.md`, Pair normal: feedback "the lower wall segments that come in to the colored holes shall naturally fade back into the wall (gradually, not in a right angle; ... a slight slope that gets ever more near the ground ... a wedge shape)". Planner's design: the four cliff regions go; the floor layer rises to the ceiling around each hole's outer side with a leaning, foot-flattening profile (floor = base + (ceiling - base) (1 - x)^2 over a ~6 m run), its plan outline following the hole's outer arc and curving outward on the flanks into the cave rim, so no right-angled ends remain. State: ready (P2'; probes `cave-revamp-9` and `-10`; spawn zones to 129 m). After CR-10; not in parallel with CR-12, CR-13 or CR-14.
 - CR-13 `PLAN-cave-revamp-dressing.md`, Pair normal: houses' outline colour = their quadrant's; the highway bend obsidian black with a white outline; the bowl painted obsidian (`terrain_paints`, layer 2, a circle of `crater_radius_m`); three glowing crystal clusters per quadrant on the ceiling in the quadrant colour (`features` with look crystal, capsule blocks hanging from the ceiling; one light each, 12 of 128); a dozen seeded rocks per quadrant between the bowl and the highway's inner lip (features with look rock, absolute z on the floor, 10 degrees off the walls), mirrored like the pock marks. State: ready (probe `cave-revamp-8`: 538 structures, 12 lights, crystal tips 1.1-1.6 m in the rock and 24+ m above the floor, rocks sunk at least 0.64 m and at most 3.3 m high, all 43 `ubd_cave` dependents pass apart from CR-10's known three). After CR-10 (its crystals need the 24 m middle hole). The art critic judges ISSUE 26-12-20-06's two scenes on it; if the openings read, CR-8 closes the issue (file plus the `\todo` in `render/structure_renderer.hpp`).
 - Order of the `gen_cave.py` pieces (planner, 2026-12-20): CR-10, then CR-13, then CR-11; CR-12 anywhere between them, one at a time. CR-11's code is copied from probe `cave-revamp-10`, which ran on CR-10's and CR-13's patches, so this order gives its coder the tree it was measured on.
@@ -133,7 +133,7 @@ Derived from the draft's numbers (no probe yet; CR-2 and CR-3 carry their own pr
 ## Branch state (orchestrator)
 
 - Forked from `main` at d60f06d7d; `main` never merged in.
-- Branch head after the last merge: d0e0b50f2 (CR-5); unit gate green there: 1100 tests.
+- Branch head after the last merge: 53dd6cbdd (CR-10); unit gate green there: 1100 tests.
 - Open issue files the branch filed: high-26-12-20-06 (doors, windows and hatches do not read as openings: flat structure shading; for CR-6 or the structure renderer); low-26-12-20-05 (wall shadow staircase on the plaza, shadow map; pre-existing, shown by the drawn plaza).
 
 ## In flight (orchestrator)
@@ -142,9 +142,12 @@ Empty.
 
 ## Resume here (orchestrator)
 
-CR-0 to CR-5 and CR-9 are merged. Waiting on the developer: the sketch for CR-6 (which also has to close ISSUE 26-12-20-06 or hand it to the renderer) and the orb-size decision. CR-7 is not planned yet; CR-8 is last.
+CR-0 to CR-5, CR-9 and CR-10 are merged. Next: CR-13 (dressing), then CR-11 (hole wedges); CR-12 (orb look) anywhere between, one `gen_cave.py` piece at a time. CR-14 is not written yet; CR-8 is last. Waiting on the developer: the sketch for CR-6. Cave shot scripts for critics: `generated/sv/cave-feedback-shape/{shots,extra}.sh` in `main`'s checkout; extra.sh's cameras are checked against the 16 m bowl (shots.sh's hole_up, sky_hole and arch_side_a/b sit in or on the terrain). The scene viewer cannot show the top's pock marks (the roof is cut away above the highest terrain) nor the bounds grid (drawn only within 50 m of the followed agent).
 
 ## Leftovers for the cleanup plan (orchestrator)
+
+- CR-10 review nits: `ubd_cave_map_test.cc` pins the arch constants (u_end 24.1 m, rho 23.9 m, wall top 45 m), the 200 m bounds and the 52 m pock keep-out as literals (Layout defaults, plan numbers); `MiddleHoleIsOpen...` checks only that the last interval ends at the floor, not that the column is one interval; `arch()` picks its first sector by sweep (`45.0 if s1 <= 135.0 else 180.0 - s0`), equivalent with the current `arch_split_deg`.
+- Art critic CR-10, unconfirmed (low confidence): the east wall's tunnel opening reads with a pointed, stepped top from the plaza overview (possibly the highway pipe covering part of it); a small jagged notch at a far wall's arch foot (probably the highway lining). A close 720p frame would settle both.
 
 - `src/unbound/testing/map_fixtures.hpp` lines 369 and 407: "gen_cave.py's actual ... shape" must name `maps/ubdev_cave_fixture_source/gen_cave_fixture.py` (deferred from CR-1, 242 dependents).
 - `src/unbound/physics/cave_sim_test.cc` header: "these are the shipped map's own confirmation" now describes the internal fixture (CR-1 review nit).
@@ -165,6 +168,11 @@ CR-0 to CR-5 and CR-9 are merged. Waiting on the developer: the sketch for CR-6 
 
 ## Held playtest steps (orchestrator)
 
+- New, area MAP (CR-10), setup for all: `./play --host`, `/force map ubd_cave`, 3D, 1280x720. Rewrite the held P-MAP-38 wording that names the crater at 48 m, if any.
+  - Fly onto the top and look over it: Correct: the pock marks are wide (8-20 m) and up to 4 m deep, none opens into the cave below. Wrong: small dents of about 4-10 m, or a pock with a hole into the cave.
+  - Fly toward the map's corner on the top: Correct: the out-of-bounds grid is a circle around the map. Wrong: a square grid.
+  - Move slowly along an arch from the plaza to the ceiling and watch where the arch meets the ceiling near the middle hole's rim: Correct: a steady surface. Wrong: flicker (z-fighting) along the contact line.
+
 - P-MAP-38: "along the cave's long dividers and shafts" becomes "along the cave's hole cliffs, the trough lips and the shafts" (CR-2).
 - P-MAP-43, the `/force map ubd_cave` sub-bullet: "the minimap shows the roof as a light field with five dark shaft holes" becomes "the minimap shows the crater top: a disc inside its rim ring with five dark shaft holes" (CR-2).
 - P-REN-69, P-REN-139 (c) and P-MAP-37 stay valid for the new shell as written.
@@ -182,6 +190,8 @@ The orchestrator merges into `main` only on the developer's word.
 No tag, no recordings to re-capture (replays name the map by stem; `replays/outdated/` already holds the old cave's).
 
 ## Open decisions for the developer
+
+- CR-10 art critic, taste: the arch's underside meets the ceiling at a grazing angle and vanishes into it about 3 m before the middle hole's rim, so each arch ends in a straight line with a strip of plain ceiling before the rim. Keep, or have each arch land visibly on the rim?
 
 - CR-6's floor-plan sketch: the developer provides it on 2026-12-21.
 
