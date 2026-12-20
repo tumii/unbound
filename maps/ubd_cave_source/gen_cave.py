@@ -118,6 +118,7 @@ class Layout:
     outer_tunnel_radius_m: float = 1.5
     outer_tunnel_at_m: float = 145.0
     outer_lining_thickness_m: float = 0.7
+    lining_proud_m: float = 0.05
     # ISSUE 26-11-30-15 ubd_cave: map-select overview is a flat dark square
     sun_azimuth_deg: float = 51
     sun_elevation_deg: float = 50
@@ -335,10 +336,10 @@ def spawn_zones(lay):
 def wall_tunnel(lay, deg, at_m, axis_z, radius_m, lining_m):
     """Closed arc lining a wall's square tunnel cut: it fills the cut outside the tunnel's circle of
     radius_m about the point at_m out along the wall at deg, height axis_z, through the wall's
-    thickness."""
+    thickness and `lining_proud_m` past each face, so its end faces never lie in the wall's faces."""
     a = math.radians(deg)
     return {"kind": "arc", "center_mm": [mm(at_m * math.cos(a)), mm(at_m * math.sin(a)), mm(axis_z)],
-            "yaw_deg": deg, "length_mm": mm(2.0 * lay.wall_half_thickness_m), "radius_mm": mm(radius_m),
+            "yaw_deg": deg, "length_mm": mm(2.0 * (lay.wall_half_thickness_m + lay.lining_proud_m)), "radius_mm": mm(radius_m),
             "thickness_mm": mm(lining_m), "sweep_start_deg": 0, "sweep_deg": 360}
 
 
