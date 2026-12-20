@@ -3771,7 +3771,7 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
     }
     auto const layer_count = static_cast<std::uint32_t>(images.size());
     std::uint32_t const spawn_layer = spec.spawn_layer.value_or(layer_count - 1);
-    std::uint32_t const overview_layer = spec.overview_layer.value_or(layer_count - 1);
+    std::uint32_t const overview_layer = spec.overview_layer.value_or(spawn_layer);
     for (auto const& [name, g] :
          {std::pair{"spawn_layer", spawn_layer}, std::pair{"overview_layer", overview_layer}}) {
         if (g % 2 != 0 || g >= layer_count) {
@@ -3784,7 +3784,10 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
         }
         if (std::string_view(name) == "overview_layer" && g + 1 < layer_count &&
             spec.layers[g + 1].bounded) {
-            fail("bake: overview_layer " + std::to_string(g) + " lies under a bounded pair");
+            fail("bake: overview_layer " + std::to_string(g) +
+                 (spec.overview_layer ? " lies under a bounded pair"
+                                      : " (the spawn layer) lies under a bounded pair; name an "
+                                        "overview_layer"));
         }
     }
 

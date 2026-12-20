@@ -271,11 +271,11 @@ std::string bakeError(ManifestSpec const& spec) {
     return "";
 }
 
-TEST(MapLayerKeysBake, MissingKeysDefaultToTheUpmostGroundLayer) {
+TEST(MapLayerKeysBake, MissingSpawnIsTheUpmostGroundLayerAndMissingOverviewTheSpawnLayer) {
     for (std::size_t const count : {std::size_t{1}, std::size_t{3}}) {
         GameMap const map = bakeMap(specWithLayers(count), imagesFor(count));
         EXPECT_EQ(map.spawn_layer, Key{upmostGroundLayer(map)}) << count;
-        EXPECT_EQ(map.overview_layer, Key{upmostGroundLayer(map)}) << count;
+        EXPECT_EQ(map.overview_layer, map.spawn_layer) << count;
         EXPECT_EQ(map.spawn_layer, Key{static_cast<std::uint32_t>(count - 1)}) << count;
     }
 }

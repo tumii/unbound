@@ -97,11 +97,18 @@ TEST(OverviewSurfaceHeight, SingleLayerIsSampleGround) {
     }
 }
 
-TEST(OverviewSurfaceHeight, WithoutTheFieldItIsTheTopSurface) {
+TEST(OverviewSurfaceHeight, WithoutTheFieldItIsTheSpawnLayer) {
     GameMap const map = slabMap();
     ASSERT_FALSE(map.overview_layer.has_value());
+    ASSERT_FALSE(map.spawn_layer.has_value());
+    GameMap explicit_floor = map;
+    explicit_floor.overview_layer = 0u;
+    GameMap spawn_top = map;
+    spawn_top.spawn_layer = 2u;
     for (P const p : {k_open, k_shaft, k_on_floor, k_above_slab}) {
-        EXPECT_QUANTITY_EQ(top(map, p.x, p.y), overview(map, p.x, p.y)) << p.x << "," << p.y;
+        EXPECT_QUANTITY_EQ(overview(explicit_floor, p.x, p.y), overview(map, p.x, p.y))
+            << p.x << "," << p.y;
+        EXPECT_QUANTITY_EQ(top(map, p.x, p.y), overview(spawn_top, p.x, p.y)) << p.x << "," << p.y;
     }
 }
 
@@ -186,7 +193,7 @@ TEST(OverviewSurfaceHeight, OnShippedMapsMatchesTheTopSurfaceOrTheCutFloorAtEver
         GameMap const map = loadMap("maps/" + name + ".map.ubd");
         ASSERT_TRUE(map.overview_layer.has_value()) << name;
         bool const upmost = *map.overview_layer == upmostGroundLayer(map);
-        if (!upmost && name != "ubd_stalactite" && name != "ubd_stalactite_s") {
+        if (!upmost && *map.overview_layer != 0) {
             ADD_FAILURE() << name << " has a lower overview layer; no relation pinned for it";
             continue;
         }

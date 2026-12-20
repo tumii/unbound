@@ -25,4 +25,14 @@ namespace unbound {
 [[nodiscard]] OverviewTerrain buildOverviewTerrain(GameMap const& map, std::uint32_t cols,
                                                    std::uint32_t rows);
 
+/// \brief buildOverviewTerrain for an explicit ground layer `g`: samples
+///   overviewSurfaceHeightOnLayer(map, g, ...) on the same cell centres and normalises against
+///   this grid's own min/max with the same rule.
+/// \detail buildOverviewTerrain(map, c, r) equals buildOverviewTerrainOnLayer(map,
+///   defaultOverviewLayer(map), c, r) byte for byte. Cost cols * rows column queries: build once
+///   per map.
+/// \pre as buildOverviewTerrain, and g is even and g < map.layers.size().
+[[nodiscard]] OverviewTerrain buildOverviewTerrainOnLayer(GameMap const& map, std::uint32_t g,
+                                                          std::uint32_t cols, std::uint32_t rows);
+
 }  // namespace unbound

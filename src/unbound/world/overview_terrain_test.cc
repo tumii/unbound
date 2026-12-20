@@ -146,7 +146,8 @@ std::vector<double> topSurfaceAtCellCentres(GameMap const& map, std::uint32_t co
 }
 
 // The documented byte mapping: floor(clamp((h - min) / range, 0, 1) * 255), range floored at 1 mm.
-void expectNormalisedTopSurface(GameMap const& map, std::uint32_t cols, std::uint32_t rows) {
+void expectNormalisedTopSurface(GameMap map, std::uint32_t cols, std::uint32_t rows) {
+    map.overview_layer = upmostGroundLayer(map);
     std::vector<double> const h = topSurfaceAtCellCentres(map, cols, rows);
     double const lo = *std::min_element(h.begin(), h.end());
     double const hi = *std::max_element(h.begin(), h.end());
@@ -186,7 +187,9 @@ TEST(BuildOverviewTerrainTest, ShadesTheNormalisedTopSurfaceOnShippedMaps) {
 }
 
 TEST(BuildOverviewTerrainTest, FlatTopSurfaceOverStackedLayersIsAllZero) {
-    OverviewTerrain const terrain = buildOverviewTerrain(twoStackedGaps(), 8, 5);
+    GameMap map = twoStackedGaps();
+    map.overview_layer = upmostGroundLayer(map);
+    OverviewTerrain const terrain = buildOverviewTerrain(map, 8, 5);
     for (std::uint8_t s : terrain.shade) {
         EXPECT_EQ(s, 0);
     }
@@ -194,7 +197,9 @@ TEST(BuildOverviewTerrainTest, FlatTopSurfaceOverStackedLayersIsAllZero) {
 
 TEST(BuildOverviewTerrainTest, FlatLayerZeroUnderAnUnevenTopIsNotConstant) {
     // Layer 0 is flat; the slab top and the shaft floor differ.
-    OverviewTerrain const terrain = buildOverviewTerrain(flatSlabWithShaft(), 16, 16);
+    GameMap map = flatSlabWithShaft();
+    map.overview_layer = upmostGroundLayer(map);
+    OverviewTerrain const terrain = buildOverviewTerrain(map, 16, 16);
     EXPECT_FALSE(isConstant(terrain));
     // The shaft (centre) reads darker than the slab (corner).
     EXPECT_LT(terrain.at(8, 8), terrain.at(0, 0));
@@ -223,7 +228,8 @@ TEST(BuildOverviewTerrainTest, SingleLayerShippedMapsShadeLayerZeroUnchanged) {
 }
 
 TEST(BuildOverviewTerrainTest, SkateparkIsNotConstant) {
-    GameMap const map = loadMap("maps/ubd_skatepark.map.ubd");
+    GameMap map = loadMap("maps/ubd_skatepark.map.ubd");
+    map.overview_layer = upmostGroundLayer(map);
     EXPECT_FALSE(
         isConstant(buildOverviewTerrain(map, k_overview_terrain_cells, k_overview_terrain_cells)));
 }
