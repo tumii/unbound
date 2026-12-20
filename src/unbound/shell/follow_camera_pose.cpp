@@ -9,13 +9,44 @@
 #include <optional>
 
 #include "src/unbound/render/camera3d.hpp"
+#include "src/unbound/render/camera_arm.hpp"
 #include "src/unbound/render/view_cameras.hpp"
+#include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/world/layer_pair.hpp"
 #include "unbound/common/interp.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
 
 namespace unbound::app {
+
+CameraPose deathCamClearStart(GameMap const& map, CameraPose const& start, CameraPose const& top) {
+    Vec3d const a = start.position_mm;
+    Vec3d const delta = top.position_mm - a;
+    double const length_mm =
+        std::sqrt((delta.x * delta.x) + (delta.y * delta.y) + (delta.z * delta.z));
+    if (!(length_mm > 0.0)) return start;
+    double const clearance = render::k_camera_arm_clearance_mm;
+    double const step = render::k_camera_arm_step_mm;
+    render3d::Vec3 const lo{std::min(a.x, top.position_mm.x), std::min(a.y, top.position_mm.y),
+                            std::min(a.z, top.position_mm.z)};
+    render3d::Vec3 const hi{std::max(a.x, top.position_mm.x), std::max(a.y, top.position_mm.y),
+                            std::max(a.z, top.position_mm.z)};
+    std::vector<render3d::CameraObstacle> const obstacles =
+        render3d::cameraObstacles(map, lo, hi, clearance);
+    auto const at = [&](double t) { return a + (delta * (t / length_mm)); };
+    std::optional<double> last_blocked;
+    auto const count = static_cast<std::int64_t>(std::ceil(length_mm / step));
+    for (std::int64_t k = 0; k <= count; ++k) {
+        double const t = std::min(static_cast<double>(k) * step, length_mm);
+        Vec3d const p = at(t);
+        if (!render3d::cameraPointClear(map, obstacles, render3d::Vec3{p.x, p.y, p.z}, clearance)) {
+            last_blocked = t;
+        }
+    }
+    if (!last_blocked.has_value()) return start;
+    return CameraPose{at(std::min(*last_blocked + step, length_mm)), start.yaw_rad,
+                      start.pitch_rad};
+}
 
 CameraPose followCameraPose(PlayerState const& agent, ui::FollowView view,
                             ui::FollowLook const& look, ThirdPersonRig const& rig,

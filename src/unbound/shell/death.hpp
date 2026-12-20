@@ -27,6 +27,9 @@ struct DeathCam {
     CameraPose start{};
     bool from_top = false;  ///< the start is the frame's top view (a return from the spawn screen)
     std::int64_t started_ns = 0;
+    /// The shell has moved `start` past the solid geometry on its rise line
+    /// (app::deathCamClearStart); the death module starts every death cam with it false.
+    bool start_cleared = false;
 };
 
 /// \brief The death state carried from frame to frame.

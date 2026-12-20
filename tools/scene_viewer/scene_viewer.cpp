@@ -711,13 +711,15 @@ int main(int argc, char** argv) {
             unbound::Vec3d const ego_feet{static_cast<double>(unbound::toMillimeters(feet.x)),
                                           static_cast<double>(unbound::toMillimeters(feet.y)),
                                           static_cast<double>(unbound::toMillimeters(feet.z))};
-            unbound::CameraPose const start = unbound::ui::deathZoomStartPose(
+            unbound::CameraPose const death_start = unbound::ui::deathZoomStartPose(
                 script.death_point.value_or(ego_feet), script.death_yaw.value_or(look_yaw));
             double const aspect =
                 static_cast<double>(script.width) / static_cast<double>(script.height);
             unbound::CameraPose const top = unbound::ui::topViewPose(
                 map.width_m * 1000.0, map.depth_m * 1000.0, unbound::app::maxTerrainHeightMm(map),
                 unbound::render::verticalFovRad(script.fov_deg, aspect), aspect);
+            unbound::CameraPose const start =
+                unbound::app::deathCamClearStart(map, death_start, top);
             unbound::ui::FollowView const follow_view =
                 script.camera == unbound::tools::SceneCamera::k_first
                     ? unbound::ui::FollowView::k_first

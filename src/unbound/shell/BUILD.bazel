@@ -1281,7 +1281,9 @@ cc_library(
     deps = [
         "//src/unbound/render:api",
         "//src/unbound/render:camera3d",
+        "//src/unbound/render:camera_arm",
         "//src/unbound/render:view_cameras",
+        "//src/unbound/render:view_tuning",
         "//src/unbound/ui:spectator_camera",
         "//src/unbound/world:map_data",
         "//src/unbound/world:layer_pair",

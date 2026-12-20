@@ -800,7 +800,7 @@ TEST_F(DeathCamTimelineTest, SmokeTheDeathCamRisesDescendsAndHandsOverToTheOwnVi
     std::vector<Sample> const s = run(false);
     ASSERT_FALSE(s.empty());
     // with a 5 s hold the descent starts at the top
-    std::int64_t const rise_ns = 2'000'000'000;
+    std::int64_t const rise_ns = ui::k_death_cam_rise_ns;
     std::optional<CameraPose> top;
     std::optional<CameraPose> last_shown;
     for (Sample const& x : s) {
@@ -865,7 +865,8 @@ TEST_F(DeathCamTimelineTest, TheOwnViewPhaseShowsThePlayerHudAndPosedFollowsTheP
     bool saw_own = false;
     for (Sample const& x : s) {
         SCOPED_TRACE(x.since_death_ns);
-        if (x.since_death_ns < margin_ns) continue;  // the death frame itself
+        // the death frame itself
+        if (x.since_death_ns < margin_ns) continue;
         if (x.remaining_ns > ego_ns + margin_ns) {
             saw_posed = true;
             EXPECT_TRUE(x.override_pose.has_value());

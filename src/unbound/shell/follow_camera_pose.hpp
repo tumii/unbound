@@ -30,6 +30,21 @@ namespace unbound::app {
                                           double distance_scale, GameMap const& map,
                                           double agent_frac);
 
+/// \brief The death cam's start moved past the solid geometry on its rise line, so the rise
+///   from it toward `top` never shows the inside of a wall, roof or the terrain.
+/// \detail The rise runs along the straight segment from `start.position_mm` to
+///   `top.position_mm`. Points on it are tested with render3d::cameraPointClear (the map volume
+///   and every structure, with render::k_camera_arm_clearance_mm) at `start` (distance 0), every
+///   render::k_camera_arm_step_mm along it, and `top`. With no blocked point, `start` is returned
+///   unchanged. Otherwise, with `t` the distance of the last blocked point, the result is the
+///   point at min(t + step, length) along the segment, with `start`'s yaw and pitch: the death
+///   cam starts past the last blocked sample, so it cuts to outside instead of climbing through
+///   the roof. The test resolution is the step: a feature thinner than it can be missed. Pure.
+/// \pre `buildRegionIndex` has run on `map`; `map.structure_grid` as render3d::cameraObstacles
+///   needs.
+[[nodiscard]] CameraPose deathCamClearStart(GameMap const& map, CameraPose const& start,
+                                            CameraPose const& top);
+
 /// \brief The highest terrain height of any layer of `map` in mm; 0 for a map without counted
 ///   heights, and never below 0. NaN holes and the samples of a bounded pair that are not in use
 ///   (`pairSampleInUse`) are not counted. Pure.
