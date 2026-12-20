@@ -131,7 +131,6 @@ class Layout:
     hole_colors: tuple = ((1.0, 0.90, 0.10), (0.10, 0.55, 1.0), (0.20, 1.0, 0.35), (1.0, 0.15, 0.15))
     hole_fill_color: tuple = (0.08, 0.08, 0.09, 1.0)
     hole_grid_alpha: float = 0.35
-    bulge_outer_m: float = 90.0
     top_m: float = 50.0
     top_rim_rise_m: float = 30.0
     top_rim_inner_m: float = 170.0
@@ -147,7 +146,7 @@ class Layout:
     pock_clearance_m: float = 4.0
     pock_max_tries: int = 100000
     spawn_r_in_m: float = 108.0
-    spawn_r_out_m: float = 132.0
+    spawn_r_out_m: float = 129.0
     spawn_wall_margin_deg: float = 10.0
     wall_inner_m: float = 48.0
     wall_outer_m: float = 184.0
@@ -215,6 +214,9 @@ class Layout:
     sun_ambient: float = 0.65
     z_zero_mm: int = -10000
     z_step_mm: int = 2
+    wedge_flank_deg: float = 30.0
+    wedge_run_m: float = 6.0
+    wedge_tuck_m: float = 2.0
 
     @property
     def samples(self):
@@ -259,8 +261,8 @@ def sample_xy(lay, ix, iy):
     return (ix - c) * cell_m, (iy - c) * cell_m
 
 
-def floor_height(lay, x, y):
-    """Cave floor: the bowl inside the crater, the plaza out to the step, the outer floor beyond."""
+def plain_floor_height(lay, x, y):
+    """Cave floor without the hole wedges: the bowl inside the crater, the plaza out to the step, the outer floor beyond."""
     r = math.hypot(x, y)
     if r < lay.crater_radius_m:
         q = 1.0 - (r / lay.crater_radius_m) ** 2
@@ -274,9 +276,38 @@ def ceiling_height(lay, x, y):
     """Domed ceiling that curves down onto the floor across the closing rim, never below the floor."""
     r = math.hypot(x, y)
     dome = lay.ceil_base_m + lay.ceil_dome_m * (1.0 - (r / lay.ceil_dome_radius_m) ** 2)
-    f = floor_height(lay, x, y)
+    f = plain_floor_height(lay, x, y)
     t = smoothstep((r - lay.open_radius_m) / (lay.rim_outer_m - lay.open_radius_m))
     return max(f, dome + (f - dome) * t)
+
+
+def bisector_offset_deg(x, y):
+    """Bearing of (x, y) off the nearest hole bisector (45 + 90 k degrees), 0 to 45 degrees."""
+    return abs(math.degrees(math.atan2(y, x)) % 90.0 - 45.0)
+
+
+def wedge_line_m(lay, delta_deg):
+    """Radius of the wedges' top line `delta_deg` off the nearest hole bisector: `wedge_tuck_m` inside
+    the hole's outermost point on the bisector, so the top meets the roof inside the open hole,
+    curving out to `rim_outer_m` (where the ceiling meets the floor) at `wedge_flank_deg` and staying
+    there beyond."""
+    r0 = lay.hole_distance_m + lay.hole_radius_m - lay.wedge_tuck_m
+    return r0 + (lay.rim_outer_m - r0) * smoothstep(delta_deg / lay.wedge_flank_deg)
+
+
+def floor_height(lay, x, y):
+    """Cave floor: the plain floor, rising behind each coloured hole as a wedge up to the ceiling.
+    Inward of the wedge line by d < `wedge_run_m` the floor is the plain floor plus (ceiling - plain)
+    (1 - d / run)^2, so the face leans steeply at the top and flattens into the floor; outward of
+    the line the floor meets the ceiling."""
+    f = plain_floor_height(lay, x, y)
+    d = wedge_line_m(lay, bisector_offset_deg(x, y)) - math.hypot(x, y)
+    if d >= lay.wedge_run_m:
+        return f
+    c = ceiling_height(lay, x, y)
+    if d <= 0.0:
+        return c
+    return f + (c - f) * (1.0 - d / lay.wedge_run_m) ** 2
 
 
 def hole_centre(lay, deg):
@@ -364,21 +395,8 @@ def circle(cx, cy, r, sign, base, style=None):
     return d
 
 
-def cliff(lay, deg):
-    """Solid cave-gap polygon outward of the hole at deg: its outer quarter, then the far arc."""
-    cx, cy = hole_centre(lay, deg)
-    pts = []
-    for k in range(-45, 46):
-        a = math.radians(deg + k)
-        pts.append([mm(cx + lay.hole_radius_m * math.cos(a)), mm(cy + lay.hole_radius_m * math.sin(a))])
-    for k in range(45, -46, -1):
-        a = math.radians(deg + k)
-        pts.append([mm(cx + lay.bulge_outer_m * math.cos(a)), mm(cy + lay.bulge_outer_m * math.sin(a))])
-    return {"shape": "polygon", "sign": "solid", "extent": "layer_gap", "base_layer": 2, "points_mm": pts}
-
-
 def regions(lay):
-    """Trough cut and refill, crater, the four coloured holes, then the four cliffs."""
+    """Trough cut and refill, crater, then the four coloured holes."""
     out = [circle(0.0, 0.0, lay.outer_lip_m, "void", 1),
            circle(0.0, 0.0, lay.inner_lip_m, "solid", 1),
            circle(0.0, 0.0, lay.middle_hole_radius_m, "void", 3)]
@@ -388,8 +406,6 @@ def regions(lay):
             "fill_color": list(lay.hole_fill_color),
             "grid_color": [rgb[0], rgb[1], rgb[2], lay.hole_grid_alpha],
             "outline_color": [rgb[0], rgb[1], rgb[2], 1.0]}))
-    for deg in lay.hole_angles_deg:
-        out.append(cliff(lay, deg))
     return out
 
 
