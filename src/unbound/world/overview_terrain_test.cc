@@ -8,10 +8,12 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/overview_surface.hpp"
 #include "src/unbound/world/overview_terrain_build.hpp"
 #include "src/unbound/world/top_surface.hpp"
 #include "unbound/common/units.hpp"
@@ -146,7 +148,8 @@ std::vector<double> topSurfaceAtCellCentres(GameMap const& map, std::uint32_t co
 }
 
 // The documented byte mapping: floor(clamp((h - min) / range, 0, 1) * 255), range floored at 1 mm.
-void expectNormalisedTopSurface(GameMap const& map, std::uint32_t cols, std::uint32_t rows) {
+void expectNormalisedTopSurface(GameMap map, std::uint32_t cols, std::uint32_t rows) {
+    map.overview_layer = upmostGroundLayer(map);
     std::vector<double> const h = topSurfaceAtCellCentres(map, cols, rows);
     double const lo = *std::min_element(h.begin(), h.end());
     double const hi = *std::max_element(h.begin(), h.end());
@@ -185,8 +188,33 @@ TEST(BuildOverviewTerrainTest, ShadesTheNormalisedTopSurfaceOnShippedMaps) {
     }
 }
 
+TEST(BuildOverviewTerrainOnLayerTest, TheDefaultLayerIsBuildOverviewTerrainByteForByte) {
+    using Key = std::optional<std::uint32_t>;
+    for (Key const key : {Key{}, Key{0u}, Key{2u}}) {
+        GameMap map = flatSlabWithShaft();
+        map.overview_layer = key;
+        OverviewTerrain const a = buildOverviewTerrain(map, 16, 9);
+        OverviewTerrain const b =
+            buildOverviewTerrainOnLayer(map, defaultOverviewLayer(map), 16, 9);
+        EXPECT_EQ(a.cols, b.cols);
+        EXPECT_EQ(a.rows, b.rows);
+        EXPECT_EQ(a.map_width_mm, b.map_width_mm);
+        EXPECT_EQ(a.map_depth_mm, b.map_depth_mm);
+        EXPECT_EQ(a.shade, b.shade);
+    }
+}
+
+TEST(BuildOverviewTerrainOnLayerTest, LayerZeroUnderASlabIsFlatAndTheTopIsNot) {
+    // flatSlabWithShaft: a flat floor; the top reads the slab with the shaft through it.
+    GameMap const map = flatSlabWithShaft();
+    EXPECT_TRUE(isConstant(buildOverviewTerrainOnLayer(map, 0, 16, 16)));
+    EXPECT_FALSE(isConstant(buildOverviewTerrainOnLayer(map, 2, 16, 16)));
+}
+
 TEST(BuildOverviewTerrainTest, FlatTopSurfaceOverStackedLayersIsAllZero) {
-    OverviewTerrain const terrain = buildOverviewTerrain(twoStackedGaps(), 8, 5);
+    GameMap map = twoStackedGaps();
+    map.overview_layer = upmostGroundLayer(map);
+    OverviewTerrain const terrain = buildOverviewTerrain(map, 8, 5);
     for (std::uint8_t s : terrain.shade) {
         EXPECT_EQ(s, 0);
     }
@@ -194,7 +222,9 @@ TEST(BuildOverviewTerrainTest, FlatTopSurfaceOverStackedLayersIsAllZero) {
 
 TEST(BuildOverviewTerrainTest, FlatLayerZeroUnderAnUnevenTopIsNotConstant) {
     // Layer 0 is flat; the slab top and the shaft floor differ.
-    OverviewTerrain const terrain = buildOverviewTerrain(flatSlabWithShaft(), 16, 16);
+    GameMap map = flatSlabWithShaft();
+    map.overview_layer = upmostGroundLayer(map);
+    OverviewTerrain const terrain = buildOverviewTerrain(map, 16, 16);
     EXPECT_FALSE(isConstant(terrain));
     // The shaft (centre) reads darker than the slab (corner).
     EXPECT_LT(terrain.at(8, 8), terrain.at(0, 0));

@@ -33,6 +33,7 @@
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/deployable.hpp"
+#include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/arm_pouch.hpp"
 #include "unbound/kinematics/suit.hpp"
@@ -576,6 +577,57 @@ TEST(BuildHudStateTest,
     EXPECT_EQ(state.fov_deg, 90.0);
     EXPECT_TRUE(state.announcements.empty());
     EXPECT_TRUE(state.event_log.empty());
+}
+
+// -- buildHudState: local_team follows the followed agent -------------------------------------
+
+PlayerState onTeam(std::uint64_t agent_id, std::uint8_t team_id) {
+    PlayerState s = makeSnapshot(agent_id, 0);
+    s.spawn.team_id = team_id;
+    return s;
+}
+
+TEST(BuildHudStateTest, LocalTeamIsTheFollowedAgentsTeamWhateverTheViewersOwnTeam) {
+    for (std::uint8_t const followed_team : {std::uint8_t{1}, std::uint8_t{2}}) {
+        for (std::uint8_t const viewer_team : {std::uint8_t{0}, std::uint8_t{1}}) {
+            for (bool const spectating : {true, false}) {
+                SCOPED_TRACE(::testing::Message()
+                             << "followed=" << int{followed_team} << " viewer=" << int{viewer_team}
+                             << " spectating=" << spectating);
+                PlayerState const other = onTeam(42, followed_team);
+                HudStateInput input;
+                input.snapshot = onTeam(7, viewer_team);
+                input.local_team = viewer_team;
+                input.spectating = spectating;
+                input.followed = &other;
+                EXPECT_EQ(buildHudState(input).local_team, followed_team);
+            }
+        }
+    }
+}
+
+TEST(BuildHudStateTest, FollowingAMercAgentGivesMercLocalTeamEvenForATeamOneViewer) {
+    PlayerState const merc = onTeam(42, 0);
+    HudStateInput input;
+    input.local_team = 1;
+    input.spectating = true;
+    input.followed = &merc;
+    EXPECT_EQ(buildHudState(input).local_team, 0);
+}
+
+TEST(BuildHudStateTest, WithoutAFollowedAgentLocalTeamIsTheViewersOwnSpectatingOrNot) {
+    for (std::uint8_t const viewer_team : {std::uint8_t{0}, std::uint8_t{1}, k_spectator_team}) {
+        for (bool const spectating : {true, false}) {
+            SCOPED_TRACE(::testing::Message()
+                         << "viewer=" << int{viewer_team} << " spectating=" << spectating);
+            HudStateInput input;
+            input.snapshot = onTeam(7, 2);  // the ego body's own team_id is not read
+            input.local_team = viewer_team;
+            input.spectating = spectating;
+            input.followed = nullptr;
+            EXPECT_EQ(buildHudState(input).local_team, viewer_team);
+        }
+    }
 }
 
 // -- hudStateInputFrom -------------------------------------------------------

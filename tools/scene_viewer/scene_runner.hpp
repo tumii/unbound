@@ -114,7 +114,9 @@ struct SceneSetup {
 ///   llround(full × armor_pct / 100)`, with `energy_pct` `live.vitals.energy = llround(full ×
 ///   energy_pct / 100)`, and with `shield_pct` `live.vitals.shield = llround(full × shield_pct /
 ///   100)` and `live.vitals.last_damage = world.tick`, `full` being its spawned value; without
-///   them the three stay full and `last_damage` stays nullopt. Finally, one
+///   them the three stay full and `last_damage` stays nullopt. Every agent is made with
+///   `makeSpawnState`'s spawn hold `spawnHoldFromDelay(hold_ms / 1000)` from its `hold_ms`
+///   (`hold=`), or no hold (0) without it; the ego (`agents[0]`) never has one. Finally, one
 ///   carried flag per agent whose `flag_team != 0`: `arm_item` becomes `k_flag` (a release restores
 ///   `armItemForWeapon(arm_weapon)`), `arm.items_ready = 1`, and a `FlagState{k_carried, holder =
 ///   agent_id, position = stand = the agent's own spawn position}` is appended to `world.flags`.

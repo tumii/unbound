@@ -613,6 +613,25 @@ cc_library(
     hdrs = ["voice_line.hpp"],
 )
 
+# The word clips a capper grab call appends after its line's clip, and the composition rule.
+cc_library(
+    name = "voice_words",
+    srcs = ["voice_words.cpp"],
+    hdrs = ["voice_words.hpp"],
+    deps = [":voice_line"],
+)
+
+cc_test(
+    name = "voice_words_test",
+    srcs = ["voice_words_test.cc"],
+    deps = [
+        ":voice_line",
+        ":voice_words",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "voice_rules",
     srcs = ["voice_rules.cpp"],

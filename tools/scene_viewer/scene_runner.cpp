@@ -232,8 +232,8 @@ SceneSetup buildSceneSetup(SceneScript const& script, GameMap const& base_map,
     for (std::size_t i = 0; i < script.agents.size(); ++i) {
         SceneAgentSpec const& spec = script.agents[i];
         Loadout const loadout = resolveAgentLoadout(spec, config);
-        PlayerState state =
-            makeSpawnState(setup.map, spec.x_mm, spec.y_mm, loadout, spawnHoldFromDelay(0.0));
+        PlayerState state = makeSpawnState(setup.map, spec.x_mm, spec.y_mm, loadout,
+                                           spawnHoldFromDelay(spec.hold_ms.value_or(0) / 1000.0));
         if (spec.armor_pct.has_value()) {
             state.live.vitals.armor = static_cast<decltype(state.live.vitals.armor)>(std::llround(
                 static_cast<double>(state.live.vitals.armor) * *spec.armor_pct / 100.0));

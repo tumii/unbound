@@ -61,6 +61,7 @@ ManifestSpec specWithLayers(std::size_t count, double cell_mm, int refine) {
         spec.layers.push_back(src);
     }
     spec.spawn_layer = 0;
+    spec.overview_layer = static_cast<std::uint32_t>(count - 1);
     return spec;
 }
 

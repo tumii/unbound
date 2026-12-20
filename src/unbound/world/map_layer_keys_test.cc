@@ -19,6 +19,7 @@
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/map_compile_lib.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/overview_surface.hpp"
 #include "src/unbound/world/region.hpp"
 
 namespace unbound {
@@ -271,13 +272,75 @@ std::string bakeError(ManifestSpec const& spec) {
     return "";
 }
 
-TEST(MapLayerKeysBake, MissingKeysDefaultToTheUpmostGroundLayer) {
+TEST(MapLayerKeysBake, MissingSpawnIsTheUpmostGroundLayerAndMissingOverviewTheSpawnLayer) {
     for (std::size_t const count : {std::size_t{1}, std::size_t{3}}) {
         GameMap const map = bakeMap(specWithLayers(count), imagesFor(count));
         EXPECT_EQ(map.spawn_layer, Key{upmostGroundLayer(map)}) << count;
-        EXPECT_EQ(map.overview_layer, Key{upmostGroundLayer(map)}) << count;
+        EXPECT_EQ(map.overview_layer, map.spawn_layer) << count;
         EXPECT_EQ(map.spawn_layer, Key{static_cast<std::uint32_t>(count - 1)}) << count;
     }
+}
+
+TEST(MapLayerKeysBake, MissingOverviewLayerIsTheNamedSpawnLayer) {
+    // Five flat layers 1000 mm apart, so every layer is a ground or a ceiling of its own.
+    std::vector<LayerImage> images;
+    for (std::uint16_t i = 0; i < 5; ++i) images.push_back(uniformImage(1000 * i));
+    for (std::uint32_t const spawn : {0u, 2u}) {
+        ManifestSpec spec = specWithLayers(5);
+        spec.spawn_layer = spawn;
+        GameMap const map = bakeMap(spec, images);
+        EXPECT_EQ(map.spawn_layer, Key{spawn});
+        EXPECT_EQ(map.overview_layer, Key{spawn});
+    }
+}
+
+// Five flat layers with the floor's ceiling on the floor (layer 0 closed), then 1000 mm steps.
+std::vector<LayerImage> closedFloorImages() {
+    std::vector<LayerImage> images;
+    for (std::uint16_t const h : {0, 0, 1000, 2000, 3000}) images.push_back(uniformImage(h));
+    return images;
+}
+
+TEST(MapLayerKeysBake, AClosedSpawnLayerFallbackFoldsUpToTheNextOpenLayer) {
+    ManifestSpec spec = specWithLayers(5);
+    spec.spawn_layer = 0u;
+    GameMap const map = bakeMap(spec, closedFloorImages());
+    EXPECT_EQ(map.spawn_layer, Key{0u});
+    ASSERT_TRUE(isClosedGroundLayer(map, 0));
+    EXPECT_EQ(map.overview_layer, Key{foldedGroundLayer(map, 0)});
+    EXPECT_EQ(map.overview_layer, Key{2u});
+}
+
+TEST(MapLayerKeysBake, ANamedClosedOverviewLayerIsKeptAsNamed) {
+    ManifestSpec spec = specWithLayers(5);
+    spec.spawn_layer = 0u;
+    spec.overview_layer = 0u;
+    EXPECT_EQ(bakeMap(spec, closedFloorImages()).overview_layer, Key{0u});
+}
+
+TEST(MapLayerKeysBake, AFoldedSpawnFallbackUnderABoundedPairFailsAskingForAnOverviewLayer) {
+    // Layer 0 closed folds to 2; layer 3 is a bounded pair's ceiling over it.
+    ManifestSpec spec = specWithLayers(5);
+    spec.spawn_layer = 0u;
+    spec.layers[3].bounded = true;
+    Region r;
+    r.shape = RegionShape::k_circle;
+    r.sign = RegionSign::k_solid;
+    r.extent = RegionExtent::k_layer_gap;
+    r.base_layer = 3;
+    r.radius_mm = 4000.0;
+    spec.regions.push_back(r);
+    spec.region_placements.push_back(RegionPlacement{});
+    std::string error;
+    try {
+        (void)bakeMap(spec, closedFloorImages());
+    } catch (std::runtime_error const& e) {
+        error = e.what();
+    }
+    EXPECT_NE(error.find("bake: overview_layer 2 (the spawn layer) lies under a bounded pair; name "
+                         "an overview_layer"),
+              std::string::npos)
+        << error;
 }
 
 TEST(MapLayerKeysBake, ExplicitGroundLayersAreKept) {
@@ -330,6 +393,16 @@ TEST(MapLayerKeysBake, AnOverviewLayerUnderABoundedPairFails) {
     EXPECT_NE(bakeError(spec).find("bake: overview_layer 0 lies under a bounded pair"),
               std::string::npos)
         << bakeError(spec);
+}
+
+TEST(MapLayerKeysBake, ASpawnLayerFallbackUnderABoundedPairFailsAskingForAnOverviewLayer) {
+    ManifestSpec spec = boundedSpec();
+    spec.spawn_layer = 0u;
+    std::string const error = bakeError(spec);
+    EXPECT_NE(error.find("bake: overview_layer 0 (the spawn layer) lies under a bounded pair; name "
+                         "an overview_layer"),
+              std::string::npos)
+        << error;
 }
 
 TEST(MapLayerKeysBake, SpawnOnTheFloorAndOverviewOnTopOfABoundedPairBake) {

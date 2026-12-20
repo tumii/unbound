@@ -27,7 +27,7 @@
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/ui/bodiless_kind.hpp"
 #include "src/unbound/world/map_data.hpp"
-#include "src/unbound/world/overview_terrain.hpp"
+#include "src/unbound/world/overview_level.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/state/agent.hpp"
@@ -103,7 +103,7 @@ class ReplayTrackPreviewSmokeTest : public ::testing::Test {
         in.bindings = &m_bindings;
         in.input_bindings = &m_input_bindings;
         in.session = &m_session;
-        in.map = ShellMap{&m_map, &m_terrain, &m_structures, &m_flag_stands, 0.0};
+        in.map = ShellMap{&m_map, &m_overview_levels, &m_structures, &m_flag_stands, 0.0};
         in.backend_3d = true;
         in.supports_mouselook = true;
         in.sub_tick_override = 1.0;
@@ -133,7 +133,7 @@ class ReplayTrackPreviewSmokeTest : public ::testing::Test {
     ShellSession m_session;
     ShellSession m_tracked;
     GameMap m_map = flatFloor();
-    OverviewTerrain m_terrain;
+    OverviewLevels m_overview_levels{.terrains = {OverviewTerrain{}}};
     OverviewStructures m_structures;
     std::vector<MapObjective> m_flag_stands;
     ShellState m_state;

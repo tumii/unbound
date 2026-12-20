@@ -30,6 +30,16 @@ Nothing in the game's rules or numbers changes for the video; the series adds to
 - **Kills land by staging** (developer, 2026-12-19): victims start at 5–10 % armor, shield 0, and are shot with the chaingun from about 10 m.
 - **Card texts:** the planner drafts a first version (below, "Storyboard, first version"); a second round of plans improves the details after the developer sees the first render, as usual.
 
+## Decisions of the second round (developer, 2026-12-20, `docs/backlog/advent-19-improve.md`)
+
+- **Slides are points:** "non-ctf modes", "ctf (shared)", "ctf (capper)", "ctf (offense)", "ctf (defense)", "ctf (on stand)". The draft's "main text" is the body, which is narrated; its "sub text" is the note, which is not. Each main text is its own segment. "Touch at …", "grab n s before the call" and other texts the draft does not list are dropped.
+- **Grab voice:** composed word clips (piece 8), not whole phrases. A pack without the words plays "Grabbing!" alone.
+- **ftdm sub text:** "flag holder's kills count x2". The code doubles the lives a holder's kill takes (`flagKillMultiplier`), not the holder's SCORE column.
+- **Timing beat:** Vex spawns, calls VR8 ("Grabbing in 40s") during the spawn hold, then a "a few moments later..." card in the unbound lettering, then the inbound grabs. So no realistic route is needed.
+- **Offense:** no Wisp clock. Vex's own grab clock is in Maul's timer box. Maul kills Bastion with a Disc Launcher M.
+- **Defense:** Warden kills the Clear (Maul) with an Impaler M, then switches to the pistol to kill the grabber.
+- **Design note:** read only its bold (level-0) lines. "tuned from your feedback" becomes "will be tuned from your feedback".
+
 ## Facts the video rests on (read from code, 2026-12-19)
 
 - **Mode scores** (`world/score_rules.hpp` `scoreWeightsFor`, `server/game_server.hpp` `scoreboardScore`):
@@ -65,8 +75,15 @@ Dependent counts (`bazel query 'rdeps(//..., T)' | wc -l`, 2026-12-19): `//src/u
 | 5b | `PLAN-scene-replay-place.md`: `--place <i>=<x>,<y>,<z>,<yaw>,<pitch>,<kmh>@<ms>` re-places a living agent mid-run (keeps its life and grab-call zero) | low | merged | 5 merged (same scene_replay files) |
 | 6a | `PLAN-advent-19-capper.md`: `katabatic_ta` 7v7 cast with roles; capper pov grabs walking at 30 km/h, flying 150 and 250 km/h (+300/+600/+900); VR4 at 0 then `--place` grabs at 19/17/15 s (+2700/+1800/+1350); `scene19_expect_step` writes `<scene>.step` for piece 7's callouts; HUD set `cap` (ego + offense timer box). Scripts only | low | merged | 5, 5b merged (done) |
 | 6b | `PLAN-advent-19-roles.md`: `roles.sh` with r_offense (+80, Wisp's VREQ8 row), r_defense (+10 spot, +32, +50, +272, +100 return), r_onflag (+220, +100); `scene19_expect_event_step` writes `<scene>.<tag>.step`. Scripts only, probes 6b-1/6b-2 | low | merged | 6a merged (done) |
-| 6c | `PLAN-hud-followed-team-colors.md`: `buildHudState` takes `local_team` from the followed agent, so the replay HUD frames wear the followed agent's team colours instead of MERC white (developer request 2026-12-20) | low | ready | none |
-| 7 | `PLAN-advent-19.md`: `19/lesson.json` (narrated, callouts from the step files), re-captures all first-person footage with team-coloured HUD, `r_offense`/`r_onflag` windows lengthened to 3100/4200, render | normal | ready | 6c merged |
+| 6c | `PLAN-hud-followed-team-colors.md`: `buildHudState` takes `local_team` from the followed agent, so the replay HUD frames wear the followed agent's team colours instead of MERC white (developer request 2026-12-20) | low | merged | none |
+| 7 | `PLAN-advent-19.md`: `19/lesson.json` (narrated, callouts from the step files), re-captures all first-person footage with team-coloured HUD, `r_offense`/`r_onflag` windows lengthened to 3100/4200, render | normal | merged | 6c merged |
+| 8 | `PLAN-voice-grab-call-words.md`: capper grab calls (VR<d>, VR<to><d>, VR<to><from><d>) speak their directions and time, composed in the mixer from 17 word clips per stand-in pack | normal | merged | none |
+| 9 | `PLAN-lesson-holds-and-cards.md`: overlays reaching a split's end stay through the hold (issue 26-12-20-03); `card` segment (lettering line on black, silent, faded); design cards read only their level-0 lines | normal | merged | none (Python only, disjoint from 8) |
+| 10 | `PLAN-advent-19-reshoot.md`: scene `hold=<ms>` agent key; spawn-hold VR8 call scene; VR8 grab set (39/37/35 s); offense with Vex's own VR1 clock and Maul's Disc Launcher M; defense with Impaler M then pistol; re-capture everything with the composed voice. Probe 10-1 (`probes/advent-19-10-1/`, BASE 50a713fc4): offense grab 5020 (+900), disc kill 5150 (+81); defense spot 190 (+10), Impaler kill 690 (+32), grab 1620 (+50), pistol kill 1820 (+272), return 3530 (+100) | normal | merged | steps 1–2 none; step 3 (captures) needs 8 merged |
+| 11 | `PLAN-advent-19-v2.md`: `19/lesson.json` second version from `docs/backlog/advent-19-improve.md` (widths: probe 11-1), render | low | merged | 9, 10 merged |
+| 12 | `PLAN-advent-19-fix.md`: role name read before the first narration of points 3–6 (`say`); Vex's VR8 timer row missing from the three timed-grab clips (diagnose, fix, re-capture), render | normal | merged | 11 merged (done) |
+
+Second round (developer draft `docs/backlog/advent-19-improve.md`, 2026-12-20): 8 and 9 run in parallel; 10 waits for 8; 11 waits for 9 and 10.
 
 1, 3 and 4 have disjoint files and can run in parallel. 2 waits for 1 (both edit `tools/scene_replay/scene_replay_{args,run}.*`).
 
@@ -97,6 +114,7 @@ Dependent counts (`bazel query 'rdeps(//..., T)' | wc -l`, 2026-12-19): `//src/u
 - The scoreboard draw is not gated by the capture's clean-picture rule (`render/renderer3d_impl.cpp:790`), so any capture HUD set shows it.
 - Capper footage (piece 6a): the VR4 call card's audio comes from its own call-only scene (`c_vr4_call`, voice at 500 ms), not from `c_vr4_x3`. Its still `c_vr4_call_1000` falls on the faint half of the timer blink; pick a bright frame if the card shows one. The carried flag clips the capper's first-person view just after each grab (issue 26-12-17-03): cut or crop right after the grab. The timer row keeps counting after a grab, so place the "+Z (X × Y)" overlay clear of it. The game's own "(228 km/h) Vex grabbed [CORE FLAG]" line is legible and usable on screen.
 - Role footage (piece 6b): the defense return is shown only in `r_onflag` (`r_defense` ends at 3150, before Warden walks through the dropped flag). In `r_defense` a tan tube crosses the frame from 333 to 2033 ms (issue 26-12-20-01), over the Clear kill and the grab. In `r_onflag` no tracer shows before the kill (issue 26-12-20-02), so let the kill feed carry that beat.
+- First render (piece 7), critic and reviewer notes for the second round: callouts, spotlights and boxes vanish in the narration holds (issue 26-12-20-03, `lesson.py`); "+50 grab window" shows for only about 440 ms; the VR4 black card is about 0.5 s of a quiet stand-in call (`standin_core/grab_time.wav`, about 9 dB under the narration, no "20") then 2.3 s of silence; the defense and on-flag callouts cover the beat they name (baseline y 460); the role callouts (+80, +32, +272, +220) give no breakdown, and the offense body sums to 70 against "+80" (the shared ctf kill 10 is missing); long freezes (offense 5.6 s, coda clips 3 s played then about 13.7 s held); 3.6 s of silence after the summary; the coda clips touch the bottom frame edge. Render: `generated/advent/final/19.mp4`, 85.07 s.
 
 ## Storyboard, first version (planner draft, 2026-12-19; piece 7 measures widths and may reword to fit)
 
@@ -119,3 +137,5 @@ Summary rows (6): "modes": "ftdm kills and damage, rabbit flag time"; "ctf": "ob
 ## Open decisions for the developer
 
 - The storyboard above is a first version; reword freely. Piece 7 writes what stands when it is planned.
+
+Fix round rendered: `generated/advent/final/19.mp4`, 65.4 s, 1920x1080 with audio; awaiting the developer's review.

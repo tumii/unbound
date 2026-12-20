@@ -11,7 +11,8 @@
 
 namespace unbound {
 
-OverviewTerrain buildOverviewTerrain(GameMap const& map, std::uint32_t cols, std::uint32_t rows) {
+OverviewTerrain buildOverviewTerrainOnLayer(GameMap const& map, std::uint32_t g, std::uint32_t cols,
+                                            std::uint32_t rows) {
     OverviewTerrain terrain;
     terrain.cols = cols;
     terrain.rows = rows;
@@ -30,8 +31,8 @@ OverviewTerrain buildOverviewTerrain(GameMap const& map, std::uint32_t cols, std
         double const world_y = -half_depth_mm + (row + 0.5) * cell_h;
         for (std::uint32_t col = 0; col < cols; ++col) {
             double const world_x = -half_width_mm + (col + 0.5) * cell_w;
-            double const h = toMillimetersF64(
-                overviewSurfaceHeight(map, milliMetersF64(world_x), milliMetersF64(world_y)));
+            double const h = toMillimetersF64(overviewSurfaceHeightOnLayer(
+                map, g, milliMetersF64(world_x), milliMetersF64(world_y)));
             heights[static_cast<std::size_t>(row) * cols + col] = h;
             min_height = std::min(min_height, h);
             max_height = std::max(max_height, h);
@@ -45,6 +46,10 @@ OverviewTerrain buildOverviewTerrain(GameMap const& map, std::uint32_t cols, std
         terrain.shade[i] = static_cast<std::uint8_t>(std::clamp(t, 0.0, 1.0) * 255.0);
     }
     return terrain;
+}
+
+OverviewTerrain buildOverviewTerrain(GameMap const& map, std::uint32_t cols, std::uint32_t rows) {
+    return buildOverviewTerrainOnLayer(map, defaultOverviewLayer(map), cols, rows);
 }
 
 }  // namespace unbound

@@ -1,7 +1,8 @@
 # Faction stand-in voice packs
 
-A voice pack is a directory of `<stem>.wav`, one clip per voice line, where the stem is the `VoiceLineId` enumerator name without `k_` (`k_dont_know` is `dont_know.wav`).
-The shipped stand-in packs are `standin_deep/`, `standin_core/`, `standin_merc/` and their female counterparts `standin_deep_female/`, `standin_core_female/`, `standin_merc_female/`, 48 clips each.
+A voice pack is a directory of `<stem>.wav`, one clip per voice line, where the stem is the `VoiceLineId` enumerator name without `k_` (`k_dont_know` is `dont_know.wav`), plus one clip per word, `word_<name>.wav` for each `VoiceWord` enumerator without `k_` (`k_in_40s` is `word_in_40s.wav`).
+A pack other than the stand-ins supplies its words all or none: with any word file missing or undecodable, its grab calls play their bare line.
+The shipped stand-in packs are `standin_deep/`, `standin_core/`, `standin_merc/` and their female counterparts `standin_deep_female/`, `standin_core_female/`, `standin_merc_female/`, 65 clips each (48 lines, 17 words).
 The sound keys `voice_pack_deep`, `voice_pack_core` and `voice_pack_merc` choose each faction's male pack, and `voice_pack_deep_female`, `voice_pack_core_female` and `voice_pack_merc_female` its female pack; the six stand-ins are their defaults and each fills the lines its chosen pack lacks. The speaker's gender selects the male or the female bank.
 
 ## Voices
@@ -26,6 +27,8 @@ python3 tools/voice/generate_standin.py --model kokoro-v1.0.onnx --voices voices
 python3 tools/voice/generate_standin.py --model kokoro-v1.0.onnx --voices voices-v1.0.bin --out sounds/voice/standin_<faction>_female --faction <faction> --gender female
 ```
 
+`--words-only` writes the word clips alone, leaving the line clips untouched.
+
 - Model files from the kokoro-onnx release `model-files-v1.0`:
   - `kokoro-v1.0.onnx`, sha256 `7d5df8ecf7d4b1878015a32686053fd0eebe2bc377234608764cc0ef3636a6c5`
   - `voices-v1.0.bin`, sha256 `bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d`
@@ -36,5 +39,6 @@ python3 tools/voice/generate_standin.py --model kokoro-v1.0.onnx --voices voices
 
 A line without arguments speaks its chat text, spelled for the speech model where that helps ("Woo-hoo!", "flag grab").
 A line with arguments (directions or seconds) has one clip that speaks its base phrase only.
+A capper grab line is that base phrase followed by word clips, as `voiceCallClips` gives them: "Grabbing!" then "back", "to", "front", "in twenty seconds" for a route; the words are the `WORDS` table.
 The female packs speak the same texts as the male ones.
 The exact texts are the `LINES` table in `tools/voice/generate_standin.py`.

@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <memory>
 #include <set>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -16,6 +17,8 @@
 #include "src/unbound/audio/spatial.hpp"
 #include "src/unbound/audio/synth.hpp"
 #include "src/unbound/audio/voice_budget.hpp"
+#include "unbound/game/voice_line.hpp"
+#include "unbound/game/voice_words.hpp"
 
 namespace unbound {
 
@@ -225,8 +228,25 @@ void SoundMixer::push(SoundEvent const& event) {
     std::shared_ptr<std::vector<float> const> pcm;
     if (event.kind == SoundKind::k_voice_line) {
         if (event.voice_bank >= k_voice_bank_count) return;
-        pcm = m_voice_clips[event.voice_bank][static_cast<std::size_t>(event.voice_line)];
+        auto const& bank = m_voice_clips[event.voice_bank];
+        pcm = bank[voiceLineClip(event.voice_line)];
         if (pcm == nullptr) return;
+        VoiceClipSequence const sequence =
+            voiceCallClips(VoiceCall{.line = event.voice_line,
+                                     .direction = event.voice_direction,
+                                     .direction2 = event.voice_direction2,
+                                     .time_step = event.voice_time_step});
+        auto const clips = std::span(sequence.clips).first(sequence.size);
+        bool const composed =
+            sequence.size > 1 &&
+            std::ranges::all_of(clips, [&bank](std::size_t clip) { return bank[clip] != nullptr; });
+        if (composed) {
+            std::vector<float> joined;
+            for (std::size_t const clip : clips) {
+                joined.insert(joined.end(), bank[clip]->begin(), bank[clip]->end());
+            }
+            pcm = std::make_shared<std::vector<float> const>(std::move(joined));
+        }
     }
     bool const positional = isPositional(event, m_listener.agent_id);
     double const audible_gain =
