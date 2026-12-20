@@ -673,7 +673,7 @@ py_test(
     name = "cave_gen_check_test",
     srcs = ["ubd_cave_source/gen_cave.py"],
     args = ["--check"],
-    data = glob(["ubd_cave_source/ubd_cave*"]),
+    data = glob(["ubd_cave_source/ubd_cave*", "ubd_cave_source/skybox/*"]),
     legacy_create_init = False,
     main = "ubd_cave_source/gen_cave.py",
 )

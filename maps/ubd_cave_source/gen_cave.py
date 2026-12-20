@@ -2,7 +2,8 @@
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
 """Generates ubd_cave, a 400 m square cave under a pock-marked crater top, as authorable map
-source: five 16-bit grayscale PNG layers plus a JSON manifest, written next to this script.
+source: five 16-bit grayscale PNG layers, an 8-bit sky image and a JSON manifest, written next to
+this script.
 
 The cave is a plaza around a bowl under the central crater, ringed by the highway trough and a
 higher outer floor; four coloured skylight holes on the quarter bisectors open the roof, and the
@@ -23,26 +24,35 @@ Contract (what the map test may pin):
 - The map is mirror-symmetric about both axes.
 - Plaza: between the crater and `inner_lip_m` the floor is `plaza_m`; the bowl inside
   `crater_radius_m` lies below it, `bowl_depth_m` deep at the origin.
+- Middle hole: inside `middle_hole_radius_m` the column is open from the floor to the sky; between
+  it and `crater_radius_m` the ceiling and the rock above it close over the bowl's rim.
 - Outer floor: from `outer_lip_m` outward it is `plaza_m` + `outer_rise_m`.
 - Trough: between `inner_lip_m` and `outer_lip_m` the only solid under the ceiling is the deep
   floor, `deep_drop_m` under the floors, below the pipe's lowest point (`highway_radius_m`'s pipe of
   `pipe_radius_m` whose bottom lies `pipe_bottom_below_plaza_m` under the plaza).
-- The crater (`crater_radius_m`) and the four holes (`hole_radius_m` at `hole_distance_m` on the
+- The four holes (`hole_radius_m` at `hole_distance_m` on the
   bisectors) are open from the floor to the sky; the holes carry the quadrant colours NE yellow,
   NW blue, SW green, SE red as outline colours.
 - Cliffs: outward of each hole's outer quarter, out to `bulge_outer_m` from its centre, the column
   is solid from below the floor to the top; toward the map centre the cave stays open.
 - Clearance: ceiling minus floor is at least 20 m at `highway_radius_m`, 15 m at 125 m and 10 m at
   145 m.
-- Top: inside `pock_max_centre_m` it lies within `pock_depth_max_m` of `top_m` (pock marks at most
+- Top: inside `pock_max_centre_m` and outside `crater_radius_m` it lies within `pock_depth_max_m` of `top_m` (pock marks at most
   that deep, their rims at most a quarter of it high); past `top_rim_crest_m` it is `top_m` +
   `top_rim_rise_m`.
 - Spawn: eight convex zones, four per team (team 1 south, team 2 north), between `spawn_r_in_m` and
   `spawn_r_out_m` and `spawn_wall_margin_deg` off both axes, all on the outer floor.
-- Sun: a blue sun of `sun_diameter_deg`.
-- Walls: on each compass axis a box from `wall_inner_m` to `wall_outer_m` out, 2
-  `wall_half_thickness_m` thick, from `wall_bottom_m` (below the deep floor) to `wall_top_m` (above
-  the ceiling, below the top), solid without a gap except where its two tunnels pierce it.
+- Sun: a blue sun of `sun_diameter_deg`, drawn as a disc on the sky image (`sky_size`, `sky_zenith`
+  at the zenith to `sky_horizon` at the horizon, `sky_face_size` cube faces).
+- Play bounds: a circle of `bounds_radius_m` about the origin.
+- Walls: on each compass axis a wall from `wall_outer_m` in to u_end = `middle_hole_radius_m` +
+  `hidden_overlap_m`, 2 `wall_half_thickness_m` thick, from `wall_bottom_m` (below the deep floor)
+  to `wall_top_m` (above the ceiling, below the top), solid without a gap except where its two
+  tunnels pierce it and under its arch.
+- Arch: inside `wall_inner_m` the wall is open under the circle of radius rho = `wall_inner_m` -
+  u_end about (u_end, z_s), z_s = the ceiling at u_end minus rho, and below z_s; above the circle
+  it stands up to `wall_top_m`. Its foot stays at `wall_inner_m` and its upper end meets the ceiling
+  at the middle hole's rim; no part of it rises through the top.
 - Tunnels: each wall is pierced by two exact circles across its thickness, the highway tunnel of
   `pipe_radius_m` about the pipe axis at `highway_radius_m`, whose height is the pipe's bottom
   (`pipe_bottom_below_plaza_m` under `plaza_m`) plus `pipe_radius_m`, and the outer tunnel of
@@ -91,7 +101,8 @@ class Layout:
     outer_rise_m: float = 1.5
     deep_drop_m: float = 3.0
     crater_radius_m: float = 48.0
-    bowl_depth_m: float = 8.0
+    middle_hole_radius_m: float = 24.0
+    bowl_depth_m: float = 16.0
     open_radius_m: float = 152.0
     rim_outer_m: float = 184.0
     ceil_base_m: float = 14.0
@@ -113,10 +124,10 @@ class Layout:
     pock_per_quadrant: int = 12
     pock_seed: int = 7
     pock_max_centre_m: float = 160.0
-    pock_radius_min_m: float = 4.0
-    pock_radius_max_m: float = 10.0
-    pock_depth_min_m: float = 0.8
-    pock_depth_max_m: float = 2.0
+    pock_radius_min_m: float = 8.0
+    pock_radius_max_m: float = 20.0
+    pock_depth_min_m: float = 1.6
+    pock_depth_max_m: float = 4.0
     pock_edge_margin_m: float = 1.0
     pock_clearance_m: float = 4.0
     pock_max_tries: int = 100000
@@ -153,6 +164,12 @@ class Layout:
     cellar_floor_m: float = 9.0
     passage_half_width_m: float = 1.5
     hidden_overlap_m: float = 0.1
+    arch_split_deg: tuple = (135.0, 140.0, 150.0, 165.0, 180.0)
+    bounds_radius_m: float = 200.0
+    sky_size: tuple = (256, 128)
+    sky_zenith: tuple = (0.02, 0.03, 0.06)
+    sky_horizon: tuple = (0.10, 0.11, 0.14)
+    sky_face_size: int = 128
     # ISSUE 26-11-30-15 ubd_cave: map-select overview is a flat dark square
     sun_azimuth_deg: float = 51
     sun_elevation_deg: float = 50
@@ -328,7 +345,7 @@ def regions(lay):
     """Trough cut and refill, crater, the four coloured holes, then the four cliffs."""
     out = [circle(0.0, 0.0, lay.outer_lip_m, "void", 1),
            circle(0.0, 0.0, lay.inner_lip_m, "solid", 1),
-           circle(0.0, 0.0, lay.crater_radius_m, "void", 3)]
+           circle(0.0, 0.0, lay.middle_hole_radius_m, "void", 3)]
     for deg, rgb in zip(lay.hole_angles_deg, lay.hole_colors):
         cx, cy = hole_centre(lay, deg)
         out.append(circle(cx, cy, lay.hole_radius_m, "void", 3, {
@@ -377,13 +394,39 @@ def wall_tunnel(lay, deg, at_m, axis_z, radius_m, lining_m):
             "thickness_mm": mm(lining_m), "sweep_start_deg": 0, "sweep_deg": 360}
 
 
+def arch(lay, deg):
+    """A wall's inner-end arch in the wall's frame (u outward along its axis at yaw `deg`, z up):
+    returns (u_end, rho, z_s, arcs). The wall ends at u_end, `hidden_overlap_m` outside the middle
+    hole; the arch is the circle of radius rho about (u_end, z_s) from the pier top (`wall_inner_m`,
+    z_s) to the ceiling at u_end. The wall's arch cut clears the box inside `wall_inner_m` up to the
+    circle's top; the arc sectors (90 to 135 degrees, then consecutive pairs of `arch_split_deg`)
+    fill that cut back outside the circle, each just thick enough plus `hidden_overlap_m` to reach
+    the cut's far edge over its sweep, so every sector stays inside the rock under the top."""
+    a = math.radians(deg)
+    u_end = lay.middle_hole_radius_m + lay.hidden_overlap_m
+    rho = lay.wall_inner_m - u_end
+    z_s = ceiling_height(lay, u_end, 0.0) - rho
+    sectors = [(90.0, 135.0)] + list(zip(lay.arch_split_deg[:-1], lay.arch_split_deg[1:]))
+    arcs = []
+    for s0, s1 in sectors:
+        far = rho / math.cos(math.radians(45.0 if s1 <= 135.0 else 180.0 - s0))
+        arcs.append({"kind": "arc", "center_mm": [mm(u_end * math.cos(a)), mm(u_end * math.sin(a)), mm(z_s)],
+                     "yaw_deg": deg, "length_mm": mm(2.0 * (lay.wall_half_thickness_m + lay.lining_proud_m)),
+                     "radius_mm": mm(rho), "thickness_mm": mm(far - rho + lay.hidden_overlap_m),
+                     "sweep_start_deg": s0, "sweep_deg": s1 - s0})
+    return u_end, rho, z_s, arcs
+
+
 def walls_and_highway(lay):
-    """The four axis walls, each a box with a square cut per tunnel, the cellar passage cut under the
+    """The four axis walls, each a box from the arch's u_end out with a square cut per tunnel, the
+    arch cut under its inner end, the cellar passage cut under the
     houses (`hidden_overlap_m` wider on each side and deeper than the passage, so its faces lie in
-    the rock behind the cellar region's walls and floor) and the two linings that round the tunnel cuts into circles, then the highway: the lower part of the pipe as one closed bend, from its
+    the rock behind the cellar region's walls and floor) and the two linings that round the tunnel cuts into circles and the arch's
+    sectors, then the highway: the lower part of the pipe as one closed bend, from its
     inner lip on the plaza to its outer lip on the outer floor."""
-    mid_m = 0.5 * (lay.wall_inner_m + lay.wall_outer_m)
-    half_m = 0.5 * (lay.wall_outer_m - lay.wall_inner_m)
+    u_end, rho, z_s, _ = arch(lay, 0.0)
+    mid_m = 0.5 * (u_end + lay.wall_outer_m)
+    half_m = 0.5 * (lay.wall_outer_m - u_end)
     mid_z = 0.5 * (lay.wall_bottom_m + lay.wall_top_m)
     half_z = 0.5 * (lay.wall_top_m - lay.wall_bottom_m)
     axis_z = lay.plaza_m - lay.pipe_bottom_below_plaza_m + lay.pipe_radius_m
@@ -409,10 +452,15 @@ def walls_and_highway(lay):
                      {"center_mm": [mm(lay.house_centre_m - mid_m), 0.0,
                                     mm(0.5 * (passage_bottom + outer_floor) - mid_z)],
                       "half_mm": [mm(lay.passage_half_width_m + lay.hidden_overlap_m), mm(cut_half_y),
-                                  mm(0.5 * (outer_floor - passage_bottom))]}]})
+                                  mm(0.5 * (outer_floor - passage_bottom))]},
+                     {"center_mm": [mm(0.5 * (u_end - 1.0 + lay.wall_inner_m) - mid_m), 0.0,
+                                    mm(0.5 * (lay.wall_bottom_m - 1.0 + z_s + rho) - mid_z)],
+                      "half_mm": [mm(0.5 * (lay.wall_inner_m - u_end + 1.0)), mm(cut_half_y),
+                                  mm(0.5 * (z_s + rho - lay.wall_bottom_m + 1.0))]}]})
         out.append(wall_tunnel(lay, deg, r_hw, axis_z, lay.pipe_radius_m, lay.highway_lining_thickness_m))
         out.append(wall_tunnel(lay, deg, lay.outer_tunnel_at_m, outer_axis_z, lay.outer_tunnel_radius_m,
                                lay.outer_lining_thickness_m))
+        out += arch(lay, deg)[3]
     r = lay.pipe_radius_m
     inner_deg = math.degrees(math.acos((r - lay.pipe_bottom_below_plaza_m) / r))
     outer_deg = math.degrees(math.acos((r - lay.pipe_bottom_below_plaza_m - lay.outer_rise_m) / r))
@@ -529,16 +577,35 @@ def guard_failure(lay, grids, pocks):
     return None
 
 
+def sky_png(lay):
+    """Dark equirect sky, 8-bit RGB: sky_zenith at the top row, sky_horizon from the middle row down."""
+    width, height = lay.sky_size
+    raw = bytearray()
+    for row in range(height):
+        t = min(1.0, row / (height / 2.0))
+        rgb = bytes(round(255.0 * (z + (h - z) * t)) for z, h in zip(lay.sky_zenith, lay.sky_horizon))
+        raw += b"\x00" + rgb * width
+
+    def chunk(tag, data):
+        return (struct.pack(">I", len(data)) + tag + data +
+                struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF))
+
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)) +
+            chunk(b"IDAT", zlib.compress(bytes(raw), 9)) + chunk(b"IEND", b""))
+
+
 def build(lay):
-    """Renders the manifest and the five PNG layers into memory, keyed by file name."""
+    """Renders the manifest, the five PNG layers and the sky image into memory, keyed by file name."""
     grids, pocks = layer_grids(lay)
     failure = guard_failure(lay, grids, pocks)
     outputs = {}
     for i, rows in enumerate(grids):
         outputs["ubd_cave_layer%d.png" % i] = png16(lay, rows)
+    outputs["skybox/ubd_cave_sky.png"] = sky_png(lay)
     manifest = {
         "name": "ubd_cave",
-        "skybox": {"sun": {"azimuth_deg": lay.sun_azimuth_deg, "elevation_deg": lay.sun_elevation_deg,
+        "skybox": {"equirect": "skybox/ubd_cave_sky.png", "face_size": lay.sky_face_size,
+                   "sun": {"azimuth_deg": lay.sun_azimuth_deg, "elevation_deg": lay.sun_elevation_deg,
                            "diameter_deg": lay.sun_diameter_deg, "color": list(lay.sun_color),
                            "intensity": lay.sun_intensity, "ambient": lay.sun_ambient}},
         "cell_size_mm": lay.cell_mm,
@@ -547,6 +614,7 @@ def build(lay):
                     "z_step_mm": lay.z_step_mm} for i in range(len(grids))],
         "spawn_layer": 2,
         "overview_layer": 4,
+        "play_bounds": {"shape": "circle", "center_mm": [0, 0], "radius_mm": mm(lay.bounds_radius_m)},
         "regions": regions(lay) + cellar_regions(lay),
         "spawn_zones": spawn_zones(lay),
         "structures": walls_and_highway(lay) + [
@@ -575,9 +643,10 @@ def main():
                 return 1
         return 0
     for name, data in outputs.items():
+        os.makedirs(os.path.dirname(os.path.join(here, name)), exist_ok=True)
         with open(os.path.join(here, name), "wb") as f:
             f.write(data)
-    print("wrote ubd_cave.json + %d PNG layers (%dx%d) to %s" % (len(outputs) - 1, lay.samples, lay.samples, here))
+    print("wrote ubd_cave.json + %d PNG layers (%dx%d) + sky to %s" % (len(outputs) - 2, lay.samples, lay.samples, here))
     return 0
 
 
