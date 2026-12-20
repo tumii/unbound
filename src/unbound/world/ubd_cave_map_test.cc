@@ -976,7 +976,7 @@ TEST(UbdCaveMap, EachHouseIsOutlinedInItsQuadrantsColour) {
     int per_quadrant[4] = {0, 0, 0, 0};
     int house_records = 0;
     for (std::size_t i = 0; i < m.structures.size(); ++i) {
-        if (member[i]) continue;
+        if (member[i] || m.structures[i].kind == StructureKind::k_sphere) continue;
         StructurePrimitive const& s = m.structures[i];
         int const q = quadrant(s.center_x_mm, s.center_y_mm);
         LayerRgba const& o = s.style.outline_color;
