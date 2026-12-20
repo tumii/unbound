@@ -86,6 +86,7 @@ Contract (what the map test may pin):
 - Houses: every record of a house carries its quadrant's hole colour as `outline_color`.
 - Highway: the bend is `obsidian_fill_color` with `highway_outline_color` (white).
 - Bowl: one terrain paint on layer 2, the circle of `crater_radius_m`, in the obsidian colours.
+# ISSUE 26-12-21-02 The cave's crystal clusters blow out with no facets
 - Crystals: per quadrant one crystal feature per `crystal_spots` entry (mirrored), capsules hanging
   from the ceiling with the upper end in the rock, in the quadrant's colour; one light each (12 of
   `k_max_local_lights`).
