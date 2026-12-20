@@ -72,13 +72,16 @@ struct DeathState {
     std::optional<std::int64_t> vanish_wait_until_ns;
     /// LocalPlayerView::respawn_refusals as last consumed (see updateDeath).
     std::uint32_t seen_respawn_refusals = 0;
-    /// A refusal came for this death while a kill-cam or the grace was on: the landing opens the
-    /// spawn screen.
+    /// The current death was refused and its landing is still ahead, so the landing opens the
+    /// spawn screen. Set when a refusal is consumed while a kill-cam or its start grace is on,
+    /// and on a death edge whose refusal came before its count (refused_before_death). Cleared by
+    /// openSpawnScreen, forgetSpawnPicks and a live body (armor above 0, not spawn-held).
     bool respawn_refused = false;
     /// A refusal was consumed while no death edge had run for the current life (after_death
     /// false): the refusal answered a death whose count has not arrived yet, so that death's edge
     /// awaits no answer and lands on the spawn screen. Cleared by that edge, a live body and
-    /// forgetSpawnPicks.
+    /// forgetSpawnPicks. A refusal that answered no death edge keeps it set until a live body, so
+    /// a later death of a held body lands on the spawn screen. This is accepted.
     bool refused_before_death = false;
     /// The kill-cam (by its death time) the shell left itself (skipped or released), whose
     /// published view may still read active for a frame or two.
@@ -110,7 +113,8 @@ struct DeathState {
     bool death_cam_posed = false;
     /// This frame: a kill-cam is on screen (the published one, unless the shell left it).
     bool killcam_on = false;
-    /// This frame: the after-death view has been on screen for app::killCamSkipDelay.
+    /// This frame: the after-death view has been on screen for app::killCamSkipDelay. The delay
+    /// counts from the death.
     bool killcam_skip_allowed = false;
 };
 

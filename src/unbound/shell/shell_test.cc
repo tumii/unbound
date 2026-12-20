@@ -32,6 +32,7 @@
 #include "src/unbound/shell/color_settings.hpp"
 #include "src/unbound/shell/death.hpp"
 #include "src/unbound/shell/death_cause.hpp"
+#include "src/unbound/shell/follow_camera_pose.hpp"
 #include "src/unbound/shell/frame_assembly.hpp"
 #include "src/unbound/shell/frame_inputs.hpp"
 #include "src/unbound/shell/frame_scene.hpp"
@@ -57,6 +58,7 @@
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/knowledge.hpp"
 #include "unbound/structure/structure_primitive.hpp"
@@ -678,12 +680,8 @@ TEST_F(StepShellTest, SmokeHeldDeathAnswerZoomsLatchesAndReleasesThenARefusalOpe
     ShellOutputs const death_out = mouselook(held_view(false));
     EXPECT_FALSE(death_out.requests.respawn.has_value()) << "a death publishes no respawn";
     EXPECT_EQ(m_state.screen.app_mode, AppMode::k_playing);
-    bool zoomed = m_state.death.death_cam.has_value();
-    for (int i = 0; i < 3 && !zoomed; ++i) {
-        EXPECT_FALSE(mouselook(held_view(false)).requests.respawn.has_value());
-        zoomed = m_state.death.death_cam.has_value();
-    }
-    EXPECT_TRUE(zoomed) << "the crater's death cam runs";
+    EXPECT_TRUE(m_state.death.death_cam.has_value())
+        << "the crater's death cam starts on the frame of the death's count";
 
     ShellOutputs const latch = mouselook(held_view(false), {keyDown(k_respawn_key)});
     EXPECT_FALSE(latch.requests.spawn_release.has_value()) << "not ready yet";
@@ -914,6 +912,45 @@ TEST_F(DeathCamTimelineTest, UnderARoofTheStartMovesAboveItAndTheRiseStaysOutsid
     m_map = teamFloorWithRoofOverTheDeathPoint();
     std::vector<Sample> const s = run(false);
     expectStartClearedOnceAndKept(s);
+    {
+        // The cleared start is deathCamClearStart of the death zoom's start toward the top view.
+        // The top view is read off the rise: P(e) = start + (top - start) * smoothstep(e / R).
+        ASSERT_EQ(app::maxTerrainHeightMm(m_map), 0.0)
+            << "premise: the inputs' max_terrain_mm is 0";
+        std::optional<std::int64_t> started_since;
+        for (Sample const& x : s) {
+            if (x.death_cam) {
+                started_since = x.since_death_ns;
+                break;
+            }
+        }
+        ASSERT_TRUE(started_since.has_value());
+        Sample const* mid = nullptr;
+        for (Sample const& x : s) {
+            if (x.since_death_ns - *started_since >= ui::k_death_cam_rise_ns / 2) {
+                mid = &x;
+                break;
+            }
+        }
+        ASSERT_NE(mid, nullptr);
+        ASSERT_TRUE(mid->override_pose.has_value());
+        ASSERT_TRUE(mid->death_cam.has_value());
+        CameraPose const& cleared = mid->death_cam->start;
+        double const w = ui::detail::deathCamSmoothstep(
+            static_cast<double>(mid->since_death_ns - *started_since) /
+            static_cast<double>(ui::k_death_cam_rise_ns));
+        Vec3d const top_pos = cleared.position_mm +
+                              ((mid->override_pose->position_mm - cleared.position_mm) * (1.0 / w));
+        CameraPose const top{top_pos, 0.0, 0.0};  // the clear start reads only top's position
+        CameraPose const raw = ui::deathZoomStartPose(m_state.cameras.last_live_ego_pos_mm,
+                                                      m_state.cameras.last_live_body_yaw);
+        CameraPose const expected = app::deathCamClearStart(m_map, raw, top, 0.0);
+        EXPECT_NEAR(cleared.position_mm.x, expected.position_mm.x, 1e-3);
+        EXPECT_NEAR(cleared.position_mm.y, expected.position_mm.y, 1e-3);
+        EXPECT_NEAR(cleared.position_mm.z, expected.position_mm.z, 1e-3);
+        EXPECT_EQ(cleared.yaw_rad, expected.yaw_rad);
+        EXPECT_EQ(cleared.pitch_rad, expected.pitch_rad);
+    }
     std::int64_t const rise_ns = ui::k_death_cam_rise_ns;
     bool saw_rise = false;
     for (Sample const& x : s) {
@@ -926,6 +963,65 @@ TEST_F(DeathCamTimelineTest, UnderARoofTheStartMovesAboveItAndTheRiseStaysOutsid
         EXPECT_GT(x.override_pose->position_mm.z, k_roof_top_z_mm) << "never under the roof";
     }
     EXPECT_TRUE(saw_rise);
+}
+
+// The remaining hold stepShell hands ui::deathCamPose, seen at its boundary k_death_cam_ego_ns:
+// at or below it the death cam gives no pose and the own camera shows.
+class DeathCamHoldTest : public DeathCamTimelineTest {
+   protected:
+    // Plays to the death frame (as run() does), then one frame `since` after the death with the
+    // given published hold; returns whether the death cam's pose had a value on that frame
+    // (death_cam_posed).
+    bool posedAfterDeath(std::int64_t hold_left_ns, std::int64_t vitals_hold_ns,
+                         bool hold_until_release, bool has_body = true) {
+        m_session.killcam_possible = true;
+        m_config.view_mode = "first";
+        m_state = makeShellState(m_session, m_config);
+        m_now_ns = 0;
+        m_relative_mouse.reset();
+        (void)look(mouselookView(false), {keyDown(k_key_1)});
+        (void)look(mouselookView(false), {keyDown(k_key_1)});
+        MouseButtonEvent press{k_button_left, true, 600.0F, 300.0F, 1, k_pick, std::nullopt};
+        MouseButtonEvent release{k_button_left, false, 600.0F, 300.0F, 1, k_pick, std::nullopt};
+        (void)look(mouselookView(false), {press, release});
+        for (int i = 0; i < 3; ++i) (void)look(mouselookView(true));
+        auto dead = [&](std::int64_t left, std::int64_t vitals, bool until_release, bool body) {
+            auto v = mouselookView(body);
+            v->local_death.count = 1;
+            v->local_death.cause = app::DeathCause::k_killed;
+            v->local.state.live.body.position =
+                Vec3Point<ExactLength>{-4'000 * mm, 500 * mm, 0 * mm};
+            v->local.state.live.vitals.spawn_hold_remaining_ns = vitals * ns;
+            v->local.spawn_hold_left = left * ns;
+            v->local.state.spawn.hold_until_release = until_release;
+            v->local.spawn_release_ready = false;
+            return v;
+        };
+        (void)look(dead(k_hold_ns, k_hold_ns, true, true));
+        EXPECT_TRUE(m_state.death.death_cam.has_value()) << "test setup: the death cam runs";
+        (void)look(dead(hold_left_ns, vitals_hold_ns, hold_until_release, has_body));
+        EXPECT_TRUE(m_state.death.death_cam.has_value()) << "test setup: the death cam still runs";
+        return m_state.death.death_cam_posed;
+    }
+};
+
+TEST_F(DeathCamHoldTest, AHoldUntilReleaseBodyPassesTheHoldLessOnePhysicsTick) {
+    std::int64_t const left = ui::k_death_cam_ego_ns + k_physics_tick_ns;
+    EXPECT_FALSE(posedAfterDeath(left, left, true))
+        << "a hold one tick above the boundary is passed as the boundary itself";
+    EXPECT_TRUE(posedAfterDeath(left, left, false)) << "a timed hold is passed whole";
+}
+
+TEST_F(DeathCamHoldTest, AHoldUntilReleaseBodyWithOneTickLeftPassesZero) {
+    EXPECT_FALSE(posedAfterDeath(k_physics_tick_ns, k_physics_tick_ns, true))
+        << "deathCamPose with a remaining hold of 0 gives no pose";
+}
+
+TEST_F(DeathCamHoldTest, ABodyNotSpawnHeldPassesNoRemainingHold) {
+    // No body is not spawn-held: with no remaining hold the death cam keeps its rise pose, where
+    // the stale published hold (at or below the boundary) would give none.
+    EXPECT_TRUE(posedAfterDeath(ui::k_death_cam_ego_ns / 2, ui::k_death_cam_ego_ns / 2, true,
+                                /*has_body=*/false));
 }
 
 // death_cam_posed follows the death cam's own pose; in the own-view phase the player HUD shows.

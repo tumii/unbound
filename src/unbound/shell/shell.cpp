@@ -677,7 +677,8 @@ class Frame {
         if (m_s.death.death_cam.has_value() && !m_s.death.death_cam->from_top &&
             !m_s.death.death_cam->start_cleared) {
             DeathCam& cam = *m_s.death.death_cam;
-            cam.start = app::deathCamClearStart(*m_in.map.map, cam.start, m_top_view_pose);
+            cam.start = app::deathCamClearStart(*m_in.map.map, cam.start, m_top_view_pose,
+                                                m_in.map.max_terrain_mm);
             cam.start_cleared = true;
         }
         std::optional<CameraPose> const death_cam_pose = deathCamPoseOfFrame(1.0);

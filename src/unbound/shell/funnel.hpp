@@ -53,10 +53,11 @@ namespace unbound::shell {
 ///   refused_before_death, the vanish wait, its kill-cam grace and death cam; the death module
 ///   writes FunnelState's map_edit_mode, the gesture flags, the exit nag, the map-view reset and,
 ///   for the loadout re-pick, remembered_spawn, spawn_pick_refused and published_spawn (DeathState
-///   lists them field by field). Frame order (shell::stepShell): this runs before the frame's map
+///   lists them field by field).
+///   Frame order (shell::stepShell): this runs before the frame's map
 ///   change (restartFunnelForMapChange) and followSessionMap, so a map change in the same frame as
-///   a mode change ends at the team step either way. In a tutorial session
-///   (`session.tutorial_active`) whose view names a playable server team
+///   a mode change ends at the team step either way.
+///   In a tutorial session (`session.tutorial_active`) whose view names a playable server team
 ///   (ui::teamPlayable(view.local.server_team, view.team_count)), the funnel takes that team as
 ///   its own (`join_funnel.team`), counts the loadout step as done (`loadout_confirmed`) and is
 ///   not watching -- every frame, without issuing a TeamRequest: the tutorial director owns the

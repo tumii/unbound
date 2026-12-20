@@ -9,7 +9,10 @@
 #include "unbound/state/world.hpp"
 
 // A joined client's retry of a spawn request whose Welcome never came. The request rides the
-// reliable stream; its answer, a Welcome, is a plain datagram that may be lost.
+// reliable stream; its answer, a Welcome, is a plain datagram that may be lost. A request sent
+// inside the host's spawn-request interval can be re-sent once before its deferred answer
+// arrives; the host answers the latest request, so the extra send changes nothing. The retry does
+// not respect the interval.
 
 namespace unbound {
 

@@ -715,11 +715,12 @@ int main(int argc, char** argv) {
                 script.death_point.value_or(ego_feet), script.death_yaw.value_or(look_yaw));
             double const aspect =
                 static_cast<double>(script.width) / static_cast<double>(script.height);
+            double const max_terrain_mm = unbound::app::maxTerrainHeightMm(map);
             unbound::CameraPose const top = unbound::ui::topViewPose(
-                map.width_m * 1000.0, map.depth_m * 1000.0, unbound::app::maxTerrainHeightMm(map),
+                map.width_m * 1000.0, map.depth_m * 1000.0, max_terrain_mm,
                 unbound::render::verticalFovRad(script.fov_deg, aspect), aspect);
             unbound::CameraPose const start =
-                unbound::app::deathCamClearStart(map, death_start, top);
+                unbound::app::deathCamClearStart(map, death_start, top, max_terrain_mm);
             unbound::ui::FollowView const follow_view =
                 script.camera == unbound::tools::SceneCamera::k_first
                     ? unbound::ui::FollowView::k_first

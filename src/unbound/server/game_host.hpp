@@ -917,7 +917,9 @@ class GameHost {
     ///   otherwise; every pending role becomes k_flex; every spawn marker and last spawn request
     ///   (joiners' and the ego's) is cleared. No forced notice is sent (the clients react to the
     ///   mode change itself).
-    /// \pre Between ticks, after setModeRules and changeMap.
+    /// \detail The session calls it after setModeRules and changeMap; called alone it applies the
+    ///   same rules to the current ModeRules and map.
+    /// \pre Between ticks.
     void resetTeamsForNewMode();
 
     /// \brief Every command a chat line produced since the last call, in arrival order, cleared on

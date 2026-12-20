@@ -590,10 +590,12 @@ TEST(DeathRespawnTest, AnEgoOutOfALiveShootoutRoundCountsARefusedRespawnLocal) {
     ASSERT_EQ(s.rig.host.match().phase, MatchPhase::k_live) << "test setup: the waiter steps in";
     ASSERT_EQ(s.rig.body(k_ego_agent_id), nullptr);
     std::uint32_t const before = s.rig.host.localRespawnRefusals();
+    (void)s.rig.host.takeLocalChat();
 
     s.rig.host.respawnLocal(makeAgent(0.0, 5000.0, k_ego_agent_id), Vec3d{1.0, 0.0, 0.0}, false);
     EXPECT_EQ(s.rig.host.localRespawnRefusals(), before + 1);
     EXPECT_EQ(s.rig.body(k_ego_agent_id), nullptr);
+    EXPECT_FALSE(s.rig.host.takeLocalChat().empty()) << "the ego gets the refusal line privately";
 }
 
 TEST(DeathRespawnTest, AJoinerDyingWithNoRequestOnRecordIsRefusedNoSpot) {

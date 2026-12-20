@@ -481,6 +481,59 @@ TEST(DeathRespawnSmokeTest, LocalPlayRefusesTheDeathRespawnAtNoLivesLeft) {
     EXPECT_GT(b.view.read().chat->size(), lines) << "the refusal posts its line";
 }
 
+// Local play on the flat map with `spawn` served as the ego's pick on team 0 (ffa).
+struct LocalPlay {
+    GameMap map = makeFlatMap();
+    Loadout loadout = defaultLoadout(suit::SuitType::k_medium);
+    Buffers b;
+    std::jthread physics;
+
+    void start(PlayerState const& spawn, tutorial::TutorialChannels channels = {}) {
+        physics = std::jthread(
+            runPhysicsThread, &b.input, &b.view, &b.respawn, &b.identity, &b.constraint, &b.team,
+            &b.suicide, &b.chat, &b.sounds, &b.scenes, &map, std::string("test"), spawn, Slice{},
+            PlayerIdentity{}, noWarmup(ModeKind::k_ffa), /*ctf_overtime_min=*/0, k_respawn_delay_s,
+            /*bots=*/0, /*bot_team=*/0, /*simulated_ping_ms=*/0, channels, nullptr, &b.release,
+            nullptr, nullptr, nullptr, nullptr, std::nullopt);
+    }
+
+    void pick(PlayerState const& spawn) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        b.team.publish(TeamRequest{/*request_id=*/1, /*team_id=*/0, /*spectate=*/false});
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        b.respawn.publish(RespawnRequest{1, spawn, loadout, Slice{}, Vec3d{1.0, 0.0, 0.0},
+                                         /*reserve_only=*/false});
+    }
+
+    // Publishes a suicide and waits until the death count passes `deaths`.
+    bool die(std::uint64_t request_id, std::uint32_t deaths) {
+        b.suicide.publish(SuicideRequest{request_id});
+        return waitFor([&] { return b.view.read().local_death.count > deaths; },
+                       std::chrono::seconds(2));
+    }
+};
+
+// A holdless pick outside the play bounds: selectSpawn moves it, so the death respawn is a fresh
+// state with the session hold, not the pick's own (a holdless pick at the pick gives a live body).
+TEST(DeathRespawnSmokeTest, LocalPlayAnswersADeathOffThePickWithTheSessionHold) {
+    LocalPlay p;
+    PlayerState const spawn = makeSpawnState(p.map, 5'000'000.0, 0.0, p.loadout, 0 * ns);
+    p.start(spawn);
+    p.pick(spawn);
+    ASSERT_TRUE(waitFor([&] { return p.b.view.read().local.has_body; }, std::chrono::seconds(2)));
+    ASSERT_TRUE(waitFor([&] { return p.b.view.read().local.spawn_hold_left == 0 * ns; },
+                        std::chrono::seconds(3)))
+        << "test setup: the first spawn's hold runs out";
+
+    ASSERT_TRUE(p.die(1, 0));
+    LocalPlayerView const local = p.b.view.read().local;
+    ASSERT_TRUE(local.has_body);
+    EXPECT_FALSE(app::bodyStartsLife(local.state)) << "the session hold, not the pick's 0";
+    EXPECT_TRUE(heldForRelease(local));
+    EXPECT_LT(local.state.live.body.position.x, spawn.live.body.position.x)
+        << "the body is not at the pick";
+}
+
 TEST(DeathRespawnSmokeTest, AListenHostsViewCountsItsOwnRefusedDeathRespawn) {
     std::optional<std::uint16_t> const port = freePort();
     if (!port) GTEST_SKIP() << "no loopback UDP here";
