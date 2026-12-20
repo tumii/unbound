@@ -107,7 +107,9 @@ enum class MessageType : std::uint8_t {
     k_match_summary = 44,  ///< server -> clients: one MatchSummary (reliable)
     k_snapshot_part = 45,  ///< server -> client: one part of a snapshot tick (record delta)
     k_poll_state = 46,     ///< server -> one client: its PollState (reliable)
-    k_num_messages,        ///< always keep unnumbered at back
+    k_respawn_refused =
+        47,          ///< server -> one client: no body for its spawn request or death (reliable)
+    k_num_messages,  ///< always keep unnumbered at back
 };
 static_assert(toUnderlying(MessageType::k_hello) == 1);
 static_assert(toUnderlying(MessageType::k_server_info_request) == 12);
@@ -121,6 +123,14 @@ enum class JoinRefusalReason : std::uint8_t {
     k_server_full = 1,       ///< max_players reached
     k_kicked = 2,            ///< a /kick removed this client
     k_version_mismatch = 3,  ///< the Hello named no game version or another one than the server's
+};
+
+/// \brief Why the server gave a player no body for a non-reserve spawn request or after a death.
+enum class RespawnRefusalReason : std::uint8_t {
+    k_no_spot = 0,    ///< a death with no spawn request on record to respawn at
+    k_no_lives = 1,   ///< SpawnRefusalKind::k_no_lives: the team is out of lives
+    k_suit_full = 2,  ///< SpawnRefusalKind::k_suit_full: the team's cap for the suit is reached
+    k_round = 3,      ///< GameServer::resetAgent refused off the spectator team (out of the round)
 };
 
 /// \brief A client's requested spawn: which loadout (suit + per-slot weapons), where on the
@@ -687,6 +697,10 @@ std::vector<std::byte> encodeSpawnRelease();
 std::vector<std::byte> encodeJoinRefused(JoinRefusalReason reason,
                                          GameVersion server_version = k_game_version);
 
+/// \brief A k_respawn_refused datagram: the type byte, then the reason byte.
+/// \detail Send it through net/reliable_stream to the refused player only.
+std::vector<std::byte> encodeRespawnRefused(RespawnRefusalReason reason);
+
 /// \brief Out-of-band overview query, answered like k_server_info_request (see
 ///   net/udp_channel.hpp's setQueryResponder) -- the payload is only the type byte.
 std::vector<std::byte> encodeOverviewRequest();
@@ -866,6 +880,11 @@ MatchEventData decodeMatchEvent(std::vector<std::byte> const& datagram);
 ///   not 1, 2 or 3 ("net message: unknown join refusal reason"). Bytes after the reason byte are
 ///   not read.
 JoinRefusalReason decodeJoinRefused(std::vector<std::byte> const& datagram);
+/// \brief Decodes a k_respawn_refused datagram; the inverse of encodeRespawnRefused.
+/// \detail Throws std::runtime_error on a wrong type tag, a datagram without a reason byte ("net
+///   message: truncated respawn refusal"), or a reason byte above 3 ("net message: unknown
+///   respawn refusal reason"). Bytes after the reason byte are not read.
+RespawnRefusalReason decodeRespawnRefused(std::vector<std::byte> const& datagram);
 /// \brief The refusing server's game version in a k_join_refused datagram (bytes 2..4).
 /// \detail Does not read or check the reason byte. Throws std::runtime_error on a wrong type tag,
 ///   on fewer than 5 bytes ("net message: truncated join refusal version"), or when bytes 2..4 do

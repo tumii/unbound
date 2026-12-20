@@ -1244,6 +1244,21 @@ JoinRefusalReason decodeJoinRefused(std::vector<std::byte> const& datagram) {
     return static_cast<JoinRefusalReason>(reason);
 }
 
+std::vector<std::byte> encodeRespawnRefused(RespawnRefusalReason const reason) {
+    return withType(MessageType::k_respawn_refused,
+                    {static_cast<std::byte>(static_cast<std::uint8_t>(reason))});
+}
+
+RespawnRefusalReason decodeRespawnRefused(std::vector<std::byte> const& datagram) {
+    requireType(datagram, MessageType::k_respawn_refused);
+    if (datagram.size() < 2) throw std::runtime_error("net message: truncated respawn refusal");
+    std::uint8_t const reason = static_cast<std::uint8_t>(datagram[1]);
+    if (reason > static_cast<std::uint8_t>(RespawnRefusalReason::k_round)) {
+        throw std::runtime_error("net message: unknown respawn refusal reason");
+    }
+    return static_cast<RespawnRefusalReason>(reason);
+}
+
 GameVersion decodeJoinRefusedVersion(std::vector<std::byte> const& datagram) {
     requireType(datagram, MessageType::k_join_refused);
     if (datagram.size() < 5) {

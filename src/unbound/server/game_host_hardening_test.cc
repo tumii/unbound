@@ -273,7 +273,7 @@ void expectSamePlace(PlayerState const& a, PlayerState const& b) {
 // --- Spawn request forms -------------------------------------------------------------------------
 
 TEST(GameHostHardeningTest, ARawAndAReliableWrappedSpawnRequestHaveTheSameOutcome) {
-    HardeningRig rig;
+    HardeningRig rig(k_long_hold_ns);
     TestJoiner& raw = rig.join(requestAt(-2000));
     TestJoiner& wrapped = rig.join(requestAt(2000));
     ASSERT_NE(raw.id, k_unspawned_agent_id);
@@ -281,8 +281,12 @@ TEST(GameHostHardeningTest, ARawAndAReliableWrappedSpawnRequestHaveTheSameOutcom
     raw.sendReliable(encodeSuicideRequest());
     wrapped.sendReliable(encodeSuicideRequest());
     rig.run(k_spawn_interval_ticks + 1);
-    ASSERT_EQ(rig.body(raw.id), nullptr) << "test setup: the suicide must take the body";
-    ASSERT_EQ(rig.body(wrapped.id), nullptr) << "test setup: the suicide must take the body";
+    ASSERT_NE(rig.body(raw.id), nullptr);
+    ASSERT_NE(rig.body(wrapped.id), nullptr);
+    ASSERT_TRUE(rig.body(raw.id)->spawn.hold_until_release)
+        << "test setup: the suicide must leave a held death-respawn body";
+    ASSERT_TRUE(rig.body(wrapped.id)->spawn.hold_until_release)
+        << "test setup: the suicide must leave a held death-respawn body";
     int const raw_welcomes = raw.real_welcomes;
     int const wrapped_welcomes = wrapped.real_welcomes;
 
@@ -346,19 +350,19 @@ TEST(GameHostHardeningTest, AnIdenticalRequestForALiveDamagedBodyLeavesItAsItIs)
     EXPECT_EQ(j.real_welcomes, welcomes + 1);
 }
 
-TEST(GameHostHardeningTest, AnIdenticalRequestAfterDeathSpawns) {
+TEST(GameHostHardeningTest, ADeathSpawnsAtTheLastRequestWithOneWelcome) {
     HardeningRig rig;
     rig.host.setRespawnDelay(0.0);
     TestJoiner& j = rig.join(requestAt(1000));
     ASSERT_NE(j.id, k_unspawned_agent_id);
+    ASSERT_NE(rig.body(j.id), nullptr);
+    PlayerState const before = *rig.body(j.id);
+    int const welcomes = j.real_welcomes;
     j.sendReliable(encodeSuicideRequest());
     rig.run(k_spawn_interval_ticks + 1);
-    ASSERT_EQ(rig.body(j.id), nullptr) << "test setup: the suicide must take the body";
-    int const welcomes = j.real_welcomes;
-
-    j.channel->send(encodeSpawnRequest(requestAt(1000)));
-    rig.run(3);
-    EXPECT_NE(rig.body(j.id), nullptr);
+    ASSERT_NE(rig.body(j.id), nullptr);
+    EXPECT_TRUE(rig.body(j.id)->spawn.hold_until_release);
+    expectSamePlace(before, *rig.body(j.id));
     EXPECT_EQ(j.real_welcomes, welcomes + 1);
 }
 
@@ -721,7 +725,7 @@ TEST(GameHostHardeningTest, AfterAMidCadenceHelloAFailedSnapshotSendLosesNoGameE
 }
 
 TEST(GameHostHardeningTest, AThrowingWelcomeInTheHeldRequestFlushSparesTheOtherJoiner) {
-    HardeningRig rig;
+    HardeningRig rig(k_long_hold_ns);
     rig.host.setRespawnDelay(0.0);
     TestJoiner& a = rig.join(requestAt(-2000));
     TestJoiner& b = rig.join(requestAt(2000));
@@ -736,13 +740,19 @@ TEST(GameHostHardeningTest, AThrowingWelcomeInTheHeldRequestFlushSparesTheOtherJ
     rig.run(1);
     ASSERT_NE(rig.body(a.id), nullptr);
     ASSERT_NE(rig.body(b.id), nullptr);
+    PlayerState const a_before = *rig.body(a.id);
+    PlayerState const b_before = *rig.body(b.id);
     a.sendReliable(encodeSuicideRequest());
     b.sendReliable(encodeSuicideRequest());
     a.channel->send(encodeSpawnRequest(requestAt(-3000)));
     b.channel->send(encodeSpawnRequest(requestAt(3000)));
     rig.run(1);
-    ASSERT_EQ(rig.body(a.id), nullptr) << "test setup: a's request is held";
-    ASSERT_EQ(rig.body(b.id), nullptr) << "test setup: b's request is held";
+    ASSERT_NE(rig.body(a.id), nullptr);
+    ASSERT_NE(rig.body(b.id), nullptr);
+    ASSERT_TRUE(rig.body(a.id)->spawn.hold_until_release) << "test setup: a died and is held";
+    ASSERT_TRUE(rig.body(b.id)->spawn.hold_until_release) << "test setup: b died and is held";
+    expectSamePlace(a_before, *rig.body(a.id));
+    expectSamePlace(b_before, *rig.body(b.id));
 
     rig.faulty.throw_peer = a.peer;
     rig.faulty.throw_type = MessageType::k_welcome;

@@ -1891,6 +1891,37 @@ TEST(MessagesTest, JoinRefusalRoundTripsAndRejectsAnUnknownReason) {
     EXPECT_THROW(decodeJoinRefused({datagram[0]}), std::runtime_error);  // truncated
 }
 
+// A respawn refusal round-trips each of its four reasons; decode rejects a wrong tag, a missing
+// or unknown reason byte, and does not read past the reason byte.
+TEST(MessagesTest, RespawnRefusalRoundTripsEveryReason) {
+    for (RespawnRefusalReason const reason :
+         {RespawnRefusalReason::k_no_spot, RespawnRefusalReason::k_no_lives,
+          RespawnRefusalReason::k_suit_full, RespawnRefusalReason::k_round}) {
+        std::vector<std::byte> const dg = encodeRespawnRefused(reason);
+        ASSERT_EQ(messageType(dg), MessageType::k_respawn_refused);
+        EXPECT_EQ(decodeRespawnRefused(dg), reason);
+    }
+}
+
+TEST(MessagesTest, RespawnRefusalDecodeRejectsWrongTagMissingAndUnknownReason) {
+    std::vector<std::byte> const dg = encodeRespawnRefused(RespawnRefusalReason::k_round);
+    EXPECT_THROW(decodeRespawnRefused(encodeHello()), std::runtime_error);
+    EXPECT_THROW(decodeRespawnRefused(encodeJoinRefused(JoinRefusalReason::k_server_full)),
+                 std::runtime_error);
+    EXPECT_THROW(decodeRespawnRefused({}), std::runtime_error);
+    EXPECT_THROW(decodeRespawnRefused({dg[0]}), std::runtime_error);
+    std::vector<std::byte> unknown = dg;
+    unknown[1] = static_cast<std::byte>(4);
+    EXPECT_THROW(decodeRespawnRefused(unknown), std::runtime_error);
+}
+
+TEST(MessagesTest, RespawnRefusalDecodeIgnoresTrailingBytes) {
+    std::vector<std::byte> dg = encodeRespawnRefused(RespawnRefusalReason::k_suit_full);
+    dg.push_back(static_cast<std::byte>(0xFF));
+    dg.push_back(static_cast<std::byte>(7));
+    EXPECT_EQ(decodeRespawnRefused(dg), RespawnRefusalReason::k_suit_full);
+}
+
 // TeamAssignedData's `forced` flag round trips both ways, a forced move to
 // the spectator sentinel is carried, and a forced byte other than 0/1 throws.
 TEST(MessagesTest, TeamAssignedRoundTripsTheForcedFlag) {

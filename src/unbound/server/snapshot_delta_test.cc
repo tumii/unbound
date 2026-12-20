@@ -816,13 +816,21 @@ TEST(SnapshotPerViewerTest, DeathAndRespawnBetweenTwoAckedSnapshotsKeepDeltasExa
     ASSERT_EQ(base->decoded->owner, std::optional<std::uint64_t>(id));
     joiner.accept(*base);
 
+    // A same-mode reset clears the joiner's last spawn request and keeps its body, so the death
+    // below is refused (k_no_spot) and the agent leaves the world.
+    host.resetTeamsForNewMode();
+    ASSERT_NE(agentById(host.state(), id), nullptr) << "test setup: the reset keeps the body";
+
     // Death, through the reliable suicide request; no further ack until after the respawn.
     ReliableStream stream{ReliableStreamConfig{}};
     stream.send(encodeSuicideRequest());
+    bool died = false;
     int dead_arrivals = 0;
     for (int n = 0; n < 60 && dead_arrivals < 2; ++t, ++n) {
         for (std::vector<std::byte>& dg : stream.drainOutgoing(t)) joiner.link->send(std::move(dg));
         std::vector<std::vector<Arrival>> const got = stepAiming(host, link, {&joiner}, history, t);
+        died = died || std::ranges::any_of(host.events().deaths,
+                                           [&](DeathEvent const& d) { return d.victim == id; });
         for (Arrival const& a : got[0]) {
             ASSERT_TRUE(a.decoded.has_value()) << "a snapshot failed to decode around the death";
             bool const present = agentById(history.at(a.tickNs()), id) != nullptr;
@@ -831,6 +839,7 @@ TEST(SnapshotPerViewerTest, DeathAndRespawnBetweenTwoAckedSnapshotsKeepDeltasExa
             if (!present) ++dead_arrivals;
         }
     }
+    ASSERT_TRUE(died) << "precondition: the joiner's agent never died";
     ASSERT_GE(dead_arrivals, 1) << "precondition: the joiner's agent never left the world";
 
     // Respawn, still on the base acked before the death.
