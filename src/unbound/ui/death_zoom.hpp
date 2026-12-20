@@ -97,6 +97,7 @@ namespace detail {
 ///   `elapsed_ns <= 0` gives `start` exactly, `elapsed_ns >= k_death_cam_rise_ns` gives `top`
 ///   exactly (every field, bit for bit). The distance to `top.position_mm` never increases with
 ///   `elapsed_ns`. Pure.
+/// \todo ISSUE 26-12-20-12 Decide: should the death cam's rise keep the death site in frame?
 [[nodiscard]] inline CameraPose deathCamRisePose(CameraPose const& start, CameraPose const& top,
                                                  std::int64_t elapsed_ns) {
     if (elapsed_ns <= 0) return start;
@@ -127,6 +128,7 @@ namespace detail {
 ///     `ego` from above. At e == d0 the result equals src; it tends to `ego` as remaining_ns falls
 ///     to D. A total that grows (a reset hold) moves d0 past
 ///     e again, back to the rise-or-top branch. Pure.
+/// \todo ISSUE 26-12-20-13 Decide: should the short-hold descent look down at the held body?
 [[nodiscard]] inline std::optional<CameraPose> deathCamPose(
     CameraPose const& start, CameraPose const& top, std::optional<CameraPose> const& ego,
     std::int64_t elapsed_ns, std::optional<std::int64_t> remaining_ns) {

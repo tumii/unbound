@@ -42,6 +42,8 @@ namespace unbound::app {
 ///   the roof. The test resolution is the step: a feature thinner than it can be missed. Pure.
 /// \pre `buildRegionIndex` has run on `map`; `map.structure_grid` as render3d::cameraObstacles
 ///   needs.
+/// \todo ISSUE 26-12-20-10 The death cam's cleared start is unmeasured on large maps
+/// \todo ISSUE 26-12-20-11 The death cam's cleared start can face a wall for its first frames
 [[nodiscard]] CameraPose deathCamClearStart(GameMap const& map, CameraPose const& start,
                                             CameraPose const& top);
 
