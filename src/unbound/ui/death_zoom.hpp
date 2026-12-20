@@ -69,26 +69,58 @@ namespace detail {
     return (3.0 * c * c) - (2.0 * c * c * c);
 }
 
+}  // namespace detail
+
+/// \brief How far ahead of the held body the descent's view target lies, along the player's own
+///   view direction.
+inline constexpr double k_death_cam_view_target_mm = 10'000.0;
+
 /// \brief The descent's pose `s` of the way from `src` to `ego` under the top view `top`.
-/// \detail Yaw and pitch as blendDeathCamPose. The position is the quadratic Bezier
-///   `(1-s)^2 src + 2s(1-s) c + s^2 ego` whose control point `c` sits above the horizontal
-///   midpoint of `src` and `ego` at height max((src.z + ego.z) / 2, (top.z + ego.z) / 2). From
-///   the top view (src.z = top.z) `c` is the midpoint and the path is the straight line; from
-///   lower down the path lifts toward half the top view's height over the middle and comes down
-///   onto `ego` from above. Pure.
+/// \detail Position: the quadratic Bezier (1-s)^2 src + 2s(1-s) c + s^2 ego, c above the
+///   horizontal midpoint of src and ego at height max((src.z + ego.z) / 2, (top.z + ego.z) / 2)
+///   (from the top view the straight line; from lower down an arc that comes down onto `ego`).
+///   Orientation: one rotation toward the held body's view target T = ego.position_mm +
+///   f(ego) * k_death_cam_view_target_mm, f(y, p) = (cos p cos y, cos p sin y, sin p): the view
+///   direction is the spherical interpolation of f(src) toward l = the unit vector from this
+///   pose's position to T (f(ego) when nearer than 1 mm) by w = smoothstep(min(2s, 1)); for
+///   opposite directions (angle above pi - 1e-6) it is f(src) for w < 0.5, else l; for an angle
+///   below 1e-9 it is l. Yaw = atan2(v.y, v.x), pitch = asin(v.z) clamped to
+///   +-k_camera_pitch_limit_rad. So for s >= 0.5 the camera looks straight at T. s <= 0 gives
+///   `src` and s >= 1 gives `ego`, exactly (every field). Pure.
+/// \pre src, ego and top finite; ego.pitch_rad within +-k_camera_pitch_limit_rad.
 [[nodiscard]] inline CameraPose descendDeathCamPose(CameraPose const& src, CameraPose const& ego,
                                                     CameraPose const& top, double s) {
+    if (s <= 0.0) return src;
+    if (s >= 1.0) return ego;
+    auto const direction = [](double yaw, double pitch) {
+        return Vec3d{std::cos(pitch) * std::cos(yaw), std::cos(pitch) * std::sin(yaw),
+                     std::sin(pitch)};
+    };
     Vec3d const& a = src.position_mm;
     Vec3d const& b = ego.position_mm;
     Vec3d const control{(a.x + b.x) * 0.5, (a.y + b.y) * 0.5,
                         std::max((a.z + b.z) * 0.5, (top.position_mm.z + b.z) * 0.5)};
     double const u = 1.0 - s;
-    CameraPose pose = blendDeathCamPose(src, ego, s);
-    pose.position_mm = (a * (u * u)) + (control * (2.0 * s * u)) + (b * (s * s));
-    return pose;
+    Vec3d const position = (a * (u * u)) + (control * (2.0 * s * u)) + (b * (s * s));
+    Vec3d const ego_forward = direction(ego.yaw_rad, ego.pitch_rad);
+    Vec3d const to_target = b + (ego_forward * k_death_cam_view_target_mm) - position;
+    double const distance = std::sqrt(dot(to_target, to_target));
+    Vec3d const look = distance < 1.0 ? ego_forward : to_target * (1.0 / distance);
+    Vec3d const from = direction(src.yaw_rad, src.pitch_rad);
+    double const w = detail::deathCamSmoothstep(std::min(2.0 * s, 1.0));
+    double const theta = std::acos(std::clamp(dot(from, look), -1.0, 1.0));
+    Vec3d view = look;
+    if (theta > std::numbers::pi - 1e-6) {
+        view = w < 0.5 ? from : look;
+    } else if (theta >= 1e-9) {
+        double const sin_theta = std::sin(theta);
+        view = (from * (std::sin((1.0 - w) * theta) / sin_theta)) +
+               (look * (std::sin(w * theta) / sin_theta));
+    }
+    double const pitch = std::clamp(std::asin(std::clamp(view.z, -1.0, 1.0)),
+                                    -k_camera_pitch_limit_rad, k_camera_pitch_limit_rad);
+    return CameraPose{position, std::atan2(view.y, view.x), pitch};
 }
-
-}  // namespace detail
 
 /// \brief The rise's pose `elapsed_ns` after it started, from `start` toward `top`.
 /// \detail With `x = clamp(elapsed_ns / k_death_cam_rise_ns, 0, 1)` and `e = 3x^2 - 2x^3`:
@@ -119,16 +151,10 @@ namespace detail {
 ///   - ego nullopt: nullopt when remaining_ns <= C + D, else deathCamRisePose(start, top, e);
 ///   - else, with total = e + remaining_ns, d0 = max(0, total - (C + D)), d1 = total - D:
 ///     e < d0 gives deathCamRisePose(start, top, e); otherwise, with src =
-///     deathCamRisePose(start, top, d0), x = (e - d0) / (d1 - d0) and s = 3x^2 - 2x^3, pitch
-///     src.pitch + (ego.pitch - src.pitch) * s, yaw src.yaw_rad + d * s with d the yaw difference
-///     ego.yaw_rad - src.yaw_rad wrapped into (-pi, pi], and position the quadratic Bezier
-///     (1-s)^2 src + 2s(1-s) c + s^2 ego with c above the horizontal midpoint of src and ego at
-///     height max((src.z + ego.z) / 2, (top.z + ego.z) / 2): from the top view the straight line,
-///     from lower down an arc lifted toward half the top view's height that comes down onto
-///     `ego` from above. At e == d0 the result equals src; it tends to `ego` as remaining_ns falls
-///     to D. A total that grows (a reset hold) moves d0 past
-///     e again, back to the rise-or-top branch. Pure.
-/// \todo ISSUE 26-12-20-13 The death cam's descent turns level too early
+///     deathCamRisePose(start, top, d0), x = (e - d0) / (d1 - d0) and s = 3x^2 - 2x^3,
+///     descendDeathCamPose(src, ego, top, s). At e == d0 the result equals src; it tends to `ego`
+///     as remaining_ns falls to D. A total that grows (a reset hold) moves d0 past e again, back to
+///     the rise-or-top branch. Pure.
 [[nodiscard]] inline std::optional<CameraPose> deathCamPose(
     CameraPose const& start, CameraPose const& top, std::optional<CameraPose> const& ego,
     std::int64_t elapsed_ns, std::optional<std::int64_t> remaining_ns) {
@@ -147,7 +173,7 @@ namespace detail {
     if (e < d0) return deathCamRisePose(start, top, e);
     CameraPose const src = deathCamRisePose(start, top, d0);
     double const x = static_cast<double>(e - d0) / static_cast<double>(d1 - d0);
-    return detail::descendDeathCamPose(src, *ego, top, detail::deathCamSmoothstep(x));
+    return descendDeathCamPose(src, *ego, top, detail::deathCamSmoothstep(x));
 }
 
 }  // namespace unbound::ui

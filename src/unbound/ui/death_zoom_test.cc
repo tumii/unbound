@@ -347,25 +347,23 @@ TEST(DeathCamDescentTest, FromTheTopViewItIsTheStraightLine) {
 TEST(DescendDeathCamPoseTest, TheEndsAreTheSourceAndTheEgoExactly) {
     CameraPose const src = camStart();
     CameraPose const ego = egoPose();
-    expectSamePose(detail::descendDeathCamPose(src, ego, topPose(), 0.0), src);
-    CameraPose const end = detail::descendDeathCamPose(src, ego, topPose(), 1.0);
+    expectSamePose(descendDeathCamPose(src, ego, topPose(), 0.0), src);
+    CameraPose const end = descendDeathCamPose(src, ego, topPose(), 1.0);
     EXPECT_EQ(end.position_mm.x, ego.position_mm.x);
     EXPECT_EQ(end.position_mm.y, ego.position_mm.y);
     EXPECT_EQ(end.position_mm.z, ego.position_mm.z);
     expectNearPose(end, ego, 0.0, 1e-12);
 }
 
-TEST(DescendDeathCamPoseTest, HorizontallyItIsTheStraightLineAndYawAndPitchAreTheBlend) {
+TEST(DescendDeathCamPoseTest, HorizontallyItIsTheStraightLine) {
     CameraPose const src = camStart();
     CameraPose const ego = egoPose();
     for (double const s : {0.1, 0.25, 0.5, 0.8}) {
-        CameraPose const p = detail::descendDeathCamPose(src, ego, topPose(), s);
+        CameraPose const p = descendDeathCamPose(src, ego, topPose(), s);
         CameraPose const blend = detail::blendDeathCamPose(src, ego, s);
         EXPECT_NEAR(p.position_mm.x, blend.position_mm.x, 1e-6) << s;
         EXPECT_NEAR(p.position_mm.y, blend.position_mm.y, 1e-6) << s;
         EXPECT_GE(p.position_mm.z, blend.position_mm.z - 1e-6) << s << " never below the line";
-        EXPECT_EQ(p.yaw_rad, blend.yaw_rad) << s;
-        EXPECT_EQ(p.pitch_rad, blend.pitch_rad) << s;
     }
 }
 
@@ -373,7 +371,7 @@ TEST(DescendDeathCamPoseTest, AStartAtTheTopViewsHeightGivesTheStraightLine) {
     CameraPose const ego = egoPose();
     CameraPose const src{Vec3d{-7000.0, 4000.0, topPose().position_mm.z}, 1.0, -1.2};
     for (double const s : {0.2, 0.5, 0.9}) {
-        CameraPose const p = detail::descendDeathCamPose(src, ego, topPose(), s);
+        CameraPose const p = descendDeathCamPose(src, ego, topPose(), s);
         Vec3d const line = src.position_mm + ((ego.position_mm - src.position_mm) * s);
         EXPECT_NEAR(length(p.position_mm - line), 0.0, 1e-6) << s;
     }
