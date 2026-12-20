@@ -199,6 +199,38 @@ TEST(OverviewLevelAt, OnFoldedLevelsPicksEachLevelInItsOwnBand) {
     EXPECT_EQ(levelAt(map, 4000.0 - probe, Held{3u}), 1u) << "a held level at the count is ignored";
 }
 
+TEST(OverviewLevels, ATwoLayerMapWithACoincidentCeilingHasOneLevelOnLayerZero) {
+    GameMap const map = flatLayers({0.0, 0.0});
+    EXPECT_FALSE(isClosedGroundLayer(map, 0));
+    EXPECT_EQ(foldedGroundLayer(map, 0), 0u);
+    EXPECT_EQ(overviewLevelLayers(map), Layers{0u});
+    for (double z : {-1000.0, 0.0, 50'000.0}) EXPECT_EQ(levelAt(map, z, Held{}), 0u) << z;
+    EXPECT_EQ(buildOverviewLevels(map, 4, 3).terrains.size(), 1u);
+}
+
+TEST(OverviewLevelOverloads, WithTheMapsLevelListTheyEqualTheComputingOnes) {
+    for (GameMap const& map :
+         {foldedMiddle(), flatLayers({0.0, 0.0, 1000.0, 2000.0, 3000.0}), floorCeilingRoof(),
+          flatLayers({0.0, 1000.0, 2000.0, 3000.0, 4000.0}), hillyGroundWithRoundShaft()}) {
+        Layers const layers = overviewLevelLayers(map);
+        for (auto const& p : k_points) {
+            MilliMeterF64 const x = milliMetersF64(p[0]);
+            MilliMeterF64 const y = milliMetersF64(p[1]);
+            for (std::uint32_t k = 0; k + 1 < layers.size(); ++k) {
+                EXPECT_QUANTITY_EQ(overviewLevelBoundary(map, k, x, y),
+                                   overviewLevelBoundary(map, layers, k, x, y));
+            }
+            for (double z = -2000.0; z <= 70'000.0; z += 250.0) {
+                for (Held const held : {Held{}, Held{0u}, Held{1u}, Held{2u}, Held{7u}}) {
+                    EXPECT_EQ(overviewLevelAt(map, x, y, milliMetersF64(z), held),
+                              overviewLevelAt(map, layers, x, y, milliMetersF64(z), held))
+                        << z;
+                }
+            }
+        }
+    }
+}
+
 TEST(OverviewLevelAt, AMapWhoseOnlyOpenLayerIsTheTopHasOneLevel) {
     GameMap const map = flatLayers({0.0, 0.0, 1000.0});
     for (double z : {-5000.0, 0.0, 500.0, 50'000.0}) EXPECT_EQ(levelAt(map, z, Held{}), 0u) << z;
@@ -387,6 +419,33 @@ TEST(OverviewLevelsSkatepark, TwoLevelsAboveAClosedFloorWithAShadedDefault) {
     OverviewTerrain const& grid = levels.at(levels.default_level);
     EXPECT_FALSE(std::all_of(grid.shade.begin(), grid.shade.end(),
                              [&](std::uint8_t s) { return s == grid.shade.front(); }));
+}
+
+// A viewer standing on the lower level's ground where it lies below the boundary (a pit under the
+// upper level) is on level 0.
+TEST(OverviewLevelsSkatepark, AViewerInAPitIsOnLevelZero) {
+    GameMap const map = loadMap("maps/ubd_skatepark.map.ubd");
+    Layers const layers = overviewLevelLayers(map);
+    ASSERT_EQ(layers.size(), 2u);
+    constexpr int k_cells = 48;
+    double const w_mm = map.width_m * 1000.0;
+    double const d_mm = map.depth_m * 1000.0;
+    int pits = 0;
+    for (int r = 0; r < k_cells; ++r) {
+        for (int c = 0; c < k_cells; ++c) {
+            MilliMeterF64 const x = milliMetersF64(-w_mm / 2.0 + (c + 0.5) * (w_mm / k_cells));
+            MilliMeterF64 const y = milliMetersF64(-d_mm / 2.0 + (r + 0.5) * (d_mm / k_cells));
+            MilliMeterF64 const feet = layerSurfaceAt(map, layers[0], x, y).height_mm;
+            if (feet + milliMetersF64(k_overview_level_probe_mm) >=
+                overviewLevelBoundary(map, 0, x, y)) {
+                continue;
+            }
+            ++pits;
+            EXPECT_EQ(overviewLevelAt(map, x, y, feet, Held{}), 0u) << c << "," << r;
+            EXPECT_EQ(overviewLevelAt(map, layers, x, y, feet, Held{}), 0u) << c << "," << r;
+        }
+    }
+    EXPECT_GT(pits, 0);
 }
 
 }  // namespace
