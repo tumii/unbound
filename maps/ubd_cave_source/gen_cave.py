@@ -56,8 +56,10 @@ Contract (what the map test may pin):
   it stands up to `wall_top_m`. Its foot stays at `wall_inner_m` and its upper end meets the ceiling
   at the middle hole's rim; no part of it rises through the top.
 - Tunnels: each wall is pierced by two exact circles across its thickness, the highway tunnel of
-  `pipe_radius_m` about the pipe axis at `highway_radius_m`, whose height is the pipe's bottom
-  (`pipe_bottom_below_plaza_m` under `plaza_m`) plus `pipe_radius_m`, and the outer tunnel of
+  `pipe_radius_m` + `highway_lining_clear_m` about the pipe axis at `highway_radius_m`, whose
+  height is the pipe's bottom (`pipe_bottom_below_plaza_m` under `plaza_m`) plus `pipe_radius_m`
+  (the lining sits that clearance behind the highway's ride surface, so inside the wall the bend
+  is the only ride surface and no lining face is coplanar with it), and the outer tunnel of
   `outer_tunnel_radius_m` at `outer_tunnel_at_m`, whose axis lies `outer_tunnel_radius_m` over the
   outer floor (`plaza_m` + `outer_rise_m`), so its lowest point lies on the outer floor. A heavy
   (capsule radius 0.7 m, height 2.2 m) standing in it reaches 1.1 m from the axis; two side by side
@@ -87,8 +89,10 @@ Contract (what the map test may pin):
 - Crystals: per quadrant one crystal feature per `crystal_spots` entry (mirrored), capsules hanging
   from the ceiling with the upper end in the rock, in the quadrant's colour; one light each (12 of
   `k_max_local_lights`).
-- Rocks: `rock_per_quadrant` rock features per quadrant (mirrored), reach inside `rock_ring_m`,
-  `rock_wall_margin_deg` off the walls, sunk into the floor; the generator refuses to write fewer.
+- Rocks: `rock_per_quadrant` rock features per quadrant (mirrored), each centre inside
+  `rock_ring_m` and `rock_wall_margin_deg` off the walls, its reach (radius plus half length)
+  between `crater_radius_m` and `inner_lip_m`, sunk into the floor; the generator refuses to write
+  fewer.
 
 Run from anywhere:  python3 maps/ubd_cave_source/gen_cave.py [--check]
 """
@@ -151,6 +155,7 @@ class Layout:
     wall_top_m: float = 45.0
     pipe_thickness_m: float = 1.0
     highway_lining_thickness_m: float = 2.6
+    highway_lining_clear_m: float = 0.02
     outer_tunnel_radius_m: float = 1.5
     outer_tunnel_at_m: float = 145.0
     outer_lining_thickness_m: float = 0.7
@@ -487,7 +492,8 @@ def walls_and_highway(lay):
                                     mm(0.5 * (lay.wall_bottom_m - 1.0 + z_s + rho) - mid_z)],
                       "half_mm": [mm(0.5 * (lay.wall_inner_m - u_end + 1.0)), mm(cut_half_y),
                                   mm(0.5 * (z_s + rho - lay.wall_bottom_m + 1.0))]}]})
-        out.append(wall_tunnel(lay, deg, r_hw, axis_z, lay.pipe_radius_m, lay.highway_lining_thickness_m))
+        out.append(wall_tunnel(lay, deg, r_hw, axis_z, lay.pipe_radius_m + lay.highway_lining_clear_m,
+                               lay.highway_lining_thickness_m - lay.highway_lining_clear_m))
         out.append(wall_tunnel(lay, deg, lay.outer_tunnel_at_m, outer_axis_z, lay.outer_tunnel_radius_m,
                                lay.outer_lining_thickness_m))
         out += arch(lay, deg)[3]

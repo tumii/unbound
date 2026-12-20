@@ -411,6 +411,7 @@ TEST(UbdCaveMap, PlayBoundsAreACircleOfTwoHundredMetresAboutTheOrigin) {
 constexpr double k_wall_deg[] = {0.0, 90.0, 180.0, 270.0};
 constexpr double k_highway_axis_z = 15500.0;
 constexpr double k_highway_tunnel_r = 6000.0;
+constexpr double k_highway_lining_clear = 20.0;
 constexpr double k_outer_tunnel_at = 145000.0;
 constexpr double k_outer_tunnel_axis_z = 13000.0;
 constexpr double k_outer_tunnel_r = 1500.0;
@@ -480,17 +481,20 @@ TEST(UbdCaveMap, EachWallIsFourMetresThickNothingStandsJustBesideIt) {
 }
 
 // A circular tunnel of radius `r` about (`at`, `axis_z`) through every wall: at along = at + d the
-// structure column is open strictly inside the circle and occupied just outside it.
-void expectTunnel(double at, double axis_z, double r, std::initializer_list<double> ds) {
+// structure column is open strictly inside the circle and occupied just outside the wall's circle
+// of radius `r` + `clear` about the same axis.
+void expectTunnel(double at, double axis_z, double r, std::initializer_list<double> ds,
+                  double clear = 0.0) {
     for (double const a : k_wall_deg) {
         for (double const d : ds) {
             double const h = std::sqrt(r * r - d * d);
+            double const hw = std::sqrt((r + clear) * (r + clear) - d * d);
             for (double const across : k_across) {
                 Xy const p = wallPoint(a, at + d, across);
                 expectSpan(p, axis_z - h + 20.0, axis_z + h - 20.0, false, "tunnel");
-                EXPECT_TRUE(structureAt(p.x, p.y, axis_z - h - 40.0))
+                EXPECT_TRUE(structureAt(p.x, p.y, axis_z - hw - 40.0))
                     << a << " deg d " << d << " across " << across << " below the tunnel";
-                EXPECT_TRUE(structureAt(p.x, p.y, axis_z + h + 40.0))
+                EXPECT_TRUE(structureAt(p.x, p.y, axis_z + hw + 40.0))
                     << a << " deg d " << d << " across " << across << " above the tunnel";
             }
         }
@@ -498,7 +502,8 @@ void expectTunnel(double at, double axis_z, double r, std::initializer_list<doub
 }
 
 TEST(UbdCaveMap, EachWallHasACircularHighwayTunnelOfThePipesRadiusAboutThePipeAxis) {
-    expectTunnel(k_highway, k_highway_axis_z, k_highway_tunnel_r, {0.0, 3000.0, -3000.0, 5900.0});
+    expectTunnel(k_highway, k_highway_axis_z, k_highway_tunnel_r, {0.0, 3000.0, -3000.0, 5900.0},
+                 k_highway_lining_clear);
 }
 
 TEST(UbdCaveMap, EachWallHasACircularOuterTunnelWhoseLowestPointIsOnTheOuterFloor) {

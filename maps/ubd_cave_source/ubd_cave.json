@@ -4050,8 +4050,8 @@
       ],
       "yaw_deg": 0.0,
       "length_mm": 4100.0,
-      "radius_mm": 6000.0,
-      "thickness_mm": 2600.0,
+      "radius_mm": 6020.0,
+      "thickness_mm": 2580.0,
       "sweep_start_deg": 0,
       "sweep_deg": 360
     },
@@ -4212,8 +4212,8 @@
       ],
       "yaw_deg": 90.0,
       "length_mm": 4100.0,
-      "radius_mm": 6000.0,
-      "thickness_mm": 2600.0,
+      "radius_mm": 6020.0,
+      "thickness_mm": 2580.0,
       "sweep_start_deg": 0,
       "sweep_deg": 360
     },
@@ -4374,8 +4374,8 @@
       ],
       "yaw_deg": 180.0,
       "length_mm": 4100.0,
-      "radius_mm": 6000.0,
-      "thickness_mm": 2600.0,
+      "radius_mm": 6020.0,
+      "thickness_mm": 2580.0,
       "sweep_start_deg": 0,
       "sweep_deg": 360
     },
@@ -4536,8 +4536,8 @@
       ],
       "yaw_deg": 270.0,
       "length_mm": 4100.0,
-      "radius_mm": 6000.0,
-      "thickness_mm": 2600.0,
+      "radius_mm": 6020.0,
+      "thickness_mm": 2580.0,
       "sweep_start_deg": 0,
       "sweep_deg": 360
     },
