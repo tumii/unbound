@@ -44,8 +44,10 @@ Contract (what the map test may pin):
   `wall_half_thickness_m` thick, from `wall_bottom_m` (below the deep floor) to `wall_top_m` (above
   the ceiling, below the top), solid without a gap except where its two tunnels pierce it.
 - Tunnels: each wall is pierced by two exact circles across its thickness, the highway tunnel of
-  `pipe_radius_m` about the pipe axis at `highway_radius_m` and the outer tunnel of
-  `outer_tunnel_radius_m` at `outer_tunnel_at_m`, whose lowest point lies on the outer floor. A heavy
+  `pipe_radius_m` about the pipe axis at `highway_radius_m`, whose height is the pipe's bottom
+  (`pipe_bottom_below_plaza_m` under `plaza_m`) plus `pipe_radius_m`, and the outer tunnel of
+  `outer_tunnel_radius_m` at `outer_tunnel_at_m`, whose axis lies `outer_tunnel_radius_m` over the
+  outer floor (`plaza_m` + `outer_rise_m`), so its lowest point lies on the outer floor. A heavy
   (capsule radius 0.7 m, height 2.2 m) standing in it reaches 1.1 m from the axis; two side by side
   would reach 1.506 m, so only one fits at a time.
 - Highway: the lower part of the pipe, `pipe_thickness_m` thick, in a full circle through all four
