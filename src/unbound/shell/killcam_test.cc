@@ -349,16 +349,6 @@ TEST(KillCamSkipDelayTest, AtOrBelowTheMarginThereIsNoGate) {
     EXPECT_QUANTITY_EQ(killCamSkipDelay(NanosecondI64{0 * ns}), NanosecondI64{0 * ns});
 }
 
-// --- afterDeathView -----------------------------------------------------------------------------
-
-TEST(AfterDeathViewTest, APublishedHeldRespawnLandsInPlay) {
-    EXPECT_EQ(afterDeathView(true), AfterDeathView::k_held_play);
-}
-
-TEST(AfterDeathViewTest, WithoutOneItOpensTheSpawnScreen) {
-    EXPECT_EQ(afterDeathView(false), AfterDeathView::k_spawn_screen);
-}
-
 // --- requestsSpawnRelease -----------------------------------------------------------------------
 
 bool requests(KillCamInputEvent const& e, bool over_hud = false) {

@@ -171,10 +171,6 @@ NanosecondI64 killCamSkipDelay(NanosecondI64 respawn_delay) {
     return std::min(after_margin, k_killcam_skip_cap_ns);
 }
 
-AfterDeathView afterDeathView(bool held_respawn_published) {
-    return held_respawn_published ? AfterDeathView::k_held_play : AfterDeathView::k_spawn_screen;
-}
-
 std::string killCamLabel(std::string_view killer_name) {
     return "KILLCAM · " + std::string(killer_name);
 }

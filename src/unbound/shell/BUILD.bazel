@@ -913,6 +913,8 @@ cc_test(
         "//unbound/game:loadout",
         "//unbound/state:agent",
         "//src/unbound/ui:bodiless_kind",
+        "//src/unbound/ui:death_zoom",
+        "//src/unbound/ui:funnel_panels",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

@@ -273,6 +273,7 @@ CameraState makeCameraState(ShellSession const& session, GameConfig const& confi
     state.spectate_port = launch_port;
     state.spectator_camera = ui::SpectatorCamera{session.free_camera_start_pose};
     state.last_ego_pos_mm = ego_start_mm;
+    state.last_live_ego_pos_mm = ego_start_mm;
     return state;
 }
 
@@ -562,6 +563,10 @@ ListenerPose updateListener(CameraState& state, FrameInputs const& in, CameraReq
                                       static_cast<double>(toMillimeters(position.y)),
                                       static_cast<double>(toMillimeters(position.z))};
         state.last_body_yaw = facing_yaw;
+        if (local.state.live.vitals.spawn_hold_remaining_ns <= 0 * ns) {
+            state.last_live_ego_pos_mm = state.last_ego_pos_mm;
+            state.last_live_body_yaw = facing_yaw;
+        }
     }
     ListenerPose ego_pose{.position = SoundVec3{state.last_ego_pos_mm.x, state.last_ego_pos_mm.y,
                                                 state.last_ego_pos_mm.z},
