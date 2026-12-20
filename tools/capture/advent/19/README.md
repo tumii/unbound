@@ -132,10 +132,10 @@ HUD set `cap`, 1536x1080, track `c_pov.track.ubd` (first-person view of agent 1)
 | `c_walk.mp4` | `c_walk` | 0–1500 | 1.52 s |
 | `c_fly150.mp4` | `c_fly150` | 0–1600 | 1.62 s |
 | `c_fly250.mp4` | `c_fly250` | 0–1650 | 1.67 s |
-| `c_vr8_call.mp4` | `c_vr8_call` | 0–6000 | not yet captured |
-| `c_vr8_x3.mp4` | `c_vr8_x3` | 37970–39620 | not yet captured |
-| `c_vr8_x2.mp4` | `c_vr8_x2` | 35970–37620 | not yet captured |
-| `c_vr8_x15.mp4` | `c_vr8_x15` | 33970–35620 | not yet captured |
+| `c_vr8_call.mp4` | `c_vr8_call` | 0–6000 | 6.02 s |
+| `c_vr8_x3.mp4` | `c_vr8_x3` | 37970–39620 | 1.67 s |
+| `c_vr8_x2.mp4` | `c_vr8_x2` | 35970–37620 | 1.67 s |
+| `c_vr8_x15.mp4` | `c_vr8_x15` | 33970–35620 | 1.67 s |
 
 ## Stills
 
@@ -209,8 +209,8 @@ HUD set `cap`, 1536x1080, config dir `generated/advent/19/config`.
 
 | capture | scene | track | recording ms | beats inside (ms) | raw length |
 |---|---|---|---|---|---|
-| `r_offense.mp4` | `r_offense` | `r_pov9` (Maul) | 4300–6100 | grab 5020, kill 5150 | not yet captured |
-| `r_defense.mp4` | `r_defense` | `r_pov2` (Warden) | 0–3150 | spot 190, Impaler kill 690, grab 1620, pistol kill 1820 | not yet captured |
+| `r_offense.mp4` | `r_offense` | `r_pov9` (Maul) | 4300–6100 | grab 5020, kill 5150 | 1.82 s |
+| `r_defense.mp4` | `r_defense` | `r_pov2` (Warden) | 0–3150 | spot 190, Impaler kill 690, grab 1620, pistol kill 1820 | 3.17 s |
 | `r_onflag.mp4` | `r_onflag` | `r_pov0` (Bastion) | 1300–4200 | grab 1620, kill 2060, return 3420 | 2.92 s |
 
 ## Stills
