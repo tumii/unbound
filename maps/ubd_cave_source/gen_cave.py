@@ -6,8 +6,8 @@ source: five 16-bit grayscale PNG layers, an 8-bit sky image and a JSON manifest
 this script.
 
 The cave is a plaza around a bowl under the central crater, ringed by the highway trough and a
-higher outer floor; four coloured skylight holes on the quarter bisectors open the roof, and the
-outer quarter of each hole's wall drops as a sheer cliff to the cave floor. Past the open radius
+higher outer floor; four coloured skylight holes on the quarter bisectors open the roof, and
+behind each hole the floor rises as a wedge to the ceiling. Past the open radius
 the ceiling curves down onto the floor and closes the cave. Every number lives in the frozen
 `Layout` record; the height functions, region builders and zone builders only combine its fields.
 
@@ -16,7 +16,7 @@ identical samples, layer 2 = cave floor (spawn layer), layer 3 = cave ceiling, l
 (overview layer). The 0-1 gap has zero thickness, so the slab 1-2 is ground everywhere until a
 region opens it: the trough is a void circle through that slab re-filled inside its inner lip, which
 gives it exact vertical, circular lips flush with both floors. The crater and the holes are void
-circles through the roof slab 3-4; the cliffs are solid polygons filling the cave gap 2-3.
+circles through the roof slab 3-4.
 
 Contract (what the map test may pin):
 - 5 layers at 1 m baked cells (`cell_mm` / `refine`), a 2 `half_extent_m` square, `spawn_layer` 2,
@@ -33,10 +33,14 @@ Contract (what the map test may pin):
 - The four holes (`hole_radius_m` at `hole_distance_m` on the
   bisectors) are open from the floor to the sky; the holes carry the quadrant colours NE yellow,
   NW blue, SW green, SE red as outline colours.
-- Cliffs: outward of each hole's outer quarter, out to `bulge_outer_m` from its centre, the column
-  is solid from below the floor to the top; toward the map centre the cave stays open.
+- Wedges: behind each hole the floor rises to the ceiling inward of `wedge_line_m`. The line lies
+  `wedge_tuck_m` inside the hole's outermost point on the bisector, curving out to `rim_outer_m` at
+  `wedge_flank_deg` off it. Over `wedge_run_m` the floor rises as (1 - d / run)^2 of the ceiling's
+  height above the plain floor. Outward of the line the floor meets the ceiling; toward the map
+  centre the cave stays open. The holes lie on the bisectors 45 + 90 k degrees, which
+  `bisector_offset_deg` assumes.
 - Clearance: ceiling minus floor is at least 20 m at `highway_radius_m`, 15 m at 125 m and 10 m at
-  145 m.
+  145 m at least 10 degrees off every bisector (the wedges close the cave there).
 - Top: inside `pock_max_centre_m` and outside `crater_radius_m` + `pock_clearance_m` it lies within `pock_depth_max_m` of `top_m` (pock marks at most
   that deep, their rims at most a quarter of it high); past `top_rim_crest_m` it is `top_m` +
   `top_rim_rise_m`.
