@@ -43,7 +43,7 @@ bool waitingForTurn(LocalPlayerView const& local) {
 void landAfterDeath(DeathState& state, ScreenState& screen, FunnelState& funnel, bool has_body,
                     bool waiting_turn) {
     if (!waiting_turn && !(has_body || state.ego_had_body_last_frame) &&
-        app::afterDeathView(state.death_respawn_published) == app::AfterDeathView::k_spawn_screen) {
+        !state.death_respawn_published) {
         openSpawnScreen(state, screen, funnel);
         return;
     }
