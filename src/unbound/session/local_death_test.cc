@@ -11,6 +11,7 @@
 #include "src/unbound/shell/killcam.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/game/match_event.hpp"
+#include "unbound/state/agent.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
 
 // local_death.hpp: the session threads' death count and cause,
@@ -97,6 +98,49 @@ TEST(LocalDeathTrackerBodyTest, APersistingOrDisappearingBodyKeepsTheRequest) {
     t.observeBody(false);
     EXPECT_TRUE(t.ego_suicide_requested);
     EXPECT_FALSE(t.had_body);
+}
+
+// A suicide answered by a held body: the held body is not a fresh life, its release is.
+TEST(LocalDeathTrackerBodyTest, AHeldBodyKeepsTheRequestUntilItsRelease) {
+    LocalDeathTracker t;
+    t.observeBody(true);
+    t.ego_suicide_requested = true;
+    t.observeBody(false);  // dead, answered by a body held until release
+    EXPECT_TRUE(t.ego_suicide_requested);
+    t.observeBody(true);  // released
+    EXPECT_FALSE(t.ego_suicide_requested);
+}
+
+TEST(LocalDeathTrackerBodyTest, TheKillBetweenStillConsumesTheRequest) {
+    LocalDeathTracker t;
+    t.observeBody(true);
+    t.ego_suicide_requested = true;
+    EXPECT_EQ(t.observe(kill(k_me, k_me), k_me), DeathCause::k_suicide);
+    t.observeBody(false);
+    EXPECT_FALSE(t.ego_suicide_requested);
+    t.observeBody(true);
+    EXPECT_FALSE(t.ego_suicide_requested);
+}
+
+// --- bodyStartsLife -------------------------------------------------------------------------
+
+PlayerState body(bool hold_until_release, std::int64_t hold_ms) {
+    PlayerState a;
+    a.spawn.hold_until_release = hold_until_release;
+    a.live.vitals.spawn_hold_remaining_ns = ms(hold_ms);
+    return a;
+}
+
+TEST(BodyStartsLifeTest, ALiveBodyStartsALife) { EXPECT_TRUE(bodyStartsLife(body(false, 0))); }
+
+TEST(BodyStartsLifeTest, ATimedHoldStartsALife) { EXPECT_TRUE(bodyStartsLife(body(false, 500))); }
+
+TEST(BodyStartsLifeTest, ABodyHeldForReleaseDoesNot) {
+    EXPECT_FALSE(bodyStartsLife(body(true, 500)));
+}
+
+TEST(BodyStartsLifeTest, TheReleaseFlagWithoutAHoldStartsALife) {
+    EXPECT_TRUE(bodyStartsLife(body(true, 0)));
 }
 
 // --- pendingKillCamFor -----------------------------------------------------------------------

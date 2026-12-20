@@ -9,6 +9,7 @@
 #include "src/unbound/shell/session_datums.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/game/match_event.hpp"
+#include "unbound/state/agent.hpp"
 
 // The session threads' rules for the local player's deaths --
 // counting them with their cause, remembering a pending suicide request, and the kill-cam a death
@@ -38,8 +39,15 @@ struct LocalDeathTracker {
     ///   body at the previous call, or at the first call with `had_body` still false) clears
     ///   `ego_suicide_requested` -- a request that never became a kill does not outlive the next
     ///   life. A body that persists or disappears leaves it; `had_body` becomes `has_body`.
+    ///   Callers pass whether the local agent has a body for which bodyStartsLife holds.
     void observeBody(bool has_body);
 };
+
+/// \brief Whether `agent` counts as a body for LocalDeathTracker::observeBody: false while it is
+///   held until release (`spawn.hold_until_release` and `live.vitals.spawn_hold_remaining_ns >
+///   0`, the body a death is answered with), true otherwise (a live body, a timed hold, the flag
+///   with a hold of 0). Pure.
+[[nodiscard]] bool bodyStartsLife(PlayerState const& agent);
 
 /// \brief A kill of the local player that should start a kill-cam on the next publish: whose
 ///   first person replays, the recording time the kill event entered the buffer, how much before

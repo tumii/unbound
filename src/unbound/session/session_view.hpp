@@ -139,6 +139,9 @@ class SessionViewBuilder {
     void setForcedTeamMoves(std::uint32_t count);
     /// \brief Sets `SessionView::local.mode_changes` now and on every later `setWorld`.
     void setModeChanges(std::uint32_t count);
+    /// \brief Sets `SessionView::local.respawn_refusals` now and on every later `setWorld`
+    ///   (a body or none).
+    void setRespawnRefusals(std::uint32_t count);
     /// \brief Replaces every field of `SessionView::local` with `local`'s except `world_tick`,
     ///   which stays the published world's (a kill-cam's spooled view carries the
     ///   live local player -- agent id, body, hold, bodiless kind, team -- over the replayed
@@ -202,6 +205,7 @@ class SessionViewBuilder {
     std::uint64_t m_published_ended_version = 0;
     std::uint32_t m_forced_team_moves = 0;
     std::uint32_t m_mode_changes = 0;
+    std::uint32_t m_respawn_refusals = 0;
 };
 
 /// \brief Holds `SessionView::map_loading` set for its lifetime: the constructor sets it to

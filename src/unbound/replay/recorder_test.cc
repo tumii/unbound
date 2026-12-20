@@ -127,6 +127,19 @@ TEST(RecordedMessageTest, TheClientSetIsTheServerSetPlusHitConfirmAndTeamAssigne
     }
 }
 
+// A respawn refusal is the receiving thread's own business: no recording carries it, so a
+// recording plays back as if it never arrived.
+TEST(RecordedMessageTest, ARespawnRefusalIsRecordedByNeitherRole) {
+    EXPECT_FALSE(isRecordedMessage(Role::k_server, MessageType::k_respawn_refused));
+    EXPECT_FALSE(isRecordedMessage(Role::k_client, MessageType::k_respawn_refused));
+}
+
+TEST(StreamMemoryTest, IgnoresARespawnRefusal) {
+    StreamMemory memory;
+    memory.observeMessage(encodeRespawnRefused(RespawnRefusalReason::k_no_lives));
+    EXPECT_TRUE(memory.convergentMessages().empty());
+}
+
 // --- StreamMemory -------------------------------------------------------------------------------
 
 TEST(StreamMemoryTest, StartsEmptyWithNoViewer) {

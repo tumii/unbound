@@ -167,6 +167,7 @@ void publishLiveOrSpooled(LiveSpool* spool, replay::RecordingSession& replay,
         SessionView const& live = live_view->current();
         spool->view.setForcedTeamMoves(live.local.forced_team_moves);
         spool->view.setModeChanges(live.local.mode_changes);
+        spool->view.setRespawnRefusals(live.local.respawn_refusals);
         spool->view.setReplayStatus(live.replay_status);
         spool->view.setPing(live.ping);
         spool->view.setConnectProgress(live.connect);

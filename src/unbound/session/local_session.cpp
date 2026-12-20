@@ -25,6 +25,7 @@
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/platform/paths.hpp"
 #include "src/unbound/replay/recording_session.hpp"
+#include "src/unbound/rules/spawn_gate.hpp"
 #include "src/unbound/server/bot_roster.hpp"
 #include "src/unbound/server/chat_commands.hpp"
 #include "src/unbound/server/game_host.hpp"
@@ -179,6 +180,7 @@ void runPhysicsThread(
     std::string running_preset;
     std::uint32_t forced_team_moves = 0;
     std::uint32_t mode_changes = 0;
+    std::uint32_t respawn_refusals = 0;
     // Listen-server: the app hosts the authoritative GameServer (the same
     // stepWorld kernel a networked server runs). The world is pre-composed with
     // the host ego (k_ego_agent_id) + bots.
@@ -255,6 +257,9 @@ void runPhysicsThread(
     // bookkeeping auto-spawn a session that never walked the funnel at all).
     ui::DuelSpawnIntent spawn_intent;
     std::optional<PlayerState> last_spawn_state;
+    // The last spawn request served to respawnLocalEgo: a death of the ego is answered with it,
+    // held until release.
+    std::optional<RespawnRequest> last_respawn;
 
     // Only constructed in networked mode; sit empty otherwise.
     std::optional<LoopbackLink> link;
@@ -335,6 +340,41 @@ void runPhysicsThread(
     auto const local_server_line = [&](std::string text) {
         publishChatLine(ChatLine{k_server_chat_agent_id, ChatScope::k_all, std::move(text)},
                         nowNs(), &chat_ring, &session_view);
+    };
+    // Serves `request` for the ego: a body takes over the constraint like any served request; a
+    // refusal, or no body left by resetAgent's silent gates, says so in chat and counts.
+    auto const serve_ego_respawn = [&](RespawnRequest const& request) {
+        MovementConstraint const constraint =
+            session_constraint.clamped() ? clampedTo(request.slice) : freeHeading();
+        std::optional<SpawnRefusal> const refusal =
+            app::respawnLocalEgo(server, request, constraint, bot_spawn_hold);
+        if (refusal) {
+            local_server_line(spawnRefusalLine(*refusal));
+        } else if (!worldHasAgent(server.state(), k_ego_agent_id)) {
+            local_server_line(std::string(k_respawn_round_line));
+        } else {
+            session_constraint = constraint;
+            if (networked) client->setConstraintOverride(session_constraint);
+            return;
+        }
+        session_view.setRespawnRefusals(++respawn_refusals);
+    };
+    // Answers a death of the ego in the tick just stepped, before anything reads the tick: the
+    // last served request again, held until release, or a counted refusal without one. The
+    // tutorial keeps its own respawn; a spectator has no life to answer.
+    auto const answer_ego_death = [&] {
+        if (tutorial.director != nullptr || session_team == k_spectator_team) return;
+        bool const ego_died = std::ranges::any_of(
+            server.events().deaths,
+            [](DeathEvent const& death) { return death.victim == k_ego_agent_id; });
+        if (!ego_died || worldHasAgent(server.state(), k_ego_agent_id)) return;
+        if (!last_respawn) {
+            session_view.setRespawnRefusals(++respawn_refusals);
+            return;
+        }
+        RespawnRequest again = *last_respawn;
+        again.hold_until_release = true;
+        serve_ego_respawn(again);
     };
     auto const refresh_after_rebuild = [&] {
         session_view.resetRounds();
@@ -443,19 +483,12 @@ void runPhysicsThread(
             } else if (session_team == k_spectator_team || respawn->reserve_only) {
             } else {
                 last_spawn_state = respawn->initial_state;  // what a promotion respawns us at
+                last_respawn = *respawn;
                 // Bots never respawn: only the ego's request is served here.
                 // Local play does not run shootout (localPlayRunsMode): no fighter call-ups here.
                 // Clamped re-points at the freshly picked slice, unclamped stays
                 // unclamped so a third-person player respawns still free-heading.
-                MovementConstraint const constraint =
-                    session_constraint.clamped() ? clampedTo(respawn->slice) : freeHeading();
-                if (std::optional<SpawnRefusal> const refusal =
-                        app::respawnLocalEgo(server, *respawn, constraint, bot_spawn_hold)) {
-                    local_server_line(spawnRefusalLine(*refusal));
-                } else {
-                    session_constraint = constraint;
-                    if (networked) client->setConstraintOverride(session_constraint);
-                }
+                serve_ego_respawn(*respawn);
             }
         }
 
@@ -666,6 +699,7 @@ void runPhysicsThread(
                 server.tick(&step_timing);
                 app::recordStepTiming(step_timing);
             }
+            answer_ego_death();
             // Verdicts on the ego's actions reach the predicting client directly (no simulated
             // delay; they are rare).
             std::vector<ActionVerdict> ego_verdicts;
@@ -692,6 +726,7 @@ void runPhysicsThread(
                 server.tick(&step_timing, &server_debug);
                 app::recordStepTiming(step_timing);
             }
+            answer_ego_death();
             session_view.observeRounds(server.state());
             session_view.setAgentDebug(std::move(server_debug));
         }
@@ -802,7 +837,10 @@ void runPhysicsThread(
         for (MatchSummary const& summary : server.matchSummaries()) {
             session_view.setMatchSummary(summary, nowNs());
         }
-        local_death.observeBody(worldHasAgent(server.state(), k_ego_agent_id));
+        local_death.observeBody(
+            std::ranges::any_of(server.state().agents, [](PlayerState const& agent) {
+                return agent.spawn.agent_id == k_ego_agent_id && app::bodyStartsLife(agent);
+            }));
         session_view.setLocalDeath(local_death.view);
         // The ladder moves the ego's team without asking, so mirror it every
         // tick rather than only on a team request.

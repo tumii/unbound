@@ -39,12 +39,18 @@ void SessionViewBuilder::setModeChanges(std::uint32_t count) {
     m_view.local.mode_changes = count;
 }
 
+void SessionViewBuilder::setRespawnRefusals(std::uint32_t count) {
+    m_respawn_refusals = count;
+    m_view.local.respawn_refusals = count;
+}
+
 void SessionViewBuilder::setLocalPlayer(LocalPlayerView const& local) {
     TickPoint const world_tick = m_view.local.world_tick;
     m_view.local = local;
     m_view.local.world_tick = world_tick;
     m_forced_team_moves = local.forced_team_moves;
     m_mode_changes = local.mode_changes;
+    m_respawn_refusals = local.respawn_refusals;
 }
 
 void SessionViewBuilder::setKillCam(KillCamView killcam) { m_view.killcam = killcam; }
@@ -69,6 +75,7 @@ void SessionViewBuilder::setWorld(WorldState const& world, std::uint64_t local_a
     if (local_agent_id != k_unspawned_agent_id) local.agent_id = local_agent_id;
     local.forced_team_moves = m_forced_team_moves;
     local.mode_changes = m_mode_changes;
+    local.respawn_refusals = m_respawn_refusals;
     std::vector<PlayerState> others;
     others.reserve(world.agents.size());
     for (PlayerState const& agent : world.agents) {

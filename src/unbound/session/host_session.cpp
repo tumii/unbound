@@ -476,8 +476,12 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                 }
             }
         }
-        local_death.observeBody(worldHasAgent(host.state(), k_ego_agent_id));
+        local_death.observeBody(
+            std::ranges::any_of(host.state().agents, [](PlayerState const& agent) {
+                return agent.spawn.agent_id == k_ego_agent_id && app::bodyStartsLife(agent);
+            }));
         session_view.setLocalDeath(local_death.view);
+        session_view.setRespawnRefusals(host.localRespawnRefusals());
         std::uint8_t const local_team = host.localTeam();
         session_view.setMatch(makeMatchView(match_state, toNanos(host.state().tick), k_ego_agent_id,
                                             local_team, match_event_ring));
