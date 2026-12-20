@@ -1,6 +1,6 @@
 # Unattended run 2026-12-20: cave revamp and advent 19
 
-Next: D9, O4
+Next: D10, O5
 
 ## Decisions (taken without the developer)
 
@@ -16,7 +16,11 @@ Next: D9, O4
 - D7: Ran CR-9 (the renderer refill piece the planner wrote for the plaza defect) in parallel with CR-4 and CR-5, since its files were disjoint; each lane got a quarter of the machine.
 - D8: CR-4's last round only stated the orb's clearance in the generator's Contract (a reviewer-confirmed gap). I merged without rerunning the tester, since the existing test already pins that clearance.
 
+- D9: CR-5 merged with the door, window and hatch legibility unsolved: the openings are real, but flat structure shading hides them. Colour is outside the plan's scope, so I filed it as high-26-12-20-06 for CR-6 or the renderer. The round-1 contract additions were not given a tester rerun, because the existing tests already pin those values.
+
 ## Open points (for the developer)
+
+- O4: The cave runway now waits on you: the house sketch for CR-6 (which should also close ISSUE 26-12-20-06, openings not readable), and the orb size (O3). After those, CR-7 and the cleanup CR-8 come before the branch end.
 
 - O3: Orb size and look. The critic finds the 3 m orb small for the only objective, and it reads as a ball on a stick in front of a wall edge. The planner recommends radius 5 m and a contrasting stand colour, then a small plan before the cleanup.
 
@@ -67,3 +71,9 @@ Checklist: status/maps touched (cave bullet); runway touched (state, leftovers, 
 The renderer now draws a solid layer_gap refill listed after a shaft, so the cave plaza is drawn at 10 m up to the walls and the inner lip. The reviewer and critic both found it mergeable. The critic's extra shots replaced three of mine that had cameras inside walls.
 MERGED into feature/cave-revamp: 1aa40c252, 1100 unit tests.
 Checklist: issues touched (26-12-20-04 closed by the coder; 26-12-20-05 shadow staircase filed, linked in `shadow_map.hpp`); status/maps touched; runway touched (state, leftovers, cave shot set); KEYS and MAP unchanged; plan deleted; worktree removed.
+
+### Cave CR-5: houses
+
+There is a dummy two-storey gable-roof house on each side of each wall, over cellars joined by a passage under the wall. The tester's runs cover every suit through the doors, a heavy dropping through the hatches, and a heavy skiing the passages. The reviewer found it mergeable, with contract gaps closed in round 1. The critic found three render blockers, all terrain drawn through the cellar void, fixed in map data in round 1; the openings' legibility is filed (D9).
+MERGED into feature/cave-revamp: d0e0b50f2, 1100 unit tests.
+Checklist: status/maps touched; issues touched (26-12-20-06 filed, linked in `structure_renderer.hpp`); runway touched (state, leftovers, held MAP step); KEYS and MAP unchanged; plan deleted; worktree removed.
