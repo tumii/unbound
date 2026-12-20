@@ -81,6 +81,8 @@ Contract (what the map test may pin):
 - Cellars: under each house's interior the ground is open from `cellar_floor_m` up to the outer
   floor, and the two cellars of a wall are joined by a passage 2 `passage_half_width_m` wide through
   the wall's bottom over the same heights.
+- Houses: every record of a house carries its quadrant's hole colour as `outline_color`.
+- Highway: the bend is `obsidian_fill_color` with `highway_outline_color` (white).
 
 Run from anywhere:  python3 maps/ubd_cave_source/gen_cave.py [--check]
 """
@@ -172,6 +174,26 @@ class Layout:
     sky_zenith: tuple = (0.02, 0.03, 0.06)
     sky_horizon: tuple = (0.10, 0.11, 0.14)
     sky_face_size: int = 128
+    obsidian_fill_color: tuple = (0.03, 0.03, 0.04, 1.0)
+    obsidian_grid_color: tuple = (0.10, 0.10, 0.12, 1.0)
+    highway_outline_color: tuple = (1.0, 1.0, 1.0, 1.0)
+    crystal_spots: tuple = ((40.0, 45.0), (80.0, 22.0), (80.0, 68.0))
+    crystal_per_cluster: int = 5
+    crystal_seed: int = 11
+    crystal_spread_m: tuple = (0.3, 1.2)
+    crystal_radius_m: tuple = (0.4, 0.6)
+    crystal_half_length_m: tuple = (1.3, 2.2)
+    crystal_tilt_deg: tuple = (20.0, 30.0)
+    rock_per_quadrant: int = 12
+    rock_seed: int = 13
+    rock_ring_m: tuple = (55.0, 90.0)
+    rock_wall_margin_deg: float = 10.0
+    rock_radius_m: tuple = (0.8, 2.0)
+    rock_half_length_m: tuple = (0.0, 1.5)
+    rock_tilt_deg: tuple = (60.0, 90.0)
+    rock_sink: float = 0.5
+    rock_spacing: float = 1.6
+    rock_max_tries: int = 100000
     # ISSUE 26-11-30-15 ubd_cave: map-select overview is a flat dark square
     sun_azimuth_deg: float = 51
     sun_elevation_deg: float = 50
@@ -468,7 +490,9 @@ def walls_and_highway(lay):
     outer_deg = math.degrees(math.acos((r - lay.pipe_bottom_below_plaza_m - lay.outer_rise_m) / r))
     out.append({"kind": "bend", "center_mm": [0.0, 0.0, mm(axis_z)], "yaw_deg": 0, "bend_radius_mm": mm(r_hw),
                 "bend_deg": 360, "radius_mm": mm(r), "thickness_mm": mm(lay.pipe_thickness_m),
-                "sweep_start_deg": round(-inner_deg, 6), "sweep_deg": round(inner_deg + outer_deg, 6)})
+                "sweep_start_deg": round(-inner_deg, 6), "sweep_deg": round(inner_deg + outer_deg, 6),
+                "fill_color": list(lay.obsidian_fill_color), "grid_color": list(lay.obsidian_grid_color),
+                "outline_color": list(lay.highway_outline_color)})
     return out
 
 
@@ -476,6 +500,23 @@ def local_xy(k, u, v):
     """World (x, y) of the point u out along wall k's axis (at 90 k degrees) and v across it."""
     a = math.radians(90.0 * k)
     return u * math.cos(a) - v * math.sin(a), u * math.sin(a) + v * math.cos(a)
+
+
+QUADRANT_SIGNS = ((1, 1), (-1, 1), (-1, -1), (1, -1))
+
+
+def quadrant_rgba(lay, q):
+    """Quadrant q's colour, the colour of the hole on its bisector (hole_angles_deg[q]), opaque."""
+    rgb = lay.hole_colors[q]
+    return [rgb[0], rgb[1], rgb[2], 1.0]
+
+
+def mirrored_capsule(x, y, z, radius, half, tilt, toward, sx, sy):
+    """A capsule record at (sx x, sy y, z), its lean reflected the same way."""
+    t = math.radians(toward)
+    return {"kind": "capsule", "center_mm": [mm(sx * x), mm(sy * y), mm(z)], "radius_mm": mm(radius),
+            "half_length_mm": mm(half), "tilt_deg": round(tilt, 6),
+            "tilt_toward_deg": round(math.degrees(math.atan2(sy * math.sin(t), sx * math.cos(t))), 6)}
 
 
 def houses(lay):
@@ -500,6 +541,9 @@ def houses(lay):
     for k in range(4):
         a = 90.0 * k
         for sg in (1, -1):
+            start = len(out)
+            outline = quadrant_rgba(lay, round(((90.0 * k + 45.0 * sg) % 360.0 - 45.0) / 90.0))
+
             def put(u, v, z):
                 x, y = local_xy(k, u, v)
                 return [mm(x), mm(y), mm(z)]
@@ -524,6 +568,8 @@ def houses(lay):
                 yaw = a + (90.0 if sg * face > 0 else -90.0)
                 out.append({"kind": "wedge", "center_mm": put(u0, sg * vc, shell_top + roof_half_z),
                             "half_mm": [mm(0.25 * lay.house_depth_m), mm(hl), mm(roof_half_z)], "yaw_deg": yaw})
+            for rec in out[start:]:
+                rec["outline_color"] = outline
     return out
 
 
