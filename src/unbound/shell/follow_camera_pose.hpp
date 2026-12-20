@@ -49,10 +49,11 @@ inline constexpr double k_death_cam_view_clear_mm = 2000.0;
 ///   result equals that of testing every sample, `max_terrain_mm` being the precomputed
 ///   maxTerrainHeightMm(map) so the call does not scan the terrain itself.
 ///   A moved start also faces clear air: from that point the search advances by `step` while the
-///   point k_death_cam_view_clear_mm ahead of it along `start`'s view direction (yaw and pitch)
-///   is not render3d::cameraPointClear (over its own obstacles), up to `top`, so the first frames
-///   of the rise do not face a wall. A start with no blocked point is returned unchanged whatever
-///   it faces. Pure.
+///   point k_death_cam_view_clear_mm ahead of it along `start`'s view direction (yaw and pitch as
+///   render's CameraPose defines them: yaw 0 looks along +x, positive yaw turns toward +y, positive
+///   pitch looks up) is not render3d::cameraPointClear (over its own obstacles), up to `top`, so
+///   the first frames of the rise do not face a wall. A start with no blocked point is returned
+///   unchanged whatever it faces. Pure.
 /// \pre `map` passes validateLayerOrder (as render3d::cameraPointClear needs) and
 ///   `map.structure_grid` was built over `map.structures` as they are now (as
 ///   render3d::cameraObstacles needs); `max_terrain_mm == maxTerrainHeightMm(map)`.

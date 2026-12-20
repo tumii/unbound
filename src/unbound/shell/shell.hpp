@@ -263,8 +263,8 @@ struct ShellOutputs {
 ///      the one of the spectator mode this frame's keys left; then updateDeath, updateListener
 ///      (with updateDeath's request and, while no kill-cam is on, the death cam's pose; before it,
 ///      a death cam not from_top and not start_cleared gets start =
-///      app::deathCamClearStart(map, start, this frame's top view, map.max_terrain_mm) and
-///      start_cleared set), endFunnelFrame. "The death cam's pose" is nullopt without
+///      app::deathCamClearStart(map, start, this frame's top view, FrameInputs::map.max_terrain_mm)
+///      and start_cleared set), endFunnelFrame. "The death cam's pose" is nullopt without
 ///      death.death_cam, else ui::deathCamPose(start, top view, ego, now - started_ns, remaining
 ///      hold): start is the top view when death_cam.from_top, else death_cam.start; the top view is
 ///      the one assembleFrame gets; the remaining hold is view.local.spawn_hold_left, one physics
