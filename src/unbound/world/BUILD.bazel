@@ -500,6 +500,7 @@ cc_test(
         "//maps:ubd_stalactite",
     ],
     deps = [
+        ":overview_surface",
         ":overview_terrain",
         ":overview_terrain_build",
         ":top_surface",

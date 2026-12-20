@@ -280,6 +280,19 @@ TEST(MapLayerKeysBake, MissingSpawnIsTheUpmostGroundLayerAndMissingOverviewTheSp
     }
 }
 
+TEST(MapLayerKeysBake, MissingOverviewLayerIsTheNamedSpawnLayer) {
+    // Five flat layers 1000 mm apart, so every layer is a ground or a ceiling of its own.
+    std::vector<LayerImage> images;
+    for (std::uint16_t i = 0; i < 5; ++i) images.push_back(uniformImage(1000 * i));
+    for (std::uint32_t const spawn : {0u, 2u}) {
+        ManifestSpec spec = specWithLayers(5);
+        spec.spawn_layer = spawn;
+        GameMap const map = bakeMap(spec, images);
+        EXPECT_EQ(map.spawn_layer, Key{spawn});
+        EXPECT_EQ(map.overview_layer, Key{spawn});
+    }
+}
+
 TEST(MapLayerKeysBake, ExplicitGroundLayersAreKept) {
     for (auto const& [spawn, overview] : {std::pair{0u, 2u}, std::pair{2u, 0u}}) {
         ManifestSpec spec = specWithLayers(3);
@@ -330,6 +343,16 @@ TEST(MapLayerKeysBake, AnOverviewLayerUnderABoundedPairFails) {
     EXPECT_NE(bakeError(spec).find("bake: overview_layer 0 lies under a bounded pair"),
               std::string::npos)
         << bakeError(spec);
+}
+
+TEST(MapLayerKeysBake, ASpawnLayerFallbackUnderABoundedPairFailsAskingForAnOverviewLayer) {
+    ManifestSpec spec = boundedSpec();
+    spec.spawn_layer = 0u;
+    std::string const error = bakeError(spec);
+    EXPECT_NE(error.find("bake: overview_layer 0 (the spawn layer) lies under a bounded pair; name "
+                         "an overview_layer"),
+              std::string::npos)
+        << error;
 }
 
 TEST(MapLayerKeysBake, SpawnOnTheFloorAndOverviewOnTopOfABoundedPairBake) {

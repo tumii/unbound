@@ -8,6 +8,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -80,6 +81,49 @@ constexpr P k_open{6000.0, 6000.0};
 constexpr P k_shaft{500.0, -1000.0};
 constexpr P k_on_floor{5000.0, -5000.0};
 constexpr P k_above_slab{-5000.0, 5000.0};
+
+// --- defaultOverviewLayer / overviewSurfaceHeightOnLayer ---
+
+TEST(DefaultOverviewLayer, IsTheOverviewLayerElseTheSpawnLayerElseZero) {
+    GameMap map = layeredMap({0.0, 1000.0, 2000.0, 3000.0, 4000.0});
+    EXPECT_EQ(defaultOverviewLayer(map), 0u) << "neither";
+    map.spawn_layer = 2u;
+    EXPECT_EQ(defaultOverviewLayer(map), 2u) << "spawn only";
+    map.overview_layer = 4u;
+    EXPECT_EQ(defaultOverviewLayer(map), 4u) << "both";
+    map.overview_layer = 0u;
+    EXPECT_EQ(defaultOverviewLayer(map), 0u) << "overview 0 over spawn 2";
+    map.spawn_layer.reset();
+    map.overview_layer = 2u;
+    EXPECT_EQ(defaultOverviewLayer(map), 2u) << "overview only";
+}
+
+TEST(OverviewSurfaceHeightOnLayer, TheDefaultLayerGivesOverviewSurfaceHeight) {
+    using Key = std::optional<std::uint32_t>;
+    for (Key const key : {Key{}, Key{0u}, Key{2u}}) {
+        GameMap map = slabMap();
+        map.overview_layer = key;
+        for (P const p : {k_open, k_shaft, k_on_floor, k_above_slab}) {
+            EXPECT_QUANTITY_EQ(
+                overview(map, p.x, p.y),
+                overviewSurfaceHeightOnLayer(map, defaultOverviewLayer(map), milliMetersF64(p.x),
+                                             milliMetersF64(p.y)))
+                << p.x << "," << p.y;
+        }
+    }
+}
+
+TEST(OverviewSurfaceHeightOnLayer, LayerZeroIsTheFloorNotTheRoof) {
+    // Floor 0, ceiling 3000, top 4000 apart at the open column; the overview names the upmost
+    // layer so that the default and layer 0 differ.
+    GameMap map = slabMap();
+    map.overview_layer = 2u;
+    MilliMeterF64 const x = milliMetersF64(k_open.x);
+    MilliMeterF64 const y = milliMetersF64(k_open.y);
+    EXPECT_QUANTITY_EQ(ground(map, k_open.x, k_open.y), overviewSurfaceHeightOnLayer(map, 0, x, y));
+    EXPECT_QUANTITY_EQ(top(map, k_open.x, k_open.y), overviewSurfaceHeightOnLayer(map, 2, x, y));
+    EXPECT_LT(overviewSurfaceHeightOnLayer(map, 0, x, y), overview(map, k_open.x, k_open.y));
+}
 
 TEST(OverviewSurfaceHeight, SingleLayerIsSampleGround) {
     GameMap map;

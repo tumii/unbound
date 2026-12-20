@@ -8,10 +8,12 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/overview_surface.hpp"
 #include "src/unbound/world/overview_terrain_build.hpp"
 #include "src/unbound/world/top_surface.hpp"
 #include "unbound/common/units.hpp"
@@ -184,6 +186,29 @@ TEST(BuildOverviewTerrainTest, ShadesTheNormalisedTopSurfaceOnShippedMaps) {
         expectNormalisedTopSurface(map, 16, 16);
         expectNormalisedTopSurface(map, 20, 9);
     }
+}
+
+TEST(BuildOverviewTerrainOnLayerTest, TheDefaultLayerIsBuildOverviewTerrainByteForByte) {
+    using Key = std::optional<std::uint32_t>;
+    for (Key const key : {Key{}, Key{0u}, Key{2u}}) {
+        GameMap map = flatSlabWithShaft();
+        map.overview_layer = key;
+        OverviewTerrain const a = buildOverviewTerrain(map, 16, 9);
+        OverviewTerrain const b =
+            buildOverviewTerrainOnLayer(map, defaultOverviewLayer(map), 16, 9);
+        EXPECT_EQ(a.cols, b.cols);
+        EXPECT_EQ(a.rows, b.rows);
+        EXPECT_EQ(a.map_width_mm, b.map_width_mm);
+        EXPECT_EQ(a.map_depth_mm, b.map_depth_mm);
+        EXPECT_EQ(a.shade, b.shade);
+    }
+}
+
+TEST(BuildOverviewTerrainOnLayerTest, LayerZeroUnderASlabIsFlatAndTheTopIsNot) {
+    // flatSlabWithShaft: a flat floor; the top reads the slab with the shaft through it.
+    GameMap const map = flatSlabWithShaft();
+    EXPECT_TRUE(isConstant(buildOverviewTerrainOnLayer(map, 0, 16, 16)));
+    EXPECT_FALSE(isConstant(buildOverviewTerrainOnLayer(map, 2, 16, 16)));
 }
 
 TEST(BuildOverviewTerrainTest, FlatTopSurfaceOverStackedLayersIsAllZero) {
