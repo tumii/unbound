@@ -191,7 +191,7 @@ TEST(DeathCamClearStartTest, AnOpenAirStartIsReturnedUnchanged) {
     CameraPose const top = pose(1000.0, 500.0, 6000.0, 1.2, -1.4);
     ASSERT_TRUE(clear(map, start.position_mm)) << "premise";
     ASSERT_TRUE(clear(map, top.position_mm)) << "premise";
-    CameraPose const out = deathCamClearStart(map, start, top);
+    CameraPose const out = deathCamClearStart(map, start, top, maxTerrainHeightMm(map));
     EXPECT_EQ(out.position_mm.x, start.position_mm.x);
     EXPECT_EQ(out.position_mm.y, start.position_mm.y);
     EXPECT_EQ(out.position_mm.z, start.position_mm.z);
@@ -204,7 +204,7 @@ TEST(DeathCamClearStartTest, AStartUnderARoofMovesAboveItOnTheSegmentKeepingYawA
     CameraPose const start = pose(0.0, 0.0, 1600.0, 0.4, 0.0);
     CameraPose const top = pose(500.0, 200.0, 12000.0, 1.2, -1.4);
     ASSERT_TRUE(clear(map, start.position_mm)) << "premise: the start itself is clear";
-    CameraPose const out = deathCamClearStart(map, start, top);
+    CameraPose const out = deathCamClearStart(map, start, top, maxTerrainHeightMm(map));
     EXPECT_GT(out.position_mm.z, k_roof_top_z_mm) << "past the roof";
     EXPECT_LE(out.position_mm.z,
               k_roof_top_z_mm + render::k_camera_arm_clearance_mm + render::k_camera_arm_step_mm)
@@ -224,7 +224,7 @@ TEST(DeathCamClearStartTest, EverySampleFromTheMovedStartToTheTopIsClear) {
     GameMap const map = floorWithRoof();
     CameraPose const start = pose(-500.0, 400.0, 1600.0, 0.0, 0.0);
     CameraPose const top = pose(800.0, -600.0, 12000.0, 0.0, -1.4);
-    CameraPose const out = deathCamClearStart(map, start, top);
+    CameraPose const out = deathCamClearStart(map, start, top, maxTerrainHeightMm(map));
     Vec3d const rest = top.position_mm - out.position_mm;
     double const len = length(rest);
     ASSERT_GT(len, 0.0);
@@ -240,7 +240,7 @@ TEST(DeathCamClearStartTest, AStartInsideTheRoofMovesPastItToo) {
     CameraPose const start = pose(0.0, 0.0, k_roof_top_z_mm - 500.0, 0.1, 0.2);
     CameraPose const top = pose(0.0, 0.0, 12000.0, 0.0, -1.4);
     ASSERT_FALSE(clear(map, start.position_mm)) << "premise";
-    CameraPose const out = deathCamClearStart(map, start, top);
+    CameraPose const out = deathCamClearStart(map, start, top, maxTerrainHeightMm(map));
     EXPECT_GT(out.position_mm.z, k_roof_top_z_mm);
     EXPECT_TRUE(clear(map, out.position_mm));
 }

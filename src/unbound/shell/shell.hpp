@@ -263,15 +263,15 @@ struct ShellOutputs {
 ///      the one of the spectator mode this frame's keys left; then updateDeath, updateListener
 ///      (with updateDeath's request and, while no kill-cam is on, the death cam's pose; before it,
 ///      a death cam not from_top and not start_cleared gets start =
-///      app::deathCamClearStart(map, start, this frame's top view) and start_cleared set),
-///      endFunnelFrame. "The death cam's pose" is nullopt without death.death_cam, else
-///      ui::deathCamPose(start, top view, ego, now - started_ns, remaining hold): start is the top
-///      view when death_cam.from_top, else death_cam.start; the top view is the one assembleFrame
-///      gets; the remaining hold is view.local.spawn_hold_left, one physics tick less when the
-///      body holds until release (it keeps one tick while ready), floored at 0, and nullopt
-///      unless spawnHeld(view.local); ego is app::followCameraPose of the local body (first
-///      person in k_first, the mouselook port's third-person rig in k_third, the cameras' look),
-///      nullopt in k_side or without a body. death.death_cam_posed is whether that pose (at
+///      app::deathCamClearStart(map, start, this frame's top view, map.max_terrain_mm) and
+///      start_cleared set), endFunnelFrame. "The death cam's pose" is nullopt without
+///      death.death_cam, else ui::deathCamPose(start, top view, ego, now - started_ns, remaining
+///      hold): start is the top view when death_cam.from_top, else death_cam.start; the top view is
+///      the one assembleFrame gets; the remaining hold is view.local.spawn_hold_left, one physics
+///      tick less when the body holds until release (it keeps one tick while ready), floored at 0,
+///      and nullopt unless spawnHeld(view.local); ego is app::followCameraPose of the local body
+///      (first person in k_first, the mouselook port's third-person rig in k_third, the cameras'
+///      look), nullopt in k_side or without a body. death.death_cam_posed is whether that pose (at
 ///      agent fraction 1) has a value, set before beginAssemblyFrame and again after
 ///      updateDeath; it gates the spectator HUD, the cameras' spectating, the voice menu, the
 ///      summary's after-death view and the chat team.

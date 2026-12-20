@@ -43,6 +43,11 @@ inline constexpr double k_death_cam_view_clear_mm = 2000.0;
 ///   point at min(t + step, length) along the segment, with `start`'s yaw and pitch: the death
 ///   cam starts past the last blocked sample, so it cuts to outside instead of climbing through
 ///   the roof. The test resolution is the step: a feature thinner than it can be missed.
+///   Obstacles are gathered per span of 32 samples, the spans are scanned from `top` back toward
+///   `start` (the first blocked sample met is the last one along the line), and a span with no
+///   obstacle that lies wholly above `max_terrain_mm` plus the clearance is skipped as clear; the
+///   result equals that of testing every sample, `max_terrain_mm` being the precomputed
+///   maxTerrainHeightMm(map) so the call does not scan the terrain itself.
 ///   A moved start also faces clear air: from that point the search advances by `step` while the
 ///   point k_death_cam_view_clear_mm ahead of it along `start`'s view direction (yaw and pitch)
 ///   is not render3d::cameraPointClear (over its own obstacles), up to `top`, so the first frames
@@ -50,10 +55,10 @@ inline constexpr double k_death_cam_view_clear_mm = 2000.0;
 ///   it faces. Pure.
 /// \pre `map` passes validateLayerOrder (as render3d::cameraPointClear needs) and
 ///   `map.structure_grid` was built over `map.structures` as they are now (as
-///   render3d::cameraObstacles needs).
-/// \todo ISSUE 26-12-20-10 The death cam's cleared start is unmeasured on large maps
+///   render3d::cameraObstacles needs); `max_terrain_mm == maxTerrainHeightMm(map)`.
+/// \todo ISSUE 26-12-20-10 The cleared start takes up to 5.4 ms on ubd_skatepark (centre death)
 [[nodiscard]] CameraPose deathCamClearStart(GameMap const& map, CameraPose const& start,
-                                            CameraPose const& top);
+                                            CameraPose const& top, double max_terrain_mm);
 
 /// \brief The highest terrain height of any layer of `map` in mm; 0 for a map without counted
 ///   heights, and never below 0. NaN holes and the samples of a bounded pair that are not in use
