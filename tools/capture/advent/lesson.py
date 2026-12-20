@@ -1065,12 +1065,16 @@ def sentence(text):
 
 
 def _design_sentences(design):
-    r"""\brief The sentences of a design card: its heading, then each line's text and, when it
-    has one, its accent."""
-    parts = [sentence(design["heading"])]
+    r"""\brief The automatic spoken text of a design card: the sentence of each level-0 line's
+    text, then of its accent when it has one, in line order, joined by one space; the heading and
+    level-1 lines (with their accents) are not read; "" without a level-0 line. A string entry is
+    a level-0 line. Pure."""
+    parts = []
     for entry in design["lines"]:
         if isinstance(entry, str):
             parts.append(sentence(entry))
+            continue
+        if entry.get("level", 0) != 0:
             continue
         parts.append(sentence(entry["text"]))
         if "accent" in entry:
@@ -1109,8 +1113,9 @@ def spoken_texts(lesson):
     segment and its body is a list that is a prefix of this one, otherwise all entries, ""
     entries skipped; a text body: the text unless that same-point previous segment's body is
     the same text); the point's keyword and the note are never read, and an empty result is
-    a silent segment. A design segment or coda entry: its "say", else the sentences of the
-    heading, then each line's text and its accent when present. summary: per row its "say"
+    a silent segment. A design segment or coda entry: its "say", else the sentences of
+    each level-0 line's text and its accent when present (heading and level-1 lines unread,
+    "" without a level-0 line). summary: per row its "say"
     (skipped when "") or key + ": " + body, each through sentence, joined by one space.
     \pre lesson passed load_lesson. Pure."""
     if not lesson.get("narration", True):

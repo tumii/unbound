@@ -145,7 +145,7 @@ python3 tools/capture/advent/lesson.py NN [--sections DIR] [--work DIR] [--out F
 - Spoken text, each part made a sentence (trailing spaces dropped, `.` appended unless it ends in `.`, `!`, `?` or `:`) and joined by one space:
   - title: `title_say` verbatim, else `kicker + " " + title`; neither is made a sentence (no trailing `.`);
   - split, grid or table: `say`, else the body's new lines only; the point's keyword and the note are never read. With a previous segment of the same point that is not a design segment: a list body reads only the entries after that segment's body when that body is a list and a prefix of this one, and a text body equal to that segment's is not read again. Blank `""` lines are skipped; an empty result is a silent segment;
-  - design segment and coda entry: `say`, else the heading, then each line's text and its accent;
+  - design segment and coda entry: `say`, else each level-0 (bold) line's text and its accent, in line order; the heading and level-1 lines are not read, and a design without a level-0 line is silent;
   - summary: per row its `say`, else `key: body`.
 - Timing: the voice starts 400 ms into its card (the 300 ms fade plus 100 ms) and the card lasts at least 400 + voice + 400 ms. The title and the summary grow their `title_ms` / `summary_ms`; a segment, design segment or coda entry grows its `hold_ms`, never its played span. The outro, the ad and the outro title are never narrated.
 - Mixing: a narrated title or summary is rendered to `title.mp4` / `summary.mp4` (the card PNG with the voice). Under a segment's voice its own sound (capture or silence) is ducked to 0.3 (about -10.5 dB) for the voice's span; the voice is mixed over it at full level.
