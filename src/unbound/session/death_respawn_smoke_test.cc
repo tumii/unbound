@@ -291,6 +291,10 @@ class SpawnRequestTap {
         return m_log;
     }
 
+    // From now on, drops every unreliable k_welcome from the host to the joiner.
+    void dropWelcomes() { m_drop_welcomes = true; }
+    [[nodiscard]] int droppedWelcomes() const { return m_dropped_welcomes.load(); }
+
    private:
     void run(std::stop_token stop) {
         while (!stop.stop_requested()) {
@@ -299,8 +303,21 @@ class SpawnRequestTap {
                 inspect(d.bytes);
                 m_back.send(std::move(d.bytes));
             }
-            for (Datagram& d : m_back.receive()) m_front.sendTo(m_joiner, std::move(d.bytes));
+            for (Datagram& d : m_back.receive()) {
+                if (m_drop_welcomes.load() && isWelcome(d.bytes)) {
+                    ++m_dropped_welcomes;
+                    continue;
+                }
+                m_front.sendTo(m_joiner, std::move(d.bytes));
+            }
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+    }
+    static bool isWelcome(std::vector<std::byte> const& dg) {
+        try {
+            return messageType(dg) == MessageType::k_welcome;
+        } catch (std::exception const&) {
+            return false;
         }
     }
     void inspect(std::vector<std::byte> const& dg) {
@@ -328,6 +345,8 @@ class SpawnRequestTap {
     PeerId m_joiner = PeerId::k_none;
     std::set<std::uint64_t> m_seen;
     std::atomic<int> m_sends{0};
+    std::atomic<bool> m_drop_welcomes{false};
+    std::atomic<int> m_dropped_welcomes{0};
     mutable std::mutex m_log_mutex;
     std::string m_log;
     std::jthread m_thread;  // last: stopped and joined first
@@ -390,7 +409,8 @@ TEST(DeathRespawnSmokeTest, AJoinersDeathAtNoLivesLeftCountsOneRefusal) {
 }
 
 // A refused non-reserve spawn request draws a k_respawn_refused, which clears the client's armed
-// spawn retry: the request goes out once and is not re-sent.
+// spawn retry: the request goes out once and is not re-sent. The tap withholds the host's raw
+// k_welcome, so only the refusal can disarm the retry.
 TEST(DeathRespawnSmokeTest, ARefusedSpawnRequestIsNotRetried) {
     std::optional<std::uint16_t> const port = freePort();
     if (!port) GTEST_SKIP() << "no loopback UDP here";
@@ -411,6 +431,7 @@ TEST(DeathRespawnSmokeTest, ARefusedSpawnRequestIsNotRetried) {
     std::this_thread::sleep_for(std::chrono::nanoseconds(k_spawn_request_min_interval_ns));
     int const sends = tap.sends();
 
+    tap.dropWelcomes();
     s.j.respawn.publish(s.respawnAt(20.0, 3));
     ASSERT_TRUE(waitFor([&] { return s.j.view.read().local.respawn_refusals == 2; },
                         std::chrono::seconds(2)))
@@ -418,8 +439,10 @@ TEST(DeathRespawnSmokeTest, ARefusedSpawnRequestIsNotRetried) {
     EXPECT_EQ(tap.sends(), sends + 1) << "before the request: " << sends << "; " << tap.log();
     // Several doublings of the retry's first wait (floor k_spawn_retry_min_rto_ns on loopback).
     std::this_thread::sleep_for(std::chrono::nanoseconds(10 * k_spawn_retry_min_rto_ns));
-    EXPECT_EQ(tap.sends(), sends + 1) << "a refused request is not re-sent: " << tap.log();
+    EXPECT_EQ(tap.sends(), sends + 1) << "a refused request is not re-sent: " << tap.log()
+                                      << "; welcomes withheld " << tap.droppedWelcomes();
     EXPECT_EQ(s.j.view.read().local.respawn_refusals, 2u);
+    ::testing::Test::RecordProperty("welcomes_withheld", tap.droppedWelcomes());
 }
 
 // Two bots beside the ego on team 1 at one life per team, so the ego's death spends its team's
