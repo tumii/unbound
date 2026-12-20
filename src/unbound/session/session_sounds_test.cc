@@ -860,6 +860,34 @@ TEST(PushAuthoritativeFeedbackTest, AFlagEventsCueSoundsAtNowAndEveryAgentIsObse
     }
 }
 
+// A fatal hit on the ego reads as one (pool_after 0) even while the world still holds an ego body
+// (the host's death-respawn body of the same tick); without the death the pool is the body's.
+double egoHurtIntensity(bool ego_died) {
+    WorldState world;
+    world.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    WorldStepEvents events;
+    DamageEvent hit;
+    hit.source_owner = 5;
+    hit.target_agent = k_ego_agent_id;
+    hit.amount = 10;
+    events.damage.push_back(hit);
+    if (ego_died) events.deaths.push_back(DeathEvent{.killer = 5, .victim = k_ego_agent_id});
+    std::map<std::uint64_t, SoundVec3> last_positions;
+    SoundQueue queue;
+    pushAuthoritativeFeedback(events, world, {}, {}, k_now, k_epoch, &last_positions, &queue);
+    for (SoundEvent const& e : queue.drain()) {
+        if (e.kind == SoundKind::k_hurt) return e.intensity;
+    }
+    ADD_FAILURE() << "no hurt cue for the ego";
+    return -1.0;
+}
+
+TEST(PushAuthoritativeFeedbackTest, AFatalHitOnTheEgoReadsAsOneEvenWithABodyInTheWorld) {
+    EXPECT_DOUBLE_EQ(egoHurtIntensity(true), hurtSeverity(10, 0));
+    EXPECT_LT(egoHurtIntensity(false), hurtSeverity(10, 0))
+        << "test setup: without the death the body's pool softens the hit";
+}
+
 // The ego (k_ego_agent_id) counted on team 1 by its score row alone (no body in the world) hears
 // a k_flag_taken from the stand of `flag_team`: the events pushAuthoritativeFeedback queues.
 std::vector<SoundEvent> feedbackForEgoOnTeam1(std::uint8_t flag_team) {

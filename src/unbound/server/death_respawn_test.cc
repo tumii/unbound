@@ -45,6 +45,9 @@ struct Joiner {
     // The first request goes out once, on the first id-less Welcome.
     bool requested = false;
     int real_welcomes = 0;
+    int idless_welcomes = 0;
+    // idless_welcomes when the first request went out.
+    int idless_at_request = 0;
     std::vector<RespawnRefusalReason> refusals;
 
     void sendReliable(std::vector<std::byte> payload) {
@@ -91,8 +94,10 @@ struct Rig {
                     if (type != MessageType::k_welcome) continue;
                     std::uint64_t const id = decodeWelcomeAgentId(m);
                     if (id == k_unspawned_agent_id) {
+                        ++j.idless_welcomes;
                         if (j.id == k_unspawned_agent_id && !j.requested) {
                             j.requested = true;
+                            j.idless_at_request = j.idless_welcomes;
                             j.channel->send(encodeSpawnRequest(j.first_request));
                         }
                     } else {
@@ -239,8 +244,8 @@ TEST(DeathRespawnTest, TheHeldBodyCarriesTheFactorysHold) {
     j.sendReliable(encodeSuicideRequest());
     ASSERT_TRUE(rig.stepUntilDeath(j.id));
     ASSERT_NE(rig.body(j.id), nullptr);
-    EXPECT_GT(rig.body(j.id)->live.vitals.spawn_hold_remaining_ns, 0 * ns);
-    EXPECT_LE(rig.body(j.id)->live.vitals.spawn_hold_remaining_ns, k_long_hold_ns * ns);
+    // The factory's hold, unstepped: the death respawn ran after the death tick's step.
+    EXPECT_QUANTITY_EQ(rig.body(j.id)->live.vitals.spawn_hold_remaining_ns, k_long_hold_ns * ns);
 }
 
 TEST(DeathRespawnTest, TheEgoAfterARespawnLocalGetsAHeldBodyAndNoRefusalCount) {
@@ -430,6 +435,8 @@ TEST(DeathRespawnTest, ANonReserveRequestOverTheSuitCapSendsSuitFullAndStillAWel
 
     Joiner& second = rig.join(requestAt(3000, suit::SuitType::k_heavy), 1);
     rig.run(3);
+    EXPECT_GT(second.idless_welcomes, second.idless_at_request)
+        << "the refused request is still answered with an id-less Welcome";
     EXPECT_EQ(second.id, k_unspawned_agent_id) << "the refused joiner has no body";
     EXPECT_EQ(second.refusals,
               std::vector<RespawnRefusalReason>{RespawnRefusalReason::k_suit_full});
@@ -515,6 +522,112 @@ TEST(DeathRespawnTest, AReleasedHeldBodyBecomesLiveOnceTheHoldRunsOut) {
         live = rig.body(j.id) != nullptr && !rig.body(j.id)->spawn.hold_until_release;
     }
     EXPECT_TRUE(live) << "the release must make the held body live within two ticks";
+}
+
+// --- Spectators, the round and no request on record ----------------------------------------------
+
+TEST(DeathRespawnTest, ASpectatorsSpawnRequestNeverSendsARefusal) {
+    Rig rig;
+    rig.host.setModeRules(heavyCapTdm());
+    ASSERT_TRUE(rig.host.requestLocalTeam(2));
+    Joiner& heavy = rig.join(requestAt(-3000, suit::SuitType::k_heavy), 1);
+    Joiner& j = rig.join(requestAt(3000, suit::SuitType::k_medium), 1);
+    ASSERT_NE(heavy.id, k_unspawned_agent_id);
+    ASSERT_NE(j.id, k_unspawned_agent_id);
+    rig.run(2);
+    j.sendReliable(encodeTeamRequest(TeamRequestData{TeamRequestKind::k_spectate, 0}));
+    rig.run(3);
+    ASSERT_EQ(rig.body(j.id), nullptr) << "test setup: the spectator is bodiless";
+
+    j.channel->send(encodeSpawnRequest(requestAt(3000, suit::SuitType::k_heavy)));
+    j.channel->send(encodeSpawnRequest(requestAt(3000, suit::SuitType::k_medium)));
+    rig.run(4);
+    EXPECT_EQ(rig.body(j.id), nullptr);
+    EXPECT_TRUE(j.refusals.empty());
+}
+
+// The ego (pre-composed, the ladder's first entrant) and joiner `waiter` on team 1, `rival` alone
+// on team 2, the shootout live.
+struct ShootoutRig {
+    Rig rig;
+    Joiner* waiter = nullptr;
+    Joiner* rival = nullptr;
+
+    ShootoutRig() {
+        ModeRules rules = rulesFor(ModeKind::k_shootout);
+        rules.warmup_s = 0;
+        rules.time_limit_s = 0;
+        rules.intermission_s = 1;
+        rig.host.setModeRules(rules);
+        EXPECT_TRUE(rig.host.requestLocalTeam(1));
+        waiter = &rig.join(requestAt(-3000), 1);
+        rival = &rig.join(requestAt(3000), 2);
+        rig.host.respawnLocal(makeAgent(0.0, 5000.0, k_ego_agent_id), Vec3d{1.0, 0.0, 0.0}, false);
+        rig.host.forceReady(k_ego_agent_id);
+        for (int t = 0; t < 1000 && rig.host.match().phase != MatchPhase::k_live; ++t) rig.step();
+        rig.run(2);
+    }
+};
+
+TEST(DeathRespawnTest, AJoinerWaitingInALiveShootoutRoundIsRefusedForTheRound) {
+    ShootoutRig s;
+    ASSERT_EQ(s.rig.host.match().phase, MatchPhase::k_live);
+    ASSERT_EQ(s.rig.body(s.waiter->id), nullptr) << "test setup: the joiner waits in line";
+
+    s.waiter->channel->send(encodeSpawnRequest(requestAt(-3000)));
+    s.rig.run(3);
+    EXPECT_EQ(s.rig.body(s.waiter->id), nullptr);
+    EXPECT_EQ(s.waiter->refusals, std::vector<RespawnRefusalReason>{RespawnRefusalReason::k_round});
+    EXPECT_TRUE(s.rival->refusals.empty());
+}
+
+TEST(DeathRespawnTest, AnEgoOutOfALiveShootoutRoundCountsARefusedRespawnLocal) {
+    ShootoutRig s;
+    ASSERT_EQ(s.rig.host.match().phase, MatchPhase::k_live);
+    ASSERT_NE(s.rig.body(k_ego_agent_id), nullptr) << "test setup: the ego fights";
+    ASSERT_TRUE(s.rig.host.killLocal());
+    s.rig.run(3);
+    ASSERT_EQ(s.rig.host.match().phase, MatchPhase::k_live) << "test setup: the waiter steps in";
+    ASSERT_EQ(s.rig.body(k_ego_agent_id), nullptr);
+    std::uint32_t const before = s.rig.host.localRespawnRefusals();
+
+    s.rig.host.respawnLocal(makeAgent(0.0, 5000.0, k_ego_agent_id), Vec3d{1.0, 0.0, 0.0}, false);
+    EXPECT_EQ(s.rig.host.localRespawnRefusals(), before + 1);
+    EXPECT_EQ(s.rig.body(k_ego_agent_id), nullptr);
+}
+
+TEST(DeathRespawnTest, AJoinerDyingWithNoRequestOnRecordIsRefusedNoSpot) {
+    Rig rig;
+    rig.host.setModeRules(ffaRules());
+    Joiner& j = rig.join(requestAt(2000));
+    ASSERT_NE(j.id, k_unspawned_agent_id);
+    rig.run(2);
+    rig.host.setModeRules(ffaRules());
+    rig.host.resetTeamsForNewMode();
+    ASSERT_NE(rig.body(j.id), nullptr) << "test setup: the reset keeps the body";
+
+    j.sendReliable(encodeSuicideRequest());
+    ASSERT_TRUE(rig.stepUntilDeath(j.id));
+    EXPECT_EQ(rig.body(j.id), nullptr);
+    rig.run(2);
+    EXPECT_EQ(j.refusals, std::vector<RespawnRefusalReason>{RespawnRefusalReason::k_no_spot});
+}
+
+TEST(DeathRespawnTest, AnEgoDyingWithNoRequestOnRecordCountsARefusal) {
+    Rig rig;
+    rig.host.setModeRules(ffaRules());
+    rig.host.respawnLocal(makeAgent(1500.0, 5000.0, k_ego_agent_id), Vec3d{1.0, 0.0, 0.0}, false);
+    rig.run(2);
+    rig.host.setModeRules(ffaRules());
+    rig.host.resetTeamsForNewMode();
+    ASSERT_NE(rig.body(k_ego_agent_id), nullptr) << "test setup: the reset keeps the body";
+    std::uint32_t const before = rig.host.localRespawnRefusals();
+
+    ASSERT_TRUE(rig.host.killLocal());
+    rig.step();
+    ASSERT_TRUE(rig.diedThisTick(k_ego_agent_id));
+    EXPECT_EQ(rig.body(k_ego_agent_id), nullptr);
+    EXPECT_EQ(rig.host.localRespawnRefusals(), before + 1);
 }
 
 // --- Record feed --------------------------------------------------------------------------------
