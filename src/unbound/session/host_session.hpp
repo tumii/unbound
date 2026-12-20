@@ -40,7 +40,9 @@ namespace unbound {
 ///   likewise unconditional), so a promotion landing right after an M-while-alive re-pick
 ///   spawns the ego at the LATEST pick, never a stale pre-re-pick one. The body handed to
 ///   `GameHost::respawnLocal` carries `RespawnRequest::hold_until_release`; the
-///   remembered promotion state does not. The session info
+///   remembered promotion state does not. Every loop iteration publishes
+///   `GameHost::localRespawnRefusals()` as `LocalPlayerView::respawn_refusals`
+///   (SessionViewBuilder::setRespawnRefusals). The session info
 ///   (`serve_settings.map_name`) is published via `SessionViewBuilder::setSession` at start and
 ///   again on every `/map` command this session's chat accepts, alongside
 ///   `GameHost::changeMap` -- the same view a joining client learns the served map from.

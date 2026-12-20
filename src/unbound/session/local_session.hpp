@@ -51,8 +51,22 @@ namespace unbound {
 ///   separate reservation state to update). A respawn re-bodies only the ego in place
 ///   (app::respawnLocalEgo): the match, the clock and every other agent go on unchanged, a refusal
 ///   prints its line, and GameServer::resetAgent carries the ego's arm pouch, so dying does not
-///   refill it. The new ego carries `RespawnRequest::hold_until_release` as its
-///   `spawn.hold_until_release`; the state a duel promotion replays does not. `tutorial` (default
+///   refill it. A served request's ego carries `RespawnRequest::hold_until_release` as its
+///   `spawn.hold_until_release`, a death respawn's ego always carries true; the state a duel
+///   promotion replays carries false. Death respawn: in the death's own tick, right after each
+///   `server.tick()` call (both the simulated-ping and the direct branch) and before anything
+///   else reads that tick, a tick whose deaths name the ego while it has no body is answered
+///   by re-serving the last RespawnRequest served to app::respawnLocalEgo with
+///   `hold_until_release` forced true, at that request's pick and with the hold of its
+///   `initial_state` (the shell stamps it with the session hold; a pick with hold 0 gives a live
+///   body). It is skipped while a tutorial runs and while the ego is on k_spectator_team. That
+///   remembered request is kept unchanged across `/map` and `/restart` (it is not relocated).
+///   Refusals, each adding one to the published `LocalPlayerView::respawn_refusals`
+///   (SessionViewBuilder::setRespawnRefusals), for a served request and a death respawn alike:
+///   a SpawnRefusal posts its refusal line; a request served without a refusal that leaves the
+///   ego without a body posts k_respawn_round_line; a death before any request was served counts
+///   with no line. The release of a held body follows the shell's SpawnReleaseRequest; this
+///   thread states no bound of its own on when the released body is live. `tutorial` (default
 ///   `{}`, i.e. no tutorial): when `tutorial.director` is non-null, every loop iteration calls its
 ///   `beforeTick` (after the constraint/team/suicide requests, before the ego input is applied)
 ///   and, once `server.tick()` has run, its `afterTick` followed by
