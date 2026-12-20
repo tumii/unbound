@@ -135,8 +135,10 @@ struct MouseDelta {
 
 /// \brief The app-owned state the spectator-camera update reads.
 struct WatchContext {
-    bool killcam_on = false;        ///< a kill-cam is on screen this frame
-    bool death_cam_active = false;  ///< the death cam shows its own pose this frame
+    bool killcam_on = false;  ///< a kill-cam is on screen this frame
+    /// The death cam shows its own pose this frame (DeathState::death_cam_posed, as the shell
+    /// estimates it before updateDeath).
+    bool death_cam_active = false;
     /// A highlight replay runs (SessionView::highlight.active): the spectator cameras apply, with
     /// or without a body of the local player, so the follow camera can show the award winner.
     bool highlight_active = false;
@@ -370,9 +372,8 @@ void followFromHud(CameraState& state, std::uint64_t agent_id);
 [[nodiscard]] WatchOutput updateWatching(CameraState& state, FrameInputs const& in,
                                          CameraRequest const& request, WatchContext const& context);
 
-/// \brief Applies the death module's death cam request, tracks the ego's last live pose and returns
-/// the
-///   sound listener.
+/// \brief Applies the death module's death cam request, tracks the ego's last live pose and
+///   returns the sound listener.
 /// \pre `in.view` is non-null.
 /// \detail First, a k_start_death_zoom request puts the spectator camera in free fly with no
 ///   follow (the death cam's override flies free over it); every other kind is ignored here. Then,

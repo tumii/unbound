@@ -750,7 +750,8 @@ class DeathCamTimelineTest : public StepShellTest {
                 if (!on) killcam_ended = true;
                 v->killcam.ends = killcam_ended ? 1 : 0;
             }
-            m_now_ns = death_ns + since - k_frame_ns;  // inputs() adds k_frame_ns
+            // inputs() adds k_frame_ns
+            m_now_ns = death_ns + since - k_frame_ns;
             ShellOutputs const out = look(v);
             samples.push_back({since, remaining, out.frame.scene.camera_override});
         }
@@ -782,7 +783,8 @@ double distanceMm(CameraPose const& a, CameraPose const& b) {
 TEST_F(DeathCamTimelineTest, SmokeTheDeathCamRisesDescendsAndHandsOverToTheOwnView) {
     std::vector<Sample> const s = run(false);
     ASSERT_FALSE(s.empty());
-    std::int64_t const rise_ns = 2'000'000'000;  // with a 5 s hold the descent starts at the top
+    // with a 5 s hold the descent starts at the top
+    std::int64_t const rise_ns = 2'000'000'000;
     std::optional<CameraPose> top;
     std::optional<CameraPose> last_shown;
     for (Sample const& x : s) {

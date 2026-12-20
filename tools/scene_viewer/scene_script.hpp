@@ -784,10 +784,12 @@ struct SceneScript {
     ///   `--camera third`, else `"--death-cam needs --camera first or third"`.
     std::optional<SceneDeathCam> death_cam;
     /// `--death-point x,y,z`: the death's feet point in world mm (default: the ego's feet). Three
-    ///   finite numbers, else `"invalid --death-point '<v>'"`; needs `--death-cam`.
+    ///   finite numbers, else `"invalid --death-point '<v>'"`; needs `--death-cam`, else
+    ///   `"--death-point needs --death-cam"`.
     std::optional<Vec3d> death_point;
     /// `--death-yaw r`: the body's view yaw at the death in radians (default: the ego's view
-    ///   yaw). A finite number, else `"invalid --death-yaw '<v>'"`; needs `--death-cam`.
+    ///   yaw). A finite number, else `"invalid --death-yaw '<v>'"`; needs `--death-cam`, else
+    ///   `"--death-yaw needs --death-cam"` (checked after `--death-point`'s).
     std::optional<double> death_yaw;
 };
 

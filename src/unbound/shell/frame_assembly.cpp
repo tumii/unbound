@@ -127,8 +127,8 @@ void beginAssemblyFrame(AssemblyState& state, SessionView const& view, ShellSess
     }
     state.spectator_hud_active =
         ui::usesSpectatorCameras(view.local.has_body, view.local.bodiless_kind) ||
-        session.replay_mode || death.killcam_on || death.death_cam.has_value() ||
-        view.highlight.active || debug_spectate;
+        session.replay_mode || death.killcam_on || death.death_cam_posed || view.highlight.active ||
+        debug_spectate;
     if (!state.spectator_hud_active) state.hud_hidden = false;
     state.teamless = view.team_count == 0;
 }

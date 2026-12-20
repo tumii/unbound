@@ -84,7 +84,8 @@ struct KillCamMapKey {};
 /// \brief A key that skips and asks for the release: release the held body when it is ready,
 ///   otherwise leave the view for held play and latch the release.
 struct KillCamSkipAndRelease {
-    /// Set for a fresh press of the respawn binding: the death cam ends.
+    /// Set for a fresh press (a key down that is not a repeat) of the respawn binding
+    /// ShellBindings::respawn: the death cam ends.
     bool cut_death_cam = false;
 };
 /// \brief SPAWN NOW during the after-death view: release the held body.
@@ -95,7 +96,8 @@ struct KillCamInteract {};
 struct SpawnNow {};
 /// \brief Latch the release until the held body is ready.
 struct LatchSpawnRelease {
-    /// Set for a fresh press of the respawn binding: the death cam ends.
+    /// Set for a fresh press (a key down that is not a repeat) of the respawn binding
+    /// ShellBindings::respawn: the death cam ends.
     bool cut_death_cam = false;
 };
 /// \brief Escape on the open loadout screen: close it, keeping its working copy.
@@ -285,8 +287,10 @@ struct RoutingState {
 struct RouteContext {
     PanelFlags panels;
     AppMode app_mode = AppMode::k_playing;
-    bool killcam_on = false;            ///< a kill-cam is on screen (not dismissed this frame)
-    bool death_cam_active = false;      ///< the death cam runs (DeathState::death_cam set)
+    bool killcam_on = false;  ///< a kill-cam is on screen (not dismissed this frame)
+    /// The death cam shows its own pose (DeathState::death_cam_posed); its own-view phase does not
+    /// count.
+    bool death_cam_active = false;
     bool spawn_button_shown = false;    ///< the local body is held for SPAWN NOW (button shown)
     bool body_waiting = false;          ///< a body waits: held, or the death's answer is pending
     bool killcam_skip_allowed = false;  ///< the after-death view has shown for its skip delay

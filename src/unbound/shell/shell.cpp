@@ -283,7 +283,7 @@ class Frame {
         context.panels = m_panels;
         context.app_mode = m_s.screen.app_mode;
         context.killcam_on = m_s.death.killcam_on;
-        context.death_cam_active = m_s.death.death_cam.has_value();
+        context.death_cam_active = m_s.death.death_cam_posed;
         context.spawn_button_shown = m_spawn_button_shown;
         context.body_waiting = m_body_waiting;
         context.killcam_skip_allowed = m_s.death.killcam_skip_allowed;
@@ -593,6 +593,7 @@ class Frame {
         m_out.window.relative_mouse = m_relative_mouse;
         bool const mode_switched = m_in.applied_relative_mouse != m_relative_mouse;
 
+        m_s.death.death_cam_posed = deathCamPoseOfFrame(1.0).has_value();
         beginAssemblyFrame(m_s.assembly, m_view, m_session, m_s.death, m_s.cameras.debug_spectate,
                            m_in.now_ns);
         HudPointerInputs pointer;
@@ -619,7 +620,7 @@ class Frame {
         }
         WatchContext watch_context;
         watch_context.killcam_on = m_s.death.killcam_on;
-        watch_context.death_cam_active = deathCamPoseOfFrame(1.0).has_value();
+        watch_context.death_cam_active = m_s.death.death_cam_posed;
         watch_context.highlight_active = m_view.highlight.active;
         watch_context.funnel_watching = m_s.funnel.join_funnel.watching;
         watch_context.supports_mouselook = m_in.supports_mouselook;
@@ -673,10 +674,11 @@ class Frame {
                         funnelContext(), m_s.request_ids, m_out.requests);
         applyFunnelEffects();
         m_top_view_pose = topViewPoseOfFrame();
-        std::optional<CameraPose> const death_cam_pose =
-            m_s.death.killcam_on ? std::nullopt : deathCamPoseOfFrame(1.0);
-        m_out.listener = updateListener(m_s.cameras, m_frame_in, death_camera, m_s.active_slice,
-                                        m_in.ego_velocity, death_cam_pose);
+        std::optional<CameraPose> const death_cam_pose = deathCamPoseOfFrame(1.0);
+        m_s.death.death_cam_posed = death_cam_pose.has_value();
+        m_out.listener =
+            updateListener(m_s.cameras, m_frame_in, death_camera, m_s.active_slice,
+                           m_in.ego_velocity, m_s.death.killcam_on ? std::nullopt : death_cam_pose);
         m_playing = m_s.screen.app_mode == AppMode::k_playing;
         m_connecting = m_s.screen.app_mode == AppMode::k_connecting;
         endFunnelFrame(m_s.funnel, m_s.screen);
@@ -832,6 +834,11 @@ class Frame {
         context.spectator_frame = spectator_frame;
         context.top_view_pose = top_view_pose;
         context.death_cam_pose = deathCamPoseOfFrame(sub_tick_frac);
+        if (context.death_cam_pose.has_value() && !m_s.death.killcam_on) {
+            Vec3d const& at = context.death_cam_pose->position_mm;
+            m_out.listener = ListenerPose{.position = SoundVec3{at.x, at.y, at.z},
+                                          .facing_yaw = context.death_cam_pose->yaw_rad};
+        }
         context.levels = m_out.controls.levels;
         context.weapon_keys = m_in.weapon_key_labels;
         context.key_labels = m_in.key_labels;
@@ -970,7 +977,7 @@ class Frame {
         summary_gates.loadout_screen_open = m_panels.loadout_screen_open;
         summary_gates.chat_open = m_s.routing.chat_input_open;
         summary_gates.app_mode = m_s.screen.app_mode;
-        summary_gates.after_death_view = death.killcam_on || death.death_cam.has_value();
+        summary_gates.after_death_view = death.killcam_on || death.death_cam_posed;
         summary_gates.highlight_active = m_view.highlight.active;
         if (matchSummaryDrawn(m_s.match_summary, summary_gates)) {
             labels.match_summary = m_s.match_summary.shown;
@@ -979,10 +986,9 @@ class Frame {
         labels.highlights_allowed = !m_session.replay_mode && match.phase != MatchPhase::k_live;
         labels.rewind_first_tick = m_view.rewind_first_tick;
         labels.highlight_hint = m_view.highlight.active;
-        labels.chat_own_team =
-            cameras.spectating && !death.killcam_on && !death.death_cam.has_value()
-                ? k_spectator_team
-                : snapshot.spawn.team_id;
+        labels.chat_own_team = cameras.spectating && !death.killcam_on && !death.death_cam_posed
+                                   ? k_spectator_team
+                                   : snapshot.spawn.team_id;
     }
 
     ShellState& m_s;

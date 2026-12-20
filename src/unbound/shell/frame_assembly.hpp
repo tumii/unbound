@@ -242,8 +242,9 @@ struct ReplayLabelView {
 ///   the fps window; once now_ns - fps_window_start_ns reaches 1 s, fps becomes the count over
 ///   the elapsed seconds and a new window starts at now_ns. spectator_hud_active becomes true
 ///   while the view's local player uses the spectator cameras (ui::usesSpectatorCameras), in a
-///   replay (session.replay_mode), while `death` shows a kill-cam or runs the death cam, while a
-///   highlight runs (view.highlight.active), or while `debug_spectate` (F5's debug spectate,
+///   replay (session.replay_mode), while `death` shows a kill-cam or the death cam shows its own
+///   pose (death_cam_posed; not in its own-view phase), while a highlight runs
+///   (view.highlight.active), or while `debug_spectate` (F5's debug spectate,
 ///   CameraState::debug_spectate) is on. `death` is read as the death module left it last frame:
 ///   this runs before updateDeath, and the same value serves the HUD pointer and assembleFrame
 ///   later in the frame. hud_hidden becomes false when spectator_hud_active is false. teamless

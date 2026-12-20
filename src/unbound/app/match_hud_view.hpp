@@ -18,7 +18,7 @@ namespace unbound::app {
 struct MatchHudContext {
     /// False hides the whole view (the tutorial before it shows teams).
     bool allowed = true;
-    /// The local player watches as a spectator, outside a kill cam and a death zoom.
+    /// The local player watches as a spectator, outside a kill cam and the death cam's own pose.
     bool spectating = false;
     /// Now, on the clock `MatchEventTag::received_at_ns` was stamped with.
     std::int64_t now_ns = 0;

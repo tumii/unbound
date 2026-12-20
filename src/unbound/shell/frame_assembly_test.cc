@@ -359,9 +359,10 @@ TEST_F(FrameAssemblyTest, KillCamAndDeathCamGetTheSpectatorHud) {
     EXPECT_TRUE(m_state.spectator_hud_active);
     m_death.killcam_on = false;
     m_death.death_cam = DeathCam{};
+    m_death.death_cam_posed = true;
     begin();
     EXPECT_TRUE(m_state.spectator_hud_active);
-    m_death.death_cam.reset();
+    m_death.death_cam_posed = false;
     begin();
     EXPECT_FALSE(m_state.spectator_hud_active);
 }

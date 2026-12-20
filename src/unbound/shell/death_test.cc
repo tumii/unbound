@@ -1212,7 +1212,8 @@ TEST_F(DeathTest, KillCamSkipAndReleaseWithAKillCamCutsTheDeathCamOnlyWhenAsked)
 }
 
 TEST_F(DeathTest, AfterDeathClockRunsWithTheKillCamAndClearsAfterIt) {
-    m_in.supports_mouselook = false;  // no death cam: the kill-cam alone runs the clock
+    // no death cam: the kill-cam alone runs the clock
+    m_in.supports_mouselook = false;
     m_session.killcam_possible = true;
     m_context.respawn_hold = 5 * k_second_ns * ns;
     (void)die();

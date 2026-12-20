@@ -101,6 +101,10 @@ struct DeathState {
     /// awaited): this frame's updateDeath tells the server through a reserve-only request at the
     /// remembered spot, so the go-live respawn builds the picked loadout.
     bool loadout_reservation_pending = false;
+    /// This frame: the death cam shows its own pose (ui::deathCamPose has a value), not the
+    /// player's own camera. Written by the shell (stepShell) before the assembly's frame start
+    /// and again after updateDeath; the death module never reads it.
+    bool death_cam_posed = false;
     /// This frame: a kill-cam is on screen (the published one, unless the shell left it).
     bool killcam_on = false;
     /// This frame: the after-death view has been on screen for app::killCamSkipDelay.
@@ -136,9 +140,9 @@ void beginDeathFrame(DeathState& state, ScreenState& screen, SessionView const& 
 void noteRespawnPublished(DeathState& state);
 
 /// \brief Opens the spawn screen: the start grace and the death cam end, respawn_refused clears,
-/// app_mode becomes k_birds_eye_select_spawn and the funnel notes it
-///   (noteSpawnScreenOpened: the live pick, the pan and map-edit mode end, the spawn-exit nag
-///   ends, the map view reset is pending).
+///   app_mode becomes k_birds_eye_select_spawn and the funnel notes it (noteSpawnScreenOpened:
+///   the live pick, the pan and map-edit mode end, the spawn-exit nag ends, the map view reset is
+///   pending).
 void openSpawnScreen(DeathState& state, ScreenState& screen, FunnelState& funnel);
 
 /// \brief Forgets every spawn pick and every pending respawn. In `funnel`: remembered_spawn,

@@ -2411,7 +2411,7 @@ int main(int argc, char** argv) {
             view->match,
             {.allowed = !tutorial_active || tutorial_view.show_teams,
              .spectating = shell.cameras.spectating && !shell.death.killcam_on &&
-                           !shell.death.death_cam.has_value(),
+                           !shell.death.death_cam_posed,
              .now_ns = frame.epoch_now_ns,
              .flags = flags,
              .ego = local_view.has_body ? &snapshot : nullptr,

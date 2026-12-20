@@ -275,7 +275,8 @@ TEST(DeathCamPoseTest, TheDescentTurnsAlongTheShortArc) {
 
 TEST(DeathCamPoseTest, AResetHoldMidDescentGoesBackToTheRiseOrTop) {
     std::int64_t const e = 6 * k_s;
-    std::int64_t const rem = k_d + (k_c / 2);  // half way down
+    // half way down
+    std::int64_t const rem = k_d + (k_c / 2);
     std::optional<CameraPose> const down = deathCamPose(camStart(), topPose(), egoPose(), e, rem);
     ASSERT_TRUE(down.has_value());
     EXPECT_GT(length(down->position_mm - topPose().position_mm), 1.0);
