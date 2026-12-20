@@ -18,8 +18,9 @@ namespace unbound::render3d {
 
 /// \brief One region clipping one layer: its closed boundary loop and that loop's axis-aligned plan
 ///   bounds. A shaft (void, layer_gap) carves a hole in both slab faces it connects; a bounded
-///   pair's footprint (`keep`) marks where the pair's two layers are drawn at all; a void z-span
-///   region (`span`) cuts a layer only where its surface lies inside the region's z span.
+///   pair's footprint (`keep`) marks where the pair's two layers are drawn at all; a solid
+///   layer_gap refill (`refill`) gives back what earlier shafts carved; a void z-span region
+///   (`span`) cuts a layer only where its surface lies inside the region's z span.
 struct LayerClip {
     Region const* region = nullptr;
     /// \brief The closed boundary loop (front == back); buildLayerClips stores only loops of at
@@ -33,6 +34,10 @@ struct LayerClip {
     /// \brief A k_void k_z_span region: cuts the layer only where its surface lies strictly
     ///   inside the region's z span. Never set together with `keep`.
     bool span = false;
+    /// \brief A solid layer_gap refill: gives back, inside its loop, the drawn area that shafts
+    ///   listed before it in the same layer's clips took away. Never set together with `keep` or
+    ///   `span`.
+    bool refill = false;
 };
 
 /// \brief Plan twice-area in mm^2 at or below which a clipped terrain piece, terrain triangle or
@@ -91,11 +96,16 @@ void splitAtHeight(std::array<XY, 3> const& tp, std::array<double, 3> const& tz,
 /// \detail A region clips layers `base_layer` and `base_layer + 1` when it is a shaft (k_void and
 ///   k_layer_gap) or a bounded pair's footprint (isBoundedPairFootprint, which sets `keep`),
 ///   `base_layer + 1` is a layer, and `regionBoundaryLoop(map, region, arc_length_mm)`
-///   is not empty; every other region clips nothing in this way. Such clips never have `span`.
-///   In addition every k_void k_z_span region whose `regionBoundaryLoop(map, region,
-///   arc_length_mm)` has at least 4 vertices gives EVERY layer one clip with `span == true` and
-///   `keep == false`, appended after that layer's shaft and footprint clips, in `map.regions`
-///   order. Pure.
+///   is not empty. A k_solid k_layer_gap region that is not a bounded pair's footprint and that
+///   comes in `map.regions` after at least one k_void k_layer_gap region with the same
+///   `base_layer` clips layers `base_layer` and `base_layer + 1` with `refill == true` when
+///   `base_layer + 1` is a layer and its loop has at least 4 vertices; a solid layer_gap region
+///   before every void one on its base, or on a base no void layer_gap region has, gives no clip.
+///   Every other region clips nothing in this way. Such clips never have `span`. Shaft, footprint
+///   and refill clips of a layer keep `map.regions` order. In addition every k_void k_z_span
+///   region whose `regionBoundaryLoop(map, region, arc_length_mm)` has at least 4 vertices gives
+///   EVERY layer one clip with `span == true`, `keep == false` and `refill == false`, appended
+///   after that layer's shaft, footprint and refill clips, in `map.regions` order. Pure.
 [[nodiscard]] std::vector<std::vector<LayerClip>> buildLayerClips(GameMap const& map,
                                                                   double arc_length_mm);
 
@@ -108,11 +118,14 @@ void splitAtHeight(std::array<XY, 3> const& tp, std::array<double, 3> const& tz,
 ///   A point on the polygon's edge may go either way.
 [[nodiscard]] bool pointInLoop(LayerClip const& clip, double x, double y);
 
-/// \brief Whether a layer with `clips` draws at plan point (`x`, `y`) (pointInLoop): false inside
-///   any shaft polygon; otherwise true for an unbounded layer, and for a `bounded` one true only
-///   inside at least one keep (footprint) polygon. Polygons are those of the loops'
-///   vertices; a point on a polygon's edge may go either way. Clips with `span == true` are
-///   ignored: the result is what it would be without them.
+/// \brief Whether a layer with `clips` draws at plan point (`x`, `y`) (pointInLoop).
+/// \detail Ignoring clips with `span == true`, walk `clips` in order: a shaft clip (neither `keep`
+///   nor `refill`) containing the point cuts it, a refill clip containing it uncuts it, a keep
+///   clip containing it marks it kept. The result is: not cut after the walk, and, for a
+///   `bounded` layer, kept by at least one keep (footprint) clip. Without refill clips this is:
+///   false inside any shaft polygon; otherwise true for an unbounded layer, and for a bounded one
+///   true only inside at least one footprint polygon. Polygons are those of the loops' vertices;
+///   a point on a polygon's edge may go either way.
 [[nodiscard]] bool drawnAt(std::vector<LayerClip> const& clips, bool bounded, double x, double y);
 
 /// \brief Whether a layer with `clips` draws at plan point (`x`, `y`) where its surface has

@@ -33,6 +33,7 @@ LayerClip makeClip(Region const& r, std::vector<BoundaryLoopVertex> loop) {
 std::vector<std::vector<LayerClip>> buildLayerClips(GameMap const& map, double arc_length_mm) {
     std::vector<std::vector<LayerClip>> clips(map.layers.size());
     std::vector<LayerClip> span_clips;
+    std::vector<bool> shaft_before(map.layers.size(), false);
     for (Region const& r : map.regions) {
         if (r.sign == RegionSign::k_void && r.extent == RegionExtent::k_z_span) {
             std::vector<BoundaryLoopVertex> loop = regionBoundaryLoop(map, r, arc_length_mm);
@@ -43,17 +44,20 @@ std::vector<std::vector<LayerClip>> buildLayerClips(GameMap const& map, double a
             continue;
         }
         bool const footprint = isBoundedPairFootprint(map, r);
-        // ISSUE 26-12-20-04 A solid layer_gap refill inside a shaft is not drawn: the cave plaza
-        // shows the deep floor
         bool const shaft = r.sign == RegionSign::k_void && r.extent == RegionExtent::k_layer_gap;
-        if (!footprint && !shaft) continue;
         std::size_t const lo = r.base_layer;
+        bool const refill = !footprint && r.sign == RegionSign::k_solid &&
+                            r.extent == RegionExtent::k_layer_gap && lo < shaft_before.size() &&
+                            shaft_before[lo];
+        if (shaft && lo < shaft_before.size()) shaft_before[lo] = true;
+        if (!footprint && !shaft && !refill) continue;
         std::size_t const hi = lo + 1;
         if (hi >= map.layers.size()) continue;
         std::vector<BoundaryLoopVertex> loop = regionBoundaryLoop(map, r, arc_length_mm);
         if (loop.size() < 4) continue;  // unresolvable span somewhere on the loop
         LayerClip clip = makeClip(r, std::move(loop));
         clip.keep = footprint;
+        clip.refill = refill;
         clips[lo].push_back(clip);
         clips[hi].push_back(clip);
     }
@@ -82,12 +86,16 @@ bool pointInLoop(LayerClip const& clip, double x, double y) {
 
 bool drawnAt(std::vector<LayerClip> const& clips, bool bounded, double x, double y) {
     bool kept = !bounded;
+    bool cut = false;
     for (LayerClip const& clip : clips) {
         if (clip.span || !pointInLoop(clip, x, y)) continue;
-        if (!clip.keep) return false;
-        kept = true;
+        if (clip.keep) {
+            kept = true;
+        } else {
+            cut = !clip.refill;
+        }
     }
-    return kept;
+    return kept && !cut;
 }
 
 bool drawnAtHeight(std::vector<LayerClip> const& clips, bool bounded, double x, double y,
