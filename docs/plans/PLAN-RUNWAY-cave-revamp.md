@@ -135,8 +135,8 @@ Derived from the draft's numbers (no probe yet; CR-2 and CR-3 carry their own pr
 ## Branch state (orchestrator)
 
 - Forked from `main` at d60f06d7d; `main` never merged in.
-- Branch head after the last merge: 9a146f3c0 (CR-13); unit gate green there: 1100 tests.
-- Open issue files the branch filed: high-26-12-20-06 (doors, windows and hatches do not read as openings: flat structure shading; for CR-6 or the structure renderer); low-26-12-20-05 (wall shadow staircase on the plaza, shadow map; pre-existing, shown by the drawn plaza); low-26-12-21-01 (structure outlines break along coplanar seams); low-26-12-21-02 (crystals blow out, no facets); nit-26-12-21-03 (middle hole's rim outline changes colour with the viewer's quadrant).
+- Branch head after the last merge: 2575ca702 (CR-11); unit gate green there: 1100 tests.
+- Open issue files the branch filed: high-26-12-20-06 (doors, windows and hatches do not read as openings: flat structure shading; for CR-6 or the structure renderer); low-26-12-20-05 (wall shadow staircase on the plaza, shadow map; pre-existing, shown by the drawn plaza); low-26-12-21-01 (structure outlines break along coplanar seams); low-26-12-21-02 (crystals blow out, no facets); nit-26-12-21-03 (middle hole's rim outline changes colour with the viewer's quadrant); low-26-12-21-08 (sawtooth where the wedges meet the ceiling).
 
 ## In flight (orchestrator)
 
@@ -144,9 +144,11 @@ Empty.
 
 ## Resume here (orchestrator)
 
-CR-0 to CR-5, CR-9, CR-10 and CR-13 are merged. Next: CR-11 (hole wedges), CR-12 (orb look), then CR-14 (main sync, ready; merge `main` into its coder's worktree first), one `gen_cave.py` piece at a time; CR-8 is last. CR-13's shot scripts: `generated/sv/cave-dressing/{shots,extra}.sh` in `main`'s checkout. Waiting on the developer: the sketch for CR-6. Cave shot scripts for critics: `generated/sv/cave-feedback-shape/{shots,extra}.sh` in `main`'s checkout; extra.sh's cameras are checked against the 16 m bowl (shots.sh's hole_up, sky_hole and arch_side_a/b sit in or on the terrain). The scene viewer cannot show the top's pock marks (the roof is cut away above the highest terrain) nor the bounds grid (drawn only within 50 m of the followed agent).
+CR-0 to CR-5, CR-9, CR-10, CR-13 and CR-11 are merged. Next: CR-12 (orb look), then CR-14 (main sync, ready; merge `main` into its coder's worktree first), one `gen_cave.py` piece at a time; CR-8 is last. CR-11's: `generated/sv/cave-wedges/shots.sh`. CR-13's shot scripts: `generated/sv/cave-dressing/{shots,extra}.sh` in `main`'s checkout. Waiting on the developer: the sketch for CR-6. Cave shot scripts for critics: `generated/sv/cave-feedback-shape/{shots,extra}.sh` in `main`'s checkout; extra.sh's cameras are checked against the 16 m bowl (shots.sh's hole_up, sky_hole and arch_side_a/b sit in or on the terrain). The scene viewer cannot show the top's pock marks (the roof is cut away above the highest terrain) nor the bounds grid (drawn only within 50 m of the followed agent).
 
 ## Leftovers for the cleanup plan (orchestrator)
+
+- CR-11 departs from its plan: `wedge_tuck_m` is 0 (plan 2 m) and a solid `wedge_seal` crescent per hole closes the slit under the hole's outer arc (critic's blocker: the floor cells inside the hole's circle stuck into the shaft as a sawtooth), so `ubd_cave.json` keeps 15 regions; P2' above and the plan's measured meet radii describe the tucked form. Review nits: `wedge_seal` divides by `int(wedge_seal_deg)` with no precondition; the stale `// --- crater, holes, cliffs ---` marker in `ubd_cave_map_test.cc`; the wedge test skips the never-falls check on the meeting sample; the test literals 80 degrees and the 1.5 m foot are tuning margins.
 
 - CR-13: fix rounds widened the highway lining and the wall's tunnel cut by `highway_lining_clear_m` after the art critic saw z-fighting; the test constant `k_highway_lining_clear` (20 mm) mirrors the Layout field. Unconfirmed critic notes (low confidence): the highway's white lip looks dotted near the tunnel mouths; a jagged unpainted band may sit at the bowl's rim (`s r3/bowl_rim_low 52000 -10000 11500 30000 -5000 8000` in `generated/sv/cave-dressing/extra.sh`).
 
@@ -172,6 +174,8 @@ CR-0 to CR-5, CR-9, CR-10 and CR-13 are merged. Next: CR-11 (hole wedges), CR-12
 
 ## Held playtest steps (orchestrator)
 
+- New, area MAP (CR-11), setup: `./play --host`, `/force map ubd_cave`, 3D, 1280x720, light. Ski from the plaza toward each coloured hole and up the slope behind it at speed. Correct: the floor bends smoothly up into the roof, you slide up and back without a jolt, nothing catches you at the foot. Wrong: a jolt or a step at the foot, a seam you snag on, or a gap under the roof you can fly into.
+
 - New, area MAP (CR-13), setup: `./play --host`, `/force map ubd_cave`, 3D, 1280x720. Ski the highway through each wall's tunnel and look up at the tunnel's top as you pass: Correct: a steady dark surface with a clean white lip. Wrong: flicker between the black bend and the grey lining, or a dotted lip at the tunnel mouth.
 
 - New, area MAP (CR-10), setup for all: `./play --host`, `/force map ubd_cave`, 3D, 1280x720. Rewrite the held P-MAP-38 wording that names the crater at 48 m, if any.
@@ -179,7 +183,7 @@ CR-0 to CR-5, CR-9, CR-10 and CR-13 are merged. Next: CR-11 (hole wedges), CR-12
   - Fly toward the map's corner on the top: Correct: the out-of-bounds grid is a circle around the map. Wrong: a square grid.
   - Move slowly along an arch from the plaza to the ceiling and watch where the arch meets the ceiling near the middle hole's rim: Correct: a steady surface. Wrong: flicker (z-fighting) along the contact line.
 
-- P-MAP-38: "along the cave's long dividers and shafts" becomes "along the cave's hole cliffs, the trough lips and the shafts" (CR-2).
+- P-MAP-38: "along the cave's long dividers and shafts" becomes "along the cave's hole wedges, the trough lips and the shafts" (CR-2).
 - P-MAP-43, the `/force map ubd_cave` sub-bullet: "the minimap shows the roof as a light field with five dark shaft holes" becomes "the minimap shows the crater top: a disc inside its rim ring with five dark shaft holes" (CR-2).
 - P-REN-69, P-REN-139 (c) and P-MAP-37 stay valid for the new shell as written.
 - New, area MAP (CR-3), setup for all: `./play --host`, `/force map ubd_cave`, 3D, 1280x720, heavy then light.

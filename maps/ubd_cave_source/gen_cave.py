@@ -299,6 +299,7 @@ def bisector_offset_deg(x, y):
     return abs(math.degrees(math.atan2(y, x)) % 90.0 - 45.0)
 
 
+# ISSUE 26-12-21-08 A sawtooth shows where the cave's hole wedges meet the ceiling
 def wedge_line_m(lay, delta_deg):
     """Radius of the wedges' top line `delta_deg` off the nearest hole bisector: `wedge_tuck_m` inside
     the hole's outermost point on the bisector (0: on it, so no floor sample inside the hole reaches
