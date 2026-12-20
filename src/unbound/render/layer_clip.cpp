@@ -43,6 +43,8 @@ std::vector<std::vector<LayerClip>> buildLayerClips(GameMap const& map, double a
             continue;
         }
         bool const footprint = isBoundedPairFootprint(map, r);
+        // ISSUE 26-12-20-04 A solid layer_gap refill inside a shaft is not drawn: the cave plaza
+        // shows the deep floor
         bool const shaft = r.sign == RegionSign::k_void && r.extent == RegionExtent::k_layer_gap;
         if (!footprint && !shaft) continue;
         std::size_t const lo = r.base_layer;

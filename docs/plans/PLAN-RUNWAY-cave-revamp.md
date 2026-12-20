@@ -101,11 +101,12 @@ Derived from the draft's numbers (no probe yet; CR-2 and CR-3 carry their own pr
   It rewords P-MAP-38 and P-MAP-43's `ubd_cave` line (held). ISSUE 26-11-30-15 stays open; its link moves into the new generator.
   Depends on CR-1. State: merged.
 - CR-3 `PLAN-cave-revamp-walls.md`, Pair normal: the four divider walls (boxes with square box cuts lined by closed arc rings for the two circular tunnels), the ring highway (concave bends, D6 section), the outer tunnels at the highest clear spot near the edge.
-  Depends on CR-2. State: ready (probes `cave-revamp-3`, `cave-revamp-4`: tunnels exact circles, heavy/medium/light ski through the 1.5 m tunnel, the highway crossing a wall keeps 91-94 % of its speed). Note for every later plan: `solidIntervals` reads terrain and regions only; structure checks use `structureContainsPoint`.
+  Depends on CR-2. State: merged (probes `cave-revamp-3`, `cave-revamp-4`: tunnels exact circles, heavy/medium/light ski through the 1.5 m tunnel, the highway crossing a wall keeps 91-94 % of its speed). Note for every later plan: `solidIntervals` reads terrain and regions only; structure checks use `structureContainsPoint`.
 - CR-4 `PLAN-cave-revamp-orb.md`, Pair low: the floating orb (a 3 m sphere at 26 m, `ubd_drop`'s pattern) over the bowl, the team-0 flag stand on its apex, `"modes": ["one_flag"]`, `configs/ftdm.server.cfg` `map_path = ubd_cave`.
   Depends on CR-2. State: ready. Runs after CR-2 and before or after CR-3 (both touch `gen_cave.py`; never in parallel).
 - CR-5 `PLAN-cave-revamp-houses.md`, Pair normal: the dummy house (D8) placed on both sides of each wall (D7), cellars and the passage under each wall.
-  Depends on CR-3. State: planned.
+  Depends on CR-3. State: ready (probe `cave-revamp-5`: 10 x 8 m house at u 124 m, two 3 m storeys, 40-degree gable roof (ridge 20.86 m, ceiling 28.2+ m), floor hatches, cellar 9.0-11.5 m as a `z_span` void, a 3 x 2.5 m passage cut under the wall; a heavy and a light walk in the door, drop through the hatch and ski the passage to the other cellar). Runs after CR-3, never in parallel with CR-4.
+  For CR-6: keep the house's place (u 119-129 m, v 2-10 m), the cellar region and the passage cut; only the house's shape changes.
 - CR-6 `PLAN-cave-revamp-house-sketch.md`, Pair art-ultra: the house from the developer's sketch replaces the dummy.
   Depends on CR-5 and the sketch. State: planned.
 - CR-7 `PLAN-cave-revamp-minimal-fixtures.md`: minimal geometry test maps take over the tests CR-1 moved to `ubdev_cave_fixture`; the full-size fixture is deleted where nothing needs it any more (D3).
@@ -115,8 +116,8 @@ Derived from the draft's numbers (no probe yet; CR-2 and CR-3 carry their own pr
 ## Branch state (orchestrator)
 
 - Forked from `main` at d60f06d7d; `main` never merged in.
-- Branch head after the last merge: 74fb521c7 (CR-2); unit gate green there: 1098 tests.
-- Open issue files the branch filed: none.
+- Branch head after the last merge: 953d7a996 (CR-3); unit gate green there: 1099 tests.
+- Open issue files the branch filed: high-26-12-20-04 (solid layer_gap refill not drawn: the plaza inside the highway's inner lip shows the deep floor at 7 m, so walls and the highway skin show through it). It needs a renderer change in `layer_clip.cpp`/`terrain_mesh`; a piece for it belongs before the branch end, since the plaza is where the house and orb pieces are judged.
 
 ## In flight (orchestrator)
 
@@ -124,7 +125,7 @@ Empty.
 
 ## Resume here (orchestrator)
 
-CR-0, CR-1 and CR-2 are merged. Next: CR-3 (walls, ready), then CR-4 (orb, ready); both edit `gen_cave.py`, so never in parallel.
+CR-0 to CR-3 are merged. Next: CR-4 (orb, ready, Pair low), then CR-5 (houses, ready); both edit `gen_cave.py`, so never in parallel. Planner asked for a renderer piece for ISSUE 26-12-20-04.
 
 ## Leftovers for the cleanup plan (orchestrator)
 
@@ -135,11 +136,19 @@ CR-0, CR-1 and CR-2 are merged. Next: CR-3 (walls, ready), then CR-4 (orb, ready
 - `gen_cave.py` `build(lay)` returns `(outputs, failure)`, not the plan's `dict[str, bytes]`; `Layout` has no docstring and some fields (`bulge_outer_m`, `pock_edge_margin_m`, `hole_grid_alpha`) no comment (CR-2 review nits).
 - `src/unbound/world/ubd_cave_map_test.cc` helpers `caveMap`, `rad`, `layerAt`, `column`, `hi`, `lo`, `expectFloorBand`, `inCraterOrHole`, `vertexAverage` carry no comment (CR-2 review nit).
 
+- `world/ubd_cave_map_test.cc`: the outer-tunnel `EXPECT_NEAR(k_outer_tunnel_axis_z - k_outer_tunnel_r, k_outer, 1e-9)` only compares constants; `expectTunnel`'s outside probe is 20 mm looser than the plan at d = 0 (CR-3 review nits).
+- `gen_cave.py` `walls_and_highway()`: `cut_half_y = wall_half_thickness_m + 1.0` hides a non-Layout 1.0 m; `ubd_cave.json` writes three `-0.0` coordinates; Contract "2 `wall_half_thickness_m` thick" wording (CR-3 review nits).
+- Plan CR-3's `sweep_start_deg` -23.556344 is a typo for -23.556464 (acos(5.5/6)); the code is right.
+- Art critic, pre-existing, not filed: structures render in one flat grey with no shading falloff, so tunnel openings do not read against the wall face (the outer tunnel looks like a porthole off the floor) and the highway's curve reads as placeholder in the cinematic mode.
+
 ## Held playtest steps (orchestrator)
 
 - P-MAP-38: "along the cave's long dividers and shafts" becomes "along the cave's hole cliffs, the trough lips and the shafts" (CR-2).
 - P-MAP-43, the `/force map ubd_cave` sub-bullet: "the minimap shows the roof as a light field with five dark shaft holes" becomes "the minimap shows the crater top: a disc inside its rim ring with five dark shaft holes" (CR-2).
 - P-REN-69, P-REN-139 (c) and P-MAP-37 stay valid for the new shell as written.
+- New, area MAP (CR-3), setup for all: `./play --host`, `/force map ubd_cave`, 3D, 1280x720, heavy then light.
+  - Ski the highway one full lap at speed. Correct: one smooth trough through all four walls, each wall tunnel a round hole, no jolt at a tunnel mouth. Wrong: a jolt, a lip or a seam at a tunnel mouth, or a square corner in a tunnel.
+  - Walk through each outer tunnel as a heavy. Correct: it passes upright at a walk. Wrong: the heavy sticks, crouches or is pushed back.
 
 ## Branch end
 
