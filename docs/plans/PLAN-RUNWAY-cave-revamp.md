@@ -111,22 +111,22 @@ Derived from the draft's numbers (no probe yet; CR-2 and CR-3 carry their own pr
   Depends on CR-5 and the sketch. State: planned.
 - CR-7 `PLAN-cave-revamp-minimal-fixtures.md`: minimal geometry test maps take over the tests CR-1 moved to `ubdev_cave_fixture`; the full-size fixture is deleted where nothing needs it any more (D3).
   Depends on CR-1. State: follow-up, not planned.
-- CR-9 `PLAN-cave-revamp-refill.md`, Pair normal: the renderer draws a solid layer_gap refill listed after a shaft on the same base (ISSUE 26-12-20-04: the plaza inside the highway showed the deep floor). `layer_clip` gains `refill` clips and an order-dependent `drawnAt`; only `ubd_cave`'s mesh changes. State: ready. Render files only, so it may run in parallel with CR-4 and CR-5; merge it before their art review.
+- CR-9 `PLAN-cave-revamp-refill.md`, Pair normal: the renderer draws a solid layer_gap refill listed after a shaft on the same base (ISSUE 26-12-20-04: the plaza inside the highway showed the deep floor). `layer_clip` gains `refill` clips and an order-dependent `drawnAt`; only `ubd_cave`'s mesh changes. State: merged. Render files only, so it may run in parallel with CR-4 and CR-5; merge it before their art review.
 - CR-8 `PLAN-cave-revamp-cleanup.md`: always last, written at the branch end. Known so far: the `gen_cave.py` comments in `src/unbound/testing/map_fixtures.hpp` (lines 369 and 407) name the frozen fixture's shapes and must say `gen_cave_fixture.py` (kept out of CR-1 because of the header's 242 dependents).
 
 ## Branch state (orchestrator)
 
 - Forked from `main` at d60f06d7d; `main` never merged in.
-- Branch head after the last merge: b715b66bb (CR-4); unit gate green there: 1099 tests.
-- Open issue files the branch filed: high-26-12-20-04 (solid layer_gap refill not drawn: the plaza inside the highway's inner lip shows the deep floor at 7 m, so walls and the highway skin show through it). It needs a renderer change in `layer_clip.cpp`/`terrain_mesh`; a piece for it belongs before the branch end, since the plaza is where the house and orb pieces are judged.
+- Branch head after the last merge: 1aa40c252 (CR-9); unit gate green there: 1100 tests.
+- Open issue files the branch filed: low-26-12-20-05 (wall shadow staircase on the plaza, shadow map; pre-existing, shown by the drawn plaza).
 
 ## In flight (orchestrator)
 
-- CR-9 refill: coder done (worktree `agent-a4d20857dc2fd5b90`, base 06af620e7, before CR-4's merge); tester running; then reviewer and critic.
+- CR-5 houses: coder done (worktree `agent-a39568e8ab4e15f9f`, base 0d5824ebd, before CR-9's merge; disjoint files); tester next, then reviewer and critic.
 
 ## Resume here (orchestrator)
 
-CR-0 to CR-4 are merged. CR-9 (refill) is in review; then CR-5 (houses, ready).
+CR-0 to CR-4 and CR-9 are merged. CR-5 (houses) is in test; then CR-6 (sketch house, needs the sketch), CR-7 and the orb-size decision, then CR-8.
 
 ## Leftovers for the cleanup plan (orchestrator)
 
@@ -143,6 +143,8 @@ CR-0 to CR-4 are merged. CR-9 (refill) is in review; then CR-5 (houses, ready).
 - Art critic, pre-existing, not filed: structures render in one flat grey with no shading falloff, so tunnel openings do not read against the wall face (the outer tunnel looks like a porthole off the floor) and the highway's curve reads as placeholder in the cinematic mode.
 - Plan CR-4's acceptance line "exactly one structure" and its `flagModeRefusal` argument order are stale (code right; CR-4 review nits).
 - Art critic CR-4, taste for the developer: seen from the four axes the orb sits in front of a far wall's edge in the same grey and reads as a ball on a stick; 3 m is small for the map's only objective; the flat 3 m stand disc on a 3 m-radius dome may read as floating (its rim about 0.4 m above the sphere).
+- CR-9 review nits: the plan's test contract wanted no layer-0 cover at r 9.5 m (synthetic) and I - 0.5 m (ubd_cave), more than terrain_mesh.hpp promises in cells a clip loop crosses (layer 0 is drawn 3 m under the plaza there, invisible); `refill_render_test.cc` pins I and R as literals; `drawnAt` walks all clips of a layer across gaps, so a shaft on base L after a refill on base L-1 would cut a floor (no shipped map does this).
+- Cave shot set for later critics (world frame, mm): plaza overview at 35000,-80000,24000 to 80000,-35000,10000; inner lip at 76200,-44000,13000 to 90100,-52000,9000; suit on the plaza with `--spawn-xy 80000,-20000,10100`; bowl edge at 0,-30000,13000 to 40000,-60000,9000. Cameras on an axis sit inside a wall, and `--spawn-xy 0,-120000,300` puts the ego inside the south wall.
 
 ## Held playtest steps (orchestrator)
 
