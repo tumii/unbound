@@ -3193,6 +3193,32 @@ TEST(ParseSceneArgsTest, AgentShieldKeyOutsideZeroToHundredOrNonIntegerIsRefused
     }
 }
 
+// -- --agent hold= ---------------------------------------------------------
+
+TEST(ParseSceneArgsTest, AgentHoldKeyAcceptsOneToTenThousandOnlyOnThatAgent) {
+    EXPECT_EQ(stagingParsed({"--agent", "hold=1"}).agents[1].hold_ms, 1);
+    EXPECT_EQ(stagingParsed({"--agent", "hold=10000"}).agents[1].hold_ms, 10000);
+    SceneScript const script = stagingParsed({"--agent", "x=1000,hold=500", "--agent", "x=2000"});
+    ASSERT_EQ(script.agents.size(), 3u);
+    EXPECT_FALSE(script.agents[0].hold_ms.has_value());
+    EXPECT_EQ(script.agents[1].hold_ms, 500);
+    EXPECT_FALSE(script.agents[2].hold_ms.has_value());
+}
+
+TEST(ParseSceneArgsTest, AgentHoldKeyOutsideRangeOrNonIntegerIsRefused) {
+    for (std::string_view const v : {"0", "10001", "-5", "x"}) {
+        std::string const arg = "hold=" + std::string(v);
+        EXPECT_EQ(stagingErrorOf({"--agent", arg}),
+                  "--agent: invalid hold '" + std::string(v) + "'")
+            << v;
+    }
+}
+
+TEST(ParseSceneArgsTest, RepeatedAgentHoldKeyLastWinsLikeArmor) {
+    EXPECT_EQ(stagingParsed({"--agent", "hold=200,hold=700"}).agents[1].hold_ms, 700);
+    EXPECT_EQ(stagingParsed({"--agent", "armor=20,armor=70"}).agents[1].armor_pct, 70);
+}
+
 // -- --voice-timer ----------------------------------------------------------
 
 std::variant<SceneScript, std::string> parseVoiceTimers(std::vector<std::string_view> values) {
