@@ -2540,13 +2540,16 @@ TEST(ParseSceneArgsTest, DeathPointAndYawRejectMalformedValues) {
 }
 
 TEST(ParseSceneArgsTest, DeathPointAndYawNeedTheDeathCam) {
-    for (std::vector<std::string_view> const args :
-         {std::vector<std::string_view>{"--out", "/tmp/s", "--camera", "first", "--death-point",
-                                        "1,2,3"},
-          std::vector<std::string_view>{"--out", "/tmp/s", "--camera", "first", "--death-yaw",
-                                        "0.5"}}) {
-        EXPECT_TRUE(std::holds_alternative<std::string>(parseSceneArgs(args))) << args[4];
-    }
+    EXPECT_EQ(parseError({"--out", "/tmp/s", "--camera", "first", "--death-point", "1,2,3"}),
+              "--death-point needs --death-cam");
+    EXPECT_EQ(parseError({"--out", "/tmp/s", "--camera", "first", "--death-yaw", "0.5"}),
+              "--death-yaw needs --death-cam");
+}
+
+TEST(ParseSceneArgsTest, DeathPointsNeedIsReportedBeforeDeathYaws) {
+    EXPECT_EQ(parseError({"--out", "/tmp/s", "--camera", "first", "--death-yaw", "0.5",
+                          "--death-point", "1,2,3"}),
+              "--death-point needs --death-cam");
 }
 
 // -- aimPointForTick ------------------------------------------------------------------------

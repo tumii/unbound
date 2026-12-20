@@ -1300,6 +1300,35 @@ TEST_F(RoutingTest, DeathCamRespawnKeyPressLatchesAndCuts) {
     EXPECT_TRUE(std::get<LatchSpawnRelease>(r.commands[*at]).cut_death_cam);
 }
 
+bool anyCut(std::vector<ShellCommand> const& commands) {
+    for (ShellCommand const& command : commands) {
+        if (auto const* latch = std::get_if<LatchSpawnRelease>(&command)) {
+            if (latch->cut_death_cam) return true;
+        }
+        if (auto const* skip = std::get_if<KillCamSkipAndRelease>(&command)) {
+            if (skip->cut_death_cam) return true;
+        }
+    }
+    return false;
+}
+
+TEST_F(RoutingTest, DeathCamRepeatedRespawnKeyDoesNotCut) {
+    m_context.death_cam_active = true;
+    m_context.spawn_button_shown = true;
+    m_context.body_waiting = true;
+    m_context.spawn_release_ready = false;
+    EXPECT_FALSE(anyCut(route(down(k_k, /*repeat=*/true)).commands));
+}
+
+TEST_F(RoutingTest, KillCamOverTheDeathCamRepeatedRespawnKeyDoesNotCut) {
+    m_context.death_cam_active = true;
+    m_context.killcam_on = true;
+    m_context.killcam_skip_allowed = true;
+    m_context.body_waiting = true;
+    m_context.spawn_release_ready = false;
+    EXPECT_FALSE(anyCut(route(down(k_k, /*repeat=*/true)).commands));
+}
+
 TEST_F(RoutingTest, KillCamOverTheDeathCamRespawnKeySkipsReleasesAndCuts) {
     m_context.death_cam_active = true;
     m_context.killcam_on = true;

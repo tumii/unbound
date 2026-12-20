@@ -9,12 +9,14 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <numbers>
 #include <optional>
 #include <string>
 #include <utility>
 #include <variant>
 #include <vector>
 
+#include "src/unbound/audio/sound_types.hpp"
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/config/loadout_config.hpp"
 #include "src/unbound/input/bindings.hpp"
@@ -41,6 +43,7 @@
 #include "src/unbound/shell/time_scale.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/ui/bodiless_kind.hpp"
+#include "src/unbound/ui/death_zoom.hpp"
 #include "src/unbound/ui/spectator_camera.hpp"
 #include "src/unbound/world/chat_rate.hpp"
 #include "src/unbound/world/color_palette.hpp"
@@ -70,6 +73,7 @@ constexpr KeyCode k_screenshot_key = k_key_f9;
 constexpr KeyCode k_faster_key = k_key_home;
 constexpr KeyCode k_record_key = k_key_end;
 constexpr KeyCode k_respawn_key = k_key_y;
+constexpr KeyCode k_voice_key = k_key_a + ('V' - 'A');
 
 GameMap teamFloor() {
     GameMap map = flatFloor();
@@ -711,10 +715,18 @@ class DeathCamTimelineTest : public StepShellTest {
         std::int64_t since_death_ns = 0;
         std::int64_t remaining_ns = 0;
         std::optional<CameraPose> override_pose;
+        bool death_cam_posed = false;
+        bool spectator_hud = false;
+        bool voice_menu_open = false;
+        ListenerPose listener;
     };
+
+    // The frame `since` the death on which run() presses the voice-menu key.
+    std::optional<std::int64_t> m_voice_key_at;
 
     std::vector<Sample> run(bool killcam) {
         m_session.killcam_possible = true;
+        m_bindings.voice_menu.keys[0] = k_voice_key;
         m_config.view_mode = "first";
         m_state = makeShellState(m_session, m_config);
         m_now_ns = 0;
@@ -752,8 +764,12 @@ class DeathCamTimelineTest : public StepShellTest {
             }
             // inputs() adds k_frame_ns
             m_now_ns = death_ns + since - k_frame_ns;
-            ShellOutputs const out = look(v);
-            samples.push_back({since, remaining, out.frame.scene.camera_override});
+            std::vector<ShellEvent> events;
+            if (m_voice_key_at == since) events.push_back(keyDown(k_voice_key));
+            ShellOutputs const out = look(v, std::move(events));
+            samples.push_back({since, remaining, out.frame.scene.camera_override,
+                               m_state.death.death_cam_posed, m_state.assembly.spectator_hud_active,
+                               m_state.routing.voice_menu.has_value(), out.listener});
         }
         return samples;
     }
@@ -838,6 +854,80 @@ TEST_F(DeathCamTimelineTest, SmokeAKillCamPlaysOverTheDeathCamWhichKeepsItsClock
     EXPECT_NEAR(distanceMm(a, b), 0.0, 1e-6);
     EXPECT_NEAR(a.yaw_rad, b.yaw_rad, 1e-9);
     EXPECT_NEAR(a.pitch_rad, b.pitch_rad, 1e-9);
+}
+
+// death_cam_posed follows the death cam's own pose; in the own-view phase the player HUD shows.
+TEST_F(DeathCamTimelineTest, TheOwnViewPhaseShowsThePlayerHudAndPosedFollowsThePose) {
+    std::vector<Sample> const s = run(false);
+    std::int64_t const ego_ns = ui::k_death_cam_ego_ns;
+    std::int64_t const margin_ns = 100'000'000;
+    bool saw_posed = false;
+    bool saw_own = false;
+    for (Sample const& x : s) {
+        SCOPED_TRACE(x.since_death_ns);
+        if (x.since_death_ns < margin_ns) continue;  // the death frame itself
+        if (x.remaining_ns > ego_ns + margin_ns) {
+            saw_posed = true;
+            EXPECT_TRUE(x.override_pose.has_value());
+            EXPECT_TRUE(x.death_cam_posed);
+            EXPECT_TRUE(x.spectator_hud) << "the death cam's own pose gets the spectator HUD";
+        } else if (x.remaining_ns < ego_ns - margin_ns) {
+            saw_own = true;
+            EXPECT_FALSE(x.override_pose.has_value());
+            EXPECT_FALSE(x.death_cam_posed);
+            EXPECT_FALSE(x.spectator_hud) << "the own-view phase gets the player HUD";
+        }
+    }
+    EXPECT_TRUE(saw_posed);
+    EXPECT_TRUE(saw_own);
+}
+
+// While the death cam shows its pose (no kill-cam) the listener sits there: its position, its
+// yaw, no velocity and no agent.
+TEST_F(DeathCamTimelineTest, TheListenerMovesToTheDeathCamPose) {
+    std::vector<Sample> const s = run(false);
+    std::size_t posed = 0;
+    for (Sample const& x : s) {
+        if (!x.override_pose) continue;
+        SCOPED_TRACE(x.since_death_ns);
+        ++posed;
+        EXPECT_NEAR(x.listener.position.x, x.override_pose->position_mm.x, 1e-6);
+        EXPECT_NEAR(x.listener.position.y, x.override_pose->position_mm.y, 1e-6);
+        EXPECT_NEAR(x.listener.position.z, x.override_pose->position_mm.z, 1e-6);
+        EXPECT_NEAR(std::remainder(x.listener.facing_yaw - x.override_pose->yaw_rad,
+                                   2.0 * std::numbers::pi),
+                    0.0, 1e-9);
+        EXPECT_EQ(x.listener.velocity.x, 0.0);
+        EXPECT_EQ(x.listener.velocity.y, 0.0);
+        EXPECT_EQ(x.listener.velocity.z, 0.0);
+        EXPECT_FALSE(x.listener.agent_id.has_value());
+    }
+    EXPECT_GT(posed, 0U);
+}
+
+// The voice menu opens as in play during the own-view phase, not while the death cam is posed.
+TEST_F(DeathCamTimelineTest, TheVoiceMenuRoutesAsPlayOnlyInTheOwnViewPhase) {
+    std::int64_t const own_view = k_hold_ns - (ui::k_death_cam_ego_ns / 2);
+    std::int64_t const posed = k_hold_ns / 2;
+    auto on_frame = [](std::vector<Sample> const& s, std::int64_t since) -> Sample const* {
+        for (Sample const& x : s) {
+            if (x.since_death_ns >= since) return &x;
+        }
+        return nullptr;
+    };
+    m_voice_key_at = posed - (posed % k_step_ns);
+    std::vector<Sample> const a = run(false);
+    Sample const* at_posed = on_frame(a, *m_voice_key_at);
+    ASSERT_NE(at_posed, nullptr);
+    ASSERT_TRUE(at_posed->death_cam_posed);
+    EXPECT_FALSE(at_posed->voice_menu_open);
+
+    m_voice_key_at = own_view - (own_view % k_step_ns);
+    std::vector<Sample> const b = run(false);
+    Sample const* at_own = on_frame(b, *m_voice_key_at);
+    ASSERT_NE(at_own, nullptr);
+    ASSERT_FALSE(at_own->death_cam_posed);
+    EXPECT_TRUE(at_own->voice_menu_open);
 }
 
 // The spawn screen's gates: map presses and keys 1-9 follow the active panel.

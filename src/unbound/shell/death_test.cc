@@ -1036,6 +1036,29 @@ TEST_F(DeathTest, SuicideWithKillCamOffStartsTheDeathCamToo) {
     EXPECT_EQ(out.kind, Kind::k_start_death_zoom);
 }
 
+TEST_F(DeathTest, KilledWithKillCamOffStartsTheDeathCamToo) {
+    m_config.kill_cam = false;
+    CameraRequest const out = die(app::DeathCause::k_killed);
+    EXPECT_EQ(out.kind, Kind::k_start_death_zoom);
+    EXPECT_TRUE(m_state.death_cam.has_value());
+}
+
+TEST_F(DeathTest, CraterWithKillCamOffStartsTheDeathCamToo) {
+    m_config.kill_cam = false;
+    CameraRequest const out = die(app::DeathCause::k_crater);
+    EXPECT_EQ(out.kind, Kind::k_start_death_zoom);
+    EXPECT_TRUE(m_state.death_cam.has_value());
+}
+
+// The shell writes death_cam_posed; the death module never reads it, so a stale value from the
+// shell changes nothing about the death edge.
+TEST_F(DeathTest, AStaleDeathCamPosedLeavesTheDeathEdgeAlone) {
+    m_state.death_cam_posed = true;
+    CameraRequest const out = die(app::DeathCause::k_killed);
+    EXPECT_EQ(out.kind, Kind::k_start_death_zoom);
+    EXPECT_TRUE(m_state.death_cam.has_value());
+}
+
 TEST_F(DeathTest, SuicideOnABackendWithoutMouselookStartsNoDeathCam) {
     m_in.backend_3d = false;
     m_in.supports_mouselook = false;
