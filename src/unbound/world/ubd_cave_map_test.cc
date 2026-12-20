@@ -2,13 +2,13 @@
 
 // The baked maps/ubd_cave.map.ubd, checked against the Contract section of its generator
 // (maps/ubd_cave_source/gen_cave.py) as relations: the shape, the mirror symmetry, the plaza, the
-// trough, the outer floor, the bowl, the middle hole and holes open to the sky, the cliffs, the
-// hole colours, the clearance, the crater top, the spawn zones and the sun. Terrain column checks
-// keep at least 10 degrees off both axes, where the walls stand, and off the origin's orb; the
-// middle-hole checks sample r 23 and 25 m. The
-// structures (the four axis walls, their two tunnels each and the highway pipe) are checked on
-// structure columns: the heights, every 10 mm from 0 to 50 m, some structure contains. The orb is
-// checked on the origin's structure column: one floating run whose top is the team-0 flag stand.
+// trough, the outer floor, the bowl, the middle hole and holes open to the sky, the hole wedges,
+// the hole colours, the clearance, the crater top, the spawn zones and the sun. Terrain column
+// checks keep at least 10 degrees off both axes, where the walls stand, and off the origin's orb;
+// the middle-hole checks sample r 23 and 25 m. The structures (the four axis walls, their two
+// tunnels each and the highway pipe) are checked on structure columns: the heights, every 10 mm
+// from 0 to 50 m, some structure contains. The orb is checked on the origin's structure column: one
+// floating run whose top is the team-0 flag stand.
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -224,21 +224,69 @@ TEST(UbdCaveMap, EachHoleIsOpenFromTheFloorToTheSkyJustInsideItsOuterWall) {
     }
 }
 
-TEST(UbdCaveMap, OutwardOfEachHoleTheColumnIsSolidFromBelowTheFloorToTheTop) {
+constexpr double k_spawn_r_out = 129000.0;
+
+// Layer `layer`'s height `r_mm` out on the radial at `deg`.
+double layerOnRadial(std::size_t layer, double deg, double r_mm) {
+    return layerAt(layer, r_mm * std::cos(rad(deg)), r_mm * std::sin(rad(deg)));
+}
+
+TEST(UbdCaveMap, BehindEachHoleTheFloorRisesAsAWedgeIntoTheCeiling) {
+    double const hole_out = k_hole_d + k_hole_r;
+    // Steepest rise per 0.5 m step: 80 degrees, short of vertical.
+    double const max_step = 500.0 * std::tan(rad(80.0));
     for (double const psi : k_hole_deg) {
-        double const cx = k_hole_d * std::cos(rad(psi));
-        double const cy = k_hole_d * std::sin(rad(psi));
-        for (double const d : {28.1, 40.0}) {
-            for (double k = -44.0; k <= 44.0; k += 11.0) {
-                double const a = rad(psi + k);
-                double const x = cx + d * k_m * std::cos(a);
-                double const y = cy + d * k_m * std::sin(a);
-                std::vector<SolidInterval> const c = column(x, y);
-                ASSERT_EQ(c.size(), 1u) << psi << " d " << d << " k " << k;
-                if (c[0].lower) EXPECT_LT(lo(c[0]), layerAt(k_floor, x, y));
-                ASSERT_TRUE(c[0].upper.has_value());
-                EXPECT_NEAR(hi(c[0]), layerAt(k_top, x, y), 1.0) << psi << " d " << d << " k " << k;
+        for (double r = 125000.0; r <= k_spawn_r_out + 1000.0; r += 500.0) {
+            EXPECT_NEAR(layerOnRadial(k_floor, psi, r), k_outer, 1.0) << psi << " deg r " << r;
+        }
+        std::optional<double> met;
+        std::optional<double> foot;
+        double prev = layerOnRadial(k_floor, psi, k_spawn_r_out + 1000.0);
+        for (double r = k_spawn_r_out + 1500.0; r <= hole_out + 20000.0; r += 500.0) {
+            double const f = layerOnRadial(k_floor, psi, r);
+            EXPECT_GE(f, prev) << psi << " deg r " << r << " floor falls";
+            EXPECT_LE(f - prev, max_step) << psi << " deg r " << r << " too steep";
+            if (!foot && f > k_outer + 50.0) foot = r;
+            prev = f;
+            if (layerOnRadial(k_ceiling, psi, r) - f < 1.0) {
+                met = r;
+                break;
             }
+        }
+        ASSERT_TRUE(met.has_value()) << psi << " deg: the floor never meets the ceiling";
+        EXPECT_LT(*met, hole_out) << psi << " deg";
+        ASSERT_TRUE(foot.has_value()) << psi << " deg";
+        EXPECT_LT(layerOnRadial(k_floor, psi, *foot + 1000.0) - layerOnRadial(k_floor, psi, *foot),
+                  1500.0)
+            << psi << " deg: no flattening foot at r " << *foot;
+        for (double const r : {141000.0, 145000.0, 150000.0}) {
+            double const x = r * std::cos(rad(psi));
+            double const y = r * std::sin(rad(psi));
+            std::vector<SolidInterval> const c = column(x, y);
+            ASSERT_EQ(c.size(), 1u) << psi << " deg r " << r;
+            ASSERT_TRUE(c[0].upper.has_value()) << psi << " deg r " << r;
+            EXPECT_NEAR(hi(c[0]), layerAt(k_top, x, y), 1.0) << psi << " deg r " << r;
+        }
+    }
+}
+
+TEST(UbdCaveMap, EachWedgeFadesIntoTheRimBeforeTheWalls) {
+    for (double const psi : k_hole_deg) {
+        for (double const off : {-40.0, -25.0, 25.0, 40.0}) {
+            for (double r = 125000.0; r <= 160000.0; r += 500.0) {
+                EXPECT_NEAR(layerOnRadial(k_floor, psi + off, r), k_outer, 1.0)
+                    << psi + off << " deg r " << r;
+            }
+        }
+    }
+}
+
+TEST(UbdCaveMap, TheWedgeLeavesNoSlitUnderTheRoofAtTheHolesRim) {
+    double const hole_out = k_hole_d + k_hole_r;
+    for (double const psi : k_hole_deg) {
+        for (double r = hole_out + 500.0; r <= hole_out + 6000.0; r += 250.0) {
+            EXPECT_LT(layerOnRadial(k_ceiling, psi, r) - layerOnRadial(k_floor, psi, r), 1.0)
+                << psi << " deg r " << r;
         }
     }
 }
@@ -286,18 +334,37 @@ TEST(UbdCaveMap, FourHolesOnTheBisectorsCarryTheirQuadrantColours) {
 
 // --- clearance and top ---
 
-TEST(UbdCaveMap, CeilingClearsTheFloorBy20MetresAtTheHighway15At125And10At145) {
+// Degrees from `deg` to the nearest hole bisector.
+double offBisectors(double deg) {
+    double best = 360.0;
+    for (double const psi : k_hole_deg) {
+        double const d = std::abs(std::remainder(deg - psi, 360.0));
+        best = std::min(best, d);
+    }
+    return best;
+}
+
+TEST(UbdCaveMap, CeilingClearsTheFloorBy20MetresAtTheHighway15At125And10At145OffTheWedges) {
     struct Ring {
         double r_mm;
         double min_mm;
+        double min_off_deg;
     };
-    for (Ring const ring :
-         {Ring{k_highway, 20000.0}, Ring{125000.0, 15000.0}, Ring{145000.0, 10000.0}}) {
+    for (Ring const ring : {Ring{k_highway, 20000.0, 0.0}, Ring{125000.0, 15000.0, 0.0},
+                            Ring{145000.0, 10000.0, 10.0}}) {
         for (int a = 0; a < 360; a += 5) {
-            double const x = ring.r_mm * std::cos(rad(a));
-            double const y = ring.r_mm * std::sin(rad(a));
-            EXPECT_GE(layerAt(k_ceiling, x, y) - layerAt(k_floor, x, y), ring.min_mm)
+            if (offBisectors(a) < ring.min_off_deg) continue;
+            EXPECT_GE(layerOnRadial(k_ceiling, a, ring.r_mm) - layerOnRadial(k_floor, a, ring.r_mm),
+                      ring.min_mm)
                 << "r " << ring.r_mm << " at " << a;
+        }
+    }
+    for (double const psi : k_hole_deg) {
+        for (double off = -5.0; off <= 5.0; off += 1.0) {
+            EXPECT_LT(layerOnRadial(k_ceiling, psi + off, 145000.0) -
+                          layerOnRadial(k_floor, psi + off, 145000.0),
+                      1.0)
+                << "r 145000 at " << psi + off;
         }
     }
 }
@@ -367,7 +434,7 @@ TEST(UbdCaveMap, EightSpawnZonesFourPerTeamOnTheOuterFloorInTheirOwnHalf) {
             }
             double const r = std::hypot(p.x_mm, p.y_mm);
             EXPECT_GE(r, 108000.0 - 0.01) << p.x_mm << "," << p.y_mm;
-            EXPECT_LE(r, 132010.0) << p.x_mm << "," << p.y_mm;
+            EXPECT_LE(r, k_spawn_r_out + 10.0) << p.x_mm << "," << p.y_mm;
             double const off_x_axis = std::abs(std::asin(std::abs(p.y_mm) / r));
             EXPECT_GE(off_x_axis, rad(10.0) - 1e-6) << p.x_mm << "," << p.y_mm;
             EXPECT_LE(off_x_axis, rad(80.0) + 1e-6) << p.x_mm << "," << p.y_mm;
