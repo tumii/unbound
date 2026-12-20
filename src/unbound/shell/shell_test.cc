@@ -66,6 +66,7 @@ constexpr KeyCode k_map_key = k_key_q;
 constexpr KeyCode k_screenshot_key = k_key_f9;
 constexpr KeyCode k_faster_key = k_key_home;
 constexpr KeyCode k_record_key = k_key_end;
+constexpr KeyCode k_respawn_key = k_key_y;
 
 GameMap teamFloor() {
     GameMap map = flatFloor();
@@ -639,6 +640,60 @@ TEST_F(StepShellTest, SmokeRefusedDeathOpensTheSpawnScreenAndAPickRespawns) {
     MouseButtonEvent release{k_button_left, false, 600.0F, 300.0F, 1, k_pick, std::nullopt};
     ShellOutputs const pick = frame(held, {press, release});
     EXPECT_TRUE(pick.requests.respawn.has_value()) << "a spot pick respawns as normal";
+}
+
+// A crater death the server answers with a body held at the pick: the shell publishes nothing,
+// the zoom-out runs, K latches the release, which fires once the body is release-ready; a later
+// refusal of a further respawn opens the spawn screen.
+TEST_F(StepShellTest, SmokeHeldDeathAnswerZoomsLatchesAndReleasesThenARefusalOpensTheSpawnScreen) {
+    m_bindings.respawn.keys[0] = k_respawn_key;
+    pickAndSpawn();
+    for (int i = 0; i < 3; ++i) frame(view(true));
+    ASSERT_EQ(m_state.screen.app_mode, AppMode::k_playing);
+
+    auto held_view = [](bool ready) {
+        auto v = view(true);
+        v->local_death.count = 1;
+        v->local_death.cause = app::DeathCause::k_crater;
+        v->local.state.live.body.position = Vec3Point<ExactLength>{-4'000 * mm, 500 * mm, 0 * mm};
+        v->local.state.live.vitals.spawn_hold_remaining_ns = 1'000'000'000 * ns;
+        v->local.state.spawn.hold_until_release = true;
+        v->local.spawn_release_ready = ready;
+        return v;
+    };
+    auto mouselook = [this](std::shared_ptr<SessionView const> v, std::vector<ShellEvent> ev = {}) {
+        FrameInputs in = inputs(std::move(v), std::move(ev));
+        in.supports_mouselook = true;
+        return step(in);
+    };
+
+    ShellOutputs const death_out = mouselook(held_view(false));
+    EXPECT_FALSE(death_out.requests.respawn.has_value()) << "a death publishes no respawn";
+    EXPECT_EQ(m_state.screen.app_mode, AppMode::k_playing);
+    bool zoomed = m_state.death.death_zoom.has_value();
+    for (int i = 0; i < 3 && !zoomed; ++i) {
+        EXPECT_FALSE(mouselook(held_view(false)).requests.respawn.has_value());
+        zoomed = m_state.death.death_zoom.has_value();
+    }
+    EXPECT_TRUE(zoomed) << "the crater's zoom-out runs";
+
+    ShellOutputs const latch = mouselook(held_view(false), {keyDown(k_respawn_key)});
+    EXPECT_FALSE(latch.requests.spawn_release.has_value()) << "not ready yet";
+    EXPECT_FALSE(latch.requests.suicide.has_value());
+    EXPECT_TRUE(m_state.death.spawn_release_latched);
+
+    ShellOutputs const ready = mouselook(held_view(true));
+    EXPECT_TRUE(ready.requests.spawn_release.has_value()) << "the latch fires once ready";
+    EXPECT_FALSE(ready.requests.respawn.has_value());
+    EXPECT_EQ(m_state.screen.app_mode, AppMode::k_playing);
+
+    auto refused = view(false);
+    refused->local_death.count = 1;
+    refused->local_death.cause = app::DeathCause::k_crater;
+    refused->local.respawn_refusals = 1;
+    ShellOutputs const refusal = mouselook(refused);
+    EXPECT_FALSE(refusal.requests.respawn.has_value());
+    EXPECT_EQ(m_state.screen.app_mode, AppMode::k_birds_eye_select_spawn);
 }
 
 // The spawn screen's gates: map presses and keys 1-9 follow the active panel.
