@@ -2281,6 +2281,58 @@ TEST_F(MinimapLevelTest, ANewlyFollowedAgentIgnoresThePreviousAgentsHeldLevel) {
     EXPECT_EQ(m_state.minimap_level, std::optional<std::uint32_t>{0u});
 }
 
+TEST_F(MinimapLevelTest, TheMinimapShowsTheFollowedAgentsLevelGrid) {
+    agentsAt(0, 0);
+    follow(k_a);
+    begin();
+    EXPECT_EQ(assemble().hud.overview_terrain, &m_overview_levels.at(0));
+    agentsAt(60'000, 0);
+    begin();
+    EXPECT_EQ(assemble().hud.overview_terrain, &m_overview_levels.at(1));
+}
+
+TEST_F(MinimapLevelTest, WithoutAViewerTheMinimapShowsTheDefaultLevelGrid) {
+    GameMap map = m_map;
+    map.spawn_layer = 2u;  // default level 1, so it differs from the floor level
+    useMap(std::move(map));
+    ASSERT_EQ(m_overview_levels.default_level, 1u);
+    agentsAt(0, 0);
+    begin();
+    FrameAssembly const a = assemble();
+    EXPECT_EQ(a.hud.overview_terrain, &m_overview_levels.at(m_overview_levels.default_level));
+    EXPECT_FALSE(m_state.minimap_level.has_value());
+    EXPECT_FALSE(m_state.minimap_level_agent.has_value());
+}
+
+TEST_F(MinimapLevelTest, TheEgoInTheWorldIsTheViewerWithoutAFollowedAgent) {
+    m_view->local.has_body = true;
+    m_view->local.state.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 60'000 * mm};
+    begin();
+    FrameAssembly a = assemble();
+    ASSERT_TRUE(a.ego_in_world);
+    EXPECT_EQ(a.hud.overview_terrain, &m_overview_levels.at(1));
+    EXPECT_EQ(m_state.minimap_level, std::optional<std::uint32_t>{1u});
+    m_view->local.state.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    begin();
+    a = assemble();
+    EXPECT_EQ(a.hud.overview_terrain, &m_overview_levels.at(0));
+    EXPECT_EQ(m_state.minimap_level, std::optional<std::uint32_t>{0u});
+}
+
+TEST_F(MinimapLevelTest, AHeldLevelBeyondANewMapsLevelsCountsAsNone) {
+    agentsAt(60'000, 0);
+    follow(k_a);
+    frame();
+    ASSERT_EQ(m_state.minimap_level, std::optional<std::uint32_t>{1u});
+    GameMap one_level = flatFloor();
+    buildRegionIndex(&one_level);
+    useMap(std::move(one_level));
+    ASSERT_EQ(m_overview_levels.terrains.size(), 1u);
+    begin();
+    EXPECT_EQ(assemble().hud.overview_terrain, &m_overview_levels.at(0));
+    EXPECT_EQ(m_state.minimap_level, std::optional<std::uint32_t>{0u});
+}
+
 TEST_F(MinimapLevelTest, ClimbingTheCaveShaftSwitchesToTheTopOnceAboveTheBoundary) {
     useMap(loadMap("maps/ubd_cave.map.ubd"));
     MilliMeterF64 const o = milliMetersF64(0.0);
