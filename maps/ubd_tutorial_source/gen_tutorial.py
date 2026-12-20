@@ -1665,6 +1665,7 @@ def build():
                             "grid_color": TUNNEL_STYLE["grid_color"]} if i == 1 else {}))
                    for i, n in enumerate(png_names)],
         "spawn_layer": 0,
+        "overview_layer": 2,
         "regions": regions(),
         "structures": structures(),
         "zones": zones(),
