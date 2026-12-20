@@ -47,7 +47,7 @@ struct DeathZoom {
 ///   which it calls for K, M, SPAWN NOW and the release).
 struct DeathState {
     /// A respawn picked by the player (spawn screen, loadout re-pick) was published and its body
-    /// has not arrived alive (armor above 0, not spawn-held) yet. A death publishes nothing.
+    /// has not arrived with armor above 0 (spawn-held or not) yet. A death publishes nothing.
     bool awaiting_respawn = false;
     /// This join has had a body since the funnel last (re)started (the join, a map change, a mode
     /// reset): only then does a respawn hold until SPAWN NOW.
@@ -72,6 +72,11 @@ struct DeathState {
     /// A refusal came for this death while a kill-cam or the grace was on: the landing opens the
     /// spawn screen.
     bool respawn_refused = false;
+    /// A refusal was consumed while no death edge had run for the current life (after_death
+    /// false): the refusal answered a death whose count has not arrived yet, so that death's edge
+    /// awaits no answer and lands on the spawn screen. Cleared by that edge, a live body and
+    /// forgetSpawnPicks.
+    bool refused_before_death = false;
     /// The kill-cam (by its death time) the shell left itself (skipped or released), whose
     /// published view may still read active for a frame or two.
     std::optional<std::int64_t> dismissed_killcam_death_ns;
@@ -139,7 +144,8 @@ void openSpawnScreen(DeathState& state, ScreenState& screen, FunnelState& funnel
 ///   published_spawn and spawn_veil_at_ns unset; have_live_pick, reopen_with_spot and
 ///   map_edit_mode false; spawn_pick_refused k_none. In `death`: awaiting_respawn,
 ///   spawn_release_latched, loadout_repick_pending, loadout_reservation_pending, had_real_spawn,
-///   after_death, death_answer_pending and respawn_refused false; killcam_grace_until_ns and
+///   after_death, death_answer_pending, respawn_refused and refused_before_death false;
+///   killcam_grace_until_ns and
 ///   vanish_wait_until_ns unset. Nothing else changes (pending_loadout, its row and loadout_picks
 ///   stay; seen_respawn_refusals keeps the view's per-session count).
 void forgetSpawnPicks(FunnelState& funnel, DeathState& death);
@@ -206,12 +212,17 @@ void applyDeathCommand(DeathState& state, ScreenState& screen, FunnelState& funn
 ///   - The death edge runs outside a tutorial, not watching, with after_death false, when either
 ///     (a) last frame's view had a body that was not spawn-held (ego_unheld_body_last_frame) and
 ///     this frame's is held, or (b) counted and no live body. A body that vanished (a body last
-///     frame, none now) with neither is no edge yet: vanish_wait_until_ns is set to in.now_ns +
+///     frame, none now) with neither is no edge yet: only where an edge is allowed (outside a
+///     tutorial, not watching, after_death false), vanish_wait_until_ns is set to in.now_ns +
 ///     app::k_killcam_start_grace_ns when unset. A frame at or past vanish_wait_until_ns without
 ///     an edge clears it (whatever else holds): the loss counts as one without a death and the
-///     bodiless rule below decides. On the edge: after_death is set, map-edit mode ends,
-///     vanish_wait_until_ns clears, death_answer_pending becomes (no body and not waiting), and
-///     nothing is published. In play with no kill-cam on, in.session->killcam_possible, a
+///     bodiless rule below decides. A body lost while after_death is set (a held body that never
+///     went live) starts no vanish wait, so in play the bodiless rule opens the spawn screen at
+///     once. On the edge: after_death is set, map-edit mode ends, vanish_wait_until_ns clears,
+///     death_answer_pending becomes (no body, not waiting and not refused_before_death), and
+///     nothing is published; with refused_before_death (the death's refusal came before its
+///     count) it clears and respawn_refused is set, so the death lands on the spawn screen, after
+///     a kill-cam that is on. In play with no kill-cam on, in.session->killcam_possible, a
 ///     positive app::killCamLead(context.respawn_hold) and no counted cause k_suicide this frame
 ///     (a suicide has no replay) start the grace (app::k_killcam_start_grace_ns); otherwise the
 ///     death lands. ego_had_body_last_frame and ego_unheld_body_last_frame then take this frame's
@@ -225,10 +236,10 @@ void applyDeathCommand(DeathState& state, ScreenState& screen, FunnelState& funn
 ///   - A refusal: view.local.respawn_refusals differs from seen_respawn_refusals and no live body
 ///     (a refusal that arrives while a body is live waits for the first frame without one). It is
 ///     consumed: seen_respawn_refusals takes the value; death_answer_pending, awaiting_respawn and
-///     spawn_release_latched clear. Then, outside a tutorial and not watching: with a kill-cam on
-///     or the grace running, respawn_refused is set (the landing opens the spawn screen); else in
-///     play the spawn screen opens as the landing opens it for respawn_refused; on any other
-///     screen nothing more happens.
+///     spawn_release_latched clear; with after_death false, refused_before_death is set. Then,
+///     outside a tutorial and not watching: with a kill-cam on or the grace running,
+///     respawn_refused is set (the landing opens the spawn screen); else in play the spawn screen
+///     opens as the landing opens it for respawn_refused; on any other screen nothing more happens.
 ///   - A latched release lapses when neither held nor death_answer_pending, off k_playing or with
 ///     a kill-cam on; else, once the body is release-ready and neither panels.settings_open nor
 ///     panels.loadout_screen_open, it fires (releaseSpawn, which clears the latch); while one of
@@ -247,8 +258,9 @@ void applyDeathCommand(DeathState& state, ScreenState& screen, FunnelState& funn
 ///     module: awaiting_respawn, app_mode and map_edit_mode are untouched); otherwise nothing is
 ///     published.
 ///   - A body sets had_real_spawn and clears death_answer_pending. A body with armor above 0
-///     leaves a spawn screen for play unless in map-edit mode or held; a live body also clears
-///     awaiting_respawn, after_death and respawn_refused. Otherwise, while waiting,
+///     (spawn-held or not) clears awaiting_respawn and leaves a spawn screen for play unless in
+///     map-edit mode or held; a live body also clears after_death, respawn_refused and
+///     refused_before_death. Otherwise, while waiting,
 ///     awaiting_respawn, death_answer_pending and spawn_release_latched are cleared; else
 ///     (the bodiless rule), outside a tutorial, in play, with neither awaiting_respawn nor
 ///     death_answer_pending, no vanish wait, not watching, and no kill-cam, grace, zoom-out or

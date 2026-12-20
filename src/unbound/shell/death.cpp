@@ -129,6 +129,7 @@ void forgetSpawnPicks(FunnelState& funnel, DeathState& death) {
     death.after_death = false;
     death.death_answer_pending = false;
     death.respawn_refused = false;
+    death.refused_before_death = false;
     death.killcam_grace_until_ns.reset();
     death.vanish_wait_until_ns.reset();
 }
@@ -263,7 +264,12 @@ CameraRequest updateDeath(DeathState& state, ScreenState& screen, FunnelState& f
         state.after_death = true;
         funnel.map_edit_mode = false;
         state.vanish_wait_until_ns.reset();
-        state.death_answer_pending = !local.has_body && !waiting_turn;
+        state.death_answer_pending =
+            !local.has_body && !waiting_turn && !state.refused_before_death;
+        if (state.refused_before_death) {
+            state.refused_before_death = false;
+            state.respawn_refused = true;
+        }
         bool const killcam_can_follow = session.killcam_possible && !suicide_counted &&
                                         toNanos(app::killCamLead(context.respawn_hold)) > 0;
         if (screen.app_mode == AppMode::k_playing && !state.killcam_on) {
@@ -299,6 +305,7 @@ CameraRequest updateDeath(DeathState& state, ScreenState& screen, FunnelState& f
         state.death_answer_pending = false;
         state.awaiting_respawn = false;
         state.spawn_release_latched = false;
+        if (!state.after_death) state.refused_before_death = true;
         if (!session.tutorial_active && !watching) {
             if (state.killcam_on || state.killcam_grace_until_ns.has_value()) {
                 state.respawn_refused = true;
@@ -343,10 +350,11 @@ CameraRequest updateDeath(DeathState& state, ScreenState& screen, FunnelState& f
         state.death_answer_pending = false;
     }
     if (local.has_body && local.state.live.vitals.armor > 0) {
+        state.awaiting_respawn = false;
         if (live_body) {
-            state.awaiting_respawn = false;
             state.after_death = false;
             state.respawn_refused = false;
+            state.refused_before_death = false;
         }
         if (screen.app_mode != AppMode::k_playing && !funnel.map_edit_mode && !held) {
             screen.app_mode = AppMode::k_playing;
