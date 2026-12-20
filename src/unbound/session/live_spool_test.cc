@@ -172,6 +172,7 @@ TEST(PublishLiveOrSpooledTest, EnteringSpooledPublishesTheSpooledCopyWithTheLive
     rig.watch();
     rig.live_view.setForcedTeamMoves(4);
     rig.live_view.setModeChanges(2);
+    rig.live_view.setRespawnRefusals(3);
     SessionInfo info;
     info.map_name = "cave";
     info.respawn_delay_s = 3.5;
@@ -187,6 +188,7 @@ TEST(PublishLiveOrSpooledTest, EnteringSpooledPublishesTheSpooledCopyWithTheLive
     EXPECT_FALSE(view.replay_playback.at_live);
     EXPECT_EQ(view.local.forced_team_moves, 4U);
     EXPECT_EQ(view.local.mode_changes, 2U);
+    EXPECT_EQ(view.local.respawn_refusals, 3U);
     EXPECT_EQ(view.session.map_name, "cave");
     EXPECT_EQ(view.session.respawn_delay_s, 3.5);
     EXPECT_EQ(view.team_count, 2);

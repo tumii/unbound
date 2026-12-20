@@ -2239,3 +2239,39 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# A death answered by a held body, and a refused one counted: runPhysicsThread, and
+# runHostThread with one runClientThread over loopback UDP.
+cc_test(
+    name = "death_respawn_smoke_test",
+    srcs = ["death_respawn_smoke_test.cc"],
+    deps = [
+        ":client_session",
+        ":host_session",
+        ":hosting",
+        ":local_session",
+        "//src/unbound/audio:sound_queue",
+        "//src/unbound/net",
+        "//src/unbound/rules:spawn_state",
+        "//src/unbound/shell:session_datums",
+        "//src/unbound/shell:spawn_hold",
+        "//src/unbound/sync",
+        "//src/unbound/sync:latched_input_buffer",
+        "//src/unbound/tutorial:course",
+        "//src/unbound/world:chat",
+        "//src/unbound/world:map_data",
+        "//unbound/common:suit",
+        "//unbound/common:types",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/game:game_mode",
+        "//unbound/game:loadout",
+        "//unbound/game:match_phase",
+        "//unbound/kinematics:constraint",
+        "//unbound/state:agent",
+        "//unbound/state:agent_identity",
+        "//unbound/state:rules",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)

@@ -109,6 +109,15 @@ TEST(SessionViewBuilderTest, RespawnRefusalsSurviveSetWorldWithAndWithoutABody) 
     EXPECT_EQ(buffer.read().local.respawn_refusals, 3u);
 }
 
+// The kill-cam spool carries the live local player over with setLocalPlayer.
+TEST(SessionViewBuilderTest, SetLocalPlayerCarriesTheRespawnRefusals) {
+    SessionViewBuilder builder;
+    LocalPlayerView local;
+    local.respawn_refusals = 4;
+    builder.setLocalPlayer(local);
+    EXPECT_EQ(builder.current().local.respawn_refusals, 4u);
+}
+
 // local.agent_id names the local player with or without a body; 0 is a real id.
 TEST(SessionViewBuilderSetWorldTest, TheUnspawnedSentinelPublishesNoAgentId) {
     WorldState world;
