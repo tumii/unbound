@@ -30,6 +30,16 @@ Nothing in the game's rules or numbers changes for the video; the series adds to
 - **Kills land by staging** (developer, 2026-12-19): victims start at 5–10 % armor, shield 0, and are shot with the chaingun from about 10 m.
 - **Card texts:** the planner drafts a first version (below, "Storyboard, first version"); a second round of plans improves the details after the developer sees the first render, as usual.
 
+## Decisions of the second round (developer, 2026-12-20, `docs/backlog/advent-19-improve.md`)
+
+- **Slides are points:** "non-ctf modes", "ctf (shared)", "ctf (capper)", "ctf (offense)", "ctf (defense)", "ctf (on stand)". The draft's "main text" is the body, which is narrated; its "sub text" is the note, which is not. Each main text is its own segment. "Touch at …", "grab n s before the call" and other texts the draft does not list are dropped.
+- **Grab voice:** composed word clips (piece 8), not whole phrases. A pack without the words plays "Grabbing!" alone.
+- **ftdm sub text:** "flag holder's kills count x2". The code doubles the lives a holder's kill takes (`flagKillMultiplier`), not the holder's SCORE column.
+- **Timing beat:** Vex spawns, calls VR8 ("Grabbing in 40s") during the spawn hold, then a "a few moments later..." card in the unbound lettering, then the inbound grabs. So no realistic route is needed.
+- **Offense:** no Wisp clock. Vex's own grab clock is in Maul's timer box. Maul kills Bastion with a Disc Launcher M.
+- **Defense:** Warden kills the Clear (Maul) with an Impaler M, then switches to the pistol to kill the grabber.
+- **Design note:** read only its bold (level-0) lines. "tuned from your feedback" becomes "will be tuned from your feedback".
+
 ## Facts the video rests on (read from code, 2026-12-19)
 
 - **Mode scores** (`world/score_rules.hpp` `scoreWeightsFor`, `server/game_server.hpp` `scoreboardScore`):
@@ -67,6 +77,12 @@ Dependent counts (`bazel query 'rdeps(//..., T)' | wc -l`, 2026-12-19): `//src/u
 | 6b | `PLAN-advent-19-roles.md`: `roles.sh` with r_offense (+80, Wisp's VREQ8 row), r_defense (+10 spot, +32, +50, +272, +100 return), r_onflag (+220, +100); `scene19_expect_event_step` writes `<scene>.<tag>.step`. Scripts only, probes 6b-1/6b-2 | low | merged | 6a merged (done) |
 | 6c | `PLAN-hud-followed-team-colors.md`: `buildHudState` takes `local_team` from the followed agent, so the replay HUD frames wear the followed agent's team colours instead of MERC white (developer request 2026-12-20) | low | merged | none |
 | 7 | `PLAN-advent-19.md`: `19/lesson.json` (narrated, callouts from the step files), re-captures all first-person footage with team-coloured HUD, `r_offense`/`r_onflag` windows lengthened to 3100/4200, render | normal | merged | 6c merged |
+| 8 | `PLAN-voice-grab-call-words.md`: capper grab calls (VR<d>, VR<to><d>, VR<to><from><d>) speak their directions and time, composed in the mixer from 17 word clips per stand-in pack | normal | ready | none |
+| 9 | `PLAN-lesson-holds-and-cards.md`: overlays reaching a split's end stay through the hold (issue 26-12-20-03); `card` segment (lettering line on black, silent, faded); design cards read only their level-0 lines | normal | ready | none (Python only, disjoint from 8) |
+| 10 | `PLAN-advent-19-reshoot.md`: scene `hold=<ms>` agent key; spawn-hold VR8 call scene; VR8 grab set (39/37/35 s); offense with Vex's own VR1 clock and Maul's Disc Launcher M; defense with Impaler M then pistol; re-capture everything with the composed voice. Probe 10-1 (`probes/advent-19-10-1/`, BASE 50a713fc4): offense grab 5020 (+900), disc kill 5150 (+81); defense spot 190 (+10), Impaler kill 690 (+32), grab 1620 (+50), pistol kill 1820 (+272), return 3530 (+100) | normal | ready | steps 1–2 none; step 3 (captures) needs 8 merged |
+| 11 | `PLAN-advent-19-v2.md`: `19/lesson.json` second version from `docs/backlog/advent-19-improve.md` (widths: probe 11-1), render | low | ready | 9, 10 merged |
+
+Second round (developer draft `docs/backlog/advent-19-improve.md`, 2026-12-20): 8 and 9 run in parallel; 10 waits for 8; 11 waits for 9 and 10.
 
 1, 3 and 4 have disjoint files and can run in parallel. 2 waits for 1 (both edit `tools/scene_replay/scene_replay_{args,run}.*`).
 
