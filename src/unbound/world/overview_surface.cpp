@@ -16,7 +16,7 @@
 namespace unbound {
 
 bool isClosedGroundLayer(GameMap const& map, std::uint32_t g) {
-    if (g + 1 >= map.layers.size()) return false;
+    if (g + 1 >= map.layers.size() || g == upmostGroundLayer(map)) return false;
     return map.layers[g + 1].heights_m == map.layers[g].heights_m;
 }
 

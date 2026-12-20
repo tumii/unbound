@@ -370,7 +370,8 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
             state.minimap_level_agent == viewer_id ? state.minimap_level : std::nullopt;
         auto const& feet = minimap_viewer->live.body.position;
         minimap_level =
-            overviewLevelAt(map, milliMetersF64(static_cast<double>(toMillimeters(feet.x))),
+            overviewLevelAt(map, context.overview_levels.layers,
+                            milliMetersF64(static_cast<double>(toMillimeters(feet.x))),
                             milliMetersF64(static_cast<double>(toMillimeters(feet.y))),
                             milliMetersF64(static_cast<double>(toMillimeters(feet.z))), held);
         state.minimap_level = minimap_level;

@@ -11,10 +11,11 @@ namespace unbound {
 
 /// \brief Whether ground layer `g` is closed: the ceiling layer g + 1 exists and coincides with
 ///   it at every sample, so there is no open space over layer g anywhere.
-/// \detail True exactly when g + 1 < map.layers.size() and layer g + 1's heights_m equal layer
+/// \detail True exactly when g < upmostGroundLayer(map) and layer g + 1's heights_m equal layer
 ///   g's sample for sample (same count, every value equal). The upmost ground layer is never
-///   closed. A closed ground layer is not a level of its own: it folds into the next open ground
-///   layer above it (foldedGroundLayer). Compares samples until the first difference. Pure.
+///   closed, also when a lone ceiling above it coincides with it. A closed ground layer is not a
+///   level of its own: it folds into the next open ground layer above it (foldedGroundLayer).
+///   Compares samples until the first difference. Pure.
 /// \pre g is even and g < map.layers.size() (undefined otherwise).
 [[nodiscard]] bool isClosedGroundLayer(GameMap const& map, std::uint32_t g);
 

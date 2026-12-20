@@ -401,11 +401,11 @@ void endHudDrags(AssemblyState& state);
 /// \detail `scene.aim_clamp` is `view.constraint.plane`.
 ///   The minimap: its viewer is the followed agent when there is one, else the ego when
 ///   ego_in_world, else none (the same viewer as the overview frame's). With a viewer, level =
-///   overviewLevelAt(context.map, feet x, y, z) with the feet at the viewer's
-///   live.body.position (for the ego view.local.state.live.body.position) in millimetres, and
-///   held = state.minimap_level when state.minimap_level_agent is the viewer's agent id, else
-///   none (a viewer change resets the held level); then state.minimap_level = level and
-///   state.minimap_level_agent = the viewer's id. Without a viewer, level =
+///   overviewLevelAt(context.map, context.overview_levels.layers, feet x, y, z) with the feet at
+///   the viewer's live.body.position (for the ego view.local.state.live.body.position) in
+///   millimetres, and held = state.minimap_level when state.minimap_level_agent is the viewer's
+///   agent id, else none (a viewer change resets the held level); then state.minimap_level = level
+///   and state.minimap_level_agent = the viewer's id. Without a viewer, level =
 ///   context.overview_levels.default_level and both state fields are cleared. Then
 ///   hud.overview_terrain = &context.overview_levels.at(level). Across a map change the state
 ///   fields carry over as AssemblyState::minimap_level says.

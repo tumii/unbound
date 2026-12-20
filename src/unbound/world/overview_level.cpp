@@ -43,19 +43,24 @@ MilliMeterF64 boundaryBetween(GameMap const& map, std::uint32_t lower, std::uint
 
 }  // namespace
 
+MilliMeterF64 overviewLevelBoundary(GameMap const& map, std::span<std::uint32_t const> level_layers,
+                                    std::uint32_t k, MilliMeterF64 x_mm, MilliMeterF64 y_mm) {
+    return boundaryBetween(map, level_layers[k], level_layers[k + 1], x_mm, y_mm);
+}
+
 MilliMeterF64 overviewLevelBoundary(GameMap const& map, std::uint32_t k, MilliMeterF64 x_mm,
                                     MilliMeterF64 y_mm) {
     std::vector<std::uint32_t> const layers = overviewLevelLayers(map);
-    return boundaryBetween(map, layers[k], layers[k + 1], x_mm, y_mm);
+    return overviewLevelBoundary(map, layers, k, x_mm, y_mm);
 }
 
-std::uint32_t overviewLevelAt(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm,
-                              MilliMeterF64 z_mm, std::optional<std::uint32_t> held) {
-    std::vector<std::uint32_t> const layers = overviewLevelLayers(map);
-    auto const n = static_cast<std::uint32_t>(layers.size());
+std::uint32_t overviewLevelAt(GameMap const& map, std::span<std::uint32_t const> level_layers,
+                              MilliMeterF64 x_mm, MilliMeterF64 y_mm, MilliMeterF64 z_mm,
+                              std::optional<std::uint32_t> held) {
+    auto const n = static_cast<std::uint32_t>(level_layers.size());
     if (n == 1) return 0;
     auto const boundary = [&](std::uint32_t k) {
-        return boundaryBetween(map, layers[k], layers[k + 1], x_mm, y_mm);
+        return boundaryBetween(map, level_layers[k], level_layers[k + 1], x_mm, y_mm);
     };
     MilliMeterF64 const probe = z_mm + milliMetersF64(k_overview_level_probe_mm);
     MilliMeterF64 const band = milliMetersF64(k_overview_level_hysteresis_mm);
@@ -69,6 +74,12 @@ std::uint32_t overviewLevelAt(GameMap const& map, MilliMeterF64 x_mm, MilliMeter
         if (probe < boundary(k)) return k;
     }
     return n - 1;
+}
+
+std::uint32_t overviewLevelAt(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm,
+                              MilliMeterF64 z_mm, std::optional<std::uint32_t> held) {
+    std::vector<std::uint32_t> const layers = overviewLevelLayers(map);
+    return overviewLevelAt(map, layers, x_mm, y_mm, z_mm, held);
 }
 
 }  // namespace unbound
