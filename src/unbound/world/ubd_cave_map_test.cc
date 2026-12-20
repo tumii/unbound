@@ -6,7 +6,8 @@
 // colours, the clearance, the crater top, the spawn zones and the sun. Terrain column checks keep
 // at least 10 degrees off both axes and 40 m off the origin, where the structures stand. The
 // structures (the four axis walls, their two tunnels each and the highway pipe) are checked on
-// structure columns: the heights, every 10 mm from 0 to 50 m, some structure contains.
+// structure columns: the heights, every 10 mm from 0 to 50 m, some structure contains. The orb is
+// checked on the origin's structure column: one floating run whose top is the team-0 flag stand.
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -112,7 +113,7 @@ void expectFloorBand(double r0, double r1, double want) {
 
 // --- shape ---
 
-TEST(UbdCaveMap, HasFiveLayersOneMetreCellsA400MetreSquareAndNoFlagModes) {
+TEST(UbdCaveMap, HasFiveLayersOneMetreCellsA400MetreSquareAndOnlyTheOneFlagMode) {
     GameMap const& m = caveMap();
     EXPECT_EQ(m.layers.size(), 5u);
     EXPECT_NEAR(m.cell_size_m, 1.0, 1e-9);
@@ -533,6 +534,48 @@ TEST(UbdCaveMap, WallsTunnelsAndHighwayAreMirrorSymmetricAboutBothAxes) {
         EXPECT_EQ(here, structureColumn(-p.x, p.y)) << p.x << "," << p.y << " mirrored in x";
         EXPECT_EQ(here, structureColumn(p.x, -p.y)) << p.x << "," << p.y << " mirrored in y";
     }
+}
+
+// --- orb and flag stand ---
+
+TEST(UbdCaveMap, HasExactlyOneFlagStandForTeamZeroOnBothMirrorAxes) {
+    int stands = 0;
+    for (MapObjective const& o : caveMap().objectives) {
+        if (o.kind != ObjectiveKind::k_flag_stand) continue;
+        ++stands;
+        EXPECT_EQ(o.team_id, 0);
+        EXPECT_NEAR(o.x_mm, 0.0, 1.0);
+        EXPECT_NEAR(o.y_mm, 0.0, 1.0);
+    }
+    EXPECT_EQ(stands, 1);
+}
+
+// The origin's structure column, sampled every 10 mm from the floor to 20 m past the top, is one
+// occupied run (the orb) whose top is the stand and whose bottom floats well clear of the floor.
+TEST(UbdCaveMap, TheOrbIsOneFloatingRunAtTheOriginWhoseTopCarriesTheStand) {
+    std::optional<double> stand_z;
+    for (MapObjective const& o : caveMap().objectives) {
+        if (o.kind == ObjectiveKind::k_flag_stand) stand_z = o.z_mm;
+    }
+    ASSERT_TRUE(stand_z.has_value());
+    double const floor = layerAt(k_floor, 0.0, 0.0);
+    double const above = layerAt(k_top, 0.0, 0.0) + 20000.0;
+    int runs = 0;
+    bool prev = false;
+    std::optional<double> bottom;
+    std::optional<double> top;
+    for (double z = floor; z <= above; z += k_column_step) {
+        bool const here = structureAt(0.0, 0.0, z);
+        if (here && !prev) {
+            ++runs;
+            if (!bottom) bottom = z;
+        }
+        if (here) top = z;
+        prev = here;
+    }
+    ASSERT_EQ(runs, 1);
+    EXPECT_NEAR(*top, *stand_z, k_column_step);
+    EXPECT_GT(*bottom, floor + 15000.0);
 }
 
 // --- smoke ---
