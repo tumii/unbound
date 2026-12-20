@@ -91,7 +91,7 @@ Code facts the plans rest on (read at `50a713fc4`):
 | Id | Plan | Pair | Depends on | State |
 |---|---|---|---|---|
 | DR-1 | the host's death respawn, `k_respawn_refused`, refusals of spawn requests | normal | none | merged |
-| DR-2 | `PLAN-death-respawn-session.md`: local play's death respawn, the refusal count in the session view (local, host, client, kill-cam spool) | normal | DR-1 | ready |
+| DR-2 | local play's death respawn, the refusal count in the session view (local, host, client, kill-cam spool) | normal | DR-1 | merged |
 | DR-3 | `PLAN-death-respawn-shell.md`: the shell on the always-a-body flow, refusal to the spawn screen, the fallback removed | high | DR-2 | ready |
 | DR-4 | `PLAN-death-cam.md`: the death cam timeline, kill-cam overlay, K cut | normal | DR-3 | ready |
 | DR-5 | `PLAN-death-respawn-cleanup.md` | low | DR-4 | planned (branch end) |
@@ -102,7 +102,7 @@ Between DR-1 and DR-3 the branch is in a mixed state on purpose (the old shell s
 ## Branch state (orchestrator)
 
 - Forked from `main` at `50a713fc4`; `main` last merged in: never.
-- Branch head after the last merge: DR-1's merge, unit gate green at 1097 tests.
+- Branch head after the last merge: DR-2's merge, unit gate green at 1098 tests.
 - Open issue files the branch filed: none.
 
 ## In flight (orchestrator)
@@ -111,11 +111,14 @@ None.
 
 ## Resume here (orchestrator)
 
-Run DR-2 (`PLAN-death-respawn-session.md`). Before DR-3, settle the two open decisions below (slice-wars round end, shootout waiter refusal): DR-3 opens the spawn screen on every refusal.
+Run DR-3 (`PLAN-death-respawn-shell.md`, Pair high). Before DR-3, settle the two open decisions below (slice-wars round end, shootout waiter refusal): DR-3 opens the spawn screen on every refusal.
 
 ## Leftovers for the cleanup plan (orchestrator)
 
 - DR-1 tests call `GameHost::resetTeamsForNewMode()` outside its `\pre` (after `setModeRules` and `changeMap`) as the public way to clear last spawn requests while bodies stay (`snapshot_delta_test.cc`, `net_session_test.cc` `k_gone` row, the two `k_no_spot` tests in `death_respawn_test.cc`): relax the `\pre` or route them through `changeMap`.
+- DR-2 untested: a tutorial death gets no death respawn (no tutorial-director fixture in `src/unbound/testing/`), the remembered pick kept across `/map` and `/restart`, and the session-hold branch of a local death respawn whose `selectSpawn` point is not the pick (`local_session.hpp`; header-only fix, tester not rerun on it).
+- `death_respawn_smoke_test` (seven loopback cases with 0.5 to 2 s wall-clock bounds) runs in the unit stage; move it to `manual` + `smoke` if it flakes.
+- A client spawn request sent within the host's 250 ms spawn-request interval is re-sent once by the spawn retry before its deferred answer arrives (harmless; decide whether the retry should respect the interval).
 - Nit: `AnEgoOutOfALiveShootoutRoundCountsARefusedRespawnLocal` could check that the private round line arrives (`takeLocalChat`), not its wording.
 - Nits: vacuous body checks after the rewrite in `game_host_hardening_test.cc` (`ARawAndAReliable...`, `AThrowingWelcome...`; a position check against the new request restores them) and the zero-trip `!j.hasBody()` loop in `round_ids_smoke_test.cc`.
 
