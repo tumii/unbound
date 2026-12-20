@@ -86,6 +86,29 @@ TEST(SessionViewBuilderTest, ForcedTeamMovesAndModeChangesSurviveSetWorld) {
     EXPECT_EQ(buffer.read().local.forced_team_moves, 3u);
 }
 
+TEST(SessionViewBuilderTest, RespawnRefusalsSurviveSetWorldWithAndWithoutABody) {
+    SessionViewBuilder builder;
+    builder.setRespawnRefusals(2);
+    EXPECT_EQ(builder.current().local.respawn_refusals, 2u);
+
+    WorldState world;
+    PlayerState ego;
+    ego.spawn.agent_id = k_ego_agent_id;
+    world.agents = {ego};
+    builder.setWorld(world, k_ego_agent_id, {}, ui::BodilessKind{}, 0);
+    EXPECT_TRUE(builder.current().local.has_body);
+    EXPECT_EQ(builder.current().local.respawn_refusals, 2u);
+
+    builder.setWorld(WorldState{}, k_ego_agent_id, {}, ui::BodilessKind::k_owed, 1);
+    EXPECT_FALSE(builder.current().local.has_body);
+    EXPECT_EQ(builder.current().local.respawn_refusals, 2u);
+
+    SnapshotBuffer<SessionView> buffer;
+    builder.setRespawnRefusals(3);
+    builder.publish(&buffer);
+    EXPECT_EQ(buffer.read().local.respawn_refusals, 3u);
+}
+
 // local.agent_id names the local player with or without a body; 0 is a real id.
 TEST(SessionViewBuilderSetWorldTest, TheUnspawnedSentinelPublishesNoAgentId) {
     WorldState world;

@@ -1076,6 +1076,7 @@ cc_test(
         "//src/unbound/shell:death_cause",
         "//unbound/game:match_event",
         "//unbound/common:units",
+        "//unbound/state:agent",
         "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
