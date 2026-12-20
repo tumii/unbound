@@ -2,9 +2,10 @@
 
 // The baked maps/ubd_cave.map.ubd, checked against the Contract section of its generator
 // (maps/ubd_cave_source/gen_cave.py) as relations: the shape, the mirror symmetry, the plaza, the
-// trough, the outer floor, the bowl, the crater and holes open to the sky, the cliffs, the hole
-// colours, the clearance, the crater top, the spawn zones and the sun. Terrain column checks keep
-// at least 10 degrees off both axes and 40 m off the origin, where the structures stand. The
+// trough, the outer floor, the bowl, the middle hole and holes open to the sky, the cliffs, the
+// hole colours, the clearance, the crater top, the spawn zones and the sun. Terrain column checks
+// keep at least 10 degrees off both axes, where the walls stand, and off the origin's orb; the
+// middle-hole checks sample r 23 and 25 m. The
 // structures (the four axis walls, their two tunnels each and the highway pipe) are checked on
 // structure columns: the heights, every 10 mm from 0 to 50 m, some structure contains. The orb is
 // checked on the origin's structure column: one floating run whose top is the team-0 flag stand.
@@ -20,6 +21,7 @@
 #include "gtest/gtest.h"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/map_flag_modes.hpp"
+#include "src/unbound/world/play_bounds.hpp"
 #include "src/unbound/world/region.hpp"
 #include "src/unbound/world/spawn_surface.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
@@ -48,7 +50,8 @@ constexpr double k_highway = 101333.3;
 constexpr double k_inner_lip = 98935.4;
 constexpr double k_outer_lip = 105805.5;
 constexpr double k_pipe_low = 9500.0;
-constexpr double k_crater = 48000.0;
+constexpr double k_middle_hole = 24000.0;
+constexpr double k_pock_keepout = 52000.0;
 constexpr double k_hole_r = 28000.0;
 constexpr double k_hole_d = 112000.0;
 // Column sample angles, off both axes and off the grid (degrees).
@@ -168,10 +171,13 @@ TEST(UbdCaveMap, TroughIsOpenFromBelowThePipesLowestPointToTheCeiling) {
     }
 }
 
-TEST(UbdCaveMap, BowlFloorIsEightMetresUnderThePlazaAtTheOriginAndBelowItInsideTheCrater) {
-    EXPECT_NEAR(layerAt(k_floor, 0.0, 0.0), k_plaza - 8000.0, 1.0);
+TEST(UbdCaveMap, BowlFloorIsSixteenMetresUnderThePlazaAtTheOriginAndBelowItInsideTheCrater) {
+    EXPECT_NEAR(layerAt(k_floor, 0.0, 0.0), k_plaza - 16000.0, 5.0);
     for (int a = 0; a < 360; a += 15) {
-        for (double r = 1.0; r < 48.0; r += 3.0) {
+        EXPECT_NEAR(layerAt(k_floor, 48.5 * k_m * std::cos(rad(a)), 48.5 * k_m * std::sin(rad(a))),
+                    k_plaza, 1.0)
+            << a << " deg r 48.5";
+        for (double r = 1.0; r <= 47.0; r += 2.0) {
             EXPECT_LT(layerAt(k_floor, r * k_m * std::cos(rad(a)), r * k_m * std::sin(rad(a))),
                       k_plaza)
                 << a << " deg r " << r;
@@ -189,9 +195,18 @@ void expectOpenToSky(double x, double y) {
     EXPECT_NEAR(hi(c.back()), layerAt(k_floor, x, y), 1.0) << x << "," << y;
 }
 
-TEST(UbdCaveMap, CraterIsOpenFromTheFloorToTheSky) {
-    for (double const deg : k_column_deg) {
-        expectOpenToSky(42.0 * k_m * std::cos(rad(deg)), 42.0 * k_m * std::sin(rad(deg)));
+TEST(UbdCaveMap, MiddleHoleIsOpenFromTheFloorToTheSkyAndRockClosesOverTheBowlsRimOutsideIt) {
+    for (double const deg : {20.0, 110.0, 200.0, 290.0}) {
+        double const c = std::cos(rad(deg));
+        double const s = std::sin(rad(deg));
+        expectOpenToSky((k_middle_hole - 1.0 * k_m) * c, (k_middle_hole - 1.0 * k_m) * s);
+        double const x = (k_middle_hole + 1.0 * k_m) * c;
+        double const y = (k_middle_hole + 1.0 * k_m) * s;
+        double const ceil = layerAt(k_ceiling, x, y);
+        EXPECT_TRUE(std::ranges::any_of(
+            column(x, y),
+            [&](SolidInterval const& iv) { return iv.lower && std::abs(lo(iv) - ceil) <= 50.0; }))
+            << deg << " deg";
     }
 }
 
@@ -284,21 +299,21 @@ TEST(UbdCaveMap, CeilingClearsTheFloorBy20MetresAtTheHighway15At125And10At145) {
     }
 }
 
-bool inCraterOrHole(double x, double y) {
-    if (std::hypot(x, y) <= k_crater) return true;
+bool inPockKeepoutOrHole(double x, double y) {
+    if (std::hypot(x, y) <= k_pock_keepout) return true;
     return std::ranges::any_of(k_hole_deg, [&](double psi) {
         return std::hypot(x - k_hole_d * std::cos(rad(psi)), y - k_hole_d * std::sin(rad(psi))) <=
                k_hole_r;
     });
 }
 
-TEST(UbdCaveMap, TopIsWithinTwoMetresOfFiftyMetresInsideThePocks) {
+TEST(UbdCaveMap, TopIsWithinFourMetresBelowAndOneAboveFiftyMetresInsideThePocks) {
     int failures = 0;
     for (double x = -158.0 * k_m; x <= 158.0 * k_m; x += 1.7 * k_m) {
         for (double y = -158.0 * k_m; y <= 158.0 * k_m; y += 1.9 * k_m) {
-            if (std::hypot(x, y) > 158.0 * k_m || inCraterOrHole(x, y)) continue;
+            if (std::hypot(x, y) > 158.0 * k_m || inPockKeepoutOrHole(x, y)) continue;
             double const z = layerAt(k_top, x, y);
-            if ((z < 48000.0 || z > 52000.0) && ++failures <= 10) {
+            if ((z < 46000.0 || z > 51000.0) && ++failures <= 10) {
                 ADD_FAILURE() << x << "," << y << ": " << z;
             }
         }
@@ -370,6 +385,22 @@ TEST(UbdCaveMap, HasABlueSunEightTimesTheRealSunsDiameter) {
     EXPECT_NEAR(s.diameter_rad, rad(8.0 * 0.53), rad(0.01));
     EXPECT_GT(s.color[2], s.color[0]);
     EXPECT_GT(s.color[2], s.color[1]);
+}
+
+// --- sky and play bounds ---
+
+TEST(UbdCaveMap, HasASkyImageWithASun) {
+    EXPECT_GT(caveMap().skybox.face_size, 0u);
+    EXPECT_TRUE(caveMap().skybox.sun.has_value());
+}
+
+TEST(UbdCaveMap, PlayBoundsAreACircleOfTwoHundredMetresAboutTheOrigin) {
+    ASSERT_TRUE(caveMap().play_bounds.has_value());
+    PlayBoundsMm const& b = *caveMap().play_bounds;
+    EXPECT_EQ(b.shape, PlayBoundsShape::k_circle);
+    EXPECT_NEAR(b.center_x_mm, 0.0, 1e-6);
+    EXPECT_NEAR(b.center_y_mm, 0.0, 1e-6);
+    EXPECT_NEAR(b.radius_mm, 200000.0, 1e-6);
 }
 
 // --- walls, tunnels, highway (structure columns) ---
@@ -533,6 +564,72 @@ TEST(UbdCaveMap, WallsTunnelsAndHighwayAreMirrorSymmetricAboutBothAxes) {
         std::vector<bool> const here = structureColumn(p.x, p.y);
         EXPECT_EQ(here, structureColumn(-p.x, p.y)) << p.x << "," << p.y << " mirrored in x";
         EXPECT_EQ(here, structureColumn(p.x, -p.y)) << p.x << "," << p.y << " mirrored in y";
+    }
+}
+
+// --- arch ---
+
+// u_end = middle_hole_radius_m + hidden_overlap_m; rho = wall_inner_m - u_end (mm).
+constexpr double k_arch_u_end = 24100.0;
+constexpr double k_arch_rho = 23900.0;
+constexpr double k_wall_top = 45000.0;
+
+TEST(UbdCaveMap, InsideTheWallsInnerEndTheArchIsOpenUnderItsCircleAndSolidAboveIt) {
+    for (double const a : k_wall_deg) {
+        Xy const end = wallPoint(a, k_arch_u_end, 0.0);
+        double const z_s = layerAt(k_ceiling, end.x, end.y) - k_arch_rho;
+        for (double const u : {24500.0, 30000.0, 36000.0, 42000.0, 47500.0}) {
+            double const du = u - k_arch_u_end;
+            double const arc = z_s + std::sqrt(k_arch_rho * k_arch_rho - du * du);
+            for (double const v : k_across) {
+                Xy const p = wallPoint(a, u, v);
+                double const floor = layerAt(k_floor, p.x, p.y);
+                if (arc - 50.0 > floor) expectSpan(p, floor, arc - 50.0, false, "under the arch");
+                if (arc + 50.0 < k_wall_top - 50.0) {
+                    expectSpan(p, arc + 50.0, k_wall_top - 50.0, true, "over the arch");
+                }
+            }
+        }
+    }
+}
+
+TEST(UbdCaveMap, NoStructureStandsInsideTheMiddleHoleOnAWallsAxis) {
+    for (double const a : k_wall_deg) {
+        for (double const v : k_across) {
+            expectSpan(wallPoint(a, 23900.0, v), 0.0, k_column_top, false,
+                       "inside the middle hole");
+        }
+    }
+}
+
+TEST(UbdCaveMap, PastTheArchsFootTheWallIsSolidFromSixToFortyFiveMetres) {
+    for (double const a : k_wall_deg) {
+        for (double const u : {48500.0, 60000.0}) {
+            for (double const v : k_across) {
+                expectSpan(wallPoint(a, u, v), 6050.0, 44950.0, true, "wall past the arch foot");
+            }
+        }
+    }
+}
+
+TEST(UbdCaveMap, NoWallStructurePokesThroughTheTop) {
+    int failures = 0;
+    for (double const a : k_wall_deg) {
+        for (double u = 24500.0; u <= 60000.0; u += 500.0) {
+            for (double const v : {-2100.0, 0.0, 2100.0}) {
+                Xy const p = wallPoint(a, u, v);
+                double const top = layerAt(k_top, p.x, p.y);
+                for (double z = top; z <= top + 40000.0; z += 50.0) {
+                    if (structureAt(p.x, p.y, z)) {
+                        if (++failures <= 10) {
+                            ADD_FAILURE() << a << " deg u " << u << " v " << v << ": structure at "
+                                          << z << " over the top at " << top;
+                        }
+                        break;
+                    }
+                }
+            }
+        }
     }
 }
 
