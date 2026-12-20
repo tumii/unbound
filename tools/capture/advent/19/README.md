@@ -137,6 +137,8 @@ HUD set `cap`, 1536x1080, track `c_pov.track.ubd` (first-person view of agent 1)
 | `c_vr8_x2.mp4` | `c_vr8_x2` | 35970–37620 | 1.67 s |
 | `c_vr8_x15.mp4` | `c_vr8_x15` | 33970–35620 | 1.67 s |
 
+The VR8 grab captures show the offense timer row "Vex  grab Ns" because replay playback rebuilds the chat, and with it the voice timers, from the one-shot messages of the 50 s before the position (`k_one_shot_window_ns`, longer than the longest voice timer's 45 s plus blink and fade), so the call at 0 ms is still in the chat at 33970–39620 ms.
+
 ## Stills
 
 `stills/c_walk_700.png`, `stills/c_fly150_900.png`, `stills/c_fly250_900.png`, `stills/c_vr8_x3_700.png` and `stills/c_vr8_call_4000.png` (during the call, the spawn shell drawn): the capture of that name at that video ms.
@@ -238,7 +240,7 @@ python3 tools/capture/advent/lesson.py 19 --kokoro <dir holding venv/ and models
 | 2 | `b_ftdm.mp4` | 1500-3000 | non-ctf modes | spotlight on the score and board |
 | 3 | `b_rabbit.mp4` | 0-2400 | non-ctf modes | box on the board |
 | 4-6 | table, 1500 + 1000 + 1000 ms | | ctf (shared) | none |
-| 7 | `c_walk.mp4` | 0-1500 | ctf (capper) | +300 at 780, `c_walk.step` |
+| 7 | `c_walk.mp4` | 0-1500 | ctf (capper) | +300 at 780, `c_walk.step`; say "Capper: grabbing score depends on speed." |
 | 8 | `c_fly150.mp4` | 0-1600 | ctf (capper) | +600 at 990, `c_fly150.step` |
 | 9 | `c_fly250.mp4` | 0-1650 | ctf (capper) | +900 at 1030, `c_fly250.step` |
 | 10 | `c_vr8_call.mp4` | 0-6000 | ctf (capper) | box on the timer row from 3000 |
@@ -246,10 +248,10 @@ python3 tools/capture/advent/lesson.py 19 --kokoro <dir holding venv/ and models
 | 11 | `c_vr8_x3.mp4` | 0-1650 | ctf (capper) | box to 1030, +2700 at 1030, `c_vr8_x3.step` |
 | 12 | `c_vr8_x2.mp4` | 0-1650 | ctf (capper) | box to 1030, +1800 at 1030, `c_vr8_x2.step` |
 | 13 | `c_vr8_x15.mp4` | 0-1650 | ctf (capper) | box to 1030, +1350 at 1030, `c_vr8_x15.step` |
-| 14 | `r_offense.mp4` | 0-1800 | ctf (offense) | box to 720, +81 at 850 |
-| 15 | `r_defense.mp4` | 0-3150 | ctf (defense) | +10 spot at 190, +32 kill at 690, +322 (50 + 272) at 1820 |
+| 14 | `r_offense.mp4` | 0-1800 | ctf (offense) | box to 720, +81 at 850; say "Offense: score depends on enemy flag vicinity and timing." |
+| 15 | `r_defense.mp4` | 0-3150 | ctf (defense) | +10 spot at 190, +32 kill at 690, +322 (50 + 272) at 1820; say "Defense: score rewards defense and returns." |
 | 16 | `r_onflag.mp4` | 1900-2900 | ctf (defense) | Warden +100 return at 2120 |
-| 17 | `r_onflag.mp4` | 0-1900 | ctf (on stand) | +220 at 760 |
+| 17 | `r_onflag.mp4` | 0-1900 | ctf (on stand) | +220 at 760; say "On stand: score depends on own flag vicinity and timing." |
 | coda | `b_ftdm.mp4` and `r_defense.mp4` | 0-3000 | design note | none |
 
 ## Lengths

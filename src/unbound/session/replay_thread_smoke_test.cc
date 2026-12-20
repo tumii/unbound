@@ -446,10 +446,10 @@ TEST(ReplayThreadSmokeTest, PrevPositionIsThePreviouslyPublishedPositionOrItsOwn
 }
 
 TEST(ReplayThreadSmokeTest, ChatAndEventLogAreRebuiltFromTheWindowBeforeThePosition) {
-    static_assert(k_one_shot_window_ns > 15 * k_s && k_one_shot_window_ns < 45 * k_s,
+    static_assert(k_one_shot_window_ns > 25 * k_s && k_one_shot_window_ns < 52 * k_s,
                   "the fixture's lines straddle the window");
     SyntheticPlayer s;
-    s.pauseAt(50);
+    s.pauseAt(58);
     std::this_thread::sleep_for(50ms);
     {
         std::shared_ptr<SessionView const> const view = s.view();
