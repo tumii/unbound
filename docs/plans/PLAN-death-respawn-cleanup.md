@@ -1,6 +1,6 @@
 # PLAN-death-respawn-cleanup: DR-5, the death-respawn branch's leftovers
 
-Status: ready (step 3 is gated on the orchestrator's probe death-respawn-5-2, see "Probe")
+Status: ready (probes death-respawn-5-2 and 5-3 ran; step 3 adopts the bounded search with a precomputed max terrain, see "Probe")
 Branch: feature/death-respawn
 Pair: low
 Backlog source: runway `PLAN-RUNWAY-death-respawn.md` on `feature/death-respawn`, section "Leftovers for the cleanup plan", plus ISSUE 26-12-20-10 and ISSUE 26-12-20-11.
@@ -9,9 +9,10 @@ Owner of the plan: planner + developer. Coder, tester and reviewer read it; the 
 
 ## For the orchestrator
 
-Every code fact below was read at `e315376c9`. DR-4b (merged at `44d2e8ebc`) changed only `ui/death_zoom.*`, which this plan no longer touches.
+Every code fact below was read at `e315376c9`. DR-4b (merged at `44d2e8ebc`) changed only `ui/death_zoom.*`.
+- Run DR-5 after DR-6 (`PLAN-slice-wars-round-end-bodies.md`) has merged; both touch `game_host.hpp`. DR-4c (`PLAN-death-cam-rise-framing.md`) waits for the developer and runs after DR-5. Before starting, re-check this plan's line numbers in `death_zoom.hpp` and `game_host.hpp` (item 1, item 6); the wording to change is quoted, so it can be found by text.
 - Spawn the coder, tester and reviewer in this worktree, with the branch as their base, never `main`.
-- Before the coder's step 3, run probe `death-respawn-5-2` yourself, from the brief in "Probe". The planner's prober could not create a worktree at the branch commit. Its result decides step 3 by the rule written there, with no planner round, unless the rule says "back to the planner".
+- Probe `death-respawn-5-2` has run (planner, at the branch head); round 3 (`death-respawn-5-3`) is the planner's. Step 3 follows round 3's decision rule in "Probe". At this plan's merge, close ISSUE 26-12-20-10 or rewrite its file as that rule says.
 
 ## Goal
 
@@ -28,10 +29,10 @@ No behaviour changes except the moved start of ISSUE 26-12-20-11.
 
 - In: the items below, each with its decision.
 - Out:
-  - ISSUE 26-12-20-12 (the developer's decision);
+  - ISSUE 26-12-20-12 (decided; DR-4c, `PLAN-death-cam-rise-framing.md`, implements it);
+  - the slice-wars round end (decided; DR-6, `PLAN-slice-wars-round-end-bodies.md`) and the shootout waiters (decided: no change on this branch);
   - DR-4b's known limitations (runway "Leftovers"): judged in playtests, no code here;
   - the two pre-existing findings of DR-4b's critic: the first-person viewmodel pops in at the death cam's hand-off, and the terrain's shade and grid change with camera height, so the descent flickers in tone. Both are render work outside a Pair-low cleanup. The orchestrator files one issue file for each at this plan's merge;
-  - the runway's two open server decisions (slice-wars round end, shootout waiter refusal);
   - moving `death_respawn_smoke_test` to `manual` + `smoke`: only if it flakes, and it has not.
   - `DeathState::death_cam_posed` living on the death module's struct: a move of shell frame state, which becomes an issue file at the merge (orchestrator), not code here.
 
@@ -80,7 +81,7 @@ Each item is a decision; the coder follows it literally.
    - New constant in `follow_camera_pose.hpp`: `inline constexpr double k_death_cam_view_clear_mm = 2000.0;`, documented "How far ahead of a moved death-cam start the view must be clear".
    - A start with no blocked sample is returned unchanged, as today, whatever it faces.
    - Remove the `\todo ISSUE 26-12-20-11` link; the orchestrator deletes the issue file.
-9. **ISSUE 26-12-20-10, the cleared start's cost:** the bounded search of the "Probe" section, if probe `death-respawn-5-2` says so by its rule.
+9. **ISSUE 26-12-20-10, the cleared start's cost:** the bounded search of the "Probe" section replaces the line scan of `app::deathCamClearStart`, in the form round 3's decision rule gives (probe `death-respawn-5-2`: identical results on every map). The `\todo ISSUE 26-12-20-10` link goes or is re-worded as that rule says.
 10. **`killcam_skip_allowed` doc** (`death.hpp`, near `:119`): add "The delay counts from the death."
 
 ### Tester (from the headers above)
@@ -116,7 +117,61 @@ Each item is a decision; the coder follows it literally.
   - default maps: `ubd_skatepark` 28.7 ms, `katabatic_ta` 8.0 ms, `ubd_rabbit_hole` 7.8 ms, `arx_novena_ta` 7.0 ms, `raindance_ta` 6.9 ms.
 - **The gate set (the developer's rule): maps whose file name does not start with `t1_`, `t2_` or `ta_`.** The prefix packs are not in the default rotation and block nothing; their numbers are reported, not gated.
 
-**Round 2, the orchestrator runs it** (probe `death-respawn-5-2`, prober in a detached worktree at `e315376c9` or the branch head). It times the bounded search below against today's function at the same points.
+**Round 2, measured** (`probes/death-respawn-5-2/`, BASE `74f74837f`, the branch head; `shell/`, `render/` and `world/` are unchanged since `e315376c9`. `-c opt`, best of 3, the same points, no fixes to the brief's code.)
+- Sanity passed: `old` reproduces round 1 (`ubd_skatepark` 27.9 ms against 28.7 ms, `ta_sun_star` 241.9 ms against 244 ms).
+- `mismatches 0`.
+
+| map | structures | old ms | new ms |
+|---|---|---|---|
+| `ubd_rabbit_hole` | 62 | 7.8 | **17.5** (all five points 17.0–17.5) |
+| `ubd_skatepark` | 131 | 27.9 | 6.4 |
+| `ubdev_rolling_hills` | 173 | 5.3 | 1.4 |
+| `arx_novena_ta` | 1107 | 7.0 | 0.9 |
+| `katabatic_ta` | 166 | 8.1 | 0.7 |
+| `ta_sun_star` | 4927 | 241.9 | 0.7 |
+
+`PROBE_WORST_NEW_GATE ubd_rabbit_hole 17.460`; today's function's gate worst is `ubd_skatepark` at 27.9 ms.
+
+By the rule below, round 2 falls in "adopt, issue narrowed":
+- The gate worst drops from 27.9 ms to 17.5 ms, and every prefix pack drops under 1 ms.
+- `ubd_rabbit_hole` gets slower: 3–8 ms before, about 17 ms at every point after.
+
+The developer (2026-12-20) holds step 3 until a third round explains the `ubd_rabbit_hole` regression.
+
+**Round 3** (probe `death-respawn-5-3`, the planner runs it; base: round 2's `probe.patch`). Planner's hypothesis: the cost is `app::maxTerrainHeightMm(map)`. It is a full scan of every layer's height grid, and the round-2 timing counts it inside every call, as the brief asked. The new times are flat across a map's five points, which fits a fixed per-call cost. Production already computes it once per map load (`app/main.cpp`, `FrameInputs::map.max_terrain_mm`). Round 3 times, per map:
+- `maxTerrainHeightMm` alone;
+- the bounded search given a precomputed `max_terrain_mm`;
+- today's function.
+
+Decision rule for round 3 (fixed before the run; it replaces round 2's adoption):
+- Bounded with a precomputed max: `mismatches 0`, and no slower than today's function at any gate map's worst point (beyond 0.2 ms of timing noise). Then step 3 adopts it:
+  - The signature becomes `deathCamClearStart(GameMap const& map, CameraPose const& start, CameraPose const& top, double max_terrain_mm)`, with `\pre max_terrain_mm == maxTerrainHeightMm(map)`.
+  - `shell.cpp` passes `m_in.map.max_terrain_mm`.
+  - `scene_viewer.cpp` passes the `maxTerrainHeightMm(map)` it already computes for its top view, or computes it once beside it.
+  - The tester's real-map case and the existing tests pass `app::maxTerrainHeightMm(map)`.
+  - With the precomputed gate worst under 2 ms, ISSUE 26-12-20-10 closes. Otherwise it is narrowed to that map and point.
+- Bounded with a precomputed max still slower than today's function on a gate map: step 3 waits for the planner. The other steps are unaffected.
+
+**Round 3, measured** (`probes/death-respawn-5-3/`, BASE `74f74837f`, `-c opt`, best of 3, round 2's points, no fixes). Sanity passed: `old` reproduces rounds 1 and 2 (`ubd_skatepark` 27.7 ms, `ta_sun_star` 240.5 ms, `ubd_rabbit_hole` 7.6 ms), and `follow_camera_pose_test` passed, not cached. `mismatches 0`, `slower_gate_maps 0`. The hypothesis holds: `maxTerrainHeightMm` takes 16.3 ms on `ubd_rabbit_hole` and 1.5 ms or less on every other map.
+
+| map | `maxTerrainHeightMm` ms | old ms | bounded, precomputed max, ms |
+|---|---|---|---|
+| `ubd_skatepark` | 0.9 | 27.7 | **5.4** (centre point; corners 3.4–3.6) |
+| `ubd_rabbit_hole` | 16.3 | 7.6 | 0.8 |
+| `katabatic_ta` | 0.6 | 8.2 | 0.1 |
+| `arx_novena_ta` | 0.5 | 7.0 | 0.4 |
+| `ta_sun_star` | 0.1 | 240.5 | 0.6 |
+
+`PROBE_WORST_NEWPRE_GATE ubd_skatepark 5.427`.
+
+Decision by round 3's rule: **adopt with the precomputed parameter, issue narrowed.** Step 3 makes the signature change of the rule's first branch. All callers:
+- `shell.cpp`;
+- `scene_viewer.cpp`, which already calls `maxTerrainHeightMm(map)` for its `topViewPose` at `:718-719`: hoist that value into a local and pass it to both;
+- `follow_camera_pose_test.cc`.
+
+Also update the docs that name the call: `shell.hpp`, `death.hpp` and `tools/scene_viewer/scene_script.hpp`, where they spell out its arguments. ISSUE 26-12-20-10 stays open, narrowed to "the cleared start takes up to 5.4 ms on `ubd_skatepark` (centre death), over the 2 ms target". The `\todo` link is re-worded to that title, and the orchestrator rewrites the issue file at the merge.
+
+The function measured in rounds 2 and 3 (the probe's brief code, unchanged):
 
 ```cpp
 // The bounded search: obstacles gathered per span of k_span samples, spans scanned from the top
@@ -170,7 +225,7 @@ The brief for the prober:
 - Run `bazel test -c opt //src/unbound/shell:death_cam_clear_start_bounded_probe_test --test_output=all --cache_test_results=no`, without `--config=quiet` (it empties the log). About 2–5 min.
 - Sanity: the `old` column reproduces round 1 within a factor of 2 (`ubd_skatepark` worst about 29 ms, `ta_sun_star` about 244 ms), and `//src/unbound/shell:follow_camera_pose_test` passes.
 
-**Decision rule (fixed now; the orchestrator applies it):**
+**Decision rule (fixed before round 2; round 2 took its second branch):**
 - `mismatches 0`, the sanity passes, and `PROBE_WORST_NEW_GATE` is under 2 ms: step 3 adopts the function above as the body of `app::deathCamClearStart`:
   - `max_terrain_mm` comes from `app::maxTerrainHeightMm(map)` inside it;
   - the signature is unchanged;
@@ -193,7 +248,7 @@ The brief for the prober:
 
 `//src/unbound/shell:follow_camera_pose`, `funnel` and `spawn_retry`: small.
 
-- Coder files: `game_host.hpp`, `death.hpp`, `funnel.hpp`, `spawn_retry.hpp`, `death_zoom.hpp`, `follow_camera_pose.hpp/.cpp`.
+- Coder files: `game_host.hpp`, `death.hpp`, `funnel.hpp`, `spawn_retry.hpp`, `death_zoom.hpp`, `follow_camera_pose.hpp/.cpp`. Step 3's signature change also touches `shell.cpp`, `shell.hpp` (doc), `follow_camera_pose_test.cc`, `tools/scene_viewer/scene_viewer.cpp` and `scene_script.hpp` (doc). All of these are in the shell subtree or leaves; no BUILD change.
 - About 30–50 coder turns.
 
 ### Derived data
@@ -204,7 +259,7 @@ None: no kernel, wire, snapshot or map change.
 
 - `bazel test //...` is green on the branch. The smoke stage stays deferred (`.smoke-deferred`).
 - `grep -rn "ISSUE 26-12-20-11" src` is empty, and the issue file is deleted.
-- ISSUE 26-12-20-10 is closed, narrowed or left as the probe's decision rule says, and the step-3 commit message (or the hand-off, if step 3 is skipped) quotes the `PROBE_WORST_NEW_GATE` line.
+- `follow_camera_pose.hpp`'s `deathCamClearStart` takes `double max_terrain_mm` with `\pre max_terrain_mm == maxTerrainHeightMm(map)`. Its body gathers obstacles per span, as in "Probe". `grep -rn "maxTerrainHeightMm" src/unbound/shell/follow_camera_pose.cpp` shows no call inside `deathCamClearStart`. The step-3 commit message quotes `PROBE_WORST_NEWPRE_GATE ubd_skatepark.map.ubd 5.427` and the `ta_sun_star` worst of 0.643 ms.
 - `game_host.hpp`'s `resetTeamsForNewMode` reads `\pre Between ticks.`
 - The tester's cases above exist in the named test files, or the hand-off names each one it could not write and why.
 
@@ -220,7 +275,7 @@ None new. The held steps P-FUNNEL-40 to 43 stay as the runway holds them. A move
 
 1. Comment-only items 1–7 and 10. Commit "Death respawn: doc fixes from the cleanup".
 2. Item 8, the look-ahead in `deathCamClearStart`, with the issue link removed. Commit "Death cam: a moved start also clears its view ahead".
-3. Item 9, only as the probe's decision rule says (the orchestrator passes the probe's result to the coder). Commit "Death cam: the cleared start gathers obstacles per span".
+3. Item 9, the bounded search with the `max_terrain_mm` parameter, as decided in "Probe" round 3. The signature, every caller and the docs naming it change in this one commit, so the tree stays green. Commit "Death cam: the cleared start gathers obstacles per span".
 
 ## Open questions
 

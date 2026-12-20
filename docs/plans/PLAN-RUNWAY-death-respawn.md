@@ -97,7 +97,9 @@ Code facts the plans rest on (read at `50a713fc4`):
 | DR-3 | the shell on the always-a-body flow, refusal to the spawn screen, the fallback removed | high | DR-2 | merged |
 | DR-4 | `PLAN-death-cam.md`: the death cam timeline, kill-cam overlay, K cut | normal | DR-3 | merged |
 | DR-4b | `PLAN-death-cam-descent-orientation.md`: the descent's look at the held body's view target | normal (tie-breaker used) | DR-4 | merged |
-| DR-5 | `PLAN-death-respawn-cleanup.md` | low | DR-4b | ready (its step 3 gated on the orchestrator's probe death-respawn-5-2) |
+| DR-4c | `PLAN-death-cam-rise-framing.md`: the rise looks at the death site for its first second (ISSUE 26-12-20-12) | normal | DR-5 | draft: probe death-rise-1 (2026-12-20) failed the planned rule (a 180° flip, up to 17°/frame); the plan's open question 1 is the developer's. Runs after DR-5, which reworks `deathCamClearStart` first. |
+| DR-6 | `PLAN-slice-wars-round-end-bodies.md`: every human duelist gets a held body at a slice-wars round end | normal | DR-3 | ready; parallel to DR-4c (disjoint files) |
+| DR-5 | `PLAN-death-respawn-cleanup.md` | low | DR-6 | ready; runs after DR-6 (both touch `game_host.hpp`), before DR-4c (planner, 2026-12-20, so DR-4c's stall blocks nothing). Probes 5-2 and 5-3 (2026-12-20): the bounded search with a precomputed max terrain returns identical results and is faster on every map (the `ubd_rabbit_hole` slowdown was the per-call `maxTerrainHeightMm`). The worst default map is `ubd_skatepark` at 5.4 ms, so ISSUE 26-12-20-10 is narrowed. |
 
 DR-1 and DR-2 touch disjoint files but DR-2 reads DR-1's GameHost API: run them in order. DR-3 and DR-4 both change `shell/death.*`: in order.
 Between DR-1 and DR-3 the branch is in a mixed state on purpose (the old shell still publishes a re-spawn on a bodiless death edge, which the host answers as a re-placement of the held body); nothing ships from the branch before DR-4.
