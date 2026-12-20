@@ -137,6 +137,8 @@ HUD set `cap`, 1536x1080, track `c_pov.track.ubd` (first-person view of agent 1)
 | `c_vr8_x2.mp4` | `c_vr8_x2` | 35970–37620 | 1.67 s |
 | `c_vr8_x15.mp4` | `c_vr8_x15` | 33970–35620 | 1.67 s |
 
+The VR8 grab captures show the offense timer row "Vex  grab Ns" because replay playback rebuilds the chat, and with it the voice timers, from the one-shot messages of the 50 s before the position (`k_one_shot_window_ns`, longer than the longest voice timer's 45 s plus blink and fade), so the call at 0 ms is still in the chat at 33970–39620 ms.
+
 ## Stills
 
 `stills/c_walk_700.png`, `stills/c_fly150_900.png`, `stills/c_fly250_900.png`, `stills/c_vr8_x3_700.png` and `stills/c_vr8_call_4000.png` (during the call, the spawn shell drawn): the capture of that name at that video ms.
