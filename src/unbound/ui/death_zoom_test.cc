@@ -604,6 +604,30 @@ TEST(DescendDeathCamPoseTest, BeforeTheTurnEndsThePitchFollowsTheDocumentedBlend
     }
 }
 
+// The yaw at s = 0.25 is ego.yaw + sigma + (d - sigma) / 2, sigma the source's short-arc offset.
+TEST(DescendDeathCamPoseTest, BeforeTheTurnEndsTheYawFollowsTheDocumentedShortArcBlend) {
+    double const pi = std::numbers::pi;
+    auto const offset = [](Vec3d const& v, CameraPose const& ego) {
+        Vec3d const h = heading(ego);
+        Vec3d const side{-h.y, h.x, 0.0};
+        return std::atan2(dot(v, side), dot(v, h));
+    };
+    for (OrientationCase const& c : orientationCases()) {
+        CameraPose const p = descendDeathCamPose(c.src, c.ego, c.top, 0.25);
+        double const d = offset(viewTarget(p, c.ego) - p.position_mm, c.ego);
+        double const d0 = offset(viewTarget(c.src, c.ego) - c.src.position_mm, c.ego);
+        double wrapped = std::remainder(c.src.yaw_rad - c.ego.yaw_rad - d0, 2 * pi);
+        if (wrapped <= -pi) wrapped += 2 * pi;
+        double const sigma = d0 + wrapped;
+        double const expected = c.ego.yaw_rad + sigma + ((d - sigma) / 2.0);
+        EXPECT_NEAR(p.yaw_rad, expected, 1e-9) << c.name;
+        // The long arc (sigma one turn the other way) blends to a yaw pi away, mod 2 pi.
+        double const long_sigma = sigma + (wrapped > 0.0 ? -2 * pi : 2 * pi);
+        double const long_yaw = c.ego.yaw_rad + long_sigma + ((d - long_sigma) / 2.0);
+        EXPECT_GT(yawGap(p.yaw_rad, long_yaw), 1.0) << c.name;
+    }
+}
+
 TEST(DescendDeathCamPoseTest, FarAboveTheViewTargetIsCappedAtTheMaximumDistance) {
     // Source and top view so high that the uncapped distance would be several times the cap.
     CameraPose const top{Vec3d{0.0, 0.0, 2'000'000.0}, 0.0, -1.5};

@@ -293,8 +293,12 @@ TEST(GameHostHardeningTest, ARawAndAReliableWrappedSpawnRequestHaveTheSameOutcom
     raw.channel->send(encodeSpawnRequest(requestAt(-1000)));
     wrapped.sendReliable(encodeSpawnRequest(requestAt(1000)));
     rig.run(3);
-    EXPECT_NE(rig.body(raw.id), nullptr);
-    EXPECT_NE(rig.body(wrapped.id), nullptr);
+    ASSERT_NE(rig.body(raw.id), nullptr);
+    ASSERT_NE(rig.body(wrapped.id), nullptr);
+    EXPECT_QUANTITY_EQ(rig.body(raw.id)->live.body.position.x, -1000 * mm)
+        << "the raw request's spot";
+    EXPECT_QUANTITY_EQ(rig.body(wrapped.id)->live.body.position.x, 1000 * mm)
+        << "the wrapped request's spot";
     EXPECT_EQ(raw.real_welcomes, raw_welcomes + 1);
     EXPECT_EQ(wrapped.real_welcomes, wrapped_welcomes + 1);
 }
@@ -768,7 +772,9 @@ TEST(GameHostHardeningTest, AThrowingWelcomeInTheHeldRequestFlushSparesTheOtherJ
     }
     EXPECT_GT(rig.faulty.thrown, 0) << "test setup: a's Welcome send never threw";
     EXPECT_GT(rig.host.sendPathExceptions(), exceptions_before);
-    EXPECT_NE(rig.body(b.id), nullptr) << "b's held request applied";
+    ASSERT_NE(rig.body(b.id), nullptr) << "b's held request applied";
+    EXPECT_QUANTITY_EQ(rig.body(b.id)->live.body.position.x, 3000 * mm)
+        << "b stands at its held request's spot";
     EXPECT_EQ(b.real_welcomes, b_welcomes + 1);
 }
 
