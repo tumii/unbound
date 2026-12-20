@@ -402,10 +402,13 @@ struct VersionRefusals {
 ///     spawn marker is still recorded and broadcast and the Welcome is still sent (with
 ///     k_unspawned_agent_id when it has no id), as for any request that passed the team-pick
 ///     check; the joiner is also sent one k_respawn_refused with the matching
-///     RespawnRefusalReason (k_no_lives or k_suit_full) over its reliable stream, after the line
-///     and before the Welcome. A non-reserve request of a joiner with an id whose resetAgent
-///     returns false while teamOf(id) is not k_spectator_team sends k_respawn_round_line as a
-///     server line and one k_respawn_refused(k_round) before the Welcome (still sent). A
+///     RespawnRefusalReason (k_no_lives or k_suit_full) over its reliable stream, queued after
+///     the line. The Welcome goes out raw at once, while the line and the refusal leave with the
+///     reliable stream's drain at the end of the tick, so the client sees the Welcome first. A
+///     non-reserve request of a joiner with an id whose resetAgent returns false while teamOf(id)
+///     is not k_spectator_team queues k_respawn_round_line as a server line and then one
+///     k_respawn_refused(k_round) on its reliable stream; the Welcome is still sent, raw and
+///     so ahead of both. A
 ///     reserve-only request, and a spectator's request (a ladder entrant's pick, replayed on
 ///     promotion), never send k_respawn_refused. A ladder promotion's
 ///     replayed request (spawnPromoted) and respawnLocal run the same check with the promoted

@@ -156,8 +156,10 @@ void pushAuthoritativeFeedback(WorldStepEvents const& events, WorldState const& 
         queue->push(event);
     }
     std::int32_t pool_after = 0;
+    bool const died = std::ranges::any_of(
+        events.deaths, [](DeathEvent const& death) { return death.victim == k_ego_agent_id; });
     for (PlayerState const& agent : world.agents) {
-        if (agent.spawn.agent_id == k_ego_agent_id)
+        if (!died && agent.spawn.agent_id == k_ego_agent_id)
             pool_after = agent.live.vitals.shield + agent.live.vitals.armor;
     }
     if (std::optional<DamageTakenData> const taken =

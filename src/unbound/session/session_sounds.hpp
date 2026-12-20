@@ -148,7 +148,9 @@ void pushMineSoundCues(std::vector<MineSoundCueOut> const& cues, SoundOrigin ori
 
 /// \brief The authoritative paths' feedback and announcer cues of one tick, pushed to `queue`:
 ///   the hit duo (authoritativeHitSounds), the ego's hurt/crash cue (damageTakenBy with the ego's
-///   shield + armor after the tick, 0 when it was pruned) and, per match event, its
+///   shield + armor after the tick, 0 when it was pruned or
+///   is a victim in `events.deaths`, so a fatal hit reads as one even when the host gave the ego
+///   a death-respawn body in the same tick) and, per match event, its
 ///   flagCueFor(event, agentTeam(k_ego_agent_id, scores, world.agents)) cue and its killSoundEvents
 ///   (local agent k_ego_agent_id, victims placed from `last_positions`), all at `now_ns` under
 ///   `epoch_ns`. Then `world`'s agent positions are observed into `last_positions`, so a victim
