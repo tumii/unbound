@@ -1265,6 +1265,65 @@ TEST_F(RoutingTest, KillCamPressOnReadySpawnButtonGivesKillCamSpawnNow) {
     EXPECT_TRUE(std::holds_alternative<KillCamSpawnNow>(r.commands[0]));
 }
 
+// --- the death cam routes as play ---
+
+TEST_F(RoutingTest, DeathCamClickLatchesWithoutCutWhenTheBodyIsNotReady) {
+    m_context.death_cam_active = true;
+    m_context.spawn_button_shown = true;
+    m_context.body_waiting = true;
+    m_context.spawn_release_ready = false;
+    EventRoute const r = route(press(k_button_left));
+    auto const at = indexOf<LatchSpawnRelease>(r.commands);
+    ASSERT_TRUE(at.has_value());
+    EXPECT_FALSE(std::get<LatchSpawnRelease>(r.commands[*at]).cut_death_cam);
+    EXPECT_EQ(countOf<SpawnNow>(r.commands), 0u);
+}
+
+TEST_F(RoutingTest, DeathCamClickReleasesAReadyBody) {
+    m_context.death_cam_active = true;
+    m_context.spawn_button_shown = true;
+    m_context.body_waiting = true;
+    m_context.spawn_release_ready = true;
+    EventRoute const r = route(press(k_button_left));
+    EXPECT_EQ(countOf<SpawnNow>(r.commands), 1u);
+    EXPECT_EQ(countOf<LatchSpawnRelease>(r.commands), 0u);
+}
+
+TEST_F(RoutingTest, DeathCamRespawnKeyPressLatchesAndCuts) {
+    m_context.death_cam_active = true;
+    m_context.spawn_button_shown = true;
+    m_context.body_waiting = true;
+    m_context.spawn_release_ready = false;
+    EventRoute const r = route(down(k_k));
+    auto const at = indexOf<LatchSpawnRelease>(r.commands);
+    ASSERT_TRUE(at.has_value());
+    EXPECT_TRUE(std::get<LatchSpawnRelease>(r.commands[*at]).cut_death_cam);
+}
+
+TEST_F(RoutingTest, KillCamOverTheDeathCamRespawnKeySkipsReleasesAndCuts) {
+    m_context.death_cam_active = true;
+    m_context.killcam_on = true;
+    m_context.killcam_skip_allowed = true;
+    m_context.body_waiting = true;
+    m_context.spawn_release_ready = false;
+    EventRoute const r = route(down(k_k));
+    auto const at = indexOf<KillCamSkipAndRelease>(r.commands);
+    ASSERT_TRUE(at.has_value());
+    EXPECT_TRUE(std::get<KillCamSkipAndRelease>(r.commands[*at]).cut_death_cam);
+}
+
+TEST_F(RoutingTest, KillCamOverTheDeathCamClickSkipsAndReleasesWithoutCut) {
+    m_context.death_cam_active = true;
+    m_context.killcam_on = true;
+    m_context.killcam_skip_allowed = true;
+    m_context.body_waiting = true;
+    m_context.spawn_release_ready = false;
+    EventRoute const r = route(press(k_button_left));
+    auto const at = indexOf<KillCamSkipAndRelease>(r.commands);
+    ASSERT_TRUE(at.has_value());
+    EXPECT_FALSE(std::get<KillCamSkipAndRelease>(r.commands[*at]).cut_death_cam);
+}
+
 TEST_F(RoutingTest, KeypadLoadoutKeyChoosesLoadout) {
     m_bindings.loadout[1] = key(k_key_kp_2);
     EventRoute r = route(down(k_key_kp_2));
