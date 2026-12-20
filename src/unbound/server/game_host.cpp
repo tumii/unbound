@@ -1885,6 +1885,7 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
         case MessageType::k_match_summary:
         case MessageType::k_snapshot_part:
         case MessageType::k_poll_state:
+        case MessageType::k_respawn_refused:
             // Server-authored, out-of-band or recording-only: a host never receives them here.
             break;
         case MessageType::k_poll_action: {
