@@ -483,7 +483,7 @@ WatchOutput updateWatching(CameraState& state, FrameInputs const& in, CameraRequ
     }
     bool const watching = context.funnel_watching && !local.has_body;
     bool const server_watching = ui::usesSpectatorCameras(local.has_body, local.bodiless_kind) ||
-                                 context.killcam_on || context.death_zoom_active ||
+                                 context.killcam_on || context.death_cam_active ||
                                  context.highlight_active;
     if (server_watching != state.spectating || watching != state.watching_cameras) {
         state.spectating = server_watching;
@@ -518,7 +518,7 @@ WatchOutput updateWatching(CameraState& state, FrameInputs const& in, CameraRequ
             .waiting_turn =
                 !local.has_body && local.bodiless_kind == ui::BodilessKind::k_waiting_turn,
             .camera_busy =
-                context.killcam_on || context.death_zoom_active || context.highlight_active,
+                context.killcam_on || context.death_cam_active || context.highlight_active,
             .phase = view.match.phase,
             .team_front = team_front,
             .front_has_body = front_has_body,

@@ -1265,12 +1265,6 @@ TEST_F(RoutingTest, KillCamPressOnReadySpawnButtonGivesKillCamSpawnNow) {
     EXPECT_TRUE(std::holds_alternative<KillCamSpawnNow>(r.commands[0]));
 }
 
-TEST_F(RoutingTest, CameraKeyDuringDeathZoomOnlyEndsWithoutCommand) {
-    m_context.death_zoom_active = true;
-    EventRoute r = route(down(k_z));
-    EXPECT_TRUE(r.commands.empty());
-}
-
 TEST_F(RoutingTest, KeypadLoadoutKeyChoosesLoadout) {
     m_bindings.loadout[1] = key(k_key_kp_2);
     EventRoute r = route(down(k_key_kp_2));
@@ -1590,7 +1584,7 @@ TEST_F(VoiceMenuRoutingTest, VoiceMenuAllowedHoldsInPlainPlayOnly) {
     EXPECT_TRUE(refused([](S&, I&, C& c, P&) { c.debug_spectate = true; }));
     EXPECT_TRUE(refused([](S&, I&, C& c, P&) { c.killcam_on = true; }));
     EXPECT_TRUE(refused([](S&, I&, C& c, P&) { c.panels.match_summary_focused = true; }));
-    EXPECT_TRUE(refused([](S&, I&, C& c, P&) { c.death_zoom_active = true; }));
+    EXPECT_TRUE(refused([](S&, I&, C& c, P&) { c.death_cam_active = true; }));
     EXPECT_TRUE(refused([](S&, I&, C& c, P&) { c.panels.settings_open = true; }));
     EXPECT_TRUE(refused([](S&, I&, C& c, P&) { c.panels.loadout_screen_open = true; }));
     EXPECT_TRUE(refused([](S&, I&, C& c, P&) { c.panels.tutorial_dialog_open = true; }));

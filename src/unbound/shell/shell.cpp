@@ -283,7 +283,7 @@ class Frame {
         context.panels = m_panels;
         context.app_mode = m_s.screen.app_mode;
         context.killcam_on = m_s.death.killcam_on;
-        context.death_zoom_active = m_s.death.death_zoom.has_value();
+        context.death_cam_active = m_s.death.death_zoom.has_value();
         context.spawn_button_shown = m_spawn_button_shown;
         context.body_waiting = m_body_waiting;
         context.killcam_skip_allowed = m_s.death.killcam_skip_allowed;
@@ -619,7 +619,7 @@ class Frame {
         }
         WatchContext watch_context;
         watch_context.killcam_on = m_s.death.killcam_on;
-        watch_context.death_zoom_active = m_s.death.death_zoom.has_value();
+        watch_context.death_cam_active = m_s.death.death_zoom.has_value();
         watch_context.highlight_active = m_view.highlight.active;
         watch_context.funnel_watching = m_s.funnel.join_funnel.watching;
         watch_context.supports_mouselook = m_in.supports_mouselook;

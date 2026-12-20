@@ -134,8 +134,8 @@ struct MouseDelta {
 
 /// \brief The app-owned state the spectator-camera update reads.
 struct WatchContext {
-    bool killcam_on = false;         ///< a kill-cam is on screen this frame
-    bool death_zoom_active = false;  ///< the death zoom-out is on screen (as of last frame)
+    bool killcam_on = false;        ///< a kill-cam is on screen this frame
+    bool death_cam_active = false;  ///< the death cam runs (as of last frame)
     /// A highlight replay runs (SessionView::highlight.active): the spectator cameras apply, with
     /// or without a body of the local player, so the follow camera can show the award winner.
     bool highlight_active = false;
