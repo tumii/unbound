@@ -483,6 +483,116 @@ TEST(DescendDeathCamPoseTest, FromTheBlendsEndItIsTheOwnViewsDirection) {
     }
 }
 
+TEST(DescendDeathCamPoseTest, FarAboveTheViewTargetIsCappedAtTheMaximumDistance) {
+    // Source and top view so high that the uncapped distance would be several times the cap.
+    CameraPose const top{Vec3d{0.0, 0.0, 2'000'000.0}, 0.0, -1.5};
+    CameraPose const src{Vec3d{-30000.0, 0.0, 2'000'000.0}, 0.0, -1.5};
+    CameraPose const ego{Vec3d{0.0, 0.0, 1000.0}, 0.0, 0.0};
+    for (double const s : {0.5, 0.55, k_death_cam_ego_blend_from}) {
+        CameraPose const p = descendDeathCamPose(src, ego, top, s);
+        double const uncapped =
+            k_death_cam_view_target_mm +
+            (k_death_cam_view_target_per_height * (p.position_mm.z - ego.position_mm.z));
+        ASSERT_GT(uncapped, 2.0 * k_death_cam_view_target_max_mm) << s;
+        Vec3d const capped = ego.position_mm + (viewAxis(ego) * k_death_cam_view_target_max_mm);
+        EXPECT_NEAR(angleBetween(viewAxis(p), capped - p.position_mm), 0.0, 1e-6) << s;
+        Vec3d const far = ego.position_mm + (viewAxis(ego) * uncapped);
+        EXPECT_GT(angleBetween(viewAxis(p), far - p.position_mm), 1e-3) << s;
+    }
+}
+
+// A death behind the spawn: the source lies behind the ego's view and looks opposite to it (yaw pi
+// apart), so the view target lies straight behind the source's view.
+CameraPose behindSrc() { return CameraPose{Vec3d{-30000.0, 0.0, 8000.0}, std::numbers::pi, -0.3}; }
+CameraPose behindEgo() { return CameraPose{Vec3d{0.0, 0.0, 1000.0}, 0.0, 0.0}; }
+CameraPose behindTop() { return CameraPose{Vec3d{-15000.0, 0.0, 90000.0}, 0.0, -1.55}; }
+
+TEST(DescendDeathCamPoseTest, ADeathBehindTheSpawnTurnsAlongTheShortArcWithoutAJump) {
+    double const step = 1e-4;
+    CameraPose last = descendDeathCamPose(behindSrc(), behindEgo(), behindTop(), 0.0);
+    double turned = 0.0;
+    for (double s = step; s <= 1.0 + 1e-12; s += step) {
+        CameraPose const p = descendDeathCamPose(behindSrc(), behindEgo(), behindTop(), s);
+        double const d = yawGap(p.yaw_rad, last.yaw_rad);
+        EXPECT_LE(d, 0.01) << s;
+        EXPECT_LE(angleBetween(viewAxis(p), viewAxis(last)), 0.01) << s;
+        turned += d;
+        last = p;
+    }
+    // One half turn, not a turn and a turn back, and not the long way round.
+    EXPECT_NEAR(turned, std::numbers::pi, 0.05);
+    EXPECT_NEAR(yawGap(last.yaw_rad, behindEgo().yaw_rad), 0.0, 1e-9);
+}
+
+// The visible spin of the image about the view axis per unit of s: |dyaw| * |sin pitch| / ds.
+double maxSpinRate(CameraPose const& src, CameraPose const& ego, CameraPose const& top) {
+    double const step = 1e-4;
+    double worst = 0.0;
+    CameraPose last = descendDeathCamPose(src, ego, top, 0.0);
+    for (double s = step; s <= 1.0 + 1e-12; s += step) {
+        CameraPose const p = descendDeathCamPose(src, ego, top, s);
+        double const sin_pitch =
+            std::max(std::abs(std::sin(p.pitch_rad)), std::abs(std::sin(last.pitch_rad)));
+        worst = std::max(worst, yawGap(p.yaw_rad, last.yaw_rad) * sin_pitch / step);
+        last = p;
+    }
+    return worst;
+}
+
+TEST(DescendDeathCamPoseTest, TheYawRateStaysBoundedAcrossTheWholeDescent) {
+    CameraPose const ego = behindEgo();
+    CameraPose const side{Vec3d{0.0, -30000.0, 8000.0}, std::numbers::pi / 2.0, -0.3};
+    CameraPose const top_src{Vec3d{-15000.0, 2000.0, 90000.0}, 2.5, -1.55};
+    struct Case {
+        char const* name;
+        CameraPose src;
+    };
+    // A half turn eased over half the descent peaks near 3 pi per unit s; a swing through the
+    // pole is an order of magnitude more.
+    for (Case const& c : {Case{"behind", behindSrc()}, Case{"side", side}, Case{"top", top_src}}) {
+        double const rate = maxSpinRate(c.src, ego, behindTop());
+        EXPECT_LE(rate, 4.0 * std::numbers::pi) << c.name;
+    }
+}
+
+// The documented look at the view target from the pose's own position.
+void lookAt(CameraPose const& p, CameraPose const& ego, double& yaw, double& pitch) {
+    Vec3d const to = viewTarget(p, ego) - p.position_mm;
+    yaw = std::atan2(to.y, to.x);
+    pitch = std::asin(to.z / length(to));
+}
+
+TEST(DescendDeathCamPoseTest, YawAndPitchFollowThePerComponentBlend) {
+    double const w1_quarter = 0.5;  // smoothstep(0.5)
+    for (DescentCase const& c : descentCases()) {
+        CameraPose const p = descendDeathCamPose(c.src, c.ego, topPose(), 0.25);
+        double ly = 0.0;
+        double lp = 0.0;
+        lookAt(p, c.ego, ly, lp);
+        EXPECT_NEAR(p.pitch_rad, c.src.pitch_rad + ((lp - c.src.pitch_rad) * w1_quarter), 1e-9)
+            << c.name;
+        EXPECT_NEAR(
+            yawGap(p.yaw_rad,
+                   c.src.yaw_rad +
+                       (std::remainder(ly - c.src.yaw_rad, 2 * std::numbers::pi) * w1_quarter)),
+            0.0, 1e-9)
+            << c.name;
+    }
+    double const s = (k_death_cam_ego_blend_from + k_death_cam_ego_blend_to) / 2.0;
+    double const w2 = 0.5;  // smoothstep at the blend's midpoint
+    for (DescentCase const& c : descentCases()) {
+        CameraPose const p = descendDeathCamPose(c.src, c.ego, topPose(), s);
+        double ly = 0.0;
+        double lp = 0.0;
+        lookAt(p, c.ego, ly, lp);
+        EXPECT_NEAR(p.pitch_rad, (lp * (1.0 - w2)) + (c.ego.pitch_rad * w2), 1e-9) << c.name;
+        EXPECT_NEAR(
+            yawGap(p.yaw_rad, ly + (std::remainder(c.ego.yaw_rad - ly, 2 * std::numbers::pi) * w2)),
+            0.0, 1e-9)
+            << c.name;
+    }
+}
+
 TEST(DeathCamPoseTest, TheDescentIsDescendDeathCamPoseAtTheEasedFraction) {
     for (std::int64_t const total : {10 * k_s, k_c + k_d + (k_r / 2), k_c + k_d}) {
         std::int64_t const d0 = std::max<std::int64_t>(0, total - (k_c + k_d));
