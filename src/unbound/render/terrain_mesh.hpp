@@ -120,7 +120,10 @@ struct TerrainChunk {
 ///   bounded pair, everything outside every shaft polygon; for a layer of a bounded pair
 ///   (`boundedPairCeiling`), the union of its footprint polygons minus every shaft polygon, and
 ///   nothing at all when it has no footprint polygon. Shafts and footprints are both "clip
-///   polygons" below; "outside the drawn area" replaces "inside a clip polygon".
+///   polygons" below; "outside the drawn area" replaces "inside a clip polygon". A solid
+///   layer_gap refill after a shaft on the same base (buildLayerClips' refill clips) is a clip
+///   polygon too; the drawn area is the one drawnAt states (a later refill gives back what an
+///   earlier shaft took).
 ///
 ///   Span cut. Every k_void k_z_span region with a loop (`buildLayerClips`' span clips) cuts
 ///   every layer: inside the polygon of its loop vertices a layer draws only where its surface
