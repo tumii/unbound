@@ -81,7 +81,7 @@ python3 tools/capture/advent/lesson.py NN [--sections DIR] [--work DIR] [--out F
 
 - Integers in frame pixels, inside the video area: x ≥ 0, y ≥ 0, w ≥ 8, h ≥ 8, x + w ≤ 1536, y + h ≤ 1080.
 - Times as for marks: `in_ms <= from_ms < to_ms <= out_ms` in the capture's clock. Boxes may overlap in time and space.
-- Each is a 4 px `#8fd6a0` outline (`drawbox ... t=4`), drawn after the area is padded and before the marks and the panel, shown while the played capture time is in `[from_ms, to_ms)` with hard cuts; the hold never shows one.
+- Each is a 4 px `#8fd6a0` outline (`drawbox ... t=4`), drawn after the area is padded and before the marks and the panel, shown while the played capture time is in `[from_ms, to_ms)` with hard cuts. An overlay whose `to_ms` equals the split's `out_ms` stays on from `from_ms` through the whole hold, including the hold the narration grows.
 
 ### Spotlights
 
@@ -89,7 +89,7 @@ python3 tools/capture/advent/lesson.py NN [--sections DIR] [--work DIR] [--out F
 
 - One to 4 entries, in increasing time with no overlap: each `from_ms` is at least the previous entry's `to_ms` (touching is allowed).
 - Integers in frame pixels, inside the video area: x ≥ 0, y ≥ 0, w ≥ 8, h ≥ 8, x + w ≤ 1536, y + h ≤ 1080. Times as for boxes: `in_ms <= from_ms < to_ms <= out_ms` in the capture's clock.
-- While the played capture time is in `[from_ms, to_ms)`, every pixel of the 1920 × 1080 frame outside the rectangle is gray at 0.4 of its Rec.601 luma (0.299 R + 0.587 G + 0.114 B); the rectangle keeps the source pixels. The edge is hard. The panel is overlaid afterwards and never dims.
+- While the played capture time is in `[from_ms, to_ms)`, every pixel of the 1920 × 1080 frame outside the rectangle is gray at 0.4 of its Rec.601 luma (0.299 R + 0.587 G + 0.114 B); the rectangle keeps the source pixels. The edge is hard. The panel is overlaid afterwards and never dims. An overlay whose `to_ms` equals the split's `out_ms` stays on from `from_ms` through the whole hold, including the hold the narration grows.
 - Drawing order: area (with its blackout fade) padded to 1920 × 1080, spotlights, boxes, marks, callouts, panel. A box drawn around the lit rectangle therefore stays in colour.
 
 ### Callouts
@@ -99,7 +99,7 @@ python3 tools/capture/advent/lesson.py NN [--sections DIR] [--work DIR] [--out F
 - One to 8 entries, in increasing time with no overlap: each `from_ms` is at least the previous entry's `to_ms` (touching is allowed). Times as for boxes: `in_ms <= from_ms < to_ms <= out_ms` in the capture's clock.
 - `text` is a text at most 1400 px wide at 72 px bold.
 - Drawn as `callout_<k>_<j>.png` (1536 × 200, transparent): the text 72 px bold sans-serif, white, over a 6 px black stroke (`paint-order: stroke`), centred at x 768 with its baseline at y 160. The PNG is overlaid at frame (0, 300), so the baseline sits at frame y 460, 80 px above the crosshair centre (768, 540) of a 1536 × 1080 capture.
-- Shown while the played capture time is in `[from_ms, to_ms)` with hard cuts; the hold never shows one.
+- Shown while the played capture time is in `[from_ms, to_ms)` with hard cuts. An overlay whose `to_ms` equals the split's `out_ms` stays on from `from_ms` through the whole hold, including the hold the narration grows.
 
 ### Blackout
 

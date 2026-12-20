@@ -454,7 +454,6 @@ def _check_design(segment, where):
     _check_hold(segment, where)
 
 
-# ISSUE 26-12-20-03 Lesson callouts, spotlights and boxes vanish during a segment's hold
 def _check_callouts(segment, where):
     r"""\brief Checks a split's "callouts" list as load_lesson documents; raises LessonError on
     the first violation."""
@@ -1418,6 +1417,17 @@ def _card_command(png, voice_wav, length_ms, out):
             "-ar", "48000", "-ac", "2", str(out)]
 
 
+def _held_enable(item, segment):
+    r"""\brief The ffmpeg enable expression of a split's spotlight, box or callout:
+    'gte(t,start)*lt(t,end)' with start = (from_ms - in_ms) / 1000 and end = (to_ms - in_ms) /
+    1000, or 'gte(t,start)' (on to the segment's end, through the whole hold) when to_ms ==
+    out_ms. Pure."""
+    start = (item["from_ms"] - segment["in_ms"]) / 1000
+    if item["to_ms"] == segment["out_ms"]:
+        return f"gte(t,{start})"
+    return f"gte(t,{start})*lt(t,{(item['to_ms'] - segment['in_ms']) / 1000})"
+
+
 def _segment_command(segment, sections, panel, u_tile, marks, audio_file, audio_in_ms, out,
                      voice=None, callouts=(), table=None):
     r"""\brief The ffmpeg argv rendering one segment to a 1920x1080, 60 fps mp4: the video area
@@ -1433,12 +1443,15 @@ def _segment_command(segment, sections, panel, u_tile, marks, audio_file, audio_
     paths of the segment's "marks" in order, each overlaid at (MARK x, MARK y) while the
     segment's clock is in [(from_ms - in_ms) / 1000, (to_ms - in_ms) / 1000) s. A split's
     "spotlights" are drawn in order after the area is padded to 1920x1080 and before the boxes:
-    while the segment's clock is in [(from_ms - in_ms) / 1000, (to_ms - in_ms) / 1000) every
+    while the segment's clock is in [(from_ms - in_ms) / 1000, (to_ms - in_ms) / 1000), or from
+    (from_ms - in_ms) / 1000 to the segment's end (through the hold) when to_ms == out_ms, every
     pixel outside (x, y, w, h) is gray at SPOTLIGHT["dim"] (0.4) times its Rec.601 luma
     (0.299 R + 0.587 G + 0.114 B), and the rectangle keeps the source; outside the window the
     frame is unchanged. A split's "boxes" are drawn in order after the area is padded to 1920x1080 and before the marks and
-    the panel: a drawbox outline of thickness 4 in 0x8fd6a0 at (x, y, w, h), enabled over the
-    same clock window as a mark. `voice` (wav path, voice_ms), when given, is one more input
+    the panel: a drawbox outline of thickness 4 in 0x8fd6a0 at (x, y, w, h), enabled over
+    [(from_ms - in_ms) / 1000, (to_ms - in_ms) / 1000) s, or from (from_ms - in_ms) / 1000 to the
+    segment's end when to_ms == out_ms; a mark always keeps its window, so the hold never shows
+    one. `voice` (wav path, voice_ms), when given, is one more input
     mixed over the audio as _voice_filters says; the output keeps its length.
     A table segment's area is the PNG `table` looped, at 60 fps, trimmed to played + hold_ms,
     with silence (`audio_file` None). A split's "blackout" is fade=t=in:st=(to_ms - in_ms) /
@@ -1448,7 +1461,8 @@ def _segment_command(segment, sections, panel, u_tile, marks, audio_file, audio_
     frame at to_ms, the full image from the next frame; the audio and every overlay are
     unchanged. `callouts` are the callout PNG paths of the split's "callouts" in order, each
     overlaid at (0, 300) after the marks and before the panel while the segment's clock is in
-    [(from_ms - in_ms) / 1000, (to_ms - in_ms) / 1000) s.
+    [(from_ms - in_ms) / 1000, (to_ms - in_ms) / 1000) s, or from (from_ms - in_ms) / 1000 to the
+    segment's end when to_ms == out_ms.
     \pre `segment` is a split, grid or table segment; `table` is given for a table segment."""
     played = _played_ms(segment) / 1000
     length = _segment_ms(segment) / 1000
@@ -1510,23 +1524,19 @@ def _segment_command(segment, sections, panel, u_tile, marks, audio_file, audio_
     mix = ":".join(f"{out_channel}{in_channel}={SPOTLIGHT['dim'] * weight:.4f}"
                    for out_channel in "rgb" for in_channel, weight in zip("rgb", LUMA))
     for j, spot in enumerate(segment.get("spotlights", ())):
-        start = (spot["from_ms"] - segment["in_ms"]) / 1000
-        end = (spot["to_ms"] - segment["in_ms"]) / 1000
         filters.append(f"{base}split=3[sp{j}o][sp{j}g][sp{j}c]")
         filters.append(f"[sp{j}g]colorchannelmixer={mix}[sp{j}d]")
         filters.append(f"[sp{j}c]crop=w={spot['w']}:h={spot['h']}:x={spot['x']}:y={spot['y']}"
                        f"[sp{j}r]")
         filters.append(f"[sp{j}d][sp{j}r]overlay=x={spot['x']}:y={spot['y']}[sp{j}l]")
-        filters.append(f"[sp{j}o][sp{j}l]overlay=x=0:y=0:enable='gte(t,{start})*lt(t,{end})'"
-                       f"[spot{j}]")
+        filters.append(f"[sp{j}o][sp{j}l]overlay=x=0:y=0:"
+                       f"enable='{_held_enable(spot, segment)}'[spot{j}]")
         base = f"[spot{j}]"
     for j, box in enumerate(segment.get("boxes", ())):
-        start = (box["from_ms"] - segment["in_ms"]) / 1000
-        end = (box["to_ms"] - segment["in_ms"]) / 1000
         # ISSUE 26-12-13-04 Lesson attention box vanishes on bright or green footage
         filters.append(f"{base}drawbox=x={box['x']}:y={box['y']}:w={box['w']}:h={box['h']}:"
                        f"color=0x{GREEN[1:]}:t={BOX['thickness']}:"
-                       f"enable='gte(t,{start})*lt(t,{end})'[box{j}]")
+                       f"enable='{_held_enable(box, segment)}'[box{j}]")
         base = f"[box{j}]"
     for j, (mark, png) in enumerate(zip(segment.get("marks", ()), marks)):
         index = video_inputs + 1 + j
@@ -1539,10 +1549,8 @@ def _segment_command(segment, sections, panel, u_tile, marks, audio_file, audio_
     for j, (callout, png) in enumerate(zip(segment.get("callouts", ()), callouts)):
         index = _input_count(inputs)
         inputs += ["-loop", "1", "-t", f"{length + 1}", "-i", str(png)]
-        start = (callout["from_ms"] - segment["in_ms"]) / 1000
-        end = (callout["to_ms"] - segment["in_ms"]) / 1000
         filters.append(f"{base}[{index}:v]overlay=x=0:y={CALLOUT['frame_y']}:shortest=1:"
-                       f"enable='gte(t,{start})*lt(t,{end})'[callout{j}]")
+                       f"enable='{_held_enable(callout, segment)}'[callout{j}]")
         base = f"[callout{j}]"
     filters.append(f"{base}[{video_inputs}:v]overlay=x={VIDEO_W}:y=0:shortest=1,format=yuv420p"
                    "[v]")
