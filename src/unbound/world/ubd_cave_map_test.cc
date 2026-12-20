@@ -3,12 +3,15 @@
 // The baked maps/ubd_cave.map.ubd, checked against the Contract section of its generator
 // (maps/ubd_cave_source/gen_cave.py) as relations: the shape, the mirror symmetry, the plaza, the
 // trough, the outer floor, the bowl, the crater and holes open to the sky, the cliffs, the hole
-// colours, the clearance, the crater top, the spawn zones and the sun. Column checks keep at least
-// 10 degrees off both axes and 40 m off the origin, where later structures stand.
+// colours, the clearance, the crater top, the spawn zones and the sun. Terrain column checks keep
+// at least 10 degrees off both axes and 40 m off the origin, where the structures stand. The
+// structures (the four axis walls, their two tunnels each and the highway pipe) are checked on
+// structure columns: the heights, every 10 mm from 0 to 50 m, some structure contains.
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <initializer_list>
 #include <numbers>
 #include <optional>
 #include <vector>
@@ -19,8 +22,11 @@
 #include "src/unbound/world/region.hpp"
 #include "src/unbound/world/spawn_surface.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
+#include "src/unbound/world/structure_contains.hpp"
 #include "src/unbound/world/volume_sample.hpp"
+#include "unbound/common/vec3.hpp"
 #include "unbound/structure/layer_style.hpp"
+#include "unbound/structure/structure_primitive.hpp"
 #include "unbound/structure/structure_style.hpp"
 
 namespace unbound {
@@ -362,6 +368,170 @@ TEST(UbdCaveMap, HasABlueSunEightTimesTheRealSunsDiameter) {
     EXPECT_NEAR(s.diameter_rad, rad(8.0 * 0.53), rad(0.01));
     EXPECT_GT(s.color[2], s.color[0]);
     EXPECT_GT(s.color[2], s.color[1]);
+}
+
+// --- walls, tunnels, highway (structure columns) ---
+
+constexpr double k_wall_deg[] = {0.0, 90.0, 180.0, 270.0};
+constexpr double k_highway_axis_z = 15500.0;
+constexpr double k_highway_tunnel_r = 6000.0;
+constexpr double k_outer_tunnel_at = 145000.0;
+constexpr double k_outer_tunnel_axis_z = 13000.0;
+constexpr double k_outer_tunnel_r = 1500.0;
+constexpr double k_column_top = 50000.0;
+constexpr double k_column_step = 10.0;
+
+bool structureAt(double x, double y, double z) {
+    Vec3<double> const p{x, y, z};
+    return std::ranges::any_of(caveMap().structures, [&](StructurePrimitive const& s) {
+        return structureContainsPoint(s, p);
+    });
+}
+
+// The structure column at (x, y): occupancy every 10 mm from 0 to 50 m.
+std::vector<bool> structureColumn(double x, double y) {
+    std::vector<bool> out;
+    for (double z = 0.0; z <= k_column_top + 0.5; z += k_column_step) {
+        out.push_back(structureAt(x, y, z));
+    }
+    return out;
+}
+
+// World (x, y) of a point `along` out on wall `deg`'s axis and `across` along its normal.
+struct Xy {
+    double x, y;
+};
+Xy wallPoint(double deg, double along, double across) {
+    double const c = std::cos(rad(deg));
+    double const s = std::sin(rad(deg));
+    return {along * c - across * s, along * s + across * c};
+}
+
+// Every sample of [z0, z1] (10 mm apart, both ends included) is occupied, or none is.
+void expectSpan(Xy p, double z0, double z1, bool occupied, char const* what) {
+    int bad = 0;
+    for (double z = z0;; z += k_column_step) {
+        double const zz = std::min(z, z1);
+        if (structureAt(p.x, p.y, zz) != occupied && ++bad <= 3) {
+            ADD_FAILURE() << what << " at " << p.x << "," << p.y << " z " << zz
+                          << (occupied ? " is open" : " is occupied");
+        }
+        if (zz >= z1) break;
+    }
+}
+
+constexpr double k_body_along[] = {60000.0, 80000.0, 135000.0, 170000.0};
+constexpr double k_across[] = {-1900.0, 0.0, 1900.0};
+
+TEST(UbdCaveMap, EachWallIsSolidWithoutAGapFromBelowSixToAboveFortyFiveMetresAwayFromItsTunnels) {
+    for (double const a : k_wall_deg) {
+        for (double const along : k_body_along) {
+            for (double const across : k_across) {
+                expectSpan(wallPoint(a, along, across), 6100.0, 44900.0, true, "wall body");
+            }
+        }
+    }
+}
+
+TEST(UbdCaveMap, EachWallIsFourMetresThickNothingStandsJustBesideIt) {
+    for (double const a : k_wall_deg) {
+        for (double const along : {60000.0, 80000.0, 170000.0}) {
+            for (double const across : {-2100.0, 2100.0}) {
+                expectSpan(wallPoint(a, along, across), 12000.0, 40000.0, false, "beside wall");
+            }
+        }
+    }
+}
+
+// A circular tunnel of radius `r` about (`at`, `axis_z`) through every wall: at along = at + d the
+// structure column is open strictly inside the circle and occupied just outside it.
+void expectTunnel(double at, double axis_z, double r, std::initializer_list<double> ds) {
+    for (double const a : k_wall_deg) {
+        for (double const d : ds) {
+            double const h = std::sqrt(r * r - d * d);
+            for (double const across : k_across) {
+                Xy const p = wallPoint(a, at + d, across);
+                expectSpan(p, axis_z - h + 20.0, axis_z + h - 20.0, false, "tunnel");
+                EXPECT_TRUE(structureAt(p.x, p.y, axis_z - h - 40.0))
+                    << a << " deg d " << d << " across " << across << " below the tunnel";
+                EXPECT_TRUE(structureAt(p.x, p.y, axis_z + h + 40.0))
+                    << a << " deg d " << d << " across " << across << " above the tunnel";
+            }
+        }
+    }
+}
+
+TEST(UbdCaveMap, EachWallHasACircularHighwayTunnelOfThePipesRadiusAboutThePipeAxis) {
+    expectTunnel(k_highway, k_highway_axis_z, k_highway_tunnel_r, {0.0, 3000.0, -3000.0, 5900.0});
+}
+
+TEST(UbdCaveMap, EachWallHasACircularOuterTunnelWhoseLowestPointIsOnTheOuterFloor) {
+    expectTunnel(k_outer_tunnel_at, k_outer_tunnel_axis_z, k_outer_tunnel_r,
+                 {0.0, 1000.0, -1000.0, 1400.0});
+    EXPECT_NEAR(k_outer_tunnel_axis_z - k_outer_tunnel_r, k_outer, 1e-9);
+}
+
+constexpr double k_highway_deg[] = {20.0, 70.0, 160.0, 250.0, 340.0};
+constexpr double k_highway_s[] = {-2200.0, -1000.0, 0.0, 2000.0, 4200.0};
+
+TEST(UbdCaveMap, HighwayRideSurfaceIsThePipesCircleAllRoundTheRing) {
+    for (double const deg : k_highway_deg) {
+        for (double const s : k_highway_s) {
+            double const r = k_highway + s;
+            double const x = r * std::cos(rad(deg));
+            double const y = r * std::sin(rad(deg));
+            std::optional<double> top;
+            for (double z = 15000.0; z >= 0.0; z -= k_column_step) {
+                if (structureAt(x, y, z)) {
+                    top = z;
+                    break;
+                }
+            }
+            ASSERT_TRUE(top.has_value()) << deg << " deg s " << s;
+            EXPECT_NEAR(*top, k_highway_axis_z - std::sqrt(36.0e6 - s * s), 20.0)
+                << deg << " deg s " << s;
+        }
+    }
+}
+
+TEST(UbdCaveMap, HighwayEndsAtItsLipsNothingStandsOverTheFloorJustOutsideThem) {
+    for (double const deg : k_highway_deg) {
+        for (double const r : {k_inner_lip - 100.0, k_outer_lip + 100.0}) {
+            Xy const p{r * std::cos(rad(deg)), r * std::sin(rad(deg))};
+            expectSpan(p, layerAt(k_floor, p.x, p.y) + k_column_step, k_column_top, false,
+                       "past a lip");
+        }
+    }
+}
+
+TEST(UbdCaveMap, WallsTunnelsAndHighwayAreMirrorSymmetricAboutBothAxes) {
+    std::vector<Xy> points;
+    for (double const a : k_wall_deg) {
+        for (double const along : k_body_along) {
+            for (double const across : k_across) points.push_back(wallPoint(a, along, across));
+        }
+        for (double const d : {0.0, 3000.0, -3000.0, 5900.0}) {
+            for (double const across : k_across) {
+                points.push_back(wallPoint(a, k_highway + d, across));
+            }
+        }
+        for (double const d : {0.0, 1000.0, -1000.0, 1400.0}) {
+            for (double const across : k_across) {
+                points.push_back(wallPoint(a, k_outer_tunnel_at + d, across));
+            }
+        }
+    }
+    for (double const deg : k_highway_deg) {
+        for (double const s : k_highway_s) {
+            points.push_back(
+                {(k_highway + s) * std::cos(rad(deg)), (k_highway + s) * std::sin(rad(deg))});
+        }
+    }
+    for (Xy const p : points) {
+        std::vector<bool> const here = structureColumn(p.x, p.y);
+        EXPECT_EQ(here, structureColumn(-p.x, p.y)) << p.x << "," << p.y << " mirrored in x";
+        EXPECT_EQ(here, structureColumn(p.x, -p.y)) << p.x << "," << p.y << " mirrored in y";
+    }
 }
 
 // --- smoke ---

@@ -3080,3 +3080,26 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# The shipped ubd_cave's axis walls: every suit skis through each outer tunnel, a heavy and a light
+# ride the highway through each wall; the smoke runs the heavy's tunnel pass through stepWorld.
+cc_test(
+    name = "ubd_cave_walls_sim_test",
+    srcs = ["ubd_cave_walls_sim_test.cc"],
+    data = ["//maps:ubd_cave"],
+    deps = [
+        ":sim",
+        ":types",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:structure_contains",
+        "//unbound/common:suit",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:suit",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:rules",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
