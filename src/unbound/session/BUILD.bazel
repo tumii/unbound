@@ -1063,6 +1063,7 @@ cc_library(
         "//src/unbound/shell:session_datums",
         "//unbound/game:match_event",
         "//unbound/common:units",
+        "//unbound/state:agent",
     ],
 )
 

@@ -802,7 +802,10 @@ void runPhysicsThread(
         for (MatchSummary const& summary : server.matchSummaries()) {
             session_view.setMatchSummary(summary, nowNs());
         }
-        local_death.observeBody(worldHasAgent(server.state(), k_ego_agent_id));
+        local_death.observeBody(
+            std::ranges::any_of(server.state().agents, [](PlayerState const& agent) {
+                return agent.spawn.agent_id == k_ego_agent_id && app::bodyStartsLife(agent);
+            }));
         session_view.setLocalDeath(local_death.view);
         // The ladder moves the ego's team without asking, so mirror it every
         // tick rather than only on a team request.

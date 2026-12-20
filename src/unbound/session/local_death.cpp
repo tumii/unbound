@@ -23,6 +23,11 @@ void LocalDeathTracker::observeBody(bool has_body) {
     had_body = has_body;
 }
 
+bool bodyStartsLife(PlayerState const& agent) {
+    return !(agent.spawn.hold_until_release &&
+             toNanos(agent.live.vitals.spawn_hold_remaining_ns) > 0);
+}
+
 std::optional<PendingKillCam> pendingKillCamFor(DeathCause cause, MatchEventData const& event,
                                                 bool kill_cam, NanosecondI64 respawn_delay,
                                                 NanosecondI64 head) {

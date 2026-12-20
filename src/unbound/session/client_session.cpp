@@ -1527,7 +1527,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                                 watching_by_choice),
             session_team);
         session_view.setPresentation(client->presentation());
-        local_death.observeBody(session_view.current().local.has_body);
+        local_death.observeBody(session_view.current().local.has_body &&
+                                app::bodyStartsLife(session_view.current().local.state));
         session_view.setLocalDeath(local_death.view);
         // Match HUD + banners, from the server's announcement only. The phase
         // deadline is on the authoritative clock, so it is measured against the
