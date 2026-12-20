@@ -29,8 +29,8 @@ enum class BodyInputRoute : std::uint8_t { k_full, k_keys, k_none };
 }
 
 /// \brief Whether the spectator camera set (keys, stepping, scene override) is active: the server
-///   says the player is watching (`server_watching`: watching, kill-cam or death zoom-out) or F5's
-///   debug spectate is on. Pure.
+///   says the player is watching (`server_watching`: watching, kill-cam or the death cam's pose) or
+///   F5's debug spectate is on. Pure.
 [[nodiscard]] constexpr bool spectatorCamerasActive(bool server_watching, bool debug_spectate) {
     return server_watching || debug_spectate;
 }

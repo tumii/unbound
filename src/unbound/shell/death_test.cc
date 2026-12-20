@@ -1016,121 +1016,227 @@ TEST_F(DeathTest, WaitingOnTheSpawnScreenALiveBodyReturnsToPlay) {
     EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
 }
 
-// --- the death zoom-out ---
+// --- the death cam ---
 
-TEST_F(DeathTest, SuicideStartsTheZoomAtOnce) {
+TEST_F(DeathTest, SuicideStartsTheDeathCamAtOnce) {
     CameraRequest const out = die(app::DeathCause::k_suicide);
     EXPECT_EQ(out.kind, Kind::k_start_death_zoom);
-    EXPECT_TRUE(m_state.death_zoom.has_value());
+    EXPECT_TRUE(m_state.death_cam.has_value());
 }
 
-TEST_F(DeathTest, KilledByAnotherStartsNoZoom) {
+TEST_F(DeathTest, KilledByAnotherStartsTheDeathCamToo) {
     CameraRequest const out = die(app::DeathCause::k_killed);
-    EXPECT_EQ(out.kind, Kind::k_none);
-    EXPECT_FALSE(m_state.death_zoom.has_value());
+    EXPECT_EQ(out.kind, Kind::k_start_death_zoom);
+    EXPECT_TRUE(m_state.death_cam.has_value());
 }
 
-TEST_F(DeathTest, SuicideWithKillCamOffStartsNoZoom) {
+TEST_F(DeathTest, SuicideWithKillCamOffStartsTheDeathCamToo) {
     m_config.kill_cam = false;
     CameraRequest const out = die(app::DeathCause::k_suicide);
-    EXPECT_EQ(out.kind, Kind::k_none);
+    EXPECT_EQ(out.kind, Kind::k_start_death_zoom);
 }
 
-TEST_F(DeathTest, SuicideOnABackendWithoutMouselookStartsNoZoom) {
+TEST_F(DeathTest, KilledWithKillCamOffStartsTheDeathCamToo) {
+    m_config.kill_cam = false;
+    CameraRequest const out = die(app::DeathCause::k_killed);
+    EXPECT_EQ(out.kind, Kind::k_start_death_zoom);
+    EXPECT_TRUE(m_state.death_cam.has_value());
+}
+
+TEST_F(DeathTest, CraterWithKillCamOffStartsTheDeathCamToo) {
+    m_config.kill_cam = false;
+    CameraRequest const out = die(app::DeathCause::k_crater);
+    EXPECT_EQ(out.kind, Kind::k_start_death_zoom);
+    EXPECT_TRUE(m_state.death_cam.has_value());
+}
+
+// The shell writes death_cam_posed; the death module never reads it, so a stale value from the
+// shell changes nothing about the death edge.
+TEST_F(DeathTest, AStaleDeathCamPosedLeavesTheDeathEdgeAlone) {
+    m_state.death_cam_posed = true;
+    CameraRequest const out = die(app::DeathCause::k_killed);
+    EXPECT_EQ(out.kind, Kind::k_start_death_zoom);
+    EXPECT_TRUE(m_state.death_cam.has_value());
+}
+
+TEST_F(DeathTest, SuicideOnABackendWithoutMouselookStartsNoDeathCam) {
     m_in.backend_3d = false;
     m_in.supports_mouselook = false;
     CameraRequest const out = die(app::DeathCause::k_suicide);
     EXPECT_EQ(out.kind, Kind::k_none);
+    EXPECT_FALSE(m_state.death_cam.has_value());
 }
 
-TEST_F(DeathTest, CraterZoomWaitsForTheGrace) {
+TEST_F(DeathTest, CraterStartsTheDeathCamWithoutWaitingForTheGrace) {
     m_session.killcam_possible = true;
     m_context.respawn_hold = 5 * k_second_ns * ns;
     CameraRequest const first = die(app::DeathCause::k_crater);
     ASSERT_TRUE(m_state.killcam_grace_until_ns.has_value());
-    EXPECT_EQ(first.kind, Kind::k_none);
-    EXPECT_TRUE(m_state.pending_crater_zoom.has_value());
-
-    m_in.now_ns = *m_state.killcam_grace_until_ns + k_frame_ns;
-    CameraRequest const later = frame();
-    EXPECT_EQ(later.kind, Kind::k_start_death_zoom);
-    EXPECT_FALSE(m_state.pending_crater_zoom.has_value());
+    EXPECT_EQ(first.kind, Kind::k_start_death_zoom);
+    EXPECT_TRUE(m_state.death_cam.has_value());
 }
 
-TEST_F(DeathTest, CraterOffPlayDropsItsZoom) {
+TEST_F(DeathTest, ADeathOffPlayStartsTheDeathCamFromTheTopOnTheReturnToPlay) {
     m_screen.app_mode = AppMode::k_birds_eye_select_spawn;
     m_funnel.map_edit_mode = true;  // M with a live body: the screen stays open
     CameraRequest const first = die(app::DeathCause::k_crater);
     ASSERT_EQ(m_screen.app_mode, AppMode::k_birds_eye_select_spawn);
     EXPECT_EQ(first.kind, Kind::k_none);
-    EXPECT_FALSE(m_state.pending_crater_zoom.has_value());
+    EXPECT_FALSE(m_state.death_cam.has_value());
 
     m_screen.app_mode = AppMode::k_playing;
-    EXPECT_NE(frame().kind, Kind::k_start_death_zoom) << "no zoom on a later return to play";
+    std::int64_t const back_ns = m_in.now_ns;
+    EXPECT_EQ(frame().kind, Kind::k_start_death_zoom);
+    ASSERT_TRUE(m_state.death_cam.has_value());
+    EXPECT_TRUE(m_state.death_cam->from_top);
+    EXPECT_EQ(m_state.death_cam->started_ns, back_ns);
 }
 
-TEST_F(DeathTest, KillCamEndingOnItsOwnHandsTheCraterZoomOver) {
+TEST_F(DeathTest, AKillCamOverTheDeathCamKeepsItsClockAndItsLeaveRestartsTheFreeFly) {
     m_session.killcam_possible = true;
     m_context.respawn_hold = 5 * k_second_ns * ns;
     (void)die(app::DeathCause::k_crater);
-    ASSERT_TRUE(m_state.pending_crater_zoom.has_value());
+    ASSERT_TRUE(m_state.death_cam.has_value());
+    std::int64_t const started = m_state.death_cam->started_ns;
     killcamOn(7, 123);
     EXPECT_NE(frame().kind, Kind::k_start_death_zoom);
-    EXPECT_TRUE(m_state.pending_crater_zoom.has_value()) << "it waits out the replay";
+    ASSERT_TRUE(m_state.death_cam.has_value());
 
     killcamEndsOnItsOwn();
     CameraRequest const out = frame();
     EXPECT_EQ(out.kind, Kind::k_start_death_zoom);
-    EXPECT_TRUE(m_state.death_zoom.has_value());
-    EXPECT_FALSE(m_state.pending_crater_zoom.has_value());
+    ASSERT_TRUE(m_state.death_cam.has_value());
+    EXPECT_EQ(m_state.death_cam->started_ns, started);
 }
 
-TEST_F(DeathTest, DismissingTheKillCamDropsTheWaitingCraterZoom) {
+TEST_F(DeathTest, DismissingTheKillCamKeepsTheDeathCam) {
     m_session.killcam_possible = true;
     m_context.respawn_hold = 5 * k_second_ns * ns;
     (void)die(app::DeathCause::k_crater);
     killcamOn(7, 123);
     (void)frame();
-    ASSERT_TRUE(m_state.pending_crater_zoom.has_value());
+    ASSERT_TRUE(m_state.death_cam.has_value());
 
     command(KillCamSkip{});
-    EXPECT_FALSE(m_state.pending_crater_zoom.has_value());
-    EXPECT_NE(frame().kind, Kind::k_start_death_zoom);
-    EXPECT_FALSE(m_state.death_zoom.has_value());
+    EXPECT_TRUE(m_state.death_cam.has_value());
+    EXPECT_EQ(frame().kind, Kind::k_start_death_zoom);
+    EXPECT_TRUE(m_state.death_cam.has_value());
 }
 
-TEST_F(DeathTest, ZoomOutEndsWhenALiveBodyFollowsTheGoneOne) {
+TEST_F(DeathTest, DeathCamEndsOnALiveBody) {
     (void)die(app::DeathCause::k_suicide);
-    ASSERT_TRUE(m_state.death_zoom.has_value());
+    ASSERT_TRUE(m_state.death_cam.has_value());
     (void)frame();
-    EXPECT_TRUE(m_state.death_zoom.has_value()) << "no body yet";
+    EXPECT_TRUE(m_state.death_cam.has_value()) << "no body yet";
 
     setLiveBody();
     (void)frame();
-    EXPECT_FALSE(m_state.death_zoom.has_value());
+    EXPECT_FALSE(m_state.death_cam.has_value());
 }
 
-TEST_F(DeathTest, KillCamSkipWithoutAKillCamEndsTheZoomOutAndLands) {
+TEST_F(DeathTest, KillCamSkipAndReleaseWithoutAKillCamLatchesAndCutsOnlyWhenAsked) {
     (void)die(app::DeathCause::k_suicide);
-    ASSERT_TRUE(m_state.death_zoom.has_value());
-    command(KillCamSkip{});
-    EXPECT_FALSE(m_state.death_zoom.has_value());
-    EXPECT_FALSE(m_requests.killcam.has_value());
-    EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
-}
-
-TEST_F(DeathTest, KillCamSkipAndReleaseWithoutAKillCamEndsTheZoomOutAndLatches) {
-    (void)die(app::DeathCause::k_suicide);
-    ASSERT_TRUE(m_state.death_zoom.has_value());
+    ASSERT_TRUE(m_state.death_cam.has_value());
     command(KillCamSkipAndRelease{});
-    EXPECT_FALSE(m_state.death_zoom.has_value());
+    EXPECT_TRUE(m_state.death_cam.has_value());
     EXPECT_FALSE(m_requests.killcam.has_value());
     EXPECT_FALSE(m_requests.spawn_release.has_value());
     EXPECT_TRUE(m_state.spawn_release_latched);
     EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
+    command(KillCamSkipAndRelease{true});
+    EXPECT_FALSE(m_state.death_cam.has_value());
+}
+
+TEST_F(DeathTest, ADeathInTheTutorialStartsNoDeathCam) {
+    m_session.tutorial_active = true;
+    (void)die(app::DeathCause::k_suicide);
+    EXPECT_FALSE(m_state.death_cam.has_value());
+}
+
+TEST_F(DeathTest, ADeathInAReplayStartsNoDeathCam) {
+    m_session.replay_mode = true;
+    CameraRequest const out = die(app::DeathCause::k_killed);
+    EXPECT_NE(out.kind, Kind::k_start_death_zoom);
+    EXPECT_FALSE(m_state.death_cam.has_value());
+}
+
+TEST_F(DeathTest, ADeathWhileWatchingStartsNoDeathCam) {
+    m_funnel.join_funnel.watching = true;
+    CameraRequest const out = die(app::DeathCause::k_killed);
+    EXPECT_NE(out.kind, Kind::k_start_death_zoom);
+    EXPECT_FALSE(m_state.death_cam.has_value());
+}
+
+TEST_F(DeathTest, ADeathStartsTheDeathCamFromItsStartPoseAtTheDeathFrame) {
+    for (app::DeathCause const cause :
+         {app::DeathCause::k_killed, app::DeathCause::k_suicide, app::DeathCause::k_crater}) {
+        m_state = DeathState{};
+        setLiveBody();
+        (void)frame();
+        ++m_death_view.count;
+        m_death_view.cause = cause;
+        setNoBody();
+        std::int64_t const death_ns = m_in.now_ns;
+        (void)frame();
+        ASSERT_TRUE(m_state.death_cam.has_value()) << static_cast<int>(cause);
+        EXPECT_FALSE(m_state.death_cam->from_top) << static_cast<int>(cause);
+        EXPECT_EQ(m_state.death_cam->started_ns, death_ns) << static_cast<int>(cause);
+    }
+}
+
+TEST_F(DeathTest, KillCamSkipWithoutAKillCamKeepsTheDeathCamAndPlays) {
+    (void)die(app::DeathCause::k_suicide);
+    ASSERT_TRUE(m_state.death_cam.has_value());
+    command(KillCamSkip{});
+    EXPECT_TRUE(m_state.death_cam.has_value());
+    EXPECT_FALSE(m_requests.killcam.has_value());
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
+}
+
+TEST_F(DeathTest, LatchSpawnReleaseWithoutCutLatchesAndKeepsTheDeathCam) {
+    (void)die(app::DeathCause::k_suicide);
+    setHeldBody(false);
+    (void)frame();
+    ASSERT_TRUE(m_state.death_cam.has_value());
+    command(LatchSpawnRelease{false});
+    EXPECT_TRUE(m_state.spawn_release_latched);
+    EXPECT_TRUE(m_state.death_cam.has_value());
+}
+
+TEST_F(DeathTest, LatchSpawnReleaseWithCutLatchesAndEndsTheDeathCam) {
+    (void)die(app::DeathCause::k_suicide);
+    setHeldBody(false);
+    (void)frame();
+    ASSERT_TRUE(m_state.death_cam.has_value());
+    command(LatchSpawnRelease{true});
+    EXPECT_TRUE(m_state.spawn_release_latched);
+    EXPECT_FALSE(m_state.death_cam.has_value());
+}
+
+TEST_F(DeathTest, KillCamSkipAndReleaseWithAKillCamCutsTheDeathCamOnlyWhenAsked) {
+    for (bool const cut : {false, true}) {
+        SCOPED_TRACE(cut);
+        m_state = DeathState{};
+        m_killcam = {};
+        m_session.killcam_possible = true;
+        m_context.respawn_hold = 5 * k_second_ns * ns;
+        (void)die(app::DeathCause::k_killed);
+        ASSERT_TRUE(m_state.death_cam.has_value());
+        killcamOn(7, 123);
+        (void)frame();
+        ASSERT_TRUE(m_state.killcam_on);
+        m_requests = {};
+        command(KillCamSkipAndRelease{cut});
+        EXPECT_FALSE(m_state.killcam_on);
+        EXPECT_TRUE(m_state.spawn_release_latched);
+        EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
+        EXPECT_EQ(m_state.death_cam.has_value(), !cut);
+    }
 }
 
 TEST_F(DeathTest, AfterDeathClockRunsWithTheKillCamAndClearsAfterIt) {
+    // no death cam: the kill-cam alone runs the clock
+    m_in.supports_mouselook = false;
     m_session.killcam_possible = true;
     m_context.respawn_hold = 5 * k_second_ns * ns;
     (void)die();
@@ -1558,13 +1664,13 @@ TEST_F(DeathAnswerTest, SuicideAnsweredByAHeldBodyZoomsFromTheLastLivePose) {
     setHeldBody(false);
     CameraRequest const out = frame();
     EXPECT_EQ(out.kind, Kind::k_start_death_zoom);
-    ASSERT_TRUE(m_state.death_zoom.has_value());
+    ASSERT_TRUE(m_state.death_cam.has_value());
     CameraPose const want = ui::deathZoomStartPose(Vec3d{1'000.0, 2'000.0, 300.0}, 0.5);
-    EXPECT_DOUBLE_EQ(m_state.death_zoom->start.position_mm.x, want.position_mm.x);
-    EXPECT_DOUBLE_EQ(m_state.death_zoom->start.position_mm.y, want.position_mm.y);
-    EXPECT_DOUBLE_EQ(m_state.death_zoom->start.position_mm.z, want.position_mm.z);
-    EXPECT_DOUBLE_EQ(m_state.death_zoom->start.yaw_rad, want.yaw_rad);
-    EXPECT_DOUBLE_EQ(m_state.death_zoom->start.pitch_rad, want.pitch_rad);
+    EXPECT_DOUBLE_EQ(m_state.death_cam->start.position_mm.x, want.position_mm.x);
+    EXPECT_DOUBLE_EQ(m_state.death_cam->start.position_mm.y, want.position_mm.y);
+    EXPECT_DOUBLE_EQ(m_state.death_cam->start.position_mm.z, want.position_mm.z);
+    EXPECT_DOUBLE_EQ(m_state.death_cam->start.yaw_rad, want.yaw_rad);
+    EXPECT_DOUBLE_EQ(m_state.death_cam->start.pitch_rad, want.pitch_rad);
 }
 
 TEST_F(DeathAnswerTest, ForgetSpawnPicksKeepsTheSeenRefusalCount) {
@@ -1580,18 +1686,16 @@ TEST_F(DeathTest, NoteRespawnPublishedAwaits) {
     EXPECT_TRUE(m_state.awaiting_respawn);
 }
 
-TEST_F(DeathTest, OpenSpawnScreenEndsGraceAndZoom) {
+TEST_F(DeathTest, OpenSpawnScreenEndsGraceAndDeathCam) {
     m_state.killcam_grace_until_ns = m_in.now_ns;
-    m_state.death_zoom = DeathZoom{};
-    m_state.pending_crater_zoom = CameraPose{};
+    m_state.death_cam = DeathCam{};
     m_funnel.have_live_pick = true;
     openSpawnScreen(m_state, m_screen, m_funnel);
     EXPECT_EQ(m_screen.app_mode, AppMode::k_birds_eye_select_spawn);
     EXPECT_FALSE(m_funnel.have_live_pick);
     EXPECT_TRUE(m_funnel.map_view_reset_pending);
     EXPECT_FALSE(m_state.killcam_grace_until_ns.has_value());
-    EXPECT_FALSE(m_state.death_zoom.has_value());
-    EXPECT_FALSE(m_state.pending_crater_zoom.has_value());
+    EXPECT_FALSE(m_state.death_cam.has_value());
 }
 
 TEST_F(DeathTest, ReleaseSpawnConsumesOneIdPerRelease) {

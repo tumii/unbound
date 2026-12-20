@@ -77,7 +77,8 @@ struct CameraState {
 };
 
 /// \brief What the death module asks of the cameras: the kill-cam's enter or leave (consumed by
-///   updateWatching) or the death zoom-out's start (consumed by updateListener).
+///   updateWatching) or the death cam's start (consumed by updateListener): the death cam
+///   starts, or a kill-cam left while it runs.
 struct CameraRequest {
     enum class Kind : std::uint8_t { k_none, k_enter_killcam, k_leave_killcam, k_start_death_zoom };
     Kind kind = Kind::k_none;
@@ -134,8 +135,10 @@ struct MouseDelta {
 
 /// \brief The app-owned state the spectator-camera update reads.
 struct WatchContext {
-    bool killcam_on = false;         ///< a kill-cam is on screen this frame
-    bool death_zoom_active = false;  ///< the death zoom-out is on screen (as of last frame)
+    bool killcam_on = false;  ///< a kill-cam is on screen this frame
+    /// The death cam shows its own pose this frame (DeathState::death_cam_posed, as the shell
+    /// estimates it before updateDeath).
+    bool death_cam_active = false;
     /// A highlight replay runs (SessionView::highlight.active): the spectator cameras apply, with
     /// or without a body of the local player, so the follow camera can show the award winner.
     bool highlight_active = false;
@@ -339,16 +342,17 @@ void followFromHud(CameraState& state, std::uint64_t agent_id);
 /// \pre `in.view` and `in.session` are non-null.
 /// \detail In this order:
 ///   - k_enter_killcam saves the spectator camera (camera_before_killcam).
-///   - spectating becomes ui::usesSpectatorCameras(view) or a kill-cam, the death zoom-out or a
-///     highlight (context.highlight_active) on screen; watching_cameras becomes the funnel's
-///     watching without a body. A change of either resets the follow, puts the spectator camera in
-///     free fly and ends debug spectate; watch_started reports a change to watching.
+///   - spectating becomes ui::usesSpectatorCameras(view) or a kill-cam, the death cam
+///     (context.death_cam_active) or a highlight (context.highlight_active) on screen;
+///     watching_cameras becomes the funnel's watching without a body. A change of either resets the
+///     follow, puts the spectator camera in free fly and ends debug spectate; watch_started reports
+///     a change to watching.
 ///   - k_enter_killcam follows the viewer at once in first person; k_leave_killcam restores the
 ///     saved camera exactly (when one was saved) and resets the follow. It does not end
 ///     spectating by itself: spectating is recomputed from `context` in the step above.
 ///   - The shootout auto-follow steps (ui::stepWaitingFollow on waiting_follow): waiting is no
 ///     body with BodilessKind::k_waiting_turn; the camera is busy with a kill-cam, the death
-///     zoom-out or a highlight on; the team front is the front of
+///     cam or a highlight on; the team front is the front of
 ///     view.match.shootout_lines[view.match.local_team] for team 1 or 2 with a non-empty line,
 ///     with a body when an agent of view.others has its id; the camera's target() and awaiting()
 ///     are passed. A returned agent is flown to (flyToAgent) in the third-person view.
@@ -368,12 +372,12 @@ void followFromHud(CameraState& state, std::uint64_t agent_id);
 [[nodiscard]] WatchOutput updateWatching(CameraState& state, FrameInputs const& in,
                                          CameraRequest const& request, WatchContext const& context);
 
-/// \brief Applies the death module's zoom request, tracks the ego's last live pose and returns the
-///   sound listener.
+/// \brief Applies the death module's death cam request, tracks the ego's last live pose and
+///   returns the sound listener.
 /// \pre `in.view` is non-null.
 /// \detail First, a k_start_death_zoom request puts the spectator camera in free fly with no
-///   follow (the death zoom-out flies free under it); every other kind is ignored here. Then, with
-///   a body, last_ego_pos_mm takes its fixed-point feet position in render mm and
+///   follow (the death cam's override flies free over it); every other kind is ignored here. Then,
+///   with a body, last_ego_pos_mm takes its fixed-point feet position in render mm and
 ///   last_body_yaw its view yaw in radians (the heading in a mouselook view, the slice
 ///   direction's yaw in side); with a body that is not in its spawn hold
 ///   (local.state.live.vitals.spawn_hold_remaining_ns not above 0), last_live_ego_pos_mm and
@@ -381,14 +385,14 @@ void followFromHud(CameraState& state, std::uint64_t agent_id);
 ///   ui::listenerPose over `*in.view->others` (the ego excluded): the ego's pose (last_ego_pos_mm,
 ///   the same yaw; `ego_velocity` and its id only with a body, `ego_velocity` ignored without one)
 ///   when not spectating; when spectating, the followed agent, or the spectator camera's own pose.
-///   Debug spectate does not move the listener: it stays on the ego. When `death_zoom_camera` is
+///   Debug spectate does not move the listener: it stays on the ego. When `death_cam_camera` is
 ///   set, the returned listener is instead {position = its position_mm, velocity zero, facing_yaw =
-///   its yaw_rad, agent_id nullopt}, whatever else holds; the zoom request and the ego pose
+///   its yaw_rad, agent_id nullopt}, whatever else holds; the death cam request and the ego pose
 ///   tracking still apply.
 [[nodiscard]] ListenerPose updateListener(CameraState& state, FrameInputs const& in,
                                           CameraRequest const& request, Slice const& active_slice,
                                           SoundVec3 const& ego_velocity,
-                                          std::optional<CameraPose> const& death_zoom_camera);
+                                          std::optional<CameraPose> const& death_cam_camera);
 
 /// \brief Steps the spectator camera and the followed-name announcement.
 /// \pre `in.view` and `in.config` are non-null.

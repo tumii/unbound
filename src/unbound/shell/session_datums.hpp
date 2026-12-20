@@ -291,7 +291,7 @@ struct IdentityRequest {
 /// \brief The local player's deaths as the session saw them: `count` rises by one per `k_kill`
 ///   of the local agent; `cause` is the last one's (`app::localDeathCause`). Published by every
 ///   session thread (local play included) as `SessionView::local_death`; the shell keys the death
-///   zoom-out on a rise of `count`.
+///   edge on a rise of `count`.
 struct LocalDeathView {
     std::uint32_t count = 0;
     app::DeathCause cause = app::DeathCause::k_killed;

@@ -802,6 +802,26 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
                 }
                 script.death_prompt = SceneDeathPrompt{.hold_left_ms = *n};
             }
+        } else if (flag == "--death-cam") {
+            std::vector<std::string_view> const parts = splitOnChar(value, ',');
+            std::optional<std::int64_t> const elapsed =
+                parts.size() == 2 ? parseI64(std::string(parts[0])) : std::nullopt;
+            std::optional<std::int64_t> const hold =
+                parts.size() == 2 ? parseI64(std::string(parts[1])) : std::nullopt;
+            constexpr std::int64_t k_max_ms = std::numeric_limits<std::int64_t>::max() / 1'000'000;
+            if (!elapsed || !hold || *elapsed < 0 || *hold < 0 || *elapsed > k_max_ms ||
+                *hold > k_max_ms) {
+                return "invalid --death-cam '" + std::string(value) + "'";
+            }
+            script.death_cam = SceneDeathCam{.elapsed_ms = *elapsed, .hold_ms = *hold};
+        } else if (flag == "--death-point") {
+            std::optional<Vec3d> const point = parseTriple(value);
+            if (!point) return "invalid --death-point '" + std::string(value) + "'";
+            script.death_point = *point;
+        } else if (flag == "--death-yaw") {
+            auto const d = parseF64(std::string(value));
+            if (!d || !std::isfinite(*d)) return "invalid --death-yaw '" + std::string(value) + "'";
+            script.death_yaw = *d;
         } else if (flag == "--killcam-label") {
             if (value.empty()) return std::string("invalid --killcam-label ''");
             script.killcam_label = std::string(value);
@@ -1206,6 +1226,15 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
         if (script.look_at.has_value()) return std::string("--look-at needs --camera free");
     } else if (!script.camera_at.has_value() || !script.look_at.has_value()) {
         return std::string("--camera free needs --camera-at and --look-at");
+    }
+    if (script.death_cam.has_value() && script.camera != SceneCamera::k_first &&
+        script.camera != SceneCamera::k_third) {
+        return std::string("--death-cam needs --camera first or third");
+    }
+    if (!script.death_cam.has_value() &&
+        (script.death_point.has_value() || script.death_yaw.has_value())) {
+        return std::string(script.death_point.has_value() ? "--death-point needs --death-cam"
+                                                          : "--death-yaw needs --death-cam");
     }
     if (camera_given && script.backend == SceneBackend::k_2d) {
         return std::string("--backend 2d has no --camera");

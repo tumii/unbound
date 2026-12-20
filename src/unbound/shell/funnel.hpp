@@ -50,7 +50,7 @@ namespace unbound::shell {
 ///   single writer per datum): the funnel writes DeathState's had_real_spawn, awaiting_respawn,
 ///   loadout_repick_pending and spawn_release_latched, and, through forgetSpawnPicks,
 ///   releaseSpawn and openSpawnScreen, after_death, death_answer_pending, respawn_refused,
-///   refused_before_death, the vanish wait, its kill-cam grace and death zoom; the death module
+///   refused_before_death, the vanish wait, its kill-cam grace and death cam; the death module
 ///   writes FunnelState's map_edit_mode, the gesture flags, the exit nag, the map-view reset and,
 ///   for the loadout re-pick, remembered_spawn, spawn_pick_refused and published_spawn (DeathState
 ///   lists them field by field). Frame order (shell::stepShell): this runs before the frame's map

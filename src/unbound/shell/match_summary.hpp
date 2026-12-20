@@ -65,7 +65,7 @@ struct SummaryDrawGates {
     bool loadout_screen_open = false;
     bool chat_open = false;
     AppMode app_mode = AppMode::k_playing;
-    bool after_death_view = false;  ///< a kill-cam or the death zoom is on
+    bool after_death_view = false;  ///< a kill-cam or the death cam's own pose is on
     bool highlight_active = false;  ///< a highlight replay runs
 };
 

@@ -76,7 +76,7 @@ bool voiceMenuAllowed(RoutingState const& state, FrameInputs const& in,
     PanelFlags const& panels = context.panels;
     return context.app_mode == AppMode::k_playing && !in.session->replay_mode &&
            !context.replay_playback_active && !context.live_playback && !context.spectating &&
-           !context.debug_spectate && !context.killcam_on && !context.death_zoom_active &&
+           !context.debug_spectate && !context.killcam_on && !context.death_cam_active &&
            !panels.settings_open && !panels.loadout_screen_open && !panels.match_summary_focused &&
            !panels.tutorial_dialog_open && !state.chat_input_open;
 }
@@ -102,7 +102,7 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
     bool const alt = key_event != nullptr && (key_event->mods & k_mod_alt) != 0;
     bool const shift = key_event != nullptr && (key_event->mods & k_mod_shift) != 0;
     bool const no_panel = !panels.settings_open && !panels.loadout_screen_open;
-    bool const after_death_view = context.killcam_on || context.death_zoom_active;
+    bool const after_death_view = context.killcam_on;
     bool const playing = context.app_mode == AppMode::k_playing;
     bool const on_spawn_screen = context.app_mode == AppMode::k_birds_eye_select_spawn;
     bool const connecting = context.app_mode == AppMode::k_connecting;
@@ -251,7 +251,8 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
                         }
                         return fired(RouteConsumer::k_shell, {KillCamSkip{}}, std::nullopt);
                     case app::KillCamInput::k_skip_and_release:
-                        return fired(RouteConsumer::k_shell, {KillCamSkipAndRelease{}},
+                        return fired(RouteConsumer::k_shell,
+                                     {KillCamSkipAndRelease{fresh_key(bindings.respawn)}},
                                      std::nullopt);
                     case app::KillCamInput::k_spawn_now:
                         return fired(RouteConsumer::k_shell, {KillCamSpawnNow{}}, std::nullopt);
@@ -290,8 +291,7 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
             }
             case RouteStage::k_spawn_release: {
                 stage = RouteStage::k_loadout_escape;
-                if (context.killcam_on || context.death_zoom_active ||
-                    !context.spawn_button_shown || !no_panel) {
+                if (context.killcam_on || !context.spawn_button_shown || !no_panel) {
                     break;
                 }
                 if (button_down && button_event->button == k_button_left &&
@@ -305,7 +305,8 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
                     if (context.spawn_release_ready) {
                         return fired(RouteConsumer::k_shell, {SpawnNow{}}, stage);
                     }
-                    return fired(RouteConsumer::k_shell, {LatchSpawnRelease{}}, stage);
+                    return fired(RouteConsumer::k_shell,
+                                 {LatchSpawnRelease{fresh_key(bindings.respawn)}}, stage);
                 }
                 break;
             }

@@ -149,10 +149,6 @@ std::optional<std::uint64_t> killCamViewer(DeathCause cause, MatchEventData cons
     return std::nullopt;
 }
 
-bool deathZoomFollows(DeathCause cause, bool kill_cam_setting) {
-    return kill_cam_setting && cause != DeathCause::k_killed;
-}
-
 KillCamInput classifyKillCamInput(KillCamInputEvent const& event, KillCamBindings const& bindings,
                                   bool spawn_ready, bool over_hud_action, bool over_spawn_button,
                                   bool body_held, bool skip_allowed) {
