@@ -2533,6 +2533,7 @@ cc_library(
         "//src/unbound/render:faction_style",
         "//unbound/common:gender",
         "//unbound/game:voice_line",
+        "//unbound/game:voice_words",
     ],
 )
 
@@ -2546,6 +2547,7 @@ cc_test(
         "//src/unbound/config",
         "//src/unbound/render:faction_style",
         "//unbound/game:voice_line",
+        "//unbound/game:voice_words",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

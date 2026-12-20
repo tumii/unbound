@@ -136,6 +136,23 @@ class PackNameTest(unittest.TestCase):
                 g.pack_name("deep", gender)
 
 
+# The word clips' files, in VoiceWord order (unbound/game/voice_words.hpp, voiceWordFile).
+_WORD_FILES = [
+    "word_front.wav", "word_back.wav", "word_left.wav", "word_right.wav", "word_west.wav",
+    "word_east.wav", "word_to.wav", "word_exit.wav", "word_in_5s.wav", "word_in_10s.wav",
+    "word_in_15s.wav", "word_in_20s.wav", "word_in_25s.wav", "word_in_30s.wav",
+    "word_in_35s.wav", "word_in_40s.wav", "word_in_45s.wav",
+]
+
+
+class WordsTest(unittest.TestCase):
+    def test_word_stems_are_the_voice_word_files_in_enum_order(self):
+        self.assertEqual([stem + ".wav" for stem, _ in g.WORDS], _WORD_FILES)
+
+    def test_word_stems_collide_with_no_line(self):
+        self.assertFalse({stem for stem, _ in g.WORDS} & {stem for stem, _ in g.LINES})
+
+
 class MainTest(unittest.TestCase):
     def _run(self, *args):
         code = ("import runpy, sys; sys.modules['kokoro_onnx'] = None; "
@@ -154,6 +171,11 @@ class MainTest(unittest.TestCase):
         self.assertEqual(res.returncode, 2, res.stderr)
         self.assertNotIn("kokoro_onnx", res.stderr)
 
+    def test_words_only_with_unknown_faction_exits_2_before_kokoro(self):
+        res = self._run("--model", "m", "--voices", "v", "--out", "o", "--faction", "pirate",
+                        "--words-only")
+        self.assertEqual(res.returncode, 2, res.stderr)
+        self.assertNotIn("kokoro_onnx", res.stderr)
 
     def test_unknown_gender_exits_2_before_kokoro(self):
         res = self._run("--model", "m", "--voices", "v", "--out", "o", "--faction", "deep",
@@ -173,10 +195,10 @@ def _pack_dir(faction, gender="male"):
 
 
 class ShippedPacksTest(unittest.TestCase):
-    def test_each_pack_holds_shaped_pcm16_mono_clip_per_line(self):
+    def test_each_pack_holds_shaped_pcm16_mono_clip_per_line_and_word(self):
         rates = set()
         for faction, gender in [(f, x) for f in g.FACTIONS for x in g.GENDERS]:
-            for stem, _ in g.LINES:
+            for stem, _ in g.LINES + g.WORDS:
                 path = os.path.join(_pack_dir(faction, gender), stem + ".wav")
                 with self.subTest(path=path):
                     self.assertTrue(os.path.isfile(path))

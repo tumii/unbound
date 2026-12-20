@@ -43,6 +43,9 @@ SoundEvent voiceLineSound(VoiceDelivery const& delivery, std::vector<PlayerState
     event.weapon = weapon::WeaponType::k_none;
     event.voice_line = delivery.call.line;
     event.voice_placement = delivery.call.placement;
+    event.voice_direction = delivery.call.direction;
+    event.voice_direction2 = delivery.call.direction2;
+    event.voice_time_step = delivery.call.time_step;
     event.intensity = 1.0;
     event.play_at_ns = now_ns;
     event.tape_epoch_ns = epoch_ns;
