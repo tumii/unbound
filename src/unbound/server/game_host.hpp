@@ -401,7 +401,13 @@ struct VersionRefusals {
 ///     its reliable stream (an id-less joiner included); addAgent/resetAgent are not called; the
 ///     spawn marker is still recorded and broadcast and the Welcome is still sent (with
 ///     k_unspawned_agent_id when it has no id), as for any request that passed the team-pick
-///     check. A ladder promotion's
+///     check; the joiner is also sent one k_respawn_refused with the matching
+///     RespawnRefusalReason (k_no_lives or k_suit_full) over its reliable stream, after the line
+///     and before the Welcome. A non-reserve request of a joiner with an id whose resetAgent
+///     returns false while teamOf(id) is not k_spectator_team sends k_respawn_round_line as a
+///     server line and one k_respawn_refused(k_round) before the Welcome (still sent). A
+///     reserve-only request, and a spectator's request (a ladder entrant's pick, replayed on
+///     promotion), never send k_respawn_refused. A ladder promotion's
 ///     replayed request (spawnPromoted) and respawnLocal run the same check with the promoted
 ///     id or k_ego_agent_id. The request a promotion replays is the entrant's latest
 ///     SpawnRequest as received, reserve_only or not (the joiner's last_spawn_request, the
@@ -631,8 +637,16 @@ class GameHost {
     ///   spectator (a later promotion replays them). Keeps the rest of the world (bots, joiners)
     ///   intact -- so the host dying doesn't disturb anyone. Not reserve_only with
     ///   GameServer::spawnRefusalFor(k_ego_agent_id, its team, spawn's suit) set: the reservation
-    ///   is still recorded, the ego gets spawnRefusalLine privately and no body.
+    ///   is still recorded, the ego gets spawnRefusalLine privately and no body, and
+    ///   localRespawnRefusals() grows by one. Not reserve_only with resetAgent returning false
+    ///   while the ego is not on k_spectator_team: the ego gets k_respawn_round_line privately and
+    ///   localRespawnRefusals() grows by one; a spectator's refused reset counts nothing.
     void respawnLocal(PlayerState spawn, Vec3d const& direction, bool reserve_only);
+
+    /// \brief How many times the ego got no body since construction: a non-reserve respawnLocal
+    ///   refused by spawnRefusalFor, or by resetAgent while the ego is not a spectator, and every
+    ///   refused death respawn of the ego (see tick()). Never decreases.
+    [[nodiscard]] std::uint32_t localRespawnRefusals() const;
 
     /// The host's own suicide -- the local counterpart of a joiner's k_suicide_request, through
     ///   the same authoritative death path (false = no living body to kill).
@@ -1002,7 +1016,8 @@ class GameHost {
     ///   hitConfirmFor(events(), its id) when that is set; then, when `damageTakenBy(events(), its
     ///   id, pool_after)` is set, that DamageTakenData as one k_damage_taken, both over its
     ///   reliable stream, with pool_after = its agent's post-tick shield + armor (0 when its agent
-    ///   is not in state(), i.e. severity 1); no other joiner gets them and neither ever reaches
+    ///   is not in state() or died this tick, a death-respawned body included, i.e. severity 1);
+    ///   no other joiner gets them and neither ever reaches
     ///   the record feed. Then, after the vote verdict, its k_poll_state when its pollStateFor
     ///   changed (the class's Poll rule); never fed to the record feed.
     /// \detail Map switch: after the vote verdict and before the per-joiner sends. A switch is
@@ -1034,6 +1049,22 @@ class GameHost {
     ///   none). A joiner's agent is sent one plain k_welcome (its id, the state after its reset,
     ///   the current map generation). An agent whose spawn spawnRefusalFor refuses keeps its body
     ///   and is sent nothing. Agents without a body stay without one.
+    /// \detail Death respawn: in every mode but k_shootout, after the go-live respawn and before
+    ///   the tick's game events and snapshots, every DeathEvent of the tick whose victim is the
+    ///   ego (once it has picked a spawn: respawnLocal ran) or a joiner's agent, and that has no
+    ///   body after the step, is answered in this tick: with the victim's last spawn request
+    ///   (the ego's last respawnLocal, a joiner's last k_spawn_request, reserve-only ones
+    ///   included; its reserve_only and hold_until_release ignored) the victim gets the spawn
+    ///   factory's body for that request's loadout at selectSpawn(map, its team, zone owners,
+    ///   the request's x/y, reservationsExcept(it), reservation distance, constraint plane), with
+    ///   spawn.hold_until_release set, through GameServer::resetAgent; its spawn marker becomes
+    ///   that point and a joiner is sent one plain k_welcome, as the go-live respawn does. It is
+    ///   refused, and nothing changes in the world, when there is no request (k_no_spot),
+    ///   spawnRefusalFor refuses the request's suit (k_no_lives or k_suit_full; the refusal line
+    ///   goes to the victim as for a refused request) or resetAgent returns false (k_round; the
+    ///   victim gets k_respawn_round_line). A refused joiner is sent one k_respawn_refused with
+    ///   the reason over its reliable stream; a refused ego adds one to localRespawnRefusals().
+    ///   Bots are never answered. Never fed to the record feed.
     /// \detail Match state on change: on a tick whose match phase, ready countdown (running or
     ///   not, MatchState::countdown_left > 0), GameServer::overtime() or
     ///   GameServer::shootoutShownLines() or MatchState::team_scores differs from what the last
@@ -1579,6 +1610,10 @@ class GameHost {
     // Go-live respawn (see tick(); not in k_shootout): every agent with a body gets a fresh
     // spawn-factory body at a re-selected spawn point; a joiner's agent is sent a k_welcome.
     void respawnForLive();
+    // Death respawn (see tick(); not in k_shootout): every dead ego (once it picked) or joiner
+    // agent of this tick's deaths without a body gets a held spawn-factory body at its last
+    // request, or a k_respawn_refused / localRespawnRefusals count.
+    void respawnDead();
     // Players occupying a slot right now: the local ego (listen-server only)
     // plus every connected joiner.
     [[nodiscard]] int occupiedSlots() const;
@@ -1716,6 +1751,8 @@ class GameHost {
     // Whether respawnLocal ever ran: the ego went through the join funnel once, so a promotion
     // with no pick on record may use the default pick (see spawnPromoted).
     bool m_local_picked_once = false;
+    // See localRespawnRefusals().
+    std::uint32_t m_local_respawn_refusals = 0;
     std::optional<ModeRules> m_command_configured_rules;
     std::int32_t m_command_ctf_overtime_min = 0;
     std::string m_admin_password;

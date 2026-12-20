@@ -2177,7 +2177,7 @@ enum class IdentityOrder : std::uint8_t {
 // The old client's body when it quit.
 enum class OldBody : std::uint8_t {
     k_alive,  // S1
-    k_dead,   // S2: pruned from the world, waiting to respawn
+    k_dead,   // S2: died, its death-respawn body held until release
 };
 
 struct RestartCell {
@@ -2332,7 +2332,11 @@ TEST_P(NetSessionRestartMatrixTest, RestartedClientOwnsExactlyOnePresentRowWithI
                            [&](PlayerState const& a) { return a.spawn.agent_id == old_id; });
     };
     if (cell.old_body == OldBody::k_dead) {
-        ASSERT_FALSE(old_has_body()) << "test setup: the old body must be pruned";
+        ASSERT_TRUE(std::any_of(host.state().agents.begin(), host.state().agents.end(),
+                                [&](PlayerState const& a) {
+                                    return a.spawn.agent_id == old_id && a.spawn.hold_until_release;
+                                }))
+            << "test setup: the old body must be replaced by a held one";
     } else {
         ASSERT_TRUE(old_has_body());
     }

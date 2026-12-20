@@ -819,19 +819,22 @@ TEST(SnapshotPerViewerTest, DeathAndRespawnBetweenTwoAckedSnapshotsKeepDeltasExa
     // Death, through the reliable suicide request; no further ack until after the respawn.
     ReliableStream stream{ReliableStreamConfig{}};
     stream.send(encodeSuicideRequest());
-    int dead_arrivals = 0;
-    for (int n = 0; n < 60 && dead_arrivals < 2; ++t, ++n) {
+    bool died = false;
+    int arrivals_after_death = 0;
+    for (int n = 0; n < 60 && arrivals_after_death < 2; ++t, ++n) {
         for (std::vector<std::byte>& dg : stream.drainOutgoing(t)) joiner.link->send(std::move(dg));
         std::vector<std::vector<Arrival>> const got = stepAiming(host, link, {&joiner}, history, t);
+        died = died || std::ranges::any_of(host.events().deaths,
+                                           [&](DeathEvent const& d) { return d.victim == id; });
         for (Arrival const& a : got[0]) {
             ASSERT_TRUE(a.decoded.has_value()) << "a snapshot failed to decode around the death";
             bool const present = agentById(history.at(a.tickNs()), id) != nullptr;
             EXPECT_EQ(a.decoded->owner, present ? std::optional<std::uint64_t>(id) : std::nullopt);
             EXPECT_TRUE(decodesAsViewedBy(a, history, id)) << "tick " << a.tickNs();
-            if (!present) ++dead_arrivals;
+            if (died) ++arrivals_after_death;
         }
     }
-    ASSERT_GE(dead_arrivals, 1) << "precondition: the joiner's agent never left the world";
+    ASSERT_TRUE(died) << "precondition: the joiner's agent never died";
 
     // Respawn, still on the base acked before the death.
     std::optional<std::uint64_t> respawned;

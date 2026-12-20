@@ -2352,8 +2352,10 @@ DamageRoutingSeen runDamageRouting(std::int32_t a_armor, std::uint64_t a_round_o
                 }
             }
             PlayerState const* body = body_of(j.id);
+            bool const died = std::ranges::any_of(
+                host.events().deaths, [&](DeathEvent const& d) { return d.victim == j.id; });
             std::int32_t const pool =
-                body == nullptr ? 0 : body->live.vitals.shield + body->live.vitals.armor;
+                body == nullptr || died ? 0 : body->live.vitals.shield + body->live.vitals.armor;
             std::optional<DamageTakenData> const expected_taken =
                 damageTakenBy(host.events(), j.id, pool);
 
@@ -2389,7 +2391,7 @@ DamageRoutingSeen runDamageRouting(std::int32_t a_armor, std::uint64_t a_round_o
             if (j.id == 1 && !confirms.empty()) seen.a_hit_confirm = true;
             if (j.id == 1 && expected_taken) {
                 seen.a_damage_taken = true;
-                if (body == nullptr && !taken.empty()) {
+                if (died && !taken.empty()) {
                     EXPECT_EQ(taken.front().pool_after, 0);
                     seen.a_gone_with_damage = true;
                 }
@@ -4741,7 +4743,9 @@ TEST(GameHostTest, AJoinersSuicideKillsOnlyItsOwnBodyAndCountsADeath) {
     host.poll();
     host.tick();
 
-    EXPECT_FALSE(has_body(my_id)) << "the server owns the kill";
+    EXPECT_TRUE(std::ranges::any_of(host.events().deaths, [&](DeathEvent const& d) {
+        return d.victim == my_id;
+    })) << "the server owns the kill";
     EXPECT_TRUE(has_body(k_ego_agent_id)) << "nobody else dies with it";
     for (ScoreEntryData const& e : host.scores()) {
         if (e.agent_id == my_id) EXPECT_EQ(e.deaths, 1);
@@ -5023,7 +5027,8 @@ TEST(GameHostTest,
     ASSERT_EQ(host.match().phase, MatchPhase::k_live);
 
     // Team 2's duelist dies -- through the ordinary suicide path (GameServer::killAgent) -- so
-    // team 1 wins the round, moving the front toward zones[2]; both lose their bodies too.
+    // team 1 wins the round, moving the front toward zones[2]; the winner loses its body, the
+    // loser gets its held death-respawn body.
     client_b.stream.send(encodeSuicideRequest());
     for (int t = 0; t < 10; ++t) {
         link.advance();
@@ -5034,7 +5039,7 @@ TEST(GameHostTest,
     }
     EXPECT_FALSE(position_of(client_a.agent_id).has_value())
         << "the winner loses its body too, at every slice-wars round end";
-    EXPECT_FALSE(position_of(client_b.agent_id).has_value());
+    EXPECT_TRUE(position_of(client_b.agent_id).has_value());
 
     // Both re-request their SAME spawn point, exactly as the client's own auto re-request does.
     link.client().send(
