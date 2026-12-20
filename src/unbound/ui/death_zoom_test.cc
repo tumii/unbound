@@ -464,6 +464,53 @@ TEST(DescendDeathCamPoseTest, AlreadyLookingAtTheTargetItKeepsLooking) {
     }
 }
 
+// The documented view target for a camera at `p`: ahead of the ego along its view, farther ahead
+// the higher the camera is above the eye.
+Vec3d viewTarget(CameraPose const& p, CameraPose const& ego) {
+    double const ahead =
+        k_death_cam_view_target_mm +
+        (k_death_cam_view_target_per_height * std::max(0.0, p.position_mm.z - ego.position_mm.z));
+    return ego.position_mm + (viewAxis(ego) * ahead);
+}
+
+TEST(DescendDeathCamPoseTest, FromHalfwayToTheBlendItLooksStraightAtTheMovingViewTarget) {
+    for (DescentCase const& c : descentCases()) {
+        for (double const s : {0.5, 0.52, 0.55, k_death_cam_ego_blend_from}) {
+            CameraPose const p = descendDeathCamPose(c.src, c.ego, topPose(), s);
+            Vec3d const to_target = viewTarget(p, c.ego) - p.position_mm;
+            EXPECT_NEAR(angleBetween(viewAxis(p), to_target), 0.0, 1e-6) << c.name << " " << s;
+        }
+    }
+}
+
+TEST(DescendDeathCamPoseTest, FromTheBlendsEndItIsTheOwnViewsDirection) {
+    // The art critic's requirement: from s = 0.95 on the orientation is the own view.
+    for (DescentCase const& c : descentCases()) {
+        for (double const s : {k_death_cam_ego_blend_to, 0.97, 0.999}) {
+            CameraPose const p = descendDeathCamPose(c.src, c.ego, topPose(), s);
+            EXPECT_NEAR(angleBetween(viewAxis(p), viewAxis(c.ego)), 0.0, 1e-9)
+                << c.name << " " << s;
+            EXPECT_NEAR(p.pitch_rad, c.ego.pitch_rad, 1e-9) << c.name << " " << s;
+            EXPECT_NEAR(yawGap(p.yaw_rad, c.ego.yaw_rad), 0.0, 1e-9) << c.name << " " << s;
+        }
+    }
+}
+
+TEST(DescendDeathCamPoseTest, FromHalfwayThePitchIsNoSteeperThanTheLookAtTheViewTarget) {
+    for (DescentCase const& c : descentCases()) {
+        for (int i = 50; i < 100; ++i) {
+            double const s = i / 100.0;
+            CameraPose const p = descendDeathCamPose(c.src, c.ego, topPose(), s);
+            Vec3d const l = unit(viewTarget(p, c.ego) - p.position_mm);
+            double const look_pitch = std::asin(std::clamp(l.z, -1.0, 1.0));
+            double const lo = std::min(look_pitch, c.ego.pitch_rad);
+            double const hi = std::max(look_pitch, c.ego.pitch_rad);
+            EXPECT_GE(p.pitch_rad, lo - 1e-6) << c.name << " " << s;
+            EXPECT_LE(p.pitch_rad, hi + 1e-6) << c.name << " " << s;
+        }
+    }
+}
+
 TEST(DeathCamPoseTest, TheDescentIsDescendDeathCamPoseAtTheEasedFraction) {
     for (std::int64_t const total : {10 * k_s, k_c + k_d + (k_r / 2), k_c + k_d}) {
         std::int64_t const d0 = std::max<std::int64_t>(0, total - (k_c + k_d));
