@@ -103,7 +103,7 @@ Derived from the draft's numbers (no probe yet; CR-2 and CR-3 carry their own pr
 - CR-3 `PLAN-cave-revamp-walls.md`, Pair normal: the four divider walls (boxes with square box cuts lined by closed arc rings for the two circular tunnels), the ring highway (concave bends, D6 section), the outer tunnels at the highest clear spot near the edge.
   Depends on CR-2. State: merged (probes `cave-revamp-3`, `cave-revamp-4`: tunnels exact circles, heavy/medium/light ski through the 1.5 m tunnel, the highway crossing a wall keeps 91-94 % of its speed). Note for every later plan: `solidIntervals` reads terrain and regions only; structure checks use `structureContainsPoint`.
 - CR-4 `PLAN-cave-revamp-orb.md`, Pair low: the floating orb (a 3 m sphere at 26 m, `ubd_drop`'s pattern) over the bowl, the team-0 flag stand on its apex, `"modes": ["one_flag"]`, `configs/ftdm.server.cfg` `map_path = ubd_cave`.
-  Depends on CR-2. State: ready. Runs after CR-2 and before or after CR-3 (both touch `gen_cave.py`; never in parallel).
+  Depends on CR-2. State: merged. Runs after CR-2 and before or after CR-3 (both touch `gen_cave.py`; never in parallel).
 - CR-5 `PLAN-cave-revamp-houses.md`, Pair normal: the dummy house (D8) placed on both sides of each wall (D7), cellars and the passage under each wall.
   Depends on CR-3. State: ready (probe `cave-revamp-5`: 10 x 8 m house at u 124 m, two 3 m storeys, 40-degree gable roof (ridge 20.86 m, ceiling 28.2+ m), floor hatches, cellar 9.0-11.5 m as a `z_span` void, a 3 x 2.5 m passage cut under the wall; a heavy and a light walk in the door, drop through the hatch and ski the passage to the other cellar). Runs after CR-3, never in parallel with CR-4.
   For CR-6: keep the house's place (u 119-129 m, v 2-10 m), the cellar region and the passage cut; only the house's shape changes.
@@ -117,16 +117,16 @@ Derived from the draft's numbers (no probe yet; CR-2 and CR-3 carry their own pr
 ## Branch state (orchestrator)
 
 - Forked from `main` at d60f06d7d; `main` never merged in.
-- Branch head after the last merge: 953d7a996 (CR-3); unit gate green there: 1099 tests.
+- Branch head after the last merge: b715b66bb (CR-4); unit gate green there: 1099 tests.
 - Open issue files the branch filed: high-26-12-20-04 (solid layer_gap refill not drawn: the plaza inside the highway's inner lip shows the deep floor at 7 m, so walls and the highway skin show through it). It needs a renderer change in `layer_clip.cpp`/`terrain_mesh`; a piece for it belongs before the branch end, since the plaza is where the house and orb pieces are judged.
 
 ## In flight (orchestrator)
 
-Empty.
+- CR-9 refill: coder done (worktree `agent-a4d20857dc2fd5b90`, base 06af620e7, before CR-4's merge); tester running; then reviewer and critic.
 
 ## Resume here (orchestrator)
 
-CR-0 to CR-3 are merged. Next: CR-4 (orb, ready, Pair low), then CR-5 (houses, ready); both edit `gen_cave.py`, so never in parallel. Planner asked for a renderer piece for ISSUE 26-12-20-04.
+CR-0 to CR-4 are merged. CR-9 (refill) is in review; then CR-5 (houses, ready).
 
 ## Leftovers for the cleanup plan (orchestrator)
 
@@ -141,6 +141,8 @@ CR-0 to CR-3 are merged. Next: CR-4 (orb, ready, Pair low), then CR-5 (houses, r
 - `gen_cave.py` `walls_and_highway()`: `cut_half_y = wall_half_thickness_m + 1.0` hides a non-Layout 1.0 m; `ubd_cave.json` writes three `-0.0` coordinates; Contract "2 `wall_half_thickness_m` thick" wording (CR-3 review nits).
 - Plan CR-3's `sweep_start_deg` -23.556344 is a typo for -23.556464 (acos(5.5/6)); the code is right.
 - Art critic, pre-existing, not filed: structures render in one flat grey with no shading falloff, so tunnel openings do not read against the wall face (the outer tunnel looks like a porthole off the floor) and the highway's curve reads as placeholder in the cinematic mode.
+- Plan CR-4's acceptance line "exactly one structure" and its `flagModeRefusal` argument order are stale (code right; CR-4 review nits).
+- Art critic CR-4, taste for the developer: seen from the four axes the orb sits in front of a far wall's edge in the same grey and reads as a ball on a stick; 3 m is small for the map's only objective; the flat 3 m stand disc on a 3 m-radius dome may read as floating (its rim about 0.4 m above the sphere).
 
 ## Held playtest steps (orchestrator)
 
@@ -150,6 +152,8 @@ CR-0 to CR-3 are merged. Next: CR-4 (orb, ready, Pair low), then CR-5 (houses, r
 - New, area MAP (CR-3), setup for all: `./play --host`, `/force map ubd_cave`, 3D, 1280x720, heavy then light.
   - Ski the highway one full lap at speed. Correct: one smooth trough through all four walls, each wall tunnel a round hole, no jolt at a tunnel mouth. Wrong: a jolt, a lip or a seam at a tunnel mouth, or a square corner in a tunnel.
   - Walk through each outer tunnel as a heavy. Correct: it passes upright at a walk. Wrong: the heavy sticks, crouches or is pushed back.
+
+- New, area MOD (CR-4; unphotographed: the scene viewer draws no stand on real maps, ISSUE 26-12-15-27): set `server = ftdm` in `configs/active.cfg`, `./play --host`, `/force bot spawn 2 3`, ready up, 1280x720, heavy. Correct: a grey stand and the MERC flag sit on the top of the sphere floating over the crater; jetting up from the plaza on one tank, the heavy lands on the top and takes the flag on touch; carrying it, a kill costs the enemy 2 lives. Wrong: no flag on the map, flag or stand floating apart from the sphere or sunk into it, or the top out of a heavy's reach from the plaza on one tank.
 
 ## Branch end
 
