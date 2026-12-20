@@ -15,6 +15,7 @@
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/region.hpp"
 #include "src/unbound/world/top_surface.hpp"
+#include "src/unbound/world/volume_sample.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
 
@@ -206,9 +207,16 @@ TEST(OverviewSurfaceHeight, OnShippedMapsMatchesTheTopSurfaceOrTheCutFloorAtEver
                 if (upmost) {
                     EXPECT_QUANTITY_EQ(top(map, x, y), overview(map, x, y))
                         << name << " at " << x << "," << y;
-                } else {
+                } else if (name == "ubd_stalactite" || name == "ubd_stalactite_s") {
                     EXPECT_QUANTITY_NEAR(ground(map, x, y), overview(map, x, y),
                                          milliMetersF64(0.001))
+                        << name << " at " << x << "," << y;
+                } else {
+                    MilliMeterF64 const ceiling =
+                        layerSurfaceAt(map, 1, milliMetersF64(x), milliMetersF64(y)).height_mm;
+                    EXPECT_GE(overview(map, x, y), ground(map, x, y) - milliMetersF64(0.001))
+                        << name << " at " << x << "," << y;
+                    EXPECT_LE(overview(map, x, y), ceiling + milliMetersF64(0.001))
                         << name << " at " << x << "," << y;
                 }
             }

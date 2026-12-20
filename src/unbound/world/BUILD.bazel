@@ -353,6 +353,22 @@ cc_library(
     ],
 )
 
+# The minimap's levels: one overview grid per ground layer and the level a viewer is on.
+cc_library(
+    name = "overview_level",
+    srcs = ["overview_level.cpp"],
+    hdrs = ["overview_level.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":map_data",
+        ":overview_surface",
+        ":overview_terrain",
+        ":overview_terrain_build",
+        ":volume_sample",
+        "//unbound/common:units",
+    ],
+)
+
 cc_library(
     name = "overview_surface",
     srcs = ["overview_surface.cpp"],
@@ -446,6 +462,7 @@ cc_test(
         ":map_data",
         ":overview_surface",
         ":top_surface",
+        ":volume_sample",
         "//src/unbound/testing:map_fixtures",
         "//unbound/common:units",
         "//unbound/test_support:quantity_matchers",
