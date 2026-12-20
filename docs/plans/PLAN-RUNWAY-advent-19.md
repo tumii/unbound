@@ -81,7 +81,7 @@ Dependent counts (`bazel query 'rdeps(//..., T)' | wc -l`, 2026-12-19): `//src/u
 | 9 | `PLAN-lesson-holds-and-cards.md`: overlays reaching a split's end stay through the hold (issue 26-12-20-03); `card` segment (lettering line on black, silent, faded); design cards read only their level-0 lines | normal | merged | none (Python only, disjoint from 8) |
 | 10 | `PLAN-advent-19-reshoot.md`: scene `hold=<ms>` agent key; spawn-hold VR8 call scene; VR8 grab set (39/37/35 s); offense with Vex's own VR1 clock and Maul's Disc Launcher M; defense with Impaler M then pistol; re-capture everything with the composed voice. Probe 10-1 (`probes/advent-19-10-1/`, BASE 50a713fc4): offense grab 5020 (+900), disc kill 5150 (+81); defense spot 190 (+10), Impaler kill 690 (+32), grab 1620 (+50), pistol kill 1820 (+272), return 3530 (+100) | normal | merged | steps 1–2 none; step 3 (captures) needs 8 merged |
 | 11 | `PLAN-advent-19-v2.md`: `19/lesson.json` second version from `docs/backlog/advent-19-improve.md` (widths: probe 11-1), render | low | merged | 9, 10 merged |
-| 12 | `PLAN-advent-19-fix.md`: role name read before the first narration of points 3–6 (`say`); Vex's VR8 timer row missing from the three timed-grab clips (diagnose, fix, re-capture), render | normal | ready | 11 merged (done) |
+| 12 | `PLAN-advent-19-fix.md`: role name read before the first narration of points 3–6 (`say`); Vex's VR8 timer row missing from the three timed-grab clips (diagnose, fix, re-capture), render | normal | merged | 11 merged (done) |
 
 Second round (developer draft `docs/backlog/advent-19-improve.md`, 2026-12-20): 8 and 9 run in parallel; 10 waits for 8; 11 waits for 9 and 10.
 
@@ -138,4 +138,4 @@ Summary rows (6): "modes": "ftdm kills and damage, rabbit flag time"; "ctf": "ob
 
 - The storyboard above is a first version; reword freely. Piece 7 writes what stands when it is planned.
 
-Second round rendered: `generated/advent/final/19.mp4`, 63.0 s, 1920x1080 with audio; awaiting the developer's review.
+Fix round rendered: `generated/advent/final/19.mp4`, 65.4 s, 1920x1080 with audio; awaiting the developer's review.

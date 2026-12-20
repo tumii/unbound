@@ -257,4 +257,4 @@ python3 tools/capture/advent/lesson.py 19 --kokoro <dir holding venv/ and models
 ## Lengths
 
 `lesson.py 19 --dry-run` exits 0 with the texts unchanged; its clip list sums to 46.85 s before the narration holds and the cross-fades.
-The length with the narration holds and the final ffprobe length of `generated/advent/final/19.mp4` are recorded after the render.
+The rendered `generated/advent/final/19.mp4` is 65.4 s (ffprobe).
