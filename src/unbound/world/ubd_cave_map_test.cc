@@ -257,6 +257,9 @@ TEST(UbdCaveMap, BehindEachHoleTheFloorRisesAsAWedgeIntoTheCeiling) {
         ASSERT_TRUE(met.has_value()) << psi << " deg: the floor never meets the ceiling";
         // The top meets the roof at the hole's outermost point, within one authored 2 m cell.
         EXPECT_LE(*met, hole_out + k_authored_cell) << psi << " deg";
+        // No floor sample inside the hole reaches the ceiling: the meeting lies at or past its
+        // edge, up to the 1 m baked cell the interpolation spans.
+        EXPECT_GE(*met, hole_out - 1000.0) << psi << " deg";
         ASSERT_TRUE(foot.has_value()) << psi << " deg";
         EXPECT_LT(layerOnRadial(k_floor, psi, *foot + 1000.0) - layerOnRadial(k_floor, psi, *foot),
                   1500.0)
@@ -294,6 +297,44 @@ TEST(UbdCaveMap, TheWedgeLeavesNoSlitUnderTheRoofAtTheHolesRim) {
             ASSERT_EQ(c.size(), 1u) << psi << " deg r " << r;
             ASSERT_TRUE(c[0].upper.has_value()) << psi << " deg r " << r;
             EXPECT_NEAR(hi(c[0]), layerAt(k_top, x, y), 1.0) << psi << " deg r " << r;
+        }
+    }
+}
+
+TEST(UbdCaveMap, NoFloorSampleInsideAHoleReachesTheCeiling) {
+    // One baked 1 m cell inside the rim, so no sample interpolates with one outside the circle.
+    double const reach = k_hole_r - 1000.0;
+    for (double const psi : k_hole_deg) {
+        double const cx = k_hole_d * std::cos(rad(psi));
+        double const cy = k_hole_d * std::sin(rad(psi));
+        for (double dx = -reach; dx <= reach; dx += 1370.0) {
+            for (double dy = -reach; dy <= reach; dy += 1370.0) {
+                if (std::hypot(dx, dy) > reach) continue;
+                double const x = cx + dx;
+                double const y = cy + dy;
+                EXPECT_LT(layerAt(k_floor, x, y), layerAt(k_ceiling, x, y) - 1.0)
+                    << psi << " deg at " << dx << "," << dy;
+            }
+        }
+        // The outward rim on the bisector, just inside the circle.
+        double const r = k_hole_d + reach;
+        EXPECT_LT(layerOnRadial(k_floor, psi, r), layerOnRadial(k_ceiling, psi, r) - 1.0) << psi;
+    }
+}
+
+TEST(UbdCaveMap, ASolidSealFillsTheCaveJustOutsideEachHolesOuterArc) {
+    for (double const psi : k_hole_deg) {
+        double const cx = k_hole_d * std::cos(rad(psi));
+        double const cy = k_hole_d * std::sin(rad(psi));
+        // Within the seal's angular reach off the hole's outward direction, just past the edge.
+        for (double const off : {-15.0, -10.0, -5.0, 0.0, 5.0, 10.0, 15.0}) {
+            double const a = rad(psi + off);
+            double const x = cx + (k_hole_r + 250.0) * std::cos(a);
+            double const y = cy + (k_hole_r + 250.0) * std::sin(a);
+            std::vector<SolidInterval> const c = column(x, y);
+            ASSERT_EQ(c.size(), 1u) << psi << " deg off " << off;
+            ASSERT_TRUE(c[0].upper.has_value()) << psi << " deg off " << off;
+            EXPECT_NEAR(hi(c[0]), layerAt(k_top, x, y), 1.0) << psi << " deg off " << off;
         }
     }
 }
