@@ -111,6 +111,7 @@ Derived from the draft's numbers (no probe yet; CR-2 and CR-3 carry their own pr
   Depends on CR-5 and the sketch. State: planned.
 - CR-7 `PLAN-cave-revamp-minimal-fixtures.md`: minimal geometry test maps take over the tests CR-1 moved to `ubdev_cave_fixture`; the full-size fixture is deleted where nothing needs it any more (D3).
   Depends on CR-1. State: follow-up, not planned.
+- CR-9 `PLAN-cave-revamp-refill.md`, Pair normal: the renderer draws a solid layer_gap refill listed after a shaft on the same base (ISSUE 26-12-20-04: the plaza inside the highway showed the deep floor). `layer_clip` gains `refill` clips and an order-dependent `drawnAt`; only `ubd_cave`'s mesh changes. State: ready. Render files only, so it may run in parallel with CR-4 and CR-5; merge it before their art review.
 - CR-8 `PLAN-cave-revamp-cleanup.md`: always last, written at the branch end. Known so far: the `gen_cave.py` comments in `src/unbound/testing/map_fixtures.hpp` (lines 369 and 407) name the frozen fixture's shapes and must say `gen_cave_fixture.py` (kept out of CR-1 because of the header's 242 dependents).
 
 ## Branch state (orchestrator)
