@@ -225,6 +225,7 @@ TEST(UbdCaveMap, EachHoleIsOpenFromTheFloorToTheSkyJustInsideItsOuterWall) {
 }
 
 constexpr double k_spawn_r_out = 129000.0;
+constexpr double k_authored_cell = 2000.0;
 
 // Layer `layer`'s height `r_mm` out on the radial at `deg`.
 double layerOnRadial(std::size_t layer, double deg, double r_mm) {
@@ -244,17 +245,18 @@ TEST(UbdCaveMap, BehindEachHoleTheFloorRisesAsAWedgeIntoTheCeiling) {
         double prev = layerOnRadial(k_floor, psi, k_spawn_r_out + 1000.0);
         for (double r = k_spawn_r_out + 1500.0; r <= hole_out + 20000.0; r += 500.0) {
             double const f = layerOnRadial(k_floor, psi, r);
-            EXPECT_GE(f, prev) << psi << " deg r " << r << " floor falls";
             EXPECT_LE(f - prev, max_step) << psi << " deg r " << r << " too steep";
             if (!foot && f > k_outer + 50.0) foot = r;
-            prev = f;
             if (layerOnRadial(k_ceiling, psi, r) - f < 1.0) {
                 met = r;
                 break;
             }
+            EXPECT_GE(f, prev) << psi << " deg r " << r << " floor falls";
+            prev = f;
         }
         ASSERT_TRUE(met.has_value()) << psi << " deg: the floor never meets the ceiling";
-        EXPECT_LT(*met, hole_out) << psi << " deg";
+        // The top meets the roof at the hole's outermost point, within one authored 2 m cell.
+        EXPECT_LE(*met, hole_out + k_authored_cell) << psi << " deg";
         ASSERT_TRUE(foot.has_value()) << psi << " deg";
         EXPECT_LT(layerOnRadial(k_floor, psi, *foot + 1000.0) - layerOnRadial(k_floor, psi, *foot),
                   1500.0)
@@ -284,9 +286,14 @@ TEST(UbdCaveMap, EachWedgeFadesIntoTheRimBeforeTheWalls) {
 TEST(UbdCaveMap, TheWedgeLeavesNoSlitUnderTheRoofAtTheHolesRim) {
     double const hole_out = k_hole_d + k_hole_r;
     for (double const psi : k_hole_deg) {
+        // The column under the roof is solid from the floor to the top: no open slit.
         for (double r = hole_out + 500.0; r <= hole_out + 6000.0; r += 250.0) {
-            EXPECT_LT(layerOnRadial(k_ceiling, psi, r) - layerOnRadial(k_floor, psi, r), 1.0)
-                << psi << " deg r " << r;
+            double const x = r * std::cos(rad(psi));
+            double const y = r * std::sin(rad(psi));
+            std::vector<SolidInterval> const c = column(x, y);
+            ASSERT_EQ(c.size(), 1u) << psi << " deg r " << r;
+            ASSERT_TRUE(c[0].upper.has_value()) << psi << " deg r " << r;
+            EXPECT_NEAR(hi(c[0]), layerAt(k_top, x, y), 1.0) << psi << " deg r " << r;
         }
     }
 }

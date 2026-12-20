@@ -26,7 +26,8 @@ Contract (what the map test may pin):
   `crater_radius_m` lies below it, `bowl_depth_m` deep at the origin.
 - Middle hole: inside `middle_hole_radius_m` the column is open from the floor to the sky; between
   it and `crater_radius_m` the ceiling and the rock above it close over the bowl's rim.
-- Outer floor: from `outer_lip_m` outward it is `plaza_m` + `outer_rise_m`.
+- Outer floor: from `outer_lip_m` outward it is `plaza_m` + `outer_rise_m`, except behind each hole,
+  where the wedge rises.
 - Trough: between `inner_lip_m` and `outer_lip_m` the only solid under the ceiling is the deep
   floor, `deep_drop_m` under the floors, below the pipe's lowest point (`highway_radius_m`'s pipe of
   `pipe_radius_m` whose bottom lies `pipe_bottom_below_plaza_m` under the plaza).
@@ -35,7 +36,13 @@ Contract (what the map test may pin):
   NW blue, SW green, SE red as outline colours.
 - Wedges: behind each hole the floor rises to the ceiling inward of `wedge_line_m`. The line lies
   `wedge_tuck_m` inside the hole's outermost point on the bisector, curving out to `rim_outer_m` at
-  `wedge_flank_deg` off it. Over `wedge_run_m` the floor rises as (1 - d / run)^2 of the ceiling's
+  `wedge_flank_deg` off it. No floor sample inside a hole's circle reaches the ceiling, so the hole's
+  rim is the roof's clean circular cut. A solid seal (`wedge_seal_m` wide at the bisector, tapering to
+  nothing `wedge_seal_deg` off the hole's outward direction) fills the cave gap just outside each
+  hole's outer edge, so the grid-interpolated floor leaves no slit under the roof there. The wedge's
+  foot on the bisector, `hole_distance_m` + `hole_radius_m` - `wedge_tuck_m` - `wedge_run_m`, lies
+  outside `spawn_r_out_m`, so every spawn zone stays on the flat outer floor; the generator refuses
+  to write otherwise. Over `wedge_run_m` the floor rises as (1 - d / run)^2 of the ceiling's
   height above the plain floor. Outward of the line the floor meets the ceiling; toward the map
   centre the cave stays open. The holes lie on the bisectors 45 + 90 k degrees, which
   `bisector_offset_deg` assumes.
@@ -220,7 +227,9 @@ class Layout:
     z_step_mm: int = 2
     wedge_flank_deg: float = 30.0
     wedge_run_m: float = 6.0
-    wedge_tuck_m: float = 2.0
+    wedge_tuck_m: float = 0.0
+    wedge_seal_m: float = 3.0
+    wedge_seal_deg: float = 20.0
 
     @property
     def samples(self):
@@ -292,8 +301,8 @@ def bisector_offset_deg(x, y):
 
 def wedge_line_m(lay, delta_deg):
     """Radius of the wedges' top line `delta_deg` off the nearest hole bisector: `wedge_tuck_m` inside
-    the hole's outermost point on the bisector, so the top meets the roof inside the open hole,
-    curving out to `rim_outer_m` (where the ceiling meets the floor) at `wedge_flank_deg` and staying
+    the hole's outermost point on the bisector (0: on it, so no floor sample inside the hole reaches
+    the roof), curving out to `rim_outer_m` (where the ceiling meets the floor) at `wedge_flank_deg` and staying
     there beyond."""
     r0 = lay.hole_distance_m + lay.hole_radius_m - lay.wedge_tuck_m
     return r0 + (lay.rim_outer_m - r0) * smoothstep(delta_deg / lay.wedge_flank_deg)
@@ -399,8 +408,25 @@ def circle(cx, cy, r, sign, base, style=None):
     return d
 
 
+def wedge_seal(lay, deg):
+    """Solid cave-gap crescent hugging the outer edge of the hole at deg: the hole's arc within
+    `wedge_seal_deg` of its outward direction, widened outward by `wedge_seal_m` cos(90 degrees * off /
+    `wedge_seal_deg`), so it is widest on the bisector and ends at the hole's edge."""
+    cx, cy = hole_centre(lay, deg)
+    n = int(lay.wedge_seal_deg)
+    pts = []
+    for k in range(-n, n + 1):
+        a = math.radians(deg + lay.wedge_seal_deg * k / n)
+        pts.append([mm(cx + lay.hole_radius_m * math.cos(a)), mm(cy + lay.hole_radius_m * math.sin(a))])
+    for k in range(n - 1, -n, -1):
+        a = math.radians(deg + lay.wedge_seal_deg * k / n)
+        w = lay.hole_radius_m + lay.wedge_seal_m * math.cos(math.pi / 2 * k / n)
+        pts.append([mm(cx + w * math.cos(a)), mm(cy + w * math.sin(a))])
+    return {"shape": "polygon", "sign": "solid", "extent": "layer_gap", "base_layer": 2, "points_mm": pts}
+
+
 def regions(lay):
-    """Trough cut and refill, crater, then the four coloured holes."""
+    """Trough cut and refill, crater, the four coloured holes, then the four wedge seals."""
     out = [circle(0.0, 0.0, lay.outer_lip_m, "void", 1),
            circle(0.0, 0.0, lay.inner_lip_m, "solid", 1),
            circle(0.0, 0.0, lay.middle_hole_radius_m, "void", 3)]
@@ -410,6 +436,8 @@ def regions(lay):
             "fill_color": list(lay.hole_fill_color),
             "grid_color": [rgb[0], rgb[1], rgb[2], lay.hole_grid_alpha],
             "outline_color": [rgb[0], rgb[1], rgb[2], 1.0]}))
+    for deg in lay.hole_angles_deg:
+        out.append(wedge_seal(lay, deg))
     return out
 
 
@@ -642,8 +670,10 @@ def layer_grids(lay):
 
 
 def guard_failure(lay, grids, pocks):
-    """Reason the outputs must not be written, or None: unordered layers, too deep a pock mark or a
-    height outside the 16-bit range."""
+    """Reason the outputs must not be written, or None: unordered layers, too deep a pock mark, a
+    height outside the 16-bit range or a wedge foot inside the spawn zones."""
+    if lay.hole_distance_m + lay.hole_radius_m - lay.wedge_tuck_m - lay.wedge_run_m <= lay.spawn_r_out_m:
+        return "wedge foot inside spawn_r_out_m"
     for i in range(len(grids) - 1):
         for row_lo, row_hi in zip(grids[i], grids[i + 1]):
             if any(lo > hi for lo, hi in zip(row_lo, row_hi)):
