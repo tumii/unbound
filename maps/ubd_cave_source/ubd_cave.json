@@ -4021,6 +4021,29 @@
       "thickness_mm": 1000.0,
       "sweep_start_deg": -23.556464,
       "sweep_deg": 71.746149
+    },
+    {
+      "kind": "sphere",
+      "center_mm": [
+        0,
+        0,
+        26000.0
+      ],
+      "radius_mm": 3000.0
     }
+  ],
+  "objectives": [
+    {
+      "kind": "flag_stand",
+      "team": 0,
+      "position_mm": [
+        0,
+        0,
+        29000.0
+      ]
+    }
+  ],
+  "modes": [
+    "one_flag"
   ]
 }

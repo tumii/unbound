@@ -2,13 +2,16 @@
 
 // flagScoringOn and seededFlags, from flag_presence.hpp's Doxygen: the predicate over every scoring
 // kind and the flag numbers' boundaries, the presets read through k_mode_presets, and the team-0
-// filter over a map's stands.
+// filter over a map's stands, and the ftdm preset on the baked ubd_cave (one home flag at its
+// stand).
 #include "src/unbound/server/flag_presence.hpp"
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 #include "src/unbound/physics/flag.hpp"
@@ -296,6 +299,24 @@ TEST(SeededFlagsTest, TheMapsFlagModesAreNotConsulted) {
     EXPECT_EQ(teamsOf(seededFlags(map, rulesFor(ModeKind::k_ctf))),
               (std::vector<std::uint8_t>{2, 1}));
     EXPECT_EQ(teamsOf(seededFlags(map, rabbitRules())), (std::vector<std::uint8_t>{0}));
+}
+
+// --- smoke: the ftdm preset on ubd_cave ---------------------------------------------------
+
+TEST(FlagPresenceSmoke, FtdmPlaysOnUbdCaveWithOneHomeFlagAtTheTeamZeroStand) {
+    ModePreset const* preset = findModePreset("ftdm");
+    ASSERT_NE(preset, nullptr);
+    ModeRules const rules = withModePreset(rulesFor(preset->kind), *preset);
+    GameMap const map = loadMap("maps/ubd_cave.map.ubd");
+    EXPECT_EQ(flagModeRefusal(rules, "tdm", map.flag_modes, "ubd_cave"), std::nullopt);
+    std::vector<FlagState> const all = initialFlags(map);
+    auto const stand =
+        std::ranges::find_if(all, [](FlagState const& f) { return f.spawn.team_id == 0; });
+    ASSERT_NE(stand, all.end());
+    std::vector<FlagState> const seeded = seededFlags(map, rules);
+    ASSERT_EQ(seeded.size(), 1u);
+    EXPECT_EQ(seeded[0].spawn.team_id, 0);
+    expectSameHomeFlag(seeded[0], *stand);
 }
 
 }  // namespace
