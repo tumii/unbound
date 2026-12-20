@@ -227,7 +227,10 @@ void setSpotAndDeath(FunnelState& funnel, DeathState& death, std::int64_t now_ns
     funnel.reopen_with_spot = true;
     death.had_real_spawn = true;
     death.awaiting_respawn = true;
-    death.death_respawn_published = true;
+    death.after_death = true;
+    death.death_answer_pending = true;
+    death.respawn_refused = true;
+    death.vanish_wait_until_ns = now_ns;
     death.killcam_grace_until_ns = now_ns;
     death.death_zoom = DeathZoom{};
 }
@@ -238,7 +241,10 @@ void expectSpotAndDeathCleared(FunnelState const& funnel, DeathState const& deat
     EXPECT_FALSE(funnel.reopen_with_spot);
     EXPECT_FALSE(death.had_real_spawn);
     EXPECT_FALSE(death.awaiting_respawn);
-    EXPECT_FALSE(death.death_respawn_published);
+    EXPECT_FALSE(death.after_death);
+    EXPECT_FALSE(death.death_answer_pending);
+    EXPECT_FALSE(death.respawn_refused);
+    EXPECT_FALSE(death.vanish_wait_until_ns.has_value());
     EXPECT_FALSE(death.killcam_grace_until_ns.has_value());
     EXPECT_FALSE(death.death_zoom.has_value());
 }
@@ -1034,10 +1040,10 @@ TEST_F(FunnelTest, RespawnKeyInPlayWithAHeldBodyDoesNothing) {
     EXPECT_FALSE(m_death.spawn_release_latched);
 }
 
-TEST_F(FunnelTest, RespawnKeyInPlayWithAnAutomaticRespawnInFlightLatches) {
+TEST_F(FunnelTest, RespawnKeyInPlayWithADeathAnswerPendingLatches) {
     walkToSpawnStep();
     m_screen.app_mode = AppMode::k_playing;
-    m_death.automatic_respawn_in_flight = true;
+    m_death.death_answer_pending = true;
     command(RespawnKey{});
     EXPECT_FALSE(m_requests.suicide.has_value());
     EXPECT_TRUE(m_death.spawn_release_latched);
@@ -2099,12 +2105,10 @@ TEST_F(FunnelTest, ARealPublishIsTheSameForBothAfterPicks) {
 
 TEST_F(FunnelTest, ConfirmRespawnKeepOpenNotesThePublishAndStaysOnTheScreen) {
     walkToSpawnStep();
-    m_death.automatic_respawn_in_flight = true;
     confirmRespawn(m_funnel, m_screen, m_death, m_in, m_context, k_in_one, Vec3d{1.0, 0.0, 0.0},
                    m_ids, m_requests, AfterPick::k_keep_open);
     ASSERT_TRUE(m_requests.respawn.has_value());
     EXPECT_TRUE(m_death.awaiting_respawn);
-    EXPECT_FALSE(m_death.automatic_respawn_in_flight);
     EXPECT_EQ(m_screen.app_mode, AppMode::k_birds_eye_select_spawn);
 }
 

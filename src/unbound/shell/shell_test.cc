@@ -606,9 +606,9 @@ TEST_F(StepShellTest, MapKeyFromPlayOpensTheSpawnScreenAndResetsTheMapView) {
     EXPECT_FALSE(out.requests.respawn.has_value());
 }
 
-// A crater death whose held re-spawn never arrives: the spawn screen opens once the arrival
-// timeout passes, and a spot pick there respawns as usual.
-TEST_F(StepShellTest, SmokeRespawnThatNeverArrivesOpensTheSpawnScreenAndAPickRespawns) {
+// A crater death the server refuses: the death publishes nothing, the refusal opens the spawn
+// screen, and a spot pick there respawns as usual.
+TEST_F(StepShellTest, SmokeRefusedDeathOpensTheSpawnScreenAndAPickRespawns) {
     pickAndSpawn();
     for (int i = 0; i < 3; ++i) frame(view(true));
     ASSERT_EQ(m_state.screen.app_mode, AppMode::k_playing);
@@ -619,23 +619,17 @@ TEST_F(StepShellTest, SmokeRespawnThatNeverArrivesOpensTheSpawnScreenAndAPickRes
     FrameInputs death = inputs(dead);
     death.supports_mouselook = true;
     ShellOutputs const death_out = step(death);
-    EXPECT_TRUE(death_out.requests.respawn.has_value()) << "the held re-spawn is published";
-    std::int64_t const died_ns = m_now_ns;
+    EXPECT_FALSE(death_out.requests.respawn.has_value()) << "a death publishes no respawn";
     EXPECT_EQ(m_state.screen.app_mode, AppMode::k_playing);
 
-    while (m_now_ns + k_frame_ns < died_ns + k_respawn_arrival_timeout_ns) {
-        FrameInputs in = inputs(dead);
-        in.supports_mouselook = true;
-        (void)step(in);
-        ASSERT_EQ(m_state.screen.app_mode, AppMode::k_playing) << "at " << m_now_ns - died_ns;
-    }
-    for (int i = 0; i < 3 && m_state.screen.app_mode == AppMode::k_playing; ++i) {
-        FrameInputs in = inputs(dead);
-        in.supports_mouselook = true;
-        (void)step(in);
-    }
+    auto refused = view(false);
+    refused->local_death.count = 1;
+    refused->local_death.cause = app::DeathCause::k_crater;
+    refused->local.respawn_refusals = 1;
+    FrameInputs refusal = inputs(refused);
+    refusal.supports_mouselook = true;
+    (void)step(refusal);
     ASSERT_EQ(m_state.screen.app_mode, AppMode::k_birds_eye_select_spawn);
-    EXPECT_LE(m_now_ns - died_ns, k_respawn_arrival_timeout_ns + 2 * k_frame_ns);
 
     auto held = view(true);
     held->local.state.live.vitals.spawn_hold_remaining_ns = 1'000'000'000 * ns;

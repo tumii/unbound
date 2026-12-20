@@ -158,9 +158,7 @@ TEST_F(ShellSmokeTest, JoinSpawnDieAndRelease) {
     EXPECT_TRUE(alive.controls.input_live);
 
     ShellOutputs const dead = frame(view(false));
-    ASSERT_TRUE(dead.requests.respawn.has_value());
-    EXPECT_TRUE(dead.requests.respawn->hold_until_release);
-    EXPECT_NEAR(dead.requests.respawn->slice.origin.x, k_pick.x, 1e-6);
+    EXPECT_FALSE(dead.requests.respawn.has_value()) << "the server answers a death; none is asked";
 
     auto held = view(true);
     held->local.state.spawn.hold_until_release = true;
@@ -451,7 +449,7 @@ TEST_F(ShellSmokeTest, LoadoutPickInPlayDuringATimedHoldRespawnsWithTheNewLoadou
     EXPECT_FALSE(m_state.death.loadout_repick_pending);
 }
 
-// A death, the held re-spawn arrives waiting for SPAWN NOW, M and a saved row on the funnel panel:
+// A death the server answers with a body held for SPAWN NOW, M and a saved row on the funnel panel:
 // one held re-spawn with the new loadout, whether or not the screen closes on the pick.
 TEST_F(ShellSmokeTest, SavedRowPickOnTheSpawnScreenRespawnsTheHeldBodyWithTheNewLoadout) {
     m_bindings.map.keys[0] = k_key_q;
@@ -466,7 +464,7 @@ TEST_F(ShellSmokeTest, SavedRowPickOnTheSpawnScreenRespawnsTheHeldBodyWithTheNew
         ASSERT_TRUE(frame(view(false), {press, release}).requests.respawn.has_value());
         (void)frame(view(true));
         ShellOutputs const dead = frame(view(false));
-        ASSERT_TRUE(dead.requests.respawn.has_value());
+        ASSERT_FALSE(dead.requests.respawn.has_value());
 
         auto const held = [this] {
             auto v = view(true);

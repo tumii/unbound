@@ -283,7 +283,7 @@ struct RouteContext {
     bool killcam_on = false;            ///< a kill-cam is on screen (not dismissed this frame)
     bool death_zoom_active = false;     ///< the death zoom-out runs
     bool spawn_button_shown = false;    ///< the local body is held for SPAWN NOW (button shown)
-    bool body_waiting = false;          ///< a re-spawn waits: held, or the automatic one on its way
+    bool body_waiting = false;          ///< a body waits: held, or the death's answer is pending
     bool killcam_skip_allowed = false;  ///< the after-death view has shown for its skip delay
     bool spawn_release_ready = false;   ///< the held body can be released now
     bool over_hud_action = false;

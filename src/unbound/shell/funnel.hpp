@@ -48,12 +48,12 @@ namespace unbound::shell {
 ///   step).
 ///   The funnel and the death module write each other's state, the accepted design (unlike a
 ///   single writer per datum): the funnel writes DeathState's had_real_spawn, awaiting_respawn,
-///   automatic_respawn_in_flight, loadout_repick_pending and spawn_release_latched, and, through
-///   forgetSpawnPicks, releaseSpawn and openSpawnScreen, death_respawn_published, its kill-cam
-///   grace and death zoom; the death module writes
-///   FunnelState's map_edit_mode, the gesture flags, the exit nag, the map-view reset and, for the
-///   held re-spawn, remembered_spawn, spawn_pick_refused and published_spawn (DeathState lists
-///   them field by field).
+///   loadout_repick_pending and spawn_release_latched, and, through forgetSpawnPicks,
+///   releaseSpawn and openSpawnScreen, after_death, death_answer_pending, respawn_refused, the
+///   vanish wait, its kill-cam grace and death zoom; the death module writes FunnelState's
+///   map_edit_mode, the gesture flags, the exit nag, the map-view reset and, for the loadout
+///   re-pick, remembered_spawn, spawn_pick_refused and published_spawn (DeathState lists them
+///   field by field).
 ///   Frame order (shell::stepShell): this runs before the frame's map change
 ///   (restartFunnelForMapChange) and followSessionMap, so a map change in the same frame as a
 ///   mode change ends at the team step either way.
@@ -119,7 +119,8 @@ void confirmRespawn(FunnelState& state, ScreenState& screen, DeathState& death,
 /// \detail Sets pending_loadout and pending_loadout_index, adds one to loadout_picks, confirms the
 /// funnel's loadout step
 ///   (ui::confirmLoadout, a no-op before a team pick or while watching), and sets
-///   death.loadout_repick_pending when spawnHeld(view.local) or death.awaiting_respawn;
+///   death.loadout_repick_pending when spawnHeld(view.local), death.awaiting_respawn or
+///   death.death_answer_pending;
 ///   otherwise, when view.local has a body with armor above 0, sets
 ///   death.loadout_reservation_pending. A refused pick sets neither.
 bool chooseLoadout(FunnelState& state, DeathState& death, SessionView const& view,
@@ -144,7 +145,7 @@ void chooseSavedLoadout(FunnelState& state, ScreenState& screen, DeathState& dea
 /// \brief Performs one routed funnel command; every other command is ignored (nothing changes).
 /// \pre `in.view`, `in.config` and `in.session` are non-null.
 /// \detail "Held" is heldForRelease of the view; "waiting" is held or
-///   death.automatic_respawn_in_flight; "alive" is the funnel's has_body and not held.
+///   death.death_answer_pending; "alive" is the funnel's has_body and not held.
 ///   Every confirm below passes AfterPick::k_close, except MapRelease.
 ///   - PickTeam: the funnel's own team, not watching and no auto_pending -> team_panel_open
 ///     clears and, when join_funnel.roles, join_funnel.role is unset (the role step follows); no

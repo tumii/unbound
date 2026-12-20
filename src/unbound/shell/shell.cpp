@@ -232,7 +232,7 @@ class Frame {
                         spawnHoldFromDelay(sessionRespawnDelayS(m_s.funnel, m_session)),
                         m_s.request_ids, m_out.requests);
         m_spawn_button_shown = heldForRelease(m_view.local);
-        m_body_waiting = m_spawn_button_shown || m_s.death.automatic_respawn_in_flight;
+        m_body_waiting = m_spawn_button_shown || m_s.death.death_answer_pending;
         beginFunnelFrame(m_s.funnel, m_s.screen, m_s.death, m_view, m_session);
         if (m_in.backend_swap.has_value()) {
             m_s.cameras.pending_backend_swap = false;
@@ -865,7 +865,7 @@ class Frame {
         if (m_playing && !m_panels.settings_open && !m_panels.loadout_screen_open &&
             !m_s.routing.chat_input_open &&
             (death.killcam_on || death.death_zoom.has_value() || heldForRelease(local_view) ||
-             death.automatic_respawn_in_flight)) {
+             death.death_answer_pending)) {
             m_out.frame.death_prompt = DeathPromptView{
                 app::bindingKeyLabel(m_config.bind_respawn),
                 app::bindingKeyLabel(m_config.bind_map),
@@ -915,8 +915,7 @@ class Frame {
         if (local_view.has_body && hold_ns > 0 && !m_spawn_button_shown) {
             labels.spawn_countdown_s = static_cast<double>(hold_ns) / 1e9;
         }
-        labels.spawning_in_flight =
-            death.awaiting_respawn && !death.automatic_respawn_in_flight && !local_view.has_body;
+        labels.spawning_in_flight = death.awaiting_respawn && !local_view.has_body;
         labels.spawn_exit_nagging =
             m_s.funnel.spawn_exit_refused_at_ns.has_value() &&
             m_in.now_ns - *m_s.funnel.spawn_exit_refused_at_ns < ui::k_spawn_exit_nag_ns;
