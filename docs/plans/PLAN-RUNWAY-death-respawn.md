@@ -103,7 +103,7 @@ Between DR-1 and DR-3 the branch is in a mixed state on purpose (the old shell s
 
 - Forked from `main` at `50a713fc4`; `main` last merged in: never.
 - Branch head after the last merge: DR-4's merge, unit gate green at 1098 tests.
-- Open issue files the branch filed: 26-12-20-10 (cleared-start cost unmeasured; measure before the branch end), 26-12-20-11 (cleared start facing a wall), 26-12-20-12 and 26-12-20-13 (Decide: rise framing, short-descent view).
+- Open issue files the branch filed: 26-12-20-10 (cleared-start cost unmeasured; measure before the branch end), 26-12-20-11 (cleared start facing a wall), 26-12-20-12 (Decide: rise framing), 26-12-20-13 (descent orientation, decided: slerp toward the held body's view target; goes into DR-5).
 
 ## In flight (orchestrator)
 

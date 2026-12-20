@@ -128,7 +128,7 @@ namespace detail {
 ///     `ego` from above. At e == d0 the result equals src; it tends to `ego` as remaining_ns falls
 ///     to D. A total that grows (a reset hold) moves d0 past
 ///     e again, back to the rise-or-top branch. Pure.
-/// \todo ISSUE 26-12-20-13 Decide: should the short-hold descent look down at the held body?
+/// \todo ISSUE 26-12-20-13 The death cam's descent turns level too early
 [[nodiscard]] inline std::optional<CameraPose> deathCamPose(
     CameraPose const& start, CameraPose const& top, std::optional<CameraPose> const& ego,
     std::int64_t elapsed_ns, std::optional<std::int64_t> remaining_ns) {
