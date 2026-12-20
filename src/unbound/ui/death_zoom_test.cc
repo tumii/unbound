@@ -443,19 +443,6 @@ TEST(DescendDeathCamPoseTest, ThePitchStaysWithinTheCameraLimit) {
 CameraPose lineTop() { return CameraPose{Vec3d{0.0, 0.0, 1000.0}, 0.0, -1.5}; }
 CameraPose lineEgo() { return CameraPose{Vec3d{0.0, 0.0, 1000.0}, 0.0, 0.0}; }
 
-TEST(DescendDeathCamPoseTest, LookingAwayFromTheTargetItTurnsAtOnceAtTheHalfWeight) {
-    // w = smoothstep(min(2s, 1)) is 0.5 at s = 0.25.
-    CameraPose const src{Vec3d{-20000.0, 0.0, 1000.0}, std::numbers::pi, 0.0};
-    for (double const s : {0.05, 0.2, 0.24}) {
-        CameraPose const p = descendDeathCamPose(src, lineEgo(), lineTop(), s);
-        EXPECT_NEAR(angleBetween(viewAxis(p), viewAxis(src)), 0.0, 1e-6) << s;
-    }
-    for (double const s : {0.26, 0.4, 0.75}) {
-        CameraPose const p = descendDeathCamPose(src, lineEgo(), lineTop(), s);
-        EXPECT_NEAR(angleBetween(viewAxis(p), Vec3d{1.0, 0.0, 0.0}), 0.0, 1e-6) << s;
-    }
-}
-
 TEST(DescendDeathCamPoseTest, AlreadyLookingAtTheTargetItKeepsLooking) {
     CameraPose const src{Vec3d{-20000.0, 0.0, 1000.0}, 0.0, 0.0};
     for (double const s : {0.1, 0.25, 0.5, 0.9}) {
@@ -465,11 +452,12 @@ TEST(DescendDeathCamPoseTest, AlreadyLookingAtTheTargetItKeepsLooking) {
 }
 
 // The documented view target for a camera at `p`: ahead of the ego along its view, farther ahead
-// the higher the camera is above the eye.
+// the higher the camera is above the eye, up to the cap.
 Vec3d viewTarget(CameraPose const& p, CameraPose const& ego) {
     double const ahead =
-        k_death_cam_view_target_mm +
-        (k_death_cam_view_target_per_height * std::max(0.0, p.position_mm.z - ego.position_mm.z));
+        std::min(k_death_cam_view_target_mm + (k_death_cam_view_target_per_height *
+                                               std::max(0.0, p.position_mm.z - ego.position_mm.z)),
+                 k_death_cam_view_target_max_mm);
     return ego.position_mm + (viewAxis(ego) * ahead);
 }
 

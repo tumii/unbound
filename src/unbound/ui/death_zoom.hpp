@@ -74,11 +74,14 @@ namespace detail {
 /// \brief How far ahead of the held body the descent's view target lies, along the player's own
 ///   view direction, when the camera is at the eye's height or below.
 inline constexpr double k_death_cam_view_target_mm = 10'000.0;
-/// \brief How much farther ahead the view target lies per mm the camera is above the eye, so a
-///   high camera looks at most about 34 degrees down onto it.
+/// \brief How much farther ahead the view target lies per mm the camera is above the eye, up to
+///   k_death_cam_view_target_max_mm.
 inline constexpr double k_death_cam_view_target_per_height = 1.5;
-/// \brief The descent fraction `s` at which the look-at direction starts to blend into the own
-///   view's direction.
+/// \brief The farthest the view target lies ahead of the held body, so it stays on the terrain
+///   near the spawn even when the own view faces a nearby map edge.
+inline constexpr double k_death_cam_view_target_max_mm = 250'000.0;
+/// \brief The descent fraction `s` at which the look at the view target starts to blend into the
+///   own view's orientation.
 inline constexpr double k_death_cam_ego_blend_from = 0.6;
 /// \brief The descent fraction `s` from which the orientation is the own view's.
 inline constexpr double k_death_cam_ego_blend_to = 0.95;
@@ -87,19 +90,21 @@ inline constexpr double k_death_cam_ego_blend_to = 0.95;
 /// \detail Position: the quadratic Bezier (1-s)^2 src + 2s(1-s) c + s^2 ego, c above the
 ///   horizontal midpoint of src and ego at height max((src.z + ego.z) / 2, (top.z + ego.z) / 2)
 ///   (from the top view the straight line; from lower down an arc that comes down onto `ego`).
-///   Orientation, with f(y, p) = (cos p cos y, cos p sin y, sin p) and slerp(a, b, w) the unit
-///   vectors' spherical interpolation (b for an angle below 1e-9; for an angle above pi - 1e-6,
-///   a for w < 0.5, else b): the view target is T = ego.position_mm + f(ego) * D with D =
-///   k_death_cam_view_target_mm + k_death_cam_view_target_per_height * max(0, P.z - ego.z), P
-///   this pose's position, so it slides from far ahead toward the held body as the camera comes
-///   down. l is the unit vector from P to T (f(ego) when nearer than 1 mm). The view direction
-///   is v = slerp(slerp(f(src), l, w1), f(ego), w2) with w1 = smoothstep(min(2s, 1)) and w2 =
+///   Orientation, with f(y, p) = (cos p cos y, cos p sin y, sin p) and arc(a, b, w) = a + d * w,
+///   d the difference b - a wrapped into (-pi, pi] (the short arc): the view target is T =
+///   ego.position_mm + f(ego) * D with D = min(k_death_cam_view_target_mm +
+///   k_death_cam_view_target_per_height * max(0, P.z - ego.z), k_death_cam_view_target_max_mm),
+///   P this pose's position, so it slides toward the held body as the camera comes down. The
+///   look at T has yaw ly = atan2 and pitch lp = asin of the unit vector from P to T (ego's yaw
+///   and pitch when nearer than 1 mm). With w1 = smoothstep(min(2s, 1)) and w2 =
 ///   smoothstep((s - k_death_cam_ego_blend_from) / (k_death_cam_ego_blend_to -
-///   k_death_cam_ego_blend_from)): one rotation toward T by s = 0.5, a look straight at T up to
-///   s = k_death_cam_ego_blend_from, then a blend into the own view's direction, which it is
-///   from s = k_death_cam_ego_blend_to on. Yaw = atan2(v.y, v.x), pitch = asin(v.z) clamped to
-///   +-k_camera_pitch_limit_rad. s <= 0 gives `src` and s >= 1 gives `ego`, exactly (every
-///   field). Pure.
+///   k_death_cam_ego_blend_from)): yaw = arc(arc(src.yaw, ly, w1), ego.yaw, w2) and pitch =
+///   (src.pitch + (lp - src.pitch) * w1) * (1 - w2) + ego.pitch * w2, clamped to
+///   +-k_camera_pitch_limit_rad. Yaw and pitch blend separately, so a steep look down never
+///   swings through the pole: a turn toward T finished by s = 0.5, a look straight at T up to
+///   s = k_death_cam_ego_blend_from, then a blend onto the own view, which it is (yaw up to a
+///   multiple of 2 pi) from s = k_death_cam_ego_blend_to on. s <= 0 gives `src` and s >= 1
+///   gives `ego`, exactly (every field). Pure.
 /// \pre src, ego and top finite; ego.pitch_rad within +-k_camera_pitch_limit_rad.
 [[nodiscard]] inline CameraPose descendDeathCamPose(CameraPose const& src, CameraPose const& ego,
                                                     CameraPose const& top, double s) {
@@ -116,27 +121,27 @@ inline constexpr double k_death_cam_ego_blend_to = 0.95;
     double const u = 1.0 - s;
     Vec3d const position = (a * (u * u)) + (control * (2.0 * s * u)) + (b * (s * s));
     Vec3d const ego_forward = direction(ego.yaw_rad, ego.pitch_rad);
-    double const ahead_mm = k_death_cam_view_target_mm +
-                            (k_death_cam_view_target_per_height * std::max(0.0, position.z - b.z));
+    double const ahead_mm =
+        std::min(k_death_cam_view_target_mm +
+                     (k_death_cam_view_target_per_height * std::max(0.0, position.z - b.z)),
+                 k_death_cam_view_target_max_mm);
     Vec3d const to_target = b + (ego_forward * ahead_mm) - position;
     double const distance = std::sqrt(dot(to_target, to_target));
-    Vec3d const look = distance < 1.0 ? ego_forward : to_target * (1.0 / distance);
-    auto const slerp = [](Vec3d const& from, Vec3d const& to, double w) {
-        double const theta = std::acos(std::clamp(dot(from, to), -1.0, 1.0));
-        if (theta > std::numbers::pi - 1e-6) return w < 0.5 ? from : to;
-        if (theta < 1e-9) return to;
-        double const sin_theta = std::sin(theta);
-        return (from * (std::sin((1.0 - w) * theta) / sin_theta)) +
-               (to * (std::sin(w * theta) / sin_theta));
-    };
+    double look_yaw = ego.yaw_rad;
+    double look_pitch = ego.pitch_rad;
+    if (distance >= 1.0) {
+        look_yaw = std::atan2(to_target.y, to_target.x);
+        look_pitch = std::asin(std::clamp(to_target.z / distance, -1.0, 1.0));
+    }
     double const w1 = detail::deathCamSmoothstep(std::min(2.0 * s, 1.0));
     double const w2 = detail::deathCamSmoothstep(
         (s - k_death_cam_ego_blend_from) / (k_death_cam_ego_blend_to - k_death_cam_ego_blend_from));
-    Vec3d const view =
-        slerp(slerp(direction(src.yaw_rad, src.pitch_rad), look, w1), ego_forward, w2);
-    double const pitch = std::clamp(std::asin(std::clamp(view.z, -1.0, 1.0)),
-                                    -k_camera_pitch_limit_rad, k_camera_pitch_limit_rad);
-    return CameraPose{position, std::atan2(view.y, view.x), pitch};
+    double const yaw =
+        detail::shortArcYaw(detail::shortArcYaw(src.yaw_rad, look_yaw, w1), ego.yaw_rad, w2);
+    double const pitch =
+        ((src.pitch_rad + ((look_pitch - src.pitch_rad) * w1)) * (1.0 - w2)) + (ego.pitch_rad * w2);
+    return CameraPose{position, yaw,
+                      std::clamp(pitch, -k_camera_pitch_limit_rad, k_camera_pitch_limit_rad)};
 }
 
 /// \brief The rise's pose `elapsed_ns` after it started, from `start` toward `top`.

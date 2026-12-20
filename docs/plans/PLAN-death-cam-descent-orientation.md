@@ -22,7 +22,7 @@ On the developer's instruction, this file was written in `main`'s checkout. Ever
 
 ## Goal
 
-During the death cam's descent the camera turns as one rotation from where it looked toward the point the held body's own view looks at. From halfway through the descent it keeps that point dead centre, so the held body's view target stays in frame. It arrives exactly on the own view, with no turn at the arrival. The descent's path, its timing and every other phase are unchanged.
+During the death cam's descent the camera turns toward a view target ahead of the held body, along the own view, with yaw and pitch blended separately so a steep look down never spins the picture. The target stays on the terrain near the spawn. From mid-descent the camera looks straight at it, then blends onto the own view, which it reaches well before the arrival. The descent's path, its timing and every other phase are unchanged.
 
 ## Scope
 
@@ -53,51 +53,24 @@ During the death cam's descent the camera turns as one rotation from where it lo
 
 `descendDeathCamPose(src, ego, top, s)`. The position is unchanged; the orientation is new:
 - `s <= 0` returns `src` exactly, and `s >= 1` returns `ego` exactly (every field).
-- Otherwise:
-  - The view target is `T = ego.position_mm + f(ego.yaw_rad, ego.pitch_rad) × k_death_cam_view_target_mm`.
-  - `P` is this pose's position, and `l = (T − P)/|T − P|`. When `|T − P| < 1 mm`, `l = f(ego)`.
-  - With `a = f(src)` and `w = smoothstep(min(2s, 1))`, the view direction is `v = slerp(a, l, w)`: the unit vectors' spherical interpolation, along the great circle, angle `θ = acos(clamp(a·l, −1, 1))`, `v = (sin((1−w)θ)/sin θ) a + (sin(wθ)/sin θ) l`.
-    - With `θ < 1e-9`: `v = l`.
-    - With `θ > π − 1e-6` (opposite directions): `v = a` for `w < 0.5`, else `l`.
-  - yaw = `atan2(v.y, v.x)`; pitch = `asin(clamp(v.z, −1, 1))`, clamped to ±`k_camera_pitch_limit_rad`.
+- Otherwise, with `P` this pose's position and `f(y, p) = (cos p cos y, cos p sin y, sin p)`:
+  - The view target is `T = ego.position_mm + f(ego) × D`, `D = min(k_death_cam_view_target_mm + k_death_cam_view_target_per_height × max(0, P.z − ego.z), k_death_cam_view_target_max_mm)` (10 m + 1.5 × height, at most 250 m): far ahead while the camera is high, sliding toward the body as it comes down, and never far enough to leave the map near the spawn.
+  - The look at `T` has yaw `ly = atan2` and pitch `lp = asin` of the unit vector from `P` to `T`; when `|T − P| < 1 mm`, ego's yaw and pitch.
+  - `w1 = smoothstep(min(2s, 1))`, `w2 = smoothstep((s − k_death_cam_ego_blend_from) / (k_death_cam_ego_blend_to − k_death_cam_ego_blend_from))` (0.6 and 0.95).
+  - yaw = `arc(arc(src.yaw, ly, w1), ego.yaw, w2)`, `arc` the short-arc blend (`detail::shortArcYaw`); pitch = `(src.pitch + (lp − src.pitch) w1)(1 − w2) + ego.pitch w2`, clamped to ±`k_camera_pitch_limit_rad`.
 
 What follows:
-- The turn toward the target is one rotation, finished by mid-descent (`s = 0.5`).
-- From there the camera keeps `T` dead centre, and `T` sits on the own view's line.
-- As `P` reaches `ego.position_mm`, `l` tends to `f(ego)`, so the arrival needs no turn.
-- At `s = 1` the result is `ego` exactly.
+- Yaw and pitch blend separately, so the turn never swings through straight down (a spherical interpolation did, and spun the picture by up to 16° per frame).
+- The turn toward the target is finished by mid-descent (`s = 0.5`); the camera looks straight at `T` for `s` in [0.5, 0.6].
+- From `s = 0.95` (x about 0.86) the orientation is the own view's (yaw up to a multiple of 2π), so the arrival needs no turn.
+- A model of the critic's cases (3 s hold from a rise pose, 8 s hold from the top view, death behind and to the side of the spawn) gives at most 4.4° of view-axis change and 3.8° of image rotation per 60 Hz frame anywhere in the descent.
 
-New constant in `death_zoom.hpp`:
-```cpp
-/// \brief How far ahead of the held body the descent's view target lies, along the player's own
-///   view direction.
-inline constexpr double k_death_cam_view_target_mm = 10'000.0;
-```
+New constants in `death_zoom.hpp`: `k_death_cam_view_target_mm` (10 m), `k_death_cam_view_target_per_height` (1.5), `k_death_cam_view_target_max_mm` (250 m), `k_death_cam_ego_blend_from` (0.6), `k_death_cam_ego_blend_to` (0.95).
 
-### Public API sketch (`src/unbound/ui/death_zoom.hpp`)
+### Public API (`src/unbound/ui/death_zoom.hpp`)
 
-`descendDeathCamPose` moves out of `namespace detail` into `unbound::ui`. `shortArcYaw`, `blendDeathCamPose` and `deathCamSmoothstep` stay in `detail`.
+`descendDeathCamPose` moves out of `namespace detail` into `unbound::ui`; its Doxygen states the rule above. `shortArcYaw`, `blendDeathCamPose` and `deathCamSmoothstep` stay in `detail`. `deathCamPose`'s descent sentence reads "descendDeathCamPose(src, ego, top, s)". `\todo ISSUE 26-12-20-13` is removed.
 
-```cpp
-/// \brief The descent's pose `s` of the way from `src` to `ego` under the top view `top`.
-/// \detail Position: the quadratic Bezier (1-s)^2 src + 2s(1-s) c + s^2 ego, c above the
-///   horizontal midpoint of src and ego at height max((src.z + ego.z) / 2, (top.z + ego.z) / 2)
-///   (from the top view the straight line; from lower down an arc that comes down onto `ego`).
-///   Orientation: one rotation toward the held body's view target T = ego.position_mm +
-///   f(ego) * k_death_cam_view_target_mm, f(y, p) = (cos p cos y, cos p sin y, sin p): the view
-///   direction is the spherical interpolation of f(src) toward l = the unit vector from this
-///   pose's position to T (f(ego) when nearer than 1 mm) by w = smoothstep(min(2s, 1)); for
-///   opposite directions (angle above pi - 1e-6) it is f(src) for w < 0.5, else l. Yaw =
-///   atan2(v.y, v.x), pitch = asin(v.z) clamped to +-k_camera_pitch_limit_rad. So for s >= 0.5
-///   the camera looks straight at T. s <= 0 gives `src` and s >= 1 gives `ego`, exactly. Pure.
-/// \pre src, ego and top finite; ego.pitch_rad within +-k_camera_pitch_limit_rad.
-[[nodiscard]] CameraPose descendDeathCamPose(CameraPose const& src, CameraPose const& ego,
-                                             CameraPose const& top, double s);
-```
-
-`deathCamPose`'s `\detail`: the descent branch's sentence "pitch src.pitch + … yaw … wrapped into (-pi, pi], and position the quadratic Bezier …" becomes "descendDeathCamPose(src, ego, top, s)". The rest is unchanged. Remove `\todo ISSUE 26-12-20-13`.
-
-The function may stay `inline` in the header or move to a `.cpp` (the target already has `srcs`). The coder keeps whichever the target uses today.
 
 ### Blast radius
 
@@ -113,31 +86,33 @@ None: no kernel, wire or snapshot change, and the camera is client-only.
 
 - `ui::descendDeathCamPose` is public, and no test names `ui::detail::descendDeathCamPose`.
 - Tests in `death_zoom_test.cc`, per the test contract:
-  - for `s` in [0.5, 1), the view direction points at `T` within 1e-9 rad;
+  - for `s` in [0.5, 0.6], the view direction points at the documented `T`;
+  - for `s` in [0.95, 1], the orientation is the own view's;
   - `s = 0` gives `src`, and `s = 1` gives `ego`, exactly;
   - the position equals the Bezier for every `s`.
 - `deathCamPose` at `remaining_ns = k_death_cam_ego_ns + 1 ns` is within 1e-3 rad of `ego`'s yaw and pitch: no turn at the arrival.
 - Art critic, from the shot list below:
   - the held body's view target (the terrain ahead of the held body) is in frame in every shot from the mid-descent one on;
   - no shot is more than half sky;
-  - the last shot before the own view shows the same orientation as the own view.
+  - no image rotation faster than a few degrees per 60 Hz frame;
+  - the last shots before the own view show the own view's orientation.
 
 ## Test contract (`descendDeathCamPose`, `deathCamPose`)
 
 - Input classes for `descendDeathCamPose`:
   - `src` above and behind `ego` (a short hold's rise pose);
   - `src` = the top view (pitch near −89°);
-  - `src` looking opposite to `l` (θ near π), where the result is `f(src)` below w = 0.5 and `l` from there;
+  - `src` looking opposite to the target (yaw turns along the short arc, no switch);
   - `ego` looking up 30° and down 30°;
-  - `s` values 0, 0.25, 0.5, 0.75, 1, −0.1, 1.1 (the out-of-range two give `src` / `ego`).
+  - `s` values 0, 0.25, 0.5, 0.6, 0.75, 0.95, 1, −0.1, 1.1 (the out-of-range two give `src` / `ego`).
 - Relations:
-  - view direction at `s ≥ 0.5` is parallel to `T − P`;
-  - yaw and pitch are continuous in `s`, except for the opposite-direction class, which switches at w = 0.5 by design: a step of 1e-4 changes neither by more than 0.01 rad, with yaw compared on the short arc. For the top-view `src` (pitch near −89°), compare the view direction vectors instead of the yaw;
+  - view direction at `s` in [0.5, 0.6] is parallel to `T − P`;
+  - yaw and pitch are continuous in `s`: a step of 1e-4 changes neither by more than 0.01 rad, with yaw compared on the short arc;
   - the pitch stays within ±`k_camera_pitch_limit_rad`.
-- `deathCamPose`: the descent branch equals `descendDeathCamPose(src, ego, top, s)` with the documented `s`. The rise, top-hold and nullopt branches are unchanged; the existing cases pass as they are.
+- `deathCamPose`: the descent branch equals `descendDeathCamPose(src, ego, top, s)` with the documented `s`. The rise, top-hold and nullopt branches are unchanged.
 - Precondition: non-finite inputs are undefined, not tested.
 - Smoke: none beyond the existing shell tests.
-- Do not test `k_death_cam_view_target_mm`'s value or the pixels.
+- Do not test the constants' values or the pixels.
 
 ## Art-critic shot list (the issue's shots)
 
