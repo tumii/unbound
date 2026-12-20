@@ -232,28 +232,27 @@ python3 tools/capture/advent/lesson.py 19 --kokoro <dir holding venv/ and models
 
 ## Segments
 
-| # | file | in–out ms | point | callouts (video ms, step file) |
+| # | file | in-out ms | point | overlays (video ms, step file) |
 |---|---|---|---|---|
-| 1 | `b_ftdm.mp4` | 0–3000 | modes | none; spotlight on the score and board from 800 |
-| 2 | `b_rabbit.mp4` | 0–2400 | modes | none; box on the board |
-| 3 | table, 5000 ms | | ctf | none |
-| 4 | `c_walk.mp4` | 0–1500 | capper | +300 at 780, `c_walk.step` |
-| 5 | `c_fly150.mp4` | 0–1600 | capper | +600 at 990, `c_fly150.step` |
-| 6 | `c_fly250.mp4` | 0–1650 | capper | +900 at 1030, `c_fly250.step` |
-| 7 | `c_vr4_call.mp4` | 0–3000 | capper | none; blackout to 2400, silent card |
-| 8 | `c_vr4_x3.mp4` | 0–1650 | capper | +2700 at 1030, `c_vr4_x3.step` |
-| 9 | `c_vr4_x2.mp4` | 0–1650 | capper | +1800 at 1030, `c_vr4_x2.step` |
-| 10 | `c_vr4_x15.mp4` | 0–1650 | capper | +1350 at 1030, `c_vr4_x15.step` |
-| 11 | `r_offense.mp4` | 300–1800 | offense | +80 at 1060, `r_offense.kill.step` |
-| 12 | `r_defense.mp4` | 0–3150 | defense | +10 at 190 `r_defense.step`, +32 at 990 `r_defense.clear.step`, +50 at 1620 `r_defense.grab.step`, +272 at 2060 `r_defense.capper.step` |
-| 13 | `r_onflag.mp4` | 0–2900 | on flag | +220 at 760 `r_onflag.capper.step`, Warden +100 at 2120 `r_onflag.return.step` |
-| coda | `b_ftdm.mp4` and `r_defense.mp4` | 0–3000 | design note | none |
+| 1 | `b_ftdm.mp4` | 0-1500 | non-ctf modes | spotlight on the score and board from 800 |
+| 2 | `b_ftdm.mp4` | 1500-3000 | non-ctf modes | spotlight on the score and board |
+| 3 | `b_rabbit.mp4` | 0-2400 | non-ctf modes | box on the board |
+| 4-6 | table, 1500 + 1000 + 1000 ms | | ctf (shared) | none |
+| 7 | `c_walk.mp4` | 0-1500 | ctf (capper) | +300 at 780, `c_walk.step` |
+| 8 | `c_fly150.mp4` | 0-1600 | ctf (capper) | +600 at 990, `c_fly150.step` |
+| 9 | `c_fly250.mp4` | 0-1650 | ctf (capper) | +900 at 1030, `c_fly250.step` |
+| 10 | `c_vr8_call.mp4` | 0-6000 | ctf (capper) | box on the timer row from 3000 |
+| card | "a few moments later..." | 1500 | | silent |
+| 11 | `c_vr8_x3.mp4` | 0-1650 | ctf (capper) | box to 1030, +2700 at 1030, `c_vr8_x3.step` |
+| 12 | `c_vr8_x2.mp4` | 0-1650 | ctf (capper) | box to 1030, +1800 at 1030, `c_vr8_x2.step` |
+| 13 | `c_vr8_x15.mp4` | 0-1650 | ctf (capper) | box to 1030, +1350 at 1030, `c_vr8_x15.step` |
+| 14 | `r_offense.mp4` | 0-1800 | ctf (offense) | box to 720, +81 at 850 |
+| 15 | `r_defense.mp4` | 0-3150 | ctf (defense) | +10 spot at 190, +32 kill at 690, +322 (50 + 272) at 1820 |
+| 16 | `r_onflag.mp4` | 1900-2900 | ctf (defense) | Warden +100 return at 2120 |
+| 17 | `r_onflag.mp4` | 0-1900 | ctf (on stand) | +220 at 760 |
+| coda | `b_ftdm.mp4` and `r_defense.mp4` | 0-3000 | design note | none |
 
 ## Lengths
 
-All texts pass the dry run's checks unchanged.
-`lesson.py 19 --dry-run` exits 0; without narration its edit list sums to 44.15 s, with the cached narration's stretched holds to 85.06 s.
-`generated/advent/final/19.mp4`: 1920x1080 with audio, ffprobe length 85.07 s.
-
-Segment starts in the final file (stretched edit list, ms): ftdm 3631, rabbit 9620, table 13606, walk 19224, fly150 21872, fly250 25335, VR4 call 29625, x3 32625, x2 37195, x1.5 39418, offense 41791, defense 48603, on flag 52761, summary 58680, coda 64380, ad 81064.
-Stills from the final file at those starts plus an offset are in `generated/advent/19/lesson_stills/` (`<segment>_<ms>.png`).
+`lesson.py 19 --dry-run` exits 0 with the texts unchanged; its clip list sums to 46.85 s before the narration holds and the cross-fades.
+The length with the narration holds and the final ffprobe length of `generated/advent/final/19.mp4` are recorded after the render.
