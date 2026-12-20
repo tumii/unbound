@@ -7,13 +7,16 @@
 
 #include <gtest/gtest.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
 #include <vector>
 
 #include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/world/layer_pair.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/plan_shape.hpp"
 #include "src/unbound/world/region.hpp"
 #include "src/unbound/world/top_surface.hpp"
 #include "src/unbound/world/volume_sample.hpp"
@@ -68,6 +71,33 @@ GameMap slabMap() {
     GameMap map = flatSlabWithShaft();
     map.regions.push_back(solidSpan(5000.0, -5000.0, 1500.0, -500.0, 1500.0));
     map.regions.push_back(solidSpan(-5000.0, 5000.0, 1500.0, 5000.0, 6000.0));
+    buildRegionIndex(&map);
+    return map;
+}
+
+// Whether (x, y) lies outside every footprint of the bounded pair whose ceiling is layer c.
+bool outsideEveryFootprintOf(GameMap const& map, std::size_t c, double x_mm, double y_mm) {
+    for (Region const& region : map.regions) {
+        if (isBoundedPairFootprint(map, region) && region.base_layer == c &&
+            pointInRegionFootprint(map, region, x_mm, y_mm)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Floor 0, ceiling 3000, top 4000, layer 1 the ceiling of a bounded pair with one footprint circle
+// (r = 3000) at the origin.
+GameMap boundedPairMap() {
+    GameMap map = layeredMap({0.0, 3000.0, 4000.0});
+    map.layers[1].pair_bounded = true;
+    Region footprint;
+    footprint.shape = RegionShape::k_circle;
+    footprint.sign = RegionSign::k_solid;
+    footprint.extent = RegionExtent::k_layer_gap;
+    footprint.base_layer = 1;
+    footprint.radius_mm = 3000.0;
+    map.regions.push_back(footprint);
     buildRegionIndex(&map);
     return map;
 }
@@ -223,6 +253,115 @@ TEST(OverviewSurfaceHeight, MiddleGroundLayerOfFiveIsCutAtTheLayerAboveIt) {
     }
 }
 
+// --- isClosedGroundLayer / foldedGroundLayer / the folding default ---
+
+TEST(IsClosedGroundLayer, ACeilingEqualToItsGroundEverywhereClosesIt) {
+    GameMap const map = layeredMap({0.0, 0.0, 1000.0});
+    EXPECT_TRUE(isClosedGroundLayer(map, 0));
+}
+
+TEST(IsClosedGroundLayer, ACeilingAboveItsGroundLeavesItOpen) {
+    GameMap const map = layeredMap({0.0, 1000.0, 2000.0});
+    EXPECT_FALSE(isClosedGroundLayer(map, 0));
+}
+
+TEST(IsClosedGroundLayer, OneDifferingSampleLeavesItOpen) {
+    GameMap map = layeredMap({0.0, 0.0, 1000.0});
+    map.layers[1].heights_m.back() += 0.5f;
+    EXPECT_FALSE(isClosedGroundLayer(map, 0));
+}
+
+// A two-layer map whose ceiling equals its ground is left out: the header's two sentences
+// disagree there (reported as a contract gap).
+TEST(IsClosedGroundLayer, TheUpmostGroundLayerIsNeverClosed) {
+    for (std::vector<double> const& heights :
+         {std::vector<double>{0.0}, std::vector<double>{0.0, 0.0, 0.0}}) {
+        GameMap const map = layeredMap(heights);
+        EXPECT_FALSE(isClosedGroundLayer(map, upmostGroundLayer(map))) << heights.size();
+    }
+}
+
+TEST(FoldedGroundLayer, AnOpenLayerIsItself) {
+    GameMap const map = layeredMap({0.0, 1000.0, 2000.0, 3000.0, 4000.0});
+    for (std::uint32_t g : {0u, 2u, 4u}) EXPECT_EQ(foldedGroundLayer(map, g), g);
+}
+
+TEST(FoldedGroundLayer, ClosedLayersFoldIntoTheNextOpenLayerAbove) {
+    // Layers 0 and 2 closed, 4 upmost.
+    GameMap const map = layeredMap({0.0, 0.0, 2000.0, 2000.0, 4000.0});
+    EXPECT_EQ(foldedGroundLayer(map, 0), 4u);
+    EXPECT_EQ(foldedGroundLayer(map, 2), 4u);
+    EXPECT_EQ(foldedGroundLayer(map, 4), 4u);
+    // A closed layer under an open middle layer stops there.
+    GameMap const mid = layeredMap({0.0, 0.0, 2000.0, 3000.0, 4000.0});
+    EXPECT_EQ(foldedGroundLayer(mid, 0), 2u);
+}
+
+TEST(DefaultOverviewLayer, FoldsAClosedLayerUpwardWhicheverKeyNamesIt) {
+    GameMap map = layeredMap({0.0, 0.0, 1000.0, 2000.0, 3000.0});
+    EXPECT_EQ(defaultOverviewLayer(map), 2u) << "neither";
+    map.spawn_layer = 0u;
+    EXPECT_EQ(defaultOverviewLayer(map), 2u) << "spawn only";
+    map.overview_layer = 0u;
+    EXPECT_EQ(defaultOverviewLayer(map), 2u) << "overview";
+    map.overview_layer = 4u;
+    EXPECT_EQ(defaultOverviewLayer(map), 4u) << "open overview";
+}
+
+TEST(OverviewSurfaceHeightOnLayer, UsesAClosedLayerAsGivenNotFolded) {
+    GameMap map = layeredMap({0.0, 0.0, 1000.0});
+    buildRegionIndex(&map);
+    MilliMeterF64 const o = milliMetersF64(0.0);
+    EXPECT_LT(overviewSurfaceHeightOnLayer(map, 0, o, o),
+              overviewSurfaceHeightOnLayer(map, 2, o, o));
+}
+
+// --- a bounded pair over the layer ---
+
+TEST(OverviewSurfaceHeightOnLayer, OutsideABoundedPairsFootprintIsTheTopSurface) {
+    GameMap const map = boundedPairMap();
+    for (P const p : {k_open, P{-7000.0, 1000.0}, P{4000.0, -6000.0}}) {
+        ASSERT_TRUE(outsideEveryFootprintOf(map, 1, p.x, p.y));
+        EXPECT_QUANTITY_EQ(
+            top(map, p.x, p.y),
+            overviewSurfaceHeightOnLayer(map, 0, milliMetersF64(p.x), milliMetersF64(p.y)))
+            << p.x << "," << p.y;
+    }
+}
+
+TEST(OverviewSurfaceHeightOnLayer, InsideABoundedPairsFootprintTheCeilingCapsTheLayer) {
+    GameMap const map = boundedPairMap();
+    for (P const p : {P{0.0, 0.0}, P{1000.0, -1500.0}}) {
+        ASSERT_FALSE(outsideEveryFootprintOf(map, 1, p.x, p.y));
+        MilliMeterF64 const h =
+            overviewSurfaceHeightOnLayer(map, 0, milliMetersF64(p.x), milliMetersF64(p.y));
+        EXPECT_QUANTITY_EQ(ground(map, p.x, p.y), h) << p.x << "," << p.y;
+        EXPECT_LT(h, top(map, p.x, p.y)) << p.x << "," << p.y;
+    }
+}
+
+TEST(OverviewSurfaceHeightOnLayer, TutorialFloorOutsideItsBoundedPairIsTheTopSurface) {
+    GameMap const map = loadMap("maps/ubd_tutorial.map.ubd");
+    ASSERT_GE(map.layers.size(), 3u);
+    ASSERT_EQ(boundedPairCeiling(map, 1), std::optional<std::size_t>{1u});
+    constexpr int k_cells = 48;
+    double const w_mm = map.width_m * 1000.0;
+    double const d_mm = map.depth_m * 1000.0;
+    int outside = 0;
+    for (int r = 0; r < k_cells; ++r) {
+        for (int c = 0; c < k_cells; ++c) {
+            double const x = -w_mm / 2.0 + (c + 0.5) * (w_mm / k_cells);
+            double const y = -d_mm / 2.0 + (r + 0.5) * (d_mm / k_cells);
+            if (!outsideEveryFootprintOf(map, 1, x, y)) continue;
+            ++outside;
+            EXPECT_QUANTITY_EQ(top(map, x, y), overviewSurfaceHeightOnLayer(
+                                                   map, 0, milliMetersF64(x), milliMetersF64(y)))
+                << x << "," << y;
+        }
+    }
+    EXPECT_GT(outside, 0);
+}
+
 // --- shipped maps, on the 48 x 48 overview grid ---
 
 TEST(OverviewSurfaceHeight, OnShippedMapsMatchesTheTopSurfaceOrTheCutFloorAtEveryOverviewCell) {
@@ -252,6 +391,10 @@ TEST(OverviewSurfaceHeight, OnShippedMapsMatchesTheTopSurfaceOrTheCutFloorAtEver
                     EXPECT_QUANTITY_NEAR(ground(map, x, y), overview(map, x, y),
                                          milliMetersF64(0.001))
                         << name << " at " << x << "," << y;
+                } else if (boundedPairCeiling(map, g + 1) == std::optional<std::size_t>{g + 1} &&
+                           outsideEveryFootprintOf(map, g + 1, x, y)) {
+                    EXPECT_QUANTITY_EQ(top(map, x, y), overview(map, x, y))
+                        << name << " outside the pair at " << x << "," << y;
                 } else {
                     MilliMeterF64 const ceiling =
                         layerSurfaceAt(map, g + 1, milliMetersF64(x), milliMetersF64(y)).height_mm;

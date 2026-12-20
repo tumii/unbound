@@ -479,6 +479,7 @@ cc_test(
     data = ["//maps:all"],
     deps = [
         ":map_data",
+        ":layer_pair",
         ":overview_surface",
         ":top_surface",
         ":volume_sample",
