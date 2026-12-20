@@ -46,7 +46,7 @@ HUD set `video`, 1536x1080, config dir `generated/advent/19/config`.
 - `stills/b_ftdm_1500.png`: `b_ftdm.mp4` at 1.500 s.
 - `stills/b_rabbit_1000.png`: `b_rabbit.mp4` at 1.000 s.
 
-# Video 19: capper scenes (walk, flights, VR4 grab clock)
+# Video 19: capper scenes (walk, flights, VR8 spawn call and grab clock)
 
 `capper.sh` runs seven scene_replay scenes on `katabatic_ta` (ctf, 7v7 with roles) seen from the capper's first-person view, checks them, writes a step file per grab scene (six), captures seven clips and five stills, all to `generated/advent/19/`.
 `CAPPER_CHECKS_ONLY=1 tools/capture/advent/19/capper.sh` runs the scenes and checks and stops before the captures.
@@ -85,12 +85,13 @@ Agent 1 faces yaw −123.53, pitch 0 in every scene.
 | `c_walk` | (−307873, −532718), ground | `--speed 1=30`, `1:move:f:3000@0` | 2000 |
 | `c_fly150` | (−289276, −504654, 38000) | `--speed 1=150`, `1:look:-123.53,-8.19@0` | 2000 |
 | `c_fly250` | (−273932, −481499, 38000) | `--speed 1=250`, `1:look:-123.53,-4.94@0` | 2000 |
-| `c_vr4_call` | (−273932, −481499), ground | `--voice 1=VR4@500`, no other action | 3000 |
-| `c_vr4_x3` | (−273932, −481499), ground | `--voice 1=VR4@0`, `--place 1=-273932,-481499,38000,-123.53,0,250@17970`, look at 17970 | 19700 |
-| `c_vr4_x2` | as `c_vr4_x3` | the same with place and look at 15970 | 17700 |
-| `c_vr4_x15` | as `c_vr4_x3` | the same with place and look at 13970 | 15700 |
+| `c_vr8_call` | (188640, 216545), ground, 8 m behind its own stand, `hold=6000` (inside a 6 s spawn hold, spawn shell drawn) | `--voice 1=VR8@3000`, no other action | 6500 |
+| `c_vr8_x3` | (−273932, −481499), ground | `--voice 1=VR8@0`, `--place 1=-273932,-481499,38000,-123.53,0,250@37970`, look at 37970 | 39700 |
+| `c_vr8_x2` | as `c_vr8_x3` | the same with place and look at 35970 | 37700 |
+| `c_vr8_x15` | as `c_vr8_x3` | the same with place and look at 33970 | 35700 |
 
-The VR4 call is on tick 0, so the zero is tick 2000; the grab lands about 1, 3 and 5 s before it (speed class x3 times timing 300 %, 200 %, 150 %).
+The spawn call is at 3000 ms so that the lesson's narration of the segment, from 400 ms, ends before it.
+The VR8 call is on tick 0 of the grab scenes, so the zero is tick 4000; the grab lands about 1, 3 and 5 s before it (speed class x3 times timing 300 %, 200 %, 150 %).
 
 ## Checks
 
@@ -102,10 +103,10 @@ Before any capture; a failure prints `capper: scene <name>: ...`.
 | `c_walk` | agent 1 score step +300 in 680..880 ms |
 | `c_fly150` | +600 in 890..1090 ms |
 | `c_fly250` | +900 in 930..1130 ms |
-| `c_vr4_call` | trace line `voice 1 VR4` at 200..1000 ms (inside the capture's window) |
-| `c_vr4_x3` | trace line `voice 1 VR4`; +2700 in 18900..19100 ms |
-| `c_vr4_x2` | +1800 in 16900..17100 ms |
-| `c_vr4_x15` | +1350 in 14900..15100 ms |
+| `c_vr8_call` | trace line `voice 1 VR8` at 2800..3200 ms (inside the capture's window) |
+| `c_vr8_x3` | trace line `voice 1 VR8`; +2700 in 38900..39100 ms |
+| `c_vr8_x2` | +1800 in 36900..37100 ms |
+| `c_vr8_x15` | +1350 in 34900..35100 ms |
 
 Run of the checks (no fallback was needed):
 
@@ -113,9 +114,9 @@ Run of the checks (no fallback was needed):
 capper: scene c_walk: agent 1 +300 at 780 ms
 capper: scene c_fly150: agent 1 +600 at 990 ms
 capper: scene c_fly250: agent 1 +900 at 1030 ms
-capper: scene c_vr4_x3: agent 1 +2700 at 19000 ms
-capper: scene c_vr4_x2: agent 1 +1800 at 17000 ms
-capper: scene c_vr4_x15: agent 1 +1350 at 15000 ms
+capper: scene c_vr8_x3: agent 1 +2700 at 39000 ms
+capper: scene c_vr8_x2: agent 1 +1800 at 37000 ms
+capper: scene c_vr8_x15: agent 1 +1350 at 35000 ms
 ```
 
 ## Step files
@@ -131,18 +132,18 @@ HUD set `cap`, 1536x1080, track `c_pov.track.ubd` (first-person view of agent 1)
 | `c_walk.mp4` | `c_walk` | 0–1500 | 1.52 s |
 | `c_fly150.mp4` | `c_fly150` | 0–1600 | 1.62 s |
 | `c_fly250.mp4` | `c_fly250` | 0–1650 | 1.67 s |
-| `c_vr4_call.mp4` | `c_vr4_call` | 0–3000 | 3.02 s |
-| `c_vr4_x3.mp4` | `c_vr4_x3` | 17970–19620 | 1.67 s |
-| `c_vr4_x2.mp4` | `c_vr4_x2` | 15970–17620 | 1.67 s |
-| `c_vr4_x15.mp4` | `c_vr4_x15` | 13970–15620 | 1.67 s |
+| `c_vr8_call.mp4` | `c_vr8_call` | 0–6000 | not yet captured |
+| `c_vr8_x3.mp4` | `c_vr8_x3` | 37970–39620 | not yet captured |
+| `c_vr8_x2.mp4` | `c_vr8_x2` | 35970–37620 | not yet captured |
+| `c_vr8_x15.mp4` | `c_vr8_x15` | 33970–35620 | not yet captured |
 
 ## Stills
 
-`stills/c_walk_700.png`, `stills/c_fly150_900.png`, `stills/c_fly250_900.png`, `stills/c_vr4_x3_700.png` and `stills/c_vr4_call_1000.png`: the capture of that name at that video ms.
+`stills/c_walk_700.png`, `stills/c_fly150_900.png`, `stills/c_fly250_900.png`, `stills/c_vr8_x3_700.png` and `stills/c_vr8_call_4000.png` (during the call, the spawn shell drawn): the capture of that name at that video ms.
 
 # Video 19: role scenes (offense, defense, on flag)
 
-`roles.sh` runs three scene_replay scenes on `katabatic_ta` (ctf, 7v7 with roles), each seen from its scorer's first-person view, checks every scored beat, writes nine step files, captures three clips and five stills, all to `generated/advent/19/`.
+`roles.sh` runs three scene_replay scenes on `katabatic_ta` (ctf, 7v7 with roles), each seen from its scorer's first-person view, checks every scored beat, writes nine step files, captures three clips and seven stills, all to `generated/advent/19/`.
 `ROLES_CHECKS_ONLY=1 tools/capture/advent/19/roles.sh` runs the scenes and checks and stops before the captures.
 The captures need a display. The HUD set is `cap`; times follow the rule of the Capper section.
 
@@ -153,19 +154,19 @@ The cast of the Capper section, with these differences. Positions in mm.
 | agent | difference |
 |---|---|
 | 0 Bastion (ego) | 5 % armor and no shield in `r_offense` (`--armor 5 --shield 0`); spawn (−317294, −536073), in `r_defense` (−307290, −542701), off Warden's laser line; `--slot 2` (chaingun) in `r_onflag` |
-| 1 Vex | light, F1 + 15 m up the plateau edge (−304006, −526883), yaw −123.53, armor 10, shield 0; walks at 30 km/h |
-| 2 Warden | `slot=2` (chaingun) in `r_defense` and `r_onflag`; `r_offense`: (−322222, −529777), off Maul's line of fire at Bastion |
-| 9 Maul | `r_offense`: (−309821, −530227), `slot=2`; `r_defense`: (−313979, −531071), armor 5, shield 0; `r_onflag`: (−302700, −497757) |
+| 1 Vex | light, F1 + 15 m up the plateau edge (−304006, −526883), yaw −123.53, armor 10, shield 0; walks at 30 km/h (in `r_offense` stands until 3400, then is re-placed there at 30 km/h and walks) |
+| 2 Warden | `r_defense`: `weapons=sword;pistol;impaler_m,slot=2` (Impaler M, then the pistol); `slot=2` (chaingun) in `r_onflag`; `r_offense`: (−322222, −529777), off Maul's line of fire at Bastion |
+| 9 Maul | `r_offense`: (−309821, −530227), `weapons=sword;disc_launcher_m,slot=1` (Disc Launcher M); `r_defense`: (−313979, −531071), armor 5, shield 0; `r_onflag`: (−302700, −497757) |
 
 ## Scenes
 
 | scene | actions | `--until` |
 |---|---|---|
-| `r_offense` | `--armor 5 --shield 0 --speed 1=30`, `1:move:f:4000@0`, `--voice 8=VREQ8@0`, `9:aim_at:0@0`, `9:fire_hold:1000@1700` | 3500 |
-| `r_defense` | `--speed 1=30`, `1:move:f:4000@0`, `2:aim_at:1@0`, `2:laser:300@100`, `2:aim_at:9@500`, `2:fire_hold:600@600`, `2:aim_at:1@1300`, `2:fire_hold:600@1750`, `2:move:f:2500@2500` | 5000 |
+| `r_offense` | `--armor 5 --shield 0`, `--voice 1=VR1@0`, `--place 1=-304006,-526883,32000,-123.53,0,30@3400`, `1:look:-123.53,0@3400`, `1:move:f:4000@3400`, `9:aim_at:0@0`, `9:fire_hold:1000@5100` | 7000 |
+| `r_defense` | `--speed 1=30`, `1:move:f:4000@0`, `2:aim_at:1@0`, `2:laser:300@100`, `2:aim_at:9@500`, `2:fire_hold:600@600`, `2:aim_at:1@1300`, `2:switch:1@1300`, `2:fire_hold:600@1750`, `2:move:f:2500@2500` | 5000 |
 | `r_onflag` | `--slot 2 --speed 1=30`, `1:move:f:4000@0`, `0:aim_at:1@1500`, `0:fire_hold:800@1750`, `2:aim_at:1@1500`, `2:move:f:2500@2500` | 5000 |
 
-The `r_defense` capture ends before Warden reaches the dropped flag; the return step check stays in the scene and the return is seen in `r_onflag`. Wisp's `VREQ8` is the capper menu path To East, From West, 8 x 5 s = 40 s; Vex makes no grab call.
+The `r_defense` capture ends before Warden reaches the dropped flag; the return step check stays in the scene and the return is seen in `r_onflag`. Vex's `VR1` puts his grab clock's zero at 5000 ms, where he grabs (+900), so Maul's timer box shows "Vex grab 1s" counting to 0 before the grab.
 
 ## Checks
 
@@ -173,27 +174,27 @@ Before any capture; a failure prints `roles: scene <name>: <tag>: ...`. Each che
 
 | scene | check | step file |
 |---|---|---|
-| `r_offense` | trace line `voice 8 VREQ8` | none |
-| `r_offense` | Vex +300 at the grab, 1520..1720 ms | `r_offense.grab.step` |
-| `r_offense` | Maul +80 at `event death 9 0`, 2260..2460 ms | `r_offense.kill.step` |
+| `r_offense` | trace line `voice 1 VR1` | none |
+| `r_offense` | Vex +900 at the grab, 4920..5120 ms | `r_offense.grab.step` |
+| `r_offense` | Maul +81 at `event death 9 0`, 5050..5250 ms | `r_offense.kill.step` |
 | `r_defense` | Warden first step +10 (the spot), 90..290 ms | `r_defense.step` |
-| `r_defense` | Warden +32 at `event death 2 9`, 890..1090 ms | `r_defense.clear.step` |
+| `r_defense` | Warden +32 at `event death 2 9`, 590..790 ms | `r_defense.clear.step` |
 | `r_defense` | Warden +50 at the grab, 1520..1720 ms | `r_defense.grab.step` |
-| `r_defense` | Warden +272 at `event death 2 1`, 1960..2160 ms | `r_defense.capper.step` |
-| `r_defense` | Warden +100 at the flag return, 3320..3520 ms | `r_defense.return.step` |
+| `r_defense` | Warden +272 at `event death 2 1`, 1720..1920 ms | `r_defense.capper.step` |
+| `r_defense` | Warden +100 at the flag return, 3430..3630 ms | `r_defense.return.step` |
 | `r_onflag` | Bastion +220 at `event death 0 1`, 1960..2160 ms | `r_onflag.capper.step` |
 | `r_onflag` | Warden +100 at the flag return, 3320..3520 ms | `r_onflag.return.step` |
 
 Run of the checks:
 
 ```
-roles: scene r_offense: grab: agent 1 +300 at 1620 ms
-roles: scene r_offense: kill: agent 9 +80 at 2360 ms
+roles: scene r_offense: grab: agent 1 +900 at 5020 ms
+roles: scene r_offense: kill: agent 9 +81 at 5150 ms
 roles: scene r_defense: agent 2 +10 at 190 ms
-roles: scene r_defense: clear: agent 2 +32 at 990 ms
+roles: scene r_defense: clear: agent 2 +32 at 690 ms
 roles: scene r_defense: grab: agent 2 +50 at 1620 ms
-roles: scene r_defense: capper: agent 2 +272 at 2060 ms
-roles: scene r_defense: return: agent 2 +100 at 3420 ms
+roles: scene r_defense: capper: agent 2 +272 at 1820 ms
+roles: scene r_defense: return: agent 2 +100 at 3530 ms
 roles: scene r_onflag: capper: agent 0 +220 at 2060 ms
 roles: scene r_onflag: return: agent 2 +100 at 3420 ms
 ```
@@ -208,13 +209,13 @@ HUD set `cap`, 1536x1080, config dir `generated/advent/19/config`.
 
 | capture | scene | track | recording ms | beats inside (ms) | raw length |
 |---|---|---|---|---|---|
-| `r_offense.mp4` | `r_offense` | `r_pov9` (Maul) | 1300–3100 | grab 1620, kill 2360 | 1.82 s |
-| `r_defense.mp4` | `r_defense` | `r_pov2` (Warden) | 0–3150 | spot 190, kill 990, grab 1620, capper kill 2060 | 3.17 s |
+| `r_offense.mp4` | `r_offense` | `r_pov9` (Maul) | 4300–6100 | grab 5020, kill 5150 | not yet captured |
+| `r_defense.mp4` | `r_defense` | `r_pov2` (Warden) | 0–3150 | spot 190, Impaler kill 690, grab 1620, pistol kill 1820 | not yet captured |
 | `r_onflag.mp4` | `r_onflag` | `r_pov0` (Bastion) | 1300–4200 | grab 1620, kill 2060, return 3420 | 2.92 s |
 
 ## Stills
 
-`stills/r_offense_1000.png` (recording 2300, before the kill, with Wisp's timer row), `stills/r_defense_300.png` (the laser on Vex), `stills/r_defense_2250.png` (recording 2250, after the capper kill), `stills/r_onflag_950.png` (recording 2250, after the kill) and `stills/r_onflag_2200.png` (recording 3500, after the return): the capture of that name at that video ms.
+`stills/r_offense_600.png` (recording 4900, before the grab, with "Vex grab" in Maul's timer box), `stills/r_offense_1000.png` (recording 5300, after the kill), `stills/r_defense_300.png` (the laser on Vex), `stills/r_defense_700.png` (after the Impaler kill), `stills/r_defense_2000.png` (after the pistol kill, the pistol in Warden's hands), `stills/r_onflag_950.png` (recording 2250, after the kill) and `stills/r_onflag_2200.png` (recording 3500, after the return): the capture of that name at that video ms.
 
 # Video 19: lesson
 
