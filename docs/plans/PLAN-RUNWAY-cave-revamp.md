@@ -145,7 +145,7 @@ Derived from the draft's numbers (no probe yet; CR-2 and CR-3 carry their own pr
 ## Branch state (orchestrator)
 
 - Forked from `main` at d60f06d7d; `main` last merged in at 5b314b83a (CR-14's merge).
-- Branch head after the last merge: 592d68df7 (CR-8); unit gate green there: 1103 tests.
+- Branch head after the last merge: 09a157c5a (CR-17); unit gate green there: 1103 tests.
 - Open issue files the branch filed: low-26-12-20-05 (wall shadow staircase on the plaza, shadow map; pre-existing, shown by the drawn plaza); low-26-12-21-01 (structure outlines break along coplanar seams); low-26-12-21-02 (crystals blow out, no facets); nit-26-12-21-03 (middle hole's rim outline changes colour with the viewer's quadrant); low-26-12-21-08 (sawtooth where the wedges meet the ceiling); low-26-12-21-13 (layer clip: a shaft listed after a lower refill would cut that floor).
 
 ## In flight (orchestrator)
@@ -154,7 +154,7 @@ Empty.
 
 ## Resume here (orchestrator)
 
-Every piece (CR-0 to CR-16, cleanup CR-8 included) is merged. Left: the branch-end steps (merge `main`, reconcile held steps, delete `.smoke-deferred`, cloud gate, merge into `main` on the developer's word). The leftovers below from CR-6 on were not in CR-8: the route-B smoke one is done; the rest are nits. CR-6's shot script: `generated/sv/cave-houses/shots.sh` in `main`'s checkout. CR-11's: `generated/sv/cave-wedges/shots.sh`; CR-12's: `generated/sv/cave-orb/shots.sh`. CR-13's shot scripts: `generated/sv/cave-dressing/{shots,extra}.sh` in `main`'s checkout. Cave shot scripts for critics: `generated/sv/cave-feedback-shape/{shots,extra}.sh` in `main`'s checkout; extra.sh's cameras are checked against the 16 m bowl (shots.sh's hole_up, sky_hole and arch_side_a/b sit in or on the terrain). The scene viewer cannot show the top's pock marks (the roof is cut away above the highest terrain) nor the bounds grid (drawn only within 50 m of the followed agent).
+Every piece (CR-0 to CR-17, cleanup CR-8 included) is merged; the developer playtested the branch on 2026-12-21 and confirmed every held step except the houses one, which CR-17 answered. Left: the branch-end steps (merge `main`, reconcile held steps, delete `.smoke-deferred`, cloud gate, merge into `main` on the developer's word). The leftovers below from CR-6 on were not in CR-8: the route-B smoke one is done; the rest are nits. CR-6's shot script: `generated/sv/cave-houses/shots.sh` in `main`'s checkout. CR-11's: `generated/sv/cave-wedges/shots.sh`; CR-12's: `generated/sv/cave-orb/shots.sh`. CR-13's shot scripts: `generated/sv/cave-dressing/{shots,extra}.sh` in `main`'s checkout. Cave shot scripts for critics: `generated/sv/cave-feedback-shape/{shots,extra}.sh` in `main`'s checkout; extra.sh's cameras are checked against the 16 m bowl (shots.sh's hole_up, sky_hole and arch_side_a/b sit in or on the terrain). The scene viewer cannot show the top's pock marks (the roof is cut away above the highest terrain) nor the bounds grid (drawn only within 50 m of the followed agent).
 
 ## Leftovers for the cleanup plan (orchestrator)
 
@@ -197,6 +197,8 @@ Every piece (CR-0 to CR-16, cleanup CR-8 included) is merged. Left: the branch-e
 
 - CR-8 review nits: two new `gen_cave.py` lines exceed 105 characters (the Walls bullet, the `Layout` docstring); `EachHouseIsOutlinedInItsQuadrantsColour` picks the orb by exact `== 0.0` centre equality.
 
+- CR-17 review nits: gen_cave.py line 107 left unreflowed (71 characters among ~100); a `#` comment inside the `Layout` field block (plan-dictated). Critic, taste: the rail has no cap and may read as a wall stub in cinematic mode.
+
 ## Held playtest steps (orchestrator)
 
 - New, area MAP (CR-16): `./play --host`, `/force map ubd_cave`, `bots 0`, 3D, 1280x720. Ski the outer floor past the yellow hole at about 125 m from the centre. Correct: the rock behind the hole rises as one smooth wedge whose top edge continues the hole's round outline on both sides, with no step or notch, before it bends away into the cave's outer rim; its foot runs out softly into the floor; no spawn point lies on the slope. Wrong: a narrow tongue inside the hole's flanks, a notch or step where the wedge meets the hole, a spawn on the slope.
@@ -223,7 +225,7 @@ Every piece (CR-0 to CR-16, cleanup CR-8 included) is merged. Left: the branch-e
   - Walk through each outer tunnel as a heavy. Correct: it passes upright at a walk. Wrong: the heavy sticks, crouches or is pushed back.
 
 - New, area MOD (CR-4; unphotographed: the scene viewer draws no stand on real maps, ISSUE 26-12-15-27): set `server = ftdm` in `configs/active.cfg`, `./play --host`, `/force bot spawn 2 3`, ready up, 1280x720, heavy. Correct: a grey stand and the MERC flag sit on the top of the sphere floating over the crater; jetting up from the plaza on one tank, the heavy lands on the top and takes the flag on touch; carrying it, a kill costs the enemy 2 lives. Wrong: no flag on the map, flag or stand floating apart from the sphere or sunk into it, or the top out of a heavy's reach from the plaza on one tank.
-- New, area MAP (houses): `./play --host`, `/force map ubd_cave`, `bots 0`, 3D, 1280x720, heavy. Walk in through a house's front door under the balcony, climb the straight ramp, walk the corridor out onto the balcony; go back down, take the down ramp into the cellar, follow the hallway under the wall and climb the other house's down ramp. Correct: every leg at a walk with no stop, hop or jet; the ramp heads and door frames never catch the suit; the parapet reads waist-high from first person. Wrong: a catch or stall at a ramp head, landing or door frame; the parapet reading chest-high or knee-high.
+- New, area MAP (houses): `./play --host`, `/force map ubd_cave`, `bots 0`, 3D, 1280x720, heavy. Walk in through a house's front door, climb the straight ramp to the upper floor and turn into the corridor. Correct: the stairwell's two corridor-side edges are 1 m rails (hip-high on the suit) you see and jet across; the wall toward the rooms stays full height. Wrong: a rail you snag on while walking the corridor, or one that reads chest-high.
 
 ## Branch end
 
