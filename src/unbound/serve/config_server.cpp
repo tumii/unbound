@@ -215,9 +215,9 @@ std::string trimmed(std::string const& s) {
 }
 
 // GET /config's "merged current selection" convenience view: whatever
-// the nine active domain files resolve to, as one full-format blob.
+// the nine active domain files resolve to, as one full-format blob. Writes nothing.
 std::string mergedConfigText(std::string const& config_dir) {
-    return serializeGameConfig(loadGameConfigFromDomains(config_dir, nullptr));
+    return serializeGameConfig(readGameConfigFromDomains(config_dir));
 }
 
 // GET /configs: {domain: [discovered names...]}.

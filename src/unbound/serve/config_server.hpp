@@ -200,7 +200,10 @@ struct ModelRenderResult {
 //                                 aria-hidden="true" drawing the word in the logo's glyphs and
 //                                 no text. No `id` value occurs twice in the page.
 //   GET  /config                 merged current-selection text (convenience:
-//                                 the nine active domain files as one blob)
+//                                 the nine active domain files as one blob;
+//                                 writes nothing (readGameConfigFromDomains).
+//                                 `player_uid` is empty when the selected
+//                                 player file is missing or stores none)
 //   GET  /schema                 field key/section/kind/constraints/default
 //                                 as JSON, so the page renders itself
 //   GET  /configs                JSON {domain: [discovered names...]}
@@ -526,11 +529,13 @@ struct ModelRenderResult {
 // request, whatever its method and target, must have exactly one `Host` header
 // naming 127.0.0.1 or localhost (any port) and either no `Origin` header or
 // exactly one equal to "http://" + that Host value, and no header line that
-// starts with a space or tab (isOwnPanelRequest, request_guard.hpp). Any other request is answered
-// 403 text/plain "request from another page refused\n" once it has been read whole, and nothing
-// else happens: no endpoint above sees it, `quit` and /editor/ included. No answer carries an
-// Access-Control-* header. A cross-origin GET may come without an `Origin` and is then answered, so
-// no GET may write a file or start a program.
+// starts with a space or tab (isOwnPanelRequest, request_guard.hpp). Any other
+// request is answered 403 text/plain "request from another page refused\n"
+// once it has been read whole, and no endpoint above sees it, `quit` and
+// /editor/ included; only servePanel's `on_request` has run for it, as for
+// every accepted connection. No answer carries an Access-Control-* header. A
+// cross-origin GET may come without an `Origin` and is then answered, so no
+// GET may write a file or start a program.
 /// \todo ISSUE 26-08-04-06 Server status tab in --configure (stop single children, restart)
 /// \todo ISSUE 26-09-30-40 Replay browser listing, inconsistencies and the unmarked viewer
 class ConfigServer {
