@@ -83,7 +83,7 @@ Three tracks that do not depend on each other (knowledge, delay, HUD). Inside a 
 | L2 | `PLAN-spectating-delay-stream.md`: the host's shared delayed ring and the stream to delayed joiners in place of live snapshots, events and players' chat; the jumps to live and back (D1 to D3). Needs the bandwidth probe | high | L1 | planned |
 | L3 | `PLAN-spectating-delay-client.md`: the client takes the stream into its live buffer and plays it (spool), switches at the jumps | high | L2 | planned |
 | L4 | `PLAN-spectating-delay-overview.md`: `k_overview` answered from the delayed ring | low | L2 | planned |
-| H1 | `PLAN-spectating-hud-grammar.md`: `when=follow`, `mirror=follow`, `team=` on `voice_timers` and `player_list` (D10) in `render/hud_layout` only (parse, serialize, `resolveFollowElement`), API-additive (328 dependents) | normal | none | ready |
+| H1 | `PLAN-spectating-hud-grammar.md`: `when=follow`, `mirror=follow`, `team=` on `voice_timers` and `player_list` (D10) in `render/hud_layout` only (parse, serialize, `resolveFollowElement`), API-additive (328 dependents) | normal | none | merged |
 | H1b | `PLAN-spectating-hud-follow-draw.md`: the shell resolves the active layout for the followed team (`shell::resolveFollowLayout`, cached drawn layout); drawing, hit-tests, chat and voice menu read it; spectator rows and presses also in the follow views | normal | H1 | ready |
 | H1c | `PLAN-spectating-hud-team-timers.md`: voice timers keep the speaker's team (eviction per team); `HudState` per-team rows; `voice_timers team=1..4` draws that team's rows in its colours; the box also draws in the free-flying spectator layout | normal | H1, after H1b (shared `shell.cpp`, `main.cpp`) | ready |
 | H2a | `PLAN-spectating-hud-scale.md`: `font=` scales `bar` and `weapons` rows (text never below 10 px); the scene viewer resolves the follow keys, `--pov-hud`, per-team timers | normal | H1b, H1c | ready |
@@ -95,21 +95,24 @@ Suggested order when one lane runs: K1, L1, H1, then L1b, H1b, H1c, K2a, K2b, K2
 ## Branch state (orchestrator)
 
 - Forked from `main` at 404c2d4b9; `main` last merged in at: 3b3470154.
-- Branch head after the last merge: 1735a13c6 (`main` merged in, after L1); unit gate green there: 1113 tests.
+- Branch head after the last merge: d8480a846 (H1); unit gate green there: 1113 tests.
 - Open issue files the branch filed: none.
 
 ## In flight (orchestrator)
 
-None.
+L1b, coder in its own worktree.
 
 ## Resume here (orchestrator)
 
-K1 and L1 are merged. Ready and committed on the branch, one at a time, waiting for the developer's go: H1, L1b, H1b, H1c, K2a, K2b, K2c (H1b and H1c need H1; K2b needs K2a; K2c needs K2b).
+K1, L1 and H1 are merged. Ready on the branch, in this order (the developer's go for all of them): L1b, H1b, H1c, K2a, K2b, K2c, H2a, H2.
+
+For H1b's brief: crosshair files go through `parseHudElement`, so their lines accept `when=` and `mirror=` without effect; H1b states in `parseCrosshairFile`'s Doxygen that they are ignored there. For H2: `default.hud.cfg` `spectator_element_2` and `_3` carry a `pivot=` that repeats the anchor; dropping it (with the `GameConfig` defaults) also retires `withoutRedundantPivot` in `configs/shipped_hud_test.cc`.
 
 ## Leftovers for the cleanup plan (orchestrator)
 
 - K1 nits: `toMm(Vec3Point)` duplicated file-locally in `visibility/knowledge.cpp` and `round_knowledge.cpp`; redundant parentheses in `EXPECT_EQ((*entryIn(...)), seen)` (3x, `round_knowledge_test.cc`); raw nullable pointers in `round_knowledge.cpp` (allowed by GUIDELINES).
 - L1 nits: the GameHost disconnect path that releases a waiting duel joiner is tested only at GameServer level (`leaveQueue`); the class doc could say chat commands are not rated by the chat cooldown (only the `.cpp` comment says so); the L1 smoke is an inline GameHost test, not a `//:smoke` target.
+- H1 nits (`render/hud_layout.hpp`): `HudAnchor`'s brief and `resolveHudRect` say eight references, the enum has nine; `parseHudElement` does not say that a bad `team=` value is reported before the type's refusal of `team=`; the `k_hud_max_team` comment is badly wrapped. `extend=` has no `hud-key-extend` row in the HUD dictionary, and `k_keys` in `hud_dictionary_test.cc` omits it (older than the branch).
 - K1 edge accepted by the plan: a turret leaving the world in the same tick its new round first appears does not make that round known.
 
 ## Held playtest steps (orchestrator)
