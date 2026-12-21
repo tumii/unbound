@@ -13,8 +13,15 @@
 #include "src/unbound/render/entity_effects.hpp"
 #include "src/unbound/render/entity_vertex.hpp"
 #include "src/unbound/render/faction_style.hpp"
+#include "src/unbound/render/mannequin_mesh.hpp"
 #include "src/unbound/render/mesh_quality.hpp"
+#include "src/unbound/render/seat_carry.hpp"
+#include "src/unbound/render/suit_mesh.hpp"
 #include "src/unbound/render/suit_model.hpp"
+#include "unbound/common/gender.hpp"
+#include "unbound/common/suit/suit_type.hpp"
+#include "unbound/modelling/suit/body.hpp"
+#include "unbound/modelling/suit/suit_geometry.hpp"
 
 namespace unbound::render {
 namespace {
@@ -121,6 +128,105 @@ TEST(SuitMeshBuildThreads, LeavesTwoThreadsFreeAndNeverGoesBelowOne) {
     EXPECT_EQ(suitMeshBuildThreads(3), 1u);
     EXPECT_EQ(suitMeshBuildThreads(4), 2u);
     EXPECT_EQ(suitMeshBuildThreads(16), 14u);
+}
+
+constexpr std::array<suit::SuitType, 3> k_suit_order = {
+    suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
+
+render3d::EntityMeshData baked(render3d::EntityMeshData mesh, suit::SuitType suit, Gender gender) {
+    render3d::bakeSeatCarry(mesh, suit, gender);
+    return mesh;
+}
+
+// The uploaded mesh at `index` equals `built` (pelvis meshes after the bake), both by bytes.
+void expectUploaded(std::size_t index, render3d::EntityMeshData const& built, bool pelvis,
+                    suit::SuitType suit, Gender gender) {
+    ASSERT_LT(index, reference().meshes.size());
+    render3d::EntityMeshData const want = pelvis ? baked(built, suit, gender) : built;
+    EXPECT_TRUE(sameMesh(reference().meshes[index], want)) << "index " << index;
+}
+
+// Every base, armour and shell layer of `table` against `buildSuitMeshes` of its faction's style:
+// the `k_pelvis` layers baked, every other layer as built. For `k_female`
+// the `k_backpack` part is skipped: its indices are the male table's.
+void expectLayersAsBuilt(SuitMeshTable const& table, Gender gender) {
+    for (std::size_t si = 0; si < k_suit_order.size(); ++si) {
+        suit::SuitType const suit = k_suit_order[si];
+        SCOPED_TRACE(suit::name(suit));
+        SuitMeshStyle const& style = factionStyle(table.faction).mesh;
+        std::array<render3d::SuitPartMeshes, k_body_part_max> const parts =
+            gender == Gender::k_female
+                ? render3d::buildSuitMeshes(suit, Gender::k_female, style, MeshQuality::k_high,
+                                            render3d::SuitPackBuild::k_skipped)
+                : render3d::buildSuitMeshes(suit, style, MeshQuality::k_high);
+        for (std::size_t i = 0; i < k_body_part_max; ++i) {
+            BodyPartKind const kind = suitCoreBody(suit)[i].kind;
+            if (gender == Gender::k_female && kind == BodyPartKind::k_backpack) continue;
+            SCOPED_TRACE(i);
+            bool const pelvis = kind == BodyPartKind::k_pelvis;
+            expectUploaded(table.base_mesh[si][i], parts[i].base, pelvis, suit, gender);
+            if (!parts[i].armor.vertices.empty()) {
+                ASSERT_TRUE(table.armor_mesh[si][i].has_value());
+                expectUploaded(*table.armor_mesh[si][i], parts[i].armor, pelvis, suit, gender);
+            }
+            if (!parts[i].shell.vertices.empty()) {
+                ASSERT_TRUE(table.shell_mesh[si][i].has_value());
+                expectUploaded(*table.shell_mesh[si][i], parts[i].shell, pelvis, suit, gender);
+            }
+        }
+    }
+}
+
+TEST(BuildSuitMeshUpload, MaleLayersAreAsBuiltWithThePelvisBaked) {
+    for (std::size_t f = 0; f < k_faction_count; ++f) {
+        SCOPED_TRACE(testing::Message() << "faction " << f);
+        expectLayersAsBuilt(reference().tables[f], Gender::k_male);
+    }
+}
+
+TEST(BuildSuitMeshUpload, FemaleLayersAreAsBuiltWithThePelvisBaked) {
+    for (std::size_t f = 0; f < k_faction_count; ++f) {
+        SCOPED_TRACE(testing::Message() << "faction " << f);
+        expectLayersAsBuilt(reference().female_tables[f], Gender::k_female);
+    }
+}
+
+TEST(BuildSuitMeshUpload, MannequinsAreAsBuiltWithThePelvisBaked) {
+    for (std::size_t si = 0; si < k_suit_order.size(); ++si) {
+        suit::SuitType const suit = k_suit_order[si];
+        SCOPED_TRACE(suit::name(suit));
+        for (Gender const gender : {Gender::k_male, Gender::k_female}) {
+            SCOPED_TRACE(genderName(gender));
+            std::array<render3d::EntityMeshData, k_body_part_max> const built =
+                gender == Gender::k_female ? render3d::buildMannequinMeshes(suit, Gender::k_female)
+                                           : render3d::buildMannequinMeshes(suit);
+            SuitMeshTable const& table =
+                gender == Gender::k_female ? reference().female_tables[0] : reference().tables[0];
+            for (std::size_t i = 0; i < k_body_part_max; ++i) {
+                SCOPED_TRACE(i);
+                bool const pelvis = suitCoreBody(suit)[i].kind == BodyPartKind::k_pelvis;
+                expectUploaded(table.mannequin_mesh[si][i], built[i], pelvis, suit, gender);
+            }
+        }
+    }
+}
+
+TEST(BuildSuitMeshUpload, TheBakeWeightsSomePelvisVerticesOfEveryBody) {
+    for (std::size_t si = 0; si < k_suit_order.size(); ++si) {
+        SCOPED_TRACE(suit::name(k_suit_order[si]));
+        for (SuitMeshTable const* table : {&reference().tables[0], &reference().female_tables[0]}) {
+            for (std::size_t i = 0; i < k_body_part_max; ++i) {
+                if (suitCoreBody(k_suit_order[si])[i].kind != BodyPartKind::k_pelvis) continue;
+                for (std::size_t const index :
+                     {table->base_mesh[si][i], table->mannequin_mesh[si][i]}) {
+                    std::size_t weighted = 0;
+                    for (render3d::EntityVertex const& v : reference().meshes[index].vertices)
+                        if (render3d::blendWeightOf(v.tone) > 0.0) ++weighted;
+                    EXPECT_GT(weighted, 0u) << "index " << index;
+                }
+            }
+        }
+    }
 }
 
 TEST(BuildStartSuitMeshUpload, PromisedMembersNameTheFullUploadsMeshes) {
