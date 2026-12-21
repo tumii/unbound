@@ -90,8 +90,8 @@ Suggested order when one lane runs: K1, L1, H1, then L1b, H1b, H1c, K2a, K2b, K2
 
 ## Branch state (orchestrator)
 
-- Forked from `main` at 404c2d4b9; `main` last merged in at: never.
-- Branch head after the last merge: 3c8842f71 (L1); unit gate green there: 1111 tests.
+- Forked from `main` at 404c2d4b9; `main` last merged in at: 3b3470154.
+- Branch head after the last merge: 1735a13c6 (`main` merged in, after L1); unit gate green there: 1113 tests.
 - Open issue files the branch filed: none.
 
 ## In flight (orchestrator)
@@ -100,7 +100,7 @@ None.
 
 ## Resume here (orchestrator)
 
-K1 and L1 are merged. H1 is ready and committed on the branch: run it next (normal pair, HUD: scene-viewer batch and art critic). Then L1b, H1b, K2 as the planner readies them.
+K1 and L1 are merged. Ready and committed on the branch, one at a time, waiting for the developer's go: H1, L1b, H1b, H1c, K2a, K2b, K2c (H1b and H1c need H1; K2b needs K2a; K2c needs K2b).
 
 ## Leftovers for the cleanup plan (orchestrator)
 
