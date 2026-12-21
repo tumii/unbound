@@ -10,8 +10,11 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <variant>
 #include <vector>
 
+#include "src/unbound/render/hud.hpp"
+#include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/session_types.hpp"
 #include "src/unbound/render/spectator_row.hpp"
 #include "src/unbound/render/view_state.hpp"
@@ -19,6 +22,7 @@
 #include "unbound/game/flag.hpp"
 #include "unbound/game/voice_line.hpp"
 #include "unbound/game/voice_rules.hpp"
+#include "unbound/state/agent.hpp"
 #include "unbound/state/flag.hpp"
 
 namespace unbound::shell {
@@ -535,6 +539,241 @@ TEST(FoldVoiceTimersTest, ARowPastItsFadeLeavesOnTheNextAdmission) {
     EXPECT_EQ(speakers(state.offense), (std::vector<std::uint64_t>{2}));
 }
 
+// -- teams ----------------------------------------------------------------------------
+
+// Speaker 11 is team 1's first player, 21 team 2's.
+std::uint8_t teamOf(std::uint64_t id) { return static_cast<std::uint8_t>(id / 10); }
+
+VoiceTimerState foldedByTeam(std::vector<ChatLineTag> const& chat) {
+    VoiceTimerState state;
+    foldVoiceTimers(&state, chat, teamOf);
+    return state;
+}
+
+std::vector<std::uint8_t> teams(std::vector<VoiceTimer> const& timers) {
+    std::vector<std::uint8_t> out;
+    for (VoiceTimer const& t : timers) out.push_back(t.team);
+    return out;
+}
+
+std::vector<std::uint64_t> rowSpeakers(std::vector<HudVoiceTimer> const& rows) {
+    std::vector<std::uint64_t> out;
+    for (HudVoiceTimer const& row : rows) out.push_back(row.speaker);
+    return out;
+}
+
+TEST(FoldVoiceTimersTeamTest, WithoutTeamOfEveryTimerIsTeamZeroAndSharesOneLimit) {
+    VoiceTimerState const state = folded({tag(11, k_s, route(9)), tag(21, 2 * k_s, route(9)),
+                                          tag(12, 3 * k_s, route(9)), tag(22, 4 * k_s, capper(9))});
+    EXPECT_EQ(speakers(state.offense), (std::vector<std::uint64_t>{21, 12}));
+    EXPECT_EQ(teams(state.offense), (std::vector<std::uint8_t>{0, 0}));
+    EXPECT_EQ(teams(state.defense), (std::vector<std::uint8_t>{0}));
+}
+
+TEST(FoldVoiceTimersTeamTest, OneTeamKeepsItsLatestRows) {
+    VoiceTimerState const state = foldedByTeam(
+        {tag(11, k_s, route(9)), tag(12, 2 * k_s, route(9)), tag(13, 3 * k_s, route(9))});
+    EXPECT_EQ(speakers(state.offense), (std::vector<std::uint64_t>{12, 13}));
+    EXPECT_EQ(teams(state.offense), (std::vector<std::uint8_t>{1, 1}));
+}
+
+TEST(FoldVoiceTimersTeamTest, TwoTeamsInterleavedKeepTheirOwnRowsInAdmissionOrder) {
+    VoiceTimerState const state =
+        foldedByTeam({tag(11, k_s, route(9)), tag(21, 2 * k_s, route(9)),
+                      tag(12, 3 * k_s, route(9)), tag(22, 4 * k_s, route(9))});
+    EXPECT_EQ(speakers(state.offense), (std::vector<std::uint64_t>{11, 21, 12, 22}));
+    EXPECT_EQ(teams(state.offense), (std::vector<std::uint8_t>{1, 2, 1, 2}));
+}
+
+TEST(FoldVoiceTimersTeamTest, AFullTeamsNextCallEvictsOnlyItsOwnOldest) {
+    // Team 2's 21 started first of all, and still stays.
+    VoiceTimerState const state = foldedByTeam(
+        {tag(21, k_s, route(9)), tag(11, 2 * k_s, route(9)), tag(12, 3 * k_s, route(9)),
+         tag(22, 4 * k_s, route(9)), tag(13, 5 * k_s, route(9))});
+    EXPECT_EQ(speakers(state.offense), (std::vector<std::uint64_t>{21, 12, 22, 13}));
+}
+
+TEST(FoldVoiceTimersTeamTest, AFullTeamLosesNothingToAnotherTeamsCall) {
+    VoiceTimerState const state = foldedByTeam(
+        {tag(11, k_s, route(9)), tag(12, 2 * k_s, route(9)), tag(21, 3 * k_s, route(9))});
+    EXPECT_EQ(speakers(state.offense), (std::vector<std::uint64_t>{11, 12, 21}));
+}
+
+TEST(FoldVoiceTimersTeamTest, TheDefenseSideKeepsRowsPerTeamToo) {
+    VoiceTimerState const state =
+        foldedByTeam({tag(21, k_s, capper(9)), tag(11, 2 * k_s, capper(9)),
+                      tag(12, 3 * k_s, capper(9)), tag(13, 4 * k_s, capper(9))});
+    EXPECT_EQ(speakers(state.defense), (std::vector<std::uint64_t>{21, 12, 13}));
+    EXPECT_EQ(teams(state.defense), (std::vector<std::uint8_t>{2, 1, 1}));
+}
+
+TEST(FoldVoiceTimersTeamTest, OnAStartTieTheTeamsEarlierAdmittedLeaves) {
+    VoiceTimerState const state =
+        foldedByTeam({tag(21, k_s, route(9)), tag(12, k_s, route(9)), tag(11, k_s, route(9)),
+                      tag(13, 2 * k_s, route(9))});
+    EXPECT_EQ(speakers(state.offense), (std::vector<std::uint64_t>{21, 11, 13}));
+}
+
+TEST(FoldVoiceTimersTeamTest, TheSameSpeakerReplacesTheirTimerWithinATeam) {
+    VoiceTimerState const state = foldedByTeam(
+        {tag(11, k_s, route(9)), tag(12, 2 * k_s, route(9)), tag(11, 3 * k_s, route(2))});
+    EXPECT_EQ(speakers(state.offense), (std::vector<std::uint64_t>{12, 11}));
+    EXPECT_EQ(state.offense[1].start_ns, 3 * k_s);
+}
+
+TEST(FoldVoiceTimersTeamTest, ACallAfterATeamChangeReplacesTheOldTeamsTimer) {
+    std::uint8_t team = 1;
+    auto const current = [&team](std::uint64_t) { return team; };
+    std::vector<ChatLineTag> ring{tag(7, k_s, route(9))};
+    VoiceTimerState state;
+    foldVoiceTimers(&state, ring, current);
+    team = 2;
+    foldVoiceTimers(&state, ring, current);
+    ASSERT_EQ(state.offense.size(), 1u);
+    EXPECT_EQ(state.offense[0].team, 1u) << "a timer keeps the team it was admitted with";
+
+    ring.push_back(tag(7, 2 * k_s, route(9)));
+    foldVoiceTimers(&state, ring, current);
+    ASSERT_EQ(state.offense.size(), 1u);
+    EXPECT_EQ(state.offense[0].team, 2u);
+    EXPECT_EQ(state.offense[0].start_ns, 2 * k_s);
+}
+
+TEST(FoldVoiceTimersTeamTest, AFadedTimerLeavesOnAnotherTeamsAdmission) {
+    std::int64_t const gone = k_s + k_step_ns + k_voice_timer_blink_ns + k_voice_timer_fade_ns;
+    EXPECT_EQ(speakers(foldedByTeam({tag(11, k_s, route(1)), tag(21, gone - 1, route(9))}).offense),
+              (std::vector<std::uint64_t>{11, 21}));
+    EXPECT_EQ(speakers(foldedByTeam({tag(11, k_s, route(1)), tag(21, gone, route(9))}).offense),
+              (std::vector<std::uint64_t>{21}));
+}
+
+TEST(FoldVoiceTimersTeamTest, TeamOfIsAskedOncePerAdmittedTimer) {
+    std::vector<std::uint64_t> asked;
+    auto const counting = [&asked](std::uint64_t id) {
+        asked.push_back(id);
+        return teamOf(id);
+    };
+    std::vector<ChatLineTag> const ring{tag(11, k_s, route(9)), tag(12, 2 * k_s, route(0)),
+                                        tag(13, 3 * k_s, std::nullopt),
+                                        tag(21, 4 * k_s, capper(9))};
+    VoiceTimerState state;
+    foldVoiceTimers(&state, ring, counting);
+    EXPECT_EQ(asked, (std::vector<std::uint64_t>{11, 21}));
+    foldVoiceTimers(&state, ring, counting);
+    EXPECT_EQ(asked.size(), 2u) << "folding the same ring again admits nothing";
+}
+
+// Two offense timers of each of teams 1 and 2, ending in the order 22, 11, 21, 12.
+class VoiceTimerRowsTeamTest : public ::testing::Test {
+   protected:
+    VoiceTimerState m_state = foldedByTeam({tag(11, k_s, route(4)), tag(12, k_s, route(9)),
+                                            tag(21, k_s, route(6)), tag(22, k_s, route(2))});
+
+    std::vector<HudVoiceTimer> rows(std::optional<std::uint8_t> team) const {
+        return voiceTimerRows(m_state, VoiceTimerSide::k_offense, k_s, nameOf, markOf, team);
+    }
+};
+
+TEST_F(VoiceTimerRowsTeamTest, ATeamGivesOnlyItsRowsSoonestEndFirst) {
+    EXPECT_EQ(rowSpeakers(rows(1)), (std::vector<std::uint64_t>{11, 12}));
+    EXPECT_EQ(rowSpeakers(rows(2)), (std::vector<std::uint64_t>{22, 21}));
+}
+
+TEST_F(VoiceTimerRowsTeamTest, ATeamWithoutTimersGivesNoRows) {
+    EXPECT_TRUE(rows(3).empty());
+    EXPECT_TRUE(rows(0).empty()) << "team 0 is a team, not every team";
+}
+
+TEST_F(VoiceTimerRowsTeamTest, WithoutATeamTheSoonestEndingOfAllTeamsFillTheBox) {
+    auto const all = rows(std::nullopt);
+    ASSERT_EQ(all.size(), k_voice_timer_rows);
+    EXPECT_EQ(rowSpeakers(all), (std::vector<std::uint64_t>{22, 11}));
+    EXPECT_EQ(voiceTimerRows(m_state, VoiceTimerSide::k_offense, k_s, nameOf, markOf), all)
+        << "no team is the default";
+}
+
+TEST_F(VoiceTimerRowsTeamTest, NamesAndMarksAreAskedOnlyForTheReturnedRows) {
+    std::vector<std::uint64_t> named;
+    std::vector<std::uint64_t> marked;
+    auto const name = [&named](std::uint64_t id) {
+        named.push_back(id);
+        return nameOf(id);
+    };
+    auto const mark = [&marked](std::uint64_t id) {
+        marked.push_back(id);
+        return VoiceTimerMark{};
+    };
+    for (std::optional<std::uint8_t> const team :
+         {std::optional<std::uint8_t>{}, std::optional<std::uint8_t>{1}}) {
+        named.clear();
+        marked.clear();
+        auto returned =
+            rowSpeakers(voiceTimerRows(m_state, VoiceTimerSide::k_offense, k_s, name, mark, team));
+        std::ranges::sort(returned);
+        std::ranges::sort(named);
+        std::ranges::sort(marked);
+        EXPECT_EQ(marked, returned);
+        EXPECT_EQ(named, returned);
+    }
+}
+
+TEST(VoiceTimerRowsTest, WithoutATeamOneTimerOfEachTeamAllShow) {
+    VoiceTimerState const state =
+        foldedByTeam({tag(11, k_s, route(9)), tag(21, 2 * k_s, route(2))});
+    EXPECT_EQ(
+        rowSpeakers(voiceTimerRows(state, VoiceTimerSide::k_offense, 2 * k_s, nameOf, markOf)),
+        (std::vector<std::uint64_t>{21, 11}));
+}
+
+// -- voiceSpeakerTeam -------------------------------------------------------------------
+
+PlayerScore scoreRow(std::uint64_t id, std::uint8_t team, bool present = true) {
+    PlayerScore row;
+    row.agent_id = id;
+    row.team_id = team;
+    row.present = present;
+    return row;
+}
+
+PlayerState body(std::uint64_t id, std::uint8_t team) {
+    PlayerState agent;
+    agent.spawn.agent_id = id;
+    agent.spawn.team_id = team;
+    return agent;
+}
+
+TEST(VoiceSpeakerTeamTest, TheStatsRowWinsOverTheBody) {
+    std::vector<PlayerScore> const stats{scoreRow(8, 3), scoreRow(7, 1)};
+    std::vector<PlayerState> const agents{body(7, 2)};
+    EXPECT_EQ(voiceSpeakerTeam(stats, agents, 7), 1u);
+}
+
+TEST(VoiceSpeakerTeamTest, ARowNotPresentStillGivesItsTeam) {
+    std::vector<PlayerScore> const stats{scoreRow(7, 1, false)};
+    std::vector<PlayerState> const agents{body(7, 2)};
+    EXPECT_EQ(voiceSpeakerTeam(stats, agents, 7), 1u);
+}
+
+TEST(VoiceSpeakerTeamTest, WithoutARowTheBodyGivesTheTeam) {
+    std::vector<PlayerScore> const stats{scoreRow(8, 3)};
+    std::vector<PlayerState> const agents{body(8, 3), body(7, 2)};
+    EXPECT_EQ(voiceSpeakerTeam(stats, agents, 7), 2u);
+}
+
+TEST(VoiceSpeakerTeamTest, AnUnknownSpeakerIsTeamZero) {
+    std::vector<PlayerScore> const stats{scoreRow(8, 3)};
+    std::vector<PlayerState> const agents{body(9, 2)};
+    EXPECT_EQ(voiceSpeakerTeam(stats, agents, 7), 0u);
+    EXPECT_EQ(voiceSpeakerTeam({}, {}, 7), 0u);
+}
+
+TEST(VoiceSpeakerTeamTest, TheFirstOfTwoEntriesWins) {
+    std::vector<PlayerScore> const stats{scoreRow(7, 2), scoreRow(7, 1)};
+    std::vector<PlayerState> const agents{body(7, 4), body(7, 3)};
+    EXPECT_EQ(voiceSpeakerTeam(stats, {}, 7), 2u);
+    EXPECT_EQ(voiceSpeakerTeam({}, agents, 7), 4u);
+}
+
 // -- smoke: the app's fold-then-rows sequence with voiceTimerMark ----------------------
 
 TEST(VoiceTimersSmokeTest, AGrabTimeCallShowsBrightWithTheCappersMark) {
@@ -566,6 +805,47 @@ TEST(VoiceTimersSmokeTest, AGrabTimeCallShowsBrightWithTheCappersMark) {
     ASSERT_EQ(carrying.size(), 1u);
     EXPECT_EQ(carrying[0].mark, render::SpectatorStatus::k_flag);
     EXPECT_EQ(carrying[0].flag_team, 2u);
+}
+
+// Both teams' calls as a caster receives them: folded by stats team, filled into the HUD state per
+// team, and drawn by a team's box while flying free.
+TEST(VoiceTimersSmokeTest, ACasterGetsEachTeamsTimersInItsOwnBox) {
+    std::vector<PlayerScore> const stats{scoreRow(1, 1), scoreRow(2, 1), scoreRow(3, 2),
+                                         scoreRow(4, 2)};
+    VoiceTimerState state;
+    foldVoiceTimers(&state,
+                    {tag(1, k_s, route(9)), tag(3, 2 * k_s, route(4)), tag(2, 3 * k_s, route(2)),
+                     tag(4, 4 * k_s, capper(5)), tag(2, 5 * k_s, capper(3))},
+                    [&stats](std::uint64_t id) { return voiceSpeakerTeam(stats, {}, id); });
+
+    HudState hud;
+    std::int64_t const now = 6 * k_s;
+    for (std::uint8_t team = 1; team <= render::k_hud_max_team; ++team) {
+        hud.team_offense_timers[team - 1] =
+            voiceTimerRows(state, VoiceTimerSide::k_offense, now, nameOf, markOf, team);
+        hud.team_defense_timers[team - 1] =
+            voiceTimerRows(state, VoiceTimerSide::k_defense, now, nameOf, markOf, team);
+    }
+    EXPECT_EQ(rowSpeakers(hud.team_offense_timers[0]), (std::vector<std::uint64_t>{2, 1}));
+    EXPECT_EQ(rowSpeakers(hud.team_offense_timers[1]), (std::vector<std::uint64_t>{3}));
+    EXPECT_EQ(rowSpeakers(hud.team_defense_timers[0]), (std::vector<std::uint64_t>{2}));
+    EXPECT_EQ(rowSpeakers(hud.team_defense_timers[1]), (std::vector<std::uint64_t>{4}));
+    for (std::size_t i = 2; i < render::k_hud_max_team; ++i) {
+        EXPECT_TRUE(hud.team_offense_timers[i].empty()) << i;
+        EXPECT_TRUE(hud.team_defense_timers[i].empty()) << i;
+    }
+
+    auto const parsed = render::parseHudElement(
+        "type=voice_timers name=t2o anchor=top pivot=top offset=0,80 size=220,40 timers=offense "
+        "team=2",
+        0);
+    ASSERT_TRUE(std::holds_alternative<render::HudElement>(parsed));
+    auto const& element = std::get<render::HudElement>(parsed);
+    EXPECT_EQ(element.team, 2u);
+    hud.gameplay_hud = false;
+    hud.world_hud = true;
+    hud.spectator_layout = true;
+    EXPECT_TRUE(hudElementSceneGateOk(hud, element));
 }
 
 }  // namespace
