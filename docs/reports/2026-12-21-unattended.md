@@ -16,3 +16,9 @@ Next: D3, O1
 MERGED 9225fc823 (1110 unit).
 Checklist: STATUS unchanged (no user-visible behaviour); issues unchanged; PLAYTEST unchanged; KEYS unchanged; MAP touched (platform); plan deleted; runway state touched; no journals.
 Runs: coder_low 11 calls 171 s, fix 6 calls 84 s; tester 20 calls 169 s, follow-up 9 calls 80 s; reviewer_low 12 calls 102 s, recheck 2 calls 18 s. 5 files changed.
+
+### PLAN-spectating-hud-grammar (feature/spectating)
+The HUD grammar knows `when=follow`, `mirror=follow` and `team=follow` (also `team=` on `voice_timers`), with the pure `resolveFollowElement`; nothing draws with them until H1b. No fix round; nits are in the runway.
+MERGED d8480a846 (1113 unit).
+Checklist: STATUS unchanged (nothing drawn yet); issues unchanged; PLAYTEST unchanged; KEYS unchanged; MAP unchanged (no header added or moved); plan deleted; runway state touched; no journals.
+Runs: coder 22 calls 847 s; tester 18 calls 205 s; reviewer 11 calls 65 s. 7 files changed.
