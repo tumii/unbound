@@ -35,9 +35,6 @@
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/overview/overview.hpp"
-#include "src/unbound/platform/socket.hpp"
-#include "src/unbound/platform/socket_os.hpp"
-#include "src/unbound/platform/socket_types.hpp"
 #include "src/unbound/replay/reader.hpp"
 #include "src/unbound/replay/recording_session.hpp"
 #include "src/unbound/replay/replay_codec.hpp"
@@ -4374,64 +4371,6 @@ TEST(ConfigServerTest, NonGameDomainSaveNeverCarriesTheFovOrderWarning) {
 }
 
 // -- Requests from other pages -------------------------------------------------------------------
-
-// Like httpRequest, but sends `headers` (whole lines, each ending in "\r\n") in place of a Host
-// header of its own; only Content-Length is added. nullopt also when the panel does not answer
-// within 10 s, so a panel that stopped serving is a failure and not a hang.
-std::optional<std::string> httpRequestWithHeaders(std::uint16_t port, std::string const& method,
-                                                  std::string const& target,
-                                                  std::string const& headers,
-                                                  std::string const& body = {}) {
-    platform::initSockets();
-    platform::SocketHandle const fd = platform::openTcpSocketNoInherit();
-    if (!platform::isValidSocket(fd)) return std::nullopt;
-    sockaddr_in address{};
-    address.sin_family = AF_INET;
-    address.sin_port = htons(port);
-    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    bool ok = platform::setReceiveTimeout(fd, std::chrono::seconds(10)) &&
-              ::connect(fd, reinterpret_cast<sockaddr const*>(&address), sizeof(address)) == 0;
-    std::string const request = method + " " + target + " HTTP/1.1\r\n" + headers +
-                                "Content-Length: " + std::to_string(body.size()) + "\r\n\r\n" +
-                                body;
-    for (std::size_t sent = 0; ok && sent < request.size();) {
-        platform::SocketSSize const n =
-            ::send(fd, platform::sendBuffer(request.data() + sent),
-                   platform::bufferLen(request.size() - sent), platform::k_send_no_signal);
-        ok = n > 0;
-        if (ok) sent += static_cast<std::size_t>(n);
-    }
-    std::string response;
-    std::vector<char> chunk(4096);
-    while (ok) {
-        platform::SocketSSize const n =
-            ::recv(fd, platform::recvBuffer(chunk.data()), platform::bufferLen(chunk.size()), 0);
-        if (n == 0) break;
-        ok = n > 0;
-        if (ok) response.append(chunk.data(), static_cast<std::size_t>(n));
-    }
-    platform::closeSocket(fd);
-    if (!ok) return std::nullopt;
-    return response;
-}
-
-// The headers the panel's own page at http://`host`:`port`/ sends with a POST or PUT.
-std::string ownHeaders(std::uint16_t port, std::string const& host = "127.0.0.1") {
-    std::string const address = host + ":" + std::to_string(port);
-    return "Host: " + address + "\r\nOrigin: http://" + address + "\r\n";
-}
-
-// What pages from elsewhere send, by what is foreign about them.
-std::map<std::string, std::string> foreignHeaders(std::uint16_t port) {
-    std::string const suffix = ":" + std::to_string(port) + "\r\n";
-    std::string const own_host = "Host: 127.0.0.1" + suffix;
-    return {{"the Origin of another site", own_host + "Origin: http://example.com\r\n"},
-            {"the Origin of another local port", own_host + "Origin: http://127.0.0.1\r\n"},
-            {"a null Origin", own_host + "Origin: null\r\n"},
-            {"a Host re-pointed at 127.0.0.1",
-             "Host: example.com" + suffix + "Origin: http://example.com" + suffix},
-            {"a foreign Host without an Origin", "Host: example.com" + suffix}};
-}
 
 // Every request here succeeds with the panel's own headers (the second half), so a refusal in the
 // first half is the headers' doing.
