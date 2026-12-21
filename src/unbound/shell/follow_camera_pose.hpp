@@ -38,8 +38,12 @@ namespace unbound::app {
 ///   render::k_camera_arm_step_mm from a, with b last. In order:
 ///   1. A `start` whose position is not clear moves along start->top to min(t + step, length),
 ///      t the distance of the line's last non-clear sample, keeping its yaw and pitch; the
-///      result's `start` is that pose (else `start` unchanged).
-///   2. dolly_end = start + ui::deathCamDollyDirection(start) * reach, where reach is
+///      result's `start` is that pose (else `start` unchanged). The moved start is clear: it is
+///      the sample after the last non-clear one, or `top` itself; `top` is clear whenever its z
+///      is above max_terrain_mm + clearance, as the top view's is. Only a `top` that is not clear
+///      yields a moved start that is not clear (it is then `top`).
+///   2. dolly_end = S + ui::deathCamDollyDirection(S) * reach, S the result's `start` (the moved
+///      start from step 1, else `start`), where reach is
 ///      ui::k_death_cam_dolly_mm when every back-off sample (step, 2 step, ..., the dolly length
 ///      last) is clear, else the distance of the last clear sample before the first non-clear one
 ///      (0 when the first is not clear).
