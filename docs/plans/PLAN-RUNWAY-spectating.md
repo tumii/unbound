@@ -41,7 +41,9 @@ All taken by the developer on 2026-12-21 in the planning session; no probe yet.
   - `team=<n>|follow` on `voice_timers` (that team's timers) and `follow` on `player_list` (the followed agent's team).
   The POV additions are `when=follow` lines in the player layout. Existing hud files stay valid.
 - D11 **Queue entrants see everything**, live, like admins (D3c): they have no team, so there is no side to filter by.
-- D12 **Enemy deployables follow the round rule** (mines, turrets, boxes): known once seen inside a detection sphere or placed by a known owner, sticky until destroyed; a turret's round is also known while its turret is known. An explosion is known when its linked round or mine is known, its owner is known, or its centre lies inside a detection sphere (`ExplosionEvent::projectile_id` links it; the drawn `Explosion` carries no id, so K2 carries the ids to the scene).
+- D12 **Enemy deployables follow the round rule** (mines, turrets, boxes): known once seen inside a detection sphere or placed by a known owner, sticky until destroyed; a turret's round is also known while its turret is known. An explosion is known when its linked round or mine is known, its owner is known, or its centre lies inside a detection sphere (`ExplosionEvent::projectile_id` links it).
+- D13 **`Explosion` carries `owner` and `projectile_id`** (developer, 2026-12-21). It is filled where the world step and the joiner's remote explosion feed make it, and serialized in the snapshot, so every client path can look a drawn blast up in round knowledge. The developer accepted the consequences: snapshot version 87 → 88, both kernel hashes re-pinned, older replays unreadable (K2a). Rejected: publishing explosion events beside the view (about 10 more files in session and client), and a sphere-only explosion rule.
+- D14 **Who is a team watcher in practice** (read from the code on 2026-12-21): a `k_watching` spectator is always on `k_spectator_team` (`session/session_agent.hpp`), so the team watchers are the death cam's watcher (`DeathState::death_cam_posed`) and the shootout `k_waiting_turn` player. Both already have a knowledge side outside any playback; no new side logic is needed.
 
 ## Measured facts
 
@@ -57,8 +59,8 @@ All taken by the developer on 2026-12-21 in the planning session; no probe yet.
 
 ## Branch rules
 
-- Merges from `main`: allowed whenever the orchestrator likes; the series touches no recorded format.
-- Kernel hash: must stay as on `main` (no sim change). Snapshot format: may change only in the delay-stream piece, and then the version, kernel hash and replays move together (STATUS "Non-obvious constraints"). The wire may gain messages (`net/messages.hpp`); that needs no version bump beyond the game version cut at the merge.
+- Merges from `main`: allowed whenever the orchestrator likes. After K2a the branch's snapshot version is 88. A merge that brings a `main` bump takes the higher number plus one and re-pins both kernel hashes on the branch.
+- Kernel hash: must stay as on `main` (no sim change), except in K2a (D13). Snapshot format: may change only in K2a (D13) and the delay-stream piece, and then the version, kernel hash and replays move together (STATUS "Non-obvious constraints"). The wire may gain messages (`net/messages.hpp`); that needs no version bump beyond the game version cut at the merge.
 - Playtest step IDs on the branch: area `SPEC`, `P-SPEC-01` upward (`main` has no `P-SPEC` steps). Issue IDs filed on the branch use NN from 50 upward on their date.
 - Smoke: deferred (`.smoke-deferred` on the branch, commit 1d7826cf7) until "Branch end".
 
@@ -69,8 +71,10 @@ Three tracks that do not depend on each other (knowledge, delay, HUD). Inside a 
 | # | Plan | Pair (recommended) | Depends on | State |
 |---|---|---|---|---|
 | K1 | `PLAN-spectating-round-knowledge.md`: the pure known-round, known-deployable and known-explosion rule (D5, D12) and its update in `visibility` | normal | none | merged |
-| K2 | `PLAN-spectating-team-watcher.md`: team-watcher side during live watching; scene filter of bodies, rounds, explosions, beams and minimap; enemy list hidden; follow only the own team (D4, D6 picture) | normal | K1 | planned |
-| K3 | `PLAN-spectating-watcher-audio.md`: the sound filter for team watchers (D6 audio) | normal | K2 | planned |
+| K2a | `PLAN-spectating-explosion-ids.md`: `Explosion` gains `owner` and `projectile_id`; snapshot 88, kernel hashes re-pinned (D13) | normal | none | ready |
+| K2b | `PLAN-spectating-local-round-knowledge.md`: `app::updateLocalRoundKnowledge`, round knowledge stepped per frame from the published view | low | K1, K2a | ready |
+| K2c | `PLAN-spectating-team-watcher.md`: team-watcher predicate; scene and minimap filter of bodies, rounds, trails, deployables and explosions; own-team spectator targets; enemy list hidden (D4, D6 picture, D14) | normal | H1b, K2b; after H1c (shared files) | ready |
+| K3 | `PLAN-spectating-watcher-audio.md`: the sound filter for team watchers (D6 audio) | normal | K2c | planned |
 | L1 | `PLAN-spectating-delay-role.md`: the server predicate "delayed" (D3, `GameHost::setSpectatorDelay`, `spectatorDelayed`, `GameServer::isQueueEntrant`); delayed spectators' commands, votes and poll actions refused except `/admin` (D2). `server` only | low | none | merged |
 | L1b | `PLAN-spectating-delay-config.md`: `spectator_delay_s` and `competitive.server.cfg` (D8), carried through `ServeSettings` into both hosting sessions' `setSpectatorDelay`; default match ctf on `dangerous_crossing_ta` | low | L1 | ready |
 | L2 | `PLAN-spectating-delay-stream.md`: the host's shared delayed ring and the stream to delayed joiners in place of live snapshots, events and players' chat; the jumps to live and back (D1 to D3). Needs the bandwidth probe | high | L1 | planned |
@@ -82,7 +86,7 @@ Three tracks that do not depend on each other (knowledge, delay, HUD). Inside a 
 | H2 | `PLAN-spectating-hud-layout.md`: the shipped spectator layout and the POV additions in `default.hud.cfg` and `GameConfig` defaults, overlap-free at 1280x720 and 1920x1080 | art-ultra | H1b, H1c | planned |
 | Z | `PLAN-spectating-cleanup.md`, written at the branch end | low | all | planned |
 
-Suggested order when one lane runs: K1, L1, H1, then L1b, H1b, H1c, K2, H2, L2, K3, L3, L4. K2 hides the enemy `player_list` that H2 positions; H2 needs H1b and H1c, and K2 lands independently of H2's numbers. H1b and H1c both edit `shell/shell.cpp` and `app/main.cpp`: run them one after the other.
+Suggested order when one lane runs: K1, L1, H1, then L1b, H1b, H1c, K2a, K2b, K2c, H2, L2, K3, L3, L4. K2a and K2b touch no file of H1b or H1c and may run beside them; K2c comes after H1c (`frame_assembly.cpp`, `shell.cpp`, `main.cpp`). K2c hides the enemy `player_list` that H2 positions; H2 needs H1b and H1c, and K2 lands independently of H2's numbers. H1b and H1c both edit `shell/shell.cpp` and `app/main.cpp`: run them one after the other.
 
 ## Branch state (orchestrator)
 
