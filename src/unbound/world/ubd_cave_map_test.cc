@@ -232,7 +232,7 @@ TEST(UbdCaveMap, EachHoleIsOpenFromTheFloorToTheSkyJustInsideItsOuterWall) {
 }
 
 constexpr double k_spawn_r_out = 120000.0;
-// The wedge's run from its foot up to the line, as the plan states it.
+// The wedge's run from its foot up to the line, `Layout.wedge_run_m`.
 constexpr double k_wedge_run = 8000.0;
 constexpr double k_authored_cell = 2000.0;
 
@@ -246,9 +246,10 @@ TEST(UbdCaveMap, BehindEachHoleTheFloorRisesAsAWedgeIntoTheCeiling) {
     // Steepest rise per 0.5 m step: 80 degrees, short of vertical.
     double const max_step = 500.0 * std::tan(rad(80.0));
     for (double const psi : k_hole_deg) {
-        // Flat up to one baked 1 m cell short of the foot on the bisector.
+        // Flat up to one authored 2 m cell short of the foot on the bisector: refinement
+        // interpolates across the authored cell the foot lies in.
         double const flat_end = hole_out - k_wedge_run;
-        for (double r = k_spawn_r_out; r <= flat_end - 1000.0; r += 500.0) {
+        for (double r = k_spawn_r_out; r <= flat_end - k_authored_cell; r += 500.0) {
             EXPECT_NEAR(layerOnRadial(k_floor, psi, r), k_outer, 1.0) << psi << " deg r " << r;
         }
         std::optional<double> met;
@@ -287,19 +288,23 @@ TEST(UbdCaveMap, BehindEachHoleTheFloorRisesAsAWedgeIntoTheCeiling) {
 }
 
 TEST(UbdCaveMap, TheWedgeFollowsEachHolesCircleOverItsOuterQuarter) {
-    // 1.5 m spans the 1 m baked cell plus margin, well within the wedge's run.
-    constexpr double k_off = 1500.0;
+    // Inside: 1.5 m spans the 1 m baked cell plus margin, well within the wedge's run. Outside:
+    // the bake refines 2 m authored cells, and layers touch after refinement only over a whole
+    // authored cell whose four corners touch (map_compile_lib.hpp, bakeMap's refine step); 3 m
+    // clears the authored cell's diagonal, 2 sqrt 2 m.
+    constexpr double k_in = 1500.0;
+    constexpr double k_out = 3000.0;
     for (double const psi : k_hole_deg) {
         double const cx = k_hole_d * std::cos(rad(psi));
         double const cy = k_hole_d * std::sin(rad(psi));
         for (double const off : {-45.0, -30.0, -15.0, 0.0, 15.0, 30.0, 45.0}) {
             double const a = rad(psi + off);
-            double const xi = cx + (k_hole_r - k_off) * std::cos(a);
-            double const yi = cy + (k_hole_r - k_off) * std::sin(a);
+            double const xi = cx + (k_hole_r - k_in) * std::cos(a);
+            double const yi = cy + (k_hole_r - k_in) * std::sin(a);
             EXPECT_LE(layerAt(k_floor, xi, yi), layerAt(k_ceiling, xi, yi) - 1000.0)
                 << psi << " deg off " << off << " inside";
-            double const xo = cx + (k_hole_r + k_off) * std::cos(a);
-            double const yo = cy + (k_hole_r + k_off) * std::sin(a);
+            double const xo = cx + (k_hole_r + k_out) * std::cos(a);
+            double const yo = cy + (k_hole_r + k_out) * std::sin(a);
             EXPECT_NEAR(layerAt(k_floor, xo, yo), layerAt(k_ceiling, xo, yo), 1.0)
                 << psi << " deg off " << off << " outside";
         }
@@ -430,7 +435,7 @@ double offBisectors(double deg) {
 }
 
 TEST(UbdCaveMap,
-     CeilingClearsTheFloorBy20MetresAtTheHighway15At125And10At145TwentyDegreesOffTheBisectors) {
+     CeilingClearsTheFloorBy20MetresAtTheHighway15At125And10At145And20DegreesOffTheBisectors) {
     struct Ring {
         double r_mm;
         double min_mm;
