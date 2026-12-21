@@ -2589,6 +2589,30 @@ cc_library(
     ],
 )
 
+# The seat carry: the weight with which each pelvis point follows its thigh, its bake into a
+# pelvis mesh's tones, and the posed frames it follows. Pure.
+cc_library(
+    name = "seat_carry",
+    srcs = ["seat_carry.cpp"],
+    hdrs = ["seat_carry.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":entity_vertex",
+        ":female_form",
+        ":seat_form",
+        "//src/unbound/animation:body",
+        "//unbound/common:enum",
+        "//unbound/common:gender",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/modelling:body_solid",
+        "//unbound/modelling:female_body",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+    ],
+)
+
 # The seat form: the glutes behind a mesh suit's hips. Pure leaf.
 cc_library(
     name = "seat_form",
