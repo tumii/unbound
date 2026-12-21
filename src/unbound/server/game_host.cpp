@@ -603,6 +603,12 @@ void GameHost::routeChatOrCommand(std::uint64_t from_agent, ChatScope scope,
         std::string const sanitized = sanitizeChatText(text);
         if (isChatCommand(sanitized)) {
             ChatCommand const command = parseChatCommand(sanitized);
+            if (command.name != "admin" && spectatorDelayed(from_agent)) {
+                std::array<std::string, 1> const line{
+                    std::string(k_delayed_spectator_command_line)};
+                deliverPrivateChat(from_agent, line);
+                return;
+            }
             if (command.name == "admin" && !command.args.empty() &&
                 !admitAdminAttempt(from_agent)) {
                 return;
@@ -799,6 +805,12 @@ bool GameHost::isAdmin(std::uint64_t agent_id) const {
     return std::ranges::any_of(m_joiners, [&](Joiner const& joiner) {
         return joiner.is_admin && joiner.agent_id == agent_id;
     });
+}
+
+bool GameHost::spectatorDelayed(std::uint64_t agent_id) const {
+    return m_spectator_delay_s > 0 && agent_id != k_ego_agent_id &&
+           m_server.teamOf(agent_id) == k_spectator_team && !isAdmin(agent_id) &&
+           !m_server.isQueueEntrant(agent_id);
 }
 
 void GameHost::grantAdmin(std::uint64_t agent_id) {
@@ -1981,6 +1993,7 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
             break;
         case MessageType::k_poll_action: {
             if (!joiner->agent_id) break;
+            if (spectatorDelayed(*joiner->agent_id)) break;
             PollAction const action = decodePollAction(datagram);
             std::int64_t const now_ns =
                 static_cast<std::int64_t>(m_ticks_since_start) * k_physics_tick_ns;

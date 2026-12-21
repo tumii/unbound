@@ -1,0 +1,417 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <exception>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "src/unbound/net/loopback_link.hpp"
+#include "src/unbound/net/messages.hpp"
+#include "src/unbound/net/reliable_stream.hpp"
+#include "src/unbound/server/game_host.hpp"
+#include "src/unbound/testing/net_test_util.hpp"
+#include "src/unbound/world/chat.hpp"
+#include "src/unbound/world/chat_rate.hpp"
+#include "src/unbound/world/map_catalog.hpp"
+#include "unbound/common/suit/suit_type.hpp"
+#include "unbound/game/game_mode.hpp"
+#include "unbound/game/match_phase.hpp"
+#include "unbound/game/poll_state.hpp"
+#include "unbound/kinematics/tuning.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/agent_identity.hpp"
+#include "unbound/state/world.hpp"
+
+// GameHost's delayed spectators over the loopback link: spectatorDelay, spectatorDelayed, and the
+// refusal of a delayed spectator's commands and poll actions.
+namespace unbound {
+namespace {
+
+// One test-side joiner: its endpoint, its reliable sub-stream and the chat it has received.
+struct Peer {
+    Channel* link = nullptr;
+    ReliableStream stream;
+    std::int64_t now_ticks = 0;
+    std::uint64_t agent_id = k_unspawned_agent_id;
+    bool wants_body = true;  // answers an unspawned Welcome with a spawn request
+    suit::SuitType suit = suit::SuitType::k_light;
+    std::vector<ChatLine> chat;
+};
+
+struct Rig {
+    LoopbackLink link;
+    GameHost host;
+
+    explicit Rig(WorldState initial)
+        : host(
+              makeFlatMap(), std::move(initial), &link.server(),
+              [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5) {}
+
+    void receive(Peer& peer) {
+        std::vector<std::vector<std::byte>> inner;
+        for (auto& [from, dg] : peer.link->receive()) {
+            try {
+                peer.stream.unwrap(std::move(dg), &inner);
+            } catch (std::exception const&) {
+            }
+        }
+        for (std::vector<std::byte> const& dg : inner) {
+            switch (messageType(dg)) {
+                case MessageType::k_chat_line:
+                    peer.chat.push_back(decodeChatLine(dg));
+                    break;
+                case MessageType::k_welcome: {
+                    std::uint64_t const id = decodeWelcomeAgentId(dg);
+                    if (id != k_unspawned_agent_id) {
+                        peer.agent_id = id;
+                    } else if (peer.wants_body) {
+                        peer.link->send(
+                            encodeSpawnRequest(SpawnRequestData{defaultLoadout(peer.suit), 0, 0}));
+                    }
+                    break;
+                }
+                default:
+                    break;
+            }
+        }
+    }
+
+    void pump(std::vector<Peer*> const& peers, int ticks = 1) {
+        for (int t = 0; t < ticks; ++t) {
+            for (Peer* peer : peers) {
+                for (std::vector<std::byte>& out : peer->stream.drainOutgoing(++peer->now_ticks)) {
+                    peer->link->send(std::move(out));
+                }
+            }
+            link.advance();
+            host.poll();
+            host.tick();
+            link.advance();
+            for (Peer* peer : peers) receive(*peer);
+        }
+    }
+
+    void join(Peer& peer, std::vector<Peer*> const& everyone, std::string const& name,
+              std::uint8_t team) {
+        peer.link->send(encodeHello());
+        if (team != 0) {  // 0: no team request (a ladder mode places the joiner itself)
+            peer.stream.send(
+                encodeTeamRequest(TeamRequestData{TeamRequestKind::k_join_team, team}));
+        }
+        for (int t = 0; t < 200 && peer.agent_id == k_unspawned_agent_id; ++t) pump(everyone);
+        peer.wants_body = false;
+        peer.link->send(
+            encodePlayerInfo(AgentIdentity{.name = name, .body_color = {1, 2, 3, 255}}));
+        pump(everyone, 6);
+    }
+
+    void say(Peer& peer, std::vector<Peer*> const& everyone, std::string const& text,
+             ChatScope scope = ChatScope::k_all) {
+        peer.stream.send(encodeChat(ChatMessage{scope, text}));
+        pump(everyone, 6);
+    }
+
+    std::uint8_t teamOf(std::uint64_t id) const {
+        for (CommandPlayer const& p : host.commandPlayers()) {
+            if (p.agent_id == id) return p.team;
+        }
+        return 0;
+    }
+};
+
+std::size_t serverLinesEqual(Peer const& peer, std::string_view text) {
+    return static_cast<std::size_t>(
+        std::count_if(peer.chat.begin(), peer.chat.end(), [&](ChatLine const& l) {
+            return l.from_agent == k_server_chat_agent_id && l.text == text;
+        }));
+}
+
+std::size_t serverLines(Peer const& peer) {
+    return static_cast<std::size_t>(
+        std::count_if(peer.chat.begin(), peer.chat.end(),
+                      [](auto const& l) { return l.from_agent == k_server_chat_agent_id; }));
+}
+
+bool heardPrefix(Peer const& peer, std::string const& prefix) {
+    return std::any_of(peer.chat.begin(), peer.chat.end(), [&](ChatLine const& l) {
+        return l.from_agent == k_server_chat_agent_id && l.text.starts_with(prefix);
+    });
+}
+
+WorldState egoWorld() {
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    return initial;
+}
+
+constexpr std::uint64_t k_bot_id = 777;
+constexpr std::uint64_t k_unknown_id = 4242;
+constexpr int k_delay_s = 60;
+std::string const k_password = "pw";
+std::string const k_refusal = std::string(k_delayed_spectator_command_line);
+
+// A listen host ("hosty", playing) in live tdm with delay 60 and the admin password set: P plays
+// on team 1, J joins on team 2 and is then moved to spectators. Three eligible humans, so a vote
+// needs two yes.
+struct DelayRig {
+    Rig rig;
+    Peer p{&rig.link.client()};
+    Peer j{&rig.link.addClient()};
+    std::vector<Peer*> peers{&p, &j};
+
+    explicit DelayRig(int delay_s = k_delay_s, WorldState initial = egoWorld())
+        : rig(std::move(initial)) {
+        rig.host.configureServerInfo("s", "flat", 8, /*local_player_is_playing=*/true);
+        rig.host.setLocalIdentity(AgentIdentity{.name = "hosty", .body_color = {10, 20, 30, 255}});
+        ModeRules rules = rulesFor(ModeKind::k_tdm);
+        rules.warmup_s = 0;
+        rig.host.setModeRules(rules);
+        rig.host.setMapCatalog(MapCatalog{.listed = {"cave", "drop"}, .all = {"cave", "drop"}});
+        rig.host.setAdminPassword(k_password);
+        rig.host.setSpectatorDelay(delay_s);
+        rig.join(p, peers, "player", 1);
+        rig.join(j, peers, "watcher", 2);
+        for (int t = 0; t < 40 && rig.host.match().phase != MatchPhase::k_live; ++t) {
+            rig.pump(peers);
+        }
+        if (!rig.host.forceSpectate(j.agent_id)) ADD_FAILURE() << "setup: forceSpectate refused";
+        rig.pump(peers, 4);
+        (void)rig.host.takeLocalChat();
+        clearReceived();
+    }
+
+    void idle(int ticks) {
+        while (ticks > 0) {
+            for (Peer* peer : peers) peer->link->send(encodePing(peer->now_ticks));
+            int const chunk = std::min(ticks, 100);
+            rig.pump(peers, chunk);
+            ticks -= chunk;
+        }
+    }
+
+    // A joiner's next chat line only after its chat cooldown window has fully lapsed.
+    void sayLater(Peer& peer, std::string const& text) {
+        idle(static_cast<int>(2 * k_chat_base_cooldown_ns / k_physics_tick_ns) + 1);
+        rig.say(peer, peers, text);
+    }
+
+    void act(Peer& peer, PollAction action, int ticks = 1) {
+        peer.stream.send(encodePollAction(action));
+        rig.pump(peers, ticks);
+    }
+
+    void clearReceived() {
+        for (Peer* peer : peers) peer->chat.clear();
+    }
+
+    int yes() const { return rig.host.pollStateFor(p.agent_id).vote.value().yes; }
+};
+
+// --- spectatorDelay ----------------------------------------------------------------------------
+
+TEST(GameHostSpectatorDelayTest, ZeroBeforeAnyCallThenTheStoredValue) {
+    Rig rig(egoWorld());
+    EXPECT_EQ(rig.host.spectatorDelay(), 0);
+    rig.host.setSpectatorDelay(k_delay_s);
+    EXPECT_EQ(rig.host.spectatorDelay(), k_delay_s);
+    rig.host.setSpectatorDelay(0);
+    EXPECT_EQ(rig.host.spectatorDelay(), 0);
+}
+
+// --- spectatorDelayed --------------------------------------------------------------------------
+
+TEST(GameHostSpectatorDelayedTest, AJoinerMovedToSpectatorsIsDelayed) {
+    DelayRig d;
+    ASSERT_EQ(d.rig.teamOf(d.j.agent_id), k_spectator_team);
+    EXPECT_TRUE(d.rig.host.spectatorDelayed(d.j.agent_id));
+    EXPECT_FALSE(d.rig.host.spectatorDelayed(d.p.agent_id)) << "a team player";
+}
+
+TEST(GameHostSpectatorDelayedTest, AnAdminLoginEndsTheDelay) {
+    DelayRig d;
+    d.rig.say(d.j, d.peers, "/admin " + k_password);
+    ASSERT_TRUE(d.rig.host.isAdmin(d.j.agent_id));
+    ASSERT_EQ(d.rig.teamOf(d.j.agent_id), k_spectator_team);
+    EXPECT_FALSE(d.rig.host.spectatorDelayed(d.j.agent_id));
+}
+
+TEST(GameHostSpectatorDelayedTest, PickingATeamEndsTheDelay) {
+    DelayRig d;
+    d.j.stream.send(encodeTeamRequest(TeamRequestData{TeamRequestKind::k_join_team, 1}));
+    d.rig.pump(d.peers, 6);
+    ASSERT_EQ(d.rig.teamOf(d.j.agent_id), 1);
+    EXPECT_FALSE(d.rig.host.spectatorDelayed(d.j.agent_id));
+}
+
+TEST(GameHostSpectatorDelayedTest, TheSpectatingEgoIsNeverDelayed) {
+    DelayRig d;
+    d.rig.host.spectateLocal();
+    ASSERT_EQ(d.rig.host.localTeam(), k_spectator_team);
+    EXPECT_FALSE(d.rig.host.spectatorDelayed(k_ego_agent_id));
+}
+
+TEST(GameHostSpectatorDelayedTest, ABotIsNeverDelayed) {
+    WorldState initial = egoWorld();
+    initial.agents.push_back(makeAgent(1500.0, 5000.0, k_bot_id, suit::SuitType::k_heavy));
+    DelayRig d(k_delay_s, initial);
+    EXPECT_FALSE(d.rig.host.spectatorDelayed(k_bot_id));
+}
+
+TEST(GameHostSpectatorDelayedTest, AnUnknownIdIsNotDelayed) {
+    DelayRig d;
+    EXPECT_FALSE(d.rig.host.spectatorDelayed(k_unknown_id));
+}
+
+TEST(GameHostSpectatorDelayedTest, DelayZeroDelaysNobody) {
+    DelayRig d(0);
+    ASSERT_EQ(d.rig.teamOf(d.j.agent_id), k_spectator_team);
+    EXPECT_FALSE(d.rig.host.spectatorDelayed(d.j.agent_id));
+}
+
+TEST(GameHostSpectatorDelayedTest, AWaitingDuelEntrantIsNotDelayed) {
+    Rig rig(egoWorld());
+    Peer a{&rig.link.client()};
+    Peer c{&rig.link.addClient()};
+    std::vector<Peer*> peers{&a, &c};
+    a.suit = c.suit = suit::SuitType::k_medium;
+    ModeRules rules = rulesFor(ModeKind::k_duel);
+    rules.warmup_s = 600;
+    rig.host.setModeRules(rules);
+    rig.host.setSpectatorDelay(k_delay_s);
+    rig.join(a, peers, "alpha", 2);
+    rig.join(c, peers, "charlie", 2);
+    ASSERT_NE(a.agent_id, k_unspawned_agent_id);
+    rig.pump(peers, 4);
+    ASSERT_NE(c.agent_id, k_unspawned_agent_id);
+    ASSERT_EQ(rig.teamOf(c.agent_id), k_spectator_team) << "setup: the third human waits";
+    EXPECT_FALSE(rig.host.spectatorDelayed(c.agent_id));
+}
+
+// --- refusal of commands ------------------------------------------------------------------------
+
+TEST(GameHostDelayedCommandTest, AVoteCallIsRefusedWithOnePrivateLine) {
+    DelayRig d;
+    d.rig.say(d.j, d.peers, "/vote restart");
+    EXPECT_FALSE(d.rig.host.voteRunning());
+    EXPECT_EQ(serverLinesEqual(d.j, k_refusal), 1u);
+    EXPECT_EQ(serverLines(d.j), 1u);
+    EXPECT_TRUE(d.p.chat.empty()) << "a line reached the player";
+}
+
+TEST(GameHostDelayedCommandTest, AChatBallotIsRefusedAndNotCounted) {
+    DelayRig d;
+    d.rig.say(d.p, d.peers, "/vote restart");
+    ASSERT_TRUE(d.rig.host.voteRunning());
+    int const before = d.yes();
+    d.clearReceived();
+    d.sayLater(d.j, "/y");
+    ASSERT_TRUE(d.rig.host.voteRunning());
+    EXPECT_EQ(d.yes(), before);
+    EXPECT_EQ(serverLinesEqual(d.j, k_refusal), 1u);
+}
+
+TEST(GameHostDelayedCommandTest, AListIsRefusedWithoutAListing) {
+    DelayRig d;
+    d.rig.say(d.j, d.peers, "/list players");
+    EXPECT_EQ(serverLinesEqual(d.j, k_refusal), 1u);
+    EXPECT_EQ(serverLines(d.j), 1u) << "something besides the refusal came back";
+}
+
+TEST(GameHostDelayedCommandTest, ARightAdminLoginRunsAndThenCommandsRun) {
+    DelayRig d;
+    d.rig.say(d.j, d.peers, "/admin " + k_password);
+    EXPECT_TRUE(d.rig.host.isAdmin(d.j.agent_id));
+    EXPECT_EQ(serverLinesEqual(d.j, k_refusal), 0u);
+    d.sayLater(d.j, "/vote restart");
+    EXPECT_TRUE(d.rig.host.voteRunning());
+    EXPECT_EQ(serverLinesEqual(d.j, k_refusal), 0u);
+}
+
+TEST(GameHostDelayedCommandTest, AWrongAdminLoginGetsTheUsualReplyAndCountsAgainstTheLimit) {
+    DelayRig d;
+    for (std::size_t i = 0; i < k_admin_login_attempts; ++i) d.rig.say(d.j, d.peers, "/admin x");
+    EXPECT_EQ(serverLinesEqual(d.j, "wrong admin password"), k_admin_login_attempts);
+    EXPECT_EQ(serverLinesEqual(d.j, k_refusal), 0u);
+    d.rig.say(d.j, d.peers, "/admin " + k_password);
+    EXPECT_FALSE(d.rig.host.isAdmin(d.j.agent_id));
+    EXPECT_TRUE(heardPrefix(d.j, "too many admin attempts, wait "));
+}
+
+TEST(GameHostDelayedCommandTest, APlainLineIsRoutedAsUsual) {
+    DelayRig d;
+    d.rig.say(d.j, d.peers, "hello");
+    EXPECT_TRUE(std::any_of(d.p.chat.begin(), d.p.chat.end(), [&](ChatLine const& l) {
+        return l.from_agent == d.j.agent_id && l.text == "hello";
+    }));
+    EXPECT_EQ(serverLinesEqual(d.j, k_refusal), 0u);
+}
+
+TEST(GameHostDelayedCommandTest, AMutedPlainLineGetsTheMuteLineFirst) {
+    DelayRig d;
+    ASSERT_TRUE(d.rig.host.setMuted(d.j.agent_id, true));
+    d.rig.pump(d.peers, 2);
+    d.clearReceived();
+    d.rig.say(d.j, d.peers, "hello");
+    EXPECT_EQ(serverLinesEqual(d.j, "you are muted"), 1u);
+    EXPECT_EQ(serverLinesEqual(d.j, k_refusal), 0u);
+}
+
+TEST(GameHostDelayedCommandTest, TheSpectatingEgoCanCallAVote) {
+    DelayRig d;
+    d.rig.host.spectateLocal();
+    ASSERT_EQ(d.rig.host.localTeam(), k_spectator_team);
+    d.rig.host.postLocalChat(ChatScope::k_all, "/vote restart");
+    EXPECT_TRUE(d.rig.host.voteRunning());
+}
+
+// --- refusal of poll actions --------------------------------------------------------------------
+
+TEST(GameHostDelayedPollActionTest, IsDroppedSilentlyAndSpendsNoInterval) {
+    int const interval_ticks = static_cast<int>(
+        (k_poll_action_min_interval_ns + k_physics_tick_ns - 1) / k_physics_tick_ns);
+    if (interval_ticks < 8) GTEST_SKIP() << "the interval is too short to act inside it";
+    DelayRig d;
+    d.rig.say(d.p, d.peers, "/vote restart");
+    ASSERT_TRUE(d.rig.host.voteRunning());
+    int const before = d.yes();
+    d.clearReceived();
+
+    d.act(d.j, PollAction::k_vote_yes, 2);
+    ASSERT_TRUE(d.rig.host.voteRunning());
+    EXPECT_EQ(d.yes(), before);
+    EXPECT_EQ(serverLines(d.j), 0u);
+
+    // No longer delayed, inside the interval of the dropped action: the next one runs.
+    ASSERT_TRUE(d.rig.host.forceTeam(d.j.agent_id, 1));
+    ASSERT_FALSE(d.rig.host.spectatorDelayed(d.j.agent_id));
+    d.act(d.j, PollAction::k_vote_yes, 2);
+    EXPECT_FALSE(d.rig.host.voteRunning()) << "the accepted action was held back";
+}
+
+// --- smoke -------------------------------------------------------------------------------------
+
+// Delay 60, two joiners: the player calls a restart vote, the spectator's /y is refused, it logs
+// in as admin, and its next /y is counted and passes the vote.
+TEST(GameHostDelayedCommandTest, SmokeASpectatorVotesOnlyAfterAnAdminLogin) {
+    DelayRig d;
+    d.rig.say(d.p, d.peers, "/vote restart");
+    ASSERT_TRUE(d.rig.host.voteRunning());
+    d.sayLater(d.j, "/y");
+    EXPECT_EQ(serverLinesEqual(d.j, k_refusal), 1u);
+    ASSERT_TRUE(d.rig.host.voteRunning());
+
+    d.sayLater(d.j, "/admin " + k_password);
+    ASSERT_TRUE(d.rig.host.isAdmin(d.j.agent_id));
+    ASSERT_TRUE(d.rig.host.voteRunning());
+    d.sayLater(d.j, "/y");
+    EXPECT_FALSE(d.rig.host.voteRunning()) << "the admin's yes was not counted";
+    EXPECT_EQ(serverLinesEqual(d.j, k_refusal), 1u);
+}
+
+}  // namespace
+}  // namespace unbound
