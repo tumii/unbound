@@ -76,7 +76,13 @@ enum class HudElementType : std::uint8_t {
 /// \brief Which voice-timer box a `voice_timers` element draws; `timers=offense|defense`.
 enum class HudTimerSide : std::uint8_t { k_offense, k_defense };
 
-/// \brief The highest team a `player_list`'s `team=` accepts; equal to game/game_mode.hpp's
+/// \brief When an element draws besides its own gates; the grammar's `when=` words are `always`
+///   | `follow`, in this order.
+/// \detail k_follow: only while the HUD shows a followed agent (resolveFollowElement).
+enum class HudShowWhen : std::uint8_t { k_always, k_follow };
+
+/// \brief The highest team number `team=` accepts (`player_list`, `voice_timers`); equal to
+/// game/game_mode.hpp's
 ///   `k_max_teams` (render/hud.cpp static_asserts it; this leaf may not depend on `world`).
 inline constexpr std::uint8_t k_hud_max_team = 4;
 
@@ -192,13 +198,24 @@ struct HudElement {
     ///   own `team`) and the alpha of `bg`. Serialized as `team_bg=1` only when true; `team_bg=` on
     ///   any other type is "unknown key: team_bg".
     bool team_bg = false;
-    /// \brief `player_list` only: 0 = every player, else the team listed (1..k_hud_max_team).
+    /// \brief `player_list` and `voice_timers` only (0..k_hud_max_team). `player_list`: 0 = every
+    ///   player, else the team listed. `voice_timers`: 0 = the viewer's own side, else the team
+    ///   whose timers are meant. Stays 0 while `team_follow` is set.
     std::uint8_t team = 0;
     /// \brief `voice_timers` only: which box (HudState::offense_timers or defense_timers).
     ///   Required on voice_timers ("missing required key: timers"); "timers must be offense or
     ///   defense" for any other word; "unknown key: timers" on every other type. Serialized
     ///   always on voice_timers, never elsewhere.
     HudTimerSide timers = HudTimerSide::k_offense;
+    /// \brief `when=` (any type): k_follow draws only while the HUD shows a followed agent.
+    ///   Default k_always; serialized only as `when=follow`.
+    HudShowWhen when = HudShowWhen::k_always;
+    /// \brief `mirror=follow` (any type): mirrored left to right while the followed agent is on
+    ///   team 2 (resolveFollowElement). Default false; serialized only when true.
+    bool mirror_follow = false;
+    /// \brief `team=follow` (`player_list` and `voice_timers` only): the followed agent's team
+    ///   replaces `team` (which stays 0). Default false.
+    bool team_follow = false;
 };
 
 /// \brief One line that failed to parse: its index into the 64-line array and a human-readable
@@ -252,10 +269,15 @@ struct HudParseError {
 ///   `compass`, `player_list`, `voice_menu` and `voice_timers`, and are "unknown key: team_border"
 ///   / "unknown key: team_bg" on every other type.
 /// \detail `player_list`, `timeline`, `transport` and `speed_dial` require `size=` ("missing
-///   required key: size"). `player_list` requires `team=<n>` ("missing required key: team"), `n` 1
-///   to 3 decimal digits (leading zeros allowed, e.g. "02") whose value is in 0..k_hud_max_team
-///   (anything else, including a non-integer, a sign, more than 3 digits such as "0004" or an
-///   out-of-range value, is "team must be 0..4"); `team=` on any other type is "unknown key: team".
+///   required key: size"). `player_list` requires `team=<n>` or `team=follow` ("missing required
+///   key: team"), `n` 1 to 3 decimal digits (leading zeros allowed, e.g. "02") whose value is in
+///   0..k_hud_max_team (anything else, including a non-integer, a sign, more than 3 digits such as
+///   "0004" or an out-of-range value, is "team must be 0..4"); `follow` sets `team_follow` and
+///   leaves `team` 0. `voice_timers` accepts an optional `team=` with the same value rule; absent
+///   is 0, the viewer's own side. `team=` on any other type is "unknown key: team".
+/// \detail `when=always|follow` and `mirror=none|follow` are optional on every type (any other
+///   value: "when must be always or follow" / "mirror must be none or follow"); absent is
+///   `always` / `none`. When a line repeats `when=`, `mirror=` or `team=`, the last one wins.
 /// \detail `voice_timers` requires `timers=offense|defense` ("missing required key: timers");
 ///   any other word is "timers must be offense or defense"; `timers=` on any other type is
 ///   "unknown key: timers".
@@ -270,7 +292,8 @@ struct HudParseError {
 
 /// \brief Serializes an element to the canonical single-line form parseHudElement accepts.
 /// \detail Token order is fixed: `type`, `name` (only if non-empty), `group` (only if non-empty),
-///   `enabled=0` (only if false), `anchor`, `pivot` (only if different from `anchor`), `offset`,
+///   `enabled=0` (only if false), `when=follow` (only if k_follow), `mirror=follow` (only if
+///   `mirror_follow`), `anchor`, `pivot` (only if different from `anchor`), `offset`,
 ///   `size` (whenever the type requires it, or width/height are both nonzero), `color`/`bg`/`fill`
 ///   (each only if different from its default), `file=` (emitted only for `crosshair`, right
 ///   after the generic tokens -- it is the type's only specific token), then every other
@@ -283,8 +306,10 @@ struct HudParseError {
 ///   `stat=` is emitted only for `bar`; `set=` is emitted whenever `keyset != HudKeySet::k_free`
 ///   (so `set=auto` round-trips the same as `set=slice`); `team_border=1` is emitted right after
 ///   `border=` only when true, then `team_bg=1` only when true; `team=<n>` is emitted right after
-///   `size=` for `player_list` (always, 0 included) and never for any other type; `timers=<side>`
-///   is emitted right after `size=` for `voice_timers` (always) and never for any other type.
+///   `size=` for `player_list` (always, 0 included; `team=follow` instead with `team_follow`);
+///   `timers=<side>` is emitted right after `size=` for `voice_timers` (always) and never for any
+///   other type, followed there by `team=<n>` only when `team != 0`, or `team=follow` with
+///   `team_follow`; no other type ever carries `team=`.
 ///   Round-trip identity holds: parseHudElement(serializeHudElement(e)) == e for any `e` a real
 ///   parse could have produced.
 [[nodiscard]] std::string serializeHudElement(HudElement const& e);
@@ -348,6 +373,20 @@ struct HudPoint {
 /// \pre viewport_w > 0 && viewport_h > 0.
 [[nodiscard]] HudRect resolveHudRect(HudElement const& e, float viewport_w, float viewport_h,
                                      float content_w, float content_h);
+
+/// \brief `e` as it draws for this frame's followed team, or nullopt when it does not draw.
+/// \detail `followed_team`: the team of the agent the HUD shows in place of the local player, or
+///   nullopt when it shows the local player or no agent; a value above k_hud_max_team is read as
+///   nullopt. nullopt result when `e.when == k_follow` or `e.team_follow` and there is no followed
+///   team. Otherwise a copy of `e` in which:
+///   - with `e.team_follow`: `team = *followed_team`, `team_follow = false`;
+///   - with `e.mirror_follow` and `*followed_team == 2`: `anchor` and `pivot` mirrored (k_top_left
+///     <-> k_top_right, k_left <-> k_right, k_bottom_left <-> k_bottom_right; k_top, k_center,
+///     k_bottom unchanged) and `offset_x`, `from_x`, `to_x` negated.
+///   Every other member is copied unchanged (`when` and `mirror_follow` included; `enabled` is
+///   not consulted). Pure.
+[[nodiscard]] std::optional<HudElement> resolveFollowElement(
+    HudElement const& e, std::optional<std::uint8_t> followed_team);
 
 /// \brief The vertical centre (px from the top) of the followed-player name announcement
 ///   on a `viewport_w` x `viewport_h` viewport: midway between the crosshair (the viewport centre,
