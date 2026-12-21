@@ -1379,8 +1379,8 @@ cc_binary(
         "//src/unbound/world:chat_rate",
         "//src/unbound/world:command_grammar",
         "//src/unbound/world:map_catalog",
+        "//src/unbound/world:overview_level",
         "//src/unbound/world:overview_terrain",
-        "//src/unbound/world:overview_terrain_build",
         "//src/unbound/world:team_palette",
         "//third_party/sdl3",
         "//unbound/common:angle",
@@ -2533,6 +2533,7 @@ cc_library(
         "//src/unbound/render:faction_style",
         "//unbound/common:gender",
         "//unbound/game:voice_line",
+        "//unbound/game:voice_words",
     ],
 )
 
@@ -2546,6 +2547,7 @@ cc_test(
         "//src/unbound/config",
         "//src/unbound/render:faction_style",
         "//unbound/game:voice_line",
+        "//unbound/game:voice_words",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

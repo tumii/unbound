@@ -407,7 +407,7 @@ TEST(GameConfigTest, SuitModelRoundTripsThroughTheGraphicsDomain) {
 // self_view defaults to "med", parses every level token and rejects anything else.
 TEST(GameConfigTest, SelfViewDefaultsToMedAndParsesEveryToken) {
     EXPECT_EQ(GameConfig{}.self_view, "med");
-    for (std::string const token : {"none", "low", "med", "high"}) {
+    for (std::string const token : {"no", "med", "high"}) {
         std::vector<std::string> warnings;
         EXPECT_EQ(parseGameConfig("self_view = " + token + "\n", &warnings).self_view, token);
         EXPECT_TRUE(warnings.empty()) << token;
@@ -415,15 +415,17 @@ TEST(GameConfigTest, SelfViewDefaultsToMedAndParsesEveryToken) {
 }
 
 TEST(GameConfigTest, SelfViewUnknownTokenWarnsAndKeepsMed) {
-    std::vector<std::string> warnings;
-    GameConfig const config = parseGameConfig("self_view = medium\n", &warnings);
-    EXPECT_EQ(config.self_view, "med");
-    ASSERT_EQ(warnings.size(), 1u);
-    EXPECT_NE(warnings[0].find("self_view"), std::string::npos);
+    for (std::string const token : {"medium", "none", "low"}) {
+        std::vector<std::string> warnings;
+        GameConfig const config = parseGameConfig("self_view = " + token + "\n", &warnings);
+        EXPECT_EQ(config.self_view, "med") << token;
+        ASSERT_EQ(warnings.size(), 1u) << token;
+        EXPECT_NE(warnings[0].find("self_view"), std::string::npos) << token;
+    }
 }
 
 TEST(GameConfigTest, SelfViewRoundTripsThroughTheGraphicsDomain) {
-    for (std::string const token : {"none", "low", "med", "high"}) {
+    for (std::string const token : {"no", "med", "high"}) {
         GameConfig custom;
         custom.self_view = token;
         DomainParseResult const result =
@@ -1724,11 +1726,42 @@ TEST(GameConfigTest, SeededHudDefaultsMatchDefaultHudLinesLineForLine) {
     }
 }
 
-TEST(GameConfigTest, EnsureConfigDirNoOpWhenDirAlreadyExists) {
+TEST(GameConfigTest, EnsureConfigDirOnAnExistingDirOnlyAddsTheMissingGraphicsPresets) {
     std::string const dir = tempPath("config_dir_noop");
     removeAllIfExists(dir);
     std::filesystem::create_directories(dir);
+    std::string const kept_path = dir + "/" + domainFileName("low", ConfigSection::k_graphics);
+    {
+        std::ofstream kept(kept_path);
+        kept << "glow_percent = 7\n";
+    }
+    EXPECT_NE(ensureConfigDir(dir).find("seeded 2 graphics preset"), std::string::npos);
+    std::ifstream kept(kept_path);
+    std::ostringstream kept_text;
+    kept_text << kept.rdbuf();
+    EXPECT_EQ(kept_text.str(), "glow_percent = 7\n");
+    for (std::string_view const name : {"medium", "high"}) {
+        std::ifstream file(dir + "/" +
+                           domainFileName(std::string(name), ConfigSection::k_graphics));
+        std::ostringstream text;
+        text << file.rdbuf();
+        EXPECT_EQ(text.str(), *graphicsPresetFileText(name)) << name;
+    }
+    EXPECT_FALSE(std::filesystem::exists(dir + "/active.cfg"));
+    EXPECT_FALSE(
+        std::filesystem::exists(dir + "/" + domainFileName("default", ConfigSection::k_game)));
     EXPECT_EQ(ensureConfigDir(dir), "");
+}
+
+TEST(GameConfigTest, ReadConfigDomainFileHasNoTextForAMissingGraphicsPreset) {
+    std::string const dir = tempPath("config_dir_missing_preset");
+    removeAllIfExists(dir);
+    std::filesystem::create_directories(dir);
+    for (std::string_view const name : k_graphics_preset_names) {
+        EXPECT_EQ(readConfigDomainFile(dir, std::string(name), ConfigSection::k_graphics),
+                  std::nullopt)
+            << name;
+    }
 }
 
 TEST(GameConfigTest, EnsureConfigDirSeedsDefaultsOnFreshCheckout) {
@@ -1741,6 +1774,11 @@ TEST(GameConfigTest, EnsureConfigDirSeedsDefaultsOnFreshCheckout) {
         EXPECT_TRUE(std::filesystem::exists(dir + "/" + domainFileName("default", domain)));
     }
     EXPECT_FALSE(std::filesystem::exists(dir + "/active.cfg"));
+    for (std::string_view const name : k_graphics_preset_names) {
+        EXPECT_TRUE(std::filesystem::exists(
+            dir + "/" + domainFileName(std::string(name), ConfigSection::k_graphics)))
+            << name;
+    }
 
     // The crosshair file is not a config domain (no active.cfg entry, no schema fields) but
     // ensureConfigDir seeds it alongside the nine domain files on a fresh checkout.
@@ -3952,7 +3990,7 @@ TEST(GameConfigTest, PlayerGenderDefaultsToMale) { EXPECT_EQ(GameConfig{}.player
 TEST(GameConfigTest, PlayerGenderParsesEachTokenWithoutAWarning) {
     for (std::string const token : {"female", "male"}) {
         DomainParseResult const result =
-            parseGameConfigDomain(ConfigSection::k_player, "player_gender = " + token + "\n");
+            parseGameConfigDomain(ConfigSection::k_game, "player_gender = " + token + "\n");
         EXPECT_TRUE(result.warnings.empty()) << token;
         EXPECT_EQ(result.config.player_gender, token);
     }
@@ -3961,36 +3999,43 @@ TEST(GameConfigTest, PlayerGenderParsesEachTokenWithoutAWarning) {
 TEST(GameConfigTest, PlayerGenderRejectsAnyOtherTokenWithOneWarningAndKeepsMale) {
     for (std::string const token : {"Female", "f", "", "other"}) {
         DomainParseResult const result =
-            parseGameConfigDomain(ConfigSection::k_player, "player_gender = " + token + "\n");
+            parseGameConfigDomain(ConfigSection::k_game, "player_gender = " + token + "\n");
         EXPECT_EQ(result.warnings.size(), 1u) << "'" << token << "'";
         EXPECT_EQ(result.config.player_gender, "male") << "'" << token << "'";
     }
 }
 
-TEST(GameConfigTest, PlayerGenderMissingFromThePlayerFileKeepsMale) {
+TEST(GameConfigTest, PlayerGenderMissingFromTheGameFileKeepsMale) {
     DomainParseResult const result =
-        parseGameConfigDomain(ConfigSection::k_player, "player_name = pilot\n");
+        parseGameConfigDomain(ConfigSection::k_game, "speed_unit = kmh\n");
     EXPECT_TRUE(result.warnings.empty());
     EXPECT_EQ(result.config.player_gender, "male");
 }
 
-TEST(GameConfigTest, PlayerGenderRoundTripsThroughThePlayerDomainForEachValue) {
+TEST(GameConfigTest, PlayerGenderInThePlayerFileIsRejectedAsAnotherDomainsKey) {
+    DomainParseResult const result =
+        parseGameConfigDomain(ConfigSection::k_player, "player_gender = female\n");
+    EXPECT_FALSE(result.ok());
+    EXPECT_EQ(result.config.player_gender, "male");
+}
+
+TEST(GameConfigTest, PlayerGenderRoundTripsThroughTheGameDomainForEachValue) {
     for (std::string const token : {"female", "male"}) {
         GameConfig custom;
         custom.player_gender = token;
         DomainParseResult const again = parseGameConfigDomain(
-            ConfigSection::k_player, serializeGameConfigDomain(ConfigSection::k_player, custom));
+            ConfigSection::k_game, serializeGameConfigDomain(ConfigSection::k_game, custom));
         EXPECT_TRUE(again.warnings.empty()) << token;
         EXPECT_EQ(again.config.player_gender, token);
     }
 }
 
-TEST(GameConfigTest, PlayerGenderIsAPlayerDomainEnumOfMaleThenFemale) {
+TEST(GameConfigTest, PlayerGenderIsAGameDomainEnumOfMaleThenFemale) {
     auto const& fields = fieldDescriptors();
     auto const it = std::find_if(fields.begin(), fields.end(),
                                  [](FieldDescriptor const& f) { return f.key == "player_gender"; });
     ASSERT_NE(it, fields.end());
-    EXPECT_EQ(it->section, ConfigSection::k_player);
+    EXPECT_EQ(it->section, ConfigSection::k_game);
     EnumField const* const spec = std::get_if<EnumField>(&it->spec);
     ASSERT_NE(spec, nullptr);
     EXPECT_EQ(spec->choices, (std::vector<std::string_view>{genderName(Gender::k_male),
@@ -4005,8 +4050,7 @@ TEST(GameConfigTest, ConfigSchemaJsonPlayerGenderIsAMaleFemaleEnumDefaultingToMa
         << object;
     EXPECT_NE(object.find("\"default\":\"male\""), std::string::npos) << object;
     EXPECT_EQ(object.find("\"unlisted\""), std::string::npos) << object;
-    EXPECT_NE(object.find(std::string(configSectionName(ConfigSection::k_player))),
-              std::string::npos)
+    EXPECT_NE(object.find(std::string(configSectionName(ConfigSection::k_game))), std::string::npos)
         << object;
 }
 

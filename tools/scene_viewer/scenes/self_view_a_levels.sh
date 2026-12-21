@@ -3,7 +3,7 @@
 
 # How much of the own suit first person draws at each self_view level, 1280x720: every suit
 # (light, medium, heavy) in mesh and body draws the arm-slot weapon with its loadout, looks to
-# pitch <p> at 600 (<p> in -89, 0, 60) and is shot at 1400, once per level (none, low, med, high).
+# pitch <p> at 600 (<p> in -89, 0, 60) and is shot at 1400, once per level (no, med, high).
 # Loadouts as arm_base_b_first_person.sh. Output: <out>/<suit>_<model>_<level>/pitch<p>/.
 # Correct: none -- nothing of the own suit on screen. low -- guns and robot arms, no hands,
 # forearms or sleeves. med -- forearms, hands and (at the edges) shoulders and upper arms, the
@@ -34,7 +34,7 @@ loadout() {
 
 for suit in light medium heavy; do
     for model in mesh body; do
-        for level in none low med high; do
+        for level in no med high; do
             for pitch in -89 0 60; do
                 "$V" --out "$out/${suit}_${model}_${level}/pitch$pitch" --suit "$suit" \
                     --suit-model "$model" --self-view "$level" --arm-item weapon \

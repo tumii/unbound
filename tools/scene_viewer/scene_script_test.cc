@@ -337,8 +337,8 @@ TEST(ParseSceneArgsTest, SelfViewDefaultsToMed) {
 TEST(ParseSceneArgsTest, SelfViewParsesEveryToken) {
     using unbound::render::SelfView;
     for (auto const& [token, want] :
-         {std::pair{"none", SelfView::k_none}, std::pair{"low", SelfView::k_low},
-          std::pair{"med", SelfView::k_med}, std::pair{"high", SelfView::k_high}}) {
+         {std::pair{"no", SelfView::k_no}, std::pair{"med", SelfView::k_med},
+          std::pair{"high", SelfView::k_high}}) {
         std::variant<SceneScript, std::string> const result =
             parseSceneArgs({"--out", "/tmp/s", "--self-view", token});
         ASSERT_TRUE(std::holds_alternative<SceneScript>(result)) << token;
@@ -355,16 +355,16 @@ TEST(ParseSceneArgsTest, UnknownSelfViewIsAnError) {
 
 TEST(ParseSceneArgsTest, ARepeatedSelfViewTakesTheLastOccurrence) {
     std::variant<SceneScript, std::string> const result =
-        parseSceneArgs({"--self-view", "high", "--out", "/tmp/s", "--self-view", "none"});
+        parseSceneArgs({"--self-view", "high", "--out", "/tmp/s", "--self-view", "no"});
     ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
-    EXPECT_EQ(std::get<SceneScript>(result).self_view, unbound::render::SelfView::k_none);
+    EXPECT_EQ(std::get<SceneScript>(result).self_view, unbound::render::SelfView::k_no);
 }
 
 TEST(ParseSceneArgsTest, SelfViewIsAcceptedWithTheThirdPersonCamera) {
     std::variant<SceneScript, std::string> const result =
-        parseSceneArgs({"--out", "/tmp/s", "--camera", "third", "--self-view", "low"});
+        parseSceneArgs({"--out", "/tmp/s", "--camera", "third", "--self-view", "med"});
     ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
-    EXPECT_EQ(std::get<SceneScript>(result).self_view, unbound::render::SelfView::k_low);
+    EXPECT_EQ(std::get<SceneScript>(result).self_view, unbound::render::SelfView::k_med);
 }
 
 // --body-motion on|off; the game's default is on.
@@ -3260,6 +3260,32 @@ TEST(ParseSceneArgsTest, AgentShieldKeyOutsideZeroToHundredOrNonIntegerIsRefused
                   "--agent: invalid shield '" + std::string(v) + "'")
             << v;
     }
+}
+
+// -- --agent hold= ---------------------------------------------------------
+
+TEST(ParseSceneArgsTest, AgentHoldKeyAcceptsOneToTenThousandOnlyOnThatAgent) {
+    EXPECT_EQ(stagingParsed({"--agent", "hold=1"}).agents[1].hold_ms, 1);
+    EXPECT_EQ(stagingParsed({"--agent", "hold=10000"}).agents[1].hold_ms, 10000);
+    SceneScript const script = stagingParsed({"--agent", "x=1000,hold=500", "--agent", "x=2000"});
+    ASSERT_EQ(script.agents.size(), 3u);
+    EXPECT_FALSE(script.agents[0].hold_ms.has_value());
+    EXPECT_EQ(script.agents[1].hold_ms, 500);
+    EXPECT_FALSE(script.agents[2].hold_ms.has_value());
+}
+
+TEST(ParseSceneArgsTest, AgentHoldKeyOutsideRangeOrNonIntegerIsRefused) {
+    for (std::string_view const v : {"0", "10001", "-5", "x"}) {
+        std::string const arg = "hold=" + std::string(v);
+        EXPECT_EQ(stagingErrorOf({"--agent", arg}),
+                  "--agent: invalid hold '" + std::string(v) + "'")
+            << v;
+    }
+}
+
+TEST(ParseSceneArgsTest, RepeatedAgentHoldKeyLastWinsLikeArmor) {
+    EXPECT_EQ(stagingParsed({"--agent", "hold=200,hold=700"}).agents[1].hold_ms, 700);
+    EXPECT_EQ(stagingParsed({"--agent", "armor=20,armor=70"}).agents[1].armor_pct, 70);
 }
 
 // -- --voice-timer ----------------------------------------------------------

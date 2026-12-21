@@ -10,6 +10,7 @@
 
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/game/voice_line.hpp"
+#include "unbound/game/voice_words.hpp"
 
 namespace unbound {
 
@@ -115,6 +116,11 @@ struct SoundEvent {
     /// \brief Read by k_voice_line only: the bank whose clip of voice_line plays. A value of
     ///   k_voice_bank_count or more plays nothing.
     std::uint8_t voice_bank = 0;
+    /// \brief Read by k_voice_line only: the call's arguments (VoiceCall::direction, direction2,
+    ///   time_step), which pick the word clips voiceCallClips appends.
+    VoiceDirection voice_direction = VoiceDirection::k_none;
+    VoiceDirection voice_direction2 = VoiceDirection::k_none;
+    std::uint8_t voice_time_step = 0;
 };
 
 /// \brief Where the sound is heard from: world mm, velocity mm/s, horizontal facing (radians,
@@ -190,16 +196,17 @@ struct PcmClip {
     std::vector<float> samples;
 };
 
-/// \brief Every voice line's decoded sample, indexed by VoiceLineId; an empty entry has none.
-using VoiceSampleBank =
-    std::array<std::optional<PcmClip>, static_cast<std::size_t>(VoiceLineId::k_count)>;
+/// \brief Every voice clip of one bank, indexed by voiceLineClip / voiceWordClip; an empty
+///   entry has none.
+using VoiceSampleBank = std::array<std::optional<PcmClip>, k_voice_clip_count>;
 
 /// \brief How many voice banks the mixer holds: one per faction a speaker is drawn as and gender,
 ///   numbered `factionIndex + 3 × gender` (`voiceBank`, session/voice_feed.hpp): 0 MERC, 1 CORE,
 ///   2 DEEP male; 3 MERC, 4 CORE, 5 DEEP female.
 inline constexpr std::size_t k_voice_bank_count = 6;
 
-/// \brief Every voice bank's clips, indexed [bank][VoiceLineId]; an empty entry has none.
+/// \brief Every voice bank's clips, indexed [bank][voiceLineClip / voiceWordClip]; an empty entry
+/// has none.
 using VoiceBanks = std::array<VoiceSampleBank, k_voice_bank_count>;
 
 }  // namespace unbound

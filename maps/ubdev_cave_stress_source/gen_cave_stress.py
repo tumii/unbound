@@ -155,7 +155,6 @@ def main():
             {"heightmap": "ubdev_cave_stress_layer2.png", "z_zero_mm": 0, "z_step_mm": 1},
         ],
         "spawn_layer": 0,
-        "overview_layer": 2,
         "regions": regions,
         "spawn_zones": spawn_zones,
     }

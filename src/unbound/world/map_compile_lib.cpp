@@ -23,6 +23,7 @@
 #include "json.hpp"
 #include "src/unbound/world/box_section.hpp"
 #include "src/unbound/world/layer_pair.hpp"
+#include "src/unbound/world/overview_surface.hpp"
 #include "src/unbound/world/paint_outline.hpp"
 #include "src/unbound/world/pipe_bend.hpp"
 #include "src/unbound/world/plan_shape.hpp"
@@ -3771,9 +3772,9 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
     }
     auto const layer_count = static_cast<std::uint32_t>(images.size());
     std::uint32_t const spawn_layer = spec.spawn_layer.value_or(layer_count - 1);
-    std::uint32_t const overview_layer = spec.overview_layer.value_or(layer_count - 1);
-    for (auto const& [name, g] :
-         {std::pair{"spawn_layer", spawn_layer}, std::pair{"overview_layer", overview_layer}}) {
+    std::uint32_t const named_overview_layer = spec.overview_layer.value_or(spawn_layer);
+    for (auto const& [name, g] : {std::pair{"spawn_layer", spawn_layer},
+                                  std::pair{"overview_layer", named_overview_layer}}) {
         if (g % 2 != 0 || g >= layer_count) {
             fail(std::string("bake: ") + name + " " + std::to_string(g) +
                  " is not a ground layer (an even index below " + std::to_string(layer_count) +
@@ -3782,8 +3783,8 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
         if (std::string_view(name) == "spawn_layer" && g > 0 && spec.layers[g - 1].bounded) {
             fail("bake: spawn_layer " + std::to_string(g) + " tops a bounded pair");
         }
-        if (std::string_view(name) == "overview_layer" && g + 1 < layer_count &&
-            spec.layers[g + 1].bounded) {
+        if (std::string_view(name) == "overview_layer" && spec.overview_layer &&
+            g + 1 < layer_count && spec.layers[g + 1].bounded) {
             fail("bake: overview_layer " + std::to_string(g) + " lies under a bounded pair");
         }
     }
@@ -3803,7 +3804,6 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
 
     GameMap map;
     map.spawn_layer = spawn_layer;
-    map.overview_layer = overview_layer;
     map.cell_size_m = cell_mm / 1000.0;
     map.width_m = static_cast<double>(fw - 1) * cell_mm / 1000.0;
     map.depth_m = static_cast<double>(fh - 1) * cell_mm / 1000.0;
@@ -3886,6 +3886,16 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
             }
         }
         map.layers.push_back(std::move(layer));
+    }
+    if (spec.overview_layer) {
+        map.overview_layer = *spec.overview_layer;
+    } else {
+        std::uint32_t const g = foldedGroundLayer(map, spawn_layer);
+        if (g + 1 < layer_count && spec.layers[g + 1].bounded) {
+            fail("bake: overview_layer " + std::to_string(g) +
+                 " (the spawn layer) lies under a bounded pair; name an overview_layer");
+        }
+        map.overview_layer = g;
     }
 
     map.region_points = spec.region_points;

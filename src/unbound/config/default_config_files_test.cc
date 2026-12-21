@@ -322,6 +322,73 @@ TEST_P(ShippedServerPresetTest, ShipsNoAdminPassword) {
 INSTANTIATE_TEST_SUITE_P(Presets, ShippedServerPresetTest,
                          ::testing::Values("default", "rabbit", "ftdm"));
 
+// The shipped graphics presets: each lists every graphics key once, parses cleanly, equals its
+// embedded graphicsPresetFileText copy and is read-only; "high" is default.graphics.cfg.
+class ShippedGraphicsPresetTest : public ::testing::TestWithParam<std::string_view> {};
+
+TEST_P(ShippedGraphicsPresetTest, ListsEveryGraphicsKeyOnceParsesCleanlyAndEqualsItsEmbeddedText) {
+    std::string const name(GetParam());
+    std::string const path = "configs/" + name + ".graphics.cfg";
+    std::string const text = readFile(path);
+    ASSERT_FALSE(text.empty()) << "missing or empty " << path;
+
+    std::vector<std::string> const keys_in_file = keysInText(text);
+    std::set<std::string> const unique_keys(keys_in_file.begin(), keys_in_file.end());
+    EXPECT_EQ(keys_in_file.size(), unique_keys.size()) << "a key repeats in " << path;
+    EXPECT_EQ(unique_keys, descriptorKeysFor(ConfigSection::k_graphics)) << path;
+
+    DomainParseResult const parsed = parseGameConfigDomain(ConfigSection::k_graphics, text);
+    EXPECT_TRUE(parsed.ok()) << path;
+    EXPECT_TRUE(parsed.warnings.empty())
+        << (parsed.warnings.empty() ? std::string{} : parsed.warnings.front());
+
+    std::optional<std::string_view> const embedded = graphicsPresetFileText(name);
+    ASSERT_TRUE(embedded.has_value()) << name;
+    EXPECT_EQ(text, *embedded) << path;
+    EXPECT_TRUE(isReadOnlyConfigFile(name, ConfigSection::k_graphics)) << name;
+    EXPECT_FALSE(isReadOnlyConfigFile(name, ConfigSection::k_game)) << name;
+}
+
+INSTANTIATE_TEST_SUITE_P(Presets, ShippedGraphicsPresetTest,
+                         ::testing::ValuesIn(k_graphics_preset_names));
+
+TEST(ShippedGraphicsPresetTest, HighDrawsLikeTheDefaultGraphicsFile) {
+    GameConfig const high =
+        parseGameConfigDomain(ConfigSection::k_graphics, readFile("configs/high.graphics.cfg"))
+            .config;
+    GameConfig const shipped_default =
+        parseGameConfigDomain(ConfigSection::k_graphics, readFile("configs/default.graphics.cfg"))
+            .config;
+    EXPECT_FALSE(domainDiffers(ConfigSection::k_graphics, high, shipped_default));
+}
+
+TEST(ShippedGraphicsPresetTest, DetailRisesFromLowToHigh) {
+    auto const preset = [](std::string_view name) {
+        return parseGameConfigDomain(ConfigSection::k_graphics,
+                                     std::string(*graphicsPresetFileText(name)))
+            .config;
+    };
+    GameConfig const low = preset("low");
+    GameConfig const medium = preset("medium");
+    GameConfig const high = preset("high");
+    EXPECT_EQ(low.suit_model, "capsule");
+    EXPECT_EQ(medium.suit_model, "body");
+    EXPECT_EQ(high.suit_model, "mesh");
+    EXPECT_EQ(low.glow_percent, 0);
+    EXPECT_EQ(low.local_lights, 0);
+    EXPECT_EQ(medium.local_lights, 32);
+    EXPECT_EQ(high.local_lights, 128);
+    EXPECT_FALSE(low.death_debris);
+    EXPECT_TRUE(medium.death_debris);
+    EXPECT_TRUE(high.death_debris);
+}
+
+TEST(ShippedGraphicsPresetTest, NoOtherNameHasPresetText) {
+    EXPECT_FALSE(graphicsPresetFileText("default").has_value());
+    EXPECT_FALSE(graphicsPresetFileText("ultra").has_value());
+    EXPECT_FALSE(graphicsPresetFileText("High").has_value());
+}
+
 ModeRules presetRules(char const* name) {
     DomainParseResult const parsed = parseGameConfigDomain(
         ConfigSection::k_server, readFile(std::string("configs/") + name + ".server.cfg"));

@@ -348,6 +348,13 @@ struct SceneAgentSpec {
     ///   buildSceneSetup applies it with the regen gate closed as after a hit at the setup's tick;
     ///   runSceneReplay closes it again at placement.
     std::optional<int> shield_pct;
+    /// `hold=<ms>`: 1..10000, the agent starts inside a spawn hold of that length (its body is
+    ///   held and drawn with the spawn shell until the hold runs out), else `"--agent: invalid
+    ///   hold '<v>'"`; repeated: the last wins. nullopt: no hold, and always for `agents[0]` (the
+    ///   ego has no such flag). buildSceneSetup applies it through makeSpawnState's spawn_hold
+    ///   (spawnHoldFromDelay(ms / 1000)); scene_replay places it after the pre-roll, so the hold
+    ///   runs from recording time 0.
+    std::optional<int> hold_ms;
 };
 
 /// \brief A fully parsed scene_viewer invocation: the scene to build (map/suit/loadout/camera/
@@ -423,7 +430,7 @@ struct SceneScript {
     ///   parse error (`"unknown --mesh-quality '<v>'"`). Repeatable, the last one wins. Defaults
     ///   to `k_high`, the game's default.
     render::MeshQuality mesh_quality = render::MeshQuality::k_high;
-    /// `--self-view none|low|med|high`: `FrameScene::self_view`, the
+    /// `--self-view no|med|high`: `FrameScene::self_view`, the
     ///   `render::selfViewFromToken` words; any other value is the parse error `"unknown
     ///   --self-view '<v>'"`; repeated: the last wins. Accepted with every camera; only
     ///   `--camera first` shows a difference. Defaults to `k_med`, the game's default.
@@ -801,7 +808,8 @@ struct SceneScript {
 ///   pairs)/ `arm`/`grenade` (`<chassis>:<payload>`
 ///   tokens)/`x`/`y`/`z`/`team`/`yaw`/`pitch`/`flag`/`slot`/ `body`/`effect`/`name`/`armor`
 ///   (1..100, else `"--agent: invalid armor '<v>'"`)/`energy` (0..100, else `"--agent: invalid
-///   energy '<v>'"`)/`shield` (0..100, else `"--agent: invalid shield '<v>'"`), all optional,
+///   energy '<v>'"`)/`shield` (0..100, else `"--agent: invalid shield '<v>'"`)/`hold` (1..10000
+///   ms, else `"--agent: invalid hold '<v>'"`), all optional,
 ///   see `SceneAgentSpec`), `--camera free` with `--camera-at`,
 ///   `--look-at`, `--camera-frame` and `--camera-agent`, `--body-color`, `--effect-color` (see
 ///   the `SceneScript` fields of those names for their errors), `--spawn-xy <x_mm>,<y_mm>[,<z_mm>]`
@@ -830,7 +838,7 @@ struct SceneScript {
 ///   the last one wins and a script can override a wrapper's default), `--mesh-quality
 ///   high|ultra` (see `SceneScript::mesh_quality`), `--mesh-armor on|off` (see
 ///   `SceneScript::mesh_armor`), `--mesh-view shaded|wireframe|clay` (see
-///   `SceneScript::mesh_view`), `--self-view none|low|med|high` (see `SceneScript::self_view`),
+///   `SceneScript::mesh_view`), `--self-view no|med|high` (see `SceneScript::self_view`),
 ///   `--body-motion on|off` (see `SceneScript::body_motion`), `--death-debris on|off` (see
 ///   `SceneScript::death_debris`), `--glow-percent N` (see `SceneScript::glow_percent`),
 ///   `--tilt-percent N` (see `SceneScript::tilt_percent`), `--third-port <1|2|3>` (see

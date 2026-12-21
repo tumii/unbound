@@ -78,6 +78,7 @@ KEYWORD = {"px": 40, "first": 190, "pitch": 50, "colour": GREEN}
 BODY = {"px": 30, "gap": 64, "pitch": 42, "colour": "#ffffff"}
 NOTE = {"px": 26, "gap": 72, "pitch": 36, "colour": "#b0b8c0"}
 SUMMARY_HEADING = {"baseline": 150, "x": 960}
+CARD_TEXT = {"baseline": 560, "x": 960, "width": 1600}
 SUMMARY_FIRST = 300
 SUMMARY_SPAN = 660
 SUMMARY_KEY = {"x": 200, "px": 48, "width": 520, "chars": 19}
@@ -454,7 +455,6 @@ def _check_design(segment, where):
     _check_hold(segment, where)
 
 
-# ISSUE 26-12-20-03 Lesson callouts, spotlights and boxes vanish during a segment's hold
 def _check_callouts(segment, where):
     r"""\brief Checks a split's "callouts" list as load_lesson documents; raises LessonError on
     the first violation."""
@@ -549,14 +549,28 @@ def _check_hold(segment, where):
 
 def _check_segment(segment, where, points, narrated=True):
     _object(segment, where)
-    kind = [k for k in ("split", "grid", "design", "table") if k in segment]
+    kind = [k for k in ("split", "grid", "design", "table", "card") if k in segment]
     common = ("point", "body")
     if len(kind) != 1:
-        _keys(segment, where, (), ("split", "grid", "design", "table", "left", "right", "in_ms",
+        _keys(segment, where, (), ("split", "grid", "design", "table", "card", "left", "right",
+                                   "in_ms",
                                    "out_ms", "duration_ms", *common, "note", "hold_ms", "marks",
                                    "pointers", "boxes", "spotlights", "callouts", "blackout",
                                    "say"))
         raise LessonError(f"{where}: exactly one of split, grid, design, table")
+    if kind[0] == "card":
+        _keys(segment, where, ("card", "duration_ms"), ("hold_ms",))
+        _require(_text(segment["card"]), where, "card", TEXT_WHAT)
+        problem = alphabet.check_text(segment["card"])
+        if problem is not None:
+            raise LessonError(f"{where}.card: {problem}")
+        scale = make_title.PX_PER_UNIT_AT_1080 * make_title.TAGLINE_SCALE
+        if alphabet.layout(segment["card"], 0.0, 0.0)[1] * scale > CARD_TEXT["width"]:
+            raise LessonError(f"{where}.card is wider than {CARD_TEXT['width']} px")
+        _require(_is_int(segment["duration_ms"]) and segment["duration_ms"] > 0, where,
+                 "duration_ms", "a positive integer")
+        _check_hold(segment, where)
+        return
     if kind[0] == "design":
         _keys(segment, where, ("design", "left", "right", "duration_ms"), ("hold_ms", "say"))
         _check_design(segment, where)
@@ -669,6 +683,11 @@ def load_lesson(path, point_limit=POINT_LIMIT):
                             "label": text of at most 6 characters},
          "pointers"?: list, "boxes"?: list (below)}
       or {"design": ..., "left": ..., "right": ..., "duration_ms": ..., "hold_ms"?: ...} (below)
+      or {"card": text, "duration_ms": int > 0, "hold_ms"?: int >= 0}: the text is checked
+          after its key check as TEXT_WHAT, then alphabet.check_text (a refusal gives
+          "<where>.card: <message>"), then its width at the card scale (card_svg) against 1600 px
+          ("<where>.card is wider than 1600 px"); a missing duration_ms gives "<where>:
+          duration_ms is required"
       or {"grid": list of 2, 4, 9 or 16 entries, each "U" or {"file": file, "in_ms": int >= 0,
           "still"?: bool}, "duration_ms": int > 0, "point": ..., "body": ..., "note"?: ..., "hold_ms"?: ...}
           (a grid takes no "marks": the unknown-key message; a grid that is not a list of 2, 4,
@@ -702,7 +721,7 @@ def load_lesson(path, point_limit=POINT_LIMIT):
     kicker and title are each checked with alphabet.check_text right after their text check
     (kicker first); a refusal gives "lesson: kicker: <message>" or "lesson: title: <message>".
     A file is a non-empty str without "/" or "\\", ending in ".mp4". A segment has exactly one of
-    "split", "grid", "design" and "table". Text fit, checked with the panel and summary rules of LESSON.md: each
+    "split", "grid", "design", "table" and "card". Text fit, checked with the panel and summary rules of LESSON.md: each
     segment's panel (its point's keyword, its body and its note, a text wrapped by wrap_text at
     328 px and a list taking one line per entry) ends at a baseline <= 1040; each summary key
     has at most 19 characters and a text_width (48 px bold) of at most 520 px, each body at
@@ -728,8 +747,8 @@ def load_lesson(path, point_limit=POINT_LIMIT):
     "<where>: body is longer than 52 characters", "<where>: body is wider than 1000 px";
     <where> is "lesson", "segments[<i>]", "segments[<i>].grid[<j>]", "summary[<i>]" (0-based),
     "outro" or "outro.clips[<j>]".
-    A segment has exactly one of "split", "grid", "design", "table" (else "<where>: exactly one
-    of split, grid, design, table", after the unknown-key check over every key any kind takes).
+    A segment has exactly one of "split", "grid", "design", "table", "card" (else "<where>:
+    exactly one of split, grid, design, table", after the unknown-key check over every key any kind takes).
     Pointers (split only, optional, checked after the panel fit): "pointers" a list of 1..2
     (else "<where>: pointers must be a list of 1 to 2 pointers"); per pointer, where
     "<where>.pointers[<j>]": must be an object; keys "y" and "text"; "y must be an integer";
@@ -965,6 +984,37 @@ def summary_svg(title, rows):
     return _svg(FRAME_W, FRAME_H, parts)
 
 
+def card_svg(text):
+    r"""\brief The 1920x1080 card of a "card" segment as an SVG string: black, `text` in the
+    unbound lettering.
+    \detail make_title.line_svg(text, "card", box, scale, make_logo.SMALL_OUTLINE, "#ffffff") with
+    scale = make_title.PX_PER_UNIT_AT_1080 * make_title.TAGLINE_SCALE and box =
+    make_title.line_box(x, 560, scale, total), total = alphabet.layout(text, 0.0, 0.0)[1] and x
+    putting the box centre at 960; defs hold make_logo.glow_filter("title") and the line's defs.
+    The text is not a <text> element.
+    \pre alphabet.check_text(text) is None and total * scale <= 1600. Pure."""
+    scale = make_title.PX_PER_UNIT_AT_1080 * make_title.TAGLINE_SCALE
+    total = alphabet.layout(text, 0.0, 0.0)[1]
+    x = CARD_TEXT["x"] - total * scale / 2
+    box = make_title.line_box(x, CARD_TEXT["baseline"], scale, total)
+    defs, line = make_title.line_svg(text, "card", box, scale, make_logo.SMALL_OUTLINE, "#ffffff")
+    return _svg(FRAME_W, FRAME_H,
+                [f'<defs>{make_logo.glow_filter("title")}{"".join(defs)}</defs>', line])
+
+
+def _still_command(png, length_ms, out):
+    r"""\brief The ffmpeg argv rendering a silent still card to a 60 fps mp4 of length_ms: the PNG
+    looped with silence (anullsrc), AAC 48 kHz stereo, H.264 yuv420p at
+    assemble.OUTPUT["crf"]."""
+    length = length_ms / 1000
+    return ["ffmpeg", "-y", "-v", "error", "-loop", "1", "-t", f"{length + 1}", "-i", str(png),
+            "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-filter_complex",
+            f"[0:v]fps=60,setsar=1,format=yuv420p[v];[1:a]atrim=duration={length}[a]",
+            "-map", "[v]", "-map", "[a]", "-t", f"{length}", "-r", "60", "-c:v", "libx264",
+            "-pix_fmt", "yuv420p", "-crf", str(assemble.OUTPUT["crf"]), "-c:a", "aac",
+            "-ar", "48000", "-ac", "2", str(out)]
+
+
 def mark_svg(kind, label):
     r"""\brief A 320x80 speed mark as an SVG string with a transparent background (no
     background rect).
@@ -1047,9 +1097,9 @@ def table_svg(table):
 
 
 def _starts_run(segments, k):
-    r"""\brief Whether segment k starts a run: the first, a design segment, the one after a design
-    segment, or one whose point differs from the previous one's."""
-    if k == 0 or "design" in segments[k] or "design" in segments[k - 1]:
+    r"""\brief Whether segment k starts a run: the first, a design or card segment, the one after
+    a design or card segment, or one whose point differs from the previous one's."""
+    if k == 0 or any(kind in segments[i] for kind in ("design", "card") for i in (k, k - 1)):
         return True
     return segments[k]["point"] != segments[k - 1]["point"]
 
@@ -1066,12 +1116,16 @@ def sentence(text):
 
 
 def _design_sentences(design):
-    r"""\brief The sentences of a design card: its heading, then each line's text and, when it
-    has one, its accent."""
-    parts = [sentence(design["heading"])]
+    r"""\brief The automatic spoken text of a design card: the sentence of each level-0 line's
+    text, then of its accent when it has one, in line order, joined by one space; the heading and
+    level-1 lines (with their accents) are not read; "" without a level-0 line. A string entry is
+    a level-0 line. Pure."""
+    parts = []
     for entry in design["lines"]:
         if isinstance(entry, str):
             parts.append(sentence(entry))
+            continue
+        if entry.get("level", 0) != 0:
             continue
         parts.append(sentence(entry["text"]))
         if "accent" in entry:
@@ -1081,9 +1135,11 @@ def _design_sentences(design):
 
 def _segment_sentences(segments, k):
     r"""\brief The automatic spoken text of split, grid or table segment k (0-based): its body's new
-    lines only, as spoken_texts says (LESSON.md, "Narration")."""
+    lines only, as spoken_texts says (LESSON.md, "Narration"); its previous segment is the last
+    one before it that is not a card."""
     segment = segments[k]
-    previous = segments[k - 1] if k > 0 else None
+    earlier = [s for s in segments[:k] if "card" not in s]
+    previous = earlier[-1] if earlier else None
     if previous is not None and ("design" in previous or previous["point"] != segment["point"]):
         previous = None
     parts = []
@@ -1102,16 +1158,18 @@ def _segment_sentences(segments, k):
 def spoken_texts(lesson):
     r"""\brief The narrated cards of `lesson` in timeline order as (key, text) pairs: "title",
     "segment_<k>" (k from 1, every segment), "coda_<j>" (j from 1), "summary"; text "" for a
-    silent card. Empty list when lesson has "narration": false; a lesson without the key is
+    silent card. A card segment's text is always "". Empty list when lesson has "narration": false; a lesson without the key is
     narrated. A table segment is read like a split.
     \detail title: "title_say", else kicker + " " + title. A split, grid or table segment: its "say",
-    else the sentences of its body's new lines, joined by one space (a list body: the entries
-    after the previous segment's body when that segment has the same point, is not a design
+    else the sentences of its body's new lines, joined by one space (the previous segment is
+    the last one before it that is not a card segment; a list body: the entries after the
+    previous segment's body when that segment has the same point, is not a design
     segment and its body is a list that is a prefix of this one, otherwise all entries, ""
     entries skipped; a text body: the text unless that same-point previous segment's body is
     the same text); the point's keyword and the note are never read, and an empty result is
-    a silent segment. A design segment or coda entry: its "say", else the sentences of the
-    heading, then each line's text and its accent when present. summary: per row its "say"
+    a silent segment. A design segment or coda entry: its "say", else the sentences of
+    each level-0 line's text and its accent when present (heading and level-1 lines unread,
+    "" without a level-0 line). summary: per row its "say"
     (skipped when "") or key + ": " + body, each through sentence, joined by one space.
     \pre lesson passed load_lesson. Pure."""
     if not lesson.get("narration", True):
@@ -1119,7 +1177,9 @@ def spoken_texts(lesson):
     texts = [("title", lesson.get("title_say", f"{lesson['kicker']} {lesson['title']}"))]
     segments = lesson["segments"]
     for k, segment in enumerate(segments):
-        if "say" in segment:
+        if "card" in segment:
+            text = ""
+        elif "say" in segment:
             text = segment["say"]
         elif "design" in segment:
             text = _design_sentences(segment["design"])
@@ -1180,13 +1240,14 @@ def narration_path(work, text):
 def expected_length_ms(timing, lesson, segment_ms, coda_ms=()):
     r"""\brief logo_ms + title_ms + sum(segment_ms) + summary_ms + ad_ms - (runs + 3) * fade_ms,
     runs = the number of segments that start a run in lesson["segments"]: the first, every
-    design segment, every segment after a design segment, and every segment whose point
+    design or card segment, every segment after one, and every segment whose point
     differs from the previous one's (without design segments: the maximal runs of equal
     "point").
     plus, when lesson has "outro", title_ms + sum(out_ms - in_ms over its clips) - 2 * fade_ms;
     plus sum(coda_ms) - len(coda_ms) * fade_ms.
     \pre segment_ms[k] is segment k's full length in ms (0-based, len(segment_ms) == number of
-    segments): its played span (split out_ms - in_ms, grid and design duration_ms) plus its
+    segments): its played span (split out_ms - in_ms, grid, table, design and card duration_ms)
+    plus its
     hold_ms (0 when absent). coda_ms[j] is coda entry j's duration_ms + hold_ms, empty without
     a coda. Pure."""
     length = (timing["logo_ms"] + timing["title_ms"] + sum(segment_ms) + lesson["summary_ms"]
@@ -1212,8 +1273,8 @@ def build_edit(timing, lesson, segment_ms, assets, coda_ms=(), narrated_cards=fr
     "out_ms": out_ms - in_ms, "audio": true}, clip 1 faded ("xfade_ms" fade_ms, "transition"
     "black"), later clips cut ("xfade_ms" 0, no "transition"); each coda entry j as {"file":
     coda_<j>, "in_ms": 0, "out_ms": coda_ms[j-1], "audio": true}, faded; ad (ad_ms). The title,
-    each segment that starts a run (the first, a design segment, the one after a design
-    segment, one whose point differs from the previous segment's), the summary, every coda
+    each segment that starts a run (the first, a design or card segment, the one after a design
+    or card segment, one whose point differs from the previous segment's), the summary, every coda
     entry and the ad carry "xfade_ms" fade_ms and "transition" "black"; any other segment
     carries "xfade_ms" 0 and no "transition"; with fade_ms 0 no join after the logo has a
     "transition". Its clip_edit length equals expected_length_ms(timing, lesson, segment_ms,
@@ -1333,13 +1394,13 @@ def _git_path(args):
 
 def _segment_uses(segment):
     r"""\brief (file, end_ms) for every capture use of a segment, tiles row-major, a design
-    segment's left then right; none for a table segment."""
+    segment's left then right; none for a table or card segment."""
     if "split" in segment:
         return [(segment["split"], segment["out_ms"])]
     if "design" in segment:
         return [(segment[side]["file"], segment[side]["in_ms"] + segment["duration_ms"])
                 for side in ("left", "right")]
-    if "table" in segment:
+    if "table" in segment or "card" in segment:
         return []
     return [(tile["file"], tile["in_ms"] + (STILL_MS if tile.get("still", False)
                                             else segment["duration_ms"]))
@@ -1347,7 +1408,7 @@ def _segment_uses(segment):
 
 
 def _played_ms(segment):
-    r"""\brief The played span in ms: a split's out_ms - in_ms, a grid's, design or table
+    r"""\brief The played span in ms: a split's out_ms - in_ms, a grid's, design, table or card
     segment's duration_ms."""
     if "split" in segment:
         return segment["out_ms"] - segment["in_ms"]
@@ -1418,6 +1479,17 @@ def _card_command(png, voice_wav, length_ms, out):
             "-ar", "48000", "-ac", "2", str(out)]
 
 
+def _held_enable(item, segment):
+    r"""\brief The ffmpeg enable expression of a split's spotlight, box or callout:
+    'gte(t,start)*lt(t,end)' with start = (from_ms - in_ms) / 1000 and end = (to_ms - in_ms) /
+    1000, or 'gte(t,start)' (on to the segment's end, through the whole hold) when to_ms ==
+    out_ms. Pure."""
+    start = (item["from_ms"] - segment["in_ms"]) / 1000
+    if item["to_ms"] == segment["out_ms"]:
+        return f"gte(t,{start})"
+    return f"gte(t,{start})*lt(t,{(item['to_ms'] - segment['in_ms']) / 1000})"
+
+
 def _segment_command(segment, sections, panel, u_tile, marks, audio_file, audio_in_ms, out,
                      voice=None, callouts=(), table=None):
     r"""\brief The ffmpeg argv rendering one segment to a 1920x1080, 60 fps mp4: the video area
@@ -1433,12 +1505,15 @@ def _segment_command(segment, sections, panel, u_tile, marks, audio_file, audio_
     paths of the segment's "marks" in order, each overlaid at (MARK x, MARK y) while the
     segment's clock is in [(from_ms - in_ms) / 1000, (to_ms - in_ms) / 1000) s. A split's
     "spotlights" are drawn in order after the area is padded to 1920x1080 and before the boxes:
-    while the segment's clock is in [(from_ms - in_ms) / 1000, (to_ms - in_ms) / 1000) every
+    while the segment's clock is in [(from_ms - in_ms) / 1000, (to_ms - in_ms) / 1000), or from
+    (from_ms - in_ms) / 1000 to the segment's end (through the hold) when to_ms == out_ms, every
     pixel outside (x, y, w, h) is gray at SPOTLIGHT["dim"] (0.4) times its Rec.601 luma
     (0.299 R + 0.587 G + 0.114 B), and the rectangle keeps the source; outside the window the
     frame is unchanged. A split's "boxes" are drawn in order after the area is padded to 1920x1080 and before the marks and
-    the panel: a drawbox outline of thickness 4 in 0x8fd6a0 at (x, y, w, h), enabled over the
-    same clock window as a mark. `voice` (wav path, voice_ms), when given, is one more input
+    the panel: a drawbox outline of thickness 4 in 0x8fd6a0 at (x, y, w, h), enabled over
+    [(from_ms - in_ms) / 1000, (to_ms - in_ms) / 1000) s, or from (from_ms - in_ms) / 1000 to the
+    segment's end when to_ms == out_ms; a mark always keeps its window, so the hold never shows
+    one. `voice` (wav path, voice_ms), when given, is one more input
     mixed over the audio as _voice_filters says; the output keeps its length.
     A table segment's area is the PNG `table` looped, at 60 fps, trimmed to played + hold_ms,
     with silence (`audio_file` None). A split's "blackout" is fade=t=in:st=(to_ms - in_ms) /
@@ -1448,7 +1523,8 @@ def _segment_command(segment, sections, panel, u_tile, marks, audio_file, audio_
     frame at to_ms, the full image from the next frame; the audio and every overlay are
     unchanged. `callouts` are the callout PNG paths of the split's "callouts" in order, each
     overlaid at (0, 300) after the marks and before the panel while the segment's clock is in
-    [(from_ms - in_ms) / 1000, (to_ms - in_ms) / 1000) s.
+    [(from_ms - in_ms) / 1000, (to_ms - in_ms) / 1000) s, or from (from_ms - in_ms) / 1000 to the
+    segment's end when to_ms == out_ms.
     \pre `segment` is a split, grid or table segment; `table` is given for a table segment."""
     played = _played_ms(segment) / 1000
     length = _segment_ms(segment) / 1000
@@ -1510,23 +1586,19 @@ def _segment_command(segment, sections, panel, u_tile, marks, audio_file, audio_
     mix = ":".join(f"{out_channel}{in_channel}={SPOTLIGHT['dim'] * weight:.4f}"
                    for out_channel in "rgb" for in_channel, weight in zip("rgb", LUMA))
     for j, spot in enumerate(segment.get("spotlights", ())):
-        start = (spot["from_ms"] - segment["in_ms"]) / 1000
-        end = (spot["to_ms"] - segment["in_ms"]) / 1000
         filters.append(f"{base}split=3[sp{j}o][sp{j}g][sp{j}c]")
         filters.append(f"[sp{j}g]colorchannelmixer={mix}[sp{j}d]")
         filters.append(f"[sp{j}c]crop=w={spot['w']}:h={spot['h']}:x={spot['x']}:y={spot['y']}"
                        f"[sp{j}r]")
         filters.append(f"[sp{j}d][sp{j}r]overlay=x={spot['x']}:y={spot['y']}[sp{j}l]")
-        filters.append(f"[sp{j}o][sp{j}l]overlay=x=0:y=0:enable='gte(t,{start})*lt(t,{end})'"
-                       f"[spot{j}]")
+        filters.append(f"[sp{j}o][sp{j}l]overlay=x=0:y=0:"
+                       f"enable='{_held_enable(spot, segment)}'[spot{j}]")
         base = f"[spot{j}]"
     for j, box in enumerate(segment.get("boxes", ())):
-        start = (box["from_ms"] - segment["in_ms"]) / 1000
-        end = (box["to_ms"] - segment["in_ms"]) / 1000
         # ISSUE 26-12-13-04 Lesson attention box vanishes on bright or green footage
         filters.append(f"{base}drawbox=x={box['x']}:y={box['y']}:w={box['w']}:h={box['h']}:"
                        f"color=0x{GREEN[1:]}:t={BOX['thickness']}:"
-                       f"enable='gte(t,{start})*lt(t,{end})'[box{j}]")
+                       f"enable='{_held_enable(box, segment)}'[box{j}]")
         base = f"[box{j}]"
     for j, (mark, png) in enumerate(zip(segment.get("marks", ()), marks)):
         index = video_inputs + 1 + j
@@ -1539,10 +1611,8 @@ def _segment_command(segment, sections, panel, u_tile, marks, audio_file, audio_
     for j, (callout, png) in enumerate(zip(segment.get("callouts", ()), callouts)):
         index = _input_count(inputs)
         inputs += ["-loop", "1", "-t", f"{length + 1}", "-i", str(png)]
-        start = (callout["from_ms"] - segment["in_ms"]) / 1000
-        end = (callout["to_ms"] - segment["in_ms"]) / 1000
         filters.append(f"{base}[{index}:v]overlay=x=0:y={CALLOUT['frame_y']}:shortest=1:"
-                       f"enable='gte(t,{start})*lt(t,{end})'[callout{j}]")
+                       f"enable='{_held_enable(callout, segment)}'[callout{j}]")
         base = f"[callout{j}]"
     filters.append(f"{base}[{video_inputs}:v]overlay=x={VIDEO_W}:y=0:shortest=1,format=yuv420p"
                    "[v]")
@@ -1698,7 +1768,9 @@ def main(argv):
     16-tile grid 4 x 4, each tile in its grid_tile_rects box; a still tile shows the frame at
     its in_ms for the segment's whole length (played span and hold) while every other file tile
     plays [in_ms, in_ms + duration_ms) and holds its own last frame; a split's boxes drawn as _segment_command says; a
-    design segment through _design_command after an ffprobe of left's audio streams),
+    design segment through _design_command after an ffprobe of left's audio streams; a card
+    segment k as card_<k>.png, rsvg-convert of card_svg, rendered silent through _still_command
+    for duration_ms + hold_ms),
     outro_<j>.mp4 per outro clip (j 1-based; _outro_command; an ffprobe of the clip's audio
     streams first, silence when none), coda_<j>.mp4 per coda entry (as a design segment), then
     assembly.json, then edit.py writes OUT; prints
@@ -1870,6 +1942,11 @@ def main(argv):
                         ["rsvg-convert", "-w", str(FRAME_W), "-h", str(DESIGN_H), "-o", str(png)],
                         design_svg(design)))
     for k, segment in enumerate(segments, start=1):
+        if "card" in segment:
+            renders.append(("rsvg-convert",
+                            ["rsvg-convert", "-w", str(FRAME_W), "-h", str(FRAME_H), "-o",
+                             str(work / f"card_{k}.png")], card_svg(segment["card"])))
+            continue
         if "design" in segment:
             continue
         document = panel_svg(segment["point"], len(points), points[segment["point"] - 1],
@@ -1916,6 +1993,12 @@ def main(argv):
         return (voices[key], voice_ms[key]) if key in voice_ms else None
 
     for k, segment in enumerate(segments, start=1):
+        if "card" in segment:
+            command = _still_command(work / f"card_{k}.png", _segment_ms(segment),
+                                     assets[f"segment_{k}"])
+            if _run_tool("ffmpeg", command) is None:
+                return 1
+            continue
         if "design" in segment:
             command = _render_design(segment, sections, work / f"design_{k}.png",
                                      assets[f"segment_{k}"], voice(f"segment_{k}"))

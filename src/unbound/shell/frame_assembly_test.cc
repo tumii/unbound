@@ -44,10 +44,14 @@
 #include "src/unbound/world/color_palette.hpp"
 #include "src/unbound/world/color_scheme.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/overview_level.hpp"
+#include "src/unbound/world/region.hpp"
+#include "src/unbound/world/volume_sample.hpp"
 #include "unbound/common/gender.hpp"
 #include "unbound/common/interp.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/types.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/game/bot_name.hpp"
 #include "unbound/game/game_mode.hpp"
@@ -164,12 +168,12 @@ class FrameAssemblyTest : public ::testing::Test {
     FrameInputs m_in;
     std::shared_ptr<SessionView> m_view;
     GameMap m_map = flatFloor();
-    OverviewTerrain m_terrain;
+    OverviewLevels m_overview_levels{.terrains = {OverviewTerrain{}}};
     OverviewStructures m_structures;
     std::vector<MapObjective> m_flag_stands;
     MatchHudView m_match;
     AssemblyContext m_context{.map = m_map,
-                              .overview_terrain = m_terrain,
+                              .overview_levels = m_overview_levels,
                               .overview_structures = m_structures,
                               .flag_stands = m_flag_stands};
     AssemblyState m_state = makeAssemblyState(k_second_ns);
@@ -2176,6 +2180,189 @@ TEST_F(TeamlessReplaySmokeTest, SmokeATwoTeamReplayDrawsTheParsedLayout) {
     replayWith(2, 1, 2);
     FrameAssembly const a = assemble();
     EXPECT_EQ(a.hud.layout, &m_reload.spectator_hud_layout);
+}
+
+// -- minimap level ----------------------------------------------------------------------------
+
+// AssemblyState::minimap_level: overviewLevelAt's held level for the minimap's viewer (the
+// followed agent), empty while there is none; on a flat floor 0 m / ceiling 20 m / roof 60 m map
+// (level boundary 40 m) and on the baked cave.
+class MinimapLevelTest : public FrameAssemblyTest {
+   protected:
+    static constexpr std::uint64_t k_a = 5;
+    static constexpr std::uint64_t k_b = 6;
+
+    MinimapLevelTest() {
+        GameMap map = flatFloor();
+        map.layers.clear();
+        for (double h : {0.0, 20'000.0, 60'000.0}) {
+            map.layers.push_back(
+                map_fixtures_detail::buildLayer(9, 9, 2000.0, [h](double, double) { return h; }));
+        }
+        buildRegionIndex(&map);
+        useMap(std::move(map));
+        m_view->local.has_body = false;
+        m_view->local.bodiless_kind = ui::BodilessKind::k_watching;
+    }
+
+    void useMap(GameMap map) {
+        m_map = std::move(map);
+        m_overview_levels = buildOverviewLevels(m_map, 4, 4);
+    }
+
+    // Agents a and b live over the origin with their feet at za and zb.
+    void agentsAt(std::int64_t za_mm, std::int64_t zb_mm) {
+        PlayerState a = bot(k_a, suit::SuitType::k_light);
+        PlayerState b = bot(k_b, suit::SuitType::k_heavy);
+        a.live.vitals.armor = 500;
+        b.live.vitals.armor = 500;
+        a.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, za_mm * mm};
+        b.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, zb_mm * mm};
+        m_view->others =
+            std::make_shared<std::vector<PlayerState> const>(std::vector<PlayerState>{a, b});
+    }
+
+    void follow(std::uint64_t id) {
+        m_cameras.spectating = true;
+        m_cameras.spectate.following = true;
+        m_cameras.spectate.target_id = id;
+        ui::SpectatorFrame frame;
+        frame.follow_id = id;
+        frame.view = ui::FollowView::k_third;
+        m_context.spectator_frame = frame;
+    }
+
+    void frame() {
+        begin();
+        (void)assemble();
+    }
+};
+
+TEST_F(MinimapLevelTest, AFollowedAgentOnTheFloorIsOnLevelZeroAndOnTheRoofOnLevelOne) {
+    agentsAt(0, 0);
+    follow(k_a);
+    frame();
+    EXPECT_EQ(m_state.minimap_level, std::optional<std::uint32_t>{0u});
+    EXPECT_EQ(m_state.minimap_level_agent, std::optional<std::uint64_t>{k_a});
+    agentsAt(60'000, 0);
+    frame();
+    EXPECT_EQ(m_state.minimap_level, std::optional<std::uint32_t>{1u});
+}
+
+TEST_F(MinimapLevelTest, WithoutAViewerTheLevelIsEmpty) {
+    agentsAt(60'000, 0);
+    follow(k_a);
+    frame();
+    ASSERT_TRUE(m_state.minimap_level.has_value());
+    m_cameras = CameraState{};
+    m_context.spectator_frame.reset();
+    frame();
+    EXPECT_FALSE(m_state.minimap_level.has_value());
+    EXPECT_FALSE(m_state.minimap_level_agent.has_value());
+}
+
+TEST_F(MinimapLevelTest, TheFollowedAgentKeepsItsHeldLevelInsideTheBand) {
+    agentsAt(60'000, 38'600);
+    follow(k_a);
+    frame();
+    ASSERT_EQ(m_state.minimap_level, std::optional<std::uint32_t>{1u});
+    agentsAt(38'600, 38'600);  // probe 39.6 m: below the boundary, inside the held band
+    frame();
+    EXPECT_EQ(m_state.minimap_level, std::optional<std::uint32_t>{1u});
+}
+
+TEST_F(MinimapLevelTest, ANewlyFollowedAgentIgnoresThePreviousAgentsHeldLevel) {
+    agentsAt(60'000, 38'600);
+    follow(k_a);
+    frame();
+    ASSERT_EQ(m_state.minimap_level, std::optional<std::uint32_t>{1u});
+    follow(k_b);  // probe 39.6 m: level 0 without a held level, 1 with the previous one
+    frame();
+    EXPECT_EQ(m_state.minimap_level_agent, std::optional<std::uint64_t>{k_b});
+    EXPECT_EQ(m_state.minimap_level, std::optional<std::uint32_t>{0u});
+}
+
+TEST_F(MinimapLevelTest, TheMinimapShowsTheFollowedAgentsLevelGrid) {
+    agentsAt(0, 0);
+    follow(k_a);
+    begin();
+    EXPECT_EQ(assemble().hud.overview_terrain, &m_overview_levels.at(0));
+    agentsAt(60'000, 0);
+    begin();
+    EXPECT_EQ(assemble().hud.overview_terrain, &m_overview_levels.at(1));
+}
+
+TEST_F(MinimapLevelTest, WithoutAViewerTheMinimapShowsTheDefaultLevelGrid) {
+    GameMap map = m_map;
+    map.spawn_layer = 2u;  // default level 1, so it differs from the floor level
+    useMap(std::move(map));
+    ASSERT_EQ(m_overview_levels.default_level, 1u);
+    agentsAt(0, 0);
+    begin();
+    FrameAssembly const a = assemble();
+    EXPECT_EQ(a.hud.overview_terrain, &m_overview_levels.at(m_overview_levels.default_level));
+    EXPECT_FALSE(m_state.minimap_level.has_value());
+    EXPECT_FALSE(m_state.minimap_level_agent.has_value());
+}
+
+TEST_F(MinimapLevelTest, TheEgoInTheWorldIsTheViewerWithoutAFollowedAgent) {
+    m_view->local.has_body = true;
+    m_view->local.state.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 60'000 * mm};
+    begin();
+    FrameAssembly a = assemble();
+    ASSERT_TRUE(a.ego_in_world);
+    EXPECT_EQ(a.hud.overview_terrain, &m_overview_levels.at(1));
+    EXPECT_EQ(m_state.minimap_level, std::optional<std::uint32_t>{1u});
+    m_view->local.state.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    begin();
+    a = assemble();
+    EXPECT_EQ(a.hud.overview_terrain, &m_overview_levels.at(0));
+    EXPECT_EQ(m_state.minimap_level, std::optional<std::uint32_t>{0u});
+}
+
+TEST_F(MinimapLevelTest, AHeldLevelBeyondANewMapsLevelsCountsAsNone) {
+    agentsAt(60'000, 0);
+    follow(k_a);
+    frame();
+    ASSERT_EQ(m_state.minimap_level, std::optional<std::uint32_t>{1u});
+    GameMap one_level = flatFloor();
+    buildRegionIndex(&one_level);
+    useMap(std::move(one_level));
+    ASSERT_EQ(m_overview_levels.terrains.size(), 1u);
+    begin();
+    EXPECT_EQ(assemble().hud.overview_terrain, &m_overview_levels.at(0));
+    EXPECT_EQ(m_state.minimap_level, std::optional<std::uint32_t>{0u});
+}
+
+TEST_F(MinimapLevelTest, ClimbingTheCaveShaftSwitchesToTheTopOnceAboveTheBoundary) {
+    useMap(loadMap("maps/ubd_cave.map.ubd"));
+    MilliMeterF64 const o = milliMetersF64(0.0);
+    double const boundary_mm = overviewLevelBoundary(m_map, 0, o, o).numerical_value_in(mm);
+    std::int64_t const top_m =
+        static_cast<std::int64_t>(layerSurfaceAt(m_map, 2, o, o).height_mm.numerical_value_in(mm) /
+                                  1000.0) +
+        2;
+    follow(k_a);
+    int switches = 0;
+    std::optional<std::uint32_t> last;
+    std::int64_t switched_at_m = -1;
+    for (std::int64_t z_m = 0; z_m <= top_m; ++z_m) {
+        agentsAt(z_m * 1000, 0);
+        frame();
+        ASSERT_TRUE(m_state.minimap_level.has_value()) << z_m;
+        if (last.has_value() && *last != *m_state.minimap_level) {
+            ++switches;
+            switched_at_m = z_m;
+        }
+        last = m_state.minimap_level;
+    }
+    EXPECT_EQ(switches, 1);
+    EXPECT_EQ(last, std::optional<std::uint32_t>{1u});
+    // The switch is at the first whole metre whose probe clears the boundary by the held band.
+    double const switch_probe_mm =
+        static_cast<double>(switched_at_m) * 1000.0 + k_overview_level_probe_mm;
+    EXPECT_GE(switch_probe_mm, boundary_mm + k_overview_level_hysteresis_mm);
+    EXPECT_LT(switch_probe_mm - 1000.0, boundary_mm + k_overview_level_hysteresis_mm);
 }
 
 }  // namespace

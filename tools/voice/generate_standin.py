@@ -4,13 +4,13 @@
 """Generates one faction's stand-in voice pack (sounds/voice/standin_<faction>[_female]/) with Kokoro-82M.
 
 Usage: generate_standin.py --model kokoro-v1.0.onnx --voices voices-v1.0.bin --out DIR
-       --faction {deep,core,merc} [--gender {male,female}]
+       --faction {deep,core,merc} [--gender {male,female}] [--words-only]
 
 --gender picks the voice table: FACTIONS for male (the default), FEMALE_FACTIONS for female.
 
 Needs `pip install kokoro-onnx` and the two model files of the kokoro-onnx release
-model-files-v1.0. Writes one PCM16 mono WAV at Kokoro's rate per entry of LINES, named
-<file>.wav; each clip is trimmed to its first and last sample above TRIM_LEVEL (plus PAD_S of
+model-files-v1.0. Writes one PCM16 mono WAV at Kokoro's rate per entry of LINES, then of WORDS,
+named <file>.wav (--words-only: WORDS alone); each clip is trimmed to its first and last sample above TRIM_LEVEL (plus PAD_S of
 the original on either side, clamped to the clip), faded in and out over FADE_S and
 peak-normalized to PEAK. The model weights
 are Apache-2.0 (hexgrad/Kokoro-82M).
@@ -112,6 +112,28 @@ LINES = [
     ("grab_time", "Grabbing!"),
 ]
 
+# The word clips a capper grab call appends after its line's clip, in VoiceWord order
+# (unbound/game/voice_words.hpp): stem "word_" + the enumerator name without "k_".
+WORDS = [
+    ("word_front", "front"),
+    ("word_back", "back"),
+    ("word_left", "left"),
+    ("word_right", "right"),
+    ("word_west", "west"),
+    ("word_east", "east"),
+    ("word_to", "to"),
+    ("word_exit", "exit"),
+    ("word_in_5s", "in five seconds"),
+    ("word_in_10s", "in ten seconds"),
+    ("word_in_15s", "in fifteen seconds"),
+    ("word_in_20s", "in twenty seconds"),
+    ("word_in_25s", "in twenty-five seconds"),
+    ("word_in_30s", "in thirty seconds"),
+    ("word_in_35s", "in thirty-five seconds"),
+    ("word_in_40s", "in forty seconds"),
+    ("word_in_45s", "in forty-five seconds"),
+]
+
 
 def shape(samples, rate):
     """Trims to the loud span (plus PAD_S), fades both ends and peak-normalizes to PEAK.
@@ -158,10 +180,11 @@ def write_wav(path, values, rate):
 
 
 def main(argv):
-    """Writes one PCM16 mono WAV at Kokoro's rate per LINES entry to DIR/<stem>.wav.
+    """Writes one PCM16 mono WAV at Kokoro's rate per LINES entry, then per WORDS entry, to
+    DIR/<stem>.wav; with --words-only, per WORDS entry alone.
 
-    Takes --model, --voices, --out DIR, --faction {deep,core,merc} (required) and --gender
-    {male,female} (default male); speaks with voice_for(faction, gender), so female uses
+    Takes --model, --voices, --out DIR, --faction {deep,core,merc} (required), --gender
+    {male,female} (default male) and --words-only; speaks with voice_for(faction, gender), so female uses
     FEMALE_FACTIONS; prints one line per clip and returns 0. An unknown or missing --faction or an
     unknown --gender is an argparse error (exit 2) raised before kokoro_onnx is imported.
     """
@@ -171,6 +194,7 @@ def main(argv):
     parser.add_argument("--out", required=True)
     parser.add_argument("--faction", required=True, choices=sorted(FACTIONS))
     parser.add_argument("--gender", choices=GENDERS, default="male")
+    parser.add_argument("--words-only", action="store_true")
     args = parser.parse_args(argv)
     voice, lang = voice_for(args.faction, args.gender)
     from kokoro_onnx import Kokoro
@@ -178,7 +202,7 @@ def main(argv):
     kokoro = Kokoro(args.model, args.voices)
     out = pathlib.Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    for stem, text in LINES:
+    for stem, text in (WORDS if args.words_only else LINES + WORDS):
         samples, rate = kokoro.create(text, voice=voice, speed=1.0, lang=lang)
         values = shape([float(s) for s in samples], rate)
         write_wav(out / f"{stem}.wav", values, rate)

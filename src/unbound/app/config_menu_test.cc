@@ -155,8 +155,7 @@ TEST(SelfViewTokensTest, ConfigChoicesAreTheRenderTokensInOrder) {
         EnumField const* const enum_field = std::get_if<EnumField>(&field.spec);
         ASSERT_NE(enum_field, nullptr);
         std::vector<std::string_view> const expected = {
-            render::selfViewToken(render::SelfView::k_none),
-            render::selfViewToken(render::SelfView::k_low),
+            render::selfViewToken(render::SelfView::k_no),
             render::selfViewToken(render::SelfView::k_med),
             render::selfViewToken(render::SelfView::k_high)};
         EXPECT_EQ(enum_field->choices, expected);
@@ -350,6 +349,26 @@ FieldDescriptor const& descriptorFor(std::string_view key) {
     }
     ADD_FAILURE() << "no descriptor " << key;
     return fieldDescriptors().front();
+}
+
+TEST(FieldMattersForTest, MeshQualityMattersOnlyForMeshSuits) {
+    GameConfig config;
+    for (std::string const model : {"body", "capsule"}) {
+        config.suit_model = model;
+        EXPECT_FALSE(fieldMattersFor(descriptorFor("mesh_quality"), config)) << model;
+        EXPECT_TRUE(fieldMattersFor(descriptorFor("suit_model"), config)) << model;
+    }
+    config.suit_model = "mesh";
+    EXPECT_TRUE(fieldMattersFor(descriptorFor("mesh_quality"), config));
+}
+
+TEST(FieldMattersForTest, EveryOtherFieldMattersWhateverTheSuitModel) {
+    GameConfig config;
+    config.suit_model = "capsule";
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.key == "mesh_quality") continue;
+        EXPECT_TRUE(fieldMattersFor(field, config)) << field.key;
+    }
 }
 
 TEST(ConfigMenuFieldShownTest, RuleHoldsForEveryDescriptor) {

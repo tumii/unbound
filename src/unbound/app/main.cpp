@@ -161,8 +161,8 @@
 #include "src/unbound/world/command_grammar.hpp"
 #include "src/unbound/world/map_catalog.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/overview_level.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
-#include "src/unbound/world/overview_terrain_build.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/angle.hpp"
@@ -849,14 +849,14 @@ int main(int argc, char** argv) {
     // The knowledge worker's copy of the map: a step still running on an earlier map keeps that
     // map alive, so replacing it never waits for the step.
     std::shared_ptr<unbound::GameMap const> shared_map;
-    // The HUD minimap / 2D bird's-eye / browser watch view's one shared terrain grid -- built
-    // once per map (never per frame, never per query), rebuilt below whenever the map changes.
-    unbound::OverviewTerrain overview_terrain;
+    // The HUD overviews' terrain grids, one per map level -- built once per map (never per
+    // frame, never per query), rebuilt below whenever the map changes.
+    unbound::OverviewLevels overview_levels;
     // The same overviews' once-per-map visible structure footprints, rebuilt alongside
-    // overview_terrain whenever the map changes.
+    // overview_levels whenever the map changes.
     unbound::OverviewStructures overview_structures;
     // The map's own flag stands -- static map data, rebuilt below alongside
-    // overview_terrain whenever the map changes.
+    // overview_levels whenever the map changes.
     std::vector<unbound::MapObjective> flag_stands;
     double map_max_terrain_mm = 0.0;
 
@@ -1118,8 +1118,8 @@ int main(int argc, char** argv) {
         });
         steps.emplace_back([&] {
             shared_map = std::make_shared<unbound::GameMap const>(map);
-            overview_terrain = unbound::buildOverviewTerrain(map, unbound::k_overview_terrain_cells,
-                                                             unbound::k_overview_terrain_cells);
+            overview_levels = unbound::buildOverviewLevels(map, unbound::k_overview_terrain_cells,
+                                                           unbound::k_overview_terrain_cells);
             overview_structures = unbound::buildOverviewStructures(map);
             flag_stands = flagStandObjectives(map);
             map_max_terrain_mm = unbound::app::maxTerrainHeightMm(map);
@@ -1688,9 +1688,9 @@ int main(int argc, char** argv) {
                     // failure up to here leaves the old map and renderer intact.
                     std::shared_ptr<unbound::GameMap const> next_shared =
                         std::make_shared<unbound::GameMap const>(*loaded);
-                    unbound::OverviewTerrain next_terrain =
-                        unbound::buildOverviewTerrain(*loaded, unbound::k_overview_terrain_cells,
-                                                      unbound::k_overview_terrain_cells);
+                    unbound::OverviewLevels next_levels =
+                        unbound::buildOverviewLevels(*loaded, unbound::k_overview_terrain_cells,
+                                                     unbound::k_overview_terrain_cells);
                     unbound::OverviewStructures next_structures =
                         unbound::buildOverviewStructures(*loaded);
                     std::vector<unbound::MapObjective> next_stands = flagStandObjectives(*loaded);
@@ -1698,7 +1698,7 @@ int main(int argc, char** argv) {
                     renderer->releaseMap();
                     map = std::move(*loaded);
                     shared_map = std::move(next_shared);
-                    overview_terrain = std::move(next_terrain);
+                    overview_levels = std::move(next_levels);
                     overview_structures = std::move(next_structures);
                     flag_stands = std::move(next_stands);
                     map_max_terrain_mm = next_max_terrain_mm;
@@ -1880,7 +1880,7 @@ int main(int argc, char** argv) {
         frame.third_person_distance_scale = renderer->thirdPersonDistanceScale();
         frame.backend_swap = backend_swap;
         frame.map_changed = map_changed;
-        frame.map = unbound::shell::ShellMap{&map, &overview_terrain, &overview_structures,
+        frame.map = unbound::shell::ShellMap{&map, &overview_levels, &overview_structures,
                                              &flag_stands, map_max_terrain_mm};
         if (view->local.has_body) {
             unbound::profile::Scope const ski_lock_face_scope("main.ski_lock_face");

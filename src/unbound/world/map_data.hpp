@@ -146,8 +146,9 @@ struct GameMap {
     ///   that breaks this. Round-trips through saveMap/loadMap, absent included.
     std::optional<std::uint32_t> spawn_layer;
     /// \brief The ground layer the height-shade overview reads (overviewSurfaceHeight).
-    /// \detail Absent: upmostGroundLayer. bakeMap always sets it (the manifest's
-    ///   "overview_layer", else upmostGroundLayer). Same validity and round-trip as spawn_layer.
+    /// \detail Absent: defaultOverviewLayer falls back to spawn_layer, else 0. bakeMap always sets
+    ///   it (the manifest's "overview_layer", else the spawn layer folded up past closed ground
+    ///   layers). Same validity and round-trip as spawn_layer.
     std::optional<std::uint32_t> overview_layer;
 
     // Text signs the 3D view draws, in manifest order; render-only, never in the sim.

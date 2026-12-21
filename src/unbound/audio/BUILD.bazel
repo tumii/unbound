@@ -10,6 +10,7 @@ cc_library(
     deps = [
         "//unbound/common:weapon",
         "//unbound/game:voice_line",
+        "//unbound/game:voice_words",
     ],
 )
 
@@ -60,6 +61,7 @@ cc_library(
         # The explosion cue's load law reads blastCentreHitpoints.
         "//unbound/game:damage",
         "//unbound/game:voice_line",
+        "//unbound/game:voice_words",
     ],
 )
 
@@ -111,6 +113,8 @@ cc_test(
     srcs = ["sound_mixer_test.cc"],
     deps = [
         ":sound",
+        "//unbound/game:voice_line",
+        "//unbound/game:voice_words",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

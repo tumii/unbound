@@ -155,7 +155,6 @@ def main():
             {"heightmap": "ubdev_testbed_layer2.png", "z_zero_mm": 0, "z_step_mm": 1},
         ],
         "spawn_layer": 0,
-        "overview_layer": 2,
         "regions": [
             {
                 "shape": "circle",

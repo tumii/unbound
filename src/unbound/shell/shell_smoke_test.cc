@@ -34,7 +34,7 @@
 #include "src/unbound/ui/voice_menu.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/map_data.hpp"
-#include "src/unbound/world/overview_terrain.hpp"
+#include "src/unbound/world/overview_level.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -107,7 +107,7 @@ class ShellSmokeTest : public ::testing::Test {
         in.bindings = &m_bindings;
         in.input_bindings = &m_input_bindings;
         in.session = &m_session;
-        in.map = ShellMap{&m_map, &m_terrain, &m_structures, &m_flag_stands, 0.0};
+        in.map = ShellMap{&m_map, &m_overview_levels, &m_structures, &m_flag_stands, 0.0};
         in.panel_actions = std::exchange(m_panels, PanelActions{});
         in.map_changed = std::exchange(m_map_changed, false);
         ShellOutputs out = stepShell(m_state, in);
@@ -122,7 +122,7 @@ class ShellSmokeTest : public ::testing::Test {
     InputBindings m_input_bindings;
     ShellSession m_session;
     GameMap m_map = teamFloor();
-    OverviewTerrain m_terrain;
+    OverviewLevels m_overview_levels{.terrains = {OverviewTerrain{}}};
     OverviewStructures m_structures;
     std::vector<MapObjective> m_flag_stands;
     ShellState m_state;

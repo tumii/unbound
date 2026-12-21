@@ -627,6 +627,47 @@ std::vector<std::string> discoverCrosshairNames(std::string const& dir) {
     return std::vector<std::string>(names.begin(), names.end());
 }
 
+namespace {
+
+// One shipped graphics preset: default.graphics.cfg's window, frame-rate and UI lines around the
+// preset's own drawing detail.
+std::string graphicsPresetText(std::string_view name, std::string_view suit_model, int glow_percent,
+                               int local_lights, bool death_debris) {
+    std::string text = "# unbound graphics preset '" + std::string(name) +
+                       "' -- read-only; save under another name to change it.\n";
+    text += "window_width = 1920\n";
+    text += "window_height = 1080\n";
+    text += "max_render_fps = 240\n";
+    text += "vsync = true\n";
+    text += "ui_scale_percent = 100\n";
+    text += "render_mode = 3d\n";
+    text += "suit_model = " + std::string(suit_model) + "\n";
+    text += "mesh_quality = high\n";
+    text += "body_motion = true\n";
+    text += std::string("death_debris = ") + (death_debris ? "true" : "false") + "\n";
+    text += "glow_percent = " + std::to_string(glow_percent) + "\n";
+    text += "local_lights = " + std::to_string(local_lights) + "\n";
+    text += "bounds_grid_distance_m = 50\n";
+    text += "self_view = med\n";
+    text += "window_mode = borderless\n";
+    text += "screenshot_dir = screenshots\n";
+    return text;
+}
+
+}  // namespace
+
+std::optional<std::string_view> graphicsPresetFileText(std::string_view name) {
+    static std::array<std::string, 3> const k_texts = {
+        graphicsPresetText("low", "capsule", 0, 0, false),
+        graphicsPresetText("medium", "body", 100, 32, true),
+        graphicsPresetText("high", "mesh", 100, 128, true),
+    };
+    for (std::size_t i = 0; i < k_graphics_preset_names.size(); ++i) {
+        if (k_graphics_preset_names[i] == name) return k_texts[i];
+    }
+    return std::nullopt;
+}
+
 std::string_view tutorialLoadoutsFileText() {
     static std::string const k_text =
         "# unbound newcomer loadouts -- a fresh player set starts with these; edited by hand or "
@@ -919,12 +960,33 @@ void seedShippedFiles(std::string const& dir) {
     tutorial_file << tutorialLoadoutsFileText();
 }
 
+// Writes each graphics preset file `dir` lacks; returns how many it wrote. An existing preset file
+// is left as it is.
+int seedMissingGraphicsPresets(std::string const& dir) {
+    int written = 0;
+    for (std::string_view const name : k_graphics_preset_names) {
+        std::string const path =
+            dir + "/" + domainFileName(std::string(name), ConfigSection::k_graphics);
+        std::error_code ec;
+        if (std::filesystem::exists(path, ec)) continue;
+        std::ofstream file(path, std::ios::trunc);
+        if (!file) continue;
+        file << *graphicsPresetFileText(name);
+        if (file) ++written;
+    }
+    return written;
+}
+
 }  // namespace
 
 std::string ensureConfigDir(std::string const& dir) {
     namespace fs = std::filesystem;
     std::error_code ec;
-    if (fs::exists(dir, ec)) return {};  // already set up
+    if (fs::exists(dir, ec)) {
+        int const written = seedMissingGraphicsPresets(dir);
+        if (written == 0) return {};
+        return "seeded " + std::to_string(written) + " graphics preset file(s) in '" + dir + "'";
+    }
 
     fs::create_directories(dir, ec);
     GameConfig const defaults;
@@ -933,6 +995,7 @@ std::string ensureConfigDir(std::string const& dir) {
         file << serializeGameConfigDomain(domain, defaults);
     }
     seedShippedFiles(dir);
+    seedMissingGraphicsPresets(dir);
     return "seeded default configs in '" + dir + "'";
 }
 
@@ -1055,7 +1118,8 @@ bool isProtectedConfigName(std::string_view name) { return name == k_protected_c
 
 bool isReadOnlyConfigFile(std::string_view name, ConfigSection domain) {
     return isProtectedConfigName(name) ||
-           (name == k_tutorial_loadouts_name && domain == ConfigSection::k_loadouts);
+           (name == k_tutorial_loadouts_name && domain == ConfigSection::k_loadouts) ||
+           (domain == ConfigSection::k_graphics && graphicsPresetFileText(name).has_value());
 }
 
 bool domainDiffers(ConfigSection domain, GameConfig const& a, GameConfig const& b) {

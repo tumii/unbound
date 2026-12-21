@@ -318,6 +318,7 @@ cc_test(
         "//src/unbound/config:loadout_config",
         "//src/unbound/physics:sim",
         "//src/unbound/render:api",
+        "//src/unbound/shell:spawn_hold",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/testing:net_test_util",
         "//src/unbound/world:color_palette",
