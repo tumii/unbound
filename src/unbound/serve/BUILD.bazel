@@ -39,6 +39,7 @@ cc_library(
         "//unbound/common:gender",
         ":first_start",
         ":json_text",
+        ":map_editor_api",
         ":model_shot_spec",
         ":route_view",
         "//src/unbound/route",
