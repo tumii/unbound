@@ -4617,6 +4617,19 @@ cc_library(
     ],
 )
 
+# A blended rigid draw's CPU statement (entity.vert's seat-carry blend) and its bounding sphere: pure.
+cc_library(
+    name = "rigid_blend",
+    srcs = ["rigid_blend.cpp"],
+    hdrs = ["rigid_blend.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":camera3d",
+        ":entity_vertex",
+        ":view_cull",
+    ],
+)
+
 # Jet trails: contrail-like history behind firing thruster pods (pure data and functions).
 cc_library(
     name = "jet_trail",
