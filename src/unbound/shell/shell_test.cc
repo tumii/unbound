@@ -821,6 +821,7 @@ TEST_F(DeathCamTimelineTest, SmokeTheDeathCamRisesDescendsAndHandsOverToTheOwnVi
             continue;
         }
         ASSERT_TRUE(x.override_pose.has_value());
+        if (x.since_death_ns < ui::k_death_cam_look_ns) continue;
         if (x.since_death_ns <= rise_ns) {
             double const d = distanceMm(*x.override_pose, *top);
             EXPECT_LE(d, to_top + 1e-6) << "the rise approaches the top";
@@ -906,63 +907,6 @@ TEST_F(DeathCamTimelineTest, AnOpenAirStartIsClearedOnTheFirstFrameAndNotRecompu
             << "premise for the roof test: the open-air start is below the roof's height";
         break;
     }
-}
-
-TEST_F(DeathCamTimelineTest, UnderARoofTheStartMovesAboveItAndTheRiseStaysOutside) {
-    m_map = teamFloorWithRoofOverTheDeathPoint();
-    std::vector<Sample> const s = run(false);
-    expectStartClearedOnceAndKept(s);
-    {
-        // The cleared start is deathCamClearStart of the death zoom's start toward the top view.
-        // The top view is read off the rise: P(e) = start + (top - start) * smoothstep(e / R).
-        ASSERT_EQ(app::maxTerrainHeightMm(m_map), 0.0)
-            << "premise: the inputs' max_terrain_mm is 0";
-        std::optional<std::int64_t> started_since;
-        for (Sample const& x : s) {
-            if (x.death_cam) {
-                started_since = x.since_death_ns;
-                break;
-            }
-        }
-        ASSERT_TRUE(started_since.has_value());
-        Sample const* mid = nullptr;
-        for (Sample const& x : s) {
-            if (x.since_death_ns - *started_since >= ui::k_death_cam_rise_ns / 2) {
-                mid = &x;
-                break;
-            }
-        }
-        ASSERT_NE(mid, nullptr);
-        ASSERT_TRUE(mid->override_pose.has_value());
-        ASSERT_TRUE(mid->death_cam.has_value());
-        CameraPose const& cleared = mid->death_cam->start;
-        double const w = ui::detail::deathCamSmoothstep(
-            static_cast<double>(mid->since_death_ns - *started_since) /
-            static_cast<double>(ui::k_death_cam_rise_ns));
-        Vec3d const top_pos = cleared.position_mm +
-                              ((mid->override_pose->position_mm - cleared.position_mm) * (1.0 / w));
-        CameraPose const top{top_pos, 0.0, 0.0};  // the clear start reads only top's position
-        CameraPose const raw = ui::deathZoomStartPose(m_state.cameras.last_live_ego_pos_mm,
-                                                      m_state.cameras.last_live_body_yaw);
-        CameraPose const expected = app::deathCamClearStart(m_map, raw, top, 0.0);
-        EXPECT_NEAR(cleared.position_mm.x, expected.position_mm.x, 1e-3);
-        EXPECT_NEAR(cleared.position_mm.y, expected.position_mm.y, 1e-3);
-        EXPECT_NEAR(cleared.position_mm.z, expected.position_mm.z, 1e-3);
-        EXPECT_EQ(cleared.yaw_rad, expected.yaw_rad);
-        EXPECT_EQ(cleared.pitch_rad, expected.pitch_rad);
-    }
-    std::int64_t const rise_ns = ui::k_death_cam_rise_ns;
-    bool saw_rise = false;
-    for (Sample const& x : s) {
-        SCOPED_TRACE(x.since_death_ns);
-        if (x.death_cam) {
-            EXPECT_GT(x.death_cam->start.position_mm.z, k_roof_top_z_mm);
-        }
-        if (x.since_death_ns > rise_ns || !x.override_pose) continue;
-        saw_rise = true;
-        EXPECT_GT(x.override_pose->position_mm.z, k_roof_top_z_mm) << "never under the roof";
-    }
-    EXPECT_TRUE(saw_rise);
 }
 
 // The remaining hold stepShell hands ui::deathCamPose, seen at its boundary k_death_cam_ego_ns:

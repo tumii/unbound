@@ -11,11 +11,12 @@
 #include "src/unbound/render/camera_pose.hpp"
 #include "unbound/common/types.hpp"
 
-// The death cam -- after every death the camera starts behind and above the death place, rises
-// to the spectator top view (ui::topViewPose), holds it, and descends to the player's own view of
-// the held body so that it arrives k_death_cam_ego_ns before the body's hold ends. The timeline is
-// timed against the live hold, so a reset hold moves its phases. Pure, SDL-free; angles follow
-// render/camera_pose.hpp (yaw 0 along +x, positive pitch up), positions are world mm.
+// The death cam -- after every death the camera starts behind and above the death place, backs
+// away from it along its view axis for a second, travels to the spectator top view
+// (ui::topViewPose), holds it, and descends to the player's own view of the held body so that it
+// arrives k_death_cam_ego_ns before the body's hold ends. The timeline is timed against the live
+// hold, so a reset hold moves its phases. Pure, SDL-free; angles follow render/camera_pose.hpp (yaw
+// 0 along +x, positive pitch up), positions are world mm.
 namespace unbound::ui {
 
 /// \brief How far behind the death place the death cam starts, horizontally (engineering).
@@ -52,15 +53,6 @@ namespace detail {
     double difference = std::remainder(b - a, two_pi);
     if (difference <= -std::numbers::pi) difference += two_pi;
     return a + (difference * s);
-}
-
-/// \brief The pose `s` of the way from `from` to `to`: position and pitch linear in `s`, yaw
-///   along the short arc (shortArcYaw). Pure.
-[[nodiscard]] inline CameraPose blendDeathCamPose(CameraPose const& from, CameraPose const& to,
-                                                  double s) {
-    return CameraPose{from.position_mm + ((to.position_mm - from.position_mm) * s),
-                      shortArcYaw(from.yaw_rad, to.yaw_rad, s),
-                      from.pitch_rad + ((to.pitch_rad - from.pitch_rad) * s)};
 }
 
 /// \brief The smoothstep `3x^2 - 2x^3` of `x` clamped to [0, 1].
@@ -158,20 +150,77 @@ inline constexpr double k_death_cam_ego_blend_to = 0.95;
                       std::clamp(pitch, -k_camera_pitch_limit_rad, k_camera_pitch_limit_rad)};
 }
 
-/// \brief The rise's pose `elapsed_ns` after it started, from `start` toward `top`.
-/// \detail With `x = clamp(elapsed_ns / k_death_cam_rise_ns, 0, 1)` and `e = 3x^2 - 2x^3`:
-///   position `start + (top - start) * e`, pitch likewise, yaw `start.yaw_rad + d * e` with `d`
-///   the yaw difference `top.yaw_rad - start.yaw_rad` wrapped into (-pi, pi] (the short arc).
-///   `elapsed_ns <= 0` gives `start` exactly, `elapsed_ns >= k_death_cam_rise_ns` gives `top`
-///   exactly (every field, bit for bit). The distance to `top.position_mm` never increases with
-///   `elapsed_ns`. Pure.
-/// \todo ISSUE 26-12-20-12 Death cam rise keeps the death site in frame for its first second
-[[nodiscard]] inline CameraPose deathCamRisePose(CameraPose const& start, CameraPose const& top,
+/// \brief How long the death cam backs away from the death site before it travels to the top view.
+inline constexpr std::int64_t k_death_cam_look_ns = 1'000'000'000;
+/// \brief How far the death cam backs away along its start view axis when terrain allows.
+inline constexpr double k_death_cam_dolly_mm = 50'000.0;
+
+/// \brief The rise's path: the back-off from `start` to `dolly_end_mm`, then the travel from
+///   `leg_from_mm` to the top view, straight or, with `arc_control_mm`, along the quadratic
+///   Bezier through it. `leg_from_mm` differs from `dolly_end_mm` only after a cut.
+struct DeathCamRise {
+    CameraPose start;
+    Vec3d dolly_end_mm;
+    Vec3d leg_from_mm;
+    std::optional<Vec3d> arc_control_mm;
+};
+
+/// \brief The unit vector opposite `pose`'s view direction (yaw 0 looks along +x, positive yaw
+///   turns toward +y, positive pitch looks up): -(cos pitch cos yaw, cos pitch sin yaw, sin pitch).
+///   For a deathZoomStartPose it points up and back. Pure.
+[[nodiscard]] inline Vec3d deathCamDollyDirection(CameraPose const& pose) {
+    double const c = std::cos(pose.pitch_rad);
+    return Vec3d{-c * std::cos(pose.yaw_rad), -c * std::sin(pose.yaw_rad),
+                 -std::sin(pose.pitch_rad)};
+}
+
+/// \brief The rise with nothing in its way: the full back-off and straight travel.
+/// \detail dolly_end_mm = leg_from_mm = start.position_mm + deathCamDollyDirection(start) *
+///   k_death_cam_dolly_mm; no arc. Pure.
+[[nodiscard]] inline DeathCamRise openDeathCamRise(CameraPose const& start) {
+    Vec3d const end = start.position_mm + (deathCamDollyDirection(start) * k_death_cam_dolly_mm);
+    return DeathCamRise{start, end, end, std::nullopt};
+}
+
+/// \brief The rise of a death cam that starts at the top view: start = top, and dolly_end_mm and
+///   leg_from_mm are top.position_mm; no arc, so its pose is `top` at every time. Pure.
+[[nodiscard]] inline DeathCamRise topDeathCamRise(CameraPose const& top) {
+    return DeathCamRise{top, top.position_mm, top.position_mm, std::nullopt};
+}
+
+/// \brief The rise's pose `elapsed_ns` after it started.
+/// \detail With L = k_death_cam_look_ns, R = k_death_cam_rise_ns and sm(x) = 3x^2 - 2x^3 of x
+///   clamped to [0, 1]:
+///   - elapsed_ns <= 0: rise.start exactly;
+///   - elapsed_ns < L: position start + (dolly_end - start) * sm(e / L), yaw and pitch start's
+///     bit for bit (the back-off never turns);
+///   - elapsed_ns < R, u = sm((e - L) / (R - L)): position leg_from + (top - leg_from) * u, or with
+///     an arc control C, (1 - u)^2 leg_from + 2u(1 - u) C + u^2 top; pitch start + (top - start)
+///     * u; yaw start + d * u with d the short-arc difference top - start wrapped into (-pi, pi];
+///   - elapsed_ns >= R: `top` exactly (every field, bit for bit).
+///   So at L the position jumps from dolly_end to leg_from (a cut) when they differ. Pure.
+[[nodiscard]] inline CameraPose deathCamRisePose(DeathCamRise const& rise, CameraPose const& top,
                                                  std::int64_t elapsed_ns) {
-    if (elapsed_ns <= 0) return start;
+    if (elapsed_ns <= 0) return rise.start;
     if (elapsed_ns >= k_death_cam_rise_ns) return top;
-    double const x = static_cast<double>(elapsed_ns) / static_cast<double>(k_death_cam_rise_ns);
-    return detail::blendDeathCamPose(start, top, detail::deathCamSmoothstep(x));
+    CameraPose const& start = rise.start;
+    if (elapsed_ns < k_death_cam_look_ns) {
+        double const s = detail::deathCamSmoothstep(static_cast<double>(elapsed_ns) /
+                                                    static_cast<double>(k_death_cam_look_ns));
+        return CameraPose{start.position_mm + ((rise.dolly_end_mm - start.position_mm) * s),
+                          start.yaw_rad, start.pitch_rad};
+    }
+    double const u =
+        detail::deathCamSmoothstep(static_cast<double>(elapsed_ns - k_death_cam_look_ns) /
+                                   static_cast<double>(k_death_cam_rise_ns - k_death_cam_look_ns));
+    Vec3d const& a = rise.leg_from_mm;
+    Vec3d const& b = top.position_mm;
+    Vec3d const position = rise.arc_control_mm.has_value()
+                               ? (a * ((1.0 - u) * (1.0 - u))) +
+                                     (*rise.arc_control_mm * (2.0 * u * (1.0 - u))) + (b * (u * u))
+                               : a + ((b - a) * u);
+    return CameraPose{position, detail::shortArcYaw(start.yaw_rad, top.yaw_rad, u),
+                      start.pitch_rad + ((top.pitch_rad - start.pitch_rad) * u)};
 }
 
 /// \brief The death cam's pose `elapsed_ns` after it started, or nullopt when the player's own
@@ -182,32 +231,32 @@ inline constexpr double k_death_cam_ego_blend_to = 0.95;
 ///   none to descend to (side view, no body).
 /// \detail With e = max(elapsed_ns, 0), R = k_death_cam_rise_ns, C = k_death_cam_descent_ns,
 ///   D = k_death_cam_ego_ns:
-///   - remaining_ns nullopt: deathCamRisePose(start, top, e) (the rise, then the top view);
+///   - remaining_ns nullopt: deathCamRisePose(rise, top, e) (the rise, then the top view);
 ///   - remaining_ns <= D: nullopt;
-///   - ego nullopt: nullopt when remaining_ns <= C + D, else deathCamRisePose(start, top, e);
+///   - ego nullopt: nullopt when remaining_ns <= C + D, else deathCamRisePose(rise, top, e);
 ///   - else, with total = e + remaining_ns, d0 = max(0, total - (C + D)), d1 = total - D:
-///     e < d0 gives deathCamRisePose(start, top, e); otherwise, with src =
-///     deathCamRisePose(start, top, d0), x = (e - d0) / (d1 - d0) and s = 3x^2 - 2x^3,
+///     e < d0 gives deathCamRisePose(rise, top, e); otherwise, with src =
+///     deathCamRisePose(rise, top, d0), x = (e - d0) / (d1 - d0) and s = 3x^2 - 2x^3,
 ///     descendDeathCamPose(src, ego, top, s). At e == d0 the result equals src; it tends to `ego`
 ///     as remaining_ns falls to D. A total that grows (a reset hold) moves d0 past e again, back to
 ///     the rise-or-top branch. Pure.
 [[nodiscard]] inline std::optional<CameraPose> deathCamPose(
-    CameraPose const& start, CameraPose const& top, std::optional<CameraPose> const& ego,
+    DeathCamRise const& rise, CameraPose const& top, std::optional<CameraPose> const& ego,
     std::int64_t elapsed_ns, std::optional<std::int64_t> remaining_ns) {
     std::int64_t const e = std::max<std::int64_t>(elapsed_ns, 0);
-    if (!remaining_ns.has_value()) return deathCamRisePose(start, top, e);
+    if (!remaining_ns.has_value()) return deathCamRisePose(rise, top, e);
     std::int64_t const remaining = *remaining_ns;
     if (remaining <= k_death_cam_ego_ns) return std::nullopt;
     if (!ego.has_value()) {
         if (remaining <= k_death_cam_descent_ns + k_death_cam_ego_ns) return std::nullopt;
-        return deathCamRisePose(start, top, e);
+        return deathCamRisePose(rise, top, e);
     }
     std::int64_t const total = e + remaining;
     std::int64_t const d0 =
         std::max<std::int64_t>(0, total - (k_death_cam_descent_ns + k_death_cam_ego_ns));
     std::int64_t const d1 = total - k_death_cam_ego_ns;
-    if (e < d0) return deathCamRisePose(start, top, e);
-    CameraPose const src = deathCamRisePose(start, top, d0);
+    if (e < d0) return deathCamRisePose(rise, top, e);
+    CameraPose const src = deathCamRisePose(rise, top, d0);
     double const x = static_cast<double>(e - d0) / static_cast<double>(d1 - d0);
     return descendDeathCamPose(src, *ego, top, detail::deathCamSmoothstep(x));
 }

@@ -732,8 +732,8 @@ int main(int argc, char** argv) {
             std::int64_t const elapsed_ns = script.death_cam->elapsed_ms * 1'000'000;
             std::int64_t const remaining_ns =
                 std::max<std::int64_t>(0, (script.death_cam->hold_ms * 1'000'000) - elapsed_ns);
-            std::optional<unbound::CameraPose> const pose =
-                unbound::ui::deathCamPose(start, top, own, elapsed_ns, remaining_ns);
+            std::optional<unbound::CameraPose> const pose = unbound::ui::deathCamPose(
+                unbound::ui::openDeathCamRise(start), top, own, elapsed_ns, remaining_ns);
             scene_input.camera_override = pose;
             scene_input.fly_active = pose.has_value();
         }
