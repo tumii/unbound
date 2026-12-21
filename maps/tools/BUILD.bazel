@@ -4,6 +4,16 @@ load("@rules_python//python:defs.bzl", "py_binary", "py_test")
 load("//tools/js_check:js_check_test.bzl", "js_check_test")
 load("//tools/js_check:js_test.bzl", "js_test")
 
+# The browser map editor's page and scripts, which the configure server embeds.
+filegroup(
+    name = "editor_files",
+    srcs = glob([
+        "editor/*.js",
+        "editor/*.html",
+    ]),
+    visibility = ["//src/unbound/serve:__pkg__"],
+)
+
 # Tribes 2 .mis/.ter -> map source converter.
 # Pure stdlib, like maps/*_source/gen_*.py; no bazel data dep on real Tribes 2
 # files (those are fetched into the gitignored maps/classic_import/, see
@@ -23,8 +33,7 @@ py_test(
 )
 
 # The portable map bundle (.unbmap) pack/unpack/check tool; the browser
-# editor under maps/tools/editor/ round-trips through this format but is not itself in the Bazel
-# graph (no build step, opened from file://).
+# editor under maps/tools/editor/ round-trips through this format.
 py_test(
     name = "map_pack_test",
     srcs = [
