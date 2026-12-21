@@ -112,6 +112,42 @@ cc_library(
     ],
 )
 
+cc_library(
+    name = "overview_structure_levels",
+    srcs = ["overview_structure_levels.cpp"],
+    hdrs = ["overview_structure_levels.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":overview_structures",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:structure_footprint",
+        "//src/unbound/world:volume_sample",
+        "//unbound/common:units",
+        "//unbound/structure:structure_primitive",
+    ],
+)
+
+cc_test(
+    name = "overview_structure_levels_test",
+    srcs = ["overview_structure_levels_test.cc"],
+    data = [
+        "//maps:ubd_cave",
+        "//maps:ubd_skatepark",
+    ],
+    deps = [
+        ":overview_structure_levels",
+        ":overview_structures",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:overview_level",
+        "//src/unbound/world:structure_footprint",
+        "//unbound/structure:layer_style",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "overview_structures_test",
     srcs = ["overview_structures_test.cc"],

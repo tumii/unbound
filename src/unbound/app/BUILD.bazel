@@ -1334,6 +1334,7 @@ cc_binary(
         "//src/unbound/input:keymap",
         "//src/unbound/net",
         "//src/unbound/overview",
+        "//src/unbound/overview:overview_structure_levels",
         "//src/unbound/physics:sim",
         "//src/unbound/physics:solid_set",
         "//src/unbound/platform:paths",

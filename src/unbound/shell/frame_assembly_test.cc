@@ -17,6 +17,7 @@
 
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/input/bindings.hpp"
+#include "src/unbound/overview/overview_structure_levels.hpp"
 #include "src/unbound/render/bounds_grid_tuning.hpp"
 #include "src/unbound/render/camera_pose.hpp"
 #include "src/unbound/render/hud_layout.hpp"
@@ -170,7 +171,7 @@ class FrameAssemblyTest : public ::testing::Test {
     std::shared_ptr<SessionView> m_view;
     GameMap m_map = flatFloor();
     OverviewLevels m_overview_levels{.terrains = {OverviewTerrain{}}};
-    OverviewStructures m_structures;
+    OverviewStructureLevels m_structures;
     std::vector<MapObjective> m_flag_stands;
     MatchHudView m_match;
     AssemblyContext m_context{.map = m_map,
@@ -2289,6 +2290,18 @@ TEST_F(MinimapLevelTest, TheMinimapShowsTheFollowedAgentsLevelGrid) {
     agentsAt(60'000, 0);
     begin();
     EXPECT_EQ(assemble().hud.overview_terrain, &m_overview_levels.at(1));
+}
+
+TEST_F(MinimapLevelTest, TheMinimapShowsTheFollowedAgentsLevelStructures) {
+    m_structures = buildOverviewStructureLevels(m_map, m_overview_levels.layers);
+    ASSERT_EQ(m_structures.levels.size(), 2u);
+    agentsAt(0, 0);
+    follow(k_a);
+    begin();
+    EXPECT_EQ(assemble().hud.overview_structures, &m_structures.at(0));
+    agentsAt(60'000, 0);
+    begin();
+    EXPECT_EQ(assemble().hud.overview_structures, &m_structures.at(1));
 }
 
 TEST_F(MinimapLevelTest, WithoutAViewerTheMinimapShowsTheDefaultLevelGrid) {

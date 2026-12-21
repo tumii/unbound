@@ -15,7 +15,7 @@
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/input/bindings.hpp"
 #include "src/unbound/input/keymap.hpp"
-#include "src/unbound/overview/overview_structures.hpp"
+#include "src/unbound/overview/overview_structure_levels.hpp"
 #include "src/unbound/render/camera_pose.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/shell/keys.hpp"
@@ -158,7 +158,8 @@ struct BackendSwap {
 struct ShellMap {
     GameMap const* map = nullptr;
     OverviewLevels const* overview_levels = nullptr;  ///< one overview grid per map level
-    OverviewStructures const* overview_structures = nullptr;
+    OverviewStructureLevels const* overview_structures =
+        nullptr;  ///< one overview structure list per map level
     std::vector<MapObjective> const* flag_stands = nullptr;
     double max_terrain_mm = 0.0;  ///< the map's highest terrain (app::maxTerrainHeightMm)
 };
