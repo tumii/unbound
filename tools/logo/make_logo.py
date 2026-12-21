@@ -131,7 +131,7 @@ GLOW = "#8fd6a0"
 SHIELD_FILL = "#000000"
 
 LETTER_NAMES = ("U", "n1", "b", "o", "u", "n2", "d")
-ICON_NAMES = ("play", "record", "settings", "loadouts", "info")
+ICON_NAMES = ("play", "record", "settings", "loadouts", "info", "map")
 
 
 def f(v):
@@ -851,6 +851,7 @@ ICON_PATHS = {
     ],
     "loadouts": ["M -4.5 -15 L -4.5 6 A 9 9 0 0 0 4.5 15"],
     "info": ["M 0 15 L 0 -1", "M 0 -14 l 0 0.01"],
+    "map": ["M -14 -14 L 14 -14 L 14 14 L -14 14 Z", "M 0 -14 L 0 14", "M -14 0 L 14 0"],
 }
 
 # Centre-line paths drawn apart from ICON_PATHS in ICON_ACCENT_FILL, by icon name.
@@ -872,7 +873,9 @@ def icon_svg(name):
     a round dot at the icon origin (0, 0), drawn with the same stroke widths as the ring.
     The loadouts icon is a lowercase "l" with a foot: one round-capped path, a vertical stem
     from the top (y -15) that runs into a quarter circle of radius 9 and ends pointing right
-    (horizontal) at the bottom (y 15). The centre-line bounding box is centred on x 0."""
+    (horizontal) at the bottom (y 15). The centre-line bounding box is centred on x 0.
+    The map icon is a map grid: a square outline centred on the origin, split into four equal
+    cells by a vertical and a horizontal line through the origin."""
     prefix = f"icon-{name}"
     box = 'x="-24" y="-24" width="48" height="48"'
 
