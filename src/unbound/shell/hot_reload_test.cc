@@ -331,6 +331,52 @@ TEST(UpdateHotReload, UnchangedSpectatorLinesLeaveTheTeamlessLayoutUntouched) {
     EXPECT_EQ(s.teamless_spectator_hud_layout.errors.back().message, "sentinel");
 }
 
+// --- layouts_generation ---
+
+TEST(LayoutsGeneration, StartsAtOneAfterMake) {
+    EXPECT_EQ(makeHotReloadState(GameConfig{}, freshDir(), k_t0).layouts_generation, 1U);
+}
+
+TEST(LayoutsGeneration, RisesByOnePerCallThatParsesALayoutAndNotOtherwise) {
+    std::string const dir = freshDir();
+    GameConfig cfg;
+    HotReloadState s = makeHotReloadState(cfg, dir, k_t0);
+    std::uint64_t generation = s.layouts_generation;
+
+    (void)updateHotReload(s, k_t0, cfg, dir);
+    (void)updateHotReload(s, k_t0 + k_hud_poll_interval_ns, cfg, dir);
+    EXPECT_EQ(s.layouts_generation, generation) << "nothing changed";
+
+    cfg.spectator_element_64 = k_extra_text;
+    (void)updateHotReload(s, k_t0 + k_hud_poll_interval_ns, cfg, dir);
+    EXPECT_EQ(s.layouts_generation, ++generation) << "spectator lines";
+
+    cfg.hud_element_64 = k_extra_text;
+    (void)updateHotReload(s, k_t0 + k_hud_poll_interval_ns, cfg, dir);
+    EXPECT_EQ(s.layouts_generation, ++generation) << "player lines";
+
+    cfg.spectator_element_64.clear();
+    cfg.hud_element_64.clear();
+    (void)updateHotReload(s, k_t0 + k_hud_poll_interval_ns, cfg, dir);
+    EXPECT_EQ(s.layouts_generation, ++generation) << "both in one call";
+
+    (void)updateHotReload(s, k_t0 + k_hud_poll_interval_ns, cfg, dir);
+    EXPECT_EQ(s.layouts_generation, generation) << "unchanged again";
+}
+
+TEST(LayoutsGeneration, RisesByOneOnADiskEdit) {
+    std::string const dir = freshDir();
+    GameConfig cfg;
+    writeHudDomain(defaultHudPath(dir), cfg, 0);
+    HotReloadState s = makeHotReloadState(cfg, dir, k_t0);
+    std::uint64_t const generation = s.layouts_generation;
+    GameConfig edited;
+    edited.hud_element_64 = k_extra_text;
+    writeHudDomain(defaultHudPath(dir), edited, 10);
+    (void)updateHotReload(s, k_t0 + k_hud_poll_interval_ns, cfg, dir);
+    EXPECT_EQ(s.layouts_generation, generation + 1);
+}
+
 // --- updateHotReload: crosshair set ---
 
 constexpr char const* k_one_line_crosshair =
