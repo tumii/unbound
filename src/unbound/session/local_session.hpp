@@ -74,10 +74,9 @@ namespace unbound {
 ///   refusal that leaves the ego without a body posts k_respawn_round_line; a death before any
 ///   request was served counts with no line. The release of a held body follows the shell's
 ///   SpawnReleaseRequest; this thread states no bound of its own on when the released body is live.
-///   `tutorial` (default
-///   `{}`, i.e. no tutorial): when `tutorial.director` is non-null, every loop iteration calls its
-///   `beforeTick` (after the constraint/team/suicide requests, before the ego input is applied)
-///   and, once `server.tick()` has run, its `afterTick` followed by
+///   `tutorial` (default `{}`, i.e. no tutorial): when `tutorial.director` is non-null, every loop
+///   iteration calls its `beforeTick` (after the constraint/team/suicide requests, before the ego
+///   input is applied) and, once `server.tick()` has run, its `afterTick` followed by
 ///   `SessionViewBuilder::setTutorial(tutorial.director->view())` -- so the published
 ///   `SessionView::tutorial` is how the render thread learns the director's view; there is no
 ///   separate buffer for it. `RespawnRequest` is otherwise unchanged (main.cpp never
