@@ -196,12 +196,13 @@ class MapEditorApiTest : public ::testing::Test {
    protected:
     void SetUp() override {
         m_root = fs::path(::testing::TempDir()) /
-               (std::string("map_editor_") +
-                ::testing::UnitTest::GetInstance()->current_test_info()->name());
+                 (std::string("map_editor_") +
+                  ::testing::UnitTest::GetInstance()->current_test_info()->name());
         fs::remove_all(m_root);
         m_maps = m_root / "maps";
         fs::create_directories(m_maps);
-        m_setup = {m_maps.string(), (m_root / "compile.sh").string(), (m_root / "bake.log").string()};
+        m_setup = {m_maps.string(), (m_root / "compile.sh").string(),
+                   (m_root / "bake.log").string()};
     }
 
     fs::path source(std::string const& name) const { return m_maps / (name + "_source"); }
@@ -289,6 +290,21 @@ TEST_F(MapEditorApiTest, DefaultSetupElsewhereBakesWithTheProgramBesideTheExecut
         EXPECT_EQ(made.map_compile, "/exe/map_compile") << dir;
         EXPECT_EQ(made.bake_log, "/log") << dir;
     }
+}
+
+TEST_F(MapEditorApiTest, DefaultSetupAddsASlashAlsoAfterAFolderEndingInOne) {
+    std::string const checkout = (m_root / "checkout").string() + "/";
+    writeFile(checkout + "MODULE.bazel", "");
+    fs::create_directories(checkout + "maps");
+    MapEditorSetup const repo = defaultMapEditorSetup(checkout, "/run/maps/", "/exe/", "/log");
+    EXPECT_EQ(repo.maps_dir, checkout + "/maps");
+    EXPECT_EQ(repo.map_compile, "");
+
+    std::string const elsewhere = (m_root / "elsewhere").string() + "/";
+    fs::create_directories(elsewhere);
+    MapEditorSetup const shipped = defaultMapEditorSetup(elsewhere, "/run/maps/", "/exe/", "/log");
+    EXPECT_EQ(shipped.maps_dir, "/run/maps/");
+    EXPECT_EQ(shipped.map_compile, "/exe//map_compile");
 }
 
 TEST(MapEditorBakeCommandTest, WithoutAProgramItIsABazelBuildOfTheMap) {
@@ -602,6 +618,15 @@ TEST_F(MapEditorApiTest, ARefusedSaveWritesNothing) {
     }
 }
 
+TEST_F(MapEditorApiTest, AMapNamedEditorCannotBeSaved) {
+    MapEditorApi api(m_setup);
+    for (std::string const& body :
+         {frame("editor.json", "{}"), frames({{"editor.json", "{}"}, {"other.json", "{}"}})}) {
+        expectError(api.handle("PUT", "/editor/api/maps/editor", body), "400", body);
+        EXPECT_TRUE(tree(m_maps).empty()) << body;
+    }
+}
+
 TEST_F(MapEditorApiTest, ANameMayHave255BytesAndNoMore) {
     std::string const folder = std::string(100, 'd') + "/";
     std::string const longest = folder + std::string(255 - folder.size(), 'f');
@@ -696,6 +721,22 @@ TEST_F(MapEditorApiTest, TheTailDropsCarriageReturnsAndTrailingNewlines) {
     EXPECT_EQ(finished->tail, "say \"a\"\nb\\c");
 }
 
+TEST_F(MapEditorApiTest, BlankLinesCountTowardTheTailOnlyBetweenOthers) {
+    addSource("demo");
+    // Every number is followed by a blank line, the last one by many.
+    setCompileScript(
+        "i=1; while [ $i -le 30 ]; do printf '%s\\n\\n' $i; i=$((i+1)); done\n"
+        "i=1; while [ $i -le 25 ]; do printf '\\r\\n\\n'; i=$((i+1)); done\n");
+    MapEditorApi api(m_setup);
+    ASSERT_TRUE(hasStatus(api.handle("POST", "/editor/api/bake/demo", ""), "202"));
+    auto const finished = waitForBake(api);
+    ASSERT_TRUE(finished.has_value());
+    // Ten numbers, each after its blank line: twenty lines.
+    std::string expected;
+    for (int i = 21; i <= 30; ++i) expected += (i > 21 ? "\n\n" : "\n") + std::to_string(i);
+    EXPECT_EQ(finished->tail, expected);
+}
+
 TEST_F(MapEditorApiTest, ASilentBakeHasAnEmptyTail) {
     addSource("demo");
     setCompileScript("exit 0\n");
@@ -761,6 +802,17 @@ TEST_F(MapEditorApiTest, ABakeOfAMissingSourceIsNotFound) {
     expectError(api.handle("POST", "/editor/api/bake/missing", ""), "404", "missing");
     expectError(api.handle("POST", "/editor/api/bake/no_manifest", ""), "404", "no manifest");
     expectJson(api.handle("GET", "/editor/api/bake", ""), R"({"state":"idle"})");
+}
+
+TEST_F(MapEditorApiTest, ABakeOfAMissingSourceIsNotFoundAlsoWhileAnotherRuns) {
+    addSource("demo");
+    setCompileScript(waitForGate() + "exit 0\n");
+    MapEditorApi api(m_setup);
+    ASSERT_TRUE(hasStatus(api.handle("POST", "/editor/api/bake/demo", ""), "202"));
+    expectError(api.handle("POST", "/editor/api/bake/missing", ""), "404", "missing");
+    expectJson(api.handle("GET", "/editor/api/bake", ""), R"({"state":"running","name":"demo"})");
+    openGate();
+    EXPECT_TRUE(waitForBake(api).has_value());
 }
 
 TEST_F(MapEditorApiTest, AnUnreadableExitStatusIsMinusOne) {
