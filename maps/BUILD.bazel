@@ -297,13 +297,14 @@ filegroup(
     visibility = ["//maps/tools:__pkg__"],
 )
 
-# The testbed source, a real map source directory for the map tools' and the
-# world compiler's tests.
+# The testbed source, a real map source directory for the map tools', the world
+# compiler's and the configure server's tests.
 filegroup(
     name = "ubdev_testbed_source_files",
     srcs = glob(["ubdev_testbed_source/**"]),
     visibility = [
         "//maps/tools:__pkg__",
+        "//src/unbound/serve:__pkg__",
         "//src/unbound/world:__pkg__",
     ],
 )
