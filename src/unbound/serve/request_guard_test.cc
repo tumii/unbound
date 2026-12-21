@@ -2,11 +2,13 @@
 
 #include "src/unbound/serve/request_guard.hpp"
 
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "src/unbound/serve/http_test_client.hpp"
 
 // The rule on the Host and Origin headers. Every refused case differs from an accepted one in the
 // header under test only.
@@ -129,6 +131,87 @@ TEST(RequestGuardTest, TwoOriginHeadersAreRefused) {
 // DNS rebinding: the page's Origin and Host agree, and both are its own name.
 TEST(RequestGuardTest, AnOriginEqualToAForeignHostIsRefused) {
     EXPECT_FALSE(isOwnPanelRequest(host("example.com:7788") + origin("http://example.com:7788")));
+}
+
+// Each spelling must count as the header: the own value passes, a foreign one is refused, and it is
+// a second header beside a plain one.
+TEST(RequestGuardTest, SpacesAndTabsBeforeTheColonAreIgnored) {
+    for (std::string const gap : {" ", "  ", "\t", " \t "}) {
+        std::string const host_name = "Host" + gap + ": ";
+        std::string const origin_name = "Origin" + gap + ": ";
+        EXPECT_TRUE(isOwnPanelRequest(host_name + "127.0.0.1\r\n")) << "'" << gap << "'";
+        EXPECT_FALSE(isOwnPanelRequest(host_name + "example.com\r\n")) << "'" << gap << "'";
+        EXPECT_FALSE(isOwnPanelRequest(host("127.0.0.1") + host_name + "127.0.0.1\r\n"))
+            << "'" << gap << "'";
+        EXPECT_FALSE(isOwnPanelRequest(host_name + "127.0.0.1\r\n" + host("127.0.0.1")))
+            << "'" << gap << "'";
+
+        EXPECT_TRUE(isOwnPanelRequest(host("127.0.0.1") + origin_name + "http://127.0.0.1\r\n"))
+            << "'" << gap << "'";
+        EXPECT_FALSE(isOwnPanelRequest(host("127.0.0.1") + origin_name + "http://example.com\r\n"))
+            << "'" << gap << "'";
+        EXPECT_FALSE(isOwnPanelRequest(host("127.0.0.1") + origin("http://127.0.0.1") +
+                                       origin_name + "http://127.0.0.1\r\n"))
+            << "'" << gap << "'";
+    }
+}
+
+TEST(RequestGuardTest, ALineWithoutAColonIsIgnored) {
+    std::string const own = host("127.0.0.1") + origin("http://127.0.0.1");
+    for (std::string const line :
+         {"garbage\r\n", "Host\r\n", "Host example.com\r\n", "Origin\r\n"}) {
+        EXPECT_TRUE(isOwnPanelRequest(line + own)) << line;
+        EXPECT_TRUE(isOwnPanelRequest(host("127.0.0.1") + line + origin("http://127.0.0.1")))
+            << line;
+        EXPECT_TRUE(isOwnPanelRequest(own + line)) << line;
+        EXPECT_FALSE(isOwnPanelRequest(line + host("example.com"))) << line;
+    }
+    EXPECT_FALSE(isOwnPanelRequest("Host 127.0.0.1\r\n")) << "no Host header";
+}
+
+TEST(RequestGuardTest, ALastLineWithoutItsLineEndCounts) {
+    EXPECT_TRUE(isOwnPanelRequest("Host: 127.0.0.1"));
+    EXPECT_FALSE(isOwnPanelRequest("Host: example.com"));
+    EXPECT_FALSE(isOwnPanelRequest(host("127.0.0.1") + "Host: 127.0.0.1"));
+    EXPECT_TRUE(isOwnPanelRequest(host("127.0.0.1") + "Origin: http://127.0.0.1"));
+    EXPECT_FALSE(isOwnPanelRequest(host("127.0.0.1") + "Origin: http://example.com"));
+}
+
+// The request without the folded line passes, so the fold alone refuses it.
+TEST(RequestGuardTest, AFoldedLineAnywhereIsRefused) {
+    std::string const first = host("127.0.0.1");
+    std::string const second = origin("http://127.0.0.1");
+    ASSERT_TRUE(isOwnPanelRequest(first + second));
+    for (std::string const folded :
+         {" more", "\tmore", " Accept: */*", "\tAccept: */*", " Host: 127.0.0.1"}) {
+        std::string const line = folded + "\r\n";
+        EXPECT_FALSE(isOwnPanelRequest(line + first + second)) << "first: " << folded;
+        EXPECT_FALSE(isOwnPanelRequest(first + line + second)) << "in the middle: " << folded;
+        EXPECT_FALSE(isOwnPanelRequest(first + second + line)) << "last: " << folded;
+        EXPECT_FALSE(isOwnPanelRequest(first + second + folded))
+            << "last, without a line end: " << folded;
+    }
+}
+
+// The panel tests loop over foreignHeaders: a kind missing there would go untested unnoticed.
+TEST(RequestGuardTest, TheTestClientsHeadersCoverTheRule) {
+    for (char const* name : {"127.0.0.1", "localhost"}) {
+        std::string const address = std::string(name) + ":7788";
+        EXPECT_EQ(ownHeaders(7788, name), host(address) + origin("http://" + address));
+    }
+    std::set<std::string> sent;
+    for (auto const& [what, headers] : foreignHeaders(7788)) {
+        EXPECT_FALSE(isOwnPanelRequest(headers)) << what;
+        sent.insert(headers);
+    }
+    std::string const own_host = host("127.0.0.1:7788");
+    std::string const foreign_host = host("example.com:7788");
+    for (std::string const& kind :
+         {own_host + origin("http://example.com"), own_host + origin("http://127.0.0.1"),
+          own_host + origin("null"), foreign_host + origin("http://example.com:7788"),
+          foreign_host}) {
+        EXPECT_TRUE(sent.contains(kind)) << kind;
+    }
 }
 
 }  // namespace

@@ -115,6 +115,7 @@ cc_test(
     name = "request_guard_test",
     srcs = ["request_guard_test.cc"],
     deps = [
+        ":http_test_client",
         ":request_guard",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
