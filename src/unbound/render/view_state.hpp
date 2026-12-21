@@ -296,6 +296,8 @@ struct HudState {
     ///   active `hud` config file about once a second by main.cpp; nullptr draws nothing
     ///   (drawHudLayout is a no-op). The spectator layout (`spectator_element_*`) while watching or
     ///   in a replay, else the player layout (`hud_element_*`); `spectator_layout` says which.
+    ///   It is the authored layout resolved for the followed agent's team (`when=`, `mirror=` and
+    ///   `team=follow`, render::resolveFollowElement): an element that does not draw is disabled.
     ///   A non-null layout with no enabled element (`hasEnabledElement` false) is a clean picture:
     ///   neither renderer draws the world-anchored marks (debug vectors, name plates and their
     ///   vitals, knowledge markers, flag markers, the grapple no-attach mark). nullptr keeps them.
