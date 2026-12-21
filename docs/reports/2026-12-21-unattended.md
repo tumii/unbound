@@ -9,7 +9,7 @@ Next: D3, O4
 
 ## Open points for the developer
 
-- O1 Merged coder worktrees cannot be removed without `--force` (an empty sandbox placeholder `.vscode` in each): `agent-a99d05b8d4114e797`, `agent-a7c77fb270990ceb4`, `agent-a3b9ddc8d8276cf74`, and one more per plan. Their Bazel output is expunged. Say whether I may force-remove merged ones as a rule.
+- O1 Merged coder worktrees cannot be removed without `--force` (an empty sandbox placeholder `.vscode` in each): `agent-a99d05b8d4114e797`, `agent-a7c77fb270990ceb4`, `agent-a3b9ddc8d8276cf74`, `agent-a1e573b6e2656d3e1`, `agent-a0e8969880b83c1a0`, and one more per plan. Their Bazel output is expunged. Say whether I may force-remove merged ones as a rule.
 - O2 ISSUE 26-12-21-20 (high, on `feature/map-editor`): the configure panel checks neither `Host` nor `Origin`; a web page open while the panel runs can trigger its actions, saving map sources included after a DNS rebind. Older than the branch, but it has to be closed before the branch reaches `main`. `PLAN-map-editor-origin` (piece 2d) is ready for it and runs after the page piece; nothing to decide.
 - O3 `logged_child_windows.cpp` was never compiled: build `feature/map-editor` on the Windows PC before the merge.
 
@@ -32,3 +32,15 @@ The configure server answers `/editor/`: the embedded editor files, list, open, 
 MERGED 2ff633076 (1112 unit).
 Checklist: STATUS unchanged (summary holds); status/maps.md touched (editor bullet); issues touched (26-12-21-20, -21 filed); PLAYTEST unchanged (the page and protocol pieces hold the steps); KEYS unchanged; MAP touched (serve); plan deleted; runway state touched; no journals.
 Runs: coder 26 calls 522 s, fix 2 calls 55 s; tester 19 calls 283 s, follow-up 2 calls 47 s; reviewer 19 calls 117 s. 15 files changed.
+
+### PLAN-map-editor-page (feature/map-editor)
+The configure page has a sixth section with the editor in a full-width frame, and `--map-editor` opens it. No fix round; art critic: no blockers, the 13 px status strip accepted in the P-CFG-90 wording. Issue 26-12-21-22 filed (frame height, lost edits on player change, wizard focus).
+MERGED 37ea976c2 (1112 unit).
+Checklist: STATUS unchanged (panel summary holds); status/config.md touched (panel bullet); issues touched (-22 filed); PLAYTEST touched (P-CFG-23 names six icons), P-CFG-90 held in the runway; KEYS unchanged; MAP touched (logo icons); plan deleted; runway state touched; no journals.
+Runs: coder 23 calls 507 s; tester 27 calls 199 s; reviewer 16 calls 123 s; art critic 9 calls 32 s. 11 files changed.
+
+### PLAN-spectating-delay-config (feature/spectating)
+Server key `spectator_delay_s`, the `competitive` preset, ctf on `dangerous_crossing_ta` as the default match. One fix round: local play's shootout fallback now names duel, because the new ctf default would start on maps without flags; judged from the diff by me. Issue 26-12-21-23 filed (local play has no launch check of map against mode).
+MERGED 4561368e8 (1114 unit).
+Checklist: STATUS touched (modes bullet); status/modes.md and status/config.md touched; issues touched (-23 filed); PLAYTEST touched (setup line, P-MOD-45 and P-MOD-96 rewritten); KEYS unchanged; MAP unchanged; plan deleted; runway state touched; no journals.
+Runs: coder_low 31 calls 812 s, fix 9 calls 339 s; tester 43 calls 398 s; reviewer_low 23 calls 123 s. 28 files changed.
