@@ -12,6 +12,12 @@
 #   backs of the bent thighs, with no gap between cheek and thigh.
 # - rest (back view): standing on flat ground at 100 ms. Correct: identical to the rest look
 #   without the carry.
+# - fall_rear (free camera behind and above): falling forward with no jet over the drop map,
+#   sampled at 400 and 800 ms. Correct: the legs trail and each cheek sits on its thigh's back.
+#   Wrong: a cheek standing off behind a trailing leg.
+# - fly_below (free camera below and behind): jet and forward over the drop map, sampled at 400
+#   ms. Correct: from below, each cheek's fold rides the back of its swung thigh, no gap between
+#   them. Wrong: a cheek hanging below the pelvis away from the thigh.
 # Wrong in every shot: a cheek hanging behind a thigh that has swung away; a tear or a crack along
 # the midline or across the lower back; a cheek pushed through the pack or the stowed gun; the
 # skin pattern sliding over the cheek; a cheek pulled flat to a ridge at the crouch. Extra
@@ -47,6 +53,14 @@ row() {
         --map ubd_drop --spawn air --spawn-xy 60000,0 \
         --do "jet:1500@0,move:f:1500@0" --at 400 "${extra[@]}"
     shot "${prefix}_ski" side "${base[@]}" --map flat --do "ski:1000@200" --at 900 "${extra[@]}"
+    shot "${prefix}_fall_rear" free "${base[@]}" \
+        --map ubd_drop --spawn air --spawn-xy 60000,0 \
+        --do "move:f:1500@0" --camera-at 700,-2200,1900 --look-at 0,0,950 --at 400,800 \
+        "${extra[@]}"
+    shot "${prefix}_fly_below" free "${base[@]}" \
+        --map ubd_drop --spawn air --spawn-xy 60000,0 \
+        --do "jet:1500@0,move:f:1500@0" --camera-at 0,-1600,600 --look-at 0,0,950 --at 400 \
+        "${extra[@]}"
     shot "${prefix}_rest" back "${base[@]}" --map flat --at 100 "${extra[@]}"
 }
 extra=("$@")

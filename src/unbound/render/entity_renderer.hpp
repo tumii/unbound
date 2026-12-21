@@ -514,8 +514,9 @@ class EntityRenderer {
     /// \detail Culled like `addRigidMesh`, but against `blendedPlacedSphere(mesh bound, frame,
     ///   carry)` grown by `k_rigid_cull_slack_mm`. The draw record carries `radius_range[2]` = the
     ///   index of its right carry record and `radius_range[3] = 1`; `prepare()` writes the two
-    ///   carry records (`view_proj · model`, `model`; right then left) after every other record, in
-    ///   the order the blended draws were added.
+    ///   carry records (`view_proj · model`, `model`; right then left) after every other record:
+    ///   first for every opaque blended draw, then for every translucent one, each in the order
+    ///   added.
     void addBlendedRigidMesh(std::size_t mesh_index, RigidFrame const& frame,
                              CarryFrames const& carry, std::array<SDL_FColor, 4> const& palette,
                              float emissive_glow = 0.0f, SkinPattern skin = SkinPattern::k_none);
