@@ -90,16 +90,26 @@ Contract (what the map test may pin):
   at least 4 m from the vertical axis in every horizontal direction.
   Its bottom (`orb_centre_m` - `orb_radius_m`) lies more than 15 m above the bowl floor at the origin.
 - Houses: on each side of each wall, a two-storey house of `house_length_m` by `house_depth_m`
-  inside, its back on the wall's face and its middle `house_centre_m` out along it. The two houses
-  of a wall are mirror images. Plan coordinate a runs along the wall from the outer end, b out from
-  the wall's face; the floor plan is `Layout`'s house block. Outer walls are `house_wall_m` thick,
-  inner walls `house_inner_wall_m`. Doors are `door_height_m` high; windows are `window_height_m`
-  high from `window_sill_m` over their storey's floor. A straight up ramp in `up_channel_a` rises
-  toward the wall to a platform under the upper slab's ramp hole. A straight down ramp in
-  `down_channel_a` falls toward the wall to the cellar floor, its head on a `cellar_landing_m` block
-  flush with the floor. A `balcony_depth_m` balcony over `balcony_a` rests on two capsule pillars,
-  with a `parapet_height_m` parapet. A gable roof of `roof_pitch_deg` covers the house. Every
-  opening, ramp, platform and the balcony is passable on foot by every suit.
+  inside, standing on the outer floor with its back on the wall's face and its middle
+  `house_centre_m` out along it. The two houses of a wall are mirror images. Plan coordinate a
+  runs along the wall from the outer end, b out from the wall's face; the floor plan is `Layout`'s
+  house block. A wall tuple of `ground_walls` and `upper_walls` is (a0, b0, a1, b1, deep, doors):
+  a0 == a1 is a wall along b, a deep wall stands from the cellar floor, and each door is a (from,
+  to) span along the wall. An opening tuple of `front_ground` and `front_upper` is (from, to,
+  is_door) along a; `outer_end_windows` and `inner_end_windows` hold (ground spans, upper spans)
+  along b. Outer walls are `house_wall_m` thick, inner walls `house_inner_wall_m`. The storeys are
+  `storey_m` high and the slabs `slab_m` thick: the upper floor lies `storey_m` above the outer
+  floor, the eaves two storeys above it. Doors are `door_height_m` high; windows are
+  `window_height_m` high from `window_sill_m` over their storey's floor. A straight up ramp in
+  `up_channel_a` over `up_ramp_b` rises toward the wall from the outer floor to a platform at the
+  upper floor under the upper slab's ramp hole. A straight down ramp in `down_channel_a` over
+  `down_ramp_b` falls toward the wall to the cellar floor, its head on a landing block flush with
+  the outer floor from b `down_ramp_b[1]` to `down_ramp_b[1]` + `cellar_landing_m`. A balcony deck
+  at the upper floor, `balcony_depth_m` deep from the front wall's outer face over `balcony_a`,
+  rests on two capsule pillars at `pillar_a` and carries a parapet `parapet_height_m` above the
+  deck. A gable roof of `roof_pitch_deg` over the whole length spans the front wall's outer face
+  (`house_depth_m` + `house_wall_m`) from the eaves. Every door, ramp, platform and the balcony is
+  passable on foot by every suit.
 - Cellars: per wall the ground is open from `cellar_floor_m` up to the outer floor under both
   houses' down channels and landings and through the wall's bottom between them: one straight
   hallway from one down ramp to the other.
