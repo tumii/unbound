@@ -3,6 +3,7 @@
 #include "src/unbound/serve/map_editor_api.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <csignal>
 #include <cstddef>
@@ -849,8 +850,12 @@ class RunningPanel {
     RunningPanel(std::string const& config_dir, MapEditorSetup const& setup)
         : m_thread([this, config_dir, setup] {
               m_server.servePanel(
-                  config_dir, [](StartAction const&) { return "launched (test)"; }, {}, {}, {}, {},
-                  {}, setup);
+                  config_dir,
+                  [this](StartAction const&) {
+                      ++m_launches;
+                      return "launched (test)";
+                  },
+                  {}, {}, {}, {}, {}, setup);
           }) {}
     ~RunningPanel() {
         (void)request("POST", "/start", "quit");
@@ -863,9 +868,17 @@ class RunningPanel {
                                        std::string const& body = {}) const {
         return httpRequest(m_server.port(), method, target, body);
     }
+    std::optional<std::string> requestAs(std::string const& headers, std::string const& method,
+                                         std::string const& target,
+                                         std::string const& body = {}) const {
+        return httpRequestWithHeaders(m_server.port(), method, target, headers, body);
+    }
+    std::uint16_t port() const { return m_server.port(); }
+    int launches() const { return m_launches.load(); }
 
    private:
     ConfigServer m_server;
+    std::atomic<int> m_launches{0};
     std::thread m_thread;
 };
 
@@ -873,6 +886,12 @@ std::string bodyOf(std::optional<std::string> const& response) {
     if (!response) return {};
     std::size_t const end = response->find("\r\n\r\n");
     return end == std::string::npos ? std::string{} : response->substr(end + 4);
+}
+
+// The HTTP status code of a response, 0 when there is none.
+int statusOf(std::optional<std::string> const& response) {
+    if (!response || response->size() < 12) return 0;
+    return std::stoi(response->substr(9, 3));
 }
 
 // Smoke: list, open, save and bake the testbed with the real map compiler as the browser does.
@@ -941,6 +960,87 @@ TEST_F(MapEditorApiTest, PanelGivesOtherOriginsNoPermission) {
     auto const list = panel->request("GET", "/editor/api/maps");
     ASSERT_TRUE(list.has_value());
     EXPECT_EQ(list->find("Access-Control-"), std::string::npos) << *list;
+}
+
+// -- Requests from other pages -------------------------------------------------------------------
+
+// Every request here succeeds with the panel's own headers (the second half), so a refusal in the
+// first half is the headers' doing.
+TEST_F(MapEditorApiTest, PanelRefusesForeignMapRequestsAndDoesNothing) {
+    addSource("demo");
+    fs::path const baked = m_root / "baked";
+    setCompileScript("touch '" + baked.string() + "'\n");
+    auto const before = tree(m_maps);
+    std::unique_ptr<RunningPanel> panel;
+    try {
+        panel = std::make_unique<RunningPanel>((m_root / "configs").string(), m_setup);
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback TCP here: " << e.what();
+    }
+
+    struct Case {
+        std::string method, target, body;
+        int own_status;
+    };
+    std::string const large(2 * k_small_request_bytes, 'x');
+    std::vector<Case> const cases = {
+        {"GET", "/editor/", "", 200},
+        {"GET", "/editor/api/maps", "", 200},
+        {"GET", "/editor/api/maps/demo", "", 200},
+        {"OPTIONS", "/editor/api/maps/demo", "", 405},
+        {"PUT", "/editor/api/maps/demo", frames({{"demo.json", "{\"v\":2}"}}), 200},
+        {"PUT", "/editor/api/maps/fresh", frames({{"fresh.json", "{}"}, {"big.bin", large}}), 200},
+        {"POST", "/editor/api/bake/demo", "", 202}};
+    std::string const own = ownHeaders(panel->port());
+
+    for (auto const& [foreign, headers] : foreignHeaders(panel->port())) {
+        for (Case const& c : cases) {
+            std::string const what = c.method + " " + c.target + " with " + foreign;
+            auto const refused = panel->requestAs(headers, c.method, c.target, c.body);
+            EXPECT_EQ(statusOf(refused), 403) << what;
+            EXPECT_EQ(refused.value_or("").find("Access-Control-"), std::string::npos) << what;
+            EXPECT_TRUE(tree(m_maps) == before) << what;
+            EXPECT_EQ(bodyOf(panel->requestAs(own, "GET", "/editor/api/bake")),
+                      R"({"state":"idle"})")
+                << what;
+        }
+    }
+    EXPECT_FALSE(fs::exists(baked));
+
+    for (Case const& c : cases) {
+        EXPECT_EQ(statusOf(panel->requestAs(own, c.method, c.target, c.body)), c.own_status)
+            << c.method << " " << c.target;
+    }
+    EXPECT_EQ(readFile(source("demo") / "demo.json"), "{\"v\":2}");
+    EXPECT_TRUE(readFile(source("fresh") / "big.bin") == large);
+    EXPECT_TRUE(eventually([&] { return fs::exists(baked); }));
+}
+
+// Smoke: what the panel's own pages do, at both addresses the panel can be opened at.
+TEST_F(MapEditorApiTest, SmokePanelsOwnPagesSaveAndStart) {
+    addSource("demo");
+    std::unique_ptr<RunningPanel> panel;
+    try {
+        panel = std::make_unique<RunningPanel>((m_root / "configs").string(), m_setup);
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback TCP here: " << e.what();
+    }
+    int launches = 0;
+    for (std::string const host : {"127.0.0.1", "localhost"}) {
+        std::string const own = ownHeaders(panel->port(), host);
+        std::string const config = "player_name = At " + host + "\n";
+        EXPECT_EQ(statusOf(panel->requestAs(own, "POST", "/configs/player/smoke", config)), 200)
+            << host;
+        EXPECT_EQ(bodyOf(panel->requestAs(own, "GET", "/configs/player/smoke")), config);
+
+        std::string const map = frames({{"demo.json", "{\"at\":\"" + host + "\"}"}});
+        EXPECT_EQ(statusOf(panel->requestAs(own, "PUT", "/editor/api/maps/demo", map)), 200)
+            << host;
+        EXPECT_EQ(bodyOf(panel->requestAs(own, "GET", "/editor/api/maps/demo")), map);
+
+        EXPECT_EQ(statusOf(panel->requestAs(own, "POST", "/start", "local")), 200) << host;
+        EXPECT_EQ(panel->launches(), ++launches) << host;
+    }
 }
 
 }  // namespace
