@@ -75,6 +75,13 @@ struct SpringArmResult {
 ///   Deployables are not tested. Pure.
 [[nodiscard]] bool cameraPointClear(GameMap const& map, Vec3 const& p, double clearance_mm);
 
+/// \brief Whether the camera stencil at `p` (the 15 points render3d::cameraPointClear tests) is
+///   clear of the map volume alone; structures are not tested.
+/// \detail Each point is tested with pointInSolidColumn, exactly as cameraPointClear tests the
+///   map volume, so cameraPointClear(map, p, c) implies cameraTerrainClear(map, p, c). Pure.
+/// \pre clearance_mm >= 0; `map` passes validateLayerOrder.
+[[nodiscard]] bool cameraTerrainClear(GameMap const& map, Vec3 const& p, double clearance_mm);
+
 /// \brief A structure of the map a camera test may meet, with its `structureBounds`.
 /// \detail `tilted_box` is true iff `structure->kind == StructureKind::k_box`,
 ///   `structureTilted(*structure)` and `!boxIsTapered(*structure)`; then `axes` equals

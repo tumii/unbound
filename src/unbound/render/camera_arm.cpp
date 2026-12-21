@@ -166,6 +166,10 @@ bool cameraPointClear(GameMap const& map, Vec3 const& p, double clearance_mm) {
     return boomPointClear(map, boomObstacles(map, lo, hi, 0.0), p, clearance_mm);
 }
 
+bool cameraTerrainClear(GameMap const& map, Vec3 const& p, double clearance_mm) {
+    return boomPointClear(map, {}, p, clearance_mm);
+}
+
 std::vector<CameraObstacle> cameraObstacles(GameMap const& map, Vec3 const& lo, Vec3 const& hi,
                                             double clearance_mm) {
     return boomObstacles(map, lo, hi, clearance_mm);
