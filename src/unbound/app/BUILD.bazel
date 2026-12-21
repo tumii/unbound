@@ -2705,6 +2705,7 @@ cc_test(
     srcs = ["map_path_resolution_smoke_test.cc"],
     data = [
         "//configs:default_cfgs",
+        "//maps:dangerous_crossing_ta",
         "//maps:ubd_drop",
         "//maps:ubdev_rolling_hills",
     ],
