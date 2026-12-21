@@ -151,6 +151,16 @@ cc_library(
 )
 
 cc_library(
+    name = "round_knowledge",
+    hdrs = ["round_knowledge.hpp"],
+    deps = [
+        ":knowledge",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+    ],
+)
+
+cc_library(
     name = "flag",
     hdrs = ["flag.hpp"],
     deps = [
