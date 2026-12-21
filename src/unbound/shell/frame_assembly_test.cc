@@ -17,6 +17,7 @@
 
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/input/bindings.hpp"
+#include "src/unbound/overview/overview_structure_levels.hpp"
 #include "src/unbound/render/bounds_grid_tuning.hpp"
 #include "src/unbound/render/camera_pose.hpp"
 #include "src/unbound/render/hud_layout.hpp"
@@ -170,7 +171,7 @@ class FrameAssemblyTest : public ::testing::Test {
     std::shared_ptr<SessionView> m_view;
     GameMap m_map = flatFloor();
     OverviewLevels m_overview_levels{.terrains = {OverviewTerrain{}}};
-    OverviewStructures m_structures;
+    OverviewStructureLevels m_structures;
     std::vector<MapObjective> m_flag_stands;
     MatchHudView m_match;
     AssemblyContext m_context{.map = m_map,

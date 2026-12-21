@@ -16,7 +16,7 @@
 
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/input/bindings.hpp"
-#include "src/unbound/overview/overview_structures.hpp"
+#include "src/unbound/overview/overview_structure_levels.hpp"
 #include "src/unbound/render/view_state.hpp"
 #include "src/unbound/shell/camera_track.hpp"
 #include "src/unbound/shell/frame_inputs.hpp"
@@ -134,7 +134,7 @@ class ReplayTrackPreviewSmokeTest : public ::testing::Test {
     ShellSession m_tracked;
     GameMap m_map = flatFloor();
     OverviewLevels m_overview_levels{.terrains = {OverviewTerrain{}}};
-    OverviewStructures m_structures;
+    OverviewStructureLevels m_structures;
     std::vector<MapObjective> m_flag_stands;
     ShellState m_state;
     ShellState m_plain;

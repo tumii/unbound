@@ -124,7 +124,6 @@ cc_library(
         "//src/unbound/world:volume_sample",
         "//unbound/common:units",
         "//unbound/structure:structure_primitive",
-        "//unbound/structure:structure_style",
     ],
 )
 

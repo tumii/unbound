@@ -14,7 +14,7 @@
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/input/keymap.hpp"
 #include "src/unbound/overview/overview.hpp"
-#include "src/unbound/overview/overview_structures.hpp"
+#include "src/unbound/overview/overview_structure_levels.hpp"
 #include "src/unbound/render/camera_pose.hpp"
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/renderer_api.hpp"
@@ -131,10 +131,11 @@ struct HudPointerOutput {
 /// \detail The references and pointers are app-owned and outlive the call. `ego_lock_face`
 ///   is the physics-derived wall face the ego's ski lock would attach to (app computes it).
 struct AssemblyContext {
-    GameMap const& map;                             ///< the loaded map
-    OverviewLevels const& overview_levels;          ///< the map's overview grid per level
-    OverviewStructures const& overview_structures;  ///< the map's overview structures
-    std::vector<MapObjective> const& flag_stands;   ///< the map's flag stands
+    GameMap const& map;                     ///< the loaded map
+    OverviewLevels const& overview_levels;  ///< the map's overview grid per level
+    OverviewStructureLevels const&
+        overview_structures;                       ///< the map's overview structures per level
+    std::vector<MapObjective> const& flag_stands;  ///< the map's flag stands
     /// The match HUD view the app built this frame (its banners need the SDL palette); null when
     /// the app fills it into the result itself.
     MatchHudView const* match = nullptr;
@@ -407,8 +408,9 @@ void endHudDrags(AssemblyState& state);
 ///   agent id, else none (a viewer change resets the held level); then state.minimap_level = level
 ///   and state.minimap_level_agent = the viewer's id. Without a viewer, level =
 ///   context.overview_levels.default_level and both state fields are cleared. Then
-///   hud.overview_terrain = &context.overview_levels.at(level). Across a map change the state
-///   fields carry over as AssemblyState::minimap_level says.
+///   hud.overview_terrain = &context.overview_levels.at(level) and
+///   hud.overview_structures = &context.overview_structures.at(level). Across a map change the
+///   state fields carry over as AssemblyState::minimap_level says.
 /// \pre in.view, in.config and in.session are non-null; context.overview_levels was built from
 ///   context.map (buildOverviewLevels), so every level overviewLevelAt returns indexes it.
 [[nodiscard]] FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,

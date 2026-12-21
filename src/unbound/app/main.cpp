@@ -79,6 +79,7 @@
 #include "src/unbound/input/keymap.hpp"
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/overview/overview.hpp"
+#include "src/unbound/overview/overview_structure_levels.hpp"
 #include "src/unbound/physics/deployable_step.hpp"
 #include "src/unbound/physics/ski_field.hpp"
 #include "src/unbound/physics/solid_set.hpp"
@@ -854,7 +855,7 @@ int main(int argc, char** argv) {
     unbound::OverviewLevels overview_levels;
     // The same overviews' once-per-map visible structure footprints, rebuilt alongside
     // overview_levels whenever the map changes.
-    unbound::OverviewStructures overview_structures;
+    unbound::OverviewStructureLevels overview_structures;
     // The map's own flag stands -- static map data, rebuilt below alongside
     // overview_levels whenever the map changes.
     std::vector<unbound::MapObjective> flag_stands;
@@ -1120,7 +1121,8 @@ int main(int argc, char** argv) {
             shared_map = std::make_shared<unbound::GameMap const>(map);
             overview_levels = unbound::buildOverviewLevels(map, unbound::k_overview_terrain_cells,
                                                            unbound::k_overview_terrain_cells);
-            overview_structures = unbound::buildOverviewStructures(map);
+            overview_structures =
+                unbound::buildOverviewStructureLevels(map, overview_levels.layers);
             flag_stands = flagStandObjectives(map);
             map_max_terrain_mm = unbound::app::maxTerrainHeightMm(map);
         });
@@ -1691,8 +1693,8 @@ int main(int argc, char** argv) {
                     unbound::OverviewLevels next_levels =
                         unbound::buildOverviewLevels(*loaded, unbound::k_overview_terrain_cells,
                                                      unbound::k_overview_terrain_cells);
-                    unbound::OverviewStructures next_structures =
-                        unbound::buildOverviewStructures(*loaded);
+                    unbound::OverviewStructureLevels next_structures =
+                        unbound::buildOverviewStructureLevels(*loaded, next_levels.layers);
                     std::vector<unbound::MapObjective> next_stands = flagStandObjectives(*loaded);
                     double const next_max_terrain_mm = unbound::app::maxTerrainHeightMm(*loaded);
                     renderer->releaseMap();
