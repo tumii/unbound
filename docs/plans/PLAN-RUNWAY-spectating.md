@@ -77,11 +77,12 @@ Three tracks that do not depend on each other (knowledge, delay, HUD). Inside a 
 | L3 | `PLAN-spectating-delay-client.md`: the client takes the stream into its live buffer and plays it (spool), switches at the jumps | high | L2 | planned |
 | L4 | `PLAN-spectating-delay-overview.md`: `k_overview` answered from the delayed ring | low | L2 | planned |
 | H1 | `PLAN-spectating-hud-grammar.md`: `when=follow`, `mirror=follow`, `team=` on `voice_timers` and `player_list` (D10) in `render/hud_layout` only (parse, serialize, `resolveFollowElement`), API-additive (328 dependents) | normal | none | ready |
-| H1b | `PLAN-spectating-hud-follow-draw.md`: `HudState` gains the followed agent's team and per-team voice timer rows; `drawHudLayout` applies the H1 keys; `shell/voice_timers` keeps timers per team | normal | H1 | planned |
-| H2 | `PLAN-spectating-hud-layout.md`: the shipped spectator layout and the POV additions in `default.hud.cfg` and `GameConfig` defaults, overlap-free at 1280x720 and 1920x1080 | art-ultra | H1 | planned |
+| H1b | `PLAN-spectating-hud-follow-draw.md`: the shell resolves the active layout for the followed team (`shell::resolveFollowLayout`, cached drawn layout); drawing, hit-tests, chat and voice menu read it; spectator rows and presses also in the follow views | normal | H1 | ready |
+| H1c | `PLAN-spectating-hud-team-timers.md`: voice timers keep the speaker's team (eviction per team); `HudState` per-team rows; `voice_timers team=1..4` draws that team's rows in its colours; the box also draws in the free-flying spectator layout | normal | H1, after H1b (shared `shell.cpp`, `main.cpp`) | ready |
+| H2 | `PLAN-spectating-hud-layout.md`: the shipped spectator layout and the POV additions in `default.hud.cfg` and `GameConfig` defaults, overlap-free at 1280x720 and 1920x1080 | art-ultra | H1b, H1c | planned |
 | Z | `PLAN-spectating-cleanup.md`, written at the branch end | low | all | planned |
 
-Suggested order when one lane runs: K1, L1, H1, then L1b, H1b, K2, H2, L2, K3, L3, L4. K2 hides the enemy `player_list` that H2 positions; H2 needs H1b, and K2 lands independently of H2's numbers.
+Suggested order when one lane runs: K1, L1, H1, then L1b, H1b, H1c, K2, H2, L2, K3, L3, L4. K2 hides the enemy `player_list` that H2 positions; H2 needs H1b and H1c, and K2 lands independently of H2's numbers. H1b and H1c both edit `shell/shell.cpp` and `app/main.cpp`: run them one after the other.
 
 ## Branch state (orchestrator)
 
