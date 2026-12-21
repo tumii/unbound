@@ -57,7 +57,8 @@ All taken by the developer on 2026-12-21 in the planning session; no probe yet.
   - `shell/voice_timers.hpp` `VoiceTimerState` holds one offense list and one defense list, without a team.
   - `GameHost::setRecordFeed` and `takeRecordFeed` (`server/game_host.hpp`) feed `RecordingSession::serverTick` on the listen host (`session/host_session.cpp`) and the dedicated server (`session/dedicated_server.cpp`).
   - `spectator_rewind_buffer` (`config/game_config.hpp`): a live buffer of about 2 MB per minute.
-- Probes: none yet. The delay-stream piece must measure, before it is ready, the stream's bytes per second per spectator and the ring's bytes per minute on a 16v16 ctf match (`tools/stress` or `scene_replay`).
+- Probe `probes/spectating-1/` (BASE 54295134d): H2's lines, resolved for no followed team, team 1 and team 2 at four logical sizes, give 0 overlaps and keep the 8 px border.
+- Still to probe: the delay-stream piece must measure, before it is ready, the stream's bytes per second per spectator and the ring's bytes per minute on a 16v16 ctf match (`tools/stress` or `scene_replay`).
 
 ## Branch rules
 
@@ -86,7 +87,7 @@ Three tracks that do not depend on each other (knowledge, delay, HUD). Inside a 
 | H1b | `PLAN-spectating-hud-follow-draw.md`: the shell resolves the active layout for the followed team (`shell::resolveFollowLayout`, cached drawn layout); drawing, hit-tests, chat and voice menu read it; spectator rows and presses also in the follow views | normal | H1 | ready |
 | H1c | `PLAN-spectating-hud-team-timers.md`: voice timers keep the speaker's team (eviction per team); `HudState` per-team rows; `voice_timers team=1..4` draws that team's rows in its colours; the box also draws in the free-flying spectator layout | normal | H1, after H1b (shared `shell.cpp`, `main.cpp`) | ready |
 | H2a | `PLAN-spectating-hud-scale.md`: `font=` scales `bar` and `weapons` rows (text never below 10 px); the scene viewer resolves the follow keys, `--pov-hud`, per-team timers | normal | H1b, H1c | ready |
-| H2 | `PLAN-spectating-hud-layout.md`: the shipped spectator layout and the POV additions in `default.hud.cfg` and `GameConfig` defaults, overlap-free at 1280x720 and 1920x1080 | high | H2a | planned |
+| H2 | `PLAN-spectating-hud-layout.md`: the shipped spectator layout and the POV additions in `default.hud.cfg` and `GameConfig` defaults, overlap-free at 1280x720 and 1920x1080 | high | H2a | ready |
 | Z | `PLAN-spectating-cleanup.md`, written at the branch end | low | all | planned |
 
 Suggested order when one lane runs: K1, L1, H1, then L1b, H1b, H1c, K2a, K2b, K2c, H2a, H2, L2, K3, L3, L4. K2a and K2b touch no file of H1b or H1c and may run beside them; K2c comes after H1c (`frame_assembly.cpp`, `shell.cpp`, `main.cpp`). H2a shares no file with K2a, K2b or K2c and may run beside them after H1c (it shares `hud.cpp` with H1c). K2c hides the enemy `player_list` that H2 positions, and lands independently of H2's numbers. H1b and H1c both edit `shell/shell.cpp` and `app/main.cpp`: run them one after the other.
