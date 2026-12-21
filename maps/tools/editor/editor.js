@@ -35,6 +35,7 @@
       x: { width: 800, height: 200, panAlongMm: 0, zPanMm: 0, zoom: 8, zZoom: 0.05, cellMm: 1000 },
       y: { width: 800, height: 200, panAlongMm: 0, zPanMm: 0, zoom: 8, zZoom: 0.05, cellMm: 1000 },
     },
+    zWindow: { manual: false, centerMm: 0, spanMm: 1 },
     pointerWorldMm: null,
     dragState: null,
     sectionDragState: null,
@@ -996,11 +997,19 @@
   }
 
   /** \brief Wheel in the section view along `axis`: zooms the plan view about the along position
-   *   under the cursor, keeping the plan's pan on the other axis. */
+   *   under the cursor, keeping the plan's pan on the other axis. With Shift it zooms the height
+   *   window of both section views about the height under the cursor instead. */
   function onSectionWheel(axis, evt) {
     evt.preventDefault();
     var canvas = axis === "x" ? dom.sectionXCanvas : dom.sectionYCanvas;
-    var alongMm = sectionAlongOfPointer(axis, canvasPointerPosition(canvas, evt)[0]);
+    var point = canvasPointerPosition(canvas, evt);
+    if (evt.shiftKey) {
+      state.zWindow = Editor.viewsync.zoomZWindowAbout(
+        state.zWindow, sectionZOfPointer(axis, point[1]), wheelFactor(evt));
+      render();
+      return;
+    }
+    var alongMm = sectionAlongOfPointer(axis, point[0]);
     var anchorMm = axis === "x" ? [alongMm, state.view.panYMm] : [state.view.panXMm, alongMm];
     Object.assign(state.view, Editor.viewsync.zoomPlanAbout(state.view, anchorMm, wheelFactor(evt)));
     render();
@@ -1763,6 +1772,14 @@
 
   // --- toolbar / file I/O ------------------------------------------------------------
 
+  /** \brief Returns the section views' height window to the automatic fit and redraws. */
+  function fitHeight() {
+    state.zWindow.manual = false;
+    render();
+  }
+
+  /** \brief Points the views at the current model: its cell size, the plan view centred on the
+   *   world origin (zoom kept) and the automatic height window. No-op without a layer. */
   function fitView() {
     if (!state.model || !state.model.layers.length) return;
     state.view.cellMm = state.model.cellSizeMm;
@@ -1770,6 +1787,7 @@
     state.sectionViews.y.cellMm = state.model.cellSizeMm;
     state.view.panXMm = 0;
     state.view.panYMm = 0;
+    state.zWindow.manual = false;
   }
 
   /** \brief Loads `bytes` (a .unbmap bundle) into state.model, resetting undo/redo/selection and
@@ -1985,25 +2003,26 @@
     return { min: min, max: max };
   }
 
-  /** \brief Refits both section views' vertical scale to the terrain's min..max height plus 20%
-   *   margin, but only recomputes the fit when the layer set (array identity) or the observer
-   *   position has changed since the last call; the recompute rescans only layers whose samples
-   *   changed (terrainMinMax). */
+  /** \brief Writes the shared height window (state.zWindow) into both section views, each over its
+   *   own pixel height.
+   *  \detail Unless the window is manual it is first set to the automatic fit, the terrain's
+   *   min..max height plus 20%. The fit is recomputed only when the layer set (array identity) or
+   *   the observer position has changed since the last call; the recompute rescans only layers
+   *   whose samples changed (terrainMinMax). */
   function updateSectionZFit() {
     if (!state.model) return;
     var layersChanged = state.sectionZFitLayers !== state.model.layers;
     var observerChanged = state.sectionZFitObserver !== state.model.editor.observerMm;
     if (layersChanged || observerChanged || !state.sectionZFitCache) {
       var minMax = terrainMinMax(state.model);
-      var span = Math.max(1, minMax.max - minMax.min);
-      state.sectionZFitCache = { zPanMm: (minMax.min + minMax.max) / 2, paddedSpanMm: span * 1.2 };
+      state.sectionZFitCache = Editor.viewsync.autoZWindow(minMax.min, minMax.max);
       state.sectionZFitLayers = state.model.layers;
       state.sectionZFitObserver = state.model.editor.observerMm;
     }
+    if (!state.zWindow.manual) state.zWindow = Object.assign({}, state.sectionZFitCache);
     ["x", "y"].forEach(function (axis) {
       var view = state.sectionViews[axis];
-      view.zPanMm = state.sectionZFitCache.zPanMm;
-      view.zZoom = view.height / state.sectionZFitCache.paddedSpanMm;
+      Object.assign(view, Editor.viewsync.cutHeight(state.zWindow, view.height));
     });
   }
 
@@ -2167,6 +2186,10 @@
     }
     if (handleNudgeKey(evt)) return;
     if (evt.ctrlKey || evt.metaKey || evt.altKey) return;
+    if (evt.key.toLowerCase() === "h") {
+      fitHeight();
+      return;
+    }
     var tool = KEY_TOOL[evt.key.toLowerCase()];
     if (tool) setTool(tool);
   }
@@ -2214,6 +2237,7 @@
     document.getElementById("undoButton").addEventListener("click", undo);
     document.getElementById("redoButton").addEventListener("click", redo);
     document.getElementById("checkButton").addEventListener("click", runCheck);
+    document.getElementById("fitHeightButton").addEventListener("click", fitHeight);
     dom.mapSelect.addEventListener("change", function () {
       if (dom.mapSelect.value) openFromServer(dom.mapSelect.value);
     });
