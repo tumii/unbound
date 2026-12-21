@@ -19,6 +19,7 @@
 #include <numbers>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -878,7 +879,8 @@ std::string house(double deg, double sg) {
 
 TEST(UbdCaveMap, TheTwoHousesOfEachWallAreMirrorImages) {
     constexpr double k_points[][2] = {{7.0, 10.15}, {8.0, 1.5},  {6.0, 7.0}, {6.0, 12.0},
-                                      {6.0, 0.5},   {7.0, 5.15}, {2.5, 5.0}, {12.0, 3.0}};
+                                      {6.0, 0.5},   {7.0, 5.15}, {2.5, 5.0}, {12.0, 3.0},
+                                      {7.0, 5.0},   {8.0, 8.1}};
     for (double const a : k_wall_deg) {
         for (auto const& ab : k_points) {
             Xy const p = plan(a, 1.0, ab[0], ab[1]);
@@ -933,6 +935,31 @@ TEST(UbdCaveMap, EachUpRampEndsAtTheUpperFloorAndEachDownRampsLandingAtTheFloor)
                 structureTopBelow(plan(a, sg, 6.0, 7.0), k_cellar_floor, k_upper_floor - 1000.0);
             ASSERT_TRUE(landing.has_value()) << house(a, sg);
             EXPECT_NEAR(*landing, k_outer, 1.0) << house(a, sg) << " landing";
+        }
+    }
+}
+
+// Contract: the `upper_rails` walls (the stairwell's sides toward the upper corridor) stand only
+// `parapet_height_m` above the upper floor; every other upper wall stands a full storey.
+TEST(UbdCaveMap, EachStairwellIsRailedTowardTheCorridorAndWalledTowardTheRooms) {
+    for (double const a : k_wall_deg) {
+        for (double const sg : k_sides) {
+            for (auto const& [pa, pb, name] : {std::tuple{7.0, 5.0, "corridor-side rail"},
+                                               std::tuple{8.0, 8.1, "front end rail"}}) {
+                std::string const what = house(a, sg) + " " + name;
+                Xy const p = plan(a, sg, pa, pb);
+                std::optional<double> const top =
+                    structureTopBelow(p, k_outer, k_upper_floor + 2500.0);
+                ASSERT_TRUE(top.has_value()) << what;
+                EXPECT_NEAR(*top, k_upper_floor + k_parapet, 1.0) << what;
+                expectOpen(p, k_upper_floor + k_parapet + 10.0, k_upper_floor + k_storey - 10.0,
+                           what);
+            }
+            Xy const w = plan(a, sg, 9.0, 5.0);
+            for (double const z :
+                 {k_upper_floor + k_parapet + 10.0, k_upper_floor + k_storey - 10.0}) {
+                EXPECT_TRUE(structureAt(w.x, w.y, z)) << house(a, sg) << " room-side wall z " << z;
+            }
         }
     }
 }
