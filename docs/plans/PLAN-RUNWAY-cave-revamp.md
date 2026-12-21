@@ -82,6 +82,7 @@ Planner decisions (2026-12-20, from the probes; a later plan changes them only t
 - F9 House sketch (developer, 2026-12-21; photo of a squared notebook page, 1 m per square, ground plan "G" and upper plan "U"): the house is 14 m along the wall and 10 m deep (interior; walls outside), back on the wall; doors are 2 m gaps; a 3 m deep balcony in front of the upper floor on two pillars, with a 1 m parapet; the 40-degree gable stays; the house across the wall is the sketch's mirror image, so the cellar hallway runs straight under the wall from one down ramp to the other. The up stair: a straight ramp plus a 2 x 2 m platform at its head if a heavy can climb it (probe `cave-revamp-12`), and then the two upper left rooms widen by 2 m (the sketch's L-shaped landing goes).
 - F10 Minimap (developer, 2026-12-21, screenshots in `screenshots/screenshot_20261221_0955*.png`): "the minimap shows a big black box on all floors" and "it shows the stones etc. on the top floor". Causes: a bend's overview footprint is its bounding rectangle, so the full highway ring draws as a filled obsidian square of about 108 m half-size; and the overview structures are one list for every level. CR-15.
 - F11 Hole wedges (developer, 2026-12-21): "the sides are not a smooth continuation but are less wide => fix it as a smooth continuation, if the wedge becomes broader overall, no issue; also minor: the slope may be a bit less steep at the bottom". The wedge's top line follows each hole's outer quarter (45 degrees either side of the hole's outward direction, about the hole's centre) and then curves C1 out to the rim; the spawn zones end at 120 m instead of 129 m (developer's choice over a shorter arc or cutting the zones near the holes). CR-16.
+- F12 Branch-end decisions (developer, 2026-12-21): close ISSUE 26-12-20-06 entirely (no low issue for windows); close ISSUE 26-12-21-09 ("good enough"; the orb's light is a later graphics feature, out of the branch); the art critic's taste calls (arches fading before the rim, rocks as pills, flat bowl) are accepted and nothing is filed. CR-8 carries the closures.
 - F5 Pair for the cave map pieces (developer via the orchestrator, 2026-12-20): `Pair: normal`, never art-ultra; the art critic still judges them after the reviewer.
 - P4 Keep-outs for later pieces: CR-3's walls and CR-5's houses lie within 10 degrees of the axes at r >= 52 m; CR-4's orb lies within 40 m of the origin. CR-2's map test samples columns outside these, so the later pieces need not rewrite it (except its one trough check, which CR-3 replaces).
 
@@ -137,12 +138,12 @@ Derived from the draft's numbers (no probe yet; CR-2 and CR-3 carry their own pr
 - CR-16 `PLAN-cave-revamp-wedge-sides.md`, Pair normal: the hole wedges continue the hole's circle (F11), run 8 m with a cubic foot, spawn zones to 120 m. Touches `gen_cave.py`, so not in parallel with CR-6; CR-16 goes first (CR-6 waits on probe `cave-revamp-12-r2`). State: ready (probe `cave-revamp-13`: smallest foot 123.69 m at 10.4 degrees off the bisector; the line equals the hole's circle to 8.54 degrees, then a C1 Hermite to 184 m at 30 degrees; 145 m clearance >= 10 m from 18 degrees off). Replaces P2' and P3's 129 m.
 - CR-15 state: ready (probe `cave-revamp-14`).
 - CR-6 state (planner, 2026-12-21): ready, `PLAN-cave-revamp-house-sketch.md`, Pair normal (F5 overrides the older art-ultra note above). The house is 14 x 10 m at u 117-131 m (the sketch moves it off CR-5's u 119-129 m place). It has a straight up ramp (26.6 degrees) with a 2 x 2 m platform, and the two outer upper rooms are widened. The down ramp (24.4 degrees) ends on a 1 m landing block; without it every suit stuck climbing out (round 1). The cellar is one straight hallway per wall through a passage at u 125 m. Probes `cave-revamp-12` and `-12-r2`: 72 of 72 routes for every suit and house. Runs after CR-16. Round 2's artifacts are in `probes/cave-revamp-12-r2/`.
-- CR-8 `PLAN-cave-revamp-cleanup.md`: always last, written at the branch end. Known so far: the `gen_cave.py` comments in `src/unbound/testing/map_fixtures.hpp` (lines 369 and 407) name the frozen fixture's shapes and must say `gen_cave_fixture.py` (kept out of CR-1 because of the header's 242 dependents).
+- CR-8 `PLAN-cave-revamp-cleanup.md`, Pair low: ready (planner, 2026-12-21, from the leftovers as of 9792ab839; CR-6's leftovers are not in it). Always last, after CR-6. Known so far: the `gen_cave.py` comments in `src/unbound/testing/map_fixtures.hpp` (lines 369 and 407) name the frozen fixture's shapes and must say `gen_cave_fixture.py` (kept out of CR-1 because of the header's 242 dependents).
 
 ## Branch state (orchestrator)
 
 - Forked from `main` at d60f06d7d; `main` last merged in at 5b314b83a (CR-14's merge).
-- Branch head after the last merge: 9460124db (CR-16); unit gate green there: 1103 tests.
+- Branch head after the last merge: the CR-6 merge; unit gate green there: 1103 tests.
 - Open issue files the branch filed: high-26-12-20-06 (doors, windows and hatches do not read as openings: flat structure shading; for CR-6 or the structure renderer); low-26-12-20-05 (wall shadow staircase on the plaza, shadow map; pre-existing, shown by the drawn plaza); low-26-12-21-01 (structure outlines break along coplanar seams); low-26-12-21-02 (crystals blow out, no facets); nit-26-12-21-03 (middle hole's rim outline changes colour with the viewer's quadrant); low-26-12-21-08 (sawtooth where the wedges meet the ceiling); low-26-12-21-09 (the white orb renders light grey under the cave's light).
 
 ## In flight (orchestrator)
@@ -151,7 +152,7 @@ Empty.
 
 ## Resume here (orchestrator)
 
-CR-0 to CR-5 and CR-9 to CR-16 are merged. Left: CR-6 house sketch (`PLAN-cave-revamp-house-sketch.md`, ready, next), then CR-8 (cleanup, written by the planner at the branch end from the leftovers below), then the branch end. CR-11's: `generated/sv/cave-wedges/shots.sh`; CR-12's: `generated/sv/cave-orb/shots.sh`. CR-13's shot scripts: `generated/sv/cave-dressing/{shots,extra}.sh` in `main`'s checkout. Waiting on the developer: the sketch for CR-6. Cave shot scripts for critics: `generated/sv/cave-feedback-shape/{shots,extra}.sh` in `main`'s checkout; extra.sh's cameras are checked against the 16 m bowl (shots.sh's hole_up, sky_hole and arch_side_a/b sit in or on the terrain). The scene viewer cannot show the top's pock marks (the roof is cut away above the highest terrain) nor the bounds grid (drawn only within 50 m of the followed agent).
+CR-0 to CR-6 and CR-9 to CR-16 are merged. Left: CR-8 (`PLAN-cave-revamp-cleanup.md`, Pair low, ready, next; the leftovers below from CR-6 on are not in it yet), then the branch end. CR-6's shot script: `generated/sv/cave-houses/shots.sh` in `main`'s checkout. CR-11's: `generated/sv/cave-wedges/shots.sh`; CR-12's: `generated/sv/cave-orb/shots.sh`. CR-13's shot scripts: `generated/sv/cave-dressing/{shots,extra}.sh` in `main`'s checkout. Cave shot scripts for critics: `generated/sv/cave-feedback-shape/{shots,extra}.sh` in `main`'s checkout; extra.sh's cameras are checked against the 16 m bowl (shots.sh's hole_up, sky_hole and arch_side_a/b sit in or on the terrain). The scene viewer cannot show the top's pock marks (the roof is cut away above the highest terrain) nor the bounds grid (drawn only within 50 m of the followed agent).
 
 ## Leftovers for the cleanup plan (orchestrator)
 
@@ -187,6 +188,11 @@ CR-0 to CR-5 and CR-9 to CR-16 are merged. Left: CR-6 house sketch (`PLAN-cave-r
 - Cave shot set for later critics (world frame, mm): plaza overview at 35000,-80000,24000 to 80000,-35000,10000; inner lip at 76200,-44000,13000 to 90100,-52000,9000; suit on the plaza with `--spawn-xy 80000,-20000,10100`; bowl edge at 0,-30000,13000 to 40000,-60000,9000. Cameras on an axis sit inside a wall, and `--spawn-xy 0,-120000,300` puts the ego inside the south wall.
 - CR-5: the plan's Design text for the cellar region (top 11.5 m, back edge at v 2 m) and the passage cut (half (1.5, 3, 1.25) m) is stale; the code has top 11.6 m, back edge 0.1 m inside the wall, passage 0.1 m wider each side and down to 8.9 m (`hidden_overlap_m`), so no face lies on a terrain plane or a wall-box face. Review nits: tests pin plan numbers (house centre 124 m, cellar 9 m, slab tops, 40 degrees, 18 m eaves); `walls_and_highway` docstring has a ~130-character line; small comment mismatches in `ubd_cave_map_test.cc` ("front 10 m from the axis") and `ubd_cave_walls_sim_test.cc` (hatch offset written inline).
 
+- CR-6: the plan's Code block still gives the pillar capsules `"tilt_deg": 0.0, "tilt_toward_deg": 0.0`; the code omits them (the editor roundtrip drops zero tilt).
+- CR-6: the route-B smoke in `ubd_cave_walls_sim_test.cc` builds a fresh `WorldState` each tick instead of carrying one through `stepWorld`; the tunnel smoke carries it.
+- CR-6 art critic, taste: the upper windows' sills sit exactly at the parapet top, so from the plaza the windows look like they rest on the rail; the cellar hallway is terrain-sided under the wall and structure-sided in the channels.
+- CR-6 art critic, pre-existing: some house outlines draw white beside yellow neighbours (inner-edge vs silhouette outlines?), in `generated/sv/cave-houses/h2/{scale,mirror}`.
+
 ## Held playtest steps (orchestrator)
 
 - New, area MAP (CR-16): `./play --host`, `/force map ubd_cave`, `bots 0`, 3D, 1280x720. Ski the outer floor past the yellow hole at about 125 m from the centre. Correct: the rock behind the hole rises as one smooth wedge whose top edge continues the hole's round outline on both sides, with no step or notch, before it bends away into the cave's outer rim; its foot runs out softly into the floor; no spawn point lies on the slope. Wrong: a narrow tongue inside the hole's flanks, a notch or step where the wedge meets the hole, a spawn on the slope.
@@ -213,7 +219,7 @@ CR-0 to CR-5 and CR-9 to CR-16 are merged. Left: CR-6 house sketch (`PLAN-cave-r
   - Walk through each outer tunnel as a heavy. Correct: it passes upright at a walk. Wrong: the heavy sticks, crouches or is pushed back.
 
 - New, area MOD (CR-4; unphotographed: the scene viewer draws no stand on real maps, ISSUE 26-12-15-27): set `server = ftdm` in `configs/active.cfg`, `./play --host`, `/force bot spawn 2 3`, ready up, 1280x720, heavy. Correct: a grey stand and the MERC flag sit on the top of the sphere floating over the crater; jetting up from the plaza on one tank, the heavy lands on the top and takes the flag on touch; carrying it, a kill costs the enemy 2 lives. Wrong: no flag on the map, flag or stand floating apart from the sphere or sunk into it, or the top out of a heavy's reach from the plaza on one tank.
-- New, area MAP (CR-5): `./play --host`, `/force map ubd_cave`, 3D, 1280x720, heavy. Walk into a house by its door, drop through the floor hatch, run through the cellar passage under the wall, jet up through the other house's hatch and walk out of its door. Correct: every opening passable at a walk or a short jet; the cellar enclosed (no sky, no gap to the outside); the house's back flat on the wall; a plain gable roof. Wrong: snagging on a hatch rim or door frame, a gap between house and wall, light into the cellar from outside. CR-6 rewrites the shape wording.
+- New, area MAP (houses): `./play --host`, `/force map ubd_cave`, `bots 0`, 3D, 1280x720, heavy. Walk in through a house's front door under the balcony, climb the straight ramp, walk the corridor out onto the balcony; go back down, take the down ramp into the cellar, follow the hallway under the wall and climb the other house's down ramp. Correct: every leg at a walk with no stop, hop or jet; the ramp heads and door frames never catch the suit; the parapet reads waist-high from first person. Wrong: a catch or stall at a ramp head, landing or door frame; the parapet reading chest-high or knee-high.
 
 ## Branch end
 
@@ -223,14 +229,7 @@ No tag, no recordings to re-capture (replays name the map by stem; `replays/outd
 
 ## Open decisions for the developer
 
-- CR-10 art critic, taste: the arch's underside meets the ceiling at a grazing angle and vanishes into it about 3 m before the middle hole's rim, so each arch ends in a straight line with a strip of plain ceiling before the rim. Keep, or have each arch land visibly on the rim?
-
-- CR-13 art critic, taste: the rocks read as pills (capsules); the bowl reads flat (no shading in the obsidian paint); crystal colours could be overridden per cluster. Keep, or plan a look pass?
-- ISSUE 26-12-20-06: doors and hatch now read with the outlines, windows only marginally. Critic's recommendation: CR-8 closes the issue, with a low issue kept for the windows if you want them stronger.
-
-- CR-12 art critic: the orb's data is white (fill 1, grid 0.93, black outline), but under the cave's light it renders light grey (about 105 of 255, against about 80 for the walls): the shader's ambient (0.65) times the map's sun ambient (0.65) with the orb in the ceiling's shadow. Its black outline disappears where the orb sits over the black hole disc or floor. Let one structure opt out of the shadowed ambient, raise the cave's light, or keep the grey? ISSUE 26-12-21-09.
-
-- CR-6's floor-plan sketch: the developer provides it on 2026-12-21.
+None. Resolved 2026-12-21 (F12): arches, rocks, bowl and crystal taste calls are kept as they are; ISSUE 26-12-20-06 is closed entirely; ISSUE 26-12-21-09 (grey orb) is closed (a later graphics feature); the sketch arrived (F9).
 
 ## CR-14 notes (planner)
 
