@@ -42,6 +42,7 @@
 #include "src/unbound/render/glow_tuning.hpp"
 #include "src/unbound/render/grapple_aim_mark.hpp"
 #include "src/unbound/render/melee_trail.hpp"
+#include "src/unbound/render/rigid_blend.hpp"
 #include "src/unbound/render/ski_dish.hpp"
 #include "src/unbound/render/suit_mesh.hpp"
 #include "src/unbound/render/suit_render.hpp"
@@ -219,22 +220,52 @@ unbound::Vec3<double> orthogonalTo(unbound::Vec3<double> const& axis) {
 /// \brief The emissive peak of a generated suit mesh draw: `k_glow_peak_suit_seam`.
 float suitMeshGlow() { return k_glow_peak_suit_seam; }
 
+/// \brief `frame` as the renderer's placement.
+unbound::render3d::RigidFrame toRigidFrame(unbound::render3d::CarryFrame const& frame) {
+    return unbound::render3d::RigidFrame{.origin_mm = toRenderVec3(frame.origin),
+                                         .right = toRenderDir(frame.right),
+                                         .up = toRenderDir(frame.up),
+                                         .forward = toRenderDir(frame.forward)};
+}
+
+/// \brief `carry` as the renderer's carry frames.
+unbound::render3d::CarryFrames toCarryFrames(unbound::render3d::SeatCarry const& carry) {
+    return unbound::render3d::CarryFrames{.right = toRigidFrame(carry.right),
+                                          .left = toRigidFrame(carry.left)};
+}
+
 /// \brief Draws every entry of `draws` in `palette`, glowing at `suitMeshGlow()`, with its
-///   `skin`, times its `glow_share`; a `translucent` entry at `k_core_dome_alpha`.
+///   `skin`, times its `glow_share`; a `translucent` entry at `k_core_dome_alpha`; an entry with a
+///   `carry` blended toward those frames (`addBlendedRigidMesh`, `addTranslucentBlendedRigidMesh`).
 void addSuitMeshDraws(unbound::render3d::EntityRenderer& entity_renderer,
                       std::vector<SuitMeshDraw> const& draws,
                       std::array<SDL_FColor, 4> const& palette) {
     for (SuitMeshDraw const& draw : draws) {
+        float const glow = suitMeshGlow() * draw.glow_share;
+        if (draw.carry.has_value()) {
+            unbound::render3d::RigidFrame const frame{.origin_mm = toRenderVec3(draw.origin),
+                                                      .right = toRenderDir(draw.right),
+                                                      .up = toRenderDir(draw.up),
+                                                      .forward = toRenderDir(draw.forward)};
+            unbound::render3d::CarryFrames const carry = toCarryFrames(*draw.carry);
+            if (draw.translucent) {
+                entity_renderer.addTranslucentBlendedRigidMesh(draw.mesh, frame, carry, palette,
+                                                               k_core_dome_alpha, glow, draw.skin);
+            } else {
+                entity_renderer.addBlendedRigidMesh(draw.mesh, frame, carry, palette, glow,
+                                                    draw.skin);
+            }
+            continue;
+        }
         if (draw.translucent) {
             entity_renderer.addTranslucentRigidMesh(
                 draw.mesh, toRenderVec3(draw.origin), toRenderDir(draw.right), toRenderDir(draw.up),
-                toRenderDir(draw.forward), palette, k_core_dome_alpha,
-                suitMeshGlow() * draw.glow_share, draw.skin);
+                toRenderDir(draw.forward), palette, k_core_dome_alpha, glow, draw.skin);
             continue;
         }
         entity_renderer.addRigidMesh(draw.mesh, toRenderVec3(draw.origin), toRenderDir(draw.right),
-                                     toRenderDir(draw.up), toRenderDir(draw.forward), palette,
-                                     suitMeshGlow() * draw.glow_share, draw.skin);
+                                     toRenderDir(draw.up), toRenderDir(draw.forward), palette, glow,
+                                     draw.skin);
     }
 }
 
@@ -268,9 +299,21 @@ std::array<std::size_t, unbound::k_body_part_max> const& mannequinMeshesOf(
 }
 
 /// \brief Mannequin mesh `mesh_index` on the posed bone frame of `part` (see `addSuitBody`'s
-///   `k_body`), in `palette`, without glow.
+///   `k_body`), in `palette`, without glow; blended toward `carry` (`addBlendedRigidMesh`) when
+///   given.
 void addMannequinPart(unbound::render3d::EntityRenderer& entity_renderer, std::size_t mesh_index,
-                      unbound::BodyPartPose const& part, std::array<SDL_FColor, 4> const& palette) {
+                      unbound::BodyPartPose const& part, std::array<SDL_FColor, 4> const& palette,
+                      std::optional<unbound::render3d::SeatCarry> const& carry = std::nullopt) {
+    if (carry.has_value()) {
+        entity_renderer.addBlendedRigidMesh(
+            mesh_index,
+            unbound::render3d::RigidFrame{.origin_mm = toRenderVec3(part.frame_origin),
+                                          .right = toRenderDir(part.frame_right),
+                                          .up = toRenderDir(part.frame_up),
+                                          .forward = toRenderDir(part.frame_forward)},
+            toCarryFrames(*carry), palette, 0.0f);
+        return;
+    }
     entity_renderer.addRigidMesh(mesh_index, toRenderVec3(part.frame_origin),
                                  toRenderDir(part.frame_right), toRenderDir(part.frame_up),
                                  toRenderDir(part.frame_forward), palette, 0.0f);
@@ -2054,13 +2097,18 @@ std::vector<SuitMeshDraw> suitMeshDrawsOn(unbound::PlayerState const& state,
         if (part.kind == unbound::BodyPartKind::k_hand) continue;
         if (scope == SuitMeshScope::k_first_person_arms && !isArmSidePart(part.kind)) continue;
         if (scope == SuitMeshScope::k_first_person_body && isHeadPart(part.kind)) continue;
+        std::optional<unbound::render3d::SeatCarry> const carry =
+            part.kind == unbound::BodyPartKind::k_pelvis
+                ? std::optional(unbound::render3d::seatCarryFrames(state.spawn.suit_type, poses))
+                : std::nullopt;
         auto const on_part = [&](std::size_t mesh) {
             return SuitMeshDraw{.mesh = mesh,
                                 .origin = part.frame_origin,
                                 .right = part.frame_right,
                                 .up = part.frame_up,
                                 .forward = part.frame_forward,
-                                .skin = skin};
+                                .skin = skin,
+                                .carry = carry};
         };
         draws.push_back(on_part(meshes.base_mesh[s][i]));
         if (armor && meshes.armor_mesh[s][i].has_value()) {
@@ -2411,9 +2459,14 @@ void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
         std::array<SDL_FColor, 4> const palette = mannequinPalette(armor_color, body_color);
         std::array<std::size_t, unbound::k_body_part_max> const& part_meshes =
             mannequinMeshesOf(meshes, state.spawn.suit_type);
+        unbound::render3d::SeatCarry const carry =
+            unbound::render3d::seatCarryFrames(state.spawn.suit_type, poses);
         for (std::size_t i = 0; i < poses.count; ++i) {
             if (poses.parts[i].kind == unbound::BodyPartKind::k_backpack) continue;
-            addMannequinPart(entity_renderer, part_meshes[i], poses.parts[i], palette);
+            addMannequinPart(entity_renderer, part_meshes[i], poses.parts[i], palette,
+                             poses.parts[i].kind == unbound::BodyPartKind::k_pelvis
+                                 ? std::optional(carry)
+                                 : std::nullopt);
         }
     }
     if (optics.has_value()) {
@@ -2489,10 +2542,14 @@ void addFirstPersonBody(unbound::render3d::EntityRenderer& entity_renderer,
         std::array<SDL_FColor, 4> const palette = mannequinPalette(armor_color, body_color);
         std::array<std::size_t, unbound::k_body_part_max> const& part_meshes =
             mannequinMeshesOf(meshes, state.spawn.suit_type);
+        unbound::render3d::SeatCarry const carry =
+            unbound::render3d::seatCarryFrames(state.spawn.suit_type, poses);
         for (std::size_t i = 0; i < poses.count; ++i) {
             unbound::BodyPartPose const& part = poses.parts[i];
             if (part.kind == unbound::BodyPartKind::k_backpack || isHeadPart(part.kind)) continue;
-            addMannequinPart(entity_renderer, part_meshes[i], part, palette);
+            addMannequinPart(
+                entity_renderer, part_meshes[i], part, palette,
+                part.kind == unbound::BodyPartKind::k_pelvis ? std::optional(carry) : std::nullopt);
         }
     }
     addWristLaserBox(entity_renderer, state, body.arms.left, body_color);

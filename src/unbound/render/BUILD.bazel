@@ -4880,6 +4880,8 @@ cc_library(
         ":hover_mine_pose",
         ":mail_pattern",
         ":melee_trail",
+        ":rigid_blend",
+        ":seat_carry",
         ":ski_dish",
         ":suit_mesh",
         ":suit_model",
