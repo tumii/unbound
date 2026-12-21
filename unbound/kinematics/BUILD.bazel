@@ -772,3 +772,18 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_test(
+    name = "round_knowledge_test",
+    srcs = ["round_knowledge_test.cc"],
+    deps = [
+        ":round_knowledge",
+        "//unbound/state:deployable",
+        "//unbound/state:ended_round",
+        "//unbound/state:knowledge",
+        "//unbound/state:projectile",
+        "//unbound/state:round_knowledge",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
