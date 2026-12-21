@@ -860,55 +860,6 @@ TEST_F(DeathCamTimelineTest, SmokeAKillCamPlaysOverTheDeathCamWhichKeepsItsClock
     EXPECT_NEAR(a.pitch_rad, b.pitch_rad, 1e-9);
 }
 
-// The death point (-4000, 500, 0) under a 6 m x 6 m roof slab whose top is at k_roof_top_z_mm.
-constexpr double k_roof_top_z_mm = 4500.0;
-
-GameMap teamFloorWithRoofOverTheDeathPoint() {
-    GameMap map = teamFloor();
-    StructurePrimitive roof;
-    roof.kind = StructureKind::k_box;
-    roof.center_x_mm = -4000.0;
-    roof.center_y_mm = 500.0;
-    roof.center_z_mm = k_roof_top_z_mm - 500.0;
-    roof.half_x_mm = 3000.0;
-    roof.half_y_mm = 3000.0;
-    roof.half_z_mm = 500.0;
-    map.structures.push_back(roof);
-    return map;
-}
-
-// The start of a death cam not from the top is cleared on its first frame and kept after.
-void expectStartClearedOnceAndKept(std::vector<DeathCamTimelineTest::Sample> const& s) {
-    std::optional<CameraPose> first;
-    for (DeathCamTimelineTest::Sample const& x : s) {
-        if (!x.death_cam) continue;
-        SCOPED_TRACE(x.since_death_ns);
-        ASSERT_FALSE(x.death_cam->from_top) << "premise: a death cam from the death point";
-        EXPECT_TRUE(x.death_cam->start_cleared);
-        if (!first) {
-            first = x.death_cam->start;
-            continue;
-        }
-        EXPECT_EQ(x.death_cam->start.position_mm.x, first->position_mm.x);
-        EXPECT_EQ(x.death_cam->start.position_mm.y, first->position_mm.y);
-        EXPECT_EQ(x.death_cam->start.position_mm.z, first->position_mm.z);
-        EXPECT_EQ(x.death_cam->start.yaw_rad, first->yaw_rad);
-        EXPECT_EQ(x.death_cam->start.pitch_rad, first->pitch_rad);
-    }
-    EXPECT_TRUE(first.has_value()) << "a death cam ran";
-}
-
-TEST_F(DeathCamTimelineTest, AnOpenAirStartIsClearedOnTheFirstFrameAndNotRecomputed) {
-    std::vector<Sample> const s = run(false);
-    expectStartClearedOnceAndKept(s);
-    for (Sample const& x : s) {
-        if (!x.death_cam) continue;
-        EXPECT_LT(x.death_cam->start.position_mm.z, k_roof_top_z_mm)
-            << "premise for the roof test: the open-air start is below the roof's height";
-        break;
-    }
-}
-
 // The remaining hold stepShell hands ui::deathCamPose, seen at its boundary k_death_cam_ego_ns:
 // at or below it the death cam gives no pose and the own camera shows.
 class DeathCamHoldTest : public DeathCamTimelineTest {

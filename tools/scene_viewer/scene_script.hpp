@@ -778,8 +778,8 @@ struct SceneScript {
     ///   --killcam-label ''"`.
     std::optional<std::string> killcam_label;
     /// `--death-cam <elapsed_ms>,<hold_ms>`: the camera is the game's death cam
-    ///   (ui::deathCamPose) from the death point's start pose, moved past solid geometry on its
-    ///   rise line as the shell moves it (app::deathCamClearStart), toward the map's top view and
+    ///   (ui::deathCamPose) from the death point's start pose, along the rise path the shell builds
+    ///   for it (app::deathCamRise), toward the map's top view and
     ///   down to the ego's own `--camera first|third` view; where the death cam gives no pose the
     ///   own camera shows. Two non-negative integers, else `"invalid --death-cam '<v>'"`; needs
     ///   `--camera first` or
