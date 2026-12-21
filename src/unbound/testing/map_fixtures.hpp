@@ -366,9 +366,9 @@ inline constexpr double k_fixture_wall_face_x_mm = 5500.0;
 /// z = 6000 mm, and the same east-side (x = +8000 mm) solid vertical
 /// wall-shape region (200 mm half-width, base_layer 0, k_layer_gap) as
 /// verticalSideCavern.
-/// \detail gen_cave.py's actual tall-wall shape. Catches a wall quad using a
-/// single value flattened across the whole segment instead of each
-/// endpoint's own resolved height.
+/// \detail The tall-wall shape of maps/ubdev_cave_fixture_source/gen_cave_fixture.py. Catches a
+/// wall quad using a single value flattened across the whole segment instead of each endpoint's own
+/// resolved height.
 [[nodiscard]] inline GameMap curvedFloorVerticalWall() {
     constexpr std::uint32_t k_n = 9;
     constexpr double k_cell = 2000.0;
@@ -404,8 +404,8 @@ inline constexpr double k_fixture_wall_face_x_mm = 5500.0;
 /// ceiling following the same undulation at floor+5000 mm, and a solid
 /// wall-shape divider running the full x extent at y = 0 mm (200 mm
 /// half-width), spanning floor+[0, 2200] mm (base_layer 0, k_layer_offset).
-/// \detail gen_cave.py's actual half-height-divider shape. Exercises the
-/// same per-vertex seam requirement for a k_layer_offset extent.
+/// \detail The half-height-divider shape of maps/ubdev_cave_fixture_source/gen_cave_fixture.py.
+/// Exercises the same per-vertex seam requirement for a k_layer_offset extent.
 [[nodiscard]] inline GameMap curvedFloorHalfHeightDivider() {
     constexpr std::uint32_t k_n = 9;
     constexpr double k_cell = 2000.0;
