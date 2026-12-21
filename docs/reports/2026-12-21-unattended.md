@@ -1,16 +1,18 @@
 # Run log 2026-12-21 (unattended)
 
-Next: D3, O4
+Next: D5, O4
 
 ## Decisions taken without the developer
 
 - D1 map editor child output: the logged child's stdin is empty on both systems (`/dev/null`, `NUL`), beyond the plan's Design; the plan passed the parent's stdin, which on Windows would not have been a valid handle in the child.
 - D2 machine limit (the developer's word: half of CPU and RAM in total, another branch uses the rest): at most two lanes, each Bazel call at `--jobs=4 --local_resources=cpu=4 --local_resources=memory=7000`; up to 8 and 14000 when only one lane builds.
+- D3 H1b (HUD follow draw): a timeline or speed-dial drag ends when the drawn layout it started on is replaced (view switch, hide, hot reload); the plan let it carry on by element index, which could name another element.
+- D4 Map editor origin check: a header name with spaces before its colon still counts as that header, and a folded header line refuses the request; the plan left both open, and the strict reading is the safe one.
 
 ## Open points for the developer
 
-- O1 Merged coder worktrees cannot be removed without `--force` (an empty sandbox placeholder `.vscode` in each): `agent-a99d05b8d4114e797`, `agent-a7c77fb270990ceb4`, `agent-a3b9ddc8d8276cf74`, `agent-a1e573b6e2656d3e1`, `agent-a0e8969880b83c1a0`, and one more per plan. Their Bazel output is expunged. Say whether I may force-remove merged ones as a rule.
-- O2 ISSUE 26-12-21-20 (high, on `feature/map-editor`): the configure panel checks neither `Host` nor `Origin`; a web page open while the panel runs can trigger its actions, saving map sources included after a DNS rebind. Older than the branch, but it has to be closed before the branch reaches `main`. `PLAN-map-editor-origin` (piece 2d) is ready for it and runs after the page piece; nothing to decide.
+- O1 Merged coder worktrees cannot be removed without `--force` (an empty sandbox placeholder `.vscode` in each): `agent-a99d05b8d4114e797`, `agent-a7c77fb270990ceb4`, `agent-a3b9ddc8d8276cf74`, `agent-a1e573b6e2656d3e1`, `agent-a0e8969880b83c1a0`, `agent-afb9265864e17b4ff`, `agent-a09221a0ff07cc298`, and one more per plan. Their Bazel output is expunged. Say whether I may force-remove merged ones as a rule.
+- O2 Closed: the configure panel refuses requests that are not its own pages' (`feature/map-editor`, piece 2d). What is left of it, framing by a foreign page and slow clients, is low issue 26-12-22-01.
 - O3 `logged_child_windows.cpp` was never compiled: build `feature/map-editor` on the Windows PC before the merge.
 
 ## Plans
@@ -44,3 +46,15 @@ Server key `spectator_delay_s`, the `competitive` preset, ctf on `dangerous_cros
 MERGED 4561368e8 (1114 unit).
 Checklist: STATUS touched (modes bullet); status/modes.md and status/config.md touched; issues touched (-23 filed); PLAYTEST touched (setup line, P-MOD-45 and P-MOD-96 rewritten); KEYS unchanged; MAP unchanged; plan deleted; runway state touched; no journals.
 Runs: coder_low 31 calls 812 s, fix 9 calls 339 s; tester 43 calls 398 s; reviewer_low 23 calls 123 s. 28 files changed.
+
+### PLAN-spectating-hud-follow-draw (feature/spectating)
+Drawing, HUD presses, the chat window and the voice menu read one layout resolved for the followed team; player rows exist in the follow views. No review round; one addition before the tests (D3, drags). Header wording leftovers went into H1c's brief instead of a rebuild of their own.
+MERGED 154b2a60c (1115 unit).
+Checklist: STATUS unchanged; status/presentation.md touched (follow views, drawn layout); issues unchanged; PLAYTEST unchanged (nothing looks different until H2); KEYS unchanged; MAP touched (follow_layout); plan deleted; runway state touched; no journals.
+Runs: coder 26 calls 2401 s, addition 7 calls 578 s; tester 25 calls 346 s; reviewer 22 calls 124 s. 15 files changed.
+
+### PLAN-map-editor-origin (feature/map-editor)
+The panel answers 403 to any request with a foreign `Host` or `Origin`, before anything runs. One fix round: the review found that `GET /config` could write a player file, and closing that needed a save to keep a stored player ID. Closes 26-12-21-20; 26-12-22-01 filed for the rest.
+MERGED ac8157c8c (1113 unit).
+Checklist: STATUS unchanged; status/config.md touched (panel bullet); issues touched (-20 closed, 26-12-22-01 filed); PLAYTEST unchanged, P-CFG-91 held in the runway; KEYS unchanged; MAP touched (request_guard); plan deleted; runway state touched; no journals.
+Runs: coder 17 calls 1802 s, additions 6 calls 165 s, 14 calls 636 s, 7 calls 325 s; tester 23 calls 336 s, 3 calls 62 s, 10 calls 282 s; reviewer 16 calls 98 s, recheck 4 calls 55 s.
