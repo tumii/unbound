@@ -1,0 +1,119 @@
+# PLAN-RUNWAY-spectating: role-based spectator information, spectator delay and the spectator HUD, the series
+
+Status: runway (not implementable; no coder reads this as a task)
+Branch: `feature/spectating`, worktree `.claude/worktrees/spectating`
+Concept rows: guidance/unbound - spectating.csv rows "format: three kinds of specating: in-game, out-of-game, overview", "in-game: connect with usual client, get server data like usual client, just fly around as \"ghost\"; e.g. for admins", "out-of-game: use demo player to access server-side stream, has certain delay, cannot interact with players ; e.g. for casters", "overview: like above but just show minimap version of game-play, for mobile-clients or as second overview for casters etc."; guidance/unbound - hud.csv row "minimap: freely scaleble, same view as spectator top-view but ofc. only known objects are shown."; guidance/unbound - core features.csv row "...being a spectator \"e-sport\": implies good observer/replay support". No `guidance/deviation-*.md` or `under-playtest-*.md` touches these rows.
+Source: docs/backlog/improve-spectating.md (human-owned; quoted per piece). It absorbs the untracked draft `PLAN-spectator-delay.md` in `main`'s checkout (never committed; the developer deletes that copy).
+Owner: planner + developer for the goal, decisions, facts and pieces; the orchestrator keeps the state sections current (marked "orchestrator").
+
+The branch, its worktree and this file are the whole state of the series (docs/ORCHESTRATION.md, "Feature branches").
+A planner or orchestrator that picks the series up starts cold from the usual cold start plus this file, read on the branch; nothing that matters may live only in a session or in `.handover/`.
+
+## Goal of the series
+
+When the branch merges into `main`:
+
+1. **Three watcher roles, each with its own information.**
+   - *Team watcher*: a bodiless player on a numbered team that gets a spectator camera (dead and waiting for a respawn, a shootout player waiting for a turn, `ui::BodilessKind::k_waiting_turn`). The funnel's map screen after the team step is already filtered by the team's knowledge today (no playback, `knowledgeSideFor` gives the side) and is not changed. It follows only its own team, and in every camera (follow first and third person, free look, free fly, top view) it sees an enemy body, round, explosion, minimap dot or sound only when its team knows of it (rules in D3 to D6).
+   - *Delayed spectator*: on `k_spectator_team`, not an authenticated admin, not the listen host's ego, not a queue entrant. It sees everything, `spectator_delay_s` late, from a server-side delayed stream (D1, D2). It cannot vote or command.
+   - *Live full spectator*: an authenticated admin, the listen host's ego, or a queue entrant (duel ladder, slice-wars queue). Live and unfiltered, as every spectator is today.
+   - The browser watch view (`POST /overview`, `k_overview`) answers with the world `spectator_delay_s` late.
+2. **The spectator HUD** as the draft describes: margins and shared elements as in the player layout; O/D voice timers per team under each team list; a half-size status and weapons stack under the followed player's team side; chat mirrored to the other side; the speed bar between the stack and the timeline. In POV (first- and third-person follow) the player layout gains the followed team's list left of the right speed bar and a short timeline, transport and speed dial between the right speed bar and the weapons box.
+
+What must not change: the sim (kernel hash `k_kernel_identity_hash` and `k_ski_lock_identity_hash` stay as `main` has them), the player's own HUD and knowledge while it has a body, the kill-cam and highlights (see-all, D7), and live spectating with `spectator_delay_s = 0` (the default), which works as today apart from the HUD.
+
+## Decisions that bind
+
+All taken by the developer on 2026-12-21 in the planning session; no probe yet.
+
+- D1 **Delay is server-side, as a delayed stream.** The host keeps one shared ring of its record feed (the replay messages `RecordingSession::serverTick` takes: `GameHost::takeRecordFeed` plus the world and input of each tick) covering at least `spectator_delay_s`. It sends each delayed spectator the stream from `now - spectator_delay_s` instead of live snapshots, game events, stats, match state and players' chat. The client appends what it receives to its live buffer and plays it through the existing spool path (`session/live_spool.hpp`, `SpoolPublisher`). Memory is one ring per server, independent of the number of spectators. This matches the "out-of-game" concept row. Client-side-only delay and per-joiner delayed snapshots were rejected: the first leaks to a modified client, the second rewrites every `GameHost` channel.
+- D2 **What stays live for a delayed spectator:** chat between spectators, server lines addressed to it, and replies to its own lines. Everything from the match is delayed, including players' all-chat and team chat and voice lines. A delayed spectator **may neither vote nor command**: every chat command, vote line, ballot and `k_poll_action` is refused with one private line, **except `/admin <password>`**, which must work so an admin can log in.
+- D3 **Who is delayed:** on `k_spectator_team`, while `spectator_delay_s > 0`, and not one of these: (a) an authenticated admin (held as admin by `GameHost`, `/admin` or `/force admin`), (b) the listen host's own ego (`k_ego_agent_id`), (c) a queue entrant (duel ladder or slice-wars queue, waiting for its turn). Each of these is live and sees everything, as spectators do today. A delayed spectator that turns into a, b or c, or that joins a team, jumps to live at once. A live joiner that becomes a delayed spectator (`/spec`, a forfeit) starts its stream at `now - spectator_delay_s`. The rule is one server predicate; the client never decides it.
+- D4 **Team watchers are filtered in every camera:** follow first and third person, free look, free fly and top view. An undetected enemy body, round or explosion is not drawn in 3D or 2D and is not on the minimap. A team watcher's camera follows only its own team (team keys, HUD list clicks, fly-to, the follow after a death). The filter is client-side, like the player's own knowledge today (the server sends every client the whole world; server-side knowledge stays a follow-up, see "Follow-ups").
+- D5 **Known enemy, known round.** An enemy is known with at least one information quarter (`infoFor(...).quarters >= 1`, "at least one information bar"). An enemy round becomes known to a side, and stays known until it ends, from the first knowledge update at which either its owner is known, or its position lies within one of the side's detection spheres (the spheres `sphereQuarters` uses: `k_agent_detection` around each living teammate, `k_flag_stand_detection` around each own flag stand). Any other enemy round is unknown. An explosion is known when its round was known or its centre lies within a detection sphere. A beam (rail) round is known when its owner is known or its segment passes through a detection sphere. The new code is pure and lives in `//src/unbound/visibility` (25 dependents), not in `state/knowledge.hpp` or `kinematics/knowledge.hpp`.
+- D6 **Team watcher HUD and audio.** The enemy team's `player_list` is not drawn for a team watcher, and neither are the enemy's voice timers (the server sends it none: team lines reach only the own team and `k_spectator_team`). Sounds from an undetected enemy (jets, footsteps, voice at `k_nearby`) and from unknown rounds and explosions are not played for a team watcher; the same knowledge decides as for the picture.
+- D7 **Kill-cam and highlights stay see-all** for every role. They replay seconds of the past and show the killer by design.
+- D8 **`spectator_delay_s`** is a server-domain config key: default 0 (off), range 0 to 300 s. A new shipped `configs/competitive.server.cfg` (a copy of `default.server.cfg` with `spectator_delay_s = 60`) is the competitive preset. `default.server.cfg` keeps 0.
+- D9 **POV** means both follow views (first and third person), the two that draw the player layout today.
+- D10 **HUD grammar grows by keys, not by a third layout set:**
+  - `when=follow`: drawn only while the HUD shows a followed agent instead of the local player.
+  - `mirror=follow`: flipped left to right (anchor, pivot and x offset) while the followed agent is on team 2.
+  - `team=<n>|follow` on `voice_timers` (that team's timers) and `follow` on `player_list` (the followed agent's team).
+  The POV additions are `when=follow` lines in the player layout. Existing hud files stay valid.
+- D11 **Queue entrants see everything**, live, like admins (D3c): they have no team, so there is no side to filter by.
+- D12 **Enemy deployables follow the round rule** (mines, turrets, boxes): known once seen inside a detection sphere or placed by a known owner, sticky until destroyed; a turret's round is also known while its turret is known. An explosion is known when its linked round or mine is known, its owner is known, or its centre lies inside a detection sphere (`ExplosionEvent::projectile_id` links it; the drawn `Explosion` carries no id, so K2 carries the ids to the scene).
+
+## Measured facts
+
+- Dependents (`bazel query 'rdeps(//..., <target>)' | wc -l` on `main` at 7881554c1, 2069 targets in `//...`): `//unbound/kinematics:knowledge` 483, `//src/unbound/overview:overview` 476, `//src/unbound/render:hud_layout` 328, `//src/unbound/config:config` 146, `//src/unbound/server:record_feed` 94, `//src/unbound/server:game_host` 92, `//src/unbound/visibility:knowledge` 25, `//src/unbound/session:client_session` 20, `//src/unbound/shell:voice_timers` 17. So new knowledge code goes into `visibility`, the scene filter goes into `shell`, and the `hud_layout` change is its own small, additive piece.
+- Current behaviour, read from the code at 7881554c1:
+  - `app/local_knowledge.hpp` `updateLocalKnowledge`: a live playback (`replay_playback.active && live`: a bodiless spectator's live view, a kill-cam or a highlight) has no side, so a watcher sees everything. Outside playback `knowledgeSideFor(has_body, id, server_team)` (`unbound/kinematics/knowledge.hpp`) already gives a numbered team its side whatever `has_body`.
+  - Knowledge gates only nameplates, knowledge markers, the overview (minimap) agents and the preview overlays (`shell/frame_scene.cpp`, `render/renderer3d_impl.cpp`, `app/world_overlays.cpp`, `app/preview_overlays.cpp`). Bodies, rounds, explosions and beams are always drawn (`overview/overview.hpp`: "Knowledge does not filter beams"; shots and blasts are never filtered).
+  - `GameServer::voiceReaches` and `chatVisibleTo`: team lines reach the speaker's team and every spectator.
+  - `shell/voice_timers.hpp` `VoiceTimerState` holds one offense list and one defense list, without a team.
+  - `GameHost::setRecordFeed` and `takeRecordFeed` (`server/game_host.hpp`) feed `RecordingSession::serverTick` on the listen host (`session/host_session.cpp`) and the dedicated server (`session/dedicated_server.cpp`).
+  - `spectator_rewind_buffer` (`config/game_config.hpp`): a live buffer of about 2 MB per minute.
+- Probes: none yet. The delay-stream piece must measure, before it is ready, the stream's bytes per second per spectator and the ring's bytes per minute on a 16v16 ctf match (`tools/stress` or `scene_replay`).
+
+## Branch rules
+
+- Merges from `main`: allowed whenever the orchestrator likes; the series touches no recorded format.
+- Kernel hash: must stay as on `main` (no sim change). Snapshot format: may change only in the delay-stream piece, and then the version, kernel hash and replays move together (STATUS "Non-obvious constraints"). The wire may gain messages (`net/messages.hpp`); that needs no version bump beyond the game version cut at the merge.
+- Playtest step IDs on the branch: area `SPEC`, `P-SPEC-01` upward (`main` has no `P-SPEC` steps). Issue IDs filed on the branch use NN from 50 upward on their date.
+- Smoke: deferred (`.smoke-deferred` on the branch, commit 1d7826cf7) until "Branch end".
+
+## Pieces
+
+Three tracks that do not depend on each other (knowledge, delay, HUD). Inside a track, the order holds.
+
+| # | Plan | Pair (recommended) | Depends on | State |
+|---|---|---|---|---|
+| K1 | `PLAN-spectating-round-knowledge.md`: the pure known-round, known-deployable and known-explosion rule (D5, D12) and its update in `visibility` | normal | none | ready |
+| K2 | `PLAN-spectating-team-watcher.md`: team-watcher side during live watching; scene filter of bodies, rounds, explosions, beams and minimap; enemy list hidden; follow only the own team (D4, D6 picture) | normal | K1 | planned |
+| K3 | `PLAN-spectating-watcher-audio.md`: the sound filter for team watchers (D6 audio) | normal | K2 | planned |
+| L1 | `PLAN-spectating-delay-role.md`: the server predicate "delayed" (D3, `GameHost::setSpectatorDelay`, `spectatorDelayed`, `GameServer::isQueueEntrant`); delayed spectators' commands, votes and poll actions refused except `/admin` (D2). `server` only | low | none | planned |
+| L1b | `PLAN-spectating-delay-config.md`: `spectator_delay_s` and `competitive.server.cfg` (D8), carried through `ServeSettings` into both hosting sessions' `setSpectatorDelay` | low | L1 | planned |
+| L2 | `PLAN-spectating-delay-stream.md`: the host's shared delayed ring and the stream to delayed joiners in place of live snapshots, events and players' chat; the jumps to live and back (D1 to D3). Needs the bandwidth probe | high | L1 | planned |
+| L3 | `PLAN-spectating-delay-client.md`: the client takes the stream into its live buffer and plays it (spool), switches at the jumps | high | L2 | planned |
+| L4 | `PLAN-spectating-delay-overview.md`: `k_overview` answered from the delayed ring | low | L2 | planned |
+| H1 | `PLAN-spectating-hud-grammar.md`: `when=follow`, `mirror=follow`, `team=` on `voice_timers` and `player_list` (D10) in `render/hud_layout` only (parse, serialize, a pure resolve), API-additive (328 dependents) | normal | none | planned |
+| H1b | `PLAN-spectating-hud-follow-draw.md`: `HudState` gains the followed agent's team and per-team voice timer rows; `drawHudLayout` applies the H1 keys; `shell/voice_timers` keeps timers per team | normal | H1 | planned |
+| H2 | `PLAN-spectating-hud-layout.md`: the shipped spectator layout and the POV additions in `default.hud.cfg` and `GameConfig` defaults, overlap-free at 1280x720 and 1920x1080 | art-ultra | H1 | planned |
+| Z | `PLAN-spectating-cleanup.md`, written at the branch end | low | all | planned |
+
+Suggested order when one lane runs: K1, L1, H1, then L1b, H1b, K2, H2, L2, K3, L3, L4. K2 hides the enemy `player_list` that H2 positions; H2 needs H1b, and K2 lands independently of H2's numbers.
+
+## Branch state (orchestrator)
+
+- Forked from `main` at 404c2d4b9; `main` last merged in at: never.
+- Branch head after the last merge: 1d7826cf7; unit gate green there: <count> tests.
+- Open issue files the branch filed: none.
+
+## In flight (orchestrator)
+
+K1 `PLAN-spectating-round-knowledge.md`: coder running (pair normal), branched from the feature head.
+
+## Resume here (orchestrator)
+
+K1 is running; L1 and H1 are still with the planner. Next after K1 merges: whichever of L1/H1 is ready, then K2.
+
+## Leftovers for the cleanup plan (orchestrator)
+
+None yet.
+
+## Held playtest steps (orchestrator)
+
+None yet.
+
+## Branch end
+
+The steps of docs/ORCHESTRATION.md "Feature branches", plus: the game version cut (new wire messages); the advent capture HUD sets (`tools/capture/advent/config.sh`) re-checked against the new spectator layout; the developer's word before the merge into `main`, because the series changes what every spectator sees.
+
+## Follow-ups (not in this series)
+
+- Server-side knowledge (`visibility` is "shaped to run on the server later", MAP): today any client, a team watcher included, receives the whole world; a modified client ignores D4. An issue file is written at the branch end.
+- `low-26-09-30-06-spectator-hud-fixes.md` (list polish) and `nit-26-12-11-59-decide-spectator-weapon-badge-icons.md` stay open; H2 must not make them worse.
+
+## Open decisions for the developer
+
+None.
