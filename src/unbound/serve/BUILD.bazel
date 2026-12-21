@@ -111,6 +111,16 @@ cc_library(
     hdrs = ["request_guard.hpp"],
 )
 
+cc_test(
+    name = "request_guard_test",
+    srcs = ["request_guard_test.cc"],
+    deps = [
+        ":request_guard",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The configure page's routes tab: the route file listing, a map's stands and a route's rollout
 # through the route follower, as JSON text.
 cc_library(
@@ -317,6 +327,9 @@ cc_test(
         ":json_text",
         ":map_editor_api",
         ":serve",
+        "//src/unbound/platform:socket",
+        "//src/unbound/platform:socket_os",
+        "//src/unbound/platform:socket_types",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -439,6 +452,9 @@ cc_test(
         "//src/unbound/net",
         "//src/unbound/net:messages",
         "//src/unbound/overview",
+        "//src/unbound/platform:socket",
+        "//src/unbound/platform:socket_os",
+        "//src/unbound/platform:socket_types",
         "//src/unbound/replay:codec",
         "//src/unbound/replay:format",
         "//src/unbound/replay:playback",
