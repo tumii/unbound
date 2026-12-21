@@ -36,20 +36,20 @@ Contract (what the map test may pin):
 - The four holes (`hole_radius_m` at `hole_distance_m` on the
   bisectors) are open from the floor to the sky; the holes carry the quadrant colours NE yellow,
   NW blue, SW green, SE red as outline colours.
-- Wedges: behind each hole the floor rises to the ceiling inward of `wedge_line_m`. The line lies
-  `wedge_tuck_m` inside the hole's outermost point on the bisector, curving out to `rim_outer_m` at
-  `wedge_flank_deg` off it. No floor sample inside a hole's circle reaches the ceiling, so the hole's
+- Wedges: behind each hole the floor rises to the ceiling inward of `wedge_line_m`. The line follows
+  the hole's circle, shrunk by `wedge_tuck_m`, over `wedge_arc_deg` either side of the hole's outward
+  direction, then curves out with a continuous slope to `rim_outer_m` at `wedge_flank_deg` off the
+  bisector. No floor sample inside a hole's circle reaches the ceiling, so the hole's
   rim is the roof's clean circular cut. A solid seal (`wedge_seal_m` wide at the bisector, tapering to
   nothing `wedge_seal_deg` off the hole's outward direction) fills the cave gap just outside each
   hole's outer edge, so the grid-interpolated floor leaves no slit under the roof there. The wedge's
-  foot on the bisector, `hole_distance_m` + `hole_radius_m` - `wedge_tuck_m` - `wedge_run_m`, lies
-  outside `spawn_r_out_m`, so every spawn zone stays on the flat outer floor; the generator refuses
-  to write otherwise. Over `wedge_run_m` the floor rises as (1 - d / run)^2 of the ceiling's
-  height above the plain floor. Outward of the line the floor meets the ceiling; toward the map
+  foot, the line minus `wedge_run_m`, lies outside `spawn_r_out_m` at every bearing, so every spawn
+  zone stays on the flat outer floor; the generator refuses to write otherwise. Over `wedge_run_m`
+  the floor rises as (1 - d / run)^`wedge_power` of the ceiling's height above the plain floor. Outward of the line the floor meets the ceiling; toward the map
   centre the cave stays open. The holes lie on the bisectors 45 + 90 k degrees, which
   `bisector_offset_deg` assumes.
 - Clearance: ceiling minus floor is at least 20 m at `highway_radius_m`, 15 m at 125 m and 10 m at
-  145 m at least 10 degrees off every bisector (the wedges close the cave there).
+  145 m at least 20 degrees off every bisector (the wedges close the cave there).
 - Top: inside `pock_max_centre_m` and outside `crater_radius_m` + `pock_clearance_m` it lies within `pock_depth_max_m` of `top_m` (pock marks at most
   that deep, their rims at most a quarter of it high); past `top_rim_crest_m` it is `top_m` +
   `top_rim_rise_m`.
@@ -164,7 +164,7 @@ class Layout:
     pock_clearance_m: float = 4.0
     pock_max_tries: int = 100000
     spawn_r_in_m: float = 108.0
-    spawn_r_out_m: float = 129.0
+    spawn_r_out_m: float = 120.0
     spawn_wall_margin_deg: float = 10.0
     wall_inner_m: float = 48.0
     wall_outer_m: float = 184.0
@@ -236,10 +236,12 @@ class Layout:
     z_zero_mm: int = -10000
     z_step_mm: int = 2
     wedge_flank_deg: float = 30.0
-    wedge_run_m: float = 6.0
+    wedge_run_m: float = 8.0
+    wedge_power: float = 3.0
+    wedge_arc_deg: float = 45.0
     wedge_tuck_m: float = 0.0
     wedge_seal_m: float = 3.0
-    wedge_seal_deg: float = 20.0
+    wedge_seal_deg: float = 45.0
 
     @property
     def samples(self):
@@ -311,18 +313,30 @@ def bisector_offset_deg(x, y):
 
 # ISSUE 26-12-21-08 A sawtooth shows where the cave's hole wedges meet the ceiling
 def wedge_line_m(lay, delta_deg):
-    """Radius of the wedges' top line `delta_deg` off the nearest hole bisector: `wedge_tuck_m` inside
-    the hole's outermost point on the bisector (0: on it, so no floor sample inside the hole reaches
-    the roof), curving out to `rim_outer_m` (where the ceiling meets the floor) at `wedge_flank_deg` and staying
-    there beyond."""
-    r0 = lay.hole_distance_m + lay.hole_radius_m - lay.wedge_tuck_m
-    return r0 + (lay.rim_outer_m - r0) * smoothstep(delta_deg / lay.wedge_flank_deg)
+    """Radius of the wedges' top line `delta_deg` off the nearest hole bisector. Up to `wedge_arc_deg`
+    around the hole's centre from its outward direction, the line is the hole's circle, shrunk by
+    `wedge_tuck_m`. Past that, a cubic curve leaves it with the circle's slope and reaches
+    `rim_outer_m` flat at `wedge_flank_deg`, staying there beyond."""
+    hd = lay.hole_distance_m
+    rh = lay.hole_radius_m - lay.wedge_tuck_m
+    q = math.radians(lay.wedge_arc_deg)
+    r_e = math.hypot(hd + rh * math.cos(q), rh * math.sin(q))
+    d_e = math.degrees(math.atan2(rh * math.sin(q), hd + rh * math.cos(q)))
+    if delta_deg <= d_e:
+        s = hd * math.sin(math.radians(delta_deg))
+        return hd * math.cos(math.radians(delta_deg)) + math.sqrt(rh * rh - s * s)
+    if delta_deg >= lay.wedge_flank_deg:
+        return lay.rim_outer_m
+    slope = -hd * math.sin(q) * r_e / (hd * math.cos(q) + rh) * math.pi / 180.0
+    h = lay.wedge_flank_deg - d_e
+    t = (delta_deg - d_e) / h
+    return r_e + (lay.rim_outer_m - r_e) * t * t * (3.0 - 2.0 * t) + slope * h * t * (1.0 - t) ** 2
 
 
 def floor_height(lay, x, y):
     """Cave floor: the plain floor, rising behind each coloured hole as a wedge up to the ceiling.
     Inward of the wedge line by d < `wedge_run_m` the floor is the plain floor plus (ceiling - plain)
-    (1 - d / run)^2, so the face leans steeply at the top and flattens into the floor; outward of
+    (1 - d / run)^`wedge_power`, so the face leans steeply at the top and flattens into the floor; outward of
     the line the floor meets the ceiling."""
     f = plain_floor_height(lay, x, y)
     d = wedge_line_m(lay, bisector_offset_deg(x, y)) - math.hypot(x, y)
@@ -331,7 +345,7 @@ def floor_height(lay, x, y):
     c = ceiling_height(lay, x, y)
     if d <= 0.0:
         return c
-    return f + (c - f) * (1.0 - d / lay.wedge_run_m) ** 2
+    return f + (c - f) * (1.0 - d / lay.wedge_run_m) ** lay.wedge_power
 
 
 def hole_centre(lay, deg):
@@ -682,8 +696,8 @@ def layer_grids(lay):
 
 def guard_failure(lay, grids, pocks):
     """Reason the outputs must not be written, or None: unordered layers, too deep a pock mark, a
-    height outside the 16-bit range or a wedge foot inside the spawn zones."""
-    if lay.hole_distance_m + lay.hole_radius_m - lay.wedge_tuck_m - lay.wedge_run_m <= lay.spawn_r_out_m:
+    height outside the 16-bit range or a wedge foot inside the spawn zones at any bearing."""
+    if min(wedge_line_m(lay, 0.1 * i) for i in range(451)) - lay.wedge_run_m <= lay.spawn_r_out_m:
         return "wedge foot inside spawn_r_out_m"
     for i in range(len(grids) - 1):
         for row_lo, row_hi in zip(grids[i], grids[i + 1]):
