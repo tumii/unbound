@@ -143,8 +143,8 @@ Derived from the draft's numbers (no probe yet; CR-2 and CR-3 carry their own pr
 ## Branch state (orchestrator)
 
 - Forked from `main` at d60f06d7d; `main` last merged in at 5b314b83a (CR-14's merge).
-- Branch head after the last merge: the CR-6 merge; unit gate green there: 1103 tests.
-- Open issue files the branch filed: high-26-12-20-06 (doors, windows and hatches do not read as openings: flat structure shading; for CR-6 or the structure renderer); low-26-12-20-05 (wall shadow staircase on the plaza, shadow map; pre-existing, shown by the drawn plaza); low-26-12-21-01 (structure outlines break along coplanar seams); low-26-12-21-02 (crystals blow out, no facets); nit-26-12-21-03 (middle hole's rim outline changes colour with the viewer's quadrant); low-26-12-21-08 (sawtooth where the wedges meet the ceiling); low-26-12-21-09 (the white orb renders light grey under the cave's light).
+- Branch head after the last merge: 592d68df7 (CR-8); unit gate green there: 1103 tests.
+- Open issue files the branch filed: low-26-12-20-05 (wall shadow staircase on the plaza, shadow map; pre-existing, shown by the drawn plaza); low-26-12-21-01 (structure outlines break along coplanar seams); low-26-12-21-02 (crystals blow out, no facets); nit-26-12-21-03 (middle hole's rim outline changes colour with the viewer's quadrant); low-26-12-21-08 (sawtooth where the wedges meet the ceiling); low-26-12-21-13 (layer clip: a shaft listed after a lower refill would cut that floor).
 
 ## In flight (orchestrator)
 
@@ -152,7 +152,7 @@ Empty.
 
 ## Resume here (orchestrator)
 
-CR-0 to CR-6 and CR-9 to CR-16 are merged. Left: CR-8 (`PLAN-cave-revamp-cleanup.md`, Pair low, ready, next; the leftovers below from CR-6 on are not in it yet), then the branch end. CR-6's shot script: `generated/sv/cave-houses/shots.sh` in `main`'s checkout. CR-11's: `generated/sv/cave-wedges/shots.sh`; CR-12's: `generated/sv/cave-orb/shots.sh`. CR-13's shot scripts: `generated/sv/cave-dressing/{shots,extra}.sh` in `main`'s checkout. Cave shot scripts for critics: `generated/sv/cave-feedback-shape/{shots,extra}.sh` in `main`'s checkout; extra.sh's cameras are checked against the 16 m bowl (shots.sh's hole_up, sky_hole and arch_side_a/b sit in or on the terrain). The scene viewer cannot show the top's pock marks (the roof is cut away above the highest terrain) nor the bounds grid (drawn only within 50 m of the followed agent).
+Every piece (CR-0 to CR-16, cleanup CR-8 included) is merged. Left: the branch-end steps (merge `main`, reconcile held steps, delete `.smoke-deferred`, cloud gate, merge into `main` on the developer's word). The leftovers below from CR-6 on were not in CR-8: the route-B smoke one is done; the rest are nits. CR-6's shot script: `generated/sv/cave-houses/shots.sh` in `main`'s checkout. CR-11's: `generated/sv/cave-wedges/shots.sh`; CR-12's: `generated/sv/cave-orb/shots.sh`. CR-13's shot scripts: `generated/sv/cave-dressing/{shots,extra}.sh` in `main`'s checkout. Cave shot scripts for critics: `generated/sv/cave-feedback-shape/{shots,extra}.sh` in `main`'s checkout; extra.sh's cameras are checked against the 16 m bowl (shots.sh's hole_up, sky_hole and arch_side_a/b sit in or on the terrain). The scene viewer cannot show the top's pock marks (the roof is cut away above the highest terrain) nor the bounds grid (drawn only within 50 m of the followed agent).
 
 ## Leftovers for the cleanup plan (orchestrator)
 
@@ -192,6 +192,8 @@ CR-0 to CR-6 and CR-9 to CR-16 are merged. Left: CR-8 (`PLAN-cave-revamp-cleanup
 - CR-6: the route-B smoke in `ubd_cave_walls_sim_test.cc` builds a fresh `WorldState` each tick instead of carrying one through `stepWorld`; the tunnel smoke carries it.
 - CR-6 art critic, taste: the upper windows' sills sit exactly at the parapet top, so from the plaza the windows look like they rest on the rail; the cellar hallway is terrain-sided under the wall and structure-sided in the channels.
 - CR-6 art critic, pre-existing: some house outlines draw white beside yellow neighbours (inner-edge vs silhouette outlines?), in `generated/sv/cave-houses/h2/{scale,mirror}`.
+
+- CR-8 review nits: two new `gen_cave.py` lines exceed 105 characters (the Walls bullet, the `Layout` docstring); `EachHouseIsOutlinedInItsQuadrantsColour` picks the orb by exact `== 0.0` centre equality.
 
 ## Held playtest steps (orchestrator)
 
