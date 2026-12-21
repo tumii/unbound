@@ -942,10 +942,10 @@ int main(int argc, char** argv) {
         unbound::platform::installStopHandlers();
         return unbound::runDedicatedServer(
             &map,
-            unbound::ServeSettings{config.server_name, unbound::mapFilePath(config.map_path),
-                                   config.max_players,
-                                   unbound::sliceViewAllowedByClamp(config.server_clamp),
-                                   server_replay_settings, config.admin_password},
+            unbound::ServeSettings{
+                config.server_name, unbound::mapFilePath(config.map_path), config.max_players,
+                unbound::sliceViewAllowedByClamp(config.server_clamp), server_replay_settings,
+                config.admin_password, config.spectator_delay_s},
             net.port, server_constraint, mode_rules, config.ctf_overtime_min,
             config.respawn_delay_s, config.spawn_reservation_distance_m, config.bots,
             config.bot_team, config.upnp,
@@ -1315,10 +1315,10 @@ int main(int argc, char** argv) {
                 unbound::runHostThread, &input_buffer, &session_view_buffer, &respawn_buffer,
                 &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
                 &sound_queue, &scene_queue, &map, initial_state, initial_slice, local_identity,
-                unbound::ServeSettings{config.server_name, unbound::mapFilePath(config.map_path),
-                                       config.max_players,
-                                       unbound::sliceViewAllowedByClamp(config.server_clamp),
-                                       host_replay_settings, config.admin_password},
+                unbound::ServeSettings{
+                    config.server_name, unbound::mapFilePath(config.map_path), config.max_players,
+                    unbound::sliceViewAllowedByClamp(config.server_clamp), host_replay_settings,
+                    config.admin_password, config.spectator_delay_s},
                 net.port, server_constraint, mode_rules, config.ctf_overtime_min,
                 config.respawn_delay_s, config.spawn_reservation_distance_m, config.bots,
                 config.bot_team, config.upnp, &replay_buffer, &playback_command_buffer,
