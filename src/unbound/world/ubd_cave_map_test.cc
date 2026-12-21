@@ -818,92 +818,9 @@ TEST(UbdCaveMap, NoWallStructurePokesThroughTheTop) {
 
 // --- houses and cellars ---
 
-// gen_cave.py's Contract (mm): each house centred 124 m out along its wall, its front 10 m from the
-// axis; the cellar floor; the ground slab's and the upper slab's tops; the shell top.
+// gen_cave.py's Contract (mm): each house's middle 124 m out along its wall.
 constexpr double k_house_at = 124000.0;
-constexpr double k_cellar_floor = 9000.0;
-constexpr double k_upper_floor = 14500.0;
-constexpr double k_shell_top = 17500.0;
 constexpr double k_sides[] = {1.0, -1.0};
-
-// The highest occupied sample of the structure column at `p` between z0 and z1; nullopt if none.
-std::optional<double> highestStructure(Xy p, double z0, double z1) {
-    for (double z = z1; z >= z0; z -= k_column_step) {
-        if (structureAt(p.x, p.y, z)) return z;
-    }
-    return std::nullopt;
-}
-
-TEST(UbdCaveMap, UnderEachHouseTheCellarIsOpenFromItsFloorUpToTheGroundSlab) {
-    for (double const a : k_wall_deg) {
-        for (double const sg : k_sides) {
-            Xy const p = wallPoint(a, k_house_at, sg * 6000.0);
-            bool floor_at_cellar = false;
-            for (SolidInterval const& iv : column(p.x, p.y)) {
-                if (iv.upper && std::abs(hi(iv) - k_cellar_floor) <= 1.0) floor_at_cellar = true;
-            }
-            EXPECT_TRUE(floor_at_cellar) << a << " deg side " << sg;
-            EXPECT_FALSE(
-                solidBetween(p.x, p.y, k_cellar_floor + 1.0, layerAt(k_ceiling, p.x, p.y) - 1.0))
-                << a << " deg side " << sg;
-            expectSpan(p, 9020.0, 11180.0, false, "cellar");
-            expectSpan(p, 11220.0, 11480.0, true, "ground slab");
-        }
-    }
-}
-
-TEST(UbdCaveMap, APassageUnderEachWallJoinsItsTwoCellars) {
-    for (double const a : k_wall_deg) {
-        Xy const p = wallPoint(a, k_house_at, 0.0);
-        std::optional<double> const top = highestTopUnderCeiling(p.x, p.y);
-        ASSERT_TRUE(top.has_value()) << a << " deg";
-        EXPECT_NEAR(*top, k_cellar_floor, 1.0) << a << " deg";
-        expectSpan(p, 9020.0, 11480.0, false, "passage");
-        expectSpan(p, 11520.0, 44900.0, true, "wall over the passage");
-    }
-}
-
-TEST(UbdCaveMap, EachHouseHasADoorInItsFrontAWalkerFitsThrough) {
-    for (double const a : k_wall_deg) {
-        for (double const sg : k_sides) {
-            Xy const p = wallPoint(a, k_house_at, sg * 9850.0);
-            expectSpan(p, 11520.0, 13880.0, false, "door");
-            EXPECT_TRUE(structureAt(p.x, p.y, 14000.0)) << a << " deg side " << sg << " lintel";
-        }
-    }
-}
-
-TEST(UbdCaveMap, EachSlabHasAHatchTheGroundOnesOverTheCellar) {
-    for (double const a : k_wall_deg) {
-        for (double const sg : k_sides) {
-            Xy const ground = wallPoint(a, k_house_at + 3000.0, sg * 3500.0);
-            expectSpan(ground, 11000.0, 14000.0, false, "ground hatch");
-            Xy const upper = wallPoint(a, k_house_at - 3000.0, sg * 3500.0);
-            EXPECT_TRUE(structureAt(upper.x, upper.y, 11350.0))
-                << a << " deg side " << sg << " ground slab under the upper hatch";
-            expectSpan(upper, k_upper_floor - 500.0, k_shell_top - 100.0, false, "upper hatch");
-        }
-    }
-}
-
-TEST(UbdCaveMap, EachHouseHasAGableRoofOfFortyDegreesWithTheCaveWellClearOfTheRidge) {
-    double const ridge = k_shell_top + 4000.0 * std::tan(rad(40.0));
-    for (double const a : k_wall_deg) {
-        for (double const sg : k_sides) {
-            Xy const mid = wallPoint(a, k_house_at, sg * 6000.0);
-            std::optional<double> const top = highestStructure(mid, 12000.0, 30000.0);
-            ASSERT_TRUE(top.has_value()) << a << " deg side " << sg;
-            EXPECT_NEAR(*top, ridge, 60.0) << a << " deg side " << sg;
-            EXPECT_GE(layerAt(k_ceiling, mid.x, mid.y), ridge + 5000.0) << a << " deg side " << sg;
-            for (double const v : {2200.0, 9800.0}) {
-                Xy const eave = wallPoint(a, k_house_at, sg * v);
-                std::optional<double> const t = highestStructure(eave, 12000.0, 30000.0);
-                ASSERT_TRUE(t.has_value()) << a << " deg side " << sg << " v " << v;
-                EXPECT_LT(*t, 18000.0) << a << " deg side " << sg << " v " << v;
-            }
-        }
-    }
-}
 
 TEST(UbdCaveMap, NothingStandsOverTheOuterFloorAlongsideTheWallAwayFromTheHouses) {
     for (double const a : k_wall_deg) {

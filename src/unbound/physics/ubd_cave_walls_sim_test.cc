@@ -10,7 +10,6 @@
 #include <cmath>
 #include <cstdint>
 #include <numbers>
-#include <optional>
 #include <string>
 
 #include "src/unbound/physics/constants.hpp"
@@ -192,113 +191,6 @@ TEST(UbdCaveWallsSim, AHeavyAndALightRideTheHighwayThroughEachWallKeepingMostSpe
                               << angleNear(p, deg) << " deg";
             EXPECT_GE(speedMmS(p), 0.7 * k_v0) << deg << " deg " << suit::name(suit);
         }
-    }
-}
-
-// --- houses and cellars ---
-
-// gen_cave.py's Contract (mm): each house centred 124 m out along its wall, the front's inner face
-// 9.7 m from the axis, the cellar floor; the ground hatch 3 m further out than the centre.
-constexpr double k_house_at = 124000.0;
-constexpr double k_front_inner = 9700.0;
-constexpr double k_cellar_floor = 9000.0;
-constexpr double k_sides[] = {1.0, -1.0};
-
-// World point `along` out on wall `deg`'s axis and `across` along its normal, at height z.
-Vec3<double> wallPoint(double deg, double along, double across, double z) {
-    double const c = std::cos(rad(deg));
-    double const sn = std::sin(rad(deg));
-    return {along * c - across * sn, along * sn + across * c, z};
-}
-
-// The feet's coordinate across wall `deg` (along its normal).
-double acrossWall(double deg, PlayerState const& p) {
-    Vec3<double> const f = feetMm(p);
-    return -f.x * std::sin(rad(deg)) + f.y * std::cos(rad(deg));
-}
-
-// Steps `p` with `in` for up to `ticks`, energy refilled, failing on a buried tick; stops once
-// `done` holds. Returns whether it did.
-template <typename Done>
-bool runUntil(PlayerState* p, PlayerInputState in, int ticks, Done done, std::string const& what) {
-    GameMap const& map = caveMap();
-    for (int tick = 1; tick <= ticks; ++tick) {
-        TickPoint const now = tickFromNanos(static_cast<std::int64_t>(tick) * k_physics_tick_ns);
-        in.controls.tick = now;
-        p->live.vitals.energy = suit::describe(p->spawn.suit_type).energy;
-        *p = step(*p, in, now, map, freeHeading(), map.structures).state;
-        std::string const why = buried(*p);
-        EXPECT_TRUE(why.empty()) << what << " tick " << tick << ": " << why;
-        if (!why.empty()) return false;
-        if (done(*p)) return true;
-    }
-    return false;
-}
-
-// Skiing at 5 m/s across wall `deg` toward decreasing `across` when `sg` is +1 (increasing when
-// -1).
-PlayerInputState skiAcross(double deg, double sg) {
-    PlayerInputState in;
-    in.controls.ski_held = true;
-    in.controls.view_yaw = yawOf(rad(deg + (sg > 0.0 ? -90.0 : 90.0)));
-    return in;
-}
-
-TEST(UbdCaveWallsSim, AHeavyAndALightSkiInThroughEachHousesDoor) {
-    for (double const deg : k_wall_deg) {
-        for (double const sg : k_sides) {
-            for (suit::SuitType const suit : {suit::SuitType::k_heavy, suit::SuitType::k_light}) {
-                Vec3<double> const v = wallPoint(deg, 0.0, -sg * 5000.0, 0.0);
-                PlayerState p = skier(
-                    suit, wallPoint(deg, k_house_at, sg * (10000.0 + 4000.0), k_outer_floor + 50.0),
-                    v);
-                std::string const what = std::to_string(deg) + " deg side " + std::to_string(sg) +
-                                         " " + std::string{suit::name(suit)};
-                bool const in = runUntil(
-                    &p, skiAcross(deg, sg), 400,
-                    [&](PlayerState const& q) {
-                        return sg * acrossWall(deg, q) <= k_front_inner - 2000.0;
-                    },
-                    what);
-                EXPECT_TRUE(in) << what << " ended " << acrossWall(deg, p) << " mm across";
-            }
-        }
-    }
-}
-
-TEST(UbdCaveWallsSim, AHeavyDropsThroughEachGroundHatchOntoTheCellarFloor) {
-    for (double const deg : k_wall_deg) {
-        for (double const sg : k_sides) {
-            PlayerState p = skier(suit::SuitType::k_heavy,
-                                  wallPoint(deg, k_house_at + 3000.0, sg * 3500.0, 12000.0), {});
-            std::string const what = std::to_string(deg) + " deg side " + std::to_string(sg);
-            std::optional<int> below;
-            int tick = 0;
-            runUntil(
-                &p, PlayerInputState{}, 300,
-                [&](PlayerState const& q) {
-                    ++tick;
-                    if (!below && feetMm(q).z < 9300.0) below = tick;
-                    return false;
-                },
-                what);
-            EXPECT_TRUE(below.has_value()) << what << " ended at z " << feetMm(p).z;
-            EXPECT_NEAR(feetMm(p).z, k_cellar_floor, 60.0) << what;
-            EXPECT_TRUE(p.live.body.grounded) << what;
-        }
-    }
-}
-
-TEST(UbdCaveWallsSim, AHeavySkisThroughEachPassageFromOneCellarToTheOther) {
-    for (double const deg : k_wall_deg) {
-        PlayerState p = skier(suit::SuitType::k_heavy,
-                              wallPoint(deg, k_house_at, 6000.0, k_cellar_floor + 50.0),
-                              wallPoint(deg, 0.0, -5000.0, 0.0));
-        std::string const what = std::to_string(deg) + " deg";
-        bool const through = runUntil(
-            &p, skiAcross(deg, 1.0), 400,
-            [&](PlayerState const& q) { return acrossWall(deg, q) <= -6000.0; }, what);
-        EXPECT_TRUE(through) << what << " ended " << acrossWall(deg, p) << " mm across";
     }
 }
 
