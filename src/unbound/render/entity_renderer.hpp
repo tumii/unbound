@@ -17,6 +17,7 @@
 #include "src/unbound/render/entity_vertex.hpp"
 #include "src/unbound/render/mail_pattern.hpp"
 #include "src/unbound/render/mesh_view.hpp"
+#include "src/unbound/render/rigid_blend.hpp"
 #include "src/unbound/render/scene_light.hpp"
 #include "src/unbound/render/tube_skin.hpp"
 #include "src/unbound/render/view_cull.hpp"
@@ -503,6 +504,31 @@ class EntityRenderer {
                                  float emissive_glow = 0.0f,
                                  SkinPattern skin = SkinPattern::k_none);
 
+    /// \brief `addRigidMesh` on `frame`, except that each vertex is drawn where `blendedMeshPoint(
+    ///   frame, carry, position, tone)` puts it, its normal turned by the same blend of the two
+    ///   frames' rotations (`(1 - w) R_frame + w R_carry` applied to the model normal, then
+    ///   normalized). Its skin pattern stays on the un-moved model point, so the pattern rides on
+    ///   the skin. A mesh without weighted vertices draws exactly as `addRigidMesh` on `frame`.
+    /// \pre As `addRigidMesh` for `frame`; both carry frames unit, orthogonal and of `frame`'s
+    ///   handedness.
+    /// \detail Culled like `addRigidMesh`, but against `blendedPlacedSphere(mesh bound, frame,
+    ///   carry)` grown by `k_rigid_cull_slack_mm`. The draw record carries `radius_range[2]` = the
+    ///   index of its right carry record and `radius_range[3] = 1`; `prepare()` writes the two
+    ///   carry records (`view_proj · model`, `model`; right then left) after every other record, in
+    ///   the order the blended draws were added.
+    void addBlendedRigidMesh(std::size_t mesh_index, RigidFrame const& frame,
+                             CarryFrames const& carry, std::array<SDL_FColor, 4> const& palette,
+                             float emissive_glow = 0.0f, SkinPattern skin = SkinPattern::k_none);
+
+    /// \brief `addTranslucentRigidMesh`'s blended twin: as `addBlendedRigidMesh`, every palette
+    ///   alpha times `alpha`; nothing when `alpha <= 0`. Sorted back to front by `frame`'s placed
+    ///   centre, as every translucent draw.
+    void addTranslucentBlendedRigidMesh(std::size_t mesh_index, RigidFrame const& frame,
+                                        CarryFrames const& carry,
+                                        std::array<SDL_FColor, 4> const& palette, float alpha,
+                                        float emissive_glow = 0.0f,
+                                        SkinPattern skin = SkinPattern::k_none);
+
     /// \brief Submits an OPAQUE tube skin through `rings`: one closed-sided, open-ended
     ///   surface whose cross-section at ring `j` is the ellipse `center_mm + across_mm cos θ +
     ///   normal_mm sin θ`, straight between consecutive rings, with smooth normals.
@@ -611,6 +637,18 @@ class EntityRenderer {
         // The pattern on mail-toned vertices, or on every fragment for k_milk_shell and
         // k_glass_orb; written as EntityFragUniforms::view[3] (skinPatternSwitch).
         SkinPattern skin = SkinPattern::k_none;
+        // The draw's index into m_carries for a blended rigid draw (addBlendedRigidMesh), -1 for
+        // every other draw.
+        std::int32_t carry = -1;
+        // The index of the draw's right carry record, set by prepare() on a blended draw.
+        std::uint32_t carry_record = 0;
+    };
+
+    // The two carry records of one blended rigid draw (right, then left): each its mvp (view_proj *
+    // carry model) and normal matrix (the carry model), float32-narrowed.
+    struct PendingCarry {
+        float mvp[2][16] = {};
+        float normal_matrix[2][16] = {};
     };
 
     // `model` places the mesh (mvp = view_proj * model); `normal_matrix` is what the shader's
@@ -632,13 +670,15 @@ class EntityRenderer {
     [[nodiscard]] bool modelOutsideView(Mat4 const& model, double local_radius_mm,
                                         double radial_scale = 1.0) const;
 
-    /// \brief Appends a rigid draw of extra mesh `mesh_index` to `list` (see `addRigidMesh`):
-    ///   nothing for an index out of range, an empty mesh, or a mesh whose bounding sphere on this
-    ///   basis, grown by 1 mm, is outside the view volume of `begin()`; the reversed-winding range
-    ///   for a left-handed basis; `palette` with every alpha times `alpha`, `tone_glow = (0, 0, 0,
-    ///   1)`, `skin` stored on the draw.
-    void addRigidDraw(std::vector<PendingDraw>* list, std::size_t mesh_index, Vec3 const& origin_mm,
-                      Vec3 const& right, Vec3 const& up, Vec3 const& forward,
+    /// \brief Appends a rigid draw of extra mesh `mesh_index` placed on `frame` to `list` (see
+    ///   `addRigidMesh`): nothing for an index out of range, an empty mesh, or a mesh whose
+    ///   bounding sphere on this basis (`blendedPlacedSphere` with `*carry` when given), grown by
+    ///   1 mm, is outside the view volume of `begin()`; the reversed-winding range for a
+    ///   left-handed basis; `palette` with every alpha times `alpha`, `tone_glow = (0, 0, 0, 1)`,
+    ///   `skin` stored on the draw. With `carry`, the draw is blended: its two carry models go to
+    ///   `m_carries` and the draw keeps their index.
+    void addRigidDraw(std::vector<PendingDraw>* list, std::size_t mesh_index,
+                      RigidFrame const& frame, CarryFrames const* carry,
                       std::array<SDL_FColor, 4> const& palette, float alpha, float emissive_glow,
                       SkinPattern skin);
 
@@ -655,9 +695,9 @@ class EntityRenderer {
     };
 
     /// \brief The record `render` draws `draw` with: `vert` its mvp, normal matrix and radius
-    ///   range `{start, end, 0, 0}`; `frag` its palette, glow and rim (zero while `!m_emissive`),
-    ///   tone glow, lighting, view with `skinPatternSwitch(skin)` in w, then
-    ///   `applyMeshView` of `m_mesh_view`.
+    ///   range `{start, end, 0, 0}`, or `{start, end, carry_record, 1}` for a blended draw; `frag`
+    ///   its palette, glow and rim (zero while `!m_emissive`), tone glow, lighting, view with
+    ///   `skinPatternSwitch(skin)` in w, then `applyMeshView` of `m_mesh_view`.
     [[nodiscard]] EntityInstance drawRecord(PendingDraw const& draw) const;
 
     /// \brief The record `render` draws tube piece `draw` with: `vert` zero; `frag` its palette,
@@ -739,6 +779,8 @@ class EntityRenderer {
     std::vector<PendingDraw> m_translucent;
     std::vector<PendingDraw> m_ghost_shell;
     std::vector<PendingDraw> m_outline;
+    // The carry models of the blended rigid draws, in the order they were added.
+    std::vector<PendingCarry> m_carries;
     // prepare()'s scratch: one back-to-front list's sort keys, refilled per list, never shrunk.
     std::vector<DepthOrderKey> m_depth_keys;
     std::vector<TubeDraw> m_tubes;

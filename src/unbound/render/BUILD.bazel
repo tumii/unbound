@@ -4455,6 +4455,7 @@ cc_library(
         ":mesh_view",
         ":mesh_view_uniforms",
         ":primitives",
+        ":rigid_blend",
         ":scene_light",
         ":ski_dish_tuning",
         ":terrain_mesh",

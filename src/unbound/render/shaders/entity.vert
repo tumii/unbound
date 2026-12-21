@@ -50,6 +50,16 @@
 // normal_matrix so a mirroring draw keeps it.
 // v_camera is the point the draw's mvp maps to clip x = y = w = 0, the camera in the frame of
 // v_model_position.
+//
+// A blended rigid draw (EntityRenderer::addBlendedRigidMesh, render/rigid_blend.hpp) has
+// `radius_range.w == 1` and `radius_range.z` the index of its right carry record; its left carry
+// record is the next one. A carry record holds only `mvp` (view_proj * carry model) and
+// `normal_matrix` (the carry model); it is never drawn. Every other record has `radius_range.zw`
+// zero. In a blended draw a vertex with a non-zero blend weight (tone bits 8-15, `w` = the byte
+// / 255; bit 16 picks the left carry record) is placed at mix(mvp * p, mvp_c * p, w) and its
+// normal, mail axis and around direction are turned by mix(N, N_c, w); v_model_position and
+// v_camera stay the draw's own, so the skin pattern stays on the model point. Every other vertex
+// takes the unblended path.
 
 // model-space millimetres
 layout(location = 0) in vec3 in_position;
@@ -67,7 +77,7 @@ struct EntityInstance {
     mat4 mvp;
     // see above
     mat4 normal_matrix;
-    // x = start-ring radius, y = end-ring radius, zw unused
+    // x = start-ring radius, y = end-ring radius, z = right carry record, w = 1 when blended
     vec4 radius_range;
     // entity.frag's block, not read here
     vec4 frag[10];
@@ -121,12 +131,24 @@ void main() {
     mat4 normal_matrix = inst[record].normal_matrix;
     vec4 radius_range = inst[record].radius_range;
     v_instance = record;
-    v_normal = mat3(normal_matrix) * in_normal;
-    v_tone = in_tone;
+    v_camera = cameraPosition(mvp);
     float radial_scale = in_position.z < 0.0 ? radius_range.x : radius_range.y;
     vec3 scaled_position = vec3(in_position.xy * radial_scale, in_position.z);
-    gl_Position = mvp * vec4(scaled_position, 1.0);
-    v_camera = cameraPosition(mvp);
+    uint weight_byte = (in_tone >> 8) & 255u;
+    if (radius_range.w == 1.0 && weight_byte != 0u) {
+        uint carry_record = uint(radius_range.z) + ((in_tone & 65536u) != 0u ? 1u : 0u);
+        float w = float(weight_byte) / 255.0;
+        vec4 placed = mvp * vec4(scaled_position, 1.0);
+        vec4 carried = inst[carry_record].mvp * vec4(scaled_position, 1.0);
+        gl_Position = mix(placed, carried, w);
+        mat3 own_turn = mat3(normal_matrix);
+        mat3 carry_turn = mat3(inst[carry_record].normal_matrix);
+        normal_matrix = mat4((1.0 - w) * own_turn + w * carry_turn);
+    } else {
+        gl_Position = mvp * vec4(scaled_position, 1.0);
+    }
+    v_normal = mat3(normal_matrix) * in_normal;
+    v_tone = in_tone;
     v_model_position = scaled_position;
     v_mail_axis = vec3(0.0);
     v_around = vec3(0.0);
