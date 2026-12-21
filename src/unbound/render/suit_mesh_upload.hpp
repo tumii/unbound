@@ -62,11 +62,16 @@ struct SuitMeshUpload {
 ///   (`optics_mesh`, hands, arm, pod, clearance, faction) are the male table's.
 ///   Last, `buildFlagMesh(Faction(f), quality)` per faction in `Faction` order, `flag_mesh[f]` its
 ///   index.
+///   Every `k_pelvis` base, armour and shell mesh of `buildSuitMeshes` (male and female, every
+///   faction), and the `k_pelvis` mesh of `buildMannequinMeshes(suit)` and
+///   `buildMannequinMeshes(suit, k_female)`, is appended after `bakeSeatCarry(mesh, suit,
+///   gender)` (render/seat_carry.hpp). Every other mesh is appended as built.
 [[nodiscard]] SuitMeshUpload buildSuitMeshUpload(MeshQuality quality);
 
 /// \brief The meshes `SuitModel::k_body` and `k_capsule` draw: per suit, `buildHandPartMesh` per
 ///   `HandPart`, `armMeshSet(suit, quality)`, `buildMannequinMeshes(suit)`,
-///   `buildMannequinMeshes(suit, Gender::k_female)`, the clearance tables and the
+///   `buildMannequinMeshes(suit, Gender::k_female)` (each `k_pelvis` mesh baked as in
+///   `buildSuitMeshUpload`), the clearance tables and the
 ///   `buildThrusterOrb`; then the flags. In every table of `tables` and `female_tables`,
 ///   `hand_mesh`, `arm`, `mannequin_mesh` (the female mannequins in `female_tables`), `pod_mesh`,
 ///   `clearance` and `faction` are set, and each index names a mesh byte-equal (vertices and
