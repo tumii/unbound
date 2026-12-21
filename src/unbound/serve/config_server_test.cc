@@ -500,7 +500,7 @@ std::string tagAround(std::string const& page, std::size_t pos) {
 }
 }  // namespace
 
-// The top bar holds the wordmark, the five section buttons and the player plate in order
+// The top bar holds the wordmark, the six section buttons and the player plate in order
 // (config_server.hpp's GET / navigation doc).
 TEST(ConfigServerTest, PageTopBarHoldsTheSectionButtonsInOrder) {
     std::string const config_dir = tempConfigDir("config_server_test_nav_order");
@@ -511,7 +511,7 @@ TEST(ConfigServerTest, PageTopBarHoldsTheSectionButtonsInOrder) {
         ASSERT_NE(topbar, std::string::npos);
         std::size_t last = topbar;
         for (char const* id : {"nav-home", "nav-play", "nav-record", "nav-settings", "nav-loadouts",
-                               "nav-info", "player-plate"}) {
+                               "nav-info", "nav-editor", "player-plate"}) {
             std::size_t const pos = page->find(std::string("id=\"") + id + "\"");
             ASSERT_NE(pos, std::string::npos) << id;
             EXPECT_GT(pos, last) << id << " out of order";
@@ -528,7 +528,7 @@ TEST(ConfigServerTest, PageSectionButtonsCarryTheirSectionAndATitle) {
     withPanel(config_dir, [&](std::uint16_t port) {
         auto const page = httpRequest(port, "GET", "/");
         ASSERT_TRUE(page.has_value());
-        for (char const* section : {"play", "record", "settings", "loadouts", "info"}) {
+        for (char const* section : {"play", "record", "settings", "loadouts", "info", "editor"}) {
             std::size_t const pos = page->find(std::string("id=\"nav-") + section + "\"");
             ASSERT_NE(pos, std::string::npos) << section;
             std::string const tag = tagAround(*page, pos);
@@ -541,8 +541,40 @@ TEST(ConfigServerTest, PageSectionButtonsCarryTheirSectionAndATitle) {
     });
 }
 
-// All fourteen pages exist; every page but home and info has a sub-tab button.
-TEST(ConfigServerTest, PageHasFourteenPagesAndSubTabsForAllButHomeAndInfo) {
+TEST(ConfigServerTest, PageMapEditorButtonIsLabelledMapEditor) {
+    std::string const config_dir = tempConfigDir("config_server_test_nav_editor_label");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const page = httpRequest(port, "GET", "/");
+        ASSERT_TRUE(page.has_value());
+        std::string const tag = tagAround(*page, page->find("id=\"nav-editor\""));
+        EXPECT_NE(tag.find(" title=\"map editor\""), std::string::npos) << tag;
+        EXPECT_NE(tag.find(" aria-label=\"map editor\""), std::string::npos) << tag;
+    });
+}
+
+// `page-editor` holds the iframe `editor-frame`, which the page points at "/editor/".
+TEST(ConfigServerTest, PageEmbedsTheMapEditorInAFrame) {
+    std::string const config_dir = tempConfigDir("config_server_test_editor_frame");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const page = httpRequest(port, "GET", "/");
+        ASSERT_TRUE(page.has_value());
+        std::size_t const editor = page->find("id=\"page-editor\"");
+        ASSERT_NE(editor, std::string::npos);
+        std::size_t const frame = page->find("id=\"editor-frame\"");
+        ASSERT_NE(frame, std::string::npos);
+        EXPECT_GT(frame, editor);
+        EXPECT_LT(frame, page->find("</div>", editor)) << "the frame sits inside page-editor";
+        std::string const tag = tagAround(*page, frame);
+        EXPECT_TRUE(tag.starts_with("<iframe")) << tag;
+        EXPECT_NE(tag.find(" title=\"map editor\""), std::string::npos) << tag;
+        bool const quoted_src = page->find("'/editor/'") != std::string::npos ||
+                                page->find("\"/editor/\"") != std::string::npos;
+        EXPECT_TRUE(quoted_src) << "the page names the frame's address";
+    });
+}
+
+// All fifteen pages exist; every page but home, info and editor has a sub-tab button.
+TEST(ConfigServerTest, PageHasFifteenPagesAndSubTabsForAllButHomeInfoAndEditor) {
     std::string const config_dir = tempConfigDir("config_server_test_pages");
     withPanel(config_dir, [&](std::uint16_t port) {
         auto const page = httpRequest(port, "GET", "/");
@@ -556,7 +588,7 @@ TEST(ConfigServerTest, PageHasFourteenPagesAndSubTabsForAllButHomeAndInfo) {
         }
         for (char const* name :
              {"home", "connect", "tutorial", "host", "replays", "recording", "game", "graphics",
-              "sound", "hud", "input", "loadouts", "model", "info"}) {
+              "sound", "hud", "input", "loadouts", "model", "info", "editor"}) {
             std::string const tag =
                 tagAround(*page, page->find(std::string("id=\"page-") + name + "\""));
             std::size_t const cls = tag.find("class=\"");
@@ -564,7 +596,7 @@ TEST(ConfigServerTest, PageHasFourteenPagesAndSubTabsForAllButHomeAndInfo) {
             std::string const classes = tag.substr(cls + 7, tag.find('"', cls + 7) - cls - 7);
             EXPECT_NE((" " + classes + " ").find(" page "), std::string::npos) << tag;
         }
-        for (char const* name : {"home", "info"}) {
+        for (char const* name : {"home", "info", "editor"}) {
             EXPECT_NE(page->find(std::string("id=\"page-") + name + "\""), std::string::npos)
                 << name;
             EXPECT_EQ(page->find(std::string("data-page=\"") + name + "\""), std::string::npos)
@@ -681,7 +713,7 @@ TEST(ConfigServerTest, PageNavItemsHoldOnlyOneHiddenSvg) {
         ASSERT_TRUE(page.has_value());
         std::string const home = contentAfter(*page, "id=\"nav-home\"", "</a>");
         expectOnlyOneHiddenSvg(home, "nav-home");
-        for (char const* section : {"play", "record", "settings", "loadouts", "info"}) {
+        for (char const* section : {"play", "record", "settings", "loadouts", "info", "editor"}) {
             std::string const button =
                 contentAfter(*page, std::string("id=\"nav-") + section + "\"", "</button>");
             expectOnlyOneHiddenSvg(button, std::string("nav-") + section);
