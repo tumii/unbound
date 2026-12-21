@@ -407,7 +407,10 @@ TEST_F(StepShellTest, SmokeReplayHudKeyHidesThenSlowerKeyThenHudKeyShows) {
     ShellOutputs const shown = replay_frame(k_hud_key);
     EXPECT_FALSE(shown.frame.hud_hidden);
     EXPECT_FALSE(m_state.assembly.hud_hidden);
-    EXPECT_EQ(shown.frame.hud.layout, &m_state.reload.spectator_hud_layout);
+    EXPECT_EQ(shown.frame.hud.layout, &m_state.assembly.drawn_layout);
+    EXPECT_TRUE(shown.frame.hud.spectator_layout);
+    EXPECT_EQ(m_state.assembly.drawn_layout.elements.size(),
+              m_state.reload.spectator_hud_layout.elements.size());
     EXPECT_TRUE(shown.frame.hud.spectator_layout);
 }
 
@@ -1825,6 +1828,7 @@ class TrackPreviewTest : public ReplayCameraTrackTest {
         row.name = "p3";
         for (ShellState* s : {&m_state, &m_plain}) {
             s->reload.spectator_hud_layout.elements = {element};
+            s->assembly.drawn_layout.elements = {element};
             s->assembly.spectator_rows = {row};
             s->assembly.follow_hud_active = false;
         }

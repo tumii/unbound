@@ -28,6 +28,7 @@
 #include "src/unbound/replay/status.hpp"
 #include "src/unbound/shell/cameras.hpp"
 #include "src/unbound/shell/death.hpp"
+#include "src/unbound/shell/follow_layout.hpp"
 #include "src/unbound/shell/frame_inputs.hpp"
 #include "src/unbound/shell/funnel_state.hpp"
 #include "src/unbound/shell/hot_reload.hpp"
@@ -119,6 +120,27 @@ class FrameAssemblyTest : public ::testing::Test {
         m_view->replay_playback.end_ns = 101 * k_second_ns;
         m_view->replay_playback.position_ns = 5 * k_second_ns;
         begin();
+        drawLayout();
+    }
+
+    // The drawn layout as an assembleFrame on the current state would have left it, without
+    // touching the seeded rows: what the HUD pointer hits.
+    void drawLayout() {
+        m_state.drawn_layout =
+            resolveFollowLayout(activeHudLayout(m_state, m_reload), m_state.followed_team);
+    }
+
+    // The HUD draws the state's drawn layout, resolved from `source` for the followed team.
+    void expectDrawnFrom(FrameAssembly const& a, render::HudLayout const& source,
+                         char const* what) {
+        EXPECT_EQ(a.hud.layout, &m_state.drawn_layout) << what;
+        render::HudLayout const want = resolveFollowLayout(source, m_state.followed_team);
+        ASSERT_EQ(m_state.drawn_layout.elements.size(), want.elements.size()) << what;
+        for (std::size_t i = 0; i < want.elements.size(); ++i) {
+            EXPECT_EQ(render::serializeHudElement(m_state.drawn_layout.elements[i]),
+                      render::serializeHudElement(want.elements[i]))
+                << what << " " << i;
+        }
     }
 
     // The header names "the view's world tick" without saying which of SessionView::world_tick
@@ -139,13 +161,13 @@ class FrameAssemblyTest : public ::testing::Test {
         HudPointerInputs pointer;
         pointer.press = std::make_pair(x, y);
         pointer.mouse_x = x;
-        return updateHudPointer(m_state, m_in, m_reload, pointer, m_ids, m_requests);
+        return updateHudPointer(m_state, m_in, pointer, m_ids, m_requests);
     }
 
     HudPointerOutput drag(float mouse_x) {
         HudPointerInputs pointer;
         pointer.mouse_x = mouse_x;
-        return updateHudPointer(m_state, m_in, m_reload, pointer, m_ids, m_requests);
+        return updateHudPointer(m_state, m_in, pointer, m_ids, m_requests);
     }
 
     // The spawn screen up on a map with one team-1 zone: the assembly shows the spawn zones.
@@ -388,6 +410,7 @@ TEST_F(FrameAssemblyTest, PressDoesNothingWhileTheSpectatorHudIsOff) {
     m_view->local.has_body = true;
     m_view->replay_playback.active = true;
     begin();
+    m_state.drawn_layout = m_reload.spectator_hud_layout;
     render::HudRect const r = rect(2);
     HudPointerOutput const out = press(r.x + r.w / 2.0F, r.y + r.h / 2.0F);
     EXPECT_FALSE(out.hit);
@@ -531,6 +554,7 @@ TEST_F(FrameAssemblyTest, ScaledPressOnAPlayerRowFollowsAndTheUnscaledPressDoesN
     // A list in the bottom-right corner: 1.5 times a point inside it lies past the logical screen.
     m_reload.spectator_hud_layout.elements = {
         parseOk("type=player_list anchor=bottom-right offset=-12,-12 size=200,100 team=0")};
+    drawLayout();
     render::HudElement const& list = m_reload.spectator_hud_layout.elements[0];
     render::HudRect const list_rect =
         render::resolveHudRect(list, k_logical_w, k_logical_h, 0.0F, 0.0F);
@@ -1391,9 +1415,9 @@ class FollowHudTest : public FrameAssemblyTest {
 
     void expectPlayerLayout(FrameAssembly const& a, char const* what) {
         EXPECT_TRUE(m_state.follow_hud_active) << what;
-        EXPECT_EQ(a.hud.layout, &m_reload.hud_layout) << what;
+        expectDrawnFrom(a, m_reload.hud_layout, what);
         EXPECT_FALSE(a.hud.spectator_layout) << what;
-        EXPECT_EQ(a.hud.spectator_rows, nullptr) << what;
+        EXPECT_NE(a.hud.spectator_rows, nullptr) << what;
         ASSERT_NE(a.hud.followed, nullptr) << what;
         EXPECT_EQ(a.hud.followed->spawn.agent_id, k_followed) << what;
         EXPECT_EQ(&activeHudLayout(m_state, m_reload), &m_reload.hud_layout) << what;
@@ -1401,7 +1425,7 @@ class FollowHudTest : public FrameAssemblyTest {
 
     void expectSpectatorLayout(FrameAssembly const& a, char const* what) {
         EXPECT_FALSE(m_state.follow_hud_active) << what;
-        EXPECT_EQ(a.hud.layout, &m_reload.spectator_hud_layout) << what;
+        expectDrawnFrom(a, m_reload.spectator_hud_layout, what);
         EXPECT_TRUE(a.hud.spectator_layout) << what;
         EXPECT_NE(a.hud.spectator_rows, nullptr) << what;
         EXPECT_EQ(&activeHudLayout(m_state, m_reload), &m_reload.spectator_hud_layout) << what;
@@ -1456,7 +1480,7 @@ TEST_F(FollowHudTest, ATeamlessWatcherInFreelookGetsTheTeamlessSpectatorLayout) 
     following(ui::FollowView::k_freelook);
     FrameAssembly const a = assemble();
     EXPECT_FALSE(m_state.follow_hud_active);
-    EXPECT_EQ(a.hud.layout, &m_reload.teamless_spectator_hud_layout);
+    expectDrawnFrom(a, m_reload.teamless_spectator_hud_layout, "drawn");
     EXPECT_TRUE(a.hud.spectator_layout);
     EXPECT_EQ(&activeHudLayout(m_state, m_reload), &m_reload.teamless_spectator_hud_layout);
 }
@@ -1524,7 +1548,7 @@ TEST_F(FollowHudTest, DebugSpectateOnTheEgoInFirstPersonKeepsTheSpectatorLayout)
     m_context.spectator_frame = frame;
     FrameAssembly const a = assemble();
     EXPECT_FALSE(m_state.follow_hud_active);
-    EXPECT_EQ(a.hud.layout, &m_reload.spectator_hud_layout);
+    expectDrawnFrom(a, m_reload.spectator_hud_layout, "drawn");
     EXPECT_TRUE(a.hud.spectator_layout);
 }
 
@@ -1533,7 +1557,7 @@ TEST_F(FollowHudTest, APlayerWithABodyKeepsThePlayerLayoutWithoutTheFollowHud) {
     begin();
     FrameAssembly const a = assemble();
     EXPECT_FALSE(m_state.follow_hud_active);
-    EXPECT_EQ(a.hud.layout, &m_reload.hud_layout);
+    expectDrawnFrom(a, m_reload.hud_layout, "drawn");
     EXPECT_FALSE(a.hud.spectator_layout);
 }
 
@@ -1563,13 +1587,13 @@ TEST_F(FollowHudTest, APressDoesNothingAfterAFollowHudFrameAndActsAgainInFreeloo
     EXPECT_EQ(m_requests.playback->kind, PlaybackCommandKind::k_toggle_pause);
 }
 
-TEST_F(FollowHudTest, SpectatorRowsAreNullUnderTheFollowHudAndBuiltInFreelook) {
+TEST_F(FollowHudTest, SpectatorRowsAreBuiltUnderTheFollowHudAndInFreelook) {
     watcher();
     begin();
     following(ui::FollowView::k_first);
     FrameAssembly const first = assemble();
-    EXPECT_EQ(first.hud.spectator_rows, nullptr);
-    EXPECT_TRUE(m_state.spectator_rows.empty());
+    ASSERT_NE(first.hud.spectator_rows, nullptr);
+    EXPECT_FALSE(first.hud.spectator_rows->empty());
     following(ui::FollowView::k_freelook);
     FrameAssembly const freelook = assemble();
     ASSERT_NE(freelook.hud.spectator_rows, nullptr);
@@ -1669,7 +1693,7 @@ TEST_F(FrameAssemblyTest, TheHiddenFlagWithoutTheSpectatorHudDrawsThePlayerLayou
     EXPECT_EQ(&activeHudLayout(m_state, m_reload), &m_reload.hud_layout);
     FrameAssembly const a = assemble();
     EXPECT_FALSE(a.hud_hidden);
-    EXPECT_EQ(a.hud.layout, &m_reload.hud_layout);
+    expectDrawnFrom(a, m_reload.hud_layout, "drawn");
 }
 
 TEST_F(FrameAssemblyTest, TheHiddenFlagSurvivesAFrameWithTheSpectatorHudOn) {
@@ -1702,6 +1726,7 @@ TEST_F(FollowHudTest, APressOnAPlayerRowDoesNothingWhileTheHudIsHidden) {
     auto const spots = spectatorPressSpots();
     ASSERT_EQ(spots.size(), 2U);
     m_state.hud_hidden = true;
+    drawLayout();
     for (auto const& [x, y] : spots) {
         HudPointerOutput const out = press(x, y);
         EXPECT_FALSE(out.hit) << x << "," << y;
@@ -1710,6 +1735,7 @@ TEST_F(FollowHudTest, APressOnAPlayerRowDoesNothingWhileTheHudIsHidden) {
     EXPECT_FALSE(m_requests.playback.has_value());
 
     m_state.hud_hidden = false;
+    drawLayout();
     HudPointerOutput const shown = press(spots[0].first, spots[0].second);
     EXPECT_TRUE(shown.hit);
     EXPECT_EQ(shown.follow_agent, std::optional<std::uint64_t>{k_followed});
@@ -2159,7 +2185,7 @@ class TeamlessReplaySmokeTest : public FrameAssemblyTest {
 TEST_F(TeamlessReplaySmokeTest, SmokeATeamlessReplayListsBothPlayersInTheOneEnabledList) {
     replayWith(0, 0, 0);
     FrameAssembly const a = assemble();
-    EXPECT_EQ(a.hud.layout, &m_reload.teamless_spectator_hud_layout);
+    expectDrawnFrom(a, m_reload.teamless_spectator_hud_layout, "drawn");
     ASSERT_NE(a.hud.spectator_rows, nullptr);
     EXPECT_TRUE(lists(*a.hud.spectator_rows, 7));
     EXPECT_TRUE(lists(*a.hud.spectator_rows, 8));
@@ -2180,7 +2206,7 @@ TEST_F(TeamlessReplaySmokeTest, SmokeATeamlessReplayListsBothPlayersInTheOneEnab
 TEST_F(TeamlessReplaySmokeTest, SmokeATwoTeamReplayDrawsTheParsedLayout) {
     replayWith(2, 1, 2);
     FrameAssembly const a = assemble();
-    EXPECT_EQ(a.hud.layout, &m_reload.spectator_hud_layout);
+    expectDrawnFrom(a, m_reload.spectator_hud_layout, "drawn");
 }
 
 // -- minimap level ----------------------------------------------------------------------------

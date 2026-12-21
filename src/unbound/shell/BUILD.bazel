@@ -1094,6 +1094,7 @@ cc_library(
         "//src/unbound/world:color_palette",
         ":cameras",
         ":death",
+        ":follow_layout",
         ":frame_inputs",
         ":frame_pacing",
         ":frame_scene",
@@ -1151,6 +1152,7 @@ cc_test(
     deps = [
         ":cameras",
         ":death",
+        ":follow_layout",
         ":frame_assembly",
         ":frame_inputs",
         ":funnel_state",

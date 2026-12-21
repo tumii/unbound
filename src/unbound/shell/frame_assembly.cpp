@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <utility>
@@ -15,6 +16,7 @@
 #include "src/unbound/render/suit_model.hpp"
 #include "src/unbound/rules/spawn_marker_visibility.hpp"
 #include "src/unbound/rules/spawn_select.hpp"
+#include "src/unbound/shell/follow_layout.hpp"
 #include "src/unbound/shell/frame_pacing.hpp"
 #include "src/unbound/shell/funnel.hpp"
 #include "src/unbound/shell/keys.hpp"
@@ -100,6 +102,21 @@ void issueSpeed(RequestState& ids, ShellRequests& requests, int percent) {
     return markers;
 }
 
+/// \brief Rebuilds `state.drawn_layout` from the active layout and `state.followed_team` when the
+///   stored key differs from this frame's, and stores the key.
+void refreshDrawnLayout(AssemblyState& state, HotReloadState const& reload) {
+    render::HudLayout const& source = activeHudLayout(state, reload);
+    bool const current = state.drawn_built && state.drawn_source == &source &&
+                         state.drawn_generation == reload.layouts_generation &&
+                         state.drawn_team == state.followed_team;
+    if (current) return;
+    state.drawn_layout = resolveFollowLayout(source, state.followed_team);
+    state.drawn_source = &source;
+    state.drawn_generation = reload.layouts_generation;
+    state.drawn_team = state.followed_team;
+    state.drawn_built = true;
+}
+
 }  // namespace
 
 AssemblyState makeAssemblyState(std::int64_t now_ns) {
@@ -146,19 +163,20 @@ render::HudLayout const& activeHudLayout(AssemblyState const& state, HotReloadSt
                : reload.hud_layout;
 }
 
+render::HudLayout const& drawnHudLayout(AssemblyState const& state) { return state.drawn_layout; }
+
 HudPointerOutput updateHudPointer(AssemblyState& state, FrameInputs const& in,
-                                  HotReloadState const& reload, HudPointerInputs const& pointer,
-                                  RequestState& ids, ShellRequests& requests) {
+                                  HudPointerInputs const& pointer, RequestState& ids,
+                                  ShellRequests& requests) {
     HudPointerOutput out;
     SessionView const& view = *in.view;
-    render::HudLayout const& layout = activeHudLayout(state, reload);
-    bool const spectator_layout_active = state.spectator_hud_active && !state.follow_hud_active;
+    render::HudLayout const& layout = drawnHudLayout(state);
     HudState hit_state;
-    hit_state.spectator_rows = spectator_layout_active ? &state.spectator_rows : nullptr;
+    hit_state.spectator_rows = state.spectator_hud_active ? &state.spectator_rows : nullptr;
     hit_state.playback = view.replay_playback.active ? &view.replay_playback : nullptr;
     int const hud_w = std::max(1, static_cast<int>(in.display_width));
     int const hud_h = std::max(1, static_cast<int>(in.display_height));
-    if (pointer.press.has_value() && spectator_layout_active) {
+    if (pointer.press.has_value() && state.spectator_hud_active) {
         std::optional<render::SpectatorHudAction> const action = render::spectatorHudHit(
             layout, hit_state, hud_w, hud_h, pointer.press->first / in.ui_scale,
             pointer.press->second / in.ui_scale);
@@ -199,7 +217,7 @@ HudPointerOutput updateHudPointer(AssemblyState& state, FrameInputs const& in,
         }
     }
     if (state.scrub_timeline_index.has_value() && !pointer.press.has_value()) {
-        bool const scrub_valid = spectator_layout_active && hit_state.playback != nullptr &&
+        bool const scrub_valid = state.spectator_hud_active && hit_state.playback != nullptr &&
                                  *state.scrub_timeline_index < layout.elements.size();
         if (scrub_valid) {
             std::int64_t const seek_ns = render::timelineSeekNs(
@@ -214,7 +232,7 @@ HudPointerOutput updateHudPointer(AssemblyState& state, FrameInputs const& in,
         }
     }
     if (state.scrub_speed_index.has_value() && !pointer.press.has_value()) {
-        bool const drag_valid = spectator_layout_active && hit_state.playback != nullptr &&
+        bool const drag_valid = state.spectator_hud_active && hit_state.playback != nullptr &&
                                 *state.scrub_speed_index < layout.elements.size();
         if (drag_valid) {
             int const percent = playbackPercentAtFraction(
@@ -301,10 +319,12 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
                               context.spectator_frame.has_value() &&
                               context.spectator_frame->follow_id == followed->spawn.agent_id &&
                               context.spectator_frame->view != ui::FollowView::k_freelook;
+    state.followed_team =
+        followed != nullptr ? std::optional<std::uint8_t>(followed->spawn.team_id) : std::nullopt;
+    refreshDrawnLayout(state, reload);
     bool const hud_hidden = state.hud_hidden && state.spectator_hud_active;
     out.hud_hidden = hud_hidden;
-    bool const spectator_layout_active =
-        state.spectator_hud_active && !state.follow_hud_active && !hud_hidden;
+    bool const spectator_rows_shown = state.spectator_hud_active && !hud_hidden;
     bool const ego_in_world = view.local.has_body && !death.killcam_on && !view.highlight.active;
     out.ego_in_world = ego_in_world;
 
@@ -316,9 +336,9 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
     hud.pending_suit_type = funnel.pending_loadout.suit;
     hud.fps = state.fps;
     hud.max_fps = fpsReference(config.vsync, config.max_render_fps, in.display_refresh_hz);
-    hud.layout = &activeHudLayout(state, reload);
-    hud.spectator_layout = spectator_layout_active;
-    if (spectator_layout_active) {
+    hud.layout = &state.drawn_layout;
+    hud.spectator_layout = spectator_rows_shown && !state.follow_hud_active;
+    if (spectator_rows_shown) {
         std::vector<PlayerState> row_agents;
         if (ego_in_world) row_agents.push_back(snapshot);
         row_agents.insert(row_agents.end(), bots.begin(), bots.end());

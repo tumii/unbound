@@ -599,8 +599,8 @@ class Frame {
         HudPointerInputs pointer;
         pointer.press = m_hud_press;
         pointer.mouse_x = m_in.mouse_x;
-        HudPointerOutput const pointer_out = updateHudPointer(
-            m_s.assembly, m_frame_in, m_s.reload, pointer, m_s.request_ids, m_out.requests);
+        HudPointerOutput const pointer_out =
+            updateHudPointer(m_s.assembly, m_frame_in, pointer, m_s.request_ids, m_out.requests);
         if (pointer_out.hit) m_spectator_click = false;
         if (pointer_out.follow_agent.has_value()) {
             followFromHud(m_s.cameras, *pointer_out.follow_agent);
