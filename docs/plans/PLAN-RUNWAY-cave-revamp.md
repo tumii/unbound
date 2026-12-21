@@ -201,7 +201,7 @@ Branch end: `main` merged in (0563931b0, unit gate 1103 green); held steps folde
 
 ## Held playtest steps (orchestrator)
 
-Folded into `PLAYTEST.md` at the branch end: the developer confirmed every held step on 2026-12-21 except the houses one; the stairwell rails became P-MAP-59, P-MAP-38's wording follows the new shell, P-MAP-43's cave sentence is retired.
+Folded into `PLAYTEST.md` at the branch end: the developer confirmed every held step on 2026-12-21 except the houses one; the stairwell rails became P-MAP-133, P-MAP-38's wording follows the new shell, P-MAP-43's cave sentence is retired.
 
 ## Branch end
 

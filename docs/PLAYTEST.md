@@ -3084,7 +3084,7 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Wrong: vertical walls along the approach, wing-shaped cuts beside the mouth, or green triangles flickering through the floor at the tunnel's end.
   - Look at the lip-height face along each mouth's side from the side and from inside, and the wider strip at the cross mouths' ends; judge for ISSUE 26-11-18-04 (a), (b).
   - Also: walk from the main tunnel into the cavern: no step at the join.
-- P-MAP-59 Cave stairwell rails (`bazel build //maps:all && cp -f bazel-bin/maps/*.map.ubd maps/`, `./play --host`, `/force map ubd_cave`, `bots 0`, 3D, 1280x720, heavy): walk in through a house's front door, climb the straight ramp to the upper floor and turn into the corridor. Correct: the stairwell's two corridor-side edges are 1 m rails, hip-high on the suit, that you see and jet across; the wall toward the rooms stays full height. Wrong: a rail you snag on while walking the corridor; a rail that reads chest-high.
+- P-MAP-133 Cave stairwell rails (`bazel build //maps:all && cp -f bazel-bin/maps/*.map.ubd maps/`, `./play --host`, `/force map ubd_cave`, `bots 0`, 3D, 1280x720, heavy): walk in through a house's front door, climb the straight ramp to the upper floor and turn into the corridor. Correct: the stairwell's two corridor-side edges are 1 m rails, hip-high on the suit, that you see and jet across; the wall toward the rooms stays full height. Wrong: a rail you snag on while walking the corridor; a rail that reads chest-high.
 
 ## PERF Profiling and bench
 
