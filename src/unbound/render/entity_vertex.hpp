@@ -27,8 +27,9 @@ enum class MeshAxis : std::uint32_t { k_pos_x, k_neg_x, k_pos_y, k_neg_y, k_pos_
 
 /// \brief The mask of a tone's palette index (bits 0-1, a `MeshTone`). Bit 2 is the mail flag
 ///   (`k_tone_mail_bit`), bits 3-5 the mail's `MeshAxis` (`k_tone_mail_axis_shift`), bit 6 the
-///   self-glow (`k_tone_self_glow_bit`), bit 7 the ember (`k_tone_ember_bit`); every other bit is
-///   zero.
+///   self-glow (`k_tone_self_glow_bit`), bit 7 the ember (`k_tone_ember_bit`), bits 8-15 the blend
+///   weight (`k_tone_blend_shift`), bit 16 the blend side (`k_tone_blend_left_bit`); every other
+///   bit is zero.
 inline constexpr std::uint32_t k_tone_palette_mask = 0x3u;
 /// \brief The tone bit that marks a scale-mail vertex.
 inline constexpr std::uint32_t k_tone_mail_bit = 0x4u;
@@ -71,6 +72,44 @@ inline constexpr float k_tone_ember_weight = 0.2f;
         return std::nullopt;
     }
     return static_cast<MeshAxis>((tone >> k_tone_mail_axis_shift) & k_tone_mail_axis_mask);
+}
+
+/// \brief The shift of a tone's blend weight byte (bits 8-15): `round(255 w)` of the weight `w`
+///   in [0, 1] with which the vertex follows its draw's carry frame (`EntityRenderer::
+///   addBlendedRigidMesh`); 0 on every vertex of every draw that is not blended.
+inline constexpr std::uint32_t k_tone_blend_shift = 8u;
+/// \brief The mask of the blend weight byte once shifted down.
+inline constexpr std::uint32_t k_tone_blend_mask = 0xFFu;
+/// \brief The tone bit that makes a weighted vertex follow the left carry frame; clear: the right.
+///   Set only together with a non-zero weight byte.
+inline constexpr std::uint32_t k_tone_blend_left_bit = 0x10000u;
+
+/// \brief `tone` with bits 8-16 replaced: weight byte `q = round(255 clamp(weight, 0, 1))` and
+///   `k_tone_blend_left_bit` set exactly when `left` and `q > 0`. Every other bit of `tone` is
+///   kept. Pure.
+/// \pre `weight` finite.
+/// \detail So `blendTone(t, 0.0, l) == (t & ~0x1FF00u)` for either `l`, and a weight below
+///   `0.5 / 255` gives the same. `blendWeightOf(blendTone(t, w, l))` is within `0.5 / 255` of
+///   `clamp(w, 0, 1)`.
+[[nodiscard]] constexpr std::uint32_t blendTone(std::uint32_t tone, double weight, bool left) {
+    double const clamped = weight < 0.0 ? 0.0 : (weight > 1.0 ? 1.0 : weight);
+    auto const q = static_cast<std::uint32_t>(clamped * 255.0 + 0.5);
+    std::uint32_t const kept =
+        tone & ~((k_tone_blend_mask << k_tone_blend_shift) | k_tone_blend_left_bit);
+    if (q == 0u) {
+        return kept;
+    }
+    return kept | (q << k_tone_blend_shift) | (left ? k_tone_blend_left_bit : 0u);
+}
+
+/// \brief The blend weight of `tone`: its weight byte divided by 255, in [0, 1]. Pure.
+[[nodiscard]] constexpr double blendWeightOf(std::uint32_t tone) {
+    return static_cast<double>((tone >> k_tone_blend_shift) & k_tone_blend_mask) / 255.0;
+}
+
+/// \brief Whether `tone` follows the left carry frame (`k_tone_blend_left_bit` set). Pure.
+[[nodiscard]] constexpr bool blendLeftOf(std::uint32_t tone) {
+    return (tone & k_tone_blend_left_bit) != 0u;
 }
 
 /// \brief The unit vector of `axis` in model axes `(x, y, z)`. Pure.
