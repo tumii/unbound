@@ -30,7 +30,17 @@ struct HeaderMatch {
     std::string_view value;
 };
 
-/// \brief The header `name` (any case) in `headers`, lines that each end in "\r\n".
+/// \brief True when a line of `headers` starts with a space or tab.
+bool hasFoldedLine(std::string_view headers) {
+    return headers.starts_with(' ') || headers.starts_with('\t') ||
+           headers.find("\r\n ") != std::string_view::npos ||
+           headers.find("\r\n\t") != std::string_view::npos;
+}
+
+/// \brief The header `name` (any case) in `headers`, lines separated by "\r\n".
+/// \detail Spaces and tabs between a name and its colon are ignored, and so is a line without a
+///   colon.
+/// \pre No line starts with a space or tab (hasFoldedLine).
 HeaderMatch findHeader(std::string_view headers, std::string_view name) {
     HeaderMatch match;
     while (!headers.empty()) {
@@ -40,7 +50,7 @@ HeaderMatch findHeader(std::string_view headers, std::string_view name) {
             line_end == std::string_view::npos ? std::string_view{} : headers.substr(line_end + 2);
         std::size_t const colon = line.find(':');
         if (colon == std::string_view::npos) continue;
-        if (!equalsIgnoringCase(line.substr(0, colon), name)) continue;
+        if (!equalsIgnoringCase(trimmed(line.substr(0, colon)), name)) continue;
         ++match.count;
         match.value = trimmed(line.substr(colon + 1));
     }
@@ -68,6 +78,7 @@ bool isOriginOfHost(std::string_view origin, std::string_view host) {
 }  // namespace
 
 bool isOwnPanelRequest(std::string_view headers) {
+    if (hasFoldedLine(headers)) return false;
     HeaderMatch const host = findHeader(headers, "host");
     if (host.count != 1 || !isLoopbackHost(host.value)) return false;
     HeaderMatch const origin = findHeader(headers, "origin");

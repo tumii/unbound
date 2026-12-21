@@ -9,8 +9,11 @@ namespace unbound {
 /// \brief True when an HTTP request to the panel comes from one of its own pages or from a local
 ///   client that is no browser page.
 /// \detail `headers` holds the header lines after the request line, each ending in "\r\n", without
-///   the blank line that ends them. Names are matched without case; spaces and tabs around a value
-///   are ignored. True when both hold:
+///   the blank line that ends them; a last line without its "\r\n" counts like any other. Names are
+///   matched without case; spaces and tabs around a value and between a name and its colon are
+///   ignored, so `Origin : x` is an Origin. A line without a colon is no header and is ignored.
+///   False when any line, with or without a colon, starts with a space or tab (a folded header).
+///   Otherwise true when both hold:
 ///   - Exactly one `Host` header, whose value is `127.0.0.1` or `localhost` (any case), optionally
 ///     followed by `:` and one or more digits. The port is not compared with anything.
 ///   - No `Origin` header, or exactly one whose value equals "http://" + the Host value (any case),
