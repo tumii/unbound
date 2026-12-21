@@ -61,9 +61,13 @@
     return out;
   }
 
+  /** \brief Shows `message` on the toolbar's status line, which cuts a long one with an ellipsis,
+   *   and as that line's tooltip in full. */
   function setStatus(message) {
     state.statusMessage = message;
-    if (dom.statusLine) dom.statusLine.textContent = message;
+    if (!dom.statusLine) return;
+    dom.statusLine.textContent = message;
+    dom.statusLine.title = message;
   }
 
   function pushUndo(beforeModel) {

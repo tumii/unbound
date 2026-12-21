@@ -810,7 +810,8 @@ zones, zones, objectives, features (rock, cliff, crystal), `play_bounds`, `mirro
 colour, in a plan view plus two section views once an observer is placed.
 Layout: the page always fits its window (or frame) and never scrolls; only the
 property panel scrolls, inside its cell. A toolbar (Open / Save / New / Undo /
-Redo / Check / Fit height and the status line) runs across the top. Below an
+Redo / Check / Fit height and the status line) runs across the top, always one
+line high: a long status is cut with an ellipsis and its tooltip has the full text. Below an
 aspect ratio of 16:10 the plan view is top-left, the x-section right of it, the
 y-section below it and the tool palette / property panel bottom-right. From
 16:10 up the palette / panel is a 320 px column on the left over both rows, the

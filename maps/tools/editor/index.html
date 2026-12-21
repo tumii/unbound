@@ -49,7 +49,18 @@
     background: #4a6fa5;
     color: white;
   }
+  /* The toolbar stays one line high, so a long status never resizes the views: the buttons keep
+     their width and the status is cut with an ellipsis (its tooltip holds the full text). */
+  #toolbar > button, #toolbar > select {
+    flex: none;
+    white-space: nowrap;
+  }
   #statusLine {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     margin-left: 12px;
     color: #9c9;
   }
