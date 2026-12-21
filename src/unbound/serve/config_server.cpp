@@ -47,6 +47,7 @@
 #include "src/unbound/serve/config_page_html.hpp"
 #include "src/unbound/serve/first_start.hpp"
 #include "src/unbound/serve/info_page_html.hpp"
+#include "src/unbound/serve/json_text.hpp"
 #include "src/unbound/serve/logo_anim_svg.hpp"
 #include "src/unbound/serve/logo_svg.hpp"
 #include "src/unbound/serve/route_view.hpp"
@@ -206,46 +207,6 @@ std::string trimmed(std::string const& s) {
 // the nine active domain files resolve to, as one full-format blob.
 std::string mergedConfigText(std::string const& config_dir) {
     return serializeGameConfig(loadGameConfigFromDomains(config_dir, nullptr));
-}
-
-std::string jsonString(std::string const& s) {
-    std::string out = "\"";
-    for (char c : s) {
-        switch (c) {
-            case '"':
-                out += "\\\"";
-                break;
-            case '\\':
-                out += "\\\\";
-                break;
-            case '\n':
-                out += "\\n";
-                break;
-            case '\r':
-                out += "\\r";
-                break;
-            case '\t':
-                out += "\\t";
-                break;
-            case '\b':
-                out += "\\b";
-                break;
-            case '\f':
-                out += "\\f";
-                break;
-            default:
-                if (static_cast<unsigned char>(c) < 0x20) {
-                    constexpr char k_hex_digits[] = "0123456789abcdef";
-                    out += "\\u00";
-                    out += k_hex_digits[(static_cast<unsigned char>(c) >> 4) & 0xF];
-                    out += k_hex_digits[static_cast<unsigned char>(c) & 0xF];
-                } else {
-                    out += c;
-                }
-        }
-    }
-    out += "\"";
-    return out;
 }
 
 // GET /configs: {domain: [discovered names...]}.

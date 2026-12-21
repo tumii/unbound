@@ -38,6 +38,7 @@ cc_library(
         "//unbound/common:game_version",
         "//unbound/common:gender",
         ":first_start",
+        ":json_text",
         ":model_shot_spec",
         ":route_view",
         "//src/unbound/route",
@@ -94,6 +95,13 @@ cc_library(
     ],
 )
 
+# A string as a JSON literal, for every JSON answer the panel builds.
+cc_library(
+    name = "json_text",
+    srcs = ["json_text.cpp"],
+    hdrs = ["json_text.hpp"],
+)
+
 # The configure page's routes tab: the route file listing, a map's stands and a route's rollout
 # through the route follower, as JSON text.
 cc_library(
@@ -102,6 +110,7 @@ cc_library(
     hdrs = ["route_view.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":json_text",
         "//src/unbound/route",
         "//src/unbound/route:file",
         "//src/unbound/route:follow",
