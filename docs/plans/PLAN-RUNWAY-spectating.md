@@ -71,12 +71,12 @@ Three tracks that do not depend on each other (knowledge, delay, HUD). Inside a 
 | K1 | `PLAN-spectating-round-knowledge.md`: the pure known-round, known-deployable and known-explosion rule (D5, D12) and its update in `visibility` | normal | none | merged |
 | K2 | `PLAN-spectating-team-watcher.md`: team-watcher side during live watching; scene filter of bodies, rounds, explosions, beams and minimap; enemy list hidden; follow only the own team (D4, D6 picture) | normal | K1 | planned |
 | K3 | `PLAN-spectating-watcher-audio.md`: the sound filter for team watchers (D6 audio) | normal | K2 | planned |
-| L1 | `PLAN-spectating-delay-role.md`: the server predicate "delayed" (D3, `GameHost::setSpectatorDelay`, `spectatorDelayed`, `GameServer::isQueueEntrant`); delayed spectators' commands, votes and poll actions refused except `/admin` (D2). `server` only | low | none | planned |
+| L1 | `PLAN-spectating-delay-role.md`: the server predicate "delayed" (D3, `GameHost::setSpectatorDelay`, `spectatorDelayed`, `GameServer::isQueueEntrant`); delayed spectators' commands, votes and poll actions refused except `/admin` (D2). `server` only | low | none | merged |
 | L1b | `PLAN-spectating-delay-config.md`: `spectator_delay_s` and `competitive.server.cfg` (D8), carried through `ServeSettings` into both hosting sessions' `setSpectatorDelay` | low | L1 | planned |
 | L2 | `PLAN-spectating-delay-stream.md`: the host's shared delayed ring and the stream to delayed joiners in place of live snapshots, events and players' chat; the jumps to live and back (D1 to D3). Needs the bandwidth probe | high | L1 | planned |
 | L3 | `PLAN-spectating-delay-client.md`: the client takes the stream into its live buffer and plays it (spool), switches at the jumps | high | L2 | planned |
 | L4 | `PLAN-spectating-delay-overview.md`: `k_overview` answered from the delayed ring | low | L2 | planned |
-| H1 | `PLAN-spectating-hud-grammar.md`: `when=follow`, `mirror=follow`, `team=` on `voice_timers` and `player_list` (D10) in `render/hud_layout` only (parse, serialize, a pure resolve), API-additive (328 dependents) | normal | none | planned |
+| H1 | `PLAN-spectating-hud-grammar.md`: `when=follow`, `mirror=follow`, `team=` on `voice_timers` and `player_list` (D10) in `render/hud_layout` only (parse, serialize, `resolveFollowElement`), API-additive (328 dependents) | normal | none | ready |
 | H1b | `PLAN-spectating-hud-follow-draw.md`: `HudState` gains the followed agent's team and per-team voice timer rows; `drawHudLayout` applies the H1 keys; `shell/voice_timers` keeps timers per team | normal | H1 | planned |
 | H2 | `PLAN-spectating-hud-layout.md`: the shipped spectator layout and the POV additions in `default.hud.cfg` and `GameConfig` defaults, overlap-free at 1280x720 and 1920x1080 | art-ultra | H1 | planned |
 | Z | `PLAN-spectating-cleanup.md`, written at the branch end | low | all | planned |
@@ -86,7 +86,7 @@ Suggested order when one lane runs: K1, L1, H1, then L1b, H1b, K2, H2, L2, K3, L
 ## Branch state (orchestrator)
 
 - Forked from `main` at 404c2d4b9; `main` last merged in at: never.
-- Branch head after the last merge: 0e9242571 (K1); unit gate green there: 1110 tests.
+- Branch head after the last merge: 3c8842f71 (L1); unit gate green there: 1111 tests.
 - Open issue files the branch filed: none.
 
 ## In flight (orchestrator)
@@ -95,11 +95,12 @@ None.
 
 ## Resume here (orchestrator)
 
-K1 is merged. L1 and H1 are still with the planner; next is whichever of L1/H1 is ready, then K2.
+K1 and L1 are merged. H1 is ready and committed on the branch: run it next (normal pair, HUD: scene-viewer batch and art critic). Then L1b, H1b, K2 as the planner readies them.
 
 ## Leftovers for the cleanup plan (orchestrator)
 
 - K1 nits: `toMm(Vec3Point)` duplicated file-locally in `visibility/knowledge.cpp` and `round_knowledge.cpp`; redundant parentheses in `EXPECT_EQ((*entryIn(...)), seen)` (3x, `round_knowledge_test.cc`); raw nullable pointers in `round_knowledge.cpp` (allowed by GUIDELINES).
+- L1 nits: the GameHost disconnect path that releases a waiting duel joiner is tested only at GameServer level (`leaveQueue`); the class doc could say chat commands are not rated by the chat cooldown (only the `.cpp` comment says so); the L1 smoke is an inline GameHost test, not a `//:smoke` target.
 - K1 edge accepted by the plan: a turret leaving the world in the same tick its new round first appears does not make that round known.
 
 ## Held playtest steps (orchestrator)
