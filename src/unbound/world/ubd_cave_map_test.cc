@@ -8,7 +8,9 @@
 // the middle-hole checks sample r 23 and 25 m. The structures (the four axis walls, their two
 // tunnels each and the highway pipe) are checked on structure columns: the heights, every 10 mm
 // from 0 to 50 m, some structure contains. The orb is checked on the origin's structure column: one
-// floating run whose top is the team-0 flag stand.
+// floating run whose top is the team-0 flag stand. The minimap levels (overview_level.hpp) are the
+// floor and the top: on the floor without a held level, on the top, a held climb through the middle
+// hole and the mirror-symmetric boundary.
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -23,6 +25,8 @@
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/map_feature.hpp"
 #include "src/unbound/world/map_flag_modes.hpp"
+#include "src/unbound/world/overview_level.hpp"
+#include "src/unbound/world/overview_surface.hpp"
 #include "src/unbound/world/paint_outline.hpp"
 #include "src/unbound/world/play_bounds.hpp"
 #include "src/unbound/world/region.hpp"
@@ -31,10 +35,12 @@
 #include "src/unbound/world/structure_contains.hpp"
 #include "src/unbound/world/terrain_paint.hpp"
 #include "src/unbound/world/volume_sample.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/structure/layer_style.hpp"
 #include "unbound/structure/structure_primitive.hpp"
 #include "unbound/structure/structure_style.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 namespace unbound {
 namespace {
@@ -127,7 +133,7 @@ TEST(UbdCaveMap, HasFiveLayersOneMetreCellsA400MetreSquareAndOnlyTheOneFlagMode)
     EXPECT_NEAR(m.width_m, 400.0, 1e-6);
     EXPECT_NEAR(m.depth_m, 400.0, 1e-6);
     EXPECT_EQ(m.spawn_layer, std::optional<std::uint32_t>{2});
-    EXPECT_EQ(m.overview_layer, std::optional<std::uint32_t>{4});
+    EXPECT_EQ(m.overview_layer, std::optional<std::uint32_t>{2});
     EXPECT_TRUE(m.flag_modes.one_flag);
     EXPECT_FALSE(m.flag_modes.two_flag);
 }
@@ -1246,6 +1252,101 @@ TEST(UbdCaveMap, SmokeEachTeamsFirstZoneSpawnsOnTheOuterFloorUnderOpenCave) {
             EXPECT_FALSE(a < ceil - 1.0 && b > surface + 1.0)
                 << "team " << int{team} << " solid " << a << ".." << b;
         }
+    }
+}
+
+// --- minimap levels ---
+
+// The feet heights of a whole-map grid at most 4 m apart, both halves of both axes.
+template <typename F>
+void forEachGridColumn(F&& f) {
+    for (double x = -198.0 * k_m; x <= 198.0 * k_m; x += 4.0 * k_m) {
+        for (double y = -198.0 * k_m; y <= 198.0 * k_m; y += 4.0 * k_m) f(x, y);
+    }
+}
+
+TEST(UbdCaveMap, HasTwoLevelsTheFloorAndTheTopAndTheMinimapStartsOnTheFloor) {
+    GameMap const& m = caveMap();
+    EXPECT_EQ(overviewLevelLayers(m), (std::vector<std::uint32_t>{2, 4}));
+    EXPECT_TRUE(isClosedGroundLayer(m, 0));
+    OverviewLevels const levels = buildOverviewLevels(m, 8, 8);
+    EXPECT_EQ(levels.terrains.size(), 2u);
+    EXPECT_EQ(levels.default_level, 0u);
+    ASSERT_TRUE(m.spawn_layer.has_value());
+    EXPECT_EQ(defaultOverviewLayer(m), *m.spawn_layer);
+}
+
+TEST(UbdCaveMap, FeetOnTheFloorWithoutAHeldLevelAreLevelZero) {
+    GameMap const& m = caveMap();
+    std::vector<std::uint32_t> const layers = overviewLevelLayers(m);
+    int failures = 0;
+    forEachGridColumn([&](double x, double y) {
+        double const feet = layerAt(k_floor, x, y);
+        std::uint32_t const level =
+            overviewLevelAt(m, layers, x * mm, y * mm, feet * mm, std::nullopt);
+        if (level != 0u && failures++ < 10) ADD_FAILURE() << x << ", " << y << " -> " << level;
+    });
+    EXPECT_EQ(failures, 0);
+}
+
+TEST(UbdCaveMap, FeetOnTheTopAreLevelOne) {
+    GameMap const& m = caveMap();
+    std::vector<std::uint32_t> const layers = overviewLevelLayers(m);
+    int failures = 0;
+    forEachGridColumn([&](double x, double y) {
+        double const feet = layerAt(k_top, x, y);
+        std::uint32_t const level =
+            overviewLevelAt(m, layers, x * mm, y * mm, feet * mm, std::nullopt);
+        if (level != 1u && failures++ < 10) ADD_FAILURE() << x << ", " << y << " -> " << level;
+    });
+    EXPECT_EQ(failures, 0);
+}
+
+// Smoke: the minimap's own entry point (overviewLevelAt with the held level, as frame_assembly
+// calls it) on a climb up the middle hole.
+TEST(UbdCaveMap, AHeldClimbUpTheMiddleHoleSwitchesOnceToTheTopPastTheBoundary) {
+    GameMap const& m = caveMap();
+    MilliMeterF64 const o = milliMetersF64(0.0);
+    double const boundary = overviewLevelBoundary(m, 0, o, o).numerical_value_in(mm);
+    double const floor = layerAt(k_floor, 0.0, 0.0);
+    double const ceiling = layerAt(k_ceiling, 0.0, 0.0);
+    double const top = layerAt(k_top, 0.0, 0.0);
+    EXPECT_GT(boundary, ceiling);
+    EXPECT_LT(boundary, top);
+
+    std::optional<std::uint32_t> held;
+    int switches = 0;
+    std::optional<double> switch_feet;
+    for (double feet = floor; feet <= top + 2.0 * k_m; feet += 1.0 * k_m) {
+        std::uint32_t const level = overviewLevelAt(m, o, o, feet * mm, held);
+        if (held && level != *held) {
+            ++switches;
+            EXPECT_EQ(*held, 0u);
+            EXPECT_EQ(level, 1u);
+            switch_feet = feet;
+        }
+        if (!held) EXPECT_EQ(level, 0u) << "the climb starts on the floor";
+        held = level;
+    }
+    EXPECT_EQ(switches, 1);
+    EXPECT_EQ(held, std::optional<std::uint32_t>{1});
+    ASSERT_TRUE(switch_feet.has_value());
+    double const threshold = boundary + k_overview_level_hysteresis_mm;
+    EXPECT_GE(*switch_feet + k_overview_level_probe_mm, threshold);
+    EXPECT_LT(*switch_feet - 1.0 * k_m + k_overview_level_probe_mm, threshold)
+        << "the switch is at the first step past the threshold";
+}
+
+TEST(UbdCaveMap, TheLevelBoundaryIsMirrorSymmetricAboutBothAxes) {
+    GameMap const& m = caveMap();
+    MilliMeterF64 const tol = milliMetersF64(1.0);
+    for (auto const [x, y] :
+         {std::pair{37.3, 61.9}, std::pair{103.7, 22.1}, std::pair{150.9, 171.3}}) {
+        MilliMeterF64 const px = milliMetersF64(x * k_m);
+        MilliMeterF64 const py = milliMetersF64(y * k_m);
+        MilliMeterF64 const b = overviewLevelBoundary(m, 0, px, py);
+        EXPECT_QUANTITY_NEAR(b, overviewLevelBoundary(m, 0, -px, py), tol) << x << ", " << y;
+        EXPECT_QUANTITY_NEAR(b, overviewLevelBoundary(m, 0, px, -py), tol) << x << ", " << y;
     }
 }
 

@@ -53,8 +53,9 @@ namespace unbound {
 
 /// \brief The one-shot a delivered voice line plays.
 /// \detail kind k_voice_line, origin k_local, weapon k_none, voice_line = call.line,
-///   voice_placement = call.placement, intensity 1, play_at now_ns, tape epoch epoch_ns,
-///   reversed false, voice_bank = voiceBank(render::factionOfTeam(voiceSpeakerTeam(
+///   voice_placement = call.placement, voice_direction = call.direction, voice_direction2 =
+///   call.direction2, voice_time_step = call.time_step, intensity 1, play_at now_ns, tape epoch
+///   epoch_ns, reversed false, voice_bank = voiceBank(render::factionOfTeam(voiceSpeakerTeam(
 ///   delivery.speaker, scores, agents)), agentGender(roster, delivery.speaker)): the faction
 ///   CORE for team 1, DEEP for team 2, MERC for every other team, including 0 and
 ///   k_spectator_team; the gender that of the first roster entry whose agent_id ==

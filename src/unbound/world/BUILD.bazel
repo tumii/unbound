@@ -353,12 +353,51 @@ cc_library(
     ],
 )
 
+# The minimap's levels: one overview grid per ground layer and the level a viewer is on.
+cc_library(
+    name = "overview_level",
+    srcs = ["overview_level.cpp"],
+    hdrs = ["overview_level.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":map_data",
+        ":overview_surface",
+        ":overview_terrain",
+        ":overview_terrain_build",
+        ":volume_sample",
+        "//unbound/common:units",
+    ],
+)
+
+cc_test(
+    name = "overview_level_test",
+    srcs = ["overview_level_test.cc"],
+    data = [
+        "//maps:ubdev_cave_fixture",
+        "//maps:ubd_skatepark",
+    ],
+    deps = [
+        ":map_data",
+        ":overview_level",
+        ":overview_surface",
+        ":overview_terrain",
+        ":overview_terrain_build",
+        ":volume_sample",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:units",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "overview_surface",
     srcs = ["overview_surface.cpp"],
     hdrs = ["overview_surface.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":layer_pair",
         ":map_data",
         ":top_surface",
         ":volume_sample",
@@ -444,8 +483,10 @@ cc_test(
     data = ["//maps:all"],
     deps = [
         ":map_data",
+        ":layer_pair",
         ":overview_surface",
         ":top_surface",
+        ":volume_sample",
         "//src/unbound/testing:map_fixtures",
         "//unbound/common:units",
         "//unbound/test_support:quantity_matchers",
@@ -465,6 +506,7 @@ cc_test(
         "//maps:ubd_stalactite",
     ],
     deps = [
+        ":overview_surface",
         ":overview_terrain",
         ":overview_terrain_build",
         ":top_surface",
@@ -1003,6 +1045,7 @@ cc_library(
         ":map_feature",
         ":map_flag_modes",
         ":terrain_refine",
+        ":overview_surface",
         ":top_surface",
         "//third_party/json",
         "//third_party/stb:stb_image",
@@ -1308,6 +1351,7 @@ cc_test(
     deps = [
         ":map_compile_lib",
         ":map_data",
+        ":overview_surface",
         "//src/unbound/testing:map_fixtures",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -1517,15 +1561,19 @@ cc_test(
         ":map_data",
         ":map_feature",
         ":map_flag_modes",
+        ":overview_level",
+        ":overview_surface",
         ":paint_outline",
         ":spawn_surface",
         ":structure_contains",
         ":terrain_paint",
         ":volume_sample",
+        "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/structure:layer_style",
         "//unbound/structure:structure_primitive",
         "//unbound/structure:structure_style",
+        "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

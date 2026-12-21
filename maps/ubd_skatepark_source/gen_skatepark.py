@@ -748,7 +748,6 @@ def main():
         "mirror": "none",
         "layers": manifest_layers,
         "spawn_layer": 0,
-        "overview_layer": 4,
         "play_bounds": {"x_mm": [mm(-HALF_X), mm(HALF_X)], "y_mm": [mm(-HALF_Y), mm(HALF_Y)],
                         "color": BORDER_COLOR},
     }

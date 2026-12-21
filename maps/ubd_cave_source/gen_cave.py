@@ -12,15 +12,17 @@ the ceiling curves down onto the floor and closes the cave. Every number lives i
 `Layout` record; the height functions, region builders and zone builders only combine its fields.
 
 Layer doctrine (bottom-up): layer 0 = deep floor (the floor 3 m lower), layer 1 = its twin with
-identical samples, layer 2 = cave floor (spawn layer), layer 3 = cave ceiling, layer 4 = crater top
-(overview layer). The 0-1 gap has zero thickness, so the slab 1-2 is ground everywhere until a
+identical samples, layer 2 = cave floor (spawn layer), layer 3 = cave ceiling, layer 4 = crater top.
+The 0-1 gap has zero thickness, so the slab 1-2 is ground everywhere until a
 region opens it: the trough is a void circle through that slab re-filled inside its inner lip, which
 gives it exact vertical, circular lips flush with both floors. The crater and the holes are void
 circles through the roof slab 3-4.
+The minimap's levels are the floor (layer 2; layer 0 is closed and folds into it) and the crater
+top (layer 4).
 
 Contract (what the map test may pin):
 - 5 layers at 1 m baked cells (`cell_mm` / `refine`), a 2 `half_extent_m` square, `spawn_layer` 2,
-  `overview_layer` 4, mode one_flag.
+  no `overview_layer` (the minimap starts on the floor), mode one_flag.
 - The map is mirror-symmetric about both axes.
 - Plaza: between the crater and `inner_lip_m` the floor is `plaza_m`; the bowl inside
   `crater_radius_m` lies below it, `bowl_depth_m` deep at the origin.
@@ -801,7 +803,6 @@ def build(lay):
         "layers": [{"heightmap": "ubd_cave_layer%d.png" % i, "z_zero_mm": lay.z_zero_mm,
                     "z_step_mm": lay.z_step_mm} for i in range(len(grids))],
         "spawn_layer": 2,
-        "overview_layer": 4,
         "play_bounds": {"shape": "circle", "center_mm": [0, 0], "radius_mm": mm(lay.bounds_radius_m)},
         "regions": regions(lay) + cellar_regions(lay),
         "spawn_zones": spawn_zones(lay),

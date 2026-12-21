@@ -46,7 +46,6 @@
     }
   ],
   "spawn_layer": 2,
-  "overview_layer": 4,
   "play_bounds": {
     "shape": "circle",
     "center_mm": [

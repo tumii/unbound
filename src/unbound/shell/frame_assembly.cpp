@@ -361,7 +361,26 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
         state.overview_frame.flags.clear();
     }
     hud.overview = &state.overview_frame;
-    hud.overview_terrain = &context.overview_terrain;
+    PlayerState const* const minimap_viewer =
+        followed != nullptr ? followed : (ego_in_world ? &snapshot : nullptr);
+    std::uint32_t minimap_level = context.overview_levels.default_level;
+    if (minimap_viewer != nullptr) {
+        std::uint64_t const viewer_id = minimap_viewer->spawn.agent_id;
+        std::optional<std::uint32_t> const held =
+            state.minimap_level_agent == viewer_id ? state.minimap_level : std::nullopt;
+        auto const& feet = minimap_viewer->live.body.position;
+        minimap_level =
+            overviewLevelAt(map, context.overview_levels.layers,
+                            milliMetersF64(static_cast<double>(toMillimeters(feet.x))),
+                            milliMetersF64(static_cast<double>(toMillimeters(feet.y))),
+                            milliMetersF64(static_cast<double>(toMillimeters(feet.z))), held);
+        state.minimap_level = minimap_level;
+        state.minimap_level_agent = viewer_id;
+    } else {
+        state.minimap_level.reset();
+        state.minimap_level_agent.reset();
+    }
+    hud.overview_terrain = &context.overview_levels.at(minimap_level);
     hud.play_field = effectivePlayBounds(map);
     hud.overview_structures = &context.overview_structures;
     hud.match = context.match;

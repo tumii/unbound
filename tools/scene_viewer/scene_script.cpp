@@ -536,6 +536,12 @@ std::variant<SceneAgentSpec, std::string> parseAgentSpec(std::string_view value)
                 return "--agent: invalid shield '" + std::string(val) + "'";
             }
             spec.shield_pct = static_cast<int>(*n);
+        } else if (key == "hold") {
+            auto const n = parseI64(std::string(val));
+            if (!n || *n < 1 || *n > 10000) {
+                return "--agent: invalid hold '" + std::string(val) + "'";
+            }
+            spec.hold_ms = static_cast<int>(*n);
         } else {
             return "--agent: unknown key '" + std::string(key) + "'";
         }

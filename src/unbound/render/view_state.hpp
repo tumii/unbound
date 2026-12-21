@@ -461,9 +461,10 @@ struct HudState {
     /// \brief This frame's match view for the `score` element (drawScoreElement); nullptr or
     ///   `!show` draws nothing. Non-owning, like `layout`/`overview`.
     MatchHudView const* match = nullptr;
-    /// \brief The local viewer's own team (0 = MERC, `k_spectator_team` = spectating), read by
-    ///   a `team_border=1` outline and a `team_bg=1` background (looked up in the palette
-    ///   `drawHudLayout` is given).
+    /// \brief The team whose colours the HUD's frames wear: the followed agent's
+    ///   `spawn.team_id` while the HUD follows one (`buildHudState`), else the local viewer's
+    ///   own team (0 = MERC, `k_spectator_team` = spectating). Read by a `team_border=1` outline
+    ///   and a `team_bg=1` background (looked up in the palette `drawHudLayout` is given).
     std::uint8_t local_team = 0;
     /// \brief This frame's flags (`FrameScene::flags`), for the `compass` element's flag ticks;
     ///   nullptr draws no flag ticks (and gates `compass` off entirely -- see hud.hpp). Non-owning.

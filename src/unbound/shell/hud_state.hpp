@@ -131,7 +131,8 @@ struct HudStateInput {
     /// This frame's match view (see `HudState::match`); copied through by `buildHudState`
     /// unchanged. Non-owning, may be null.
     MatchHudView const* match = nullptr;
-    /// The local viewer's own team (see `HudState::local_team`); copied through unchanged.
+    /// The local viewer's own team; `buildHudState` uses it unless the HUD follows an agent (see
+    ///   `HudState::local_team`).
     std::uint8_t local_team = 0;
     /// This frame's flags (see `HudState::flags`); copied through unchanged. Non-owning, may be
     /// null.
@@ -173,9 +174,10 @@ struct HudStateInput {
 ///   (it is the caller's own decision, not derived from anything else here). `compass_yaw_rad =
 ///   has_player_state ? yawFromQuantum(snapshot.view_yaw) : nullopt` (with `snapshot` the followed
 ///   agent's state when following, per the rule above) -- the one derived field besides
-///   `has_player_state`/ `snapshot`; `match`, `local_team`, `flags`, `fov_deg`, `announcements`,
+///   `has_player_state`/ `snapshot`; `match`, `flags`, `fov_deg`, `announcements`,
 ///   `event_log`, `follow_announcement`, `play_field` are copied through like every other field.
-///   Pure.
+///   `local_team = followed != nullptr ? followed->spawn.team_id : input.local_team`, the same
+///   follow rule as `snapshot`. Pure.
 [[nodiscard]] HudState buildHudState(HudStateInput const& input);
 
 /// \brief What only the shell (main.cpp, tools/scene_viewer) knows this frame: widgets and modal

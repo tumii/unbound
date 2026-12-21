@@ -176,6 +176,20 @@ TEST(VoiceDeliveryShownTest, AMalformedDeliveryIsNotShown) {
         VoiceDelivery{k_speaker, teamCall(VoiceLineId::k_grab_route, D::k_front, D::k_front, 2)}));
 }
 
+TEST(VoiceLineSoundTest, CopiesTheCallsDirectionsAndTimeStep) {
+    using D = VoiceDirection;
+    for (VoiceCall const& call :
+         {teamCall(VoiceLineId::k_grab_route, D::k_front, D::k_back, 4),
+          teamCall(VoiceLineId::k_grab_exit, D::k_west, D::k_none, 9), k_vgs}) {
+        SoundEvent const e =
+            voiceLineSound(VoiceDelivery{k_speaker, call}, {}, {}, {}, k_now, k_epoch);
+        EXPECT_EQ(e.voice_line, call.line);
+        EXPECT_EQ(e.voice_direction, call.direction);
+        EXPECT_EQ(e.voice_direction2, call.direction2);
+        EXPECT_EQ(e.voice_time_step, call.time_step);
+    }
+}
+
 TEST(VoiceLineSoundTest, APresentSpeakerGivesItsBodyAsTheSource) {
     std::vector<PlayerState> const agents{movingAgent(2), movingAgent(k_speaker)};
     SoundEvent const e =

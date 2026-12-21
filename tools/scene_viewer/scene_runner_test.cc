@@ -25,6 +25,7 @@
 #include "src/unbound/physics/laser_ray.hpp"
 #include "src/unbound/render/camera_pose.hpp"
 #include "src/unbound/render/look_at.hpp"
+#include "src/unbound/shell/spawn_hold.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/color_palette.hpp"
@@ -230,6 +231,38 @@ TEST(BuildSceneSetupTest, ArmorAndEnergyPercentScaleEachSuitsFullValues) {
                 << static_cast<int>(suit) << " " << pct;
         }
     }
+}
+
+// hold_ms: the agent starts held for unbound::spawnHoldFromDelay(ms / 1000); unset means no hold.
+TEST(BuildSceneSetupTest, AgentHoldStartsThatAgentInsideASpawnHold) {
+    for (int const ms : {1, 1500, 10000}) {
+        SceneScript script;
+        script.agents.resize(3);
+        script.agents[1].hold_ms = ms;
+        SceneSetup const setup = buildSceneSetup(script, flatFloor(), GameConfig{});
+        EXPECT_EQ(setup.world.agents[1].live.vitals.spawn_hold_remaining_ns,
+                  unbound::spawnHoldFromDelay(ms / 1000.0))
+            << ms;
+        EXPECT_EQ(setup.world.agents[2].live.vitals.spawn_hold_remaining_ns, 0 * ns) << ms;
+    }
+}
+
+TEST(BuildSceneSetupTest, NoAgentIsHeldWithoutHoldAndTheEgoNeverIs) {
+    SceneScript script;
+    script.agents.resize(2);
+    SceneSetup const setup = buildSceneSetup(script, flatFloor(), GameConfig{});
+    for (auto const& agent : setup.world.agents) {
+        EXPECT_EQ(agent.live.vitals.spawn_hold_remaining_ns, 0 * ns);
+    }
+    SceneScript const parsed = [] {
+        auto const result = unbound::tools::parseSceneArgs(
+            {"--out", "/tmp/s", "--agent", "hold=800", "--agent", "x=1"});
+        EXPECT_TRUE(std::holds_alternative<SceneScript>(result));
+        return std::get<SceneScript>(result);
+    }();
+    SceneSetup const held = buildSceneSetup(parsed, flatFloor(), GameConfig{});
+    ASSERT_FALSE(held.world.agents.empty());
+    EXPECT_EQ(held.world.agents[0].live.vitals.spawn_hold_remaining_ns, 0 * ns);
 }
 
 TEST(BuildSceneSetupTest, ZeroEnergyPercentEmptiesEnergyAndLeavesArmorFull) {

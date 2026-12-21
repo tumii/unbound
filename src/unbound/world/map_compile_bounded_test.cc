@@ -55,6 +55,7 @@ ManifestSpec specWithLayerCount(std::size_t count) {
         spec.layers.push_back(src);
     }
     spec.spawn_layer = 0;
+    spec.overview_layer = static_cast<std::uint32_t>(count - 1);
     return spec;
 }
 
@@ -480,7 +481,8 @@ TEST(MapCompileBoundedExport, ExportOfAnUnboundedMapWritesNoKey) {
 // --- smoke: manifest -> bake -> saveMap/loadMap -> column ------------------------
 
 TEST(MapCompileBoundedSmoke, LoadedBoundedPairIsASlabOnlyInsideItsFootprint) {
-    constexpr char const* k_text = R"json({ "cell_size_mm": 1000, "spawn_layer": 0, "layers": [
+    constexpr char const* k_text =
+        R"json({ "cell_size_mm": 1000, "spawn_layer": 0, "overview_layer": 2, "layers": [
         { "heightmap": "l0.png", "z_zero_mm": 0, "z_step_mm": 1 },
         { "heightmap": "l1.png", "z_zero_mm": 0, "z_step_mm": 1, "bounded": true },
         { "heightmap": "l2.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
