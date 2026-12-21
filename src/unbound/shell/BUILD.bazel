@@ -351,6 +351,16 @@ cc_library(
     ],
 )
 
+# The HUD layout as a frame draws it for the followed agent's team (when=, mirror= and
+# team=follow resolved element by element).
+cc_library(
+    name = "follow_layout",
+    srcs = ["follow_layout.cpp"],
+    hdrs = ["follow_layout.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//src/unbound/render:hud_layout"],
+)
+
 # The live HUD layouts and crosshair set: re-parsed when the config lines change and re-read when
 # the hud or crosshair file changes on disk (the one shell module that reads the filesystem).
 cc_library(
