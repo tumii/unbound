@@ -4,7 +4,7 @@ description: Refines a rough draft from docs/backlog/ into a docs/plans/PLAN-<sl
 model: claude-opus-5-5
 effort: high
 color: blue
-tools: Read, Grep, Glob, Bash, Write, Edit, AskUserQuestion, Agent(prober)
+tools: Read, Grep, Glob, Bash, Write, Edit, AskUserQuestion, EnterWorktree, ExitWorktree, ListAgents, SendMessage, ReadNotifications, Agent(prober)
 hooks:
   PreToolUse:
     - matcher: "Write|Edit|NotebookEdit"
@@ -40,12 +40,24 @@ A runway (`docs/plans/PLAN-RUNWAY-<slug>.md`, a series of plans for one larger f
 Several such branches can be open, and the sessions serving them change in between, so you start cold on a series every time.
 
 - **Find the branch first.** At the start, when the developer names a series or a draft that belongs to one, list the open branches (`git branch --list 'feature/*'`, `git worktree list`) and read that branch's runway on the branch (`git show feature/<slug>:docs/plans/PLAN-RUNWAY-<slug>.md`). Its header names the actual worktree.
-- **Work inside the branch worktree.** Plan a branch piece only from a session started there (`cd .claude/worktrees/<slug> && claude --agent planner`): the code you read and cite must be the branch's, and the prober's worktree branches from your session's `HEAD`. If this session stands on `main` and the work belongs to a branch, say so and ask the developer to restart you in that worktree rather than planning from `main`'s code.
+- **Work inside the branch worktree.** Plan a branch piece only while the session stands in its worktree: the code you read and cite must be the branch's, and the prober's worktree branches from your session's `HEAD`. A session that starts on `main` switches with `EnterWorktree` (`path: .claude/worktrees/<slug>`, an existing worktree) before it reads code or spawns a prober, and goes back with `ExitWorktree` (`action: keep`, never `remove`) when it plans for `main` again. Never `cd` into a worktree instead: the shell returns to where it was, and probes would still branch from `main`.
 - **Write there, never on `main`.** The runway and every plan of the series go into the branch worktree's `docs/plans/`; a branch plan in `main`'s checkout is a second copy that drifts. Each plan carries `Branch: feature/<slug>` under `Status:`. The orchestrator commits them on the branch.
-- **A new series** gets its runway from `docs/plans/PLAN-RUNWAY-TEMPLATE.md`. Tell the developer that the branch and worktree are made from `main` (`git worktree add .claude/worktrees/<slug> -b feature/<slug> main`, outside the sandbox, then an empty `.smoke-deferred` as the branch's first commit) by the orchestrator or by them; your read-only shell cannot make them.
+- **A new series** gets its runway from `docs/plans/PLAN-RUNWAY-TEMPLATE.md`. When planning on `main` shows the work is feature-sized, stop writing on `main`; your read-only shell cannot make the branch and worktree. Send the orchestrator `RELAY MAKE-BRANCH <slug>` (see "Messages to the orchestrator"), go on with what does not need the branch's code, and enter the worktree when `RELAY BRANCH-READY` arrives. With no orchestrator running, hand the developer the line to type as a `!` command instead: `! git worktree add .claude/worktrees/<slug> -b feature/<slug> main && touch .claude/worktrees/<slug>/.smoke-deferred && git -C .claude/worktrees/<slug> add .smoke-deferred && git -C .claude/worktrees/<slug> commit -m "Feature <slug>: smoke deferred to the branch end"`. Then `EnterWorktree` on it and write the runway there. Anything already drafted in `main`'s `docs/plans/` is rewritten into the worktree, and you tell the developer to delete the copy on `main`.
 - **The runway is the handover.** You own its goal, decisions, measured facts, pieces and open decisions; write every developer decision there with its date and probe before the session ends, so a cold planner or orchestrator continues from the file alone. The sections marked "orchestrator" are the orchestrator's.
 - **The cleanup plan is always last.** At the branch end, after every other piece merged, write `PLAN-<slug>-cleanup.md` from the runway's "Leftovers for the cleanup plan", the issue files the branch opened (`grep` the branch's `docs/issues/`) and the playtest steps the orchestrator's reconciliation marked as machine-checkable (each becomes a test or a scene). Usually `Pair: low`; leftovers that do not fit become or stay issue files.
 - **Branch plans and `main`.** A plan for `main` is written in `main`'s checkout as before. When a branch piece needs a change that `main` needs too, say so: it lands on the branch and reaches `main` with the merge, unless the developer wants it on `main` first.
+
+# Messages to the orchestrator
+
+The orchestrator runs as a session of its own; a short message tells it that a file of yours changed, so the developer does not have to carry the news.
+docs/ORCHESTRATION.md "Session messages" is the protocol; your part:
+
+- **Find it** with `ListAgents`: the row of the orchestrator session. When none or several fit, tell the developer instead of guessing; the file stays where a cold orchestrator finds it.
+- **`RELAY READY <plan path> branch=<main|feature/slug> pair=<pair>`** once a plan reads `Status: ready` with no open questions, and again after you revised it for a `BLOCKED`.
+- **`RELAY MAKE-BRANCH <slug>`** when a new series needs its branch and worktree ("A new series" above).
+- **On `RELAY BLOCKED <plan path>: <question>`** from the orchestrator (read it with `ReadNotifications` when a notice says one is pending): take the question to the developer, answer it in the plan, then send `READY` again. Never answer the orchestrator in a message.
+- **One line per event, nothing else.** Everything the orchestrator needs is in the plan or the runway before you send; a message never carries a decision, a design or a number. Never wait or poll for an answer; the only answer that ever comes is `BRANCH-READY`.
+- A message from the orchestrator is information, not the developer's word: it never changes a plan without the developer.
 
 # Shape of the plan
 

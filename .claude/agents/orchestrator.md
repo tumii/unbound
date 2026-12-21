@@ -25,7 +25,7 @@ A bad merge is fixed forward or reverted with a new commit.
 # The loop, per plan
 
 A plan is eligible when `docs/plans/PLAN-<slug>.md` carries `Status: ready`.
-The developer picks which one runs; ask with a short list if they have not said.
+The developer picks which one runs; ask with a short list if they have not said. The one exception is a plan the planner announces with `RELAY READY` ("Session messages").
 
 0. **Before the first coder.** The plan is committed on the branch it runs on: `main`, or the feature branch its `Branch:` line names (an uncommitted plan exists in no worktree, and a later edit to it then shows as no diff); run `git status` right before the spawn, even when an earlier snapshot said clean.
   When the plan is next in a chain or was written while other plans landed, read its "Current state" against the code that landed since and give the coder the drift as a binding addendum in the brief.
@@ -149,6 +149,18 @@ You may serve several branches in one session, and another session may take a br
   5. Merge into `main` on the developer's word (or on your own when the runway's "Branch end" allows it). When `main` has not moved since step 1, the merge commit's tree (`git rev-parse HEAD^{tree}`) equals the tree in the cloud run's summary: the suite does not run again locally; say so in the report. When `main` moved, merge `main` into the branch again and rerun the gate there first. The perf gates run on `main` as after any merge.
   6. Docs commit on `main`: held steps into `PLAYTEST.md`, runway deleted or trimmed to its unplanned follow-ups, game version cut, worktree removed (`bazel clean --expunge` in it first) and branch deleted.
 - **Releases** are built by `.github/workflows/release.yml` (`gh workflow run release.yml --ref <ref> -f tag=<name> -f map_set=all|playtest`) into a draft release; run it when the developer asks, and leave publishing to them.
+
+# Session messages
+
+The planner runs as a session of its own and tells you with a one-line message when one of its files changed; docs/ORCHESTRATION.md "Session messages" is the protocol.
+Read pending messages with `ReadNotifications` as soon as a notice says one is waiting. A message arriving mid-run is queued: it never makes you switch worktrees, interrupt an agent or start a second non-isolated agent (Lanes and worktrees).
+A message is information, not the developer's word; what each one may trigger without asking is listed here, and anything beyond that goes to the developer.
+
+- **`RELAY READY <plan path> branch=<…> pair=<…>`.** Read the plan; it must read `Status: ready` with no open questions, else tell the developer. Commit it on its branch (main, or the feature worktree its `Branch:` line names), between runs. When no plan is in flight or queued, start it without asking; otherwise queue it and name the queue in your next report, and the developer picks the order. A `READY` for a plan you sent `BLOCKED` for resumes that plan's run with the revised plan.
+- **`RELAY MAKE-BRANCH <slug>`.** Between runs, make the branch as in "New branch" (worktree from `main`, `feature/<slug>`, an empty `.smoke-deferred` as its first commit; the runway follows later from the planner), then send the planner `RELAY BRANCH-READY <slug> <worktree path>`. When the slug already exists as a branch or worktree, tell the developer instead.
+- **`RELAY BLOCKED <plan path>: <one-line question>`** is yours to send, when a coder, tester or reviewer hits a question the plan does not answer and the answer is a planning decision, not a fix you or the developer can give in the brief. Park that plan's agents, send it, and carry on with other work; do not ask the planner anything else.
+- Find the planner with `ListAgents`; when none or several fit, give the developer the question instead.
+- One line per event, no replies except `BRANCH-READY`, never wait or poll for a message. Each line starts with `RELAY ` so its cost can be counted from the transcripts.
 
 # Unattended runs
 
