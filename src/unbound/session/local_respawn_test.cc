@@ -168,12 +168,17 @@ TEST(RespawnLocalEgoTest, AColumnOutsideTheTeamsZoneSpawnsAtSelectSpawnsPointFro
     SpawnPoint const point = selectSpawn(f.server.map(), 1, f.server.zoneOwners(), 0.0, 0.0,
                                          std::span<SpawnPoint const>{}, 0.0, constraint.plane);
     ASSERT_FALSE(point.x_mm == 0.0 && point.y_mm == 0.0) << "the request must need relocating";
-    EXPECT_FALSE(respawnLocalEgo(f.server, req, constraint, k_hold).has_value());
+    // The session hold differs from the request's initial_state hold, so the branch shows.
+    NanosecondI64 const session_hold = 700'000'000 * ns;
+    ASSERT_NE(session_hold, req.initial_state.live.vitals.spawn_hold_remaining_ns);
+    EXPECT_FALSE(respawnLocalEgo(f.server, req, constraint, session_hold).has_value());
     PlayerState const* ego = bodyOf(f.server, k_ego_agent_id);
     ASSERT_NE(ego, nullptr);
     expectPlanarAt(*ego, point.x_mm, point.y_mm);
     EXPECT_EQ(ego->spawn.suit_type, suit::SuitType::k_medium);
     EXPECT_TRUE(ego->spawn.hold_until_release);
+    EXPECT_QUANTITY_EQ(session_hold, ego->live.vitals.spawn_hold_remaining_ns)
+        << "a relocated body carries the session hold";
 }
 
 TEST(RespawnLocalEgoTest, AValidColumnSpawnsAtTheRequestedPosition) {
@@ -184,12 +189,18 @@ TEST(RespawnLocalEgoTest, AValidColumnSpawnsAtTheRequestedPosition) {
     MovementConstraint const constraint{std::nullopt};
     ASSERT_TRUE(spawnPickAllowed(f.server.map(), 1, f.server.zoneOwners(), x, y,
                                  std::span<SpawnPoint const>{}, 0.0));
-    EXPECT_FALSE(
-        respawnLocalEgo(f.server, requestAt(f.server.map(), x, y), constraint, k_hold).has_value());
+    RespawnRequest req = requestAt(f.server.map(), x, y);
+    // The request's own hold differs from the session hold, so the branch shows.
+    NanosecondI64 const request_hold = 300'000'000 * ns;
+    req.initial_state.live.vitals.spawn_hold_remaining_ns = request_hold;
+    ASSERT_NE(request_hold, k_hold);
+    EXPECT_FALSE(respawnLocalEgo(f.server, req, constraint, k_hold).has_value());
     PlayerState const* ego = bodyOf(f.server, k_ego_agent_id);
     ASSERT_NE(ego, nullptr);
     expectPlanarAt(*ego, x, y);
     EXPECT_FALSE(ego->spawn.hold_until_release);
+    EXPECT_QUANTITY_EQ(request_hold, ego->live.vitals.spawn_hold_remaining_ns)
+        << "a body at the pick carries the request's initial_state hold";
 }
 
 TEST(RespawnLocalEgoTest, ALivingEgoIsMovedInPlaceAndNeverRefusedForLives) {

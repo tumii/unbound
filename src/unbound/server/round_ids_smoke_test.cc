@@ -160,7 +160,21 @@ TEST(RoundIdsSmoke, AJoinersRoundsBeforeAndAfterARespawnCarryDifferentIdsAndBoth
 
     j.link.client().send(
         encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 1000, 0}));
-    for (int t = 0; t < 50 && !j.hasBody(); ++t) j.step();
+    // The death respawn re-bodies the joiner at once, so a wait on the body alone ends before the
+    // spawn request is ever read. Wait instead on the request's documented effect: the joiner's
+    // spawn marker moves to the requested point.
+    auto const applied = [&j] {
+        std::vector<SpawnMarkerEntryData> const markers = j.host.spawnMarkers();
+        return std::ranges::any_of(markers, [&j](SpawnMarkerEntryData const& e) {
+            return e.agent_id == j.id && e.marker.x_mm == 1000 && e.marker.y_mm == 0;
+        });
+    };
+    bool request_applied = applied();
+    for (int t = 0; t < 50 && !request_applied; ++t) {
+        j.step();
+        request_applied = applied();
+    }
+    ASSERT_TRUE(request_applied) << "the spawn request never reached the host's spawn marker";
     ASSERT_TRUE(j.hasBody()) << "neither the death respawn nor the spawn request gave a body";
 
     std::vector<std::uint64_t> const second = j.fireOneLife();

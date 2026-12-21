@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "src/unbound/net/messages.hpp"
+#include "src/unbound/server/game_host.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/game/loadout.hpp"
@@ -174,30 +175,92 @@ TEST(SpawnRetryTest, EveryResendEqualsTheArmedRequestFieldForField) {
     }
 }
 
-TEST(SpawnRetryRtoNsTest, ZeroTicksGiveTheFloor) {
+// The documented formula at interval 0: the floor or the scaled product, whichever is larger.
+std::int64_t baseRto(std::int64_t ticks) {
+    return std::max(
+        k_spawn_retry_min_rto_ns,
+        k_spawn_retry_rto_factor * std::max<std::int64_t>(0, ticks) * k_physics_tick_ns);
+}
+
+std::int64_t ticksAboveTheFloor() {
+    std::int64_t const per_tick = k_spawn_retry_rto_factor * k_physics_tick_ns;
+    return k_spawn_retry_min_rto_ns / per_tick + 3;
+}
+
+TEST(SpawnRetryRtoNsTest, ZeroIntervalZeroTicksGiveTheFloor) {
     EXPECT_EQ(spawnRetryRtoNs(0, 0), k_spawn_retry_min_rto_ns);
 }
 
-TEST(SpawnRetryRtoNsTest, ARtoWhoseScaledProductExceedsTheFloorGivesTheProduct) {
-    std::int64_t const per_tick = k_spawn_retry_rto_factor * k_physics_tick_ns;
-    std::int64_t const ticks = k_spawn_retry_min_rto_ns / per_tick + 3;
-    ASSERT_GT(ticks * per_tick, k_spawn_retry_min_rto_ns);
-    EXPECT_EQ(spawnRetryRtoNs(ticks, 0), ticks * per_tick);
+TEST(SpawnRetryRtoNsTest, ZeroIntervalAProductAboveTheFloorGivesTheProduct) {
+    std::int64_t const ticks = ticksAboveTheFloor();
+    std::int64_t const product = k_spawn_retry_rto_factor * ticks * k_physics_tick_ns;
+    ASSERT_GT(product, k_spawn_retry_min_rto_ns);
+    EXPECT_EQ(spawnRetryRtoNs(ticks, 0), product);
 }
 
-TEST(SpawnRetryRtoNsTest, NeverBelowTheFloor) {
+TEST(SpawnRetryRtoNsTest, ZeroIntervalIsTheFloorOrTheProductForEveryTickCount) {
     for (std::int64_t ticks = 0; ticks < 200; ++ticks) {
         EXPECT_GE(spawnRetryRtoNs(ticks, 0), k_spawn_retry_min_rto_ns) << ticks;
-        EXPECT_EQ(spawnRetryRtoNs(ticks, 0),
-                  std::max(k_spawn_retry_min_rto_ns,
-                           k_spawn_retry_rto_factor * ticks * k_physics_tick_ns))
+        EXPECT_EQ(spawnRetryRtoNs(ticks, 0), baseRto(ticks)) << ticks;
+    }
+}
+
+TEST(SpawnRetryRtoNsTest, ZeroIntervalANegativeTickCountGivesTheFloor) {
+    EXPECT_EQ(spawnRetryRtoNs(-1, 0), k_spawn_retry_min_rto_ns);
+    EXPECT_EQ(spawnRetryRtoNs(-1'000'000, 0), k_spawn_retry_min_rto_ns);
+}
+
+TEST(SpawnRetryRtoNsTest, APositiveIntervalAddsToTheFloor) {
+    std::int64_t const interval = 37 * k_ms;
+    EXPECT_EQ(spawnRetryRtoNs(0, interval), spawnRetryRtoNs(0, 0) + interval);
+}
+
+TEST(SpawnRetryRtoNsTest, APositiveIntervalAddsToTheProduct) {
+    std::int64_t const ticks = ticksAboveTheFloor();
+    std::int64_t const interval = 37 * k_ms;
+    EXPECT_EQ(spawnRetryRtoNs(ticks, interval), spawnRetryRtoNs(ticks, 0) + interval);
+}
+
+TEST(SpawnRetryRtoNsTest, TheHostsSpawnRequestIntervalAddsInFull) {
+    std::int64_t const interval = k_spawn_request_min_interval_ns;
+    ASSERT_GT(interval, 0);
+    for (std::int64_t const ticks : {std::int64_t{0}, ticksAboveTheFloor()}) {
+        EXPECT_EQ(spawnRetryRtoNs(ticks, interval), spawnRetryRtoNs(ticks, 0) + interval) << ticks;
+        EXPECT_GT(spawnRetryRtoNs(ticks, interval), interval) << "the wait outlasts the interval";
+    }
+}
+
+TEST(SpawnRetryRtoNsTest, ANegativeIntervalCountsAsZero) {
+    for (std::int64_t const ticks : {std::int64_t{-5}, std::int64_t{0}, ticksAboveTheFloor()}) {
+        EXPECT_EQ(spawnRetryRtoNs(ticks, -1), spawnRetryRtoNs(ticks, 0)) << ticks;
+        EXPECT_EQ(spawnRetryRtoNs(ticks, -k_spawn_request_min_interval_ns),
+                  spawnRetryRtoNs(ticks, 0))
             << ticks;
     }
 }
 
-TEST(SpawnRetryRtoNsTest, ANegativeTickCountGivesTheFloor) {
-    EXPECT_EQ(spawnRetryRtoNs(-1, 0), k_spawn_retry_min_rto_ns);
-    EXPECT_EQ(spawnRetryRtoNs(-1'000'000, 0), k_spawn_retry_min_rto_ns);
+TEST(SpawnRetryRtoNsTest, MonotonicNonDecreasingInEachArgument) {
+    std::vector<std::int64_t> const ticks_grid = {
+        -3, 0, 1, 5, ticksAboveTheFloor() - 1, ticksAboveTheFloor(), ticksAboveTheFloor() + 40};
+    std::vector<std::int64_t> const interval_grid = {-k_ms,
+                                                     0,
+                                                     1,
+                                                     10 * k_ms,
+                                                     k_spawn_request_min_interval_ns,
+                                                     2 * k_spawn_request_min_interval_ns};
+    for (std::size_t i = 0; i < ticks_grid.size(); ++i) {
+        for (std::size_t j = 0; j < interval_grid.size(); ++j) {
+            std::int64_t const here = spawnRetryRtoNs(ticks_grid[i], interval_grid[j]);
+            if (i + 1 < ticks_grid.size()) {
+                EXPECT_LE(here, spawnRetryRtoNs(ticks_grid[i + 1], interval_grid[j]))
+                    << ticks_grid[i] << " " << interval_grid[j];
+            }
+            if (j + 1 < interval_grid.size()) {
+                EXPECT_LE(here, spawnRetryRtoNs(ticks_grid[i], interval_grid[j + 1]))
+                    << ticks_grid[i] << " " << interval_grid[j];
+            }
+        }
+    }
 }
 
 PlayerState agentWithHold(std::uint64_t id, std::int64_t hold_ns) {
