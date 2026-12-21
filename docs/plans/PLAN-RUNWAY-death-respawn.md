@@ -97,9 +97,9 @@ Code facts the plans rest on (read at `50a713fc4`):
 | DR-3 | the shell on the always-a-body flow, refusal to the spawn screen, the fallback removed | high | DR-2 | merged |
 | DR-4 | `PLAN-death-cam.md`: the death cam timeline, kill-cam overlay, K cut | normal | DR-3 | merged |
 | DR-4b | `PLAN-death-cam-descent-orientation.md`: the descent's look at the held body's view target | normal (tie-breaker used) | DR-4 | merged |
-| DR-4c | `PLAN-death-cam-rise-framing.md`: the rise looks at the death site for its first second (ISSUE 26-12-20-12) | normal | DR-5 | merged |
+| DR-4c | `PLAN-death-cam-rise-framing.md`: the rise looks at the death site for its first second (ISSUE 26-12-20-12) | normal | DR-5 | ready (revised after the developer's decisions of 2026-12-21; probe death-rise-2: at most 4.5° per frame; the path build costs up to 7.4 ms on `ubd_skatepark`, so ISSUE 26-12-20-10 is re-pointed to it) |
 | DR-6 | `PLAN-slice-wars-round-end-bodies.md`: every human duelist gets a held body at a slice-wars round end | normal | DR-3 | merged |
-| DR-5 | `PLAN-death-respawn-cleanup.md` | low | DR-6 | ready; runs after DR-6 (both touch `game_host.hpp`), before DR-4c (planner, 2026-12-20, so DR-4c's stall blocks nothing). Probes 5-2 and 5-3 (2026-12-20): the bounded search with a precomputed max terrain returns identical results and is faster on every map (the `ubd_rabbit_hole` slowdown was the per-call `maxTerrainHeightMm`). The worst default map is `ubd_skatepark` at 5.4 ms, so ISSUE 26-12-20-10 is narrowed. |
+| DR-5 | `PLAN-death-respawn-cleanup.md` | low | DR-6 | merged. Probes 5-2 and 5-3 (2026-12-20): the bounded search with a precomputed max terrain returns identical results and is faster on every map (the `ubd_rabbit_hole` slowdown was the per-call `maxTerrainHeightMm`). The worst default map is `ubd_skatepark` at 5.4 ms, so ISSUE 26-12-20-10 is narrowed. |
 
 DR-1 and DR-2 touch disjoint files but DR-2 reads DR-1's GameHost API: run them in order. DR-3 and DR-4 both change `shell/death.*`: in order.
 Between DR-1 and DR-3 the branch is in a mixed state on purpose (the old shell still publishes a re-spawn on a bodiless death edge, which the host answers as a re-placement of the held body); nothing ships from the branch before DR-4.
@@ -162,4 +162,10 @@ The steps of docs/ORCHESTRATION.md "Feature branches". The orchestrator merges i
 None. Decided:
 - Slice-wars round end: everyone gets a held body at round end (the winner included); goes into DR-5.
 - Shootout waiters: the refusal and spawn screen stay on this branch; the upcoming friendly-spectator plan (on `main`) puts queued players into a pseudo-spectator mode that observes only their own team.
-- Death-cam rise (ISSUE 26-12-20-12): the camera keeps the death site in view for the first 1 s of the rise, then turns toward the top view; goes into DR-5.
+- Death-cam rise (ISSUE 26-12-20-12): the camera keeps the death site in view for the first 1 s of the rise, then turns toward the top view; goes into DR-4c.
+- Death-cam rise, revised (developer, 2026-12-21). Probe death-rise-1 showed that looking at the site while flying the straight line flips by 180° and whips by up to 17° per frame. The new rule:
+  - For the first 1 s the camera backs straight away from the site along its start view line, 50 m, with no rotation ("no rotation => easy for players to understand").
+  - From 1 s to 2 s it goes along the path to the top view.
+  - Buildings are passable; only terrain ("floors") blocks. The developer: "go through buildings, but not through floors => that way bases do not pose camera path issues". So an indoor death backs out through the walls, and the structure part of the cleared start goes.
+  - Terrain in the way: the path from 1 s arcs up over it; if the arc is blocked too (a cave ceiling), the camera cuts past the blockage as today.
+  - Out of scope: flying out through a base's hallways and door ("would be cool … not in scope now").
