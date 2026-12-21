@@ -86,20 +86,21 @@ Suggested order when one lane runs: K1, L1, H1, then L1b, H1b, K2, H2, L2, K3, L
 ## Branch state (orchestrator)
 
 - Forked from `main` at 404c2d4b9; `main` last merged in at: never.
-- Branch head after the last merge: 1d7826cf7; unit gate green there: <count> tests.
+- Branch head after the last merge: 0e9242571 (K1); unit gate green there: 1110 tests.
 - Open issue files the branch filed: none.
 
 ## In flight (orchestrator)
 
-K1 `PLAN-spectating-round-knowledge.md`: coder running (pair normal), branched from the feature head.
+None.
 
 ## Resume here (orchestrator)
 
-K1 is running; L1 and H1 are still with the planner. Next after K1 merges: whichever of L1/H1 is ready, then K2.
+K1 is merged. L1 and H1 are still with the planner; next is whichever of L1/H1 is ready, then K2.
 
 ## Leftovers for the cleanup plan (orchestrator)
 
-None yet.
+- K1 nits: `toMm(Vec3Point)` duplicated file-locally in `visibility/knowledge.cpp` and `round_knowledge.cpp`; redundant parentheses in `EXPECT_EQ((*entryIn(...)), seen)` (3x, `round_knowledge_test.cc`); raw nullable pointers in `round_knowledge.cpp` (allowed by GUIDELINES).
+- K1 edge accepted by the plan: a turret leaving the world in the same tick its new round first appears does not make that round known.
 
 ## Held playtest steps (orchestrator)
 
