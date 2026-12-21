@@ -119,7 +119,7 @@ double distanceToLayersMm(GameMap const& map, double x_mm, double y_mm, double z
 }
 
 TEST(RefinedCave, SolidOrVoidAwayFromTheLayersMatchesTheUnrefinedBake) {
-    Source const src = loadSource("ubd_cave");
+    Source const src = loadSource("ubdev_cave_fixture");
     GameMap const refined = bakeWithRefine(src, src.spec.refine);
     GameMap const coarse = bakeWithRefine(src, 1);
     double const half_w = coarse.width_m * 500.0, half_d = coarse.depth_m * 500.0;

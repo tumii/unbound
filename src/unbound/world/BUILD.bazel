@@ -373,7 +373,7 @@ cc_test(
     name = "overview_level_test",
     srcs = ["overview_level_test.cc"],
     data = [
-        "//maps:ubd_cave",
+        "//maps:ubdev_cave_fixture",
         "//maps:ubd_skatepark",
     ],
     deps = [
@@ -981,11 +981,11 @@ cc_test(
 
 # The cave's baked integration fixture, matching testbed_map_test.cc: an
 # in-test builder of the cave's own geometry, checked against the actual
-# compiled maps/ubd_cave.map.ubd.
+# compiled maps/ubdev_cave_fixture.map.ubd.
 cc_test(
     name = "cave_map_test",
     srcs = ["cave_map_test.cc"],
-    data = ["//maps:ubd_cave"],
+    data = ["//maps:ubdev_cave_fixture"],
     deps = [
         ":map_data",
         ":terrain_refine",
@@ -1332,9 +1332,9 @@ cc_test(
     data = [
         "//maps:katabatic_t2",
         "//maps:raindance_ta",
-        "//maps:ubd_cave",
         "//maps:ubd_drop",
         "//maps:ubd_tutorial",
+        "//maps:ubdev_cave_fixture",
     ],
     deps = [
         ":map_compile_lib",
@@ -1551,6 +1551,34 @@ cc_test(
     ],
 )
 
+# The baked ubd_cave against its generator's Contract: shape, symmetry, floors, trough, crater and
+# holes open to the sky, cliffs, hole colours, clearance, top, spawn zones, sun.
+cc_test(
+    name = "ubd_cave_map_test",
+    srcs = ["ubd_cave_map_test.cc"],
+    data = ["//maps:ubd_cave"],
+    deps = [
+        ":map_data",
+        ":map_feature",
+        ":map_flag_modes",
+        ":overview_level",
+        ":overview_surface",
+        ":paint_outline",
+        ":spawn_surface",
+        ":structure_contains",
+        ":terrain_paint",
+        ":volume_sample",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/structure:layer_style",
+        "//unbound/structure:structure_primitive",
+        "//unbound/structure:structure_style",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "drop_map_test",
     srcs = ["drop_map_test.cc"],
@@ -1698,6 +1726,8 @@ cc_test(
     data = [
         "//maps:ubd_cave",
         "//maps:ubd_cave_source_files",
+        "//maps:ubdev_cave_fixture",
+        "//maps:ubdev_cave_fixture_source_files",
         "//maps:ubdev_cave_stress",
         "//maps:ubdev_cave_stress_source_files",
         "//maps:ubd_skatepark",

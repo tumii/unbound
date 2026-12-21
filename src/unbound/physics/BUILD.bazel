@@ -1706,7 +1706,7 @@ cc_test(
 cc_test(
     name = "cave_sim_test",
     srcs = ["cave_sim_test.cc"],
-    data = ["//maps:ubd_cave"],
+    data = ["//maps:ubdev_cave_fixture"],
     deps = [
         ":sim",
         ":types",
@@ -1749,7 +1749,7 @@ cc_test(
     name = "refined_terrain_smoke_test",
     srcs = ["refined_terrain_smoke_test.cc"],
     data = [
-        "//maps:ubd_cave",
+        "//maps:ubdev_cave_fixture",
         "//maps:ubdev_rolling_hills",
     ],
     deps = [
@@ -3076,6 +3076,31 @@ cc_test(
         "//unbound/state:controls",
         "//unbound/state:projectile",
         "//unbound/state:rules",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The shipped ubd_cave's axis walls and houses: every suit skis through each outer tunnel, a heavy
+# and a light ride the highway through each wall, every suit walks the routes through each house and
+# its cellar hallway, a heavy drops onto each cellar floor; two smokes run through stepWorld, the
+# heavy's tunnel pass and the heavy's walk through the +x wall's cellar hallway.
+cc_test(
+    name = "ubd_cave_walls_sim_test",
+    srcs = ["ubd_cave_walls_sim_test.cc"],
+    data = ["//maps:ubd_cave"],
+    deps = [
+        ":sim",
+        ":types",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:structure_contains",
+        "//unbound/common:suit",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:suit",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:rules",
+        "//unbound/structure:structure_primitive",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

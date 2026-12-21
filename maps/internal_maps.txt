@@ -2,6 +2,7 @@
 # not offered by the host tab. Reachable through the server config (map_path) and /dev_test_map.
 # One map stem per line (the .map.ubd file name without its suffix).
 ubdev_carve_slope
+ubdev_cave_fixture
 ubdev_cave_stress
 ubdev_pipe_park
 ubdev_rock_garden

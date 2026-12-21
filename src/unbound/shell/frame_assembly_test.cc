@@ -17,6 +17,7 @@
 
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/input/bindings.hpp"
+#include "src/unbound/overview/overview_structure_levels.hpp"
 #include "src/unbound/render/bounds_grid_tuning.hpp"
 #include "src/unbound/render/camera_pose.hpp"
 #include "src/unbound/render/hud_layout.hpp"
@@ -170,7 +171,7 @@ class FrameAssemblyTest : public ::testing::Test {
     std::shared_ptr<SessionView> m_view;
     GameMap m_map = flatFloor();
     OverviewLevels m_overview_levels{.terrains = {OverviewTerrain{}}};
-    OverviewStructures m_structures;
+    OverviewStructureLevels m_structures;
     std::vector<MapObjective> m_flag_stands;
     MatchHudView m_match;
     AssemblyContext m_context{.map = m_map,
@@ -2185,7 +2186,7 @@ TEST_F(TeamlessReplaySmokeTest, SmokeATwoTeamReplayDrawsTheParsedLayout) {
 
 // AssemblyState::minimap_level: overviewLevelAt's held level for the minimap's viewer (the
 // followed agent), empty while there is none; on a flat floor 0 m / ceiling 20 m / roof 60 m map
-// (level boundary 40 m) and on the baked cave.
+// (level boundary 40 m) and on the baked cave fixture.
 class MinimapLevelTest : public FrameAssemblyTest {
    protected:
     static constexpr std::uint64_t k_a = 5;
@@ -2291,6 +2292,18 @@ TEST_F(MinimapLevelTest, TheMinimapShowsTheFollowedAgentsLevelGrid) {
     EXPECT_EQ(assemble().hud.overview_terrain, &m_overview_levels.at(1));
 }
 
+TEST_F(MinimapLevelTest, TheMinimapShowsTheFollowedAgentsLevelStructures) {
+    m_structures = buildOverviewStructureLevels(m_map, m_overview_levels.layers);
+    ASSERT_EQ(m_structures.levels.size(), 2u);
+    agentsAt(0, 0);
+    follow(k_a);
+    begin();
+    EXPECT_EQ(assemble().hud.overview_structures, &m_structures.at(0));
+    agentsAt(60'000, 0);
+    begin();
+    EXPECT_EQ(assemble().hud.overview_structures, &m_structures.at(1));
+}
+
 TEST_F(MinimapLevelTest, WithoutAViewerTheMinimapShowsTheDefaultLevelGrid) {
     GameMap map = m_map;
     map.spawn_layer = 2u;  // default level 1, so it differs from the floor level
@@ -2334,7 +2347,7 @@ TEST_F(MinimapLevelTest, AHeldLevelBeyondANewMapsLevelsCountsAsNone) {
 }
 
 TEST_F(MinimapLevelTest, ClimbingTheCaveShaftSwitchesToTheTopOnceAboveTheBoundary) {
-    useMap(loadMap("maps/ubd_cave.map.ubd"));
+    useMap(loadMap("maps/ubdev_cave_fixture.map.ubd"));
     MilliMeterF64 const o = milliMetersF64(0.0);
     double const boundary_mm = overviewLevelBoundary(m_map, 0, o, o).numerical_value_in(mm);
     std::int64_t const top_m =

@@ -297,12 +297,16 @@ TEST(MapFlagModesBakedMaps, ShippedMapsDeclareTheirModes) {
         {"maps/raindance_ta.map.ubd", {.one_flag = false, .two_flag = true}},
         {"maps/katabatic_t2.map.ubd", {.one_flag = false, .two_flag = true}},
         {"maps/ubd_tutorial.map.ubd", {.one_flag = false, .two_flag = true}},
-        {"maps/ubd_cave.map.ubd", {.one_flag = false, .two_flag = false}},
     };
     for (auto const& [path, modes] : cases) {
         SCOPED_TRACE(path);
         EXPECT_EQ(loadMap(path).flag_modes, modes);
     }
+}
+
+TEST(MapFlagModesBakedMaps, TheCaveFixtureDeclaresNoFlagMode) {
+    EXPECT_EQ(loadMap("maps/ubdev_cave_fixture.map.ubd").flag_modes,
+              (MapFlagModes{.one_flag = false, .two_flag = false}));
 }
 
 }  // namespace

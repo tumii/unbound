@@ -45,7 +45,8 @@ std::string_view voiceWordFile(VoiceWord word) {
 
 std::string_view voiceClipFile(std::size_t clip) {
     constexpr auto k_line_count = static_cast<std::size_t>(VoiceLineId::k_count);
-    if (clip < k_line_count) return voiceLineDescription(static_cast<VoiceLineId>(clip)).sample_file;
+    if (clip < k_line_count)
+        return voiceLineDescription(static_cast<VoiceLineId>(clip)).sample_file;
     return voiceWordFile(static_cast<VoiceWord>(clip - k_line_count));
 }
 

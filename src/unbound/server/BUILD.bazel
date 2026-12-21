@@ -1427,6 +1427,7 @@ cc_library(
 cc_test(
     name = "flag_presence_test",
     srcs = ["flag_presence_test.cc"],
+    data = ["//maps:ubd_cave"],
     deps = [
         ":flag_presence",
         "//src/unbound/physics:types",

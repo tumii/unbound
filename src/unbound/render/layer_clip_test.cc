@@ -134,5 +134,151 @@ TEST(LayerClipTest, DrawnAtUnboundedIsEverywhereOutsideEveryShaft) {
     EXPECT_FALSE(drawnAt({}, true, 0.0, 0.0));  // a bounded one without footprint nowhere
 }
 
+// --- refill clips -----------------------------------------------------------------------------
+
+void addCircle(GameMap* map, RegionSign sign, std::uint32_t base, double cx, double r) {
+    Region c;
+    c.shape = RegionShape::k_circle;
+    c.sign = sign;
+    c.extent = RegionExtent::k_layer_gap;
+    c.base_layer = base;
+    c.center_x_mm = cx;
+    c.radius_mm = r;
+    map->regions.push_back(c);
+}
+
+// `heights.size()` flat layers on the 17 x 17 lattice, no regions.
+GameMap flatLayers(std::vector<double> const& heights) {
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell_mm);
+    for (double const h : heights) {
+        map.layers.push_back(map_fixtures_detail::buildLayer(k_n, k_n, k_cell_mm,
+                                                             [h](double, double) { return h; }));
+    }
+    return map;
+}
+
+constexpr double k_a_r = 6000.0;  // void A at the origin
+constexpr double k_b_r = 3000.0;  // solid B at the origin, inside A
+
+TEST(LayerClipRefillTest, ASolidLayerGapAfterAShaftOnItsBaseRefillsBothLayersInOrder) {
+    GameMap map = flatLayers({0.0, 3000.0});
+    addCircle(&map, RegionSign::k_void, 0, 0.0, k_a_r);
+    addCircle(&map, RegionSign::k_solid, 0, 0.0, k_b_r);
+    buildRegionIndex(&map);
+    std::vector<std::vector<LayerClip>> const clips = buildLayerClips(map, 300.0);
+    ASSERT_EQ(clips.size(), 2u);
+    for (std::size_t const layer : {std::size_t{0}, std::size_t{1}}) {
+        SCOPED_TRACE(layer);
+        ASSERT_EQ(clips[layer].size(), 2u);
+        EXPECT_EQ(clips[layer][0].region, &map.regions[0]);
+        EXPECT_FALSE(clips[layer][0].refill);
+        EXPECT_EQ(clips[layer][1].region, &map.regions[1]);
+        EXPECT_TRUE(clips[layer][1].refill);
+        for (LayerClip const& c : clips[layer]) {
+            EXPECT_FALSE(c.keep);
+            EXPECT_FALSE(c.span);
+            EXPECT_GE(c.loop.size(), 4u);
+        }
+    }
+}
+
+TEST(LayerClipRefillTest, ASolidLayerGapBeforeEveryShaftOnItsBaseGivesNoClip) {
+    GameMap map = flatLayers({0.0, 3000.0});
+    addCircle(&map, RegionSign::k_solid, 0, 0.0, k_b_r);
+    addCircle(&map, RegionSign::k_void, 0, 0.0, k_a_r);
+    buildRegionIndex(&map);
+    std::vector<std::vector<LayerClip>> const clips = buildLayerClips(map, 300.0);
+    for (std::size_t const layer : {std::size_t{0}, std::size_t{1}}) {
+        ASSERT_EQ(clips[layer].size(), 1u);
+        EXPECT_EQ(clips[layer][0].region, &map.regions[1]);
+        EXPECT_FALSE(clips[layer][0].refill);
+    }
+}
+
+TEST(LayerClipRefillTest, ASolidLayerGapOnABaseWithoutAShaftGivesNoClip) {
+    GameMap map = flatLayers({0.0, 3000.0, 6000.0});
+    addCircle(&map, RegionSign::k_void, 0, 0.0, k_a_r);
+    addCircle(&map, RegionSign::k_solid, 1, 0.0, k_b_r);
+    buildRegionIndex(&map);
+    std::vector<std::vector<LayerClip>> const clips = buildLayerClips(map, 300.0);
+    ASSERT_EQ(clips.size(), 3u);
+    for (std::vector<LayerClip> const& layer : clips) {
+        for (LayerClip const& c : layer) {
+            EXPECT_EQ(c.region, &map.regions[0]);
+            EXPECT_FALSE(c.refill);
+        }
+    }
+    EXPECT_TRUE(clips[2].empty());
+}
+
+TEST(LayerClipRefillTest, ABoundedPairFootprintAfterAShaftStaysAKeepClip) {
+    GameMap map = pairWithFootprintAndShaft(/*bounded=*/true);
+    // A second footprint after the shaft on the same base.
+    addCircle(&map, RegionSign::k_solid, 1, -2000.0, 1500.0);
+    buildRegionIndex(&map);
+    std::vector<std::vector<LayerClip>> const clips = buildLayerClips(map, 300.0);
+    for (std::size_t const layer : {std::size_t{1}, std::size_t{2}}) {
+        ASSERT_EQ(clips[layer].size(), 3u);
+        EXPECT_EQ(clips[layer][2].region, &map.regions[2]);
+        EXPECT_TRUE(clips[layer][2].keep);
+        for (LayerClip const& c : clips[layer]) EXPECT_FALSE(c.refill);
+    }
+}
+
+TEST(LayerClipRefillTest, DrawnAtUnboundedLetTheLastContainingClipDecide) {
+    GameMap map = flatLayers({0.0, 3000.0});
+    addCircle(&map, RegionSign::k_void, 0, 0.0, k_a_r);
+    addCircle(&map, RegionSign::k_solid, 0, 0.0, k_b_r);
+    buildRegionIndex(&map);
+    for (std::size_t const layer : {std::size_t{0}, std::size_t{1}}) {
+        std::vector<LayerClip> const clips = buildLayerClips(map, 300.0)[layer];
+        EXPECT_TRUE(drawnAt(clips, false, 0.0, 0.0));        // inside B
+        EXPECT_TRUE(drawnAt(clips, false, 0.0, -2000.0));    // inside B
+        EXPECT_FALSE(drawnAt(clips, false, 4500.0, 0.0));    // inside A outside B
+        EXPECT_FALSE(drawnAt(clips, false, 0.0, -4500.0));   // inside A outside B
+        EXPECT_TRUE(drawnAt(clips, false, 8000.0, 0.0));     // outside A
+        EXPECT_TRUE(drawnAt(clips, false, -12'000.0, 0.0));  // outside A
+    }
+    // A second shaft C inside B, after B.
+    addCircle(&map, RegionSign::k_void, 0, 1500.0, 1000.0);
+    buildRegionIndex(&map);
+    std::vector<LayerClip> const clips = buildLayerClips(map, 300.0)[0];
+    ASSERT_EQ(clips.size(), 3u);
+    EXPECT_FALSE(drawnAt(clips, false, 1500.0, 0.0));  // inside C
+    EXPECT_TRUE(drawnAt(clips, false, -1500.0, 0.0));  // in B outside C
+    EXPECT_FALSE(drawnAt(clips, false, 4500.0, 0.0));  // in A outside B
+    EXPECT_TRUE(drawnAt(clips, false, 8000.0, 0.0));   // outside A
+}
+
+TEST(LayerClipRefillTest, DrawnAtBoundedNeedsTheFootprintAndHonoursTheRefill) {
+    // Pair 1..2 bounded with footprint F (square +-5 m, base 1); on layer 2's own base 2 a shaft
+    // A and a refill B, both inside F.
+    GameMap map = flatLayers({0.0, 3000.0, 4500.0, 6000.0});
+    map.layers[1].pair_bounded = true;
+    Region foot;
+    foot.shape = RegionShape::k_polygon;
+    foot.sign = RegionSign::k_solid;
+    foot.extent = RegionExtent::k_layer_gap;
+    foot.base_layer = 1;
+    foot.first_point = 0;
+    foot.point_count = 4;
+    map.region_points = {
+        {-5000.0, -5000.0}, {5000.0, -5000.0}, {5000.0, 5000.0}, {-5000.0, 5000.0}};
+    map.regions.push_back(foot);
+    addCircle(&map, RegionSign::k_void, 2, 0.0, 4000.0);
+    addCircle(&map, RegionSign::k_solid, 2, 0.0, 2000.0);
+    buildRegionIndex(&map);
+    std::vector<LayerClip> const clips = buildLayerClips(map, 300.0)[2];
+    ASSERT_EQ(clips.size(), 3u);
+    EXPECT_TRUE(clips[0].keep);
+    EXPECT_TRUE(clips[2].refill);
+    EXPECT_TRUE(drawnAt(clips, true, 0.0, 0.0));         // inside B and F
+    EXPECT_FALSE(drawnAt(clips, true, 3000.0, 0.0));     // inside A outside B
+    EXPECT_TRUE(drawnAt(clips, true, 4500.0, 4500.0));   // inside F outside A
+    EXPECT_FALSE(drawnAt(clips, true, 8000.0, 0.0));     // outside F
+    EXPECT_FALSE(drawnAt(clips, true, -12'000.0, 0.0));  // outside F
+}
+
 }  // namespace
 }  // namespace unbound::render3d

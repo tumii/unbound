@@ -79,7 +79,7 @@ TEST(RefinedTerrainSmoke, AgentStandsThenWalksOnTheRefinedSurface) {
 }
 
 GameMap const& cave() {
-    static GameMap const k_map = loadMap("maps/ubd_cave.map.ubd");
+    static GameMap const k_map = loadMap("maps/ubdev_cave_fixture.map.ubd");
     return k_map;
 }
 
@@ -87,9 +87,9 @@ double caveLayerMm(std::size_t layer, double x_mm, double y_mm) {
     return layerSurfaceAt(cave(), layer, x_mm * mm, y_mm * mm).height_mm.numerical_value_in(mm);
 }
 
-// gen_cave.py: layer 0 is the cavern floor, layer 1 its ceiling, which closes onto the floor in
-// a ring around the centre. An agent starts on the floor inside the ring, where the layers part,
-// and walks outward into the closing gap.
+// gen_cave_fixture.py: layer 0 is the cavern floor, layer 1 its ceiling, which closes onto the
+// floor in a ring around the centre. An agent starts on the floor inside the ring, where the layers
+// part, and walks outward into the closing gap.
 TEST(RefinedTerrainSmoke, AgentWalkingIntoTheCaveRimStaysBetweenFloorAndCeiling) {
     ASSERT_DOUBLE_EQ(cave().cell_size_m, 1.0);
     double const r0 = 150'000.0 / std::numbers::sqrt2;
