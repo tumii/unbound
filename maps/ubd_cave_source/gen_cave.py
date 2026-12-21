@@ -17,12 +17,12 @@ The 0-1 gap has zero thickness, so the slab 1-2 is ground everywhere until a
 region opens it: the trough is a void circle through that slab re-filled inside its inner lip, which
 gives it exact vertical, circular lips flush with both floors. The crater and the holes are void
 circles through the roof slab 3-4.
-The minimap's levels are the floor (layer 2; layer 0 is closed and folds into it) and the crater
-top (layer 4).
 
 Contract (what the map test may pin):
-- 5 layers at 1 m baked cells (`cell_mm` / `refine`), a 2 `half_extent_m` square, `spawn_layer` 2,
-  no `overview_layer` (the minimap starts on the floor), mode one_flag.
+- 5 layers at 1 m baked cells (`cell_mm` / `refine`), a square `half_extent_m` from the origin to
+  each side, `spawn_layer` 2, no `overview_layer` (the minimap starts on the floor), mode one_flag;
+  the minimap's levels are the floor (layer 2; layer 0 is closed and folds into it) and the crater
+  top (layer 4).
 - The map is mirror-symmetric about both axes.
 - Plaza: between the crater and `inner_lip_m` the floor is `plaza_m`; the bowl inside
   `crater_radius_m` lies below it, `bowl_depth_m` deep at the origin.
@@ -43,11 +43,12 @@ Contract (what the map test may pin):
   rim is the roof's clean circular cut. A solid seal (`wedge_seal_m` wide at the bisector, tapering to
   nothing `wedge_seal_deg` off the hole's outward direction) fills the cave gap just outside each
   hole's outer edge, so the grid-interpolated floor leaves no slit under the roof there. The wedge's
-  foot, the line minus `wedge_run_m`, lies outside `spawn_r_out_m` at every bearing, so every spawn
-  zone stays on the flat outer floor; the generator refuses to write otherwise. Over `wedge_run_m`
-  the floor rises as (1 - d / run)^`wedge_power` of the ceiling's height above the plain floor. Outward of the line the floor meets the ceiling; toward the map
-  centre the cave stays open. The holes lie on the bisectors 45 + 90 k degrees, which
-  `bisector_offset_deg` assumes.
+  foot, the line minus `wedge_run_m`, lies at least `wedge_spawn_margin_m` outside `spawn_r_out_m` at
+  every bearing, so the outer floor is flat out to `spawn_r_out_m` + `wedge_spawn_margin_m` and every
+  spawn zone stays on it; the generator refuses to write otherwise. Over `wedge_run_m` the floor rises
+  as (1 - d / run)^`wedge_power` of the ceiling's height above the plain floor. Outward of the line
+  the floor meets the ceiling; toward the map centre the cave stays open. The holes lie on the
+  bisectors 45 + 90 k degrees, which `bisector_offset_deg` assumes.
 - Clearance: ceiling minus floor is at least 20 m at `highway_radius_m`, 15 m at 125 m and 10 m at
   145 m at least 20 degrees off every bisector (the wedges close the cave there).
 - Top: inside `pock_max_centre_m` and outside `crater_radius_m` + `pock_clearance_m` it lies within `pock_depth_max_m` of `top_m` (pock marks at most
@@ -61,7 +62,7 @@ Contract (what the map test may pin):
   map carries a sky image.
 - Play bounds: a circle of `bounds_radius_m` about the origin.
 - Walls: on each compass axis a wall from `wall_outer_m` in to u_end = `middle_hole_radius_m` +
-  `hidden_overlap_m`, 2 `wall_half_thickness_m` thick, from `wall_bottom_m` (below the deep floor)
+  `hidden_overlap_m`, `wall_half_thickness_m` to each side of its axis, from `wall_bottom_m` (below the deep floor)
   to `wall_top_m` (above the ceiling, below the top), solid without a gap except where its two
   tunnels pierce it and under its arch.
 - Arch: inside `wall_inner_m` the wall is open under the circle of radius rho = `wall_inner_m` -
@@ -82,7 +83,6 @@ Contract (what the map test may pin):
   with the plaza and the outer floor.
 - The walls, tunnels and highway keep both mirror symmetries.
 - Orb: a sphere of `orb_radius_m` centred on both mirror axes at `orb_centre_m` height, floating
-  # ISSUE 26-12-21-09 The cave's white orb renders light grey
   in the middle of the crater, with the team-0 flag stand on its apex, in `orb_fill_color` with a
   `orb_outline_color` outline: the fill is white, the outline black, and the grid
   (`orb_grid_color`) a light grey below white, each channel at least 0.85.
@@ -139,6 +139,7 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class Layout:
+    """Every number of the map, frozen; the builders only combine these fields (metres and degrees unless the name says otherwise)."""
     cell_mm: int = 2000
     refine: int = 2
     half_extent_m: float = 200.0
@@ -160,6 +161,7 @@ class Layout:
     hole_angles_deg: tuple = (45.0, 135.0, 225.0, 315.0)
     hole_colors: tuple = ((1.0, 0.90, 0.10), (0.10, 0.55, 1.0), (0.20, 1.0, 0.35), (1.0, 0.15, 0.15))
     hole_fill_color: tuple = (0.08, 0.08, 0.09, 1.0)
+    # alpha of a hole's grid lines (its quadrant colour)
     hole_grid_alpha: float = 0.35
     top_m: float = 50.0
     top_rim_rise_m: float = 30.0
@@ -172,6 +174,7 @@ class Layout:
     pock_radius_max_m: float = 20.0
     pock_depth_min_m: float = 1.6
     pock_depth_max_m: float = 4.0
+    # how far a pock mark's rim keeps from the quadrant's axes
     pock_edge_margin_m: float = 1.0
     pock_clearance_m: float = 4.0
     pock_max_tries: int = 100000
@@ -181,6 +184,8 @@ class Layout:
     wall_inner_m: float = 48.0
     wall_outer_m: float = 184.0
     wall_half_thickness_m: float = 2.0
+    # how far each wall cut reaches past the wall's faces
+    wall_cut_margin_m: float = 1.0
     wall_bottom_m: float = 6.0
     wall_top_m: float = 45.0
     pipe_thickness_m: float = 1.0
@@ -268,6 +273,8 @@ class Layout:
     wedge_run_m: float = 8.0
     wedge_power: float = 3.0
     wedge_arc_deg: float = 45.0
+    # how far outside spawn_r_out_m the wedges' foot must stay
+    wedge_spawn_margin_m: float = 2.0
     wedge_tuck_m: float = 0.0
     wedge_seal_m: float = 3.0
     wedge_seal_deg: float = 45.0
@@ -365,8 +372,8 @@ def wedge_line_m(lay, delta_deg):
 def floor_height(lay, x, y):
     """Cave floor: the plain floor, rising behind each coloured hole as a wedge up to the ceiling.
     Inward of the wedge line by d < `wedge_run_m` the floor is the plain floor plus (ceiling - plain)
-    (1 - d / run)^`wedge_power`, so the face leans steeply at the top and flattens into the floor; outward of
-    the line the floor meets the ceiling."""
+    (1 - d / run)^`wedge_power`, so the face leans steeply at the top and flattens into the floor;
+    outward of the line the floor meets the ceiling."""
     f = plain_floor_height(lay, x, y)
     d = wedge_line_m(lay, bisector_offset_deg(x, y)) - math.hypot(x, y)
     if d >= lay.wedge_run_m:
@@ -449,8 +456,8 @@ def png16(lay, rows_m):
 
 
 def mm(v):
-    """Metres to millimetres, rounded to a micrometre."""
-    return round(v * 1000.0, 3)
+    """Metres to millimetres, rounded to a micrometre, never negative zero."""
+    return round(v * 1000.0, 3) + 0.0
 
 
 def circle(cx, cy, r, sign, base, style=None):
@@ -557,10 +564,10 @@ def arch(lay, deg):
 
 def walls_and_highway(lay):
     """The four axis walls, each a box from the arch's u_end out with a square cut per tunnel, the
-    arch cut under its inner end, the cellar passage cut under the
-    houses (`hidden_overlap_m` wider on each side and deeper than the passage, so its faces lie in
-    the rock behind the cellar region's walls and floor) and the two linings that round the tunnel cuts into circles and the arch's
-    sectors, then the highway: the lower part of the pipe as one closed bend, from its
+    arch cut under its inner end, the cellar passage cut under the houses (`hidden_overlap_m` wider
+    on each side and deeper than the passage, so its faces lie in the rock behind the cellar
+    region's walls and floor) and the two linings that round the tunnel cuts into circles and the
+    arch's sectors, then the highway: the lower part of the pipe as one closed bend, from its
     inner lip on the plaza to its outer lip on the outer floor."""
     u_end, rho, z_s, _ = arch(lay, 0.0)
     mid_m = 0.5 * (u_end + lay.wall_outer_m)
@@ -574,7 +581,7 @@ def walls_and_highway(lay):
     passage_u = lay.house_centre_m + 0.5 * lay.house_length_m - 0.5 * sum(lay.down_channel_a)
     passage_half = 0.5 * (lay.down_channel_a[1] - lay.down_channel_a[0])
     r_hw = lay.highway_radius_m
-    cut_half_y = lay.wall_half_thickness_m + 1.0
+    cut_half_y = lay.wall_half_thickness_m + lay.wall_cut_margin_m
     out = []
     for k in range(4):
         deg = 90.0 * k
@@ -780,8 +787,11 @@ def layer_grids(lay):
 
 def guard_failure(lay, grids, pocks):
     """Reason the outputs must not be written, or None: unordered layers, too deep a pock mark, a
-    height outside the 16-bit range or a wedge foot inside the spawn zones at any bearing."""
-    if min(wedge_line_m(lay, 0.1 * i) for i in range(451)) - lay.wedge_run_m <= lay.spawn_r_out_m:
+    height outside the 16-bit range, a `wedge_seal_deg` below one degree or a wedge foot less than
+    `wedge_spawn_margin_m` outside the spawn zones at any bearing."""
+    if lay.wedge_seal_deg < 1.0:
+        return "wedge_seal_deg below one degree"
+    if min(wedge_line_m(lay, 0.1 * i) for i in range(451)) - lay.wedge_run_m < lay.spawn_r_out_m + lay.wedge_spawn_margin_m:
         return "wedge foot inside spawn_r_out_m"
     for i in range(len(grids) - 1):
         for row_lo, row_hi in zip(grids[i], grids[i + 1]):

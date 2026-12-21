@@ -126,6 +126,7 @@ void splitAtHeight(std::array<XY, 3> const& tp, std::array<double, 3> const& tz,
 ///   false inside any shaft polygon; otherwise true for an unbounded layer, and for a bounded one
 ///   true only inside at least one footprint polygon. Polygons are those of the loops' vertices;
 ///   a point on a polygon's edge may go either way.
+/// \todo ISSUE 26-12-21-13 A shaft listed after a lower refill would cut that floor
 [[nodiscard]] bool drawnAt(std::vector<LayerClip> const& clips, bool bounded, double x, double y);
 
 /// \brief Whether a layer with `clips` draws at plan point (`x`, `y`) where its surface has
