@@ -520,6 +520,9 @@ struct CrosshairSet {
 ///   pivot is not center ("crosshair lines must use anchor=center"); `group` is empty ("missing
 ///   required key: group") or not a selector ("group must be default, kind:<projectile>,
 ///   family:<weapon family> or weapon:<weapon>"). A rejected line never contributes an element.
+///   `when=` and `mirror=` parse as on any HUD line (a bad value is parseHudElement's error) but
+///   are ignored here: no crosshair element is resolved for a followed team, so such a line draws
+///   as if the keys were absent.
 ///   `text` == "" yields an empty set with no errors. Never throws. Pure.
 [[nodiscard]] CrosshairSet parseCrosshairFile(std::string_view text);
 
