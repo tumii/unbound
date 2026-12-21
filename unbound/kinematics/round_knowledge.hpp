@@ -25,7 +25,8 @@ namespace unbound {
     return team_id != side.team_id;
 }
 
-/// \brief The `known` of the entry with `id` in `entries` (sorted by id), false without one.
+/// \brief The `known` of the entry with `id` in `entries`, false without one. Pure.
+/// \pre `entries` sorted by id.
 [[nodiscard]] inline bool entryKnown(std::vector<ObjectKnowledge> const& entries,
                                      std::uint64_t id) {
     auto const entry = std::ranges::lower_bound(entries, id, {}, &ObjectKnowledge::id);

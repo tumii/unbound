@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include <concepts>
 #include <cstdint>
 #include <vector>
 
@@ -29,8 +30,16 @@ struct ObjectKnowledge {
     bool known = false;
     Vec3Point<ExactLength> last_position;
     TickPoint last_seen = tickFromNanos(0);
-    friend bool operator==(ObjectKnowledge const&, ObjectKnowledge const&) = default;
 };
+
+/// \brief Whether two entries hold the same fields, `last_position` compared component-wise
+///   (`Vec3Point` has no `operator==` of its own).
+constexpr bool operator==(ObjectKnowledge const& a, ObjectKnowledge const& b) {
+    return a.id == b.id && a.owner == b.owner && a.team_id == b.team_id && a.subject == b.subject &&
+           a.known == b.known && a.last_position.x == b.last_position.x &&
+           a.last_position.y == b.last_position.y && a.last_position.z == b.last_position.z &&
+           a.last_seen == b.last_seen;
+}
 
 /// \brief A side's knowledge of rounds, deployables and explosions, as of `updated_at`.
 /// \detail Each vector is sorted by `id` ascending, one entry per id.
@@ -42,5 +51,7 @@ struct RoundKnowledge {
     std::vector<ObjectKnowledge> explosions;
     friend bool operator==(RoundKnowledge const&, RoundKnowledge const&) = default;
 };
+
+static_assert(std::equality_comparable<RoundKnowledge>);
 
 }  // namespace unbound
