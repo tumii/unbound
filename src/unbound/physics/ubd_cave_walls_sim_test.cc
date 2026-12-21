@@ -3,15 +3,19 @@
 // The shipped maps/ubd_cave.map.ubd's axis walls as a body meets them (gen_cave.py's Contract:
 // walls, tunnels, highway). A skiing suit passes each wall's outer tunnel, and a skier on the
 // highway's ride bottom passes each wall's highway tunnel keeping most of its speed; on every tick
-// its feet are out of the terrain and its body out of every structure. The smoke drives the heavy's
-// outer-tunnel run through stepWorld, the app's own entry.
+// its feet are out of the terrain and its body out of every structure. Every suit walks through
+// each house (gen_cave.py's Contract: houses, cellars): in at the front door, up the ramp, out onto
+// the balcony; down the ramp into the cellar and through the hallway into the other house; and
+// back down from the upper floor. The smokes drive the heavy's outer-tunnel run and its walk
+// through one wall's cellar hallway through stepWorld, the app's own entry.
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <numbers>
-#include <optional>
 #include <string>
+#include <vector>
 
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/physics_world.hpp"
@@ -197,108 +201,165 @@ TEST(UbdCaveWallsSim, AHeavyAndALightRideTheHighwayThroughEachWallKeepingMostSpe
 
 // --- houses and cellars ---
 
-// gen_cave.py's Contract (mm): each house centred 124 m out along its wall, the front's inner face
-// 9.7 m from the axis, the cellar floor; the ground hatch 3 m further out than the centre.
+// gen_cave.py's Contract (mm): each house's middle 124 m out along its wall, `house_length_m`
+// 14 m; the cellar floor.
 constexpr double k_house_at = 124000.0;
-constexpr double k_front_inner = 9700.0;
+constexpr double k_house_length = 14000.0;
 constexpr double k_cellar_floor = 9000.0;
+constexpr double k_upper_floor = 14500.0;
 constexpr double k_sides[] = {1.0, -1.0};
 
-// World point `along` out on wall `deg`'s axis and `across` along its normal, at height z.
-Vec3<double> wallPoint(double deg, double along, double across, double z) {
+// World point (mm) of plan point (a, b) in metres of the house on side `sg` of wall `deg`, at
+// height z (mm): u = house_centre_m + house_length_m / 2 - a, v = sg (wall_half_thickness_m + b).
+Vec3<double> plan(double deg, double sg, double a_m, double b_m, double z) {
+    double const u = k_house_at + 0.5 * k_house_length - a_m * 1000.0;
+    double const v = sg * (k_wall_half + b_m * 1000.0);
     double const c = std::cos(rad(deg));
     double const sn = std::sin(rad(deg));
-    return {along * c - across * sn, along * sn + across * c, z};
+    return {u * c - v * sn, u * sn + v * c, z};
 }
 
-// The feet's coordinate across wall `deg` (along its normal).
-double acrossWall(double deg, PlayerState const& p) {
+double horizontalMm(Vec3<double> const& a, Vec3<double> const& b) {
+    return std::hypot(a.x - b.x, a.y - b.y);
+}
+
+// One walking leg's input: `move_forward` held, the view turned toward `to` from the feet.
+PlayerInputState walkToward(PlayerState const& p, Vec3<double> const& to) {
     Vec3<double> const f = feetMm(p);
-    return -f.x * std::sin(rad(deg)) + f.y * std::cos(rad(deg));
-}
-
-// Steps `p` with `in` for up to `ticks`, energy refilled, failing on a buried tick; stops once
-// `done` holds. Returns whether it did.
-template <typename Done>
-bool runUntil(PlayerState* p, PlayerInputState in, int ticks, Done done, std::string const& what) {
-    GameMap const& map = caveMap();
-    for (int tick = 1; tick <= ticks; ++tick) {
-        TickPoint const now = tickFromNanos(static_cast<std::int64_t>(tick) * k_physics_tick_ns);
-        in.controls.tick = now;
-        p->live.vitals.energy = suit::describe(p->spawn.suit_type).energy;
-        *p = step(*p, in, now, map, freeHeading(), map.structures).state;
-        std::string const why = buried(*p);
-        EXPECT_TRUE(why.empty()) << what << " tick " << tick << ": " << why;
-        if (!why.empty()) return false;
-        if (done(*p)) return true;
-    }
-    return false;
-}
-
-// Skiing at 5 m/s across wall `deg` toward decreasing `across` when `sg` is +1 (increasing when
-// -1).
-PlayerInputState skiAcross(double deg, double sg) {
     PlayerInputState in;
-    in.controls.ski_held = true;
-    in.controls.view_yaw = yawOf(rad(deg + (sg > 0.0 ? -90.0 : 90.0)));
+    in.controls.move_forward = true;
+    in.controls.view_yaw = yawOf(std::atan2(to.y - f.y, to.x - f.x));
     return in;
 }
 
-TEST(UbdCaveWallsSim, AHeavyAndALightSkiInThroughEachHousesDoor) {
+// Walks `p` through `legs` in order, each reached within 300 mm horizontally within 1500 ticks,
+// energy refilled, failing on a buried tick or a missed leg. Steps through step(), or through
+// stepWorld when `through_world` is set.
+bool walk(PlayerState* p, std::vector<Vec3<double>> const& legs, std::string const& what,
+          bool through_world = false) {
+    GameMap const& map = caveMap();
+    int tick = 0;
+    for (std::size_t leg = 0; leg < legs.size(); ++leg) {
+        bool reached = false;
+        for (int n = 0; n < 1500 && !reached; ++n) {
+            ++tick;
+            TickPoint const now =
+                tickFromNanos(static_cast<std::int64_t>(tick) * k_physics_tick_ns);
+            PlayerInputState in = walkToward(*p, legs[leg]);
+            in.controls.tick = now;
+            p->live.vitals.energy = suit::describe(p->spawn.suit_type).energy;
+            if (through_world) {
+                WorldState w;
+                w.rules.constraint = freeHeading();
+                w.agents = {*p};
+                WorldInput input;
+                input.agent_inputs = {in};
+                w = stepWorld(w, input, map);
+                EXPECT_EQ(w.agents.size(), 1u) << what << " tick " << tick;
+                if (w.agents.size() != 1u) return false;
+                *p = w.agents[0];
+            } else {
+                *p = step(*p, in, now, map, freeHeading(), map.structures).state;
+            }
+            std::string const why = buried(*p);
+            EXPECT_TRUE(why.empty()) << what << " leg " << leg << " tick " << tick << ": " << why;
+            if (!why.empty()) return false;
+            reached = horizontalMm(feetMm(*p), legs[leg]) <= 300.0;
+        }
+        Vec3<double> const f = feetMm(*p);
+        EXPECT_TRUE(reached) << what << " missed leg " << leg << ", ended at " << f.x << "," << f.y
+                             << "," << f.z;
+        if (!reached) return false;
+    }
+    return true;
+}
+
+std::string houseName(double deg, double sg, suit::SuitType suit) {
+    return std::to_string(deg) + " deg side " + std::to_string(sg) + " " +
+           std::string{suit::name(suit)};
+}
+
+// Route A: from outside the front in at the door, up the ramp, along the corridor onto the balcony.
+std::vector<Vec3<double>> routeA(double deg, double sg) {
+    return {plan(deg, sg, 7.0, 9.0, 0.0), plan(deg, sg, 8.0, 8.8, 0.0),
+            plan(deg, sg, 8.0, 1.0, 0.0), plan(deg, sg, 6.0, 1.0, 0.0),
+            plan(deg, sg, 6.0, 9.2, 0.0), plan(deg, sg, 6.0, 12.0, 0.0)};
+}
+
+// Route B: from the hall onto the landing, down into the cellar, through the hallway under the
+// wall into the other house's cellar, up its ramp onto its landing and into its hall.
+std::vector<Vec3<double>> routeB(double deg, double sg) {
+    return {plan(deg, sg, 6.0, 7.5, 0.0), plan(deg, sg, 6.0, 0.6, 0.0),
+            plan(deg, -sg, 6.0, 0.6, 0.0), plan(deg, -sg, 6.0, 7.5, 0.0),
+            plan(deg, -sg, 6.0, 9.0, 0.0)};
+}
+
+// Route C: from the upper floor to the platform, down the ramp, through the hall and out.
+std::vector<Vec3<double>> routeC(double deg, double sg) {
+    return {plan(deg, sg, 6.0, 1.0, 0.0), plan(deg, sg, 8.0, 1.0, 0.0),
+            plan(deg, sg, 8.0, 8.8, 0.0), plan(deg, sg, 7.0, 9.0, 0.0),
+            plan(deg, sg, 7.0, 14.0, 0.0)};
+}
+
+TEST(UbdCaveWallsSim, EverySuitWalksInAtEachHousesDoorUpTheRampAndOutOntoTheBalcony) {
     for (double const deg : k_wall_deg) {
         for (double const sg : k_sides) {
-            for (suit::SuitType const suit : {suit::SuitType::k_heavy, suit::SuitType::k_light}) {
-                Vec3<double> const v = wallPoint(deg, 0.0, -sg * 5000.0, 0.0);
-                PlayerState p = skier(
-                    suit, wallPoint(deg, k_house_at, sg * (10000.0 + 4000.0), k_outer_floor + 50.0),
-                    v);
-                std::string const what = std::to_string(deg) + " deg side " + std::to_string(sg) +
-                                         " " + std::string{suit::name(suit)};
-                bool const in = runUntil(
-                    &p, skiAcross(deg, sg), 400,
-                    [&](PlayerState const& q) {
-                        return sg * acrossWall(deg, q) <= k_front_inner - 2000.0;
-                    },
-                    what);
-                EXPECT_TRUE(in) << what << " ended " << acrossWall(deg, p) << " mm across";
+            for (suit::SuitType const suit : k_suits) {
+                PlayerState p = skier(suit, plan(deg, sg, 7.0, 14.0, k_outer_floor + 50.0), {});
+                std::vector<Vec3<double>> const legs = routeA(deg, sg);
+                if (!walk(&p, legs, "route A " + houseName(deg, sg, suit))) continue;
+                EXPECT_NEAR(feetMm(p).z, k_upper_floor, 100.0)
+                    << "route A " << houseName(deg, sg, suit) << " not on the balcony";
             }
         }
     }
 }
 
-TEST(UbdCaveWallsSim, AHeavyDropsThroughEachGroundHatchOntoTheCellarFloor) {
+TEST(UbdCaveWallsSim, EverySuitWalksDownEachCellarThroughTheHallwayAndUpIntoTheOtherHouse) {
     for (double const deg : k_wall_deg) {
         for (double const sg : k_sides) {
-            PlayerState p = skier(suit::SuitType::k_heavy,
-                                  wallPoint(deg, k_house_at + 3000.0, sg * 3500.0, 12000.0), {});
-            std::string const what = std::to_string(deg) + " deg side " + std::to_string(sg);
-            std::optional<int> below;
-            int tick = 0;
-            runUntil(
-                &p, PlayerInputState{}, 300,
-                [&](PlayerState const& q) {
-                    ++tick;
-                    if (!below && feetMm(q).z < 9300.0) below = tick;
-                    return false;
-                },
-                what);
-            EXPECT_TRUE(below.has_value()) << what << " ended at z " << feetMm(p).z;
-            EXPECT_NEAR(feetMm(p).z, k_cellar_floor, 60.0) << what;
-            EXPECT_TRUE(p.live.body.grounded) << what;
+            for (suit::SuitType const suit : k_suits) {
+                PlayerState p = skier(suit, plan(deg, sg, 6.0, 9.0, k_outer_floor + 50.0), {});
+                if (!walk(&p, routeB(deg, sg), "route B " + houseName(deg, sg, suit))) continue;
+                EXPECT_GE(feetMm(p).z, k_outer_floor - 100.0)
+                    << "route B " << houseName(deg, sg, suit) << " still under the hall's floor";
+            }
         }
     }
 }
 
-TEST(UbdCaveWallsSim, AHeavySkisThroughEachPassageFromOneCellarToTheOther) {
+TEST(UbdCaveWallsSim, EverySuitWalksFromEachUpperFloorDownTheRampAndOutOfTheFront) {
     for (double const deg : k_wall_deg) {
-        PlayerState p = skier(suit::SuitType::k_heavy,
-                              wallPoint(deg, k_house_at, 6000.0, k_cellar_floor + 50.0),
-                              wallPoint(deg, 0.0, -5000.0, 0.0));
-        std::string const what = std::to_string(deg) + " deg";
-        bool const through = runUntil(
-            &p, skiAcross(deg, 1.0), 400,
-            [&](PlayerState const& q) { return acrossWall(deg, q) <= -6000.0; }, what);
-        EXPECT_TRUE(through) << what << " ended " << acrossWall(deg, p) << " mm across";
+        for (double const sg : k_sides) {
+            for (suit::SuitType const suit : k_suits) {
+                PlayerState p = skier(suit, plan(deg, sg, 6.0, 5.0, k_upper_floor + 50.0), {});
+                if (!walk(&p, routeC(deg, sg), "route C " + houseName(deg, sg, suit))) continue;
+                EXPECT_NEAR(feetMm(p).z, k_outer_floor, 100.0)
+                    << "route C " << houseName(deg, sg, suit) << " not on the outer floor";
+            }
+        }
+    }
+}
+
+TEST(UbdCaveWallsSim, AHeavyDroppedDownEachDownChannelLandsOnTheCellarFloor) {
+    GameMap const& map = caveMap();
+    for (double const deg : k_wall_deg) {
+        for (double const sg : k_sides) {
+            PlayerState p =
+                skier(suit::SuitType::k_heavy, plan(deg, sg, 6.0, 0.5, k_outer_floor + 500.0), {});
+            std::string const what = std::to_string(deg) + " deg side " + std::to_string(sg);
+            for (int tick = 1; tick <= 300; ++tick) {
+                TickPoint const now =
+                    tickFromNanos(static_cast<std::int64_t>(tick) * k_physics_tick_ns);
+                PlayerInputState in;
+                in.controls.tick = now;
+                p = step(p, in, now, map, freeHeading(), map.structures).state;
+                std::string const why = buried(p);
+                ASSERT_TRUE(why.empty()) << what << " tick " << tick << ": " << why;
+            }
+            EXPECT_NEAR(feetMm(p).z, k_cellar_floor, 60.0) << what;
+            EXPECT_TRUE(p.live.body.grounded) << what;
+        }
     }
 }
 
@@ -324,6 +385,13 @@ TEST(UbdCaveWallsSim, SmokeAHeavySkisThroughThePlusXWallsOuterTunnelThroughStepW
     Vec3<double> const end = feetMm(w.agents[0]);
     EXPECT_TRUE(through) << "ended " << acrossMm(run, w.agents[0]) << " mm across at " << end.x
                          << "," << end.y << "," << end.z;
+}
+
+TEST(UbdCaveWallsSim, SmokeAHeavyWalksThroughThePlusXWallsCellarHallwayThroughStepWorld) {
+    PlayerState p =
+        skier(suit::SuitType::k_heavy, plan(0.0, 1.0, 6.0, 9.0, k_outer_floor + 50.0), {});
+    ASSERT_TRUE(walk(&p, routeB(0.0, 1.0), "route B through stepWorld", true));
+    EXPECT_GE(feetMm(p).z, k_outer_floor - 100.0);
 }
 
 }  // namespace

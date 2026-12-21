@@ -89,18 +89,30 @@ Contract (what the map test may pin):
   The apex (the stand) stays at 29 m whatever the radius, and 5 m below the apex the orb reaches
   at least 4 m from the vertical axis in every horizontal direction.
   Its bottom (`orb_centre_m` - `orb_radius_m`) lies more than 15 m above the bowl floor at the origin.
-- Houses: on each side of each wall, centred `house_centre_m` out along it, a house standing on the
-  outer floor with its back on the wall's face, 2 `house_half_length_m` long and `house_depth_m`
-  deep from that face, two storeys of `storey_m` under a gable roof of `roof_pitch_deg`. Its front
-  and gable-end walls are `house_wall_m` thick (the front's inner face lies `house_depth_m` -
-  `house_wall_m` from the wall face); a door of 2 `door_half_width_m` by `door_height_m` from the
-  outer floor sits in the front's middle. The ground slab spans the outer floor down `slab_m`, the
-  upper slab `storey_m` higher, each over the interior; each has a 2 `hatch_half_m` square hatch
-  centred `hatch_axis_m` from the wall's axis, `hatch_offset_m` out from the house centre (ground)
-  or in toward the map centre (upper).
-- Cellars: under each house's interior the ground is open from `cellar_floor_m` up to the outer
-  floor, and the two cellars of a wall are joined by a passage 2 `passage_half_width_m` wide through
-  the wall's bottom over the same heights.
+- Houses: on each side of each wall, a two-storey house of `house_length_m` by `house_depth_m`
+  inside, standing on the outer floor with its back on the wall's face and its middle
+  `house_centre_m` out along it. The two houses of a wall are mirror images. Plan coordinate a
+  runs along the wall from the outer end, b out from the wall's face; the floor plan is `Layout`'s
+  house block. A wall tuple of `ground_walls` and `upper_walls` is (a0, b0, a1, b1, deep, doors):
+  a0 == a1 is a wall along b, a deep wall stands from the cellar floor, and each door is a (from,
+  to) span along the wall. An opening tuple of `front_ground` and `front_upper` is (from, to,
+  is_door) along a; `outer_end_windows` and `inner_end_windows` hold (ground spans, upper spans)
+  along b. Outer walls are `house_wall_m` thick, inner walls `house_inner_wall_m`. The storeys are
+  `storey_m` high and the slabs `slab_m` thick: the upper floor lies `storey_m` above the outer
+  floor, the eaves two storeys above it. Doors are `door_height_m` high; windows are
+  `window_height_m` high from `window_sill_m` over their storey's floor. A straight up ramp in
+  `up_channel_a` over `up_ramp_b` rises toward the wall from the outer floor to a platform at the
+  upper floor under the upper slab's ramp hole. A straight down ramp in `down_channel_a` over
+  `down_ramp_b` falls toward the wall to the cellar floor, its head on a landing block flush with
+  the outer floor from b `down_ramp_b[1]` to `down_ramp_b[1]` + `cellar_landing_m`. A balcony deck
+  at the upper floor, `balcony_depth_m` deep from the front wall's outer face over `balcony_a`,
+  rests on two capsule pillars at `pillar_a` and carries a parapet `parapet_height_m` above the
+  deck. A gable roof of `roof_pitch_deg` over the whole length spans the front wall's outer face
+  (`house_depth_m` + `house_wall_m`) from the eaves. Every door, ramp, platform and the balcony is
+  passable on foot by every suit.
+- Cellars: per wall the ground is open from `cellar_floor_m` up to the outer floor under both
+  houses' down channels and landings and through the wall's bottom between them: one straight
+  hallway from one down ramp to the other.
 - Houses: every record of a house carries its quadrant's hole colour as `outline_color`.
 - Highway: the bend is `obsidian_fill_color` with `highway_outline_color` (white).
 - Bowl: one terrain paint on layer 2, the circle of `crater_radius_m`, in the obsidian colours.
@@ -184,21 +196,38 @@ class Layout:
     orb_grid_color: tuple = (0.93, 0.93, 0.93, 1.0)
     orb_outline_color: tuple = (0.0, 0.0, 0.0, 1.0)
     house_centre_m: float = 124.0
-    house_half_length_m: float = 5.0
-    house_depth_m: float = 8.0
+    house_length_m: float = 14.0
+    house_depth_m: float = 10.0
     house_wall_m: float = 0.3
+    house_inner_wall_m: float = 0.2
     slab_m: float = 0.3
     storey_m: float = 3.0
     roof_pitch_deg: float = 40.0
-    door_half_width_m: float = 0.8
     door_height_m: float = 2.4
-    window_half_m: float = 0.6
-    window_sill_m: float = 4.0
-    hatch_half_m: float = 0.9
-    hatch_offset_m: float = 3.0
-    hatch_axis_m: float = 3.5
+    window_sill_m: float = 1.0
+    window_height_m: float = 1.2
     cellar_floor_m: float = 9.0
-    passage_half_width_m: float = 1.5
+    down_channel_a: tuple = (5.0, 7.0)
+    up_channel_a: tuple = (7.0, 9.0)
+    down_ramp_b: tuple = (1.0, 6.5)
+    up_ramp_b: tuple = (2.0, 8.0)
+    cellar_landing_m: float = 1.0
+    ground_walls: tuple = ((5.0, 0.0, 5.0, 6.5, True, ()), (7.0, 0.0, 7.0, 6.5, True, ()),
+                           (9.0, 0.0, 9.0, 6.5, False, ()), (5.0, 9.0, 5.0, 10.0, False, ()),
+                           (9.0, 9.0, 9.0, 10.0, False, ()), (9.1, 5.0, 14.0, 5.0, False, ((10.0, 12.0),)))
+    upper_walls: tuple = ((5.0, 0.0, 5.0, 8.6, False, ((1.0, 3.0), (5.5, 7.5))),
+                          (0.0, 4.0, 4.9, 4.0, False, ()), (0.0, 8.5, 4.9, 8.5, False, ()),
+                          (7.0, 2.0, 7.0, 8.2, False, ()), (9.0, 0.0, 9.0, 8.2, False, ()),
+                          (7.1, 8.1, 8.9, 8.1, False, ()))
+    front_ground: tuple = ((1.5, 3.5, False), (6.0, 8.0, True), (10.0, 12.5, False))
+    front_upper: tuple = ((2.5, 4.0, False), (5.0, 7.0, True), (10.0, 12.0, False))
+    outer_end_windows: tuple = (((1.0, 3.5), (6.0, 8.5)), ((1.0, 3.0),))
+    inner_end_windows: tuple = (((0.5, 3.5),), ((0.5, 3.5), (6.0, 9.0)))
+    balcony_a: tuple = (1.0, 13.0)
+    balcony_depth_m: float = 3.0
+    parapet_height_m: float = 1.0
+    pillar_a: tuple = (5.0, 9.0)
+    pillar_radius_m: float = 0.25
     hidden_overlap_m: float = 0.1
     arch_split_deg: tuple = (135.0, 140.0, 150.0, 165.0, 180.0)
     bounds_radius_m: float = 200.0
@@ -542,6 +571,8 @@ def walls_and_highway(lay):
     outer_floor = lay.plaza_m + lay.outer_rise_m
     outer_axis_z = outer_floor + lay.outer_tunnel_radius_m
     passage_bottom = lay.cellar_floor_m - lay.hidden_overlap_m
+    passage_u = lay.house_centre_m + 0.5 * lay.house_length_m - 0.5 * sum(lay.down_channel_a)
+    passage_half = 0.5 * (lay.down_channel_a[1] - lay.down_channel_a[0])
     r_hw = lay.highway_radius_m
     cut_half_y = lay.wall_half_thickness_m + 1.0
     out = []
@@ -559,9 +590,9 @@ def walls_and_highway(lay):
                      {"center_mm": [mm(lay.outer_tunnel_at_m - mid_m), 0.0, mm(outer_axis_z - mid_z)],
                       "half_mm": [mm(lay.outer_tunnel_radius_m), mm(cut_half_y),
                                   mm(lay.outer_tunnel_radius_m)]},
-                     {"center_mm": [mm(lay.house_centre_m - mid_m), 0.0,
+                     {"center_mm": [mm(passage_u - mid_m), 0.0,
                                     mm(0.5 * (passage_bottom + outer_floor) - mid_z)],
-                      "half_mm": [mm(lay.passage_half_width_m + lay.hidden_overlap_m), mm(cut_half_y),
+                      "half_mm": [mm(passage_half + lay.hidden_overlap_m), mm(cut_half_y),
                                   mm(0.5 * (outer_floor - passage_bottom))]},
                      {"center_mm": [mm(0.5 * (u_end - 1.0 + lay.wall_inner_m) - mid_m), 0.0,
                                     mm(0.5 * (lay.wall_bottom_m - 1.0 + z_s + rho) - mid_z)],
@@ -607,75 +638,128 @@ def mirrored_capsule(x, y, z, radius, half, tilt, toward, sx, sy):
 
 
 def houses(lay):
-    """Per wall k and side sg (+1, then -1), a two-storey house with its back on the wall's face: the
-    front wall with a door and two upper windows, the two gable-end walls, the ground and upper
-    slabs with a hatch each, and two solid roof wedges rising to the ridge over the house's middle."""
+    """Per wall k and side sg (+1, then -1), the house of the floor plan with its back on the wall's
+    face. Plan coordinates a (along the wall, 0 at the outer end) and b (out from the wall's face)
+    map to u = house_centre_m + house_length_m / 2 - a and v = sg (wall_half_thickness_m + b), so
+    the two houses of a wall are mirror images."""
     floor = lay.plaza_m + lay.outer_rise_m
     hw = lay.wall_half_thickness_m
-    u0 = lay.house_centre_m
-    hl = lay.house_half_length_m
-    t = lay.house_wall_m
-    front_v = hw + lay.house_depth_m - 0.5 * t
-    shell_top = floor + 2.0 * lay.storey_m
-    roof_half_z = 0.25 * lay.house_depth_m * math.tan(math.radians(lay.roof_pitch_deg))
-    zc = floor + lay.storey_m
-    window_z = floor + lay.window_sill_m + lay.window_half_m - zc
-    iu = hl - t
-    iv0, iv1 = hw, hw + lay.house_depth_m - t
-    ivc = 0.5 * (iv0 + iv1)
-    ivh = 0.5 * (iv1 - iv0)
+    length, depth = lay.house_length_m, lay.house_depth_m
+    u_a0 = lay.house_centre_m + 0.5 * length
+    t, ti = lay.house_wall_m, lay.house_inner_wall_m
+    up = floor + lay.storey_m
+    under = up - lay.slab_m
+    top = floor + 2.0 * lay.storey_m
+    front = depth + t
+    roof_half_z = 0.25 * front * math.tan(math.radians(lay.roof_pitch_deg))
     out = []
     for k in range(4):
-        a = 90.0 * k
+        a_yaw = 90.0 * k
         for sg in (1, -1):
             start = len(out)
             outline = quadrant_rgba(lay, round(((90.0 * k + 45.0 * sg) % 360.0 - 45.0) / 90.0))
 
-            def put(u, v, z):
-                x, y = local_xy(k, u, v)
+            def centre(a, b, z):
+                x, y = local_xy(k, u_a0 - a, sg * (hw + b))
                 return [mm(x), mm(y), mm(z)]
-            out.append({"kind": "box", "center_mm": put(u0, sg * front_v, zc),
-                        "half_mm": [mm(hl), mm(0.5 * t), mm(lay.storey_m)], "yaw_deg": a,
-                        "cuts": [{"center_mm": [0.0, 0.0, mm(floor + 0.5 * lay.door_height_m - zc)],
-                                  "half_mm": [mm(lay.door_half_width_m), mm(t), mm(0.5 * lay.door_height_m)]}] + [
-                            {"center_mm": [mm(du), 0.0, mm(window_z)],
-                             "half_mm": [mm(lay.window_half_m), mm(t), mm(lay.window_half_m)]}
-                            for du in (-0.5 * hl, 0.5 * hl)]})
-            for du in (-hl + 0.5 * t, hl - 0.5 * t):
-                out.append({"kind": "box", "center_mm": put(u0 + du, sg * (hw + 0.5 * lay.house_depth_m), zc),
-                            "half_mm": [mm(0.5 * t), mm(0.5 * lay.house_depth_m), mm(lay.storey_m)],
-                            "yaw_deg": a})
-            for zs, hatch_u in ((floor - 0.5 * lay.slab_m, lay.hatch_offset_m),
-                                (floor + lay.storey_m - 0.5 * lay.slab_m, -lay.hatch_offset_m)):
-                out.append({"kind": "box", "center_mm": put(u0, sg * ivc, zs),
-                            "half_mm": [mm(iu), mm(ivh), mm(0.5 * lay.slab_m)], "yaw_deg": a,
-                            "cuts": [{"center_mm": [mm(hatch_u), mm(sg * (lay.hatch_axis_m - ivc)), 0.0],
-                                      "half_mm": [mm(lay.hatch_half_m), mm(lay.hatch_half_m), mm(lay.slab_m)]}]})
-            for vc, face in ((hw + 0.25 * lay.house_depth_m, 1), (hw + 0.75 * lay.house_depth_m, -1)):
-                yaw = a + (90.0 if sg * face > 0 else -90.0)
-                out.append({"kind": "wedge", "center_mm": put(u0, sg * vc, shell_top + roof_half_z),
-                            "half_mm": [mm(0.25 * lay.house_depth_m), mm(hl), mm(roof_half_z)], "yaw_deg": yaw})
+
+            def box(a0, a1, b0, b1, z0, z1, cuts=()):
+                ac, bc, zc = 0.5 * (a0 + a1), 0.5 * (b0 + b1), 0.5 * (z0 + z1)
+                rec = {"kind": "box", "center_mm": centre(ac, bc, zc),
+                       "half_mm": [mm(0.5 * (a1 - a0)), mm(0.5 * (b1 - b0)), mm(0.5 * (z1 - z0))],
+                       "yaw_deg": a_yaw}
+                if cuts:
+                    rec["cuts"] = [{"center_mm": [mm(ac - 0.5 * (c[0] + c[1])),
+                                                  mm(sg * (0.5 * (c[2] + c[3]) - bc)),
+                                                  mm(0.5 * (c[4] + c[5]) - zc)],
+                                    "half_mm": [mm(0.5 * (c[1] - c[0])), mm(0.5 * (c[3] - c[2])),
+                                                mm(0.5 * (c[5] - c[4]))]} for c in cuts]
+                return rec
+
+            def ramp(a0, a1, b0, b1, z0, z1, toward_wall):
+                return {"kind": "wedge",
+                        "center_mm": centre(0.5 * (a0 + a1), 0.5 * (b0 + b1), 0.5 * (z0 + z1)),
+                        "half_mm": [mm(0.5 * (b1 - b0)), mm(0.5 * (a1 - a0)), mm(0.5 * (z1 - z0))],
+                        "yaw_deg": a_yaw - 90.0 * sg if toward_wall else a_yaw + 90.0 * sg}
+
+            def walls(plan, z0_deep, z0, z1):
+                for a0, b0, a1, b1, deep, doors in plan:
+                    zb = z0_deep if deep else z0
+                    if a0 == a1:
+                        out.append(box(a0 - 0.5 * ti, a0 + 0.5 * ti, b0, b1, zb, z1,
+                                       [(a0 - ti, a0 + ti, s0, s1, z0, z0 + lay.door_height_m)
+                                        for s0, s1 in doors]))
+                    else:
+                        out.append(box(a0, a1, b0 - 0.5 * ti, b0 + 0.5 * ti, zb, z1,
+                                       [(s0, s1, b0 - ti, b0 + ti, z0, z0 + lay.door_height_m)
+                                        for s0, s1 in doors]))
+
+            def opening(base, is_door):
+                z0 = base if is_door else base + lay.window_sill_m
+                return z0, z0 + (lay.door_height_m if is_door else lay.window_height_m)
+
+            front_cuts = []
+            for base, plan in ((floor, lay.front_ground), (up, lay.front_upper)):
+                for s0, s1, is_door in plan:
+                    z0, z1 = opening(base, is_door)
+                    front_cuts.append((s0, s1, depth - t, front + t, z0, z1))
+            out.append(box(-t, length + t, depth, front, floor, top, front_cuts))
+            for a0, a1, windows in ((-t, 0.0, lay.outer_end_windows),
+                                    (length, length + t, lay.inner_end_windows)):
+                cuts = []
+                for base, spans in zip((floor, up), windows):
+                    for s0, s1 in spans:
+                        z0, z1 = opening(base, False)
+                        cuts.append((a0 - t, a1 + t, s0, s1, z0, z1))
+                out.append(box(a0, a1, 0.0, depth, floor, top, cuts))
+            walls(lay.ground_walls, lay.cellar_floor_m, floor, under)
+            walls(lay.upper_walls, up, up, top)
+            ua0, ua1 = lay.up_channel_a
+            da0, da1 = lay.down_channel_a
+            ub0, ub1 = lay.up_ramp_b
+            out.append(box(0.0, length, 0.0, depth, under, up,
+                           [(ua0 + 0.5 * ti, ua1 - 0.5 * ti, ub0, ub1, under - lay.slab_m, up + lay.slab_m)]))
+            out.append(box(ua0 + 0.5 * ti, ua1 - 0.5 * ti, 0.0, ub0, floor, under))
+            out.append(ramp(ua0 + 0.5 * ti, ua1 - 0.5 * ti, ub0, ub1, floor, up, True))
+            out.append(ramp(da0 + 0.5 * ti, da1 - 0.5 * ti, lay.down_ramp_b[0], lay.down_ramp_b[1],
+                            lay.cellar_floor_m, floor, False))
+            out.append(box(da0 - 0.5 * ti, da1 + 0.5 * ti, lay.down_ramp_b[1],
+                           lay.down_ramp_b[1] + lay.cellar_landing_m + lay.hidden_overlap_m,
+                           lay.cellar_floor_m, floor))
+            ba0, ba1 = lay.balcony_a
+            bb1 = front + lay.balcony_depth_m
+            out.append(box(ba0, ba1, front, bb1, under, up))
+            rail = up + lay.parapet_height_m
+            out.append(box(ba0, ba1, bb1 - ti, bb1, up, rail))
+            out.append(box(ba0, ba0 + ti, front, bb1 - ti, up, rail))
+            out.append(box(ba1 - ti, ba1, front, bb1 - ti, up, rail))
+            for pa in lay.pillar_a:
+                out.append({"kind": "capsule",
+                            "center_mm": centre(pa, front + 0.5 * lay.balcony_depth_m, 0.5 * (floor + under)),
+                            "radius_mm": mm(lay.pillar_radius_m), "half_length_mm": mm(0.5 * (under - floor))})
+            for vc, face in ((0.25 * front, 1), (0.75 * front, -1)):
+                yaw = a_yaw + (90.0 if sg * face > 0 else -90.0)
+                out.append({"kind": "wedge", "center_mm": centre(0.5 * length, vc, top + roof_half_z),
+                            "half_mm": [mm(0.25 * front), mm(0.5 * length + t), mm(roof_half_z)],
+                            "yaw_deg": yaw})
             for rec in out[start:]:
                 rec["outline_color"] = outline
     return out
 
 
 def cellar_regions(lay):
-    """Per wall, one z_span void from `cellar_floor_m` to `hidden_overlap_m` above the outer floor: the
-    H of the two cellars under its houses' interiors joined by the passage under the wall. The top
-    lies above the outer floor so the renderer's span cut removes that floor over the cellars, and
-    each cellar's back edge lies `hidden_overlap_m` inside the wall so the region's wall faces there
-    are hidden behind the wall box's face."""
-    hw = lay.wall_half_thickness_m - lay.hidden_overlap_m
-    u0, iu = lay.house_centre_m, lay.house_half_length_m - lay.house_wall_m
-    iv1 = hw + lay.house_depth_m - lay.house_wall_m
-    p = lay.passage_half_width_m
+    """Per wall, one z_span void from `cellar_floor_m` to `hidden_overlap_m` above the outer floor,
+    under both houses' down channels, their landings and the wall between them: the straight cellar
+    hallway from one down ramp's head to the other's."""
+    hw = lay.wall_half_thickness_m
+    u_a0 = lay.house_centre_m + 0.5 * lay.house_length_m
+    c0, c1 = lay.down_channel_a
+    v = hw + lay.down_ramp_b[1] + lay.cellar_landing_m
     floor = lay.plaza_m + lay.outer_rise_m
     out = []
     for k in range(4):
-        uv = [(u0 - iu, hw), (u0 - iu, iv1), (u0 + iu, iv1), (u0 + iu, hw), (u0 + p, hw), (u0 + p, -hw),
-              (u0 + iu, -hw), (u0 + iu, -iv1), (u0 - iu, -iv1), (u0 - iu, -hw), (u0 - p, -hw), (u0 - p, hw)]
-        pts = [[mm(x), mm(y)] for x, y in (local_xy(k, u, v) for u, v in uv)]
+        uv = [(u_a0 - c1, -v), (u_a0 - c1, v), (u_a0 - c0, v), (u_a0 - c0, -v)]
+        pts = [[mm(x), mm(y)] for x, y in (local_xy(k, u, w) for u, w in uv)]
         out.append({"shape": "polygon", "sign": "void", "extent": "z_span", "base_layer": 0,
                     "z_min_mm": mm(lay.cellar_floor_m), "z_max_mm": mm(floor + lay.hidden_overlap_m),
                     "points_mm": pts})

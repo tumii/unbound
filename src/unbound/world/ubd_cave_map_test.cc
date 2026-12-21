@@ -18,6 +18,7 @@
 #include <initializer_list>
 #include <numbers>
 #include <optional>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -818,89 +819,175 @@ TEST(UbdCaveMap, NoWallStructurePokesThroughTheTop) {
 
 // --- houses and cellars ---
 
-// gen_cave.py's Contract (mm): each house centred 124 m out along its wall, its front 10 m from the
-// axis; the cellar floor; the ground slab's and the upper slab's tops; the shell top.
+// gen_cave.py's Contract (mm): each house's middle 124 m out along its wall, `house_length_m` by
+// `house_depth_m` inside; the cellar floor, the outer floor, `storey_m`, `door_height_m`,
+// `parapet_height_m`, `roof_pitch_deg`, `house_wall_m`. The upper floor (ramp platform and balcony
+// deck) lies `storey_m` over the outer floor, the eaves two storeys; the gable spans
+// `house_depth_m` + `house_wall_m`.
 constexpr double k_house_at = 124000.0;
+constexpr double k_house_length = 14000.0;
+constexpr double k_house_depth_in = 10000.0;
 constexpr double k_cellar_floor = 9000.0;
-constexpr double k_upper_floor = 14500.0;
-constexpr double k_shell_top = 17500.0;
+constexpr double k_storey = 3000.0;
+constexpr double k_upper_floor = k_outer + k_storey;
+constexpr double k_door_height = 2400.0;
+constexpr double k_parapet = 1000.0;
+constexpr double k_house_wall = 300.0;
 constexpr double k_sides[] = {1.0, -1.0};
 
-// The highest occupied sample of the structure column at `p` between z0 and z1; nullopt if none.
-std::optional<double> highestStructure(Xy p, double z0, double z1) {
+// World (x, y) of plan point (a, b) in metres of the house on side `sg` of wall `deg`:
+// u = house_centre_m + house_length_m / 2 - a, v = sg (wall_half_thickness_m + b).
+Xy plan(double deg, double sg, double a_m, double b_m) {
+    return wallPoint(deg, k_house_at + 0.5 * k_house_length - a_m * 1000.0,
+                     sg * (2000.0 + b_m * 1000.0));
+}
+
+// The top (to 0.1 mm) of the highest structure at `p` below z1; nullopt if none above z0.
+std::optional<double> structureTopBelow(Xy p, double z0, double z1) {
     for (double z = z1; z >= z0; z -= k_column_step) {
-        if (structureAt(p.x, p.y, z)) return z;
+        if (!structureAt(p.x, p.y, z)) continue;
+        double in = z;
+        double out = z + k_column_step;
+        while (out - in > 0.1) {
+            double const mid = 0.5 * (in + out);
+            (structureAt(p.x, p.y, mid) ? in : out) = mid;
+        }
+        return in;
     }
     return std::nullopt;
 }
 
-TEST(UbdCaveMap, UnderEachHouseTheCellarIsOpenFromItsFloorUpToTheGroundSlab) {
+// Neither a structure nor the terrain fills any 10 mm sample of [z0, z1] at `p`.
+void expectOpen(Xy p, double z0, double z1, std::string const& what) {
+    EXPECT_FALSE(solidBetween(p.x, p.y, z0, z1)) << what << ": terrain in " << z0 << "-" << z1;
+    expectSpan(p, z0, z1, false, what.c_str());
+}
+
+std::string house(double deg, double sg) {
+    return std::to_string(deg) + " deg side " + std::to_string(sg);
+}
+
+TEST(UbdCaveMap, TheTwoHousesOfEachWallAreMirrorImages) {
+    constexpr double k_points[][2] = {{7.0, 10.15}, {8.0, 1.5},  {6.0, 7.0}, {6.0, 12.0},
+                                      {6.0, 0.5},   {7.0, 5.15}, {2.5, 5.0}, {12.0, 3.0}};
+    for (double const a : k_wall_deg) {
+        for (auto const& ab : k_points) {
+            Xy const p = plan(a, 1.0, ab[0], ab[1]);
+            Xy const q = plan(a, -1.0, ab[0], ab[1]);
+            EXPECT_EQ(structureColumn(p.x, p.y), structureColumn(q.x, q.y))
+                << a << " deg plan " << ab[0] << "," << ab[1];
+            EXPECT_EQ(column(p.x, p.y).size(), column(q.x, q.y).size())
+                << a << " deg plan " << ab[0] << "," << ab[1] << " terrain";
+        }
+    }
+}
+
+TEST(UbdCaveMap, EachHousesFrontDoorLetsAHeavyWalkInBetweenSolidJambs) {
+    constexpr double k_heavy_height = 2200.0;
     for (double const a : k_wall_deg) {
         for (double const sg : k_sides) {
-            Xy const p = wallPoint(a, k_house_at, sg * 6000.0);
-            bool floor_at_cellar = false;
-            for (SolidInterval const& iv : column(p.x, p.y)) {
-                if (iv.upper && std::abs(hi(iv) - k_cellar_floor) <= 1.0) floor_at_cellar = true;
+            std::string const what = house(a, sg) + " front door";
+            expectOpen(plan(a, sg, 7.0, 10.15), k_outer + 1.0, k_outer + k_heavy_height + 100.0,
+                       what);
+            for (double const jamb : {5.8, 8.2}) {
+                Xy const j = plan(a, sg, jamb, 10.15);
+                EXPECT_TRUE(structureAt(j.x, j.y, k_outer + 0.5 * k_door_height))
+                    << what << " jamb at a " << jamb;
             }
-            EXPECT_TRUE(floor_at_cellar) << a << " deg side " << sg;
-            EXPECT_FALSE(
-                solidBetween(p.x, p.y, k_cellar_floor + 1.0, layerAt(k_ceiling, p.x, p.y) - 1.0))
-                << a << " deg side " << sg;
-            expectSpan(p, 9020.0, 11180.0, false, "cellar");
-            expectSpan(p, 11220.0, 11480.0, true, "ground slab");
         }
     }
 }
 
-TEST(UbdCaveMap, APassageUnderEachWallJoinsItsTwoCellars) {
-    for (double const a : k_wall_deg) {
-        Xy const p = wallPoint(a, k_house_at, 0.0);
-        std::optional<double> const top = highestTopUnderCeiling(p.x, p.y);
-        ASSERT_TRUE(top.has_value()) << a << " deg";
-        EXPECT_NEAR(*top, k_cellar_floor, 1.0) << a << " deg";
-        expectSpan(p, 9020.0, 11480.0, false, "passage");
-        expectSpan(p, 11520.0, 44900.0, true, "wall over the passage");
-    }
-}
-
-TEST(UbdCaveMap, EachHouseHasADoorInItsFrontAWalkerFitsThrough) {
+TEST(UbdCaveMap, UnderEachDownChannelAndUnderTheWallTheCellarIsOpenFromItsFloorToTheOuterFloor) {
     for (double const a : k_wall_deg) {
         for (double const sg : k_sides) {
-            Xy const p = wallPoint(a, k_house_at, sg * 9850.0);
-            expectSpan(p, 11520.0, 13880.0, false, "door");
-            EXPECT_TRUE(structureAt(p.x, p.y, 14000.0)) << a << " deg side " << sg << " lintel";
-        }
-    }
-}
-
-TEST(UbdCaveMap, EachSlabHasAHatchTheGroundOnesOverTheCellar) {
-    for (double const a : k_wall_deg) {
-        for (double const sg : k_sides) {
-            Xy const ground = wallPoint(a, k_house_at + 3000.0, sg * 3500.0);
-            expectSpan(ground, 11000.0, 14000.0, false, "ground hatch");
-            Xy const upper = wallPoint(a, k_house_at - 3000.0, sg * 3500.0);
-            EXPECT_TRUE(structureAt(upper.x, upper.y, 11350.0))
-                << a << " deg side " << sg << " ground slab under the upper hatch";
-            expectSpan(upper, k_upper_floor - 500.0, k_shell_top - 100.0, false, "upper hatch");
-        }
-    }
-}
-
-TEST(UbdCaveMap, EachHouseHasAGableRoofOfFortyDegreesWithTheCaveWellClearOfTheRidge) {
-    double const ridge = k_shell_top + 4000.0 * std::tan(rad(40.0));
-    for (double const a : k_wall_deg) {
-        for (double const sg : k_sides) {
-            Xy const mid = wallPoint(a, k_house_at, sg * 6000.0);
-            std::optional<double> const top = highestStructure(mid, 12000.0, 30000.0);
-            ASSERT_TRUE(top.has_value()) << a << " deg side " << sg;
-            EXPECT_NEAR(*top, ridge, 60.0) << a << " deg side " << sg;
-            EXPECT_GE(layerAt(k_ceiling, mid.x, mid.y), ridge + 5000.0) << a << " deg side " << sg;
-            for (double const v : {2200.0, 9800.0}) {
-                Xy const eave = wallPoint(a, k_house_at, sg * v);
-                std::optional<double> const t = highestStructure(eave, 12000.0, 30000.0);
-                ASSERT_TRUE(t.has_value()) << a << " deg side " << sg << " v " << v;
-                EXPECT_LT(*t, 18000.0) << a << " deg side " << sg << " v " << v;
+            for (double const b : {0.5, -1.0}) {
+                std::string const what = house(a, sg) + " cellar at b " + std::to_string(b);
+                Xy const p = plan(a, sg, 6.0, b);
+                std::optional<double> const top = highestTopUnderCeiling(p.x, p.y);
+                ASSERT_TRUE(top.has_value()) << what;
+                EXPECT_NEAR(*top, k_cellar_floor, 1.0) << what;
+                expectOpen(p, k_cellar_floor + 1.0, k_outer - 1.0, what);
             }
+        }
+    }
+}
+
+TEST(UbdCaveMap, EachUpRampEndsAtTheUpperFloorAndEachDownRampsLandingAtTheFloor) {
+    for (double const a : k_wall_deg) {
+        for (double const sg : k_sides) {
+            std::optional<double> const head =
+                structureTopBelow(plan(a, sg, 8.0, 1.5), k_outer, k_upper_floor + 2000.0);
+            ASSERT_TRUE(head.has_value()) << house(a, sg);
+            EXPECT_NEAR(*head, k_upper_floor, 1.0) << house(a, sg) << " up-ramp head";
+            std::optional<double> const landing =
+                structureTopBelow(plan(a, sg, 6.0, 7.0), k_cellar_floor, k_upper_floor - 1000.0);
+            ASSERT_TRUE(landing.has_value()) << house(a, sg);
+            EXPECT_NEAR(*landing, k_outer, 1.0) << house(a, sg) << " landing";
+        }
+    }
+}
+
+TEST(UbdCaveMap, EachBalconyStandsAtTheUpperFloorWithAOneMetreParapet) {
+    for (double const a : k_wall_deg) {
+        for (double const sg : k_sides) {
+            std::optional<double> const deck =
+                structureTopBelow(plan(a, sg, 6.0, 12.0), k_outer, k_upper_floor + 2000.0);
+            ASSERT_TRUE(deck.has_value()) << house(a, sg);
+            EXPECT_NEAR(*deck, k_upper_floor, 1.0) << house(a, sg) << " balcony";
+            std::optional<double> const rail =
+                structureTopBelow(plan(a, sg, 6.0, 13.2), k_outer, k_upper_floor + 3000.0);
+            ASSERT_TRUE(rail.has_value()) << house(a, sg);
+            EXPECT_NEAR(*rail, *deck + k_parapet, 1.0) << house(a, sg) << " parapet";
+        }
+    }
+}
+
+// `front_ground`'s first window spans a 1.5-3.5; `window_sill_m` 1 m, `window_height_m` 1.2 m.
+TEST(UbdCaveMap, EachHousesFrontWindowIsOpenFromItsSillForItsHeightWithWallAboveAndBelow) {
+    constexpr double k_sill = 1000.0;
+    constexpr double k_window = 1200.0;
+    for (double const a : k_wall_deg) {
+        for (double const sg : k_sides) {
+            std::string const what = house(a, sg) + " front window";
+            Xy const p = plan(a, sg, 2.5, 10.15);
+            expectOpen(p, k_outer + k_sill + 10.0, k_outer + k_sill + k_window - 10.0, what);
+            expectSpan(p, k_outer + 10.0, k_outer + k_sill - 10.0, true, what.c_str());
+            expectSpan(p, k_outer + k_sill + k_window + 10.0, k_upper_floor - 400.0, true,
+                       what.c_str());
+        }
+    }
+}
+
+// `pillar_a` (5, 9), halfway across the `balcony_depth_m` 3 m deck from the front's outer face.
+TEST(UbdCaveMap, TwoPillarsCarryEachBalconyFromTheOuterFloorToTheDeck) {
+    double const b = (k_house_depth_in + k_house_wall + 1500.0) / 1000.0;
+    for (double const a : k_wall_deg) {
+        for (double const sg : k_sides) {
+            for (double const pa : {5.0, 9.0}) {
+                std::string const what = house(a, sg) + " pillar at a " + std::to_string(pa);
+                expectSpan(plan(a, sg, pa, b), k_outer + 300.0, k_upper_floor - 400.0, true,
+                           what.c_str());
+            }
+            expectOpen(plan(a, sg, 7.0, b), k_outer + 10.0, k_upper_floor - 400.0,
+                       house(a, sg) + " between the pillars");
+        }
+    }
+}
+
+TEST(UbdCaveMap, EachHousesRidgeStandsAtTheFortyDegreeGablesTopWellUnderTheCeiling) {
+    // The gable spans the front's outer face: half its depth times tan(roof_pitch_deg) over the
+    // eaves at two storeys.
+    double const front = k_house_depth_in + k_house_wall;
+    double const ridge = k_outer + 2.0 * k_storey + 0.5 * front * std::tan(rad(40.0));
+    for (double const a : k_wall_deg) {
+        for (double const sg : k_sides) {
+            Xy const p = plan(a, sg, 7.0, 0.5 * front / 1000.0);
+            double const ceiling = layerAt(k_ceiling, p.x, p.y);
+            std::optional<double> const top = structureTopBelow(p, k_outer, ceiling - 1.0);
+            ASSERT_TRUE(top.has_value()) << house(a, sg);
+            EXPECT_NEAR(*top, ridge, 10.0) << house(a, sg) << " ridge";
+            EXPECT_GE(ceiling, *top + 2000.0) << house(a, sg) << " ceiling over the ridge";
         }
     }
 }
@@ -1020,8 +1107,10 @@ TEST(UbdCaveMap, TheOrbIsWiderThanAHeavyStandingOnItsApex) {
 // and depth.
 constexpr double k_crater = 48000.0;
 constexpr double k_wall_half = 2000.0;
-constexpr double k_house_half_length = 5000.0;
-constexpr double k_house_depth = 8000.0;
+// A house's reach from its middle along the wall (half its length plus the end walls) and out from
+// the wall's face (its depth, the front wall and the balcony).
+constexpr double k_house_half_length = 7300.0;
+constexpr double k_house_depth = 13300.0;
 
 // Quadrant index of (x, y): 0 NE, 1 NW, 2 SW, 3 SE.
 int quadrant(double x, double y) { return y > 0.0 ? (x > 0.0 ? 0 : 1) : (x < 0.0 ? 2 : 3); }
@@ -1065,7 +1154,7 @@ bool inHouseBox(StructurePrimitive const& s, double deg) {
     double const u = s.center_x_mm * c + s.center_y_mm * sn;
     double const v = -s.center_x_mm * sn + s.center_y_mm * c;
     return std::abs(u - k_house_at) <= k_house_half_length + 500.0 && std::abs(v) >= k_wall_half &&
-           std::abs(v) <= k_wall_half + k_house_depth + 500.0 && s.center_z_mm >= k_outer - 1000.0;
+           std::abs(v) <= k_wall_half + k_house_depth + 500.0 && s.center_z_mm >= k_cellar_floor;
 }
 
 TEST(UbdCaveMap, EachHouseIsOutlinedInItsQuadrantsColour) {
