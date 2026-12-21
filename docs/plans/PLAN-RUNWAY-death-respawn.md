@@ -99,7 +99,8 @@ Code facts the plans rest on (read at `50a713fc4`):
 | DR-4b | `PLAN-death-cam-descent-orientation.md`: the descent's look at the held body's view target | normal (tie-breaker used) | DR-4 | merged |
 | DR-4c | `PLAN-death-cam-rise-framing.md`: the rise looks at the death site for its first second (ISSUE 26-12-20-12) | normal | DR-5 | merged |
 | DR-6 | `PLAN-slice-wars-round-end-bodies.md`: every human duelist gets a held body at a slice-wars round end | normal | DR-3 | merged |
-| DR-5 | `PLAN-death-respawn-cleanup.md` | low | DR-6 | merged. Probes 5-2 and 5-3 (2026-12-20): the bounded search with a precomputed max terrain returns identical results and is faster on every map (the `ubd_rabbit_hole` slowdown was the per-call `maxTerrainHeightMm`). The worst default map is `ubd_skatepark` at 5.4 ms, so ISSUE 26-12-20-10 is narrowed. |
+| DR-7 | `PLAN-death-respawn-cleanup.md` (branch-end cleanup; the name is free again since DR-5's plan was deleted) | low | all others | ready (2026-12-21): the spawn retry's first wait includes the host's interval, two doc fixes, one shell nit, three tightened tests; every other leftover was checked as already fixed, dropped, or kept as an issue file (listed in the plan) |
+| DR-5 | `PLAN-death-respawn-cleanup.md` (the earlier plan of that name) | low | DR-6 | merged. Probes 5-2 and 5-3 (2026-12-20): the bounded search with a precomputed max terrain returns identical results and is faster on every map (the `ubd_rabbit_hole` slowdown was the per-call `maxTerrainHeightMm`). The worst default map is `ubd_skatepark` at 5.4 ms, so ISSUE 26-12-20-10 is narrowed. |
 
 DR-1 and DR-2 touch disjoint files but DR-2 reads DR-1's GameHost API: run them in order. DR-3 and DR-4 both change `shell/death.*`: in order.
 Between DR-1 and DR-3 the branch is in a mixed state on purpose (the old shell still publishes a re-spawn on a bodiless death edge, which the host answers as a re-placement of the held body); nothing ships from the branch before DR-4.
@@ -171,3 +172,7 @@ None. Decided:
   - Buildings are passable; only terrain ("floors") blocks. The developer: "go through buildings, but not through floors => that way bases do not pose camera path issues". So an indoor death backs out through the walls, and the structure part of the cleared start goes.
   - Terrain in the way: the path from 1 s arcs up over it; if the arc is blocked too (a cave ceiling), the camera cuts past the blockage as today.
   - Out of scope: flying out through a base's hallways and door ("would be cool … not in scope now").
+- Branch end (developer, 2026-12-21): the branch merges into `main` after the cleanup plan (DR-7).
+  - The 7.4 ms rise-path hitch on `ubd_skatepark` is accepted for the merge; ISSUE 26-12-20-10 stays open.
+  - The grey in-wall frame of an indoor back-off ships; ISSUE 26-12-21-10 stays open.
+  - The client's spawn retry respects the host's spawn-request interval (in DR-7).
