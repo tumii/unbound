@@ -68,7 +68,7 @@ From code read on `main` at 2382ae665, 2026-12-21. The branch forked at 7027550d
 
 ## Branch state (orchestrator)
 
-- Forked from `main` at 7027550df; `main` last merged in: never.
+- Forked from `main` at 7027550df; `main` last merged in: 3b3470154.
 - Branch head after the last merge: 38bcb69cc; unit gate green there: (not yet run).
 - Open issue files the branch filed: none.
 
