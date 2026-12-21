@@ -68,7 +68,7 @@ Three tracks that do not depend on each other (knowledge, delay, HUD). Inside a 
 
 | # | Plan | Pair (recommended) | Depends on | State |
 |---|---|---|---|---|
-| K1 | `PLAN-spectating-round-knowledge.md`: the pure known-round, known-deployable and known-explosion rule (D5, D12) and its update in `visibility` | normal | none | ready |
+| K1 | `PLAN-spectating-round-knowledge.md`: the pure known-round, known-deployable and known-explosion rule (D5, D12) and its update in `visibility` | normal | none | merged |
 | K2 | `PLAN-spectating-team-watcher.md`: team-watcher side during live watching; scene filter of bodies, rounds, explosions, beams and minimap; enemy list hidden; follow only the own team (D4, D6 picture) | normal | K1 | planned |
 | K3 | `PLAN-spectating-watcher-audio.md`: the sound filter for team watchers (D6 audio) | normal | K2 | planned |
 | L1 | `PLAN-spectating-delay-role.md`: the server predicate "delayed" (D3, `GameHost::setSpectatorDelay`, `spectatorDelayed`, `GameServer::isQueueEntrant`); delayed spectators' commands, votes and poll actions refused except `/admin` (D2). `server` only | low | none | planned |
