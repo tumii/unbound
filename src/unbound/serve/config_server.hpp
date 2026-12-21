@@ -226,7 +226,16 @@ struct ModelRenderResult {
 //                                 default, so a file holding only
 //                                 fov_min_deg = 100 warns with (100, 90, 110); a hud
 //                                 save also lists both layouts' grammar errors;
-//                                 the file is saved regardless)
+//                                 the file is saved regardless). The body is
+//                                 written as sent, with one exception: a player
+//                                 body whose `player_uid` is missing or empty
+//                                 does not blank one the file already stores.
+//                                 Its `player_uid` lines are dropped and the
+//                                 stored one is written as the last line. No
+//                                 other endpoint blanks a stored uid: /setup/finish
+//                                 rewrites the player file from its own values,
+//                                 /setup/player and /players/select write
+//                                 player files only where there was none
 //   POST /configs/active          body is active.cfg text (domain = name per
 //                                 line); writes the active-selection file
 //   GET  /maps                   JSON {"maps":[stem...]}: mapListJson of

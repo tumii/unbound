@@ -1181,6 +1181,29 @@ std::optional<std::string> activePlayerSet(std::string const& config_dir) {
     return name;
 }
 
+/// \brief The text a save of `posted` writes to the player file `config_dir`/<name>.player.cfg: a
+///   uid the file already stores is not lost to a text without one.
+/// \detail When `posted` parses to an empty `player_uid` (no such line, or an empty value) and the
+///   file stores one, the result is `posted` without its `player_uid` lines, ending in
+///   "player_uid = <the stored one>\n". In every other case it is `posted`, byte for byte. Reads
+///   the file, writes nothing.
+std::string playerTextKeepingUid(std::string const& config_dir, std::string const& name,
+                                 std::string const& posted) {
+    auto const uid_in = [](std::string const& text) {
+        return parseGameConfigDomain(ConfigSection::k_player, text).config.player_uid;
+    };
+    if (!uid_in(posted).empty()) return posted;
+    std::string const stored_uid = uid_in(
+        readConfigDomainFile(config_dir, name, ConfigSection::k_player).value_or(std::string()));
+    if (stored_uid.empty()) return posted;
+    std::string kept;
+    std::istringstream lines(posted);
+    for (std::string line; std::getline(lines, line);) {
+        if (trimmed(line.substr(0, line.find('='))) != "player_uid") kept += line + "\n";
+    }
+    return kept + "player_uid = " + stored_uid + "\n";
+}
+
 /// \brief Writes `domains` of `config` to `config_dir`/<name>.<domain>.cfg; false on the first
 ///   file that cannot be opened (files written before it stay); false, writing nothing, when any
 ///   of the files is read-only (isReadOnlyConfigFile).
@@ -1556,12 +1579,16 @@ void ConfigServer::servePanel(std::string const& config_dir,
                     std::filesystem::create_directories(config_dir, ec);
                     std::string const path =
                         config_dir + "/" + domainFileName(config_name, *domain);
+                    std::string const text =
+                        *domain == ConfigSection::k_player
+                            ? playerTextKeepingUid(config_dir, config_name, request.body)
+                            : request.body;
                     std::ofstream file(path, std::ios::trunc);
                     if (!file) {
                         respond(fd, "500 Internal Server Error", "text/plain",
                                 "could not write " + path);
                     } else {
-                        file << request.body;
+                        file << text;
                         std::string report = "saved " + path + "\n";
                         for (std::string const& warning : result.warnings) report += warning + "\n";
                         if (*domain == ConfigSection::k_game) {
