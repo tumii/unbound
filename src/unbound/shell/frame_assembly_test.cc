@@ -2292,6 +2292,18 @@ TEST_F(MinimapLevelTest, TheMinimapShowsTheFollowedAgentsLevelGrid) {
     EXPECT_EQ(assemble().hud.overview_terrain, &m_overview_levels.at(1));
 }
 
+TEST_F(MinimapLevelTest, TheMinimapShowsTheFollowedAgentsLevelStructures) {
+    m_structures = buildOverviewStructureLevels(m_map, m_overview_levels.layers);
+    ASSERT_EQ(m_structures.levels.size(), 2u);
+    agentsAt(0, 0);
+    follow(k_a);
+    begin();
+    EXPECT_EQ(assemble().hud.overview_structures, &m_structures.at(0));
+    agentsAt(60'000, 0);
+    begin();
+    EXPECT_EQ(assemble().hud.overview_structures, &m_structures.at(1));
+}
+
 TEST_F(MinimapLevelTest, WithoutAViewerTheMinimapShowsTheDefaultLevelGrid) {
     GameMap map = m_map;
     map.spawn_layer = 2u;  // default level 1, so it differs from the floor level
