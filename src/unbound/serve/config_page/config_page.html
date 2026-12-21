@@ -30,6 +30,7 @@ h1 { font-size:1.3em; color:#8fd6a0; }
 #page-gist li { margin:0.5em 0; line-height:1.4; }
 #page-gist li b { color:#8fd6a0; font-weight:normal; }
 #page-info { padding:0; }
+#page-editor { padding:0; width:100vw; margin-left:calc(50% - 50vw); }
 #home-mark { width:min(92%, 820px); margin:2em auto 0 auto; cursor:pointer; }
 #home-mark svg { display:block; width:100%; height:auto; }
 .row { display:flex; align-items:center; margin:0.3em 0; }
@@ -107,6 +108,7 @@ button.action:disabled { background:#333; color:#778; cursor:not-allowed; }
 <button id="nav-settings" data-section="settings" title="settings" aria-label="settings"><!--__ICON_SETTINGS_SVG__--></button>
 <button id="nav-loadouts" data-section="loadouts" title="loadouts" aria-label="loadouts"><!--__ICON_LOADOUTS_SVG__--></button>
 <button id="nav-info" data-section="info" title="about unbound" aria-label="about unbound"><!--__ICON_INFO_SVG__--></button>
+<button id="nav-editor" data-section="editor" title="map editor" aria-label="map editor"><!--__ICON_MAP_SVG__--></button>
 </nav>
 <div id="player-plate" onclick="togglePlayerMenu()">no player</div>
 <button id="panel-quit" class="panel-quit" title="quit panel" aria-label="quit panel" onclick="quitPanel()"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 5L19 19M19 5L5 19" stroke="#ff4d4d" stroke-width="3" stroke-linecap="round" fill="none"/></svg></button>
@@ -493,6 +495,7 @@ with the map and rules above. Stop it with Ctrl-C in its terminal.</p>
 </div>
 </div>
 <div class="page" id="page-info"><iframe id="info-frame" title="about unbound" style="width:100%;border:0;display:block"></iframe></div>
+<div class="page" id="page-editor"><iframe id="editor-frame" title="map editor" style="width:100%;border:0;display:block"></iframe></div>
 
 <div id="actions">
 <button class="action" id="setup-resume" onclick="showSetupStep('setup-step-tutorial')">Finish setup</button>
@@ -3191,15 +3194,17 @@ async function quitPanel() {
 // Pages per top-bar section; the first one opens when the section has no remembered page.
 const sectionPages = { play: ['connect', 'tutorial', 'gist', 'host'], record: ['replays', 'recording', 'routes'],
                        settings: ['game', 'graphics', 'sound', 'hud', 'input'],
-                       loadouts: ['loadouts', 'model'], info: ['info'], home: ['home'] };
+                       loadouts: ['loadouts', 'model'], info: ['info'], editor: ['editor'],
+                       home: ['home'] };
 const lastPage = {};
 let currentSection = 'play';
-// Sizes the info frame to the window height left by the top bar and the status line, so the info
-// page scrolls inside it and the panel itself never scrolls.
-function sizeInfoFrame() {
+// Sizes the info and map editor frames to the window height left by the top bar and the status
+// line, so their content scrolls inside them and the panel itself never scrolls.
+function sizeFrames() {
   const used = document.getElementById('topbar').offsetHeight +
                document.getElementById('status').offsetHeight;
-  document.getElementById('info-frame').style.height = Math.max(0, window.innerHeight - used) + 'px';
+  const height = Math.max(0, window.innerHeight - used) + 'px';
+  for (const id of ['info-frame', 'editor-frame']) document.getElementById(id).style.height = height;
 }
 // The home page's animated logo (an inline SVG animated with SMIL), or null without one.
 function homeLogo() {
@@ -3230,8 +3235,9 @@ function pauseHomeLogo() {
   svg.pauseAnimations();
 }
 // Shows one page of one section: the section's symbol and sub-tab marked, the sub-tab row and
-// the actions row hidden on home and info, the page's loader run, the home logo played from its
-// start on home and paused elsewhere.
+// the actions row hidden on home, info and editor, the page's loader run, the home logo played from
+// its start on home and paused elsewhere. The map editor is loaded once, so its unsaved edits, undo
+// and view survive a switch to another section, and it has the keyboard whenever it is shown.
 function showPage(section, page) {
   currentSection = section;
   lastPage[section] = page;
@@ -3244,7 +3250,7 @@ function showPage(section, page) {
     group.classList.toggle('active', own);
     for (const b of group.querySelectorAll('button')) b.classList.toggle('active', own && b.dataset.page === page);
   }
-  const bare = section === 'home' || section === 'info';
+  const bare = section === 'home' || section === 'info' || section === 'editor';
   document.getElementById('subnav').style.display = bare ? 'none' : '';
   document.getElementById('actions').style.display = bare ? 'none' : '';
   if (page === 'replays') loadReplays();
@@ -3253,7 +3259,13 @@ function showPage(section, page) {
   if (page === 'info') {
     const frame = document.getElementById('info-frame');
     if (!frame.getAttribute('src')) frame.src = '/info?embedded#blog';
-    sizeInfoFrame();
+    sizeFrames();
+  }
+  if (page === 'editor') {
+    const frame = document.getElementById('editor-frame');
+    if (!frame.getAttribute('src')) frame.src = '/editor/';
+    sizeFrames();
+    frame.focus();
   }
   if (page === 'home') playHomeLogo(); else pauseHomeLogo();
 }
@@ -3271,7 +3283,7 @@ document.getElementById('nav-home').onclick = (event) => {
   event.preventDefault();
   showPage('home', 'home');
 };
-window.addEventListener('resize', sizeInfoFrame);
+window.addEventListener('resize', sizeFrames);
 const modelPresets = {
   front: [[0, 3500, 1600], [0, 0, 1500]],
   back: [[0, -3500, 1600], [0, 0, 1500]],
@@ -3664,7 +3676,7 @@ async function initSetup() {
   const setup = await (await fetch('/setup')).json();
   if (setup.needed) showSetupStep('setup-step-player');
 }
-showPage('play', 'connect');
+if (location.hash === '#editor') showPage('editor', 'editor'); else showPage('play', 'connect');
 load();
 initSetup();
 </script>
