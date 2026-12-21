@@ -389,6 +389,11 @@ bool GameServer::isDuelist(std::uint64_t agent_id) const {
                      agent_id) != m_match.queue.begin() + static_cast<std::ptrdiff_t>(slots);
 }
 
+bool GameServer::isQueueEntrant(std::uint64_t agent_id) const {
+    return ladderRounds(m_match) &&
+           std::find(m_match.queue.begin(), m_match.queue.end(), agent_id) != m_match.queue.end();
+}
+
 std::uint8_t GameServer::teamOf(std::uint64_t agent_id) const {
     return unbound::teamOf(m_match, agent_id);
 }
