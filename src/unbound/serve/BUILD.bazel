@@ -441,6 +441,7 @@ cc_test(
     deps = [
         ":first_start",
         ":http_test_client",
+        ":map_editor_api",
         ":model_shot_spec",
         ":route_view",
         ":serve",

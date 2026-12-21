@@ -23,6 +23,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -43,6 +44,7 @@
 #include "src/unbound/route/route_file.hpp"
 #include "src/unbound/serve/first_start.hpp"
 #include "src/unbound/serve/http_test_client.hpp"
+#include "src/unbound/serve/map_editor_api.hpp"
 #include "src/unbound/serve/model_shot_spec.hpp"
 #include "src/unbound/serve/route_view.hpp"
 #include "src/unbound/sync/serialization.hpp"
@@ -4439,6 +4441,240 @@ TEST(ConfigServerForeignRequestTest, AGetWithoutAnOriginIsAnswered) {
         EXPECT_EQ(statusOf(page), 200);
         EXPECT_EQ(page.value_or("").find("Access-Control-"), std::string::npos);
     });
+}
+
+// -- What a GET and a player save do to the player's uid -----------------------------------------
+
+std::string const k_stored_uid = "0123456789abcdef";
+std::string const k_default_uid = "deadbeefcafef00d";
+
+std::string playerPath(std::string const& config_dir, std::string const& name) {
+    return config_dir + "/" + domainFileName(name, ConfigSection::k_player);
+}
+
+std::string readText(std::string const& path) {
+    std::ifstream in(path, std::ios::binary);
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+
+void writeText(std::string const& path, std::string const& text) {
+    std::filesystem::create_directories(std::filesystem::path(path).parent_path());
+    std::ofstream(path, std::ios::binary) << text;
+}
+
+std::vector<std::string> linesOf(std::string const& text) {
+    std::vector<std::string> lines;
+    std::istringstream in(text);
+    for (std::string line; std::getline(in, line);) lines.push_back(line);
+    return lines;
+}
+
+// Selects "alice" in a seeded folder whose default player has a uid of its own; alice's player file
+// holds `player_text`, or is missing without one.
+void selectAlice(std::string const& config_dir, std::optional<std::string> const& player_text) {
+    (void)ensureConfigDir(config_dir);
+    writeText(playerPath(config_dir, "default"),
+              "player_name = Shipped\nplayer_uid = " + k_default_uid + "\n");
+    ASSERT_TRUE(writeActiveSelectionForName(config_dir, "alice"));
+    if (player_text) writeText(playerPath(config_dir, "alice"), *player_text);
+}
+
+TEST(ConfigServerPlayerUidTest, GetConfigGivesTheStoredUidOnlyAndWritesNothing) {
+    struct Case {
+        std::string what;
+        std::optional<std::string> player_text;
+        std::string uid;
+    };
+    for (Case const& c : std::vector<Case>{
+             {"no uid", "player_name = Alice\n", ""},
+             {"an empty uid", "player_name = Alice\nplayer_uid = \n", ""},
+             {"no player file", std::nullopt, ""},
+             {"a uid", "player_name = Alice\nplayer_uid = " + k_stored_uid + "\n", k_stored_uid}}) {
+        std::string const config_dir = tempConfigDir("config_server_test_get_config_uid");
+        selectAlice(config_dir, c.player_text);
+        auto const before = snapshotConfigFiles(config_dir);
+        withPanel(config_dir, [&](std::uint16_t port) {
+            auto const config = httpRequest(port, "GET", "/config");
+            ASSERT_EQ(statusOf(config), 200) << c.what;
+            EXPECT_EQ(parseGameConfig(responseBody(config)).player_uid, c.uid) << c.what;
+            EXPECT_EQ(responseBody(config).find(k_default_uid), std::string::npos) << c.what;
+        });
+        EXPECT_EQ(snapshotConfigFiles(config_dir), before) << c.what;
+    }
+}
+
+// Every GET of the route table, with the player file in the two states that made a load write one.
+TEST(ConfigServerPlayerUidTest, NoGetWritesAFileOrStartsAProgram) {
+    for (std::optional<std::string> const& player_text :
+         {std::optional<std::string>("player_name = Alice\n"), std::optional<std::string>()}) {
+        std::string const root = tempConfigDir("config_server_test_gets");
+        std::string const config_dir = root + "/configs";
+        std::string const maps_dir = root + "/maps";
+        std::string const replays_dir = root + "/replays";
+        std::string const routes_dir = root + "/routes";
+        selectAlice(config_dir, player_text);
+        writeText(maps_dir + "/demo_source/demo.json", "{}\n");
+        saveMap(flatFloor(), maps_dir + "/floor.map.ubd");
+        std::filesystem::create_directories(replays_dir);
+        (void)writeReplay(replays_dir, "floor", 1'700'000'000);
+        std::filesystem::create_directories(routes_dir);
+        std::ofstream(routes_dir + "/r.json") << route::routeToJson(
+            viewRoute("floor", 0), route::RouteStands{{-4000, 0, 0}, {4000, 0, 0}}, std::nullopt);
+
+        auto const snapshot = [&root] {
+            std::map<std::string, std::string> entries;
+            for (auto const& entry : std::filesystem::recursive_directory_iterator(root)) {
+                entries[entry.path().string()] =
+                    entry.is_directory() ? "" : readText(entry.path().string());
+            }
+            return entries;
+        };
+        auto const before = snapshot();
+
+        std::optional<ConfigServer> server;
+        try {
+            server.emplace(0);
+        } catch (std::exception const& e) {
+            GTEST_SKIP() << "no loopback TCP here: " << e.what();
+        }
+        std::uint16_t const port = server->port();
+        std::atomic<int> launches{0};
+        std::thread serve_thread([&] {
+            server->servePanel(
+                config_dir,
+                [&](StartAction const&) {
+                    ++launches;
+                    return "launched (test)";
+                },
+                replays_dir, maps_dir, {}, routes_dir, {},
+                MapEditorSetup{maps_dir, root + "/no_compiler", root + "/bake.log"});
+        });
+        std::map<std::string, int> const targets = {
+            {"/", 200},
+            {"/favicon.ico", 204},
+            {"/info", 200},
+            {"/config", 200},
+            {"/schema", 200},
+            {"/configs", 200},
+            {"/configs/active", 200},
+            {"/configs/player/default", 200},
+            {"/configs/player/alice", player_text ? 200 : 404},
+            {"/maps", 200},
+            {"/crosshairs", 200},
+            {"/crosshairs/default", 200},
+            {"/crosshair_selectors", 200},
+            {"/loadout_tables", 200},
+            {"/replays", 200},
+            {"/routes", 200},
+            {"/setup", 200},
+            {"/players", 200},
+            {"/model_view.png", 404},
+            {"/editor/", 200},
+            {"/editor/index.html", 200},
+            {"/editor/api/maps", 200},
+            {"/editor/api/maps/demo", 200},
+            {"/editor/api/bake", 200}};
+        for (auto const& [target, status] : targets) {
+            EXPECT_EQ(statusOf(httpRequest(port, "GET", target)), status) << target;
+            EXPECT_TRUE(snapshot() == before) << target << " changed a file";
+        }
+        EXPECT_EQ(launches.load(), 0);
+        EXPECT_EQ(responseBody(httpRequest(port, "GET", "/editor/api/bake")),
+                  R"({"state":"idle"})");
+        (void)httpRequest(port, "POST", "/start", "quit");
+        serve_thread.join();
+    }
+}
+
+TEST(ConfigServerPlayerUidTest, APlayerSaveWithoutAUidKeepsTheStoredOneAsLastLine) {
+    std::string const config_dir = tempConfigDir("config_server_test_uid_kept");
+    std::string const stored = "player_name = Alice\nplayer_uid = " + k_stored_uid + "\n";
+    std::string const uid_line = "player_uid = " + k_stored_uid;
+    std::string const name_line = "player_name = Bob";
+    std::string const color_line = "player_color = #102030";
+    std::vector<std::pair<std::string, std::vector<std::string>>> const cases = {
+        {name_line + "\n" + color_line + "\n", {name_line, color_line, uid_line}},
+        {name_line + "\n" + color_line, {name_line, color_line, uid_line}},
+        {"player_uid = \n" + name_line + "\n", {name_line, uid_line}},
+        {name_line + "\nplayer_uid =\n" + color_line + "\n", {name_line, color_line, uid_line}},
+        {name_line + "\nplayer_uid = ", {name_line, uid_line}},
+        {"player_uid = \n" + name_line + "\nplayer_uid = \n", {name_line, uid_line}}};
+    selectAlice(config_dir, stored);
+    withPanel(config_dir, [&](std::uint16_t port) {
+        for (auto const& [body, expected] : cases) {
+            writeText(playerPath(config_dir, "alice"), stored);
+            EXPECT_EQ(statusOf(httpRequest(port, "POST", "/configs/player/alice", body)), 200)
+                << body;
+            EXPECT_EQ(linesOf(readText(playerPath(config_dir, "alice"))), expected) << body;
+            GameConfig const saved = loadGameConfigNamedSet(config_dir, "alice");
+            EXPECT_EQ(saved.player_uid, k_stored_uid) << body;
+            EXPECT_EQ(saved.player_name, "Bob") << body;
+        }
+    });
+}
+
+TEST(ConfigServerPlayerUidTest, APlayerSaveIsOtherwiseTheBodyByteForByte) {
+    std::string const alice = "player_name = Alice\n";
+    std::string const stored = alice + "player_uid = " + k_stored_uid + "\n";
+    std::string const with_uid = "# mine\n player_uid=fedcba9876543210 \n\nplayer_name = Bob";
+    struct Case {
+        std::string what;
+        std::optional<std::string> file;
+        std::string body;
+    };
+    std::vector<Case> const cases = {
+        {"a uid over a stored one", stored, with_uid},
+        {"a uid over none", alice, with_uid},
+        {"a uid into a new file", std::nullopt, with_uid},
+        {"no uid, new file", std::nullopt, "# mine\nplayer_name = Bob"},
+        {"empty uid, new file", std::nullopt, "player_uid = \nplayer_name = Bob\n"},
+        {"no uid, none stored", alice, "# mine\nplayer_name = Bob"},
+        {"empty uid, none stored", alice, "player_uid = \nplayer_name = Bob\n"},
+        {"no uid, an empty one stored", alice + "player_uid = \n", "player_name = Bob\n"}};
+    std::string const config_dir = tempConfigDir("config_server_test_uid_verbatim");
+    selectAlice(config_dir, std::nullopt);
+    withPanel(config_dir, [&](std::uint16_t port) {
+        for (Case const& c : cases) {
+            std::filesystem::remove(playerPath(config_dir, "alice"));
+            if (c.file) writeText(playerPath(config_dir, "alice"), *c.file);
+            EXPECT_EQ(statusOf(httpRequest(port, "POST", "/configs/player/alice", c.body)), 200)
+                << c.what;
+            EXPECT_EQ(readText(playerPath(config_dir, "alice")), c.body) << c.what;
+        }
+    });
+}
+
+TEST(ConfigServerPlayerUidTest, ARefusedPlayerSaveLeavesTheFileUnchanged) {
+    std::string const config_dir = tempConfigDir("config_server_test_uid_refused");
+    selectAlice(config_dir, "player_name = Alice\nplayer_uid = " + k_stored_uid + "\n");
+    auto const before = snapshotConfigFiles(config_dir);
+    withPanel(config_dir, [&](std::uint16_t port) {
+        std::string const foreign_key = "player_name = Bob\nbind_jump = F1\n";
+        for (std::string const uid : {"", "player_uid = \n", "player_uid = fedcba9876543210\n"}) {
+            EXPECT_EQ(
+                statusOf(httpRequest(port, "POST", "/configs/player/alice", foreign_key + uid)),
+                400)
+                << uid;
+            EXPECT_EQ(snapshotConfigFiles(config_dir), before) << uid;
+        }
+    });
+}
+
+TEST(ConfigServerPlayerUidTest, TheSetupRoutesKeepAStoredUid) {
+    std::string const config_dir = tempConfigDir("config_server_test_uid_setup");
+    std::string const stored = "player_name = Alice\nplayer_uid = " + k_stored_uid + "\n";
+    selectAlice(config_dir, stored);
+    withPanel(config_dir, [&](std::uint16_t port) {
+        // A second Alice gets a set of her own; selecting the first one back rewrites nothing.
+        ASSERT_EQ(statusOf(httpRequest(port, "POST", "/setup/player", k_player_body)), 200);
+        ASSERT_EQ(statusOf(httpRequest(port, "POST", "/players/select", "alice")), 200);
+        EXPECT_EQ(readText(playerPath(config_dir, "alice")), stored);
+
+        ASSERT_EQ(statusOf(httpRequest(port, "POST", "/setup/finish", "skip")), 200);
+    });
+    GameConfig const skipped = loadGameConfigNamedSet(config_dir, "alice");
+    EXPECT_TRUE(skipped.tutorial_completed);
+    EXPECT_EQ(skipped.player_uid, k_stored_uid);
 }
 
 }  // namespace
