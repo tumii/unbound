@@ -268,7 +268,10 @@ struct ShellOutputs {
 ///      death.death_cam, else ui::deathCamPose(rise, top view, ego, now - started_ns, remaining
 ///      hold): rise is ui::topDeathCamRise(top view) when death_cam.from_top, else
 ///      death_cam.rise (ui::openDeathCamRise(death_cam.start) were it not built); the top view is
-///      the one assembleFrame gets; the remaining hold is view.local.spawn_hold_left, one physics
+///      this frame's (ui::topViewPose of the window aspect and the fov target, so it moves when
+///      either changes); death_cam.rise is built once, on the death cam's first frame, and keeps
+///      its back-off, travel start and arc control, while its travel ends at this frame's top
+///      view; the remaining hold is view.local.spawn_hold_left, one physics
 ///      tick less when the body holds until release (it keeps one tick while ready), floored at 0,
 ///      and nullopt unless spawnHeld(view.local); ego is app::followCameraPose of the local body
 ///      (first person in k_first, the mouselook port's third-person rig in k_third, the cameras'
