@@ -266,6 +266,7 @@ cc_library(
         "//src/unbound/render:spectator_row",
         "//unbound/game:voice_line",
         "//unbound/game:voice_rules",
+        "//unbound/state:agent",
         "//unbound/state:flag",
     ],
 )
