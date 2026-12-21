@@ -721,9 +721,12 @@ class Frame {
                 *m_in.map.map, agent_frac);
         }
         // ISSUE 26-12-21-05 The first-person viewmodel pops in at the death cam's hand-off
-        return ui::deathCamPose(cam.from_top ? ui::topDeathCamRise(m_top_view_pose)
-                                             : cam.rise.value_or(ui::openDeathCamRise(cam.start)),
-                                m_top_view_pose, ego, m_frame_in.now_ns - cam.started_ns,
+        ui::DeathCamRise const rise = [&] {
+            if (cam.from_top) return ui::topDeathCamRise(m_top_view_pose);
+            if (cam.rise.has_value()) return *cam.rise;
+            return ui::openDeathCamRise(cam.start);
+        }();
+        return ui::deathCamPose(rise, m_top_view_pose, ego, m_frame_in.now_ns - cam.started_ns,
                                 remaining);
     }
 

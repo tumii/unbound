@@ -1255,7 +1255,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                 if (request.reserve_only) {
                     spawn_retry.clear();
                 } else {
-                    spawn_retry.arm(request, nowNs(), spawnRetryRtoNs(reliable.rtoTicks()));
+                    spawn_retry.arm(
+                        request, nowNs(),
+                        spawnRetryRtoNs(reliable.rtoTicks(), k_spawn_request_min_interval_ns));
                 }
             }
 
