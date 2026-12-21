@@ -2163,12 +2163,14 @@ TEST(GameConfigTest, DiscoverConfigNamesFindsMatchingDomainOnly) {
     EXPECT_EQ(std::find(names.begin(), names.end(), "other"), names.end());
 }
 
-// The compiled fallback hosts the 1v1 duel with no bots; which map it names is not pinned here
-// (map_path_resolution_smoke_test loads it).
+// The compiled fallback hosts ctf on dangerous_crossing_ta with no bots
+// (map_path_resolution_smoke_test loads the map).
 TEST(GameConfigTest, DefaultMatchIsCtfWithNoBots) {
     GameConfig const config;
     EXPECT_EQ(config.game_mode, "ctf");
+    EXPECT_EQ(config.map_path, "dangerous_crossing_ta");
     EXPECT_EQ(config.bots, 0);
+    EXPECT_EQ(modeRulesFromConfig(config).kind, ModeKind::k_ctf);
 }
 
 // The compiled map_path is a bare catalogue stem: no directory, no map suffix, so mapFilePath
@@ -3771,6 +3773,65 @@ TEST(GameConfigTest, EveryServerRowHasAOneLineHelpText) {
         EXPECT_EQ(row->help.find('\n'), std::string_view::npos) << row->key;
         EXPECT_EQ(row->help.find('\r'), std::string_view::npos) << row->key;
     }
+}
+
+// -- spectator_delay_s ------------------------------------------------
+
+TEST(GameConfigTest, SpectatorDelayDefaultsToNoDelayAndParsesItsWholeRange) {
+    EXPECT_EQ(GameConfig{}.spectator_delay_s, 0);
+    for (int const value : {0, 1, 60, 299, 300}) {
+        GameConfig base;
+        base.spectator_delay_s = 17;
+        DomainParseResult const parsed = parseGameConfigDomain(
+            ConfigSection::k_server, "spectator_delay_s = " + std::to_string(value) + "\n", base);
+        EXPECT_TRUE(parsed.ok()) << value;
+        EXPECT_TRUE(parsed.warnings.empty()) << value;
+        EXPECT_EQ(parsed.config.spectator_delay_s, value);
+    }
+}
+
+TEST(GameConfigTest, SpectatorDelayOutOfRangeOrNonIntegerKeepsZeroWithOneNote) {
+    for (std::string const bad : {"-1", "301", "abc", "1.5"}) {
+        DomainParseResult const parsed =
+            parseGameConfigDomain(ConfigSection::k_server, "spectator_delay_s = " + bad + "\n");
+        EXPECT_EQ(parsed.config.spectator_delay_s, 0) << bad;
+        ASSERT_EQ(parsed.warnings.size(), 1u) << bad;
+        std::string const& note = parsed.warnings.front();
+        EXPECT_NE(note.find("spectator_delay_s"), std::string::npos) << note;
+        EXPECT_NE(note.find("allowed [0, 300]"), std::string::npos) << note;
+    }
+}
+
+TEST(GameConfigTest, SpectatorDelayRoundTripsThroughTheServerDomain) {
+    for (int const value : {0, 60, 300}) {
+        GameConfig custom;
+        custom.spectator_delay_s = value;
+        GameConfig base;
+        base.spectator_delay_s = 17;
+        DomainParseResult const round =
+            parseGameConfigDomain(ConfigSection::k_server,
+                                  serializeGameConfigDomain(ConfigSection::k_server, custom), base);
+        EXPECT_TRUE(round.ok());
+        EXPECT_TRUE(round.warnings.empty());
+        EXPECT_EQ(round.config.spectator_delay_s, value);
+    }
+}
+
+TEST(GameConfigTest, SpectatorDelayIsAnAdvancedServerIntRowDirectlyAfterRespawnDelay) {
+    std::vector<FieldDescriptor const*> const rows = serverRows();
+    auto const it = std::find_if(rows.begin(), rows.end(), [](FieldDescriptor const* f) {
+        return f->key == "spectator_delay_s";
+    });
+    ASSERT_NE(it, rows.end());
+    EXPECT_TRUE((*it)->advanced);
+    EXPECT_FALSE((*it)->hidden);
+    EXPECT_FALSE((*it)->help.empty());
+    EXPECT_EQ((*it)->help.find('\n'), std::string_view::npos);
+    IntField const* field = std::get_if<IntField>(&(*it)->spec);
+    ASSERT_NE(field, nullptr);
+    EXPECT_EQ(field->member, &GameConfig::spectator_delay_s);
+    ASSERT_NE(it, rows.begin());
+    EXPECT_EQ((*std::prev(it))->key, "respawn_delay_s");
 }
 
 TEST(GameConfigTest, AdminPasswordIsAnAdvancedServerStringRowDirectlyBeforeServerClamp) {
