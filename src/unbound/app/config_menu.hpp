@@ -66,6 +66,12 @@ enum class ConfigWidgetKind {
 ///   and buttons are drawn regardless.
 [[nodiscard]] bool fieldShownInMenu(FieldDescriptor const& field, bool show_advanced);
 
+/// \brief Whether `field` has any effect under `config`'s other values: false for mesh_quality
+///   while suit_model is not "mesh" (only mesh suits are built at a mesh quality), true for every
+///   other field. drawConfigMenu draws no row for a field this is false for; its value stays.
+///   Pure.
+[[nodiscard]] bool fieldMattersFor(FieldDescriptor const& field, GameConfig const& config);
+
 /// \brief Writes `config`'s fields for `domain` to `config_dir`'s `<name>.<domain>.cfg` file,
 ///   overwriting it (creating `config_dir` if needed).
 /// \detail Domain-scoped: only that one domain's fields are serialized (game_config.hpp's
@@ -233,10 +239,10 @@ void recordDomainSaved(ConfigMenuState* menu, ConfigSection domain, GameConfig c
 ///   the line "(restart) fields take effect on the next start" when a shown field of the tab is
 ///   not fieldAppliesLive, then the field rows in a scrolling child: label, value widget, and
 ///   "(restart)" after the value for each field that is not fieldAppliesLive, in a column
-///   reserved on every row so it never overlaps the value. Rows follow `fieldShownInMenu`; a tab
-///   with non-hidden fields all hidden by the tick shows "(advanced fields hidden)", one with no
-///   non-hidden fields "(no fields yet)". A capture-widget rebind is reported by
-///   feedConfigMenuEvent, since it lands on a later frame's event.
+///   reserved on every row so it never overlaps the value. Rows follow `fieldShownInMenu` and
+///   `fieldMattersFor`; a tab with non-hidden fields all hidden by the tick shows "(advanced fields
+///   hidden)", one with no non-hidden fields "(no fields yet)". A capture-widget rebind is reported
+///   by feedConfigMenuEvent, since it lands on a later frame's event.
 ///
 ///   The development tab (session only, not saved): the time-scale slider over
 ///   [`k_time_scale_min_percent`, `k_time_scale_max_percent`] (each edit through

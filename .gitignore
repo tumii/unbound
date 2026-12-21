@@ -100,6 +100,9 @@ configs/*.cfg
 !configs/rabbit.server.cfg
 !configs/ftdm.server.cfg
 !configs/tutorial.loadouts.cfg
+!configs/low.graphics.cfg
+!configs/medium.graphics.cfg
+!configs/high.graphics.cfg
 !configs/no.hud.cfg
 !configs/video.hud.cfg
 !configs/pov.hud.cfg

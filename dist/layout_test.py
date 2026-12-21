@@ -28,7 +28,8 @@ class LayoutTest(unittest.TestCase):
             "unbound/configs/" + name
             for name in os.listdir("configs")
             if (name.startswith("default.") and name.endswith(".cfg"))
-            or name in ("rabbit.server.cfg", "ftdm.server.cfg", "tutorial.loadouts.cfg")
+            or name in ("rabbit.server.cfg", "ftdm.server.cfg", "tutorial.loadouts.cfg",
+                        "low.graphics.cfg", "medium.graphics.cfg", "high.graphics.cfg")
         }
         expected_sounds = {
             "unbound/sounds/" + os.path.relpath(os.path.join(root, name), "sounds")

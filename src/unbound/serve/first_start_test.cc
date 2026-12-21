@@ -380,16 +380,51 @@ TEST(ApplyDisplaySetupTest, EachLevelAndModeSetsTheDocumentedGraphicsFields) {
     }
 }
 
-TEST(ApplyDisplaySetupTest, LocalLightsAreOffAtLowAndTheSchemaDefaultAtMediumAndHigh) {
+TEST(ApplyDisplaySetupTest, LocalLightsAreOffAtLow32AtMediumAnd128AtHigh) {
     GameConfig input = customized();
     input.local_lights = GameConfig{}.local_lights == 5 ? 6 : 5;  // neither 0 nor the default
     for (DetailLevel const level :
          {DetailLevel::k_low, DetailLevel::k_medium, DetailLevel::k_high}) {
         GameConfig const out = applyDisplaySetup(input, 1920, 1080, WindowMode::k_borderless, level,
                                                  render::k_ui_scale_percent_neutral);
-        int const want = level == DetailLevel::k_low ? 0 : GameConfig{}.local_lights;
+        int const want = level == DetailLevel::k_low      ? 0
+                         : level == DetailLevel::k_medium ? 32
+                                                          : 128;
         EXPECT_EQ(out.local_lights, want) << static_cast<int>(level);
     }
+}
+
+TEST(ApplyDisplaySetupTest, EachLevelTakesItsPresetsDetailAndKeepsTheDisplayAnswers) {
+    GameConfig input = customized();
+    input.vsync = false;
+    input.max_render_fps = 144;
+    input.screenshot_dir = "shots";
+    input.mesh_quality = "ultra";
+    input.self_view = "no";
+    for (DetailLevel const level :
+         {DetailLevel::k_low, DetailLevel::k_medium, DetailLevel::k_high}) {
+        GameConfig const out = applyDisplaySetup(input, 1600, 900, WindowMode::k_windowed, level,
+                                                 render::k_ui_scale_percent_neutral);
+        GameConfig expected =
+            parseGameConfigDomain(ConfigSection::k_graphics,
+                                  std::string(*graphicsPresetFileText(graphicsPresetName(level))))
+                .config;
+        expected.window_width = 1600;
+        expected.window_height = 900;
+        expected.window_mode = std::string(windowModeToken(WindowMode::k_windowed));
+        expected.ui_scale_percent = render::k_ui_scale_percent_neutral;
+        expected.vsync = false;
+        expected.max_render_fps = 144;
+        expected.screenshot_dir = "shots";
+        EXPECT_FALSE(domainDiffers(ConfigSection::k_graphics, out, expected))
+            << graphicsPresetName(level);
+    }
+}
+
+TEST(ApplyDisplaySetupTest, EachLevelNamesItsShippedPreset) {
+    EXPECT_EQ(graphicsPresetName(DetailLevel::k_low), "low");
+    EXPECT_EQ(graphicsPresetName(DetailLevel::k_medium), "medium");
+    EXPECT_EQ(graphicsPresetName(DetailLevel::k_high), "high");
 }
 
 TEST(ApplyDisplaySetupTest, ThirdPersonViewModeStaysForEveryLevel) {

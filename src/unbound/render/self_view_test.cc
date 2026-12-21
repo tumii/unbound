@@ -14,13 +14,12 @@
 namespace unbound::render {
 namespace {
 
-constexpr std::array<SelfView, 4> k_levels = {SelfView::k_none, SelfView::k_low, SelfView::k_med,
-                                              SelfView::k_high};
+constexpr std::array<SelfView, 3> k_levels = {SelfView::k_no, SelfView::k_med, SelfView::k_high};
 constexpr std::array<SuitModel, 3> k_models = {SuitModel::k_body, SuitModel::k_capsule,
                                                SuitModel::k_mesh};
 
 TEST(SelfViewTokenTest, EachTokenMapsToItsLevelAndBack) {
-    constexpr std::array<std::string_view, 4> k_tokens = {"none", "low", "med", "high"};
+    constexpr std::array<std::string_view, 3> k_tokens = {"no", "med", "high"};
     for (std::size_t i = 0; i < k_levels.size(); ++i) {
         EXPECT_EQ(selfViewFromToken(k_tokens[i]), k_levels[i]) << k_tokens[i];
         EXPECT_EQ(selfViewToken(k_levels[i]), k_tokens[i]);
@@ -29,7 +28,8 @@ TEST(SelfViewTokenTest, EachTokenMapsToItsLevelAndBack) {
 }
 
 TEST(SelfViewTokenTest, AnyOtherSpellingIsRejected) {
-    for (std::string_view const token : {"", "Med", " med", "med ", "medium", "mid", "full"}) {
+    for (std::string_view const token :
+         {"", "Med", " med", "med ", "medium", "mid", "full", "none", "low"}) {
         EXPECT_EQ(selfViewFromToken(token), std::nullopt) << "'" << token << "'";
     }
 }
@@ -38,17 +38,17 @@ TEST(SelfViewTokenTest, AnOutOfRangeLevelSpellsMed) {
     EXPECT_EQ(selfViewToken(static_cast<SelfView>(200)), "med");
 }
 
-TEST(SelfViewDrawsTest, NoneMakesNoDrawsForEveryModel) {
+TEST(SelfViewDrawsTest, NoMakesNoDrawsForEveryModel) {
     for (SuitModel const model : k_models) {
-        SelfViewDraws const d = selfViewDraws(SelfView::k_none, model);
+        SelfViewDraws const d = selfViewDraws(SelfView::k_no, model);
         EXPECT_FALSE(d.held_items || d.arms || d.body || d.body_effects);
     }
 }
 
-TEST(SelfViewDrawsTest, HeldItemsAtEveryLevelButNone) {
+TEST(SelfViewDrawsTest, HeldItemsAtEveryLevelButNo) {
     for (SuitModel const model : k_models) {
         for (SelfView const view : k_levels) {
-            EXPECT_EQ(selfViewDraws(view, model).held_items, view != SelfView::k_none);
+            EXPECT_EQ(selfViewDraws(view, model).held_items, view != SelfView::k_no);
         }
     }
 }
