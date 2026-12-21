@@ -121,12 +121,15 @@ struct DelayBatch {
 struct DelayStateData {
     bool delayed = false;
     std::uint16_t delay_s = 0;  ///< the server's spectator delay; also sent when not delayed
+    /// Whole seconds (rounded up) until the first batch is due; 0 when one is due already or when
+    /// not delayed. What the client counts down from while it has no picture.
+    std::uint16_t starts_in_s = 0;
     bool operator==(DelayStateData const&) const = default;
 };
-/// \brief A k_delay_state datagram: the type byte, `u8 delayed` (0/1), `u16 delay_s`
-///   little-endian.
+/// \brief A k_delay_state datagram: the type byte, `u8 delayed` (0/1), `u16 delay_s`,
+///   `u16 starts_in_s`, little-endian.
 [[nodiscard]] std::vector<std::byte> encodeDelayState(DelayStateData const& state);
-/// \throws std::runtime_error on another type byte, a size other than 4 bytes or a delayed byte
+/// \throws std::runtime_error on another type byte, a size other than 6 bytes or a delayed byte
 ///   above 1.
 [[nodiscard]] DelayStateData decodeDelayState(std::vector<std::byte> const& datagram);
 
@@ -189,6 +192,12 @@ class DelayRing {
     [[nodiscard]] std::vector<std::byte> const* dueBatch(std::uint64_t number,
                                                          std::int64_t delay_ticks) const;
 
+    /// \brief How many more ticks must be recorded until startFor(delay_ticks) has a value; 0 when
+    ///   it has one. For an empty ring: delay_ticks + k_delay_batch_max_ticks.
+    /// \detail Exact unless the ring's first batch closes early (a map change inside it).
+    /// \pre 0 <= delay_ticks <= retain_ticks.
+    [[nodiscard]] std::int64_t ticksUntilStart(std::int64_t delay_ticks) const;
+
     /// \brief The number of the oldest held batch (always a key); nullopt while none is closed.
     [[nodiscard]] std::optional<std::uint64_t> oldest() const;
 
@@ -223,7 +232,7 @@ Files: `messages.hpp`; `delay_stream.hpp`, `.cpp`; `delay_ring.hpp`, `.cpp`; `ne
 
 ## Test contract
 
-- **Codecs:** round trips of a key batch, a delta batch, 1 and `k_delay_batch_max_ticks` ticks, no messages, and an empty world delta. Every truncation length throws, and so does each out-of-range field of the `\throws` list. The same for the delay state with `delay_s` 0 and 65535.
+- **Codecs:** round trips of a key batch, a delta batch, 1 and `k_delay_batch_max_ticks` ticks, no messages, and an empty world delta. Every truncation length throws, and so does each out-of-range field of the `\throws` list. The same for the delay state with `delay_s` and `starts_in_s` at 0 and 65535.
 - **`DelayWorldDecoder`:** key then deltas; a delta before any key; a delta after a gap; a key after a gap; a corrupt delta throws and the next good batch still decodes.
 - **`DelayRing`:**
   - batch boundaries: a batch closes at its last tick, and early on a generation change;
@@ -231,6 +240,7 @@ Files: `messages.hpp`; `delay_stream.hpp`, `.cpp`; `delay_ring.hpp`, `.cpp`; `ne
   - a key's convergent group comes ahead of its tick's messages; a non-recorded type is dropped;
   - `startFor` one tick before and at the moment the first key is due; `dueBatch` of a batch not yet due, not yet closed, dropped, and unknown;
   - `delay_ticks` 0;
+  - `ticksUntilStart` on an empty ring, part way, one tick before the start and after it: recording exactly that many ticks gives `startFor` a value, one fewer does not;
   - retention, criterion 3.
 - **Smoke:** a `GameHost` with two bots over `LoopbackLink`, run for 1200 ticks with its record feed on. Its feed, state and presentation go through a `DelayRing`; the batches from `startFor(300)` on decode to the host's worlds of those ticks.
 - **Must not be tested:** encoded sizes and timings.

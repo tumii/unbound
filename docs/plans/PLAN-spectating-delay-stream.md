@@ -58,6 +58,7 @@ All in `src/unbound/server/game_host.cpp`.
    - At the end of `tick`, after every feed of the tick, `ring->tick(state, presentation, m_map_generation)`.
    - One exception: `deliverChat` gives a player-typed line whose sender is on `k_spectator_team` to the record feed but not to the ring, because delayed spectators already got it live.
 2. **The switch.** `Joiner::delayed` (bool) is the state everything below reads. `refreshDelay(joiner)` sets it from `joinerDelayed` and acts on a change. It runs for a joiner after each of its handled datagrams, and for every joiner at the start of `tick` and right after `m_server.tick` (a rule or command may move a player).
+   - `starts_in_s` of every `k_delay_state{true}` is `ring->ticksUntilStart(delay)` in seconds, rounded up; with `false` it is 0.
    - **To delayed:** send `k_delay_state{true, delay_s}` reliably and clear `Joiner::next_batch`.
    - **To live:** send, all reliably and in this order: `k_delay_state{false, delay_s}`, session info, a full Welcome, match state, sim rules, all loadouts. Then reset the joiner's snapshot state as `changeMap` does (`last_acked_ns`, `sent`, `snapshots_sent`, `acked_at_produced`, `uplink_slack`, `last_poll`), and send it its spawn markers. The next cadence tick sends a full snapshot; the stats follow on their 2 s cadence.
 3. **Hello.** `onHello` computes `delayed` first. A delayed joiner is answered with:
@@ -122,6 +123,7 @@ inline constexpr std::size_t k_delay_outbox_reserve = 512;
 ///     live gets, in this order on its reliable stream, k_delay_state{false}, k_session_info,
 ///     k_welcome with the live world, k_match_state, k_sim_rules and every loadout; its next
 ///     snapshot is full. With spectatorDelay() 0 no k_delay_state is ever sent.
+///     Its starts_in_s is the whole seconds, rounded up, until the first batch is due.
 ```
 
 ### Blast radius
@@ -150,7 +152,7 @@ None. With delay 0, every byte to every joiner is as before (criterion 1).
 - **Chat:** a player's all and team lines, a delayed spectator's own line, a line from an admin on the spectator team, and a private reply. Each arrives at once or only in a batch as documented, never both.
 - **Switching:** Hello undecided, then a team pick; spectate, then `/admin`; `forceSpectate`, then `forceTeam`; a mode change to duel (nobody delayed). Check the order of the live sequence.
 - **`redactedMatchState`:** each cleared field, each kept field.
-- **Timing:** no batch one tick before the first is due; the first is a key. A server younger than the delay sends none.
+- **Timing:** no batch one tick before the first is due; the first is a key. A server younger than the delay sends none, and its `starts_in_s` is within one second of when the first batch arrives.
 - **Slow joiner:** criterion 6.
 - **Record feed:** the same script with delay 0 and delay 2 gives equal `takeRecordFeed` results.
 - **Smoke:** delay 2 s, a player and a spectator over `LoopbackLink` for 20 s with a kill and a map change; the spectator's batches, decoded, equal the host's worlds 2 s earlier; it then picks a team and gets a full live snapshot.

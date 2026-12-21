@@ -47,6 +47,18 @@ All taken by the developer on 2026-12-21 in the planning session; no probe yet.
 - D15 **Pairs** (developer, 2026-12-21): no plan of this series runs `art-ultra`; a plan judged by its look runs `high`, because the 5.6 models are preferred to Fable 5.2. The normal art critic still judges the scene batch.
 - D16 **Joiners without an agent id** (developer, 2026-12-21; extends D3). A joiner has an id only after its first spawn. One that connected and chose to spectate, or has not chosen a team yet, is delayed too, except in the ladder modes; a team pick makes it live at once. It may log in with `/admin <password>`; its other chat stays unavailable until it has spawned once. Rejected: an id for every spectator (joining, roster, votes and the ladder would change).
 - D17 **The stream's encoding** (planner, from probes `spectating-2` and `spectating-3`): the replay's 20 Hz worlds as a record-delta chain (`sync/record_delta`, `k_fields`) with a key every 5 s, plus the recorded messages, over the existing reliable stream. The client joins the records back to the replay's exact world bytes. The replay's own byte delta costs over 3 times a live client and was dropped.
+- D18 **The browser overview follows the in-game rule** (developer, 2026-12-21): live in the ladder modes (duel, slice wars), where nobody is delayed; `spectator_delay_s` late in every other mode.
+- D19 **The delay is shown** (developer, 2026-12-21): a small "delayed <n> s" label on the spectator HUD while watching delayed; until the first delayed picture exists, the empty map with "match starts in <n> s".
+- D20 **Planning while the developer is away** (developer, 2026-12-21):
+  - The planner writes the next piece whenever the merged pieces allow it, without asking.
+  - Probes may run, one at a time, agreed with the orchestrator first so they do not collide with a build.
+  - A small, easily reversed design choice is the planner's: it is recorded here as "planner's choice, to confirm" and the plan goes ready. A choice that changes who sees what, breaks saved files or is hard to undo keeps its plan in draft, with the question under "Open decisions for the developer".
+- D21 **Planner's choices, to confirm** (2026-12-21, all easy to change):
+  - a spectator that has never spawned gets the spectator HUD and rewind on its own client, also with delay 0 (today it gets neither, because the client never learns its team) (L3);
+  - "DELAYED 60 s" and the countdown stand where "LIVE" stands today, in the same size (L3);
+  - rewinding a delayed match works as rewinding a live one, and "back to now" returns to the delayed now (L3);
+  - a client's own replay file has a gap while it watches delayed (L3);
+  - the browser overview shows an empty field, without a countdown, until the first late frame exists (L4).
 - The draft `docs/backlog/improve-spectating.md` was never committed and is no longer on disk. Its HUD bullets are quoted in H2, its role and delay bullets are carried by D1 to D6.
 
 ## Measured facts
@@ -87,8 +99,8 @@ Three tracks that do not depend on each other (knowledge, delay, HUD). Inside a 
 | L1c | `PLAN-spectating-delay-idless.md`: the delay rule per joiner (`joinerDelayed`), so joiners without an agent id are delayed; `/admin` for them (D16) | low | L1 | ready |
 | L2a | `PLAN-spectating-delay-ring.md`: `k_delay_batch`, `k_delay_state`, `net/delay_stream` (codecs, `DelayWorldDecoder`), `server/delay_ring` (`DelayRing`); pure, nothing sends yet (D17) | normal | none | ready |
 | L2b | `PLAN-spectating-delay-stream.md`: `GameHost` withholds the live match from delayed joiners, sends them due batches, and switches joiners both ways (D1 to D3, D16) | high | L1c, L2a | ready |
-| L3 | `PLAN-spectating-delay-client.md`: the client turns batches into replay records in its live buffer and plays it (spool), switches at `k_delay_state` | high | L2b | planned |
-| L4 | `PLAN-spectating-delay-overview.md`: `k_overview` answered from the delayed ring | low | L2b | planned |
+| L3 | `PLAN-spectating-delay-client.md`: `session/delayed_spool` plays the batches through the replay publisher; `client_session` switches at `k_delay_state`; label and countdown (D19) | high | L2b; not beside H1c or K2c (`main.cpp`, `session_datums.hpp`) | ready |
+| L4 | `PLAN-spectating-delay-overview.md`: `session/overview_log` answers the browser overview late, live in the ladder modes (D18) | low | L1b, L1c | ready |
 | H1 | `PLAN-spectating-hud-grammar.md`: `when=follow`, `mirror=follow`, `team=` on `voice_timers` and `player_list` (D10) in `render/hud_layout` only (parse, serialize, `resolveFollowElement`), API-additive (328 dependents) | normal | none | merged |
 | H1b | `PLAN-spectating-hud-follow-draw.md`: the shell resolves the active layout for the followed team (`shell::resolveFollowLayout`, cached drawn layout); drawing, hit-tests, chat and voice menu read it; spectator rows and presses also in the follow views | normal | H1 | ready |
 | H1c | `PLAN-spectating-hud-team-timers.md`: voice timers keep the speaker's team (eviction per team); `HudState` per-team rows; `voice_timers team=1..4` draws that team's rows in its colours; the box also draws in the free-flying spectator layout | normal | H1, after H1b (shared `shell.cpp`, `main.cpp`) | ready |
@@ -96,7 +108,7 @@ Three tracks that do not depend on each other (knowledge, delay, HUD). Inside a 
 | H2 | `PLAN-spectating-hud-layout.md`: the shipped spectator layout and the POV additions in `default.hud.cfg` and `GameConfig` defaults, overlap-free at 1280x720 and 1920x1080 | high | H2a | ready |
 | Z | `PLAN-spectating-cleanup.md`, written at the branch end | low | all | planned |
 
-Suggested order when one lane runs: K1, L1, H1, then L1b, H1b, H1c, K2a, K2b, K2c, H2a, H2, L1c, L2a, L2b, K3, L3, L4. L1c, L2a and L2b touch only `net` and `server` (plus one case label in `client_session.cpp`), so they may run beside any HUD piece and beside K2b and K2c. K2a and K2b touch no file of H1b or H1c and may run beside them; K2c comes after H1c (`frame_assembly.cpp`, `shell.cpp`, `main.cpp`). H2a shares no file with K2a, K2b or K2c and may run beside them after H1c (it shares `hud.cpp` with H1c). K2c hides the enemy `player_list` that H2 positions, and lands independently of H2's numbers. H1b and H1c both edit `shell/shell.cpp` and `app/main.cpp`: run them one after the other.
+Suggested order when one lane runs: K1, L1, H1, then L1b, H1b, H1c, K2a, K2b, K2c, H2a, H2, L1c, L2a, L2b, L3, L4, K3, Z. K3 is planned once K2c has merged, because it filters by K2c's predicate. Do not ship a server with a delay set between L2b and L3: delayed joiners have no picture then. L1c, L2a and L2b touch only `net` and `server` (plus one case label in `client_session.cpp`), so they may run beside any HUD piece and beside K2b and K2c. K2a and K2b touch no file of H1b or H1c and may run beside them; K2c comes after H1c (`frame_assembly.cpp`, `shell.cpp`, `main.cpp`). H2a shares no file with K2a, K2b or K2c and may run beside them after H1c (it shares `hud.cpp` with H1c). K2c hides the enemy `player_list` that H2 positions, and lands independently of H2's numbers. H1b and H1c both edit `shell/shell.cpp` and `app/main.cpp`: run them one after the other.
 
 ## Branch state (orchestrator)
 
@@ -106,11 +118,11 @@ Suggested order when one lane runs: K1, L1, H1, then L1b, H1b, H1c, K2a, K2b, K2
 
 ## In flight (orchestrator)
 
-L1b, coder in its own worktree.
+L1b in review; H1b, coder in its own worktree (started before L1b merged, disjoint lines in `app/main.cpp`).
 
 ## Resume here (orchestrator)
 
-K1, L1 and H1 are merged. Ready on the branch, in this order (the developer's go for all of them): L1b, H1b, H1c, K2a, K2b, K2c, H2a, H2.
+K1, L1 and H1 are merged. Ready on the branch, in this order (the developer's go for all of them): L1b, H1b, H1c, K2a, K2b, K2c, H2a, H2, L1c, L2a, L2b, L3, L4. K3 is planned after K2c merges. D21 lists planner's choices for the developer to confirm.
 
 For H1b's brief: crosshair files go through `parseHudElement`, so their lines accept `when=` and `mirror=` without effect; H1b states in `parseCrosshairFile`'s Doxygen that they are ignored there. For H2: `default.hud.cfg` `spectator_element_2` and `_3` carry a `pivot=` that repeats the anchor; dropping it (with the `GameConfig` defaults) also retires `withoutRedundantPivot` in `configs/shipped_hud_test.cc`.
 
