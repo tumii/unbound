@@ -17,7 +17,7 @@
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/input/bindings.hpp"
 #include "src/unbound/input/keymap.hpp"
-#include "src/unbound/overview/overview_structures.hpp"
+#include "src/unbound/overview/overview_structure_levels.hpp"
 #include "src/unbound/render/camera_pose.hpp"
 #include "src/unbound/render/view_state.hpp"
 #include "src/unbound/shell/camera_track.hpp"
@@ -162,7 +162,7 @@ class ReplayFreeFlySmokeTest : public ::testing::Test {
     ShellSession m_session;
     GameMap m_map = flatFloor();
     OverviewLevels m_overview_levels{.terrains = {OverviewTerrain{}}};
-    OverviewStructures m_structures;
+    OverviewStructureLevels m_structures;
     std::vector<MapObjective> m_flag_stands;
     ShellState m_state;
     std::int64_t m_now_ns = 0;

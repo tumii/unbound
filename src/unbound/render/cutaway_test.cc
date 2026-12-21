@@ -560,10 +560,12 @@ GameMap loadIndexed(std::string const& name) {
 
 TEST(CutawayBakedMaps, CaveMapsWhoseTeamsSpawnUnderACeilingCutToTheGround) {
     for (char const* name :
-         {"ubd_stalactite", "ubd_stalactite_s", "ubd_cave", "ubdev_cave_stress", "ubdev_testbed"}) {
+         {"ubd_stalactite", "ubd_stalactite_s", "ubdev_cave_stress", "ubdev_testbed"}) {
         SCOPED_TRACE(name);
         EXPECT_EQ(cutawayLayer(loadIndexed(name)), std::optional<std::size_t>{0});
     }
+    // ubd_cave's floor is layer 2, above a twin deep floor.
+    EXPECT_EQ(cutawayLayer(loadIndexed("ubd_cave")), std::optional<std::size_t>{2});
 }
 
 TEST(CutawayBakedMaps, MapsWhoseTeamsSpawnOnTheUpmostLayerNeverCut) {
@@ -574,7 +576,7 @@ TEST(CutawayBakedMaps, MapsWhoseTeamsSpawnOnTheUpmostLayerNeverCut) {
 }
 
 TEST(CutawayBakedMaps, CaveSkylightShaftsLoseTheirWallsAndTheFloorRegionsStay) {
-    GameMap const map = loadIndexed("ubd_cave");
+    GameMap const map = loadIndexed("ubdev_cave_fixture");
     GameMap const cut = cutawayWallMap(map, 0);
     std::size_t shafts = 0;
     std::size_t floor_regions = 0;

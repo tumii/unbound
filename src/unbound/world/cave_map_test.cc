@@ -1,10 +1,10 @@
 /// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
 // The cave's own baked integration fixture, on the testbed_map_test.cc
-// pattern: an in-test builder of the SAME geometry maps/ubd_cave_source/gen_cave.py
-// authors, checked against the actual compiled maps/ubd_cave.map.ubd -- compiler
-// output and runtime queries agreeing with an independent build of the same
-// geometry is itself the property under test.
+// pattern: an in-test builder of the SAME geometry
+// maps/ubdev_cave_fixture_source/gen_cave_fixture.py authors, checked against the actual compiled
+// maps/ubdev_cave_fixture.map.ubd -- compiler output and runtime queries agreeing with an
+// independent build of the same geometry is itself the property under test.
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -50,7 +50,7 @@ double topMm(double ix, double iy) {
     return std::round(40000.0 + 20000.0 * dome);
 }
 
-// Builds the identical GameMap gen_cave.py's manifest bakes: same grid, same
+// Builds the identical GameMap gen_cave_fixture.py's manifest bakes: same grid, same
 // three per-cell height formulas, same five exit-shaft void regions plus the
 // two showcase solid regions.
 GameMap buildCaveFixture() {
@@ -169,7 +169,7 @@ void expectInFixtureCellRange(GameMap const& in_test, double x_mm, double y_mm, 
     EXPECT_LE(baked, hi + slack) << "at (" << x_mm << ", " << y_mm << ")";
 }
 
-constexpr char const* k_cave_path = "maps/ubd_cave.map.ubd";
+constexpr char const* k_cave_path = "maps/ubdev_cave_fixture.map.ubd";
 
 GameMap const& bakedCave() {
     static GameMap const k_map = loadMap(k_cave_path);

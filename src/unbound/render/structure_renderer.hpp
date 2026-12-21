@@ -39,6 +39,8 @@
 
 namespace unbound::render3d {
 
+/// \todo ISSUE 26-12-21-01 Structure outlines break up along coplanar seams
+/// \todo ISSUE 26-12-21-03 The middle hole's rim outline changes colour with the viewer's quadrant
 /// \brief The outline pass parameters structure.frag reads as `outline_params`.
 /// \detail `radius_px` 0 means no outline surfaces this frame (structure.frag draws no outline).
 struct StructureOutlineParams {

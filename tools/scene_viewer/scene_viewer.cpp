@@ -31,7 +31,7 @@
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/config/loadout_config.hpp"
 #include "src/unbound/overview/overview.hpp"
-#include "src/unbound/overview/overview_structures.hpp"
+#include "src/unbound/overview/overview_structure_levels.hpp"
 #include "src/unbound/physics/deployable_step.hpp"
 #include "src/unbound/physics/ski_field.hpp"
 #include "src/unbound/physics/solid_set.hpp"
@@ -69,6 +69,8 @@
 #include "src/unbound/world/color_palette.hpp"
 #include "src/unbound/world/color_scheme.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/overview_level.hpp"
+#include "src/unbound/world/overview_surface.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/overview_terrain_build.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
@@ -588,7 +590,13 @@ int main(int argc, char** argv) {
 
     unbound::OverviewTerrain const overview_terrain = unbound::buildOverviewTerrain(
         map, unbound::k_overview_terrain_cells, unbound::k_overview_terrain_cells);
-    unbound::OverviewStructures const overview_structures = unbound::buildOverviewStructures(map);
+    std::vector<std::uint32_t> const overview_level_layers = unbound::overviewLevelLayers(map);
+    unbound::OverviewStructureLevels const overview_structure_levels =
+        unbound::buildOverviewStructureLevels(map, overview_level_layers);
+    auto const overview_default_layer =
+        std::ranges::find(overview_level_layers, unbound::defaultOverviewLayer(map));
+    unbound::OverviewStructures const& overview_structures = overview_structure_levels.at(
+        static_cast<std::uint32_t>(overview_default_layer - overview_level_layers.begin()));
     unbound::HudWeaponKeyLabels const weapon_key_labels = unbound::app::hudWeaponKeyLabels(config);
     unbound::HudKeyLabels const key_labels = unbound::app::hudKeyLabels(config);
 

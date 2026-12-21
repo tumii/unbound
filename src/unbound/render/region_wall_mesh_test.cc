@@ -58,7 +58,7 @@ TEST(RegionWallMeshTest, WallQuadsSpanBottomToTop) {
 // The seam property, spelled out directly (not indirectly): a k_layer_gap
 // wall's bottom/top at EVERY vertex must equal the two layers' own surfaces
 // AT THAT EXACT xy, never a value shared/flattened across the segment --
-// what a straight wall over an undulating floor needs (gen_cave.py's tall
+// what a straight wall over an undulating floor needs (gen_cave_fixture.py's tall
 // wall). Vertices 0/1 of each quad are the bottom pair, 2/3 the top pair
 // (region_wall_mesh's own quad layout, both sign conventions).
 TEST(RegionWallMeshTest, LayerGapWallMatchesLayerSurfaceAtEachVertexOverCurvedFloor) {
@@ -90,7 +90,7 @@ TEST(RegionWallMeshTest, LayerGapWallMatchesLayerSurfaceAtEachVertexOverCurvedFl
 // Same seam property for a k_layer_offset extent: the THICKNESS (top - bottom)
 // at each vertex must equal the region's own authored (z_max_mm - z_min_mm)
 // regardless of how the underlying floor varies from vertex to vertex --
-// gen_cave.py's half-height divider. A flattened implementation would shrink this
+// gen_cave_fixture.py's half-height divider. A flattened implementation would shrink this
 // thickness (sometimes to a sliver) whenever the two endpoints' floor
 // heights differed.
 TEST(RegionWallMeshTest, LayerOffsetWallKeepsAuthoredThicknessAtEachVertexOverCurvedFloor) {

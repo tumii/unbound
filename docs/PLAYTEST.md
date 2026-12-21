@@ -3001,7 +3001,7 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Correct: the ground ends in one clean line on top of each wall; trench corners are square; nothing flickers at a rim while moving.
   - Wrong: saw teeth or dark triangles along a rim, a ground sheet hanging into a trench at a corner, a hole in the ground next to a rim, sky visible through a seam.
   - Over-corrected: a strip of ground missing all along a rim (the cut made wider than the wall).
-- P-MAP-38 Walls on the terrain (`./play --host`, 3D, any suit; `/force map ubd_skatepark`, then `/force map ubd_cave`, then `/force map ubd_rabbit_hole`): fly along the skatepark canyon from inside and from below its rims, along the cave's long dividers and shafts, and around rabbit_hole's shaft.
+- P-MAP-38 Walls on the terrain (`./play --host`, 3D, any suit; `/force map ubd_skatepark`, then `/force map ubd_cave`, then `/force map ubd_rabbit_hole`): fly along the skatepark canyon from inside and from below its rims, along the cave's hole wedges, the highway trough's lips and the central hole's rim, and around rabbit_hole's shaft.
   - Correct: every wall's top and foot sit on the ground or ceiling along their whole length; no sky or wall back shows between ceiling and lip; nothing sparkles along a rim while moving.
   - Wrong: a slit or dashed dark band between wall and terrain, a wall edge floating above or sunk below the surface between two corners.
   - Over-corrected: walls visibly faceted or kinked in plan where they were straight or round before.
@@ -3020,7 +3020,7 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
 - P-MAP-42 Editor star switch (`./run_map_editor`, open `rabbit_hole`): the map panel shows "skybox stars" unchecked; check it, Save: `rabbit_hole.json` has no `stars` key; uncheck, Save: `"stars": false` is back. Revert the file afterwards (`git checkout maps/ubd_rabbit_hole_source`).
 - P-MAP-43 Skatepark map select and minimap (`bazel build //maps:all && cp -f bazel-bin/maps/*.map.ubd maps/`, `./play --host`, `/force map ubd_skatepark`, 3D, 1280x720 and 1920x1080):
   - Correct: on the map-select screen, clicking in a hill spawn zone puts the spawn marker on the hill's surface, where the zone's fill is; a floor zone's fill and marker lie on the floor. The map-select preview and the in-play minimap show the hill bright and the S-trench dark.
-  - `/force map ubd_cave`, `bots 0`: the fills and markers stay on the cave floor. Spawned on the floor, the minimap shows the cave floor's relief (round cavern, light and dark undulation), not a light field with five holes; jet up the central shaft: it switches once to the mountain top with five dark holes, roughly halfway up; drop back in: it switches back roughly halfway down, before you land. Hover at the shaft's middle for a few seconds: it holds one view or switches once. Map select and the spawn screen show the floor. Back on `ubd_skatepark`, drop from the upper floor through a round entrance: the minimap changes to the lower floor while falling.
+  - Back on `ubd_skatepark`, drop from the upper floor through a round entrance: the minimap changes to the lower floor while falling.
   - Wrong (levels): the floor view while standing on the top, a switch exactly at the ceiling or the top lip, flicker every frame. Over-corrected: a switch that waits until you land.
   - `/force map katabatic_t2`: shading on the terrain, each fill and marker on the ground where its spawns stand.
   - Wrong: a fill or marker under the hill or on a roof, a blank one-tone skatepark minimap, a fill or marker off the ground on a single-layer map. Over-corrected: a fill or marker floating above the surface a spawn actually stands on, or hill markers on top of structures that the zone's `z_span` excludes.
@@ -3084,6 +3084,7 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Wrong: vertical walls along the approach, wing-shaped cuts beside the mouth, or green triangles flickering through the floor at the tunnel's end.
   - Look at the lip-height face along each mouth's side from the side and from inside, and the wider strip at the cross mouths' ends; judge for ISSUE 26-11-18-04 (a), (b).
   - Also: walk from the main tunnel into the cavern: no step at the join.
+- P-MAP-133 Cave stairwell rails (`bazel build //maps:all && cp -f bazel-bin/maps/*.map.ubd maps/`, `./play --host`, `/force map ubd_cave`, `bots 0`, 3D, 1280x720, heavy): walk in through a house's front door, climb the straight ramp to the upper floor and turn into the corridor. Correct: the stairwell's two corridor-side edges are 1 m rails, hip-high on the suit, that you see and jet across; the wall toward the rooms stays full height. Wrong: a rail you snag on while walking the corridor; a rail that reads chest-high.
 
 ## PERF Profiling and bench
 

@@ -553,6 +553,7 @@ class Renderer2d final : public Renderer {
         // same grid the HUD minimap and the browser watch view draw.
         m_overview_terrain =
             buildOverviewTerrain(map, k_overview_terrain_cells, k_overview_terrain_cells);
+        // ISSUE 26-12-21-12 The 2D bird's-eye view draws a corner bend as its bounding square
         // The map's visible structure footprints -- built once per map, like the terrain.
         m_overview_structures = buildOverviewStructures(map);
         m_map = &map;

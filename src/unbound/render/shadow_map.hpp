@@ -15,6 +15,7 @@
 
 namespace unbound::render3d {
 
+/// \todo ISSUE 26-12-20-05 Wall shadows on the cave plaza have a staircase edge with dotted streaks
 /// \brief What a pass that reads the sun shadow map binds and pushes: the texture and its
 ///   comparison sampler (fragment sampler slot 0) and the shadow part of its `FragParams`.
 struct ShadowBinding {
