@@ -93,16 +93,18 @@ Contract (what the map test may pin):
   inside, standing on the outer floor with its back on the wall's face and its middle
   `house_centre_m` out along it. The two houses of a wall are mirror images. Plan coordinate a
   runs along the wall from the outer end, b out from the wall's face; the floor plan is `Layout`'s
-  house block. A wall tuple of `ground_walls` and `upper_walls` is (a0, b0, a1, b1, deep, doors):
-  a0 == a1 is a wall along b, a deep wall stands from the cellar floor, and each door is a (from,
-  to) span along the wall. An opening tuple of `front_ground` and `front_upper` is (from, to,
+  house block. A wall tuple of `ground_walls`, `upper_walls` and `upper_rails` is (a0, b0, a1, b1,
+  deep, doors): a0 == a1 is a wall along b, a deep wall stands from the cellar floor, and each door
+  is a (from, to) span along the wall. An opening tuple of `front_ground` and `front_upper` is (from, to,
   is_door) along a; `outer_end_windows` and `inner_end_windows` hold (ground spans, upper spans)
   along b. Outer walls are `house_wall_m` thick, inner walls `house_inner_wall_m`. The storeys are
   `storey_m` high and the slabs `slab_m` thick: the upper floor lies `storey_m` above the outer
   floor, the eaves two storeys above it. Doors are `door_height_m` high; windows are
   `window_height_m` high from `window_sill_m` over their storey's floor. A straight up ramp in
   `up_channel_a` over `up_ramp_b` rises toward the wall from the outer floor to a platform at the
-  upper floor under the upper slab's ramp hole. A straight down ramp in `down_channel_a` over
+  upper floor under the upper slab's ramp hole. The walls in `upper_rails` (the stairwell's sides
+  toward the upper corridor) stand only `parapet_height_m` above the upper floor; every other upper
+  wall reaches the eaves. A straight down ramp in `down_channel_a` over
   `down_ramp_b` falls toward the wall to the cellar floor, its head on a landing block flush with
   the outer floor from b `down_ramp_b[1]` to `down_ramp_b[1]` + `cellar_landing_m`. A balcony deck
   at the upper floor, `balcony_depth_m` deep from the front wall's outer face over `balcony_a`,
@@ -222,8 +224,9 @@ class Layout:
                            (9.0, 9.0, 9.0, 10.0, False, ()), (9.1, 5.0, 14.0, 5.0, False, ((10.0, 12.0),)))
     upper_walls: tuple = ((5.0, 0.0, 5.0, 8.6, False, ((1.0, 3.0), (5.5, 7.5))),
                           (0.0, 4.0, 4.9, 4.0, False, ()), (0.0, 8.5, 4.9, 8.5, False, ()),
-                          (7.0, 2.0, 7.0, 8.2, False, ()), (9.0, 0.0, 9.0, 8.2, False, ()),
-                          (7.1, 8.1, 8.9, 8.1, False, ()))
+                          (9.0, 0.0, 9.0, 8.2, False, ()))
+    # upper walls that stand only parapet_height_m above the upper floor (the stairwell's corridor sides)
+    upper_rails: tuple = ((7.0, 2.0, 7.0, 8.2, False, ()), (7.1, 8.1, 8.9, 8.1, False, ()))
     front_ground: tuple = ((1.5, 3.5, False), (6.0, 8.0, True), (10.0, 12.5, False))
     front_upper: tuple = ((2.5, 4.0, False), (5.0, 7.0, True), (10.0, 12.0, False))
     outer_end_windows: tuple = (((1.0, 3.5), (6.0, 8.5)), ((1.0, 3.0),))
@@ -721,6 +724,7 @@ def houses(lay):
                 out.append(box(a0, a1, 0.0, depth, floor, top, cuts))
             walls(lay.ground_walls, lay.cellar_floor_m, floor, under)
             walls(lay.upper_walls, up, up, top)
+            walls(lay.upper_rails, up, up, up + lay.parapet_height_m)
             ua0, ua1 = lay.up_channel_a
             da0, da1 = lay.down_channel_a
             ub0, ub1 = lay.up_ramp_b
