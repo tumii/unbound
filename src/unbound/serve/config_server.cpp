@@ -21,6 +21,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <thread>
 #include <variant>
 #include <vector>
@@ -47,8 +48,10 @@
 #include "src/unbound/serve/config_page_html.hpp"
 #include "src/unbound/serve/first_start.hpp"
 #include "src/unbound/serve/info_page_html.hpp"
+#include "src/unbound/serve/json_text.hpp"
 #include "src/unbound/serve/logo_anim_svg.hpp"
 #include "src/unbound/serve/logo_svg.hpp"
+#include "src/unbound/serve/map_editor_api.hpp"
 #include "src/unbound/serve/route_view.hpp"
 #include "src/unbound/world/map_catalog.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -131,6 +134,8 @@ struct Request {
 
 // Reads one HTTP/1.1 request (headers + Content-Length body) off a socket
 // with a receive timeout already set. Returns false on timeout/overrun/close.
+// Headers and body together stay within k_max_request_bytes, except for a map
+// save, whose body has its own cap (mapEditorBodyCap) beside the headers.
 bool readRequest(platform::SocketHandle fd, Request* out) {
     std::string data;
     std::size_t header_end = std::string::npos;
@@ -148,6 +153,10 @@ bool readRequest(platform::SocketHandle fd, Request* out) {
     std::istringstream line(data.substr(0, line_end));
     line >> out->method >> out->target;
     if (out->method.empty() || out->target.empty()) return false;
+    std::size_t const body_start = header_end + 4;
+    std::size_t const body_cap = mapEditorBodyCap(out->method, out->target, k_max_request_bytes);
+    std::size_t const data_cap =
+        body_cap == k_max_request_bytes ? k_max_request_bytes : body_start + body_cap;
     std::size_t content_length = 0;
     {
         std::string lowered = data.substr(0, header_end);
@@ -156,16 +165,15 @@ bool readRequest(platform::SocketHandle fd, Request* out) {
         if (pos != std::string::npos) {
             content_length = static_cast<std::size_t>(
                 std::strtoul(lowered.c_str() + pos + std::strlen("content-length:"), nullptr, 10));
-            if (content_length > k_max_request_bytes) return false;
+            if (content_length > body_cap) return false;
         }
     }
-    std::size_t const body_start = header_end + 4;
     while (data.size() - body_start < content_length) {
         platform::SocketSSize const n =
             ::recv(fd, platform::recvBuffer(buf), platform::bufferLen(sizeof(buf)), 0);
         if (n <= 0) return false;
         data.append(buf, static_cast<std::size_t>(n));
-        if (data.size() > k_max_request_bytes) return false;
+        if (data.size() > data_cap) return false;
     }
     out->body = data.substr(body_start, content_length);
     return true;
@@ -206,46 +214,6 @@ std::string trimmed(std::string const& s) {
 // the nine active domain files resolve to, as one full-format blob.
 std::string mergedConfigText(std::string const& config_dir) {
     return serializeGameConfig(loadGameConfigFromDomains(config_dir, nullptr));
-}
-
-std::string jsonString(std::string const& s) {
-    std::string out = "\"";
-    for (char c : s) {
-        switch (c) {
-            case '"':
-                out += "\\\"";
-                break;
-            case '\\':
-                out += "\\\\";
-                break;
-            case '\n':
-                out += "\\n";
-                break;
-            case '\r':
-                out += "\\r";
-                break;
-            case '\t':
-                out += "\\t";
-                break;
-            case '\b':
-                out += "\\b";
-                break;
-            case '\f':
-                out += "\\f";
-                break;
-            default:
-                if (static_cast<unsigned char>(c) < 0x20) {
-                    constexpr char k_hex_digits[] = "0123456789abcdef";
-                    out += "\\u00";
-                    out += k_hex_digits[(static_cast<unsigned char>(c) >> 4) & 0xF];
-                    out += k_hex_digits[static_cast<unsigned char>(c) & 0xF];
-                } else {
-                    out += c;
-                }
-        }
-    }
-    out += "\"";
-    return out;
 }
 
 // GET /configs: {domain: [discovered names...]}.
@@ -1433,6 +1401,17 @@ std::optional<std::string> readModelViewPng(ModelViewState const& state) {
     return bytes.str();
 }
 
+/// \brief The map editor's setup for a panel on `port` that was given none: the working directory's
+///   checkout or the runtime maps, with the bake log in the system's temporary directory (the
+///   working directory when there is none).
+MapEditorSetup runtimeMapEditorSetup(std::uint16_t port) {
+    std::error_code ignored;
+    std::filesystem::path const log = std::filesystem::temp_directory_path(ignored) /
+                                      ("unbound-map-bake-" + std::to_string(port) + ".log");
+    return defaultMapEditorSetup(".", platform::resolveRuntimePath("maps"),
+                                 platform::executableDir(), log.string());
+}
+
 }  // namespace
 
 std::string mapListJson(MapCatalog const& catalog) {
@@ -1483,12 +1462,15 @@ void ConfigServer::servePanel(std::string const& config_dir,
                               std::function<std::string(StartAction const&)> launch,
                               std::string const& replays_dir, std::string const& maps_dir,
                               std::function<ModelRenderResult(ModelShotSpec const&)> render_model,
-                              std::string const& routes_dir, std::function<void()> on_request) {
+                              std::string const& routes_dir, std::function<void()> on_request,
+                              MapEditorSetup const& map_editor) {
     ModelViewState model_view;
     ReplayPanel replay_panel;
     replay_panel.replays_dir = replays_dir;
     replay_panel.maps_dir = maps_dir;
     replay_panel.routes_dir = routes_dir;
+    MapEditorApi map_editor_api(map_editor.maps_dir.empty() ? runtimeMapEditorSetup(port())
+                                                            : map_editor);
     while (true) {
         platform::SocketHandle const fd = platform::acceptNoInherit(m_listen_fd);
         if (!platform::isValidSocket(fd)) {
@@ -1715,6 +1697,10 @@ void ConfigServer::servePanel(std::string const& config_dir,
                 // one-shot gate.
                 respond(fd, "200 OK", "text/plain", launch(*action) + "\n");
             }
+        } else if (isMapEditorTarget(request.target)) {
+            EditorReply const reply =
+                map_editor_api.handle(request.method, request.target, request.body);
+            respond(fd, reply.status, reply.content_type, reply.body);
         } else {
             respond(fd, "404 Not Found", "text/plain", "unknown endpoint\n");
         }

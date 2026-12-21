@@ -10,6 +10,7 @@
 
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/platform/socket_types.hpp"
+#include "src/unbound/serve/map_editor_api.hpp"
 #include "src/unbound/serve/model_shot_spec.hpp"
 #include "src/unbound/world/map_catalog.hpp"
 
@@ -493,6 +494,9 @@ struct ModelRenderResult {
 //                                 image/png, read from disk on every request; 404 text/plain
 //                                 "no model view\n" before the first successful render or
 //                                 when the file cannot be read.
+//   any  /editor/...             the browser map editor: its page and scripts, the map sources
+//                                 (list, open, save) and the bake; the contract is
+//                                 MapEditorApi's (map_editor_api.hpp).
 //   GET  /                       (in addition) a "model" page after "loadouts" that builds the
 //                                 spec text from its fields and posts it to /model_view: the
 //                                 suit, the loadout card's own rows and option filters for that
@@ -502,7 +506,9 @@ struct ModelRenderResult {
 //
 // Deliberately simple: binds the LOOPBACK interface only (a local control
 // panel, unlike the game transports), one blocking connection at a time,
-// Connection: close.
+// Connection: close. A request above 128 KiB, headers included, is closed
+// without an answer; a map save (mapEditorBodyCap) may have a body of up to
+// k_max_map_save_bytes beside headers of up to 128 KiB.
 /// \todo ISSUE 26-08-04-06 Server status tab in --configure (stop single children, restart)
 /// \todo ISSUE 26-09-30-40 Replay browser listing, inconsistencies and the unmarked viewer
 class ConfigServer {
@@ -535,12 +541,18 @@ class ConfigServer {
     ///   /route_rollout reads, or platform::resolveRuntimePath("routes") when empty; the routes
     ///   tab loads maps the same way the replay routes do. `on_request`, when set, is called on
     ///   the serving thread once per accepted connection, before its request is read; the panel
-    ///   uses it to reap launched children that have exited.
+    ///   uses it to reap launched children that have exited. `map_editor` says where /editor/ finds
+    ///   the map sources and how it bakes them. When its maps_dir is empty, the whole setup is
+    ///   defaultMapEditorSetup(".", platform::resolveRuntimePath("maps"),
+    ///   platform::executableDir(), <system temp dir>/unbound-map-bake-<port()>.log); `maps_dir`
+    ///   does not enter it. A map bake still running when the panel quits finishes on its own.
+    /// \pre As MapEditorApi's constructor.
     void servePanel(std::string const& config_dir,
                     std::function<std::string(StartAction const&)> launch,
                     std::string const& replays_dir = {}, std::string const& maps_dir = {},
                     std::function<ModelRenderResult(ModelShotSpec const&)> render_model = {},
-                    std::string const& routes_dir = {}, std::function<void()> on_request = {});
+                    std::string const& routes_dir = {}, std::function<void()> on_request = {},
+                    MapEditorSetup const& map_editor = {});
 
    private:
     platform::SocketHandle m_listen_fd = platform::k_invalid_socket;

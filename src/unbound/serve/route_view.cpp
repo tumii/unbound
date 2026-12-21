@@ -4,7 +4,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstdio>
 #include <fstream>
 #include <optional>
 #include <sstream>
@@ -13,6 +12,7 @@
 
 #include "src/unbound/route/route_file.hpp"
 #include "src/unbound/route/route_follow.hpp"
+#include "src/unbound/serve/json_text.hpp"
 #include "src/unbound/world/jet_clearance.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
@@ -23,25 +23,6 @@
 
 namespace unbound::serve {
 namespace {
-
-/// \brief `s` as a quoted JSON string; control characters are escaped as \\uXXXX.
-std::string jsonString(std::string_view s) {
-    std::string out = "\"";
-    for (char const c : s) {
-        if (c == '"' || c == '\\') {
-            out += '\\';
-            out += c;
-        } else if (static_cast<unsigned char>(c) < 0x20) {
-            char buf[8];
-            std::snprintf(buf, sizeof(buf), "\\u%04x", static_cast<unsigned>(c));
-            out += buf;
-        } else {
-            out += c;
-        }
-    }
-    out += '"';
-    return out;
-}
 
 /// \brief The route file's string for `end`.
 std::string_view routeEndName(route::RouteEnd end) {
@@ -189,8 +170,9 @@ std::string routeListingJson(std::filesystem::path const& dir) {
         route::Route const& r = *entry.route;
         out << "{\"file\":" << jsonString(entry.file)
             << ",\"ok\":true,\"map\":" << jsonString(r.map_name) << ",\"team\":" << int{r.team}
-            << ",\"suit\":" << jsonString(suit::name(r.suit)) << ",\"spawn_mm\":[" << r.spawn_x_mm
-            << "," << r.spawn_y_mm << "],\"approach_mm\":" << waypointsJson(r.approach)
+            << ",\"suit\":" << jsonString(std::string(suit::name(r.suit))) << ",\"spawn_mm\":["
+            << r.spawn_x_mm << "," << r.spawn_y_mm
+            << "],\"approach_mm\":" << waypointsJson(r.approach)
             << ",\"return_mm\":" << waypointsJson(r.ret) << ",\"legs\":" << r.policies.size()
             << ",\"score\":";
         if (entry.score) {
@@ -198,7 +180,7 @@ std::string routeListingJson(std::filesystem::path const& dir) {
             out << "{\"tier\":" << sc.tier << ",\"grab_ms\":" << tickMs(sc.grab_tick)
                 << ",\"capture_ms\":" << tickMs(sc.capture_tick)
                 << ",\"return_ms\":" << entry.return_ms
-                << ",\"end\":" << jsonString(routeEndName(sc.end)) << "}";
+                << ",\"end\":" << jsonString(std::string(routeEndName(sc.end))) << "}";
         } else {
             out << "null";
         }
@@ -265,8 +247,8 @@ RouteViewRun runRouteForView(GameMap const& map, route::Route const& route) {
 
 std::string routeRolloutJson(std::string_view file, RouteViewRun const& run) {
     std::ostringstream out;
-    out << "{\"ok\":true,\"file\":" << jsonString(file)
-        << ",\"end\":" << jsonString(viewEndName(run.end))
+    out << "{\"ok\":true,\"file\":" << jsonString(std::string(file))
+        << ",\"end\":" << jsonString(std::string(viewEndName(run.end)))
         << ",\"grab_ms\":" << tickMs(run.grab_tick)
         << ",\"capture_ms\":" << tickMs(run.capture_tick) << ",\"samples\":[";
     for (std::size_t i = 0; i < run.samples.size(); ++i) {
