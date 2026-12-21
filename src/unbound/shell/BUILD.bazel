@@ -277,8 +277,6 @@ cc_test(
     deps = [
         ":voice_timers",
         "//src/unbound/render:api",
-        "//src/unbound/render:hud",
-        "//src/unbound/render:hud_layout",
         "//src/unbound/render:spectator_row",
         "//src/unbound/world:chat",
         "//unbound/game:flag",

@@ -3024,3 +3024,20 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# Both teams' timed calls folded, filled into the HUD state per team and gated for a team's box. Here
+# and not in shell, which may not reach render:hud.
+cc_test(
+    name = "team_voice_timers_smoke_test",
+    srcs = ["team_voice_timers_smoke_test.cc"],
+    deps = [
+        "//src/unbound/render:api",
+        "//src/unbound/render:hud",
+        "//src/unbound/render:hud_layout",
+        "//src/unbound/shell:voice_timers",
+        "//src/unbound/world:chat",
+        "//unbound/game:voice_line",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
