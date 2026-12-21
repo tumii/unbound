@@ -51,7 +51,7 @@ From code read on `main` at 2382ae665, 2026-12-21. The branch forked at 7027550d
 
 ## Pieces
 
-1. `PLAN-map-editor-child-output.md`, pair low, no dependencies, **ready**. A new leaf target `platform:logged_child` (`spawnLogged`, `LoggedChild`): stdout and stderr go to a file, the exit code is kept, and a bare name is looked up in PATH. `process.hpp` (96 dependents) is untouched.
+1. Child output, **merged**: the leaf `platform:logged_child` (`spawnLogged`, `LoggedChild`): stdout and stderr go to a file, stdin is empty, the exit code is kept, a bare name is searched for.
 2. The tab, split in three by the size check. They run strictly in this order; between 2a and 2c the editor in the panel draws but cannot list maps, while the Python server still works.
    - 2a. `PLAN-map-editor-serve.md`, pair normal, after 1, **ready**. `ConfigServer` answers `/editor/`: the embedded editor files, list, open, save and bake, in the new leaf `serve:map_editor_api`.
    - 2b. `PLAN-map-editor-page.md`, pair normal, after 2a, **ready**. The nav icon, the iframe page, `#editor`, and the client flag `--map-editor`.
@@ -63,20 +63,21 @@ From code read on `main` at 2382ae665, 2026-12-21. The branch forked at 7027550d
 ## Branch state (orchestrator)
 
 - Forked from `main` at 7027550df; `main` last merged in: 3b3470154.
-- Branch head after the last merge: 38bcb69cc; unit gate green there: (not yet run).
+- Branch head after the last merge: 9225fc823; unit gate green there: yes (1110).
 - Open issue files the branch filed: none.
 
 ## In flight (orchestrator)
 
-Empty.
+Piece 2a (serve), coder in its own worktree.
 
 ## Resume here (orchestrator)
 
-Pieces 1, 2a, 2b and 2c are ready and run one after the other. The planner writes piece 3 (`PLAN-map-editor-ship.md`) next.
+Piece 1 is merged. 2a, 2b and 2c are ready and run one after the other; piece 3 is ready and may run beside 2b or 2c once 2a is in. The planner writes piece 4 next.
 
 ## Leftovers for the cleanup plan (orchestrator)
 
-None yet.
+- `logged_child.hpp`: the header says a second `spawnLogged` on the same path fails on Windows while a surviving grandchild holds the log; the first child still running does the same, and on POSIX a second spawn truncates the log under the running child. State both.
+- `logged_child_windows.cpp` has never been compiled: build it on the Windows PC before the branch end.
 
 ## Held playtest steps (orchestrator)
 
