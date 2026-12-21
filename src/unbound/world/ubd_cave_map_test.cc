@@ -821,7 +821,9 @@ TEST(UbdCaveMap, NoWallStructurePokesThroughTheTop) {
 
 // gen_cave.py's Contract (mm): each house's middle 124 m out along its wall, `house_length_m` by
 // `house_depth_m` inside; the cellar floor, the outer floor, `storey_m`, `door_height_m`,
-// `parapet_height_m`, `roof_pitch_deg`, `house_wall_m`.
+// `parapet_height_m`, `roof_pitch_deg`, `house_wall_m`. The upper floor (ramp platform and balcony
+// deck) lies `storey_m` over the outer floor, the eaves two storeys; the gable spans
+// `house_depth_m` + `house_wall_m`.
 constexpr double k_house_at = 124000.0;
 constexpr double k_house_length = 14000.0;
 constexpr double k_house_depth_in = 10000.0;
@@ -937,6 +939,38 @@ TEST(UbdCaveMap, EachBalconyStandsAtTheUpperFloorWithAOneMetreParapet) {
                 structureTopBelow(plan(a, sg, 6.0, 13.2), k_outer, k_upper_floor + 3000.0);
             ASSERT_TRUE(rail.has_value()) << house(a, sg);
             EXPECT_NEAR(*rail, *deck + k_parapet, 1.0) << house(a, sg) << " parapet";
+        }
+    }
+}
+
+// `front_ground`'s first window spans a 1.5-3.5; `window_sill_m` 1 m, `window_height_m` 1.2 m.
+TEST(UbdCaveMap, EachHousesFrontWindowIsOpenFromItsSillForItsHeightWithWallAboveAndBelow) {
+    constexpr double k_sill = 1000.0;
+    constexpr double k_window = 1200.0;
+    for (double const a : k_wall_deg) {
+        for (double const sg : k_sides) {
+            std::string const what = house(a, sg) + " front window";
+            Xy const p = plan(a, sg, 2.5, 10.15);
+            expectOpen(p, k_outer + k_sill + 10.0, k_outer + k_sill + k_window - 10.0, what);
+            expectSpan(p, k_outer + 10.0, k_outer + k_sill - 10.0, true, what.c_str());
+            expectSpan(p, k_outer + k_sill + k_window + 10.0, k_upper_floor - 400.0, true,
+                       what.c_str());
+        }
+    }
+}
+
+// `pillar_a` (5, 9), halfway across the `balcony_depth_m` 3 m deck from the front's outer face.
+TEST(UbdCaveMap, TwoPillarsCarryEachBalconyFromTheOuterFloorToTheDeck) {
+    double const b = (k_house_depth_in + k_house_wall + 1500.0) / 1000.0;
+    for (double const a : k_wall_deg) {
+        for (double const sg : k_sides) {
+            for (double const pa : {5.0, 9.0}) {
+                std::string const what = house(a, sg) + " pillar at a " + std::to_string(pa);
+                expectSpan(plan(a, sg, pa, b), k_outer + 300.0, k_upper_floor - 400.0, true,
+                           what.c_str());
+            }
+            expectOpen(plan(a, sg, 7.0, b), k_outer + 10.0, k_upper_floor - 400.0,
+                       house(a, sg) + " between the pillars");
         }
     }
 }
