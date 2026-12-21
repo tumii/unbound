@@ -103,6 +103,13 @@ cc_library(
     hdrs = ["json_text.hpp"],
 )
 
+# Whether a request to the panel comes from its own pages: the rule on the Host and Origin headers.
+cc_library(
+    name = "request_guard",
+    srcs = ["request_guard.cpp"],
+    hdrs = ["request_guard.hpp"],
+)
+
 # The configure page's routes tab: the route file listing, a map's stands and a route's rollout
 # through the route follower, as JSON text.
 cc_library(
