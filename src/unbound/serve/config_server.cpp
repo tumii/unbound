@@ -185,6 +185,8 @@ bool readRequest(platform::SocketHandle fd, Request* out) {
 
 // Sends the whole response: send() is looped until every byte is out, retried on EINTR, and
 // abandoned when the socket fails.
+// ISSUE 26-12-22-01 The configure panel can be framed by a foreign page and stalled by a slow
+// client
 void respond(platform::SocketHandle fd, char const* status, char const* content_type,
              std::string const& body) {
     std::ostringstream out;
