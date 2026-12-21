@@ -902,6 +902,7 @@ cc_test(
         ":hemisphere_mesh",
         ":jet_trail",
         ":mail_pattern",
+        ":seat_carry",
         ":thruster_root",
         ":thruster_stalk",
         ":tube_path",

@@ -45,6 +45,7 @@
 #include "src/unbound/render/jet_trail.hpp"
 #include "src/unbound/render/mail_pattern.hpp"
 #include "src/unbound/render/renderer_api.hpp"
+#include "src/unbound/render/seat_carry.hpp"
 #include "src/unbound/render/thruster_root.hpp"
 #include "src/unbound/render/thruster_stalk.hpp"
 #include "src/unbound/render/tube_path.hpp"
@@ -1822,6 +1823,63 @@ TEST(SuitMeshDrawsTest, TheWholeSuitDrawsEveryPartButTheHandsThenItsArmourThenFo
             EXPECT_EQ(draws.size(), (k_body_part_max - 2) + armour + (2 * k_hand_part_count));
             expectDocumentedDraws(state, aim, now, motion, table, SuitMeshScope::k_whole, true,
                                   draws);
+        }
+    }
+}
+
+void expectSameCarryFrame(render3d::CarryFrame const& got, render3d::CarryFrame const& want) {
+    EXPECT_QUANTITY_NEAR(got.origin.x, want.origin.x, 1e-9 * mm);
+    EXPECT_QUANTITY_NEAR(got.origin.y, want.origin.y, 1e-9 * mm);
+    EXPECT_QUANTITY_NEAR(got.origin.z, want.origin.z, 1e-9 * mm);
+    for (auto const& [g, w] : {std::pair{got.right, want.right}, std::pair{got.up, want.up},
+                               std::pair{got.forward, want.forward}}) {
+        EXPECT_NEAR(g.x, w.x, 1e-12);
+        EXPECT_NEAR(g.y, w.y, 1e-12);
+        EXPECT_NEAR(g.z, w.z, 1e-12);
+    }
+}
+
+TEST(SuitMeshDrawsTest, ExactlyThePelvisDrawsCarryTheSeatCarryOfTheSamePoses) {
+    SuitMeshTable table = madeUpSuitMeshTable();
+    for (suit::SuitType const suit : k_mesh_suits) {
+        auto const s = static_cast<std::size_t>(suit);
+        for (std::size_t i = 0; i < k_body_part_max; ++i) {
+            if (suitBody(suit)[i].kind == BodyPartKind::k_pelvis) {
+                table.armor_mesh[s][i] = (1000 * s) + 100 + i;
+                table.shell_mesh[s][i] = (1000 * s) + 300 + i;
+            }
+        }
+    }
+    for (suit::SuitType const suit : k_mesh_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        auto const s = static_cast<std::size_t>(suit);
+        PlayerState const state = meshAgent(suit);
+        WeaponAim const aim = egoAim(state);
+        TickPoint const now = tickFromNanos(k_pose_ns);
+        for (BodyMotion const& motion : meshMotions()) {
+            render3d::SeatCarry const want =
+                render3d::seatCarryFrames(suit, posedBodyPartPoses(state, aim, now, motion));
+            for (SuitMeshScope const scope :
+                 {SuitMeshScope::k_whole, SuitMeshScope::k_first_person_body,
+                  SuitMeshScope::k_first_person_arms}) {
+                std::vector<SuitMeshDraw> const draws =
+                    suitMeshDraws(state, AgentPresentation{}, aim, now, motion, table, scope, true);
+                std::size_t pelvis_draws = 0;
+                for (SuitMeshDraw const& draw : draws) {
+                    std::size_t const local = draw.mesh - (1000 * s);
+                    bool const hand = local >= 200 && local < 300;
+                    bool const pelvis =
+                        !hand && suitBody(suit)[local % 100].kind == BodyPartKind::k_pelvis;
+                    SCOPED_TRACE(draw.mesh);
+                    ASSERT_EQ(draw.carry.has_value(), pelvis);
+                    if (!pelvis) continue;
+                    ++pelvis_draws;
+                    expectSameCarryFrame(draw.carry->right, want.right);
+                    expectSameCarryFrame(draw.carry->left, want.left);
+                }
+                // Base, armour and shell of the pelvis wherever the scope draws the pelvis.
+                EXPECT_EQ(pelvis_draws, scope == SuitMeshScope::k_first_person_arms ? 0u : 3u);
+            }
         }
     }
 }
