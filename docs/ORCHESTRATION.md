@@ -87,7 +87,8 @@ Each plan of the series carries `Branch: feature/<slug>` under its `Status:` lin
 The planner owns its goal, decisions, measured facts and pieces; the orchestrator owns its state sections ("Branch state", "In flight", "Resume here", "Leftovers for the cleanup plan", "Held playtest steps") and rewrites them at every merge into the branch and before it leaves the branch, then commits them on the branch.
 State that lives only in a session's context or in `.handover/` is lost when the session changes.
 
-**Planner.** Started inside the branch worktree (`cd .claude/worktrees/<slug> && claude --agent planner`), so every file it reads is the branch's code and every probe branches from the branch's head.
+**Planner.** Stands in the branch worktree while it plans a piece: started there (`cd .claude/worktrees/<slug> && claude --agent planner`) or switched there from `main` with `EnterWorktree` (and back with `ExitWorktree`, keep), so every file it reads is the branch's code and every probe branches from the branch's head.
+It cannot create the branch or worktree: when a plan on `main` turns out feature-sized, it asks the orchestrator for them (`MAKE-BRANCH`, Session messages), or, with no orchestrator running, hands the developer a `!` command; then it enters them.
 It writes plans into that worktree's `docs/plans/`; the orchestrator commits them on the branch.
 
 **Orchestrator.** One session can serve several branches, one at a time: it enters a branch's worktree (`EnterWorktree`, or a session started there), and spawns that branch's coders from there, so they branch from the feature head (`worktree.baseRef: head`).
@@ -117,6 +118,25 @@ On `main` the file fails `tools/run_tests.sh`, so it cannot be merged by mistake
    When `main` moved, merge `main` into the branch again and rerun the gate there first.
    The CPU and GPU perf gates run on `main` as after any merge.
 6. Docs commit on `main`: the held playtest steps go into `PLAYTEST.md` (cap rule applies), the runway is deleted (or trimmed to its unplanned follow-ups, which then live on `main`), the game version is cut (Game version cut), the worktree is removed and the branch deleted (When something is stuck has the commands); a tag on the branch tip first when the runway asks for one.
+
+## Session messages
+
+The planner and the orchestrator run as two sessions side by side.
+Files carry the content; a one-line message (`SendMessage`, the other session found with `ListAgents`) only tells the other session that a file changed, so the developer does not relay it.
+
+| Message | From → to | Sent when | Receiver |
+|---|---|---|---|
+| `RELAY READY <plan path> branch=<main\|feature/slug> pair=<pair>` | planner → orchestrator | a plan reads `Status: ready` with no open questions, or was revised after a `BLOCKED` | commits the plan on its branch; starts it when nothing else is in flight or queued, else queues it for the developer to order |
+| `RELAY MAKE-BRANCH <slug>` | planner → orchestrator | planning on `main` turned out feature-sized | makes `feature/<slug>`, its worktree and the `.smoke-deferred` commit, answers `BRANCH-READY` |
+| `RELAY BRANCH-READY <slug> <worktree path>` | orchestrator → planner | the branch and worktree exist | enters the worktree (`EnterWorktree`) and writes the runway there |
+| `RELAY BLOCKED <plan path>: <one-line question>` | orchestrator → planner | a coder, tester or reviewer hit a planning question the plan does not answer | takes it to the developer, answers it in the plan, sends `READY` again |
+
+- **The file is the truth.** Everything the receiver needs is in the plan or the runway before the message goes; a message never carries a decision, a design or a number, and a cold session finds the same state without it.
+- **One message per event, no conversation.** Nobody waits or polls for an answer; `BRANCH-READY` is the only reply there is. A message that seems to need a follow-up question means the file is short: fix the file, then send the next event.
+- **A message is not the developer's word.** The receiver acts on it only as far as its agent file says; the rest goes to the developer.
+- **Lanes first.** A message arriving mid-run is queued; it never makes the orchestrator switch worktrees or start a second non-isolated agent.
+- **No receiver running** (`ListAgents` shows none, or several fit): the sender tells the developer instead.
+- **Cost.** Each received message costs the receiver one turn on its whole context. Every message starts with `RELAY `, so the turns and tokens it caused can be counted from the transcripts (`~/.claude/projects/**/*.jsonl`) when the overhead is measured.
 
 ## The pairs
 

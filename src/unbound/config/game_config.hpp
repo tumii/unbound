@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include <array>
 #include <map>
 #include <optional>
 #include <string>
@@ -129,10 +130,10 @@ struct GameConfig {
     // no tilt; the flight lean never rolls the view. With body_motion false there is no board
     // roll, so the view never rolls whatever this value.
     int first_person_tilt_percent = 33;
-    // How much of the ego's own suit its first-person view draws (3D only): "none" (nothing,
-    // not even held weapons or the robot arms), "low" (held and stowed weapons and items,
-    // utility and carrier arm), "med" (as low plus forearms and hands; the default) or "high"
-    // (as med with the whole suit as seen from third person except the head; ski board,
+    // How much of the ego's own suit its first-person view draws (3D only): "no" (nothing,
+    // not even held weapons or the robot arms), "med" (held and stowed weapons and items,
+    // utility and carrier arm, forearms and hands; the default) or "high" (as med with the
+    // whole suit as seen from third person except the head; ski board,
     // thrusters and contact shadow too). Any other value is rejected at parse time (the
     // EnumField path). Applies live: a config-menu edit changes the next frame. The tokens are
     // render/self_view.hpp's selfViewFromToken words.
@@ -199,9 +200,10 @@ struct GameConfig {
     int effect_color_r = 51;
     int effect_color_g = 204;
     int effect_color_b = 255;
-    // Join metadata like player_color ("player_gender = male|female"), announced through the
-    // roster: the body and voice other players see and hear for this player (no gameplay
-    // effect). Any other value is rejected at parse time (the EnumField path). Applies live.
+    // Game domain. Join metadata like player_color ("player_gender = male|female"), announced
+    // through the roster: the body and voice other players see and hear for this player (no
+    // gameplay effect). Any other value is rejected at parse time (the EnumField path). Applies
+    // live.
     std::string player_gender = "male";
     // A stable per-player id, announced alongside name/color as join metadata
     // (unbound/state/agent_identity.hpp AgentIdentity::uid) so the server's stats accumulator
@@ -1113,6 +1115,22 @@ inline constexpr std::string_view k_tutorial_loadouts_name = "tutorial";
 ///   missing tutorial.loadouts.cfg. `\n`-terminated lines.
 [[nodiscard]] std::string_view tutorialLoadoutsFileText();
 
+/// \brief The saved-config names of the shipped graphics presets, configs/<name>.graphics.cfg, in
+///   rising detail order.
+/// \detail Only their graphics domain exists; no other domain file of these names ships. Each is a
+///   full graphics file: default.graphics.cfg's window, frame-rate and UI keys, and its own
+///   drawing detail (suit_model, glow_percent, local_lights, death_debris). "high" equals
+///   default.graphics.cfg apart from its comment line.
+inline constexpr std::array<std::string_view, 3> k_graphics_preset_names = {"low", "medium",
+                                                                            "high"};
+
+/// \brief The text of the shipped configs/<name>.graphics.cfg for a k_graphics_preset_names
+///   `name`, spelled out here so a config dir that was not copied from configs/ still has the
+///   presets (default_config_files_test pins the two equal): ensureConfigDir seeds them; every
+///   load reads the files. std::nullopt for any other name.
+///   `\n`-terminated lines.
+[[nodiscard]] std::optional<std::string_view> graphicsPresetFileText(std::string_view name);
+
 /// \brief The text of `dir`/<name>.<domain>.cfg, or std::nullopt when that file cannot be read.
 /// \detail The one exception: a missing loadouts file of k_tutorial_loadouts_name reads as
 ///   tutorialLoadoutsFileText(). Writes nothing.
@@ -1122,9 +1140,12 @@ inline constexpr std::string_view k_tutorial_loadouts_name = "tutorial";
 
 /// \brief One-time setup for `dir`.
 /// \detail If `dir` doesn't exist yet: creates it and seeds `dir`/default.<domain>.cfg from schema
-///   defaults, `dir`/default.crosshair.cfg (`defaultCrosshairFileText()`) and
-///   `dir`/tutorial.loadouts.cfg (`tutorialLoadoutsFileText()`); writes no active.cfg. No-op if
-///   `dir` already exists. Returns a one-line human-readable note, or empty if nothing happened.
+///   defaults, `dir`/default.crosshair.cfg (`defaultCrosshairFileText()`),
+///   `dir`/tutorial.loadouts.cfg (`tutorialLoadoutsFileText()`) and every
+///   `dir`/<preset>.graphics.cfg (`graphicsPresetFileText`); writes no active.cfg. If `dir` exists,
+///   writes only the graphics preset files it lacks (no writer ever changes one, so an existing
+///   file is never touched). Returns a one-line human-readable note, or empty if nothing was
+///   written.
 std::string ensureConfigDir(std::string const& dir);
 
 /// \brief `dir`/active.cfg read back as domain -> saved-config name.
@@ -1184,12 +1205,12 @@ inline constexpr std::string_view k_protected_config_name = "default";
 [[nodiscard]] bool isProtectedConfigName(std::string_view name);
 
 /// \brief Whether `<name>.<domain>.cfg` is a shipped file that no writer taking a hand-picked name
-///   may write: every domain of the protected name (isProtectedConfigName), and the loadouts
+///   may write: every domain of the protected name (isProtectedConfigName), the loadouts
 ///   domain of k_tutorial_loadouts_name (the set every fresh player set copies its loadouts
-///   from). Case-sensitive. Pure.
+///   from) and the graphics domain of each k_graphics_preset_names name. Case-sensitive. Pure.
 /// \detail Every such writer (saveConfigDomain, the loadout screen, the browser panel's POSTs,
 ///   ensureNamedConfigFiles, installPlayerConfig) refuses or redirects a read-only file; only
-///   ensureConfigDir seeds them into a config directory that did not exist yet.
+///   ensureConfigDir seeds them.
 [[nodiscard]] bool isReadOnlyConfigFile(std::string_view name, ConfigSection domain);
 
 /// \brief Whether `a` and `b` differ in `domain`'s fields: serializeGameConfigDomain(domain, a)

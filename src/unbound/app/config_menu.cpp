@@ -100,6 +100,10 @@ bool fieldShownInMenu(FieldDescriptor const& field, bool show_advanced) {
            field.section != ConfigSection::k_loadouts;
 }
 
+bool fieldMattersFor(FieldDescriptor const& field, GameConfig const& config) {
+    return field.key != "mesh_quality" || config.suit_model == "mesh";
+}
+
 std::string loadoutHintText(GameConfig const& config) {
     std::string const key =
         config.bind_loadout_screen.primary.empty() ? "unbound" : config.bind_loadout_screen.primary;
@@ -655,7 +659,9 @@ void drawSectionTab(ConfigMenuState* menu, GameConfig* config, ConfigSection sec
     for (FieldDescriptor const& field : fieldDescriptors()) {
         if (field.section != section || field.hidden) continue;
         any_field = true;
-        if (!fieldShownInMenu(field, menu->show_advanced)) continue;
+        if (!fieldShownInMenu(field, menu->show_advanced) || !fieldMattersFor(field, *config)) {
+            continue;
+        }
         shown.push_back(&field);
         if (!fieldAppliesLive(field)) any_restart_shown = true;
     }

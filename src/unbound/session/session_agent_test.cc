@@ -247,7 +247,7 @@ TEST(ToAgentIdentityTest, CopiesEachGender) {
 // The config -> identity -> player-info path the app takes for the local player.
 TEST(GenderSettingSmokeTest, AFemaleConfigReachesThePlayerInfoWire) {
     DomainParseResult const parsed =
-        parseGameConfigDomain(ConfigSection::k_player, "player_gender = female\n");
+        parseGameConfigDomain(ConfigSection::k_game, "player_gender = female\n");
     ASSERT_TRUE(parsed.warnings.empty());
     PlayerIdentity identity;
     identity.name = parsed.config.player_name;

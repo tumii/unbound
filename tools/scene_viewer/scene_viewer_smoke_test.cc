@@ -242,10 +242,10 @@ TEST(SceneViewerSmokeTest, EverySuitInMeshModeFromTheSideWhileJettingExitsZero) 
     }
 }
 
-// The heavy in mesh mode from first person at self_view high and none each writes its shot and
+// The heavy in mesh mode from first person at self_view high and no each writes its shot and
 // exits 0. Same GPU-less skip as above.
-TEST(SceneViewerSmokeTest, FirstPersonSelfViewHighAndNoneEachWriteAShotAndExitZero) {
-    for (char const* level : {"high", "none"}) {
+TEST(SceneViewerSmokeTest, FirstPersonSelfViewHighAndNoEachWriteAShotAndExitZero) {
+    for (char const* level : {"high", "no"}) {
         SCOPED_TRACE(level);
         std::string const out_dir = testing::TempDir() + "/scene_viewer_smoke_self_view_" + level;
         std::filesystem::remove_all(out_dir);

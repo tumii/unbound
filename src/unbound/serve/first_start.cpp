@@ -3,6 +3,7 @@
 #include "src/unbound/serve/first_start.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <filesystem>
 #include <fstream>
@@ -116,34 +117,37 @@ std::optional<std::string> createPlayerSet(std::string const& dir, std::string c
     return slug;
 }
 
+std::string_view graphicsPresetName(DetailLevel detail) {
+    switch (detail) {
+        case DetailLevel::k_low:
+            return k_graphics_preset_names[0];
+        case DetailLevel::k_medium:
+            return k_graphics_preset_names[1];
+        case DetailLevel::k_high:
+            break;
+    }
+    return k_graphics_preset_names[2];
+}
+
 GameConfig applyDisplaySetup(GameConfig config, int width, int height, WindowMode mode,
                              DetailLevel detail, int ui_scale_percent) {
-    GameConfig const schema;
+    // The display step's own answers and the screenshot folder are not part of the detail level.
+    static constexpr std::array<std::string_view, 7> k_kept_keys = {
+        "window_width", "window_height",  "window_mode",   "ui_scale_percent",
+        "vsync",        "max_render_fps", "screenshot_dir"};
+    GameConfig const preset =
+        parseGameConfigDomain(ConfigSection::k_graphics,
+                              std::string(*graphicsPresetFileText(graphicsPresetName(detail))))
+            .config;
+    for (FieldDescriptor const& descriptor : fieldDescriptors()) {
+        if (descriptor.section != ConfigSection::k_graphics) continue;
+        if (std::ranges::find(k_kept_keys, descriptor.key) != k_kept_keys.end()) continue;
+        copyField(descriptor.spec, config, preset);
+    }
     config.window_width = width;
     config.window_height = height;
     config.window_mode = std::string(windowModeToken(mode));
     config.ui_scale_percent = ui_scale_percent;
-    config.render_mode = "3d";
-    switch (detail) {
-        case DetailLevel::k_low:
-            config.glow_percent = 0;
-            config.local_lights = 0;
-            config.suit_model = "capsule";
-            config.death_debris = false;
-            break;
-        case DetailLevel::k_medium:
-            config.glow_percent = schema.glow_percent;
-            config.local_lights = schema.local_lights;
-            config.suit_model = "body";
-            config.death_debris = true;
-            break;
-        case DetailLevel::k_high:
-            config.glow_percent = schema.glow_percent;
-            config.local_lights = schema.local_lights;
-            config.suit_model = "mesh";
-            config.death_debris = true;
-            break;
-    }
 
     std::vector<std::string GameConfig::*> const members = hudElementMembers();
     std::array<std::string, 64> lines;

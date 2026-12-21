@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "src/unbound/config/game_config.hpp"
@@ -18,8 +19,12 @@
 // the config dir.
 namespace unbound {
 
-/// \brief The detail level of the setup wizard's display step.
+/// \brief The detail level of the setup wizard's display step; each names a shipped graphics
+///   preset (graphicsPresetName). The step preselects k_high.
 enum class DetailLevel : std::uint8_t { k_low, k_medium, k_high };
+
+/// \brief The k_graphics_preset_names entry of `detail`: "low", "medium" or "high". Pure.
+[[nodiscard]] std::string_view graphicsPresetName(DetailLevel detail);
 
 /// \brief One known player of a config dir.
 struct PlayerEntry {
@@ -68,18 +73,15 @@ inline constexpr char const* k_setup_display_range_text =
                                                          Gender gender = Gender::k_male);
 
 /// \brief `config` with the display step's answers applied (graphics and hud domains only).
-/// \detail Sets window_width = `width`, window_height = `height`, window_mode =
-///   windowModeToken(`mode`) and ui_scale_percent = `ui_scale_percent`; for every level render_mode
-///   = "3d"; view_mode is left as it was. Per level:
-///   - k_low: glow_percent 0, local_lights 0, suit_model "capsule", death_debris false;
-///   - k_medium: glow_percent = GameConfig{}.glow_percent, local_lights =
-///     GameConfig{}.local_lights, suit_model "body", death_debris true;
-///   - k_high: glow_percent = GameConfig{}.glow_percent, local_lights =
-///     GameConfig{}.local_lights, suit_model "mesh", death_debris true.
-///   The hud_element_1..64 fields are replaced by fitHudLines(their current values,
-///   uiViewport(width, height, ui_scale_percent).width, uiViewport(width, height,
-///   ui_scale_percent).height).lines (the logical viewport, render/ui_scale.hpp). Every other field
-///   (spectator_element_* included) is returned unchanged. Pure.
+/// \detail Every graphics field except window_width, window_height, window_mode,
+///   ui_scale_percent, vsync, max_render_fps and screenshot_dir takes the value of the preset
+///   graphicsPresetName(`detail`) (graphicsPresetFileText parsed onto the schema defaults); then
+///   window_width = `width`, window_height = `height`, window_mode = windowModeToken(`mode`) and
+///   ui_scale_percent = `ui_scale_percent`; view_mode is left as it was. The hud_element_1..64
+///   fields are replaced by fitHudLines(their current values, uiViewport(width, height,
+///   ui_scale_percent).width, uiViewport(width, height, ui_scale_percent).height).lines (the
+///   logical viewport, render/ui_scale.hpp). Every other field (spectator_element_* included) is
+///   returned unchanged. Pure.
 /// \pre k_setup_min_width <= width <= k_setup_max_width && k_setup_min_height <= height <=
 ///   k_setup_max_height && k_min_ui_scale_percent <= ui_scale_percent <= k_max_ui_scale_percent.
 [[nodiscard]] GameConfig applyDisplaySetup(GameConfig config, int width, int height,

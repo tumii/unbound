@@ -423,7 +423,7 @@ struct SceneScript {
     ///   parse error (`"unknown --mesh-quality '<v>'"`). Repeatable, the last one wins. Defaults
     ///   to `k_high`, the game's default.
     render::MeshQuality mesh_quality = render::MeshQuality::k_high;
-    /// `--self-view none|low|med|high`: `FrameScene::self_view`, the
+    /// `--self-view no|med|high`: `FrameScene::self_view`, the
     ///   `render::selfViewFromToken` words; any other value is the parse error `"unknown
     ///   --self-view '<v>'"`; repeated: the last wins. Accepted with every camera; only
     ///   `--camera first` shows a difference. Defaults to `k_med`, the game's default.
@@ -815,7 +815,7 @@ struct SceneScript {
 ///   the last one wins and a script can override a wrapper's default), `--mesh-quality
 ///   high|ultra` (see `SceneScript::mesh_quality`), `--mesh-armor on|off` (see
 ///   `SceneScript::mesh_armor`), `--mesh-view shaded|wireframe|clay` (see
-///   `SceneScript::mesh_view`), `--self-view none|low|med|high` (see `SceneScript::self_view`),
+///   `SceneScript::mesh_view`), `--self-view no|med|high` (see `SceneScript::self_view`),
 ///   `--body-motion on|off` (see `SceneScript::body_motion`), `--death-debris on|off` (see
 ///   `SceneScript::death_debris`), `--glow-percent N` (see `SceneScript::glow_percent`),
 ///   `--tilt-percent N` (see `SceneScript::tilt_percent`), `--third-port <1|2|3>` (see

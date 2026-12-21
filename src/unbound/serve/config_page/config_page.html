@@ -150,8 +150,8 @@ button.action:disabled { background:#333; color:#778; cursor:not-allowed; }
 <div class="row" id="setup-max-fps-row"><label>max fps</label><input type="number" id="setup-max-fps" min="30" max="1000" step="1" value="240"></div>
 <div class="row"><label>detail</label><select id="setup-detail">
 <option value="low">low</option>
-<option value="medium" selected>medium</option>
-<option value="high">high</option>
+<option value="medium">medium</option>
+<option value="high" selected>high</option>
 </select></div>
 <div class="row"><label>UI size</label><select id="setup-ui-scale">
 <option value="75">75 %</option>
@@ -587,8 +587,9 @@ function makeCheckRow(parent, field, key, value) {
 // Rows that only matter while another field holds a value: max_render_fps caps the frame rate
 // only with vsync off (with vsync on the display's refresh paces the frames), window_width and
 // window_height size only the windowed window (borderless and fullscreen take the display's own
-// resolution).
+// resolution), mesh_quality sets how finely only mesh suits are built.
 const k_dependent_rows = {
+  mesh_quality: () => values.suit_model === 'mesh',
   max_render_fps: () => values.vsync !== 'true',
   window_width: () => values.window_mode !== 'borderless' && values.window_mode !== 'fullscreen',
   window_height: () => values.window_mode !== 'borderless' && values.window_mode !== 'fullscreen',
@@ -1525,7 +1526,7 @@ function makeSelectRow(parent, field, key, value) {
   }
   select.onchange = () => {
     values[key] = select.value;
-    if (key === 'game_mode' || key === 'window_mode') applyModeRows();
+    if (key === 'game_mode' || key === 'window_mode' || key === 'suit_model') applyModeRows();
   };
   row.append(select);
   parent.append(row);

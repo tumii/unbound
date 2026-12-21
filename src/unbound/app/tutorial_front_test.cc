@@ -164,10 +164,14 @@ TEST(WithNameDialogAnswersTest, WritesTheNameColoursAndGenderAndLeavesEverything
         EXPECT_EQ(out.tutorial_completed, fresh.tutorial_completed);
         EXPECT_EQ(out.window_width, fresh.window_width);
         EXPECT_EQ(out.map_path, fresh.map_path);
-        // Every domain but the player's is untouched as a whole.
+        // Every domain but the player's is untouched as a whole, the game domain apart from the
+        // gender it holds.
+        GameConfig out_with_fresh_gender = out;
+        out_with_fresh_gender.player_gender = fresh.player_gender;
         for (ConfigSection const domain : allConfigSections()) {
             if (domain != ConfigSection::k_player) {
-                EXPECT_FALSE(domainDiffers(domain, out, fresh)) << configSectionName(domain);
+                EXPECT_FALSE(domainDiffers(domain, out_with_fresh_gender, fresh))
+                    << configSectionName(domain);
             }
         }
     }
