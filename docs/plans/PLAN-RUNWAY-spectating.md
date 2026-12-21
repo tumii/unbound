@@ -95,7 +95,7 @@ Three tracks that do not depend on each other (knowledge, delay, HUD). Inside a 
 | K2c | `PLAN-spectating-team-watcher.md`: team-watcher predicate; scene and minimap filter of bodies, rounds, trails, deployables and explosions; own-team spectator targets; enemy list hidden (D4, D6 picture, D14) | normal | H1b, K2b; after H1c (shared files) | ready |
 | K3 | `PLAN-spectating-watcher-audio.md`: the sound filter for team watchers (D6 audio) | normal | K2c | planned |
 | L1 | `PLAN-spectating-delay-role.md`: the server predicate "delayed" (D3, `GameHost::setSpectatorDelay`, `spectatorDelayed`, `GameServer::isQueueEntrant`); delayed spectators' commands, votes and poll actions refused except `/admin` (D2). `server` only | low | none | merged |
-| L1b | `PLAN-spectating-delay-config.md`: `spectator_delay_s` and `competitive.server.cfg` (D8), carried through `ServeSettings` into both hosting sessions' `setSpectatorDelay`; default match ctf on `dangerous_crossing_ta` | low | L1 | ready |
+| L1b | `PLAN-spectating-delay-config.md`: `spectator_delay_s` and `competitive.server.cfg` (D8), carried through `ServeSettings` into both hosting sessions' `setSpectatorDelay`; default match ctf on `dangerous_crossing_ta` | low | L1 | merged |
 | L1c | `PLAN-spectating-delay-idless.md`: the delay rule per joiner (`joinerDelayed`), so joiners without an agent id are delayed; `/admin` for them (D16) | low | L1 | ready |
 | L2a | `PLAN-spectating-delay-ring.md`: `k_delay_batch`, `k_delay_state`, `net/delay_stream` (codecs, `DelayWorldDecoder`), `server/delay_ring` (`DelayRing`); pure, nothing sends yet (D17) | normal | none | ready |
 | L2b | `PLAN-spectating-delay-stream.md`: `GameHost` withholds the live match from delayed joiners, sends them due batches, and switches joiners both ways (D1 to D3, D16) | high | L1c, L2a | ready |
@@ -113,16 +113,16 @@ Suggested order when one lane runs: K1, L1, H1, then L1b, H1b, H1c, K2a, K2b, K2
 ## Branch state (orchestrator)
 
 - Forked from `main` at 404c2d4b9; `main` last merged in at: 3b3470154.
-- Branch head after the last merge: d8480a846 (H1); unit gate green there: 1113 tests.
-- Open issue files the branch filed: none.
+- Branch head after the last merge: 4561368e8 (L1b); unit gate green there: 1114 tests.
+- Open issue files the branch filed: low 26-12-21-23.
 
 ## In flight (orchestrator)
 
-L1b in review; H1b, coder in its own worktree (started before L1b merged, disjoint lines in `app/main.cpp`).
+H1b, coder in its own worktree (started at 11bfb7886, before L1b merged).
 
 ## Resume here (orchestrator)
 
-K1, L1 and H1 are merged. Ready on the branch, in this order (the developer's go for all of them): L1b, H1b, H1c, K2a, K2b, K2c, H2a, H2, L1c, L2a, L2b, L3, L4. K3 is planned after K2c merges. D21 lists planner's choices for the developer to confirm.
+K1, L1, H1 and L1b are merged. Ready on the branch, in this order (the developer's go for all of them): H1b, H1c, K2a, K2b, K2c, H2a, H2, L1c, L2a, L2b, L3, L4. K3 is planned after K2c merges. D21 lists planner's choices for the developer to confirm.
 
 For H1b's brief: crosshair files go through `parseHudElement`, so their lines accept `when=` and `mirror=` without effect; H1b states in `parseCrosshairFile`'s Doxygen that they are ignored there. For H2: `default.hud.cfg` `spectator_element_2` and `_3` carry a `pivot=` that repeats the anchor; dropping it (with the `GameConfig` defaults) also retires `withoutRedundantPivot` in `configs/shipped_hud_test.cc`.
 
@@ -131,6 +131,7 @@ For H1b's brief: crosshair files go through `parseHudElement`, so their lines ac
 - K1 nits: `toMm(Vec3Point)` duplicated file-locally in `visibility/knowledge.cpp` and `round_knowledge.cpp`; redundant parentheses in `EXPECT_EQ((*entryIn(...)), seen)` (3x, `round_knowledge_test.cc`); raw nullable pointers in `round_knowledge.cpp` (allowed by GUIDELINES).
 - L1 nits: the GameHost disconnect path that releases a waiting duel joiner is tested only at GameServer level (`leaveQueue`); the class doc could say chat commands are not rated by the chat cooldown (only the `.cpp` comment says so); the L1 smoke is an inline GameHost test, not a `//:smoke` target.
 - H1 nits (`render/hud_layout.hpp`): `HudAnchor`'s brief and `resolveHudRect` say eight references, the enum has nine; `parseHudElement` does not say that a bad `team=` value is reported before the type's refusal of `team=`; the `k_hud_max_team` comment is badly wrapped. `extend=` has no `hud-key-extend` row in the HUD dictionary, and `k_keys` in `hud_dictionary_test.cc` omits it (older than the branch).
+- L1b nits: `competitive.server.cfg`'s 60 s and `runDedicatedServer` with a delay have no test; `spectator_delay_smoke_test.cc` copies `makeFlatMap`, `waitFor` and `Buffers` from `poll_session_smoke_test.cc`; `ftdm.server.cfg` names `ubd_cave`, which the playtest map set leaves out.
 - K1 edge accepted by the plan: a turret leaving the world in the same tick its new round first appears does not make that round known.
 
 ## Held playtest steps (orchestrator)

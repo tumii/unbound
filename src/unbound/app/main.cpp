@@ -883,6 +883,7 @@ int main(int argc, char** argv) {
     // k_match_state broadcast -- see SessionView::team_count below.
     // Local play does not run every mode (unbound::localPlayRunsMode): a config naming one starts
     // duel on the configured map instead, a mode that needs no flags.
+    // ISSUE 26-12-21-23 Local play starts a flag mode on a map without the flags it needs
     unbound::ModeRules const mode_rules = [&] {
         if (tutorial_active) return unbound::tutorial::tutorialModeRules();
         unbound::ModeRules const configured = unbound::modeRulesFromConfig(config);

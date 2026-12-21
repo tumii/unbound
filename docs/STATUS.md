@@ -50,7 +50,7 @@ Each heading names its detail file. The bullets here are the map of the area; th
 - Pose rules in `//src/unbound/animation` (3D only): look rig, ground lean, arm and hand follow, thruster slew, flag reach, hand carry, flight tuck. Relation tests bind every geometry change: run them before re-tuning a body number.
 
 ### Game modes and match flow: `docs/status/modes.md`
-- `ModeRules` presets by `game_mode` (roam, tdm, ctf, duel, shootout, slice_wars; default duel on `drop`, no bots); `MatchState` stepped by `rules/match.hpp` (warmup -> live -> intermission, ready voting, countdowns); shootout in `rules/shootout.hpp`; ladder, overtime, slice wars in `rules/`.
+- `ModeRules` presets by `game_mode` (roam, tdm, ctf, duel, shootout, slice_wars; default ctf on `dangerous_crossing_ta`, no bots); `MatchState` stepped by `rules/match.hpp` (warmup -> live -> intermission, ready voting, countdowns); shootout in `rules/shootout.hpp`; ladder, overtime, slice wars in `rules/`.
 - Teams: team 0 is MERC; `assignTeam`/`assignSpectator` are the only team changes; `damageLands` is the single friendly-fire rule; mode changes keep teams per `teamKeptAcrossModeChange`.
 - Stats, awards, roles and CTF role points (`rules/match_stats.hpp`, `rules/awards.hpp`, `rules/role_points.hpp`, `game/player_role.hpp`); scoreboard SCORE rule. Tutorial in `tutorial/`.
 
