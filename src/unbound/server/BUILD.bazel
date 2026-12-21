@@ -339,12 +339,25 @@ cc_test(
 )
 
 cc_library(
+    name = "round_end_respawn",
+    srcs = ["round_end_respawn.cpp"],
+    hdrs = ["round_end_respawn.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":game_server",
+        "//src/unbound/physics:types",
+        "//unbound/game:match_event",
+    ],
+)
+
+cc_library(
     name = "game_host",
     srcs = ["game_host.cpp"],
     hdrs = ["game_host.hpp"],
     visibility = ["//visibility:public"],
     deps = [
         ":action_intake",
+        ":round_end_respawn",
         "//src/unbound/sync:actions_batch",
         "//unbound/common:file_kinds",
         "//unbound/common:game_version",
@@ -755,6 +768,30 @@ cc_test(
         "//unbound/game:match_event",
         "//unbound/kinematics:tuning",
         "//unbound/state:agent",
+        "//unbound/state:world",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# GameHost's death respawn: the held body at the last request, typed refusals, over a LoopbackLink.
+cc_test(
+    name = "death_respawn_test",
+    srcs = ["death_respawn_test.cc"],
+    deps = [
+        ":game_host",
+        "//src/unbound/net",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_stream",
+        "//src/unbound/testing:net_test_util",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/game:game_mode",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:events",
+        "//unbound/state:match",
         "//unbound/state:world",
         "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
@@ -1619,6 +1656,51 @@ cc_test(
         "//unbound/game:match_event",
         "//unbound/state:agent",
         "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# roundEndRespawnIds: the bodiless duelists a slice-wars round end names.
+cc_test(
+    name = "round_end_respawn_test",
+    srcs = ["round_end_respawn_test.cc"],
+    deps = [
+        ":game_server",
+        ":round_end_respawn",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/testing:net_test_util",
+        "//unbound/common:suit",
+        "//unbound/game:game_mode",
+        "//unbound/game:match_event",
+        "//unbound/game:match_phase",
+        "//unbound/state:agent",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# GameHost's slice-wars round-end respawn over a LoopbackLink.
+cc_test(
+    name = "round_end_host_test",
+    srcs = ["round_end_host_test.cc"],
+    deps = [
+        ":game_host",
+        "//src/unbound/net",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_stream",
+        "//src/unbound/rules:spawn_select",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:map_data",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/game:game_mode",
+        "//unbound/game:match_phase",
+        "//unbound/state:agent",
+        "//unbound/state:world",
+        "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

@@ -31,9 +31,10 @@ inline constexpr std::int64_t k_killcam_tail_ns = 500'000'000;
 
 /// \brief How far before its moment a highlight starts replaying.
 inline constexpr NanosecondI64 k_highlight_lead_ns = 3'000'000'000 * ns;
-/// \brief How long the shell waits after the local body disappeared for an active kill-cam before
-///   it lands the death as `afterDeathView` says instead (the kill event rides the reliable stream
-///   and may trail the snapshot by a few ticks).
+/// \brief How long the shell waits after the local death for an active kill-cam before it lands
+///   the death instead, and after the local body vanished for the death's count or a body before it
+///   treats the loss as no death (the kill event rides the reliable stream and may trail the
+///   snapshot by a few ticks).
 inline constexpr std::int64_t k_killcam_start_grace_ns = 300'000'000;
 /// \brief The cap on the kill-cam's no-cancel time.
 inline constexpr NanosecondI64 k_killcam_skip_cap_ns = 1'000'000'000 * ns;
@@ -110,25 +111,10 @@ inline constexpr NanosecondI64 k_killcam_round_end_slack_ns = 50'000'000 * ns;
 [[nodiscard]] std::optional<std::uint64_t> killCamViewer(DeathCause cause,
                                                          MatchEventData const& event);
 
-/// \brief Whether a death with `cause` ends in the zoom-out to the top view: true for `k_suicide`
-///   and `k_crater` when `kill_cam_setting` (the player's `kill_cam`); false for `k_killed` and
-///   for every cause with the setting off. Pure.
-[[nodiscard]] bool deathZoomFollows(DeathCause cause, bool kill_cam_setting);
-
-/// \brief Where the shell goes after a death leaves the kill-cam (or when no kill-cam runs).
-enum class AfterDeathView : std::uint8_t {
-    k_held_play,     ///< play on the held re-spawn at the remembered spot and loadout
-    k_spawn_screen,  ///< the spawn screen (map and loadout pick)
-};
-
-/// \brief `k_held_play` when the death published a held re-spawn at the remembered spot
-///   (`held_respawn_published`), `k_spawn_screen` otherwise. Pure.
-[[nodiscard]] AfterDeathView afterDeathView(bool held_respawn_published);
-
-/// \brief What one key or mouse event does while a kill-cam (or the death zoom-out) runs.
+/// \brief What one key or mouse event does while a kill-cam runs.
 enum class KillCamInput : std::uint8_t {
     k_interact,          ///< keeps the kill-cam up (and still does what it does as a spectator key)
-    k_skip,              ///< ends the kill-cam; the shell lands where `afterDeathView` says
+    k_skip,              ///< ends the kill-cam; the shell lands the death
     k_skip_and_release,  ///< ends the kill-cam into play and requests the held body's release
                          ///< (released at once when ready, else latched until it is)
     k_spawn_now,         ///< releases the held spawn (SPAWN NOW)
@@ -186,7 +172,7 @@ struct KillCamBindings {
     std::vector<int> map;
 };
 
-/// \brief Classifies one input event during a kill-cam or the death zoom-out. `body_held` says
+/// \brief Classifies one input event during a kill-cam. `body_held` says
 ///   whether the local player's re-spawned body is held for release (or on its way to be held).
 /// \detail In order:
 ///   - key up, mouse up and mouse motion -> k_ignore; a key repeat -> k_ignore (a key held from

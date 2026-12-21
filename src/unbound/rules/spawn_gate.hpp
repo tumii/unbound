@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/state/match.hpp"
@@ -53,5 +54,9 @@ struct SpawnRefusal {
 ///   k_suit_full -> "<Suit> is full on <TEAM> (<cap> of <cap>)" with <Suit> =
 ///   suit::displayName(suit), e.g. "Heavy is full on CORE (2 of 2)". Pure.
 [[nodiscard]] std::string spawnRefusalLine(SpawnRefusal const& refusal);
+
+/// \brief The server line a player gets when a spawn request or a death respawn is refused
+///   because it is out of the current round.
+inline constexpr std::string_view k_respawn_round_line = "you are out until the next round";
 
 }  // namespace unbound

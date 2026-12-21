@@ -63,6 +63,11 @@ namespace unbound {
 ///   `m_local_last_spawn_request` and a joiner's `Joiner::last_spawn_request` (both themselves
 ///   unconditional), so a promotion landing right after an M-while-alive re-pick replays the LATEST
 ///   pick, never a stale pre-re-pick one; the replayed request never asks for `hold_until_release`.
+///   A non-reserve k_spawn_request arms the spawn retry (session/spawn_retry.hpp), which re-sends
+///   it while no k_welcome answered it; a death sends no k_spawn_request (the host answers it on
+///   its own). A k_respawn_refused is decoded (its reason is not published), adds one to the
+///   published `LocalPlayerView::respawn_refusals` (SessionViewBuilder::setRespawnRefusals) and
+///   clears an armed spawn retry.
 ///   Join order in a mode with teams: the host builds no body before a team pick (GameHost's "No
 ///   body before a team" rule), so a k_spawn_request that reaches the host before this client's
 ///   k_team_request is answered with k_pick_team_first_line and an unspawned Welcome, is only

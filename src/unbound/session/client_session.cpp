@@ -275,6 +275,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     RowBatchAssembler<SpawnMarkerEntryData> markers_assembler{&sameSpawnMarkerRow};
     std::uint32_t forced_team_moves = 0;
     std::uint32_t mode_changes = 0;
+    std::uint32_t respawn_refusals = 0;
     std::optional<std::uint32_t> mode_changes_baseline;
     // The server-announced session clamp (k_session_info). Snapshots never
     // carry the constraint, so this sticky value re-applies to the predicted
@@ -1099,6 +1100,13 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                             if (client) client->applyVerdicts(verdicts);
                         }
                         break;
+                    case MessageType::k_respawn_refused:
+                        // The server's chat line already says why; re-sending the refused
+                        // request would only draw the refusal again.
+                        (void)decodeRespawnRefused(datagram);
+                        session_view.setRespawnRefusals(++respawn_refusals);
+                        spawn_retry.clear();
+                        break;
                     case MessageType::k_join_refused:
                         // Refused mid-session: a kick delivered through the reliable
                         // stream, or a raw refusal honoured while re-handshaking (a
@@ -1247,7 +1255,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                 if (request.reserve_only) {
                     spawn_retry.clear();
                 } else {
-                    spawn_retry.arm(request, nowNs(), spawnRetryRtoNs(reliable.rtoTicks()));
+                    spawn_retry.arm(
+                        request, nowNs(),
+                        spawnRetryRtoNs(reliable.rtoTicks(), k_spawn_request_min_interval_ns));
                 }
             }
 
@@ -1527,7 +1537,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                                 watching_by_choice),
             session_team);
         session_view.setPresentation(client->presentation());
-        local_death.observeBody(session_view.current().local.has_body);
+        local_death.observeBody(session_view.current().local.has_body &&
+                                app::bodyStartsLife(session_view.current().local.state));
         session_view.setLocalDeath(local_death.view);
         // Match HUD + banners, from the server's announcement only. The phase
         // deadline is on the authoritative clock, so it is measured against the

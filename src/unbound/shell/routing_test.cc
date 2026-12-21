@@ -1265,10 +1265,92 @@ TEST_F(RoutingTest, KillCamPressOnReadySpawnButtonGivesKillCamSpawnNow) {
     EXPECT_TRUE(std::holds_alternative<KillCamSpawnNow>(r.commands[0]));
 }
 
-TEST_F(RoutingTest, CameraKeyDuringDeathZoomOnlyEndsWithoutCommand) {
-    m_context.death_zoom_active = true;
-    EventRoute r = route(down(k_z));
-    EXPECT_TRUE(r.commands.empty());
+// --- the death cam routes as play ---
+
+TEST_F(RoutingTest, DeathCamClickLatchesWithoutCutWhenTheBodyIsNotReady) {
+    m_context.death_cam_active = true;
+    m_context.spawn_button_shown = true;
+    m_context.body_waiting = true;
+    m_context.spawn_release_ready = false;
+    EventRoute const r = route(press(k_button_left));
+    auto const at = indexOf<LatchSpawnRelease>(r.commands);
+    ASSERT_TRUE(at.has_value());
+    EXPECT_FALSE(std::get<LatchSpawnRelease>(r.commands[*at]).cut_death_cam);
+    EXPECT_EQ(countOf<SpawnNow>(r.commands), 0u);
+}
+
+TEST_F(RoutingTest, DeathCamClickReleasesAReadyBody) {
+    m_context.death_cam_active = true;
+    m_context.spawn_button_shown = true;
+    m_context.body_waiting = true;
+    m_context.spawn_release_ready = true;
+    EventRoute const r = route(press(k_button_left));
+    EXPECT_EQ(countOf<SpawnNow>(r.commands), 1u);
+    EXPECT_EQ(countOf<LatchSpawnRelease>(r.commands), 0u);
+}
+
+TEST_F(RoutingTest, DeathCamRespawnKeyPressLatchesAndCuts) {
+    m_context.death_cam_active = true;
+    m_context.spawn_button_shown = true;
+    m_context.body_waiting = true;
+    m_context.spawn_release_ready = false;
+    EventRoute const r = route(down(k_k));
+    auto const at = indexOf<LatchSpawnRelease>(r.commands);
+    ASSERT_TRUE(at.has_value());
+    EXPECT_TRUE(std::get<LatchSpawnRelease>(r.commands[*at]).cut_death_cam);
+}
+
+bool anyCut(std::vector<ShellCommand> const& commands) {
+    for (ShellCommand const& command : commands) {
+        if (auto const* latch = std::get_if<LatchSpawnRelease>(&command)) {
+            if (latch->cut_death_cam) return true;
+        }
+        if (auto const* skip = std::get_if<KillCamSkipAndRelease>(&command)) {
+            if (skip->cut_death_cam) return true;
+        }
+    }
+    return false;
+}
+
+TEST_F(RoutingTest, DeathCamRepeatedRespawnKeyDoesNotCut) {
+    m_context.death_cam_active = true;
+    m_context.spawn_button_shown = true;
+    m_context.body_waiting = true;
+    m_context.spawn_release_ready = false;
+    EXPECT_FALSE(anyCut(route(down(k_k, /*repeat=*/true)).commands));
+}
+
+TEST_F(RoutingTest, KillCamOverTheDeathCamRepeatedRespawnKeyDoesNotCut) {
+    m_context.death_cam_active = true;
+    m_context.killcam_on = true;
+    m_context.killcam_skip_allowed = true;
+    m_context.body_waiting = true;
+    m_context.spawn_release_ready = false;
+    EXPECT_FALSE(anyCut(route(down(k_k, /*repeat=*/true)).commands));
+}
+
+TEST_F(RoutingTest, KillCamOverTheDeathCamRespawnKeySkipsReleasesAndCuts) {
+    m_context.death_cam_active = true;
+    m_context.killcam_on = true;
+    m_context.killcam_skip_allowed = true;
+    m_context.body_waiting = true;
+    m_context.spawn_release_ready = false;
+    EventRoute const r = route(down(k_k));
+    auto const at = indexOf<KillCamSkipAndRelease>(r.commands);
+    ASSERT_TRUE(at.has_value());
+    EXPECT_TRUE(std::get<KillCamSkipAndRelease>(r.commands[*at]).cut_death_cam);
+}
+
+TEST_F(RoutingTest, KillCamOverTheDeathCamClickSkipsAndReleasesWithoutCut) {
+    m_context.death_cam_active = true;
+    m_context.killcam_on = true;
+    m_context.killcam_skip_allowed = true;
+    m_context.body_waiting = true;
+    m_context.spawn_release_ready = false;
+    EventRoute const r = route(press(k_button_left));
+    auto const at = indexOf<KillCamSkipAndRelease>(r.commands);
+    ASSERT_TRUE(at.has_value());
+    EXPECT_FALSE(std::get<KillCamSkipAndRelease>(r.commands[*at]).cut_death_cam);
 }
 
 TEST_F(RoutingTest, KeypadLoadoutKeyChoosesLoadout) {
@@ -1590,7 +1672,7 @@ TEST_F(VoiceMenuRoutingTest, VoiceMenuAllowedHoldsInPlainPlayOnly) {
     EXPECT_TRUE(refused([](S&, I&, C& c, P&) { c.debug_spectate = true; }));
     EXPECT_TRUE(refused([](S&, I&, C& c, P&) { c.killcam_on = true; }));
     EXPECT_TRUE(refused([](S&, I&, C& c, P&) { c.panels.match_summary_focused = true; }));
-    EXPECT_TRUE(refused([](S&, I&, C& c, P&) { c.death_zoom_active = true; }));
+    EXPECT_TRUE(refused([](S&, I&, C& c, P&) { c.death_cam_active = true; }));
     EXPECT_TRUE(refused([](S&, I&, C& c, P&) { c.panels.settings_open = true; }));
     EXPECT_TRUE(refused([](S&, I&, C& c, P&) { c.panels.loadout_screen_open = true; }));
     EXPECT_TRUE(refused([](S&, I&, C& c, P&) { c.panels.tutorial_dialog_open = true; }));

@@ -36,6 +36,11 @@ bool isLive(SessionView const& view) { return view.match.phase == MatchPhase::k_
 /// \brief Whether `view` shows no own body.
 bool bodiless(SessionView const& view) { return !view.local.has_body; }
 
+/// \brief Whether `view` shows an own body held until release (a death respawn's body).
+bool heldBody(SessionView const& view) {
+    return view.local.has_body && view.local.state.spawn.hold_until_release;
+}
+
 TEST(TdmLivesTest, WarmupIsFreeLivesFallInLiveAndZeroLivesRefusesTheTeam) {
     std::optional<LoopbackHarness> h;
     try {
@@ -56,9 +61,9 @@ TEST(TdmLivesTest, WarmupIsFreeLivesFallInLiveAndZeroLivesRefusesTheTeam) {
     ASSERT_TRUE(h->spawn(*a, 30.0, 0.0, medium));
     ASSERT_TRUE(h->spawn(*b, 30.0, 20.0, medium));
 
-    // A death in warmup costs nothing: alpha dies and spawns again.
+    // A death in warmup costs nothing: alpha dies into a held body and spawns again.
     h->suicide(*a);
-    ASSERT_TRUE(h->waitFor(*a, bodiless));
+    ASSERT_TRUE(h->waitFor(*a, heldBody));
     ASSERT_TRUE(h->spawn(*a, 30.0, 0.0, medium));
     EXPECT_EQ(h->view(0).match.team_scores[2], h->view(0).match.team_scores[1]);
 
@@ -77,7 +82,7 @@ TEST(TdmLivesTest, WarmupIsFreeLivesFallInLiveAndZeroLivesRefusesTheTeam) {
     h->suicide(*a);
     ASSERT_TRUE(h->waitFor(0, [](SessionView const& v) { return v.match.team_scores[2] == 1; }))
         << h->dump(0);
-    ASSERT_TRUE(h->waitFor(*a, bodiless)) << h->dump(*a);
+    ASSERT_TRUE(h->waitFor(*a, heldBody)) << h->dump(*a);
     ASSERT_TRUE(h->spawn(*a, 30.0, 0.0, medium)) << h->dump(*a);
     EXPECT_TRUE(isLive(h->view(0)));
     EXPECT_EQ(h->view(0).match.round_index, round);

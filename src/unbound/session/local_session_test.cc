@@ -566,7 +566,7 @@ TEST(RunPhysicsThreadPouchTest, RespawnAfterASuicideKeepsTheSpentPouch) {
 
         suicide_buffer.publish(SuicideRequest{/*request_id=*/1});
         std::this_thread::sleep_for(std::chrono::milliseconds(k_regression_net_wait_ms));
-        died = !session_view_buffer.read().local.has_body;
+        died = session_view_buffer.read().local_death.count > 0;
         request_spawn(2);
         std::this_thread::sleep_for(std::chrono::milliseconds(k_regression_net_wait_ms));
     }  // jthread's destructor requests stop and joins

@@ -1499,8 +1499,9 @@ TEST_F(WarmupPollTest, ARespawnInWarmupKeepsTheReadyPanel) {
     ASSERT_EQ(m_host->match().phase, MatchPhase::k_warmup);
 
     m_suicide_buffer.publish(SuicideRequest{/*request_id=*/1});
-    ASSERT_TRUE(pumpUntil([&] { return !hasBody(); }, std::chrono::seconds(3)))
-        << "the joiner never died";
+    ASSERT_TRUE(pumpUntil([&] { return m_view.read().local.state.spawn.hold_until_release; },
+                          std::chrono::seconds(3)))
+        << "the joiner never died into its held death-respawn body";
     m_respawn_buffer.publish(respawn(2));
     ASSERT_TRUE(pumpUntil([&] { return hasBody(); }, std::chrono::seconds(3)))
         << "the joiner never respawned";
@@ -1898,7 +1899,13 @@ void expectJoinerSeesHostMarker(JoinerState joiner_state) {
     }
     if (joiner_state == JoinerState::k_spawn_held) {
         suicide_buffer.publish(SuicideRequest{/*request_id=*/1});
-        ASSERT_TRUE(pump_until([&] { return !has_body(); }, 1000)) << "the joiner never died";
+        ASSERT_TRUE(pump_until(
+            [&] {
+                LocalPlayerView const local = session_view_buffer.read().local;
+                return local.has_body && local.state.spawn.hold_until_release;
+            },
+            1000))
+            << "the joiner never died into its held death-respawn body";
         RespawnRequest held = spawn;
         held.request_id = 2;
         held.hold_until_release = true;

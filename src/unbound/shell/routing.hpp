@@ -77,14 +77,17 @@ struct CloseChat {};
 struct OpenChat {
     ChatScope scope = ChatScope::k_all;
 };
-/// \brief Leave the after-death view (the kill-cam, or the death zoom-out) for where the death
-///   lands.
+/// \brief Leave the after-death view (the kill-cam) for where the death lands.
 struct KillCamSkip {};
 /// \brief M during the after-death view: dismiss the kill-cam and open the spawn screen as M's.
 struct KillCamMapKey {};
 /// \brief A key that skips and asks for the release: release the held body when it is ready,
 ///   otherwise leave the view for held play and latch the release.
-struct KillCamSkipAndRelease {};
+struct KillCamSkipAndRelease {
+    /// Set for a fresh press (a key down that is not a repeat) of the respawn binding
+    /// ShellBindings::respawn: the death cam ends.
+    bool cut_death_cam = false;
+};
 /// \brief SPAWN NOW during the after-death view: release the held body.
 struct KillCamSpawnNow {};
 /// \brief A camera interaction during a kill-cam: tell the session thread.
@@ -92,7 +95,11 @@ struct KillCamInteract {};
 /// \brief Release the held body now (SPAWN NOW outside the after-death view).
 struct SpawnNow {};
 /// \brief Latch the release until the held body is ready.
-struct LatchSpawnRelease {};
+struct LatchSpawnRelease {
+    /// Set for a fresh press (a key down that is not a repeat) of the respawn binding
+    /// ShellBindings::respawn: the death cam ends.
+    bool cut_death_cam = false;
+};
 /// \brief Escape on the open loadout screen: close it, keeping its working copy.
 struct CloseLoadoutScreen {};
 /// \brief M or Escape on the spawn screen: close, confirm or nag (ui::spawnScreenExit).
@@ -272,18 +279,20 @@ struct RoutingState {
 ///   backend" is in.supports_mouselook; "in a replay" is session->replay_mode, "the tutorial"
 ///   session->tutorial_active, "local play" session->net_mode == k_local; "the body is ready" is
 ///   spawn_release_ready; "no kill-cam shown" tests killcam_on only; "any playback" is
-///   replay_playback_active; "the after-death view" is killcam_on || death_zoom_active; "ImGui
-///   wanting the mouse" is in.imgui.want_capture_mouse and "ImGui text input" is
+///   replay_playback_active; "the after-death view" is killcam_on alone (the death cam routes as
+///   play); "ImGui wanting the mouse" is in.imgui.want_capture_mouse and "ImGui text input" is
 ///   in.imgui.want_text_input. "No panel open" and "neither panel open" both mean
 ///   panels.settings_open and panels.loadout_screen_open are both false.
 ///   panels.tutorial_dialog_open is never one of these panels: it acts only in k_start.
 struct RouteContext {
     PanelFlags panels;
     AppMode app_mode = AppMode::k_playing;
-    bool killcam_on = false;            ///< a kill-cam is on screen (not dismissed this frame)
-    bool death_zoom_active = false;     ///< the death zoom-out runs
+    bool killcam_on = false;  ///< a kill-cam is on screen (not dismissed this frame)
+    /// The death cam shows its own pose (DeathState::death_cam_posed); its own-view phase does not
+    /// count.
+    bool death_cam_active = false;
     bool spawn_button_shown = false;    ///< the local body is held for SPAWN NOW (button shown)
-    bool body_waiting = false;          ///< a re-spawn waits: held, or the automatic one on its way
+    bool body_waiting = false;          ///< a body waits: held, or the death's answer is pending
     bool killcam_skip_allowed = false;  ///< the after-death view has shown for its skip delay
     bool spawn_release_ready = false;   ///< the held body can be released now
     bool over_hud_action = false;
@@ -396,8 +405,8 @@ struct EventRoute {
 
 /// \brief Whether the voice menu may be open: app_mode k_playing; not in a replay
 ///   (in.session->replay_mode) and no playback (replay_playback_active, live_playback); not
-///   spectating and not in debug spectate; no after-death view (killcam_on, death_zoom_active);
-///   no panel open (settings, loadout screen), the summary screen not focused
+///   spectating and not in debug spectate; no kill-cam (killcam_on) and no death cam
+///   (death_cam_active); no panel open (settings, loadout screen), the summary screen not focused
 ///   (panels.match_summary_focused) and no tutorial dialog; the chat field closed
 ///   (state.chat_input_open). Pure.
 /// \pre in.session is non-null.
@@ -444,17 +453,20 @@ void beginRouteFrame(RoutingState& state);
 ///     over_spawn_button and body_held = body_waiting): k_skip of a map key gives KillCamMapKey and
 ///     ends; other k_skip gives KillCamSkip, ending the event unless the key is a screen or respawn
 ///     key (then it resumes at k_killcam_repeat); k_skip_and_release, k_spawn_now and k_gated
-///     end (KillCamSkipAndRelease, KillCamSpawnNow, nothing); k_interact ends without a command
+///     end (KillCamSkipAndRelease, with cut_death_cam for a fresh press of the respawn binding
+///     ShellBindings::respawn; KillCamSpawnNow; nothing); k_interact ends without a command
 ///     when no kill-cam shows, else gives KillCamInteract and resumes at k_killcam_repeat;
 ///     k_ignore goes on to k_killcam_repeat, which ends the event for a repeat of a screen,
 ///     respawn or map key.
 ///   - k_voice_menu_open: a non-repeat voice-menu key down (ShellBindings::voice_menu) while
 ///     the menu is closed and voiceMenuAllowed holds opens it at ui::k_voice_menu_root ("V"), adds
 ///     the key to voice_menu_keys and ends the event.
-///   - k_spawn_release: with the SPAWN NOW button shown, no after-death view and no panel open:
-///     a left press on the button with the body ready and the mouse not relative gives SpawnNow
-///     and ends; in play an event requestsSpawnRelease accepts gives SpawnNow (ready) or
-///     LatchSpawnRelease and goes on. Enter on the spawn screen is the respawn key (k_respawn).
+///   - k_spawn_release: with the SPAWN NOW button shown, no kill-cam and no panel open (the death
+///     cam does not gate it): a left press on the button with the body ready and the mouse not
+///     relative gives SpawnNow and ends; in play an event requestsSpawnRelease accepts gives
+///     SpawnNow (ready) or LatchSpawnRelease (cut_death_cam for a fresh press of the respawn
+///     binding ShellBindings::respawn) and goes on. Enter on the spawn screen is the respawn key
+///     (k_respawn).
 ///   - k_loadout_escape: Escape down on the open loadout screen ends the event, closing it
 ///     (CloseLoadoutScreen) unless a repeat or an ImGui popup or text field owns it.
 ///   - k_summary_escape: with highlight_active, a non-repeat Escape down, a non-repeat summary
@@ -554,7 +566,7 @@ void beginRouteFrame(RoutingState& state);
 ///   context field stays as given. One route per event, same index.
 ///   Unlike stepShell, which rebuilds the whole context before every step, this form freezes every
 ///   RouteContext field except panels.settings_open, panels.loadout_screen_open and
-///   panels.match_summary_focused for the whole frame: app_mode, killcam_on, death_zoom_active,
+///   panels.match_summary_focused for the whole frame: app_mode, killcam_on, death_cam_active,
 ///   spawn_button_shown, body_waiting, killcam_skip_allowed, spawn_release_ready, over_hud_action,
 ///   over_spawn_button (the same values for every event), relative_mouse, spectating, the playback,
 ///   view, funnel and map flags, team_count, the window size, the binding sets and the other panel

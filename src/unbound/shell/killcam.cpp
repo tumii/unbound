@@ -149,10 +149,6 @@ std::optional<std::uint64_t> killCamViewer(DeathCause cause, MatchEventData cons
     return std::nullopt;
 }
 
-bool deathZoomFollows(DeathCause cause, bool kill_cam_setting) {
-    return kill_cam_setting && cause != DeathCause::k_killed;
-}
-
 KillCamInput classifyKillCamInput(KillCamInputEvent const& event, KillCamBindings const& bindings,
                                   bool spawn_ready, bool over_hud_action, bool over_spawn_button,
                                   bool body_held, bool skip_allowed) {
@@ -169,10 +165,6 @@ NanosecondI64 killCamSkipDelay(NanosecondI64 respawn_delay) {
     NanosecondI64 const after_margin = respawn_delay - k_killcam_skip_respawn_margin_ns;
     if (toNanos(after_margin) <= 0) return 0 * ns;
     return std::min(after_margin, k_killcam_skip_cap_ns);
-}
-
-AfterDeathView afterDeathView(bool held_respawn_published) {
-    return held_respawn_published ? AfterDeathView::k_held_play : AfterDeathView::k_spawn_screen;
 }
 
 std::string killCamLabel(std::string_view killer_name) {

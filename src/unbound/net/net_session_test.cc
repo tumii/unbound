@@ -2177,7 +2177,8 @@ enum class IdentityOrder : std::uint8_t {
 // The old client's body when it quit.
 enum class OldBody : std::uint8_t {
     k_alive,  // S1
-    k_dead,   // S2: pruned from the world, waiting to respawn
+    k_dead,   // S2: died, its death-respawn body held until release
+    k_gone,   // S2': died with no request on record (refused k_no_spot), pruned from the world
 };
 
 struct RestartCell {
@@ -2202,7 +2203,9 @@ std::string restartCellName(testing::TestParamInfo<RestartCell> const& info) {
             break;
     }
     name += cell.order == IdentityOrder::k_identity_first ? "_IdentityFirst" : "_SpawnFirst";
-    name += cell.old_body == OldBody::k_alive ? "_OldAlive" : "_OldDead";
+    name += cell.old_body == OldBody::k_alive  ? "_OldAlive"
+            : cell.old_body == OldBody::k_dead ? "_OldDead"
+                                               : "_OldGone";
     name += cell.mode == ModeKind::k_tdm ? "_Tdm" : "_Roam";
     return name;
 }
@@ -2323,8 +2326,16 @@ TEST_P(NetSessionRestartMatrixTest, RestartedClientOwnsExactlyOnePresentRowWithI
     }
     ASSERT_GT(old_top_speed, 0) << "test setup: the old client must have visibly moved";
 
+    // k_gone: a same-mode reset clears every last spawn request and keeps the body, so the death
+    // below has nothing to respawn at.
+    if (cell.old_body == OldBody::k_gone) {
+        host.resetTeamsForNewMode();
+        ASSERT_TRUE(std::any_of(host.state().agents.begin(), host.state().agents.end(),
+                                [&](PlayerState const& a) { return a.spawn.agent_id == old_id; }))
+            << "test setup: the reset must keep the old body";
+    }
     // The old client's last datagram: a ping while alive, or its own suicide.
-    old_link.send(cell.old_body == OldBody::k_dead ? encodeSuicideRequest() : encodePing(0));
+    old_link.send(cell.old_body == OldBody::k_alive ? encodePing(0) : encodeSuicideRequest());
     step();
     int silent_ticks = 1;
     auto const old_has_body = [&]() {
@@ -2332,6 +2343,12 @@ TEST_P(NetSessionRestartMatrixTest, RestartedClientOwnsExactlyOnePresentRowWithI
                            [&](PlayerState const& a) { return a.spawn.agent_id == old_id; });
     };
     if (cell.old_body == OldBody::k_dead) {
+        ASSERT_TRUE(std::any_of(host.state().agents.begin(), host.state().agents.end(),
+                                [&](PlayerState const& a) {
+                                    return a.spawn.agent_id == old_id && a.spawn.hold_until_release;
+                                }))
+            << "test setup: the old body must be replaced by a held one";
+    } else if (cell.old_body == OldBody::k_gone) {
         ASSERT_FALSE(old_has_body()) << "test setup: the old body must be pruned";
     } else {
         ASSERT_TRUE(old_has_body());
@@ -2436,7 +2453,7 @@ INSTANTIATE_TEST_SUITE_P(
                                          RestartTiming::k_before_takeover),
                          testing::Values(IdentityOrder::k_identity_first,
                                          IdentityOrder::k_spawn_first),
-                         testing::Values(OldBody::k_alive, OldBody::k_dead),
+                         testing::Values(OldBody::k_alive, OldBody::k_dead, OldBody::k_gone),
                          testing::Values(ModeKind::k_roam, ModeKind::k_tdm)),
         [](RestartCellTuple const& t) {
             return RestartCell{std::get<0>(t), std::get<1>(t), std::get<2>(t), std::get<3>(t)};

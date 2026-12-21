@@ -51,11 +51,32 @@ namespace unbound {
 ///   separate reservation state to update). A respawn re-bodies only the ego in place
 ///   (app::respawnLocalEgo): the match, the clock and every other agent go on unchanged, a refusal
 ///   prints its line, and GameServer::resetAgent carries the ego's arm pouch, so dying does not
-///   refill it. The new ego carries `RespawnRequest::hold_until_release` as its
-///   `spawn.hold_until_release`; the state a duel promotion replays does not. `tutorial` (default
-///   `{}`, i.e. no tutorial): when `tutorial.director` is non-null, every loop iteration calls its
-///   `beforeTick` (after the constraint/team/suicide requests, before the ego input is applied)
-///   and, once `server.tick()` has run, its `afterTick` followed by
+///   refill it. A served request's ego carries `RespawnRequest::hold_until_release` as its
+///   `spawn.hold_until_release`, a death respawn's ego always carries true; the state a duel
+///   promotion replays carries false. Death respawn: in the death's own tick, right after each
+///   `server.tick()` call (both the simulated-ping and the direct branch) and before anything
+///   else reads that tick, a tick whose deaths name the ego while it has no body is answered
+///   by re-serving the last RespawnRequest served to app::respawnLocalEgo with
+///   `hold_until_release` forced true. The remembered request is kept unchanged (also across
+///   `/map` and `/restart`); app::respawnLocalEgo's selectSpawn decides where the body goes: at
+///   the pick it carries the hold of the request's `initial_state` (the shell stamps it with the
+///   session hold; a pick with hold 0 gives a live body), at any other point a fresh state with
+///   the session hold. It is skipped while a tutorial runs and while the ego is on
+///   k_spectator_team.
+///   Round-end respawn: right after the death respawn of the same tick, when
+///   roundEndRespawnIds(server) names the ego and a request was served before, that request is
+///   re-served with `hold_until_release` forced true. The skips (tutorial, k_spectator_team) and
+///   the refusal counting are the death respawn's. With no served request it is skipped, with no
+///   count. An ego the death respawn already re-bodied has a body and is not named.
+///   Refusals, each adding one to the published `LocalPlayerView::respawn_refusals`
+///   (SessionViewBuilder::setRespawnRefusals), for a served request, a death respawn and a
+///   round-end respawn alike: a SpawnRefusal posts its refusal line; a request served without a
+///   refusal that leaves the ego without a body posts k_respawn_round_line; a death before any
+///   request was served counts with no line. The release of a held body follows the shell's
+///   SpawnReleaseRequest; this thread states no bound of its own on when the released body is live.
+///   `tutorial` (default `{}`, i.e. no tutorial): when `tutorial.director` is non-null, every loop
+///   iteration calls its `beforeTick` (after the constraint/team/suicide requests, before the ego
+///   input is applied) and, once `server.tick()` has run, its `afterTick` followed by
 ///   `SessionViewBuilder::setTutorial(tutorial.director->view())` -- so the published
 ///   `SessionView::tutorial` is how the render thread learns the director's view; there is no
 ///   separate buffer for it. `RespawnRequest` is otherwise unchanged (main.cpp never

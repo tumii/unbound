@@ -2483,6 +2483,75 @@ TEST(ParseSceneArgsTest, KillcamLabelKeepsItsNameAndRejectsAnEmptyOne) {
     expectParseError({"--killcam-label", ""}, "invalid --killcam-label ''");
 }
 
+TEST(ParseSceneArgsTest, DeathCamIsAbsentWithoutTheFlag) {
+    SceneScript const s = parsedOk({"--camera", "first"});
+    EXPECT_FALSE(s.death_cam.has_value());
+    EXPECT_FALSE(s.death_point.has_value());
+    EXPECT_FALSE(s.death_yaw.has_value());
+}
+
+TEST(ParseSceneArgsTest, DeathCamTakesElapsedAndHoldWithEitherOwnCamera) {
+    for (std::string_view const camera : {"first", "third"}) {
+        SceneScript const s = parsedOk({"--camera", camera, "--death-cam", "2500,8000"});
+        ASSERT_TRUE(s.death_cam.has_value()) << camera;
+        EXPECT_EQ(s.death_cam->elapsed_ms, 2500) << camera;
+        EXPECT_EQ(s.death_cam->hold_ms, 8000) << camera;
+    }
+    SceneScript const zero = parsedOk({"--death-cam", "0,0", "--camera", "first"});
+    ASSERT_TRUE(zero.death_cam.has_value());
+    EXPECT_EQ(zero.death_cam->elapsed_ms, 0);
+    EXPECT_EQ(zero.death_cam->hold_ms, 0);
+}
+
+TEST(ParseSceneArgsTest, DeathCamRejectsAnythingButTwoNonNegativeIntegers) {
+    for (std::string_view const bad :
+         {"", "100", "-1,8000", "100,-5", "1.5,8000", "a,b", "1,2,3"}) {
+        expectParseError({"--camera", "first", "--death-cam", bad},
+                         "invalid --death-cam '" + std::string(bad) + "'");
+    }
+}
+
+TEST(ParseSceneArgsTest, DeathCamNeedsTheFirstOrThirdPersonCamera) {
+    expectParseError({"--death-cam", "100,8000"}, "--death-cam needs --camera first or third");
+    expectParseError({"--camera", "front", "--death-cam", "100,8000"},
+                     "--death-cam needs --camera first or third");
+}
+
+TEST(ParseSceneArgsTest, DeathPointAndYawAreKeptWithTheDeathCam) {
+    SceneScript const s = parsedOk({"--camera", "first", "--death-cam", "100,8000", "--death-point",
+                                    "1000,-2000,300.5", "--death-yaw", "-1.25"});
+    ASSERT_TRUE(s.death_point.has_value());
+    EXPECT_DOUBLE_EQ(s.death_point->x, 1000.0);
+    EXPECT_DOUBLE_EQ(s.death_point->y, -2000.0);
+    EXPECT_DOUBLE_EQ(s.death_point->z, 300.5);
+    ASSERT_TRUE(s.death_yaw.has_value());
+    EXPECT_DOUBLE_EQ(*s.death_yaw, -1.25);
+}
+
+TEST(ParseSceneArgsTest, DeathPointAndYawRejectMalformedValues) {
+    for (std::string_view const bad : {"", "1,2", "1,2,3,4", "1,x,3", "1,inf,3", "nan,0,0"}) {
+        expectParseError({"--camera", "first", "--death-cam", "100,8000", "--death-point", bad},
+                         "invalid --death-point '" + std::string(bad) + "'");
+    }
+    for (std::string_view const bad : {"", "x", "inf", "nan"}) {
+        expectParseError({"--camera", "first", "--death-cam", "100,8000", "--death-yaw", bad},
+                         "invalid --death-yaw '" + std::string(bad) + "'");
+    }
+}
+
+TEST(ParseSceneArgsTest, DeathPointAndYawNeedTheDeathCam) {
+    EXPECT_EQ(parseError({"--out", "/tmp/s", "--camera", "first", "--death-point", "1,2,3"}),
+              "--death-point needs --death-cam");
+    EXPECT_EQ(parseError({"--out", "/tmp/s", "--camera", "first", "--death-yaw", "0.5"}),
+              "--death-yaw needs --death-cam");
+}
+
+TEST(ParseSceneArgsTest, DeathPointsNeedIsReportedBeforeDeathYaws) {
+    EXPECT_EQ(parseError({"--out", "/tmp/s", "--camera", "first", "--death-yaw", "0.5",
+                          "--death-point", "1,2,3"}),
+              "--death-point needs --death-cam");
+}
+
 // -- aimPointForTick ------------------------------------------------------------------------
 
 TEST(AimPointForTickTest, NoActionHasNoPoint) {

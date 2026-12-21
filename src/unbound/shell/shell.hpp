@@ -261,9 +261,24 @@ struct ShellOutputs {
 ///      frame is still masked that frame; a key's release unmasks it from the next frame whichever
 ///      handler consumes the key up), both after updateWatching so the debug-spectate body route is
 ///      the one of the spectator mode this frame's keys left; then updateDeath, updateListener
-///      (with updateDeath's request and, while death.death_zoom is set, the zoom-out camera
-///      ui::deathZoomPose(start, top view, now - started_ns), the top view being the one
-///      assembleFrame gets), endFunnelFrame.
+///      (with updateDeath's request and, while no kill-cam is on, the death cam's pose; before it,
+///      a death cam not from_top and without a rise gets rise =
+///      app::deathCamRise(map, start, this frame's top view, FrameInputs::map.max_terrain_mm),
+///      start unchanged), endFunnelFrame. "The death cam's pose" is nullopt without
+///      death.death_cam, else ui::deathCamPose(rise, top view, ego, now - started_ns, remaining
+///      hold): rise is ui::topDeathCamRise(top view) when death_cam.from_top, else
+///      death_cam.rise (ui::openDeathCamRise(death_cam.start) were it not built); the top view is
+///      this frame's (ui::topViewPose of the window aspect and the fov target, so it moves when
+///      either changes); death_cam.rise is built once, on the death cam's first frame, and keeps
+///      its back-off, travel start and arc control, while its travel ends at this frame's top
+///      view; the remaining hold is view.local.spawn_hold_left, one physics
+///      tick less when the body holds until release (it keeps one tick while ready), floored at 0,
+///      and nullopt unless spawnHeld(view.local); ego is app::followCameraPose of the local body
+///      (first person in k_first, the mouselook port's third-person rig in k_third, the cameras'
+///      look), nullopt in k_side or without a body. death.death_cam_posed is whether that pose (at
+///      agent fraction 1) has a value, set before beginAssemblyFrame and again after
+///      updateDeath; it gates the spectator HUD, the cameras' spectating, the voice menu, the
+///      summary's after-death view and the chat team.
 ///   The summary screen (observeMatchSummaries) is folded last in the frame top, before routing;
 ///   ToggleMatchSummary and CloseMatchSummary apply toggleMatchSummary / closeMatchSummary, and
 ///   panels.match_summary_focused follows the screen's focus for routing, the relative mouse and
@@ -294,10 +309,12 @@ struct ShellOutputs {
 ///      (`view.replay_playback.active && live`) every action bound to a held playback key
 ///      (heldPlaybackKeys) is dropped from those levels first, otherwise (a live watcher without
 ///      rewind) a key bound to both a playback binding and a move action still flies; and with
-///      move_leaves_follow false in debug spectate, the kill-cam, the death zoom and a highlight,
+///      move_leaves_follow false in debug spectate, the kill-cam, the death cam and a highlight,
 ///      true otherwise; when `in.knowledge_for` is set, the frame's
 ///      knowledge becomes `in.knowledge_for(knowledgePovAgent(...))` of the stepped cameras; the
-///      announce and event-log feeds; assembleFrame
+///      announce and event-log feeds; AssemblyContext::death_cam_pose = the death cam's pose at
+///      the frame's sub_tick_frac, and while it has a value and no kill-cam is on the listener
+///      moves there (position, facing its yaw, no velocity or agent); assembleFrame
 ///      (context.match null: the app fills the match HUD view in), then, in a replay with active
 ///      playback
 ///      (`view.replay_playback.active`) and `session.camera_track` set and not released

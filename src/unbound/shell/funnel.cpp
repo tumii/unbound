@@ -207,7 +207,7 @@ bool chooseLoadout(FunnelState& state, DeathState& death, SessionView const& vie
     state.pending_loadout_index = index;
     ++state.loadout_picks;
     ui::confirmLoadout(&state.join_funnel);
-    if (spawnHeld(view.local) || death.awaiting_respawn) {
+    if (spawnHeld(view.local) || death.awaiting_respawn || death.death_answer_pending) {
         death.loadout_repick_pending = true;
     } else if (view.local.has_body && view.local.state.live.vitals.armor > 0) {
         death.loadout_reservation_pending = true;
@@ -245,7 +245,7 @@ void applyFunnelCommand(FunnelState& state, ScreenState& screen, DeathState& dea
                         FunnelContext const& context, RequestState& ids, ShellRequests& requests) {
     SessionView const& view = *in.view;
     bool const held = heldForRelease(view.local);
-    bool const waiting = held || death.automatic_respawn_in_flight;
+    bool const waiting = held || death.death_answer_pending;
     bool const alive = state.join_funnel.has_body && !held;
     std::visit(
         [&](auto const& c) {

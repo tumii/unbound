@@ -27,8 +27,8 @@
 #include "unbound/state/rules.hpp"
 #include "unbound/state/world.hpp"
 
-// Smoke test: a joiner over the loopback link fires, suicides, respawns through its own spawn
-// request and fires again. Its two lives' rounds carry different ids on the wire, and a
+// Smoke test: a joiner over the loopback link fires, suicides, gets its death-respawn body, sends
+// a spawn request and fires again. Its two lives' rounds carry different ids on the wire, and a
 // reconstructor fed both lives' events ends both rounds.
 namespace unbound {
 namespace {
@@ -150,13 +150,32 @@ TEST(RoundIdsSmoke, AJoinersRoundsBeforeAndAfterARespawnCarryDifferentIdsAndBoth
     ASSERT_FALSE(first.empty()) << "the first life's round never reached the joiner";
 
     j.stream.send(encodeSuicideRequest());
-    for (int t = 0; t < 50 && j.hasBody(); ++t) j.step();
-    ASSERT_FALSE(j.hasBody()) << "the suicide never took the body";
+    bool died = false;
+    for (int t = 0; t < 50 && !died; ++t) {
+        j.step();
+        died = std::ranges::any_of(j.host.events().deaths,
+                                   [&](DeathEvent const& d) { return d.victim == j.id; });
+    }
+    ASSERT_TRUE(died) << "the suicide never took the body";
 
     j.link.client().send(
         encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 1000, 0}));
-    for (int t = 0; t < 50 && !j.hasBody(); ++t) j.step();
-    ASSERT_TRUE(j.hasBody()) << "the spawn request never gave a new body";
+    // The death respawn re-bodies the joiner at once, so a wait on the body alone ends before the
+    // spawn request is ever read. Wait instead on the request's documented effect: the joiner's
+    // spawn marker moves to the requested point.
+    auto const applied = [&j] {
+        std::vector<SpawnMarkerEntryData> const markers = j.host.spawnMarkers();
+        return std::ranges::any_of(markers, [&j](SpawnMarkerEntryData const& e) {
+            return e.agent_id == j.id && e.marker.x_mm == 1000 && e.marker.y_mm == 0;
+        });
+    };
+    bool request_applied = applied();
+    for (int t = 0; t < 50 && !request_applied; ++t) {
+        j.step();
+        request_applied = applied();
+    }
+    ASSERT_TRUE(request_applied) << "the spawn request never reached the host's spawn marker";
+    ASSERT_TRUE(j.hasBody()) << "neither the death respawn nor the spawn request gave a body";
 
     std::vector<std::uint64_t> const second = j.fireOneLife();
     ASSERT_FALSE(second.empty()) << "the second life's round never reached the joiner";

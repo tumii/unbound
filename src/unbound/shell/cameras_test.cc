@@ -1117,6 +1117,41 @@ TEST_F(CamerasTest, WithAZoomCameraTheZoomRequestAndTheEgoTrackingStillApply) {
     EXPECT_EQ(without.agent_id, std::optional<std::uint64_t>{42});
 }
 
+// Moves the published ego body to `pos` with the given spawn hold left.
+void moveEgo(FrameInputs& in, Vec3Point<ExactLength> pos, std::int64_t hold_ns) {
+    auto moved = std::make_shared<SessionView>(*in.view);
+    moved->local.has_body = true;
+    moved->local.state.live.body.position = pos;
+    moved->local.state.live.vitals.spawn_hold_remaining_ns = hold_ns * ns;
+    in.view = moved;
+}
+
+TEST_F(CamerasTest, LastLiveEgoPoseFollowsALiveBodyAndStaysThroughASpawnHold) {
+    moveEgo(m_in, Vec3Point<ExactLength>{3'000 * mm, -2'000 * mm, 500 * mm}, 0);
+    (void)updateListener(m_state, m_in, CameraRequest{}, Slice{}, SoundVec3{}, std::nullopt);
+    Vec3d const live = m_state.last_live_ego_pos_mm;
+    EXPECT_NE(live.x, 0.0) << "a live body moves the live pose";
+    EXPECT_EQ(live.x, m_state.last_ego_pos_mm.x);
+    EXPECT_EQ(live.y, m_state.last_ego_pos_mm.y);
+    EXPECT_EQ(live.z, m_state.last_ego_pos_mm.z);
+    EXPECT_DOUBLE_EQ(m_state.last_live_body_yaw, m_state.last_body_yaw);
+    double const live_yaw = m_state.last_live_body_yaw;
+
+    moveEgo(m_in, Vec3Point<ExactLength>{-7'000 * mm, 4'000 * mm, 900 * mm}, 1'000'000'000);
+    (void)updateListener(m_state, m_in, CameraRequest{}, Slice{}, SoundVec3{}, std::nullopt);
+    EXPECT_NE(m_state.last_ego_pos_mm.x, live.x) << "last_ego_pos_mm follows a held body too";
+    EXPECT_EQ(m_state.last_live_ego_pos_mm.x, live.x) << "a spawn-held body leaves the live pose";
+    EXPECT_EQ(m_state.last_live_ego_pos_mm.y, live.y);
+    EXPECT_EQ(m_state.last_live_ego_pos_mm.z, live.z);
+    EXPECT_DOUBLE_EQ(m_state.last_live_body_yaw, live_yaw);
+
+    moveEgo(m_in, Vec3Point<ExactLength>{-7'000 * mm, 4'000 * mm, 900 * mm}, 0);
+    (void)updateListener(m_state, m_in, CameraRequest{}, Slice{}, SoundVec3{}, std::nullopt);
+    EXPECT_EQ(m_state.last_live_ego_pos_mm.x, m_state.last_ego_pos_mm.x)
+        << "the released body moves the live pose again";
+    EXPECT_EQ(m_state.last_live_ego_pos_mm.y, m_state.last_ego_pos_mm.y);
+}
+
 TEST(FirstPersonFollowTargetTest, AFreeFlyingCameraFollowsNoOne) {
     CameraState state;
     state.spectator_camera.freeFly();

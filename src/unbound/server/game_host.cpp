@@ -27,6 +27,7 @@
 #include "src/unbound/server/action_intake.hpp"
 #include "src/unbound/server/chat_commands.hpp"
 #include "src/unbound/server/record_feed.hpp"
+#include "src/unbound/server/round_end_respawn.hpp"
 #include "src/unbound/sync/actions_batch.hpp"
 #include "src/unbound/sync/record_delta.hpp"
 #include "src/unbound/sync/serialization.hpp"
@@ -378,6 +379,84 @@ bool GameHost::spawnPromoted(std::uint64_t agent_id, bool replace_body) {
     }
     return built;
 }
+
+namespace {
+/// \brief The wire reason for a spawnRefusalFor refusal.
+RespawnRefusalReason respawnRefusalReasonFor(SpawnRefusal const& refusal) {
+    return refusal.kind == SpawnRefusalKind::k_no_lives ? RespawnRefusalReason::k_no_lives
+                                                        : RespawnRefusalReason::k_suit_full;
+}
+}  // namespace
+
+void GameHost::respawnDead() {
+    std::vector<std::uint64_t> victims;
+    for (DeathEvent const& death : m_server.events().deaths) victims.push_back(death.victim);
+    for (std::uint64_t const id : victims) respawnHeld(id, true);
+}
+
+void GameHost::respawnRoundEnd() {
+    for (std::uint64_t const id : roundEndRespawnIds(m_server)) respawnHeld(id, false);
+}
+
+void GameHost::respawnHeld(std::uint64_t id, bool refuse_without_request) {
+    bool const ego = id == k_ego_agent_id;
+    if (ego && !m_local_picked_once) return;
+    Joiner* const joiner = ego ? nullptr : joinerForAgent(id);
+    if (!ego && joiner == nullptr) return;
+    if (std::ranges::any_of(m_server.state().agents,
+                            [&](PlayerState const& agent) { return agent.spawn.agent_id == id; })) {
+        return;
+    }
+    std::optional<SpawnRequestData> const request =
+        ego ? m_local_last_spawn_request : joiner->last_spawn_request;
+    if (!request && !refuse_without_request) return;
+    std::optional<RespawnRefusalReason> refused;
+    if (!request) {
+        refused = RespawnRefusalReason::k_no_spot;
+    } else {
+        std::uint8_t const team = m_server.teamOf(id);
+        SpawnPoint const point = selectSpawn(
+            m_server.map(), team, m_server.zoneOwners(), static_cast<double>(request->x_mm),
+            static_cast<double>(request->y_mm), reservationsExcept(id), m_reservation_mm,
+            m_server.state().rules.constraint.plane);
+        if (std::optional<SpawnRefusal> const refusal =
+                m_server.spawnRefusalFor(id, team, request->loadout.suit)) {
+            std::string const line = spawnRefusalLine(*refusal);
+            deliverPrivateChat(id, std::span<std::string const>(&line, 1));
+            refused = respawnRefusalReasonFor(*refusal);
+        } else {
+            PlayerState spawn = m_spawn_factory(request->loadout, point.x_mm, point.y_mm);
+            spawn.spawn.hold_until_release = true;
+            if (!m_server.resetAgent(id, std::move(spawn))) {
+                std::string const line(k_respawn_round_line);
+                deliverPrivateChat(id, std::span<std::string const>(&line, 1));
+                refused = RespawnRefusalReason::k_round;
+            } else {
+                SpawnMarkerData const marker{
+                    static_cast<std::int64_t>(point.x_mm), static_cast<std::int64_t>(point.y_mm),
+                    request->dir_x_milli, request->dir_y_milli, request->loadout.suit};
+                if (ego) {
+                    m_local_spawn_marker = marker;
+                } else {
+                    joiner->spawn_marker = marker;
+                    m_link->sendTo(joiner->peer,
+                                   encodeWelcome(id, m_server.state(), m_map_generation,
+                                                 joiner->reliable.epoch(),
+                                                 actionSeqFloor(joiner->action_seq_taken)));
+                }
+                m_spawn_markers_dirty = true;
+            }
+        }
+    }
+    if (!refused) return;
+    if (ego) {
+        ++m_local_respawn_refusals;
+    } else {
+        joiner->reliable.send(encodeRespawnRefused(*refused));
+    }
+}
+
+std::uint32_t GameHost::localRespawnRefusals() const { return m_local_respawn_refusals; }
 
 void GameHost::respawnForLive() {
     std::vector<std::uint64_t> ids;
@@ -1143,9 +1222,15 @@ void GameHost::respawnLocal(PlayerState spawn, Vec3d const& direction, bool rese
             k_ego_agent_id, m_server.teamOf(k_ego_agent_id), spawn.spawn.suit_type)) {
         std::string const line = spawnRefusalLine(*refusal);
         deliverPrivateChat(k_ego_agent_id, std::span<std::string const>(&line, 1));
+        ++m_local_respawn_refusals;
         return;
     }
-    m_server.resetAgent(k_ego_agent_id, std::move(spawn));
+    if (!m_server.resetAgent(k_ego_agent_id, std::move(spawn)) &&
+        m_server.teamOf(k_ego_agent_id) != k_spectator_team) {
+        std::string const line(k_respawn_round_line);
+        deliverPrivateChat(k_ego_agent_id, std::span<std::string const>(&line, 1));
+        ++m_local_respawn_refusals;
+    }
 }
 
 bool GameHost::requestLocalSpectate() {
@@ -1555,6 +1640,7 @@ std::optional<PeerId> GameHost::applySpawnRequest(Joiner& joiner, SpawnRequestDa
     if (refusal) {
         std::string const line = spawnRefusalLine(*refusal);
         sendServerLines(joiner, std::span<std::string const>(&line, 1));
+        joiner.reliable.send(encodeRespawnRefused(respawnRefusalReasonFor(*refusal)));
         m_link->sendTo(joiner.peer,
                        encodeWelcome(joiner.agent_id.value_or(k_unspawned_agent_id),
                                      m_server.state(), m_map_generation, joiner.reliable.epoch(),
@@ -1586,7 +1672,12 @@ std::optional<PeerId> GameHost::applySpawnRequest(Joiner& joiner, SpawnRequestDa
             sendTeamBacklog(joiner);
         } else {
             spawn.spawn.hold_until_release = request.hold_until_release;
-            m_server.resetAgent(*joiner.agent_id, std::move(spawn));  // respawn: keep id
+            if (!m_server.resetAgent(*joiner.agent_id, std::move(spawn)) &&
+                m_server.teamOf(*joiner.agent_id) != k_spectator_team) {
+                std::string const line(k_respawn_round_line);
+                sendServerLines(joiner, std::span<std::string const>(&line, 1));
+                joiner.reliable.send(encodeRespawnRefused(RespawnRefusalReason::k_round));
+            }
         }
         m_link->sendTo(joiner.peer, encodeWelcome(*joiner.agent_id, m_server.state(),
                                                   m_map_generation, joiner.reliable.epoch(),
@@ -1885,6 +1976,7 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
         case MessageType::k_match_summary:
         case MessageType::k_snapshot_part:
         case MessageType::k_poll_state:
+        case MessageType::k_respawn_refused:
             // Server-authored, out-of-band or recording-only: a host never receives them here.
             break;
         case MessageType::k_poll_action: {
@@ -2362,6 +2454,8 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
         m_server.match().phase == MatchPhase::k_live) {
         respawnForLive();
     }
+    if (!shootout) respawnDead();
+    if (!shootout) respawnRoundEnd();
     std::vector<NetGameEvent> const tick_events = toNetEvents(m_server.events());
     std::vector<std::vector<std::byte>> summary_datagrams;
     summary_datagrams.reserve(m_server.matchSummaries().size());
@@ -2411,8 +2505,11 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
                 joiner.reliable.send(encodeHitConfirm(*confirm));
             }
             std::int32_t pool_after = 0;
+            bool const died = std::ranges::any_of(
+                m_server.events().deaths,
+                [&](DeathEvent const& death) { return death.victim == *joiner.agent_id; });
             for (PlayerState const& agent : m_server.state().agents) {
-                if (agent.spawn.agent_id != *joiner.agent_id) continue;
+                if (died || agent.spawn.agent_id != *joiner.agent_id) continue;
                 pool_after = agent.live.vitals.shield + agent.live.vitals.armor;
                 break;
             }

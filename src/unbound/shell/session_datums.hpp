@@ -235,6 +235,15 @@ struct LocalPlayerView {
     ///   host count the SetModeCommands they execute; a client counts how far
     ///   MatchStateData::mode_changes has advanced since the first k_match_state it received.
     std::uint32_t mode_changes = 0;
+    /// \brief How many times the server gave the local player no body this session: a refused
+    ///   non-reserve spawn request or a refused death respawn (no spawn on record, out of lives,
+    ///   suit full, out of the round). The shell reacts when the value rises.
+    /// \detail Published by the local, host and client thread mains
+    ///   (SessionViewBuilder::setRespawnRefusals): local play and the host count their own
+    ///   refusals of the ego (GameHost::localRespawnRefusals), a client counts the
+    ///   k_respawn_refused messages it received. Never decreases within a session thread; 0 in
+    ///   replays.
+    std::uint32_t respawn_refusals = 0;
     /// \brief Whether SPAWN NOW would release the local body now: the body
     ///   exists, `state.spawn.hold_until_release` is set and `0 < spawn_hold_remaining_ns <=
     ///   k_physics_tick_ns` (its hold has run out and only the release is missing).
@@ -282,7 +291,7 @@ struct IdentityRequest {
 /// \brief The local player's deaths as the session saw them: `count` rises by one per `k_kill`
 ///   of the local agent; `cause` is the last one's (`app::localDeathCause`). Published by every
 ///   session thread (local play included) as `SessionView::local_death`; the shell keys the death
-///   zoom-out on a rise of `count`.
+///   edge on a rise of `count`.
 struct LocalDeathView {
     std::uint32_t count = 0;
     app::DeathCause cause = app::DeathCause::k_killed;
@@ -295,7 +304,7 @@ struct LocalDeathView {
 ///   buffer (`PlaybackView`'s clock): `death_time_ns` is when the kill event entered the buffer
 ///   and `end_ns` = death_time_ns + k_killcam_tail_ns, where the kill-cam ends on its own unless
 ///   `interacted`. `ends` counts, for the whole session, the kill-cams that ended on their own
-///   (when it rises, the shell lands the death as `app::afterDeathView` says); it is published
+///   (when it rises, the shell lands the death); it is published
 ///   whether or not a kill-cam is active.
 struct KillCamView {
     bool active = false;

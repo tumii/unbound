@@ -3,7 +3,7 @@
 // A replay watched through stepShell: the forward binding leaves the follow for free fly, the view
 // key goes back to the player, and a key bound to both a playback command and a strafe seeks only.
 // A live session through stepShell: a move key leaves no follow in debug spectate, the kill-cam,
-// the death zoom-out or a highlight, and a free-fly key is a kill-cam camera key.
+// the death cam or a highlight, and a free-fly key is a kill-cam camera key.
 #include <gtest/gtest.h>
 
 #include <cmath>
@@ -293,15 +293,16 @@ TEST_F(ReplayFreeFlySmokeTest, ADebugSpectateFollowIsNotLeftByAMoveKey) {
     EXPECT_FALSE(m_state.cameras.moved_to_free_fly);
 }
 
-// A suicide in play starts the death zoom-out, which puts the spectator cameras on.
-TEST_F(ReplayFreeFlySmokeTest, ADeathZoomFollowIsNotLeftByAMoveKey) {
+// A suicide in play starts the death cam, which puts the spectator cameras on.
+TEST_F(ReplayFreeFlySmokeTest, ADeathCamFollowIsNotLeftByAMoveKey) {
     liveWatcher();
     m_has_body = true;
     for (int i = 0; i < 3; ++i) (void)frame();
     ASSERT_EQ(m_state.screen.app_mode, AppMode::k_playing);
     m_local_death = LocalDeathView{1, app::DeathCause::k_suicide};
+    m_has_body = false;
     (void)frame();
-    ASSERT_TRUE(m_state.death.death_zoom.has_value());
+    ASSERT_TRUE(m_state.death.death_cam.has_value());
     (void)frame();
     ASSERT_TRUE(m_state.cameras.spectating);
     m_state.cameras.spectator_camera.followInstant(1, ui::FollowView::k_first);
@@ -310,7 +311,7 @@ TEST_F(ReplayFreeFlySmokeTest, ADeathZoomFollowIsNotLeftByAMoveKey) {
 
     (void)frame({InputAction::k_move_forward}, {keyDown(k_key_w)});
     for (int i = 0; i < 3; ++i) (void)frame({InputAction::k_move_forward});
-    ASSERT_TRUE(m_state.death.death_zoom.has_value());
+    ASSERT_TRUE(m_state.death.death_cam.has_value());
     EXPECT_EQ(camera().mode(), ui::SpectatorMode::k_follow);
     EXPECT_FALSE(m_state.cameras.moved_to_free_fly);
 }

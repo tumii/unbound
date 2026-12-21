@@ -652,6 +652,8 @@ shell -> render:self_view
 # The spectator camera's destination is the follow camera's exact pose (shell:follow_camera_pose).
 shell -> render:camera3d
 shell -> render:view_cameras
+# The death cam's start is moved past solid geometry on its rise line (shell:follow_camera_pose).
+shell -> render:camera_arm
 # The funnel places the spawn screen's panel column (margin and width) to hit-test presses on it.
 shell -> render:view_tuning
 
@@ -734,6 +736,8 @@ tools/scene_viewer -> render:ui_scale
 # --glow-percent's upper bound is k_glow_percent_max.
 tools/scene_viewer -> render:glow_tuning
 tools/scene_viewer -> render:visuals
+# --death-cam's top view takes the vertical FOV the shell's top view takes.
+tools/scene_viewer -> render:fov
 tools/scene_viewer -> render:view_tuning
 tools/scene_viewer -> rules
 tools/scene_viewer -> session

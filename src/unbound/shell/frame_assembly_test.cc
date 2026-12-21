@@ -37,7 +37,6 @@
 #include "src/unbound/shell/screen_state.hpp"
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
-#include "src/unbound/ui/death_zoom.hpp"
 #include "src/unbound/ui/follow_announcement.hpp"
 #include "src/unbound/ui/funnel_panels.hpp"
 #include "src/unbound/ui/spawn_screen_exit.hpp"
@@ -358,16 +357,17 @@ TEST_F(FrameAssemblyTest, ReplayGetsTheSpectatorHud) {
     EXPECT_TRUE(m_state.spectator_hud_active);
 }
 
-TEST_F(FrameAssemblyTest, KillCamAndDeathZoomGetTheSpectatorHud) {
+TEST_F(FrameAssemblyTest, KillCamAndDeathCamGetTheSpectatorHud) {
     m_view->local.has_body = true;
     m_death.killcam_on = true;
     begin();
     EXPECT_TRUE(m_state.spectator_hud_active);
     m_death.killcam_on = false;
-    m_death.death_zoom = DeathZoom{};
+    m_death.death_cam = DeathCam{};
+    m_death.death_cam_posed = true;
     begin();
     EXPECT_TRUE(m_state.spectator_hud_active);
-    m_death.death_zoom.reset();
+    m_death.death_cam_posed = false;
     begin();
     EXPECT_FALSE(m_state.spectator_hud_active);
 }
@@ -1173,26 +1173,27 @@ TEST_F(FrameAssemblyTest, MatchViewIsCopiedFromTheContext) {
     EXPECT_EQ(buildAssembledScene(a, ColorPalette{}).match.phase_name, "live");
 }
 
-TEST_F(FrameAssemblyTest, DeathZoomOverridesTheCameraWithTheZoomPoseOfItsAge) {
+TEST_F(FrameAssemblyTest, DeathCamPoseOverridesTheCameraOnlyWithoutAKillCam) {
     m_view->local.has_body = false;
     begin();
     EXPECT_FALSE(assemble().scene.camera_override.has_value());
 
-    CameraPose const start{Vec3d{0.0, 0.0, 2000.0}, 0.0, 0.0};
-    CameraPose const top{Vec3d{1000.0, 2000.0, 90000.0}, 0.5, -1.2};
-    m_context.top_view_pose = top;
-    std::int64_t const age = 300'000'000;
-    m_death.death_zoom = DeathZoom{start, m_in.now_ns - age, false};
+    CameraPose const pose{Vec3d{1000.0, 2000.0, 9000.0}, 0.5, -1.2};
+    m_death.death_cam = DeathCam{};
+    m_context.death_cam_pose = pose;
     begin();
     FrameAssembly const a = assemble();
     EXPECT_TRUE(a.scene.fly_active);
     ASSERT_TRUE(a.scene.camera_override.has_value());
-    CameraPose const want = ui::deathZoomPose(start, top, age);
-    EXPECT_DOUBLE_EQ(a.scene.camera_override->position_mm.x, want.position_mm.x);
-    EXPECT_DOUBLE_EQ(a.scene.camera_override->position_mm.y, want.position_mm.y);
-    EXPECT_DOUBLE_EQ(a.scene.camera_override->position_mm.z, want.position_mm.z);
-    EXPECT_DOUBLE_EQ(a.scene.camera_override->yaw_rad, want.yaw_rad);
-    EXPECT_DOUBLE_EQ(a.scene.camera_override->pitch_rad, want.pitch_rad);
+    EXPECT_DOUBLE_EQ(a.scene.camera_override->position_mm.x, pose.position_mm.x);
+    EXPECT_DOUBLE_EQ(a.scene.camera_override->position_mm.y, pose.position_mm.y);
+    EXPECT_DOUBLE_EQ(a.scene.camera_override->position_mm.z, pose.position_mm.z);
+    EXPECT_DOUBLE_EQ(a.scene.camera_override->yaw_rad, pose.yaw_rad);
+    EXPECT_DOUBLE_EQ(a.scene.camera_override->pitch_rad, pose.pitch_rad);
+
+    m_death.killcam_on = true;
+    begin();
+    EXPECT_FALSE(assemble().scene.camera_override.has_value());
 }
 
 TEST_F(FrameAssemblyTest, TimingIsCopiedIntoTheSceneAndTheHud) {

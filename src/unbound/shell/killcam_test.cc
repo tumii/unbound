@@ -349,16 +349,6 @@ TEST(KillCamSkipDelayTest, AtOrBelowTheMarginThereIsNoGate) {
     EXPECT_QUANTITY_EQ(killCamSkipDelay(NanosecondI64{0 * ns}), NanosecondI64{0 * ns});
 }
 
-// --- afterDeathView -----------------------------------------------------------------------------
-
-TEST(AfterDeathViewTest, APublishedHeldRespawnLandsInPlay) {
-    EXPECT_EQ(afterDeathView(true), AfterDeathView::k_held_play);
-}
-
-TEST(AfterDeathViewTest, WithoutOneItOpensTheSpawnScreen) {
-    EXPECT_EQ(afterDeathView(false), AfterDeathView::k_spawn_screen);
-}
-
 // --- requestsSpawnRelease -----------------------------------------------------------------------
 
 bool requests(KillCamInputEvent const& e, bool over_hud = false) {
@@ -540,7 +530,7 @@ TEST(KillCamLeadTest, ALongRespawnDelayIsCapped) {
     EXPECT_QUANTITY_EQ(killCamLead(ms(10000)), k_killcam_lead_cap_ns);
 }
 
-// --- localDeathCause, killCamViewer, deathZoomFollows -----------------------------------------
+// --- localDeathCause, killCamViewer -----------------------------------------------------------
 
 constexpr std::uint64_t k_me = 7;
 constexpr std::uint64_t k_other = 9;
@@ -589,15 +579,6 @@ TEST(KillCamViewerTest, TheKillerForAKillTheVictimForACraterNoneForASuicide) {
     EXPECT_EQ(killCamViewer(DeathCause::k_killed, kill(k_me, k_other)), k_other);
     EXPECT_EQ(killCamViewer(DeathCause::k_crater, kill(k_me, k_me)), k_me);
     EXPECT_FALSE(killCamViewer(DeathCause::k_suicide, kill(k_me, k_me)).has_value());
-}
-
-TEST(DeathZoomFollowsTest, OnlySelfInflictedDeathsZoomAndOnlyWithTheSetting) {
-    EXPECT_TRUE(deathZoomFollows(DeathCause::k_suicide, true));
-    EXPECT_TRUE(deathZoomFollows(DeathCause::k_crater, true));
-    EXPECT_FALSE(deathZoomFollows(DeathCause::k_killed, true));
-    for (DeathCause const c : {DeathCause::k_killed, DeathCause::k_suicide, DeathCause::k_crater}) {
-        EXPECT_FALSE(deathZoomFollows(c, false)) << static_cast<int>(c);
-    }
 }
 
 // --- the death prompt -------------------------------------------------------------------------
