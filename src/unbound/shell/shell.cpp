@@ -675,11 +675,10 @@ class Frame {
         applyFunnelEffects();
         m_top_view_pose = topViewPoseOfFrame();
         if (m_s.death.death_cam.has_value() && !m_s.death.death_cam->from_top &&
-            !m_s.death.death_cam->start_cleared) {
+            !m_s.death.death_cam->rise.has_value()) {
             DeathCam& cam = *m_s.death.death_cam;
-            cam.start = app::deathCamClearStart(*m_in.map.map, cam.start, m_top_view_pose,
-                                                m_in.map.max_terrain_mm);
-            cam.start_cleared = true;
+            cam.rise = app::deathCamRise(*m_in.map.map, cam.start, m_top_view_pose,
+                                         m_in.map.max_terrain_mm);
         }
         std::optional<CameraPose> const death_cam_pose = deathCamPoseOfFrame(1.0);
         m_s.death.death_cam_posed = death_cam_pose.has_value();
@@ -693,7 +692,8 @@ class Frame {
 
     /// \brief The death cam's pose this frame (ui::deathCamPose), or nullopt without a death cam
     ///   or when the player's own camera shows.
-    /// \detail The start is the top view (m_top_view_pose) when from_top, else death_cam.start.
+    /// \detail The rise is ui::topDeathCamRise(m_top_view_pose) when from_top, else death_cam.rise
+    ///   (ui::openDeathCamRise(death_cam.start) while it is not built).
     ///   The remaining hold is spawn_hold_left less one physics tick for a body held until release
     ///   (it keeps one tick while ready), floored at 0, while spawnHeld(view.local); nullopt
     ///   otherwise. The ego is app::followCameraPose of the local body in the view mode (k_first:
@@ -721,8 +721,10 @@ class Frame {
                 *m_in.map.map, agent_frac);
         }
         // ISSUE 26-12-21-05 The first-person viewmodel pops in at the death cam's hand-off
-        return ui::deathCamPose(cam.from_top ? m_top_view_pose : cam.start, m_top_view_pose, ego,
-                                m_frame_in.now_ns - cam.started_ns, remaining);
+        return ui::deathCamPose(cam.from_top ? ui::topDeathCamRise(m_top_view_pose)
+                                             : cam.rise.value_or(ui::openDeathCamRise(cam.start)),
+                                m_top_view_pose, ego, m_frame_in.now_ns - cam.started_ns,
+                                remaining);
     }
 
     /// \brief The whole map's top view at this frame's window aspect (16:9 without a height) and

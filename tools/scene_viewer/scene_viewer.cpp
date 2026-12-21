@@ -719,8 +719,8 @@ int main(int argc, char** argv) {
             unbound::CameraPose const top = unbound::ui::topViewPose(
                 map.width_m * 1000.0, map.depth_m * 1000.0, max_terrain_mm,
                 unbound::render::verticalFovRad(script.fov_deg, aspect), aspect);
-            unbound::CameraPose const start =
-                unbound::app::deathCamClearStart(map, death_start, top, max_terrain_mm);
+            unbound::ui::DeathCamRise const rise =
+                unbound::app::deathCamRise(map, death_start, top, max_terrain_mm);
             unbound::ui::FollowView const follow_view =
                 script.camera == unbound::tools::SceneCamera::k_first
                     ? unbound::ui::FollowView::k_first
@@ -733,7 +733,7 @@ int main(int argc, char** argv) {
             std::int64_t const remaining_ns =
                 std::max<std::int64_t>(0, (script.death_cam->hold_ms * 1'000'000) - elapsed_ns);
             std::optional<unbound::CameraPose> const pose =
-                unbound::ui::deathCamPose(start, top, own, elapsed_ns, remaining_ns);
+                unbound::ui::deathCamPose(rise, top, own, elapsed_ns, remaining_ns);
             scene_input.camera_override = pose;
             scene_input.fly_active = pose.has_value();
         }

@@ -782,5 +782,67 @@ TEST(CameraBoom, TiltedBoxesGiveTheSameBoomAsTheOracleMarch) {
     EXPECT_GT(full, 0);
 }
 
+// --- cameraTerrainClear ----------------------------------------------------
+
+TEST(CameraTerrainClear, OpenAirAboveFlatTerrainIsClear) {
+    GameMap const map = makeFlatMap(200.0, 200.0, 2.0, 0.0);
+    EXPECT_TRUE(cameraTerrainClear(map, Vec3{100.0, 200.0, 5'000.0}, k_clearance_mm));
+    EXPECT_TRUE(
+        cameraTerrainClear(map, Vec3{-3'000.0, 4'000.0, k_clearance_mm + 1.0}, k_clearance_mm));
+}
+
+TEST(CameraTerrainClear, UnderTheSurfaceOrWithinTheClearanceAboveItIsNotClear) {
+    GameMap const map = makeFlatMap(200.0, 200.0, 2.0, 0.0);
+    EXPECT_FALSE(cameraTerrainClear(map, Vec3{100.0, 200.0, -500.0}, k_clearance_mm));
+    EXPECT_FALSE(cameraTerrainClear(map, Vec3{100.0, 200.0, k_clearance_mm - 1.0}, k_clearance_mm));
+    EXPECT_FALSE(cameraTerrainClear(map, Vec3{100.0, 200.0, 1.0}, k_clearance_mm));
+}
+
+// The map volume includes its regions: a region wall needs the clearance sideways, as for
+// cameraPointClear.
+TEST(CameraTerrainClear, ARegionWallNeedsTheClearanceSideways) {
+    GameMap const map = verticalSideCavern();
+    double const face_x = 7'800.0;
+    EXPECT_TRUE(
+        cameraTerrainClear(map, Vec3{face_x - k_clearance_mm - 1.0, 0.0, 2'000.0}, k_clearance_mm));
+    EXPECT_FALSE(
+        cameraTerrainClear(map, Vec3{face_x - k_clearance_mm + 1.0, 0.0, 2'000.0}, k_clearance_mm));
+}
+
+TEST(CameraTerrainClear, InsideAStructureFarAboveTheTerrainIsClear) {
+    GameMap map = makeFlatMap(200.0, 200.0, 2.0, 0.0);
+    Vec3 const centre{0.0, 0.0, 5'000.0};
+    map.structures.push_back(boxAt(centre, 1'000.0));
+    ASSERT_FALSE(cameraPointClear(map, centre, k_clearance_mm)) << "premise: inside the box";
+    EXPECT_TRUE(cameraTerrainClear(map, centre, k_clearance_mm));
+    EXPECT_TRUE(cameraTerrainClear(map, Vec3{900.0, -900.0, 4'100.0}, k_clearance_mm));
+}
+
+// Wherever the full test (structures too) is clear, the terrain-only test is clear; through the
+// clutter some points differ, so the relation is not trivially equality.
+TEST(CameraTerrainClear, IsImpliedByCameraPointClear) {
+    GameMap const map = makeClutteredMap();
+    int point_clear = 0;
+    int only_terrain_clear = 0;
+    for (int i = 0; i < 3'000; ++i) {
+        double const u = std::fmod(i * 0.6180339887, 1.0);
+        double const v = std::fmod(i * 0.4142135623, 1.0);
+        double const w = std::fmod(i * 0.7320508075, 1.0);
+        Vec3 const p{-20'000.0 + u * 40'000.0, -20'000.0 + v * 40'000.0, -500.0 + w * 6'000.0};
+        for (double const c : {k_clearance_mm, 0.0}) {
+            bool const full = cameraPointClear(map, p, c);
+            bool const terrain = cameraTerrainClear(map, p, c);
+            if (full) {
+                ++point_clear;
+                EXPECT_TRUE(terrain) << i << " " << c;
+            } else if (terrain) {
+                ++only_terrain_clear;
+            }
+        }
+    }
+    EXPECT_GT(point_clear, 0);
+    EXPECT_GT(only_terrain_clear, 0);
+}
+
 }  // namespace
 }  // namespace unbound::render3d

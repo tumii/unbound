@@ -13,6 +13,7 @@
 #include "src/unbound/shell/routing.hpp"
 #include "src/unbound/shell/screen_state.hpp"
 #include "src/unbound/shell/session_datums.hpp"
+#include "src/unbound/ui/death_zoom.hpp"
 #include "unbound/common/units.hpp"
 
 // The local player's death in the shell: the death edge, the server's answer to it (a body held
@@ -27,9 +28,9 @@ struct DeathCam {
     CameraPose start{};
     bool from_top = false;  ///< the start is the frame's top view (a return from the spawn screen)
     std::int64_t started_ns = 0;
-    /// The shell has moved `start` past the solid geometry on its rise line
-    /// (app::deathCamClearStart); the death module starts every death cam with it false.
-    bool start_cleared = false;
+    /// The rise's path, built by the shell on the death cam's first frame (app::deathCamRise);
+    /// nullopt until then and for a from_top death cam.
+    std::optional<ui::DeathCamRise> rise;
 };
 
 /// \brief The death state carried from frame to frame.

@@ -19,53 +19,83 @@
 
 namespace unbound::app {
 
-CameraPose deathCamClearStart(GameMap const& map, CameraPose const& start, CameraPose const& top,
+namespace {
+
+/// \brief The length of `v`.
+double lengthMm(Vec3d const& v) { return std::sqrt(dot(v, v)); }
+
+/// \brief The distance along a->b of the line's last sample (every step from a, b last) for
+///   which `clear` fails, or nullopt when every sample is clear; samples are tested from b back.
+template <typename Clear>
+std::optional<double> lastBlockedOnLine(Vec3d const& a, Vec3d const& b, Clear const& clear) {
+    Vec3d const delta = b - a;
+    double const length_mm = lengthMm(delta);
+    double const step = render::k_camera_arm_step_mm;
+    if (!(length_mm > 0.0)) {
+        if (clear(a)) return std::nullopt;
+        return 0.0;
+    }
+    auto const count = static_cast<std::int64_t>(std::ceil(length_mm / step));
+    for (std::int64_t k = count; k >= 0; --k) {
+        double const t = std::min(static_cast<double>(k) * step, length_mm);
+        if (!clear(a + (delta * (t / length_mm)))) return t;
+    }
+    return std::nullopt;
+}
+
+/// \brief The point of a->b at min(t + step, |b - a|), past the blocked sample at `t`.
+Vec3d pastBlocked(Vec3d const& a, Vec3d const& b, double t) {
+    Vec3d const delta = b - a;
+    double const length_mm = lengthMm(delta);
+    if (!(length_mm > 0.0)) return a;
+    double const at = std::min(t + render::k_camera_arm_step_mm, length_mm);
+    return a + (delta * (at / length_mm));
+}
+
+}  // namespace
+
+ui::DeathCamRise deathCamRise(GameMap const& map, CameraPose const& start, CameraPose const& top,
                               double max_terrain_mm) {
-    Vec3d const a = start.position_mm;
-    Vec3d const delta = top.position_mm - a;
-    double const length_mm =
-        std::sqrt((delta.x * delta.x) + (delta.y * delta.y) + (delta.z * delta.z));
-    if (!(length_mm > 0.0)) return start;
     double const clearance = render::k_camera_arm_clearance_mm;
     double const step = render::k_camera_arm_step_mm;
-    auto const at = [&](double t) { return a + (delta * (t / length_mm)); };
-    auto const count = static_cast<std::int64_t>(std::ceil(length_mm / step));
-    constexpr std::int64_t k_span = 32;
-    std::optional<double> last_blocked;
-    for (std::int64_t span_end = count; span_end >= 0 && !last_blocked.has_value();
-         span_end -= k_span) {
-        std::int64_t const span_begin = std::max<std::int64_t>(0, span_end - k_span + 1);
-        Vec3d const p0 = at(std::min(static_cast<double>(span_begin) * step, length_mm));
-        Vec3d const p1 = at(std::min(static_cast<double>(span_end) * step, length_mm));
-        render3d::Vec3 const lo{std::min(p0.x, p1.x), std::min(p0.y, p1.y), std::min(p0.z, p1.z)};
-        render3d::Vec3 const hi{std::max(p0.x, p1.x), std::max(p0.y, p1.y), std::max(p0.z, p1.z)};
-        std::vector<render3d::CameraObstacle> const obstacles =
-            render3d::cameraObstacles(map, lo, hi, clearance);
-        if (obstacles.empty() && lo.z > max_terrain_mm + clearance) continue;
-        for (std::int64_t k = span_end; k >= span_begin; --k) {
-            double const t = std::min(static_cast<double>(k) * step, length_mm);
-            Vec3d const p = at(t);
-            if (!render3d::cameraPointClear(map, obstacles, render3d::Vec3{p.x, p.y, p.z},
-                                            clearance)) {
-                last_blocked = t;
-                break;
-            }
+    auto const clear = [&](Vec3d const& p) {
+        return p.z > max_terrain_mm + clearance ||
+               render3d::cameraTerrainClear(map, render3d::Vec3{p.x, p.y, p.z}, clearance);
+    };
+    Vec3d const& to = top.position_mm;
+    CameraPose from = start;
+    if (!clear(from.position_mm)) {
+        std::optional<double> const t = lastBlockedOnLine(start.position_mm, to, clear);
+        from.position_mm = pastBlocked(start.position_mm, to, t.value_or(0.0));
+    }
+    Vec3d const back = ui::deathCamDollyDirection(from);
+    double reach = ui::k_death_cam_dolly_mm;
+    for (double t = step;; t += step) {
+        double const at = std::min(t, ui::k_death_cam_dolly_mm);
+        if (!clear(from.position_mm + (back * at))) {
+            reach = t - step;
+            break;
         }
+        if (at >= ui::k_death_cam_dolly_mm) break;
     }
-    if (!last_blocked.has_value()) return start;
-    Vec3d const facing{std::cos(start.pitch_rad) * std::cos(start.yaw_rad),
-                       std::cos(start.pitch_rad) * std::sin(start.yaw_rad),
-                       std::sin(start.pitch_rad)};
-    double t = std::min(*last_blocked + step, length_mm);
-    while (t < length_mm) {
-        Vec3d const q = at(t) + (facing * k_death_cam_view_clear_mm);
-        render3d::Vec3 const q3{q.x, q.y, q.z};
-        std::vector<render3d::CameraObstacle> const ahead =
-            render3d::cameraObstacles(map, q3, q3, clearance);
-        if (render3d::cameraPointClear(map, ahead, q3, clearance)) break;
-        t = std::min(t + step, length_mm);
+    Vec3d const dolly_end = from.position_mm + (back * reach);
+    std::optional<double> const straight_blocked = lastBlockedOnLine(dolly_end, to, clear);
+    if (!straight_blocked.has_value()) {
+        return ui::DeathCamRise{from, dolly_end, dolly_end, std::nullopt};
     }
-    return CameraPose{at(t), start.yaw_rad, start.pitch_rad};
+    Vec3d const control{dolly_end.x, dolly_end.y, to.z};
+    double const arc_mm = lengthMm(control - dolly_end) + lengthMm(to - control);
+    std::int64_t const m =
+        std::max<std::int64_t>(1, static_cast<std::int64_t>(std::ceil(arc_mm / step)));
+    bool arc_clear = true;
+    for (std::int64_t k = 0; k <= m && arc_clear; ++k) {
+        double const u = static_cast<double>(k) / static_cast<double>(m);
+        double const v = 1.0 - u;
+        arc_clear = clear((dolly_end * (v * v)) + (control * (2.0 * u * v)) + (to * (u * u)));
+    }
+    if (arc_clear) return ui::DeathCamRise{from, dolly_end, dolly_end, control};
+    return ui::DeathCamRise{from, dolly_end, pastBlocked(dolly_end, to, *straight_blocked),
+                            std::nullopt};
 }
 
 CameraPose followCameraPose(PlayerState const& agent, ui::FollowView view,
