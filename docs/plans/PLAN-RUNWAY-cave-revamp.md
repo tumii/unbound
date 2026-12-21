@@ -154,7 +154,7 @@ Empty.
 
 ## Resume here (orchestrator)
 
-Every piece (CR-0 to CR-17, cleanup CR-8 included) is merged; the developer playtested the branch on 2026-12-21 and confirmed every held step except the houses one, which CR-17 answered. Left: the branch-end steps (merge `main`, reconcile held steps, delete `.smoke-deferred`, cloud gate, merge into `main` on the developer's word). The leftovers below from CR-6 on were not in CR-8: the route-B smoke one is done; the rest are nits. CR-6's shot script: `generated/sv/cave-houses/shots.sh` in `main`'s checkout. CR-11's: `generated/sv/cave-wedges/shots.sh`; CR-12's: `generated/sv/cave-orb/shots.sh`. CR-13's shot scripts: `generated/sv/cave-dressing/{shots,extra}.sh` in `main`'s checkout. Cave shot scripts for critics: `generated/sv/cave-feedback-shape/{shots,extra}.sh` in `main`'s checkout; extra.sh's cameras are checked against the 16 m bowl (shots.sh's hole_up, sky_hole and arch_side_a/b sit in or on the terrain). The scene viewer cannot show the top's pock marks (the roof is cut away above the highest terrain) nor the bounds grid (drawn only within 50 m of the followed agent).
+Branch end: `main` merged in (0563931b0, unit gate 1103 green); held steps folded into `PLAYTEST.md`; `.smoke-deferred` deleted; next the cloud gate on `feature/cave-revamp`, then the merge into `main` (developer's word given 2026-12-21).
 
 ## Leftovers for the cleanup plan (orchestrator)
 
@@ -201,31 +201,7 @@ Every piece (CR-0 to CR-17, cleanup CR-8 included) is merged; the developer play
 
 ## Held playtest steps (orchestrator)
 
-- New, area MAP (CR-16): `./play --host`, `/force map ubd_cave`, `bots 0`, 3D, 1280x720. Ski the outer floor past the yellow hole at about 125 m from the centre. Correct: the rock behind the hole rises as one smooth wedge whose top edge continues the hole's round outline on both sides, with no step or notch, before it bends away into the cave's outer rim; its foot runs out softly into the floor; no spawn point lies on the slope. Wrong: a narrow tongue inside the hole's flanks, a notch or step where the wedge meets the hole, a spawn on the slope.
-
-- New, area HUD (CR-15): `./play --host`, `/force map ubd_cave`, `bots 0`, at 1280x720 and 1920x1080. Correct: on the cave floor the minimap shows the highway as a dark ring through the four walls, around a small dark bowl at the centre; rocks, houses and crystals show as small marks; jetting up through the middle hole, after the switch to the crater top the minimap shows the top's relief and the five holes with no rock, house or crystal mark and no ring. `/force map ubd_skatepark`: each floor shows its own structures. Wrong: a dark square in the middle of the minimap on either level, or the floor's marks over the top view.
-
-- P-MAP-43's `/force map ubd_cave` sub-bullet becomes (CR-14; supersedes the CR-2 rewording below):
-  - `/force map ubd_cave`, `bots 0`: Correct: map select, the spawn screen and the minimap on spawning all show the cave floor (the bowl, the plaza ring, the highway ring and the four walls); jetting straight up through the middle hole, the minimap switches once to the crater top (a disc inside its rim, five dark holes) about 3.5 m below the top lip, while still inside the hole; dropping back in, it switches back about 4.5 m below the lip, long before landing; hovering at that height gives one view or a single switch. Wrong: the top view while standing on the floor or the plaza, a switch at the ceiling inside the cave, flicker every frame.
-
-- New, area MAP (CR-11), setup: `./play --host`, `/force map ubd_cave`, 3D, 1280x720, light. Ski from the plaza toward each coloured hole and up the slope behind it at speed. Correct: the floor bends smoothly up into the roof, you slide up and back without a jolt, nothing catches you at the foot. Wrong: a jolt or a step at the foot, a seam you snag on, or a gap under the roof you can fly into.
-
-- New, area MAP (CR-13), setup: `./play --host`, `/force map ubd_cave`, 3D, 1280x720. Ski the highway through each wall's tunnel and look up at the tunnel's top as you pass: Correct: a steady dark surface with a clean white lip. Wrong: flicker between the black bend and the grey lining, or a dotted lip at the tunnel mouth.
-
-- New, area MAP (CR-10), setup for all: `./play --host`, `/force map ubd_cave`, 3D, 1280x720. Rewrite the held P-MAP-38 wording that names the crater at 48 m, if any.
-  - Fly onto the top and look over it: Correct: the pock marks are wide (8-20 m) and up to 4 m deep, none opens into the cave below. Wrong: small dents of about 4-10 m, or a pock with a hole into the cave.
-  - Fly toward the map's corner on the top: Correct: the out-of-bounds grid is a circle around the map. Wrong: a square grid.
-  - Move slowly along an arch from the plaza to the ceiling and watch where the arch meets the ceiling near the middle hole's rim: Correct: a steady surface. Wrong: flicker (z-fighting) along the contact line.
-
-- P-MAP-38: "along the cave's long dividers and shafts" becomes "along the cave's hole wedges, the trough lips and the shafts" (CR-2).
-- P-MAP-43, the `/force map ubd_cave` sub-bullet: "the minimap shows the roof as a light field with five dark shaft holes" becomes "the minimap shows the crater top: a disc inside its rim ring with five dark shaft holes" (CR-2).
-- P-REN-69, P-REN-139 (c) and P-MAP-37 stay valid for the new shell as written.
-- New, area MAP (CR-3), setup for all: `./play --host`, `/force map ubd_cave`, 3D, 1280x720, heavy then light.
-  - Ski the highway one full lap at speed. Correct: one smooth trough through all four walls, each wall tunnel a round hole, no jolt at a tunnel mouth. Wrong: a jolt, a lip or a seam at a tunnel mouth, or a square corner in a tunnel.
-  - Walk through each outer tunnel as a heavy. Correct: it passes upright at a walk. Wrong: the heavy sticks, crouches or is pushed back.
-
-- New, area MOD (CR-4; unphotographed: the scene viewer draws no stand on real maps, ISSUE 26-12-15-27): set `server = ftdm` in `configs/active.cfg`, `./play --host`, `/force bot spawn 2 3`, ready up, 1280x720, heavy. Correct: a grey stand and the MERC flag sit on the top of the sphere floating over the crater; jetting up from the plaza on one tank, the heavy lands on the top and takes the flag on touch; carrying it, a kill costs the enemy 2 lives. Wrong: no flag on the map, flag or stand floating apart from the sphere or sunk into it, or the top out of a heavy's reach from the plaza on one tank.
-- New, area MAP (houses): `./play --host`, `/force map ubd_cave`, `bots 0`, 3D, 1280x720, heavy. Walk in through a house's front door, climb the straight ramp to the upper floor and turn into the corridor. Correct: the stairwell's two corridor-side edges are 1 m rails (hip-high on the suit) you see and jet across; the wall toward the rooms stays full height. Wrong: a rail you snag on while walking the corridor, or one that reads chest-high.
+Folded into `PLAYTEST.md` at the branch end: the developer confirmed every held step on 2026-12-21 except the houses one; the stairwell rails became P-MAP-59, P-MAP-38's wording follows the new shell, P-MAP-43's cave sentence is retired.
 
 ## Branch end
 
