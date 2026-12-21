@@ -134,8 +134,8 @@ Derived from the draft's numbers (no probe yet; CR-2 and CR-3 carry their own pr
 
 ## Branch state (orchestrator)
 
-- Forked from `main` at d60f06d7d; `main` never merged in.
-- Branch head after the last merge: aea6f123b (CR-12); unit gate green there: 1100 tests.
+- Forked from `main` at d60f06d7d; `main` last merged in at 5b314b83a (CR-14's merge).
+- Branch head after the last merge: 5e1eaea0e (CR-14); unit gate green there: 1102 tests.
 - Open issue files the branch filed: high-26-12-20-06 (doors, windows and hatches do not read as openings: flat structure shading; for CR-6 or the structure renderer); low-26-12-20-05 (wall shadow staircase on the plaza, shadow map; pre-existing, shown by the drawn plaza); low-26-12-21-01 (structure outlines break along coplanar seams); low-26-12-21-02 (crystals blow out, no facets); nit-26-12-21-03 (middle hole's rim outline changes colour with the viewer's quadrant); low-26-12-21-08 (sawtooth where the wedges meet the ceiling); low-26-12-21-09 (the white orb renders light grey under the cave's light).
 
 ## In flight (orchestrator)
@@ -144,9 +144,11 @@ Empty.
 
 ## Resume here (orchestrator)
 
-CR-0 to CR-5, CR-9 to CR-13 are merged. Next: CR-14 (main sync, ready; merge `main` into its coder's worktree first), one `gen_cave.py` piece at a time; CR-8 is last. CR-11's: `generated/sv/cave-wedges/shots.sh`; CR-12's: `generated/sv/cave-orb/shots.sh`. CR-13's shot scripts: `generated/sv/cave-dressing/{shots,extra}.sh` in `main`'s checkout. Waiting on the developer: the sketch for CR-6. Cave shot scripts for critics: `generated/sv/cave-feedback-shape/{shots,extra}.sh` in `main`'s checkout; extra.sh's cameras are checked against the 16 m bowl (shots.sh's hole_up, sky_hole and arch_side_a/b sit in or on the terrain). The scene viewer cannot show the top's pock marks (the roof is cut away above the highest terrain) nor the bounds grid (drawn only within 50 m of the followed agent).
+CR-0 to CR-5 and CR-9 to CR-14 are merged. Left: CR-6 (house floor plan; waits on the developer's sketch), then CR-8 (cleanup, written by the planner at the branch end from the leftovers below), then the branch end. CR-11's: `generated/sv/cave-wedges/shots.sh`; CR-12's: `generated/sv/cave-orb/shots.sh`. CR-13's shot scripts: `generated/sv/cave-dressing/{shots,extra}.sh` in `main`'s checkout. Waiting on the developer: the sketch for CR-6. Cave shot scripts for critics: `generated/sv/cave-feedback-shape/{shots,extra}.sh` in `main`'s checkout; extra.sh's cameras are checked against the 16 m bowl (shots.sh's hole_up, sky_hole and arch_side_a/b sit in or on the terrain). The scene viewer cannot show the top's pock marks (the roof is cut away above the highest terrain) nor the bounds grid (drawn only within 50 m of the followed agent).
 
 ## Leftovers for the cleanup plan (orchestrator)
+
+- CR-14: runway P1's "top (overview layer 4)" is stale (no `overview_layer` any more). Review nits: the comment above `forEachGridColumn` in `ubd_cave_map_test.cc` says it yields feet heights (it yields columns); the levels {2, 4} and closed layer 0 the tests pin sit in `gen_cave.py`'s doctrine paragraph, not in its Contract section; the 1 mm mirror tolerance is a plan literal. The minimap change was not photographed (the scene viewer has no minimap scene); P-MAP-43 above covers it.
 
 - CR-12 review nits: `EachHouseIsOutlinedInItsQuadrantsColour` skips every sphere, not only the orb; the test helper `standZ()` duplicates the inline stand lookup of `TheOrbIsOneFloatingRun...`. The held CR-4 step's "a grey stand ... on the top of the sphere" becomes "on the white sphere".
 
@@ -175,6 +177,9 @@ CR-0 to CR-5, CR-9 to CR-13 are merged. Next: CR-14 (main sync, ready; merge `ma
 - CR-5: the plan's Design text for the cellar region (top 11.5 m, back edge at v 2 m) and the passage cut (half (1.5, 3, 1.25) m) is stale; the code has top 11.6 m, back edge 0.1 m inside the wall, passage 0.1 m wider each side and down to 8.9 m (`hidden_overlap_m`), so no face lies on a terrain plane or a wall-box face. Review nits: tests pin plan numbers (house centre 124 m, cellar 9 m, slab tops, 40 degrees, 18 m eaves); `walls_and_highway` docstring has a ~130-character line; small comment mismatches in `ubd_cave_map_test.cc` ("front 10 m from the axis") and `ubd_cave_walls_sim_test.cc` (hatch offset written inline).
 
 ## Held playtest steps (orchestrator)
+
+- P-MAP-43's `/force map ubd_cave` sub-bullet becomes (CR-14; supersedes the CR-2 rewording below):
+  - `/force map ubd_cave`, `bots 0`: Correct: map select, the spawn screen and the minimap on spawning all show the cave floor (the bowl, the plaza ring, the highway ring and the four walls); jetting straight up through the middle hole, the minimap switches once to the crater top (a disc inside its rim, five dark holes) about 3.5 m below the top lip, while still inside the hole; dropping back in, it switches back about 4.5 m below the lip, long before landing; hovering at that height gives one view or a single switch. Wrong: the top view while standing on the floor or the plaza, a switch at the ceiling inside the cave, flicker every frame.
 
 - New, area MAP (CR-11), setup: `./play --host`, `/force map ubd_cave`, 3D, 1280x720, light. Ski from the plaza toward each coloured hole and up the slope behind it at speed. Correct: the floor bends smoothly up into the roof, you slide up and back without a jolt, nothing catches you at the foot. Wrong: a jolt or a step at the foot, a seam you snag on, or a gap under the roof you can fly into.
 
