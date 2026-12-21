@@ -10,9 +10,8 @@
 
 // A joined client's retry of a spawn request whose Welcome never came. The request rides the
 // reliable stream; its answer, a Welcome, is a plain datagram that may be lost. A request sent
-// inside the host's spawn-request interval can be re-sent once before its deferred answer
-// arrives; the host answers the latest request, so the extra send changes nothing. The retry does
-// not respect the interval.
+// inside the host's spawn-request interval is answered only once that interval has passed; the
+// first retry wait includes the interval, so no re-send overtakes a deferred answer.
 
 namespace unbound {
 
@@ -30,11 +29,14 @@ inline constexpr std::int64_t k_spawn_retry_rto_factor = 2;
 inline constexpr int k_spawn_retry_max_resends = 5;
 
 /// \brief The first retry wait for a stream whose retransmission timeout is `stream_rto_ticks`
-///   (ReliableStream::rtoTicks(), in ticks of k_physics_tick_ns):
-///   max(k_spawn_retry_min_rto_ns, k_spawn_retry_rto_factor * stream_rto_ticks *
-///   k_physics_tick_ns).
-/// \pre `stream_rto_ticks >= 0`; a negative value yields k_spawn_retry_min_rto_ns.
-[[nodiscard]] std::int64_t spawnRetryRtoNs(std::int64_t stream_rto_ticks);
+///   (ReliableStream::rtoTicks(), in ticks of k_physics_tick_ns), against a host that answers a
+///   spawn request no sooner than `host_interval_ns` after its previous admitted one:
+///   max(0, host_interval_ns) + max(k_spawn_retry_min_rto_ns, k_spawn_retry_rto_factor *
+///   max(0, stream_rto_ticks) * k_physics_tick_ns).
+/// \detail Negative arguments count as 0. The client passes k_spawn_request_min_interval_ns
+///   (server/game_host.hpp). Pure.
+[[nodiscard]] std::int64_t spawnRetryRtoNs(std::int64_t stream_rto_ticks,
+                                           std::int64_t host_interval_ns);
 
 /// \brief Whether a re-sent non-reserve spawn request from the client playing `local_id` in
 ///   `world` can still draw a Welcome: true when `local_id` is k_unspawned_agent_id, when `world`

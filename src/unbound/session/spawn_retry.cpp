@@ -10,9 +10,11 @@
 
 namespace unbound {
 
-std::int64_t spawnRetryRtoNs(std::int64_t stream_rto_ticks) {
-    return std::max(k_spawn_retry_min_rto_ns,
-                    k_spawn_retry_rto_factor * stream_rto_ticks * k_physics_tick_ns);
+std::int64_t spawnRetryRtoNs(std::int64_t stream_rto_ticks, std::int64_t host_interval_ns) {
+    return std::max<std::int64_t>(0, host_interval_ns) +
+           std::max(k_spawn_retry_min_rto_ns, k_spawn_retry_rto_factor *
+                                                  std::max<std::int64_t>(0, stream_rto_ticks) *
+                                                  k_physics_tick_ns);
 }
 
 bool spawnRetryAllowed(WorldState const& world, std::uint64_t local_id) {

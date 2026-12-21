@@ -175,20 +175,20 @@ TEST(SpawnRetryTest, EveryResendEqualsTheArmedRequestFieldForField) {
 }
 
 TEST(SpawnRetryRtoNsTest, ZeroTicksGiveTheFloor) {
-    EXPECT_EQ(spawnRetryRtoNs(0), k_spawn_retry_min_rto_ns);
+    EXPECT_EQ(spawnRetryRtoNs(0, 0), k_spawn_retry_min_rto_ns);
 }
 
 TEST(SpawnRetryRtoNsTest, ARtoWhoseScaledProductExceedsTheFloorGivesTheProduct) {
     std::int64_t const per_tick = k_spawn_retry_rto_factor * k_physics_tick_ns;
     std::int64_t const ticks = k_spawn_retry_min_rto_ns / per_tick + 3;
     ASSERT_GT(ticks * per_tick, k_spawn_retry_min_rto_ns);
-    EXPECT_EQ(spawnRetryRtoNs(ticks), ticks * per_tick);
+    EXPECT_EQ(spawnRetryRtoNs(ticks, 0), ticks * per_tick);
 }
 
 TEST(SpawnRetryRtoNsTest, NeverBelowTheFloor) {
     for (std::int64_t ticks = 0; ticks < 200; ++ticks) {
-        EXPECT_GE(spawnRetryRtoNs(ticks), k_spawn_retry_min_rto_ns) << ticks;
-        EXPECT_EQ(spawnRetryRtoNs(ticks),
+        EXPECT_GE(spawnRetryRtoNs(ticks, 0), k_spawn_retry_min_rto_ns) << ticks;
+        EXPECT_EQ(spawnRetryRtoNs(ticks, 0),
                   std::max(k_spawn_retry_min_rto_ns,
                            k_spawn_retry_rto_factor * ticks * k_physics_tick_ns))
             << ticks;
@@ -196,8 +196,8 @@ TEST(SpawnRetryRtoNsTest, NeverBelowTheFloor) {
 }
 
 TEST(SpawnRetryRtoNsTest, ANegativeTickCountGivesTheFloor) {
-    EXPECT_EQ(spawnRetryRtoNs(-1), k_spawn_retry_min_rto_ns);
-    EXPECT_EQ(spawnRetryRtoNs(-1'000'000), k_spawn_retry_min_rto_ns);
+    EXPECT_EQ(spawnRetryRtoNs(-1, 0), k_spawn_retry_min_rto_ns);
+    EXPECT_EQ(spawnRetryRtoNs(-1'000'000, 0), k_spawn_retry_min_rto_ns);
 }
 
 PlayerState agentWithHold(std::uint64_t id, std::int64_t hold_ns) {
