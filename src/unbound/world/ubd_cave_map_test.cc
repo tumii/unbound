@@ -127,7 +127,7 @@ TEST(UbdCaveMap, HasFiveLayersOneMetreCellsA400MetreSquareAndOnlyTheOneFlagMode)
     EXPECT_NEAR(m.width_m, 400.0, 1e-6);
     EXPECT_NEAR(m.depth_m, 400.0, 1e-6);
     EXPECT_EQ(m.spawn_layer, std::optional<std::uint32_t>{2});
-    EXPECT_EQ(m.overview_layer, std::optional<std::uint32_t>{4});
+    EXPECT_EQ(m.overview_layer, std::optional<std::uint32_t>{2});
     EXPECT_TRUE(m.flag_modes.one_flag);
     EXPECT_FALSE(m.flag_modes.two_flag);
 }

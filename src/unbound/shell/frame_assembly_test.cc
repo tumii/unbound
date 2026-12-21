@@ -2185,7 +2185,7 @@ TEST_F(TeamlessReplaySmokeTest, SmokeATwoTeamReplayDrawsTheParsedLayout) {
 
 // AssemblyState::minimap_level: overviewLevelAt's held level for the minimap's viewer (the
 // followed agent), empty while there is none; on a flat floor 0 m / ceiling 20 m / roof 60 m map
-// (level boundary 40 m) and on the baked cave.
+// (level boundary 40 m) and on the baked cave fixture.
 class MinimapLevelTest : public FrameAssemblyTest {
    protected:
     static constexpr std::uint64_t k_a = 5;
@@ -2334,7 +2334,7 @@ TEST_F(MinimapLevelTest, AHeldLevelBeyondANewMapsLevelsCountsAsNone) {
 }
 
 TEST_F(MinimapLevelTest, ClimbingTheCaveShaftSwitchesToTheTopOnceAboveTheBoundary) {
-    useMap(loadMap("maps/ubd_cave.map.ubd"));
+    useMap(loadMap("maps/ubdev_cave_fixture.map.ubd"));
     MilliMeterF64 const o = milliMetersF64(0.0);
     double const boundary_mm = overviewLevelBoundary(m_map, 0, o, o).numerical_value_in(mm);
     std::int64_t const top_m =

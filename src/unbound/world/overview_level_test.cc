@@ -2,7 +2,7 @@
 
 // overview_level.hpp's contract: one grid per level (count, default level, the default grid equal
 // to buildOverviewTerrain), the boundary between two levels, and the level a viewer is on with and
-// without a held level, on hand-built flat maps and on the baked cave.
+// without a held level, on hand-built flat maps and on the baked cave fixture.
 #include "src/unbound/world/overview_level.hpp"
 
 #include <gtest/gtest.h>
@@ -347,11 +347,13 @@ TEST(OverviewLevelAt, AMonotoneClimbWithTheHeldLevelSwitchesOnceEachWay) {
     EXPECT_EQ(*held, 0u);
 }
 
-// --- the baked cave ---
+// --- the baked cave fixture ---
 
 class OverviewLevelCave : public ::testing::Test {
    protected:
-    static void SetUpTestSuite() { s_map = new GameMap(loadMap("maps/ubd_cave.map.ubd")); }
+    static void SetUpTestSuite() {
+        s_map = new GameMap(loadMap("maps/ubdev_cave_fixture.map.ubd"));
+    }
     static void TearDownTestSuite() {
         delete s_map;
         s_map = nullptr;

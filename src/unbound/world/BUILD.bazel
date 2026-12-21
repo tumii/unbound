@@ -373,7 +373,7 @@ cc_test(
     name = "overview_level_test",
     srcs = ["overview_level_test.cc"],
     data = [
-        "//maps:ubd_cave",
+        "//maps:ubdev_cave_fixture",
         "//maps:ubd_skatepark",
     ],
     deps = [

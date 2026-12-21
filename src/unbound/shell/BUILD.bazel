@@ -1136,7 +1136,7 @@ cc_library(
 cc_test(
     name = "frame_assembly_test",
     srcs = ["frame_assembly_test.cc"],
-    data = ["//maps:ubd_cave"],
+    data = ["//maps:ubdev_cave_fixture"],
     deps = [
         ":cameras",
         ":death",
