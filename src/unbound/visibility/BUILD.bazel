@@ -26,6 +26,28 @@ cc_library(
     ],
 )
 
+# What a side knows of enemy rounds, deployables and explosions, over the detection spheres of
+# :knowledge. Pure; nothing in the app steps it yet.
+cc_library(
+    name = "round_knowledge",
+    srcs = ["round_knowledge.cpp"],
+    hdrs = ["round_knowledge.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":knowledge",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/game:deployable",
+        "//unbound/kinematics:knowledge",
+        "//unbound/kinematics:round_knowledge",
+        "//unbound/state:ended_round",
+        "//unbound/state:events",
+        "//unbound/state:knowledge",
+        "//unbound/state:round_knowledge",
+        "//unbound/state:world",
+    ],
+)
+
 cc_test(
     name = "knowledge_test",
     srcs = ["knowledge_test.cc"],
