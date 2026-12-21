@@ -45,6 +45,8 @@ All taken by the developer on 2026-12-21 in the planning session; no probe yet.
 - D13 **`Explosion` carries `owner` and `projectile_id`** (developer, 2026-12-21). It is filled where the world step and the joiner's remote explosion feed make it, and serialized in the snapshot, so every client path can look a drawn blast up in round knowledge. The developer accepted the consequences: snapshot version 87 → 88, both kernel hashes re-pinned, older replays unreadable (K2a). Rejected: publishing explosion events beside the view (about 10 more files in session and client), and a sphere-only explosion rule.
 - D14 **Who is a team watcher in practice** (read from the code on 2026-12-21): a `k_watching` spectator is always on `k_spectator_team` (`session/session_agent.hpp`), so the team watchers are the death cam's watcher (`DeathState::death_cam_posed`) and the shootout `k_waiting_turn` player. Both already have a knowledge side outside any playback; no new side logic is needed.
 - D15 **Pairs** (developer, 2026-12-21): no plan of this series runs `art-ultra`; a plan judged by its look runs `high`, because the 5.6 models are preferred to Fable 5.2. The normal art critic still judges the scene batch.
+- D16 **Joiners without an agent id** (developer, 2026-12-21; extends D3). A joiner has an id only after its first spawn. One that connected and chose to spectate, or has not chosen a team yet, is delayed too, except in the ladder modes; a team pick makes it live at once. It may log in with `/admin <password>`; its other chat stays unavailable until it has spawned once. Rejected: an id for every spectator (joining, roster, votes and the ladder would change).
+- D17 **The stream's encoding** (planner, from probes `spectating-2` and `spectating-3`): the replay's 20 Hz worlds as a record-delta chain (`sync/record_delta`, `k_fields`) with a key every 5 s, plus the recorded messages, over the existing reliable stream. The client joins the records back to the replay's exact world bytes. The replay's own byte delta costs over 3 times a live client and was dropped.
 - The draft `docs/backlog/improve-spectating.md` was never committed and is no longer on disk. Its HUD bullets are quoted in H2, its role and delay bullets are carried by D1 to D6.
 
 ## Measured facts
@@ -58,12 +60,14 @@ All taken by the developer on 2026-12-21 in the planning session; no probe yet.
   - `GameHost::setRecordFeed` and `takeRecordFeed` (`server/game_host.hpp`) feed `RecordingSession::serverTick` on the listen host (`session/host_session.cpp`) and the dedicated server (`session/dedicated_server.cpp`).
   - `spectator_rewind_buffer` (`config/game_config.hpp`): a live buffer of about 2 MB per minute.
 - Probe `probes/spectating-1/` (BASE 54295134d): H2's lines, resolved for no followed team, team 1 and team 2 at four logical sizes, give 0 overlaps and keep the 8 px border.
-- Still to probe: the delay-stream piece must measure, before it is ready, the stream's bytes per second per spectator and the ring's bytes per minute on a 16v16 ctf match (`tools/stress` or `scene_replay`).
+- Probes `probes/spectating-2/` and `probes/spectating-3/` (BASE 2bfd44427; `tests/stress:stress_harness`, 32 clients, ctf, 120 s each on `katabatic_ta` / `dangerous_crossing_ta`; all sanity lines passed), KB/s per spectator:
+  - live client 48.2 / 40.1; replay records as they are 170.8 / 129.5; record-delta stream 77.7 / 59.0 (messages 17.6 / 17.8 of it);
+  - largest 5-tick batch 14.7 / 11.3 KB (13 / 10 reliable seqs of 1024); encoding 0.04 ms per tick; 300 s of ring about 23 MB.
 
 ## Branch rules
 
 - Merges from `main`: allowed whenever the orchestrator likes. After K2a the branch's snapshot version is 88. A merge that brings a `main` bump takes the higher number plus one and re-pins both kernel hashes on the branch.
-- Kernel hash: must stay as on `main` (no sim change), except in K2a (D13). Snapshot format: may change only in K2a (D13) and the delay-stream piece, and then the version, kernel hash and replays move together (STATUS "Non-obvious constraints"). The wire may gain messages (`net/messages.hpp`); that needs no version bump beyond the game version cut at the merge.
+- Kernel hash: must stay as on `main` (no sim change), except in K2a (D13). Snapshot format: may change only in K2a (D13), and then the version, kernel hash and replays move together (STATUS "Non-obvious constraints"); the delay stream needs no change (D17). The wire may gain messages (`net/messages.hpp`); that needs no version bump beyond the game version cut at the merge.
 - Playtest step IDs on the branch: area `SPEC`, `P-SPEC-01` upward (`main` has no `P-SPEC` steps). Issue IDs filed on the branch use NN from 50 upward on their date.
 - Smoke: deferred (`.smoke-deferred` on the branch, commit 1d7826cf7) until "Branch end".
 
@@ -80,9 +84,11 @@ Three tracks that do not depend on each other (knowledge, delay, HUD). Inside a 
 | K3 | `PLAN-spectating-watcher-audio.md`: the sound filter for team watchers (D6 audio) | normal | K2c | planned |
 | L1 | `PLAN-spectating-delay-role.md`: the server predicate "delayed" (D3, `GameHost::setSpectatorDelay`, `spectatorDelayed`, `GameServer::isQueueEntrant`); delayed spectators' commands, votes and poll actions refused except `/admin` (D2). `server` only | low | none | merged |
 | L1b | `PLAN-spectating-delay-config.md`: `spectator_delay_s` and `competitive.server.cfg` (D8), carried through `ServeSettings` into both hosting sessions' `setSpectatorDelay`; default match ctf on `dangerous_crossing_ta` | low | L1 | ready |
-| L2 | `PLAN-spectating-delay-stream.md`: the host's shared delayed ring and the stream to delayed joiners in place of live snapshots, events and players' chat; the jumps to live and back (D1 to D3). Needs the bandwidth probe | high | L1 | planned |
-| L3 | `PLAN-spectating-delay-client.md`: the client takes the stream into its live buffer and plays it (spool), switches at the jumps | high | L2 | planned |
-| L4 | `PLAN-spectating-delay-overview.md`: `k_overview` answered from the delayed ring | low | L2 | planned |
+| L1c | `PLAN-spectating-delay-idless.md`: the delay rule per joiner (`joinerDelayed`), so joiners without an agent id are delayed; `/admin` for them (D16) | low | L1 | ready |
+| L2a | `PLAN-spectating-delay-ring.md`: `k_delay_batch`, `k_delay_state`, `net/delay_stream` (codecs, `DelayWorldDecoder`), `server/delay_ring` (`DelayRing`); pure, nothing sends yet (D17) | normal | none | ready |
+| L2b | `PLAN-spectating-delay-stream.md`: `GameHost` withholds the live match from delayed joiners, sends them due batches, and switches joiners both ways (D1 to D3, D16) | high | L1c, L2a | ready |
+| L3 | `PLAN-spectating-delay-client.md`: the client turns batches into replay records in its live buffer and plays it (spool), switches at `k_delay_state` | high | L2b | planned |
+| L4 | `PLAN-spectating-delay-overview.md`: `k_overview` answered from the delayed ring | low | L2b | planned |
 | H1 | `PLAN-spectating-hud-grammar.md`: `when=follow`, `mirror=follow`, `team=` on `voice_timers` and `player_list` (D10) in `render/hud_layout` only (parse, serialize, `resolveFollowElement`), API-additive (328 dependents) | normal | none | merged |
 | H1b | `PLAN-spectating-hud-follow-draw.md`: the shell resolves the active layout for the followed team (`shell::resolveFollowLayout`, cached drawn layout); drawing, hit-tests, chat and voice menu read it; spectator rows and presses also in the follow views | normal | H1 | ready |
 | H1c | `PLAN-spectating-hud-team-timers.md`: voice timers keep the speaker's team (eviction per team); `HudState` per-team rows; `voice_timers team=1..4` draws that team's rows in its colours; the box also draws in the free-flying spectator layout | normal | H1, after H1b (shared `shell.cpp`, `main.cpp`) | ready |
@@ -90,7 +96,7 @@ Three tracks that do not depend on each other (knowledge, delay, HUD). Inside a 
 | H2 | `PLAN-spectating-hud-layout.md`: the shipped spectator layout and the POV additions in `default.hud.cfg` and `GameConfig` defaults, overlap-free at 1280x720 and 1920x1080 | high | H2a | ready |
 | Z | `PLAN-spectating-cleanup.md`, written at the branch end | low | all | planned |
 
-Suggested order when one lane runs: K1, L1, H1, then L1b, H1b, H1c, K2a, K2b, K2c, H2a, H2, L2, K3, L3, L4. K2a and K2b touch no file of H1b or H1c and may run beside them; K2c comes after H1c (`frame_assembly.cpp`, `shell.cpp`, `main.cpp`). H2a shares no file with K2a, K2b or K2c and may run beside them after H1c (it shares `hud.cpp` with H1c). K2c hides the enemy `player_list` that H2 positions, and lands independently of H2's numbers. H1b and H1c both edit `shell/shell.cpp` and `app/main.cpp`: run them one after the other.
+Suggested order when one lane runs: K1, L1, H1, then L1b, H1b, H1c, K2a, K2b, K2c, H2a, H2, L1c, L2a, L2b, K3, L3, L4. L1c, L2a and L2b touch only `net` and `server` (plus one case label in `client_session.cpp`), so they may run beside any HUD piece and beside K2b and K2c. K2a and K2b touch no file of H1b or H1c and may run beside them; K2c comes after H1c (`frame_assembly.cpp`, `shell.cpp`, `main.cpp`). H2a shares no file with K2a, K2b or K2c and may run beside them after H1c (it shares `hud.cpp` with H1c). K2c hides the enemy `player_list` that H2 positions, and lands independently of H2's numbers. H1b and H1c both edit `shell/shell.cpp` and `app/main.cpp`: run them one after the other.
 
 ## Branch state (orchestrator)
 
