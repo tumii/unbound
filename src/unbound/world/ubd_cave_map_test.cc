@@ -35,6 +35,7 @@
 #include "src/unbound/world/structure_contains.hpp"
 #include "src/unbound/world/terrain_paint.hpp"
 #include "src/unbound/world/volume_sample.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/structure/layer_style.hpp"
 #include "unbound/structure/structure_primitive.hpp"
