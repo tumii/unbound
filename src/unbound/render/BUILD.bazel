@@ -4656,6 +4656,20 @@ cc_library(
     ],
 )
 
+# rigid_blend.hpp against its Doxygen: weight 0, 1 and half, and the bounding sphere.
+cc_test(
+    name = "rigid_blend_test",
+    srcs = ["rigid_blend_test.cc"],
+    deps = [
+        ":camera3d",
+        ":entity_vertex",
+        ":rigid_blend",
+        ":view_cull",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Jet trails: contrail-like history behind firing thruster pods (pure data and functions).
 cc_library(
     name = "jet_trail",
