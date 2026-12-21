@@ -977,10 +977,32 @@
     render();
   }
 
+  /** \brief The zoom factor of one wheel event: Editor.viewsync.WHEEL_FACTOR for a turn away from
+   *   the user, its inverse otherwise.
+   *  \detail Browsers that turn Shift+wheel into a horizontal scroll report it in `deltaX` with
+   *   `deltaY` 0, so `deltaX` gives the direction then. */
+  function wheelFactor(evt) {
+    var delta = evt.deltaY !== 0 ? evt.deltaY : evt.deltaX;
+    return delta < 0 ? Editor.viewsync.WHEEL_FACTOR : 1 / Editor.viewsync.WHEEL_FACTOR;
+  }
+
+  /** \brief Wheel in the plan view: zooms about the world point under the cursor. */
   function onPlanWheel(evt) {
     evt.preventDefault();
-    var factor = evt.deltaY < 0 ? 1.1 : 1 / 1.1;
-    state.view.zoom = Math.max(0.5, Math.min(200, state.view.zoom * factor));
+    var point = canvasPointerPosition(dom.planCanvas, evt);
+    var anchorMm = Editor.views.screenToWorld(state.view, point[0], point[1]);
+    Object.assign(state.view, Editor.viewsync.zoomPlanAbout(state.view, anchorMm, wheelFactor(evt)));
+    render();
+  }
+
+  /** \brief Wheel in the section view along `axis`: zooms the plan view about the along position
+   *   under the cursor, keeping the plan's pan on the other axis. */
+  function onSectionWheel(axis, evt) {
+    evt.preventDefault();
+    var canvas = axis === "x" ? dom.sectionXCanvas : dom.sectionYCanvas;
+    var alongMm = sectionAlongOfPointer(axis, canvasPointerPosition(canvas, evt)[0]);
+    var anchorMm = axis === "x" ? [alongMm, state.view.panYMm] : [state.view.panXMm, alongMm];
+    Object.assign(state.view, Editor.viewsync.zoomPlanAbout(state.view, anchorMm, wheelFactor(evt)));
     render();
   }
 
@@ -2010,8 +2032,10 @@
       state.sectionViews.x.height = dom.sectionXCanvas.height;
       state.sectionViews.y.width = dom.sectionYCanvas.width;
       state.sectionViews.y.height = dom.sectionYCanvas.height;
-      state.sectionViews.x.zoom = state.view.zoom;
-      state.sectionViews.y.zoom = state.view.zoom;
+      Object.assign(
+        state.sectionViews.x, Editor.viewsync.cutAlong(state.view, "x", dom.sectionXCanvas.width));
+      Object.assign(
+        state.sectionViews.y, Editor.viewsync.cutAlong(state.view, "y", dom.sectionYCanvas.width));
       updateSectionZFit();
       var sectionsVisible = state.model.editor.observerMm ? "visible" : "hidden";
       dom.sectionXCanvas.style.visibility = sectionsVisible;
@@ -2174,6 +2198,8 @@
     dom.sectionYCanvas.addEventListener("pointerdown", function (evt) { onSectionPointerDown("y", evt); });
     dom.sectionYCanvas.addEventListener("pointermove", function (evt) { onSectionPointerMove("y", evt); });
     window.addEventListener("pointerup", onSectionPointerUp);
+    dom.sectionXCanvas.addEventListener("wheel", function (evt) { onSectionWheel("x", evt); }, { passive: false });
+    dom.sectionYCanvas.addEventListener("wheel", function (evt) { onSectionWheel("y", evt); }, { passive: false });
 
     Array.prototype.forEach.call(dom.toolButtons, function (button) {
       button.addEventListener("click", function () { setTool(button.getAttribute("data-tool")); });
