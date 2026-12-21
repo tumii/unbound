@@ -401,3 +401,10 @@ js_test(
     includes = EDITOR_LOGIC,
     main = "editor_tests/geometry_test.js",
 )
+
+# Editor.viewsync's visible range, cut mappings, zooms, pans and height window.
+js_test(
+    name = "editor_viewsync_test",
+    includes = ["editor/viewsync.js"],
+    main = "editor_tests/viewsync_test.js",
+)
