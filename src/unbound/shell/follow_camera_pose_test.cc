@@ -377,6 +377,29 @@ TEST(DeathCamRiseTest, AStartBelowTheSurfaceMovesUpTowardTheTopKeepingItsOrienta
     EXPECT_TRUE(riseClear(map, max_terrain, rise.start.position_mm));
 }
 
+// A buried start's back-off runs from the moved start S along S's dolly direction, every sample
+// clear.
+TEST(DeathCamRiseTest, ABuriedStartsBackOffRunsFromTheMovedStart) {
+    GameMap const map = terrainMap(41, [](double, double) { return 10'000.0; });
+    double const max_terrain = maxTerrainHeightMm(map);
+    CameraPose const start = ui::deathZoomStartPose(Vec3d{1000.0, -500.0, 1000.0}, 0.7);
+    CameraPose const top{Vec3d{0.0, 0.0, 40'000.0}, 0.0, -1.5};
+    ASSERT_FALSE(riseClear(map, max_terrain, start.position_mm)) << "premise";
+    ui::DeathCamRise const rise = deathCamRise(map, start, top, max_terrain);
+    Vec3d const s = rise.start.position_mm;
+    ASSERT_GT(length(s - start.position_mm), 0.0) << "premise: the start moved";
+    Vec3d const full = s + (ui::deathCamDollyDirection(rise.start) * ui::k_death_cam_dolly_mm);
+    Along const a = along(s, full, rise.dolly_end_mm);
+    EXPECT_LT(a.off_mm, 1e-6) << "on the moved start's back line";
+    EXPECT_GE(a.t_mm, -1e-6);
+    EXPECT_LE(a.t_mm, ui::k_death_cam_dolly_mm + 1e-6);
+    if (a.t_mm > 0.0) {
+        for (Vec3d const& p : lineSamples(s, rise.dolly_end_mm)) {
+            EXPECT_TRUE(riseClear(map, max_terrain, p)) << p.x << "," << p.z;
+        }
+    }
+}
+
 // ubd_skatepark: deaths near each corner and at the centre, at half the highest terrain, with the
 // map's top view: every back-off and travel sample is clear.
 TEST(DeathCamRiseTest, OnTheSkateparkEveryBackOffAndTravelSampleIsClear) {
