@@ -61,6 +61,229 @@ void expectSamePose(CameraPose const& a, CameraPose const& b) {
     EXPECT_EQ(a.pitch_rad, b.pitch_rad);
 }
 
+// --- the rise: deathCamDollyDirection, openDeathCamRise, topDeathCamRise, deathCamRisePose ---
+
+constexpr std::int64_t k_look = k_death_cam_look_ns;
+constexpr std::int64_t k_rise = k_death_cam_rise_ns;
+
+double riseYawGap(double a, double b) {
+    return std::abs(std::remainder(a - b, 2 * std::numbers::pi));
+}
+
+Vec3d cross(Vec3d const& a, Vec3d const& b) {
+    return {(a.y * b.z) - (a.z * b.y), (a.z * b.x) - (a.x * b.z), (a.x * b.y) - (a.y * b.x)};
+}
+
+double vectorAngle(Vec3d const& a, Vec3d const& b) {
+    return std::atan2(length(cross(a, b)), dot(a, b));
+}
+
+// The distance of `p` from the segment a->b, and its fraction along it (unclamped).
+struct OnSegment {
+    double off_mm;
+    double t;
+};
+OnSegment onSegment(Vec3d const& a, Vec3d const& b, Vec3d const& p) {
+    Vec3d const seg = b - a;
+    double const t = dot(p - a, seg) / dot(seg, seg);
+    return {length((p - a) - (seg * t)), t};
+}
+
+void expectOnSegment(Vec3d const& a, Vec3d const& b, Vec3d const& p) {
+    OnSegment const s = onSegment(a, b, p);
+    EXPECT_LE(s.off_mm, 1e-6);
+    EXPECT_GE(s.t, -1e-12);
+    EXPECT_LE(s.t, 1.0 + 1e-12);
+}
+
+double smooth(double x) {
+    double const c = std::clamp(x, 0.0, 1.0);
+    return (3.0 * c * c) - (2.0 * c * c * c);
+}
+
+// The travel's eased fraction u at `e` (L <= e < R), as deathCamRisePose documents it.
+double travelU(std::int64_t e) {
+    return smooth(static_cast<double>(e - k_look) / static_cast<double>(k_rise - k_look));
+}
+
+Vec3d const k_site{2000.0, 3000.0, 100.0};
+
+struct RiseCase {
+    std::string name;
+    DeathCamRise rise;
+    bool open_from_site = false;
+};
+
+// Open rises from the death zoom's start for three yaws, a hand-made arc and a hand-made cut.
+std::vector<RiseCase> riseCases() {
+    std::vector<RiseCase> cases;
+    for (double const yaw : {0.0, std::numbers::pi / 2.0, -3.0}) {
+        cases.push_back({"open yaw " + std::to_string(yaw),
+                         openDeathCamRise(deathZoomStartPose(k_site, yaw)), true});
+    }
+    CameraPose const start = deathZoomStartPose(k_site, 0.4);
+    Vec3d const dir = deathCamDollyDirection(start);
+    Vec3d const arc_end = start.position_mm + (dir * 20'000.0);
+    Vec3d const control{arc_end.x, arc_end.y, topPose().position_mm.z};
+    cases.push_back({"arc", DeathCamRise{start, arc_end, arc_end, control}, false});
+    Vec3d const cut_end = start.position_mm + (dir * 8'000.0);
+    Vec3d const cut_from = cut_end + ((topPose().position_mm - cut_end) * 0.3);
+    cases.push_back({"cut", DeathCamRise{start, cut_end, cut_from, std::nullopt}, false});
+    return cases;
+}
+
+TEST(DeathCamDollyDirectionTest, IsTheUnitVectorOppositeTheViewDirection) {
+    for (double const yaw : {0.0, 1.0, -2.5, 3.1}) {
+        for (double const pitch : {-1.2, -0.3, 0.0, 0.7}) {
+            CameraPose const p{Vec3d{1.0, 2.0, 3.0}, yaw, pitch};
+            Vec3d const d = deathCamDollyDirection(p);
+            EXPECT_NEAR(length(d), 1.0, 1e-12) << yaw << " " << pitch;
+            EXPECT_NEAR(vectorAngle(d, viewAxis(p)), std::numbers::pi, 1e-9) << yaw << " " << pitch;
+        }
+    }
+}
+
+TEST(DeathCamDollyDirectionTest, ForADeathZoomStartItPointsUp) {
+    for (double const yaw : {0.0, std::numbers::pi / 2.0, -3.0, 2.2}) {
+        EXPECT_GT(deathCamDollyDirection(deathZoomStartPose(k_site, yaw)).z, 0.0) << yaw;
+    }
+}
+
+TEST(OpenDeathCamRiseTest, BacksOffTheFullDollyAndTravelsStraight) {
+    for (double const yaw : {0.0, std::numbers::pi / 2.0, -3.0}) {
+        SCOPED_TRACE(yaw);
+        CameraPose const start = deathZoomStartPose(k_site, yaw);
+        DeathCamRise const r = openDeathCamRise(start);
+        expectSamePose(r.start, start);
+        EXPECT_EQ(r.dolly_end_mm.x, r.leg_from_mm.x);
+        EXPECT_EQ(r.dolly_end_mm.y, r.leg_from_mm.y);
+        EXPECT_EQ(r.dolly_end_mm.z, r.leg_from_mm.z);
+        Vec3d const expected =
+            start.position_mm + (deathCamDollyDirection(start) * k_death_cam_dolly_mm);
+        EXPECT_NEAR(length(r.dolly_end_mm - expected), 0.0, 1e-9);
+        EXPECT_FALSE(r.arc_control_mm.has_value());
+    }
+}
+
+TEST(TopDeathCamRiseTest, ItsPoseIsTheTopAtEveryTime) {
+    CameraPose const top = topPose();
+    DeathCamRise const r = topDeathCamRise(top);
+    EXPECT_FALSE(r.arc_control_mm.has_value());
+    for (std::int64_t const e :
+         {std::int64_t{-1}, std::int64_t{0}, k_look, k_rise - 1, k_rise + k_rise}) {
+        SCOPED_TRACE(e);
+        expectSamePose(deathCamRisePose(r, top, e), top);
+    }
+}
+
+TEST(DeathCamRisePoseTest, AtOrBeforeTheStartItIsTheStartAndFromTheEndTheTopBitForBit) {
+    for (RiseCase const& c : riseCases()) {
+        SCOPED_TRACE(c.name);
+        expectSamePose(deathCamRisePose(c.rise, topPose(), -1), c.rise.start);
+        expectSamePose(deathCamRisePose(c.rise, topPose(), 0), c.rise.start);
+        expectSamePose(deathCamRisePose(c.rise, topPose(), k_rise), topPose());
+        expectSamePose(deathCamRisePose(c.rise, topPose(), k_rise + k_rise), topPose());
+    }
+}
+
+TEST(DeathCamRisePoseTest, TheBackOffKeepsTheOrientationAndMovesOutAlongItsSegment) {
+    for (RiseCase const& c : riseCases()) {
+        SCOPED_TRACE(c.name);
+        double last = 0.0;
+        std::vector<std::int64_t> times{1};
+        for (int i = 1; i < 40; ++i) times.push_back(k_look * i / 40);
+        times.push_back(k_look - 1);
+        for (std::int64_t const e : times) {
+            SCOPED_TRACE(e);
+            CameraPose const p = deathCamRisePose(c.rise, topPose(), e);
+            EXPECT_EQ(p.yaw_rad, c.rise.start.yaw_rad);
+            EXPECT_EQ(p.pitch_rad, c.rise.start.pitch_rad);
+            expectOnSegment(c.rise.start.position_mm, c.rise.dolly_end_mm, p.position_mm);
+            double const from_start = length(p.position_mm - c.rise.start.position_mm);
+            EXPECT_GE(from_start, last);
+            last = from_start;
+        }
+    }
+}
+
+TEST(DeathCamRisePoseTest, AnOpenBackOffKeepsTheSiteOnTheViewAxis) {
+    for (RiseCase const& c : riseCases()) {
+        if (!c.open_from_site) continue;
+        SCOPED_TRACE(c.name);
+        for (std::int64_t const e : {std::int64_t{1}, k_look / 3, k_look / 2, k_look - 1}) {
+            CameraPose const p = deathCamRisePose(c.rise, topPose(), e);
+            EXPECT_LT(vectorAngle(k_site - p.position_mm, viewAxis(p)), 1e-9) << e;
+        }
+    }
+}
+
+TEST(DeathCamRisePoseTest, AtTheLookTimeItIsAtTheLegStartWithTheStartOrientation) {
+    for (RiseCase const& c : riseCases()) {
+        SCOPED_TRACE(c.name);
+        CameraPose const p = deathCamRisePose(c.rise, topPose(), k_look);
+        EXPECT_NEAR(length(p.position_mm - c.rise.leg_from_mm), 0.0, 1e-9);
+        EXPECT_DOUBLE_EQ(p.yaw_rad, c.rise.start.yaw_rad);
+        EXPECT_DOUBLE_EQ(p.pitch_rad, c.rise.start.pitch_rad);
+    }
+}
+
+TEST(DeathCamRisePoseTest, WithoutACutTheBackOffMeetsTheTravelWithoutAJump) {
+    for (RiseCase const& c : riseCases()) {
+        if (c.name == "cut") continue;
+        SCOPED_TRACE(c.name);
+        CameraPose const before = deathCamRisePose(c.rise, topPose(), k_look - 1);
+        CameraPose const at = deathCamRisePose(c.rise, topPose(), k_look);
+        EXPECT_LT(length(before.position_mm - at.position_mm), 1e-3);
+    }
+}
+
+TEST(DeathCamRisePoseTest, TheTravelFollowsItsLineOrItsBezier) {
+    for (RiseCase const& c : riseCases()) {
+        SCOPED_TRACE(c.name);
+        Vec3d const a = c.rise.leg_from_mm;
+        Vec3d const b = topPose().position_mm;
+        for (std::int64_t const e : {k_look, k_look + 1, (k_look + k_rise) / 2,
+                                     k_look + ((k_rise - k_look) / 5), k_rise - 1}) {
+            SCOPED_TRACE(e);
+            CameraPose const p = deathCamRisePose(c.rise, topPose(), e);
+            if (c.rise.arc_control_mm) {
+                double const u = travelU(e);
+                Vec3d const bezier = (a * ((1.0 - u) * (1.0 - u))) +
+                                     (*c.rise.arc_control_mm * (2.0 * u * (1.0 - u))) +
+                                     (b * (u * u));
+                EXPECT_LT(length(p.position_mm - bezier), 1e-6);
+            } else {
+                expectOnSegment(a, b, p.position_mm);
+            }
+        }
+    }
+}
+
+TEST(DeathCamRisePoseTest, TheTravelBlendsPitchAndYawAlongTheShortArc) {
+    double const pi = std::numbers::pi;
+    for (RiseCase c : riseCases()) {
+        SCOPED_TRACE(c.name);
+        c.rise.start.yaw_rad = pi - 0.1;
+        CameraPose top = topPose();
+        top.yaw_rad = -pi + 0.1;
+        bool long_arc_differs = false;
+        for (std::int64_t const e :
+             {k_look + 1, k_look + ((k_rise - k_look) / 4), (k_look + k_rise) / 2, k_rise - 1}) {
+            SCOPED_TRACE(e);
+            CameraPose const p = deathCamRisePose(c.rise, top, e);
+            double const u = travelU(e);
+            double const start_yaw = c.rise.start.yaw_rad;
+            double const start_pitch = c.rise.start.pitch_rad;
+            EXPECT_NEAR(p.pitch_rad, start_pitch + ((top.pitch_rad - start_pitch) * u), 1e-9);
+            double const short_arc = start_yaw + (0.2 * u);  // pi - 0.1 to pi + 0.1
+            EXPECT_LE(riseYawGap(p.yaw_rad, short_arc), 1e-9);
+            double const long_arc = start_yaw + ((top.yaw_rad - start_yaw) * u);
+            if (riseYawGap(p.yaw_rad, long_arc) > 1e-3) long_arc_differs = true;
+        }
+        EXPECT_TRUE(long_arc_differs) << "the check tells the long arc apart";
+    }
+}
+
 // --- deathCamPose ---
 
 constexpr std::int64_t k_r = k_death_cam_rise_ns;
@@ -687,6 +910,27 @@ TEST(DeathCamPoseTest, TheDescentIsDescendDeathCamPoseAtTheEasedFraction) {
                 deathCamPose(openDeathCamRise(camStart()), topPose(), egoPose(), e, total - e);
             ASSERT_TRUE(p.has_value()) << total << " " << e;
             expectNearPose(*p, descendDeathCamPose(src, egoPose(), topPose(), s), 1e-6, 1e-9);
+        }
+    }
+}
+
+// --- deathCamPose with a shaped rise ---
+
+TEST(DeathCamPoseTest, BeforeTheDescentItIsTheShapedRiseAndTheDescentStartsFromIt) {
+    for (RiseCase const& c : riseCases()) {
+        for (std::int64_t const total : {10 * k_s, k_c + k_d + (k_r / 2), k_c + k_d + (k_r / 4)}) {
+            SCOPED_TRACE(c.name + " " + std::to_string(total));
+            std::int64_t const d0 = total - (k_c + k_d);
+            for (std::int64_t const e : {std::int64_t{0}, d0 / 3, d0 / 2, d0 - 1}) {
+                std::optional<CameraPose> const p =
+                    deathCamPose(c.rise, topPose(), egoPose(), e, total - e);
+                ASSERT_TRUE(p.has_value()) << e;
+                expectSamePose(*p, deathCamRisePose(c.rise, topPose(), e));
+            }
+            std::optional<CameraPose> const first =
+                deathCamPose(c.rise, topPose(), egoPose(), d0, total - d0);
+            ASSERT_TRUE(first.has_value());
+            expectSamePose(*first, deathCamRisePose(c.rise, topPose(), d0));
         }
     }
 }
