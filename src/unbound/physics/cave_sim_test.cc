@@ -2,8 +2,8 @@
 
 // The cave regressions, driven against the frozen maps/ubdev_cave_fixture.map.ubd rather
 // than a stand-in: the geometric fundamentals behind them are pinned on the
-// fixtures (testing/map_fixtures.hpp, volume_contact_test.cc), and these are
-// the shipped map's own confirmation that the two meet.
+// fixtures (testing/map_fixtures.hpp, volume_contact_test.cc), and these
+// confirm on the frozen cave fixture that the two meet.
 #include <gtest/gtest.h>
 
 #include <cmath>

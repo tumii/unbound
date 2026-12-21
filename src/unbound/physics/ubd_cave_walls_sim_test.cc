@@ -234,10 +234,13 @@ PlayerInputState walkToward(PlayerState const& p, Vec3<double> const& to) {
 
 // Walks `p` through `legs` in order, each reached within 300 mm horizontally within 1500 ticks,
 // energy refilled, failing on a buried tick or a missed leg. Steps through step(), or through
-// stepWorld when `through_world` is set.
+// stepWorld when `through_world` is set, carrying one WorldState across every tick.
 bool walk(PlayerState* p, std::vector<Vec3<double>> const& legs, std::string const& what,
           bool through_world = false) {
     GameMap const& map = caveMap();
+    WorldState w;
+    w.rules.constraint = freeHeading();
+    w.agents = {*p};
     int tick = 0;
     for (std::size_t leg = 0; leg < legs.size(); ++leg) {
         bool reached = false;
@@ -249,9 +252,7 @@ bool walk(PlayerState* p, std::vector<Vec3<double>> const& legs, std::string con
             in.controls.tick = now;
             p->live.vitals.energy = suit::describe(p->spawn.suit_type).energy;
             if (through_world) {
-                WorldState w;
-                w.rules.constraint = freeHeading();
-                w.agents = {*p};
+                w.agents[0] = *p;
                 WorldInput input;
                 input.agent_inputs = {in};
                 w = stepWorld(w, input, map);
