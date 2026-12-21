@@ -1207,7 +1207,7 @@ TEST(GameConfigTest, HiddenPlayerUidStillSerializesAndParsesInThePlayerDomain) {
 
 // -- Advanced fields ---------------------------------
 
-// The 56 keys FieldDescriptor::advanced's own doc lists ("exactly these 56 keys, no others").
+// The 57 keys FieldDescriptor::advanced's own doc lists ("exactly these 57 keys, no others").
 TEST(GameConfigTest, ExactlyTheListedKeysAreAdvanced) {
     std::set<std::string_view> const expected = {
         "tutorial_completed",
@@ -1238,6 +1238,7 @@ TEST(GameConfigTest, ExactlyTheListedKeysAreAdvanced) {
         "upnp",
         "net_port",
         "admin_password",
+        "spectator_delay_s",
         "color_own_team",
         "color_own_team_percent",
         "color_own_player",
@@ -2164,9 +2165,9 @@ TEST(GameConfigTest, DiscoverConfigNamesFindsMatchingDomainOnly) {
 
 // The compiled fallback hosts the 1v1 duel with no bots; which map it names is not pinned here
 // (map_path_resolution_smoke_test loads it).
-TEST(GameConfigTest, DefaultMatchIsTheDuelWithNoBots) {
+TEST(GameConfigTest, DefaultMatchIsCtfWithNoBots) {
     GameConfig const config;
-    EXPECT_EQ(config.game_mode, "duel");
+    EXPECT_EQ(config.game_mode, "ctf");
     EXPECT_EQ(config.bots, 0);
 }
 
@@ -2181,10 +2182,17 @@ TEST(GameConfigTest, DefaultMapPathIsABareStem) {
 }
 
 // The server's match rules come from the named preset, with only deliberately
-// set options on top -- the default config is the plain duel preset.
+// set options on top -- the default config is the ctf preset, apart from the flag-scoring copies.
 TEST(GameConfigTest, ModeRulesFromConfigApplyOverridesOverThePreset) {
     GameConfig config;
-    EXPECT_EQ(modeRulesFromConfig(config), rulesFor(ModeKind::k_duel));
+    ModeRules expected = rulesFor(ModeKind::k_ctf);
+    expected.flag_kill_holder =
+        static_cast<decltype(expected.flag_kill_holder)>(config.flag_kill_holder);
+    expected.flag_kill_others =
+        static_cast<decltype(expected.flag_kill_others)>(config.flag_kill_others);
+    expected.flag_hold_score =
+        static_cast<decltype(expected.flag_hold_score)>(config.flag_hold_score);
+    EXPECT_EQ(modeRulesFromConfig(config), expected);
 
     config.game_mode = "tdm";
     config.team_count = 3;

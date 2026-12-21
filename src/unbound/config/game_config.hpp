@@ -298,7 +298,7 @@ struct GameConfig {
 
     // -- World / net --
     // A catalogue stem or a map file path ending in .map.ubd; read through mapFilePath.
-    std::string map_path = "ubd_drop";
+    std::string map_path = "dangerous_crossing_ta";
     // The port a hosted server listens on; the schema accepts 1-65535.
     int net_port = 7777;
     // Whether a hosting session (--host / --serve / the dedicated server) tries a
@@ -325,6 +325,10 @@ struct GameConfig {
     // the hosting session generates a random one at start and prints it. `off`: admin login is
     // off.
     std::string admin_password;
+    // Seconds a spectator who is not an admin, not the listen host's ego and not a queue entrant
+    // watches the match late (GameHost::spectatorDelayed); such a spectator cannot use commands
+    // or vote. 0 = no delay. Range 0-300. Captured once at host start like respawn_delay_s.
+    int spectator_delay_s = 0;
     // Seconds a fresh spawn spends held (materialising) before it can move,
     // fire or take damage: confirming a pick publishes the RespawnRequest
     // immediately, stamped with this delay as AgentVitals::
@@ -342,9 +346,10 @@ struct GameConfig {
     // joiner's picker refuses against the SAME value the server enforces.
     double spawn_reservation_distance_m = 5.0;
     // Match mode the server starts with (game/game_mode.hpp's ModeKind, by modeName) + ModeRules
-    // overrides, applied on top of rulesFor(game_mode) at server start. The default is the 1v1
-    // duel on drop; /force mode changes the mode in game (and a vote will, once votes exist).
-    std::string game_mode = "duel";
+    // overrides, applied on top of rulesFor(game_mode) at server start. The default is ctf on
+    // dangerous_crossing_ta; /force mode changes the mode in game (and a vote will, once votes
+    // exist).
+    std::string game_mode = "ctf";
     int team_count = 0;
     int score_limit = 0;
     // Round-based modes: matches (duel sets) per map, ModeRules::match_limit. 0 keeps the preset,

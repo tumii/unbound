@@ -254,7 +254,7 @@ TEST(DefaultConfigFileTest, ProjectileOverrideColoursDefaultLikeGameConfig) {
     }
 }
 
-TEST(DefaultConfigFileTest, ServerFileHostsTheDefaultDuelOnDropWithNoBots) {
+TEST(DefaultConfigFileTest, ServerFileHostsTheDefaultMatchWithNoBots) {
     GameConfig base;
     base.map_path = "maps/other.map.ubd";
     base.game_mode = "tdm";
@@ -320,7 +320,7 @@ TEST_P(ShippedServerPresetTest, ShipsNoAdminPassword) {
 }
 
 INSTANTIATE_TEST_SUITE_P(Presets, ShippedServerPresetTest,
-                         ::testing::Values("default", "rabbit", "ftdm"));
+                         ::testing::Values("default", "rabbit", "ftdm", "competitive"));
 
 // The shipped graphics presets: each lists every graphics key once, parses cleanly, equals its
 // embedded graphicsPresetFileText copy and is read-only; "high" is default.graphics.cfg.
