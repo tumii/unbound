@@ -96,22 +96,41 @@ std::vector<VisionRay> visionRays(WorldState const& world, KnowledgeSide side,
 
 }  // namespace
 
-int sphereQuarters(WorldState const& world, KnowledgeSide side, PlayerState const& target) {
-    Vec3<double> const target_mm = capsuleCentreMm(target);
-    int quarters = 0;
-    auto const consider = [&](DetectionSphere sphere, Vec3<double> const& centre_mm) {
-        double const distance_mm = magnitude(target_mm - centre_mm);
-        quarters = std::max(quarters, detectionQuarters(sphere, distance_mm * mm));
-    };
+std::vector<PlacedSphere> detectionSpheres(WorldState const& world, KnowledgeSide side) {
+    std::vector<PlacedSphere> spheres;
     if (side.team_id != 0) {
         for (FlagState const& flag : world.flags) {
             if (flag.spawn.team_id == side.team_id) {
-                consider(k_flag_stand_detection, toMm(flag.spawn.stand));
+                spheres.push_back({k_flag_stand_detection, toMm(flag.spawn.stand)});
             }
         }
     }
     for (PlayerState const& agent : world.agents) {
-        if (isSensor(side, agent)) consider(k_agent_detection, capsuleCentreMm(agent));
+        if (isSensor(side, agent)) spheres.push_back({k_agent_detection, capsuleCentreMm(agent)});
+    }
+    return spheres;
+}
+
+bool segmentMeetsDetection(std::span<PlacedSphere const> spheres, Vec3<double> const& from_mm,
+                           Vec3<double> const& to_mm) {
+    Vec3<double> const delta = to_mm - from_mm;
+    double const length_sq = dot(delta, delta);
+    return std::ranges::any_of(spheres, [&](PlacedSphere const& placed) {
+        double t = 0.0;
+        if (length_sq > 0.0) {
+            t = std::clamp(dot(placed.centre_mm - from_mm, delta) / length_sq, 0.0, 1.0);
+        }
+        Vec3<double> const closest = from_mm + delta * t;
+        return magnitude(placed.centre_mm - closest) * mm <= placed.sphere.sparse_range;
+    });
+}
+
+int sphereQuarters(WorldState const& world, KnowledgeSide side, PlayerState const& target) {
+    Vec3<double> const target_mm = capsuleCentreMm(target);
+    int quarters = 0;
+    for (PlacedSphere const& placed : detectionSpheres(world, side)) {
+        double const distance_mm = magnitude(target_mm - placed.centre_mm);
+        quarters = std::max(quarters, detectionQuarters(placed.sphere, distance_mm * mm));
     }
     return quarters;
 }

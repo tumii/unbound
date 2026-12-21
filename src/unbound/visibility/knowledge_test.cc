@@ -197,6 +197,130 @@ TEST(SphereQuartersTest, ATeamlessSideHasNoStandSphereButItsOwnBodySenses) {
     EXPECT_EQ(sphereQuarters(world, teamless, world.agents[1]), 3);
 }
 
+// --- detectionSpheres ---
+
+bool isStandSphere(PlacedSphere const& s) {
+    return s.sphere.sparse_range == k_flag_stand_detection.sparse_range &&
+           s.sphere.full_range == k_flag_stand_detection.full_range;
+}
+
+bool isAgentSphere(PlacedSphere const& s) {
+    return s.sphere.sparse_range == k_agent_detection.sparse_range &&
+           s.sphere.full_range == k_agent_detection.full_range;
+}
+
+Vec3<double> capsuleCentreOf(PlayerState const& agent) {
+    Vec3<double> feet{static_cast<double>(agent.live.body.position.x.numerical_value_in(mm)),
+                      static_cast<double>(agent.live.body.position.y.numerical_value_in(mm)),
+                      static_cast<double>(agent.live.body.position.z.numerical_value_in(mm))};
+    feet.z += suit::describe(agent.spawn.suit_type).height.numerical_value_in(mm) / 2.0;
+    return feet;
+}
+
+void expectAt(PlacedSphere const& s, Vec3<double> const& at) {
+    EXPECT_DOUBLE_EQ(s.centre_mm.x, at.x);
+    EXPECT_DOUBLE_EQ(s.centre_mm.y, at.y);
+    EXPECT_DOUBLE_EQ(s.centre_mm.z, at.z);
+}
+
+TEST(DetectionSpheresTest, ANumberedSidesOwnStandsComeFirstInFlagOrder) {
+    WorldState world;
+    world.flags = {flagOf(1, -30'000, 0), flagOf(2, 0, 0), flagOf(1, 30'000, 5'000)};
+    world.agents = {agentAt(3, 1, 0, 50'000)};
+    std::vector<PlacedSphere> const spheres = detectionSpheres(world, k_side);
+    ASSERT_EQ(spheres.size(), 3u);
+    EXPECT_TRUE(isStandSphere(spheres[0]));
+    EXPECT_TRUE(isStandSphere(spheres[1]));
+    expectAt(spheres[0], {-30'000.0, 0.0, 0.0});
+    expectAt(spheres[1], {30'000.0, 5'000.0, 0.0});
+    EXPECT_TRUE(isAgentSphere(spheres[2]));
+}
+
+TEST(DetectionSpheresTest, OneSpherePerLiveTeammateInAgentOrderNoneForDeadOrEnemies) {
+    WorldState world;
+    world.agents = {agentAt(8, 1, 1000, 0), agentAt(2, 2, 2000, 0), agentAt(5, 1, 3000, 0),
+                    agentAt(6, 1, 4000, 0), agentAt(7, 0, 5000, 0)};
+    world.agents[3].live.vitals.armor = 0;
+    std::vector<PlacedSphere> const spheres = detectionSpheres(world, k_side);
+    ASSERT_EQ(spheres.size(), 2u);
+    EXPECT_TRUE(isAgentSphere(spheres[0]));
+    EXPECT_TRUE(isAgentSphere(spheres[1]));
+    expectAt(spheres[0], capsuleCentreOf(world.agents[0]));
+    expectAt(spheres[1], capsuleCentreOf(world.agents[2]));
+}
+
+TEST(DetectionSpheresTest, ATeamlessSideHasNoStandAndOnlyItsOwnBodysSphere) {
+    KnowledgeSide const teamless{0, 3};
+    WorldState world;
+    world.flags = {flagOf(0, 0, 0)};
+    world.agents = {agentAt(4, 0, 1000, 0), agentAt(3, 0, 2000, 0), agentAt(5, 1, 3000, 0)};
+    std::vector<PlacedSphere> const spheres = detectionSpheres(world, teamless);
+    ASSERT_EQ(spheres.size(), 1u);
+    EXPECT_TRUE(isAgentSphere(spheres[0]));
+    expectAt(spheres[0], capsuleCentreOf(world.agents[1]));
+
+    world.agents[1].live.vitals.armor = 0;
+    EXPECT_TRUE(detectionSpheres(world, teamless).empty()) << "its body is dead";
+}
+
+TEST(DetectionSpheresTest, AnAgentSphereSitsAtTheCapsuleCentreForEverySuit) {
+    for (suit::SuitType const type :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        WorldState world;
+        world.agents = {agentAt(3, 1, 1000, -2000)};
+        world.agents[0].spawn.suit_type = type;
+        world.agents[0].live.body.position.z = Vec3Point<ExactLength>{0 * mm, 0 * mm, 700 * mm}.z;
+        std::vector<PlacedSphere> const spheres = detectionSpheres(world, k_side);
+        ASSERT_EQ(spheres.size(), 1u);
+        double const half = suit::describe(type).height.numerical_value_in(mm) / 2.0;
+        SCOPED_TRACE(static_cast<int>(type));
+        expectAt(spheres[0], {1000.0, -2000.0, 700.0 + half});
+    }
+}
+
+// --- segmentMeetsDetection ---
+
+double const k_r = k_agent_detection.sparse_range.numerical_value_in(mm);
+std::vector<PlacedSphere> const k_one_sphere = {PlacedSphere{k_agent_detection, {0.0, 0.0, 0.0}}};
+
+TEST(SegmentMeetsDetectionTest, APointExactlyAtTheSparseRangeMeetsOneMillimetreBeyondDoesNot) {
+    Vec3<double> const at{k_r, 0.0, 0.0};
+    Vec3<double> const beyond{k_r + 1.0, 0.0, 0.0};
+    EXPECT_TRUE(segmentMeetsDetection(k_one_sphere, at, at));
+    EXPECT_FALSE(segmentMeetsDetection(k_one_sphere, beyond, beyond));
+}
+
+TEST(SegmentMeetsDetectionTest, ASegmentCrossingTheSphereWithBothEndsOutsideMeets) {
+    EXPECT_TRUE(segmentMeetsDetection(k_one_sphere, {-2.0 * k_r, k_r / 2.0, 0.0},
+                                      {2.0 * k_r, k_r / 2.0, 0.0}));
+}
+
+TEST(SegmentMeetsDetectionTest, AParallelSegmentOneMillimetreOutsideDoesNotMeet) {
+    EXPECT_FALSE(segmentMeetsDetection(k_one_sphere, {-2.0 * k_r, k_r + 1.0, 0.0},
+                                       {2.0 * k_r, k_r + 1.0, 0.0}));
+}
+
+TEST(SegmentMeetsDetectionTest, AZeroLengthSegmentIsThePointTest) {
+    Vec3<double> const inside{0.0, k_r / 2.0, 0.0};
+    Vec3<double> const outside{0.0, 2.0 * k_r, 0.0};
+    EXPECT_TRUE(segmentMeetsDetection(k_one_sphere, inside, inside));
+    EXPECT_FALSE(segmentMeetsDetection(k_one_sphere, outside, outside));
+}
+
+TEST(SegmentMeetsDetectionTest, NoSpheresNeverMeet) {
+    std::vector<PlacedSphere> const none;
+    EXPECT_FALSE(segmentMeetsDetection(none, {0.0, 0.0, 0.0}, {0.0, 0.0, 0.0}));
+    EXPECT_FALSE(segmentMeetsDetection(none, {-1e6, 0.0, 0.0}, {1e6, 0.0, 0.0}));
+}
+
+TEST(SegmentMeetsDetectionTest, AnyOfSeveralSpheresSuffices) {
+    std::vector<PlacedSphere> const spheres = {
+        PlacedSphere{k_agent_detection, {0.0, 0.0, 0.0}},
+        PlacedSphere{k_agent_detection, {10.0 * k_r, 0.0, 0.0}}};
+    Vec3<double> const near_second{10.0 * k_r, k_r / 2.0, 0.0};
+    EXPECT_TRUE(segmentMeetsDetection(spheres, near_second, near_second));
+}
+
 // --- visionCandidate ---
 
 TEST(VisionCandidateTest, APointAheadWithinRangeIsACandidate) {

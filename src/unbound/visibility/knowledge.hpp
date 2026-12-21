@@ -5,11 +5,13 @@
 #include <cstdint>
 #include <numbers>
 #include <optional>
+#include <span>
 #include <vector>
 
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
+#include "unbound/game/knowledge.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/knowledge.hpp"
 #include "unbound/state/world.hpp"
@@ -34,6 +36,28 @@ inline constexpr int k_vision_ray_budget = 32;
 /// \brief The most candidate rays one enemy's vision verdict casts; with
 ///   `k_vision_ray_budget`, 8 enemies get a full set of candidate rays per update.
 inline constexpr int k_vision_rays_per_agent = 4;
+
+/// \brief One detection sphere of a side, placed in the world.
+struct PlacedSphere {
+    DetectionSphere sphere;
+    Vec3<double> centre_mm;
+};
+
+/// \brief Every detection sphere of `side` in `world`.
+/// \pre every agent's `spawn.suit_type` valid.
+/// \detail Numbered side: first one `k_flag_stand_detection` at `flag.spawn.stand` per
+///   `world.flags` entry with `spawn.team_id == side.team_id` (whatever its phase), in
+///   `world.flags` order; then, for any side, one `k_agent_detection` at the capsule centre (feet
+///   + suit height / 2) of every agent of `world.agents` with `armor > 0` that is not a subject of
+///   `side`, in `world.agents` order. A teamless side has no stand sphere. Pure.
+[[nodiscard]] std::vector<PlacedSphere> detectionSpheres(WorldState const& world,
+                                                         KnowledgeSide side);
+
+/// \brief Whether the segment `from_mm` -> `to_mm` comes within `sparse_range` of the centre of
+///   any of `spheres` (closest point of the segment, inclusive). `from_mm == to_mm` tests the
+///   point. False for empty `spheres`. Pure.
+[[nodiscard]] bool segmentMeetsDetection(std::span<PlacedSphere const> spheres,
+                                         Vec3<double> const& from_mm, Vec3<double> const& to_mm);
 
 /// \brief The most quarters any sphere of `side` gives `target` in `world`.
 /// \pre every agent's `spawn.suit_type` valid.

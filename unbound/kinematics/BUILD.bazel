@@ -114,6 +114,18 @@ cc_library(
     ],
 )
 
+cc_library(
+    name = "round_knowledge",
+    hdrs = ["round_knowledge.hpp"],
+    deps = [
+        "//unbound/state:deployable",
+        "//unbound/state:ended_round",
+        "//unbound/state:knowledge",
+        "//unbound/state:projectile",
+        "//unbound/state:round_knowledge",
+    ],
+)
+
 cc_test(
     name = "knowledge_test",
     srcs = ["knowledge_test.cc"],
@@ -756,6 +768,21 @@ cc_test(
         "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "round_knowledge_test",
+    srcs = ["round_knowledge_test.cc"],
+    deps = [
+        ":round_knowledge",
+        "//unbound/state:deployable",
+        "//unbound/state:ended_round",
+        "//unbound/state:knowledge",
+        "//unbound/state:projectile",
+        "//unbound/state:round_knowledge",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
