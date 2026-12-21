@@ -274,7 +274,7 @@ std::vector<FieldDescriptor> spectatorElementFieldDescriptors() {
 // The keys both editors show only behind their "advanced options" tick:
 // fine-tuning and bookkeeping a player rarely touches. Keep in step with the list in
 // FieldDescriptor::advanced's comment (game_config_fields.hpp).
-constexpr std::array<std::string_view, 56> k_advanced_keys = {
+constexpr std::array<std::string_view, 57> k_advanced_keys = {
     "tutorial_completed",
     "auto_close_spawn_screen",
     "simulated_ping_ms",
@@ -331,6 +331,7 @@ constexpr std::array<std::string_view, 56> k_advanced_keys = {
     "flag_kill_others",
     "flag_hold_score",
     "replay_fidelity",
+    "spectator_delay_s",
 };
 
 /// \brief Whether `key` is one of the advanced keys listed above.
@@ -343,7 +344,7 @@ bool isAdvancedKey(std::string_view key) {
 
 // Tooltip text per key, applied to FieldDescriptor::help by the same pass that marks advanced
 // keys; every server key has one.
-constexpr std::array<std::pair<std::string_view, std::string_view>, 36> k_field_help = {{
+constexpr std::array<std::pair<std::string_view, std::string_view>, 37> k_field_help = {{
     {"server_name", "Name shown to players who query this server."},
     {"map_path",
      "Map the server starts on: a catalogue stem (ubd_drop) or a map file path ending in "
@@ -379,6 +380,9 @@ constexpr std::array<std::pair<std::string_view, std::string_view>, 36> k_field_
     {"respawn_delay_s",
      "Seconds a fresh spawn is held before it can move, fire or take damage. 0 means live at "
      "once."},
+    {"spectator_delay_s",
+     "Seconds non-admin spectators watch the match late; they cannot use commands or vote. Duel "
+     "and slice-wars spectators stay live. 0: no delay."},
     {"spawn_reservation_distance_m",
      "Closest a spawn pick may be to a teammate's chosen spot, in metres."},
     {"suit_cap_light",
@@ -624,6 +628,8 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
          IntField{&GameConfig::bot_team, 0, static_cast<int>(k_max_teams)}},
         {"respawn_delay_s", ConfigSection::k_server,
          DoubleField{&GameConfig::respawn_delay_s, 0.0, 10.0}},
+        {"spectator_delay_s", ConfigSection::k_server,
+         IntField{&GameConfig::spectator_delay_s, 0, 300}},
         {"spawn_reservation_distance_m", ConfigSection::k_server,
          DoubleField{&GameConfig::spawn_reservation_distance_m, 0.0, 50.0}},
         {"suit_cap_light", ConfigSection::k_server, IntField{&GameConfig::suit_cap_light, -1, 3}},

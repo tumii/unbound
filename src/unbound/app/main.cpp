@@ -882,7 +882,7 @@ int main(int argc, char** argv) {
     // team_count). A pure CLIENT instead learns team_count from the server's
     // k_match_state broadcast -- see SessionView::team_count below.
     // Local play does not run every mode (unbound::localPlayRunsMode): a config naming one starts
-    // the shipped default mode instead.
+    // duel on the configured map instead, a mode that needs no flags.
     unbound::ModeRules const mode_rules = [&] {
         if (tutorial_active) return unbound::tutorial::tutorialModeRules();
         unbound::ModeRules const configured = unbound::modeRulesFromConfig(config);
@@ -890,7 +890,7 @@ int main(int argc, char** argv) {
             return configured;
         }
         unbound::GameConfig local_config = config;
-        local_config.game_mode = unbound::GameConfig{}.game_mode;
+        local_config.game_mode = unbound::modeName(unbound::ModeKind::k_duel);
         std::printf("[session] local play does not run %s -- starting %s (host a game for it)\n",
                     std::string(unbound::modeName(configured.kind)).c_str(),
                     local_config.game_mode.c_str());
@@ -942,10 +942,10 @@ int main(int argc, char** argv) {
         unbound::platform::installStopHandlers();
         return unbound::runDedicatedServer(
             &map,
-            unbound::ServeSettings{config.server_name, unbound::mapFilePath(config.map_path),
-                                   config.max_players,
-                                   unbound::sliceViewAllowedByClamp(config.server_clamp),
-                                   server_replay_settings, config.admin_password},
+            unbound::ServeSettings{
+                config.server_name, unbound::mapFilePath(config.map_path), config.max_players,
+                unbound::sliceViewAllowedByClamp(config.server_clamp), server_replay_settings,
+                config.admin_password, config.spectator_delay_s},
             net.port, server_constraint, mode_rules, config.ctf_overtime_min,
             config.respawn_delay_s, config.spawn_reservation_distance_m, config.bots,
             config.bot_team, config.upnp,
@@ -1315,10 +1315,10 @@ int main(int argc, char** argv) {
                 unbound::runHostThread, &input_buffer, &session_view_buffer, &respawn_buffer,
                 &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
                 &sound_queue, &scene_queue, &map, initial_state, initial_slice, local_identity,
-                unbound::ServeSettings{config.server_name, unbound::mapFilePath(config.map_path),
-                                       config.max_players,
-                                       unbound::sliceViewAllowedByClamp(config.server_clamp),
-                                       host_replay_settings, config.admin_password},
+                unbound::ServeSettings{
+                    config.server_name, unbound::mapFilePath(config.map_path), config.max_players,
+                    unbound::sliceViewAllowedByClamp(config.server_clamp), host_replay_settings,
+                    config.admin_password, config.spectator_delay_s},
                 net.port, server_constraint, mode_rules, config.ctf_overtime_min,
                 config.respawn_delay_s, config.spawn_reservation_distance_m, config.bots,
                 config.bot_team, config.upnp, &replay_buffer, &playback_command_buffer,

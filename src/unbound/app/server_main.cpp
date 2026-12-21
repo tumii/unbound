@@ -109,7 +109,7 @@ int main(int argc, char** argv) {
         unbound::ServeSettings{config.server_name, unbound::mapFilePath(config.map_path),
                                config.max_players,
                                unbound::sliceViewAllowedByClamp(config.server_clamp),
-                               replay_settings, config.admin_password},
+                               replay_settings, config.admin_password, config.spectator_delay_s},
         args.port, session_constraint, mode_rules, config.ctf_overtime_min, config.respawn_delay_s,
         config.spawn_reservation_distance_m, config.bots, config.bot_team, config.upnp,
         unbound::ServeProfile{args.profile_out, args.profile_seconds,
