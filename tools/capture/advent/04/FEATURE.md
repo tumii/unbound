@@ -38,7 +38,7 @@ Turret trace: a line containing `deployable 1 2 marker 6820 -392837 65720 `.
 ## Captures
 
 All with `--config-dir generated/advent/04/config --capture-hud spot`.
-`spot.hud.cfg` is written by `advent_config` (`tools/capture/advent/config.sh`): the player HUD of `configs/pov.hud.cfg` (minimap with the spot ping, bars, weapons, compass, crosshair, chat, kill feed) without ping, fps, debug vectors, keymap, score, announce and voice menu.
+`spot.hud.cfg` is written by `advent_config` (`tools/capture/advent/config.sh`): the player HUD of `configs/default.hud.cfg` (minimap with the spot ping, bars, weapons, compass, crosshair, chat, kill feed) without ping, fps, debug vectors, keymap, score, announce, voice timers, queue and voice menu.
 
 | capture | replay | from–to | track | view | raw length | clip |
 |---|---|---|---|---|---|---|

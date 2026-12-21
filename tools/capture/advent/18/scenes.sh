@@ -71,9 +71,9 @@ pov_config() {
 # voice_hud DIR: writes DIR/voice.hud.cfg, ego with the chat and the voice menu kept. The chat
 # element also draws the chat field, so without it typed lines (/bot, /ready) are never sent.
 voice_hud() {
-    sed -E -e 's/^(hud_element_[0-9]+ = )type=(ping|fps|debug_vectors|keymap|score|announce) .*/\1/' \
-        -e 's/^(spectator_element_[0-9]+ = )type=(panel|bar|weapons|chat|crosshair|minimap|score|compass|announce|banner|match_strip) .*/\1/' \
-        configs/pov.hud.cfg > "$1/voice.hud.cfg"
+    sed -E -e 's/^(hud_element_[0-9]+ = )type=(ping|fps|debug_vectors|keymap|score|announce|voice_timers|queue) .*/\1/' \
+        -e "$advent_spectator_eventlog_only" \
+        configs/default.hud.cfg > "$1/voice.hud.cfg"
 }
 
 # run_scene SCENE PORT HELPER:DELAY_S...: launches the POV and the helpers, waits, checks, copies.

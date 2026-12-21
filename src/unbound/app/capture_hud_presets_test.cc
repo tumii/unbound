@@ -11,7 +11,7 @@
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/shell/hud_state.hpp"
 
-// The shipped capture HUD presets (configs/{no,video,pov}.hud.cfg) load through applyCaptureHud
+// The shipped capture HUD presets (configs/{no,video}.hud.cfg) load through applyCaptureHud
 // and hold the spectator element types a capture of that kind shows, never the replay controls.
 namespace unbound::app {
 namespace {
@@ -44,10 +44,9 @@ TEST(CaptureHudPresetsTest, NoPresetHoldsNoSpectatorElement) {
     EXPECT_TRUE(layout.elements.empty());
 }
 
-TEST(CaptureHudPresetsTest, NoPresetIsACleanPictureAndTheOthersAreNot) {
+TEST(CaptureHudPresetsTest, NoPresetIsACleanPictureAndVideoIsNot) {
     EXPECT_FALSE(render::hasEnabledElement(presetLayout("no")));
     EXPECT_TRUE(render::hasEnabledElement(presetLayout("video")));
-    EXPECT_TRUE(render::hasEnabledElement(presetLayout("pov")));
 }
 
 TEST(CaptureHudPresetsTest, VideoPresetHoldsScoreEventlogAnnounceAndTheMatchBannersOnly) {
@@ -58,21 +57,6 @@ TEST(CaptureHudPresetsTest, VideoPresetHoldsScoreEventlogAnnounceAndTheMatchBann
               (std::set<HudElementType>{HudElementType::k_score, HudElementType::k_eventlog,
                                         HudElementType::k_announce, HudElementType::k_banner,
                                         HudElementType::k_match_strip}));
-    expectNoReplayControls(types);
-}
-
-TEST(CaptureHudPresetsTest, PovPresetHoldsThePlayerHudElementsAndTheMatchBanners) {
-    render::HudLayout const layout = presetLayout("pov");
-    EXPECT_TRUE(layout.errors.empty());
-    std::multiset<HudElementType> const types = typesOf(layout);
-    EXPECT_EQ(types.size(), 17U);
-    EXPECT_EQ(
-        std::set<HudElementType>(types.begin(), types.end()),
-        (std::set<HudElementType>{
-            HudElementType::k_panel, HudElementType::k_bar, HudElementType::k_weapons,
-            HudElementType::k_chat, HudElementType::k_crosshair, HudElementType::k_minimap,
-            HudElementType::k_score, HudElementType::k_compass, HudElementType::k_announce,
-            HudElementType::k_eventlog, HudElementType::k_banner, HudElementType::k_match_strip}));
     expectNoReplayControls(types);
 }
 

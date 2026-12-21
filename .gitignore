@@ -105,7 +105,6 @@ configs/*.cfg
 !configs/high.graphics.cfg
 !configs/no.hud.cfg
 !configs/video.hud.cfg
-!configs/pov.hud.cfg
 
 # Map assets are build products (maps/BUILD.bazel bakes them from <name>_source/).
 /maps/*.map.ubd

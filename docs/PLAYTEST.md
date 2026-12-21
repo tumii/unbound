@@ -1869,10 +1869,10 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
        - a visible window;
        - motion that steps every few frames;
        - sound drifting from the picture by the end.
-  2. **POV preset at 25 %:** run `./play --replay generated/scene_replay/demo_b_clutch_capture.replay.ubd --capture generated/capture/demo_b_pov --capture-hud pov --capture-from 0 --capture-to 2000 --capture-speed 25`, then mux it.
+  2. **Default HUD at 25 %:** run `./play --replay generated/scene_replay/demo_b_clutch_capture.replay.ubd --capture generated/capture/demo_b_pov --capture-hud default --capture-from 0 --capture-to 2000 --capture-speed 25`, then mux it.
      - Correct:
        - 481 frames (8.0 s);
-       - status bars, weapons, speed bars, compass, crosshair, minimap, score and kill feed of Alpha;
+       - the default player HUD of Alpha: status bars, weapons, speed bars, compass, crosshair, minimap, score and kill feed among it;
        - slow motion as smooth as step 1;
        - sounds slowed and pitched down.
      - Wrong:
@@ -2055,7 +2055,7 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
     - the score or announce banner on any shot;
     - imot or the pillar out of frame in the first 2 s.
 - P-REP-50 Follow HUD and corpse debris.
-  - Watch a replay, follow a player in first person, and check that the minimap (with the followed player's symbol in its FOV wedge) and the compass are drawn. The capture `generated/sv/replay-follow-hud-debris/hud/` shows both; the FOV wedge was not visible there at the `pov` HUD's minimap range.
+  - Watch a replay, follow a player in first person, and check that the minimap (with the followed player's symbol in its FOV wedge) and the compass are drawn. The capture `generated/sv/replay-follow-hud-debris/hud/` shows both; the FOV wedge was not visible there at the default HUD's minimap range.
   - Then rebuild `generated/advent/03/gameplay_fast.mp4` (`tools/capture/advent/03/gameplay.sh`) and check that the victim crumples into pieces that come to rest on the ground. The capture `generated/sv/replay-follow-hud-debris/debris/` ends before the pieces land.
   - Wrong: minimap on the side-slice view (2D or `k_side` without a follow); corpse pieces that jump back or freeze in mid-air.
   - Over-corrected: a real rewind (seek back by 5 s) that leaves old pieces floating.

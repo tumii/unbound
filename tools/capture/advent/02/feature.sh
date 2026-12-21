@@ -25,7 +25,7 @@ config="$out/config"
 bazel build //tools/scene_replay:scene_replay //src/unbound/app:main
 
 mkdir -p "$config"
-cp configs/default.*.cfg configs/no.hud.cfg configs/pov.hud.cfg configs/video.hud.cfg "$config/"
+cp configs/default.*.cfg configs/no.hud.cfg configs/video.hud.cfg "$config/"
 for file in configs/default.*.cfg; do
     kind="${file#configs/default.}"
     sed 's/^self_view = .*/self_view = high/' "$file" > "$config/player.$kind"

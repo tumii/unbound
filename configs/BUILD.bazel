@@ -23,7 +23,6 @@ filegroup(
     name = "capture_hud_cfgs",
     srcs = [
         "no.hud.cfg",
-        "pov.hud.cfg",
         "video.hud.cfg",
     ],
 )
