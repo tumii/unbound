@@ -2129,7 +2129,7 @@ int main(int argc, char** argv) {
                     &chatScopeColor, shell.palette, shell.routing.chat_input_open);
             // The chat window's rect comes from the layout's first ENABLED `chat` element.
             unbound::render::HudLayout const& active_hud_layout =
-                unbound::shell::activeHudLayout(shell.assembly, shell.reload);
+                unbound::shell::drawnHudLayout(shell.assembly);
             // ISSUE 26-12-19-03 Typed chat is lost when the HUD set has no chat element
             unbound::render::HudElement const* chat_element = nullptr;
             for (unbound::render::HudElement const& element : active_hud_layout.elements) {
@@ -2242,8 +2242,8 @@ int main(int argc, char** argv) {
         // The open voice menu, or while it is closed the poll panel, in the layout's voice_menu
         // element (or the shipped default one).
         if (labels.voice_menu.has_value() || labels.poll_panel.has_value()) {
-            unbound::render::HudElement const voice_element = unbound::render::voiceMenuElement(
-                unbound::shell::activeHudLayout(shell.assembly, shell.reload));
+            unbound::render::HudElement const voice_element =
+                unbound::render::voiceMenuElement(unbound::shell::drawnHudLayout(shell.assembly));
             if (voice_element.enabled) {
                 ImVec2 const display_size = ImGui::GetIO().DisplaySize;
                 unbound::render::HudRect const voice_rect = unbound::render::resolveHudRect(
