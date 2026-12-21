@@ -34,6 +34,7 @@
 #include "src/unbound/shell/death.hpp"
 #include "src/unbound/shell/death_cause.hpp"
 #include "src/unbound/shell/follow_camera_pose.hpp"
+#include "src/unbound/shell/follow_layout.hpp"
 #include "src/unbound/shell/frame_assembly.hpp"
 #include "src/unbound/shell/frame_inputs.hpp"
 #include "src/unbound/shell/frame_scene.hpp"
@@ -408,9 +409,15 @@ TEST_F(StepShellTest, SmokeReplayHudKeyHidesThenSlowerKeyThenHudKeyShows) {
     EXPECT_FALSE(shown.frame.hud_hidden);
     EXPECT_FALSE(m_state.assembly.hud_hidden);
     EXPECT_EQ(shown.frame.hud.layout, &m_state.assembly.drawn_layout);
-    EXPECT_TRUE(shown.frame.hud.spectator_layout);
-    EXPECT_EQ(m_state.assembly.drawn_layout.elements.size(),
-              m_state.reload.spectator_hud_layout.elements.size());
+    render::HudLayout const want =
+        resolveFollowLayout(m_state.reload.spectator_hud_layout, m_state.assembly.followed_team);
+    ASSERT_FALSE(want.elements.empty());
+    ASSERT_EQ(shown.frame.hud.layout->elements.size(), want.elements.size());
+    for (std::size_t i = 0; i < want.elements.size(); ++i) {
+        EXPECT_EQ(render::serializeHudElement(shown.frame.hud.layout->elements[i]),
+                  render::serializeHudElement(want.elements[i]))
+            << i;
+    }
     EXPECT_TRUE(shown.frame.hud.spectator_layout);
 }
 

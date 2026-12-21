@@ -5,6 +5,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -105,10 +106,19 @@ class FrameAssemblyTest : public ::testing::Test {
         m_in.view = m_view;
         m_context.match = &m_match;
         m_reload.spectator_hud_layout.elements = {
-            parseOk("type=player_list anchor=left pivot=left offset=12,0 size=380,300 team=0"),
+            parseOk("type=player_list anchor=left pivot=left offset=12,0 size=380,300 team=0 "
+                    "team_bg=1"),
             parseOk("type=timeline anchor=bottom offset=0,-12 size=900,28"),
             parseOk("type=transport anchor=bottom offset=0,-58 size=240,36"),
             parseOk("type=speed_dial anchor=bottom offset=300,-58 size=150,32"),
+        };
+        // team_bg above is what the teamless derivation clears, so the three layouts all differ.
+        m_reload.teamless_spectator_hud_layout =
+            render::teamlessSpectatorLayout(m_reload.spectator_hud_layout);
+        m_reload.hud_layout.elements = {
+            parseOk("type=score anchor=top offset=0,8 size=440,56"),
+            parseOk("type=chat anchor=bottom-left offset=12,-40 size=300,120 mirror=follow"),
+            parseOk("type=text anchor=top offset=0,90 text=watching when=follow"),
         };
     }
 
@@ -130,11 +140,17 @@ class FrameAssemblyTest : public ::testing::Test {
             resolveFollowLayout(activeHudLayout(m_state, m_reload), m_state.followed_team);
     }
 
-    // The HUD draws the state's drawn layout, resolved from `source` for the followed team.
+    // The HUD draws the state's drawn layout, resolved from `source` for the team of the agent
+    // the frame follows.
     void expectDrawnFrom(FrameAssembly const& a, render::HudLayout const& source,
                          char const* what) {
         EXPECT_EQ(a.hud.layout, &m_state.drawn_layout) << what;
-        render::HudLayout const want = resolveFollowLayout(source, m_state.followed_team);
+        EXPECT_EQ(&drawnHudLayout(m_state), &m_state.drawn_layout) << what;
+        ASSERT_FALSE(source.elements.empty()) << what << ": nothing to compare";
+        std::optional<std::uint8_t> team;
+        if (a.hud.followed != nullptr) team = a.hud.followed->spawn.team_id;
+        EXPECT_EQ(m_state.followed_team, team) << what;
+        render::HudLayout const want = resolveFollowLayout(source, team);
         ASSERT_EQ(m_state.drawn_layout.elements.size(), want.elements.size()) << what;
         for (std::size_t i = 0; i < want.elements.size(); ++i) {
             EXPECT_EQ(render::serializeHudElement(m_state.drawn_layout.elements[i]),
@@ -1413,6 +1429,34 @@ class FollowHudTest : public FrameAssemblyTest {
         m_context.spectator_frame = frame;
     }
 
+    // The two agents again, the followed one on `followed_team` and the other on `other_team`.
+    void teams(std::uint8_t followed_team, std::uint8_t other_team) {
+        std::vector<PlayerState> agents = *m_view->others;
+        agents[0].spawn.team_id = followed_team;
+        agents[1].spawn.team_id = other_team;
+        m_view->others = std::make_shared<std::vector<PlayerState> const>(std::move(agents));
+    }
+
+    std::vector<std::string> drawnLines() const {
+        std::vector<std::string> lines;
+        for (render::HudElement const& e : drawnHudLayout(m_state).elements) {
+            lines.push_back(render::serializeHudElement(e));
+        }
+        return lines;
+    }
+
+    // A press on the middle of the first row of the drawn player list `i`.
+    HudPointerOutput pressFirstRow(std::size_t i) {
+        render::HudElement const& list = drawnHudLayout(m_state).elements.at(i);
+        auto const laid = render::playerListRows(render::resolveHudRect(list, k_w, k_h, 0.0F, 0.0F),
+                                                 list.font_px, 1);
+        if (laid.empty()) {
+            ADD_FAILURE() << "the list has no room for a row";
+            return {};
+        }
+        return press(laid[0].row.x + laid[0].row.w / 2.0F, laid[0].row.y + laid[0].row.h / 2.0F);
+    }
+
     void expectPlayerLayout(FrameAssembly const& a, char const* what) {
         EXPECT_TRUE(m_state.follow_hud_active) << what;
         expectDrawnFrom(a, m_reload.hud_layout, what);
@@ -1590,14 +1634,19 @@ TEST_F(FollowHudTest, APressDoesNothingAfterAFollowHudFrameAndActsAgainInFreeloo
 TEST_F(FollowHudTest, SpectatorRowsAreBuiltUnderTheFollowHudAndInFreelook) {
     watcher();
     begin();
-    following(ui::FollowView::k_first);
-    FrameAssembly const first = assemble();
-    ASSERT_NE(first.hud.spectator_rows, nullptr);
-    EXPECT_FALSE(first.hud.spectator_rows->empty());
-    following(ui::FollowView::k_freelook);
-    FrameAssembly const freelook = assemble();
-    ASSERT_NE(freelook.hud.spectator_rows, nullptr);
-    EXPECT_FALSE(freelook.hud.spectator_rows->empty());
+    for (ui::FollowView const view :
+         {ui::FollowView::k_first, ui::FollowView::k_third, ui::FollowView::k_freelook}) {
+        following(view);
+        FrameAssembly const a = assemble();
+        ASSERT_EQ(a.hud.spectator_rows, &m_state.spectator_rows);
+        std::vector<std::uint64_t> ids;
+        for (render::SpectatorRow const& row : *a.hud.spectator_rows) {
+            ids.push_back(row.agent_id);
+            EXPECT_EQ(row.followed, row.agent_id == k_followed) << row.agent_id;
+        }
+        std::ranges::sort(ids);
+        EXPECT_EQ(ids, (std::vector<std::uint64_t>{k_followed, 6}));
+    }
 }
 
 TEST_F(FollowHudTest, TheSpectatorRowsMarkOnlyTheFollowedAgent) {
@@ -1660,6 +1709,295 @@ TEST_F(FollowHudTest, SmokeAReplayFollowedInFirstPersonThenFreelook) {
     expectSpectatorLayout(back, "freelook");
     ASSERT_NE(back.hud.spectator_rows, nullptr);
     EXPECT_FALSE(back.hud.spectator_rows->empty());
+}
+
+// -- the drawn layout ------------------------------------------------------------------------
+
+TEST_F(FrameAssemblyTest, TheDrawnLayoutIsEmptyBeforeTheFirstAssembly) {
+    EXPECT_TRUE(drawnHudLayout(m_state).elements.empty());
+}
+
+TEST_F(FollowHudTest, EveryViewDrawsItsLayoutResolvedForTheFollowedTeam) {
+    m_reload.spectator_hud_layout.elements.push_back(
+        parseOk("type=chat anchor=left offset=12,0 size=300,120 mirror=follow when=follow"));
+    watcher();
+    begin();
+    for (std::uint8_t const team : {std::uint8_t{1}, std::uint8_t{2}}) {
+        std::string const what = "team " + std::to_string(team);
+        teams(team, static_cast<std::uint8_t>(3 - team));
+        following(ui::FollowView::k_first);
+        expectPlayerLayout(assemble(), (what + " first").c_str());
+        following(ui::FollowView::k_third);
+        expectPlayerLayout(assemble(), (what + " third").c_str());
+        following(ui::FollowView::k_freelook);
+        expectSpectatorLayout(assemble(), (what + " freelook").c_str());
+        EXPECT_EQ(m_state.followed_team, std::optional<std::uint8_t>{team});
+    }
+}
+
+TEST_F(FollowHudTest, FollowKeysShowAndMirrorOnlyForTheFollowedTeam) {
+    m_reload.spectator_hud_layout.elements = m_reload.hud_layout.elements;
+    watcher();
+    begin();
+    for (ui::FollowView const view : {ui::FollowView::k_first, ui::FollowView::k_freelook}) {
+        for (std::uint8_t const team : {std::uint8_t{1}, std::uint8_t{2}}) {
+            teams(team, 1);
+            following(view);
+            (void)assemble();
+            auto const& drawn = drawnHudLayout(m_state).elements;
+            ASSERT_EQ(drawn.size(), 3U);
+            EXPECT_EQ(drawn[1].anchor, team == 2 ? render::HudAnchor::k_bottom_right
+                                                 : render::HudAnchor::k_bottom_left);
+            EXPECT_TRUE(drawn[2].enabled);
+        }
+    }
+    // Free fly: nobody is followed.
+    m_cameras.spectate = {};
+    m_context.spectator_frame = ui::SpectatorFrame{};
+    FrameAssembly const fly = assemble();
+    ASSERT_EQ(fly.hud.followed, nullptr);
+    EXPECT_FALSE(m_state.followed_team.has_value());
+    auto const& drawn = drawnHudLayout(m_state).elements;
+    ASSERT_EQ(drawn.size(), 3U);
+    EXPECT_EQ(drawn[1].anchor, render::HudAnchor::k_bottom_left);
+    EXPECT_FALSE(drawn[2].enabled);
+}
+
+TEST_F(FollowHudTest, TheSameInputsKeepTheDrawnLayoutAndItsAddress) {
+    watcher();
+    begin();
+    teams(2, 1);
+    following(ui::FollowView::k_first);
+    FrameAssembly const first = assemble();
+    std::vector<std::string> const lines = drawnLines();
+    FrameAssembly const second = assemble();
+    EXPECT_EQ(second.hud.layout, first.hud.layout);
+    EXPECT_EQ(drawnLines(), lines);
+}
+
+TEST_F(FollowHudTest, AChangeOfOnlyTheFollowedAgentsTeamRedrawsTheLayout) {
+    watcher();
+    begin();
+    teams(1, 1);
+    following(ui::FollowView::k_first);
+    expectPlayerLayout(assemble(), "team 1");
+    std::vector<std::string> const team1 = drawnLines();
+    teams(2, 1);
+    expectPlayerLayout(assemble(), "team 2");
+    EXPECT_NE(drawnLines(), team1);
+}
+
+TEST_F(FollowHudTest, NewLinesAreDrawnOnceTheLayoutsGenerationRises) {
+    watcher();
+    begin();
+    following(ui::FollowView::k_first);
+    (void)assemble();
+    std::vector<std::string> const before = drawnLines();
+    m_reload.hud_layout.elements.push_back(parseOk("type=fps anchor=top-left offset=8,8"));
+    (void)assemble();
+    EXPECT_EQ(drawnLines(), before) << "an edit without a new generation is not seen";
+    ++m_reload.layouts_generation;
+    expectPlayerLayout(assemble(), "new generation");
+    EXPECT_EQ(drawnLines().size(), before.size() + 1);
+}
+
+TEST_F(FollowHudTest, APressOnAPlayerLayoutRowFollowsInAFollowViewOnly) {
+    m_reload.hud_layout.elements = {
+        parseOk("type=player_list anchor=right pivot=right offset=-44,0 size=300,180 team=0")};
+    watcher();
+    begin();
+    following(ui::FollowView::k_first);
+    (void)assemble();
+    ASSERT_TRUE(m_state.follow_hud_active);
+    ASSERT_FALSE(m_state.spectator_rows.empty());
+    HudPointerOutput const out = pressFirstRow(0);
+    EXPECT_TRUE(out.hit);
+    EXPECT_EQ(out.follow_agent, std::optional{m_state.spectator_rows[0].agent_id});
+
+    // The player has a body again: the rows and the layout are still last frame's.
+    m_view->local.has_body = true;
+    begin();
+    ASSERT_FALSE(m_state.spectator_hud_active);
+    ASSERT_FALSE(m_state.spectator_rows.empty());
+    HudPointerOutput const off = pressFirstRow(0);
+    EXPECT_FALSE(off.hit);
+    EXPECT_FALSE(off.follow_agent.has_value());
+}
+
+TEST_F(FollowHudTest, APressHitsTheFollowedTeamsListWhereItWasDrawn) {
+    m_reload.hud_layout.elements = {parseOk(
+        "type=player_list anchor=right offset=-44,0 size=300,180 team=follow mirror=follow")};
+    watcher();
+    begin();
+    teams(1, 2);
+    following(ui::FollowView::k_first);
+    (void)assemble();
+    EXPECT_EQ(pressFirstRow(0).follow_agent, std::optional<std::uint64_t>{k_followed});
+    teams(2, 1);
+    (void)assemble();
+    ASSERT_EQ(drawnHudLayout(m_state).elements[0].anchor, render::HudAnchor::k_left);
+    EXPECT_EQ(pressFirstRow(0).follow_agent, std::optional<std::uint64_t>{k_followed});
+}
+
+TEST_F(FollowHudTest, APressHitsTheLastAssembledLayoutWhateverHudHiddenSaysNow) {
+    replayOn();
+    following(ui::FollowView::k_freelook);
+    (void)assemble();
+    auto const spots = spectatorPressSpots();
+    ASSERT_EQ(spots.size(), 2U);
+    m_state.hud_hidden = true;
+    EXPECT_TRUE(press(spots[1].first, spots[1].second).hit) << "drawn, hidden since";
+    (void)assemble();
+    m_state.hud_hidden = false;
+    m_requests = {};
+    EXPECT_FALSE(press(spots[1].first, spots[1].second).hit) << "hidden, shown since";
+    EXPECT_FALSE(m_requests.playback.has_value());
+}
+
+// The timeline scrub (element 1) and the speed-bar drag (element 3) across a replaced drawn
+// layout. The player layout is a copy of the spectator layout, so only the drag rule, never a
+// missing element, can end a drag.
+class HudDragTest : public FollowHudTest {
+   protected:
+    static constexpr std::size_t k_timeline = 1;
+    static constexpr std::size_t k_speed = 3;
+
+    HudDragTest() {
+        m_reload.hud_layout = m_reload.spectator_hud_layout;
+        teams(1, 2);
+    }
+
+    render::HudRect bar(std::size_t element) const {
+        return element == k_speed ? render::speedDialLayout(rect(k_speed)).bar : rect(k_timeline);
+    }
+
+    // A replay in freelook on agent 5 whose drag on `element` started on the last drawn frame.
+    void startDrag(std::size_t element) {
+        m_state = makeAssemblyState(k_second_ns);
+        m_view->team_count = 2;
+        replayOn();
+        following(ui::FollowView::k_freelook);
+        (void)assemble();
+        render::HudRect const b = bar(element);
+        m_requests = {};
+        ASSERT_TRUE(press(b.x + b.w * 0.25F, b.y + b.h / 2.0F).hit);
+        ASSERT_TRUE(m_requests.playback.has_value());
+    }
+
+    // One frame: the pointer at `fraction` of the bar without a press, then the assembly.
+    // Returns whether the drag issued its command.
+    bool dragFrame(std::size_t element, float fraction) {
+        begin();
+        m_requests = {};
+        render::HudRect const b = bar(element);
+        (void)drag(b.x + b.w * fraction);
+        bool const issued = m_requests.playback.has_value();
+        if (issued) {
+            EXPECT_EQ(m_requests.playback->kind, element == k_speed
+                                                     ? PlaybackCommandKind::k_set_speed
+                                                     : PlaybackCommandKind::k_jump_to);
+        }
+        (void)assemble();
+        return issued;
+    }
+};
+
+TEST_F(HudDragTest, ADragLastsWhileTheDrawnLayoutStays) {
+    for (std::size_t const element : {k_timeline, k_speed}) {
+        ASSERT_NO_FATAL_FAILURE(startDrag(element));
+        EXPECT_TRUE(dragFrame(element, 0.5F)) << element;
+        EXPECT_TRUE(dragFrame(element, 0.75F)) << element;
+    }
+}
+
+TEST_F(HudDragTest, ADragSurvivesAChangeOfOnlyTheFollowedTeam) {
+    for (std::size_t const element : {k_timeline, k_speed}) {
+        ASSERT_NO_FATAL_FAILURE(startDrag(element));
+        ASSERT_EQ(m_state.followed_team, std::optional<std::uint8_t>{1});
+        m_cameras.spectate.target_id = 6;
+        m_context.spectator_frame->follow_id = 6;
+        (void)assemble();
+        ASSERT_EQ(m_state.followed_team, std::optional<std::uint8_t>{2});
+        EXPECT_TRUE(dragFrame(element, 0.75F)) << element;
+    }
+}
+
+TEST_F(HudDragTest, ADragEndsForGoodWhenAnotherSourceLayoutIsDrawn) {
+    for (std::size_t const element : {k_timeline, k_speed}) {
+        ASSERT_NO_FATAL_FAILURE(startDrag(element));
+        following(ui::FollowView::k_first);
+        (void)assemble();
+        ASSERT_TRUE(m_state.follow_hud_active);
+        EXPECT_FALSE(dragFrame(element, 0.5F)) << "player " << element;
+        following(ui::FollowView::k_freelook);
+        (void)assemble();
+        EXPECT_FALSE(dragFrame(element, 0.75F)) << "back " << element;
+
+        ASSERT_NO_FATAL_FAILURE(startDrag(element));
+        m_view->team_count = 0;
+        begin();
+        (void)assemble();
+        EXPECT_FALSE(dragFrame(element, 0.5F)) << "teamless " << element;
+
+        ASSERT_NO_FATAL_FAILURE(startDrag(element));
+        m_state.hud_hidden = true;
+        (void)assemble();
+        EXPECT_FALSE(dragFrame(element, 0.5F)) << "hidden " << element;
+        m_state.hud_hidden = false;
+        (void)assemble();
+        EXPECT_FALSE(dragFrame(element, 0.75F)) << "shown again " << element;
+    }
+}
+
+TEST_F(HudDragTest, ADragEndsWhenTheLayoutsAreParsedAgain) {
+    for (std::size_t const element : {k_timeline, k_speed}) {
+        ASSERT_NO_FATAL_FAILURE(startDrag(element));
+        ++m_reload.layouts_generation;
+        (void)assemble();
+        EXPECT_FALSE(dragFrame(element, 0.5F)) << element;
+    }
+}
+
+// Smoke: the default player HUD plus a followed-team player list, as a POV spectator and as a
+// player sees it.
+TEST_F(FollowHudTest, SmokeAPovTeamListDrawsForTheFollowedTeamAndNotForAPlayer) {
+    std::array<std::string, 64> lines = render::defaultHudLines();
+    auto const free_line =
+        std::ranges::find_if(lines, [](std::string const& line) { return line.empty(); });
+    ASSERT_NE(free_line, lines.end());
+    *free_line =
+        "type=player_list name=pov_team anchor=right pivot=right offset=-44,0 size=300,180 "
+        "team=follow when=follow";
+    m_reload.hud_layout = render::parseHudLayout(lines);
+    ASSERT_TRUE(m_reload.hud_layout.errors.empty());
+    auto pov_team = [](FrameAssembly const& a) -> render::HudElement const* {
+        for (render::HudElement const& e : a.hud.layout->elements) {
+            if (e.name == "pov_team") return &e;
+        }
+        return nullptr;
+    };
+
+    watcher();
+    begin();
+    teams(2, 1);
+    following(ui::FollowView::k_third);
+    FrameAssembly const pov = assemble();
+    render::HudElement const* list = pov_team(pov);
+    ASSERT_NE(list, nullptr);
+    EXPECT_TRUE(list->enabled);
+    EXPECT_EQ(list->team, 2);
+    ASSERT_NE(pov.hud.spectator_rows, nullptr);
+    EXPECT_EQ(render::rowsForTeam(*pov.hud.spectator_rows, list->team).size(), 1U);
+
+    m_view->local.has_body = true;
+    m_cameras = CameraState{};
+    m_context.spectator_frame.reset();
+    begin();
+    FrameAssembly const playing = assemble();
+    list = pov_team(playing);
+    ASSERT_NE(list, nullptr);
+    EXPECT_FALSE(list->enabled);
+    EXPECT_EQ(playing.hud.spectator_rows, nullptr);
 }
 
 // -- the hidden spectator HUD ----------------------------------------------------------------
