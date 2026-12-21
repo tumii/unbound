@@ -299,9 +299,9 @@ EditorReply staticFile(std::string_view method, std::string_view name) {
     return {"200 OK", type, std::string(file->content)};
 }
 
-/// \brief The last k_tail_lines lines of the file `log`, from at most its last k_tail_bytes,
-/// without
-///   '\r' and trailing newlines; "" when it cannot be read.
+/// \brief The last k_tail_lines lines of the file `log`; "" when it cannot be read.
+/// \detail Reads at most its last k_tail_bytes. Every '\r' and the blank lines at the end are
+///   dropped before the lines are counted.
 std::string logTail(std::string const& log) {
     std::ifstream in(log, std::ios::binary);
     in.seekg(0, std::ios::end);

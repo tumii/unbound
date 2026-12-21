@@ -30,7 +30,8 @@ struct MapEditorSetup {
 /// \detail When `<working_dir>/MODULE.bazel` is a file and `<working_dir>/maps` a directory (a
 ///   repo checkout): maps_dir = `<working_dir>/maps`, map_compile empty. Otherwise maps_dir =
 ///   `runtime_maps_dir` and map_compile = `<exe_dir>/map_compile` (`.exe` on Windows), whether or
-///   not that file exists. bake_log is copied through. Paths are joined with one '/'.
+///   not that file exists. bake_log is copied through. A '/' is always added between
+///   folder and name, also after a folder that already ends in one ("x/" gives "x//maps").
 /// \pre In a repo checkout, `working_dir` is this process's working directory (bazel runs there).
 [[nodiscard]] MapEditorSetup defaultMapEditorSetup(std::string const& working_dir,
                                                    std::string const& runtime_maps_dir,
@@ -62,24 +63,30 @@ struct EditorReply {
 ///   any other name is 404. Every error body is `{"error":"<text>"}`. Every JSON answer has
 ///   content type `application/json`.
 ///
-///   | Request | Answer |
-///   |---|---|
-///   | `GET /editor/` | `index.html`, `text/html; charset=utf-8` |
-///   | `GET /editor/<file>` | that embedded file; `.js` as `text/javascript; charset=utf-8`, else
-///   as `text/html; charset=utf-8`; unknown: 404 | | `GET /editor/api/maps` | 200
-///   `{"maps":["<n>",...]}`, sorted by name | | `GET /editor/api/maps/<n>` | 200, the source folder
-///   as frames, `application/octet-stream`; no such source: 404; a file that cannot be read: 500 |
-///   | `PUT /editor/api/maps/<n>` | body = frames; 200
-///   `{"written":<count>,"dir":"maps/<n>_source"}`; refused: 400; disk error: 500 | | `GET
-///   /editor/api/bake` | 200 `{"state":"idle"}`, `{"state":"running","name":"<n>"}` or
-///   `{"state":"done","name":"<n>","exitCode":<int>,"tail":"<text>"}` | | `POST
-///   /editor/api/bake/<n>` | 202 `{"name":"<n>"}`; no such source: 404; one running: 409; program
-///   did not start: 500 | | a known path with another method | 405 | | any other path under
-///   `/editor/` | 404 |
+///   - `GET /editor/`: 200, `index.html` as `text/html; charset=utf-8`.
+///   - `GET /editor/<file>`: 200, that embedded file; `.js` as `text/javascript; charset=utf-8`,
+///     else as `text/html; charset=utf-8`. Unknown file: 404.
+///   - `GET /editor/api/maps`: 200 `{"maps":["<n>",...]}`, sorted by name.
+///   - `GET /editor/api/maps/<n>`: 200, the source folder as frames, `application/octet-stream`.
+///     No such source: 404. A file that cannot be read: 500.
+///   - `PUT /editor/api/maps/<n>`, body = frames: 200
+///     `{"written":<count>,"dir":"maps/<n>_source"}`. Refused: 400. Disk error: 500.
+///   - `GET /editor/api/bake`: 200 with one of `{"state":"idle"}`,
+///     `{"state":"running","name":"<n>"}` and
+///     `{"state":"done","name":"<n>","exitCode":<int>,"tail":"<text>"}`.
+///   - `POST /editor/api/bake/<n>`: 202 `{"name":"<n>"}`. Checked in this order: no such source:
+///     404, also while another bake runs; a bake running: 409; the program did not start: 500.
+///   - A known path with another method: 405.
+///   - Any other path under `/editor/`: 404.
 ///
-///   A known path is one of the rows above with a valid `<n>` (the map need not exist) or the name
-///   of an embedded file. No answer carries an `Access-Control-*` header, and `OPTIONS` is another
-///   method like any other, so a page of another origin cannot save.
+///   A known path is one of the entries above with a valid `<n>` (the map need not exist) or the
+///   name of an embedded file.
+///
+///   Other origins: no answer carries an `Access-Control-*` header and `OPTIONS` is 405, so an
+///   ordinary page of another origin can neither save nor read an answer. Neither this class nor
+///   the panel checks `Host` or `Origin`, so such a page can start a bake (a POST without a body
+///   needs no preflight), and a page whose host name is re-pointed at 127.0.0.1 (DNS rebinding)
+///   counts as same-origin and can read and save sources.
 ///
 ///   Map source: a directory `<maps_dir>/<n>_source` with exactly one regular file `*.json` at its
 ///   root besides `editor.json`, its manifest (of any name). Folders that are not one, or whose
@@ -95,7 +102,8 @@ struct EditorReply {
 ///
 ///   Save: checks everything before it writes anything. It refuses (400, nothing written or
 ///   created) a malformed frame, a repeated name, an unsafe name, and a set of files that does not
-///   have `<n>.json` as its one `*.json` at the root besides `editor.json`. An unsafe name is
+///   have `<n>.json` as its one `*.json` at the root besides `editor.json`. So a map
+///   named `editor` can never be saved: `editor.json` is not a manifest. An unsafe name is
 ///   empty, longer than 255 bytes, has an empty, `.` or `..` component (so a leading, trailing or
 ///   doubled `/` too), or contains `\`, `:` or a byte below 0x20. It then creates the folder and
 ///   subfolders as needed, writes each file to `<file>.unbound-tmp` and renames it over the target,
@@ -107,11 +115,12 @@ struct EditorReply {
 ///   Bake: starts bakeCommand() through platform::spawnLogged and never waits; `GET
 ///   /editor/api/bake` polls it. One bake runs at a time, whatever its map. `exitCode` is the
 ///   child's exit code, -1 when its exit status could not be read. `tail` is the last 20 lines of
-///   the log, read from at most its last 64 KiB, `\r` removed, joined by `\n`, without trailing
-///   newlines; it is "" for an empty or unreadable log. It is read once, by the first request that
-///   finds the child exited. A finished job stays "done" until the next one starts; a bake that did
-///   not start (500) changes nothing. Destroying the object leaves a running bake to finish on its
-///   own.
+///   the log, read from at most its last 64 KiB, `\r` removed, joined by `\n`, without a trailing
+///   newline; blank lines at the log's end are dropped before the 20 are counted, those between
+///   other lines count. It is "" for an empty or unreadable log. It is read once, by the first
+///   request that finds the child exited. A finished job stays "done" until the next one starts; a
+///   bake that did not start (500) changes nothing. Destroying the object leaves a running bake to
+///   finish on its own.
 ///
 ///   Not thread-safe; owns at most one bake child.
 class MapEditorApi {

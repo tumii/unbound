@@ -799,8 +799,9 @@ python3 maps/tools/map_pack.py check  testbed.unbmap | maps/ubdev_testbed_source
 
 `maps/tools/editor/index.html` is a static single-page editor with classic
 `<script>` files (`png.js`, `zip.js`, `server.js`, `model.js`, `brushes.js`,
-`geometry.js`, `views.js`, `editor.js`), no npm, no build step, outside the
-Bazel graph. Open it from `file://` (Save downloads a `.unbmap`) or through
+`geometry.js`, `views.js`, `editor.js`), no npm, no build step of its own.
+Bazel embeds these files in the configure server through
+`//maps/tools:editor_files`. Open it from `file://` (Save downloads a `.unbmap`) or through
 `./run_map_editor` (open, save in place, bake).
 
 It edits a bundle's heightmap layers (raise / lower / smooth brushes, resize,
