@@ -154,20 +154,30 @@
 
   /** \brief `evt`'s position in `canvas`'s own backing-store pixel space -- the space
    *   `canvas.width`/`canvas.height` define and the space `Editor.views.worldToScreen`/
-   *   `screenToWorld`/`sectionWorldToScreen` and `state.view.width`/`height` all operate in --
-   *   rather than CSS pixels. `getBoundingClientRect` reports the canvas's CSS box, which differs
-   *   from its backing store whenever the box is stretched (a flex/grid layout with no explicit
-   *   CSS width/height on the canvas, `width: 100%`, devicePixelRatio, ...); dividing by the
-   *   rect's size and multiplying by the backing store's size corrects for that, so a click at the
-   *   same visual spot as a previous paint always maps back to the same world point regardless of
-   *   how the canvas is laid out on the page. Every screen-to-world call site in this file and in
-   *   `onPlanDoubleClick` must go through this, not `getBoundingClientRect` directly, so drawing
-   *   (which uses the backing-store space unconditionally) and picking never drift apart. */
+   *   `screenToWorld`/`sectionWorldToScreen` and `state.view.width`/`height` all operate in.
+   *   resizeCanvases keeps the backing store equal to the canvas's client box (the box inside its
+   *   borders), so the scale is 1 except between a layout change and the observer callback that
+   *   follows it. Every screen-to-world call site in this file must go through this, not
+   *   `getBoundingClientRect` directly, so drawing (which uses the backing-store space
+   *   unconditionally) and picking never drift apart. */
   function canvasPointerPosition(canvas, evt) {
     var rect = canvas.getBoundingClientRect();
-    var scaleX = canvas.width / rect.width;
-    var scaleY = canvas.height / rect.height;
-    return [(evt.clientX - rect.left) * scaleX, (evt.clientY - rect.top) * scaleY];
+    var scaleX = canvas.width / canvas.clientWidth;
+    var scaleY = canvas.height / canvas.clientHeight;
+    return [
+      (evt.clientX - rect.left - canvas.clientLeft) * scaleX,
+      (evt.clientY - rect.top - canvas.clientTop) * scaleY,
+    ];
+  }
+
+  /** \brief Sets each canvas's backing store to its client size in whole pixels (at least 1 by 1)
+   *   and redraws. The plan view keeps its pan and zoom, so a bigger canvas shows more map. */
+  function resizeCanvases() {
+    [dom.planCanvas, dom.sectionXCanvas, dom.sectionYCanvas].forEach(function (canvas) {
+      canvas.width = Math.max(1, Math.round(canvas.clientWidth));
+      canvas.height = Math.max(1, Math.round(canvas.clientHeight));
+    });
+    render();
   }
 
   // --- selection / hit testing ------------------------------------------------
@@ -2003,9 +2013,9 @@
       state.sectionViews.x.zoom = state.view.zoom;
       state.sectionViews.y.zoom = state.view.zoom;
       updateSectionZFit();
-      var sectionsVisible = state.model.editor.observerMm ? "block" : "none";
-      dom.sectionXCanvas.style.display = sectionsVisible;
-      dom.sectionYCanvas.style.display = sectionsVisible;
+      var sectionsVisible = state.model.editor.observerMm ? "visible" : "hidden";
+      dom.sectionXCanvas.style.visibility = sectionsVisible;
+      dom.sectionYCanvas.style.visibility = sectionsVisible;
       if (state.model.editor.observerMm) {
         Editor.views.drawSection(
           dom.sectionXCanvas.getContext("2d"), state.sectionViews.x, state.model, "x", state.selection);
@@ -2189,7 +2199,10 @@
     if (Editor.server.available()) refreshMapList();
 
     highlightTool();
-    render();
+    var canvasSizeObserver = new ResizeObserver(resizeCanvases);
+    canvasSizeObserver.observe(dom.planCanvas);
+    canvasSizeObserver.observe(dom.sectionXCanvas);
+    canvasSizeObserver.observe(dom.sectionYCanvas);
   }
 
   window.Editor = window.Editor || {};
