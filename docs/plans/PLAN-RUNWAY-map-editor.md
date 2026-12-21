@@ -1,0 +1,97 @@
+# PLAN-RUNWAY-map-editor: the map editor as a configure-page tab, shippable, the series
+
+Status: runway (not implementable; no coder reads this as a task)
+Branch: `feature/map-editor`, worktree `.claude/worktrees/map-editor`
+Concept rows: none (an authoring tool; no guidance row covers the editor).
+Source: docs/backlog/improve-map-editor.md lines 1 and 2 ("add new rider in main navi: "m" for map editor and embed the editor", "absorb FIX-verify-map-editor-js.md"), and docs/backlog/FIX-verify-map-editor-js.md. Lines 3 to 8 of the same draft are `PLAN-map-editor-views` on `main` (ready 2026-12-21), outside this series.
+Owner: planner + developer for the goal, decisions, facts and pieces; the orchestrator keeps the state sections current (marked "orchestrator").
+
+The branch, its worktree and this file are the whole state of the series (docs/ORCHESTRATION.md, "Feature branches").
+A planner or orchestrator that picks the series up starts cold from the usual cold start plus this file, read on the branch; nothing that matters may live only in a session or in `.handover/`.
+
+## Goal of the series
+
+When the branch merges, the browser map editor is a tab of the `--configure` page, served by the C++ `ConfigServer`. It works the same in the repo checkout and in a shipped package: list, open, save in place and bake the map sources. The packages ship `map_compile`, and the map sources ship as separate raw zips. The Python editor server is gone. A Playwright script exercises the editor's DOM (closes ISSUE 26-09-13-12 (a)).
+Unchanged: gameplay, the kernel hash, the wire and snapshot formats, the map format (`.map.ubd` and the manifest grammar), performance budgets.
+
+## Decisions that bind
+
+All by the developer on 2026-12-21 in the planning session, with the planner's reasons.
+
+1. **Where:** a new nav entry in the `--configure` page, an icon in the style of the other five, last in `#sections`, with tooltip and aria-label "map editor". There is no keyboard shortcut. The page shows the editor full-size in an iframe at `/editor/`, sized like the info page's iframe (`sizeInfoFrame`). Served by the C++ `ConfigServer`, not by a second process.
+2. **Shippable lightweight:** the tab works in a shipped package. Map sources come from separate raw zips that the user unzips beside the exe (decision 6).
+3. **Bake:** `map_compile_lib`'s stb/json deps must stay out of the game graph (`src/unbound/world/BUILD.bazel` comment above `map_compile_lib`), so the client never bakes in-process.
+   - In the repo checkout (a `MODULE.bazel` in the working directory), Bake runs `bazel build //maps:<n>`, as the Python server does today, so the runfiles copy the game reads is refreshed.
+   - In a shipped folder, Bake runs the `map_compile` binary beside the exe: `maps/<n>_source/<n>.json` to `maps/<n>.map.ubd`.
+   - Both are tracked child processes polled by the status endpoint. No extra thread.
+4. **Protocol:** no zip or deflate in C++. Open and save trade the source folder's files directly, as one length-framed body each way. JSON is not parsed in C++, and serve has no JSON parser. The browser keeps `zip.js` only for `file://` use and the `.unbmap` download.
+5. **The Python server is retired:** `maps/tools/map_editor_server.py` and its test are deleted, and `./run_map_editor` becomes a shortcut that starts `./play --configure` on the editor tab. `maps/tools/map_pack.py` stays: the `.unbmap` command-line tool and its test.
+6. **Raw zips:** four separate downloads, like `unbound-classic-t1.zip`: `unbound-maps-raw-ubd.zip`, `-t1`, `-t2`, `-ta`. Each unzips into `maps/<n>_source/`. `ubdev_` internal maps are not shipped raw. The ubd raw zip holds the sources of every non-`ubdev_` map in `//maps:default`: the `ubd_` maps and the remakes `arx_novena_ta`, `dangerous_crossing_t1/t2/ta`, `katabatic_t2/ta`, `raindance_t1/t2/ta`, whose baked versions ship in the main package. The t1, t2 and ta raw zips hold exactly the sources of `//maps:classic_t1`, `:classic_t2` and `:classic_ta`.
+7. **DOM check:** PA-5c's form (`docs/plans/PLAN-RUNWAY-playtest-automation.md`, "PA-5c Headless browser"). A Playwright script run by hand, outside the Bazel graph and CI, run by the orchestrator after merges that touch the pages. The browser download is the developer's.
+
+## Measured facts
+
+From code read on `main` at 2382ae665, 2026-12-21. The branch forked at 7027550df, a docs-only writeback after it. No probe was needed: there are no geometric premises.
+
+- `ConfigServer` rejects any request over `k_max_request_bytes = 128 * 1024` (`serve/config_server.cpp:93`). The largest map source directories are 2.6 to 4.0 MB (`ta_drydock_source` 4.0M, `ubd_rabbit_hole_source` 3.7M).
+- `ConfigServer::servePanel` is one accept loop, single-threaded, with a 2 s receive timeout per request. The info page is embedded as an iframe (`/info?embedded`).
+- `platform::TrackedChild` (`platform/process.hpp`) has `running()`, `terminate()` and `kill()`, but no exit code and no output capture. `runAndWait` blocks and is not thread-safe against `spawnSelf`. The panel launcher uses `spawnTracked` (`app/launch.cpp:62`).
+- `rdeps(//..., …)` counts: `//src/unbound/platform:process` 96, `//src/unbound/serve:serve` 14, `//src/unbound/world:map_compile` 260 (a tool; those are mostly the map genrules).
+- `map_compile` is `visibility = ["//maps:__pkg__"]`. Every map genrule runs it as `map_compile <manifest.json> <out.map.ubd>` with no other flags. It writes errors to stderr: exit 1 for a bad map, 2 for a bad command line.
+- The runtime search order is exe dir, runfiles, `.`, then the install prefix (`platform/paths.hpp` `runtimeSearchRoots`). In the repo the runfiles `maps/` shadows `./maps/`.
+- The editor's server client is `maps/tools/editor/server.js`: `/api/maps`, `/maps/<n>.unbmap` GET/PUT, `/api/bake[/<n>]`. The Python server validates the stem `^[a-z0-9_]+$` and requires exactly one root `*.json` besides `editor.json`, named `<n>.json`. It writes entries over the source dir and leaves other files alone. Its bake status shape is `{state: idle|running|done, name, exitCode, tail}`, where `tail` is the last 20 output lines.
+- Dist: `//dist:classic_t1_zip` produces `unbound-classic-t1.zip` with `maps/<stem>.map.ubd` entries; t2 and ta are the same. `//maps:default` (shipped in the client package) holds the `ubd_` maps, the `ubdev_` internal maps and the remakes `arx_novena_ta`, `dangerous_crossing_t1/t2/ta`, `katabatic_t2/ta`, `raindance_t1/t2/ta`.
+
+## Branch rules
+
+- Merges from `main`: allowed whenever the orchestrator likes (no pinned kernel or recordings).
+- Kernel hash and snapshot format: must stay unchanged.
+- Playtest step IDs taken on the branch: P-MAP-140 to P-MAP-159 and P-CFG-90 to P-CFG-99. Issue IDs are dated as usual and need no range.
+- Smoke: deferred (`.smoke-deferred` on the branch) until "Branch end".
+
+## Pieces
+
+1. `PLAN-map-editor-child-output.md`, pair low, no dependencies, **ready**. A new leaf target `platform:logged_child` (`spawnLogged`, `LoggedChild`): stdout and stderr go to a file, the exit code is kept, and a bare name is looked up in PATH. `process.hpp` (96 dependents) is untouched.
+2. `PLAN-map-editor-tab.md`, pair normal, after 1, **planned**. Covers:
+   - `ConfigServer` serves the editor files at `/editor/`, embedded by a generator like `embed_html.py`.
+   - The list, open (framed files), save (framed files, with a per-route body cap for `/editor` saves) and bake endpoints, in a new leaf file pair in `serve`.
+   - The nav icon and iframe page.
+   - `server.js` and `editor.js` on the new protocol.
+   - `map_compile` visibility for the client's runfiles or data.
+   - Retiring `map_editor_server.py`, its test, and `run_map_editor`'s body.
+   - README and `docs/status/maps.md`.
+
+   If the size check puts it over a dozen files, split it into `-tab-serve` (C++ routes and embedding) and `-tab-page` (nav, JS, retirement).
+3. `PLAN-map-editor-ship.md`, pair low or normal, after 2, **planned**. `//dist` ships `map_compile[.exe]` beside the client in the Windows zip and the Linux tar. It adds the four raw source zips and extends the layout tests (`dist/*layout_test.py`).
+4. `PLAN-map-editor-dom-check.md`, pair normal, after 2 (3 not needed), **planned**. The PA-5c Playwright script covers open, edit, save and bake, the views of `PLAN-map-editor-views`, and the tab. It closes ISSUE 26-09-13-12 (a) and retires the P-MAP editor steps it covers: candidates P-MAP-06, -07, -08, -09, -10, -11, -14, -16, -19, -41, -42, -48, -50, -74, -91 and P-WIN-04, decided step by step in the plan. Item (b) of that issue (the `step()` push-out relation) is checked there too: kept or moved to its own issue.
+5. `PLAN-map-editor-cleanup.md`, always last, written at the branch end.
+
+## Branch state (orchestrator)
+
+- Forked from `main` at 7027550df; `main` last merged in: never.
+- Branch head after the last merge: 38bcb69cc; unit gate green there: (not yet run).
+- Open issue files the branch filed: none.
+
+## In flight (orchestrator)
+
+Empty.
+
+## Resume here (orchestrator)
+
+Piece 1 is ready to run. The planner writes piece 2 (`PLAN-map-editor-tab.md`) next.
+
+## Leftovers for the cleanup plan (orchestrator)
+
+None yet.
+
+## Held playtest steps (orchestrator)
+
+None yet.
+
+## Branch end
+
+As in docs/ORCHESTRATION.md "Feature branches". Smoke runs in the cloud gate. A packaged-build check by hand (Windows zip plus the ubd raw zip: open, save, bake a map in the editor tab, then play it) is a held playtest step of piece 3. The orchestrator merges into `main` only on the developer's word.
+
+## Open decisions for the developer
+
+None.
