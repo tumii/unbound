@@ -258,3 +258,16 @@ cc_library(
         "//unbound/game:match_phase",
     ],
 )
+
+cc_test(
+    name = "round_knowledge_test",
+    srcs = ["round_knowledge_test.cc"],
+    deps = [
+        ":knowledge",
+        ":round_knowledge",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)

@@ -125,20 +125,9 @@ struct Scene {
     void advance(NanosecondI64 dt) { world.tick = world.tick + dt; }
 };
 
-// Vec3Point has no operator== (so neither has ObjectKnowledge, whose defaulted one is deleted):
-// compare by components.
+// Vec3Point has no operator==: compare by components.
 bool samePoint(Vec3Point<ExactLength> const& a, Vec3Point<ExactLength> const& b) {
     return a.x == b.x && a.y == b.y && a.z == b.z;
-}
-
-bool sameEntry(ObjectKnowledge const& a, ObjectKnowledge const& b) {
-    return a.id == b.id && a.owner == b.owner && a.team_id == b.team_id && a.subject == b.subject &&
-           a.known == b.known && samePoint(a.last_position, b.last_position) &&
-           a.last_seen == b.last_seen;
-}
-
-bool sameEntries(std::vector<ObjectKnowledge> const& a, std::vector<ObjectKnowledge> const& b) {
-    return std::ranges::equal(a, b, sameEntry);
 }
 
 std::vector<std::uint64_t> idsOf(std::vector<ObjectKnowledge> const& entries) {
@@ -372,7 +361,7 @@ TEST(StepRoundKnowledgeTest, AGoneRoundIsKeptUnchangedUntilTheRetentionThenDropp
     scene.world.tick = seen.last_seen + (k_round_knowledge_retention - std::int64_t{1} * ns);
     RoundKnowledge const& kept = scene.step();
     ASSERT_NE(entryIn(kept.rounds, 10), nullptr);
-    EXPECT_TRUE(sameEntry(*entryIn(kept.rounds, 10), seen));
+    EXPECT_EQ((*entryIn(kept.rounds, 10)), seen);
     EXPECT_TRUE(endedRoundShown(kept, ended));
 
     scene.world.tick = seen.last_seen + k_round_knowledge_retention;
@@ -389,7 +378,7 @@ TEST(StepRoundKnowledgeTest, AGoneDeployableIsKeptUntilTheRetentionThenDropped) 
     scene.world.deployables.clear();
     scene.world.tick = seen.last_seen + (k_round_knowledge_retention - std::int64_t{1} * ns);
     ASSERT_NE(entryIn(scene.step().deployables, 7), nullptr);
-    EXPECT_TRUE(sameEntry(*entryIn(scene.knowledge.deployables, 7), seen));
+    EXPECT_EQ((*entryIn(scene.knowledge.deployables, 7)), seen);
     scene.world.tick = seen.last_seen + k_round_knowledge_retention;
     EXPECT_EQ(entryIn(scene.step().deployables, 7), nullptr);
 }
@@ -439,6 +428,19 @@ TEST(StepRoundKnowledgeTest, AMineBlastOfAKnownMineIsKnown) {
     EXPECT_TRUE(explosionShown(scene.step(blasts), blast_id));
 }
 
+TEST(StepRoundKnowledgeTest, AMineBlastOfAKnownMineGoneFromTheWorldIsKnown) {
+    Scene scene;
+    scene.world.deployables = {
+        deployableOf(7, DeployableKind::k_mine, k_enemy, 2, pointAt(k_r / 2.0, 0.0, 0.0))};
+    ASSERT_TRUE(deployableShown(scene.step(), scene.world.deployables[0]));
+    scene.advance(k_knowledge_period);
+    scene.world.deployables.clear();
+    std::uint64_t const blast_id = deployableProjectileId(7, 0);
+    std::vector<ExplosionEvent> const blasts = {
+        blastOf(blast_id, k_enemy, level(30.0 * k_r), scene.world.tick)};
+    EXPECT_TRUE(explosionShown(scene.step(blasts), blast_id)) << "linked through the kept entry";
+}
+
 TEST(StepRoundKnowledgeTest, AnUnlinkedExplosionOfALivingTeammateIsAKnownNonSubject) {
     Scene scene;
     std::vector<ExplosionEvent> const blasts = {
@@ -477,7 +479,7 @@ TEST(StepRoundKnowledgeTest, AnExplosionEntryIsKeptUntilTheRetentionThenDropped)
     ObjectKnowledge const seen = *entryIn(scene.step(blasts).explosions, 55);
     scene.world.tick = blast_tick + (k_round_knowledge_retention - std::int64_t{1} * ns);
     ASSERT_NE(entryIn(scene.step().explosions, 55), nullptr);
-    EXPECT_TRUE(sameEntry(*entryIn(scene.knowledge.explosions, 55), seen));
+    EXPECT_EQ((*entryIn(scene.knowledge.explosions, 55)), seen);
     scene.world.tick = blast_tick + k_round_knowledge_retention;
     EXPECT_EQ(entryIn(scene.step().explosions, 55), nullptr);
 }
@@ -551,13 +553,7 @@ TEST(StepRoundKnowledgeTest, EqualInputsGiveEqualOutputs) {
     Scene a;
     a.world.projectiles = {roundOf(10, k_enemy, 2, level(k_r / 2.0), level(3.0 * k_r))};
     Scene b = a;
-    RoundKnowledge const ka = a.step();
-    RoundKnowledge const kb = b.step();
-    EXPECT_EQ(ka.side, kb.side);
-    EXPECT_EQ(ka.updated_at, kb.updated_at);
-    EXPECT_TRUE(sameEntries(ka.rounds, kb.rounds));
-    EXPECT_TRUE(sameEntries(ka.deployables, kb.deployables));
-    EXPECT_TRUE(sameEntries(ka.explosions, kb.explosions));
+    EXPECT_EQ(a.step(), b.step());
 }
 
 }  // namespace
