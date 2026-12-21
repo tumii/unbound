@@ -1,7 +1,7 @@
 ---
 name: prober
 description: Runs one throwaway measurement for the planner (or the orchestrator) in a worktree of its own and never commits. Applies the brief's code verbatim (a test, a probe tool, or a rule on a scratch tree), fixes only what stops it from compiling, runs it, checks the sanity line, saves source patch and output under the main checkout's probes/<slug>-<n>/, then cleans up so the worktree goes away. Spawned with a probe brief.
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 effort: medium
 permissionMode: acceptEdits
 isolation: worktree

@@ -1,7 +1,7 @@
 ---
 name: tester
 description: Writes the unit and smoke tests for a plan from the public headers' Doxygen only, never from the implementation. Runs inside the coder's worktree after the coder is done. Spawned by the orchestrator with the plan path and the header list.
-model: claude-opus-5-5
+model: claude-opus-5-6
 effort: low
 permissionMode: acceptEdits
 color: yellow

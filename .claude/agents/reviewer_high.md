@@ -1,7 +1,7 @@
 ---
 name: reviewer_high
 description: Same job as reviewer, at a higher effort. Reviews a coder's branch against the plan, docs/GUIDELINES.md and the architecture, and returns findings with severity and confidence. Reads and runs, never edits. Used only when the developer asks for it (a plan that names it) or as the tie-breaker after two normal review rounds ended in an impasse; in that case it also writes the brief that coder_high implements. Spawned by the orchestrator inside the coder's worktree with the plan path, the merge base and, in the tie-breaker case, the earlier rounds' findings.
-model: claude-opus-5-5
+model: claude-opus-5-6
 effort: high
 color: red
 tools: Read, Grep, Glob, Bash

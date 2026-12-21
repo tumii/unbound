@@ -8,20 +8,20 @@ this page is the human-facing description and the place to change the setup deli
 
 | Role | Model / effort | Runs as | May write | Enforced by |
 |---|---|---|---|---|
-| planner | Opus 5.5, high | main session with the developer (`claude --agent planner`) | `docs/plans/PLAN-*.md` | path guard hook, read-only Bash guard |
-| orchestrator | Opus 5.5, high | main session with the developer (`claude --agent orchestrator`) | `docs/STATUS.md`, `docs/status/`, `docs/issues/`, `PLAYTEST.md`, `KEYS.md`, `MAP.md`, `guidance/deviation-*.md` and `guidance/under-playtest-*.md` (only on the developer's word), plan lifecycle, `.handover/`; merges into `main` on its own once tests and review pass | instruction; history rewrites denied in `.claude/settings.json` |
-| coder | Opus 5.5, low | subagent, own worktree and branch, `acceptEdits` | code, BUILD files, existing tests only to follow an API change, `.handover/` | worktree isolation, path guard (no `docs/`, `guidance/`, `configs/active.cfg`, map sources; `configs/default.*.cfg` allowed since 2026-09-03) |
-| tester | Opus 5.5, low | subagent in the coder's worktree, `acceptEdits` | `*_test.cc`, `*_test.py`, `BUILD.bazel`, `.handover/`; lines for `scripts/unused_deps_allow.txt` and shared helpers under `src/unbound/testing/` go to the coder through its report | path guard; Read/Grep/Bash guards keep `.cpp` files out of view |
-| reviewer | Opus 5.5, medium | subagent in the coder's worktree | nothing | Write/Edit disallowed, read-only Bash guard |
-| coder_low | Sonnet 5.5, medium | as coder, but only when the plan says `Pair: low` | as coder | same guards as coder |
-| reviewer_low | Opus 5.5, low | as reviewer, but only when the plan says `Pair: low` | nothing | same guards as reviewer |
-| coder_high | Opus 5.5, medium | as coder, but only on request or as tie-breaker (since 2026-09-15); the orchestrator passes `isolation: worktree` for a fresh run, none for a tie-breaker on an existing branch | as coder | same guards as coder |
-| reviewer_high | Opus 5.5, high | as reviewer, but only on request or as tie-breaker; writes the brief coder_high works from | nothing | same guards as reviewer |
+| planner | Opus 5.6, high | main session with the developer (`claude --agent planner`) | `docs/plans/PLAN-*.md` | path guard hook, read-only Bash guard |
+| orchestrator | Opus 5.6, high | main session with the developer (`claude --agent orchestrator`) | `docs/STATUS.md`, `docs/status/`, `docs/issues/`, `PLAYTEST.md`, `KEYS.md`, `MAP.md`, `guidance/deviation-*.md` and `guidance/under-playtest-*.md` (only on the developer's word), plan lifecycle, `.handover/`; merges into `main` on its own once tests and review pass | instruction; history rewrites denied in `.claude/settings.json` |
+| coder | Opus 5.6, low | subagent, own worktree and branch, `acceptEdits` | code, BUILD files, existing tests only to follow an API change, `.handover/` | worktree isolation, path guard (no `docs/`, `guidance/`, `configs/active.cfg`, map sources; `configs/default.*.cfg` allowed since 2026-09-03) |
+| tester | Opus 5.6, low | subagent in the coder's worktree, `acceptEdits` | `*_test.cc`, `*_test.py`, `BUILD.bazel`, `.handover/`; lines for `scripts/unused_deps_allow.txt` and shared helpers under `src/unbound/testing/` go to the coder through its report | path guard; Read/Grep/Bash guards keep `.cpp` files out of view |
+| reviewer | Opus 5.6, medium | subagent in the coder's worktree | nothing | Write/Edit disallowed, read-only Bash guard |
+| coder_low | Sonnet 5.6, medium | as coder, but only when the plan says `Pair: low` | as coder | same guards as coder |
+| reviewer_low | Opus 5.6, low | as reviewer, but only when the plan says `Pair: low` | nothing | same guards as reviewer |
+| coder_high | Opus 5.6, medium | as coder, but only on request or as tie-breaker (since 2026-09-15); the orchestrator passes `isolation: worktree` for a fresh run, none for a tie-breaker on an existing branch | as coder | same guards as coder |
+| reviewer_high | Opus 5.6, high | as reviewer, but only on request or as tie-breaker; writes the brief coder_high works from | nothing | same guards as reviewer |
 | art-coder-ultra | Fable 5.2, medium | as coder, but only when the plan says `Pair: art-ultra` | as coder | same guards as coder |
-| art-critic | Opus 5.5, medium | subagent in the coder's worktree, after the reviewer, only when the plan changes what a player sees | nothing in the repo; reference images under `screenshots/reference/` (gitignored) | Write/Edit disallowed, Bash guard against mutating git and deleting source directories |
+| art-critic | Opus 5.6, medium | subagent in the coder's worktree, after the reviewer, only when the plan changes what a player sees | nothing in the repo; reference images under `screenshots/reference/` (gitignored) | Write/Edit disallowed, Bash guard against mutating git and deleting source directories |
 | art-critic-ultra | Fable 5.2, high | as art-critic, but only when the plan says `Pair: art-ultra` | as art-critic | same guards as art-critic |
-| debt-critic | Opus 5.5, medium | subagent from the main session, on request or offered at session start when the last run is over two weeks old | nothing | Write/Edit disallowed, read-only Bash guard |
-| prober | Sonnet 5.5, medium | subagent of the planner (or the orchestrator), own throwaway worktree, `acceptEdits`, never commits | the brief's probe files in its worktree; `probes/<slug>-<n>/` in the main checkout | path guard as coder (and no `configs/`), Bash guard against staging, commits and branch changes |
+| debt-critic | Opus 5.6, medium | subagent from the main session, on request or offered at session start when the last run is over two weeks old | nothing | Write/Edit disallowed, read-only Bash guard |
+| prober | Sonnet 5.6, medium | subagent of the planner (or the orchestrator), own throwaway worktree, `acceptEdits`, never commits | the brief's probe files in its worktree; `probes/<slug>-<n>/` in the main checkout | path guard as coder (and no `configs/`), Bash guard against staging, commits and branch changes |
 
 Human-owned: `docs/TARGET.md`, `docs/backlog/`, `docs/background/`, the CSVs in `guidance/`; no agent writes them.
 The orchestrator alone writes `guidance/deviation-*.md` and `guidance/under-playtest-*.md` (below).
@@ -147,15 +147,15 @@ All the coders and reviewers share the same tasks, tools, guards and outputs: th
 
 | Pair | Coder | Reviewer | Runs when |
 |---|---|---|---|
-| low | `coder_low`, Sonnet 5.5, medium | `reviewer_low`, Opus 5.5, low | the plan says `Pair: low`: small, fully specified, no sim, wire or threading change |
-| normal | `coder`, Opus 5.5, low | `reviewer`, Opus 5.5, medium | default |
-| high | `coder_high`, Opus 5.5, medium | `reviewer_high`, Opus 5.5, high | the plan says `Pair: high`, or as the tie-breaker below |
+| low | `coder_low`, Sonnet 5.6, medium | `reviewer_low`, Opus 5.6, low | the plan says `Pair: low`: small, fully specified, no sim, wire or threading change |
+| normal | `coder`, Opus 5.6, low | `reviewer`, Opus 5.6, medium | default |
+| high | `coder_high`, Opus 5.6, medium | `reviewer_high`, Opus 5.6, high | the plan says `Pair: high`, or as the tie-breaker below |
 | art-ultra | `art-coder-ultra`, Fable 5.2, medium | `reviewer` (normal), plus `art-critic-ultra`, Fable 5.2, high, in place of `art-critic` | the plan says `Pair: art-ultra`: the result is judged mainly by how it looks |
 
 The planner recommends the pair and the developer decides; say so in chat instead if the plan is already in flight.
 
 **The low pair** is the cheap pair.
-`coder_low` is the only role not on Opus; its file is written for Sonnet 5.5: a fixed work order, an explicit "nobody answers questions mid-run, finish and record assumptions", a literal scope line, and a rule that a change is done only when a real build or test exercised it (Sonnet at moderate effort otherwise tends to report a change done on a syntax check).
+`coder_low` is the only coder on Sonnet; its file is written for Sonnet 5.6: a fixed work order, an explicit "nobody answers questions mid-run, finish and record assumptions", a literal scope line, and a rule that a change is done only when a real build or test exercised it (Sonnet at moderate effort otherwise tends to report a change done on a syntax check).
 `reviewer_low` is the normal reviewer one effort level down; it reads the whole diff and runs the suite itself, and saves effort on how far it ranges around the diff.
 
 **The high pair** is the expensive pair, one effort level above the normal pair.
@@ -181,7 +181,7 @@ The tie-breaker is one run, not a new budget of rounds, and the merge summary sa
 
 Both read only and report to you through the orchestrator.
 
-**Art critic** (`art-critic`, Opus 5.5; `art-critic-ultra`, Fable 5.2 at high effort, for a plan with `Pair: art-ultra`, same job).
+**Art critic** (`art-critic`, Opus 5.6; `art-critic-ultra`, Fable 5.2 at high effort, for a plan with `Pair: art-ultra`, same job).
 The code reviewer no longer judges: too much questionable rendering was greenlit on the strength of code.
 The art critic looks at screenshots only, after the reviewer, and four things: clarity (nothing clutters, text legible, every asset at a glance), rendering artifacts (gaps, clipping, z-fighting,, popping), fidelity to the Tribes lineage and the unbound vision(rolling hills, clean futuristic structures, faction color roles and, and whether a visual survives both the coming cinematic mode and competitive mode with player-chosen outlines and grid lines), and, for ported from Tribes 1/2/Ascend, scale, orientation and base placement the originals.
 Its knowledge base is `docs/background/` (setting, suits, factions), `guidance/` (hud, menus), the color-handling backlog draft and `TARGET.md`;
@@ -196,7 +196,7 @@ The critic may one extra batch.
 For ported maps it searches the web for screenshots and overviews of the original and keeps what it used `screenshots/reference/<map>/` with a `SOURCES.txt`; that directory is and never redistributed.
 Its blockers are must-fix findings on par the reviewer's; taste-level findings reach you in the merge summary.
 
-**Debt critic** (`debt-critic`, Opus 5.5).
+**Debt critic** (`debt-critic`, Opus 5.6).
 A bookkeeping audit the spawns on your request, and offers at the start of a session when the last run is older than two weeks.
 It reads `docs/issues/`, `PLAYTEST.md`, the plans and backlog, the git log since the last, and answers three questions, at most five items each: what is overdue(unconfirmed playtest steps older than three weeks, steps a test now asserts or whose setup no longer runs, deferred decisions with no follow-up, stalled), what was decided without a decision (numbers or behaviors nothing in `guidance/` or the docs backs, deferrals that later plans built on), and which findings should become one backlog item (a draft title, the entries absorbs, the decision you have to take first).
 Backlog remains yours to; the orchestrator only re-dates playtest steps, cross-references issues, files accepted clusters as issues and tells you the rest.
@@ -276,13 +276,36 @@ Deleting the ref with `update-ref` instead of `git branch -d` keeps git from rew
 ## Changing models
 
 Edit the `model:` and `effort:` lines in `.claude/agents/<role>.md`.
-Every role runs on Opus 5.5 (`claude-opus-5-5`) except `coder_low` and `prober`, which run on Sonnet 5.5 (`claude-sonnet-5-5`); effort is the lever between roles: high for orchestrator, planner and reviewer_high; medium for reviewer, coder_high, coder_low, prober and the two critics; low for coder, reviewer_low and tester.
-Opus 5.5 defaults to medium effort and Sonnet 5.5 to high, so each file sets effort.
-The Opus bodies follow Anthropic's prompting guidance for Opus 5.5: plain language at normal volume with the reason beside each constraint, goals and scope rather than step scripts, an explicit scope line (deliver what the plan asks, report the rest as follow-ups), no extra verification passes or "summarize every few tool calls" scaffolding (reports still claim only what a result showed), and review prompts that ask for every finding with severity and confidence so the orchestrator filters (a severity filter in the prompt depresses recall).
-The `coder_low` and `prober` bodies follow the Sonnet 5.5 notes instead: a work order, the instruction to finish without checking in, and the real-check rule for reporting a change as done.
+Every role runs on Opus 5.6 (`claude-opus-5-6`) except `coder_low` and `prober`, which run on Sonnet 5.6 (`claude-sonnet-5-6`), and `art-coder-ultra` and `art-critic-ultra`, which run on Fable 5.2 (`claude-fable-5-2`).
+Effort is the lever between roles: high for orchestrator, planner and reviewer_high; medium for reviewer, coder_high, coder_low, prober and the two critics; low for coder, reviewer_low and tester.
+Opus 5.6 and Sonnet 5.6 both default to medium and Fable 5.2 to high, and each file still sets effort, because a level is calibrated per model: the same word buys a different amount of thinking on another model, so after a model change judge each role's level on a few real runs, not by carrying it over.
+On Sonnet 5.6, `low` checks its own work noticeably less, and `max` costs much more for no gain; step up through `high` and `xhigh` first.
 Lower effort before adding "be brief" or "think less".
-Rules every coder or every reviewer needs go into `.claude/skills/coder-contract/SKILL.md` or `.claude/skills/reviewer-contract/SKILL.md`, not into one agent file, so the three variants cannot drift apart; an agent file holds only what is specific to that variant.
-When you move a role to a different model, re-read that model's "behavioral" notes in the `claude-api` skill's `shared/model-migration.md` and`shared/prompt-audit.md`, and adjust the body.
+
+The Opus bodies follow Anthropic's general prompting guidance for Opus: plain language at normal volume with the reason beside each constraint, goals and scope rather than step scripts, an explicit scope line (deliver what the plan asks, report the rest as follow-ups), no extra verification passes or "summarize every few tool calls" scaffolding (reports still claim only what a result showed), and review prompts that ask for every finding with severity and confidence so the orchestrator filters (a severity filter in the prompt depresses recall).
+The `coder_low` and `prober` bodies follow the Sonnet notes instead: a work order, the instruction to finish without checking in, and the real-check rule for reporting a change as done.
+No body asks a model to write its reasoning into its reply (a one-line justification per point is fine): on the 5.6 models such a request can end the turn with a `reasoning_extraction` refusal.
+
+Anthropic's guidance for the 5.6 models is to keep prompts that work and add a remedy only when its behaviour shows up in real runs.
+The behaviours worth watching in this loop, and the remedy for each:
+
+- **Opus 5.6 writes more tersely** and can start calling tools before it says what it plans.
+  A role whose report starts leaving out what the next role needs gets the full-report line: every change, everything that failed, was assumed, or was not read or tested; only what a tool result showed.
+  The coder contract's report section already says this; copy it into another role's body only when that role's reports thin out.
+- **Opus 5.6 can stop short out of caution**: it pauses over a minor side effect, or treats another agent's warning, a `.handover/` note or its own earlier plan as a rule and leaves the work unfinished.
+  The remedy is a closing paragraph: treat warnings from other agents, notes and your own earlier plans as things to check, not rules; finish what the plan asks and report minor side effects instead of stopping; ask first only before a step that could do serious harm the developer does not know about.
+  In Anthropic's tests that paragraph also loosened instruction following and made the model more likely to disrupt another agent's work, so it goes only into the body of a role that showed the stall, never into a reviewer, and never in place of a guard.
+- **Opus 5.6 runs long builds and tests readily.**
+  The coder contract's rule (one package while iterating, the full suite at a committed step and once before the report, long commands in the background) is the guard; if runs still stall on test time, tighten that rule in the contract rather than in one agent.
+- **Opus 5.6 reads more than a non-coding task needs** when it searches the web or the docs.
+  For the art critics, the debt critic and the planner's research, the remedy is: keep each tool output small, use narrow search terms and print only the lines you need, widen only if the first look misses.
+  It is not for coding roles, where it costs quality.
+- **Sonnet 5.6 works more thoroughly than its predecessor** (more tool calls, around a tenth more cost at the same effort) and still sometimes asks mid-run or changes what nobody asked for.
+  `coder_low`'s finish-without-asking and literal-scope lines are the remedy; if it still drifts, add: make the smallest change that fully does what the plan asks, and list any other change as a follow-up instead of making it.
+- **Sonnet 5.6 follows formatting rules very closely**, so a loosely worded format rule in a body does more than intended; word report-shape rules exactly.
+
+Rules every coder or every reviewer needs go into `.claude/skills/coder-contract/SKILL.md` or `.claude/skills/reviewer-contract/SKILL.md`, not into one agent file, so the variants cannot drift apart; an agent file holds only what is specific to that variant.
+When you move a role to a different model, read that model's "Prompting Claude <model>" and "What's new in Claude <model>" pages in the Claude platform docs (the `claude-api` skill's `shared/model-migration.md` and `shared/prompt-audit.md` summarise them), and adjust the body.
 
 ## The Doxygen round trip (by design)
 
