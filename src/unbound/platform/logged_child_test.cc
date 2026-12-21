@@ -2,6 +2,7 @@
 
 #include "src/unbound/platform/logged_child.hpp"
 
+#include <fcntl.h>
 #include <gtest/gtest.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -15,6 +16,7 @@
 #include <iterator>
 #include <optional>
 #include <string>
+#include <system_error>
 #include <thread>
 #include <utility>
 
@@ -63,6 +65,33 @@ void writeFile(std::string const& path, std::string const& text) {
 bool hasNoChild() {
     errno = 0;
     return ::waitpid(-1, nullptr, WNOHANG) == -1 && errno == ECHILD;
+}
+
+/// \brief Closes this process's stdin for a scope and restores it at the end.
+/// \detail While it lives, the next file the process opens becomes its stdin.
+class ClosedStdin {
+   public:
+    ClosedStdin() : m_saved(::dup(STDIN_FILENO)) { ::close(STDIN_FILENO); }
+    ClosedStdin(ClosedStdin const&) = delete;
+    ClosedStdin& operator=(ClosedStdin const&) = delete;
+    ~ClosedStdin() {
+        ::close(STDIN_FILENO);
+        if (m_saved < 0) return;
+        ::dup2(m_saved, STDIN_FILENO);
+        ::close(m_saved);
+    }
+
+   private:
+    int m_saved;
+};
+
+/// \brief True when a descriptor of this process refers to the file at `path`.
+bool holdsOpen(std::string const& path) {
+    for (auto const& entry : std::filesystem::directory_iterator{"/proc/self/fd"}) {
+        std::error_code error;
+        if (std::filesystem::equivalent(entry.path(), path, error)) return true;
+    }
+    return false;
 }
 
 /// \brief An empty directory per test, holding the log and any file the child and the test share.
@@ -288,6 +317,40 @@ TEST_F(LoggedChildTest, TheChildInheritsNoOtherOpenDescriptor) {
     ASSERT_TRUE(child.has_value());
     ASSERT_TRUE(exits(*child));
     EXPECT_EQ(readFile(log()), "closed\n");
+}
+
+TEST_F(LoggedChildTest, TheChildsStdinIsEmptyWhateverTheParentsHolds) {
+    std::string const input = path("parent_input");
+    writeFile(input, "meant for the parent\n");
+    ClosedStdin const closed_stdin;
+    ASSERT_EQ(::open(input.c_str(), O_RDONLY), STDIN_FILENO);
+    std::optional<LoggedChild> child =
+        spawnScript("if read -r line; then echo \"read $line\"; else echo end of file; fi");
+    ASSERT_TRUE(child.has_value());
+    ASSERT_TRUE(exits(*child));
+    EXPECT_EQ(readFile(log()), "end of file\n");
+}
+
+TEST_F(LoggedChildTest, AParentWithoutStdinStillGetsTheOutputAndGivesAnEmptyInput) {
+    ClosedStdin const closed_stdin;
+    std::optional<LoggedChild> child = spawnScript(
+        "echo out; echo err 1>&2; if read -r line; then echo \"read $line\"; else echo end of "
+        "file; fi");
+    ASSERT_TRUE(child.has_value());
+    ASSERT_TRUE(exits(*child));
+    EXPECT_EQ(readFile(log()), "out\nerr\nend of file\n");
+}
+
+TEST_F(LoggedChildTest, TheParentKeepsNoDescriptorOnTheLog) {
+    std::optional<LoggedChild> child = spawnScript(k_wait_for_go);
+    ASSERT_TRUE(child.has_value());
+    EXPECT_FALSE(holdsOpen(log()));
+    {
+        std::ifstream const reader{log()};
+        EXPECT_TRUE(holdsOpen(log()));
+    }
+    writeFile(path("go"), "");
+    EXPECT_TRUE(exits(*child));
 }
 
 }  // namespace
