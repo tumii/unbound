@@ -119,7 +119,8 @@ struct FieldDescriptor {
 /// \detail The rows of ConfigSection::k_server come in this order: server_name, map_path,
 ///   game_mode, max_players, score_limit, match_limit, map_time_limit_s, time_limit_s,
 ///   friendly_fire, warmup_s, intermission_s, record_replays (none of them advanced), then the
-///   section's advanced rows, of which server_clamp is the last.
+///   section's advanced rows, of which server_clamp is the last. spectator_delay_s comes directly
+///   after respawn_delay_s.
 std::vector<FieldDescriptor> const& fieldDescriptors();
 
 /// \brief Whether a server started in mode `kind` reads the config key `key`.

@@ -882,7 +882,7 @@ int main(int argc, char** argv) {
     // team_count). A pure CLIENT instead learns team_count from the server's
     // k_match_state broadcast -- see SessionView::team_count below.
     // Local play does not run every mode (unbound::localPlayRunsMode): a config naming one starts
-    // the shipped default mode instead.
+    // duel on the configured map instead, a mode that needs no flags.
     unbound::ModeRules const mode_rules = [&] {
         if (tutorial_active) return unbound::tutorial::tutorialModeRules();
         unbound::ModeRules const configured = unbound::modeRulesFromConfig(config);
@@ -890,7 +890,7 @@ int main(int argc, char** argv) {
             return configured;
         }
         unbound::GameConfig local_config = config;
-        local_config.game_mode = unbound::GameConfig{}.game_mode;
+        local_config.game_mode = unbound::modeName(unbound::ModeKind::k_duel);
         std::printf("[session] local play does not run %s -- starting %s (host a game for it)\n",
                     std::string(unbound::modeName(configured.kind)).c_str(),
                     local_config.game_mode.c_str());
