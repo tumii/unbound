@@ -1217,6 +1217,22 @@ render:suit_mesh -> render:seat_form
 # The female faceted plates are cast onto the breasts and the female seat.
 render:suit_mesh -> render:female_form
 render:thruster_root -> render:seat_form
+# The blended rigid draw: the CPU statement of entity.vert's carry blend and its cull sphere,
+# on the renderer's frames and the tone bits that carry the weight.
+render:rigid_blend -> render:camera3d
+render:rigid_blend -> render:entity_vertex
+render:rigid_blend -> render:view_cull
+render:entity_renderer -> render:rigid_blend
+# The seat carry: the glutes follow the thighs. Its weight reads the body tables and the glute
+# forms, its frames the posed thigh parts; the upload bakes it, the suit draws pass its frames.
+render:seat_carry -> animation
+render:seat_carry -> modelling
+render:seat_carry -> render:entity_vertex
+render:seat_carry -> render:female_form
+render:seat_carry -> render:seat_form
+render:suit_mesh_upload -> render:seat_carry
+render:entity_effects -> render:seat_carry
+render:entity_effects -> render:rigid_blend
 # The neck form (the fillets beside the neck): a leaf under the suit tables and the look rig,
 # whose head range bounds the helmet's sweep that cuts it. The yoke base meshes unite it.
 render:neck_form -> modelling
