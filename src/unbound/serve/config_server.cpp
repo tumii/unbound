@@ -1463,7 +1463,6 @@ std::uint16_t ConfigServer::port() const {
     return ntohs(addr.sin_port);
 }
 
-// ISSUE 26-12-21-20 The configure panel accepts requests from any web page
 void ConfigServer::servePanel(std::string const& config_dir,
                               std::function<std::string(StartAction const&)> launch,
                               std::string const& replays_dir, std::string const& maps_dir,

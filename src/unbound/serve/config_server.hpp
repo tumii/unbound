@@ -522,6 +522,15 @@ struct ModelRenderResult {
 // Connection: close. A request above 128 KiB, headers included, is closed
 // without an answer; a map save (mapEditorBodyCap) may have a body of up to
 // k_max_map_save_bytes beside headers of up to 128 KiB.
+// Answers only its own pages and local clients that are no browser page: every
+// request, whatever its method and target, must have exactly one `Host` header
+// naming 127.0.0.1 or localhost (any port) and either no `Origin` header or
+// exactly one equal to "http://" + that Host value (isOwnPanelRequest,
+// request_guard.hpp). Any other request is answered 403 text/plain "request
+// from another page refused\n" once it has been read whole, and nothing else
+// happens: no endpoint above sees it, `quit` and /editor/ included. No answer
+// carries an Access-Control-* header. A cross-origin GET may come without an
+// `Origin` and is then answered, so no GET may write a file or start a program.
 /// \todo ISSUE 26-08-04-06 Server status tab in --configure (stop single children, restart)
 /// \todo ISSUE 26-09-30-40 Replay browser listing, inconsistencies and the unmarked viewer
 class ConfigServer {

@@ -82,11 +82,9 @@ struct EditorReply {
 ///   A known path is one of the entries above with a valid `<n>` (the map need not exist) or the
 ///   name of an embedded file.
 ///
-///   Other origins: no answer carries an `Access-Control-*` header and `OPTIONS` is 405, so an
-///   ordinary page of another origin can neither save nor read an answer. Neither this class nor
-///   the panel checks `Host` or `Origin`, so such a page can start a bake (a POST without a body
-///   needs no preflight), and a page whose host name is re-pointed at 127.0.0.1 (DNS rebinding)
-///   counts as same-origin and can read and save sources.
+///   Other origins: no answer carries an `Access-Control-*` header and `OPTIONS` is 405.
+///   This class checks neither `Host` nor `Origin`: its caller must refuse foreign requests before
+///   it calls handle(), as `ConfigServer::servePanel` does (`isOwnPanelRequest`).
 ///
 ///   Map source: a directory `<maps_dir>/<n>_source` with exactly one regular file `*.json` at its
 ///   root besides `editor.json`, its manifest (of any name). Folders that are not one, or whose
