@@ -853,8 +853,8 @@ int main(int argc, char** argv) {
     // The HUD overviews' terrain grids, one per map level -- built once per map (never per
     // frame, never per query), rebuilt below whenever the map changes.
     unbound::OverviewLevels overview_levels;
-    // The same overviews' once-per-map visible structure footprints, rebuilt alongside
-    // overview_levels whenever the map changes.
+    // The same overviews' structure lists, one per level, corner bends as ring segments; rebuilt
+    // alongside overview_levels whenever the map changes.
     unbound::OverviewStructureLevels overview_structures;
     // The map's own flag stands -- static map data, rebuilt below alongside
     // overview_levels whenever the map changes.
