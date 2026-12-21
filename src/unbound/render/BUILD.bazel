@@ -2613,6 +2613,35 @@ cc_library(
     ],
 )
 
+# seat_carry.hpp against its Doxygen on every suit and gender: the weight, the bake, the carry
+# frames, and the rest pose through rigid_blend.
+cc_test(
+    name = "seat_carry_test",
+    size = "medium",
+    srcs = ["seat_carry_test.cc"],
+    deps = [
+        ":camera3d",
+        ":entity_vertex",
+        ":female_form",
+        ":rigid_blend",
+        ":seat_carry",
+        ":seat_form",
+        "//src/unbound/animation:body",
+        "//unbound/common:enum",
+        "//unbound/common:gender",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/modelling:body_solid",
+        "//unbound/modelling:female_body",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/state:agent",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The seat form: the glutes behind a mesh suit's hips. Pure leaf.
 cc_library(
     name = "seat_form",
