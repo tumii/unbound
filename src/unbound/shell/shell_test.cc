@@ -860,6 +860,139 @@ TEST_F(DeathCamTimelineTest, SmokeAKillCamPlaysOverTheDeathCamWhichKeepsItsClock
     EXPECT_NEAR(a.pitch_rad, b.pitch_rad, 1e-9);
 }
 
+// The top view the death cam shows: with the 5 s hold the descent starts exactly at the rise's
+// end, where the pose is the top view (deathCamRisePose at R, descendDeathCamPose at s = 0).
+std::optional<CameraPose> topViewOf(std::vector<DeathCamTimelineTest::Sample> const& s) {
+    for (DeathCamTimelineTest::Sample const& x : s) {
+        if (x.since_death_ns == ui::k_death_cam_rise_ns) return x.override_pose;
+    }
+    return std::nullopt;
+}
+
+void expectSamePose(CameraPose const& a, CameraPose const& b) {
+    EXPECT_EQ(a.position_mm.x, b.position_mm.x);
+    EXPECT_EQ(a.position_mm.y, b.position_mm.y);
+    EXPECT_EQ(a.position_mm.z, b.position_mm.z);
+    EXPECT_EQ(a.yaw_rad, b.yaw_rad);
+    EXPECT_EQ(a.pitch_rad, b.pitch_rad);
+}
+
+void expectSameRise(ui::DeathCamRise const& a, ui::DeathCamRise const& b, double tol) {
+    expectSamePose(a.start, b.start);
+    for (auto const& [p, q] :
+         {std::pair{a.dolly_end_mm, b.dolly_end_mm}, std::pair{a.leg_from_mm, b.leg_from_mm}}) {
+        EXPECT_NEAR(p.x, q.x, tol);
+        EXPECT_NEAR(p.y, q.y, tol);
+        EXPECT_NEAR(p.z, q.z, tol);
+    }
+    ASSERT_EQ(a.arc_control_mm.has_value(), b.arc_control_mm.has_value());
+    if (a.arc_control_mm) {
+        EXPECT_NEAR(a.arc_control_mm->x, b.arc_control_mm->x, tol);
+        EXPECT_NEAR(a.arc_control_mm->y, b.arc_control_mm->y, tol);
+        EXPECT_NEAR(a.arc_control_mm->z, b.arc_control_mm->z, tol);
+    }
+}
+
+TEST_F(DeathCamTimelineTest, TheRiseIsBuiltOnTheFirstFrameAndNotRecomputed) {
+    std::vector<Sample> const s = run(false);
+    std::optional<CameraPose> const top = topViewOf(s);
+    ASSERT_TRUE(top.has_value());
+    ASSERT_EQ(app::maxTerrainHeightMm(m_map), 0.0) << "premise: the inputs' max_terrain_mm is 0";
+    std::optional<ui::DeathCamRise> first;
+    for (Sample const& x : s) {
+        if (!x.death_cam) continue;
+        SCOPED_TRACE(x.since_death_ns);
+        ASSERT_FALSE(x.death_cam->from_top) << "premise: a death cam from the death point";
+        ASSERT_TRUE(x.death_cam->rise.has_value()) << "built on the death cam's first frame";
+        if (!first) {
+            first = x.death_cam->rise;
+            expectSameRise(*first, app::deathCamRise(m_map, x.death_cam->start, *top, 0.0), 0.0);
+            continue;
+        }
+        expectSameRise(*x.death_cam->rise, *first, 0.0);
+    }
+    EXPECT_TRUE(first.has_value()) << "a death cam ran";
+}
+
+// The death point (-4000, 500, 0) inside a closed box 20 m x 20 m x 6 m standing on the floor:
+// the start is inside it, and the rise passes through its walls and roof without a cut.
+TEST_F(DeathCamTimelineTest, AStartInsideARoofedStructureRisesThroughTheRoofWithoutACut) {
+    StructurePrimitive house;
+    house.kind = StructureKind::k_box;
+    house.center_x_mm = -4000.0;
+    house.center_y_mm = 500.0;
+    house.center_z_mm = 3500.0;
+    house.half_x_mm = 10'000.0;
+    house.half_y_mm = 10'000.0;
+    house.half_z_mm = 3500.0;
+    m_map.structures.push_back(house);
+    std::vector<Sample> const s = run(false);
+    std::optional<CameraPose> const top = topViewOf(s);
+    ASSERT_TRUE(top.has_value());
+    Sample const* at = nullptr;
+    for (Sample const& x : s) {
+        if (x.since_death_ns >= 500'000'000) {
+            at = &x;
+            break;
+        }
+    }
+    ASSERT_NE(at, nullptr);
+    ASSERT_TRUE(at->death_cam.has_value());
+    ASSERT_TRUE(at->override_pose.has_value());
+    CameraPose const& start = at->death_cam->start;
+    EXPECT_LT(start.position_mm.z, 7000.0) << "premise: the start is under the roof";
+    ASSERT_TRUE(at->death_cam->rise.has_value());
+    expectSameRise(*at->death_cam->rise, ui::openDeathCamRise(start), 1e-9);
+    std::int64_t const elapsed = at->since_death_ns - s.front().since_death_ns;
+    CameraPose const expected = ui::deathCamRisePose(ui::openDeathCamRise(start), *top, elapsed);
+    Vec3d const d = at->override_pose->position_mm - expected.position_mm;
+    EXPECT_LT(std::sqrt(dot(d, d)), 1e-6);
+    EXPECT_NEAR(at->override_pose->yaw_rad, expected.yaw_rad, 1e-12);
+    EXPECT_NEAR(at->override_pose->pitch_rad, expected.pitch_rad, 1e-12);
+}
+
+// A death, the map key to the spawn screen and the map key back to play with the body still
+// held: the death cam restarts from the top view and shows it throughout its rise. The frame's top
+// view is read off the first frame past the rise, where every death cam shows it.
+TEST_F(DeathCamTimelineTest, AFromTopDeathCamShowsTheTopViewThroughoutItsRise) {
+    m_bindings.map.keys[0] = k_map_key;
+    (void)run(false);
+    auto held = [] {
+        auto v = mouselookView(true);
+        v->local_death.count = 1;
+        v->local_death.cause = app::DeathCause::k_killed;
+        v->local.state.live.body.position = Vec3Point<ExactLength>{-4'000 * mm, 500 * mm, 0 * mm};
+        v->local.state.live.vitals.spawn_hold_remaining_ns = 100 * k_hold_ns * ns;
+        v->local.spawn_hold_left = 100 * k_hold_ns * ns;
+        v->local.state.spawn.hold_until_release = true;
+        return v;
+    };
+    (void)look(held(), {keyDown(k_map_key)});
+    ASSERT_EQ(m_state.screen.app_mode, AppMode::k_birds_eye_select_spawn) << "premise";
+    (void)look(held());
+    (void)look(held(), {keyDown(k_map_key)});
+    ASSERT_EQ(m_state.screen.app_mode, AppMode::k_playing) << "premise: back in play";
+    ASSERT_TRUE(m_state.death.death_cam.has_value()) << "premise";
+    ASSERT_TRUE(m_state.death.death_cam->from_top) << "premise";
+    std::int64_t const started = m_state.death.death_cam->started_ns;
+    std::vector<std::pair<std::int64_t, CameraPose>> rising;
+    std::optional<CameraPose> top;
+    while (!top) {
+        ShellOutputs const out = look(held());
+        ASSERT_TRUE(out.frame.scene.camera_override.has_value()) << m_now_ns - started;
+        if (m_now_ns - started < ui::k_death_cam_rise_ns) {
+            rising.emplace_back(m_now_ns - started, *out.frame.scene.camera_override);
+        } else {
+            top = out.frame.scene.camera_override;
+        }
+    }
+    EXPECT_GT(rising.size(), 100U);
+    for (auto const& [e, pose] : rising) {
+        SCOPED_TRACE(e);
+        expectSamePose(pose, *top);
+    }
+}
+
 // The remaining hold stepShell hands ui::deathCamPose, seen at its boundary k_death_cam_ego_ns:
 // at or below it the death cam gives no pose and the own camera shows.
 class DeathCamHoldTest : public DeathCamTimelineTest {
