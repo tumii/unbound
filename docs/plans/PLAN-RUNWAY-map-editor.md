@@ -56,15 +56,16 @@ From code read on `main` at 2382ae665, 2026-12-21. The branch forked at 7027550d
    - 2a. Serve, **merged**: `ConfigServer` answers `/editor/` (the embedded editor files, list, open, save and bake) through the leaf `serve:map_editor_api`; its header holds the contract 2c builds on.
    - 2b. `PLAN-map-editor-page.md`, pair normal, after 2a, **ready**. The nav icon, the iframe page, `#editor`, and the client flag `--map-editor`.
    - 2c. `PLAN-map-editor-protocol.md`, pair normal, after 2b, **ready**. The editor's JavaScript on the new endpoints; `run_map_editor` starts the client; the Python server is deleted. Merge `main` into the branch first if `PLAN-map-editor-views` has landed there: both edit `editor.js`, `index.html`, `maps/tools/BUILD.bazel` and the README.
+   - 2d. `PLAN-map-editor-origin.md`, pair normal, after 2b (may run beside 2c and 3), **ready**. The panel answers 403 to a request whose `Host` is not loopback or whose `Origin` is not its own; closes ISSUE 26-12-21-20.
 3. `PLAN-map-editor-ship.md`, pair low, after 2a (may run beside 2b and 2c), **ready**. `//dist` ships `map_compile[.exe]` beside the client in the Windows zip and the Linux tar. It adds the four raw source zips and extends the layout tests (`dist/*layout_test.py`).
-4. `PLAN-map-editor-dom-check.md`, pair normal, after 2c (3 not needed), **planned**. The PA-5c Playwright script covers open, edit, save and bake, the views of `PLAN-map-editor-views`, and the tab. It closes ISSUE 26-09-13-12 (a) and retires the P-MAP editor steps it covers: candidates P-MAP-06, -07, -08, -09, -10, -11, -14, -16, -19, -41, -42, -48, -50, -74, -91 and P-WIN-04, decided step by step in the plan. Item (b) of that issue (the `step()` push-out relation) is checked there too: kept or moved to its own issue.
-5. `PLAN-map-editor-cleanup.md`, always last, written at the branch end.
+4. `PLAN-map-editor-dom-check.md`, pair normal, after 2c (3 not needed), **planned**. The planner writes it, on the orchestrator's wake, once 2c is merged and `PLAN-map-editor-views` has reached the branch: its selectors and steps come from that code. Chromium and Firefox are installed on the developer's machine (`/usr/bin`), Node is not; whether Playwright for Python can drive them is a probe before the plan, and installing the package needs the developer. The PA-5c Playwright script covers open, edit, save and bake, the views of `PLAN-map-editor-views`, and the tab. It closes ISSUE 26-09-13-12 (a) and retires the P-MAP editor steps it covers: candidates P-MAP-06, -07, -08, -09, -10, -11, -14, -16, -19, -41, -42, -48, -50, -74, -91 and P-WIN-04, decided step by step in the plan. Item (b) of that issue (the `step()` push-out relation) is checked there too: kept or moved to its own issue.
+5. `PLAN-map-editor-cleanup.md`, always last, written at the branch end by the planner, on the orchestrator's wake. The developer left the planner session unattended on 2026-12-21: the orchestrator wakes it when a plan is needed or blocked, and a question only the developer can answer goes under "Open decisions for the developer".
 
 ## Branch state (orchestrator)
 
 - Forked from `main` at 7027550df; `main` last merged in: 3b3470154.
 - Branch head after the last merge: 2ff633076 (2a); unit gate green there: yes (1112).
-- Open issue files the branch filed: high 26-12-21-20 (the panel checks neither `Host` nor `Origin`; must be closed before the branch merges into `main`, because the branch puts a file-writing endpoint behind it, and no piece covers it yet), low 26-12-21-21.
+- Open issue files the branch filed: high 26-12-21-20 (the panel checks neither `Host` nor `Origin`; must be closed before the branch merges into `main`, because the branch puts a file-writing endpoint behind it; piece 2d closes it), low 26-12-21-21.
 
 ## In flight (orchestrator)
 
@@ -72,7 +73,7 @@ Piece 2b (page), coder in its own worktree.
 
 ## Resume here (orchestrator)
 
-Pieces 1 and 2a are merged. 2b then 2c are ready and run one after the other; `PLAN-map-editor-views` lands on `main` before 2c, then merge `main` in. Piece 3 is ready and may run beside 2b or 2c. ISSUE 26-12-21-20 needs a plan (the planner's: a piece of its own, or part of 5).
+Pieces 1 and 2a are merged. 2b then 2c are ready and run one after the other; `PLAN-map-editor-views` lands on `main` before 2c, then merge `main` in. Piece 3 is ready and may run beside 2b or 2c. 2d (origin check) is ready and runs after 2b.
 
 ## Leftovers for the cleanup plan (orchestrator)
 
