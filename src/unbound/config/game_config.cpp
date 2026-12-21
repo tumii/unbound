@@ -999,20 +999,13 @@ std::string ensureConfigDir(std::string const& dir) {
     return "seeded default configs in '" + dir + "'";
 }
 
-GameConfig loadGameConfigFromDomains(std::string const& dir, std::vector<std::string>* warnings) {
+GameConfig readGameConfigFromDomains(std::string const& dir, std::vector<std::string>* warnings) {
     GameConfig config;
     std::map<ConfigSection, std::string> const selection = readActiveSelection(dir);
-    // Where the k_player domain SHOULD persist -- its own name's file, even
-    // when this load actually fell back to default.player.cfg (see
-    // player_domain_is_fallback below), so a fresh uid always lands in the
-    // named config's own file, never default's.
-    std::string player_domain_path;
     // True when the player domain fell back to default.player.cfg instead of
-    // its own named file: the player_uid just loaded (if any) is then
-    // DEFAULT's, not this name's own, so it must not be kept as-is -- see the
-    // fresh-mint block below.
+    // its own named file: the player_uid just read (if any) is then DEFAULT's,
+    // not this name's own, so it is dropped below.
     bool player_domain_is_fallback = false;
-    bool player_domain_is_protected = false;
 
     for (ConfigSection const domain : allConfigSections()) {
         std::string name = selection.at(domain);
@@ -1023,10 +1016,6 @@ GameConfig loadGameConfigFromDomains(std::string const& dir, std::vector<std::st
             name = "default";
         }
         std::string const path = dir + "/" + domainFileName(name, domain);
-        if (domain == ConfigSection::k_player) {
-            player_domain_path = path;
-            player_domain_is_protected = isProtectedConfigName(name);
-        }
 
         // A named file that doesn't exist (a stale/hand-edited active.cfg
         // selection) falls back to default.<domain>.cfg before giving up on
@@ -1059,20 +1048,28 @@ GameConfig loadGameConfigFromDomains(std::string const& dir, std::vector<std::st
         }
     }
 
-    // A uid missing from the player file, or inherited through the default
-    // fallback (which would share one identity between configs), is replaced
+    if (player_domain_is_fallback) config.player_uid.clear();
+    return config;
+}
+
+GameConfig loadGameConfigFromDomains(std::string const& dir, std::vector<std::string>* warnings) {
+    GameConfig config = readGameConfigFromDomains(dir, warnings);
+    if (!config.player_uid.empty()) return config;
+
+    // A uid missing from the player file, or dropped because it came through the
+    // default fallback (which would share one identity between configs), is replaced
     // by a fresh one and persisted into the named player file so identity is
     // stable from the next join onward. The protected default player file is
     // never written: with "default" selected the uid lives in memory for this
     // run only. An unwritable path also leaves it in memory -- never fatal.
-    if (config.player_uid.empty() || player_domain_is_fallback) {
-        config.player_uid = generatePlayerUid();
-        if (!player_domain_path.empty() && !player_domain_is_protected) {
-            std::error_code ec;
-            std::filesystem::create_directories(dir, ec);
-            std::ofstream out(player_domain_path, std::ios::trunc);
-            if (out) out << serializeGameConfigDomain(ConfigSection::k_player, config);
-        }
+    config.player_uid = generatePlayerUid();
+    std::string const name = readActiveSelection(dir).at(ConfigSection::k_player);
+    if (isValidConfigName(name) && !isProtectedConfigName(name)) {
+        std::error_code ec;
+        std::filesystem::create_directories(dir, ec);
+        std::ofstream out(dir + "/" + domainFileName(name, ConfigSection::k_player),
+                          std::ios::trunc);
+        if (out) out << serializeGameConfigDomain(ConfigSection::k_player, config);
     }
     return config;
 }
