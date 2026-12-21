@@ -902,6 +902,7 @@ cc_test(
         ":hemisphere_mesh",
         ":jet_trail",
         ":mail_pattern",
+        ":seat_carry",
         ":thruster_root",
         ":thruster_stalk",
         ":tube_path",
@@ -2589,6 +2590,59 @@ cc_library(
     ],
 )
 
+# The seat carry: the weight with which each pelvis point follows its thigh, its bake into a
+# pelvis mesh's tones, and the posed frames it follows. Pure.
+cc_library(
+    name = "seat_carry",
+    srcs = ["seat_carry.cpp"],
+    hdrs = ["seat_carry.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":entity_vertex",
+        ":female_form",
+        ":seat_form",
+        "//src/unbound/animation:body",
+        "//unbound/common:enum",
+        "//unbound/common:gender",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/modelling:body_solid",
+        "//unbound/modelling:female_body",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+    ],
+)
+
+# seat_carry.hpp against its Doxygen on every suit and gender: the weight, the bake, the carry
+# frames, and the rest pose through rigid_blend.
+cc_test(
+    name = "seat_carry_test",
+    size = "medium",
+    srcs = ["seat_carry_test.cc"],
+    deps = [
+        ":camera3d",
+        ":entity_vertex",
+        ":female_form",
+        ":rigid_blend",
+        ":seat_carry",
+        ":seat_form",
+        "//src/unbound/animation:body",
+        "//unbound/common:enum",
+        "//unbound/common:gender",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/modelling:body_solid",
+        "//unbound/modelling:female_body",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/state:agent",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The seat form: the glutes behind a mesh suit's hips. Pure leaf.
 cc_library(
     name = "seat_form",
@@ -3402,6 +3456,7 @@ cc_library(
         ":helmet_style_mesh",
         ":mannequin_mesh",
         ":mesh_quality",
+        ":seat_carry",
         ":suit_mesh",
         ":suit_model",
         "//src/unbound/animation:hand",
@@ -4455,6 +4510,7 @@ cc_library(
         ":mesh_view",
         ":mesh_view_uniforms",
         ":primitives",
+        ":rigid_blend",
         ":scene_light",
         ":ski_dish_tuning",
         ":terrain_mesh",
@@ -4614,6 +4670,33 @@ cc_library(
     deps = [
         ":camera3d",
         ":entity_vertex",
+    ],
+)
+
+# A blended rigid draw's CPU statement (entity.vert's seat-carry blend) and its bounding sphere: pure.
+cc_library(
+    name = "rigid_blend",
+    srcs = ["rigid_blend.cpp"],
+    hdrs = ["rigid_blend.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":camera3d",
+        ":entity_vertex",
+        ":view_cull",
+    ],
+)
+
+# rigid_blend.hpp against its Doxygen: weight 0, 1 and half, and the bounding sphere.
+cc_test(
+    name = "rigid_blend_test",
+    srcs = ["rigid_blend_test.cc"],
+    deps = [
+        ":camera3d",
+        ":entity_vertex",
+        ":rigid_blend",
+        ":view_cull",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 
@@ -4841,6 +4924,8 @@ cc_library(
         ":hover_mine_pose",
         ":mail_pattern",
         ":melee_trail",
+        ":rigid_blend",
+        ":seat_carry",
         ":ski_dish",
         ":suit_mesh",
         ":suit_model",

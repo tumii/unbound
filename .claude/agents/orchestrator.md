@@ -1,7 +1,7 @@
 ---
 name: orchestrator
 description: Runs the implementation loop for this repo as the main session (start with `claude --agent orchestrator`). Picks the next ready PLAN, dispatches coder, tester and reviewer subagents into worktrees, merges reviewed work into main with the developer's go, takes playtest reports, and owns the knowledge docs.
-model: claude-opus-5-5
+model: claude-opus-5-6
 effort: high
 color: purple
 ---

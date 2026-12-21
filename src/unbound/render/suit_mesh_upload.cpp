@@ -24,6 +24,7 @@
 #include "src/unbound/render/flag_mesh.hpp"
 #include "src/unbound/render/helmet_style_mesh.hpp"
 #include "src/unbound/render/mannequin_mesh.hpp"
+#include "src/unbound/render/seat_carry.hpp"
 #include "src/unbound/render/suit_mesh.hpp"
 #include "unbound/common/gender.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -52,6 +53,24 @@ constexpr std::array<suit::SuitType, 3> k_build_suits{
     std::size_t twin = 0;
     while (factionStyle(static_cast<Faction>(twin)).mesh != style) ++twin;
     return twin;
+}
+
+/// \brief The index of the `k_pelvis` part in `suit`'s part order (`suitBody`, which every gender
+///   and the core layer share).
+[[nodiscard]] std::size_t pelvisIndex(suit::SuitType suit) {
+    std::span<BodyPart const> const body = suitBody(suit);
+    std::size_t i = 0;
+    while (body[i].kind != BodyPartKind::k_pelvis) ++i;
+    return i;
+}
+
+/// \brief `bakeSeatCarry` of the base, armour and shell of `parts`' `k_pelvis` part.
+void bakePelvis(std::array<render3d::SuitPartMeshes, k_body_part_max>& parts, suit::SuitType suit,
+                Gender gender) {
+    render3d::SuitPartMeshes& pelvis = parts[pelvisIndex(suit)];
+    render3d::bakeSeatCarry(pelvis.base, suit, gender);
+    render3d::bakeSeatCarry(pelvis.armor, suit, gender);
+    render3d::bakeSeatCarry(pelvis.shell, suit, gender);
 }
 
 /// \brief One male faction build: the suit's parts and its helmet optics.
@@ -85,7 +104,8 @@ struct FactionItems {
     std::array<std::array<std::optional<FemaleItem>, k_faction_count>, k_suit_count> female;
 };
 
-/// \brief `buildSuitMeshes(suit, style, quality)` and the optics of
+/// \brief `buildSuitMeshes(suit, style, quality)`, its `k_pelvis` layers baked (`bakePelvis`,
+///   `k_male`), and the optics of
 ///   `buildHelmetStyleMeshes(suit, style.helmet, quality)` for faction `f`'s style; for a
 ///   `k_twin_domes` helmet also one call of `coreBeardStrands(suit, 0)`, which builds the suit's
 ///   beard table. Pure.
@@ -93,6 +113,7 @@ struct FactionItems {
     SuitMeshStyle const style = factionStyle(static_cast<Faction>(f)).mesh;
     MaleItem item{render3d::buildSuitMeshes(suit, style, quality),
                   render3d::buildHelmetStyleMeshes(suit, style.helmet, quality).optics};
+    bakePelvis(item.parts, suit, Gender::k_male);
     if (style.helmet == HelmetStyle::k_twin_domes) {
         static_cast<void>(coreBeardStrands(suit, 0.0));
     }
@@ -100,15 +121,18 @@ struct FactionItems {
 }
 
 /// \brief `buildSuitMeshes(suit, k_female, style, quality, SuitPackBuild::k_skipped)` for faction
-///   `f`'s style. Pure.
+///   `f`'s style, its `k_pelvis` layers baked (`bakePelvis`, `k_female`). Pure.
 [[nodiscard]] FemaleItem buildFemaleItem(suit::SuitType suit, std::size_t f, MeshQuality quality) {
-    return render3d::buildSuitMeshes(suit, Gender::k_female,
-                                     factionStyle(static_cast<Faction>(f)).mesh, quality,
-                                     render3d::SuitPackBuild::k_skipped);
+    FemaleItem item = render3d::buildSuitMeshes(suit, Gender::k_female,
+                                                factionStyle(static_cast<Faction>(f)).mesh, quality,
+                                                render3d::SuitPackBuild::k_skipped);
+    bakePelvis(item, suit, Gender::k_female);
+    return item;
 }
 
 /// \brief Per suit its hand boxes, arm set, male mannequin, clearance tables, thruster orb and
-///   female mannequin; then every faction's flag. Pure.
+///   female mannequin, each mannequin's `k_pelvis` mesh after `bakeSeatCarry` of its gender; then
+///   every faction's flag. Pure.
 [[nodiscard]] RestItem buildRestItem(MeshQuality quality) {
     RestItem rest;
     for (suit::SuitType const suit : k_upload_suits) {
@@ -118,12 +142,14 @@ struct FactionItems {
         }
         r.arm = render3d::armMeshSet(suit, quality);
         r.mannequin = render3d::buildMannequinMeshes(suit);
+        render3d::bakeSeatCarry(r.mannequin[pelvisIndex(suit)], suit, Gender::k_male);
         for (std::size_t n = 0; n < k_thruster_tuck_steps; ++n) {
             r.clearance[n] = buildThrusterClearance(suit, n, k_thruster_flame_length_mm * mm);
         }
         r.pod = render3d::buildThrusterOrb(
             static_cast<float>(suitThrusters(suit).front().radius.numerical_value_in(mm)), quality);
         r.female_mannequin = render3d::buildMannequinMeshes(suit, Gender::k_female);
+        render3d::bakeSeatCarry(r.female_mannequin[pelvisIndex(suit)], suit, Gender::k_female);
     }
     for (std::size_t f = 0; f < k_faction_count; ++f) {
         rest.flags[f] = render3d::buildFlagMesh(static_cast<Faction>(f), quality);

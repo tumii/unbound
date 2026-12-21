@@ -1,7 +1,7 @@
 ---
 name: coder_high
 description: Same job and same rules as coder, at a higher effort. Implements one docs/plans/PLAN-*.md in a git worktree and branch, following docs/GUIDELINES.md, and commits there. Used only when the developer asks for it (a plan that names it) or as the tie-breaker after two normal review rounds ended in an impasse, briefed by reviewer_high. May rewrite instead of patch when the brief says so. Spawned by the orchestrator with the plan path and, in the tie-breaker case, the reviewer_high brief.
-model: claude-opus-5-5
+model: claude-opus-5-6
 effort: medium
 permissionMode: acceptEdits
 experimental:

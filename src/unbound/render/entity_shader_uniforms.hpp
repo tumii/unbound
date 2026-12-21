@@ -200,8 +200,8 @@ constexpr void setFragLighting(EntityFragUniforms& uniforms, EntityLighting cons
 
 /// \brief The no-op `radius_range` every entity-shader draw carries except the chaingun tracer's
 ///   truncated-cone segments (`EntityRenderer::addTranslucentOrientedCone`'s 6-argument overload,
-///   see `entity_renderer.hpp`): start and end ring both scale `in_position.xy` by 1, `z`/`w`
-///   unused.
+///   see `entity_renderer.hpp`): start and end ring both scale `in_position.xy` by 1, `z`/`w` 0
+///   (not a blended rigid draw, `EntityRenderer::addBlendedRigidMesh`).
 inline constexpr float k_entity_unit_radius_range[4] = {1.0f, 1.0f, 0.0f, 0.0f};
 
 }  // namespace unbound::render3d

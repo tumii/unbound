@@ -1,7 +1,7 @@
 ---
 name: coder_low
-description: Same job and same rules as coder, on Sonnet 5.5 at medium effort, for small, fully specified plans. Implements one docs/plans/PLAN-*.md in its own git worktree and branch, following docs/GUIDELINES.md, and commits there. Used only when the plan's header says `Pair: low`. Spawned by the orchestrator with the plan path.
-model: claude-sonnet-5-5
+description: Same job and same rules as coder, on Sonnet 5.6 at medium effort, for small, fully specified plans. Implements one docs/plans/PLAN-*.md in its own git worktree and branch, following docs/GUIDELINES.md, and commits there. Used only when the plan's header says `Pair: low`. Spawned by the orchestrator with the plan path.
+model: claude-sonnet-5-6
 effort: medium
 permissionMode: acceptEdits
 isolation: worktree

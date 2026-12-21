@@ -1,7 +1,7 @@
 ---
 name: reviewer_low
 description: Same job as reviewer, at low effort, for small, fully specified plans. Reviews a coder's branch against the plan, docs/GUIDELINES.md and the architecture, and returns findings with severity and confidence. Reads and runs, never edits. Used only when the plan's header says `Pair: low`. Spawned by the orchestrator inside the coder's worktree with the plan path and merge base.
-model: claude-opus-5-5
+model: claude-opus-5-6
 effort: low
 color: red
 tools: Read, Grep, Glob, Bash

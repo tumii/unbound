@@ -485,6 +485,7 @@ void EntityRenderer::begin(Mat4 const& view_proj, Vec3 const& camera_pos_mm,
     m_translucent.clear();
     m_ghost_shell.clear();
     m_outline.clear();
+    m_carries.clear();
     m_tubes.clear();
     m_prepared = false;
 }
@@ -865,18 +866,21 @@ void EntityRenderer::addTranslucentOrientedTube(Vec3 const& center_mm, Vec3 cons
 }
 
 void EntityRenderer::addRigidDraw(std::vector<PendingDraw>* list, std::size_t mesh_index,
-                                  Vec3 const& origin_mm, Vec3 const& right, Vec3 const& up,
-                                  Vec3 const& forward, std::array<SDL_FColor, 4> const& palette,
-                                  float alpha, float emissive_glow, SkinPattern skin) {
+                                  RigidFrame const& frame, CarryFrames const* carry,
+                                  std::array<SDL_FColor, 4> const& palette, float alpha,
+                                  float emissive_glow, SkinPattern skin) {
     if (mesh_index >= m_rigid_meshes.size()) return;
     RigidMeshRanges const& ranges = m_rigid_meshes[mesh_index];
     if (ranges.outward.num_indices == 0) return;
-    BoundingSphere const placed = placedSphere(ranges.bound, origin_mm, right, up, forward);
+    BoundingSphere const placed =
+        carry != nullptr
+            ? blendedPlacedSphere(ranges.bound, frame, *carry)
+            : placedSphere(ranges.bound, frame.origin_mm, frame.right, frame.up, frame.forward);
     if (sphereOutside(m_frustum, placed.center_mm, placed.radius_mm + k_rigid_cull_slack_mm)) {
         return;
     }
-    bool const left_handed = dot(right, cross(up, forward)) < 0.0;
-    Mat4 const model = basisModel(right, up, forward, origin_mm);
+    bool const left_handed = dot(frame.right, cross(frame.up, frame.forward)) < 0.0;
+    Mat4 const model = basisModel(frame.right, frame.up, frame.forward, frame.origin_mm);
     addDraw(list, left_handed ? ranges.reversed : ranges.outward, model, model, palette[0],
             emissive_glow);
     PendingDraw& draw = list->back();
@@ -889,14 +893,29 @@ void EntityRenderer::addRigidDraw(std::vector<PendingDraw>* list, std::size_t me
     }
     draw.tone_glow[static_cast<std::size_t>(MeshTone::k_emissive)] = 1.0f;
     draw.skin = skin;
+    if (carry == nullptr) return;
+    PendingCarry pending;
+    std::array<RigidFrame const*, 2> const sides{&carry->right, &carry->left};
+    for (std::size_t side = 0; side < sides.size(); ++side) {
+        RigidFrame const& carried = *sides[side];
+        Mat4 const carry_model =
+            basisModel(carried.right, carried.up, carried.forward, carried.origin_mm);
+        Mat4 const carry_mvp = m_view_proj * carry_model;
+        for (std::size_t i = 0; i < 16; ++i) {
+            pending.mvp[side][i] = static_cast<float>(carry_mvp.data[i]);
+            pending.normal_matrix[side][i] = static_cast<float>(carry_model.data[i]);
+        }
+    }
+    draw.carry = static_cast<std::int32_t>(m_carries.size());
+    m_carries.push_back(pending);
 }
 
 void EntityRenderer::addRigidMesh(std::size_t mesh_index, Vec3 const& origin_mm, Vec3 const& right,
                                   Vec3 const& up, Vec3 const& forward,
                                   std::array<SDL_FColor, 4> const& palette, float emissive_glow,
                                   SkinPattern skin) {
-    addRigidDraw(&m_opaque, mesh_index, origin_mm, right, up, forward, palette, 1.0f, emissive_glow,
-                 skin);
+    addRigidDraw(&m_opaque, mesh_index, RigidFrame{origin_mm, right, up, forward}, nullptr, palette,
+                 1.0f, emissive_glow, skin);
 }
 
 void EntityRenderer::addTranslucentRigidMesh(std::size_t mesh_index, Vec3 const& origin_mm,
@@ -904,8 +923,24 @@ void EntityRenderer::addTranslucentRigidMesh(std::size_t mesh_index, Vec3 const&
                                              std::array<SDL_FColor, 4> const& palette, float alpha,
                                              float emissive_glow, SkinPattern skin) {
     if (!(alpha > 0.0f)) return;
-    addRigidDraw(&m_translucent, mesh_index, origin_mm, right, up, forward, palette, alpha,
-                 emissive_glow, skin);
+    addRigidDraw(&m_translucent, mesh_index, RigidFrame{origin_mm, right, up, forward}, nullptr,
+                 palette, alpha, emissive_glow, skin);
+}
+
+void EntityRenderer::addBlendedRigidMesh(std::size_t mesh_index, RigidFrame const& frame,
+                                         CarryFrames const& carry,
+                                         std::array<SDL_FColor, 4> const& palette,
+                                         float emissive_glow, SkinPattern skin) {
+    addRigidDraw(&m_opaque, mesh_index, frame, &carry, palette, 1.0f, emissive_glow, skin);
+}
+
+void EntityRenderer::addTranslucentBlendedRigidMesh(std::size_t mesh_index, RigidFrame const& frame,
+                                                    CarryFrames const& carry,
+                                                    std::array<SDL_FColor, 4> const& palette,
+                                                    float alpha, float emissive_glow,
+                                                    SkinPattern skin) {
+    if (!(alpha > 0.0f)) return;
+    addRigidDraw(&m_translucent, mesh_index, frame, &carry, palette, alpha, emissive_glow, skin);
 }
 
 void EntityRenderer::addSkinnedTube(std::span<TubeRing const> rings,
@@ -955,8 +990,8 @@ EntityInstance EntityRenderer::drawRecord(PendingDraw const& draw) const {
     std::memcpy(record.vert.normal_matrix, draw.normal_matrix, sizeof(record.vert.normal_matrix));
     record.vert.radius_range[0] = draw.radius_start_mm;
     record.vert.radius_range[1] = draw.radius_end_mm;
-    record.vert.radius_range[2] = 0.0f;
-    record.vert.radius_range[3] = 0.0f;
+    record.vert.radius_range[2] = draw.carry >= 0 ? static_cast<float>(draw.carry_record) : 0.0f;
+    record.vert.radius_range[3] = draw.carry >= 0 ? 1.0f : 0.0f;
     EntityFragUniforms& frag = record.frag;
     std::memcpy(frag.palette, draw.palette, sizeof(frag.palette));
     frag.glow[0] = m_emissive ? draw.glow : 0.0f;
@@ -994,8 +1029,18 @@ void EntityRenderer::prepare(SDL_GPUCommandBuffer* cmd) {
     for (PendingDraw const& draw : m_opaque) list_meshes.push_back(draw.mesh);
     std::vector<std::uint32_t> const opaque_order = opaqueRecordOrder(list_meshes);
 
-    std::size_t const needed_records = m_opaque.size() + m_tubes.size() + m_translucent.size() +
-                                       m_outline.size() + m_ghost_shell.size();
+    std::size_t const drawn_records = m_opaque.size() + m_tubes.size() + m_translucent.size() +
+                                      m_outline.size() + m_ghost_shell.size();
+    std::size_t const needed_records = drawn_records + 2 * m_carries.size();
+    std::vector<std::int32_t> carry_order;
+    carry_order.reserve(m_carries.size());
+    for (std::vector<PendingDraw>* list : {&m_opaque, &m_translucent}) {
+        for (PendingDraw& draw : *list) {
+            if (draw.carry < 0) continue;
+            draw.carry_record = static_cast<std::uint32_t>(drawn_records + 2 * carry_order.size());
+            carry_order.push_back(draw.carry);
+        }
+    }
     void* mapped = nullptr;
     if (needed_records > 0) {
         auto const needed = static_cast<std::uint32_t>(needed_records);
@@ -1069,6 +1114,18 @@ void EntityRenderer::prepare(SDL_GPUCommandBuffer* cmd) {
     m_translucent_batches = pack(m_translucent, m_mesh_view != render::MeshView::k_wireframe);
     m_outline_batches = pack(m_outline, true);
     m_ghost_shell_batches = pack(m_ghost_shell, true);
+    for (std::int32_t const carry : carry_order) {
+        PendingCarry const& pending = m_carries[static_cast<std::size_t>(carry)];
+        for (std::size_t side = 0; side < 2; ++side) {
+            EntityInstance record{};
+            std::memcpy(record.vert.mvp, pending.mvp[side], sizeof(record.vert.mvp));
+            std::memcpy(record.vert.normal_matrix, pending.normal_matrix[side],
+                        sizeof(record.vert.normal_matrix));
+            record.vert.radius_range[0] = 1.0f;
+            record.vert.radius_range[1] = 1.0f;
+            put(record);
+        }
+    }
     m_prepared = true;
 
     if (needed_records == 0) return;

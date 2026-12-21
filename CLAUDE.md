@@ -53,7 +53,7 @@ Eight roles (plus the low and high coder/reviewer variants and the `art-coder-ul
 * `art-critic` (judges screenshots after the reviewer),
 * `debt-critic` (periodic audit of overdue work, implicit decisions and findings that should become a backlog item).
 
-Every role runs on Opus 5.5 at a per-role effort, except `coder_low` and `prober` (Sonnet 5.5) and `art-coder-ultra` and `art-critic-ultra` (Fable 5.2).
+Every role runs on Opus 5.6 at a per-role effort, except `coder_low` and `prober` (Sonnet 5.6) and `art-coder-ultra` and `art-critic-ultra` (Fable 5.2).
 A plan's `Pair:` line swaps coder and reviewer for a variant: `low` runs `coder_low` and `reviewer_low` (low effort) on small, fully specified plans; `high` runs `coder_high` (medium) and `reviewer_high` (high), which are also the tie-breaker after two review rounds reach an impasse; `art-ultra` runs `art-coder-ultra` (medium) and `art-critic-ultra` (high) on plans judged by how they look, with the normal reviewer.
 The variants share their rules through the preloaded skills `.claude/skills/coder-contract/` and `.claude/skills/reviewer-contract/`.
 Start a session with `claude --agent orchestrator` or `claude --agent planner`.

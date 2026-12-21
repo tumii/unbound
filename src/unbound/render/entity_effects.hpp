@@ -31,6 +31,7 @@
 #include "src/unbound/render/hover_mine_pose.hpp"
 #include "src/unbound/render/mail_pattern.hpp"
 #include "src/unbound/render/renderer_api.hpp"
+#include "src/unbound/render/seat_carry.hpp"
 #include "src/unbound/render/ski_dish.hpp"
 #include "src/unbound/render/suit_model.hpp"
 #include "src/unbound/render/tube_path.hpp"
@@ -161,6 +162,10 @@ struct SuitMeshTable {
 ///   `translucent`: the draw is a part's shell layer, drawn with `addTranslucentRigidMesh` at
 ///   `k_core_dome_alpha`; false for every other draw. `glow_share`: the share of the suit glow the
 ///   draw takes: `k_core_dome_glow_share` for a translucent draw, 1 for every other draw.
+///   `carry`: for a `k_pelvis` draw of `suitMeshDraws` (base, armour and shell), the
+///   `seatCarryFrames(suit, poses)` of the posed parts, and the draw goes through
+///   `addBlendedRigidMesh` (`addTranslucentBlendedRigidMesh` when translucent); empty for every
+///   other draw.
 struct SuitMeshDraw {
     std::size_t mesh = 0;
     unbound::Vec3<unbound::Length> origin{};
@@ -170,6 +175,7 @@ struct SuitMeshDraw {
     unbound::render3d::SkinPattern skin = unbound::render3d::SkinPattern::k_none;
     bool translucent = false;
     float glow_share = 1.0f;
+    std::optional<unbound::render3d::SeatCarry> carry;
 };
 
 /// \brief Which draws `suitMeshDraws` makes: the whole suit, the first-person arms, or the
@@ -191,7 +197,9 @@ enum class SuitMeshScope : std::uint8_t { k_whole, k_first_person_arms, k_first_
 ///   hands. `k_first_person_body`: the `k_whole` list without the draws on the `k_head` and `k_jaw`
 ///   parts (base, armour and shell), in the same order, hands included; every other part, the
 ///   backpack included, draws as in `k_whole`. `s` is
-///   `state.spawn.suit_type`. No draw uses a `k_hand` base mesh. Pure.
+///   `state.spawn.suit_type`. No draw uses a `k_hand` base mesh. Every draw on the `k_pelvis` part
+///   (base, armour and shell) has `carry` = `seatCarryFrames(s, poses)` of the same posed parts;
+///   every other draw has none. Pure.
 /// \pre as `posedBodyPartPoses`; `meshes` filled for `state.spawn.suit_type`.
 /// \detail `presentation` is the agent's (kinematics/presentation_fold.hpp), passed to every pose
 ///   call that reads it.
@@ -1423,16 +1431,18 @@ void addLaserHitDot(unbound::render3d::EntityRenderer& entity_renderer,
 ///   draw.forward, suitBodyPalette(armor_color, body_color, effect_color,
 ///   factionStyle(meshes.faction).mesh.skin),
 ///   k_glow_peak_suit_seam * draw.glow_share, draw.skin)`, or for a `translucent` draw one
-///   `addTranslucentRigidMesh` with that palette, glow and skin at `k_core_dome_alpha`. `k_body`:
-///   per part `i` except the
+///   `addTranslucentRigidMesh` with that palette, glow and skin at `k_core_dome_alpha`; a draw
+///   with a `carry` goes through `addBlendedRigidMesh` (`addTranslucentBlendedRigidMesh`) with
+///   those frames instead. `k_body`: per part `i` except the
 ///   `k_backpack` part (the pack is not drawn; the orbs still ride its posed frame), one
 ///   `addRigidMesh(meshes.mannequin_mesh[suit][i], frame_origin, frame_right, frame_up,
 ///   frame_forward, mannequinPalette(armor_color, body_color), 0)` on the part's posed bone frame
-///   (no glow); the hands are the `k_hand` parts (the fourteen-box hand of animation/hand_pose.hpp
-///   is not drawn). `k_mesh` then, when `helmetOpticsDraw(state, presentation, aim, now, motion,
-///   meshes)` has a value, draws it with one `addRigidMesh` with all four palette entries
-///   `eyeOrbColor(body_color)` and glow `glowForAlpha(k_glow_suit_optics, 1)`, and no optic
-///   spheres. Otherwise `k_mesh`, and `k_body` always, draw the helmet optics of
+///   (no glow), the `k_pelvis` part through `addBlendedRigidMesh` with `seatCarryFrames(suit,
+///   poses)` of the posed parts; the hands are the `k_hand` parts (the fourteen-box hand of
+///   animation/hand_pose.hpp is not drawn). `k_mesh` then, when `helmetOpticsDraw(state,
+///   presentation, aim, now, motion, meshes)` has a value, draws it with one `addRigidMesh` with
+///   all four palette entries `eyeOrbColor(body_color)` and glow `glowForAlpha(k_glow_suit_optics,
+///   1)`, and no optic spheres. Otherwise `k_mesh`, and `k_body` always, draw the helmet optics of
 ///   `eyeOrbPosesOn(state, posedSkeleton(state, aim, now, motion), seat)` (animation/body_pose.hpp;
 ///   `seat` `k_mesh` for `k_mesh`, `k_drawn` for `k_body`; `2 * armorLayout(suit).eyes_per_side`
 ///   optics), each `addSphere(center, radius, eyeOrbColor(body_color),
@@ -1502,11 +1512,11 @@ void addFirstPersonArms(unbound::render3d::EntityRenderer& entity_renderer,
 ///   factionStyle(meshes.faction).mesh.skin)` with `k_glow_peak_suit_seam` times
 ///   `draw.glow_share` (as
 ///   `addSuitBody`'s `k_mesh`). Any other model: per part as `addSuitBody`'s `k_body` (mannequin
-///   mesh on its bone frame in `mannequinPalette(armor_color, body_color)`, no glow, backpack not
-///   drawn) except the `k_head` and `k_jaw` parts. Then the wrist laser box (`wristLaserBox`, one
-///   `addOrientedBox` in `body_color` (the player colour)). Never the helmet optics. The 3D backend
-///   does not call it for `k_capsule`. `motion`, `mesh_armor`, `presentation`: as
-///   `addFirstPersonArms`'.
+///   mesh on its bone frame in `mannequinPalette(armor_color, body_color)`, no glow, the pelvis
+///   blended with its seat carry, backpack not drawn) except the `k_head` and `k_jaw` parts. Then
+///   the wrist laser box (`wristLaserBox`, one `addOrientedBox` in `body_color` (the player
+///   colour)). Never the helmet optics. The 3D backend does not call it for `k_capsule`. `motion`,
+///   `mesh_armor`, `presentation`: as `addFirstPersonArms`'.
 /// \pre as `posedBodyPartPoses` (`aim.frame` unit).
 /// \todo ISSUE 26-10-24-05 First person at self_view high: chest and collar fill the look-down view
 void addFirstPersonBody(unbound::render3d::EntityRenderer& entity_renderer,

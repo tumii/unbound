@@ -1,7 +1,7 @@
 ---
 name: coder
 description: Implements one docs/plans/PLAN-*.md in its own git worktree and branch, following docs/GUIDELINES.md, and commits there. Writes functional code and Doxygen only; new tests are the tester's job. Spawned by the orchestrator with the plan path.
-model: claude-opus-5-5
+model: claude-opus-5-6
 effort: low
 permissionMode: acceptEdits
 isolation: worktree

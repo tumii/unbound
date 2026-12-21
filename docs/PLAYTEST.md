@@ -1065,6 +1065,12 @@ Settings: local roam, 3D, bots on, 720p and 1080p, third person (C); `suit_model
   - Known and accepted for now:
     - DEEP's female hip tassets flare out like a short skirt (FB-6; the developer's final look);
     - the rest exhaust flames pass through the glute edges.
+- P-REN-150 Glutes follow the legs in play.
+  - Setup: `./play --host` on `flat`, mode tdm, `bots 4`, 3D, 1280x720, `suit_model = mesh`, then `body`; `player_gender = female`, then `male`. Each suit in turn, third person.
+  - (1) Jet forward fast so the legs trail behind, then ski down a slope, then run and stop. Watch from behind and from the side at 2–3 m.
+    - Correct: in every motion the cheeks stay on the tops of the thighs and turn with them, smoothly and with no flicker at frame rate.
+    - Wrong: a cheek standing off behind a trailing leg; a cheek that jumps or shimmers frame to frame.
+    - Over-corrected: the whole lower back swinging with each stride.
 
 ## HUD HUD and UI
 Settings: local `./play`, default `hud` config (delete the personal hud file so the default seeds), 720p and 1080p, both backends unless stated.
