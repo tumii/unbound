@@ -52,18 +52,12 @@ From code read on `main` at 2382ae665, 2026-12-21. The branch forked at 7027550d
 ## Pieces
 
 1. `PLAN-map-editor-child-output.md`, pair low, no dependencies, **ready**. A new leaf target `platform:logged_child` (`spawnLogged`, `LoggedChild`): stdout and stderr go to a file, the exit code is kept, and a bare name is looked up in PATH. `process.hpp` (96 dependents) is untouched.
-2. `PLAN-map-editor-tab.md`, pair normal, after 1, **planned**. Covers:
-   - `ConfigServer` serves the editor files at `/editor/`, embedded by a generator like `embed_html.py`.
-   - The list, open (framed files), save (framed files, with a per-route body cap for `/editor` saves) and bake endpoints, in a new leaf file pair in `serve`.
-   - The nav icon and iframe page.
-   - `server.js` and `editor.js` on the new protocol.
-   - `map_compile` visibility for the client's runfiles or data.
-   - Retiring `map_editor_server.py`, its test, and `run_map_editor`'s body.
-   - README and `docs/status/maps.md`.
-
-   If the size check puts it over a dozen files, split it into `-tab-serve` (C++ routes and embedding) and `-tab-page` (nav, JS, retirement).
-3. `PLAN-map-editor-ship.md`, pair low or normal, after 2, **planned**. `//dist` ships `map_compile[.exe]` beside the client in the Windows zip and the Linux tar. It adds the four raw source zips and extends the layout tests (`dist/*layout_test.py`).
-4. `PLAN-map-editor-dom-check.md`, pair normal, after 2 (3 not needed), **planned**. The PA-5c Playwright script covers open, edit, save and bake, the views of `PLAN-map-editor-views`, and the tab. It closes ISSUE 26-09-13-12 (a) and retires the P-MAP editor steps it covers: candidates P-MAP-06, -07, -08, -09, -10, -11, -14, -16, -19, -41, -42, -48, -50, -74, -91 and P-WIN-04, decided step by step in the plan. Item (b) of that issue (the `step()` push-out relation) is checked there too: kept or moved to its own issue.
+2. The tab, split in three by the size check. They run strictly in this order; between 2a and 2c the editor in the panel draws but cannot list maps, while the Python server still works.
+   - 2a. `PLAN-map-editor-serve.md`, pair normal, after 1, **ready**. `ConfigServer` answers `/editor/`: the embedded editor files, list, open, save and bake, in the new leaf `serve:map_editor_api`.
+   - 2b. `PLAN-map-editor-page.md`, pair normal, after 2a, **ready**. The nav icon, the iframe page, `#editor`, and the client flag `--map-editor`.
+   - 2c. `PLAN-map-editor-protocol.md`, pair normal, after 2b, **ready**. The editor's JavaScript on the new endpoints; `run_map_editor` starts the client; the Python server is deleted. Merge `main` into the branch first if `PLAN-map-editor-views` has landed there: both edit `editor.js`, `index.html`, `maps/tools/BUILD.bazel` and the README.
+3. `PLAN-map-editor-ship.md`, pair low or normal, after 2a, **planned**. `//dist` ships `map_compile[.exe]` beside the client in the Windows zip and the Linux tar. It adds the four raw source zips and extends the layout tests (`dist/*layout_test.py`).
+4. `PLAN-map-editor-dom-check.md`, pair normal, after 2c (3 not needed), **planned**. The PA-5c Playwright script covers open, edit, save and bake, the views of `PLAN-map-editor-views`, and the tab. It closes ISSUE 26-09-13-12 (a) and retires the P-MAP editor steps it covers: candidates P-MAP-06, -07, -08, -09, -10, -11, -14, -16, -19, -41, -42, -48, -50, -74, -91 and P-WIN-04, decided step by step in the plan. Item (b) of that issue (the `step()` push-out relation) is checked there too: kept or moved to its own issue.
 5. `PLAN-map-editor-cleanup.md`, always last, written at the branch end.
 
 ## Branch state (orchestrator)
@@ -78,7 +72,7 @@ Empty.
 
 ## Resume here (orchestrator)
 
-Piece 1 is ready to run. The planner writes piece 2 (`PLAN-map-editor-tab.md`) next.
+Pieces 1, 2a, 2b and 2c are ready and run one after the other. The planner writes piece 3 (`PLAN-map-editor-ship.md`) next.
 
 ## Leftovers for the cleanup plan (orchestrator)
 
