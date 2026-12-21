@@ -163,7 +163,7 @@ TEST(UbdCaveMap, PlazaFloorIsThePlazaHeightFromTheCraterEdgeToTheInnerLip) {
 }
 
 TEST(UbdCaveMap, OuterFloorIsOneAndAHalfMetresAboveThePlazaPastTheOuterLip) {
-    expectFloorBand(k_outer_lip + 50.0, 132.0 * k_m, k_outer);
+    expectFloorBand(k_outer_lip + 50.0, 123.0 * k_m, k_outer);
 }
 
 TEST(UbdCaveMap, TroughIsOpenFromBelowThePipesLowestPointToTheCeiling) {
@@ -231,7 +231,9 @@ TEST(UbdCaveMap, EachHoleIsOpenFromTheFloorToTheSkyJustInsideItsOuterWall) {
     }
 }
 
-constexpr double k_spawn_r_out = 129000.0;
+constexpr double k_spawn_r_out = 120000.0;
+// The wedge's run from its foot up to the line, as the plan states it.
+constexpr double k_wedge_run = 8000.0;
 constexpr double k_authored_cell = 2000.0;
 
 // Layer `layer`'s height `r_mm` out on the radial at `deg`.
@@ -244,13 +246,15 @@ TEST(UbdCaveMap, BehindEachHoleTheFloorRisesAsAWedgeIntoTheCeiling) {
     // Steepest rise per 0.5 m step: 80 degrees, short of vertical.
     double const max_step = 500.0 * std::tan(rad(80.0));
     for (double const psi : k_hole_deg) {
-        for (double r = 125000.0; r <= k_spawn_r_out + 1000.0; r += 500.0) {
+        // Flat up to one baked 1 m cell short of the foot on the bisector.
+        double const flat_end = hole_out - k_wedge_run;
+        for (double r = k_spawn_r_out; r <= flat_end - 1000.0; r += 500.0) {
             EXPECT_NEAR(layerOnRadial(k_floor, psi, r), k_outer, 1.0) << psi << " deg r " << r;
         }
         std::optional<double> met;
         std::optional<double> foot;
-        double prev = layerOnRadial(k_floor, psi, k_spawn_r_out + 1000.0);
-        for (double r = k_spawn_r_out + 1500.0; r <= hole_out + 20000.0; r += 500.0) {
+        double prev = layerOnRadial(k_floor, psi, flat_end);
+        for (double r = flat_end + 500.0; r <= hole_out + 20000.0; r += 500.0) {
             double const f = layerOnRadial(k_floor, psi, r);
             EXPECT_LE(f - prev, max_step) << psi << " deg r " << r << " too steep";
             if (!foot && f > k_outer + 50.0) foot = r;
@@ -279,6 +283,32 @@ TEST(UbdCaveMap, BehindEachHoleTheFloorRisesAsAWedgeIntoTheCeiling) {
             ASSERT_TRUE(c[0].upper.has_value()) << psi << " deg r " << r;
             EXPECT_NEAR(hi(c[0]), layerAt(k_top, x, y), 1.0) << psi << " deg r " << r;
         }
+    }
+}
+
+TEST(UbdCaveMap, TheWedgeFollowsEachHolesCircleOverItsOuterQuarter) {
+    // 1.5 m spans the 1 m baked cell plus margin, well within the wedge's run.
+    constexpr double k_off = 1500.0;
+    for (double const psi : k_hole_deg) {
+        double const cx = k_hole_d * std::cos(rad(psi));
+        double const cy = k_hole_d * std::sin(rad(psi));
+        for (double const off : {-45.0, -30.0, -15.0, 0.0, 15.0, 30.0, 45.0}) {
+            double const a = rad(psi + off);
+            double const xi = cx + (k_hole_r - k_off) * std::cos(a);
+            double const yi = cy + (k_hole_r - k_off) * std::sin(a);
+            EXPECT_LE(layerAt(k_floor, xi, yi), layerAt(k_ceiling, xi, yi) - 1000.0)
+                << psi << " deg off " << off << " inside";
+            double const xo = cx + (k_hole_r + k_off) * std::cos(a);
+            double const yo = cy + (k_hole_r + k_off) * std::sin(a);
+            EXPECT_NEAR(layerAt(k_floor, xo, yo), layerAt(k_ceiling, xo, yo), 1.0)
+                << psi << " deg off " << off << " outside";
+        }
+    }
+}
+
+TEST(UbdCaveMap, TheWedgeFootStaysOutsideTheSpawnZonesAtEveryBearing) {
+    for (int a = 0; a < 360; ++a) {
+        EXPECT_NEAR(layerOnRadial(k_floor, a, k_spawn_r_out + 2000.0), k_outer, 1.0) << a << " deg";
     }
 }
 
@@ -399,14 +429,15 @@ double offBisectors(double deg) {
     return best;
 }
 
-TEST(UbdCaveMap, CeilingClearsTheFloorBy20MetresAtTheHighway15At125And10At145OffTheWedges) {
+TEST(UbdCaveMap,
+     CeilingClearsTheFloorBy20MetresAtTheHighway15At125And10At145TwentyDegreesOffTheBisectors) {
     struct Ring {
         double r_mm;
         double min_mm;
         double min_off_deg;
     };
     for (Ring const ring : {Ring{k_highway, 20000.0, 0.0}, Ring{125000.0, 15000.0, 0.0},
-                            Ring{145000.0, 10000.0, 10.0}}) {
+                            Ring{145000.0, 10000.0, 20.0}}) {
         for (int a = 0; a < 360; a += 5) {
             if (offBisectors(a) < ring.min_off_deg) continue;
             EXPECT_GE(layerOnRadial(k_ceiling, a, ring.r_mm) - layerOnRadial(k_floor, a, ring.r_mm),
