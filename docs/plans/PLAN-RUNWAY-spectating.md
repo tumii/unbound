@@ -44,6 +44,8 @@ All taken by the developer on 2026-12-21 in the planning session; no probe yet.
 - D12 **Enemy deployables follow the round rule** (mines, turrets, boxes): known once seen inside a detection sphere or placed by a known owner, sticky until destroyed; a turret's round is also known while its turret is known. An explosion is known when its linked round or mine is known, its owner is known, or its centre lies inside a detection sphere (`ExplosionEvent::projectile_id` links it).
 - D13 **`Explosion` carries `owner` and `projectile_id`** (developer, 2026-12-21). It is filled where the world step and the joiner's remote explosion feed make it, and serialized in the snapshot, so every client path can look a drawn blast up in round knowledge. The developer accepted the consequences: snapshot version 87 → 88, both kernel hashes re-pinned, older replays unreadable (K2a). Rejected: publishing explosion events beside the view (about 10 more files in session and client), and a sphere-only explosion rule.
 - D14 **Who is a team watcher in practice** (read from the code on 2026-12-21): a `k_watching` spectator is always on `k_spectator_team` (`session/session_agent.hpp`), so the team watchers are the death cam's watcher (`DeathState::death_cam_posed`) and the shootout `k_waiting_turn` player. Both already have a knowledge side outside any playback; no new side logic is needed.
+- D15 **Pairs** (developer, 2026-12-21): no plan of this series runs `art-ultra`; a plan judged by its look runs `high`, because the 5.6 models are preferred to Fable 5.2. The normal art critic still judges the scene batch.
+- The draft `docs/backlog/improve-spectating.md` was never committed and is no longer on disk. Its HUD bullets are quoted in H2, its role and delay bullets are carried by D1 to D6.
 
 ## Measured facts
 
@@ -83,10 +85,11 @@ Three tracks that do not depend on each other (knowledge, delay, HUD). Inside a 
 | H1 | `PLAN-spectating-hud-grammar.md`: `when=follow`, `mirror=follow`, `team=` on `voice_timers` and `player_list` (D10) in `render/hud_layout` only (parse, serialize, `resolveFollowElement`), API-additive (328 dependents) | normal | none | ready |
 | H1b | `PLAN-spectating-hud-follow-draw.md`: the shell resolves the active layout for the followed team (`shell::resolveFollowLayout`, cached drawn layout); drawing, hit-tests, chat and voice menu read it; spectator rows and presses also in the follow views | normal | H1 | ready |
 | H1c | `PLAN-spectating-hud-team-timers.md`: voice timers keep the speaker's team (eviction per team); `HudState` per-team rows; `voice_timers team=1..4` draws that team's rows in its colours; the box also draws in the free-flying spectator layout | normal | H1, after H1b (shared `shell.cpp`, `main.cpp`) | ready |
-| H2 | `PLAN-spectating-hud-layout.md`: the shipped spectator layout and the POV additions in `default.hud.cfg` and `GameConfig` defaults, overlap-free at 1280x720 and 1920x1080 | art-ultra | H1b, H1c | planned |
+| H2a | `PLAN-spectating-hud-scale.md`: `font=` scales `bar` and `weapons` rows (text never below 10 px); the scene viewer resolves the follow keys, `--pov-hud`, per-team timers | normal | H1b, H1c | ready |
+| H2 | `PLAN-spectating-hud-layout.md`: the shipped spectator layout and the POV additions in `default.hud.cfg` and `GameConfig` defaults, overlap-free at 1280x720 and 1920x1080 | high | H2a | planned |
 | Z | `PLAN-spectating-cleanup.md`, written at the branch end | low | all | planned |
 
-Suggested order when one lane runs: K1, L1, H1, then L1b, H1b, H1c, K2a, K2b, K2c, H2, L2, K3, L3, L4. K2a and K2b touch no file of H1b or H1c and may run beside them; K2c comes after H1c (`frame_assembly.cpp`, `shell.cpp`, `main.cpp`). K2c hides the enemy `player_list` that H2 positions; H2 needs H1b and H1c, and K2 lands independently of H2's numbers. H1b and H1c both edit `shell/shell.cpp` and `app/main.cpp`: run them one after the other.
+Suggested order when one lane runs: K1, L1, H1, then L1b, H1b, H1c, K2a, K2b, K2c, H2a, H2, L2, K3, L3, L4. K2a and K2b touch no file of H1b or H1c and may run beside them; K2c comes after H1c (`frame_assembly.cpp`, `shell.cpp`, `main.cpp`). H2a shares no file with K2a, K2b or K2c and may run beside them after H1c (it shares `hud.cpp` with H1c). K2c hides the enemy `player_list` that H2 positions, and lands independently of H2's numbers. H1b and H1c both edit `shell/shell.cpp` and `app/main.cpp`: run them one after the other.
 
 ## Branch state (orchestrator)
 
