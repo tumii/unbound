@@ -267,6 +267,7 @@ EditorReply openMap(std::string const& maps_dir, std::string const& name) {
 }
 
 /// \brief The answer to PUT /editor/api/maps/`name`.
+/// \todo ISSUE 26-12-21-21 Saving a map source can leave a folder the editor no longer lists
 EditorReply saveMap(std::string const& maps_dir, std::string const& name, std::string const& body) {
     ParsedFrames const parsed = parseFrames(body);
     if (!parsed.error.empty()) return errorReply("400 Bad Request", parsed.error);

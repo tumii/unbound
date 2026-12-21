@@ -53,7 +53,7 @@ From code read on `main` at 2382ae665, 2026-12-21. The branch forked at 7027550d
 
 1. Child output, **merged**: the leaf `platform:logged_child` (`spawnLogged`, `LoggedChild`): stdout and stderr go to a file, stdin is empty, the exit code is kept, a bare name is searched for.
 2. The tab, split in three by the size check. They run strictly in this order; between 2a and 2c the editor in the panel draws but cannot list maps, while the Python server still works.
-   - 2a. `PLAN-map-editor-serve.md`, pair normal, after 1, **ready**. `ConfigServer` answers `/editor/`: the embedded editor files, list, open, save and bake, in the new leaf `serve:map_editor_api`.
+   - 2a. Serve, **merged**: `ConfigServer` answers `/editor/` (the embedded editor files, list, open, save and bake) through the leaf `serve:map_editor_api`; its header holds the contract 2c builds on.
    - 2b. `PLAN-map-editor-page.md`, pair normal, after 2a, **ready**. The nav icon, the iframe page, `#editor`, and the client flag `--map-editor`.
    - 2c. `PLAN-map-editor-protocol.md`, pair normal, after 2b, **ready**. The editor's JavaScript on the new endpoints; `run_map_editor` starts the client; the Python server is deleted. Merge `main` into the branch first if `PLAN-map-editor-views` has landed there: both edit `editor.js`, `index.html`, `maps/tools/BUILD.bazel` and the README.
 3. `PLAN-map-editor-ship.md`, pair low, after 2a (may run beside 2b and 2c), **ready**. `//dist` ships `map_compile[.exe]` beside the client in the Windows zip and the Linux tar. It adds the four raw source zips and extends the layout tests (`dist/*layout_test.py`).
@@ -63,20 +63,21 @@ From code read on `main` at 2382ae665, 2026-12-21. The branch forked at 7027550d
 ## Branch state (orchestrator)
 
 - Forked from `main` at 7027550df; `main` last merged in: 3b3470154.
-- Branch head after the last merge: 9225fc823; unit gate green there: yes (1110).
-- Open issue files the branch filed: none.
+- Branch head after the last merge: 2ff633076 (2a); unit gate green there: yes (1112).
+- Open issue files the branch filed: high 26-12-21-20 (the panel checks neither `Host` nor `Origin`; must be closed before the branch merges into `main`, because the branch puts a file-writing endpoint behind it, and no piece covers it yet), low 26-12-21-21.
 
 ## In flight (orchestrator)
 
-Piece 2a (serve), coder in its own worktree.
+Piece 2b (page), coder in its own worktree.
 
 ## Resume here (orchestrator)
 
-Piece 1 is merged. 2a, 2b and 2c are ready and run one after the other; piece 3 is ready and may run beside 2b or 2c once 2a is in. The planner writes piece 4 next.
+Pieces 1 and 2a are merged. 2b then 2c are ready and run one after the other; `PLAN-map-editor-views` lands on `main` before 2c, then merge `main` in. Piece 3 is ready and may run beside 2b or 2c. ISSUE 26-12-21-20 needs a plan (the planner's: a piece of its own, or part of 5).
 
 ## Leftovers for the cleanup plan (orchestrator)
 
 - `logged_child.hpp`: the header says a second `spawnLogged` on the same path fails on Windows while a surviving grandchild holds the log; the first child still running does the same, and on POSIX a second spawn truncates the log under the running child. State both.
+- Serve nits: `config_server`'s refusal of a save body above `k_max_map_save_bytes` has no test (needs a client that sends only headers); the bake log has a predictable name in the shared temp folder and is opened through symlinks.
 - `logged_child_windows.cpp` has never been compiled: build it on the Windows PC before the branch end.
 
 ## Held playtest steps (orchestrator)
