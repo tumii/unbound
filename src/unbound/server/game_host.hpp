@@ -106,6 +106,10 @@ inline constexpr std::uint64_t k_roster_rebroadcast_ticks = 200;
 /// \brief The private line a refused forfeit (outside warmup) answers with.
 inline constexpr std::string_view k_forfeit_refused_line = "forfeit is possible during warmup";
 
+/// \brief The private line a delayed spectator's refused command answers with.
+inline constexpr std::string_view k_delayed_spectator_command_line =
+    "delayed spectators cannot use commands or vote";
+
 /// \brief The private line a joiner gets after a restate: some reliable messages to it were
 ///   refused by its full outbox and are gone.
 inline constexpr std::string_view k_network_hiccup_line = "network hiccup: some messages were lost";
@@ -289,6 +293,12 @@ struct VersionRefusals {
 ///     on the sanitized text) is neither stored nor routed; the sender alone gets the private
 ///     line "you are muted". Commands from a muted sender run as usual. commandPlayers() sets
 ///     is_muted from isMuted.
+///   - Delayed spectators (spectatorDelayed): a chat line from such a joiner that isChatCommand
+///     accepts on the sanitized text, and whose parsed verb is not `admin`, is neither stored,
+///     routed nor run; the joiner alone gets the private line k_delayed_spectator_command_line.
+///     The mute check comes first. `/admin` is handled as for anyone. A k_poll_action from such a
+///     joiner is dropped silently and does not count against k_poll_action_min_interval_ns.
+///     Plain chat lines are routed as usual. The host's own ego is never delayed.
 ///   - Ban (kickBan, isBanned): a joiner whose k_player_info names a banned uid is refused and
 ///     released after that datagram's handling, as isBanned describes.
 ///   - Votes: a /vote, /y, /yes, /n or /no line (from a joiner or postLocalChat) runs the vote
@@ -672,6 +682,22 @@ class GameHost {
     /// \brief Configures the served match rules, forwarded to the underlying GameServer.
     /// \pre Call between ticks, like setConstraint.
     void setModeRules(ModeRules const& rules) { m_server.setModeRules(rules); }
+
+    /// \brief The spectator delay in whole seconds (GameConfig::spectator_delay_s), captured once
+    ///   at host start like setRespawnDelay; 0 (the default) turns the delay off.
+    /// \pre `seconds >= 0`.
+    void setSpectatorDelay(int seconds) { m_spectator_delay_s = seconds; }
+
+    /// \brief The value setSpectatorDelay stored; 0 before any call.
+    [[nodiscard]] int spectatorDelay() const { return m_spectator_delay_s; }
+
+    /// \brief Whether `agent_id` watches the match delayed.
+    /// \detail True exactly when spectatorDelay() > 0, `agent_id != k_ego_agent_id`,
+    ///   `GameServer::teamOf(agent_id) == k_spectator_team`, `!isAdmin(agent_id)` and
+    ///   `!GameServer::isQueueEntrant(agent_id)`. False for an unknown id (teamOf is not the
+    ///   spectator team). Read at every call: a spectator that logs in as admin, joins a team or
+    ///   is queued stops being delayed at once.
+    [[nodiscard]] bool spectatorDelayed(std::uint64_t agent_id) const;
 
     /// The announced respawn countdown (GameConfig::respawn_delay_s), captured once like
     ///   setModeRules -- a match rule, not something a live edit re-broadcasts mid-session.
@@ -1739,6 +1765,8 @@ class GameHost {
     std::vector<MatchEventData> m_match_events;
     // See setRespawnDelay.
     double m_respawn_delay_s = 1.0;
+    // See setSpectatorDelay.
+    int m_spectator_delay_s = 0;
     // See setSpawnReservationDistance; stored in mm to match SpawnPoint/selectSpawn's own unit.
     double m_reservation_mm = 5000.0;
     // See setSliceViewAllowed.
