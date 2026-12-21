@@ -52,6 +52,7 @@
 #include "src/unbound/serve/logo_anim_svg.hpp"
 #include "src/unbound/serve/logo_svg.hpp"
 #include "src/unbound/serve/map_editor_api.hpp"
+#include "src/unbound/serve/request_guard.hpp"
 #include "src/unbound/serve/route_view.hpp"
 #include "src/unbound/world/map_catalog.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -129,6 +130,8 @@ std::string hudLayoutReport(GameConfig const& config) {
 struct Request {
     std::string method;
     std::string target;
+    std::string headers;  ///< The lines after the request line, each ending in "\r\n", without the
+                          ///< blank line that ends them.
     std::string body;
 };
 
@@ -153,6 +156,7 @@ bool readRequest(platform::SocketHandle fd, Request* out) {
     std::istringstream line(data.substr(0, line_end));
     line >> out->method >> out->target;
     if (out->method.empty() || out->target.empty()) return false;
+    out->headers = data.substr(line_end + 2, header_end - line_end);
     std::size_t const body_start = header_end + 4;
     std::size_t const body_cap = mapEditorBodyCap(out->method, out->target, k_max_request_bytes);
     std::size_t const data_cap =
@@ -1485,6 +1489,11 @@ void ConfigServer::servePanel(std::string const& config_dir,
 
         Request request;
         if (!readRequest(fd, &request)) {
+            platform::closeSocket(fd);
+            continue;
+        }
+        if (!isOwnPanelRequest(request.headers)) {
+            respond(fd, "403 Forbidden", "text/plain", "request from another page refused\n");
             platform::closeSocket(fd);
             continue;
         }

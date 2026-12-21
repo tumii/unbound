@@ -41,6 +41,7 @@ cc_library(
         ":json_text",
         ":map_editor_api",
         ":model_shot_spec",
+        ":request_guard",
         ":route_view",
         "//src/unbound/route",
         "//src/unbound/route:file",
