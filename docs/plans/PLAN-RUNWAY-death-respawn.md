@@ -117,7 +117,7 @@ None.
 
 ## Resume here (orchestrator)
 
-Every piece is merged (DR-4c last). Left: the branch-end steps (merge `main`, reconcile docs, final cleanup of the leftovers below, cloud gate). The branch merges into `main` only on the developer's word. Before the branch end: time `deathCamClearStart` (ISSUE 26-12-20-10) and settle the two open decisions below (slice-wars round end, shootout waiter refusal).
+Branch end: cleanup merged, `main` (with the cave arena) merged in (0d21b5de9, unit gate 1107 green), held steps folded into `PLAYTEST.md` (P-FUNNEL-40 to 44; P-AUD-15 retired; zoom-out steps reworded), `.smoke-deferred` deleted; next the cloud gate, then the merge into `main` (developer's word given 2026-12-21).
 
 ## Leftovers for the cleanup plan (orchestrator)
 
