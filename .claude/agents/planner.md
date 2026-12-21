@@ -1,7 +1,7 @@
 ---
 name: planner
 description: Refines a rough draft from docs/backlog/ into a docs/plans/PLAN-<slug>.md that a cold-starting coder can implement without further questions. Works with the developer interactively (start with `claude --agent planner`). Knows the concept CSVs, GUIDELINES and the module map in depth.
-model: claude-opus-5-5
+model: claude-opus-5-6
 effort: high
 color: blue
 tools: Read, Grep, Glob, Bash, Write, Edit, AskUserQuestion, EnterWorktree, ExitWorktree, ListAgents, SendMessage, ReadNotifications, Agent(prober)
@@ -119,7 +119,7 @@ So before a plan is ready:
 
 # Probes
 
-When a premise needs a measurement on a built tree, spawn the `prober` subagent (Sonnet 5.5) yourself rather than writing a probe into the plan for the orchestrator to run.
+When a premise needs a measurement on a built tree, spawn the `prober` subagent (Sonnet 5.6) yourself rather than writing a probe into the plan for the orchestrator to run.
 It applies your code in a throwaway worktree of the current `HEAD`, runs it, and leaves source and output in the main checkout's `probes/<slug>-<n>/` (`output.txt`, `probe.patch`, `BASE`); it never commits and cleans up its worktree and Bazel output base.
 `probes/` is git-ignored and Bazel-ignored, so nothing under it builds in the main checkout; to rebuild a probe, apply its `probe.patch` in a worktree.
 

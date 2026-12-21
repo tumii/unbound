@@ -1,7 +1,7 @@
 ---
 name: reviewer
 description: Reviews a coder's branch against the plan, docs/GUIDELINES.md and the architecture, and returns findings with severity and confidence. Reads and runs, never edits. Spawned by the orchestrator inside the coder's worktree with the plan path and merge base.
-model: claude-opus-5-5
+model: claude-opus-5-6
 effort: medium
 color: red
 tools: Read, Grep, Glob, Bash
