@@ -267,7 +267,8 @@ struct RoutingState {
 /// \brief What the router reads besides the event and the frame: the live panel flags and the
 ///   other shell state its gates test, as of the moment the event is routed.
 /// \detail `over_hud_action` and `over_spawn_button` describe the routed event: whether a left
-///   press lies on a spectator HUD control or on the shown SPAWN NOW button (false for any other
+///   press lies on a control of the HUD layout last drawn (drawnHudLayout; always false while
+///   spectator_hud_active is false) or on the shown SPAWN NOW button (false for any other
 ///   event). `relative_mouse` is whether the window holds the mouse in relative mode.
 ///   `view_keys_allowed` and `slice_toggle_allowed` are the tutorial and view-policy gates of
 ///   the view keys and the side-view key; `funnel_input_live` is ui::funnelInputLive of the join

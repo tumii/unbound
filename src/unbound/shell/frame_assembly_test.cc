@@ -1605,7 +1605,7 @@ TEST_F(FollowHudTest, APlayerWithABodyKeepsThePlayerLayoutWithoutTheFollowHud) {
     EXPECT_FALSE(a.hud.spectator_layout);
 }
 
-TEST_F(FollowHudTest, APressDoesNothingAfterAFollowHudFrameAndActsAgainInFreelook) {
+TEST_F(FollowHudTest, TheSpectatorLayoutsControlsAreNotHitInAFollowViewAndAreHitInFreelook) {
     replayOn();
     following(ui::FollowView::k_first);
     (void)assemble();

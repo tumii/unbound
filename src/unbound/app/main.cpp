@@ -2474,6 +2474,14 @@ int main(int argc, char** argv) {
         hud_state.defense_timers = unbound::shell::voiceTimerRows(
             shell.voice_timers, unbound::shell::VoiceTimerSide::k_defense, frame.epoch_now_ns,
             name_for, timer_mark_for);
+        for (std::uint8_t team = 1; team <= unbound::render::k_hud_max_team; ++team) {
+            hud_state.team_offense_timers[team - 1U] = unbound::shell::voiceTimerRows(
+                shell.voice_timers, unbound::shell::VoiceTimerSide::k_offense, frame.epoch_now_ns,
+                name_for, timer_mark_for, team);
+            hud_state.team_defense_timers[team - 1U] = unbound::shell::voiceTimerRows(
+                shell.voice_timers, unbound::shell::VoiceTimerSide::k_defense, frame.epoch_now_ns,
+                name_for, timer_mark_for, team);
+        }
         bool const ego_in_world = out.frame.ego_in_world;
         phase.reset();
 
