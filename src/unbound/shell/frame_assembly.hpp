@@ -58,6 +58,15 @@ inline constexpr RenderColor k_course_target_color{0.35F, 0.85F, 1.0F, 1.0F};
 /// \brief The colour of a course letter whose leg is done.
 inline constexpr RenderColor k_course_done_sign_color{0.0F, 0.0F, 0.0F, 1.0F};
 
+/// \brief Which authored layout a drawn layout was resolved from: the activeHudLayout address and
+///   HotReloadState::layouts_generation. The followed team is not part of it: element indices name
+///   the same elements for every team.
+struct HudLayoutOrigin {
+    render::HudLayout const* source = nullptr;
+    std::uint64_t generation = 0;
+    [[nodiscard]] friend bool operator==(HudLayoutOrigin const&, HudLayoutOrigin const&) = default;
+};
+
 /// \brief The HUD and scene state carried from frame to frame.
 /// \todo ISSUE 26-10-17-18 The frame assembly's interim shape
 /// \todo ISSUE 26-10-17-17 HUD and menu overlaps seen in the scene viewer
@@ -87,9 +96,13 @@ struct AssemblyState {
     /// The timeline scrub in progress: the element index it drags on and the last time sent.
     std::optional<std::size_t> scrub_timeline_index;
     std::int64_t scrub_last_ns = 0;
+    /// The drawn layout's origin (drawn_origin) when the timeline scrub started.
+    HudLayoutOrigin scrub_timeline_origin;
     /// The speed-bar drag in progress: the speed_dial element index and the last speed sent.
     std::optional<std::size_t> scrub_speed_index;
     int scrub_last_percent = 0;
+    /// The drawn layout's origin (drawn_origin) when the speed-bar drag started.
+    HudLayoutOrigin scrub_speed_origin;
     int frame_count = 0;                   ///< frames counted in the current fps window
     double fps = 0.0;                      ///< the frame rate of the last full window
     std::int64_t fps_window_start_ns = 0;  ///< when the current fps window started
@@ -118,10 +131,9 @@ struct AssemblyState {
     /// what the HUD draws, hits and takes its chat and voice menu rects from. Empty before the
     /// first assembleFrame.
     render::HudLayout drawn_layout;
-    /// The key drawn_layout was built for: the activeHudLayout address, the reload's
-    /// layouts_generation and followed_team; drawn_built is false until the first build.
-    render::HudLayout const* drawn_source = nullptr;
-    std::uint64_t drawn_generation = 0;
+    /// The key drawn_layout was built for: its origin (the activeHudLayout address and the
+    /// reload's layouts_generation) and followed_team; drawn_built is false until the first build.
+    HudLayoutOrigin drawn_origin;
     std::optional<std::uint8_t> drawn_team;
     bool drawn_built = false;
     /// The spectator's HUD is hidden (bind_spec_hud); false again whenever the spectator HUD ends.
@@ -307,12 +319,14 @@ void beginAssemblyFrame(AssemblyState& state, SessionView const& view, ShellSess
 ///   Without a press, a scrub in progress (spectator_hud_active, playback active, element index
 ///   inside the drawn layout) issues k_jump_to at the time under `mouse_x / in.ui_scale` when it
 ///   differs from the last sent, and a speed-bar drag issues k_set_speed reading `mouse_x /
-///   in.ui_scale` the same way; a drag whose conditions fail ends. A change between the spectator
-///   and a follow view alone does not end a drag: it goes on along the element with its index in
-///   the drawn layout, whatever that element's type. spectator_rows are the ones the last
-///   assembleFrame built (the HUD hits what was drawn) and spectator_hud_active the one
-///   beginAssemblyFrame set. A follow_agent is applied by stepShell to the cameras (followFromHud)
-///   before the cameras' watching update.
+///   in.ui_scale` the same way; a drag whose conditions fail ends. A drag also ends when the drawn
+///   layout it started on has been replaced by one of another origin: another source layout
+///   (spectator, teamless spectator, player, or the empty one of a hidden HUD) or another
+///   layouts_generation. A change of only the followed team, between two agents on the same source
+///   and generation, keeps the drag, since the element index still names the same element.
+///   spectator_rows are the ones the last assembleFrame built (the HUD hits what was drawn) and
+///   spectator_hud_active the one beginAssemblyFrame set. A follow_agent is applied by stepShell to
+///   the cameras (followFromHud) before the cameras' watching update.
 /// \pre in.view is non-null.
 HudPointerOutput updateHudPointer(AssemblyState& state, FrameInputs const& in,
                                   HudPointerInputs const& pointer, RequestState& ids,

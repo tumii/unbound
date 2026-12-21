@@ -106,13 +106,12 @@ void issueSpeed(RequestState& ids, ShellRequests& requests, int percent) {
 ///   stored key differs from this frame's, and stores the key.
 void refreshDrawnLayout(AssemblyState& state, HotReloadState const& reload) {
     render::HudLayout const& source = activeHudLayout(state, reload);
-    bool const current = state.drawn_built && state.drawn_source == &source &&
-                         state.drawn_generation == reload.layouts_generation &&
+    HudLayoutOrigin const origin{&source, reload.layouts_generation};
+    bool const current = state.drawn_built && state.drawn_origin == origin &&
                          state.drawn_team == state.followed_team;
     if (current) return;
     state.drawn_layout = resolveFollowLayout(source, state.followed_team);
-    state.drawn_source = &source;
-    state.drawn_generation = reload.layouts_generation;
+    state.drawn_origin = origin;
     state.drawn_team = state.followed_team;
     state.drawn_built = true;
 }
@@ -190,6 +189,7 @@ HudPointerOutput updateHudPointer(AssemblyState& state, FrameInputs const& in,
                     issuePlayback(ids, requests, PlaybackCommandKind::k_jump_to, action->ns);
                     state.scrub_timeline_index = action->element_index;
                     state.scrub_last_ns = action->ns;
+                    state.scrub_timeline_origin = state.drawn_origin;
                     break;
                 case render::SpectatorHudActionKind::k_jump_by:
                     issuePlayback(ids, requests, PlaybackCommandKind::k_jump_by, action->ns);
@@ -211,13 +211,15 @@ HudPointerOutput updateHudPointer(AssemblyState& state, FrameInputs const& in,
                     issueSpeed(ids, requests, percent);
                     state.scrub_speed_index = action->element_index;
                     state.scrub_last_percent = percent;
+                    state.scrub_speed_origin = state.drawn_origin;
                     break;
                 }
             }
         }
     }
     if (state.scrub_timeline_index.has_value() && !pointer.press.has_value()) {
-        bool const scrub_valid = state.spectator_hud_active && hit_state.playback != nullptr &&
+        bool const scrub_valid = state.scrub_timeline_origin == state.drawn_origin &&
+                                 state.spectator_hud_active && hit_state.playback != nullptr &&
                                  *state.scrub_timeline_index < layout.elements.size();
         if (scrub_valid) {
             std::int64_t const seek_ns = render::timelineSeekNs(
@@ -232,7 +234,8 @@ HudPointerOutput updateHudPointer(AssemblyState& state, FrameInputs const& in,
         }
     }
     if (state.scrub_speed_index.has_value() && !pointer.press.has_value()) {
-        bool const drag_valid = state.spectator_hud_active && hit_state.playback != nullptr &&
+        bool const drag_valid = state.scrub_speed_origin == state.drawn_origin &&
+                                state.spectator_hud_active && hit_state.playback != nullptr &&
                                 *state.scrub_speed_index < layout.elements.size();
         if (drag_valid) {
             int const percent = playbackPercentAtFraction(
