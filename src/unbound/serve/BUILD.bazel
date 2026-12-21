@@ -292,6 +292,28 @@ cc_library(
     ],
 )
 
+# Linux-only: the bakes run shell scripts. The panel cases save and bake the testbed through a
+# ConfigServer with the real map_compile.
+cc_test(
+    name = "map_editor_api_test",
+    srcs = ["map_editor_api_test.cc"],
+    data = [
+        "//maps:ubdev_testbed_source_files",
+        "//maps/tools:editor_files",
+        "//src/unbound/world:map_compile",
+    ],
+    tags = ["requires-network"],
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        ":http_test_client",
+        ":json_text",
+        ":map_editor_api",
+        ":serve",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The browser map editor's files (GET /editor/...), embedded verbatim as k_map_editor_files.
 genrule(
     name = "map_editor_files",
@@ -306,6 +328,18 @@ py_binary(
     name = "embed_files",
     srcs = ["config_page/embed_files.py"],
     main = "config_page/embed_files.py",
+)
+
+py_test(
+    name = "embed_files_test",
+    srcs = [
+        "config_page/embed_files.py",
+        "config_page/embed_files_test.py",
+    ],
+    legacy_create_init = False,
+    main = "config_page/embed_files_test.py",
+    # As make_info_page_test: no Python on the Windows box.
+    target_compatible_with = ["@platforms//os:linux"],
 )
 
 # The model viewer's shot description: the panel's text form and the client's --model-shot argv.
