@@ -39,7 +39,6 @@
 
 namespace unbound::render3d {
 
-/// \todo ISSUE 26-12-20-06 Doors, windows and hatches in structures do not read as openings
 /// \todo ISSUE 26-12-21-01 Structure outlines break up along coplanar seams
 /// \todo ISSUE 26-12-21-03 The middle hole's rim outline changes colour with the viewer's quadrant
 /// \brief The outline pass parameters structure.frag reads as `outline_params`.

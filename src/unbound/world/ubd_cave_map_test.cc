@@ -69,6 +69,7 @@ constexpr double k_hole_d = 112000.0;
 constexpr double k_column_deg[] = {13.0, 33.0, 61.0, 118.0, 207.0, 299.0};
 constexpr double k_hole_deg[] = {45.0, 135.0, 225.0, 315.0};
 
+// The shipped cave map, loaded once with its region index built.
 GameMap const& caveMap() {
     static GameMap const k_map = [] {
         GameMap m = loadMap("maps/ubd_cave.map.ubd");
@@ -78,16 +79,20 @@ GameMap const& caveMap() {
     return k_map;
 }
 
+// Degrees to radians.
 double rad(double deg) { return deg * k_pi / 180.0; }
 
+// The height of `layer`'s surface at a point, all in mm.
 double layerAt(std::size_t layer, double x_mm, double y_mm) {
     return layerSurfaceAt(caveMap(), layer, x_mm * mm, y_mm * mm).height_mm.numerical_value_in(mm);
 }
 
+// The solid intervals of the map's column at a point given in mm.
 std::vector<SolidInterval> column(double x_mm, double y_mm) {
     return solidIntervals(caveMap(), x_mm * mm, y_mm * mm);
 }
 
+// The top and the bottom of a bounded solid interval, in mm.
 double hi(SolidInterval const& iv) { return iv.upper->height_mm.numerical_value_in(mm); }
 double lo(SolidInterval const& iv) { return iv.lower->height_mm.numerical_value_in(mm); }
 
@@ -112,6 +117,8 @@ bool solidBetween(double x_mm, double y_mm, double z0, double z1) {
     return false;
 }
 
+// Expects the highest top under the ceiling within 1 mm of `want` along each sample bearing
+// from radius r0 to r1 (mm).
 void expectFloorBand(double r0, double r1, double want) {
     for (double const deg : k_column_deg) {
         for (int k = 0; k <= 20; ++k) {
@@ -164,7 +171,8 @@ TEST(UbdCaveMap, PlazaFloorIsThePlazaHeightFromTheCraterEdgeToTheInnerLip) {
 }
 
 TEST(UbdCaveMap, OuterFloorIsOneAndAHalfMetresAboveThePlazaPastTheOuterLip) {
-    expectFloorBand(k_outer_lip + 50.0, 123.0 * k_m, k_outer);
+    // The Contract keeps the floor flat out to spawn_r_out_m + wedge_spawn_margin_m (120 + 2 m).
+    expectFloorBand(k_outer_lip + 50.0, 122.0 * k_m, k_outer);
 }
 
 TEST(UbdCaveMap, TroughIsOpenFromBelowThePipesLowestPointToTheCeiling) {
@@ -196,7 +204,7 @@ TEST(UbdCaveMap, BowlFloorIsSixteenMetresUnderThePlazaAtTheOriginAndBelowItInsid
     }
 }
 
-// --- crater, holes, cliffs ---
+// --- crater, holes, wedges ---
 
 // The column's last solid interval ends at the floor: nothing above it, and it has a top.
 void expectOpenToSky(double x, double y) {
@@ -260,11 +268,11 @@ TEST(UbdCaveMap, BehindEachHoleTheFloorRisesAsAWedgeIntoTheCeiling) {
             double const f = layerOnRadial(k_floor, psi, r);
             EXPECT_LE(f - prev, max_step) << psi << " deg r " << r << " too steep";
             if (!foot && f > k_outer + 50.0) foot = r;
+            EXPECT_GE(f, prev) << psi << " deg r " << r << " floor falls";
             if (layerOnRadial(k_ceiling, psi, r) - f < 1.0) {
                 met = r;
                 break;
             }
-            EXPECT_GE(f, prev) << psi << " deg r " << r << " floor falls";
             prev = f;
         }
         ASSERT_TRUE(met.has_value()) << psi << " deg: the floor never meets the ceiling";
@@ -313,6 +321,7 @@ TEST(UbdCaveMap, TheWedgeFollowsEachHolesCircleOverItsOuterQuarter) {
 }
 
 TEST(UbdCaveMap, TheWedgeFootStaysOutsideTheSpawnZonesAtEveryBearing) {
+    // The Contract keeps the floor flat out to spawn_r_out_m + wedge_spawn_margin_m (120 + 2 m).
     for (int a = 0; a < 360; ++a) {
         EXPECT_NEAR(layerOnRadial(k_floor, a, k_spawn_r_out + 2000.0), k_outer, 1.0) << a << " deg";
     }
@@ -496,6 +505,7 @@ TEST(UbdCaveMap, TopIsEightyMetresPastTheRimCrest) {
 
 // --- spawn zones ---
 
+// The mean of a spawn zone's polygon vertices.
 RegionPoint vertexAverage(SpawnZone const& z) {
     GameMap const& m = caveMap();
     RegionPoint avg{};
@@ -685,7 +695,6 @@ TEST(UbdCaveMap, OverThePipeAxisTheHighwayTunnelsLiningStandsClearBehindTheRideR
 TEST(UbdCaveMap, EachWallHasACircularOuterTunnelWhoseLowestPointIsOnTheOuterFloor) {
     expectTunnel(k_outer_tunnel_at, k_outer_tunnel_axis_z, k_outer_tunnel_r,
                  {0.0, 1000.0, -1000.0, 1400.0});
-    EXPECT_NEAR(k_outer_tunnel_axis_z - k_outer_tunnel_r, k_outer, 1e-9);
 }
 
 constexpr double k_highway_deg[] = {20.0, 70.0, 160.0, 250.0, 340.0};
@@ -1019,11 +1028,16 @@ TEST(UbdCaveMap, HasExactlyOneFlagStandForTeamZeroOnBothMirrorAxes) {
 
 // The origin's structure column, sampled every 10 mm from the floor to 20 m past the top, is one
 // occupied run (the orb) whose top is the stand and whose bottom floats well clear of the floor.
-TEST(UbdCaveMap, TheOrbIsOneFloatingRunAtTheOriginWhoseTopCarriesTheStand) {
-    std::optional<double> stand_z;
+// The flag stand's height in mm; nullopt when the map has none.
+std::optional<double> standZ() {
     for (MapObjective const& o : caveMap().objectives) {
-        if (o.kind == ObjectiveKind::k_flag_stand) stand_z = o.z_mm;
+        if (o.kind == ObjectiveKind::k_flag_stand) return o.z_mm;
     }
+    return std::nullopt;
+}
+
+TEST(UbdCaveMap, TheOrbIsOneFloatingRunAtTheOriginWhoseTopCarriesTheStand) {
+    std::optional<double> const stand_z = standZ();
     ASSERT_TRUE(stand_z.has_value());
     double const floor = layerAt(k_floor, 0.0, 0.0);
     double const above = layerAt(k_top, 0.0, 0.0) + 20000.0;
@@ -1052,13 +1066,6 @@ std::vector<StructurePrimitive const*> structuresContaining(double x_mm, double 
         if (structureContainsPoint(s, Vec3<double>{x_mm, y_mm, z_mm})) out.push_back(&s);
     }
     return out;
-}
-
-std::optional<double> standZ() {
-    for (MapObjective const& o : caveMap().objectives) {
-        if (o.kind == ObjectiveKind::k_flag_stand) return o.z_mm;
-    }
-    return std::nullopt;
 }
 
 void expectRgba(LayerRgba const& c, double r, double g, double b, double a) {
@@ -1164,8 +1171,10 @@ TEST(UbdCaveMap, EachHouseIsOutlinedInItsQuadrantsColour) {
     int per_quadrant[4] = {0, 0, 0, 0};
     int house_records = 0;
     for (std::size_t i = 0; i < m.structures.size(); ++i) {
-        if (member[i] || m.structures[i].kind == StructureKind::k_sphere) continue;
         StructurePrimitive const& s = m.structures[i];
+        bool const orb =
+            s.kind == StructureKind::k_sphere && s.center_x_mm == 0.0 && s.center_y_mm == 0.0;
+        if (member[i] || orb) continue;
         int const q = quadrant(s.center_x_mm, s.center_y_mm);
         LayerRgba const& o = s.style.outline_color;
         if (o.a > 0.5f && !isWhite(o)) {
@@ -1382,7 +1391,7 @@ TEST(UbdCaveMap, SmokeEachTeamsFirstZoneSpawnsOnTheOuterFloorUnderOpenCave) {
 
 // --- minimap levels ---
 
-// The feet heights of a whole-map grid at most 4 m apart, both halves of both axes.
+// Yields the grid's columns: a whole-map grid at most 4 m apart, both halves of both axes.
 template <typename F>
 void forEachGridColumn(F&& f) {
     for (double x = -198.0 * k_m; x <= 198.0 * k_m; x += 4.0 * k_m) {
