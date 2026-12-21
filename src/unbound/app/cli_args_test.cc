@@ -145,13 +145,45 @@ TEST(CliArgsTest, TutorialFlagDoesNotDisturbUnrelatedFlags) {
 
 // -- explicit_mode, --play, applyPortableDefaults. -------------------
 
-// Each of the six "what to do" flags sets explicit_mode on its own, per parseNetConfig's
-// Doxygen list (--host, --connect, --serve, --configure, --tutorial, --play).
+// --map-editor is --configure on the editor page: the three documented fields move, the mode does
+// not.
+TEST(CliArgsTest, MapEditorFlagOpensThePanelOnTheEditorPage) {
+    unbound::app::NetConfig const config = parse({"--map-editor"});
+    EXPECT_TRUE(config.map_editor);
+    EXPECT_TRUE(config.configure_first);
+    EXPECT_TRUE(config.explicit_mode);
+    EXPECT_EQ(config.mode, unbound::app::NetMode::k_local);
+}
+
+TEST(CliArgsTest, MapEditorIsFalseWithoutItsFlag) {
+    EXPECT_FALSE(parse({}).map_editor);
+    EXPECT_FALSE(parse({"--configure"}).map_editor);
+    EXPECT_FALSE(parse({"--host"}).map_editor);
+}
+
+// The panel a bare launch falls back to is the plain one, and an asked-for editor page survives
+// both guards.
+TEST(CliArgsTest, LaunchGuardsKeepMapEditorAsParsed) {
+    for (std::vector<std::string> const& args :
+         std::vector<std::vector<std::string>>{{}, {"--configure"}, {"--map-editor"}}) {
+        unbound::app::NetConfig const parsed = parse(args);
+        for (bool const flag : {false, true}) {
+            EXPECT_EQ(unbound::app::applyPortableDefaults(parsed, flag).map_editor,
+                      parsed.map_editor);
+            EXPECT_EQ(unbound::app::applyFirstStartGuard(parsed, flag).map_editor,
+                      parsed.map_editor);
+        }
+    }
+}
+
+// Each "what to do" flag of parseNetConfig's Doxygen list sets explicit_mode on its own (--replay
+// and --model-shot have their own tests above).
 TEST(CliArgsTest, EachModeFlagAloneSetsExplicitMode) {
     EXPECT_TRUE(parse({"--host"}).explicit_mode);
     EXPECT_TRUE(parse({"--connect", "10.0.0.4"}).explicit_mode);
     EXPECT_TRUE(parse({"--serve"}).explicit_mode);
     EXPECT_TRUE(parse({"--configure"}).explicit_mode);
+    EXPECT_TRUE(parse({"--map-editor"}).explicit_mode);
     EXPECT_TRUE(parse({"--tutorial"}).explicit_mode);
     EXPECT_TRUE(parse({"--play"}).explicit_mode);
 }
@@ -244,6 +276,7 @@ void expectSameNetConfig(unbound::app::NetConfig const& a, unbound::app::NetConf
     EXPECT_EQ(a.host_address, b.host_address);
     EXPECT_EQ(a.port, b.port);
     EXPECT_EQ(a.configure_first, b.configure_first);
+    EXPECT_EQ(a.map_editor, b.map_editor);
     EXPECT_EQ(a.tutorial, b.tutorial);
     EXPECT_EQ(a.config_dir, b.config_dir);
     EXPECT_EQ(a.config_name, b.config_name);
@@ -276,7 +309,8 @@ TEST(CliArgsTest, FirstStartGuardLeavesEveryExplicitLaunchUnchanged) {
                                                {"--play"},
                                                {"--tutorial"},
                                                {"--replay", "x.replay"},
-                                               {"--configure"}}) {
+                                               {"--configure"},
+                                               {"--map-editor"}}) {
         unbound::app::NetConfig const parsed = parse(args);
         ASSERT_TRUE(parsed.explicit_mode) << args.front();
         expectSameNetConfig(unbound::app::applyFirstStartGuard(parsed, true), parsed);

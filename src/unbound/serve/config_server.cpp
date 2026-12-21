@@ -646,7 +646,7 @@ std::string const& pageHtml() {
         if (version_pos != std::string::npos) {
             text.replace(version_pos, version_marker.size(), formatGameVersion(k_game_version));
         }
-        std::array<SvgMarker, 7> const svg_markers = {{
+        std::array<SvgMarker, 8> const svg_markers = {{
             {"<!--__LOGO_ANIM_SVG__-->", k_logo_anim_svg},
             {"<!--__LOGO_WORD_SVG__-->", k_logo_word_svg},
             {"<!--__ICON_PLAY_SVG__-->", k_icon_play_svg},
@@ -654,6 +654,7 @@ std::string const& pageHtml() {
             {"<!--__ICON_SETTINGS_SVG__-->", k_icon_settings_svg},
             {"<!--__ICON_LOADOUTS_SVG__-->", k_icon_loadouts_svg},
             {"<!--__ICON_INFO_SVG__-->", k_icon_info_svg},
+            {"<!--__ICON_MAP_SVG__-->", k_icon_map_svg},
         }};
         for (SvgMarker const& entry : svg_markers) {
             std::size_t const svg_pos = text.find(entry.marker);

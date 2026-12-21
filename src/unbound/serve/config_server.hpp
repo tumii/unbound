@@ -62,11 +62,11 @@ struct ModelRenderResult {
 // The browser-served config UI: the binary embeds this tiny HTTP server, the
 // browser edits per-domain config text (configs/<name>.<domain>.cfg) against
 // a config DIRECTORY, and a start action hands control back to the native
-// binary. The page has five sections, each with its pages: play (connect / tutorial / host),
+// binary. The page has six sections, each with its pages: play (connect / tutorial / host),
 // record (replays / recording), settings (game / graphics / sound / hud / input), loadouts
-// (loadouts / model) and info, plus a home page; input bindings capture real key/mouse
-// presses in the browser and store SDL scancode names; the connect page can query a running
-// server's name/map/player-count (the out-of-band k_server_info protocol).
+// (loadouts / model), info and editor (the map editor), plus a home page; input bindings capture
+// real key/mouse presses in the browser and store SDL scancode names; the connect page can query
+// a running server's name/map/player-count (the out-of-band k_server_info protocol).
 //
 // Endpoints:
 //   GET  /                       the config UI page (config_page/config_page.html, embedded at
@@ -103,9 +103,10 @@ struct ModelRenderResult {
 //                                 only content is one inline <svg> with aria-hidden="true"
 //                                 drawing the word "Unbound" in the logo's glyphs, no text),
 //                                 the section buttons `nav-play`, `nav-record`, `nav-settings`,
-//                                 `nav-loadouts`, `nav-info` (each with a `data-section` of
-//                                 play / record / settings / loadouts / info, a non-empty
-//                                 `title` and `aria-label`, and as its only content one inline
+//                                 `nav-loadouts`, `nav-info`, `nav-editor` (each with a
+//                                 `data-section` of play / record / settings / loadouts / info /
+//                                 editor, a non-empty `title` and `aria-label`, "map editor" on
+//                                 `nav-editor`, and as its only content one inline
 //                                 <svg> with aria-hidden="true" in the logo's glyph style: no
 //                                 text, no character reference), then `player-plate`, then
 //                                 the button `panel-quit` (title and aria-label "quit panel";
@@ -128,9 +129,12 @@ struct ModelRenderResult {
 //                                 included. Pages are elements
 //                                 `page-<name>` for home, connect, tutorial, host, replays,
 //                                 recording, game, graphics, sound, hud, input, loadouts,
-//                                 model, info, each carrying class `page`; sub-tab buttons carry
-//                                 `data-page="<name>"` for every page but home and info. The page
-//                                 opens on connect. `page-home` holds the logo's animated shield
+//                                 model, info, editor, each carrying class `page`; sub-tab
+//                                 buttons carry `data-page="<name>"` for every page but home, info
+//                                 and editor, which also hide the `subnav` and `actions` rows. The
+//                                 page opens on connect, or on editor when its address ends in
+//                                 `#editor`; the first-start wizard opens over either.
+//                                 `page-home` holds the logo's animated shield
 //                                 mark (an <svg> with aria-label="unbound", `data-duration-s` and
 //                                 SMIL <animate> elements, frozen on the settled mark at its end),
 //                                 the page's only <svg> with that label; the full logo (shield and
@@ -140,7 +144,16 @@ struct ModelRenderResult {
 //                                 once under `prefers-reduced-motion: reduce`.
 //                                 `page-info` holds the iframe `info-frame`, whose src becomes
 //                                 "/info?embedded#blog" when the info page is first opened; the
-//                                 page carries that literal text. Player and effect colours have no
+//                                 page carries that literal text. `page-editor` holds the iframe
+//                                 `editor-frame` (title "map editor"), whose src becomes
+//                                 "/editor/" when the editor page is first opened and is never set
+//                                 again or cleared, so the map being edited survives a switch to
+//                                 another section; showing the page gives the iframe the keyboard
+//                                 focus. Both iframes are as tall as the window less `topbar` and
+//                                 `status`; `page-editor` is as wide as the window, not as the
+//                                 panel's text column. The page adds no key of its own for the
+//                                 editor and does not warn about its unsaved edits.
+//                                 Player and effect colours have no
 //                                 row outside `player-menu` and `setup-wizard`; both label them
 //                                 "player color" and "effect color", and the page contains no "suit
 //                                 colour". The tutorial_completed row renders in `form-tutorial` as
