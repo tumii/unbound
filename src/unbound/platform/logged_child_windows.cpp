@@ -20,14 +20,13 @@ std::wstring widen(std::string const& text) {
     return out;
 }
 
-/// \brief Runs CreateProcessW for `exe_path` with stdout and stderr on `log`, which is the only
-///   handle the child inherits; fills `process` and returns true on success.
-/// \pre `log` is a valid inheritable handle.
+/// \brief Runs CreateProcessW for `exe_path` with stdin on `input` and stdout and stderr on
+///   `log`, the only two handles the child inherits; fills `process` and returns true on success.
+/// \pre `input` and `log` are two distinct valid inheritable handles.
 /// \detail The application name is null when `exe_path` has neither '/' nor '\', so
-///   CreateProcessW searches for it; stdin is this process's standard input handle value, or
-///   null when there is none.
-bool createLogged(std::string const& exe_path, std::vector<std::string> const& args, HANDLE log,
-                  PROCESS_INFORMATION& process) {
+///   CreateProcessW searches for it.
+bool createLogged(std::string const& exe_path, std::vector<std::string> const& args, HANDLE input,
+                  HANDLE log, PROCESS_INFORMATION& process) {
     SIZE_T size = 0;
     ::InitializeProcThreadAttributeList(nullptr, 1, 0, &size);
     std::vector<unsigned char> storage(size);
@@ -35,13 +34,13 @@ bool createLogged(std::string const& exe_path, std::vector<std::string> const& a
     if (!::InitializeProcThreadAttributeList(attributes, 1, 0, &size)) return false;
 
     bool started = false;
-    if (::UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, &log,
-                                    sizeof(log), nullptr, nullptr)) {
+    HANDLE inherited[] = {input, log};
+    if (::UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherited,
+                                    sizeof(inherited), nullptr, nullptr)) {
         STARTUPINFOEXW si{};
         si.StartupInfo.cb = sizeof(si);
         si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
-        HANDLE const input = ::GetStdHandle(STD_INPUT_HANDLE);
-        si.StartupInfo.hStdInput = input == INVALID_HANDLE_VALUE ? nullptr : input;
+        si.StartupInfo.hStdInput = input;
         si.StartupInfo.hStdOutput = log;
         si.StartupInfo.hStdError = log;
         si.lpAttributeList = attributes;
@@ -123,8 +122,16 @@ std::optional<LoggedChild> spawnLogged(std::string const& exe_path,
                                      &inheritable, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (log == INVALID_HANDLE_VALUE) return std::nullopt;
 
+    HANDLE const input = ::CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                                       &inheritable, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (input == INVALID_HANDLE_VALUE) {
+        ::CloseHandle(log);
+        return std::nullopt;
+    }
+
     PROCESS_INFORMATION process{};
-    bool const started = createLogged(exe_path, args, log, process);
+    bool const started = createLogged(exe_path, args, input, log, process);
+    ::CloseHandle(input);
     ::CloseHandle(log);
     if (!started) return std::nullopt;
     ::CloseHandle(process.hThread);

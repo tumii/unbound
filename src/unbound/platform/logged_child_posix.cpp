@@ -94,7 +94,10 @@ std::optional<LoggedChild> spawnLogged(std::string const& exe_path,
     posix_spawn_file_actions_t actions;
     if (::posix_spawn_file_actions_init(&actions) == 0) {
         if (::posix_spawn_file_actions_adddup2(&actions, log, STDOUT_FILENO) == 0 &&
-            ::posix_spawn_file_actions_adddup2(&actions, log, STDERR_FILENO) == 0) {
+            ::posix_spawn_file_actions_adddup2(&actions, log, STDERR_FILENO) == 0 &&
+            ::posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0) ==
+                0 &&
+            ::posix_spawn_file_actions_addclosefrom_np(&actions, STDERR_FILENO + 1) == 0) {
             auto const spawn =
                 exe_path.find('/') == std::string::npos ? &::posix_spawnp : &::posix_spawn;
             started = spawn(&pid, exe_path.c_str(), &actions, nullptr, argv.data(), environ) == 0;

@@ -65,13 +65,21 @@ class LoggedChild {
 ///   which is created or truncated first.
 /// \pre POSIX: spawnSelf has not been called in this process (as spawnTracked).
 /// \detail An `exe_path` without a directory separator ('/' anywhere; also '\' on Windows) is
-///   looked up in PATH (POSIX posix_spawnp; Windows CreateProcessW with no application name,
-///   which also tries ".exe"). Otherwise it is used as given. The child gets no console window
-///   of its own (Windows CREATE_NO_WINDOW) and inherits no handle of this process but the log
-///   file. The parent keeps no handle on the log, so the caller may read it at any time, during
-///   the run included.
-/// \return The child, or nullopt when the log could not be opened or the program could not be
-///   started (missing, not executable, not in PATH). The log file may then exist, empty.
+///   searched for; otherwise it is used as given. POSIX searches PATH (posix_spawnp). Windows
+///   leaves the search to CreateProcessW with no application name: the calling program's
+///   directory, the current directory and the system directories come before PATH, and only
+///   ".exe" is appended.
+///   The child's standard input is empty: a read sees end of file at once. Besides that and the
+///   log it inherits no other handle (POSIX: descriptor) of this process. It gets no console
+///   window of its own (Windows CREATE_NO_WINDOW).
+///   The parent keeps no handle on the log, so the caller may read it at any time, during the run
+///   included. On Windows a reader during the run must open it with write sharing
+///   (FILE_SHARE_WRITE), and while a surviving grandchild still holds the log, the next
+///   spawnLogged on the same path returns nullopt.
+/// \return The child, or nullopt when the log or the empty input could not be opened or the
+///   program could not be started (missing, not executable, a bare name the search does not
+///   find; on Windows that includes a name that exists only as a ".cmd" or ".bat" shim). The log
+///   file may then exist, empty.
 [[nodiscard]] std::optional<LoggedChild> spawnLogged(std::string const& exe_path,
                                                      std::vector<std::string> const& args,
                                                      std::string const& log_path);
