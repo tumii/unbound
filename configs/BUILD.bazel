@@ -32,7 +32,10 @@ filegroup(
 cc_test(
     name = "shipped_hud_test",
     srcs = ["shipped_hud_test.cc"],
-    data = [":default_cfgs"],
+    data = [
+        ":capture_hud_cfgs",
+        ":default_cfgs",
+    ],
     deps = [
         "//src/unbound/config",
         "//src/unbound/render:hud_layout",
