@@ -54,36 +54,42 @@ From code read on `main` at 2382ae665, 2026-12-21. The branch forked at 7027550d
 1. Child output, **merged**: the leaf `platform:logged_child` (`spawnLogged`, `LoggedChild`): stdout and stderr go to a file, stdin is empty, the exit code is kept, a bare name is searched for.
 2. The tab, split in three by the size check. They run strictly in this order; between 2a and 2c the editor in the panel draws but cannot list maps, while the Python server still works.
    - 2a. Serve, **merged**: `ConfigServer` answers `/editor/` (the embedded editor files, list, open, save and bake) through the leaf `serve:map_editor_api`; its header holds the contract 2c builds on.
-   - 2b. `PLAN-map-editor-page.md`, pair normal, after 2a, **ready**. The nav icon, the iframe page, `#editor`, and the client flag `--map-editor`.
+   - 2b. Page, **merged**: the nav icon, the iframe page, `#editor`, and the client flag `--map-editor`.
    - 2c. `PLAN-map-editor-protocol.md`, pair normal, after 2b, **ready**. The editor's JavaScript on the new endpoints; `run_map_editor` starts the client; the Python server is deleted. Merge `main` into the branch first if `PLAN-map-editor-views` has landed there: both edit `editor.js`, `index.html`, `maps/tools/BUILD.bazel` and the README.
    - 2d. `PLAN-map-editor-origin.md`, pair normal, after 2b (may run beside 2c and 3), **ready**. The panel answers 403 to a request whose `Host` is not loopback or whose `Origin` is not its own; closes ISSUE 26-12-21-20.
 3. `PLAN-map-editor-ship.md`, pair low, after 2a (may run beside 2b and 2c), **ready**. `//dist` ships `map_compile[.exe]` beside the client in the Windows zip and the Linux tar. It adds the four raw source zips and extends the layout tests (`dist/*layout_test.py`).
-4. `PLAN-map-editor-dom-check.md`, pair normal, after 2c (3 not needed), **planned**. The planner writes it, on the orchestrator's wake, once 2c is merged and `PLAN-map-editor-views` has reached the branch: its selectors and steps come from that code. Chromium and Firefox are installed on the developer's machine (`/usr/bin`), Node is not; whether Playwright for Python can drive them is a probe before the plan, and installing the package needs the developer. The PA-5c Playwright script covers open, edit, save and bake, the views of `PLAN-map-editor-views`, and the tab. It closes ISSUE 26-09-13-12 (a) and retires the P-MAP editor steps it covers: candidates P-MAP-06, -07, -08, -09, -10, -11, -14, -16, -19, -41, -42, -48, -50, -74, -91 and P-WIN-04, decided step by step in the plan. Item (b) of that issue (the `step()` push-out relation) is checked there too: kept or moved to its own issue.
+4. `PLAN-map-editor-dom-check.md`, pair normal, after 2c (3 not needed), **planned**. The planner writes it, on the orchestrator's wake, once 2c is merged and `PLAN-map-editor-views` has reached the branch: its selectors and steps come from that code. Chromium and Firefox are installed on the developer's machine (`/usr/bin`), Node is not; the developer installed `python-playwright` 1.66.0 on 2026-12-21. Probe `probes/map-editor-dom-2/` (BASE 43c622676, sanity passed): it drives the installed Chromium 158 headless on the editor page (opens a packed map from `file://`, left, middle and right clicks arrive, the wheel redraws the plan, no page errors; 3 s for the run). The installed Firefox exits at launch under it, so the check runs on Chromium alone and Firefox stays a manual step. Inside the agents' command sandbox Chromium does not start (`probes/map-editor-dom-1/`: `socket() failed: Operation not permitted`), so the check has to run outside it. The PA-5c Playwright script covers open, edit, save and bake, the views of `PLAN-map-editor-views`, and the tab. It closes ISSUE 26-09-13-12 (a) and retires the P-MAP editor steps it covers: candidates P-MAP-06, -07, -08, -09, -10, -11, -14, -16, -19, -41, -42, -48, -50, -74, -91 and P-WIN-04, decided step by step in the plan. Item (b) of that issue (the `step()` push-out relation) is checked there too: kept or moved to its own issue.
 5. `PLAN-map-editor-cleanup.md`, always last, written at the branch end by the planner, on the orchestrator's wake. The developer left the planner session unattended on 2026-12-21: the orchestrator wakes it when a plan is needed or blocked, and a question only the developer can answer goes under "Open decisions for the developer".
 
 ## Branch state (orchestrator)
 
 - Forked from `main` at 7027550df; `main` last merged in: 3b3470154.
-- Branch head after the last merge: 2ff633076 (2a); unit gate green there: yes (1112).
-- Open issue files the branch filed: high 26-12-21-20 (the panel checks neither `Host` nor `Origin`; must be closed before the branch merges into `main`, because the branch puts a file-writing endpoint behind it; piece 2d closes it), low 26-12-21-21.
+- Branch head after the last merge: 37ea976c2 (2b); unit gate green there: yes (1112).
+- Open issue files the branch filed: high 26-12-21-20 (the panel checks neither `Host` nor `Origin`; must be closed before the branch merges into `main`, because the branch puts a file-writing endpoint behind it; piece 2d closes it), low 26-12-21-21, low 26-12-21-22.
 
 ## In flight (orchestrator)
 
-Piece 2b (page), coder in its own worktree.
+Piece 2d (origin), coder in its own worktree.
 
 ## Resume here (orchestrator)
 
-Pieces 1 and 2a are merged. 2b then 2c are ready and run one after the other; `PLAN-map-editor-views` lands on `main` before 2c, then merge `main` in. Piece 3 is ready and may run beside 2b or 2c. 2d (origin check) is ready and runs after 2b.
+Pieces 1, 2a and 2b are merged. 2c is ready; `PLAN-map-editor-views` lands on `main` before 2c, then merge `main` in. Piece 3 is ready and may run beside 2c or 2d. Pictures of the page: `generated/sv/map-editor-page/shots.sh <panel binary> <out dir>` in the main checkout (headless Chromium, outside the sandbox).
 
 ## Leftovers for the cleanup plan (orchestrator)
 
 - `logged_child.hpp`: the header says a second `spawnLogged` on the same path fails on Windows while a surviving grandchild holds the log; the first child still running does the same, and on POSIX a second spawn truncates the log under the running child. State both.
 - Serve nits: `config_server`'s refusal of a save body above `k_max_map_save_bytes` has no test (needs a client that sends only headers); the bake log has a predictable name in the shared temp folder and is opened through symlinks.
+- Page nits: `config_server.hpp`'s page list and `PageHasFifteenPages...` leave out `gist` and `routes` (17 `page-` elements exist); `make_logo_test.py` accepts only absolute path commands. Art critic's taste: on the editor page the top bar's dividing line ends in mid-air above the full-width toolbar.
 - `logged_child_windows.cpp` has never been compiled: build it on the Windows PC before the branch end.
 
 ## Held playtest steps (orchestrator)
 
-None yet.
+- P-CFG-90 Map editor tab (`./play --configure`, browser window 1280x720, then 1920x1080), in Firefox and in Chromium:
+  - Hover the sixth icon (a square grid of four cells after the info icon): the tooltip says "map editor". Click it: the editor spans the full window width below the top bar, no page scrollbar appears, and only the status line's thin dark strip stays free at the bottom.
+  - Press B without clicking first: the Box tool lights up.
+  - New, draw a box, switch to settings and back: the box and the view are still there.
+  - `./play --map-editor` opens the browser on this page.
+  - Wrong: a page scrollbar; the editor cut off at the bottom; the drawing gone after switching.
 
 ## Branch end
 

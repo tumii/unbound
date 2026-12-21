@@ -38,6 +38,7 @@ bazel build //...
 bazel test //...
 ./play              # local single-player
 ./play --configure  # browser launcher: configure, then start local/host/connect/serve
+./play --map-editor # the same launcher, opened on its map editor page
 ./play --host       # listen-server
 ./play --connect IP # join a host
 ./play --serve      # dedicated headless server (no window)

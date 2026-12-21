@@ -3200,6 +3200,7 @@ const lastPage = {};
 let currentSection = 'play';
 // Sizes the info and map editor frames to the window height left by the top bar and the status
 // line, so their content scrolls inside them and the panel itself never scrolls.
+// ISSUE 26-12-21-22 The map editor tab keeps a stale height and loses edits when another player is chosen
 function sizeFrames() {
   const used = document.getElementById('topbar').offsetHeight +
                document.getElementById('status').offsetHeight;

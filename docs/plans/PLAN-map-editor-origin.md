@@ -130,7 +130,7 @@ None.
 
 - [x] The API sketch has `\brief` and `\detail`; it has no precondition.
 - [x] No tuned numbers.
-- [x] "Current state" cited from the branch's code at a092ad35d. That browsers send `Origin` on cross-origin POST and PUT, and on same-origin ones as scheme, host and port, is the Fetch standard's rule, not run here; P-CFG-91 covers the panel's own pages.
+- [x] "Current state" cited from the branch's code at a092ad35d. That browsers send `Origin` on cross-origin POST and PUT, and on same-origin ones as scheme, host and port, is the Fetch standard's rule; measured for Chromium 158 in `probes/map-editor-dom-2/` (BASE 43c622676): same-origin POST (with and without a body) and PUT carry `http://` + Host at `127.0.0.1` and `localhost`, a cross-origin POST carries the other page's origin, a same-origin GET carries none. Cross-origin PUT and Firefox were not measured; P-CFG-91 covers the panel's own pages in Firefox.
 - [x] No geometric premise; derived data none.
 - [x] P-CFG-91 is in the runway's range.
 - [x] No new module edge.
