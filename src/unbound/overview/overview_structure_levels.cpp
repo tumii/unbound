@@ -22,7 +22,8 @@ std::array<double, 2> sinRange(double start, double sweep) {
     double const end = start + sweep;
     double lo = std::min(std::sin(start), std::sin(end));
     double hi = std::max(std::sin(start), std::sin(end));
-    for (double k = std::ceil((start - k_pi / 2.0) / k_pi); k_pi / 2.0 + k * k_pi <= end; k += 1.0) {
+    for (double k = std::ceil((start - k_pi / 2.0) / k_pi); k_pi / 2.0 + k * k_pi <= end;
+         k += 1.0) {
         double const v = std::sin(k_pi / 2.0 + k * k_pi);
         lo = std::min(lo, v);
         hi = std::max(hi, v);
@@ -68,6 +69,7 @@ OverviewStructures const& OverviewStructureLevels::at(std::uint32_t level) const
     return level < levels.size() ? levels[level] : k_empty;
 }
 
+// ISSUE 26-12-21-11 The cave minimap's four wall bars run across the bowl to the centre mark
 OverviewStructureLevels buildOverviewStructureLevels(GameMap const& map,
                                                      std::span<std::uint32_t const> level_layers) {
     OverviewStructureLevels result;
