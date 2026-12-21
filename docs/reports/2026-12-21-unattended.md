@@ -10,7 +10,7 @@ Next: D3, O4
 ## Open points for the developer
 
 - O1 Merged coder worktrees cannot be removed without `--force` (an empty sandbox placeholder `.vscode` in each): `agent-a99d05b8d4114e797`, `agent-a7c77fb270990ceb4`, `agent-a3b9ddc8d8276cf74`, and one more per plan. Their Bazel output is expunged. Say whether I may force-remove merged ones as a rule.
-- O2 ISSUE 26-12-21-20 (high, on `feature/map-editor`): the configure panel checks neither `Host` nor `Origin`; a web page open while the panel runs can trigger its actions, saving map sources included after a DNS rebind. Older than the branch, but it has to be closed before the branch reaches `main`; it needs a plan.
+- O2 ISSUE 26-12-21-20 (high, on `feature/map-editor`): the configure panel checks neither `Host` nor `Origin`; a web page open while the panel runs can trigger its actions, saving map sources included after a DNS rebind. Older than the branch, but it has to be closed before the branch reaches `main`. `PLAN-map-editor-origin` (piece 2d) is ready for it and runs after the page piece; nothing to decide.
 - O3 `logged_child_windows.cpp` was never compiled: build `feature/map-editor` on the Windows PC before the merge.
 
 ## Plans
