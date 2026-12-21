@@ -57,6 +57,8 @@ namespace unbound::app {
 ///   The test resolution is the step: terrain thinner than it can be missed. Pure.
 /// \pre `map` passes validateLayerOrder; max_terrain_mm == maxTerrainHeightMm(map).
 /// \todo ISSUE 26-12-20-10 The death cam's rise path takes up to 7.4 ms on ubd_skatepark
+/// \todo ISSUE 26-12-21-10 The death cam's back-off shows a flat grey frame while it passes through
+/// a wall
 /// \todo ISSUE 26-12-21-06 The terrain's shade and grid change with camera height (the death cam's
 /// descent flickers in tone)
 [[nodiscard]] ui::DeathCamRise deathCamRise(GameMap const& map, CameraPose const& start,
