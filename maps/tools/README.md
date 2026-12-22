@@ -2,8 +2,8 @@
 
 Map authoring tools. `map_compile` / `map_export` are the C++ targets under
 `src/unbound/world` (they bake `maps/<name>_source/` into `maps/<name>.map.ubd`);
-this directory holds the standalone Python tools and the browser editor, none
-of which enter the Bazel game graph.
+this directory holds the standalone Python tools, none of which enter the Bazel
+game graph, and the browser editor, which the client embeds.
 
 | Tool | Purpose |
 |---|---|
@@ -15,9 +15,8 @@ of which enter the Bazel game graph.
 | `gen_sky.py` | Small procedural skybox PNGs for the classic maps |
 | `map_pack.py` | Pack, unpack and check the portable `.unbmap` bundle |
 | `editor/` | Dependency-free browser map editor |
-| `map_editor_server.py` | Local server behind `./run_map_editor` (open, save in place, bake) |
 
-Python tests: `bazel test //maps/tools:ter_to_source_test //maps/tools:map_pack_test //maps/tools:map_editor_server_test` (Linux only).
+Python tests: `bazel test //maps/tools:ter_to_source_test //maps/tools:map_pack_test //maps/tools:editor_style_defaults_test` (Linux only).
 
 ## Map source format
 
@@ -798,7 +797,7 @@ python3 maps/tools/map_pack.py check  testbed.unbmap | maps/ubdev_testbed_source
 ## Browser editor
 
 `maps/tools/editor/index.html` is a static single-page editor with classic
-`<script>` files (`png.js`, `zip.js`, `server.js`, `model.js`, `brushes.js`,
+`<script>` files (`png.js`, `zip.js`, `frames.js`, `server.js`, `model.js`, `brushes.js`,
 `geometry.js`, `viewsync.js`, `views.js`, `editor.js`), no npm, no build step of its own.
 Bazel embeds these files in the configure server through
 `//maps/tools:editor_files`. Open it from `file://` (Save downloads a `.unbmap`) or through
@@ -844,21 +843,24 @@ rebuilds on an explicit change, so keyboard focus survives pointer moves.
 - **Browser floor.** `CompressionStream` / `DecompressionStream` with `deflate` and `deflate-raw` (Chrome / Edge 113, Firefox 113, Safari 16.4); otherwise a banner and Open / Save are disabled.
 - **Limits.** Concave polygon regions can be authored; a concave polygon spawn zone's 3D fill can miss triangles at a reflex corner (ISSUE 26-08-03-00). A skybox's `sun` is kept on save but has no field.
 
-## map_editor_server.py / ./run_map_editor
+## ./run_map_editor
 
-`./run_map_editor` (repo root) is `exec python3 maps/tools/map_editor_server.py "$@"`:
-a stdlib HTTP server that opens the editor so a map can be opened, edited,
-saved into `maps/<name>_source/` and baked without handling a `.unbmap` by hand.
+`./run_map_editor` (repo root) starts the built client with `--map-editor`: the
+configure panel, opened in the browser on its map editor page. A map can be
+opened, edited, saved into `maps/<name>_source/` and baked there without
+handling a `.unbmap` by hand.
 
 ```sh
-./run_map_editor                              # http://127.0.0.1:8765/, opens the browser
-./run_map_editor --no-browser --port 9000     # serve only, print the URL
+bazel build //src/unbound/app:main    # once, and after every change to the editor's own files
+./run_map_editor                      # further arguments go to the client
 ```
 
-It binds `127.0.0.1` only because the save endpoint writes into the working
-tree; there is no authentication.
+Without a built client it prints that build command and exits 1. The editor's
+files are embedded in the client, so a change to them shows only after that build
+and a restart of the panel.
 
-- `GET /api/maps`: every `maps/<stem>_source/` with one root-level manifest, sorted; fills the toolbar dropdown.
-- `GET` / `PUT /maps/<name>.unbmap`: pack / unpack that source directory on the fly; no bundle file exists on disk. `PUT` replaces the files the bundle names and leaves the rest (`gen_<name>.py`, licences, `editor.json`); it answers 400 with the failing `check_bundle` finding instead of writing a broken tree.
-- `POST /api/bake/<name>`: runs `bazel build //maps:<name>` in the background (one at a time; a second POST gets 409). `GET /api/bake` polls `idle` / `running` / `done`, the exit code and the last 20 output lines. A running game must be restarted to pick up the new `.map.ubd`.
-- Under `http:` / `https:` Save writes through the server and the map dropdown and Bake button appear; under `file://` they stay hidden and the editor issues no network requests.
+- **Open.** The toolbar dropdown lists every map source folder. In the repo these are in `maps/`; in a shipped folder, in the `maps/` folder beside the program.
+- **Save** writes the map's files into its source folder, creating it for a new map, and leaves files the editor does not know (none are deleted). It checks file names and the manifest's name, not the map: a bad map is reported by the bake.
+- **Bake** bakes what is saved on disk, one map at a time, while the panel keeps answering: in the repo with `bazel build //maps:<name>`, in a shipped folder with the `map_compile` program beside the client, which writes `maps/<name>.map.ubd`. A failed bake shows its last output line on the status line and its last 20 lines in the browser console. A game that is already running keeps the map it loaded; start a new game to play the new one.
+- The panel answers this computer only. The endpoints are documented in `src/unbound/serve/map_editor_api.hpp`.
+- Opened from disk (`file://`), the page has no dropdown and no Bake button and sends no network requests; Open and Save work on `.unbmap` files. The Open button takes a `.unbmap` in the panel too.
