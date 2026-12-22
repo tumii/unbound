@@ -141,9 +141,10 @@ struct LegHit {
 ///   the stretch of the leg inside its bounding sphere, in pieces of at most
 ///   `k_leg_sweep_piece_mm`.
 /// \detail The solids considered are forEachSolidCandidate(solids, the box of `from_mm` and
-///   `to_mm` grown by k_leg_sweep_radius_mm + k_solid_query_pad_mm), ascending; every solid whose
-///   bounding sphere lies within k_leg_sweep_radius_mm of the leg is among them, so the result is
-///   the same with and without a grid.
+///   `to_mm` grown by k_leg_sweep_radius_mm + k_solid_query_pad_mm), ascending; a solid within
+///   k_leg_sweep_radius_mm of the leg has a point in that box, and its grid box contains the solid,
+///   so every solid the leg touches is among them and the result is the same with and without a
+///   grid.
 // ISSUE 26-10-25-07 Per-tick cost of the rope sweeps is unmeasured
 template <typename Keep>
 std::optional<LegHit> sweepLeg(SolidSet solids, Vec3<double> const& from_mm,

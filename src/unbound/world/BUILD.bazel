@@ -7,18 +7,14 @@ load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 cc_library(
     name = "map_data",
     srcs = [
-        "box_section.cpp",
         "map_data.cpp",
-        "pipe_bend.cpp",
         "play_bounds.cpp",
         "spawn_zone.cpp",
         "terrain_square.cpp",
     ],
     hdrs = [
-        "box_section.hpp",
         "map_data.hpp",
         "map_sign.hpp",
-        "pipe_bend.hpp",
         "plan_shape.hpp",
         "play_bounds.hpp",
         "region.hpp",
@@ -117,6 +113,22 @@ cc_library(
     ],
 )
 
+# The shape rules of a tapered box (its section per height) and of a bend (its meridian), which
+# containment, footprint, spawn tops and meshing share. Pure geometry over StructurePrimitive.
+cc_library(
+    name = "structure_shape",
+    srcs = [
+        "box_section.cpp",
+        "pipe_bend.cpp",
+    ],
+    hdrs = [
+        "box_section.hpp",
+        "pipe_bend.hpp",
+    ],
+    visibility = ["//visibility:public"],
+    deps = ["//unbound/structure:structure_primitive"],
+)
+
 # A structure's local frame (yaw, and pitch and roll for box and wedge) and a box's or wedge's
 # corners: the one orientation rule every structure geometry function shares.
 cc_library(
@@ -154,8 +166,8 @@ cc_library(
     hdrs = ["structure_contains.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        ":map_data",
         ":structure_frame",
+        ":structure_shape",
         "//unbound/common:vec3",
         "//unbound/structure:structure_primitive",
     ],
@@ -180,8 +192,8 @@ cc_library(
     hdrs = ["structure_footprint.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        ":map_data",
         ":structure_frame",
+        ":structure_shape",
         "//unbound/structure:structure_primitive",
     ],
 )
@@ -242,6 +254,7 @@ cc_library(
     hdrs = ["structure_grid.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":structure_bounds",
         ":structure_sphere",
         "//unbound/common:units",
         "//unbound/common:vec3",
@@ -269,6 +282,8 @@ cc_test(
     name = "structure_grid_test",
     srcs = ["structure_grid_test.cc"],
     deps = [
+        ":structure_bounds",
+        ":structure_contains",
         ":structure_grid",
         ":structure_sphere",
         "//unbound/common:units",
@@ -324,6 +339,7 @@ cc_library(
         ":structure_contains",
         ":structure_frame",
         ":structure_grid",
+        ":structure_shape",
         ":volume_sample",
         "//unbound/common:units",
         "//unbound/common:vec3",
@@ -442,9 +458,35 @@ cc_library(
     deps = [
         ":map_data",
         ":structure_frame",
+        ":structure_grid",
         ":structure_section",
+        ":structure_shape",
         ":volume_sample",
         "//unbound/common:units",
+        "//unbound/common:vec3",
+    ],
+)
+
+cc_test(
+    name = "spawn_surface_test",
+    srcs = ["spawn_surface_test.cc"],
+    data = [
+        "//maps:arx_novena_ta",
+        "//maps:ubd_skatepark",
+        "//maps:ubd_tutorial",
+    ],
+    deps = [
+        ":map_data",
+        ":spawn_surface",
+        ":structure_bounds",
+        ":structure_grid",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/structure:structure_primitive",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 
@@ -552,6 +594,7 @@ cc_test(
         ":structure_footprint",
         ":structure_reflect",
         ":map_data",
+        ":structure_shape",
         "//unbound/structure:structure_primitive",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -1044,6 +1087,7 @@ cc_library(
         ":map_data",
         ":map_feature",
         ":map_flag_modes",
+        ":structure_shape",
         ":terrain_refine",
         ":overview_surface",
         ":top_surface",
@@ -1309,6 +1353,7 @@ cc_test(
         ":structure_contains",
         ":structure_reflect",
         ":map_data",
+        ":structure_shape",
         "//unbound/structure:structure_primitive",
         "//unbound/structure:structure_style",
         "@googletest//:gtest",
@@ -1377,6 +1422,7 @@ cc_test(
         ":map_compile_lib",
         ":structure_contains",
         ":map_data",
+        ":structure_shape",
         "//src/unbound/testing:map_fixtures",
         "//unbound/common:sign_content",
         "//unbound/common:suit",
@@ -1616,6 +1662,7 @@ cc_test(
         ":structure_footprint",
         ":structure_reflect",
         ":map_data",
+        ":structure_shape",
         "//src/unbound/testing:map_fixtures",
         "//unbound/common:units",
         "//unbound/common:vec3",

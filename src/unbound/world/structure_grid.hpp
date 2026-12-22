@@ -12,7 +12,7 @@
 
 namespace unbound {
 
-/// \brief How far every face of a structure's grid box lies outside its bounding sphere, in mm.
+/// \brief How far every face of a structure's grid box lies outside the solid's own bounds, in mm.
 inline constexpr double k_structure_grid_box_pad_mm = 2.0;
 
 /// \brief The grid's nominal cell side in mm; a map wider than k_structure_grid_max_cells cells
@@ -51,14 +51,19 @@ struct StructureGrid {
     std::vector<std::int32_t> first_cell_y;
 };
 
-/// \brief The box structure `s` is filed under: on each axis, boundingSphere(s)'s centre ±
-///   (radius + k_structure_grid_box_pad_mm). Pure.
-/// \pre every field of `s` is finite.
+/// \brief The box structure `s` is filed under: a conservative box that contains the solid.
+/// \pre every field of `s` is finite, and structureBounds' preconditions hold for `s`.
+/// \detail On each axis the overlap of two ranges that both contain the solid: boundingSphere(s)'s
+///   centre ± (radius + k_structure_grid_box_pad_mm), and structureBounds(s) with each face moved
+///   out by k_structure_grid_box_pad_mm. Every point p with structureContainsPoint(s, p) lies
+///   inside it, at least k_structure_grid_box_pad_mm (up to rounding) away from every face; min_mm
+///   <= max_mm on each axis, also for a zero-extent primitive. The bounding sphere itself need not
+///   lie inside. Pure.
 [[nodiscard]] StructureBox structureGridBox(StructurePrimitive const& s);
 
 /// \brief The grid over `structures`, structure i at position i of the span. Pure and
 ///   deterministic.
-/// \pre every field of every structure is finite.
+/// \pre structureGridBox's preconditions hold for every structure.
 /// \detail Empty span: the default grid. Otherwise: boxes[i] = structureGridBox(structures[i]);
 ///   origin = the least min_mm.x and min_mm.y over all boxes; with extent = the larger of
 ///   (greatest max_mm.x - origin_x_mm) and (greatest max_mm.y - origin_y_mm), cell_mm =
