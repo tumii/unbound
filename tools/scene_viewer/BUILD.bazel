@@ -574,6 +574,7 @@ cc_test(
 # End-to-end smoke test: spawns :scene_viewer via runfiles (no shell), the same pattern as
 # tools/shaders:embed_test. Skips rather than fails when the sandbox has no GPU/display (the
 # binary's own documented exit code 3).
+# ISSUE 26-12-22-06 The scene viewer's smoke test outruns its time limit on a real display
 cc_test(
     name = "scene_viewer_smoke_test",
     srcs = ["scene_viewer_smoke_test.cc"],
