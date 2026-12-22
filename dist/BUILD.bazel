@@ -362,6 +362,7 @@ py_test(
     target_compatible_with = ["@platforms//os:linux"],
 )
 
+# ISSUE 26-12-22-21 Decide: may the packages ship maps converted from the Tribes games?
 pkg_files(
     name = "classic_t1_maps",
     srcs = ["//maps:classic_t1"],
