@@ -149,6 +149,7 @@ cc_library(
         "//unbound/state:match_stats",
         "//unbound/state:projectile",
         "//unbound/state:rubber_patch",
+        "//unbound/state:spectator_list",
     ],
 )
 

@@ -42,6 +42,7 @@
 #include "unbound/state/knowledge.hpp"
 #include "unbound/state/projectile.hpp"
 #include "unbound/state/rubber_patch.hpp"
+#include "unbound/state/spectator_list.hpp"
 
 // The behavioural rendering seam: an abstract Renderer the app shell drives,
 // with the concrete 2D (SDL_Renderer) and 3D (SDL_GPU) backends chosen at build
@@ -580,6 +581,13 @@ struct FrameScene {
     // Tab scoreboard (already joined + sorted by the shell).
     bool show_scoreboard = false;
     std::vector<ScoreRow> scoreboard;
+    /// Who watches the match: the group under the scoreboard's teams. Read only while
+    /// show_scoreboard; total 0 draws no group.
+    SpectatorList spectators;
+    /// The scoreboard takes mouse input: false while the window holds the mouse in relative mode.
+    bool scoreboard_clickable = false;
+    /// The spectators group starts open the first time a run draws it (scene viewer only).
+    bool spectators_start_open = false;
 
     // Always-on match HUD + this frame's round banner.
     MatchHudView match;
