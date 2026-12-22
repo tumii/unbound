@@ -49,6 +49,19 @@ From planning (standalone models, not the repo's code):
 - Energy rule of PX-2 over 100 ticks from empty: 500 / 750 / 1000; a full pool is stable. Medium empty to full: 267 ticks instead of 286.
 - Aim, stored round against the mark, moving shooter, mortar at its 100 m/s, 395 reachable marks between 20 and 280 m: mean miss 5.9 mm and worst 53 mm today, 1.6 and 13 mm with a rounded bisection. Rounding costs about 40 % per simulated tick (13.0 -> 18.4 ns).
 
+First-hit query, probe `probes/first-hit-query-1`, BASE `5a7271aa7`:
+
+- 1.48 million paths on six maps: no contact later than 0.01 mm, no wrong normal.
+- A whole rope leg: mean 0.1 to 7 µs, worst 99 µs; sampled 26 to 1105 µs, worst 12 ms.
+- One tick of a round or agent: about as fast as sampling or faster, up to twice as slow for an agent among pipes (2.2 against 1.2 µs).
+
+Re-profile on `5a7271aa7` with `perf`, 10 s per scenario, machine not idle, inclusive shares of `stepWorld`:
+
+- Rope scenario of PX-4 (16 agents), 2.5 ms per step, about 0.35 ms for the same number of agents without ropes: `updateRopePivots` 93 %, in it `sweepLeg` 72 % and the terrain samples 20 %. With 16 hooks in flight at once over the channel single steps took 11 to 34 ms.
+- Firefight, 0.33 ms: `stepProjectile` 63 %, in it `sweepBoundaries` 36 %; the laser's `clearanceAlong` 26 %.
+- Laser, 0.12 ms: `clearanceAlong` 76 %.
+- A lone skiing agent, 2 to 5 µs: ski surface queries about 40 %.
+
 Dependents (`bazel query 'rdeps(//..., <target>)'`): `world:structure_grid` 1024, `world:map_data` 1022, `//unbound/state:agent` 966, `world:structure_footprint` 661, `physics:solid_set` 447, `physics:sim` 432.
 
 ## Branch rules
@@ -68,34 +81,29 @@ Dependents (`bazel query 'rdeps(//..., <target>)'`): `world:structure_grid` 1024
 | PX-1 | `PLAN-structure-grid-tight.md`: tight grid boxes, surface height on the grid | W1, W2 | identical | normal | - | **merged** |
 | PX-2 | `PLAN-energy-remainder.md`: medium regeneration, shield comment | E5 | moves | normal | - | ready |
 | PX-3 | `PLAN-aim-rounds-as-round.md`: ballistic aim flies the stored round | X1 | identical | normal | - | **merged** |
-| PX-4 | Rope bench scenario, then a re-profile of firefight, laser, rope and a lone agent | R1, 26-10-25-07 | - | low | PX-1 | planned |
-| PX-5 | The exact first-hit query, a leaf with no user yet | X3 | identical | high | PX-1, probe | planned |
+| PX-4 | `PLAN-rope-bench.md`: a rope scenario for the perf gate | R1, 26-10-25-07 | - | low | PX-1 | ready |
+| PX-5 | `PLAN-first-hit-query.md`: the exact first-hit query, a leaf with no user yet; pipe overlaps exact at mouths and lips | X3, X4 (lips), 26-10-11-10, 26-12-13-01 | identical | high | PX-1 | ready |
 | PX-6 | Rounds on the query; the earliest surface wins | E1, E3, E4 (rounds), 26-09-28-14 | moves | high | PX-5 | planned |
 | PX-7 | Rope legs on the query | R1, 26-10-25-05, -07; R5 if cheap | moves | normal | PX-4, PX-5 | planned |
 | PX-8 | Agents on the query; push-outs | E2, E4 (agents), X2, X3, 26-10-18-15, 26-12-16-06 | moves | high | PX-6 | planned |
 | PX-9 | Rope behaviour, split in two: pivots and rims (R2, R3, R4, R7, 26-10-25-08); the deployable target (R6, wire) | R2, R3, R4, R6, R7 | moves | normal | PX-7 | planned |
-| PX-10 | Lean step for one agent and no rounds; shared ski candidates | W5, W4 | identical | normal | PX-4, PX-8 | planned |
+| PX-10 | Lean step: region boundaries of rounds, then ski queries | W4, re-profile | identical | normal | PX-8 | planned |
 | PX-11 | `PLAN-physics-exact-cleanup.md` | leftovers | - | low | all | at the branch end |
 
-PX-1, PX-2 and PX-3 touch disjoint files except `physics/BUILD.bazel`; two of them can run in parallel.
+PX-4 and PX-5 touch disjoint files and can run in parallel.
 
 What the planner of each later piece starts from:
 
-- **PX-4.** Several agents swinging on ropes near structures, as `tools/bench/scenarios/skatepark_rope.sh` on `layout.sh`, added to `SCENARIOS` in `perf_gate.py`; the baseline is recorded by the orchestrator. Verify by a run that the hooks attach and hold. The re-profile decides PX-10's content and whether anything of W6 and W7 is worth a piece.
-- **PX-5.** Input: a segment or an upright capsule moving in a straight line, a radius (0 for shockwave parts, 7.5 mm for the rope, the body's otherwise), one primitive. Output: the first time of contact in [0, 1], the normal and the contact point there.
-  - Planner's leaning for convex solids (box, wedge, frustum, sphere, capsule): the distance between a convex body moving in a straight line and a convex solid is a convex function of time. A Newton step from the start therefore never overshoots the first contact and ends early when the distance stops falling, which is the common case of a rope lying along a wall. The existing overlap functions already return that distance and its normal when asked with a large radius.
-  - Arcs and bends are not convex: solve the shells, cuts and lips piecewise, as `segment_solid.cpp` does for radius 0, or bracket each piece and refine. A sloped arc's reported penetration is scaled by the shear; do not take it for a distance unchecked.
-  - Probe before ready: iterations, worst time and disagreement against a dense sampled sweep on baked maps, per kind and radius, with grazing and parallel legs over-represented. The decision rule and a sanity line go into the brief.
 - **PX-6.** Gather the times of impact of map edge, region faces, ceiling, ground, pinch and solids, respond once to the earliest. Solids touched at t = 0 go into the sweep's `skipped` list and the rest is swept. Acceptance from the report: a part at 69.4 m/s stops at 100, 600 and 1200 mm solids from every start offset; the same shot leaves a wall with the same velocity with and without a floor behind it; a round touching a slab still stops at the wall. `beam_segment_step_world_test`'s 2 m box goes back to a thin one.
-- **PX-7.** `sweepLeg` uses the query; the terrain part can use `segmentSolidLength`. The far leg is re-swept when its near point moves. Judge by PX-4's scenario.
+- **PX-7.** `sweepLeg` uses the query (72 % of the rope scenario's step). The terrain check samples `pointInSolidColumn` every 250 mm and is another 20 %, so it moves to the exact segment test in the same piece (`segmentSolidLength` also counts structures: it needs a terrain-only form). The far leg is re-swept when its near point moves. Judge by PX-4's scenario.
 - **PX-8.** Two plans if it passes a dozen files: first E2 (a horizontal fallback normal by agent order; the push swept against terrain and structures, the other agent takes the rest) with X2 (depth per face over the whole axis), then the agent sweep. Acceptance: two agents at the same x, y on `flatFloor` both end at or above the floor. Look at 26-12-16-04 and -05 while there.
 - **PX-9.** R2: `updateRopePivots` takes the capsule centre as the owner end, so the band's two owner ends become one and a view turn no longer moves a pivot; the hook still leaves the muzzle when cast. The drawn rope adds a last leg from the point nearest the owner to the muzzle, in every view that draws it. R7's storage is worked out in the report: `k_edge` on the arc, one feature per sweep end, `admits` unchanged. R6 adds a `k_deployable` target: snapshot version, kernel hash and replays together.
-- **PX-10.** Re-read W4 against the code after PX-8. The closed form for the ledge top moves the hash and is left out unless the developer wants it.
+- **PX-10.** Allocations (W5) do not show in the profile and are dropped. In a firefight the largest single cost is a round's sweep against region boundaries (`sweepBoundaries`, 36 % of the step). Its candidate regions are already filtered by cell, but `shapeBoundary` measures every edge of a candidate polygon (up to 710 on `ubd_skatepark`) at three points of the path: give the edges boxes, so far ones are skipped with the same result. Then W4: re-read it against the code after PX-8. The closed form for the ledge top moves the hash and is left out unless the developer wants it.
 
 Follow-up, not planned (the orchestrator files an issue for each group that has none, when the branch merges):
 
-- X4: vertical terrain contact, no swept terrain test for agents, regions sampled at three points, the tick's rest dropped after a contact, contacts in index order, fixed-step line marches, sampled arc lips.
-- W6 and W7, until PX-4's re-profile says otherwise.
+- X4: vertical terrain contact, no swept terrain test for agents, regions sampled at three points, the tick's rest dropped after a contact, contacts in index order, fixed-step line marches (`clearanceAlong` is 76 % of the laser scenario's step, about 0.1 ms).
+- W5, W6 and W7: the re-profile shows no gain worth a piece of its own.
 - Section 7: in-tree sin, cos, atan2 and exp, only if routes are trained on one CPU type and replayed on another.
 - For the route rework (ISSUE 26-12-16-03): W3, whose resume rules are in the report's section 5, and the follower asking for the surface height once per leg. The unmerged branch `route-pass-clusters` changes the same files.
 
@@ -107,11 +115,12 @@ Follow-up, not planned (the orchestrator files an issue for each group that has 
 
 ## In flight (orchestrator)
 
-Nothing.
+- PX-5, a `coder_high` in its own worktree, from the commit that adds its plan. PX-4 follows when a lane is free.
 
 ## Resume here (orchestrator)
 
-PX-1 and PX-3 are merged. The planner writes PX-4 and probes PX-5; both can start.
+PX-1 and PX-3 are merged. PX-4 and PX-5 are ready and can run side by side; after PX-4 merges, record `skatepark_rope` for `dev` on a quiet machine.
+After PX-5: the planner writes PX-6 and PX-7.
 PX-2 moves a kernel hash: it waits until `feature/spectating` is in `main` and `main` is merged in here.
 Next free issue number: 26-12-22-32.
 
