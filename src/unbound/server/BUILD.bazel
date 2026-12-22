@@ -503,6 +503,29 @@ cc_test(
     ],
 )
 
+# How long a joiner on a team without a body stays live under a spectator delay, over the loopback
+# link.
+cc_test(
+    name = "game_host_bodiless_delay_test",
+    srcs = ["game_host_bodiless_delay_test.cc"],
+    deps = [
+        ":game_host",
+        "//src/unbound/net",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_stream",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:chat",
+        "//unbound/common:game_version",
+        "//unbound/common:suit",
+        "//unbound/game:game_mode",
+        "//unbound/game:match_phase",
+        "//unbound/state:agent",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # GameHost's delayed joiners: what is withheld, the batches they get instead, the switch to and from
 # live, and the same match compared with and without events, over the loopback link.
 cc_test(
