@@ -23,7 +23,9 @@ struct Explosion {
     weapon::WeaponType source_weapon = weapon::WeaponType::k_none;
     /// For the visual fade only: the blast force is applied once, never re-applied.
     TickPoint spawn_timestamp = tickFromNanos(0);
-    /// The agent whose round or mine made this blast (ExplosionEvent::owner); 0 when unknown.
+    /// The agent whose round or mine made this blast (ExplosionEvent::owner). Every value is
+    /// a valid agent id, the default included (k_ego_agent_id, unbound/state/world.hpp), so none
+    /// marks a missing owner.
     std::uint64_t owner = 0;
     /// The blast's ExplosionEvent::projectile_id: the round's spawn.id, or for a mine
     /// deployableProjectileId(mine.spawn.id, 0). The id unbound/kinematics/round_knowledge.hpp's

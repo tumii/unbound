@@ -133,6 +133,8 @@ enum class SnapshotSections : std::uint8_t {
 /// above), and a deployable's half extents are narrowed to i32 per axis (a value outside i32
 /// wraps; a non-positive decoded one throws), so their width alone keeps them inside
 /// k_max_wire_coordinate_mm.
+/// An explosion record is its `position`, `source_weapon` (u8), `spawn_timestamp`, then `u64 owner`
+/// and `u64 projectile_id`; every u64 value of those two is valid and decodes unchanged.
 /// A deployable record ends with `..., tracked_agent, u8 falling (0/1), fall_velocity` (i64 mm/s
 /// per axis).
 /// With `k_per_viewer` in `sections`, each agent record starts with `u8 form`: 1 for the agent
