@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include "src/unbound/audio/sound_types.hpp"
@@ -29,9 +30,11 @@
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/vec3.hpp"
+#include "unbound/game/flag.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_phase.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/flag.hpp"
 #include "unbound/state/rules.hpp"
 
 namespace unbound::shell {
@@ -703,6 +706,20 @@ class OwnTeamTargetsTest : public CamerasTest {
         m_in.view = view;
     }
 
+    // Replaces the view's flags by one per entry of `holders`, held by it in `phase`.
+    void setFlags(Ids const& holders, FlagPhase phase = FlagPhase::k_carried) {
+        std::vector<FlagState> flags;
+        for (std::uint64_t const holder : holders) {
+            FlagState flag;
+            flag.live.phase = phase;
+            flag.live.holder = holder;
+            flags.push_back(flag);
+        }
+        auto view = std::make_shared<SessionView>(*m_in.view);
+        view->flags = std::make_shared<std::vector<FlagState> const>(std::move(flags));
+        m_in.view = view;
+    }
+
     Ids targetIds() const {
         Ids ids;
         for (PlayerState const& a : spectatorTargets(m_state, *m_in.view)) {
@@ -740,6 +757,70 @@ TEST_F(OwnTeamTargetsTest, ATeamlessPlayerFollowsNobodyWithOrWithoutABody) {
         setTeamView(0, false, has_body);
         EXPECT_TRUE(targetIds().empty()) << has_body;
     }
+}
+
+TEST_F(OwnTeamTargetsTest, ATeamlessPlayerFollowsExactlyTheFlagCarriersInTheViewsOrder) {
+    for (bool const has_body : {false, true}) {
+        SCOPED_TRACE(has_body ? "with a body" : "without a body");
+        setTeamView(0, false, has_body);
+        setFlags({6});
+        EXPECT_EQ(targetIds(), (Ids{6}));
+        setFlags({7, 9});
+        EXPECT_EQ(targetIds(), (Ids{9, 7}));
+        setFlags({42});
+        EXPECT_TRUE(targetIds().empty()) << "the player itself carries it";
+    }
+}
+
+TEST_F(OwnTeamTargetsTest, AFlagNobodyCarriesGivesATeamlessPlayerNoTarget) {
+    for (FlagPhase const phase : {FlagPhase::k_home, FlagPhase::k_flying, FlagPhase::k_dropped}) {
+        setTeamView(0);
+        setFlags({9}, phase);
+        EXPECT_TRUE(targetIds().empty()) << static_cast<int>(phase);
+    }
+}
+
+TEST_F(OwnTeamTargetsTest, ANumberedTeamsTargetsAreItsTeamWhoeverCarriesAFlag) {
+    setTeamView(1);
+    for (std::uint64_t const holder : {std::uint64_t{9}, std::uint64_t{6}}) {
+        setFlags({holder});
+        EXPECT_EQ(targetIds(), (Ids{5, 6})) << holder;
+    }
+}
+
+TEST_F(OwnTeamTargetsTest, ACarrierChangesNothingWhereEveryAgentIsATarget) {
+    setTeamView(0, /*playback=*/true);
+    setFlags({9});
+    EXPECT_EQ(targetIds(), m_everyone) << "a playback";
+    setTeamView(k_spectator_team);
+    setFlags({9});
+    EXPECT_EQ(targetIds(), m_everyone) << "a spectator";
+    setTeamView(0, false, /*has_body=*/true);
+    setFlags({9});
+    m_state.debug_spectate = true;
+    EXPECT_EQ(targetIds(), (Ids{5, 9, 6, 7, 8, 42})) << "debug spectate";
+}
+
+// The followed carrier throws its flag: the camera waits for it as for a dead target.
+TEST_F(OwnTeamTargetsTest, TheCameraAwaitsAFollowedCarrierThatLostTheFlag) {
+    setTeamView(0);
+    setFlags({9});
+    (void)watch();
+    (void)run({SpectatorKey{{SpectatorCommandKind::k_next}}});
+    (void)watch();
+    SpectatorStepContext context;
+    context.supports_mouselook = true;
+    context.destination = CameraPose{};
+    (void)stepSpectatorCamera(m_state, m_in, context);
+    ASSERT_TRUE(m_state.spectate.following);
+    ASSERT_EQ(m_state.spectate.target_id, std::optional<std::uint64_t>{9});
+
+    setFlags({9}, FlagPhase::k_flying);
+    (void)watch();
+    (void)stepSpectatorCamera(m_state, m_in, context);
+    EXPECT_FALSE(m_state.spectate.following);
+    EXPECT_TRUE(m_state.spectator_camera.awaiting());
+    EXPECT_EQ(m_state.spectator_camera.target(), std::optional<std::uint64_t>{9});
 }
 
 // Neither a body nor, in a teamless mode, an agent id: no side yet, so nothing is left out.

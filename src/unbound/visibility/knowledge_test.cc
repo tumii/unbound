@@ -801,6 +801,131 @@ TEST(StepKnowledgeTest, AWalledEnemyWithManyCandidatesDoesNotStallTheOthers) {
     EXPECT_FALSE(entryOf(scene.knowledge, 1)->seen);
 }
 
+// --- stepKnowledge: a flag's carrier ---
+
+// `flag` in the hands of `holder`.
+FlagState carriedBy(FlagState flag, std::uint64_t holder) {
+    flag.live.phase = FlagPhase::k_carried;
+    flag.live.holder = holder;
+    return flag;
+}
+
+// A StepScene whose sensor looks away from the enemy, so nothing but a flag tells of it; the flags'
+// stand is beyond its own sphere's reach. A teamless scene has both agents on team 0.
+struct CarrierScene : StepScene {
+    explicit CarrierScene(KnowledgeSide side = k_side) : StepScene(std::numbers::pi) {
+        knowledge.side = side;
+        if (side.team_id != 0) return;
+        for (PlayerState& agent : world.agents) agent.spawn.team_id = 0;
+    }
+    static FlagState flag(std::uint8_t team) {
+        return flagOf(team, -2.0 * mmOf(k_flag_stand_detection.sparse_range), 0);
+    }
+};
+
+TEST(StepKnowledgeFlagCarrierTest, AnUnseenEnemyWithAnyTeamsFlagIsFullyKnownButNotTracked) {
+    for (KnowledgeSide const side : {k_side, KnowledgeSide{0, 0}}) {
+        for (std::uint8_t const flag_team : {std::uint8_t{1}, std::uint8_t{2}, std::uint8_t{0}}) {
+            SCOPED_TRACE(testing::Message()
+                         << "side " << int{side.team_id} << ", flag " << int{flag_team});
+            CarrierScene scene(side);
+            scene.world.flags = {CarrierScene::flag(flag_team)};
+            ASSERT_EQ(sphereQuarters(scene.world, side, scene.world.agents[1]), 0) << "test setup";
+            scene.step();
+            ASSERT_EQ(scene.info(), (AgentInfo{0, false})) << "test setup: unknown without it";
+
+            scene.world.flags = {carriedBy(CarrierScene::flag(flag_team), 1)};
+            scene.step(0 * ns);
+            ASSERT_NE(entryOf(scene.knowledge, 1), nullptr);
+            EXPECT_EQ(entryOf(scene.knowledge, 1)->gathered, k_info_gathered_max);
+            EXPECT_FALSE(entryOf(scene.knowledge, 1)->tracked_until.has_value());
+            EXPECT_EQ(scene.info(), (AgentInfo{k_info_quarters, false}));
+        }
+    }
+}
+
+TEST(StepKnowledgeFlagCarrierTest, ACarrierStaysFullyKnownForAsLongAsItCarries) {
+    CarrierScene scene;
+    scene.world.flags = {carriedBy(CarrierScene::flag(1), 1)};
+    for (int s = 0; s < k_full_decay_steps; ++s) {
+        scene.step();
+        ASSERT_EQ(scene.info(), (AgentInfo{k_info_quarters, false})) << "step " << s;
+    }
+}
+
+TEST(StepKnowledgeFlagCarrierTest, TheHolderOfAFlagThatIsNotCarriedIsNotKnown) {
+    for (FlagPhase const phase : {FlagPhase::k_home, FlagPhase::k_flying, FlagPhase::k_dropped}) {
+        CarrierScene scene;
+        FlagState flag = carriedBy(CarrierScene::flag(1), 1);
+        flag.live.phase = phase;
+        scene.world.flags = {flag};
+        scene.step();
+        EXPECT_EQ(scene.info(), (AgentInfo{0, false})) << static_cast<int>(phase);
+    }
+}
+
+TEST(StepKnowledgeFlagCarrierTest, OnlyTheCarrierIsKnownNotTheEnemyBesideIt) {
+    CarrierScene scene;
+    scene.world.agents.push_back(agentAt(2, 2, k_far_mm, 2000));
+    scene.world.flags = {CarrierScene::flag(2), carriedBy(CarrierScene::flag(1), 2)};
+    scene.step();
+    EXPECT_EQ(scene.info(1), (AgentInfo{0, false}));
+    EXPECT_EQ(scene.info(2), (AgentInfo{k_info_quarters, false}));
+}
+
+TEST(StepKnowledgeFlagCarrierTest, AgentZeroIsAValidCarrier) {
+    CarrierScene scene;
+    scene.world.agents = {agentAt(3, 1, 0, 0, std::numbers::pi), agentAt(0, 2, k_far_mm, 0)};
+    scene.world.flags = {CarrierScene::flag(1)};
+    scene.step();
+    ASSERT_EQ(scene.info(), (AgentInfo{0, false})) << "nobody carries it";
+    scene.world.flags = {carriedBy(CarrierScene::flag(1), 0)};
+    scene.step();
+    EXPECT_EQ(scene.info(), (AgentInfo{k_info_quarters, false}));
+}
+
+TEST(StepKnowledgeFlagCarrierTest, ADeadEnemyNamedAsHolderHasNoEntry) {
+    CarrierScene scene;
+    scene.world.flags = {carriedBy(CarrierScene::flag(1), 1)};
+    scene.world.agents[1].live.vitals.armor = 0;
+    scene.step();
+    EXPECT_EQ(entryOf(scene.knowledge, 1), nullptr);
+}
+
+TEST(StepKnowledgeFlagCarrierTest, ATeammateWithAFlagStillHasNoEntry) {
+    CarrierScene scene;
+    scene.world.agents.push_back(agentAt(5, 1, k_far_mm, 2000));
+    scene.world.flags = {carriedBy(CarrierScene::flag(2), 5)};
+    scene.step();
+    EXPECT_EQ(entryOf(scene.knowledge, 5), nullptr);
+    EXPECT_EQ(scene.info(2), std::nullopt);
+}
+
+TEST(StepKnowledgeFlagCarrierTest, OnceTheFlagIsDroppedOneQuarterDrainsPerQuarterDuration) {
+    CarrierScene scene;
+    scene.world.flags = {carriedBy(CarrierScene::flag(1), 1)};
+    scene.step();
+    ASSERT_EQ(scene.info(), (AgentInfo{k_info_quarters, false}));
+    scene.world.flags[0].live.phase = FlagPhase::k_dropped;
+    int const steps_per_quarter = static_cast<int>(k_info_quarter_duration / k_period_step);
+    for (int q = k_info_quarters - 1; q >= 0; --q) {
+        for (int s = 0; s < steps_per_quarter; ++s) scene.step();
+        EXPECT_EQ(scene.info(), (AgentInfo{static_cast<std::uint8_t>(q), false}));
+    }
+}
+
+TEST(StepKnowledgeFlagCarrierTest, ACarriersSeenVerdictIsLeftUnchanged) {
+    for (bool const seen : {false, true}) {
+        CarrierScene scene;
+        scene.startWith({.agent_id = 1, .gathered = 0 * ns, .seen = seen});
+        scene.world.flags = {carriedBy(CarrierScene::flag(1), 1)};
+        // Facing the enemy exactly when the held verdict says unseen: a fresh one would differ.
+        scene.world.agents[0].live.look.view_yaw = yawToQuantum(seen ? std::numbers::pi : 0.0);
+        scene.step();
+        EXPECT_EQ(entryOf(scene.knowledge, 1)->seen, seen);
+    }
+}
+
 // --- KnowledgeTracker ---
 
 TEST(KnowledgeTrackerTest, TheFirstUpdateStepsOnce) {
