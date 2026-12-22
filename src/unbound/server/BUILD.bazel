@@ -1757,3 +1757,23 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# The match recorded once for every delayed spectator: encoded batches of ticks, and which of them
+# are old enough to send.
+cc_library(
+    name = "delay_ring",
+    srcs = ["delay_ring.cpp"],
+    hdrs = ["delay_ring.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/net:delay_stream",
+        "//src/unbound/net:messages",
+        "//src/unbound/replay:format",
+        "//src/unbound/replay:recorder",
+        "//src/unbound/sync:record_delta",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/sync:snapshot_records",
+        "//unbound/state:agent_presentation",
+        "//unbound/state:world",
+    ],
+)
