@@ -121,8 +121,8 @@ Suggested order when one lane runs: K1, L1, H1, then L1b, H1b, H1c, K2a, K2b, K2
 
 ## Branch state (orchestrator)
 
-- Forked from `main` at 404c2d4b9; `main` last merged in at: 3b3470154.
-- Branch head after the last merge: 037cf738a (L2c); its gate result is in the run log. Snapshot version 88, both kernel hashes re-pinned (D13; the old hashes held with only the layout and version unchanged). `k_game_versions` still ends at 87: the version cut at the branch end adds the row.
+- Forked from `main` at 404c2d4b9; `main` last merged in at: 551ea8b07.
+- Branch head after the last merge: 5acc1796c (`main` merged in; L2c before it, 037cf738a); its gate result is in the run log. Snapshot version 88, both kernel hashes re-pinned (D13; the old hashes held with only the layout and version unchanged). `k_game_versions` still ends at 87: the version cut at the branch end adds the row.
 - Open issue files the branch filed: low 26-12-21-23, low 26-12-22-02 (older than the branch, also on `main`), low 26-12-22-06, low 26-12-22-07, low 26-12-22-08 and -09 (older than the branch), low 26-12-22-10, -11, -12, -13, -14, -15, -16 (older than the branch), -17, -18.
 
 ## In flight (orchestrator)
@@ -131,7 +131,7 @@ Nothing runs. The first L2c design (`worktree-agent-a4e2d889753657352`, 759c1b49
 
 ## Resume here (orchestrator)
 
-Every piece but L5 and Z is merged. Next: the cleanup plan Z from the planner; the branch end after it. L5 waits for the developer's answer to open decision 1. D21 lists planner's choices for the developer to confirm.
+Every piece but L5 and Z is merged. Branch end so far: `main` is merged in and `PLAYTEST.md`, STATUS and KEYS are checked against it. Next: the cleanup plan Z from the planner, then the rest of the branch end. L5 waits for the developer's answer to open decision 1. D21 lists planner's choices for the developer to confirm.
 
 ## Leftovers for the cleanup plan (orchestrator)
 
