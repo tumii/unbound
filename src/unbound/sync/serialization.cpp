@@ -1206,6 +1206,8 @@ void putExplosion(Bytes& b, Explosion const& e) {
     putPoint(b, e.position);
     putU8(b, static_cast<std::uint8_t>(e.source_weapon));
     putTick(b, e.spawn_timestamp);
+    putU64(b, e.owner);
+    putU64(b, e.projectile_id);
 }
 /// \brief Reads an `Explosion::source_weapon`: `checkedWeapon`, and a weapon with a
 ///   `weapon::Explosion`, else throws `std::runtime_error`.
@@ -1242,6 +1244,8 @@ Explosion getExplosion(Reader& r) {
     e.position = getPoint(r);
     e.source_weapon = checkedExplosionWeapon(r);
     e.spawn_timestamp = getTick(r);
+    e.owner = r.u64();
+    e.projectile_id = r.u64();
     return e;
 }
 
