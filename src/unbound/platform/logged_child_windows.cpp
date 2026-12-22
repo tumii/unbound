@@ -1,5 +1,7 @@
 /// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
+// ISSUE 26-12-22-20 The Windows half of the map editor's bake has never been built
+
 #include <windows.h>
 
 #include "src/unbound/platform/logged_child.hpp"

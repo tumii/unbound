@@ -2006,6 +2006,7 @@
   /** \brief Whether the open map differs from the one last opened, created or saved: false without
    *   a map and after every edit since was undone. Moving the observer and choosing the active
    *   layer are edits too (editor.json holds them). */
+  // ISSUE 26-12-22-19 Decide: the map editor asks before unsaved edits are lost
   function hasUnsavedEdits() {
     return !!state.model && state.model !== state.cleanModel;
   }

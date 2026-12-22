@@ -2536,6 +2536,13 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
 - P-CFG-58 Start from the panel saves per domain (`./play --configure` with your own set active in every domain, e.g. `mine`): change a value in two tabs without pressing their bars' save, then Play local: both `mine.<domain>.cfg` files hold the new values and the game starts with them; the status line reads "saved .../mine.<domain>.cfg" lines. With the hud tab on `default`, change a hud value and Play local: the prompt asks for a new name; cancel reads "not saved" and nothing starts; a name saves the hud file under it and starts. Wrong: a `default.*.cfg` file changed; a start with the old values. Unphotographed.
 - P-CFG-66 Gender under game (`./play --configure`): play > tutorial shows no gender row; settings > game has `player_gender`; set female, save the game bar, Play local: the own body is female. Esc > game tab shows it.
 - P-CFG-67 Graphics presets (`./play --configure`, and Esc in game): the graphics config bar offers `low`, `medium` and `high`; selecting `low` draws capsules with no glow, `medium` primitive bodies, `high` mesh suits with 128 local lights; `mesh_quality` shows only while `suit_model` is mesh; saving an edit to a preset asks for another name. A fresh config dir's wizard preselects detail `high`.
+- P-CFG-90 Map editor tab (`./play --configure`, browser window 1280x720, then 1920x1080), in Firefox (Chromium is checked by script):
+  - Hover the sixth icon (a square grid of four cells after the info icon): the tooltip says "map editor". Click it: the editor spans the full window width below the top bar, no page scrollbar appears, and only the status line's thin dark strip stays free at the bottom.
+  - Press B without clicking first: the Box tool lights up.
+  - New, draw a box, switch to settings and back: the box and the view are still there.
+  - `./play --map-editor` opens the browser on this page.
+  - Wrong: a page scrollbar; the editor cut off at the bottom; the drawing gone after switching.
+- P-CFG-91 The panel in real browsers (`./play --configure`, once in Firefox and once in Chromium, at the printed `http://127.0.0.1:<port>/`, then at `http://localhost:<port>/`): save a config under a new name, start a local game, quit the panel with its quit button. Correct: every action works at both addresses. Wrong: a status text "request from another page refused".
 
 ## MAP Maps and tools
 - P-MAP-01 Classic maps (`raindance_t1`, `dangerous_crossing_t1`, `katabatic_t2`, `dangerous_crossing_t2`, `raindance_t2`, `katabatic_ta`, `raindance_ta`, `dangerous_crossing_ta`, `arx_novena_ta`): base-to-base travel without dash on each is near the CSV's 30 s; note the numbers.
@@ -2559,6 +2566,16 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Wheel, and Shift+wheel over a cut, with a mouse and with a touchpad: the point under the cursor stays put; Shift+wheel stretches only the heights. H fits the heights again.
   - Wrong: a cut showing another stretch than the plan view; a zoom that jumps; a context menu or autoscroll.
 
+- P-MAP-140 Map editor, open, save and bake (repo root, after `bazel build //...`; Chromium is checked by script, so do it in Firefox):
+  - `./run_map_editor`: the browser opens on the map editor page. The dropdown lists one name per `maps/*_source` folder in alphabetical order, `arx_novena_ta` first and `ubdev_tilt_park` last.
+  - Open `ubdev_testbed`: three layers, and the status ends in `(maps/ubdev_testbed_source)`. Draw a box, Save: `saved maps/ubdev_testbed_source (N files) — Bake to rebuild`. `git status` shows `ubdev_testbed.json` and a new `editor.json`, nothing else.
+  - Bake: the button greys out, and within a minute the status reads `bake ok: ubdev_testbed — start a new game to play it`. Host a game from the play tab and enter `/dev_test_map ubdev_testbed`: the box is there.
+  - Afterwards `git checkout maps/ubdev_testbed_source && rm maps/ubdev_testbed_source/editor.json`, and bake again.
+  - Wrong: "map list failed"; files of another map changed; the page hangs during a bake; the game without the box.
+- P-MAP-141 Map editor in a shipped Linux folder (developer machine, docker running): run `tools/package-linux.sh`, unpack `dist-out/unbound-linux-x64.tar.gz` outside the repo, unzip `dist-out/unbound-maps-raw-ubd.zip` into the `unbound` folder, run `./unbound` there and click the map icon.
+  1. Open `ubd_drop`, place one large box beside a flag stand, save, bake. Correct: the status reads `bake ok: ubd_drop — start a new game to play it`. Wrong: an empty map list, or `bake failed`.
+  2. Play `ubd_drop` from the same panel. Correct: the box stands where you placed it. Wrong: the map without the box.
+- P-MAP-142 The same on Windows: the zip from `.\tools\windows\build.ps1 -Package`, unzipped outside the code folder, and the same `unbound-maps-raw-ubd.zip` unzipped into its `unbound` folder; start `unbound.exe` and do both steps of P-MAP-141. Correct: as there, and no console window stays open after the bake. Wrong: `bake failed`, or a SmartScreen or antivirus block of `map_compile.exe` (note its text).
 - P-MAP-13 Tapered base faces (`./play --host`, `/force map dangerous_crossing_t2`, 3D, any suit): fly to each base: the main block under the roof tunnel narrows toward the top on two opposite sides, on a plate bevelled all round (Wrong: straight sides, z-fighting; Over: lean visible from across the map).
   - Ski off the block's top across a sloped side: you slide down the face like a steep ramp, no snag at the face edges; wall-lock (ski) on a sloped side holds along the slanted face.
   - 2D view (`render_mode = 2d`) through a base: the block's cut is a trapezoid, not a rectangle (not photographable).
