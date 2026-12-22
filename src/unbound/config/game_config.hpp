@@ -725,7 +725,7 @@ struct GameConfig {
         "size=276,18 font=11";
     std::string hud_element_28 =
         "type=transport name=pov_transport when=follow anchor=bottom-right offset=-264,-224 "
-        "size=140,28";
+        "size=140,28 font=11";
     std::string hud_element_29 =
         "type=speed_dial name=pov_speed when=follow anchor=bottom-right offset=-44,-224 "
         "size=212,28";

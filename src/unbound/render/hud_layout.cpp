@@ -1548,6 +1548,7 @@ std::array<std::string, 64> defaultHudLines() {
     place(pov_transport, HudElementType::k_transport, "pov_transport", HudAnchor::k_bottom_right,
           -264.0f, -224.0f, 140.0f, 28.0f);
     pov_transport.when = HudShowWhen::k_follow;
+    pov_transport.font_px = 11.0f;
     lines[next++] = serializeHudElement(pov_transport);
 
     HudElement pov_speed;
