@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
@@ -851,6 +852,87 @@ TEST(SceneViewerSmokeTest, StagedShootoutIntermissionWithBannerAndBoardWritesASh
     std::string const shot = out_dir + "/0.png";
     ASSERT_TRUE(std::filesystem::exists(shot)) << shot << " was not written";
     EXPECT_GT(std::filesystem::file_size(shot), 0u);
+}
+
+// The default spectator HUD over the player fixture and a recording's timeline, following an ego of
+// team 2.
+TEST(SceneViewerSmokeTest, SpectatorHudForATeamTwoEgoWithRowsAndPlaybackWritesAShot) {
+    std::string const out_dir = testing::TempDir() + "/scene_viewer_smoke_spectator_hud";
+    std::filesystem::remove_all(out_dir);
+    int const status =
+        runSceneViewer({"--out", out_dir, "--spectator-hud", "--ego-team", "2", "--spectator-rows",
+                        "8", "--playback", "60/300", "--at", "0"});
+    if (status == 3) {
+        GTEST_SKIP() << "no GPU/display available here: scene_viewer exited 3 (its documented "
+                        "no-device path)";
+    }
+    ASSERT_EQ(status, 0);
+    std::string const shot = out_dir + "/0.png";
+    ASSERT_TRUE(std::filesystem::exists(shot)) << shot << " was not written";
+    EXPECT_GT(std::filesystem::file_size(shot), 0u);
+}
+
+// The player HUD as a follow of the ego.
+TEST(SceneViewerSmokeTest, PovHudOverTheDefaultLayoutWritesAShot) {
+    std::string const out_dir = testing::TempDir() + "/scene_viewer_smoke_pov_hud";
+    std::filesystem::remove_all(out_dir);
+    int const status =
+        runSceneViewer({"--out", out_dir, "--hud", "default", "--pov-hud", "--at", "0"});
+    if (status == 3) {
+        GTEST_SKIP() << "no GPU/display available here: scene_viewer exited 3 (its documented "
+                        "no-device path)";
+    }
+    ASSERT_EQ(status, 0);
+    std::string const shot = out_dir + "/0.png";
+    ASSERT_TRUE(std::filesystem::exists(shot)) << shot << " was not written";
+    EXPECT_GT(std::filesystem::file_size(shot), 0u);
+}
+
+// Writes a --hud file of the 64 element lines with only the first two set and returns its path.
+std::string writeTwoElementHud(std::string const& name, std::string const& first,
+                               std::string const& second) {
+    std::string path = testing::TempDir() + "/" + name + ".hud.cfg";
+    std::ofstream file(path, std::ios::trunc);
+    file << "hud_element_1 = " << first << "\nhud_element_2 = " << second << "\n";
+    for (int i = 3; i <= 64; ++i) file << "hud_element_" << i << " = \n";
+    return path;
+}
+
+// Under --pov-hud with a team-2 ego, a `when=follow mirror=follow` panel on the left draws as the
+// plain panel on the right does; without --pov-hud it does not draw. A second, plain panel is in
+// every layout, so none of them is an empty layout.
+TEST(SceneViewerSmokeTest, FollowKeysResolveForTheEgosTeamOnlyUnderPovHud) {
+    std::string const plain = "type=panel name=plain anchor=top offset=0,8 size=40,20 bg=#FFFFFFFF";
+    std::string const follow_hud = writeTwoElementHud(
+        "scene_viewer_smoke_follow", plain,
+        "type=panel name=pov when=follow mirror=follow anchor=left offset=44,0 size=300,60 "
+        "bg=#FFFFFFFF");
+    std::string const right_hud = writeTwoElementHud(
+        "scene_viewer_smoke_right", plain,
+        "type=panel name=pov anchor=right offset=-44,0 size=300,60 bg=#FFFFFFFF");
+
+    std::array<std::vector<std::string>, 3> const runs = {
+        std::vector<std::string>{"--hud", follow_hud, "--pov-hud"},
+        std::vector<std::string>{"--hud", right_hud, "--pov-hud"},
+        std::vector<std::string>{"--hud", follow_hud}};
+    std::array<std::string, 3> pictures;
+    for (std::size_t i = 0; i < runs.size(); ++i) {
+        std::string const out_dir =
+            testing::TempDir() + "/scene_viewer_smoke_follow_" + std::to_string(i);
+        std::filesystem::remove_all(out_dir);
+        std::vector<std::string> args{"--out", out_dir, "--ego-team", "2", "--at", "0"};
+        args.insert(args.end(), runs.at(i).begin(), runs.at(i).end());
+        int const status = runSceneViewer(args);
+        if (status == 3) {
+            GTEST_SKIP() << "no GPU/display available here: scene_viewer exited 3 (its documented "
+                            "no-device path)";
+        }
+        ASSERT_EQ(status, 0) << "run " << i;
+        pictures.at(i) = fileText(out_dir + "/0.png");
+        ASSERT_FALSE(pictures.at(i).empty()) << "run " << i;
+    }
+    EXPECT_TRUE(pictures[0] == pictures[1]) << "the follow panel is not mirrored for team 2";
+    EXPECT_FALSE(pictures[0] == pictures[2]) << "the follow panel draws without --pov-hud";
 }
 
 // A match flag without --match is a parse error, caught before SDL init: never skipped.

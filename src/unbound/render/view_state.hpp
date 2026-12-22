@@ -300,7 +300,8 @@ struct HudState {
     ///   layout (`hud_element_*`) in such a follow and in play; `spectator_layout` says which. The
     ///   game passes the authored layout resolved for the followed agent's team (`when=`, `mirror=`
     ///   and `team=follow`, render::resolveFollowElement): an element that does not draw is
-    ///   disabled. The scene viewer passes its `--hud` layout as authored, unresolved.
+    ///   disabled. The scene viewer passes its layout resolved the same way, for the ego's team
+    ///   under `--spectator-hud` or `--pov-hud` and for no followed agent otherwise.
     ///   A non-null layout with no enabled element (`hasEnabledElement` false) is a clean picture:
     ///   neither renderer draws the world-anchored marks (debug vectors, name plates and their
     ///   vitals, knowledge markers, flag markers, the grapple no-attach mark). nullptr keeps them.

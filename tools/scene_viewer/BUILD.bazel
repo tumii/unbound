@@ -425,6 +425,7 @@ cc_binary(
         "//src/unbound/app:config_menu",
         "//src/unbound/shell:cameras",
         "//src/unbound/shell:follow_camera_pose",
+        "//src/unbound/shell:follow_layout",
         "//src/unbound/shell:frame_scene",
         "//src/unbound/shell:hud_state",
         "//src/unbound/shell:hud_weapon_keys",
