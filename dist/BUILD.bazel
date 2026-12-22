@@ -149,6 +149,7 @@ pkg_files(
     renames = {"README-linux.txt": "README.txt"},
 )
 
+# ISSUE 26-12-22-05 The packages carry no licence texts
 # The Linux client, its SDL library and the map compiler the map editor bakes with, placed the way
 # the unpacked folder expects: unbound/unbound (the client, mode 0755), unbound/libSDL3.so.0 (mode
 # 0755) and unbound/map_compile (mode 0755, links no SDL). The client's RUNPATH contains $ORIGIN,

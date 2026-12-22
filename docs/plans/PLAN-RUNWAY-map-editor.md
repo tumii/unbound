@@ -57,23 +57,23 @@ From code read on `main` at 2382ae665, 2026-12-21. The branch forked at 7027550d
    - 2b. Page, **merged**: the nav icon, the iframe page, `#editor`, and the client flag `--map-editor`.
    - 2c. Protocol, **merged**: the editor's JavaScript on the `/editor/api/` endpoints (`editor/frames.js`, `server.js`); `run_map_editor` starts the client; the Python server is gone.
    - 2d. Origin check, **merged**: the panel answers 403 to a request whose `Host` is not loopback or whose `Origin` is not its own, and no GET writes.
-3. `PLAN-map-editor-ship.md`, pair low, after 2a (may run beside 2b and 2c), **ready**. `//dist` ships `map_compile[.exe]` beside the client in the Windows zip and the Linux tar. It adds the four raw source zips and extends the layout tests (`dist/*layout_test.py`).
+3. `PLAN-map-editor-ship.md`, pair low, after 2a (may run beside 2b and 2c), **merged**. `//dist` ships `map_compile[.exe]` beside the client in the Windows zip and the Linux tar. It adds the four raw source zips and extends the layout tests (`dist/*layout_test.py`).
 4. `PLAN-map-editor-dom-check.md`, pair normal, after 2c (may run beside 3), **ready**. `maps/tools/editor_check/`: a Playwright script outside Bazel and CI that drives the tab, open, edit, save and bake, and the synced views, in four groups (`views`, `editing`, `features`, `panel`). It closes ISSUE 26-09-13-12 whole: item (b), the `step()` push-out relation, is physics and already asked for by ISSUE 26-09-30-08 (a). The plan names the playtest steps it retires. Facts: the developer installed `python-playwright` 1.66.0 on 2026-12-21; probe `probes/map-editor-dom-2/` (BASE 43c622676, sanity passed) drives the installed Chromium 158 headless in 3 s; the installed Firefox exits at launch under it, so Firefox stays a manual step; inside the agents' command sandbox Chromium does not start (`probes/map-editor-dom-1/`: `socket() failed: Operation not permitted`), so the script has to run outside it.
 5. `PLAN-map-editor-cleanup.md`, always last, written at the branch end by the planner, on the orchestrator's wake. The developer left the planner session unattended on 2026-12-21: the orchestrator wakes it when a plan is needed or blocked, and a question only the developer can answer goes under "Open decisions for the developer".
 
 ## Branch state (orchestrator)
 
 - Forked from `main` at 7027550df; `main` last merged in: 588707c81 (editor views).
-- Branch head after the last merge: 30d79375a (2c); unit gate green there: yes (1115).
-- Open issue files the branch filed: low 26-12-21-21, low 26-12-21-22, low 26-12-22-01, low 26-12-22-04.
+- Branch head after the last merge: 73f3a7eee (3); unit gate green there: yes (1116).
+- Open issue files the branch filed: low 26-12-21-21, low 26-12-21-22, low 26-12-22-01, low 26-12-22-04, low 26-12-22-05.
 
 ## In flight (orchestrator)
 
-Piece 3 (ship), coder in its own worktree.
+Piece 4 (DOM check), coder in its own worktree.
 
 ## Resume here (orchestrator)
 
-Pieces 1 and 2a to 2d are merged; `main` with the editor views is merged in. Piece 3 is ready. Piece 4's plan can be written now (the planner was woken). Pictures of the page: `generated/sv/map-editor-page/shots.sh <panel binary> <out dir>` in the main checkout (headless Chromium, outside the sandbox). The editor itself: `generated/sv/map-editor-views/shoot.py` in the main checkout, 188 checks through `python-playwright` on `file://`, and `generated/sv/map-editor-protocol/check.py`, 35 checks through the real panel (both outside the sandbox); piece 4 can start from them. The tester cannot write `*_test.js` (path guard): its JavaScript tests go through the coder. Piece 4 covers the views' cases too, see the script.
+Pieces 1 and 2a to 2d are merged; `main` with the editor views is merged in. Piece 3 is merged, piece 4 is the last before the cleanup plan (wake the planner for it when 4 merges). Pictures of the page: `generated/sv/map-editor-page/shots.sh <panel binary> <out dir>` in the main checkout (headless Chromium, outside the sandbox). The editor itself: `generated/sv/map-editor-views/shoot.py` in the main checkout, 188 checks through `python-playwright` on `file://`, and `generated/sv/map-editor-protocol/check.py`, 35 checks through the real panel (both outside the sandbox); piece 4 can start from them. The tester cannot write `*_test.js` (path guard): its JavaScript tests go through the coder. Piece 4 covers the views' cases too, see the script.
 
 ## Leftovers for the cleanup plan (orchestrator)
 
@@ -82,6 +82,8 @@ Pieces 1 and 2a to 2d are merged; `main` with the editor views is merged in. Pie
 - Page nits: `config_server.hpp`'s page list and `PageHasFifteenPages...` leave out `gist` and `routes` (17 `page-` elements exist); `make_logo_test.py` accepts only absolute path commands. Art critic's taste: on the editor page the top bar's dividing line ends in mid-air above the full-width toolbar.
 - Origin check nits: `config_server.hpp`'s `POST /configs/<domain>/<name>` does not say that the last `player_uid` line counts, that whitespace with `\r` is ignored and that the added line ends in a newline (no test for either); `httpRequestWithHeaders` repeats `httpRequest`'s socket code and only it has a timeout; a comment in `config_server_test.cc` ("the two states that made a load write one") reads as history.
 - Protocol nits: `decode` accepts a header behind a UTF-8 byte order mark; `server.js` has no test in the suite (relative addresses, 409, error texts); the paragraph on caching in `config_server.hpp` is badly wrapped; `Cache-Control: no-store` may cost the browser's Back button an open editor (see 26-12-21-22).
+- Ship nits: the comment above `:linux_layout_test` in `dist/BUILD.bazel` names only the client; `raw_map_sources` packs any stray file of a source folder in a local build; `docs/ORCHESTRATION.md`'s release section does not name the raw zips; `maps/dangerous_crossing_t2_source/skybox/` lacks the `LICENSE.txt` its twin has (ISSUE 26-12-22-05).
+- `map_compile.exe` in the Windows zip, `tools/package-linux.sh` and `release.yml` with the raw zips have never run.
 - `logged_child_windows.cpp` has never been compiled: build it on the Windows PC before the branch end.
 
 ## Held playtest steps (orchestrator)
@@ -98,6 +100,10 @@ Pieces 1 and 2a to 2d are merged; `main` with the editor views is merged in. Pie
   - Bake: the button greys out, and within a minute the status reads `bake ok: ubdev_testbed — start a new game to play it`. Host a game from the play tab and enter `/dev_test_map ubdev_testbed`: the box is there.
   - Afterwards `git checkout maps/ubdev_testbed_source && rm maps/ubdev_testbed_source/editor.json`, and bake again.
   - Wrong: "map list failed"; files of another map changed; the page hangs during a bake; the game without the box.
+- P-MAP-141 Map editor in a shipped Linux folder (developer machine, docker running): run `tools/package-linux.sh`, unpack `dist-out/unbound-linux-x64.tar.gz` outside the repo, unzip `dist-out/unbound-maps-raw-ubd.zip` into the `unbound` folder, run `./unbound` there and click the map icon.
+  1. Open `ubd_drop`, place one large box beside a flag stand, save, bake. Correct: the status reads `bake ok: ubd_drop — start a new game to play it`. Wrong: an empty map list, or `bake failed`.
+  2. Play `ubd_drop` from the same panel. Correct: the box stands where you placed it. Wrong: the map without the box.
+- P-MAP-142 The same on Windows: the zip from `.\tools\windows\build.ps1 -Package`, unzipped outside the code folder, and the same `unbound-maps-raw-ubd.zip` unzipped into its `unbound` folder; start `unbound.exe` and do both steps of P-MAP-141. Correct: as there, and no console window stays open after the bake. Wrong: `bake failed`, or a SmartScreen or antivirus block of `map_compile.exe` (note its text).
 - P-CFG-91 The panel in real browsers (`./play --configure`, once in Firefox and once in Chromium, at the printed `http://127.0.0.1:<port>/`, then at `http://localhost:<port>/`): save a config under a new name, start a local game, quit the panel with its quit button. Correct: every action works at both addresses. Wrong: a status text "request from another page refused".
 
 ## Branch end
