@@ -126,33 +126,33 @@ struct Scene {
 
 // --- the classes of a call ---
 
-TEST(LocalRoundKnowledgeTest, WithoutASideTheResultIsNullAndTheStateIsReset) {
+TEST(LocalRoundKnowledgeTest, WithoutASideTheResultIsNullAndTheStateIsUnchanged) {
     Scene scene;
-    scene.view.round_epoch = 7;
+    scene.view.world_epoch = 7;
     scene.rounds({roundOf(k_enemy, 2, k_inside)});
     scene.blasts({blastOf(20, k_enemy, k_inside, k_t0)});
     (void)scene.step();
     ASSERT_TRUE(scene.state.held);
     ASSERT_FALSE(scene.state.passed_explosions.empty());
 
+    LocalRoundKnowledge const before = scene.state;
     EXPECT_EQ(updateLocalRoundKnowledge(&scene.state, scene.view, nullptr), nullptr);
-    LocalRoundKnowledge const fresh;
-    EXPECT_EQ(scene.state.knowledge, fresh.knowledge);
-    EXPECT_EQ(scene.state.held, fresh.held);
-    EXPECT_EQ(scene.state.round_epoch, fresh.round_epoch);
-    EXPECT_EQ(scene.state.passed_explosions, fresh.passed_explosions);
+    EXPECT_EQ(scene.state.knowledge, before.knowledge);
+    EXPECT_EQ(scene.state.held, before.held);
+    EXPECT_EQ(scene.state.world_epoch, before.world_epoch);
+    EXPECT_EQ(scene.state.passed_explosions, before.passed_explosions);
 }
 
 TEST(LocalRoundKnowledgeTest, TheFirstCallHoldsTheSidesKnowledgeAsOfTheViewsTick) {
     Scene scene;
-    scene.view.round_epoch = 7;
+    scene.view.world_epoch = 7;
     scene.rounds({roundOf(k_enemy, 2, k_inside)});
     RoundKnowledge const& k = scene.step();
     EXPECT_EQ(k.side, k_side);
     EXPECT_EQ(k.updated_at, k_t0);
     EXPECT_TRUE(roundShown(k, scene.view.projectiles->front()));
     EXPECT_TRUE(scene.state.held);
-    EXPECT_EQ(scene.state.round_epoch, 7U);
+    EXPECT_EQ(scene.state.world_epoch, 7U);
 }
 
 TEST(LocalRoundKnowledgeTest, ARepeatedCallOnTheSameViewChangesNothing) {
@@ -213,30 +213,32 @@ TEST(LocalRoundKnowledgeTest, WithoutAStartOverTheRememberedRoundAndBlastStayKno
     EXPECT_TRUE(explosionShown(k, 20));
 }
 
-TEST(LocalRoundKnowledgeTest, AChangedRoundEpochStartsOver) {
+TEST(LocalRoundKnowledgeTest, AChangedWorldEpochStartsOver) {
     Scene scene = knownThenOutOfReach();
-    scene.view.round_epoch += 1;
+    scene.view.world_epoch += 1;
     (void)scene.stepLater();
     expectStartedOver(scene);
-    EXPECT_EQ(scene.state.round_epoch, scene.view.round_epoch);
+    EXPECT_EQ(scene.state.world_epoch, scene.view.world_epoch);
 }
 
-TEST(LocalRoundKnowledgeTest, AChangedRoundEpochDropsTheEntriesOfWhatIsNoLongerInTheView) {
+TEST(LocalRoundKnowledgeTest, AChangedWorldEpochDropsTheEntriesOfWhatIsNoLongerInTheView) {
     Scene scene = knownThenOutOfReach();
     scene.rounds({});
     scene.blasts({});
     ASSERT_NE(entryIn(scene.stepLater().rounds, k_disc), nullptr) << "kept within the epoch";
-    scene.view.round_epoch += 1;
+    scene.view.world_epoch += 1;
     RoundKnowledge const& k = scene.stepLater();
     EXPECT_TRUE(k.rounds.empty());
     EXPECT_TRUE(k.explosions.empty());
 }
 
-TEST(LocalRoundKnowledgeTest, ATickGoingBackStartsOver) {
+TEST(LocalRoundKnowledgeTest, ATickGoingBackKeepsWhatWasKnownAndCarriesTheEarlierTick) {
     Scene scene = knownThenOutOfReach();
     scene.view.world_tick = k_t0 - k_step;
-    (void)scene.step();
-    expectStartedOver(scene);
+    RoundKnowledge const& k = scene.step();
+    EXPECT_EQ(k.updated_at, k_t0 - k_step);
+    EXPECT_TRUE(roundShown(k, scene.view.projectiles->front()));
+    EXPECT_TRUE(explosionShown(k, 20));
 }
 
 TEST(LocalRoundKnowledgeTest, AnotherSideStartsOver) {

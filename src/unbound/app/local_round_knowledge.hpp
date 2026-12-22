@@ -38,8 +38,8 @@ struct LocalRoundKnowledge {
     /// The last result; meaningful only while `held`.
     RoundKnowledge knowledge;
     bool held = false;
-    /// SessionView::round_epoch of the last step.
-    std::uint64_t round_epoch = 0;
+    /// SessionView::world_epoch of the last step.
+    std::uint64_t world_epoch = 0;
     /// Every explosion of the last stepped view, one element each, in the view's order.
     std::vector<PassedExplosion> passed_explosions;
 };
@@ -49,11 +49,12 @@ struct LocalRoundKnowledge {
 /// \pre `state` is non-null.
 /// \pre `view.others`, `view.projectiles`, `view.explosions`, `view.deployables` and `view.flags`
 ///   are non-null; every agent's `spawn.suit_type` is valid.
-/// \detail With `agents` null (the frame has no side): `*state` becomes `LocalRoundKnowledge{}`
-///   and the result is null. Otherwise:
+/// \detail With `agents` null (no side, or a playback the caller masks): `*state` is unchanged and
+///   the result is null, so knowledge gathered before the pause counts after it. Otherwise:
 ///   1. Start over (`state->held = false`, `passed_explosions` cleared) when `state->held` and
-///      (`view.round_epoch != state->round_epoch`, `agents->side != state->knowledge.side` or
-///      `view.world_tick < state->knowledge.updated_at`).
+///      (`view.world_epoch != state->world_epoch` or `agents->side != state->knowledge.side`).
+///      A new `round_epoch` or an earlier `world_tick` alone does not start over: a view older than
+///      the last stepped one is stepped with `state->knowledge.updated_at` lowered to its tick.
 ///   2. world = previewWorld({tick = view.world_tick, ego_has_body = view.local.has_body, ego =
 ///      view.local.state, others, deployables and flags of `view`}) with `projectiles =
 ///      *view.projectiles`.
@@ -62,8 +63,8 @@ struct LocalRoundKnowledge {
 ///      `ExplosionEvent{e.spawn_timestamp, e.owner, e.projectile_id, e.source_weapon,
 ///      e.position}`. Every `owner` and `projectile_id` value, 0 included, is an ordinary id.
 ///   4. `state->knowledge = visibility::stepRoundKnowledge(held ? state->knowledge :
-///      RoundKnowledge{}, world, *agents, events)`; `held = true`; `round_epoch =
-///      view.round_epoch`; `passed_explosions` = the `PassedExplosion` of every element of
+///      RoundKnowledge{}, world, *agents, events)`; `held = true`; `world_epoch =
+///      view.world_epoch`; `passed_explosions` = the `PassedExplosion` of every element of
 ///      `*view.explosions`, in order.
 ///
 ///   So an explosion is judged on the first call whose view holds it and not again while the
