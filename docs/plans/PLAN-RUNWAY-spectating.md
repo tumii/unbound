@@ -96,7 +96,7 @@ Three tracks that do not depend on each other (knowledge, delay, HUD). Inside a 
 | K2a | `PLAN-spectating-explosion-ids.md`: `Explosion` gains `owner` and `projectile_id`; snapshot 88, kernel hashes re-pinned (D13) | normal | none | merged |
 | K2b | `PLAN-spectating-local-round-knowledge.md`: `app::updateLocalRoundKnowledge`, round knowledge stepped per frame from the published view | low | K1, K2a | merged |
 | K2c | `PLAN-spectating-team-watcher.md`: team-watcher predicate; scene and minimap filter of bodies, rounds, trails, deployables and explosions; own-team spectator targets; enemy list hidden (D4, D6 picture, D14) | normal | H1b, K2b; after H1c (shared files) | **merged** |
-| K2d | `PLAN-spectating-watcher-withheld.md`: no debris, jet trail or beam of what K2c's filter hides; a flag a hidden enemy carries stays drawn (D4) | normal | K2c | ready |
+| K2d | `PLAN-spectating-watcher-withheld.md`: no debris, jet trail or beam of what K2c's filter hides; a flag a hidden enemy carries stays drawn (D4) | normal | K2c | **merged** |
 | K2e | `PLAN-spectating-watcher-gaps.md`: round and deployable knowledge survives the kill-cam and a joiner's respawn (`SessionView::world_epoch`, D12); a dead teamless player follows nobody and lists only itself; the first death-cam frame and the spawn map without a live body are filtered; `FrameAssembly::watcher` | normal | K2d (shared `frame_assembly.cpp`); not beside L3 (`client_session.cpp`, `session_datums.hpp`) | ready |
 | K3 | `PLAN-spectating-watcher-audio.md`: the sound filter for team watchers (D6 audio): `SoundEvent::object_id`, `audio/sound_knowledge`, `app/watcher_sounds`, applied in the sound thread | normal | K2e; not beside L3 (`main.cpp`, `client_session.cpp`) | ready |
 | L1 | `PLAN-spectating-delay-role.md`: the server predicate "delayed" (D3, `GameHost::setSpectatorDelay`, `spectatorDelayed`, `GameServer::isQueueEntrant`); delayed spectators' commands, votes and poll actions refused except `/admin` (D2). `server` only | low | none | merged |
@@ -119,18 +119,17 @@ Suggested order when one lane runs: K1, L1, H1, then L1b, H1b, H1c, K2a, K2b, K2
 
 - Forked from `main` at 404c2d4b9; `main` last merged in at: 3b3470154.
 - Branch head after the last merge: 767d2ff8c (H2a); unit gate green there: 1123 tests. Snapshot version 88, both kernel hashes re-pinned (D13; the old hashes held with only the layout and version unchanged). `k_game_versions` still ends at 87: the version cut at the branch end adds the row.
-- Open issue files the branch filed: low 26-12-21-23, low 26-12-22-02 (older than the branch, also on `main`), low 26-12-22-06.
+- Open issue files the branch filed: low 26-12-21-23, low 26-12-22-02 (older than the branch, also on `main`), low 26-12-22-06, low 26-12-22-07.
 
 ## In flight (orchestrator)
 
-- K2d, `worktree-agent-ae1cac8452da97f4f` (917d51762): coded and tested, in review.
 - L1c, `worktree-agent-ae53c563626821bc7` (52e3c14ae): coded and green, waits for its tester.
 - H2 and L2a, coders in their own worktrees.
-K2e follows K2d's merge, K3 follows K2e; L2b needs L1c and L2a.
+K2e waits for a coder slot, K3 follows K2e; L2b needs L1c and L2a.
 
 ## Resume here (orchestrator)
 
-K1, L1, H1, L1b, H1b, H1c, K2a, K2b, K2c and H2a are merged. Ready on the branch, in this order (the developer's go for all of them): K2d, K2e, K3, H2, L1c, L2a, L2b, L3, L4. D21 lists planner's choices for the developer to confirm.
+K1, L1, H1, L1b, H1b, H1c, K2a to K2d and H2a are merged. Ready on the branch, in this order (the developer's go for all of them): K2e, K3, H2, L1c, L2a, L2b, L3, L4. D21 lists planner's choices for the developer to confirm.
 
 For H2: at `font=10` the outline of the active weapon row covers the lower edge of the bar above it (free gap 1.25 px, outline 1.875 px out and 2 px thick; H2a's picture `zoom_heavy.png`); judge it and scale the outline if it disturbs. A weapon name wider than its column shrinks below 10 px without a limit (`name_font_px` in `draw_row`). `default.hud.cfg` `spectator_element_2` and `_3` carry a `pivot=` that repeats the anchor; dropping it (with the `GameConfig` defaults) also retires `withoutRedundantPivot` in `configs/shipped_hud_test.cc`.
 
@@ -140,6 +139,7 @@ For H2: at `font=10` the outline of the active weapon row covers the lower edge 
 - L1 nits: the GameHost disconnect path that releases a waiting duel joiner is tested only at GameServer level (`leaveQueue`); the class doc could say chat commands are not rated by the chat cooldown (only the `.cpp` comment says so); the L1 smoke is an inline GameHost test, not a `//:smoke` target.
 - H1 nits (`render/hud_layout.hpp`): `HudAnchor`'s brief and `resolveHudRect` say eight references, the enum has nine; `parseHudElement` does not say that a bad `team=` value is reported before the type's refusal of `team=`; the `k_hud_max_team` comment is badly wrapped. `extend=` has no `hud-key-extend` row in the HUD dictionary, and `k_keys` in `hud_dictionary_test.cc` omits it (older than the branch).
 - K2b notes: an explosion is identified by id and position, not by id alone (the plan's step 3 amended: on a joiner the server's corrected blast has the led one's id); `explosionShown` still looks up by id, so both drawn blasts share the latest verdict. A joiner's respawn Welcome also bumps `round_epoch` (`client_session.cpp`, `resetRounds`), so round knowledge starts over there while rounds and blasts stay in the view: harmless for a watcher, who has no body, unless a later piece reads round knowledge for players.
+- K2d nits: the formatter left a lone "the" in `withheldFromWatcher`'s Doxygen and a lone "not." in `flag_holder.hpp`; on the first withheld frame a carried flag still takes its carrier's last motion.
 - H2a nits: `hud_row_geometry.hpp`'s header still says that the two drawers read its constants (they read `HudRowMetrics`); `weaponsBackdropRect` has no caller but tests and repeats `weaponsBackdropHeight`; `fitHudLines` calls its reserved height the backdrop's, true only at `font=16`; `--spectator-rows` without its layout flag is ignored without a word; bare numbers in `drawWeaponKeyCap`.
 - K2c nits: the first frame of a death cam is unfiltered (`spectator_hud_active` is computed before `updateDeath`); the debug panel's `projectiles: N` counts unknown rounds; in `frame_assembly.hpp` the new `\pre` sits between two `\detail` blocks and the older text still says "every other" agent; two trailing comments in `team_watcher_smoke_test.cc`; `KillCamView` and `HighlightView` (`session_datums.hpp`) do not say that `replay_playback.active` and `live` are set while they run; the scene viewer does not show the filter, so no picture was judged.
 - K2a nits: the reconstructor's led blast in `client_session.cpp` (a remote round's) has no test of its owner (goes into K2b's or K2c's brief); `tests/loopback/predicted_blast_test.cc` rests on real time (24 of 24 runs passed; if it ever fails in a gate, tag it `exclusive`).
@@ -149,12 +149,12 @@ For H2: at `font=10` the outline of the active weapon row covers the lower edge 
 
 ## Held playtest steps (orchestrator)
 
-- P-SPEC-01 (death cam) comes with K2d's merge, with that plan's "Correct" and "Wrong" lines.
+- P-SPEC-01 Death cam. `./play --host` with `game_mode = ctf` on `dangerous_crossing_ta`, `bots = 4`, `bot_team = 2`, yourself on team 1. Die near the enemy base and watch the death cam rise to the top view.
+  - Correct: an enemy body shows only inside the own flag stand's range or while it still carries an information bar; enemy discs and their blasts far from the own base are not drawn; your own rounds of the life just lost stay drawn; no body pops in or out while it stands still inside the own base's range; your own flag stays visible in the hands of an enemy whose body is hidden.
+  - Wrong: every enemy visible from the top view; your own rounds missing; suits falling to pieces where nobody died; jet trails or laser beams that start at nothing (a beam that flashes for a moment when its hidden owner dies is ISSUE 26-12-22-07).
 - P-SPEC-02 Shootout wait. Two clients: `./play --host` with `game_mode = shootout`, and a second `./play --connect 127.0.0.1`; host on team 1, joiner on team 2. Let the joiner kill the host in a round, then on the host press the team step keys and click the joiner's body in free fly.
   - Correct: the host's camera never follows the joiner, the team-2 list is not on screen, and the joiner's body is drawn only while it carries an information bar.
   - Wrong: a team step or a click lands on the joiner, or the team-2 list shows.
-
-None yet.
 
 ## Branch end
 

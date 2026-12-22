@@ -105,6 +105,7 @@ PreviewOverlays assembleOverlays(PreviewOverlays const& frame_part, WorldOverlay
             toTube(tube, sceneAgentColors(scene, palette, tube.agent_id, tube.team_id).effect));
     }
     for (OverlayBeamGeometry const& beam : parts->agent_beams) {
+        // ISSUE 26-12-22-07 A hidden enemy's beam flashes when it dies
         bool const withheld = std::ranges::any_of(
             scene.withheld_agents,
             [&beam](PlayerState const& agent) { return agent.spawn.agent_id == beam.owner_id; });
