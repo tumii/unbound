@@ -50,6 +50,7 @@
 #include "src/unbound/app/live_capture.hpp"
 #include "src/unbound/app/loadout_screen.hpp"
 #include "src/unbound/app/local_knowledge.hpp"
+#include "src/unbound/app/local_round_knowledge.hpp"
 #include "src/unbound/app/match_hud_view.hpp"
 #include "src/unbound/app/match_summary_screen.hpp"
 #include "src/unbound/app/model_shot.hpp"
@@ -1505,6 +1506,12 @@ int main(int argc, char** argv) {
                 knowledge_worker, *view, shared_map,
                 view->local.agent_id.value_or(unbound::k_ego_agent_id), knowledge_pov);
         };
+    unbound::app::LocalRoundKnowledge local_round_knowledge;
+    unbound::shell::RoundKnowledgeFor const round_knowledge_for =
+        [&](unbound::TeamKnowledge const* agents) {
+            return unbound::app::updateLocalRoundKnowledge(
+                &local_round_knowledge, *view, view->replay_playback.active ? nullptr : agents);
+        };
     unbound::ui::MatchSummaryLayoutCache match_summary_layouts;
     unbound::shell::FramePacer frame_pacer;
     while (running) {
@@ -1909,6 +1916,7 @@ int main(int argc, char** argv) {
         if (map_changed) knowledge_worker.reset();
         phase.emplace("main.knowledge");
         frame.knowledge_for = &knowledge_for;
+        frame.round_knowledge_for = &round_knowledge_for;
 
         // 2. The shell's frame (shell/shell.hpp).
         phase.emplace("main.shell");

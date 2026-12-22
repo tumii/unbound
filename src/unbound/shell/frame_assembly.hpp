@@ -59,8 +59,8 @@ inline constexpr RenderColor k_course_target_color{0.35F, 0.85F, 1.0F, 1.0F};
 inline constexpr RenderColor k_course_done_sign_color{0.0F, 0.0F, 0.0F, 1.0F};
 
 /// \brief Which authored layout a drawn layout was resolved from: the activeHudLayout address and
-///   HotReloadState::layouts_generation. The followed team is not part of it: element indices name
-///   the same elements for every team.
+///   HotReloadState::layouts_generation. The followed team and the watcher's team are not part of
+///   it: element indices name the same elements for every team.
 struct HudLayoutOrigin {
     render::HudLayout const* source = nullptr;
     std::uint64_t generation = 0;
@@ -74,8 +74,8 @@ struct AssemblyState {
     /// Every bot's suit as last seen alive, by agent id: a pruned dead bot keeps its bot_<suit>
     /// name for the rest of the session. Never erased.
     std::unordered_map<std::uint64_t, suit::SuitType> bot_suit_memory;
-    /// The overview's agent source (ego with a body, then every other agent), reused across
-    /// frames.
+    /// The overview's agent source (ego with a body, then every other agent, for a team watcher
+    /// only those its team knows of), reused across frames.
     std::vector<PlayerState> overview_agents;
     /// The overview frame last assembled; FrameAssembly::hud.overview points here.
     OverviewFrame overview_frame;
@@ -91,7 +91,8 @@ struct AssemblyState {
     /// FrameAssembly::hud.followed points into it, so that pointer stays valid until the next
     /// assembleFrame on this state (or until this state is destroyed).
     std::vector<PlayerState> spectator_targets;
-    /// The spectator player-list rows last built (the HUD's clicks hit what was drawn).
+    /// The spectator player-list rows last built (the HUD's clicks hit what was drawn); for a team
+    /// watcher only its own team's.
     std::vector<render::SpectatorRow> spectator_rows;
     /// The timeline scrub in progress: the element index it drags on and the last time sent.
     std::optional<std::size_t> scrub_timeline_index;
@@ -127,14 +128,17 @@ struct AssemblyState {
     /// This frame: the team of the followed agent (set by assembleFrame right after
     /// follow_hud_active), or nullopt when there is none.
     std::optional<std::uint8_t> followed_team;
-    /// resolveFollowLayout(activeHudLayout(...), followed_team) as last built by assembleFrame;
+    /// resolveFollowLayout(activeHudLayout(...), followed_team) as last built by assembleFrame,
+    /// without the other numbered teams' player lists for a team watcher (see assembleFrame);
     /// what the HUD draws, hits and takes its chat and voice menu rects from. Empty before the
     /// first assembleFrame.
     render::HudLayout drawn_layout;
     /// The key drawn_layout was built for: its origin (the activeHudLayout address and the
-    /// reload's layouts_generation) and followed_team; drawn_built is false until the first build.
+    /// reload's layouts_generation), followed_team and the numbered team of the frame's team
+    /// watcher (nullopt without one); drawn_built is false until the first build.
     HudLayoutOrigin drawn_origin;
     std::optional<std::uint8_t> drawn_team;
+    std::optional<std::uint8_t> drawn_watcher_team;
     bool drawn_built = false;
     /// The spectator's HUD is hidden (bind_spec_hud); false again whenever the spectator HUD ends.
     bool hud_hidden = false;
@@ -321,8 +325,8 @@ void beginAssemblyFrame(AssemblyState& state, SessionView const& view, ShellSess
 ///   in.ui_scale` the same way; a drag whose conditions fail ends. A drag also ends when the drawn
 ///   layout it started on has been replaced by one of another origin: another source layout
 ///   (spectator, teamless spectator, player, or the empty one of a hidden HUD) or another
-///   layouts_generation. A change of only the followed team, between two agents on the same source
-///   and generation, keeps the drag, since the element index still names the same element.
+///   layouts_generation. A change of only the followed team or the watcher's team, on the same
+///   source and generation, keeps the drag, since the element index still names the same element.
 ///   spectator_rows are the ones the last assembleFrame built (the HUD hits what was drawn) and
 ///   spectator_hud_active the one beginAssemblyFrame set. A follow_agent is applied by stepShell to
 ///   the cameras (followFromHud) before the cameras' watching update.
@@ -373,9 +377,10 @@ void endHudDrags(AssemblyState& state);
 ///   the player layout and hud.spectator_layout is false.
 ///   followed_team is set to the followed agent's spawn.team_id, or nullopt without a followed
 ///   agent. drawn_layout is rebuilt as resolveFollowLayout(activeHudLayout(state, reload),
-///   followed_team) when the key (activeHudLayout's address, reload.layouts_generation,
-///   followed_team) differs from the stored one or none is stored, and hud.layout =
-///   &state.drawn_layout. A layout edited in place without a new layouts_generation is not seen.
+///   followed_team), less the lists a team watcher does not see (below), when the key
+///   (activeHudLayout's address, reload.layouts_generation, followed_team, the watcher's numbered
+///   team) differs from the stored one or none is stored, and hud.layout = &state.drawn_layout. A
+///   layout edited in place without a new layouts_generation is not seen.
 ///   While hud_hidden and spectator_hud_active are both true, hud.layout is an empty layout,
 ///   hud.spectator_layout is false, spectator_rows are cleared and hud.spectator_rows is null,
 ///   hud.follow_announcement is empty and FrameAssembly::hud_hidden is true (also during a
@@ -442,6 +447,19 @@ void endHudDrags(AssemblyState& state);
 ///   module's update of the frame and after the hot reload: it reads `funnel`, `death`, `cameras`
 ///   and `reload` as this frame left them; spectator_hud_active is the value beginAssemblyFrame
 ///   took from last frame's death state.
+/// \detail Team watcher: `watcher` = spectator_hud_active && !cameras.debug_spectate &&
+///   in.knowledge && in.round_knowledge. With it,
+///   filterSceneForWatcher(*in.knowledge, *in.round_knowledge) applies to scene.bots,
+///   scene.projectiles, scene.ended_rounds, scene.deployables and scene.explosions;
+///   overview_agents keep only agentShownToWatcher agents and the overview frame is built from the
+///   filtered projectiles, explosions and ended rounds; with a numbered watcher team w
+///   (in.knowledge->side.team_id in 1..k_max_teams) spectator_rows keep only rows of team w, and
+///   drawn_layout disables every enabled player_list element that, once resolved for the followed
+///   team, is of a numbered team (1..render::k_hud_max_team) other than w (a team-0 list stays and
+///   shows team w's rows). Both hold in the follow views' player layout as in the spectator
+///   layouts. scene.rubber_patches, scene.flags and scene.roster are never filtered. Without
+///   `watcher` these scene lists equal the view's, plus the debug-spectate ego.
+/// \pre With `watcher`, `in.round_knowledge->side == in.knowledge->side`.
 /// \detail `scene.aim_clamp` is `view.constraint.plane`.
 ///   The minimap: its viewer is the followed agent when there is one, else the ego when
 ///   ego_in_world, else none (the same viewer as the overview frame's). With a viewer, level =

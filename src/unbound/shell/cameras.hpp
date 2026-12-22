@@ -177,8 +177,14 @@ struct SpectatorStepContext {
 ///   app::debugSpectateBodyRoute of the spectator camera's mode and follow view.
 [[nodiscard]] std::optional<app::BodyInputRoute> debugSpectateRoute(CameraState const& state);
 
-/// \brief The agents the spectator cameras step, cycle and follow: `*view.others`, plus the ego's
-///   `view.local.state` appended last while `state.debug_spectate` is on and the ego has a body.
+/// \brief The agents the spectator cameras step, cycle and follow: `*view.others`; while not
+///   `state.debug_spectate`, not in a playback (`view.replay_playback.active` false) and
+///   `view.local.server_team` in 1..k_max_teams, only those whose `spawn.team_id` equals it; plus
+///   the ego's `view.local.state` appended last while `state.debug_spectate` is on and the ego has
+///   a body.
+/// \detail The order is that of `*view.others`. Team 0 and `k_spectator_team` keep every agent, as
+///   does any playback (a kill-cam, a highlight, a replay). A follow asked for an agent outside the
+///   list never becomes the follow: the spectator camera finds its target only here.
 [[nodiscard]] std::vector<PlayerState> spectatorTargets(CameraState const& state,
                                                         SessionView const& view);
 

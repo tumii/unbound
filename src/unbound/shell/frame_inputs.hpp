@@ -31,6 +31,7 @@
 #include "unbound/game/player_role.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/knowledge.hpp"
+#include "unbound/state/round_knowledge.hpp"
 
 // What one frame of the app shell reads: the window events of the frame as SDL-free values, the
 // ImGui and panel state they were pumped under, and the session view. The app pumps SDL into these
@@ -172,6 +173,11 @@ struct CameraTrack;  // shell/camera_track.hpp
 using KnowledgeFor =
     std::function<TeamKnowledge const*(std::optional<std::uint64_t> knowledge_pov)>;
 
+/// \brief The app's round-knowledge step for the frame's agent knowledge, returning the frame's
+///   round knowledge or null (no side, or any playback). Type-erased for the same reason as
+///   KnowledgeFor.
+using RoundKnowledgeFor = std::function<RoundKnowledge const*(TeamKnowledge const* agents)>;
+
 /// \brief Which live game session this process runs.
 enum class ShellNetMode : std::uint8_t {
     k_none,           ///< no live session (a replay or a model shot)
@@ -267,6 +273,15 @@ struct FrameInputs {
     /// used is the stepped frame's `scene.knowledge`. App-owned, built once by the app and valid
     /// for the stepShell call; non-owning, so neither the pump nor stepShell copies it.
     KnowledgeFor const* knowledge_for = nullptr;
+    /// The frame's knowledge of enemy rounds, deployables and explosions, or null: replaced by
+    /// `round_knowledge_for`'s result when that is set. The app's is non-null only with a side
+    /// outside any playback. App-owned, valid for the frame.
+    RoundKnowledge const* round_knowledge = nullptr;
+    /// When non-null, stepShell calls it once per frame, right after `knowledge_for`, with the
+    /// frame's (replaced) `knowledge`, null included, and stores the result in the frame's
+    /// `round_knowledge`. The replacement lives inside stepShell and is not written back to the
+    /// caller's FrameInputs. App-owned and valid for the stepShell call; non-owning.
+    RoundKnowledgeFor const* round_knowledge_for = nullptr;
     GameConfig const* config = nullptr;             ///< app-owned, never null
     ShellBindings const* bindings = nullptr;        ///< app-owned, never null
     InputBindings const* input_bindings = nullptr;  ///< app-owned, never null

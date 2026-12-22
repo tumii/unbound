@@ -22,6 +22,7 @@
 #include "src/unbound/shell/keys.hpp"
 #include "src/unbound/shell/playback_command.hpp"
 #include "src/unbound/shell/replay_label.hpp"
+#include "src/unbound/shell/watcher_filter.hpp"
 #include "src/unbound/ui/follow_announcement.hpp"
 #include "src/unbound/ui/funnel_panels.hpp"
 #include "src/unbound/ui/join_flow.hpp"
@@ -34,6 +35,8 @@
 #include "unbound/common/playback_speed.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/game/bot_name.hpp"
+#include "unbound/game/game_mode.hpp"
+#include "unbound/state/knowledge.hpp"
 
 namespace unbound::shell {
 namespace {
@@ -102,17 +105,34 @@ void issueSpeed(RequestState& ids, ShellRequests& requests, int percent) {
     return markers;
 }
 
-/// \brief Rebuilds `state.drawn_layout` from the active layout and `state.followed_team` when the
-///   stored key differs from this frame's, and stores the key.
-void refreshDrawnLayout(AssemblyState& state, HotReloadState const& reload) {
+/// \brief Disables every enabled `player_list` element of `layout` whose `team` is a numbered team
+///   (1..k_hud_max_team) other than `team`.
+void disableOtherTeamLists(render::HudLayout& layout, std::uint8_t team) {
+    for (render::HudElement& element : layout.elements) {
+        if (element.type == render::HudElementType::k_player_list && element.team >= 1 &&
+            element.team <= render::k_hud_max_team && element.team != team) {
+            element.enabled = false;
+        }
+    }
+}
+
+/// \brief Rebuilds `state.drawn_layout` from the active layout, `state.followed_team` and
+///   `watcher_team` when the stored key differs from this frame's, and stores the key.
+/// \detail `watcher_team` is the numbered team of this frame's team watcher, or nullopt; with it
+///   the other numbered teams' player lists are disabled in the resolved layout.
+void refreshDrawnLayout(AssemblyState& state, HotReloadState const& reload,
+                        std::optional<std::uint8_t> watcher_team) {
     render::HudLayout const& source = activeHudLayout(state, reload);
     HudLayoutOrigin const origin{&source, reload.layouts_generation};
     bool const current = state.drawn_built && state.drawn_origin == origin &&
-                         state.drawn_team == state.followed_team;
+                         state.drawn_team == state.followed_team &&
+                         state.drawn_watcher_team == watcher_team;
     if (current) return;
     state.drawn_layout = resolveFollowLayout(source, state.followed_team);
+    if (watcher_team.has_value()) disableOtherTeamLists(state.drawn_layout, *watcher_team);
     state.drawn_origin = origin;
     state.drawn_team = state.followed_team;
+    state.drawn_watcher_team = watcher_team;
     state.drawn_built = true;
 }
 
@@ -324,7 +344,13 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
                               context.spectator_frame->view != ui::FollowView::k_freelook;
     state.followed_team =
         followed != nullptr ? std::optional<std::uint8_t>(followed->spawn.team_id) : std::nullopt;
-    refreshDrawnLayout(state, reload);
+    bool const watcher = state.spectator_hud_active && !cameras.debug_spectate &&
+                         in.knowledge != nullptr && in.round_knowledge != nullptr;
+    std::optional<std::uint8_t> watcher_team;
+    if (watcher && in.knowledge->side.team_id >= 1 && in.knowledge->side.team_id <= k_max_teams) {
+        watcher_team = in.knowledge->side.team_id;
+    }
+    refreshDrawnLayout(state, reload, watcher_team);
     bool const hud_hidden = state.hud_hidden && state.spectator_hud_active;
     out.hud_hidden = hud_hidden;
     bool const spectator_rows_shown = state.spectator_hud_active && !hud_hidden;
@@ -350,6 +376,11 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
             followed != nullptr ? std::optional<std::uint64_t>(followed->spawn.agent_id)
                                 : std::nullopt,
             state.spectator_rows);
+        if (watcher_team.has_value()) {
+            std::erase_if(state.spectator_rows, [&](render::SpectatorRow const& row) {
+                return row.team != *watcher_team;
+            });
+        }
         hud.spectator_rows = &state.spectator_rows;
     } else {
         state.spectator_rows.clear();
@@ -367,17 +398,28 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
                                                      context.tutorial->show_energy_bar, true, true}
                                : std::array<bool, 5>{true, true, true, true, true};
 
+    app::FrameSceneInput& scene = out.scene;
+    scene.bots = bots;
+    scene.projectiles = *view.projectiles;
+    scene.explosions = *view.explosions;
+    scene.deployables = *view.deployables;
+    scene.ended_rounds = *view.ended_rounds;
+    if (watcher) {
+        filterSceneForWatcher(*in.knowledge, *in.round_knowledge, &scene.bots, &scene.projectiles,
+                              &scene.ended_rounds, &scene.deployables, &scene.explosions);
+    }
+
     state.overview_agents.clear();
     if (ego_in_world) state.overview_agents.push_back(snapshot);
-    state.overview_agents.insert(state.overview_agents.end(), bots.begin(), bots.end());
+    state.overview_agents.insert(state.overview_agents.end(), scene.bots.begin(), scene.bots.end());
     std::optional<std::uint64_t> const overview_viewer_agent_id =
         followed != nullptr
             ? std::optional<std::uint64_t>(followed->spawn.agent_id)
             : (ego_in_world ? std::optional<std::uint64_t>(snapshot.spawn.agent_id) : std::nullopt);
     state.overview_frame = buildOverviewFrame(
-        OverviewSource{state.overview_agents, *view.projectiles, *view.explosions, flags,
+        OverviewSource{state.overview_agents, scene.projectiles, scene.explosions, flags,
                        tickFromNanos(snapshot_ns), overview_viewer_agent_id, in.knowledge,
-                       *view.ended_rounds},
+                       scene.ended_rounds},
         map);
     if (context.tutorial != nullptr && !context.tutorial->show_flags) {
         state.overview_frame.flags.clear();
@@ -418,7 +460,6 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
         }
     }
 
-    app::FrameSceneInput& scene = out.scene;
     scene.now_ns = now_ns;
     scene.snapshot_ns = snapshot_ns;
     scene.snapshot_arrival_ns = state.snapshot_arrival_ns;
@@ -465,7 +506,6 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
               static_cast<U8>(config.effect_color_b), 255};
     scene.ego_name = config.player_name;
     scene.ego_gender = genderFromName(config.player_gender).value_or(Gender::k_male);
-    scene.bots = bots;
     scene.roster = roster;
     scene.knowledge = in.knowledge;
     if (cameras.debug_spectate && ego_in_world) {
@@ -480,14 +520,10 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
         tag.gender = scene.ego_gender;
         scene.roster.insert(scene.roster.begin(), tag);
     }
-    scene.projectiles = *view.projectiles;
-    scene.explosions = *view.explosions;
-    scene.deployables = *view.deployables;
     scene.rubber_patches = *view.rubber_patches;
     scene.flags = flags;
     scene.presentation = *view.presentation;
     scene.agent_debug = *view.agent_debug;
-    scene.ended_rounds = *view.ended_rounds;
     scene.round_epoch = view.round_epoch;
     scene.flag_stands = context.flag_stands;
     scene.mouse_x = context.mouse_x;

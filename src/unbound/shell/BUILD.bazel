@@ -160,6 +160,7 @@ cc_library(
         "//unbound/game:loadout",
         "//unbound/state:agent",
         "//unbound/state:knowledge",
+        "//unbound/state:round_knowledge",
     ],
 )
 
@@ -369,6 +370,44 @@ cc_test(
     deps = [
         ":follow_layout",
         "//src/unbound/render:hud_layout",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# What a team watcher sees of the world: the scene lists reduced to what its team knows of.
+cc_library(
+    name = "watcher_filter",
+    srcs = ["watcher_filter.cpp"],
+    hdrs = ["watcher_filter.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//unbound/kinematics:knowledge",
+        "//unbound/kinematics:round_knowledge",
+        "//unbound/state:agent",
+        "//unbound/state:deployable",
+        "//unbound/state:ended_round",
+        "//unbound/state:explosion",
+        "//unbound/state:knowledge",
+        "//unbound/state:projectile",
+        "//unbound/state:round_knowledge",
+    ],
+)
+
+cc_test(
+    name = "watcher_filter_test",
+    srcs = ["watcher_filter_test.cc"],
+    deps = [
+        ":watcher_filter",
+        "//unbound/common:units",
+        "//unbound/game:knowledge",
+        "//unbound/state:agent",
+        "//unbound/state:deployable",
+        "//unbound/state:ended_round",
+        "//unbound/state:explosion",
+        "//unbound/state:knowledge",
+        "//unbound/state:projectile",
+        "//unbound/state:round_knowledge",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -783,6 +822,8 @@ cc_library(
         "//unbound/common:types",
         "//unbound/common:units",
         "//unbound/common:vec3",
+        "//unbound/game:game_mode",
+        "//unbound/state:agent",
         "//unbound/state:rules",
     ],
 )
@@ -811,6 +852,7 @@ cc_test(
         "//unbound/state:agent",
         "//unbound/state:rules",
         "//unbound/game:match_phase",
+        "//unbound/game:game_mode",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -1121,6 +1163,7 @@ cc_library(
         ":requests",
         ":screen_state",
         ":session_datums",
+        ":watcher_filter",
         "//src/unbound/config",
         "//src/unbound/input:keymap",
         "//src/unbound/overview",
@@ -1153,8 +1196,10 @@ cc_library(
         "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/game:bot_name",
+        "//unbound/game:game_mode",
         "//unbound/state:agent",
         "//unbound/state:agent_identity",
+        "//unbound/state:knowledge",
     ],
 )
 
@@ -1208,6 +1253,17 @@ cc_test(
         "//unbound/state:agent_identity",
         "//unbound/state:flag",
         "//unbound/state:rules",
+        "//src/unbound/overview",
+        "//src/unbound/ui:bodiless_kind",
+        "//unbound/common:weapon",
+        "//unbound/game:knowledge",
+        "//unbound/state:deployable",
+        "//unbound/state:ended_round",
+        "//unbound/state:explosion",
+        "//unbound/state:knowledge",
+        "//unbound/state:projectile",
+        "//unbound/state:round_knowledge",
+        "//unbound/state:rubber_patch",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -1594,6 +1650,9 @@ cc_test(
         "//unbound/state:agent",
         "//unbound/state:knowledge",
         "//unbound/structure:structure_primitive",
+        "//unbound/common:weapon",
+        "//unbound/state:explosion",
+        "//unbound/state:round_knowledge",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
