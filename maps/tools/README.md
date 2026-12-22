@@ -811,7 +811,7 @@ colour, in a plan view plus two section views once an observer is placed.
 Layout: the page always fits its window (or frame) and never scrolls; only the
 property panel scrolls, inside its cell. A toolbar (Open / Save / New / Undo /
 Redo / Check / Fit height and the status line) runs across the top, one line
-high where the buttons fit and wrapped below that; a long status is cut with an
+high where the buttons and a short status fit and wrapped below that; a long status is cut with an
 ellipsis and its tooltip has the full text. Below an
 aspect ratio of 16:10 the plan view is top-left, the x-section right of it, the
 y-section below it and the tool palette / property panel bottom-right. From
