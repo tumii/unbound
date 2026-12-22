@@ -33,7 +33,7 @@ py_test(
 )
 
 # The portable map bundle (.unbmap) pack/unpack/check tool; the browser
-# editor under maps/tools/editor/ round-trips through this format.
+# editor (editor/) opens this format and, without a server, saves to it.
 py_test(
     name = "map_pack_test",
     srcs = [
@@ -43,27 +43,6 @@ py_test(
     data = ["//maps:map_source_files"],
     legacy_create_init = False,
     main = "map_pack_test.py",
-    # A Linux-side authoring tool: the Windows box (no Python) skips it as
-    # incompatible rather than failing `bazel test //...`.
-    target_compatible_with = ["@platforms//os:linux"],
-)
-
-# The local HTTP server behind ./run_map_editor: lists,
-# opens, saves and bakes maps/*_source/ for the browser editor.
-py_test(
-    name = "map_editor_server_test",
-    srcs = [
-        "map_editor_server.py",
-        "map_editor_server_test.py",
-        "map_pack.py",
-    ],
-    data = [
-        "editor/model.js",
-        "//maps:ubdev_testbed_source_files",
-        "//unbound/structure:structure_style.hpp",
-    ],
-    legacy_create_init = False,
-    main = "map_editor_server_test.py",
     # A Linux-side authoring tool: the Windows box (no Python) skips it as
     # incompatible rather than failing `bazel test //...`.
     target_compatible_with = ["@platforms//os:linux"],

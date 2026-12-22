@@ -16,7 +16,7 @@ cc_library(
     hdrs = ["layer_style.hpp"],
 )
 
-# map_editor_server_test checks the browser editor's structure colour defaults against it.
+# editor_style_defaults_test checks the browser editor's structure colour defaults against it.
 exports_files(
     ["structure_style.hpp"],
     visibility = ["//maps/tools:__pkg__"],
