@@ -3186,10 +3186,15 @@ function toggleRoutesPlay() {
     drawRoutesView();
   }, routesStepMs);
 }
-// The map editor's `Editor.app` in its frame, or null while the editor is not loaded.
+// The map editor's `Editor.app` in its frame, or null while the editor is not loaded, also when the
+// frame shows a browser error page, which may not be read.
 function editorApp() {
-  const editor = document.getElementById('editor-frame').contentWindow.Editor;
-  return (editor && editor.app) || null;
+  try {
+    const editor = document.getElementById('editor-frame').contentWindow.Editor;
+    return (editor && editor.app) || null;
+  } catch (error) {
+    return null;
+  }
 }
 // Asks whether to quit, saying so when the map editor has unsaved edits, which quitting loses; on
 // "no" nothing is posted.

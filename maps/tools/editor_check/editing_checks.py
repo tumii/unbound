@@ -844,6 +844,12 @@ def check_unsaved_edits(session):
                   asked == [("confirm", OPEN_QUESTION)], asked)
     session.check("a refused Open keeps the model, the status line and the view", kept() == before,
                   (editor.status(), editor.count("structure")))
+    left = editor.frame.evaluate("() => document.getElementById('openInput').value")
+    with answering(editor.page, accept=False) as asked:
+        editor.frame.set_input_files("#openInput", str(other))
+        editor.page.wait_for_timeout(500)
+    session.check("a refused file can be chosen again",
+                  left == "" and asked == [("confirm", OPEN_QUESTION)], (left, asked))
 
     with answering(editor.page, accept=False) as asked:
         editor.frame.click("#newButton")
@@ -857,6 +863,13 @@ def check_unsaved_edits(session):
                   [kind for kind, _ in asked] == ["beforeunload"], asked)
     session.check("a refused reload keeps the model", editor.model() == before[0]
                   and editor.count("structure") == boxes + 1)
+
+    editor.frame.click("#undoButton")
+    undone = editor.count("structure")
+    editor.frame.click("#redoButton")
+    session.check("undo and redo still work after the refusals",
+                  undone == boxes and editor.model() == before[0],
+                  (undone, editor.count("structure")))
 
     with answering(editor.page, accept=True) as asked:
         editor.save()

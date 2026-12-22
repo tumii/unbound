@@ -281,8 +281,8 @@ def choose_player(page, config, accept):
 
 
 def check_questions(session, base):
-    """The dropdown and the panel's quit ask before unsaved edits are lost. Ends with no unsaved
-    edit."""
+    """The dropdown and the panel's quit ask before unsaved edits are lost; an accepted choice asks
+    once. Ends with no unsaved edit."""
     page = session.page
     editor = open_tab(session, base)
     pick(editor, "ubdev_testbed")
@@ -310,7 +310,39 @@ def check_questions(session, base):
     session.check("a refused quit leaves the panel answering and the map open",
                   code == 200 and editor.count("structure") == boxes + 1,
                   (code, editor.count("structure")))
-    editor.frame.click("#undoButton")
+    with answering(page, accept=True) as asked:
+        editor.frame.select_option("#mapSelect", "ubdev_carve_slope")
+        editor.frame.wait_for_function(
+            "() => document.getElementById('statusLine').textContent"
+            ".endsWith('(maps/ubdev_carve_slope_source)')")
+    session.check("an accepted choice opens the map after exactly one question",
+                  asked == [("confirm", OPEN_QUESTION)], asked)
+
+
+def check_reload(session, base):
+    """A reload of the whole panel asks while the editor in its frame has unsaved edits, and not
+    after a save. Saves into the group's own map, which must be there."""
+    page = session.page
+    editor = open_tab(session, base)
+    pick(editor, NAME)
+    boxes = editor.count("structure")
+    editor.tool("box")
+    editor.click(editor.at("plan", 0.7, 0.7))
+    reload = "() => { setTimeout(() => location.reload(), 0); }"
+    with answering(page, accept=False) as asked:
+        page.evaluate(reload)
+        page.wait_for_timeout(1000)
+    session.check("a panel reload with an edited map asks exactly once",
+                  [kind for kind, _ in asked] == ["beforeunload"], asked)
+    left = editor.frame.evaluate("() => mapSelect.value"), editor.count("structure")
+    session.check("a refused panel reload keeps the map and its edit", left == (NAME, boxes + 1),
+                  left)
+    editor.frame.click("#saveButton")
+    editor.wait_status("saved ")
+    with answering(page, accept=True) as asked:
+        with page.expect_navigation():
+            page.evaluate(reload)
+    session.check("a panel reload after a save asks nothing", not asked, asked)
 
 
 def check_players(session, base):
@@ -402,6 +434,7 @@ def check_panel(session, base):
                   asked and all(path.startswith("/editor/api/") for path in asked), asked)
     check_questions(session, base)
     check_players(session, base)
+    check_reload(session, base)
     return layers
 
 
