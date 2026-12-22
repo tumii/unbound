@@ -97,13 +97,13 @@ Three tracks that do not depend on each other (knowledge, delay, HUD). Inside a 
 | K2b | `PLAN-spectating-local-round-knowledge.md`: `app::updateLocalRoundKnowledge`, round knowledge stepped per frame from the published view | low | K1, K2a | merged |
 | K2c | `PLAN-spectating-team-watcher.md`: team-watcher predicate; scene and minimap filter of bodies, rounds, trails, deployables and explosions; own-team spectator targets; enemy list hidden (D4, D6 picture, D14) | normal | H1b, K2b; after H1c (shared files) | **merged** |
 | K2d | `PLAN-spectating-watcher-withheld.md`: no debris, jet trail or beam of what K2c's filter hides; a flag a hidden enemy carries stays drawn (D4) | normal | K2c | **merged** |
-| K2e | `PLAN-spectating-watcher-gaps.md`: round and deployable knowledge survives the kill-cam and a joiner's respawn (`SessionView::world_epoch`, D12); a dead teamless player follows nobody and lists only itself; the first death-cam frame and the spawn map without a live body are filtered; `FrameAssembly::watcher` | normal | K2d (shared `frame_assembly.cpp`); not beside L3 (`client_session.cpp`, `session_datums.hpp`) | ready |
+| K2e | `PLAN-spectating-watcher-gaps.md`: round and deployable knowledge survives the kill-cam and a joiner's respawn (`SessionView::world_epoch`, D12); a dead teamless player follows nobody and lists only itself; the first death-cam frame and the spawn map without a live body are filtered; `FrameAssembly::watcher` | normal | K2d (shared `frame_assembly.cpp`); not beside L3 (`client_session.cpp`, `session_datums.hpp`) | **merged** |
 | K3 | `PLAN-spectating-watcher-audio.md`: the sound filter for team watchers (D6 audio): `SoundEvent::object_id`, `audio/sound_knowledge`, `app/watcher_sounds`, applied in the sound thread | normal | K2e; not beside L3 (`main.cpp`, `client_session.cpp`) | ready |
 | L1 | `PLAN-spectating-delay-role.md`: the server predicate "delayed" (D3, `GameHost::setSpectatorDelay`, `spectatorDelayed`, `GameServer::isQueueEntrant`); delayed spectators' commands, votes and poll actions refused except `/admin` (D2). `server` only | low | none | merged |
 | L1b | `PLAN-spectating-delay-config.md`: `spectator_delay_s` and `competitive.server.cfg` (D8), carried through `ServeSettings` into both hosting sessions' `setSpectatorDelay`; default match ctf on `dangerous_crossing_ta` | low | L1 | merged |
 | L1c | `PLAN-spectating-delay-idless.md`: the delay rule per joiner (`joinerDelayed`), so joiners without an agent id are delayed; `/admin` for them (D16) | low | L1 | **merged** |
 | L1d | `PLAN-spectating-delay-picks.md`: a team pick the mode has not got is refused for a joiner without an id too, so it no longer ends the delay (`teamPlayable`) | low | L1c; before L2b (shared `game_host.cpp`) | ready |
-| L2a | `PLAN-spectating-delay-ring.md`: `k_delay_batch`, `k_delay_state`, `net/delay_stream` (codecs, `DelayWorldDecoder`), `server/delay_ring` (`DelayRing`); pure, nothing sends yet (D17) | normal | none | ready |
+| L2a | `PLAN-spectating-delay-ring.md`: `k_delay_batch`, `k_delay_state`, `net/delay_stream` (codecs, `DelayWorldDecoder`), `server/delay_ring` (`DelayRing`); pure, nothing sends yet (D17) | normal | none | **merged** |
 | L2b | `PLAN-spectating-delay-stream.md`: `GameHost` withholds the live match from delayed joiners, sends them due batches, and switches joiners both ways (D1 to D3, D16) | high | L1c, L1d, L2a | ready |
 | L3 | `PLAN-spectating-delay-client.md`: `session/delayed_spool` plays the batches through the replay publisher; `client_session` switches at `k_delay_state`; label and countdown (D19) | high | L2b; not beside H1c or K2c (`main.cpp`, `session_datums.hpp`) | ready |
 | L4 | `PLAN-spectating-delay-overview.md`: `session/overview_log` answers the browser overview late, live in the ladder modes (D18) | low | L1b, L1c | ready |
@@ -121,18 +121,18 @@ Suggested order when one lane runs: K1, L1, H1, then L1b, H1b, H1c, K2a, K2b, K2
 
 - Forked from `main` at 404c2d4b9; `main` last merged in at: 3b3470154.
 - Branch head after the last merge: 6a34b7824 (L1c); unit gate green there: 1125 tests. Snapshot version 88, both kernel hashes re-pinned (D13; the old hashes held with only the layout and version unchanged). `k_game_versions` still ends at 87: the version cut at the branch end adds the row.
-- Open issue files the branch filed: low 26-12-21-23, low 26-12-22-02 (older than the branch, also on `main`), low 26-12-22-06, low 26-12-22-07, low 26-12-22-08 (older than the branch).
+- Open issue files the branch filed: low 26-12-21-23, low 26-12-22-02 (older than the branch, also on `main`), low 26-12-22-06, low 26-12-22-07, low 26-12-22-08 and -09 (older than the branch), low 26-12-22-10, -11, -12.
 
 ## In flight (orchestrator)
 
-- L2a, `worktree-agent-a4c90bfa1426e03bb` (24447bf4f): coded and tested, in review.
-- H2, `worktree-agent-a85c352442f5245e9` (4e5cac810): coded, pictures in its `generated/sv/spectating-hud-layout/`; waits for tester, reviewer_high and art critic.
-- K2e and L1d, coders in their own worktrees.
-K3 follows K2e; L2b needs L1d and L2a.
+- H2, `worktree-agent-a85c352442f5245e9` (5b3e59291): coded, reviewed, two fix rounds; its tester adds the kill-cam cases, then it merges. It conflicts with K2e in `shell/frame_assembly.cpp`: take `followed_team` from H2 and the `watcher` predicate from the branch.
+- L1d, `worktree-agent-a0549db7cb3ff070c` (eae493f7b): coded and green, waits for its tester.
+- K3, coder in its own worktree.
+L2b needs L1d. For L2b, from L2a's review: after a batch that is too big to send, skip the deltas up to the next key as well, and report it once (ISSUE 26-12-22-10); test a map change with the record feed off (`feedConvergent` must still reach the ring); `startFor` scans up to 6,000 entries per waiting joiner and tick. For L3: bound what `DelayedSpool` keeps, since a tiny key can unpack to 1 MiB; `SpawnWelcomeTest.APlayingClientIgnoresTheDelayedStream` has to go.
 
 ## Resume here (orchestrator)
 
-K1, L1, H1, L1b, H1b, H1c, K2a to K2d, H2a and L1c are merged. Ready on the branch, in this order (the developer's go for all of them): K2e, K3, H2, L1d, L2a, L2b, L3, L4. L5 waits for the developer's answer to open decision 1. D21 lists planner's choices for the developer to confirm.
+K1, L1, H1, L1b, H1b, H1c, K2a to K2e, H2a, L1c and L2a are merged. Ready on the branch, in this order (the developer's go for all of them): K3, H2, L1d, L2b, L3, L4. L5 waits for the developer's answer to open decision 1. D21 lists planner's choices for the developer to confirm.
 
 For H2: at `font=10` the outline of the active weapon row covers the lower edge of the bar above it (free gap 1.25 px, outline 1.875 px out and 2 px thick; H2a's picture `zoom_heavy.png`); judge it and scale the outline if it disturbs. A weapon name wider than its column shrinks below 10 px without a limit (`name_font_px` in `draw_row`). `default.hud.cfg` `spectator_element_2` and `_3` carry a `pivot=` that repeats the anchor; dropping it (with the `GameConfig` defaults) also retires `withoutRedundantPivot` in `configs/shipped_hud_test.cc`.
 
@@ -142,6 +142,8 @@ For H2: at `font=10` the outline of the active weapon row covers the lower edge 
 - L1 nits: the GameHost disconnect path that releases a waiting duel joiner is tested only at GameServer level (`leaveQueue`); the class doc could say chat commands are not rated by the chat cooldown (only the `.cpp` comment says so); the L1 smoke is an inline GameHost test, not a `//:smoke` target.
 - H1 nits (`render/hud_layout.hpp`): `HudAnchor`'s brief and `resolveHudRect` say eight references, the enum has nine; `parseHudElement` does not say that a bad `team=` value is reported before the type's refusal of `team=`; the `k_hud_max_team` comment is badly wrapped. `extend=` has no `hud-key-extend` row in the HUD dictionary, and `k_keys` in `hud_dictionary_test.cc` omits it (older than the branch).
 - K2b notes: an explosion is identified by id and position, not by id alone (the plan's step 3 amended: on a joiner the server's corrected blast has the led one's id); `explosionShown` still looks up by id, so both drawn blasts share the latest verdict. A joiner's respawn Welcome also bumps `round_epoch` (`client_session.cpp`, `resetRounds`), so round knowledge starts over there while rounds and blasts stay in the view: harmless for a watcher, who has no body, unless a later piece reads round knowledge for players.
+- K2e nits: `frame_assembly.hpp`'s watcher paragraph does not name the spawn map's player layout; `live_spool.hpp` and `client_session.hpp` mention only `round_epoch`; no header says that a replay file's session always publishes `replay_playback.active`; the knowledge smoke masks the stretch between death and held body; ISSUE 26-11-11-02 can be tested with `JoinerEpochTest`.
+- L2a nits: `messages.hpp` does not say that both ends ignore the two types (gone with L2b and L3).
 - L1c nits: the comment on `Joiner::is_admin` says "a GrantAdminCommand", `handleIdlessChat` sets it without one; `changeMap` and the class text "Hello" do not say that an id-less joiner's pending team survives (write it with L5); `spectator_delay_s`'s comment in `game_config.hpp` says only "a spectator".
 - K2d nits: the formatter left a lone "the" in `withheldFromWatcher`'s Doxygen and a lone "not." in `flag_holder.hpp`; on the first withheld frame a carried flag still takes its carrier's last motion.
 - H2a nits: `hud_row_geometry.hpp`'s header still says that the two drawers read its constants (they read `HudRowMetrics`); `weaponsBackdropRect` has no caller but tests and repeats `weaponsBackdropHeight`; `fitHudLines` calls its reserved height the backdrop's, true only at `font=16`; `--spectator-rows` without its layout flag is ignored without a word; bare numbers in `drawWeaponKeyCap`.
@@ -162,7 +164,7 @@ For H2: at `font=10` the outline of the active weapon row covers the lower edge 
 
 ## Branch end
 
-The steps of docs/ORCHESTRATION.md "Feature branches", plus: the game version cut (new wire messages); the advent capture HUD sets (`tools/capture/advent/config.sh`) re-checked against the new spectator layout; the developer's word before the merge into `main`, because the series changes what every spectator sees.
+The steps of docs/ORCHESTRATION.md "Feature branches", plus: the game version cut (new wire messages); the advent capture HUD sets (`tools/capture/advent/config.sh`, and `18/scenes.sh`) re-checked: the sets built from `default.hud.cfg` need `player_list`, `timeline`, `transport` and `speed_dial` blanked, or the player layout's follow lines show in the footage; also against the new spectator layout; the developer's word before the merge into `main`, because the series changes what every spectator sees.
 
 ## Follow-ups (not in this series)
 

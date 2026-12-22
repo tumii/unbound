@@ -47,6 +47,7 @@ class DelayRing {
     ///   convergent datagram at 255, and the world grows with its agents and projectiles. When
     ///   world and convergent group alone are longer than k_max_delay_batch_bytes, the batch holds
     ///   exactly those, and its datagram decodes but is longer than the limit.
+    /// \todo ISSUE 26-12-22-10 A delayed-stream key can be too big to send on a large server
     void observe(std::vector<std::byte> const& datagram);
 
     /// \brief Records one host tick: the world after it and the messages observed since the

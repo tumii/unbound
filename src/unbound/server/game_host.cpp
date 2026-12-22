@@ -1276,6 +1276,7 @@ bool GameHost::requestForfeit(std::uint64_t agent_id) {
 }
 
 void GameHost::toggleReady(std::uint64_t agent) {
+    // ISSUE 26-12-22-09 The /ready chat command has no rate limit
     if (m_server.match().phase != MatchPhase::k_warmup) {
         std::string const line = "ready is only in warmup";
         deliverPrivateChat(agent, std::span<std::string const>(&line, 1));

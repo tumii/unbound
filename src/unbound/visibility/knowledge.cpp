@@ -260,6 +260,7 @@ bool knowledgeDue(TeamKnowledge const* held, TickPoint tick, KnowledgeSide side)
     return tick - held->updated_at >= k_knowledge_period;
 }
 
+// ISSUE 26-12-22-12 A joiner's respawn may empty the information bars
 bool KnowledgeTracker::startsOver(TickPoint tick, KnowledgeSide side) const {
     return !m_knowledge.has_value() || m_knowledge->side != side || tick < m_knowledge->updated_at;
 }
