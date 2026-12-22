@@ -120,7 +120,7 @@ Suggested order when one lane runs: K1, L1, H1, then L1b, H1b, H1c, K2a, K2b, K2
 ## Branch state (orchestrator)
 
 - Forked from `main` at 404c2d4b9; `main` last merged in at: 3b3470154.
-- Branch head after the last merge: ad29daafb (K3); the unit gate was last green at eaf3ac37d (1130 tests). Snapshot version 88, both kernel hashes re-pinned (D13; the old hashes held with only the layout and version unchanged). `k_game_versions` still ends at 87: the version cut at the branch end adds the row.
+- Branch head after the last merge: ad29daafb (K3); unit gate there: 1133 of 1134 in the sandbox, `voice_samples_test` failed on the read-only `/tmp` and passed outside it; the other gates green. Snapshot version 88, both kernel hashes re-pinned (D13; the old hashes held with only the layout and version unchanged). `k_game_versions` still ends at 87: the version cut at the branch end adds the row.
 - Open issue files the branch filed: low 26-12-21-23, low 26-12-22-02 (older than the branch, also on `main`), low 26-12-22-06, low 26-12-22-07, low 26-12-22-08 and -09 (older than the branch), low 26-12-22-10, -11, -12, -13.
 
 ## In flight (orchestrator)
