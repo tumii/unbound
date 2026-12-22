@@ -14,7 +14,7 @@ Next: D8, O10
 
 ## Open points for the developer
 
-- O1 Merged coder worktrees cannot be removed without `--force` (an empty sandbox placeholder `.vscode` in each): `agent-a99d05b8d4114e797`, `agent-a7c77fb270990ceb4`, `agent-a3b9ddc8d8276cf74`, `agent-a1e573b6e2656d3e1`, `agent-a0e8969880b83c1a0`, `agent-afb9265864e17b4ff`, `agent-a09221a0ff07cc298`, `agent-a44d58ce4d5f3010b`, `agent-a1d9bdc312a672e43`, `agent-ac1ce1de4c156aad1`, `agent-a466bbdaad5e513f9`, `agent-ab3b4c80f7def0ab8`, `agent-a971146c622e502d6`, `agent-a5a7686d4a9a3c12e`, `agent-a5d5b9b23e421e8b4`, `agent-a86f6ba7b625fb477`, `agent-ae1cac8452da97f4f`, `agent-a6b055b9054fb40f8`, `agent-ae53c563626821bc7`, `agent-a4c90bfa1426e03bb`, `agent-a73f9c2f54b8f7bda`, `agent-a85c352442f5245e9`, `agent-a0549db7cb3ff070c`, `agent-aa72fce2ce42596dd`, `agent-adc34a4f0cdd7815b`, `agent-a9b3de022f543398b`, `agent-a4e2d889753657352` (dropped design, not merged), and one more per plan. Their Bazel output is expunged. Say whether I may force-remove merged ones as a rule.
+- O1 Merged coder worktrees cannot be removed without `--force` (an empty sandbox placeholder `.vscode` in each): `agent-a99d05b8d4114e797`, `agent-a7c77fb270990ceb4`, `agent-a3b9ddc8d8276cf74`, `agent-a1e573b6e2656d3e1`, `agent-a0e8969880b83c1a0`, `agent-afb9265864e17b4ff`, `agent-a09221a0ff07cc298`, `agent-a44d58ce4d5f3010b`, `agent-a1d9bdc312a672e43`, `agent-ac1ce1de4c156aad1`, `agent-a466bbdaad5e513f9`, `agent-ab3b4c80f7def0ab8`, `agent-a971146c622e502d6`, `agent-a5a7686d4a9a3c12e`, `agent-a5d5b9b23e421e8b4`, `agent-a86f6ba7b625fb477`, `agent-ae1cac8452da97f4f`, `agent-a6b055b9054fb40f8`, `agent-ae53c563626821bc7`, `agent-a4c90bfa1426e03bb`, `agent-a73f9c2f54b8f7bda`, `agent-a85c352442f5245e9`, `agent-a0549db7cb3ff070c`, `agent-aa72fce2ce42596dd`, `agent-adc34a4f0cdd7815b`, `agent-a9b3de022f543398b`, `agent-a4e2d889753657352` (dropped design, not merged), `agent-adc8cbd84c31454e4`, `agent-afdeaec3275b11408`, and one more per plan. Their Bazel output is expunged. Say whether I may force-remove merged ones as a rule.
 - O2 Closed: the configure panel refuses requests that are not its own pages' (`feature/map-editor`, piece 2d). What is left of it, framing by a foreign page and slow clients, is low issue 26-12-22-01.
 - O3 `logged_child_windows.cpp` was never compiled: build `feature/map-editor` on the Windows PC before the merge.
 - O4 The tester's path guard (`GUARD_ALLOW_RE` in `.claude/agents/tester.md`) allows `_test.cc` and `_test.py` but not `_test.js`, so a JavaScript test is written by the tester and installed by the coder. Say whether `_test\.js` may be added; more editor pieces with such tests follow.
@@ -181,3 +181,17 @@ The browser overview is as late as the spectators' picture. No fix round. Issue 
 MERGED ebc9c56c5 (1137 unit, gate exit 0).
 Checklist: STATUS unchanged; status/network.md touched; issues touched (-14); PLAYTEST, KEYS unchanged; MAP touched (overview_log); plan deleted.
 Runs: coder_low 35 calls 1498 s; tester 36 calls 259 s; reviewer_low 15 calls 105 s.
+
+### PLAN-spectating-delay-client (feature/spectating)
+With a delay set a watcher sees the delayed match, with pause and rewind, a countdown and a "DELAYED N s" label; no picture was judged (P-SPEC-04 covers it). One fix round (a replay file no reader opens after a map change during an outage, the old map's name when a delay ends, playout 500 ms on the planner's revision); the reviewer did not run again, I read the fix diff. Issues 26-12-22-15 to -18 filed; -17 and -18 are from reading only.
+MERGED b9656837b (1139 unit, gate exit 0).
+Checklist: STATUS unchanged; status/network.md, presentation.md touched; issues touched (-15 to -18); PLAYTEST unchanged (P-SPEC-04, -05 held in the runway); KEYS unchanged; MAP touched (delayed_spool); plan deleted.
+Runs: coder_high 66 calls 1906 s, fix round 14 calls 1084 s; tester 96 calls 1029 s, 10 calls 338 s; reviewer_high 50 calls 588 s.
+
+### PLAN-spectating-delay-resend (feature/spectating)
+The host no longer repeats the delayed match on a slow link: one copy per payload on a lossless link once settled, measured from 0 to 400 ms round trip (347 to 43 KB/s at 400 ms). The first coder run (25 calls, 933 s) went into a design the planner replaced after a probe. No fix round. The new host test was not seen to fail without the change.
+MERGED 037cf738a (1139 unit, gate exit 0).
+Checklist: STATUS unchanged; status/network.md touched; issues touched (26-12-12-06 closed); PLAYTEST, KEYS, MAP unchanged; plan deleted.
+Runs: coder 19 calls 1227 s; tester 15 calls 188 s; reviewer 16 calls 116 s.
+
+`main` merged into `feature/spectating` afterwards (5acc1796c, 1140 unit, gate exit 0). Open there: L5 (needs the developer), the cleanup plan, the branch end.
