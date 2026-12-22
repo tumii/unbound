@@ -403,6 +403,16 @@ class DelayedClientTest : public ::testing::Test {
     void run(int ticks) {
         for (int t = 0; t < ticks; ++t) step();
     }
+    // Host ticks at ten times their pace, for a wait too long for the wall clock. The clients keep
+    // up: they answer every snapshot, which keeps them admitted.
+    void runFast(std::int64_t ticks) {
+        for (std::int64_t t = 0; t < ticks; ++t) {
+            std::this_thread::sleep_for(milliseconds(1));
+            tickHost();
+            for (auto& c : m_clients) observe(*c);
+        }
+        m_next = Clock::now();
+    }
     template <typename Done>
     [[nodiscard]] bool until(Done done, milliseconds budget = k_patience) {
         auto const deadline = Clock::now() + budget;
@@ -671,6 +681,41 @@ TEST_F(DelayedClientTest, APlayerMovedToTheSpectatorsIsDelayedUntilItIsMovedBack
     ASSERT_TRUE(m_host->forceTeam(id, 2));
     ASSERT_NO_FATAL_FAILURE(expectLive(c));
     EXPECT_EQ(c.view().local.server_team, 2);
+}
+
+// A player that picks a team and never spawns uses up its time, watches the match late as a member
+// of its team, and plays live once it asks for a body.
+TEST_F(DelayedClientTest, SmokeAPlayerWithoutABodyIsDelayedOnItsTeamUntilItSpawns) {
+    startHost(/*delay_s=*/1);
+    ASSERT_TRUE(m_host->requestLocalTeam(2)) << "setup: the host talks to team 2";
+    Client& c = startClient();
+    ASSERT_TRUE(until([&] { return c.view().delay.delayed; }));
+    c.join(1);
+    ASSERT_TRUE(until([&] { return !c.view().delay.delayed; }));
+    ASSERT_NO_FATAL_FAILURE(expectLive(c));
+
+    runFast(k_team_bodiless_live_ticks);
+    ASSERT_TRUE(until([&] { return hasDelayedPicture(c.view()); })) << "it stayed live";
+    // The view's team comes back with the message behind the delay state.
+    EXPECT_TRUE(until([&] { return c.view().local.server_team == 1; }));
+    SessionView const late = c.view();
+    EXPECT_EQ(late.local.bodiless_kind, ui::BodilessKind::k_owed);
+    EXPECT_FALSE(late.replay_playback.active);
+    EXPECT_GE(ageOf(late), delayTicks());
+    ASSERT_NO_FATAL_FAILURE(expectTheHostsPast(late));
+
+    m_host->postLocalChat(ChatScope::k_team, "to team two");
+    m_host->postLocalChat(ChatScope::k_all, "to all");
+    ASSERT_TRUE(until([&] { return showsLine(c.view(), "to all"); }));
+    run(20);
+    EXPECT_FALSE(showsLine(c.view(), "to team two"));
+    EXPECT_EQ(c.view().local.server_team, 1);
+
+    spawn(c, 3000.0);
+    ASSERT_TRUE(until([&] { return c.view().local.has_body; })) << "no body while delayed";
+    ASSERT_NO_FATAL_FAILURE(expectLive(c));
+    EXPECT_TRUE(c.view().local.has_body);
+    EXPECT_EQ(c.view().local.server_team, 1);
 }
 
 // LocalPlayerView::agent_id: the player's own id with or without a body, but none while it watches
