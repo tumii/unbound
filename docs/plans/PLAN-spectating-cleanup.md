@@ -108,7 +108,7 @@ None.
 3. Part 3. Build `//...`.
 4. `bazel test //...`.
 
-It runs last, after `PLAN-spectating-delay-bodiless.md` and `PLAN-spectating-last-fixes.md`: they change some of the same headers.
+It runs last, after `PLAN-spectating-delay-bodiless.md`, `PLAN-spectating-last-fixes.md` and `PLAN-spectating-flag-carrier.md`: they change some of the same headers.
 
 ## Open questions
 

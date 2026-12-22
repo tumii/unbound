@@ -59,11 +59,11 @@ All taken by the developer on 2026-12-21 in the planning session; no probe yet.
   - rewinding a delayed match works as rewinding a live one, and "back to now" returns to the delayed now (L3);
   - a client's own replay file has a gap while it watches delayed (L3);
   - the browser overview shows an empty field, without a countdown, until the first late frame exists (L4);
-  - a flag carried by an enemy the watcher's team does not know of stays drawn, seemingly in mid-air, because flags are public and on the minimap already; the enemy's jet trails and beams go with its body; streaks of its rounds fade out by themselves (K2d, 2026-12-22);
-  - in a teamless mode a dead player's side is itself alone, so its camera can follow nobody, not even a known enemy, and its HUD list shows only itself (D4 and D6 read for a side of one; K2e, 2026-12-22);
+  - a hidden enemy's jet trails and beams go with its body; streaks of its rounds fade out by themselves (K2d, 2026-12-22); the flag it carries is settled by D24;
   - a player without a live body sees on the spawn map only the enemy rounds and blasts its side knows of, and in a teamless mode only the enemies it knows of (numbered teams have that already); a living player's map is unchanged (K2e, 2026-12-22).
 - D22 **A team without a body** (developer, 2026-12-22: "60s is fine; its an edge case anyway"; limits D16): a player on a team may be live without a body for 60 s in total. Only time in which the server would give it a body counts; a body fills it up again; a new pick, spectating or a new Hello does not. After that it keeps its team and sees the match delayed until its next body (L5). Leaving the server and joining again starts a new 60 s.
 - D23 **An admin watching live is not announced** (developer, 2026-12-22: "no extra message needed, but the scoreboard could get an spectators team (that is minimized by default and only shows the number until you click it"). The scoreboard part is a follow-up, see "Follow-ups".
+- D24 **A flag's carrier is always fully known** (developer, 2026-12-22: "in ffa you cannot follow, that is fine; if there is a flag, however, the person holding it is always fully spotted, so you would follow the rabbit / flag holder"; "it will not float, the flag detects its carrier always"). It is one knowledge rule for every side, so living players see the carrier's nameplate and minimap dot too. In a teamless mode a dead player's side is itself alone: it can follow only the carriers, and its list shows itself and them. Numbered teams still follow only their own (D4). (Piece C)
 - The draft `docs/backlog/improve-spectating.md` was never committed and is no longer on disk. Its HUD bullets are quoted in H2, its role and delay bullets are carried by D1 to D6.
 
 ## Measured facts
@@ -118,9 +118,10 @@ Three tracks that do not depend on each other (knowledge, delay, HUD). Inside a 
 | H2a | `PLAN-spectating-hud-scale.md`: `font=` scales `bar` and `weapons` rows (text never below 10 px); the scene viewer resolves the follow keys, `--pov-hud`, per-team timers | normal | H1b, H1c | **merged** |
 | H2 | `PLAN-spectating-hud-layout.md`: the shipped spectator layout and the POV additions in `default.hud.cfg` and `GameConfig` defaults, overlap-free at 1280x720 and 1920x1080 | high | H2a | **merged** |
 | F | `PLAN-spectating-last-fixes.md`: closes ISSUES 26-12-22-02, -07, -11, -13, -17 (death-cam click, hidden beam, reused deployable id, silent blast, lost admin login) | normal | K2e, K3, L3; may run beside L5 | **merged** |
-| Z | `PLAN-spectating-cleanup.md`: advent capture HUD sets without the follow elements, comments, `weaponsBackdropRect`, test gaps | low | all, L5 and F included | ready |
+| C | `PLAN-spectating-flag-carrier.md`: a flag's carrier is fully known to every enemy; a dead teamless player can follow it (D24) | low | K2e; may run beside L5 | ready |
+| Z | `PLAN-spectating-cleanup.md`: advent capture HUD sets without the follow elements, comments, `weaponsBackdropRect`, test gaps | low | all, L5, F and C included | ready |
 
-Suggested order when one lane runs: K1, L1, H1, then L1b, H1b, H1c, K2a, K2b, K2c, K2d, K2e, K3, H2a, H2, L1c, L1d, L2a, L2b, L2c, L3, L4, L5, F, Z. Do not merge the branch into `main` before L5: until then the delay can be walked around. Do not ship K2c without K2d: hidden enemies would shatter into debris on the first death-cam frame. Do not ship a server with a delay set between L2b and L3: delayed joiners have no picture then. L1c, L2a and L2b touch only `net` and `server` (plus one case label in `client_session.cpp`), so they may run beside any HUD piece and beside K2b and K2c. K2a and K2b touch no file of H1b or H1c and may run beside them; K2c comes after H1c (`frame_assembly.cpp`, `shell.cpp`, `main.cpp`). H2a shares no file with K2a, K2b or K2c and may run beside them after H1c (it shares `hud.cpp` with H1c). K2c hides the enemy `player_list` that H2 positions, and lands independently of H2's numbers. H1b and H1c both edit `shell/shell.cpp` and `app/main.cpp`: run them one after the other.
+Suggested order when one lane runs: K1, L1, H1, then L1b, H1b, H1c, K2a, K2b, K2c, K2d, K2e, K3, H2a, H2, L1c, L1d, L2a, L2b, L2c, L3, L4, L5, F, C, Z. Do not merge the branch into `main` before L5: until then the delay can be walked around. Do not ship K2c without K2d: hidden enemies would shatter into debris on the first death-cam frame. Do not ship a server with a delay set between L2b and L3: delayed joiners have no picture then. L1c, L2a and L2b touch only `net` and `server` (plus one case label in `client_session.cpp`), so they may run beside any HUD piece and beside K2b and K2c. K2a and K2b touch no file of H1b or H1c and may run beside them; K2c comes after H1c (`frame_assembly.cpp`, `shell.cpp`, `main.cpp`). H2a shares no file with K2a, K2b or K2c and may run beside them after H1c (it shares `hud.cpp` with H1c). K2c hides the enemy `player_list` that H2 positions, and lands independently of H2's numbers. H1b and H1c both edit `shell/shell.cpp` and `app/main.cpp`: run them one after the other.
 
 ## Branch state (orchestrator)
 
@@ -130,12 +131,13 @@ Suggested order when one lane runs: K1, L1, H1, then L1b, H1b, H1c, K2a, K2b, K2
 
 ## In flight (orchestrator)
 
-- L5, `worktree-agent-a44fef1226fb04967` (c2dafa0f2, from 3655ff726): coded and green, in test. Merges cleanly with F.
+- L5, `worktree-agent-a44fef1226fb04967` (9e54cdc3e, from 3655ff726): coded, tested, reviewed; fix round 1 (a team change while delayed did not reach the client).
+- The flag carrier (`PLAN-spectating-flag-carrier.md`): a coder in its own worktree, from the commit that adds the plan.
 The first L2c design (`worktree-agent-a4e2d889753657352`, 759c1b498) is dropped: do not merge that branch.
 
 ## Resume here (orchestrator)
 
-F is merged; L5 is in test; Z after it. Branch end so far: `main` was merged in at 551ea8b07 and `PLAYTEST.md`, STATUS and KEYS were checked against it; `main` has since got the map editor, so it is merged in again before the last gate. Next free issue number: 26-12-22-26. D21 lists planner's choices for the developer to confirm.
+F is merged; L5 and the flag carrier run; Z after both. Branch end so far: `main` was merged in at 551ea8b07 and `PLAYTEST.md`, STATUS and KEYS were checked against it; `main` has since got the map editor, so it is merged in again before the last gate. Next free issue number: 26-12-22-26. D21 lists planner's choices for the developer to confirm.
 
 ## Leftovers for the cleanup plan (orchestrator)
 
