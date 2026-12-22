@@ -125,10 +125,10 @@ Suggested order when one lane runs: K1, L1, H1, then L1b, H1b, H1c, K2a, K2b, K2
 
 ## In flight (orchestrator)
 
-- L2a, `worktree-agent-a4c90bfa1426e03bb` (856ac800a): coded, its last test run open; then its tester.
-- H2, `worktree-agent-a85c352442f5245e9`: coded, scene batch running; then tester, reviewer and art critic.
-- K2e, coder in its own worktree.
-K3 follows K2e; L1d is ready and goes before L2b, which needs L1d and L2a.
+- L2a, `worktree-agent-a4c90bfa1426e03bb` (24447bf4f): coded and tested, in review.
+- H2, `worktree-agent-a85c352442f5245e9` (4e5cac810): coded, pictures in its `generated/sv/spectating-hud-layout/`; waits for tester, reviewer_high and art critic.
+- K2e and L1d, coders in their own worktrees.
+K3 follows K2e; L2b needs L1d and L2a.
 
 ## Resume here (orchestrator)
 
