@@ -1923,7 +1923,10 @@ cc_test(
     name = "client_delay_test",
     size = "medium",
     srcs = ["client_delay_test.cc"],
-    data = ["//maps:ubd_cave"],
+    data = [
+        "//maps:ubd_cave",
+        "//maps:ubd_drop",
+    ],
     shard_count = 4,
     deps = [
         ":client_session",

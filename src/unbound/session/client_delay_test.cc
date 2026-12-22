@@ -21,6 +21,7 @@
 #include <random>
 #include <set>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -77,6 +78,11 @@ using std::chrono::milliseconds;
 
 constexpr std::int64_t k_ticks_per_s = 1'000'000'000 / k_physics_tick_ns;
 constexpr int k_delay_s = 2;
+// How far behind the delay a picture that has caught up may still play: an error of the playout
+// head up to the resync bound is steered away slowly, not jumped over.
+constexpr std::int64_t k_most_lag_ticks =
+    ((k_delay_playout_ns + k_delay_resync_ns).numerical_value_in(ns) / k_physics_tick_ns) +
+    (2 * k_delay_batch_max_ticks);
 constexpr milliseconds k_patience{6000};
 constexpr double k_stand_x_mm = 9000.0;
 std::string const k_first_map = "maps/ubdev_testbed.map.ubd";
@@ -94,14 +100,18 @@ class ImpairedChannel final : public Channel {
     // Batches that start in [first, second) arrive as a message that does not decode.
     std::pair<std::uint64_t, std::uint64_t> spoiled{0, 0};
     std::size_t spoiled_count = 0;
-    int hellos = 0;    // every Hello a client sent, passed on or not
-    int welcomes = 0;  // every plain Welcome the host sent, passed on or not
+    // From the k_delay_state that ends a delay on, everything the host sends waits behind it.
+    bool hold_after_live = false;
+    std::optional<std::uint64_t> live_seq;  // that message's reliable seq, once it passed
+    int hellos = 0;                         // every Hello a client sent, passed on or not
+    int welcomes = 0;                       // every plain Welcome the host sent, passed on or not
     PeerId last_peer = PeerId::k_none;
 
     void sendTo(PeerId peer, Bytes payload) override {
         welcomes += !payload.empty() && messageType(payload) == MessageType::k_welcome ? 1 : 0;
         if (lost()) return;
         spoil(payload);
+        if (heldBack(payload)) return;
         if (jitter_ticks == 0) return m_inner.sendTo(peer, std::move(payload));
         std::uniform_int_distribution<int> extra(0, jitter_ticks);
         m_held.push_back({m_tick + extra(m_rng), peer, std::move(payload)});
@@ -145,6 +155,24 @@ class ImpairedChannel final : public Channel {
     };
     bool lost() {
         return cut || std::uniform_real_distribution<double>(0.0, 1.0)(m_rng) < drop_probability;
+    }
+    // Cuts out of a bundle what waits behind the end of the delay; true for a plain datagram that
+    // waits whole.
+    bool heldBack(Bytes& payload) {
+        if (!hold_after_live || payload.empty()) return false;
+        if (messageType(payload) != MessageType::k_reliable) return live_seq.has_value();
+        ReliableBundle bundle = decodeReliableBundle(payload);
+        for (ReliableEntry const& entry : bundle.entries) {
+            if (live_seq || entry.more || entry.bytes.empty() ||
+                entry.bytes.front() != static_cast<std::byte>(MessageType::k_delay_state)) {
+                continue;
+            }
+            if (!decodeDelayState(entry.bytes).delayed) live_seq = entry.seq;
+        }
+        if (!live_seq) return false;
+        std::erase_if(bundle.entries, [&](ReliableEntry const& e) { return e.seq > *live_seq; });
+        payload = encodeReliableBundle(bundle);
+        return false;
     }
     void spoil(Bytes& payload) {
         if (spoiled.first == spoiled.second || payload.empty() ||
@@ -453,6 +481,13 @@ class DelayedClientTest : public ::testing::Test {
         }
     }
 
+    // Cuts the link until a client has declared the connection lost and says Hello.
+    void cutUntilHello() {
+        m_link->cut = true;
+        int const hellos = m_link->hellos;
+        ASSERT_TRUE(until([&] { return m_link->hellos > hellos; })) << "setup: no outage declared";
+    }
+
     // The client shows the live match: a young world with both bots and the flags, moving on.
     void expectLive(Client& c) {
         EXPECT_TRUE(until([&] {
@@ -646,9 +681,13 @@ TEST_F(DelayedClientTest, AWatcherWithAnAgentIdPublishesItExceptOverTheDelayedPi
     std::optional<std::uint64_t> const id = c.view().local.agent_id;
     ASSERT_TRUE(id.has_value());
     c.spectate();
-    ASSERT_TRUE(until([&] { return c.view().delay.starts_at_ns.has_value(); }));
-    EXPECT_EQ(c.view().local.bodiless_kind, ui::BodilessKind::k_watching);
-    EXPECT_EQ(c.view().local.agent_id, id) << "before the picture shows";
+    SessionView waiting;
+    ASSERT_TRUE(until([&] {
+        waiting = c.view();
+        return waiting.delay.starts_at_ns.has_value();
+    }));
+    EXPECT_EQ(waiting.local.bodiless_kind, ui::BodilessKind::k_watching);
+    EXPECT_EQ(waiting.local.agent_id, id) << "before the picture shows";
     ASSERT_TRUE(until([&] { return watchesDelayed(c.view()); }));
     EXPECT_EQ(c.view().local.agent_id, std::nullopt) << "with the delayed picture";
     c.join(1);
@@ -722,18 +761,19 @@ TEST_F(DelayedClientTest, LiveDatagramsThatArriveWhileDelayedShowNothing) {
 
 class DelayedClientMapTest : public DelayedClientTest {
    protected:
-    // The host goes to the cave, with a bot per team there.
-    void changeMap() {
-        GameMap const cave = loadMap(m_k_second_map);
+    // The host goes to another map, the cave unless told otherwise, with a bot per team there.
+    void changeMap(std::string const& stem = "ubd_cave") {
+        std::string const file = "maps/" + stem + ".map.ubd";
+        GameMap const map = loadMap(file);
         WorldState world;
         std::uint64_t id = 900;
         for (std::uint8_t const team : {1, 2}) {
-            PlayerState b = bot(cave, team, team == 1 ? -4000.0 : 4000.0);
+            PlayerState b = bot(map, team, team == 1 ? -4000.0 : 4000.0);
             b.spawn.agent_id = id++;
             world.agents.push_back(b);
         }
-        m_host->changeMap("ubd_cave", cave, world);
-        m_map_name = m_k_second_map;
+        m_host->changeMap(stem, map, world);
+        m_map_name = file;
         m_bots = {900, 901};
     }
     std::string const m_k_second_map = "maps/ubd_cave.map.ubd";
@@ -797,6 +837,34 @@ TEST_F(DelayedClientMapTest, APickWithinTheDelayAfterAMapChangeIsLiveOnTheNewMap
     EXPECT_TRUE(until([&] { return c.view().local.has_body; })) << "no body on the new map";
 }
 
+// "When a delay ends the published session info is at once the last one received during it."
+TEST_F(DelayedClientMapTest, TheFirstLiveViewAfterAMapChangeAlreadyNamesTheNewMap) {
+    startHost(k_delay_s);
+    warm(300);
+    Client& c = startClient();
+    ASSERT_TRUE(until([&] { return hasDelayedPicture(c.view()); }));
+    changeMap();
+    run(20);
+    ASSERT_EQ(c.view().session.map_name, k_first_map) << "setup: the delayed picture is older";
+    m_link->hold_after_live = true;
+    c.join(1);
+    ASSERT_TRUE(until([&] { return !c.view().delay.delayed; }));
+    ASSERT_TRUE(m_link->live_seq.has_value()) << "setup: the end of the delay came through";
+    for (int t = 0; t < 30; ++t) {
+        SessionView const v = c.view();
+        ASSERT_FALSE(v.delay.delayed);
+        ASSERT_EQ(v.session.map_name, m_k_second_map) << t;
+        ASSERT_FALSE(showsAWorld(v)) << "setup: the live match is held back";
+        step();
+    }
+    m_link->hold_after_live = false;
+    ASSERT_TRUE(until([&] {
+        EXPECT_EQ(c.view().session.map_name, m_k_second_map);
+        return showsAgent(c.view(), 900) || HasFailure();
+    }));
+    ASSERT_NO_FATAL_FAILURE(expectLive(c));
+}
+
 TEST_F(DelayedClientMapTest, AModeChangeReachesTheWatcherOneDelayLater) {
     startHost(k_delay_s);
     warm(300);
@@ -854,13 +922,9 @@ TEST_F(DelayedClientTest, ABlackoutShorterThanTheTimeoutIsCaughtUpWithoutAHello)
     run(120);
     m_link->cut = false;
     std::int64_t const back = now();
-    // An error of the playout head up to the resync bound is steered away slowly, not jumped over.
-    std::int64_t const lag =
-        (k_delay_playout_ns + k_delay_resync_ns).numerical_value_in(ns) / k_physics_tick_ns +
-        (2 * k_delay_batch_max_ticks);
     EXPECT_TRUE(until([&] {
         return tickShown(c.view()).value_or(0) > back - delayTicks() &&
-               ageOf(c.view()) <= delayTicks() + lag;
+               ageOf(c.view()) <= delayTicks() + k_most_lag_ticks;
     })) << "it never caught up; age "
         << ageOf(c.view());
     ASSERT_NO_FATAL_FAILURE(expectTheHostsPast(c.view()));
@@ -891,11 +955,8 @@ TEST_F(DelayedClientTest, OverALossyReorderingLinkItWatchesPicksSpawnsAndWatches
 
 class DelayedClientReconnectTest : public DelayedClientTest {
    protected:
-    // The link is cut until the client has declared the connection lost and says Hello.
     void loseTheHost(Client& c) {
-        m_link->cut = true;
-        int const hellos = m_link->hellos;
-        ASSERT_TRUE(until([&] { return m_link->hellos > hellos; })) << "setup: no outage declared";
+        ASSERT_NO_FATAL_FAILURE(cutUntilHello());
         EXPECT_TRUE(c.view().delay.delayed) << "the outage alone ends nothing";
     }
 };
@@ -940,7 +1001,23 @@ TEST_F(DelayedClientReconnectTest, ToAHostWithoutADelayItIsLive) {
     SessionView const after = c.view();
     EXPECT_GT(after.world_epoch, before.world_epoch);
     EXPECT_GT(after.round_epoch, before.round_epoch);
+    EXPECT_EQ(after.delay, DelayView{});
     EXPECT_EQ(after.local.bodiless_kind, ui::BodilessKind::k_watching);
+}
+
+TEST_F(DelayedClientReconnectTest, APlayerWhoKnewADelayForgetsItAtAHostWithoutOne) {
+    startHost(k_delay_s);
+    Client& c = startPlayer("player", 1, 0.0);
+    SessionView const before = c.view();
+    ASSERT_EQ(before.delay, (DelayView{.delayed = false, .delay_s = k_delay_s})) << "setup";
+    ASSERT_NO_FATAL_FAILURE(cutUntilHello());
+    startHost(0);
+    warm(50);
+    m_link->cut = false;
+    ASSERT_TRUE(until([&] { return c.view().world_epoch != before.world_epoch; }))
+        << "setup: it never reconnected";
+    ASSERT_NO_FATAL_FAILURE(expectLive(c));
+    EXPECT_EQ(c.view().delay, DelayView{});
 }
 
 // --- recording -----------------------------------------------------------------------------------
@@ -965,8 +1042,9 @@ class DelayedClientRecordingTest : public DelayedClientMapTest {
         EXPECT_TRUE(until([&] { return watchesDelayed(c.view()); }));
         return c;
     }
-    // Stops the client. Its files are one per map, and a reader opens each.
-    void expectOneReadableFilePerMap(Client& c) {
+    // Stops the client and names the map of each of its files, with " unreadable" behind it when a
+    // reader does not open the file.
+    std::multiset<std::string> filesOf(Client& c) {
         c.thread = {};
         std::multiset<std::string> stems;
         for (auto const& entry : std::filesystem::directory_iterator(*m_record_into)) {
@@ -975,25 +1053,28 @@ class DelayedClientRecordingTest : public DelayedClientMapTest {
                                           std::istreambuf_iterator<char>()};
             replay::DecodedReplay file =
                 replay::decodeReplay(std::as_bytes(std::span<char const>(chars)));
-            stems.insert(file.header.map_stem);
-            EXPECT_NO_THROW(replay::ReplayReader{std::move(file)}) << entry.path();
+            std::string stem = file.header.map_stem;
+            try {
+                (void)replay::ReplayReader(std::move(file));
+            } catch (std::runtime_error const&) {
+                stem += " unreadable";
+            }
+            stems.insert(stem);
         }
-        EXPECT_EQ(stems, (std::multiset<std::string>{"ubd_cave", "ubdev_testbed"}));
+        return stems;
     }
 };
 
 TEST_F(DelayedClientRecordingTest, AMapChangeDuringAnOutageLeavesOneReadableFilePerMap) {
     Client& c = startWatcher();
-    m_link->cut = true;
-    int const hellos = m_link->hellos;
-    ASSERT_TRUE(until([&] { return m_link->hellos > hellos; })) << "setup: no outage declared";
+    ASSERT_NO_FATAL_FAILURE(cutUntilHello());
     changeMap();
     m_link->cut = false;
     ASSERT_TRUE(until(
         [&] { return watchesDelayed(c.view()) && c.view().session.map_name == m_k_second_map; }));
     c.join(1);
     ASSERT_NO_FATAL_FAILURE(expectLive(c));
-    ASSERT_NO_FATAL_FAILURE(expectOneReadableFilePerMap(c));
+    EXPECT_EQ(filesOf(c), (std::multiset<std::string>{"ubd_cave", "ubdev_testbed"}));
 }
 
 TEST_F(DelayedClientRecordingTest, ASpawnRequestAfterAMapChangeLeavesOneReadableFilePerMap) {
@@ -1007,7 +1088,38 @@ TEST_F(DelayedClientRecordingTest, ASpawnRequestAfterAMapChangeLeavesOneReadable
     ASSERT_TRUE(c.view().delay.delayed) << "setup: the Welcome came to a delayed client";
     c.join(1);
     ASSERT_NO_FATAL_FAILURE(expectLive(c));
-    ASSERT_NO_FATAL_FAILURE(expectOneReadableFilePerMap(c));
+    EXPECT_EQ(filesOf(c), (std::multiset<std::string>{"ubd_cave", "ubdev_testbed"}));
+}
+
+TEST_F(DelayedClientRecordingTest, TwoMapChangesDuringTheDelayLeaveNoFileOfTheMapNeverPlayed) {
+    Client& c = startWatcher();
+    changeMap();
+    run(20);
+    changeMap("ubd_drop");
+    run(20);
+    ASSERT_TRUE(c.view().delay.delayed) << "setup";
+    c.join(1);
+    ASSERT_NO_FATAL_FAILURE(expectLive(c));
+    EXPECT_EQ(filesOf(c), (std::multiset<std::string>{"ubd_drop", "ubdev_testbed"}));
+}
+
+// The second change comes when the client knows that the delay is over but has no Welcome yet. The
+// session info of the first map is a live one then and begins a file, as without a delay.
+TEST_F(DelayedClientRecordingTest, AMapChangeWhileTurningLiveLeavesOneReadableFilePerMapPlayed) {
+    Client& c = startWatcher();
+    changeMap();
+    run(20);
+    m_link->hold_after_live = true;
+    c.join(1);
+    ASSERT_TRUE(until([&] { return !c.view().delay.delayed; }));
+    changeMap("ubd_drop");
+    run(10);
+    m_link->hold_after_live = false;
+    ASSERT_NO_FATAL_FAILURE(expectLive(c));
+    std::multiset<std::string> const files = filesOf(c);
+    EXPECT_EQ(files.count("ubdev_testbed"), 1u);
+    EXPECT_EQ(files.count("ubd_drop"), 1u);
+    EXPECT_LE(files.size(), 3u) << "at most one more, of the map in between";
 }
 
 // --- rewinding -----------------------------------------------------------------------------------
@@ -1043,7 +1155,7 @@ TEST_F(DelayedClientTest, AWatcherRewindsPausesAndReturnsToTheDelayedNow) {
     ASSERT_TRUE(until([&] { return c.view().replay_playback.at_live; }));
     SessionView const back = c.view();
     EXPECT_GT(toNanos(back.world_tick), toNanos(head.world_tick));
-    EXPECT_LE(ageOf(back), delayTicks() + k_ticks_per_s) << "back at the delayed now";
+    EXPECT_LE(ageOf(back), delayTicks() + k_most_lag_ticks) << "back at the delayed now";
     EXPECT_EQ(back.world_epoch, head.world_epoch);
     EXPECT_GT(back.round_epoch, later.round_epoch);
 }
