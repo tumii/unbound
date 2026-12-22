@@ -16,6 +16,7 @@
 #include "src/unbound/net/spectator_message.hpp"
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
+#include "src/unbound/world/player_name.hpp"
 #include "unbound/common/game_version.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/game_mode.hpp"
@@ -195,7 +196,7 @@ TEST(GameHostSpectatorsTest, NobodyWatchesAHostThatPlaysAlone) {
 TEST(GameHostSpectatorsTest, AJoinerIsListedFromItsHelloUntilItsFirstSpawnWhateverItAskedFor) {
     Rig rig;
     Peer& p = rig.hello();
-    expectWatching(rig, {"unnamed"});
+    expectWatching(rig, {std::string{k_connecting_name}});
     rig.identify(p, "ada");
     expectWatching(rig, {"ada"});
     rig.request(p, TeamRequestKind::k_spectate);
@@ -318,7 +319,7 @@ TEST(GameHostSpectatorsTest, TheEgoComesFirstThenTheJoinersInJoinOrder) {
     expectWatching(rig, {"hosty", "a", "b", "c", "d"});
 }
 
-TEST(GameHostSpectatorsTest, WithoutANameAnAgentHasItsScoreboardNameAndAnyoneElseIsUnnamed) {
+TEST(GameHostSpectatorsTest, WithoutANameAnAgentHasItsScoreboardNameAndAnyoneElseAStandIn) {
     Rig rig;
     Peer& never_told = rig.hello();
     rig.request(never_told, TeamRequestKind::k_join_team, 2);
@@ -334,7 +335,8 @@ TEST(GameHostSpectatorsTest, WithoutANameAnAgentHasItsScoreboardNameAndAnyoneEls
     std::string const second = rig.nameOf(told_empty.agent_id);
     ASSERT_FALSE(first.empty()) << "setup";
     ASSERT_FALSE(second.empty()) << "setup";
-    expectWatching(rig, {first, second, "unnamed", "unnamed"});
+    expectWatching(
+        rig, {first, second, std::string{k_connecting_name}, std::string{k_invalid_player_name}});
 }
 
 TEST(GameHostSpectatorsTest, ANameIsCutToTheLongestOneTheWireCarries) {
@@ -413,7 +415,7 @@ TEST(GameHostSpectatorsSendTest, AHelloIsAnsweredWithTheListBetweenRosterAndMark
         EXPECT_EQ(convergentTypes(late, mark), answer);
         std::vector<SpectatorList> const lists = late.lists(mark);
         ASSERT_EQ(lists.size(), 1u);
-        EXPECT_TRUE(lists[0] == listOf({"ada", "unnamed"}));
+        EXPECT_TRUE(lists[0] == listOf({"ada", std::string{k_connecting_name}}));
         rig.run(static_cast<int>(k_hello_repeat_min_ticks) + 1);
     }
 }

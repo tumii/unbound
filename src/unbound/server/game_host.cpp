@@ -39,6 +39,7 @@
 #include "src/unbound/world/chat_command.hpp"
 #include "src/unbound/world/chat_line_rated.hpp"
 #include "src/unbound/world/chat_rate.hpp"
+#include "src/unbound/world/player_name.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/file_kinds.hpp"
 #include "unbound/common/game_version.hpp"
@@ -249,6 +250,7 @@ GameHost::GameHost(GameMap map, WorldState initial, Channel* client_link,
 void GameHost::setLocalInput(PlayerInputState input) { m_server.setInput(k_ego_agent_id, input); }
 
 void GameHost::setLocalIdentity(AgentIdentity identity) {
+    identity.name = cleanPlayerName(identity.name, k_max_player_name_bytes);
     m_server.setAgentName(k_ego_agent_id, identity.name);
     m_local_identity = std::move(identity);
     m_roster_dirty = true;
@@ -550,20 +552,23 @@ std::vector<AgentIdentity> GameHost::roster() const {
 
 SpectatorList GameHost::spectators() const {
     SpectatorList list;
-    auto const add = [&](std::string name, std::optional<std::uint64_t> agent_id) {
+    auto const add = [&](std::string name, std::optional<std::uint64_t> agent_id,
+                         bool identity_arrived) {
         if (list.total < std::numeric_limits<std::uint8_t>::max()) ++list.total;
         if (list.names.size() == k_max_listed_spectators) return;
         if (name.empty() && agent_id) name = m_server.nameOf(*agent_id);
-        if (name.empty()) name = "unnamed";
-        if (name.size() > k_max_player_name_bytes) name.resize(k_max_player_name_bytes);
+        if (name.empty()) {
+            name = identity_arrived ? k_invalid_player_name : k_connecting_name;
+        }
         list.names.push_back(std::move(name));
     };
     if (m_local_player_is_playing && m_server.teamOf(k_ego_agent_id) == k_spectator_team) {
-        add(m_local_identity.name, k_ego_agent_id);
+        add(m_local_identity.name, k_ego_agent_id, true);
     }
     for (Joiner const& joiner : m_joiners) {
         if (joiner.agent_id && m_server.teamOf(*joiner.agent_id) != k_spectator_team) continue;
-        add(joiner.identity ? joiner.identity->name : std::string{}, joiner.agent_id);
+        add(joiner.identity ? joiner.identity->name : std::string{}, joiner.agent_id,
+            joiner.identity.has_value());
     }
     return list;
 }
@@ -2197,6 +2202,8 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
             // the common case (uid known before the first spawn) is handled by
             // addAgent itself above.
             joiner->identity = decodePlayerInfo(datagram);
+            joiner->identity->name =
+                cleanPlayerName(joiner->identity->name, k_max_player_name_bytes);
             if (isBanned(joiner->identity->uid)) {
                 sendKickRefusal(peer);
                 banned_peer = peer;

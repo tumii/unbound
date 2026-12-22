@@ -94,10 +94,16 @@ class SessionViewBuilder {
     ///   `setWorld` leaves it alone, so a thread main publishes both for every world it shows.
     void setPresentation(WorldPresentation presentation);
     /// \brief Replaces `SessionView::roster` with a fresh shared_ptr over `roster`.
+    /// \detail Every name is published as cleanPlayerName(name, k_max_player_name_bytes); an empty
+    ///   name stays empty. Number and order of the entries are unchanged.
     void setRoster(std::vector<AgentIdentity> roster);
     /// \brief Replaces `SessionView::spectators` with a fresh shared_ptr over `list`.
+    /// \detail Every name is published as cleanPlayerName(name, k_max_player_name_bytes), an empty
+    ///   one as k_invalid_player_name. `total` and the number and order of the names are unchanged.
     void setSpectators(SpectatorList list);
     /// \brief Replaces `SessionView::stats` with a fresh shared_ptr over `stats`.
+    /// \detail Every name is published as cleanPlayerName(name, k_max_player_name_bytes); an empty
+    ///   name stays empty. Number and order of the rows are unchanged.
     void setStats(std::vector<PlayerScore> stats);
     /// \brief Replaces `SessionView::spawn_markers` with a fresh shared_ptr over `markers`.
     void setSpawnMarkers(std::vector<SpawnMarkerTag> markers);
@@ -188,6 +194,9 @@ class SessionViewBuilder {
     void resetWorld();
     /// \brief Replaces `SessionView::match_summary` (kind k_match) or `map_summary` (kind k_map)
     ///   with a fresh shared_ptr over {summary, received_at_ns}.
+    /// \detail Every `summary.rows` name is published as
+    ///   cleanPlayerName(name, k_max_player_name_bytes); an empty name stays empty. Number and
+    ///   order of the rows are unchanged.
     void setMatchSummary(MatchSummary summary, std::int64_t received_at_ns);
     /// \brief Sets both summary fields to null.
     void clearMatchSummaries();
