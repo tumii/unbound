@@ -846,8 +846,15 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
     // skipped per row when that row's `key_label` is empty (an unbound action draws no label, but
     // still leaves the column's width reserved).
     float const key_column_w = e.keys ? 30.0f * metrics.scale : 0.0f;
-    // How far the active row's outline sits outside the row, sideways and up/down.
-    ImVec2 const outline_outset(4.0f * metrics.scale, 3.0f * metrics.scale);
+    // The active row's outline: its thickness, and how far it sits outside the row, sideways and
+    // up/down. Up/down it keeps, thickness included, inside the free gap between two rows, so it
+    // never covers the bar above or the name below; the text minimum makes that gap smaller than
+    // the scaled one at a small `font=`.
+    float const outline_px = 2.0f * metrics.scale;
+    float const row_gap_px =
+        row_h - metrics.caption_font_px - metrics.caption_gap_px - metrics.bar_h_px;
+    ImVec2 const outline_outset(4.0f * metrics.scale, std::clamp(row_gap_px - outline_px * 0.5f,
+                                                                 0.0f, 3.0f * metrics.scale));
 
     // `key_label` is the display name of the key that selects this row (empty = no label, either
     // because the row's own binding is unbound or the caller passed none, e.g. the arm's fallback
@@ -913,7 +920,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
         if (is_active) {
             draw_list->AddRect(ImVec2(bar_origin.x - outline_outset.x, row_top - outline_outset.y),
                                ImVec2(bar_end.x + outline_outset.x, bar_end.y + outline_outset.y),
-                               bar_color, 0.0f, 0, 2.0f);
+                               bar_color, 0.0f, 0, outline_px);
         }
     };
 
@@ -1049,7 +1056,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
                     ImVec2(bar_end.x + outline_outset.x, bar_end.y + outline_outset.y),
                     arm_dead ? k_item_unavailable_color
                              : imColorForWeapon(weapon::WeaponType::k_railgun),
-                    0.0f, 0, 2.0f);
+                    0.0f, 0, outline_px);
             }
         } else if (snap.live.arm.item == ArmItem::k_grapple) {
             std::int64_t const cooldown = toNanos(armFireCooldownNs(ArmItem::k_grapple));

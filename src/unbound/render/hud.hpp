@@ -89,8 +89,9 @@ void drawProfilePanel(HudState const& hud_state, int display_w, int display_h);
 ///   near-black) while `hud_state.keys.arm`; every other row's cap is drawn unlit. `font_px` scales
 ///   `bar` and `weapons` (render/hud_row_scale.hpp's `hudRowMetrics`; 16 is full size, 0 or less
 ///   draws as 16): a `bar`'s caption and value text and their gap and inset, its body keeping
-///   `size`; a `weapons` element's row pitch, bar height, caption, key column, key caps and active
-///   outline's distance, its line thicknesses unscaled; the text
+///   `size`; a `weapons` element's row pitch, bar height, caption, key column, key caps and the
+///   active outline's distance and thickness (above and below the row the outline stays inside
+///   the free gap between two rows), every other line thickness unscaled; the text
 ///   sizes `font_px` sets never fall below `k_hud_row_min_text_px`, but a weapon name wider than
 ///   its bar column shrinks further, to the column's width, with no lower limit. With a player
 ///   state, a `panel` whose group holds an enabled `weapons` element keeps its bottom edge, x and
