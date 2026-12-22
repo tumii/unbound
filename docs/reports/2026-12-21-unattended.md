@@ -288,3 +288,9 @@ The medium suit regenerates its full 750 energy per second; light, heavy and shi
 MERGED 2363342f6 (the tested tree: 1159 unit).
 Checklist: STATUS touched (both hashes); issues, PLAYTEST, KEYS, MAP unchanged; plan deleted; runway state touched.
 Runs: coder 19 calls 3571 s, round 3 calls 82 s; tester 32 calls 244 s; reviewer 17 calls 103 s.
+
+### PLAN-spectator-list-wire (main)
+Every client and replay knows who is watching (`k_spectators`, `SessionView::spectators`); nothing draws it yet. Decided on the way: a live client that turns delayed clears the list. After a mergeable review one text round and two stricter tests; the reviewer did not run again, I read the one code change (the count stops at 255). `GameHostEmitsReliableEventsUnderLoss` no longer depends on its link seed.
+MERGED 93a29fa91 (1156 unit: 1155 in the gate, `voice_samples_test` outside the sandbox; the gate's docs check failed only on the empty folder `docs/issues/.claude`; smoke run separately, green).
+Checklist: STATUS unchanged; status/network.md, MAP touched; issues touched (-36 filed); PLAYTEST, KEYS unchanged; plan deleted; at the next version cut this counts as a net message change by hand.
+Runs: coder 43 calls 2800 s, round 9 calls 694 s; tester 72 calls 1082 s, 4 calls 89 s; reviewer 37 calls 250 s.
