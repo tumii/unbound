@@ -25,6 +25,7 @@
   var dom = {};
   var state = {
     model: null,
+    cleanModel: null,
     tool: "select",
     selection: null,
     undoStack: [],
@@ -1908,6 +1909,7 @@
   function showEntries(entries, label) {
     return Editor.model.fromBundle(entries).then(function (model) {
       state.model = model;
+      state.cleanModel = model;
       state.undoStack = [];
       state.redoStack = [];
       state.selection = null;
@@ -1985,8 +1987,17 @@
     });
   }
 
+  /** \brief Whether the open map differs from the one last opened, created or saved: false without
+   *   a map and after every edit since was undone. Moving the observer and choosing the active
+   *   layer are edits too (editor.json holds them). */
+  function hasUnsavedEdits() {
+    return !!state.model && state.model !== state.cleanModel;
+  }
+
   /** \brief Saves the open map: with a server, into its source folder there; without one, as a
-   *   .unbmap download. Reports the outcome on the status line; does nothing without a map. */
+   *   .unbmap download. Reports the outcome on the status line; does nothing without a map. Once
+   *   the save or download succeeded, the map as it was at the call counts as saved
+   *   (hasUnsavedEdits); an edit made meanwhile stays unsaved. */
   function save() {
     if (!state.model) return;
     var stem = manifestStem(state.model);
@@ -1994,9 +2005,13 @@
       setStatus("save failed: map name must match [a-z0-9_]+ (set name in the map panel)");
       return;
     }
-    Editor.model.toBundle(state.model).then(function (entries) {
-      if (!Editor.server.available()) return download(stem, entries);
+    var written = state.model;
+    Editor.model.toBundle(written).then(function (entries) {
+      if (!Editor.server.available()) {
+        return download(stem, entries).then(function () { state.cleanModel = written; });
+      }
       return Editor.server.putFiles(stem, entries).then(function (result) {
+        state.cleanModel = written;
         setStatus("saved " + result.dir + " (" + result.written + " files) — Bake to rebuild");
         return refreshMapList();
       });
@@ -2069,6 +2084,7 @@
       extra: {}, otherFiles: {},
       editor: { observerMm: null, activeLayer: 0, planZoom: 8 },
     };
+    state.cleanModel = state.model;
     state.undoStack = [];
     state.redoStack = [];
     state.selection = null;
@@ -2381,5 +2397,5 @@
   }
 
   window.Editor = window.Editor || {};
-  window.Editor.app = { init: init };
+  window.Editor.app = { init: init, hasUnsavedEdits: hasUnsavedEdits };
 })();

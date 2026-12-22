@@ -882,7 +882,7 @@ python3 maps/tools/editor_check/check.py --only editing  # one group, may repeat
 | `views` | layout at several window sizes, synced views, wheel, pans, middle click, lost releases, focus | nothing |
 | `editing` | every tool but the feature ones and most panel fields (its docstring lists the fields left out), on several maps; save, reopen, bake | `map_compile` |
 | `features` | rocks, crystals, cliffs and block features on `ubdev_rock_garden`; save, reopen, bake | `map_compile` |
-| `panel` | the editor in the panel of `./run_map_editor`: its tab, open, save, bake, a failed bake | the client |
+| `panel` | the editor in the panel of `./run_map_editor`: its tab, open, save, bake, a failed bake, choosing another player, the wizard of a first start | the client |
 
 It prints a line per check, one per group and a last line `editor_check: <n> checks, <m> failed`.
 Exit 0: every check passed; 1: a check failed; 2: something it needs is missing, named on stderr;

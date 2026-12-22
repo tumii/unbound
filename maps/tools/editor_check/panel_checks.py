@@ -5,10 +5,12 @@ map list, open, save, bake, a failed bake and a gone source, then the same map f
 maps/zz_editor_check_source, a copy of ubdev_testbed that it removes again."""
 import contextlib
 import os
+import pathlib
 import re
 import shutil
 import signal
 import subprocess
+import tempfile
 import time
 import zipfile
 
@@ -21,7 +23,10 @@ CONFIG = {
     "active.cfg": "player = tester\n",
     "tester.player.cfg": "player_name = player\nplayer_color = #FFFFFF\neffect_color = #00FFFF\n"
                          "player_uid = 687007b3f55507ee\ntutorial_completed = true\n",
+    "other.player.cfg": "player_name = other\nplayer_color = #FFFFFF\neffect_color = #00FFFF\n"
+                        "player_uid = 11d2c4a09b7e3f58\ntutorial_completed = true\n",
 }
+QUESTION = "The map editor has unsaved changes. Choose another player and lose them?"
 BAKE_TIMEOUT_MS = 400000
 
 
@@ -55,16 +60,18 @@ def map_copy():
 
 
 @contextlib.contextmanager
-def running_panel(tmp):
-    """The panel's address, while it runs: ./run_map_editor with its own configs and an xdg-open
-    that opens nothing. The panel and what it started are stopped at the end. Raises RuntimeError
-    when no address appears within 20 s."""
-    stub, config, log = tmp / "bin", tmp / "config", tmp / "panel.log"
+def running_panel(tmp, config_files):
+    """The panel's address, while it runs: ./run_map_editor with the configs `config_files`
+    ({name: text}) and an xdg-open that opens nothing, everything of one start in a folder of its
+    own below `tmp`. The panel and what it started are stopped at the end. Raises RuntimeError when
+    no address appears within 20 s."""
+    folder = pathlib.Path(tempfile.mkdtemp(prefix="panel_", dir=tmp))
+    stub, config, log = folder / "bin", folder / "config", folder / "panel.log"
     stub.mkdir()
     (stub / "xdg-open").write_text("#!/bin/sh\nexit 0\n")
     (stub / "xdg-open").chmod(0o755)
     config.mkdir()
-    for name, text in CONFIG.items():
+    for name, text in config_files.items():
         (config / name).write_text(text)
     env = dict(os.environ, PATH=f"{stub}:{os.environ['PATH']}", UNBOUND_CONFIG_DIR=str(config))
     with open(log, "w", encoding="utf-8") as output:
@@ -135,6 +142,15 @@ def check_tab(session, editor):
                       fit["page"][0] <= width and fit["page"][1] <= height, fit)
         session.check(f"panel {width}x{height}: the editor fills the window below the buttons",
                       left == 0 and right == width and top >= fit["bar"] - .01 and bottom <= height + .01, fit)
+    set_status = "(text) => { document.getElementById('status').textContent = text; }"
+    page.evaluate(set_status, "one\ntwo\nthree")
+    page.wait_for_timeout(200)
+    fit = page.evaluate("""() => ({
+        page: document.documentElement.scrollHeight, window: innerHeight,
+        frame: document.getElementById('editor-frame').getBoundingClientRect().bottom })""")
+    session.check("three status lines: no page overflow, the editor ends inside the window",
+                  fit["page"] <= fit["window"] and fit["frame"] <= fit["window"] + .01, fit)
+    page.evaluate(set_status, "")
 
 
 def check_open(session, editor):
@@ -235,6 +251,80 @@ def check_bakes(session, editor, boxes, console):
                   not editor.frame.evaluate("() => bakeButton.disabled"))
 
 
+def active_player(page):
+    """The config name the panel reports as the active player."""
+    return page.evaluate("() => fetch('/players').then((r) => r.json()).then((s) => s.active)")
+
+
+def choose_player(page, config, accept):
+    """Clicks `config` in the player menu, which must be open, and answers a dialog with `accept`.
+    Waits for the reload after a choice that goes through. Returns the dialogs' messages."""
+    messages = []
+
+    def answer(dialog):
+        messages.append(dialog.message)
+        if accept:
+            dialog.accept()
+        else:
+            dialog.dismiss()
+
+    page.on("dialog", answer)
+    entry = page.locator("#player-menu-list button", has_text=f"({config})")
+    if accept:
+        with page.expect_navigation():
+            entry.click()
+    else:
+        entry.click()
+        page.wait_for_timeout(500)
+    page.remove_listener("dialog", answer)
+    return messages
+
+
+def check_players(session, base):
+    """Choosing another player asks before it drops an edited map. Ends with another load of the
+    panel and `tester` active."""
+    page = session.page
+    editor = open_tab(session, base)
+    pick(editor, "ubdev_testbed")
+    boxes = editor.count("structure")
+    editor.tool("box")
+    editor.click(editor.at("plan", 0.5, 0.5))
+    page.click("#player-plate")
+    messages = choose_player(page, "other", accept=False)
+    session.check("choosing a player with an edited map asks", messages == [QUESTION], messages)
+    session.check("no keeps the map and the player",
+                  editor.count("structure") == boxes + 1 and active_player(page) == "tester",
+                  (editor.count("structure"), active_player(page)))
+    choose_player(page, "other", accept=True)
+    session.check("yes reloads with the other player", active_player(page) == "other",
+                  active_player(page))
+    editor = open_tab(session, base)
+    pick(editor, "ubdev_testbed")
+    page.click("#player-plate")
+    messages = []
+    record = lambda dialog: (messages.append(dialog.message), dialog.dismiss())
+    page.on("dialog", record)
+    with page.expect_navigation():
+        page.locator("#player-menu-list button", has_text="(tester)").click()
+    page.remove_listener("dialog", record)
+    session.check("a map just opened asks nothing",
+                  not messages and active_player(page) == "tester", (messages, active_player(page)))
+
+
+def check_first_start(session, base):
+    """The wizard of a first start at the map editor page has the keyboard."""
+    page = session.page
+    page.goto(base + "#editor")
+    page.locator("#setup-wizard.open").wait_for(state="visible")
+    page.frame_locator("#editor-frame").locator("#mapSelect option").nth(1).wait_for(state="attached")
+    page.wait_for_timeout(500)
+    focused = page.evaluate("() => document.activeElement.id")
+    session.check("first start: the wizard's name has the focus", focused == "setup-name", focused)
+    page.keyboard.type("abc")
+    typed = page.input_value("#setup-name")
+    session.check("first start: typed letters land in the name", typed == "abc", typed)
+
+
 def check_panel(session, base):
     """Everything that needs the panel. Returns the layer files it saved."""
     console, requests = [], []
@@ -256,6 +346,7 @@ def check_panel(session, base):
     asked = sorted({path for path in requests if "/api/" in path})
     session.check("the editor asks /editor/api/ only",
                   asked and all(path.startswith("/editor/api/") for path in asked), asked)
+    check_players(session, base)
     return layers
 
 
@@ -279,7 +370,10 @@ def run(session):
     """Runs the group."""
     shutil.rmtree(COPY, ignore_errors=True)
     before = maps_status()
-    with map_copy(), running_panel(session.tmp) as base:
-        layers = check_panel(session, base)
-        check_from_disk(session, layers)
+    with map_copy():
+        with running_panel(session.tmp, CONFIG) as base:
+            layers = check_panel(session, base)
+            check_from_disk(session, layers)
+        with running_panel(session.tmp, {}) as base:
+            check_first_start(session, base)
     session.check("no other file below maps/ changed", maps_status() == before, maps_status())

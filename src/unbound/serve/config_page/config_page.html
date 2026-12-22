@@ -3199,8 +3199,9 @@ const sectionPages = { play: ['connect', 'tutorial', 'gist', 'host'], record: ['
 const lastPage = {};
 let currentSection = 'play';
 // Sizes the info and map editor frames to the window height left by the top bar and the status
-// line, so their content scrolls inside them and the panel itself never scrolls.
-// ISSUE 26-12-21-22 The map editor tab keeps a stale height and loses edits when another player is chosen
+// line, so their content scrolls inside them and the panel itself never scrolls. Runs when a page
+// with a frame is shown, when the window is resized and when the top bar or the status line
+// changes its size.
 function sizeFrames() {
   const used = document.getElementById('topbar').offsetHeight +
                document.getElementById('status').offsetHeight;
@@ -3285,6 +3286,8 @@ document.getElementById('nav-home').onclick = (event) => {
   showPage('home', 'home');
 };
 window.addEventListener('resize', sizeFrames);
+const frameNeighbours = new ResizeObserver(sizeFrames);
+for (const id of ['topbar', 'status']) frameNeighbours.observe(document.getElementById(id));
 const modelPresets = {
   front: [[0, 3500, 1600], [0, 0, 1500]],
   back: [[0, -3500, 1600], [0, 0, 1500]],
@@ -3488,15 +3491,20 @@ function applyAdvancedToggle(on) {
 // -- First-start wizard and player nameplate. Each wizard step posts its answers at once (a
 // browser closed mid-way leaves a usable set) and advances only on a 200.
 let playersState = { active: null, players: [] };
+// Opens the first-start wizard on the step `id` and focuses that step's first input, select or
+// button.
 function showSetupStep(id) {
   document.getElementById('setup-wizard').classList.add('open');
   document.getElementById('setup-resume').style.display = 'none';
   for (const step of document.querySelectorAll('.setup-step')) step.classList.remove('active');
   document.getElementById(id).classList.add('active');
   document.getElementById('setup-status').textContent = '';
+  document.getElementById(id).querySelector('input, select, button').focus();
 }
+// Closes the wizard; on the map editor page the editor gets the keyboard back.
 function closeSetupWizard() {
   document.getElementById('setup-wizard').classList.remove('open');
+  if (currentSection === 'editor') document.getElementById('editor-frame').focus();
 }
 function openSetupWizard() {
   document.getElementById('player-menu').classList.remove('open');
@@ -3622,7 +3630,14 @@ function togglePlayerMenu() {
   document.getElementById('player-menu').classList.toggle('open');
   document.getElementById('player-edit').classList.remove('open');
 }
+// Makes `config` the active player and reloads the panel. With unsaved edits in the map editor it
+// first asks; on "no" nothing is posted and the menu stays as it is.
 async function selectPlayer(config) {
+  const editor = document.getElementById('editor-frame').contentWindow.Editor;
+  if (editor && editor.app && editor.app.hasUnsavedEdits() &&
+      !confirm('The map editor has unsaved changes. Choose another player and lose them?')) {
+    return;
+  }
   const r = await fetch('/players/select', { method: 'POST', body: config });
   if (!r.ok) {
     document.getElementById('status').textContent = await r.text();
