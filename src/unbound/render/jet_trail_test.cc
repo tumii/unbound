@@ -464,5 +464,90 @@ TEST(JetTrailFieldTest, ClearEmptiesTheField) {
     EXPECT_TRUE(jetTrailSegments(field).empty());
 }
 
+// --- dropAgentJetTrails ----------------------------------------------------
+
+// Agents 1, 2 and 3, each with a closed trail of pod 0 and an open one, in interleaved order.
+JetTrailField openAndClosedTrails() {
+    JetTrailField field;
+    for (int f = 0; f <= 40; ++f) {
+        beginJetTrailFrame(field, k_t0 + f * k_frame_ns);
+        for (std::uint64_t const agent : {1, 2, 3}) {
+            if (f == 20) continue;  // nobody fires: every trail closes
+            double const y = 1000.0 * static_cast<double>(agent);
+            observeJetPods(field, agent, k_red,
+                           std::vector{JetPodSample{0, Vec3<double>{40.0 * f, y, 3000.0}}});
+        }
+        finishJetTrailFrame(field);
+    }
+    return field;
+}
+
+void expectSameTrails(std::vector<JetTrail> const& want, std::vector<JetTrail> const& got) {
+    ASSERT_EQ(want.size(), got.size());
+    for (std::size_t i = 0; i < want.size(); ++i) {
+        SCOPED_TRACE(i);
+        EXPECT_EQ(want[i].agent_id, got[i].agent_id);
+        EXPECT_EQ(want[i].pod, got[i].pod);
+        EXPECT_EQ(want[i].head.has_value(), got[i].head.has_value());
+        ASSERT_EQ(want[i].points.size(), got[i].points.size());
+        for (std::size_t p = 0; p < want[i].points.size(); ++p) {
+            EXPECT_EQ(want[i].points[p].stamp_ns, got[i].points[p].stamp_ns);
+            EXPECT_TRUE(samePoint(want[i].points[p].position_mm, got[i].points[p].position_mm));
+        }
+    }
+}
+
+TEST(DropAgentJetTrailsTest, OnlyTheNamedAgentsOpenAndClosedTrailsGo) {
+    JetTrailField const before = openAndClosedTrails();
+    for (std::uint64_t const agent : {1, 2, 3}) {
+        std::vector<JetTrail const*> const trails = trailsOf(before, agent, 0);
+        ASSERT_EQ(trails.size(), 2u) << "fixture: a closed and an open trail";
+        ASSERT_NE(trails[0]->head.has_value(), trails[1]->head.has_value());
+    }
+    JetTrailField field = before;
+    dropAgentJetTrails(field, std::vector<std::uint64_t>{2});
+
+    std::vector<JetTrail> rest;
+    for (JetTrail const& t : before.trails) {
+        if (t.agent_id != 2) rest.push_back(t);
+    }
+    expectSameTrails(rest, field.trails);
+    EXPECT_EQ(field.frame_ns, before.frame_ns);
+    EXPECT_EQ(field.frame, before.frame);
+    expectSegmentInvariants(field);
+}
+
+TEST(DropAgentJetTrailsTest, EveryNamedAgentGoesAndNoSegmentIsLeft) {
+    JetTrailField field = openAndClosedTrails();
+    ASSERT_FALSE(jetTrailSegments(field).empty());
+    dropAgentJetTrails(field, std::vector<std::uint64_t>{3, 1, 2});
+    EXPECT_TRUE(field.trails.empty());
+    EXPECT_TRUE(jetTrailSegments(field).empty());
+}
+
+TEST(DropAgentJetTrailsTest, AnUnknownIdAndAnEmptyListChangeNothing) {
+    JetTrailField const before = openAndClosedTrails();
+    for (std::vector<std::uint64_t> const& ids :
+         {std::vector<std::uint64_t>{}, std::vector<std::uint64_t>{99}}) {
+        JetTrailField field = before;
+        dropAgentJetTrails(field, ids);
+        expectSameTrails(before.trails, field.trails);
+        EXPECT_EQ(field.frame_ns, before.frame_ns);
+        EXPECT_EQ(field.frame, before.frame);
+    }
+}
+
+TEST(DropAgentJetTrailsTest, ADroppedAgentThatFiresAgainStartsANewTrail) {
+    JetTrailField field = openAndClosedTrails();
+    std::int64_t const now = field.frame_ns + k_frame_ns;
+    beginJetTrailFrame(field, now);
+    dropAgentJetTrails(field, std::vector<std::uint64_t>{2});
+    observeJetPods(field, 2, k_red, std::vector{JetPodSample{0, along(1640.0)}});
+    finishJetTrailFrame(field);
+    std::vector<JetTrail const*> const trails = trailsOf(field, 2, 0);
+    ASSERT_EQ(trails.size(), 1u);
+    EXPECT_EQ(trails[0]->points.front().stamp_ns, now) << "nothing of the dropped trail returns";
+}
+
 }  // namespace
 }  // namespace unbound::render

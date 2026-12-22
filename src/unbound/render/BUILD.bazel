@@ -3236,6 +3236,18 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "flag_holder_test",
+    srcs = ["flag_holder_test.cc"],
+    deps = [
+        ":api",
+        ":flag_holder",
+        "//unbound/state:agent",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The 2D (SDL_Renderer) backend behind the render:api Renderer seam: the
 # birds-eye scene draw + the ImGui SDL_Renderer HUD glue. `defines` lets the
 # shell compile in the 2D factory + hot-swap leg only when this backend is
