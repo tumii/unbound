@@ -219,13 +219,15 @@ pkg_zip(
 
 # Asserts :data_zip's entry list against the same //maps:default, //maps:internal_maps,
 # //sounds:voice_samples and //configs:default_cfgs labels the packaging rules above read, rather than a
-# hard-coded file list -- see the test's own docstring.
+# hard-coded file list, and the bytes of the two licence files -- see the test's own docstring.
 py_test(
     name = "layout_test",
     srcs = ["layout_test.py"],
     data = [
         ":data_zip",
+        "//:LICENSE.md",
         "//configs:default_cfgs",
+        "//dist/notices:third_party_notices",
         "//maps:default",
         "//maps:internal_maps",
         "//sounds:voice_samples",
@@ -239,7 +241,7 @@ py_test(
 
 # Asserts :unbound_linux_tar against the contract in its comment: the entry list (data part
 # derived from the same labels :layout_test reads), no duplicates, the execute bit and an `ldd`
-# of the client and of map_compile (both unpacked), and the README bytes -- see the test's own
+# of the client and of map_compile (both unpacked), and the README and licence file bytes -- see the test's own
 # docstring.
 py_test(
     name = "linux_layout_test",
@@ -247,7 +249,9 @@ py_test(
     data = [
         "README-linux.txt",
         ":unbound_linux_tar",
+        "//:LICENSE.md",
         "//configs:default_cfgs",
+        "//dist/notices:third_party_notices",
         "//maps:default",
         "//maps:internal_maps",
         "//sounds:voice_samples",
@@ -345,7 +349,7 @@ pkg_tar(
 
 # Asserts :unbound_server_linux_tar against the contract in its comment: the entry list (data
 # part derived from the same labels :layout_test reads), the empty replays directory, no
-# duplicates, the server's execute bit, the README bytes, and an `ldd` of the unpacked server --
+# duplicates, the server's execute bit, the README and licence file bytes, and an `ldd` of the unpacked server --
 # see the test's own docstring.
 py_test(
     name = "server_layout_test",
@@ -353,7 +357,9 @@ py_test(
     data = [
         "README-server.txt",
         ":unbound_server_linux_tar",
+        "//:LICENSE.md",
         "//configs:default_cfgs",
+        "//dist/notices:third_party_notices",
         "//maps:default",
         "//maps:internal_maps",
     ],
