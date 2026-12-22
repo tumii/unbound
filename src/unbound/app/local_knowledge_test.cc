@@ -222,6 +222,21 @@ TEST(UpdateLocalKnowledgeTest, ASpectatorOwningALiveMarkerGivesNothing) {
     EXPECT_EQ(worker.steps(), 0u);
 }
 
+TEST(UpdateLocalKnowledgeTest, ADeadTeamlessPlayerWithoutABodyKeepsItsOwnSide) {
+    std::shared_ptr<GameMap const> const map = flatMap();
+    SessionView view = playView(k_t0);
+    view.team_count = 0;
+    view.local.has_body = false;
+    view.local.server_team = 0;
+    KnowledgeWorker worker(workerSettings());
+    TeamKnowledge const* got = updateLocalKnowledge(worker, view, map, k_local_id, std::nullopt);
+    worker.waitIdle();
+    ASSERT_NE(got, nullptr);
+    EXPECT_EQ(got->side, (KnowledgeSide{0, k_local_id}));
+    worker.collect();
+    EXPECT_GT(worker.steps(), 0u);
+}
+
 TEST(UpdateLocalKnowledgeTest, AReplayWithAnUnknownPovGivesNothingAndLeavesTheWorkerUntouched) {
     std::shared_ptr<GameMap const> const map = flatMap();
     KnowledgeWorker worker(workerSettings());

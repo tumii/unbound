@@ -2144,6 +2144,17 @@ class TeamWatcherTest : public FrameAssemblyTest {
         ASSERT_TRUE(m_state.spectator_hud_active);
     }
 
+    // On the spawn map, off the spectator HUD, with no body, a spawn-held one or a live one.
+    void onTheSpawnMap(bool has_body, bool held) {
+        m_screen.app_mode = AppMode::k_birds_eye_select_spawn;
+        m_view->local.has_body = has_body;
+        m_view->local.bodiless_kind = ui::BodilessKind::k_owed;
+        m_view->local.state.live.vitals.spawn_hold_remaining_ns =
+            held ? NanosecondI64{k_second_ns * ns} : NanosecondI64{0 * ns};
+        begin();
+        ASSERT_FALSE(m_state.spectator_hud_active);
+    }
+
     void followMate(ui::FollowView view) {
         m_cameras.spectating = true;
         m_cameras.spectate.following = true;
@@ -2381,6 +2392,125 @@ TEST_F(TeamWatcherTest, AWatcherOfATeamlessSideKeepsOnlyItsOwnRowAndEveryList) {
     ASSERT_NO_FATAL_FAILURE(underTheDeathCam());
     (void)assemble();
     EXPECT_EQ(rowIds(), (Ids{k_side.agent_id}));
+}
+
+// -- which frames are a team watcher's ----------------------------------------------------------
+
+// The death cam's pose shows for the first time after this frame's start was taken: the spectator
+// HUD is still off, the scene is filtered already.
+TEST_F(TeamWatcherTest, TheFirstFrameOfADeathCamIsFiltered) {
+    m_view->local.has_body = true;
+    begin();
+    ASSERT_FALSE(m_state.spectator_hud_active);
+    m_death.death_cam = DeathCam{};
+    m_death.death_cam_posed = true;
+    FrameAssembly const a = assemble();
+    EXPECT_TRUE(a.watcher);
+    EXPECT_EQ(agentIds(a.scene.bots), (Ids{k_mate, k_known}));
+    expectObjects(a, {10, 11}, {20, 21}, {30, 31}, {40, 41});
+    expectOverviewObjects({10, 11}, {10, 11, 20, 21}, {40, 41});
+}
+
+TEST_F(TeamWatcherTest, TheSpawnMapWithoutALiveBodyShowsOnlyWhatTheSideKnows) {
+    for (bool const held_body : {false, true}) {
+        SCOPED_TRACE(held_body ? "held body" : "no body");
+        ASSERT_NO_FATAL_FAILURE(onTheSpawnMap(held_body, held_body));
+        EXPECT_TRUE(assemble().watcher);
+        expectOverviewObjects({10, 11}, {10, 11, 20, 21}, {40, 41});
+        Ids known{k_mate, k_known};
+        if (held_body) known.insert(known.begin(), k_side.agent_id);
+        EXPECT_EQ(agentIds(m_state.overview_agents), known);
+    }
+}
+
+TEST_F(TeamWatcherTest, TheSpawnMapWithALiveBodyShowsEveryRoundAndBlast) {
+    ASSERT_NO_FATAL_FAILURE(onTheSpawnMap(/*has_body=*/true, /*held=*/false));
+    EXPECT_FALSE(assemble().watcher);
+    expectOverviewObjects({10, 11, 12, 13}, {10, 11, 12, 13, 20, 21, 22, 23}, {40, 41, 42, 43});
+}
+
+TEST_F(TeamWatcherTest, OnTheSpawnMapThePlayerLayoutLosesTheOtherTeamsList) {
+    m_reload.hud_layout.elements = {
+        parseOk("type=player_list anchor=left size=300,180 team=1"),
+        parseOk("type=player_list anchor=right size=300,180 team=2"),
+        parseOk("type=player_list anchor=right size=300,180 team=0"),
+    };
+    ASSERT_NO_FATAL_FAILURE(onTheSpawnMap(/*has_body=*/false, /*held=*/false));
+    (void)assemble();
+    EXPECT_EQ(drawnEnabled(), (std::vector<bool>{true, false, true}));
+
+    ASSERT_NO_FATAL_FAILURE(onTheSpawnMap(/*has_body=*/true, /*held=*/false));
+    (void)assemble();
+    EXPECT_EQ(drawnEnabled(), (std::vector<bool>{true, true, true})) << "a live body";
+}
+
+TEST_F(TeamWatcherTest, ATeamlessWatchersOwnRowIsTheOnlyOneInAFollowViewToo) {
+    m_agents.side = KnowledgeSide{0, k_side.agent_id};
+    m_rounds.side = m_agents.side;
+    m_view->team_count = 0;
+    m_view->local.server_team = 0;
+    ASSERT_NO_FATAL_FAILURE(underTheDeathCam());
+    EXPECT_TRUE(assemble().watcher);
+    EXPECT_EQ(rowIds(), (Ids{k_side.agent_id}));
+    m_view->local.has_body = false;
+    EXPECT_TRUE(assemble().watcher);
+    EXPECT_TRUE(rowIds().empty()) << "no body, no own row";
+}
+
+TEST_F(TeamWatcherTest, WatcherSaysWhetherTheFrameIsATeamWatchers) {
+    struct Case {
+        char const* what;
+        bool watcher;
+        std::function<void()> set;
+    };
+    std::vector<Case> const cases{
+        {"a living player", false, [this] { m_view->local.has_body = true; }},
+        {"the death cam", true, [this] { underTheDeathCam(); }},
+        {"the death cam without agent knowledge", false, [this] { m_in.knowledge = nullptr; }},
+        {"the death cam without round knowledge", false,
+         [this] {
+             m_in.knowledge = &m_agents;
+             m_in.round_knowledge = nullptr;
+         }},
+        {"debug spectate under the death cam", false,
+         [this] {
+             m_in.round_knowledge = &m_rounds;
+             m_cameras.debug_spectate = true;
+         }},
+        {"the wait for a shootout turn", true,
+         [this] {
+             m_cameras.debug_spectate = false;
+             m_death = DeathState{};
+             waitingForItsTurn();
+         }},
+        {"the spawn map without a body", true, [this] { onTheSpawnMap(false, false); }},
+        {"the spawn map with a held body", true, [this] { onTheSpawnMap(true, true); }},
+        {"the spawn map with a live body", false, [this] { onTheSpawnMap(true, false); }},
+        {"debug spectate on the spawn map", false,
+         [this] {
+             onTheSpawnMap(false, false);
+             m_cameras.debug_spectate = true;
+         }},
+        {"a playback, which has no round knowledge", false,
+         [this] {
+             m_cameras.debug_spectate = false;
+             m_screen.app_mode = AppMode::k_playing;
+             m_view->replay_playback.active = true;
+             m_view->replay_playback.live = true;
+             m_death.killcam_on = true;
+             m_in.knowledge = nullptr;
+             m_in.round_knowledge = nullptr;
+         }},
+    };
+    for (Case const& c : cases) {
+        SCOPED_TRACE(c.what);
+        ASSERT_NO_FATAL_FAILURE(c.set());
+        beginAssemblyFrame(m_state, *m_view, m_session, m_death, m_cameras.debug_spectate,
+                           m_in.now_ns);
+        FrameAssembly const a = assemble();
+        EXPECT_EQ(a.watcher, c.watcher);
+        EXPECT_EQ(a.scene.withheld_agents.empty(), !c.watcher);
+    }
 }
 
 // -- the hidden spectator HUD ----------------------------------------------------------------

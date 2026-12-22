@@ -269,6 +269,31 @@ TEST(PublishLiveOrSpooledTest,
     EXPECT_EQ(scene.tape.epoch_ns, rig.spool.live_epoch_ns);
 }
 
+TEST(PublishLiveOrSpooledTest, AKillCamChangesTheRoundEpochAtBothEndsAndNeverTheWorldEpoch) {
+    Rig rig(/*live_buffer=*/true);
+    rig.live_view.resetWorld();
+    rig.play();
+    rig.step();
+    SessionView const before = rig.published();
+    ASSERT_FALSE(before.killcam.active);
+
+    rig.spool.pending_killcam = app::PendingKillCam{
+        k_agent_id, rig.replay.liveHead(), NanosecondI64{200 * ms}, app::DeathCause::k_crater, 0};
+    rig.step();
+    SessionView const during = rig.published();
+    ASSERT_TRUE(during.killcam.active) << "test setup: the kill-cam must start";
+    EXPECT_NE(during.round_epoch, before.round_epoch);
+    EXPECT_EQ(during.world_epoch, before.world_epoch);
+
+    SnapshotBuffer<KillCamRequest> kc;
+    kc.publish(KillCamRequest{1, KillCamRequestKind::k_skip, 0, tickFromNanos(0)});
+    rig.step(nullptr, &kc);
+    SessionView const after = rig.published();
+    ASSERT_FALSE(after.killcam.active) << "test setup: the skip must end it";
+    EXPECT_NE(after.round_epoch, during.round_epoch);
+    EXPECT_EQ(after.world_epoch, before.world_epoch);
+}
+
 TEST(PublishLiveOrSpooledTest, ASkipWhileNoKillCamRunsChangesNothing) {
     Rig rig(/*live_buffer=*/true);
     rig.watch();

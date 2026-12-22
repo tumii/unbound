@@ -742,6 +742,30 @@ TEST_F(OwnTeamTargetsTest, ATeamlessPlayerFollowsNobodyWithOrWithoutABody) {
     }
 }
 
+// Neither a body nor, in a teamless mode, an agent id: no side yet, so nothing is left out.
+TEST_F(OwnTeamTargetsTest, ATeamZeroPlayerWithoutASideKeepsEveryAgent) {
+    struct Case {
+        std::uint8_t team_count;
+        std::optional<std::uint64_t> agent_id;
+    };
+    for (Case const& c : {Case{0, std::nullopt}, Case{2, 42}}) {
+        setTeamView(0);
+        auto view = std::make_shared<SessionView>(*m_in.view);
+        view->team_count = c.team_count;
+        view->local.agent_id = c.agent_id;
+        m_in.view = view;
+        EXPECT_EQ(targetIds(), m_everyone) << int{c.team_count};
+    }
+}
+
+TEST_F(OwnTeamTargetsTest, ATeamlessPlayerSeesEveryAgentInAPlaybackAndInDebugSpectate) {
+    setTeamView(0, /*playback=*/true);
+    EXPECT_EQ(targetIds(), m_everyone);
+    setTeamView(0);
+    m_state.debug_spectate = true;
+    EXPECT_EQ(targetIds(), m_everyone);
+}
+
 TEST_F(OwnTeamTargetsTest, DebugSpectateKeepsEveryAgentAndAppendsTheEgo) {
     m_state.debug_spectate = true;
     setTeamView(1, false, true);
