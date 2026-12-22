@@ -15,6 +15,7 @@
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/flag.hpp"
 #include "unbound/state/projectile.hpp"
+#include "unbound/state/spectator_list.hpp"
 
 namespace unbound {
 
@@ -172,6 +173,10 @@ void SessionViewBuilder::setPresentation(WorldPresentation presentation) {
 
 void SessionViewBuilder::setRoster(std::vector<AgentIdentity> roster) {
     m_view.roster = std::make_shared<std::vector<AgentIdentity> const>(std::move(roster));
+}
+
+void SessionViewBuilder::setSpectators(SpectatorList list) {
+    m_view.spectators = std::make_shared<SpectatorList const>(std::move(list));
 }
 
 void SessionViewBuilder::setStats(std::vector<PlayerScore> stats) {

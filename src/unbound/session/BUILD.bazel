@@ -80,6 +80,7 @@ cc_library(
         "//unbound/state:debug",
         "//unbound/state:flag",
         "//unbound/state:projectile",
+        "//unbound/state:spectator_list",
         "//unbound/state:world",
     ],
 )

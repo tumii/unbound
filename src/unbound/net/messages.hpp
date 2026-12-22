@@ -111,6 +111,7 @@ enum class MessageType : std::uint8_t {
         47,  ///< server -> one client: no body for its spawn request or death (reliable)
     k_delay_batch = 48,  ///< server -> a delayed joiner: one DelayBatch (reliable)
     k_delay_state = 49,  ///< server -> client: whether it watches delayed (reliable)
+    k_spectators = 50,   ///< server -> client: who watches (net/spectator_message.hpp)
     k_num_messages,      ///< always keep unnumbered at back
 };
 static_assert(toUnderlying(MessageType::k_hello) == 1);

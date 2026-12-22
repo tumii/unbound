@@ -38,6 +38,7 @@
 #include "unbound/state/projectile.hpp"
 #include "unbound/state/rubber_patch.hpp"
 #include "unbound/state/rules.hpp"
+#include "unbound/state/spectator_list.hpp"
 
 // The datums the session threads and the render thread exchange: the requests the shell sends to a
 // session thread, and the SessionView every session thread publishes. Pure data; the session
@@ -406,6 +407,10 @@ struct SessionView {
         std::make_shared<std::vector<ReplayAgentInput> const>();
     std::shared_ptr<std::vector<AgentIdentity> const> roster =
         std::make_shared<std::vector<AgentIdentity> const>();
+    /// Who watches the match, as the server says (GameHost::spectators). Empty in local play and
+    /// the tutorial. In a replay, a rewind and a delayed picture it is the list of the shown
+    /// moment.
+    std::shared_ptr<SpectatorList const> spectators = std::make_shared<SpectatorList const>();
     std::shared_ptr<std::vector<PlayerScore> const> stats =
         std::make_shared<std::vector<PlayerScore> const>();
     std::shared_ptr<std::vector<SpawnMarkerTag> const> spawn_markers =

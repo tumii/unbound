@@ -132,6 +132,7 @@ cc_library(
         "//unbound/state:projectile",
         "//unbound/state:rubber_patch",
         "//unbound/state:rules",
+        "//unbound/state:spectator_list",
     ],
 )
 
