@@ -391,7 +391,7 @@ void runPhysicsThread(
         serve_ego_respawn(again);
     };
     auto const refresh_after_rebuild = [&] {
-        session_view.resetRounds();
+        session_view.resetWorld();
         session_view.clearMatchSummaries();
         scheduled_explosions.clear();
         kill_positions.clear();

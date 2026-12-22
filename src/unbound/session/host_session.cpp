@@ -400,7 +400,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                 session_view.setModeChanges(++mode_changes);
             }
             if (outcome.world_rebuilt) {
-                session_view.resetRounds();
+                session_view.resetWorld();
                 session_view.clearMatchSummaries();
                 kill_positions.clear();
                 local_map_name = mapPathForStem(map_stem);

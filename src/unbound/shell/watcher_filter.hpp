@@ -32,10 +32,9 @@ struct WatcherWithheld {
 
 /// \brief The agents and deployables that `filterSceneForWatcher` with the same knowledge erases.
 /// \pre `rounds.side == agents.side`.
-/// \detail `agents`: every entry of `bots` without agentShownToWatcher, in order. `deployables`:
-/// the
-///   `spawn.id` of every entry of `deployables` without `deployableShown(rounds, d)`, in order.
-///   Pure.
+/// \detail `agents`: every entry of `bots` without agentShownToWatcher, in order.
+///   `deployables`: the `spawn.id` of every entry of `deployables` without
+///   `deployableShown(rounds, d)`, in order. Pure.
 [[nodiscard]] WatcherWithheld withheldFromWatcher(TeamKnowledge const& agents,
                                                   RoundKnowledge const& rounds,
                                                   std::span<PlayerState const> bots,
