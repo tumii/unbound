@@ -12,7 +12,7 @@ Next: D6, O5
 
 ## Open points for the developer
 
-- O1 Merged coder worktrees cannot be removed without `--force` (an empty sandbox placeholder `.vscode` in each): `agent-a99d05b8d4114e797`, `agent-a7c77fb270990ceb4`, `agent-a3b9ddc8d8276cf74`, `agent-a1e573b6e2656d3e1`, `agent-a0e8969880b83c1a0`, `agent-afb9265864e17b4ff`, `agent-a09221a0ff07cc298`, `agent-a44d58ce4d5f3010b`, `agent-a1d9bdc312a672e43`, `agent-ac1ce1de4c156aad1`, `agent-a466bbdaad5e513f9`, `agent-ab3b4c80f7def0ab8`, `agent-a971146c622e502d6`, `agent-a5a7686d4a9a3c12e`, `agent-a5d5b9b23e421e8b4`, and one more per plan. Their Bazel output is expunged. Say whether I may force-remove merged ones as a rule.
+- O1 Merged coder worktrees cannot be removed without `--force` (an empty sandbox placeholder `.vscode` in each): `agent-a99d05b8d4114e797`, `agent-a7c77fb270990ceb4`, `agent-a3b9ddc8d8276cf74`, `agent-a1e573b6e2656d3e1`, `agent-a0e8969880b83c1a0`, `agent-afb9265864e17b4ff`, `agent-a09221a0ff07cc298`, `agent-a44d58ce4d5f3010b`, `agent-a1d9bdc312a672e43`, `agent-ac1ce1de4c156aad1`, `agent-a466bbdaad5e513f9`, `agent-ab3b4c80f7def0ab8`, `agent-a971146c622e502d6`, `agent-a5a7686d4a9a3c12e`, `agent-a5d5b9b23e421e8b4`, `agent-a86f6ba7b625fb477`, `agent-ae1cac8452da97f4f`, and one more per plan. Their Bazel output is expunged. Say whether I may force-remove merged ones as a rule.
 - O2 Closed: the configure panel refuses requests that are not its own pages' (`feature/map-editor`, piece 2d). What is left of it, framing by a foreign page and slow clients, is low issue 26-12-22-01.
 - O3 `logged_child_windows.cpp` was never compiled: build `feature/map-editor` on the Windows PC before the merge.
 - O4 The tester's path guard (`GUARD_ALLOW_RE` in `.claude/agents/tester.md`) allows `_test.cc` and `_test.py` but not `_test.js`, so a JavaScript test is written by the tester and installed by the coder. Say whether `_test\.js` may be added; more editor pieces with such tests follow.
@@ -108,3 +108,15 @@ Runs: coder 42 calls 545 s; tester 65 calls 463 s; reviewer 33 calls 179 s.
 MERGED dfe481e98 (1116 unit).
 Checklist: STATUS unchanged; status/maps.md touched (the script); issues touched (26-09-13-12 closed); PLAYTEST touched: 866 open steps, 15 retired, P-CFG-90 (held) now Firefox only; KEYS unchanged; MAP unchanged (tools are in the README); ORCHESTRATION touched (when to run the script); plan deleted; runway state touched; no journals.
 Runs: coder 43 calls 1233 s, fix round 7 calls 375 s; reviewer 37 calls 213 s.
+
+### PLAN-spectating-hud-scale (feature/spectating)
+`font=` scales a bar's or weapon list's whole row, and the scene viewer can stage a followed player's HUD; every shipped picture is byte-identical. One round for four false sentences in headers and help, which I read myself. Issue 26-12-22-06 filed (the viewer's smoke test outruns its limit on a real display); two flaws at the small size went to H2's brief.
+MERGED 767d2ff8c (1123 unit).
+Checklist: STATUS unchanged; status/maps.md, presentation.md touched; issues touched (-06); PLAYTEST unchanged; KEYS unchanged; MAP touched (hud_row_scale, viewer); plan deleted; runway state touched; no journals.
+Runs: coder 68 calls 2547 s, round 3 calls 43 s; tester 22 calls 492 s; reviewer 16 calls 92 s.
+
+### PLAN-spectating-watcher-withheld (feature/spectating)
+What the team filter hides leaves no debris, trail or beam, and a flag a hidden enemy carries stays drawn, so the death cam can be playtested on the branch (P-SPEC-01, held). No fix round; no pictures (the viewer has no watcher). Issue 26-12-22-07 filed: a hidden enemy's beam can flash for a moment when it dies.
+MERGED d62511df4 (1125 unit).
+Checklist: STATUS unchanged; status/presentation.md touched; issues touched (-07); PLAYTEST unchanged, P-SPEC-01 held in the runway; KEYS unchanged; MAP touched (flag_holder); plan deleted; runway state touched; no journals.
+Runs: coder 34 calls 1396 s; tester 61 calls 413 s (its path guard can be passed by running from inside `src/unbound`; it says it opened only headers and tests); reviewer 29 calls 125 s.
