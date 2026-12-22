@@ -16,6 +16,7 @@
 
 #include "src/unbound/audio/sound_cues.hpp"
 #include "src/unbound/net/game_events.hpp"
+#include "src/unbound/net/spectator_message.hpp"
 #include "src/unbound/session/sound_feed.hpp"
 #include "src/unbound/session/voice_feed.hpp"
 #include "src/unbound/shell/killcam.hpp"
@@ -263,6 +264,9 @@ void applyViewMessage(std::vector<std::byte> const& datagram, std::int64_t stamp
                 view->setRoster(decodeRoster(datagram));
                 break;
             }
+            case MessageType::k_spectators:
+                view->setSpectators(decodeSpectators(datagram));
+                break;
             case MessageType::k_spawn_markers: {
                 std::vector<SpawnMarkerTag> markers;
                 for (SpawnMarkerEntryData const& entry : decodeSpawnMarkers(datagram)) {
@@ -363,6 +367,7 @@ void SpoolPublisher::publish(replay::ReplayReader& reader, replay::PlaybackClock
     view->setChat({});
     view->clearMatchSummaries();
     view->setRoster({});
+    view->setSpectators({});
     view->setStats({});
     view->setSpawnMarkers({});
     view->setSession(SessionInfo{}, 0);

@@ -89,8 +89,9 @@ struct StreamViewState {
 [[nodiscard]] SessionInfo sessionInfoOf(SessionInfoData const& info);
 
 /// \brief Applies one view-only datagram to `view` and `state`.
-/// \detail k_roster -> setRoster (the decoded identities); k_spawn_markers -> setSpawnMarkers
-///   (toSpawnMarkerTag per row); k_stats -> setStats (toPlayerScore per row); k_match_state ->
+/// \detail k_roster -> setRoster (the decoded identities); k_spectators -> setSpectators (the
+///   decoded list); k_spawn_markers -> setSpawnMarkers (toSpawnMarkerTag per row); k_stats ->
+///   setStats (toPlayerScore per row); k_match_state ->
 ///   `state->match_state` and setSession(current session, its team_count) (the match view itself
 ///   is the caller's: makeMatchView needs the world clock); k_session_info -> setSession(its
 ///   sessionInfoOf, current team_count); k_chat_line -> publishChatLine at
@@ -165,10 +166,10 @@ class SpoolPublisher {
     ///      presentation are published exactly as on success.
     ///   2. `setWorld(world, k_unspawned_agent_id, {}, BodilessKind::k_watching,
     ///      k_spectator_team)` and `setPresentation(reader.presentationAt(p))` (the recorded
-    ///      presentation; an empty one when the world failed to decode); chat, roster, stats and
-    ///      spawn markers set empty and the session set to `SessionInfo{}` with team_count 0, then
-    ///      every `convergentAt(p)` datagram through applyViewMessage stamped `now_ns`, then every
-    ///      `oneShotsBetween(p - k_one_shot_window_ns, p)` datagram stamped
+    ///      presentation; an empty one when the world failed to decode); chat, roster, spectators,
+    ///      stats and spawn markers set empty and the session set to `SessionInfo{}` with
+    ///      team_count 0, then every `convergentAt(p)` datagram through applyViewMessage stamped
+    ///      `now_ns`, then every `oneShotsBetween(p - k_one_shot_window_ns, p)` datagram stamped
     ///      `now_ns - (p - its time)`; then `setMatch(makeMatchView(latest match state (default
     ///      when none), world.tick, k_unspawned_agent_id, k_spectator_team, the rebuilt
     ///      match-event ring))`.

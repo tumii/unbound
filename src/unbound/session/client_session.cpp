@@ -41,6 +41,7 @@
 #include "src/unbound/net/row_batches.hpp"
 #include "src/unbound/net/snapshot_baselines.hpp"
 #include "src/unbound/net/snapshot_intake.hpp"
+#include "src/unbound/net/spectator_message.hpp"
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/net/welcome.hpp"
 #include "src/unbound/overview/overview.hpp"
@@ -145,7 +146,7 @@ void recordDeducedBounces(std::vector<BounceEvent> const& own,
 ///   copy in flight may still arrive after the k_delay_state that ends the live match.
 bool isUnorderedMatchMessage(MessageType type) {
     return type == MessageType::k_snapshot_part || type == MessageType::k_stats_batch ||
-           type == MessageType::k_spawn_markers_batch;
+           type == MessageType::k_spawn_markers_batch || type == MessageType::k_spectators;
 }
 
 }  // namespace
@@ -1006,6 +1007,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         }
                         break;
                     }
+                    case MessageType::k_spectators:
+                        session_view.setSpectators(decodeSpectators(datagram));
+                        break;
                     case MessageType::k_spawn_markers_batch: {
                         // Every known player's reserved spawn -- draw them all in the map-select
                         // overlay, own included (the map screen draws its own exclusion ring too).

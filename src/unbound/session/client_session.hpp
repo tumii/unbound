@@ -170,14 +170,14 @@ namespace unbound {
 ///   answers its team requests with one too. On a team it is k_owed, in a shootout as well: it is
 ///   not told whether a round runs. While delayed,
 ///   k_delay_batch datagrams go to a DelayedSpool (session/delayed_spool.hpp); a malformed one is
-///   dropped, and outside a delay every one is ignored. A k_snapshot_part, k_stats_batch or
-///   k_spawn_markers_batch still in flight is dropped. A k_session_info gives only its constraint
-///   and the map name a later Welcome loads: it neither drops the client nor changes the published
-///   session info, since the delayed stream's own names the map to show. `clientWorld` is not
-///   called, so the recording has no worlds of that time. Once the spool has a picture each
-///   iteration ends with DelayedSpool::publish in place of the live view, with the newest
-///   `playback_commands` entry; live sounds are dropped and kill-cam and highlight requests used
-///   up. Before that the live view, an empty world, is published as usual,
+///   dropped, and outside a delay every one is ignored. A k_snapshot_part, k_stats_batch,
+///   k_spawn_markers_batch or k_spectators still in flight is dropped. A k_session_info
+///   gives only its constraint and the map name a later Welcome loads: it neither
+///   drops the client nor changes the published session info, since the delayed stream's own names
+///   the map to show. `clientWorld` is not called, so the recording has no worlds of that time.
+///   Once the spool has a picture each iteration ends with DelayedSpool::publish in place of the
+///   live view, with the newest `playback_commands` entry; live sounds are dropped and kill-cam and
+///   highlight requests used up. Before that the live view, an empty world, is published as usual,
 ///   and kill-cam and highlight requests made then start nothing either. `SessionView::delay` is
 ///   {true, delay_s, <receive time> + starts_in_s} until the first picture and {true, delay_s,
 ///   empty} from then on. A mode change ends watching by choice when the published `mode_changes`
