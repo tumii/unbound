@@ -14,6 +14,8 @@
 #include "src/unbound/ui/bodiless_kind.hpp"
 #include "src/unbound/ui/join_flow.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/game/game_mode.hpp"
+#include "unbound/state/agent.hpp"
 #include "unbound/state/rules.hpp"
 
 namespace unbound::shell {
@@ -238,6 +240,12 @@ std::vector<PlayerState> spectatorTargets(CameraState const& state, SessionView 
 void refillSpectatorTargets(CameraState const& state, SessionView const& view,
                             std::vector<PlayerState>* targets) {
     targets->assign(view.others->begin(), view.others->end());
+    std::uint8_t const own_team = view.local.server_team;
+    if (!state.debug_spectate && !view.replay_playback.active && own_team >= 1 &&
+        own_team <= k_max_teams) {
+        std::erase_if(*targets,
+                      [&](PlayerState const& agent) { return agent.spawn.team_id != own_team; });
+    }
     if (state.debug_spectate && view.local.has_body) targets->push_back(view.local.state);
 }
 

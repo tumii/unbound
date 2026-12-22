@@ -803,6 +803,8 @@ cc_library(
         "//unbound/common:types",
         "//unbound/common:units",
         "//unbound/common:vec3",
+        "//unbound/game:game_mode",
+        "//unbound/state:agent",
         "//unbound/state:rules",
     ],
 )

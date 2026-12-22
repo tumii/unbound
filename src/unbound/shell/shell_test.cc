@@ -2264,6 +2264,8 @@ class AfterDeathHudPressTest : public StepShellTest {
         v->killcam.active = true;
         v->killcam.viewer_id = k_killer;
         v->killcam.death_time_ns = 1'000'000'000;
+        v->replay_playback.active = true;
+        v->replay_playback.live = true;
         return v;
     }
 
