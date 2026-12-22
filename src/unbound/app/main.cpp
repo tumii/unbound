@@ -2476,12 +2476,14 @@ int main(int argc, char** argv) {
                                   });
             return unbound::shell::voiceTimerMark(has_body, flags, id);
         };
+        // The player layout's boxes: the followed player's team's timers while one is followed,
+        // every team's otherwise.
         hud_state.offense_timers = unbound::shell::voiceTimerRows(
             shell.voice_timers, unbound::shell::VoiceTimerSide::k_offense, frame.epoch_now_ns,
-            name_for, timer_mark_for);
+            name_for, timer_mark_for, shell.assembly.followed_team);
         hud_state.defense_timers = unbound::shell::voiceTimerRows(
             shell.voice_timers, unbound::shell::VoiceTimerSide::k_defense, frame.epoch_now_ns,
-            name_for, timer_mark_for);
+            name_for, timer_mark_for, shell.assembly.followed_team);
         for (std::uint8_t team = 1; team <= unbound::render::k_hud_max_team; ++team) {
             hud_state.team_offense_timers[team - 1U] = unbound::shell::voiceTimerRows(
                 shell.voice_timers, unbound::shell::VoiceTimerSide::k_offense, frame.epoch_now_ns,
