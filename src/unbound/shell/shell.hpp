@@ -315,7 +315,9 @@ struct ShellOutputs {
 ///      rewind) a key bound to both a playback binding and a move action still flies; and with
 ///      move_leaves_follow false in debug spectate, the kill-cam, the death cam and a highlight,
 ///      true otherwise; when `in.knowledge_for` is set, the frame's
-///      knowledge becomes `in.knowledge_for(knowledgePovAgent(...))` of the stepped cameras; the
+///      knowledge becomes `in.knowledge_for(knowledgePovAgent(...))` of the stepped cameras;
+///      then, when `in.round_knowledge_for` is set, the frame's round knowledge becomes
+///      `in.round_knowledge_for(<the frame's knowledge>)`, called once per frame; the
 ///      announce and event-log feeds; AssemblyContext::death_cam_pose = the death cam's pose at
 ///      the frame's sub_tick_frac, and while it has a value and no kill-cam is on the listener
 ///      moves there (position, facing its yaw, no velocity or agent); assembleFrame

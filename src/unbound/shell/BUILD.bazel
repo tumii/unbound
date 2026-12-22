@@ -160,6 +160,7 @@ cc_library(
         "//unbound/game:loadout",
         "//unbound/state:agent",
         "//unbound/state:knowledge",
+        "//unbound/state:round_knowledge",
     ],
 )
 

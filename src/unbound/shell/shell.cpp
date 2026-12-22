@@ -823,6 +823,9 @@ class Frame {
             m_frame_in.knowledge = (*m_in.knowledge_for)(knowledgePovAgent(
                 m_s.cameras, m_s.camera_track, m_session, m_view.replay_playback, sub_tick_frac));
         }
+        if (m_in.round_knowledge_for != nullptr) {
+            m_frame_in.round_knowledge = (*m_in.round_knowledge_for)(m_frame_in.knowledge);
+        }
 
         MatchViewState const& match = m_view.match;
         render::SpeedUnit const event_speed_unit =
