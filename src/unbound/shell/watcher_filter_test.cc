@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 
@@ -249,6 +250,88 @@ TEST(FilterSceneForWatcherTest, EmptyListsStayEmpty) {
     EXPECT_TRUE(lists.ended_rounds.empty());
     EXPECT_TRUE(lists.deployables.empty());
     EXPECT_TRUE(lists.explosions.empty());
+}
+
+// --- withheldFromWatcher ---
+
+Ids agentIdsOf(std::vector<PlayerState> const& agents) {
+    Ids ids;
+    for (PlayerState const& a : agents) ids.push_back(a.spawn.agent_id);
+    return ids;
+}
+
+// What the side holds of two enemies: a full quarter of k_enemy, an empty entry of 3.
+TeamKnowledge mixedKnowledge() {
+    TeamKnowledge k = knowledgeOf(k_side, k_info_quarter_duration);
+    k.agents.push_back(AgentKnowledge{.agent_id = 3});
+    return k;
+}
+
+TEST(WithheldFromWatcherTest, AgentsAreTheEnemiesBelowOneQuarterInTheirOrder) {
+    std::vector<PlayerState> bots{agentOf(8, 2), agentOf(k_enemy, 2), agentOf(5, 1), agentOf(3, 2)};
+    bots[3].live.vitals.energy = 123;
+    WatcherWithheld const out =
+        withheldFromWatcher(mixedKnowledge(), RoundKnowledge{.side = k_side}, bots, {});
+    ASSERT_EQ(agentIdsOf(out.agents), (Ids{8, 3})) << "8 has no entry, 3 an empty one";
+    EXPECT_EQ(out.agents[1].live.vitals.energy, 123) << "the whole state is kept";
+    EXPECT_TRUE(out.deployables.empty());
+}
+
+TEST(WithheldFromWatcherTest, DeployablesAreTheIdsOfTheUnknownOnesInTheirOrder) {
+    RoundKnowledge rounds{.side = k_side};
+    rounds.deployables = {entryOf(10, true), entryOf(11, false)};
+    std::vector<DeployableState> const deployables{deployableOf(13, 2), deployableOf(12, 1),
+                                                   deployableOf(10, 2), deployableOf(11, 2)};
+    WatcherWithheld const out =
+        withheldFromWatcher(TeamKnowledge{.side = k_side}, rounds, {}, deployables);
+    EXPECT_EQ(out.deployables, (Ids{13, 11})) << "13 has no entry, 11 is not known";
+    EXPECT_TRUE(out.agents.empty());
+}
+
+TEST(WithheldFromWatcherTest, EmptyListsWithholdNothing) {
+    RoundKnowledge rounds{.side = k_side};
+    rounds.deployables = {entryOf(10, false)};
+    WatcherWithheld const out = withheldFromWatcher(mixedKnowledge(), rounds, {}, {});
+    EXPECT_TRUE(out.agents.empty());
+    EXPECT_TRUE(out.deployables.empty());
+}
+
+// Walks `all` and takes each id from the front of `kept` or of `withheld`: both are used up exactly
+// when they split `all` between them, each in its order.
+void expectPartition(Ids const& all, Ids const& kept, Ids const& withheld) {
+    std::size_t k = 0;
+    std::size_t w = 0;
+    for (std::uint64_t const id : all) {
+        bool const is_kept = k < kept.size() && kept[k] == id;
+        bool const is_withheld = w < withheld.size() && withheld[w] == id;
+        EXPECT_NE(is_kept, is_withheld) << "id " << id;
+        k += is_kept ? 1 : 0;
+        w += is_withheld ? 1 : 0;
+    }
+    EXPECT_EQ(k, kept.size());
+    EXPECT_EQ(w, withheld.size());
+}
+
+TEST(WithheldFromWatcherTest, WithTheFilterItSplitsEachListInTwo) {
+    RoundKnowledge rounds{.side = k_side};
+    rounds.deployables = {entryOf(10, true), entryOf(11, false)};
+    Lists lists;
+    lists.bots = {agentOf(8, 2), agentOf(k_enemy, 2), agentOf(5, 1), agentOf(3, 2)};
+    lists.deployables = {deployableOf(13, 2), deployableOf(12, 1), deployableOf(10, 2),
+                         deployableOf(11, 2)};
+    Ids const all_bots = lists.botIds();
+    Ids const all_deployables = lists.deployableIds();
+
+    WatcherWithheld const out =
+        withheldFromWatcher(mixedKnowledge(), rounds, lists.bots, lists.deployables);
+    lists.filter(mixedKnowledge(), rounds);
+
+    ASSERT_FALSE(lists.bots.empty());
+    ASSERT_FALSE(out.agents.empty());
+    expectPartition(all_bots, lists.botIds(), agentIdsOf(out.agents));
+    ASSERT_FALSE(lists.deployables.empty());
+    ASSERT_FALSE(out.deployables.empty());
+    expectPartition(all_deployables, lists.deployableIds(), out.deployables);
 }
 
 }  // namespace

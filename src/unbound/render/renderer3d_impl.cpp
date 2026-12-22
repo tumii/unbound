@@ -55,6 +55,7 @@
 #include "src/unbound/render/faction_style.hpp"
 #include "src/unbound/render/feature_mesh.hpp"
 #include "src/unbound/render/first_person_subject.hpp"
+#include "src/unbound/render/flag_holder.hpp"
 #include "src/unbound/render/flag_mesh.hpp"
 #include "src/unbound/render/fov.hpp"
 #include "src/unbound/render/glow.hpp"
@@ -212,14 +213,12 @@ Vec3 toVec3(unbound::Vec3<double> const& v) { return Vec3{v.x, v.y, v.z}; }
     return render::glowForAlpha(render::k_glow_overcharge_rim, render::k_overcharge_outline_alpha);
 }
 
-// The PlayerState carrying `agent_id`, or nullptr: the ego (if it has a body) or one of the other
-// drawn agents -- the only two places a flag's holder can be found in a FrameScene.
-PlayerState const* findHolder(FrameScene const& s, std::uint64_t agent_id) {
-    if (s.ego_has_body && s.ego.spawn.agent_id == agent_id) return &s.ego;
-    for (RenderAgent const& other : s.agents) {
-        if (other.state.spawn.agent_id == agent_id) return &other.state;
-    }
-    return nullptr;
+/// \brief The agent ids of `scene.withheld_agents`, in order.
+[[nodiscard]] std::vector<std::uint64_t> withheldAgentIds(FrameScene const& scene) {
+    std::vector<std::uint64_t> ids;
+    ids.reserve(scene.withheld_agents.size());
+    for (PlayerState const& agent : scene.withheld_agents) ids.push_back(agent.spawn.agent_id);
+    return ids;
 }
 
 class Renderer3d final : public Renderer {
@@ -620,7 +619,7 @@ class Renderer3d final : public Renderer {
                         static_cast<double>(toMillimeters(flag.spawn.stand.y)),
                         static_cast<double>(toMillimeters(flag.spawn.stand.z))});
                 } else if (flag.live.phase == FlagPhase::k_carried) {
-                    PlayerState const* holder = findHolder(s, flag.live.holder);
+                    PlayerState const* holder = render::flagHolderOf(s, flag.live.holder);
                     if (holder == nullptr) continue;
                     pose =
                         heldFlagPose(*holder, flag, flag_presentation, agentAim(s, *holder).frame,
@@ -896,7 +895,8 @@ class Renderer3d final : public Renderer {
     ///   `s.round_epoch` to `m_debris_worker->update` (created on first need with settings
     ///   {"debris", no retention limit, no warm-up, k_main_frame_budget_ns}; `m_debris` cleared)
     ///   when `!s.debris_synchronous`, or to `updateDebrisField` on `m_debris` (the worker joined
-    ///   and dropped) when `s.debris_synchronous`; then `addDebris` draws the pieces with
+    ///   and dropped) when `s.debris_synchronous`; whichever it is first forgets the suits of
+    ///   `s.withheld_agents`, which spawn nothing; then `addDebris` draws the pieces with
     ///   `m_suit_model` and each piece's faction's table of its gender, suit-lit
     ///   (`beginSuitLighting`) and flat again afterwards. Inactive: the worker is joined and
     ///   dropped and the field cleared, so switching back on spawns nothing for the suits standing
@@ -932,9 +932,11 @@ class Renderer3d final : public Renderer {
                 .effect_color = agent.colors.effect,
                 .gender = agent.gender});
         }
+        std::vector<std::uint64_t> const withheld_ids = withheldAgentIds(s);
         std::vector<render::DebrisPiece> const* pieces = &m_debris.pieces;
         if (s.debris_synchronous) {
             m_debris_worker.reset();
+            render::forgetDebrisSuits(m_debris, withheld_ids);
             render::updateDebrisField(m_debris, suits, s.explosions, *m_map, s.pose_ns,
                                       s.round_epoch);
         } else {
@@ -944,6 +946,7 @@ class Renderer3d final : public Renderer {
                     *m_map, profile::ThreadProfileSettings{"debris", std::nullopt, 0,
                                                            profile::k_main_frame_budget_ns});
             }
+            m_debris_worker->forget(withheld_ids);
             pieces = &m_debris_worker->update(suits, s.explosions, s.pose_ns, s.round_epoch);
         }
         beginSuitLighting(m_suit_model);
@@ -1778,8 +1781,8 @@ class Renderer3d final : public Renderer {
             // ISSUE 26-09-15-00 Fix flag banner, patch and wall clipping
             // The flags themselves: home/dropped/flying draw at the pole base (flagPoseAt); a
             // carried one draws at its holder's held pose (heldFlagPose), ego included -- in first
-            // person the patch is what the player sees. A holder not found among the drawn agents
-            // (a stale snapshot mid-transition) skips that one flag. The patch is self-lit in its
+            // person the patch is what the player sees. A holder flagHolderOf does not find (a
+            // stale snapshot mid-transition) skips that one flag. The patch is self-lit in its
             // team's effect hue below the bloom threshold (flagPatchColor): it never clips or
             // blooms. The pole and T-bar are one rigid draw of the team's faction flag mesh
             // (buildFlagMesh) on the pose's frame: body in the team colour, marks glowing in the
@@ -1788,7 +1791,7 @@ class Renderer3d final : public Renderer {
                 FlagState const& flag = s.flags[flag_index];
                 FlagPose pose;
                 if (flag.live.phase == FlagPhase::k_carried) {
-                    PlayerState const* holder = findHolder(s, flag.live.holder);
+                    PlayerState const* holder = render::flagHolderOf(s, flag.live.holder);
                     if (holder == nullptr) continue;
                     pose = heldFlagPose(*holder, flag, sceneFlagPresentationOf(s, flag_index),
                                         agentAim(s, *holder).frame, frame_tick,
@@ -1885,6 +1888,7 @@ class Renderer3d final : public Renderer {
             unbound::MovementConstraint const steer_constraint =
                 s.aim_clamp ? unbound::clampedTo(*s.aim_clamp) : unbound::freeHeading();
             render::beginJetTrailFrame(m_jet_trails, s.pose_ns);
+            render::dropAgentJetTrails(m_jet_trails, withheldAgentIds(s));
             RenderAgent const* followed = nullptr;
             for (RenderAgent const& agent : s.agents) {
                 if (isFollowedSubject(subject, s, agent.state)) {

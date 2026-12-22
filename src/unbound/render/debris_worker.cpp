@@ -150,6 +150,10 @@ std::vector<DebrisPiece> const& DebrisWorker::update(std::span<DebrisSuit const>
     return m_drawn;
 }
 
+void DebrisWorker::forget(std::span<std::uint64_t const> agent_ids) {
+    for (std::uint64_t const agent_id : agent_ids) m_seen.erase(agent_id);
+}
+
 void DebrisWorker::waitIdle() { m_worker.waitIdle(); }
 
 std::uint64_t DebrisWorker::collected() const { return m_collected; }

@@ -349,6 +349,10 @@ void updateDebrisField(DebrisField& field, std::span<DebrisSuit const> suits,
     remember(pose_ns);
 }
 
+void forgetDebrisSuits(DebrisField& field, std::span<std::uint64_t const> agent_ids) {
+    for (std::uint64_t const agent_id : agent_ids) field.seen.erase(agent_id);
+}
+
 void clearDebrisField(DebrisField& field) {
     field.pieces.clear();
     field.seen.clear();

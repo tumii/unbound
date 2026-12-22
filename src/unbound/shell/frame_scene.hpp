@@ -95,6 +95,13 @@ struct FrameSceneInput {
     /// when `roster` has no entry for it).
     /// `roster` may be empty (a scene with no other players).
     std::vector<PlayerState> bots;
+    /// Agents with a body in the world that this frame must not draw (a team watcher's unknown
+    /// enemies), not yet blended or posed; none of them is in `bots`. Become
+    /// `FrameScene::withheld_agents`. Empty for every other viewer.
+    std::vector<PlayerState> withheld_agents;
+    /// `DeployableSpawn::id` of every deployable in the world that this frame must not draw; none
+    /// of them is in `deployables`. Copied to `FrameScene::withheld_deployables`.
+    std::vector<std::uint64_t> withheld_deployables;
     std::vector<AgentIdentity> roster;
     /// The viewing side's knowledge, or null for none. Non-owning. With it, each
     /// `RenderAgent::info` is `infoFor(*knowledge, bot)` of its (not interpolated) state; without,
@@ -134,7 +141,7 @@ struct FrameSceneInput {
     /// `subTickFraction(now_ns, snapshot_arrival_ns, tick_wall_ns)`, or `1.0` for a caller
     /// with no wall clock to blend against -- e.g. scene_viewer renders at the exact simulated
     /// tick, so `1.0` keeps `position` as-is instead of lerping toward a stale `prev_position`).
-    /// Applied to the ego, the follow target and every bot alike, via
+    /// Applied to the ego, the follow target, every bot and every withheld agent alike, via
     /// `lerpPoint(prev_position, position, agent_frac)`; the blend moves a set `look.aim_target`
     /// by the same offset as the position, so `aim_target - position` is the tick's exactly.
     double agent_frac = 1.0;
@@ -155,22 +162,24 @@ struct FrameSceneInput {
 ///   each agent's `look.aim_target`, when set, by the same whole-mm offset as its position
 ///   (`aim_target - position` is unchanged for every `agent_frac`, so the drawn eye-to-target
 ///   geometry, and with it `weaponAimOf`'s frame, is rigid within a tick); an unset `aim_target`
-///   stays unset. An agent whose `grapple.phase` is `k_flying` also has its `grapple.anchor` (the
-///   hook) moved to round(anchor + hook_velocity * (agent_frac - 1) * k_physics_tick), so the drawn
-///   hook flies smoothly between ticks (unchanged at `agent_frac` 1, one tick back at 0). The ego,
-///   the follow target and every agent get their presentation from `input.presentation` by agent
-///   id, and `flag_presentation` is `input.presentation.flags`. `FrameScene::flag_stands` is
-///   `standsWithFlags(input.flag_stands, input.flags)`. Colours: `ego_colors` is
-///   `paletteAgent(palette, {id, team, input.ego_player, input.ego_effect})` converted with
-///   `renderAgentColorsOf`, with id and team `input.ego.spawn`'s when `input.ego_has_body` (the
-///   body's own team wins over `palette.viewer.team_id`), else `palette.viewer.agent_id` (or
-///   `input.ego.spawn.agent_id` when that is nullopt) and `palette.viewer.team_id`, so a bodiless
-///   local player resolves on the team the server has it on; each `RenderAgent::colors` is
-///   `paletteAgent(palette, {id, team, tag body_color, tag effect_color})` for an agent with a
-///   roster tag (alpha forced to 255) and `paletteAgent(palette, {id, team, nullopt, nullopt})` for
-///   one without (a bot). Genders: `ego_gender` is `input.ego_gender`; each `RenderAgent::gender`
-///   is `agentGender(input.roster, agent_id)` (its roster tag's gender, `botGender` without one);
-///   the gender changes no name or colour. Pure.
+///   stays unset. Each `withheld_agents` entry is blended and posed exactly as an entry of `bots`;
+///   `withheld_deployables` is copied. An agent whose `grapple.phase` is `k_flying` also has its
+///   `grapple.anchor` (the hook) moved to round(anchor + hook_velocity * (agent_frac - 1) *
+///   k_physics_tick), so the drawn hook flies smoothly between ticks (unchanged at `agent_frac` 1,
+///   one tick back at 0). The ego, the follow target and every agent get their presentation from
+///   `input.presentation` by agent id, and `flag_presentation` is `input.presentation.flags`.
+///   `FrameScene::flag_stands` is `standsWithFlags(input.flag_stands, input.flags)`. Colours:
+///   `ego_colors` is `paletteAgent(palette, {id, team, input.ego_player, input.ego_effect})`
+///   converted with `renderAgentColorsOf`, with id and team `input.ego.spawn`'s when
+///   `input.ego_has_body` (the body's own team wins over `palette.viewer.team_id`), else
+///   `palette.viewer.agent_id` (or `input.ego.spawn.agent_id` when that is nullopt) and
+///   `palette.viewer.team_id`, so a bodiless local player resolves on the team the server has it
+///   on; each `RenderAgent::colors` is `paletteAgent(palette, {id, team, tag body_color, tag
+///   effect_color})` for an agent with a roster tag (alpha forced to 255) and
+///   `paletteAgent(palette, {id, team, nullopt, nullopt})` for one without (a bot). Genders:
+///   `ego_gender` is `input.ego_gender`; each `RenderAgent::gender` is `agentGender(input.roster,
+///   agent_id)` (its roster tag's gender, `botGender` without one); the gender changes no name or
+///   colour. Pure.
 /// \pre `0 <= input.pose_frac <= 1`.
 /// \todo ISSUE 26-09-28-07 Close mesh-mode test gaps and code nits
 [[nodiscard]] FrameScene buildFrameScene(FrameSceneInput const& input, ColorPalette const& palette);
