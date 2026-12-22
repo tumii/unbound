@@ -840,7 +840,11 @@ bool GameHost::joinerDelayed(Joiner const& joiner) const {
         return m_server.teamOf(*joiner.agent_id) == k_spectator_team &&
                !m_server.isQueueEntrant(*joiner.agent_id);
     }
-    return !joiner.pending_team && !ladderRounds(m_server.match());
+    return !joiner.pending_team && matchDelayed();
+}
+
+bool GameHost::matchDelayed() const {
+    return m_spectator_delay_s > 0 && !ladderRounds(m_server.match());
 }
 
 void GameHost::turnDelayedWhereDue() {
