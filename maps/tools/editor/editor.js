@@ -35,6 +35,7 @@
       x: { width: 800, height: 200, panAlongMm: 0, zPanMm: 0, zoom: 8, zZoom: 0.05, cellMm: 1000 },
       y: { width: 800, height: 200, panAlongMm: 0, zPanMm: 0, zoom: 8, zZoom: 0.05, cellMm: 1000 },
     },
+    zWindow: { manual: false, centerMm: 0, spanMm: 1 },
     pointerWorldMm: null,
     dragState: null,
     sectionDragState: null,
@@ -60,9 +61,13 @@
     return out;
   }
 
+  /** \brief Shows `message` on the toolbar's status line, which cuts a long one with an ellipsis,
+   *   and as that line's tooltip in full. */
   function setStatus(message) {
     state.statusMessage = message;
-    if (dom.statusLine) dom.statusLine.textContent = message;
+    if (!dom.statusLine) return;
+    dom.statusLine.textContent = message;
+    dom.statusLine.title = message;
   }
 
   function pushUndo(beforeModel) {
@@ -154,20 +159,30 @@
 
   /** \brief `evt`'s position in `canvas`'s own backing-store pixel space -- the space
    *   `canvas.width`/`canvas.height` define and the space `Editor.views.worldToScreen`/
-   *   `screenToWorld`/`sectionWorldToScreen` and `state.view.width`/`height` all operate in --
-   *   rather than CSS pixels. `getBoundingClientRect` reports the canvas's CSS box, which differs
-   *   from its backing store whenever the box is stretched (a flex/grid layout with no explicit
-   *   CSS width/height on the canvas, `width: 100%`, devicePixelRatio, ...); dividing by the
-   *   rect's size and multiplying by the backing store's size corrects for that, so a click at the
-   *   same visual spot as a previous paint always maps back to the same world point regardless of
-   *   how the canvas is laid out on the page. Every screen-to-world call site in this file and in
-   *   `onPlanDoubleClick` must go through this, not `getBoundingClientRect` directly, so drawing
-   *   (which uses the backing-store space unconditionally) and picking never drift apart. */
+   *   `screenToWorld`/`sectionWorldToScreen` and `state.view.width`/`height` all operate in.
+   *   resizeCanvases keeps the backing store equal to the canvas's client box (the box inside its
+   *   borders), so the scale is 1 except between a layout change and the observer callback that
+   *   follows it. Every screen-to-world call site in this file must go through this, not
+   *   `getBoundingClientRect` directly, so drawing (which uses the backing-store space
+   *   unconditionally) and picking never drift apart. */
   function canvasPointerPosition(canvas, evt) {
     var rect = canvas.getBoundingClientRect();
-    var scaleX = canvas.width / rect.width;
-    var scaleY = canvas.height / rect.height;
-    return [(evt.clientX - rect.left) * scaleX, (evt.clientY - rect.top) * scaleY];
+    var scaleX = canvas.width / canvas.clientWidth;
+    var scaleY = canvas.height / canvas.clientHeight;
+    return [
+      (evt.clientX - rect.left - canvas.clientLeft) * scaleX,
+      (evt.clientY - rect.top - canvas.clientTop) * scaleY,
+    ];
+  }
+
+  /** \brief Sets each canvas's backing store to its client size in whole pixels (at least 1 by 1)
+   *   and redraws. The plan view keeps its pan and zoom, so a bigger canvas shows more map. */
+  function resizeCanvases() {
+    [dom.planCanvas, dom.sectionXCanvas, dom.sectionYCanvas].forEach(function (canvas) {
+      canvas.width = Math.max(1, Math.round(canvas.clientWidth));
+      canvas.height = Math.max(1, Math.round(canvas.clientHeight));
+    });
+    render();
   }
 
   // --- selection / hit testing ------------------------------------------------
@@ -432,14 +447,69 @@
     return Editor.model.heightMmAt(layer, model.cellSizeMm, cx, cy);
   }
 
-  /** \brief Pointer-down in a section view: a handle under the pointer starts a drag on the
+  /** \brief Whether pointer-down `evt` starts a view pan: the right button, or the left one with
+   *   Space held. */
+  function startsPan(evt) {
+    return evt.button === 2 || (evt.button === 0 && state.spaceHeld);
+  }
+
+  /** \brief Starts a view pan at canvas pixel (sx, sy) of `source` ("plan", or the section view
+   *   "x" or "y") with the button of pointer-down `evt`. It lasts until that button is released
+   *   (endReleasedDrags), the pointer is cancelled or the window loses the focus. */
+  function startPan(source, evt, sx, sy) {
+    state.panState = { source: source, buttonsMask: evt.button === 2 ? 2 : 1, lastScreen: [sx, sy] };
+  }
+
+  /** \brief Moves the active pan's pointer to (sx, sy) and returns the pixels since its previous
+   *   position. Panning in such steps, each from the view as it is, keeps a zoom during the drag.
+   *  \pre A pan is active. */
+  function takePanStep(sx, sy) {
+    var last = state.panState.lastScreen;
+    state.panState.lastScreen = [sx, sy];
+    return [sx - last[0], sy - last[1]];
+  }
+
+  /** \brief Pans from section view `axis` to pointer pixel (sx, sy): horizontal motion since the
+   *   last step pans the plan view along `axis`, vertical motion the height window of both section
+   *   views. The automatic height window stays automatic until the pointer has moved vertically.
+   *  \pre A pan that started in this section view is active. */
+  function applySectionPan(axis, sx, sy) {
+    var step = takePanStep(sx, sy);
+    var cut = state.sectionViews[axis];
+    Object.assign(state.view, Editor.viewsync.panPlanFromCut(state.view, axis, cut.width, step[0]));
+    if (step[1] !== 0) state.zWindow = Editor.viewsync.panZWindow(state.zWindow, cut.height, step[1]);
+  }
+
+  /** \brief Takes the focus off the focused element, so the editor's keys work again and a property
+   *   field commits its text. A middle or right press calls it before it acts: middle press cancels
+   *   the browser's own focus change, and placing the observer rebuilds the property panel. */
+  function releaseFocus() {
+    if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
+  }
+
+  /** \brief Pointer-down in a section view. Right button or Space+left starts a pan; the middle
+   *   button moves the observer to the clicked along-axis position, keeping its other coordinate;
+   *   other buttons but the left do nothing. Left: a handle under the pointer starts a drag on the
    *   current selection; otherwise a sectionHitTest against every selectable object picks a new
-   *   selection (or clears it, on an empty click) and the panel refreshes. */
+   *   selection (or clears it, on an empty click) and the panel refreshes.
+   *  \pre A map is open and its observer is placed (the section views are hidden otherwise). */
   function onSectionPointerDown(axis, evt) {
+    if (evt.button !== 0) releaseFocus();
     var canvas = axis === "x" ? dom.sectionXCanvas : dom.sectionYCanvas;
     var point = canvasPointerPosition(canvas, evt);
     var sx = point[0];
     var sy = point[1];
+    if (startsPan(evt)) {
+      startPan(axis, evt, sx, sy);
+      return;
+    }
+    if (evt.button === 1) {
+      var observerMm = state.model.editor.observerMm;
+      var clickedMm = sectionAlongOfPointer(axis, sx);
+      setObserver(axis === "x" ? [clickedMm, observerMm[1]] : [observerMm[0], clickedMm]);
+      return;
+    }
+    if (evt.button !== 0) return;
     var handle = sectionHandleAt(axis, sx, sy);
     if (!handle) {
       var alongMm = sectionAlongOfPointer(axis, sx);
@@ -534,15 +604,23 @@
     state.model = Object.assign({}, s.beforeModel, mkObj(arrayName, array));
   }
 
+  /** \brief Pointer-move over the section view along `axis`: continues a pan or a handle drag that
+   *   started in this view and redraws; anything else is ignored. */
   function onSectionPointerMove(axis, evt) {
-    if (!state.sectionDragState || state.sectionDragState.axis !== axis) return;
     var canvas = axis === "x" ? dom.sectionXCanvas : dom.sectionYCanvas;
     var point = canvasPointerPosition(canvas, evt);
+    if (state.panState && state.panState.source === axis) {
+      applySectionPan(axis, point[0], point[1]);
+      render();
+      return;
+    }
+    if (!state.sectionDragState || state.sectionDragState.axis !== axis) return;
     applySectionDrag(point[0], point[1]);
     render();
   }
 
-  function onSectionPointerUp() {
+  /** \brief Ends the section-view handle drag, if any, as one undo step when it changed the model. */
+  function finishSectionDrag() {
     if (!state.sectionDragState) return;
     if (state.model !== state.sectionDragState.beforeModel) pushUndo(state.sectionDragState.beforeModel);
     state.sectionDragState = null;
@@ -678,6 +756,9 @@
     placeFeature(Editor.model.featureRecordFromManifest(base));
   }
 
+  /** \brief Places the observer, the point both section planes pass through, at plan point
+   *   `world` ([x, y] mm) as one undo step.
+   *  \pre A map is open. */
   function setObserver(world) {
     commitChange(function (model) {
       return Object.assign({}, model, { editor: Object.assign({}, model.editor, { observerMm: world }) });
@@ -819,16 +900,25 @@
     deleteSelection();
   }
 
+  /** \brief Pointer-down in the plan view. Right button or Space+left starts a pan; the middle
+   *   button places the observer at the clicked point, whatever tool is active (nothing without an
+   *   open map); the left button lets the active tool act; other buttons do nothing. */
   function onPlanPointerDown(evt) {
+    if (evt.button !== 0) releaseFocus();
     var point = canvasPointerPosition(dom.planCanvas, evt);
     var sx = point[0];
     var sy = point[1];
     var world = Editor.views.screenToWorld(state.view, sx, sy);
 
-    if (evt.button === 1 || (evt.button === 0 && state.spaceHeld)) {
-      state.panState = { startScreen: [sx, sy], startPan: [state.view.panXMm, state.view.panYMm] };
+    if (startsPan(evt)) {
+      startPan("plan", evt, sx, sy);
       return;
     }
+    if (evt.button === 1) {
+      if (state.model) setObserver(world);
+      return;
+    }
+    if (evt.button !== 0) return;
 
     switch (state.tool) {
       case "select":
@@ -899,12 +989,11 @@
     var world = Editor.views.screenToWorld(state.view, sx, sy);
     state.pointerWorldMm = world;
 
-    if (state.panState) {
-      var dx = sx - state.panState.startScreen[0];
-      var dy = sy - state.panState.startScreen[1];
+    if (state.panState && state.panState.source === "plan") {
+      var step = takePanStep(sx, sy);
       var mmPerPx = millimetersPerScreenPixel();
-      state.view.panXMm = state.panState.startPan[0] - dx * mmPerPx;
-      state.view.panYMm = state.panState.startPan[1] + dy * mmPerPx;
+      state.view.panXMm -= step[0] * mmPerPx;
+      state.view.panYMm += step[1] * mmPerPx;
       render();
       return;
     }
@@ -953,24 +1042,87 @@
     state.rectDraft = null;
   }
 
-  function onPlanPointerUp() {
-    if (state.panState) {
-      state.panState = null;
-      return;
-    }
-    if (state.dragState) {
-      finishDrag();
-    }
-    if (state.rectDraft) {
-      finishRectDrag();
-    }
+  /** \brief Ends the view pan, if any; the views stay where it left them. */
+  function endPan() {
+    state.panState = null;
+  }
+
+  /** \brief Finishes every left-button drag in progress: a plan drag and a section drag as one undo
+   *   step each, a rectangle draft as its record. No-op without one. */
+  function finishLeftDrags() {
+    finishDrag();
+    finishSectionDrag();
+    if (state.rectDraft) finishRectDrag();
+  }
+
+  /** \brief The last button is up, or the pointer is cancelled: ends a pan and finishes every
+   *   left-button drag. */
+  function onPointerEnd() {
+    endPan();
+    finishLeftDrags();
     render();
   }
 
+  /** \brief The window lost the focus, so later releases may go unseen: ends a pan, finishes every
+   *   left-button drag and takes Space as released. */
+  function onWindowBlur() {
+    state.spaceHeld = false;
+    onPointerEnd();
+  }
+
+  /** \brief Pointer-move anywhere on the page, before the views see it: ends a pan and finishes
+   *   left-button drags whose button is no longer held.
+   *  \detail Browsers send pointerup only when the last of several held buttons goes up, and none
+   *   for a release they did not see; `evt.buttons` tells in both cases. */
+  function endReleasedDrags(evt) {
+    if (state.panState && !(evt.buttons & state.panState.buttonsMask)) endPan();
+    if (!(evt.buttons & 1) && (state.dragState || state.sectionDragState || state.rectDraft)) {
+      finishLeftDrags();
+      render();
+    }
+  }
+
+  /** \brief The zoom factor of one wheel event: Editor.viewsync.WHEEL_FACTOR for a turn away from
+   *   the user, its inverse for a turn towards them, 1 for an event without a vertical turn.
+   *  \detail Browsers that turn Shift+wheel into a horizontal scroll report it in `deltaX` with
+   *   `deltaY` 0, so with Shift held `deltaX` gives the direction then. */
+  function wheelFactor(evt) {
+    var delta = evt.deltaY === 0 && evt.shiftKey ? evt.deltaX : evt.deltaY;
+    if (delta === 0) return 1;
+    return delta < 0 ? Editor.viewsync.WHEEL_FACTOR : 1 / Editor.viewsync.WHEEL_FACTOR;
+  }
+
+  /** \brief Wheel in the plan view: zooms about the world point under the cursor. An event without
+   *   a turn (wheelFactor 1) changes nothing. */
   function onPlanWheel(evt) {
     evt.preventDefault();
-    var factor = evt.deltaY < 0 ? 1.1 : 1 / 1.1;
-    state.view.zoom = Math.max(0.5, Math.min(200, state.view.zoom * factor));
+    var factor = wheelFactor(evt);
+    if (factor === 1) return;
+    var point = canvasPointerPosition(dom.planCanvas, evt);
+    var anchorMm = Editor.views.screenToWorld(state.view, point[0], point[1]);
+    Object.assign(state.view, Editor.viewsync.zoomPlanAbout(state.view, anchorMm, factor));
+    render();
+  }
+
+  /** \brief Wheel in the section view along `axis`: zooms the plan view about the along position
+   *   under the cursor, keeping the plan's pan on the other axis. With Shift it zooms the height
+   *   window of both section views about the height under the cursor instead. An event without a
+   *   turn (wheelFactor 1) changes nothing. */
+  function onSectionWheel(axis, evt) {
+    evt.preventDefault();
+    var factor = wheelFactor(evt);
+    if (factor === 1) return;
+    var canvas = axis === "x" ? dom.sectionXCanvas : dom.sectionYCanvas;
+    var point = canvasPointerPosition(canvas, evt);
+    if (evt.shiftKey) {
+      state.zWindow = Editor.viewsync.zoomZWindowAbout(
+        state.zWindow, sectionZOfPointer(axis, point[1]), factor);
+      render();
+      return;
+    }
+    var alongMm = sectionAlongOfPointer(axis, point[0]);
+    var anchorMm = axis === "x" ? [alongMm, state.view.panYMm] : [state.view.panXMm, alongMm];
+    Object.assign(state.view, Editor.viewsync.zoomPlanAbout(state.view, anchorMm, factor));
     render();
   }
 
@@ -1731,6 +1883,14 @@
 
   // --- toolbar / file I/O ------------------------------------------------------------
 
+  /** \brief Returns the section views' height window to the automatic fit and redraws. */
+  function fitHeight() {
+    state.zWindow.manual = false;
+    render();
+  }
+
+  /** \brief Points the views at the current model: its cell size, the plan view centred on the
+   *   world origin (zoom kept) and the automatic height window. No-op without a layer. */
   function fitView() {
     if (!state.model || !state.model.layers.length) return;
     state.view.cellMm = state.model.cellSizeMm;
@@ -1738,6 +1898,7 @@
     state.sectionViews.y.cellMm = state.model.cellSizeMm;
     state.view.panXMm = 0;
     state.view.panYMm = 0;
+    state.zWindow.manual = false;
   }
 
   /** \brief Loads `bytes` (a .unbmap bundle) into state.model, resetting undo/redo/selection and
@@ -1953,25 +2114,26 @@
     return { min: min, max: max };
   }
 
-  /** \brief Refits both section views' vertical scale to the terrain's min..max height plus 20%
-   *   margin, but only recomputes the fit when the layer set (array identity) or the observer
-   *   position has changed since the last call; the recompute rescans only layers whose samples
-   *   changed (terrainMinMax). */
+  /** \brief Writes the shared height window (state.zWindow) into both section views, each over its
+   *   own pixel height.
+   *  \detail Unless the window is manual it is first set to the automatic fit, the terrain's
+   *   min..max height plus 20%. The fit is recomputed only when the layer set (array identity) or
+   *   the observer position has changed since the last call; the recompute rescans only layers
+   *   whose samples changed (terrainMinMax). */
   function updateSectionZFit() {
     if (!state.model) return;
     var layersChanged = state.sectionZFitLayers !== state.model.layers;
     var observerChanged = state.sectionZFitObserver !== state.model.editor.observerMm;
     if (layersChanged || observerChanged || !state.sectionZFitCache) {
       var minMax = terrainMinMax(state.model);
-      var span = Math.max(1, minMax.max - minMax.min);
-      state.sectionZFitCache = { zPanMm: (minMax.min + minMax.max) / 2, paddedSpanMm: span * 1.2 };
+      state.sectionZFitCache = Editor.viewsync.autoZWindow(minMax.min, minMax.max);
       state.sectionZFitLayers = state.model.layers;
       state.sectionZFitObserver = state.model.editor.observerMm;
     }
+    if (!state.zWindow.manual) state.zWindow = Object.assign({}, state.sectionZFitCache);
     ["x", "y"].forEach(function (axis) {
       var view = state.sectionViews[axis];
-      view.zPanMm = state.sectionZFitCache.zPanMm;
-      view.zZoom = view.height / state.sectionZFitCache.paddedSpanMm;
+      Object.assign(view, Editor.viewsync.cutHeight(state.zWindow, view.height));
     });
   }
 
@@ -2000,12 +2162,14 @@
       state.sectionViews.x.height = dom.sectionXCanvas.height;
       state.sectionViews.y.width = dom.sectionYCanvas.width;
       state.sectionViews.y.height = dom.sectionYCanvas.height;
-      state.sectionViews.x.zoom = state.view.zoom;
-      state.sectionViews.y.zoom = state.view.zoom;
+      Object.assign(
+        state.sectionViews.x, Editor.viewsync.cutAlong(state.view, "x", dom.sectionXCanvas.width));
+      Object.assign(
+        state.sectionViews.y, Editor.viewsync.cutAlong(state.view, "y", dom.sectionYCanvas.width));
       updateSectionZFit();
-      var sectionsVisible = state.model.editor.observerMm ? "block" : "none";
-      dom.sectionXCanvas.style.display = sectionsVisible;
-      dom.sectionYCanvas.style.display = sectionsVisible;
+      var sectionsVisible = state.model.editor.observerMm ? "visible" : "hidden";
+      dom.sectionXCanvas.style.visibility = sectionsVisible;
+      dom.sectionYCanvas.style.visibility = sectionsVisible;
       if (state.model.editor.observerMm) {
         Editor.views.drawSection(
           dom.sectionXCanvas.getContext("2d"), state.sectionViews.x, state.model, "x", state.selection);
@@ -2092,7 +2256,7 @@
   }
 
   function onKeyDown(evt) {
-    if (evt.target && (evt.target.tagName === "INPUT" || evt.target.tagName === "SELECT")) return;
+    if (evt.target && ["INPUT", "SELECT", "TEXTAREA"].indexOf(evt.target.tagName) !== -1) return;
     if (evt.code === "Space") {
       evt.preventDefault();
       state.spaceHeld = true;
@@ -2133,6 +2297,10 @@
     }
     if (handleNudgeKey(evt)) return;
     if (evt.ctrlKey || evt.metaKey || evt.altKey) return;
+    if (evt.key.toLowerCase() === "h") {
+      fitHeight();
+      return;
+    }
     var tool = KEY_TOOL[evt.key.toLowerCase()];
     if (tool) setTool(tool);
   }
@@ -2155,15 +2323,24 @@
     dom.planCanvas.addEventListener("pointerdown", onPlanPointerDown);
     dom.planCanvas.addEventListener("pointermove", onPlanPointerMove);
     dom.planCanvas.addEventListener("dblclick", onPlanDoubleClick);
-    window.addEventListener("pointerup", onPlanPointerUp);
+    window.addEventListener("pointermove", endReleasedDrags, true);
+    window.addEventListener("pointerup", onPointerEnd);
+    window.addEventListener("pointercancel", onPointerEnd);
+    window.addEventListener("blur", onWindowBlur);
     dom.planCanvas.addEventListener("wheel", onPlanWheel, { passive: false });
-    dom.planCanvas.addEventListener("contextmenu", function (evt) { evt.preventDefault(); });
+    [dom.planCanvas, dom.sectionXCanvas, dom.sectionYCanvas].forEach(function (canvas) {
+      canvas.addEventListener("contextmenu", function (evt) { evt.preventDefault(); });
+      canvas.addEventListener("mousedown", function (evt) {
+        if (evt.button === 1) evt.preventDefault();
+      });
+    });
 
     dom.sectionXCanvas.addEventListener("pointerdown", function (evt) { onSectionPointerDown("x", evt); });
     dom.sectionXCanvas.addEventListener("pointermove", function (evt) { onSectionPointerMove("x", evt); });
     dom.sectionYCanvas.addEventListener("pointerdown", function (evt) { onSectionPointerDown("y", evt); });
     dom.sectionYCanvas.addEventListener("pointermove", function (evt) { onSectionPointerMove("y", evt); });
-    window.addEventListener("pointerup", onSectionPointerUp);
+    dom.sectionXCanvas.addEventListener("wheel", function (evt) { onSectionWheel("x", evt); }, { passive: false });
+    dom.sectionYCanvas.addEventListener("wheel", function (evt) { onSectionWheel("y", evt); }, { passive: false });
 
     Array.prototype.forEach.call(dom.toolButtons, function (button) {
       button.addEventListener("click", function () { setTool(button.getAttribute("data-tool")); });
@@ -2178,6 +2355,7 @@
     document.getElementById("undoButton").addEventListener("click", undo);
     document.getElementById("redoButton").addEventListener("click", redo);
     document.getElementById("checkButton").addEventListener("click", runCheck);
+    document.getElementById("fitHeightButton").addEventListener("click", fitHeight);
     dom.mapSelect.addEventListener("change", function () {
       if (dom.mapSelect.value) openFromServer(dom.mapSelect.value);
     });
@@ -2189,7 +2367,10 @@
     if (Editor.server.available()) refreshMapList();
 
     highlightTool();
-    render();
+    var canvasSizeObserver = new ResizeObserver(resizeCanvases);
+    canvasSizeObserver.observe(dom.planCanvas);
+    canvasSizeObserver.observe(dom.sectionXCanvas);
+    canvasSizeObserver.observe(dom.sectionYCanvas);
   }
 
   window.Editor = window.Editor || {};

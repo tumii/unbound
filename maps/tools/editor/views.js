@@ -456,6 +456,7 @@
     ctx.restore();
   }
 
+  // ISSUE 26-12-22-03 The map editor draws the selection mark in the cuts away from its object
   function selectionAabb(model, selection) {
     if (!selection) return null;
     var record = selectionRecord(model, selection);
