@@ -1,6 +1,6 @@
 # PLAN-scoreboard-spectators: a spectators group on the Tab scoreboard
 
-Status: ready (starts after PLAN-spectator-list-wire is merged)
+Status: ready
 Pair: normal
 Backlog source: docs/plans/PLAN-RUNWAY-spectating.md, follow-up "Spectators on the scoreboard" (developer, 2026-12-22)
 Concept sources: none (no `guidance/` row covers a spectator list)
@@ -11,12 +11,12 @@ Everything below is written for a coder who starts cold, never sees the planning
 ## Goal
 
 The Tab scoreboard shows who watches: a group under the team blocks, folded to its number by default, opened by a click to show the names.
-It uses `SessionView::spectators` from `PLAN-spectator-list-wire.md`, so joiners that never spawned are in it by name.
+It uses `SessionView::spectators` (`GameHost::spectators`, on `main` since 93a29fa91), so joiners that never spawned are in it by name.
 
 ## Scope
 
 - In: the group on the Tab scoreboard (3D and 2D), its click, the room it takes from the team rows, and a scene-viewer flag to photograph it.
-- Out: the compact scoreboard in the spawn screen's column (`drawScoreboardIn`; it takes no input); the match summary; a large scoreboard with a key of its own (next follow-up); freeing the cursor while Tab is held; any mark for a player who picked a team and has not spawned; ISSUE 26-12-10-01 (the own row can fold away).
+- Out: cleaning names and the wording of the stand-in for a missing one (`PLAN-player-names.md`); the compact scoreboard in the spawn screen's column (`drawScoreboardIn`; it takes no input); the match summary; a large scoreboard with a key of its own (next follow-up); freeing the cursor while Tab is held; any mark for a player who picked a team and has not spawned; ISSUE 26-12-10-01 (the own row can fold away).
 
 Decided by the developer, 2026-12-22:
 
@@ -48,6 +48,10 @@ Read on `main` at e7b2db4e3.
 - `ImGui::Dummy` of `k_scoreboard_block_gap_px`, then a second table of 3 columns (`ImGuiTableFlags_SizingFixedFit`);
 - its first row is an `ImGui::Selectable` with `ImGuiSelectableFlags_SpanAllColumns` and the label `<spectatorGroupLabel>###spectators`; while the group is open the lines of names follow;
 - a frame around it like the team blocks', in the new neutral grey `k_scoreboard_spectator_frame_color` = `IM_COL32(170, 170, 170, 255)` in `hud_overlay_tuning.hpp`.
+
+**Names** are drawn as the view holds them, each with `ImGui::TextUnformatted`: never as a format string and never as a widget label.
+This plan does not clean them. `PLAN-player-names.md` does that for every name in the view, the roster's included, and neither plan waits for the other.
+A joiner is on the list before its name arrives, because a client announces its identity only after its Welcome. For that moment the server sends a stand-in, "unnamed" today and "connecting..." with `PLAN-player-names.md`; the group shows it like any name.
 
 **Open or closed** is one bool in the Scoreboard window's state storage: `ImGui::GetStateStorage()->GetBoolRef(ImGui::GetID("spectators_open"), start_open)`. A click on the first row flips it. It survives letting go of Tab, map changes and a 2D/3D swap, and starts closed with every run.
 
