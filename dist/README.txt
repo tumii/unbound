@@ -44,6 +44,13 @@ Classic maps (Tribes 1, 2 and Ascend ports) are separate downloads,
 unbound-classic-t1.zip, -t2.zip, -ta.zip. Unzip one into this folder; its
 maps then appear in the map list.
 
+Map editor. The map icon in the browser page opens it. You can start a new
+map right away. To edit the shipped maps, get their sources: they are
+separate downloads, unbound-maps-raw-ubd.zip (the maps in this package) and
+-t1.zip, -t2.zip, -ta.zip (the classic maps). Unzip one into this folder.
+"Save" writes the source in maps\<name>_source, "Bake" turns it into the map
+the game loads. Baking replaces that map in this folder.
+
 Classic voices (optional). The game ships a generated stand-in voice per
 faction. If you have Tribes 2 installed (free from tribesnext.com), you can
 use its original voice lines locally: with Python 3 installed, run

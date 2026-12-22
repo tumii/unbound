@@ -97,8 +97,9 @@ pkg_filegroup(
     ],
 )
 
-# The client binary and its runtime DLL, placed the way an unzipped folder
-# expects. Windows-only by construction: //third_party/sdl3:runtime_dll has
+# The client binary, its runtime DLL and the map compiler the map editor bakes with, placed the way
+# an unzipped folder expects: unbound/unbound.exe, unbound/SDL3.dll and unbound/map_compile.exe
+# beside each other. Windows-only by construction: //third_party/sdl3:runtime_dll has
 # no default select() arm, so this fails to build anywhere else rather than
 # silently resolving to nothing; target_compatible_with is what makes that a
 # skip instead of a `bazel build //...` failure on Linux.
@@ -106,6 +107,7 @@ pkg_files(
     name = "windows_bin",
     srcs = [
         "//src/unbound/app:main",
+        "//src/unbound/world:map_compile",
         "//third_party/sdl3:runtime_dll",
     ],
     renames = {
@@ -147,14 +149,16 @@ pkg_files(
     renames = {"README-linux.txt": "README.txt"},
 )
 
-# The Linux client and its SDL library, placed the way the unpacked folder expects:
-# unbound/unbound (the client, mode 0755) and unbound/libSDL3.so.0 (mode 0755). The client's
-# RUNPATH contains $ORIGIN, so it loads the libSDL3.so.0 beside itself before any system copy.
+# The Linux client, its SDL library and the map compiler the map editor bakes with, placed the way
+# the unpacked folder expects: unbound/unbound (the client, mode 0755), unbound/libSDL3.so.0 (mode
+# 0755) and unbound/map_compile (mode 0755, links no SDL). The client's RUNPATH contains $ORIGIN,
+# so it loads the libSDL3.so.0 beside itself before any system copy.
 # Linux-only: //third_party/sdl3:runtime_so does not exist elsewhere.
 pkg_files(
     name = "linux_bin",
     srcs = [
         "//src/unbound/app:main",
+        "//src/unbound/world:map_compile",
         "//third_party/sdl3:runtime_so",
     ],
     attributes = pkg_attributes(mode = "0755"),
@@ -169,6 +173,7 @@ pkg_files(
 # `bazel build //dist:unbound_linux_tar` writes bazel-bin/dist/unbound-linux-x64.tar.gz, a gzip
 # tar (not a zip: a zip loses the executable bit). Its file entries are exactly:
 #   unbound/unbound, unbound/libSDL3.so.0,
+#   unbound/map_compile (mode 0755),
 #   unbound/README.txt (the bytes of dist/README-linux.txt),
 #   unbound/unbound.portable,
 #   and everything :data holds: unbound/maps/<file> for each file of :map_set's maps (by default
@@ -177,7 +182,8 @@ pkg_files(
 #   unbound/tools/import_t2_voices.py.
 # No entry appears twice. Unpacked anywhere, `ldd unbound/unbound` (LD_LIBRARY_PATH unset)
 # resolves libSDL3.so.0 to the unpacked unbound/libSDL3.so.0 and reports nothing "not found" on
-# a machine with the build machine's glibc and libstdc++ or newer.
+# a machine with the build machine's glibc and libstdc++ or newer. `ldd unbound/map_compile`
+# reports nothing "not found" there either, and names no libSDL3.
 # tools/package-linux.sh builds it in the dev image for a defined glibc floor.
 pkg_tar(
     name = "unbound_linux_tar",
@@ -380,6 +386,78 @@ pkg_zip(
     package_file_name = "unbound-classic-ta.zip",
 )
 
+pkg_files(
+    name = "raw_ubd_maps",
+    srcs = ["//maps:raw_sources_ubd"],
+    prefix = "maps",
+    strip_prefix = strip_prefix.from_pkg(),
+)
+
+# `bazel build //dist:raw_ubd_zip` writes bazel-bin/dist/unbound-maps-raw-ubd.zip, the editable
+# sources of the maps of //maps:default without the ubdev_ ones. Its file entries are exactly
+# maps/<n>_source/<path> for every file of //maps:raw_sources_ubd, no entry twice, no Python file.
+# The root is maps/ so the zip unzips into unbound/. OS-independent: it builds on every platform,
+# and playtest packages take the same zip (:map_set does not change it).
+pkg_zip(
+    name = "raw_ubd_zip",
+    srcs = [":raw_ubd_maps"],
+    package_file_name = "unbound-maps-raw-ubd.zip",
+)
+
+pkg_files(
+    name = "raw_t1_maps",
+    srcs = ["//maps:raw_sources_t1"],
+    prefix = "maps",
+    strip_prefix = strip_prefix.from_pkg(),
+)
+
+# `bazel build //dist:raw_t1_zip` writes bazel-bin/dist/unbound-maps-raw-t1.zip, the editable
+# sources of the Tribes 1 classic maps. Its file entries are exactly maps/<n>_source/<path> for
+# every file of //maps:raw_sources_t1, no entry twice, no Python file. The root is maps/ so the zip
+# unzips into unbound/. OS-independent: it builds on every platform, and playtest packages take the
+# same zip (:map_set does not change it).
+pkg_zip(
+    name = "raw_t1_zip",
+    srcs = [":raw_t1_maps"],
+    package_file_name = "unbound-maps-raw-t1.zip",
+)
+
+pkg_files(
+    name = "raw_t2_maps",
+    srcs = ["//maps:raw_sources_t2"],
+    prefix = "maps",
+    strip_prefix = strip_prefix.from_pkg(),
+)
+
+# `bazel build //dist:raw_t2_zip` writes bazel-bin/dist/unbound-maps-raw-t2.zip, the editable
+# sources of the Tribes 2 classic maps. Its file entries are exactly maps/<n>_source/<path> for
+# every file of //maps:raw_sources_t2, no entry twice, no Python file. The root is maps/ so the zip
+# unzips into unbound/. OS-independent: it builds on every platform, and playtest packages take the
+# same zip (:map_set does not change it).
+pkg_zip(
+    name = "raw_t2_zip",
+    srcs = [":raw_t2_maps"],
+    package_file_name = "unbound-maps-raw-t2.zip",
+)
+
+pkg_files(
+    name = "raw_ta_maps",
+    srcs = ["//maps:raw_sources_ta"],
+    prefix = "maps",
+    strip_prefix = strip_prefix.from_pkg(),
+)
+
+# `bazel build //dist:raw_ta_zip` writes bazel-bin/dist/unbound-maps-raw-ta.zip, the editable
+# sources of the Ascend classic maps. Its file entries are exactly maps/<n>_source/<path> for every
+# file of //maps:raw_sources_ta, no entry twice, no Python file. The root is maps/ so the zip unzips
+# into unbound/. OS-independent: it builds on every platform, and playtest packages take the same
+# zip (:map_set does not change it).
+pkg_zip(
+    name = "raw_ta_zip",
+    srcs = [":raw_ta_maps"],
+    package_file_name = "unbound-maps-raw-ta.zip",
+)
+
 # Asserts the three classic zips against the contract in their comments: entry set per zip derived
 # from the pack labels, no duplicates, packs disjoint from each other and from
 # //maps:default -- see the test's own docstring.
@@ -403,5 +481,36 @@ py_test(
     ],
     legacy_create_init = False,
     main = "classic_layout_test.py",
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+# Asserts the four raw source zips against the contracts in their comments: the entry lists
+# (derived from the map group and //maps:map_source_files labels in args), the manifests, the
+# bytes, no duplicates; and, as a smoke, a bake with the packaged map_compile in a folder
+# unpacked from :unbound_linux_tar and :raw_ubd_zip -- see the test's own docstring.
+py_test(
+    name = "raw_maps_layout_test",
+    srcs = ["raw_maps_layout_test.py"],
+    args = [
+        "ubd=$(rootpaths //maps:default)",
+        "t1=$(rootpaths //maps:classic_t1)",
+        "t2=$(rootpaths //maps:classic_t2)",
+        "ta=$(rootpaths //maps:classic_ta)",
+        "sources=$(rootpaths //maps:map_source_files)",
+    ],
+    data = [
+        ":raw_t1_zip",
+        ":raw_t2_zip",
+        ":raw_ta_zip",
+        ":raw_ubd_zip",
+        ":unbound_linux_tar",
+        "//maps:classic_t1",
+        "//maps:classic_t2",
+        "//maps:classic_ta",
+        "//maps:default",
+        "//maps:map_source_files",
+    ],
+    legacy_create_init = False,
+    main = "raw_maps_layout_test.py",
     target_compatible_with = ["@platforms//os:linux"],
 )
