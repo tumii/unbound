@@ -478,6 +478,7 @@ cc_library(
         "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/common:weapon",
+        "//unbound/game:deployable",
         "//unbound/game:match_event",
         "//unbound/kinematics:projectile",
         "//unbound/kinematics:tuning",

@@ -105,6 +105,10 @@ struct SoundEvent {
     SoundOrigin origin = SoundOrigin::k_local;
     weapon::WeaponType weapon = weapon::WeaponType::k_none;
     std::optional<std::uint64_t> source_id;
+    /// The round the sound belongs to (`ProjectileSpawn::id`, an explosion's `projectile_id`) for
+    /// k_fire, k_explosion and k_bounce; `deployableProjectileId(id, 0)` of the mine for
+    /// k_mine_armed and k_mine_alert; nullopt for every other kind.
+    std::optional<std::uint64_t> object_id;
     SoundVec3 source_position;
     SoundVec3 source_velocity;
     double intensity = 1.0;
