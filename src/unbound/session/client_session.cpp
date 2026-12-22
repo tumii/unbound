@@ -212,6 +212,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         if (replay_map_name == map_name) return;
         replay_map_name = map_name;
         replay_map_begun_since_welcome = true;
+        // ISSUE 26-12-22-16 Map changes in quick succession leave replay files without a world
         beginReplayMap(replay, stemOfMapPath(map_name), "replay");
     };
     // Announced to the host right after connecting and re-sent alongside every
@@ -1329,6 +1330,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         // so this recovers without a full reconnect.
         if (!client) {
             if (joiner_link.awaiting_map_welcome) {
+                // ISSUE 26-12-22-17 `/admin` may be lost when the map changed during the delay
                 auto const now = std::chrono::steady_clock::now();
                 if (now - last_hello >= std::chrono::milliseconds(500)) {
                     link.send(encodeHello(k_game_version, noteMapWaitHello(joiner_link)));
@@ -1661,6 +1663,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         own_round_offsets.advanceTick(client->state(), joiner_link.local_id, ego_offset);
         remote_corrections.advanceTick();
         remote_looks.advanceTick(client->state(), joiner_link.local_id);
+        // ISSUE 26-12-22-15 A client recording has no worlds while the watcher is delayed
         if (!delay.delayed) {
             if (owed_replay_map) {
                 std::string const map_name = *std::exchange(owed_replay_map, std::nullopt);
