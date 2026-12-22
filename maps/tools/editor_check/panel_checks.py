@@ -3,7 +3,6 @@
 """Group `panel`: the editor in the real configure panel, started by ./run_map_editor: its tab, the
 map list, open, save, bake, a failed bake and a gone source, then the same map from disk. Works on
 maps/zz_editor_check_source, a copy of ubdev_testbed that it removes again."""
-import base64
 import contextlib
 import os
 import re
@@ -173,18 +172,9 @@ def check_leave_and_return(session, editor):
     return boxes
 
 
-def same_samples(editor, before, after):
-    """Whether two 16-bit PNG files decode to the same bit depth, size and samples."""
-    return editor.frame.evaluate("""async (files) => {
-        const [a, b] = await Promise.all(files.map((text) =>
-            Editor.png.decodeGray(Uint8Array.from(atob(text), (c) => c.charCodeAt(0)))));
-        return a.bitDepth === b.bitDepth && a.width === b.width && a.height === b.height &&
-            a.samples.length > 0 && a.samples.every((v, i) => v === b.samples[i]); }""",
-                                 [base64.b64encode(data).decode() for data in (before, after)])
-
-
 def check_save(session, editor):
-    """Save writes into the source folder. Returns the saved layer files, {name: bytes}."""
+    """Save writes into the source folder, the changed files only. Returns the layer files,
+    {name: bytes}."""
     before = contents(COPY)
     editor.frame.click("#saveButton")
     status = editor.wait_status("sav")
@@ -193,10 +183,10 @@ def check_save(session, editor):
     after = contents(COPY)
     changed = {n for n in before.keys() | after.keys() if before.get(n) != after.get(n)}
     layers = [n for n in after if n.endswith(".png")]
-    session.check("only the manifest, editor.json and layer images change",
-                  changed == {f"{NAME}.json", "editor.json", *layers}, changed)
-    session.check("the layer images hold the same samples",
-                  len(layers) == 3 and all(same_samples(editor, before[n], after[n]) for n in layers), layers)
+    session.check("only the manifest and editor.json change",
+                  changed == {f"{NAME}.json", "editor.json"}, changed)
+    session.check("the layer images keep their bytes",
+                  len(layers) == 3 and all(before.get(n) == after[n] for n in layers), layers)
     session.check("the dropdown keeps the map after a save",
                   editor.frame.evaluate("() => mapSelect.value") == NAME)
     return {n: after[n] for n in layers}

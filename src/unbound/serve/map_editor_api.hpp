@@ -96,7 +96,9 @@ struct EditorReply {
 ///   body is zero files. The count is digits only; the name is everything after the first space, so
 ///   it may hold spaces. Names are relative with `/` separators. An opened source is sent sorted by
 ///   name (byte order): every regular file of the folder and its subfolders except those under a
-///   `__pycache__` folder.
+///   `__pycache__` folder. A name that is not UTF-8 is sent as its bytes; the browser reads each
+///   invalid byte sequence as U+FFFD, so a save writes such a file a second time under the
+///   changed name and leaves the old one.
 ///
 ///   Save: checks everything before it writes anything. It refuses (400, nothing written or
 ///   created) a malformed frame, a repeated name, an unsafe name, and a set of files that does not
