@@ -154,8 +154,16 @@ struct SpectatedHost {
         ASSERT_TRUE(waitFor([&] { return j.view.read().local.has_body; }, std::chrono::seconds(5)))
             << "the joiner never spawned";
         j.team.publish(TeamRequest{/*request_id=*/2, /*team_id=*/0, /*spectate=*/true});
-        ASSERT_TRUE(waitFor([&] { return j.view.read().local.server_team == k_spectator_team; },
-                            std::chrono::seconds(5)))
+        // Asked of the host: a delayed joiner is not told its own team's rows.
+        std::optional<std::uint64_t> const joiner_id = j.view.read().local.agent_id;
+        ASSERT_TRUE(waitFor(
+            [&] {
+                auto const rows = h.view.read().stats;
+                return std::any_of(rows->begin(), rows->end(), [&](auto const& row) {
+                    return row.agent_id == joiner_id && row.team_id == k_spectator_team;
+                });
+            },
+            std::chrono::seconds(5)))
             << "the joiner never reached the spectators";
     }
 

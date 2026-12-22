@@ -90,6 +90,10 @@ class DelayRing {
     /// \brief The number of the oldest held batch (always a key); nullopt while none is closed.
     [[nodiscard]] std::optional<std::uint64_t> oldest() const;
 
+    /// \brief The number of the oldest held key batch numbered above `number`, due or not; nullopt
+    ///   when none is held.
+    [[nodiscard]] std::optional<std::uint64_t> nextKeyAfter(std::uint64_t number) const;
+
     /// \brief The summed size of the held datagrams.
     [[nodiscard]] std::size_t bytes() const;
 

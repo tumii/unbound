@@ -52,8 +52,10 @@ struct SpawnRefusal {
 /// \brief The private line for a refusal: k_no_lives -> "no lives left for <TEAM>" with <TEAM>
 ///   = k_team_names[team_id] (world/team_palette.hpp; teamDisplayName past k_max_teams);
 ///   k_suit_full -> "<Suit> is full on <TEAM> (<cap> of <cap>)" with <Suit> =
-///   suit::displayName(suit), e.g. "Heavy is full on CORE (2 of 2)". Pure.
-[[nodiscard]] std::string spawnRefusalLine(SpawnRefusal const& refusal);
+///   suit::displayName(suit), e.g. "Heavy is full on CORE (2 of 2)"; without `show_cap` the
+///   parenthesis and the space before it are left out, since the cap tells the team's living
+///   count. Pure.
+[[nodiscard]] std::string spawnRefusalLine(SpawnRefusal const& refusal, bool show_cap = true);
 
 /// \brief The server line a player gets when a spawn request or a death respawn is refused
 ///   because it is out of the current round.

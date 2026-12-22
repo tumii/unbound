@@ -131,6 +131,14 @@ std::optional<std::uint64_t> DelayRing::oldest() const {
     return m_oldest_number;
 }
 
+std::optional<std::uint64_t> DelayRing::nextKeyAfter(std::uint64_t number) const {
+    std::uint64_t const first = number < m_oldest_number ? 0 : number - m_oldest_number + 1;
+    for (std::uint64_t i = first; i < m_held.size(); ++i) {
+        if (m_held[static_cast<std::size_t>(i)].key) return m_oldest_number + i;
+    }
+    return std::nullopt;
+}
+
 std::size_t DelayRing::bytes() const {
     return std::accumulate(
         m_held.begin(), m_held.end(), std::size_t{0},
