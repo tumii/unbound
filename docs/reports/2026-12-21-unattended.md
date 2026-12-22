@@ -274,7 +274,7 @@ Runs: coder_high 51 calls 3273 s, round 7 calls 290 s; tester 28 calls 722 s, 9 
 ### feature/spectating merged into main
 The fourth cloud run after the gate was repaired ran everything: 1153 unit and 31 smoke tests, all green, on the merge's file tree apart from this log.
 MERGED be786e3d2 (cloud gate 51069615992).
-Checklist: STATUS, status files, KEYS and MAP came with the branch, version 2652B; issues came with it (-30 and -33 the last); PLAYTEST touched: 873 open steps, 4 added (P-REP-112 to -115; the held P-SPEC steps are merged into them and into P-REP-06), 3 retired (P-REP-36, -53, -73: their recordings are gone or from an older version); runway trimmed to its two follow-ups; worktree and local branch removed, the branch on GitHub stays. The perf gates did not run: the machine is not quiet.
+Checklist: STATUS, status files, KEYS and MAP came with the branch, version 2652B; issues came with it (-30 and -33 the last); PLAYTEST touched: 873 open steps, 4 added (P-REP-112 to -115; the held P-SPEC steps are merged into them and into P-REP-06), 3 retired (P-REP-36, -53, -73: their recordings are gone or from an older version); runway trimmed to its two follow-ups; the worktree and the branch stay until the planner session that works in it ends, the branch on GitHub stays too. The perf gates did not run: the machine is not quiet.
 
 ### PX-7 rope first hit (feature/physics-exact)
 Rope legs and the hook's cast on the exact query. A trial over real tower shapes, asked for by the review, found that ropes wound round tapered towers snapped more often; fixed before the merge and pinned.
