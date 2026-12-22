@@ -3045,6 +3045,28 @@ cc_test(
     ],
 )
 
+# What a team watcher may hear this frame: the sounds of what its side knows of.
+cc_library(
+    name = "watcher_sounds",
+    srcs = ["watcher_sounds.cpp"],
+    hdrs = ["watcher_sounds.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":preview_overlays",
+        "//src/unbound/audio:sound_knowledge",
+        "//src/unbound/shell:session_datums",
+        "//src/unbound/shell:watcher_filter",
+        "//src/unbound/visibility:knowledge",
+        "//src/unbound/visibility:round_knowledge",
+        "//unbound/common:units",
+        "//unbound/game:deployable",
+        "//unbound/state:agent",
+        "//unbound/state:knowledge",
+        "//unbound/state:round_knowledge",
+        "//unbound/state:world",
+    ],
+)
+
 # The play frame's knowledge of enemy rounds, deployables and explosions, stepped from the published
 # view.
 cc_library(
