@@ -8,6 +8,7 @@
 #include <optional>
 
 #include "src/unbound/physics/action_gate.hpp"
+#include "src/unbound/physics/free_flight.hpp"
 #include "src/unbound/physics/laser_ray.hpp"
 #include "unbound/common/extension.hpp"
 #include "unbound/common/weapon/fuse.hpp"
@@ -40,6 +41,12 @@ Vec3Point<ExactLength> roundedPoint(Vec3<double> const& p_mm) {
                                   std::llround(p_mm.z) * mm};
 }
 
+/// \brief `v_mm_s` (raw mm/s) rounded to whole mm/s per axis.
+Vec3<ExactSpeed> roundedVelocity(Vec3<double> const& v_mm_s) {
+    return Vec3<ExactSpeed>{std::llround(v_mm_s.x) * (mm / s), std::llround(v_mm_s.y) * (mm / s),
+                            std::llround(v_mm_s.z) * (mm / s)};
+}
+
 /// \brief The horizontal distance between `a` and `b`, mm.
 double horizontalDistanceMm(Vec3<Length> const& a, Vec3<Length> const& b) {
     Vec3<double> const d = toMm(b - a);
@@ -70,7 +77,8 @@ Vec3Point<ExactLength> aimPointAlong(Vec3<Length> const& origin, Vec3<double> co
 
 BallisticFlight ballisticFlight(Vec3<Length> const& origin, Vec3<Length> const& target,
                                 Vec3<Speed> const& shooter_velocity, Speed launch_speed,
-                                weapon::ProjectileType body, double elevation_rad, int max_ticks) {
+                                weapon::ProjectileType body, double elevation_rad, int max_ticks,
+                                FlightRounding rounding) {
     weapon::ProjectileDescription const& physics = weapon::describe(body);
     double const drag_per_mm = physics.air_drag.numerical_value_in(mp_units::one / mm);
     double const gravity_mm_s2 =
@@ -91,26 +99,41 @@ BallisticFlight ballisticFlight(Vec3<Length> const& origin, Vec3<Length> const& 
     Vec3<double> v =
         toMmPerSecond(shooter_velocity) + Vec3<double>{ax * cos_e, ay * cos_e, sin_e} * speed_mm_s;
     Vec3<double> p = origin_mm;
+    bool const stored = rounding == FlightRounding::k_stored;
+    StoredFlightPoint stored_point;
+    if (stored) {
+        stored_point = {roundedPoint(p), roundedVelocity(v)};
+        p = toMm(toLength(stored_point.position));
+    }
+    auto const along_bearing = [&](Vec3<double> const& point) {
+        return (point.x - origin_mm.x) * ax + (point.y - origin_mm.y) * ay;
+    };
 
     auto const distance_to_target = [&](double along, double height) {
         return std::hypot(along - distance, height - target_mm.z);
     };
 
     BallisticFlight flight;
-    flight.closest_mm = distance_to_target(0.0, origin_mm.z);
-    double prev_along = 0.0;
-    double prev_z = origin_mm.z;
+    double prev_along = along_bearing(p);
+    double prev_z = p.z;
+    flight.closest_mm = distance_to_target(prev_along, prev_z);
     auto const finish = [&](double last_along, double last_z) {
         if (!flight.range_mm.has_value() && last_z >= target_mm.z) flight.range_mm = last_along;
         return flight;
     };
     for (int tick = 0; tick < max_ticks; ++tick) {
-        double const speed = std::sqrt(dot(v, v));
-        Vec3<double> const accel =
-            v * (-drag_per_mm * speed) + Vec3<double>{0.0, 0.0, -gravity_mm_s2};
-        v = v + accel * tick_s;
-        p = p + v * tick_s;
-        double const along = (p.x - origin_mm.x) * ax + (p.y - origin_mm.y) * ay;
+        if (stored) {
+            stored_point = storedFlightStep(stored_point, physics);
+            p = toMm(toLength(stored_point.position));
+            v = toMmPerSecond(Vec3<Speed>{stored_point.velocity});
+        } else {
+            double const speed = std::sqrt(dot(v, v));
+            Vec3<double> const accel =
+                v * (-drag_per_mm * speed) + Vec3<double>{0.0, 0.0, -gravity_mm_s2};
+            v = v + accel * tick_s;
+            p = p + v * tick_s;
+        }
+        double const along = along_bearing(p);
         double const z = p.z;
         flight.closest_mm = std::min(flight.closest_mm, distance_to_target(along, z));
         if (!flight.range_mm.has_value() && prev_z >= target_mm.z && z < target_mm.z && v.z < 0.0) {
@@ -135,9 +158,9 @@ BallisticFlight ballisticFlight(Vec3<Length> const& origin, Vec3<Length> const& 
 BallisticDirection ballisticLaunchDirection(Vec3<Length> const& origin, Vec3<Length> const& target,
                                             Vec3<Speed> const& shooter_velocity, Speed launch_speed,
                                             weapon::ProjectileType body, int max_ticks) {
-    auto const fly = [&](double elevation_rad) {
+    auto const fly = [&](double elevation_rad, FlightRounding rounding) {
         return ballisticFlight(origin, target, shooter_velocity, launch_speed, body, elevation_rad,
-                               max_ticks);
+                               max_ticks, rounding);
     };
     int const candidate_count = 2 * k_ballistic_scan_limit_deg / k_ballistic_scan_step_deg + 1;
 
@@ -147,7 +170,7 @@ BallisticDirection ballisticLaunchDirection(Vec3<Length> const& origin, Vec3<Len
     std::optional<int> farthest;
     double farthest_mm = 0.0;
     for (int i = 0; i < candidate_count; ++i) {
-        BallisticFlight const flight = fly(scanElevationRad(i));
+        BallisticFlight const flight = fly(scanElevationRad(i), FlightRounding::k_none);
         if (above(flight)) {
             first_above = i;
             break;
@@ -171,7 +194,7 @@ BallisticDirection ballisticLaunchDirection(Vec3<Length> const& origin, Vec3<Len
         double above_rad = scanElevationRad(*first_above);
         for (int step = 0; step < k_ballistic_bisect_steps; ++step) {
             double const mid = 0.5 * (below_rad + above_rad);
-            if (above(fly(mid))) {
+            if (above(fly(mid, FlightRounding::k_stored))) {
                 above_rad = mid;
             } else {
                 below_rad = mid;
