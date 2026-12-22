@@ -342,8 +342,9 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
                               context.spectator_frame.has_value() &&
                               context.spectator_frame->follow_id == followed->spawn.agent_id &&
                               context.spectator_frame->view != ui::FollowView::k_freelook;
-    bool const replayed_moment = death.killcam_on || view.highlight.active;
-    state.followed_team = followed != nullptr && !replayed_moment
+    bool const replayed_player_hud =
+        state.follow_hud_active && (death.killcam_on || view.highlight.active);
+    state.followed_team = followed != nullptr && !replayed_player_hud
                               ? std::optional<std::uint8_t>(followed->spawn.team_id)
                               : std::nullopt;
     bool const watcher = state.spectator_hud_active && !cameras.debug_spectate &&

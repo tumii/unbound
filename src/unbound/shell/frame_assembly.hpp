@@ -127,7 +127,8 @@ struct AssemblyState {
     bool follow_hud_active = false;
     /// This frame: the team whose follow keys the drawn layout resolves and whose voice timers the
     /// player layout's boxes show: the followed agent's (set by assembleFrame right after
-    /// follow_hud_active), or nullopt without a followed agent and during a kill-cam or highlight.
+    /// follow_hud_active), or nullopt without a followed agent and while the player layout
+    /// (follow_hud_active) draws a kill-cam or highlight.
     std::optional<std::uint8_t> followed_team;
     /// resolveFollowLayout(activeHudLayout(...), followed_team) as last built by assembleFrame,
     /// without the other numbered teams' player lists for a team watcher (see assembleFrame);
@@ -377,9 +378,10 @@ void endHudDrags(AssemblyState& state);
 ///   spectate, and without a spectator frame. While it is true, drawn_layout is resolved from
 ///   the player layout and hud.spectator_layout is false.
 ///   followed_team is set to the followed agent's spawn.team_id, or nullopt without a followed
-///   agent and, whoever and however it follows, during a kill-cam (death.killcam_on) or a
-///   highlight (view.highlight.active): their HUD draws no `when=follow` element and no
-///   `team=follow` element, mirrors nothing and shows the voice timers of every team.
+///   agent and while follow_hud_active is true during a kill-cam (death.killcam_on) or a highlight
+///   (view.highlight.active): the player layout then draws no `when=follow` and no `team=follow`
+///   element, mirrors nothing and its voice timer boxes show every team. A kill-cam or highlight
+///   in freelook draws the spectator layout and keeps the followed agent's team.
 ///   drawn_layout is rebuilt as resolveFollowLayout(activeHudLayout(state, reload),
 ///   followed_team), less the lists a team watcher does not see (below), when the key
 ///   (activeHudLayout's address, reload.layouts_generation, followed_team, the watcher's numbered
