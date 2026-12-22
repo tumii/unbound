@@ -61,6 +61,7 @@ bool isShown(std::uint32_t code_point) {
              within(0x202AU, 0x202EU) || within(0x2060U, 0x206FU) || code_point == 0xFEFFU);
 }
 
+/// \todo ISSUE 26-12-22-48 A name of unusual blank characters passes as visible
 /// \brief Whether `code_point` is a space a name must not consist of alone.
 bool isSpace(std::uint32_t code_point) {
     return code_point == 0x0020U || code_point == 0x00A0U || code_point == 0x3000U;
