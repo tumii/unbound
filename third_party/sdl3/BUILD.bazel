@@ -1,6 +1,12 @@
 load("@rules_foreign_cc//foreign_cc:defs.bzl", "cmake")
 load("@rules_python//python:defs.bzl", "py_test")
 
+# The licence of SDL and of the code it contains.
+exports_files(
+    ["NOTICES.txt"],
+    visibility = ["//dist/notices:__pkg__"],
+)
+
 # //third_party/sdl3:sdl3 is the label every consumer depends on (render,
 # render3d, app, audio, the ImGui backends). No system SDL3 and no system
 # glslc: SDL3 is fetched and built by Bazel here; the Windows arm is
