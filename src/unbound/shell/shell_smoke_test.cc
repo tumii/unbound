@@ -17,8 +17,10 @@
 #include "src/unbound/input/bindings.hpp"
 #include "src/unbound/input/keymap.hpp"
 #include "src/unbound/overview/overview_structure_levels.hpp"
+#include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/session_types.hpp"
 #include "src/unbound/render/view_state.hpp"
+#include "src/unbound/shell/frame_assembly.hpp"
 #include "src/unbound/shell/frame_inputs.hpp"
 #include "src/unbound/shell/funnel.hpp"
 #include "src/unbound/shell/keys.hpp"
@@ -50,6 +52,7 @@
 #include "unbound/game/voice_line.hpp"
 #include "unbound/game/voice_rules.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/spectator_list.hpp"
 
 namespace unbound::shell {
 namespace {
@@ -98,6 +101,7 @@ class ShellSmokeTest : public ::testing::Test {
         in.epoch_now_ns = m_now_ns;
         in.events = std::move(events);
         in.levels = m_levels;
+        in.held_keys = m_held_keys;
         in.display_width = 1280.0F;
         in.display_height = 720.0F;
         in.window_width = 1280;
@@ -130,8 +134,9 @@ class ShellSmokeTest : public ::testing::Test {
     std::int64_t m_now_ns = 0;
     std::optional<bool> m_relative_mouse;
     ActionLevels m_levels{};
-    PanelActions m_panels;       ///< the next frame's panel clicks
-    bool m_map_changed = false;  ///< the next frame loads another map
+    std::vector<bool> m_held_keys;  ///< the keys held at the pump, by KeyCode
+    PanelActions m_panels;          ///< the next frame's panel clicks
+    bool m_map_changed = false;     ///< the next frame loads another map
 };
 
 TEST_F(ShellSmokeTest, JoinSpawnDieAndRelease) {
@@ -173,6 +178,43 @@ TEST_F(ShellSmokeTest, JoinSpawnDieAndRelease) {
         spawn_now = spawn_now || std::holds_alternative<SpawnNow>(command);
     }
     EXPECT_TRUE(spawn_now);
+}
+
+// A player on the field holds Tab: the drawn scene has the board with the watchers the session
+// published, and once Tab is up neither.
+TEST_F(ShellSmokeTest, TabInPlayDrawsTheBoardWithWhoWatches) {
+    (void)frame(view(false), {keyDown(k_key_1)});
+    (void)frame(view(false), {keyDown(k_key_1)});
+    MouseButtonEvent press{k_button_left, true, 600.0F, 300.0F, 1, k_pick, std::nullopt};
+    MouseButtonEvent release{k_button_left, false, 600.0F, 300.0F, 1, k_pick, std::nullopt};
+    ASSERT_TRUE(frame(view(false), {press, release}).requests.respawn.has_value());
+
+    SpectatorList watchers;
+    watchers.total = 3;
+    watchers.names = {"Ann", "Bob"};
+    auto playing = view(true);
+    PlayerScore row;
+    row.agent_id = 0;
+    row.team_id = 1;
+    playing->stats =
+        std::make_shared<std::vector<PlayerScore> const>(std::vector<PlayerScore>{row});
+    playing->spectators = std::make_shared<SpectatorList const>(watchers);
+    (void)frame(playing);
+    ASSERT_EQ(m_state.screen.app_mode, AppMode::k_playing);
+
+    m_held_keys.assign(512, false);
+    m_held_keys[k_key_tab] = true;
+    FrameScene const held = buildAssembledScene(frame(playing).frame, m_state.palette);
+    EXPECT_TRUE(held.show_scoreboard);
+    EXPECT_EQ(held.scoreboard.size(), 1U);
+    EXPECT_EQ(held.spectators, watchers);
+    EXPECT_FALSE(held.scoreboard_clickable) << "a click here fires the weapon";
+    EXPECT_FALSE(held.spectators_start_open);
+
+    m_held_keys[k_key_tab] = false;
+    FrameScene const up = buildAssembledScene(frame(playing).frame, m_state.palette);
+    EXPECT_FALSE(up.show_scoreboard);
+    EXPECT_EQ(up.spectators, SpectatorList{});
 }
 
 // A timed grab route in the published chat ring becomes an offense voice timer once the shell

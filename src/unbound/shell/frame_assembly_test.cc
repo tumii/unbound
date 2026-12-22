@@ -77,6 +77,7 @@
 #include "unbound/state/round_knowledge.hpp"
 #include "unbound/state/rubber_patch.hpp"
 #include "unbound/state/rules.hpp"
+#include "unbound/state/spectator_list.hpp"
 
 // frame_assembly.hpp's Doxygen: the fps window, the snapshot arrival stamp, the bot suit memory,
 // the layout choice, the spectator HUD pointer and its drags, the sub-tick advance, displayName,
@@ -953,6 +954,92 @@ TEST_F(FrameAssemblyTest, TheOpenChatFieldLeavesTheSpawnColumnScoreRows) {
     FrameAssembly const a = assemble();
     EXPECT_FALSE(a.overlays.scoreboard.empty());
     EXPECT_FALSE(a.overlays.show_scoreboard);
+}
+
+// -- the scoreboard's watchers: assembleFrame's `spectators` and `scoreboard_clickable` --------
+
+SpectatorList threeWatchers() {
+    SpectatorList list;
+    list.total = 3;
+    list.names = {"Ann", "Bob"};
+    return list;
+}
+
+TEST_F(FrameAssemblyTest, TheViewsWatchersReachTheSceneWhileTabIsHeld) {
+    m_view->local.has_body = true;
+    m_view->spectators = std::make_shared<SpectatorList const>(threeWatchers());
+    m_in.held_keys[k_key_tab] = true;
+    begin();
+    FrameAssembly const a = assemble();
+    EXPECT_EQ(a.overlays.spectators, threeWatchers());
+    EXPECT_EQ(buildAssembledScene(a, ColorPalette{}).spectators, threeWatchers());
+}
+
+TEST_F(FrameAssemblyTest, WithoutTheBoardTheSceneListsNoWatchers) {
+    m_view->local.has_body = true;
+    m_view->spectators = std::make_shared<SpectatorList const>(threeWatchers());
+    begin();
+    FrameAssembly const a = assemble();
+    EXPECT_EQ(a.overlays.spectators, SpectatorList{});
+    EXPECT_EQ(buildAssembledScene(a, ColorPalette{}).spectators, SpectatorList{});
+}
+
+TEST_F(FrameAssemblyTest, ATrackScoreboardListsTheWatchersToo) {
+    m_view->spectators = std::make_shared<SpectatorList const>(threeWatchers());
+    m_context.track_scoreboard = true;
+    begin();
+    EXPECT_EQ(buildAssembledScene(assemble(), ColorPalette{}).spectators, threeWatchers());
+}
+
+TEST_F(FrameAssemblyTest, TheSpawnScreensCompactBoardListsNoWatchers) {
+    spawnScreenWithAZone();
+    PlayerScore row;
+    row.agent_id = 1;
+    m_view->stats = std::make_shared<std::vector<PlayerScore> const>(std::vector<PlayerScore>{row});
+    m_view->spectators = std::make_shared<SpectatorList const>(threeWatchers());
+    begin();
+    FrameAssembly const compact = assemble();
+    ASSERT_FALSE(compact.overlays.scoreboard.empty());
+    EXPECT_EQ(compact.overlays.spectators, SpectatorList{});
+
+    m_in.held_keys[k_key_tab] = true;
+    EXPECT_EQ(assemble().overlays.spectators, threeWatchers()) << "the Tab board over it does";
+}
+
+TEST_F(FrameAssemblyTest, TabHeldInTheOpenChatFieldListsNoWatchers) {
+    m_view->local.has_body = true;
+    m_view->spectators = std::make_shared<SpectatorList const>(threeWatchers());
+    m_in.held_keys[k_key_tab] = true;
+    m_context.chat_input_open = true;
+    begin();
+    EXPECT_EQ(assemble().overlays.spectators, SpectatorList{});
+}
+
+TEST_F(FrameAssemblyTest, TheBoardTakesClicksOnlyWithAFreeCursorAndNoBodyToFireShownOrHidden) {
+    begin();
+    for (bool const tab : {false, true}) {
+        m_in.held_keys[k_key_tab] = tab;
+        for (bool const relative : {false, true}) {
+            for (bool const fires : {false, true}) {
+                m_context.relative_mouse = relative;
+                m_context.body_takes_fire = fires;
+                FrameAssembly const a = assemble();
+                bool const want = !relative && !fires;
+                ASSERT_EQ(a.overlays.show_scoreboard, tab);
+                EXPECT_EQ(a.overlays.scoreboard_clickable, want) << tab << relative << fires;
+                EXPECT_EQ(buildAssembledScene(a, ColorPalette{}).scoreboard_clickable, want)
+                    << tab << relative << fires;
+            }
+        }
+    }
+}
+
+// FrameScene::spectators_start_open is the scene viewer's alone.
+TEST_F(FrameAssemblyTest, TheGameNeverStartsTheSpectatorsGroupOpen) {
+    m_view->spectators = std::make_shared<SpectatorList const>(threeWatchers());
+    m_in.held_keys[k_key_tab] = true;
+    begin();
+    EXPECT_FALSE(buildAssembledScene(assemble(), ColorPalette{}).spectators_start_open);
 }
 
 // ui::TutorialView::show_teams: while false in a tutorial the scoreboard is one table (every row

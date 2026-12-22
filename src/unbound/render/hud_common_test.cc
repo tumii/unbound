@@ -5,15 +5,22 @@
 #include <gtest/gtest.h>
 #include <imgui.h>
 
+#include <algorithm>
 #include <cstdint>
+#include <string>
+#include <vector>
 
 #include "src/unbound/render/hud_overlay_tuning.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/session_types.hpp"
+#include "src/unbound/render/view_state.hpp"
+#include "src/unbound/world/color_palette.hpp"
 #include "unbound/common/color.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/common/weapon/weapons.hpp"
+#include "unbound/game/game_mode.hpp"
+#include "unbound/state/spectator_list.hpp"
 
 // matchStripHasContent: the top-centre match strip has content only for a slice-wars front label
 // a spectator's queue line or shootout next-round rows; `show` and the banner fields do not count.
@@ -181,6 +188,117 @@ TEST(HitMarkersShownTest, BlockedDoesNotChangeWhichStagesShow) {
         EXPECT_EQ(a.predicted, b.predicted);
         EXPECT_EQ(a.confirmed, b.confirmed);
     }
+}
+
+// drawScoreboard's spectators group, drawn into an ImGui context without a window: what the board
+// covers and whether it takes the mouse.
+class DrawScoreboardTest : public ::testing::Test {
+   protected:
+    static constexpr int k_width = 1280;
+    static constexpr int k_height = 720;
+
+    struct Extent {
+        float left = k_width;
+        float top = k_height;
+        float right = 0.0F;
+        float bottom = 0.0F;
+        [[nodiscard]] float height() const { return bottom - top; }
+    };
+
+    DrawScoreboardTest() { startRun(); }
+    ~DrawScoreboardTest() override { ImGui::DestroyContext(); }
+
+    // A fresh ImGui context, as at the start of a run.
+    static void startRun() {
+        if (ImGui::GetCurrentContext() != nullptr) ImGui::DestroyContext();
+        ImGui::CreateContext();
+        ImGuiIO& io = ImGui::GetIO();
+        io.IniFilename = nullptr;
+        io.DisplaySize = ImVec2(k_width, k_height);
+        io.DeltaTime = 1.0F / 60.0F;
+        unsigned char* pixels = nullptr;
+        int w = 0;
+        int h = 0;
+        io.Fonts->GetTexDataAsRGBA32(&pixels, &w, &h);
+    }
+
+    // Two teams of `per_team` players.
+    static std::vector<ScoreRow> teams(int per_team) {
+        std::vector<ScoreRow> rows;
+        for (std::uint8_t const team : {std::uint8_t{1}, std::uint8_t{2}}) {
+            for (int i = 0; i < per_team; ++i) {
+                ScoreRow row;
+                row.name = "player_" + std::to_string(i);
+                row.team_id = team;
+                rows.push_back(row);
+            }
+        }
+        return rows;
+    }
+
+    static SpectatorList watchers(int count) {
+        SpectatorList list;
+        list.total = static_cast<std::uint8_t>(count);
+        for (int i = 0; i < std::min(count, 32); ++i) {
+            list.names.push_back("watcher_" + std::to_string(i));
+        }
+        return list;
+    }
+
+    // Draws the board for a few frames, so its auto-sized window settles, and returns what the
+    // last one covers.
+    static Extent draw(std::vector<ScoreRow> const& rows, SpectatorList const& list, bool clickable,
+                       bool start_open) {
+        for (int i = 0; i < 4; ++i) {
+            ImGui::NewFrame();
+            drawScoreboard(rows, {.list = list, .clickable = clickable, .start_open = start_open},
+                           ModeKind::k_tdm, ColorPalette{}, k_width, k_height);
+            ImGui::Render();
+        }
+        Extent extent;
+        for (ImDrawList const* cmds : ImGui::GetDrawData()->CmdLists) {
+            for (ImDrawVert const& v : cmds->VtxBuffer) {
+                extent.left = std::min(extent.left, v.pos.x);
+                extent.top = std::min(extent.top, v.pos.y);
+                extent.right = std::max(extent.right, v.pos.x);
+                extent.bottom = std::max(extent.bottom, v.pos.y);
+            }
+        }
+        return extent;
+    }
+};
+
+TEST_F(DrawScoreboardTest, TheBoardTakesTheMouseOnlyWhileClickable) {
+    std::vector<ScoreRow> const rows = teams(3);
+    SpectatorList const list = watchers(3);
+    Extent const board = draw(rows, list, true, false);
+    ASSERT_GT(board.height(), 0.0F);
+    ImGui::GetIO().AddMousePosEvent((board.left + board.right) / 2.0F,
+                                    (board.top + board.bottom) / 2.0F);
+    (void)draw(rows, list, true, false);
+    EXPECT_TRUE(ImGui::GetIO().WantCaptureMouse);
+    (void)draw(rows, list, false, false);
+    EXPECT_FALSE(ImGui::GetIO().WantCaptureMouse);
+}
+
+TEST_F(DrawScoreboardTest, WatchersAddAGroupUnderTheTeamsAndNobodyAddsNone) {
+    std::vector<ScoreRow> const rows = teams(3);
+    Extent const alone = draw(rows, watchers(0), false, false);
+    Extent const watched = draw(rows, watchers(3), false, false);
+    EXPECT_NEAR(watched.top, alone.top, 1.0F);
+    EXPECT_GT(watched.bottom, alone.bottom);
+}
+
+TEST_F(DrawScoreboardTest, StartOpenShowsTheNamesOnTheRunsFirstBoard) {
+    std::vector<ScoreRow> const rows = teams(3);
+    float const open = draw(rows, watchers(3), false, true).height();
+    startRun();
+    EXPECT_GT(open, draw(rows, watchers(3), false, false).height());
+}
+
+TEST_F(DrawScoreboardTest, AFullOpenGroupUnderTwoFullTeamsStaysOnTheScreen) {
+    Extent const board = draw(teams(16), watchers(40), false, true);
+    EXPECT_LE(board.bottom, static_cast<float>(k_height) - k_scoreboard_bottom_margin_px);
 }
 
 }  // namespace
