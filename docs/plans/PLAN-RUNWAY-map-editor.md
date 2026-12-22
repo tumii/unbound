@@ -69,7 +69,7 @@ From code read on `main` at 2382ae665, 2026-12-21. The branch forked at 7027550d
 
 ## In flight (orchestrator)
 
-Nothing. The planner was woken for the cleanup plan.
+Piece 5 (cleanup), coder in its own worktree. Branch end steps 1 and 2 are done as of a7ec2b3c2 (`main` merged in, docs reconciled); `main` has only gained run reports since.
 
 ## Resume here (orchestrator)
 
