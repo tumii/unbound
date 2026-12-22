@@ -6,6 +6,8 @@ Owner: planner + developer.
 
 A piece becomes its own `PLAN-<slug>.md` in the template's shape.
 
+The exact sweep for structure, round and rope collisions, the tight grid boxes and the lean `stepWorld` are planned in `docs/plans/PLAN-RUNWAY-physics-exact.md` on `feature/physics-exact` (`git show feature/physics-exact:docs/plans/PLAN-RUNWAY-physics-exact.md`), not here.
+
 ## Goal of the series
 
 Headroom for what breaks first as players, rounds and structures grow: the sim tick (server, and client prediction replay), the host's per-tick extras, and client render cost per agent and per structure on the discrete GPU and on the integrated GPU, the low-end target.
@@ -45,7 +47,7 @@ Against the baselines of 7634e70 (before P6a/P6b): iGPU medium 5.86 ms GPU (p99 
 | P7 | Render scaling with structures (audit plan H). Recommended order: (a) the main structure draw reuses the outline pass's depth (equal test, no write); (b) a smaller outline target (R32F depth with rebuilt position, RG16F octahedral normal: 8 B per pixel); (c) cull per chunk only after (a) and (b). Probe (a) as a quick hack first; the art critic checks the outline look | waits for `ta_drydock`'s content fix (maps lane, ISSUE 26-11-22-04), then re-measure; planned only if a map still misses 6.94 ms of iGPU time |
 | P10 terrain | The flat terrain's fragment cost | parked, not needed for any target |
 | P5 | Mesh LOD (`PLAN-mesh-lod.md` pieces 2-3) | parked, not needed for any target |
-| P4 sim cuts | Exact time of impact for structure sweeps (about 0.27 ms per firefight tick, moves the kernel hash), the projectile ground crossing, the agent line marches | parked; not planned without the developer's word |
+| P4 | The projectile ground crossing, the agent line marches | parked; not planned without the developer's word |
 | P8 | Cheaper client prediction (audit plan C) | parked: first profile a joined client in a firefight; plan only if its snapshot replay misses the frame budget |
 | P9 | Netcode scaling and server hardening (audit plans E, F); `PLAN-stress-host-profile.md` (draft, parked) to be revised | see decision below |
 
