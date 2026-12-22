@@ -18,6 +18,7 @@
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/flag_hit_volume.hpp"
+#include "src/unbound/physics/free_flight.hpp"
 #include "src/unbound/physics/midair.hpp"
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/rubber_patch.hpp"
@@ -318,19 +319,10 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
 
     Vec3<Length> const prev_pos = toLengthVec(prev.live.position);
     Vec3<Speed> const prev_v = prev.live.velocity;
-    Speed const prev_speed = magnitude(prev_v);
 
-    // Fully dimensioned integrator, matching step(): gravity is an
-    // acceleration, drag accel = -(per-mm coeff) * speed * velocity, both
-    // m/s^2; the Euler step is Speed + Acceleration * Duration.
-    static constexpr Vec3<Acceleration> k_gravity_accel{0.0 * mm / (s * s), 0.0 * mm / (s * s),
-                                                        -k_gravity};
-    Vec3<Acceleration> const air_drag_accel = prev_v * (-physics.air_drag * prev_speed);
-    Vec3<Acceleration> const accel =
-        physics.affected_by_gravity ? k_gravity_accel + air_drag_accel : air_drag_accel;
-
-    Vec3<Speed> new_v = prev_v + accel * k_physics_tick;
-    new_pos = prev_pos + new_v * k_physics_tick;
+    FlightPoint const flown = freeFlightStep(prev_pos, prev_v, physics);
+    Vec3<Speed> new_v = flown.velocity;
+    new_pos = flown.position;
 
     bool const walled_by_edge = projectileBehavior(prev) == weapon::ImpactBehavior::k_landing;
     if (!walled_by_edge && prev.live.left_map_at.has_value()) {
