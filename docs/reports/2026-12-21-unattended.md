@@ -226,3 +226,9 @@ One question before unsaved map edits are lost. One small fix round. `editor_che
 MERGED fdd8245e9 (1116 unit; the smoke stage ran separately afterwards, result below at the licence merge).
 Checklist: STATUS unchanged; status/maps.md touched; issues touched (-19 closed, -22 filed); PLAYTEST touched: 872 open steps, 1 added (P-MAP-143); KEYS, MAP unchanged; plan deleted.
 Runs: coder_low 26 calls 270 s, fix 4 calls 98 s; tester 13 calls 65 s; reviewer_low 12 calls 399 s.
+
+### PLAN-licence-notices (main)
+The packages carry `LICENSE.md` and `THIRD-PARTY-NOTICES.txt`, and a test fails when a linked library has no notice. No fix round after the review; the developer's decisions D8 to D11 were applied before the merge.
+MERGED 8802875a9 (1119 unit: 1118 in the gate, `voice_samples_test` passed outside the sandbox; the gate's docs check failed only on the empty folder `docs/issues/.claude`; smoke run separately: 30 of 30, all from the cache, since no input of theirs changed). Smoke on `main` before this merge, for the editor's questions: 30 of 30.
+Checklist: STATUS touched (Packages); issues touched (-05 closed, -21 filed); PLAYTEST, KEYS unchanged; MAP touched (dist/notices); plan deleted; no journals.
+Runs: coder 36 calls 448 s; tester 8 calls 134 s; reviewer 28 calls 226 s. 33 files changed.
