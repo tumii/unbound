@@ -783,7 +783,25 @@ TEST(ConfigServerTest, PageCarriesTheQuitConfirmAndTheClosedText) {
         EXPECT_NE(page->find("Quit the panel? This also closes every game and server started from "
                              "it."),
                   std::string::npos);
+        EXPECT_NE(page->find(" The map editor has unsaved changes; they will be lost."),
+                  std::string::npos)
+            << "what the question adds while the editor has unsaved edits";
         EXPECT_NE(page->find("You can close this tab."), std::string::npos);
+    });
+}
+
+// The map editor's served script carries the questions asked before unsaved edits are lost.
+TEST(ConfigServerTest, EditorScriptCarriesTheQuestionsBeforeUnsavedEditsAreLost) {
+    std::string const config_dir = tempConfigDir("config_server_test_editor_questions");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const script = httpRequest(port, "GET", "/editor/editor.js");
+        ASSERT_TRUE(script.has_value());
+        ASSERT_TRUE(hasStatus(*script, "200")) << script->substr(0, script->find("\r\n"));
+        for (char const* question :
+             {"The map has unsaved changes. Open another map and lose them?",
+              "The map has unsaved changes. Start a new map and lose them?"}) {
+            EXPECT_NE(script->find(question), std::string::npos) << question;
+        }
     });
 }
 
