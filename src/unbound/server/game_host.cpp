@@ -1441,7 +1441,7 @@ void GameHost::handleIdlessChat(Joiner& joiner, std::string_view text) {
     ChatCommand const command = parseChatCommand(sanitized);
     if (command.name != "admin") return;
     if (!command.args.empty() && !admitAdminAttempt(joiner)) return;
-    AdminLogin login = adminLogin(command.args, joiner.is_admin, m_admin_password);
+    AdminAnswer login = adminLogin(command.args, joiner.is_admin, m_admin_password);
     if (login.granted) {
         joiner.is_admin = true;
         login.line = "you are admin";

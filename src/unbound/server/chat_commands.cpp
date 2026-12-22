@@ -562,7 +562,7 @@ CommandReply runAdminLogin(ChatCommand const& command, CommandContext const& con
     if (!command.args.empty() && context.rights == CommandRights::k_host) {
         return refusal("you are the host");
     }
-    AdminLogin login =
+    AdminAnswer login =
         adminLogin(command.args, context.rights == CommandRights::k_admin, context.admin_password);
     if (!login.granted) return refusal(std::move(login.line));
     return CommandReply{{}, GrantAdminCommand{context.sender}};
@@ -707,13 +707,13 @@ CommandReply dispatchCommand(ChatCommand const& command, CommandContext const& c
 
 }  // namespace
 
-AdminLogin adminLogin(std::vector<std::string> const& args, bool already_admin,
-                      std::string_view password) {
-    if (args.empty()) return AdminLogin{false, "usage: /admin <password>"};
-    if (already_admin) return AdminLogin{false, "you are already admin"};
-    if (password.empty()) return AdminLogin{false, "admin login is off"};
-    if (joinArgsFrom(args, 0) != password) return AdminLogin{false, "wrong admin password"};
-    return AdminLogin{true, {}};
+AdminAnswer adminLogin(std::vector<std::string> const& args, bool already_admin,
+                       std::string_view password) {
+    if (args.empty()) return AdminAnswer{false, "usage: /admin <password>"};
+    if (already_admin) return AdminAnswer{false, "you are already admin"};
+    if (password.empty()) return AdminAnswer{false, "admin login is off"};
+    if (joinArgsFrom(args, 0) != password) return AdminAnswer{false, "wrong admin password"};
+    return AdminAnswer{true, {}};
 }
 
 PlayerResolution resolvePlayer(std::span<CommandPlayer const> players, std::string_view needle) {

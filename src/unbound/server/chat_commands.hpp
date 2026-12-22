@@ -124,7 +124,7 @@ inline constexpr std::array<std::string_view, 23> k_chat_command_help = {
 static_assert(k_kickban_duration_s == 600, "the kickban help line says 10 min");
 
 /// \brief What `/admin <args>` answers a sender who is not the host.
-struct AdminLogin {
+struct AdminAnswer {
     bool granted = false;
     std::string line;  ///< the private refusal; empty when granted
 };
@@ -134,8 +134,8 @@ struct AdminLogin {
 ///   `already_admin`: "you are already admin"; an empty `password`: "admin login is off"; `args`
 ///   joined by single spaces not byte for byte equal to `password`: "wrong admin password"; else
 ///   granted, with an empty line. `already_admin` is whether the sender is held as admin now.
-[[nodiscard]] AdminLogin adminLogin(std::vector<std::string> const& args, bool already_admin,
-                                    std::string_view password);
+[[nodiscard]] AdminAnswer adminLogin(std::vector<std::string> const& args, bool already_admin,
+                                     std::string_view password);
 
 /// \brief Executes `command` against `context`. Pure.
 /// \detail Conventions: every reply line is at most k_max_chat_text_bytes (longer lines are
