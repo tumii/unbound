@@ -34,6 +34,7 @@
 #include "src/unbound/sync/snapshot_buffer.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/chat.hpp"
+#include "src/unbound/world/player_name.hpp"
 #include "unbound/common/file_kinds.hpp"
 #include "unbound/common/playback_speed.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
@@ -136,6 +137,49 @@ TEST(ApplyViewMessageTest, AMatchSummaryLandsInTheFieldOfItsKind) {
     ASSERT_NE(f.view.current().match_summary, nullptr);
     EXPECT_EQ(f.view.current().match_summary->summary.round_index, 2u);
     EXPECT_EQ(f.view.current().map_summary->summary.round_index, 4u) << "the other kind stays";
+}
+
+// The whole way of a name from a server that cleans nothing: its datagrams through the decoders to
+// the view the render thread reads.
+TEST(ApplyViewMessageTest, AStreamOfDirtyNamesIsPublishedClean) {
+    std::string const dirty = std::string("a\n\0d\xC3", 5) + "a";
+    std::string const invalid{k_invalid_player_name};
+    Fixture f;
+    f.apply(encodeRoster({AgentIdentity{.agent_id = 4, .name = dirty},
+                          AgentIdentity{.agent_id = 5, .name = "\x01"},
+                          AgentIdentity{.agent_id = 6, .name = ""}}));
+    std::vector<ScoreEntryData> scores(3);
+    MatchSummary summary;
+    summary.rows.resize(3);
+    std::vector<std::string> const sent = {dirty, "\x01", ""};
+    for (std::size_t i = 0; i < sent.size(); ++i) {
+        scores[i].name = sent[i];
+        summary.rows[i].name = sent[i];
+    }
+    f.apply(encodeStats(scores));
+    f.apply(encodeSpectators({.total = 9, .names = sent}));
+    for (MatchSummaryKind const kind : {MatchSummaryKind::k_match, MatchSummaryKind::k_map}) {
+        summary.kind = kind;
+        f.apply(encodeMatchSummary(summary));
+    }
+    SnapshotBuffer<SessionView> buffer;
+    f.view.publish(&buffer);
+    SessionView const view = buffer.read();
+
+    auto const names_of = [](auto const& rows) {
+        std::vector<std::string> names;
+        for (auto const& row : rows) names.push_back(row.name);
+        return names;
+    };
+    std::vector<std::string> const expected = {"ada", invalid, ""};
+    EXPECT_EQ(names_of(*view.roster), expected);
+    EXPECT_EQ(names_of(*view.stats), expected);
+    ASSERT_NE(view.match_summary, nullptr);
+    ASSERT_NE(view.map_summary, nullptr);
+    EXPECT_EQ(names_of(view.match_summary->summary.rows), expected);
+    EXPECT_EQ(names_of(view.map_summary->summary.rows), expected);
+    EXPECT_TRUE(*view.spectators ==
+                (SpectatorList{.total = 9, .names = {"ada", invalid, invalid}}));
 }
 
 TEST(ApplyViewMessageTest, ClearingSummariesEmptiesBothFields) {
