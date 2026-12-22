@@ -14,8 +14,11 @@
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/common/weapon/projectiles.hpp"
+#include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/direct_hit.hpp"
+#include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/deployable.hpp"
 #include "unbound/state/events.hpp"
@@ -72,12 +75,11 @@ struct Outcome {
     WorldState next;
 };
 
-Outcome step(WorldState const& world) {
+Outcome step(WorldState const& world, GameMap const& map = flatFloor()) {
     Outcome out;
     ProjectileState const& round = world.projectiles[0];
     out.expected = directImpactHitpoints(round.spawn.weapon, std::nullopt,
                                          magnitude(Vec3<Speed>{round.live.velocity}));
-    GameMap const map = flatFloor();
     EXPECT_EQ(worldSolids(map, world.deployables).size(), map.structures.size() + 1)
         << "setup: the box is a solid past the map's own structures";
     WorldStepEvents events;
@@ -136,6 +138,68 @@ TEST(RoundOnDeployableTest, AShockwavePartDealsItsDemand) {
     ASSERT_EQ(o.next.projectiles[0].live.shockwave_hits.bounces, 1)
         << "setup: the part must touch the box";
     expectOneEventOfTheDemand(o);
+}
+
+TEST(RoundOnDeployableTest, AShockwavePartAtLaunchSpeedNeverPassesAThinBox) {
+    auto const speed =
+        static_cast<std::int64_t>(launchSpeedMmPerSecond(WeaponType::k_boom_blaster));
+    std::int64_t const travel_mm = speed * k_physics_tick_ns / 1'000'000'000;
+    for (std::int64_t const half_thickness : {50, 300, 600}) {
+        for (std::int64_t gap = 1; gap < travel_mm; gap += 23) {
+            SCOPED_TRACE(::testing::Message()
+                         << 2 * half_thickness << " mm box, " << gap << " mm off");
+            WorldState world = roundFacingBox(WeaponType::k_boom_blaster, speed);
+            world.deployables[0].spawn.half_extents.x = half_thickness * mm;
+            std::int64_t const face_mm = 1000 - half_thickness;
+            ProjectileState& round = world.projectiles[0];
+            round.live.position.x = (face_mm - gap) * mm;
+            round.live.prev_position = round.live.position;
+            Outcome const o = step(world);
+            expectOneEventOfTheDemand(o);
+            ASSERT_EQ(o.next.projectiles.size(), 1u);
+            EXPECT_LE(toMillimeters(o.next.projectiles[0].live.position.x), face_mm + 1);
+            EXPECT_LT(o.next.projectiles[0].live.velocity.x, 0 * mm / s);
+        }
+    }
+}
+
+TEST(RoundOnDeployableTest, ARoundOnTheFloorStopsAtAThinBoxStandingBeforeARegionWall) {
+    GameMap const map = halfHeightDivider();  // its near side at y = 200
+    constexpr std::int64_t k_face_mm = 300;
+    constexpr std::int64_t k_half_thickness_mm = 25;
+    for (WeaponType const w : {WeaponType::k_boom_blaster, WeaponType::k_grenade_launcher_s,
+                               WeaponType::k_grenade_bouncy_explosive}) {
+        auto const speed = static_cast<std::int64_t>(launchSpeedMmPerSecond(w));
+        std::int64_t const travel_mm = speed * k_physics_tick_ns / 1'000'000'000;
+        weapon::ProjectileType const body = weapon::projectile(w);
+        std::int64_t const radius_mm =
+            body == weapon::ProjectileType::k_shockwave
+                ? 0
+                : static_cast<std::int64_t>(weapon::describe(body).radius.numerical_value_in(mm));
+        for (std::int64_t const half_height : {50, 100, 300}) {
+            for (std::int64_t gap = 1; gap < travel_mm - 5; gap += 23) {
+                SCOPED_TRACE(::testing::Message() << weapon::name(w) << ", " << 2 * half_height
+                                                  << " mm high, " << gap << " mm off");
+                WorldState world = roundFacingBox(w, speed);
+                DeployableState& box = world.deployables[0];
+                box.live.center = Vec3Point<ExactLength>{
+                    0 * mm, (k_face_mm - k_half_thickness_mm) * mm, half_height * mm};
+                box.spawn.half_extents =
+                    Vec3<ExactLength>{500 * mm, k_half_thickness_mm * mm, half_height * mm};
+                ProjectileState& round = world.projectiles[0];
+                round.live.position = Vec3Point<ExactLength>{
+                    0 * mm, (k_face_mm + radius_mm + gap) * mm, radius_mm * mm};
+                round.live.prev_position = round.live.position;
+                round.live.velocity = Vec3<ExactSpeed>{0 * mm / s, -speed * mm / s, 0 * mm / s};
+                Outcome const o = step(world, map);
+                expectOneEventOfTheDemand(o);
+                ASSERT_EQ(o.next.projectiles.size(), 1u);
+                EXPECT_GE(toMillimeters(o.next.projectiles[0].live.position.y),
+                          k_face_mm + radius_mm - 1);
+                EXPECT_GT(o.next.projectiles[0].live.velocity.y, 0 * mm / s);
+            }
+        }
+    }
 }
 
 TEST(RoundOnDeployableTest, ALandingRoundDealsNone) {

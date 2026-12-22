@@ -346,8 +346,8 @@ struct ContactRule {
 ///   tick's end-of-tick z to `height +/- radius`: since the face's height varies with (x, y) on a
 ///   slope, that alone would leave the tick's END x/y at the clamped z -- not where the sphere's
 ///   surface actually first crossed the face along its path. `out.body.position` is instead the
-///   actual crossing point, found by bisecting the tick's segment (already resolved against every
-///   other this-tick clamp) to `k_ground_crossing_bisection_iterations` (20) bounded
+///   actual crossing point, found by bisecting the tick's segment (as the stages before it, below,
+///   left it) to `k_ground_crossing_bisection_iterations` (20) bounded
 ///   classifyVolumeContact calls -- halving the remaining segment each time, so the result is
 ///   within segment_length / 2^20 of the true crossing (sub-micrometre even for the chaingun
 ///   round's ~8.3 m/tick, the fastest kind) -- see findGroundCrossing (projectile.cpp, file-local).
@@ -361,6 +361,69 @@ struct ContactRule {
 ///   make the search report a crossing at essentially the tick's START rather than its end,
 ///   freezing a sliding/rolling body's horizontal motion in place tick after tick instead of
 ///   letting it advance.
+/// \detail Contacts of a free round. The path `S` runs from the tick-start centre to the
+///   unconstrained end (cut at the map exit, see the map-edge paragraph). The stages below run in
+///   order. A stage that finds a new contact on `S` shortens `S` to it, x, y and z by the same
+///   fraction, and replaces the contact kept so far, because it lies earlier. A face the round
+///   already touches at the start is a slide: it does not shorten `S`. The velocity is answered
+///   once, after the last stage: first every slide, then the kept contact, so a face the round
+///   did not reach never changes it. The round has a contact this tick when it has a kept contact,
+///   a slide or a hold.
+///   1. Solids (structures and deployables) touched at the start. A round that does not bounce
+///      (`!rule.bounces`) and overlaps a solid at the start centre has its contact there: `S` has
+///      length 0 from here on, and the round despawns, sticks or lands where it started. For a
+///      bouncing round the solids within `k_ground_epsilon_mm` of its surface are judged, 0.01 mm
+///      behind the start along `S`:
+///      - One `S` does not lead into, or whose surface passes through the judged centre, is
+///        touched: the sweeps leave it out, and it is no slide.
+///      - The others are taken from the least to the most opposed. Each is judged again from the
+///        start plus the lift so far (below): within 0.25 mm once the round counts as lifted,
+///        else within `k_ground_epsilon_mm`. One out of that reach is not touched, and stage 3
+///        decides whether the round meets it: the end edge of a flush solid beside the one the
+///        round rolls on. One within reach is touched, and a slide when `S` leads into the normal
+///        found there.
+///      - The lift is a displacement that gives the round 1 mm of clearance, in turn, from the
+///        ground when it starts within `k_ground_epsilon_mm` of it, from every solid of the first
+///        point, and from each slide. Only the sweeps against solids start lifted, never the round
+///        itself. So a round rolls or flies over joints between solids, and from ground onto a
+///        solid, past edges up to about 1 mm high; a higher step stops it. That holds on a floor, a
+///        wall and a ceiling, on the surface or up to 1 mm inside it, also for a round whose path
+///        runs exactly along the face.
+///      - The round counts as lifted when it starts on the ground, when a solid's surface passes
+///        through the judged centre, when `S` runs along a touched face (it leaves the face by at
+///        most 0.01 of its length), and once one of the others was within reach. A face it leaves
+///        more steeply adds to the lift but does not count, so a solid it moves into on the other
+///        side is still found within `k_ground_epsilon_mm`.
+///      - `S` becomes its longest part that leads into none of the slides: itself, without its part
+///        along one normal, along the crease of two faces, or zero. A round in a groove rolls along
+///        it.
+///   2. Map edge walls (`k_landing` only): a new contact.
+///   3. Solids on the path, without the touched ones: `firstSolidHit` of a sphere with the
+///      contact radius, from the start plus the lift. For a round that starts on the ground, the
+///      swept motion ends no lower than on the ground, read in the column `S` ends in. If another
+///      face bears that column (`VolumeContact::face`) than the one the round starts on, such as
+///      the top of a region wall `S` runs into (stage 4 comes later), that ground counts only up to
+///      the start's ground plane continued to the end of `S`: a solid standing before the wall
+///      stops the round, and one overhead changes nothing. The fraction found applies to `S`
+///      itself. A new contact; a solid of any thickness stops a round of any size and speed.
+///   4. Region boundaries: a crossing where a boundary at the round's own height opposes `S` is a
+///      new contact, and the round is pushed out of every boundary it touches there. A crossing at
+///      a height without a wall is passed in a straight line. Without a new contact, the
+///      boundaries touched at the end of `S` push the round out, as slides.
+///   5. Pinch: a new contact where the void closes to less than the round's diameter; a round that
+///      already does not fit at its start keeps its x and y, as a slide.
+///   6. Ceiling, then ground: a crossing (paragraph above) is a new contact and drops the slides
+///      of stages 4 and 5. The plain z clamp, of a round already on the face or without a crossing,
+///      is a slide.
+///   7. Containment backstop: a round whose centre is now inside rock is held at its start with
+///      velocity zero (a bouncing one); every contact and slide is dropped.
+///   8. The path rule, below.
+///   9. The touched solids of stage 1 the round penetrates at its final centre push it out; a push
+///      from deeper than 1 mm is a slide, a lesser one only corrects the position. The map has the
+///      last word: a round pushed beyond the ceiling or ground of its column has its z clamped to
+///      that face, as a slide. If it then still overlaps a touched solid by more than 1 mm, the gap
+///      is too small for it and it stays at its start, its contacts answered as usual. A held round
+///      skips this stage.
 /// \detail Per motion, with `rule = contactRule(prev, now)` and `tick` one physics tick:
 ///   - `prev.motion == k_stuck`: no motion; velocity zero, position and `prev_position` both the
 ///     held position, `impact_solid` -1; `armed_remaining_ns` counts down by `tick` (floored at 0)
@@ -383,9 +446,10 @@ struct ContactRule {
 ///     already running, which then continues unchanged; `should_despawn` iff the resulting
 ///     countdown is 0; `stuck_this_tick` is set iff no countdown was running (every other result,
 ///     every non-free motion included, clears it). Else if `rule.bounces`, its velocity becomes
-///     `resolveContactVelocity(v, n, restitution)` of its body, with `v` the velocity after this
-///     tick's gravity and air drag (and any earlier contact this tick) and `n` the contact's
-///     outward normal, and it stays live. Else `should_despawn` is set. A
+///     `resolveContactVelocity(v, n, restitution)` of its body, applied for each slide and then
+///     for the kept contact, with `n` the contact's outward normal and `v` the velocity after this
+///     tick's gravity and air drag as the slides before it left it, and it stays live. Else
+///     `should_despawn` is set. A
 ///     `rule.lands` round (it also bounces) whose contacts this tick include a floor-facing one --
 ///     outward normal z `>= k_walk_support_cos`: a terrain/layer ground face, a structure or
 ///     deployable top -- or the containment backstop (a round whose settled centre is inside
@@ -435,12 +499,12 @@ struct ContactRule {
 ///   never stamped.
 /// \todo ISSUE 26-11-19-07 Path rule can put the flag beyond the map-edge wall
 /// \todo ISSUE 26-11-19-08 Path rule zero-length guard has no test
-/// \detail Path rule (a `k_free` round without `left_map_at`, after the containment backstop and
-///   before structures and deployables): with `S` the segment from the tick-start centre to the
-///   tick's unconstrained end (cut at the map exit) and `p` the centre the map edge, region, pinch,
-///   ground, ceiling and rock resolution produced, a tick with such a contact whose `p` lies
+/// \detail Path rule (a `k_free` round without `left_map_at`, stage 8): with `S` the path as stage
+///   1 left it, before any stop, and `p` the centre stages 2 to 7 produced, a tick with a map
+///   contact (map edge, region, pinch, ground, ceiling or rock, kept or slide) whose `p` lies
 ///   farther than `radius + k_impact_off_path_mm` from `S` is resolved along `S` instead, dropping
-///   every effect of those contacts on velocity and landing. A start centre inside solid
+///   the map contacts and the kept contact with every effect on velocity and landing; the slides
+///   of stage 1 stay. A start centre inside solid
 ///   (`insideSolid` with `k_ground_epsilon_mm`), or a zero-length `S` (a round that does not move
 ///   this tick) whose start centre is inside solid with no tolerance, holds the round there, as
 ///   the rock backstop does.
@@ -454,8 +518,10 @@ struct ContactRule {
 ///   `-normalize(S)` (bounce, stick, land or despawn by the same rules as any contact; a landing
 ///   round lands when that normal's z is at least
 ///   `k_walk_support_cos`). When no sampled point of `S` is inside solid, the centre is `S`'s end,
-///   the velocity the unconstrained one, and the tick has no map contact. So a map contact always
-///   lies within `radius + k_impact_off_path_mm` of the path the round flew.
+///   and the tick has no map contact. The re-taken path is then swept against the solids (without
+///   the touched ones, from the start plus the lift of stage 1) once more, and a hit there replaces
+///   the re-taken contact. So a map contact always lies within `radius + k_impact_off_path_mm` of
+///   the path the round flew.
 /// \detail `constraint` defaults to `freeHeading()`, NOT `MovementConstraint{}`'s own clamped
 ///   default: a bare projectile is a free 3D body (a ball can fly off the firer's clamp plane even
 ///   in a 2D session), and `stepWorld`'s one production call site (world_step.cpp) always forwards
@@ -486,10 +552,9 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
 /// \brief Same as the four-argument stepProjectile, but resolves structure/deployable contact
 ///   against `solids` (`SolidSet{map, deployableSolids(...)}`: the map structures first, then the
 ///   deployables) instead of `map.structures` directly, and sets the returned state's
-///   `impact_solid` to the `solid_index` of whichever element of `solids` this tick's structure
-///   contact hit (the earliest swept contact on a genuine mid-sweep hit, or the first contact on
-///   the already-overlapping-at-tick-start path; see stepProjectile's own structure-contact block
-///   in projectile.cpp) -- -1 when this tick had no structure/deployable contact at all. `solids`
+///   `impact_solid` to the index in `solids` of the kept contact's solid (the lowest index when
+///   several are met at once), -1 when the kept contact is with the map or the round is held; with
+///   slides only, the first solid it slid on; -1 without any structure/deployable contact. `solids`
 ///   is not defaulted: `stepWorld` always builds and forwards it (`SolidSet{map,
 ///   deployableSolids(next.deployables)}`: the map structures first, then the deployables) so a
 ///   solids-empty session is byte-identical to `map.structures` alone.
@@ -498,7 +563,7 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
 ///   `touchesRubberPatch(rubber_patches, now, centre, centre, body radius, n)`
 ///   (physics/rubber_patch.hpp) holds and `rubberBounce(velocity, n)` has a value, takes that
 ///   reflection instead of its restitution response, and a landing round (`k_landing`) does not
-///   land on that contact. The centre is the round's position resolved for that contact. Rounds
+///   land on that contact. The centre is the round's position at the end of the tick. Rounds
 ///   that do not bounce and shockwave parts are unaffected. An empty span (the default) gives
 ///   exactly the result without patches.
 ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, TickPoint now,

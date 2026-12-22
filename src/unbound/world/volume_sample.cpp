@@ -1531,7 +1531,8 @@ std::vector<BoundaryLoopVertex> regionBoundaryLoop(GameMap const& map, Region co
 }
 
 BoundarySweep sweepBoundaries(GameMap const& map, FootprintCylinder const& start,
-                              MilliMeterF64 end_x_mm, MilliMeterF64 end_y_mm) {
+                              MilliMeterF64 end_x_mm, MilliMeterF64 end_y_mm,
+                              std::span<std::uint32_t const> skipped) {
     double const x0 = start.x_mm.numerical_value_in(mm);
     double const y0 = start.y_mm.numerical_value_in(mm);
     double const x1 = end_x_mm.numerical_value_in(mm);
@@ -1544,6 +1545,7 @@ BoundarySweep sweepBoundaries(GameMap const& map, FootprintCylinder const& start
     BoundarySweep sweep;
     for (std::uint32_t const region_id :
          footprintCandidateRegions(map, 0.5 * (x0 + x1), 0.5 * (y0 + y1), radius + half_span)) {
+        if (std::ranges::find(skipped, region_id) != skipped.end()) continue;
         Region const& r = map.regions[region_id];
 
         bool spans_z = false;
@@ -1582,6 +1584,7 @@ BoundarySweep sweepBoundaries(GameMap const& map, FootprintCylinder const& start
         // could be arbitrarily large.
         if (signed0 >= radius) continue;
         if (signed0 > -radius) {
+            if (!sweep.hit || sweep.travel > 0.0) sweep.region = region_id;
             sweep.hit = true;
             sweep.travel = 0.0;
             continue;
@@ -1597,6 +1600,7 @@ BoundarySweep sweepBoundaries(GameMap const& map, FootprintCylinder const& start
         if (!sweep.hit || *travel < sweep.travel) {
             sweep.hit = true;
             sweep.travel = *travel;
+            sweep.region = region_id;
         }
     }
     return sweep;
