@@ -119,8 +119,9 @@ Behaviour worth knowing:
 
 ### Source data (route A, C, D)
 
-Nothing from Tribes is checked in; everything under `maps/classic_import/` is
-gitignored and only the derived PNG / JSON source is committed. T2 missions
+No game file is checked in: everything under `maps/classic_import/` is
+gitignored, and only the converted PNG / JSON sources are committed (their terrain
+and layout come from the games, see `LICENSE.md`). T2 missions
 come from `exogen/t2-mapper` (MIT-licensed viewer hosting the extracted
 freeware base game and Classic mod files); the T1 missions and terrains come
 from the Tribes 1.41 server repository (download under "t1_to_source.py",

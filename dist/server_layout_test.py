@@ -4,11 +4,13 @@
 """dist/BUILD.bazel's :server_layout_test -- the dedicated-server tarball's layout test.
 
 Opens :unbound_server_linux_tar and checks, against the contract in the target's comment:
-its file entries are exactly unbound-server/unbound-server, unbound-server/README.txt and
+its file entries are exactly unbound-server/unbound-server, unbound-server/README.txt,
+unbound-server/LICENSE.md, unbound-server/THIRD-PARTY-NOTICES.txt and
 the data part derived from the test's own //maps:default, //maps:internal_maps and
 //configs:default_cfgs data deps (so no sounds, marker or SDL); the directory
 unbound-server/replays exists and is empty; no path occurs twice; the server is
-owner-executable; the README holds dist/README-server.txt's bytes; and, unpacked, `ldd`
+owner-executable; the README holds dist/README-server.txt's bytes; the licence
+files hold the bytes of LICENSE.md and //dist/notices:third_party_notices; and, unpacked, `ldd`
 reports nothing "not found" and no libSDL3.
 """
 import os
@@ -43,7 +45,12 @@ class ServerLayoutTest(unittest.TestCase):
         maps, configs = _expected_data()
         for label, part in (("maps", maps), ("configs", configs)):
             self.assertTrue(part, label + " data dep produced no files")
-        expected = maps | configs | {SERVER, "unbound-server/README.txt"}
+        expected = maps | configs | {
+            SERVER,
+            "unbound-server/README.txt",
+            "unbound-server/LICENSE.md",
+            "unbound-server/THIRD-PARTY-NOTICES.txt",
+        }
         self.assertEqual(entries, expected)
 
     def test_replays_is_an_empty_directory(self):
@@ -67,6 +74,14 @@ class ServerLayoutTest(unittest.TestCase):
         with open("dist/README-server.txt", "rb") as f:
             want = f.read()
         self.assertEqual(self.archive.extractfile("unbound-server/README.txt").read(), want)
+
+    def test_licence_files_are_the_repositorys(self):
+        for name, source in (("LICENSE.md", "LICENSE.md"),
+                             ("THIRD-PARTY-NOTICES.txt", "dist/notices/THIRD-PARTY-NOTICES.txt")):
+            with self.subTest(name=name):
+                with open(source, "rb") as f:
+                    want = f.read()
+                self.assertEqual(self.archive.extractfile("unbound-server/" + name).read(), want)
 
     def test_unpacked_server_links_without_sdl(self):
         dest = os.path.join(os.path.realpath(os.environ["TEST_TMPDIR"]), "unpacked")

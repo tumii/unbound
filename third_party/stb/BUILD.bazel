@@ -1,5 +1,10 @@
 load("@rules_cc//cc:defs.bzl", "cc_library")
 
+exports_files(
+    ["LICENSE"],
+    visibility = ["//dist/notices:__pkg__"],
+)
+
 # stb_image v2.30 (single-header, public domain), vendored from
 # https://raw.githubusercontent.com/nothings/stb/f056911/stb_image.h
 #
