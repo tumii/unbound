@@ -799,7 +799,7 @@ python3 maps/tools/map_pack.py check  testbed.unbmap | maps/ubdev_testbed_source
 
 `maps/tools/editor/index.html` is a static single-page editor with classic
 `<script>` files (`png.js`, `zip.js`, `server.js`, `model.js`, `brushes.js`,
-`geometry.js`, `views.js`, `editor.js`), no npm, no build step of its own.
+`geometry.js`, `viewsync.js`, `views.js`, `editor.js`), no npm, no build step of its own.
 Bazel embeds these files in the configure server through
 `//maps/tools:editor_files`. Open it from `file://` (Save downloads a `.unbmap`) or through
 `./run_map_editor` (open, save in place, bake).
@@ -809,11 +809,31 @@ rescale), structures (box, wedge, arc), regions (circle, wall, polygon), spawn
 zones, zones, objectives, features (rock, cliff, crystal), `play_bounds`, `mirror` / `flip_x` /
 `rotate_quarter_turns`, the skybox and every layer, bounds and structure
 colour, in a plan view plus two section views once an observer is placed.
-Layout: a toolbar (Open / Save / New / Undo / Redo / Check and the status line)
-above a 2x2 grid: plan view, x-section, y-section, and the tool palette /
-property panel. Property fields commit on Enter or blur and the panel only
+Layout: the page always fits its window (or frame) and never scrolls; only the
+property panel scrolls, inside its cell. A toolbar (Open / Save / New / Undo /
+Redo / Check / Fit height and the status line) runs across the top, one line
+high where the buttons and a short status fit and wrapped below that; a long status is cut with an
+ellipsis and its tooltip has the full text. Below an
+aspect ratio of 16:10 the plan view is top-left, the x-section right of it, the
+y-section below it and the tool palette / property panel bottom-right. From
+16:10 up the palette / panel is a 320 px column on the left over both rows, the
+plan view and the y-section stand in the middle column, and the x-section takes
+both rows on the right. A bigger window shows more map at the same scale. Property fields commit on Enter or blur and the panel only
 rebuilds on an explicit change, so keyboard focus survives pointer moves.
 
+- **Synced views.** The section views always show exactly the stretch of map the plan view shows: the x-section (cut at the observer's y) its x range, the y-section (cut at the observer's x) its y range, left to right. Panning or zooming in any of the three moves all three.
+
+  | Input | Plan view | Section view |
+  |---|---|---|
+  | left | the active tool | select, or drag a handle |
+  | Space + left drag | pan | pan, as right drag |
+  | right drag | pan | pan along the section's axis; vertical motion pans the height window |
+  | middle click | observer to the clicked point | observer's coordinate on the section's axis to the clicked position |
+  | wheel | zoom about the cursor | zoom the plan view about the cursor's position along the axis |
+  | Shift + wheel | as wheel | zoom the height window about the cursor's height |
+
+  Middle click works with any tool active and is one undo step.
+- **Height window.** Both section views show the same height range. It fits the whole terrain plus 20% until the first vertical pan or Shift+wheel in a section view, then stays where it was put; `H` or the `Fit height` button returns to the automatic fit, as does opening or creating a map.
 - **Zones and linked spawn zones.** The Zone tool draws a rectangle; the zone panel's `shape` select toggles polygon and circle. A spawn zone's `zone` select links it to a zone; its `team` then reads "0 = zone owner"; a linked spawn zone draws filled in its effective owner's colour with a dotted line to the zone's anchor. Live ownership is map data plus `world/spawn_zone.hpp`'s `effectiveSpawnZoneTeam`.
 - **Section views.** Clicking selects the smallest-area object under the pointer; empty click deselects. Dragging a selected object's interior moves it along that axis (structures, features and objectives also in z; a region's z moves via its top / bottom edge). A box / wedge's along-axis edges and a circle's radius are handles that keep the opposite edge fixed. A tilted box or wedge has none.
 - **Keyboard nudges** (selection exists, no field focused): arrows move one grid cell in x / y (Up = +y); Shift+arrow resizes in that dimension; Ctrl+Up / Down move in z (a region moves `z_min_mm` and `z_max_mm` together); Ctrl+Shift+Up / Down resize in z; Alt makes the step a tenth of a cell. One undo step per press. A shape with no size on an axis (a wall, a non-rectangular polygon) reports "cannot resize this shape with keys".

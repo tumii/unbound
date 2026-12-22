@@ -11,6 +11,7 @@
     color: #ddd;
     font-family: sans-serif;
     height: 100%;
+    overflow: hidden;
   }
   #banner {
     background: #a02020;
@@ -31,6 +32,7 @@
   #toolbar {
     grid-area: toolbar;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 6px;
     padding: 4px 8px;
@@ -48,56 +50,85 @@
     background: #4a6fa5;
     color: white;
   }
+  /* The toolbar is one line high where its buttons and a short status (160px) fit and wraps below
+     that width. The status never changes its height, so it never resizes the views: it takes the
+     rest of its line, holds that line open while empty, and is cut with an ellipsis (its tooltip
+     holds the full text). */
+  #toolbar > button, #toolbar > select {
+    flex: none;
+    white-space: nowrap;
+  }
   #statusLine {
+    flex: 1 1 160px;
+    min-width: 0;
+    min-height: 1.25em;
+    line-height: 1.25;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     margin-left: 12px;
     color: #9c9;
   }
-  /* A full-width toolbar strip above a 2x2 grid plan view top-left
+  /* The page always fits its viewport and never scrolls; only the property panel scrolls, inside
+     its cell. Narrower than 16:10: a full-width toolbar strip above a 2x2 grid, plan view top-left
      (kept largest via the 2fr/1fr tracks), x-section top-right, y-section bottom-left (below the
-     plan view), the tool palette/property panel in the remaining bottom-right cell. Sections stay
-     in the DOM and keep their grid cell's space reserved even while hidden (before an observer is
-     placed), so placing one never reflows the plan view. */
+     plan view), the tool palette/property panel in the remaining bottom-right cell. From 16:10 up
+     (the media block below): the palette/panel is a left column beside plan view and y-section, and
+     the x-section takes the full height on the right. The minmax(0, ...) tracks keep a canvas's
+     backing store from growing its cell. Sections are hidden with `visibility`, so they keep their
+     cell and size before an observer is placed and placing one never reflows the plan view. */
   #layout {
     display: grid;
-    grid-template-columns: 2fr 1fr;
-    grid-template-rows: auto 2fr 1fr;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 2fr) minmax(0, 1fr);
     grid-template-areas:
       "toolbar toolbar"
       "plan sectionx"
       "sectiony controls";
-    height: 100%;
+    height: 100vh;
   }
-  #planCanvas {
-    grid-area: plan;
+  #planCanvas, #sectionXCanvas, #sectionYCanvas {
+    box-sizing: border-box;
     width: 100%;
     height: 100%;
     display: block;
+  }
+  #planCanvas {
+    grid-area: plan;
     background: #000;
     border-right: 1px solid #333;
     border-bottom: 1px solid #333;
   }
   #sectionXCanvas {
     grid-area: sectionx;
-    width: 100%;
-    height: 100%;
-    display: block;
     background: #181818;
     border-bottom: 1px solid #333;
+    visibility: hidden;
   }
   #sectionYCanvas {
     grid-area: sectiony;
-    width: 100%;
-    height: 100%;
-    display: block;
     background: #181818;
     border-right: 1px solid #333;
+    visibility: hidden;
   }
   #controlPanel {
     grid-area: controls;
     display: flex;
     flex-direction: column;
+    min-height: 0;
     overflow-y: auto;
     background: #181818;
+  }
+  @media (min-aspect-ratio: 8/5) {
+    #layout {
+      grid-template-columns: 320px minmax(0, 2fr) minmax(0, 1fr);
+      grid-template-areas:
+        "toolbar toolbar toolbar"
+        "controls plan sectionx"
+        "controls sectiony sectionx";
+    }
+    #sectionXCanvas { border-bottom: none; }
+    #controlPanel { border-right: 1px solid #333; }
   }
   #propertyPanel {
     padding: 8px;
@@ -114,6 +145,7 @@
   }
   .field input, .field select {
     flex: 1;
+    min-width: 0;
   }
 </style>
 </head>
@@ -135,11 +167,12 @@
     <button id="undoButton">Undo (Ctrl+Z)</button>
     <button id="redoButton">Redo (Ctrl+Y)</button>
     <button id="checkButton">Check</button>
+    <button id="fitHeightButton">Fit height</button>
     <span id="statusLine"></span>
   </div>
-  <canvas id="planCanvas" width="840" height="560"></canvas>
-  <canvas id="sectionXCanvas" width="420" height="560"></canvas>
-  <canvas id="sectionYCanvas" width="840" height="280"></canvas>
+  <canvas id="planCanvas"></canvas>
+  <canvas id="sectionXCanvas"></canvas>
+  <canvas id="sectionYCanvas"></canvas>
   <div id="controlPanel">
     <div id="toolPalette">
       <button data-tool="select">Select [V]</button>
@@ -172,6 +205,7 @@
 <script src="model.js"></script>
 <script src="brushes.js"></script>
 <script src="geometry.js"></script>
+<script src="viewsync.js"></script>
 <script src="views.js"></script>
 <script src="editor.js"></script>
 <script>

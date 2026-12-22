@@ -2549,14 +2549,22 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
 - P-MAP-05 Drop look and spawns (`./play --host`, `/force map ubd_drop`, `/force mode tdm`, `bots = 5`):
   - Look: blue ripples, grey towers, red rims, towers plunge into terrain, outer ring rises toward E/W and inner toward N/S, ground grid lines readable; where the wall cuts corner tower tops see ISSUE 26-09-30-27 (b). Fly the 200 m circle and its rings (5-30 m above rest); judge for ISSUE 26-12-11-42.
   - Spawns: team 1 on the south corner tower tops, team 2 on the north ones, never at the foot (light and heavy).
-- P-MAP-06 Editor in a browser, first run (`python3 maps/tools/map_pack.py pack maps/ubdev_testbed_source -o $TMPDIR/testbed.unbmap`; open `maps/tools/editor/index.html` via `file://` in Firefox and Chromium; report console output): 2x2 grid (plan top-left, x-section right, y-section below, controls bottom-right) under a toolbar strip (Open/Save/New/Undo/Redo/Check/status) that does not push the plan off-screen; clicks land at the cursor.
+- P-MAP-06 Editor in a browser, first run (`python3 maps/tools/map_pack.py pack maps/ubdev_testbed_source -o $TMPDIR/testbed.unbmap`; open `maps/tools/editor/index.html` via `file://` in Firefox and Chromium; report console output): a toolbar strip (Open/Save/New/Undo/Redo/Check/Fit height/status) over the plan view, two cut views and the controls (layout: P-MAP-134); clicks land at the cursor.
   - Open `testbed.unbmap`: three selectable layers, layer 0 grey shading, two blue circle regions, two orange wall regions, five circle spawn zones in team colours, status `testbed: 3 layers, WxH`, north shore at the TOP (wrong: `DecompressionStream` banner, blank canvas, mirrored).
   - X then click the plan centre: two section canvases, three profiles each, the wall region at x = 15000 spans the layer gap tinted amber where it touches terrain; dragging the observer updates live.
 - P-MAP-07 Editor shapes: B, click near (0,0), drag corner then edge handles (8 plus rotate circle) and the x-section top edge: `half_mm` changes live, box sinks/rises with `center_mm[2]`, tint red when fully below layer 0; Delete removes, Ctrl+Z x2 restores.
   - Type `3500` into `half x`, Enter: box widens, field keeps focus while the mouse moves over the plan.
   - Nudges: Right x3 -> `center x` +3 cells; Shift+Up x2 -> `half y` +1; Ctrl+Up -> `center z` +1; Ctrl+Shift+Down -> `half z` -1/2; Alt+Right -> +1/10 cell, each one Ctrl+Z step; a wall region with Shift+Right says `cannot resize this shape with keys`.
   - In the x-section click a structure rect: yellow outline with handles; drag interior (`center x`), left edge (`half x`, right stays), circle zone edge (`radius_mm`); empty click deselects.
-  - Space+drag / middle-drag pan, wheel zooms about the cursor.
+- P-MAP-134 Editor in Firefox (`./run_map_editor`, open `ubdev_testbed`, X and click the plan centre; Chromium's layout at these sizes is checked by script):
+  - Window 1280x1024: toolbar on top, plan view top-left, x-section right of it, y-section below it, controls bottom-right. Window 1280x720 and 1920x1080: the controls are a column on the left over both rows.
+  - Correct: no page scrollbar at any size; only the property panel scrolls, inside its cell; lines and text are sharp. Drag the window from narrow to wide: the layout switches once and the plan view keeps its scale.
+  - Wrong: a page scrollbar; a canvas cut off; blurry or squashed drawing.
+- P-MAP-135 Editor mouse with a real mouse (same setup, 1920x1080; once in Firefox, once in Chromium):
+  - Right-drag in the plan view, then in the x-section: the map follows the pointer in all three views without lag, and no browser menu opens on release. Shift+right-click in Firefox may open its menu; afterwards the views do not follow the pointer.
+  - Middle-click with the Box tool active: the crosshair jumps there, no box is placed and no autoscroll icon appears. Ctrl+Z puts it back.
+  - Wheel, and Shift+wheel over a cut, with a mouse and with a touchpad: the point under the cursor stays put; Shift+wheel stretches only the heights. H fits the heights again.
+  - Wrong: a cut showing another stretch than the plan view; a zoom that jumps; a context menu or autoscroll.
 - P-MAP-08 Editor brushes, resize, zones: R (radius 12, strength 2000) three strokes then S: shading brightens, x-section bump, smoothing rounds it, saturation says `clamped at 65535`.
   - Resize 64x64 resample then 96x96 crop/pad: shapes keep world positions (wrong: structures drift).
   - 5 drag a rectangle, team 3; 6 click four vertices, Enter; double-click an edge inserts a vertex, drag it, Delete removes; F click; O drag bounds so a spawn-zone anchor is outside, Check: one finding `spawn_zone N anchor outside play_bounds`, back inside: clean.

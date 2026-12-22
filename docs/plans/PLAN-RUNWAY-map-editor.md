@@ -63,17 +63,17 @@ From code read on `main` at 2382ae665, 2026-12-21. The branch forked at 7027550d
 
 ## Branch state (orchestrator)
 
-- Forked from `main` at 7027550df; `main` last merged in: 3b3470154.
+- Forked from `main` at 7027550df; `main` last merged in: 588707c81 (editor views).
 - Branch head after the last merge: ac8157c8c (2d); unit gate green there: yes (1113).
 - Open issue files the branch filed: low 26-12-21-21, low 26-12-21-22, low 26-12-22-01.
 
 ## In flight (orchestrator)
 
-None; `PLAN-map-editor-views` runs on `main`.
+Piece 2c (protocol), coder in its own worktree.
 
 ## Resume here (orchestrator)
 
-Pieces 1, 2a, 2b and 2d are merged. 2c is ready; `PLAN-map-editor-views` lands on `main` before 2c, then merge `main` in. Piece 3 is ready and may run beside 2c. Pictures of the page: `generated/sv/map-editor-page/shots.sh <panel binary> <out dir>` in the main checkout (headless Chromium, outside the sandbox).
+Pieces 1, 2a, 2b and 2d are merged. `main` with the editor views is merged in. 2c is ready. Piece 3 is ready and may run beside 2c. Pictures of the page: `generated/sv/map-editor-page/shots.sh <panel binary> <out dir>` in the main checkout (headless Chromium, outside the sandbox). The editor itself: `generated/sv/map-editor-views/shoot.py` in the main checkout, 188 checks through `python-playwright` on `file://` (outside the sandbox); piece 4 can start from it. The tester cannot write `*_test.js` (path guard): its JavaScript tests go through the coder. Piece 4 covers the views' cases too, see the script.
 
 ## Leftovers for the cleanup plan (orchestrator)
 
