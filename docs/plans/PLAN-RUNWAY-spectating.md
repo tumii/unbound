@@ -93,7 +93,7 @@ Three tracks that do not depend on each other (knowledge, delay, HUD). Inside a 
 | K1 | `PLAN-spectating-round-knowledge.md`: the pure known-round, known-deployable and known-explosion rule (D5, D12) and its update in `visibility` | normal | none | merged |
 | K2a | `PLAN-spectating-explosion-ids.md`: `Explosion` gains `owner` and `projectile_id`; snapshot 88, kernel hashes re-pinned (D13) | normal | none | merged |
 | K2b | `PLAN-spectating-local-round-knowledge.md`: `app::updateLocalRoundKnowledge`, round knowledge stepped per frame from the published view | low | K1, K2a | merged |
-| K2c | `PLAN-spectating-team-watcher.md`: team-watcher predicate; scene and minimap filter of bodies, rounds, trails, deployables and explosions; own-team spectator targets; enemy list hidden (D4, D6 picture, D14) | normal | H1b, K2b; after H1c (shared files) | ready |
+| K2c | `PLAN-spectating-team-watcher.md`: team-watcher predicate; scene and minimap filter of bodies, rounds, trails, deployables and explosions; own-team spectator targets; enemy list hidden (D4, D6 picture, D14) | normal | H1b, K2b; after H1c (shared files) | **merged** |
 | K2d | `PLAN-spectating-watcher-withheld.md`: no debris, jet trail or beam of what K2c's filter hides; a flag a hidden enemy carries stays drawn (D4) | normal | K2c | ready |
 | K3 | `PLAN-spectating-watcher-audio.md`: the sound filter for team watchers (D6 audio) | normal | K2c | planned |
 | L1 | `PLAN-spectating-delay-role.md`: the server predicate "delayed" (D3, `GameHost::setSpectatorDelay`, `spectatorDelayed`, `GameServer::isQueueEntrant`); delayed spectators' commands, votes and poll actions refused except `/admin` (D2). `server` only | low | none | merged |
@@ -115,16 +115,16 @@ Suggested order when one lane runs: K1, L1, H1, then L1b, H1b, H1c, K2a, K2b, K2
 ## Branch state (orchestrator)
 
 - Forked from `main` at 404c2d4b9; `main` last merged in at: 3b3470154.
-- Branch head after the last merge: 40fd251da (K2b); unit gate green there: 1120 tests. Snapshot version 88, both kernel hashes re-pinned (D13; the old hashes held with only the layout and version unchanged). `k_game_versions` still ends at 87: the version cut at the branch end adds the row.
+- Branch head after the last merge: f93805e02 (K2c); unit gate green there: 1122 tests. Snapshot version 88, both kernel hashes re-pinned (D13; the old hashes held with only the layout and version unchanged). `k_game_versions` still ends at 87: the version cut at the branch end adds the row.
 - Open issue files the branch filed: low 26-12-21-23, low 26-12-22-02 (older than the branch, also on `main`).
 
 ## In flight (orchestrator)
 
-K2c, coded on `worktree-agent-a5a7686d4a9a3c12e` (4a03361ef), in test and review; it merges without the renderer leaks, which K2d takes. H2a, coder in its own worktree.
+H2a, coder in its own worktree.
 
 ## Resume here (orchestrator)
 
-K1, L1, H1, L1b, H1b, H1c, K2a and K2b are merged. Ready on the branch, in this order (the developer's go for all of them): K2c, H2a, H2, L1c, L2a, L2b, L3, L4. K3 is planned after K2c merges. D21 lists planner's choices for the developer to confirm.
+K1, L1, H1, L1b, H1b, H1c, K2a, K2b and K2c are merged. Ready on the branch, in this order (the developer's go for all of them): K2d, H2a, H2, L1c, L2a, L2b, L3, L4. K3 can be planned now. The planner was asked about two gaps the review of K2c found: a kill-cam clears the round and deployable knowledge the death cam then needs, and in a teamless mode a dead player can follow a hidden enemy through HUD rows and keys. D21 lists planner's choices for the developer to confirm.
 
 For H2: `default.hud.cfg` `spectator_element_2` and `_3` carry a `pivot=` that repeats the anchor; dropping it (with the `GameConfig` defaults) also retires `withoutRedundantPivot` in `configs/shipped_hud_test.cc`.
 
@@ -134,12 +134,18 @@ For H2: `default.hud.cfg` `spectator_element_2` and `_3` carry a `pivot=` that r
 - L1 nits: the GameHost disconnect path that releases a waiting duel joiner is tested only at GameServer level (`leaveQueue`); the class doc could say chat commands are not rated by the chat cooldown (only the `.cpp` comment says so); the L1 smoke is an inline GameHost test, not a `//:smoke` target.
 - H1 nits (`render/hud_layout.hpp`): `HudAnchor`'s brief and `resolveHudRect` say eight references, the enum has nine; `parseHudElement` does not say that a bad `team=` value is reported before the type's refusal of `team=`; the `k_hud_max_team` comment is badly wrapped. `extend=` has no `hud-key-extend` row in the HUD dictionary, and `k_keys` in `hud_dictionary_test.cc` omits it (older than the branch).
 - K2b notes: an explosion is identified by id and position, not by id alone (the plan's step 3 amended: on a joiner the server's corrected blast has the led one's id); `explosionShown` still looks up by id, so both drawn blasts share the latest verdict. A joiner's respawn Welcome also bumps `round_epoch` (`client_session.cpp`, `resetRounds`), so round knowledge starts over there while rounds and blasts stay in the view: harmless for a watcher, who has no body, unless a later piece reads round knowledge for players.
+- K2c nits: the first frame of a death cam is unfiltered (`spectator_hud_active` is computed before `updateDeath`); the debug panel's `projectiles: N` counts unknown rounds; in `frame_assembly.hpp` the new `\pre` sits between two `\detail` blocks and the older text still says "every other" agent; two trailing comments in `team_watcher_smoke_test.cc`; `KillCamView` and `HighlightView` (`session_datums.hpp`) do not say that `replay_playback.active` and `live` are set while they run; the scene viewer does not show the filter, so no picture was judged.
 - K2a nits: the reconstructor's led blast in `client_session.cpp` (a remote round's) has no test of its owner (goes into K2b's or K2c's brief); `tests/loopback/predicted_blast_test.cc` rests on real time (24 of 24 runs passed; if it ever fails in a gate, tag it `exclusive`).
 - H1c nits: `HudElement::team` 0 on `voice_timers` is described as the viewer's own side (`hud_layout.hpp`, the `team` row of `config_page.html`) and as all teams (`view_state.hpp`; the second is right for a spectator); the page's `voice_timers` row still names a side letter's colour; `ShellState::voice_timers` does not name the agents searched for the speaker's team (stats, `view.others`, the local body); short-wrapped comments in `view_state.hpp`, `hud.hpp`, `shell.hpp`; `shell.cpp` copies all other agents every frame for the fold; the timer tests assume two rows.
 - L1b nits: `competitive.server.cfg`'s 60 s and `runDedicatedServer` with a delay have no test; `spectator_delay_smoke_test.cc` copies `makeFlatMap`, `waitFor` and `Buffers` from `poll_session_smoke_test.cc`; `ftdm.server.cfg` names `ubd_cave`, which the playtest map set leaves out.
 - K1 edge accepted by the plan: a turret leaving the world in the same tick its new round first appears does not make that round known.
 
 ## Held playtest steps (orchestrator)
+
+- P-SPEC-01 (death cam) comes with K2d's merge, with that plan's "Correct" and "Wrong" lines.
+- P-SPEC-02 Shootout wait. Two clients: `./play --host` with `game_mode = shootout`, and a second `./play --connect 127.0.0.1`; host on team 1, joiner on team 2. Let the joiner kill the host in a round, then on the host press the team step keys and click the joiner's body in free fly.
+  - Correct: the host's camera never follows the joiner, the team-2 list is not on screen, and the joiner's body is drawn only while it carries an information bar.
+  - Wrong: a team step or a click lands on the joiner, or the team-2 list shows.
 
 None yet.
 
