@@ -2287,5 +2287,99 @@ TEST(OpenVoidUnchanged, LayerGapShaftStillHoldsABodyInsideIt) {
             .hit);
 }
 
+// ---------------------------------------------------------------------------
+// sweepBoundaries names the region it met and leaves out the `skipped` ones.
+// ---------------------------------------------------------------------------
+
+// Two solid walls across the +x sweep; the far one has the lower id.
+struct TwoWalls {
+    GameMap map = flatFloorMapForPolygon();
+    std::uint32_t far_id = 0;
+    std::uint32_t near_id = 0;
+    TwoWalls() {
+        far_id = addBox(&map, RegionSign::k_solid, 1500.0, -3000.0, 1700.0, 3000.0, 0.0, 3000.0);
+        near_id = addBox(&map, RegionSign::k_solid, 0.0, -3000.0, 200.0, 3000.0, 0.0, 3000.0);
+        buildRegionIndex(&map);
+    }
+    [[nodiscard]] BoundarySweep sweepFrom(double x_mm,
+                                          std::vector<std::uint32_t> const& skipped) const {
+        return sweepBoundaries(map, cylinderAt(x_mm, 0.0, 100.0, 500.0, 700.0), 2500.0 * mm,
+                               0.0 * mm, skipped);
+    }
+};
+
+TEST(BoundarySweepRegion, NamesTheWallMetFirst) {
+    TwoWalls const walls;
+    BoundarySweep const s = walls.sweepFrom(-1500.0, {});
+    ASSERT_TRUE(s.hit);
+    EXPECT_EQ(s.region, walls.near_id);
+}
+
+TEST(BoundarySweepRegion, SkippingTheFirstWallGivesTheNextAndSkippingBothGivesNone) {
+    TwoWalls const walls;
+    BoundarySweep const first = walls.sweepFrom(-1500.0, {});
+    BoundarySweep const second = walls.sweepFrom(-1500.0, {first.region});
+    ASSERT_TRUE(second.hit);
+    EXPECT_EQ(second.region, walls.far_id);
+    EXPECT_GT(second.travel, first.travel);
+    EXPECT_FALSE(walls.sweepFrom(-1500.0, {first.region, second.region}).hit);
+}
+
+TEST(BoundarySweepRegion, SkippingAWallNotMetFirstChangesNothing) {
+    TwoWalls const walls;
+    BoundarySweep const all = walls.sweepFrom(-1500.0, {});
+    BoundarySweep const without_far = walls.sweepFrom(-1500.0, {walls.far_id});
+    ASSERT_TRUE(without_far.hit);
+    EXPECT_EQ(without_far.region, all.region);
+    EXPECT_EQ(without_far.travel, all.travel);
+}
+
+TEST(BoundarySweepRegion, AWallTouchedAtTheStartHidesTheNextOnlyUntilItIsSkipped) {
+    TwoWalls const walls;
+    BoundarySweep const touched = walls.sweepFrom(250.0, {});  // 50 mm off the near wall's far side
+    ASSERT_TRUE(touched.hit);
+    EXPECT_EQ(touched.travel, 0.0);
+    EXPECT_EQ(touched.region, walls.near_id);
+    BoundarySweep const next = walls.sweepFrom(250.0, {walls.near_id});
+    ASSERT_TRUE(next.hit);
+    EXPECT_GT(next.travel, 0.0);
+    EXPECT_EQ(next.region, walls.far_id);
+}
+
+TEST(BoundarySweepRegion, ATieGoesToTheLowestId) {
+    GameMap map = flatFloorMapForPolygon();
+    std::uint32_t const low =
+        addBox(&map, RegionSign::k_solid, 0.0, -3000.0, 200.0, 3000.0, 0.0, 3000.0);
+    std::uint32_t const high =
+        addBox(&map, RegionSign::k_solid, 0.0, -3000.0, 200.0, 3000.0, 0.0, 3000.0);
+    buildRegionIndex(&map);
+    ASSERT_LT(low, high);
+    FootprintCylinder const start = cylinderAt(-1500.0, 0.0, 100.0, 500.0, 700.0);
+    BoundarySweep const s = sweepBoundaries(map, start, 2500.0 * mm, 0.0 * mm);
+    ASSERT_TRUE(s.hit);
+    EXPECT_EQ(s.region, low);
+    std::vector<std::uint32_t> const skipped{low};
+    BoundarySweep const other = sweepBoundaries(map, start, 2500.0 * mm, 0.0 * mm, skipped);
+    ASSERT_TRUE(other.hit);
+    EXPECT_EQ(other.region, high);
+    EXPECT_EQ(other.travel, s.travel);
+}
+
+TEST(BoundarySweepRegion, AnEmptySkippedListIsTheSameAsNone) {
+    for (OpenVoidCase const& c : openVoidCases()) {
+        std::uint32_t id = 0;
+        GameMap const map = pitMap(c, &id);
+        FootprintCylinder const start = cylinderAt(1000.0, 0.0, 400.0, -900.0, 800.0);
+        BoundarySweep const without = sweepBoundaries(map, start, 3000.0 * mm, 0.0 * mm);
+        BoundarySweep const with_empty =
+            sweepBoundaries(map, start, 3000.0 * mm, 0.0 * mm, std::vector<std::uint32_t>{});
+        ASSERT_TRUE(without.hit) << label(c);
+        EXPECT_EQ(without.region, id) << label(c);
+        EXPECT_EQ(with_empty.hit, without.hit) << label(c);
+        EXPECT_EQ(with_empty.travel, without.travel) << label(c);
+        EXPECT_EQ(with_empty.region, without.region) << label(c);
+    }
+}
+
 }  // namespace
 }  // namespace unbound
