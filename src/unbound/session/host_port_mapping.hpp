@@ -27,6 +27,7 @@ inline constexpr std::chrono::milliseconds k_min_renew_period{30'000};
 [[nodiscard]] std::chrono::milliseconds renewPeriodFor(std::uint32_t granted_lease_seconds);
 
 /// \brief RAII owner of the host's UPnP port-forward thread for one UDP port.
+/// \todo ISSUE 26-12-22-33 Closing a host can wait 8 s for a gateway search
 /// \detail `enabled` false (GameConfig::upnp false) makes every member a no-op: no thread starts,
 ///   nothing touches the network, construction and destruction both return immediately. `enabled`
 ///   true starts a std::jthread that calls requestUdpPortMapping once and prints the one

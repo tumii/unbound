@@ -128,7 +128,7 @@ Suggested order when one lane runs: K1, L1, H1, then L1b, H1b, H1c, K2a, K2b, K2
 
 - Forked from `main` at 404c2d4b9; `main` last merged in at a57930038 (the map editor, its questions, the licence notices).
 - Every piece is merged. Snapshot version 88, both kernel hashes re-pinned, game version 2652B cut on the branch.
-- Open issue files the branch filed: low 26-12-21-23, low 26-12-22-06, -08 to -10, -12, -14 to -16, -18, -23, nit -24, low -25, -27 to -30.
+- Open issue files the branch filed: low 26-12-21-23, low 26-12-22-06, -08 to -10, -12, -14 to -16, -18, -23, nit -24, low -25, -27 to -30, -33.
 
 ## In flight (orchestrator)
 
@@ -136,7 +136,7 @@ Nothing. The first design of L2c (`worktree-agent-a4e2d889753657352`, 759c1b498)
 
 ## Resume here (orchestrator)
 
-Left: the cloud gate on this branch (`gate.yml`), the developer's word, the merge into `main`, then the docs commit there: the held steps below into `PLAYTEST.md`, this runway trimmed to its follow-ups, the worktree and the branch removed. When `main` has moved in code, merge it in here and run the gate again first. Next free issue number: 26-12-22-31.
+The developer's word is given (2026-12-22): merge once the cloud gate is green, by its log and not only its tick. Left: the cloud gate on this branch (`gate.yml`), the merge into `main`, then the docs commit there: the held steps below into `PLAYTEST.md`, this runway trimmed to its follow-ups, the worktree and the branch removed. When `main` has moved in code, merge it in here and run the gate again first. Next free issue number: 26-12-22-34 (-31 and -32 are on `feature/physics-exact`).
 
 ## Leftovers (orchestrator)
 
