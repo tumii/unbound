@@ -68,6 +68,10 @@ namespace unbound {
 ///   its own). A k_respawn_refused is decoded (its reason is not published), adds one to the
 ///   published `LocalPlayerView::respawn_refusals` (SessionViewBuilder::setRespawnRefusals) and
 ///   clears an armed spawn retry.
+///   A joiner without an agent id takes its published team from its own request: a spectate
+///   request makes it k_spectator_team, so its bodiless kind is k_watching from that iteration on
+///   (the spectator cameras and the rewind), a join or auto request makes it 0 until the server's
+///   k_team_assigned.
 ///   Join order in a mode with teams: the host builds no body before a team pick (GameHost's "No
 ///   body before a team" rule), so a k_spawn_request that reaches the host before this client's
 ///   k_team_request is answered with k_pick_team_first_line and an unspawned Welcome, is only

@@ -1299,6 +1299,11 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             if (std::optional<TeamRequest> const team_request = team_cursor.take(team_buffer)) {
                 watching_by_choice =
                     team_request->spectate && !ui::isLocalDuelist(session_view.current().match);
+                // Without an id no stats row and no assignment ever names our team, so the pick
+                // itself does.
+                if (joiner_link.local_id == k_unspawned_agent_id) {
+                    session_team = team_request->spectate ? k_spectator_team : 0;
+                }
                 TeamRequestData data;
                 data.kind = team_request->spectate    ? TeamRequestKind::k_spectate
                             : team_request->auto_pick ? TeamRequestKind::k_auto_team
