@@ -129,7 +129,14 @@ void ReliableStream::applyAck(std::uint64_t acked_seq) {
     }
     if (!retired_any) return;
     m_backoff_shift = 0;
-    if (all_clean) m_karn_first_sent = newest_first_sent;
+    if (all_clean) {
+        m_karn_first_sent = newest_first_sent;
+        m_unsampled_acks = 0;
+    } else if (m_config.resent_sample_after_acks > 0 && newest_first_sent &&
+               ++m_unsampled_acks >= m_config.resent_sample_after_acks) {
+        m_karn_first_sent = newest_first_sent;
+        m_unsampled_acks = 0;
+    }
 }
 
 void ReliableStream::unwrap(std::vector<std::byte> datagram,
@@ -259,6 +266,7 @@ std::optional<std::vector<std::byte>> ReliableStream::drainAck(std::int64_t now_
 }
 
 void ReliableStream::addRttSample(std::int64_t sample_ticks) {
+    m_unsampled_acks = 0;
     double const sample =
         static_cast<double>(std::clamp<std::int64_t>(sample_ticks, 0, m_config.max_rto_ticks));
     if (!m_rtt) {
@@ -297,6 +305,7 @@ void ReliableStream::reset(std::uint32_t epoch) {
     m_rtt.reset();
     m_backoff_shift = 0;
     m_karn_first_sent.reset();
+    m_unsampled_acks = 0;
     m_ack_untimed = false;
     m_latest_ack_tick.reset();
 }

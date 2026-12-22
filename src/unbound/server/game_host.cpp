@@ -1261,16 +1261,21 @@ constexpr std::int64_t k_host_stream_initial_rto_ticks = 5;
 constexpr std::int64_t k_host_stream_min_rto_ticks = 3;
 // Ceiling of a joiner stream's timeout and backoff: 1 s, far below the stuck-peer release.
 constexpr std::int64_t k_host_stream_max_rto_ticks = 100;
+// Acks in a row without a round-trip sample after which a joiner stream takes one from a resent
+// seq.
+constexpr int k_host_stream_resent_sample_acks = 16;
 // How many times a kick's refusal datagrams are sent.
 constexpr int k_kick_refusal_repeats = 3;
 
-// ISSUE 26-12-12-06 Host joiner stream never leaves its initial timeout without snapshot acks
 /// \brief The reliable stream config of every joiner: a timeout from the measured round trip,
-///   5 ticks until the first sample, between 3 and 100 ticks after it, no early resends.
+///   5 ticks until the first sample, between 3 and 100 ticks after it, no early resends, and a
+///   sample from a resent seq after 16 acks in a row without one, because a delayed joiner acks no
+///   snapshot and its round trip would otherwise never be measured.
 ReliableStreamConfig hostJoinerStreamConfig() {
     return ReliableStreamConfig{.initial_rto_ticks = k_host_stream_initial_rto_ticks,
                                 .min_rto_ticks = k_host_stream_min_rto_ticks,
-                                .max_rto_ticks = k_host_stream_max_rto_ticks};
+                                .max_rto_ticks = k_host_stream_max_rto_ticks,
+                                .resent_sample_after_acks = k_host_stream_resent_sample_acks};
 }
 
 }  // namespace
