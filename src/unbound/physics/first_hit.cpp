@@ -153,15 +153,21 @@ struct FewRoots {
     std::array<double, 8> t{};
     std::size_t count = 0;
 
-    void pushBack(double root) { t[count++] = root; }
     double* begin() { return t.data(); }
     double* end() { return t.data() + count; }
 };
 
+/// \brief Appends `root` to `*out`.
+/// \pre `out` has room: one polynomial has at most 6 turns and ends together.
+void append(double root, FewRoots* out) { out->t[out->count++] = root; }
+
+/// \brief Appends `root` to `*out`.
+void append(double root, std::vector<double>* out) { out->push_back(root); }
+
 /// \brief Appends `t` to `*out` when it lies in [0, 1].
 template <typename Roots>
 void addInside(double t, Roots* out) {
-    if (t >= 0.0 && t <= 1.0) out->pushBack(t);
+    if (t >= 0.0 && t <= 1.0) append(t, out);
 }
 
 /// \brief Appends `p`'s root in [0, 1] to `*out`; a constant has none.
@@ -206,12 +212,12 @@ template <std::size_t N, typename Roots>
 void addBracketedRoots(Coefficients<N> const& p, FewRoots turns, Roots* out) {
     double a = 0.0;
     double value_a = valueAt(p, a);
-    if (value_a == 0.0) out->pushBack(a);
-    turns.pushBack(1.0);
+    if (value_a == 0.0) append(a, out);
+    append(1.0, &turns);
     for (double const b : turns) {
         double const value_b = valueAt(p, b);
         if (value_b == 0.0) {
-            out->pushBack(b);
+            append(b, out);
         } else if (value_a != 0.0 && (value_a < 0.0) != (value_b < 0.0)) {
             double lo = a;
             double hi = b;
@@ -219,7 +225,7 @@ void addBracketedRoots(Coefficients<N> const& p, FewRoots turns, Roots* out) {
                 double const mid = 0.5 * (lo + hi);
                 ((valueAt(p, mid) < 0.0) == (value_a < 0.0) ? lo : hi) = mid;
             }
-            out->pushBack(0.5 * (lo + hi));
+            append(0.5 * (lo + hi), out);
         }
         a = b;
         value_a = value_b;
@@ -289,8 +295,8 @@ struct PipeSection {
 
 /// \brief Replaces `*out` with the features of `pipe`'s cross-section.
 /// \pre `pipe.kind` is k_arc or k_bend.
-/// \detail Every sweep end has its two corners. One with a face (bendSweepEndFaced; an arc's
-/// always)
+/// \detail Every sweep end has its two corners. One with a face (bendSweepEndFaced; an arc has
+/// both)
 ///   also has its rounded lip or its straight cut; a wall thinner than the overlap test rounds has
 ///   the cut.
 void readSection(StructurePrimitive const& pipe, PipeSection* out) {
