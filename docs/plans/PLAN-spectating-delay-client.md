@@ -51,7 +51,7 @@ After L2b the host sends a delayed joiner batches of the past instead of the liv
    - then each message as `k_message`.
 
    A batch the decoder refuses is dropped with its messages. A batch with another `map_generation` than the reader's starts a new reader: playback goes on at the new map's first world, also when the viewer had rewound, as a map change clears the live buffer today.
-2. **The playout head** is where "now" is for the viewer. It stays `k_delay_playout_ns` (150 ms: three batches) behind the newest world, so late batches do not stop the picture. `nextPlayoutHead`, sketched below, moves it with wall time and steers gently.
+2. **The playout head** is where "now" is for the viewer. It stays `k_delay_playout_ns` (500 ms: ten batches) behind the newest world, so late batches do not stop the picture. The stream resends a lost batch only after about a round trip: `probes/spectating-4/` measured a 99th percentile of 140 ms at 2 % loss and 120 ms round trip, 253 ms at 5 % and 120 ms, 359 ms at 2 % and 280 ms. Half a second covers these, and next to a delay of many seconds nobody notices it. `nextPlayoutHead`, sketched below, moves it with wall time and steers gently.
 3. **`publish`** steps `nextSpoolState` with the playout head as `head`. At the head, it publishes at the head with `at_live` true; rewound, at the clock's position. The clock handed to the publisher ends at the reader's end, so rounds get their lookahead. The `PlaybackView` is then set again with `end_ns` = the head, so the timeline ends where the viewer's "now" is.
 4. **After the publisher,** on the delayed view:
    - as in a spooled view today: forced team moves, respawn refusals, ping, connect progress, session profile, replay status, local death;
@@ -89,7 +89,7 @@ After L2b the host sends a delayed joiner batches of the past instead of the liv
 
 ```cpp
 /// \brief How far behind the newest delayed world the picture plays.
-inline constexpr NanosecondI64 k_delay_playout_ns = 150'000'000 * ns;
+inline constexpr NanosecondI64 k_delay_playout_ns = 500'000'000 * ns;
 /// \brief An error of the playout head above this jumps instead of steering.
 inline constexpr NanosecondI64 k_delay_resync_ns = 1'000'000'000 * ns;
 /// \brief The least wall time between two such jumps.
@@ -278,7 +278,7 @@ None.
 ## Ready checklist (planner)
 
 - [x] Every new function has `\brief`, and `\pre` where real.
-- [x] Numbers: the batch is 50 ms (L2a), the playout three of them; the resync bounds and 5 % steering are planner's choices; the buffer's growth is the byte-delta rate of `probes/spectating-3/` (130 to 171 KB/s).
+- [x] Numbers: the batch is 50 ms (L2a), the playout ten of them (`probes/spectating-4/`); the resync bounds and 5 % steering are planner's choices; the buffer's growth is the byte-delta rate of `probes/spectating-3/` (130 to 171 KB/s).
 - [x] Every "Current state" claim is cited from code read at 4785ed181; L2a and L2b from their plans.
 - [x] No geometric premise; the publisher already plays 20 Hz buffers.
 - [x] Playtest steps `P-SPEC-04` and `P-SPEC-05` are free on the branch.

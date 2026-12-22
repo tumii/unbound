@@ -78,6 +78,7 @@ All taken by the developer on 2026-12-21 in the planning session; no probe yet.
 - Probes `probes/spectating-2/` and `probes/spectating-3/` (BASE 2bfd44427; `tests/stress:stress_harness`, 32 clients, ctf, 120 s each on `katabatic_ta` / `dangerous_crossing_ta`; all sanity lines passed), KB/s per spectator:
   - live client 48.2 / 40.1; replay records as they are 170.8 / 129.5; record-delta stream 77.7 / 59.0 (messages 17.6 / 17.8 of it);
   - largest 5-tick batch 14.7 / 11.3 KB (13 / 10 reliable seqs of 1024); encoding 0.04 ms per tick; 300 s of ring about 23 MB.
+- Probe `probes/spectating-4/` (BASE 86b274232): a stream without outside round-trip samples resends for good at every round trip of 60 ms and more; taking a sample from a resent seq after 16 acks without one ends that at all round trips up to 990 ms and after a rise, and gives a stream with outside samples the same copies and lateness as before. Under loss, delayed joiners' batches then come as late as live joiners' (99th percentile 253 ms at 5 % loss and 120 ms round trip), so the delayed picture's buffer is 500 ms (L2c, L3).
 
 ## Branch rules
 
@@ -105,7 +106,7 @@ Three tracks that do not depend on each other (knowledge, delay, HUD). Inside a 
 | L1d | `PLAN-spectating-delay-picks.md`: a team pick the mode has not got is refused for a joiner without an id too, so it no longer ends the delay (`teamPlayable`) | low | L1c; before L2b (shared `game_host.cpp`) | **merged** |
 | L2a | `PLAN-spectating-delay-ring.md`: `k_delay_batch`, `k_delay_state`, `net/delay_stream` (codecs, `DelayWorldDecoder`), `server/delay_ring` (`DelayRing`); pure, nothing sends yet (D17) | normal | none | **merged** |
 | L2b | `PLAN-spectating-delay-stream.md`: `GameHost` withholds the live match from delayed joiners, sends them due batches, and switches joiners both ways (D1 to D3, D16) | high | L1c, L1d, L2a | **merged** |
-| L2c | `PLAN-spectating-delay-resend.md`: the host's reliable stream holds its backoff until a seq is acked without a timeout resend (`hold_backoff`, host only), so a delayed joiner's batches go out once and not twice; closes ISSUE 26-12-12-06 | normal | L2b (shared `game_host.cpp`); may run beside L3 | ready |
+| L2c | `PLAN-spectating-delay-resend.md`: after 16 acks without a round-trip sample the host's reliable stream takes one from a resent seq (`resent_sample_after_acks`, host only), so a delayed joiner's batches go out once and not several times; replaces the `hold_backoff` design parked at 759c1b498; closes ISSUE 26-12-12-06 | normal | L2b (shared `game_host.cpp`); may run beside L3 | ready |
 | L3 | `PLAN-spectating-delay-client.md`: `session/delayed_spool` plays the batches through the replay publisher; `client_session` switches at `k_delay_state`; label and countdown (D19) | high | L2b; not beside H1c or K2c (`main.cpp`, `session_datums.hpp`) | ready |
 | L4 | `PLAN-spectating-delay-overview.md`: `session/overview_log` answers the browser overview late, live in the ladder modes (D18) | low | L1b, L1c | ready |
 | L5 | not written: a time limit on being live with a team but without a body (open decision 1). Changes `joinerDelayed` and, because a player on a team can then be delayed, one rule of L3's client | normal | the developer's answer; L2b, L3 | waits for the developer |
@@ -126,8 +127,10 @@ Suggested order when one lane runs: K1, L1, H1, then L1b, H1b, H1c, K2a, K2b, K2
 
 ## In flight (orchestrator)
 
-- L3, `worktree-agent-adc8cbd84c31454e4` (60993a88a): coded and green; the branch is merged into its worktree next, then tester (end to end against a delaying host), reviewer_high.
-- L2c and L4, coders in their own worktrees, both in `game_host.*` (different places). L5 waits for the developer.
+- L3, `worktree-agent-adc8cbd84c31454e4` (95d73cb72; `feature/spectating` with L2b is merged into it): coded, tested against a delaying host, reviewed; fix round 1 (header of `LocalPlayerView::agent_id`, session info after a delay, playout 500 ms).
+- L4, `worktree-agent-a9b3de022f543398b` (da9dbbeba): coded and green, in test.
+- L2c, a new coder in its own worktree. The first design (`hold_backoff`, `worktree-agent-a4e2d889753657352`, 759c1b498) is dropped: do not merge that branch.
+L5 waits for the developer; then the cleanup plan (planner).
 
 ## Resume here (orchestrator)
 
