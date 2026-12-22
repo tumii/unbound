@@ -121,6 +121,27 @@ def browser_session(playwright, chromium, results, out, tmp):
             context.close()
 
 
+@contextlib.contextmanager
+def answering(page, accept):
+    """While it lasts, every dialog of `page` is accepted (with `accept`) or else dismissed. Yields
+    the list of (type, message) of the dialogs it answered, filled as they come; its listener is
+    removed at the end."""
+    answered = []
+
+    def answer(dialog):
+        answered.append((dialog.type, dialog.message))
+        if accept:
+            dialog.accept()
+        else:
+            dialog.dismiss()
+
+    page.on("dialog", answer)
+    try:
+        yield answered
+    finally:
+        page.remove_listener("dialog", answer)
+
+
 class EditorPage:
     """Drives one loaded editor page or frame through its own controls, with mouse and keyboard."""
 
@@ -469,15 +490,16 @@ class EditorPage:
         return read_manifest(bundle), bundle
 
     def open(self, bundle):
-        """Opens a .unbmap and waits until it is drawn. Raises RuntimeError when the editor refuses
-        it."""
+        """Opens a .unbmap and waits until it is drawn, accepting every question on the way. Raises
+        RuntimeError when the editor refuses it."""
         self.frame.evaluate("""() => {
             editorCheck.previous = editorCheck.model;
             document.getElementById('statusLine').textContent = ''; }""")
         self.frame.set_input_files("#openInput", [])
-        self.frame.set_input_files("#openInput", str(bundle))
-        self.frame.wait_for_function("""() => editorCheck.model !== editorCheck.previous ||
-            document.getElementById('statusLine').textContent.startsWith('open failed')""")
+        with answering(self.page, accept=True):
+            self.frame.set_input_files("#openInput", str(bundle))
+            self.frame.wait_for_function("""() => editorCheck.model !== editorCheck.previous ||
+                document.getElementById('statusLine').textContent.startsWith('open failed')""")
         if self.status().startswith("open failed"):
             raise RuntimeError(self.status())
 

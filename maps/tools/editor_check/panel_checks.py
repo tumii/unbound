@@ -14,7 +14,7 @@ import tempfile
 import time
 import zipfile
 
-from session import EDITOR_PAGE, ROOT, EditorPage, check_bundle
+from session import EDITOR_PAGE, ROOT, EditorPage, answering, check_bundle
 
 NAME = "zz_editor_check"
 COPY = ROOT / f"maps/{NAME}_source"
@@ -111,11 +111,13 @@ def open_tab(session, base):
 
 
 def pick(editor, name):
-    """Opens map `name` from the dropdown; returns the status line."""
-    editor.frame.select_option("#mapSelect", name)
-    editor.frame.wait_for_function(
-        "(end) => document.getElementById('statusLine').textContent.endsWith(end)",
-        arg=f"(maps/{name}_source)")
+    """Opens map `name` from the dropdown, accepting every question on the way; returns the status
+    line."""
+    with answering(editor.page, accept=True):
+        editor.frame.select_option("#mapSelect", name)
+        editor.frame.wait_for_function(
+            "(end) => document.getElementById('statusLine').textContent.endsWith(end)",
+            arg=f"(maps/{name}_source)")
     return editor.status()
 
 
@@ -265,25 +267,15 @@ def choose_player(page, config, accept):
     """Clicks `config` in the player menu, which must be open, and answers a dialog with `accept`.
     With `accept` the click must reload the panel, which it waits for; so it also serves a choice
     that asks nothing. Returns the dialogs' messages."""
-    messages = []
-
-    def answer(dialog):
-        messages.append(dialog.message)
-        if accept:
-            dialog.accept()
-        else:
-            dialog.dismiss()
-
-    page.on("dialog", answer)
     entry = page.locator("#player-menu-list button", has_text=f"({config})")
-    if accept:
-        with page.expect_navigation():
+    with answering(page, accept) as answered:
+        if accept:
+            with page.expect_navigation():
+                entry.click()
+        else:
             entry.click()
-    else:
-        entry.click()
-        page.wait_for_timeout(500)
-    page.remove_listener("dialog", answer)
-    return messages
+            page.wait_for_timeout(500)
+    return [message for _, message in answered]
 
 
 def check_players(session, base):
