@@ -855,13 +855,14 @@ TEST(DefaultSpectatorLayoutTest, HasTwoTeamListsAndThePlaybackControls) {
     EXPECT_EQ(dials, 1);
 }
 
-// Nothing overlaps at 720p and 1080p, and everything is on screen.
+// Nothing overlaps at 720p and 1080p apart from elements of one group, and everything is on screen.
 TEST(DefaultSpectatorLayoutTest, NoTwoElementsOverlapAndAllAreOnScreenAt720pAnd1080p) {
     render::HudLayout const layout =
         render::parseHudLayout(spectatorHudLinesFromConfig(GameConfig{}));
     for (auto const& [w, h] : {std::pair{1280.0f, 720.0f}, std::pair{1920.0f, 1080.0f}}) {
         std::vector<render::HudRect> rects;
         std::vector<std::string> names;
+        std::vector<std::string> groups;
         for (render::HudElement const& e : layout.elements) {
             if (!e.enabled) continue;
             render::HudRect const r = render::resolveHudRect(e, w, h, 0.0f, 0.0f);
@@ -871,9 +872,11 @@ TEST(DefaultSpectatorLayoutTest, NoTwoElementsOverlapAndAllAreOnScreenAt720pAnd1
             EXPECT_LE(r.y + r.h, h) << e.name << " at " << w;
             rects.push_back(r);
             names.push_back(e.name);
+            groups.push_back(e.group);
         }
         for (std::size_t i = 0; i < rects.size(); ++i) {
             for (std::size_t j = i + 1; j < rects.size(); ++j) {
+                if (!groups[i].empty() && groups[i] == groups[j]) continue;
                 render::HudRect const& a = rects[i];
                 render::HudRect const& b = rects[j];
                 bool const overlap =

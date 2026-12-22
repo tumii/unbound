@@ -3062,8 +3062,19 @@ std::array<std::string, 64> withDebugVectorsEnabled(std::array<std::string, 64> 
     return lines;
 }
 
-TEST(ShippedHudFileTest, EnabledDebugVectorsOverlapsNothingFittedOrNotAt16x9Sizes) {
-    std::array<std::string, 64> const input = withDebugVectorsEnabled(defaultHudLines());
+// `lines` as they draw while no player is followed: the `when=follow` lines emptied.
+std::array<std::string, 64> withoutFollowLines(std::array<std::string, 64> lines) {
+    for (std::string& line : lines) {
+        auto const parsed = parseHudElement(line, 0);
+        auto const* e = std::get_if<HudElement>(&parsed);
+        if (e != nullptr && e->when == HudShowWhen::k_follow) line.clear();
+    }
+    return lines;
+}
+
+TEST(ShippedHudFileTest, EnabledDebugVectorsOverlapsNothingInThePlayersOwnViewFittedOrNot) {
+    std::array<std::string, 64> const input =
+        withoutFollowLines(withDebugVectorsEnabled(defaultHudLines()));
     for (auto const& [w, h] : k_fit_sizes) {
         expectNoOverlapWithSixRowBackdrop(input, w, h, "unfitted");
         expectNoOverlapWithSixRowBackdrop(fitHudLines(input, w, h).lines, w, h, "fitted");
@@ -3153,7 +3164,7 @@ std::array<std::string, 64> defaultSpectatorLines() {
     return lines;
 }
 
-TEST(SpectatorDefaultsTest, NoTwoEnabledSizedElementsIntersectAtTheReference) {
+TEST(SpectatorDefaultsTest, NoTwoEnabledSizedElementsOfDifferentGroupsIntersectAtTheReference) {
     HudLayout const layout = parseHudLayout(defaultSpectatorLines());
     EXPECT_TRUE(layout.errors.empty());
     float const w = k_ui_reference_width;
@@ -3165,6 +3176,7 @@ TEST(SpectatorDefaultsTest, NoTwoEnabledSizedElementsIntersectAtTheReference) {
     ASSERT_FALSE(sized.empty());
     for (std::size_t i = 0; i < sized.size(); ++i) {
         for (std::size_t j = i + 1; j < sized.size(); ++j) {
+            if (!sized[i].group.empty() && sized[i].group == sized[j].group) continue;
             EXPECT_FALSE(intersects(resolveHudRect(sized[i], w, h, 0, 0),
                                     resolveHudRect(sized[j], w, h, 0, 0)))
                 << sized[i].name << " overlaps " << sized[j].name;
@@ -3172,20 +3184,24 @@ TEST(SpectatorDefaultsTest, NoTwoEnabledSizedElementsIntersectAtTheReference) {
     }
 }
 
-TEST(SpectatorDefaultsTest, BarsSitBelowTheScoreAndInTheTopQuarter) {
+TEST(SpectatorDefaultsTest, StatusBarsSitInsideTheStatusBoxBelowTheFirstTeamsList) {
     std::array<std::string, 64> const lines = defaultSpectatorLines();
     float const w = k_ui_reference_width;
     float const h = k_ui_reference_height;
-    HudRect const score = rectOfName(lines, "score", w, h);
+    HudRect const list = rectOfName(lines, "team1", w, h);
+    HudRect const box = rectOfName(lines, "status_box", w, h);
+    EXPECT_GE(box.y, list.y + list.h);
     int bars = 0;
     for (HudElement const& e : parseHudLayout(lines).elements) {
-        if (!e.enabled || e.type != HudElementType::k_bar) continue;
+        if (!e.enabled || e.type != HudElementType::k_bar || e.group != "status") continue;
         ++bars;
         HudRect const r = resolveHudRect(e, w, h, 0, 0);
-        EXPECT_GE(r.y, score.y + score.h) << e.name;
-        EXPECT_LE(r.y + r.h, h / 4.0f) << e.name;
+        EXPECT_GE(r.x, box.x) << e.name;
+        EXPECT_GE(r.y, box.y) << e.name;
+        EXPECT_LE(r.x + r.w, box.x + box.w) << e.name;
+        EXPECT_LE(r.y + r.h, box.y + box.h) << e.name;
     }
-    EXPECT_GT(bars, 0);
+    EXPECT_EQ(bars, 3);
 }
 
 // -- eventLogPlateRect -------------------------------------------------------------------------

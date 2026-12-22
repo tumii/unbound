@@ -1522,6 +1522,40 @@ std::array<std::string, 64> defaultHudLines() {
           0.0f, 0.0f);
     lines[next++] = serializeHudElement(match_strip);
 
+    // The followed player's additions, drawn only while a player is followed, in the column between
+    // the right speed bar and the weapons box: the list of that player's team, then the replay
+    // timeline (its clocks draw outside the element) and, under it, the transport and speed dial.
+    HudElement pov_team;
+    place(pov_team, HudElementType::k_player_list, "pov_team", HudAnchor::k_right, -44.0f, -5.5f,
+          300.0f, 173.0f);
+    pov_team.when = HudShowWhen::k_follow;
+    pov_team.team_follow = true;
+    pov_team.font_px = 12.0f;
+    pov_team.bg = HudColor{0, 0, 0, 0x70};
+    pov_team.border_px = 1.0f;
+    pov_team.team_border = true;
+    pov_team.team_bg = true;
+    lines[next++] = serializeHudElement(pov_team);
+
+    HudElement pov_timeline;
+    place(pov_timeline, HudElementType::k_timeline, "pov_timeline", HudAnchor::k_bottom_right,
+          -86.0f, -256.0f, 276.0f, 18.0f);
+    pov_timeline.when = HudShowWhen::k_follow;
+    pov_timeline.font_px = 11.0f;
+    lines[next++] = serializeHudElement(pov_timeline);
+
+    HudElement pov_transport;
+    place(pov_transport, HudElementType::k_transport, "pov_transport", HudAnchor::k_bottom_right,
+          -264.0f, -224.0f, 140.0f, 28.0f);
+    pov_transport.when = HudShowWhen::k_follow;
+    lines[next++] = serializeHudElement(pov_transport);
+
+    HudElement pov_speed;
+    place(pov_speed, HudElementType::k_speed_dial, "pov_speed", HudAnchor::k_bottom_right, -44.0f,
+          -224.0f, 212.0f, 28.0f);
+    pov_speed.when = HudShowWhen::k_follow;
+    lines[next++] = serializeHudElement(pov_speed);
+
     return lines;
 }
 

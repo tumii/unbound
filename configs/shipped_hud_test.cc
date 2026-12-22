@@ -72,15 +72,7 @@ TEST(ShippedHudFileTest, SpectatorLinesEqualGameConfigDefaults) {
     }
 }
 
-// `line` without a `pivot=` token that only repeats the anchor, which the canonical form omits.
-std::string withoutRedundantPivot(std::string line, render::HudElement const& e) {
-    std::size_t const at = line.find(" pivot=");
-    if (e.pivot != e.anchor || at == std::string::npos) return line;
-    std::size_t const end = line.find(' ', at + 1);
-    return line.erase(at, end == std::string::npos ? end : end - at);
-}
-
-TEST(ShippedHudFileTest, EveryLineSerializesToItselfApartFromARedundantPivot) {
+TEST(ShippedHudFileTest, EveryLineSerializesToItself) {
     for (std::string const path : {"configs/default.hud.cfg", "configs/video.hud.cfg"}) {
         DomainParseResult const parsed = hudFile(path);
         EXPECT_TRUE(parsed.errors.empty()) << path;
@@ -90,8 +82,8 @@ TEST(ShippedHudFileTest, EveryLineSerializesToItselfApartFromARedundantPivot) {
                 auto const element = render::parseHudElement(line, 0);
                 ASSERT_TRUE(std::holds_alternative<render::HudElement>(element))
                     << path << ": " << line;
-                auto const& e = std::get<render::HudElement>(element);
-                EXPECT_EQ(render::serializeHudElement(e), withoutRedundantPivot(line, e)) << path;
+                EXPECT_EQ(render::serializeHudElement(std::get<render::HudElement>(element)), line)
+                    << path;
             }
         }
     }

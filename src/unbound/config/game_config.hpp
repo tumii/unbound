@@ -651,12 +651,14 @@ struct GameConfig {
     // anchor=... offset=...` line per element, order = draw order, an empty line = no element), the
     // `hud` domain's whole surface. The running game re-reads its active `.hud.cfg` file about once
     // a second and reparses it into a render::HudLayout (shell:hot_reload's updateHotReload); a
-    // line that fails to parse contributes an error and no element. hud_element_1..25 default to
+    // line that fails to parse contributes an error and no element. hud_element_1..29 default to
     // render::defaultHudLines()'s layout, which is configs/default.hud.cfg's, SPELLED OUT
     // INDEPENDENTLY here (this module stays free of a `render` dependency, world only) -- same
     // reasoning as the loadout defaults below matching unbound/game/loadout.hpp's defaultLoadout
-    // without including it. hud_element_26..64 are empty (no element) until the user (or the
-    // browser panel) adds more.
+    // without including it. hud_element_26..29 draw only while the HUD shows a followed player
+    // (`when=follow`): that player's team list, and a short timeline, transport and speed dial
+    // between the right speed bar and the weapons box. hud_element_30..64 are empty (no element)
+    // until the user (or the browser panel) adds more.
     std::string hud_element_1 = "type=ping name=ping anchor=top-left offset=284,8";
     std::string hud_element_2 = "type=fps name=fps anchor=top-left offset=204,8";
     std::string hud_element_3 =
@@ -715,10 +717,18 @@ struct GameConfig {
         "bg=#00000070 font=13";
     std::string hud_element_24 = "type=banner name=banner anchor=top offset=0,260 font=26";
     std::string hud_element_25 = "type=match_strip name=match_strip anchor=top offset=0,72";
-    std::string hud_element_26;
-    std::string hud_element_27;
-    std::string hud_element_28;
-    std::string hud_element_29;
+    std::string hud_element_26 =
+        "type=player_list name=pov_team when=follow anchor=right offset=-44,-5.5 size=300,173 "
+        "team=follow bg=#00000070 border=1 team_border=1 team_bg=1 font=12";
+    std::string hud_element_27 =
+        "type=timeline name=pov_timeline when=follow anchor=bottom-right offset=-86,-256 "
+        "size=276,18 font=11";
+    std::string hud_element_28 =
+        "type=transport name=pov_transport when=follow anchor=bottom-right offset=-264,-224 "
+        "size=140,28";
+    std::string hud_element_29 =
+        "type=speed_dial name=pov_speed when=follow anchor=bottom-right offset=-44,-224 "
+        "size=212,28";
     std::string hud_element_30;
     std::string hud_element_31;
     std::string hud_element_32;
@@ -756,57 +766,84 @@ struct GameConfig {
     std::string hud_element_64;
 
     // The spectator layout, the same grammar and re-read as hud_element_*, used
-    // while watching (usesSpectatorCameras) or in a replay. spectator_element_1..12 default to the
-    // two team player lists, score, eventlog, chat, minimap, the followed player's three vital
-    // bars and the replay speed dial, transport and timeline; 13 is the crosshair (its `file=` is
-    // required by the grammar but unused: the set drawn is the one the player layout's crosshair
-    // names), drawn only in a first-person follow (HudState::crosshair_hud); 14 is the queue line,
-    // 15 the round banner and 16 the match strip; 17..64 are empty.
-    std::string spectator_element_1 = "type=score name=score anchor=top offset=0,12 size=520,40";
+    // while watching (usesSpectatorCameras) or in a replay. The top (score, eventlog, minimap,
+    // queue line, round banner, match strip, ping, fps: 1, 4, 6, 14, 15, 16, 26, 27) is the player
+    // layout's, line for line. 2 and 3 are the two team lists, 21..24 each team's O and D voice
+    // timers under its list. The followed player's status box with its three bars (7, 8, 9, 17),
+    // weapons box (19, 20) and speed bar (18) stand under the left list and draw only while a
+    // player is followed; the chat (5) stands on the right. While the followed player is on team 2
+    // both change sides (`mirror=follow`). 10, 11 and 12 are the replay speed dial, transport and
+    // timeline at the bottom centre, 25 the voice menu above them. 13 is the crosshair (its `file=`
+    // is required by the grammar but unused: the set drawn is the one the player layout's crosshair
+    // names), drawn only in a first-person follow (HudState::crosshair_hud). 28..64 are empty.
+    std::string spectator_element_1 =
+        "type=score name=score anchor=top offset=0,8 size=440,56 bg=#00000070 border=1 "
+        "team_border=1 team_bg=1";
     std::string spectator_element_2 =
-        "type=player_list name=team1 anchor=left pivot=left offset=12,20 size=380,240 team=1 "
-        "bg=#00000080 border=2 team_border=1 team_bg=1";
+        "type=player_list name=team1 anchor=top-left offset=8,268 size=380,180 team=1 "
+        "bg=#00000070 border=1 team_border=1 team_bg=1 font=12";
     std::string spectator_element_3 =
-        "type=player_list name=team2 anchor=right pivot=right offset=-12,20 size=380,240 team=2 "
-        "bg=#00000080 border=2 team_border=1 team_bg=1";
+        "type=player_list name=team2 anchor=top-right offset=-8,268 size=380,180 team=2 "
+        "bg=#00000070 border=1 team_border=1 team_bg=1 font=12";
     std::string spectator_element_4 =
-        "type=eventlog name=eventlog anchor=top-right offset=-12,60 size=420,180";
+        "type=eventlog name=eventlog anchor=top-right offset=-8,8 size=396,252 font=13";
     std::string spectator_element_5 =
-        "type=chat name=chat anchor=bottom-left offset=16,-100 size=400,100";
+        "type=chat name=chat mirror=follow anchor=bottom-right offset=-8,-8 size=320,208";
     std::string spectator_element_6 =
-        "type=minimap name=minimap anchor=top-left offset=12,12 size=180,180 range=2000 terrain=1 "
-        "shots=1 heading_up=0";
+        "type=minimap name=minimap anchor=top-left offset=8,8 size=180,180 bg=#00000080 border=1 "
+        "team_border=1 team_bg=1 range=2000 terrain=1 shots=1 heading_up=0";
     std::string spectator_element_7 =
-        "type=bar name=health anchor=top offset=-140,76 size=100,10 stat=health";
+        "type=panel name=status_box group=status when=follow mirror=follow anchor=bottom-left "
+        "offset=8,-146 size=135,70 bg=#00000070 border=1 team_border=1 team_bg=1";
     std::string spectator_element_8 =
-        "type=bar name=shield anchor=top offset=0,76 size=100,10 stat=shield";
+        "type=bar name=shield group=status when=follow mirror=follow anchor=bottom-left "
+        "offset=13,-191 size=125,7.5 font=10 stat=shield";
     std::string spectator_element_9 =
-        "type=bar name=energy anchor=top offset=140,76 size=100,10 stat=energy";
+        "type=bar name=health group=status when=follow mirror=follow anchor=bottom-left "
+        "offset=13,-171 size=125,7.5 font=10 stat=health";
     std::string spectator_element_10 =
-        "type=speed_dial name=speed anchor=bottom offset=280,-58 size=220,44";
+        "type=speed_dial name=speed anchor=bottom offset=124,-44 size=220,44";
     std::string spectator_element_11 =
-        "type=transport name=transport anchor=bottom offset=0,-58 size=240,36";
+        "type=transport name=transport anchor=bottom offset=-114,-57 size=240,36";
     std::string spectator_element_12 =
-        "type=timeline name=timeline anchor=bottom offset=0,-12 size=900,28";
+        "type=timeline name=timeline anchor=bottom offset=0,-8 size=488,28 font=14";
     std::string spectator_element_13 =
         "type=crosshair name=crosshair anchor=center offset=0,0 file=default";
     // ISSUE 26-12-06-18 the queue line is clipped for names longer than about four characters
     std::string spectator_element_14 =
-        "type=queue name=queue anchor=top pivot=top-right offset=-268,24 size=168,28 "
+        "type=queue name=queue anchor=top pivot=top-right offset=-228,36 size=208,28 "
         "bg=#00000070 font=13";
     std::string spectator_element_15 = "type=banner name=banner anchor=top offset=0,260 font=26";
     std::string spectator_element_16 = "type=match_strip name=match_strip anchor=top offset=0,72";
-    std::string spectator_element_17;
-    std::string spectator_element_18;
-    std::string spectator_element_19;
-    std::string spectator_element_20;
-    std::string spectator_element_21;
-    std::string spectator_element_22;
-    std::string spectator_element_23;
-    std::string spectator_element_24;
-    std::string spectator_element_25;
-    std::string spectator_element_26;
-    std::string spectator_element_27;
+    std::string spectator_element_17 =
+        "type=bar name=energy group=status when=follow mirror=follow anchor=bottom-left "
+        "offset=13,-151 size=125,7.5 font=10 stat=energy";
+    std::string spectator_element_18 =
+        "type=bar name=speed_bar when=follow mirror=follow anchor=bottom-left offset=151,-20 "
+        "size=28,184 font=10 orientation=v stat=speed";
+    std::string spectator_element_19 =
+        "type=panel name=weapons_box group=weapons when=follow mirror=follow anchor=bottom-left "
+        "offset=8,-8 size=135,130 bg=#00000070 border=1 team_border=1 team_bg=1";
+    std::string spectator_element_20 =
+        "type=weapons name=weapons group=weapons when=follow mirror=follow anchor=bottom-left "
+        "offset=13,-13 size=125,120 font=10 keys=0";
+    std::string spectator_element_21 =
+        "type=voice_timers name=team1_o anchor=top-left offset=8,456 size=186,40 timers=offense "
+        "team=1 bg=#00000070 border=1 team_border=1 team_bg=1 font=13";
+    std::string spectator_element_22 =
+        "type=voice_timers name=team1_d anchor=top-left offset=202,456 size=186,40 "
+        "timers=defense team=1 bg=#00000070 border=1 team_border=1 team_bg=1 font=13";
+    std::string spectator_element_23 =
+        "type=voice_timers name=team2_o anchor=top-right offset=-202,456 size=186,40 "
+        "timers=offense team=2 bg=#00000070 border=1 team_border=1 team_bg=1 font=13";
+    std::string spectator_element_24 =
+        "type=voice_timers name=team2_d anchor=top-right offset=-8,456 size=186,40 "
+        "timers=defense team=2 bg=#00000070 border=1 team_border=1 team_bg=1 font=13";
+    std::string spectator_element_25 =
+        "type=voice_menu name=voice_menu anchor=bottom offset=0,-101 size=408,124 bg=#00000070 "
+        "border=1 team_border=1 team_bg=1";
+    std::string spectator_element_26 = "type=ping name=ping anchor=top-left offset=284,8";
+    std::string spectator_element_27 = "type=fps name=fps anchor=top-left offset=204,8";
     std::string spectator_element_28;
     std::string spectator_element_29;
     std::string spectator_element_30;
