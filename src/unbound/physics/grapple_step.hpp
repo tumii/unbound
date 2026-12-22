@@ -92,12 +92,12 @@ enum class RopeUpdate : std::uint8_t { k_intact, k_snapped };
 ///   structures first, in `map.structures` order (so index j < `map.structures.size()` is
 ///   `map.structures[j]`), then one solid per live deployable.
 /// \detail "Sweep X->Y" = a sphere of `Grapple::rope_radius / 2` swept from X to Y against
-///   `solids` (exact to within a fraction of that radius over any leg length); its contact is the
-///   first solid touched along the way (lower index on a tie), with a contact point c and an
-///   outward normal n. "Snap" = return `k_snapped` at once, the pivots as they were. The far end
-///   moves unless `phase == k_attached && target == k_world`; the anchor's structure is
-///   `target_id` when `phase == k_attached && target == k_world && target_id <
-///   map.structures.size()`. In order:
+///   `solids`, exact over any leg length (`firstHit`, physics/first_hit.hpp: a solid of any
+///   thickness on the leg is met); its contact is the first solid touched along the way (lower
+///   index on a tie), with a contact point c and an outward normal n. "Snap" = return
+///   `k_snapped` at once, the pivots as they were. The far end moves unless `phase == k_attached
+///   && target == k_world`; the anchor's structure is `target_id` when `phase == k_attached &&
+///   target == k_world && target_id < map.structures.size()`. In order:
 ///   1. Any pivot whose `structure` is out of range of `map.structures`, or whose (kind, feature)
 ///      has no `ropePivotAxis` (`k_point` excepted): snap.
 ///   2. Re-solve, far side first (i = pivot_count-1 .. 0), with A = the next kept pivot's
