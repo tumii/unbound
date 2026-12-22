@@ -336,9 +336,10 @@ void projectOntoSlice(Slice const& slice, Vec3<Length>* pos, Vec3<Speed>* vel);
 
 /// \brief Shield regen rate (hitpoints/second) `seconds_since_gate_opened` after the no-damage gate
 ///   (k_shield_regen_delay, constants.hpp) has already elapsed -- an exponential ramp.
-/// \detail An exponential e^(1 + 1.5 t); an empty shield refills in ~3.5s. Not `constexpr`:
-///   std::exp isn't. Exposed as its own function (not inlined into step()) so the curve shape is
-///   independently testable. Grows
+/// \detail An exponential e^(1 + 1.5 t); integrated exactly an empty shield would refill in about
+///   3.75 s; `stepShield` and `stepDeployableShield` cut each tick's gain to whole hitpoints, which
+///   makes it about 3.9 s. Not `constexpr`: std::exp isn't. Exposed as its own function (not
+///   inlined into step()) so the curve shape is independently testable. Grows
 ///   steeply enough that callers must clamp the integrated result in `double` *before* narrowing to
 ///   PlayerState's `int32_t shield` -- see step()'s own use of it.
 double shieldRegenRateHpPerSecond(double seconds_since_gate_opened);

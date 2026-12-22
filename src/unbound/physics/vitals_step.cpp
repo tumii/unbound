@@ -42,7 +42,15 @@ EnergyTick stepEnergy(PlayerState const& prev, std::size_t dash_count, bool jett
         std::int32_t const lock_tick_millis = lock_millis_for(lock_assist_applied);
         bool const lock_assist_engaged = lock_millis_for(lock_assist_wanted) > 0;
         if (!isOvercharged(prev) && !bucklerUp(prev) && !lock_assist_engaged) {
-            new_energy += static_cast<std::int32_t>(suit_row.energy_regen_per_second * dt_seconds);
+            auto const gain_millis = static_cast<std::int32_t>(
+                std::llround(suit_row.energy_regen_per_second * dt_seconds * 1000.0));
+            std::int32_t owed_millis = new_jet_drain_millis - gain_millis;
+            if (owed_millis < 0) {
+                std::int32_t const gained = (-owed_millis + 999) / 1000;
+                new_energy += gained;
+                owed_millis += gained * 1000;
+            }
+            if (new_energy <= suit_row.energy) new_jet_drain_millis = owed_millis;
         }
         new_ski_lock_millis += lock_tick_millis;
         std::int32_t const drained = new_ski_lock_millis / 1000;

@@ -122,3 +122,4 @@
 //src/unbound/physics:blast_push_smoke_test -> //src/unbound/physics:sim  # link: stepWorld is declared in :types headers and defined in :sim; stepWorld in the smoke test
 //src/unbound/physics:structure_floor_slide_smoke_test -> //src/unbound/physics:sim  # link: stepWorld, declared in :types' world_state.hpp, is defined in :sim
 //src/unbound/physics:ubd_cave_walls_sim_test -> //src/unbound/physics:sim  # link: step/stepWorld, which its :types headers declare, are defined in :sim; stepWorld in the smoke test
+//src/unbound/physics:energy_regen_smoke_test -> //src/unbound/physics:sim  # link: stepWorld, which its :types headers declare, is defined in :sim
