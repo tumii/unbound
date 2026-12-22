@@ -549,7 +549,9 @@ RopeUpdate updateRopePivots(AgentGrapple* grapple, Vec3<Length> const& owner_end
 
     if (updated.pivot_count > 0) {
         Vec3<double> const x = toMm(updated.pivots[updated.pivot_count - 1].far_point);
+        RopePivot const& last = updated.pivots[updated.pivot_count - 1];
         auto const keep = [&](std::size_t j) {
+            if (last.kind == RopePivotKind::k_round && j == last.structure) return false;
             return !(anchor_structure.has_value() && j == *anchor_structure);
         };
         if (std::optional<LegHit> const hit = sweepLeg(solids, x, far_mm, keep)) {
