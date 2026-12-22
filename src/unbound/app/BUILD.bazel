@@ -1280,6 +1280,7 @@ cc_binary(
         ":own_look_aim",
         ":world_overlays",
         ":local_knowledge",
+        ":local_round_knowledge",
         "//src/unbound/replay:time_remap",
         "//src/unbound/shell:camera_track",
         "//src/unbound/shell:cameras",
