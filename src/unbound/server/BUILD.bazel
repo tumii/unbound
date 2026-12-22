@@ -518,6 +518,7 @@ cc_test(
         "//src/unbound/net:reliable_stream",
         "//src/unbound/net:row_batches",
         "//src/unbound/net:snapshot_baselines",
+        "//src/unbound/rules:spawn_gate",
         "//src/unbound/sync:serialization",
         "//src/unbound/testing:net_test_util",
         "//src/unbound/testing:snapshot_receiver",
