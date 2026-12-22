@@ -460,6 +460,7 @@ struct FrameScene {
     /// viewer.
     std::vector<PlayerState> withheld_agents;
     /// `DeployableSpawn::id` of every deployable in the world that this frame must not draw.
+    /// \todo ISSUE 26-12-22-24 `FrameScene::withheld_deployables` has no reader
     std::vector<std::uint64_t> withheld_deployables;
     std::vector<ProjectileState> projectiles;
     /// Every round that ended within `k_trail_history_retention_ns` (`SessionView::ended_rounds`):

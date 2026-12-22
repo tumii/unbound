@@ -421,6 +421,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                 replay.clientMessage(datagram);
                 if (messageType(datagram) == MessageType::k_welcome) {
                     std::uint32_t const epoch = decodeWelcomeStreamEpoch(datagram);
+                    // ISSUE 26-12-22-25 A join can hang when the Welcome comes before a session
+                    // info of another map
                     if (!welcomeRestartsStream(joiner_link, epoch)) continue;
                     joiner_link.stream_epoch = epoch;
                     joiner_link.local_id = decodeWelcomeAgentId(datagram);

@@ -267,6 +267,7 @@ void SoundMixer::push(SoundEvent const& event) {
     }
     Admission const admission = admitOneShot(active, incoming);
     if (admission.kind == AdmissionKind::k_drop) return;
+    // ISSUE 26-12-22-23 The fourth blast of one owner silences the oldest, even the nearest
     if (admission.kind == AdmissionKind::k_steal) {
         OneShot& victim = m_one_shots[index_of[admission.victim]];
         victim.voice->stop(victim.begun ? k_steal_fade_ms : 0.0);
