@@ -3186,8 +3186,20 @@ function toggleRoutesPlay() {
     drawRoutesView();
   }, routesStepMs);
 }
+// The map editor's `Editor.app` in its frame, or null while the editor is not loaded.
+function editorApp() {
+  const editor = document.getElementById('editor-frame').contentWindow.Editor;
+  return (editor && editor.app) || null;
+}
+// Asks whether to quit, saying so when the map editor has unsaved edits, which quitting loses; on
+// "no" nothing is posted.
 async function quitPanel() {
-  if (!confirm('Quit the panel? This also closes every game and server started from it.')) return;
+  let question = 'Quit the panel? This also closes every game and server started from it.';
+  const editor = editorApp();
+  if (editor && editor.hasUnsavedEdits()) {
+    question += ' The map editor has unsaved changes; they will be lost.';
+  }
+  if (!confirm(question)) return;
   await fetch('/start', { method: 'POST', body: 'quit' });
   document.body.innerHTML = '<h1>Panel closed.</h1><p>You can close this tab.</p>';
 }
@@ -3632,10 +3644,11 @@ function togglePlayerMenu() {
   document.getElementById('player-edit').classList.remove('open');
 }
 // Makes `config` the active player and reloads the panel. With unsaved edits in the map editor it
-// first asks; on "no" nothing is posted and the menu stays as it is.
+// first asks; on "no" nothing is posted and the menu stays as it is. After a successful choice the
+// editor counts its map as saved, so the reload asks nothing further.
 async function selectPlayer(config) {
-  const editor = document.getElementById('editor-frame').contentWindow.Editor;
-  if (editor && editor.app && editor.app.hasUnsavedEdits() &&
+  const editor = editorApp();
+  if (editor && editor.hasUnsavedEdits() &&
       !confirm('The map editor has unsaved changes. Choose another player and lose them?')) {
     return;
   }
@@ -3644,6 +3657,8 @@ async function selectPlayer(config) {
     document.getElementById('status').textContent = await r.text();
     return;
   }
+  const loadedEditor = editorApp();
+  if (loadedEditor) loadedEditor.discardEdits();
   location.reload();
 }
 function openPlayerEdit() {
