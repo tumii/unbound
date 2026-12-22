@@ -53,7 +53,7 @@ All taken by the developer on 2026-12-21 in the planning session; no probe yet.
   - The planner writes the next piece whenever the merged pieces allow it, without asking.
   - Probes may run, one at a time, agreed with the orchestrator first so they do not collide with a build.
   - A small, easily reversed design choice is the planner's: it is recorded here as "planner's choice, to confirm" and the plan goes ready. A choice that changes who sees what, breaks saved files or is hard to undo keeps its plan in draft, with the question under "Open decisions for the developer".
-- D21 **Planner's choices, to confirm** (2026-12-21, all easy to change):
+- D21 **Planner's choices, all confirmed** (developer, 2026-12-22):
   - a spectator that has never spawned gets the spectator HUD and rewind on its own client, also with delay 0 (today it gets neither, because the client never learns its team) (L3);
   - "DELAYED 60 s" and the countdown stand where "LIVE" stands today, in the same size (L3);
   - rewinding a delayed match works as rewinding a live one, and "back to now" returns to the delayed now (L3);
@@ -63,7 +63,8 @@ All taken by the developer on 2026-12-21 in the planning session; no probe yet.
   - a player without a live body sees on the spawn map only the enemy rounds and blasts its side knows of, and in a teamless mode only the enemies it knows of (numbered teams have that already); a living player's map is unchanged (K2e, 2026-12-22).
 - D22 **A team without a body** (developer, 2026-12-22: "60s is fine; its an edge case anyway"; limits D16): a player on a team may be live without a body for 60 s in total. Only time in which the server would give it a body counts; a body fills it up again; a new pick, spectating or a new Hello does not. After that it keeps its team and sees the match delayed until its next body (L5). Leaving the server and joining again starts a new 60 s.
 - D23 **An admin watching live is not announced** (developer, 2026-12-22: "no extra message needed, but the scoreboard could get an spectators team (that is minimized by default and only shows the number until you click it"). The scoreboard part is a follow-up, see "Follow-ups".
-- D24 **A flag's carrier is always fully known** (developer, 2026-12-22: "in ffa you cannot follow, that is fine; if there is a flag, however, the person holding it is always fully spotted, so you would follow the rabbit / flag holder"; "it will not float, the flag detects its carrier always"). It is one knowledge rule for every side, so living players see the carrier's nameplate and minimap dot too. In a teamless mode a dead player's side is itself alone: it can follow only the carriers, and its list shows itself and them. Numbered teams still follow only their own (D4). (Piece C)
+- D24 **A flag's carrier is always fully known** (developer, 2026-12-22: "in ffa you cannot follow, that is fine; if there is a flag, however, the person holding it is always fully spotted, so you would follow the rabbit / flag holder"; "it will not float, the flag detects its carrier always"). It is one knowledge rule for every side, so living players see the carrier's nameplate and minimap dot too (confirmed the same day: "Everyone, always"). In a teamless mode a dead player's side is itself alone: it can follow only the carriers, and its list shows itself and them. Numbered teams still follow only their own (D4). (Piece C)
+- D25 **A living player sees every beam and trail** (developer, 2026-12-22: "make sure only a dead player cannot do extra spotting, a live player sees beams and trails of undetected players, that is a key "manual" detection mechanic!"). Hiding is for team watchers only. It holds in the code at e3bc60b2e: `assembleFrame` filters and withholds only with `watcher`, which needs a death cam, a watching player without a body, or the spawn map without a live body; `assembleOverlays` drops beams only with `watcher`. `WithoutATeamWatcherTheSceneListsEqualTheViews` and the first frame of `team_watcher_withheld_smoke_test` pin it. The orchestrator states the rule in `docs/status/presentation.md` at the "Team watcher" entry.
 - The draft `docs/backlog/improve-spectating.md` was never committed and is no longer on disk. Its HUD bullets are quoted in H2, its role and delay bullets are carried by D1 to D6.
 
 ## Measured facts
@@ -111,7 +112,7 @@ Three tracks that do not depend on each other (knowledge, delay, HUD). Inside a 
 | L2c | `PLAN-spectating-delay-resend.md`: after 16 acks without a round-trip sample the host's reliable stream takes one from a resent seq (`resent_sample_after_acks`, host only), so a delayed joiner's batches go out once and not several times; replaces the `hold_backoff` design parked at 759c1b498; closes ISSUE 26-12-12-06 | normal | L2b (shared `game_host.cpp`); may run beside L3 | **merged** |
 | L3 | `PLAN-spectating-delay-client.md`: `session/delayed_spool` plays the batches through the replay publisher; `client_session` switches at `k_delay_state`; label and countdown (D19) | high | L2b; not beside H1c or K2c (`main.cpp`, `session_datums.hpp`) | **merged** |
 | L4 | `PLAN-spectating-delay-overview.md`: `session/overview_log` answers the browser overview late, live in the ladder modes (D18) | low | L1b, L1c | **merged** |
-| L5 | `PLAN-spectating-delay-bodiless.md`: a player on a team is live without a body for 60 s in total, then delayed until it spawns (D22); it keeps its team on its own client and gets no team chat from the stream | normal | L2b, L3 | ready |
+| L5 | `PLAN-spectating-delay-bodiless.md`: a player on a team is live without a body for 60 s in total, then delayed until it spawns (D22); it keeps its team on its own client and gets no team chat from the stream | normal | L2b, L3 | **merged** |
 | H1 | `PLAN-spectating-hud-grammar.md`: `when=follow`, `mirror=follow`, `team=` on `voice_timers` and `player_list` (D10) in `render/hud_layout` only (parse, serialize, `resolveFollowElement`), API-additive (328 dependents) | normal | none | merged |
 | H1b | `PLAN-spectating-hud-follow-draw.md`: the shell resolves the active layout for the followed team (`shell::resolveFollowLayout`, cached drawn layout); drawing, hit-tests, chat and voice menu read it; spectator rows and presses also in the follow views | normal | H1 | merged |
 | H1c | `PLAN-spectating-hud-team-timers.md`: voice timers keep the speaker's team (eviction per team); `HudState` per-team rows; `voice_timers team=1..4` draws that team's rows in its colours; the box also draws in the free-flying spectator layout | normal | H1, after H1b (shared `shell.cpp`, `main.cpp`) | merged |
@@ -126,18 +127,17 @@ Suggested order when one lane runs: K1, L1, H1, then L1b, H1b, H1c, K2a, K2b, K2
 ## Branch state (orchestrator)
 
 - Forked from `main` at 404c2d4b9; `main` last merged in at: 551ea8b07.
-- Branch head after the last merge: 5f9692e28 (F); its gate result is in the run log. Snapshot version 88, both kernel hashes re-pinned (D13; the old hashes held with only the layout and version unchanged). `k_game_versions` still ends at 87: the version cut at the branch end adds the row.
-- Open issue files the branch filed: low 26-12-21-23, low 26-12-22-06, low 26-12-22-08 and -09 (older than the branch), low 26-12-22-10, -12, -14, -15, -16 (older than the branch), -18, -23, nit -24, low -25 (older than the branch).
+- Branch head after the last merge: b6f89de59 (L5); its gate result is in the run log. Snapshot version 88, both kernel hashes re-pinned (D13; the old hashes held with only the layout and version unchanged). `k_game_versions` still ends at 87: the version cut at the branch end adds the row.
+- Open issue files the branch filed: low 26-12-21-23, low 26-12-22-06, low 26-12-22-08 and -09 (older than the branch), low 26-12-22-10, -12, -14, -15, -16 (older than the branch), -18, -23, nit -24, low -25 (older than the branch), low -27, -28, -29.
 
 ## In flight (orchestrator)
 
-- L5, `worktree-agent-a44fef1226fb04967` (9e54cdc3e, from 3655ff726): coded, tested, reviewed; fix round 1 (a team change while delayed did not reach the client).
 - The flag carrier (`PLAN-spectating-flag-carrier.md`): a coder in its own worktree, from the commit that adds the plan.
 The first L2c design (`worktree-agent-a4e2d889753657352`, 759c1b498) is dropped: do not merge that branch.
 
 ## Resume here (orchestrator)
 
-F is merged; L5 and the flag carrier run; Z after both. Branch end so far: `main` was merged in at 551ea8b07 and `PLAYTEST.md`, STATUS and KEYS were checked against it; `main` has since got the map editor, so it is merged in again before the last gate. Next free issue number: 26-12-22-26. D21 lists planner's choices for the developer to confirm.
+L5 and F are merged; the flag carrier runs; Z after it. Branch end so far: `main` was merged in at 551ea8b07 and `PLAYTEST.md`, STATUS and KEYS were checked against it; `main` has since got the map editor, so it is merged in again before the last gate. Next free issue number: 26-12-22-30 (`main` has -19 to -22 and -26).
 
 ## Leftovers for the cleanup plan (orchestrator)
 
@@ -145,6 +145,7 @@ F is merged; L5 and the flag carrier run; Z after both. Branch end so far: `main
 - L1 nits: the GameHost disconnect path that releases a waiting duel joiner is tested only at GameServer level (`leaveQueue`); the class doc could say chat commands are not rated by the chat cooldown (only the `.cpp` comment says so); the L1 smoke is an inline GameHost test, not a `//:smoke` target.
 - H1 nits (`render/hud_layout.hpp`): `HudAnchor`'s brief and `resolveHudRect` say eight references, the enum has nine; `parseHudElement` does not say that a bad `team=` value is reported before the type's refusal of `team=`; the `k_hud_max_team` comment is badly wrapped. `extend=` has no `hud-key-extend` row in the HUD dictionary, and `k_keys` in `hud_dictionary_test.cc` omits it (older than the branch).
 - K2b notes: an explosion is identified by id and position, not by id alone (the plan's step 3 amended: on a joiner the server's corrected blast has the led one's id); `explosionShown` still looks up by id, so both drawn blasts share the latest verdict. A joiner's respawn Welcome also bumps `round_epoch` (`client_session.cpp`, `resetRounds`), so round knowledge starts over there while rounds and blasts stay in the view: harmless for a watcher, who has no body, unless a later piece reads round knowledge for players.
+- L5 nits: a pick refused for a joiner with an id is still answered with its unchanged team, which only a private comment says; `applyTeamRequest`'s Doxygen says an unplayable pick changes nothing, it clears `spectate_requested`; a body held only during a ladder mode does not set the count back (documented, no test); a delayed player in a running shootout round gets the spawn screen instead of the spectator cameras.
 - F nits: a second map change during the wait for a Welcome has no test; `client_map_wait_test`'s slow load is a named pipe and relies on `loadMap` reading the file once from front to back.
 - L2c nits: `resent_sample_after_acks` says the sample is "too long otherwise", true is "possibly too long after a loss", and its `\pre` names no consequence (a negative value acts as 0); `shortTimeoutConfig` in `reliable_stream_test.cc` calls its values the host's, nothing ties them; a live joiner whose snapshot acks are lost for 16 ticks during resends may take one such sample (harmless, untested); `AJoinerThatNeverAcksASnapshotGetsEachPrivateLineOnce` was not seen to fail without the change (set `k_host_stream_resent_sample_acks` to 0 and run it).
 - L3 nits: no test that a recording holds no worlds of the delayed time, nor that kill-cam and highlight requests are used up while delayed; on a server that already runs, the first picture can be up to 5 s too old for about half a second; on a new map the half-second reserve builds up over about 10 s; a player moved to the spectators reads lines it saw live a second time, one delay later; the label and the countdown were judged by no picture (P-SPEC-04).
@@ -197,11 +198,11 @@ The steps of docs/ORCHESTRATION.md "Feature branches", plus: the game version cu
 
 ## Follow-ups (not in this series)
 
-- Server-side knowledge (`visibility` is "shaped to run on the server later", MAP): today any client, a team watcher included, receives the whole world; a modified client ignores D4. An issue file is written at the branch end.
+- Server-side knowledge (`visibility` is "shaped to run on the server later", MAP): today any client, a team watcher included, receives the whole world; a modified client ignores D4. It must still send living players the beams and trails of undetected enemies (D25). An issue file is written at the branch end.
 - `low-26-09-30-06-spectator-hud-fixes.md` (list polish) and `nit-26-12-11-59-decide-spectator-weapon-badge-icons.md` stay open; H2 must not make them worse.
 - **Spectators on the scoreboard** (developer, 2026-12-22, D23): a spectators group beside the teams, minimized by default to its number, opened by a click. For `main` after the merge. To settle in its plan: a joiner that never spawned has no agent id and is on no roster row today, so the count needs a wire field; whether such joiners are listed by name.
 - **The large scoreboard during the game** (developer, 2026-12-22, D23): the match-end scoreboard also available in play with a key of its own; the spectators group shows there too. For `main` after the merge, with or after the point above.
 
 ## Open decisions for the developer
 
-None. The two of 2026-12-22 are answered: D22 and D23. The planner's choices in D21 still wait for a yes; none blocks a piece.
+None. Everything is answered (D21 to D25), except the word for the merge into `main` at the branch end.

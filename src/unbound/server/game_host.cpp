@@ -849,6 +849,7 @@ std::optional<std::uint8_t> GameHost::playingTeam(Joiner const& joiner) const {
     return team == k_spectator_team ? std::nullopt : std::optional(team);
 }
 
+// ISSUE 26-12-22-27 A spawn request on record keeps a player live without ever playing
 bool GameHost::owedBody(Joiner const& joiner, std::uint8_t team) const {
     if (!joiner.last_spawn_request) return true;
     if (joiner.agent_id && (isEliminated(m_server.match(), *joiner.agent_id) ||
@@ -1260,6 +1261,7 @@ std::uint64_t GameHost::addBot(PlayerState bot) {
     return id;
 }
 
+// ISSUE 26-12-22-29 A delayed player's client can keep an old team
 void GameHost::resetTeamsForNewMode() {
     ++m_mode_changes;
     ModeRules const& rules = m_server.modeRules();

@@ -218,6 +218,7 @@ void DelayedSpool::publish(SessionView const& live, std::optional<PlaybackComman
     }
     m_view.setModeChanges(*m_mode_changes);
     std::vector<ChatLineTag> streamed_chat = *m_view.current().chat;
+    // ISSUE 26-12-22-28 A delayed player on a team sees no team chat, its own lines included
     if (!watching) {
         std::erase_if(streamed_chat,
                       [](ChatLineTag const& line) { return line.scope != ChatScope::k_all; });
