@@ -652,8 +652,8 @@ TEST_F(CamerasTest, DebugSpectateRouteFollowsTheSpectatorModeAndView) {
     EXPECT_EQ(debugSpectateRoute(m_state), std::optional{app::BodyInputRoute::k_none});
 }
 
-TEST_F(CamerasTest, SpectatorTargetsAreTheOthersOutsideDebugSpectate) {
-    setView(true, ui::BodilessKind::k_owed, {makeAgent(5), makeAgent(9)});
+TEST_F(CamerasTest, AWatchersTargetsAreTheOthersOutsideDebugSpectate) {
+    setView(false, ui::BodilessKind::k_watching, {makeAgent(5), makeAgent(9)});
     std::vector<PlayerState> const targets = spectatorTargets(m_state, *m_in.view);
     ASSERT_EQ(targets.size(), 2u);
     EXPECT_EQ(targets[0].spawn.agent_id, 5u);
@@ -694,6 +694,7 @@ class OwnTeamTargetsTest : public CamerasTest {
         view->local.has_body = has_body;
         view->local.bodiless_kind = ui::BodilessKind::k_waiting_turn;
         view->local.server_team = server_team;
+        view->local.agent_id = 42;
         view->local.state = makeAgent(42);
         view->replay_playback.active = playback;
         view->replay_playback.live = playback;
@@ -729,11 +730,16 @@ TEST_F(OwnTeamTargetsTest, APlaybackKeepsEveryAgent) {
     EXPECT_EQ(targetIds(), m_everyone);
 }
 
-TEST_F(OwnTeamTargetsTest, ASpectatorAndATeamlessPlayerKeepEveryAgent) {
+TEST_F(OwnTeamTargetsTest, ASpectatorKeepsEveryAgent) {
     setTeamView(k_spectator_team);
     EXPECT_EQ(targetIds(), m_everyone);
-    setTeamView(0);
-    EXPECT_EQ(targetIds(), m_everyone);
+}
+
+TEST_F(OwnTeamTargetsTest, ATeamlessPlayerFollowsNobodyWithOrWithoutABody) {
+    for (bool const has_body : {false, true}) {
+        setTeamView(0, false, has_body);
+        EXPECT_TRUE(targetIds().empty()) << has_body;
+    }
 }
 
 TEST_F(OwnTeamTargetsTest, DebugSpectateKeepsEveryAgentAndAppendsTheEgo) {

@@ -182,9 +182,10 @@ TEST(UpdateLocalKnowledgeTest, OutsideAReplayABodiedTeamOneViewStepsItsOwnSide) 
     EXPECT_EQ(got->side, (KnowledgeSide{1, k_local_id}));
 }
 
-TEST(UpdateLocalKnowledgeTest, OutsideAReplayABodilessTeamZeroViewGivesNothingDespiteAPov) {
+TEST(UpdateLocalKnowledgeTest, InATeamModeABodilessTeamZeroViewGivesNothingDespiteAPov) {
     std::shared_ptr<GameMap const> const map = flatMap();
     SessionView view = playView(k_t0);
+    view.team_count = 2;
     view.local.has_body = false;
     view.local.server_team = 0;
     KnowledgeWorker worker(workerSettings());
@@ -195,9 +196,9 @@ TEST(UpdateLocalKnowledgeTest, OutsideAReplayABodilessTeamZeroViewGivesNothingDe
     EXPECT_EQ(worker.held(), nullptr);
 }
 
-// The spectator view is neutral: a teamless player who spectates while its own marker still marks
+// The spectator view is neutral: a player who spectates while its own teamless marker still marks
 // an enemy gathers no side, so no tracked tube of that marker is drawn for it.
-TEST(UpdateLocalKnowledgeTest, ATeamlessSpectatorOwningALiveMarkerGivesNothing) {
+TEST(UpdateLocalKnowledgeTest, ASpectatorOwningALiveMarkerGivesNothing) {
     std::shared_ptr<GameMap const> const map = flatMap();
     DeployableState marker;
     marker.spawn.id = 9;
@@ -206,22 +207,19 @@ TEST(UpdateLocalKnowledgeTest, ATeamlessSpectatorOwningALiveMarkerGivesNothing) 
     marker.spawn.kind = DeployableKind::k_marker_turret;
     marker.live.marked_agent = 1;
     marker.live.tracked_agent = 1;
-    for (std::uint8_t const team : {std::uint8_t{0}, k_spectator_team}) {
-        SessionView view = playView(k_t0);
-        view.local.has_body = false;
-        view.local.server_team = team;
-        view.local.state = agentAt(k_local_id, 0, 0);
-        view.others = std::make_shared<std::vector<PlayerState> const>(
-            std::vector<PlayerState>{agentAt(1, 0, 60'000)});
-        view.deployables = std::make_shared<std::vector<DeployableState> const>(
-            std::vector<DeployableState>{marker});
-        KnowledgeWorker worker(workerSettings());
-        EXPECT_EQ(updateLocalKnowledge(worker, view, map, k_local_id, std::nullopt), nullptr)
-            << static_cast<int>(team);
-        worker.waitIdle();
-        worker.collect();
-        EXPECT_EQ(worker.steps(), 0u) << static_cast<int>(team);
-    }
+    SessionView view = playView(k_t0);
+    view.local.has_body = false;
+    view.local.server_team = k_spectator_team;
+    view.local.state = agentAt(k_local_id, 0, 0);
+    view.others = std::make_shared<std::vector<PlayerState> const>(
+        std::vector<PlayerState>{agentAt(1, 0, 60'000)});
+    view.deployables =
+        std::make_shared<std::vector<DeployableState> const>(std::vector<DeployableState>{marker});
+    KnowledgeWorker worker(workerSettings());
+    EXPECT_EQ(updateLocalKnowledge(worker, view, map, k_local_id, std::nullopt), nullptr);
+    worker.waitIdle();
+    worker.collect();
+    EXPECT_EQ(worker.steps(), 0u);
 }
 
 TEST(UpdateLocalKnowledgeTest, AReplayWithAnUnknownPovGivesNothingAndLeavesTheWorkerUntouched) {

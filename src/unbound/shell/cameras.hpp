@@ -178,13 +178,15 @@ struct SpectatorStepContext {
 [[nodiscard]] std::optional<app::BodyInputRoute> debugSpectateRoute(CameraState const& state);
 
 /// \brief The agents the spectator cameras step, cycle and follow: `*view.others`; while not
-///   `state.debug_spectate`, not in a playback (`view.replay_playback.active` false) and
-///   `view.local.server_team` in 1..k_max_teams, only those whose `spawn.team_id` equals it; plus
-///   the ego's `view.local.state` appended last while `state.debug_spectate` is on and the ego has
-///   a body.
-/// \detail The order is that of `*view.others`. Team 0 and `k_spectator_team` keep every agent, as
-///   does any playback (a kill-cam, a highlight, a replay). A follow asked for an agent outside the
-///   list never becomes the follow: the spectator camera finds its target only here.
+///   `state.debug_spectate` and with a `localSide`, only those that are not `isKnowledgeSubject` of
+///   it (the own team; nobody for a teamless player); plus the ego's `view.local.state` appended
+///   last while `state.debug_spectate` is on and the ego has a body.
+/// \detail The local agent id given to `localSide` (shell/local_side.hpp) is
+///   `view.local.agent_id.value_or(k_ego_agent_id)`. The order is that of `*view.others`. Without a
+///   local side every agent stays: a spectator (`k_spectator_team`), any playback (a kill-cam, a
+///   highlight, a replay) and a team-0 player with neither a body nor, in a teamless mode, an agent
+///   id. A follow asked for an agent outside the list never becomes the follow: the spectator
+///   camera finds its target only here.
 [[nodiscard]] std::vector<PlayerState> spectatorTargets(CameraState const& state,
                                                         SessionView const& view);
 

@@ -22,8 +22,8 @@ namespace unbound::app {
 ///   !view.replay_playback.live`); a live playback (a kill-cam, a highlight or a bodiless
 ///   spectator's live view, `live` set) has no side whatever
 ///   `replay_pov_agent` is. The side: outside any playback (`!view.replay_playback.active`)
-///   `knowledgeSideFor(view.local.has_body, local_agent_id, view.local.server_team)`, and
-///   `replay_pov_agent` is ignored; in a replay, when `replay_pov_agent` is set and an agent of
+///   `shell::localSide(view, local_agent_id)` (a teamless player keeps its side without a body),
+///   and `replay_pov_agent` is ignored; in a replay, when `replay_pov_agent` is set and an agent of
 ///   `view.others` has that `spawn.agent_id`, `knowledgeSideFor(true, *replay_pov_agent, <that
 ///   agent>.spawn.team_id)`, else nullopt (no POV agent, or an id no agent of `view.others` has).
 ///   No side:

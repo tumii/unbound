@@ -1551,6 +1551,7 @@ TEST_F(FollowHudTest, ATeamlessWatcherInFirstPersonGetsThePlayerLayout) {
 
 TEST_F(FollowHudTest, AReplayInFirstPersonGetsThePlayerLayout) {
     m_session.replay_mode = true;
+    m_view->replay_playback.active = true;
     m_view->local.has_body = true;
     begin();
     following(ui::FollowView::k_first);
@@ -1559,6 +1560,8 @@ TEST_F(FollowHudTest, AReplayInFirstPersonGetsThePlayerLayout) {
 
 TEST_F(FollowHudTest, AKillCamInFirstPersonGetsThePlayerLayout) {
     m_view->local.has_body = true;
+    m_view->replay_playback.active = true;
+    m_view->replay_playback.live = true;
     m_death.killcam_on = true;
     begin();
     following(ui::FollowView::k_first);

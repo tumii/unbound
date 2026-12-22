@@ -5,18 +5,21 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <optional>
 #include <type_traits>
 #include <variant>
 
+#include "src/unbound/shell/local_side.hpp"
 #include "src/unbound/shell/mouselook_pitch.hpp"
 #include "src/unbound/shell/view_cycle.hpp"
 #include "src/unbound/shell/view_policy.hpp"
 #include "src/unbound/ui/bodiless_kind.hpp"
 #include "src/unbound/ui/join_flow.hpp"
 #include "unbound/common/units.hpp"
-#include "unbound/game/game_mode.hpp"
+#include "unbound/kinematics/knowledge.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/rules.hpp"
+#include "unbound/state/world.hpp"
 
 namespace unbound::shell {
 
@@ -240,11 +243,11 @@ std::vector<PlayerState> spectatorTargets(CameraState const& state, SessionView 
 void refillSpectatorTargets(CameraState const& state, SessionView const& view,
                             std::vector<PlayerState>* targets) {
     targets->assign(view.others->begin(), view.others->end());
-    std::uint8_t const own_team = view.local.server_team;
-    if (!state.debug_spectate && !view.replay_playback.active && own_team >= 1 &&
-        own_team <= k_max_teams) {
+    std::optional<KnowledgeSide> const side =
+        localSide(view, view.local.agent_id.value_or(k_ego_agent_id));
+    if (!state.debug_spectate && side.has_value()) {
         std::erase_if(*targets,
-                      [&](PlayerState const& agent) { return agent.spawn.team_id != own_team; });
+                      [&](PlayerState const& agent) { return isKnowledgeSubject(*side, agent); });
     }
     if (state.debug_spectate && view.local.has_body) targets->push_back(view.local.state);
 }
