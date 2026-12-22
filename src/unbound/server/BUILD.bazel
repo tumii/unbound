@@ -374,6 +374,7 @@ cc_library(
         ":token_bucket",
         ":vote",
         "//src/unbound/rules:match",
+        "//src/unbound/rules:shootout",
         "//src/unbound/rules:spawn_gate",
         "//src/unbound/rules:spawn_marker_visibility",
         "//src/unbound/rules:spawn_select",

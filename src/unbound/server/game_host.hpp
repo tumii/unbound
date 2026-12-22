@@ -46,6 +46,7 @@
 #include "unbound/game/poll_state.hpp"
 #include "unbound/game/rule_settings.hpp"
 #include "unbound/game/voice_line.hpp"
+#include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/agent_presentation.hpp"
@@ -133,6 +134,10 @@ inline constexpr std::size_t k_delay_outbox_reserve = 512;
 
 /// \brief Host ticks between two switches of one joiner from delayed to live.
 inline constexpr std::uint64_t k_delay_live_switch_min_ticks = 100;
+
+/// \brief How long a joiner on a team may be without a body and still get the live match, in
+///   ticks, while a spectator delay runs (60 s).
+inline constexpr std::int64_t k_team_bodiless_live_ticks = 60'000'000'000 / k_physics_tick_ns;
 
 /// \brief `state` without what tells how the match stands: phase k_live, phase_ends_ns 0,
 ///   team_scores all 0, round_index 0, no zone owners, overtime k_none, empty shootout lines.
@@ -350,8 +355,9 @@ struct VersionRefusals {
 ///     verdicts on its own actions stay live; the set number of the roster batches also grows with
 ///     every Hello the host answers. The answers to its own team pick and spawn request come from
 ///     the live match: a refusal says that the team has no lives left or the suit is full, the
-///     latter without the count (spawnRefusalLine without show_cap). A team pick ends the delay; in
-///     a teamless mode so does a spawn request without one, which gives an id-less joiner its id
+///     latter without the count (spawnRefusalLine without show_cap). A team pick ends the delay
+///     while the joiner has not used up its time without a body (joinerDelayed); a body always
+///     does. In a teamless mode a spawn request without a team pick gives an id-less joiner its id
 ///     and body and, by the next tick(), the live match. In place of the rest it gets, reliably and
 ///     in order, the k_delay_batch datagrams of the DelayRing that are due at the delay, starting
 ///     with a key batch (DelayRing::startFor), at most k_delay_batches_per_tick per tick and only
@@ -363,6 +369,8 @@ struct VersionRefusals {
 ///     spectatorDelay() > 0, and in the tick() after joinerDelayed changed for a joiner. Its
 ///     starts_in_s is the whole seconds, rounded up, until the first batch is due. With
 ///     spectatorDelay() 0 no k_delay_state is ever sent.
+///     To a delayed joiner on a team, k_team_assigned{its team, forced false} follows every
+///     k_delay_state{true}.
 ///     To delayed: at the start of that tick(), or right after its server step.
 ///     To live: at the end of that tick(), after everything else the tick sends plainly, so the
 ///     joiner is served as a delayed one until then. The order of sends is: (1) on its reliable
@@ -794,12 +802,20 @@ class GameHost {
     [[nodiscard]] bool matchDelayed() const;
 
     /// \brief Whether the joiner on `peer` watches the match delayed.
-    /// \detail False when spectatorDelay() is 0, the joiner is held as admin, or no joiner is on
-    ///   `peer`. Otherwise, with an agent id: teamOf(id) is k_spectator_team and the id is not a
-    ///   queue entrant (GameServer::isQueueEntrant). Without an agent id: it has no pending team
-    ///   pick (it has not chosen yet, or chose to spectate) and the mode is not a ladder mode.
-    ///   Read at every call: a team pick or an admin login changes the answer at once; what the
-    ///   joiner is sent follows on the next tick() (see "Delay switch").
+    /// \detail False when matchDelayed() is false for a joiner without an agent id, when
+    ///   spectatorDelay() is 0, the joiner is held as admin, or no joiner is on `peer`. Otherwise:
+    ///   - with an agent id on k_spectator_team: true, unless the id is a queue entrant
+    ///     (GameServer::isQueueEntrant);
+    ///   - without an agent id and without a pending team pick: true;
+    ///   - on a team (its agent's, or its pending pick): never while matchDelayed() is false, else
+    ///     true once it has been without a body for k_team_bodiless_live_ticks in total while
+    ///     matchDelayed() and owed a body, counted by tick(). A body in the world sets that time
+    ///     back to 0; a team request, spectating, a Hello or a map or mode change does not. It is
+    ///     not owed one while its last spawn request (none since the last map or mode change:
+    ///     always owed) could give it none: eliminated, waiting in a running shootout round, or its
+    ///     team out of lives. A full suit does not count.
+    ///   Read at every call; what the joiner is sent follows on the next tick() (see "Delay
+    ///   switch").
     [[nodiscard]] bool joinerDelayed(PeerId peer) const;
 
     /// \brief Whether `agent_id` watches the match delayed: joinerDelayed of the joiner that owns
@@ -1570,6 +1586,9 @@ class GameHost {
         // Whether it is served as a delayed joiner: joinerDelayed as of its last answered Hello or
         // switch. Everything sent to it asks this, never the rule itself.
         bool delayed = false;
+        // The ticks it was on a team, owed a body and without one since its last body, at most
+        // k_team_bodiless_live_ticks (countBodilessTicks).
+        std::int64_t bodiless_ticks = 0;
         // The world tick of the last Welcome sent to it on this map.
         std::optional<TickPoint> last_welcome_tick;
         // Host tick of its last switch to live (k_delay_live_switch_min_ticks); a Hello is none.
@@ -1679,6 +1698,17 @@ class GameHost {
     /// \brief The delay rule of joinerDelayed(PeerId), for a joiner this host holds; both public
     ///   queries answer with it.
     [[nodiscard]] bool joinerDelayed(Joiner const& joiner) const;
+    /// \brief The team `joiner` plays on: its agent's team when it has an id, else its pending
+    ///   pick; nullopt on k_spectator_team and without either.
+    [[nodiscard]] std::optional<std::uint8_t> playingTeam(Joiner const& joiner) const;
+    /// \brief Whether `joiner`, on `team` and without a body, could get one by asking for it.
+    /// \detail True without a last_spawn_request. With one, false when its agent is eliminated or
+    ///   may have no body in the running shootout round, or when `team` is out of lives; a full
+    ///   suit leaves it true, since another one can be picked.
+    [[nodiscard]] bool owedBody(Joiner const& joiner, std::uint8_t team) const;
+    /// \brief One tick() of every joiner's bodiless_ticks, as joinerDelayed(PeerId) describes the
+    ///   count; nothing while matchDelayed() is false.
+    void countBodilessTicks();
     /// \brief Turns every joiner that joinerDelayed holds for and that is still served live to
     ///   `delayed`, at once: k_delay_state is queued, owed loadouts and summaries are dropped.
     void turnDelayedWhereDue();
@@ -1703,7 +1733,8 @@ class GameHost {
     /// \brief Queues k_delay_state with `joiner.delayed` on its reliable stream; nothing while
     ///   spectatorDelay() is 0.
     /// \detail starts_in_s is DelayRing::ticksUntilStart(the delay) in seconds, rounded up, for a
-    ///   delayed joiner, else 0.
+    ///   delayed joiner, else 0. A delayed joiner on a team also gets sendTeamAssigned with that
+    ///   team, not forced: its client leaves its team when it turns delayed.
     void sendDelayState(Joiner& joiner);
     /// \brief The k_welcome for `joiner`: its agent id (k_unspawned_agent_id without one) and the
     ///   live world, or, while `joiner.delayed`, a world of the live tick and rules only.
