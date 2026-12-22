@@ -609,9 +609,9 @@ void GameHost::routeChatOrCommand(std::uint64_t from_agent, ChatScope scope,
                 deliverPrivateChat(from_agent, line);
                 return;
             }
-            if (command.name == "admin" && !command.args.empty() &&
-                !admitAdminAttempt(from_agent)) {
-                return;
+            if (command.name == "admin" && !command.args.empty()) {
+                Joiner* const joiner = joinerForAgent(from_agent);
+                if (joiner != nullptr && !admitAdminAttempt(*joiner)) return;
             }
         }
     }
@@ -807,10 +807,24 @@ bool GameHost::isAdmin(std::uint64_t agent_id) const {
     });
 }
 
+bool GameHost::joinerDelayed(Joiner const& joiner) const {
+    if (m_spectator_delay_s <= 0 || joiner.is_admin) return false;
+    if (joiner.agent_id) {
+        return m_server.teamOf(*joiner.agent_id) == k_spectator_team &&
+               !m_server.isQueueEntrant(*joiner.agent_id);
+    }
+    return !joiner.pending_team && !ladderRounds(m_server.match());
+}
+
+bool GameHost::joinerDelayed(PeerId peer) const {
+    auto const joiner = std::ranges::find(m_joiners, peer, &Joiner::peer);
+    return joiner != m_joiners.end() && joinerDelayed(*joiner);
+}
+
 bool GameHost::spectatorDelayed(std::uint64_t agent_id) const {
-    return m_spectator_delay_s > 0 && agent_id != k_ego_agent_id &&
-           m_server.teamOf(agent_id) == k_spectator_team && !isAdmin(agent_id) &&
-           !m_server.isQueueEntrant(agent_id);
+    auto const owner = std::ranges::find_if(
+        m_joiners, [&](Joiner const& joiner) { return joiner.agent_id == agent_id; });
+    return owner != m_joiners.end() && joinerDelayed(*owner);
 }
 
 void GameHost::grantAdmin(std::uint64_t agent_id) {
@@ -1402,12 +1416,10 @@ std::pair<bool, std::uint64_t> GameHost::voteCallKey(std::uint64_t agent) {
     return {false, agent};
 }
 
-bool GameHost::admitAdminAttempt(std::uint64_t agent) {
-    Joiner* const joiner = joinerForAgent(agent);
-    if (joiner == nullptr) return true;
-    std::deque<std::int64_t>& attempts = joiner->identity && joiner->identity->uid != 0
-                                             ? m_admin_attempts_by_uid[joiner->identity->uid]
-                                             : joiner->admin_attempts_ns;
+bool GameHost::admitAdminAttempt(Joiner& joiner) {
+    std::deque<std::int64_t>& attempts = joiner.identity && joiner.identity->uid != 0
+                                             ? m_admin_attempts_by_uid[joiner.identity->uid]
+                                             : joiner.admin_attempts_ns;
     std::int64_t const now_ns = static_cast<std::int64_t>(m_ticks_since_start) * k_physics_tick_ns;
     while (!attempts.empty() && now_ns - attempts.front() >= k_admin_login_window_ns) {
         attempts.pop_front();
@@ -1419,8 +1431,22 @@ bool GameHost::admitAdminAttempt(std::uint64_t agent) {
     std::int64_t const wait_ns = attempts.front() + k_admin_login_window_ns - now_ns;
     std::int64_t const wait_s = std::max<std::int64_t>(1, (wait_ns + 999'999'999) / 1'000'000'000);
     std::string const line = "too many admin attempts, wait " + std::to_string(wait_s) + " s";
-    deliverPrivateChat(agent, std::span<std::string const>(&line, 1));
+    sendServerLines(joiner, std::span<std::string const>(&line, 1));
     return false;
+}
+
+void GameHost::handleIdlessChat(Joiner& joiner, std::string_view text) {
+    std::string const sanitized = sanitizeChatText(text);
+    if (!isChatCommand(sanitized)) return;
+    ChatCommand const command = parseChatCommand(sanitized);
+    if (command.name != "admin") return;
+    if (!command.args.empty() && !admitAdminAttempt(joiner)) return;
+    AdminAnswer login = adminLogin(command.args, joiner.is_admin, m_admin_password);
+    if (login.granted) {
+        joiner.is_admin = true;
+        login.line = "you are admin";
+    }
+    sendServerLines(joiner, std::span<std::string const>(&login.line, 1));
 }
 
 /// \brief Sends every agent's `{agent_id, spawn.loadout}` of the server state, in state order,
@@ -1936,9 +1962,12 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
             // are never forwarded verbatim. A line `isChatCommand` accepts is a server command,
             // answered privately to this joiner alone (see routeChatOrCommand).
             // The sender's cooldown (chatCooldownOf) judges every rated line first; a command
-            // line skips it.
-            if (!joiner->agent_id) break;
+            // line skips it. Without an agent id only `/admin` is read (handleIdlessChat).
             ChatMessage const message = decodeChat(datagram);
+            if (!joiner->agent_id) {
+                handleIdlessChat(*joiner, message.text);
+                break;
+            }
             if (message.text.empty()) break;
             std::int64_t const now_ns =
                 static_cast<std::int64_t>(m_ticks_since_start) * k_physics_tick_ns;

@@ -18,6 +18,7 @@
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/chat_rate.hpp"
 #include "src/unbound/world/map_catalog.hpp"
+#include "unbound/common/game_version.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_phase.hpp"
@@ -27,8 +28,9 @@
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/world.hpp"
 
-// GameHost's delayed spectators over the loopback link: spectatorDelay, spectatorDelayed, and the
-// refusal of a delayed spectator's commands and poll actions.
+// GameHost's delayed spectators over the loopback link: spectatorDelay, spectatorDelayed,
+// joinerDelayed, the refusal of a delayed spectator's commands and poll actions, and the /admin
+// login of a joiner without an agent id.
 namespace unbound {
 namespace {
 
@@ -292,6 +294,256 @@ TEST(GameHostSpectatorDelayedTest, AWaitingDuelEntrantIsNotDelayed) {
     EXPECT_FALSE(rig.host.spectatorDelayed(c.agent_id));
 }
 
+// --- joinerDelayed -----------------------------------------------------------------------------
+
+// A host with the admin password set, and W: a joiner that has said Hello and has no agent id.
+// addBystander() adds P, spawned on team 1.
+struct IdlessRig {
+    Rig rig{egoWorld()};
+    Peer w{.link = &rig.link.client(), .wants_body = false};
+    Peer p{.link = &rig.link.addClient()};
+    std::vector<Peer*> peers{&w};
+
+    explicit IdlessRig(ModeKind kind = ModeKind::k_tdm, int delay_s = k_delay_s) {
+        rig.host.configureServerInfo("s", "flat", 8, /*local_player_is_playing=*/true);
+        rig.host.setModeRules(rulesFor(kind));
+        rig.host.setAdminPassword(k_password);
+        rig.host.setSpectatorDelay(delay_s);
+        w.link->send(encodeHello());
+        rig.pump(peers, 6);
+        EXPECT_EQ(rig.host.joinerCount(), 1u) << "setup: W was not admitted";
+        EXPECT_TRUE(rig.host.clientIds().empty()) << "setup: W has an agent id";
+    }
+
+    PeerId peer() const { return rig.link.peerOf(0); }
+    bool delayed() const { return rig.host.joinerDelayed(peer()); }
+
+    void addBystander() {
+        peers.push_back(&p);
+        rig.join(p, peers, "player", 1);
+        ASSERT_NE(p.agent_id, k_unspawned_agent_id) << "setup: P never spawned";
+        (void)rig.host.takeLocalChat();
+        p.chat.clear();
+        w.chat.clear();
+    }
+
+    void request(TeamRequestKind kind, std::uint8_t team = 0) {
+        w.stream.send(encodeTeamRequest(TeamRequestData{kind, team}));
+        rig.pump(peers, 6);
+    }
+
+    void say(std::string const& text) { rig.say(w, peers, text); }
+
+    // W picks team 1 and spawns, which gives it its agent id.
+    void spawn() {
+        request(TeamRequestKind::k_join_team, 1);
+        w.link->send(encodeSpawnRequest(SpawnRequestData{defaultLoadout(w.suit), 0, 0}));
+        for (int t = 0; t < 200 && w.agent_id == k_unspawned_agent_id; ++t) rig.pump(peers);
+        ASSERT_NE(w.agent_id, k_unspawned_agent_id) << "setup: W never spawned";
+    }
+
+    // A later Hello of W; another nonce than the first one's (0) restarts its stream.
+    void helloAgain(std::uint32_t nonce) {
+        rig.pump(peers, static_cast<int>(k_hello_repeat_min_ticks) + 1);
+        if (nonce != 0) w.stream.reset(nonce);
+        w.link->send(encodeHello(k_game_version, nonce));
+        rig.pump(peers, 6);
+    }
+
+    // Neither P nor the host's own overlay got any line since addBystander().
+    void expectNobodyElseHeard() {
+        EXPECT_TRUE(p.chat.empty()) << p.chat.front().text;
+        std::vector<ChatLine> const local = rig.host.takeLocalChat();
+        EXPECT_TRUE(local.empty()) << local.front().text;
+    }
+};
+
+// What a mode command does to the host: new rules, a rebuilt world, then the team reset.
+void changeModeTo(IdlessRig& d, ModeKind kind) {
+    d.rig.host.setModeRules(rulesFor(kind));
+    d.rig.host.changeMap("flat", makeFlatMap(), WorldState{});
+    d.rig.host.resetTeamsForNewMode();
+}
+
+TEST(GameHostJoinerDelayedTest, AnIdlessJoinerIsDelayedBeforeAnyPickAndWhileSpectating) {
+    for (ModeKind const kind : {ModeKind::k_tdm, ModeKind::k_ctf}) {
+        SCOPED_TRACE(modeName(kind));
+        IdlessRig d(kind);
+        EXPECT_TRUE(d.delayed()) << "after its Hello";
+        d.request(TeamRequestKind::k_spectate);
+        EXPECT_TRUE(d.delayed()) << "after it chose to spectate";
+    }
+}
+
+TEST(GameHostJoinerDelayedTest, AnIdlessJoinersTeamPickEndsTheDelayAndSpectatingBringsItBack) {
+    for (TeamRequestKind const pick :
+         {TeamRequestKind::k_join_team, TeamRequestKind::k_auto_team}) {
+        SCOPED_TRACE(static_cast<int>(pick));
+        IdlessRig d;
+        d.request(pick, pick == TeamRequestKind::k_join_team ? 1 : 0);
+        ASSERT_TRUE(d.rig.host.clientIds().empty()) << "a pick alone gives no id";
+        EXPECT_FALSE(d.delayed());
+        d.request(TeamRequestKind::k_spectate);
+        EXPECT_TRUE(d.delayed());
+    }
+}
+
+TEST(GameHostJoinerDelayedTest, NoIdlessJoinerIsDelayedInALadderMode) {
+    for (ModeKind const kind : {ModeKind::k_duel, ModeKind::k_slice_wars}) {
+        SCOPED_TRACE(modeName(kind));
+        IdlessRig d(kind);
+        EXPECT_FALSE(d.delayed()) << "after its Hello";
+        d.request(TeamRequestKind::k_spectate);
+        EXPECT_FALSE(d.delayed()) << "after it chose to spectate";
+    }
+}
+
+TEST(GameHostJoinerDelayedTest, DelayZeroDelaysNoIdlessJoiner) {
+    IdlessRig d(ModeKind::k_tdm, 0);
+    EXPECT_FALSE(d.delayed());
+    d.request(TeamRequestKind::k_spectate);
+    EXPECT_FALSE(d.delayed());
+}
+
+TEST(GameHostJoinerDelayedTest, APeerWithoutAJoinerIsNotDelayed) {
+    IdlessRig d;
+    ASSERT_TRUE(d.delayed());
+    EXPECT_FALSE(d.rig.host.joinerDelayed(d.rig.link.peerOf(1))) << "a peer that never said Hello";
+    EXPECT_FALSE(d.rig.host.joinerDelayed(PeerId::k_none));
+}
+
+TEST(GameHostJoinerDelayedTest, WithAnIdItAnswersAsSpectatorDelayed) {
+    DelayRig d;
+    PeerId const player = d.rig.link.peerOf(0);
+    PeerId const watcher = d.rig.link.peerOf(1);
+    EXPECT_FALSE(d.rig.host.joinerDelayed(player));
+    EXPECT_TRUE(d.rig.host.joinerDelayed(watcher));
+    ASSERT_TRUE(d.rig.host.forceTeam(d.j.agent_id, 1));
+    EXPECT_FALSE(d.rig.host.joinerDelayed(watcher));
+    EXPECT_FALSE(d.rig.host.spectatorDelayed(d.j.agent_id));
+}
+
+TEST(GameHostJoinerDelayedTest, AModeChangeThatDropsThePendingTeamDelaysAgain) {
+    IdlessRig d(ModeKind::k_ctf);
+    d.request(TeamRequestKind::k_join_team, 2);
+    ASSERT_FALSE(d.delayed());
+    changeModeTo(d, ModeKind::k_tdm);
+    EXPECT_FALSE(d.delayed()) << "tdm keeps the pending team";
+    changeModeTo(d, ModeKind::k_ffa);
+    EXPECT_TRUE(d.delayed()) << "ffa drops it";
+}
+
+// --- /admin without an agent id -----------------------------------------------------------------
+
+TEST(GameHostIdlessAdminTest, TheRightPasswordEndsTheDelayAndOnlyTheJoinerIsTold) {
+    IdlessRig d;
+    ASSERT_NO_FATAL_FAILURE(d.addBystander());
+    ASSERT_TRUE(d.delayed());
+    d.say("/admin " + k_password);
+    EXPECT_FALSE(d.delayed());
+    EXPECT_EQ(serverLinesEqual(d.w, "you are admin"), 1u);
+    EXPECT_EQ(d.w.chat.size(), 1u);
+    d.expectNobodyElseHeard();
+}
+
+TEST(GameHostIdlessAdminTest, AWrongPasswordIsAnsweredPrivatelyAndKeepsTheDelay) {
+    IdlessRig d;
+    ASSERT_NO_FATAL_FAILURE(d.addBystander());
+    d.say("/admin nope");
+    EXPECT_TRUE(d.delayed());
+    EXPECT_EQ(serverLinesEqual(d.w, "wrong admin password"), 1u);
+    EXPECT_EQ(d.w.chat.size(), 1u);
+    d.expectNobodyElseHeard();
+}
+
+TEST(GameHostIdlessAdminTest, WithoutAPasswordTheLoginIsOff) {
+    IdlessRig d;
+    d.rig.host.setAdminPassword("");
+    d.say("/admin " + k_password);
+    EXPECT_TRUE(d.delayed());
+    EXPECT_EQ(serverLinesEqual(d.w, "admin login is off"), 1u);
+}
+
+TEST(GameHostIdlessAdminTest, AttemptsPastTheLimitAreRefusedAndStayCountedAfterTheSpawn) {
+    IdlessRig d;
+    for (std::size_t i = 0; i < k_admin_login_attempts; ++i) d.say("/admin x");
+    EXPECT_EQ(serverLinesEqual(d.w, "wrong admin password"), k_admin_login_attempts);
+    EXPECT_FALSE(heardPrefix(d.w, "too many admin attempts, wait "));
+    d.say("/admin " + k_password);
+    EXPECT_TRUE(heardPrefix(d.w, "too many admin attempts, wait "));
+    EXPECT_TRUE(d.delayed());
+
+    // The attempts belong to the joiner's slot, so its first agent id brings no new ones.
+    ASSERT_NO_FATAL_FAILURE(d.spawn());
+    d.say("/admin " + k_password);
+    EXPECT_FALSE(d.rig.host.isAdmin(d.w.agent_id));
+}
+
+TEST(GameHostIdlessAdminTest, ALineWithoutArgumentsGetsTheUsageAndIsNoAttempt) {
+    IdlessRig d;
+    for (std::size_t i = 0; i <= k_admin_login_attempts; ++i) d.say("/admin");
+    EXPECT_EQ(serverLinesEqual(d.w, "usage: /admin <password>"), k_admin_login_attempts + 1);
+    d.say("/admin " + k_password);
+    EXPECT_FALSE(d.delayed());
+}
+
+TEST(GameHostIdlessAdminTest, AnAdminsRepeatedLoginStillCountsAsAnAttempt) {
+    IdlessRig d;
+    d.say("/admin " + k_password);
+    ASSERT_FALSE(d.delayed());
+    for (std::size_t i = 1; i < k_admin_login_attempts; ++i) d.say("/admin " + k_password);
+    EXPECT_EQ(serverLinesEqual(d.w, "you are already admin"), k_admin_login_attempts - 1);
+    EXPECT_FALSE(heardPrefix(d.w, "too many admin attempts, wait "));
+    d.say("/admin " + k_password);
+    EXPECT_TRUE(heardPrefix(d.w, "too many admin attempts, wait "));
+    EXPECT_FALSE(d.delayed()) << "a refused attempt takes nothing away";
+}
+
+TEST(GameHostIdlessAdminTest, EveryOtherLineReachesNobody) {
+    IdlessRig d;
+    ASSERT_NO_FATAL_FAILURE(d.addBystander());
+    // Before the login and as admin: without an id it cannot command either way.
+    for (bool const admin : {false, true}) {
+        SCOPED_TRACE(admin ? "admin" : "not admin");
+        if (admin) {
+            d.say("/admin " + k_password);
+            ASSERT_FALSE(d.delayed());
+            d.w.chat.clear();
+        }
+        for (char const* line :
+             {"hello", "admin pw", "/list players", "/help", "/vote restart", "/force restart"}) {
+            SCOPED_TRACE(line);
+            d.say(line);
+            EXPECT_TRUE(d.w.chat.empty()) << d.w.chat.front().text;
+            d.expectNobodyElseHeard();
+            EXPECT_FALSE(d.rig.host.voteRunning());
+            EXPECT_TRUE(d.rig.host.takePendingCommands().empty());
+        }
+    }
+}
+
+TEST(GameHostIdlessAdminTest, AdminIsKeptWithTheIdOfTheFirstSpawn) {
+    IdlessRig d;
+    d.say("/admin " + k_password);
+    ASSERT_NO_FATAL_FAILURE(d.spawn());
+    EXPECT_TRUE(d.rig.host.isAdmin(d.w.agent_id));
+    EXPECT_FALSE(d.delayed());
+    ASSERT_TRUE(d.rig.host.forceSpectate(d.w.agent_id));
+    EXPECT_FALSE(d.delayed()) << "an admin watches live with an id too";
+    EXPECT_FALSE(d.rig.host.spectatorDelayed(d.w.agent_id));
+}
+
+TEST(GameHostIdlessAdminTest, OnlyAHelloWithANewNonceEndsAdminAndDelaysAgain) {
+    IdlessRig d;
+    d.say("/admin " + k_password);
+    ASSERT_FALSE(d.delayed());
+    d.helloAgain(0);
+    EXPECT_FALSE(d.delayed()) << "the same nonce keeps the admin hold";
+    d.helloAgain(1);
+    EXPECT_EQ(d.rig.host.joinerCount(), 1u);
+    EXPECT_TRUE(d.delayed());
+}
+
 // --- refusal of commands ------------------------------------------------------------------------
 
 TEST(GameHostDelayedCommandTest, AVoteCallIsRefusedWithOnePrivateLine) {
@@ -411,6 +663,18 @@ TEST(GameHostDelayedCommandTest, SmokeASpectatorVotesOnlyAfterAnAdminLogin) {
     d.sayLater(d.j, "/y");
     EXPECT_FALSE(d.rig.host.voteRunning()) << "the admin's yes was not counted";
     EXPECT_EQ(serverLinesEqual(d.j, k_refusal), 1u);
+}
+
+// Delay 60: a joiner says Hello, chooses to spectate, watches delayed, logs in without ever having
+// had a body, and watches live.
+TEST(GameHostIdlessAdminTest, SmokeAWatcherWithoutAnIdLogsInAndWatchesLive) {
+    IdlessRig d;
+    d.request(TeamRequestKind::k_spectate);
+    ASSERT_TRUE(d.delayed());
+    d.say("/admin " + k_password);
+    EXPECT_EQ(serverLinesEqual(d.w, "you are admin"), 1u);
+    EXPECT_FALSE(d.delayed());
+    EXPECT_TRUE(d.rig.host.clientIds().empty()) << "the login gave it an agent id";
 }
 
 }  // namespace
