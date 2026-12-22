@@ -14,8 +14,9 @@
 #include "unbound/state/projectile.hpp"
 #include "unbound/state/round_knowledge.hpp"
 
-// What a team watcher (a player whose team plays on while it watches: under the death cam or
-// waiting for its shootout turn) sees of the world: only what its team knows of.
+// What a team watcher (a player whose side plays on while it watches: under the death cam, waiting
+// for its shootout turn or on the spawn map without a live body) sees of the world: only what its
+// side knows of.
 namespace unbound::shell {
 
 /// \brief Whether a team watcher whose agent knowledge is `agents` sees `agent`'s body.
@@ -32,10 +33,9 @@ struct WatcherWithheld {
 
 /// \brief The agents and deployables that `filterSceneForWatcher` with the same knowledge erases.
 /// \pre `rounds.side == agents.side`.
-/// \detail `agents`: every entry of `bots` without agentShownToWatcher, in order. `deployables`:
-/// the
-///   `spawn.id` of every entry of `deployables` without `deployableShown(rounds, d)`, in order.
-///   Pure.
+/// \detail `agents`: every entry of `bots` without agentShownToWatcher, in order.
+///   `deployables`: the `spawn.id` of every entry of `deployables` without
+///   `deployableShown(rounds, d)`, in order. Pure.
 [[nodiscard]] WatcherWithheld withheldFromWatcher(TeamKnowledge const& agents,
                                                   RoundKnowledge const& rounds,
                                                   std::span<PlayerState const> bots,

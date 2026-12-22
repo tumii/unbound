@@ -375,6 +375,30 @@ cc_test(
     ],
 )
 
+# Which side's knowledge limits what the local player sees.
+cc_library(
+    name = "local_side",
+    hdrs = ["local_side.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":session_datums",
+        "//unbound/kinematics:knowledge",
+    ],
+)
+
+cc_test(
+    name = "local_side_test",
+    srcs = ["local_side_test.cc"],
+    deps = [
+        ":local_side",
+        ":session_datums",
+        "//unbound/game:game_mode",
+        "//unbound/state:knowledge",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # What a team watcher sees of the world: the scene lists reduced to what its team knows of.
 cc_library(
     name = "watcher_filter",
@@ -803,6 +827,7 @@ cc_library(
     deps = [
         ":debug_spectate",
         ":frame_inputs",
+        ":local_side",
         ":mouselook_pitch",
         ":requests",
         ":routing",
@@ -822,9 +847,10 @@ cc_library(
         "//unbound/common:types",
         "//unbound/common:units",
         "//unbound/common:vec3",
-        "//unbound/game:game_mode",
+        "//unbound/kinematics:knowledge",
         "//unbound/state:agent",
         "//unbound/state:rules",
+        "//unbound/state:world",
     ],
 )
 

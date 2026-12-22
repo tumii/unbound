@@ -14,6 +14,7 @@
 #include "src/unbound/client/remote_explosion_feed.hpp"
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/shell/session_datums.hpp"
+#include "src/unbound/visibility/round_knowledge.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
@@ -126,33 +127,33 @@ struct Scene {
 
 // --- the classes of a call ---
 
-TEST(LocalRoundKnowledgeTest, WithoutASideTheResultIsNullAndTheStateIsReset) {
+TEST(LocalRoundKnowledgeTest, WithoutASideTheResultIsNullAndTheStateIsUnchanged) {
     Scene scene;
-    scene.view.round_epoch = 7;
+    scene.view.world_epoch = 7;
     scene.rounds({roundOf(k_enemy, 2, k_inside)});
     scene.blasts({blastOf(20, k_enemy, k_inside, k_t0)});
     (void)scene.step();
     ASSERT_TRUE(scene.state.held);
     ASSERT_FALSE(scene.state.passed_explosions.empty());
 
+    LocalRoundKnowledge const before = scene.state;
     EXPECT_EQ(updateLocalRoundKnowledge(&scene.state, scene.view, nullptr), nullptr);
-    LocalRoundKnowledge const fresh;
-    EXPECT_EQ(scene.state.knowledge, fresh.knowledge);
-    EXPECT_EQ(scene.state.held, fresh.held);
-    EXPECT_EQ(scene.state.round_epoch, fresh.round_epoch);
-    EXPECT_EQ(scene.state.passed_explosions, fresh.passed_explosions);
+    EXPECT_EQ(scene.state.knowledge, before.knowledge);
+    EXPECT_EQ(scene.state.held, before.held);
+    EXPECT_EQ(scene.state.world_epoch, before.world_epoch);
+    EXPECT_EQ(scene.state.passed_explosions, before.passed_explosions);
 }
 
 TEST(LocalRoundKnowledgeTest, TheFirstCallHoldsTheSidesKnowledgeAsOfTheViewsTick) {
     Scene scene;
-    scene.view.round_epoch = 7;
+    scene.view.world_epoch = 7;
     scene.rounds({roundOf(k_enemy, 2, k_inside)});
     RoundKnowledge const& k = scene.step();
     EXPECT_EQ(k.side, k_side);
     EXPECT_EQ(k.updated_at, k_t0);
     EXPECT_TRUE(roundShown(k, scene.view.projectiles->front()));
     EXPECT_TRUE(scene.state.held);
-    EXPECT_EQ(scene.state.round_epoch, 7U);
+    EXPECT_EQ(scene.state.world_epoch, 7U);
 }
 
 TEST(LocalRoundKnowledgeTest, ARepeatedCallOnTheSameViewChangesNothing) {
@@ -213,30 +214,32 @@ TEST(LocalRoundKnowledgeTest, WithoutAStartOverTheRememberedRoundAndBlastStayKno
     EXPECT_TRUE(explosionShown(k, 20));
 }
 
-TEST(LocalRoundKnowledgeTest, AChangedRoundEpochStartsOver) {
+TEST(LocalRoundKnowledgeTest, AChangedWorldEpochStartsOver) {
     Scene scene = knownThenOutOfReach();
-    scene.view.round_epoch += 1;
+    scene.view.world_epoch += 1;
     (void)scene.stepLater();
     expectStartedOver(scene);
-    EXPECT_EQ(scene.state.round_epoch, scene.view.round_epoch);
+    EXPECT_EQ(scene.state.world_epoch, scene.view.world_epoch);
 }
 
-TEST(LocalRoundKnowledgeTest, AChangedRoundEpochDropsTheEntriesOfWhatIsNoLongerInTheView) {
+TEST(LocalRoundKnowledgeTest, AChangedWorldEpochDropsTheEntriesOfWhatIsNoLongerInTheView) {
     Scene scene = knownThenOutOfReach();
     scene.rounds({});
     scene.blasts({});
     ASSERT_NE(entryIn(scene.stepLater().rounds, k_disc), nullptr) << "kept within the epoch";
-    scene.view.round_epoch += 1;
+    scene.view.world_epoch += 1;
     RoundKnowledge const& k = scene.stepLater();
     EXPECT_TRUE(k.rounds.empty());
     EXPECT_TRUE(k.explosions.empty());
 }
 
-TEST(LocalRoundKnowledgeTest, ATickGoingBackStartsOver) {
+TEST(LocalRoundKnowledgeTest, ATickGoingBackKeepsWhatWasKnownAndCarriesTheEarlierTick) {
     Scene scene = knownThenOutOfReach();
     scene.view.world_tick = k_t0 - k_step;
-    (void)scene.step();
-    expectStartedOver(scene);
+    RoundKnowledge const& k = scene.step();
+    EXPECT_EQ(k.updated_at, k_t0 - k_step);
+    EXPECT_TRUE(roundShown(k, scene.view.projectiles->front()));
+    EXPECT_TRUE(explosionShown(k, 20));
 }
 
 TEST(LocalRoundKnowledgeTest, AnotherSideStartsOver) {
@@ -245,6 +248,100 @@ TEST(LocalRoundKnowledgeTest, AnotherSideStartsOver) {
     (void)scene.stepLater();
     expectStartedOver(scene);
     EXPECT_EQ(scene.state.knowledge.side, scene.agents.side);
+}
+
+// --- a pause, a respawn and an earlier tick within one world ---
+
+DeployableState mineAt(std::uint64_t id, Vec3Point<ExactLength> center) {
+    DeployableState mine;
+    mine.spawn.id = id;
+    mine.spawn.kind = DeployableKind::k_mine;
+    mine.spawn.owner = k_enemy;
+    mine.spawn.team_id = 2;
+    mine.live.center = center;
+    return mine;
+}
+
+// Enemy mine 1 found at the first call and mine 2 never, then the teammate out of reach of both.
+struct MineScene {
+    Scene scene;
+    DeployableState const found = mineAt(1, k_inside);
+    DeployableState const unfound = mineAt(2, k_outside);
+    MineScene() {
+        scene.view.world_epoch = 7;
+        place({found, unfound});
+        EXPECT_TRUE(deployableShown(scene.step(), found));
+        EXPECT_FALSE(deployableShown(scene.state.knowledge, unfound));
+        scene.moveMateAway();
+    }
+    void place(std::vector<DeployableState> mines) {
+        scene.view.deployables = published(std::move(mines));
+    }
+    // `calls` frames without a side, the world going on.
+    void pause(int calls) {
+        for (int call = 0; call < calls; ++call) {
+            scene.view.world_tick = scene.view.world_tick + k_step;
+            EXPECT_EQ(updateLocalRoundKnowledge(&scene.state, scene.view, nullptr), nullptr);
+        }
+    }
+    void expectOnlyTheFoundOneIsShown() {
+        RoundKnowledge const& k = scene.state.knowledge;
+        EXPECT_EQ(k.updated_at, scene.view.world_tick);
+        EXPECT_TRUE(deployableShown(k, found));
+        EXPECT_FALSE(deployableShown(k, unfound));
+    }
+};
+
+TEST(LocalRoundKnowledgeTest, AFoundMineIsStillKnownAfterAPauseAndAnUnfoundOneIsNot) {
+    MineScene m;
+    // Longer than an entry outlives its object: the mine is in the world all along.
+    m.pause(1);
+    m.scene.view.world_tick = m.scene.view.world_tick + 2 * visibility::k_round_knowledge_retention;
+    m.pause(1);
+    (void)m.scene.stepLater();
+    m.expectOnlyTheFoundOneIsShown();
+}
+
+TEST(LocalRoundKnowledgeTest, AFoundMineIsStillKnownInANewRoundEpoch) {
+    MineScene m;
+    m.scene.view.round_epoch += 1;
+    (void)m.scene.stepLater();
+    m.expectOnlyTheFoundOneIsShown();
+}
+
+TEST(LocalRoundKnowledgeTest, AFoundMineIsStillKnownAtAnEarlierTickAndAfterIt) {
+    MineScene m;
+    m.scene.view.world_tick = k_t0 - 3 * k_step;
+    (void)m.scene.step();
+    m.expectOnlyTheFoundOneIsShown();
+    (void)m.scene.stepLater();
+    m.expectOnlyTheFoundOneIsShown();
+}
+
+TEST(LocalRoundKnowledgeTest, AFoundMineIsUnknownInANewWorldAlsoAfterAPause) {
+    for (bool const paused : {false, true}) {
+        MineScene m;
+        if (paused) m.pause(3);
+        m.scene.view.world_epoch += 1;
+        EXPECT_FALSE(deployableShown(m.scene.stepLater(), m.found)) << paused;
+    }
+}
+
+TEST(LocalRoundKnowledgeTest, AFoundMineIsUnknownToAnotherSideAfterAPause) {
+    MineScene m;
+    m.pause(3);
+    m.scene.agents.side = KnowledgeSide{3, 9};
+    EXPECT_FALSE(deployableShown(m.scene.stepLater(), m.found));
+}
+
+TEST(LocalRoundKnowledgeTest, AMineDestroyedInAPauseHasNoEntryOnceItsRetentionHasPassed) {
+    MineScene m;
+    m.place({m.unfound});
+    m.pause(1);
+    m.scene.view.world_tick = m.scene.view.world_tick + visibility::k_round_knowledge_retention;
+    RoundKnowledge const& k = m.scene.stepLater();
+    EXPECT_EQ(entryIn(k.deployables, m.found.spawn.id), nullptr);
+    EXPECT_NE(entryIn(k.deployables, m.unfound.spawn.id), nullptr);
 }
 
 // --- rounds ---

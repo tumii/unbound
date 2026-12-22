@@ -251,6 +251,11 @@ void SessionViewBuilder::resetRounds() {
     ++m_view.round_epoch;
 }
 
+void SessionViewBuilder::resetWorld() {
+    resetRounds();
+    ++m_view.world_epoch;
+}
+
 void SessionViewBuilder::setMatchSummary(MatchSummary summary, std::int64_t received_at_ns) {
     bool const is_map = summary.kind == MatchSummaryKind::k_map;
     auto tag = std::make_shared<MatchSummaryTag const>(

@@ -204,9 +204,10 @@ TEST(TeamWatcherSmokeTest, TheDeathCamShowsTheKnownEnemyAndTheDiscOnlyFromTheSph
             EXPECT_TRUE(draws(out, k_unknown)) << "a player with a body is drawn everything";
             continue;
         }
-        if (t == k_death_tick) continue;  // the assembly's frame start reads last frame's death
         ASSERT_TRUE(state.death.death_cam_posed) << "test setup: under the death cam";
-        ASSERT_TRUE(state.assembly.spectator_hud_active);
+        EXPECT_TRUE(out.frame.watcher) << "from the death cam's first frame on";
+        // The assembly's frame start reads last frame's death.
+        ASSERT_EQ(state.assembly.spectator_hud_active, t > k_death_tick);
         EXPECT_TRUE(draws(out, k_mate));
         EXPECT_TRUE(draws(out, k_known));
         EXPECT_FALSE(draws(out, k_unknown));

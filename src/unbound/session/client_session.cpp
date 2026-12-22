@@ -333,7 +333,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             // client.emplace there rebuilds against the NEW map, never this stale one.
             if (client) next_action_seq = client->nextActionSeq();
             client.reset();
-            session_view.resetRounds();
+            session_view.resetWorld();
             session_view.clearMatchSummaries();
             session_view.setPoll({}, nowNs());
             joiner_link.local_id = k_unspawned_agent_id;
@@ -395,7 +395,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                                    k_input_log_capacity, next_action_seq);
                     client->setRemoteRoundSource(RemoteRoundSource::k_feed);
                     restore_loadouts(world);
-                    session_view.resetRounds();
+                    session_view.resetWorld();
                     session_view.clearMatchSummaries();
                     session_view.setPoll({}, nowNs());
                     joiner_link.map_generation = decodeWelcomeMapGeneration(datagram);
@@ -784,7 +784,11 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         client->setRemoteRoundSource(RemoteRoundSource::k_feed);
                         remote_reconstructor.relist();
                         restore_loadouts(world);
-                        session_view.resetRounds();
+                        if (was_reconnect || was_map_change) {
+                            session_view.resetWorld();
+                        } else {
+                            session_view.resetRounds();
+                        }
                         session_view.clearMatchSummaries();
                         if (was_reconnect || was_map_change) session_view.setPoll({}, nowNs());
                         // Re-arm the sticky clamp on the rebuilt client (the

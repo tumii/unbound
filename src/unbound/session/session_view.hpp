@@ -174,10 +174,13 @@ class SessionViewBuilder {
     void observeRounds(WorldState const& world);
     /// \brief RoundLedger::addEnded for each of `rounds`, in order.
     void addEndedRounds(std::span<EndedRound const> rounds);
-    /// \brief `RoundLedger::reset` on the builder's ledger (map change, world reset, reconnect)
-    ///   and increments `SessionView::round_epoch`. The next `publish` then carries an empty
-    ///   `ended_rounds` and the new epoch.
+    /// \brief `RoundLedger::reset` on the builder's ledger (a joining client's respawn, a
+    ///   playback's jump, and within `resetWorld`) and increments `SessionView::round_epoch`. The
+    ///   next `publish` then carries an empty `ended_rounds` and the new epoch.
+    ///   `SessionView::world_epoch` stays.
     void resetRounds();
+    /// \brief `resetRounds`, and increments `SessionView::world_epoch`: the world was replaced.
+    void resetWorld();
     /// \brief Replaces `SessionView::match_summary` (kind k_match) or `map_summary` (kind k_map)
     ///   with a fresh shared_ptr over {summary, received_at_ns}.
     void setMatchSummary(MatchSummary summary, std::int64_t received_at_ns);
@@ -189,6 +192,7 @@ class SessionViewBuilder {
     /// \brief As `resetRounds`, but `SessionView::round_epoch` becomes max(its value, `epoch`) + 1
     ///   in one step, so it is strictly greater than both (returning to live
     ///   must publish an epoch above the one the spooled view published).
+    ///   `SessionView::world_epoch` stays.
     void resetRoundsAbove(std::uint64_t epoch);
     /// \brief The view as filled so far.
     [[nodiscard]] SessionView const& current() const { return m_view; }

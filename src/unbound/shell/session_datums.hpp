@@ -305,7 +305,8 @@ struct LocalDeathView {
 ///   and `end_ns` = death_time_ns + k_killcam_tail_ns, where the kill-cam ends on its own unless
 ///   `interacted`. `ends` counts, for the whole session, the kill-cams that ended on their own
 ///   (when it rises, the shell lands the death); it is published
-///   whether or not a kill-cam is active.
+///   whether or not a kill-cam is active. While `active`, the same view's
+///   `SessionView::replay_playback` has `active` and `live` set.
 struct KillCamView {
     bool active = false;
     std::uint64_t viewer_id = 0;
@@ -320,6 +321,7 @@ struct KillCamView {
 ///   otherwise. A highlight never shows as a KillCamView.
 /// \detail `viewer_id` is whose first person the shell follows. `ends` counts, for the whole
 ///   session, the highlights that ended on their own; it is published whether or not one is active.
+///   While `active`, the same view's `SessionView::replay_playback` has `active` and `live` set.
 struct HighlightView {
     bool active = false;
     std::uint64_t viewer_id = 0;
@@ -366,11 +368,16 @@ struct SessionView {
     /// oldest end first (the builder's `RoundLedger::ended()` at `publish` time).
     std::shared_ptr<std::vector<EndedRound> const> ended_rounds =
         std::make_shared<std::vector<EndedRound> const>();
-    /// Bumped by every `SessionViewBuilder::resetRounds` (map change, reconnect):
-    /// the world clock and round ids may restart, so a renderer seeing a new value drops every
-    /// projectile trail it holds (`FrameScene::round_epoch`). Published together with the
-    /// emptied `ended_rounds`, so no stale ended round ever carries the new epoch.
+    /// Bumped by every `SessionViewBuilder::resetRounds` (map change, reconnect) and on every
+    /// respawn of a joining client and every return from a playback to live: the world clock and
+    /// round ids may restart, so a renderer seeing a new value drops every projectile trail it
+    /// holds (`FrameScene::round_epoch`). Published together with the emptied `ended_rounds`, so no
+    /// stale ended round ever carries the new epoch.
     std::uint64_t round_epoch = 0;
+    /// Changes when the world itself was replaced (map change, reconnect, a rebuilt world): object
+    /// ids and the world clock may restart. Unlike `round_epoch` it stays the same across a respawn
+    /// and across a kill-cam or any other playback.
+    std::uint64_t world_epoch = 0;
     /// The force breakdown of every agent the publishing thread stepped this tick (the local
     /// server's, the host's or the predicting client's own world), by agent id.
     std::shared_ptr<std::vector<AgentDebugSample> const> agent_debug =

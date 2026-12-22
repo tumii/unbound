@@ -986,6 +986,44 @@ TEST(SessionViewBuilderRoundsTest, ResetRoundsBumpsTheEpochAndPublishesNoEndedRo
     EXPECT_EQ(buffer.read().round_epoch, before.round_epoch + 2);
 }
 
+TEST(SessionViewBuilderRoundsTest, OnlyResetWorldChangesTheWorldEpoch) {
+    SessionViewBuilder builder;
+    builder.resetWorld();
+    SessionView const first = builder.current();
+
+    builder.resetRounds();
+    SessionView const rounds = builder.current();
+    EXPECT_NE(rounds.round_epoch, first.round_epoch);
+    EXPECT_EQ(rounds.world_epoch, first.world_epoch);
+
+    builder.resetRoundsAbove(rounds.round_epoch + 5);
+    SessionView const above = builder.current();
+    EXPECT_NE(above.round_epoch, rounds.round_epoch);
+    EXPECT_EQ(above.world_epoch, first.world_epoch);
+
+    builder.resetWorld();
+    EXPECT_NE(builder.current().round_epoch, above.round_epoch);
+    EXPECT_NE(builder.current().world_epoch, above.world_epoch);
+}
+
+TEST(SessionViewBuilderRoundsTest, ResetWorldEmptiesTheEndedRoundsLikeResetRounds) {
+    ProjectileState p;
+    p.spawn.id = 11;
+    WorldState with_round;
+    with_round.projectiles = {p};
+    WorldState without_round;
+    without_round.tick = tickFromNanos(k_physics_tick_ns);
+    SessionViewBuilder builder;
+    SnapshotBuffer<SessionView> buffer;
+    builder.observeRounds(with_round);
+    builder.observeRounds(without_round);
+    builder.publish(&buffer);
+    ASSERT_FALSE(buffer.read().ended_rounds->empty());
+    builder.resetWorld();
+    builder.publish(&buffer);
+    EXPECT_TRUE(buffer.read().ended_rounds->empty());
+}
+
 // Publish shares the previous ended_rounds while the ledger is unchanged, and carries a fresh
 // list once a round ends.
 TEST(SessionViewBuilderRoundsTest, PublishKeepsTheEndedListUntilTheLedgerChanges) {

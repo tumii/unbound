@@ -17,16 +17,13 @@ namespace unbound::app {
 
 RoundKnowledge const* updateLocalRoundKnowledge(LocalRoundKnowledge* state, SessionView const& view,
                                                 TeamKnowledge const* agents) {
-    if (agents == nullptr) {
-        *state = LocalRoundKnowledge{};
-        return nullptr;
-    }
+    if (agents == nullptr) return nullptr;
     if (state->held &&
-        (view.round_epoch != state->round_epoch || agents->side != state->knowledge.side ||
-         view.world_tick < state->knowledge.updated_at)) {
+        (view.world_epoch != state->world_epoch || agents->side != state->knowledge.side)) {
         state->held = false;
         state->passed_explosions.clear();
     }
+    state->knowledge.updated_at = std::min(state->knowledge.updated_at, view.world_tick);
 
     PreviewFrame frame;
     frame.tick = view.world_tick;
@@ -55,7 +52,7 @@ RoundKnowledge const* updateLocalRoundKnowledge(LocalRoundKnowledge* state, Sess
     state->knowledge = visibility::stepRoundKnowledge(state->held ? state->knowledge : none, world,
                                                       *agents, events);
     state->held = true;
-    state->round_epoch = view.round_epoch;
+    state->world_epoch = view.world_epoch;
     state->passed_explosions = std::move(in_view);
     return &state->knowledge;
 }

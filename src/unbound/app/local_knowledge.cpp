@@ -7,6 +7,7 @@
 #include <optional>
 
 #include "src/unbound/app/preview_overlays.hpp"
+#include "src/unbound/shell/local_side.hpp"
 #include "unbound/kinematics/knowledge.hpp"
 #include "unbound/state/world.hpp"
 
@@ -18,7 +19,7 @@ TeamKnowledge const* updateLocalKnowledge(KnowledgeWorker& worker, SessionView c
                                           std::optional<std::uint64_t> replay_pov_agent) {
     std::optional<KnowledgeSide> side;
     if (!view.replay_playback.active) {
-        side = knowledgeSideFor(view.local.has_body, local_agent_id, view.local.server_team);
+        side = shell::localSide(view, local_agent_id);
     } else if (!view.replay_playback.live && replay_pov_agent.has_value()) {
         auto const pov = std::ranges::find_if(*view.others, [&](PlayerState const& agent) {
             return agent.spawn.agent_id == *replay_pov_agent;
