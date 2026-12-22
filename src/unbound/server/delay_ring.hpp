@@ -30,8 +30,23 @@ class DelayRing {
     /// \brief Queues `datagram` for the coming tick() call. Kept only when
     ///   replay::isRecordedMessage(Role::k_server, type) holds; an empty or unknown one is
     ///   ignored.
-    /// \pre At most k_max_delay_batch_messages messages fall into one batch, a key's convergent
-    ///   group included.
+    /// \detail Any number and size of datagrams may be observed; nothing throws. When a batch
+    ///   closes with more than k_max_delay_batch_messages messages or a datagram longer than
+    ///   k_max_delay_batch_bytes, some of its observed messages are left out until it meets both.
+    ///   Its world and a key's convergent group are never left out. The observed messages are
+    ///   chosen in three classes, each class only from the room the earlier ones leave: first the
+    ///   one-shots (every recorded type not named next), then the convergent types (restated
+    ///   later anyway), last k_chat_line and k_voice_line. Within a class they are taken in
+    ///   observe() order, over all the batch's ticks, each kept when the batch with it and
+    ///   everything kept so far still meets both limits. So chat and voice go first, and within a
+    ///   class the newest go, except that a message short enough for the room left is kept after
+    ///   a longer one was not. The same holds when the one-shots alone are over a limit. The kept
+    ///   messages stay in observe() order with their offsets; a batch within both limits keeps
+    ///   everything.
+    ///   What is never left out has no limit of its own: the host's encoders cap the rows of each
+    ///   convergent datagram at 255, and the world grows with its agents and projectiles. When
+    ///   world and convergent group alone are longer than k_max_delay_batch_bytes, the batch holds
+    ///   exactly those, and its datagram decodes but is longer than the limit.
     void observe(std::vector<std::byte> const& datagram);
 
     /// \brief Records one host tick: the world after it and the messages observed since the
@@ -43,7 +58,8 @@ class DelayRing {
     ///   replay::k_keyframe_period_ticks after the last key's. A key's messages start with the
     ///   latest datagram of each convergent type (StreamMemory::convergentMessages, this tick's
     ///   included), at offset 0; the tick's own follow in observe() order, so a convergent
-    ///   datagram observed for a key's first tick is in the batch twice. Then drops old segments:
+    ///   datagram observed for a key's first tick is in the batch twice. Messages past the batch's
+    ///   limits are left out as observe() says. Then drops old segments:
     ///   while the second-oldest key batch is due at `retain_ticks`, every batch before it.
     /// \pre as snapshotRecords(world, k_delay_world_sections, &presentation) and
     ///   encodeRecordDelta of its result.
@@ -64,7 +80,9 @@ class DelayRing {
 
     /// \brief How many more ticks must be recorded until startFor(delay_ticks) has a value; 0 when
     ///   it has one. For an empty ring: delay_ticks + k_delay_batch_max_ticks.
-    /// \detail Exact unless the ring's first batch closes early (a map change inside it).
+    /// \detail Exact once the ring's first batch is closed. Before that (an empty ring included)
+    ///   the value takes that batch to run its full k_delay_batch_max_ticks ticks; when a map
+    ///   change closes it early, the value was up to k_delay_batch_max_ticks - 1 ticks too high.
     /// \pre 0 <= delay_ticks <= retain_ticks.
     [[nodiscard]] std::int64_t ticksUntilStart(std::int64_t delay_ticks) const;
 
@@ -91,7 +109,7 @@ class DelayRing {
     void openBatch(WorldState const& world, WorldPresentation const& presentation,
                    std::uint32_t map_generation);
 
-    /// \brief Encodes the open batch and holds it.
+    /// \brief Encodes the open batch, cut to its limits as observe() says, and holds it.
     /// \pre A batch is open.
     void closeBatch();
 
@@ -103,6 +121,8 @@ class DelayRing {
     replay::StreamMemory m_memory;
     std::vector<std::vector<std::byte>> m_observed;
     std::optional<DelayBatch> m_open;
+    /// How many of the open batch's messages, from the front, are its key's convergent group.
+    std::size_t m_open_group_count = 0;
     /// The records of the latest opened batch's world: the next delta's base.
     SnapshotRecords m_records;
     /// The map generation of the latest opened batch; nullopt before the first.

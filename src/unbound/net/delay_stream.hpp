@@ -7,6 +7,7 @@
 #include <optional>
 #include <vector>
 
+#include "src/unbound/net/fragment.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/sync/snapshot_records.hpp"
 
@@ -18,6 +19,9 @@ namespace unbound {
 inline constexpr std::uint8_t k_delay_batch_max_ticks = 5;
 /// \brief The most messages one decoded DelayBatch may hold.
 inline constexpr std::size_t k_max_delay_batch_messages = 4096;
+/// \brief The longest k_delay_batch datagram a transport carries: what DelayRing cuts a batch's
+///   messages to. encodeDelayBatch and decodeDelayBatch do not check it.
+inline constexpr std::size_t k_max_delay_batch_bytes = k_max_message_bytes;
 /// \brief The sections of a delayed world: a replay world record's.
 inline constexpr SnapshotSections k_delay_world_sections =
     SnapshotSections::k_full | SnapshotSections::k_loadouts | SnapshotSections::k_presentation;

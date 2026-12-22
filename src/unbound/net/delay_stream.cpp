@@ -150,8 +150,10 @@ DelayStateData decodeDelayState(std::vector<std::byte> const& datagram) {
 
 std::optional<std::vector<std::byte>> DelayWorldDecoder::feed(DelayBatch const& batch) {
     if (!batch.key && (!m_records || batch.first_tick != m_next_tick)) return std::nullopt;
-    SnapshotRecords records = decodeRecordDelta(batch.key ? SnapshotRecords{} : *m_records,
-                                                batch.world_delta, AgentEntryCoding::k_fields);
+    SnapshotRecords const no_base;
+    SnapshotRecords const& base = batch.key ? no_base : *m_records;
+    SnapshotRecords records =
+        decodeRecordDelta(base, batch.world_delta, AgentEntryCoding::k_fields);
     std::vector<std::byte> world = joinSnapshotRecords(records);
     m_records = std::move(records);
     m_next_tick = batch.first_tick + batch.tick_count;
