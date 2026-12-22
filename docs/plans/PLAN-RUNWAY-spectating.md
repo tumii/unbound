@@ -120,7 +120,7 @@ Suggested order when one lane runs: K1, L1, H1, then L1b, H1b, H1c, K2a, K2b, K2
 
 ## In flight (orchestrator)
 
-H2a, coder in its own worktree.
+H2a, coder in its own worktree. K2d, coder in its own worktree.
 
 ## Resume here (orchestrator)
 
