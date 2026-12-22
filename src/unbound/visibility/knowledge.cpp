@@ -10,6 +10,7 @@
 #include "src/unbound/world/jet_clearance.hpp"
 #include "unbound/game/deployable.hpp"
 #include "unbound/game/knowledge.hpp"
+#include "unbound/kinematics/flag.hpp"
 #include "unbound/kinematics/knowledge.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
@@ -197,7 +198,10 @@ TeamKnowledge stepKnowledge(TeamKnowledge const& prev, WorldState const& world,
         if (std::ranges::binary_search(tracked_ids, id)) {
             entry.tracked_until = world.tick + k_laser_track_duration;
         }
-        NanosecondI64 const floor = sphereQuarters(world, side, *subject) * k_info_quarter_duration;
+        NanosecondI64 const floor =
+            flagIndexHeldBy(world.flags, id).has_value()
+                ? k_info_gathered_max
+                : sphereQuarters(world, side, *subject) * k_info_quarter_duration;
         bool const tracked = entry.tracked_until.has_value() && *entry.tracked_until > world.tick;
         floors.push_back(floor);
         vision_eligible.push_back(!tracked && floor < k_info_gathered_max);

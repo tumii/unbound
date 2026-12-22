@@ -104,8 +104,9 @@ struct PlacedSphere {
 /// \detail `dt = min(world.tick - prev.updated_at, k_knowledge_max_step)`. Result: `side` and
 ///   `vision_cursor` as below, `updated_at = world.tick`, one entry per subject of `world.agents`
 ///   with `armor > 0`, ascending id (an absent or dead enemy's entry is dropped; a new one starts
-///   from `{gathered 0, no track, seen false}`). Per entry, with `floor = sphereQuarters(...) *
-///   k_info_quarter_duration`:
+///   from `{gathered 0, no track, seen false}`). Per entry, `floor` is `k_info_gathered_max` when
+///   the enemy carries a flag of `world.flags`, of whatever team (`flagIndexHeldBy`), else
+///   `sphereQuarters(...) * k_info_quarter_duration`:
 ///   1. id in `laserTrackedAgents(world, side)` -> `tracked_until = world.tick +
 ///      k_laser_track_duration`;
 ///   2. tracked (`tracked_until > world.tick`) -> `gathered = k_info_gathered_max`;

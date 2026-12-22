@@ -17,6 +17,7 @@ cc_library(
         "//unbound/common:vec3",
         "//unbound/game:deployable",
         "//unbound/game:knowledge",
+        "//unbound/kinematics:flag",
         "//unbound/kinematics:knowledge",
         "//unbound/kinematics:suit",
         "//unbound/kinematics:weapon_pose",
