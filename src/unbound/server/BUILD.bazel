@@ -1375,6 +1375,32 @@ cc_test(
     ],
 )
 
+# Smoke test: a disc's blast in the snapshot world names its shooter and its round.
+cc_test(
+    name = "explosion_ids_smoke_test",
+    srcs = ["explosion_ids_smoke_test.cc"],
+    deps = [
+        ":game_server",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:map_data",
+        "//unbound/common:types",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:round_knowledge",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:events",
+        "//unbound/state:explosion",
+        "//unbound/state:knowledge",
+        "//unbound/state:round_knowledge",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Smoke test: a joiner's warmup mine is gone once the warmup goes live, and its pouch is full.
 cc_test(
     name = "go_live_mine_smoke_test",

@@ -65,6 +65,22 @@ TEST(RemoteExplosionFeed, OneEventProducesOneExplosion) {
               yieldPropertiesForWeapon(event.weapon).explosion_radius_mm);
 }
 
+TEST(RemoteExplosionFeed, AnIngestedExplosionCarriesItsEventsOwnerAndProjectileId) {
+    NetGameEvent first = makeExplosionEvent(tickFromNanos(10 * k_physics_tick_ns), 7);
+    first.owner = 3;
+    NetGameEvent second = makeExplosionEvent(tickFromNanos(11 * k_physics_tick_ns), 8);
+    second.owner = 4;
+
+    RemoteExplosionFeed feed;
+    feed.ingest({first, second});
+
+    ASSERT_EQ(feed.explosions().size(), 2u);
+    EXPECT_EQ(feed.explosions()[0].owner, first.owner);
+    EXPECT_EQ(feed.explosions()[0].projectile_id, first.projectile_id);
+    EXPECT_EQ(feed.explosions()[1].owner, second.owner);
+    EXPECT_EQ(feed.explosions()[1].projectile_id, second.projectile_id);
+}
+
 // The tracked Explosion's payload is the event's weapon's payload.
 TEST(RemoteExplosionFeed, ExplosionPayloadIsTheEventWeaponsPayload) {
     TickPoint const tick = tickFromNanos(10 * k_physics_tick_ns);
@@ -164,15 +180,17 @@ TEST(RemoteExplosionFeed, ResetClearsAll) {
 
 Explosion ledAt(Vec3Point<ExactLength> position, TickPoint tick,
                 weapon::WeaponType w = weapon::k_default_arm_throw) {
-    return Explosion{.position = position, .source_weapon = w, .spawn_timestamp = tick};
+    return Explosion{.position = position, .source_weapon = w, .spawn_timestamp = tick, .owner = 6};
 }
 
+// Every field but projectile_id, which lead() sets from its own argument.
 void expectSameExplosion(Explosion const& a, Explosion const& b) {
     EXPECT_EQ(toMillimeters(a.position.x), toMillimeters(b.position.x));
     EXPECT_EQ(toMillimeters(a.position.y), toMillimeters(b.position.y));
     EXPECT_EQ(toMillimeters(a.position.z), toMillimeters(b.position.z));
     EXPECT_EQ(a.source_weapon, b.source_weapon);
     EXPECT_EQ(toNanos(a.spawn_timestamp), toNanos(b.spawn_timestamp));
+    EXPECT_EQ(a.owner, b.owner);
 }
 
 // An event 10 ticks after `led`'s stamp for the same id, `dx_mm` along x from the led position.
@@ -192,6 +210,16 @@ TEST(RemoteExplosionFeedLead, AFreshLeadAddsTheGivenExplosion) {
     Explosion const led = ledAt(k_led_pos, k_led_tick);
     feed.lead(9, led);
     ASSERT_EQ(feed.explosions().size(), 1u);
+    expectSameExplosion(feed.explosions()[0], led);
+}
+
+TEST(RemoteExplosionFeedLead, TheLedExplosionCarriesTheLeadsProjectileIdNotThePredictedOne) {
+    RemoteExplosionFeed feed;
+    Explosion led = ledAt(k_led_pos, k_led_tick);
+    led.projectile_id = 12;
+    feed.lead(9, led);
+    ASSERT_EQ(feed.explosions().size(), 1u);
+    EXPECT_EQ(feed.explosions()[0].projectile_id, 9u);
     expectSameExplosion(feed.explosions()[0], led);
 }
 
@@ -231,6 +259,8 @@ TEST(RemoteExplosionFeedLead, AServerEventWithinTheMatchDistanceAddsNothing) {
         feed.ingest({e});
         ASSERT_EQ(feed.explosions().size(), 1u) << dx;
         expectSameExplosion(feed.explosions()[0], led);
+        EXPECT_NE(feed.explosions()[0].owner, e.owner) << "test setup: the owners tell them apart";
+        EXPECT_EQ(feed.explosions()[0].projectile_id, 9u);
         feed.ingest({e});  // a third delivery
         EXPECT_EQ(feed.explosions().size(), 1u) << dx;
     }
@@ -244,9 +274,11 @@ TEST(RemoteExplosionFeedLead, AServerEventBeyondTheMatchDistanceAddsASecondBlast
     feed.ingest({e});
     ASSERT_EQ(feed.explosions().size(), 2u);
     expectSameExplosion(feed.explosions()[0], led);
-    expectSameExplosion(
-        feed.explosions()[1],
-        Explosion{.position = e.position, .source_weapon = e.weapon, .spawn_timestamp = e.tick});
+    expectSameExplosion(feed.explosions()[1], Explosion{.position = e.position,
+                                                        .source_weapon = e.weapon,
+                                                        .spawn_timestamp = e.tick,
+                                                        .owner = e.owner});
+    EXPECT_EQ(feed.explosions()[1].projectile_id, e.projectile_id);
     feed.ingest({e});
     EXPECT_EQ(feed.explosions().size(), 2u);
 }
@@ -318,6 +350,18 @@ TEST(RemoteExplosionFeedPresented, ALateBlastStartsAtAgeZeroAndCatchesUpWithinTh
     std::vector<Explosion> const after = feed.presented(later);
     ASSERT_EQ(after.size(), 1u);
     EXPECT_EQ(after[0].spawn_timestamp, k_blast_tick);
+}
+
+TEST(RemoteExplosionFeedPresented, ALateBlastKeepsItsOwnerAndProjectileId) {
+    RemoteExplosionFeed feed;
+    NetGameEvent e = makeExplosionEvent(k_blast_tick, 21);
+    e.owner = 5;
+    feed.ingest({e});
+    std::vector<Explosion> const shown = feed.presented(ticksAfter(k_blast_tick, k_lag_ticks));
+    ASSERT_EQ(shown.size(), 1u);
+    ASSERT_NE(shown[0].spawn_timestamp, k_blast_tick) << "test setup: the copy is restamped";
+    EXPECT_EQ(shown[0].owner, e.owner);
+    EXPECT_EQ(shown[0].projectile_id, e.projectile_id);
 }
 
 TEST(RemoteExplosionFeedPresented, ABlastShownOnItsOwnTickKeepsItsStamp) {

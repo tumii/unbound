@@ -171,6 +171,8 @@ namespace unbound {
 ///   predicts it (its round trip set from the smoothed RTT), every detonation it reports is led
 ///   as a sound at once, and the detonations of never-hidden rounds
 ///   (leadableDetonations) are led into RemoteExplosionFeed::lead stamped at their tick.
+///   Every Explosion led into RemoteExplosionFeed::lead, own or remote, carries the `owner` and
+///   `projectile_id` of its ExplosionEvent.
 ///   Remote rounds in prediction: the client predicts with RemoteRoundSource::k_feed; after every
 ///   predict step the rounds it ended on or near an agent (PredictedTick::fed_round_contacts,
 ///   k_near ones noted as untouched) are noted with the reconstructor before it steps, which
