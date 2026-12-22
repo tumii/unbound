@@ -85,7 +85,7 @@ Dependents (`bazel query 'rdeps(//..., <target>)'`): `world:structure_grid` 1024
 | Id | Plan | Findings | Hash | Pair | Needs | State |
 |---|---|---|---|---|---|---|
 | PX-1 | `PLAN-structure-grid-tight.md`: tight grid boxes, surface height on the grid | W1, W2 | identical | normal | - | **merged** |
-| PX-2 | `PLAN-energy-remainder.md`: medium regeneration, shield comment | E5 | moves | normal | - | ready |
+| PX-2 | `PLAN-energy-remainder.md`: medium regeneration, shield comment | E5 | moves | normal | - | **merged** |
 | PX-3 | `PLAN-aim-rounds-as-round.md`: ballistic aim flies the stored round | X1 | identical | normal | - | **merged** |
 | PX-4 | `PLAN-rope-bench.md`: a rope scenario for the perf gate | R1, 26-10-25-07 | - | low | PX-1 | **merged** |
 | PX-5 | `PLAN-first-hit-query.md`: the exact first-hit query, a leaf with no user yet; pipe overlaps exact at mouths and lips | X3, X4 (lips), 26-10-11-10, 26-12-13-01 | identical | high | PX-1 | **merged** |
@@ -115,12 +115,11 @@ Follow-up, not planned (the orchestrator files an issue for each group that has 
 ## Branch state (orchestrator)
 
 - Forked from `main` at `4d03cd921`; `main` last merged in at e7b2db4e3 (spectating, version 2652B, snapshot 88, the licence notices, the repaired cloud gate).
-- Branch head after the last merge: f39437284 (PX-7). Main hash `0xeb1190794e5d3999` (PX-7's cast on `main`'s snapshot 88), ski-lock hash `main`'s.
+- Branch head after the last merge: 2363342f6 (PX-2). Main hash `0x6c1e7486e128f5a6`, ski-lock hash `0x6abd0aaed07055e8` (the medium's regeneration; `main` keeps the older values).
 - Open issue files the branch filed: low 26-12-22-31, -32, -34, -35. Closed: 26-10-11-10, 26-12-13-01, 26-12-11-63, 26-10-25-05, 26-10-25-07.
 
 ## In flight (orchestrator)
 
-- PX-2, a coder on `worktree-agent-ac741e79fdd956321` from b58b53809.
 - PX-6 on `worktree-agent-a152e16e4a70d8e38` (b680e05c1, 1125 unit): both fix rounds are done, the re-review leaves one must-fix, stage 3's ground (the plan is amended for it). It needs a third round, which waits for the developer's go. After it: tester, reviewer. The main hash conflicts at the merge: pin it from the merged code, naming every cause.
 - To file as low issues with links in `projectile.cpp` when PX-6 merges:
   - rail slugs that cross ground between two open end points (a hilltop, a floor or a ceiling thinner than the tick): 104 and 108 of 12,000 shots started near regions on `ubd_skatepark` and `ubd_cave` pass newly, none through a wall (X4); of the 215 newly missed ticks the older sweep stopped the slug in 201;
@@ -139,7 +138,7 @@ Follow-up, not planned (the orchestrator files an issue for each group that has 
 PX-1, PX-3, PX-4, PX-5 and PX-7 are merged. `skatepark_rope` has no `dev` baseline yet, and until it has one `perf_gate.py check dev` stops with exit 2 before it judges any scenario. On a quiet machine: build `//tools/bench`, `perf_gate.py record dev --no-build --baselines <scratch>`, copy only `dev/skatepark_rope/summary.json` into `tools/bench/baselines/dev/` (a plain `record` rewrites all six).
 PX-6 and PX-7 are ready and can run side by side. The `skatepark_rope` baseline from before PX-7 can still be measured at 6a4da8237; both need a quiet machine.
 Next: the planner writes PX-8 after PX-6.
-PX-2 can run now, `main` is merged in; it moves the main hash, so it merges before or after PX-6, not beside it.
+PX-2 is merged.
 Next free issue number: 26-12-22-36.
 
 ## Leftovers for the cleanup plan (orchestrator)
@@ -149,6 +148,7 @@ Next free issue number: 26-12-22-36.
 - PX-4 nit: `skatepark_rope.sh` says `UNTIL_MS` may be 1000, but the ropes' step back ends at 2700 ms and lengthens a shorter run; say 2700.
 - PX-5 nits: `readSection` (`first_hit.cpp`) repeats the shell radii and limits of `arcSectionOf`, only a comment and the march test tie them; `capsuleArcOverlap`'s Doxygen does not state the +z normal of an axis on the surface within the arc's length (`capsuleBendOverlap`'s does); a point in `ubd_rabbit_hole` takes 1.3 us against 0.43 sampled, unexplained; commit b22c3f3f6 does not build alone.
 - PX-7 nits: `updateRopePivots`' step 4 says "clip slightly", it is up to the difference of the end radii less 15 mm, and "the leg cannot cross it" holds for spheres, capsules and straight cylinders only; no test has a far leg behind a round pivot meet a different structure, nor a solid against a flag in `grappleCast`; `SolidSet::single` has no production caller left.
+- PX-2 nits: `authored_actions_test.cc:723-730` allows one tick of regeneration and computes it truncated (7, a medium tick can add 8).
 
 ## Held playtest steps (orchestrator)
 
