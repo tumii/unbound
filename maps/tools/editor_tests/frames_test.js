@@ -89,6 +89,18 @@ test("decode refuses malformed frames", function () {
   assertBad("3 a.png\nabc\n3 b.png\nabc", "a line end between files");
 });
 
+test("names an object has by itself are ordinary file names", function () {
+  ["__proto__", "constructor"].forEach(function (name) {
+    var entries = { "a.bin": bytesOf("1") };
+    // Plain assignment to __proto__ would set the prototype instead of adding a key.
+    Object.defineProperty(entries, name, { value: bytesOf("abc"), enumerable: true });
+    var decoded = F.decode(F.encode(entries));
+    assertEqual(Object.keys(decoded).sort(), ["a.bin", name].sort(), name);
+    assertEqual(decoded[name], bytesOf("abc"), name);
+    assertBad("1 " + name + "\nx1 " + name + "\nx", "repeated " + name);
+  });
+});
+
 test("decoded files are copies of the input", function () {
   var body = bytesOf("3 a\nabc3 b\ndef");
   var entries = F.decode(body);
