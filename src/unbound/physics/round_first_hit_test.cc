@@ -508,6 +508,124 @@ TEST(RoundFirstHitTest, ARoundStoppedByARegionWallIsStillOnItsLine) {
     }
 }
 
+// --- on the floor before a region wall
+// ------------------------------------------------------------
+
+namespace {
+
+constexpr std::array k_floor_rounds{WeaponType::k_boom_blaster, WeaponType::k_grenade_launcher_s,
+                                    WeaponType::k_grenade_bouncy_explosive};
+// halfHeightDivider's near side; the thin box stands a little before it.
+constexpr double k_divider_y = 200.0;
+constexpr double k_guard_y = 300.0;
+
+// A 50 mm thick box standing on the floor, its near face at y = k_guard_y.
+StructurePrimitive guardBox(double height) {
+    return box({0.0, k_guard_y - 25.0, height / 2.0}, {1000.0, 25.0, height / 2.0});
+}
+
+// A round at its launch speed along the floor, its surface `gap` mm off the box's near face.
+ProjectileState floorShot(WeaponType w, double gap) {
+    double const radius = contactRadius(w);
+    return roundAt(w, {0.0, k_guard_y + radius + gap, radius},
+                   {0.0, -launchSpeedMmPerSecond(w), 0.0});
+}
+
+// Every start from which one tick reaches the box, a few mm apart.
+std::vector<double> floorGaps(WeaponType w) {
+    double const reach = launchSpeedMmPerSecond(w) * k_tick_s * 0.98;
+    std::vector<double> gaps;
+    for (double gap = 0.0; gap < reach; gap += 3.0) gaps.push_back(gap);
+    return gaps;
+}
+
+}  // namespace
+
+TEST(RoundFirstHitTest, ARoundOnTheFloorStopsAtALowBoxStandingBeforeARegionWall) {
+    for (double const height : {100.0, 200.0, 600.0}) {
+        GameMap map = halfHeightDivider();
+        map.structures = {guardBox(height)};
+        for (WeaponType const w : k_floor_rounds) {
+            int ends_in_divider = 0;
+            for (double const gap : floorGaps(w)) {
+                SCOPED_TRACE(::testing::Message()
+                             << nameOf(w) << ", " << height << " mm high, " << gap << " mm off");
+                ProjectileState const start = floorShot(w, gap);
+                double const free_y = posOf(start).y + velOf(start).y * k_tick_s;
+                if (std::abs(free_y) < k_divider_y) ++ends_in_divider;
+                ProjectileState const next = stepProjectile(start, map, k_first_step);
+                EXPECT_NEAR(posOf(next).y - contactRadius(w), k_guard_y, 2.0 * k_rounding_mm);
+                EXPECT_GT(next.live.velocity.y, 0 * mm / s) << "the box turned it back";
+            }
+            EXPECT_GT(ends_in_divider, 0) << "setup: " << nameOf(w);
+        }
+    }
+}
+
+TEST(RoundFirstHitTest, ASolidOverheadChangesNothingForARoundOnTheFloorBeforeARegionWall) {
+    for (double const height : {0.0, 100.0, 200.0}) {  // 0: no box, the divider itself is met
+        GameMap open = halfHeightDivider();
+        if (height > 0.0) open.structures = {guardBox(height)};
+        for (WeaponType const w : k_floor_rounds) {
+            double const underside = std::max(height, 2.0 * contactRadius(w)) + 50.0;
+            GameMap covered = open;
+            covered.structures.push_back(
+                box({0.0, 2200.0, underside + 100.0}, {1000.0, 2000.0, 100.0}));
+            for (double const gap : floorGaps(w)) {
+                SCOPED_TRACE(::testing::Message()
+                             << nameOf(w) << ", " << height << " mm high, " << gap << " mm off");
+                ProjectileState const start = floorShot(w, gap);
+                ProjectileState const under = stepProjectile(start, covered, k_first_step);
+                ProjectileState const plain = stepProjectile(start, open, k_first_step);
+                expectSameMotion(under, plain);
+                EXPECT_EQ(under.scratch.impact_solid, plain.scratch.impact_solid);
+            }
+        }
+    }
+}
+
+TEST(RoundFirstHitTest, ARoundRollingOverHillsIsNotChangedByASolidAboveThem) {
+    constexpr double k_height = 300.0;
+    constexpr double k_length = 3000.0;
+    constexpr std::uint32_t k_n = 81;
+    GameMap hills;
+    map_fixtures_detail::initExtent(&hills, k_n, k_n, 1000.0);
+    MapLayer layer = map_fixtures_detail::buildLayer(
+        k_n, k_n, 1000.0, [](double x, double) { return k_height * std::sin(x / k_length); });
+    for (std::size_t i = 0; i < layer.heights_m.size(); ++i) {
+        double const x = (static_cast<double>(i % k_n) - (k_n - 1) / 2.0) * 1000.0;
+        double const slope = k_height / k_length * std::cos(x / k_length);
+        double const length = std::hypot(slope, 1.0);
+        layer.normals_xyz_m[i * 3] = static_cast<float>(-slope / length);
+        layer.normals_xyz_m[i * 3 + 2] = static_cast<float>(1.0 / length);
+    }
+    hills.layers.push_back(layer);
+    buildRegionIndex(&hills);
+    for (WeaponType const w :
+         {WeaponType::k_ball_launcher, WeaponType::k_grenade_bouncy_explosive}) {
+        double const radius = contactRadius(w);
+        GameMap covered = hills;
+        double const underside = k_height + 2.0 * radius + 300.0;
+        covered.structures = {box({0.0, 0.0, underside + 100.0}, {30'000.0, 1000.0, 100.0})};
+        for (double const speed : {5'000.0, 10'000.0}) {
+            SCOPED_TRACE(::testing::Message() << nameOf(w) << " at " << speed << " mm/s");
+            // From a trough up over the crest and on.
+            double const trough = -std::acos(-1.0) / 2.0 * k_length;
+            ProjectileState under = roundAt(w, {trough, 0.0, radius - k_height}, {speed, 0.0, 0.0});
+            ProjectileState plain = under;
+            for (int t = 0; t < 260; ++t) {
+                double const asked = velOf(plain).x * k_tick_s;
+                double const from = posOf(plain).x;
+                under = stepProjectile(under, covered, k_first_step);
+                plain = stepProjectile(plain, hills, k_first_step);
+                expectSameMotion(under, plain);
+                ASSERT_GE(posOf(plain).x - from, 0.4 * asked - k_rounding_mm) << "tick " << t;
+            }
+            EXPECT_GT(posOf(plain).x, -trough) << "setup: it got over the crest";
+        }
+    }
+}
+
 // --- impact_solid --------------------------------------------------------------------------------
 
 TEST(RoundFirstHitTest, ImpactSolidNamesTheSolidMetFirstAndIsMinusOneWhenTheMapIsMetFirst) {
