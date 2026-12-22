@@ -746,6 +746,16 @@ cc_test(
 )
 
 cc_test(
+    name = "player_name_test",
+    srcs = ["player_name_test.cc"],
+    deps = [
+        ":player_name",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "chat_line_rated_test",
     srcs = ["chat_line_rated_test.cc"],
     deps = [
