@@ -12,7 +12,7 @@ Next: D6, O5
 
 ## Open points for the developer
 
-- O1 Merged coder worktrees cannot be removed without `--force` (an empty sandbox placeholder `.vscode` in each): `agent-a99d05b8d4114e797`, `agent-a7c77fb270990ceb4`, `agent-a3b9ddc8d8276cf74`, `agent-a1e573b6e2656d3e1`, `agent-a0e8969880b83c1a0`, `agent-afb9265864e17b4ff`, `agent-a09221a0ff07cc298`, `agent-a44d58ce4d5f3010b`, `agent-a1d9bdc312a672e43`, `agent-ac1ce1de4c156aad1`, `agent-a466bbdaad5e513f9`, `agent-ab3b4c80f7def0ab8`, `agent-a971146c622e502d6`, `agent-a5a7686d4a9a3c12e`, and one more per plan. Their Bazel output is expunged. Say whether I may force-remove merged ones as a rule.
+- O1 Merged coder worktrees cannot be removed without `--force` (an empty sandbox placeholder `.vscode` in each): `agent-a99d05b8d4114e797`, `agent-a7c77fb270990ceb4`, `agent-a3b9ddc8d8276cf74`, `agent-a1e573b6e2656d3e1`, `agent-a0e8969880b83c1a0`, `agent-afb9265864e17b4ff`, `agent-a09221a0ff07cc298`, `agent-a44d58ce4d5f3010b`, `agent-a1d9bdc312a672e43`, `agent-ac1ce1de4c156aad1`, `agent-a466bbdaad5e513f9`, `agent-ab3b4c80f7def0ab8`, `agent-a971146c622e502d6`, `agent-a5a7686d4a9a3c12e`, `agent-a5d5b9b23e421e8b4`, and one more per plan. Their Bazel output is expunged. Say whether I may force-remove merged ones as a rule.
 - O2 Closed: the configure panel refuses requests that are not its own pages' (`feature/map-editor`, piece 2d). What is left of it, framing by a foreign page and slow clients, is low issue 26-12-22-01.
 - O3 `logged_child_windows.cpp` was never compiled: build `feature/map-editor` on the Windows PC before the merge.
 - O4 The tester's path guard (`GUARD_ALLOW_RE` in `.claude/agents/tester.md`) allows `_test.cc` and `_test.py` but not `_test.js`, so a JavaScript test is written by the tester and installed by the coder. Say whether `_test\.js` may be added; more editor pieces with such tests follow.
@@ -102,3 +102,9 @@ A player who watches without a body sees only what the own team knows, in 3D and
 MERGED f93805e02 (1122 unit).
 Checklist: STATUS unchanged; status/presentation.md touched (team watcher); issues unchanged; PLAYTEST unchanged: P-SPEC-02 held in the runway, P-SPEC-01 comes with K2d; KEYS unchanged; MAP touched (watcher_filter); plan deleted; runway state touched; no journals.
 Runs: coder 42 calls 545 s; tester 65 calls 463 s; reviewer 33 calls 179 s.
+
+### PLAN-map-editor-dom-check (feature/map-editor)
+`python3 maps/tools/editor_check/check.py` drives the map editor in headless Chromium: 426 checks in about a minute, 0 failed in my run on the merged branch. It found two editor bugs, both fixed: a save from disk lost the sky image, and the rotate handle turned a box away from the mouse. One fix round (a check that could not fail, and seven smaller points), whose diff I read myself instead of a second review; no tester by the plan.
+MERGED dfe481e98 (1116 unit).
+Checklist: STATUS unchanged; status/maps.md touched (the script); issues touched (26-09-13-12 closed); PLAYTEST touched: 866 open steps, 15 retired, P-CFG-90 (held) now Firefox only; KEYS unchanged; MAP unchanged (tools are in the README); ORCHESTRATION touched (when to run the script); plan deleted; runway state touched; no journals.
+Runs: coder 43 calls 1233 s, fix round 7 calls 375 s; reviewer 37 calls 213 s.
