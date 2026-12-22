@@ -164,6 +164,6 @@ Runs: coder_low 35 calls 2362 s; tester 21 calls 173 s; reviewer_low 12 calls 67
 
 ### PLAN-spectating-watcher-audio (feature/spectating)
 A player who watches after dying hears only what the own team knows; everyone else's sound is unchanged. No fix round. Issue 26-12-22-13 filed (a known enemy's point-blank blast can stay silent for a dead host). P-SPEC-07 held in the runway.
-MERGED ad29daafb (1134 unit).
+MERGED ad29daafb. The gate exited 1: 1133 of 1134, `voice_samples_test` could not write its capture file to the sandbox's read-only `/tmp`; run alone outside the sandbox it passed. The other three gates are green.
 Checklist: STATUS unchanged; status/presentation.md touched; issues touched (-13); PLAYTEST, KEYS unchanged; MAP touched (sound_knowledge, watcher_sounds); plan deleted.
 Runs: coder 40 calls 1601 s; tester 51 calls 434 s; reviewer 35 calls 197 s.
