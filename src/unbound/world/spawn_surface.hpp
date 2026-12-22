@@ -45,13 +45,15 @@ namespace unbound {
 ///   slope * local y. A bend contributes the same for its cross-section in the meridian
 ///   half-plane through the plan-view point (bendMeridianAt): where that half-plane lies at a
 ///   revolution angle in [0, bend_rad], the highest point of the swept wall band on the vertical
-///   line at in-plane coordinate s_mm, plus center_z; nothing elsewhere. Spawn-time only, never
-///   the hot path. A frustum (yaw
+///   line at in-plane coordinate s_mm, plus center_z; nothing elsewhere. A frustum (yaw
 ///   ignored) contributes its top height at (x, y), with rho the horizontal distance from its axis:
 ///   the flat top (center_z + half_z) when rho <= top_radius_mm; the conical side's height
 ///   `center_z - half_z + (radius_mm - rho) / (radius_mm - top_radius_mm) * 2 half_z` when
 ///   top_radius_mm < rho <= radius_mm (only possible when the bottom is the wider end); nothing
 ///   beyond. A sphere contributes `center_z + sqrt(R^2 - rho^2)` for rho <= R, nothing beyond.
+///   Cost per call: the terrain column at (x, y), the spawn zones up to the first with a `z_span`
+///   that covers it, and the top of each structure whose grid box meets the vertical line there,
+///   or of every structure when the grid does not cover the map.
 /// \pre Every tapered box in `map.structures` (boxIsTapered) has `half_z_mm > 0` (boxSectionAt
 ///   divides by it; the bake guarantees it through boxShapeValid). A plain box has no such
 ///   requirement. A tilted box or wedge has half extents > 0, and a tilted box boxShapeValid
