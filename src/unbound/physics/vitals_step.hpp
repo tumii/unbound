@@ -75,7 +75,10 @@ struct EnergyTick {
 ///   k_physics_tick` (physics_world.hpp) is added to `prev.live.vitals.shield` in double, clamped
 ///   to `[0, k_shield_max_hitpoints]` (game/shield.hpp) before narrowing (the rate grows without
 ///   bound), then truncated to whole hitpoints; a closed gate returns `prev`'s shield clamped the
-///   same way. Held bodies regenerate alike. Pure.
+///   same way. The truncation runs every tick and nothing carries it, on purpose (the pace is
+///   tuned by feel): a rate under 100 hp/s adds nothing, so an empty shield starts to rise about
+///   2.4 s after the gate opens and is full about 3.9 s after it. Held bodies regenerate alike.
+///   Pure.
 [[nodiscard]] std::int32_t stepShield(PlayerState const& prev, TickPoint now);
 
 /// \brief The overcharge timer after this tick: `prev.live.vitals.overcharge_remaining_ns`
