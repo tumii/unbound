@@ -59,7 +59,7 @@ From code read on `main` at 2382ae665, 2026-12-21. The branch forked at 7027550d
    - 2d. Origin check, **merged**: the panel answers 403 to a request whose `Host` is not loopback or whose `Origin` is not its own, and no GET writes.
 3. `PLAN-map-editor-ship.md`, pair low, after 2a (may run beside 2b and 2c), **merged**. `//dist` ships `map_compile[.exe]` beside the client in the Windows zip and the Linux tar. It adds the four raw source zips and extends the layout tests (`dist/*layout_test.py`).
 4. `PLAN-map-editor-dom-check.md`, pair normal, after 2c (may run beside 3), **merged**. `maps/tools/editor_check/`: a Playwright script outside Bazel and CI that drives the tab, open, edit, save and bake, and the synced views, in four groups (`views`, `editing`, `features`, `panel`). It closes ISSUE 26-09-13-12 whole: item (b), the `step()` push-out relation, is physics and already asked for by ISSUE 26-09-30-08 (a). It retired 15 playtest steps. Facts: the developer installed `python-playwright` 1.66.0 on 2026-12-21; probe `probes/map-editor-dom-2/` (BASE 43c622676, sanity passed) drives the installed Chromium 158 headless in 3 s; the installed Firefox exits at launch under it, so Firefox stays a manual step; inside the agents' command sandbox Chromium does not start (`probes/map-editor-dom-1/`: `socket() failed: Operation not permitted`), so the script has to run outside it.
-5. `PLAN-map-editor-cleanup.md`, always last, written at the branch end by the planner, on the orchestrator's wake. The developer left the planner session unattended on 2026-12-21: the orchestrator wakes it when a plan is needed or blocked, and a question only the developer can answer goes under "Open decisions for the developer".
+5. `PLAN-map-editor-cleanup.md`, always last, pair low, **ready**. It closes ISSUE 26-12-21-21, 26-12-21-22 and 26-12-22-04, trims 26-12-22-01 and 26-12-22-05, and lists the leftovers it drops, with reasons. The developer left the planner session unattended on 2026-12-21: the orchestrator wakes it when a plan is needed or blocked, and a question only the developer can answer goes under "Open decisions for the developer".
 
 ## Branch state (orchestrator)
 
@@ -113,4 +113,7 @@ As in docs/ORCHESTRATION.md "Feature branches". Smoke runs in the cloud gate. A 
 
 ## Open decisions for the developer
 
-None.
+None of these blocks the cleanup plan or the merge.
+
+- Should the editor also ask before unsaved edits are lost by opening another map, New, reload, Back or closing the tab? Today only choosing another player asks (from the cleanup plan on). The planner recommends yes, as a small follow-up on `Editor.app.hasUnsavedEdits()`.
+- The packages carry no licence texts (ISSUE 26-12-22-05). The planner recommends a packaging plan of its own before the first public release.
