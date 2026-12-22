@@ -62,3 +62,32 @@ py_test(
     target_compatible_with = ["@platforms//os:linux"],
     deps = [":linked_components"],
 )
+
+# The generator's command line, run as a subprocess on files the test writes.
+py_test(
+    name = "gen_notices_test",
+    srcs = [
+        "gen_notices.py",
+        "gen_notices_test.py",
+    ],
+    legacy_create_init = False,
+    main = "gen_notices_test.py",
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+# The built notices file holds, below each title of COMPONENTS, the text of every file named there.
+py_test(
+    name = "third_party_notices_test",
+    srcs = ["third_party_notices_test.py"],
+    args = ["$(rootpath :third_party_notices)"] + [
+        "--component '%s' %s" % (title, " ".join(["$(rootpath %s)" % file for file in files]))
+        for _, title, files in COMPONENTS
+    ],
+    data = [":third_party_notices"] + [
+        file
+        for _, _, files in COMPONENTS
+        for file in files
+    ],
+    legacy_create_init = False,
+    target_compatible_with = ["@platforms//os:linux"],
+)
