@@ -3,4 +3,9 @@
 
 set -euo pipefail
 cd "$(dirname "$0")"
-exec python3 maps/tools/map_editor_server.py "$@"
+client=bazel-bin/src/unbound/app/main
+if [[ ! -x "$client" ]]; then
+    echo "run_map_editor: $client is missing; run: bazel build //src/unbound/app:main" >&2
+    exit 1
+fi
+exec "$client" --map-editor "$@"

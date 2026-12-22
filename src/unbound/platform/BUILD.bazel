@@ -66,6 +66,33 @@ cc_test(
     ],
 )
 
+# A polled child process whose stdout and stderr go to a file and whose exit code is kept once it
+# has exited; for jobs the caller reports on (the configure page's map bake).
+cc_library(
+    name = "logged_child",
+    srcs = select({
+        "@platforms//os:linux": ["logged_child_posix.cpp"],
+        "@platforms//os:windows": ["logged_child_windows.cpp"],
+    }),
+    hdrs = ["logged_child.hpp"],
+    visibility = ["//visibility:public"],
+    deps = select({
+        "@platforms//os:windows": [":windows_command_line"],
+        "//conditions:default": [],
+    }),
+)
+
+cc_test(
+    name = "logged_child_test",
+    srcs = ["logged_child_test.cc"],
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        ":logged_child",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "process",
     srcs = select({

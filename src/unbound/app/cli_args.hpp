@@ -21,6 +21,7 @@ namespace unbound::app {
 //   unbound-client --connect IP  -> join a host at IP (default port from the config)
 //   unbound-client --serve       -> dedicated headless server (no window, no local player)
 //   unbound-client --configure   -> browser config panel first; its start action decides
+//   unbound-client --map-editor  -> the same panel, opened on its map editor page
 //   unbound-client --play        -> local single-player, explicitly (what the config panel's
 //                                    "local" start action spawns, so a portable launch's marker
 //                                    does not re-open the panel in the child)
@@ -37,6 +38,8 @@ struct NetConfig {
     std::string host_address = "127.0.0.1";
     std::uint16_t port = 7777;
     bool configure_first = false;
+    /// --map-editor: open the configure panel on its map editor page. Implies configure_first.
+    bool map_editor = false;
     // --tutorial: force the 2D tutorial course this launch, regardless of the player config's
     // `tutorial_completed`. Parsed unconditionally (true whenever the flag is present, even
     // alongside --host/--connect/--serve); main.cpp is what restricts it to local play.
@@ -68,9 +71,9 @@ struct NetConfig {
     std::string profile_out;
     /// --profile-seconds: quit after this many seconds of frames; nullopt = run until closed.
     std::optional<int> profile_seconds;
-    /// True when argv named what to do: --host, --connect, --serve, --configure, --tutorial,
-    /// --play, --replay or --model-shot. False for a bare launch (and for option-only launches such
-    /// as --port 7788).
+    /// True when argv named what to do: --host, --connect, --serve, --configure, --map-editor,
+    /// --tutorial, --play, --replay or --model-shot. False for a bare launch (and for option-only
+    /// launches such as --port 7788).
     bool explicit_mode = false;
 };
 
@@ -81,13 +84,14 @@ struct NetConfig {
 ///   argv entry as their value (a trailing flag with no following entry leaves that field at
 ///   its default); `--replay` sets mode k_replay and consumes the following entry as
 ///   replay_path (a trailing `--replay` still sets the mode and leaves replay_path empty);
-///   `--configure` sets configure_first; `--tutorial` sets tutorial (unconditionally, even
+///   `--configure` sets configure_first; `--map-editor` sets map_editor, configure_first and
+///   explicit_mode; `--tutorial` sets tutorial (unconditionally, even
 ///   alongside an incompatible mode flag); `--play` selects nothing beyond the k_local default --
 ///   it only sets explicit_mode. `--model-shot` sets mode k_model_shot and explicit_mode and ends
 ///   the scan: every later argv entry is copied verbatim into model_shot_args (none of them is
 ///   read as a flag of this parser, none is warned about). Any of --host/--connect/--serve/
-///   --configure/--tutorial/--play/--replay/--model-shot appearing in the scanned argv sets
-///   explicit_mode true; --port, --config-dir and
+///   --configure/--map-editor/--tutorial/--play/--replay/--model-shot appearing in the scanned argv
+///   sets explicit_mode true; --port, --config-dir and
 ///   --config alone do not. `--profile-out DIR` consumes the next entry into profile_out; a
 ///   trailing `--profile-out` leaves profile_out empty and warns. `--profile-seconds N` consumes
 ///   the next entry and accepts a decimal integer 1..86400 into profile_seconds; anything else
@@ -115,7 +119,8 @@ struct NetConfig {
 ///   (the first-start wizard) first.
 /// \detail Returns `parsed` with `configure_first = true` when `setup_needed &&
 ///   !parsed.explicit_mode`; otherwise returns `parsed` unchanged. An explicit mode flag
-///   (--host, --connect, --serve, --play, --tutorial, --replay, --configure) always wins.
+///   (--host, --connect, --serve, --play, --tutorial, --replay, --configure, --map-editor) always
+///   wins.
 ///   Composes with applyPortableDefaults in either order. Pure.
 [[nodiscard]] NetConfig applyFirstStartGuard(NetConfig parsed, bool setup_needed);
 

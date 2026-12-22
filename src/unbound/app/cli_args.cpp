@@ -49,6 +49,10 @@ NetConfig parseNetConfig(int argc, char** argv, std::uint16_t default_port) {
         } else if (arg == "--configure") {
             config.configure_first = true;
             config.explicit_mode = true;
+        } else if (arg == "--map-editor") {
+            config.map_editor = true;
+            config.configure_first = true;
+            config.explicit_mode = true;
         } else if (arg == "--tutorial") {
             config.tutorial = true;
             config.explicit_mode = true;

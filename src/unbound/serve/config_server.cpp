@@ -21,6 +21,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <thread>
 #include <variant>
 #include <vector>
@@ -47,8 +48,11 @@
 #include "src/unbound/serve/config_page_html.hpp"
 #include "src/unbound/serve/first_start.hpp"
 #include "src/unbound/serve/info_page_html.hpp"
+#include "src/unbound/serve/json_text.hpp"
 #include "src/unbound/serve/logo_anim_svg.hpp"
 #include "src/unbound/serve/logo_svg.hpp"
+#include "src/unbound/serve/map_editor_api.hpp"
+#include "src/unbound/serve/request_guard.hpp"
 #include "src/unbound/serve/route_view.hpp"
 #include "src/unbound/world/map_catalog.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -126,11 +130,16 @@ std::string hudLayoutReport(GameConfig const& config) {
 struct Request {
     std::string method;
     std::string target;
+    std::string headers;  ///< The lines after the request line, each ending in "\r\n", without the
+                          ///< blank line that ends them.
     std::string body;
 };
 
 // Reads one HTTP/1.1 request (headers + Content-Length body) off a socket
 // with a receive timeout already set. Returns false on timeout/overrun/close.
+// Headers and body together stay within k_max_request_bytes, except for a map
+// save, whose body has its own cap (mapEditorBodyCap) beside the headers.
+// ISSUE 26-12-22-01 The configure panel can be stalled by a slow client
 bool readRequest(platform::SocketHandle fd, Request* out) {
     std::string data;
     std::size_t header_end = std::string::npos;
@@ -148,6 +157,11 @@ bool readRequest(platform::SocketHandle fd, Request* out) {
     std::istringstream line(data.substr(0, line_end));
     line >> out->method >> out->target;
     if (out->method.empty() || out->target.empty()) return false;
+    out->headers = data.substr(line_end + 2, header_end - line_end);
+    std::size_t const body_start = header_end + 4;
+    std::size_t const body_cap = mapEditorBodyCap(out->method, out->target, k_max_request_bytes);
+    std::size_t const data_cap =
+        body_cap == k_max_request_bytes ? k_max_request_bytes : body_start + body_cap;
     std::size_t content_length = 0;
     {
         std::string lowered = data.substr(0, header_end);
@@ -156,28 +170,31 @@ bool readRequest(platform::SocketHandle fd, Request* out) {
         if (pos != std::string::npos) {
             content_length = static_cast<std::size_t>(
                 std::strtoul(lowered.c_str() + pos + std::strlen("content-length:"), nullptr, 10));
-            if (content_length > k_max_request_bytes) return false;
+            if (content_length > body_cap) return false;
         }
     }
-    std::size_t const body_start = header_end + 4;
     while (data.size() - body_start < content_length) {
         platform::SocketSSize const n =
             ::recv(fd, platform::recvBuffer(buf), platform::bufferLen(sizeof(buf)), 0);
         if (n <= 0) return false;
         data.append(buf, static_cast<std::size_t>(n));
-        if (data.size() > k_max_request_bytes) return false;
+        if (data.size() > data_cap) return false;
     }
     out->body = data.substr(body_start, content_length);
     return true;
 }
 
 // Sends the whole response: send() is looped until every byte is out, retried on EINTR, and
-// abandoned when the socket fails.
+// abandoned when the socket fails. Every answer carries Content-Type, Content-Length,
+// Cache-Control: no-store, X-Frame-Options: SAMEORIGIN, X-Content-Type-Options: nosniff and
+// Connection: close.
 void respond(platform::SocketHandle fd, char const* status, char const* content_type,
              std::string const& body) {
     std::ostringstream out;
     out << "HTTP/1.1 " << status << "\r\nContent-Type: " << content_type
-        << "\r\nContent-Length: " << body.size() << "\r\nConnection: close\r\n\r\n"
+        << "\r\nContent-Length: " << body.size()
+        << "\r\nCache-Control: no-store\r\nX-Frame-Options: SAMEORIGIN"
+        << "\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n"
         << body;
     std::string const text = out.str();
     std::size_t sent = 0;
@@ -203,49 +220,9 @@ std::string trimmed(std::string const& s) {
 }
 
 // GET /config's "merged current selection" convenience view: whatever
-// the nine active domain files resolve to, as one full-format blob.
+// the nine active domain files resolve to, as one full-format blob. Writes nothing.
 std::string mergedConfigText(std::string const& config_dir) {
-    return serializeGameConfig(loadGameConfigFromDomains(config_dir, nullptr));
-}
-
-std::string jsonString(std::string const& s) {
-    std::string out = "\"";
-    for (char c : s) {
-        switch (c) {
-            case '"':
-                out += "\\\"";
-                break;
-            case '\\':
-                out += "\\\\";
-                break;
-            case '\n':
-                out += "\\n";
-                break;
-            case '\r':
-                out += "\\r";
-                break;
-            case '\t':
-                out += "\\t";
-                break;
-            case '\b':
-                out += "\\b";
-                break;
-            case '\f':
-                out += "\\f";
-                break;
-            default:
-                if (static_cast<unsigned char>(c) < 0x20) {
-                    constexpr char k_hex_digits[] = "0123456789abcdef";
-                    out += "\\u00";
-                    out += k_hex_digits[(static_cast<unsigned char>(c) >> 4) & 0xF];
-                    out += k_hex_digits[static_cast<unsigned char>(c) & 0xF];
-                } else {
-                    out += c;
-                }
-        }
-    }
-    out += "\"";
-    return out;
+    return serializeGameConfig(readGameConfigFromDomains(config_dir));
 }
 
 // GET /configs: {domain: [discovered names...]}.
@@ -678,7 +655,7 @@ std::string const& pageHtml() {
         if (version_pos != std::string::npos) {
             text.replace(version_pos, version_marker.size(), formatGameVersion(k_game_version));
         }
-        std::array<SvgMarker, 7> const svg_markers = {{
+        std::array<SvgMarker, 8> const svg_markers = {{
             {"<!--__LOGO_ANIM_SVG__-->", k_logo_anim_svg},
             {"<!--__LOGO_WORD_SVG__-->", k_logo_word_svg},
             {"<!--__ICON_PLAY_SVG__-->", k_icon_play_svg},
@@ -686,6 +663,7 @@ std::string const& pageHtml() {
             {"<!--__ICON_SETTINGS_SVG__-->", k_icon_settings_svg},
             {"<!--__ICON_LOADOUTS_SVG__-->", k_icon_loadouts_svg},
             {"<!--__ICON_INFO_SVG__-->", k_icon_info_svg},
+            {"<!--__ICON_MAP_SVG__-->", k_icon_map_svg},
         }};
         for (SvgMarker const& entry : svg_markers) {
             std::size_t const svg_pos = text.find(entry.marker);
@@ -1208,6 +1186,29 @@ std::optional<std::string> activePlayerSet(std::string const& config_dir) {
     return name;
 }
 
+/// \brief The text a save of `posted` writes to the player file `config_dir`/<name>.player.cfg: a
+///   uid the file already stores is not lost to a text without one.
+/// \detail When `posted` parses to an empty `player_uid` (no such line, or an empty value) and the
+///   file stores one, the result is `posted` without its `player_uid` lines, ending in
+///   "player_uid = <the stored one>\n". In every other case it is `posted`, byte for byte. Reads
+///   the file, writes nothing.
+std::string playerTextKeepingUid(std::string const& config_dir, std::string const& name,
+                                 std::string const& posted) {
+    auto const uid_in = [](std::string const& text) {
+        return parseGameConfigDomain(ConfigSection::k_player, text).config.player_uid;
+    };
+    if (!uid_in(posted).empty()) return posted;
+    std::string const stored_uid = uid_in(
+        readConfigDomainFile(config_dir, name, ConfigSection::k_player).value_or(std::string()));
+    if (stored_uid.empty()) return posted;
+    std::string kept;
+    std::istringstream lines(posted);
+    for (std::string line; std::getline(lines, line);) {
+        if (trimmed(line.substr(0, line.find('='))) != "player_uid") kept += line + "\n";
+    }
+    return kept + "player_uid = " + stored_uid + "\n";
+}
+
 /// \brief Writes `domains` of `config` to `config_dir`/<name>.<domain>.cfg; false on the first
 ///   file that cannot be opened (files written before it stay); false, writing nothing, when any
 ///   of the files is read-only (isReadOnlyConfigFile).
@@ -1433,6 +1434,17 @@ std::optional<std::string> readModelViewPng(ModelViewState const& state) {
     return bytes.str();
 }
 
+/// \brief The map editor's setup for a panel on `port` that was given none: the working directory's
+///   checkout or the runtime maps, with the bake log in the system's temporary directory (the
+///   working directory when there is none).
+MapEditorSetup runtimeMapEditorSetup(std::uint16_t port) {
+    std::error_code ignored;
+    std::filesystem::path const log = std::filesystem::temp_directory_path(ignored) /
+                                      ("unbound-map-bake-" + std::to_string(port) + ".log");
+    return defaultMapEditorSetup(".", platform::resolveRuntimePath("maps"),
+                                 platform::executableDir(), log.string());
+}
+
 }  // namespace
 
 std::string mapListJson(MapCatalog const& catalog) {
@@ -1483,12 +1495,15 @@ void ConfigServer::servePanel(std::string const& config_dir,
                               std::function<std::string(StartAction const&)> launch,
                               std::string const& replays_dir, std::string const& maps_dir,
                               std::function<ModelRenderResult(ModelShotSpec const&)> render_model,
-                              std::string const& routes_dir, std::function<void()> on_request) {
+                              std::string const& routes_dir, std::function<void()> on_request,
+                              MapEditorSetup const& map_editor) {
     ModelViewState model_view;
     ReplayPanel replay_panel;
     replay_panel.replays_dir = replays_dir;
     replay_panel.maps_dir = maps_dir;
     replay_panel.routes_dir = routes_dir;
+    MapEditorApi map_editor_api(map_editor.maps_dir.empty() ? runtimeMapEditorSetup(port())
+                                                            : map_editor);
     while (true) {
         platform::SocketHandle const fd = platform::acceptNoInherit(m_listen_fd);
         if (!platform::isValidSocket(fd)) {
@@ -1501,6 +1516,11 @@ void ConfigServer::servePanel(std::string const& config_dir,
 
         Request request;
         if (!readRequest(fd, &request)) {
+            platform::closeSocket(fd);
+            continue;
+        }
+        if (!isOwnPanelRequest(request.headers)) {
+            respond(fd, "403 Forbidden", "text/plain", "request from another page refused\n");
             platform::closeSocket(fd);
             continue;
         }
@@ -1564,12 +1584,16 @@ void ConfigServer::servePanel(std::string const& config_dir,
                     std::filesystem::create_directories(config_dir, ec);
                     std::string const path =
                         config_dir + "/" + domainFileName(config_name, *domain);
+                    std::string const text =
+                        *domain == ConfigSection::k_player
+                            ? playerTextKeepingUid(config_dir, config_name, request.body)
+                            : request.body;
                     std::ofstream file(path, std::ios::trunc);
                     if (!file) {
                         respond(fd, "500 Internal Server Error", "text/plain",
                                 "could not write " + path);
                     } else {
-                        file << request.body;
+                        file << text;
                         std::string report = "saved " + path + "\n";
                         for (std::string const& warning : result.warnings) report += warning + "\n";
                         if (*domain == ConfigSection::k_game) {
@@ -1715,6 +1739,10 @@ void ConfigServer::servePanel(std::string const& config_dir,
                 // one-shot gate.
                 respond(fd, "200 OK", "text/plain", launch(*action) + "\n");
             }
+        } else if (isMapEditorTarget(request.target)) {
+            EditorReply const reply =
+                map_editor_api.handle(request.method, request.target, request.body);
+            respond(fd, reply.status, reply.content_type, reply.body);
         } else {
             respond(fd, "404 Not Found", "text/plain", "unknown endpoint\n");
         }

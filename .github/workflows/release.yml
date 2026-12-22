@@ -1,9 +1,10 @@
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
 # Release packages on GitHub-hosted runners, uploaded to a draft GitHub release:
-#   linux:   tools/package-linux.sh: unbound-linux-x64.tar.gz, unbound-server-linux-x64.tar.gz and
-#            the classic map packs unbound-classic-{t1,t2,ta}.zip, built in the dev image and
-#            checked in the stock image (glibc floor, no unresolved library, SDL backends)
+#   linux:   tools/package-linux.sh: unbound-linux-x64.tar.gz, unbound-server-linux-x64.tar.gz,
+#            the classic map packs unbound-classic-{t1,t2,ta}.zip and the editable map sources
+#            unbound-maps-raw-{ubd,t1,t2,ta}.zip, built in the dev image and checked in the stock
+#            image (glibc floor, no unresolved library, SDL backends)
 #   windows: tools/windows/build.ps1 -Package: unbound-windows-x64.zip, clang-cl from the pinned
 #            LLVM 21 against the runner's Visual Studio
 #
@@ -129,7 +130,9 @@ jobs:
         run: |
           gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber \
               dist-out/unbound-linux-x64.tar.gz dist-out/unbound-server-linux-x64.tar.gz \
-              dist-out/unbound-classic-t1.zip dist-out/unbound-classic-t2.zip dist-out/unbound-classic-ta.zip
+              dist-out/unbound-classic-t1.zip dist-out/unbound-classic-t2.zip dist-out/unbound-classic-ta.zip \
+              dist-out/unbound-maps-raw-ubd.zip dist-out/unbound-maps-raw-t1.zip \
+              dist-out/unbound-maps-raw-t2.zip dist-out/unbound-maps-raw-ta.zip
 
   windows:
     needs: prepare
