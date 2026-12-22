@@ -118,7 +118,7 @@ Suggested order when one lane runs: K1, L1, H1, then L1b, H1b, H1c, K2a, K2b, K2
 
 ## In flight (orchestrator)
 
-K2c, coder in its own worktree.
+K2c, implemented and green on `worktree-agent-a5a7686d4a9a3c12e` (4a03361ef), not tested or reviewed: parked on a planning question (debris, flag holder and beams leak hidden enemies). H2a, coder in its own worktree.
 
 ## Resume here (orchestrator)
 
