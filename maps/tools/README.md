@@ -776,7 +776,7 @@ blue-black night, the other T:A and T1 maps a table-driven two-colour gradient
 sky. It only (re)writes PNGs; each manifest's
 `skybox.equirect` already names the file.
 
-`t2_dangerous_crossing` and `rolling_hills` keep CC0 Poly Haven photos (2048x1024 JPEG with a `LICENSE.txt` beside them) under `skybox/`.
+`t2_dangerous_crossing`, `dangerous_crossing_t2` and `rolling_hills` keep CC0 Poly Haven photos (2048x1024 JPEG with a `LICENSE.txt` beside them) under `skybox/`.
 
 ## map_pack.py
 
