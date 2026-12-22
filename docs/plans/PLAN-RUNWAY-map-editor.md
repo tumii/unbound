@@ -59,33 +59,28 @@ From code read on `main` at 2382ae665, 2026-12-21. The branch forked at 7027550d
    - 2d. Origin check, **merged**: the panel answers 403 to a request whose `Host` is not loopback or whose `Origin` is not its own, and no GET writes.
 3. `PLAN-map-editor-ship.md`, pair low, after 2a (may run beside 2b and 2c), **merged**. `//dist` ships `map_compile[.exe]` beside the client in the Windows zip and the Linux tar. It adds the four raw source zips and extends the layout tests (`dist/*layout_test.py`).
 4. `PLAN-map-editor-dom-check.md`, pair normal, after 2c (may run beside 3), **merged**. `maps/tools/editor_check/`: a Playwright script outside Bazel and CI that drives the tab, open, edit, save and bake, and the synced views, in four groups (`views`, `editing`, `features`, `panel`). It closes ISSUE 26-09-13-12 whole: item (b), the `step()` push-out relation, is physics and already asked for by ISSUE 26-09-30-08 (a). It retired 15 playtest steps. Facts: the developer installed `python-playwright` 1.66.0 on 2026-12-21; probe `probes/map-editor-dom-2/` (BASE 43c622676, sanity passed) drives the installed Chromium 158 headless in 3 s; the installed Firefox exits at launch under it, so Firefox stays a manual step; inside the agents' command sandbox Chromium does not start (`probes/map-editor-dom-1/`: `socket() failed: Operation not permitted`), so the script has to run outside it.
-5. `PLAN-map-editor-cleanup.md`, always last, pair low, **ready**. It closes ISSUE 26-12-21-21, 26-12-21-22 and 26-12-22-04, trims 26-12-22-01 and 26-12-22-05, and lists the leftovers it drops, with reasons. The developer left the planner session unattended on 2026-12-21: the orchestrator wakes it when a plan is needed or blocked, and a question only the developer can answer goes under "Open decisions for the developer".
+5. `PLAN-map-editor-cleanup.md`, always last, pair low, **merged**. It closes ISSUE 26-12-21-21, 26-12-21-22 and 26-12-22-04, trims 26-12-22-01 and 26-12-22-05, and lists the leftovers it drops, with reasons. The developer left the planner session unattended on 2026-12-21: the orchestrator wakes it when a plan is needed or blocked, and a question only the developer can answer goes under "Open decisions for the developer".
 
 ## Branch state (orchestrator)
 
-- Forked from `main` at 7027550df; `main` last merged in: 588707c81 (editor views).
-- Branch head after the last merge: dfe481e98 (4); unit gate green there: yes (1116); `editor_check` 426 checks, 0 failed.
-- Open issue files the branch filed: low 26-12-21-21, low 26-12-21-22, low 26-12-22-01, low 26-12-22-04, low 26-12-22-05.
+- Forked from `main` at 7027550df; `main` last merged in after 7b21c2e2a (run reports only since the editor views).
+- Branch head after the last merge: e442c3a7a (5) plus `main`; unit gate green there: yes (1116); `editor_check` 439 checks, 0 failed.
+- Open issue files the branch filed: low 26-12-22-01, low 26-12-22-05.
 
 ## In flight (orchestrator)
 
-Piece 5 (cleanup), coder in its own worktree. Branch end steps 1 and 2 are done as of a7ec2b3c2 (`main` merged in, docs reconciled); `main` has only gained run reports since.
+Nothing.
 
 ## Resume here (orchestrator)
 
-Pieces 1 to 4 are merged; what is left is the branch end: merge `main` in, reconcile the docs, then the cleanup plan (planner), the Windows build and the cloud gate. The editor's browser check is `maps/tools/editor_check/check.py` (outside the sandbox; put a `bazel` wrapper on `PATH` to limit the panel's bake). Pictures of the page: `generated/sv/map-editor-page/shots.sh <panel binary> <out dir>` in the main checkout. The tester cannot write `*_test.js` (path guard): its JavaScript tests go through the coder.
+Every piece is merged and the branch end's steps 1 to 3 are done. Left, in this order: `.smoke-deferred` deleted and the cloud gate (`gate.yml`) green; the developer's Windows build of `logged_child_windows.cpp` with P-MAP-142; the merge into `main` on the developer's word; then the docs commit on `main` (held steps into `PLAYTEST.md`, runway trimmed to its open decisions or deleted). The editor's browser check is `maps/tools/editor_check/check.py` (outside the sandbox; a `bazel` wrapper on `PATH` limits the panel's bake).
 
 ## Leftovers for the cleanup plan (orchestrator)
 
-- `logged_child.hpp`: the header says a second `spawnLogged` on the same path fails on Windows while a surviving grandchild holds the log; the first child still running does the same, and on POSIX a second spawn truncates the log under the running child. State both.
-- Serve nits: `config_server`'s refusal of a save body above `k_max_map_save_bytes` has no test (needs a client that sends only headers); the bake log has a predictable name in the shared temp folder and is opened through symlinks.
-- Page nits: `config_server.hpp`'s page list and `PageHasFifteenPages...` leave out `gist` and `routes` (17 `page-` elements exist); `make_logo_test.py` accepts only absolute path commands. Art critic's taste: on the editor page the top bar's dividing line ends in mid-air above the full-width toolbar.
-- Origin check nits: `config_server.hpp`'s `POST /configs/<domain>/<name>` does not say that the last `player_uid` line counts, that whitespace with `\r` is ignored and that the added line ends in a newline (no test for either); `httpRequestWithHeaders` repeats `httpRequest`'s socket code and only it has a timeout; a comment in `config_server_test.cc` ("the two states that made a load write one") reads as history.
-- Protocol nits: `decode` accepts a header behind a UTF-8 byte order mark; `server.js` has no test in the suite (relative addresses, 409, error texts); the paragraph on caching in `config_server.hpp` is badly wrapped; `Cache-Control: no-store` may cost the browser's Back button an open editor (see 26-12-21-22).
-- DOM check nits: nothing in `maps/tools/editor_tests/` guards that `fromBundle` keeps the `skybox.equirect` image (only the hand-run script does); the panel leaves `unbound-map-bake-<port>.log` in the system temp folder; `editing_checks.py`'s docstring lists the panel fields no check sets.
-- Ship nits: the comment above `:linux_layout_test` in `dist/BUILD.bazel` names only the client; `raw_map_sources` packs any stray file of a source folder in a local build; `docs/ORCHESTRATION.md`'s release section does not name the raw zips; `maps/dangerous_crossing_t2_source/skybox/` lacks the `LICENSE.txt` its twin has (ISSUE 26-12-22-05).
-- `map_compile.exe` in the Windows zip, `tools/package-linux.sh` and `release.yml` with the raw zips have never run.
-- `logged_child_windows.cpp` has never been compiled: build it on the Windows PC before the branch end.
+Done or dropped with reasons by the cleanup plan. What only a human or a release can show:
+
+- `logged_child_windows.cpp` has never been compiled: build it on the Windows PC before the merge into `main`.
+- `map_compile.exe` in the Windows zip, `tools/package-linux.sh` and `release.yml` with the raw zips have never run (P-MAP-141, P-MAP-142, the next release).
 
 ## Held playtest steps (orchestrator)
 
@@ -97,7 +92,7 @@ Pieces 1 to 4 are merged; what is left is the branch end: merge `main` in, recon
   - Wrong: a page scrollbar; the editor cut off at the bottom; the drawing gone after switching.
 - P-MAP-140 Map editor, open, save and bake (repo root, after `bazel build //...`; replaces the deleted P-MAP-10; Chromium is checked by script, so do it in Firefox):
   - `./run_map_editor`: the browser opens on the map editor page. The dropdown lists one name per `maps/*_source` folder in alphabetical order, `arx_novena_ta` first and `ubdev_tilt_park` last.
-  - Open `ubdev_testbed`: three layers, and the status ends in `(maps/ubdev_testbed_source)`. Draw a box, Save: `saved maps/ubdev_testbed_source (N files) — Bake to rebuild`. `git status` shows `ubdev_testbed.json`, a new `editor.json` and possibly the layer images (ISSUE 26-12-22-04), nothing else.
+  - Open `ubdev_testbed`: three layers, and the status ends in `(maps/ubdev_testbed_source)`. Draw a box, Save: `saved maps/ubdev_testbed_source (N files) — Bake to rebuild`. `git status` shows `ubdev_testbed.json` and a new `editor.json`, nothing else.
   - Bake: the button greys out, and within a minute the status reads `bake ok: ubdev_testbed — start a new game to play it`. Host a game from the play tab and enter `/dev_test_map ubdev_testbed`: the box is there.
   - Afterwards `git checkout maps/ubdev_testbed_source && rm maps/ubdev_testbed_source/editor.json`, and bake again.
   - Wrong: "map list failed"; files of another map changed; the page hangs during a bake; the game without the box.

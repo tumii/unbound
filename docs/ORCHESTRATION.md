@@ -246,7 +246,7 @@ Both workflows build in the same environment as `tools/docker/run.sh` where they
   Watch it with `gh run list --workflow gate.yml --branch feature/<slug> --limit 1`, then `gh run watch <id> --exit-status` (in the background) and, when red, `gh run view <id> --log-failed`; failed tests' logs are the run's artifact `gate-logs`.
   The job summary lists each gate's PASS/FAIL line and the tree id it judged.
   The repository variable `UNBOUND_GATE_RUNNER` moves the job to another runner label (a self-hosted machine keeps its cache in the docker volume instead).
-- `.github/workflows/release.yml` builds the packages and uploads them to a draft release: Linux client and server tarballs and the classic map packs through `tools/package-linux.sh`, the Windows zip through `tools/windows/build.ps1 -Package` with LLVM 21 installed on the runner.
+- `.github/workflows/release.yml` builds the packages and uploads them to a draft release: Linux client and server tarballs, the classic map packs and the raw map source zips through `tools/package-linux.sh`, the Windows zip through `tools/windows/build.ps1 -Package` with LLVM 21 installed on the runner.
   `gh workflow run release.yml --ref <ref> -f tag=<name> -f map_set=all|playtest`, or push a tag `release-*` (every map) or `playtest-*` (`--config=playtest`).
   Publishing the draft is the developer's step: a published release of a public repository is public.
 - What a session needs: the `gh` CLI, logged in (`gh auth login`); pushing a feature branch (`git push origin feature/<slug>`, never `main`) and `gh` run outside the sandbox, or with `api.github.com` and `~/.config/gh` allowed in its settings.
