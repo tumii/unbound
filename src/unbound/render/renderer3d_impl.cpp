@@ -55,6 +55,7 @@
 #include "src/unbound/render/faction_style.hpp"
 #include "src/unbound/render/feature_mesh.hpp"
 #include "src/unbound/render/first_person_subject.hpp"
+#include "src/unbound/render/flag_holder.hpp"
 #include "src/unbound/render/flag_mesh.hpp"
 #include "src/unbound/render/fov.hpp"
 #include "src/unbound/render/glow.hpp"
@@ -210,16 +211,6 @@ Vec3 toVec3(unbound::Vec3<double> const& v) { return Vec3{v.x, v.y, v.z}; }
 ///   `render::k_overcharge_outline_alpha`.
 [[nodiscard]] float overchargeRimGlow() {
     return render::glowForAlpha(render::k_glow_overcharge_rim, render::k_overcharge_outline_alpha);
-}
-
-// The PlayerState carrying `agent_id`, or nullptr: the ego (if it has a body) or one of the other
-// drawn agents -- the only two places a flag's holder can be found in a FrameScene.
-PlayerState const* findHolder(FrameScene const& s, std::uint64_t agent_id) {
-    if (s.ego_has_body && s.ego.spawn.agent_id == agent_id) return &s.ego;
-    for (RenderAgent const& other : s.agents) {
-        if (other.state.spawn.agent_id == agent_id) return &other.state;
-    }
-    return nullptr;
 }
 
 class Renderer3d final : public Renderer {
@@ -620,7 +611,7 @@ class Renderer3d final : public Renderer {
                         static_cast<double>(toMillimeters(flag.spawn.stand.y)),
                         static_cast<double>(toMillimeters(flag.spawn.stand.z))});
                 } else if (flag.live.phase == FlagPhase::k_carried) {
-                    PlayerState const* holder = findHolder(s, flag.live.holder);
+                    PlayerState const* holder = render::flagHolderOf(s, flag.live.holder);
                     if (holder == nullptr) continue;
                     pose =
                         heldFlagPose(*holder, flag, flag_presentation, agentAim(s, *holder).frame,
@@ -1778,8 +1769,8 @@ class Renderer3d final : public Renderer {
             // ISSUE 26-09-15-00 Fix flag banner, patch and wall clipping
             // The flags themselves: home/dropped/flying draw at the pole base (flagPoseAt); a
             // carried one draws at its holder's held pose (heldFlagPose), ego included -- in first
-            // person the patch is what the player sees. A holder not found among the drawn agents
-            // (a stale snapshot mid-transition) skips that one flag. The patch is self-lit in its
+            // person the patch is what the player sees. A holder flagHolderOf does not find (a
+            // stale snapshot mid-transition) skips that one flag. The patch is self-lit in its
             // team's effect hue below the bloom threshold (flagPatchColor): it never clips or
             // blooms. The pole and T-bar are one rigid draw of the team's faction flag mesh
             // (buildFlagMesh) on the pose's frame: body in the team colour, marks glowing in the
@@ -1788,7 +1779,7 @@ class Renderer3d final : public Renderer {
                 FlagState const& flag = s.flags[flag_index];
                 FlagPose pose;
                 if (flag.live.phase == FlagPhase::k_carried) {
-                    PlayerState const* holder = findHolder(s, flag.live.holder);
+                    PlayerState const* holder = render::flagHolderOf(s, flag.live.holder);
                     if (holder == nullptr) continue;
                     pose = heldFlagPose(*holder, flag, sceneFlagPresentationOf(s, flag_index),
                                         agentAim(s, *holder).frame, frame_tick,

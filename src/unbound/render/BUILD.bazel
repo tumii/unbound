@@ -3224,6 +3224,18 @@ cc_test(
     ],
 )
 
+# The body carrying a flag, for both backends: the ego, a drawn agent or a withheld one. Pure.
+cc_library(
+    name = "flag_holder",
+    srcs = ["flag_holder.cpp"],
+    hdrs = ["flag_holder.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":api",
+        "//unbound/state:agent",
+    ],
+)
+
 # The 2D (SDL_Renderer) backend behind the render:api Renderer seam: the
 # birds-eye scene draw + the ImGui SDL_Renderer HUD glue. `defines` lets the
 # shell compile in the 2D factory + hot-swap leg only when this backend is
@@ -3246,6 +3258,7 @@ cc_library(
         ":crosshair_gate",
         ":crosshair_weapon",
         ":entity_visual_tuning",
+        ":flag_holder",
         ":hover_mine_pose",
         ":hud",
         ":hud_common",
@@ -3502,6 +3515,7 @@ cc_library(
         ":faction_style",
         ":feature_mesh",
         ":first_person_subject",
+        ":flag_holder",
         ":flag_mesh",
         ":fov",
         ":glow",
