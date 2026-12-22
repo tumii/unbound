@@ -1,6 +1,6 @@
 # Run log 2026-12-21 (unattended)
 
-Next: D5, O5
+Next: D6, O5
 
 ## Decisions taken without the developer
 
@@ -8,10 +8,11 @@ Next: D5, O5
 - D2 machine limit (the developer's word: half of CPU and RAM in total, another branch uses the rest): at most two lanes, each Bazel call at `--jobs=4 --local_resources=cpu=4 --local_resources=memory=7000`; up to 8 and 14000 when only one lane builds.
 - D3 H1b (HUD follow draw): a timeline or speed-dial drag ends when the drawn layout it started on is replaced (view switch, hide, hot reload); the plan let it carry on by element index, which could name another element.
 - D4 Map editor origin check: a header name with spaces before its colon still counts as that header, and a folded header line refuses the request; the plan left both open, and the strict reading is the safe one.
+- D5 K2b (local round knowledge): an explosion is identified by its id and position, not by the id alone as the plan says; on a joined client the server's corrected blast has the id of the predicted one and would otherwise keep that one's verdict.
 
 ## Open points for the developer
 
-- O1 Merged coder worktrees cannot be removed without `--force` (an empty sandbox placeholder `.vscode` in each): `agent-a99d05b8d4114e797`, `agent-a7c77fb270990ceb4`, `agent-a3b9ddc8d8276cf74`, `agent-a1e573b6e2656d3e1`, `agent-a0e8969880b83c1a0`, `agent-afb9265864e17b4ff`, `agent-a09221a0ff07cc298`, `agent-a44d58ce4d5f3010b`, `agent-a1d9bdc312a672e43`, `agent-ac1ce1de4c156aad1`, and one more per plan. Their Bazel output is expunged. Say whether I may force-remove merged ones as a rule.
+- O1 Merged coder worktrees cannot be removed without `--force` (an empty sandbox placeholder `.vscode` in each): `agent-a99d05b8d4114e797`, `agent-a7c77fb270990ceb4`, `agent-a3b9ddc8d8276cf74`, `agent-a1e573b6e2656d3e1`, `agent-a0e8969880b83c1a0`, `agent-afb9265864e17b4ff`, `agent-a09221a0ff07cc298`, `agent-a44d58ce4d5f3010b`, `agent-a1d9bdc312a672e43`, `agent-ac1ce1de4c156aad1`, `agent-a466bbdaad5e513f9`, and one more per plan. Their Bazel output is expunged. Say whether I may force-remove merged ones as a rule.
 - O2 Closed: the configure panel refuses requests that are not its own pages' (`feature/map-editor`, piece 2d). What is left of it, framing by a foreign page and slow clients, is low issue 26-12-22-01.
 - O3 `logged_child_windows.cpp` was never compiled: build `feature/map-editor` on the Windows PC before the merge.
 - O4 The tester's path guard (`GUARD_ALLOW_RE` in `.claude/agents/tester.md`) allows `_test.cc` and `_test.py` but not `_test.js`, so a JavaScript test is written by the tester and installed by the coder. Say whether `_test\.js` may be added; more editor pieces with such tests follow.
@@ -77,3 +78,9 @@ Every drawn explosion carries its owner and round id; snapshot version 88, both 
 MERGED 844ea69e8 (1118 unit).
 Checklist: STATUS touched (snapshot version, both hashes); issues unchanged; PLAYTEST unchanged; KEYS unchanged; MAP unchanged; plan deleted; runway state touched (version cut due at the branch end); no journals.
 Runs: coder 19 calls 1943 s, comments 4 calls 129 s; tester 59 calls 297 s; reviewer 27 calls 151 s.
+
+### PLAN-spectating-local-round-knowledge (feature/spectating)
+Each frame the client steps what a side knows of enemy rounds, deployables and explosions; nothing uses it before K2c. One fix round (D5), whose diff I judged myself against the reviewer's prescription.
+MERGED 40fd251da (1120 unit).
+Checklist: STATUS unchanged (nothing calls it yet); issues unchanged; PLAYTEST unchanged; KEYS unchanged; MAP touched (local_round_knowledge); plan deleted; runway state touched; no journals.
+Runs: coder_low 14 calls 1245 s, fix 6 calls 88 s; tester 25 calls 291 s, follow-up 8 calls 101 s; reviewer_low 20 calls 130 s. 5 files changed.
