@@ -335,7 +335,7 @@
         record.half_mm = [record.half_mm[0], Math.max(1, Math.abs(localY)), record.half_mm[2]];
       }
     } else if (handle.role === "rotate") {
-      var angle = Math.atan2(world[0] - record.center_mm[0], world[1] - record.center_mm[1]);
+      var angle = Math.atan2(record.center_mm[0] - world[0], world[1] - record.center_mm[1]);
       record.yaw_deg = (angle * 180) / Math.PI;
     } else if (handle.role === "radius") {
       record.radius_mm = Math.max(1, Math.hypot(world[0] - record.center_mm[0], world[1] - record.center_mm[1]));
