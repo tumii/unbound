@@ -2511,6 +2511,9 @@ TEST_F(TeamWatcherTest, AWatcherOfATeamlessSideKeepsOnlyItsOwnRowAndEveryList) {
         parseOk("type=player_list anchor=right size=380,300 team=2")};
     m_agents.side = KnowledgeSide{0, k_side.agent_id};
     m_rounds.side = m_agents.side;
+    m_view->team_count = 0;
+    m_view->local.server_team = 0;
+    m_reload.teamless_spectator_hud_layout = m_reload.spectator_hud_layout;
     ASSERT_NO_FATAL_FAILURE(waitingForItsTurn());
     FrameAssembly const a = assemble();
     EXPECT_EQ(agentIds(a.scene.bots), (Ids{k_known})) << "a team-mate is an enemy of a lone side";

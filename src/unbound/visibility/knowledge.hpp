@@ -16,9 +16,10 @@
 #include "unbound/state/knowledge.hpp"
 #include "unbound/state/world.hpp"
 
-// What a side senses of its enemies (detection spheres, vision, tracking lasers) and the update
-// that turns it into knowledge. Pure functions of the world, the map and the previous knowledge;
-// a client runs it for its own side, a server can run the same update once per team.
+// What a side senses of its enemies (detection spheres, carried flags, vision, tracking lasers)
+// and the update that turns it into knowledge. Pure functions of the world, the map and the
+// previous knowledge; a client runs it for its own side, a server can run the same update once
+// per team.
 namespace unbound::visibility {
 
 /// \brief World time between two knowledge updates of `KnowledgeTracker`.

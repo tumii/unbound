@@ -16,6 +16,7 @@
 #include "src/unbound/ui/bodiless_kind.hpp"
 #include "src/unbound/ui/join_flow.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/kinematics/flag.hpp"
 #include "unbound/kinematics/knowledge.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/rules.hpp"
@@ -246,8 +247,11 @@ void refillSpectatorTargets(CameraState const& state, SessionView const& view,
     std::optional<KnowledgeSide> const side =
         localSide(view, view.local.agent_id.value_or(k_ego_agent_id));
     if (!state.debug_spectate && side.has_value()) {
-        std::erase_if(*targets,
-                      [&](PlayerState const& agent) { return isKnowledgeSubject(*side, agent); });
+        std::erase_if(*targets, [&](PlayerState const& agent) {
+            bool const carrier = side->team_id == 0 &&
+                                 flagIndexHeldBy(*view.flags, agent.spawn.agent_id).has_value();
+            return isKnowledgeSubject(*side, agent) && !carrier;
+        });
     }
     if (state.debug_spectate && view.local.has_body) targets->push_back(view.local.state);
 }
