@@ -160,7 +160,8 @@ app::PreviewOverlays const& ClientFrameWork::run(WorldState const& world,
                                                          presentation),
                 std::move(knowledge_copy), frame_part.lasered_agent);
         }
-        m_assembled = app::assembleOverlays(frame_part, m_overlays.held(), FrameScene{}, palette);
+        m_assembled =
+            app::assembleOverlays(frame_part, m_overlays.held(), FrameScene{}, palette, false);
     }
 
     {

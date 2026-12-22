@@ -161,7 +161,7 @@ TEST(TeamWatcherWithheldSmokeTest, AHiddenFlagCarrierLeavesNoDebrisAndNoBeamButH
     // Playing: everything is drawn, and the debris field remembers both suits.
     FrameScene const playing = scene_of_frame();
     ASSERT_TRUE(drawsAgent(playing, k_enemy));
-    EXPECT_TRUE(drawsBeamOf(assembleOverlays({}, &parts, playing, palette), k_enemy));
+    EXPECT_TRUE(drawsBeamOf(assembleOverlays({}, &parts, playing, palette, false), k_enemy));
     render::DebrisField field;
     render::updateDebrisField(field, suitsOf(playing), {}, map, 0, 0);
 
@@ -183,7 +183,7 @@ TEST(TeamWatcherWithheldSmokeTest, AHiddenFlagCarrierLeavesNoDebrisAndNoBeamButH
     render::updateDebrisField(field, suitsOf(watching), {}, map, k_frame_ns, 0);
     EXPECT_TRUE(field.pieces.empty());
 
-    PreviewOverlays const overlays = assembleOverlays({}, &parts, watching, palette);
+    PreviewOverlays const overlays = assembleOverlays({}, &parts, watching, palette, true);
     EXPECT_FALSE(drawsBeamOf(overlays, k_enemy));
     EXPECT_TRUE(drawsBeamOf(overlays, k_mate));
 
