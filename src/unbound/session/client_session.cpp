@@ -754,6 +754,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         stats_assembler.restart();
         markers_assembler.restart();
         session_view.setStats({});
+        session_view.setSpectators({});
         session_view.setSpawnMarkers({});
         session_view.clearMatchSummaries();
         session_view.setPoll({}, nowNs());
