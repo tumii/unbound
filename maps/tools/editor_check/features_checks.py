@@ -12,9 +12,11 @@ CLIFF_POINT_MM = 34000, -15000
 
 def check_picking(session, editor):
     """A cliff is hit on its band only, not in its bounding box."""
-    editor.click_plan(31000, 25000)
-    session.check("a click in the cliff's box off its band selects nothing", editor.heading() == "map",
-                  editor.heading())
+    box = editor.aabb("feature", CLIFF)
+    x, y = editor.click_plan(31000, 25000)
+    session.check("a click in the cliff's box off its band selects nothing",
+                  box["minX"] < x < box["maxX"] and box["minY"] < y < box["maxY"]
+                  and editor.heading() == "map", (box, (x, y), editor.heading()))
     editor.click_plan(*CLIFF_POINT_MM)
     session.check("a click on the band selects the cliff", editor.heading() == f"feature {CLIFF}",
                   editor.heading())

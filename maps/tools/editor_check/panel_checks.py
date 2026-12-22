@@ -17,6 +17,7 @@ from session import EDITOR_PAGE, ROOT, EditorPage, check_bundle
 
 NAME = "zz_editor_check"
 COPY = ROOT / f"maps/{NAME}_source"
+BAKED = ROOT / f"bazel-bin/maps/{NAME}.map.ubd"
 CONFIG = {
     "active.cfg": "player = tester\n",
     "tester.player.cfg": "player_name = player\nplayer_color = #FFFFFF\neffect_color = #00FFFF\n"
@@ -38,8 +39,10 @@ def contents(folder):
 
 @contextlib.contextmanager
 def map_copy():
-    """The map source the group writes, there for the duration; a left-over one is replaced."""
+    """The map source the group writes, there for the duration; a left-over one is replaced. The
+    map baked from it is removed before and after."""
     shutil.rmtree(COPY, ignore_errors=True)
+    BAKED.unlink(missing_ok=True)
     try:
         shutil.copytree(ROOT / "maps/ubdev_testbed_source", COPY)
         manifest = COPY / "ubdev_testbed.json"
@@ -49,6 +52,7 @@ def map_copy():
         yield
     finally:
         shutil.rmtree(COPY, ignore_errors=True)
+        BAKED.unlink(missing_ok=True)
 
 
 @contextlib.contextmanager
@@ -190,7 +194,7 @@ def check_save(session, editor):
     changed = {n for n in before.keys() | after.keys() if before.get(n) != after.get(n)}
     layers = [n for n in after if n.endswith(".png")]
     session.check("only the manifest, editor.json and layer images change",
-                  f"{NAME}.json" in changed and changed <= {f"{NAME}.json", "editor.json", *layers}, changed)
+                  changed == {f"{NAME}.json", "editor.json", *layers}, changed)
     session.check("the layer images hold the same samples",
                   len(layers) == 3 and all(same_samples(editor, before[n], after[n]) for n in layers), layers)
     session.check("the dropdown keeps the map after a save",
@@ -219,7 +223,7 @@ def check_bakes(session, editor, boxes, console):
     before the group drew one; `console` collects the page's error lines."""
     status = bake_in_panel(session, editor, "good bake")
     session.check("bake ok", status == f"bake ok: {NAME} — start a new game to play it", status)
-    session.check("the baked map exists", (ROOT / f"bazel-bin/maps/{NAME}.map.ubd").is_file())
+    session.check("the baked map exists", BAKED.is_file())
 
     pick(editor, NAME)
     session.check("the reopened map has the box", editor.count("structure") == boxes + 1)

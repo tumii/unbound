@@ -880,7 +880,7 @@ python3 maps/tools/editor_check/check.py --only editing  # one group, may repeat
 | Group | Covers | Needs built |
 |---|---|---|
 | `views` | layout at several window sizes, synced views, wheel, pans, middle click, lost releases, focus | nothing |
-| `editing` | every tool and panel field but the feature ones, on several maps; save, reopen, bake | `map_compile` |
+| `editing` | every tool but the feature ones and most panel fields (its docstring lists the fields left out), on several maps; save, reopen, bake | `map_compile` |
 | `features` | rocks, crystals, cliffs and block features on `ubdev_rock_garden`; save, reopen, bake | `map_compile` |
 | `panel` | the editor in the panel of `./run_map_editor`: its tab, open, save, bake, a failed bake | the client |
 

@@ -293,8 +293,10 @@ def check_lost_releases(session, editor):
     session.check("blur releases Space", editor.views()["plan"] == pan)
     page.mouse.up()
     page.keyboard.up("Space")
-    while objects_json(editor) != before:
-        editor.key("Control+z")
+    for _ in range(5):
+        if objects_json(editor) != before:
+            editor.key("Control+z")
+    session.check("undo takes back what the lost Space left", objects_json(editor) == before)
 
     page.mouse.move(cx, cy)
     page.mouse.down(button="right")
@@ -309,6 +311,7 @@ def check_lost_releases(session, editor):
 
 def check_typing(session, editor):
     """Keys typed in a JSON field stay in the field."""
+    boxes = editor.count("structure")
     editor.key("b")
     editor.click(editor.at("plan", 0.5, 0.5))
     area = editor.frame.locator("#propertyPanel textarea").first
@@ -325,7 +328,8 @@ def check_typing(session, editor):
     area.fill(text)
     editor.frame.evaluate("() => document.activeElement.blur()")
     editor.key("Backspace")
-    session.check("Backspace outside a field deletes the object", objects_json(editor) != before)
+    session.check("Backspace outside a field deletes the object", editor.count("structure") == boxes,
+                  (editor.count("structure"), boxes))
 
 
 def check_wheel_during_pan(session, editor):

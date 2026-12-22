@@ -1,9 +1,13 @@
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-"""Group `editing`: every tool and panel field but the feature ones, from file:// on several maps:
-handles, keys, brushes, regions, zones, objectives, bounds, map settings, layers and each structure
-kind, with what was edited saved, reopened and, where it matters, baked."""
+"""Group `editing`: every tool but the feature ones, and most panel fields, from file:// on several
+maps: handles, keys, brushes, regions, zones, objectives, bounds, map settings, layers and each
+structure kind, with what was edited saved, reopened and, where it matters, baked. Not worked: the
+fields concave, edge, thickness_mm, styled, a structure's mirror, ground_relative and colours, the
+map's structure colours, bounds grid_spacing_mm, skybox face_size and yaw_deg, a layer's z_step_mm,
+grid_color and height_line_color, and the brush's smooth strength."""
 import json
+import math
 import shutil
 
 from session import (
@@ -54,10 +58,15 @@ def check_box_handles(session, editor):
                       and near(after["half_mm"], half, editor.mm_per_px()), (after["half_mm"], half))
     before = editor.record("structure", 0)
     start = handle_px(editor, "structure", 0, "rotate")
-    editor.drag(start, (start[0] + 60, start[1] + 20))
+    (x, y, _), radius = before["center_mm"], before["half_mm"][1] + 2000
+    turn = math.radians(50)
+    end = editor.px(x + radius * math.sin(turn), y + radius * math.cos(turn))
+    editor.drag(start, end)
     session.check("dragging the rotate handle changes the yaw only",
                   changed_keys(before, editor.record("structure", 0)) == ["yaw_deg"],
                   editor.record("structure", 0))
+    handle = handle_px(editor, "structure", 0, "rotate")
+    session.check("the rotate handle ends under the pointer", near(handle, end, 2), (handle, end))
     editor.key("Control+z")
 
 
@@ -245,8 +254,8 @@ def check_spawn_zone_tools(session, editor):
                   and near(zone["points_mm"], [first, second, third]), zone)
 
     editor.key("6")
-    editor.click_plan(20000, 24000)
-    editor.click_plan(30000, 24000)
+    for corner in ((20000, 24000), (30000, 24000), (30000, 32000)):
+        editor.click_plan(*corner)
     editor.key("Escape", "Enter")
     session.check("Esc drops the draft", editor.count("spawnZone") == count + 2)
 
@@ -295,6 +304,52 @@ def check_wall_objective_bounds(session, editor):
     editor.key("Control+z")
     session.check("without the bounds Check has no such finding", message not in editor.run_check(),
                   editor.status())
+
+
+def check_more_tools(session):
+    """The Wedge, Arc, Zone circle, Observer and Lower tools."""
+    editor = fresh(session, "ubdev_testbed")
+    for key, kind, form, name in (("w", "structure", "kind", "wedge"), ("a", "structure", "kind", "arc"),
+                                  ("4", "spawnZone", "shape", "circle")):
+        count = editor.count(kind)
+        editor.key(key)
+        wanted = editor.click_plan(-30000 + 10000 * count, 24000)
+        placed = editor.record(kind, -1)
+        session.check(f"{key.upper()} places a {name}", editor.count(kind) == count + 1
+                      and placed[form] == name and near(placed["center_mm"][:2], wanted), placed)
+    editor.key("x")
+    wanted = editor.click_plan(-20000, -10000)
+    session.check("X places the observer", near(editor.model()["editor"]["observerMm"], wanted),
+                  editor.model()["editor"])
+    editor.key("r")
+    editor.click_plan(0, 0)
+    raised = editor.samples(0)
+    editor.key("l")
+    editor.click_plan(0, 0)
+    lowered = editor.samples(0)
+    width = editor.model()["layers"][0]["width"]
+    centre = (width // 2) * width + width // 2
+    session.check("Lower drops the samples under the brush", lowered[centre] < raised[centre]
+                  and all(a <= b for a, b in zip(lowered, raised)), (raised[centre], lowered[centre]))
+
+
+def check_plain_numbers(session):
+    """A wedge's roll, a layer's zero height and the cell size."""
+    editor = fresh(session, "ubdev_testbed")
+    editor.key("w")
+    editor.click_plan(-30000, 24000)
+    baseline, _ = editor.save()
+    editor.set_field("roll_deg", 20)
+    baseline, _ = check_kept(session, editor, "roll", baseline, ["structures[0].roll_deg"], [("structure", 0)])
+    session.check("roll_deg is saved as typed", baseline["structures"][0].get("roll_deg") == 20,
+                  baseline["structures"][0])
+    for label, path, value, read in (
+            ("layer z_zero_mm", "layers[0].z_zero_mm", 150, lambda m: m["layers"][0]["z_zero_mm"]),
+            ("cell_size_mm", "cell_size_mm", 4000, lambda m: m["cell_size_mm"])):
+        editor.set_field(label, value)
+        baseline, _ = check_kept(session, editor, label, baseline, [path], [])
+        session.check(f"{label} is saved as typed and shown again",
+                      read(baseline) == value and editor.field(label) == value, editor.field(label))
 
 
 def check_zones(session):
@@ -363,6 +418,9 @@ def check_regions(session):
     editor.set_field("z_min_mm", 0)
     editor.set_field("z_max_mm", 3000)
     editor.set_field("sign", "solid")
+    region = editor.record("region", circle)
+    session.check("sign and the z fields land in the record",
+                  [region[key] for key in ("sign", *heights)] == ["solid", 0, 3000], region)
     box = editor.show_in_cuts("region", circle)
     before = editor.record("region", circle)
     start = editor.cut_px("y", (box["minY"] + box["maxY"]) / 2, box["maxZ"])
@@ -710,6 +768,8 @@ def run(session):
     editor = fresh(session, "ubdev_testbed")
     check_spawn_zone_tools(session, editor)
     check_wall_objective_bounds(session, editor)
+    check_more_tools(session)
+    check_plain_numbers(session)
     check_zones(session)
     check_regions(session)
     check_map_fields(session)

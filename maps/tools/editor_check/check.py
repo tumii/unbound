@@ -13,6 +13,7 @@ Exit 0: every check passed; 1: a check failed; 2: something it needs is missing,
 client or map compiler. Runs by hand, outside a command sandbox; it is no Bazel test.
 """
 import argparse
+import contextlib
 import importlib.util
 import pathlib
 import signal
@@ -53,20 +54,26 @@ def missing_prerequisite(groups, chromium):
 
 
 def run_group(playwright, group, chromium, results, out, tmp):
-    """Runs one group in its own browser and prints its summary line. An exception ends the group as
-    the failed check `group stopped`."""
+    """Runs one group in its own browser and prints its summary line. An exception, or a browser
+    that does not start, ends the group as the failed check `group stopped`."""
     results.begin(group)
     checks, failed, start = results.checks, results.failed, time.monotonic()
-    with session.browser_session(playwright, chromium, results, out, tmp) as current:
-        try:
-            GROUPS[group](current)
-            if results.checks == checks:
-                results.check("group ran no check", False)
-            current.shot(group)
-        except Exception as error:
-            results.check("group stopped", False, (str(error) or repr(error)).splitlines()[0])
-            current.shot(f"{group}-stopped")
-        results.check("no page errors", not current.page_errors, current.page_errors)
+    stopped = lambda error: results.check(
+        "group stopped", False, (str(error) or repr(error)).splitlines()[0])
+    try:
+        with session.browser_session(playwright, chromium, results, out, tmp) as current:
+            try:
+                GROUPS[group](current)
+                if results.checks == checks:
+                    results.check("group ran no check", False)
+                current.shot(group)
+            except Exception as error:
+                stopped(error)
+                with contextlib.suppress(Exception):
+                    current.shot(f"{group}-stopped")
+            results.check("no page errors", not current.page_errors, current.page_errors)
+    except Exception as error:
+        stopped(error)
     print(f"{group}: {results.checks - checks} checks, {results.failed - failed} failed, "
           f"{time.monotonic() - start:.0f} s", flush=True)
 
@@ -93,6 +100,7 @@ def main():
     from playwright.sync_api import sync_playwright
 
     signal.signal(signal.SIGTERM, interrupt)
+    signal.signal(signal.SIGHUP, interrupt)
     results = session.Results()
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
