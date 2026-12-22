@@ -53,7 +53,7 @@
     var entryCount = view.getUint16(eocdOffset + 10, true);
     var centralDirOffset = view.getUint32(eocdOffset + 16, true);
 
-    var out = {};
+    var out = Object.create(null);
     var offset = centralDirOffset;
     for (var i = 0; i < entryCount; i += 1) {
       var signature = view.getUint32(offset, true);

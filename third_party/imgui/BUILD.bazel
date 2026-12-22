@@ -1,0 +1,5 @@
+# The notices of the two fonts compiled into Dear ImGui.
+exports_files(
+    ["FONTS-LICENSE.txt"],
+    visibility = ["//dist/notices:__pkg__"],
+)

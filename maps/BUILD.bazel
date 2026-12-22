@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
 load("@rules_python//python:defs.bzl", "py_test")
-load(":maps.bzl", "maps_sources")
+load(":maps.bzl", "maps_sources", "raw_map_sources")
 
 # Map assets are BUILD PRODUCTS, not checked-in binaries: `<name>_source/` (a
 # JSON manifest + 16-bit PNG layers) is the source of truth and map_compile
@@ -290,20 +290,25 @@ genrule(
 )
 
 # Every map source directory, for maps/tools/map_pack_test.py's byte-exact
-# pack_dir/unpack_bytes round trip over each real source.
+# pack_dir/unpack_bytes round trip over each real source, and for the raw source zips'
+# layout test in //dist.
 filegroup(
     name = "map_source_files",
     srcs = glob(["*_source/**"]),
-    visibility = ["//maps/tools:__pkg__"],
+    visibility = [
+        "//dist:__pkg__",
+        "//maps/tools:__pkg__",
+    ],
 )
 
-# The testbed source, a real map source directory for the map tools' and the
-# world compiler's tests.
+# The testbed source, a real map source directory for the map tools', the world
+# compiler's and the configure server's tests.
 filegroup(
     name = "ubdev_testbed_source_files",
     srcs = glob(["ubdev_testbed_source/**"]),
     visibility = [
         "//maps/tools:__pkg__",
+        "//src/unbound/serve:__pkg__",
         "//src/unbound/world:__pkg__",
     ],
 )
@@ -824,6 +829,22 @@ filegroup(
     ],
     visibility = ["//visibility:public"],
 )
+
+# The editable sources of the shipped maps, one group per raw source zip of //dist: the maps of
+# :default without the ubdev_ ones, and each classic pack. Python files are not part of them.
+[
+    raw_map_sources(
+        name = "raw_sources_" + suffix,
+        group = group,
+        visibility = ["//dist:__pkg__"],
+    )
+    for suffix, group in [
+        ("ubd", "default"),
+        ("t1", "classic_t1"),
+        ("t2", "classic_t2"),
+        ("ta", "classic_ta"),
+    ]
+]
 
 # Every baked map: the default set, the classic packs and the auto-registered maps. It is the
 # `data` of a binary that must be able to load any of them by name (config.map_path, --map)

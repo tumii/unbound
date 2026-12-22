@@ -351,6 +351,60 @@ test("fromBundle rejects a layer kind_mask", async function () {
   assert(String(error).indexOf("kind_mask: not supported") !== -1, String(error));
 });
 
+/** toBundle of `model` with encodeGray replaced by a recorder, which is restored afterwards.
+ *  Returns {out, calls}. */
+async function bundleRecordingEncodes(model) {
+  var real = Editor.png.encodeGray;
+  var calls = [];
+  Editor.png.encodeGray = async function (width, height, bitDepth, samples) {
+    calls.push(samples);
+    return new Uint8Array([1, 2, 3]);
+  };
+  try {
+    return { out: await M.toBundle(model), calls: calls };
+  } finally {
+    Editor.png.encodeGray = real;
+  }
+}
+
+test("toBundle writes an untouched layer as its source bytes without encoding", async function () {
+  var entries = bundleOf(manifest());
+  var result = await bundleRecordingEncodes(await M.fromBundle(entries));
+  assertEqual(result.out["t_layer0.png"], entries["t_layer0.png"]);
+  assertEqual(result.calls.length, 0);
+});
+
+test("toBundle encodes a layer with a new samples array", async function () {
+  var model = await M.fromBundle(bundleOf(manifest()));
+  var samples = new Uint16Array(model.layers[0].samples);
+  model.layers[0] = Object.assign({}, model.layers[0], { samples: samples });
+  var result = await bundleRecordingEncodes(model);
+  assertEqual(result.out["t_layer0.png"], new Uint8Array([1, 2, 3]));
+  assertEqual(result.calls.length, 1);
+  assert(result.calls[0] === samples, "another array was encoded");
+});
+
+test("toBundle writes a layer's image over another file of its name", async function () {
+  var entries = bundleOf(manifest());
+  var model = await M.fromBundle(entries);
+  model.otherFiles["t_layer0.png"] = new Uint8Array([9]);
+  var result = await bundleRecordingEncodes(model);
+  assertEqual(result.out["t_layer0.png"], entries["t_layer0.png"]);
+});
+
+test("toBundle keeps the skybox image and files named like Object members", async function () {
+  var entries = Object.create(null);
+  var source = bundleOf(manifest({ skybox: { equirect: "skybox/x.png" } }));
+  Object.keys(source).forEach(function (name) { entries[name] = source[name]; });
+  var names = ["skybox/x.png", "constructor", "__proto__"];
+  names.forEach(function (name, i) { entries[name] = new Uint8Array([i, 7]); });
+  var out = (await bundleRecordingEncodes(await M.fromBundle(entries))).out;
+  names.forEach(function (name, i) {
+    assert(Object.keys(out).indexOf(name) !== -1, name + " is missing");
+    assertEqual(out[name], new Uint8Array([i, 7]), name);
+  });
+});
+
 test("a minimal manifest opens and validates clean", async function () {
   assertEqual(M.validate(await M.fromBundle(bundleOf(manifest()))), []);
 });

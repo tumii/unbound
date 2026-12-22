@@ -4123,5 +4123,103 @@ TEST(GameConfigTest, ConfigSchemaJsonPlayerGenderIsAMaleFemaleEnumDefaultingToMa
         << object;
 }
 
+// -- Reading the merged selection without writing -------------------------------------------------
+
+// One state of a config folder: the selected name and its player files.
+struct PlayerFileState {
+    std::string what;
+    std::string selected;
+    std::map<std::string, std::string> player_files;  // name to text
+    std::string stored_uid;                           // what the selected name's own file holds
+};
+
+std::vector<PlayerFileState> playerFileStates() {
+    std::string const alice = "player_name = Alice\n";
+    std::string const with_uid = "player_name = Shipped\nplayer_uid = deadbeefcafef00d\n";
+    std::string const own_uid = "0123456789abcdef";
+    return {
+        {"a stored uid", "alice", {{"alice", alice + "player_uid = " + own_uid + "\n"}}, own_uid},
+        {"a stored uid beside default's",
+         "alice",
+         {{"alice", alice + "player_uid = " + own_uid + "\n"}, {"default", with_uid}},
+         own_uid},
+        {"a file without a uid", "alice", {{"alice", alice}, {"default", with_uid}}, ""},
+        {"a file with an empty uid",
+         "alice",
+         {{"alice", alice + "player_uid = \n"}, {"default", with_uid}},
+         ""},
+        {"a missing file, default's stands in", "alice", {{"default", with_uid}}, ""},
+        {"no player file at all", "alice", {}, ""},
+        {"default itself with a uid", "default", {{"default", with_uid}}, "deadbeefcafef00d"},
+        {"default itself without one", "default", {{"default", alice}}, ""}};
+}
+
+std::string playerStateDir(char const* leaf, PlayerFileState const& state) {
+    std::string const dir = freshNamedSetDir(leaf);
+    for (auto const& [name, text] : state.player_files) {
+        writeText(dir + "/" + domainFileName(name, ConfigSection::k_player), text);
+    }
+    EXPECT_TRUE(writeActiveSelectionForName(dir, state.selected));
+    return dir;
+}
+
+TEST(ReadGameConfigFromDomainsTest, WritesNothingAndGivesOnlyTheSelectedFilesOwnUid) {
+    for (PlayerFileState const& state : playerFileStates()) {
+        std::string const dir = playerStateDir("read_domains_state", state);
+        auto const before = snapshotDir(dir);
+        EXPECT_EQ(readGameConfigFromDomains(dir).player_uid, state.stored_uid) << state.what;
+        EXPECT_EQ(snapshotDir(dir), before) << state.what;
+    }
+}
+
+TEST(ReadGameConfigFromDomainsTest, DefaultsOtherValuesStandInForAMissingFile) {
+    std::string const dir = freshNamedSetDir("read_domains_stand_in");
+    writeText(dir + "/" + domainFileName("default", ConfigSection::k_player),
+              "player_name = Shipped\nplayer_uid = deadbeefcafef00d\n");
+    ASSERT_TRUE(writeActiveSelectionForName(dir, "alice"));
+    GameConfig const read = readGameConfigFromDomains(dir);
+    EXPECT_EQ(read.player_name, "Shipped");
+    EXPECT_TRUE(read.player_uid.empty());
+}
+
+TEST(ReadGameConfigFromDomainsTest, AMissingFolderReadsAsDefaultsAndIsNotCreated) {
+    std::string const dir = tempPath("read_domains_no_folder");
+    removeAllIfExists(dir);
+    EXPECT_EQ(serializeGameConfig(readGameConfigFromDomains(dir)),
+              serializeGameConfig(GameConfig{}));
+    EXPECT_FALSE(std::filesystem::exists(dir));
+}
+
+// loadGameConfigFromDomains is the read plus a uid: a stored one is kept, a missing one is minted,
+// and persisted unless the selected name is default.
+TEST(ReadGameConfigFromDomainsTest, LoadAddsOnlyTheMintedUid) {
+    for (PlayerFileState const& state : playerFileStates()) {
+        std::string const dir = playerStateDir("load_domains_state", state);
+        writeText(dir + "/" + domainFileName(state.selected, ConfigSection::k_input),
+                  "no_such_key = 1\nbind_jump = F1\n");
+        auto const before = snapshotDir(dir);
+        std::vector<std::string> read_warnings;
+        std::vector<std::string> load_warnings;
+        GameConfig read = readGameConfigFromDomains(dir, &read_warnings);
+        GameConfig const loaded = loadGameConfigFromDomains(dir, &load_warnings);
+
+        EXPECT_FALSE(read_warnings.empty()) << state.what;
+        EXPECT_EQ(read_warnings, load_warnings) << state.what;
+        EXPECT_EQ(read.bind_jump.primary, "F1") << state.what;
+        EXPECT_FALSE(loaded.player_uid.empty()) << state.what;
+        if (!state.stored_uid.empty()) EXPECT_EQ(loaded.player_uid, state.stored_uid) << state.what;
+        read.player_uid = loaded.player_uid;
+        EXPECT_EQ(serializeGameConfig(read), serializeGameConfig(loaded)) << state.what;
+
+        if (state.selected == "default" || !state.stored_uid.empty()) {
+            EXPECT_EQ(snapshotDir(dir), before) << state.what;
+        } else {
+            EXPECT_NE(loaded.player_uid, "deadbeefcafef00d") << state.what;
+            EXPECT_EQ(readGameConfigFromDomains(dir).player_uid, loaded.player_uid)
+                << state.what << ": the minted uid is persisted";
+        }
+    }
+}
+
 }  // namespace
 }  // namespace unbound

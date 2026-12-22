@@ -4,13 +4,16 @@
 """dist/BUILD.bazel's :linux_layout_test -- the Linux tarball's layout test.
 
 Opens :unbound_linux_tar and checks, against the contract in the target's comment:
-its file entries are exactly unbound/unbound, unbound/libSDL3.so.0,
-unbound/README.txt, unbound/unbound.portable, unbound/tools/import_t2_voices.py and the data part derived from the
-test's own //maps:default, //maps:internal_maps, //sounds:voice_samples (every
-.wav below sounds/ at any depth, as unbound/sounds/<path>) and //configs:default_cfgs
-data deps; no path occurs twice; the client is owner-executable; the README holds
-dist/README-linux.txt's bytes; and, unpacked, `ldd` resolves libSDL3.so.0 inside the
-unpacked folder with nothing "not found".
+its file entries are exactly unbound/unbound, unbound/libSDL3.so.0, unbound/map_compile,
+unbound/README.txt, unbound/unbound.portable, unbound/tools/import_t2_voices.py,
+unbound/LICENSE.md, unbound/THIRD-PARTY-NOTICES.txt and the
+data part derived from the test's own //maps:default, //maps:internal_maps,
+//sounds:voice_samples (every .wav below sounds/ at any depth, as unbound/sounds/<path>)
+and //configs:default_cfgs data deps; no path occurs twice; the client and map_compile are
+owner-executable; the README holds dist/README-linux.txt's bytes; the licence
+files hold the bytes of LICENSE.md and //dist/notices:third_party_notices; and, unpacked, `ldd`
+resolves the client's libSDL3.so.0 inside the unpacked folder, names no libSDL3 for
+map_compile, and reports nothing "not found" for either.
 """
 import os
 import stat
@@ -53,9 +56,12 @@ class LinuxLayoutTest(unittest.TestCase):
         expected = maps | sounds | configs | {
             "unbound/unbound",
             "unbound/libSDL3.so.0",
+            "unbound/map_compile",
             "unbound/README.txt",
             "unbound/unbound.portable",
             "unbound/tools/import_t2_voices.py",
+            "unbound/LICENSE.md",
+            "unbound/THIRD-PARTY-NOTICES.txt",
         }
         self.assertEqual(entries, expected)
 
@@ -64,30 +70,48 @@ class LinuxLayoutTest(unittest.TestCase):
         duplicates = sorted({n for n in names if names.count(n) > 1})
         self.assertEqual(duplicates, [])
 
-    def test_client_is_owner_executable(self):
-        client = self.archive.getmember("unbound/unbound")
-        self.assertTrue(client.isfile())
-        self.assertTrue(client.mode & stat.S_IXUSR)
+    def test_programs_are_owner_executable(self):
+        for name in ("unbound/unbound", "unbound/map_compile"):
+            with self.subTest(name=name):
+                program = self.archive.getmember(name)
+                self.assertTrue(program.isfile())
+                self.assertTrue(program.mode & stat.S_IXUSR)
 
     def test_readme_is_the_linux_readme(self):
         with open("dist/README-linux.txt", "rb") as f:
             want = f.read()
         self.assertEqual(self.archive.extractfile("unbound/README.txt").read(), want)
 
-    def test_unpacked_client_resolves_sdl_beside_itself(self):
-        dest = os.path.join(os.path.realpath(os.environ["TEST_TMPDIR"]), "unpacked")
-        os.makedirs(dest, exist_ok=True)
+    def test_licence_files_are_the_repositorys(self):
+        for name, source in (("LICENSE.md", "LICENSE.md"),
+                             ("THIRD-PARTY-NOTICES.txt", "dist/notices/THIRD-PARTY-NOTICES.txt")):
+            with self.subTest(name=name):
+                with open(source, "rb") as f:
+                    want = f.read()
+                self.assertEqual(self.archive.extractfile("unbound/" + name).read(), want)
+
+    def _unpack(self):
+        dest = os.path.join(os.path.realpath(os.environ["TEST_TMPDIR"]), self._testMethodName)
         self.archive.extractall(dest)
-        folder = os.path.join(dest, "unbound")
+        return os.path.join(dest, "unbound")
+
+    def _ldd(self, path):
         env = {k: v for k, v in os.environ.items() if k != "LD_LIBRARY_PATH"}
-        out = subprocess.run(
-            ["ldd", os.path.join(folder, "unbound")], env=env, capture_output=True, text=True, check=True
-        ).stdout
+        return subprocess.run(["ldd", path], env=env, capture_output=True, text=True, check=True).stdout
+
+    def test_unpacked_client_resolves_sdl_beside_itself(self):
+        folder = self._unpack()
+        out = self._ldd(os.path.join(folder, "unbound"))
         self.assertNotIn("not found", out)
         sdl = [line for line in out.splitlines() if "libSDL3.so.0" in line]
         self.assertEqual(len(sdl), 1, out)
         resolved = sdl[0].split("=>", 1)[1].split("(")[0].strip()
         self.assertTrue(os.path.realpath(resolved).startswith(os.path.realpath(folder) + os.sep), out)
+
+    def test_unpacked_map_compile_needs_no_sdl(self):
+        out = self._ldd(os.path.join(self._unpack(), "map_compile"))
+        self.assertNotIn("not found", out)
+        self.assertNotIn("libSDL3", out)
 
 
 if __name__ == "__main__":

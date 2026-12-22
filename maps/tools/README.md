@@ -2,8 +2,8 @@
 
 Map authoring tools. `map_compile` / `map_export` are the C++ targets under
 `src/unbound/world` (they bake `maps/<name>_source/` into `maps/<name>.map.ubd`);
-this directory holds the standalone Python tools and the browser editor, none
-of which enter the Bazel game graph.
+this directory holds the standalone Python tools, none of which enter the Bazel
+game graph, and the browser editor, which the client embeds.
 
 | Tool | Purpose |
 |---|---|
@@ -15,9 +15,9 @@ of which enter the Bazel game graph.
 | `gen_sky.py` | Small procedural skybox PNGs for the classic maps |
 | `map_pack.py` | Pack, unpack and check the portable `.unbmap` bundle |
 | `editor/` | Dependency-free browser map editor |
-| `map_editor_server.py` | Local server behind `./run_map_editor` (open, save in place, bake) |
+| `editor_check/` | Drives the map editor in a real Chromium and checks what it does (run by hand) |
 
-Python tests: `bazel test //maps/tools:ter_to_source_test //maps/tools:map_pack_test //maps/tools:map_editor_server_test` (Linux only).
+Python tests: `bazel test //maps/tools:ter_to_source_test //maps/tools:map_pack_test //maps/tools:editor_style_defaults_test` (Linux only).
 
 ## Map source format
 
@@ -119,8 +119,9 @@ Behaviour worth knowing:
 
 ### Source data (route A, C, D)
 
-Nothing from Tribes is checked in; everything under `maps/classic_import/` is
-gitignored and only the derived PNG / JSON source is committed. T2 missions
+No game file is checked in: everything under `maps/classic_import/` is
+gitignored, and only the converted PNG / JSON sources are committed (their terrain
+and layout come from the games, see `LICENSE.md`). T2 missions
 come from `exogen/t2-mapper` (MIT-licensed viewer hosting the extracted
 freeware base game and Classic mod files); the T1 missions and terrains come
 from the Tribes 1.41 server repository (download under "t1_to_source.py",
@@ -776,7 +777,7 @@ blue-black night, the other T:A and T1 maps a table-driven two-colour gradient
 sky. It only (re)writes PNGs; each manifest's
 `skybox.equirect` already names the file.
 
-`t2_dangerous_crossing` and `rolling_hills` keep CC0 Poly Haven photos (2048x1024 JPEG with a `LICENSE.txt` beside them) under `skybox/`.
+`t2_dangerous_crossing`, `dangerous_crossing_t2` and `rolling_hills` keep CC0 Poly Haven photos (2048x1024 JPEG with a `LICENSE.txt` beside them) under `skybox/`.
 
 ## map_pack.py
 
@@ -798,9 +799,10 @@ python3 maps/tools/map_pack.py check  testbed.unbmap | maps/ubdev_testbed_source
 ## Browser editor
 
 `maps/tools/editor/index.html` is a static single-page editor with classic
-`<script>` files (`png.js`, `zip.js`, `server.js`, `model.js`, `brushes.js`,
-`geometry.js`, `viewsync.js`, `views.js`, `editor.js`), no npm, no build step, outside the
-Bazel graph. Open it from `file://` (Save downloads a `.unbmap`) or through
+`<script>` files (`png.js`, `zip.js`, `frames.js`, `server.js`, `model.js`, `brushes.js`,
+`geometry.js`, `viewsync.js`, `views.js`, `editor.js`), no npm, no build step of its own.
+Bazel embeds these files in the configure server through
+`//maps/tools:editor_files`. Open it from `file://` (Save downloads a `.unbmap`) or through
 `./run_map_editor` (open, save in place, bake).
 
 It edits a bundle's heightmap layers (raise / lower / smooth brushes, resize,
@@ -833,6 +835,7 @@ rebuilds on an explicit change, so keyboard focus survives pointer moves.
 
   Middle click works with any tool active and is one undo step.
 - **Height window.** Both section views show the same height range. It fits the whole terrain plus 20% until the first vertical pan or Shift+wheel in a section view, then stays where it was put; `H` or the `Fit height` button returns to the automatic fit, as does opening or creating a map.
+- **Unsaved edits.** The editor asks before unsaved edits are lost: opening another map (dropdown or Open), New, and leaving the page (reload, Back, closing the tab, a link), where the browser words the question. In the panel, quitting says that the edits will be lost, and choosing another player asks. Save, or undoing every edit, ends the asking.
 - **Zones and linked spawn zones.** The Zone tool draws a rectangle; the zone panel's `shape` select toggles polygon and circle. A spawn zone's `zone` select links it to a zone; its `team` then reads "0 = zone owner"; a linked spawn zone draws filled in its effective owner's colour with a dotted line to the zone's anchor. Live ownership is map data plus `world/spawn_zone.hpp`'s `effectiveSpawnZoneTeam`.
 - **Section views.** Clicking selects the smallest-area object under the pointer; empty click deselects. Dragging a selected object's interior moves it along that axis (structures, features and objectives also in z; a region's z moves via its top / bottom edge). A box / wedge's along-axis edges and a circle's radius are handles that keep the opposite edge fixed. A tilted box or wedge has none.
 - **Keyboard nudges** (selection exists, no field focused): arrows move one grid cell in x / y (Up = +y); Shift+arrow resizes in that dimension; Ctrl+Up / Down move in z (a region moves `z_min_mm` and `z_max_mm` together); Ctrl+Shift+Up / Down resize in z; Alt makes the step a tenth of a cell. One undo step per press. A shape with no size on an axis (a wall, a non-rectangular polygon) reports "cannot resize this shape with keys".
@@ -843,21 +846,51 @@ rebuilds on an explicit change, so keyboard focus survives pointer moves.
 - **Browser floor.** `CompressionStream` / `DecompressionStream` with `deflate` and `deflate-raw` (Chrome / Edge 113, Firefox 113, Safari 16.4); otherwise a banner and Open / Save are disabled.
 - **Limits.** Concave polygon regions can be authored; a concave polygon spawn zone's 3D fill can miss triangles at a reflex corner (ISSUE 26-08-03-00). A skybox's `sun` is kept on save but has no field.
 
-## map_editor_server.py / ./run_map_editor
+## ./run_map_editor
 
-`./run_map_editor` (repo root) is `exec python3 maps/tools/map_editor_server.py "$@"`:
-a stdlib HTTP server that opens the editor so a map can be opened, edited,
-saved into `maps/<name>_source/` and baked without handling a `.unbmap` by hand.
+`./run_map_editor` (repo root) starts the built client with `--map-editor`: the
+configure panel, opened in the browser on its map editor page. A map can be
+opened, edited, saved into `maps/<name>_source/` and baked there without
+handling a `.unbmap` by hand.
 
 ```sh
-./run_map_editor                              # http://127.0.0.1:8765/, opens the browser
-./run_map_editor --no-browser --port 9000     # serve only, print the URL
+bazel build //src/unbound/app:main    # once, and after every change to the editor's own files
+./run_map_editor                      # further arguments go to the client
 ```
 
-It binds `127.0.0.1` only because the save endpoint writes into the working
-tree; there is no authentication.
+Without a built client it prints that build command and exits 1. The editor's
+files are embedded in the client, so a change to them shows only after that build
+and a restart of the panel.
 
-- `GET /api/maps`: every `maps/<stem>_source/` with one root-level manifest, sorted; fills the toolbar dropdown.
-- `GET` / `PUT /maps/<name>.unbmap`: pack / unpack that source directory on the fly; no bundle file exists on disk. `PUT` replaces the files the bundle names and leaves the rest (`gen_<name>.py`, licences, `editor.json`); it answers 400 with the failing `check_bundle` finding instead of writing a broken tree.
-- `POST /api/bake/<name>`: runs `bazel build //maps:<name>` in the background (one at a time; a second POST gets 409). `GET /api/bake` polls `idle` / `running` / `done`, the exit code and the last 20 output lines. A running game must be restarted to pick up the new `.map.ubd`.
-- Under `http:` / `https:` Save writes through the server and the map dropdown and Bake button appear; under `file://` they stay hidden and the editor issues no network requests.
+- **Open.** The toolbar dropdown lists every map source folder. In the repo these are in `maps/`; in a shipped folder, in the `maps/` folder beside the program.
+- **Save** writes the map's files into its source folder, creating it for a new map, and leaves files the editor does not know (none are deleted). It checks file names and the manifest's name, not the map: a bad map is reported by the bake.
+- **Bake** bakes what is saved on disk, one map at a time, while the panel keeps answering: in the repo with `bazel build //maps:<name>`, in a shipped folder with the `map_compile` program beside the client, which writes `maps/<name>.map.ubd`. A failed bake shows its last output line on the status line and its last 20 lines in the browser console. A game that is already running keeps the map it loaded; start a new game to play the new one.
+- The panel answers this computer only. The endpoints are documented in `src/unbound/serve/map_editor_api.hpp`.
+- Opened from disk (`file://`), the page has no dropdown and no Bake button and sends no network requests; Open and Save work on `.unbmap` files. The Open button takes a `.unbmap` in the panel too.
+
+## Checking the editor in a browser
+
+`editor_check/check.py` works the editor with mouse and keyboard in a headless Chromium and checks
+the model, the saved files, the status line and the bakes:
+
+```sh
+bazel build //src/unbound/app:main //src/unbound/world:map_compile
+python3 maps/tools/editor_check/check.py                 # all groups
+python3 maps/tools/editor_check/check.py --only editing  # one group, may repeat
+```
+
+| Group | Covers | Needs built |
+|---|---|---|
+| `views` | layout at several window sizes, synced views, wheel, pans, middle click, lost releases, focus | nothing |
+| `editing` | every tool but the feature ones and most panel fields (its docstring lists the fields left out), on several maps; save, reopen, bake; the questions of Open, New and a reload | `map_compile` |
+| `features` | rocks, crystals, cliffs and block features on `ubdev_rock_garden`; save, reopen, bake | `map_compile` |
+| `panel` | the editor in the panel of `./run_map_editor`: its tab, open, save, bake, a failed bake, the questions of the dropdown, quit and player choice, the wizard of a first start | the client |
+
+It prints a line per check, one per group and a last line `editor_check: <n> checks, <m> failed`.
+Exit 0: every check passed; 1: a check failed; 2: something it needs is missing, named on stderr;
+130: interrupted. Screenshots go to `--out` (default `generated/editor_check`); `--chromium` names
+another browser than `/usr/bin/chromium`.
+
+- Chromium only, and it needs Python's `playwright` module. It is not in Bazel or CI; run it by hand after a change to the editor, its endpoints or its tab in the panel.
+- Run it outside a command sandbox: Chromium does not start inside one.
+- The `panel` group writes `maps/zz_editor_check_source` and removes it again, and checks the editor embedded in the client, so rebuild the client first. Its bakes use the `bazel` on `PATH`.

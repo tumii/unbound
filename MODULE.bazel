@@ -97,6 +97,7 @@ http_archive(
 # SDL3 source, built by rules_foreign_cc's cmake() rule into libSDL3.so.0 on
 # Linux (third_party/sdl3/BUILD.bazel). Not consumed on its own -- see the
 # sdl3_windows prebuilt archive below for the Windows arm of //third_party/sdl3.
+# Raising the version means reviewing third_party/sdl3/NOTICES.txt, the notices of the code inside.
 http_archive(
     name = "sdl3_src",
     build_file = "//third_party/sdl3:BUILD.sdl3_src.bazel",
@@ -105,8 +106,9 @@ http_archive(
     url = "https://github.com/libsdl-org/SDL/releases/download/release-3.4.14/SDL3-3.4.14.tar.gz",
 )
 
-# SDL's prebuilt Windows devel zip (MSVC import lib + DLL + headers), fetched
-# lazily -- costs nothing on Linux. Consumed by third_party/sdl3:sdl3's
+# SDL's prebuilt Windows devel zip (MSVC import lib + DLL + headers). Linux
+# fetches it only for //dist/notices:linked_libraries, which reads its BUILD
+# file, and builds nothing of it. Consumed by third_party/sdl3:sdl3's
 # windows select() arm; not buildable in this repo without a Windows toolchain.
 http_archive(
     name = "sdl3_windows",

@@ -1077,8 +1077,9 @@ std::string configSchemaJson();
 /// \brief The warning a server config earns for a flag hold score that does nothing: when
 ///   `config.game_mode` is "tdm" and `config.flag_hold_score > 0`, the one line
 ///   "flag_hold_score is ignored in tdm (it scores in ffa only)"; nullopt in every other case.
-/// \detail Pure. loadGameConfigFromDomains and loadGameConfigNamedSet append it to `warnings`
-///   (when non-null) after the server domain is parsed; the loaded config is not changed.
+/// \detail Pure. readGameConfigFromDomains (so loadGameConfigFromDomains too) and
+///   loadGameConfigNamedSet append it to `warnings` (when non-null) after the server domain is
+///   parsed; the loaded config is not changed.
 [[nodiscard]] std::optional<std::string> flagHoldScoreWarning(GameConfig const& config);
 
 /// \brief The domain token `section` serializes as in the schema, file suffixes and active.cfg
@@ -1209,13 +1210,21 @@ void writeActiveSelection(std::string const& dir,
 ///   false, so a typo can never clobber the user's prior selection.
 bool writeActiveSelectionForName(std::string const& dir, std::string const& name);
 
-/// \brief Loads every domain from `dir` into one merged `GameConfig`, each domain resolved via
-///   `dir`/active.cfg.
+/// \brief Reads every domain from `dir` into one merged `GameConfig`, each domain resolved via
+///   `dir`/active.cfg. Writes nothing.
 /// \detail A resolved name whose file is missing falls back to `default.<domain>.cfg`, and if
 ///   that's missing too, to schema defaults. An unknown key, a bad value or a key of another
 ///   domain warns (when `warnings` is non-null) and only that line is skipped: the rest of the
-///   domain's lines apply. The k_player domain mints and persists a FRESH player_uid
-///   (rather than inheriting default's) whenever it falls back to default.player.cfg, so a
+///   domain's lines apply. `player_uid` is the one the selected name's own player file holds: empty
+///   when that file has none, and also when the player domain fell back to default.player.cfg,
+///   whose uid belongs to default.
+[[nodiscard]] GameConfig readGameConfigFromDomains(std::string const& dir,
+                                                   std::vector<std::string>* warnings = nullptr);
+
+/// \brief readGameConfigFromDomains plus a `player_uid` that is never empty: a missing one is
+///   minted and persisted.
+/// \detail The k_player domain mints and persists a FRESH player_uid whenever its own file has
+///   none or it falls back to default.player.cfg (rather than inheriting default's), so a
 ///   newly-named config gets its own stable identity from its first launch onward instead of
 ///   sharing default's. When the player domain resolves to the protected "default", a missing
 ///   uid is minted in memory for this run only and nothing is written: no default file is ever

@@ -10,6 +10,7 @@
 
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/platform/socket_types.hpp"
+#include "src/unbound/serve/map_editor_api.hpp"
 #include "src/unbound/serve/model_shot_spec.hpp"
 #include "src/unbound/world/map_catalog.hpp"
 
@@ -61,11 +62,11 @@ struct ModelRenderResult {
 // The browser-served config UI: the binary embeds this tiny HTTP server, the
 // browser edits per-domain config text (configs/<name>.<domain>.cfg) against
 // a config DIRECTORY, and a start action hands control back to the native
-// binary. The page has five sections, each with its pages: play (connect / tutorial / host),
-// record (replays / recording), settings (game / graphics / sound / hud / input), loadouts
-// (loadouts / model) and info, plus a home page; input bindings capture real key/mouse
-// presses in the browser and store SDL scancode names; the connect page can query a running
-// server's name/map/player-count (the out-of-band k_server_info protocol).
+// binary. The page has six sections, each with its pages: play (connect / tutorial / gist /
+// host), record (replays / recording / routes), settings (game / graphics / sound / hud / input),
+// loadouts (loadouts / model), info and editor (the map editor), plus a home page; input bindings
+// capture real key/mouse presses in the browser and store SDL scancode names; the connect page can
+// query a running server's name/map/player-count (the out-of-band k_server_info protocol).
 //
 // Endpoints:
 //   GET  /                       the config UI page (config_page/config_page.html, embedded at
@@ -102,9 +103,10 @@ struct ModelRenderResult {
 //                                 only content is one inline <svg> with aria-hidden="true"
 //                                 drawing the word "Unbound" in the logo's glyphs, no text),
 //                                 the section buttons `nav-play`, `nav-record`, `nav-settings`,
-//                                 `nav-loadouts`, `nav-info` (each with a `data-section` of
-//                                 play / record / settings / loadouts / info, a non-empty
-//                                 `title` and `aria-label`, and as its only content one inline
+//                                 `nav-loadouts`, `nav-info`, `nav-editor` (each with a
+//                                 `data-section` of play / record / settings / loadouts / info /
+//                                 editor, a non-empty `title` and `aria-label`, "map editor" on
+//                                 `nav-editor`, and as its only content one inline
 //                                 <svg> with aria-hidden="true" in the logo's glyph style: no
 //                                 text, no character reference), then `player-plate`, then
 //                                 the button `panel-quit` (title and aria-label "quit panel";
@@ -114,22 +116,32 @@ struct ModelRenderResult {
 //                                 confirm() with the text "Quit the panel? This also closes
 //                                 every game and server started from it." and only on OK posts
 //                                 "quit" to /start, then replaces the page body with "Panel
-//                                 closed." and "You can close this tab.". Refresh: on a
-//                                 `visibilitychange` to visible and on window `focus` (not
-//                                 while the setup wizard is open, never two at once) the page
-//                                 re-reads its state from disk: with no unsaved domain edits,
-//                                 the config, active selection, cfg bars, loadouts tab, Play
+//                                 closed." and "You can close this tab.". While the loaded
+//                                 editor has unsaved edits the confirm() text goes on with
+//                                 " The map editor has unsaved changes; they will be lost.".
+//                                 Refresh: on a `visibilitychange` to visible and on window
+//                                 `focus` (not while the setup wizard is open, never two at once)
+//                                 the page re-reads its state from disk: with no unsaved domain
+//                                 edits, the config, active selection, cfg bars, loadouts tab, Play
 //                                 lock and nameplate (the crosshair editor is not reloaded);
 //                                 with unsaved edits only the active player set's
 //                                 tutorial_completed, taken when it reads true and never lowering
 //                                 a true, plus the nameplate. No `id`
 //                                 value occurs twice in the served page, the inline SVGs' ids
 //                                 included. Pages are elements
-//                                 `page-<name>` for home, connect, tutorial, host, replays,
-//                                 recording, game, graphics, sound, hud, input, loadouts,
-//                                 model, info, each carrying class `page`; sub-tab buttons carry
-//                                 `data-page="<name>"` for every page but home and info. The page
-//                                 opens on connect. `page-home` holds the logo's animated shield
+//                                 `page-<name>` for home, connect, tutorial, gist, host,
+//                                 replays, recording, routes, game, graphics, sound, hud,
+//                                 input, loadouts, model, info, editor, each carrying class
+//                                 `page`; sub-tab
+//                                 buttons carry `data-page="<name>"` for every page but home, info
+//                                 and editor, which also hide the `subnav` and `actions` rows. The
+//                                 page opens on connect, or on editor when its address ends in
+//                                 `#editor`; the first-start wizard opens over either. Each
+//                                 wizard step, when shown, gives its first input, select or
+//                                 button the keyboard focus; closing the wizard on the editor
+//                                 page gives it back to `editor-frame`, unless the choice that
+//                                 closed it opens another page.
+//                                 `page-home` holds the logo's animated shield
 //                                 mark (an <svg> with aria-label="unbound", `data-duration-s` and
 //                                 SMIL <animate> elements, frozen on the settled mark at its end),
 //                                 the page's only <svg> with that label; the full logo (shield and
@@ -139,7 +151,24 @@ struct ModelRenderResult {
 //                                 once under `prefers-reduced-motion: reduce`.
 //                                 `page-info` holds the iframe `info-frame`, whose src becomes
 //                                 "/info?embedded#blog" when the info page is first opened; the
-//                                 page carries that literal text. Player and effect colours have no
+//                                 page carries that literal text. `page-editor` holds the iframe
+//                                 `editor-frame` (title "map editor"), whose src becomes
+//                                 "/editor/" when the editor page is first opened and is never set
+//                                 again or cleared, so the map being edited survives a switch to
+//                                 another section; showing the page gives the iframe the keyboard
+//                                 focus. Both iframes are as tall as the window less `topbar` and
+//                                 `status`, also after either of the two changes its size;
+//                                 `page-editor` is as wide as the window, not as the panel's text
+//                                 column. The page adds no key of its own for the editor. Choosing
+//                                 another player in `player-menu` while the loaded editor has
+//                                 unsaved edits (Editor.app.hasUnsavedEdits()) first asks
+//                                 confirm() with the text "The map editor has unsaved changes.
+//                                 Choose another player and lose them?"; on no, nothing is posted
+//                                 and the menu stays open. On yes, once /players/select has
+//                                 answered 200, the page reloads and nothing further is asked,
+//                                 although the editor itself asks (`beforeunload`) before any other
+//                                 unload of the page with unsaved edits.
+//                                 Player and effect colours have no
 //                                 row outside `player-menu` and `setup-wizard`; both label them
 //                                 "player color" and "effect color", and the page contains no "suit
 //                                 colour". The tutorial_completed row renders in `form-tutorial` as
@@ -186,7 +215,10 @@ struct ModelRenderResult {
 //                                 aria-hidden="true" drawing the word in the logo's glyphs and
 //                                 no text. No `id` value occurs twice in the page.
 //   GET  /config                 merged current-selection text (convenience:
-//                                 the nine active domain files as one blob)
+//                                 the nine active domain files as one blob;
+//                                 writes nothing (readGameConfigFromDomains).
+//                                 `player_uid` is empty when the selected
+//                                 player file is missing or stores none)
 //   GET  /schema                 field key/section/kind/constraints/default
 //                                 as JSON, so the page renders itself
 //   GET  /configs                JSON {domain: [discovered names...]}
@@ -209,7 +241,22 @@ struct ModelRenderResult {
 //                                 default, so a file holding only
 //                                 fov_min_deg = 100 warns with (100, 90, 110); a hud
 //                                 save also lists both layouts' grammar errors;
-//                                 the file is saved regardless)
+//                                 the file is saved regardless). The body is
+//                                 written as sent, with one exception: a player
+//                                 body whose `player_uid` is missing or empty
+//                                 does not blank one the file already stores.
+//                                 Of several `player_uid` lines the last one
+//                                 counts, so a body whose last one is empty is
+//                                 such a body; a value of whitespace only, '\r'
+//                                 included, is empty. Then all its `player_uid`
+//                                 lines are dropped and the stored one is written
+//                                 as the last line, "player_uid = <uid>" and a
+//                                 newline. A line is a `player_uid` line whatever
+//                                 whitespace, '\r' included, surrounds the key.
+//                                 No other endpoint blanks a stored uid:
+//                                 /setup/finish rewrites the player file from its
+//                                 own values, /setup/player and /players/select
+//                                 write player files only where there was none
 //   POST /configs/active          body is active.cfg text (domain = name per
 //                                 line); writes the active-selection file
 //   GET  /maps                   JSON {"maps":[stem...]}: mapListJson of
@@ -494,6 +541,9 @@ struct ModelRenderResult {
 //                                 image/png, read from disk on every request; 404 text/plain
 //                                 "no model view\n" before the first successful render or
 //                                 when the file cannot be read.
+//   any  /editor/...             the browser map editor: its page and scripts, the map sources
+//                                 (list, open, save) and the bake; the contract is
+//                                 MapEditorApi's (map_editor_api.hpp).
 //   GET  /                       (in addition) a "model" page after "loadouts" that builds the
 //                                 spec text from its fields and posts it to /model_view: the
 //                                 suit, the loadout card's own rows and option filters for that
@@ -503,7 +553,23 @@ struct ModelRenderResult {
 //
 // Deliberately simple: binds the LOOPBACK interface only (a local control
 // panel, unlike the game transports), one blocking connection at a time,
-// Connection: close.
+// Connection: close. Every answer, errors included, carries Cache-Control:
+// no-store, so a browser never shows a page or script of an earlier build,
+// X-Frame-Options: SAMEORIGIN, so a page of another origin cannot frame the
+// panel, and X-Content-Type-Options: nosniff. A request above 128 KiB, headers
+// included, is closed without an answer; a map save (mapEditorBodyCap) may have
+// a body of up to k_max_map_save_bytes beside headers of up to 128 KiB.
+// Answers only its own pages and local clients that are no browser page: every
+// request, whatever its method and target, must have exactly one `Host` header
+// naming 127.0.0.1 or localhost (any port) and either no `Origin` header or
+// exactly one equal to "http://" + that Host value, and no header line that
+// starts with a space or tab (isOwnPanelRequest, request_guard.hpp). Any other
+// request is answered 403 text/plain "request from another page refused\n"
+// once it has been read whole, and no endpoint above sees it, `quit` and
+// /editor/ included; only servePanel's `on_request` has run for it, as for
+// every accepted connection. No answer carries an Access-Control-* header. A
+// cross-origin GET may come without an `Origin` and is then answered, so no
+// GET may write a file or start a program.
 /// \todo ISSUE 26-08-04-06 Server status tab in --configure (stop single children, restart)
 /// \todo ISSUE 26-09-30-40 Replay browser listing, inconsistencies and the unmarked viewer
 class ConfigServer {
@@ -536,12 +602,18 @@ class ConfigServer {
     ///   /route_rollout reads, or platform::resolveRuntimePath("routes") when empty; the routes
     ///   tab loads maps the same way the replay routes do. `on_request`, when set, is called on
     ///   the serving thread once per accepted connection, before its request is read; the panel
-    ///   uses it to reap launched children that have exited.
+    ///   uses it to reap launched children that have exited. `map_editor` says where /editor/ finds
+    ///   the map sources and how it bakes them. When its maps_dir is empty, the whole setup is
+    ///   defaultMapEditorSetup(".", platform::resolveRuntimePath("maps"),
+    ///   platform::executableDir(), <system temp dir>/unbound-map-bake-<port()>.log); `maps_dir`
+    ///   does not enter it. A map bake still running when the panel quits finishes on its own.
+    /// \pre As MapEditorApi's constructor.
     void servePanel(std::string const& config_dir,
                     std::function<std::string(StartAction const&)> launch,
                     std::string const& replays_dir = {}, std::string const& maps_dir = {},
                     std::function<ModelRenderResult(ModelShotSpec const&)> render_model = {},
-                    std::string const& routes_dir = {}, std::function<void()> on_request = {});
+                    std::string const& routes_dir = {}, std::function<void()> on_request = {},
+                    MapEditorSetup const& map_editor = {});
 
    private:
     platform::SocketHandle m_listen_fd = platform::k_invalid_socket;

@@ -43,3 +43,6 @@ unbound -- dedicated server for Linux
 Classic maps (Tribes 1, 2 and Ascend ports) are separate downloads,
 unbound-classic-t1.zip, -t2.zip, -ta.zip. Unzip one into this folder; its
 maps then appear in the map list.
+
+Licences. LICENSE.md is the game's licence. THIRD-PARTY-NOTICES.txt names
+the libraries and other works in this package and their terms.

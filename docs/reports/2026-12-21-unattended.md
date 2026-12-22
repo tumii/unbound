@@ -1,6 +1,6 @@
 # Run log 2026-12-21 (unattended)
 
-Next: D8, O10
+Next: D12, O10
 
 ## Decisions taken without the developer
 
@@ -11,16 +11,20 @@ Next: D8, O10
 - D5 K2b (local round knowledge): an explosion is identified by its id and position, not by the id alone as the plan says; on a joined client the server's corrected blast has the id of the predicted one and would otherwise keep that one's verdict.
 - D6 The kill-cam and highlights keep the player HUD as it was: the new follow elements do not draw there (the runway's rule, not named in the HUD plan).
 - D7 L2b against its plan's design point 5: a delayed joiner's redacted match state goes out on its own cadence and when its own content changes, never because the live one does, and counts dead players; the plan's wording told a modified client the moment of every kill. The planner has corrected the plan.
+- D8 (the developer's word, 2026-12-22) SDL is shipped as it is, under its own licence; no issue about its bundled parts.
+- D9 (the developer's word) A licensed part inside a third-party part is that part's own responsibility; what this repository uses itself is noted.
+- D10 (the developer's word) Kokoro is credited as the voices' generator; its model and code are Apache-2.0, and its pages state nothing about generated audio.
+- D11 (the developer's word) The converted Tribes maps stay for now. The classic packs keep the original terrain sample by sample, so the "resampled" reason does not hold for them; low issue 26-12-22-21 on the licence branch records it.
 
 ## Open points for the developer
 
-- O1 Merged coder worktrees cannot be removed without `--force` (an empty sandbox placeholder `.vscode` in each): `agent-a99d05b8d4114e797`, `agent-a7c77fb270990ceb4`, `agent-a3b9ddc8d8276cf74`, `agent-a1e573b6e2656d3e1`, `agent-a0e8969880b83c1a0`, `agent-afb9265864e17b4ff`, `agent-a09221a0ff07cc298`, `agent-a44d58ce4d5f3010b`, `agent-a1d9bdc312a672e43`, `agent-ac1ce1de4c156aad1`, `agent-a466bbdaad5e513f9`, `agent-ab3b4c80f7def0ab8`, `agent-a971146c622e502d6`, `agent-a5a7686d4a9a3c12e`, `agent-a5d5b9b23e421e8b4`, `agent-a86f6ba7b625fb477`, `agent-ae1cac8452da97f4f`, `agent-a6b055b9054fb40f8`, `agent-ae53c563626821bc7`, `agent-a4c90bfa1426e03bb`, `agent-a73f9c2f54b8f7bda`, `agent-a85c352442f5245e9`, `agent-a0549db7cb3ff070c`, `agent-aa72fce2ce42596dd`, `agent-adc34a4f0cdd7815b`, `agent-a9b3de022f543398b`, `agent-a4e2d889753657352` (dropped design, not merged), and one more per plan. Their Bazel output is expunged. Say whether I may force-remove merged ones as a rule.
+- O1 Answered by the developer (2026-12-22): merged coder worktrees of this session may be force-removed. All 29 are gone; `worktree-agent-a4e2d889753657352` (dropped design) stays as a branch without a worktree. `.claude/worktrees/map-editor` waits until the planner session that works in it ends.
 - O2 Closed: the configure panel refuses requests that are not its own pages' (`feature/map-editor`, piece 2d). What is left of it, framing by a foreign page and slow clients, is low issue 26-12-22-01.
 - O3 `logged_child_windows.cpp` was never compiled: build `feature/map-editor` on the Windows PC before the merge.
 - O4 The tester's path guard (`GUARD_ALLOW_RE` in `.claude/agents/tester.md`) allows `_test.cc` and `_test.py` but not `_test.js`, so a JavaScript test is written by the tester and installed by the coder. Say whether `_test\.js` may be added; more editor pieces with such tests follow.
-- O5 Push `feature/map-editor` for the cloud gate? It would also publish the commits of `main` that are not on GitHub (675 on 2026-12-22); the repository is public. The full gate ran locally instead.
-- O6 Spectator delay, runway open decision 1: a team pick without a spawn stays live for good. Planner's default: 60 s in total without a body, then delayed. Blocks the merge of `feature/spectating` into `main`.
-- O7 Map editor: should New, open, reload, Back and closing the tab ask before unsaved edits are lost? Planner recommends yes. And a packaging plan for the licence texts (26-12-22-05) before a public release.
+- O5 Closed: pushed on the developer's word, cloud gate green. The question was: push `feature/map-editor` for the cloud gate? It would also publish the commits of `main` that are not on GitHub (675 on 2026-12-22); the repository is public. The full gate ran locally instead.
+- O6 Closed: the developer chose the 60 s limit; it is on the branch.
+- O7 Closed: the map editor asks before unsaved edits are lost (on `main`); the packaging plan for the licence texts (26-12-22-05) is coded and reviewed.
 - O8 Spectator HUD at 1440p and more: the gap between a team's timers and the followed player's boxes grows; alternative: lists and timers hang from the bottom on both sides.
 - O9 The tester's path guard can be passed by writing a path so that its pattern misses it (`$(echo src)`, changing into `src/unbound`); two testers did, one said so itself. By its command record the last one opened headers, tests and logs only, so its tests stay. The guard in `.claude/agents/tester.md` should also catch that; briefs now forbid it.
 
@@ -181,3 +185,50 @@ The browser overview is as late as the spectators' picture. No fix round. Issue 
 MERGED ebc9c56c5 (1137 unit, gate exit 0).
 Checklist: STATUS unchanged; status/network.md touched; issues touched (-14); PLAYTEST, KEYS unchanged; MAP touched (overview_log); plan deleted.
 Runs: coder_low 35 calls 1498 s; tester 36 calls 259 s; reviewer_low 15 calls 105 s.
+
+### PLAN-spectating-delay-client (feature/spectating)
+With a delay set a watcher sees the delayed match, with pause and rewind, a countdown and a "DELAYED N s" label; no picture was judged (P-SPEC-04 covers it). One fix round (a replay file no reader opens after a map change during an outage, the old map's name when a delay ends, playout 500 ms on the planner's revision); the reviewer did not run again, I read the fix diff. Issues 26-12-22-15 to -18 filed; -17 and -18 are from reading only.
+MERGED b9656837b (1139 unit, gate exit 0).
+Checklist: STATUS unchanged; status/network.md, presentation.md touched; issues touched (-15 to -18); PLAYTEST unchanged (P-SPEC-04, -05 held in the runway); KEYS unchanged; MAP touched (delayed_spool); plan deleted.
+Runs: coder_high 66 calls 1906 s, fix round 14 calls 1084 s; tester 96 calls 1029 s, 10 calls 338 s; reviewer_high 50 calls 588 s.
+
+### PLAN-spectating-delay-resend (feature/spectating)
+The host no longer repeats the delayed match on a slow link: one copy per payload on a lossless link once settled, measured from 0 to 400 ms round trip (347 to 43 KB/s at 400 ms). The first coder run (25 calls, 933 s) went into a design the planner replaced after a probe. No fix round. The new host test was not seen to fail without the change.
+MERGED 037cf738a (1139 unit, gate exit 0).
+Checklist: STATUS unchanged; status/network.md touched; issues touched (26-12-12-06 closed); PLAYTEST, KEYS, MAP unchanged; plan deleted.
+Runs: coder 19 calls 1227 s; tester 15 calls 188 s; reviewer 16 calls 116 s.
+
+`main` merged into `feature/spectating` afterwards (5acc1796c, 1140 unit, gate exit 0). Open there: L5 (needs the developer), the cleanup plan, the branch end.
+
+### feature/map-editor merged into main
+On the developer's word, without a Windows build first (Windows may fail for now; issue 26-12-22-20, P-MAP-142). The cloud gate ran the merge's exact file tree green, smoke included (run 51000671835). After it came only docs and two issue comments; the 43 test targets of the touched packages pass.
+MERGED 1fa7acee9 (cloud gate success).
+Checklist: STATUS, KEYS, MAP came with the branch; issues touched (26-12-22-19, -20); PLAYTEST touched: 871 open steps, 5 added (P-MAP-140 to -142, P-CFG-90, -91); runway deleted; no version cut (nothing in net, sync, replay or physics changed).
+
+### Spectating, last fixes (feature/spectating)
+Closes issues 26-12-22-02, -07, -11, -13 and -17. My change to the plan: a wait counts from the end of the map load.
+MERGED 5f9692e28 (1141 unit, gate exit 0).
+Checklist: docs and issues came with the branch's merge commit; plan deleted.
+Runs: coder 33 calls 1379 s; tester 68 calls 630 s; reviewer 29 calls 163 s.
+
+### Spectating, 60 s without a body (feature/spectating)
+A joiner who picks a team and does not spawn is delayed after 60 s in total. One fix round: team changes while delayed did not reach the client.
+MERGED b6f89de59 (1142 unit, gate exit 0).
+Runs: coder 24 calls 1513 s, fix 18 calls 1081 s; tester 30 calls 417 s, 6 calls 353 s; reviewer 26 calls 183 s, 6 calls 55 s.
+
+### Spectating, flag carrier (feature/spectating)
+No fix round; P-SPEC-08 held in the runway with `respawn_delay_s` 20. Only the cleanup plan and the branch end are left.
+MERGED 28d637046 (1143 unit, gate exit 0).
+Runs: coder_low 52 calls 1787 s; tester 41 calls 420 s; reviewer_low 22 calls 130 s.
+
+### PLAN map editor asks before loss (main)
+One question before unsaved map edits are lost. One small fix round. `editor_check` 462 checks, 0 failed. `voice_samples_test` passed outside the sandbox only.
+MERGED fdd8245e9 (1116 unit; the smoke stage ran separately afterwards, result below at the licence merge).
+Checklist: STATUS unchanged; status/maps.md touched; issues touched (-19 closed, -22 filed); PLAYTEST touched: 872 open steps, 1 added (P-MAP-143); KEYS, MAP unchanged; plan deleted.
+Runs: coder_low 26 calls 270 s, fix 4 calls 98 s; tester 13 calls 65 s; reviewer_low 12 calls 399 s.
+
+### PLAN-licence-notices (main)
+The packages carry `LICENSE.md` and `THIRD-PARTY-NOTICES.txt`, and a test fails when a linked library has no notice. No fix round after the review; the developer's decisions D8 to D11 were applied before the merge.
+MERGED 8802875a9 (1119 unit: 1118 in the gate, `voice_samples_test` passed outside the sandbox; the gate's docs check failed only on the empty folder `docs/issues/.claude`; smoke run separately: 30 of 30, all from the cache, since no input of theirs changed). Smoke on `main` before this merge, for the editor's questions: 30 of 30.
+Checklist: STATUS touched (Packages); issues touched (-05 closed, -21 filed); PLAYTEST, KEYS unchanged; MAP touched (dist/notices); plan deleted; no journals.
+Runs: coder 36 calls 448 s; tester 8 calls 134 s; reviewer 28 calls 226 s. 33 files changed.

@@ -581,12 +581,13 @@ int main(int argc, char** argv) {
     // edits the same per-domain config text a hand edit would, and each start
     // action spawns an independent game/server child (this binary with
     // flags), so one window can run a server and join it repeatedly. Returns
-    // when the panel is quit.
+    // when the panel is quit. --map-editor opens the same panel on its map editor page.
     if (early_net.configure_first) {
         std::string self_path = unbound::platform::executablePath();
         if (self_path.empty()) self_path = argv[0];
         unbound::ConfigServer config_server(0);
-        std::string const url = "http://127.0.0.1:" + std::to_string(config_server.port()) + "/";
+        std::string const url = "http://127.0.0.1:" + std::to_string(config_server.port()) + "/" +
+                                (early_net.map_editor ? "#editor" : "");
         std::printf("[config] launcher at %s\n", url.c_str());
         unbound::platform::openUrl(url);
         unbound::app::PanelChildren panel_children;

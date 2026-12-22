@@ -340,6 +340,39 @@ class SvgTest(unittest.TestCase):
         xs = [x for x, _ in points]
         self.assertAlmostEqual(min(xs) + max(xs), 0, places=6)
 
+    def _map_centre_lines(self):
+        """The map icon's mask paths, each drawn once as outline and once as inner stroke, as
+        distinct lists of absolute points."""
+        root = ET.fromstring(m.icon_svg("map"))
+        mask = next(k for k in root.iter(f"{SVG}mask") if k.get("id") == "icon-map-m")
+        lines = []
+        for d in dict.fromkeys(p.get("d") for p in mask.iter(f"{SVG}path")):
+            self.assertRegex(d, r"^[ML\d\s.,-]+Z?$", "absolute straight lines only")
+            v = [float(x) for x in re.findall(r"-?\d+(?:\.\d+)?", d)]
+            lines.append(list(zip(v[::2], v[1::2])))
+        self.assertTrue(lines)
+        return lines
+
+    def test_map_strokes_stay_inside_the_view_box(self):
+        x0, y0, w, h = map(float, ET.fromstring(m.icon_svg("map")).get("viewBox").split())
+        half = m.STROKE / 2
+        for x, y in (p for line in self._map_centre_lines() for p in line):
+            self.assertGreaterEqual(x, x0 + half)
+            self.assertLessEqual(x, x0 + w - half)
+            self.assertGreaterEqual(y, y0 + half)
+            self.assertLessEqual(y, y0 + h - half)
+
+    def test_map_is_a_centred_square_split_by_a_vertical_and_a_horizontal_line(self):
+        lines = self._map_centre_lines()
+        points = [p for line in lines for p in line]
+        side = max(x for x, _ in points)
+        self.assertGreater(side, 0)
+        corners = {(sx * side, sy * side) for sx in (-1, 1) for sy in (-1, 1)}
+        self.assertTrue(any(corners <= set(line) for line in lines), "square outline")
+        ends = [set(line) for line in lines]
+        self.assertIn({(0, -side), (0, side)}, ends, "vertical line through the origin")
+        self.assertIn({(-side, 0), (side, 0)}, ends, "horizontal line through the origin")
+
     def test_unknown_icon_raises_key_error(self):
         with self.assertRaises(KeyError):
             m.icon_svg("home")

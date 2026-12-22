@@ -82,8 +82,18 @@ pkg_files(
     strip_prefix = strip_prefix.files_only(),
 )
 
+# The project's licence and the notices of every third-party work in the packages.
+pkg_files(
+    name = "data_licences",
+    srcs = [
+        "//:LICENSE.md",
+        "//dist/notices:third_party_notices",
+    ],
+    prefix = "unbound",
+)
+
 # The OS-independent half of the portable folder: maps, sounds, default configs, the
-# Tribes 2 voice importer and the unbound.portable marker. Each package adds its own
+# Tribes 2 voice importer, the unbound.portable marker and the licence files. Each package adds its own
 # README.txt. Buildable (and, via :data_zip below, testable) on Linux even though the zip
 # that actually ships (:unbound_windows_zip) is Windows-only.
 pkg_filegroup(
@@ -91,14 +101,16 @@ pkg_filegroup(
     srcs = [
         ":data_configs",
         ":data_docs",
+        ":data_licences",
         ":data_maps",
         ":data_sounds",
         ":data_tools",
     ],
 )
 
-# The client binary and its runtime DLL, placed the way an unzipped folder
-# expects. Windows-only by construction: //third_party/sdl3:runtime_dll has
+# The client binary, its runtime DLL and the map compiler the map editor bakes with, placed the way
+# an unzipped folder expects: unbound/unbound.exe, unbound/SDL3.dll and unbound/map_compile.exe
+# beside each other. Windows-only by construction: //third_party/sdl3:runtime_dll has
 # no default select() arm, so this fails to build anywhere else rather than
 # silently resolving to nothing; target_compatible_with is what makes that a
 # skip instead of a `bazel build //...` failure on Linux.
@@ -106,6 +118,7 @@ pkg_files(
     name = "windows_bin",
     srcs = [
         "//src/unbound/app:main",
+        "//src/unbound/world:map_compile",
         "//third_party/sdl3:runtime_dll",
     ],
     renames = {
@@ -147,14 +160,16 @@ pkg_files(
     renames = {"README-linux.txt": "README.txt"},
 )
 
-# The Linux client and its SDL library, placed the way the unpacked folder expects:
-# unbound/unbound (the client, mode 0755) and unbound/libSDL3.so.0 (mode 0755). The client's
-# RUNPATH contains $ORIGIN, so it loads the libSDL3.so.0 beside itself before any system copy.
+# The Linux client, its SDL library and the map compiler the map editor bakes with, placed the way
+# the unpacked folder expects: unbound/unbound (the client, mode 0755), unbound/libSDL3.so.0 (mode
+# 0755) and unbound/map_compile (mode 0755, links no SDL). The client's RUNPATH contains $ORIGIN,
+# so it loads the libSDL3.so.0 beside itself before any system copy.
 # Linux-only: //third_party/sdl3:runtime_so does not exist elsewhere.
 pkg_files(
     name = "linux_bin",
     srcs = [
         "//src/unbound/app:main",
+        "//src/unbound/world:map_compile",
         "//third_party/sdl3:runtime_so",
     ],
     attributes = pkg_attributes(mode = "0755"),
@@ -169,15 +184,19 @@ pkg_files(
 # `bazel build //dist:unbound_linux_tar` writes bazel-bin/dist/unbound-linux-x64.tar.gz, a gzip
 # tar (not a zip: a zip loses the executable bit). Its file entries are exactly:
 #   unbound/unbound, unbound/libSDL3.so.0,
+#   unbound/map_compile (mode 0755),
 #   unbound/README.txt (the bytes of dist/README-linux.txt),
 #   unbound/unbound.portable,
 #   and everything :data holds: unbound/maps/<file> for each file of :map_set's maps (by default
 #   //maps:default) and //maps:internal_maps, unbound/sounds/<path> for each file of //sounds:voice_samples (path
 #   relative to sounds/), unbound/configs/<file> for each file of //configs:default_cfgs,
-#   unbound/tools/import_t2_voices.py.
+#   unbound/tools/import_t2_voices.py,
+#   unbound/LICENSE.md (the bytes of the repository's LICENSE.md),
+#   unbound/THIRD-PARTY-NOTICES.txt (the bytes of //dist/notices:third_party_notices).
 # No entry appears twice. Unpacked anywhere, `ldd unbound/unbound` (LD_LIBRARY_PATH unset)
 # resolves libSDL3.so.0 to the unpacked unbound/libSDL3.so.0 and reports nothing "not found" on
-# a machine with the build machine's glibc and libstdc++ or newer.
+# a machine with the build machine's glibc and libstdc++ or newer. `ldd unbound/map_compile`
+# reports nothing "not found" there either, and names no libSDL3.
 # tools/package-linux.sh builds it in the dev image for a defined glibc floor.
 pkg_tar(
     name = "unbound_linux_tar",
@@ -200,13 +219,15 @@ pkg_zip(
 
 # Asserts :data_zip's entry list against the same //maps:default, //maps:internal_maps,
 # //sounds:voice_samples and //configs:default_cfgs labels the packaging rules above read, rather than a
-# hard-coded file list -- see the test's own docstring.
+# hard-coded file list, and the bytes of the two licence files -- see the test's own docstring.
 py_test(
     name = "layout_test",
     srcs = ["layout_test.py"],
     data = [
         ":data_zip",
+        "//:LICENSE.md",
         "//configs:default_cfgs",
+        "//dist/notices:third_party_notices",
         "//maps:default",
         "//maps:internal_maps",
         "//sounds:voice_samples",
@@ -219,15 +240,18 @@ py_test(
 )
 
 # Asserts :unbound_linux_tar against the contract in its comment: the entry list (data part
-# derived from the same labels :layout_test reads), no duplicates, the client's execute bit, the
-# README bytes, and an `ldd` of the unpacked client -- see the test's own docstring.
+# derived from the same labels :layout_test reads), no duplicates, the execute bit and an `ldd`
+# of the client and of map_compile (both unpacked), and the README and licence file bytes -- see the test's own
+# docstring.
 py_test(
     name = "linux_layout_test",
     srcs = ["linux_layout_test.py"],
     data = [
         "README-linux.txt",
         ":unbound_linux_tar",
+        "//:LICENSE.md",
         "//configs:default_cfgs",
+        "//dist/notices:third_party_notices",
         "//maps:default",
         "//maps:internal_maps",
         "//sounds:voice_samples",
@@ -262,6 +286,16 @@ pkg_files(
     renames = {"README-server.txt": "README.txt"},
 )
 
+# The same two licence files as in the client packages.
+pkg_files(
+    name = "server_licences",
+    srcs = [
+        "//:LICENSE.md",
+        "//dist/notices:third_party_notices",
+    ],
+    prefix = "unbound-server",
+)
+
 # An empty replays directory beside the server, so recordings land in the unpacked folder
 # whatever the working directory is (a runtime path found under no root is created in the
 # working directory).
@@ -290,7 +324,9 @@ pkg_files(
 #   unbound-server/README.txt (the bytes of dist/README-server.txt),
 #   unbound-server/maps/<file> for each file of :map_set's maps (by default
 #   //maps:default) and //maps:internal_maps,
-#   unbound-server/configs/<file> for each file of //configs:default_cfgs.
+#   unbound-server/configs/<file> for each file of //configs:default_cfgs,
+#   unbound-server/LICENSE.md (the bytes of the repository's LICENSE.md),
+#   unbound-server/THIRD-PARTY-NOTICES.txt (the bytes of //dist/notices:third_party_notices).
 # It also holds the directory entry unbound-server/replays/ with nothing under it. It holds no
 # sounds, no unbound.portable and no libSDL3. No entry appears twice. Unpacked anywhere,
 # `ldd unbound-server/unbound-server` reports nothing "not found" on a machine with the build
@@ -303,6 +339,7 @@ pkg_tar(
         ":server_configs",
         ":server_dirs",
         ":server_docs",
+        ":server_licences",
         ":server_maps",
     ],
     extension = "tar.gz",
@@ -312,7 +349,7 @@ pkg_tar(
 
 # Asserts :unbound_server_linux_tar against the contract in its comment: the entry list (data
 # part derived from the same labels :layout_test reads), the empty replays directory, no
-# duplicates, the server's execute bit, the README bytes, and an `ldd` of the unpacked server --
+# duplicates, the server's execute bit, the README and licence file bytes, and an `ldd` of the unpacked server --
 # see the test's own docstring.
 py_test(
     name = "server_layout_test",
@@ -320,7 +357,9 @@ py_test(
     data = [
         "README-server.txt",
         ":unbound_server_linux_tar",
+        "//:LICENSE.md",
         "//configs:default_cfgs",
+        "//dist/notices:third_party_notices",
         "//maps:default",
         "//maps:internal_maps",
     ],
@@ -329,6 +368,7 @@ py_test(
     target_compatible_with = ["@platforms//os:linux"],
 )
 
+# ISSUE 26-12-22-21 The converted Tribes maps ship without a recorded permission
 pkg_files(
     name = "classic_t1_maps",
     srcs = ["//maps:classic_t1"],
@@ -380,6 +420,78 @@ pkg_zip(
     package_file_name = "unbound-classic-ta.zip",
 )
 
+pkg_files(
+    name = "raw_ubd_maps",
+    srcs = ["//maps:raw_sources_ubd"],
+    prefix = "maps",
+    strip_prefix = strip_prefix.from_pkg(),
+)
+
+# `bazel build //dist:raw_ubd_zip` writes bazel-bin/dist/unbound-maps-raw-ubd.zip, the editable
+# sources of the maps of //maps:default without the ubdev_ ones. Its file entries are exactly
+# maps/<n>_source/<path> for every file of //maps:raw_sources_ubd, no entry twice, no Python file.
+# The root is maps/ so the zip unzips into unbound/. OS-independent: it builds on every platform,
+# and playtest packages take the same zip (:map_set does not change it).
+pkg_zip(
+    name = "raw_ubd_zip",
+    srcs = [":raw_ubd_maps"],
+    package_file_name = "unbound-maps-raw-ubd.zip",
+)
+
+pkg_files(
+    name = "raw_t1_maps",
+    srcs = ["//maps:raw_sources_t1"],
+    prefix = "maps",
+    strip_prefix = strip_prefix.from_pkg(),
+)
+
+# `bazel build //dist:raw_t1_zip` writes bazel-bin/dist/unbound-maps-raw-t1.zip, the editable
+# sources of the Tribes 1 classic maps. Its file entries are exactly maps/<n>_source/<path> for
+# every file of //maps:raw_sources_t1, no entry twice, no Python file. The root is maps/ so the zip
+# unzips into unbound/. OS-independent: it builds on every platform, and playtest packages take the
+# same zip (:map_set does not change it).
+pkg_zip(
+    name = "raw_t1_zip",
+    srcs = [":raw_t1_maps"],
+    package_file_name = "unbound-maps-raw-t1.zip",
+)
+
+pkg_files(
+    name = "raw_t2_maps",
+    srcs = ["//maps:raw_sources_t2"],
+    prefix = "maps",
+    strip_prefix = strip_prefix.from_pkg(),
+)
+
+# `bazel build //dist:raw_t2_zip` writes bazel-bin/dist/unbound-maps-raw-t2.zip, the editable
+# sources of the Tribes 2 classic maps. Its file entries are exactly maps/<n>_source/<path> for
+# every file of //maps:raw_sources_t2, no entry twice, no Python file. The root is maps/ so the zip
+# unzips into unbound/. OS-independent: it builds on every platform, and playtest packages take the
+# same zip (:map_set does not change it).
+pkg_zip(
+    name = "raw_t2_zip",
+    srcs = [":raw_t2_maps"],
+    package_file_name = "unbound-maps-raw-t2.zip",
+)
+
+pkg_files(
+    name = "raw_ta_maps",
+    srcs = ["//maps:raw_sources_ta"],
+    prefix = "maps",
+    strip_prefix = strip_prefix.from_pkg(),
+)
+
+# `bazel build //dist:raw_ta_zip` writes bazel-bin/dist/unbound-maps-raw-ta.zip, the editable
+# sources of the Ascend classic maps. Its file entries are exactly maps/<n>_source/<path> for every
+# file of //maps:raw_sources_ta, no entry twice, no Python file. The root is maps/ so the zip unzips
+# into unbound/. OS-independent: it builds on every platform, and playtest packages take the same
+# zip (:map_set does not change it).
+pkg_zip(
+    name = "raw_ta_zip",
+    srcs = [":raw_ta_maps"],
+    package_file_name = "unbound-maps-raw-ta.zip",
+)
+
 # Asserts the three classic zips against the contract in their comments: entry set per zip derived
 # from the pack labels, no duplicates, packs disjoint from each other and from
 # //maps:default -- see the test's own docstring.
@@ -403,5 +515,36 @@ py_test(
     ],
     legacy_create_init = False,
     main = "classic_layout_test.py",
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+# Asserts the four raw source zips against the contracts in their comments: the entry lists
+# (derived from the map group and //maps:map_source_files labels in args), the manifests, the
+# bytes, no duplicates; and, as a smoke, a bake with the packaged map_compile in a folder
+# unpacked from :unbound_linux_tar and :raw_ubd_zip -- see the test's own docstring.
+py_test(
+    name = "raw_maps_layout_test",
+    srcs = ["raw_maps_layout_test.py"],
+    args = [
+        "ubd=$(rootpaths //maps:default)",
+        "t1=$(rootpaths //maps:classic_t1)",
+        "t2=$(rootpaths //maps:classic_t2)",
+        "ta=$(rootpaths //maps:classic_ta)",
+        "sources=$(rootpaths //maps:map_source_files)",
+    ],
+    data = [
+        ":raw_t1_zip",
+        ":raw_t2_zip",
+        ":raw_ta_zip",
+        ":raw_ubd_zip",
+        ":unbound_linux_tar",
+        "//maps:classic_t1",
+        "//maps:classic_t2",
+        "//maps:classic_ta",
+        "//maps:default",
+        "//maps:map_source_files",
+    ],
+    legacy_create_init = False,
+    main = "raw_maps_layout_test.py",
     target_compatible_with = ["@platforms//os:linux"],
 )

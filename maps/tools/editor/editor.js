@@ -6,7 +6,6 @@
  * geometry/views. The only file that touches the DOM besides views.js
  * (canvas drawing only). Classic script: attaches Editor.app.
  */
-// ISSUE 26-09-13-12 Map editor JS has no tests or verification
 (function () {
   "use strict";
 
@@ -22,10 +21,15 @@
   var UNDO_LIMIT = 64;
   var BAKE_POLL_MS = 1000;
   var MAP_NAME_RE = /^[a-z0-9_]+$/;
+  var OPEN_QUESTION = "The map has unsaved changes. Open another map and lose them?";
+  var NEW_QUESTION = "The map has unsaved changes. Start a new map and lose them?";
 
   var dom = {};
   var state = {
     model: null,
+    cleanModel: null,
+    mapNumber: 0,
+    mapOption: "",
     tool: "select",
     selection: null,
     undoStack: [],
@@ -336,7 +340,7 @@
         record.half_mm = [record.half_mm[0], Math.max(1, Math.abs(localY)), record.half_mm[2]];
       }
     } else if (handle.role === "rotate") {
-      var angle = Math.atan2(world[0] - record.center_mm[0], world[1] - record.center_mm[1]);
+      var angle = Math.atan2(record.center_mm[0] - world[0], world[1] - record.center_mm[1]);
       record.yaw_deg = (angle * 180) / Math.PI;
     } else if (handle.role === "radius") {
       record.radius_mm = Math.max(1, Math.hypot(world[0] - record.center_mm[0], world[1] - record.center_mm[1]));
@@ -1688,6 +1692,20 @@
     });
   }
 
+  /** \brief The first "layer<N>.png", N counting up from the number of layers, that neither a
+   *   layer of `model` nor a file of its otherFiles has. */
+  function freeLayerImageName(model) {
+    var taken = function (name) {
+      return Object.prototype.hasOwnProperty.call(model.otherFiles, name) ||
+        model.layers.some(function (layer) { return layer.heightmapName === name; });
+    };
+    var n = model.layers.length;
+    while (taken("layer" + n + ".png")) n += 1;
+    return "layer" + n + ".png";
+  }
+
+  /** \brief Adds an unbounded copy of the top layer 5000 mm above it, without its colours, under an
+   *   image name no layer and no other file of the map has. */
   function addLayerAbove() {
     commitChange(function (model) {
       var top = model.layers[model.layers.length - 1];
@@ -1695,7 +1713,7 @@
         samples: new Uint16Array(top.samples),
         bounded: false,
         zZeroMm: top.zZeroMm + 5000,
-        heightmapName: "layer" + model.layers.length + ".png",
+        heightmapName: freeLayerImageName(model),
         fillColor: null,
         gridColor: null,
         heightLineColor: null,
@@ -1901,16 +1919,16 @@
     state.zWindow.manual = false;
   }
 
-  /** \brief Loads `bytes` (a .unbmap bundle) into state.model, resetting undo/redo/selection and
-   *   fitting the view, the shared tail of openFile and openFromServer. `label`, when given, is
-   *   appended in parentheses to the status line (openFromServer's "maps/<name>_source"); omitted
-   *   for openFile so the file:// status line is unchanged. Returns the promise so callers attach
-   *   their own "open failed: ..." catch. */
-  function openBytes(bytes, label) {
-    return Editor.zip.read(bytes).then(function (entries) {
-      return Editor.model.fromBundle(entries);
-    }).then(function (model) {
+  /** \brief Loads `entries` (a map's files, {name: Uint8Array}) into state.model, resetting
+   *   undo/redo/selection and fitting the view, the shared tail of openFile and openFromServer.
+   *   `label`, when given, is appended in parentheses to the status line (openFromServer's
+   *   "maps/<name>_source"); omitted for openFile, whose map has no folder. Returns the promise so
+   *   callers attach their own "open failed: ..." catch. */
+  function showEntries(entries, label) {
+    return Editor.model.fromBundle(entries).then(function (model) {
       state.model = model;
+      state.cleanModel = model;
+      state.mapNumber += 1;
       state.undoStack = [];
       state.redoStack = [];
       state.selection = null;
@@ -1927,17 +1945,21 @@
 
   function openFile(file) {
     file.arrayBuffer().then(function (buf) {
-      return openBytes(new Uint8Array(buf));
+      return Editor.zip.read(new Uint8Array(buf));
+    }).then(function (entries) {
+      return showEntries(entries);
     }).catch(function (err) {
       setStatus("open failed: " + err.message);
     });
   }
 
-  /** \brief Opens the map named `name` from the running ./run_map_editor server: fetches its
-   *   bundle and loads it exactly as openFile does, discarding unsaved edits without a prompt. */
+  /** \brief Opens the map named `name` from the configure server: fetches its files and loads
+   *   them exactly as openFile does, replacing the open map. It asks nothing: the caller has asked
+   *   before (mayDiscardEdits). */
+  // ISSUE 26-12-22-22 An edit made while a chosen map is still loading is lost without a question
   function openFromServer(name) {
-    Editor.server.fetchBundle(name).then(function (bytes) {
-      return openBytes(bytes, "maps/" + name + "_source");
+    Editor.server.fetchFiles(name).then(function (entries) {
+      return showEntries(entries, "maps/" + name + "_source");
     }).catch(function (err) {
       setStatus("open failed: " + err.message);
     });
@@ -1966,23 +1988,13 @@
     });
   }
 
-  function save() {
-    if (!state.model) return;
-    var stem = manifestStem(state.model);
-    if (Editor.server.available() && !MAP_NAME_RE.test(stem)) {
-      setStatus("save failed: map name must match [a-z0-9_]+ (set name in the map panel)");
-      return;
-    }
-    Editor.model.toBundle(state.model).then(function (entries) {
-      var names = Object.keys(entries).sort();
-      return Editor.zip.write(names.map(function (name) { return { name: name, bytes: entries[name] }; }));
-    }).then(function (bytes) {
-      if (Editor.server.available()) {
-        return Editor.server.putBundle(stem, bytes).then(function (result) {
-          setStatus("saved " + result.dir + " (" + result.written + " files) — Bake to rebuild");
-          return refreshMapList();
-        });
-      }
+  /** \brief Offers `entries` ({name: Uint8Array}) as the download <stem>.unbmap. Rejects when the
+   *   zip cannot be written. */
+  function download(stem, entries) {
+    var names = Object.keys(entries).sort();
+    return Editor.zip.write(names.map(function (name) {
+      return { name: name, bytes: entries[name] };
+    })).then(function (bytes) {
       var blob = new Blob([bytes], { type: "application/octet-stream" });
       var url = URL.createObjectURL(blob);
       var a = document.createElement("a");
@@ -1993,15 +2005,62 @@
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
       setStatus("saved " + a.download);
+    });
+  }
+
+  /** \brief Whether the open map differs from the one last opened, created or saved: false without
+   *   a map and after every edit since was undone. Moving the observer and choosing the active
+   *   layer are edits too (editor.json holds them). */
+  function hasUnsavedEdits() {
+    return !!state.model && state.model !== state.cleanModel;
+  }
+
+  /** \brief Whether the caller may drop the open map: true without unsaved edits (hasUnsavedEdits),
+   *   otherwise the user's answer to confirm(question). Changes nothing itself. */
+  function mayDiscardEdits(question) {
+    return !hasUnsavedEdits() || window.confirm(question);
+  }
+
+  /** \brief Counts the open map as saved without saving it, for a page that has already asked and
+   *   is about to unload: hasUnsavedEdits() is false until the next edit. Does nothing without a
+   *   map. */
+  function discardEdits() {
+    state.cleanModel = state.model;
+  }
+
+  /** \brief Saves the open map: with a server, into its source folder there; without one, as a
+   *   .unbmap download. Reports the outcome on the status line; does nothing without a map. Once
+   *   the save or download succeeded, the map as it was at the call counts as saved
+   *   (hasUnsavedEdits); an edit made meanwhile stays unsaved. When another map was opened or
+   *   made meanwhile, the save leaves what counts as saved alone. */
+  function save() {
+    if (!state.model) return;
+    var stem = manifestStem(state.model);
+    if (Editor.server.available() && !MAP_NAME_RE.test(stem)) {
+      setStatus("save failed: map name must match [a-z0-9_]+ (set name in the map panel)");
+      return;
+    }
+    var written = state.model;
+    var mapNumber = state.mapNumber;
+    var markSaved = function () {
+      if (state.mapNumber === mapNumber) state.cleanModel = written;
+    };
+    Editor.model.toBundle(written).then(function (entries) {
+      if (!Editor.server.available()) return download(stem, entries).then(markSaved);
+      return Editor.server.putFiles(stem, entries).then(function (result) {
+        markSaved();
+        setStatus("saved " + result.dir + " (" + result.written + " files) — Bake to rebuild");
+        return refreshMapList();
+      });
     }).catch(function (err) {
       setStatus("save failed: " + err.message);
     });
   }
 
-  /** \brief Polls GET /api/bake every BAKE_POLL_MS while the bake of `stem` is "running" (the
-   *   server reports "running" before it answers the bake request); on "done" reports the
-   *   outcome on the status line (full tail to console.error on failure), on any other state
-   *   stops and reports that state; either way re-enables #bakeButton. */
+  /** \brief Polls Editor.server.bakeStatus() every BAKE_POLL_MS while the bake of `stem` is
+   *   "running" (the server reports "running" before it answers the bake request); on "done"
+   *   reports the outcome on the status line (the output's tail to console.error on failure), on
+   *   any other state stops and reports that state; either way re-enables #bakeButton. */
   function pollBake(stem) {
     Editor.server.bakeStatus().then(function (status) {
       if (status.state === "running") {
@@ -2014,7 +2073,7 @@
         return;
       }
       if (status.exitCode === 0) {
-        setStatus("bake ok: //maps:" + stem + " — restart ./play to load it");
+        setStatus("bake ok: " + stem + " — start a new game to play it");
       } else {
         var lines = status.tail ? status.tail.split("\n") : [];
         var lastLine = lines.length ? lines[lines.length - 1] : "";
@@ -2027,14 +2086,14 @@
     });
   }
 
-  /** \brief Bakes the on-disk maps/<name>_source (the Bazel genrule), not the in-memory model --
-   *   Save first if the edit should be included. Disables #bakeButton until the bake (or its
+  /** \brief Has the server bake the on-disk maps/<name>_source, not the in-memory model -- Save
+   *   first if the edit should be included. Disables #bakeButton until the bake (or its
    *   rejection) resolves. */
   function bake() {
     if (!state.model || !Editor.server.available()) return;
     var stem = manifestStem(state.model);
     dom.bakeButton.disabled = true;
-    setStatus("baking //maps:" + stem + "…");
+    setStatus("baking " + stem + "…");
     Editor.server.startBake(stem).then(function () {
       pollBake(stem);
     }).catch(function (err) {
@@ -2044,7 +2103,12 @@
     });
   }
 
+  /** \brief Replaces the open map by an empty one-layer map of the size and cell size the user
+   *   types into three prompts. With unsaved edits it first asks NEW_QUESTION; on "no" no prompt
+   *   appears and the map stays. A cancelled or non-numeric or zero answer to any prompt keeps the
+   *   map too (after all three prompts were shown). The new map counts as saved. */
   function createNew() {
+    if (!mayDiscardEdits(NEW_QUESTION)) return;
     var width = parseInt(window.prompt("grid width (cells)", "64"), 10);
     var height = parseInt(window.prompt("grid height (cells)", "64"), 10);
     var cellSizeMm = parseInt(window.prompt("cell_size_mm", "1000"), 10);
@@ -2062,6 +2126,8 @@
       extra: {}, otherFiles: {},
       editor: { observerMm: null, activeLayer: 0, planZoom: 8 },
     };
+    state.cleanModel = state.model;
+    state.mapNumber += 1;
     state.undoStack = [];
     state.redoStack = [];
     state.selection = null;
@@ -2309,6 +2375,41 @@
     if (evt.code === "Space") state.spaceHeld = false;
   }
 
+  /** \brief The window's beforeunload handler: with unsaved edits (hasUnsavedEdits) it asks the
+   *   browser to question the user before the page is left (preventDefault and an empty
+   *   returnValue; the browser words the question); without them it does nothing. */
+  function onBeforeUnload(evt) {
+    if (!hasUnsavedEdits()) return;
+    evt.preventDefault();
+    evt.returnValue = "";
+  }
+
+  /** \brief The #openInput change handler: takes the chosen file, empties the input so the same
+   *   file can be chosen again, and opens the file. With unsaved edits it first asks OPEN_QUESTION;
+   *   on "no" the file is not read. Does nothing when no file was chosen. */
+  function onOpenInputChange() {
+    var file = dom.openInput.files[0];
+    dom.openInput.value = "";
+    if (file && mayDiscardEdits(OPEN_QUESTION)) openFile(file);
+  }
+
+  /** \brief The #mapSelect change handler: opens the chosen server map. With unsaved edits it first
+   *   asks OPEN_QUESTION; on "no" the dropdown shows again the value last accepted here
+   *   (state.mapOption), so choosing the same map again asks again. The empty option opens nothing
+   *   and asks nothing, and is accepted as it is. */
+  function onMapSelectChange() {
+    var name = dom.mapSelect.value;
+    if (name && !mayDiscardEdits(OPEN_QUESTION)) {
+      dom.mapSelect.value = state.mapOption;
+      return;
+    }
+    state.mapOption = name;
+    if (name) openFromServer(name);
+  }
+
+  /** \brief Finds the page's elements, wires their events and the window's (keys, pointer and
+   *   beforeunload), lists the server's maps when there is a server, and watches the canvases'
+   *   sizes. Call once, after the page's elements exist. */
   function init() {
     dom.planCanvas = document.getElementById("planCanvas");
     dom.sectionXCanvas = document.getElementById("sectionXCanvas");
@@ -2347,22 +2448,19 @@
     });
 
     document.getElementById("openButton").addEventListener("click", function () { dom.openInput.click(); });
-    dom.openInput.addEventListener("change", function () {
-      if (dom.openInput.files[0]) openFile(dom.openInput.files[0]);
-    });
+    dom.openInput.addEventListener("change", onOpenInputChange);
     document.getElementById("saveButton").addEventListener("click", save);
     document.getElementById("newButton").addEventListener("click", createNew);
     document.getElementById("undoButton").addEventListener("click", undo);
     document.getElementById("redoButton").addEventListener("click", redo);
     document.getElementById("checkButton").addEventListener("click", runCheck);
     document.getElementById("fitHeightButton").addEventListener("click", fitHeight);
-    dom.mapSelect.addEventListener("change", function () {
-      if (dom.mapSelect.value) openFromServer(dom.mapSelect.value);
-    });
+    dom.mapSelect.addEventListener("change", onMapSelectChange);
     dom.bakeButton.addEventListener("click", bake);
 
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("beforeunload", onBeforeUnload);
 
     if (Editor.server.available()) refreshMapList();
 
@@ -2374,5 +2472,9 @@
   }
 
   window.Editor = window.Editor || {};
-  window.Editor.app = { init: init };
+  window.Editor.app = {
+    init: init,
+    hasUnsavedEdits: hasUnsavedEdits,
+    discardEdits: discardEdits,
+  };
 })();

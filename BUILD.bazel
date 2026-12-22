@@ -18,6 +18,12 @@ platform(
     ],
 )
 
+# The project's licence, shipped in every client and server package.
+exports_files(
+    ["LICENSE.md"],
+    visibility = ["//dist:__subpackages__"],
+)
+
 # The smoke stage: wall-time probes and load-dependent tests (a test that has timed out in a full
 # run at its size, or whose full-run wall time exceeds half its timeout), kept out of
 # `bazel test //...` by `manual` and tagged `smoke`; tools/run_tests.sh runs it only after the unit

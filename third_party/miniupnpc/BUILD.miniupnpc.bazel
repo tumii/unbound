@@ -1,5 +1,10 @@
 load("@rules_cc//cc:defs.bzl", "cc_library")
 
+exports_files(
+    ["LICENSE"],
+    visibility = ["@@//dist/notices:__pkg__"],
+)
+
 # miniupnpc 2.3.3 (BSD-3-Clause), vendored from
 # https://miniupnp.tuxfamily.org/files/miniupnpc-2.3.3.tar.gz -- see
 # MODULE.bazel for the pinned sha256. Built as a plain cc_library straight
