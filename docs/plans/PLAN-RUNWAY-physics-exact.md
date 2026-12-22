@@ -82,7 +82,7 @@ Dependents (`bazel query 'rdeps(//..., <target>)'`): `world:structure_grid` 1024
 | PX-2 | `PLAN-energy-remainder.md`: medium regeneration, shield comment | E5 | moves | normal | - | ready |
 | PX-3 | `PLAN-aim-rounds-as-round.md`: ballistic aim flies the stored round | X1 | identical | normal | - | **merged** |
 | PX-4 | `PLAN-rope-bench.md`: a rope scenario for the perf gate | R1, 26-10-25-07 | - | low | PX-1 | **merged** |
-| PX-5 | `PLAN-first-hit-query.md`: the exact first-hit query, a leaf with no user yet; pipe overlaps exact at mouths and lips | X3, X4 (lips), 26-10-11-10, 26-12-13-01 | identical | high | PX-1 | ready |
+| PX-5 | `PLAN-first-hit-query.md`: the exact first-hit query, a leaf with no user yet; pipe overlaps exact at mouths and lips | X3, X4 (lips), 26-10-11-10, 26-12-13-01 | identical | high | PX-1 | **merged** |
 | PX-6 | Rounds on the query; the earliest surface wins | E1, E3, E4 (rounds), 26-09-28-14 | moves | high | PX-5 | planned |
 | PX-7 | Rope legs on the query | R1, 26-10-25-05, -07; R5 if cheap | moves | normal | PX-4, PX-5 | planned |
 | PX-8 | Agents on the query; push-outs | E2, E4 (agents), X2, X3, 26-10-18-15, 26-12-16-06 | moves | high | PX-6 | planned |
@@ -96,7 +96,7 @@ What the planner of each later piece starts from:
 
 - **PX-6.** Gather the times of impact of map edge, region faces, ceiling, ground, pinch and solids, respond once to the earliest. Solids touched at t = 0 go into the sweep's `skipped` list and the rest is swept. Acceptance from the report: a part at 69.4 m/s stops at 100, 600 and 1200 mm solids from every start offset; the same shot leaves a wall with the same velocity with and without a floor behind it; a round touching a slab still stops at the wall. `beam_segment_step_world_test`'s 2 m box goes back to a thin one.
 - **PX-7.** `sweepLeg` uses the query (72 % of the rope scenario's step). The terrain check samples `pointInSolidColumn` every 250 mm and is another 20 %, so it moves to the exact segment test in the same piece (`segmentSolidLength` also counts structures: it needs a terrain-only form). The far leg is re-swept when its near point moves. Judge by PX-4's scenario.
-- **PX-8.** Two plans if it passes a dozen files: first E2 (a horizontal fallback normal by agent order; the push swept against terrain and structures, the other agent takes the rest) with X2 (depth per face over the whole axis), then the agent sweep. Acceptance: two agents at the same x, y on `flatFloor` both end at or above the floor. Look at 26-12-16-04 and -05 while there.
+- **PX-8.** Two plans if it passes a dozen files: first E2 (a horizontal fallback normal by agent order; the push swept against terrain and structures, the other agent takes the rest) with X2 (depth per face over the whole axis), then the agent sweep. Acceptance: two agents at the same x, y on `flatFloor` both end at or above the floor. Look at 26-12-16-04 and -05 while there. X2 also closes ISSUE 26-12-22-32: on `ubd_cave` 141 of 8000 random light-suit poses across a pipe's cut are reported clear, and exact lips and cuts (PX-5) opened some poses that the older, inexact distance caught.
 - **PX-9.** R2: `updateRopePivots` takes the capsule centre as the owner end, so the band's two owner ends become one and a view turn no longer moves a pivot; the hook still leaves the muzzle when cast. The drawn rope adds a last leg from the point nearest the owner to the muzzle, in every view that draws it. R7's storage is worked out in the report: `k_edge` on the arc, one feature per sweep end, `admits` unchanged. R6 adds a `k_deployable` target: snapshot version, kernel hash and replays together.
 - **PX-10.** Allocations (W5) do not show in the profile and are dropped. In a firefight the largest single cost is a round's sweep against region boundaries (`sweepBoundaries`, 36 % of the step). Its candidate regions are already filtered by cell, but `shapeBoundary` measures every edge of a candidate polygon (up to 710 on `ubd_skatepark`) at three points of the path: give the edges boxes, so far ones are skipped with the same result. Then W4: re-read it against the code after PX-8. The closed form for the ledge top moves the hash and is left out unless the developer wants it.
 
@@ -110,29 +110,37 @@ Follow-up, not planned (the orchestrator files an issue for each group that has 
 ## Branch state (orchestrator)
 
 - Forked from `main` at `4d03cd921`; `main` last merged in: never.
-- Branch head after the last merge: 230d1f21a (PX-4).
-- Open issue files the branch filed: low 26-12-22-31.
+- Branch head after the last merge: 321413cdb (PX-5).
+- Open issue files the branch filed: low 26-12-22-31, -32. Closed: 26-10-11-10, 26-12-13-01, 26-12-11-63.
 
 ## In flight (orchestrator)
 
-- PX-5, a `coder_high` in its own worktree, from the commit that adds its plan.
+Nothing.
 
 ## Resume here (orchestrator)
 
-PX-1, PX-3 and PX-4 are merged, PX-5 runs. `skatepark_rope` has no `dev` baseline yet, and until it has one `perf_gate.py check dev` stops with exit 2 before it judges any scenario. On a quiet machine: build `//tools/bench`, `perf_gate.py record dev --no-build --baselines <scratch>`, copy only `dev/skatepark_rope/summary.json` into `tools/bench/baselines/dev/` (a plain `record` rewrites all six).
-After PX-5: the planner writes PX-6 and PX-7.
+PX-1, PX-3, PX-4 and PX-5 are merged. `skatepark_rope` has no `dev` baseline yet, and until it has one `perf_gate.py check dev` stops with exit 2 before it judges any scenario. On a quiet machine: build `//tools/bench`, `perf_gate.py record dev --no-build --baselines <scratch>`, copy only `dev/skatepark_rope/summary.json` into `tools/bench/baselines/dev/` (a plain `record` rewrites all six).
+Next: the planner writes PX-6 and PX-7.
 PX-2 moves a kernel hash: it waits until `feature/spectating` is in `main` and `main` is merged in here.
-Next free issue number: 26-12-22-32.
+Next free issue number: 26-12-22-34 (-33 is on `feature/spectating`).
 
 ## Leftovers for the cleanup plan (orchestrator)
 
 - PX-3 nits: `ballisticFlight`'s `k_none` loop is a second unrounded integration beside `freeFlightStep`, and no test ties the two; rounding to stored units is written in `projectile.cpp`, `free_flight.cpp` and `ballistic_aim.cpp`; `closest_mm` and `range_mm` have no test with `k_stored`; `free_flight_test`'s step comparison passes when a round leaves the map early; `TheStoredMortarShellPassesAReachableMarkWithinCentimetres` asserts "never below the mark", which a retuned mortar can break for a rare mark although the code is right (`ballisticLaunchDirection`, "No midpoint above").
 - PX-1 nits: `ABodySphereTouchingABoundingSphereAndOneMillimetreFartherMatch` (`surface_contact_test.cc`) probes the edge of the old box; `structure_grid_test`'s random layouts leave out `k_capsule`. The planned speed-up was not measured on the merged code.
 - PX-4 nit: `skatepark_rope.sh` says `UNTIL_MS` may be 1000, but the ropes' step back ends at 2700 ms and lengthens a shorter run; say 2700.
+- PX-5 nits: `readSection` (`first_hit.cpp`) repeats the shell radii and limits of `arcSectionOf`, only a comment and the march test tie them; `capsuleArcOverlap`'s Doxygen does not state the +z normal of an axis on the surface within the arc's length (`capsuleBendOverlap`'s does); a point in `ubd_rabbit_hole` takes 1.3 us against 0.43 sampled, unexplained; commit b22c3f3f6 does not build alone.
 
 ## Held playtest steps (orchestrator)
 
-None yet. PX-1 to PX-3 need none; their effects are asserted by tests.
+PX-1 to PX-4 need none; their effects are asserted by tests.
+
+- P-MOV-44 (provisional id) Bowls and thick pipe walls. `./play --host`, 3D first person, `speed_unit kmh`, light then heavy.
+  - `ubd_skatepark`: ski the half pipe at y = 132 m along its length into the round bowl at an end, up its wall and back; then walk and ski along the rim where the bowl's edge meets the pipe.
+  - `arx_novena_ta`: walk against the 4 m thick end face of the large half pipes on the axis y = 0, x from -245 m to -40 m, and slide along it.
+  - Correct: the bowl carries you round without a stop; at the rim and at the end face you stop at the drawn surface and slide along it.
+  - Wrong: a hard stop or a kick in the middle of a bowl; you sink into the end face and are pushed out sideways.
+  - Over-corrected: you hang on an edge that is drawn smooth, or stop in the air in front of a face.
 
 ## Branch end
 
