@@ -26,7 +26,7 @@
 // ISSUE 26-09-03-02 HUD layout and crosshair editor postponed work and nits
 namespace unbound::render {
 
-/// \brief The eight edge/corner/center screen references a HUD element's `anchor` and `pivot`
+/// \brief The nine edge/corner/center screen references a HUD element's `anchor` and `pivot`
 ///   tokens name.
 enum class HudAnchor : std::uint8_t {
     k_top_left,
@@ -67,7 +67,7 @@ enum class HudElementType : std::uint8_t {
     k_speed_dial,    ///< replay speed minus / percent / plus (HudState::playback)
     k_voice_menu,    ///< the open voice-command menu; drawn by the app, never by render:hud
     k_voice_timers,  ///< the O or D voice-timer box (drawVoiceTimersElement; HudState::
-                     ///< offense_timers / defense_timers)
+                     ///< offense_timers / defense_timers, or the team_ pair for team 1..4)
     k_queue,         ///< the spectator queue line (drawQueueElement; HudState::match)
     k_banner,        ///< the transient centre match banner, e.g. "ROUND OVER" (HudState::match)
     k_match_strip,   ///< the slice-wars front and shootout "next round" strip (HudState::match)
@@ -76,8 +76,14 @@ enum class HudElementType : std::uint8_t {
 /// \brief Which voice-timer box a `voice_timers` element draws; `timers=offense|defense`.
 enum class HudTimerSide : std::uint8_t { k_offense, k_defense };
 
-/// \brief The highest team a `player_list`'s `team=` accepts; equal to game/game_mode.hpp's
-///   `k_max_teams` (render/hud.cpp static_asserts it; this leaf may not depend on `world`).
+/// \brief When an element draws besides its own gates; the grammar's `when=` words are `always`
+///   | `follow`, in this order.
+/// \detail k_follow: only while the HUD shows a followed agent (resolveFollowElement).
+enum class HudShowWhen : std::uint8_t { k_always, k_follow };
+
+/// \brief The highest team number `team=` accepts (`player_list`, `voice_timers`); equal to
+///   game/game_mode.hpp's `k_max_teams` (render/hud.cpp static_asserts it; this leaf may not
+///   depend on `world`).
 inline constexpr std::uint8_t k_hud_max_team = 4;
 
 /// \brief Which player reading a `bar` element shows; the grammar's `stat=` words are
@@ -182,23 +188,37 @@ struct HudElement {
     ///   only: draw the `border` in the local team's resolved effect colour (`paletteTeam(palette,
     ///   team).effect`, with the palette and `HudState::local_team` `drawHudLayout` is given, or
     ///   for `voice_menu` the palette and team passed to voiceBoxStyle; MERC's colours on team 0)
-    ///   instead of `color`, at `color`'s alpha; for `player_list` the effect colour of the
-    ///   list's own `team`.
+    ///   instead of `color`, at `color`'s alpha; for `player_list`, and for `voice_timers` whose
+    ///   `team` is not 0, the effect colour of the element's own `team`.
     bool team_border = false;
     /// \brief `panel`/`minimap`/`score`/`compass`/`player_list`/`voice_menu`/`voice_timers`
     ///   only: draw the background with the RGB of the viewer's team colour (`paletteTeam(palette,
     ///   team).team`, with the palette and `HudState::local_team` `drawHudLayout` is given, or for
-    ///   `voice_menu` the palette and team passed to voiceBoxStyle; for `player_list` the list's
-    ///   own `team`) and the alpha of `bg`. Serialized as `team_bg=1` only when true; `team_bg=` on
-    ///   any other type is "unknown key: team_bg".
+    ///   `voice_menu` the palette and team passed to voiceBoxStyle; for `player_list`, and for
+    ///   `voice_timers` whose `team` is not 0, the element's own `team`) and the alpha of `bg`.
+    ///   Serialized as `team_bg=1` only when true; `team_bg=` on any other type is "unknown key:
+    ///   team_bg".
     bool team_bg = false;
-    /// \brief `player_list` only: 0 = every player, else the team listed (1..k_hud_max_team).
+    /// \brief `player_list` and `voice_timers` only (0..k_hud_max_team). `player_list`: 0 = every
+    ///   player, else the team listed. `voice_timers`: 0 = the followed player's team while
+    ///   one is followed, else every team; any other value is the team whose timers are meant.
+    ///   Stays 0 while `team_follow` is set.
     std::uint8_t team = 0;
-    /// \brief `voice_timers` only: which box (HudState::offense_timers or defense_timers).
+    /// \brief `voice_timers` only: which box (HudState::offense_timers or defense_timers; with
+    ///   `team` 1..k_hud_max_team, team_offense_timers or team_defense_timers).
     ///   Required on voice_timers ("missing required key: timers"); "timers must be offense or
     ///   defense" for any other word; "unknown key: timers" on every other type. Serialized
     ///   always on voice_timers, never elsewhere.
     HudTimerSide timers = HudTimerSide::k_offense;
+    /// \brief `when=` (any type): k_follow draws only while the HUD shows a followed agent.
+    ///   Default k_always; serialized only as `when=follow`.
+    HudShowWhen when = HudShowWhen::k_always;
+    /// \brief `mirror=follow` (any type): mirrored left to right while the followed agent is on
+    ///   team 2 (resolveFollowElement). Default false; serialized only when true.
+    bool mirror_follow = false;
+    /// \brief `team=follow` (`player_list` and `voice_timers` only): the followed agent's team
+    ///   replaces `team` (which stays 0). Default false.
+    bool team_follow = false;
 };
 
 /// \brief One line that failed to parse: its index into the 64-line array and a human-readable
@@ -252,10 +272,16 @@ struct HudParseError {
 ///   `compass`, `player_list`, `voice_menu` and `voice_timers`, and are "unknown key: team_border"
 ///   / "unknown key: team_bg" on every other type.
 /// \detail `player_list`, `timeline`, `transport` and `speed_dial` require `size=` ("missing
-///   required key: size"). `player_list` requires `team=<n>` ("missing required key: team"), `n` 1
-///   to 3 decimal digits (leading zeros allowed, e.g. "02") whose value is in 0..k_hud_max_team
-///   (anything else, including a non-integer, a sign, more than 3 digits such as "0004" or an
-///   out-of-range value, is "team must be 0..4"); `team=` on any other type is "unknown key: team".
+///   required key: size"). `player_list` requires `team=<n>` or `team=follow` ("missing required
+///   key: team"), `n` 1 to 3 decimal digits (leading zeros allowed, e.g. "02") whose value is in
+///   0..k_hud_max_team (anything else, including a non-integer, a sign, more than 3 digits such as
+///   "0004" or an out-of-range value, is "team must be 0..4"); `follow` sets `team_follow` and
+///   leaves `team` 0. `voice_timers` accepts an optional `team=` with the same value rule; absent
+///   is 0 (see HudElement::team). `team=` on any other type is "unknown key: team"; a value that
+///   breaks the rule above is reported first, as "team must be 0..4".
+/// \detail `when=always|follow` and `mirror=none|follow` are optional on every type (any other
+///   value: "when must be always or follow" / "mirror must be none or follow"); absent is
+///   `always` / `none`. When a line repeats `when=`, `mirror=` or `team=`, the last one wins.
 /// \detail `voice_timers` requires `timers=offense|defense` ("missing required key: timers");
 ///   any other word is "timers must be offense or defense"; `timers=` on any other type is
 ///   "unknown key: timers".
@@ -270,7 +296,8 @@ struct HudParseError {
 
 /// \brief Serializes an element to the canonical single-line form parseHudElement accepts.
 /// \detail Token order is fixed: `type`, `name` (only if non-empty), `group` (only if non-empty),
-///   `enabled=0` (only if false), `anchor`, `pivot` (only if different from `anchor`), `offset`,
+///   `enabled=0` (only if false), `when=follow` (only if k_follow), `mirror=follow` (only if
+///   `mirror_follow`), `anchor`, `pivot` (only if different from `anchor`), `offset`,
 ///   `size` (whenever the type requires it, or width/height are both nonzero), `color`/`bg`/`fill`
 ///   (each only if different from its default), `file=` (emitted only for `crosshair`, right
 ///   after the generic tokens -- it is the type's only specific token), then every other
@@ -283,8 +310,10 @@ struct HudParseError {
 ///   `stat=` is emitted only for `bar`; `set=` is emitted whenever `keyset != HudKeySet::k_free`
 ///   (so `set=auto` round-trips the same as `set=slice`); `team_border=1` is emitted right after
 ///   `border=` only when true, then `team_bg=1` only when true; `team=<n>` is emitted right after
-///   `size=` for `player_list` (always, 0 included) and never for any other type; `timers=<side>`
-///   is emitted right after `size=` for `voice_timers` (always) and never for any other type.
+///   `size=` for `player_list` (always, 0 included; `team=follow` instead with `team_follow`);
+///   `timers=<side>` is emitted right after `size=` for `voice_timers` (always) and never for any
+///   other type, followed there by `team=<n>` only when `team != 0`, or `team=follow` with
+///   `team_follow`; no other type ever carries `team=`.
 ///   Round-trip identity holds: parseHudElement(serializeHudElement(e)) == e for any `e` a real
 ///   parse could have produced.
 [[nodiscard]] std::string serializeHudElement(HudElement const& e);
@@ -335,7 +364,7 @@ struct HudPoint {
 
 /// \brief Resolves `e`'s screen rect for a `viewport_w` x `viewport_h` window.
 /// \detail The anchor point is `e.anchor`'s screen reference (a corner, an edge midpoint, or the
-///   center) plus `e.offset_x`/`e.offset_y`. The element's own `e.pivot` point (same eight
+///   center) plus `e.offset_x`/`e.offset_y`. The element's own `e.pivot` point (same nine
 ///   references, but as a fraction of the element's own w/h) is placed exactly there, so the rect's
 ///   top-left is `anchor_point - pivot_fraction * size`. `size` is `e.width`/`e.height` when both
 ///   are positive; otherwise (including every one of `k_fps`, `k_ping`, `k_text`, `k_line`,
@@ -348,6 +377,20 @@ struct HudPoint {
 /// \pre viewport_w > 0 && viewport_h > 0.
 [[nodiscard]] HudRect resolveHudRect(HudElement const& e, float viewport_w, float viewport_h,
                                      float content_w, float content_h);
+
+/// \brief `e` as it draws for this frame's followed team, or nullopt when it does not draw.
+/// \detail `followed_team`: the team of the agent the HUD shows in place of the local player, or
+///   nullopt when it shows the local player or no agent; a value above k_hud_max_team is read as
+///   nullopt. nullopt result when `e.when == k_follow` or `e.team_follow` and there is no followed
+///   team. Otherwise a copy of `e` in which:
+///   - with `e.team_follow`: `team = *followed_team`, `team_follow = false`;
+///   - with `e.mirror_follow` and `*followed_team == 2`: `anchor` and `pivot` mirrored (k_top_left
+///     <-> k_top_right, k_left <-> k_right, k_bottom_left <-> k_bottom_right; k_top, k_center,
+///     k_bottom unchanged) and `offset_x`, `from_x`, `to_x` negated.
+///   Every other member is copied unchanged (`when` and `mirror_follow` included; `enabled` is
+///   not consulted). Pure.
+[[nodiscard]] std::optional<HudElement> resolveFollowElement(
+    HudElement const& e, std::optional<std::uint8_t> followed_team);
 
 /// \brief The vertical centre (px from the top) of the followed-player name announcement
 ///   on a `viewport_w` x `viewport_h` viewport: midway between the crosshair (the viewport centre,
@@ -394,8 +437,8 @@ struct HudFit {
 ///   screen reference plus its offset (the point resolveHudRect places its pivot on). g = 16 px. In
 ///   every edge computation below (L, R, T, B), an enabled `panel` that shares a non-empty `group`
 ///   with an enabled `weapons` element counts with height `max(h, k_hud_weapons_max_rows *
-///   k_hud_row_pitch_px + 2 * k_hud_row_backdrop_margin_px)`, its bottom edge fixed (the height
-///   weaponsBackdropRect gives a weapons backdrop for the heavy's six rows).
+///   k_hud_row_pitch_px + 2 * k_hud_row_backdrop_margin_px)`, its bottom edge fixed
+///   (`weaponsBackdropHeight(k_hud_weapons_max_rows, 16)`).
 ///   - `compass`: width = 2*min(cx - L, R - cx) - 2g, where cx is its anchor point's x, L the max
 ///     right edge (x + w) of group `status` (0 if the group is empty) and R the min left edge of
 ///     group `weapons` (viewport_w if empty). Height unchanged.
@@ -481,6 +524,9 @@ struct CrosshairSet {
 ///   pivot is not center ("crosshair lines must use anchor=center"); `group` is empty ("missing
 ///   required key: group") or not a selector ("group must be default, kind:<projectile>,
 ///   family:<weapon family> or weapon:<weapon>"). A rejected line never contributes an element.
+///   `when=` and `mirror=` parse as on any HUD line (a bad value is parseHudElement's error) but
+///   are ignored here: no crosshair element is resolved for a followed team, so such a line draws
+///   as if the keys were absent.
 ///   `text` == "" yields an empty set with no errors. Never throws. Pure.
 [[nodiscard]] CrosshairSet parseCrosshairFile(std::string_view text);
 
@@ -526,14 +572,6 @@ struct CrosshairSet {
 /// \detail It is that file's layout, so fitHudLines' no-overlap guarantee for the shipped file
 ///   holds for these lines too. GameConfig's hud_element defaults are the same text.
 [[nodiscard]] std::array<std::string, 64> defaultHudLines();
-
-/// \brief A weapons backdrop panel's rect for `row_count` drawn rows: `rect` with its bottom
-///   edge, x and width kept and its height set to `row_count * k_hud_row_pitch_px + 2 *
-///   k_hud_row_backdrop_margin_px` (render/hud_row_geometry.hpp).
-/// \detail The height may be smaller or larger than `rect.h`. `row_count == 0` gives height 0
-///   at the bottom edge: `{rect.x, rect.y + rect.h, rect.w, 0}`. Pure.
-/// \pre row_count <= k_hud_weapons_max_rows.
-[[nodiscard]] HudRect weaponsBackdropRect(HudRect const& rect, std::size_t row_count);
 
 /// \brief The shipped voice-menu element line, the same as configs/default.hud.cfg's.
 inline constexpr std::string_view k_default_voice_menu_line =

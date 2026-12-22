@@ -77,14 +77,15 @@ std::optional<SpawnRefusal> spawnRefusal(MatchState const& match, WorldState con
     return suitFullRefusal(match, world, agent_id, team_id, suit);
 }
 
-std::string spawnRefusalLine(SpawnRefusal const& refusal) {
+std::string spawnRefusalLine(SpawnRefusal const& refusal, bool show_cap) {
     switch (refusal.kind) {
         case SpawnRefusalKind::k_no_lives:
             return "no lives left for " + teamDisplayName(refusal.team_id);
         case SpawnRefusalKind::k_suit_full: {
+            std::string const line = std::string(suit::displayName(refusal.suit)) + " is full on " +
+                                     teamDisplayName(refusal.team_id);
             std::string const cap = std::to_string(refusal.cap);
-            return std::string(suit::displayName(refusal.suit)) + " is full on " +
-                   teamDisplayName(refusal.team_id) + " (" + cap + " of " + cap + ")";
+            return show_cap ? line + " (" + cap + " of " + cap + ")" : line;
         }
     }
     return {};

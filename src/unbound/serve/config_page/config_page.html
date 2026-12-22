@@ -249,6 +249,8 @@ bottom-right, so the box's own bottom-right corner sits 8 px left of and above t
 <tr><th>key</th><th>value</th><th>default</th><th>types</th><th>what it does</th></tr>
 <tr id="hud-key-type"><td>type</td><td>a type word (table below)</td><td>required, first token</td><td>all</td><td>what the element draws</td></tr>
 <tr id="hud-key-enabled"><td>enabled</td><td>0|1</td><td>1</td><td>all</td><td>0 keeps the line but draws nothing</td></tr>
+<tr id="hud-key-when"><td>when</td><td>always|follow</td><td>always</td><td>all</td><td>follow: only while the HUD shows a followed player</td></tr>
+<tr id="hud-key-mirror"><td>mirror</td><td>none|follow</td><td>none</td><td>all</td><td>follow: swapped left to right while the followed player is on team 2 (author the line for team 1)</td></tr>
 <tr id="hud-key-anchor"><td>anchor</td><td>anchor word</td><td>required</td><td>all</td><td>screen point the element hangs from</td></tr>
 <tr id="hud-key-pivot"><td>pivot</td><td>anchor word</td><td>= anchor</td><td>all</td><td>the element's own point placed on the anchor</td></tr>
 <tr id="hud-key-offset"><td>offset</td><td>dx,dy (numbers)</td><td>0,0</td><td>all</td><td>shift from the anchor in px</td></tr>
@@ -257,7 +259,7 @@ bottom-right, so the box's own bottom-right corner sits 8 px left of and above t
 <tr id="hud-key-bg"><td>bg</td><td>#RRGGBB or #RRGGBBAA</td><td>#00000000 (none)</td><td>all</td><td>background fill (its alpha also applies to team_bg)</td></tr>
 <tr id="hud-key-fill"><td>fill</td><td>#RRGGBB or #RRGGBBAA</td><td>#00000000 (none)</td><td>all</td><td>interior fill of a circle; for voice_menu the cell backdrop</td></tr>
 <tr id="hud-key-border"><td>border</td><td>number (px)</td><td>0; required for circle</td><td>all</td><td>outline thickness</td></tr>
-<tr id="hud-key-font"><td>font</td><td>number (px)</td><td>16</td><td>all</td><td>text height</td></tr>
+<tr id="hud-key-font"><td>font</td><td>number (px)</td><td>16</td><td>all</td><td>text height; on bar and weapons it scales the whole row (16 is full size; the text size it sets never goes below 10 px, but a weapon name too wide for its column shrinks further)</td></tr>
 <tr id="hud-key-orientation"><td>orientation</td><td>h|v</td><td>h</td><td>all</td><td>bar fill direction</td></tr>
 <tr id="hud-key-label"><td>label</td><td>0|1</td><td>1</td><td>all</td><td>bar: show its name and value</td></tr>
 <tr id="hud-key-box"><td>box</td><td>0|1</td><td>1</td><td>all</td><td>bar, weapons, debug_vectors: draw the frame</td></tr>
@@ -270,6 +272,7 @@ bottom-right, so the box's own bottom-right corner sits 8 px left of and above t
 <tr id="hud-key-from"><td>from</td><td>x,y (numbers)</td><td>0,0; required for line</td><td>all</td><td>line start, relative to the anchor</td></tr>
 <tr id="hud-key-to"><td>to</td><td>x,y (numbers)</td><td>0,0; required for line</td><td>all</td><td>line end, relative to the anchor</td></tr>
 <tr id="hud-key-thickness"><td>thickness</td><td>number (px)</td><td>1; required for line</td><td>all</td><td>line width</td></tr>
+<tr id="hud-key-extend"><td>extend</td><td>max_range</td><td>none</td><td>line</td><td>stretches the line down to the weapon's longest drop</td></tr>
 <tr id="hud-key-radius"><td>radius</td><td>number (px)</td><td>0; required for circle</td><td>all</td><td>circle radius</td></tr>
 <tr id="hud-key-range"><td>range</td><td>number &gt; 0 (metres)</td><td>2000</td><td>minimap</td><td>distance from the view centre to the nearer edge</td></tr>
 <tr id="hud-key-terrain"><td>terrain</td><td>0|1</td><td>1</td><td>minimap</td><td>draw the height-shaded terrain</td></tr>
@@ -278,7 +281,7 @@ bottom-right, so the box's own bottom-right corner sits 8 px left of and above t
 <tr id="hud-key-set"><td>set</td><td>free|slice|auto</td><td>free</td><td>keymap</td><td>key-cap layout; auto follows slice views</td></tr>
 <tr id="hud-key-team_border"><td>team_border</td><td>0|1</td><td>0</td><td>panel, minimap, score, compass, player_list, voice_menu, voice_timers</td><td>border in the team's effect colour</td></tr>
 <tr id="hud-key-team_bg"><td>team_bg</td><td>0|1</td><td>0</td><td>panel, minimap, score, compass, player_list, voice_menu, voice_timers</td><td>background in the team colour</td></tr>
-<tr id="hud-key-team"><td>team</td><td>0..4</td><td>required for player_list</td><td>player_list</td><td>which team the list shows; 0 = every player</td></tr>
+<tr id="hud-key-team"><td>team</td><td>0..4|follow</td><td>required for player_list; 0 for voice_timers</td><td>player_list, voice_timers</td><td>whose list or timers; 0 = every player (player_list), or the followed player's team, else every team (voice_timers); a voice_timers box is in the colours of the team it names; follow = the followed player's team, nothing without one</td></tr>
 <tr id="hud-key-timers"><td>timers</td><td>offense|defense</td><td>required for voice_timers</td><td>voice_timers</td><td>which box: O (announced grab times) or D (spotted incoming times)</td></tr>
 </table>
 <p class="dim">"all" means the parser accepts the key on every type; a type whose drawer does not read
@@ -308,14 +311,14 @@ it ignores it (parsed, no effect).</p>
 <tr id="hud-type-transport"><td>transport</td><td>replay jump and play/pause buttons</td><td>size</td><td>none</td><td>bg, color, font</td><td>replay playback</td></tr>
 <tr id="hud-type-speed_dial"><td>speed_dial</td><td>replay speed minus / percent / plus</td><td>size</td><td>none</td><td>bg, color, font</td><td>replay playback</td></tr>
 <tr id="hud-type-voice_menu"><td>voice_menu</td><td>the open voice-command menu</td><td>size</td><td>team_border, team_bg</td><td>bg (box fill), border, color (key accent, #FFFFFFFF keeps amber; also the outline colour with border &gt; 0 and team_border=0, and the outline's alpha with team_border=1), fill (cell backdrop; empty cells at a third of its alpha) (drawn by the game itself, not the HUD drawer; the poll panel in the same box takes bg and border)</td><td>player</td></tr>
-<tr id="hud-type-voice_timers"><td>voice_timers</td><td>the team's O or D voice-timer countdowns, one line each, the box only as tall as its rows and absent without rows</td><td>size, timers</td><td>timers, team_border, team_bg</td><td>bg, border (also the side letter's colour), font</td><td>player</td></tr>
+<tr id="hud-type-voice_timers"><td>voice_timers</td><td>a team's O or D voice-timer countdowns, one line each, the box only as tall as its rows and absent without rows; team 0: the followed player's team, else every team; the box is in the colours of the team it names</td><td>size, timers</td><td>timers, team, team_border, team_bg</td><td>bg, border (also the side letter's colour), font</td><td>both</td></tr>
 <tr id="hud-type-queue"><td>queue</td><td>the spectator queue line: queue place or spectating, and who is up next</td><td>size</td><td>none</td><td>bg, border, color, font</td><td>spectator</td></tr>
 <tr id="hud-type-banner"><td>banner</td><td>the transient round banner ("ROUND OVER", "ROUND 2"), centred on its anchor point; a layout without it shows no banner</td><td>none (size is rejected)</td><td>none</td><td>font</td><td>both</td></tr>
 <tr id="hud-type-match_strip"><td>match_strip</td><td>the slice-wars front and shootout "next round" box, its top centred on its anchor point; a layout without it shows neither</td><td>none (size is rejected)</td><td>none</td><td>position only</td><td>both</td></tr>
 </table>
 <p class="dim">Any generic key not listed for a type (for example <code>font</code> on a panel or
-<code>stat</code> on a minimap) is parsed, no effect. <code>enabled</code>, <code>anchor</code>,
-<code>pivot</code> and <code>offset</code> apply to every type.</p>
+<code>stat</code> on a minimap) is parsed, no effect. <code>enabled</code>, <code>when</code>,
+<code>mirror</code>, <code>anchor</code>, <code>pivot</code> and <code>offset</code> apply to every type.</p>
 <h3>Combinations</h3>
 <ul>
 <li><code>size=</code> is required for panel, bar, weapons, chat, voice_menu, voice_timers, debug_vectors, keymap,
@@ -330,7 +333,8 @@ which equipped weapon draws the line.</li>
 <li><code>crosshair</code> needs <code>file=&lt;name&gt;</code> of an existing
 <code>configs/&lt;name&gt;.crosshair.cfg</code>.</li>
 <li><code>keymap set=auto</code> draws the slice layout in slice views and the free layout otherwise.</li>
-<li><code>player_list team=0</code> lists every player; 1..4 list one team.</li>
+<li><code>player_list team=0</code> lists every player; 1..4 list one team; <code>follow</code> lists
+the followed player's team.</li>
 <li>Status box: a <code>panel</code> plus several <code>bar</code>s sharing one <code>group</code>; the
 panel hides when none of its group is visible, and the group drags as one in the preview.</li>
 <li>Minimap: <code>range</code> is metres from the view centre to the nearer edge of the box; it
@@ -357,6 +361,7 @@ never zooms out past the fit that shows the whole field, so the default 2000 sho
 <pre class="hud-example">type=announce name=announce anchor=top offset=0,200 font=20</pre>
 <pre class="hud-example">type=eventlog name=eventlog anchor=top-right offset=-8,8 size=396,252 font=13</pre>
 <pre class="hud-example">type=player_list name=team1 anchor=left pivot=left offset=12,20 size=380,240 team=1 bg=#00000080 border=2 team_border=1 team_bg=1</pre>
+<pre class="hud-example">type=player_list name=pov_team anchor=right pivot=right offset=-44,0 size=300,180 team=follow when=follow</pre>
 <pre class="hud-example">type=timeline name=timeline anchor=bottom offset=0,-12 size=900,28</pre>
 <pre class="hud-example">type=transport name=transport anchor=bottom offset=0,-58 size=240,36</pre>
 <pre class="hud-example">type=speed_dial name=speed anchor=bottom offset=280,-58 size=220,44</pre>
@@ -2669,6 +2674,7 @@ async function pollOverview() {
     toggleWatch();
     return;
   }
+  // ISSUE 26-12-22-14 A browser watch keeps the old terrain after a map change
   if (watchTerrain === null) {
     const tr = await (await fetch('/overview_terrain', { method: 'POST', body: address })).json();
     if (tr.ok) watchTerrain = tr;

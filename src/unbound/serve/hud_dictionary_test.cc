@@ -95,11 +95,11 @@ std::vector<std::string> const k_types = {
 
 // Every key parseHudElement's \detail and HudElement's members name.
 std::vector<std::string> const k_keys = {
-    "type", "enabled",     "anchor",  "pivot", "offset",      "size",  "color",
-    "bg",   "fill",        "border",  "font",  "orientation", "label", "box",
-    "keys", "name",        "group",   "file",  "stat",        "text",  "from",
-    "to",   "thickness",   "radius",  "range", "terrain",     "shots", "heading_up",
-    "set",  "team_border", "team_bg", "team",  "timers"};
+    "type",   "enabled", "anchor", "pivot",       "offset", "size",        "color",     "bg",
+    "fill",   "border",  "font",   "orientation", "label",  "box",         "keys",      "name",
+    "group",  "file",    "stat",   "text",        "from",   "to",          "thickness", "radius",
+    "range",  "terrain", "shots",  "heading_up",  "set",    "team_border", "team_bg",   "team",
+    "timers", "when",    "mirror", "extend"};
 
 TEST(HudDictionaryPageTest, SwitchAndDictionaryIdsExist) {
     ASSERT_FALSE(page().empty()) << "config_page.html missing";
@@ -147,6 +147,18 @@ TEST(HudDictionaryPageTest, EveryExampleParsesAndTheExamplesCoverEveryType) {
         seen.insert(std::string(body.substr(5, body.find(' ') - 5)));
     }
     for (std::string const& type : k_types) EXPECT_TRUE(seen.contains(type)) << type;
+}
+
+// One example shows an element that exists only for the followed player's team.
+TEST(HudDictionaryPageTest, AnExampleShowsAListOfTheFollowedPlayersTeam) {
+    bool found = false;
+    for (Pre const& ex : pres("hud-example")) {
+        auto const parsed = render::parseHudElement(ex.body, 0);
+        auto const* e = std::get_if<HudElement>(&parsed);
+        found = found || (e != nullptr && e->type == render::HudElementType::k_player_list &&
+                          e->team_follow && e->when == render::HudShowWhen::k_follow);
+    }
+    EXPECT_TRUE(found);
 }
 
 TEST(HudDictionaryPageTest, EveryCounterexampleFailsWithTheErrorPrintedAfterIt) {

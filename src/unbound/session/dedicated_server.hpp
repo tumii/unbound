@@ -60,6 +60,10 @@ struct ServeProfile {
 ///   returns 0. `upnp_enabled` (GameConfig::upnp) starts a HostPortMapping right after `port` is
 ///   bound; returning releases that mapping (a kill that skips the handlers leaves it to expire
 ///   with its lease).
+///   The out-of-band overview queries (live match and terrain) are answered through an
+///   OverviewLog (session/overview_log.hpp) of serve_settings.spectator_delay_s: while
+///   GameHost::matchDelayed() (a delay above 0 outside the ladder modes) the answer is as the
+///   match was that long ago, and an empty frame until a kept frame is that old.
 ///   `resolveAdminPassword(serve_settings.admin_password, <random seed>)` goes to
 ///   GameHost::setAdminPassword before the first poll, and `adminPasswordLine` of it is printed
 ///   right after the hosting banner (prefix "[serve] ").

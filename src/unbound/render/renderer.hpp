@@ -221,32 +221,25 @@ void drawDeployableSlices(SDL_Renderer* renderer, Camera const& camera,
 void drawRubberPatches(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                        std::vector<RubberPatch> const& patches, std::int64_t now_ns);
 
-/// \brief Draws every flag stand (a disc + socket box pair, `k_flag_stand_radius_mm *2 x
-///   k_flag_stand_radius_mm*2 x k_flag_stand_thickness_mm` and `k_flag_socket_radius_mm*2` cubed,
-///   both centred on the objective's own point) and every flag (a pole box `k_flag_pole_radius_mm
-///   *2` square by `k_flag_pole_height_mm` tall, a patch box `k_flag_patch_mm` square by
-///   `k_flag_patch_half_thickness_mm*2` thick at yaw 0) via `drawStructureSlices`, at
-///   `flagPoseAt(flag.live.position)` for a home/dropped/flying flag or `heldFlagPose(holder, flag,
-///   aim frame, now)` for a `k_carried` one -- `holder` is `ego` (when `ego_has_body` and its id
-///   matches), aimed with `ego_aim.frame` (the aim its held weapons and arm are drawn with), or the
-///   matching entry of `agents`, aimed with `weaponAimOf(holder, aim_clamp).frame`; a carried flag
-///   whose holder is in neither is skipped. The held pose takes the zero body motion
+/// \brief Draws every flag stand of `scene.flag_stands` (a disc + socket box pair,
+///   `k_flag_stand_radius_mm *2 x k_flag_stand_radius_mm*2 x k_flag_stand_thickness_mm` and
+///   `k_flag_socket_radius_mm*2` cubed, both centred on the objective's own point) and every flag
+///   of `scene.flags` (a pole box `k_flag_pole_radius_mm*2` square by `k_flag_pole_height_mm` tall,
+///   a patch box `k_flag_patch_mm` square by `k_flag_patch_half_thickness_mm*2` thick at yaw 0) via
+///   `drawStructureSlices` in `scene.slice`, at `flagPoseAt(flag.live.position)` for a
+///   home/dropped/flying flag or `heldFlagPose(holder, flag, aim frame, now)` for a `k_carried`
+///   one. `holder` is `render::flagHolderOf(scene, flag.live.holder)`, so a flag in the hands of a
+///   withheld agent is drawn; a carried flag without a holder is skipped. The ego is aimed with
+///   `ego_aim.frame` (the aim its held weapons and arm are drawn with), every other holder with
+///   `weaponAimOf(holder, scene.aim_clamp).frame`. The held pose takes the zero body motion
 ///   (`BodyMotion{}`): the 2D view resolves no body motion.
 /// \detail The stand/socket/pole draw in a neutral grey (a stand has no owner); the patch draws
 ///   in `paletteTeam(palette, flag.spawn.team_id).effect` (opaque). A stand or flag whose footprint
 ///   the slice line misses is skipped entirely, same as a map structure. Call after
 ///   drawDeployableSlices, before agents. `now` is the published world tick a carried flag's hand
-///   pose reads.
-/// \detail `flag_presentation` is parallel to `flags` (FrameScene::flag_presentation).
-/// \detail `aim_clamp` is passed to `weaponAimOf` for every holder other than the ego (the ego's
-///   aim comes in as `ego_aim`).
-void drawFlagSlices(SDL_Renderer* renderer, Camera const& camera,
-                    std::vector<MapObjective> const& flag_stands,
-                    std::vector<FlagState> const& flags,
-                    std::vector<FlagPresentation> const& flag_presentation, Slice const& slice,
-                    bool ego_has_body, PlayerState const& ego, WeaponAim const& ego_aim,
-                    std::vector<RenderAgent> const& agents, TickPoint now,
-                    ColorPalette const& palette, std::optional<Slice> const& aim_clamp);
+///   pose reads, with the flag's entry of `scene.flag_presentation` (a default one when missing).
+void drawFlagSlices(SDL_Renderer* renderer, Camera const& camera, FrameScene const& scene,
+                    WeaponAim const& ego_aim, TickPoint now, ColorPalette const& palette);
 
 /// \brief Draws each `CourseMarker`'s box cross-section via drawStructureSlices, filled at alpha
 ///   40/255 in the marker's own colour with a 2 px outline at the colour's own alpha.

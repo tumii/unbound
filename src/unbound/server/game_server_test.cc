@@ -5743,6 +5743,68 @@ TEST(GameServerForfeitTest, TheFirstTwoLadderEntriesAreTheDuelists) {
     EXPECT_FALSE(server.isDuelist(999));
 }
 
+// --- isQueueEntrant -----------------------------------------------------------------------------
+
+TEST(GameServerQueueEntrantTest, InADuelBothDuelistsAndTheWaitingEntrantAreEntrants) {
+    GameServer server(makeFlatMap(), Slice{}, 512);
+    server.setModeRules(warmDuelRules());
+    std::uint64_t const a = server.addAgent(makeDuelist(0.0));
+    std::uint64_t const b = server.addAgent(makeDuelist(3000.0));
+    std::uint64_t const c = server.addAgent(makeDuelist(6000.0));
+    for (std::uint64_t const id : {a, b, c}) server.joinQueue(id);
+    server.tick();
+    ASSERT_FALSE(server.isDuelist(c)) << "setup: c waits";
+    for (std::uint64_t const id : {a, b, c}) EXPECT_TRUE(server.isQueueEntrant(id)) << id;
+}
+
+TEST(GameServerQueueEntrantTest, AReleasedEntrantIsNoLongerOne) {
+    GameServer server(makeFlatMap(), Slice{}, 512);
+    server.setModeRules(warmDuelRules());
+    std::uint64_t const a = server.addAgent(makeDuelist(0.0));
+    std::uint64_t const b = server.addAgent(makeDuelist(3000.0));
+    std::uint64_t const c = server.addAgent(makeDuelist(6000.0));
+    for (std::uint64_t const id : {a, b, c}) server.joinQueue(id);
+    server.leaveQueue(c);
+    EXPECT_FALSE(server.isQueueEntrant(c));
+    EXPECT_TRUE(server.isQueueEntrant(a));
+    EXPECT_TRUE(server.isQueueEntrant(b));
+}
+
+TEST(GameServerQueueEntrantTest, AnAssignedSpectatorKeepsItsPlace) {
+    GameServer server(makeFlatMap(), Slice{}, 512);
+    server.setModeRules(warmDuelRules());
+    std::uint64_t const a = server.addAgent(makeDuelist(0.0));
+    std::uint64_t const b = server.addAgent(makeDuelist(3000.0));
+    std::uint64_t const c = server.addAgent(makeDuelist(6000.0));
+    for (std::uint64_t const id : {a, b, c}) server.joinQueue(id);
+    server.assignSpectator(c);
+    EXPECT_TRUE(server.isQueueEntrant(c));
+}
+
+TEST(GameServerQueueEntrantTest, NobodyIsAnEntrantOutsideALadderMode) {
+    for (ModeKind const kind :
+         {ModeKind::k_tdm, ModeKind::k_ctf, ModeKind::k_shootout, ModeKind::k_roam}) {
+        GameServer server(makeFlatMap(), Slice{}, 512);
+        server.setModeRules(rulesFor(kind));
+        std::uint64_t const a = server.addAgent(makeAgent(0.0, 0.0));
+        std::uint64_t const b = server.addAgent(makeAgent(3000.0, 0.0));
+        server.joinQueue(a);
+        server.joinQueue(b);
+        server.tick();
+        for (std::uint64_t const id : {a, b}) {
+            EXPECT_FALSE(server.isQueueEntrant(id)) << modeName(kind) << " " << id;
+        }
+    }
+}
+
+TEST(GameServerQueueEntrantTest, AnIdNeverSeenIsNoEntrant) {
+    GameServer server(makeFlatMap(), Slice{}, 512);
+    server.setModeRules(warmDuelRules());
+    std::uint64_t const a = server.addAgent(makeDuelist(0.0));
+    server.joinQueue(a);
+    EXPECT_FALSE(server.isQueueEntrant(999));
+}
+
 TEST(GameServerForfeitTest, NobodyIsADuelistInAContinuousMode) {
     GameServer server(makeFlatMap(), Slice{}, 512);
     server.setModeRules(rulesFor(ModeKind::k_tdm));

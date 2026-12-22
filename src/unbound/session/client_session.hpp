@@ -68,6 +68,10 @@ namespace unbound {
 ///   its own). A k_respawn_refused is decoded (its reason is not published), adds one to the
 ///   published `LocalPlayerView::respawn_refusals` (SessionViewBuilder::setRespawnRefusals) and
 ///   clears an armed spawn retry.
+///   A joiner without an agent id takes its published team from its own request: a spectate
+///   request makes it k_spectator_team, so its bodiless kind is k_watching from that iteration on
+///   (the spectator cameras and the rewind), a join or auto request makes it 0 until the server's
+///   k_team_assigned.
 ///   Join order in a mode with teams: the host builds no body before a team pick (GameHost's "No
 ///   body before a team" rule), so a k_spawn_request that reaches the host before this client's
 ///   k_team_request is answered with k_pick_team_first_line and an unspawned Welcome, is only
@@ -79,22 +83,23 @@ namespace unbound {
 ///   once per connection (see net/messages.hpp). If that k_session_info/ k_welcome pair is lost
 ///   outright, this thread re-Hellos on the same 500ms cadence the initial handshake uses until one
 ///   lands -- GameHost::onHello answers an already-admitted peer with a fresh Welcome for its KEPT
-///   agent id (never a new one), so recovery never re-joins from scratch. Every Hello carries the
-///   nonce of its Hello episode (session/joiner_link.hpp: one episode at the handshake, one when
-///   an outage is declared, one at the first re-Hello of a map wait; the nonces seeded once per
-///   thread from std::random_device). The handshake builds the client only from a Welcome for
-///   which welcomeRestartsStream holds; a main-loop Welcome is adopted by adoptWelcome's epoch and
-///   tick rules, and resets the reliable stream (to the Welcome's epoch) only when
-///   welcomeRestartsStream holds. When the thread ends because `stop_token` was requested (after
-///   the main loop, or in the handshake once a Hello went out) it sends k_leave_repeats copies of
-///   encodeLeave(e) for every e of leaveEpochs, in that order; a k_join_refused ends it without
-///   one. A k_welcome whose map generation differs from the one this client holds is adopted as a
-///   map change even when SessionInfo::map_name did not change (`/restart`, `/mode`, `/map` of the
-///   current map): it bypasses the staleness guard and rebuilds the reconstructor, explosion feed
-///   and mine edges as a map change does. A `k_team_assigned` with `forced` set updates the
-///   published team and increments `LocalPlayerView::forced_team_moves`; a `k_join_refused` prints
-///   "kicked by the server" for k_kicked ("the server is full" otherwise) and ends the session.
-///   Replay recording: a client-role replay::RecordingSession over
+///   agent id (never a new one), so recovery never re-joins from scratch. The first Hello of that
+///   wait goes out 500 ms after the new map is loaded, the next ones every 500 ms. Every Hello
+///   carries the nonce of its Hello episode (session/joiner_link.hpp: one episode at the
+///   handshake, one when an outage is declared, one at the first re-Hello of a map wait; the nonces
+///   seeded once per thread from std::random_device). The handshake builds the client only from a
+///   Welcome for which welcomeRestartsStream holds; a main-loop Welcome is adopted by
+///   adoptWelcome's epoch and tick rules, and resets the reliable stream (to the Welcome's epoch)
+///   only when welcomeRestartsStream holds. When the thread ends because `stop_token` was requested
+///   (after the main loop, or in the handshake once a Hello went out) it sends k_leave_repeats
+///   copies of encodeLeave(e) for every e of leaveEpochs, in that order; a k_join_refused ends it
+///   without one. A k_welcome whose map generation differs from the one this client holds is
+///   adopted as a map change even when SessionInfo::map_name did not change (`/restart`, `/mode`,
+///   `/map` of the current map): it bypasses the staleness guard and rebuilds the reconstructor,
+///   explosion feed and mine edges as a map change does. A `k_team_assigned` with `forced` set
+///   updates the published team and increments `LocalPlayerView::forced_team_moves`; a
+///   `k_join_refused` prints "kicked by the server" for k_kicked ("the server is full" otherwise)
+///   and ends the session. Replay recording: a client-role replay::RecordingSession over
 ///   `replay_settings`. Every main-loop iteration starts with `clientTick()` (the handshake loop
 ///   does not tick, so everything received while connecting is recorded at recording time 0);
 ///   every datagram received (the main loop: every unwrapped one) goes to `clientMessage` before
@@ -154,6 +159,41 @@ namespace unbound {
 ///   `SessionInfo::respawn_delay_s`, starting at the buffer's head when it arrives; a suicide is
 ///   pending from the moment its k_suicide_request is sent; the viewer is shown as this client's
 ///   snapshots had it.
+///   Delayed (net/delay_stream.hpp): each k_delay_state{delayed = true} starts the delay anew, also
+///   while already delayed. In that iteration everything of the live match goes: the client's world
+///   becomes an empty one of the same tick and rules, remote rounds, blasts, held snapshots,
+///   loadouts, unacknowledged actions, stats, spawn markers, summaries, match banners and the poll
+///   are forgotten, the live buffer is cleared, a running kill-cam or rewind and the iteration's
+///   sounds are dropped, and the published match state keeps only mode, ladder, team count, mode
+///   changes, suit caps and population. A client with an agent id, or one watching by its own
+///   choice, is then on k_spectator_team, until a k_team_assigned names its team; the host
+///   answers its team requests with one too. On a team it is k_owed, in a shootout as well: it is
+///   not told whether a round runs. While delayed,
+///   k_delay_batch datagrams go to a DelayedSpool (session/delayed_spool.hpp); a malformed one is
+///   dropped, and outside a delay every one is ignored. A k_snapshot_part, k_stats_batch or
+///   k_spawn_markers_batch still in flight is dropped. A k_session_info gives only its constraint
+///   and the map name a later Welcome loads: it neither drops the client nor changes the published
+///   session info, since the delayed stream's own names the map to show. `clientWorld` is not
+///   called, so the recording has no worlds of that time. Once the spool has a picture each
+///   iteration ends with DelayedSpool::publish in place of the live view, with the newest
+///   `playback_commands` entry; live sounds are dropped and kill-cam and highlight requests used
+///   up. Before that the live view, an empty world, is published as usual,
+///   and kill-cam and highlight requests made then start nothing either. `SessionView::delay` is
+///   {true, delay_s, <receive time> + starts_in_s} until the first picture and {true, delay_s,
+///   empty} from then on. A mode change ends watching by choice when the published `mode_changes`
+///   shows it: with a delayed picture one delay after the server's, else at once.
+///   k_delay_state{delayed = false} ends a delay: the spool, the live buffer and the held snapshots
+///   are cleared, and the k_session_info and k_welcome after it are adopted as usual. Outside a
+///   delay it only updates `delay.delay_s`. A Welcome that ends a declared connection loss makes
+///   `SessionView::delay` the default, `delay_s` included, and so ends a delay too (the host states
+///   it again after its answer). When a delay ends, either way, the published session info is at
+///   once the last k_session_info received during it, so no view goes back to an earlier map.
+///   A Welcome adopted while delayed never begins a file on its own: when it changes the map or its
+///   generation, the recording begins the map last announced with the next world it records, once
+///   the client is live, so no file without a world is left behind.
+///   Epochs: `SessionView::world_epoch` and `round_epoch` both change, to values never published
+///   before, when a delay starts or ends, at the first delayed picture and at every new map in the
+///   delayed stream; a rewind and a jump of the delayed picture change `round_epoch` alone.
 ///   `profile` (nullable): when non-null, installed on this thread until it returns; each loop
 ///   iteration is one frame ending before the pacing sleep, holding the scopes `session.receive`
 ///   (the receive loop with its snapshot applies), `session.client_reconcile` (each snapshot's
@@ -171,6 +211,8 @@ namespace unbound {
 ///   predicts it (its round trip set from the smoothed RTT), every detonation it reports is led
 ///   as a sound at once, and the detonations of never-hidden rounds
 ///   (leadableDetonations) are led into RemoteExplosionFeed::lead stamped at their tick.
+///   Every Explosion led into RemoteExplosionFeed::lead, own or remote, carries the `owner` and
+///   `projectile_id` of its ExplosionEvent.
 ///   Remote rounds in prediction: the client predicts with RemoteRoundSource::k_feed; after every
 ///   predict step the rounds it ended on or near an agent (PredictedTick::fed_round_contacts,
 ///   k_near ones noted as untouched) are noted with the reconstructor before it steps, which

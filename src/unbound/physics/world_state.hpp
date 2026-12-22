@@ -134,6 +134,10 @@ struct WorldStepTiming {
 ///   this follows from). Each such mine explodes exactly once, in the tick that drove it to 0, with
 ///   its own `ExplosionEvent`: a round's blast that destroys a mine yields two `explosions` that
 ///   tick (the round's and the mine's), whoever fired the round.
+/// \detail Every blast of the tick, a round's or a mine's, appends one `Explosion` to the returned
+///   state's `explosions` and, when `events_out` is given, emits one `ExplosionEvent`. The two are
+///   equal in `owner`, `projectile_id`, position and tick (`Explosion::spawn_timestamp`,
+///   `ExplosionEvent::tick`).
 /// \detail Deployable passes, in tick order: the fall pass (`stepDeployableFall`, every falling
 ///   live deployable in vector order); the protector pass (`stepProtector`, physics/
 ///   deployable_step.hpp, every live protector turret that is not falling, in vector order, before

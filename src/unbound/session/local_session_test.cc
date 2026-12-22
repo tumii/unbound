@@ -882,5 +882,47 @@ TEST(RunPhysicsThreadChatTest, RecordLinesAreAnsweredInTheSessionChat) {
     EXPECT_TRUE(start_answered) << "/record start must be answered, not executed";
 }
 
+// The world a /restart rebuilds is another one: the published view changes both epochs.
+TEST(RunPhysicsThreadEpochTest, ARestartChangesBothEpochs) {
+    GameMap const map = makeFlatMap();
+    PlayerState const initial_state =
+        makeSpawnState(map, 0.0, 0.0, defaultLoadout(suit::SuitType::k_light), 0 * ns);
+    LatchedInputBuffer input_buffer;
+    SnapshotBuffer<SessionView> session_view_buffer;
+    SnapshotBuffer<RespawnRequest> respawn_buffer;
+    SnapshotBuffer<IdentityRequest> identity_buffer;
+    SnapshotBuffer<ConstraintRequest> constraint_buffer;
+    SnapshotBuffer<TeamRequest> team_buffer;
+    SnapshotBuffer<SuicideRequest> suicide_buffer;
+    SnapshotBuffer<ChatRequest> chat_buffer;
+    SoundQueue sound_queue;
+    SoundSceneQueue scene_queue;
+
+    std::jthread physics(runPhysicsThread, &input_buffer, &session_view_buffer, &respawn_buffer,
+                         &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer,
+                         &chat_buffer, &sound_queue, &scene_queue, &map, std::string("test"),
+                         initial_state, Slice{}, PlayerIdentity{}, rulesFor(ModeKind::k_ffa),
+                         /*ctf_overtime_min=*/0, /*respawn_delay_s=*/1.0, /*bots=*/0,
+                         /*bot_team=*/0, /*simulated_ping_ms=*/0, tutorial::TutorialChannels{},
+                         nullptr, /*spawn_release_buffer=*/nullptr, nullptr, nullptr, nullptr,
+                         nullptr, std::nullopt);
+    auto const poll = [&](auto const& done) {
+        auto const deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+        while (!done() && std::chrono::steady_clock::now() < deadline) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        return done();
+    };
+    ASSERT_TRUE(poll([&] { return toNanos(session_view_buffer.read().world_tick) > 0; }))
+        << "the session never started ticking";
+    SessionView const before = session_view_buffer.read();
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    ASSERT_EQ(session_view_buffer.read().world_epoch, before.world_epoch) << "nothing happened yet";
+
+    chat_buffer.publish(ChatRequest{1, ChatScope::k_all, "/restart"});
+    EXPECT_TRUE(poll([&] { return session_view_buffer.read().world_epoch != before.world_epoch; }));
+    EXPECT_NE(session_view_buffer.read().round_epoch, before.round_epoch);
+}
+
 }  // namespace
 }  // namespace unbound

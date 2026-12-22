@@ -5,9 +5,11 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -17,6 +19,7 @@
 
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/input/bindings.hpp"
+#include "src/unbound/overview/overview.hpp"
 #include "src/unbound/overview/overview_structure_levels.hpp"
 #include "src/unbound/render/bounds_grid_tuning.hpp"
 #include "src/unbound/render/camera_pose.hpp"
@@ -28,15 +31,18 @@
 #include "src/unbound/replay/status.hpp"
 #include "src/unbound/shell/cameras.hpp"
 #include "src/unbound/shell/death.hpp"
+#include "src/unbound/shell/follow_layout.hpp"
 #include "src/unbound/shell/frame_inputs.hpp"
 #include "src/unbound/shell/funnel_state.hpp"
 #include "src/unbound/shell/hot_reload.hpp"
+#include "src/unbound/shell/hud_state.hpp"
 #include "src/unbound/shell/keys.hpp"
 #include "src/unbound/shell/replay_label.hpp"
 #include "src/unbound/shell/requests.hpp"
 #include "src/unbound/shell/screen_state.hpp"
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/ui/bodiless_kind.hpp"
 #include "src/unbound/ui/follow_announcement.hpp"
 #include "src/unbound/ui/funnel_panels.hpp"
 #include "src/unbound/ui/spawn_screen_exit.hpp"
@@ -54,12 +60,22 @@
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
+#include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/game/bot_name.hpp"
+#include "unbound/game/flag.hpp"
 #include "unbound/game/game_mode.hpp"
+#include "unbound/game/knowledge.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
+#include "unbound/state/deployable.hpp"
+#include "unbound/state/ended_round.hpp"
+#include "unbound/state/explosion.hpp"
 #include "unbound/state/flag.hpp"
+#include "unbound/state/knowledge.hpp"
+#include "unbound/state/projectile.hpp"
+#include "unbound/state/round_knowledge.hpp"
+#include "unbound/state/rubber_patch.hpp"
 #include "unbound/state/rules.hpp"
 
 // frame_assembly.hpp's Doxygen: the fps window, the snapshot arrival stamp, the bot suit memory,
@@ -104,10 +120,19 @@ class FrameAssemblyTest : public ::testing::Test {
         m_in.view = m_view;
         m_context.match = &m_match;
         m_reload.spectator_hud_layout.elements = {
-            parseOk("type=player_list anchor=left pivot=left offset=12,0 size=380,300 team=0"),
+            parseOk("type=player_list anchor=left pivot=left offset=12,0 size=380,300 team=0 "
+                    "team_bg=1"),
             parseOk("type=timeline anchor=bottom offset=0,-12 size=900,28"),
             parseOk("type=transport anchor=bottom offset=0,-58 size=240,36"),
             parseOk("type=speed_dial anchor=bottom offset=300,-58 size=150,32"),
+        };
+        // team_bg above is what the teamless derivation clears, so the three layouts all differ.
+        m_reload.teamless_spectator_hud_layout =
+            render::teamlessSpectatorLayout(m_reload.spectator_hud_layout);
+        m_reload.hud_layout.elements = {
+            parseOk("type=score anchor=top offset=0,8 size=440,56"),
+            parseOk("type=chat anchor=bottom-left offset=12,-40 size=300,120 mirror=follow"),
+            parseOk("type=text anchor=top offset=0,90 text=watching when=follow"),
         };
     }
 
@@ -119,6 +144,35 @@ class FrameAssemblyTest : public ::testing::Test {
         m_view->replay_playback.end_ns = 101 * k_second_ns;
         m_view->replay_playback.position_ns = 5 * k_second_ns;
         begin();
+        drawLayout();
+    }
+
+    // The drawn layout as an assembleFrame on the current state would have left it, without
+    // touching the seeded rows: what the HUD pointer hits.
+    void drawLayout() {
+        m_state.drawn_layout =
+            resolveFollowLayout(activeHudLayout(m_state, m_reload), m_state.followed_team);
+    }
+
+    // The HUD draws the state's drawn layout, resolved from `source` for the team of the agent
+    // the frame follows, or for no team while the player layout draws a kill-cam or highlight.
+    void expectDrawnFrom(FrameAssembly const& a, render::HudLayout const& source,
+                         char const* what) {
+        EXPECT_EQ(a.hud.layout, &m_state.drawn_layout) << what;
+        EXPECT_EQ(&drawnHudLayout(m_state), &m_state.drawn_layout) << what;
+        ASSERT_FALSE(source.elements.empty()) << what << ": nothing to compare";
+        std::optional<std::uint8_t> team;
+        bool const replayed_player_hud =
+            m_state.follow_hud_active && (m_death.killcam_on || m_view->highlight.active);
+        if (a.hud.followed != nullptr && !replayed_player_hud) team = a.hud.followed->spawn.team_id;
+        EXPECT_EQ(m_state.followed_team, team) << what;
+        render::HudLayout const want = resolveFollowLayout(source, team);
+        ASSERT_EQ(m_state.drawn_layout.elements.size(), want.elements.size()) << what;
+        for (std::size_t i = 0; i < want.elements.size(); ++i) {
+            EXPECT_EQ(render::serializeHudElement(m_state.drawn_layout.elements[i]),
+                      render::serializeHudElement(want.elements[i]))
+                << what << " " << i;
+        }
     }
 
     // The header names "the view's world tick" without saying which of SessionView::world_tick
@@ -139,13 +193,13 @@ class FrameAssemblyTest : public ::testing::Test {
         HudPointerInputs pointer;
         pointer.press = std::make_pair(x, y);
         pointer.mouse_x = x;
-        return updateHudPointer(m_state, m_in, m_reload, pointer, m_ids, m_requests);
+        return updateHudPointer(m_state, m_in, pointer, m_ids, m_requests);
     }
 
     HudPointerOutput drag(float mouse_x) {
         HudPointerInputs pointer;
         pointer.mouse_x = mouse_x;
-        return updateHudPointer(m_state, m_in, m_reload, pointer, m_ids, m_requests);
+        return updateHudPointer(m_state, m_in, pointer, m_ids, m_requests);
     }
 
     // The spawn screen up on a map with one team-1 zone: the assembly shows the spawn zones.
@@ -388,6 +442,7 @@ TEST_F(FrameAssemblyTest, PressDoesNothingWhileTheSpectatorHudIsOff) {
     m_view->local.has_body = true;
     m_view->replay_playback.active = true;
     begin();
+    m_state.drawn_layout = m_reload.spectator_hud_layout;
     render::HudRect const r = rect(2);
     HudPointerOutput const out = press(r.x + r.w / 2.0F, r.y + r.h / 2.0F);
     EXPECT_FALSE(out.hit);
@@ -531,6 +586,7 @@ TEST_F(FrameAssemblyTest, ScaledPressOnAPlayerRowFollowsAndTheUnscaledPressDoesN
     // A list in the bottom-right corner: 1.5 times a point inside it lies past the logical screen.
     m_reload.spectator_hud_layout.elements = {
         parseOk("type=player_list anchor=bottom-right offset=-12,-12 size=200,100 team=0")};
+    drawLayout();
     render::HudElement const& list = m_reload.spectator_hud_layout.elements[0];
     render::HudRect const list_rect =
         render::resolveHudRect(list, k_logical_w, k_logical_h, 0.0F, 0.0F);
@@ -1389,11 +1445,39 @@ class FollowHudTest : public FrameAssemblyTest {
         m_context.spectator_frame = frame;
     }
 
+    // The two agents again, the followed one on `followed_team` and the other on `other_team`.
+    void teams(std::uint8_t followed_team, std::uint8_t other_team) {
+        std::vector<PlayerState> agents = *m_view->others;
+        agents[0].spawn.team_id = followed_team;
+        agents[1].spawn.team_id = other_team;
+        m_view->others = std::make_shared<std::vector<PlayerState> const>(std::move(agents));
+    }
+
+    std::vector<std::string> drawnLines() const {
+        std::vector<std::string> lines;
+        for (render::HudElement const& e : drawnHudLayout(m_state).elements) {
+            lines.push_back(render::serializeHudElement(e));
+        }
+        return lines;
+    }
+
+    // A press on the middle of the first row of the drawn player list `i`.
+    HudPointerOutput pressFirstRow(std::size_t i) {
+        render::HudElement const& list = drawnHudLayout(m_state).elements.at(i);
+        auto const laid = render::playerListRows(render::resolveHudRect(list, k_w, k_h, 0.0F, 0.0F),
+                                                 list.font_px, 1);
+        if (laid.empty()) {
+            ADD_FAILURE() << "the list has no room for a row";
+            return {};
+        }
+        return press(laid[0].row.x + laid[0].row.w / 2.0F, laid[0].row.y + laid[0].row.h / 2.0F);
+    }
+
     void expectPlayerLayout(FrameAssembly const& a, char const* what) {
         EXPECT_TRUE(m_state.follow_hud_active) << what;
-        EXPECT_EQ(a.hud.layout, &m_reload.hud_layout) << what;
+        expectDrawnFrom(a, m_reload.hud_layout, what);
         EXPECT_FALSE(a.hud.spectator_layout) << what;
-        EXPECT_EQ(a.hud.spectator_rows, nullptr) << what;
+        EXPECT_NE(a.hud.spectator_rows, nullptr) << what;
         ASSERT_NE(a.hud.followed, nullptr) << what;
         EXPECT_EQ(a.hud.followed->spawn.agent_id, k_followed) << what;
         EXPECT_EQ(&activeHudLayout(m_state, m_reload), &m_reload.hud_layout) << what;
@@ -1401,7 +1485,7 @@ class FollowHudTest : public FrameAssemblyTest {
 
     void expectSpectatorLayout(FrameAssembly const& a, char const* what) {
         EXPECT_FALSE(m_state.follow_hud_active) << what;
-        EXPECT_EQ(a.hud.layout, &m_reload.spectator_hud_layout) << what;
+        expectDrawnFrom(a, m_reload.spectator_hud_layout, what);
         EXPECT_TRUE(a.hud.spectator_layout) << what;
         EXPECT_NE(a.hud.spectator_rows, nullptr) << what;
         EXPECT_EQ(&activeHudLayout(m_state, m_reload), &m_reload.spectator_hud_layout) << what;
@@ -1456,7 +1540,7 @@ TEST_F(FollowHudTest, ATeamlessWatcherInFreelookGetsTheTeamlessSpectatorLayout) 
     following(ui::FollowView::k_freelook);
     FrameAssembly const a = assemble();
     EXPECT_FALSE(m_state.follow_hud_active);
-    EXPECT_EQ(a.hud.layout, &m_reload.teamless_spectator_hud_layout);
+    expectDrawnFrom(a, m_reload.teamless_spectator_hud_layout, "drawn");
     EXPECT_TRUE(a.hud.spectator_layout);
     EXPECT_EQ(&activeHudLayout(m_state, m_reload), &m_reload.teamless_spectator_hud_layout);
 }
@@ -1471,6 +1555,7 @@ TEST_F(FollowHudTest, ATeamlessWatcherInFirstPersonGetsThePlayerLayout) {
 
 TEST_F(FollowHudTest, AReplayInFirstPersonGetsThePlayerLayout) {
     m_session.replay_mode = true;
+    m_view->replay_playback.active = true;
     m_view->local.has_body = true;
     begin();
     following(ui::FollowView::k_first);
@@ -1479,6 +1564,8 @@ TEST_F(FollowHudTest, AReplayInFirstPersonGetsThePlayerLayout) {
 
 TEST_F(FollowHudTest, AKillCamInFirstPersonGetsThePlayerLayout) {
     m_view->local.has_body = true;
+    m_view->replay_playback.active = true;
+    m_view->replay_playback.live = true;
     m_death.killcam_on = true;
     begin();
     following(ui::FollowView::k_first);
@@ -1524,7 +1611,7 @@ TEST_F(FollowHudTest, DebugSpectateOnTheEgoInFirstPersonKeepsTheSpectatorLayout)
     m_context.spectator_frame = frame;
     FrameAssembly const a = assemble();
     EXPECT_FALSE(m_state.follow_hud_active);
-    EXPECT_EQ(a.hud.layout, &m_reload.spectator_hud_layout);
+    expectDrawnFrom(a, m_reload.spectator_hud_layout, "drawn");
     EXPECT_TRUE(a.hud.spectator_layout);
 }
 
@@ -1533,11 +1620,11 @@ TEST_F(FollowHudTest, APlayerWithABodyKeepsThePlayerLayoutWithoutTheFollowHud) {
     begin();
     FrameAssembly const a = assemble();
     EXPECT_FALSE(m_state.follow_hud_active);
-    EXPECT_EQ(a.hud.layout, &m_reload.hud_layout);
+    expectDrawnFrom(a, m_reload.hud_layout, "drawn");
     EXPECT_FALSE(a.hud.spectator_layout);
 }
 
-TEST_F(FollowHudTest, APressDoesNothingAfterAFollowHudFrameAndActsAgainInFreelook) {
+TEST_F(FollowHudTest, TheSpectatorLayoutsControlsAreNotHitInAFollowViewAndAreHitInFreelook) {
     replayOn();
     following(ui::FollowView::k_first);
     (void)assemble();
@@ -1563,17 +1650,22 @@ TEST_F(FollowHudTest, APressDoesNothingAfterAFollowHudFrameAndActsAgainInFreeloo
     EXPECT_EQ(m_requests.playback->kind, PlaybackCommandKind::k_toggle_pause);
 }
 
-TEST_F(FollowHudTest, SpectatorRowsAreNullUnderTheFollowHudAndBuiltInFreelook) {
+TEST_F(FollowHudTest, SpectatorRowsAreBuiltUnderTheFollowHudAndInFreelook) {
     watcher();
     begin();
-    following(ui::FollowView::k_first);
-    FrameAssembly const first = assemble();
-    EXPECT_EQ(first.hud.spectator_rows, nullptr);
-    EXPECT_TRUE(m_state.spectator_rows.empty());
-    following(ui::FollowView::k_freelook);
-    FrameAssembly const freelook = assemble();
-    ASSERT_NE(freelook.hud.spectator_rows, nullptr);
-    EXPECT_FALSE(freelook.hud.spectator_rows->empty());
+    for (ui::FollowView const view :
+         {ui::FollowView::k_first, ui::FollowView::k_third, ui::FollowView::k_freelook}) {
+        following(view);
+        FrameAssembly const a = assemble();
+        ASSERT_EQ(a.hud.spectator_rows, &m_state.spectator_rows);
+        std::vector<std::uint64_t> ids;
+        for (render::SpectatorRow const& row : *a.hud.spectator_rows) {
+            ids.push_back(row.agent_id);
+            EXPECT_EQ(row.followed, row.agent_id == k_followed) << row.agent_id;
+        }
+        std::ranges::sort(ids);
+        EXPECT_EQ(ids, (std::vector<std::uint64_t>{k_followed, 6}));
+    }
 }
 
 TEST_F(FollowHudTest, TheSpectatorRowsMarkOnlyTheFollowedAgent) {
@@ -1638,6 +1730,1007 @@ TEST_F(FollowHudTest, SmokeAReplayFollowedInFirstPersonThenFreelook) {
     EXPECT_FALSE(back.hud.spectator_rows->empty());
 }
 
+// -- the drawn layout ------------------------------------------------------------------------
+
+TEST_F(FrameAssemblyTest, TheDrawnLayoutIsEmptyBeforeTheFirstAssembly) {
+    EXPECT_TRUE(drawnHudLayout(m_state).elements.empty());
+}
+
+TEST_F(FollowHudTest, EveryViewDrawsItsLayoutResolvedForTheFollowedTeam) {
+    m_reload.spectator_hud_layout.elements.push_back(
+        parseOk("type=chat anchor=left offset=12,0 size=300,120 mirror=follow when=follow"));
+    watcher();
+    begin();
+    for (std::uint8_t const team : {std::uint8_t{1}, std::uint8_t{2}}) {
+        std::string const what = "team " + std::to_string(team);
+        teams(team, static_cast<std::uint8_t>(3 - team));
+        following(ui::FollowView::k_first);
+        expectPlayerLayout(assemble(), (what + " first").c_str());
+        following(ui::FollowView::k_third);
+        expectPlayerLayout(assemble(), (what + " third").c_str());
+        following(ui::FollowView::k_freelook);
+        expectSpectatorLayout(assemble(), (what + " freelook").c_str());
+        EXPECT_EQ(m_state.followed_team, std::optional<std::uint8_t>{team});
+    }
+}
+
+TEST_F(FollowHudTest, FollowKeysShowAndMirrorOnlyForTheFollowedTeam) {
+    m_reload.spectator_hud_layout.elements = m_reload.hud_layout.elements;
+    watcher();
+    begin();
+    for (ui::FollowView const view : {ui::FollowView::k_first, ui::FollowView::k_freelook}) {
+        for (std::uint8_t const team : {std::uint8_t{1}, std::uint8_t{2}}) {
+            teams(team, 1);
+            following(view);
+            (void)assemble();
+            auto const& drawn = drawnHudLayout(m_state).elements;
+            ASSERT_EQ(drawn.size(), 3U);
+            EXPECT_EQ(drawn[1].anchor, team == 2 ? render::HudAnchor::k_bottom_right
+                                                 : render::HudAnchor::k_bottom_left);
+            EXPECT_TRUE(drawn[2].enabled);
+        }
+    }
+    // Free fly: nobody is followed.
+    m_cameras.spectate = {};
+    m_context.spectator_frame = ui::SpectatorFrame{};
+    FrameAssembly const fly = assemble();
+    ASSERT_EQ(fly.hud.followed, nullptr);
+    EXPECT_FALSE(m_state.followed_team.has_value());
+    auto const& drawn = drawnHudLayout(m_state).elements;
+    ASSERT_EQ(drawn.size(), 3U);
+    EXPECT_EQ(drawn[1].anchor, render::HudAnchor::k_bottom_left);
+    EXPECT_FALSE(drawn[2].enabled);
+}
+
+TEST_F(FollowHudTest, TheSameInputsKeepTheDrawnLayoutAndItsAddress) {
+    watcher();
+    begin();
+    teams(2, 1);
+    following(ui::FollowView::k_first);
+    FrameAssembly const first = assemble();
+    std::vector<std::string> const lines = drawnLines();
+    FrameAssembly const second = assemble();
+    EXPECT_EQ(second.hud.layout, first.hud.layout);
+    EXPECT_EQ(drawnLines(), lines);
+}
+
+TEST_F(FollowHudTest, AChangeOfOnlyTheFollowedAgentsTeamRedrawsTheLayout) {
+    watcher();
+    begin();
+    teams(1, 1);
+    following(ui::FollowView::k_first);
+    expectPlayerLayout(assemble(), "team 1");
+    std::vector<std::string> const team1 = drawnLines();
+    teams(2, 1);
+    expectPlayerLayout(assemble(), "team 2");
+    EXPECT_NE(drawnLines(), team1);
+}
+
+TEST_F(FollowHudTest, NewLinesAreDrawnOnceTheLayoutsGenerationRises) {
+    watcher();
+    begin();
+    following(ui::FollowView::k_first);
+    (void)assemble();
+    std::vector<std::string> const before = drawnLines();
+    m_reload.hud_layout.elements.push_back(parseOk("type=fps anchor=top-left offset=8,8"));
+    (void)assemble();
+    EXPECT_EQ(drawnLines(), before) << "an edit without a new generation is not seen";
+    ++m_reload.layouts_generation;
+    expectPlayerLayout(assemble(), "new generation");
+    EXPECT_EQ(drawnLines().size(), before.size() + 1);
+}
+
+TEST_F(FollowHudTest, APressOnAPlayerLayoutRowFollowsInAFollowViewOnly) {
+    m_reload.hud_layout.elements = {
+        parseOk("type=player_list anchor=right pivot=right offset=-44,0 size=300,180 team=0")};
+    watcher();
+    begin();
+    following(ui::FollowView::k_first);
+    (void)assemble();
+    ASSERT_TRUE(m_state.follow_hud_active);
+    ASSERT_FALSE(m_state.spectator_rows.empty());
+    HudPointerOutput const out = pressFirstRow(0);
+    EXPECT_TRUE(out.hit);
+    EXPECT_EQ(out.follow_agent, std::optional{m_state.spectator_rows[0].agent_id});
+
+    // The player has a body again: the rows and the layout are still last frame's.
+    m_view->local.has_body = true;
+    begin();
+    ASSERT_FALSE(m_state.spectator_hud_active);
+    ASSERT_FALSE(m_state.spectator_rows.empty());
+    HudPointerOutput const off = pressFirstRow(0);
+    EXPECT_FALSE(off.hit);
+    EXPECT_FALSE(off.follow_agent.has_value());
+}
+
+TEST_F(FollowHudTest, APressHitsTheFollowedTeamsListWhereItWasDrawn) {
+    m_reload.hud_layout.elements = {parseOk(
+        "type=player_list anchor=right offset=-44,0 size=300,180 team=follow mirror=follow")};
+    watcher();
+    begin();
+    teams(1, 2);
+    following(ui::FollowView::k_first);
+    (void)assemble();
+    EXPECT_EQ(pressFirstRow(0).follow_agent, std::optional<std::uint64_t>{k_followed});
+    teams(2, 1);
+    (void)assemble();
+    ASSERT_EQ(drawnHudLayout(m_state).elements[0].anchor, render::HudAnchor::k_left);
+    EXPECT_EQ(pressFirstRow(0).follow_agent, std::optional<std::uint64_t>{k_followed});
+}
+
+TEST_F(FollowHudTest, APressHitsTheLastAssembledLayoutWhateverHudHiddenSaysNow) {
+    replayOn();
+    following(ui::FollowView::k_freelook);
+    (void)assemble();
+    auto const spots = spectatorPressSpots();
+    ASSERT_EQ(spots.size(), 2U);
+    m_state.hud_hidden = true;
+    EXPECT_TRUE(press(spots[1].first, spots[1].second).hit) << "drawn, hidden since";
+    (void)assemble();
+    m_state.hud_hidden = false;
+    m_requests = {};
+    EXPECT_FALSE(press(spots[1].first, spots[1].second).hit) << "hidden, shown since";
+    EXPECT_FALSE(m_requests.playback.has_value());
+}
+
+// The timeline scrub (element 1) and the speed-bar drag (element 3) across a replaced drawn
+// layout. The player layout is a copy of the spectator layout, so only the drag rule, never a
+// missing element, can end a drag.
+class HudDragTest : public FollowHudTest {
+   protected:
+    static constexpr std::size_t k_timeline = 1;
+    static constexpr std::size_t k_speed = 3;
+
+    HudDragTest() {
+        m_reload.hud_layout = m_reload.spectator_hud_layout;
+        teams(1, 2);
+    }
+
+    render::HudRect bar(std::size_t element) const {
+        return element == k_speed ? render::speedDialLayout(rect(k_speed)).bar : rect(k_timeline);
+    }
+
+    // A replay in freelook on agent 5 whose drag on `element` started on the last drawn frame.
+    void startDrag(std::size_t element) {
+        m_state = makeAssemblyState(k_second_ns);
+        m_view->team_count = 2;
+        replayOn();
+        following(ui::FollowView::k_freelook);
+        (void)assemble();
+        render::HudRect const b = bar(element);
+        m_requests = {};
+        ASSERT_TRUE(press(b.x + b.w * 0.25F, b.y + b.h / 2.0F).hit);
+        ASSERT_TRUE(m_requests.playback.has_value());
+    }
+
+    // One frame: the pointer at `fraction` of the bar without a press, then the assembly.
+    // Returns whether the drag issued its command.
+    bool dragFrame(std::size_t element, float fraction) {
+        begin();
+        m_requests = {};
+        render::HudRect const b = bar(element);
+        (void)drag(b.x + b.w * fraction);
+        bool const issued = m_requests.playback.has_value();
+        if (issued) {
+            EXPECT_EQ(m_requests.playback->kind, element == k_speed
+                                                     ? PlaybackCommandKind::k_set_speed
+                                                     : PlaybackCommandKind::k_jump_to);
+        }
+        (void)assemble();
+        return issued;
+    }
+};
+
+TEST_F(HudDragTest, ADragLastsWhileTheDrawnLayoutStays) {
+    for (std::size_t const element : {k_timeline, k_speed}) {
+        ASSERT_NO_FATAL_FAILURE(startDrag(element));
+        EXPECT_TRUE(dragFrame(element, 0.5F)) << element;
+        EXPECT_TRUE(dragFrame(element, 0.75F)) << element;
+    }
+}
+
+TEST_F(HudDragTest, ADragSurvivesAChangeOfOnlyTheFollowedTeam) {
+    for (std::size_t const element : {k_timeline, k_speed}) {
+        ASSERT_NO_FATAL_FAILURE(startDrag(element));
+        ASSERT_EQ(m_state.followed_team, std::optional<std::uint8_t>{1});
+        m_cameras.spectate.target_id = 6;
+        m_context.spectator_frame->follow_id = 6;
+        (void)assemble();
+        ASSERT_EQ(m_state.followed_team, std::optional<std::uint8_t>{2});
+        EXPECT_TRUE(dragFrame(element, 0.75F)) << element;
+    }
+}
+
+TEST_F(HudDragTest, ADragSurvivesAChangeOfOnlyTheWatchersTeam) {
+    TeamKnowledge const agents{.side = {1, 42}};
+    RoundKnowledge const rounds{.side = {1, 42}};
+    for (std::size_t const element : {k_timeline, k_speed}) {
+        m_in.knowledge = nullptr;
+        m_in.round_knowledge = nullptr;
+        ASSERT_NO_FATAL_FAILURE(startDrag(element));
+        m_in.knowledge = &agents;
+        m_in.round_knowledge = &rounds;
+        (void)assemble();
+        EXPECT_TRUE(dragFrame(element, 0.75F)) << element;
+    }
+}
+
+TEST_F(HudDragTest, ADragEndsForGoodWhenAnotherSourceLayoutIsDrawn) {
+    for (std::size_t const element : {k_timeline, k_speed}) {
+        ASSERT_NO_FATAL_FAILURE(startDrag(element));
+        following(ui::FollowView::k_first);
+        (void)assemble();
+        ASSERT_TRUE(m_state.follow_hud_active);
+        EXPECT_FALSE(dragFrame(element, 0.5F)) << "player " << element;
+        following(ui::FollowView::k_freelook);
+        (void)assemble();
+        EXPECT_FALSE(dragFrame(element, 0.75F)) << "back " << element;
+
+        ASSERT_NO_FATAL_FAILURE(startDrag(element));
+        m_view->team_count = 0;
+        begin();
+        (void)assemble();
+        EXPECT_FALSE(dragFrame(element, 0.5F)) << "teamless " << element;
+
+        ASSERT_NO_FATAL_FAILURE(startDrag(element));
+        m_state.hud_hidden = true;
+        (void)assemble();
+        EXPECT_FALSE(dragFrame(element, 0.5F)) << "hidden " << element;
+        m_state.hud_hidden = false;
+        (void)assemble();
+        EXPECT_FALSE(dragFrame(element, 0.75F)) << "shown again " << element;
+    }
+}
+
+TEST_F(HudDragTest, ADragEndsWhenTheLayoutsAreParsedAgain) {
+    for (std::size_t const element : {k_timeline, k_speed}) {
+        ASSERT_NO_FATAL_FAILURE(startDrag(element));
+        ++m_reload.layouts_generation;
+        (void)assemble();
+        EXPECT_FALSE(dragFrame(element, 0.5F)) << element;
+    }
+}
+
+// GameConfig{}'s shipped layouts on the logical reference screen; agent 5 is on team 2, agent 6
+// on team 1.
+class ShippedFollowHudTest : public FollowHudTest {
+   protected:
+    static constexpr std::array<char const*, 4> k_pov{"pov_team", "pov_timeline", "pov_transport",
+                                                      "pov_speed"};
+    using Team = std::optional<std::uint8_t>;
+
+    ShippedFollowHudTest() {
+        m_reload.hud_layout = render::parseHudLayout(app::hudLinesFromConfig(m_config));
+        m_reload.spectator_hud_layout =
+            render::parseHudLayout(app::spectatorHudLinesFromConfig(m_config));
+        EXPECT_TRUE(m_reload.hud_layout.errors.empty());
+        EXPECT_TRUE(m_reload.spectator_hud_layout.errors.empty());
+        m_in.display_width = k_logical_w;
+        m_in.display_height = k_logical_h;
+        teams(2, 1);
+    }
+
+    // The live playback a kill-cam or highlight publishes.
+    void livePlayback() {
+        m_view->replay_playback.active = true;
+        m_view->replay_playback.live = true;
+        m_view->replay_playback.start_ns = k_second_ns;
+        m_view->replay_playback.end_ns = 11 * k_second_ns;
+        m_view->replay_playback.position_ns = 5 * k_second_ns;
+    }
+
+    // Agent 5 followed in `view` during a kill-cam or a highlight, assembled.
+    FrameAssembly replayed(bool highlight, ui::FollowView view) {
+        m_death.killcam_on = !highlight;
+        m_view->highlight.active = highlight;
+        livePlayback();
+        begin();
+        following(view);
+        return assemble();
+    }
+
+    static render::HudElement named(render::HudLayout const& layout, std::string const& name) {
+        auto const it = std::ranges::find(layout.elements, name, &render::HudElement::name);
+        EXPECT_NE(it, layout.elements.end()) << name;
+        return it == layout.elements.end() ? render::HudElement{} : *it;
+    }
+    render::HudElement drawn(std::string const& name) const {
+        return named(drawnHudLayout(m_state), name);
+    }
+    static render::HudRect rectOf(render::HudElement const& e) {
+        return render::resolveHudRect(e, k_logical_w, k_logical_h, 0.0F, 0.0F);
+    }
+
+    HudPointerOutput pressMiddle(render::HudRect const& r) {
+        return press(r.x + r.w / 2.0F, r.y + r.h / 2.0F);
+    }
+    HudPointerOutput pressFirstRowOf(render::HudElement const& list) {
+        auto const laid = render::playerListRows(rectOf(list), list.font_px, 1);
+        if (laid.empty()) {
+            ADD_FAILURE() << "the list has no room for a row";
+            return {};
+        }
+        return pressMiddle(laid[0].row);
+    }
+};
+
+TEST_F(ShippedFollowHudTest, AFirstPersonKillCamOrHighlightDrawsAndHitsNoPovElement) {
+    for (bool const highlight : {false, true}) {
+        SCOPED_TRACE(highlight ? "highlight" : "kill-cam");
+        FrameAssembly const a = replayed(highlight, ui::FollowView::k_first);
+        ASSERT_TRUE(m_state.follow_hud_active);
+        ASSERT_NE(a.hud.followed, nullptr);
+        ASSERT_FALSE(m_state.spectator_rows.empty());
+        EXPECT_EQ(m_state.followed_team, Team{});
+        for (char const* name : k_pov) EXPECT_FALSE(drawn(name).enabled) << name;
+
+        render::HudLayout const would_be = resolveFollowLayout(m_reload.hud_layout, 2);
+        m_requests = {};
+        HudPointerOutput const row = pressFirstRowOf(named(would_be, "pov_team"));
+        EXPECT_FALSE(row.hit);
+        EXPECT_FALSE(row.follow_agent.has_value());
+        EXPECT_FALSE(pressMiddle(rectOf(named(would_be, "pov_transport"))).hit);
+        EXPECT_FALSE(m_requests.playback.has_value());
+    }
+}
+
+TEST_F(ShippedFollowHudTest, AFreelookKillCamOrHighlightKeepsTheMirroredSpectatorStack) {
+    render::HudLayout const team1 = resolveFollowLayout(m_reload.spectator_hud_layout, 1);
+    for (bool const highlight : {false, true}) {
+        SCOPED_TRACE(highlight ? "highlight" : "kill-cam");
+        (void)replayed(highlight, ui::FollowView::k_freelook);
+        ASSERT_FALSE(m_state.follow_hud_active);
+        EXPECT_EQ(m_state.followed_team, Team{2});
+        for (char const* name : {"status_box", "shield", "health", "energy", "weapons_box",
+                                 "weapons", "speed_bar", "chat"}) {
+            render::HudElement const e = drawn(name);
+            EXPECT_TRUE(e.enabled) << name;
+            render::HudRect const authored = rectOf(named(team1, name));
+            EXPECT_NEAR(rectOf(e).x, k_logical_w - authored.x - authored.w, 1e-3F) << name;
+        }
+    }
+}
+
+TEST_F(ShippedFollowHudTest, OutsideAKillCamAFirstPersonFollowDrawsThePovElements) {
+    watcher();
+    livePlayback();
+    begin();
+    following(ui::FollowView::k_first);
+    (void)assemble();
+    ASSERT_TRUE(m_state.follow_hud_active);
+    EXPECT_EQ(m_state.followed_team, Team{2});
+    for (char const* name : k_pov) EXPECT_TRUE(drawn(name).enabled) << name;
+}
+
+TEST_F(ShippedFollowHudTest, TheFollowedTeamAndThePovElementsReturnWhenTheReplayEnds) {
+    watcher();
+    for (bool const highlight : {false, true}) {
+        SCOPED_TRACE(highlight ? "highlight" : "kill-cam");
+        (void)replayed(highlight, ui::FollowView::k_first);
+        ASSERT_EQ(m_state.followed_team, Team{});
+        m_death.killcam_on = false;
+        m_view->highlight.active = false;
+        begin();
+        (void)assemble();
+        ASSERT_TRUE(m_state.follow_hud_active);
+        EXPECT_EQ(m_state.followed_team, Team{2});
+        for (char const* name : k_pov) EXPECT_TRUE(drawn(name).enabled) << name;
+    }
+}
+
+// Smoke: the shipped layouts in a replay following a team-2 agent, in third person (the player
+// layout's followed-player elements draw and take presses) and in freelook (the spectator layout,
+// mirrored), then as a player with a body sees them.
+TEST_F(ShippedFollowHudTest, SmokeTheShippedLayoutsDrawAndHitForAFollowedTeamTwoAgent) {
+    replayOn();
+    following(ui::FollowView::k_third);
+    FrameAssembly const pov = assemble();
+    ASSERT_TRUE(m_state.follow_hud_active);
+    EXPECT_EQ(pov.hud.layout, &m_state.drawn_layout);
+    EXPECT_TRUE(drawn("pov_team").enabled);
+    EXPECT_EQ(drawn("pov_team").team, 2);
+    EXPECT_EQ(pressFirstRowOf(drawn("pov_team")).follow_agent,
+              std::optional<std::uint64_t>{k_followed});
+    EXPECT_FALSE(m_requests.playback.has_value());
+    EXPECT_TRUE(pressMiddle(rectOf(drawn("pov_transport"))).hit);
+    ASSERT_TRUE(m_requests.playback.has_value());
+    EXPECT_EQ(m_requests.playback->kind, PlaybackCommandKind::k_toggle_pause);
+
+    following(ui::FollowView::k_freelook);
+    (void)assemble();
+    ASSERT_FALSE(m_state.follow_hud_active);
+    EXPECT_TRUE(drawn("status_box").enabled);
+    EXPECT_GT(rectOf(drawn("status_box")).x, k_logical_w / 2.0F) << "under the team-2 list";
+    EXPECT_LT(rectOf(drawn("chat")).x, k_logical_w / 2.0F) << "on the other side";
+    EXPECT_EQ(pressFirstRowOf(drawn("team1")).follow_agent, std::optional<std::uint64_t>{6});
+
+    m_session.replay_mode = false;
+    m_view->replay_playback.active = false;
+    m_view->local.has_body = true;
+    m_cameras = CameraState{};
+    m_context.spectator_frame.reset();
+    begin();
+    FrameAssembly const playing = assemble();
+    EXPECT_FALSE(playing.hud.spectator_layout);
+    EXPECT_EQ(playing.hud.spectator_rows, nullptr);
+    for (char const* name : k_pov) {
+        EXPECT_FALSE(drawn(name).enabled) << name;
+    }
+}
+
+// -- the team watcher --------------------------------------------------------------------------
+
+using Ids = std::vector<std::uint64_t>;
+
+// Team 1's player 42 with a team-mate (5), an enemy it holds one quarter on (6), one it holds an
+// empty entry on (7) and one without an entry (8). Of each kind of object there is an own one, a
+// known enemy's, an enemy's with an unknown entry and an enemy's without an entry, in that order.
+class TeamWatcherTest : public FrameAssemblyTest {
+   protected:
+    static constexpr KnowledgeSide k_side{1, 42};
+    static constexpr std::uint64_t k_mate = 5;
+    static constexpr std::uint64_t k_known = 6;
+
+    TeamWatcherTest() {
+        setWorldTick(1000);
+        m_view->local.server_team = 1;
+        m_view->local.agent_id = k_side.agent_id;
+        m_view->local.state = agent(k_side.agent_id, 1);
+        m_view->others =
+            published<PlayerState>({agent(k_mate, 1), agent(k_known, 2), agent(7, 2), agent(8, 2)});
+        m_view->projectiles =
+            published<ProjectileState>({round(10, 1), round(11, 2), round(12, 2), round(13, 2)});
+        m_view->ended_rounds =
+            published<EndedRound>({ended(20, 1), ended(21, 2), ended(22, 2), ended(23, 2)});
+        m_view->deployables = published<DeployableState>(
+            {deployable(30, 1), deployable(31, 2), deployable(32, 2), deployable(33, 2)});
+        m_view->explosions =
+            published<Explosion>({blast(40, 1), blast(41, 2), blast(42, 2), blast(43, 2)});
+        m_view->rubber_patches = published<RubberPatch>({RubberPatch{}, RubberPatch{}});
+        m_view->flags = published<FlagState>({FlagState{}, FlagState{}});
+        AgentIdentity hidden;
+        hidden.agent_id = 8;
+        m_view->roster = published<AgentIdentity>({hidden});
+
+        m_agents.side = k_side;
+        m_agents.updated_at = m_view->world_tick;
+        m_agents.agents = {AgentKnowledge{.agent_id = k_known, .gathered = k_info_quarter_duration},
+                           AgentKnowledge{.agent_id = 7}};
+        m_rounds.side = k_side;
+        m_rounds.updated_at = m_view->world_tick;
+        m_rounds.rounds = {entry(11, true), entry(12, false), entry(21, true), entry(22, false)};
+        m_rounds.deployables = {entry(31, true), entry(32, false)};
+        ObjectKnowledge own = entry(40, true);
+        own.subject = false;
+        m_rounds.explosions = {own, entry(41, true), entry(42, false)};
+        m_in.knowledge = &m_agents;
+        m_in.round_knowledge = &m_rounds;
+    }
+
+    template <class T>
+    static std::shared_ptr<std::vector<T> const> published(std::vector<T> values) {
+        return std::make_shared<std::vector<T> const>(std::move(values));
+    }
+    static PlayerState agent(std::uint64_t id, std::uint8_t team) {
+        PlayerState a = bot(id, suit::SuitType::k_light);
+        a.spawn.team_id = team;
+        a.live.vitals.armor = 500;
+        return a;
+    }
+    static ObjectKnowledge entry(std::uint64_t id, bool known) {
+        return ObjectKnowledge{
+            .id = id, .owner = k_known, .team_id = 2, .subject = true, .known = known};
+    }
+    // Rail rounds, live and ended: the overview shows them as beams too.
+    static ProjectileState round(std::uint64_t id, std::uint8_t team) {
+        ProjectileState p;
+        p.spawn.id = id;
+        p.spawn.owner = team == 1 ? k_mate : k_known;
+        p.spawn.owner_team = team;
+        p.spawn.weapon = weapon::WeaponType::k_railgun;
+        p.live.position.x = static_cast<std::int64_t>(id) * mm;
+        return p;
+    }
+    static EndedRound ended(std::uint64_t id, std::uint8_t team) {
+        EndedRound r;
+        r.id = id;
+        r.owner = team == 1 ? k_mate : k_known;
+        r.owner_team = team;
+        r.weapon = weapon::WeaponType::k_railgun;
+        return r;
+    }
+    static DeployableState deployable(std::uint64_t id, std::uint8_t team) {
+        DeployableState d;
+        d.spawn.id = id;
+        d.spawn.owner = team == 1 ? k_mate : k_known;
+        d.spawn.team_id = team;
+        return d;
+    }
+    static Explosion blast(std::uint64_t id, std::uint8_t team) {
+        Explosion e;
+        e.projectile_id = id;
+        e.owner = team == 1 ? k_mate : k_known;
+        e.source_weapon = weapon::WeaponType::k_disc_launcher_s;
+        e.position.x = static_cast<std::int64_t>(id) * mm;
+        return e;
+    }
+
+    // Dead under the death cam in a ctf match: the re-spawned body is held.
+    void underTheDeathCam() {
+        m_view->match.mode = ModeKind::k_ctf;
+        m_view->local.has_body = true;
+        m_death.death_cam = DeathCam{};
+        m_death.death_cam_posed = true;
+        begin();
+        ASSERT_TRUE(m_state.spectator_hud_active);
+    }
+    // A shootout player waiting for its turn.
+    void waitingForItsTurn() {
+        m_view->match.mode = ModeKind::k_shootout;
+        m_view->local.has_body = false;
+        m_view->local.bodiless_kind = ui::BodilessKind::k_waiting_turn;
+        begin();
+        ASSERT_TRUE(m_state.spectator_hud_active);
+    }
+
+    // On the spawn map, off the spectator HUD, with no body, a spawn-held one or a live one.
+    void onTheSpawnMap(bool has_body, bool held) {
+        m_screen.app_mode = AppMode::k_birds_eye_select_spawn;
+        m_view->local.has_body = has_body;
+        m_view->local.bodiless_kind = ui::BodilessKind::k_owed;
+        m_view->local.state.live.vitals.spawn_hold_remaining_ns =
+            held ? NanosecondI64{k_second_ns * ns} : NanosecondI64{0 * ns};
+        begin();
+        ASSERT_FALSE(m_state.spectator_hud_active);
+    }
+
+    void followMate(ui::FollowView view) { follow(k_mate, view); }
+    void follow(std::uint64_t id, ui::FollowView view) {
+        m_cameras.spectating = true;
+        m_cameras.spectate.following = true;
+        m_cameras.spectate.target_id = id;
+        ui::SpectatorFrame frame;
+        frame.follow_id = id;
+        frame.view = view;
+        m_context.spectator_frame = frame;
+    }
+
+    template <class List, class IdOf>
+    static Ids idsOf(List const& list, IdOf id_of) {
+        Ids ids;
+        for (auto const& x : list) ids.push_back(static_cast<std::uint64_t>(id_of(x)));
+        return ids;
+    }
+    static Ids agentIds(std::vector<PlayerState> const& agents) {
+        return idsOf(agents, [](PlayerState const& a) { return a.spawn.agent_id; });
+    }
+    Ids rowIds() const {
+        return idsOf(m_state.spectator_rows,
+                     [](render::SpectatorRow const& r) { return r.agent_id; });
+    }
+
+    // The scene's four object lists hold exactly these ids, in this order.
+    static void expectObjects(FrameAssembly const& a, Ids const& rounds, Ids const& ended_rounds,
+                              Ids const& deployables, Ids const& blasts) {
+        EXPECT_EQ(idsOf(a.scene.projectiles, [](auto const& p) { return p.spawn.id; }), rounds);
+        EXPECT_EQ(idsOf(a.scene.ended_rounds, [](auto const& r) { return r.id; }), ended_rounds);
+        EXPECT_EQ(idsOf(a.scene.deployables, [](auto const& d) { return d.spawn.id; }),
+                  deployables);
+        EXPECT_EQ(idsOf(a.scene.explosions, [](auto const& e) { return e.projectile_id; }), blasts);
+    }
+    // The minimap's shots, beams and blasts; shots and blasts stand at x = their id in mm.
+    void expectOverviewObjects(Ids const& shots, Ids const& beams, Ids const& blasts) const {
+        OverviewFrame const& o = m_state.overview_frame;
+        EXPECT_EQ(idsOf(o.shots, [](auto const& s) { return s.x_mm; }), shots);
+        EXPECT_EQ(idsOf(o.beams, [](auto const& b) { return b.round_id; }), beams);
+        EXPECT_EQ(idsOf(o.blasts, [](auto const& b) { return b.x_mm; }), blasts);
+    }
+
+    std::vector<bool> drawnEnabled() const {
+        std::vector<bool> enabled;
+        for (render::HudElement const& e : drawnHudLayout(m_state).elements) {
+            enabled.push_back(e.enabled);
+        }
+        return enabled;
+    }
+
+    TeamKnowledge m_agents;
+    RoundKnowledge m_rounds;
+};
+
+TEST_F(TeamWatcherTest, TheDeathCamDrawsTeammatesAndKnownEnemiesOnly) {
+    ASSERT_NO_FATAL_FAILURE(underTheDeathCam());
+    FrameAssembly const a = assemble();
+    EXPECT_EQ(agentIds(a.scene.bots), (Ids{k_mate, k_known}));
+    EXPECT_EQ(agentIds(m_state.overview_agents), (Ids{k_side.agent_id, k_mate, k_known}));
+    EXPECT_EQ(a.scene.knowledge, &m_agents);
+}
+
+TEST_F(TeamWatcherTest, AWaitingShootoutPlayerSeesTeammatesAndKnownEnemiesOnly) {
+    ASSERT_NO_FATAL_FAILURE(waitingForItsTurn());
+    FrameAssembly const a = assemble();
+    EXPECT_EQ(agentIds(a.scene.bots), (Ids{k_mate, k_known}));
+    EXPECT_EQ(agentIds(m_state.overview_agents), (Ids{k_mate, k_known}));
+}
+
+TEST_F(TeamWatcherTest, AnEnemyAppearsWithItsFirstQuarter) {
+    ASSERT_NO_FATAL_FAILURE(underTheDeathCam());
+    (void)assemble();
+    m_agents.agents[1].gathered = k_info_quarter_duration;
+    EXPECT_EQ(agentIds(assemble().scene.bots), (Ids{k_mate, k_known, 7}));
+    EXPECT_EQ(agentIds(m_state.overview_agents), (Ids{k_side.agent_id, k_mate, k_known, 7}));
+}
+
+TEST_F(TeamWatcherTest, UnknownEnemyObjectsAreInNeitherTheSceneNorTheMinimap) {
+    ASSERT_NO_FATAL_FAILURE(underTheDeathCam());
+    FrameAssembly const a = assemble();
+    expectObjects(a, {10, 11}, {20, 21}, {30, 31}, {40, 41});
+    expectOverviewObjects({10, 11}, {10, 11, 20, 21}, {40, 41});
+}
+
+TEST_F(TeamWatcherTest, RubberPatchesFlagsAndTheRosterAreNotFiltered) {
+    ASSERT_NO_FATAL_FAILURE(waitingForItsTurn());
+    FrameAssembly const a = assemble();
+    EXPECT_EQ(a.scene.rubber_patches.size(), m_view->rubber_patches->size());
+    EXPECT_EQ(a.scene.flags.size(), m_view->flags->size());
+    EXPECT_EQ(m_state.overview_frame.flags.size(), m_view->flags->size());
+    ASSERT_EQ(a.scene.roster.size(), 1U);
+    EXPECT_EQ(a.scene.roster[0].agent_id, 8U);
+}
+
+TEST_F(TeamWatcherTest, WithoutATeamWatcherTheSceneListsEqualTheViews) {
+    struct Case {
+        char const* what;
+        bool spectator_hud;
+        std::function<void()> set;
+    };
+    std::vector<Case> const cases{
+        {"playing with a body", false, [this] { m_view->local.has_body = true; }},
+        {"a spectator", true,
+         [this] {
+             m_view->local.bodiless_kind = ui::BodilessKind::k_watching;
+             m_view->local.server_team = k_spectator_team;
+             m_in.knowledge = nullptr;
+             m_in.round_knowledge = nullptr;
+         }},
+        {"a kill-cam", true,
+         [this] {
+             m_death.killcam_on = true;
+             m_in.knowledge = nullptr;
+             m_in.round_knowledge = nullptr;
+         }},
+        {"a highlight", true,
+         [this] {
+             m_death.killcam_on = false;
+             m_view->highlight.active = true;
+         }},
+        {"a replay filtered by its POV agent's knowledge", true,
+         [this] {
+             m_view->highlight.active = false;
+             m_session.replay_mode = true;
+             m_in.knowledge = &m_agents;
+         }},
+        {"round knowledge alone", true,
+         [this] {
+             m_in.knowledge = nullptr;
+             m_in.round_knowledge = &m_rounds;
+         }},
+    };
+    for (Case const& c : cases) {
+        SCOPED_TRACE(c.what);
+        m_view->local.has_body = false;
+        c.set();
+        begin();
+        ASSERT_EQ(m_state.spectator_hud_active, c.spectator_hud);
+        FrameAssembly const a = assemble();
+        EXPECT_EQ(agentIds(a.scene.bots), agentIds(*m_view->others));
+        EXPECT_TRUE(a.scene.withheld_agents.empty());
+        EXPECT_TRUE(a.scene.withheld_deployables.empty());
+        expectObjects(a, {10, 11, 12, 13}, {20, 21, 22, 23}, {30, 31, 32, 33}, {40, 41, 42, 43});
+        expectOverviewObjects({10, 11, 12, 13}, {10, 11, 12, 13, 20, 21, 22, 23}, {40, 41, 42, 43});
+        Ids everyone = agentIds(*m_view->others);
+        if (a.ego_in_world) everyone.insert(everyone.begin(), k_side.agent_id);
+        EXPECT_EQ(agentIds(m_state.overview_agents), everyone);
+    }
+}
+
+TEST_F(TeamWatcherTest, DebugSpectateDrawsTheWholeViewAndTheEgo) {
+    m_view->local.has_body = true;
+    m_cameras.debug_spectate = true;
+    beginAssemblyFrame(m_state, *m_view, m_session, m_death, true, m_in.now_ns);
+    FrameAssembly const a = assemble();
+    EXPECT_EQ(agentIds(a.scene.bots), (Ids{k_mate, k_known, 7, 8, k_side.agent_id}));
+    EXPECT_TRUE(a.scene.withheld_agents.empty());
+    EXPECT_TRUE(a.scene.withheld_deployables.empty());
+    expectObjects(a, {10, 11, 12, 13}, {20, 21, 22, 23}, {30, 31, 32, 33}, {40, 41, 42, 43});
+}
+
+TEST_F(TeamWatcherTest, TheSceneListsTheAgentsAndDeployablesItLeavesOut) {
+    ASSERT_NO_FATAL_FAILURE(underTheDeathCam());
+    FrameAssembly const cam = assemble();
+    EXPECT_EQ(agentIds(cam.scene.withheld_agents), (Ids{7, 8}));
+    EXPECT_EQ(cam.scene.withheld_deployables, (Ids{32, 33}));
+
+    ASSERT_NO_FATAL_FAILURE(waitingForItsTurn());
+    FrameAssembly const waiting = assemble();
+    EXPECT_EQ(agentIds(waiting.scene.withheld_agents), (Ids{7, 8}));
+    EXPECT_EQ(waiting.scene.withheld_deployables, (Ids{32, 33}));
+}
+
+TEST_F(TeamWatcherTest, AnAgentIsNoLongerWithheldOnceKnownOrGoneFromTheView) {
+    ASSERT_NO_FATAL_FAILURE(underTheDeathCam());
+    m_agents.agents[1].gathered = k_info_quarter_duration;
+    EXPECT_EQ(agentIds(assemble().scene.withheld_agents), (Ids{8}));
+    m_view->others = published<PlayerState>({agent(k_mate, 1), agent(k_known, 2)});
+    EXPECT_TRUE(assemble().scene.withheld_agents.empty()) << "a body out of the view: it died";
+}
+
+TEST_F(TeamWatcherTest, TheSpectatorHudListsOnlyTheOwnTeam) {
+    m_reload.spectator_hud_layout.elements = {
+        parseOk("type=player_list anchor=left size=380,300 team=0"),
+        parseOk("type=player_list anchor=left size=380,300 team=1"),
+        parseOk("type=player_list anchor=right size=380,300 team=2"),
+        parseOk("type=player_list anchor=right size=380,300 team=" +
+                std::to_string(int{render::k_hud_max_team})),
+        parseOk("type=player_list anchor=left size=380,300 team=1 enabled=0"),
+        parseOk("type=timeline anchor=bottom offset=0,-12 size=900,28"),
+    };
+    ASSERT_NO_FATAL_FAILURE(waitingForItsTurn());
+    (void)assemble();
+    EXPECT_EQ(rowIds(), (Ids{k_mate}));
+    EXPECT_EQ(drawnEnabled(), (std::vector<bool>{true, true, false, false, false, true}));
+}
+
+TEST_F(TeamWatcherTest, AFollowViewsPlayerLayoutListsOnlyTheOwnTeam) {
+    m_reload.hud_layout.elements = {
+        parseOk("type=player_list anchor=left size=300,180 team=follow"),
+        parseOk("type=player_list anchor=right size=300,180 team=2"),
+        parseOk("type=player_list anchor=right size=300,180 team=0"),
+    };
+    ASSERT_NO_FATAL_FAILURE(waitingForItsTurn());
+    followMate(ui::FollowView::k_first);
+    (void)assemble();
+    ASSERT_TRUE(m_state.follow_hud_active);
+    EXPECT_EQ(rowIds(), (Ids{k_mate}));
+    EXPECT_EQ(drawnEnabled(), (std::vector<bool>{true, false, true}));
+}
+
+TEST_F(TeamWatcherTest, TheEnemysListGoesWhenTheWatchStartsAndReturnsWhenItEnds) {
+    m_reload.spectator_hud_layout.elements = {
+        parseOk("type=player_list anchor=right size=380,300 team=2")};
+    ASSERT_NO_FATAL_FAILURE(waitingForItsTurn());
+    for (bool const watching : {false, true, false}) {
+        m_in.round_knowledge = watching ? &m_rounds : nullptr;
+        (void)assemble();
+        EXPECT_EQ(drawnEnabled(), (std::vector<bool>{!watching})) << watching;
+        EXPECT_EQ(rowIds(), watching ? (Ids{k_mate}) : (Ids{k_mate, k_known, 7, 8})) << watching;
+    }
+}
+
+TEST_F(TeamWatcherTest, AWatcherOfATeamlessSideKeepsOnlyItsOwnRowAndEveryList) {
+    m_reload.spectator_hud_layout.elements = {
+        parseOk("type=player_list anchor=left size=380,300 team=0"),
+        parseOk("type=player_list anchor=right size=380,300 team=2")};
+    m_agents.side = KnowledgeSide{0, k_side.agent_id};
+    m_rounds.side = m_agents.side;
+    m_view->team_count = 0;
+    m_view->local.server_team = 0;
+    m_reload.teamless_spectator_hud_layout = m_reload.spectator_hud_layout;
+    ASSERT_NO_FATAL_FAILURE(waitingForItsTurn());
+    FrameAssembly const a = assemble();
+    EXPECT_EQ(agentIds(a.scene.bots), (Ids{k_known})) << "a team-mate is an enemy of a lone side";
+    EXPECT_TRUE(rowIds().empty()) << "no body, no own row";
+    EXPECT_EQ(drawnEnabled(), (std::vector<bool>{true, true}));
+
+    ASSERT_NO_FATAL_FAILURE(underTheDeathCam());
+    (void)assemble();
+    EXPECT_EQ(rowIds(), (Ids{k_side.agent_id}));
+}
+
+// The player of a teamless match: knowledge side, view and spectator layout agree on it.
+class TeamlessWatcherTest : public TeamWatcherTest {
+   protected:
+    TeamlessWatcherTest() {
+        m_agents.side = KnowledgeSide{0, k_side.agent_id};
+        m_rounds.side = m_agents.side;
+        m_view->team_count = 0;
+        m_view->local.server_team = 0;
+        m_view->local.state.spawn.team_id = 0;
+        m_view->others =
+            published<PlayerState>({agent(k_mate, 0), agent(k_known, 0), agent(7, 0), agent(8, 0)});
+    }
+};
+
+// A flag in the hands of `holder`.
+FlagState carriedBy(std::uint64_t holder) {
+    FlagState flag;
+    flag.live.phase = FlagPhase::k_carried;
+    flag.live.holder = holder;
+    return flag;
+}
+
+TEST_F(TeamlessWatcherTest, TheRowsAreTheOwnOneAndTheFlagCarriers) {
+    ASSERT_NO_FATAL_FAILURE(underTheDeathCam());
+    (void)assemble();
+    EXPECT_EQ(rowIds(), (Ids{k_side.agent_id})) << "nobody carries a flag";
+
+    m_view->flags = published<FlagState>({carriedBy(k_known)});
+    EXPECT_TRUE(assemble().watcher);
+    EXPECT_EQ(rowIds(), (Ids{k_known, k_side.agent_id}));
+
+    m_view->flags = published<FlagState>({carriedBy(7), carriedBy(k_known)});
+    (void)assemble();
+    EXPECT_EQ(rowIds(), (Ids{k_known, 7, k_side.agent_id}));
+
+    FlagState dropped = carriedBy(k_known);
+    dropped.live.phase = FlagPhase::k_dropped;
+    m_view->flags = published<FlagState>({dropped});
+    (void)assemble();
+    EXPECT_EQ(rowIds(), (Ids{k_side.agent_id})) << "the flag was dropped";
+}
+
+// The score table lists every player, the bodiless one included.
+TEST_F(TeamlessWatcherTest, WithoutABodyTheScoreTableAddsOnlyTheOwnRow) {
+    std::vector<PlayerScore> stats;
+    for (std::uint64_t const id : {k_mate, k_known, std::uint64_t{7}, k_side.agent_id}) {
+        PlayerScore score;
+        score.agent_id = id;
+        score.present = true;
+        stats.push_back(score);
+    }
+    m_view->stats = published<PlayerScore>(std::move(stats));
+    m_view->flags = published<FlagState>({carriedBy(k_known)});
+    m_view->local.has_body = false;
+    m_view->local.bodiless_kind = ui::BodilessKind::k_waiting_turn;
+    begin();
+    ASSERT_TRUE(m_state.spectator_hud_active);
+    EXPECT_TRUE(assemble().watcher);
+    ASSERT_EQ(rowIds(), (Ids{k_known, k_side.agent_id}));
+    EXPECT_EQ(m_state.spectator_rows[1].status, render::SpectatorStatus::k_dead);
+}
+
+TEST_F(TeamlessWatcherTest, TheFollowedCarriersRowIsMarkedInEveryFollowView) {
+    m_view->flags = published<FlagState>({carriedBy(k_known)});
+    ASSERT_NO_FATAL_FAILURE(underTheDeathCam());
+    for (ui::FollowView const view :
+         {ui::FollowView::k_first, ui::FollowView::k_third, ui::FollowView::k_freelook}) {
+        SCOPED_TRACE(static_cast<int>(view));
+        follow(k_known, view);
+        FrameAssembly const a = assemble();
+        ASSERT_NE(a.hud.followed, nullptr);
+        EXPECT_EQ(a.hud.followed->spawn.agent_id, k_known);
+        ASSERT_EQ(rowIds(), (Ids{k_known, k_side.agent_id}));
+        EXPECT_TRUE(m_state.spectator_rows[0].followed);
+        EXPECT_FALSE(m_state.spectator_rows[1].followed);
+    }
+}
+
+TEST_F(TeamWatcherTest, ANumberedWatchersRowsDoNotGainAnEnemyCarrier) {
+    m_view->flags = published<FlagState>({carriedBy(k_known)});
+    ASSERT_NO_FATAL_FAILURE(underTheDeathCam());
+    EXPECT_TRUE(assemble().watcher);
+    EXPECT_EQ(rowIds(), (Ids{k_mate, k_side.agent_id}));
+}
+
+// -- which frames are a team watcher's ----------------------------------------------------------
+
+// The death cam's pose shows for the first time after this frame's start was taken: the spectator
+// HUD is still off, the scene is filtered already.
+TEST_F(TeamWatcherTest, TheFirstFrameOfADeathCamIsFiltered) {
+    m_view->local.has_body = true;
+    begin();
+    ASSERT_FALSE(m_state.spectator_hud_active);
+    m_death.death_cam = DeathCam{};
+    m_death.death_cam_posed = true;
+    FrameAssembly const a = assemble();
+    EXPECT_TRUE(a.watcher);
+    EXPECT_EQ(agentIds(a.scene.bots), (Ids{k_mate, k_known}));
+    expectObjects(a, {10, 11}, {20, 21}, {30, 31}, {40, 41});
+    expectOverviewObjects({10, 11}, {10, 11, 20, 21}, {40, 41});
+}
+
+TEST_F(TeamWatcherTest, TheSpawnMapWithoutALiveBodyShowsOnlyWhatTheSideKnows) {
+    for (bool const held_body : {false, true}) {
+        SCOPED_TRACE(held_body ? "held body" : "no body");
+        ASSERT_NO_FATAL_FAILURE(onTheSpawnMap(held_body, held_body));
+        EXPECT_TRUE(assemble().watcher);
+        expectOverviewObjects({10, 11}, {10, 11, 20, 21}, {40, 41});
+        Ids known{k_mate, k_known};
+        if (held_body) known.insert(known.begin(), k_side.agent_id);
+        EXPECT_EQ(agentIds(m_state.overview_agents), known);
+    }
+}
+
+TEST_F(TeamWatcherTest, TheSpawnMapWithALiveBodyShowsEveryRoundAndBlast) {
+    ASSERT_NO_FATAL_FAILURE(onTheSpawnMap(/*has_body=*/true, /*held=*/false));
+    EXPECT_FALSE(assemble().watcher);
+    expectOverviewObjects({10, 11, 12, 13}, {10, 11, 12, 13, 20, 21, 22, 23}, {40, 41, 42, 43});
+}
+
+TEST_F(TeamWatcherTest, OnTheSpawnMapThePlayerLayoutLosesTheOtherTeamsList) {
+    m_reload.hud_layout.elements = {
+        parseOk("type=player_list anchor=left size=300,180 team=1"),
+        parseOk("type=player_list anchor=right size=300,180 team=2"),
+        parseOk("type=player_list anchor=right size=300,180 team=0"),
+    };
+    ASSERT_NO_FATAL_FAILURE(onTheSpawnMap(/*has_body=*/false, /*held=*/false));
+    (void)assemble();
+    EXPECT_EQ(drawnEnabled(), (std::vector<bool>{true, false, true}));
+
+    ASSERT_NO_FATAL_FAILURE(onTheSpawnMap(/*has_body=*/true, /*held=*/false));
+    (void)assemble();
+    EXPECT_EQ(drawnEnabled(), (std::vector<bool>{true, true, true})) << "a live body";
+}
+
+TEST_F(TeamWatcherTest, ATeamlessWatchersOwnRowIsTheOnlyOneInAFollowViewToo) {
+    m_agents.side = KnowledgeSide{0, k_side.agent_id};
+    m_rounds.side = m_agents.side;
+    m_view->team_count = 0;
+    m_view->local.server_team = 0;
+    ASSERT_NO_FATAL_FAILURE(underTheDeathCam());
+    EXPECT_TRUE(assemble().watcher);
+    EXPECT_EQ(rowIds(), (Ids{k_side.agent_id}));
+    m_view->local.has_body = false;
+    EXPECT_TRUE(assemble().watcher);
+    EXPECT_TRUE(rowIds().empty()) << "no body, no own row";
+}
+
+TEST_F(TeamWatcherTest, WatcherSaysWhetherTheFrameIsATeamWatchers) {
+    struct Case {
+        char const* what;
+        bool watcher;
+        std::function<void()> set;
+    };
+    std::vector<Case> const cases{
+        {"a living player", false, [this] { m_view->local.has_body = true; }},
+        {"the death cam", true, [this] { underTheDeathCam(); }},
+        {"the death cam without agent knowledge", false, [this] { m_in.knowledge = nullptr; }},
+        {"the death cam without round knowledge", false,
+         [this] {
+             m_in.knowledge = &m_agents;
+             m_in.round_knowledge = nullptr;
+         }},
+        {"debug spectate under the death cam", false,
+         [this] {
+             m_in.round_knowledge = &m_rounds;
+             m_cameras.debug_spectate = true;
+         }},
+        {"the wait for a shootout turn", true,
+         [this] {
+             m_cameras.debug_spectate = false;
+             m_death = DeathState{};
+             waitingForItsTurn();
+         }},
+        {"the spawn map without a body", true, [this] { onTheSpawnMap(false, false); }},
+        {"the spawn map with a held body", true, [this] { onTheSpawnMap(true, true); }},
+        {"the spawn map with a live body", false, [this] { onTheSpawnMap(true, false); }},
+        {"debug spectate on the spawn map", false,
+         [this] {
+             onTheSpawnMap(false, false);
+             m_cameras.debug_spectate = true;
+         }},
+        {"a playback, which has no round knowledge", false,
+         [this] {
+             m_cameras.debug_spectate = false;
+             m_screen.app_mode = AppMode::k_playing;
+             m_view->replay_playback.active = true;
+             m_view->replay_playback.live = true;
+             m_death.killcam_on = true;
+             m_in.knowledge = nullptr;
+             m_in.round_knowledge = nullptr;
+         }},
+    };
+    for (Case const& c : cases) {
+        SCOPED_TRACE(c.what);
+        ASSERT_NO_FATAL_FAILURE(c.set());
+        beginAssemblyFrame(m_state, *m_view, m_session, m_death, m_cameras.debug_spectate,
+                           m_in.now_ns);
+        FrameAssembly const a = assemble();
+        EXPECT_EQ(a.watcher, c.watcher);
+        EXPECT_EQ(a.scene.withheld_agents.empty(), !c.watcher);
+    }
+}
+
 // -- the hidden spectator HUD ----------------------------------------------------------------
 
 TEST_F(FollowHudTest, AHiddenSpectatorHudDrawsAnEmptyLayoutWithoutRows) {
@@ -1669,7 +2762,7 @@ TEST_F(FrameAssemblyTest, TheHiddenFlagWithoutTheSpectatorHudDrawsThePlayerLayou
     EXPECT_EQ(&activeHudLayout(m_state, m_reload), &m_reload.hud_layout);
     FrameAssembly const a = assemble();
     EXPECT_FALSE(a.hud_hidden);
-    EXPECT_EQ(a.hud.layout, &m_reload.hud_layout);
+    expectDrawnFrom(a, m_reload.hud_layout, "drawn");
 }
 
 TEST_F(FrameAssemblyTest, TheHiddenFlagSurvivesAFrameWithTheSpectatorHudOn) {
@@ -1702,6 +2795,7 @@ TEST_F(FollowHudTest, APressOnAPlayerRowDoesNothingWhileTheHudIsHidden) {
     auto const spots = spectatorPressSpots();
     ASSERT_EQ(spots.size(), 2U);
     m_state.hud_hidden = true;
+    drawLayout();
     for (auto const& [x, y] : spots) {
         HudPointerOutput const out = press(x, y);
         EXPECT_FALSE(out.hit) << x << "," << y;
@@ -1710,6 +2804,7 @@ TEST_F(FollowHudTest, APressOnAPlayerRowDoesNothingWhileTheHudIsHidden) {
     EXPECT_FALSE(m_requests.playback.has_value());
 
     m_state.hud_hidden = false;
+    drawLayout();
     HudPointerOutput const shown = press(spots[0].first, spots[0].second);
     EXPECT_TRUE(shown.hit);
     EXPECT_EQ(shown.follow_agent, std::optional<std::uint64_t>{k_followed});
@@ -2159,7 +3254,7 @@ class TeamlessReplaySmokeTest : public FrameAssemblyTest {
 TEST_F(TeamlessReplaySmokeTest, SmokeATeamlessReplayListsBothPlayersInTheOneEnabledList) {
     replayWith(0, 0, 0);
     FrameAssembly const a = assemble();
-    EXPECT_EQ(a.hud.layout, &m_reload.teamless_spectator_hud_layout);
+    expectDrawnFrom(a, m_reload.teamless_spectator_hud_layout, "drawn");
     ASSERT_NE(a.hud.spectator_rows, nullptr);
     EXPECT_TRUE(lists(*a.hud.spectator_rows, 7));
     EXPECT_TRUE(lists(*a.hud.spectator_rows, 8));
@@ -2180,7 +3275,7 @@ TEST_F(TeamlessReplaySmokeTest, SmokeATeamlessReplayListsBothPlayersInTheOneEnab
 TEST_F(TeamlessReplaySmokeTest, SmokeATwoTeamReplayDrawsTheParsedLayout) {
     replayWith(2, 1, 2);
     FrameAssembly const a = assemble();
-    EXPECT_EQ(a.hud.layout, &m_reload.spectator_hud_layout);
+    expectDrawnFrom(a, m_reload.spectator_hud_layout, "drawn");
 }
 
 // -- minimap level ----------------------------------------------------------------------------

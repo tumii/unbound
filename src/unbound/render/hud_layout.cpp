@@ -363,6 +363,30 @@ std::optional<std::uint8_t> parseHudTeam(std::string const& s) {
     return static_cast<std::uint8_t>(value);
 }
 
+/// \brief `a` reflected about the vertical centre line: left and right references swap, the
+///   centre column stays.
+HudAnchor mirrorAnchor(HudAnchor a) {
+    switch (a) {
+        case HudAnchor::k_top_left:
+            return HudAnchor::k_top_right;
+        case HudAnchor::k_top_right:
+            return HudAnchor::k_top_left;
+        case HudAnchor::k_left:
+            return HudAnchor::k_right;
+        case HudAnchor::k_right:
+            return HudAnchor::k_left;
+        case HudAnchor::k_bottom_left:
+            return HudAnchor::k_bottom_right;
+        case HudAnchor::k_bottom_right:
+            return HudAnchor::k_bottom_left;
+        case HudAnchor::k_top:
+        case HudAnchor::k_center:
+        case HudAnchor::k_bottom:
+            return a;
+    }
+    return a;
+}
+
 struct HudAnchorFraction {
     float x = 0.0f;
     float y = 0.0f;
@@ -446,6 +470,22 @@ std::variant<HudElement, HudParseError> parseHudElement(std::string_view line,
                 e.enabled = true;
             } else {
                 return HudParseError{line_index, "enabled must be 0 or 1"};
+            }
+        } else if (key == "when") {
+            if (value == "always") {
+                e.when = HudShowWhen::k_always;
+            } else if (value == "follow") {
+                e.when = HudShowWhen::k_follow;
+            } else {
+                return HudParseError{line_index, "when must be always or follow"};
+            }
+        } else if (key == "mirror") {
+            if (value == "none") {
+                e.mirror_follow = false;
+            } else if (value == "follow") {
+                e.mirror_follow = true;
+            } else {
+                return HudParseError{line_index, "mirror must be none or follow"};
             }
         } else if (key == "anchor") {
             std::optional<HudAnchor> const a = anchorFromString(value);
@@ -630,7 +670,9 @@ std::variant<HudElement, HudParseError> parseHudElement(std::string_view line,
             }
             seen_team_bg = true;
         } else if (key == "team") {
-            std::optional<std::uint8_t> const team = parseHudTeam(value);
+            e.team_follow = value == "follow";
+            std::optional<std::uint8_t> const team =
+                e.team_follow ? std::uint8_t{0} : parseHudTeam(value);
             if (!team.has_value()) {
                 return HudParseError{line_index,
                                      "team must be 0.." + std::to_string(k_hud_max_team)};
@@ -707,7 +749,7 @@ std::variant<HudElement, HudParseError> parseHudElement(std::string_view line,
     }
     if (e.type == HudElementType::k_player_list) {
         if (!seen_team) return HudParseError{line_index, "missing required key: team"};
-    } else if (seen_team) {
+    } else if (seen_team && e.type != HudElementType::k_voice_timers) {
         return HudParseError{line_index, "unknown key: team"};
     }
     if (e.type == HudElementType::k_voice_timers) {
@@ -724,15 +766,20 @@ std::string serializeHudElement(HudElement const& e) {
     if (!e.name.empty()) out << " name=" << e.name;
     if (!e.group.empty()) out << " group=" << e.group;
     if (!e.enabled) out << " enabled=0";
+    if (e.when == HudShowWhen::k_follow) out << " when=follow";
+    if (e.mirror_follow) out << " mirror=follow";
     out << " anchor=" << anchorToString(e.anchor);
     if (e.pivot != e.anchor) out << " pivot=" << anchorToString(e.pivot);
     out << " offset=" << formatFloat(e.offset_x) << "," << formatFloat(e.offset_y);
     if (typeRequiresSize(e.type) || e.width != 0.0f || e.height != 0.0f) {
         out << " size=" << formatFloat(e.width) << "," << formatFloat(e.height);
     }
-    if (e.type == HudElementType::k_player_list) out << " team=" << static_cast<int>(e.team);
     if (e.type == HudElementType::k_voice_timers) {
         out << " timers=" << (e.timers == HudTimerSide::k_defense ? "defense" : "offense");
+    }
+    if (e.type == HudElementType::k_player_list ||
+        (e.type == HudElementType::k_voice_timers && (e.team != 0 || e.team_follow))) {
+        out << " team=" << (e.team_follow ? "follow" : std::to_string(e.team));
     }
     if (e.color != HudColor{255, 255, 255, 255}) out << " color=" << colorToString(e.color);
     if (e.bg != HudColor{0, 0, 0, 0}) out << " bg=" << colorToString(e.bg);
@@ -811,6 +858,28 @@ HudRect resolveHudRect(HudElement const& e, float viewport_w, float viewport_h, 
     return HudRect{anchor_x - pivot_frac.x * w, anchor_y - pivot_frac.y * h, w, h};
 }
 
+std::optional<HudElement> resolveFollowElement(HudElement const& e,
+                                               std::optional<std::uint8_t> followed_team) {
+    bool const following = followed_team.has_value() && *followed_team <= k_hud_max_team;
+    if (!following) {
+        if (e.when == HudShowWhen::k_follow || e.team_follow) return std::nullopt;
+        return e;
+    }
+    HudElement resolved = e;
+    if (e.team_follow) {
+        resolved.team = *followed_team;
+        resolved.team_follow = false;
+    }
+    if (e.mirror_follow && *followed_team == 2) {
+        resolved.anchor = mirrorAnchor(e.anchor);
+        resolved.pivot = mirrorAnchor(e.pivot);
+        resolved.offset_x = -e.offset_x;
+        resolved.from_x = -e.from_x;
+        resolved.to_x = -e.to_x;
+    }
+    return resolved;
+}
+
 float followAnnouncementCentreY(HudLayout const& layout, float viewport_w, float viewport_h) {
     float score_bottom = 0.0f;
     for (HudElement const& e : layout.elements) {
@@ -871,13 +940,6 @@ std::string noRoomWarning(std::string const& name, float viewport_w, float viewp
 }
 
 }  // namespace
-
-HudRect weaponsBackdropRect(HudRect const& rect, std::size_t row_count) {
-    if (row_count == 0) return HudRect{rect.x, rect.y + rect.h, rect.w, 0.0f};
-    float const h = (static_cast<float>(row_count) * k_hud_row_pitch_px) +
-                    (2.0f * k_hud_row_backdrop_margin_px);
-    return HudRect{rect.x, rect.y + rect.h - h, rect.w, h};
-}
 
 HudFit fitHudLines(std::array<std::string, 64> const& lines, float viewport_w, float viewport_h) {
     HudFit fit{.lines = lines, .warnings = {}};
@@ -1452,6 +1514,41 @@ std::array<std::string, 64> defaultHudLines() {
     place(match_strip, HudElementType::k_match_strip, "match_strip", HudAnchor::k_top, 0.0f, 72.0f,
           0.0f, 0.0f);
     lines[next++] = serializeHudElement(match_strip);
+
+    // The followed player's additions, drawn only while a player is followed, in the column between
+    // the right speed bar and the weapons box: the list of that player's team, then the replay
+    // timeline (its clocks draw outside the element) and, under it, the transport and speed dial.
+    HudElement pov_team;
+    place(pov_team, HudElementType::k_player_list, "pov_team", HudAnchor::k_right, -44.0f, -5.5f,
+          300.0f, 173.0f);
+    pov_team.when = HudShowWhen::k_follow;
+    pov_team.team_follow = true;
+    pov_team.font_px = 12.0f;
+    pov_team.bg = HudColor{0, 0, 0, 0x70};
+    pov_team.border_px = 1.0f;
+    pov_team.team_border = true;
+    pov_team.team_bg = true;
+    lines[next++] = serializeHudElement(pov_team);
+
+    HudElement pov_timeline;
+    place(pov_timeline, HudElementType::k_timeline, "pov_timeline", HudAnchor::k_bottom_right,
+          -86.0f, -256.0f, 276.0f, 18.0f);
+    pov_timeline.when = HudShowWhen::k_follow;
+    pov_timeline.font_px = 11.0f;
+    lines[next++] = serializeHudElement(pov_timeline);
+
+    HudElement pov_transport;
+    place(pov_transport, HudElementType::k_transport, "pov_transport", HudAnchor::k_bottom_right,
+          -264.0f, -224.0f, 140.0f, 28.0f);
+    pov_transport.when = HudShowWhen::k_follow;
+    pov_transport.font_px = 11.0f;
+    lines[next++] = serializeHudElement(pov_transport);
+
+    HudElement pov_speed;
+    place(pov_speed, HudElementType::k_speed_dial, "pov_speed", HudAnchor::k_bottom_right, -44.0f,
+          -224.0f, 212.0f, 28.0f);
+    pov_speed.when = HudShowWhen::k_follow;
+    lines[next++] = serializeHudElement(pov_speed);
 
     return lines;
 }

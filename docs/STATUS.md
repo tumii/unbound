@@ -23,9 +23,9 @@ When behaviour changes, rewrite the affected bullet in place, in the area file a
 
 ## Current versions
 
-- Snapshot format `k_snapshot_format_version` = 87 (`sync/serialization.hpp`). Bump on a layout or decode-range change; old files and peers fail.
-- Kernel identity `k_kernel_identity_hash` = `0x7cd39865533e2d6b` and `k_ski_lock_identity_hash` = `0xe5632ae905aadc86` (the second rides a ski lock on a stacked map; `physics/kernel_identity_test.cc`). Changes with sim behaviour, snapshot layout or any snapshot version bump (the version byte is in the hashed header).
-- Game version `k_game_version` = 2651A (`unbound/common/game_version.hpp`, the last row of `k_game_versions`; format YYCWA: ISO week-year, ISO week, letter A-Z). Shown on the HUD stamp, the browser panel and info page top bars and the host start-up line; carried in the Hello, the join refusal and the server-info reply; stored in every replay header next to the snapshot version; a replay from another version or snapshot fails to load. Cut only at a series end (`docs/ORCHESTRATION.md`, "Game version cut").
+- Snapshot format `k_snapshot_format_version` = 88 (`sync/serialization.hpp`). Bump on a layout or decode-range change; old files and peers fail.
+- Kernel identity `k_kernel_identity_hash` = `0xac05d477419d1032` and `k_ski_lock_identity_hash` = `0xaf485e939a4df20a` (the second rides a ski lock on a stacked map; `physics/kernel_identity_test.cc`). Changes with sim behaviour, snapshot layout or any snapshot version bump (the version byte is in the hashed header).
+- Game version `k_game_version` = 2652B (`unbound/common/game_version.hpp`, the last row of `k_game_versions`; format YYCWA: ISO week-year, ISO week, letter A-Z). Shown on the HUD stamp, the browser panel and info page top bars and the host start-up line; carried in the Hello, the join refusal and the server-info reply; stored in every replay header next to the snapshot version; a replay from another version or snapshot fails to load. Cut only at a series end (`docs/ORCHESTRATION.md`, "Game version cut").
 - `.map.ubd`: dev format with a hand-bumped version after the magic (`k_map_format_version`); a stale file fails with the rebake hint; bump it and rebake all on layout change. Wire: the Hello carries the game version; a mismatch is refused (k_version_mismatch).
 - Config: `default.<domain>.cfg` lists every descriptor key (pinned by `config/default_config_files_test`); a new field is one descriptor edit plus the default file.
 
@@ -50,7 +50,7 @@ Each heading names its detail file. The bullets here are the map of the area; th
 - Pose rules in `//src/unbound/animation` (3D only): look rig, ground lean, arm and hand follow, thruster slew, flag reach, hand carry, flight tuck. Relation tests bind every geometry change: run them before re-tuning a body number.
 
 ### Game modes and match flow: `docs/status/modes.md`
-- `ModeRules` presets by `game_mode` (roam, tdm, ctf, duel, shootout, slice_wars; default duel on `drop`, no bots); `MatchState` stepped by `rules/match.hpp` (warmup -> live -> intermission, ready voting, countdowns); shootout in `rules/shootout.hpp`; ladder, overtime, slice wars in `rules/`.
+- `ModeRules` presets by `game_mode` (roam, tdm, ctf, duel, shootout, slice_wars; default ctf on `dangerous_crossing_ta`, no bots); `MatchState` stepped by `rules/match.hpp` (warmup -> live -> intermission, ready voting, countdowns); shootout in `rules/shootout.hpp`; ladder, overtime, slice wars in `rules/`.
 - Teams: team 0 is MERC; `assignTeam`/`assignSpectator` are the only team changes; `damageLands` is the single friendly-fire rule; mode changes keep teams per `teamKeptAcrossModeChange`.
 - Stats, awards, roles and CTF role points (`rules/match_stats.hpp`, `rules/awards.hpp`, `rules/role_points.hpp`, `game/player_role.hpp`); scoreboard SCORE rule. Tutorial in `tutorial/`.
 

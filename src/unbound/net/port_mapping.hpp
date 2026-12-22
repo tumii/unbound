@@ -31,10 +31,14 @@ struct PortMappingResult {
 };
 
 /// \brief Asks the LAN's UPnP gateway to forward UDP \p port to this machine, same external port.
-/// \detail Blocks up to \p discovery_timeout (miniupnpc imposes its own floor of roughly one
-///   second on discovery, so a smaller value still waits that long) plus a few HTTP round trips
-///   on the LAN. Never throws; any miniupnpc failure (no gateway, a malformed reply, an
-///   allocation failure) surfaces as k_no_gateway or k_refused instead. Only
+/// \detail \p discovery_timeout is a wait per searched device type, not a bound on the call.
+///   miniupnpc searches four types one after another (InternetGatewayDevice:1,
+///   WANIPConnection:1, WANPPPConnection:1, upnp:rootdevice), never waiting less than 1 s for one,
+///   so while nothing answers, discovery blocks for four times the larger of \p discovery_timeout
+///   and 1 s: 4 s for 50 ms, 8 s for 2 s. It is shorter where the multicast cannot be sent (only
+///   the last type's wait remains). Devices that answer end the search early or stretch it, and a
+///   few HTTP round trips on the LAN follow. Never throws; any miniupnpc failure (no gateway, a
+///   malformed reply, an allocation failure) surfaces as k_no_gateway or k_refused instead. Only
 ///   UPNP_GetValidIGD's UPNP_CONNECTED_IGD (1) and UPNP_PRIVATEIP_IGD (2) results are acted on --
 ///   the same two upnpc.c's own AddRedirect proceeds on by default; UPNP_DISCONNECTED_IGD (3) and
 ///   UPNP_UNKNOWN_DEVICE (4), which upnpc.c itself refuses without an explicit --ignore, surface
@@ -59,11 +63,11 @@ struct PortMappingResult {
                                                       std::chrono::milliseconds discovery_timeout);
 
 /// \brief Removes the mapping requestUdpPortMapping made for UDP \p port.
-/// \detail Best effort: returns false when no gateway answered within \p discovery_timeout
-///   (subject to miniupnpc's own roughly-one-second discovery floor, same as
-///   requestUdpPortMapping), the discovered IGD is not one of the two states
-///   requestUdpPortMapping itself acts on (UPNP_CONNECTED_IGD / UPNP_PRIVATEIP_IGD), or the
-///   gateway refused the deletion (e.g. no such entry). Never throws.
+/// \detail Best effort. Blocks as requestUdpPortMapping does: \p discovery_timeout is a wait per
+///   searched device type (four, none shorter than 1 s), so four times the larger of the two while
+///   nothing answers. Returns false when no gateway answered, the discovered IGD is not one of the
+///   two states requestUdpPortMapping itself acts on (UPNP_CONNECTED_IGD / UPNP_PRIVATEIP_IGD), or
+///   the gateway refused the deletion (e.g. no such entry). Never throws.
 /// \pre port != 0. Call off the sim and net threads (blocking network I/O).
 bool releaseUdpPortMapping(std::uint16_t port, std::chrono::milliseconds discovery_timeout);
 

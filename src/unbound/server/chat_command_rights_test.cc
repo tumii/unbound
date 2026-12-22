@@ -569,6 +569,42 @@ TEST(AdminLoginTest, TheChecksRunInTheirDocumentedOrder) {
                   "admin login is off");
 }
 
+// --- adminLogin ---------------------------------------------------------------------------------
+
+void expectLoginRefused(AdminAnswer const& answer, std::string const& line) {
+    EXPECT_FALSE(answer.granted) << line;
+    EXPECT_EQ(answer.line, line);
+}
+
+TEST(AdminLoginRuleTest, EachRefusalHasItsLine) {
+    expectLoginRefused(adminLogin({}, false, "pw"), "usage: /admin <password>");
+    expectLoginRefused(adminLogin({"pw"}, true, "pw"), "you are already admin");
+    expectLoginRefused(adminLogin({"pw"}, false, ""), "admin login is off");
+    expectLoginRefused(adminLogin({"nope"}, false, "pw"), "wrong admin password");
+    expectLoginRefused(adminLogin({"PW"}, false, "pw"), "wrong admin password");
+}
+
+TEST(AdminLoginRuleTest, TheChecksRunInTheirDocumentedOrder) {
+    expectLoginRefused(adminLogin({}, true, ""), "usage: /admin <password>");
+    expectLoginRefused(adminLogin({"x"}, true, ""), "you are already admin");
+    expectLoginRefused(adminLogin({"x"}, true, "pw"), "you are already admin");
+    expectLoginRefused(adminLogin({""}, false, ""), "admin login is off");
+}
+
+TEST(AdminLoginRuleTest, TheRightPasswordIsGrantedWithAnEmptyLine) {
+    AdminAnswer const answer = adminLogin({"pw"}, false, "pw");
+    EXPECT_TRUE(answer.granted);
+    EXPECT_EQ(answer.line, "");
+}
+
+TEST(AdminLoginRuleTest, ArgsAreJoinedBySingleSpaces) {
+    EXPECT_TRUE(adminLogin({"open", "sesame"}, false, "open sesame").granted);
+    expectLoginRefused(adminLogin({"open", "sesame"}, false, "open  sesame"),
+                       "wrong admin password");
+    expectLoginRefused(adminLogin({"open", "sesame"}, false, "opensesame"), "wrong admin password");
+    expectLoginRefused(adminLogin({"open"}, false, "open sesame"), "wrong admin password");
+}
+
 // --- /force admin -------------------------------------------------------------------------------
 
 TEST(ForceAdminTest, NoArgsGiveUsage) {

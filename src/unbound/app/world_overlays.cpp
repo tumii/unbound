@@ -91,7 +91,8 @@ WorldOverlayParts buildWorldOverlayParts(WorldOverlayInputs const& inputs,
 }
 
 PreviewOverlays assembleOverlays(PreviewOverlays const& frame_part, WorldOverlayParts const* parts,
-                                 FrameScene const& scene, ColorPalette const& palette) {
+                                 FrameScene const& scene, ColorPalette const& palette,
+                                 bool watcher) {
     PreviewOverlays out = frame_part;
     if (parts == nullptr) return out;
     std::optional<std::uint64_t> const lasered = frame_part.lasered_agent;
@@ -105,6 +106,11 @@ PreviewOverlays assembleOverlays(PreviewOverlays const& frame_part, WorldOverlay
             toTube(tube, sceneAgentColors(scene, palette, tube.agent_id, tube.team_id).effect));
     }
     for (OverlayBeamGeometry const& beam : parts->agent_beams) {
+        if (watcher && std::ranges::none_of(scene.agents, [&beam](RenderAgent const& agent) {
+                return agent.state.spawn.agent_id == beam.owner_id;
+            })) {
+            continue;
+        }
         RenderColor const color =
             sceneAgentColors(scene, palette, beam.owner_id, beam.team_id).player;
         out.agent_beams.push_back(MarkerBeam{beam.start_mm, beam.end_mm,
@@ -112,6 +118,12 @@ PreviewOverlays assembleOverlays(PreviewOverlays const& frame_part, WorldOverlay
                                              beam.owner_id, beam.hit});
     }
     for (OverlayBeamGeometry const& beam : parts->turret_beams) {
+        if (watcher &&
+            std::ranges::none_of(scene.deployables, [&beam](DeployableState const& deployable) {
+                return deployable.spawn.id == beam.deployable_id;
+            })) {
+            continue;
+        }
         out.turret_beams.push_back(
             MarkerBeam{beam.start_mm, beam.end_mm,
                        markerBeamColor(beam.owner_id, beam.team_id, scene, palette)});

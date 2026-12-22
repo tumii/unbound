@@ -12,6 +12,7 @@
 
 #include "src/unbound/animation/human_arm_pose.hpp"
 #include "src/unbound/app/agent_path_cache.hpp"
+#include "src/unbound/app/overlay_geometry.hpp"
 #include "src/unbound/app/preview_overlays.hpp"
 #include "src/unbound/physics/laser_ray.hpp"
 #include "src/unbound/physics/world_state.hpp"
@@ -370,6 +371,21 @@ TEST(BuildWorldOverlayPartsTest, ADeadTurretOrOneWithoutATargetGivesNoBeam) {
     EXPECT_EQ(buildWorldOverlayParts(w.inputs()).turret_beams.size(), 1u);
 }
 
+TEST(TurretBeamGeometryTest, EachBeamNamesItsTurretAndAgentBeamsNameNone) {
+    World const w;  // turrets 1 and 2 are live with a target, 3 is dead and 4 idle
+    std::vector<OverlayBeamGeometry> const beams = turretBeamGeometry(w.world, w.map);
+    ASSERT_EQ(beams.size(), 2u);
+    EXPECT_EQ(beams[0].deployable_id, 1u);
+    EXPECT_EQ(beams[1].deployable_id, 2u);
+
+    WorldOverlayParts const parts = buildWorldOverlayParts(w.inputs());
+    ASSERT_EQ(parts.turret_beams.size(), 2u);
+    EXPECT_EQ(parts.turret_beams[0].deployable_id, 1u);
+    EXPECT_EQ(parts.turret_beams[1].deployable_id, 2u);
+    ASSERT_EQ(parts.agent_beams.size(), 1u);
+    EXPECT_EQ(parts.agent_beams[0].deployable_id, 0u);
+}
+
 TEST(BuildWorldOverlayPartsTest, TiltsAreAlwaysEmpty) {
     World const w;
     TeamKnowledge const knowledge = tracking(w.world.tick, {1, 3});
@@ -554,7 +570,7 @@ std::vector<double> radii(PreviewOverlays const& o) {
 TEST(AssembleOverlaysTest, NullPartsReturnTheFramePartUnchanged) {
     PreviewOverlays part = framePart();
     part.grapple_aim = GrappleAimOverlay{};
-    PreviewOverlays const out = assembleOverlays(part, nullptr, egoColorScene(), k_palette);
+    PreviewOverlays const out = assembleOverlays(part, nullptr, egoColorScene(), k_palette, false);
     EXPECT_EQ(radii(out), radii(part));
     ASSERT_TRUE(out.beam.has_value());
     expectNear(part.beam->end_mm, out.beam->end_mm);
@@ -575,7 +591,7 @@ TEST(AssembleOverlaysTest, AgentBeamsCopyTheirHitAndTurretBeamsNeverHit) {
     parts.agent_beams = {hitting, missing};
     parts.turret_beams = {turret};
     PreviewOverlays const out =
-        assembleOverlays(PreviewOverlays{}, &parts, egoColorScene(), k_palette);
+        assembleOverlays(PreviewOverlays{}, &parts, egoColorScene(), k_palette, false);
     ASSERT_EQ(out.agent_beams.size(), 2u);
     EXPECT_TRUE(out.agent_beams[0].hit);
     EXPECT_FALSE(out.agent_beams[1].hit);
@@ -585,7 +601,8 @@ TEST(AssembleOverlaysTest, AgentBeamsCopyTheirHitAndTurretBeamsNeverHit) {
 
 TEST(AssembleOverlaysTest, TubesArePathThenLaseredThenTrackedWithoutTheLaseredAgents) {
     WorldOverlayParts const parts = sampleParts();
-    PreviewOverlays const out = assembleOverlays(framePart(), &parts, egoColorScene(), k_palette);
+    PreviewOverlays const out =
+        assembleOverlays(framePart(), &parts, egoColorScene(), k_palette, false);
     EXPECT_EQ(radii(out), (std::vector<double>{10.0, 20.0, 30.0, 50.0}));
     ASSERT_TRUE(out.beam.has_value());
     EXPECT_EQ(out.lasered_agent, std::optional<std::uint64_t>{1u});
@@ -596,13 +613,15 @@ TEST(AssembleOverlaysTest, TubesArePathThenLaseredThenTrackedWithoutTheLaseredAg
 TEST(AssembleOverlaysTest, TheLaseredTubeShowsOnlyForTheFramesLaseredAgent) {
     WorldOverlayParts parts = sampleParts();
     parts.lasered_tube = tubeOf(3, 2, 20.0);  // of an earlier frame's target
-    PreviewOverlays const other = assembleOverlays(framePart(), &parts, egoColorScene(), k_palette);
+    PreviewOverlays const other =
+        assembleOverlays(framePart(), &parts, egoColorScene(), k_palette, false);
     EXPECT_EQ(radii(other), (std::vector<double>{10.0, 30.0, 50.0}));
 
     PreviewOverlays unlasered = framePart();
     unlasered.lasered_agent.reset();
     parts.lasered_tube = tubeOf(1, 0, 20.0);
-    PreviewOverlays const none = assembleOverlays(unlasered, &parts, egoColorScene(), k_palette);
+    PreviewOverlays const none =
+        assembleOverlays(unlasered, &parts, egoColorScene(), k_palette, false);
     EXPECT_EQ(radii(none), (std::vector<double>{10.0, 30.0, 40.0, 50.0}))
         << "no lasered tube, and agent 1's tracked tube is back";
 }
@@ -610,7 +629,7 @@ TEST(AssembleOverlaysTest, TheLaseredTubeShowsOnlyForTheFramesLaseredAgent) {
 TEST(AssembleOverlaysTest, TubeColoursFollowTheEgoEffectAndTheAgentsSceneColours) {
     WorldOverlayParts const parts = sampleParts();
     FrameScene const scene = egoColorScene();
-    PreviewOverlays const out = assembleOverlays(framePart(), &parts, scene, k_palette);
+    PreviewOverlays const out = assembleOverlays(framePart(), &parts, scene, k_palette, false);
     ASSERT_EQ(out.tubes.size(), 4u);
     expectRgb(k_effect, out.tubes[1].color);
     EXPECT_EQ(out.tubes[1].color.a, render::k_trajectory_tube_alpha);
@@ -623,7 +642,7 @@ TEST(AssembleOverlaysTest, TubeColoursFollowTheEgoEffectAndTheAgentsSceneColours
 TEST(AssembleOverlaysTest, AgentBeamsCarryTheirWristAgentAndTurretBeamsNone) {
     WorldOverlayParts const parts = sampleParts();
     FrameScene const scene = egoColorScene();
-    PreviewOverlays const out = assembleOverlays(framePart(), &parts, scene, k_palette);
+    PreviewOverlays const out = assembleOverlays(framePart(), &parts, scene, k_palette, false);
     ASSERT_EQ(out.agent_beams.size(), 1u);
     EXPECT_EQ(out.agent_beams[0].wrist_agent, std::optional<std::uint64_t>{2u});
     expectNear(parts.agent_beams[0].start_mm, out.agent_beams[0].start_mm);
@@ -641,7 +660,8 @@ TEST(AssembleOverlaysTest, AgentBeamsCarryTheirWristAgentAndTurretBeamsNone) {
 
 TEST(AssembleOverlaysTest, AnOwnerNotInTheSceneTakesItsTeamsPaletteTriple) {
     WorldOverlayParts const parts = sampleParts();
-    PreviewOverlays const out = assembleOverlays(framePart(), &parts, egoColorScene(), k_palette);
+    PreviewOverlays const out =
+        assembleOverlays(framePart(), &parts, egoColorScene(), k_palette, false);
     ASSERT_EQ(out.turret_beams.size(), 1u);
     expectRgb(renderColorOf(paletteTeam(k_palette, 2).player), out.turret_beams[0].color);
 }
@@ -650,8 +670,9 @@ TEST(AssembleOverlaysTest, APaletteChangeRecoloursTheSameGeometry) {
     WorldOverlayParts const parts = sampleParts();
     ColorPalette const other = otherPalette();
     ASSERT_NE(paletteTeam(other, 2).player, paletteTeam(k_palette, 2).player);
-    PreviewOverlays const a = assembleOverlays(framePart(), &parts, egoColorScene(), k_palette);
-    PreviewOverlays const b = assembleOverlays(framePart(), &parts, egoColorScene(), other);
+    PreviewOverlays const a =
+        assembleOverlays(framePart(), &parts, egoColorScene(), k_palette, false);
+    PreviewOverlays const b = assembleOverlays(framePart(), &parts, egoColorScene(), other, false);
     ASSERT_EQ(a.turret_beams.size(), b.turret_beams.size());
     ASSERT_EQ(a.tubes.size(), b.tubes.size());
     expectNear(a.turret_beams[0].end_mm, b.turret_beams[0].end_mm);
@@ -663,6 +684,108 @@ TEST(AssembleOverlaysTest, APaletteChangeRecoloursTheSameGeometry) {
     EXPECT_FALSE(a.turret_beams[0].color.r == b.turret_beams[0].color.r &&
                  a.turret_beams[0].color.g == b.turret_beams[0].color.g &&
                  a.turret_beams[0].color.b == b.turret_beams[0].color.b);
+}
+
+// Beams told apart by their start x: agents 2 and 3 (x 2, 3) and, of owner 2, the turrets 71 and 72
+// (x 71, 72).
+WorldOverlayParts beamParts() {
+    WorldOverlayParts parts;
+    for (std::uint64_t const owner : {2, 3}) {
+        parts.agent_beams.push_back(OverlayBeamGeometry{Vec3d{static_cast<double>(owner), 0, 0},
+                                                        Vec3d{0, 0, 500}, owner, 2});
+    }
+    for (std::uint64_t const turret : {71, 72}) {
+        OverlayBeamGeometry beam{Vec3d{static_cast<double>(turret), 0, 0}, Vec3d{0, 0, 500}, 2, 2};
+        beam.deployable_id = turret;
+        parts.turret_beams.push_back(beam);
+    }
+    return parts;
+}
+
+std::vector<double> startXs(std::vector<MarkerBeam> const& beams) {
+    std::vector<double> xs;
+    for (MarkerBeam const& b : beams) xs.push_back(b.start_mm.x);
+    return xs;
+}
+
+// A scene that draws the agents `agents` and marker turrets with the ids `deployables`.
+FrameScene drawing(std::vector<std::uint64_t> const& agents,
+                   std::vector<std::uint64_t> const& deployables) {
+    FrameScene scene = egoColorScene();
+    for (std::uint64_t const id : agents) {
+        RenderAgent agent;
+        agent.state = agentAt(id, 0);
+        scene.agents.push_back(agent);
+    }
+    for (std::uint64_t const id : deployables) {
+        DeployableState turret = markerTurret(1, 2, 2, 0, 0);
+        turret.spawn.id = id;
+        scene.deployables.push_back(turret);
+    }
+    return scene;
+}
+
+TEST(AssembleOverlaysTest, ForAWatcherAnUndrawnAgentsBeamIsLeftOutAndItsDrawnTurretsStay) {
+    WorldOverlayParts const parts = beamParts();
+    PreviewOverlays const out =
+        assembleOverlays(PreviewOverlays{}, &parts, drawing({3}, {71, 72}), k_palette, true);
+    EXPECT_EQ(startXs(out.agent_beams), (std::vector<double>{3}));
+    EXPECT_EQ(startXs(out.turret_beams), (std::vector<double>{71, 72}));
+}
+
+TEST(AssembleOverlaysTest, ForAWatcherOfOneOwnersTurretsOnlyTheUndrawnOnesBeamIsLeftOut) {
+    WorldOverlayParts const parts = beamParts();
+    PreviewOverlays const out =
+        assembleOverlays(PreviewOverlays{}, &parts, drawing({2, 3}, {72}), k_palette, true);
+    EXPECT_EQ(startXs(out.turret_beams), (std::vector<double>{72}));
+    EXPECT_EQ(startXs(out.agent_beams), (std::vector<double>{2, 3}));
+}
+
+TEST(AssembleOverlaysTest, ForAWatcherTheFramePartsOwnBeamsAreNeverLeftOut) {
+    PreviewOverlays frame_part = framePart();
+    frame_part.agent_beams = {MarkerBeam{Vec3d{900, 0, 0}, Vec3d{0, 0, 500}, k_player, 2}};
+    frame_part.turret_beams = {MarkerBeam{Vec3d{901, 0, 0}, Vec3d{0, 0, 500}, k_player, {}}};
+    WorldOverlayParts const parts = beamParts();
+    PreviewOverlays const out =
+        assembleOverlays(frame_part, &parts, drawing({}, {}), k_palette, true);
+    EXPECT_TRUE(out.beam.has_value());
+    EXPECT_EQ(startXs(out.agent_beams), (std::vector<double>{900}));
+    EXPECT_EQ(startXs(out.turret_beams), (std::vector<double>{901}));
+}
+
+// Agent 2 and turret 71 are not drawn: gone from the world since the parts were built, so in no
+// list of the scene, or withheld from the frame.
+TEST(AssembleOverlaysTest, ForAWatcherAWithheldOwnersBeamIsLeftOutLikeAGoneOnes) {
+    WorldOverlayParts const parts = beamParts();
+    FrameScene const gone = drawing({3}, {72});
+    FrameScene withheld = gone;
+    withheld.withheld_agents = {agentAt(2, 0)};
+    withheld.withheld_deployables = {71};
+    for (FrameScene const& scene : {gone, withheld}) {
+        PreviewOverlays const watched =
+            assembleOverlays(PreviewOverlays{}, &parts, scene, k_palette, true);
+        EXPECT_EQ(startXs(watched.agent_beams), (std::vector<double>{3}));
+        EXPECT_EQ(startXs(watched.turret_beams), (std::vector<double>{72}));
+        PreviewOverlays const played =
+            assembleOverlays(PreviewOverlays{}, &parts, scene, k_palette, false);
+        EXPECT_EQ(startXs(played.agent_beams), (std::vector<double>{2, 3}));
+        EXPECT_EQ(startXs(played.turret_beams), (std::vector<double>{71, 72}));
+    }
+}
+
+// Ids are matched per kind: an agent beam only against agents, a turret beam only against
+// deployables.
+TEST(AssembleOverlaysTest, OnlyAWatchersBeamsDependOnWhatTheSceneDraws) {
+    WorldOverlayParts const parts = beamParts();
+    for (FrameScene const& scene : {drawing({}, {}), drawing({99}, {98}), drawing({71}, {2, 3})}) {
+        PreviewOverlays const out = assembleOverlays(framePart(), &parts, scene, k_palette, false);
+        EXPECT_EQ(startXs(out.agent_beams), (std::vector<double>{2, 3}));
+        EXPECT_EQ(startXs(out.turret_beams), (std::vector<double>{71, 72}));
+        PreviewOverlays const watched =
+            assembleOverlays(framePart(), &parts, scene, k_palette, true);
+        EXPECT_TRUE(watched.agent_beams.empty());
+        EXPECT_TRUE(watched.turret_beams.empty());
+    }
 }
 
 // --- markerBeamColor ---
@@ -688,7 +811,7 @@ TEST(AssembleOverlaysTest, PartsOfAWorldAssembleToBuildPreviewOverlaysWorldOverl
     PreviewOverlays const preview =
         buildPreviewOverlays(w.previewInputs(&knowledge), egoColorScene(), k_palette);
     PreviewOverlays const out =
-        assembleOverlays(PreviewOverlays{}, &parts, egoColorScene(), k_palette);
+        assembleOverlays(PreviewOverlays{}, &parts, egoColorScene(), k_palette, false);
     ASSERT_EQ(out.tubes.size(), preview.tubes.size());
     for (std::size_t i = 0; i < out.tubes.size(); ++i) {
         expectRgb(preview.tubes[i].color, out.tubes[i].color);

@@ -27,6 +27,7 @@
 #include "src/unbound/client/remote_explosion_feed.hpp"
 #include "src/unbound/client/remote_projectile_reconstructor.hpp"
 #include "src/unbound/net/channel.hpp"
+#include "src/unbound/net/delay_stream.hpp"
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
@@ -44,7 +45,9 @@
 #include "src/unbound/server/server_command.hpp"
 #include "src/unbound/shell/connect_progress.hpp"
 #include "src/unbound/shell/session_datums.hpp"
+#include "src/unbound/sync/record_delta.hpp"
 #include "src/unbound/sync/serialization.hpp"
+#include "src/unbound/sync/snapshot_records.hpp"
 #include "src/unbound/testing/agent_fixtures.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/map_catalog.hpp"
@@ -64,6 +67,7 @@
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
+#include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/deployable.hpp"
 #include "unbound/state/events.hpp"
@@ -2176,7 +2180,7 @@ class SpawnWelcomeTest : public ::testing::Test {
         m_link.emplace(*m_udp);
     }
 
-    void start(int drop_real_welcomes) {
+    void start(int drop_real_welcomes, std::string const& map_name = "test") {
         m_link->drop_real_welcomes = drop_real_welcomes;
         m_host.emplace(
             m_map, WorldState{}, &*m_link,
@@ -2190,7 +2194,7 @@ class SpawnWelcomeTest : public ::testing::Test {
                                          Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false});
         m_client = std::jthread(
             runClientThread, &m_input, &m_view, &m_respawn, &m_identity_buf, &m_team, &m_suicide,
-            &m_chat, &m_sounds, &m_scenes, &m_map, std::string("test"), std::string("127.0.0.1"),
+            &m_chat, &m_sounds, &m_scenes, &m_map, map_name, std::string("127.0.0.1"),
             m_udp->localPort(), PlayerIdentity{},
             /*replay_buffer=*/nullptr, replay::Settings{},
             /*playback_commands=*/nullptr, /*spawn_release_buffer=*/nullptr,
@@ -2267,6 +2271,124 @@ TEST_F(SpawnWelcomeTest, AnAdmittedClientIgnoresARawRefusalButNotAKick) {
     EXPECT_EQ(m_view.read().connect.refusal, ConnectRefusal::k_kicked);
     // A refusal is final: the thread ends by itself.
     m_client.join();
+}
+
+// Outside a delay a k_delay_batch, well-formed or not, changes nothing: the client keeps its body,
+// its world and its session and goes on taking what the host sends.
+TEST_F(SpawnWelcomeTest, APlayingClientIgnoresADelayBatch) {
+    start(/*drop_real_welcomes=*/0);
+    ASSERT_TRUE(pumpUntil([&] { return hasBody(); }, k_session_wait_deadline))
+        << "the joiner never got its body";
+    ASSERT_NE(m_link->last_peer, PeerId::k_none);
+    pumpFor(std::chrono::milliseconds(100));
+    SessionView const before = m_view.read();
+
+    WorldPresentation const presentation;
+    DelayBatch batch{.key = true};
+    batch.world_delta = encodeRecordDelta(
+        SnapshotRecords{}, snapshotRecords(WorldState{}, k_delay_world_sections, &presentation),
+        AgentEntryCoding::k_fields);
+    batch.messages = {{0, encodeChatLine(ChatLine{1, ChatScope::k_all, "from a batch", {}})}};
+    m_link->sendRaw(m_link->last_peer, encodeDelayBatch(batch));
+    std::vector<std::byte> cut = encodeDelayBatch(batch);
+    cut.resize(cut.size() / 2);
+    m_link->sendRaw(m_link->last_peer, cut);
+    m_host->postLocalChat(ChatScope::k_all, "still here");
+    EXPECT_TRUE(
+        pumpUntil([&] { return !m_view.readShared()->chat->empty(); }, k_session_wait_deadline))
+        << "the client stopped taking the host's messages";
+    pumpFor(std::chrono::milliseconds(100));
+    SessionView const after = m_view.read();
+    ASSERT_EQ(after.chat->size(), 1u);
+    EXPECT_EQ(after.chat->back().text, "still here");
+    EXPECT_TRUE(after.connect.connected);
+    EXPECT_EQ(after.connect.refusal, ConnectRefusal::k_none);
+    EXPECT_EQ(after.delay, DelayView{});
+    EXPECT_TRUE(after.local.has_body);
+    EXPECT_GT(toNanos(after.world_tick), toNanos(before.world_tick));
+    EXPECT_EQ(after.world_epoch, before.world_epoch);
+    EXPECT_EQ(after.round_epoch, before.round_epoch);
+}
+
+// A k_delay_state{delayed = false} outside a delay only tells the server's delay.
+TEST_F(SpawnWelcomeTest, APlayingClientTakesOnlyTheSecondsOfADelayStateThatEndsNothing) {
+    start(/*drop_real_welcomes=*/0);
+    ASSERT_TRUE(pumpUntil([&] { return hasBody(); }, k_session_wait_deadline))
+        << "the joiner never got its body";
+    pumpFor(std::chrono::milliseconds(100));
+    SessionView const before = m_view.read();
+    m_link->sendRaw(m_link->last_peer, encodeDelayState({.delayed = false, .delay_s = 9}));
+    ASSERT_TRUE(pumpUntil([&] { return m_view.read().delay.delay_s == 9; }, k_poll_budget));
+    pumpFor(std::chrono::milliseconds(100));
+    SessionView const after = m_view.read();
+    EXPECT_EQ(after.delay, (DelayView{.delayed = false, .delay_s = 9}));
+    EXPECT_TRUE(after.local.has_body);
+    EXPECT_EQ(after.world_epoch, before.world_epoch);
+    EXPECT_EQ(after.round_epoch, before.round_epoch);
+}
+
+/// \brief The joiner's published epochs across what the host does to it: `world_epoch` changes when
+///   the world is replaced, `round_epoch` then and at every respawn too.
+class JoinerEpochTest : public SpawnWelcomeTest {
+   protected:
+    /// \brief The joiner's view once it has its first body.
+    SessionView spawned() {
+        // The host announces the map the client starts on, so nothing is a map change yet.
+        std::string const map_name = "maps/ubdev_testbed.map.ubd";
+        start(/*drop_real_welcomes=*/0, map_name);
+        m_host->configureServerInfo("test", map_name, 8, false);
+        EXPECT_TRUE(pumpUntil([&] { return hasBody(); }, k_session_wait_deadline))
+            << "the joiner never got its body";
+        pumpFor(std::chrono::milliseconds(100));
+        return m_view.read();
+    }
+};
+
+TEST_F(JoinerEpochTest, ARespawnChangesOnlyTheRoundEpoch) {
+    SessionView const first = spawned();
+    m_suicide.publish(SuicideRequest{/*request_id=*/1});
+    ASSERT_TRUE(pumpUntil(
+        [&] {
+            SessionView const v = m_view.read();
+            return v.local.has_body && v.local.state.spawn.hold_until_release &&
+                   v.round_epoch != first.round_epoch;
+        },
+        k_session_wait_deadline))
+        << "the held body a death is answered with must change the round epoch";
+    EXPECT_EQ(m_view.read().world_epoch, first.world_epoch);
+}
+
+TEST_F(JoinerEpochTest, ANewMapAndARebuildOfTheSameOneChangeBothEpochs) {
+    SessionView before = spawned();
+    for (std::string const stem : {"ubdev_testbed", "ubd_cave"}) {
+        SCOPED_TRACE(stem);
+        m_host->changeMap(stem, stem == "ubd_cave" ? loadMap("maps/ubd_cave.map.ubd") : m_map,
+                          WorldState{});
+        ASSERT_TRUE(pumpUntil([&] { return m_view.read().world_epoch != before.world_epoch; },
+                              std::chrono::seconds(3)));
+        EXPECT_NE(m_view.read().round_epoch, before.round_epoch);
+        pumpFor(std::chrono::milliseconds(300));
+        before = m_view.read();
+    }
+}
+
+TEST_F(JoinerEpochTest, AReconnectChangesBothEpochs) {
+    SessionView const first = spawned();
+    // The host goes silent until the joiner, its connection declared lost, says Hello again.
+    bool hello = false;
+    auto const deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+    while (!hello && std::chrono::steady_clock::now() < deadline) {
+        for (Datagram const& d : m_udp->receive()) {
+            hello = hello || (!d.bytes.empty() && messageType(d.bytes) == MessageType::k_hello);
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    ASSERT_TRUE(hello) << "test setup: the joiner never declared its connection lost";
+    EXPECT_EQ(m_view.read().world_epoch, first.world_epoch) << "the outage alone replaces nothing";
+    EXPECT_TRUE(pumpUntil([&] { return m_view.read().world_epoch != first.world_epoch; },
+                          std::chrono::seconds(5)))
+        << "the Welcome that ends the outage must change the world epoch";
+    EXPECT_NE(m_view.read().round_epoch, first.round_epoch);
 }
 
 }  // namespace

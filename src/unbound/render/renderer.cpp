@@ -26,6 +26,7 @@
 #include "src/unbound/render/bounds_grid_tuning.hpp"
 #include "src/unbound/render/buckler_flash.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
+#include "src/unbound/render/flag_holder.hpp"
 #include "src/unbound/render/hover_mine_pose.hpp"
 #include "src/unbound/render/melee_trail.hpp"
 #include "src/unbound/render/minimap_layout.hpp"
@@ -1251,28 +1252,9 @@ void drawDeployableSlices(SDL_Renderer* renderer, Camera const& camera,
     }
 }
 
-namespace {
-// The PlayerState carrying `agent_id`, or nullptr: the ego (if it has a body) or one of the other
-// drawn agents -- the only two places a flag's holder can be found in a FrameScene. Matches
-// renderer3d_impl.cpp's own findHolder.
-PlayerState const* findFlagHolder(bool ego_has_body, PlayerState const& ego,
-                                  std::vector<RenderAgent> const& agents, std::uint64_t agent_id) {
-    if (ego_has_body && ego.spawn.agent_id == agent_id) return &ego;
-    for (RenderAgent const& other : agents) {
-        if (other.state.spawn.agent_id == agent_id) return &other.state;
-    }
-    return nullptr;
-}
-}  // namespace
-
-void drawFlagSlices(SDL_Renderer* renderer, Camera const& camera,
-                    std::vector<MapObjective> const& flag_stands,
-                    std::vector<FlagState> const& flags,
-                    std::vector<FlagPresentation> const& flag_presentation, Slice const& slice,
-                    bool ego_has_body, PlayerState const& ego, WeaponAim const& ego_aim,
-                    std::vector<RenderAgent> const& agents, TickPoint now,
-                    ColorPalette const& palette, std::optional<Slice> const& aim_clamp) {
-    for (MapObjective const& stand : flag_stands) {
+void drawFlagSlices(SDL_Renderer* renderer, Camera const& camera, FrameScene const& scene,
+                    WeaponAim const& ego_aim, TickPoint now, ColorPalette const& palette) {
+    for (MapObjective const& stand : scene.flag_stands) {
         StructurePrimitive disc;
         disc.center_x_mm = stand.x_mm;
         disc.center_y_mm = stand.y_mm;
@@ -1288,19 +1270,19 @@ void drawFlagSlices(SDL_Renderer* renderer, Camera const& camera,
         socket.half_y_mm = toMillimetersF64(k_flag_socket_radius_mm);
         socket.half_z_mm = toMillimetersF64(k_flag_socket_height_mm) * 0.5;
         std::array<StructurePrimitive, 2> const solids{disc, socket};
-        drawStructureSlices(renderer, camera, solids, slice, k_flag_stand_color,
+        drawStructureSlices(renderer, camera, solids, scene.slice, k_flag_stand_color,
                             k_structure_slice_outline);
     }
-    for (std::size_t flag_index = 0; flag_index < flags.size(); ++flag_index) {
-        FlagState const& flag = flags[flag_index];
+    for (std::size_t flag_index = 0; flag_index < scene.flags.size(); ++flag_index) {
+        FlagState const& flag = scene.flags[flag_index];
         FlagPose pose;
         if (flag.live.phase == FlagPhase::k_carried) {
-            PlayerState const* holder = findFlagHolder(ego_has_body, ego, agents, flag.live.holder);
+            PlayerState const* holder = render::flagHolderOf(scene, flag.live.holder);
             if (holder == nullptr) continue;
             Vec3<double> const aim_frame =
-                holder == &ego ? ego_aim.frame : weaponAimOf(*holder, aim_clamp).frame;
-            FlagPresentation const held_presentation = flag_index < flag_presentation.size()
-                                                           ? flag_presentation[flag_index]
+                holder == &scene.ego ? ego_aim.frame : weaponAimOf(*holder, scene.aim_clamp).frame;
+            FlagPresentation const held_presentation = flag_index < scene.flag_presentation.size()
+                                                           ? scene.flag_presentation[flag_index]
                                                            : FlagPresentation{};
             pose = heldFlagPose(*holder, flag, held_presentation, aim_frame, now, BodyMotion{});
         } else {
@@ -1309,8 +1291,9 @@ void drawFlagSlices(SDL_Renderer* renderer, Camera const& camera,
                                       static_cast<double>(toMillimeters(flag.live.position.y)),
                                       static_cast<double>(toMillimeters(flag.live.position.z))});
         }
-        double const pole_bottom_s = sliceCoordinate(slice, pose.pole_bottom.x, pose.pole_bottom.y);
-        double const pole_top_s = sliceCoordinate(slice, pose.pole_top.x, pose.pole_top.y);
+        double const pole_bottom_s =
+            sliceCoordinate(scene.slice, pose.pole_bottom.x, pose.pole_bottom.y);
+        double const pole_top_s = sliceCoordinate(scene.slice, pose.pole_top.x, pose.pole_top.y);
         drawSegmentRect(renderer, camera, pole_bottom_s, pose.pole_bottom.z, pole_top_s,
                         pose.pole_top.z, toMillimetersF64(k_flag_pole_radius_mm),
                         k_flag_stand_color);
@@ -1325,7 +1308,7 @@ void drawFlagSlices(SDL_Renderer* renderer, Camera const& camera,
         SDL_FColor const patch_color =
             opaqueSdlColor(paletteTeam(palette, flag.spawn.team_id).effect);
         std::array<StructurePrimitive, 1> const patch_solid{patch};
-        drawStructureSlices(renderer, camera, patch_solid, slice, patch_color,
+        drawStructureSlices(renderer, camera, patch_solid, scene.slice, patch_color,
                             k_structure_slice_outline);
     }
 }

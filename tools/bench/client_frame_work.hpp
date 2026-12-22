@@ -45,7 +45,7 @@ struct DebrisBenchOptions {
 ///   overlays.wants(world.tick), overlays.submit(previewWorld(frame), a non-owning pointer to map,
 ///   the constraint, true, viewer_id, a non-owning pointer to presentation, a copy of the picked
 ///   knowledge when there is one, frame_part.lasered_agent), and the returned overlays are
-///   assembleOverlays(frame_part, overlays.held(), the same scene and palette);
+///   assembleOverlays(frame_part, overlays.held(), the same scene and palette, no watcher);
 ///   "main.ballistic_tilt": the tilts of overlays.held() (none while it is null) and
 ///   crosshairLaunchElevation of them for the viewer. With `debris.enabled`, a fifth scope
 ///   "main.debris": one DebrisSuit per agent of `world.agents` in order (left out: every agent

@@ -151,6 +151,16 @@ cc_library(
 )
 
 cc_library(
+    name = "round_knowledge",
+    hdrs = ["round_knowledge.hpp"],
+    deps = [
+        ":knowledge",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+    ],
+)
+
+cc_library(
     name = "flag",
     hdrs = ["flag.hpp"],
     deps = [
@@ -246,5 +256,18 @@ cc_library(
         "//unbound/game:game_mode",
         "//unbound/game:match_event",
         "//unbound/game:match_phase",
+    ],
+)
+
+cc_test(
+    name = "round_knowledge_test",
+    srcs = ["round_knowledge_test.cc"],
+    deps = [
+        ":knowledge",
+        ":round_knowledge",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )

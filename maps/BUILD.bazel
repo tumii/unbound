@@ -756,8 +756,9 @@ filegroup(
 )
 
 # The reduced playtest set, a subset of :default, shipped instead of it by the client and
-# server packages under `--config=playtest` (//dist:map_set). Holds the maps the shipped configs
-# name (`drop`, `rabbit_hole`), both Stalactite maps and the tutorial.
+# server packages under `--config=playtest` (//dist:map_set). Holds the maps the
+# default, competitive and rabbit server configs name (`dangerous_crossing_ta`, `katabatic_ta`,
+# `rabbit_hole`), both Stalactite maps and the tutorial.
 filegroup(
     name = "playtest",
     srcs = [

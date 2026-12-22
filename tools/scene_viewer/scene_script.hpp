@@ -497,23 +497,30 @@ struct SceneScript {
     ///   stagedVoiceAvailability of the script. Any other value is the parse error "unknown
     ///   --poll '<v>'" (exit 2). Absent flag: an empty state, no panel.
     PollState poll;
-    /// `--voice-timer <offense|defense>:<name>:<what>:<seconds>[:<marks>]` (repeatable): appends
-    ///   a HudVoiceTimer{speaker 0, name, what} to that side's list, in flag order, with
-    ///   `remaining_ns = seconds * 1e9` and alpha 1, or for seconds 0 `remaining_ns = 0` and
+    /// `--voice-timer <side>:<name>:<what>:<seconds>[:<marks>]` (repeatable), side one of
+    ///   `offense`, `defense`, `offense<t>` and `defense<t>` (t one digit 1..4): appends a
+    ///   HudVoiceTimer{speaker 0, name, what} to that side's list (offense_timers,
+    ///   defense_timers, team_offense_timers[t - 1], team_defense_timers[t - 1]), in flag order,
+    ///   with `remaining_ns = seconds * 1e9` and alpha 1, or for seconds 0 `remaining_ns = 0` and
     ///   alpha 0.5 (a row half through its fade; add `bright` to draw it as the game does after the
     ///   zero). `seconds` is a decimal integer 0..45. `marks` is a
     ///   comma-separated list of distinct tokens: `bright` sets `bright`, `dim` sets `blink_off`,
     ///   `dead` sets `mark = k_dead`, `flag<t>` (t one digit 0..k_max_teams) sets `mark = k_flag`
     ///   and `flag_team = t`; without the field a row is not bright, not dim and has no mark. A
-    ///   third row on one side, an unknown side, a missing field (fewer than four `:`-separated
-    ///   fields), more than five fields, a bad number, an empty marks field, an unknown or
-    ///   repeated token, more than one of `dead` and `flag<t>` (also two `flag<t>`) or t out of
-    ///   range is the parse error "invalid --voice-timer '<v>'" (exit 2); `name` and `what` may be
-    ///   empty but take no `:`. scene_viewer.cpp copies the lists into HudState::offense_timers and
-    ///   defense_timers, drawn by the `--hud` layout's voice_timers elements.
+    ///   third row in one list, an unknown side (also t out of range), a missing field (fewer than
+    ///   four `:`-separated fields), more than five fields, a bad number, an empty marks field, an
+    ///   unknown or repeated token, more than one of `dead` and `flag<t>` (also two `flag<t>`) or t
+    ///   out of range is the parse error "invalid --voice-timer '<v>'" (exit 2); `name` and `what`
+    ///   may be empty but take no `:`. scene_viewer.cpp copies the lists into the HudState members
+    ///   of the same names: offense_timers and defense_timers are drawn by the layout's
+    ///   voice_timers elements whose `team` is 0, the team lists by those whose `team` is t.
     std::vector<HudVoiceTimer> offense_timers;
     /// The `--voice-timer defense:...` rows; see offense_timers.
     std::vector<HudVoiceTimer> defense_timers;
+    /// The `--voice-timer offense<t>:...` rows (t 1..4), index t - 1; see offense_timers.
+    std::array<std::vector<HudVoiceTimer>, 4> team_offense_timers;
+    /// The `--voice-timer defense<t>:...` rows (t 1..4), index t - 1; see offense_timers.
+    std::array<std::vector<HudVoiceTimer>, 4> team_defense_timers;
     /// `--menu config|loadout|map-select|connecting`: which screen (if any) draws on top of the
     /// scene this run. See `SceneMenu`.
     /// \todo ISSUE 26-09-15-12 Scene viewer: scoreboard, connect, advanced menu, death states
@@ -721,13 +728,23 @@ struct SceneScript {
     /// `--spectator-hud`: draws the default spectator layout
     ///   (`app::spectatorHudLinesFromConfig(GameConfig{})`) instead of any `--hud` layout, with
     ///   player-list rows from `ui::buildSpectatorRows` -- over the scene's own agents (each its
-    ///   own stats row, the ego followed), or over the `--spectator-rows` fixture. Off by default.
+    ///   own stats row, the ego followed), or over the `--spectator-rows` fixture. The layout's
+    ///   follow keys (`when=`, `mirror=`, `team=follow`) resolve for the ego's team. Off by
+    ///   default.
     bool spectator_hud = false;
-    /// `--spectator-rows <n>` (1..16): with `--spectator-hud`, replaces the scene's agents in the
-    ///   player lists by a fixture of `n` players on each of teams 1 and 2, long names
-    ///   ("<Team>Player_With_A_Long_Name_<i>"), suits cycling light/medium/heavy, varied vitals,
-    ///   speeds and weapons; the last player of team 1 is dead (a present stats row without a body)
-    ///   and the first of team 2 carries team 1's flag. `nullopt` = the scene's agents.
+    /// `--pov-hud`: draws the `--hud` layout as a spectator's first- or third-person follow of the
+    ///   ego: the follow keys resolve for the ego's team, and the player-list rows of
+    ///   `--spectator-hud` (or its `--spectator-rows` fixture) are supplied. Needs `--hud`, else
+    ///   "--pov-hud needs --hud"; with `--spectator-hud`: "--pov-hud and --spectator-hud exclude
+    ///   each other" (this error first when both apply). Off by default: a `--hud` layout's follow
+    ///   keys then resolve for no followed player.
+    bool pov_hud = false;
+    /// `--spectator-rows <n>` (1..16): with `--spectator-hud` or `--pov-hud`, replaces the scene's
+    ///   agents in the player lists by a fixture of `n` players on each of teams 1 and 2, long
+    ///   names ("<Team>Player_With_A_Long_Name_<i>"), suits cycling light/medium/heavy, varied
+    ///   vitals, speeds and weapons; the last player of team 1 is dead (a present stats row without
+    ///   a body) and the first of team 2 carries team 1's flag. `nullopt` = the scene's agents.
+    ///   Without `--spectator-hud` or `--pov-hud` the flag is accepted and has no effect.
     std::optional<int> spectator_rows;
     /// `--playback <pos_s>/<end_s>`: an active `PlaybackView` for the timeline/transport/speed
     ///   dial, recording time `pos_s` of `end_s` seconds (integers, 0 <= pos_s <= end_s, end_s >

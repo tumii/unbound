@@ -1207,7 +1207,7 @@ TEST(GameConfigTest, HiddenPlayerUidStillSerializesAndParsesInThePlayerDomain) {
 
 // -- Advanced fields ---------------------------------
 
-// The 56 keys FieldDescriptor::advanced's own doc lists ("exactly these 56 keys, no others").
+// The 57 keys FieldDescriptor::advanced's own doc lists ("exactly these 57 keys, no others").
 TEST(GameConfigTest, ExactlyTheListedKeysAreAdvanced) {
     std::set<std::string_view> const expected = {
         "tutorial_completed",
@@ -1238,6 +1238,7 @@ TEST(GameConfigTest, ExactlyTheListedKeysAreAdvanced) {
         "upnp",
         "net_port",
         "admin_password",
+        "spectator_delay_s",
         "color_own_team",
         "color_own_team_percent",
         "color_own_player",
@@ -2162,12 +2163,14 @@ TEST(GameConfigTest, DiscoverConfigNamesFindsMatchingDomainOnly) {
     EXPECT_EQ(std::find(names.begin(), names.end(), "other"), names.end());
 }
 
-// The compiled fallback hosts the 1v1 duel with no bots; which map it names is not pinned here
-// (map_path_resolution_smoke_test loads it).
-TEST(GameConfigTest, DefaultMatchIsTheDuelWithNoBots) {
+// The compiled fallback hosts ctf on dangerous_crossing_ta with no bots
+// (map_path_resolution_smoke_test loads the map).
+TEST(GameConfigTest, DefaultMatchIsCtfWithNoBots) {
     GameConfig const config;
-    EXPECT_EQ(config.game_mode, "duel");
+    EXPECT_EQ(config.game_mode, "ctf");
+    EXPECT_EQ(config.map_path, "dangerous_crossing_ta");
     EXPECT_EQ(config.bots, 0);
+    EXPECT_EQ(modeRulesFromConfig(config).kind, ModeKind::k_ctf);
 }
 
 // The compiled map_path is a bare catalogue stem: no directory, no map suffix, so mapFilePath
@@ -2181,10 +2184,17 @@ TEST(GameConfigTest, DefaultMapPathIsABareStem) {
 }
 
 // The server's match rules come from the named preset, with only deliberately
-// set options on top -- the default config is the plain duel preset.
+// set options on top -- the default config is the ctf preset, apart from the flag-scoring copies.
 TEST(GameConfigTest, ModeRulesFromConfigApplyOverridesOverThePreset) {
     GameConfig config;
-    EXPECT_EQ(modeRulesFromConfig(config), rulesFor(ModeKind::k_duel));
+    ModeRules expected = rulesFor(ModeKind::k_ctf);
+    expected.flag_kill_holder =
+        static_cast<decltype(expected.flag_kill_holder)>(config.flag_kill_holder);
+    expected.flag_kill_others =
+        static_cast<decltype(expected.flag_kill_others)>(config.flag_kill_others);
+    expected.flag_hold_score =
+        static_cast<decltype(expected.flag_hold_score)>(config.flag_hold_score);
+    EXPECT_EQ(modeRulesFromConfig(config), expected);
 
     config.game_mode = "tdm";
     config.team_count = 3;
@@ -3763,6 +3773,65 @@ TEST(GameConfigTest, EveryServerRowHasAOneLineHelpText) {
         EXPECT_EQ(row->help.find('\n'), std::string_view::npos) << row->key;
         EXPECT_EQ(row->help.find('\r'), std::string_view::npos) << row->key;
     }
+}
+
+// -- spectator_delay_s ------------------------------------------------
+
+TEST(GameConfigTest, SpectatorDelayDefaultsToNoDelayAndParsesItsWholeRange) {
+    EXPECT_EQ(GameConfig{}.spectator_delay_s, 0);
+    for (int const value : {0, 1, 60, 299, 300}) {
+        GameConfig base;
+        base.spectator_delay_s = 17;
+        DomainParseResult const parsed = parseGameConfigDomain(
+            ConfigSection::k_server, "spectator_delay_s = " + std::to_string(value) + "\n", base);
+        EXPECT_TRUE(parsed.ok()) << value;
+        EXPECT_TRUE(parsed.warnings.empty()) << value;
+        EXPECT_EQ(parsed.config.spectator_delay_s, value);
+    }
+}
+
+TEST(GameConfigTest, SpectatorDelayOutOfRangeOrNonIntegerKeepsZeroWithOneNote) {
+    for (std::string const bad : {"-1", "301", "abc", "1.5"}) {
+        DomainParseResult const parsed =
+            parseGameConfigDomain(ConfigSection::k_server, "spectator_delay_s = " + bad + "\n");
+        EXPECT_EQ(parsed.config.spectator_delay_s, 0) << bad;
+        ASSERT_EQ(parsed.warnings.size(), 1u) << bad;
+        std::string const& note = parsed.warnings.front();
+        EXPECT_NE(note.find("spectator_delay_s"), std::string::npos) << note;
+        EXPECT_NE(note.find("allowed [0, 300]"), std::string::npos) << note;
+    }
+}
+
+TEST(GameConfigTest, SpectatorDelayRoundTripsThroughTheServerDomain) {
+    for (int const value : {0, 60, 300}) {
+        GameConfig custom;
+        custom.spectator_delay_s = value;
+        GameConfig base;
+        base.spectator_delay_s = 17;
+        DomainParseResult const round =
+            parseGameConfigDomain(ConfigSection::k_server,
+                                  serializeGameConfigDomain(ConfigSection::k_server, custom), base);
+        EXPECT_TRUE(round.ok());
+        EXPECT_TRUE(round.warnings.empty());
+        EXPECT_EQ(round.config.spectator_delay_s, value);
+    }
+}
+
+TEST(GameConfigTest, SpectatorDelayIsAnAdvancedServerIntRowDirectlyAfterRespawnDelay) {
+    std::vector<FieldDescriptor const*> const rows = serverRows();
+    auto const it = std::find_if(rows.begin(), rows.end(), [](FieldDescriptor const* f) {
+        return f->key == "spectator_delay_s";
+    });
+    ASSERT_NE(it, rows.end());
+    EXPECT_TRUE((*it)->advanced);
+    EXPECT_FALSE((*it)->hidden);
+    EXPECT_FALSE((*it)->help.empty());
+    EXPECT_EQ((*it)->help.find('\n'), std::string_view::npos);
+    IntField const* field = std::get_if<IntField>(&(*it)->spec);
+    ASSERT_NE(field, nullptr);
+    EXPECT_EQ(field->member, &GameConfig::spectator_delay_s);
+    ASSERT_NE(it, rows.begin());
+    EXPECT_EQ((*std::prev(it))->key, "respawn_delay_s");
 }
 
 TEST(GameConfigTest, AdminPasswordIsAnAdvancedServerStringRowDirectlyBeforeServerClamp) {

@@ -332,6 +332,53 @@ TEST_F(DebrisWorkerTest, WithoutWaitingEveryFrameStaysWithinTheCapAndTheLife) {
     EXPECT_TRUE(reached_cap);
 }
 
+using Ids = std::vector<std::uint64_t>;
+
+TEST_F(DebrisWorkerTest, AForgottenSuitSpawnsNothingAndTheOtherFallsApart) {
+    update({m_a, m_b});
+    m_worker.waitIdle();
+    m_worker.forget(Ids{1});
+    std::vector<DebrisPiece> const drawn = frame({});
+    expectSamePieces(spawnDebris(m_b, {}, m_now), drawn);
+    EXPECT_EQ(frame({}).size(), drawn.size()) << "the forgotten suit spawns nothing later either";
+}
+
+TEST_F(DebrisWorkerTest, ForgettingAnUnknownIdOrNobodyChangesNothing) {
+    update({m_a, m_b});
+    m_worker.waitIdle();
+    m_worker.forget(Ids{});
+    m_worker.forget(Ids{99});
+    EXPECT_EQ(frame({}).size(),
+              spawnDebris(m_a, {}, m_now).size() + spawnDebris(m_b, {}, m_now).size());
+}
+
+// Without a wait between the frames b's pieces may be in flight and c's pending when all three ids
+// are forgotten; whichever stage each piece is in, none is lost.
+TEST_F(DebrisWorkerTest, ForgettingKeepsTheSteppedInFlightAndPendingPieces) {
+    DebrisSuit const c = suitAt(3, 0, 4000);
+    update({m_a, m_b, c});
+    m_worker.waitIdle();
+    std::size_t const per_suit = frame({m_b, c}).size();  // the next call has a's stepped
+    ASSERT_GT(per_suit, 0u);
+    m_now += k_frame_ns;
+    EXPECT_EQ(update({c}).size(), 2 * per_suit);
+    m_now += k_frame_ns;
+    EXPECT_EQ(update({}).size(), 3 * per_suit);
+    m_worker.forget(Ids{1, 2, 3});
+    EXPECT_EQ(frame({}).size(), 3 * per_suit);
+    EXPECT_EQ(frame({}).size(), 3 * per_suit);
+}
+
+TEST_F(DebrisWorkerTest, AForgottenSuitDrawnAgainShattersWhenItVanishes) {
+    update({m_a, m_b});
+    m_worker.waitIdle();
+    m_worker.forget(Ids{1});
+    EXPECT_TRUE(frame({m_b}).empty());
+    EXPECT_TRUE(frame({m_a, m_b}).empty());
+    std::vector<DebrisPiece> const drawn = frame({m_b});
+    expectSamePieces(spawnDebris(m_a, {}, m_now), drawn);
+}
+
 TEST_F(DebrisWorkerTest, CollectedCountsCollectedJobs) {
     EXPECT_EQ(m_worker.collected(), 0u);
     update({m_a, m_b});

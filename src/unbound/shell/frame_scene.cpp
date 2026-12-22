@@ -125,6 +125,12 @@ FrameScene buildFrameScene(FrameSceneInput const& input, ColorPalette const& pal
         scene.agents.push_back(std::move(agent));
     }
 
+    scene.withheld_agents.reserve(input.withheld_agents.size());
+    for (PlayerState const& withheld : input.withheld_agents) {
+        scene.withheld_agents.push_back(interpolate_agent(withheld));
+    }
+    scene.withheld_deployables = input.withheld_deployables;
+
     scene.projectiles = input.projectiles;
     scene.ended_rounds = input.ended_rounds;
     scene.round_epoch = input.round_epoch;

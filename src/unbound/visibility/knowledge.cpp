@@ -10,6 +10,7 @@
 #include "src/unbound/world/jet_clearance.hpp"
 #include "unbound/game/deployable.hpp"
 #include "unbound/game/knowledge.hpp"
+#include "unbound/kinematics/flag.hpp"
 #include "unbound/kinematics/knowledge.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
@@ -96,22 +97,41 @@ std::vector<VisionRay> visionRays(WorldState const& world, KnowledgeSide side,
 
 }  // namespace
 
-int sphereQuarters(WorldState const& world, KnowledgeSide side, PlayerState const& target) {
-    Vec3<double> const target_mm = capsuleCentreMm(target);
-    int quarters = 0;
-    auto const consider = [&](DetectionSphere sphere, Vec3<double> const& centre_mm) {
-        double const distance_mm = magnitude(target_mm - centre_mm);
-        quarters = std::max(quarters, detectionQuarters(sphere, distance_mm * mm));
-    };
+std::vector<PlacedSphere> detectionSpheres(WorldState const& world, KnowledgeSide side) {
+    std::vector<PlacedSphere> spheres;
     if (side.team_id != 0) {
         for (FlagState const& flag : world.flags) {
             if (flag.spawn.team_id == side.team_id) {
-                consider(k_flag_stand_detection, toMm(flag.spawn.stand));
+                spheres.push_back({k_flag_stand_detection, toMm(flag.spawn.stand)});
             }
         }
     }
     for (PlayerState const& agent : world.agents) {
-        if (isSensor(side, agent)) consider(k_agent_detection, capsuleCentreMm(agent));
+        if (isSensor(side, agent)) spheres.push_back({k_agent_detection, capsuleCentreMm(agent)});
+    }
+    return spheres;
+}
+
+bool segmentMeetsDetection(std::span<PlacedSphere const> spheres, Vec3<double> const& from_mm,
+                           Vec3<double> const& to_mm) {
+    Vec3<double> const delta = to_mm - from_mm;
+    double const length_sq = dot(delta, delta);
+    return std::ranges::any_of(spheres, [&](PlacedSphere const& placed) {
+        double t = 0.0;
+        if (length_sq > 0.0) {
+            t = std::clamp(dot(placed.centre_mm - from_mm, delta) / length_sq, 0.0, 1.0);
+        }
+        Vec3<double> const closest = from_mm + delta * t;
+        return magnitude(placed.centre_mm - closest) * mm <= placed.sphere.sparse_range;
+    });
+}
+
+int sphereQuarters(WorldState const& world, KnowledgeSide side, PlayerState const& target) {
+    Vec3<double> const target_mm = capsuleCentreMm(target);
+    int quarters = 0;
+    for (PlacedSphere const& placed : detectionSpheres(world, side)) {
+        double const distance_mm = magnitude(target_mm - placed.centre_mm);
+        quarters = std::max(quarters, detectionQuarters(placed.sphere, distance_mm * mm));
     }
     return quarters;
 }
@@ -178,7 +198,10 @@ TeamKnowledge stepKnowledge(TeamKnowledge const& prev, WorldState const& world,
         if (std::ranges::binary_search(tracked_ids, id)) {
             entry.tracked_until = world.tick + k_laser_track_duration;
         }
-        NanosecondI64 const floor = sphereQuarters(world, side, *subject) * k_info_quarter_duration;
+        NanosecondI64 const floor =
+            flagIndexHeldBy(world.flags, id).has_value()
+                ? k_info_gathered_max
+                : sphereQuarters(world, side, *subject) * k_info_quarter_duration;
         bool const tracked = entry.tracked_until.has_value() && *entry.tracked_until > world.tick;
         floors.push_back(floor);
         vision_eligible.push_back(!tracked && floor < k_info_gathered_max);
@@ -241,6 +264,7 @@ bool knowledgeDue(TeamKnowledge const* held, TickPoint tick, KnowledgeSide side)
     return tick - held->updated_at >= k_knowledge_period;
 }
 
+// ISSUE 26-12-22-12 A joiner's respawn may empty the information bars
 bool KnowledgeTracker::startsOver(TickPoint tick, KnowledgeSide side) const {
     return !m_knowledge.has_value() || m_knowledge->side != side || tick < m_knowledge->updated_at;
 }

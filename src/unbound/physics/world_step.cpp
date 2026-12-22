@@ -902,8 +902,11 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         explosion.position = p.live.position;
         explosion.source_weapon = p.spawn.weapon;
         explosion.spawn_timestamp = next.tick;
-        local_explosions.push_back(ExplosionEvent{next.tick, p.spawn.owner, p.spawn.id,
-                                                  explosion.source_weapon, explosion.position});
+        explosion.owner = p.spawn.owner;
+        explosion.projectile_id = p.spawn.id;
+        local_explosions.push_back(ExplosionEvent{next.tick, explosion.owner,
+                                                  explosion.projectile_id, explosion.source_weapon,
+                                                  explosion.position});
         std::vector<DeployableDamageEvent>* deployable_damage_out =
             events_out != nullptr ? &events_out->deployable_damage : nullptr;
         std::size_t const first = damage_out->size();
@@ -979,8 +982,10 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             explosion.position = mine.live.center;
             explosion.source_weapon = mineBlastWeapon(mine.spawn.payload);
             explosion.spawn_timestamp = next.tick;
-            local_explosions.push_back(ExplosionEvent{next.tick, mine.spawn.owner,
-                                                      deployableProjectileId(mine.spawn.id, 0),
+            explosion.owner = mine.spawn.owner;
+            explosion.projectile_id = deployableProjectileId(mine.spawn.id, 0);
+            local_explosions.push_back(ExplosionEvent{next.tick, explosion.owner,
+                                                      explosion.projectile_id,
                                                       explosion.source_weapon, explosion.position});
             ProjectileYieldProperties const mine_yield =
                 yieldPropertiesForWeapon(explosion.source_weapon);

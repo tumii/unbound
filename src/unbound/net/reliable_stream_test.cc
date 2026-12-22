@@ -9,6 +9,7 @@
 #include <deque>
 #include <map>
 #include <optional>
+#include <random>
 #include <utility>
 #include <vector>
 
@@ -1545,6 +1546,309 @@ TEST(ReliableStreamBundleAckTest, TheAckPiggybackedOnAnEntryCarryingBundleRetire
     ASSERT_EQ(got.size(), 1U);
     EXPECT_EQ(ordinalOf(got[0]), 7U);
     EXPECT_EQ(stream.unackedCount(), 1U);
+}
+
+// --- A sample from a resent seq (resent_sample_after_acks) ---
+
+// A timeout short enough that a payload is resent before its ack, with room above it for samples.
+ReliableStreamConfig resentSampleConfig(int after_acks) {
+    return ReliableStreamConfig{.initial_rto_ticks = 2,
+                                .min_rto_ticks = 2,
+                                .max_rto_ticks = 100,
+                                .resent_sample_after_acks = after_acks};
+}
+
+// A sender with one payload in flight at a time. Every step ends with a clocked call, so a sample
+// an ack holds is in the estimate when the step returns.
+struct AckRowRig {
+    ReliableStream sender;
+    std::int64_t tick = 0;
+    std::uint64_t seq = 0;
+
+    explicit AckRowRig(int after_acks) : sender(resentSampleConfig(after_acks)) {}
+
+    [[nodiscard]] std::optional<double> srtt() const {
+        std::optional<RttEstimate> const e = sender.rttEstimate();
+        return e ? std::optional<double>{e->srtt_ticks} : std::nullopt;
+    }
+    // Sends the next payload now, resends it at its timeout and takes its ack `extra` ticks after
+    // the resend. Returns whether that fed a sample: its age is above the timeout and so above the
+    // smoothed round trip, which a sample therefore raises.
+    bool uncleanAck(std::int64_t extra = 1) {
+        std::optional<double> const before = srtt();
+        sender.send(payload(++seq));
+        EXPECT_EQ(entrySeqs(sender.drainOutgoing(tick)), std::vector<std::uint64_t>{seq});
+        tick += sender.rtoTicks();
+        EXPECT_EQ(entrySeqs(sender.drainOutgoing(tick)), std::vector<std::uint64_t>{seq})
+            << "setup: the payload is resent before its ack";
+        (void)sender.onBundle(ackBundle(seq));
+        tick += extra;
+        (void)sender.drainOutgoing(tick);
+        return srtt() != before;
+    }
+    // Sends the next payload and takes its ack one tick later, before any resend.
+    void cleanAck() {
+        sender.send(payload(++seq));
+        EXPECT_EQ(entrySeqs(sender.drainOutgoing(tick)), std::vector<std::uint64_t>{seq});
+        (void)sender.onBundle(ackBundle(seq));
+        (void)sender.drainOutgoing(++tick);
+    }
+    // A full row from an empty count: two acks without a sample, the third with one.
+    void expectAFullRow() {
+        EXPECT_FALSE(uncleanAck()) << "first of the row";
+        EXPECT_FALSE(uncleanAck()) << "second of the row";
+        EXPECT_TRUE(uncleanAck()) << "third of the row";
+    }
+};
+
+TEST(ReliableStreamResentSampleTest, TheAckThatCompletesTheRowFeedsASampleAndTheCountStartsOver) {
+    AckRowRig rig(3);
+    rig.expectAFullRow();
+    rig.expectAFullRow();
+}
+
+TEST(ReliableStreamResentSampleTest, ACleanAckStartsTheCountOver) {
+    AckRowRig rig(3);
+    EXPECT_FALSE(rig.uncleanAck());
+    EXPECT_FALSE(rig.uncleanAck());
+    rig.cleanAck();
+    ASSERT_TRUE(rig.srtt().has_value());
+    rig.expectAFullRow();
+}
+
+TEST(ReliableStreamResentSampleTest, AnOutsideSampleStartsTheCountOver) {
+    AckRowRig rig(3);
+    EXPECT_FALSE(rig.uncleanAck());
+    EXPECT_FALSE(rig.uncleanAck());
+    rig.sender.addRttSample(4);
+    rig.expectAFullRow();
+}
+
+TEST(ReliableStreamResentSampleTest, ResetStartsTheCountOver) {
+    AckRowRig rig(3);
+    EXPECT_FALSE(rig.uncleanAck());
+    EXPECT_FALSE(rig.uncleanAck());
+    rig.sender.reset();
+    rig.seq = 0;
+    rig.expectAFullRow();
+}
+
+TEST(ReliableStreamResentSampleTest, AcksThatRetireNothingAreNotCounted) {
+    AckRowRig rig(3);
+    EXPECT_FALSE(rig.uncleanAck());
+    EXPECT_FALSE(rig.uncleanAck());
+    for (int i = 0; i < 5; ++i) {
+        (void)rig.sender.onBundle(ackBundle(rig.seq));
+        (void)rig.sender.drainOutgoing(++rig.tick);
+    }
+    EXPECT_FALSE(rig.srtt().has_value());
+    EXPECT_TRUE(rig.uncleanAck()) << "nor do they start the count over";
+}
+
+TEST(ReliableStreamResentSampleTest, AnAckWhoseNewestSeqWasNeverDrainedIsNotCounted) {
+    AckRowRig rig(3);
+    EXPECT_FALSE(rig.uncleanAck());
+    EXPECT_FALSE(rig.uncleanAck());
+    rig.sender.send(payload(++rig.seq));
+    (void)rig.sender.onBundle(ackBundle(rig.seq));
+    ASSERT_EQ(rig.sender.unackedCount(), 0U);
+    (void)rig.sender.drainOutgoing(++rig.tick);
+    EXPECT_FALSE(rig.srtt().has_value());
+    EXPECT_TRUE(rig.uncleanAck()) << "nor does it start the count over";
+}
+
+TEST(ReliableStreamResentSampleTest, TheSampleIsTheAgeOfTheNewestRetiredSeq) {
+    ReliableStream sender(resentSampleConfig(1));
+    sender.send(payload(1));
+    (void)sender.drainOutgoing(0);
+    sender.send(payload(2));
+    (void)sender.drainOutgoing(10);
+    std::vector<std::uint64_t> const resent = entrySeqs(sender.drainOutgoing(30));
+    ASSERT_EQ(std::count(resent.begin(), resent.end(), 2U), 1) << "setup: seq 2 is resent too";
+    (void)sender.onBundle(ackBundle(2));
+    (void)sender.drainOutgoing(35);
+
+    ReliableStream fed(resentSampleConfig(1));
+    fed.addRttSample(35 - 10);
+    ASSERT_TRUE(sender.rttEstimate().has_value());
+    EXPECT_DOUBLE_EQ(sender.rttEstimate()->srtt_ticks, fed.rttEstimate()->srtt_ticks);
+    EXPECT_DOUBLE_EQ(sender.rttEstimate()->rttvar_ticks, fed.rttEstimate()->rttvar_ticks);
+}
+
+TEST(ReliableStreamResentSampleTest, TheTimeoutAfterItLiesAboveTheAgeOfTheAckedSeq) {
+    // The first sample of a stream, and one far above a settled estimate.
+    for (bool settled : {false, true}) {
+        for (std::int64_t extra : {1, 10, 60}) {
+            AckRowRig rig(1);
+            if (settled) {
+                for (int i = 0; i < 50; ++i) rig.sender.addRttSample(5);
+            }
+            std::int64_t const age = rig.sender.rtoTicks() + extra;
+            ASSERT_TRUE(rig.uncleanAck(extra));
+            EXPECT_GT(rig.sender.rtoTicks(), age) << "settled " << settled << " extra " << extra;
+        }
+    }
+}
+
+TEST(ReliableStreamResentSampleTest, AtZeroNoNumberOfUncleanAcksFeedsASample) {
+    AckRowRig rig(0);
+    for (int i = 0; i < 100; ++i) EXPECT_FALSE(rig.uncleanAck()) << "ack " << i;
+    EXPECT_FALSE(rig.srtt().has_value());
+    EXPECT_EQ(rig.sender.rtoTicks(), resentSampleConfig(0).initial_rto_ticks);
+}
+
+// --- resent_sample_after_acks over a whole link ---
+
+// The timeouts of a host's joiner stream, whose initial one lies below most round trips.
+ReliableStreamConfig shortTimeoutConfig(int after_acks) {
+    return ReliableStreamConfig{.initial_rto_ticks = 5,
+                                .min_rto_ticks = 3,
+                                .max_rto_ticks = 100,
+                                .resent_sample_after_acks = after_acks};
+}
+
+// A sender's payloads over a link. The round trip is the ticks between a first send and the call
+// that sees its ack; ticks in [outage_from, outage_to) lose every datagram.
+struct LinkScript {
+    std::int64_t round_trip = 0;
+    std::int64_t payload_every = 5;
+    std::int64_t payload_ticks = 1500;
+    // From `rise_at` on the round trip is `risen_round_trip`.
+    std::optional<std::int64_t> rise_at;
+    std::int64_t risen_round_trip = 0;
+    std::uint64_t loss_percent = 0;
+    std::int64_t outage_from = 0;
+    std::int64_t outage_to = 0;
+    // Feeds the true round trip through addRttSample this often, except for what an outage would
+    // have lost; 0: never.
+    std::int64_t outside_sample_every = 0;
+};
+
+struct LinkRun {
+    // What each tick's drainOutgoing returned.
+    std::vector<std::vector<std::vector<std::byte>>> wire;
+    std::map<std::uint64_t, int> copies;
+    // The last tick at which a seq went out that had gone out before.
+    std::int64_t last_resend = -1;
+    std::uint64_t sent = 0;
+    std::vector<std::uint64_t> delivered;
+    std::size_t lost = 0;
+    std::size_t unacked = 0;
+};
+
+// Runs `script` until every payload is acked, or for 5000 ticks after the last payload.
+LinkRun runLink(ReliableStreamConfig const& config, LinkScript const& script) {
+    ReliableStream sender(config);
+    ReliableStream receiver;
+    std::mt19937_64 rng(0xD31A7);
+    std::deque<std::pair<std::int64_t, std::vector<std::byte>>> acks;
+    LinkRun run;
+    for (std::int64_t t = 0; t < script.payload_ticks + 5000; ++t) {
+        if (t >= script.payload_ticks && sender.unackedCount() == 0) break;
+        std::int64_t const round_trip =
+            script.rise_at && t >= *script.rise_at ? script.risen_round_trip : script.round_trip;
+        auto const loses = [&] {
+            bool const lost = (t >= script.outage_from && t < script.outage_to) ||
+                              rng() % 100 < script.loss_percent;
+            if (lost) ++run.lost;
+            return lost;
+        };
+        while (!acks.empty() && acks.front().first <= t) {
+            (void)sender.onBundle(acks.front().second);
+            acks.pop_front();
+        }
+        if (script.outside_sample_every > 0 && t % script.outside_sample_every == 0 &&
+            (t < script.outage_from || t >= script.outage_to + round_trip)) {
+            sender.addRttSample(round_trip);
+        }
+        if (t < script.payload_ticks && t % script.payload_every == 0) {
+            EXPECT_TRUE(sender.send(payload(++run.sent)));
+        }
+        run.wire.push_back(sender.drainOutgoing(t));
+        for (std::uint64_t seq : entrySeqs(run.wire.back())) {
+            if (++run.copies[seq] > 1) run.last_resend = t;
+        }
+        for (std::vector<std::byte> const& dg : run.wire.back()) {
+            if (loses()) continue;
+            for (auto const& inner : receiver.onBundle(dg)) {
+                run.delivered.push_back(ordinalOf(inner));
+            }
+        }
+        for (std::vector<std::byte>& ack : receiver.drainOutgoing(t)) {
+            if (!loses()) acks.emplace_back(t + round_trip, std::move(ack));
+        }
+    }
+    run.unacked = sender.unackedCount();
+    return run;
+}
+
+constexpr int k_row = 16;
+
+void expectNoResendFrom(LinkScript const& script, std::int64_t tick) {
+    SCOPED_TRACE(::testing::Message()
+                 << "round trip " << script.round_trip << " -> " << script.risen_round_trip
+                 << ", a payload every " << script.payload_every);
+    ASSERT_GT(script.payload_ticks, tick) << "setup: payloads still go out after that tick";
+    LinkRun const run = runLink(shortTimeoutConfig(k_row), script);
+    EXPECT_LT(run.last_resend, tick);
+    EXPECT_EQ(run.delivered, ordinalsUpTo(run.sent));
+    EXPECT_EQ(run.unacked, 0U);
+}
+
+TEST(ReliableStreamResentSampleLinkTest, ALosslessLinkStopsResendingAtEveryRoundTripBelowTheCap) {
+    for (std::int64_t r = 1; r <= 99; ++r) expectNoResendFrom({.round_trip = r}, 400);
+}
+
+TEST(ReliableStreamResentSampleLinkTest, ALosslessLinkStopsResendingAtOtherPayloadSpacings) {
+    for (std::int64_t r : {1, 5, 6, 12, 28, 40, 99}) {
+        expectNoResendFrom({.round_trip = r, .payload_every = 1}, 400);
+        expectNoResendFrom({.round_trip = r, .payload_every = 10}, 600);
+    }
+}
+
+TEST(ReliableStreamResentSampleLinkTest, AtZeroALongRoundTripKeepsResending) {
+    LinkScript const script{.round_trip = 28};
+    LinkRun const run = runLink(shortTimeoutConfig(0), script);
+    EXPECT_GE(run.last_resend, script.payload_ticks - script.payload_every);
+}
+
+TEST(ReliableStreamResentSampleLinkTest, ResendingStopsAgainAfterTheRoundTripRises) {
+    constexpr std::int64_t k_rise = 600;
+    for (auto const& [from, to] :
+         std::vector<std::pair<std::int64_t, std::int64_t>>{{5, 12}, {10, 20}, {20, 95}}) {
+        expectNoResendFrom({.round_trip = from,
+                            .payload_ticks = k_rise + 2000,
+                            .rise_at = k_rise,
+                            .risen_round_trip = to},
+                           k_rise + 1000);
+    }
+}
+
+TEST(ReliableStreamResentSampleLinkTest, WithOutsideSamplesTheSettingChangesNoBundle) {
+    for (std::int64_t r : {12, 28}) {
+        for (bool outage : {false, true}) {
+            LinkScript script{.round_trip = r, .loss_percent = 5, .outside_sample_every = 5};
+            if (outage) {
+                script.outage_from = 500;
+                script.outage_to = 600;
+            }
+            LinkRun const off = runLink(shortTimeoutConfig(0), script);
+            LinkRun const on = runLink(shortTimeoutConfig(k_row), script);
+            ASSERT_GT(off.lost, 0U);
+            ASSERT_GE(off.last_resend, 0) << "setup: the loss causes resends";
+            EXPECT_TRUE(on.wire == off.wire) << "round trip " << r << ", outage " << outage;
+        }
+    }
+}
+
+TEST(ReliableStreamResentSampleLinkTest, UnderLossEveryPayloadArrivesOnceInOrder) {
+    for (std::int64_t r : {12, 28}) {
+        LinkRun const run =
+            runLink(shortTimeoutConfig(k_row), {.round_trip = r, .loss_percent = 10});
+        ASSERT_GT(run.lost, 0U);
+        EXPECT_EQ(run.delivered, ordinalsUpTo(run.sent)) << "round trip " << r;
+        EXPECT_EQ(run.unacked, 0U) << "round trip " << r;
+    }
 }
 
 }  // namespace

@@ -98,6 +98,18 @@ struct ReliableStreamConfig {
     ///   seq goes out only by the fast retransmit or its timeout. With an empty
     ///   early_resend_offsets the flag has no effect.
     bool ride_along_expired = false;
+    /// \brief After how many acks in a row without a round-trip sample one is taken from a resent
+    ///   seq; 0: never.
+    /// \detail Counted are the acks that retire at least one seq and hold no sample by Karn's rule
+    ///   (onBundle); one whose newest retired seq was never drained is not counted. The one that
+    ///   makes the count reach this value holds the first-send tick of the newest seq it retires as
+    ///   its sample, although that seq or another went out again, and the count starts over. Every
+    ///   sample, by Karn's rule or through addRttSample, and reset() start it over too. For an end
+    ///   that may get no sample from outside the stream: a timeout below the round trip resends
+    ///   every seq before its ack, so no ack would ever correct it.
+    ///   The sample is the round trip when nothing was lost, and possibly too long after a loss.
+    ///   A negative value acts as 0.
+    int resent_sample_after_acks = 0;
     /// \brief The most bytes one bundle drainOutgoing or drainAck returns takes.
     /// \detail The default never needs fragmenting by UdpChannel.
     std::size_t max_bundle_bytes = k_max_whole_payload_bytes;
@@ -154,7 +166,9 @@ class ReliableStream {
     ///     held; the next clocked call feeds `now_ticks - that tick` to the estimator exactly as
     ///     addRttSample would. A later clean ack before that call replaces the held tick. An ack
     ///     that retires a seq never drained, or any resent one, holds nothing of its own and
-    ///     leaves a tick already held by an earlier clean ack in place.
+    ///     leaves a tick already held by an earlier ack in place. With resent_sample_after_acks
+    ///     set, an ack that completes a row of that many without a sample holds one all the same
+    ///     (see ReliableStreamConfig).
     ///   - Every such bundle, retiring or not and with or without entries, counts as an ack
     ///     arrival for the fast-retransmit rule (see drainOutgoing).
     ///   Then each entry, in bundle order: at or below deliveredSeq a duplicate; more than
@@ -245,7 +259,9 @@ class ReliableStream {
     ///   ack), in the caller's ticks.
     /// \detail The sample is clamped to `[0, max_rto_ticks]`. With no estimate yet:
     ///   `srtt = R`, `rttvar = R / 2`. Otherwise `rttvar = 0.75 rttvar + 0.25 |srtt - R|`, then
-    ///   `srtt = 0.875 srtt + 0.125 R`. Leaves the backoff shift alone. Clock-free.
+    ///   `srtt = 0.875 srtt + 0.125 R`. Starts the count of acks without a sample over
+    ///   (ReliableStreamConfig::resent_sample_after_acks). Leaves the backoff shift alone.
+    ///   Clock-free.
     void addRttSample(std::int64_t sample_ticks);
 
     /// \brief The current estimate; nullopt before the first sample and after reset().
@@ -284,9 +300,9 @@ class ReliableStream {
 
     /// \brief Drop both halves' state, so a (re)connecting peer never inherits a backlog, a
     ///   sequence number or a round-trip estimate from the previous session, and take `epoch`.
-    /// \detail Also clears the estimate, the backoff shift, a held Karn sample, the ack
-    ///   arrival record, the pending payload and its discard state. refusedSends and
-    ///   foreignBundles survive.
+    /// \detail Also clears the estimate, the backoff shift, a held Karn sample, the count of acks
+    ///   without a sample, the ack arrival record, the pending payload and its discard state.
+    ///   refusedSends and foreignBundles survive.
     void reset(std::uint32_t epoch = 0);
 
    private:
@@ -341,9 +357,11 @@ class ReliableStream {
     std::uint64_t m_foreign_bundles = 0;
     std::optional<RttEstimate> m_rtt;
     int m_backoff_shift = 0;
-    // First-send tick of the newest seq the latest clean ack retired, until the next clocked
-    // call turns it into a sample.
+    // First-send tick of the newest seq retired by the latest ack that holds a sample, until the
+    // next clocked call feeds it.
     std::optional<std::int64_t> m_karn_first_sent;
+    // Acks in a row that retired a seq and gave no sample (resent_sample_after_acks).
+    int m_unsampled_acks = 0;
     // A bundle of this epoch (and so an ack) arrived since the previous clocked call.
     bool m_ack_untimed = false;
     // Arrival tick of the latest ack, as timed by a clocked call.

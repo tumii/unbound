@@ -177,6 +177,7 @@ void RecordingSession::drainLive() {
         m_live_reader->append(std::move(records));
         return;
     }
+    // ISSUE 26-12-22-18 A hostile server can grow a delayed client's recording buffer
     m_live_pending.insert(m_live_pending.end(), std::make_move_iterator(records.begin()),
                           std::make_move_iterator(records.end()));
     bool const has_key = std::ranges::any_of(m_live_pending, [](Record const& record) {

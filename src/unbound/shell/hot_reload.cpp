@@ -92,11 +92,13 @@ std::optional<GameConfig> pollFiles(HotReloadState& state, std::string const& co
     return hud_domain;
 }
 
-/// \brief The per-call half of `updateHotReload`: re-parses whichever layout's lines changed.
+/// \brief The per-call half of `updateHotReload`: re-parses whichever layout's lines changed and
+///   raises `layouts_generation` by one when any did.
 /// \return Whether the spectator layout was re-parsed.
 bool reparseLayouts(HotReloadState& state, GameConfig const& config,
                     std::string const& config_dir) {
     bool spectator_changed = false;
+    bool player_changed = false;
     std::array<std::string, 64> const current_spectator_lines =
         app::spectatorHudLinesFromConfig(config);
     if (current_spectator_lines != state.last_spectator_hud_lines) {
@@ -110,6 +112,7 @@ bool reparseLayouts(HotReloadState& state, GameConfig const& config,
     }
     std::array<std::string, 64> const current_hud_lines = app::hudLinesFromConfig(config);
     if (current_hud_lines != state.last_hud_lines) {
+        player_changed = true;
         state.last_hud_lines = current_hud_lines;
         state.hud_layout = render::parseHudLayout(state.last_hud_lines);
         logHudLayoutErrors(state.hud_layout.errors);
@@ -118,6 +121,7 @@ bool reparseLayouts(HotReloadState& state, GameConfig const& config,
             retargetCrosshair(state, std::move(current_crosshair_name), config_dir);
         }
     }
+    if (spectator_changed || player_changed) ++state.layouts_generation;
     return spectator_changed;
 }
 
@@ -154,6 +158,7 @@ HotReloadState makeHotReloadState(GameConfig const& config, std::string const& c
     state.hud_file_path = activeHudFilePath(config_dir);
     state.hud_file_last_write = stampOrDefault(state.hud_file_path);
     state.last_hud_poll_ns = now_ns;
+    ++state.layouts_generation;
     return state;
 }
 

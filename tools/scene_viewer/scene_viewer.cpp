@@ -51,6 +51,7 @@
 #include "src/unbound/shell/cameras.hpp"
 #include "src/unbound/shell/connect_progress.hpp"
 #include "src/unbound/shell/follow_camera_pose.hpp"
+#include "src/unbound/shell/follow_layout.hpp"
 #include "src/unbound/shell/frame_scene.hpp"
 #include "src/unbound/shell/hud_state.hpp"
 #include "src/unbound/shell/hud_weapon_keys.hpp"
@@ -968,6 +969,12 @@ int main(int argc, char** argv) {
         shell_hud_inputs.modal_open = script.menu == SceneMenu::k_config ||
                                       script.menu == SceneMenu::k_loadout ||
                                       script.menu == SceneMenu::k_connecting;
+        std::optional<std::uint8_t> const followed_team =
+            (script.spectator_hud || script.pov_hud) && !world.agents.empty()
+                ? std::optional<std::uint8_t>(world.agents.front().spawn.team_id)
+                : std::nullopt;
+        unbound::render::HudLayout const drawn_layout =
+            unbound::shell::resolveFollowLayout(hud.layout, followed_team);
         if (hud.present) {
             if (!world.agents.empty()) {
                 overview_frame = unbound::buildOverviewFrame(
@@ -976,7 +983,7 @@ int main(int argc, char** argv) {
                         world.agents.front().spawn.agent_id, knowledge, round_ledger.ended()},
                     map);
             }
-            shell_hud_inputs.layout = &hud.layout;
+            shell_hud_inputs.layout = &drawn_layout;
             shell_hud_inputs.crosshair = &crosshair_set;
             shell_hud_inputs.overview = &overview_frame;
         }
@@ -988,7 +995,7 @@ int main(int argc, char** argv) {
         shell_hud_inputs.announcements = scripted_announcements;
         shell_hud_inputs.event_log = scripted_event_log;
         std::vector<unbound::render::SpectatorRow> spectator_rows;
-        if (script.spectator_hud) {
+        if (script.spectator_hud || script.pov_hud) {
             if (script.spectator_rows.has_value()) {
                 spectator_rows = spectatorRowsFixture(*script.spectator_rows);
             } else {
@@ -1006,7 +1013,7 @@ int main(int argc, char** argv) {
                 spectator_rows = unbound::ui::buildSpectatorRows(world.agents, {}, stats,
                                                                  world.flags, followed, {});
             }
-            shell_hud_inputs.spectator_layout = true;
+            shell_hud_inputs.spectator_layout = script.spectator_hud;
             shell_hud_inputs.spectator_rows = &spectator_rows;
         }
         unbound::HudState hud_state = unbound::app::buildHudState(
@@ -1022,6 +1029,8 @@ int main(int argc, char** argv) {
         hud_state.profile_expanded = script.profile_fixture;
         hud_state.offense_timers = script.offense_timers;
         hud_state.defense_timers = script.defense_timers;
+        hud_state.team_offense_timers = script.team_offense_timers;
+        hud_state.team_defense_timers = script.team_defense_timers;
         if (script.debug_tab.has_value()) hud_state.debug_tab = debugPanelTab(*script.debug_tab);
         if (script.death_prompt.has_value()) {
             hud_state.death_prompt = unbound::tools::sceneDeathPrompt(
@@ -1106,7 +1115,7 @@ int main(int argc, char** argv) {
             unbound::ui::pollPanelView(script.poll, 0, true, "V", "W");
         if (script.voice_menu.has_value() || poll_panel.has_value()) {
             unbound::render::HudElement const voice_element = unbound::render::voiceMenuElement(
-                hud.present ? hud.layout : unbound::render::HudLayout{});
+                hud.present ? drawn_layout : unbound::render::HudLayout{});
             if (voice_element.enabled) {
                 unbound::render::HudRect const voice_rect =
                     unbound::render::resolveHudRect(voice_element, ui.width, ui.height, 0.0f, 0.0f);

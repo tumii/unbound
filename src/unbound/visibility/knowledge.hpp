@@ -5,18 +5,22 @@
 #include <cstdint>
 #include <numbers>
 #include <optional>
+#include <span>
 #include <vector>
 
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
+#include "unbound/game/knowledge.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/knowledge.hpp"
 #include "unbound/state/world.hpp"
 
-// What a side senses of its enemies (detection spheres, vision, tracking lasers) and the update
-// that turns it into knowledge. Pure functions of the world, the map and the previous knowledge;
-// a client runs it for its own side, a server can run the same update once per team.
+// What a side senses of its enemies (detection spheres, carried flags, vision, tracking lasers)
+// and the update that turns it into knowledge. Pure functions of the world, the map and the
+// previous knowledge; a client runs it for its own side, a server can run the same update once
+// per team.
+// ISSUE 26-12-22-30 Undetected enemies are hidden only by the client
 namespace unbound::visibility {
 
 /// \brief World time between two knowledge updates of `KnowledgeTracker`.
@@ -34,6 +38,28 @@ inline constexpr int k_vision_ray_budget = 32;
 /// \brief The most candidate rays one enemy's vision verdict casts; with
 ///   `k_vision_ray_budget`, 8 enemies get a full set of candidate rays per update.
 inline constexpr int k_vision_rays_per_agent = 4;
+
+/// \brief One detection sphere of a side, placed in the world.
+struct PlacedSphere {
+    DetectionSphere sphere;
+    Vec3<double> centre_mm;
+};
+
+/// \brief Every detection sphere of `side` in `world`.
+/// \pre every agent's `spawn.suit_type` valid.
+/// \detail Numbered side: first one `k_flag_stand_detection` at `flag.spawn.stand` per
+///   `world.flags` entry with `spawn.team_id == side.team_id` (whatever its phase), in
+///   `world.flags` order; then, for any side, one `k_agent_detection` at the capsule centre (feet
+///   + suit height / 2) of every agent of `world.agents` with `armor > 0` that is not a subject of
+///   `side`, in `world.agents` order. A teamless side has no stand sphere. Pure.
+[[nodiscard]] std::vector<PlacedSphere> detectionSpheres(WorldState const& world,
+                                                         KnowledgeSide side);
+
+/// \brief Whether the segment `from_mm` -> `to_mm` comes within `sparse_range` of the centre of
+///   any of `spheres` (closest point of the segment, inclusive). `from_mm == to_mm` tests the
+///   point. False for empty `spheres`. Pure.
+[[nodiscard]] bool segmentMeetsDetection(std::span<PlacedSphere const> spheres,
+                                         Vec3<double> const& from_mm, Vec3<double> const& to_mm);
 
 /// \brief The most quarters any sphere of `side` gives `target` in `world`.
 /// \pre every agent's `spawn.suit_type` valid.
@@ -80,8 +106,9 @@ inline constexpr int k_vision_rays_per_agent = 4;
 /// \detail `dt = min(world.tick - prev.updated_at, k_knowledge_max_step)`. Result: `side` and
 ///   `vision_cursor` as below, `updated_at = world.tick`, one entry per subject of `world.agents`
 ///   with `armor > 0`, ascending id (an absent or dead enemy's entry is dropped; a new one starts
-///   from `{gathered 0, no track, seen false}`). Per entry, with `floor = sphereQuarters(...) *
-///   k_info_quarter_duration`:
+///   from `{gathered 0, no track, seen false}`). Per entry, `floor` is `k_info_gathered_max` when
+///   the enemy carries a flag of `world.flags`, of whatever team (`flagIndexHeldBy`), else
+///   `sphereQuarters(...) * k_info_quarter_duration`:
 ///   1. id in `laserTrackedAgents(world, side)` -> `tracked_until = world.tick +
 ///      k_laser_track_duration`;
 ///   2. tracked (`tracked_until > world.tick`) -> `gathered = k_info_gathered_max`;

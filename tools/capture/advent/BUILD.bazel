@@ -2,6 +2,27 @@
 
 load("@rules_python//python:defs.bzl", "py_library", "py_test")
 
+# The capture config sets (advent_config, voice_hud), sourced by the capture scripts.
+filegroup(
+    name = "config_sh",
+    srcs = ["config.sh"],
+    visibility = ["//visibility:public"],
+)
+
+# The capture HUD sets config.sh writes from the shipped HUD file.
+py_test(
+    name = "config_test",
+    srcs = ["config_test.py"],
+    data = [
+        ":config_sh",
+        "//configs:capture_hud_cfgs",
+        "//configs:default_cfgs",
+    ],
+    legacy_create_init = False,
+    main = "config_test.py",
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
 # Assembles an advent video from its three sections (logo, titles, ad still, fades).
 py_library(
     name = "assemble",

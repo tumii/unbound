@@ -1,7 +1,9 @@
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-# Sourced by the advent capture scripts; defines advent_config (and the sed expression it and
-# 18/scenes.sh voice_hud share) and runs nothing.
+# Sourced by the advent capture scripts; defines advent_config, voice_hud (18/scenes.sh) and the
+# sed expressions they share (advent_spectator_eventlog_only, advent_player_no_follow) and runs
+# nothing. No HUD set draws the followed player's list or playback controls: every player element
+# with when=follow is blanked in ego, spot, keys and voice.
 #
 # advent_config DIR: writes the capture config directory DIR for the advent scripts.
 #   Copies configs/default.*.cfg, configs/no.hud.cfg and configs/video.hud.cfg; writes
@@ -21,6 +23,10 @@
 # The sed -E expression that blanks every spectator element but the event log, keeping its key.
 advent_spectator_eventlog_only='/^spectator_element_[0-9]+ = type=eventlog /!s/^(spectator_element_[0-9]+ = ).+/\1/'
 
+# The sed -E expression that blanks every player element that draws only while a player is
+# followed (when=follow), keeping its key.
+advent_player_no_follow='s/^(hud_element_[0-9]+ = ).* when=follow .*/\1/'
+
 advent_config() {
     local dir="$1"
     local file kind
@@ -34,11 +40,24 @@ advent_config() {
         configs/video.hud.cfg > "$dir/killfeed.hud.cfg"
     sed -E -e 's/^(hud_element_[0-9]+ = )type=(ping|fps|debug_vectors|keymap|score|announce|voice_menu|voice_timers|queue|chat) .*/\1/' \
         -e "$advent_spectator_eventlog_only" \
+        -e "$advent_player_no_follow" \
         configs/default.hud.cfg > "$dir/ego.hud.cfg"
     sed -E -e 's/^(hud_element_[0-9]+ = )type=(ping|fps|debug_vectors|score|announce|voice_menu|voice_timers|queue|chat|minimap) .*/\1/' \
         -e "$advent_spectator_eventlog_only" \
+        -e "$advent_player_no_follow" \
         configs/default.hud.cfg > "$dir/keys.hud.cfg"
     sed -E -e 's/^(hud_element_[0-9]+ = )type=(ping|fps|debug_vectors|keymap|score|announce|voice_menu|voice_timers|queue) .*/\1/' \
         -e "$advent_spectator_eventlog_only" \
+        -e "$advent_player_no_follow" \
         configs/default.hud.cfg > "$dir/spot.hud.cfg"
+}
+
+# voice_hud DIR: writes DIR/voice.hud.cfg, ego with the chat and the voice menu kept. The chat
+# element also draws the chat field, so without it typed lines (/bot, /ready) are never sent.
+# Runs from the repo root; DIR exists.
+voice_hud() {
+    sed -E -e 's/^(hud_element_[0-9]+ = )type=(ping|fps|debug_vectors|keymap|score|announce|voice_timers|queue) .*/\1/' \
+        -e "$advent_spectator_eventlog_only" \
+        -e "$advent_player_no_follow" \
+        configs/default.hud.cfg > "$1/voice.hud.cfg"
 }

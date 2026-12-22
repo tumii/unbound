@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include "src/unbound/audio/sound_types.hpp"
@@ -29,8 +30,11 @@
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/vec3.hpp"
+#include "unbound/game/flag.hpp"
+#include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_phase.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/flag.hpp"
 #include "unbound/state/rules.hpp"
 
 namespace unbound::shell {
@@ -651,8 +655,8 @@ TEST_F(CamerasTest, DebugSpectateRouteFollowsTheSpectatorModeAndView) {
     EXPECT_EQ(debugSpectateRoute(m_state), std::optional{app::BodyInputRoute::k_none});
 }
 
-TEST_F(CamerasTest, SpectatorTargetsAreTheOthersOutsideDebugSpectate) {
-    setView(true, ui::BodilessKind::k_owed, {makeAgent(5), makeAgent(9)});
+TEST_F(CamerasTest, AWatchersTargetsAreTheOthersOutsideDebugSpectate) {
+    setView(false, ui::BodilessKind::k_watching, {makeAgent(5), makeAgent(9)});
     std::vector<PlayerState> const targets = spectatorTargets(m_state, *m_in.view);
     ASSERT_EQ(targets.size(), 2u);
     EXPECT_EQ(targets[0].spawn.agent_id, 5u);
@@ -675,6 +679,213 @@ TEST_F(CamerasTest, SpectatorTargetsLeaveOutABodilessEgo) {
     std::vector<PlayerState> const targets = spectatorTargets(m_state, *m_in.view);
     ASSERT_EQ(targets.size(), 1u);
     EXPECT_EQ(targets[0].spawn.agent_id, 5u);
+}
+
+// The local player on `server_team` with agents 5 (team 1), 9 (team 2), 6 (team 1), 7 (team 0) and
+// 8 (k_max_teams) on the field.
+class OwnTeamTargetsTest : public CamerasTest {
+   protected:
+    using Ids = std::vector<std::uint64_t>;
+
+    void setTeamView(std::uint8_t server_team, bool playback = false, bool has_body = false) {
+        auto agent = [](std::uint64_t id, std::uint8_t team) {
+            PlayerState a = makeAgent(id);
+            a.spawn.team_id = team;
+            return a;
+        };
+        auto view = std::make_shared<SessionView>();
+        view->local.has_body = has_body;
+        view->local.bodiless_kind = ui::BodilessKind::k_waiting_turn;
+        view->local.server_team = server_team;
+        view->local.agent_id = 42;
+        view->local.state = makeAgent(42);
+        view->replay_playback.active = playback;
+        view->replay_playback.live = playback;
+        view->others = std::make_shared<std::vector<PlayerState> const>(std::vector<PlayerState>{
+            agent(5, 1), agent(9, 2), agent(6, 1), agent(7, 0), agent(8, k_max_teams)});
+        m_in.view = view;
+    }
+
+    // Replaces the view's flags by one per entry of `holders`, held by it in `phase`.
+    void setFlags(Ids const& holders, FlagPhase phase = FlagPhase::k_carried) {
+        std::vector<FlagState> flags;
+        for (std::uint64_t const holder : holders) {
+            FlagState flag;
+            flag.live.phase = phase;
+            flag.live.holder = holder;
+            flags.push_back(flag);
+        }
+        auto view = std::make_shared<SessionView>(*m_in.view);
+        view->flags = std::make_shared<std::vector<FlagState> const>(std::move(flags));
+        m_in.view = view;
+    }
+
+    Ids targetIds() const {
+        Ids ids;
+        for (PlayerState const& a : spectatorTargets(m_state, *m_in.view)) {
+            ids.push_back(a.spawn.agent_id);
+        }
+        return ids;
+    }
+
+    Ids const m_everyone{5, 9, 6, 7, 8};
+};
+
+TEST_F(OwnTeamTargetsTest, ANumberedTeamsViewerFollowsOnlyItsTeamInTheViewsOrder) {
+    for (bool const has_body : {false, true}) {
+        setTeamView(1, false, has_body);
+        EXPECT_EQ(targetIds(), (Ids{5, 6})) << has_body;
+        setTeamView(2, false, has_body);
+        EXPECT_EQ(targetIds(), (Ids{9})) << has_body;
+        setTeamView(k_max_teams, false, has_body);
+        EXPECT_EQ(targetIds(), (Ids{8})) << has_body;
+    }
+}
+
+TEST_F(OwnTeamTargetsTest, APlaybackKeepsEveryAgent) {
+    setTeamView(1, true);
+    EXPECT_EQ(targetIds(), m_everyone);
+}
+
+TEST_F(OwnTeamTargetsTest, ASpectatorKeepsEveryAgent) {
+    setTeamView(k_spectator_team);
+    EXPECT_EQ(targetIds(), m_everyone);
+}
+
+TEST_F(OwnTeamTargetsTest, ATeamlessPlayerFollowsNobodyWithOrWithoutABody) {
+    for (bool const has_body : {false, true}) {
+        setTeamView(0, false, has_body);
+        EXPECT_TRUE(targetIds().empty()) << has_body;
+    }
+}
+
+TEST_F(OwnTeamTargetsTest, ATeamlessPlayerFollowsExactlyTheFlagCarriersInTheViewsOrder) {
+    for (bool const has_body : {false, true}) {
+        SCOPED_TRACE(has_body ? "with a body" : "without a body");
+        setTeamView(0, false, has_body);
+        setFlags({6});
+        EXPECT_EQ(targetIds(), (Ids{6}));
+        setFlags({7, 9});
+        EXPECT_EQ(targetIds(), (Ids{9, 7}));
+        setFlags({42});
+        EXPECT_TRUE(targetIds().empty()) << "the player itself carries it";
+    }
+}
+
+TEST_F(OwnTeamTargetsTest, AFlagNobodyCarriesGivesATeamlessPlayerNoTarget) {
+    for (FlagPhase const phase : {FlagPhase::k_home, FlagPhase::k_flying, FlagPhase::k_dropped}) {
+        setTeamView(0);
+        setFlags({9}, phase);
+        EXPECT_TRUE(targetIds().empty()) << static_cast<int>(phase);
+    }
+}
+
+TEST_F(OwnTeamTargetsTest, ANumberedTeamsTargetsAreItsTeamWhoeverCarriesAFlag) {
+    setTeamView(1);
+    for (std::uint64_t const holder : {std::uint64_t{9}, std::uint64_t{6}}) {
+        setFlags({holder});
+        EXPECT_EQ(targetIds(), (Ids{5, 6})) << holder;
+    }
+}
+
+TEST_F(OwnTeamTargetsTest, ACarrierChangesNothingWhereEveryAgentIsATarget) {
+    setTeamView(0, /*playback=*/true);
+    setFlags({9});
+    EXPECT_EQ(targetIds(), m_everyone) << "a playback";
+    setTeamView(k_spectator_team);
+    setFlags({9});
+    EXPECT_EQ(targetIds(), m_everyone) << "a spectator";
+    setTeamView(0, false, /*has_body=*/true);
+    setFlags({9});
+    m_state.debug_spectate = true;
+    EXPECT_EQ(targetIds(), (Ids{5, 9, 6, 7, 8, 42})) << "debug spectate";
+}
+
+// The followed carrier throws its flag: the camera waits for it as for a dead target.
+TEST_F(OwnTeamTargetsTest, TheCameraAwaitsAFollowedCarrierThatLostTheFlag) {
+    setTeamView(0);
+    setFlags({9});
+    (void)watch();
+    (void)run({SpectatorKey{{SpectatorCommandKind::k_next}}});
+    (void)watch();
+    SpectatorStepContext context;
+    context.supports_mouselook = true;
+    context.destination = CameraPose{};
+    (void)stepSpectatorCamera(m_state, m_in, context);
+    ASSERT_TRUE(m_state.spectate.following);
+    ASSERT_EQ(m_state.spectate.target_id, std::optional<std::uint64_t>{9});
+
+    setFlags({9}, FlagPhase::k_flying);
+    (void)watch();
+    (void)stepSpectatorCamera(m_state, m_in, context);
+    EXPECT_FALSE(m_state.spectate.following);
+    EXPECT_TRUE(m_state.spectator_camera.awaiting());
+    EXPECT_EQ(m_state.spectator_camera.target(), std::optional<std::uint64_t>{9});
+}
+
+// Neither a body nor, in a teamless mode, an agent id: no side yet, so nothing is left out.
+TEST_F(OwnTeamTargetsTest, ATeamZeroPlayerWithoutASideKeepsEveryAgent) {
+    struct Case {
+        std::uint8_t team_count;
+        std::optional<std::uint64_t> agent_id;
+    };
+    for (Case const& c : {Case{0, std::nullopt}, Case{2, 42}}) {
+        setTeamView(0);
+        auto view = std::make_shared<SessionView>(*m_in.view);
+        view->team_count = c.team_count;
+        view->local.agent_id = c.agent_id;
+        m_in.view = view;
+        EXPECT_EQ(targetIds(), m_everyone) << int{c.team_count};
+    }
+}
+
+TEST_F(OwnTeamTargetsTest, ATeamlessPlayerSeesEveryAgentInAPlaybackAndInDebugSpectate) {
+    setTeamView(0, /*playback=*/true);
+    EXPECT_EQ(targetIds(), m_everyone);
+    setTeamView(0);
+    m_state.debug_spectate = true;
+    EXPECT_EQ(targetIds(), m_everyone);
+}
+
+TEST_F(OwnTeamTargetsTest, DebugSpectateKeepsEveryAgentAndAppendsTheEgo) {
+    m_state.debug_spectate = true;
+    setTeamView(1, false, true);
+    EXPECT_EQ(targetIds(), (Ids{5, 9, 6, 7, 8, 42}));
+}
+
+// A row click on an enemy never becomes the follow; the same click on a team-mate does.
+TEST_F(OwnTeamTargetsTest, AHudFollowOfAnEnemyNeverBecomesTheFollow) {
+    for (std::uint64_t const clicked : {std::uint64_t{9}, std::uint64_t{6}}) {
+        m_state = makeCameraState(m_session, m_config, Vec3d{});
+        setTeamView(1);
+        (void)watch();
+        ASSERT_TRUE(m_state.spectating);
+        followFromHud(m_state, clicked);
+        SpectatorStepContext context;
+        context.supports_mouselook = true;
+        context.destination = CameraPose{};
+        bool followed = false;
+        for (int frame = 0; frame < 300; ++frame) {
+            (void)watch();
+            (void)stepSpectatorCamera(m_state, m_in, context);
+            followed =
+                followed || (m_state.spectate.following && m_state.spectate.target_id == clicked);
+        }
+        EXPECT_EQ(followed, clicked == 6) << clicked;
+    }
+}
+
+TEST_F(OwnTeamTargetsTest, CyclingNeverLeavesTheOwnTeam) {
+    setTeamView(1);
+    (void)watch();
+    Ids seen;
+    for (int press = 0; press < 4; ++press) {
+        (void)run({SpectatorKey{{SpectatorCommandKind::k_next}}});
+        (void)watch();
+        ASSERT_TRUE(m_state.spectator_camera.target().has_value());
+        seen.push_back(*m_state.spectator_camera.target());
+    }
+    for (std::uint64_t const id : seen) EXPECT_TRUE(id == 5 || id == 6) << id;
 }
 
 TEST_F(CamerasTest, RefillSpectatorTargetsReplacesWhatTheVectorHeld) {

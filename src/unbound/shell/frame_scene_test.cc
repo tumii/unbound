@@ -699,6 +699,45 @@ TEST(BuildFrameSceneTest, AnUnsetAimTargetStaysUnsetThroughTheBlend) {
     EXPECT_FALSE(scene.agents[0].state.live.look.aim_target.has_value());
 }
 
+// A withheld agent is blended and posed exactly as the same agent in `bots`, and is not drawn.
+TEST(BuildFrameSceneTest, AWithheldAgentIsPosedLikeABotButIsNotAmongTheAgents) {
+    PlayerState hidden = makeTimedState(7);
+    hidden.live.look.aim_target = Vec3Point<ExactLength>{900 * mm, -2500 * mm, -1200 * mm};
+    hidden.live.grapple = egoWithHook(GrapplePhase::k_flying).live.grapple;
+    FrameSceneInput as_bot = timedInput(0.5);
+    as_bot.bots = {hidden};
+    FrameSceneInput as_withheld = timedInput(0.5);
+    as_withheld.withheld_agents = {hidden};
+
+    FrameScene const drawn = buildFrameScene(as_bot, ColorPalette{});
+    FrameScene const scene = buildFrameScene(as_withheld, ColorPalette{});
+
+    ASSERT_EQ(scene.agents.size(), 1u);
+    EXPECT_NE(scene.agents[0].state.spawn.agent_id, 7u);
+    EXPECT_TRUE(drawn.withheld_agents.empty());
+    ASSERT_EQ(scene.withheld_agents.size(), 1u);
+    ASSERT_EQ(drawn.agents.size(), 1u);
+    PlayerState const& want = drawn.agents[0].state;
+    PlayerState const& got = scene.withheld_agents[0];
+    EXPECT_EQ(got.spawn.agent_id, 7u);
+    ASSERT_NE(want.live.body.position.x, hidden.live.body.position.x) << "fixture: blended";
+    EXPECT_QUANTITY_EQ(want.live.body.position.x, got.live.body.position.x);
+    EXPECT_QUANTITY_EQ(want.live.body.position.y, got.live.body.position.y);
+    EXPECT_QUANTITY_EQ(want.live.body.position.z, got.live.body.position.z);
+    ASSERT_TRUE(got.live.look.aim_target.has_value());
+    EXPECT_QUANTITY_EQ(want.live.look.aim_target->x, got.live.look.aim_target->x);
+    EXPECT_QUANTITY_EQ(want.live.grapple.anchor.x, got.live.grapple.anchor.x);
+    expectTimersEqual(want, got);
+}
+
+TEST(BuildFrameSceneTest, WithheldDeployableIdsAreCopiedThroughAndDefaultToNone) {
+    FrameSceneInput input;
+    EXPECT_TRUE(buildFrameScene(input, ColorPalette{}).withheld_deployables.empty());
+    input.withheld_deployables = {12, 4};
+    EXPECT_EQ(buildFrameScene(input, ColorPalette{}).withheld_deployables,
+              input.withheld_deployables);
+}
+
 // -- Colour smoke: a viewer on team 1 (own human ego), an enemy human and an enemy bot on team 2,
 // under each scheme, checked against the relations buildFrameScene's and resolveAgentColors' docs
 // promise (never the canonical hex values).

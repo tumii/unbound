@@ -29,6 +29,10 @@ struct ServeSettings {
     /// The configured password (GameConfig::admin_password), resolved by resolveAdminPassword at
     /// session start; the result goes to GameHost::setAdminPassword.
     std::string admin_password;
+    /// GameConfig::spectator_delay_s; handed to GameHost::setSpectatorDelay and to the session's
+    /// OverviewLog by runHostThread and runDedicatedServer before the first tick. Always in
+    /// 0..300 (the key's range).
+    int spectator_delay_s = 0;
 };
 
 /// \brief Prints the "[net] hosting version <V> on udp/<port>; LAN addresses: a, b" banner

@@ -89,7 +89,7 @@ enum class MessageType : std::uint8_t {
     k_match_event = 28,      ///< server -> clients: one match announcement (reliable)
     k_join_refused = 29,     ///< server -> client: your join was declined, and why
     k_suicide_request = 30,  ///< client -> server: kill my body now (reliable, no payload)
-    k_team_assigned = 31,    ///< server -> client: the team an auto-join landed on (reliable)
+    k_team_assigned = 31,    ///< server -> client: the team it is on (reliable)
     k_overview_request = 32,  ///< anyone -> server: out-of-band overview query (browser watch)
     k_overview = 33,          ///< server -> querier: OverviewFrame (never latches)
     k_overview_terrain_request = 34,  ///< anyone -> server: out-of-band terrain-shading query
@@ -108,8 +108,10 @@ enum class MessageType : std::uint8_t {
     k_snapshot_part = 45,  ///< server -> client: one part of a snapshot tick (record delta)
     k_poll_state = 46,     ///< server -> one client: its PollState (reliable)
     k_respawn_refused =
-        47,          ///< server -> one client: no body for its spawn request or death (reliable)
-    k_num_messages,  ///< always keep unnumbered at back
+        47,  ///< server -> one client: no body for its spawn request or death (reliable)
+    k_delay_batch = 48,  ///< server -> a delayed joiner: one DelayBatch (reliable)
+    k_delay_state = 49,  ///< server -> client: whether it watches delayed (reliable)
+    k_num_messages,      ///< always keep unnumbered at back
 };
 static_assert(toUnderlying(MessageType::k_hello) == 1);
 static_assert(toUnderlying(MessageType::k_server_info_request) == 12);
@@ -328,8 +330,9 @@ struct TeamRequestData {
 };
 
 /// \brief The team the server put a joiner on. `forced` is false for the answer to its own
-///   auto-join request (k_auto_team; a manual pick already knows its team), true when a /team or
-///   /spec command moved it (team_id is then k_spectator_team for /spec). Reliable one-shot.
+///   auto-join request (k_auto_team; a manual pick already knows its team) and for every team a
+///   joiner that is served delayed is told otherwise (GameHost, "Delay switch"), true when a /team
+///   or /spec command moved it (team_id is then k_spectator_team for /spec). Reliable one-shot.
 /// \detail Wire layout: type byte, u8 team_id, u8 forced (0 or 1; any other value throws on
 /// decode).
 struct TeamAssignedData {

@@ -2,11 +2,13 @@
 
 #include "src/unbound/session/session_view.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <optional>
 #include <span>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -984,6 +986,96 @@ TEST(SessionViewBuilderRoundsTest, ResetRoundsBumpsTheEpochAndPublishesNoEndedRo
     builder.resetRounds();
     builder.publish(&buffer);
     EXPECT_EQ(buffer.read().round_epoch, before.round_epoch + 2);
+}
+
+TEST(SessionViewBuilderRoundsTest, OnlyResetWorldChangesTheWorldEpoch) {
+    SessionViewBuilder builder;
+    builder.resetWorld();
+    SessionView const first = builder.current();
+
+    builder.resetRounds();
+    SessionView const rounds = builder.current();
+    EXPECT_NE(rounds.round_epoch, first.round_epoch);
+    EXPECT_EQ(rounds.world_epoch, first.world_epoch);
+
+    builder.resetRoundsAbove(rounds.round_epoch + 5);
+    SessionView const above = builder.current();
+    EXPECT_NE(above.round_epoch, rounds.round_epoch);
+    EXPECT_EQ(above.world_epoch, first.world_epoch);
+
+    builder.resetWorld();
+    EXPECT_NE(builder.current().round_epoch, above.round_epoch);
+    EXPECT_NE(builder.current().world_epoch, above.world_epoch);
+}
+
+TEST(SessionViewBuilderRoundsTest, ResetWorldEmptiesTheEndedRoundsLikeResetRounds) {
+    ProjectileState p;
+    p.spawn.id = 11;
+    WorldState with_round;
+    with_round.projectiles = {p};
+    WorldState without_round;
+    without_round.tick = tickFromNanos(k_physics_tick_ns);
+    SessionViewBuilder builder;
+    SnapshotBuffer<SessionView> buffer;
+    builder.observeRounds(with_round);
+    builder.observeRounds(without_round);
+    builder.publish(&buffer);
+    ASSERT_FALSE(buffer.read().ended_rounds->empty());
+    builder.resetWorld();
+    builder.publish(&buffer);
+    EXPECT_TRUE(buffer.read().ended_rounds->empty());
+}
+
+TEST(SessionViewBuilderRoundsTest, ResetWorldAbovePutsBothEpochsAboveBothViews) {
+    for (auto const& [round, world] : {std::pair<std::uint64_t, std::uint64_t>{0, 0},
+                                       std::pair<std::uint64_t, std::uint64_t>{40, 1},
+                                       std::pair<std::uint64_t, std::uint64_t>{1, 40},
+                                       std::pair<std::uint64_t, std::uint64_t>{40, 50}}) {
+        SCOPED_TRACE(std::to_string(round) + " " + std::to_string(world));
+        SessionViewBuilder builder;
+        for (int i = 0; i < 3; ++i) builder.resetWorld();
+        SessionView const before = builder.current();
+        SessionView shown;
+        shown.round_epoch = round;
+        shown.world_epoch = world;
+        builder.resetWorldAbove(shown);
+        EXPECT_EQ(builder.current().round_epoch, std::max(before.round_epoch, round) + 1);
+        EXPECT_EQ(builder.current().world_epoch, std::max(before.world_epoch, world) + 1);
+    }
+}
+
+TEST(SessionViewBuilderRoundsTest, ResetWorldAboveEmptiesTheEndedRounds) {
+    ProjectileState p;
+    p.spawn.id = 11;
+    WorldState with_round;
+    with_round.projectiles = {p};
+    WorldState without_round;
+    without_round.tick = tickFromNanos(k_physics_tick_ns);
+    SessionViewBuilder builder;
+    SnapshotBuffer<SessionView> buffer;
+    builder.observeRounds(with_round);
+    builder.observeRounds(without_round);
+    builder.publish(&buffer);
+    ASSERT_FALSE(buffer.read().ended_rounds->empty());
+    builder.resetWorldAbove(SessionView{});
+    builder.publish(&buffer);
+    EXPECT_TRUE(buffer.read().ended_rounds->empty());
+}
+
+TEST(SessionViewBuilderTest, SetDelayStaysOnEveryPublishUntilReplaced) {
+    SessionViewBuilder builder;
+    SnapshotBuffer<SessionView> buffer;
+    builder.publish(&buffer);
+    EXPECT_EQ(buffer.read().delay, DelayView{});
+    DelayView const delay{.delayed = true, .delay_s = 60, .starts_at_ns = 123};
+    builder.setDelay(delay);
+    builder.setWorld(WorldState{}, 0, {}, ui::BodilessKind::k_owed, 0);
+    builder.resetWorld();
+    builder.publish(&buffer);
+    EXPECT_EQ(buffer.read().delay, delay);
+    builder.setDelay({});
+    builder.publish(&buffer);
+    EXPECT_EQ(buffer.read().delay, DelayView{});
 }
 
 // Publish shares the previous ended_rounds while the ledger is unchanged, and carries a fresh

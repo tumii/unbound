@@ -17,7 +17,6 @@
 
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/udp_channel.hpp"
-#include "src/unbound/overview/overview.hpp"
 #include "src/unbound/platform/paths.hpp"
 #include "src/unbound/platform/process.hpp"
 #include "src/unbound/platform/stop_signal.hpp"
@@ -32,14 +31,13 @@
 #include "src/unbound/session/host_port_mapping.hpp"
 #include "src/unbound/session/live_profile.hpp"
 #include "src/unbound/session/net_stats.hpp"
+#include "src/unbound/session/overview_log.hpp"
 #include "src/unbound/session/session_replay.hpp"
 #include "src/unbound/session/session_tuning.hpp"
 #include "src/unbound/session/session_world.hpp"
 #include "src/unbound/session/tick_load.hpp"
 #include "src/unbound/shell/spawn_hold.hpp"
 #include "src/unbound/world/map_catalog.hpp"
-#include "src/unbound/world/overview_terrain.hpp"
-#include "src/unbound/world/overview_terrain_build.hpp"
 #include "unbound/game/rule_settings.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/profile/capture_json.hpp"
@@ -102,6 +100,7 @@ int runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::ui
     host.setRespawnDelay(respawn_delay_s);
     host.setSpawnReservationDistance(spawn_reservation_distance_m);
     host.setSliceViewAllowed(serve_settings.slice_view_allowed);
+    host.setSpectatorDelay(serve_settings.spectator_delay_s);
     host.setAdminPassword(admin.password);
     host.configureServerInfo(serve_settings.server_name, serve_settings.map_name,
                              serve_settings.max_players, /*local_player_is_playing=*/false);
@@ -142,26 +141,20 @@ int runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::ui
     link.setQueryResponder(static_cast<std::uint8_t>(MessageType::k_server_info_request),
                            [&host] { return encodeServerInfo(host.serverInfo()); });
     // The minimap watch queries (browser panel, out-of-band like server info above), answered on
-    // this thread inside host.poll(). Both read the current map (active_map, which a /map
-    // replaces): the overview reads the host's live authoritative world on every query; the
-    // terrain shading never changes within one map generation, so it is built and pre-encoded
-    // once per generation, never per query.
-    std::optional<std::uint32_t> overview_terrain_generation;
-    std::vector<std::byte> overview_terrain_bytes;
-    link.setQueryResponder(
-        static_cast<std::uint8_t>(MessageType::k_overview_request), [&host, &active_map] {
-            return encodeOverview(buildOverviewFrame(host.state(), *active_map, std::nullopt));
-        });
-    link.setQueryResponder(
-        static_cast<std::uint8_t>(MessageType::k_overview_terrain_request),
-        [&host, &active_map, &overview_terrain_generation, &overview_terrain_bytes] {
-            if (overview_terrain_generation != host.mapGeneration()) {
-                overview_terrain_bytes = encodeOverviewTerrain(buildOverviewTerrain(
-                    *active_map, k_overview_terrain_cells, k_overview_terrain_cells));
-                overview_terrain_generation = host.mapGeneration();
-            }
-            return overview_terrain_bytes;
-        });
+    // this thread inside host.poll(). overview_log answers both from the current map (active_map,
+    // which a /map replaces), and as the match was the spectator delay ago while the match is
+    // shown late: anyone can ask without joining.
+    OverviewLog overview_log(serve_settings.spectator_delay_s);
+    link.setQueryResponder(static_cast<std::uint8_t>(MessageType::k_overview_request),
+                           [&host, &active_map, &overview_log] {
+                               return overview_log.overview(host.matchDelayed(), host.state(),
+                                                            *active_map);
+                           });
+    link.setQueryResponder(static_cast<std::uint8_t>(MessageType::k_overview_terrain_request),
+                           [&host, &active_map, &overview_log] {
+                               return overview_log.terrain(host.matchDelayed(), *active_map,
+                                                           host.mapGeneration());
+                           });
 
     std::optional<profile::ThreadProfile> serve_profile;
     if (!capture.out.empty()) {
@@ -196,6 +189,7 @@ int runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::ui
                     profile::Scope const tick_scope("serve.tick");
                     host.tick();
                 }
+                overview_log.tick(host.state(), *active_map, host.mapGeneration());
                 {
                     profile::Scope const record_scope("serve.record");
                     replay.serverTick(host.state(), host.lastAppliedInput(), host.takeRecordFeed(),

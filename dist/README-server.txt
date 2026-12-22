@@ -27,7 +27,7 @@ unbound -- dedicated server for Linux
    configs/<name>.server.cfg, edit the copy and start once with
    --config <name>; the choice is remembered in configs/active.cfg,
    and --config default goes back. Shipped presets: --config rabbit,
-   --config ftdm.
+   --config ftdm, --config competitive.
 
 5. Replays
    Every match is recorded into replays/. Set record_replays = false

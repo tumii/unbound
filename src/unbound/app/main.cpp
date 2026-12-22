@@ -50,6 +50,7 @@
 #include "src/unbound/app/live_capture.hpp"
 #include "src/unbound/app/loadout_screen.hpp"
 #include "src/unbound/app/local_knowledge.hpp"
+#include "src/unbound/app/local_round_knowledge.hpp"
 #include "src/unbound/app/match_hud_view.hpp"
 #include "src/unbound/app/match_summary_screen.hpp"
 #include "src/unbound/app/model_shot.hpp"
@@ -64,8 +65,10 @@
 #include "src/unbound/app/ui_script.hpp"
 #include "src/unbound/app/ui_script_input.hpp"
 #include "src/unbound/app/voice_samples.hpp"
+#include "src/unbound/app/watcher_sounds.hpp"
 #include "src/unbound/app/window_mode_apply.hpp"
 #include "src/unbound/app/world_overlays.hpp"
+#include "src/unbound/audio/sound_knowledge.hpp"
 #include "src/unbound/audio/sound_player.hpp"
 #include "src/unbound/audio/sound_queue.hpp"
 #include "src/unbound/audio/sound_tap.hpp"
@@ -146,6 +149,7 @@
 #include "src/unbound/shell/voice_timers.hpp"
 #include "src/unbound/sync/snapshot_buffer.hpp"
 #include "src/unbound/tutorial/course.hpp"
+#include "src/unbound/ui/bodiless_kind.hpp"
 #include "src/unbound/ui/chat_completion.hpp"
 #include "src/unbound/ui/chat_history.hpp"
 #include "src/unbound/ui/funnel_panels.hpp"
@@ -883,7 +887,8 @@ int main(int argc, char** argv) {
     // team_count). A pure CLIENT instead learns team_count from the server's
     // k_match_state broadcast -- see SessionView::team_count below.
     // Local play does not run every mode (unbound::localPlayRunsMode): a config naming one starts
-    // the shipped default mode instead.
+    // duel on the configured map instead, a mode that needs no flags.
+    // ISSUE 26-12-21-23 Local play starts a flag mode on a map without the flags it needs
     unbound::ModeRules const mode_rules = [&] {
         if (tutorial_active) return unbound::tutorial::tutorialModeRules();
         unbound::ModeRules const configured = unbound::modeRulesFromConfig(config);
@@ -891,7 +896,7 @@ int main(int argc, char** argv) {
             return configured;
         }
         unbound::GameConfig local_config = config;
-        local_config.game_mode = unbound::GameConfig{}.game_mode;
+        local_config.game_mode = unbound::modeName(unbound::ModeKind::k_duel);
         std::printf("[session] local play does not run %s -- starting %s (host a game for it)\n",
                     std::string(unbound::modeName(configured.kind)).c_str(),
                     local_config.game_mode.c_str());
@@ -943,10 +948,10 @@ int main(int argc, char** argv) {
         unbound::platform::installStopHandlers();
         return unbound::runDedicatedServer(
             &map,
-            unbound::ServeSettings{config.server_name, unbound::mapFilePath(config.map_path),
-                                   config.max_players,
-                                   unbound::sliceViewAllowedByClamp(config.server_clamp),
-                                   server_replay_settings, config.admin_password},
+            unbound::ServeSettings{
+                config.server_name, unbound::mapFilePath(config.map_path), config.max_players,
+                unbound::sliceViewAllowedByClamp(config.server_clamp), server_replay_settings,
+                config.admin_password, config.spectator_delay_s},
             net.port, server_constraint, mode_rules, config.ctf_overtime_min,
             config.respawn_delay_s, config.spawn_reservation_distance_m, config.bots,
             config.bot_team, config.upnp,
@@ -1249,12 +1254,14 @@ int main(int argc, char** argv) {
     unbound::VoiceBanks const voice_banks = unbound::app::loadVoiceBanks(
         unbound::platform::runtimeSearchRoots(), unbound::app::voicePacksOf(config));
     unbound::SoundTap sound_tap;
+    // What a team watcher may hear, published every watcher frame below; not active otherwise.
+    unbound::SnapshotBuffer<unbound::SoundKnowledge> sound_knowledge_buffer;
     // A capture mixes its own audio offline (CaptureRun), so it starts no sound thread.
     std::jthread sound_thread;
     if (!capture_mode) {
-        sound_thread =
-            std::jthread(unbound::runSoundThread, &sound_queue, &listener_buffer, &scene_queue,
-                         &master_volume_buffer, &kind_volumes_buffer, &voice_banks, &sound_tap);
+        sound_thread = std::jthread(unbound::runSoundThread, &sound_queue, &listener_buffer,
+                                    &scene_queue, &master_volume_buffer, &kind_volumes_buffer,
+                                    &voice_banks, &sound_tap, &sound_knowledge_buffer);
     }
     // Mutable: tracks the last volume PUBLISHED to the sound thread (see
     // master_volume_buffer above), so the render loop can detect a config-menu
@@ -1316,10 +1323,10 @@ int main(int argc, char** argv) {
                 unbound::runHostThread, &input_buffer, &session_view_buffer, &respawn_buffer,
                 &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
                 &sound_queue, &scene_queue, &map, initial_state, initial_slice, local_identity,
-                unbound::ServeSettings{config.server_name, unbound::mapFilePath(config.map_path),
-                                       config.max_players,
-                                       unbound::sliceViewAllowedByClamp(config.server_clamp),
-                                       host_replay_settings, config.admin_password},
+                unbound::ServeSettings{
+                    config.server_name, unbound::mapFilePath(config.map_path), config.max_players,
+                    unbound::sliceViewAllowedByClamp(config.server_clamp), host_replay_settings,
+                    config.admin_password, config.spectator_delay_s},
                 net.port, server_constraint, mode_rules, config.ctf_overtime_min,
                 config.respawn_delay_s, config.spawn_reservation_distance_m, config.bots,
                 config.bot_team, config.upnp, &replay_buffer, &playback_command_buffer,
@@ -1505,6 +1512,14 @@ int main(int argc, char** argv) {
                 knowledge_worker, *view, shared_map,
                 view->local.agent_id.value_or(unbound::k_ego_agent_id), knowledge_pov);
         };
+    unbound::app::LocalRoundKnowledge local_round_knowledge;
+    unbound::shell::RoundKnowledgeFor const round_knowledge_for =
+        [&](unbound::TeamKnowledge const* agents) {
+            return unbound::app::updateLocalRoundKnowledge(
+                &local_round_knowledge, *view, view->replay_playback.active ? nullptr : agents);
+        };
+    // Set while the last frame was a team watcher's.
+    std::optional<unbound::app::WatcherSoundState> watcher_sound_state;
     unbound::ui::MatchSummaryLayoutCache match_summary_layouts;
     unbound::shell::FramePacer frame_pacer;
     while (running) {
@@ -1909,10 +1924,20 @@ int main(int argc, char** argv) {
         if (map_changed) knowledge_worker.reset();
         phase.emplace("main.knowledge");
         frame.knowledge_for = &knowledge_for;
+        frame.round_knowledge_for = &round_knowledge_for;
 
         // 2. The shell's frame (shell/shell.hpp).
         phase.emplace("main.shell");
         unbound::shell::ShellOutputs out = unbound::shell::stepShell(shell, frame);
+        if (out.frame.watcher) {
+            if (!watcher_sound_state.has_value()) watcher_sound_state.emplace();
+            sound_knowledge_buffer.publish(unbound::app::watcherSounds(
+                &*watcher_sound_state, *view, *out.frame.scene.knowledge,
+                local_round_knowledge.knowledge));
+        } else if (watcher_sound_state.has_value()) {
+            sound_knowledge_buffer.publish(unbound::SoundKnowledge{});
+            watcher_sound_state.reset();
+        }
 
         // 3. Routes: ImGui and the binding capture see the raw events in
         // order; the hot-reloaded hud domain lands in the config.
@@ -2130,7 +2155,7 @@ int main(int argc, char** argv) {
                     &chatScopeColor, shell.palette, shell.routing.chat_input_open);
             // The chat window's rect comes from the layout's first ENABLED `chat` element.
             unbound::render::HudLayout const& active_hud_layout =
-                unbound::shell::activeHudLayout(shell.assembly, shell.reload);
+                unbound::shell::drawnHudLayout(shell.assembly);
             // ISSUE 26-12-19-03 Typed chat is lost when the HUD set has no chat element
             unbound::render::HudElement const* chat_element = nullptr;
             for (unbound::render::HudElement const& element : active_hud_layout.elements) {
@@ -2243,8 +2268,8 @@ int main(int argc, char** argv) {
         // The open voice menu, or while it is closed the poll panel, in the layout's voice_menu
         // element (or the shipped default one).
         if (labels.voice_menu.has_value() || labels.poll_panel.has_value()) {
-            unbound::render::HudElement const voice_element = unbound::render::voiceMenuElement(
-                unbound::shell::activeHudLayout(shell.assembly, shell.reload));
+            unbound::render::HudElement const voice_element =
+                unbound::render::voiceMenuElement(unbound::shell::drawnHudLayout(shell.assembly));
             if (voice_element.enabled) {
                 ImVec2 const display_size = ImGui::GetIO().DisplaySize;
                 unbound::render::HudRect const voice_rect = unbound::render::resolveHudRect(
@@ -2468,12 +2493,22 @@ int main(int argc, char** argv) {
                                   });
             return unbound::shell::voiceTimerMark(has_body, flags, id);
         };
+        // The player layout's boxes: the followed player's team's timers while one is followed,
+        // every team's otherwise and in a first- or third-person kill-cam or highlight.
         hud_state.offense_timers = unbound::shell::voiceTimerRows(
             shell.voice_timers, unbound::shell::VoiceTimerSide::k_offense, frame.epoch_now_ns,
-            name_for, timer_mark_for);
+            name_for, timer_mark_for, shell.assembly.followed_team);
         hud_state.defense_timers = unbound::shell::voiceTimerRows(
             shell.voice_timers, unbound::shell::VoiceTimerSide::k_defense, frame.epoch_now_ns,
-            name_for, timer_mark_for);
+            name_for, timer_mark_for, shell.assembly.followed_team);
+        for (std::uint8_t team = 1; team <= unbound::render::k_hud_max_team; ++team) {
+            hud_state.team_offense_timers[team - 1U] = unbound::shell::voiceTimerRows(
+                shell.voice_timers, unbound::shell::VoiceTimerSide::k_offense, frame.epoch_now_ns,
+                name_for, timer_mark_for, team);
+            hud_state.team_defense_timers[team - 1U] = unbound::shell::voiceTimerRows(
+                shell.voice_timers, unbound::shell::VoiceTimerSide::k_defense, frame.epoch_now_ns,
+                name_for, timer_mark_for, team);
+        }
         bool const ego_in_world = out.frame.ego_in_world;
         phase.reset();
 
@@ -2514,8 +2549,8 @@ int main(int argc, char** argv) {
                                 view->constraint, ego_in_world, snapshot.spawn.agent_id,
                                 view->presentation, std::move(knowledge), frame_part.lasered_agent);
             }
-            unbound::app::PreviewOverlays const previews =
-                unbound::app::assembleOverlays(frame_part, overlays.held(), scene, shell.palette);
+            unbound::app::PreviewOverlays const previews = unbound::app::assembleOverlays(
+                frame_part, overlays.held(), scene, shell.palette, out.frame.watcher);
             scene.trajectory_tubes = previews.tubes;
             if (previews.beam.has_value()) scene.marker_beams.push_back(*previews.beam);
             scene.marker_beams.insert(scene.marker_beams.end(), previews.turret_beams.begin(),
@@ -2550,7 +2585,12 @@ int main(int argc, char** argv) {
 
         // The app's own labels; a capture draws none of them.
         if (!capture_mode) {
-            if (replay_mode || (view->replay_playback.active && view->replay_playback.live)) {
+            if (view->delay.delayed && !view->local.has_body &&
+                view->local.bodiless_kind == unbound::ui::BodilessKind::k_watching) {
+                drawTimeScaleLabel(unbound::app::delayLabel(view->delay, view->replay_playback,
+                                                            frame.epoch_now_ns));
+            } else if (replay_mode ||
+                       (view->replay_playback.active && view->replay_playback.live)) {
                 // ISSUE 26-09-29-05 Fix time-scale label z-order and numpad notice position
                 drawTimeScaleLabel(unbound::app::playbackLabel(view->replay_playback));
             } else if (std::string const time_label = unbound::app::timeScaleLabel(time_scale);
