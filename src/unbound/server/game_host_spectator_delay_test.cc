@@ -569,6 +569,42 @@ TEST(GameHostIdlessPickTest, InATeamlessModeTeamZeroCountsAndTeamOneDoesNot) {
     }
 }
 
+// Slice wars runs the duel's ladder with two teams: a team it has not got is no pick there either.
+TEST(GameHostIdlessPickTest, InSliceWarsATeamItHasNotGotIsNeitherAnsweredNorCountedAsAPick) {
+    ASSERT_EQ(rulesFor(ModeKind::k_slice_wars).team_count, 2) << "test setup";
+    for (std::uint8_t const team : {0, 3, 4}) {
+        SCOPED_TRACE(static_cast<int>(team));
+        IdlessRig d(ModeKind::k_slice_wars);
+        std::vector<std::uint64_t> const queue = d.rig.host.match().queue;
+        d.w.received.clear();
+        d.pick(team);
+        EXPECT_FALSE(d.delayed());
+        for (MessageType const type : {MessageType::k_chat_line, MessageType::k_team_assigned,
+                                       MessageType::k_welcome, MessageType::k_respawn_refused}) {
+            EXPECT_EQ(countOf(d.w, type), 0u) << "message type " << static_cast<int>(type);
+        }
+        d.requestSpawn(d.w);
+        EXPECT_EQ(serverLinesEqual(d.w, k_pick_team_first_line), 1u);
+        EXPECT_EQ(d.w.agent_id, k_unspawned_agent_id);
+        EXPECT_TRUE(d.rig.host.clientIds().empty());
+        EXPECT_TRUE(d.rig.host.spawnMarkers().empty());
+        EXPECT_EQ(d.rig.host.match().queue, queue) << "no ladder entry";
+    }
+}
+
+TEST(GameHostIdlessPickTest, InSliceWarsAValidPickSurvivesALaterRefusedOne) {
+    for (std::uint8_t const team : {0, 3, 4}) {
+        SCOPED_TRACE(static_cast<int>(team));
+        IdlessRig d(ModeKind::k_slice_wars);
+        d.pick(2);
+        d.pick(team);
+        d.requestSpawn(d.w);
+        EXPECT_EQ(serverLinesEqual(d.w, k_pick_team_first_line), 0u);
+        ASSERT_NE(d.w.agent_id, k_unspawned_agent_id);
+        EXPECT_EQ(d.rig.host.match().queue.back(), d.w.agent_id) << "it enters the ladder";
+    }
+}
+
 TEST(GameHostIdlessPickTest, ARefusedPickDoesNotChangeAnotherJoinersAutoTeam) {
     IdlessRig silent;
     std::uint8_t const expected = silent.autoTeamOfSecondJoiner();
