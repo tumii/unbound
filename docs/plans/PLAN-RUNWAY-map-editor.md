@@ -55,7 +55,7 @@ From code read on `main` at 2382ae665, 2026-12-21. The branch forked at 7027550d
 2. The tab, split in three by the size check. They run strictly in this order; between 2a and 2c the editor in the panel draws but cannot list maps, while the Python server still works.
    - 2a. Serve, **merged**: `ConfigServer` answers `/editor/` (the embedded editor files, list, open, save and bake) through the leaf `serve:map_editor_api`; its header holds the contract 2c builds on.
    - 2b. Page, **merged**: the nav icon, the iframe page, `#editor`, and the client flag `--map-editor`.
-   - 2c. `PLAN-map-editor-protocol.md`, pair normal, after 2b, **ready**. The editor's JavaScript on the new endpoints; `run_map_editor` starts the client; the Python server is deleted. Merge `main` into the branch first if `PLAN-map-editor-views` has landed there: both edit `editor.js`, `index.html`, `maps/tools/BUILD.bazel` and the README.
+   - 2c. Protocol, **merged**: the editor's JavaScript on the `/editor/api/` endpoints (`editor/frames.js`, `server.js`); `run_map_editor` starts the client; the Python server is gone.
    - 2d. Origin check, **merged**: the panel answers 403 to a request whose `Host` is not loopback or whose `Origin` is not its own, and no GET writes.
 3. `PLAN-map-editor-ship.md`, pair low, after 2a (may run beside 2b and 2c), **ready**. `//dist` ships `map_compile[.exe]` beside the client in the Windows zip and the Linux tar. It adds the four raw source zips and extends the layout tests (`dist/*layout_test.py`).
 4. `PLAN-map-editor-dom-check.md`, pair normal, after 2c (3 not needed), **planned**. The planner writes it, on the orchestrator's wake, once 2c is merged and `PLAN-map-editor-views` has reached the branch: its selectors and steps come from that code. Chromium and Firefox are installed on the developer's machine (`/usr/bin`), Node is not; the developer installed `python-playwright` 1.66.0 on 2026-12-21. Probe `probes/map-editor-dom-2/` (BASE 43c622676, sanity passed): it drives the installed Chromium 158 headless on the editor page (opens a packed map from `file://`, left, middle and right clicks arrive, the wheel redraws the plan, no page errors; 3 s for the run). The installed Firefox exits at launch under it, so the check runs on Chromium alone and Firefox stays a manual step. Inside the agents' command sandbox Chromium does not start (`probes/map-editor-dom-1/`: `socket() failed: Operation not permitted`), so the check has to run outside it. The PA-5c Playwright script covers open, edit, save and bake, the views of `PLAN-map-editor-views`, and the tab. It closes ISSUE 26-09-13-12 (a) and retires the P-MAP editor steps it covers: candidates P-MAP-06, -07, -08, -09, -10, -11, -14, -16, -19, -41, -42, -48, -50, -74, -91 and P-WIN-04, decided step by step in the plan. Item (b) of that issue (the `step()` push-out relation) is checked there too: kept or moved to its own issue.
@@ -64,16 +64,16 @@ From code read on `main` at 2382ae665, 2026-12-21. The branch forked at 7027550d
 ## Branch state (orchestrator)
 
 - Forked from `main` at 7027550df; `main` last merged in: 588707c81 (editor views).
-- Branch head after the last merge: ac8157c8c (2d); unit gate green there: yes (1113).
-- Open issue files the branch filed: low 26-12-21-21, low 26-12-21-22, low 26-12-22-01.
+- Branch head after the last merge: 30d79375a (2c); unit gate green there: yes (1115).
+- Open issue files the branch filed: low 26-12-21-21, low 26-12-21-22, low 26-12-22-01, low 26-12-22-04.
 
 ## In flight (orchestrator)
 
-Piece 2c (protocol), coder in its own worktree.
+Piece 3 (ship), coder in its own worktree.
 
 ## Resume here (orchestrator)
 
-Pieces 1, 2a, 2b and 2d are merged. `main` with the editor views is merged in. 2c is ready. Piece 3 is ready and may run beside 2c. Pictures of the page: `generated/sv/map-editor-page/shots.sh <panel binary> <out dir>` in the main checkout (headless Chromium, outside the sandbox). The editor itself: `generated/sv/map-editor-views/shoot.py` in the main checkout, 188 checks through `python-playwright` on `file://` (outside the sandbox); piece 4 can start from it. The tester cannot write `*_test.js` (path guard): its JavaScript tests go through the coder. Piece 4 covers the views' cases too, see the script.
+Pieces 1 and 2a to 2d are merged; `main` with the editor views is merged in. Piece 3 is ready. Piece 4's plan can be written now (the planner was woken). Pictures of the page: `generated/sv/map-editor-page/shots.sh <panel binary> <out dir>` in the main checkout (headless Chromium, outside the sandbox). The editor itself: `generated/sv/map-editor-views/shoot.py` in the main checkout, 188 checks through `python-playwright` on `file://`, and `generated/sv/map-editor-protocol/check.py`, 35 checks through the real panel (both outside the sandbox); piece 4 can start from them. The tester cannot write `*_test.js` (path guard): its JavaScript tests go through the coder. Piece 4 covers the views' cases too, see the script.
 
 ## Leftovers for the cleanup plan (orchestrator)
 
@@ -81,6 +81,7 @@ Pieces 1, 2a, 2b and 2d are merged. `main` with the editor views is merged in. 2
 - Serve nits: `config_server`'s refusal of a save body above `k_max_map_save_bytes` has no test (needs a client that sends only headers); the bake log has a predictable name in the shared temp folder and is opened through symlinks.
 - Page nits: `config_server.hpp`'s page list and `PageHasFifteenPages...` leave out `gist` and `routes` (17 `page-` elements exist); `make_logo_test.py` accepts only absolute path commands. Art critic's taste: on the editor page the top bar's dividing line ends in mid-air above the full-width toolbar.
 - Origin check nits: `config_server.hpp`'s `POST /configs/<domain>/<name>` does not say that the last `player_uid` line counts, that whitespace with `\r` is ignored and that the added line ends in a newline (no test for either); `httpRequestWithHeaders` repeats `httpRequest`'s socket code and only it has a timeout; a comment in `config_server_test.cc` ("the two states that made a load write one") reads as history.
+- Protocol nits: `decode` accepts a header behind a UTF-8 byte order mark; `server.js` has no test in the suite (relative addresses, 409, error texts); the paragraph on caching in `config_server.hpp` is badly wrapped; `Cache-Control: no-store` may cost the browser's Back button an open editor (see 26-12-21-22).
 - `logged_child_windows.cpp` has never been compiled: build it on the Windows PC before the branch end.
 
 ## Held playtest steps (orchestrator)
@@ -91,6 +92,12 @@ Pieces 1, 2a, 2b and 2d are merged. `main` with the editor views is merged in. 2
   - New, draw a box, switch to settings and back: the box and the view are still there.
   - `./play --map-editor` opens the browser on this page.
   - Wrong: a page scrollbar; the editor cut off at the bottom; the drawing gone after switching.
+- P-MAP-140 Map editor, open, save and bake (repo root, after `bazel build //...`; replaces the deleted P-MAP-10; Chromium is checked by script, so do it in Firefox):
+  - `./run_map_editor`: the browser opens on the map editor page. The dropdown lists one name per `maps/*_source` folder in alphabetical order, `arx_novena_ta` first and `ubdev_tilt_park` last.
+  - Open `ubdev_testbed`: three layers, and the status ends in `(maps/ubdev_testbed_source)`. Draw a box, Save: `saved maps/ubdev_testbed_source (N files) — Bake to rebuild`. `git status` shows `ubdev_testbed.json`, a new `editor.json` and possibly the layer images (ISSUE 26-12-22-04), nothing else.
+  - Bake: the button greys out, and within a minute the status reads `bake ok: ubdev_testbed — start a new game to play it`. Host a game from the play tab and enter `/dev_test_map ubdev_testbed`: the box is there.
+  - Afterwards `git checkout maps/ubdev_testbed_source && rm maps/ubdev_testbed_source/editor.json`, and bake again.
+  - Wrong: "map list failed"; files of another map changed; the page hangs during a bake; the game without the box.
 - P-CFG-91 The panel in real browsers (`./play --configure`, once in Firefox and once in Chromium, at the printed `http://127.0.0.1:<port>/`, then at `http://localhost:<port>/`): save a config under a new name, start a local game, quit the panel with its quit button. Correct: every action works at both addresses. Wrong: a status text "request from another page refused".
 
 ## Branch end

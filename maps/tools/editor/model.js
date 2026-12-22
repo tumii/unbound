@@ -652,6 +652,7 @@
     return out;
   }
 
+  // ISSUE 26-12-22-04 Saving a map in the editor rewrites files that did not change
   /** \brief Encode the model back to bundle entries: every layer PNG (16-bit gray), the
    *   manifest (toManifest, 2-space indent, trailing newline), editor.json, and
    *   otherFiles verbatim. */
