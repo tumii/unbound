@@ -42,6 +42,8 @@ Anyone can ask a server for its overview without joining, so today the browser's
    With delay 0 the log records nothing and answers live, as today.
 4. **The terrain** answered while delayed is that of the frame that is due, so a watch opened just after a map change shows the old map's frames on the old map's terrain.
 
+5. **Nothing younger than the delay shows, neither in an answer nor in when it changes.** Frames are kept on a fixed period of `tick()` calls, never because something happened, and an answer goes out only when asked. While delayed, only two things may come from the live match: the map (size and terrain) of an answer for which no frame is due yet, and whether the mode is a ladder mode. Both are known live anyway: `ServerInfoData` gives anyone the map's name, and every joiner's match state gives the mode, also a delayed one's. Do not put a live tick, count or flag state into the empty frame.
+
 ### Public API sketch
 
 `src/unbound/session/overview_log.hpp` (new, target `//src/unbound/session:overview_log`; deps `//src/unbound/net:messages`, `//src/unbound/overview`, `//src/unbound/world:map_data`, `:overview_terrain_build`, `//unbound/state:world`):
@@ -106,6 +108,7 @@ None.
 ## Test contract
 
 - **`OverviewLog`:** delay 0; not delayed with a delay set; the first query on an empty log; one tick before and at the moment the first frame is due; the newest due frame is chosen; a map change inside the window; frames dropped after the window; the terrain built once per generation (equal bytes, no count asserted).
+- **No leak, by comparison:** two logs on the same map get the same worlds up to a tick T, and different ones after it (one with a kill, a shot, a blast and a flag grab, the other without). Asked with `delayed` after every tick, both give byte-equal overviews and terrains until the delay after T has passed; the same from the first tick on, while no frame is due.
 - **`matchDelayed`:** delay 0; ctf; duel; slice wars.
 - **Smoke:** a dedicated server thread with delay 1 s and bots, queried over UDP as the browser panel does: first an empty frame, then a frame whose `tick_ns` is at least 1 s behind the host's.
 - **Must not be tested:** the period, or frame sizes.

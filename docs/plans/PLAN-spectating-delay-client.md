@@ -57,7 +57,7 @@ After L2b the host sends a delayed joiner batches of the past instead of the liv
    - as in a spooled view today: forced team moves, respawn refusals, ping, connect progress, session profile, replay status, local death;
    - chat: the stream's lines and the live view's lines, merged by `received_at_ns`, the newest `k_max_chat_backlog` kept;
    - mode changes: the larger of the last published count and the stream match state's `mode_changes` minus the client's baseline, so the funnel follows the delayed match.
-5. **A viewer that is not watching** (it has not picked a team, or a mode change sent it back to the team screen; `live.local.bodiless_kind != k_watching`) gets the delayed world under its own screen. The view takes the live local player, the live match state and the live team count, and the `PlaybackView` is inactive. So the team screen works as today, over the delayed match.
+5. **A viewer that is not watching** (it has not picked a team, or a mode change sent it back to the team screen; `live.local.bodiless_kind != k_watching`) gets the delayed world under its own screen. The view takes the live local player, the live match state (the redacted one the host sends a delayed joiner: true are only its mode, ladder, team count, mode changes, suit caps and populations, which count dead players too; it comes on a fixed cadence or when one of these changes, so nothing may wait for it at a kill, a score or a phase flip) and the live team count, and the `PlaybackView` is inactive. So the team screen works as today, over the delayed match.
 
 ### The client loop
 

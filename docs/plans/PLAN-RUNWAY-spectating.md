@@ -105,6 +105,7 @@ Three tracks that do not depend on each other (knowledge, delay, HUD). Inside a 
 | L1d | `PLAN-spectating-delay-picks.md`: a team pick the mode has not got is refused for a joiner without an id too, so it no longer ends the delay (`teamPlayable`) | low | L1c; before L2b (shared `game_host.cpp`) | **merged** |
 | L2a | `PLAN-spectating-delay-ring.md`: `k_delay_batch`, `k_delay_state`, `net/delay_stream` (codecs, `DelayWorldDecoder`), `server/delay_ring` (`DelayRing`); pure, nothing sends yet (D17) | normal | none | **merged** |
 | L2b | `PLAN-spectating-delay-stream.md`: `GameHost` withholds the live match from delayed joiners, sends them due batches, and switches joiners both ways (D1 to D3, D16) | high | L1c, L1d, L2a | ready |
+| L2c | `PLAN-spectating-delay-resend.md`: the host's reliable stream holds its backoff until a seq is acked without a timeout resend (`hold_backoff`, host only), so a delayed joiner's batches go out once and not twice; closes ISSUE 26-12-12-06 | normal | L2b (shared `game_host.cpp`); may run beside L3 | ready |
 | L3 | `PLAN-spectating-delay-client.md`: `session/delayed_spool` plays the batches through the replay publisher; `client_session` switches at `k_delay_state`; label and countdown (D19) | high | L2b; not beside H1c or K2c (`main.cpp`, `session_datums.hpp`) | ready |
 | L4 | `PLAN-spectating-delay-overview.md`: `session/overview_log` answers the browser overview late, live in the ladder modes (D18) | low | L1b, L1c | ready |
 | L5 | not written: a time limit on being live with a team but without a body (open decision 1). Changes `joinerDelayed` and, because a player on a team can then be delayed, one rule of L3's client | normal | the developer's answer; L2b, L3 | waits for the developer |
@@ -115,7 +116,7 @@ Three tracks that do not depend on each other (knowledge, delay, HUD). Inside a 
 | H2 | `PLAN-spectating-hud-layout.md`: the shipped spectator layout and the POV additions in `default.hud.cfg` and `GameConfig` defaults, overlap-free at 1280x720 and 1920x1080 | high | H2a | **merged** |
 | Z | `PLAN-spectating-cleanup.md`, written at the branch end | low | all | planned |
 
-Suggested order when one lane runs: K1, L1, H1, then L1b, H1b, H1c, K2a, K2b, K2c, K2d, K2e, K3, H2a, H2, L1c, L1d, L2a, L2b, L3, L4, L5, Z. Do not merge the branch into `main` before open decision 1 is answered: until then the delay can be walked around. Do not ship K2c without K2d: hidden enemies would shatter into debris on the first death-cam frame. Do not ship a server with a delay set between L2b and L3: delayed joiners have no picture then. L1c, L2a and L2b touch only `net` and `server` (plus one case label in `client_session.cpp`), so they may run beside any HUD piece and beside K2b and K2c. K2a and K2b touch no file of H1b or H1c and may run beside them; K2c comes after H1c (`frame_assembly.cpp`, `shell.cpp`, `main.cpp`). H2a shares no file with K2a, K2b or K2c and may run beside them after H1c (it shares `hud.cpp` with H1c). K2c hides the enemy `player_list` that H2 positions, and lands independently of H2's numbers. H1b and H1c both edit `shell/shell.cpp` and `app/main.cpp`: run them one after the other.
+Suggested order when one lane runs: K1, L1, H1, then L1b, H1b, H1c, K2a, K2b, K2c, K2d, K2e, K3, H2a, H2, L1c, L1d, L2a, L2b, L2c, L3, L4, L5, Z. Do not merge the branch into `main` before open decision 1 is answered: until then the delay can be walked around. Do not ship K2c without K2d: hidden enemies would shatter into debris on the first death-cam frame. Do not ship a server with a delay set between L2b and L3: delayed joiners have no picture then. L1c, L2a and L2b touch only `net` and `server` (plus one case label in `client_session.cpp`), so they may run beside any HUD piece and beside K2b and K2c. K2a and K2b touch no file of H1b or H1c and may run beside them; K2c comes after H1c (`frame_assembly.cpp`, `shell.cpp`, `main.cpp`). H2a shares no file with K2a, K2b or K2c and may run beside them after H1c (it shares `hud.cpp` with H1c). K2c hides the enemy `player_list` that H2 positions, and lands independently of H2's numbers. H1b and H1c both edit `shell/shell.cpp` and `app/main.cpp`: run them one after the other.
 
 ## Branch state (orchestrator)
 
@@ -125,8 +126,9 @@ Suggested order when one lane runs: K1, L1, H1, then L1b, H1b, H1c, K2a, K2b, K2
 
 ## In flight (orchestrator)
 
-- L2b, `worktree-agent-adc34a4f0cdd7815b`, and L3, coders in their own worktrees. L3 is tested after L2b merged.
-For L2b, from L2a's review: after a batch that is too big to send, skip the deltas up to the next key as well, and report it once (ISSUE 26-12-22-10); test a map change with the record feed off (`feedConvergent` must still reach the ring); `startFor` scans up to 6,000 entries per waiting joiner and tick. For L3: bound what `DelayedSpool` keeps, since a tiny key can unpack to 1 MiB; `SpawnWelcomeTest.APlayingClientIgnoresTheDelayedStream` has to go.
+- L2b, `worktree-agent-adc34a4f0cdd7815b` (905aa4995): coded, tested, reviewed; fix round 1 on the order of sends when a joiner turns live. It deviates from its plan's design point 5: the redacted match state goes to a delayed joiner with the Hello answer, at a map change, when it turns delayed, on a cadence of host ticks and when its own content changes, never because the live one is sent, and its population counts dead players.
+- L3, `worktree-agent-adc8cbd84c31454e4` (60993a88a): coded and green; after L2b merged, merge the branch into its worktree, then tester (end to end against a delaying host), reviewer_high.
+Then L2c (`PLAN-spectating-delay-resend.md`) and L4, both in `game_host.*`, after L2b's merge. L5 waits for the developer.
 
 ## Resume here (orchestrator)
 
