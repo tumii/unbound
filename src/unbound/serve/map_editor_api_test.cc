@@ -619,6 +619,101 @@ TEST_F(MapEditorApiTest, ARefusedSaveWritesNothing) {
     }
 }
 
+TEST_F(MapEditorApiTest, ASaveIntoAFolderWithAnotherManifestIsRefusedAndNamesTheFirst) {
+    // Each folder's files, the first foreign manifest by name in front.
+    std::map<std::string, std::vector<std::string>> const folders = {
+        {"alone", {"level.json", "editor.json"}},
+        {"beside", {"level.json", "beside.json"}},
+        {"several", {"level.json", "other.json", "several.json"}}};
+    for (auto const& [map, files] : folders) {
+        for (std::string const& file : files) writeFile(source(map) / file, "{\"v\":1}");
+    }
+    MapEditorApi api(m_setup);
+    auto const before = tree(m_root);
+    for (auto const& [map, files] : folders) {
+        EditorReply const reply = api.handle(
+            "PUT", "/editor/api/maps/" + map,
+            frames({{map + ".json", "{\"v\":2}"}, {"layer.png", "x"}, {"sub/b.png", "x"}}));
+        expectError(reply, "400", map);
+        EXPECT_NE(reply.body.find(files.front()), std::string::npos) << map << ": " << reply.body;
+        EXPECT_EQ(tree(m_root), before) << map;
+    }
+}
+
+TEST_F(MapEditorApiTest, ASaveIntoAFolderWithoutAnotherRootManifestIsAccepted) {
+    addSource("demo");
+    writeFile(source("demo") / "editor.json", "{}");
+    writeFile(source("demo") / "sub" / "level.json", "{}");
+    fs::create_directories(source("demo") / "folder.json");
+    fs::create_directories(source("empty"));
+    MapEditorApi api(m_setup);
+    for (std::string const map : {"demo", "empty"}) {
+        EditorReply const reply = api.handle(
+            "PUT", "/editor/api/maps/" + map,
+            frames({{map + ".json", "{\"v\":2}"}, {"editor.json", "[]"}, {"sub/a.json", "[]"}}));
+        EXPECT_TRUE(hasStatus(reply, "200")) << map << ": " << reply.body;
+        EXPECT_EQ(readFile(source(map) / (map + ".json")), "{\"v\":2}") << map;
+        EXPECT_EQ(readFile(source(map) / "sub" / "a.json"), "[]") << map;
+    }
+    expectJson(api.handle("GET", "/editor/api/maps", ""), R"({"maps":["demo","empty"]})");
+}
+
+TEST_F(MapEditorApiTest, ASaveIntoAFolderThatCannotBeListedIsAServerError) {
+    addSource("demo");
+    auto const before = tree(m_root);
+    // Files could still be written into it.
+    fs::permissions(source("demo"), fs::perms::owner_write | fs::perms::owner_exec);
+    std::error_code error;
+    fs::directory_iterator const listing(source("demo"), error);
+    if (!error) {
+        fs::permissions(source("demo"), fs::perms::owner_all);
+        GTEST_SKIP() << "this user lists any folder";
+    }
+    MapEditorApi api(m_setup);
+    EditorReply const reply =
+        api.handle("PUT", "/editor/api/maps/demo", frames({{"demo.json", "{\"v\":2}"}}));
+    fs::permissions(source("demo"), fs::perms::owner_all);
+    expectError(reply, "500", "unlistable folder");
+    EXPECT_EQ(tree(m_root), before);
+}
+
+TEST_F(MapEditorApiTest, ANameThatIsAlsoAFolderOfAnotherIsRefused) {
+    addSource("demo");
+    std::vector<std::vector<std::string>> const clashes = {
+        {"a", "a/b"},
+        {"a/b", "a"},
+        {"a/b", "a/b/c"},
+        {"a", "a/b/c"},
+        // Names that sort between the two.
+        {"a", "a b", "a-b", "a.b", "a/b"},
+    };
+    MapEditorApi api(m_setup);
+    auto const before = tree(m_root);
+    for (std::string const map : {"demo", "fresh"}) {
+        for (std::vector<std::string> const& names : clashes) {
+            Files files = {{map + ".json", "{\"v\":2}"}};
+            for (std::string const& name : names) files.emplace_back(name, "x");
+            std::string const what = map + ": " + ::testing::PrintToString(names);
+            expectError(api.handle("PUT", "/editor/api/maps/" + map, frames(files)), "400", what);
+            EXPECT_EQ(tree(m_root), before) << what;
+        }
+        std::string const under_manifest =
+            frames({{map + ".json", "{\"v\":2}"}, {map + ".json/x", "x"}});
+        expectError(api.handle("PUT", "/editor/api/maps/" + map, under_manifest), "400", map);
+        EXPECT_EQ(tree(m_root), before) << map;
+    }
+}
+
+TEST_F(MapEditorApiTest, NamesThatOnlyStartLikeAFolderDoNotClash) {
+    MapEditorApi api(m_setup);
+    Files const files = {{"a.b", "1"}, {"a/b", "2"}, {"ab", "3"}, {"demo.json", "{}"}};
+    EditorReply const reply = api.handle("PUT", "/editor/api/maps/demo", frames(files));
+    EXPECT_TRUE(hasStatus(reply, "200")) << reply.body;
+    std::map<std::string, std::string> const expected = {
+        {"a.b", "1"}, {"a/", ""}, {"a/b", "2"}, {"ab", "3"}, {"demo.json", "{}"}};
+    EXPECT_EQ(tree(source("demo")), expected);
+}
+
 TEST_F(MapEditorApiTest, AMapNamedEditorCannotBeSaved) {
     MapEditorApi api(m_setup);
     for (std::string const& body :
@@ -944,6 +1039,41 @@ TEST_F(MapEditorApiTest, PanelClosesOtherLargeRequestsUnanswered) {
         EXPECT_TRUE(!response || response->empty()) << target << ": " << *response;
     }
     EXPECT_TRUE(panel->request("GET", "/editor/api/maps").has_value()) << "still serving";
+}
+
+TEST_F(MapEditorApiTest, PanelClosesAMapSaveAnnouncedAboveTheCapUnanswered) {
+    std::unique_ptr<RunningPanel> panel;
+    try {
+        panel = std::make_unique<RunningPanel>((m_root / "configs").string(), m_setup);
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback TCP here: " << e.what();
+    }
+    // The client's own Content-Length follows this one; the server reads the first.
+    std::string const headers = ownHeaders(panel->port()) +
+                                "Content-Length: " + std::to_string(k_max_map_save_bytes + 1) +
+                                "\r\n";
+    auto const start = std::chrono::steady_clock::now();
+    auto const response = panel->requestAs(headers, "PUT", "/editor/api/maps/demo");
+    auto const waited = std::chrono::steady_clock::now() - start;
+    EXPECT_EQ(response.value_or(""), "");
+    // The client gives up after 10 s, which a server waiting for the body would look like.
+    EXPECT_LT(waited, std::chrono::seconds(5)) << "not closed";
+    EXPECT_TRUE(tree(m_maps).empty());
+    EXPECT_EQ(statusOf(panel->request("GET", "/editor/api/maps")), 200) << "still serving";
+}
+
+TEST_F(MapEditorApiTest, PanelReadsAMapSaveOfExactlyTheCap) {
+    std::unique_ptr<RunningPanel> panel;
+    try {
+        panel = std::make_unique<RunningPanel>((m_root / "configs").string(), m_setup);
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback TCP here: " << e.what();
+    }
+    std::string const no_frames(k_max_map_save_bytes, 'x');
+    auto const response =
+        panel->requestAs(ownHeaders(panel->port()), "PUT", "/editor/api/maps/demo", no_frames);
+    EXPECT_EQ(statusOf(response), 400);
+    EXPECT_TRUE(tree(m_maps).empty());
 }
 
 TEST_F(MapEditorApiTest, PanelGivesOtherOriginsNoPermission) {
