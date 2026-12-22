@@ -549,7 +549,6 @@ cc_test(
     deps = [
         ":sim",
         ":types",
-        "//src/unbound/world:map_data",
         "//src/unbound/world:structure_shape",
         "//unbound/common:units",
         "//unbound/common:vec3",

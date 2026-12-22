@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "src/unbound/world/structure_bounds.hpp"
 #include "src/unbound/world/structure_sphere.hpp"
 #include "unbound/common/units.hpp"
 
@@ -48,7 +49,13 @@ StructureBox structureGridBox(StructurePrimitive const& s) {
     Vec3<double> const c{sphere.center.x.numerical_value_in(mm),
                          sphere.center.y.numerical_value_in(mm),
                          sphere.center.z.numerical_value_in(mm)};
-    return {{c.x - reach, c.y - reach, c.z - reach}, {c.x + reach, c.y + reach, c.z + reach}};
+    double const pad = k_structure_grid_box_pad_mm;
+    StructureBounds const bounds = structureBounds(s);
+    return {
+        {std::max(c.x - reach, bounds.min_mm.x - pad), std::max(c.y - reach, bounds.min_mm.y - pad),
+         std::max(c.z - reach, bounds.min_mm.z - pad)},
+        {std::min(c.x + reach, bounds.max_mm.x + pad), std::min(c.y + reach, bounds.max_mm.y + pad),
+         std::min(c.z + reach, bounds.max_mm.z + pad)}};
 }
 
 StructureGrid buildStructureGrid(std::span<StructurePrimitive const> structures) {

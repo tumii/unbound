@@ -13,12 +13,13 @@
 #include <random>
 #include <vector>
 
+#include "src/unbound/world/structure_bounds.hpp"
 #include "src/unbound/world/structure_sphere.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/structure/structure_primitive.hpp"
 
-// The structure grid's contract: each structure filed under its sphere box, the documented cell
+// The structure grid's contract: each structure filed under its grid box, the documented cell
 // layout, coverage by count, candidates equal to the brute-force box filter, and the closed slab
 // test of segmentMeetsBox.
 namespace unbound {
@@ -195,7 +196,7 @@ void expectBoxEq(StructureBox const& a, StructureBox const& b) {
 
 // -- structureGridBox ----------------------------------------------------------------------------
 
-TEST(StructureGridBoxTest, IsTheBoundingSpherePaddedOnEveryAxis) {
+TEST(StructureGridBoxTest, IsTheOverlapOfThePaddedSphereCubeAndThePaddedBounds) {
     for (StructureKind kind : allKinds()) {
         SCOPED_TRACE(static_cast<int>(kind));
         StructurePrimitive const s = shapeOf(kind, 1234.5, -6789.0, 321.0, 2500.0, 0.7, 0.3);
@@ -204,13 +205,15 @@ TEST(StructureGridBoxTest, IsTheBoundingSpherePaddedOnEveryAxis) {
         double const cx = sphere.center.x.numerical_value_in(mm);
         double const cy = sphere.center.y.numerical_value_in(mm);
         double const cz = sphere.center.z.numerical_value_in(mm);
+        StructureBounds const t = structureBounds(s);
+        double const pad = k_structure_grid_box_pad_mm;
         StructureBox const b = structureGridBox(s);
-        EXPECT_NEAR(b.min_mm.x, cx - r, 1e-6);
-        EXPECT_NEAR(b.min_mm.y, cy - r, 1e-6);
-        EXPECT_NEAR(b.min_mm.z, cz - r, 1e-6);
-        EXPECT_NEAR(b.max_mm.x, cx + r, 1e-6);
-        EXPECT_NEAR(b.max_mm.y, cy + r, 1e-6);
-        EXPECT_NEAR(b.max_mm.z, cz + r, 1e-6);
+        EXPECT_NEAR(b.min_mm.x, std::max(cx - r, t.min_mm.x - pad), 1e-6);
+        EXPECT_NEAR(b.min_mm.y, std::max(cy - r, t.min_mm.y - pad), 1e-6);
+        EXPECT_NEAR(b.min_mm.z, std::max(cz - r, t.min_mm.z - pad), 1e-6);
+        EXPECT_NEAR(b.max_mm.x, std::min(cx + r, t.max_mm.x + pad), 1e-6);
+        EXPECT_NEAR(b.max_mm.y, std::min(cy + r, t.max_mm.y + pad), 1e-6);
+        EXPECT_NEAR(b.max_mm.z, std::min(cz + r, t.max_mm.z + pad), 1e-6);
     }
 }
 
