@@ -84,7 +84,15 @@ void drawProfilePanel(HudState const& hud_state, int display_w, int display_h);
 ///   in `color` when `border` > 0, `keymap` reads `hud_state.keys`, `weapons` reads
 ///   `hud_state.weapon_keys` for each row's `keys=1` key label (`HudWeaponKeyLabels`,
 ///   render/view_state.hpp) and draws the arm row's key cap lit (fill `k_keycap_glow_fill`, label
-///   near-black) while `hud_state.keys.arm`; every other row's cap is drawn unlit. `minimap` draws
+///   near-black) while `hud_state.keys.arm`; every other row's cap is drawn unlit. `font_px` scales
+///   `bar` and `weapons` (render/hud_row_scale.hpp's `hudRowMetrics`; 16 is full size, 0 or less
+///   draws as 16): a `bar`'s caption and value text and their gap and inset, its body keeping
+///   `size`; a `weapons` element's row pitch, bar height, caption, key column, key caps and active
+///   outline's distance, its line thicknesses unscaled; no text falls below
+///   `k_hud_row_min_text_px`. With a player state, a `panel` whose group holds an enabled `weapons`
+///   element keeps its bottom edge, x and width and takes the height
+///   `weaponsBackdropHeight(drawn rows, that first element's font_px)`, not drawn at 0 rows.
+///   `minimap` draws
 ///   `hud_state.overview` (terrain from `hud_state.overview_terrain` when the element's `terrain`
 ///   is set) through render/minimap_layout.hpp's `minimapFrame` over `hud_state.play_field`
 ///   (minimapField), with the viewer row's position and `hud_state.viewer_heading_yaw_override`
