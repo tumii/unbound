@@ -1056,8 +1056,9 @@ TEST_F(MapEditorApiTest, PanelClosesAMapSaveAnnouncedAboveTheCapUnanswered) {
     auto const response = panel->requestAs(headers, "PUT", "/editor/api/maps/demo");
     auto const waited = std::chrono::steady_clock::now() - start;
     EXPECT_EQ(response.value_or(""), "");
-    // The client gives up after 10 s, which a server waiting for the body would look like.
-    EXPECT_LT(waited, std::chrono::seconds(5)) << "not closed";
+    // A server that waited for the announced body would close unanswered too, at its 2 s receive
+    // timeout; only the refusal closes well before that.
+    EXPECT_LT(waited, std::chrono::seconds(1)) << "not closed at once";
     EXPECT_TRUE(tree(m_maps).empty());
     EXPECT_EQ(statusOf(panel->request("GET", "/editor/api/maps")), 200) << "still serving";
 }

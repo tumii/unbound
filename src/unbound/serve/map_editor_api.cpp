@@ -231,8 +231,9 @@ ParsedFrames parseFrames(std::string_view body) {
     return parsed;
 }
 
-/// \brief The first name in `files`, in map order, of which another name lies below as a folder
-///   (`a` beside `a/b`, at any depth), or nullopt.
+/// \brief For the first name in `files`, in map order, that lies below a folder which is itself a
+///   name of `files` (`a/b` beside `a`, at any depth): that folder, the outermost one; else
+///   nullopt.
 std::optional<std::string_view> fileAndFolder(FrameMap const& files) {
     for (auto const& file : files) {
         std::string_view const name = file.first;
