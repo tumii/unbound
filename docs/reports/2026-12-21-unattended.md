@@ -1,6 +1,6 @@
 # Run log 2026-12-21 (unattended)
 
-Next: D8, O10
+Next: D12, O10
 
 ## Decisions taken without the developer
 
@@ -11,6 +11,10 @@ Next: D8, O10
 - D5 K2b (local round knowledge): an explosion is identified by its id and position, not by the id alone as the plan says; on a joined client the server's corrected blast has the id of the predicted one and would otherwise keep that one's verdict.
 - D6 The kill-cam and highlights keep the player HUD as it was: the new follow elements do not draw there (the runway's rule, not named in the HUD plan).
 - D7 L2b against its plan's design point 5: a delayed joiner's redacted match state goes out on its own cadence and when its own content changes, never because the live one does, and counts dead players; the plan's wording told a modified client the moment of every kill. The planner has corrected the plan.
+- D8 (the developer's word, 2026-12-22) SDL is shipped as it is, under its own licence; no issue about its bundled parts.
+- D9 (the developer's word) A licensed part inside a third-party part is that part's own responsibility; what this repository uses itself is noted.
+- D10 (the developer's word) Kokoro is credited as the voices' generator; its model and code are Apache-2.0, and its pages state nothing about generated audio.
+- D11 (the developer's word) The converted Tribes maps stay for now. The classic packs keep the original terrain sample by sample, so the "resampled" reason does not hold for them; low issue 26-12-22-21 on the licence branch records it.
 
 ## Open points for the developer
 
@@ -18,9 +22,9 @@ Next: D8, O10
 - O2 Closed: the configure panel refuses requests that are not its own pages' (`feature/map-editor`, piece 2d). What is left of it, framing by a foreign page and slow clients, is low issue 26-12-22-01.
 - O3 `logged_child_windows.cpp` was never compiled: build `feature/map-editor` on the Windows PC before the merge.
 - O4 The tester's path guard (`GUARD_ALLOW_RE` in `.claude/agents/tester.md`) allows `_test.cc` and `_test.py` but not `_test.js`, so a JavaScript test is written by the tester and installed by the coder. Say whether `_test\.js` may be added; more editor pieces with such tests follow.
-- O5 Push `feature/map-editor` for the cloud gate? It would also publish the commits of `main` that are not on GitHub (675 on 2026-12-22); the repository is public. The full gate ran locally instead.
-- O6 Spectator delay, runway open decision 1: a team pick without a spawn stays live for good. Planner's default: 60 s in total without a body, then delayed. Blocks the merge of `feature/spectating` into `main`.
-- O7 Map editor: should New, open, reload, Back and closing the tab ask before unsaved edits are lost? Planner recommends yes. And a packaging plan for the licence texts (26-12-22-05) before a public release.
+- O5 Closed: pushed on the developer's word, cloud gate green. The question was: push `feature/map-editor` for the cloud gate? It would also publish the commits of `main` that are not on GitHub (675 on 2026-12-22); the repository is public. The full gate ran locally instead.
+- O6 Closed: the developer chose the 60 s limit; it is on the branch.
+- O7 Closed: the map editor asks before unsaved edits are lost (on `main`); the packaging plan for the licence texts (26-12-22-05) is coded and reviewed.
 - O8 Spectator HUD at 1440p and more: the gap between a team's timers and the followed player's boxes grows; alternative: lists and timers hang from the bottom on both sides.
 - O9 The tester's path guard can be passed by writing a path so that its pattern misses it (`$(echo src)`, changing into `src/unbound`); two testers did, one said so itself. By its command record the last one opened headers, tests and logs only, so its tests stay. The guard in `.claude/agents/tester.md` should also catch that; briefs now forbid it.
 
@@ -200,3 +204,25 @@ Runs: coder 19 calls 1227 s; tester 15 calls 188 s; reviewer 16 calls 116 s.
 On the developer's word, without a Windows build first (Windows may fail for now; issue 26-12-22-20, P-MAP-142). The cloud gate ran the merge's exact file tree green, smoke included (run 51000671835). After it came only docs and two issue comments; the 43 test targets of the touched packages pass.
 MERGED 1fa7acee9 (cloud gate success).
 Checklist: STATUS, KEYS, MAP came with the branch; issues touched (26-12-22-19, -20); PLAYTEST touched: 871 open steps, 5 added (P-MAP-140 to -142, P-CFG-90, -91); runway deleted; no version cut (nothing in net, sync, replay or physics changed).
+
+### Spectating, last fixes (feature/spectating)
+Closes issues 26-12-22-02, -07, -11, -13 and -17. My change to the plan: a wait counts from the end of the map load.
+MERGED 5f9692e28 (1141 unit, gate exit 0).
+Checklist: docs and issues came with the branch's merge commit; plan deleted.
+Runs: coder 33 calls 1379 s; tester 68 calls 630 s; reviewer 29 calls 163 s.
+
+### Spectating, 60 s without a body (feature/spectating)
+A joiner who picks a team and does not spawn is delayed after 60 s in total. One fix round: team changes while delayed did not reach the client.
+MERGED b6f89de59 (1142 unit, gate exit 0).
+Runs: coder 24 calls 1513 s, fix 18 calls 1081 s; tester 30 calls 417 s, 6 calls 353 s; reviewer 26 calls 183 s, 6 calls 55 s.
+
+### Spectating, flag carrier (feature/spectating)
+No fix round; P-SPEC-08 held in the runway with `respawn_delay_s` 20. Only the cleanup plan and the branch end are left.
+MERGED 28d637046 (1143 unit, gate exit 0).
+Runs: coder_low 52 calls 1787 s; tester 41 calls 420 s; reviewer_low 22 calls 130 s.
+
+### PLAN map editor asks before loss (main)
+One question before unsaved map edits are lost. One small fix round. `editor_check` 462 checks, 0 failed. `voice_samples_test` passed outside the sandbox only.
+MERGED fdd8245e9 (1116 unit; the smoke stage ran separately afterwards, result below at the licence merge).
+Checklist: STATUS unchanged; status/maps.md touched; issues touched (-19 closed, -22 filed); PLAYTEST touched: 872 open steps, 1 added (P-MAP-143); KEYS, MAP unchanged; plan deleted.
+Runs: coder_low 26 calls 270 s, fix 4 calls 98 s; tester 13 calls 65 s; reviewer_low 12 calls 399 s.
