@@ -3212,6 +3212,57 @@ TEST(StepWorldProjectileExplosionTest,
     EXPECT_EQ(bolt_next.explosions.front().source_weapon, bolt_events.explosions.front().weapon);
 }
 
+// The Explosion stepWorld adds for a blast names the same blast as the tick's ExplosionEvent.
+void expectExplosionOfEvent(Explosion const& blast, ExplosionEvent const& event) {
+    EXPECT_EQ(blast.owner, event.owner);
+    EXPECT_EQ(blast.projectile_id, event.projectile_id);
+    EXPECT_EQ(blast.spawn_timestamp, event.tick);
+    EXPECT_QUANTITY_EQ(blast.position.x, event.position.x);
+    EXPECT_QUANTITY_EQ(blast.position.y, event.position.y);
+    EXPECT_QUANTITY_EQ(blast.position.z, event.position.z);
+}
+
+ProjectileState discFallingAt(std::uint64_t id, std::uint64_t owner, Millimeters x_mm) {
+    ProjectileState disc;
+    disc.spawn.id = id;
+    disc.spawn.owner = owner;
+    disc.spawn.weapon = weapon::WeaponType::k_disc_launcher_m;
+    disc.live.position = Vec3Point<ExactLength>{x_mm * mm, 0 * mm, 100 * mm};
+    disc.live.prev_position = disc.live.position;
+    disc.live.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -50'000 * mm / s};
+    return disc;
+}
+
+TEST(StepWorldProjectileExplosionTest, ADiscsExplosionCarriesItsEventsOwnerAndProjectileId) {
+    WorldState world;
+    ProjectileState const disc = discFallingAt(/*id=*/77, /*owner=*/42, 0);
+    world.projectiles = {disc};
+    WorldStepEvents events;
+    WorldState const next = stepWorld(world, WorldInput{}, makeFlatTestMap(), nullptr, &events);
+
+    ASSERT_EQ(events.explosions.size(), 1u) << "test setup: the disc meets the ground";
+    ASSERT_EQ(next.explosions.size(), 1u);
+    expectExplosionOfEvent(next.explosions.back(), events.explosions.front());
+    EXPECT_EQ(next.explosions.back().owner, disc.spawn.owner);
+    EXPECT_EQ(next.explosions.back().projectile_id, disc.spawn.id);
+}
+
+TEST(StepWorldProjectileExplosionTest, TwoBlastsOfOneTickEachCarryTheirOwnRoundsIds) {
+    WorldState world;
+    world.projectiles = {discFallingAt(77, 42, -20'000), discFallingAt(88, 43, 20'000)};
+    WorldStepEvents events;
+    WorldState const next = stepWorld(world, WorldInput{}, makeFlatTestMap(), nullptr, &events);
+
+    ASSERT_EQ(events.explosions.size(), 2u);
+    ASSERT_EQ(next.explosions.size(), 2u);
+    for (ExplosionEvent const& event : events.explosions) {
+        auto const blast =
+            std::ranges::find(next.explosions, event.projectile_id, &Explosion::projectile_id);
+        ASSERT_NE(blast, next.explosions.end()) << event.projectile_id;
+        expectExplosionOfEvent(*blast, event);
+    }
+}
+
 // --- Multi-pellet fire (shotgun): stepWorld's own fire loop (world_step.cpp)
 // spawns weapon::describe(...).firing.pellets projectiles per fire request, one FireEvent
 // each, with the spec's weapon copied onto every one of them -- this
@@ -8094,6 +8145,43 @@ TEST(StepWorldDeployablesTest, ShockMineBlastOverchargesTheNearbyAgentItDamages)
     EXPECT_EQ(next.agents[0].live.vitals.overcharge_remaining_ns, k_overcharge_ns)
         << "a shock mine's blast must overcharge whoever it reaches -- an explosive/kinetic mine "
            "never does this";
+}
+
+TEST(StepWorldDeployablesTest, AMineSetOffByAnEnemyExplodesWithItsEventsOwnerAndProjectileId) {
+    GameMap const map = makeFlatTestMap();
+    WorldState world;
+    DeployableState mine;
+    mine.spawn.id = 5;
+    mine.spawn.owner = 42;
+    mine.spawn.kind = DeployableKind::k_mine;
+    mine.live.center = Vec3Point<ExactLength>{0 * mm, 0 * mm, 1000 * mm};
+    mine.spawn.half_extents = deployableHalfExtents(DeployableKind::k_mine);
+    mine.live.hitpoints = k_mine_hitpoints;
+    mine.spawn.hitpoints_max = k_mine_hitpoints;
+    mine.live.mine_armed = true;
+    world.deployables = {mine};
+    world.next_deployable_id = 6;
+
+    PlayerState enemy = freshAgent();
+    enemy.spawn.agent_id = 2;
+    enemy.spawn.team_id = 2;
+    enemy.live.body.position = Vec3Point<ExactLength>{20'000 * mm, 0 * mm, 0 * mm};
+    enemy.live.body.prev_position = enemy.live.body.position;
+    world.agents = {enemy};
+
+    // The enemy closes in on the mine and backs off again: it goes off at contact or on the
+    // retreat.
+    WorldStepEvents events;
+    for (int t = 0; t < 40 && events.explosions.empty(); ++t) {
+        ASSERT_EQ(world.agents.size(), 1u);
+        world.agents[0].live.body.position.x = std::abs(20 - t) * 1000 * mm;
+        world = stepWorld(world, WorldInput{}, map, nullptr, &events);
+    }
+
+    ASSERT_EQ(events.explosions.size(), 1u) << "test setup: the enemy sets the mine off";
+    ASSERT_EQ(world.explosions.size(), 1u);
+    expectExplosionOfEvent(world.explosions.back(), events.explosions.front());
+    EXPECT_EQ(world.explosions.back().owner, mine.spawn.owner);
 }
 
 // Smoke test: through the SAME stepWorld() entry point the app uses --
