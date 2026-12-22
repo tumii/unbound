@@ -2990,8 +2990,10 @@ TEST(GameHostTest, DelayedStreamMessagesFromAPeerAreIgnored) {
 // End-to-end proof: the GameHost's k_game_events over the joiner's reliable stream deliver
 // EVERY fire/explosion/despawn event produced by the sim to a bare client ReliableStream across
 // a lossy link. The ground truth is accumulated directly from host.events() each tick; the
-// delivered events must match it exactly.
-TEST(GameHostTest, GameHostEmitsReliableEventsUnderLoss) {
+// delivered events must match it exactly, whatever the link drops. `completed` stays false when the
+// link swallowed one message for the whole liveness timeout and the host released the joiner, as it
+// must: such a run says nothing about delivery.
+void expectEveryEventDeliveredUnderLoss(std::uint64_t seed, bool* completed) {
     GameMap const map = makeFlatMap();
     WorldState initial;
     initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id),
@@ -3000,7 +3002,7 @@ TEST(GameHostTest, GameHostEmitsReliableEventsUnderLoss) {
     cond.latency_ticks = 3;
     cond.jitter_ticks = 2;
     cond.drop_probability = 0.25;
-    cond.seed = 155;
+    cond.seed = seed;
     LoopbackLink link(cond);
     GameHost host(
         map, initial, &link.server(),
@@ -3038,12 +3040,16 @@ TEST(GameHostTest, GameHostEmitsReliableEventsUnderLoss) {
         }
     };
 
-    // Handshake + spawn the client so the host starts pushing events. Retry
-    // Hello on the lossy link until the handshake completes.
+    // Handshake + spawn the client so the host starts pushing events. Every step is a plain
+    // datagram: Hello, then the spawn request, is said again until its answer arrives.
     std::uint64_t my_id = k_unspawned_agent_id;
-    bool spawn_sent = false;
-    for (int t = 0; t < 200 && my_id == k_unspawned_agent_id; ++t) {
-        if (t % 30 == 0 && !spawn_sent) link.client().send(encodeHello());
+    bool admitted = false;
+    for (int t = 0; t < 3000 && my_id == k_unspawned_agent_id; ++t) {
+        if (t % 30 == 0) {
+            link.client().send(admitted ? encodeSpawnRequest(SpawnRequestData{
+                                              defaultLoadout(suit::SuitType::k_light), 0, 0})
+                                        : encodeHello());
+        }
         link.advance();
         host.poll();
         host.tick();
@@ -3056,13 +3062,8 @@ TEST(GameHostTest, GameHostEmitsReliableEventsUnderLoss) {
         pump_client(&welcomes);
         for (std::vector<std::byte> const& dg : welcomes) {
             std::uint64_t const id = decodeWelcomeAgentId(dg);
-            if (id == k_unspawned_agent_id && !spawn_sent) {
-                link.client().send(encodeSpawnRequest(
-                    SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0}));
-                spawn_sent = true;
-            } else if (id != k_unspawned_agent_id) {
-                my_id = id;
-            }
+            admitted = true;
+            if (id != k_unspawned_agent_id) my_id = id;
         }
     }
     ASSERT_NE(my_id, k_unspawned_agent_id);
@@ -3090,9 +3091,12 @@ TEST(GameHostTest, GameHostEmitsReliableEventsUnderLoss) {
         ground_truth.insert(ground_truth.end(), net.begin(), net.end());
     }
 
-    // Drain phase: keep ticking (no new game events produced because inputs
-    // are idle) until every event is acked, capped at 300 extra ticks.
-    for (int drain = 0; drain < 300 && delivered.size() < ground_truth.size(); ++drain) {
+    // Drain phase: the ego lets go of the trigger, so the events end with the rounds in flight, and
+    // the ticks go on until all have arrived. The pings keep the client admitted. The cap only ends
+    // a run that lost an event for good.
+    host.setLocalInput(PlayerInputState{});
+    for (int drain = 0; drain < 5000 && delivered.size() < ground_truth.size(); ++drain) {
+        link.client().send(encodePing(drain));
         link.advance();
         pump_client(nullptr);
         host.poll();
@@ -3101,6 +3105,9 @@ TEST(GameHostTest, GameHostEmitsReliableEventsUnderLoss) {
         auto drain_net = toNetEvents(host.events());
         ground_truth.insert(ground_truth.end(), drain_net.begin(), drain_net.end());
     }
+
+    if (host.joinerCount() == 0) return;
+    *completed = true;
 
     // The firing pattern must produce events -- verify setup.
     ASSERT_GT(ground_truth.size(), 0U) << "no events produced (test setup broken)";
@@ -3117,6 +3124,20 @@ TEST(GameHostTest, GameHostEmitsReliableEventsUnderLoss) {
         EXPECT_EQ(delivered[i].projectile_id, ground_truth[i].projectile_id)
             << "projectile_id mismatch at index " << i;
     }
+}
+
+TEST(GameHostTest, GameHostEmitsReliableEventsUnderLoss) {
+    // Several links, so a datagram more or less, which shifts what each of them drops, decides
+    // nothing.
+    constexpr std::uint64_t k_links = 8;
+    std::uint64_t completed_runs = 0;
+    for (std::uint64_t seed = 1; seed <= k_links; ++seed) {
+        SCOPED_TRACE(seed);
+        bool completed = false;
+        ASSERT_NO_FATAL_FAILURE(expectEveryEventDeliveredUnderLoss(seed, &completed));
+        completed_runs += completed ? 1 : 0;
+    }
+    EXPECT_GE(completed_runs, k_links - 2) << "the host released joiners it should have kept";
 }
 
 // The host's wiring into the match ladder: its own ego is an entrant, the
