@@ -123,13 +123,16 @@ Suggested order when one lane runs: K1, L1, H1, then L1b, H1b, H1c, K2a, K2b, K2
 
 ## In flight (orchestrator)
 
-H2a, coder in its own worktree. K2d, coder in its own worktree.
+- H2a, `worktree-agent-a86f6ba7b625fb477`: coded and tested, in review.
+- K2d, `worktree-agent-ae1cac8452da97f4f` (4622cf5c9): coded and green, waits for its tester.
+- L1c, coder in its own worktree.
+K2e and K3 are ready and follow K2d in that order.
 
 ## Resume here (orchestrator)
 
 K1, L1, H1, L1b, H1b, H1c, K2a, K2b and K2c are merged. Ready on the branch, in this order (the developer's go for all of them): K2d, H2a, H2, L1c, L2a, L2b, L3, L4. K3 can be planned now. The planner was asked about two gaps the review of K2c found: a kill-cam clears the round and deployable knowledge the death cam then needs, and in a teamless mode a dead player can follow a hidden enemy through HUD rows and keys. D21 lists planner's choices for the developer to confirm.
 
-For H2: `default.hud.cfg` `spectator_element_2` and `_3` carry a `pivot=` that repeats the anchor; dropping it (with the `GameConfig` defaults) also retires `withoutRedundantPivot` in `configs/shipped_hud_test.cc`.
+For H2: at `font=10` the outline of the active weapon row covers the lower edge of the bar above it (free gap 1.25 px, outline 1.875 px out and 2 px thick; H2a's picture `zoom_heavy.png`); judge it and scale the outline if it disturbs. `default.hud.cfg` `spectator_element_2` and `_3` carry a `pivot=` that repeats the anchor; dropping it (with the `GameConfig` defaults) also retires `withoutRedundantPivot` in `configs/shipped_hud_test.cc`.
 
 ## Leftovers for the cleanup plan (orchestrator)
 
