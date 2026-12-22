@@ -396,48 +396,49 @@ void endHudDrags(AssemblyState& state);
 ///   no kill-cam is on. scene.ego_gender is genderFromName(config.player_gender), k_male when
 ///   that is nullopt. While spectator_hud_active and the HUD is not hidden (the follow
 ///   views included), spectator_rows are rebuilt from the agents (ego in the world first, then
-///   every other) with the followed agent marked, and hud.spectator_rows points at them; otherwise
-///   they are cleared and hud.spectator_rows is null. overview_agents and overview_frame are
-///   rebuilt the same way, the viewer being the followed agent, else the ego in the world, else
-///   none, with `in.knowledge` as the source's knowledge and `*view.flags` as its flags; while
-///   context.tutorial is non-null and its show_flags is false, overview_frame.flags is empty (the
-///   minimap and map screen show no flags before the tutorial's grab step); scene.knowledge =
-///   in.knowledge. The follow announcement shows the followed name while
-///   ui::followAnnouncementAlpha of its age is above 0 and context.modal_open is false (a modal
-///   screen has focus: no announcement over it). Timing: hud.fps = state.fps; scene.now_ns =
-///   in.now_ns, scene.snapshot_ns = toNanos(view.local.world_tick), scene.snapshot_arrival_ns =
-///   state.snapshot_arrival_ns, scene.tick_wall_ns = context.tick_wall_ns, scene.agent_frac =
-///   scene.pose_frac = context.sub_tick_frac. The scene input copies the camera (no override and
-///   fly_active false, then the spectator frame's override, fly_active = whether it has one, and
-///   its look when set; then, while context.death_cam_pose has a value and death.killcam_on is
-///   false (a kill-cam plays over the death cam), scene.camera_override = context.death_cam_pose
-///   and scene.fly_active = true), the third-person rig of the followed port (third-person follow)
-///   or of the mouselook view (k_third), the ego, the others and the world lists. The overlays: the
-///   config's suit model, self view (an unparseable `self_view` token falls back to k_med), body
-///   motion, death debris, glow, local lights and tilt; the live spawn pick; the spawn zones
-///   (show_spawn_zones) off play and connecting and only when the map has spawn zones (the picking
-///   team's, dimmed while the exit refusal blinks off); spawn_zone_veil =
-///   ui::spawnVeilAlpha(in.now_ns - funnel.spawn_veil_at_ns) * ui::k_spawn_veil_max_alpha while
-///   show_spawn_zones and funnel.spawn_veil_at_ns is set, else 0 (show_spawn_zones is the only
-///   screen gate, so the veil shows on any non-play, non-connecting screen of a map with spawn
-///   zones). While show_spawn_zones, with panels = funnelPanelsOf(funnel, *in.session): panels.team
-///   k_active -> spawn_zone_team is funnel.hovered_team, else the picking team, and
-///   spawn_zone_own_dimmed is whether no team is hovered; any other !panels.map_active ->
-///   spawn_zone_own_dimmed true (the hover does not count); !panels.map_active -> spawn_zone_veil
-///   is ui::k_map_inactive_veil_alpha in place of the refused-pick veil; panels.map_active leaves
-///   the values above. The view's spawn markers that spawnMarkerVisibleTo(entry.team_id,
-///   pickingTeam(funnel)) accepts (roster colours and name, else grey "player"; an exclusion ring
-///   of reservation_distance_mm on the picking team's side) plus, in local play off play, the
-///   remembered spawn in the player's colours (never filtered); the tutorial's checkpoint marker in
-///   its own fixed hue, chosen so the marker never reads as a team, a spawn zone or a deployable;
-///   course_props, one per context.tutorial->props entry in order (empty without a tutorial): the
-///   centre copied, `suit` = the TutorialProp's suit when is_suit (weapon left k_none), else
-///   `weapon` = its weapon (suit empty), outline_half_x_mm / outline_half_y_mm / floor_z_mm = its
-///   half_x_mm / half_y_mm / floor_z_mm; course_glows, one per context.tutorial->glows entry in
-///   order (centre, radius, and colour with alpha 1, copied; empty without a tutorial);
-///   show_flag_markers, false exactly while context.tutorial is non-null and its show_flags is
-///   false (true without a tutorial); the scoreboard rows (ui::scoreRowsFrom with bot_suit_memory)
-///   while Tab is held at the pump and context.chat_input_open is false, or
+///   every other; a team watcher keeps only its own team's rows, see below) with the followed agent
+///   marked, and hud.spectator_rows points at them; otherwise they are cleared and
+///   hud.spectator_rows is null. overview_agents and overview_frame are rebuilt the same way, the
+///   viewer being the followed agent, else the ego in the world, else none, with `in.knowledge` as
+///   the source's knowledge and `*view.flags` as its flags; while context.tutorial is non-null and
+///   its show_flags is false, overview_frame.flags is empty (the minimap and map screen show no
+///   flags before the tutorial's grab step); scene.knowledge = in.knowledge. The follow
+///   announcement shows the followed name while ui::followAnnouncementAlpha of its age is above 0
+///   and context.modal_open is false (a modal screen has focus: no announcement over it). Timing:
+///   hud.fps = state.fps; scene.now_ns = in.now_ns, scene.snapshot_ns =
+///   toNanos(view.local.world_tick), scene.snapshot_arrival_ns = state.snapshot_arrival_ns,
+///   scene.tick_wall_ns = context.tick_wall_ns, scene.agent_frac = scene.pose_frac =
+///   context.sub_tick_frac. The scene input copies the camera (no override and fly_active false,
+///   then the spectator frame's override, fly_active = whether it has one, and its look when set;
+///   then, while context.death_cam_pose has a value and death.killcam_on is false (a kill-cam plays
+///   over the death cam), scene.camera_override = context.death_cam_pose and scene.fly_active =
+///   true), the third-person rig of the followed port (third-person follow) or of the mouselook
+///   view (k_third), the ego, and the view's others and world lists, for a team watcher only what
+///   its team knows of them (see below). The overlays: the config's suit model, self view (an
+///   unparseable `self_view` token falls back to k_med), body motion, death debris, glow, local
+///   lights and tilt; the live spawn pick; the spawn zones (show_spawn_zones) off play and
+///   connecting and only when the map has spawn zones (the picking team's, dimmed while the exit
+///   refusal blinks off); spawn_zone_veil = ui::spawnVeilAlpha(in.now_ns - funnel.spawn_veil_at_ns)
+///   * ui::k_spawn_veil_max_alpha while show_spawn_zones and funnel.spawn_veil_at_ns is set, else 0
+///   (show_spawn_zones is the only screen gate, so the veil shows on any non-play, non-connecting
+///   screen of a map with spawn zones). While show_spawn_zones, with panels =
+///   funnelPanelsOf(funnel, *in.session): panels.team k_active -> spawn_zone_team is
+///   funnel.hovered_team, else the picking team, and spawn_zone_own_dimmed is whether no team is
+///   hovered; any other !panels.map_active -> spawn_zone_own_dimmed true (the hover does not
+///   count); !panels.map_active -> spawn_zone_veil is ui::k_map_inactive_veil_alpha in place of the
+///   refused-pick veil; panels.map_active leaves the values above. The view's spawn markers that
+///   spawnMarkerVisibleTo(entry.team_id, pickingTeam(funnel)) accepts (roster colours and name,
+///   else grey "player"; an exclusion ring of reservation_distance_mm on the picking team's side)
+///   plus, in local play off play, the remembered spawn in the player's colours (never filtered);
+///   the tutorial's checkpoint marker in its own fixed hue, chosen so the marker never reads as a
+///   team, a spawn zone or a deployable; course_props, one per context.tutorial->props entry in
+///   order (empty without a tutorial): the centre copied, `suit` = the TutorialProp's suit when
+///   is_suit (weapon left k_none), else `weapon` = its weapon (suit empty), outline_half_x_mm /
+///   outline_half_y_mm / floor_z_mm = its half_x_mm / half_y_mm / floor_z_mm; course_glows, one per
+///   context.tutorial->glows entry in order (centre, radius, and colour with alpha 1, copied; empty
+///   without a tutorial); show_flag_markers, false exactly while context.tutorial is non-null and
+///   its show_flags is false (true without a tutorial); the scoreboard rows (ui::scoreRowsFrom with
+///   bot_suit_memory) while Tab is held at the pump and context.chat_input_open is false, or
 ///   context.track_scoreboard is true, or app_mode is k_birds_eye_select_spawn with
 ///   panels.scoreboard_over_lower (show_scoreboard is Tab held with the chat field closed, or
 ///   track_scoreboard), where, while context.tutorial is non-null and its show_teams is false,
@@ -459,7 +460,8 @@ void endHudDrags(AssemblyState& state);
 ///   shows team w's rows). Both hold in the follow views' player layout as in the spectator
 ///   layouts. scene.rubber_patches, scene.flags and scene.roster are never filtered. Without
 ///   `watcher` these scene lists equal the view's, plus the debug-spectate ego.
-/// \pre With `watcher`, `in.round_knowledge->side == in.knowledge->side`.
+///   scene.withheld_agents and scene.withheld_deployables are `withheldFromWatcher` of the view's
+///   others and deployables; both are empty without `watcher`.
 /// \detail `scene.aim_clamp` is `view.constraint.plane`.
 ///   The minimap: its viewer is the followed agent when there is one, else the ego when
 ///   ego_in_world, else none (the same viewer as the overview frame's). With a viewer, level =
@@ -474,6 +476,7 @@ void endHudDrags(AssemblyState& state);
 ///   state fields carry over as AssemblyState::minimap_level says.
 /// \pre in.view, in.config and in.session are non-null; context.overview_levels was built from
 ///   context.map (buildOverviewLevels), so every level overviewLevelAt returns indexes it.
+/// \pre With `watcher`, `in.round_knowledge->side == in.knowledge->side`.
 [[nodiscard]] FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
                                           AssemblyContext const& context, ScreenState const& screen,
                                           CameraState const& cameras, DeathState const& death,

@@ -3,6 +3,7 @@
 #include "src/unbound/shell/watcher_filter.hpp"
 
 #include <optional>
+#include <span>
 #include <vector>
 
 #include "unbound/kinematics/knowledge.hpp"
@@ -13,6 +14,21 @@ namespace unbound::shell {
 bool agentShownToWatcher(TeamKnowledge const& agents, PlayerState const& agent) {
     std::optional<AgentInfo> const info = infoFor(agents, agent);
     return !info.has_value() || info->quarters >= 1;
+}
+
+WatcherWithheld withheldFromWatcher(TeamKnowledge const& agents, RoundKnowledge const& rounds,
+                                    std::span<PlayerState const> bots,
+                                    std::span<DeployableState const> deployables) {
+    WatcherWithheld withheld;
+    for (PlayerState const& agent : bots) {
+        if (!agentShownToWatcher(agents, agent)) withheld.agents.push_back(agent);
+    }
+    for (DeployableState const& deployable : deployables) {
+        if (!deployableShown(rounds, deployable)) {
+            withheld.deployables.push_back(deployable.spawn.id);
+        }
+    }
+    return withheld;
 }
 
 void filterSceneForWatcher(TeamKnowledge const& agents, RoundKnowledge const& rounds,

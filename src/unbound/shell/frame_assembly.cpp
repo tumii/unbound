@@ -405,6 +405,10 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
     scene.deployables = *view.deployables;
     scene.ended_rounds = *view.ended_rounds;
     if (watcher) {
+        WatcherWithheld withheld =
+            withheldFromWatcher(*in.knowledge, *in.round_knowledge, scene.bots, scene.deployables);
+        scene.withheld_agents = std::move(withheld.agents);
+        scene.withheld_deployables = std::move(withheld.deployables);
         filterSceneForWatcher(*in.knowledge, *in.round_knowledge, &scene.bots, &scene.projectiles,
                               &scene.ended_rounds, &scene.deployables, &scene.explosions);
     }
