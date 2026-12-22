@@ -26,20 +26,13 @@
 
 // grappleCast's own \detail: a sphere of
 // weapon::describe(weapon::ProjectileType::k_grapple_hook).radius swept from origin along dir for
-// range_mm against solids (map structures + deployables -- carrying no distinction at this layer)
-// and every agent but self; the nearest hit wins, else the full range end. Terrain/regions are
-// never consulted -- grappleCast takes no map at all.
+// range_mm against solids (map structures + deployables), every agent but self and the free flags;
+// the nearest hit wins. Terrain and region walls come from the map: ground nearer than every hit
+// stops the hook, and with neither the cast ends at the full range.
 //
-// The "hits a target" cases below deliberately pass a SHORTER range_mm than the production
-// weapon::describe(weapon::ProjectileType::k_grapple_hook).radius-paired
-// weapon::k_grapple_spec.range (40 m): the underlying
-// swept-sphere-vs-capsule primitive picks its substep count from the swept displacement and the
-// combined radius (collision.hpp's chooseSweepSubstepCount), capped for cost -- over a full 40 m
-// sweep against a suit-sized capsule that cap makes the reported hit position only accurate to
-// within a multi-metre band (verified directly against sweptSphereCapsuleOverlap), which is left
-// unpinned. A shorter range keeps this test meaningful (a tight, real assertion on WHERE the hit
-// landed) without pinning that unpinned resolution; the "miss" cases (self excluded, nothing in the
-// way, terrain ignored) are exact regardless of range and use the real production constant.
+// Solids are met exactly at any range. Agents and flags are met by a sampled sweep in segments of
+// about 1 m, so their distance may be late by up to half the combined radius of hook and body,
+// whatever range_mm is.
 namespace unbound {
 namespace {
 

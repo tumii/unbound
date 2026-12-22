@@ -63,7 +63,10 @@ struct GrappleHit {
 ///   exactly (`firstSolidHit`, physics/first_hit.hpp: a solid of any thickness is met, and one
 ///   touched at `origin` is a hit at distance 0). The sweep against agents and flags is split into
 ///   fixed ~1 m segments (nearest first) so its own hit resolution does not degrade with
-///   `range_mm`. Pure.
+///   `range_mm`. It is sampled: an agent's or flag's distance may be late by up to half the
+///   combined radius of hook and body, so a solid that close behind the body's front can win. The
+///   result is the same whether or not `solids` carries a structure grid. Pure.
+/// \todo ISSUE 26-12-22-34 A wall can beat an agent the hook grazes first
 [[nodiscard]] GrappleHit grappleCast(Vec3Point<ExactLength> const& origin, Vec3<double> const& dir,
                                      MilliMeterF64 range_mm, GameMap const& map, SolidSet solids,
                                      std::vector<PlayerState> const& agents, std::uint64_t self,
