@@ -706,3 +706,19 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# The delayed spectator's messages (batches of recorded ticks, the delay state) and the decoder
+# that rebuilds the replay's world bytes from the batches.
+cc_library(
+    name = "delay_stream",
+    srcs = ["delay_stream.cpp"],
+    hdrs = ["delay_stream.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":messages",
+        "//src/unbound/sync:record_delta",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/sync:snapshot_records",
+        "//src/unbound/sync:varint",
+    ],
+)
