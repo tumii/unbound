@@ -6,6 +6,7 @@
 # `many_open` with 40 spectators under two teams of 16. Arguments after the output directory go to
 # every scene_viewer run (e.g. `--backend 2d`). Run `bazel build //tools/scene_viewer` first; this
 # only runs the already-built binary (never builds it itself; run it outside the sandbox).
+# ISSUE 26-12-22-47 At 1280x720 long kill lines run over the version stamp
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 

@@ -672,6 +672,8 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
                 if (no_panel && button_down) {
                     std::vector<ShellCommand> commands;
                     bool const left = button_event->button == k_button_left;
+                    // ISSUE 26-12-22-46 A click on the board picks what lies behind it in a
+                    // highlight
                     if (left && context.spectating && in.supports_mouselook && playing &&
                         !in.imgui.want_capture_mouse && !context.relative_mouse) {
                         commands.emplace_back(SpectatorClick{button_event->x, button_event->y});

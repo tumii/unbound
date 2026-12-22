@@ -486,6 +486,7 @@ float spectatorGroupHeight(std::size_t rows) {
 
 }  // namespace
 
+// ISSUE 26-12-22-45 Decide: opening the spectators group moves its line away from the cursor
 void drawScoreboard(std::vector<unbound::ScoreRow> const& rows, ScoreboardSpectators spectators,
                     unbound::ModeKind mode, ColorPalette const& palette, int window_width,
                     int window_height) {

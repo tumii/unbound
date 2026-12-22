@@ -114,6 +114,7 @@ spectator third/freelook it dollies.
 | Action | Key | Context |
 |---|---|---|
 | Scoreboard (held) | Tab | in game, not while the chat field is open |
+| Scoreboard: click the "Spectators" line to show or hide the names | LMB | Tab held with a free cursor and no body that would fire: watching, map and spawn screen; not in play, not in the 2D or side view with a living body |
 | Funnel digits (top row; the step decides; each button shows its digit in a clickable box) | 1 .. 9, 0 | map/spawn screen or while watching |
 |  team step: join team 1-4 (teamless: 1 plays as MERC), 0 auto-join (team modes; server picks the team that needs a player), 8 spectate (a duelist in warmup: forfeit) | 1-4, 0, 8 | while SELECT TEAM is active |
 |  role step (modes with roles): 1 CAPPER, 2 OFFENSE, 3 DEFENSE, 4 ON FLAG, 0 AUTO/FLEX | 1-4, 0 | after a team pick |
