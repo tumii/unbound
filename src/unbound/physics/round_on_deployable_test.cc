@@ -14,8 +14,10 @@
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/direct_hit.hpp"
+#include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/deployable.hpp"
 #include "unbound/state/events.hpp"
@@ -136,6 +138,29 @@ TEST(RoundOnDeployableTest, AShockwavePartDealsItsDemand) {
     ASSERT_EQ(o.next.projectiles[0].live.shockwave_hits.bounces, 1)
         << "setup: the part must touch the box";
     expectOneEventOfTheDemand(o);
+}
+
+TEST(RoundOnDeployableTest, AShockwavePartAtLaunchSpeedNeverPassesAThinBox) {
+    auto const speed =
+        static_cast<std::int64_t>(launchSpeedMmPerSecond(WeaponType::k_boom_blaster));
+    std::int64_t const travel_mm = speed * k_physics_tick_ns / 1'000'000'000;
+    for (std::int64_t const half_thickness : {50, 300, 600}) {
+        for (std::int64_t gap = 1; gap < travel_mm; gap += 23) {
+            SCOPED_TRACE(::testing::Message()
+                         << 2 * half_thickness << " mm box, " << gap << " mm off");
+            WorldState world = roundFacingBox(WeaponType::k_boom_blaster, speed);
+            world.deployables[0].spawn.half_extents.x = half_thickness * mm;
+            std::int64_t const face_mm = 1000 - half_thickness;
+            ProjectileState& round = world.projectiles[0];
+            round.live.position.x = (face_mm - gap) * mm;
+            round.live.prev_position = round.live.position;
+            Outcome const o = step(world);
+            expectOneEventOfTheDemand(o);
+            ASSERT_EQ(o.next.projectiles.size(), 1u);
+            EXPECT_LE(toMillimeters(o.next.projectiles[0].live.position.x), face_mm + 1);
+            EXPECT_LT(o.next.projectiles[0].live.velocity.x, 0 * mm / s);
+        }
+    }
 }
 
 TEST(RoundOnDeployableTest, ALandingRoundDealsNone) {

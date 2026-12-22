@@ -1889,6 +1889,58 @@ cc_test(
     ],
 )
 
+# stepProjectile's contact stages on hand-built maps: the first surface on the path answers.
+cc_test(
+    name = "round_first_hit_test",
+    srcs = ["round_first_hit_test.cc"],
+    deps = [
+        ":sim",
+        ":types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:structure_contains",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:projectile",
+        "//unbound/structure:structure_primitive",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Random shockwave parts and thrown grenades against the solids of the baked skatepark.
+cc_test(
+    name = "round_first_hit_map_test",
+    srcs = ["round_first_hit_map_test.cc"],
+    data = ["//maps:ubd_skatepark"],
+    deps = [
+        ":sim",
+        ":solid_set",
+        ":types",
+        "//src/unbound/testing:structure_fixtures",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:structure_contains",
+        "//src/unbound/world:structure_grid",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:arm",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:events",
+        "//unbound/state:projectile",
+        "//unbound/state:rules",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The weapon is the projectile's, the blast's and the arm's
 # identity (projectile.hpp, explosion.hpp, weapon.hpp, loadout.hpp helpers).
 cc_test(
@@ -2359,6 +2411,7 @@ cc_test(
         "//unbound/common:units",
         "//unbound/common:weapon",
         "//unbound/game:direct_hit",
+        "//unbound/kinematics:tuning",
         "//unbound/state:agent",
         "//unbound/state:deployable",
         "//unbound/state:events",
