@@ -4,10 +4,15 @@
 
 #include <gtest/gtest.h>
 
+#include <cstdint>
+#include <optional>
+
+#include "src/unbound/render/view_state.hpp"
 #include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/replay/status.hpp"
+#include "src/unbound/shell/session_datums.hpp"
 
-// replay_label.hpp: the REC/SAVED label text.
+// replay_label.hpp: the REC/SAVED label text, the playback label and the delayed viewer's label.
 namespace unbound::app {
 namespace {
 
@@ -122,6 +127,56 @@ TEST(PlaybackLabelTest, AnInactiveLiveViewShowsNothing) {
     PlaybackView view = liveView(0);
     view.active = false;
     EXPECT_EQ(playbackLabel(view), "");
+}
+
+// --- delayLabel ------------------------------------------------------------
+
+constexpr std::int64_t k_now = 700 * k_s;
+
+DelayView delayedBy(int delay_s, std::optional<std::int64_t> starts_in_ns = std::nullopt) {
+    DelayView delay{.delayed = true, .delay_s = delay_s};
+    if (starts_in_ns) delay.starts_at_ns = k_now + *starts_in_ns;
+    return delay;
+}
+
+TEST(DelayLabelTest, NotDelayedShowsNothing) {
+    DelayView delay = delayedBy(60, 5 * k_s);
+    delay.delayed = false;
+    EXPECT_EQ(delayLabel(delay, liveView(7 * k_s), k_now), "");
+    EXPECT_EQ(delayLabel(DelayView{}, PlaybackView{}, k_now), "");
+}
+
+TEST(DelayLabelTest, WithoutAPictureItCountsWholeSecondsRoundedUpToZero) {
+    PlaybackView const none;
+    EXPECT_EQ(delayLabel(delayedBy(60, 42 * k_s), none, k_now), "match starts in 42 s");
+    EXPECT_EQ(delayLabel(delayedBy(60, (41 * k_s) + 1), none, k_now), "match starts in 42 s");
+    EXPECT_EQ(delayLabel(delayedBy(60, k_s), none, k_now), "match starts in 1 s");
+    EXPECT_EQ(delayLabel(delayedBy(60, k_s / 10), none, k_now), "match starts in 1 s");
+    EXPECT_EQ(delayLabel(delayedBy(60, 0), none, k_now), "match starts in 0 s");
+    EXPECT_EQ(delayLabel(delayedBy(60, -3 * k_s), none, k_now), "match starts in 0 s");
+}
+
+TEST(DelayLabelTest, TheCountdownWinsOverARunningPlayback) {
+    EXPECT_EQ(delayLabel(delayedBy(60, 5 * k_s), liveView(7 * k_s), k_now), "match starts in 5 s");
+}
+
+TEST(DelayLabelTest, AtTheHeadOrWithoutAPlaybackItNamesTheDelayAlone) {
+    EXPECT_EQ(delayLabel(delayedBy(60), liveView(0), k_now), "DELAYED 60 s");
+    EXPECT_EQ(delayLabel(delayedBy(15), PlaybackView{}, k_now), "DELAYED 15 s");
+    PlaybackView at_head = liveView(0);
+    at_head.percent = 95;
+    at_head.paused = true;
+    EXPECT_EQ(delayLabel(delayedBy(60), at_head, k_now), "DELAYED 60 s");
+}
+
+TEST(DelayLabelTest, RewoundItAddsTheTimeBehindTheSpeedAndThePause) {
+    PlaybackView view = liveView(7 * k_s);
+    view.percent = 95;
+    EXPECT_EQ(delayLabel(delayedBy(60), view, k_now), "DELAYED 60 s  -0:07  95 %");
+    view.paused = true;
+    EXPECT_EQ(delayLabel(delayedBy(60), view, k_now), "DELAYED 60 s  -0:07  95 %  PAUSED");
+    EXPECT_EQ(delayLabel(delayedBy(60), liveView((65 * k_s) + k_s - 1), k_now),
+              "DELAYED 60 s  -1:05  100 %");
 }
 
 }  // namespace

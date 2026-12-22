@@ -211,6 +211,8 @@ struct LocalPlayerView {
     bool has_body = false;
     /// \brief The local player's own agent id, with or without a body; nullopt when it has none
     ///   (a joining client before its first spawn or while waiting out a map change, a replay).
+    ///   Also nullopt, although the player has an id, while it watches a playback: a rewind of the
+    ///   live match or the delayed match's picture. A kill-cam keeps the live player and its id.
     /// \detail 0 is a real id (the local-play and listen-host ego).
     std::optional<std::uint64_t> agent_id;
     unbound::ui::BodilessKind bodiless_kind = unbound::ui::BodilessKind::k_owed;
@@ -233,7 +235,8 @@ struct LocalPlayerView {
     ///   moves the rest to spectators).
     /// \detail Published by all three thread mains (SessionViewBuilder::setModeChanges): local and
     ///   host count the SetModeCommands they execute; a client counts how far
-    ///   MatchStateData::mode_changes has advanced since the first k_match_state it received.
+    ///   MatchStateData::mode_changes has advanced since the first k_match_state it received, in
+    ///   the match it shows (the delayed one while it watches delayed).
     std::uint32_t mode_changes = 0;
     /// \brief How many times the server gave the local player no body this session: a refused
     ///   non-reserve spawn request or a refused death respawn (no spawn on record, out of lives,
@@ -328,6 +331,15 @@ struct HighlightView {
     std::uint32_t ends = 0;
 };
 
+/// \brief Whether this client watches the match delayed, for the label (app::delayLabel).
+struct DelayView {
+    bool delayed = false;
+    int delay_s = 0;  ///< the server's spectator delay
+    /// While delayed without a picture: the steady_clock time (nowNs()) the first one is due.
+    std::optional<std::int64_t> starts_at_ns;
+    friend bool operator==(DelayView const&, DelayView const&) = default;
+};
+
 /// \brief One agent's recorded input in a replay (`SessionView::replay_inputs`).
 struct ReplayAgentInput {
     std::uint64_t agent_id = 0;
@@ -369,14 +381,16 @@ struct SessionView {
     std::shared_ptr<std::vector<EndedRound> const> ended_rounds =
         std::make_shared<std::vector<EndedRound> const>();
     /// Bumped by every `SessionViewBuilder::resetRounds` (map change, reconnect) and on every
-    /// respawn of a joining client and every return from a playback to live: the world clock and
+    /// respawn of a joining client, every return from a playback to live, and whenever a joined
+    /// client starts or stops watching delayed or its delayed picture jumps: the world clock and
     /// round ids may restart, so a renderer seeing a new value drops every projectile trail it
     /// holds (`FrameScene::round_epoch`). Published together with the emptied `ended_rounds`, so no
     /// stale ended round ever carries the new epoch.
     std::uint64_t round_epoch = 0;
-    /// Changes when the world itself was replaced (map change, reconnect, a rebuilt world): object
-    /// ids and the world clock may restart. Unlike `round_epoch` it stays the same across a respawn
-    /// and across a kill-cam or any other playback.
+    /// Changes when the world itself was replaced (map change, reconnect, a rebuilt world, a joined
+    /// client's switch between the live and the delayed match, a new map in the delayed match):
+    /// object ids and the world clock may restart. Unlike `round_epoch` it stays the same across a
+    /// respawn, across a kill-cam or any other playback, and across a rewind of the delayed match.
     std::uint64_t world_epoch = 0;
     /// The force breakdown of every agent the publishing thread stepped this tick (the local
     /// server's, the host's or the predicting client's own world), by agent id.
@@ -422,8 +436,13 @@ struct SessionView {
     /// The publishing thread's replay recording: idle, no saves, on a
     /// thread that does not record (local play without replay settings, the tutorial).
     replay::Status replay_status;
-    /// The replay being played back; inactive on every other thread main.
+    /// The replay being played back; inactive on every other thread main. A viewer who watches
+    /// delayed has it active and `live`, with the delayed "now" in place of the live one:
+    /// `end_ns` is that "now" and `at_live` says the picture is at it.
     PlaybackView replay_playback;
+    /// Whether this client watches the match delayed; the default on every thread but a joined
+    /// client's.
+    DelayView delay;
     /// The kill-cam being shown; inactive outside one.
     KillCamView killcam;
     /// The running highlight (KillCamRequestKind::k_highlight); inactive otherwise.

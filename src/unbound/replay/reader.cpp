@@ -98,6 +98,39 @@ void ReplayReader::append(std::vector<Record> records) {
     for (std::size_t i = first; i < m_replay.records.size(); ++i) indexRecord(i);
 }
 
+void ReplayReader::dropBefore(NanosecondI64 t) {
+    auto const after =
+        std::ranges::upper_bound(m_segments, t, {}, [&](std::vector<std::size_t> const& segment) {
+            return m_replay.records[segment.front()].time;
+        });
+    if (after - m_segments.begin() <= 1) return;
+    std::size_t const cut = std::prev(after)->front();
+    std::vector<std::size_t> restated;
+    for (auto const& [type, entries] : m_convergent) {
+        auto const from_cut = std::ranges::lower_bound(entries, cut, {}, &MessageEntry::record);
+        if (from_cut != entries.begin()) restated.push_back(std::prev(from_cut)->record);
+    }
+    std::ranges::sort(restated);
+    std::vector<Record> kept;
+    kept.reserve(restated.size() + m_replay.records.size() - cut);
+    for (std::size_t const index : restated) {
+        kept.push_back(std::move(m_replay.records[index]));
+    }
+    std::move(m_replay.records.begin() + static_cast<std::ptrdiff_t>(cut), m_replay.records.end(),
+              std::back_inserter(kept));
+    m_replay.records = std::move(kept);
+    m_worlds.clear();
+    m_segments.clear();
+    m_convergent.clear();
+    m_one_shots.clear();
+    m_viewer_events.clear();
+    m_cache.clear();
+    m_inputs.clear();
+    m_input_segments.clear();
+    m_input_cache.reset();
+    for (std::size_t i = 0; i < m_replay.records.size(); ++i) indexRecord(i);
+}
+
 void ReplayReader::indexRecord(std::size_t index) {
     Record const& record = m_replay.records[index];
     switch (record.kind) {
