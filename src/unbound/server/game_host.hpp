@@ -128,7 +128,7 @@ inline constexpr std::int64_t k_delay_ring_slack_ticks = 1000;
 inline constexpr int k_delay_batches_per_tick = 2;
 
 /// \brief A delayed joiner gets no batch while its reliable outbox has at most this many free
-/// slots.
+///   slots.
 inline constexpr std::size_t k_delay_outbox_reserve = 512;
 
 /// \brief Host ticks between two switches of one joiner from delayed to live.
@@ -341,32 +341,45 @@ struct VersionRefusals {
 ///     tick() that turns it delayed, on every tick() whose count since construction is a multiple
 ///     of k_roster_rebroadcast_ticks, and on a tick() after which its bytes differ from the last
 ///     one sent to that joiner; never because the live one went out (a phase flip, a score, a
-///     countdown, an overtime, a shootout line or stageLiveMatch moves nothing). Every
-///     Welcome to it (to a Hello or a spawn request) holds the live tick and rules, no agents and
-///     no flags; a map change sends it the session info and the match state, no Welcome. It gets
+///     countdown, an overtime, a shootout line or stageLiveMatch moves nothing). Every Welcome to
+///     it (to a Hello or a spawn request) holds the live tick and rules and nothing else of the
+///     world; a map change sends it the session info and the match state, no Welcome. It gets
 ///     k_chat_line only for private server lines and for lines typed by an agent on
-///     k_spectator_team that chatVisibleTo it. Roster, session info, k_team_assigned, k_pong,
-///     k_respawn_refused and the verdicts on its own actions stay live. The answers to its
-///     own team pick and to a spawn request after one come from the live match; such a pick ends
-///     the delay. In place of the rest it gets, reliably and in order, the k_delay_batch datagrams
-///     of the DelayRing that are due at the delay, starting with a key batch (DelayRing::startFor),
-///     at most k_delay_batches_per_tick per tick and only while its outbox has more than
-///     k_delay_outbox_reserve free slots; one that fell behind the ring continues at its oldest
-///     key. A batch longer than k_max_message_bytes is left out with every batch up to the next
-///     key. Lines typed by agents on k_spectator_team are not in the batches.
+///     k_spectator_team that chatVisibleTo it; without an agent id it gets no such typed line, live
+///     or in a batch. Roster, session info, k_team_assigned, k_pong, k_respawn_refused and the
+///     verdicts on its own actions stay live; the set number of the roster batches also grows with
+///     every Hello the host answers. The answers to its own team pick and spawn request come from
+///     the live match: a refusal says that the team has no lives left or the suit is full, the
+///     latter without the count (spawnRefusalLine without show_cap). A team pick ends the delay; in
+///     a teamless mode so does a spawn request without one, which gives an id-less joiner its id
+///     and body and, by the next tick(), the live match. In place of the rest it gets, reliably and
+///     in order, the k_delay_batch datagrams of the DelayRing that are due at the delay, starting
+///     with a key batch (DelayRing::startFor), at most k_delay_batches_per_tick per tick and only
+///     while its outbox has more than k_delay_outbox_reserve free slots; one that fell behind the
+///     ring continues at its oldest key. A batch longer than k_max_message_bytes is left out with
+///     every batch up to the next key, and the first one of a map prints one line to stdout. Lines
+///     typed by agents on k_spectator_team are not in the batches.
 ///   - Delay switch: k_delay_state goes out reliably after every answered Hello while
-///     spectatorDelay() > 0, and on the tick() after joinerDelayed changed for a joiner; until that
-///     tick() the joiner is served as before. A joiner
-///     that turned live by a switch less than k_delay_live_switch_min_ticks ago and was delayed
-///     since stays delayed until that time has passed or its agent has a body. A joiner that turns
-///     live gets, in this order on its reliable stream, k_delay_state{false}, k_session_info,
-///     k_welcome with the live world, k_match_state, k_sim_rules and every loadout, and its spawn
-///     markers as plain datagrams; its next snapshot is full. The team chat backlog of an agent id
-///     it got while delayed follows the loadouts; other chat of the time it was delayed is not
-///     sent. With spectatorDelay() 0 no k_delay_state is ever sent. Its starts_in_s is the whole
-///     seconds, rounded up, until the first batch is due. A Hello that restarts the stream is
-///     answered by joinerDelayed as it is then and is no switch; a repeated one may turn a joiner
-///     delayed, but a turn to live waits for the tick().
+///     spectatorDelay() > 0, and in the tick() after joinerDelayed changed for a joiner. Its
+///     starts_in_s is the whole seconds, rounded up, until the first batch is due. With
+///     spectatorDelay() 0 no k_delay_state is ever sent.
+///     To delayed: at the start of that tick(), or right after its server step.
+///     To live: at the end of that tick(), after everything else the tick sends plainly, so the
+///     joiner is served as a delayed one until then. The order of sends is: (1) on its reliable
+///     stream k_delay_state{false}, k_session_info, k_welcome with the live world, k_match_state,
+///     k_sim_rules and every loadout, then the team chat backlog of an agent id it got while
+///     delayed; (2) that stream is drained; (3) its spawn markers as plain datagrams; (4) from the
+///     next tick() on it is served as a live joiner, and its first snapshot is full. That Welcome's
+///     world is later than the one of every Welcome the joiner was sent on this map: when one went
+///     out in this very tick() the switch waits for the next. A joiner that turned live by a switch
+///     less than k_delay_live_switch_min_ticks ago and was delayed since stays delayed until that
+///     time has passed or its agent has a body. Other chat of the time it was delayed is not sent.
+///     A plain datagram may still reach the client before the sequence (reordering, or a bundle
+///     lost and sent again), and a client that counts itself delayed drops it. Nothing of that is
+///     lost for good: spawn markers and stats come again within k_roster_rebroadcast_ticks, a full
+///     snapshot within k_full_snapshot_period cadence snapshots.
+///     A Hello that restarts the stream is answered by joinerDelayed as it is then and is no
+///     switch; a repeated one may turn a joiner delayed, but a turn to live waits for the tick().
 ///   - Ban (kickBan, isBanned): a joiner whose k_player_info names a banned uid is refused and
 ///     released after that datagram's handling, as isBanned describes.
 ///   - Votes: a /vote, /y, /yes, /n or /no line (from a joiner or postLocalChat) runs the vote
@@ -766,9 +779,8 @@ class GameHost {
     ///   record feed would get while on (see setRecordFeed), whether or not the feed is on, except
     ///   the chat lines typed by an agent on k_spectator_team. The convergent group goes to a new
     ///   ring at the start of the first tick() after this call, so it holds what the host was
-    ///   configured with in between. A further call above 0 starts over with an empty ring; 0
-    ///   drops it.
-    /// \pre `0 <= seconds <= 65535`. Between ticks.
+    ///   configured with in between.
+    /// \pre `0 <= seconds <= 65535`. Called at most once, before the first joiner.
     void setSpectatorDelay(int seconds);
 
     /// \brief The value setSpectatorDelay stored; 0 before any call.
@@ -898,8 +910,8 @@ class GameHost {
     ///   GameServer::voiceReaches admits: k_ego_agent_id's local queue (takeLocalVoiceLines) on a
     ///   listen host only (configureServerInfo's local_player_is_playing), and every joiner with
     ///   an agent id that is not delayed as one k_voice_line on its reliable stream. k_said also
-    ///   feeds one
-    ///   encodeVoiceLine(VoiceDelivery{speaker, call}) to the record feed (see setRecordFeed),
+    ///   feeds one encodeVoiceLine(VoiceDelivery{speaker, call}) to the record feed (see
+    ///   setRecordFeed),
     ///   once, whatever the call's audience and whether or not any recipient exists. Never kept
     ///   for a later joiner's Hello. handleDatagram routes a joiner's k_voice_call
     ///   with its agent id (a joiner without one is ignored) and ignores an inbound k_voice_line.
@@ -1546,8 +1558,10 @@ class GameHost {
         // higher count owes the line.
         std::uint64_t refusals_at_restate = 0;
         // Whether it is served as a delayed joiner: joinerDelayed as of its last answered Hello or
-        // refreshDelay. Everything sent to it asks this, never the rule itself.
+        // switch. Everything sent to it asks this, never the rule itself.
         bool delayed = false;
+        // The world tick of the last Welcome sent to it on this map.
+        std::optional<TickPoint> last_welcome_tick;
         // Host tick of its last switch to live (k_delay_live_switch_min_ticks); a Hello is none.
         std::optional<std::uint64_t> last_live_switch_tick;
         // While delayed: the ring's number of the batch it gets next; nullopt until its first one
@@ -1655,18 +1669,21 @@ class GameHost {
     /// \brief The delay rule of joinerDelayed(PeerId), for a joiner this host holds; both public
     ///   queries answer with it.
     [[nodiscard]] bool joinerDelayed(Joiner const& joiner) const;
-    /// \brief Brings `joiner.delayed` in line with joinerDelayed and sends what the change asks
-    ///   for (the class's "Delay switch"); nothing when they agree.
-    /// \detail To delayed: at once; owed loadouts and summaries are dropped. To live: not less than
-    ///   k_delay_live_switch_min_ticks after the joiner's last switch to live unless its agent has
-    ///   a body in the world; the joiner stays delayed until a later call finds it may.
-    void refreshDelay(Joiner& joiner);
-    /// \brief refreshDelay for every joiner, each under the per-joiner send guard
-    ///   (countSendFailure).
-    void refreshDelays();
+    /// \brief Turns every joiner that joinerDelayed holds for and that is still served live to
+    ///   `delayed`, at once: k_delay_state is queued, owed loadouts and summaries are dropped.
+    void turnDelayedWhereDue();
+    /// \brief Whether a `delayed` joiner may turn live now: joinerDelayed no longer holds, the
+    ///   world is at a later tick than the last Welcome the joiner was sent on this map (a client
+    ///   drops one that is not newer), and its last switch to live is k_delay_live_switch_min_ticks
+    ///   ago or its agent has a body in the world.
+    [[nodiscard]] bool mayTurnLive(Joiner const& joiner) const;
+    /// \brief Turns `joiner` live and queues the live sequence of the class's "Delay switch" on its
+    ///   reliable stream. The caller drains that stream before it sends the joiner anything plain,
+    ///   and then its spawn markers.
+    /// \pre mayTurnLive(joiner).
+    void turnLive(Joiner& joiner);
     /// \brief Queues the batches of the delay ring that `joiner` is owed and that are due now, as
-    /// the
-    ///   class's "Delayed joiners" says, and moves its next_batch past them.
+    ///   the class's "Delayed joiners" says, and moves its next_batch past them.
     /// \detail A batch longer than k_max_message_bytes cannot be sent and the ones after it do not
     ///   decode without it: next_batch moves to the ring's next key, or stays until one is held.
     ///   The first such batch of a map prints one line to stdout.
@@ -1681,22 +1698,22 @@ class GameHost {
     /// \brief The k_welcome for `joiner`: its agent id (k_unspawned_agent_id without one) and the
     ///   live world, or, while `joiner.delayed`, a world of the live tick and rules only.
     [[nodiscard]] std::vector<std::byte> welcomeFor(Joiner const& joiner) const;
-    /// \brief The k_match_state for `joiner`: matchState(); while `joiner.delayed`,
-    ///   redactedMatchState of it with memberPopulation() as team_population.
-    [[nodiscard]] std::vector<std::byte> matchStateFor(Joiner const& joiner) const;
+    /// \brief Sends `joiner` its welcomeFor as a plain datagram and notes the world tick in it.
+    void sendWelcome(Joiner& joiner);
+    /// \brief The k_match_state every delayed joiner gets: redactedMatchState(matchState()) with
+    ///   memberPopulation() as team_population.
+    [[nodiscard]] std::vector<std::byte> redactedState() const;
     /// \brief Per team id, the players on it whether or not they have a body, saturated at 255: the
     ///   playing ego and every joiner with an agent id by their team, and every bot this map has
     ///   seen in the world that was not kicked. Unlike GameServer::teamPopulation it does not fall
     ///   when a bot dies.
     /// \pre There is a delay ring (m_known_bots is kept only then).
     [[nodiscard]] std::array<std::uint8_t, k_max_teams + 1> memberPopulation() const;
-    /// \brief Sends `joiner` its matchStateFor as a plain datagram and remembers it as its
-    ///   last_redacted_state.
+    /// \brief Sends `joiner` `state`, a redactedState(), as a plain datagram and remembers it as
+    ///   its last_redacted_state.
     /// \pre `joiner.delayed`.
-    void sendRedactedState(Joiner& joiner);
-    /// \brief Sends every joiner that is not `delayed` its matchStateFor as a plain datagram, each
-    /// under the per-joiner
-    ///   send guard (countSendFailure). Feeds nothing.
+    void sendRedactedState(Joiner& joiner, std::vector<std::byte> state);
+    /// \brief sendToLiveJoiners of the k_match_state of matchState(). Feeds nothing.
     void sendMatchStates();
     /// \brief Sends `datagrams`, in order, as plain datagrams to every joiner that is not
     ///   `delayed`, each joiner under the per-joiner send guard (countSendFailure).
