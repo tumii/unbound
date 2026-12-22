@@ -82,10 +82,10 @@ RoundKnowledge stepRoundKnowledge(RoundKnowledge const& prev, WorldState const& 
                               world.tick};
         entry.subject = isObjectSubject(side, entry.owner, entry.team_id);
         ObjectKnowledge const* const old = findEntry(before.deployables, entry.id);
+        bool const was_known = old != nullptr && old->known && old->owner == entry.owner &&
+                               old->team_id == entry.team_id;
         Vec3<double> const centre = toMm(deployable.live.center);
-        // ISSUE 26-12-22-11 A reused deployable id can count an unseen enemy deployable as known
-        entry.known = !entry.subject || (old != nullptr && old->known) ||
-                      ownerKnown(world, agents, entry.owner) ||
+        entry.known = !entry.subject || was_known || ownerKnown(world, agents, entry.owner) ||
                       segmentMeetsDetection(spheres, centre, centre);
         result.deployables.push_back(entry);
     }

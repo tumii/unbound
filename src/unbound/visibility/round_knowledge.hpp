@@ -34,8 +34,9 @@ inline constexpr NanosecondI64 k_round_knowledge_retention =
 ///   `infoFor(agents, agent)->quarters >= 1`; absent or dead is not known.
 ///   1. Deployables: one entry per `world.deployables` element: `id = spawn.id`, `owner`,
 ///      `team_id = spawn.team_id`, `subject = isObjectSubject(side, owner, team_id)`, `known =
-///      !subject || prev entry known || owner known || segmentMeetsDetection(spheres,
-///      live.center, live.center)`, `last_position = live.center`, `last_seen = world.tick`.
+///      !subject || prev entry known (one with the same id, owner and team_id; an id may be given
+///      out again) || owner known || segmentMeetsDetection(spheres, live.center, live.center)`,
+///      `last_position = live.center`, `last_seen = world.tick`.
 ///   2. Rounds: one entry per `world.projectiles` element: `id = spawn.id`, `owner`, `team_id =
 ///      spawn.owner_team`, `subject` likewise, `known = !subject || prev entry known || owner
 ///      known || (id & k_deployable_projectile_id_flag and the step-1 deployable entry with id
