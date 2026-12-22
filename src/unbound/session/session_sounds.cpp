@@ -211,6 +211,8 @@ void produceAuthoritativeSounds(WorldState const& world, WorldStepEvents const& 
         // rare mistimed blip, never a sim effect. Two kinds: the projectile is
         // later deflected and never detonates, or the lead misses a shoot-down
         // or a mine kill by a small round the look-ahead copy omits.
+        // ISSUE 26-12-22-13 A known enemy's point-blank blast can be silent for a dead player on
+        // the host
         queue->push(SoundEvent{
             .kind = SoundKind::k_explosion,
             .origin = SoundOrigin::k_local,
