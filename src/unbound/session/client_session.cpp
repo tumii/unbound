@@ -358,6 +358,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         // exactly as it was (SessionInfo carries no team_count of its own; only k_match_state
         // updates it, below).
         session_view.setSession(sessionInfoOf(info), session_view.current().team_count);
+        session_view.setDelay(delay);
         if (!spool.state.clock) session_view.publish(session_view_buffer);
         if (client) client->setConstraintOverride(info.constraint);
         bool const map_changing = !info.map_name.empty() && info.map_name != loaded_map_name;
@@ -1422,8 +1423,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             if (std::optional<TeamRequest> const team_request = team_cursor.take(team_buffer)) {
                 watching_by_choice =
                     team_request->spectate && !ui::isLocalDuelist(session_view.current().match);
-                // Without an id no stats row and no assignment ever names our team, so the pick
-                // itself does.
+                // Without an id no stats row ever names our team, so the pick itself does (an auto
+                // pick until its k_team_assigned).
                 if (joiner_link.local_id == k_unspawned_agent_id) {
                     session_team = team_request->spectate ? k_spectator_team : 0;
                 }
