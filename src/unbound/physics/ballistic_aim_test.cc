@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "src/unbound/physics/action_gate.hpp"
+#include "src/unbound/physics/free_flight.hpp"
 #include "src/unbound/physics/laser_ray.hpp"
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/world_state.hpp"
@@ -1505,6 +1506,169 @@ TEST(BallisticLaunchDirectionTest, EqualInputsGiveEqualBits) {
         EXPECT_EQ(a.direction.x, b.direction.x) << dist;
         EXPECT_EQ(a.direction.y, b.direction.y) << dist;
         EXPECT_EQ(a.direction.z, b.direction.z) << dist;
+    }
+}
+
+// --- the stored flight (FlightRounding) ---
+
+Vec3Point<ExactLength> storedPoint(Vec3<Length> const& p) {
+    auto const whole = [](Length c) {
+        return exactLengthFromMm(std::llround(c.numerical_value_in(mm)));
+    };
+    return {whole(p.x), whole(p.y), whole(p.z)};
+}
+
+Vec3<ExactSpeed> storedVelocity(Vec3<Speed> const& v) {
+    auto const whole = [](Speed c) -> ExactSpeed {
+        return static_cast<std::int64_t>(std::llround(c.numerical_value_in(mm / s))) * mm / s;
+    };
+    return {whole(v.x), whole(v.y), whole(v.z)};
+}
+
+// The height above `target` at which repeated storedFlightStep calls bring the round level with
+// it, mm; empty when they do not within `max_ticks`.
+std::optional<double> storedCrossingMm(Vec3<Length> const& origin, Vec3<Length> const& target,
+                                       Vec3<Speed> const& shooter, Speed launch_speed,
+                                       ProjectileType body, double elevation_rad, int max_ticks) {
+    Vec3<Length> const to = target - origin;
+    double const distance = horizontalMm(to);
+    double const ax = to.x.numerical_value_in(mm) / distance;
+    double const ay = to.y.numerical_value_in(mm) / distance;
+    double const c = std::cos(elevation_rad);
+    Vec3<double> const direction{ax * c, ay * c, std::sin(elevation_rad)};
+    StoredFlightPoint point{storedPoint(origin),
+                            storedVelocity(shooter + direction * launch_speed)};
+    auto const along = [&] {
+        Vec3<Length> const d = asLength(point.position) - origin;
+        return d.x.numerical_value_in(mm) * ax + d.y.numerical_value_in(mm) * ay;
+    };
+    auto const above = [&] { return (asLength(point.position) - target).z.numerical_value_in(mm); };
+    for (int t = 0; t < max_ticks; ++t) {
+        double const s0 = along();
+        double const z0 = above();
+        point = storedFlightStep(point, weapon::describe(body));
+        if (along() >= distance) {
+            return z0 + (above() - z0) * (distance - s0) / (along() - s0);
+        }
+    }
+    return std::nullopt;
+}
+
+TEST(BallisticFlightTest, TheStoredFlightCrossesTheTargetWhereRepeatedStoredStepsDo) {
+    // A launch point and a shooter velocity off the whole-mm grid.
+    Vec3<Length> const origin = at(100.37, -200.61, 30'000.28);
+    Vec3<Speed> const moving{7123.4 * mm / s, -2345.6 * mm / s, 1234.7 * mm / s};
+    Speed const v = speedOf(80'000.0);
+    for (ProjectileType const body : {ProjectileType::k_mortar_shell,
+                                      ProjectileType::k_launcher_grenade, ProjectileType::k_disc}) {
+        for (Vec3<Speed> const& shooter : {k_at_rest, moving}) {
+            for (Vec3<Length> const& target :
+                 {at(20'000, 5000, 30'000), at(-60'000, 90'000, 25'000), at(0, -150'000, 45'000)}) {
+                for (double const deg : {-5.0, 11.0, 33.0}) {
+                    SCOPED_TRACE(::testing::Message()
+                                 << "body " << static_cast<int>(body) << " D "
+                                 << horizontalMm(target - origin) << " elevation " << deg);
+                    BallisticFlight const f =
+                        ballisticFlight(origin, target, shooter, v, body, deg * k_deg,
+                                        k_ballistic_max_ticks, FlightRounding::k_stored);
+                    std::optional<double> const expected = storedCrossingMm(
+                        origin, target, shooter, v, body, deg * k_deg, k_ballistic_max_ticks);
+                    ASSERT_TRUE(expected.has_value());
+                    ASSERT_TRUE(f.reaches);
+                    EXPECT_NEAR(f.height_error_mm, *expected, 1e-6);
+                }
+            }
+        }
+    }
+}
+
+TEST(BallisticFlightTest, AStoredFlightOutOfTicksDoesNotReach) {
+    BallisticFlight const f =
+        ballisticFlight(at(0, 0, 1500), at(100'000, 0, 0), k_at_rest, speedOf(50'000.0),
+                        ProjectileType::k_mortar_shell, 0.0, 1, FlightRounding::k_stored);
+    EXPECT_FALSE(f.reaches);
+    EXPECT_EQ(f.height_error_mm, 0.0);
+}
+
+TEST(BallisticFlightTest, TheUnroundedFlightIsTheDefault) {
+    Vec3<Length> const origin = at(100.37, -200.61, 1700.28);
+    Vec3<Speed> const shooter{7123.4 * mm / s, -2345.6 * mm / s, 1234.7 * mm / s};
+    // Reached, and out of reach.
+    for (Vec3<Length> const& target : {at(60'000, 20'000, 1000), at(900'000, 0, 0)}) {
+        for (double const deg : {-20.0, 15.0, 60.0}) {
+            BallisticFlight const a =
+                ballisticFlight(origin, target, shooter, speedOf(60'000.0),
+                                ProjectileType::k_mortar_shell, deg * k_deg, k_ballistic_max_ticks);
+            BallisticFlight const b = ballisticFlight(
+                origin, target, shooter, speedOf(60'000.0), ProjectileType::k_mortar_shell,
+                deg * k_deg, k_ballistic_max_ticks, FlightRounding::k_none);
+            EXPECT_EQ(a.reaches, b.reaches) << deg;
+            EXPECT_EQ(a.height_error_mm, b.height_error_mm) << deg;
+            EXPECT_EQ(a.closest_mm, b.closest_mm) << deg;
+            EXPECT_EQ(a.range_mm, b.range_mm) << deg;
+        }
+    }
+}
+
+TEST(BallisticLaunchDirectionTest, TheStoredMortarShellPassesAReachableMarkWithinCentimetres) {
+    constexpr double k_height_bound_mm = 25.0;
+    WeaponType const w = WeaponType::k_mortar;
+    Speed const v = weapon::describe(w).launch_speed;
+    ProjectileType const body = weapon::projectile(w);
+    int const ticks = ballisticFlightTicks(w);
+    Vec3<Length> const origin = at(100, -200, 30'000);
+    for (Vec3<Speed> const& shooter :
+         {k_at_rest, Vec3<Speed>{12'000.0 * mm / s, -5000.0 * mm / s, 3000.0 * mm / s},
+          Vec3<Speed>{-9000.0 * mm / s, 4000.0 * mm / s, -6000.0 * mm / s}}) {
+        for (double const height : {-10'000.0, 0.0, 10'000.0}) {
+            for (double dist = 20'000.0; dist <= 200'000.0; dist += 7500.0) {
+                SCOPED_TRACE(::testing::Message() << "D " << dist << " height " << height);
+                Vec3<Length> const target = origin + at(0.6 * dist, 0.8 * dist, height);
+                BallisticDirection const solved =
+                    ballisticLaunchDirection(origin, target, shooter, v, body, ticks);
+                ASSERT_TRUE(solved.reaches);
+                BallisticFlight const f =
+                    ballisticFlight(origin, target, shooter, v, body, elevationOf(solved.direction),
+                                    ticks, FlightRounding::k_stored);
+                ASSERT_TRUE(f.reaches);
+                EXPECT_LE(std::abs(f.height_error_mm), k_height_bound_mm);
+                // The chosen end of the bisection is one the stored round passes at or above.
+                EXPECT_GE(f.height_error_mm, 0.0);
+            }
+        }
+    }
+}
+
+TEST(BallisticLaunchDirectionTest, OutOfReachTheDirectionIsTheUnroundedScansBestCandidate) {
+    Vec3<Length> const origin = at(0, 0, 1500);
+    Speed const v = speedOf(30'000.0);
+    ProjectileType const body = ProjectileType::k_mortar_shell;
+    // Too far (the largest range decides), and higher than any arc (the nearest approach does).
+    for (Vec3<Length> const& target : {at(300'000, 0, 0), at(50'000, 0, 200'000)}) {
+        std::optional<double> farthest;
+        double farthest_deg = 0.0;
+        double nearest = 1e300;
+        double nearest_deg = 0.0;
+        for (int deg = -k_ballistic_scan_limit_deg; deg <= k_ballistic_scan_limit_deg;
+             deg += k_ballistic_scan_step_deg) {
+            BallisticFlight const c =
+                ballisticFlight(origin, target, k_at_rest, v, body, deg * k_deg,
+                                k_ballistic_max_ticks, FlightRounding::k_none);
+            ASSERT_FALSE(c.reaches && c.height_error_mm >= 0.0) << "candidate " << deg;
+            if (c.range_mm && (!farthest || *c.range_mm > *farthest)) {
+                farthest = c.range_mm;
+                farthest_deg = deg;
+            }
+            if (c.closest_mm < nearest) {
+                nearest = c.closest_mm;
+                nearest_deg = deg;
+            }
+        }
+        BallisticDirection const solved =
+            ballisticLaunchDirection(origin, target, k_at_rest, v, body, k_ballistic_max_ticks);
+        EXPECT_FALSE(solved.reaches);
+        EXPECT_NEAR(elevationOf(solved.direction), (farthest ? farthest_deg : nearest_deg) * k_deg,
+                    1e-9);
     }
 }
 
