@@ -2280,6 +2280,8 @@ TEST_F(TeamWatcherTest, WithoutATeamWatcherTheSceneListsEqualTheViews) {
         ASSERT_EQ(m_state.spectator_hud_active, c.spectator_hud);
         FrameAssembly const a = assemble();
         EXPECT_EQ(agentIds(a.scene.bots), agentIds(*m_view->others));
+        EXPECT_TRUE(a.scene.withheld_agents.empty());
+        EXPECT_TRUE(a.scene.withheld_deployables.empty());
         expectObjects(a, {10, 11, 12, 13}, {20, 21, 22, 23}, {30, 31, 32, 33}, {40, 41, 42, 43});
         expectOverviewObjects({10, 11, 12, 13}, {10, 11, 12, 13, 20, 21, 22, 23}, {40, 41, 42, 43});
         Ids everyone = agentIds(*m_view->others);
@@ -2294,7 +2296,29 @@ TEST_F(TeamWatcherTest, DebugSpectateDrawsTheWholeViewAndTheEgo) {
     beginAssemblyFrame(m_state, *m_view, m_session, m_death, true, m_in.now_ns);
     FrameAssembly const a = assemble();
     EXPECT_EQ(agentIds(a.scene.bots), (Ids{k_mate, k_known, 7, 8, k_side.agent_id}));
+    EXPECT_TRUE(a.scene.withheld_agents.empty());
+    EXPECT_TRUE(a.scene.withheld_deployables.empty());
     expectObjects(a, {10, 11, 12, 13}, {20, 21, 22, 23}, {30, 31, 32, 33}, {40, 41, 42, 43});
+}
+
+TEST_F(TeamWatcherTest, TheSceneListsTheAgentsAndDeployablesItLeavesOut) {
+    ASSERT_NO_FATAL_FAILURE(underTheDeathCam());
+    FrameAssembly const cam = assemble();
+    EXPECT_EQ(agentIds(cam.scene.withheld_agents), (Ids{7, 8}));
+    EXPECT_EQ(cam.scene.withheld_deployables, (Ids{32, 33}));
+
+    ASSERT_NO_FATAL_FAILURE(waitingForItsTurn());
+    FrameAssembly const waiting = assemble();
+    EXPECT_EQ(agentIds(waiting.scene.withheld_agents), (Ids{7, 8}));
+    EXPECT_EQ(waiting.scene.withheld_deployables, (Ids{32, 33}));
+}
+
+TEST_F(TeamWatcherTest, AnAgentIsNoLongerWithheldOnceKnownOrGoneFromTheView) {
+    ASSERT_NO_FATAL_FAILURE(underTheDeathCam());
+    m_agents.agents[1].gathered = k_info_quarter_duration;
+    EXPECT_EQ(agentIds(assemble().scene.withheld_agents), (Ids{8}));
+    m_view->others = published<PlayerState>({agent(k_mate, 1), agent(k_known, 2)});
+    EXPECT_TRUE(assemble().scene.withheld_agents.empty()) << "a body out of the view: it died";
 }
 
 TEST_F(TeamWatcherTest, TheSpectatorHudListsOnlyTheOwnTeam) {
