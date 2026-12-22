@@ -459,6 +459,10 @@ def grid_lesson_file():
     }  # fmt: skip
 
 
+@unittest.skipUnless(
+    shutil.which("ffmpeg") and shutil.which("ffprobe") and shutil.which("rsvg-convert"),
+    "needs ffmpeg, ffprobe and rsvg-convert",
+)
 class LessonGridSmokeTest(unittest.TestCase):
     def test_grids_of_4_and_16_with_still_tiles(self):
         keep = os.environ.get("LESSON_SMOKE_KEEP")
@@ -536,6 +540,10 @@ class LessonGridSmokeTest(unittest.TestCase):
             self.assertLess(rms(work / "segment_3.mp4", 0.1, 0.9), 50)
 
 
+@unittest.skipUnless(
+    shutil.which("ffmpeg") and shutil.which("ffprobe") and shutil.which("rsvg-convert"),
+    "needs ffmpeg, ffprobe and rsvg-convert",
+)
 class LessonPairGridSmokeTest(unittest.TestCase):
     def test_two_tile_grid_letterboxes_each_capture_in_its_half(self):
         with tempfile.TemporaryDirectory() as tmp:
