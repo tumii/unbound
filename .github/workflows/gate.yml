@@ -80,10 +80,11 @@ jobs:
           set -o pipefail
           touch "$RUNNER_TEMP/gate-start"
           mkdir -p generated/ci
+          # --keep_going: one run reports every failure.
           if [ "$STAGE" = smoke ]; then
-              cmd="bazel test --config=quiet $TIMEOUTS //:smoke"
+              cmd="bazel test --config=quiet --keep_going $TIMEOUTS //:smoke"
           else
-              cmd="UNBOUND_SKIP_SHADER_CHECK=1 UNBOUND_SMOKE=1 UNBOUND_GATE_LOGS=generated/ci/testlogs tools/merge_gate.sh --config=quiet $TIMEOUTS"
+              cmd="UNBOUND_SKIP_SHADER_CHECK=1 UNBOUND_SMOKE=1 UNBOUND_GATE_LOGS=generated/ci/testlogs tools/merge_gate.sh --config=quiet --keep_going $TIMEOUTS"
           fi
           echo "stage $STAGE on $(git rev-parse HEAD), tree $(git rev-parse 'HEAD^{tree}')"
           tools/docker/run.sh bash -c "$cmd" 2>&1 | tee generated/ci/gate.log
