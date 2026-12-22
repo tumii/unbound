@@ -339,6 +339,37 @@ TEST(DelayRingTest, UnknownAndOpenBatchesAreNotDue) {
     EXPECT_EQ(feed.ring.dueBatch(std::numeric_limits<std::uint64_t>::max(), 0), nullptr);
 }
 
+// ---- nextKeyAfter ----
+
+TEST(DelayRingTest, NextKeyAfterNamesTheOldestHeldKeyAboveANumberDueOrNot) {
+    Feed feed(2 * k_key_period);
+    EXPECT_FALSE(feed.ring.nextKeyAfter(0).has_value()) << "an empty ring";
+    feed.run(k_batch);
+    EXPECT_FALSE(feed.ring.nextKeyAfter(0).has_value()) << "the first key is not above itself";
+    // Two keys in a row from a quick map change, then periodic ones; long enough to drop some.
+    feed.run(3 * k_batch);
+    feed.changeMap();
+    feed.run(2);
+    feed.changeMap();
+    std::size_t asked = 0;
+    for (int round = 0; round < 8; ++round) {
+        feed.run(k_key_period / 2 + 1);
+        std::vector<DelayBatch> const held = feed.held();
+        std::uint64_t const oldest = feed.ring.oldest().value();
+        for (std::uint64_t number = 0; number < oldest + held.size() + 2; ++number) {
+            std::optional<std::uint64_t> expected;
+            for (std::size_t i = 0; i < held.size() && !expected; ++i) {
+                if (held[i].key && oldest + i > number) expected = oldest + i;
+            }
+            ASSERT_EQ(feed.ring.nextKeyAfter(number), expected)
+                << "round " << round << " number " << number;
+            ++asked;
+        }
+    }
+    EXPECT_GT(feed.ring.oldest().value(), 0u) << "test setup: nothing was dropped";
+    EXPECT_GT(asked, 0u);
+}
+
 // ---- ticksUntilStart ----
 
 TEST(DelayRingTest, TicksUntilStartCountsDownToTheTickThatGivesAStart) {

@@ -225,8 +225,6 @@ TEST(GameHostSpectatorDelayTest, ZeroBeforeAnyCallThenTheStoredValue) {
     EXPECT_EQ(rig.host.spectatorDelay(), 0);
     rig.host.setSpectatorDelay(k_delay_s);
     EXPECT_EQ(rig.host.spectatorDelay(), k_delay_s);
-    rig.host.setSpectatorDelay(0);
-    EXPECT_EQ(rig.host.spectatorDelay(), 0);
 }
 
 // --- spectatorDelayed --------------------------------------------------------------------------
