@@ -6,7 +6,7 @@ and property panel, saving, reopening and baking, from disk and through the conf
 
     python3 maps/tools/editor_check/check.py [--only GROUP]... [--chromium PATH] [--out DIR]
 
-Groups: views, features (both without --only). Prints one line per check, one
+Groups: views, editing, features (all three without --only). Prints one line per check, one
 per group and a last line `editor_check: <n> checks, <m> failed`. Screenshots go to --out.
 Exit 0: every check passed; 1: a check failed; 2: something it needs is missing, named on stderr;
 130: interrupted. Needs the playwright module, Chromium, and for every group but `views` the built
@@ -20,12 +20,14 @@ import sys
 import tempfile
 import time
 
+import editing_checks
 import features_checks
 import session
 import views_checks
 
 GROUPS = {
     "views": views_checks.run,
+    "editing": editing_checks.run,
     "features": features_checks.run,
 }
 CLIENT = session.ROOT / "bazel-bin/src/unbound/app/main"

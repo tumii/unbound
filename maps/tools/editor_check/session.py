@@ -72,7 +72,7 @@ class Results:
             print(f"ok   {self.group}: {name}", flush=True)
         else:
             self.failed += 1
-            print(f"FAIL {self.group}: {name}: {detail}", flush=True)
+            print(f"FAIL {self.group}: {name}: {str(detail).strip()}", flush=True)
         return ok
 
 
@@ -441,6 +441,10 @@ class EditorPage:
             first.fill(str(value))
             first.press("Tab" if kind == "textarea" else "Enter")
         self.frame.evaluate("() => document.activeElement.blur()")
+
+    def focus_field(self, label):
+        """Clicks into the panel field `label`."""
+        self._inputs(label).first.click()
 
     def panel_button(self, text):
         """Clicks the property panel's button `text`."""
