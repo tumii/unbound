@@ -82,11 +82,15 @@ std::optional<FirstHit> touchAt(StructurePrimitive const& solid, MovingBody cons
 ///   t, so its tangent at any t lies below it: a Newton step on the tangent never passes the first
 ///   touch, a rising tangent means there is none ahead, and neither is there when the tangent
 ///   stays clear up to t_to.
+///   The step limit is not reached. With g the distance left to the aim and s the slope, convexity
+///   gives g'/g + s'/s <= 1 from one step to the next, so |g s| falls to a quarter or less. A step
+///   that stays in the path has |s| >= g, and g >= k_aim_mm while the body does not touch, so |g s|
+///   stays between k_aim_mm^2 and the motion's squared length: about 36 steps at most for a motion
+///   of 1 km. At the limit the pose reached is tested like any other.
 std::optional<FirstHit> convexHit(StructurePrimitive const& solid, MovingBody const& body,
                                   double t_from, double t_to) {
     double const touch_mm = body.radius_mm + 2.0 * k_first_hit_tolerance_mm;
     double t = t_from;
-    FirstHit latest;
     for (int step = 0; step < k_max_newton_steps; ++step) {
         std::optional<Clearance> const near = clearanceWithin(solid, body, t, k_far_radius_mm);
         if (!near) return std::nullopt;
@@ -97,9 +101,8 @@ std::optional<FirstHit> convexHit(StructurePrimitive const& solid, MovingBody co
         if (t >= t_to || slope >= 0.0) return std::nullopt;
         if (near->distance_mm + slope * (t_to - t) > touch_mm) return std::nullopt;
         t = std::min(t + (near->distance_mm - body.radius_mm - k_aim_mm) / -slope, t_to);
-        latest = {t, near->normal, near->point_mm};
     }
-    return latest;
+    return touchAt(solid, body, t);
 }
 
 /// \brief How long after a pipe's section boundary the body is tested once more, in units of the
@@ -295,10 +298,11 @@ struct PipeSection {
 
 /// \brief Replaces `*out` with the features of `pipe`'s cross-section.
 /// \pre `pipe.kind` is k_arc or k_bend.
-/// \detail Every sweep end has its two corners. One with a face (bendSweepEndFaced; an arc has
-/// both)
-///   also has its rounded lip or its straight cut; a wall thinner than the overlap test rounds has
-///   the cut.
+/// \detail Every sweep end has its two corners. A faced end (bendSweepEndFaced; both ends of an
+///   arc) also has its rounded lip or its straight cut; a wall too thin for the overlap test to
+///   round has the cut. The shell radii, the sweep at which the ring is closed and the half wall
+///   from which a lip is round must equal those of collision.cpp's arcSectionOf and
+///   arcSectionNearest.
 void readSection(StructurePrimitive const& pipe, PipeSection* out) {
     double const thickness = std::max(0.0, pipe.thickness_mm);
     out->inner_mm = pipe.arc_concave ? pipe.radius_mm : std::max(0.0, pipe.radius_mm - thickness);

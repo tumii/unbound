@@ -36,14 +36,16 @@ struct FirstHit {
 ///   capsuleStructureOverlap's preconditions.
 /// \detail The body touches at t when its distance from the solid is at most
 ///   k_first_hit_tolerance_mm (capsuleStructureOverlap with radius_mm +
-///   k_first_hit_tolerance_mm). Returned is the least such t, to within
-///   2 * k_first_hit_tolerance_mm of distance. Nothing is sampled: a solid of any thickness on the
-///   path is found, at any speed. A path that only grazes the solid counts as touching; one whose
-///   nearest approach is a gap within k_first_hit_tolerance_mm may count either way. A body
-///   that touches or overlaps at t = 0, as capsuleStructureOverlap judges it, gives t = 0, with
-///   that overlap's normal and point. A zero motion tests the start pose alone. For a sloped arc
-///   the distance is capsuleArcOverlap's, in the vertical plane of the cross-section. Pure; safe on
-///   several threads at once.
+///   k_first_hit_tolerance_mm). That test is true at the returned pose, and a hit at t > 0 overlaps
+///   by no more than the tolerance: it is the first touch, or follows it while the body closes in
+///   by less than k_first_hit_tolerance_mm. Only after a start pose the overlap test wrongly
+///   reports clear (ISSUE 26-12-22-32) can a hit at t > 0 lie deeper. Nothing is sampled: a solid
+///   of any thickness on the path is found, at any speed. A path that only grazes the solid counts
+///   as touching; one whose nearest approach is a gap within k_first_hit_tolerance_mm may count
+///   either way. A body that touches or overlaps at t = 0, as capsuleStructureOverlap judges it,
+///   gives t = 0, with that overlap's normal and point. A zero motion tests the start pose alone.
+///   For a sloped arc the distance is capsuleArcOverlap's, in the vertical plane of the
+///   cross-section. Pure; safe on several threads at once.
 [[nodiscard]] std::optional<FirstHit> firstHit(StructurePrimitive const& solid,
                                                MovingBody const& body, double t_max = 1.0);
 
