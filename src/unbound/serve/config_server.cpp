@@ -191,7 +191,8 @@ void respond(platform::SocketHandle fd, char const* status, char const* content_
              std::string const& body) {
     std::ostringstream out;
     out << "HTTP/1.1 " << status << "\r\nContent-Type: " << content_type
-        << "\r\nContent-Length: " << body.size() << "\r\nConnection: close\r\n\r\n"
+        << "\r\nContent-Length: " << body.size()
+        << "\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
         << body;
     std::string const text = out.str();
     std::size_t sent = 0;
