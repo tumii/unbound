@@ -255,8 +255,7 @@ struct OwnStepCues {
 ///   k_despawn, a k_bounce from a malformed peer) yields nothing. play_at = now_ns + min(tick -
 ///   the earliest tick of any event in `events`, k_max_remote_spread_ns). Source rules as
 ///   authoritativeEventSounds (k_melee_swing as meleeSwingSounds), object_id the event's
-///   projectile_id for k_fire and k_explosion; epoch `epoch_ns`. Empty in,
-///   empty out.
+///   projectile_id for k_fire and k_explosion; epoch `epoch_ns`. Empty in, empty out.
 /// \pre led is non-null.
 [[nodiscard]] std::vector<SoundEvent> liveNetEventSounds(std::vector<NetGameEvent> const& events,
                                                          std::uint64_t local_agent,

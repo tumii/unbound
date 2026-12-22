@@ -56,8 +56,9 @@
 namespace unbound {
 
 /// \brief The client liveness timeout: a joiner that has sent nothing but raw Hellos for this many
-///   ticks (5 s at the 100 Hz sim) is released, including its own `k_player_left` match event -- a
-///   returning client Hellos and spawns fresh with a new id via the picker.
+///   ticks (5 s at the 100 Hz sim) is released: it leaves the ladder's queue and gets its own
+///   `k_player_left` match event. A returning client Hellos and spawns fresh with a new id via
+///   the picker.
 /// \detail Comfortably above the client's own 3 s server-timeout, so a mutual outage resolves as
 ///   "client reconnects, then respawns via the picker". A stale-uid takeover
 ///   (`k_stale_takeover_ticks`) releases the same way, far sooner, when a rejoining twin proves
@@ -471,8 +472,8 @@ struct VersionRefusals {
 ///     id, setAgentRole(id, pending role) runs right after the pending team's assignTeam.
 ///     resetTeamsForNewMode resets every joiner's pending role to k_flex with its pending team.
 ///     A k_join_team from a joiner without an id naming a team that is not teamPlayable under
-///     modeRules().team_count is ignored: its pending team and role stay as they were, and nothing
-///     is sent.
+///     modeRules().team_count is ignored: its pending team and role stay as they were and nothing
+///     is sent, but a remembered spectate request is cleared.
 ///   - Shootout fighters: in k_shootout every fighter, at a round start and as a mid-round
 ///     replacement (a k_up_next), stands in a fresh body that replaces any body it has: full
 ///     armor, shield and energy and a full pouch, at selectSpawn of its last requested spot, with
@@ -547,7 +548,8 @@ struct VersionRefusals {
 ///     k_spawn_markers_batch datagrams of `encodeSpawnMarkerBatches(spawnMarkersFor(peer), set)`
 ///     as plain datagrams, each kind under a new set of its own.
 ///   - Leave: a k_leave from an admitted joiner naming its stream epoch releases it as if timed out
-///     (its k_player_left on the next tick()) and prints "[host] peer <peer> left" to stdout
+///     (it leaves the ladder's queue, its k_player_left comes on the next tick()) and prints
+///     "[host] peer <peer> left" to stdout
 ///     (printf); one naming another epoch, or from an unadmitted peer, is ignored.
 ///   - Spawn request limit: per joiner, a reserve-only request is admitted at most once per
 ///     k_reserve_request_min_interval_ns and any other at most once per

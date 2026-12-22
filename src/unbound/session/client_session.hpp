@@ -177,7 +177,8 @@ namespace unbound {
 ///   called, so the recording has no worlds of that time. Once the spool has a picture each
 ///   iteration ends with DelayedSpool::publish in place of the live view, with the newest
 ///   `playback_commands` entry; live sounds are dropped and kill-cam and highlight requests used
-///   up. Before that the live view, an empty world, is published as usual. `SessionView::delay` is
+///   up. Before that the live view, an empty world, is published as usual,
+///   and kill-cam and highlight requests made then start nothing either. `SessionView::delay` is
 ///   {true, delay_s, <receive time> + starts_in_s} until the first picture and {true, delay_s,
 ///   empty} from then on. A mode change ends watching by choice when the published `mode_changes`
 ///   shows it: with a delayed picture one delay after the server's, else at once.
