@@ -204,6 +204,7 @@ cc_library(
         "deployable_step.cpp",
         "entity.cpp",
         "explosion.cpp",
+        "first_hit.cpp",
         "flag_hit_volume.cpp",
         "flag_step.cpp",
         "free_flight.cpp",
@@ -240,6 +241,7 @@ cc_library(
         "buckler_dome_hit.hpp",
         "deployable_fall.hpp",
         "deployable_step.hpp",
+        "first_hit.hpp",
         "flag_hit_volume.hpp",
         "flag_step.hpp",
         "free_flight.hpp",
@@ -270,8 +272,10 @@ cc_library(
         "//src/unbound/world:map_data",
         "//src/unbound/world:structure_contains",
         "//src/unbound/world:structure_frame",
+        "//src/unbound/world:structure_grid",
         "//src/unbound/world:structure_section",
         "//src/unbound/world:structure_shape",
+        "//src/unbound/world:structure_sphere",
         "//src/unbound/world:volume_sample",
         "//unbound/common:angle",
         "//unbound/common:extension",
@@ -579,6 +583,59 @@ cc_test(
         "//unbound/state:controls",
         "//unbound/state:rules",
         "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# firstHit at every solid kind against hand-computed contacts, and firstSolidHit's pick over a set.
+cc_test(
+    name = "first_hit_test",
+    srcs = ["first_hit_test.cc"],
+    deps = [
+        ":sim",
+        ":solid_set",
+        ":types",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:structure_grid",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# firstHit against a marched reference over random and near-grazing paths past every solid kind.
+cc_test(
+    name = "first_hit_march_test",
+    srcs = ["first_hit_march_test.cc"],
+    deps = [
+        ":sim",
+        ":types",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# firstSolidHit on baked maps: with and without the structure grid, and a point's flight at a pipe.
+cc_test(
+    name = "first_hit_map_test",
+    srcs = ["first_hit_map_test.cc"],
+    data = [
+        "//maps:katabatic_t2",
+        "//maps:ubd_skatepark",
+    ],
+    deps = [
+        ":sim",
+        ":solid_set",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:structure_grid",
+        "//unbound/common:vec3",
+        "//unbound/structure:structure_primitive",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

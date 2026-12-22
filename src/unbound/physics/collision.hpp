@@ -272,6 +272,17 @@ bool capsuleWedgeOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const&
 ///   that clears the 2D overlap). Beyond an end (|py| > length/2) the normal and penetration are
 ///   the level ones against the lifted end cross-section. Either way the contact is c lifted by
 ///   slope * cy. At slope 0 the outputs are exactly the level ones.
+///   True when the axis comes closer than `radius` to the solid, or lies inside it. Outside:
+///   penetration = radius - distance, the normal from the nearest solid point toward the axis.
+///   Inside the wall: penetration = radius + the distance to the nearest face of the cross-section,
+///   the normal that face's. Past a length end, over the end's face, the nearest solid point is on
+///   that face: distance |py| - length/2, normal along the pipe's axis. A rounded lip is an exact
+///   half circle. On the pipe's own axis line the distance is the inner shell's radius. For a
+///   sloped arc these distances are the ones in the lifted cross-section, before the division by k.
+///   Inside or outside is judged at the axis point nearest the cross-section's boundary: an axis
+///   that lies only partly in the wall, and is nearest the boundary at a point outside it, counts
+///   as outside at that distance.
+/// \todo ISSUE 26-12-22-32 A pipe's wall misses an axis that lies partly inside it
 /// \pre `arc.kind == StructureKind::k_arc`.
 bool capsuleArcOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& capsule_top,
                        Length radius, StructurePrimitive const& arc, Vec3<double>* normal,
@@ -299,11 +310,11 @@ bool capsuleArcOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& c
 ///   segment is projected onto that plane (in-plane s' = its distance along u minus
 ///   bend_radius_mm, perpendicular offset w along u rotated +90 degrees), the distance is
 ///   sqrt(d2^2 + w^2) with d2 the in-plane distance to the section (0 when the projection lies
-///   inside it), true when that is below `radius`, penetration = radius - distance, the normal
-///   pointing from the nearest section point toward the segment (+z when they coincide), the
-///   contact that section point.
-///   A capsule on a bowl's axis (d == 0) is solved in the phi = 0 half-plane. Outputs (normal,
-///   penetration, nullable contact) are written only on a true return.
+///   inside it; a bowl's section reaches the bend axis and stops there in a straight edge), true
+///   when that is below `radius`, penetration = radius - distance, the normal pointing from the
+///   nearest section point toward the segment (+z when they coincide), the contact that section
+///   point. A capsule on a bowl's axis (d == 0) is solved in the phi = 0 half-plane. Outputs
+///   (normal, penetration, nullable contact) are written only on a true return.
 /// \pre `bend.kind == StructureKind::k_bend`; radius_mm > 0, thickness_mm >= 0, sweep_rad > 0,
 ///   0 < bend_rad <= 2*pi; a corner (bend_radius_mm > 0) has bend_radius_mm >= radius_mm +
 ///   (arc_concave ? thickness_mm : 0); a bowl (bend_radius_mm == 0) has its section angles
