@@ -722,3 +722,30 @@ cc_library(
         "//src/unbound/sync:varint",
     ],
 )
+
+# The delayed stream's codecs and DelayWorldDecoder.
+cc_test(
+    name = "delay_stream_test",
+    srcs = ["delay_stream_test.cc"],
+    deps = [
+        ":delay_stream",
+        ":messages",
+        "//src/unbound/sync:record_delta",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/sync:snapshot_records",
+        "//src/unbound/sync:varint",
+        "//unbound/common:enum",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
+        "//unbound/state:deployable",
+        "//unbound/state:explosion",
+        "//unbound/state:flag",
+        "//unbound/state:projectile",
+        "//unbound/state:rubber_patch",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
