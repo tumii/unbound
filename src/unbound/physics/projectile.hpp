@@ -364,11 +364,11 @@ struct ContactRule {
 /// \detail Contacts of a free round. The path `S` runs from the tick-start centre to the
 ///   unconstrained end (cut at the map exit, see the map-edge paragraph). The stages below run in
 ///   order. A stage that finds a new contact on `S` shortens `S` to it, x, y and z by the same
-///   fraction, and replaces the contact kept so far, because it lies earlier. A face the round
-///   already touches at the start is a slide: it does not shorten `S`. The velocity is answered
-///   once, after the last stage: first every slide, then the kept contact, so a face the round
-///   did not reach never changes it. The round has a contact this tick when it has a kept contact,
-///   a slide or a hold.
+///   fraction, and replaces the contact kept so far, because it lies earlier; the one exception is
+///   the set-back of stage 3. A face the round already touches at the start is a slide: it does not
+///   shorten `S`. The velocity is answered once, after the last stage: first every slide, then the
+///   kept contact, so a face the round did not reach never changes it. The round has a contact this
+///   tick when it has a kept contact, a slide or a hold.
 ///   1. Solids (structures and deployables) touched at the start. A round that does not bounce
 ///      (`!rule.bounces`) and overlaps a solid at the start centre has its contact there: `S` has
 ///      length 0 from here on, and the round despawns, sticks or lands where it started. For a
@@ -382,13 +382,23 @@ struct ContactRule {
 ///        decides whether the round meets it: the end edge of a flush solid beside the one the
 ///        round rolls on. One within reach is touched, and a slide when `S` leads into the normal
 ///        found there.
+///      - Leaving a solid: a judged centre more than 1 mm inside a solid, but outside it
+///        `k_ground_epsilon_mm` further along `S`, leaves through the face seen from there, for
+///        example a pipe's end face. The solid is touched, no slide, and lifts the round off that
+///        face.
+///      - Leaving a face: `a = sqrt(2 r k_ground_epsilon_mm)` is the farthest an edge within reach
+///        can lie ahead of a round of radius `r`. While such a round touches a solid but does not
+///        count as lifted, one of the others that opposes `S` only slightly
+///        (`-dot(S, n) r < 1.5 a |S|`) is judged once more, `a` further along `S`, within
+///        `k_ground_epsilon_mm`. Without a contact there it is not touched; else the normal found
+///        there replaces `n`, and the solid is no slide when `S` does not lead into it. So a round
+///        that leaves a face at a shallow angle passes the joint to a flush solid without a kick.
 ///      - The lift is a displacement that gives the round 1 mm of clearance, in turn, from the
-///        ground when it starts within `k_ground_epsilon_mm` of it, from every solid of the first
-///        point, and from each slide. Only the sweeps against solids start lifted, never the round
-///        itself. So a round rolls or flies over joints between solids, and from ground onto a
-///        solid, past edges up to about 1 mm high; a higher step stops it. That holds on a floor, a
-///        wall and a ceiling, on the surface or up to 1 mm inside it, also for a round whose path
-///        runs exactly along the face.
+///        ground when it starts within `k_ground_epsilon_mm` of it, and from every touched solid.
+///        Only the sweeps against solids start lifted, never the round itself. So a round rolls or
+///        flies over joints between solids, and from ground onto a solid, past edges up to about
+///        1 mm high; a higher step stops it. That holds on a floor, a wall and a ceiling, on the
+///        surface or up to 1 mm inside it, also for a round whose path runs exactly along the face.
 ///      - The round counts as lifted when it starts on the ground, when a solid's surface passes
 ///        through the judged centre, when `S` runs along a touched face (it leaves the face by at
 ///        most 0.01 of its length), and once one of the others was within reach. A face it leaves
@@ -398,14 +408,22 @@ struct ContactRule {
 ///        along one normal, along the crease of two faces, or zero. A round in a groove rolls along
 ///        it.
 ///   2. Map edge walls (`k_landing` only): a new contact.
-///   3. Solids on the path, without the touched ones: `firstSolidHit` of a sphere with the
-///      contact radius, from the start plus the lift. For a round that starts on the ground, the
-///      swept motion ends no lower than on the ground, read in the column `S` ends in. If another
-///      face bears that column (`VolumeContact::face`) than the one the round starts on, such as
-///      the top of a region wall `S` runs into (stage 4 comes later), that ground counts only up to
-///      the start's ground plane continued to the end of `S`: a solid standing before the wall
-///      stops the round, and one overhead changes nothing. The fraction found applies to `S`
-///      itself. A new contact; a solid of any thickness stops a round of any size and speed.
+///   3. Solids on the path, without the touched ones (`sweepPastTouched`): `firstSolidHit` of a
+///      sphere with the contact radius, from the start plus the lift. For a round that starts on
+///      the ground, the swept motion ends no lower than on the ground, read in the column `S` ends
+///      in. If another face bears that column (`VolumeContact::face`) than the one the round starts
+///      on, such as the top of a region wall `S` runs into (stage 4 comes later), that ground
+///      counts only up to the start's ground plane continued to the end of `S`: a solid standing
+///      before the wall stops the round, and one overhead changes nothing. The fraction found
+///      applies to `S` itself. A new contact; a solid of any thickness stops a round of any size
+///      and speed. Set-back, only for a round that touches a solid at its start: `S` is straight, a
+///      touched concave wall is not, so the round can be inside that wall where it meets the next,
+///      flush one, also across a gap of a fraction of a millimetre. There it is moved out of the
+///      touched solids, to 1 mm of clearance from their faces; if it then does not touch the solid
+///      it met, it flies on from there with the rest of `S`. `S` then ends moved by all set-backs,
+///      or at the contact found after them, less the lift. So a round follows the inside of a pipe
+///      across the joint to a flush next one; the end face of a narrower one that stands out from
+///      the wall is still a contact. A small gain in speed off the wall can remain at such a joint.
 ///   4. Region boundaries: a crossing where a boundary at the round's own height opposes `S` is a
 ///      new contact, and the round is pushed out of every boundary it touches there. A crossing at
 ///      a height without a wall is passed in a straight line. Without a new contact, the
@@ -519,9 +537,9 @@ struct ContactRule {
 ///   round lands when that normal's z is at least
 ///   `k_walk_support_cos`). When no sampled point of `S` is inside solid, the centre is `S`'s end,
 ///   and the tick has no map contact. The re-taken path is then swept against the solids (without
-///   the touched ones, from the start plus the lift of stage 1) once more, and a hit there replaces
-///   the re-taken contact. So a map contact always lies within `radius + k_impact_off_path_mm` of
-///   the path the round flew.
+///   the touched ones, from the start plus the lift of stage 1, with the set-back of stage 3) once
+///   more, and a hit there replaces the re-taken contact. So a map contact always lies within
+///   `radius + k_impact_off_path_mm` of the path the round flew.
 /// \detail `constraint` defaults to `freeHeading()`, NOT `MovementConstraint{}`'s own clamped
 ///   default: a bare projectile is a free 3D body (a ball can fly off the firer's clamp plane even
 ///   in a 2D session), and `stepWorld`'s one production call site (world_step.cpp) always forwards
