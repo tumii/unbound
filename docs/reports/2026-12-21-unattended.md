@@ -31,7 +31,7 @@ Next: D14, O13
 - O9 The tester's path guard can be passed by writing a path so that its pattern misses it (`$(echo src)`, changing into `src/unbound`); two testers did, one said so itself. By its command record the last one opened headers, tests and logs only, so its tests stay. The guard in `.claude/agents/tester.md` should also catch that; briefs now forbid it.
 - O10 The cloud gate never ran a test: every run GitHub lists (six, 2026-12-19 to 2026-12-22: `main`, female, cave, death/respawn, map editor, spectating) logged `FAIL run_tests (exit 1)` at the shader staleness check and was still marked successful, because the step took `tee`'s exit code. Fixed on `feature/spectating` (f693fc374): a failing gate fails the job, and the shader bytes are compared on a developer's machine only. `main` was verified locally on 2026-12-22 (1119 unit, 30 smoke). The fix is on `main` since be786e3d2; the first run that tested everything is 51069615992.
 - O11 Closed: `feature/spectating` is in `main`, on the developer's word and a green cloud gate.
-- O12 PX-6 (rounds on the exact query, `feature/physics-exact`) has used its two fix rounds; one must-fix is left, a shot from the ground can fly over a low solid in front of a region wall. The amended rule for it is about four lines, measured by the planner. Asked 2026-12-22: may it get a third round? Recommended.
+- O12 PX-6 (rounds on the exact query, `feature/physics-exact`) has used its two fix rounds; one must-fix is left, a shot from the ground can fly over a low solid in front of a region wall. The amended rule for it is about four lines, measured by the planner. Closed: the developer allowed the third round (2026-12-22); PX-6 is merged.
 
 ## Plans
 
@@ -294,3 +294,9 @@ Every client and replay knows who is watching (`k_spectators`, `SessionView::spe
 MERGED 93a29fa91 (1156 unit: 1155 in the gate, `voice_samples_test` outside the sandbox; the gate's docs check failed only on the empty folder `docs/issues/.claude`; smoke run separately, green).
 Checklist: STATUS unchanged; status/network.md, MAP touched; issues touched (-36 filed); PLAYTEST, KEYS unchanged; plan deleted; at the next version cut this counts as a net message change by hand.
 Runs: coder 43 calls 2800 s, round 9 calls 694 s; tester 72 calls 1082 s, 4 calls 89 s; reviewer 37 calls 250 s.
+
+### PX-6 rounds first hit (feature/physics-exact)
+A round answers the first surface on its path, once per tick. Three fix rounds, the third on the developer's word: the first review found that the plan's rule kicked rounds at the seams of flush solids and froze them in crevices, the second that a shot from the ground could fly over a low solid in front of a region wall; the planner amended the rule each time after measuring. What is left at pipe joints crossed at an angle is PX-6b.
+MERGED 9d5640846 (gate on the branch with PX-2 and `main`: 1163 unit, exit 0).
+Checklist: STATUS touched (main hash); status/simulation.md, MAP touched; issues touched (-37 to -40, nit -41 filed; 26-09-28-14 closed); PLAYTEST, KEYS unchanged; plan deleted; runway state touched; drivers in `probes/rounds-first-hit-coder`.
+Runs: coder_high 57 calls 2609 s, measuring and round 1 29 calls 2347 s, round 2 13 calls 1028 s, round 3 7 calls 544 s; tester 72 calls 689 s, 16 calls 497 s, 5 calls 143 s; reviewer_high 41 calls 423 s, 18 calls 235 s, 4 calls 60 s.
