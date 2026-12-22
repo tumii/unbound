@@ -363,6 +363,7 @@ void stopAtStart(SolidSet const& solids, Length radius, RoundPath* path, TickCon
     if (stop.solid >= 0) stopPath(0.0, std::move(stop), path, contacts);
 }
 
+// ISSUE 26-12-22-41 Odd first ticks of a round that touches a solid
 /// \brief Resolves the solids a bouncing round of contact radius `radius` touches at the start of
 ///   `path`: the path loses its part into them, each one it led into is a slide, and the returned
 ///   lift clears the round off those faces.
@@ -474,6 +475,7 @@ void stopAtEdgeWalls(GameMap const& map, Length radius, RoundPath* path, TickCon
     path->end.y = std::clamp(path->end.y, min_y, max_y);
 }
 
+// ISSUE 26-12-22-40 A solid just under or at the foot of a hill meets rounds wrongly
 /// \brief How far the end of `path` lies below the ground a round of contact radius `radius` rolls
 ///   on, in mm; 0 when it does not.
 /// \pre `start_contact.ground` is set: the round starts on it.
@@ -517,6 +519,7 @@ void stopAtSolid(SolidSet const& solids, Length radius, TouchedSolids const& tou
              path, contacts);
 }
 
+// ISSUE 26-12-22-38 A round can miss or meet the wrong region boundary
 /// \brief Stops a round at the first region boundary its path runs into, else pushes it out of the
 ///   ones it touches at the path's end, as slides.
 /// \detail The sweep is horizontal, over the path's whole height, so a crossing counts only when a
@@ -596,6 +599,7 @@ void stopAtPinch(GameMap const& map, VolumeContact const& start_contact, Length 
     contacts->lateral_slides.push_back(normal);
 }
 
+// ISSUE 26-12-22-37 A fast round passes ground between two open end points
 /// \brief Stops a round at the ceiling, then at the ground, of the column its path ends in, and
 ///   returns whether its centre is inside solid afterwards.
 /// \detail The column is classified at the start's height and against the face that already bore
@@ -714,6 +718,7 @@ void retakeOffPath(GameMap const& map, SolidSet const& solids, Length radius,
     stopAtSolid(solids, radius, touched, 0.0, path, contacts);
 }
 
+// ISSUE 26-12-22-39 Rounds work their way between two close solids
 /// \brief Pushes a round of contact radius `radius` out of the `touched` solids it penetrates at
 ///   the path's end, then keeps it between the ground and the ceiling of its column.
 /// \detail A push from deeper than k_sweep_clearance_mm is a slide, a lesser one only corrects the

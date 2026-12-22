@@ -89,7 +89,7 @@ Dependents (`bazel query 'rdeps(//..., <target>)'`): `world:structure_grid` 1024
 | PX-3 | `PLAN-aim-rounds-as-round.md`: ballistic aim flies the stored round | X1 | identical | normal | - | **merged** |
 | PX-4 | `PLAN-rope-bench.md`: a rope scenario for the perf gate | R1, 26-10-25-07 | - | low | PX-1 | **merged** |
 | PX-5 | `PLAN-first-hit-query.md`: the exact first-hit query, a leaf with no user yet; pipe overlaps exact at mouths and lips | X3, X4 (lips), 26-10-11-10, 26-12-13-01 | identical | high | PX-1 | **merged** |
-| PX-6 | `PLAN-rounds-first-hit.md`: a round answers the first surface on its path | E1, E3, E4 (rounds), 26-09-28-14 | moves | high | PX-5 | ready |
+| PX-6 | `PLAN-rounds-first-hit.md`: a round answers the first surface on its path | E1, E3, E4 (rounds), 26-09-28-14 | moves | high | PX-5 | **merged** |
 | PX-6b | `PLAN-rounds-set-back.md`: touched solids as a unit; a round follows a curved wall across a joint | review of PX-6 | identical | high | PX-6 | ready |
 | PX-7 | `PLAN-rope-first-hit.md`: rope legs and the hook's cast on the query | R1, X3 (cast), 26-10-25-05, -07 | moves | normal | PX-4, PX-5 | **merged** |
 | PX-8 | Agents on the query; push-outs | E2, E4 (agents), X2, X3, 26-10-18-15, 26-12-16-06 | moves | high | PX-6b | planned |
@@ -115,31 +115,19 @@ Follow-up, not planned (the orchestrator files an issue for each group that has 
 ## Branch state (orchestrator)
 
 - Forked from `main` at `4d03cd921`; `main` last merged in at e7b2db4e3 (spectating, version 2652B, snapshot 88, the licence notices, the repaired cloud gate).
-- Branch head after the last merge: 2363342f6 (PX-2). Main hash `0x6c1e7486e128f5a6`, ski-lock hash `0x6abd0aaed07055e8` (the medium's regeneration; `main` keeps the older values).
-- Open issue files the branch filed: low 26-12-22-31, -32, -34, -35. Closed: 26-10-11-10, 26-12-13-01, 26-12-11-63, 26-10-25-05, 26-10-25-07.
+- Branch head after the last merge: 9d5640846 (PX-6). Main hash `0xa515275be24dc4e8`, ski-lock hash `0x6abd0aaed07055e8`.
+- Open issue files the branch filed: low 26-12-22-31, -32, -34, -35, -37 to -40, nit -41. Closed: 26-09-28-14, 26-10-11-10, 26-12-13-01, 26-12-11-63, 26-10-25-05, 26-10-25-07.
 
 ## In flight (orchestrator)
 
-- PX-6 on `worktree-agent-a152e16e4a70d8e38` (b680e05c1, 1125 unit): both fix rounds are done, the re-review leaves one must-fix, stage 3's ground (the plan is amended for it). It needs a third round, which waits for the developer's go. After it: tester, reviewer. The main hash conflicts at the merge: pin it from the merged code, naming every cause.
-- To file as low issues with links in `projectile.cpp` when PX-6 merges:
-  - rail slugs that cross ground between two open end points (a hilltop, a floor or a ceiling thinner than the tick): 104 and 108 of 12,000 shots started near regions on `ubd_skatepark` and `ubd_cave` pass newly, none through a wall (X4); of the 215 newly missed ticks the older sweep stopped the slug in 201;
-  - a non-convex region is left out for the whole tick after one crossing (read, not reproduced);
-  - an already passed region can stop a round at another region's open boundary (read, not reproduced);
-  - a flag works its way between a pipe and a box on `ubd_skatepark`, 28 ticks up to 155 mm deep: the last push goes from one into the other, and the "gap too small" test runs only after a map clamp;
-  - a ball between two solids closer than its diameter is thrown to and fro every tick (`arx_novena_ta`, solids 553 and 555, near (213200, -13700, 62400), older than the branch);
-  - a region wall touched at the start is left out of the sweep; a touched hollow solid is skipped whole (`ubd_tutorial`'s 2 m pipes with 300 mm walls, from about 77 m/s for a part, parts launch at 69.4).
-  - on hills a solid buried a few mm under the ground can still be hit between start and end (72 and 80 of 600 parts, up to 228 of 600 grenades changed; before the piece 0 for parts, 8 to 187 for grenades);
-  - the second query's offset (0.5, 0.4, 0.3) lies in the plane of some faces, for example normals (0, -0.6, 0.8) or (4, -5, 0) normalized, and then returns the stand-in normal;
-  - a ball that starts a tick exactly touching a step's edge moves past the edge for one tick while its velocity points back.
-- Drivers: `probes/rounds-first-hit-coder`, `probes/rounds-first-hit-3`, `probes/rounds-ground-rise-1`.
+- PX-6b (`PLAN-rounds-set-back.md`), a `coder_high` in its own worktree, from the commit after PX-6's docs.
 
 ## Resume here (orchestrator)
 
-PX-1, PX-3, PX-4, PX-5 and PX-7 are merged. `skatepark_rope` has no `dev` baseline yet, and until it has one `perf_gate.py check dev` stops with exit 2 before it judges any scenario. On a quiet machine: build `//tools/bench`, `perf_gate.py record dev --no-build --baselines <scratch>`, copy only `dev/skatepark_rope/summary.json` into `tools/bench/baselines/dev/` (a plain `record` rewrites all six).
-PX-6 and PX-7 are ready and can run side by side. The `skatepark_rope` baseline from before PX-7 can still be measured at 6a4da8237; both need a quiet machine.
-Next: the planner writes PX-8 after PX-6.
-PX-2 is merged.
-Next free issue number: 26-12-22-36.
+PX-1 to PX-7 are merged. `skatepark_rope` has no `dev` baseline yet, and until it has one `perf_gate.py check dev` stops with exit 2 before it judges any scenario. On a quiet machine: build `//tools/bench`, `perf_gate.py record dev --no-build --baselines <scratch>`, copy only `dev/skatepark_rope/summary.json` into `tools/bench/baselines/dev/` (a plain `record` rewrites all six).
+The `skatepark_rope` baseline from before PX-7 can still be measured at 6a4da8237; both need a quiet machine.
+Next: PX-6b, then the planner writes PX-8.
+Next free issue number: 26-12-22-42 (-36 is on `main`).
 
 ## Leftovers for the cleanup plan (orchestrator)
 
@@ -149,6 +137,7 @@ Next free issue number: 26-12-22-36.
 - PX-5 nits: `readSection` (`first_hit.cpp`) repeats the shell radii and limits of `arcSectionOf`, only a comment and the march test tie them; `capsuleArcOverlap`'s Doxygen does not state the +z normal of an axis on the surface within the arc's length (`capsuleBendOverlap`'s does); a point in `ubd_rabbit_hole` takes 1.3 us against 0.43 sampled, unexplained; commit b22c3f3f6 does not build alone.
 - PX-7 nits: `updateRopePivots`' step 4 says "clip slightly", it is up to the difference of the end radii less 15 mm, and "the leg cannot cross it" holds for spheres, capsules and straight cylinders only; no test has a far leg behind a round pivot meet a different structure, nor a solid against a flag in `grappleCast`; `SolidSet::single` has no production caller left.
 - PX-2 nits: `authored_actions_test.cc:723-730` allows one tick of regeneration and computes it truncated (7, a medium tick can add 8).
+- PX-6 nits: inline trailing comments in `round_first_hit_test.cc`, `round_joint_test.cc` and `round_on_deployable_test.cc`; the grenade smoke probes half the radius; no test fails when the ground at the sweep's end is always capped by the start's plane (a round rolling out of a trough onto a flush solid; for PX-6b).
 
 ## Held playtest steps (orchestrator)
 
