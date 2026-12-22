@@ -104,6 +104,8 @@ class SessionViewBuilder {
     void setChat(std::vector<ChatLineTag> lines);
     /// \brief Replaces `SessionView::session` and `SessionView::team_count`.
     void setSession(SessionInfo info, std::uint8_t team_count);
+    /// \brief Replaces `SessionView::delay`.
+    void setDelay(DelayView delay);
     /// \brief Replaces `SessionView::map_loading`.
     void setMapLoading(std::optional<shell::SessionMapLoad> loading);
     /// \brief Replaces `SessionView::ping`.
@@ -194,6 +196,10 @@ class SessionViewBuilder {
     ///   must publish an epoch above the one the spooled view published).
     ///   `SessionView::world_epoch` stays.
     void resetRoundsAbove(std::uint64_t epoch);
+    /// \brief As `resetWorld`, but `SessionView::round_epoch` and `SessionView::world_epoch` each
+    ///   become max(its value, `shown`'s) + 1, so both are strictly greater than this builder's and
+    ///   `shown`'s (this builder's world takes the place of the one `shown` published).
+    void resetWorldAbove(SessionView const& shown);
     /// \brief The view as filled so far.
     [[nodiscard]] SessionView const& current() const { return m_view; }
     /// \brief Copies the ledger's `ended()` into a fresh `SessionView::ended_rounds` when it

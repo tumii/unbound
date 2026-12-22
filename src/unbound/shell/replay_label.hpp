@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 #include <string>
 
@@ -9,6 +10,7 @@
 #include "src/unbound/render/view_state.hpp"
 #include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/replay/status.hpp"
+#include "src/unbound/shell/session_datums.hpp"
 
 namespace unbound::app {
 
@@ -42,6 +44,28 @@ namespace unbound::app {
                         " / " + render::playbackClockText(view.end_ns - view.start_ns) + "  " +
                         std::to_string(view.percent) + " %";
     if (view.paused) label += "  PAUSED";
+    return label;
+}
+
+/// \brief The label of a delayed viewer; "" when `!delay.delayed`.
+/// \detail With starts_at_ns: "match starts in <n> s", n the seconds left at `now_ns` rounded up,
+///   at least 0. Else at the head (`!playback.active || playback.at_live`): "DELAYED <delay_s> s".
+///   Else "DELAYED <delay_s> s  -<m:ss>  <percent> %" with m:ss of end_ns - position_ns
+///   (render::playbackClockText), and "  PAUSED" when paused. Pure.
+[[nodiscard]] inline std::string delayLabel(DelayView const& delay, PlaybackView const& playback,
+                                            std::int64_t now_ns) {
+    if (!delay.delayed) return {};
+    if (delay.starts_at_ns) {
+        constexpr std::int64_t k_second_ns = 1'000'000'000;
+        std::int64_t const left_ns = std::max<std::int64_t>(0, *delay.starts_at_ns - now_ns);
+        return "match starts in " + std::to_string((left_ns + k_second_ns - 1) / k_second_ns) +
+               " s";
+    }
+    std::string label = "DELAYED " + std::to_string(delay.delay_s) + " s";
+    if (!playback.active || playback.at_live) return label;
+    label += "  -" + render::playbackClockText(playback.end_ns - playback.position_ns) + "  " +
+             std::to_string(playback.percent) + " %";
+    if (playback.paused) label += "  PAUSED";
     return label;
 }
 

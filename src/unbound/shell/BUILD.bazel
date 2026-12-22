@@ -1144,6 +1144,7 @@ cc_library(
     hdrs = ["replay_label.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":session_datums",
         "//src/unbound/render:api",
         "//src/unbound/render:spectator_hud_geometry",
         "//src/unbound/replay:format",

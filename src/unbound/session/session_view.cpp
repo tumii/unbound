@@ -193,6 +193,8 @@ void SessionViewBuilder::setSession(SessionInfo info, std::uint8_t team_count) {
     m_view.team_count = team_count;
 }
 
+void SessionViewBuilder::setDelay(DelayView delay) { m_view.delay = delay; }
+
 void SessionViewBuilder::setMapLoading(std::optional<shell::SessionMapLoad> loading) {
     m_view.map_loading = std::move(loading);
 }
@@ -279,6 +281,11 @@ void SessionViewBuilder::setPoll(PollState const& state, std::int64_t received_a
 void SessionViewBuilder::resetRoundsAbove(std::uint64_t epoch) {
     m_round_ledger.reset();
     m_view.round_epoch = std::max(m_view.round_epoch, epoch) + 1;
+}
+
+void SessionViewBuilder::resetWorldAbove(SessionView const& shown) {
+    resetRoundsAbove(shown.round_epoch);
+    m_view.world_epoch = std::max(m_view.world_epoch, shown.world_epoch) + 1;
 }
 
 void SessionViewBuilder::publish(SnapshotBuffer<SessionView>* out) {
