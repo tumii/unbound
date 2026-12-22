@@ -3,6 +3,7 @@
 // Smoke: a team-1 player plays one frame and is under its death cam in the next. An enemy its team
 // does not know of carries the team-1 flag with its laser on. Both frames go through assembleFrame,
 // buildAssembledScene, the debris field and assembleOverlays, as the app and its 3D renderer do.
+// In a third frame the enemy has died, while the overlay parts still hold its beam.
 
 #include <gtest/gtest.h>
 
@@ -144,7 +145,7 @@ TEST(TeamWatcherWithheldSmokeTest, AHiddenFlagCarrierLeavesNoDebrisAndNoBeamButH
     shell::DeathState death;
     ColorPalette const palette;
     auto const scene_of_frame = [&] {
-        shell::beginAssemblyFrame(state, *view, session, death, false, in.now_ns);
+        shell::beginAssemblyFrame(state, *in.view, session, death, false, in.now_ns);
         return shell::buildAssembledScene(
             shell::assembleFrame(state, in, context, shell::ScreenState{}, shell::CameraState{},
                                  death, shell::FunnelState{}, shell::HotReloadState{}),
@@ -191,6 +192,21 @@ TEST(TeamWatcherWithheldSmokeTest, AHiddenFlagCarrierLeavesNoDebrisAndNoBeamButH
     PlayerState const* const holder = render::flagHolderOf(watching, watching.flags[0].live.holder);
     ASSERT_NE(holder, nullptr);
     EXPECT_EQ(holder->spawn.agent_id, k_enemy);
+
+    // The enemy dies: it is gone from the view, so the frame neither draws nor withholds it.
+    auto const later = std::make_shared<SessionView>(*view);
+    later->others =
+        std::make_shared<std::vector<PlayerState> const>(std::vector<PlayerState>{world.agents[0]});
+    later->flags = std::make_shared<std::vector<FlagState> const>();
+    in.view = later;
+    in.now_ns += k_frame_ns;
+    FrameScene const after_death = scene_of_frame();
+    ASSERT_FALSE(drawsAgent(after_death, k_enemy)) << "test setup";
+    ASSERT_TRUE(after_death.withheld_agents.empty()) << "test setup: in neither list";
+    ASSERT_TRUE(drawsAgent(after_death, k_mate)) << "test setup";
+    PreviewOverlays const trailing = assembleOverlays({}, &parts, after_death, palette, true);
+    EXPECT_FALSE(drawsBeamOf(trailing, k_enemy));
+    EXPECT_TRUE(drawsBeamOf(trailing, k_mate));
 }
 
 }  // namespace

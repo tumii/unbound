@@ -753,6 +753,26 @@ TEST(AssembleOverlaysTest, ForAWatcherTheFramePartsOwnBeamsAreNeverLeftOut) {
     EXPECT_EQ(startXs(out.turret_beams), (std::vector<double>{901}));
 }
 
+// Agent 2 and turret 71 are not drawn: gone from the world since the parts were built, so in no
+// list of the scene, or withheld from the frame.
+TEST(AssembleOverlaysTest, ForAWatcherAWithheldOwnersBeamIsLeftOutLikeAGoneOnes) {
+    WorldOverlayParts const parts = beamParts();
+    FrameScene const gone = drawing({3}, {72});
+    FrameScene withheld = gone;
+    withheld.withheld_agents = {agentAt(2, 0)};
+    withheld.withheld_deployables = {71};
+    for (FrameScene const& scene : {gone, withheld}) {
+        PreviewOverlays const watched =
+            assembleOverlays(PreviewOverlays{}, &parts, scene, k_palette, true);
+        EXPECT_EQ(startXs(watched.agent_beams), (std::vector<double>{3}));
+        EXPECT_EQ(startXs(watched.turret_beams), (std::vector<double>{72}));
+        PreviewOverlays const played =
+            assembleOverlays(PreviewOverlays{}, &parts, scene, k_palette, false);
+        EXPECT_EQ(startXs(played.agent_beams), (std::vector<double>{2, 3}));
+        EXPECT_EQ(startXs(played.turret_beams), (std::vector<double>{71, 72}));
+    }
+}
+
 // Ids are matched per kind: an agent beam only against agents, a turret beam only against
 // deployables.
 TEST(AssembleOverlaysTest, OnlyAWatchersBeamsDependOnWhatTheSceneDraws) {

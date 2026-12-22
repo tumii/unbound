@@ -1289,6 +1289,39 @@ TEST_F(RoutingTest, DeathCamClickReleasesAReadyBody) {
     EXPECT_EQ(countOf<LatchSpawnRelease>(r.commands), 0u);
 }
 
+// A posed death cam over a held body, with the press on a control of the drawn spectator HUD.
+void poseDeathCamOverAHudControl(RouteContext& context, bool ready) {
+    context.death_cam_active = true;
+    context.spawn_button_shown = true;
+    context.body_waiting = true;
+    context.spawn_release_ready = ready;
+    context.over_hud_action = true;
+}
+
+TEST_F(RoutingTest, DeathCamClickOnAHudControlNeitherReleasesNorLatches) {
+    for (bool const ready : {false, true}) {
+        poseDeathCamOverAHudControl(m_context, ready);
+        EventRoute const r = route(press(k_button_left));
+        EXPECT_EQ(countOf<SpawnNow>(r.commands), 0u) << "ready " << ready;
+        EXPECT_EQ(countOf<LatchSpawnRelease>(r.commands), 0u) << "ready " << ready;
+    }
+}
+
+TEST_F(RoutingTest, DeathCamClickWithARelativeMouseIsNotOnAHudControl) {
+    m_context.relative_mouse = true;
+    poseDeathCamOverAHudControl(m_context, /*ready=*/true);
+    EXPECT_EQ(countOf<SpawnNow>(route(press(k_button_left)).commands), 1u);
+    poseDeathCamOverAHudControl(m_context, /*ready=*/false);
+    EXPECT_EQ(countOf<LatchSpawnRelease>(route(press(k_button_left)).commands), 1u);
+}
+
+TEST_F(RoutingTest, DeathCamRespawnKeyReleasesOverAHudControl) {
+    poseDeathCamOverAHudControl(m_context, /*ready=*/true);
+    EXPECT_EQ(countOf<SpawnNow>(route(down(k_k)).commands), 1u);
+    poseDeathCamOverAHudControl(m_context, /*ready=*/false);
+    EXPECT_EQ(countOf<LatchSpawnRelease>(route(down(k_k)).commands), 1u);
+}
+
 TEST_F(RoutingTest, DeathCamRespawnKeyPressLatchesAndCuts) {
     m_context.death_cam_active = true;
     m_context.spawn_button_shown = true;
