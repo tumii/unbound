@@ -13,7 +13,7 @@ Next: D7, O9
 
 ## Open points for the developer
 
-- O1 Merged coder worktrees cannot be removed without `--force` (an empty sandbox placeholder `.vscode` in each): `agent-a99d05b8d4114e797`, `agent-a7c77fb270990ceb4`, `agent-a3b9ddc8d8276cf74`, `agent-a1e573b6e2656d3e1`, `agent-a0e8969880b83c1a0`, `agent-afb9265864e17b4ff`, `agent-a09221a0ff07cc298`, `agent-a44d58ce4d5f3010b`, `agent-a1d9bdc312a672e43`, `agent-ac1ce1de4c156aad1`, `agent-a466bbdaad5e513f9`, `agent-ab3b4c80f7def0ab8`, `agent-a971146c622e502d6`, `agent-a5a7686d4a9a3c12e`, `agent-a5d5b9b23e421e8b4`, `agent-a86f6ba7b625fb477`, `agent-ae1cac8452da97f4f`, `agent-a6b055b9054fb40f8`, `agent-ae53c563626821bc7`, `agent-a4c90bfa1426e03bb`, `agent-a73f9c2f54b8f7bda`, `agent-a85c352442f5245e9`, `agent-a0549db7cb3ff070c`, and one more per plan. Their Bazel output is expunged. Say whether I may force-remove merged ones as a rule.
+- O1 Merged coder worktrees cannot be removed without `--force` (an empty sandbox placeholder `.vscode` in each): `agent-a99d05b8d4114e797`, `agent-a7c77fb270990ceb4`, `agent-a3b9ddc8d8276cf74`, `agent-a1e573b6e2656d3e1`, `agent-a0e8969880b83c1a0`, `agent-afb9265864e17b4ff`, `agent-a09221a0ff07cc298`, `agent-a44d58ce4d5f3010b`, `agent-a1d9bdc312a672e43`, `agent-ac1ce1de4c156aad1`, `agent-a466bbdaad5e513f9`, `agent-ab3b4c80f7def0ab8`, `agent-a971146c622e502d6`, `agent-a5a7686d4a9a3c12e`, `agent-a5d5b9b23e421e8b4`, `agent-a86f6ba7b625fb477`, `agent-ae1cac8452da97f4f`, `agent-a6b055b9054fb40f8`, `agent-ae53c563626821bc7`, `agent-a4c90bfa1426e03bb`, `agent-a73f9c2f54b8f7bda`, `agent-a85c352442f5245e9`, `agent-a0549db7cb3ff070c`, `agent-aa72fce2ce42596dd`, and one more per plan. Their Bazel output is expunged. Say whether I may force-remove merged ones as a rule.
 - O2 Closed: the configure panel refuses requests that are not its own pages' (`feature/map-editor`, piece 2d). What is left of it, framing by a foreign page and slow clients, is low issue 26-12-22-01.
 - O3 `logged_child_windows.cpp` was never compiled: build `feature/map-editor` on the Windows PC before the merge.
 - O4 The tester's path guard (`GUARD_ALLOW_RE` in `.claude/agents/tester.md`) allows `_test.cc` and `_test.py` but not `_test.js`, so a JavaScript test is written by the tester and installed by the coder. Say whether `_test\.js` may be added; more editor pieces with such tests follow.
@@ -161,3 +161,9 @@ A pick of a team the mode has not got no longer ends the delay. No fix round.
 MERGED 20a415750 (1130 unit).
 Checklist: status/network.md touched; everything else unchanged; plan deleted.
 Runs: coder_low 35 calls 2362 s; tester 21 calls 173 s; reviewer_low 12 calls 67 s.
+
+### PLAN-spectating-watcher-audio (feature/spectating)
+A player who watches after dying hears only what the own team knows; everyone else's sound is unchanged. No fix round. Issue 26-12-22-13 filed (a known enemy's point-blank blast can stay silent for a dead host). P-SPEC-07 held in the runway.
+MERGED ad29daafb (1134 unit).
+Checklist: STATUS unchanged; status/presentation.md touched; issues touched (-13); PLAYTEST, KEYS unchanged; MAP touched (sound_knowledge, watcher_sounds); plan deleted.
+Runs: coder 40 calls 1601 s; tester 51 calls 434 s; reviewer 35 calls 197 s.
