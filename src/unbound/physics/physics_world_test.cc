@@ -3427,11 +3427,10 @@ TEST(ShieldRegenRateHpPerSecondTest, MatchesTheTunedFormulaAtASamplePoint) {
     EXPECT_NEAR(shieldRegenRateHpPerSecond(1.0), std::exp(1.0 + 1.5), 1e-9);
 }
 
-// Regression pin for the "2s more to fill" tuning request: integrating
-// the rate from an empty shield should take roughly 3.5s after the gate
-// opens to reach the max, not the previous (faster) curve's ~1.5s.
+// Integrated exactly, without the per-tick cut to whole hitpoints, the rate fills an empty shield
+// about 3.75 s after the gate opens.
 TEST(ShieldRegenRateHpPerSecondTest,
-     EmptyShieldTakesRoughlyThreeAndAHalfSecondsToFillAfterGateOpens) {
+     EmptyShieldIntegratedExactlyFillsInAboutThreeAndThreeQuarterSeconds) {
     double shield_hp = 0.0;
     constexpr double k_dt_seconds = 0.001;
     double seconds_since_gate_opened = 0.0;
@@ -3440,7 +3439,7 @@ TEST(ShieldRegenRateHpPerSecondTest,
         shield_hp += shieldRegenRateHpPerSecond(seconds_since_gate_opened) * k_dt_seconds;
         seconds_since_gate_opened += k_dt_seconds;
     }
-    EXPECT_NEAR(seconds_since_gate_opened, 3.5, 0.3);
+    EXPECT_NEAR(seconds_since_gate_opened, 3.75, 0.05);
 }
 
 TEST(StepTest, ShieldRegeneratesOnceTheNoDamageWindowElapsesAndClampsAtMax) {
@@ -3545,7 +3544,7 @@ TEST(StepTest, DamagedAgentRegeneratesOnceTheDelayHasElapsed) {
     // well under a whole hitpoint, so an exact-boundary tick alone can
     // truncate away to nothing), but it grows steeply -- see
     // shieldRegenRateHpPerSecond's own MonotonicallyIncreasesWithElapsedTime
-    // and EmptyShieldTakesRoughlyThreeAndAHalfSecondsToFillAfterGateOpens
+    // and EmptyShieldIntegratedExactlyFillsInAboutThreeAndThreeQuarterSeconds
     // tests above -- so a few extra seconds past the boundary must show
     // visible growth.
     std::int64_t const gate_ticks = toNanos(k_shield_regen_delay) / k_physics_tick_ns;
