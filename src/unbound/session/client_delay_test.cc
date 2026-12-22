@@ -911,12 +911,14 @@ TEST_F(DelayedClientTest, TheSpectatorListIsEmptyUntilThePictureAndThenAsOldAsIt
     ASSERT_TRUE(until([&] { return lurker.view().connect.connected; }));  // so it joins first
     Client& c = startPlayer("player", 1, 0.0);
     SpectatorList const before{.total = 1, .names = {"lurker"}};
-    SpectatorList const after{.total = 2, .names = {"lurker", "player"}};
+    // Only now possible: the player alone was on the list once already, before it spawned.
+    SpectatorList const after{.total = 3, .names = {"lurker", "player", "late"}};
     ASSERT_TRUE(until([&] { return *c.view().spectators == before; })) << "setup: a live list";
 
-    std::int64_t const asked = now();
     c.spectate();
     ASSERT_TRUE(until([&] { return c.view().delay.delayed; }));
+    std::int64_t const joined = now();
+    (void)startClient("late");
     int waited = 0;
     ASSERT_TRUE(until([&] {
         SessionView const v = c.view();
@@ -928,8 +930,8 @@ TEST_F(DelayedClientTest, TheSpectatorListIsEmptyUntilThePictureAndThenAsOldAsIt
     ASSERT_GT(waited, 0) << "setup: the picture was there at once";
     ASSERT_TRUE(m_host->spectators() == after) << "setup";
     EXPECT_TRUE(until([&] { return *c.view().spectators == before; })) << "the past's list";
-    EXPECT_TRUE(until([&] { return *c.view().spectators == after; })) << "its own move shows";
-    EXPECT_GE(now() - asked, delayTicks()) << "it showed before the delay had passed";
+    EXPECT_TRUE(until([&] { return *c.view().spectators == after; })) << "the change never showed";
+    EXPECT_GE(now() - joined, delayTicks()) << "it showed before the delay had passed";
 }
 
 // --- a map and a mode change ---------------------------------------------------------------------
