@@ -300,6 +300,8 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
                     return fired(RouteConsumer::k_shell, {SpawnNow{}}, std::nullopt);
                 }
                 if (playing && input_event.has_value() &&
+                    // ISSUE 26-12-22-02 A click on a spectator HUD control in the death cam also
+                    // releases the body
                     app::requestsSpawnRelease(*input_event, *context.play_release_bindings,
                                               false)) {
                     if (context.spawn_release_ready) {

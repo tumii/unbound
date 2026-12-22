@@ -103,7 +103,7 @@ Three tracks that do not depend on each other (knowledge, delay, HUD). Inside a 
 | L4 | `PLAN-spectating-delay-overview.md`: `session/overview_log` answers the browser overview late, live in the ladder modes (D18) | low | L1b, L1c | ready |
 | H1 | `PLAN-spectating-hud-grammar.md`: `when=follow`, `mirror=follow`, `team=` on `voice_timers` and `player_list` (D10) in `render/hud_layout` only (parse, serialize, `resolveFollowElement`), API-additive (328 dependents) | normal | none | merged |
 | H1b | `PLAN-spectating-hud-follow-draw.md`: the shell resolves the active layout for the followed team (`shell::resolveFollowLayout`, cached drawn layout); drawing, hit-tests, chat and voice menu read it; spectator rows and presses also in the follow views | normal | H1 | merged |
-| H1c | `PLAN-spectating-hud-team-timers.md`: voice timers keep the speaker's team (eviction per team); `HudState` per-team rows; `voice_timers team=1..4` draws that team's rows in its colours; the box also draws in the free-flying spectator layout | normal | H1, after H1b (shared `shell.cpp`, `main.cpp`) | ready |
+| H1c | `PLAN-spectating-hud-team-timers.md`: voice timers keep the speaker's team (eviction per team); `HudState` per-team rows; `voice_timers team=1..4` draws that team's rows in its colours; the box also draws in the free-flying spectator layout | normal | H1, after H1b (shared `shell.cpp`, `main.cpp`) | merged |
 | H2a | `PLAN-spectating-hud-scale.md`: `font=` scales `bar` and `weapons` rows (text never below 10 px); the scene viewer resolves the follow keys, `--pov-hud`, per-team timers | normal | H1b, H1c | ready |
 | H2 | `PLAN-spectating-hud-layout.md`: the shipped spectator layout and the POV additions in `default.hud.cfg` and `GameConfig` defaults, overlap-free at 1280x720 and 1920x1080 | high | H2a | ready |
 | Z | `PLAN-spectating-cleanup.md`, written at the branch end | low | all | planned |
@@ -113,24 +113,25 @@ Suggested order when one lane runs: K1, L1, H1, then L1b, H1b, H1c, K2a, K2b, K2
 ## Branch state (orchestrator)
 
 - Forked from `main` at 404c2d4b9; `main` last merged in at: 3b3470154.
-- Branch head after the last merge: 154b2a60c (H1b); unit gate green there: 1115 tests.
-- Open issue files the branch filed: low 26-12-21-23.
+- Branch head after the last merge: 31dfc2961 (H1c); unit gate green there: 1116 tests.
+- Open issue files the branch filed: low 26-12-21-23, low 26-12-22-02 (older than the branch, also on `main`).
 
 ## In flight (orchestrator)
 
-H1c, coder in its own worktree.
+K2a, coder in its own worktree (started at 80f8745b6, before H1c merged).
 
 ## Resume here (orchestrator)
 
-K1, L1, H1, L1b and H1b are merged. Ready on the branch, in this order (the developer's go for all of them): H1c, K2a, K2b, K2c, H2a, H2, L1c, L2a, L2b, L3, L4. K3 is planned after K2c merges. D21 lists planner's choices for the developer to confirm.
+K1, L1, H1, L1b, H1b and H1c are merged. Ready on the branch, in this order (the developer's go for all of them): K2a, K2b, K2c, H2a, H2, L1c, L2a, L2b, L3, L4. K3 is planned after K2c merges. D21 lists planner's choices for the developer to confirm.
 
-H1c's brief carries H1b's review leftovers (Doxygen of `over_hud_action`, `endHudDrags`, `HudState::layout`, `activeHudLayout`; a `stepShell` test of `over_hud_action`; one stale test name). For H2: `default.hud.cfg` `spectator_element_2` and `_3` carry a `pivot=` that repeats the anchor; dropping it (with the `GameConfig` defaults) also retires `withoutRedundantPivot` in `configs/shipped_hud_test.cc`.
+For H2: `default.hud.cfg` `spectator_element_2` and `_3` carry a `pivot=` that repeats the anchor; dropping it (with the `GameConfig` defaults) also retires `withoutRedundantPivot` in `configs/shipped_hud_test.cc`.
 
 ## Leftovers for the cleanup plan (orchestrator)
 
 - K1 nits: `toMm(Vec3Point)` duplicated file-locally in `visibility/knowledge.cpp` and `round_knowledge.cpp`; redundant parentheses in `EXPECT_EQ((*entryIn(...)), seen)` (3x, `round_knowledge_test.cc`); raw nullable pointers in `round_knowledge.cpp` (allowed by GUIDELINES).
 - L1 nits: the GameHost disconnect path that releases a waiting duel joiner is tested only at GameServer level (`leaveQueue`); the class doc could say chat commands are not rated by the chat cooldown (only the `.cpp` comment says so); the L1 smoke is an inline GameHost test, not a `//:smoke` target.
 - H1 nits (`render/hud_layout.hpp`): `HudAnchor`'s brief and `resolveHudRect` say eight references, the enum has nine; `parseHudElement` does not say that a bad `team=` value is reported before the type's refusal of `team=`; the `k_hud_max_team` comment is badly wrapped. `extend=` has no `hud-key-extend` row in the HUD dictionary, and `k_keys` in `hud_dictionary_test.cc` omits it (older than the branch).
+- H1c nits: `HudElement::team` 0 on `voice_timers` is described as the viewer's own side (`hud_layout.hpp`, the `team` row of `config_page.html`) and as all teams (`view_state.hpp`; the second is right for a spectator); the page's `voice_timers` row still names a side letter's colour; `ShellState::voice_timers` does not name the agents searched for the speaker's team (stats, `view.others`, the local body); short-wrapped comments in `view_state.hpp`, `hud.hpp`, `shell.hpp`; `shell.cpp` copies all other agents every frame for the fold; the timer tests assume two rows.
 - L1b nits: `competitive.server.cfg`'s 60 s and `runDedicatedServer` with a delay have no test; `spectator_delay_smoke_test.cc` copies `makeFlatMap`, `waitFor` and `Buffers` from `poll_session_smoke_test.cc`; `ftdm.server.cfg` names `ubd_cave`, which the playtest map set leaves out.
 - K1 edge accepted by the plan: a turret leaving the world in the same tick its new round first appears does not make that round known.
 
