@@ -17,6 +17,7 @@
 
 #include "gtest/gtest.h"
 #include "src/unbound/client/game_client.hpp"
+#include "src/unbound/net/delay_stream.hpp"
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
@@ -2955,6 +2956,35 @@ TEST(GameHostTest, MalformedDatagramIsIgnored) {
         host.poll();
         host.tick();
     });
+}
+
+// The delayed stream runs from the host to a client only: from a peer both types change nothing,
+// neither for a stranger nor for a joiner that is playing.
+TEST(GameHostTest, DelayedStreamMessagesFromAPeerAreIgnored) {
+    auto const world_after = [](bool send_them) {
+        WorldState initial;
+        initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+        LoopbackLink link;
+        GameHost host(
+            makeFlatMap(), initial, &link.server(),
+            [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+        auto const send = [&] {
+            if (send_them) {
+                link.client().send(encodeDelayBatch(DelayBatch{.key = true}));
+                link.client().send(encodeDelayState(DelayStateData{true, 60, 60}));
+            }
+            link.advance();
+            host.poll();
+            host.tick();
+        };
+        send();
+        EXPECT_EQ(host.joinerCount(), 0u) << "a stranger was admitted";
+        EXPECT_NE(handshakeOn(host, link, link.client()), k_unspawned_agent_id);
+        for (int t = 0; t < 20; ++t) send();
+        EXPECT_EQ(host.joinerCount(), 1u);
+        return worldSignature(host.state());
+    };
+    EXPECT_EQ(world_after(true), world_after(false));
 }
 
 // End-to-end proof: the GameHost's k_game_events over the joiner's reliable stream deliver
