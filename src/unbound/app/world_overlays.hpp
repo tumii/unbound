@@ -103,14 +103,16 @@ struct WorldOverlayParts {
 ///   - `turret_beams`: `frame_part.turret_beams` copied unchanged (their `hit` included), then
 ///     each `parts->turret_beams` entry, in `markerBeamColor(owner_id, team_id, scene, palette)`;
 ///     the beams appended from `parts` have `wrist_agent` empty and `hit` false.
-///   - A `parts->agent_beams` entry whose `owner_id` is the `spawn.agent_id` of a
-///     `scene.withheld_agents` entry, and a `parts->turret_beams` entry whose `deployable_id` is in
-///     `scene.withheld_deployables`, are left out. `frame_part`'s own beams are never left out.
+///   - With `watcher` (the frame shows only what the viewer's side knows of,
+///     FrameAssembly::watcher), a `parts->agent_beams` entry whose `owner_id` is no agent of
+///     `scene.agents`, and a `parts->turret_beams` entry whose `deployable_id` is no deployable of
+///     `scene.deployables`, are left out: the owner is hidden, or gone from the world since
+///     `parts` was built. Without it none is. `frame_part`'s own beams are never left out.
 ///   Tubes carry the geometry's centres and radius unchanged. With null `parts`: `frame_part`
 ///   unchanged. Pure.
 [[nodiscard]] PreviewOverlays assembleOverlays(PreviewOverlays const& frame_part,
                                                WorldOverlayParts const* parts,
-                                               FrameScene const& scene,
-                                               ColorPalette const& palette);
+                                               FrameScene const& scene, ColorPalette const& palette,
+                                               bool watcher);
 
 }  // namespace unbound::app

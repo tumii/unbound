@@ -456,8 +456,8 @@ struct FrameScene {
     std::vector<RenderAgent> agents;
     /// Agents with a body in the world that this frame must not draw (a team watcher's unknown
     /// enemies), posed like `agents`. Read only to place a flag one of them carries and to drop
-    /// what the renderer remembers of them (debris suits, jet trails) and their beams. Empty for
-    /// every other viewer.
+    /// what the renderer remembers of them (debris suits, jet trails). Empty for every other
+    /// viewer.
     std::vector<PlayerState> withheld_agents;
     /// `DeployableSpawn::id` of every deployable in the world that this frame must not draw.
     std::vector<std::uint64_t> withheld_deployables;

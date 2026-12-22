@@ -51,6 +51,7 @@ void SoundDiffer::emit(std::vector<ProjectileState> const& projectiles,
             queue->push(SoundEvent{.kind = SoundKind::k_explosion,
                                    .origin = origin,
                                    .weapon = e.source_weapon,
+                                   .source_id = e.owner,
                                    .object_id = e.projectile_id,
                                    .source_position = toSoundVec3(e.position),
                                    .play_at_ns = play_at_ns,
@@ -108,7 +109,8 @@ std::vector<PredictedExplosion> lookAheadExplosions(
         world = stepWorld(world, held_input, map, /*timing_out=*/nullptr, &events);
         for (ExplosionEvent const& e : events.explosions) {
             if (already_scheduled->insert(e.projectile_id).second) {
-                out.push_back(PredictedExplosion{e.projectile_id, offset, e.weapon, e.position});
+                out.push_back(
+                    PredictedExplosion{e.projectile_id, offset, e.weapon, e.position, e.owner});
             }
         }
     }
@@ -211,12 +213,11 @@ void produceAuthoritativeSounds(WorldState const& world, WorldStepEvents const& 
         // rare mistimed blip, never a sim effect. Two kinds: the projectile is
         // later deflected and never detonates, or the lead misses a shoot-down
         // or a mine kill by a small round the look-ahead copy omits.
-        // ISSUE 26-12-22-13 A known enemy's point-blank blast can be silent for a dead player on
-        // the host
         queue->push(SoundEvent{
             .kind = SoundKind::k_explosion,
             .origin = SoundOrigin::k_local,
             .weapon = pe.weapon,
+            .source_id = pe.owner,
             .object_id = pe.projectile_id,
             .source_position = toSoundVec3(pe.position),
             .play_at_ns = now_ns + static_cast<std::int64_t>(pe.ticks_ahead) * k_physics_tick_ns,

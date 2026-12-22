@@ -2548,8 +2548,8 @@ int main(int argc, char** argv) {
                                 view->constraint, ego_in_world, snapshot.spawn.agent_id,
                                 view->presentation, std::move(knowledge), frame_part.lasered_agent);
             }
-            unbound::app::PreviewOverlays const previews =
-                unbound::app::assembleOverlays(frame_part, overlays.held(), scene, shell.palette);
+            unbound::app::PreviewOverlays const previews = unbound::app::assembleOverlays(
+                frame_part, overlays.held(), scene, shell.palette, out.frame.watcher);
             scene.trajectory_tubes = previews.tubes;
             if (previews.beam.has_value()) scene.marker_beams.push_back(*previews.beam);
             scene.marker_beams.insert(scene.marker_beams.end(), previews.turret_beams.begin(),

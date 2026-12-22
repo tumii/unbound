@@ -333,6 +333,58 @@ TEST(StepRoundKnowledgeTest, AKnownMineStaysKnownAfterTheTeammateLeaves) {
     EXPECT_TRUE(deployableShown(scene.step(), scene.world.deployables[0]));
 }
 
+// --- an id given out again, an owner that changes ---
+
+// Whether the enemy mine `next`, which has the id of `first`, is known one step after `first` was.
+bool knownAfter(DeployableState const& first, DeployableState const& next) {
+    Scene scene;
+    scene.world.deployables = {first};
+    EXPECT_TRUE(deployableShown(scene.step(), first)) << "test setup: the first one is known";
+    scene.advance(k_knowledge_period);
+    scene.world.deployables = {next};
+    ObjectKnowledge const* const entry = entryIn(scene.step().deployables, next.spawn.id);
+    if (entry == nullptr) {
+        ADD_FAILURE() << "no entry for the deployable";
+        return false;
+    }
+    EXPECT_EQ(entry->owner, next.spawn.owner);
+    EXPECT_EQ(entry->team_id, next.spawn.team_id);
+    EXPECT_TRUE(entry->subject);
+    return entry->known;
+}
+
+DeployableState mineAt(double x_mm, std::uint64_t owner, std::uint8_t team) {
+    return deployableOf(7, DeployableKind::k_mine, owner, team, pointAt(x_mm, 0.0, 0.0));
+}
+
+TEST(StepRoundKnowledgeTest, AnEnemyMineWithTheIdOfAnOwnOneIsKnownOnlyInsideASphere) {
+    DeployableState const own = mineAt(k_r / 2.0, k_mate, 1);
+    EXPECT_FALSE(knownAfter(own, mineAt(3.0 * k_r, k_enemy, 2)));
+    EXPECT_TRUE(knownAfter(own, mineAt(k_r / 2.0, k_enemy, 2)));
+}
+
+TEST(StepRoundKnowledgeTest, AMineTakesOverAKnownOnesIdOnlyWithItsOwnerAndTeam) {
+    DeployableState const known = mineAt(k_r / 2.0, k_enemy, 2);
+    EXPECT_FALSE(knownAfter(known, mineAt(3.0 * k_r, 99, 2))) << "another owner";
+    EXPECT_FALSE(knownAfter(known, mineAt(3.0 * k_r, k_enemy, 3))) << "another team";
+    EXPECT_TRUE(knownAfter(known, mineAt(3.0 * k_r, k_enemy, 2))) << "the same owner and team";
+}
+
+TEST(StepRoundKnowledgeTest, AKnownRoundThatChangesItsOwnerStaysKnown) {
+    Scene scene;
+    ProjectileState round = roundOf(10, k_enemy, 2, level(k_r / 2.0), level(3.0 * k_r));
+    scene.world.projectiles = {round};
+    ASSERT_TRUE(roundShown(scene.step(), round));
+    scene.advance(k_knowledge_period);
+    round.spawn.owner = 99;
+    round.live.position = level(4.0 * k_r);
+    scene.world.projectiles = {round};
+    RoundKnowledge const& k = scene.step();
+    ASSERT_NE(entryIn(k.rounds, 10), nullptr);
+    EXPECT_EQ(entryIn(k.rounds, 10)->owner, 99u);
+    EXPECT_TRUE(roundShown(k, round));
+}
+
 TEST(StepRoundKnowledgeTest, AnOwnDeployableIsShown) {
     Scene scene;
     scene.world.deployables = {

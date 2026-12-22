@@ -392,7 +392,7 @@ PreviewOverlays assembledFor(PreviewOverlayCache& cache, PreviewFrame const& f,
     in.knowledge = f.knowledge;
     in.lasered_agent = frame_part.lasered_agent;
     WorldOverlayParts const parts = buildWorldOverlayParts(in);
-    return assembleOverlays(frame_part, &parts, scene, palette);
+    return assembleOverlays(frame_part, &parts, scene, palette, false);
 }
 
 TEST(PreviewOverlayCacheTest, AnswersWhatBuildPreviewOverlaysWouldForTheSameFrame) {

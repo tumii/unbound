@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "src/unbound/audio/sound_knowledge.hpp"
 #include "src/unbound/audio/sound_mixer.hpp"
 #include "src/unbound/audio/sound_queue.hpp"
 #include "src/unbound/audio/sound_types.hpp"
@@ -105,6 +106,8 @@ TEST(LookAheadExplosionsTest, PredictsAnImminentDetonationTaggedWithItsIdAndOffs
     EXPECT_EQ(predicted[0].projectile_id, 12345u);
     EXPECT_EQ(predicted[0].ticks_ahead, 1);    // ground impact on the first look-ahead step
     EXPECT_TRUE(scheduled.count(12345u) > 0);  // recorded in the dedup set
+    ASSERT_NE(world.projectiles[0].spawn.owner, 0u) << "test setup: not the default owner";
+    EXPECT_EQ(predicted[0].owner, world.projectiles[0].spawn.owner);
 }
 
 TEST(LookAheadExplosionsTest, AlreadyScheduledIdIsNotReported) {
@@ -148,6 +151,7 @@ void expectSamePredictions(std::vector<PredictedExplosion> const& actual,
         EXPECT_EQ(actual[i].projectile_id, expected[i].projectile_id);
         EXPECT_EQ(actual[i].ticks_ahead, expected[i].ticks_ahead);
         EXPECT_EQ(actual[i].weapon, expected[i].weapon);
+        EXPECT_EQ(actual[i].owner, expected[i].owner);
         EXPECT_EQ(actual[i].position.x, expected[i].position.x);
         EXPECT_EQ(actual[i].position.y, expected[i].position.y);
         EXPECT_EQ(actual[i].position.z, expected[i].position.z);
@@ -454,7 +458,8 @@ TEST(SoundDifferTest, AFlagProjectileNeverSounds) {
 }
 
 TEST(SoundDifferTest, ANewExplosionSoundsOnceAndNotWhenOfferedAgain) {
-    Explosion const e = explosion(30'000'000, 1500, 250);
+    Explosion e = explosion(30'000'000, 1500, 250);
+    e.owner = 6;
     SoundDiffer differ;
     SoundQueue queue;
     differ.emit({}, {e}, {}, SoundOrigin::k_local, k_now, k_epoch, &queue);
@@ -462,7 +467,7 @@ TEST(SoundDifferTest, ANewExplosionSoundsOnceAndNotWhenOfferedAgain) {
     ASSERT_EQ(out.size(), 1u);
     EXPECT_EQ(out[0].kind, SoundKind::k_explosion);
     EXPECT_EQ(out[0].weapon, e.source_weapon);
-    EXPECT_EQ(out[0].source_id, std::nullopt);
+    EXPECT_EQ(out[0].source_id, std::optional<std::uint64_t>{6});
     EXPECT_EQ(out[0].play_at_ns, k_now);
     EXPECT_EQ(out[0].tape_epoch_ns, k_epoch);
     expectSameVec(out[0].source_position, toSoundVec3(e.position));
@@ -847,16 +852,39 @@ TEST(SoundObjectIdTest, EveryBeepOfAMineNamesTheMinesOwnBlastId) {
     for (SoundEvent const& e : out) EXPECT_EQ(e.source_id, std::nullopt);
 }
 
-TEST(SoundObjectIdTest, ALedBlastNamesItsRoundAndNoAgent) {
+TEST(SoundObjectIdTest, ALedBlastNamesItsRoundAndItsOwner) {
     std::unordered_set<std::uint64_t> scheduled;
     SoundQueue queue;
-    produceAuthoritativeSounds(worldWithImminentDisc(777), WorldStepEvents{}, PlayerInputState{},
-                               makeFlatMapLocal(), k_now, k_epoch, &scheduled, &queue);
+    WorldState const world = worldWithImminentDisc(777);
+    produceAuthoritativeSounds(world, WorldStepEvents{}, PlayerInputState{}, makeFlatMapLocal(),
+                               k_now, k_epoch, &scheduled, &queue);
     std::vector<SoundEvent> const out = queue.drain();
     ASSERT_EQ(out.size(), 1u);
     ASSERT_EQ(out[0].kind, SoundKind::k_explosion);
     EXPECT_EQ(out[0].object_id, std::optional<std::uint64_t>{777});
-    EXPECT_EQ(out[0].source_id, std::nullopt);
+    EXPECT_EQ(out[0].source_id, std::optional{world.projectiles.front().spawn.owner});
+}
+
+// A point-blank blast is led before a watcher's lists name its round: only its owner tells that it
+// is known.
+TEST(SoundObjectIdTest, ALedBlastIsAudibleToAWatcherWhoKnowsOnlyItsOwner) {
+    WorldState const world = worldWithImminentDisc(777);
+    std::unordered_set<std::uint64_t> scheduled;
+    SoundQueue queue;
+    produceAuthoritativeSounds(world, WorldStepEvents{}, PlayerInputState{}, makeFlatMapLocal(),
+                               k_now, k_epoch, &scheduled, &queue);
+    std::vector<SoundEvent> const out = queue.drain();
+    ASSERT_EQ(out.size(), 1u);
+    ASSERT_EQ(out[0].kind, SoundKind::k_explosion);
+
+    std::uint64_t const owner = world.projectiles.front().spawn.owner;
+    SoundKnowledge knowledge;
+    knowledge.active = true;
+    EXPECT_FALSE(soundAudible(knowledge, out[0]));
+    knowledge.agents = {owner + 1};
+    EXPECT_FALSE(soundAudible(knowledge, out[0]));
+    knowledge.agents = {owner};
+    EXPECT_TRUE(soundAudible(knowledge, out[0]));
 }
 
 // ---- pushAuthoritativeFeedback -----------------------------------------------------------

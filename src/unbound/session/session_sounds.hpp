@@ -60,8 +60,8 @@ class SoundDiffer {
     /// \pre queue is non-null.
     /// \detail A fire carries the projectile's weapon, its owner as source_id, its id as
     ///   object_id, its position (toSoundVec3) and the owner's velocity from `agents`
-    ///   (ownerVelocity). An explosion carries its source weapon, its projectile_id as object_id
-    ///   and its position, and no source_id.
+    ///   (ownerVelocity). An explosion carries its source weapon, its owner as source_id, its
+    ///   projectile_id as object_id and its position.
     ///   A projectile is "seen" by its id once offered, whether or not the filter admitted it.
     ///   An explosion is seen by its spawn time and its x, y and z in mm, so two explosions
     ///   sound once only when all four match.
@@ -96,14 +96,15 @@ bool isLocalConfirmedHit(DamageEvent const& event, std::uint64_t local_agent_id)
 /// \brief One explosion the look-ahead sound lead predicts within its window: the
 ///   detonating projectile's stable id and how many ticks past "now" it lands, so the
 ///   caller can stamp the sound at the true future wall-clock time.
-/// \detail Carries the weapon + blast position too, so the pre-scheduled sound has the same
-///   timbre and placement the authoritative detonation would.
+/// \detail Carries the weapon, blast position and owner too, so the pre-scheduled sound has the
+///   same timbre, placement and source the authoritative detonation would.
 struct PredictedExplosion {
     std::uint64_t projectile_id = 0;
     int ticks_ahead = 0;
     weapon::WeaponType weapon =
         weapon::WeaponType::k_none;  ///< the blast's (`ExplosionEvent::weapon`)
     Vec3Point<ExactLength> position;
+    std::uint64_t owner = 0;  ///< who fired the round (`ExplosionEvent::owner`)
 };
 
 /// \brief Steps a COPY of an authoritative world forward `lookahead_ticks` with held input
@@ -180,7 +181,7 @@ void publishHitConfirmation(WorldStepEvents const& events, std::uint64_t local_a
 ///   1. The look-ahead lead: for each PredictedExplosion of `lookAheadExplosions(world,
 ///      heldInputForEgo(world.agents, k_ego_agent_id, held_ego_input), map,
 ///      k_explosion_sound_lookahead_ticks, scheduled_explosions)`, one k_explosion, origin
-///      k_local, its weapon, its projectile_id as object_id, its position and no source_id,
+///      k_local, its weapon, its owner as source_id, its projectile_id as object_id, its position,
 ///      `play_at_ns = now_ns + ticks_ahead * k_physics_tick_ns`, tape epoch `epoch_ns`.
 ///   2. Every SoundEvent of `authoritativeEventSounds(events, world.agents, now_ns, epoch_ns,
 ///      scheduled_explosions)`, in its order. That erases and skips an explosion the lead
