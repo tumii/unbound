@@ -177,8 +177,10 @@ struct PipeEnd {
 
 struct PipeShot {
     WeaponType weapon;
-    double heading;  // to the pipe, toward the side it is up on
-    double up;       // from the bottom
+    // To the pipe, toward the side it is up on.
+    double heading;
+    // From the bottom.
+    double up;
     double before;
 };
 
@@ -272,6 +274,20 @@ TEST(RoundSetBackTest, AlongAPipeTheJointToAFlushPipeInLineIsNotFelt) {
         StructurePrimitive const to = pipe(0.0, 9000.0);
         expectPipeJointNotFelt(mapOf(from_first ? Solids{from, to} : Solids{to, from}), unbroken,
                                k_built_end, inward);
+    }
+}
+
+TEST(RoundSetBackTest, AlongAPipeASmallGapBeforeTheNextPipeIsNotFelt) {
+    GameMap const unbroken = mapOf({pipe(-9000.0, 9000.0)});
+    auto const inward = [](V p) { return k_built_end.inward(p); };
+    for (double const gap : {0.01, 0.1, 0.2}) {
+        for (bool const from_first : {true, false}) {
+            SCOPED_TRACE(::testing::Message() << gap << " mm gap, from first " << from_first);
+            StructurePrimitive const from = pipe(-9000.0, 0.0);
+            StructurePrimitive const to = pipe(gap, 9000.0);
+            expectPipeJointNotFelt(mapOf(from_first ? Solids{from, to} : Solids{to, from}),
+                                   unbroken, k_built_end, inward);
+        }
     }
 }
 

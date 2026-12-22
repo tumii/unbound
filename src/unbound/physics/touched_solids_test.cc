@@ -159,7 +159,8 @@ TEST(TouchedSolidsTest, MovingIntoAFaceLeavesTheMotionAlongItAndOneMillimetreOfC
          {Face{"floor", k_up, {1, 0, 0}}, Face{"ceiling", {0, 0, -1}, {0, 1, 0}},
           Face{"wall", {-1, 0, 0}, {0, 0.6, 0.8}}, Face{"other wall", {0, 1, 0}, {0, 0, -1}}}) {
         for (double const radius : k_radii) {
-            for (double const height : {0.0, -0.4, -0.9, 0.6}) {  // on, inside, just above
+            // On, inside and just above the face.
+            for (double const height : {0.0, -0.4, -0.9, 0.6}) {
                 SCOPED_TRACE(::testing::Message()
                              << f.name << ", radius " << radius << ", " << height << " mm off");
                 Solids const solids{box({9000, 0, 0}, {100, 100, 100}), cube};
@@ -193,7 +194,8 @@ TEST(TouchedSolidsTest, AFaceTheMotionLeavesIsTouchedButIsNoSlide) {
 }
 
 TEST(TouchedSolidsTest, LeavingTheFloorTheWallAheadIsStillFound) {
-    constexpr double k_gap = 1.0;  // within reach, but beyond a lifted body's
+    // Within reach, but beyond a lifted body's.
+    constexpr double k_gap = 1.0;
     for (double const radius : {40.0, 70.0, 150.0}) {
         SCOPED_TRACE(radius);
         Solids const solids{slab(-5000.0, 5000.0, 0.0),
@@ -204,6 +206,73 @@ TEST(TouchedSolidsTest, LeavingTheFloorTheWallAheadIsStillFound) {
         ASSERT_EQ(t.slides.size(), 1u);
         EXPECT_EQ(t.slides[0].solid_index, 1u);
         expectNear(t.motion_mm, {0.0, 0.0, motion.z}, 1e-6);
+    }
+}
+
+TEST(TouchedSolidsTest, FromTheGroundTheBodyIsLiftedStraightUpToTheClearance) {
+    Solids const solids{slab(8000.0, 9000.0, 0.0)};
+    for (double const radius : k_radii) {
+        for (V const motion : {V{300, 0, 0}, V{300, 40, -30}, V{0, 0, 0}}) {
+            for (double const gap : {-2.0, -0.5, 0.0, 0.4, 1.0, 1.5, 2.0}) {
+                SCOPED_TRACE(::testing::Message() << "radius " << radius << ", gap " << gap);
+                TouchedSolids const t =
+                    touchedSolids(solids, sphere({0.0, 0.0, radius + gap}, motion, radius), gap);
+                expectNear(t.lift_mm, k_up * std::max(0.0, k_sweep_clearance_mm - gap), 1e-9);
+                expectNear(t.motion_mm, motion, 0.0);
+                EXPECT_TRUE(t.indices.empty());
+            }
+        }
+    }
+}
+
+TEST(TouchedSolidsTest, EveryTouchedSolidAddsToTheLiftSlideOrNot) {
+    Solids const solids{slab(-5000.0, 5000.0, 0.0),
+                        box({500.0, 0.0, 2000.0}, {500.0, 5000.0, 3000.0})};
+    V const lift{-k_sweep_clearance_mm, 0.0, k_sweep_clearance_mm};
+    for (double const radius : {40.0, 70.0, 150.0}) {
+        SCOPED_TRACE(radius);
+        V const seat{-radius, 0.0, radius};
+        // Off both faces.
+        TouchedSolids const off =
+            touchedSolids(solids, sphere(seat, {-200.0, 0.0, 200.0}, radius), std::nullopt);
+        EXPECT_TRUE(touches(off, 0) && touches(off, 1));
+        EXPECT_TRUE(off.slides.empty());
+        expectNear(off.lift_mm, lift, k_judged_mm);
+        // Barely off the floor into the wall.
+        TouchedSolids const into =
+            touchedSolids(solids, sphere(seat, {200.0, 100.0, 1.0}, radius), std::nullopt);
+        EXPECT_TRUE(touches(into, 0) && touches(into, 1));
+        ASSERT_EQ(into.slides.size(), 1u);
+        EXPECT_EQ(into.slides[0].solid_index, 1u);
+        expectNear(into.lift_mm, lift, k_judged_mm);
+        expectNear(into.motion_mm, {0.0, 100.0, 1.0}, 1e-6);
+    }
+}
+
+TEST(TouchedSolidsTest, ACentreInsideASolidIsLiftedOffTheFaceItLeavesThrough) {
+    // The centre is nearer to the top than to the side.
+    constexpr double k_under_top = 1.1;
+    Solids const solids{box({-1000.0, 0.0, -1000.0}, {1000.0, 1000.0, 1000.0})};
+    for (double const radius : k_radii) {
+        for (double const depth : {1.2, 1.5, 1.9}) {
+            SCOPED_TRACE(::testing::Message() << "radius " << radius << ", " << depth << " deep");
+            V const at{-depth, 0.0, -k_under_top};
+            V const sideways{400.0, 30.0, 0.0};
+            TouchedSolids const side =
+                touchedSolids(solids, sphere(at, sideways, radius), std::nullopt);
+            EXPECT_TRUE(touches(side, 0));
+            EXPECT_TRUE(side.slides.empty());
+            expectNear(side.motion_mm, sideways, 0.0);
+            expectNear(side.lift_mm, {depth + radius + k_sweep_clearance_mm, 0.0, 0.0},
+                       k_judged_mm);
+            V const upward{0.0, 30.0, 400.0};
+            TouchedSolids const top =
+                touchedSolids(solids, sphere(at, upward, radius), std::nullopt);
+            EXPECT_TRUE(top.slides.empty());
+            expectNear(top.motion_mm, upward, 0.0);
+            expectNear(top.lift_mm, k_up * (k_under_top + radius + k_sweep_clearance_mm),
+                       k_judged_mm);
+        }
     }
 }
 
@@ -272,7 +341,8 @@ TEST(SweepPastTouchedTest, AFlushSecondBoxIsNotHitAndAHigherOneIs) {
                     EXPECT_FALSE(over.hit.has_value());
                     expectNear(over.bottom_mm, body.bottom_mm + t.motion_mm, 1e-6);
 
-                    if (before < radius + 5.0) continue;  // it must not start at the step
+                    // It must not start at the step.
+                    if (before < radius + 5.0) continue;
                     Solids stepped = flush;
                     stepped[second].center_z_mm += k_step;
                     SweepEnd const met =
@@ -316,14 +386,15 @@ TEST(TouchedSolidsTest, FromTheGroundTheEdgeOfAFlushSlabIsNoSlide) {
     Solids const solids{slab(0.0, 5000.0, 0.0)};
     V const motion{200.0, 0.0, 0.0};
     for (double const radius : {40.0, 70.0, 150.0}) {
-        for (double before = 1.0; before <= 40.0; before += 1.0) {
-            SCOPED_TRACE(::testing::Message()
-                         << "radius " << radius << ", " << before << " mm before the slab");
-            MovingBody const body = sphere({-before, 0.0, radius}, motion, radius);
-            TouchedSolids const t = touchedSolids(solids, body, 0.0);
-            EXPECT_NEAR(t.lift_mm.z, k_sweep_clearance_mm, k_judged_mm);
-            expectNear(t.motion_mm, motion, 0.0);
-            EXPECT_FALSE(sweep(solids, body, t).hit.has_value());
+        for (double const gap : {-0.5, 0.0, 0.5, 1.5}) {
+            for (double before = 1.0; before <= 40.0; before += 1.0) {
+                SCOPED_TRACE(::testing::Message() << "radius " << radius << ", gap " << gap << ", "
+                                                  << before << " mm before the slab");
+                MovingBody const body = sphere({-before, 0.0, radius + gap}, motion, radius);
+                TouchedSolids const t = touchedSolids(solids, body, gap);
+                expectNear(t.motion_mm, motion, 0.0);
+                EXPECT_FALSE(sweep(solids, body, t).hit.has_value());
+            }
         }
     }
 }
@@ -405,6 +476,56 @@ TEST(SweepPastTouchedTest, InsideAPipeTheEndFaceOfANarrowerNextPipeIsMet) {
         double const over = std::max(0.0, k_ride - k_step - fromAxis(end.bottom_mm));
         EXPECT_GE(std::hypot(end.bottom_mm.y, over), s.radius - 2.0 * k_sweep_clearance_mm);
     }
+}
+
+TEST(SweepPastTouchedTest, InsideAPipeTheBodyPassesASmallGapToTheNextPipe) {
+    for (double const gap : {0.01, 0.1, 0.2}) {
+        for (bool const first_first : {true, false}) {
+            Solids solids{pipe(-5000.0, 0.0), pipe(gap, 5000.0)};
+            if (!first_first) std::swap(solids[0], solids[1]);
+            for (PipeStart const& s : pipeStarts()) {
+                SCOPED_TRACE(::testing::Message()
+                             << gap << " mm gap, radius " << s.radius << ", heading "
+                             << s.heading / k_deg << ", " << s.before
+                             << " mm before the joint, order " << first_first);
+                MovingBody const body = inPipe(s);
+                SweepEnd const end = sweep(solids, body, touchedSolids(solids, body, std::nullopt));
+                EXPECT_GT(end.bottom_mm.y, gap);
+                // The next pipe's wall may be met, its end face not.
+                if (end.hit) EXPECT_NEAR(end.hit->hit.normal.y, 0.0, 1e-3);
+            }
+        }
+    }
+}
+
+TEST(SweepPastTouchedTest, TheMotionIsTheBodysAndTheTouchedOneIsNotRead) {
+    Solids const solids{pipe(-5000.0, 0.0), pipe(0.0, 5000.0, k_ride - 50.0)};
+    int set_backs = 0;
+    for (Solids const& set : {solids, Solids{pipe(-5000.0, 0.0), pipe(0.0, 5000.0)}}) {
+        for (PipeStart const& s : pipeStarts()) {
+            SCOPED_TRACE(::testing::Message() << "radius " << s.radius << ", heading "
+                                              << s.heading / k_deg << ", before " << s.before);
+            MovingBody body = inPipe(s);
+            TouchedSolids const t = touchedSolids(set, body, std::nullopt);
+            TouchedSolids other = t;
+            other.motion_mm = {-77.0, 88.0, 99.0};
+            other.slides = {{1, k_up}};
+            // The whole motion, and one cut short of the joint.
+            for (double const part : {1.0, 0.05}) {
+                body.motion_mm = t.motion_mm * part;
+                SweepEnd const want = sweepPastTouched(set, body, t, 0.0);
+                SweepEnd const got = sweepPastTouched(set, body, other, 0.0);
+                expectNear(got.bottom_mm, want.bottom_mm, 0.0);
+                EXPECT_EQ(got.set_back, want.set_back);
+                EXPECT_EQ(got.hit.has_value(), want.hit.has_value());
+                set_backs += want.set_back ? 1 : 0;
+                if (part == 1.0) continue;
+                EXPECT_FALSE(got.hit.has_value());
+                expectNear(got.bottom_mm, body.bottom_mm + body.motion_mm, 1e-6);
+            }
+        }
+    }
+    EXPECT_GT(set_backs, 0);
 }
 
 // Where a shockwave part stands that a narrower pipe's end face turned back.
