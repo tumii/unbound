@@ -300,14 +300,21 @@ INSTANTIATE_TEST_SUITE_P(WithAndWithoutAnId, GameHostBodilessTimeRunsOnTest, ::t
 // A shootout with a round running: `rival` fights alone for team 2, one of team 1's two players
 // fights and the other, whose spawn request is on record, waits for its turn.
 struct ShootoutRig {
-    Rig rig{endless(ModeKind::k_shootout, 0)};
+    Rig rig{rules()};
     Peer* fighter = nullptr;
     Peer* waiter = nullptr;
+    Peer* rival = nullptr;
+
+    static ModeRules rules() {
+        ModeRules rules = endless(ModeKind::k_shootout, 0);
+        rules.intermission_s = 600;
+        return rules;
+    }
 
     ShootoutRig() {
         Peer& a = rig.player(1, -3000);
         Peer& b = rig.player(1, -9000);
-        (void)rig.player(2, 3000);
+        rival = &rig.player(2, 3000);
         rig.goLive();
         rig.run(3);
         fighter = rig.hasBody(a) ? &a : &b;
@@ -333,6 +340,17 @@ TEST(GameHostNotOwedABodyTest, AnEliminatedShootoutPlayerIsNeverDelayedWhileTheR
     ASSERT_NO_FATAL_FAILURE(s.rig.expectLiveFor(*s.fighter, k_limit + 100));
     s.expectTheRoundStillRuns();
     EXPECT_FALSE(s.rig.hasBody(*s.fighter)) << "setup: it is out";
+}
+
+TEST(GameHostNotOwedABodyTest, AShootoutPlayerThatAskedIsNotDelayedInTheIntermissionEither) {
+    ShootoutRig s;
+    ASSERT_NO_FATAL_FAILURE(s.rig.kill(*s.rival));
+    s.rig.run(3);
+    ASSERT_EQ(s.rig.host.match().phase, MatchPhase::k_intermission) << "setup: the round is over";
+    ASSERT_NO_FATAL_FAILURE(s.rig.expectLiveFor(*s.waiter, k_limit + 100));
+    EXPECT_FALSE(s.rig.delayed(*s.rival)) << "the one that fell";
+    EXPECT_EQ(s.rig.host.match().phase, MatchPhase::k_intermission) << "setup";
+    EXPECT_FALSE(s.rig.hasBody(*s.waiter)) << "setup";
 }
 
 TEST(GameHostNotOwedABodyTest, AShootoutPlayerThatNeverAskedIsDelayedAfterTheLimit) {
