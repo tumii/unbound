@@ -60,10 +60,13 @@
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
+#include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/explosion.hpp"
 #include "unbound/state/knowledge.hpp"
+#include "unbound/state/round_knowledge.hpp"
 #include "unbound/structure/structure_primitive.hpp"
 
 namespace unbound::shell {
@@ -2163,6 +2166,114 @@ TEST_F(StepShellKnowledgeTest, TheReplacementLivesInTheSceneNotInTheCallersInput
     EXPECT_EQ(out.frame.scene.knowledge, &m_returned);
     EXPECT_EQ(in.knowledge, &m_given);
     EXPECT_EQ(in.knowledge_for, &knowledge_for);
+}
+
+// --- the round-knowledge step ---
+
+// A shootout player of team 1 waiting for its turn, with one enemy blast in the view: whether the
+// blast is drawn tells which round knowledge the frame used.
+class StepShellRoundKnowledgeTest : public StepShellTest {
+   protected:
+    static constexpr std::uint64_t k_blast = 20;
+
+    StepShellRoundKnowledgeTest() {
+        m_agents.side = KnowledgeSide{1, 9};
+        m_blind.side = m_agents.side;
+        m_seeing.side = m_agents.side;
+        m_seeing.explosions = {ObjectKnowledge{.id = k_blast, .subject = true, .known = true}};
+    }
+
+    FrameInputs waitingFrame() {
+        auto v = view(false);
+        v->local.server_team = 1;
+        v->local.bodiless_kind = ui::BodilessKind::k_waiting_turn;
+        Explosion blast;
+        blast.projectile_id = k_blast;
+        blast.source_weapon = weapon::WeaponType::k_disc_launcher_s;
+        v->explosions =
+            std::make_shared<std::vector<Explosion> const>(std::vector<Explosion>{blast});
+        FrameInputs in = inputs(v);
+        in.backend_3d = true;
+        in.supports_mouselook = true;
+        return in;
+    }
+
+    TeamKnowledge m_agents;
+    RoundKnowledge m_blind;   ///< knows nothing
+    RoundKnowledge m_seeing;  ///< knows the blast
+};
+
+TEST_F(StepShellRoundKnowledgeTest, ItIsCalledOnceAFrameAfterTheKnowledgeStepWithItsResult) {
+    TeamKnowledge const given;
+    std::vector<std::string> calls;
+    TeamKnowledge const* returned = nullptr;
+    TeamKnowledge const* received = &given;
+    KnowledgeFor const knowledge_for = [&](std::optional<std::uint64_t>) {
+        calls.emplace_back("agents");
+        return returned;
+    };
+    RoundKnowledgeFor const round_knowledge_for =
+        [&](TeamKnowledge const* agents) -> RoundKnowledge const* {
+        calls.emplace_back("rounds");
+        received = agents;
+        return nullptr;
+    };
+    for (TeamKnowledge const* result : {static_cast<TeamKnowledge const*>(&m_agents),
+                                        static_cast<TeamKnowledge const*>(nullptr)}) {
+        returned = result;
+        calls.clear();
+        FrameInputs in = waitingFrame();
+        in.knowledge = &given;
+        in.knowledge_for = &knowledge_for;
+        in.round_knowledge_for = &round_knowledge_for;
+        (void)step(in);
+        EXPECT_EQ(calls, (std::vector<std::string>{"agents", "rounds"}));
+        EXPECT_EQ(received, result);
+    }
+}
+
+TEST_F(StepShellRoundKnowledgeTest, WithoutAKnowledgeStepItGetsTheGivenKnowledge) {
+    TeamKnowledge const* received = nullptr;
+    RoundKnowledgeFor const round_knowledge_for = [&](TeamKnowledge const* agents) {
+        received = agents;
+        return static_cast<RoundKnowledge const*>(&m_seeing);
+    };
+    FrameInputs in = waitingFrame();
+    in.knowledge = &m_agents;
+    in.round_knowledge_for = &round_knowledge_for;
+    (void)step(in);
+    EXPECT_EQ(received, &m_agents);
+}
+
+TEST_F(StepShellRoundKnowledgeTest, TheFrameDrawsByTheReturnedRoundKnowledge) {
+    struct Case {
+        RoundKnowledge const* given;
+        RoundKnowledge const* returned;
+        std::size_t drawn;
+    };
+    for (Case const& c :
+         {Case{&m_blind, &m_seeing, 1}, Case{&m_seeing, &m_blind, 0}, Case{&m_blind, nullptr, 1}}) {
+        RoundKnowledgeFor const round_knowledge_for = [&c](TeamKnowledge const*) {
+            return c.returned;
+        };
+        FrameInputs in = waitingFrame();
+        in.knowledge = &m_agents;
+        in.round_knowledge = c.given;
+        in.round_knowledge_for = &round_knowledge_for;
+        ShellOutputs const out = step(in);
+        ASSERT_TRUE(m_state.assembly.spectator_hud_active);
+        EXPECT_EQ(out.frame.scene.explosions.size(), c.drawn);
+        EXPECT_EQ(in.round_knowledge, c.given) << "the caller's inputs keep theirs";
+    }
+}
+
+TEST_F(StepShellRoundKnowledgeTest, AnUnsetStepKeepsTheGivenRoundKnowledge) {
+    for (RoundKnowledge const* given : {&m_blind, &m_seeing}) {
+        FrameInputs in = waitingFrame();
+        in.knowledge = &m_agents;
+        in.round_knowledge = given;
+        EXPECT_EQ(step(in).frame.scene.explosions.size(), given == &m_seeing ? 1U : 0U);
+    }
 }
 
 // --- the launch view on join ---

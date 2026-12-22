@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -18,6 +19,7 @@
 
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/input/bindings.hpp"
+#include "src/unbound/overview/overview.hpp"
 #include "src/unbound/overview/overview_structure_levels.hpp"
 #include "src/unbound/render/bounds_grid_tuning.hpp"
 #include "src/unbound/render/camera_pose.hpp"
@@ -39,6 +41,7 @@
 #include "src/unbound/shell/screen_state.hpp"
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/ui/bodiless_kind.hpp"
 #include "src/unbound/ui/follow_announcement.hpp"
 #include "src/unbound/ui/funnel_panels.hpp"
 #include "src/unbound/ui/spawn_screen_exit.hpp"
@@ -56,12 +59,21 @@
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
+#include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/game/bot_name.hpp"
 #include "unbound/game/game_mode.hpp"
+#include "unbound/game/knowledge.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
+#include "unbound/state/deployable.hpp"
+#include "unbound/state/ended_round.hpp"
+#include "unbound/state/explosion.hpp"
 #include "unbound/state/flag.hpp"
+#include "unbound/state/knowledge.hpp"
+#include "unbound/state/projectile.hpp"
+#include "unbound/state/round_knowledge.hpp"
+#include "unbound/state/rubber_patch.hpp"
 #include "unbound/state/rules.hpp"
 
 // frame_assembly.hpp's Doxygen: the fps window, the snapshot arrival stamp, the bot suit memory,
@@ -1922,6 +1934,20 @@ TEST_F(HudDragTest, ADragSurvivesAChangeOfOnlyTheFollowedTeam) {
     }
 }
 
+TEST_F(HudDragTest, ADragSurvivesAChangeOfOnlyTheWatchersTeam) {
+    TeamKnowledge const agents{.side = {1, 42}};
+    RoundKnowledge const rounds{.side = {1, 42}};
+    for (std::size_t const element : {k_timeline, k_speed}) {
+        m_in.knowledge = nullptr;
+        m_in.round_knowledge = nullptr;
+        ASSERT_NO_FATAL_FAILURE(startDrag(element));
+        m_in.knowledge = &agents;
+        m_in.round_knowledge = &rounds;
+        (void)assemble();
+        EXPECT_TRUE(dragFrame(element, 0.75F)) << element;
+    }
+}
+
 TEST_F(HudDragTest, ADragEndsForGoodWhenAnotherSourceLayoutIsDrawn) {
     for (std::size_t const element : {k_timeline, k_speed}) {
         ASSERT_NO_FATAL_FAILURE(startDrag(element));
@@ -1998,6 +2024,332 @@ TEST_F(FollowHudTest, SmokeAPovTeamListDrawsForTheFollowedTeamAndNotForAPlayer) 
     ASSERT_NE(list, nullptr);
     EXPECT_FALSE(list->enabled);
     EXPECT_EQ(playing.hud.spectator_rows, nullptr);
+}
+
+// -- the team watcher --------------------------------------------------------------------------
+
+using Ids = std::vector<std::uint64_t>;
+
+// Team 1's player 42 with a team-mate (5), an enemy it holds one quarter on (6), one it holds an
+// empty entry on (7) and one without an entry (8). Of each kind of object there is an own one, a
+// known enemy's, an enemy's with an unknown entry and an enemy's without an entry, in that order.
+class TeamWatcherTest : public FrameAssemblyTest {
+   protected:
+    static constexpr KnowledgeSide k_side{1, 42};
+    static constexpr std::uint64_t k_mate = 5;
+    static constexpr std::uint64_t k_known = 6;
+
+    TeamWatcherTest() {
+        setWorldTick(1000);
+        m_view->local.server_team = 1;
+        m_view->local.agent_id = k_side.agent_id;
+        m_view->local.state = agent(k_side.agent_id, 1);
+        m_view->others =
+            published<PlayerState>({agent(k_mate, 1), agent(k_known, 2), agent(7, 2), agent(8, 2)});
+        m_view->projectiles =
+            published<ProjectileState>({round(10, 1), round(11, 2), round(12, 2), round(13, 2)});
+        m_view->ended_rounds =
+            published<EndedRound>({ended(20, 1), ended(21, 2), ended(22, 2), ended(23, 2)});
+        m_view->deployables = published<DeployableState>(
+            {deployable(30, 1), deployable(31, 2), deployable(32, 2), deployable(33, 2)});
+        m_view->explosions =
+            published<Explosion>({blast(40, 1), blast(41, 2), blast(42, 2), blast(43, 2)});
+        m_view->rubber_patches = published<RubberPatch>({RubberPatch{}, RubberPatch{}});
+        m_view->flags = published<FlagState>({FlagState{}, FlagState{}});
+        AgentIdentity hidden;
+        hidden.agent_id = 8;
+        m_view->roster = published<AgentIdentity>({hidden});
+
+        m_agents.side = k_side;
+        m_agents.updated_at = m_view->world_tick;
+        m_agents.agents = {AgentKnowledge{.agent_id = k_known, .gathered = k_info_quarter_duration},
+                           AgentKnowledge{.agent_id = 7}};
+        m_rounds.side = k_side;
+        m_rounds.updated_at = m_view->world_tick;
+        m_rounds.rounds = {entry(11, true), entry(12, false), entry(21, true), entry(22, false)};
+        m_rounds.deployables = {entry(31, true), entry(32, false)};
+        ObjectKnowledge own = entry(40, true);
+        own.subject = false;
+        m_rounds.explosions = {own, entry(41, true), entry(42, false)};
+        m_in.knowledge = &m_agents;
+        m_in.round_knowledge = &m_rounds;
+    }
+
+    template <class T>
+    static std::shared_ptr<std::vector<T> const> published(std::vector<T> values) {
+        return std::make_shared<std::vector<T> const>(std::move(values));
+    }
+    static PlayerState agent(std::uint64_t id, std::uint8_t team) {
+        PlayerState a = bot(id, suit::SuitType::k_light);
+        a.spawn.team_id = team;
+        a.live.vitals.armor = 500;
+        return a;
+    }
+    static ObjectKnowledge entry(std::uint64_t id, bool known) {
+        return ObjectKnowledge{
+            .id = id, .owner = k_known, .team_id = 2, .subject = true, .known = known};
+    }
+    // Rail rounds, live and ended: the overview shows them as beams too.
+    static ProjectileState round(std::uint64_t id, std::uint8_t team) {
+        ProjectileState p;
+        p.spawn.id = id;
+        p.spawn.owner = team == 1 ? k_mate : k_known;
+        p.spawn.owner_team = team;
+        p.spawn.weapon = weapon::WeaponType::k_railgun;
+        p.live.position.x = static_cast<std::int64_t>(id) * mm;
+        return p;
+    }
+    static EndedRound ended(std::uint64_t id, std::uint8_t team) {
+        EndedRound r;
+        r.id = id;
+        r.owner = team == 1 ? k_mate : k_known;
+        r.owner_team = team;
+        r.weapon = weapon::WeaponType::k_railgun;
+        return r;
+    }
+    static DeployableState deployable(std::uint64_t id, std::uint8_t team) {
+        DeployableState d;
+        d.spawn.id = id;
+        d.spawn.owner = team == 1 ? k_mate : k_known;
+        d.spawn.team_id = team;
+        return d;
+    }
+    static Explosion blast(std::uint64_t id, std::uint8_t team) {
+        Explosion e;
+        e.projectile_id = id;
+        e.owner = team == 1 ? k_mate : k_known;
+        e.source_weapon = weapon::WeaponType::k_disc_launcher_s;
+        e.position.x = static_cast<std::int64_t>(id) * mm;
+        return e;
+    }
+
+    // Dead under the death cam in a ctf match: the re-spawned body is held.
+    void underTheDeathCam() {
+        m_view->match.mode = ModeKind::k_ctf;
+        m_view->local.has_body = true;
+        m_death.death_cam = DeathCam{};
+        m_death.death_cam_posed = true;
+        begin();
+        ASSERT_TRUE(m_state.spectator_hud_active);
+    }
+    // A shootout player waiting for its turn.
+    void waitingForItsTurn() {
+        m_view->match.mode = ModeKind::k_shootout;
+        m_view->local.has_body = false;
+        m_view->local.bodiless_kind = ui::BodilessKind::k_waiting_turn;
+        begin();
+        ASSERT_TRUE(m_state.spectator_hud_active);
+    }
+
+    void followMate(ui::FollowView view) {
+        m_cameras.spectating = true;
+        m_cameras.spectate.following = true;
+        m_cameras.spectate.target_id = k_mate;
+        ui::SpectatorFrame frame;
+        frame.follow_id = k_mate;
+        frame.view = view;
+        m_context.spectator_frame = frame;
+    }
+
+    template <class List, class IdOf>
+    static Ids idsOf(List const& list, IdOf id_of) {
+        Ids ids;
+        for (auto const& x : list) ids.push_back(static_cast<std::uint64_t>(id_of(x)));
+        return ids;
+    }
+    static Ids agentIds(std::vector<PlayerState> const& agents) {
+        return idsOf(agents, [](PlayerState const& a) { return a.spawn.agent_id; });
+    }
+    Ids rowIds() const {
+        return idsOf(m_state.spectator_rows,
+                     [](render::SpectatorRow const& r) { return r.agent_id; });
+    }
+
+    // The scene's four object lists hold exactly these ids, in this order.
+    static void expectObjects(FrameAssembly const& a, Ids const& rounds, Ids const& ended_rounds,
+                              Ids const& deployables, Ids const& blasts) {
+        EXPECT_EQ(idsOf(a.scene.projectiles, [](auto const& p) { return p.spawn.id; }), rounds);
+        EXPECT_EQ(idsOf(a.scene.ended_rounds, [](auto const& r) { return r.id; }), ended_rounds);
+        EXPECT_EQ(idsOf(a.scene.deployables, [](auto const& d) { return d.spawn.id; }),
+                  deployables);
+        EXPECT_EQ(idsOf(a.scene.explosions, [](auto const& e) { return e.projectile_id; }), blasts);
+    }
+    // The minimap's shots, beams and blasts; shots and blasts stand at x = their id in mm.
+    void expectOverviewObjects(Ids const& shots, Ids const& beams, Ids const& blasts) const {
+        OverviewFrame const& o = m_state.overview_frame;
+        EXPECT_EQ(idsOf(o.shots, [](auto const& s) { return s.x_mm; }), shots);
+        EXPECT_EQ(idsOf(o.beams, [](auto const& b) { return b.round_id; }), beams);
+        EXPECT_EQ(idsOf(o.blasts, [](auto const& b) { return b.x_mm; }), blasts);
+    }
+
+    std::vector<bool> drawnEnabled() const {
+        std::vector<bool> enabled;
+        for (render::HudElement const& e : drawnHudLayout(m_state).elements) {
+            enabled.push_back(e.enabled);
+        }
+        return enabled;
+    }
+
+    TeamKnowledge m_agents;
+    RoundKnowledge m_rounds;
+};
+
+TEST_F(TeamWatcherTest, TheDeathCamDrawsTeammatesAndKnownEnemiesOnly) {
+    ASSERT_NO_FATAL_FAILURE(underTheDeathCam());
+    FrameAssembly const a = assemble();
+    EXPECT_EQ(agentIds(a.scene.bots), (Ids{k_mate, k_known}));
+    EXPECT_EQ(agentIds(m_state.overview_agents), (Ids{k_side.agent_id, k_mate, k_known}));
+    EXPECT_EQ(a.scene.knowledge, &m_agents);
+}
+
+TEST_F(TeamWatcherTest, AWaitingShootoutPlayerSeesTeammatesAndKnownEnemiesOnly) {
+    ASSERT_NO_FATAL_FAILURE(waitingForItsTurn());
+    FrameAssembly const a = assemble();
+    EXPECT_EQ(agentIds(a.scene.bots), (Ids{k_mate, k_known}));
+    EXPECT_EQ(agentIds(m_state.overview_agents), (Ids{k_mate, k_known}));
+}
+
+TEST_F(TeamWatcherTest, AnEnemyAppearsWithItsFirstQuarter) {
+    ASSERT_NO_FATAL_FAILURE(underTheDeathCam());
+    (void)assemble();
+    m_agents.agents[1].gathered = k_info_quarter_duration;
+    EXPECT_EQ(agentIds(assemble().scene.bots), (Ids{k_mate, k_known, 7}));
+    EXPECT_EQ(agentIds(m_state.overview_agents), (Ids{k_side.agent_id, k_mate, k_known, 7}));
+}
+
+TEST_F(TeamWatcherTest, UnknownEnemyObjectsAreInNeitherTheSceneNorTheMinimap) {
+    ASSERT_NO_FATAL_FAILURE(underTheDeathCam());
+    FrameAssembly const a = assemble();
+    expectObjects(a, {10, 11}, {20, 21}, {30, 31}, {40, 41});
+    expectOverviewObjects({10, 11}, {10, 11, 20, 21}, {40, 41});
+}
+
+TEST_F(TeamWatcherTest, RubberPatchesFlagsAndTheRosterAreNotFiltered) {
+    ASSERT_NO_FATAL_FAILURE(waitingForItsTurn());
+    FrameAssembly const a = assemble();
+    EXPECT_EQ(a.scene.rubber_patches.size(), m_view->rubber_patches->size());
+    EXPECT_EQ(a.scene.flags.size(), m_view->flags->size());
+    EXPECT_EQ(m_state.overview_frame.flags.size(), m_view->flags->size());
+    ASSERT_EQ(a.scene.roster.size(), 1U);
+    EXPECT_EQ(a.scene.roster[0].agent_id, 8U);
+}
+
+TEST_F(TeamWatcherTest, WithoutATeamWatcherTheSceneListsEqualTheViews) {
+    struct Case {
+        char const* what;
+        bool spectator_hud;
+        std::function<void()> set;
+    };
+    std::vector<Case> const cases{
+        {"playing with a body", false, [this] { m_view->local.has_body = true; }},
+        {"a spectator", true,
+         [this] {
+             m_view->local.bodiless_kind = ui::BodilessKind::k_watching;
+             m_view->local.server_team = k_spectator_team;
+             m_in.knowledge = nullptr;
+             m_in.round_knowledge = nullptr;
+         }},
+        {"a kill-cam", true,
+         [this] {
+             m_death.killcam_on = true;
+             m_in.knowledge = nullptr;
+             m_in.round_knowledge = nullptr;
+         }},
+        {"a highlight", true,
+         [this] {
+             m_death.killcam_on = false;
+             m_view->highlight.active = true;
+         }},
+        {"a replay filtered by its POV agent's knowledge", true,
+         [this] {
+             m_view->highlight.active = false;
+             m_session.replay_mode = true;
+             m_in.knowledge = &m_agents;
+         }},
+        {"round knowledge alone", true,
+         [this] {
+             m_in.knowledge = nullptr;
+             m_in.round_knowledge = &m_rounds;
+         }},
+    };
+    for (Case const& c : cases) {
+        SCOPED_TRACE(c.what);
+        m_view->local.has_body = false;
+        c.set();
+        begin();
+        ASSERT_EQ(m_state.spectator_hud_active, c.spectator_hud);
+        FrameAssembly const a = assemble();
+        EXPECT_EQ(agentIds(a.scene.bots), agentIds(*m_view->others));
+        expectObjects(a, {10, 11, 12, 13}, {20, 21, 22, 23}, {30, 31, 32, 33}, {40, 41, 42, 43});
+        expectOverviewObjects({10, 11, 12, 13}, {10, 11, 12, 13, 20, 21, 22, 23}, {40, 41, 42, 43});
+        Ids everyone = agentIds(*m_view->others);
+        if (a.ego_in_world) everyone.insert(everyone.begin(), k_side.agent_id);
+        EXPECT_EQ(agentIds(m_state.overview_agents), everyone);
+    }
+}
+
+TEST_F(TeamWatcherTest, DebugSpectateDrawsTheWholeViewAndTheEgo) {
+    m_view->local.has_body = true;
+    m_cameras.debug_spectate = true;
+    beginAssemblyFrame(m_state, *m_view, m_session, m_death, true, m_in.now_ns);
+    FrameAssembly const a = assemble();
+    EXPECT_EQ(agentIds(a.scene.bots), (Ids{k_mate, k_known, 7, 8, k_side.agent_id}));
+    expectObjects(a, {10, 11, 12, 13}, {20, 21, 22, 23}, {30, 31, 32, 33}, {40, 41, 42, 43});
+}
+
+TEST_F(TeamWatcherTest, TheSpectatorHudListsOnlyTheOwnTeam) {
+    m_reload.spectator_hud_layout.elements = {
+        parseOk("type=player_list anchor=left size=380,300 team=0"),
+        parseOk("type=player_list anchor=left size=380,300 team=1"),
+        parseOk("type=player_list anchor=right size=380,300 team=2"),
+        parseOk("type=player_list anchor=right size=380,300 team=" +
+                std::to_string(int{render::k_hud_max_team})),
+        parseOk("type=player_list anchor=left size=380,300 team=1 enabled=0"),
+        parseOk("type=timeline anchor=bottom offset=0,-12 size=900,28"),
+    };
+    ASSERT_NO_FATAL_FAILURE(waitingForItsTurn());
+    (void)assemble();
+    EXPECT_EQ(rowIds(), (Ids{k_mate}));
+    EXPECT_EQ(drawnEnabled(), (std::vector<bool>{true, true, false, false, false, true}));
+}
+
+TEST_F(TeamWatcherTest, AFollowViewsPlayerLayoutListsOnlyTheOwnTeam) {
+    m_reload.hud_layout.elements = {
+        parseOk("type=player_list anchor=left size=300,180 team=follow"),
+        parseOk("type=player_list anchor=right size=300,180 team=2"),
+        parseOk("type=player_list anchor=right size=300,180 team=0"),
+    };
+    ASSERT_NO_FATAL_FAILURE(waitingForItsTurn());
+    followMate(ui::FollowView::k_first);
+    (void)assemble();
+    ASSERT_TRUE(m_state.follow_hud_active);
+    EXPECT_EQ(rowIds(), (Ids{k_mate}));
+    EXPECT_EQ(drawnEnabled(), (std::vector<bool>{true, false, true}));
+}
+
+TEST_F(TeamWatcherTest, TheEnemysListGoesWhenTheWatchStartsAndReturnsWhenItEnds) {
+    m_reload.spectator_hud_layout.elements = {
+        parseOk("type=player_list anchor=right size=380,300 team=2")};
+    ASSERT_NO_FATAL_FAILURE(waitingForItsTurn());
+    for (bool const watching : {false, true, false}) {
+        m_in.round_knowledge = watching ? &m_rounds : nullptr;
+        (void)assemble();
+        EXPECT_EQ(drawnEnabled(), (std::vector<bool>{!watching})) << watching;
+        EXPECT_EQ(rowIds(), watching ? (Ids{k_mate}) : (Ids{k_mate, k_known, 7, 8})) << watching;
+    }
+}
+
+TEST_F(TeamWatcherTest, AWatcherOfATeamlessSideKeepsEveryRowAndList) {
+    m_reload.spectator_hud_layout.elements = {
+        parseOk("type=player_list anchor=left size=380,300 team=0"),
+        parseOk("type=player_list anchor=right size=380,300 team=2")};
+    m_agents.side = KnowledgeSide{0, k_side.agent_id};
+    m_rounds.side = m_agents.side;
+    ASSERT_NO_FATAL_FAILURE(waitingForItsTurn());
+    FrameAssembly const a = assemble();
+    EXPECT_EQ(agentIds(a.scene.bots), (Ids{k_known})) << "a team-mate is an enemy of a lone side";
+    EXPECT_EQ(rowIds(), (Ids{k_mate, k_known, 7, 8}));
+    EXPECT_EQ(drawnEnabled(), (std::vector<bool>{true, true}));
 }
 
 // -- the hidden spectator HUD ----------------------------------------------------------------

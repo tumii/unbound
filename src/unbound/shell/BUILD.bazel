@@ -394,6 +394,25 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "watcher_filter_test",
+    srcs = ["watcher_filter_test.cc"],
+    deps = [
+        ":watcher_filter",
+        "//unbound/common:units",
+        "//unbound/game:knowledge",
+        "//unbound/state:agent",
+        "//unbound/state:deployable",
+        "//unbound/state:ended_round",
+        "//unbound/state:explosion",
+        "//unbound/state:knowledge",
+        "//unbound/state:projectile",
+        "//unbound/state:round_knowledge",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The live HUD layouts and crosshair set: re-parsed when the config lines change and re-read when
 # the hud or crosshair file changes on disk (the one shell module that reads the filesystem).
 cc_library(
@@ -833,6 +852,7 @@ cc_test(
         "//unbound/state:agent",
         "//unbound/state:rules",
         "//unbound/game:match_phase",
+        "//unbound/game:game_mode",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -1233,6 +1253,17 @@ cc_test(
         "//unbound/state:agent_identity",
         "//unbound/state:flag",
         "//unbound/state:rules",
+        "//src/unbound/overview",
+        "//src/unbound/ui:bodiless_kind",
+        "//unbound/common:weapon",
+        "//unbound/game:knowledge",
+        "//unbound/state:deployable",
+        "//unbound/state:ended_round",
+        "//unbound/state:explosion",
+        "//unbound/state:knowledge",
+        "//unbound/state:projectile",
+        "//unbound/state:round_knowledge",
+        "//unbound/state:rubber_patch",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -1619,6 +1650,9 @@ cc_test(
         "//unbound/state:agent",
         "//unbound/state:knowledge",
         "//unbound/structure:structure_primitive",
+        "//unbound/common:weapon",
+        "//unbound/state:explosion",
+        "//unbound/state:round_knowledge",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

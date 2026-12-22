@@ -29,6 +29,7 @@
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/vec3.hpp"
+#include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_phase.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/rules.hpp"
@@ -675,6 +676,105 @@ TEST_F(CamerasTest, SpectatorTargetsLeaveOutABodilessEgo) {
     std::vector<PlayerState> const targets = spectatorTargets(m_state, *m_in.view);
     ASSERT_EQ(targets.size(), 1u);
     EXPECT_EQ(targets[0].spawn.agent_id, 5u);
+}
+
+// The local player on `server_team` with agents 5 (team 1), 9 (team 2), 6 (team 1), 7 (team 0) and
+// 8 (k_max_teams) on the field.
+class OwnTeamTargetsTest : public CamerasTest {
+   protected:
+    using Ids = std::vector<std::uint64_t>;
+
+    void setTeamView(std::uint8_t server_team, bool playback = false, bool has_body = false) {
+        auto agent = [](std::uint64_t id, std::uint8_t team) {
+            PlayerState a = makeAgent(id);
+            a.spawn.team_id = team;
+            return a;
+        };
+        auto view = std::make_shared<SessionView>();
+        view->local.has_body = has_body;
+        view->local.bodiless_kind = ui::BodilessKind::k_waiting_turn;
+        view->local.server_team = server_team;
+        view->local.state = makeAgent(42);
+        view->replay_playback.active = playback;
+        view->replay_playback.live = playback;
+        view->others = std::make_shared<std::vector<PlayerState> const>(std::vector<PlayerState>{
+            agent(5, 1), agent(9, 2), agent(6, 1), agent(7, 0), agent(8, k_max_teams)});
+        m_in.view = view;
+    }
+
+    Ids targetIds() const {
+        Ids ids;
+        for (PlayerState const& a : spectatorTargets(m_state, *m_in.view)) {
+            ids.push_back(a.spawn.agent_id);
+        }
+        return ids;
+    }
+
+    Ids const m_everyone{5, 9, 6, 7, 8};
+};
+
+TEST_F(OwnTeamTargetsTest, ANumberedTeamsViewerFollowsOnlyItsTeamInTheViewsOrder) {
+    for (bool const has_body : {false, true}) {
+        setTeamView(1, false, has_body);
+        EXPECT_EQ(targetIds(), (Ids{5, 6})) << has_body;
+        setTeamView(2, false, has_body);
+        EXPECT_EQ(targetIds(), (Ids{9})) << has_body;
+        setTeamView(k_max_teams, false, has_body);
+        EXPECT_EQ(targetIds(), (Ids{8})) << has_body;
+    }
+}
+
+TEST_F(OwnTeamTargetsTest, APlaybackKeepsEveryAgent) {
+    setTeamView(1, true);
+    EXPECT_EQ(targetIds(), m_everyone);
+}
+
+TEST_F(OwnTeamTargetsTest, ASpectatorAndATeamlessPlayerKeepEveryAgent) {
+    setTeamView(k_spectator_team);
+    EXPECT_EQ(targetIds(), m_everyone);
+    setTeamView(0);
+    EXPECT_EQ(targetIds(), m_everyone);
+}
+
+TEST_F(OwnTeamTargetsTest, DebugSpectateKeepsEveryAgentAndAppendsTheEgo) {
+    m_state.debug_spectate = true;
+    setTeamView(1, false, true);
+    EXPECT_EQ(targetIds(), (Ids{5, 9, 6, 7, 8, 42}));
+}
+
+// A row click on an enemy never becomes the follow; the same click on a team-mate does.
+TEST_F(OwnTeamTargetsTest, AHudFollowOfAnEnemyNeverBecomesTheFollow) {
+    for (std::uint64_t const clicked : {std::uint64_t{9}, std::uint64_t{6}}) {
+        m_state = makeCameraState(m_session, m_config, Vec3d{});
+        setTeamView(1);
+        (void)watch();
+        ASSERT_TRUE(m_state.spectating);
+        followFromHud(m_state, clicked);
+        SpectatorStepContext context;
+        context.supports_mouselook = true;
+        context.destination = CameraPose{};
+        bool followed = false;
+        for (int frame = 0; frame < 300; ++frame) {
+            (void)watch();
+            (void)stepSpectatorCamera(m_state, m_in, context);
+            followed =
+                followed || (m_state.spectate.following && m_state.spectate.target_id == clicked);
+        }
+        EXPECT_EQ(followed, clicked == 6) << clicked;
+    }
+}
+
+TEST_F(OwnTeamTargetsTest, CyclingNeverLeavesTheOwnTeam) {
+    setTeamView(1);
+    (void)watch();
+    Ids seen;
+    for (int press = 0; press < 4; ++press) {
+        (void)run({SpectatorKey{{SpectatorCommandKind::k_next}}});
+        (void)watch();
+        ASSERT_TRUE(m_state.spectator_camera.target().has_value());
+        seen.push_back(*m_state.spectator_camera.target());
+    }
+    for (std::uint64_t const id : seen) EXPECT_TRUE(id == 5 || id == 6) << id;
 }
 
 TEST_F(CamerasTest, RefillSpectatorTargetsReplacesWhatTheVectorHeld) {
