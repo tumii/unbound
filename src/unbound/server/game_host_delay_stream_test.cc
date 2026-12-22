@@ -73,12 +73,11 @@ std::string const k_password = "pw";
 
 // Everything a delayed joiner gets nothing of.
 constexpr std::array k_withheld_types = {
-    MessageType::k_snapshot_part, MessageType::k_game_events,
-    MessageType::k_match_event,   MessageType::k_match_summary,
-    MessageType::k_poll_state,    MessageType::k_hit_confirm,
-    MessageType::k_damage_taken,  MessageType::k_agent_loadouts,
-    MessageType::k_voice_line,    MessageType::k_stats_batch,
-    MessageType::k_sim_rules,     MessageType::k_spawn_markers_batch};
+    MessageType::k_snapshot_part, MessageType::k_game_events,    MessageType::k_match_event,
+    MessageType::k_match_summary, MessageType::k_poll_state,     MessageType::k_hit_confirm,
+    MessageType::k_damage_taken,  MessageType::k_agent_loadouts, MessageType::k_voice_line,
+    MessageType::k_stats_batch,   MessageType::k_sim_rules,      MessageType::k_spawn_markers_batch,
+    MessageType::k_spectators};
 
 bool isWithheld(MessageType type) {
     return std::find(k_withheld_types.begin(), k_withheld_types.end(), type) !=

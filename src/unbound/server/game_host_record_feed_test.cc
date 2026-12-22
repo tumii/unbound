@@ -119,7 +119,8 @@ std::size_t countOf(Datagrams const& feed, MessageType type) {
 
 std::vector<MessageType> const k_convergent_order = {
     MessageType::k_roster,       MessageType::k_spawn_markers, MessageType::k_stats,
-    MessageType::k_session_info, MessageType::k_match_state,   MessageType::k_sim_rules};
+    MessageType::k_session_info, MessageType::k_match_state,   MessageType::k_sim_rules,
+    MessageType::k_spectators};
 
 std::vector<ChatLine> chatLinesOf(Datagrams const& feed) {
     std::vector<ChatLine> out;
@@ -138,7 +139,7 @@ TEST(GameHostRecordFeedTest, IsOffByDefault) {
     EXPECT_TRUE(rig.host.takeRecordFeed().empty());
 }
 
-TEST(GameHostRecordFeedTest, EnablingQueuesTheSixConvergentTypesOnceWithoutAJoiner) {
+TEST(GameHostRecordFeedTest, EnablingQueuesTheSevenConvergentTypesOnceWithoutAJoiner) {
     Rig rig(egoWorld());
     rig.host.setRecordFeed(true);
     EXPECT_EQ(typesOf(rig.host.takeRecordFeed()), k_convergent_order);
@@ -362,9 +363,7 @@ TEST(GameHostRecordFeedTest, ChangeMapFeedsTheConvergentGroupForTheNewMap) {
     (void)rig.host.takeRecordFeed();
     rig.host.changeMap("flat2", makeFlatMap(), egoWorld());
     std::vector<std::vector<std::byte>> const feed = rig.host.takeRecordFeed();
-    for (MessageType const type :
-         {MessageType::k_roster, MessageType::k_spawn_markers, MessageType::k_stats,
-          MessageType::k_session_info, MessageType::k_match_state, MessageType::k_sim_rules}) {
+    for (MessageType const type : k_convergent_order) {
         EXPECT_EQ(countOf(feed, type), 1u) << static_cast<int>(type);
     }
     for (std::vector<std::byte> const& datagram : feed) {

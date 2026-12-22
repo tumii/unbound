@@ -14,6 +14,7 @@ bool isConvergentMessage(MessageType type) {
         case MessageType::k_session_info:
         case MessageType::k_match_state:
         case MessageType::k_sim_rules:
+        case MessageType::k_spectators:
             return true;
         default:
             return false;

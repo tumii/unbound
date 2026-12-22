@@ -13,12 +13,12 @@
 
 namespace unbound::replay {
 
-/// \brief The six message types the host restates on a cadence (k_roster, k_spawn_markers,
-///   k_stats, k_session_info, k_match_state, k_sim_rules); true for exactly those.
+/// \brief The seven message types the host restates on a cadence (k_roster, k_spawn_markers,
+///   k_stats, k_session_info, k_match_state, k_sim_rules, k_spectators); true for exactly those.
 [[nodiscard]] bool isConvergentMessage(MessageType type);
 
 /// \brief Whether a received or fed datagram of `type` is written to a `role` recording.
-/// \detail Both roles: the six convergent types, k_chat_line, k_match_event, k_match_summary,
+/// \detail Both roles: the seven convergent types, k_chat_line, k_match_event, k_match_summary,
 ///   k_agent_loadouts, k_game_events, k_voice_line. k_client only, in addition: k_hit_confirm,
 ///   k_team_assigned.
 ///   False for every other type (including k_welcome, k_snapshot, which becomes a world

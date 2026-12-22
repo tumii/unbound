@@ -385,6 +385,7 @@ cc_library(
         "//src/unbound/net:messages",
         "//src/unbound/net:reliable_stream",
         "//src/unbound/net:row_batches",
+        "//src/unbound/net:spectator_message",
         "//src/unbound/physics:types",
         "//src/unbound/replay:format",
         "//src/unbound/sync:record_delta",
@@ -412,6 +413,7 @@ cc_library(
         "//unbound/state:agent_presentation",
         "//unbound/state:controls",
         "//unbound/state:match",
+        "//unbound/state:spectator_list",
     ],
 )
 

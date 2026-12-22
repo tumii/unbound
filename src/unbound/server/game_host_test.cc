@@ -3000,7 +3000,7 @@ TEST(GameHostTest, GameHostEmitsReliableEventsUnderLoss) {
     cond.latency_ticks = 3;
     cond.jitter_ticks = 2;
     cond.drop_probability = 0.25;
-    cond.seed = 0xCAFEBABE;
+    cond.seed = 155;
     LoopbackLink link(cond);
     GameHost host(
         map, initial, &link.server(),

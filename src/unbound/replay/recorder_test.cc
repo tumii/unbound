@@ -90,9 +90,10 @@ std::vector<MessageType> everyMessageType() {
 
 std::set<MessageType> const k_convergent = {
     MessageType::k_roster,       MessageType::k_spawn_markers, MessageType::k_stats,
-    MessageType::k_session_info, MessageType::k_match_state,   MessageType::k_sim_rules};
+    MessageType::k_session_info, MessageType::k_match_state,   MessageType::k_sim_rules,
+    MessageType::k_spectators};
 
-TEST(RecordedMessageTest, ConvergentIsExactlyTheSixRestatedTypes) {
+TEST(RecordedMessageTest, ConvergentIsExactlyTheSevenRestatedTypes) {
     std::vector<MessageType> const all = everyMessageType();
     ASSERT_FALSE(all.empty());
     for (MessageType type : all) {
