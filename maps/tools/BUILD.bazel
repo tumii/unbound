@@ -383,6 +383,7 @@ js_check_test(
 EDITOR_LOGIC = [
     "editor/png.js",
     "editor/zip.js",
+    "editor/frames.js",
     "editor/model.js",
     "editor/brushes.js",
     "editor/geometry.js",
