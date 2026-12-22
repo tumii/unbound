@@ -830,6 +830,7 @@ void GameHost::setSpectatorDelay(int seconds) {
     m_delay_ring.reset();
     if (seconds > 0) m_delay_ring.emplace(seconds * k_ticks_per_second + k_delay_ring_slack_ticks);
     m_delay_ring_is_new = m_delay_ring.has_value();
+    for (Joiner& joiner : m_joiners) joiner.next_batch.reset();
 }
 
 bool GameHost::joinerDelayed(Joiner const& joiner) const {
@@ -846,6 +847,7 @@ void GameHost::refreshDelay(Joiner& joiner) {
     if (delayed == joiner.delayed) return;
     if (delayed) {
         joiner.delayed = true;
+        joiner.next_batch.reset();
         joiner.loadouts_owed = false;
         joiner.owed_summaries.clear();
         sendDelayState(joiner);
@@ -883,6 +885,36 @@ void GameHost::refreshDelays() {
         } catch (std::exception const& e) {
             countSendFailure(joiner, e);
         }
+    }
+}
+
+void GameHost::sendDelayBatches(Joiner& joiner) {
+    std::int64_t const delay_ticks = m_spectator_delay_s * k_ticks_per_second;
+    if (!joiner.next_batch) joiner.next_batch = m_delay_ring->startFor(delay_ticks);
+    if (!joiner.next_batch) return;
+    joiner.next_batch = std::max(*joiner.next_batch, m_delay_ring->oldest().value_or(0));
+    int queued = 0;
+    while (queued < k_delay_batches_per_tick &&
+           joiner.reliable.outboxRoom() > k_delay_outbox_reserve) {
+        std::vector<std::byte> const* const batch =
+            m_delay_ring->dueBatch(*joiner.next_batch, delay_ticks);
+        if (batch == nullptr) return;
+        if (batch->size() <= k_max_message_bytes) {
+            joiner.reliable.send(*batch);
+            ++*joiner.next_batch;
+            ++queued;
+            continue;
+        }
+        if (!m_long_delay_batch_logged) {
+            m_long_delay_batch_logged = true;
+            std::printf(
+                "[net] a delayed-stream batch of %zu bytes is too long to send; skipped to "
+                "the next key\n",
+                batch->size());
+        }
+        std::optional<std::uint64_t> const key = m_delay_ring->nextKeyAfter(*joiner.next_batch);
+        if (!key) return;
+        joiner.next_batch = key;
     }
 }
 
@@ -1302,6 +1334,7 @@ void GameHost::changeMap(std::string map_name, GameMap map, WorldState initial) 
         joiner.last_poll = PollState{};
     }
     ++m_map_generation;
+    m_long_delay_batch_logged = false;
     m_local_spawn_marker.reset();
     m_local_last_spawn_request.reset();
     m_spawn_markers_dirty = true;
@@ -1708,6 +1741,7 @@ void GameHost::onHello(PeerId peer, std::uint32_t nonce) {
     // A restarted stream takes the delay rule as it is now. A kept one may only turn delayed here:
     // its switch to live, with all that a live joiner needs, is refreshDelay's.
     joiner->delayed = joinerDelayed(*joiner) || (!restarts_stream && joiner->delayed);
+    joiner->next_batch.reset();
     if (joiner->delayed) {
         joiner->loadouts_owed = false;
         joiner->owed_summaries.clear();
@@ -2876,16 +2910,21 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
     m_last_broadcast_scores = m_server.match().team_scores;
     if (m_delay_ring) {
         m_delay_ring->tick(m_server.state(), m_server.presentation(), m_map_generation);
+        for (Joiner& joiner : m_joiners) {
+            if (joiner.delayed) sendDelayBatches(joiner);
+        }
     }
     // Reliable sub-streams: first sends, timeout resends, and the ack owed to
     // each joiner. Empty on a healthy link once everything queued is acked.
     for (Joiner& joiner : m_joiners) {
         try {
             restateLostState(joiner);
-            for (std::vector<std::byte>& datagram :
-                 joiner.reliable.drainOutgoing(static_cast<std::int64_t>(m_ticks_since_start))) {
+            std::vector<std::vector<std::byte>> outgoing =
+                joiner.reliable.drainOutgoing(static_cast<std::int64_t>(m_ticks_since_start));
+            for (std::vector<std::byte>& datagram : outgoing) {
                 m_link->sendTo(joiner.peer, std::move(datagram));
             }
+            if (joiner.delayed && !outgoing.empty()) joiner.send_failures = 0;
         } catch (std::exception const& e) {
             countSendFailure(joiner, e);
         }
