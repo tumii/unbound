@@ -6166,6 +6166,38 @@ TEST(GameHostForfeitTest, ADuelistJoinersSpectateRequestInLiveIsRefusedPrivately
     EXPECT_TRUE(hasAgent(d.host.state(), d.a.agent_id));
 }
 
+// The duel's queue is the ego and A, still in the slots, once C, which waited behind them, is gone.
+void expectOnlyTheDuelistsQueue(WireDuel& d, std::uint64_t gone) {
+    std::vector<std::uint64_t> const expected{k_ego_agent_id, d.a.agent_id};
+    EXPECT_EQ(d.host.match().queue, expected) << "agent " << gone << " must be off the queue";
+    EXPECT_EQ(d.host.joinerCount(), 1u);
+    EXPECT_FALSE(d.host.requestForfeit(d.a.agent_id)) << "nobody waits to take A's slot";
+}
+
+TEST(GameHostDuelQueueTest, AWaitingJoinerThatLeavesIsOffTheQueue) {
+    WireDuel d(600);
+    d.tick();
+    ASSERT_EQ(d.host.match().queue.size(), 3u);
+    ASSERT_FALSE(isDuelistIn(d.host.match(), d.c.agent_id)) << "setup: C waits";
+
+    d.c.link->send(encodeLeave(/*stream_epoch=*/0));  // the nonce of its Hello
+    for (int t = 0; t < 5; ++t) d.tick();
+    expectOnlyTheDuelistsQueue(d, d.c.agent_id);
+}
+
+TEST(GameHostDuelQueueTest, AWaitingJoinerThatTimesOutIsOffTheQueue) {
+    WireDuel d(600);
+    d.tick();
+    ASSERT_EQ(d.host.match().queue.size(), 3u);
+    ASSERT_FALSE(isDuelistIn(d.host.match(), d.c.agent_id)) << "setup: C waits";
+
+    for (int t = 0; t < k_client_timeout_ticks + 10; ++t) {
+        if (t % 50 == 0) d.a.link->send(encodePing(t));  // A stays, C is silent
+        tickHost(d.host, d.link, {&d.a});
+    }
+    expectOnlyTheDuelistsQueue(d, d.c.agent_id);
+}
+
 // tdm with 0 lives per team: both teams stand on bodies, so the match stays live; a joiner who
 // switches teams loses its body and its spawn request is refused.
 TEST(GameHostLivesTest, AJoinersSpawnRequestOnATeamAtZeroLivesGetsTheLineAndNoBody) {

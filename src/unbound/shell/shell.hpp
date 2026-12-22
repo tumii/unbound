@@ -58,8 +58,9 @@ struct ShellState {
     /// Only stepShell writes it; consumers get it as `ColorPalette const&`.
     ColorPalette palette;
     /// The voice timers folded from the published chat ring; stepShell folds it every frame
-    /// (foldVoiceTimers, each timer with its speaker's voiceSpeakerTeam); the app reads it through
-    /// voiceTimerRows.
+    /// (foldVoiceTimers, each timer with its speaker's voiceSpeakerTeam: looked up in the published
+    /// stats, then among the drawn agents, the local one included while it has a body); the app
+    /// reads it through voiceTimerRows.
     VoiceTimerState voice_timers;
 };
 

@@ -32,9 +32,10 @@ class SnapshotBuffer;
 ///   While the tap is disabled or null, the poll renders as described above and pushes each
 ///   device chunk to an enabled tap with the render time passed to renderChunk. Without an audio
 ///   device nothing is pushed.
-///   `knowledge` (nullable, null like a list that is not `active`): read each poll; an event for
-///   which `soundAudible` is false is dropped when it is drained, and the mixer gets `audibleScene`
-///   of the scene. An event is judged once, with the list of the poll that drains it.
+///   `knowledge` (nullable, null like a list that is not `active`): read each poll, after `queue`
+///   is drained; an event for which `soundAudible` is false is dropped when it is drained, and the
+///   mixer gets `audibleScene` of the scene. An event is judged once, with the list of the poll
+///   that drains it.
 /// \pre every pointer except `tap` and `knowledge` is non-null; every non-null pointer
 ///   outlives the call.
 void runSoundThread(std::stop_token stop_token, SoundQueue* queue,

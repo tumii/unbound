@@ -150,9 +150,10 @@ enum class LoopKind : std::uint8_t {
 };
 
 /// \brief One continuous source that should sound now.
-/// \detail `source_id`: the agent id for agent loops, the projectile id for k_flyby. `owner`: the
-///   round's owner for k_flyby, equal to `source_id` otherwise. `weapon`: the chaingun for k_spin,
-///   the round's weapon for k_flyby, k_none otherwise. `position` mm, `velocity` mm/s.
+/// \detail `source_id`: the agent id for agent loops, the projectile id for k_flyby, the round's id
+///   for k_beam_hum. `owner`: the round's owner for k_flyby and k_beam_hum, equal to `source_id`
+///   otherwise. `weapon`: the chaingun for k_spin, the round's weapon for k_flyby and k_beam_hum,
+///   k_none otherwise. `position` mm, `velocity` mm/s.
 ///   `carve_work` [0,1] for k_attach only. `spin_levels` for k_spin only: the sim's spin level per
 ///   barrel cluster in [0, 1] (chaingunSpinLevels; [1] is meaningful only when
 ///   spinRotorCount(weapon) == 2).

@@ -73,21 +73,14 @@ TEST(HudRowMetricsTest, ARowFitsItsPitchAtFontTenAndOutgrowsItAtFontEight) {
     EXPECT_GT(rowContentHeight(touches), touches.pitch_px);
 }
 
-TEST(WeaponsBackdropHeightTest, AtFullFontEqualsTheBackdropRectForEveryRowCount) {
-    HudRect const panel{20.0f, 300.0f, 216.0f, 176.0f};
-    for (std::size_t rows = 0; rows <= k_hud_weapons_max_rows; ++rows) {
-        EXPECT_FLOAT_EQ(weaponsBackdropHeight(rows, k_hud_row_full_font_px),
-                        weaponsBackdropRect(panel, rows).h)
-            << rows;
-    }
-}
-
-TEST(WeaponsBackdropHeightTest, AtFontTenIsTheScaledPitchesPlusBothMargins) {
-    HudRowMetrics const m = hudRowMetrics(10.0f);
-    for (std::size_t const rows : {std::size_t{1}, k_hud_weapons_max_rows}) {
-        EXPECT_FLOAT_EQ(weaponsBackdropHeight(rows, 10.0f),
-                        static_cast<float>(rows) * m.pitch_px + 2.0f * m.backdrop_margin_px)
-            << rows;
+TEST(WeaponsBackdropHeightTest, EveryRowCountIsItsPitchesPlusBothMarginsAtTheFont) {
+    for (float const font_px : {10.0f, k_hud_row_full_font_px}) {
+        HudRowMetrics const m = hudRowMetrics(font_px);
+        for (std::size_t rows = 1; rows <= k_hud_weapons_max_rows; ++rows) {
+            EXPECT_FLOAT_EQ(weaponsBackdropHeight(rows, font_px),
+                            static_cast<float>(rows) * m.pitch_px + 2.0f * m.backdrop_margin_px)
+                << rows << " rows at font " << font_px;
+        }
     }
 }
 

@@ -107,8 +107,8 @@ struct ReliableStreamConfig {
     ///   sample, by Karn's rule or through addRttSample, and reset() start it over too. For an end
     ///   that may get no sample from outside the stream: a timeout below the round trip resends
     ///   every seq before its ack, so no ack would ever correct it.
-    ///   The sample is the round trip when nothing was lost, and too long otherwise.
-    /// \pre At least 0.
+    ///   The sample is the round trip when nothing was lost, and possibly too long after a loss.
+    ///   A negative value acts as 0.
     int resent_sample_after_acks = 0;
     /// \brief The most bytes one bundle drainOutgoing or drainAck returns takes.
     /// \detail The default never needs fragmenting by UdpChannel.

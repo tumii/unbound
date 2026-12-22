@@ -381,8 +381,10 @@ constexpr std::array<std::pair<std::string_view, std::string_view>, 37> k_field_
      "Seconds a fresh spawn is held before it can move, fire or take damage. 0 means live at "
      "once."},
     {"spectator_delay_s",
-     "Seconds non-admin spectators watch the match late; they cannot use commands or vote. Duel "
-     "and slice-wars spectators stay live. 0: no delay."},
+     "Seconds non-admin spectators watch the match late. So do joiners without a team pick yet, "
+     "and players on a team who had no body for 60 s in total while owed one. Whoever watches "
+     "late cannot use commands or vote. The server browser's overview is as late. Duel and "
+     "slice-wars spectators stay live. 0: no delay."},
     {"spawn_reservation_distance_m",
      "Closest a spawn pick may be to a teammate's chosen spot, in metres."},
     {"suit_cap_light",

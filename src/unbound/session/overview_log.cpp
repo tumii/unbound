@@ -2,8 +2,6 @@
 
 #include "src/unbound/session/overview_log.hpp"
 
-#include <utility>
-
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/world/overview_terrain.hpp"

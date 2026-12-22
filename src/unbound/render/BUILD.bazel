@@ -338,7 +338,6 @@ cc_test(
         ":spectator_hud_geometry",
         ":ui_scale",
         "//src/unbound/config",
-        "//unbound/common:suit",
         "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",

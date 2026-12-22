@@ -26,7 +26,7 @@
 // ISSUE 26-09-03-02 HUD layout and crosshair editor postponed work and nits
 namespace unbound::render {
 
-/// \brief The eight edge/corner/center screen references a HUD element's `anchor` and `pivot`
+/// \brief The nine edge/corner/center screen references a HUD element's `anchor` and `pivot`
 ///   tokens name.
 enum class HudAnchor : std::uint8_t {
     k_top_left,
@@ -82,8 +82,8 @@ enum class HudTimerSide : std::uint8_t { k_offense, k_defense };
 enum class HudShowWhen : std::uint8_t { k_always, k_follow };
 
 /// \brief The highest team number `team=` accepts (`player_list`, `voice_timers`); equal to
-/// game/game_mode.hpp's
-///   `k_max_teams` (render/hud.cpp static_asserts it; this leaf may not depend on `world`).
+///   game/game_mode.hpp's `k_max_teams` (render/hud.cpp static_asserts it; this leaf may not
+///   depend on `world`).
 inline constexpr std::uint8_t k_hud_max_team = 4;
 
 /// \brief Which player reading a `bar` element shows; the grammar's `stat=` words are
@@ -200,8 +200,9 @@ struct HudElement {
     ///   team_bg".
     bool team_bg = false;
     /// \brief `player_list` and `voice_timers` only (0..k_hud_max_team). `player_list`: 0 = every
-    ///   player, else the team listed. `voice_timers`: 0 = the viewer's own side, else the team
-    ///   whose timers are meant. Stays 0 while `team_follow` is set.
+    ///   player, else the team listed. `voice_timers`: 0 = the followed player's team while
+    ///   one is followed, else every team; any other value is the team whose timers are meant.
+    ///   Stays 0 while `team_follow` is set.
     std::uint8_t team = 0;
     /// \brief `voice_timers` only: which box (HudState::offense_timers or defense_timers; with
     ///   `team` 1..k_hud_max_team, team_offense_timers or team_defense_timers).
@@ -276,7 +277,8 @@ struct HudParseError {
 ///   0..k_hud_max_team (anything else, including a non-integer, a sign, more than 3 digits such as
 ///   "0004" or an out-of-range value, is "team must be 0..4"); `follow` sets `team_follow` and
 ///   leaves `team` 0. `voice_timers` accepts an optional `team=` with the same value rule; absent
-///   is 0, the viewer's own side. `team=` on any other type is "unknown key: team".
+///   is 0 (see HudElement::team). `team=` on any other type is "unknown key: team"; a value that
+///   breaks the rule above is reported first, as "team must be 0..4".
 /// \detail `when=always|follow` and `mirror=none|follow` are optional on every type (any other
 ///   value: "when must be always or follow" / "mirror must be none or follow"); absent is
 ///   `always` / `none`. When a line repeats `when=`, `mirror=` or `team=`, the last one wins.
@@ -362,7 +364,7 @@ struct HudPoint {
 
 /// \brief Resolves `e`'s screen rect for a `viewport_w` x `viewport_h` window.
 /// \detail The anchor point is `e.anchor`'s screen reference (a corner, an edge midpoint, or the
-///   center) plus `e.offset_x`/`e.offset_y`. The element's own `e.pivot` point (same eight
+///   center) plus `e.offset_x`/`e.offset_y`. The element's own `e.pivot` point (same nine
 ///   references, but as a fraction of the element's own w/h) is placed exactly there, so the rect's
 ///   top-left is `anchor_point - pivot_fraction * size`. `size` is `e.width`/`e.height` when both
 ///   are positive; otherwise (including every one of `k_fps`, `k_ping`, `k_text`, `k_line`,
@@ -435,8 +437,8 @@ struct HudFit {
 ///   screen reference plus its offset (the point resolveHudRect places its pivot on). g = 16 px. In
 ///   every edge computation below (L, R, T, B), an enabled `panel` that shares a non-empty `group`
 ///   with an enabled `weapons` element counts with height `max(h, k_hud_weapons_max_rows *
-///   k_hud_row_pitch_px + 2 * k_hud_row_backdrop_margin_px)`, its bottom edge fixed (the height
-///   weaponsBackdropRect gives a weapons backdrop for the heavy's six rows).
+///   k_hud_row_pitch_px + 2 * k_hud_row_backdrop_margin_px)`, its bottom edge fixed
+///   (`weaponsBackdropHeight(k_hud_weapons_max_rows, 16)`).
 ///   - `compass`: width = 2*min(cx - L, R - cx) - 2g, where cx is its anchor point's x, L the max
 ///     right edge (x + w) of group `status` (0 if the group is empty) and R the min left edge of
 ///     group `weapons` (viewport_w if empty). Height unchanged.
@@ -570,14 +572,6 @@ struct CrosshairSet {
 /// \detail It is that file's layout, so fitHudLines' no-overlap guarantee for the shipped file
 ///   holds for these lines too. GameConfig's hud_element defaults are the same text.
 [[nodiscard]] std::array<std::string, 64> defaultHudLines();
-
-/// \brief A weapons backdrop panel's rect for `row_count` drawn rows: `rect` with its bottom
-///   edge, x and width kept and its height set to `row_count * k_hud_row_pitch_px + 2 *
-///   k_hud_row_backdrop_margin_px` (render/hud_row_geometry.hpp).
-/// \detail The height may be smaller or larger than `rect.h`. `row_count == 0` gives height 0
-///   at the bottom edge: `{rect.x, rect.y + rect.h, rect.w, 0}`. Pure.
-/// \pre row_count <= k_hud_weapons_max_rows.
-[[nodiscard]] HudRect weaponsBackdropRect(HudRect const& rect, std::size_t row_count);
 
 /// \brief The shipped voice-menu element line, the same as configs/default.hud.cfg's.
 inline constexpr std::string_view k_default_voice_menu_line =

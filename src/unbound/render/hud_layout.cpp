@@ -941,13 +941,6 @@ std::string noRoomWarning(std::string const& name, float viewport_w, float viewp
 
 }  // namespace
 
-HudRect weaponsBackdropRect(HudRect const& rect, std::size_t row_count) {
-    if (row_count == 0) return HudRect{rect.x, rect.y + rect.h, rect.w, 0.0f};
-    float const h = (static_cast<float>(row_count) * k_hud_row_pitch_px) +
-                    (2.0f * k_hud_row_backdrop_margin_px);
-    return HudRect{rect.x, rect.y + rect.h - h, rect.w, h};
-}
-
 HudFit fitHudLines(std::array<std::string, 64> const& lines, float viewport_w, float viewport_h) {
     HudFit fit{.lines = lines, .warnings = {}};
     std::vector<FitCandidate> candidates;
