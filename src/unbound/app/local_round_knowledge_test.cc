@@ -117,7 +117,8 @@ struct Scene {
         return step();
     }
     [[nodiscard]] bool passed(std::uint64_t id) const {
-        return std::ranges::find(state.passed_explosions, id) != state.passed_explosions.end();
+        return std::ranges::find(state.passed_explosions, id, &PassedExplosion::projectile_id) !=
+               state.passed_explosions.end();
     }
 };
 

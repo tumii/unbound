@@ -3053,6 +3053,8 @@ cc_library(
         ":preview_overlays",
         "//src/unbound/shell:session_datums",
         "//src/unbound/visibility:round_knowledge",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
         "//unbound/state:events",
         "//unbound/state:explosion",
         "//unbound/state:knowledge",

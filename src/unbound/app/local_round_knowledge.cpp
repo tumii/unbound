@@ -39,18 +39,21 @@ RoundKnowledge const* updateLocalRoundKnowledge(LocalRoundKnowledge* state, Sess
     world.projectiles = *view.projectiles;
 
     std::vector<ExplosionEvent> events;
-    std::vector<std::uint64_t> in_view;
+    std::vector<PassedExplosion> in_view;
     in_view.reserve(view.explosions->size());
     for (Explosion const& e : *view.explosions) {
-        in_view.push_back(e.projectile_id);
-        if (std::ranges::binary_search(state->passed_explosions, e.projectile_id)) continue;
+        PassedExplosion const key{e.projectile_id, e.position};
+        in_view.push_back(key);
+        if (std::ranges::find(state->passed_explosions, key) != state->passed_explosions.end()) {
+            continue;
+        }
         events.push_back(
             {e.spawn_timestamp, e.owner, e.projectile_id, e.source_weapon, e.position});
     }
-    std::ranges::sort(in_view);
 
-    state->knowledge = visibility::stepRoundKnowledge(
-        state->held ? state->knowledge : RoundKnowledge{}, world, *agents, events);
+    RoundKnowledge const none;
+    state->knowledge = visibility::stepRoundKnowledge(state->held ? state->knowledge : none, world,
+                                                      *agents, events);
     state->held = true;
     state->round_epoch = view.round_epoch;
     state->passed_explosions = std::move(in_view);
