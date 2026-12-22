@@ -374,6 +374,25 @@ cc_test(
     ],
 )
 
+# What a team watcher sees of the world: the scene lists reduced to what its team knows of.
+cc_library(
+    name = "watcher_filter",
+    srcs = ["watcher_filter.cpp"],
+    hdrs = ["watcher_filter.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//unbound/kinematics:knowledge",
+        "//unbound/kinematics:round_knowledge",
+        "//unbound/state:agent",
+        "//unbound/state:deployable",
+        "//unbound/state:ended_round",
+        "//unbound/state:explosion",
+        "//unbound/state:knowledge",
+        "//unbound/state:projectile",
+        "//unbound/state:round_knowledge",
+    ],
+)
+
 # The live HUD layouts and crosshair set: re-parsed when the config lines change and re-read when
 # the hud or crosshair file changes on disk (the one shell module that reads the filesystem).
 cc_library(
