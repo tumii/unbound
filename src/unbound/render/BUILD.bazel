@@ -373,6 +373,15 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 
+# The row sizes of a `bar` or `weapons` HUD element at its own `font=`, pure.
+cc_library(
+    name = "hud_row_scale",
+    srcs = ["hud_row_scale.cpp"],
+    hdrs = ["hud_row_scale.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [":hud_row_geometry"],
+)
+
 # Pure fit/projection/symbol-size math for the `minimap` HUD element -- no
 # ImGui, no SDL; render/hud.cpp's drawMinimapElement is the one drawer.
 cc_library(

@@ -373,6 +373,8 @@ render:hud_bar_values -> render:speed_unit
 render:weapon_pips -> state
 
 render:hud_layout -> render:hud_row_geometry
+# The bar and weapons row sizes at an element's own font= are the row constants scaled.
+render:hud_row_scale -> render:hud_row_geometry
 # render:crosshair_tilt: the drop is two crosshairOffsetYPx readings; its segments are HudPoints.
 render:crosshair_tilt -> render:fov
 render:crosshair_tilt -> render:hud_layout
