@@ -389,7 +389,10 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
             });
         } else if (watcher && in.knowledge->side.team_id == 0) {
             std::erase_if(state.spectator_rows, [&](render::SpectatorRow const& row) {
-                return row.agent_id != in.knowledge->side.agent_id;
+                return row.agent_id != in.knowledge->side.agent_id &&
+                       std::ranges::none_of(state.spectator_targets, [&](PlayerState const& agent) {
+                           return agent.spawn.agent_id == row.agent_id;
+                       });
             });
         }
         hud.spectator_rows = &state.spectator_rows;

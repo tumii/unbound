@@ -179,8 +179,10 @@ struct SpectatorStepContext {
 
 /// \brief The agents the spectator cameras step, cycle and follow: `*view.others`; while not
 ///   `state.debug_spectate` and with a `localSide`, only those that are not `isKnowledgeSubject` of
-///   it (the own team; nobody for a teamless player); plus the ego's `view.local.state` appended
-///   last while `state.debug_spectate` is on and the ego has a body.
+///   it (the own team), and for a teamless side (`team_id == 0`) also every agent that carries a
+///   flag of `*view.flags` (`flagIndexHeldBy`), so nobody while no flag is carried; plus the ego's
+///   `view.local.state` appended last while `state.debug_spectate` is on and the ego has a body.
+/// \pre view.others and view.flags are non-null.
 /// \detail The local agent id given to `localSide` (shell/local_side.hpp) is
 ///   `view.local.agent_id.value_or(k_ego_agent_id)`. The order is that of `*view.others`. Without a
 ///   local side every agent stays: a spectator (`k_spectator_team`), any playback (a kill-cam, a
@@ -192,7 +194,7 @@ struct SpectatorStepContext {
 
 /// \brief Replaces the contents of `*targets` with spectatorTargets(state, view), reusing its
 ///   capacity.
-/// \pre `targets` is non-null.
+/// \pre `targets`, view.others and view.flags are non-null.
 void refillSpectatorTargets(CameraState const& state, SessionView const& view,
                             std::vector<PlayerState>* targets);
 

@@ -3254,6 +3254,50 @@ cc_test(
     ],
 )
 
+# Smoke: a dead player of a teamless match presses the next-player key while an unseen enemy carries
+# the flag: knowledge, cameras and frame assembly show that carrier and nobody else.
+cc_test(
+    name = "spectate_flag_carrier_smoke_test",
+    srcs = ["spectate_flag_carrier_smoke_test.cc"],
+    deps = [
+        "//src/unbound/config",
+        "//src/unbound/input:bindings",
+        "//src/unbound/overview",
+        "//src/unbound/overview:overview_structure_levels",
+        "//src/unbound/render:api",
+        "//src/unbound/render:spectator_row",
+        "//src/unbound/shell:cameras",
+        "//src/unbound/shell:death",
+        "//src/unbound/shell:frame_assembly",
+        "//src/unbound/shell:frame_inputs",
+        "//src/unbound/shell:funnel_state",
+        "//src/unbound/shell:hot_reload",
+        "//src/unbound/shell:requests",
+        "//src/unbound/shell:routing",
+        "//src/unbound/shell:screen_state",
+        "//src/unbound/shell:session_datums",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/ui:spectator_camera",
+        "//src/unbound/visibility:knowledge",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:overview_level",
+        "//unbound/common:angle",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/game:flag",
+        "//unbound/game:game_mode",
+        "//unbound/game:knowledge",
+        "//unbound/kinematics:knowledge",
+        "//unbound/state:agent",
+        "//unbound/state:flag",
+        "//unbound/state:knowledge",
+        "//unbound/state:round_knowledge",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Smoke: a joiner over loopback UDP still knows a turret it found before a death, in the held body far
 # from it that answers the death.
 cc_test(

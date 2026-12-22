@@ -62,6 +62,7 @@
 #include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/game/bot_name.hpp"
+#include "unbound/game/flag.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/knowledge.hpp"
 #include "unbound/kinematics/tuning.hpp"
@@ -2283,12 +2284,13 @@ class TeamWatcherTest : public FrameAssemblyTest {
         ASSERT_FALSE(m_state.spectator_hud_active);
     }
 
-    void followMate(ui::FollowView view) {
+    void followMate(ui::FollowView view) { follow(k_mate, view); }
+    void follow(std::uint64_t id, ui::FollowView view) {
         m_cameras.spectating = true;
         m_cameras.spectate.following = true;
-        m_cameras.spectate.target_id = k_mate;
+        m_cameras.spectate.target_id = id;
         ui::SpectatorFrame frame;
-        frame.follow_id = k_mate;
+        frame.follow_id = id;
         frame.view = view;
         m_context.spectator_frame = frame;
     }
@@ -2511,6 +2513,9 @@ TEST_F(TeamWatcherTest, AWatcherOfATeamlessSideKeepsOnlyItsOwnRowAndEveryList) {
         parseOk("type=player_list anchor=right size=380,300 team=2")};
     m_agents.side = KnowledgeSide{0, k_side.agent_id};
     m_rounds.side = m_agents.side;
+    m_view->team_count = 0;
+    m_view->local.server_team = 0;
+    m_reload.teamless_spectator_hud_layout = m_reload.spectator_hud_layout;
     ASSERT_NO_FATAL_FAILURE(waitingForItsTurn());
     FrameAssembly const a = assemble();
     EXPECT_EQ(agentIds(a.scene.bots), (Ids{k_known})) << "a team-mate is an enemy of a lone side";
@@ -2520,6 +2525,91 @@ TEST_F(TeamWatcherTest, AWatcherOfATeamlessSideKeepsOnlyItsOwnRowAndEveryList) {
     ASSERT_NO_FATAL_FAILURE(underTheDeathCam());
     (void)assemble();
     EXPECT_EQ(rowIds(), (Ids{k_side.agent_id}));
+}
+
+// The player of a teamless match: knowledge side, view and spectator layout agree on it.
+class TeamlessWatcherTest : public TeamWatcherTest {
+   protected:
+    TeamlessWatcherTest() {
+        m_agents.side = KnowledgeSide{0, k_side.agent_id};
+        m_rounds.side = m_agents.side;
+        m_view->team_count = 0;
+        m_view->local.server_team = 0;
+        m_view->local.state.spawn.team_id = 0;
+        m_view->others =
+            published<PlayerState>({agent(k_mate, 0), agent(k_known, 0), agent(7, 0), agent(8, 0)});
+    }
+};
+
+// A flag in the hands of `holder`.
+FlagState carriedBy(std::uint64_t holder) {
+    FlagState flag;
+    flag.live.phase = FlagPhase::k_carried;
+    flag.live.holder = holder;
+    return flag;
+}
+
+TEST_F(TeamlessWatcherTest, TheRowsAreTheOwnOneAndTheFlagCarriers) {
+    ASSERT_NO_FATAL_FAILURE(underTheDeathCam());
+    (void)assemble();
+    EXPECT_EQ(rowIds(), (Ids{k_side.agent_id})) << "nobody carries a flag";
+
+    m_view->flags = published<FlagState>({carriedBy(k_known)});
+    EXPECT_TRUE(assemble().watcher);
+    EXPECT_EQ(rowIds(), (Ids{k_known, k_side.agent_id}));
+
+    m_view->flags = published<FlagState>({carriedBy(7), carriedBy(k_known)});
+    (void)assemble();
+    EXPECT_EQ(rowIds(), (Ids{k_known, 7, k_side.agent_id}));
+
+    FlagState dropped = carriedBy(k_known);
+    dropped.live.phase = FlagPhase::k_dropped;
+    m_view->flags = published<FlagState>({dropped});
+    (void)assemble();
+    EXPECT_EQ(rowIds(), (Ids{k_side.agent_id})) << "the flag was dropped";
+}
+
+// The score table lists every player, the bodiless one included.
+TEST_F(TeamlessWatcherTest, WithoutABodyTheScoreTableAddsOnlyTheOwnRow) {
+    std::vector<PlayerScore> stats;
+    for (std::uint64_t const id : {k_mate, k_known, std::uint64_t{7}, k_side.agent_id}) {
+        PlayerScore score;
+        score.agent_id = id;
+        score.present = true;
+        stats.push_back(score);
+    }
+    m_view->stats = published<PlayerScore>(std::move(stats));
+    m_view->flags = published<FlagState>({carriedBy(k_known)});
+    m_view->local.has_body = false;
+    m_view->local.bodiless_kind = ui::BodilessKind::k_waiting_turn;
+    begin();
+    ASSERT_TRUE(m_state.spectator_hud_active);
+    EXPECT_TRUE(assemble().watcher);
+    ASSERT_EQ(rowIds(), (Ids{k_known, k_side.agent_id}));
+    EXPECT_EQ(m_state.spectator_rows[1].status, render::SpectatorStatus::k_dead);
+}
+
+TEST_F(TeamlessWatcherTest, TheFollowedCarriersRowIsMarkedInEveryFollowView) {
+    m_view->flags = published<FlagState>({carriedBy(k_known)});
+    ASSERT_NO_FATAL_FAILURE(underTheDeathCam());
+    for (ui::FollowView const view :
+         {ui::FollowView::k_first, ui::FollowView::k_third, ui::FollowView::k_freelook}) {
+        SCOPED_TRACE(static_cast<int>(view));
+        follow(k_known, view);
+        FrameAssembly const a = assemble();
+        ASSERT_NE(a.hud.followed, nullptr);
+        EXPECT_EQ(a.hud.followed->spawn.agent_id, k_known);
+        ASSERT_EQ(rowIds(), (Ids{k_known, k_side.agent_id}));
+        EXPECT_TRUE(m_state.spectator_rows[0].followed);
+        EXPECT_FALSE(m_state.spectator_rows[1].followed);
+    }
+}
+
+TEST_F(TeamWatcherTest, ANumberedWatchersRowsDoNotGainAnEnemyCarrier) {
+    m_view->flags = published<FlagState>({carriedBy(k_known)});
+    ASSERT_NO_FATAL_FAILURE(underTheDeathCam());
+    EXPECT_TRUE(assemble().watcher);
+    EXPECT_EQ(rowIds(), (Ids{k_mate, k_side.agent_id}));
 }
 
 // -- which frames are a team watcher's ----------------------------------------------------------

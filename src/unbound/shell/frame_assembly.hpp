@@ -92,7 +92,7 @@ struct AssemblyState {
     /// assembleFrame on this state (or until this state is destroyed).
     std::vector<PlayerState> spectator_targets;
     /// The spectator player-list rows last built (the HUD's clicks hit what was drawn); for a team
-    /// watcher only its own team's, for a teamless one only its own.
+    /// watcher only its own team's, for a teamless one its own and the flag carriers'.
     std::vector<render::SpectatorRow> spectator_rows;
     /// The timeline scrub in progress: the element index it drags on and the last time sent.
     std::optional<std::size_t> scrub_timeline_index;
@@ -404,14 +404,14 @@ void endHudDrags(AssemblyState& state);
 ///   no kill-cam is on. scene.ego_gender is genderFromName(config.player_gender), k_male when
 ///   that is nullopt. While spectator_hud_active and the HUD is not hidden (the follow
 ///   views included), spectator_rows are rebuilt from the agents (ego in the world first, then
-///   every other; a team watcher keeps only its own team's rows, a teamless one its own, see
-///   below) with the followed agent marked, and hud.spectator_rows points at them; otherwise they
-///   are cleared and hud.spectator_rows is null. overview_agents and overview_frame are rebuilt the
-///   same way, the viewer being the followed agent, else the ego in the world, else none, with
-///   `in.knowledge` as the source's knowledge and `*view.flags` as its flags; while
-///   context.tutorial is non-null and its show_flags is false, overview_frame.flags is empty (the
-///   minimap and map screen show no flags before the tutorial's grab step); scene.knowledge =
-///   in.knowledge. The follow announcement shows the followed name while
+///   every other; a team watcher keeps only its own team's rows, a teamless one its own and the
+///   flag carriers', see below) with the followed agent marked, and hud.spectator_rows points at
+///   them; otherwise they are cleared and hud.spectator_rows is null. overview_agents and
+///   overview_frame are rebuilt the same way, the viewer being the followed agent, else the ego in
+///   the world, else none, with `in.knowledge` as the source's knowledge and `*view.flags` as its
+///   flags; while context.tutorial is non-null and its show_flags is false, overview_frame.flags is
+///   empty (the minimap and map screen show no flags before the tutorial's grab step);
+///   scene.knowledge = in.knowledge. The follow announcement shows the followed name while
 ///   ui::followAnnouncementAlpha of its age is above 0 and context.modal_open is false (a modal
 ///   screen has focus: no announcement over it). Timing: hud.fps = state.fps; scene.now_ns =
 ///   in.now_ns, scene.snapshot_ns = toNanos(view.local.world_tick), scene.snapshot_arrival_ns =
@@ -470,7 +470,8 @@ void endHudDrags(AssemblyState& state);
 ///   drawn_layout disables every enabled player_list element that, once resolved for the followed
 ///   team, is of a numbered team (1..render::k_hud_max_team) other than w (a team-0 list stays and
 ///   shows team w's rows). With a teamless watcher (in.knowledge->side.team_id 0) spectator_rows
-///   keep only the row with in.knowledge->side.agent_id, and no list is disabled. These rules hold
+///   keep only the row with in.knowledge->side.agent_id and those of the agents in
+///   state.spectator_targets (a flag's carrier), and no list is disabled. These rules hold
 ///   in the follow views' player layout as in the spectator layouts. scene.rubber_patches,
 ///   scene.flags and scene.roster are never filtered. Without `watcher` these scene lists equal the
 ///   view's, plus the debug-spectate ego. scene.withheld_agents and scene.withheld_deployables are
