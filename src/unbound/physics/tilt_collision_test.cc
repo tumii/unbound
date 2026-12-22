@@ -252,32 +252,25 @@ TEST(TiltCollisionTest, UprightCapsuleLiftedClearOfAPitchedTopMisses) {
 
 // --- Axis crossing the solid ------------------------------------------------------------------
 
-TEST(TiltCollisionTest, AxisThroughARolledBoxExitsThroughOneFace) {
+TEST(TiltCollisionTest, AxisThroughARolledBoxIsPushedOutWhole) {
     StructurePrimitive s = solid(StructureKind::k_box, 3000.0, 2000.0, 1000.0);
     s.center_x_mm = 500.0;
     s.center_y_mm = 700.0;
     s.center_z_mm = 4000.0;
     s.roll_rad = 45.0 * k_deg;
-    StructureAxes const axes = structureAxes(s);
     constexpr double k_r = 300.0;
     for (double const dx : {0.0, 1500.0, -800.0}) {
         Vec3<double> const bottom{s.center_x_mm + dx, s.center_y_mm, s.center_z_mm - 6000.0};
         Hit const h = overlap(s, bottom, add(bottom, v3(0, 0, 12000.0)), k_r);
         ASSERT_TRUE(h.hit) << dx;
         EXPECT_GT(h.penetration, k_r * mm) << dx;
-        bool on_a_face_normal = false;
-        for (Vec3<double> const& a : {axes.x, axes.y, axes.z}) {
-            for (double const sign : {1.0, -1.0}) {
-                Vec3<double> const n = scale(a, sign);
-                on_a_face_normal = on_a_face_normal || (std::abs(n.x - h.normal.x) < k_normal_tol &&
-                                                        std::abs(n.y - h.normal.y) < k_normal_tol &&
-                                                        std::abs(n.z - h.normal.z) < k_normal_tol);
-            }
-        }
-        EXPECT_TRUE(on_a_face_normal) << dx;
+        EXPECT_NEAR(magnitude(h.normal), 1.0, k_normal_tol) << dx;
         Vec3<double> const c = mmOf(h.contact);
-        EXPECT_TRUE(structureContainsPoint(s, c)) << dx;
+        EXPECT_TRUE(structureContainsPoint(s, add(c, scale(h.normal, -0.01)))) << dx;
         EXPECT_FALSE(structureContainsPoint(s, add(c, h.normal))) << dx;
+        Vec3<double> const moved =
+            add(bottom, scale(h.normal, h.penetration.numerical_value_in(mm)));
+        EXPECT_FALSE(overlap(s, moved, add(moved, v3(0, 0, 12000.0)), k_r - 0.1).hit) << dx;
     }
 }
 
