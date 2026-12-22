@@ -96,6 +96,7 @@ Vec3<double> slideAlong(Vec3<double> const& motion, std::span<SolidSlide const> 
     return longest;
 }
 
+// ISSUE 26-12-22-42 A shockwave part leaving a wall just before a joint meets the next solid's edge
 /// \brief How far ahead of the centre of a sphere of radius `radius_mm` that touches a face an edge
 ///   in that face can lie and still be within k_ground_epsilon_mm of the sphere, in mm.
 double edgeAheadMm(double radius_mm) { return std::sqrt(2.0 * radius_mm * k_ground_epsilon_mm); }

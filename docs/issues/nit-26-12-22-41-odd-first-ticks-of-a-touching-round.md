@@ -1,7 +1,7 @@
 # Odd first ticks of a round that touches a solid
 
 Area: physics
-Where: `src/unbound/physics/projectile.cpp`
+Where: `src/unbound/physics/touched_solids.cpp`
 
 Rare cases of a round that touches a solid when its tick starts:
 - The point (0.5, 0.4, 0.3) mm beside the centre, where a face is judged that the centre lies on, lies in the plane of some faces, for example those with normals (0, -0.6, 0.8) or (4, -5, 0) normalized; there the stand-in normal comes back. On a wall or an underside the round then gets no lift.
