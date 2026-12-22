@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <deque>
 #include <exception>
+#include <limits>
 #include <optional>
 #include <span>
 #include <stdexcept>
@@ -550,7 +551,7 @@ std::vector<AgentIdentity> GameHost::roster() const {
 SpectatorList GameHost::spectators() const {
     SpectatorList list;
     auto const add = [&](std::string name, std::optional<std::uint64_t> agent_id) {
-        ++list.total;
+        if (list.total < std::numeric_limits<std::uint8_t>::max()) ++list.total;
         if (list.names.size() == k_max_listed_spectators) return;
         if (name.empty() && agent_id) name = m_server.nameOf(*agent_id);
         if (name.empty()) name = "unnamed";
