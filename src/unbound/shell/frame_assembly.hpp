@@ -291,10 +291,9 @@ void beginAssemblyFrame(AssemblyState& state, SessionView const& view, ShellSess
 [[nodiscard]] render::HudLayout const& spectatorHudLayout(AssemblyState const& state,
                                                           HotReloadState const& reload);
 
-/// \brief The authored HUD layout this frame's drawn layout is resolved from: an empty layout while
-/// hud_hidden and
-///   spectator_hud_active; else `spectatorHudLayout(state, reload)` while spectator_hud_active and
-///   not follow_hud_active; else the player layout.
+/// \brief The authored HUD layout this frame's drawn layout is resolved from: an empty layout
+///   while hud_hidden and spectator_hud_active; else `spectatorHudLayout(state, reload)` while
+///   spectator_hud_active and not follow_hud_active; else the player layout.
 [[nodiscard]] render::HudLayout const& activeHudLayout(AssemblyState const& state,
                                                        HotReloadState const& reload);
 
@@ -332,8 +331,11 @@ HudPointerOutput updateHudPointer(AssemblyState& state, FrameInputs const& in,
                                   HudPointerInputs const& pointer, RequestState& ids,
                                   ShellRequests& requests);
 
-/// \brief Ends the timeline scrub and the speed-bar drag (the left button's release, or a changed
-///   spectator layout).
+/// \brief Ends the timeline scrub and the speed-bar drag at once (the left button's release, or a
+///   re-parsed spectator layout).
+/// \detail Not the only end: updateHudPointer ends a drag itself when the drawn layout's origin is
+///   no longer the one it started on (a re-parsed player layout, a view switch between the
+///   spectator and the player layout, a hidden or shown HUD).
 void endHudDrags(AssemblyState& state);
 
 /// \brief The sub-tick fraction of this frame's drawn poses.

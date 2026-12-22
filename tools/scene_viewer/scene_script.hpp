@@ -510,7 +510,7 @@ struct SceneScript {
     ///   repeated token, more than one of `dead` and `flag<t>` (also two `flag<t>`) or t out of
     ///   range is the parse error "invalid --voice-timer '<v>'" (exit 2); `name` and `what` may be
     ///   empty but take no `:`. scene_viewer.cpp copies the lists into HudState::offense_timers and
-    ///   defense_timers, drawn by the `--hud` layout's voice_timers elements.
+    ///   defense_timers, drawn by the `--hud` layout's voice_timers elements whose `team` is 0.
     std::vector<HudVoiceTimer> offense_timers;
     /// The `--voice-timer defense:...` rows; see offense_timers.
     std::vector<HudVoiceTimer> defense_timers;

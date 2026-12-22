@@ -2236,9 +2236,9 @@ ImU32 scaleAlpha(ImU32 color, float alpha_scale) {
     return (color & ~IM_COL32_A_MASK) | (scaled << IM_COL32_A_SHIFT);
 }
 
-/// \brief Draws a `voice_timers` element: the side's rows (`hud_state.offense_timers` or
-///   `defense_timers` by `e.timers`) in a box as tall as its rows, as drawHudLayout's Doxygen
-///   describes; nothing without rows or when not one row fits in `rect.h`.
+/// \brief Draws a `voice_timers` element: the side's rows (`e.timers`), of every team for
+///   `e.team == 0` and of team `e.team` otherwise, in a box as tall as its rows, as drawHudLayout's
+///   Doxygen describes; nothing without rows or when not one row fits in `rect.h`.
 /// \detail Row pitch `font_px + 3`, padding 4 px; the box fill and outline take the largest
 ///   drawn row alpha so the box fades out with its last row (the blink never dims the box). Each
 ///   row right-aligns its seconds, then its call 6 px left of them, then starts the speaker's
@@ -2251,7 +2251,10 @@ void drawVoiceTimersElement(HudState const& hud_state, ColorPalette const& palet
                             render::HudRect const& rect, render::HudElement const& e) {
     bool const offense = e.timers != render::HudTimerSide::k_defense;
     std::vector<HudVoiceTimer> const& rows =
-        offense ? hud_state.offense_timers : hud_state.defense_timers;
+        e.team == 0 ? (offense ? hud_state.offense_timers : hud_state.defense_timers)
+                    : (offense ? hud_state.team_offense_timers
+                               : hud_state.team_defense_timers)[e.team - 1U];
+    std::uint8_t const colour_team = e.team == 0 ? hud_state.local_team : e.team;
     float const pad = 4.0f;
     float const gap = 6.0f;
     float const pitch = e.font_px + 3.0f;
@@ -2265,11 +2268,11 @@ void drawVoiceTimersElement(HudState const& hud_state, ColorPalette const& palet
     ImVec2 const box_max(rect.x + rect.w, rect.y + static_cast<float>(shown) * pitch + 2.0f * pad);
     if (e.bg.a != 0) {
         draw_list->AddRectFilled(box_min, box_max,
-                                 scaleAlpha(bgColorU32(hud_state, palette, e), alpha));
+                                 scaleAlpha(bgColorU32(palette, e, colour_team), alpha));
     }
     if (e.border_px > 0.0f) {
         draw_list->AddRect(box_min, box_max,
-                           scaleAlpha(borderColorU32(hud_state, palette, e), alpha), 0.0f, 0,
+                           scaleAlpha(borderColorU32(palette, e, colour_team), alpha), 0.0f, 0,
                            e.border_px);
     }
     float const text_x = offense ? rect.x + pad + e.font_px + gap : rect.x + pad;
@@ -2678,7 +2681,7 @@ bool hudElementSceneGateOk(HudState const& hud_state, render::HudElement const& 
             return hud_state.gameplay_hud &&
                    hud_state.bar_stat_visible[static_cast<std::size_t>(element.stat)];
         case render::HudElementType::k_voice_timers:
-            return hud_state.gameplay_hud;
+            return hud_state.gameplay_hud || (hud_state.world_hud && hud_state.spectator_layout);
         case render::HudElementType::k_score:
             return (hud_state.gameplay_hud ||
                     (hud_state.world_hud && hud_state.spectator_layout)) &&

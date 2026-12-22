@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <vector>
 
 #include "src/unbound/render/hud_layout.hpp"
@@ -322,6 +323,28 @@ TEST(HudElementSceneGateOkTest, BannerAndMatchStripNeedOnlyAShownMatchView) {
         EXPECT_TRUE(hudElementSceneGateOk(state, element)) << "no gameplay or world HUD needed";
         match.show = false;
         EXPECT_FALSE(hudElementSceneGateOk(state, element)) << "match not shown";
+    }
+}
+
+// The O and D boxes show in play and in the free-flying spectator layout, whatever their team.
+TEST(HudElementSceneGateOkTest, VoiceTimersNeedTheGameplayHudOrTheSpectatorLayoutsWorldHud) {
+    for (std::uint8_t team = 0; team <= render::k_hud_max_team; ++team) {
+        render::HudElement timers = elementOfType(render::HudElementType::k_voice_timers);
+        timers.team = team;
+        for (bool const gameplay : {false, true}) {
+            for (bool const world : {false, true}) {
+                for (bool const spectator : {false, true}) {
+                    HudState state;
+                    state.gameplay_hud = gameplay;
+                    state.world_hud = world;
+                    state.spectator_layout = spectator;
+                    EXPECT_EQ(hudElementSceneGateOk(state, timers),
+                              gameplay || (world && spectator))
+                        << "team=" << int{team} << " gameplay=" << gameplay << " world=" << world
+                        << " spectator=" << spectator;
+                }
+            }
+        }
     }
 }
 

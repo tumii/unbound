@@ -175,16 +175,19 @@ void drawProfilePanel(HudState const& hud_state, int display_w, int display_h);
 ///   `banner` draws render::drawMatchBanner at the point with the element's `font_px`,
 ///   `match_strip` draws render::drawMatchStrip with its top centred on the point; a layout
 ///   without them draws neither the round banner nor the strip.
-///   `voice_timers` (gated on `gameplay_hud`) draws the rows of `hud_state.offense_timers` or
-///   `defense_timers` (by `timers`) as one-line rows top-down in their given order (soonest end
-///   first), in a box at the rect's x, y and width as tall as its rows (`font_px + 3` per row,
-///   4 px padding above and below, at most the rect's height: rows that do not fit are not
-///   drawn); no side letter in either box; the offense box keeps a mark cell `font_px` wide at
-///   the left padding and starts the text 6 px after it, the defense box starts the text at the
-///   left padding; per row the seconds right-aligned (`ceil(remaining_ns / 1e9)` + "s" while
-///   `remaining_ns > 0`, "0s" after the zero), `what` left of them 6 px apart and the speaker
-///   name from the text start; `what` is cut with "..." so it never starts left of the text
-///   start, the name cut with "..." to end at least 6 px before `what`
+///   `voice_timers` (gated on `gameplay_hud || (world_hud && spectator_layout)`) draws, for
+///   `team == 0`, the rows of `hud_state.offense_timers` or `defense_timers` (by `timers`) with
+///   `team_bg`/`team_border` in `local_team`'s colours; for `team` in 1..k_hud_max_team, the rows
+///   of `hud_state.team_offense_timers[team - 1]` or `team_defense_timers[team - 1]` with
+///   `team_bg`/`team_border` in that team's colours. It draws them as one-line rows top-down in
+///   their given order (soonest end first), in a box at the rect's x, y and width as tall as its
+///   rows (`font_px + 3` per row, 4 px padding above and below, at most the rect's height: rows
+///   that do not fit are not drawn); no side letter in either box; the offense box keeps a mark
+///   cell `font_px` wide at the left padding and starts the text 6 px after it, the defense box
+///   starts the text at the left padding; per row the seconds right-aligned (`ceil(remaining_ns /
+///   1e9)` + "s" while `remaining_ns > 0`, "0s" after the zero), `what` left of them 6 px apart and
+///   the speaker name from the text start; `what` is cut with "..." so it never starts left of the
+///   text start, the name cut with "..." to end at least 6 px before `what`
 ///   (render::fitTextWithEllipsis, whole characters only); the text is light grey (200,200,200),
 ///   or white and faux-bold (each text drawn twice, at x and x + 1 px, the extra pixel counted in
 ///   every width it fits or aligns, so the bold seconds still end at the right padding and the
@@ -199,7 +202,8 @@ void drawProfilePanel(HudState const& hud_state, int display_w, int display_h);
 ///   `team_border=1` panel/minimap/score/compass/voice_timers draws its border in
 ///   `paletteTeam(palette, hud_state.local_team).effect` (RGB, at `color`'s alpha) instead of
 ///   `color`, and a `team_bg=1` panel/minimap/score/compass/voice_timers fills its background with
-///   `paletteTeam(palette, hud_state.local_team).team`'s RGB at `bg`'s alpha instead of `bg`.
+///   `paletteTeam(palette, hud_state.local_team).team`'s RGB at `bg`'s alpha instead of `bg`; a
+///   `voice_timers` with `team` not 0 takes that team in place of `local_team`.
 ///   Every other team mark looks its colour up in `palette` too: the score's team scores in
 ///   `paletteTeam(palette, t).effect` for t = 1, 2, ... in `team_scores` order, a carrier's name
 ///   and the carried flag word in their (numbered) teams' effect colours (white otherwise), the
@@ -238,8 +242,9 @@ void drawHudLayout(HudState const& hud_state, ColorPalette const& palette, float
 ///   spectator_rows != nullptr`. queue: `match != nullptr && match->show && match->spectating`.
 ///   banner/match_strip: `match != nullptr && match->show`.
 ///   timeline/transport/speed_dial: `world_hud && playback != nullptr
-///   && playback->active`. eventlog: `gameplay_hud || world_hud`. Every other type (panel,
-///   weapons, debug_vectors, announce, chat, voice_timers): `gameplay_hud`. `drawHudLayout` applies
+///   && playback->active`. eventlog: `gameplay_hud || world_hud`. voice_timers: `gameplay_hud ||
+///   (world_hud && spectator_layout)`. Every other type (panel,
+///   weapons, debug_vectors, announce, chat): `gameplay_hud`. `drawHudLayout` applies
 ///   this gate around two rules of its own: it never draws a `chat` element, and a `panel` with a
 ///   non-empty `group` draws only when some other enabled non-panel element of that group passes
 ///   this gate. Only minimap and compass read

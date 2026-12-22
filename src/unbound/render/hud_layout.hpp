@@ -67,7 +67,7 @@ enum class HudElementType : std::uint8_t {
     k_speed_dial,    ///< replay speed minus / percent / plus (HudState::playback)
     k_voice_menu,    ///< the open voice-command menu; drawn by the app, never by render:hud
     k_voice_timers,  ///< the O or D voice-timer box (drawVoiceTimersElement; HudState::
-                     ///< offense_timers / defense_timers)
+                     ///< offense_timers / defense_timers, or the team_ pair for team 1..4)
     k_queue,         ///< the spectator queue line (drawQueueElement; HudState::match)
     k_banner,        ///< the transient centre match banner, e.g. "ROUND OVER" (HudState::match)
     k_match_strip,   ///< the slice-wars front and shootout "next round" strip (HudState::match)
@@ -188,21 +188,23 @@ struct HudElement {
     ///   only: draw the `border` in the local team's resolved effect colour (`paletteTeam(palette,
     ///   team).effect`, with the palette and `HudState::local_team` `drawHudLayout` is given, or
     ///   for `voice_menu` the palette and team passed to voiceBoxStyle; MERC's colours on team 0)
-    ///   instead of `color`, at `color`'s alpha; for `player_list` the effect colour of the
-    ///   list's own `team`.
+    ///   instead of `color`, at `color`'s alpha; for `player_list`, and for `voice_timers` whose
+    ///   `team` is not 0, the effect colour of the element's own `team`.
     bool team_border = false;
     /// \brief `panel`/`minimap`/`score`/`compass`/`player_list`/`voice_menu`/`voice_timers`
     ///   only: draw the background with the RGB of the viewer's team colour (`paletteTeam(palette,
     ///   team).team`, with the palette and `HudState::local_team` `drawHudLayout` is given, or for
-    ///   `voice_menu` the palette and team passed to voiceBoxStyle; for `player_list` the list's
-    ///   own `team`) and the alpha of `bg`. Serialized as `team_bg=1` only when true; `team_bg=` on
-    ///   any other type is "unknown key: team_bg".
+    ///   `voice_menu` the palette and team passed to voiceBoxStyle; for `player_list`, and for
+    ///   `voice_timers` whose `team` is not 0, the element's own `team`) and the alpha of `bg`.
+    ///   Serialized as `team_bg=1` only when true; `team_bg=` on any other type is "unknown key:
+    ///   team_bg".
     bool team_bg = false;
     /// \brief `player_list` and `voice_timers` only (0..k_hud_max_team). `player_list`: 0 = every
     ///   player, else the team listed. `voice_timers`: 0 = the viewer's own side, else the team
     ///   whose timers are meant. Stays 0 while `team_follow` is set.
     std::uint8_t team = 0;
-    /// \brief `voice_timers` only: which box (HudState::offense_timers or defense_timers).
+    /// \brief `voice_timers` only: which box (HudState::offense_timers or defense_timers; with
+    ///   `team` 1..k_hud_max_team, team_offense_timers or team_defense_timers).
     ///   Required on voice_timers ("missing required key: timers"); "timers must be offense or
     ///   defense" for any other word; "unknown key: timers" on every other type. Serialized
     ///   always on voice_timers, never elsewhere.
