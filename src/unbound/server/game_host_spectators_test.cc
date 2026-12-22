@@ -219,16 +219,24 @@ TEST(GameHostSpectatorsTest, APlayerThatGoesToSpectateIsBackOnTheListUntilItPlay
     expectWatching(rig, {"ada"});
 }
 
+// A shootout gives the dead no new body, so the player stays on its team without one.
 TEST(GameHostSpectatorsTest, ADeadPlayerIsNotWatching) {
-    Rig rig;
+    Rig rig(ModeKind::k_shootout);
+    ASSERT_TRUE(rig.host.requestLocalTeam(1));
     Peer& p = rig.player("ada", 2);
-    p.stream.send(encodeSuicideRequest());
-    for (int t = 0; t < 20 && hasAgent(rig.host.state(), p.agent_id); ++t) {
-        rig.step();
-        expectWatching(rig, {});
-    }
-    ASSERT_FALSE(hasAgent(rig.host.state(), p.agent_id)) << "setup: it never died";
     expectWatching(rig, {});
+    p.stream.send(encodeSuicideRequest());
+    bool died = false;
+    for (int t = 0; t < 20 && !died; ++t) {
+        rig.step();
+        for (auto const& death : rig.host.events().deaths) died |= death.victim == p.agent_id;
+    }
+    ASSERT_TRUE(died) << "setup: it never died";
+    for (int t = 0; t < 10; ++t) {
+        ASSERT_FALSE(hasAgent(rig.host.state(), p.agent_id)) << "setup: it has a body again";
+        expectWatching(rig, {});
+        rig.step();
+    }
 }
 
 TEST(GameHostSpectatorsTest, AJoinerThatLeavesIsGoneWithAndWithoutAnAgentId) {
