@@ -1059,9 +1059,12 @@ cc_library(
 cc_binary(
     name = "map_compile",
     srcs = ["map_compile.cpp"],
-    # //maps bakes the shipped assets with it, and the configure server's map editor test runs it
-    # as data; deliberately not public, so the tool's stb/json deps stay out of the game graph.
+    # //maps bakes the shipped assets with it, the configure server's map editor test runs it as
+    # data, and the client packages of //dist ship it as a program beside the client, for the map
+    # editor's bake; the game links none of it. Deliberately not public, so the tool's stb/json
+    # deps stay out of the game graph.
     visibility = [
+        "//dist:__pkg__",
         "//maps:__pkg__",
         "//src/unbound/serve:__pkg__",
     ],

@@ -97,8 +97,9 @@ pkg_filegroup(
     ],
 )
 
-# The client binary and its runtime DLL, placed the way an unzipped folder
-# expects. Windows-only by construction: //third_party/sdl3:runtime_dll has
+# The client binary, its runtime DLL and the map compiler the map editor bakes with, placed the way
+# an unzipped folder expects: unbound/unbound.exe, unbound/SDL3.dll and unbound/map_compile.exe
+# beside each other. Windows-only by construction: //third_party/sdl3:runtime_dll has
 # no default select() arm, so this fails to build anywhere else rather than
 # silently resolving to nothing; target_compatible_with is what makes that a
 # skip instead of a `bazel build //...` failure on Linux.
@@ -106,6 +107,7 @@ pkg_files(
     name = "windows_bin",
     srcs = [
         "//src/unbound/app:main",
+        "//src/unbound/world:map_compile",
         "//third_party/sdl3:runtime_dll",
     ],
     renames = {
@@ -147,14 +149,16 @@ pkg_files(
     renames = {"README-linux.txt": "README.txt"},
 )
 
-# The Linux client and its SDL library, placed the way the unpacked folder expects:
-# unbound/unbound (the client, mode 0755) and unbound/libSDL3.so.0 (mode 0755). The client's
-# RUNPATH contains $ORIGIN, so it loads the libSDL3.so.0 beside itself before any system copy.
+# The Linux client, its SDL library and the map compiler the map editor bakes with, placed the way
+# the unpacked folder expects: unbound/unbound (the client, mode 0755), unbound/libSDL3.so.0 (mode
+# 0755) and unbound/map_compile (mode 0755, links no SDL). The client's RUNPATH contains $ORIGIN,
+# so it loads the libSDL3.so.0 beside itself before any system copy.
 # Linux-only: //third_party/sdl3:runtime_so does not exist elsewhere.
 pkg_files(
     name = "linux_bin",
     srcs = [
         "//src/unbound/app:main",
+        "//src/unbound/world:map_compile",
         "//third_party/sdl3:runtime_so",
     ],
     attributes = pkg_attributes(mode = "0755"),
@@ -169,6 +173,7 @@ pkg_files(
 # `bazel build //dist:unbound_linux_tar` writes bazel-bin/dist/unbound-linux-x64.tar.gz, a gzip
 # tar (not a zip: a zip loses the executable bit). Its file entries are exactly:
 #   unbound/unbound, unbound/libSDL3.so.0,
+#   unbound/map_compile (mode 0755),
 #   unbound/README.txt (the bytes of dist/README-linux.txt),
 #   unbound/unbound.portable,
 #   and everything :data holds: unbound/maps/<file> for each file of :map_set's maps (by default
@@ -177,7 +182,8 @@ pkg_files(
 #   unbound/tools/import_t2_voices.py.
 # No entry appears twice. Unpacked anywhere, `ldd unbound/unbound` (LD_LIBRARY_PATH unset)
 # resolves libSDL3.so.0 to the unpacked unbound/libSDL3.so.0 and reports nothing "not found" on
-# a machine with the build machine's glibc and libstdc++ or newer.
+# a machine with the build machine's glibc and libstdc++ or newer. `ldd unbound/map_compile`
+# reports nothing "not found" there either, and names no libSDL3.
 # tools/package-linux.sh builds it in the dev image for a defined glibc floor.
 pkg_tar(
     name = "unbound_linux_tar",
