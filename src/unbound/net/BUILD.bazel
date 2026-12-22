@@ -724,6 +724,18 @@ cc_library(
     ],
 )
 
+# k_spectators: who watches the match, as one whole list.
+cc_library(
+    name = "spectator_message",
+    srcs = ["spectator_message.cpp"],
+    hdrs = ["spectator_message.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":messages",
+        "//unbound/state:spectator_list",
+    ],
+)
+
 # The delayed stream's codecs and DelayWorldDecoder.
 cc_test(
     name = "delay_stream_test",
