@@ -21,6 +21,8 @@ MODEL_ARRAY = {
     "objective": "objectives", "feature": "features",
 }
 WHEEL_FACTOR = 1.1
+OPEN_QUESTION = "The map has unsaved changes. Open another map and lose them?"
+NEW_QUESTION = "The map has unsaved changes. Start a new map and lose them?"
 
 HOOK = """() => {
   const seen = window.editorCheck = {model: null, plan: null, x: null, y: null, zips: 0};
