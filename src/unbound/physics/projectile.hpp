@@ -374,19 +374,26 @@ struct ContactRule {
 ///      length 0 from here on, and the round despawns, sticks or lands where it started. For a
 ///      bouncing round the solids within `k_ground_epsilon_mm` of its surface are judged, 0.01 mm
 ///      behind the start along `S`:
-///      - One `S` does not lead into, or whose surface the judged centre lies on, is touched: the
-///        sweeps leave it out, and it is no slide.
+///      - One `S` does not lead into, or whose surface passes through the judged centre, is
+///        touched: the sweeps leave it out, and it is no slide.
 ///      - The others are taken from the least to the most opposed. Each is judged again from the
-///        start plus the lift so far (below), within `k_ground_epsilon_mm` for the first one of a
-///        round that does not start on the ground, within 0.25 mm for the rest. One out of that
-///        reach is not touched, and stage 3 decides whether the round meets it: the end edge of a
-///        flush solid beside the one the round rolls on. One within reach is touched, and a slide
-///        when `S` leads into the normal found there.
-///      - The lift is a displacement that gives the round 1 mm of clearance from the ground, when
-///        it starts within `k_ground_epsilon_mm` of it, and from each slide in turn. Only the
-///        sweeps against solids start lifted, never the round itself. So a round rolls over joints
-///        between solids, and from ground onto a solid, past edges up to about 1 mm high; a higher
-///        step stops it.
+///        start plus the lift so far (below): within 0.25 mm once the round counts as lifted,
+///        else within `k_ground_epsilon_mm`. One out of that reach is not touched, and stage 3
+///        decides whether the round meets it: the end edge of a flush solid beside the one the
+///        round rolls on. One within reach is touched, and a slide when `S` leads into the normal
+///        found there.
+///      - The lift is a displacement that gives the round 1 mm of clearance, in turn, from the
+///        ground when it starts within `k_ground_epsilon_mm` of it, from every solid of the first
+///        point, and from each slide. Only the sweeps against solids start lifted, never the round
+///        itself. So a round rolls or flies over joints between solids, and from ground onto a
+///        solid, past edges up to about 1 mm high; a higher step stops it. That holds on a floor, a
+///        wall and a ceiling, on the surface or up to 1 mm inside it, also for a round whose path
+///        runs exactly along the face.
+///      - The round counts as lifted when it starts on the ground, when a solid's surface passes
+///        through the judged centre, when `S` runs along a touched face (it leaves the face by at
+///        most 0.01 of its length), and once one of the others was within reach. A face it leaves
+///        more steeply adds to the lift but does not count, so a solid it moves into on the other
+///        side is still found within `k_ground_epsilon_mm`.
 ///      - `S` becomes its longest part that leads into none of the slides: itself, without its part
 ///        along one normal, along the crease of two faces, or zero. A round in a groove rolls along
 ///        it.

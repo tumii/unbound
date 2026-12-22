@@ -312,6 +312,14 @@ constexpr double k_sweep_clearance_mm = 1.0;
 ///   touched, in mm. Less than k_sweep_clearance_mm, so a flush neighbour is out of reach.
 constexpr double k_lifted_touch_mm = 0.25;
 
+/// \brief How steeply a round may leave a touched face and still run along it: the part of its path
+///   along the face's normal, over the path's length.
+constexpr double k_along_face_slope = 0.01;
+
+/// \brief Where a solid is judged whose surface the centre lies on, from the centre, in mm: off the
+///   surface its overlap normal is the face's own.
+constexpr Vec3<double> k_off_surface_mm{0.5, 0.4, 0.3};
+
 /// \brief The solids a round touches at the start of its tick.
 struct TouchedSolids {
     /// \brief Their indices, which the tick's sweeps leave out.
@@ -362,10 +370,13 @@ void stopAtStart(SolidSet const& solids, Length radius, RoundPath* path, TickCon
 ///   off the ground first.
 /// \detail The solids within k_ground_epsilon_mm of the round, judged k_touch_judge_back_mm behind
 ///   the start, are candidates. One the path does not lead into, or whose surface the judged
-///   centre lies on, is touched and changes nothing. The others are taken from the least to the
-///   most opposed, each judged again from the lift so far: the face the round rolls on comes first
-///   and lifts it, and the end edge of a flush neighbour is then farther than k_lifted_touch_mm
-///   and left to the sweep. The path becomes slideAlong the faces of the slides.
+///   centre lies on, is touched and no slide, but lifts the round off its face. The others are
+///   taken from the least to the most opposed, each judged again from the lift so far. Once the
+///   round is lifted off a face it stays on (the ground, a face the path runs along, one whose
+///   surface the centre lies on, or an earlier slide), only a solid within k_lifted_touch_mm is
+///   touched: the end edge of a flush neighbour is farther and left to the sweep. A face the round
+///   leaves more steeply than k_along_face_slope does not narrow that reach, so the solid ahead of
+///   it is still found. The path becomes slideAlong the faces of the slides.
 TouchedSolids resolveTouchedSolids(SolidSet const& solids, Length radius,
                                    std::optional<double> ground_gap_mm, RoundPath* path,
                                    TickContacts* contacts) {
@@ -374,6 +385,7 @@ TouchedSolids resolveTouchedSolids(SolidSet const& solids, Length radius,
     double const length_mm = std::sqrt(dot(motion, motion));
     Vec3<Length> const judged =
         length_mm > 0.0 ? pointAt(*path, -k_touch_judge_back_mm / length_mm) : path->start;
+    Vec3<Length> const off_surface = judged + k_off_surface_mm * (1.0 * mm);
     Length const reach = radius + k_ground_epsilon_mm * mm;
     auto const lift_off = [&](Vec3<double> const& normal, double clearance_mm) {
         double const missing_mm = std::max(0.0, k_sweep_clearance_mm - clearance_mm);
@@ -381,21 +393,32 @@ TouchedSolids resolveTouchedSolids(SolidSet const& solids, Length radius,
     };
     if (ground_gap_mm.has_value()) lift_off(Vec3<double>{0.0, 0.0, 1.0}, *ground_gap_mm);
 
+    bool lifted = ground_gap_mm.has_value();
     std::vector<SurfaceContact> opposed;
     for (SurfaceContact const& c : queryStructureContacts(solids, judged, judged, reach)) {
         bool const centre_on_surface =
             std::abs((reach - c.penetration).numerical_value_in(mm)) < k_touch_noise_mm;
-        if (centre_on_surface || dot(motion, c.normal) >= 0.0) {
-            touched.indices.push_back(c.solid_index);
-        } else {
+        double const along_normal = dot(motion, c.normal);
+        if (!centre_on_surface && along_normal < 0.0) {
             opposed.push_back(c);
+            continue;
         }
+        touched.indices.push_back(c.solid_index);
+        if (centre_on_surface) {
+            for (SurfaceContact const& beside : queryStructureContacts(
+                     solids.single(c.solid_index), off_surface, off_surface, reach)) {
+                lift_off(beside.normal, dot(touched.lift, beside.normal));
+            }
+        } else {
+            double const clearance_mm = (reach - c.penetration - radius).numerical_value_in(mm);
+            lift_off(c.normal, clearance_mm + dot(touched.lift, c.normal));
+        }
+        lifted = lifted || centre_on_surface || along_normal <= k_along_face_slope * length_mm;
     }
     std::ranges::stable_sort(opposed, std::ranges::greater{},
                              [&](SurfaceContact const& c) { return dot(motion, c.normal); });
 
     std::vector<Vec3<double>> faces;
-    bool lifted = ground_gap_mm.has_value();
     for (SurfaceContact const& candidate : opposed) {
         Vec3<Length> const at = judged + touched.lift * (1.0 * mm);
         Length const near = lifted ? Length{radius + k_lifted_touch_mm * mm} : reach;
