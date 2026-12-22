@@ -1286,12 +1286,15 @@ class GameHost {
     ///   "Send failures"); released joiners' included.
     [[nodiscard]] std::uint64_t sendPathExceptions() const { return m_send_path_exceptions; }
     /// \brief Every joiner whose reliable stream holds a round-trip estimate, in join order.
-    /// \detail Samples come from two sources, each measured to the coming tick (the poll that takes
+    /// \detail Samples come from three sources, each measured to the coming tick (the poll that
+    /// takes
     ///   the reply counts as m_ticks_since_start + 1):
     ///   - a k_snapshot_ack for a tick this joiner was sent: once per sent snapshot, the host ticks
     ///     from that snapshot's send to the poll that took the ack; a second ack of the same tick,
     ///     or an ack of a tick never sent to it, feeds nothing;
-    ///   - an ack of reliable payloads that each went out once (ReliableStream's Karn rule).
+    ///   - an ack of reliable payloads that each went out once (ReliableStream's Karn rule);
+    ///   - the 16th such ack in a row that gave no sample, of a resent payload; may be too long
+    ///     after a loss (ReliableStreamConfig::resent_sample_after_acks).
     ///   A joiner with no sample yet (just joined, or just reset by a Hello that restarts its
     ///   stream) is absent.
     ///   Read-only.

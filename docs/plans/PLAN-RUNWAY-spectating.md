@@ -106,7 +106,7 @@ Three tracks that do not depend on each other (knowledge, delay, HUD). Inside a 
 | L1d | `PLAN-spectating-delay-picks.md`: a team pick the mode has not got is refused for a joiner without an id too, so it no longer ends the delay (`teamPlayable`) | low | L1c; before L2b (shared `game_host.cpp`) | **merged** |
 | L2a | `PLAN-spectating-delay-ring.md`: `k_delay_batch`, `k_delay_state`, `net/delay_stream` (codecs, `DelayWorldDecoder`), `server/delay_ring` (`DelayRing`); pure, nothing sends yet (D17) | normal | none | **merged** |
 | L2b | `PLAN-spectating-delay-stream.md`: `GameHost` withholds the live match from delayed joiners, sends them due batches, and switches joiners both ways (D1 to D3, D16) | high | L1c, L1d, L2a | **merged** |
-| L2c | `PLAN-spectating-delay-resend.md`: after 16 acks without a round-trip sample the host's reliable stream takes one from a resent seq (`resent_sample_after_acks`, host only), so a delayed joiner's batches go out once and not several times; replaces the `hold_backoff` design parked at 759c1b498; closes ISSUE 26-12-12-06 | normal | L2b (shared `game_host.cpp`); may run beside L3 | ready |
+| L2c | `PLAN-spectating-delay-resend.md`: after 16 acks without a round-trip sample the host's reliable stream takes one from a resent seq (`resent_sample_after_acks`, host only), so a delayed joiner's batches go out once and not several times; replaces the `hold_backoff` design parked at 759c1b498; closes ISSUE 26-12-12-06 | normal | L2b (shared `game_host.cpp`); may run beside L3 | **merged** |
 | L3 | `PLAN-spectating-delay-client.md`: `session/delayed_spool` plays the batches through the replay publisher; `client_session` switches at `k_delay_state`; label and countdown (D19) | high | L2b; not beside H1c or K2c (`main.cpp`, `session_datums.hpp`) | **merged** |
 | L4 | `PLAN-spectating-delay-overview.md`: `session/overview_log` answers the browser overview late, live in the ladder modes (D18) | low | L1b, L1c | **merged** |
 | L5 | not written: a time limit on being live with a team but without a body (open decision 1). Changes `joinerDelayed` and, because a player on a team can then be delayed, one rule of L3's client | normal | the developer's answer; L2b, L3 | waits for the developer |
@@ -122,18 +122,16 @@ Suggested order when one lane runs: K1, L1, H1, then L1b, H1b, H1c, K2a, K2b, K2
 ## Branch state (orchestrator)
 
 - Forked from `main` at 404c2d4b9; `main` last merged in at: 3b3470154.
-- Branch head after the last merge: b9656837b (L3); its gate result is in the run log. Snapshot version 88, both kernel hashes re-pinned (D13; the old hashes held with only the layout and version unchanged). `k_game_versions` still ends at 87: the version cut at the branch end adds the row.
+- Branch head after the last merge: 037cf738a (L2c); its gate result is in the run log. Snapshot version 88, both kernel hashes re-pinned (D13; the old hashes held with only the layout and version unchanged). `k_game_versions` still ends at 87: the version cut at the branch end adds the row.
 - Open issue files the branch filed: low 26-12-21-23, low 26-12-22-02 (older than the branch, also on `main`), low 26-12-22-06, low 26-12-22-07, low 26-12-22-08 and -09 (older than the branch), low 26-12-22-10, -11, -12, -13, -14, -15, -16 (older than the branch), -17, -18.
 
 ## In flight (orchestrator)
 
-- L2c, `worktree-agent-afdeaec3275b11408` (6cf2eb6f9, from 90c4879a6): coded and green, next in test. The first design (`hold_backoff`, `worktree-agent-a4e2d889753657352`, 759c1b498) is dropped: do not merge that branch.
-
-L5 waits for the developer; then the cleanup plan (planner).
+Nothing runs. The first L2c design (`worktree-agent-a4e2d889753657352`, 759c1b498) is dropped: do not merge that branch.
 
 ## Resume here (orchestrator)
 
-K1, L1, H1, L1b, H1b, H1c, K2a to K2e, K3, H2a, H2, L1c, L1d, L2a, L2b, L3 and L4 are merged. Ready on the branch, in this order (the developer's go for all of them): L2c. L5 waits for the developer's answer to open decision 1. D21 lists planner's choices for the developer to confirm.
+Every piece but L5 and Z is merged. Next: the cleanup plan Z from the planner; the branch end after it. L5 waits for the developer's answer to open decision 1. D21 lists planner's choices for the developer to confirm.
 
 ## Leftovers for the cleanup plan (orchestrator)
 
@@ -141,6 +139,7 @@ K1, L1, H1, L1b, H1b, H1c, K2a to K2e, K3, H2a, H2, L1c, L1d, L2a, L2b, L3 and L
 - L1 nits: the GameHost disconnect path that releases a waiting duel joiner is tested only at GameServer level (`leaveQueue`); the class doc could say chat commands are not rated by the chat cooldown (only the `.cpp` comment says so); the L1 smoke is an inline GameHost test, not a `//:smoke` target.
 - H1 nits (`render/hud_layout.hpp`): `HudAnchor`'s brief and `resolveHudRect` say eight references, the enum has nine; `parseHudElement` does not say that a bad `team=` value is reported before the type's refusal of `team=`; the `k_hud_max_team` comment is badly wrapped. `extend=` has no `hud-key-extend` row in the HUD dictionary, and `k_keys` in `hud_dictionary_test.cc` omits it (older than the branch).
 - K2b notes: an explosion is identified by id and position, not by id alone (the plan's step 3 amended: on a joiner the server's corrected blast has the led one's id); `explosionShown` still looks up by id, so both drawn blasts share the latest verdict. A joiner's respawn Welcome also bumps `round_epoch` (`client_session.cpp`, `resetRounds`), so round knowledge starts over there while rounds and blasts stay in the view: harmless for a watcher, who has no body, unless a later piece reads round knowledge for players.
+- L2c nits: `resent_sample_after_acks` says the sample is "too long otherwise", true is "possibly too long after a loss", and its `\pre` names no consequence (a negative value acts as 0); `shortTimeoutConfig` in `reliable_stream_test.cc` calls its values the host's, nothing ties them; a live joiner whose snapshot acks are lost for 16 ticks during resends may take one such sample (harmless, untested); `AJoinerThatNeverAcksASnapshotGetsEachPrivateLineOnce` was not seen to fail without the change (set `k_host_stream_resent_sample_acks` to 0 and run it).
 - L3 nits: no test that a recording holds no worlds of the delayed time, nor that kill-cam and highlight requests are used up while delayed; on a server that already runs, the first picture can be up to 5 s too old for about half a second; on a new map the half-second reserve builds up over about 10 s; a player moved to the spectators reads lines it saw live a second time, one delay later; the label and the countdown were judged by no picture (P-SPEC-04).
 - L4 nits: `runDedicatedServer` and `runHostThread` do not mention overview queries or the delay; unused `<utility>` in `overview_log.cpp`; a split sentence in `config_server.hpp` (`k_overview`); the help text of `spectator_delay_s` names only spectators, the overview is late too; the listen host's use of the log has no test; the 48 x 48 terrain is built on the host thread at the first kept frame of each map (not measured). Known: the configure panel's `/replay_overview` can read a recording still being written, about 1 s late, on the server's own machine only.
 - L2b nits: a joiner that sends a Hello every 25 ticks restarts its batches each time (about 10 times the normal rate, as planned); an id-less delayed watcher sees no spectators' chat; `sendMatchStates` builds the live state once per call.
