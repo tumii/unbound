@@ -1610,6 +1610,12 @@ class GameHost {
     [[nodiscard]] std::vector<std::byte> welcomeFor(Joiner const& joiner) const;
     /// \brief The k_match_state for `joiner`: matchState(), redacted while `joiner.delayed`.
     [[nodiscard]] std::vector<std::byte> matchStateFor(Joiner const& joiner) const;
+    /// \brief Sends every joiner its matchStateFor as a plain datagram, each under the per-joiner
+    ///   send guard (countSendFailure). Feeds nothing.
+    void sendMatchStates();
+    /// \brief Sends `datagrams`, in order, as plain datagrams to every joiner that is not
+    ///   `delayed`, each joiner under the per-joiner send guard (countSendFailure).
+    void sendToLiveJoiners(std::vector<std::vector<std::byte>> const& datagrams);
     /// \brief Sends `joiner` spawnMarkersFor(its peer) as plain k_spawn_markers_batch datagrams of
     ///   `set`.
     void sendSpawnMarkers(Joiner const& joiner, std::uint32_t set);

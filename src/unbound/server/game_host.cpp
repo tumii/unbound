@@ -267,7 +267,8 @@ bool GameHost::placeAgent(std::uint64_t agent_id, PlayerState state) {
 bool GameHost::stageLiveMatch(std::array<std::int64_t, k_max_teams + 1> const& team_scores,
                               std::int64_t clock_left_s) {
     if (!m_server.stageLiveMatch(team_scores, clock_left_s)) return false;
-    broadcastAndFeed(encodeMatchState(matchState()));
+    feedRecord(encodeMatchState(matchState()));
+    sendMatchStates();
     return true;
 }
 
@@ -602,6 +603,7 @@ void GameHost::deliverChat(ChatLine const& line) {
     }
     if (m_server.chatVisibleTo(line, k_ego_agent_id)) m_local_chat.push_back(line);
     for (Joiner& joiner : m_joiners) {
+        if (joiner.delayed && !typed_by_spectator) continue;
         if (joiner.agent_id && m_server.chatVisibleTo(line, *joiner.agent_id)) {
             joiner.reliable.send(datagram);
         }
@@ -912,6 +914,29 @@ std::vector<std::byte> GameHost::matchStateFor(Joiner const& joiner) const {
     return encodeMatchState(joiner.delayed ? redactedMatchState(matchState()) : matchState());
 }
 
+void GameHost::sendMatchStates() {
+    for (Joiner& joiner : m_joiners) {
+        try {
+            m_link->sendTo(joiner.peer, matchStateFor(joiner));
+        } catch (std::exception const& e) {
+            countSendFailure(joiner, e);
+        }
+    }
+}
+
+void GameHost::sendToLiveJoiners(std::vector<std::vector<std::byte>> const& datagrams) {
+    for (Joiner& joiner : m_joiners) {
+        if (joiner.delayed) continue;
+        try {
+            for (std::vector<std::byte> const& datagram : datagrams) {
+                m_link->sendTo(joiner.peer, datagram);
+            }
+        } catch (std::exception const& e) {
+            countSendFailure(joiner, e);
+        }
+    }
+}
+
 void GameHost::sendSpawnMarkers(Joiner const& joiner, std::uint32_t set) {
     for (std::vector<std::byte>& batch :
          encodeSpawnMarkerBatches(spawnMarkersFor(joiner.peer), set)) {
@@ -936,7 +961,9 @@ void GameHost::grantAdmin(std::uint64_t agent_id) {
     if (owner == m_joiners.end()) return;
     owner->is_admin = true;
     std::string const name = commandName(commandPlayers(), agent_id, m_server.nameOf(agent_id));
-    deliverChat(ChatLine{k_server_chat_agent_id, ChatScope::k_all, clampLine(name + " is admin")});
+    std::string const line = clampLine(name + " is admin");
+    deliverChat(ChatLine{k_server_chat_agent_id, ChatScope::k_all, line});
+    if (owner->delayed) sendServerLines(*owner, std::span<std::string const>(&line, 1));
 }
 
 void GameHost::postLocalChat(ChatScope scope, std::string_view text) {
@@ -968,6 +995,7 @@ GameServer::VoiceAdmissionKind GameHost::routeVoiceCall(std::uint64_t speaker, V
         m_local_voice.push_back(delivery);
     }
     for (Joiner& joiner : m_joiners) {
+        if (joiner.delayed) continue;
         if (joiner.agent_id && m_server.voiceReaches(delivery, *joiner.agent_id)) {
             joiner.reliable.send(encodeVoiceLine(delivery));
         }
@@ -1287,14 +1315,18 @@ void GameHost::changeMap(std::string map_name, GameMap map, WorldState initial) 
     // reliable outbox.
     for (Joiner& joiner : m_joiners) {
         std::vector<std::byte> const session_datagram = encodeSessionInfo(session_info);
-        std::vector<std::byte> const welcome = welcomeFor(joiner);
         m_link->sendTo(joiner.peer, session_datagram);
+        if (joiner.delayed) {
+            joiner.reliable.send(session_datagram);
+            continue;
+        }
+        std::vector<std::byte> const welcome = welcomeFor(joiner);
         m_link->sendTo(joiner.peer, welcome);
         joiner.reliable.send(session_datagram);
         joiner.reliable.send(welcome);
         queueAllLoadouts(joiner);
     }
-    m_link->broadcast(encodeMatchState(matchState()));
+    sendMatchStates();
     if (feedsAnything()) {
         for (std::vector<std::byte> const& datagram : convergentGroup()) feedRecord(datagram);
     }
@@ -2572,7 +2604,7 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
                 loadout_changes.begin() + static_cast<std::ptrdiff_t>(last)));
         feedRecord(message);
         for (Joiner& joiner : m_joiners) {
-            if (joiner.loadouts_owed) continue;
+            if (joiner.delayed || joiner.loadouts_owed) continue;
             if (!joiner.reliable.send(message)) joiner.loadouts_owed = true;
         }
     }
@@ -2634,6 +2666,7 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
     std::vector<std::uint64_t> poll_eligible;
     PollState const shared_poll = m_joiners.empty() ? PollState{} : sharedPollState(poll_eligible);
     for (Joiner& joiner : m_joiners) {
+        if (joiner.delayed) continue;
         for (std::vector<std::byte> const& datagram : summary_datagrams) {
             if (!joiner.owed_summaries.empty() || !joiner.reliable.send(datagram)) {
                 joiner.owed_summaries.push_back(datagram);
@@ -2699,6 +2732,7 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
         }
         for (std::size_t i = 0; i < m_joiners.size(); ++i) {
             Joiner& joiner = m_joiners[i];
+            if (joiner.delayed) continue;
             if (encode_error) {
                 countSendFailure(joiner, *encode_error);
                 events_threw[i] = true;
@@ -2750,7 +2784,7 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
         RecordDeltaMemo memo;
         for (std::size_t i = 0; i < m_joiners.size(); ++i) {
             Joiner& joiner = m_joiners[i];
-            if (events_threw[i]) continue;
+            if (joiner.delayed || events_threw[i]) continue;
             try {
                 sendSnapshotTo(joiner, memo);
                 joiner.send_failures = 0;
@@ -2786,6 +2820,7 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
             feedRecord(markers_bytes);
             std::uint32_t const set = ++m_spawn_markers_set;
             for (Joiner& joiner : m_joiners) {
+                if (joiner.delayed) continue;
                 try {
                     sendSpawnMarkers(joiner, set);
                 } catch (std::exception const& e) {
@@ -2803,9 +2838,7 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
         m_stats_dirty = false;
         std::vector<ScoreEntryData> const rows = scores();
         ++m_stats_set;
-        for (std::vector<std::byte>& batch : encodeStatsBatches(rows, m_stats_set)) {
-            m_link->broadcast(std::move(batch));
-        }
+        sendToLiveJoiners(encodeStatsBatches(rows, m_stats_set));
         feedRecord(encodeStats(rows));
     }
     if (m_ticks_since_start % k_roster_rebroadcast_ticks == 0) {
@@ -2815,18 +2848,26 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
         broadcastAndFeed(encodeSessionInfo(sessionInfo()));
         // Match state + sim rules on the same cadence: convergent, so a lost
         // datagram heals itself.
-        broadcastAndFeed(encodeMatchState(matchState()));
-        broadcastAndFeed(encodeSimRules(simRules()));
+        feedRecord(encodeMatchState(matchState()));
+        sendMatchStates();
+        std::vector<std::byte> const sim_rules = encodeSimRules(simRules());
+        feedRecord(sim_rules);
+        sendToLiveJoiners({sim_rules});
     } else {
         // A phase flip between cadence broadcasts must go out immediately --
         // a late k_sim_rules is a mispredicted tick on every client.
         if (m_server.match().phase != m_last_broadcast_phase) {
-            broadcastAndFeed(encodeSimRules(simRules()));
+            std::vector<std::byte> const sim_rules = encodeSimRules(simRules());
+            feedRecord(sim_rules);
+            sendToLiveJoiners({sim_rules});
         }
         // So must a phase flip, a ready countdown starting or stopping, an overtime change,
         // a shootout line change and a team score change on k_match_state: the clock and score
         // row read them.
-        if (matchStateChangedSinceBroadcast()) broadcastAndFeed(encodeMatchState(matchState()));
+        if (matchStateChangedSinceBroadcast()) {
+            feedRecord(encodeMatchState(matchState()));
+            sendMatchStates();
+        }
     }
     m_last_broadcast_phase = m_server.match().phase;
     m_last_broadcast_countdown = m_server.match().countdown_left > 0;

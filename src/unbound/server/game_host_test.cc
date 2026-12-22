@@ -8044,12 +8044,17 @@ TEST(GameHostTest, InTdmNoKMatchStateArrivesBetweenCadenceSends) {
     ModeRules rules = rulesFor(ModeKind::k_tdm);
     rules.warmup_s = 0;
     s.host.setModeRules(rules);
-    for (int t = 0; t < 300; ++t) s.tick();
+    // A silent joiner is released and then hears no broadcast, so it pings.
+    auto const tick_alive = [&] {
+        s.a.link->send(encodePing(0));
+        s.tick();
+    };
+    for (int t = 0; t < 300; ++t) tick_alive();
     MatchPhase const phase = s.host.match().phase;
     std::size_t const from = s.a.match_state_at.size();
     constexpr int k_window = 4 * static_cast<int>(k_roster_rebroadcast_ticks);
     for (int t = 0; t < k_window; ++t) {
-        s.tick();
+        tick_alive();
         ASSERT_EQ(s.host.match().phase, phase) << "setup: no phase flip in the window";
     }
     std::vector<std::int64_t> const at(
