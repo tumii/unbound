@@ -1093,6 +1093,7 @@ bool segmentClearOfAnnulus(double r_lo, double r_hi, double s, double bz, double
 // behind, nor tunnel a sweep-end lip. `arc_concave` only selects the ride face
 // for Phase 2 support; both shells are solid obstacles here.
 // ISSUE 26-12-11-63 A body straddling a closed pipe's axis hovers there
+// ISSUE 26-12-22-32 A pipe's wall misses an axis that lies partly inside it
 bool capsuleArcOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& capsule_top,
                        Length radius, StructurePrimitive const& arc, Vec3<double>* normal,
                        Length* penetration, Vec3<Length>* contact_point) {
@@ -1121,7 +1122,7 @@ bool capsuleArcOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& c
     Vec3<double> const delta{a.px - solid_pt.x, a.py - solid_pt.y, near.axis_z - solid_pt.z};
     double const sign = inside ? -1.0 : 1.0;
     Vec3<double> const n_local =
-        dist > 1e-9
+        dist > (a.py == cy ? 1e-9 : 0.0)
             ? Vec3<double>{sign * delta.x / dist, sign * delta.y / dist, sign * delta.z / dist}
             : Vec3<double>{0.0, 0.0, 1.0};
     double const pen_mm = inside ? radius_mm + dist : radius_mm - dist;

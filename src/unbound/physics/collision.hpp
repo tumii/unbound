@@ -282,6 +282,7 @@ bool capsuleWedgeOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const&
 ///   Inside or outside is judged at the axis point nearest the cross-section's boundary: an axis
 ///   that lies only partly in the wall, and is nearest the boundary at a point outside it, counts
 ///   as outside at that distance.
+/// \todo ISSUE 26-12-22-32 A pipe's wall misses an axis that lies partly inside it
 /// \pre `arc.kind == StructureKind::k_arc`.
 bool capsuleArcOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& capsule_top,
                        Length radius, StructurePrimitive const& arc, Vec3<double>* normal,
