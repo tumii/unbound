@@ -19,6 +19,7 @@
 #include "unbound/common/enum.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/state/agent_presentation.hpp"
+#include "unbound/state/projectile.hpp"
 #include "unbound/state/world.hpp"
 
 // DelayRing over hand-made ticks: batch boundaries, keys, messages, what is due, retention.
@@ -357,15 +358,34 @@ TEST(DelayRingTest, TicksUntilStartCountsDownToTheTickThatGivesAStart) {
     }
 }
 
-TEST(DelayRingTest, TicksUntilStartIsZeroOnceAnEarlyClosedFirstBatchIsDue) {
-    Feed feed(300);
-    feed.run(2);
-    feed.changeMap();
-    for (int i = 0; i < 40; ++i) {
+// How many more ticks `feed` needs until startFor(delay) has a value.
+std::int64_t ticksToStart(Feed feed, std::int64_t delay) {
+    std::int64_t ticks = 0;
+    while (!feed.ring.startFor(delay)) {
         feed.run(1);
-        if (feed.ring.startFor(20)) EXPECT_EQ(feed.ring.ticksUntilStart(20), 0);
+        ++ticks;
     }
-    EXPECT_TRUE(feed.ring.startFor(20).has_value());
+    return ticks;
+}
+
+TEST(DelayRingTest, AnEarlyClosedFirstBatchMakesTicksUntilStartTooHighOnlyUntilItCloses) {
+    constexpr std::int64_t k_delay = 20;
+    for (std::int64_t cut = 1; cut < k_batch; ++cut) {
+        Feed feed(300);
+        feed.run(cut);
+        feed.changeMap();
+        std::int64_t const over = feed.ring.ticksUntilStart(k_delay) - ticksToStart(feed, k_delay);
+        EXPECT_GE(over, 0) << "cut " << cut;
+        EXPECT_LE(over, k_batch - 1) << "cut " << cut;
+        feed.run(1);  // closes the old map's batch
+        ASSERT_TRUE(feed.ring.oldest().has_value());
+        while (!feed.ring.startFor(k_delay)) {
+            ASSERT_EQ(feed.ring.ticksUntilStart(k_delay), ticksToStart(feed, k_delay))
+                << "cut " << cut << " tick " << feed.ticks;
+            feed.run(1);
+        }
+        EXPECT_EQ(feed.ring.ticksUntilStart(k_delay), 0);
+    }
 }
 
 // ---- retention ----
@@ -431,6 +451,269 @@ TEST(DelayRingTest, TheRingStopsGrowingOnceTheRetainedPastAndOneSegmentAreRecord
     for (int segment = 0; segment < 6; ++segment) {
         EXPECT_LE(peak_over(k_key_period), early) << "segment " << segment;
     }
+}
+
+// ---- the limits of one batch ----
+
+constexpr std::size_t k_byte_limit = k_max_delay_batch_bytes;
+constexpr std::size_t k_count_limit = k_max_delay_batch_messages;
+
+// A datagram of `type` that is `size` bytes long, told apart from others by `tag`.
+Bytes sized(MessageType type, std::size_t size, std::size_t tag = 0) {
+    Bytes out(size, std::byte{0x5A});
+    out[0] = std::byte{toUnderlying(type)};
+    for (std::size_t i = 1; i < std::min<std::size_t>(size, 3); ++i, tag >>= 8) {
+        out[i] = static_cast<std::byte>(tag);
+    }
+    return out;
+}
+
+bool isChatOrVoice(Bytes const& dg) {
+    return messageType(dg) == MessageType::k_chat_line ||
+           messageType(dg) == MessageType::k_voice_line;
+}
+
+// Feeds one whole batch: `messages` in order, each for the tick of its offset.
+void runBatch(Feed& feed, std::vector<DelayMessage> const& messages) {
+    std::size_t next = 0;
+    for (int offset = 0; offset < k_batch; ++offset) {
+        for (; next < messages.size() && messages[next].tick_offset == offset; ++next) {
+            feed.ring.observe(messages[next].datagram);
+        }
+        feed.run(1);
+    }
+    ASSERT_EQ(next, messages.size()) << "test setup: offsets in order";
+}
+
+// The second batch, a delta without a convergent group, of a ring fed `messages` during it.
+DelayBatch deltaBatchWith(std::vector<DelayMessage> const& messages,
+                          std::size_t* datagram_bytes = nullptr) {
+    Feed feed(1000);
+    feed.run(k_batch);
+    runBatch(feed, messages);
+    if (datagram_bytes != nullptr) *datagram_bytes = feed.ring.dueBatch(1, 0)->size();
+    return feed.batch(1);
+}
+
+// Every held batch decodes, on an unbroken chain, to the world after its first tick.
+void expectWorldsIntact(Feed const& feed) {
+    DelayWorldDecoder decoder;
+    for (DelayBatch const& b : feed.held()) {
+        EXPECT_TRUE(decoder.feed(b) == bytesAt(static_cast<std::int64_t>(b.first_tick)))
+            << "tick " << b.first_tick;
+    }
+}
+
+// Per tick, a flood of chat lines and then the tick's one-shots.
+std::vector<DelayMessage> floodedTicks(std::size_t lines_per_tick, std::size_t line_bytes) {
+    std::vector<DelayMessage> out;
+    std::size_t tag = 0;
+    for (std::uint8_t offset = 0; offset < k_batch; ++offset) {
+        for (std::size_t i = 0; i < lines_per_tick; ++i) {
+            out.push_back({offset, sized(MessageType::k_chat_line, line_bytes, tag++)});
+        }
+        for (MessageType const type : {MessageType::k_agent_loadouts, MessageType::k_match_event,
+                                       MessageType::k_game_events, MessageType::k_match_summary}) {
+            out.push_back({offset, sized(type, 40, offset)});
+        }
+    }
+    return out;
+}
+
+// What stays of `observed` when only its first `chats` chat lines do.
+std::vector<DelayMessage> withFirstChats(std::vector<DelayMessage> const& observed,
+                                         std::size_t chats) {
+    std::vector<DelayMessage> out;
+    for (DelayMessage const& m : observed) {
+        if (isChatOrVoice(m.datagram)) {
+            if (chats == 0) continue;
+            --chats;
+        }
+        out.push_back(m);
+    }
+    return out;
+}
+
+std::size_t chatsIn(std::vector<DelayMessage> const& messages) {
+    return static_cast<std::size_t>(
+        std::count_if(messages.begin(), messages.end(),
+                      [](DelayMessage const& m) { return isChatOrVoice(m.datagram); }));
+}
+
+TEST(DelayRingLimitsTest, AChatFloodOverTheByteLimitLeavesOutOnlyTheNewestChats) {
+    constexpr std::size_t k_line_bytes = 140;
+    std::vector<DelayMessage> const observed = floodedTicks(300, k_line_bytes);
+    ASSERT_LT(observed.size(), k_count_limit);
+    std::size_t size = 0;
+    DelayBatch const batch = deltaBatchWith(observed, &size);
+    EXPECT_LE(size, k_byte_limit);
+    EXPECT_GT(size + k_line_bytes + 4, k_byte_limit) << "room for one more line was left";
+    std::size_t const chats = chatsIn(batch.messages);
+    EXPECT_GT(chats, 0u);
+    EXPECT_LT(chats, chatsIn(observed));
+    EXPECT_TRUE(batch.messages == withFirstChats(observed, chats));
+}
+
+TEST(DelayRingLimitsTest, AChatFloodOverTheCountLimitLeavesOutOnlyTheNewestChats) {
+    std::vector<DelayMessage> const observed = floodedTicks(1000, 3);
+    std::size_t size = 0;
+    DelayBatch const batch = deltaBatchWith(observed, &size);
+    EXPECT_LT(size, k_byte_limit) << "test setup: the count limit alone cuts";
+    ASSERT_EQ(batch.messages.size(), k_count_limit);
+    std::size_t const one_shots = observed.size() - chatsIn(observed);
+    EXPECT_TRUE(batch.messages == withFirstChats(observed, k_count_limit - one_shots));
+}
+
+TEST(DelayRingLimitsTest, OneShotsComeBeforeConvergentOnesBeforeChatAndVoice) {
+    std::size_t const third = k_byte_limit * 2 / 5;  // two fit, three do not
+    DelayMessage const chat{0, sized(MessageType::k_chat_line, third)};
+    DelayMessage const voice{0, sized(MessageType::k_voice_line, third)};
+    DelayMessage const stats{1, sized(MessageType::k_stats, third)};
+    DelayMessage const event{2, sized(MessageType::k_match_event, third)};
+    DelayMessage const game{4, sized(MessageType::k_game_events, third)};
+    using Messages = std::vector<DelayMessage>;
+    EXPECT_TRUE(deltaBatchWith({chat, voice, stats, event}).messages == (Messages{stats, event}));
+    EXPECT_TRUE(deltaBatchWith({chat, stats, event, game}).messages == (Messages{event, game}));
+    EXPECT_TRUE(deltaBatchWith({chat, voice, stats}).messages == (Messages{chat, stats}));
+    EXPECT_TRUE(deltaBatchWith({voice, chat, stats}).messages == (Messages{voice, stats}))
+        << "chat and voice are one class";
+}
+
+TEST(DelayRingLimitsTest, AShortMessageIsKeptAfterALongerOneThatDidNotFit) {
+    std::size_t const half = k_byte_limit * 3 / 5;  // one fits, two do not
+    for (MessageType const type :
+         {MessageType::k_match_event, MessageType::k_stats, MessageType::k_chat_line}) {
+        DelayMessage const first{0, sized(type, half, 1)};
+        DelayMessage const too_long{1, sized(type, half, 2)};
+        DelayMessage const short_one{3, sized(type, 30, 3)};
+        EXPECT_TRUE(deltaBatchWith({first, too_long, short_one}).messages ==
+                    (std::vector<DelayMessage>{first, short_one}))
+            << static_cast<int>(type);
+    }
+}
+
+TEST(DelayRingLimitsTest, OneShotsAloneOverALimitKeepTheOldest) {
+    std::vector<DelayMessage> many;
+    for (std::size_t i = 0; i < k_count_limit + 500; ++i) {
+        many.push_back(
+            {static_cast<std::uint8_t>(i / 1000), sized(MessageType::k_match_event, 3, i)});
+    }
+    std::vector<DelayMessage> observed = many;
+    observed.insert(observed.begin(),
+                    {{0, sized(MessageType::k_stats, 3)}, {0, sized(MessageType::k_chat_line, 3)}});
+    many.resize(k_count_limit);
+    EXPECT_TRUE(deltaBatchWith(observed).messages == many);
+
+    std::vector<DelayMessage> big;
+    for (std::uint8_t offset = 0; offset < k_batch; ++offset) {
+        big.push_back({offset, sized(MessageType::k_game_events, k_byte_limit * 3 / 10, offset)});
+    }
+    std::size_t size = 0;
+    DelayBatch const batch = deltaBatchWith(big, &size);
+    big.resize(3);
+    EXPECT_TRUE(batch.messages == big);
+    EXPECT_LE(size, k_byte_limit);
+}
+
+TEST(DelayRingLimitsTest, ABatchExactlyAtTheByteLimitKeepsEverything) {
+    DelayMessage const event{1, sized(MessageType::k_match_event, 40)};
+    std::size_t with_event = 0;
+    (void)deltaBatchWith({event}, &with_event);
+    // A message adds its offset byte, a three-byte length (from 16384 up) and its bytes.
+    std::size_t const fill = k_byte_limit - with_event - 4;
+    ASSERT_GE(fill, 16384u);
+    std::vector<DelayMessage> const exact = {{0, sized(MessageType::k_chat_line, fill)}, event};
+    std::size_t size = 0;
+    EXPECT_TRUE(deltaBatchWith(exact, &size).messages == exact);
+    EXPECT_EQ(size, k_byte_limit);
+    EXPECT_TRUE(deltaBatchWith({{0, sized(MessageType::k_chat_line, fill + 1)}, event}).messages ==
+                std::vector<DelayMessage>{event})
+        << "one byte over";
+}
+
+TEST(DelayRingLimitsTest, ABatchExactlyAtTheCountLimitKeepsEverything) {
+    std::vector<DelayMessage> observed;
+    for (std::size_t i = 0; i < k_count_limit; ++i) {
+        observed.push_back(
+            {static_cast<std::uint8_t>(i / 1000), sized(MessageType::k_chat_line, 3, i)});
+    }
+    EXPECT_TRUE(deltaBatchWith(observed).messages == observed);
+    std::vector<DelayMessage> one_more = observed;
+    one_more.push_back({4, sized(MessageType::k_voice_line, 3)});
+    EXPECT_TRUE(deltaBatchWith(one_more).messages == observed);
+}
+
+TEST(DelayRingLimitsTest, AFloodOnAKeyLeavesItsWorldAndConvergentGroupAlone) {
+    Bytes const roster = sized(MessageType::k_roster, 500);
+    Bytes const stats = sized(MessageType::k_stats, 500);
+    std::vector<DelayMessage> const flood = floodedTicks(300, 140);
+    std::vector<DelayMessage> const group = {{0, roster}, {0, stats}};
+    Feed feed(1000);
+    feed.ring.observe(stats);
+    feed.ring.observe(roster);
+    runBatch(feed, flood);  // the first key
+    feed.run(2 * k_batch + 2);
+    feed.changeMap();  // a key that follows a batch cut short
+    runBatch(feed, flood);
+    feed.run(2 * k_batch);
+
+    std::size_t keys = 0;
+    for (std::uint64_t n = 0; n < feed.held().size(); ++n) {
+        EXPECT_LE(feed.ring.dueBatch(n, 0)->size(), k_byte_limit) << "batch " << n;
+        DelayBatch const b = feed.batch(n);
+        if (!b.key) continue;
+        ++keys;
+        ASSERT_GT(b.messages.size(), group.size());
+        EXPECT_TRUE(std::equal(group.begin(), group.end(), b.messages.begin())) << "batch " << n;
+        EXPECT_LT(chatsIn(b.messages), chatsIn(flood)) << "test setup: the flood was cut";
+        EXPECT_EQ(b.messages.back(), flood.back()) << "the last tick's one-shot";
+    }
+    EXPECT_EQ(keys, 2u);
+    expectWorldsIntact(feed);
+}
+
+TEST(DelayRingLimitsTest, AGroupAloneOverTheLimitLeavesExactlyWorldAndGroup) {
+    Bytes const roster = sized(MessageType::k_roster, k_byte_limit);
+    Bytes const rules = sized(MessageType::k_sim_rules, 3);
+    Feed feed(1000);
+    runBatch(feed, {{0, roster},
+                    {0, rules},
+                    {0, sized(MessageType::k_match_event, 3)},
+                    {2, sized(MessageType::k_chat_line, 3)}});
+    feed.run(3 * k_batch);
+    EXPECT_GT(feed.ring.dueBatch(0, 0)->size(), k_byte_limit);
+    EXPECT_TRUE(feed.batch(0).messages == (std::vector<DelayMessage>{{0, roster}, {0, rules}}));
+    expectWorldsIntact(feed);
+}
+
+TEST(DelayRingLimitsTest, AWorldAloneOverTheLimitIsSentWithoutMessages) {
+    WorldState crowded = worldAt(k_batch);
+    for (std::uint64_t i = 0; i < 3000; ++i) {
+        ProjectileState round;
+        round.spawn.id = i + 1;
+        round.live.position = Vec3Point<ExactLength>{exactLengthFromMm(i * 7919 % 1'000'003),
+                                                     exactLengthFromMm(i * 104'729 % 999'983),
+                                                     exactLengthFromMm(i * 1'299'709 % 999'979)};
+        round.live.prev_position = round.live.position;
+        crowded.projectiles.push_back(round);
+    }
+    WorldPresentation const shown = presentationAt(k_batch);
+    Feed feed(1000);
+    feed.run(k_batch);
+    for (int i = 0; i < k_batch; ++i) {
+        feed.ring.observe(sized(MessageType::k_match_event, 3));
+        feed.ring.tick(crowded, shown, 0);
+    }
+    feed.ticks += k_batch;
+    feed.run(k_batch);
+
+    ASSERT_GT(feed.ring.dueBatch(1, 0)->size(), k_byte_limit) << "test setup";
+    EXPECT_TRUE(feed.batch(1).messages.empty());
+    DelayWorldDecoder decoder;
+    EXPECT_TRUE(decoder.feed(feed.batch(0)) == bytesAt(0));
+    EXPECT_TRUE(decoder.feed(feed.batch(1)) ==
+                serializeWorldState(crowded, k_delay_world_sections, &shown));
+    EXPECT_TRUE(decoder.feed(feed.batch(2)) == bytesAt(2 * k_batch));
 }
 
 }  // namespace
