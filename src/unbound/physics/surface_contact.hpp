@@ -33,8 +33,9 @@ struct SurfaceContact {
 ///   contacts are returned in ascending index order). A solid is tested exactly only when
 ///   its bounding sphere meets the body's (centre (capsule_bottom + capsule_top) / 2, reach
 ///   |capsule_top - capsule_bottom| / 2 + radius). The solids considered are
-///   forEachSolidCandidate(solids, centre +- (reach + k_solid_query_pad_mm)), which contains every
-///   such solid, so the result is the same with and without a grid. Pure: a function of
+///   forEachSolidCandidate(solids, centre +- (reach + k_solid_query_pad_mm)): a solid the body
+///   touches has a point in that box, and its grid box contains the solid, so every solid with a
+///   contact is among them and the result is the same with and without a grid. Pure: a function of
 ///   (solids, geometry) only -- a `std::vector<StructurePrimitive>` (e.g. `map.structures`)
 ///   converts implicitly to a SolidSet without a grid -- structures/deployables are
 ///   static-for-the-tick data, so this keeps step() a pure function of (state, input, map).
