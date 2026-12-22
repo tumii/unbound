@@ -682,6 +682,23 @@ cc_test(
     ],
 )
 
+# The browser overview's frames, late by the spectator delay on a delayed server.
+cc_library(
+    name = "overview_log",
+    srcs = ["overview_log.cpp"],
+    hdrs = ["overview_log.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/net:messages",
+        "//src/unbound/overview",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:overview_terrain",
+        "//src/unbound/world:overview_terrain_build",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:world",
+    ],
+)
+
 # The listen host's thread main: plays the local ego on a GameHost and serves joiners over UDP.
 cc_library(
     name = "host_session",
