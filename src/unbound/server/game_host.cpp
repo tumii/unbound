@@ -2188,6 +2188,8 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
             }
             break;
         }
+        // ISSUE 26-12-22-36 A joiner can make the host send to everybody by changing its name every
+        // tick
         case MessageType::k_player_info:
             // This joiner's display identity; broadcast to every screen via the
             // roster (its id attaches once it spawns). If it's already spawned
