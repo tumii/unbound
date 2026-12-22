@@ -10,13 +10,16 @@
 #include <limits>
 #include <numbers>
 #include <optional>
+#include <random>
 #include <span>
 #include <vector>
 
 #include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/constants.hpp"
+#include "src/unbound/physics/first_hit.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/flag_step.hpp"
+#include "src/unbound/physics/grapple.hpp"
 #include "src/unbound/physics/solid_set.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/agent_fixtures.hpp"
@@ -2068,6 +2071,314 @@ TEST(UpdateRopePivotsGridTest, LegsThroughAndBesideABaseMatchTheGridlessSolids) 
     }
     // Not vacuous: the legs through the base or the extras wrap or snap.
     EXPECT_GT(changed, 0);
+}
+
+// --- updateRopePivots: every leg is swept exactly, the far leg too ---
+
+namespace {
+
+double hookRadiusMm() {
+    return weapon::describe(weapon::ProjectileType::k_grapple_hook).radius.numerical_value_in(mm);
+}
+
+double sweepRadiusMm() { return grappleRow().rope_radius.numerical_value_in(mm) / 2.0; }
+
+Vec3<double> pointMm(Vec3Point<ExactLength> const& p) {
+    return {static_cast<double>(toMillimeters(p.x)), static_cast<double>(toMillimeters(p.y)),
+            static_cast<double>(toMillimeters(p.z))};
+}
+
+// The header's "Sweep X->Y" against one solid.
+bool sweepMeets(StructurePrimitive const& solid, Vec3<double> const& from, Vec3<double> const& to) {
+    return firstHit(
+               solid,
+               MovingBody{.bottom_mm = from, .motion_mm = to - from, .radius_mm = sweepRadiusMm()})
+        .has_value();
+}
+
+// Whether any straight leg of the rope meets `solid`.
+bool ropeMeets(AgentGrapple const& g, Vec3<Length> const& owner, Vec3<Length> const& far,
+               StructurePrimitive const& solid) {
+    Vec3<double> from = mmDoubles(owner);
+    for (std::uint8_t i = 0; i < g.pivot_count; ++i) {
+        if (sweepMeets(solid, from, pointMm(g.pivots[i].owner_point))) return true;
+        from = pointMm(g.pivots[i].far_point);
+    }
+    return sweepMeets(solid, from, mmDoubles(far));
+}
+
+// A rope hooked to the -x face of a block 9 m out and bent round the upright edge of a wall 3 m
+// out. The owner climbs beside the wall, so the bend climbs the edge and the far leg tilts up
+// about the standing anchor. The wall is structure 0, the block 1, `obstacles` follow.
+struct ClimbingRope {
+    static constexpr int k_ticks = 176;
+    Vec3<Length> anchor = mmVec(9000.0 - hookRadiusMm(), 900.0, 1000.0);
+    GameMap map;
+    AgentGrapple rope;
+
+    explicit ClimbingRope(std::vector<StructurePrimitive> const& obstacles = {}) {
+        std::vector<StructurePrimitive> structures = {
+            boxAt(3000.0, -2000.0, 2500.0, 10.0, 2500.0, 2500.0),
+            boxAt(9500.0, 900.0, 2500.0, 500.0, 1000.0, 2500.0)};
+        structures.insert(structures.end(), obstacles.begin(), obstacles.end());
+        map = flatMapWith(std::move(structures));
+        rope = fixedRope();
+        rope.target_id = 1;
+    }
+
+    static Vec3<Length> ownerAt(int tick) { return mmVec(0.0, 0.0, 1000.0 + 20.0 * tick); }
+
+    RopeUpdate step(int tick) { return update(&rope, ownerAt(tick), anchor, map); }
+
+    bool meets(int tick, StructurePrimitive const& solid) const {
+        return ropeMeets(rope, ownerAt(tick), anchor, solid);
+    }
+};
+
+// A bar lying across the far leg's path, above where the leg starts.
+StructurePrimitive barAcrossTheFarLeg() {
+    StructurePrimitive bar;
+    bar.kind = StructureKind::k_capsule;
+    bar.center_x_mm = 6000.0;
+    bar.center_y_mm = 700.0;
+    bar.center_z_mm = 1800.0;
+    bar.yaw_rad = std::numbers::pi / 2.0;
+    bar.pitch_rad = std::numbers::pi / 2.0;
+    bar.half_z_mm = 1500.0;
+    bar.radius_mm = 200.0;
+    return bar;
+}
+
+StructurePrimitive beamAcrossTheFarLeg() {
+    return boxAt(6000.0, 700.0, 1800.0, 200.0, 1500.0, 200.0);
+}
+
+}  // namespace
+
+TEST(UpdateRopePivotsTest, AClimbingBendWithNothingInTheWayStaysTheOnlyBend) {
+    ClimbingRope scene;
+    bool crosses_the_bar = false;
+    std::int64_t lowest = 0;
+    std::int64_t highest = 0;
+    for (int t = 0; t < ClimbingRope::k_ticks; ++t) {
+        ASSERT_EQ(scene.step(t), RopeUpdate::k_intact) << "tick " << t;
+        ASSERT_EQ(scene.rope.pivot_count, 1) << "tick " << t;
+        EXPECT_EQ(scene.rope.pivots[0].structure, 0) << "tick " << t;
+        highest = toMillimeters(scene.rope.pivots[0].far_point.z);
+        if (t == 0) lowest = highest;
+        crosses_the_bar = crosses_the_bar || scene.meets(t, barAcrossTheFarLeg());
+    }
+    EXPECT_GT(highest, lowest) << "the bend climbs the edge";
+    EXPECT_TRUE(crosses_the_bar) << "the obstacle tests need this leg to run into the bar";
+}
+
+TEST(UpdateRopePivotsTest, AFarLegClimbingIntoASecondStructureBendsThereWithTheAnchorStill) {
+    StructurePrimitive const bar = barAcrossTheFarLeg();
+    ClimbingRope scene({bar});
+    bool bent = false;
+    for (int t = 0; t < ClimbingRope::k_ticks; ++t) {
+        ASSERT_EQ(scene.step(t), RopeUpdate::k_intact) << "tick " << t;
+        ASSERT_GE(scene.rope.pivot_count, 1) << "tick " << t;
+        EXPECT_EQ(scene.rope.pivots[0].structure, 0) << "tick " << t;
+        EXPECT_FALSE(scene.meets(t, bar)) << "tick " << t;
+        if (t == 0) {
+            ASSERT_EQ(scene.rope.pivot_count, 1);
+        }
+        if (scene.rope.pivot_count == 2) {
+            bent = true;
+            EXPECT_EQ(scene.rope.pivots[1].structure, 2) << "tick " << t;
+            EXPECT_EQ(scene.rope.pivots[1].kind, RopePivotKind::k_round) << "tick " << t;
+        }
+    }
+    EXPECT_TRUE(bent);
+}
+
+TEST(UpdateRopePivotsTest, AFarLegClimbingIntoASecondBoxSnapsAtTheTouchKeepingThePivots) {
+    StructurePrimitive const beam = beamAcrossTheFarLeg();
+    ClimbingRope scene({beam});
+    bool snapped = false;
+    for (int t = 0; t < ClimbingRope::k_ticks && !snapped; ++t) {
+        AgentGrapple const before = scene.rope;
+        snapped = scene.step(t) == RopeUpdate::k_snapped;
+        if (snapped) {
+            EXPECT_GT(t, 0);
+            EXPECT_EQ(scene.rope.pivot_count, before.pivot_count);
+            EXPECT_EQ(scene.rope.pivots, before.pivots);
+        } else {
+            ASSERT_EQ(scene.rope.pivot_count, 1) << "tick " << t;
+            EXPECT_FALSE(scene.meets(t, beam)) << "tick " << t;
+        }
+    }
+    EXPECT_TRUE(snapped);
+}
+
+// The hook lies on a block's top; the far leg leaves over the block's rim within the sweep's
+// radius of the top, but from in front of the top's plane, so the rope does not enter the block.
+TEST(UpdateRopePivotsTest, TheAnchorsOwnStructureBrushedByTheFarLegAddsNoBend) {
+    double const top = 2000.0;
+    StructurePrimitive const block = boxAt(6000.0, 0.0, top / 2.0, 1000.0, 1500.0, top / 2.0);
+    GameMap const map = flatMapWith({boxAt(4900.0, -2000.0, 2500.0, 10.0, 2800.0, 2500.0), block});
+    Vec3<Length> const anchor = mmVec(6000.0, 900.0, top + hookRadiusMm());
+    int brushed = 0;
+    for (double owner_z = top - 1500.0; owner_z <= top; owner_z += 1.0) {
+        Vec3<Length> const owner = mmVec(0.0, 0.0, owner_z);
+        AgentGrapple g = fixedRope();
+        g.target_id = 1;
+        RopeUpdate const first = update(&g, owner, anchor, map);
+        if (first == RopeUpdate::k_intact && g.pivot_count == 1 && g.pivots[0].structure == 0 &&
+            toMillimeters(g.pivots[0].far_point.z) >= static_cast<std::int64_t>(top) &&
+            sweepMeets(block, pointMm(g.pivots[0].far_point), mmDoubles(anchor))) {
+            ++brushed;
+            EXPECT_EQ(update(&g, owner, anchor, map), RopeUpdate::k_intact) << owner_z;
+            EXPECT_EQ(g.pivot_count, 1) << owner_z;
+        }
+    }
+    EXPECT_GT(brushed, 0) << "no owner height made the far leg brush the block";
+}
+
+TEST(UpdateRopePivotsTest, AThinPlateAnywhereAlongAFortyMetreLegIsMet) {
+    double const half_leg = 20'000.0;
+    Vec3<Length> const owner = mmVec(-half_leg, 0, 1000);
+    Vec3<Length> const far = mmVec(half_leg, 0, 1000);
+    int tried = 0;
+    for (double x = -half_leg + 100.0; x <= half_leg - 100.0; x += 97.3) {
+        GameMap const map = flatMapWith({boxAt(x, 0.0, 1000.0, 10.0, 300.0, 300.0)});
+        AgentGrapple g = fixedRope();
+        RopeUpdate const result = update(&g, owner, far, map);
+        EXPECT_TRUE(result == RopeUpdate::k_snapped || g.pivot_count == 1) << "plate at " << x;
+        ++tried;
+    }
+    EXPECT_GT(tried, 100);
+}
+
+// A deployable's upright corner pointing at the leg from the side: within the sweep's radius only
+// over a few millimetres of the leg, which any stepping along it can miss.
+TEST(UpdateRopePivotsTest, ACornerJustInsideTheSweepsRadiusIsMetAndJustOutsideIsNot) {
+    double const half_leg = 20'000.0;
+    double const half = 100.0;
+    double const corner = half * std::numbers::sqrt2;
+    GameMap const map = bigFlatMap();
+    for (double x = -half_leg + 500.0; x <= half_leg - 500.0; x += 197.3) {
+        for (bool const inside : {true, false}) {
+            double const gap = sweepRadiusMm() + (inside ? -0.1 : 0.1);
+            StructurePrimitive crate = boxAt(x, corner + gap, 1000.0, half, half, half);
+            crate.yaw_rad = std::numbers::pi / 4.0;
+            std::vector<StructurePrimitive> const solids = {crate};
+            AgentGrapple g = fixedRope();
+            EXPECT_EQ(updateRopePivots(&g, mmVec(-half_leg, 0, 1000), mmVec(half_leg, 0, 1000), map,
+                                       solids),
+                      inside ? RopeUpdate::k_snapped : RopeUpdate::k_intact)
+                << "corner at " << x << " gap " << gap;
+        }
+    }
+}
+
+namespace {
+
+double uniform(std::mt19937_64& rng, double lo, double hi) {
+    // Built from the raw bits: std::uniform_real_distribution differs between standard libraries.
+    return lo + (hi - lo) * static_cast<double>(rng() >> 11U) * 0x1.0p-53;
+}
+
+Vec3<Length> lengthsOf(Vec3<double> const& v) { return mmVec(v.x, v.y, v.z); }
+
+}  // namespace
+
+// Hooks cast at the skatepark's structures hold there while their owners drift away; each rope is
+// advanced over the map's grid and over the bare structures.
+TEST(UpdateRopePivotsGridTest, DriftingRopesOnTheSkateparkMatchTheGridlessSolids) {
+    constexpr int k_casts = 300;
+    constexpr int k_ticks = 60;
+    GameMap const map = loadMap("maps/ubd_skatepark.map.ubd");
+    SolidSet const grid{map};
+    SolidSet const plain{map.structures};
+    ASSERT_NE(grid.grid(), nullptr);
+    ASSERT_EQ(plain.grid(), nullptr);
+    std::mt19937_64 rng(5);
+    int attached = 0;
+    int bent = 0;
+    int two_bends = 0;
+    for (int n = 0; n < k_casts; ++n) {
+        SCOPED_TRACE(n);
+        StructurePrimitive const& s = map.structures[rng() % map.structures.size()];
+        Vec3<double> const centre{s.center_x_mm, s.center_y_mm, s.center_z_mm};
+        Vec3<double> owner =
+            centre + Vec3<double>{uniform(rng, -15000, 15000), uniform(rng, -15000, 15000),
+                                  uniform(rng, 0, 8000)};
+        Vec3<double> const dir = normalized(centre - owner);
+        Vec3Point<ExactLength> const origin = pointAt(owner.x, owner.y, owner.z);
+        std::vector<PlayerState> const nobody;
+        GrappleHit const hit = grappleCast(origin, dir, grappleRow().range, map, grid, nobody, 0,
+                                           std::span<FlagState const>{});
+        GrappleHit const bare = grappleCast(origin, dir, grappleRow().range, map, plain, nobody, 0,
+                                            std::span<FlagState const>{});
+        ASSERT_EQ(hit.outcome, bare.outcome);
+        ASSERT_EQ(hit.target_id, bare.target_id);
+        EXPECT_QUANTITY_EQ(bare.anchor.x, hit.anchor.x);
+        EXPECT_QUANTITY_EQ(bare.anchor.y, hit.anchor.y);
+        EXPECT_QUANTITY_EQ(bare.anchor.z, hit.anchor.z);
+        if (hit.outcome != GrappleCastOutcome::k_attached) continue;
+        ++attached;
+        AgentGrapple a = fixedRope();
+        a.target_id = hit.target_id;
+        AgentGrapple b = a;
+        Vec3<Length> const far = lengthsOf(pointMm(hit.anchor));
+        Vec3<double> const drift{uniform(rng, -200, 200), uniform(rng, -200, 200),
+                                 uniform(rng, -60, 60)};
+        bool counted_one = false;
+        bool counted_two = false;
+        for (int t = 0; t < k_ticks; ++t) {
+            RopeUpdate const with_grid = updateRopePivots(&a, lengthsOf(owner), far, map, grid);
+            RopeUpdate const without = updateRopePivots(&b, lengthsOf(owner), far, map, plain);
+            ASSERT_EQ(with_grid, without) << "tick " << t;
+            ASSERT_EQ(a.pivot_count, b.pivot_count) << "tick " << t;
+            ASSERT_EQ(a.pivots, b.pivots) << "tick " << t;
+            counted_one = counted_one || a.pivot_count >= 1;
+            counted_two = counted_two || a.pivot_count >= 2;
+            if (with_grid == RopeUpdate::k_snapped) break;
+            owner = owner + drift;
+        }
+        bent += counted_one ? 1 : 0;
+        two_bends += counted_two ? 1 : 0;
+    }
+    EXPECT_GT(attached, k_casts / 4);
+    EXPECT_GT(bent, 0);
+    EXPECT_GT(two_bends, 0);
+}
+
+// --- stepWorld smoke on a loaded map ---
+
+TEST(StepWorldGrappleSmokeTest, AHookFiredAtAStructureOfALoadedMapAttachesAndPulls) {
+    GameMap const map = loadMap("maps/katabatic_t2.map.ubd");
+    std::optional<std::size_t> const found = testing::highestPlainBox(map);
+    ASSERT_TRUE(found.has_value());
+    StructurePrimitive const& roof = map.structures[*found];
+    double const top = roof.center_z_mm + roof.half_z_mm;
+    double const side = 10'000.0;
+
+    WorldState world;
+    world.rules.constraint = freeHeading();
+    world.agents = {makeGrapplerAt(1, roof.center_x_mm - side, roof.center_y_mm, top + side)};
+    PlayerInputState held = aimAt(roof.center_x_mm, roof.center_y_mm, top);
+    held.intents.throw_held = true;
+    WorldInput held_msg;
+    held_msg.agent_inputs = {held};
+    for (std::int64_t t = 0; t < grappleSpinupTicks(); ++t) world = stepWorld(world, held_msg, map);
+    PlayerInputState released = held;
+    released.intents.throw_held = false;
+    WorldInput released_msg;
+    released_msg.agent_inputs = {released};
+    world = flyHook(stepWorld(world, released_msg, map), released_msg, map);
+
+    AgentGrapple const& g = world.agents[0].live.grapple;
+    ASSERT_EQ(g.phase, GrapplePhase::k_attached);
+    EXPECT_EQ(g.target, GrappleTargetKind::k_world);
+    ASSERT_LT(g.target_id, map.structures.size());
+
+    ExactSpeed const before = world.agents[0].live.body.velocity.x;
+    for (int t = 0; t < 10; ++t) world = stepWorld(world, released_msg, map);
+    EXPECT_EQ(world.agents[0].live.grapple.phase, GrapplePhase::k_attached);
+    EXPECT_GT(world.agents[0].live.body.velocity.x, before) << "pulled toward the anchor, +x";
 }
 
 }  // namespace unbound
