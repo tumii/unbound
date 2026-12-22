@@ -96,12 +96,20 @@ struct EditorReply {
 ///   body is zero files. The count is digits only; the name is everything after the first space, so
 ///   it may hold spaces. Names are relative with `/` separators. An opened source is sent sorted by
 ///   name (byte order): every regular file of the folder and its subfolders except those under a
-///   `__pycache__` folder.
+///   `__pycache__` folder. A name that is not UTF-8 is sent as its bytes; the browser reads each
+///   invalid byte sequence as U+FFFD, so a save writes such a file a second time under the
+///   changed name and leaves the old one.
 ///
 ///   Save: checks everything before it writes anything. It refuses (400, nothing written or
 ///   created) a malformed frame, a repeated name, an unsafe name, and a set of files that does not
 ///   have `<n>.json` as its one `*.json` at the root besides `editor.json`. So a map
-///   named `editor` can never be saved: `editor.json` is not a manifest. An unsafe name is
+///   named `editor` can never be saved: `editor.json` is not a manifest. It also refuses a folder
+///   that already has, at its root, a regular `*.json` file other than `editor.json` and
+///   `<n>.json` (the saved map would leave the list), even beside `<n>.json`; the error names the
+///   first such file by name. A folder that does not exist passes that check, one that exists and
+///   cannot be listed is a disk error (500). It refuses a name that is also a folder of another
+///   name of the request, at any depth (`a` with `a/b`, `a/b` with `a/b/c`; not `a.b` or `ab`
+///   with `a/b`). An unsafe name is
 ///   empty, longer than 255 bytes, has an empty, `.` or `..` component (so a leading, trailing or
 ///   doubled `/` too), or contains `\`, `:` or a byte below 0x20. It then creates the folder and
 ///   subfolders as needed, writes each file to `<file>.unbound-tmp` and renames it over the target,

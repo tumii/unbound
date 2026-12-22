@@ -20,6 +20,11 @@
   var DEFAULT_STRUCTURE_GRID_COLOR = [0.744, 0.744, 0.744, 1];
   var DEFAULT_STRUCTURE_OUTLINE_COLOR = [0, 0, 0, 0];
 
+  /** The PNG file each decoded layer's `samples` array came from (fromBundle fills it). Every
+   *  edit of a layer makes a new array, so the file holds exactly the samples of an array that
+   *  has an entry. */
+  var sourcePngs = new WeakMap();
+
   var TOP_LEVEL_KEYS = [
     "name", "cell_size_mm", "mirror", "layers", "structures", "regions", "zones",
     "spawn_zones", "objectives", "skybox", "flip_x", "rotate_quarter_turns", "play_bounds",
@@ -502,7 +507,9 @@
   /** \brief Build the model from bundle entries: finds the manifest
    *  (map_pack.py's manifest_entry_name rule), decodes every referenced PNG,
    *  keeps unknown top-level keys in `extra`, every non-decoded entry in
-   *  `otherFiles`, and `editor.json` when present (defaults otherwise).
+   *  `otherFiles` (an object without a prototype, so every file name, "constructor" and
+   *  "__proto__" too, is a plain key), and `editor.json` when present (defaults otherwise).
+   *  Remembers each layer PNG's bytes for toBundle.
    *  \pre one manifest; every referenced PNG present with matching dimensions;
    *  else rejects Error with the same wording as check_bundle's findings. */
   async function fromBundle(entries) {
@@ -533,7 +540,7 @@
       structureOutlineColor:
         manifest.structure_outline_color ? manifest.structure_outline_color.slice() : null,
       extra: {},
-      otherFiles: {},
+      otherFiles: Object.create(null),
       editor: { observerMm: null, activeLayer: 0, planZoom: 1 },
     };
 
@@ -552,7 +559,7 @@
       if (pb.grid_spacing_mm !== undefined) model.boundsGridSpacingMm = pb.grid_spacing_mm;
     }
 
-    var decoded = {};
+    var decoded = Object.create(null);
     decoded[manifestName] = true;
 
     var layer0Dims = null;
@@ -581,6 +588,7 @@
           layer0Dims[0] + "x" + layer0Dims[1]);
       }
       decoded[lj.heightmap] = true;
+      sourcePngs.set(decodedHeightmap.samples, heightmapBytes);
 
       model.layers.push({
         heightmapName: lj.heightmap,
@@ -651,21 +659,22 @@
     return out;
   }
 
-  // ISSUE 26-12-22-04 Saving a map in the editor rewrites files that did not change
-  /** \brief Encode the model back to bundle entries: every layer PNG (16-bit gray), the
-   *   manifest (toManifest, 2-space indent, trailing newline), editor.json, and
-   *   otherFiles verbatim. */
+  /** \brief Encode the model back to bundle entries: every layer PNG, the manifest (toManifest,
+   *   2-space indent, trailing newline), editor.json, and otherFiles verbatim; a layer's image, the
+   *   manifest and editor.json each win over an entry of otherFiles with their name. A layer PNG
+   *   is the bytes fromBundle read when the layer's samples are still that file's array, else a new
+   *   encoding (16-bit gray). The result has no prototype, so every name is a plain key. */
   async function toBundle(model) {
     var manifest = toManifest(model);
     var manifestName = model.manifestFileName || (model.name ? model.name + ".json" : "map.json");
-    var out = {};
+    var out = Object.create(null);
+    Object.keys(model.otherFiles).forEach(function (name) { out[name] = model.otherFiles[name]; });
 
     for (var i = 0; i < model.layers.length; i += 1) {
       var layer = model.layers[i];
-      out[layer.heightmapName] = await Editor.png.encodeGray(layer.width, layer.height, 16, layer.samples);
+      out[layer.heightmapName] = sourcePngs.get(layer.samples) ||
+        await Editor.png.encodeGray(layer.width, layer.height, 16, layer.samples);
     }
-
-    Object.keys(model.otherFiles).forEach(function (name) { out[name] = model.otherFiles[name]; });
 
     out[manifestName] = new TextEncoder().encode(JSON.stringify(manifest, null, 2) + "\n");
     out["editor.json"] = new TextEncoder().encode(JSON.stringify({

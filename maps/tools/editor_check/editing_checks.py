@@ -9,6 +9,7 @@ grid_color and height_line_color, and the brush's smooth strength."""
 import json
 import math
 import shutil
+import zipfile
 
 from session import (
     ROOT, EditorPage, bake, changed_keys, check_bake, check_bundle, check_kept, near, pack)
@@ -222,6 +223,52 @@ def check_brushes(session):
     _, bundle = editor.save()
     code, output = check_bundle(bundle)
     session.check("the saved heightmaps have the new size", code == 0 and "96x96" in output, output)
+
+
+def check_untouched_layers(session):
+    """A save keeps the bytes of every layer image that was not painted."""
+    editor = fresh(session, "ubdev_testbed")
+    source = ROOT / "maps/ubdev_testbed_source"
+    manifest = json.loads((source / "ubdev_testbed.json").read_text())
+    names = [layer["heightmap"] for layer in manifest["layers"]]
+    if editor.model()["editor"]["activeLayer"] != 0:
+        editor.set_field("active layer", "0")
+
+    def kept():
+        """Saves; whether each layer image of the download is the source file."""
+        _, bundle = editor.save()
+        with zipfile.ZipFile(bundle) as archive:
+            return [archive.read(n) == (source / n).read_bytes() for n in names]
+
+    editor.key("r")
+    editor.drag_plan((-20000, 20000), (-10000, 20000))
+    painted = kept()
+    session.check("a save encodes the painted layer only", painted == [False, True, True], painted)
+    editor.key("Control+z")
+    undone = kept()
+    session.check("after undo a save writes the source layers", undone == [True, True, True], undone)
+
+
+def check_stray_layer_image(session):
+    """A new layer does not take the name of a file the map already holds."""
+    stray = "layer3.png"
+
+    def add_stray(manifest, folder):
+        shutil.copyfile(folder / manifest["layers"][0]["heightmap"], folder / stray)
+
+    bundle = testbed_copy(session, "stray", add_stray)
+    editor = EditorPage.from_disk(session.page, session.tmp)
+    editor.open(bundle)
+    editor.panel_button("add layer above")
+    editor.set_field("active layer", 3)
+    editor.key("r")
+    editor.drag_plan((-20000, 20000), (-10000, 20000))
+    painted = editor.samples(3)
+    _, saved = editor.save()
+    with zipfile.ZipFile(bundle) as before, zipfile.ZipFile(saved) as after:
+        session.check("the stray file stays", after.read(stray) == before.read(stray))
+    editor.open(saved)
+    session.check("a new layer beside a stray image keeps its paint", editor.samples(3) == painted)
 
 
 def check_spawn_zone_tools(session, editor):
@@ -765,6 +812,8 @@ def run(session):
     check_box_field_and_keys(session, editor)
     check_cut_handles(session, editor)
     check_brushes(session)
+    check_untouched_layers(session)
+    check_stray_layer_image(session)
     editor = fresh(session, "ubdev_testbed")
     check_spawn_zone_tools(session, editor)
     check_wall_objective_bounds(session, editor)

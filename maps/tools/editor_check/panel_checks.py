@@ -3,13 +3,14 @@
 """Group `panel`: the editor in the real configure panel, started by ./run_map_editor: its tab, the
 map list, open, save, bake, a failed bake and a gone source, then the same map from disk. Works on
 maps/zz_editor_check_source, a copy of ubdev_testbed that it removes again."""
-import base64
 import contextlib
 import os
+import pathlib
 import re
 import shutil
 import signal
 import subprocess
+import tempfile
 import time
 import zipfile
 
@@ -22,7 +23,10 @@ CONFIG = {
     "active.cfg": "player = tester\n",
     "tester.player.cfg": "player_name = player\nplayer_color = #FFFFFF\neffect_color = #00FFFF\n"
                          "player_uid = 687007b3f55507ee\ntutorial_completed = true\n",
+    "other.player.cfg": "player_name = other\nplayer_color = #FFFFFF\neffect_color = #00FFFF\n"
+                        "player_uid = 11d2c4a09b7e3f58\ntutorial_completed = true\n",
 }
+QUESTION = "The map editor has unsaved changes. Choose another player and lose them?"
 BAKE_TIMEOUT_MS = 400000
 
 
@@ -37,6 +41,15 @@ def contents(folder):
     return {str(p.relative_to(folder)): p.read_bytes() for p in folder.rglob("*") if p.is_file()}
 
 
+def write_copy():
+    """Writes the group's own map source, a copy of ubdev_testbed under its name."""
+    shutil.copytree(ROOT / "maps/ubdev_testbed_source", COPY)
+    manifest = COPY / "ubdev_testbed.json"
+    text = manifest.read_text().replace('"name": "ubdev_testbed"', f'"name": "{NAME}"')
+    manifest.unlink()
+    (COPY / f"{NAME}.json").write_text(text)
+
+
 @contextlib.contextmanager
 def map_copy():
     """The map source the group writes, there for the duration; a left-over one is replaced. The
@@ -44,11 +57,7 @@ def map_copy():
     shutil.rmtree(COPY, ignore_errors=True)
     BAKED.unlink(missing_ok=True)
     try:
-        shutil.copytree(ROOT / "maps/ubdev_testbed_source", COPY)
-        manifest = COPY / "ubdev_testbed.json"
-        text = manifest.read_text().replace('"name": "ubdev_testbed"', f'"name": "{NAME}"')
-        manifest.unlink()
-        (COPY / f"{NAME}.json").write_text(text)
+        write_copy()
         yield
     finally:
         shutil.rmtree(COPY, ignore_errors=True)
@@ -56,16 +65,18 @@ def map_copy():
 
 
 @contextlib.contextmanager
-def running_panel(tmp):
-    """The panel's address, while it runs: ./run_map_editor with its own configs and an xdg-open
-    that opens nothing. The panel and what it started are stopped at the end. Raises RuntimeError
-    when no address appears within 20 s."""
-    stub, config, log = tmp / "bin", tmp / "config", tmp / "panel.log"
+def running_panel(tmp, config_files):
+    """The panel's address, while it runs: ./run_map_editor with the configs `config_files`
+    ({name: text}) and an xdg-open that opens nothing, everything of one start in a folder of its
+    own below `tmp`. The panel and what it started are stopped at the end. Raises RuntimeError when
+    no address appears within 20 s."""
+    folder = pathlib.Path(tempfile.mkdtemp(prefix="panel_", dir=tmp))
+    stub, config, log = folder / "bin", folder / "config", folder / "panel.log"
     stub.mkdir()
     (stub / "xdg-open").write_text("#!/bin/sh\nexit 0\n")
     (stub / "xdg-open").chmod(0o755)
     config.mkdir()
-    for name, text in CONFIG.items():
+    for name, text in config_files.items():
         (config / name).write_text(text)
     env = dict(os.environ, PATH=f"{stub}:{os.environ['PATH']}", UNBOUND_CONFIG_DIR=str(config))
     with open(log, "w", encoding="utf-8") as output:
@@ -136,6 +147,15 @@ def check_tab(session, editor):
                       fit["page"][0] <= width and fit["page"][1] <= height, fit)
         session.check(f"panel {width}x{height}: the editor fills the window below the buttons",
                       left == 0 and right == width and top >= fit["bar"] - .01 and bottom <= height + .01, fit)
+    set_status = "(text) => { document.getElementById('status').textContent = text; }"
+    page.evaluate(set_status, "one\ntwo\nthree")
+    page.wait_for_timeout(200)
+    fit = page.evaluate("""() => ({
+        page: document.documentElement.scrollHeight, window: innerHeight,
+        frame: document.getElementById('editor-frame').getBoundingClientRect().bottom })""")
+    session.check("three status lines: no page overflow, the editor ends inside the window",
+                  fit["page"] <= fit["window"] and fit["frame"] <= fit["window"] + .01, fit)
+    page.evaluate(set_status, "")
 
 
 def check_open(session, editor):
@@ -173,18 +193,9 @@ def check_leave_and_return(session, editor):
     return boxes
 
 
-def same_samples(editor, before, after):
-    """Whether two 16-bit PNG files decode to the same bit depth, size and samples."""
-    return editor.frame.evaluate("""async (files) => {
-        const [a, b] = await Promise.all(files.map((text) =>
-            Editor.png.decodeGray(Uint8Array.from(atob(text), (c) => c.charCodeAt(0)))));
-        return a.bitDepth === b.bitDepth && a.width === b.width && a.height === b.height &&
-            a.samples.length > 0 && a.samples.every((v, i) => v === b.samples[i]); }""",
-                                 [base64.b64encode(data).decode() for data in (before, after)])
-
-
 def check_save(session, editor):
-    """Save writes into the source folder. Returns the saved layer files, {name: bytes}."""
+    """Save writes into the source folder, the changed files only. Returns the layer files,
+    {name: bytes}."""
     before = contents(COPY)
     editor.frame.click("#saveButton")
     status = editor.wait_status("sav")
@@ -193,10 +204,10 @@ def check_save(session, editor):
     after = contents(COPY)
     changed = {n for n in before.keys() | after.keys() if before.get(n) != after.get(n)}
     layers = [n for n in after if n.endswith(".png")]
-    session.check("only the manifest, editor.json and layer images change",
-                  changed == {f"{NAME}.json", "editor.json", *layers}, changed)
-    session.check("the layer images hold the same samples",
-                  len(layers) == 3 and all(same_samples(editor, before[n], after[n]) for n in layers), layers)
+    session.check("only the manifest and editor.json change",
+                  changed == {f"{NAME}.json", "editor.json"}, changed)
+    session.check("the layer images keep their bytes",
+                  len(layers) == 3 and all(before.get(n) == after[n] for n in layers), layers)
     session.check("the dropdown keeps the map after a save",
                   editor.frame.evaluate("() => mapSelect.value") == NAME)
     return {n: after[n] for n in layers}
@@ -245,6 +256,100 @@ def check_bakes(session, editor, boxes, console):
                   not editor.frame.evaluate("() => bakeButton.disabled"))
 
 
+def active_player(page):
+    """The config name the panel reports as the active player."""
+    return page.evaluate("() => fetch('/players').then((r) => r.json()).then((s) => s.active)")
+
+
+def choose_player(page, config, accept):
+    """Clicks `config` in the player menu, which must be open, and answers a dialog with `accept`.
+    With `accept` the click must reload the panel, which it waits for; so it also serves a choice
+    that asks nothing. Returns the dialogs' messages."""
+    messages = []
+
+    def answer(dialog):
+        messages.append(dialog.message)
+        if accept:
+            dialog.accept()
+        else:
+            dialog.dismiss()
+
+    page.on("dialog", answer)
+    entry = page.locator("#player-menu-list button", has_text=f"({config})")
+    if accept:
+        with page.expect_navigation():
+            entry.click()
+    else:
+        entry.click()
+        page.wait_for_timeout(500)
+    page.remove_listener("dialog", answer)
+    return messages
+
+
+def check_players(session, base):
+    """Choosing another player asks before it drops an edited map, and only then. Writes the
+    group's own map anew. Ends with another load of the panel and `tester` active."""
+    page = session.page
+    write_copy()
+    editor = open_tab(session, base)
+    pick(editor, "ubdev_testbed")
+    boxes = editor.count("structure")
+    editor.tool("box")
+    editor.click(editor.at("plan", 0.5, 0.5))
+    page.click("#player-plate")
+    messages = choose_player(page, "other", accept=False)
+    session.check("choosing a player with an edited map asks", messages == [QUESTION], messages)
+    session.check("no keeps the map and the player",
+                  editor.count("structure") == boxes + 1 and active_player(page) == "tester",
+                  (editor.count("structure"), active_player(page)))
+    choose_player(page, "other", accept=True)
+    session.check("yes reloads with the other player", active_player(page) == "other",
+                  active_player(page))
+    editor = open_tab(session, base)
+    pick(editor, "ubdev_testbed")
+    page.click("#player-plate")
+    messages = choose_player(page, "tester", accept=True)
+    session.check("a map just opened asks nothing",
+                  not messages and active_player(page) == "tester", (messages, active_player(page)))
+    editor = open_tab(session, base)
+    pick(editor, NAME)
+    editor.tool("box")
+    editor.click(editor.at("plan", 0.5, 0.5))
+    editor.frame.click("#saveButton")
+    editor.wait_status("saved ")
+    page.click("#player-plate")
+    messages = choose_player(page, "other", accept=True)
+    session.check("after a save nothing is asked",
+                  not messages and active_player(page) == "other", (messages, active_player(page)))
+    editor = open_tab(session, base)
+    pick(editor, NAME)
+    boxes = editor.count("structure")
+    editor.tool("box")
+    editor.click(editor.at("plan", 0.3, 0.3))
+    drawn = editor.count("structure")
+    editor.key("Control+z")
+    page.click("#player-plate")
+    undone = (drawn, editor.count("structure")) == (boxes + 1, boxes)
+    messages = choose_player(page, "tester", accept=True)
+    session.check("after undoing every edit nothing is asked",
+                  undone and not messages and active_player(page) == "tester",
+                  (undone, messages, active_player(page)))
+
+
+def check_first_start(session, base):
+    """The wizard of a first start at the map editor page has the keyboard."""
+    page = session.page
+    page.goto(base + "#editor")
+    page.locator("#setup-wizard.open").wait_for(state="visible")
+    page.frame_locator("#editor-frame").locator("#mapSelect option").nth(1).wait_for(state="attached")
+    page.wait_for_timeout(500)
+    focused = page.evaluate("() => document.activeElement.id")
+    session.check("first start: the wizard's name has the focus", focused == "setup-name", focused)
+    page.keyboard.type("abc")
+    typed = page.input_value("#setup-name")
+    session.check("first start: typed letters land in the name", typed == "abc", typed)
+
+
 def check_panel(session, base):
     """Everything that needs the panel. Returns the layer files it saved."""
     console, requests = [], []
@@ -266,6 +371,7 @@ def check_panel(session, base):
     asked = sorted({path for path in requests if "/api/" in path})
     session.check("the editor asks /editor/api/ only",
                   asked and all(path.startswith("/editor/api/") for path in asked), asked)
+    check_players(session, base)
     return layers
 
 
@@ -289,7 +395,10 @@ def run(session):
     """Runs the group."""
     shutil.rmtree(COPY, ignore_errors=True)
     before = maps_status()
-    with map_copy(), running_panel(session.tmp) as base:
-        layers = check_panel(session, base)
-        check_from_disk(session, layers)
+    with map_copy():
+        with running_panel(session.tmp, CONFIG) as base:
+            layers = check_panel(session, base)
+            check_from_disk(session, layers)
+        with running_panel(session.tmp, {}) as base:
+            check_first_start(session, base)
     session.check("no other file below maps/ changed", maps_status() == before, maps_status())

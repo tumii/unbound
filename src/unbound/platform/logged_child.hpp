@@ -74,8 +74,10 @@ class LoggedChild {
 ///   window of its own (Windows CREATE_NO_WINDOW).
 ///   The parent keeps no handle on the log, so the caller may read it at any time, during the run
 ///   included. On Windows a reader during the run must open it with write sharing
-///   (FILE_SHARE_WRITE), and while a surviving grandchild still holds the log, the next
-///   spawnLogged on the same path returns nullopt.
+///   (FILE_SHARE_WRITE).
+///   A second call on the same path while anything started by the first still writes there: on
+///   Windows it returns nullopt (the first child or a surviving grandchild holds the log); on
+///   POSIX it truncates the log under the running writer.
 /// \return The child, or nullopt when the log or the empty input could not be opened or the
 ///   program could not be started (missing, not executable, a bare name the search does not
 ///   find; on Windows that includes a name that exists only as a ".cmd" or ".bat" shim). The log

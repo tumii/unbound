@@ -577,22 +577,23 @@ TEST(ConfigServerTest, PageEmbedsTheMapEditorInAFrame) {
     });
 }
 
-// All fifteen pages exist; every page but home, info and editor has a sub-tab button.
-TEST(ConfigServerTest, PageHasFifteenPagesAndSubTabsForAllButHomeInfoAndEditor) {
+// Every page exists; every page but home, info and editor has a sub-tab button.
+TEST(ConfigServerTest, PageHasEveryPageAndSubTabsForAllButHomeInfoAndEditor) {
     std::string const config_dir = tempConfigDir("config_server_test_pages");
     withPanel(config_dir, [&](std::uint16_t port) {
         auto const page = httpRequest(port, "GET", "/");
         ASSERT_TRUE(page.has_value());
-        for (char const* name : {"connect", "tutorial", "host", "replays", "recording", "game",
-                                 "graphics", "sound", "hud", "input", "loadouts", "model"}) {
+        for (char const* name :
+             {"connect", "tutorial", "gist", "host", "replays", "recording", "routes", "game",
+              "graphics", "sound", "hud", "input", "loadouts", "model"}) {
             EXPECT_NE(page->find(std::string("id=\"page-") + name + "\""), std::string::npos)
                 << name;
             EXPECT_NE(page->find(std::string("data-page=\"") + name + "\""), std::string::npos)
                 << name;
         }
         for (char const* name :
-             {"home", "connect", "tutorial", "host", "replays", "recording", "game", "graphics",
-              "sound", "hud", "input", "loadouts", "model", "info", "editor"}) {
+             {"home", "connect", "tutorial", "gist", "host", "replays", "recording", "routes",
+              "game", "graphics", "sound", "hud", "input", "loadouts", "model", "info", "editor"}) {
             std::string const tag =
                 tagAround(*page, page->find(std::string("id=\"page-") + name + "\""));
             std::size_t const cls = tag.find("class=\"");
@@ -4433,6 +4434,55 @@ TEST(ConfigServerForeignRequestTest, ForeignRequestsAre403AndDoNothing) {
     EXPECT_EQ(loadGameConfigFromDomains(config_dir).bind_jump.primary, "F1");
 }
 
+// The values of every header `name` (lower case) of a response; header names are case-insensitive.
+std::vector<std::string> headerValues(std::string const& response, std::string const& name) {
+    std::vector<std::string> values;
+    std::istringstream head(response.substr(0, response.find("\r\n\r\n")));
+    for (std::string line; std::getline(head, line);) {
+        if (line.ends_with('\r')) line.pop_back();
+        std::size_t const colon = line.find(':');
+        if (colon == std::string::npos) continue;
+        std::string key = line.substr(0, colon);
+        std::ranges::transform(key, key.begin(),
+                               [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        std::size_t const value = line.find_first_not_of(' ', colon + 1);
+        if (key == name) values.push_back(value == std::string::npos ? "" : line.substr(value));
+    }
+    return values;
+}
+
+TEST(ConfigServerTest, EveryAnswerForbidsForeignFramingAndContentSniffing) {
+    withPanel(seededConfigDir("config_server_test_frame_headers"), [](std::uint16_t port) {
+        struct Case {
+            std::string method, target, headers;
+            int status;
+        };
+        std::string const own = ownHeaders(port);
+        std::vector<Case> cases = {{"GET", "/", own, 200},
+                                   {"GET", "/info?embedded", own, 200},
+                                   {"GET", "/editor/", own, 200},
+                                   {"GET", "/config", own, 200},
+                                   {"GET", "/favicon.ico", own, 204},
+                                   {"POST", "/setup/player", own, 400},
+                                   {"GET", "/nope", own, 404},
+                                   {"GET", "/editor/nope.js", own, 404}};
+        for (auto const& [foreign, headers] : foreignHeaders(port)) {
+            cases.push_back({"GET", "/", headers, 403});
+        }
+        for (Case const& c : cases) {
+            std::string const what = c.method + " " + c.target + " with " + c.headers;
+            auto const response = httpRequestWithHeaders(port, c.method, c.target, c.headers);
+            EXPECT_EQ(statusOf(response), c.status) << what;
+            EXPECT_EQ(headerValues(response.value_or(""), "x-frame-options"),
+                      std::vector<std::string>{"SAMEORIGIN"})
+                << what;
+            EXPECT_EQ(headerValues(response.value_or(""), "x-content-type-options"),
+                      std::vector<std::string>{"nosniff"})
+                << what;
+        }
+    });
+}
+
 // The documented limit of the rule: a browser may leave the Origin out of a cross-origin GET.
 TEST(ConfigServerForeignRequestTest, AGetWithoutAnOriginIsAnswered) {
     withPanel(seededConfigDir("config_server_test_no_origin"), [](std::uint16_t port) {
@@ -4503,7 +4553,8 @@ TEST(ConfigServerPlayerUidTest, GetConfigGivesTheStoredUidOnlyAndWritesNothing) 
     }
 }
 
-// Every GET of the route table, with the player file in the two states that made a load write one.
+// Every GET of the route table, with two states of the selected player: a player file without a
+// uid, and no player file.
 TEST(ConfigServerPlayerUidTest, NoGetWritesAFileOrStartsAProgram) {
     for (std::optional<std::string> const& player_text :
          {std::optional<std::string>("player_name = Alice\n"), std::optional<std::string>()}) {
@@ -4609,6 +4660,43 @@ TEST(ConfigServerPlayerUidTest, APlayerSaveWithoutAUidKeepsTheStoredOneAsLastLin
             GameConfig const saved = loadGameConfigNamedSet(config_dir, "alice");
             EXPECT_EQ(saved.player_uid, k_stored_uid) << body;
             EXPECT_EQ(saved.player_name, "Bob") << body;
+        }
+    });
+}
+
+TEST(ConfigServerPlayerUidTest, TheLastOfSeveralUidLinesCounts) {
+    std::string const config_dir = tempConfigDir("config_server_test_uid_last_counts");
+    std::string const stored = "player_name = Alice\nplayer_uid = " + k_stored_uid + "\n";
+    std::string const sent = "player_uid = fedcba9876543210\n";
+    std::string const ends_empty = sent + "player_name = Bob\nplayer_uid = \n";
+    std::string const ends_filled = "player_uid = \nplayer_name = Bob\n" + sent;
+    selectAlice(config_dir, stored);
+    withPanel(config_dir, [&](std::uint16_t port) {
+        ASSERT_EQ(statusOf(httpRequest(port, "POST", "/configs/player/alice", ends_empty)), 200);
+        EXPECT_EQ(readText(playerPath(config_dir, "alice")),
+                  "player_name = Bob\nplayer_uid = " + k_stored_uid + "\n");
+
+        writeText(playerPath(config_dir, "alice"), stored);
+        ASSERT_EQ(statusOf(httpRequest(port, "POST", "/configs/player/alice", ends_filled)), 200);
+        EXPECT_EQ(readText(playerPath(config_dir, "alice")), ends_filled);
+    });
+}
+
+TEST(ConfigServerPlayerUidTest, AnEmptyUidLineIsDroppedWhateverWhitespaceSurroundsItsKey) {
+    std::string const config_dir = tempConfigDir("config_server_test_uid_whitespace");
+    std::string const stored = "player_name = Alice\nplayer_uid = " + k_stored_uid + "\n";
+    selectAlice(config_dir, stored);
+    withPanel(config_dir, [&](std::uint16_t port) {
+        for (std::string const uid_line : {"  player_uid  =", "\tplayer_uid\t=", "\rplayer_uid\r=",
+                                           " \t\rplayer_uid \t\r= \r"}) {
+            std::string const what = ::testing::PrintToString(uid_line);
+            writeText(playerPath(config_dir, "alice"), stored);
+            std::string const body = uid_line + "\nplayer_name = Bob\n";
+            EXPECT_EQ(statusOf(httpRequest(port, "POST", "/configs/player/alice", body)), 200)
+                << what;
+            EXPECT_EQ(readText(playerPath(config_dir, "alice")),
+                      "player_name = Bob\nplayer_uid = " + k_stored_uid + "\n")
+                << what;
         }
     });
 }

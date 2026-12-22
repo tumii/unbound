@@ -139,6 +139,7 @@ struct Request {
 // with a receive timeout already set. Returns false on timeout/overrun/close.
 // Headers and body together stay within k_max_request_bytes, except for a map
 // save, whose body has its own cap (mapEditorBodyCap) beside the headers.
+// ISSUE 26-12-22-01 The configure panel can be stalled by a slow client
 bool readRequest(platform::SocketHandle fd, Request* out) {
     std::string data;
     std::size_t header_end = std::string::npos;
@@ -184,15 +185,16 @@ bool readRequest(platform::SocketHandle fd, Request* out) {
 }
 
 // Sends the whole response: send() is looped until every byte is out, retried on EINTR, and
-// abandoned when the socket fails.
-// ISSUE 26-12-22-01 The configure panel can be framed by a foreign page and stalled by a slow
-// client
+// abandoned when the socket fails. Every answer carries Content-Type, Content-Length,
+// Cache-Control: no-store, X-Frame-Options: SAMEORIGIN, X-Content-Type-Options: nosniff and
+// Connection: close.
 void respond(platform::SocketHandle fd, char const* status, char const* content_type,
              std::string const& body) {
     std::ostringstream out;
     out << "HTTP/1.1 " << status << "\r\nContent-Type: " << content_type
         << "\r\nContent-Length: " << body.size()
-        << "\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
+        << "\r\nCache-Control: no-store\r\nX-Frame-Options: SAMEORIGIN"
+        << "\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n"
         << body;
     std::string const text = out.str();
     std::size_t sent = 0;

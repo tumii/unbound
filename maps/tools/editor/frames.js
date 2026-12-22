@@ -36,7 +36,9 @@
    *   has no prototype, so every name, "__proto__" too, is a plain key.
    *  \detail Throws Error("bad map data") when a header has no newline, its count is not a decimal
    *    number followed by one space and a non-empty name, a file runs past the end, or a name
-   *    repeats. The name is everything after the first space, so it may hold spaces. */
+   *    repeats. The name is everything after the first space, so it may hold spaces. A name that
+   *    is not UTF-8 is not an error: each invalid byte sequence reads as U+FFFD, so a save writes
+   *    such a file a second time under the changed name and leaves the old one. */
   function decode(bytes) {
     var entries = Object.create(null);
     var offset = 0;
