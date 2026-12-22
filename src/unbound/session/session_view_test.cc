@@ -40,6 +40,7 @@
 #include "unbound/state/projectile.hpp"
 #include "unbound/state/rope.hpp"
 #include "unbound/state/rules.hpp"
+#include "unbound/state/spectator_list.hpp"
 #include "unbound/state/world.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
 
@@ -109,6 +110,22 @@ TEST(SessionViewBuilderTest, RespawnRefusalsSurviveSetWorldWithAndWithoutABody) 
     builder.setRespawnRefusals(3);
     builder.publish(&buffer);
     EXPECT_EQ(buffer.read().local.respawn_refusals, 3u);
+}
+
+TEST(SessionViewBuilderTest, SpectatorsAreEmptyUntilSetAndAPublishedViewKeepsItsOwn) {
+    SessionViewBuilder builder;
+    ASSERT_NE(builder.current().spectators, nullptr);
+    EXPECT_TRUE(*builder.current().spectators == SpectatorList{});
+
+    SpectatorList const list{.total = 3, .names = {"ada", "bob"}};
+    SnapshotBuffer<SessionView> buffer;
+    builder.setSpectators(list);
+    builder.publish(&buffer);
+    std::shared_ptr<SessionView const> const published = buffer.readShared();
+    EXPECT_TRUE(*published->spectators == list);
+    builder.setSpectators({});
+    EXPECT_TRUE(*builder.current().spectators == SpectatorList{});
+    EXPECT_TRUE(*published->spectators == list);
 }
 
 // The kill-cam spool carries the live local player over with setLocalPlayer.

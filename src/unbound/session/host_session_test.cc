@@ -27,6 +27,7 @@
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/rules.hpp"
+#include "unbound/state/spectator_list.hpp"
 
 namespace unbound {
 namespace {
@@ -283,6 +284,45 @@ TEST(RunHostThreadPollTest, AToggleReadyRequestInWarmupFlipsOwnReady) {
         << "k_toggle_ready never made the host ready";
     PollView const after = session_view_buffer.read().poll;
     EXPECT_GE(after.received_at_ns, before.received_at_ns);
+}
+
+// The host sees the list it sends: itself until it picks a team.
+TEST(RunHostThreadSpectatorsTest, TheHostIsOnItsOwnViewsListUntilItPicksATeam) {
+    GameMap const map = makeFlatMap();
+    PlayerState const initial_state =
+        makeSpawnState(map, 0.0, 0.0, defaultLoadout(suit::SuitType::k_medium), 0 * ns);
+    LatchedInputBuffer input_buffer;
+    SnapshotBuffer<SessionView> session_view_buffer;
+    SnapshotBuffer<RespawnRequest> respawn_buffer;
+    SnapshotBuffer<IdentityRequest> identity_buffer;
+    SnapshotBuffer<ConstraintRequest> constraint_buffer;
+    SnapshotBuffer<TeamRequest> team_buffer;
+    SnapshotBuffer<SuicideRequest> suicide_buffer;
+    SnapshotBuffer<ChatRequest> chat_buffer;
+    SoundQueue sound_queue;
+    SoundSceneQueue scene_queue;
+    PlayerIdentity identity;
+    identity.name = "hosty";
+
+    std::jthread host(
+        runHostThread, &input_buffer, &session_view_buffer, &respawn_buffer, &identity_buffer,
+        &constraint_buffer, &team_buffer, &suicide_buffer, &chat_buffer, &sound_queue, &scene_queue,
+        &map, initial_state, Slice{}, identity, ServeSettings{"test", "test", 8},
+        /*port=*/0, MovementConstraint{}, rulesFor(ModeKind::k_ctf), /*ctf_overtime_min=*/0,
+        /*respawn_delay_s=*/1.0, /*spawn_reservation_distance_m=*/5.0, /*bots=*/0, /*bot_team=*/0,
+        /*upnp_enabled=*/false, /*replay_buffer=*/nullptr, /*playback_commands=*/nullptr,
+        /*spawn_release_buffer=*/nullptr, /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr,
+        nullptr, nullptr);
+    auto const shows = [&](SpectatorList const& list) {
+        return waitForView(
+            session_view_buffer, [&](SessionView const& v) { return *v.spectators == list; },
+            std::chrono::seconds(3));
+    };
+    EXPECT_TRUE(shows({.total = 1, .names = {"hosty"}}));
+    team_buffer.publish(TeamRequest{/*request_id=*/1, /*team_id=*/1, /*spectate=*/false});
+    EXPECT_TRUE(shows({}));
+    team_buffer.publish(TeamRequest{/*request_id=*/2, /*team_id=*/0, /*spectate=*/true});
+    EXPECT_TRUE(shows({.total = 1, .names = {"hosty"}}));
 }
 
 // The world a /restart rebuilds is another one: the host's own view changes both epochs.

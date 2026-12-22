@@ -33,6 +33,7 @@
 #include "src/unbound/net/reliable_stream.hpp"
 #include "src/unbound/net/row_batches.hpp"
 #include "src/unbound/net/snapshot_baselines.hpp"
+#include "src/unbound/net/spectator_message.hpp"
 #include "src/unbound/rules/spawn_gate.hpp"
 #include "src/unbound/server/delay_ring.hpp"
 #include "src/unbound/server/game_host.hpp"
@@ -57,6 +58,7 @@
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/projectile.hpp"
+#include "unbound/state/spectator_list.hpp"
 #include "unbound/state/world.hpp"
 
 // GameHost's delayed joiners over the loopback link: what they receive, when, and how a joiner
@@ -1041,6 +1043,111 @@ TEST(GameHostDelayedHelloTest, ALiveJoinersHelloIsAnsweredAsLive) {
     EXPECT_EQ(world.flags.size(), m.rig.host.state().flags.size());
     EXPECT_EQ(delayStatesOf(m.p, mark),
               (std::vector<DelayStateData>{{.delayed = false, .delay_s = 2, .starts_in_s = 0}}));
+}
+
+// --- the spectator list ------------------------------------------------------------------------
+
+std::optional<std::size_t> turnedLiveAt(Peer const& peer, std::size_t mark);
+
+using TimedList = std::pair<std::uint64_t, SpectatorList>;
+
+// Every list among `messages` recorded or received after host tick `from`, up to and with `to`.
+std::vector<TimedList> listsIn(std::vector<Arrival> const& messages, std::uint64_t from,
+                               std::uint64_t to) {
+    std::vector<TimedList> out;
+    for (Arrival const& a : messages) {
+        if (a.type() != MessageType::k_spectators || a.tick <= from || a.tick > to) continue;
+        out.emplace_back(a.tick, decodeSpectators(a.bytes));
+    }
+    return out;
+}
+
+TEST(GameHostDelayedSpectatorListTest, ComesOnlyInTheBatchesAsTheLiveJoinersGotIt) {
+    Match m(ModeKind::k_ctf, 2);
+    m.rig.runPastCadence();
+    std::uint64_t const before = m.rig.ticks;
+    std::size_t const mark_w = m.w.got.size();
+    std::size_t const mark_s = m.s.got.size();
+    Rig::sendIdentity(m.c, "newcomer");
+    m.rig.run(20);
+    std::vector<std::string> const names = m.rig.host.spectators().names;
+    ASSERT_EQ(std::count(names.begin(), names.end(), "newcomer"), 1) << "setup";
+    Rig::sendTeam(m.c, TeamRequestKind::k_join_team, 2);
+    m.rig.run(3);
+    Rig::sendSpawn(m.c, 9000);
+    m.rig.run(3);
+    ASSERT_NE(m.c.agent_id, k_unspawned_agent_id) << "setup: C plays";
+    m.rig.run(m.rig.delayTicks() + 3 * static_cast<std::int64_t>(k_roster_rebroadcast_ticks));
+
+    for (auto const& [peer, mark] : {std::pair{&m.w, mark_w}, std::pair{&m.s, mark_s}}) {
+        SCOPED_TRACE(peer == &m.w ? "without an agent id" : "with an agent id");
+        expectNothingWithheld(*peer, mark);
+        DelayBatch const last = batchesOf(*peer).back().batch;
+        std::uint64_t const until = last.first_tick + last.tick_count;
+        std::vector<TimedList> const live = listsIn(m.p.got, before, until);
+        ASSERT_GE(live.size(), 3u) << "setup: a name, a spawn and a cadence tick";
+        std::vector<TimedList> const batched = listsIn(recordedIn(batchesOf(*peer)), before, until);
+        // Every live one is there at its tick; one more (a key restates the list) says the same as
+        // the live one before it.
+        std::vector<TimedList> const at_live_ticks = [&] {
+            std::vector<TimedList> out;
+            for (TimedList const& b : batched) {
+                if (std::find(live.begin(), live.end(), b) != live.end()) out.push_back(b);
+            }
+            return out;
+        }();
+        EXPECT_TRUE(at_live_ticks == live);
+        for (auto const& [tick, list] : batched) {
+            auto const next = std::find_if(live.begin(), live.end(),
+                                           [at = tick](auto const& l) { return l.first > at; });
+            ASSERT_NE(next, live.begin()) << "a list before the first change";
+            EXPECT_TRUE(list == std::prev(next)->second) << tick - before << " ticks on";
+        }
+    }
+}
+
+TEST(GameHostDelayedSpectatorListTest, NoHelloIsAnsweredWithIt) {
+    for (std::uint32_t const nonce : {0u, 77u}) {
+        SCOPED_TRACE(nonce == 0 ? "the same stream" : "a restarted stream");
+        Match m(ModeKind::k_ctf, 2);
+        ASSERT_FALSE(m.rig.host.spectators().names.empty()) << "setup: there is a list to hide";
+        for (Peer* peer : {&m.w, &m.s}) {
+            m.rig.helloAgain(*peer, nonce);
+            std::size_t const mark = peer->got.size();
+            m.rig.step();
+            ASSERT_EQ(peer->count(MessageType::k_welcome, mark), 1u) << "setup: not answered";
+            m.rig.run(2 * static_cast<std::int64_t>(k_roster_rebroadcast_ticks));
+            EXPECT_EQ(peer->count(MessageType::k_spectators, mark), 0u);
+        }
+    }
+}
+
+// The very change that turns the joiner delayed is a new list: it is on it.
+TEST(GameHostDelayedSpectatorListTest, AJoinerThatTurnsDelayedDoesNotGetTheListItIsOn) {
+    Match m(ModeKind::k_ctf, 2);
+    Peer other{m.rig.link.addClient()};
+    m.rig.join(other, "other", 2, 15000);
+    m.rig.runPastCadence();
+    std::size_t const mark = m.p.got.size();
+    std::size_t const mark_other = other.got.size();
+    ASSERT_TRUE(m.rig.host.forceSpectate(m.p.agent_id));
+    m.rig.run(20);
+    EXPECT_EQ(other.count(MessageType::k_spectators, mark_other), 1u) << "setup: a changed list";
+    ASSERT_TRUE(delayStatesOf(m.p, mark).back().delayed) << "setup";
+    EXPECT_EQ(m.p.count(MessageType::k_spectators, mark), 0u);
+}
+
+TEST(GameHostDelayedSpectatorListTest, AJoinerThatTurnsLiveHasItWithinOneRebroadcastWindow) {
+    Match m(ModeKind::k_ctf, 2);
+    m.rig.runPastCadence();
+    std::size_t const mark = m.s.got.size();
+    ASSERT_TRUE(m.rig.host.forceTeam(m.s.agent_id, 1));
+    m.rig.step();
+    ASSERT_TRUE(turnedLiveAt(m.s, mark).has_value()) << "setup";
+    m.rig.run(static_cast<std::int64_t>(k_roster_rebroadcast_ticks));
+    std::vector<Arrival> const lists = m.s.ofType(MessageType::k_spectators, mark);
+    ASSERT_FALSE(lists.empty());
+    EXPECT_TRUE(decodeSpectators(lists.back().bytes) == m.rig.host.spectators());
 }
 
 // --- spawn requests ----------------------------------------------------------------------------

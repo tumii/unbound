@@ -590,6 +590,8 @@ cc_test(
         "//unbound/state:controls",
         "//unbound/state:projectile",
         "//unbound/state:world",
+        "//src/unbound/net:spectator_message",
+        "//unbound/state:spectator_list",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
