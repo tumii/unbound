@@ -1,6 +1,6 @@
 # Run log 2026-12-21 (unattended)
 
-Next: D14, O12
+Next: D14, O13
 
 ## Decisions taken without the developer
 
@@ -31,6 +31,7 @@ Next: D14, O12
 - O9 The tester's path guard can be passed by writing a path so that its pattern misses it (`$(echo src)`, changing into `src/unbound`); two testers did, one said so itself. By its command record the last one opened headers, tests and logs only, so its tests stay. The guard in `.claude/agents/tester.md` should also catch that; briefs now forbid it.
 - O10 The cloud gate never ran a test: every run GitHub lists (six, 2026-12-19 to 2026-12-22: `main`, female, cave, death/respawn, map editor, spectating) logged `FAIL run_tests (exit 1)` at the shader staleness check and was still marked successful, because the step took `tee`'s exit code. Fixed on `feature/spectating` (f693fc374): a failing gate fails the job, and the shader bytes are compared on a developer's machine only. `main` was verified locally on 2026-12-22 (1119 unit, 30 smoke). The fix is on `main` since be786e3d2; the first run that tested everything is 51069615992.
 - O11 Closed: `feature/spectating` is in `main`, on the developer's word and a green cloud gate.
+- O12 PX-6 (rounds on the exact query, `feature/physics-exact`) has used its two fix rounds; one must-fix is left, a shot from the ground can fly over a low solid in front of a region wall. The amended rule for it is about four lines, measured by the planner. Asked 2026-12-22: may it get a third round? Recommended.
 
 ## Plans
 
@@ -281,3 +282,9 @@ Rope legs and the hook's cast on the exact query. A trial over real tower shapes
 MERGED f39437284 (the tested tree: 1121 unit).
 Checklist: STATUS touched (main hash); status/simulation.md touched; issues touched (-34, -35 filed; 26-10-25-05, -07 closed); PLAYTEST, KEYS, MAP unchanged; plan deleted.
 Runs: coder 34 calls 1793 s, 8 calls 196 s, 12 calls 567 s; tester 29 calls 565 s, 6 calls 195 s; reviewer 23 calls 197 s, 3 calls 58 s.
+
+### PX-2 energy remainder (feature/physics-exact)
+The medium suit regenerates its full 750 energy per second; light, heavy and shields are unchanged. No fix round after the review, one round for an allow-list line and a test's name.
+MERGED 2363342f6 (the tested tree: 1159 unit).
+Checklist: STATUS touched (both hashes); issues, PLAYTEST, KEYS, MAP unchanged; plan deleted; runway state touched.
+Runs: coder 19 calls 3571 s, round 3 calls 82 s; tester 32 calls 244 s; reviewer 17 calls 103 s.
