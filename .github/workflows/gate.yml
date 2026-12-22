@@ -14,6 +14,9 @@
 # commit with the same tree needs no second local run of the suite. Failed tests' logs are uploaded
 # as the artifact `gate-logs`.
 #
+# The full stage sets UNBOUND_SKIP_SHADER_CHECK=1 (tools/run_tests.sh): the checked-in .spv are
+# compared byte for byte only on a developer's machine, not against the image's glslc.
+#
 # Runner: a GitHub-hosted ubuntu runner unless the repository variable UNBOUND_GATE_RUNNER names
 # another label (a self-hosted machine keeps its Bazel cache in the docker volume of
 # tools/docker/run.sh; the hosted runner restores and saves the disk cache through actions/cache).
@@ -72,12 +75,15 @@ jobs:
 
       - name: Gate
         run: |
+          # The step's default shell is `bash -e` without pipefail, which would give the step the
+          # exit code of `tee` instead of the gate's.
+          set -o pipefail
           touch "$RUNNER_TEMP/gate-start"
           mkdir -p generated/ci
           if [ "$STAGE" = smoke ]; then
               cmd="bazel test --config=quiet $TIMEOUTS //:smoke"
           else
-              cmd="UNBOUND_SMOKE=1 UNBOUND_GATE_LOGS=generated/ci/testlogs tools/merge_gate.sh --config=quiet $TIMEOUTS"
+              cmd="UNBOUND_SKIP_SHADER_CHECK=1 UNBOUND_SMOKE=1 UNBOUND_GATE_LOGS=generated/ci/testlogs tools/merge_gate.sh --config=quiet $TIMEOUTS"
           fi
           echo "stage $STAGE on $(git rev-parse HEAD), tree $(git rev-parse 'HEAD^{tree}')"
           tools/docker/run.sh bash -c "$cmd" 2>&1 | tee generated/ci/gate.log
