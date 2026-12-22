@@ -435,8 +435,8 @@ struct HudFit {
 ///   screen reference plus its offset (the point resolveHudRect places its pivot on). g = 16 px. In
 ///   every edge computation below (L, R, T, B), an enabled `panel` that shares a non-empty `group`
 ///   with an enabled `weapons` element counts with height `max(h, k_hud_weapons_max_rows *
-///   k_hud_row_pitch_px + 2 * k_hud_row_backdrop_margin_px)`, its bottom edge fixed (the height
-///   weaponsBackdropRect gives a weapons backdrop for the heavy's six rows).
+///   k_hud_row_pitch_px + 2 * k_hud_row_backdrop_margin_px)`, its bottom edge fixed
+///   (`weaponsBackdropHeight(k_hud_weapons_max_rows, 16)`).
 ///   - `compass`: width = 2*min(cx - L, R - cx) - 2g, where cx is its anchor point's x, L the max
 ///     right edge (x + w) of group `status` (0 if the group is empty) and R the min left edge of
 ///     group `weapons` (viewport_w if empty). Height unchanged.
@@ -570,14 +570,6 @@ struct CrosshairSet {
 /// \detail It is that file's layout, so fitHudLines' no-overlap guarantee for the shipped file
 ///   holds for these lines too. GameConfig's hud_element defaults are the same text.
 [[nodiscard]] std::array<std::string, 64> defaultHudLines();
-
-/// \brief A weapons backdrop panel's rect for `row_count` drawn rows: `rect` with its bottom
-///   edge, x and width kept and its height set to `row_count * k_hud_row_pitch_px + 2 *
-///   k_hud_row_backdrop_margin_px` (render/hud_row_geometry.hpp).
-/// \detail The height may be smaller or larger than `rect.h`. `row_count == 0` gives height 0
-///   at the bottom edge: `{rect.x, rect.y + rect.h, rect.w, 0}`. Pure.
-/// \pre row_count <= k_hud_weapons_max_rows.
-[[nodiscard]] HudRect weaponsBackdropRect(HudRect const& rect, std::size_t row_count);
 
 /// \brief The shipped voice-menu element line, the same as configs/default.hud.cfg's.
 inline constexpr std::string_view k_default_voice_menu_line =

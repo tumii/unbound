@@ -25,7 +25,6 @@
 #include "src/unbound/render/keycaps.hpp"
 #include "src/unbound/render/spectator_hud_geometry.hpp"
 #include "src/unbound/render/ui_scale.hpp"
-#include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 
 // The HUD-as-data grammar: parseHudElement/serializeHudElement round-trip identity, the whole-
@@ -3095,60 +3094,6 @@ TEST(ShippedHudFileTest, EnabledDebugVectorsEndsOneFitGapLeftOfSpeedRFittedOrNot
             EXPECT_FLOAT_EQ(dv.x + dv.w, bar.x - k_fit_gap_px) << w << "x" << h;
         }
     }
-}
-
-// -- weaponsBackdropRect -----------------------------------------------------------------------
-
-float backdropHeight(std::size_t rows) {
-    return static_cast<float>(rows) * k_hud_row_pitch_px + 2.0f * k_hud_row_backdrop_margin_px;
-}
-
-// Rows a full loadout of `t` draws: its weapon positions plus melee plus arm.
-std::size_t suitRows(suit::SuitType t) {
-    return static_cast<std::size_t>(suit::weaponPositionCount(t)) + 2;
-}
-
-void expectBackdrop(HudRect const& in, std::size_t rows) {
-    HudRect const out = weaponsBackdropRect(in, rows);
-    EXPECT_FLOAT_EQ(out.x, in.x) << rows;
-    EXPECT_FLOAT_EQ(out.w, in.w) << rows;
-    EXPECT_FLOAT_EQ(out.y + out.h, in.y + in.h) << rows;
-    EXPECT_FLOAT_EQ(out.h, backdropHeight(rows)) << rows;
-}
-
-TEST(WeaponsBackdropRectTest, EveryRowCountSetsTheHeightAndKeepsBottomXAndWidth) {
-    HudRect const in{1056.0f, 536.0f, 216.0f, 176.0f};
-    for (std::size_t rows = 1; rows <= k_hud_weapons_max_rows; ++rows) expectBackdrop(in, rows);
-}
-
-TEST(WeaponsBackdropRectTest, EachSuitsFullLoadoutRowCount) {
-    HudRect const in{1056.0f, 536.0f, 216.0f, 176.0f};
-    for (suit::SuitType const t :
-         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
-        ASSERT_LE(suitRows(t), k_hud_weapons_max_rows);
-        expectBackdrop(in, suitRows(t));
-    }
-}
-
-TEST(WeaponsBackdropRectTest, ShrinksATallerRectGrowsAShorterOneKeepsAnExactOne) {
-    std::size_t const rows = suitRows(suit::SuitType::k_medium);
-    float const need = backdropHeight(rows);
-    for (float const h : {need + 40.0f, need - 40.0f, need}) {
-        HudRect const in{20.0f, 300.0f, 216.0f, h};
-        expectBackdrop(in, rows);
-    }
-    HudRect const exact{20.0f, 300.0f, 216.0f, need};
-    HudRect const out = weaponsBackdropRect(exact, rows);
-    EXPECT_FLOAT_EQ(out.y, exact.y);
-}
-
-TEST(WeaponsBackdropRectTest, ZeroRowsIsZeroHeightAtTheBottomEdge) {
-    HudRect const in{20.0f, 300.0f, 216.0f, 176.0f};
-    HudRect const out = weaponsBackdropRect(in, 0);
-    EXPECT_FLOAT_EQ(out.x, in.x);
-    EXPECT_FLOAT_EQ(out.y, in.y + in.h);
-    EXPECT_FLOAT_EQ(out.w, in.w);
-    EXPECT_FLOAT_EQ(out.h, 0.0f);
 }
 
 // -- spectator defaults ------------------------------------------------------------------------
