@@ -27,7 +27,6 @@
 #include "src/unbound/visibility/knowledge.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/overview_level.hpp"
-#include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
