@@ -372,15 +372,30 @@ struct ContactRule {
 ///   1. Solids (structures and deployables) touched at the start. A round that does not bounce
 ///      (`!rule.bounces`) and overlaps a solid at the start centre has its contact there: `S` has
 ///      length 0 from here on, and the round despawns, sticks or lands where it started. For a
-///      bouncing round every solid within `k_ground_epsilon_mm` of its surface is touched, judged
-///      0.01 mm behind the start along `S`. Where `S` leads into a touched solid it loses its part
-///      along that solid's normal, and the solid is a slide; `S` becomes zero when it still leads
-///      into one after going over them twice. A solid whose surface the judged centre itself lies
-///      on is one the centre moves along: no slide.
+///      bouncing round the solids within `k_ground_epsilon_mm` of its surface are judged, 0.01 mm
+///      behind the start along `S`:
+///      - One `S` does not lead into, or whose surface the judged centre lies on, is touched: the
+///        sweeps leave it out, and it is no slide.
+///      - The others are taken from the least to the most opposed. Each is judged again from the
+///        start plus the lift so far (below), within `k_ground_epsilon_mm` for the first one of a
+///        round that does not start on the ground, within 0.25 mm for the rest. One out of that
+///        reach is not touched, and stage 3 decides whether the round meets it: the end edge of a
+///        flush solid beside the one the round rolls on. One within reach is touched, and a slide
+///        when `S` leads into the normal found there.
+///      - The lift is a displacement that gives the round 1 mm of clearance from the ground, when
+///        it starts within `k_ground_epsilon_mm` of it, and from each slide in turn. Only the
+///        sweeps against solids start lifted, never the round itself. So a round rolls over joints
+///        between solids, and from ground onto a solid, past edges up to about 1 mm high; a higher
+///        step stops it.
+///      - `S` becomes its longest part that leads into none of the slides: itself, without its part
+///        along one normal, along the crease of two faces, or zero. A round in a groove rolls along
+///        it.
 ///   2. Map edge walls (`k_landing` only): a new contact.
 ///   3. Solids on the path, without the touched ones: `firstSolidHit` of a sphere with the
-///      contact radius. A new contact; a solid of any thickness stops a round of any size and
-///      speed.
+///      contact radius, from the start plus the lift. For a round that starts on the ground and
+///      whose `S` ends below it, the swept motion ends on the ground instead. The fraction found
+///      applies to `S` itself. A new contact; a solid of any thickness stops a round of any size
+///      and speed.
 ///   4. Region boundaries: a crossing where a boundary at the round's own height opposes `S` is a
 ///      new contact, and the round is pushed out of every boundary it touches there. A crossing at
 ///      a height without a wall is passed in a straight line. Without a new contact, the
@@ -393,8 +408,12 @@ struct ContactRule {
 ///   7. Containment backstop: a round whose centre is now inside rock is held at its start with
 ///      velocity zero (a bouncing one); every contact and slide is dropped.
 ///   8. The path rule, below.
-///   9. The touched solids of stage 1 the round penetrates at its final centre push it out, as
-///      slides. A held round skips this.
+///   9. The touched solids of stage 1 the round penetrates at its final centre push it out; a push
+///      from deeper than 1 mm is a slide, a lesser one only corrects the position. The map has the
+///      last word: a round pushed beyond the ceiling or ground of its column has its z clamped to
+///      that face, as a slide. If it then still overlaps a touched solid by more than 1 mm, the gap
+///      is too small for it and it stays at its start, its contacts answered as usual. A held round
+///      skips this stage.
 /// \detail Per motion, with `rule = contactRule(prev, now)` and `tick` one physics tick:
 ///   - `prev.motion == k_stuck`: no motion; velocity zero, position and `prev_position` both the
 ///     held position, `impact_solid` -1; `armed_remaining_ns` counts down by `tick` (floored at 0)
@@ -490,8 +509,9 @@ struct ContactRule {
 ///   round lands when that normal's z is at least
 ///   `k_walk_support_cos`). When no sampled point of `S` is inside solid, the centre is `S`'s end,
 ///   and the tick has no map contact. The re-taken path is then swept against the solids (without
-///   the touched ones) once more, and a hit there replaces the re-taken contact. So a map contact
-///   always lies within `radius + k_impact_off_path_mm` of the path the round flew.
+///   the touched ones, from the start plus the lift of stage 1) once more, and a hit there replaces
+///   the re-taken contact. So a map contact always lies within `radius + k_impact_off_path_mm` of
+///   the path the round flew.
 /// \detail `constraint` defaults to `freeHeading()`, NOT `MovementConstraint{}`'s own clamped
 ///   default: a bare projectile is a free 3D body (a ball can fly off the firer's clamp plane even
 ///   in a 2D session), and `stepWorld`'s one production call site (world_step.cpp) always forwards

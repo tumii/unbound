@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
+#include <functional>
 #include <optional>
 #include <span>
 #include <utility>
@@ -301,57 +302,115 @@ constexpr double k_touch_judge_back_mm = 0.01;
 /// \brief A distance or depth below this counts as none when touched solids are judged, in mm.
 constexpr double k_touch_noise_mm = 1e-6;
 
-/// \brief Resolves the solids a round of contact radius `radius` touches at the start of `path` and
-///   returns the indices the rest of the tick's sweeps leave out.
-/// \detail A round that does not bounce stops at the start on any solid it overlaps there, and
-///   nothing is left out. For a bouncing round every solid within k_ground_epsilon_mm of its
-///   surface, judged k_touch_judge_back_mm behind the start, is touched and left out. The path
-///   loses its part into each touched solid, which becomes a slide; a solid whose surface the
-///   judged centre lies on is one the centre moves along, and changes nothing. One solid can turn
-///   the path into another, so they are gone over twice, and a path that still leads into one
-///   becomes zero.
-std::vector<std::size_t> resolveTouchedSolids(SolidSet const& solids, Length radius, bool bounces,
-                                              RoundPath* path, TickContacts* contacts) {
-    std::vector<std::size_t> touched;
-    if (solids.empty()) return touched;
-    if (!bounces) {
-        PathStop stop;
-        for (SurfaceContact const& c :
-             queryStructureContacts(solids, path->start, path->start, radius)) {
-            if (stop.solid < 0) stop.solid = static_cast<std::int32_t>(c.solid_index);
-            stop.normals.push_back(c.normal);
-        }
-        if (stop.solid >= 0) stopPath(0.0, std::move(stop), path, contacts);
-        return touched;
-    }
+/// \brief The clearance at which a bouncing round's path is swept past the faces it touches, in mm.
+/// \detail Positions are whole millimetres, so a round rolling on a face sits up to one inside or
+///   above it. Swept from there it would meet the end edge of the next, flush solid, whose normal
+///   leans back. It is also the depth up to which an overlap is left to rounding.
+constexpr double k_sweep_clearance_mm = 1.0;
 
-    Vec3<double> motion = motionOf(*path);
+/// \brief How near a solid must still be to a round already lifted off another face to count as
+///   touched, in mm. Less than k_sweep_clearance_mm, so a flush neighbour is out of reach.
+constexpr double k_lifted_touch_mm = 0.25;
+
+/// \brief The solids a round touches at the start of its tick.
+struct TouchedSolids {
+    /// \brief Their indices, which the tick's sweeps leave out.
+    std::vector<std::size_t> indices;
+    /// \brief How far from its start the round is swept against the other solids, in mm.
+    Vec3<double> lift{};
+};
+
+/// \brief The longest part of `motion` that leads into none of `faces` (outward unit normals):
+///   itself, else without its part along one face, else along the crease of two, else zero.
+Vec3<double> slideAlong(Vec3<double> const& motion, std::span<Vec3<double> const> faces) {
+    auto const leads_into_none = [&](Vec3<double> const& part) {
+        return std::ranges::none_of(
+            faces, [&](Vec3<double> const& n) { return dot(part, n) < -k_touch_noise_mm; });
+    };
+    if (leads_into_none(motion)) return motion;
+    Vec3<double> longest{};
+    auto const consider = [&](Vec3<double> const& part) {
+        if (dot(part, part) > dot(longest, longest) && leads_into_none(part)) longest = part;
+    };
+    for (Vec3<double> const& n : faces) consider(motion - n * std::min(0.0, dot(motion, n)));
+    if (dot(longest, longest) > 0.0) return longest;
+    for (std::size_t i = 0; i < faces.size(); ++i) {
+        for (std::size_t j = i + 1; j < faces.size(); ++j) {
+            Vec3<double> const crease = cross(faces[i], faces[j]);
+            double const length_sq = dot(crease, crease);
+            if (length_sq > 1e-12) consider(crease * (dot(motion, crease) / length_sq));
+        }
+    }
+    return longest;
+}
+
+/// \brief Stops a round that does not bounce at the start of `path` when it overlaps a solid there.
+void stopAtStart(SolidSet const& solids, Length radius, RoundPath* path, TickContacts* contacts) {
+    PathStop stop;
+    for (SurfaceContact const& c :
+         queryStructureContacts(solids, path->start, path->start, radius)) {
+        if (stop.solid < 0) stop.solid = static_cast<std::int32_t>(c.solid_index);
+        stop.normals.push_back(c.normal);
+    }
+    if (stop.solid >= 0) stopPath(0.0, std::move(stop), path, contacts);
+}
+
+/// \brief Resolves the solids a bouncing round of contact radius `radius` touches at the start of
+///   `path`: the path loses its part into them, each one it led into is a slide, and the returned
+///   lift clears the round off those faces.
+/// \param ground_gap_mm the round's height over the ground when it starts on it; it then is lifted
+///   off the ground first.
+/// \detail The solids within k_ground_epsilon_mm of the round, judged k_touch_judge_back_mm behind
+///   the start, are candidates. One the path does not lead into, or whose surface the judged
+///   centre lies on, is touched and changes nothing. The others are taken from the least to the
+///   most opposed, each judged again from the lift so far: the face the round rolls on comes first
+///   and lifts it, and the end edge of a flush neighbour is then farther than k_lifted_touch_mm
+///   and left to the sweep. The path becomes slideAlong the faces of the slides.
+TouchedSolids resolveTouchedSolids(SolidSet const& solids, Length radius,
+                                   std::optional<double> ground_gap_mm, RoundPath* path,
+                                   TickContacts* contacts) {
+    TouchedSolids touched;
+    Vec3<double> const motion = motionOf(*path);
     double const length_mm = std::sqrt(dot(motion, motion));
     Vec3<Length> const judged =
         length_mm > 0.0 ? pointAt(*path, -k_touch_judge_back_mm / length_mm) : path->start;
     Length const reach = radius + k_ground_epsilon_mm * mm;
-    std::vector<SurfaceContact> faces = queryStructureContacts(solids, judged, judged, reach);
-    for (SurfaceContact const& c : faces) touched.push_back(c.solid_index);
-    std::erase_if(faces, [&](SurfaceContact const& c) {
-        return std::abs((reach - c.penetration).numerical_value_in(mm)) < k_touch_noise_mm;
-    });
+    auto const lift_off = [&](Vec3<double> const& normal, double clearance_mm) {
+        double const missing_mm = std::max(0.0, k_sweep_clearance_mm - clearance_mm);
+        touched.lift = touched.lift + normal * missing_mm;
+    };
+    if (ground_gap_mm.has_value()) lift_off(Vec3<double>{0.0, 0.0, 1.0}, *ground_gap_mm);
 
-    std::vector<std::size_t> slid;
-    for (int pass = 0; pass < 2; ++pass) {
-        for (SurfaceContact const& c : faces) {
-            double const along_normal = dot(motion, c.normal);
-            if (along_normal >= 0.0) continue;
-            motion = motion - c.normal * along_normal;
-            if (std::ranges::find(slid, c.solid_index) != slid.end()) continue;
-            slid.push_back(c.solid_index);
-            addSolidSlide(c.solid_index, c.normal, contacts);
+    std::vector<SurfaceContact> opposed;
+    for (SurfaceContact const& c : queryStructureContacts(solids, judged, judged, reach)) {
+        bool const centre_on_surface =
+            std::abs((reach - c.penetration).numerical_value_in(mm)) < k_touch_noise_mm;
+        if (centre_on_surface || dot(motion, c.normal) >= 0.0) {
+            touched.indices.push_back(c.solid_index);
+        } else {
+            opposed.push_back(c);
         }
     }
-    if (slid.empty()) return touched;
-    bool const wedged = std::ranges::any_of(
-        faces, [&](SurfaceContact const& c) { return dot(motion, c.normal) < -k_touch_noise_mm; });
-    path->end = path->start;
-    if (!wedged) path->end = path->end + motion * (1.0 * mm);
+    std::ranges::stable_sort(opposed, std::ranges::greater{},
+                             [&](SurfaceContact const& c) { return dot(motion, c.normal); });
+
+    std::vector<Vec3<double>> faces;
+    bool lifted = ground_gap_mm.has_value();
+    for (SurfaceContact const& candidate : opposed) {
+        Vec3<Length> const at = judged + touched.lift * (1.0 * mm);
+        Length const near = lifted ? Length{radius + k_lifted_touch_mm * mm} : reach;
+        std::vector<SurfaceContact> const again =
+            queryStructureContacts(solids.single(candidate.solid_index), at, at, near);
+        if (again.empty()) continue;
+        lifted = true;
+        touched.indices.push_back(candidate.solid_index);
+        Vec3<double> const& normal = again.front().normal;
+        if (dot(motion, normal) >= 0.0) continue;
+        faces.push_back(normal);
+        lift_off(normal, (near - again.front().penetration - radius).numerical_value_in(mm));
+        addSolidSlide(candidate.solid_index, normal, contacts);
+    }
+    if (!faces.empty()) path->end = path->start + slideAlong(motion, faces) * (1.0 * mm);
     return touched;
 }
 
@@ -392,16 +451,21 @@ void stopAtEdgeWalls(GameMap const& map, Length radius, RoundPath* path, TickCon
     path->end.y = std::clamp(path->end.y, min_y, max_y);
 }
 
-/// \brief Stops a round of contact radius `radius` at the first solid on `path` that is not in
-///   `skipped`. A path that already stopped at its start is left as it is.
-void stopAtSolid(SolidSet const& solids, Length radius, std::span<std::size_t const> skipped,
-                 RoundPath* path, TickContacts* contacts) {
+/// \brief Stops a round of contact radius `radius` at the first solid on `path` that it does not
+///   touch at the start. A path that already stopped at its start is left as it is.
+/// \detail The round is swept from its start plus `touched.lift`; the fraction found applies to the
+///   path itself.
+/// \param ground_rise_mm how far the swept motion's end is raised, for a round rolling on ground
+///   the path's end lies below.
+void stopAtSolid(SolidSet const& solids, Length radius, TouchedSolids const& touched,
+                 double ground_rise_mm, RoundPath* path, TickContacts* contacts) {
     if (solids.empty()) return;
-    MovingBody const body{.bottom_mm = inMillimetres(path->start),
-                          .motion_mm = motionOf(*path),
+    Vec3<double> const motion = motionOf(*path);
+    if (contacts->stop.has_value() && dot(motion, motion) == 0.0) return;
+    MovingBody const body{.bottom_mm = inMillimetres(path->start) + touched.lift,
+                          .motion_mm = motion + Vec3<double>{0.0, 0.0, ground_rise_mm},
                           .radius_mm = radius.numerical_value_in(mm)};
-    if (contacts->stop.has_value() && dot(body.motion_mm, body.motion_mm) == 0.0) return;
-    std::optional<SolidHit> const hit = firstSolidHit(solids, body, skipped);
+    std::optional<SolidHit> const hit = firstSolidHit(solids, body, touched.indices);
     if (!hit.has_value()) return;
     stopPath(hit->hit.t,
              PathStop{.normals = {hit->hit.normal},
@@ -540,10 +604,10 @@ bool stopAtFaces(GameMap const& map, VolumeContact const& start_contact, Length 
 /// \brief stepProjectile's path rule: a tick whose map contacts moved the round farther than
 ///   `radius` + k_impact_off_path_mm off `swept` is resolved along `swept` instead.
 /// \detail Drops the map contacts and the stop, keeps the solid slides, and sweeps the re-taken
-///   path against the solids not in `skipped`.
+///   path, lifted by `touched.lift`, against the solids the round does not touch at the start.
 /// \param swept the path as the solids touched at the start left it, before any stop.
 void retakeOffPath(GameMap const& map, SolidSet const& solids, Length radius,
-                   std::span<std::size_t const> skipped, RoundPath const& swept, RoundPath* path,
+                   TouchedSolids const& touched, RoundPath const& swept, RoundPath* path,
                    TickContacts* contacts) {
     if (!touchesMap(*contacts)) return;
     Vec3<double> const seg = motionOf(swept);
@@ -603,23 +667,52 @@ void retakeOffPath(GameMap const& map, SolidSet const& solids, Length radius,
         }
         stopPath(clear_t, PathStop{.normals = {seg * (-1.0 / seg_len)}}, path, contacts);
     }
-    stopAtSolid(solids, radius, skipped, path, contacts);
+    stopAtSolid(solids, radius, touched, 0.0, path, contacts);
 }
 
 /// \brief Pushes a round of contact radius `radius` out of the `touched` solids it penetrates at
-///   the path's end, each push a slide.
-/// \detail A depth within k_touch_noise_mm is no penetration: a centre on the surface has a
-///   stand-in normal.
-void leaveTouchedSolids(SolidSet const& solids, Length radius, std::span<std::size_t const> touched,
+///   the path's end, then keeps it between the ground and the ceiling of its column.
+/// \detail A push from deeper than k_sweep_clearance_mm is a slide, a lesser one only corrects the
+///   position. A depth within k_touch_noise_mm is no penetration: a centre on the surface has a
+///   stand-in normal. When a push moved the round beyond a map face, its z is clamped to that
+///   face, as a slide; if it then still overlaps a touched solid by more than
+///   k_sweep_clearance_mm, the gap is too small for it and it stays at the path's start.
+void leaveTouchedSolids(GameMap const& map, VolumeContact const& start_contact,
+                        SolidSet const& solids, Length radius, std::span<std::size_t const> touched,
                         RoundPath* path, TickContacts* contacts) {
+    bool pushed = false;
     for (std::size_t const i : touched) {
         for (SurfaceContact const& c :
              queryStructureContacts(solids.single(i), path->end, path->end, radius)) {
-            if (c.penetration.numerical_value_in(mm) <= k_touch_noise_mm) continue;
+            double const depth_mm = c.penetration.numerical_value_in(mm);
+            if (depth_mm <= k_touch_noise_mm) continue;
             path->end = path->end + c.normal * c.penetration;
-            addSolidSlide(i, c.normal, contacts);
+            pushed = true;
+            if (depth_mm > k_sweep_clearance_mm) addSolidSlide(i, c.normal, contacts);
         }
     }
+    if (!pushed) return;
+
+    VolumeContact const contact = classifyVolumeContact(
+        map, FootprintDisc{path->end.x, path->end.y, 0.0 * mm}, path->start.z, start_contact.face);
+    bool clamped = false;
+    if (contact.ceiling && path->end.z > contact.ceiling->height_mm - radius) {
+        path->end.z = contact.ceiling->height_mm - radius;
+        contacts->vertical_slides.push_back(contact.ceiling->normal);
+        clamped = true;
+    }
+    if (contact.ground && path->end.z < contact.ground->height_mm + radius) {
+        path->end.z = contact.ground->height_mm + radius;
+        contacts->vertical_slides.push_back(contact.ground->normal);
+        clamped = true;
+    }
+    if (!clamped) return;
+    bool const too_tight = std::ranges::any_of(touched, [&](std::size_t i) {
+        return std::ranges::any_of(
+            queryStructureContacts(solids.single(i), path->end, path->end, radius),
+            [](SurfaceContact const& c) { return c.penetration > k_sweep_clearance_mm * mm; });
+    });
+    if (too_tight) path->end = path->start;
 }
 
 }  // namespace
@@ -747,20 +840,41 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
     bool const should_bounce = rule.bounces;
     RoundPath path{prev_pos, new_pos};
     TickContacts contacts;
-    std::vector<std::size_t> const touched =
-        resolveTouchedSolids(solids, radius, should_bounce, &path, &contacts);
-    RoundPath const swept = path;
-    if (walled_by_edge) stopAtEdgeWalls(map, radius, &path, &contacts);
-    stopAtSolid(solids, radius, touched, &path, &contacts);
-    stopAtRegions(map, radius, &path, &contacts);
     VolumeContact const start_contact =
         classifyVolumeContact(map, FootprintDisc{prev_pos.x, prev_pos.y, 0.0 * mm}, prev_pos.z);
+    std::optional<double> ground_gap_mm;
+    TouchedSolids touched;
+    if (!solids.empty() && should_bounce) {
+        if (start_contact.ground.has_value()) {
+            double const gap_mm =
+                (prev_pos.z - radius - start_contact.ground->height_mm).numerical_value_in(mm);
+            if (std::abs(gap_mm) <= k_ground_epsilon_mm) ground_gap_mm = gap_mm;
+        }
+        touched = resolveTouchedSolids(solids, radius, ground_gap_mm, &path, &contacts);
+    } else if (!solids.empty()) {
+        stopAtStart(solids, radius, &path, &contacts);
+    }
+    RoundPath const swept = path;
+    if (walled_by_edge) stopAtEdgeWalls(map, radius, &path, &contacts);
+    double ground_rise_mm = 0.0;
+    if (ground_gap_mm.has_value()) {
+        VolumeContact const end_contact = classifyVolumeContact(
+            map, FootprintDisc{path.end.x, path.end.y, 0.0 * mm}, prev_pos.z, start_contact.face);
+        if (end_contact.ground.has_value()) {
+            Length const rolling_z = end_contact.ground->height_mm + radius;
+            ground_rise_mm = std::max(0.0, (rolling_z - path.end.z).numerical_value_in(mm));
+        }
+    }
+    stopAtSolid(solids, radius, touched, ground_rise_mm, &path, &contacts);
+    stopAtRegions(map, radius, &path, &contacts);
     stopAtPinch(map, start_contact, radius, &path, &contacts);
     if (stopAtFaces(map, start_contact, radius, &path, &contacts)) holdAtStart(&path, &contacts);
     if (!prev.live.left_map_at.has_value()) {
         retakeOffPath(map, solids, radius, touched, swept, &path, &contacts);
     }
-    if (!contacts.held) leaveTouchedSolids(solids, radius, touched, &path, &contacts);
+    if (!contacts.held) {
+        leaveTouchedSolids(map, start_contact, solids, radius, touched.indices, &path, &contacts);
+    }
     new_pos = path.end;
 
     bool const hit_something = touchesAnything(contacts);
