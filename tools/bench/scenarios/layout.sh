@@ -24,6 +24,7 @@ bench_x() {
 }
 
 # layout <Y> [<k>=<weapons>...]: the 16 agents, with per-agent `weapons=` overrides (`;`-separated).
+# With `bench_arm` set (an --arm-item value) every agent carries that arm item.
 layout() {
     local y=$1
     shift
@@ -32,12 +33,14 @@ layout() {
     for entry in "$@"; do weapons[${entry%%=*}]=${entry#*=}; done
     bench_args+=(--suit light --ego-team 1 --spawn-xy "$(bench_x 0),-${y}")
     if [[ -n "${weapons[0]:-}" ]]; then bench_args+=(--weapons "${weapons[0]//;/,}"); fi
+    if [[ -n "${bench_arm:-}" ]]; then bench_args+=(--arm-item "$bench_arm"); fi
     bench_do+=("0:look:90,0@0")
     local k team yy yaw spec
     for k in $(seq 1 15); do
         if ((k < 8)); then team=1 yy=-$y yaw=90; else team=2 yy=$y yaw=270; fi
         spec="suit=$(bench_suit "$k"),x=$(bench_x "$k"),y=${yy},team=${team},yaw=${yaw}"
         if [[ -n "${weapons[$k]:-}" ]]; then spec+=",weapons=${weapons[$k]}"; fi
+        if [[ -n "${bench_arm:-}" ]]; then spec+=",arm=${bench_arm}"; fi
         bench_args+=(--agent "$spec")
     done
 }
@@ -77,6 +80,33 @@ lasers() {
     done
     for k in 6 7 14 15; do
         bench_do+=("${k}:switch:4@0" "${k}:aim_at:$(opposite "$k")@0")
+    done
+}
+
+# ropes: the rope scenario's actions on top of `layout 18500` with bench_arm=grapple. Agents with
+# k mod 4 = 3 cast over the channel every 3000 ms (the hook flies its full range and retracts); the
+# others hook the far side of the channel, step back until the rope bends over the near lip, then
+# strafe with a step back between the turns.
+ropes() {
+    local k yaw at i len
+    local dirs=(l b r b)
+    for k in $(seq 0 15); do
+        yaw=90
+        if ((k >= 8)); then yaw=270; fi
+        if ((k % 4 == 3)); then
+            bench_do+=("${k}:look:${yaw},10@0")
+            for at in $(seq $((100 + k / 4 * 750)) 3000 $((UNTIL_MS - 700))); do
+                bench_do+=("${k}:throw_hold:600@${at}")
+            done
+            continue
+        fi
+        bench_do+=("${k}:look:${yaw},-30@0" "${k}:throw_hold:600@100" "${k}:move:b:1500@1200")
+        at=2700 i=0
+        while ((at < UNTIL_MS)); do
+            len=$((UNTIL_MS - at < 600 ? UNTIL_MS - at : 600))
+            bench_do+=("${k}:move:${dirs[i % 4]}:${len}@${at}")
+            at=$((at + 600)) i=$((i + 1))
+        done
     done
 }
 
