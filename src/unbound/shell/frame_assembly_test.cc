@@ -35,6 +35,7 @@
 #include "src/unbound/shell/frame_inputs.hpp"
 #include "src/unbound/shell/funnel_state.hpp"
 #include "src/unbound/shell/hot_reload.hpp"
+#include "src/unbound/shell/hud_state.hpp"
 #include "src/unbound/shell/keys.hpp"
 #include "src/unbound/shell/replay_label.hpp"
 #include "src/unbound/shell/requests.hpp"
@@ -153,14 +154,16 @@ class FrameAssemblyTest : public ::testing::Test {
     }
 
     // The HUD draws the state's drawn layout, resolved from `source` for the team of the agent
-    // the frame follows.
+    // the frame follows, or for no team while the player layout draws a kill-cam or highlight.
     void expectDrawnFrom(FrameAssembly const& a, render::HudLayout const& source,
                          char const* what) {
         EXPECT_EQ(a.hud.layout, &m_state.drawn_layout) << what;
         EXPECT_EQ(&drawnHudLayout(m_state), &m_state.drawn_layout) << what;
         ASSERT_FALSE(source.elements.empty()) << what << ": nothing to compare";
         std::optional<std::uint8_t> team;
-        if (a.hud.followed != nullptr) team = a.hud.followed->spawn.team_id;
+        bool const replayed_player_hud =
+            m_state.follow_hud_active && (m_death.killcam_on || m_view->highlight.active);
+        if (a.hud.followed != nullptr && !replayed_player_hud) team = a.hud.followed->spawn.team_id;
         EXPECT_EQ(m_state.followed_team, team) << what;
         render::HudLayout const want = resolveFollowLayout(source, team);
         ASSERT_EQ(m_state.drawn_layout.elements.size(), want.elements.size()) << what;
@@ -1987,46 +1990,171 @@ TEST_F(HudDragTest, ADragEndsWhenTheLayoutsAreParsedAgain) {
     }
 }
 
-// Smoke: the default player HUD plus a followed-team player list, as a POV spectator and as a
-// player sees it.
-TEST_F(FollowHudTest, SmokeAPovTeamListDrawsForTheFollowedTeamAndNotForAPlayer) {
-    std::array<std::string, 64> lines = render::defaultHudLines();
-    auto const free_line =
-        std::ranges::find_if(lines, [](std::string const& line) { return line.empty(); });
-    ASSERT_NE(free_line, lines.end());
-    *free_line =
-        "type=player_list name=pov_team anchor=right pivot=right offset=-44,0 size=300,180 "
-        "team=follow when=follow";
-    m_reload.hud_layout = render::parseHudLayout(lines);
-    ASSERT_TRUE(m_reload.hud_layout.errors.empty());
-    auto pov_team = [](FrameAssembly const& a) -> render::HudElement const* {
-        for (render::HudElement const& e : a.hud.layout->elements) {
-            if (e.name == "pov_team") return &e;
-        }
-        return nullptr;
-    };
+// GameConfig{}'s shipped layouts on the logical reference screen; agent 5 is on team 2, agent 6
+// on team 1.
+class ShippedFollowHudTest : public FollowHudTest {
+   protected:
+    static constexpr std::array<char const*, 4> k_pov{"pov_team", "pov_timeline", "pov_transport",
+                                                      "pov_speed"};
+    using Team = std::optional<std::uint8_t>;
 
+    ShippedFollowHudTest() {
+        m_reload.hud_layout = render::parseHudLayout(app::hudLinesFromConfig(m_config));
+        m_reload.spectator_hud_layout =
+            render::parseHudLayout(app::spectatorHudLinesFromConfig(m_config));
+        EXPECT_TRUE(m_reload.hud_layout.errors.empty());
+        EXPECT_TRUE(m_reload.spectator_hud_layout.errors.empty());
+        m_in.display_width = k_logical_w;
+        m_in.display_height = k_logical_h;
+        teams(2, 1);
+    }
+
+    // The live playback a kill-cam or highlight publishes.
+    void livePlayback() {
+        m_view->replay_playback.active = true;
+        m_view->replay_playback.live = true;
+        m_view->replay_playback.start_ns = k_second_ns;
+        m_view->replay_playback.end_ns = 11 * k_second_ns;
+        m_view->replay_playback.position_ns = 5 * k_second_ns;
+    }
+
+    // Agent 5 followed in `view` during a kill-cam or a highlight, assembled.
+    FrameAssembly replayed(bool highlight, ui::FollowView view) {
+        m_death.killcam_on = !highlight;
+        m_view->highlight.active = highlight;
+        livePlayback();
+        begin();
+        following(view);
+        return assemble();
+    }
+
+    static render::HudElement named(render::HudLayout const& layout, std::string const& name) {
+        auto const it = std::ranges::find(layout.elements, name, &render::HudElement::name);
+        EXPECT_NE(it, layout.elements.end()) << name;
+        return it == layout.elements.end() ? render::HudElement{} : *it;
+    }
+    render::HudElement drawn(std::string const& name) const {
+        return named(drawnHudLayout(m_state), name);
+    }
+    static render::HudRect rectOf(render::HudElement const& e) {
+        return render::resolveHudRect(e, k_logical_w, k_logical_h, 0.0F, 0.0F);
+    }
+
+    HudPointerOutput pressMiddle(render::HudRect const& r) {
+        return press(r.x + r.w / 2.0F, r.y + r.h / 2.0F);
+    }
+    HudPointerOutput pressFirstRowOf(render::HudElement const& list) {
+        auto const laid = render::playerListRows(rectOf(list), list.font_px, 1);
+        if (laid.empty()) {
+            ADD_FAILURE() << "the list has no room for a row";
+            return {};
+        }
+        return pressMiddle(laid[0].row);
+    }
+};
+
+TEST_F(ShippedFollowHudTest, AFirstPersonKillCamOrHighlightDrawsAndHitsNoPovElement) {
+    for (bool const highlight : {false, true}) {
+        SCOPED_TRACE(highlight ? "highlight" : "kill-cam");
+        FrameAssembly const a = replayed(highlight, ui::FollowView::k_first);
+        ASSERT_TRUE(m_state.follow_hud_active);
+        ASSERT_NE(a.hud.followed, nullptr);
+        ASSERT_FALSE(m_state.spectator_rows.empty());
+        EXPECT_EQ(m_state.followed_team, Team{});
+        for (char const* name : k_pov) EXPECT_FALSE(drawn(name).enabled) << name;
+
+        render::HudLayout const would_be = resolveFollowLayout(m_reload.hud_layout, 2);
+        m_requests = {};
+        HudPointerOutput const row = pressFirstRowOf(named(would_be, "pov_team"));
+        EXPECT_FALSE(row.hit);
+        EXPECT_FALSE(row.follow_agent.has_value());
+        EXPECT_FALSE(pressMiddle(rectOf(named(would_be, "pov_transport"))).hit);
+        EXPECT_FALSE(m_requests.playback.has_value());
+    }
+}
+
+TEST_F(ShippedFollowHudTest, AFreelookKillCamOrHighlightKeepsTheMirroredSpectatorStack) {
+    render::HudLayout const team1 = resolveFollowLayout(m_reload.spectator_hud_layout, 1);
+    for (bool const highlight : {false, true}) {
+        SCOPED_TRACE(highlight ? "highlight" : "kill-cam");
+        (void)replayed(highlight, ui::FollowView::k_freelook);
+        ASSERT_FALSE(m_state.follow_hud_active);
+        EXPECT_EQ(m_state.followed_team, Team{2});
+        for (char const* name : {"status_box", "shield", "health", "energy", "weapons_box",
+                                 "weapons", "speed_bar", "chat"}) {
+            render::HudElement const e = drawn(name);
+            EXPECT_TRUE(e.enabled) << name;
+            render::HudRect const authored = rectOf(named(team1, name));
+            EXPECT_NEAR(rectOf(e).x, k_logical_w - authored.x - authored.w, 1e-3F) << name;
+        }
+    }
+}
+
+TEST_F(ShippedFollowHudTest, OutsideAKillCamAFirstPersonFollowDrawsThePovElements) {
     watcher();
+    livePlayback();
     begin();
-    teams(2, 1);
+    following(ui::FollowView::k_first);
+    (void)assemble();
+    ASSERT_TRUE(m_state.follow_hud_active);
+    EXPECT_EQ(m_state.followed_team, Team{2});
+    for (char const* name : k_pov) EXPECT_TRUE(drawn(name).enabled) << name;
+}
+
+TEST_F(ShippedFollowHudTest, TheFollowedTeamAndThePovElementsReturnWhenTheReplayEnds) {
+    watcher();
+    for (bool const highlight : {false, true}) {
+        SCOPED_TRACE(highlight ? "highlight" : "kill-cam");
+        (void)replayed(highlight, ui::FollowView::k_first);
+        ASSERT_EQ(m_state.followed_team, Team{});
+        m_death.killcam_on = false;
+        m_view->highlight.active = false;
+        begin();
+        (void)assemble();
+        ASSERT_TRUE(m_state.follow_hud_active);
+        EXPECT_EQ(m_state.followed_team, Team{2});
+        for (char const* name : k_pov) EXPECT_TRUE(drawn(name).enabled) << name;
+    }
+}
+
+// Smoke: the shipped layouts in a replay following a team-2 agent, in third person (the player
+// layout's followed-player elements draw and take presses) and in freelook (the spectator layout,
+// mirrored), then as a player with a body sees them.
+TEST_F(ShippedFollowHudTest, SmokeTheShippedLayoutsDrawAndHitForAFollowedTeamTwoAgent) {
+    replayOn();
     following(ui::FollowView::k_third);
     FrameAssembly const pov = assemble();
-    render::HudElement const* list = pov_team(pov);
-    ASSERT_NE(list, nullptr);
-    EXPECT_TRUE(list->enabled);
-    EXPECT_EQ(list->team, 2);
-    ASSERT_NE(pov.hud.spectator_rows, nullptr);
-    EXPECT_EQ(render::rowsForTeam(*pov.hud.spectator_rows, list->team).size(), 1U);
+    ASSERT_TRUE(m_state.follow_hud_active);
+    EXPECT_EQ(pov.hud.layout, &m_state.drawn_layout);
+    EXPECT_TRUE(drawn("pov_team").enabled);
+    EXPECT_EQ(drawn("pov_team").team, 2);
+    EXPECT_EQ(pressFirstRowOf(drawn("pov_team")).follow_agent,
+              std::optional<std::uint64_t>{k_followed});
+    EXPECT_FALSE(m_requests.playback.has_value());
+    EXPECT_TRUE(pressMiddle(rectOf(drawn("pov_transport"))).hit);
+    ASSERT_TRUE(m_requests.playback.has_value());
+    EXPECT_EQ(m_requests.playback->kind, PlaybackCommandKind::k_toggle_pause);
 
+    following(ui::FollowView::k_freelook);
+    (void)assemble();
+    ASSERT_FALSE(m_state.follow_hud_active);
+    EXPECT_TRUE(drawn("status_box").enabled);
+    EXPECT_GT(rectOf(drawn("status_box")).x, k_logical_w / 2.0F) << "under the team-2 list";
+    EXPECT_LT(rectOf(drawn("chat")).x, k_logical_w / 2.0F) << "on the other side";
+    EXPECT_EQ(pressFirstRowOf(drawn("team1")).follow_agent, std::optional<std::uint64_t>{6});
+
+    m_session.replay_mode = false;
+    m_view->replay_playback.active = false;
     m_view->local.has_body = true;
     m_cameras = CameraState{};
     m_context.spectator_frame.reset();
     begin();
     FrameAssembly const playing = assemble();
-    list = pov_team(playing);
-    ASSERT_NE(list, nullptr);
-    EXPECT_FALSE(list->enabled);
+    EXPECT_FALSE(playing.hud.spectator_layout);
     EXPECT_EQ(playing.hud.spectator_rows, nullptr);
+    for (char const* name : k_pov) {
+        EXPECT_FALSE(drawn(name).enabled) << name;
+    }
 }
 
 // -- the team watcher --------------------------------------------------------------------------

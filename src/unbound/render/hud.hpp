@@ -89,8 +89,10 @@ void drawProfilePanel(HudState const& hud_state, int display_w, int display_h);
 ///   near-black) while `hud_state.keys.arm`; every other row's cap is drawn unlit. `font_px` scales
 ///   `bar` and `weapons` (render/hud_row_scale.hpp's `hudRowMetrics`; 16 is full size, 0 or less
 ///   draws as 16): a `bar`'s caption and value text and their gap and inset, its body keeping
-///   `size`; a `weapons` element's row pitch, bar height, caption, key column, key caps and active
-///   outline's distance, its line thicknesses unscaled; the text
+///   `size`; a `weapons` element's row pitch, bar height, caption, key column, key caps and the
+///   active outline's distance and thickness (above and below the row the outline stays inside
+///   the free gap between two rows from about `font=9.4` up), every other line
+///   thickness unscaled; the text
 ///   sizes `font_px` sets never fall below `k_hud_row_min_text_px`, but a weapon name wider than
 ///   its bar column shrinks further, to the column's width, with no lower limit. With a player
 ///   state, a `panel` whose group holds an enabled `weapons` element keeps its bottom edge, x and
@@ -170,7 +172,8 @@ void drawProfilePanel(HudState const& hud_state, int display_w, int display_h);
 ///   `timeline`, `transport` and `speed_dial` require `hud_state.world_hud && hud_state.playback !=
 ///   nullptr && hud_state.playback->active`: the timeline's track, played part and handle
 ///   (`render::timelineLayout`) with `render::playbackClockText` of the position left of the rect
-///   and of the duration right of it, and one tick per `playback->markers` entry (when non-null)
+///   and of the duration right of it, both outside it by
+///   `render::k_timeline_clock_gap_px`, and one tick per `playback->markers` entry (when non-null)
 ///   in the rect's top third, coloured by kind, filled when exact and outlined otherwise; the
 ///   marker under the mouse (`markerUnderCursor`, mouse inside the rect's rows and within
 ///   `k_marker_hit_px` of the bar's span) draws wider with its label placed by

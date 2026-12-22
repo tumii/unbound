@@ -846,8 +846,15 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
     // skipped per row when that row's `key_label` is empty (an unbound action draws no label, but
     // still leaves the column's width reserved).
     float const key_column_w = e.keys ? 30.0f * metrics.scale : 0.0f;
-    // How far the active row's outline sits outside the row, sideways and up/down.
-    ImVec2 const outline_outset(4.0f * metrics.scale, 3.0f * metrics.scale);
+    // The active row's outline: its thickness, and how far it sits outside the row, sideways and
+    // up/down. Up/down it keeps, thickness included, inside the free gap between two rows, so it
+    // covers neither the bar above nor the name below, from about `font=9.4` up; below that the
+    // text minimum leaves a gap thinner than half the line, which then lies on the row's edge.
+    float const outline_px = 2.0f * metrics.scale;
+    float const row_gap_px =
+        row_h - metrics.caption_font_px - metrics.caption_gap_px - metrics.bar_h_px;
+    ImVec2 const outline_outset(4.0f * metrics.scale, std::clamp(row_gap_px - outline_px * 0.5f,
+                                                                 0.0f, 3.0f * metrics.scale));
 
     // `key_label` is the display name of the key that selects this row (empty = no label, either
     // because the row's own binding is unbound or the caller passed none, e.g. the arm's fallback
@@ -867,7 +874,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
         // upward past `rect.y` rather than being squeezed into `rect.h`.
         float const row_top = (rect.y + rect.h) - static_cast<float>(row_count - row_index) * row_h;
         ImU32 const text_color =
-            is_active ? IM_COL32(255, 255, 255, 255) : IM_COL32(165, 165, 165, 255);
+            is_active ? IM_COL32(255, 255, 255, 255) : IM_COL32(200, 200, 200, 255);
         if (e.keys) {
             drawWeaponKeyCap(draw_list, ImVec2(rect.x, row_top), key_column_w, row_h, metrics.scale,
                              text_color, key_label, key_lit);
@@ -913,7 +920,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
         if (is_active) {
             draw_list->AddRect(ImVec2(bar_origin.x - outline_outset.x, row_top - outline_outset.y),
                                ImVec2(bar_end.x + outline_outset.x, bar_end.y + outline_outset.y),
-                               bar_color, 0.0f, 0, 2.0f);
+                               bar_color, 0.0f, 0, outline_px);
         }
     };
 
@@ -990,7 +997,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
         float const row_top = (rect.y + rect.h) - static_cast<float>(row_count - row_index) * row_h;
         if (e.keys) {
             drawWeaponKeyCap(draw_list, ImVec2(rect.x, row_top), key_column_w, row_h, metrics.scale,
-                             IM_COL32(165, 165, 165, 255), hud_state.weapon_keys.arm,
+                             IM_COL32(200, 200, 200, 255), hud_state.weapon_keys.arm,
                              hud_state.keys.arm);
         }
         std::string item_name;
@@ -1007,7 +1014,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
         float const bar_x = rect.x + key_column_w;
         float const bar_w = rect.w - key_column_w;
         addTextAt(draw_list, ImVec2(bar_x + bar_w - name_size.x, row_top),
-                  IM_COL32(165, 165, 165, 255), item_name.c_str(), metrics.caption_font_px);
+                  IM_COL32(200, 200, 200, 255), item_name.c_str(), metrics.caption_font_px);
         ImVec2 const bar_origin(bar_x, row_top + name_size.y + metrics.caption_gap_px);
         ImVec2 const bar_end(bar_x + bar_w, bar_origin.y + metrics.bar_h_px);
         draw_list->AddRectFilled(bar_origin, bar_end, IM_COL32(40, 40, 40, 200));
@@ -1049,7 +1056,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
                     ImVec2(bar_end.x + outline_outset.x, bar_end.y + outline_outset.y),
                     arm_dead ? k_item_unavailable_color
                              : imColorForWeapon(weapon::WeaponType::k_railgun),
-                    0.0f, 0, 2.0f);
+                    0.0f, 0, outline_px);
             }
         } else if (snap.live.arm.item == ArmItem::k_grapple) {
             std::int64_t const cooldown = toNanos(armFireCooldownNs(ArmItem::k_grapple));
@@ -2242,9 +2249,10 @@ ImU32 scaleAlpha(ImU32 color, float alpha_scale) {
     return (color & ~IM_COL32_A_MASK) | (scaled << IM_COL32_A_SHIFT);
 }
 
-/// \brief Draws a `voice_timers` element: the side's rows (`e.timers`), of every team for
-///   `e.team == 0` and of team `e.team` otherwise, in a box as tall as its rows, as drawHudLayout's
-///   Doxygen describes; nothing without rows or when not one row fits in `rect.h`.
+/// \brief Draws a `voice_timers` element: the side's rows (`e.timers`), those HudState holds
+///   for the untargeted box (`offense_timers` or `defense_timers`) for `e.team == 0` and those of
+///   team `e.team` otherwise, in a box as tall as its rows, as drawHudLayout's Doxygen describes;
+///   nothing without rows or when not one row fits in `rect.h`.
 /// \detail Row pitch `font_px + 3`, padding 4 px; the box fill and outline take the largest
 ///   drawn row alpha so the box fades out with its last row (the blink never dims the box). Each
 ///   row right-aligns its seconds, then its call 6 px left of them, then starts the speaker's
@@ -2556,10 +2564,10 @@ void drawTimelineElement(PlaybackView const& playback, render::HudRect const& re
         render::playbackClockText(playback.end_ns - playback.start_ns);
     ImVec2 const position_size = calcTextSizeAt(position_text.c_str(), e.font_px);
     float const text_y = rect.y + (rect.h - e.font_px) * 0.5f;
-    float const text_gap = 8.0f;
-    addTextWithHalo(draw_list, ImVec2(rect.x - text_gap - position_size.x, text_y),
+    addTextWithHalo(draw_list,
+                    ImVec2(rect.x - render::k_timeline_clock_gap_px - position_size.x, text_y),
                     IM_COL32(255, 255, 255, 255), position_text.c_str(), e.font_px);
-    addTextWithHalo(draw_list, ImVec2(rect.x + rect.w + text_gap, text_y),
+    addTextWithHalo(draw_list, ImVec2(rect.x + rect.w + render::k_timeline_clock_gap_px, text_y),
                     IM_COL32(255, 255, 255, 255), duration_text.c_str(), e.font_px);
 }
 

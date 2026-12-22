@@ -1241,6 +1241,7 @@ cc_test(
         ":frame_inputs",
         ":funnel_state",
         ":hot_reload",
+        ":hud_state",
         ":keys",
         ":replay_label",
         ":requests",
