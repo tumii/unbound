@@ -65,7 +65,7 @@ Dependents (`bazel query 'rdeps(//..., <target>)'`): `world:structure_grid` 1024
 
 | Id | Plan | Findings | Hash | Pair | Needs | State |
 |---|---|---|---|---|---|---|
-| PX-1 | `PLAN-structure-grid-tight.md`: tight grid boxes, surface height on the grid | W1, W2 | identical | normal | - | in review |
+| PX-1 | `PLAN-structure-grid-tight.md`: tight grid boxes, surface height on the grid | W1, W2 | identical | normal | - | **merged** |
 | PX-2 | `PLAN-energy-remainder.md`: medium regeneration, shield comment | E5 | moves | normal | - | ready |
 | PX-3 | `PLAN-aim-rounds-as-round.md`: ballistic aim flies the stored round | X1 | identical | normal | - | **merged** |
 | PX-4 | Rope bench scenario, then a re-profile of firefight, laser, rope and a lone agent | R1, 26-10-25-07 | - | low | PX-1 | planned |
@@ -102,21 +102,23 @@ Follow-up, not planned (the orchestrator files an issue for each group that has 
 ## Branch state (orchestrator)
 
 - Forked from `main` at `4d03cd921`; `main` last merged in: never.
-- Branch head after the last merge: e8668ff09 (PX-3).
-- Open issue files the branch filed: none.
+- Branch head after the last merge: 24b4017d5 (PX-1).
+- Open issue files the branch filed: low 26-12-22-31.
 
 ## In flight (orchestrator)
 
-- PX-1, coded and tested on `worktree-agent-a9ba001a633ee1b2d` (1117 unit), in review.
+Nothing.
 
 ## Resume here (orchestrator)
 
-PX-1 is in review and merges next. PX-2 moves a kernel hash and waits until `feature/spectating` is in `main` and `main` is merged in here.
-After PX-1: tell the planner that a lane is free; it writes PX-4 and probes PX-5.
+PX-1 and PX-3 are merged. The planner writes PX-4 and probes PX-5; both can start.
+PX-2 moves a kernel hash: it waits until `feature/spectating` is in `main` and `main` is merged in here.
+Next free issue number: 26-12-22-32.
 
 ## Leftovers for the cleanup plan (orchestrator)
 
 - PX-3 nits: `ballisticFlight`'s `k_none` loop is a second unrounded integration beside `freeFlightStep`, and no test ties the two; rounding to stored units is written in `projectile.cpp`, `free_flight.cpp` and `ballistic_aim.cpp`; `closest_mm` and `range_mm` have no test with `k_stored`; `free_flight_test`'s step comparison passes when a round leaves the map early; `TheStoredMortarShellPassesAReachableMarkWithinCentimetres` asserts "never below the mark", which a retuned mortar can break for a rare mark although the code is right (`ballisticLaunchDirection`, "No midpoint above").
+- PX-1 nits: `ABodySphereTouchingABoundingSphereAndOneMillimetreFartherMatch` (`surface_contact_test.cc`) probes the edge of the old box; `structure_grid_test`'s random layouts leave out `k_capsule`. The planned speed-up was not measured on the merged code.
 
 ## Held playtest steps (orchestrator)
 
