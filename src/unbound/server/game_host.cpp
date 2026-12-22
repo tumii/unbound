@@ -1962,7 +1962,7 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
             // are never forwarded verbatim. A line `isChatCommand` accepts is a server command,
             // answered privately to this joiner alone (see routeChatOrCommand).
             // The sender's cooldown (chatCooldownOf) judges every rated line first; a command
-            // line skips it.
+            // line skips it. Without an agent id only `/admin` is read (handleIdlessChat).
             ChatMessage const message = decodeChat(datagram);
             if (!joiner->agent_id) {
                 handleIdlessChat(*joiner, message.text);

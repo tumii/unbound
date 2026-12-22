@@ -1550,7 +1550,8 @@ class GameHost {
     void advanceMapSwitch();
     /// \brief Whether `agent_id` is in the world, owned by no joiner and not k_ego_agent_id.
     [[nodiscard]] bool isBot(std::uint64_t agent_id) const;
-    /// \brief The one delay rule behind both public queries: joinerDelayed(joiner.peer).
+    /// \brief The delay rule of joinerDelayed(PeerId), for a joiner this host holds; both public
+    ///   queries answer with it.
     [[nodiscard]] bool joinerDelayed(Joiner const& joiner) const;
     // The joiner served on `peer`, or nullptr when that peer holds no slot.
     Joiner* joinerFor(PeerId peer);
