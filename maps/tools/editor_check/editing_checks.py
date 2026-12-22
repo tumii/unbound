@@ -12,7 +12,8 @@ import shutil
 import zipfile
 
 from session import (
-    ROOT, EditorPage, bake, changed_keys, check_bake, check_bundle, check_kept, near, pack)
+    NEW_QUESTION, OPEN_QUESTION, ROOT, EditorPage, answering, bake, changed_keys, check_bake,
+    check_bundle, check_kept, near, pack)
 
 CELL_MM = 2000
 NO_KEY_RESIZE = "cannot resize this shape with keys"
@@ -805,6 +806,97 @@ def check_new_map(session):
     session.check("a new map has no kind_mask key", "kind_mask" not in json.dumps(manifest), manifest)
 
 
+def reload_in_page(editor, accept):
+    """Starts a reload inside the page and answers its dialogs with `accept`. Returns the (type,
+    message) list of the dialogs. With `accept` it waits for the new page, and `editor` is then
+    spent."""
+    page = editor.page
+    start = "() => { setTimeout(() => location.reload(), 0); }"
+    with answering(page, accept) as answered:
+        if accept:
+            with page.expect_navigation():
+                editor.frame.evaluate(start)
+        else:
+            editor.frame.evaluate(start)
+            page.wait_for_timeout(1000)
+    return answered
+
+
+def draw_box(editor):
+    """Draws one box by mouse in the middle of the plan."""
+    editor.tool("box")
+    editor.click(editor.at("plan", 0.5, 0.5))
+
+
+def check_unsaved_edits(session):
+    """Open, New and a reload ask before unsaved edits are lost, else not; Save does not ask."""
+    editor = fresh(session, "ubdev_testbed")
+    other = session.map_bundle("ubdev_carve_slope")
+    boxes = editor.count("structure")
+    draw_box(editor)
+    kept = lambda: (editor.model(), editor.status(), editor.views()["plan"])
+    before = kept()
+
+    with answering(editor.page, accept=False) as asked:
+        editor.frame.set_input_files("#openInput", str(other))
+        editor.page.wait_for_timeout(500)
+    session.check("Open asks before an edited map is lost",
+                  asked == [("confirm", OPEN_QUESTION)], asked)
+    session.check("a refused Open keeps the model, the status line and the view", kept() == before,
+                  (editor.status(), editor.count("structure")))
+    left = editor.frame.evaluate("() => document.getElementById('openInput').value")
+    with answering(editor.page, accept=False) as asked:
+        editor.frame.set_input_files("#openInput", str(other))
+        editor.page.wait_for_timeout(500)
+    session.check("a refused file can be chosen again",
+                  left == "" and asked == [("confirm", OPEN_QUESTION)], (left, asked))
+
+    with answering(editor.page, accept=False) as asked:
+        editor.frame.click("#newButton")
+        editor.page.wait_for_timeout(500)
+    session.check("a refused New shows one question and no prompt",
+                  asked == [("confirm", NEW_QUESTION)], asked)
+    session.check("a refused New keeps the model", kept() == before, editor.status())
+
+    asked = reload_in_page(editor, accept=False)
+    session.check("a reload of an edited map asks once",
+                  [kind for kind, _ in asked] == ["beforeunload"], asked)
+    session.check("a refused reload keeps the model", editor.model() == before[0]
+                  and editor.count("structure") == boxes + 1)
+
+    editor.frame.click("#undoButton")
+    undone = editor.count("structure")
+    editor.frame.click("#redoButton")
+    session.check("undo and redo still work after the refusals",
+                  undone == boxes and editor.model() == before[0],
+                  (undone, editor.count("structure")))
+
+    with answering(editor.page, accept=True) as asked:
+        editor.save()
+    session.check("Save from disk asks nothing", not asked, asked)
+    asked = reload_in_page(editor, accept=True)
+    session.check("a reload after Save asks nothing", not asked, asked)
+
+    editor = EditorPage(session.page, session.tmp)
+    editor.open(session.map_bundle("ubdev_testbed"))
+    draw_box(editor)
+    drawn = editor.count("structure")
+    editor.key("Control+z")
+    undone = (drawn, editor.count("structure")) == (boxes + 1, boxes)
+    asked = reload_in_page(editor, accept=True)
+    session.check("a reload after undoing the edit asks nothing", undone and not asked,
+                  (undone, asked))
+
+    editor = EditorPage(session.page, session.tmp)
+    editor.open(session.map_bundle("ubdev_testbed"))
+    draw_box(editor)
+    with answering(editor.page, accept=True) as asked:
+        editor.frame.set_input_files("#openInput", str(other))
+        editor.wait_status("ubdev_carve_slope")
+    session.check("an accepted Open loads the file after one question",
+                  asked == [("confirm", OPEN_QUESTION)], asked)
+
+
 def run(session):
     """Runs the group."""
     editor = fresh(session, "ubdev_testbed")
@@ -830,3 +922,4 @@ def run(session):
     check_tutorial(session)
     check_stars(session)
     check_new_map(session)
+    check_unsaved_edits(session)

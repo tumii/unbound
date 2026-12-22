@@ -116,11 +116,13 @@ struct ModelRenderResult {
 //                                 confirm() with the text "Quit the panel? This also closes
 //                                 every game and server started from it." and only on OK posts
 //                                 "quit" to /start, then replaces the page body with "Panel
-//                                 closed." and "You can close this tab.". Refresh: on a
-//                                 `visibilitychange` to visible and on window `focus` (not
-//                                 while the setup wizard is open, never two at once) the page
-//                                 re-reads its state from disk: with no unsaved domain edits,
-//                                 the config, active selection, cfg bars, loadouts tab, Play
+//                                 closed." and "You can close this tab.". While the loaded
+//                                 editor has unsaved edits the confirm() text goes on with
+//                                 " The map editor has unsaved changes; they will be lost.".
+//                                 Refresh: on a `visibilitychange` to visible and on window
+//                                 `focus` (not while the setup wizard is open, never two at once)
+//                                 the page re-reads its state from disk: with no unsaved domain
+//                                 edits, the config, active selection, cfg bars, loadouts tab, Play
 //                                 lock and nameplate (the crosshair editor is not reloaded);
 //                                 with unsaved edits only the active player set's
 //                                 tutorial_completed, taken when it reads true and never lowering
@@ -162,7 +164,10 @@ struct ModelRenderResult {
 //                                 unsaved edits (Editor.app.hasUnsavedEdits()) first asks
 //                                 confirm() with the text "The map editor has unsaved changes.
 //                                 Choose another player and lose them?"; on no, nothing is posted
-//                                 and the menu stays open.
+//                                 and the menu stays open. On yes, once /players/select has
+//                                 answered 200, the page reloads and nothing further is asked,
+//                                 although the editor itself asks (`beforeunload`) before any other
+//                                 unload of the page with unsaved edits.
 //                                 Player and effect colours have no
 //                                 row outside `player-menu` and `setup-wizard`; both label them
 //                                 "player color" and "effect color", and the page contains no "suit

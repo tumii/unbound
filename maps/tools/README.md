@@ -834,6 +834,7 @@ rebuilds on an explicit change, so keyboard focus survives pointer moves.
 
   Middle click works with any tool active and is one undo step.
 - **Height window.** Both section views show the same height range. It fits the whole terrain plus 20% until the first vertical pan or Shift+wheel in a section view, then stays where it was put; `H` or the `Fit height` button returns to the automatic fit, as does opening or creating a map.
+- **Unsaved edits.** The editor asks before unsaved edits are lost: opening another map (dropdown or Open), New, and leaving the page (reload, Back, closing the tab, a link), where the browser words the question. In the panel, quitting says that the edits will be lost, and choosing another player asks. Save, or undoing every edit, ends the asking.
 - **Zones and linked spawn zones.** The Zone tool draws a rectangle; the zone panel's `shape` select toggles polygon and circle. A spawn zone's `zone` select links it to a zone; its `team` then reads "0 = zone owner"; a linked spawn zone draws filled in its effective owner's colour with a dotted line to the zone's anchor. Live ownership is map data plus `world/spawn_zone.hpp`'s `effectiveSpawnZoneTeam`.
 - **Section views.** Clicking selects the smallest-area object under the pointer; empty click deselects. Dragging a selected object's interior moves it along that axis (structures, features and objectives also in z; a region's z moves via its top / bottom edge). A box / wedge's along-axis edges and a circle's radius are handles that keep the opposite edge fixed. A tilted box or wedge has none.
 - **Keyboard nudges** (selection exists, no field focused): arrows move one grid cell in x / y (Up = +y); Shift+arrow resizes in that dimension; Ctrl+Up / Down move in z (a region moves `z_min_mm` and `z_max_mm` together); Ctrl+Shift+Up / Down resize in z; Alt makes the step a tenth of a cell. One undo step per press. A shape with no size on an axis (a wall, a non-rectangular polygon) reports "cannot resize this shape with keys".
@@ -880,9 +881,9 @@ python3 maps/tools/editor_check/check.py --only editing  # one group, may repeat
 | Group | Covers | Needs built |
 |---|---|---|
 | `views` | layout at several window sizes, synced views, wheel, pans, middle click, lost releases, focus | nothing |
-| `editing` | every tool but the feature ones and most panel fields (its docstring lists the fields left out), on several maps; save, reopen, bake | `map_compile` |
+| `editing` | every tool but the feature ones and most panel fields (its docstring lists the fields left out), on several maps; save, reopen, bake; the questions of Open, New and a reload | `map_compile` |
 | `features` | rocks, crystals, cliffs and block features on `ubdev_rock_garden`; save, reopen, bake | `map_compile` |
-| `panel` | the editor in the panel of `./run_map_editor`: its tab, open, save, bake, a failed bake, choosing another player, the wizard of a first start | the client |
+| `panel` | the editor in the panel of `./run_map_editor`: its tab, open, save, bake, a failed bake, the questions of the dropdown, quit and player choice, the wizard of a first start | the client |
 
 It prints a line per check, one per group and a last line `editor_check: <n> checks, <m> failed`.
 Exit 0: every check passed; 1: a check failed; 2: something it needs is missing, named on stderr;

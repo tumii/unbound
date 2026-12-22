@@ -14,7 +14,7 @@ import tempfile
 import time
 import zipfile
 
-from session import EDITOR_PAGE, ROOT, EditorPage, check_bundle
+from session import EDITOR_PAGE, OPEN_QUESTION, ROOT, EditorPage, answering, check_bundle
 
 NAME = "zz_editor_check"
 COPY = ROOT / f"maps/{NAME}_source"
@@ -27,6 +27,8 @@ CONFIG = {
                         "player_uid = 11d2c4a09b7e3f58\ntutorial_completed = true\n",
 }
 QUESTION = "The map editor has unsaved changes. Choose another player and lose them?"
+QUIT_QUESTION = ("Quit the panel? This also closes every game and server started from it."
+                 " The map editor has unsaved changes; they will be lost.")
 BAKE_TIMEOUT_MS = 400000
 
 
@@ -111,11 +113,13 @@ def open_tab(session, base):
 
 
 def pick(editor, name):
-    """Opens map `name` from the dropdown; returns the status line."""
-    editor.frame.select_option("#mapSelect", name)
-    editor.frame.wait_for_function(
-        "(end) => document.getElementById('statusLine').textContent.endsWith(end)",
-        arg=f"(maps/{name}_source)")
+    """Opens map `name` from the dropdown, accepting every question on the way; returns the status
+    line."""
+    with answering(editor.page, accept=True):
+        editor.frame.select_option("#mapSelect", name)
+        editor.frame.wait_for_function(
+            "(end) => document.getElementById('statusLine').textContent.endsWith(end)",
+            arg=f"(maps/{name}_source)")
     return editor.status()
 
 
@@ -265,25 +269,80 @@ def choose_player(page, config, accept):
     """Clicks `config` in the player menu, which must be open, and answers a dialog with `accept`.
     With `accept` the click must reload the panel, which it waits for; so it also serves a choice
     that asks nothing. Returns the dialogs' messages."""
-    messages = []
-
-    def answer(dialog):
-        messages.append(dialog.message)
-        if accept:
-            dialog.accept()
-        else:
-            dialog.dismiss()
-
-    page.on("dialog", answer)
     entry = page.locator("#player-menu-list button", has_text=f"({config})")
-    if accept:
-        with page.expect_navigation():
+    with answering(page, accept) as answered:
+        if accept:
+            with page.expect_navigation():
+                entry.click()
+        else:
             entry.click()
-    else:
-        entry.click()
+            page.wait_for_timeout(500)
+    return [message for _, message in answered]
+
+
+def check_questions(session, base):
+    """The dropdown and the panel's quit ask before unsaved edits are lost; an accepted choice asks
+    once. Ends with no unsaved edit."""
+    page = session.page
+    editor = open_tab(session, base)
+    pick(editor, "ubdev_testbed")
+    boxes = editor.count("structure")
+    editor.tool("box")
+    editor.click(editor.at("plan", 0.5, 0.5))
+    shown = "() => mapSelect.value"
+    for turn in ("first", "second"):
+        with answering(page, accept=False) as asked:
+            editor.frame.select_option("#mapSelect", "ubdev_carve_slope")
+            page.wait_for_timeout(500)
+        session.check(f"the dropdown asks the {turn} time", asked == [("confirm", OPEN_QUESTION)],
+                      asked)
+        value = editor.frame.evaluate(shown)
+        session.check(f"a refused choice shows the old map again, {turn} time",
+                      value == "ubdev_testbed" and editor.count("structure") == boxes + 1,
+                      (value, editor.count("structure")))
+
+    with answering(page, accept=False) as asked:
+        page.click("#panel-quit")
         page.wait_for_timeout(500)
-    page.remove_listener("dialog", answer)
-    return messages
+    session.check("quitting with an edited map asks with the longer text",
+                  asked == [("confirm", QUIT_QUESTION)], asked)
+    code = page.evaluate("() => fetch('/').then((r) => r.status)")
+    session.check("a refused quit leaves the panel answering and the map open",
+                  code == 200 and editor.count("structure") == boxes + 1,
+                  (code, editor.count("structure")))
+    with answering(page, accept=True) as asked:
+        editor.frame.select_option("#mapSelect", "ubdev_carve_slope")
+        editor.frame.wait_for_function(
+            "() => document.getElementById('statusLine').textContent"
+            ".endsWith('(maps/ubdev_carve_slope_source)')")
+    session.check("an accepted choice opens the map after exactly one question",
+                  asked == [("confirm", OPEN_QUESTION)], asked)
+
+
+def check_reload(session, base):
+    """A reload of the whole panel asks while the editor in its frame has unsaved edits, and not
+    after a save. Saves into the group's own map, which must be there."""
+    page = session.page
+    editor = open_tab(session, base)
+    pick(editor, NAME)
+    boxes = editor.count("structure")
+    editor.tool("box")
+    editor.click(editor.at("plan", 0.7, 0.7))
+    reload = "() => { setTimeout(() => location.reload(), 0); }"
+    with answering(page, accept=False) as asked:
+        page.evaluate(reload)
+        page.wait_for_timeout(1000)
+    session.check("a panel reload with an edited map asks exactly once",
+                  [kind for kind, _ in asked] == ["beforeunload"], asked)
+    left = editor.frame.evaluate("() => mapSelect.value"), editor.count("structure")
+    session.check("a refused panel reload keeps the map and its edit", left == (NAME, boxes + 1),
+                  left)
+    editor.frame.click("#saveButton")
+    editor.wait_status("saved ")
+    with answering(page, accept=True) as asked:
+        with page.expect_navigation():
+            page.evaluate(reload)
+    session.check("a panel reload after a save asks nothing", not asked, asked)
 
 
 def check_players(session, base):
@@ -302,9 +361,11 @@ def check_players(session, base):
     session.check("no keeps the map and the player",
                   editor.count("structure") == boxes + 1 and active_player(page) == "tester",
                   (editor.count("structure"), active_player(page)))
-    choose_player(page, "other", accept=True)
+    messages = choose_player(page, "other", accept=True)
     session.check("yes reloads with the other player", active_player(page) == "other",
                   active_player(page))
+    session.check("yes asks the player question and nothing else", messages == [QUESTION],
+                  messages)
     editor = open_tab(session, base)
     pick(editor, "ubdev_testbed")
     page.click("#player-plate")
@@ -371,7 +432,9 @@ def check_panel(session, base):
     asked = sorted({path for path in requests if "/api/" in path})
     session.check("the editor asks /editor/api/ only",
                   asked and all(path.startswith("/editor/api/") for path in asked), asked)
+    check_questions(session, base)
     check_players(session, base)
+    check_reload(session, base)
     return layers
 
 
