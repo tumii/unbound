@@ -380,6 +380,78 @@ pkg_zip(
     package_file_name = "unbound-classic-ta.zip",
 )
 
+pkg_files(
+    name = "raw_ubd_maps",
+    srcs = ["//maps:raw_sources_ubd"],
+    prefix = "maps",
+    strip_prefix = strip_prefix.from_pkg(),
+)
+
+# `bazel build //dist:raw_ubd_zip` writes bazel-bin/dist/unbound-maps-raw-ubd.zip, the editable
+# sources of the maps of //maps:default without the ubdev_ ones. Its file entries are exactly
+# maps/<n>_source/<path> for every file of //maps:raw_sources_ubd, no entry twice, no Python file.
+# The root is maps/ so the zip unzips into unbound/. OS-independent: it builds on every platform,
+# and playtest packages take the same zip (:map_set does not change it).
+pkg_zip(
+    name = "raw_ubd_zip",
+    srcs = [":raw_ubd_maps"],
+    package_file_name = "unbound-maps-raw-ubd.zip",
+)
+
+pkg_files(
+    name = "raw_t1_maps",
+    srcs = ["//maps:raw_sources_t1"],
+    prefix = "maps",
+    strip_prefix = strip_prefix.from_pkg(),
+)
+
+# `bazel build //dist:raw_t1_zip` writes bazel-bin/dist/unbound-maps-raw-t1.zip, the editable
+# sources of the Tribes 1 classic maps. Its file entries are exactly maps/<n>_source/<path> for
+# every file of //maps:raw_sources_t1, no entry twice, no Python file. The root is maps/ so the zip
+# unzips into unbound/. OS-independent: it builds on every platform, and playtest packages take the
+# same zip (:map_set does not change it).
+pkg_zip(
+    name = "raw_t1_zip",
+    srcs = [":raw_t1_maps"],
+    package_file_name = "unbound-maps-raw-t1.zip",
+)
+
+pkg_files(
+    name = "raw_t2_maps",
+    srcs = ["//maps:raw_sources_t2"],
+    prefix = "maps",
+    strip_prefix = strip_prefix.from_pkg(),
+)
+
+# `bazel build //dist:raw_t2_zip` writes bazel-bin/dist/unbound-maps-raw-t2.zip, the editable
+# sources of the Tribes 2 classic maps. Its file entries are exactly maps/<n>_source/<path> for
+# every file of //maps:raw_sources_t2, no entry twice, no Python file. The root is maps/ so the zip
+# unzips into unbound/. OS-independent: it builds on every platform, and playtest packages take the
+# same zip (:map_set does not change it).
+pkg_zip(
+    name = "raw_t2_zip",
+    srcs = [":raw_t2_maps"],
+    package_file_name = "unbound-maps-raw-t2.zip",
+)
+
+pkg_files(
+    name = "raw_ta_maps",
+    srcs = ["//maps:raw_sources_ta"],
+    prefix = "maps",
+    strip_prefix = strip_prefix.from_pkg(),
+)
+
+# `bazel build //dist:raw_ta_zip` writes bazel-bin/dist/unbound-maps-raw-ta.zip, the editable
+# sources of the Ascend classic maps. Its file entries are exactly maps/<n>_source/<path> for every
+# file of //maps:raw_sources_ta, no entry twice, no Python file. The root is maps/ so the zip unzips
+# into unbound/. OS-independent: it builds on every platform, and playtest packages take the same
+# zip (:map_set does not change it).
+pkg_zip(
+    name = "raw_ta_zip",
+    srcs = [":raw_ta_maps"],
+    package_file_name = "unbound-maps-raw-ta.zip",
+)
+
 # Asserts the three classic zips against the contract in their comments: entry set per zip derived
 # from the pack labels, no duplicates, packs disjoint from each other and from
 # //maps:default -- see the test's own docstring.
