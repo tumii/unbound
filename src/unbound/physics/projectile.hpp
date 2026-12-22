@@ -399,10 +399,13 @@ struct ContactRule {
 ///        it.
 ///   2. Map edge walls (`k_landing` only): a new contact.
 ///   3. Solids on the path, without the touched ones: `firstSolidHit` of a sphere with the
-///      contact radius, from the start plus the lift. For a round that starts on the ground and
-///      whose `S` ends below it, the swept motion ends on the ground instead. The fraction found
-///      applies to `S` itself. A new contact; a solid of any thickness stops a round of any size
-///      and speed.
+///      contact radius, from the start plus the lift. For a round that starts on the ground, the
+///      swept motion ends no lower than on the ground, read in the column `S` ends in. If another
+///      face bears that column (`VolumeContact::face`) than the one the round starts on, such as
+///      the top of a region wall `S` runs into (stage 4 comes later), that ground counts only up to
+///      the start's ground plane continued to the end of `S`: a solid standing before the wall
+///      stops the round, and one overhead changes nothing. The fraction found applies to `S`
+///      itself. A new contact; a solid of any thickness stops a round of any size and speed.
 ///   4. Region boundaries: a crossing where a boundary at the round's own height opposes `S` is a
 ///      new contact, and the round is pushed out of every boundary it touches there. A crossing at
 ///      a height without a wall is passed in a straight line. Without a new contact, the

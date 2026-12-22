@@ -317,7 +317,7 @@ constexpr double k_lifted_touch_mm = 0.25;
 constexpr double k_along_face_slope = 0.01;
 
 /// \brief Where a solid is judged whose surface the centre lies on, from the centre, in mm: off the
-///   surface its overlap normal is the face's own.
+///   surface its overlap normal is the face's own, unless the offset lies in the face's plane.
 constexpr Vec3<double> k_off_surface_mm{0.5, 0.4, 0.3};
 
 /// \brief The solids a round touches at the start of its tick.
@@ -474,12 +474,33 @@ void stopAtEdgeWalls(GameMap const& map, Length radius, RoundPath* path, TickCon
     path->end.y = std::clamp(path->end.y, min_y, max_y);
 }
 
+/// \brief How far the end of `path` lies below the ground a round of contact radius `radius` rolls
+///   on, in mm; 0 when it does not.
+/// \pre `start_contact.ground` is set: the round starts on it.
+/// \detail The ground is the one of the column the path ends in, classified at the start's height.
+///   When another face bears that column it can be the top of a region wall the path has not been
+///   cut at yet, and a sweep raised to it would pass over whatever stands before the wall. Then the
+///   ground is no higher than the start's ground plane continued to the path's end.
+double groundRiseMm(GameMap const& map, VolumeContact const& start_contact, Length radius,
+                    RoundPath const& path) {
+    VolumeContact const end_contact = classifyVolumeContact(
+        map, FootprintDisc{path.end.x, path.end.y, 0.0 * mm}, path.start.z, start_contact.face);
+    if (!end_contact.ground.has_value()) return 0.0;
+    Length ground = end_contact.ground->height_mm;
+    if (end_contact.face != start_contact.face) {
+        Vec3<double> const& up = start_contact.ground->normal;
+        Vec3<Length> const run = path.end - path.start;
+        Length const plane = start_contact.ground->height_mm - (run.x * up.x + run.y * up.y) / up.z;
+        ground = std::min(ground, plane);
+    }
+    return std::max(0.0, (ground + radius - path.end.z).numerical_value_in(mm));
+}
+
 /// \brief Stops a round of contact radius `radius` at the first solid on `path` that it does not
 ///   touch at the start. A path that already stopped at its start is left as it is.
 /// \detail The round is swept from its start plus `touched.lift`; the fraction found applies to the
 ///   path itself.
-/// \param ground_rise_mm how far the swept motion's end is raised, for a round rolling on ground
-///   the path's end lies below.
+/// \param ground_rise_mm how far the swept motion's end is raised (groundRiseMm).
 void stopAtSolid(SolidSet const& solids, Length radius, TouchedSolids const& touched,
                  double ground_rise_mm, RoundPath* path, TickContacts* contacts) {
     if (solids.empty()) return;
@@ -879,15 +900,8 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
     }
     RoundPath const swept = path;
     if (walled_by_edge) stopAtEdgeWalls(map, radius, &path, &contacts);
-    double ground_rise_mm = 0.0;
-    if (ground_gap_mm.has_value()) {
-        VolumeContact const end_contact = classifyVolumeContact(
-            map, FootprintDisc{path.end.x, path.end.y, 0.0 * mm}, prev_pos.z, start_contact.face);
-        if (end_contact.ground.has_value()) {
-            Length const rolling_z = end_contact.ground->height_mm + radius;
-            ground_rise_mm = std::max(0.0, (rolling_z - path.end.z).numerical_value_in(mm));
-        }
-    }
+    double const ground_rise_mm =
+        ground_gap_mm.has_value() ? groundRiseMm(map, start_contact, radius, path) : 0.0;
     stopAtSolid(solids, radius, touched, ground_rise_mm, &path, &contacts);
     stopAtRegions(map, radius, &path, &contacts);
     stopAtPinch(map, start_contact, radius, &path, &contacts);
