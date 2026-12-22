@@ -30,9 +30,9 @@
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/world.hpp"
 
-// GameHost's delayed spectators over the loopback link: spectatorDelay, spectatorDelayed,
-// joinerDelayed, the refusal of a delayed spectator's commands and poll actions, and the /admin
-// login of a joiner without an agent id.
+// GameHost's delayed spectators over the loopback link: spectatorDelay, matchDelayed,
+// spectatorDelayed, joinerDelayed, the refusal of a delayed spectator's commands and poll actions,
+// and the /admin login of a joiner without an agent id.
 namespace unbound {
 namespace {
 
@@ -225,6 +225,27 @@ TEST(GameHostSpectatorDelayTest, ZeroBeforeAnyCallThenTheStoredValue) {
     EXPECT_EQ(rig.host.spectatorDelay(), 0);
     rig.host.setSpectatorDelay(k_delay_s);
     EXPECT_EQ(rig.host.spectatorDelay(), k_delay_s);
+}
+
+// --- matchDelayed ------------------------------------------------------------------------------
+
+TEST(GameHostMatchDelayedTest, WithoutADelayNoModeIsDelayed) {
+    Rig rig(egoWorld());
+    for (ModeKind const kind : k_all_mode_kinds) {
+        rig.host.setModeRules(rulesFor(kind));
+        EXPECT_FALSE(rig.host.matchDelayed()) << modeName(kind);
+    }
+}
+
+// One host through every mode, so a mode change must change the answer at once.
+TEST(GameHostMatchDelayedTest, WithADelayEveryModeButTheLadderModesIsDelayed) {
+    Rig rig(egoWorld());
+    rig.host.setSpectatorDelay(k_delay_s);
+    for (ModeKind const kind : k_all_mode_kinds) {
+        rig.host.setModeRules(rulesFor(kind));
+        bool const ladder = kind == ModeKind::k_duel || kind == ModeKind::k_slice_wars;
+        EXPECT_EQ(rig.host.matchDelayed(), !ladder) << modeName(kind);
+    }
 }
 
 // --- spectatorDelayed --------------------------------------------------------------------------

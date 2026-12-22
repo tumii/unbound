@@ -699,6 +699,56 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "overview_log_test",
+    srcs = ["overview_log_test.cc"],
+    deps = [
+        ":overview_log",
+        "//src/unbound/net:messages",
+        "//src/unbound/overview",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:overview_terrain",
+        "//src/unbound/world:overview_terrain_build",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:flag",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:explosion",
+        "//unbound/state:flag",
+        "//unbound/state:projectile",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The browser overview's delay end to end: runDedicatedServer queried out of band over loopback UDP.
+cc_test(
+    name = "overview_delay_smoke_test",
+    srcs = ["overview_delay_smoke_test.cc"],
+    deps = [
+        ":dedicated_server",
+        ":hosting",
+        "//src/unbound/net",
+        "//src/unbound/net:messages",
+        "//src/unbound/overview",
+        "//src/unbound/platform:stop_signal",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:overview_terrain",
+        "//src/unbound/world:overview_terrain_build",
+        "//unbound/common:units",
+        "//unbound/game:game_mode",
+        "//unbound/state:rules",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The listen host's thread main: plays the local ego on a GameHost and serves joiners over UDP.
 cc_library(
     name = "host_session",
