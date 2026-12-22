@@ -399,6 +399,13 @@ js_test(
     main = "editor_tests/model_test.js",
 )
 
+# Editor.frames' encoding, round trips and refusals.
+js_test(
+    name = "editor_frames_test",
+    includes = EDITOR_LOGIC,
+    main = "editor_tests/frames_test.js",
+)
+
 # Editor.geometry's AABBs, capsule ends, plan hits and segment distance.
 js_test(
     name = "editor_geometry_test",
