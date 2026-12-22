@@ -121,7 +121,8 @@ Follow-up, not planned (the orchestrator files an issue for each group that has 
 
 ## In flight (orchestrator)
 
-- PX-6b (`PLAN-rounds-set-back.md`), a `coder_high` in its own worktree, from the commit after PX-6's docs.
+- PX-6b on `worktree-agent-a4824924545ccbf77` (8070a8a22, 1163 unit, no hash moved): coded; tester and `reviewer_high` next.
+- PX-8a (`coder`) in its own worktree, from this commit.
 
 ## Resume here (orchestrator)
 
