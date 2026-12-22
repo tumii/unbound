@@ -962,6 +962,44 @@ TEST_F(MapEditorApiTest, PanelGivesOtherOriginsNoPermission) {
     EXPECT_EQ(list->find("Access-Control-"), std::string::npos) << *list;
 }
 
+TEST_F(MapEditorApiTest, PanelForbidsCachingOfEveryAnswer) {
+    std::unique_ptr<RunningPanel> panel;
+    try {
+        panel = std::make_unique<RunningPanel>((m_root / "configs").string(), m_setup);
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback TCP here: " << e.what();
+    }
+    std::string const own = ownHeaders(panel->port());
+    struct Case {
+        std::string target, headers;
+        int status;
+    };
+    std::vector<Case> cases = {{"/", own, 200},
+                               {"/editor/", own, 200},
+                               {"/editor/frames.js", own, 200},
+                               {"/editor/api/maps", own, 200},
+                               {"/editor/nope.js", own, 404}};
+    for (auto const& [foreign, headers] : foreignHeaders(panel->port())) {
+        cases.push_back({"/editor/", headers, 403});
+    }
+    for (Case const& c : cases) {
+        std::string const what = c.target + " with " + c.headers;
+        auto const response = panel->requestAs(c.headers, "GET", c.target);
+        EXPECT_EQ(statusOf(response), c.status) << what;
+        // Header names are case-insensitive.
+        std::string head = response.value_or("");
+        head.resize(std::min(head.size(), head.find("\r\n\r\n")));
+        head += "\r\n";
+        std::ranges::transform(head, head.begin(), [](char ch) {
+            return ch >= 'A' && ch <= 'Z' ? static_cast<char>(ch - 'A' + 'a') : ch;
+        });
+        std::string const name = "\r\ncache-control:";
+        std::size_t const first = head.find(name);
+        EXPECT_NE(head.find(name + " no-store\r\n"), std::string::npos) << what << head;
+        EXPECT_EQ(first, head.rfind(name)) << what << head;
+    }
+}
+
 // -- Requests from other pages -------------------------------------------------------------------
 
 // Every request here succeeds with the panel's own headers (the second half), so a refusal in the
