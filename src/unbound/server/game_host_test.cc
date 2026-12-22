@@ -2991,8 +2991,8 @@ TEST(GameHostTest, DelayedStreamMessagesFromAPeerAreIgnored) {
 // EVERY fire/explosion/despawn event produced by the sim to a bare client ReliableStream across
 // a lossy link. The ground truth is accumulated directly from host.events() each tick; the
 // delivered events must match it exactly, whatever the link drops. `completed` stays false when the
-// link swallowed one message for the whole liveness timeout and the host released the joiner, as it
-// must: such a run says nothing about delivery.
+// host released the joiner over a message unacked for the whole liveness timeout; what had arrived
+// by then must still be the first of the events, in order.
 void expectEveryEventDeliveredUnderLoss(std::uint64_t seed, bool* completed) {
     GameMap const map = makeFlatMap();
     WorldState initial;
@@ -3106,17 +3106,12 @@ void expectEveryEventDeliveredUnderLoss(std::uint64_t seed, bool* completed) {
         ground_truth.insert(ground_truth.end(), drain_net.begin(), drain_net.end());
     }
 
-    if (host.joinerCount() == 0) return;
-    *completed = true;
-
     // The firing pattern must produce events -- verify setup.
     ASSERT_GT(ground_truth.size(), 0U) << "no events produced (test setup broken)";
 
-    // ALL events must be delivered exactly once and in seq order.
-    ASSERT_EQ(delivered.size(), ground_truth.size()) << "not all events delivered under 25% loss";
-
-    // Verify event-by-event match against ground truth (same kind, owner, tick).
-    for (std::size_t i = 0; i < ground_truth.size(); ++i) {
+    // Exactly once and in seq order: event by event the same as the ground truth.
+    ASSERT_LE(delivered.size(), ground_truth.size()) << "more events than the host produced";
+    for (std::size_t i = 0; i < delivered.size(); ++i) {
         EXPECT_EQ(delivered[i].kind, ground_truth[i].kind) << "kind mismatch at index " << i;
         EXPECT_EQ(delivered[i].owner, ground_truth[i].owner) << "owner mismatch at index " << i;
         EXPECT_EQ(toNanos(delivered[i].tick), toNanos(ground_truth[i].tick))
@@ -3124,20 +3119,22 @@ void expectEveryEventDeliveredUnderLoss(std::uint64_t seed, bool* completed) {
         EXPECT_EQ(delivered[i].projectile_id, ground_truth[i].projectile_id)
             << "projectile_id mismatch at index " << i;
     }
+
+    if (host.joinerCount() == 0) return;
+    *completed = true;
+    ASSERT_EQ(delivered.size(), ground_truth.size()) << "not all events delivered under 25% loss";
 }
 
 TEST(GameHostTest, GameHostEmitsReliableEventsUnderLoss) {
     // Several links, so a datagram more or less, which shifts what each of them drops, decides
     // nothing.
     constexpr std::uint64_t k_links = 8;
-    std::uint64_t completed_runs = 0;
     for (std::uint64_t seed = 1; seed <= k_links; ++seed) {
         SCOPED_TRACE(seed);
         bool completed = false;
         ASSERT_NO_FATAL_FAILURE(expectEveryEventDeliveredUnderLoss(seed, &completed));
-        completed_runs += completed ? 1 : 0;
+        EXPECT_TRUE(completed) << "the host released the joiner";
     }
-    EXPECT_GE(completed_runs, k_links - 2) << "the host released joiners it should have kept";
 }
 
 // The host's wiring into the match ladder: its own ego is an entrant, the

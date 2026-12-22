@@ -227,6 +227,8 @@ TEST(GameHostSpectatorsTest, ADeadPlayerIsNotWatching) {
         rig.step();
         expectWatching(rig, {});
     }
+    ASSERT_FALSE(hasAgent(rig.host.state(), p.agent_id)) << "setup: it never died";
+    expectWatching(rig, {});
 }
 
 TEST(GameHostSpectatorsTest, AJoinerThatLeavesIsGoneWithAndWithoutAnAgentId) {
