@@ -1,6 +1,6 @@
 # Run log 2026-12-21 (unattended)
 
-Next: D5, O5
+Next: D6, O5
 
 ## Decisions taken without the developer
 
@@ -8,10 +8,11 @@ Next: D5, O5
 - D2 machine limit (the developer's word: half of CPU and RAM in total, another branch uses the rest): at most two lanes, each Bazel call at `--jobs=4 --local_resources=cpu=4 --local_resources=memory=7000`; up to 8 and 14000 when only one lane builds.
 - D3 H1b (HUD follow draw): a timeline or speed-dial drag ends when the drawn layout it started on is replaced (view switch, hide, hot reload); the plan let it carry on by element index, which could name another element.
 - D4 Map editor origin check: a header name with spaces before its colon still counts as that header, and a folded header line refuses the request; the plan left both open, and the strict reading is the safe one.
+- D5 K2b (local round knowledge): an explosion is identified by its id and position, not by the id alone as the plan says; on a joined client the server's corrected blast has the id of the predicted one and would otherwise keep that one's verdict.
 
 ## Open points for the developer
 
-- O1 Merged coder worktrees cannot be removed without `--force` (an empty sandbox placeholder `.vscode` in each): `agent-a99d05b8d4114e797`, `agent-a7c77fb270990ceb4`, `agent-a3b9ddc8d8276cf74`, `agent-a1e573b6e2656d3e1`, `agent-a0e8969880b83c1a0`, `agent-afb9265864e17b4ff`, `agent-a09221a0ff07cc298`, and one more per plan. Their Bazel output is expunged. Say whether I may force-remove merged ones as a rule.
+- O1 Merged coder worktrees cannot be removed without `--force` (an empty sandbox placeholder `.vscode` in each): `agent-a99d05b8d4114e797`, `agent-a7c77fb270990ceb4`, `agent-a3b9ddc8d8276cf74`, `agent-a1e573b6e2656d3e1`, `agent-a0e8969880b83c1a0`, `agent-afb9265864e17b4ff`, `agent-a09221a0ff07cc298`, `agent-a44d58ce4d5f3010b`, `agent-a1d9bdc312a672e43`, `agent-ac1ce1de4c156aad1`, `agent-a466bbdaad5e513f9`, `agent-ab3b4c80f7def0ab8`, `agent-a971146c622e502d6`, `agent-a5a7686d4a9a3c12e`, `agent-a5d5b9b23e421e8b4`, and one more per plan. Their Bazel output is expunged. Say whether I may force-remove merged ones as a rule.
 - O2 Closed: the configure panel refuses requests that are not its own pages' (`feature/map-editor`, piece 2d). What is left of it, framing by a foreign page and slow clients, is low issue 26-12-22-01.
 - O3 `logged_child_windows.cpp` was never compiled: build `feature/map-editor` on the Windows PC before the merge.
 - O4 The tester's path guard (`GUARD_ALLOW_RE` in `.claude/agents/tester.md`) allows `_test.cc` and `_test.py` but not `_test.js`, so a JavaScript test is written by the tester and installed by the coder. Say whether `_test\.js` may be added; more editor pieces with such tests follow.
@@ -59,3 +60,51 @@ The panel answers 403 to any request with a foreign `Host` or `Origin`, before a
 MERGED ac8157c8c (1113 unit).
 Checklist: STATUS unchanged; status/config.md touched (panel bullet); issues touched (-20 closed, 26-12-22-01 filed); PLAYTEST unchanged, P-CFG-91 held in the runway; KEYS unchanged; MAP touched (request_guard); plan deleted; runway state touched; no journals.
 Runs: coder 17 calls 1802 s, additions 6 calls 165 s, 14 calls 636 s, 7 calls 325 s; tester 23 calls 336 s, 3 calls 62 s, 10 calls 282 s; reviewer 16 calls 98 s, recheck 4 calls 55 s.
+
+### PLAN-spectating-hud-team-timers (feature/spectating)
+Offense and defense voice timers keep their speaker's team, two rows per team and side; a `voice_timers team=1..4` line draws that team's in its colours. No fix round; nits in the runway. Issue 26-12-22-02 filed (a click on a HUD control in the death cam also respawns; older, also on `main`).
+MERGED 31dfc2961 (1116 unit).
+Checklist: STATUS unchanged; status/presentation.md touched (voice timers); issues touched (-02 filed); PLAYTEST unchanged (visible with H2); KEYS unchanged; MAP unchanged (no header added); plan deleted; runway state touched; no journals.
+Runs: coder 23 calls 1341 s; tester 45 calls 428 s; reviewer 37 calls 123 s. 21 files changed.
+
+### PLAN-map-editor-views (main)
+The two cut views always show the plan view's stretch, the page fits its window, right-drag pans and middle click places the observer. One fix round (lost releases, focus after a middle click, wheel during a drag, narrow toolbar) plus one-liners (Backspace in a JSON field deleted the object); art critic: no blockers. The last one-liners were judged from the diff by me. Checked by a script with 188 browser checks, not in the suite. Issue 26-12-22-03 filed (selection mark in the cuts, older).
+MERGED a93583d9b (1110 unit, 30 smoke).
+Checklist: STATUS unchanged; status/maps.md touched (editor bullet); issues touched (-03 filed); PLAYTEST touched: 882 open steps, 2 added (P-MAP-134, -135), two clauses of P-MAP-06 and -07 retired; KEYS unchanged (editor keys live in its README); MAP unchanged (no header, no target moved); plan deleted; worktree kept (O1), Bazel output freed; no journals.
+Runs: coder 28 calls 439 s, 6 calls 63 s, 11 calls 210 s, 4 calls 60 s; tester 16 calls 204 s; art critic 17 calls 75 s; reviewer 11 calls 124 s, recheck 2 calls 42 s. 6 files changed.
+
+### PLAN-spectating-explosion-ids (feature/spectating)
+Every drawn explosion carries its owner and round id; snapshot version 88, both kernel hashes re-pinned. The simulation is unchanged: the old hashes held with all sim edits in and only layout and version still old. No fix round; four header sentences corrected, one of them wrong in the plan ("0 when unknown": 0 is the local player).
+MERGED 844ea69e8 (1118 unit).
+Checklist: STATUS touched (snapshot version, both hashes); issues unchanged; PLAYTEST unchanged; KEYS unchanged; MAP unchanged; plan deleted; runway state touched (version cut due at the branch end); no journals.
+Runs: coder 19 calls 1943 s, comments 4 calls 129 s; tester 59 calls 297 s; reviewer 27 calls 151 s.
+
+### PLAN-spectating-local-round-knowledge (feature/spectating)
+Each frame the client steps what a side knows of enemy rounds, deployables and explosions; nothing uses it before K2c. One fix round (D5), whose diff I judged myself against the reviewer's prescription.
+MERGED 40fd251da (1120 unit).
+Checklist: STATUS unchanged (nothing calls it yet); issues unchanged; PLAYTEST unchanged; KEYS unchanged; MAP touched (local_round_knowledge); plan deleted; runway state touched; no journals.
+Runs: coder_low 14 calls 1245 s, fix 6 calls 88 s; tester 25 calls 291 s, follow-up 8 calls 101 s; reviewer_low 20 calls 130 s. 5 files changed.
+
+### PLAN-map-editor-protocol (feature/map-editor)
+The editor in the configure page lists, opens, saves and bakes maps through the client's own server; the Python server is gone. No fix round; the coder hung for over an hour after its browser check, so I stopped it and ran the gates and the browser check (0 failures) myself. The panel's answers are no longer cached by the browser. No art critic: only status texts changed. Issue 26-12-22-04 filed (a save rewrites unchanged layer images, older).
+MERGED 30d79375a (1115 unit).
+Checklist: STATUS unchanged; status/maps.md touched (editor bullet); issues touched (-04 filed); PLAYTEST touched: 881 open steps, P-MAP-10 retired, P-MAP-74's setup corrected, P-MAP-140 held in the runway; KEYS unchanged; MAP unchanged (its maps entry points at the README); plan deleted; runway state touched; no journals.
+Runs: coder about 1 h until its last commit and an hour of silence, second round 6 calls 161 s; tester 23 calls 158 s, 6 calls 54 s; reviewer 17 calls 94 s.
+
+### PLAN-map-editor-ship (feature/map-editor)
+The client packages carry `map_compile`, and four raw zips hold the map sources, so the editor can bake in an unpacked folder. No fix round; pair low. The Windows package, `tools/package-linux.sh` and the release workflow have not run with these additions; issue 26-12-22-05 filed (no licence texts in any package, wanted before a public release).
+MERGED 73f3a7eee (1116 unit).
+Checklist: STATUS touched (packages); issues touched (-05); PLAYTEST touched: 881 open steps, P-WIN-11 rewritten, P-MAP-141/142 held in the runway; KEYS unchanged; MAP touched (dist); plan deleted; runway state touched; no journals.
+Runs: coder_low 22 calls 228 s, 12 files; tester 10 calls 130 s; reviewer_low 12 calls 94 s.
+
+### PLAN-spectating-team-watcher (feature/spectating)
+A player who watches without a body sees only what the own team knows, in 3D and on the minimap. Parked for a planning question: the renderer still gives hidden enemies away (debris, trails, beams), which became K2d; do not playtest the death cam before K2d is in. No fix round; no pictures, because the scene viewer cannot show the filter. The review found two plan gaps, sent to the planner: a kill-cam clears the knowledge of deployables, and in teamless modes a dead player can follow a hidden enemy.
+MERGED f93805e02 (1122 unit).
+Checklist: STATUS unchanged; status/presentation.md touched (team watcher); issues unchanged; PLAYTEST unchanged: P-SPEC-02 held in the runway, P-SPEC-01 comes with K2d; KEYS unchanged; MAP touched (watcher_filter); plan deleted; runway state touched; no journals.
+Runs: coder 42 calls 545 s; tester 65 calls 463 s; reviewer 33 calls 179 s.
+
+### PLAN-map-editor-dom-check (feature/map-editor)
+`python3 maps/tools/editor_check/check.py` drives the map editor in headless Chromium: 426 checks in about a minute, 0 failed in my run on the merged branch. It found two editor bugs, both fixed: a save from disk lost the sky image, and the rotate handle turned a box away from the mouse. One fix round (a check that could not fail, and seven smaller points), whose diff I read myself instead of a second review; no tester by the plan.
+MERGED dfe481e98 (1116 unit).
+Checklist: STATUS unchanged; status/maps.md touched (the script); issues touched (26-09-13-12 closed); PLAYTEST touched: 866 open steps, 15 retired, P-CFG-90 (held) now Firefox only; KEYS unchanged; MAP unchanged (tools are in the README); ORCHESTRATION touched (when to run the script); plan deleted; runway state touched; no journals.
+Runs: coder 43 calls 1233 s, fix round 7 calls 375 s; reviewer 37 calls 213 s.
