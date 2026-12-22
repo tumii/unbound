@@ -149,3 +149,15 @@ Found turrets and mines stay known through a kill-cam and a respawn; a dead team
 MERGED 2865d9738 (1130 unit).
 Checklist: STATUS unchanged; status/presentation.md touched; issues touched; PLAYTEST, KEYS unchanged; MAP touched (local_side); plan deleted.
 Runs: coder 36 calls 1914 s; tester 61 calls 557 s; reviewer 32 calls 185 s.
+
+### PLAN-spectating-hud-layout (feature/spectating)
+The spectator HUD of the draft, and list, timeline, buttons and speed beside the player HUD while following in first person. Art critic: mergeable, no blockers (one extra picture showed callers' names cut to one letter, fixed). Two rounds: the kill-cam had taken over the new elements and hid the player's own timers; the second round gave the free-look kill-cam its status box back. I read both diffs myself. P-SPEC-03 held in the runway.
+MERGED 533bf0dc0 (1130 unit, one gate with the next).
+Checklist: STATUS unchanged; status/presentation.md touched; issues touched (26-12-06-18's numbers); PLAYTEST touched: 880 open steps on the branch, P-REP-06 cut to what only a human sees; KEYS, MAP unchanged; plan deleted.
+Runs: coder_high 58 calls 2919 s, rounds 34 calls 1296 s and a short one; tester 34 calls 447 s, 6 calls 176 s; reviewer_high 37 calls 233 s; art critic 30 calls 94 s.
+
+### PLAN-spectating-delay-picks (feature/spectating)
+A pick of a team the mode has not got no longer ends the delay. No fix round.
+MERGED 20a415750 (1130 unit).
+Checklist: status/network.md touched; everything else unchanged; plan deleted.
+Runs: coder_low 35 calls 2362 s; tester 21 calls 173 s; reviewer_low 12 calls 67 s.
