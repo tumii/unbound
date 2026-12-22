@@ -3068,6 +3068,8 @@ cc_test(
     srcs = ["local_round_knowledge_test.cc"],
     deps = [
         ":local_round_knowledge",
+        "//src/unbound/client:remote_explosion_feed",
+        "//src/unbound/net:game_events",
         "//src/unbound/shell:session_datums",
         "//unbound/common:suit",
         "//unbound/common:units",

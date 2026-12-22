@@ -11,6 +11,8 @@
 #include <utility>
 #include <vector>
 
+#include "src/unbound/client/remote_explosion_feed.hpp"
+#include "src/unbound/net/game_events.hpp"
 #include "src/unbound/shell/session_datums.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
@@ -417,6 +419,94 @@ TEST(LocalRoundKnowledgeTest, ANewBlastIsJudgedWhileAnOlderOneIsStillInTheView) 
     scene.blasts({});
     (void)scene.stepLater();
     EXPECT_TRUE(scene.state.passed_explosions.empty()) << "the ids of the last view only";
+}
+
+// --- one id, two blasts ---
+
+void expectEntryIsOf(RoundKnowledge const& k, Explosion const& blast, bool known) {
+    ObjectKnowledge const* entry = entryIn(k.explosions, blast.projectile_id);
+    ASSERT_NE(entry, nullptr);
+    EXPECT_EQ(entry->last_position.x, blast.position.x);
+    EXPECT_EQ(entry->last_position.y, blast.position.y);
+    EXPECT_EQ(entry->last_position.z, blast.position.z);
+    EXPECT_EQ(entry->last_seen, blast.spawn_timestamp);
+    EXPECT_EQ(entry->known, known);
+}
+
+// A joiner's feed: the led blast, then the server's of the same round far from it, drawn beside it.
+TEST(LocalRoundKnowledgeTest, TheServersBlastFarFromTheLedOneReplacesItsEntryForGood) {
+    for (bool const led_inside : {false, true}) {
+        SCOPED_TRACE(led_inside ? "led inside, server's outside" : "led outside, server's inside");
+        Scene scene;
+        RemoteExplosionFeed feed;
+        Explosion const led = blastOf(20, k_enemy, led_inside ? k_inside : k_outside, k_t0);
+        feed.lead(20, led);
+        scene.blasts(feed.presented(scene.view.world_tick));
+        expectEntryIsOf(scene.step(), led, led_inside);
+
+        Explosion const corrected =
+            blastOf(20, k_enemy, led_inside ? k_outside : k_inside, k_t0 + k_step);
+        NetGameEvent event;
+        event.kind = NetEventKind::k_explosion;
+        event.tick = corrected.spawn_timestamp;
+        event.owner = corrected.owner;
+        event.projectile_id = corrected.projectile_id;
+        event.weapon = corrected.source_weapon;
+        event.position = corrected.position;
+        feed.ingest({event});
+        // Later calls hold both blasts too: neither is passed again, so the entry stays the last's.
+        for (int call = 2; call <= 4; ++call) {
+            SCOPED_TRACE(call);
+            scene.blasts(feed.presented(scene.view.world_tick + k_step));
+            ASSERT_EQ(scene.view.explosions->size(), 2U) << "test setup: both are drawn";
+            expectEntryIsOf(scene.stepLater(), corrected, !led_inside);
+        }
+    }
+}
+
+TEST(LocalRoundKnowledgeTest, OfTwoNewBlastsWithOneIdTheLastInTheViewGivesTheEntryForGood) {
+    for (bool const last_inside : {false, true}) {
+        SCOPED_TRACE(last_inside ? "last inside" : "last outside");
+        Scene scene;
+        Explosion const first = blastOf(20, k_enemy, last_inside ? k_outside : k_inside, k_t0);
+        Explosion const last = blastOf(20, k_enemy, last_inside ? k_inside : k_outside, k_t0);
+        scene.blasts({first, last});
+        expectEntryIsOf(scene.step(), last, last_inside);
+        // The last one leaves the view first: the other was passed with it and is not judged now.
+        scene.blasts({first});
+        expectEntryIsOf(scene.stepLater(), last, last_inside);
+    }
+}
+
+TEST(LocalRoundKnowledgeTest, ABlastWithARewrittenTimestampIsNotPassedAgain) {
+    Scene scene;
+    Explosion const blast = blastOf(20, k_enemy, k_inside, k_t0);
+    scene.blasts({blast});
+    expectEntryIsOf(scene.step(), blast, true);
+    scene.moveMateAway();
+    for (int call = 2; call <= 3; ++call) {
+        Explosion restamped = blast;
+        restamped.spawn_timestamp = scene.view.world_tick + k_step;
+        scene.blasts({restamped});
+        expectEntryIsOf(scene.stepLater(), blast, true);
+    }
+}
+
+TEST(LocalRoundKnowledgeTest, ABlastMovedAlongAnyOneAxisIsAnotherBlast) {
+    Vec3<ExactLength> const offsets[] = {
+        {1 * mm, 0 * mm, 0 * mm}, {0 * mm, 1 * mm, 0 * mm}, {0 * mm, 0 * mm, 1 * mm}};
+    for (Vec3<ExactLength> const& offset : offsets) {
+        Scene scene;
+        Explosion const first = blastOf(20, k_enemy, k_inside, k_t0);
+        scene.blasts({first});
+        (void)scene.step();
+        Explosion moved = first;
+        moved.position.x += offset.x;
+        moved.position.y += offset.y;
+        moved.position.z += offset.z;
+        scene.blasts({first, moved});
+        expectEntryIsOf(scene.stepLater(), moved, true);
+    }
 }
 
 // --- id 0 is an ordinary id ---
