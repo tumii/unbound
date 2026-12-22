@@ -1,6 +1,6 @@
 # Run log 2026-12-21 (unattended)
 
-Next: D12, O10
+Next: D12, O11
 
 ## Decisions taken without the developer
 
@@ -22,11 +22,12 @@ Next: D12, O10
 - O2 Closed: the configure panel refuses requests that are not its own pages' (`feature/map-editor`, piece 2d). What is left of it, framing by a foreign page and slow clients, is low issue 26-12-22-01.
 - O3 `logged_child_windows.cpp` was never compiled: build `feature/map-editor` on the Windows PC before the merge.
 - O4 The tester's path guard (`GUARD_ALLOW_RE` in `.claude/agents/tester.md`) allows `_test.cc` and `_test.py` but not `_test.js`, so a JavaScript test is written by the tester and installed by the coder. Say whether `_test\.js` may be added; more editor pieces with such tests follow.
-- O5 Closed: pushed on the developer's word, cloud gate green. The question was: push `feature/map-editor` for the cloud gate? It would also publish the commits of `main` that are not on GitHub (675 on 2026-12-22); the repository is public. The full gate ran locally instead.
+- O5 Closed: pushed on the developer's word; its cloud gate was marked green but ran no test (O10). The question was: push `feature/map-editor` for the cloud gate? It would also publish the commits of `main` that are not on GitHub (675 on 2026-12-22); the repository is public. The full gate ran locally instead.
 - O6 Closed: the developer chose the 60 s limit; it is on the branch.
 - O7 Closed: the map editor asks before unsaved edits are lost (on `main`); the packaging plan for the licence texts (26-12-22-05) is coded and reviewed.
 - O8 Spectator HUD at 1440p and more: the gap between a team's timers and the followed player's boxes grows; alternative: lists and timers hang from the bottom on both sides.
 - O9 The tester's path guard can be passed by writing a path so that its pattern misses it (`$(echo src)`, changing into `src/unbound`); two testers did, one said so itself. By its command record the last one opened headers, tests and logs only, so its tests stay. The guard in `.claude/agents/tester.md` should also catch that; briefs now forbid it.
+- O10 The cloud gate never ran a test: every run GitHub lists (six, 2026-12-19 to 2026-12-22: `main`, female, cave, death/respawn, map editor, spectating) logged `FAIL run_tests (exit 1)` at the shader staleness check and was still marked successful, because the step took `tee`'s exit code. Fixed on `feature/spectating` (f693fc374): a failing gate fails the job, and the shader bytes are compared on a developer's machine only. `main` was verified locally on 2026-12-22 (1119 unit, 30 smoke). The fix reaches `main` with that branch; until then the tick of a cloud run on `main` says nothing.
 
 ## Plans
 
@@ -201,8 +202,8 @@ Runs: coder 19 calls 1227 s; tester 15 calls 188 s; reviewer 16 calls 116 s.
 `main` merged into `feature/spectating` afterwards (5acc1796c, 1140 unit, gate exit 0). Open there: L5 (needs the developer), the cleanup plan, the branch end.
 
 ### feature/map-editor merged into main
-On the developer's word, without a Windows build first (Windows may fail for now; issue 26-12-22-20, P-MAP-142). The cloud gate ran the merge's exact file tree green, smoke included (run 51000671835). After it came only docs and two issue comments; the 43 test targets of the touched packages pass.
-MERGED 1fa7acee9 (cloud gate success).
+On the developer's word, without a Windows build first (Windows may fail for now; issue 26-12-22-20, P-MAP-142). The cloud run on the merge's exact file tree (51000671835) was marked green but ran no test (O10); the full suite and smoke ran locally on `main` later the same day. After it came only docs and two issue comments; the 43 test targets of the touched packages pass.
+MERGED 1fa7acee9 (verified locally with the two merges after it: 1119 unit, 30 smoke).
 Checklist: STATUS, KEYS, MAP came with the branch; issues touched (26-12-22-19, -20); PLAYTEST touched: 871 open steps, 5 added (P-MAP-140 to -142, P-CFG-90, -91); runway deleted; no version cut (nothing in net, sync, replay or physics changed).
 
 ### Spectating, last fixes (feature/spectating)
