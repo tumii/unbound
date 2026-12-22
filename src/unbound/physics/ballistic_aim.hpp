@@ -73,9 +73,21 @@ inline constexpr int k_ballistic_max_ticks = 1000;
 ///   - `j == 0`: the result uses `e_0`; `reaches = true`.
 ///   - `j > 0`: bisect between `e_{j-1}` (not above) and `e_j` (above)
 ///     `k_ballistic_bisect_steps` times (midpoint above: it becomes the above end, else the other
-///     end), the midpoints flown with `FlightRounding::k_stored`; the result uses the above end, so
-///     the stored round passes the target within a few centimetres of its height, limited by the
-///     1 mm/s step of the launch velocity; `reaches = true`.
+///     end), the midpoints flown with `FlightRounding::k_stored`; the result uses the above end;
+///     `reaches = true`. How the stored round (`k_stored`) then passes the target's height, with
+///     "drift" the height difference at the target between the `k_none` and the `k_stored` flight
+///     of one elevation, and provided the flights compared at both ends of the bracket reach:
+///     - Some midpoints above, some not: at or above it, by no more than the stored height changes
+///       over the final bracket (the scan step / 2^`k_ballistic_bisect_steps`), which the rounding
+///       of the launch velocity to 1 mm/s and of every tick makes a jump, not a smooth change.
+///     - No midpoint above: the result is `e_j`, which only the unrounded scan judged; the stored
+///       round can pass below the target, by at most the drift at `e_j`.
+///     - Every midpoint above: the result is the final bracket's width above `e_{j-1}`; the stored
+///       round passes above the target, by at most the drift at `e_{j-1}` plus the stored height's
+///       change over that bracket.
+///     The drift has no fixed bound here; it grows with the flight time. Measured for the mortar,
+///     marks 20 to 280 m away and up to 15 m above or below the origin: within 14 mm of the
+///     target's height.
 ///   - No candidate is above (out of reach, `reaches = false`): among the candidates whose
 ///     `range_mm` has a value, the one with the largest `range_mm` (the smallest `i` among
 ///     equals); when no candidate has one, the one with the smallest `closest_mm` (the smallest
