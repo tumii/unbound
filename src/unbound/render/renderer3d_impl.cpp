@@ -213,6 +213,14 @@ Vec3 toVec3(unbound::Vec3<double> const& v) { return Vec3{v.x, v.y, v.z}; }
     return render::glowForAlpha(render::k_glow_overcharge_rim, render::k_overcharge_outline_alpha);
 }
 
+/// \brief The agent ids of `scene.withheld_agents`, in order.
+[[nodiscard]] std::vector<std::uint64_t> withheldAgentIds(FrameScene const& scene) {
+    std::vector<std::uint64_t> ids;
+    ids.reserve(scene.withheld_agents.size());
+    for (PlayerState const& agent : scene.withheld_agents) ids.push_back(agent.spawn.agent_id);
+    return ids;
+}
+
 class Renderer3d final : public Renderer {
    public:
     /// \brief Creates the GPU context, the entity and star passes, mapless. `background` false
@@ -887,7 +895,8 @@ class Renderer3d final : public Renderer {
     ///   `s.round_epoch` to `m_debris_worker->update` (created on first need with settings
     ///   {"debris", no retention limit, no warm-up, k_main_frame_budget_ns}; `m_debris` cleared)
     ///   when `!s.debris_synchronous`, or to `updateDebrisField` on `m_debris` (the worker joined
-    ///   and dropped) when `s.debris_synchronous`; then `addDebris` draws the pieces with
+    ///   and dropped) when `s.debris_synchronous`; whichever it is first forgets the suits of
+    ///   `s.withheld_agents`, which spawn nothing; then `addDebris` draws the pieces with
     ///   `m_suit_model` and each piece's faction's table of its gender, suit-lit
     ///   (`beginSuitLighting`) and flat again afterwards. Inactive: the worker is joined and
     ///   dropped and the field cleared, so switching back on spawns nothing for the suits standing
@@ -923,9 +932,11 @@ class Renderer3d final : public Renderer {
                 .effect_color = agent.colors.effect,
                 .gender = agent.gender});
         }
+        std::vector<std::uint64_t> const withheld_ids = withheldAgentIds(s);
         std::vector<render::DebrisPiece> const* pieces = &m_debris.pieces;
         if (s.debris_synchronous) {
             m_debris_worker.reset();
+            render::forgetDebrisSuits(m_debris, withheld_ids);
             render::updateDebrisField(m_debris, suits, s.explosions, *m_map, s.pose_ns,
                                       s.round_epoch);
         } else {
@@ -935,6 +946,7 @@ class Renderer3d final : public Renderer {
                     *m_map, profile::ThreadProfileSettings{"debris", std::nullopt, 0,
                                                            profile::k_main_frame_budget_ns});
             }
+            m_debris_worker->forget(withheld_ids);
             pieces = &m_debris_worker->update(suits, s.explosions, s.pose_ns, s.round_epoch);
         }
         beginSuitLighting(m_suit_model);
@@ -1876,6 +1888,7 @@ class Renderer3d final : public Renderer {
             unbound::MovementConstraint const steer_constraint =
                 s.aim_clamp ? unbound::clampedTo(*s.aim_clamp) : unbound::freeHeading();
             render::beginJetTrailFrame(m_jet_trails, s.pose_ns);
+            render::dropAgentJetTrails(m_jet_trails, withheldAgentIds(s));
             RenderAgent const* followed = nullptr;
             for (RenderAgent const& agent : s.agents) {
                 if (isFollowedSubject(subject, s, agent.state)) {

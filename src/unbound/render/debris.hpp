@@ -184,9 +184,9 @@ void stepDebris(std::vector<DebrisPiece>& pieces, GameMap const& map, std::int64
 ///   Monotone non-increasing in `age_ns`.
 [[nodiscard]] float debrisAlpha(std::int64_t age_ns);
 
-/// \brief A renderer's debris memory: the live pieces, the suits it drew last frame by agent id,
-///   and the pose time and round epoch of that frame. Lives in a renderer, never in the
-///   simulation.
+/// \brief A renderer's debris memory: the live pieces, the suits it drew last frame by agent id
+///   (less those `forgetDebrisSuits` dropped since), and the pose time and round epoch of that
+///   frame. Lives in a renderer, never in the simulation.
 struct DebrisField {
     std::vector<DebrisPiece> pieces;
     std::unordered_map<std::uint64_t, DebrisSuit> seen;
@@ -229,6 +229,12 @@ struct DebrisField {
 void updateDebrisField(DebrisField& field, std::span<DebrisSuit const> suits,
                        std::span<Explosion const> explosions, GameMap const& map,
                        std::int64_t pose_ns, std::uint64_t round_epoch);
+
+/// \brief Drops the remembered suits of `agent_ids`, so the next `updateDebrisField` spawns nothing
+///   for them when they are missing from its `suits`.
+/// \detail Pieces, `primed`, the pose time and the epoch are unchanged; an id with no remembered
+///   suit is ignored.
+void forgetDebrisSuits(DebrisField& field, std::span<std::uint64_t const> agent_ids);
 
 /// \brief Empties `field` (pieces and remembered suits) and marks it not primed, so the next
 ///   `updateDebrisField` only remembers its suits. Called while debris is switched off or the
