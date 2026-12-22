@@ -66,9 +66,9 @@ class ReplayReader {
     ///   record's time.
     void append(std::vector<Record> records);
 
-    /// \brief Forgets what lies before the last k_world_key with time <= `t`: `start()` is then
-    /// that
-    ///   key's time. Changes nothing when no k_world_key has time <= `t` or only the first one has.
+    /// \brief Forgets what lies before the last k_world_key with time <= `t`, whose time is then
+    ///   `start()`.
+    ///   Changes nothing when no k_world_key has time <= `t` or only the first one has.
     /// \detail Of the records before that key only the latest k_message of each convergent type
     ///   stays, with its own time, so for every time at or after the new `start()` `worldAt`,
     ///   `presentationAt`, `convergentAt` and `viewerAt` answer as before. `oneShotsBetween` finds

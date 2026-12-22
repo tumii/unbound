@@ -211,6 +211,8 @@ struct LocalPlayerView {
     bool has_body = false;
     /// \brief The local player's own agent id, with or without a body; nullopt when it has none
     ///   (a joining client before its first spawn or while waiting out a map change, a replay).
+    ///   Also nullopt, although the player has an id, while it watches a playback: a rewind of the
+    ///   live match or the delayed match's picture. A kill-cam keeps the live player and its id.
     /// \detail 0 is a real id (the local-play and listen-host ego).
     std::optional<std::uint64_t> agent_id;
     unbound::ui::BodilessKind bodiless_kind = unbound::ui::BodilessKind::k_owed;
