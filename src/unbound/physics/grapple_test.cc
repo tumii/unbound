@@ -468,6 +468,27 @@ TEST(GrappleCastExactTest, APlateAtAnAgentsBackLosesToItAndAPlateInFrontOfItWins
     }
 }
 
+// The documented lateness of an agent's distance: a plate farther than half the combined radius of
+// hook and body behind the agent's front never takes the hit.
+TEST(GrappleCastExactTest, APlateBeyondHalfTheCombinedRadiusBehindAnAgentsFrontLosesToTheAgent) {
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        double const agent_radius = suit::describe(suit).radius.numerical_value_in(mm);
+        double const lateness = (agent_radius + hookRadiusMm()) / 2.0;
+        for (double shift = 0.0; shift < 1000.0; shift += 27.0) {
+            SCOPED_TRACE(::testing::Message()
+                         << "suit " << static_cast<int>(suit) << " shift " << shift);
+            double const agent_x = 5000.0 + shift;
+            GrappleHit const hit =
+                castAt(k_k_dir_plus_x, k_k_short_range, k_k_flat_map,
+                       {plateAcross(k_k_dir_plus_x, agent_x - agent_radius + lateness + 1.0)},
+                       {makeAgentWithCapsuleCenterAt(7, agent_x, 1000.0, suit)});
+            EXPECT_EQ(hit.kind, GrappleTargetKind::k_agent);
+            EXPECT_EQ(hit.target_id, 7u);
+        }
+    }
+}
+
 TEST(GrappleCastExactTest, TerrainBeforeAnAgentAndAPlateWinsAndBehindEitherOfThemLoses) {
     GameMap const map = risingGroundMap();
     MilliMeterF64 const range = weapon::k_grapple_spec.range;

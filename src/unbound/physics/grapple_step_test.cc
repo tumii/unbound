@@ -2236,6 +2236,119 @@ TEST(UpdateRopePivotsTest, TheAnchorsOwnStructureBrushedByTheFarLegAddsNoBend) {
     EXPECT_GT(brushed, 0) << "no owner height made the far leg brush the block";
 }
 
+namespace {
+
+// A tower on the floor at the origin, narrowing upward, and the distances of a rope wound round it:
+// the far end low, the owner end high, both close, so that the owner's contact lies above the mean
+// height and only the far one where the tower is wider than the radius the rope is wound at.
+struct TaperedTower {
+    double bottom_radius;
+    double top_radius;
+    double height;
+    double far_distance;
+    double owner_distance;
+
+    StructurePrimitive solid() const {
+        StructurePrimitive tower = poleAt(0.0, 0.0, height / 2.0, bottom_radius);
+        tower.top_radius_mm = top_radius;
+        return tower;
+    }
+    double surfaceRadiusAt(double z) const {
+        return bottom_radius + (top_radius - bottom_radius) * z / height;
+    }
+    double ownerZ() const { return 0.9 * height; }
+
+    // The rope has one round pivot on the tower, its far contact is inside the tower's surface and
+    // the far leg swept from there meets the tower.
+    void expectOneBendWithItsFarContactInTheSolid(AgentGrapple const& g,
+                                                  Vec3<Length> const& far) const {
+        ASSERT_EQ(g.pivot_count, 1);
+        EXPECT_EQ(g.pivots[0].kind, RopePivotKind::k_round);
+        EXPECT_EQ(g.pivots[0].structure, 0);
+        Vec3<double> const contact = pointMm(g.pivots[0].far_point);
+        EXPECT_LT(std::hypot(contact.x, contact.y), surfaceRadiusAt(contact.z));
+        EXPECT_TRUE(sweepMeets(solid(), contact, mmDoubles(far)));
+    }
+};
+
+constexpr std::array<TaperedTower, 2> k_towers = {{{.bottom_radius = 1700.0,
+                                                    .top_radius = 1500.0,
+                                                    .height = 8852.0,
+                                                    .far_distance = 2500.0,
+                                                    .owner_distance = 2600.0},
+                                                   {.bottom_radius = 6000.0,
+                                                    .top_radius = 5000.0,
+                                                    .height = 21'755.0,
+                                                    .far_distance = 7500.0,
+                                                    .owner_distance = 7600.0}}};
+
+}  // namespace
+
+TEST(UpdateRopePivotsTest, AnAnchoredRopeWindingRoundATaperedTowerKeepsItsOneBend) {
+    for (TaperedTower const& tower : k_towers) {
+        SCOPED_TRACE(::testing::Message() << "height " << tower.height);
+        GameMap const map = flatMapWith({tower.solid()});
+        Vec3<Length> const anchor = mmVec(tower.far_distance, 0.0, 500.0);
+        AgentGrapple g = fixedRope();
+        double const step = 100.0 / tower.owner_distance;
+        for (double angle = 2.5; angle < 2.5 + 3.0 * std::numbers::pi; angle += step) {
+            SCOPED_TRACE(::testing::Message() << "owner at " << angle << " rad");
+            Vec3<Length> const owner =
+                mmVec(tower.owner_distance * std::cos(angle),
+                      tower.owner_distance * std::sin(angle), tower.ownerZ());
+            ASSERT_EQ(update(&g, owner, anchor, map), RopeUpdate::k_intact);
+            ASSERT_NO_FATAL_FAILURE(tower.expectOneBendWithItsFarContactInTheSolid(g, anchor));
+        }
+    }
+}
+
+TEST(UpdateRopePivotsTest, AFlyingHookPassingATaperedTowerKeepsItsOneBend) {
+    for (TaperedTower const& tower : k_towers) {
+        SCOPED_TRACE(::testing::Message() << "height " << tower.height);
+        GameMap const map = flatMapWith({tower.solid()});
+        Vec3<Length> const owner = mmVec(-tower.owner_distance, 0.0, tower.ownerZ());
+        AgentGrapple g = flyingRope();
+        for (double flown = 0.0; flown <= 1500.0; flown += 100.0) {
+            SCOPED_TRACE(::testing::Message() << "flown " << flown);
+            Vec3<Length> const hook = mmVec(0.8 * tower.far_distance + 0.3 * flown,
+                                            0.24 * tower.far_distance - flown, 500.0);
+            ASSERT_EQ(update(&g, owner, hook, map), RopeUpdate::k_intact);
+            ASSERT_NO_FATAL_FAILURE(tower.expectOneBendWithItsFarContactInTheSolid(g, hook));
+        }
+    }
+}
+
+// The hook flies round a box behind the edge the rope bends over, until the straight far leg would
+// cut through that same box: a second edge, so the rope snaps.
+TEST(UpdateRopePivotsTest, AFarLegMeetingTheBoxOfItsOwnEdgePivotAgainSnaps) {
+    StructurePrimitive const box = boxAt(0.0, 0.0, 1000.0, 1000.0, 1000.0, 1000.0);
+    GameMap const map = flatMapWith({box});
+    Vec3<Length> const owner = mmVec(-1000.0, -2000.0, 1000.0);
+    AgentGrapple g = flyingRope();
+    bool snapped = false;
+    int kept = 0;
+    for (double angle = 0.2; angle < std::numbers::pi && !snapped; angle += 0.04) {
+        SCOPED_TRACE(::testing::Message() << "hook at " << angle << " rad");
+        Vec3<Length> const hook = mmVec(2500.0 * std::cos(angle), 2500.0 * std::sin(angle), 1000.0);
+        AgentGrapple const before = g;
+        snapped = update(&g, owner, hook, map) == RopeUpdate::k_snapped;
+        if (snapped) {
+            ASSERT_EQ(before.pivot_count, 1);
+            EXPECT_TRUE(sweepMeets(box, pointMm(before.pivots[0].far_point), mmDoubles(hook)));
+            EXPECT_FALSE(sweepMeets(box, pointMm(before.pivots[0].owner_point), mmDoubles(owner)));
+            EXPECT_EQ(g.pivot_count, before.pivot_count);
+            EXPECT_EQ(g.pivots, before.pivots);
+        } else {
+            ++kept;
+            ASSERT_EQ(g.pivot_count, 1);
+            EXPECT_EQ(g.pivots[0].kind, RopePivotKind::k_edge);
+            EXPECT_FALSE(ropeMeets(g, owner, hook, box));
+        }
+    }
+    EXPECT_TRUE(snapped);
+    EXPECT_GT(kept, 1);
+}
+
 TEST(UpdateRopePivotsTest, AThinPlateAnywhereAlongAFortyMetreLegIsMet) {
     double const half_leg = 20'000.0;
     Vec3<Length> const owner = mmVec(-half_leg, 0, 1000);
