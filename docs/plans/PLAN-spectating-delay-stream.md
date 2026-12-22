@@ -78,7 +78,7 @@ All in `src/unbound/server/game_host.cpp`.
    - the roster, session info and `k_team_assigned`;
    - private lines (`deliverPrivateChat`, `sendServerLines`);
    - a chat line whose sender is on `k_spectator_team`, by today's `chatVisibleTo` rule;
-   - the match state, redacted by `redactedMatchState`, whenever the live one is sent. The team screen needs its mode, team counts and suit caps.
+   - the match state, redacted by `redactedMatchState`, for the team screen's mode, team counts and suit caps. Neither its content nor its arrival may tell when something happened, so it never goes out because the live one does. It is sent with the Hello answer, at a map change, on the tick that turns the joiner delayed, on a fixed cadence of host ticks, and when its own redacted bytes differ from the last ones sent to that joiner. Its `team_population` counts dead players too, since a bot's death would show in it otherwise.
 6. **Sending.** At the end of `tick`, before the reliable streams are drained, for every delayed joiner:
    - without `next_batch`, take `ring->startFor(delay)`; nothing is due yet for a server younger than the delay;
    - when `next_batch` is older than `ring->oldest()`, set it to `oldest()`. That is a key, so the client's decoder restarts there;
