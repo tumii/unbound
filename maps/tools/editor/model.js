@@ -660,21 +660,21 @@
   }
 
   /** \brief Encode the model back to bundle entries: every layer PNG, the manifest (toManifest,
-   *   2-space indent, trailing newline), editor.json, and otherFiles verbatim. A layer PNG is the
-   *   bytes fromBundle read when the layer's samples are still that file's array, else a new
+   *   2-space indent, trailing newline), editor.json, and otherFiles verbatim; a layer's image, the
+   *   manifest and editor.json each win over an entry of otherFiles with their name. A layer PNG
+   *   is the bytes fromBundle read when the layer's samples are still that file's array, else a new
    *   encoding (16-bit gray). The result has no prototype, so every name is a plain key. */
   async function toBundle(model) {
     var manifest = toManifest(model);
     var manifestName = model.manifestFileName || (model.name ? model.name + ".json" : "map.json");
     var out = Object.create(null);
+    Object.keys(model.otherFiles).forEach(function (name) { out[name] = model.otherFiles[name]; });
 
     for (var i = 0; i < model.layers.length; i += 1) {
       var layer = model.layers[i];
       out[layer.heightmapName] = sourcePngs.get(layer.samples) ||
         await Editor.png.encodeGray(layer.width, layer.height, 16, layer.samples);
     }
-
-    Object.keys(model.otherFiles).forEach(function (name) { out[name] = model.otherFiles[name]; });
 
     out[manifestName] = new TextEncoder().encode(JSON.stringify(manifest, null, 2) + "\n");
     out["editor.json"] = new TextEncoder().encode(JSON.stringify({

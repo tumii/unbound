@@ -249,6 +249,28 @@ def check_untouched_layers(session):
     session.check("after undo a save writes the source layers", undone == [True, True, True], undone)
 
 
+def check_stray_layer_image(session):
+    """A new layer does not take the name of a file the map already holds."""
+    stray = "layer3.png"
+
+    def add_stray(manifest, folder):
+        shutil.copyfile(folder / manifest["layers"][0]["heightmap"], folder / stray)
+
+    bundle = testbed_copy(session, "stray", add_stray)
+    editor = EditorPage.from_disk(session.page, session.tmp)
+    editor.open(bundle)
+    editor.panel_button("add layer above")
+    editor.set_field("active layer", 3)
+    editor.key("r")
+    editor.drag_plan((-20000, 20000), (-10000, 20000))
+    painted = editor.samples(3)
+    _, saved = editor.save()
+    with zipfile.ZipFile(bundle) as before, zipfile.ZipFile(saved) as after:
+        session.check("the stray file stays", after.read(stray) == before.read(stray))
+    editor.open(saved)
+    session.check("a new layer beside a stray image keeps its paint", editor.samples(3) == painted)
+
+
 def check_spawn_zone_tools(session, editor):
     """The spawn zone rectangle and polygon tools and the polygon's vertices."""
     count = editor.count("spawnZone")
@@ -791,6 +813,7 @@ def run(session):
     check_cut_handles(session, editor)
     check_brushes(session)
     check_untouched_layers(session)
+    check_stray_layer_image(session)
     editor = fresh(session, "ubdev_testbed")
     check_spawn_zone_tools(session, editor)
     check_wall_objective_bounds(session, editor)

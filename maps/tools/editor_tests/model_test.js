@@ -384,6 +384,14 @@ test("toBundle encodes a layer with a new samples array", async function () {
   assert(result.calls[0] === samples, "another array was encoded");
 });
 
+test("toBundle writes a layer's image over another file of its name", async function () {
+  var entries = bundleOf(manifest());
+  var model = await M.fromBundle(entries);
+  model.otherFiles["t_layer0.png"] = new Uint8Array([9]);
+  var result = await bundleRecordingEncodes(model);
+  assertEqual(result.out["t_layer0.png"], entries["t_layer0.png"]);
+});
+
 test("toBundle keeps the skybox image and files named like Object members", async function () {
   var entries = Object.create(null);
   var source = bundleOf(manifest({ skybox: { equirect: "skybox/x.png" } }));

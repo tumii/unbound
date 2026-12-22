@@ -41,6 +41,15 @@ def contents(folder):
     return {str(p.relative_to(folder)): p.read_bytes() for p in folder.rglob("*") if p.is_file()}
 
 
+def write_copy():
+    """Writes the group's own map source, a copy of ubdev_testbed under its name."""
+    shutil.copytree(ROOT / "maps/ubdev_testbed_source", COPY)
+    manifest = COPY / "ubdev_testbed.json"
+    text = manifest.read_text().replace('"name": "ubdev_testbed"', f'"name": "{NAME}"')
+    manifest.unlink()
+    (COPY / f"{NAME}.json").write_text(text)
+
+
 @contextlib.contextmanager
 def map_copy():
     """The map source the group writes, there for the duration; a left-over one is replaced. The
@@ -48,11 +57,7 @@ def map_copy():
     shutil.rmtree(COPY, ignore_errors=True)
     BAKED.unlink(missing_ok=True)
     try:
-        shutil.copytree(ROOT / "maps/ubdev_testbed_source", COPY)
-        manifest = COPY / "ubdev_testbed.json"
-        text = manifest.read_text().replace('"name": "ubdev_testbed"', f'"name": "{NAME}"')
-        manifest.unlink()
-        (COPY / f"{NAME}.json").write_text(text)
+        write_copy()
         yield
     finally:
         shutil.rmtree(COPY, ignore_errors=True)
@@ -258,7 +263,8 @@ def active_player(page):
 
 def choose_player(page, config, accept):
     """Clicks `config` in the player menu, which must be open, and answers a dialog with `accept`.
-    Waits for the reload after a choice that goes through. Returns the dialogs' messages."""
+    With `accept` the click must reload the panel, which it waits for; so it also serves a choice
+    that asks nothing. Returns the dialogs' messages."""
     messages = []
 
     def answer(dialog):
@@ -281,9 +287,10 @@ def choose_player(page, config, accept):
 
 
 def check_players(session, base):
-    """Choosing another player asks before it drops an edited map. Ends with another load of the
-    panel and `tester` active."""
+    """Choosing another player asks before it drops an edited map, and only then. Writes the
+    group's own map anew. Ends with another load of the panel and `tester` active."""
     page = session.page
+    write_copy()
     editor = open_tab(session, base)
     pick(editor, "ubdev_testbed")
     boxes = editor.count("structure")
@@ -301,14 +308,32 @@ def check_players(session, base):
     editor = open_tab(session, base)
     pick(editor, "ubdev_testbed")
     page.click("#player-plate")
-    messages = []
-    record = lambda dialog: (messages.append(dialog.message), dialog.dismiss())
-    page.on("dialog", record)
-    with page.expect_navigation():
-        page.locator("#player-menu-list button", has_text="(tester)").click()
-    page.remove_listener("dialog", record)
+    messages = choose_player(page, "tester", accept=True)
     session.check("a map just opened asks nothing",
                   not messages and active_player(page) == "tester", (messages, active_player(page)))
+    editor = open_tab(session, base)
+    pick(editor, NAME)
+    editor.tool("box")
+    editor.click(editor.at("plan", 0.5, 0.5))
+    editor.frame.click("#saveButton")
+    editor.wait_status("saved ")
+    page.click("#player-plate")
+    messages = choose_player(page, "other", accept=True)
+    session.check("after a save nothing is asked",
+                  not messages and active_player(page) == "other", (messages, active_player(page)))
+    editor = open_tab(session, base)
+    pick(editor, NAME)
+    boxes = editor.count("structure")
+    editor.tool("box")
+    editor.click(editor.at("plan", 0.3, 0.3))
+    drawn = editor.count("structure")
+    editor.key("Control+z")
+    page.click("#player-plate")
+    undone = (drawn, editor.count("structure")) == (boxes + 1, boxes)
+    messages = choose_player(page, "tester", accept=True)
+    session.check("after undoing every edit nothing is asked",
+                  undone and not messages and active_player(page) == "tester",
+                  (undone, messages, active_player(page)))
 
 
 def check_first_start(session, base):

@@ -26,6 +26,7 @@
   var state = {
     model: null,
     cleanModel: null,
+    mapNumber: 0,
     tool: "select",
     selection: null,
     undoStack: [],
@@ -1688,6 +1689,20 @@
     });
   }
 
+  /** \brief The first "layer<N>.png", N counting up from the number of layers, that neither a
+   *   layer of `model` nor a file of its otherFiles has. */
+  function freeLayerImageName(model) {
+    var taken = function (name) {
+      return Object.prototype.hasOwnProperty.call(model.otherFiles, name) ||
+        model.layers.some(function (layer) { return layer.heightmapName === name; });
+    };
+    var n = model.layers.length;
+    while (taken("layer" + n + ".png")) n += 1;
+    return "layer" + n + ".png";
+  }
+
+  /** \brief Adds an unbounded copy of the top layer 5000 mm above it, without its colours, under an
+   *   image name no layer and no other file of the map has. */
   function addLayerAbove() {
     commitChange(function (model) {
       var top = model.layers[model.layers.length - 1];
@@ -1695,7 +1710,7 @@
         samples: new Uint16Array(top.samples),
         bounded: false,
         zZeroMm: top.zZeroMm + 5000,
-        heightmapName: "layer" + model.layers.length + ".png",
+        heightmapName: freeLayerImageName(model),
         fillColor: null,
         gridColor: null,
         heightLineColor: null,
@@ -1910,6 +1925,7 @@
     return Editor.model.fromBundle(entries).then(function (model) {
       state.model = model;
       state.cleanModel = model;
+      state.mapNumber += 1;
       state.undoStack = [];
       state.redoStack = [];
       state.selection = null;
@@ -1997,7 +2013,8 @@
   /** \brief Saves the open map: with a server, into its source folder there; without one, as a
    *   .unbmap download. Reports the outcome on the status line; does nothing without a map. Once
    *   the save or download succeeded, the map as it was at the call counts as saved
-   *   (hasUnsavedEdits); an edit made meanwhile stays unsaved. */
+   *   (hasUnsavedEdits); an edit made meanwhile stays unsaved. When another map was opened or
+   *   made meanwhile, the save leaves what counts as saved alone. */
   function save() {
     if (!state.model) return;
     var stem = manifestStem(state.model);
@@ -2006,12 +2023,14 @@
       return;
     }
     var written = state.model;
+    var mapNumber = state.mapNumber;
+    var markSaved = function () {
+      if (state.mapNumber === mapNumber) state.cleanModel = written;
+    };
     Editor.model.toBundle(written).then(function (entries) {
-      if (!Editor.server.available()) {
-        return download(stem, entries).then(function () { state.cleanModel = written; });
-      }
+      if (!Editor.server.available()) return download(stem, entries).then(markSaved);
       return Editor.server.putFiles(stem, entries).then(function (result) {
-        state.cleanModel = written;
+        markSaved();
         setStatus("saved " + result.dir + " (" + result.written + " files) — Bake to rebuild");
         return refreshMapList();
       });
@@ -2085,6 +2104,7 @@
       editor: { observerMm: null, activeLayer: 0, planZoom: 8 },
     };
     state.cleanModel = state.model;
+    state.mapNumber += 1;
     state.undoStack = [];
     state.redoStack = [];
     state.selection = null;
