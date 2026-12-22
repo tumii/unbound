@@ -483,3 +483,34 @@ py_test(
     main = "classic_layout_test.py",
     target_compatible_with = ["@platforms//os:linux"],
 )
+
+# Asserts the four raw source zips against the contracts in their comments: the entry lists
+# (derived from the map group and //maps:map_source_files labels in args), the manifests, the
+# bytes, no duplicates; and, as a smoke, a bake with the packaged map_compile in a folder
+# unpacked from :unbound_linux_tar and :raw_ubd_zip -- see the test's own docstring.
+py_test(
+    name = "raw_maps_layout_test",
+    srcs = ["raw_maps_layout_test.py"],
+    args = [
+        "ubd=$(rootpaths //maps:default)",
+        "t1=$(rootpaths //maps:classic_t1)",
+        "t2=$(rootpaths //maps:classic_t2)",
+        "ta=$(rootpaths //maps:classic_ta)",
+        "sources=$(rootpaths //maps:map_source_files)",
+    ],
+    data = [
+        ":raw_t1_zip",
+        ":raw_t2_zip",
+        ":raw_ta_zip",
+        ":raw_ubd_zip",
+        ":unbound_linux_tar",
+        "//maps:classic_t1",
+        "//maps:classic_t2",
+        "//maps:classic_ta",
+        "//maps:default",
+        "//maps:map_source_files",
+    ],
+    legacy_create_init = False,
+    main = "raw_maps_layout_test.py",
+    target_compatible_with = ["@platforms//os:linux"],
+)
