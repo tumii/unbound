@@ -12,9 +12,6 @@
 # repository is public, so publishing it is the developer's step on the releases page. The two
 # packaging jobs upload independently, so one failing leaves the other's files in the draft.
 #
-# The draft must not be published before ISSUE 26-12-22-21 is decided (may the packages ship maps
-# converted from the Tribes games?).
-#
 #   gh workflow run release.yml --ref main -f tag=playtest-2652A -f map_set=playtest
 #   git push origin release-2652A      # a pushed release-* tag: all maps; playtest-*: playtest maps
 name: release
