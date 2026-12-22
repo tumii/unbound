@@ -734,6 +734,7 @@ cc_test(
         "//src/unbound/rules:spawn_select",
         "//src/unbound/client:game_client",
         "//src/unbound/net",
+        "//src/unbound/net:delay_stream",
         "//src/unbound/net:game_events",
         "//src/unbound/net:messages",
         "//src/unbound/net:row_batches",
@@ -1755,6 +1756,79 @@ cc_test(
         "//unbound/state:agent",
         "//unbound/state:world",
         "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The match recorded once for every delayed spectator: encoded batches of ticks, and which of them
+# are old enough to send.
+cc_library(
+    name = "delay_ring",
+    srcs = ["delay_ring.cpp"],
+    hdrs = ["delay_ring.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/net:delay_stream",
+        "//src/unbound/net:messages",
+        "//src/unbound/replay:format",
+        "//src/unbound/replay:recorder",
+        "//src/unbound/sync:record_delta",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/sync:snapshot_records",
+        "//unbound/state:agent_presentation",
+        "//unbound/state:world",
+    ],
+)
+
+# DelayRing over hand-made ticks: batches, keys, messages, what is due, retention.
+cc_test(
+    name = "delay_ring_test",
+    srcs = ["delay_ring_test.cc"],
+    deps = [
+        ":delay_ring",
+        "//src/unbound/net:delay_stream",
+        "//src/unbound/net:messages",
+        "//src/unbound/replay:format",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/testing:net_test_util",
+        "//unbound/common:enum",
+        "//unbound/common:units",
+        "//unbound/state:agent_presentation",
+        "//unbound/state:projectile",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Smoke test: two fighting bots on a GameHost recorded through DelayRing, across a map change.
+cc_test(
+    name = "delay_ring_smoke_test",
+    srcs = ["delay_ring_smoke_test.cc"],
+    deps = [
+        ":delay_ring",
+        ":game_host",
+        ":server_command",
+        "//src/unbound/net",
+        "//src/unbound/net:delay_stream",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_stream",
+        "//src/unbound/replay:format",
+        "//src/unbound/replay:recorder",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:chat",
+        "//src/unbound/world:map_data",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:game_mode",
+        "//unbound/game:loadout",
+        "//unbound/game:match_phase",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:world",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

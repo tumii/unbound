@@ -27,6 +27,7 @@
 #include "src/unbound/client/remote_explosion_feed.hpp"
 #include "src/unbound/client/remote_projectile_reconstructor.hpp"
 #include "src/unbound/net/channel.hpp"
+#include "src/unbound/net/delay_stream.hpp"
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
@@ -2267,6 +2268,26 @@ TEST_F(SpawnWelcomeTest, AnAdmittedClientIgnoresARawRefusalButNotAKick) {
     EXPECT_EQ(m_view.read().connect.refusal, ConnectRefusal::k_kicked);
     // A refusal is final: the thread ends by itself.
     m_client.join();
+}
+
+// A playing client keeps its body and its session when both delayed-stream messages arrive, and
+// goes on taking what the host sends.
+TEST_F(SpawnWelcomeTest, APlayingClientIgnoresTheDelayedStream) {
+    start(/*drop_real_welcomes=*/0);
+    ASSERT_TRUE(pumpUntil([&] { return hasBody(); }, k_session_wait_deadline))
+        << "the joiner never got its body";
+    ASSERT_NE(m_link->last_peer, PeerId::k_none);
+
+    m_link->sendRaw(m_link->last_peer, encodeDelayState(DelayStateData{true, 60, 60}));
+    m_link->sendRaw(m_link->last_peer, encodeDelayBatch(DelayBatch{.key = true}));
+    pumpFor(std::chrono::milliseconds(200));
+    m_host->postLocalChat(ChatScope::k_all, "still here");
+    EXPECT_TRUE(
+        pumpUntil([&] { return !m_view.readShared()->chat->empty(); }, k_session_wait_deadline))
+        << "the client stopped taking the host's messages";
+    EXPECT_TRUE(m_view.read().connect.connected);
+    EXPECT_EQ(m_view.read().connect.refusal, ConnectRefusal::k_none);
+    EXPECT_TRUE(hasBody());
 }
 
 }  // namespace
