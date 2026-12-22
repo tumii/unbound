@@ -15,6 +15,7 @@ game graph, and the browser editor, which the client embeds.
 | `gen_sky.py` | Small procedural skybox PNGs for the classic maps |
 | `map_pack.py` | Pack, unpack and check the portable `.unbmap` bundle |
 | `editor/` | Dependency-free browser map editor |
+| `editor_check/` | Drives the map editor in a real Chromium and checks what it does (run by hand) |
 
 Python tests: `bazel test //maps/tools:ter_to_source_test //maps/tools:map_pack_test //maps/tools:editor_style_defaults_test` (Linux only).
 
@@ -864,3 +865,30 @@ and a restart of the panel.
 - **Bake** bakes what is saved on disk, one map at a time, while the panel keeps answering: in the repo with `bazel build //maps:<name>`, in a shipped folder with the `map_compile` program beside the client, which writes `maps/<name>.map.ubd`. A failed bake shows its last output line on the status line and its last 20 lines in the browser console. A game that is already running keeps the map it loaded; start a new game to play the new one.
 - The panel answers this computer only. The endpoints are documented in `src/unbound/serve/map_editor_api.hpp`.
 - Opened from disk (`file://`), the page has no dropdown and no Bake button and sends no network requests; Open and Save work on `.unbmap` files. The Open button takes a `.unbmap` in the panel too.
+
+## Checking the editor in a browser
+
+`editor_check/check.py` works the editor with mouse and keyboard in a headless Chromium and checks
+the model, the saved files, the status line and the bakes:
+
+```sh
+bazel build //src/unbound/app:main //src/unbound/world:map_compile
+python3 maps/tools/editor_check/check.py                 # all groups
+python3 maps/tools/editor_check/check.py --only editing  # one group, may repeat
+```
+
+| Group | Covers | Needs built |
+|---|---|---|
+| `views` | layout at several window sizes, synced views, wheel, pans, middle click, lost releases, focus | nothing |
+| `editing` | every tool but the feature ones and most panel fields (its docstring lists the fields left out), on several maps; save, reopen, bake | `map_compile` |
+| `features` | rocks, crystals, cliffs and block features on `ubdev_rock_garden`; save, reopen, bake | `map_compile` |
+| `panel` | the editor in the panel of `./run_map_editor`: its tab, open, save, bake, a failed bake | the client |
+
+It prints a line per check, one per group and a last line `editor_check: <n> checks, <m> failed`.
+Exit 0: every check passed; 1: a check failed; 2: something it needs is missing, named on stderr;
+130: interrupted. Screenshots go to `--out` (default `generated/editor_check`); `--chromium` names
+another browser than `/usr/bin/chromium`.
+
+- Chromium only, and it needs Python's `playwright` module. It is not in Bazel or CI; run it by hand after a change to the editor, its endpoints or its tab in the panel.
+- Run it outside a command sandbox: Chromium does not start inside one.
+- The `panel` group writes `maps/zz_editor_check_source` and removes it again, and checks the editor embedded in the client, so rebuild the client first. Its bakes use the `bazel` on `PATH`.

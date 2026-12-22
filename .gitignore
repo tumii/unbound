@@ -109,6 +109,9 @@ configs/*.cfg
 # Map assets are build products (maps/BUILD.bazel bakes them from <name>_source/).
 /maps/*.map.ubd
 
+# The map source maps/tools/editor_check writes and removes.
+/maps/zz_editor_check_source/
+
 # tools/windows/build.ps1 -Package's copy of the portable Windows zip.
 /dist-out/
 
