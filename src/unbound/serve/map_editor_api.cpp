@@ -104,21 +104,43 @@ bool isManifestName(std::string_view name) {
            name != "editor.json";
 }
 
-/// \brief The name of the one manifest in source folder `dir`, or nullopt when `dir` is not a map
-///   source or cannot be listed.
-std::optional<std::string> sourceManifest(std::filesystem::path const& dir) {
-    std::optional<std::string> manifest;
-    std::error_code error;
+/// \brief The names of the manifests (isManifestName, regular files) at the root of `dir`, sorted.
+/// \detail `error` is set when `dir` cannot be listed, a missing folder included; the result then
+///   holds what was listed before.
+std::vector<std::string> rootManifests(std::filesystem::path const& dir, std::error_code& error) {
+    std::vector<std::string> names;
     std::filesystem::directory_iterator entry(dir, error);
     for (; !error && entry != std::filesystem::directory_iterator(); entry.increment(error)) {
         std::error_code status_error;
         std::string name = utf8Name(entry->path().filename());
         if (!isManifestName(name) || !entry->is_regular_file(status_error)) continue;
-        if (manifest) return std::nullopt;
-        manifest = std::move(name);
+        names.push_back(std::move(name));
     }
-    if (error) return std::nullopt;
-    return manifest;
+    std::ranges::sort(names);
+    return names;
+}
+
+/// \brief The name of the one manifest in source folder `dir`, or nullopt when `dir` is not a map
+///   source or cannot be listed.
+std::optional<std::string> sourceManifest(std::filesystem::path const& dir) {
+    std::error_code error;
+    std::vector<std::string> manifests = rootManifests(dir, error);
+    if (error || manifests.size() != 1) return std::nullopt;
+    return std::move(manifests.front());
+}
+
+/// \brief The first by name of the manifests at the root of `dir` other than `own`; nullopt when
+///   there is none or `dir` does not exist.
+/// \throws std::filesystem::filesystem_error when `dir` exists and cannot be listed.
+std::optional<std::string> otherManifest(std::filesystem::path const& dir, std::string const& own) {
+    std::error_code error;
+    std::vector<std::string> manifests = rootManifests(dir, error);
+    if (error == std::errc::no_such_file_or_directory) return std::nullopt;
+    if (error) throw std::filesystem::filesystem_error("cannot list the folder", dir, error);
+    auto const other =
+        std::ranges::find_if(manifests, [&own](std::string const& name) { return name != own; });
+    if (other == manifests.end()) return std::nullopt;
+    return std::move(*other);
 }
 
 /// \brief The names of every map source in `maps_dir`, sorted.
@@ -209,6 +231,20 @@ ParsedFrames parseFrames(std::string_view body) {
     return parsed;
 }
 
+/// \brief The first name in `files`, in map order, of which another name lies below as a folder
+///   (`a` beside `a/b`, at any depth), or nullopt.
+std::optional<std::string_view> fileAndFolder(FrameMap const& files) {
+    for (auto const& file : files) {
+        std::string_view const name = file.first;
+        for (std::size_t slash = name.find('/'); slash != std::string_view::npos;
+             slash = name.find('/', slash + 1)) {
+            std::string_view const folder = name.substr(0, slash);
+            if (files.contains(folder)) return folder;
+        }
+    }
+    return std::nullopt;
+}
+
 /// \brief Replaces `target` with `content` through a temporary file beside it, creating its folder.
 /// \detail Keeps an existing target's permissions. On failure the temporary file is removed and
 ///   `target` is unchanged.
@@ -266,8 +302,8 @@ EditorReply openMap(std::string const& maps_dir, std::string const& name) {
     }
 }
 
-/// \brief The answer to PUT /editor/api/maps/`name`.
-/// \todo ISSUE 26-12-21-21 Saving a map source can leave a folder the editor no longer lists
+/// \brief The answer to PUT /editor/api/maps/`name` (MapEditorApi, "Save").
+/// \detail Every refusal (400) comes before the first write.
 EditorReply saveMap(std::string const& maps_dir, std::string const& name, std::string const& body) {
     ParsedFrames const parsed = parseFrames(body);
     if (!parsed.error.empty()) return errorReply("400 Bad Request", parsed.error);
@@ -279,6 +315,14 @@ EditorReply saveMap(std::string const& maps_dir, std::string const& name, std::s
     }
     try {
         std::filesystem::path const dir = sourceDir(maps_dir, name);
+        if (std::optional<std::string> const other = otherManifest(dir, manifest)) {
+            return errorReply("400 Bad Request",
+                              "the folder already has another manifest: " + *other);
+        }
+        if (std::optional<std::string_view> const clash = fileAndFolder(parsed.files)) {
+            return errorReply("400 Bad Request",
+                              "both a file and a folder: " + std::string(*clash));
+        }
         for (auto const& [file, content] : parsed.files) {
             replaceFile(dir / pathOfName(file), content);
         }
