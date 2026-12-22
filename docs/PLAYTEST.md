@@ -2570,7 +2570,7 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - `./run_map_editor`: the browser opens on the map editor page. The dropdown lists one name per `maps/*_source` folder in alphabetical order, `arx_novena_ta` first and `ubdev_tilt_park` last.
   - Open `ubdev_testbed`: three layers, and the status ends in `(maps/ubdev_testbed_source)`. Draw a box, Save: `saved maps/ubdev_testbed_source (N files) — Bake to rebuild`. `git status` shows `ubdev_testbed.json` and a new `editor.json`, nothing else.
   - Bake: the button greys out, and within a minute the status reads `bake ok: ubdev_testbed — start a new game to play it`. Host a game from the play tab and enter `/dev_test_map ubdev_testbed`: the box is there.
-  - Afterwards `git checkout maps/ubdev_testbed_source && rm maps/ubdev_testbed_source/editor.json`, and bake again.
+  - Afterwards `git checkout maps/ubdev_testbed_source`, delete the new `editor.json` in that folder, and bake again.
   - Wrong: "map list failed"; files of another map changed; the page hangs during a bake; the game without the box.
 - P-MAP-141 Map editor in a shipped Linux folder (developer machine, docker running): run `tools/package-linux.sh`, unpack `dist-out/unbound-linux-x64.tar.gz` outside the repo, unzip `dist-out/unbound-maps-raw-ubd.zip` into the `unbound` folder, run `./unbound` there and click the map icon.
   1. Open `ubd_drop`, place one large box beside a flag stand, save, bake. Correct: the status reads `bake ok: ubd_drop — start a new game to play it`. Wrong: an empty map list, or `bake failed`.
