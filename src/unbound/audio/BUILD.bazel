@@ -170,6 +170,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":sound",
+        ":sound_knowledge",
         ":sound_queue",
         ":sound_tap",
         ":sound_types",
