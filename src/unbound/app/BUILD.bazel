@@ -1309,6 +1309,7 @@ cc_binary(
         ":model_shot",
         "//src/unbound/render:speed_unit",
         ":preview_overlays",
+        "//src/unbound/ui:bodiless_kind",
         "//src/unbound/shell:replay_label",
         "//src/unbound/session:live_profile",
         "//src/unbound/session:replay_thread",

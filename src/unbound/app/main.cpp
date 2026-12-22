@@ -149,6 +149,7 @@
 #include "src/unbound/shell/voice_timers.hpp"
 #include "src/unbound/sync/snapshot_buffer.hpp"
 #include "src/unbound/tutorial/course.hpp"
+#include "src/unbound/ui/bodiless_kind.hpp"
 #include "src/unbound/ui/chat_completion.hpp"
 #include "src/unbound/ui/chat_history.hpp"
 #include "src/unbound/ui/funnel_panels.hpp"
@@ -2583,7 +2584,12 @@ int main(int argc, char** argv) {
 
         // The app's own labels; a capture draws none of them.
         if (!capture_mode) {
-            if (replay_mode || (view->replay_playback.active && view->replay_playback.live)) {
+            if (view->delay.delayed && !view->local.has_body &&
+                view->local.bodiless_kind == unbound::ui::BodilessKind::k_watching) {
+                drawTimeScaleLabel(unbound::app::delayLabel(view->delay, view->replay_playback,
+                                                            frame.epoch_now_ns));
+            } else if (replay_mode ||
+                       (view->replay_playback.active && view->replay_playback.live)) {
                 // ISSUE 26-09-29-05 Fix time-scale label z-order and numpad notice position
                 drawTimeScaleLabel(unbound::app::playbackLabel(view->replay_playback));
             } else if (std::string const time_label = unbound::app::timeScaleLabel(time_scale);
