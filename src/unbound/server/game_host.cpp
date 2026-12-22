@@ -807,10 +807,24 @@ bool GameHost::isAdmin(std::uint64_t agent_id) const {
     });
 }
 
+bool GameHost::joinerDelayed(Joiner const& joiner) const {
+    if (m_spectator_delay_s <= 0 || joiner.is_admin) return false;
+    if (joiner.agent_id) {
+        return m_server.teamOf(*joiner.agent_id) == k_spectator_team &&
+               !m_server.isQueueEntrant(*joiner.agent_id);
+    }
+    return !joiner.pending_team && !ladderRounds(m_server.match());
+}
+
+bool GameHost::joinerDelayed(PeerId peer) const {
+    auto const joiner = std::ranges::find(m_joiners, peer, &Joiner::peer);
+    return joiner != m_joiners.end() && joinerDelayed(*joiner);
+}
+
 bool GameHost::spectatorDelayed(std::uint64_t agent_id) const {
-    return m_spectator_delay_s > 0 && agent_id != k_ego_agent_id &&
-           m_server.teamOf(agent_id) == k_spectator_team && !isAdmin(agent_id) &&
-           !m_server.isQueueEntrant(agent_id);
+    auto const owner = std::ranges::find_if(
+        m_joiners, [&](Joiner const& joiner) { return joiner.agent_id == agent_id; });
+    return owner != m_joiners.end() && joinerDelayed(*owner);
 }
 
 void GameHost::grantAdmin(std::uint64_t agent_id) {

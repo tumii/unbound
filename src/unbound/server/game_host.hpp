@@ -691,12 +691,16 @@ class GameHost {
     /// \brief The value setSpectatorDelay stored; 0 before any call.
     [[nodiscard]] int spectatorDelay() const { return m_spectator_delay_s; }
 
-    /// \brief Whether `agent_id` watches the match delayed.
-    /// \detail True exactly when spectatorDelay() > 0, `agent_id != k_ego_agent_id`,
-    ///   `GameServer::teamOf(agent_id) == k_spectator_team`, `!isAdmin(agent_id)` and
-    ///   `!GameServer::isQueueEntrant(agent_id)`. False for an unknown id (teamOf is not the
-    ///   spectator team). Read at every call: a spectator that logs in as admin, joins a team or
-    ///   is queued stops being delayed at once.
+    /// \brief Whether the joiner on `peer` watches the match delayed.
+    /// \detail False when spectatorDelay() is 0, the joiner is held as admin, or no joiner is on
+    ///   `peer`. Otherwise, with an agent id: teamOf(id) is k_spectator_team and the id is not a
+    ///   queue entrant (GameServer::isQueueEntrant). Without an agent id: it has no pending team
+    ///   pick (it has not chosen yet, or chose to spectate) and the mode is not a ladder mode.
+    ///   Read at every call: a team pick or an admin login ends the delay at once.
+    [[nodiscard]] bool joinerDelayed(PeerId peer) const;
+
+    /// \brief Whether `agent_id` watches the match delayed: joinerDelayed of the joiner that owns
+    ///   it; false for the host's ego, a bot or an unknown id.
     [[nodiscard]] bool spectatorDelayed(std::uint64_t agent_id) const;
 
     /// The announced respawn countdown (GameConfig::respawn_delay_s), captured once like
@@ -1532,6 +1536,8 @@ class GameHost {
     void advanceMapSwitch();
     /// \brief Whether `agent_id` is in the world, owned by no joiner and not k_ego_agent_id.
     [[nodiscard]] bool isBot(std::uint64_t agent_id) const;
+    /// \brief The one delay rule behind both public queries: joinerDelayed(joiner.peer).
+    [[nodiscard]] bool joinerDelayed(Joiner const& joiner) const;
     // The joiner served on `peer`, or nullptr when that peer holds no slot.
     Joiner* joinerFor(PeerId peer);
     // The joiner spawned as `agent_id`, or nullptr when no joiner holds that id
