@@ -52,10 +52,19 @@ struct TouchedSolids {
 ///   0.25 mm is touched: the end edge of a flush neighbour is farther and left to the sweep. A face
 ///   the body leaves at more than 0.01 of its motion's length does not narrow that reach, so the
 ///   solid ahead of it is still found.
-/// \detail Each lift gives the body k_sweep_clearance_mm of clearance from that face. `motion_mm`
-///   is the longest part of the motion that leads into none of the slides: itself, else without its
-///   part along one face, else along the crease of two, else zero. The same with and without a
-///   structure grid. Pure; safe on several threads at once.
+/// \detail Leaving a face: for a body of radius r that is not lifted that way yet, but touches a
+///   solid already, the end edge of a flush neighbour is within reach up to
+///   `a = sqrt(2 r k_ground_epsilon_mm)` ahead of the centre, and its normal leans back. So a solid
+///   that opposes the motion `m` only slightly, `-dot(m, normal) r < 1.5 a |m|`, is judged once
+///   more, `a` further along the motion and within k_ground_epsilon_mm. Without a contact there it
+///   is not touched and left to the sweep; else the normal found there is the face's. When the
+///   motion does not lead into that one, the solid is touched and no slide. A point (radius 0) has
+///   no such edge.
+/// \detail Every touched solid lifts the body to k_sweep_clearance_mm of clearance from its face,
+///   as far as the lifts before did not. `motion_mm` is the longest part of the motion that leads
+///   into none of the slides: itself, else without its part along one face, else along the crease
+///   of two, else zero. The same with and without a structure grid. Pure; safe on several threads
+///   at once.
 [[nodiscard]] TouchedSolids touchedSolids(SolidSet const& solids, MovingBody const& body,
                                           std::optional<double> ground_gap_mm);
 

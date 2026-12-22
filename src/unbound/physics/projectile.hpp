@@ -382,13 +382,19 @@ struct ContactRule {
 ///        decides whether the round meets it: the end edge of a flush solid beside the one the
 ///        round rolls on. One within reach is touched, and a slide when `S` leads into the normal
 ///        found there.
+///      - Leaving a face: `a = sqrt(2 r k_ground_epsilon_mm)` is the farthest an edge within reach
+///        can lie ahead of a round of radius `r`. While such a round touches a solid but does not
+///        count as lifted, one of the others that opposes `S` only slightly
+///        (`-dot(S, n) r < 1.5 a |S|`) is judged once more, `a` further along `S`, within
+///        `k_ground_epsilon_mm`. Without a contact there it is not touched; else the normal found
+///        there replaces `n`, and the solid is no slide when `S` does not lead into it. So a round
+///        that leaves a face at a shallow angle passes the joint to a flush solid without a kick.
 ///      - The lift is a displacement that gives the round 1 mm of clearance, in turn, from the
-///        ground when it starts within `k_ground_epsilon_mm` of it, from every solid of the first
-///        point, and from each slide. Only the sweeps against solids start lifted, never the round
-///        itself. So a round rolls or flies over joints between solids, and from ground onto a
-///        solid, past edges up to about 1 mm high; a higher step stops it. That holds on a floor, a
-///        wall and a ceiling, on the surface or up to 1 mm inside it, also for a round whose path
-///        runs exactly along the face.
+///        ground when it starts within `k_ground_epsilon_mm` of it, and from every touched solid.
+///        Only the sweeps against solids start lifted, never the round itself. So a round rolls or
+///        flies over joints between solids, and from ground onto a solid, past edges up to about
+///        1 mm high; a higher step stops it. That holds on a floor, a wall and a ceiling, on the
+///        surface or up to 1 mm inside it, also for a round whose path runs exactly along the face.
 ///      - The round counts as lifted when it starts on the ground, when a solid's surface passes
 ///        through the judged centre, when `S` runs along a touched face (it leaves the face by at
 ///        most 0.01 of its length), and once one of the others was within reach. A face it leaves
@@ -411,8 +417,8 @@ struct ContactRule {
 ///      flush one. There it is moved out of the touched solids, to 1 mm of clearance; if it then
 ///      does not touch the solid it met, it flies on from there with the rest of `S`. `S` then ends
 ///      moved by all set-backs, or at the contact found after them, less the lift. So a round
-///      follows the inside of a pipe across the joint to a flush next one, and a step there still
-///      stops it.
+///      follows the inside of a pipe across the joint to a flush next one; the end face of a
+///      narrower one that stands out from the wall is still a contact.
 ///   4. Region boundaries: a crossing where a boundary at the round's own height opposes `S` is a
 ///      new contact, and the round is pushed out of every boundary it touches there. A crossing at
 ///      a height without a wall is passed in a straight line. Without a new contact, the
@@ -526,9 +532,9 @@ struct ContactRule {
 ///   round lands when that normal's z is at least
 ///   `k_walk_support_cos`). When no sampled point of `S` is inside solid, the centre is `S`'s end,
 ///   and the tick has no map contact. The re-taken path is then swept against the solids (without
-///   the touched ones, from the start plus the lift of stage 1) once more, and a hit there replaces
-///   the re-taken contact. So a map contact always lies within `radius + k_impact_off_path_mm` of
-///   the path the round flew.
+///   the touched ones, from the start plus the lift of stage 1, with the set-back of stage 3) once
+///   more, and a hit there replaces the re-taken contact. So a map contact always lies within
+///   `radius + k_impact_off_path_mm` of the path the round flew.
 /// \detail `constraint` defaults to `freeHeading()`, NOT `MovementConstraint{}`'s own clamped
 ///   default: a bare projectile is a free 3D body (a ball can fly off the firer's clamp plane even
 ///   in a 2D session), and `stepWorld`'s one production call site (world_step.cpp) always forwards

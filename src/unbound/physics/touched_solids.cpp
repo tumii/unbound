@@ -27,6 +27,10 @@ constexpr double k_lifted_touch_mm = 0.25;
 ///   motion along the face's normal, over the motion's length.
 constexpr double k_along_face_slope = 0.01;
 
+/// \brief How much more than an edge edgeAheadMm ahead a contact may oppose the motion and still be
+///   judged as the face beyond that edge.
+constexpr double k_edge_margin = 1.5;
+
 /// \brief Where a solid is judged whose surface the centre lies on, from the centre, in mm: off the
 ///   surface its overlap normal is the face's own, unless the offset lies in the face's plane.
 constexpr Vec3<double> k_off_surface_mm{0.5, 0.4, 0.3};
@@ -70,6 +74,10 @@ Vec3<double> slideAlong(Vec3<double> const& motion, std::span<SolidSlide const> 
     return longest;
 }
 
+/// \brief How far ahead of the centre of a sphere of radius `radius_mm` that touches a face an edge
+///   in that face can lie and still be within k_ground_epsilon_mm of the sphere, in mm.
+double edgeAheadMm(double radius_mm) { return std::sqrt(2.0 * radius_mm * k_ground_epsilon_mm); }
+
 /// \brief Where `body`, stopped at its bottom_mm by `met`, goes on when it is set back, or nullopt
 ///   when `met` stops it.
 /// \detail The body is moved off each of the `touched` solids in turn, until it is
@@ -111,6 +119,7 @@ TouchedSolids touchedSolids(SolidSet const& solids, MovingBody const& body,
     };
     if (ground_gap_mm.has_value()) lift_off(Vec3<double>{0.0, 0.0, 1.0}, *ground_gap_mm);
 
+    double const ahead_mm = edgeAheadMm(body.radius_mm);
     bool lifted = ground_gap_mm.has_value();
     std::vector<SurfaceContact> opposed;
     for (SurfaceContact const& c : contactsAt(solids, judged, reach)) {
@@ -138,14 +147,23 @@ TouchedSolids touchedSolids(SolidSet const& solids, MovingBody const& body,
 
     for (SurfaceContact const& candidate : opposed) {
         Length const near = lifted ? Length{radius + k_lifted_touch_mm * mm} : reach;
-        std::vector<SurfaceContact> const again = contactsAt(
-            solids.single(candidate.solid_index), judged + asLengths(touched.lift_mm), near);
+        Vec3<Length> const at = judged + asLengths(touched.lift_mm);
+        std::vector<SurfaceContact> const again =
+            contactsAt(solids.single(candidate.solid_index), at, near);
         if (again.empty()) continue;
+        Vec3<double> normal = again.front().normal;
+        bool const leaves_a_face = !lifted && !touched.indices.empty();
+        if (leaves_a_face &&
+            -dot(motion, normal) * body.radius_mm < k_edge_margin * ahead_mm * length_mm) {
+            std::vector<SurfaceContact> const ahead =
+                contactsAt(solids.single(candidate.solid_index),
+                           at + asLengths(motion) * (ahead_mm / length_mm), reach);
+            if (ahead.empty()) continue;
+            normal = ahead.front().normal;
+        }
         lifted = true;
         touched.indices.push_back(candidate.solid_index);
-        Vec3<double> const& normal = again.front().normal;
-        if (dot(motion, normal) >= 0.0) continue;
-        touched.slides.push_back({candidate.solid_index, normal});
+        if (dot(motion, normal) < 0.0) touched.slides.push_back({candidate.solid_index, normal});
         lift_off(normal, (near - again.front().penetration - radius).numerical_value_in(mm));
     }
     touched.motion_mm = slideAlong(motion, touched.slides);
