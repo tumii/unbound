@@ -217,7 +217,12 @@ void DelayedSpool::publish(SessionView const& live, std::optional<PlaybackComman
         m_view.setSession(m_view.current().session, live.team_count);
     }
     m_view.setModeChanges(*m_mode_changes);
-    m_view.setChat(mergedChat(*m_view.current().chat, *live.chat));
+    std::vector<ChatLineTag> streamed_chat = *m_view.current().chat;
+    if (!watching) {
+        std::erase_if(streamed_chat,
+                      [](ChatLineTag const& line) { return line.scope != ChatScope::k_all; });
+    }
+    m_view.setChat(mergedChat(streamed_chat, *live.chat));
     m_view.setPing(live.ping);
     m_view.setConnectProgress(live.connect);
     m_view.setSessionProfile(live.session_profile);
