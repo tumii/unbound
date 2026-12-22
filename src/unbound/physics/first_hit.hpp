@@ -33,17 +33,17 @@ struct FirstHit {
 
 /// \brief The first touch of `body` with `solid` at a t in [0, t_max], or nullopt.
 /// \pre every field finite; radius_mm >= 0, axis_mm >= 0; 0 <= t_max <= 1; `solid` meets
-///   capsuleStructureOverlap's preconditions and is not an arc or a bend (for one the result is
-///   nullopt).
+///   capsuleStructureOverlap's preconditions.
 /// \detail The body touches at t when its distance from the solid is at most
 ///   k_first_hit_tolerance_mm (capsuleStructureOverlap with radius_mm +
 ///   k_first_hit_tolerance_mm). Returned is the least such t, to within
 ///   2 * k_first_hit_tolerance_mm of distance. Nothing is sampled: a solid of any thickness on the
 ///   path is found, at any speed. A path that only grazes the solid counts as touching; one whose
 ///   nearest approach is a gap within k_first_hit_tolerance_mm may count either way. A body
-///   that touches or overlaps at t = 0 gives t = 0, with that overlap's normal and point. A zero
-///   motion tests the start pose alone. For a sloped arc the distance is capsuleArcOverlap's, in
-///   the vertical plane of the cross-section. Pure; safe on several threads at once.
+///   that touches or overlaps at t = 0, as capsuleStructureOverlap judges it, gives t = 0, with
+///   that overlap's normal and point. A zero motion tests the start pose alone. For a sloped arc
+///   the distance is capsuleArcOverlap's, in the vertical plane of the cross-section. Pure; safe on
+///   several threads at once.
 [[nodiscard]] std::optional<FirstHit> firstHit(StructurePrimitive const& solid,
                                                MovingBody const& body, double t_max = 1.0);
 
