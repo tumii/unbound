@@ -598,7 +598,6 @@
       });
     }
 
-    if (manifest.skybox && manifest.skybox.equirect) decoded[manifest.skybox.equirect] = true;
     decoded["editor.json"] = true;
 
     names.forEach(function (name) {
