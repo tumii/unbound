@@ -39,9 +39,9 @@ The path S runs from the tick's start centre to the unconstrained end (cut at th
 1. **Solids touched at the start.**
    - A round that does not bounce (`!rule.bounces`): any solid it touches or overlaps at the start centre (`queryStructureContacts` with its contact radius) is its contact, at the start centre. S has length 0 from here on.
    - A bouncing round, with S as its path so far, `J` the point 0.01 mm behind the start along S (on a surface itself the overlap test's normal is a stand-in), and a **lift** L, zero at first:
-     1. If the round is within `k_ground_epsilon_mm` (1 mm) of the ground at its start, L raises it to 1 mm above the ground.
-     2. Query the solids within 1 mm of its surface at `J`. One whose surface lies within 1e-6 mm of the reach, or whose normal S does not oppose, is *touched* and changes nothing else.
-     3. Take the others from the least to the most opposed. Query each again, alone, at `J + L`: within 1 mm for the first one of a round not on the ground, within 0.25 mm for all later ones. No contact there: the solid is not touched, the sweep of stage 3 judges it. Otherwise it is touched; if S opposes the normal `n` found now, the solid is a slide, `n` joins the slide faces, and L grows along `n` until the clearance is 1 mm.
+     1. If the round is within `k_ground_epsilon_mm` (2 mm) of the ground at its start, L raises it to 1 mm above the ground, and the round counts as *lifted*.
+     2. Query the solids within 2 mm of its surface at `J`. One whose surface passes within 1e-6 mm of the centre at `J`, or whose normal S does not oppose, is *touched* and is no slide. It still adds to L: L grows along its normal until the clearance is 1 mm. For a centre on the surface that normal comes from a second query of the solid alone, at `J` moved by (0.5, 0.4, 0.3) mm, and the clearance counts as 0. The round counts as lifted when the centre lies on the surface, or when S runs along the face: `dot(S, n) <= 0.01 |S|`. A face the round leaves at a steeper angle adds to L but does not make it lifted.
+     3. Take the others from the least to the most opposed. Query each again, alone, at `J + L`: within 0.25 mm if the round is lifted, else within 2 mm. No contact there: the solid is not touched, the sweep of stage 3 judges it. Otherwise the round is lifted from here on and the solid is touched; if S opposes the normal `n` found now, the solid is a slide, `n` joins the slide faces, and L grows along `n` until the clearance is 1 mm.
      4. S becomes its longest part that leads into none of the slide faces (tolerance 1e-6 mm): S itself, else S without its part along one face, else S along the crease `n1 x n2` of two faces, else zero.
 2. **Map edge walls** (`k_landing`), as today: a new contact.
 3. **Solids on the path**: `firstSolidHit` with the contact radius (0 for a part), touched solids in `skipped`, from the start plus L along S. If the round is on the ground at its start and S ends below the ground there, the swept motion ends at the ground's height plus the radius instead. The fraction found applies to S itself, unlifted. A new contact.
@@ -52,7 +52,7 @@ The path S runs from the tick's start centre to the unconstrained end (cut at th
 8. **Path rule**: applies when the tick has a map contact (stages 2, 4 to 7), and drops all of them as today, the kept contact included. The re-taken path is swept against the solids once more; a hit there replaces the re-taken contact. The sweep starts lifted by L as in stage 3, without the ground's correction.
 9. **Touched solids at the end**: unless held, each touched solid is queried at the final centre and its penetration is pushed out; it counts as a slide only when deeper than 1 mm. The map has the last word: if a push moved the round beyond the ceiling or ground of its column (classified at the start's height and face), z is clamped to that face, as a slide. If the round then still overlaps a touched solid by more than 1 mm, the gap is too small for it: it stays at the tick's start, and its slides and contact are answered as usual.
 
-Why the lift: positions are whole millimetres, so a rolling round sits up to a millimetre inside or above its surface. Swept from there it meets the end edge of the next, flush solid, whose normal leans back, and is thrown up. Lifted by 1 mm it passes edges up to about 1 mm high; a real step still stops it.
+Why the lift: positions are whole millimetres, so a rolling round sits up to a millimetre inside or above its surface. Swept from there it meets the end edge of the next, flush solid, whose normal leans back, and is thrown up. Lifted by 1 mm it passes edges up to about 1 mm high; a real step still stops it. Faces the path runs along need the lift as well: a shockwave part flying along two flush solids otherwise hits the end face of the second. "Lifted" narrows the second query so that this end face is not taken for a touched one; a solid the round is leaving must not narrow it, or the floor ahead is missed and part of a tick is lost.
 
 The answer to a normal is today's `note_contact_normal`, `note_into_face` and `bounced`, in one function. The round has a contact when it has a kept contact, a slide or a hold. `impact_solid` is the kept contact's solid; with a kept map contact -1; with slides only, the first sliding solid.
 
@@ -61,8 +61,9 @@ Why this order: solids are the cheapest exact test and shorten the path for all 
 Behaviour that changes on purpose:
 
 - A non-bouncing round that starts in contact with a solid bursts where it starts, not up to one tick farther along.
-- A bouncing round within 1 mm of a solid slides along it instead of stopping for the rest of the tick.
+- A bouncing round within 2 mm of a solid slides along it instead of stopping for the rest of the tick.
 - A bouncing round rolls over joints between solids, and from terrain onto a flush solid, without a kick. Today it is thrown up at some of them.
+- A shockwave part inside a pipe bounces off the wall where it meets it, and loses the rest of that tick: about 9 % less travel along a pipe than today, with or without a joint.
 
 ### API
 
@@ -106,6 +107,9 @@ Probe `probes/rounds-first-hit-1` (BASE `086386a30`), a working version of this 
   Higher up the pipe the bend itself steers the round: up to 2,600 mm/s at 40 m/s, as today. In sloping V grooves of 45 and 60 degrees both rounds roll on (at `c47f1a993` the grenade hangs in the 60 degree one); against a wall across the groove they come to rest.
 - 500 shots of each of seven rounds on those four maps and `ubd_stalactite`, ticks with more than 20 mm in solid, today / `c47f1a993` / this rule: grenades 6 / 46 / 2, parts 977 / 12 / 9, flags 172 / 1 / 1, discs 7 / 0 / 0, balls 114 / 113 / 114, bullets 49 / 29 / 29, slugs 208 / 138 / 138. 43 of the 46 were one grenade that stage 9 pushed out of a pipe bend into the floor of `ubd_rabbit_hole`. The balls are one ball between two solids closer together than its diameter.
 - A grenade in a gap too small for it can stay nearly still: up to 50 ticks in a row, today up to 58.
+- Faces the path runs along: probe `probes/rounds-first-hit-3` (patch on `aaf162739`). Two flush boxes in all six directions and yawed, surface 0.4 mm away to 0.9 mm inside, parallel or drifting off by up to 0.08: ticks that lose half their travel, and highest speed off the face for a grenade at 20 m/s: today 1,556 of 44,800 and 4,401 mm/s; without stage 1's lift off such faces 367 and 6,221; with the lift but without "lifted" 0 and 4,539; this rule 0 and 2. Shockwave parts: 9,090 of 20,140 ticks without the lift, 0 of 12,800 with it. Rolling, groove, step and box cases stay as in the tables above, except two corner end positions.
+- Crossing the arc-to-bend joint at an angle (coder's cases, `probes/rounds-first-hit-coder`, up to 50 degrees up the wall): 9 to 15 % of crossings change the speed off the surface by more than 0.1 m/s against the arc alone, up to 17.7 m/s; today 8 to 17 %, up to 16.6. The bend's own steering is part of that number.
+- Rail slugs newly pass through rock in 215 ticks of 24,000 shots started near regions (`ubd_skatepark`, `ubd_cave`), and no longer do in 165. All 215 enter through a floor, a hilltop or a ceiling between two open end points (X4), none through a wall.
 - Cost per tick: about the same (0.6 to 1.4 times, varying between runs on a busy machine).
 - At `c47f1a993` with the patch, 62 of the 63 `physics`, `world` and `render_sim` test files tried pass, `kernel_identity_test` with that commit's hash included; `thin_wall_smoke_test` (`server`) could not be linked by hand and was not run.
 - First version of the rule: all 57 linkable `physics` test files that use rounds or `stepWorld` pass, `physics_world_test` (346) included; only `kernel_identity_test`'s main hash moves. Tests in `server` and `client` were not run.
@@ -138,6 +142,7 @@ Probe `probes/rounds-first-hit-1` (BASE `086386a30`), a working version of this 
 - A non-bouncing round that starts in contact: despawns at its start position, `impact_solid` names the solid.
 - A ball rolling on a box top keeps its horizontal speed per tick, also when it starts a fraction of a millimetre off.
 - A ball and a bouncy grenade at 5, 20 and 40 m/s, from many start offsets, roll across: two abutting boxes with tops 0.3 and 0.7 mm above a whole millimetre, in both orders; two abutting boxes tilted alike; terrain onto a slab, flush and 0.4 mm up; the arc-to-bend joint of `ubd_skatepark` (arc at (40000, -220000), bend at (0, -240000)) along the bottom of the pipe. Speed off the surface stays below 300 mm/s, and no tick keeps less than 0.4 of its travel. A step of 50 mm stops them.
+- A shockwave part and a grenade fly along two flush boxes, on a floor, a wall and a ceiling, on the surface and up to 0.9 mm inside it: no tick loses half its travel, and the grenade's speed off the face stays below 100 mm/s (gravity set aside).
 - A ball and a grenade in a sloping V groove of two boxes (45 and 60 degrees) move down it: no tick after the first 40 moves less than a fifth of what the velocity asks for, two ticks at most excepted. A wall across the groove stops them.
 - A grenade between a solid and the floor in a gap lower than its diameter: its centre never ends a tick closer to the floor than its radius less 1 mm, and never inside the solid.
 - A part whose centre lies exactly on a yawed wedge's foot edge, moving into the wedge: does not end inside it.
@@ -148,7 +153,7 @@ Probe `probes/rounds-first-hit-1` (BASE `086386a30`), a working version of this 
 `sweepBoundaries`: `region` names the wall met; `skipped` gives the next one; an empty `skipped` gives today's result.
 
 Smoke: a thrown grenade in a loaded map bounces and stays outside solids until it bursts.
-Do not test: the order in which slides are answered, timings, the 0.01 mm, 0.25 mm and 1e-6 mm constants.
+Do not test: the order in which slides are answered, timings, the 0.01 mm, 0.25 mm, 1e-6 mm and 0.01 (angle) constants.
 
 ## Playtest steps
 

@@ -119,8 +119,16 @@ Follow-up, not planned (the orchestrator files an issue for each group that has 
 
 ## In flight (orchestrator)
 
-- PX-6 on `worktree-agent-a152e16e4a70d8e38` (c47f1a993, 1124 unit): the review found two holes in the plan's rule (seams, crevices); the plan is amended and goes back to the coder as fix round 1. At its merge the main hash conflicts with PX-7's: pin it from the merged code, naming both causes.
-- To file as low issues with links in `projectile.cpp` when PX-6 merges: a non-convex region is left out for the whole tick after one crossing (read, not reproduced); an already passed region can stop a round at another region's open boundary (read, not reproduced); a ball between two solids closer than its diameter is thrown to and fro every tick (`arx_novena_ta`, solids 553 and 555, near (213200, -13700, 62400), older than the branch); a region wall touched at the start is left out of the sweep; a touched hollow solid is skipped whole (`ubd_tutorial`'s 2 m pipes with 300 mm walls, from about 77 m/s for a part, parts launch at 69.4).
+- PX-2, a coder on `worktree-agent-ac741e79fdd956321` from b58b53809.
+- PX-6 on `worktree-agent-a152e16e4a70d8e38` (aaf162739, fix round 1 done): fix round 2 builds the second amendment (lift off faces the path does not lead into). After it: tester, reviewer. The main hash conflicts at the merge: pin it from the merged code, naming every cause.
+- To file as low issues with links in `projectile.cpp` when PX-6 merges:
+  - rail slugs that cross ground between two open end points (a hilltop, a floor or a ceiling thinner than the tick): 104 and 108 of 12,000 shots started near regions on `ubd_skatepark` and `ubd_cave` pass newly, none through a wall; the older sweep stopped most of them by its first crossing (X4);
+  - a non-convex region is left out for the whole tick after one crossing (read, not reproduced);
+  - an already passed region can stop a round at another region's open boundary (read, not reproduced);
+  - a flag works its way between a pipe and a box on `ubd_skatepark`, 28 ticks up to 155 mm deep: the last push goes from one into the other, and the "gap too small" test runs only after a map clamp;
+  - a ball between two solids closer than its diameter is thrown to and fro every tick (`arx_novena_ta`, solids 553 and 555, near (213200, -13700, 62400), older than the branch);
+  - a region wall touched at the start is left out of the sweep; a touched hollow solid is skipped whole (`ubd_tutorial`'s 2 m pipes with 300 mm walls, from about 77 m/s for a part, parts launch at 69.4).
+- Drivers: `probes/rounds-first-hit-coder` and `probes/rounds-first-hit-3`.
 
 ## Resume here (orchestrator)
 
