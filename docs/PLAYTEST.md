@@ -1808,9 +1808,9 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Keypad ./3/6 while following: first person exactly where they look, third person behind their aim, freelook orbits with RMB.
   - Keypad 0: whole map from above, all four corners visible (also biggest map); click a player: glides into their eyes.
   - Tune the five `spectator_*` game settings live (`spectator_fly_speed_mps` 5-60) and report your values.
-- P-REP-06 Spectator HUD (4v4 bot match, M then 8 on SELECT TEAM): left/right lists per team with team-coloured border; names, suit glyphs, bars moving with damage, weapon badges readable ("SHO" is shock baton and shotgun), speed changing as they ski, skull while dead, coloured flag on the carrier, score at top also in free fly.
-  - Click a row: glides into their first person, bottom bars show their health, shield, energy.
-  - 720p and 1080p nothing overlaps; 8 per team every row readable; more than 8 shows "+N" in the title and keeps the followed player listed.
+- P-REP-06 Spectator HUD in motion (4v4 bot match, M then 8 on SELECT TEAM): in both team lists the bars move with damage, the speed changes as they ski, a skull shows while dead, a coloured flag on the carrier.
+  - Click a row: glides into their first person, the player HUD shows their health, shield, energy.
+  - More than 8 players in a team: the list shows "+N" in the title and keeps the followed player listed.
   - Browser HUD tab "spectator HUD": move the timeline, save: game shows it within a second; a broken line is reported on save.
 - P-REP-07 Live spooling (join a bot match, spectate with 8 on the spawn screen): label "LIVE", timeline shows the match so far.
   - Keypad /: frozen, "LIVE -0:0x  100 %  PAUSED" counting up; Keypad -: plays at 95 %, further into reverse; Left x3: 15 s back; Keypad + to 200 %: catches up, "LIVE" again without a jump.
