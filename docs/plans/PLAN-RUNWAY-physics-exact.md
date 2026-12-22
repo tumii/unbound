@@ -81,7 +81,7 @@ Dependents (`bazel query 'rdeps(//..., <target>)'`): `world:structure_grid` 1024
 | PX-1 | `PLAN-structure-grid-tight.md`: tight grid boxes, surface height on the grid | W1, W2 | identical | normal | - | **merged** |
 | PX-2 | `PLAN-energy-remainder.md`: medium regeneration, shield comment | E5 | moves | normal | - | ready |
 | PX-3 | `PLAN-aim-rounds-as-round.md`: ballistic aim flies the stored round | X1 | identical | normal | - | **merged** |
-| PX-4 | `PLAN-rope-bench.md`: a rope scenario for the perf gate | R1, 26-10-25-07 | - | low | PX-1 | ready |
+| PX-4 | `PLAN-rope-bench.md`: a rope scenario for the perf gate | R1, 26-10-25-07 | - | low | PX-1 | **merged** |
 | PX-5 | `PLAN-first-hit-query.md`: the exact first-hit query, a leaf with no user yet; pipe overlaps exact at mouths and lips | X3, X4 (lips), 26-10-11-10, 26-12-13-01 | identical | high | PX-1 | ready |
 | PX-6 | Rounds on the query; the earliest surface wins | E1, E3, E4 (rounds), 26-09-28-14 | moves | high | PX-5 | planned |
 | PX-7 | Rope legs on the query | R1, 26-10-25-05, -07; R5 if cheap | moves | normal | PX-4, PX-5 | planned |
@@ -110,16 +110,16 @@ Follow-up, not planned (the orchestrator files an issue for each group that has 
 ## Branch state (orchestrator)
 
 - Forked from `main` at `4d03cd921`; `main` last merged in: never.
-- Branch head after the last merge: 24b4017d5 (PX-1).
+- Branch head after the last merge: 230d1f21a (PX-4).
 - Open issue files the branch filed: low 26-12-22-31.
 
 ## In flight (orchestrator)
 
-- PX-5, a `coder_high` in its own worktree, from the commit that adds its plan. PX-4 follows when a lane is free.
+- PX-5, a `coder_high` in its own worktree, from the commit that adds its plan.
 
 ## Resume here (orchestrator)
 
-PX-1 and PX-3 are merged. PX-4 and PX-5 are ready and can run side by side; after PX-4 merges, record `skatepark_rope` for `dev` on a quiet machine.
+PX-1, PX-3 and PX-4 are merged, PX-5 runs. `skatepark_rope` has no `dev` baseline yet, and until it has one `perf_gate.py check dev` stops with exit 2 before it judges any scenario. On a quiet machine: build `//tools/bench`, `perf_gate.py record dev --no-build --baselines <scratch>`, copy only `dev/skatepark_rope/summary.json` into `tools/bench/baselines/dev/` (a plain `record` rewrites all six).
 After PX-5: the planner writes PX-6 and PX-7.
 PX-2 moves a kernel hash: it waits until `feature/spectating` is in `main` and `main` is merged in here.
 Next free issue number: 26-12-22-32.
@@ -128,6 +128,7 @@ Next free issue number: 26-12-22-32.
 
 - PX-3 nits: `ballisticFlight`'s `k_none` loop is a second unrounded integration beside `freeFlightStep`, and no test ties the two; rounding to stored units is written in `projectile.cpp`, `free_flight.cpp` and `ballistic_aim.cpp`; `closest_mm` and `range_mm` have no test with `k_stored`; `free_flight_test`'s step comparison passes when a round leaves the map early; `TheStoredMortarShellPassesAReachableMarkWithinCentimetres` asserts "never below the mark", which a retuned mortar can break for a rare mark although the code is right (`ballisticLaunchDirection`, "No midpoint above").
 - PX-1 nits: `ABodySphereTouchingABoundingSphereAndOneMillimetreFartherMatch` (`surface_contact_test.cc`) probes the edge of the old box; `structure_grid_test`'s random layouts leave out `k_capsule`. The planned speed-up was not measured on the merged code.
+- PX-4 nit: `skatepark_rope.sh` says `UNTIL_MS` may be 1000, but the ropes' step back ends at 2700 ms and lengthens a shorter run; say 2700.
 
 ## Held playtest steps (orchestrator)
 
