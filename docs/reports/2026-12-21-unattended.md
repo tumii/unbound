@@ -12,7 +12,7 @@ Next: D6, O5
 
 ## Open points for the developer
 
-- O1 Merged coder worktrees cannot be removed without `--force` (an empty sandbox placeholder `.vscode` in each): `agent-a99d05b8d4114e797`, `agent-a7c77fb270990ceb4`, `agent-a3b9ddc8d8276cf74`, `agent-a1e573b6e2656d3e1`, `agent-a0e8969880b83c1a0`, `agent-afb9265864e17b4ff`, `agent-a09221a0ff07cc298`, `agent-a44d58ce4d5f3010b`, `agent-a1d9bdc312a672e43`, `agent-ac1ce1de4c156aad1`, `agent-a466bbdaad5e513f9`, `agent-ab3b4c80f7def0ab8`, and one more per plan. Their Bazel output is expunged. Say whether I may force-remove merged ones as a rule.
+- O1 Merged coder worktrees cannot be removed without `--force` (an empty sandbox placeholder `.vscode` in each): `agent-a99d05b8d4114e797`, `agent-a7c77fb270990ceb4`, `agent-a3b9ddc8d8276cf74`, `agent-a1e573b6e2656d3e1`, `agent-a0e8969880b83c1a0`, `agent-afb9265864e17b4ff`, `agent-a09221a0ff07cc298`, `agent-a44d58ce4d5f3010b`, `agent-a1d9bdc312a672e43`, `agent-ac1ce1de4c156aad1`, `agent-a466bbdaad5e513f9`, `agent-ab3b4c80f7def0ab8`, `agent-a971146c622e502d6`, `agent-a5a7686d4a9a3c12e`, and one more per plan. Their Bazel output is expunged. Say whether I may force-remove merged ones as a rule.
 - O2 Closed: the configure panel refuses requests that are not its own pages' (`feature/map-editor`, piece 2d). What is left of it, framing by a foreign page and slow clients, is low issue 26-12-22-01.
 - O3 `logged_child_windows.cpp` was never compiled: build `feature/map-editor` on the Windows PC before the merge.
 - O4 The tester's path guard (`GUARD_ALLOW_RE` in `.claude/agents/tester.md`) allows `_test.cc` and `_test.py` but not `_test.js`, so a JavaScript test is written by the tester and installed by the coder. Say whether `_test\.js` may be added; more editor pieces with such tests follow.
@@ -90,3 +90,15 @@ The editor in the configure page lists, opens, saves and bakes maps through the 
 MERGED 30d79375a (1115 unit).
 Checklist: STATUS unchanged; status/maps.md touched (editor bullet); issues touched (-04 filed); PLAYTEST touched: 881 open steps, P-MAP-10 retired, P-MAP-74's setup corrected, P-MAP-140 held in the runway; KEYS unchanged; MAP unchanged (its maps entry points at the README); plan deleted; runway state touched; no journals.
 Runs: coder about 1 h until its last commit and an hour of silence, second round 6 calls 161 s; tester 23 calls 158 s, 6 calls 54 s; reviewer 17 calls 94 s.
+
+### PLAN-map-editor-ship (feature/map-editor)
+The client packages carry `map_compile`, and four raw zips hold the map sources, so the editor can bake in an unpacked folder. No fix round; pair low. The Windows package, `tools/package-linux.sh` and the release workflow have not run with these additions; issue 26-12-22-05 filed (no licence texts in any package, wanted before a public release).
+MERGED 73f3a7eee (1116 unit).
+Checklist: STATUS touched (packages); issues touched (-05); PLAYTEST touched: 881 open steps, P-WIN-11 rewritten, P-MAP-141/142 held in the runway; KEYS unchanged; MAP touched (dist); plan deleted; runway state touched; no journals.
+Runs: coder_low 22 calls 228 s, 12 files; tester 10 calls 130 s; reviewer_low 12 calls 94 s.
+
+### PLAN-spectating-team-watcher (feature/spectating)
+A player who watches without a body sees only what the own team knows, in 3D and on the minimap. Parked for a planning question: the renderer still gives hidden enemies away (debris, trails, beams), which became K2d; do not playtest the death cam before K2d is in. No fix round; no pictures, because the scene viewer cannot show the filter. The review found two plan gaps, sent to the planner: a kill-cam clears the knowledge of deployables, and in teamless modes a dead player can follow a hidden enemy.
+MERGED f93805e02 (1122 unit).
+Checklist: STATUS unchanged; status/presentation.md touched (team watcher); issues unchanged; PLAYTEST unchanged: P-SPEC-02 held in the runway, P-SPEC-01 comes with K2d; KEYS unchanged; MAP touched (watcher_filter); plan deleted; runway state touched; no journals.
+Runs: coder 42 calls 545 s; tester 65 calls 463 s; reviewer 33 calls 179 s.
