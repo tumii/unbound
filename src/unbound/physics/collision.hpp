@@ -272,6 +272,16 @@ bool capsuleWedgeOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const&
 ///   that clears the 2D overlap). Beyond an end (|py| > length/2) the normal and penetration are
 ///   the level ones against the lifted end cross-section. Either way the contact is c lifted by
 ///   slope * cy. At slope 0 the outputs are exactly the level ones.
+///   True when the axis comes closer than `radius` to the solid, or lies inside it. Outside:
+///   penetration = radius - distance, the normal from the nearest solid point toward the axis.
+///   Inside the wall: penetration = radius + the distance to the nearest face of the cross-section,
+///   the normal that face's. Past a length end, over the end's face, the nearest solid point is on
+///   that face: distance |py| - length/2, normal along the pipe's axis. A rounded lip is an exact
+///   half circle. On the pipe's own axis line the distance is the inner shell's radius. For a
+///   sloped arc these distances are the ones in the lifted cross-section, before the division by k.
+///   Inside or outside is judged at the axis point nearest the cross-section's boundary: an axis
+///   that lies only partly in the wall, and is nearest the boundary at a point outside it, counts
+///   as outside at that distance.
 /// \pre `arc.kind == StructureKind::k_arc`.
 bool capsuleArcOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& capsule_top,
                        Length radius, StructurePrimitive const& arc, Vec3<double>* normal,

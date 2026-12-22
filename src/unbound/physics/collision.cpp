@@ -937,9 +937,16 @@ struct ArcSectionNearest {
 ///   perpendicular offset w: the level arc's in-plane solve.
 /// \detail Every candidate boundary point (each shell's radial feet of the segment's ends, its
 ///   mid z and its circle crossings, the shell arc endpoints, each faced sweep end's straight cut
-///   or its rounded lip sampled at 9 points) is paired with its nearest segment z; the pair of
-///   least squared distance (w folded in) is kept, then `inside` tests that segment point against
-///   the shell band and sweep or a faced end's lip disc.
+///   or rounded lip) is paired with its nearest segment z; the pair of least squared distance (w
+///   folded in) is kept, then `inside` tests that segment point against the shell band and sweep
+///   or a faced end's lip disc. A shell's foot of a point on the pipe axis itself lies at the angle
+///   arcAngleOf gives it. A straight cut is paired with both segment ends and with the segment
+///   point nearest its middle. A rounded lip is the half disc of radius half_t about the middle of
+///   the end radial: a segment point on its outer side is paired with the half circle's point in
+///   its direction; one on the inner side is nearer to the shells and corners.
+///   Off the section's plane (w != 0) the section is a face: a segment point over it (`inside`'s
+///   test) is itself a candidate, at in-plane distance 0. Those tried are the segment's ends, its
+///   points nearest each end radial's middle, and its crossings with the end radials.
 ArcSectionNearest arcSectionNearest(ArcSection const& sec, double s, double bz, double tz,
                                     double w) {
     double const half_t = 0.5 * (sec.r_hi - sec.r_lo);
@@ -965,8 +972,8 @@ ArcSectionNearest arcSectionNearest(ArcSection const& sec, double s, double bz, 
                           std::clamp(-z_cross, bz, tz)}) {
             if (!angleInSweep(arcAngleOf(s, zc), sec.start, sec.sweep)) continue;
             double const rad = std::sqrt(s * s + zc * zc);
-            double const scale = rad > 1e-9 ? r / rad : 1.0;
-            consider(zc, {s * scale, zc * scale});
+            V2 const u = rad > 1e-9 ? V2{s / rad, zc / rad} : arcRadial2(arcAngleOf(s, zc));
+            consider(zc, {r * u.x, r * u.z});
         }
         if (sec.closed) continue;
         for (double end : {sec.start, sec.start + sec.sweep}) {
@@ -989,33 +996,59 @@ ArcSectionNearest arcSectionNearest(ArcSection const& sec, double s, double bz, 
                     closestOnSeg2(e_lo, e_hi, V2{s, std::clamp(r_mid * u.z, bz, tz)});
                 V2 const on_axis = closestOnSeg2(V2{s, bz}, V2{s, tz}, on_edge);
                 consider(on_axis.z, on_edge);
+                for (double z : {bz, tz}) consider(z, closestOnSeg2(e_lo, e_hi, V2{s, z}));
             } else {
                 V2 const tan = arcTangent2(end);
                 V2 const bulge{tan_sign * tan.x, tan_sign * tan.z};
                 V2 const center{r_mid * u.x, r_mid * u.z};
-                int const cap_segs = 8;
-                for (int i = 0; i <= cap_segs; ++i) {
-                    double const phi = std::numbers::pi * static_cast<double>(i) / cap_segs;
-                    V2 const surf{
-                        center.x + half_t * (std::cos(phi) * u.x + std::sin(phi) * bulge.x),
-                        center.z + half_t * (std::cos(phi) * u.z + std::sin(phi) * bulge.z)};
-                    consider(std::clamp(surf.z, bz, tz), surf);
+                double const z = std::clamp(center.z, bz, tz);
+                V2 const from_center = sub2(V2{s, z}, center);
+                double const d = len2(from_center);
+                if (dot2(from_center, bulge) >= 0.0) {
+                    V2 const dir = d > 1e-9 ? V2{from_center.x / d, from_center.z / d} : bulge;
+                    consider(z, {center.x + half_t * dir.x, center.z + half_t * dir.z});
                 }
             }
         }
     }
 
-    double const rho = std::sqrt(s * s + out.axis_z * out.axis_z);
-    out.inside = rho >= sec.r_lo && rho <= sec.r_hi &&
-                 angleInSweep(arcAngleOf(s, out.axis_z), sec.start, sec.sweep);
-    if (!sec.closed && !out.inside && sec.edge == ArcEdge::k_rounded && half_t >= 1e-6) {
+    auto const over_section = [&](double z) {
+        double const rho = std::sqrt(s * s + z * z);
+        if (rho >= sec.r_lo && rho <= sec.r_hi &&
+            angleInSweep(arcAngleOf(s, z), sec.start, sec.sweep)) {
+            return true;
+        }
+        if (sec.closed || sec.edge != ArcEdge::k_rounded || half_t < 1e-6) return false;
         for (auto const& [end, faced] : {std::pair{sec.start, sec.start_face},
                                          std::pair{sec.start + sec.sweep, sec.end_face}}) {
             if (!faced) continue;
             V2 const c{r_mid * arcRadial2(end).x, r_mid * arcRadial2(end).z};
-            if (len2(sub2(V2{s, out.axis_z}, c)) <= half_t) out.inside = true;
+            if (len2(sub2(V2{s, z}, c)) <= half_t) return true;
+        }
+        return false;
+    };
+
+    if (w != 0.0) {
+        auto const consider_face = [&](double z) {
+            if (over_section(z)) consider(z, {s, z});
+        };
+        consider_face(bz);
+        consider_face(tz);
+        if (!sec.closed) {
+            for (double end : {sec.start, sec.start + sec.sweep}) {
+                V2 const u = arcRadial2(end);
+                consider_face(std::clamp(r_mid * u.z, bz, tz));
+                if (std::abs(u.x) < 1e-12) continue;
+                double const along = s / u.x;
+                double const z = along * u.z;
+                if (along >= sec.r_lo && along <= sec.r_hi && z >= bz && z <= tz) {
+                    consider(z, {s, z});
+                }
+            }
         }
     }
+
+    out.inside = over_section(out.axis_z);
     return out;
 }
 
@@ -1056,8 +1089,6 @@ bool segmentClearOfAnnulus(double r_lo, double r_hi, double s, double bz, double
 // so it can neither fall through the ride surface, pass through the wall from
 // behind, nor tunnel a sweep-end lip. `arc_concave` only selects the ride face
 // for Phase 2 support; both shells are solid obstacles here.
-// ISSUE 26-12-13-01 capsuleArcOverlap Doxygen omits its hit rule and penetration
-// ISSUE 26-10-11-10 Arc end face: soft contact past an arc's end
 // ISSUE 26-12-11-63 A body straddling a closed pipe's axis hovers there
 bool capsuleArcOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& capsule_top,
                        Length radius, StructurePrimitive const& arc, Vec3<double>* normal,
