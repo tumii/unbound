@@ -706,6 +706,78 @@ TEST(PipeMouthOverlap, OverABendsEndFacesTheDistanceIsTheOneToTheFace) {
     }
 }
 
+TEST(PipeMouthOverlap, AnAxisCrossingTheFaceThroughItsCutsIsAtTheFacesDistance) {
+    // A thick section between the radials 30 degrees below and above +x. The axis at x = 6400
+    // enters and leaves it through the cuts, 3695 mm below and above the centre: both ends lie past
+    // the cuts, and so do the heights of the cuts' middles, 4000 mm. The inner shell stays 400 mm
+    // away. The segment meets the section in its plane, so only the offset along the pipe counts.
+    double const s = 6400.0;
+    double const half_axis = 4500.0;
+    double const body_r = 300.0;
+    double const gap = 200.0;
+    StructurePrimitive arc = thickWalled(halfPipe(0.0));
+    arc.sweep_start_rad = k_pi / 3.0;
+    arc.sweep_rad = k_pi / 3.0;
+    StructurePrimitive bend = arc;
+    bend.kind = StructureKind::k_bend;
+    bend.bend_radius_mm = k_corner_r;
+    bend.bend_rad = k_pi / 2.0;
+    double const d = k_corner_r + s;
+    struct Case {
+        char const* name;
+        StructurePrimitive solid;
+        Vec3<double> foot;
+        Vec3<double> normal;
+    };
+    double const end = k_len / 2.0;
+    for (Case const& c : {Case{"arc +y", arc, {s, end, 0.0}, {0.0, 1.0, 0.0}},
+                          Case{"arc -y", arc, {s, -end, 0.0}, {0.0, -1.0, 0.0}},
+                          Case{"bend start", bend, {d, 0.0, 0.0}, {0.0, -1.0, 0.0}},
+                          Case{"bend end", bend, {0.0, d, 0.0}, {-1.0, 0.0, 0.0}}}) {
+        SCOPED_TRACE(c.name);
+        auto at = [&](double offset) {
+            Vec3<double> const p = c.foot + c.normal * offset;
+            Hit h;
+            h.hit = capsuleStructureOverlap(pos(p.x, p.y, k_cz - half_axis),
+                                            pos(p.x, p.y, k_cz + half_axis), body_r * mm, c.solid,
+                                            &h.normal, &h.penetration, &h.contact);
+            return h;
+        };
+        Hit const h = at(gap);
+        ASSERT_TRUE(h.hit);
+        EXPECT_QUANTITY_NEAR(h.penetration, (body_r - gap) * mm, 1e-6 * mm);
+        EXPECT_NEAR(h.normal.x, c.normal.x, 1e-9);
+        EXPECT_NEAR(h.normal.y, c.normal.y, 1e-9);
+        EXPECT_NEAR(h.normal.z, 0.0, 1e-9);
+        EXPECT_QUANTITY_NEAR(h.contact.x, c.foot.x * mm, 1e-6 * mm);
+        EXPECT_QUANTITY_NEAR(h.contact.y, c.foot.y * mm, 1e-6 * mm);
+        EXPECT_FALSE(at(body_r + 1.0).hit);
+    }
+}
+
+TEST(PipeMouthOverlap, AHairInFrontOfAnArcsEndFaceTheNormalIsStillTheFaces) {
+    // At a yaw of 90 degrees local +y is world -x.
+    double const z = k_cz - k_pipe_r - k_wall / 2.0;
+    double const body_r = 300.0;
+    for (double slope : {0.0, 1.0 / 3.0}) {
+        StructurePrimitive arc = halfPipe(slope);
+        arc.yaw_rad = k_pi / 2.0;
+        for (double sign : {1.0, -1.0}) {
+            for (double offset : {1e-10, 1e-8, 1e-6, 1e-3}) {
+                SCOPED_TRACE(::testing::Message()
+                             << "slope " << slope << " end " << sign << " offset " << offset);
+                double const lift = slope * sign * k_len / 2.0;
+                Hit const h = sphereAt(arc, -sign * (k_len / 2.0 + offset), 0.0, z + lift, body_r);
+                ASSERT_TRUE(h.hit);
+                EXPECT_NEAR(h.normal.x, -sign, 1e-9);
+                EXPECT_NEAR(h.normal.y, 0.0, 1e-9);
+                EXPECT_NEAR(h.normal.z, 0.0, 1e-9);
+                EXPECT_QUANTITY_NEAR(h.penetration, (body_r - offset) * mm, 1e-6 * mm);
+            }
+        }
+    }
+}
+
 TEST(PipeLipOverlap, ARoundedLipIsAnExactHalfCircle) {
     // The sweep ends straight out along +x; its lip bulges up, centred in the wall.
     double const lip_x = k_pipe_r + k_wall / 2.0;
@@ -772,6 +844,58 @@ TEST(PipeCutOverlap, AnAxisEndNearestToTheMiddleOfAStraightCutIsAtThePlanesDista
         ASSERT_TRUE(on_bend.hit);
         EXPECT_QUANTITY_NEAR(on_bend.penetration, (k_body_r - gap) * mm, 1e-6 * mm);
         EXPECT_NEAR(on_bend.normal.z, k.nz, 1e-9);
+    }
+}
+
+TEST(PipeCutOverlap, AnAxisEndNearestToACutAwayFromItsMiddleIsAtThePlanesDistance) {
+    // The nearest axis end stands 20 mm off the cut, over a point 100 mm along it from its middle,
+    // on the side where the axis runs on past the height of the middle.
+    double const mid = k_pipe_r + k_wall / 2.0;
+    double const along = 100.0;
+    double const gap = 20.0;
+    double const c = std::sqrt(0.5);
+    StructurePrimitive up = halfPipe(0.0);
+    up.sweep_start_rad = -k_pi / 4.0;
+    up.sweep_rad = k_pi / 2.0;
+    StructurePrimitive down = up;
+    down.sweep_start_rad = k_pi / 4.0;
+    struct Case {
+        char const* name;
+        StructurePrimitive arc;
+        double radius;     // where the foot lies on the cut's radial, 45 degrees below +x
+        double n;          // both components of the cut's outward normal
+        double below_end;  // from the nearest axis end down to the axis's bottom
+    };
+    for (Case const& k : {Case{"lower end", up, mid + along, c, 0.0},
+                          Case{"upper end", down, mid - along, -c, k_body_h}}) {
+        SCOPED_TRACE(k.name);
+        double const foot_x = k.radius * c;
+        double const foot_z = -k.radius * c;
+        double const x = foot_x + gap * k.n;
+        double const end_z = foot_z + gap * k.n;
+        double const bottom = k_cz + end_z - k.below_end;
+        ASSERT_LT(bottom, k_cz - mid * c);
+        ASSERT_GT(bottom + k_body_h, k_cz - mid * c);
+        Hit const on_arc = arcAt(k.arc, x, 500.0, bottom);
+        ASSERT_TRUE(on_arc.hit);
+        EXPECT_QUANTITY_NEAR(on_arc.penetration, (k_body_r - gap) * mm, 1e-6 * mm);
+        EXPECT_NEAR(on_arc.normal.x, k.n, 1e-9);
+        EXPECT_NEAR(on_arc.normal.z, k.n, 1e-9);
+        EXPECT_QUANTITY_NEAR(on_arc.contact.x, foot_x * mm, 1e-6 * mm);
+        EXPECT_QUANTITY_NEAR(on_arc.contact.z, (k_cz + foot_z) * mm, 1e-6 * mm);
+
+        StructurePrimitive bend = k.arc;
+        bend.kind = StructureKind::k_bend;
+        bend.bend_radius_mm = k_corner_r;
+        bend.bend_rad = k_pi / 2.0;
+        double const d = (k_corner_r + x) * c;
+        Hit const on_bend = bendAt(bend, d, d, bottom);
+        ASSERT_TRUE(on_bend.hit);
+        EXPECT_QUANTITY_NEAR(on_bend.penetration, (k_body_r - gap) * mm, 1e-6 * mm);
+        EXPECT_NEAR(on_bend.normal.x, k.n * c, 1e-9);
+        EXPECT_NEAR(on_bend.normal.y, k.n * c, 1e-9);
+        EXPECT_NEAR(on_bend.normal.z, k.n, 1e-9);
+        EXPECT_QUANTITY_NEAR(on_bend.contact.z, (k_cz + foot_z) * mm, 1e-6 * mm);
     }
 }
 
