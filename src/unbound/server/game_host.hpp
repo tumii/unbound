@@ -26,6 +26,7 @@
 #include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/server/ban_list.hpp"
+#include "src/unbound/server/delay_ring.hpp"
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/server/input_timing.hpp"
 #include "src/unbound/server/server_command.hpp"
@@ -117,6 +118,10 @@ inline constexpr std::string_view k_network_hiccup_line = "network hiccup: some 
 /// \brief The private line a joiner's spawn request answers with while the joiner has picked no
 ///   team yet.
 inline constexpr std::string_view k_pick_team_first_line = "pick a team first";
+
+/// \brief How much longer than the delay the ring keeps the match, in ticks: what a slow
+///   connection may fall behind before it skips to the oldest key held.
+inline constexpr std::int64_t k_delay_ring_slack_ticks = 1000;
 
 /// \brief The suits a ladder entrant with no spawn pick on record may be promoted in, in order of
 ///   preference: spawnPromoted takes the first one spawnRefusalFor does not refuse (the first one
@@ -695,8 +700,15 @@ class GameHost {
 
     /// \brief The spectator delay in whole seconds (GameConfig::spectator_delay_s), captured once
     ///   at host start like setRespawnDelay; 0 (the default) turns the delay off.
-    /// \pre `seconds >= 0`.
-    void setSpectatorDelay(int seconds) { m_spectator_delay_s = seconds; }
+    /// \detail Above 0 the host records the match in a DelayRing from this call on: the ring is
+    ///   ticked at the end of every tick() with the world after it, and gets every datagram the
+    ///   record feed would get while on (see setRecordFeed), whether or not the feed is on, except
+    ///   the chat lines typed by an agent on k_spectator_team. The convergent group goes to a new
+    ///   ring at the start of the first tick() after this call, so it holds what the host was
+    ///   configured with in between. A further call above 0 starts over with an empty ring; 0
+    ///   drops it.
+    /// \pre `0 <= seconds <= 65535`. Between ticks.
+    void setSpectatorDelay(int seconds);
 
     /// \brief The value setSpectatorDelay stored; 0 before any call.
     [[nodiscard]] int spectatorDelay() const { return m_spectator_delay_s; }
@@ -1510,10 +1522,15 @@ class GameHost {
     ///   nothing without an agent id. Called once, when its agent id is first assigned.
     void sendTeamBacklog(Joiner& joiner);
 
-    /// \brief Queues `datagram` on the record feed while it is on.
+    /// \brief Queues `datagram` on the record feed while it is on, and gives it to the delay ring
+    ///   while there is one.
     void feedRecord(std::vector<std::byte> const& datagram);
-    /// \brief Queues the convergent group (see setRecordFeed) while the record feed is on.
-    void feedConvergent();
+    /// \brief The convergent group as it stands now, in setRecordFeed's order.
+    [[nodiscard]] std::vector<std::vector<std::byte>> convergentGroup() const;
+    /// \brief Whether feedRecord has a taker: the record feed is on or there is a delay ring.
+    [[nodiscard]] bool feedsAnything() const { return m_record_feed_enabled || m_delay_ring; }
+    /// \brief The session info as it is announced now.
+    [[nodiscard]] SessionInfoData sessionInfo() const;
     /// \brief `m_link->broadcast(datagram)`, fed to the record feed as well.
     void broadcastAndFeed(std::vector<std::byte> datagram);
     // Routes one accepted line to whoever the server says may see it: the local
@@ -1793,8 +1810,12 @@ class GameHost {
     std::vector<MatchEventData> m_match_events;
     // See setRespawnDelay.
     double m_respawn_delay_s = 1.0;
-    // See setSpectatorDelay.
+    // See setSpectatorDelay: the delay, the match recorded for the delayed joiners (set exactly
+    // while the delay is above 0), and whether that ring still waits for its first convergent
+    // group.
     int m_spectator_delay_s = 0;
+    std::optional<DelayRing> m_delay_ring;
+    bool m_delay_ring_is_new = false;
     // See setSpawnReservationDistance; stored in mm to match SpawnPoint/selectSpawn's own unit.
     double m_reservation_mm = 5000.0;
     // See setSliceViewAllowed.

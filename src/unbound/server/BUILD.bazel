@@ -366,6 +366,7 @@ cc_library(
         "//src/unbound/world:team_palette",
         ":ban_list",
         ":chat_commands",
+        ":delay_ring",
         ":game_server",
         ":input_timing",
         ":record_feed",

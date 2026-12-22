@@ -57,6 +57,8 @@ namespace {
 // badly stalled client) just falls back to raw snapshots.
 constexpr std::size_t k_max_cached_snapshots = 64;
 
+constexpr std::int64_t k_ticks_per_second = 1'000'000'000 / k_physics_tick_ns;
+
 // A direction's unit horizontal component, quantized to SpawnMarkerData/SpawnRequestData's
 // milli-units.
 std::int32_t dirMilli(double component) {
@@ -584,11 +586,18 @@ SimRulesData GameHost::simRules() const {
 }
 
 void GameHost::deliverChat(ChatLine const& line) {
-    feedRecord(encodeChatLine(line));
+    std::vector<std::byte> const datagram = encodeChatLine(line);
+    bool const typed_by_spectator = line.from_agent != k_server_chat_agent_id &&
+                                    m_server.teamOf(line.from_agent) == k_spectator_team;
+    if (!typed_by_spectator) {
+        feedRecord(datagram);
+    } else if (m_record_feed_enabled) {
+        m_record_feed.push_back(datagram);
+    }
     if (m_server.chatVisibleTo(line, k_ego_agent_id)) m_local_chat.push_back(line);
     for (Joiner& joiner : m_joiners) {
         if (joiner.agent_id && m_server.chatVisibleTo(line, *joiner.agent_id)) {
-            joiner.reliable.send(encodeChatLine(line));
+            joiner.reliable.send(datagram);
         }
     }
 }
@@ -806,6 +815,13 @@ bool GameHost::isAdmin(std::uint64_t agent_id) const {
     return std::ranges::any_of(m_joiners, [&](Joiner const& joiner) {
         return joiner.is_admin && joiner.agent_id == agent_id;
     });
+}
+
+void GameHost::setSpectatorDelay(int seconds) {
+    m_spectator_delay_s = seconds;
+    m_delay_ring.reset();
+    if (seconds > 0) m_delay_ring.emplace(seconds * k_ticks_per_second + k_delay_ring_slack_ticks);
+    m_delay_ring_is_new = m_delay_ring.has_value();
 }
 
 bool GameHost::joinerDelayed(Joiner const& joiner) const {
@@ -1061,8 +1077,6 @@ std::vector<PendingCommand> GameHost::takePendingCommands() {
 
 namespace {
 
-constexpr std::int64_t k_ticks_per_second = 1'000'000'000 / k_physics_tick_ns;
-
 // A joiner stream's retransmission timeout until its first round-trip sample: one snapshot
 // period.
 constexpr std::int64_t k_host_stream_initial_rto_ticks = 5;
@@ -1177,10 +1191,7 @@ void GameHost::changeMap(std::string map_name, GameMap map, WorldState initial) 
     m_local_spawn_marker.reset();
     m_local_last_spawn_request.reset();
     m_spawn_markers_dirty = true;
-    SessionInfoData const session_info{
-        m_server.state().rules.constraint, m_respawn_delay_s, m_reservation_mm / 1000.0,
-        m_server_info_base.map_name,
-        m_slice_view_allowed || m_server.state().rules.constraint.clamped()};
+    SessionInfoData const session_info = sessionInfo();
     // Sent once plainly (the fast path) and once through each joiner's reliable stream, so a
     // lossy link cannot lose them for good; the stream delivers in order, after every old-map
     // batch still unacked and before the first new-map one. The client adopts whichever copy
@@ -1200,7 +1211,9 @@ void GameHost::changeMap(std::string map_name, GameMap map, WorldState initial) 
         queueAllLoadouts(joiner);
     }
     m_link->broadcast(encodeMatchState(matchState()));
-    feedConvergent();
+    if (feedsAnything()) {
+        for (std::vector<std::byte> const& datagram : convergentGroup()) feedRecord(datagram);
+    }
 }
 
 bool GameHost::matchStateChangedSinceBroadcast() const {
@@ -1580,10 +1593,7 @@ void GameHost::onHello(PeerId peer, std::uint32_t nonce) {
     // spawn via the bird's-eye picker and follows up with a SpawnRequest.
     // Session info BEFORE the welcome: the joiner needs the map name to load
     // the correct map before building its GameClient from the welcome's world.
-    m_link->sendTo(peer, encodeSessionInfo(SessionInfoData{
-                             m_server.state().rules.constraint, m_respawn_delay_s,
-                             m_reservation_mm / 1000.0, m_server_info_base.map_name,
-                             m_slice_view_allowed || m_server.state().rules.constraint.clamped()}));
+    m_link->sendTo(peer, encodeSessionInfo(sessionInfo()));
     // Report its id (or the unspawned sentinel) + world.
     m_link->sendTo(peer, encodeWelcome(joiner->agent_id.value_or(k_unspawned_agent_id),
                                        m_server.state(), m_map_generation, joiner->reliable.epoch(),
@@ -2365,6 +2375,7 @@ void GameHost::routeActionVerdicts() {
 
 void GameHost::feedRecord(std::vector<std::byte> const& datagram) {
     if (m_record_feed_enabled) m_record_feed.push_back(datagram);
+    if (m_delay_ring) m_delay_ring->observe(datagram);
 }
 
 void GameHost::broadcastAndFeed(std::vector<std::byte> datagram) {
@@ -2375,21 +2386,20 @@ void GameHost::broadcastAndFeed(std::vector<std::byte> datagram) {
 void GameHost::setRecordFeed(bool enabled) {
     if (enabled == m_record_feed_enabled) return;
     m_record_feed_enabled = enabled;
-    m_record_feed.clear();
-    feedConvergent();
+    m_record_feed = enabled ? convergentGroup() : std::vector<std::vector<std::byte>>{};
 }
 
-void GameHost::feedConvergent() {
-    if (!m_record_feed_enabled) return;
-    feedRecord(encodeRoster(roster()));
-    feedRecord(encodeSpawnMarkers(spawnMarkers()));
-    feedRecord(encodeStats(scores()));
-    feedRecord(encodeSessionInfo(
-        SessionInfoData{m_server.state().rules.constraint, m_respawn_delay_s,
-                        m_reservation_mm / 1000.0, m_server_info_base.map_name,
-                        m_slice_view_allowed || m_server.state().rules.constraint.clamped()}));
-    feedRecord(encodeMatchState(matchState()));
-    feedRecord(encodeSimRules(simRules()));
+SessionInfoData GameHost::sessionInfo() const {
+    MovementConstraint const& constraint = m_server.state().rules.constraint;
+    return SessionInfoData{constraint, m_respawn_delay_s, m_reservation_mm / 1000.0,
+                           m_server_info_base.map_name,
+                           m_slice_view_allowed || constraint.clamped()};
+}
+
+std::vector<std::vector<std::byte>> GameHost::convergentGroup() const {
+    return {encodeRoster(roster()),         encodeSpawnMarkers(spawnMarkers()),
+            encodeStats(scores()),          encodeSessionInfo(sessionInfo()),
+            encodeMatchState(matchState()), encodeSimRules(simRules())};
 }
 
 std::vector<std::vector<std::byte>> GameHost::takeRecordFeed() {
@@ -2408,6 +2418,12 @@ void GameHost::setRecordingStatus(std::optional<replay::Fidelity> recording,
 }
 
 void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* debug_out) {
+    if (m_delay_ring_is_new) {
+        for (std::vector<std::byte> const& datagram : convergentGroup()) {
+            m_delay_ring->observe(datagram);
+        }
+        m_delay_ring_is_new = false;
+    }
     // Client-liveness, per joiner: a healthy client sends input batches every
     // tick, so a long silence means it's gone -- remove its body and free its
     // slot (a returning client Hellos and spawns fresh with a new id via the
@@ -2519,7 +2535,7 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
     for (MatchEventData const& event : m_match_events) {
         match_event_datagrams.push_back(encodeMatchEvent(event));
     }
-    if (m_record_feed_enabled) {
+    if (feedsAnything()) {
         for (std::vector<std::byte> const& datagram : match_event_datagrams) feedRecord(datagram);
         for (std::vector<std::byte> const& datagram : summary_datagrams) feedRecord(datagram);
         for (std::vector<std::byte> const& datagram :
@@ -2712,10 +2728,7 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
         // Session info (clamp + respawn delay) on the same cadence: heals a
         // lost join-time announce (both are fixed for the session, so
         // re-sending is cheap).
-        broadcastAndFeed(encodeSessionInfo(
-            SessionInfoData{m_server.state().rules.constraint, m_respawn_delay_s,
-                            m_reservation_mm / 1000.0, m_server_info_base.map_name,
-                            m_slice_view_allowed || m_server.state().rules.constraint.clamped()}));
+        broadcastAndFeed(encodeSessionInfo(sessionInfo()));
         // Match state + sim rules on the same cadence: convergent, so a lost
         // datagram heals itself.
         broadcastAndFeed(encodeMatchState(matchState()));
@@ -2736,6 +2749,9 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
     m_last_broadcast_overtime = m_server.match().overtime;
     m_last_broadcast_lines = m_server.shootoutShownLines();
     m_last_broadcast_scores = m_server.match().team_scores;
+    if (m_delay_ring) {
+        m_delay_ring->tick(m_server.state(), m_server.presentation(), m_map_generation);
+    }
     // Reliable sub-streams: first sends, timeout resends, and the ack owed to
     // each joiner. Empty on a healthy link once everything queued is acked.
     for (Joiner& joiner : m_joiners) {
