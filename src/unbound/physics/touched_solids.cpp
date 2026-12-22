@@ -47,6 +47,28 @@ std::vector<SurfaceContact> contactsAt(SolidSet const& solids, Vec3<Length> cons
     return queryStructureContacts(solids, centre, centre, radius);
 }
 
+/// \brief A solid's face as a body at some place sees it.
+struct SeenFace {
+    Vec3<double> normal;
+    /// \brief The body's surface from the face's plane, negative behind it.
+    double clearance_mm = 0.0;
+};
+
+/// \brief The face `solid` shows to a sphere of radius `radius` that stands `offset_mm` beside
+/// `at`,
+///   with the clearance the same sphere has from it at `at`; nullopt when none is within `reach` of
+///   the centre beside.
+/// \pre `solid` holds one solid.
+std::optional<SeenFace> faceSeenFrom(SolidSet const& solid, Vec3<Length> const& at,
+                                     Vec3<double> const& offset_mm, Length radius, Length reach) {
+    std::vector<SurfaceContact> const contacts =
+        contactsAt(solid, at + asLengths(offset_mm), reach);
+    if (contacts.empty()) return std::nullopt;
+    SurfaceContact const& c = contacts.front();
+    return SeenFace{c.normal, (reach - c.penetration - radius).numerical_value_in(mm) -
+                                  dot(offset_mm, c.normal)};
+}
+
 /// \brief The longest part of `motion` that leads into none of `slides`: itself, else without its
 ///   part along one face, else along the crease of two, else zero.
 Vec3<double> slideAlong(Vec3<double> const& motion, std::span<SolidSlide const> slides) {
@@ -81,23 +103,50 @@ double edgeAheadMm(double radius_mm) { return std::sqrt(2.0 * radius_mm * k_grou
 /// \brief Where `body`, stopped at its bottom_mm by `met`, goes on when it is set back, or nullopt
 ///   when `met` stops it.
 /// \detail The body is moved off each of the `touched` solids in turn, until it is
-///   k_sweep_clearance_mm clear of it. Free of `met` there, it met a face those solids hide.
+///   k_sweep_clearance_mm clear of it. Each is judged k_ground_epsilon_mm back along the leg: just
+///   beyond a wall's end the nearest face is the end, and off that one the body would be moved on
+///   into `met`. Free of `met` there, it met a face those solids hide.
 std::optional<Vec3<double>> setBack(SolidSet const& solids, MovingBody const& body,
                                     std::span<std::size_t const> touched,
                                     StructurePrimitive const& met) {
-    Length const radius = (body.radius_mm + k_sweep_clearance_mm) * mm;
+    double const length_mm = std::sqrt(dot(body.motion_mm, body.motion_mm));
+    Vec3<double> const back =
+        length_mm > 0.0 ? body.motion_mm * (-k_ground_epsilon_mm / length_mm) : Vec3<double>{};
+    Length const radius = body.radius_mm * mm;
     Vec3<double> clear = body.bottom_mm;
     bool moved = false;
     for (std::size_t const i : touched) {
-        for (SurfaceContact const& c : contactsAt(solids.single(i), asLengths(clear), radius)) {
-            clear = clear + c.normal * c.penetration.numerical_value_in(mm);
-            moved = true;
-        }
+        std::optional<SeenFace> const face = faceSeenFrom(
+            solids.single(i), asLengths(clear), back, radius, radius + k_sweep_clearance_mm * mm);
+        if (!face.has_value() || face->clearance_mm >= k_sweep_clearance_mm) continue;
+        clear = clear + face->normal * (k_sweep_clearance_mm - face->clearance_mm);
+        moved = true;
     }
     if (!moved || firstHit(met, {.bottom_mm = clear, .radius_mm = body.radius_mm})) {
         return std::nullopt;
     }
     return clear;
+}
+
+/// \brief The face a body leaves `solid` through, with the clearance it has from it at `judged`, or
+///   nullopt when its centre lies at most k_sweep_clearance_mm inside `solid` there, or still
+///   inside it k_ground_epsilon_mm further along `motion`.
+/// \detail A pipe's overlap knows its shell and lips but not its length ends: just inside an end
+///   face it answers with the bore's normal, a whole wall's depth away.
+/// \param contact the contact of `solid`, a set of one, at `judged` within `reach`.
+std::optional<SeenFace> leftThrough(SolidSet const& solid, SurfaceContact const& contact,
+                                    Vec3<Length> const& judged, Vec3<double> const& motion,
+                                    Length radius, Length reach) {
+    double const length_mm = std::sqrt(dot(motion, motion));
+    double const depth_mm = (contact.penetration - reach).numerical_value_in(mm);
+    if (depth_mm <= k_sweep_clearance_mm || length_mm == 0.0) return std::nullopt;
+    Vec3<double> const ahead = motion * (k_ground_epsilon_mm / length_mm);
+    std::optional<SeenFace> const face =
+        faceSeenFrom(solid, judged, ahead, radius, reach + k_sweep_clearance_mm * mm);
+    if (!face.has_value()) return std::nullopt;
+    double const outside_mm =
+        face->clearance_mm + radius.numerical_value_in(mm) + dot(ahead, face->normal);
+    return outside_mm > 0.0 ? face : std::nullopt;
 }
 
 }  // namespace
@@ -123,6 +172,13 @@ TouchedSolids touchedSolids(SolidSet const& solids, MovingBody const& body,
     bool lifted = ground_gap_mm.has_value();
     std::vector<SurfaceContact> opposed;
     for (SurfaceContact const& c : contactsAt(solids, judged, reach)) {
+        if (std::optional<SeenFace> const face =
+                leftThrough(solids.single(c.solid_index), c, judged, motion, radius, reach)) {
+            touched.indices.push_back(c.solid_index);
+            lift_off(face->normal, face->clearance_mm + dot(touched.lift_mm, face->normal));
+            lifted = lifted || dot(motion, face->normal) <= k_along_face_slope * length_mm;
+            continue;
+        }
         bool const centre_on_surface =
             std::abs((reach - c.penetration).numerical_value_in(mm)) < k_touch_noise_mm;
         double const along_normal = dot(motion, c.normal);
@@ -151,20 +207,23 @@ TouchedSolids touchedSolids(SolidSet const& solids, MovingBody const& body,
         std::vector<SurfaceContact> const again =
             contactsAt(solids.single(candidate.solid_index), at, near);
         if (again.empty()) continue;
-        Vec3<double> normal = again.front().normal;
+        SeenFace face{again.front().normal,
+                      (near - again.front().penetration - radius).numerical_value_in(mm)};
         bool const leaves_a_face = !lifted && !touched.indices.empty();
         if (leaves_a_face &&
-            -dot(motion, normal) * body.radius_mm < k_edge_margin * ahead_mm * length_mm) {
-            std::vector<SurfaceContact> const ahead =
-                contactsAt(solids.single(candidate.solid_index),
-                           at + asLengths(motion) * (ahead_mm / length_mm), reach);
-            if (ahead.empty()) continue;
-            normal = ahead.front().normal;
+            -dot(motion, face.normal) * body.radius_mm < k_edge_margin * ahead_mm * length_mm) {
+            std::optional<SeenFace> const ahead =
+                faceSeenFrom(solids.single(candidate.solid_index), at,
+                             motion * (ahead_mm / length_mm), radius, reach);
+            if (!ahead.has_value()) continue;
+            face = *ahead;
         }
         lifted = true;
         touched.indices.push_back(candidate.solid_index);
-        if (dot(motion, normal) < 0.0) touched.slides.push_back({candidate.solid_index, normal});
-        lift_off(normal, (near - again.front().penetration - radius).numerical_value_in(mm));
+        if (dot(motion, face.normal) < 0.0) {
+            touched.slides.push_back({candidate.solid_index, face.normal});
+        }
+        lift_off(face.normal, face.clearance_mm);
     }
     touched.motion_mm = slideAlong(motion, touched.slides);
     return touched;

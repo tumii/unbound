@@ -382,6 +382,10 @@ struct ContactRule {
 ///        decides whether the round meets it: the end edge of a flush solid beside the one the
 ///        round rolls on. One within reach is touched, and a slide when `S` leads into the normal
 ///        found there.
+///      - Leaving a solid: a judged centre more than 1 mm inside a solid, but outside it
+///        `k_ground_epsilon_mm` further along `S`, leaves through the face seen from there, for
+///        example a pipe's end face. The solid is touched, no slide, and lifts the round off that
+///        face.
 ///      - Leaving a face: `a = sqrt(2 r k_ground_epsilon_mm)` is the farthest an edge within reach
 ///        can lie ahead of a round of radius `r`. While such a round touches a solid but does not
 ///        count as lifted, one of the others that opposes `S` only slightly
@@ -414,11 +418,12 @@ struct ContactRule {
 ///      applies to `S` itself. A new contact; a solid of any thickness stops a round of any size
 ///      and speed. Set-back, only for a round that touches a solid at its start: `S` is straight, a
 ///      touched concave wall is not, so the round can be inside that wall where it meets the next,
-///      flush one. There it is moved out of the touched solids, to 1 mm of clearance; if it then
-///      does not touch the solid it met, it flies on from there with the rest of `S`. `S` then ends
-///      moved by all set-backs, or at the contact found after them, less the lift. So a round
-///      follows the inside of a pipe across the joint to a flush next one; the end face of a
-///      narrower one that stands out from the wall is still a contact.
+///      flush one, also across a gap of a fraction of a millimetre. There it is moved out of the
+///      touched solids, to 1 mm of clearance from their faces; if it then does not touch the solid
+///      it met, it flies on from there with the rest of `S`. `S` then ends moved by all set-backs,
+///      or at the contact found after them, less the lift. So a round follows the inside of a pipe
+///      across the joint to a flush next one; the end face of a narrower one that stands out from
+///      the wall is still a contact. A small gain in speed off the wall can remain at such a joint.
 ///   4. Region boundaries: a crossing where a boundary at the round's own height opposes `S` is a
 ///      new contact, and the round is pushed out of every boundary it touches there. A crossing at
 ///      a height without a wall is passed in a straight line. Without a new contact, the
