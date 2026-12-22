@@ -42,6 +42,7 @@
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/mode_change.hpp"
 #include "unbound/game/player_limit.hpp"
+#include "unbound/game/team_playable.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent_identity.hpp"
 
@@ -1750,6 +1751,10 @@ void GameHost::applyTeamRequest(Joiner& joiner, TeamRequestData const& request) 
         return;
     }
     if (!joiner.agent_id) {
+        if (request.kind == TeamRequestKind::k_join_team &&
+            !teamPlayable(request.team_id, m_server.modeRules().team_count)) {
+            return;
+        }
         joiner.pending_team = request.kind == TeamRequestKind::k_spectate
                                   ? std::optional<std::uint8_t>{}
                                   : std::optional<std::uint8_t>{request.team_id};

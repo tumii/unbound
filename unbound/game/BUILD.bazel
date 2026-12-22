@@ -119,6 +119,7 @@ cc_library(
     deps = [
         ":game_mode",
         ":round_roster",
+        ":team_playable",
     ],
 )
 

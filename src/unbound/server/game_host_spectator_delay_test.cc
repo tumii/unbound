@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <exception>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -22,6 +23,7 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_phase.hpp"
+#include "unbound/game/player_role.hpp"
 #include "unbound/game/poll_state.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
@@ -43,6 +45,7 @@ struct Peer {
     bool wants_body = true;  // answers an unspawned Welcome with a spawn request
     suit::SuitType suit = suit::SuitType::k_light;
     std::vector<ChatLine> chat;
+    std::vector<MessageType> received;  // every decodable datagram's type, in arrival order
 };
 
 struct Rig {
@@ -63,6 +66,7 @@ struct Rig {
             }
         }
         for (std::vector<std::byte> const& dg : inner) {
+            peer.received.push_back(messageType(dg));
             switch (messageType(dg)) {
                 case MessageType::k_chat_line:
                     peer.chat.push_back(decodeChatLine(dg));
@@ -327,9 +331,33 @@ struct IdlessRig {
         w.chat.clear();
     }
 
-    void request(TeamRequestKind kind, std::uint8_t team = 0) {
-        w.stream.send(encodeTeamRequest(TeamRequestData{kind, team}));
+    void request(TeamRequestKind kind, std::uint8_t team = 0,
+                 PlayerRole role = PlayerRole::k_flex) {
+        w.stream.send(encodeTeamRequest(TeamRequestData{kind, team, role}));
         rig.pump(peers, 6);
+    }
+
+    void pick(std::uint8_t team, PlayerRole role = PlayerRole::k_flex) {
+        request(TeamRequestKind::k_join_team, team, role);
+    }
+
+    // One spawn request of `from`, with time for its answer.
+    void requestSpawn(Peer& from) {
+        from.link->send(encodeSpawnRequest(SpawnRequestData{defaultLoadout(from.suit), 0, 0}));
+        rig.pump(peers, 6);
+    }
+
+    // Lets P say Hello, ask for an automatic team without an agent id, and spawn; returns its team.
+    std::uint8_t autoTeamOfSecondJoiner() {
+        p.wants_body = false;
+        peers.push_back(&p);
+        p.link->send(encodeHello());
+        rig.pump(peers, 6);
+        p.stream.send(encodeTeamRequest(TeamRequestData{TeamRequestKind::k_auto_team, 0}));
+        rig.pump(peers, 6);
+        requestSpawn(p);
+        EXPECT_NE(p.agent_id, k_unspawned_agent_id) << "setup: P never spawned";
+        return rig.teamOf(p.agent_id);
     }
 
     void say(std::string const& text) { rig.say(w, peers, text); }
@@ -431,6 +459,116 @@ TEST(GameHostJoinerDelayedTest, AModeChangeThatDropsThePendingTeamDelaysAgain) {
     EXPECT_FALSE(d.delayed()) << "tdm keeps the pending team";
     changeModeTo(d, ModeKind::k_ffa);
     EXPECT_TRUE(d.delayed()) << "ffa drops it";
+}
+
+// --- picks of a team the mode has not got, without an agent id ----------------------------------
+
+std::size_t countOf(Peer const& peer, MessageType type) {
+    return static_cast<std::size_t>(std::count(peer.received.begin(), peer.received.end(), type));
+}
+
+TEST(GameHostIdlessPickTest, ATeamTheModeHasNotGotLeavesTheJoinerDelayedAndIsNotAnswered) {
+    ASSERT_EQ(rulesFor(ModeKind::k_tdm).team_count, 2) << "test setup";
+    for (std::uint8_t const team : {0, 3, 4}) {
+        SCOPED_TRACE(static_cast<int>(team));
+        IdlessRig d;
+        d.w.received.clear();
+        d.pick(team);
+        EXPECT_TRUE(d.delayed());
+        for (MessageType const type : {MessageType::k_chat_line, MessageType::k_team_assigned,
+                                       MessageType::k_welcome, MessageType::k_respawn_refused}) {
+            EXPECT_EQ(countOf(d.w, type), 0u) << "message type " << static_cast<int>(type);
+        }
+    }
+}
+
+TEST(GameHostIdlessPickTest, ASpawnRequestAfterARefusedPickIsAnsweredAsOneWithoutAPick) {
+    for (std::uint8_t const team : {0, 3, 4}) {
+        SCOPED_TRACE(static_cast<int>(team));
+        IdlessRig d;
+        d.pick(team);
+        d.w.received.clear();
+        d.requestSpawn(d.w);
+        EXPECT_EQ(serverLinesEqual(d.w, k_pick_team_first_line), 1u);
+        EXPECT_EQ(countOf(d.w, MessageType::k_welcome), 1u);
+        EXPECT_EQ(d.w.agent_id, k_unspawned_agent_id);
+        EXPECT_TRUE(d.rig.host.clientIds().empty());
+        EXPECT_TRUE(d.rig.host.spawnMarkers().empty());
+        EXPECT_TRUE(d.delayed());
+    }
+}
+
+TEST(GameHostIdlessPickTest, AValidPickSurvivesALaterRefusedOne) {
+    for (std::uint8_t const team : {0, 3, 4}) {
+        SCOPED_TRACE(static_cast<int>(team));
+        IdlessRig d;
+        d.pick(2);
+        d.pick(team);
+        EXPECT_FALSE(d.delayed());
+        d.requestSpawn(d.w);
+        ASSERT_NE(d.w.agent_id, k_unspawned_agent_id);
+        EXPECT_EQ(d.rig.teamOf(d.w.agent_id), 2);
+    }
+}
+
+TEST(GameHostIdlessPickTest, ARefusedPickAfterSpectatingKeepsTheJoinerSpectating) {
+    IdlessRig d;
+    d.pick(1);
+    d.request(TeamRequestKind::k_spectate);
+    d.pick(3);
+    EXPECT_TRUE(d.delayed());
+}
+
+TEST(GameHostIdlessPickTest, ARefusedPickLeavesTheRoleOfTheValidOne) {
+    ASSERT_TRUE(modeHasRoles(ModeKind::k_ctf)) << "test setup";
+    ASSERT_EQ(rulesFor(ModeKind::k_ctf).team_count, 2) << "test setup";
+    IdlessRig d(ModeKind::k_ctf);
+    d.pick(1, PlayerRole::k_defense);
+    d.pick(3, PlayerRole::k_capper);
+    d.requestSpawn(d.w);
+    ASSERT_NE(d.w.agent_id, k_unspawned_agent_id);
+    std::vector<ScoreEntryData> const rows = d.rig.host.scores();
+    auto const row = std::find_if(rows.begin(), rows.end(), [&](ScoreEntryData const& r) {
+        return r.agent_id == d.w.agent_id;
+    });
+    ASSERT_NE(row, rows.end());
+    EXPECT_EQ(row->team_id, 1);
+    EXPECT_EQ(row->role, PlayerRole::k_defense);
+}
+
+TEST(GameHostIdlessPickTest, InATeamlessModeTeamZeroCountsAndTeamOneDoesNot) {
+    ASSERT_EQ(rulesFor(ModeKind::k_ffa).team_count, 0) << "test setup";
+    for (std::uint8_t const team : {0, 1}) {
+        SCOPED_TRACE(static_cast<int>(team));
+        IdlessRig d(ModeKind::k_ffa);
+        ASSERT_TRUE(d.delayed()) << "before any pick";
+        d.pick(team);
+        EXPECT_EQ(d.delayed(), team != 0);
+        d.requestSpawn(d.w);
+        ASSERT_NE(d.w.agent_id, k_unspawned_agent_id) << "a teamless mode needs no pick";
+        EXPECT_EQ(d.rig.teamOf(d.w.agent_id), k_merc_team);
+    }
+}
+
+TEST(GameHostIdlessPickTest, ARefusedPickDoesNotChangeAnotherJoinersAutoTeam) {
+    IdlessRig silent;
+    std::uint8_t const expected = silent.autoTeamOfSecondJoiner();
+    for (std::uint8_t const team : {0, 3, 4}) {
+        SCOPED_TRACE(static_cast<int>(team));
+        IdlessRig d;
+        d.pick(team);
+        EXPECT_EQ(d.autoTeamOfSecondJoiner(), expected);
+    }
+}
+
+TEST(GameHostIdlessPickTest, AnAutoTeamStillAvoidsTheValidPickARefusedOneFollowed) {
+    for (std::uint8_t const valid : {1, 2}) {
+        SCOPED_TRACE(static_cast<int>(valid));
+        IdlessRig d;
+        d.pick(valid);
+        d.pick(3);
+        EXPECT_EQ(d.autoTeamOfSecondJoiner(), 3 - valid) << "the emptier of the two teams";
+    }
 }
 
 // --- /admin without an agent id -----------------------------------------------------------------
@@ -675,6 +813,21 @@ TEST(GameHostIdlessAdminTest, SmokeAWatcherWithoutAnIdLogsInAndWatchesLive) {
     EXPECT_EQ(serverLinesEqual(d.w, "you are admin"), 1u);
     EXPECT_FALSE(d.delayed());
     EXPECT_TRUE(d.rig.host.clientIds().empty()) << "the login gave it an agent id";
+}
+
+// Delay 60, tdm: a joiner says Hello, asks for a team tdm has not got and stays delayed, then picks
+// team 1, watches live, and spawns there.
+TEST(GameHostIdlessPickTest, SmokeARefusedPickThenAValidOneThenASpawn) {
+    IdlessRig d;
+    ASSERT_TRUE(d.delayed());
+    d.pick(3);
+    EXPECT_TRUE(d.delayed());
+    d.pick(1);
+    EXPECT_FALSE(d.delayed());
+    d.requestSpawn(d.w);
+    ASSERT_NE(d.w.agent_id, k_unspawned_agent_id);
+    EXPECT_EQ(d.rig.teamOf(d.w.agent_id), 1);
+    EXPECT_FALSE(d.delayed());
 }
 
 }  // namespace
