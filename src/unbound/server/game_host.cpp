@@ -1727,9 +1727,10 @@ void GameHost::sendTeamAssigned(Joiner& joiner, TeamAssignedData data) {
 }
 
 /// \brief `joiner`'s team as the host has it: its agent's team when it has an id, else its
-///   pending pick, else 0.
+///   pending pick, else k_spectator_team when its last team request was to spectate, else 0.
 std::uint8_t GameHost::joinerTeam(Joiner const& joiner) const {
-    return joiner.agent_id ? m_server.teamOf(*joiner.agent_id) : joiner.pending_team.value_or(0);
+    if (joiner.agent_id) return m_server.teamOf(*joiner.agent_id);
+    return joiner.pending_team.value_or(joiner.spectate_requested ? k_spectator_team : 0);
 }
 
 /// \brief Restates what `joiner`'s full reliable outbox refused, once there is room for it.
@@ -1970,6 +1971,7 @@ std::optional<PeerId> GameHost::applySpawnRequest(Joiner& joiner, SpawnRequestDa
 }
 
 void GameHost::applyTeamRequest(Joiner& joiner, TeamRequestData const& request) {
+    joiner.spectate_requested = request.kind == TeamRequestKind::k_spectate;
     if (request.kind == TeamRequestKind::k_auto_team) {
         if (!joiner.agent_id) {
             // Reserve against every OTHER id-less joiner's already-
@@ -2002,9 +2004,8 @@ void GameHost::applyTeamRequest(Joiner& joiner, TeamRequestData const& request) 
                                   : std::optional<std::uint8_t>{request.team_id};
         joiner.pending_role =
             request.kind == TeamRequestKind::k_spectate ? PlayerRole::k_flex : request.role;
-        return;
-    }
-    if (request.kind == TeamRequestKind::k_spectate && m_server.isDuelist(*joiner.agent_id)) {
+    } else if (request.kind == TeamRequestKind::k_spectate &&
+               m_server.isDuelist(*joiner.agent_id)) {
         std::ignore = requestForfeit(*joiner.agent_id);
     } else if (request.kind == TeamRequestKind::k_spectate) {
         m_server.assignSpectator(*joiner.agent_id);
@@ -2013,6 +2014,7 @@ void GameHost::applyTeamRequest(Joiner& joiner, TeamRequestData const& request) 
                              m_server.teamOf(*joiner.agent_id) == request.team_id;
         if (on_team) std::ignore = m_server.setAgentRole(*joiner.agent_id, request.role);
     }
+    if (joiner.delayed) sendTeamAssigned(joiner, TeamAssignedData{joinerTeam(joiner), false});
 }
 
 void GameHost::flushDeferredRequests() {

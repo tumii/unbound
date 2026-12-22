@@ -370,7 +370,10 @@ struct VersionRefusals {
 ///     starts_in_s is the whole seconds, rounded up, until the first batch is due. With
 ///     spectatorDelay() 0 no k_delay_state is ever sent.
 ///     To a delayed joiner on a team, k_team_assigned{its team, forced false} follows every
-///     k_delay_state{true}.
+///     k_delay_state{true}. Every team request the host takes from a delayed joiner, a spectate one
+///     included, is answered with k_team_assigned{the team it now has, forced false}
+///     (k_spectator_team for a spectator), since no stats row tells it; one that is ignored (see
+///     "Team request role") is not.
 ///     To delayed: at the start of that tick(), or right after its server step.
 ///     To live: at the end of that tick(), after everything else the tick sends plainly, so the
 ///     joiner is served as a delayed one until then. The order of sends is: (1) on its reliable
@@ -810,10 +813,11 @@ class GameHost {
     ///   - on a team (its agent's, or its pending pick): never while matchDelayed() is false, else
     ///     true once it has been without a body for k_team_bodiless_live_ticks in total while
     ///     matchDelayed() and owed a body, counted by tick(). A body in the world sets that time
-    ///     back to 0; a team request, spectating, a Hello or a map or mode change does not. It is
-    ///     not owed one while its last spawn request (none since the last map or mode change:
-    ///     always owed) could give it none: eliminated, waiting in a running shootout round, or its
-    ///     team out of lives. A full suit does not count.
+    ///     back to 0 while matchDelayed(); a team request, spectating, a Hello or a map or mode
+    ///     change does not. It is not owed one while its last spawn request (none since the last
+    ///     map or mode change: always owed) could give it none: eliminated, waiting while a
+    ///     shootout round runs or in the intermission after it, or its team out of lives. A full
+    ///     suit does not count.
     ///   Read at every call; what the joiner is sent follows on the next tick() (see "Delay
     ///   switch").
     [[nodiscard]] bool joinerDelayed(PeerId peer) const;
@@ -1510,6 +1514,8 @@ class GameHost {
         // picks a team first, so the pick lands here and is applied (and used
         // to place the spawn) the moment addAgent mints the id.
         std::optional<std::uint8_t> pending_team;
+        // Its last team request was to spectate: what joinerTeam tells a joiner without an id.
+        bool spectate_requested = false;
         // The role picked with pending_team, applied right after it (see setAgentRole).
         PlayerRole pending_role = PlayerRole::k_flex;
         // This joiner's most recently requested spawn (suit + raw, pre-clamp
@@ -1703,8 +1709,8 @@ class GameHost {
     [[nodiscard]] std::optional<std::uint8_t> playingTeam(Joiner const& joiner) const;
     /// \brief Whether `joiner`, on `team` and without a body, could get one by asking for it.
     /// \detail True without a last_spawn_request. With one, false when its agent is eliminated or
-    ///   may have no body in the running shootout round, or when `team` is out of lives; a full
-    ///   suit leaves it true, since another one can be picked.
+    ///   may have no body in the running shootout round or the intermission after it, or when
+    ///   `team` is out of lives; a full suit leaves it true, since another one can be picked.
     [[nodiscard]] bool owedBody(Joiner const& joiner, std::uint8_t team) const;
     /// \brief One tick() of every joiner's bodiless_ticks, as joinerDelayed(PeerId) describes the
     ///   count; nothing while matchDelayed() is false.
@@ -1782,7 +1788,9 @@ class GameHost {
     /// \brief A k_team_request past the team request limit: an auto or explicit team, a
     ///   spectate (a forfeit for a duelist) and the role, held as pending for a joiner without id.
     /// \detail A k_join_team of a joiner without id for a team that is not teamPlayable changes
-    ///   and sends nothing.
+    ///   and sends nothing. Every other request of a `delayed` joiner is answered with
+    ///   k_team_assigned{joinerTeam, forced false}, also when the team did not change; of a live
+    ///   one only an auto request is.
     void applyTeamRequest(Joiner& joiner, TeamRequestData const& request);
     /// \brief The per-tick() flush of held requests, per joiner: a held team request when its
     ///   bucket yields a token, then, with no team request held, a held spawn request whose kind's
@@ -1849,7 +1857,8 @@ class GameHost {
     // Sends `data` as k_team_assigned on `joiner`'s stream unless a team message is owed, in which
     // case it only folds data.forced into the owed one; a refusal makes the team owed.
     void sendTeamAssigned(Joiner& joiner, TeamAssignedData data);
-    // `joiner`'s team as the host has it: its agent's team, else its pending pick, else 0.
+    // `joiner`'s team as the host has it: its agent's team, else its pending pick, else
+    // k_spectator_team when its last team request was to spectate, else 0.
     [[nodiscard]] std::uint8_t joinerTeam(Joiner const& joiner) const;
     // Once `joiner` owes anything (loadouts, team, summaries, or the hiccup line after a refusal)
     // and its outbox has k_reliable_restate_room free slots plus the chunks of every owed summary:

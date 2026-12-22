@@ -165,7 +165,9 @@ namespace unbound {
 ///   are forgotten, the live buffer is cleared, a running kill-cam or rewind and the iteration's
 ///   sounds are dropped, and the published match state keeps only mode, ladder, team count, mode
 ///   changes, suit caps and population. A client with an agent id, or one watching by its own
-///   choice, is then on k_spectator_team, until a k_team_assigned names its team. While delayed,
+///   choice, is then on k_spectator_team, until a k_team_assigned names its team; the host
+///   answers its team requests with one too. On a team it is k_owed, in a shootout as well: it is
+///   not told whether a round runs. While delayed,
 ///   k_delay_batch datagrams go to a DelayedSpool (session/delayed_spool.hpp); a malformed one is
 ///   dropped, and outside a delay every one is ignored. A k_snapshot_part, k_stats_batch or
 ///   k_spawn_markers_batch still in flight is dropped. A k_session_info gives only its constraint

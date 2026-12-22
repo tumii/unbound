@@ -363,6 +363,21 @@ class DelayedClientTest : public ::testing::Test {
                                          Slice{}, Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false});
     }
 
+    // Takes a player with a body off the field and back onto team 1 without one, until its time is
+    // used up and it is shown the delayed match as a member of team 1.
+    void idleUntilDelayedOnTeamOne(Client& c) {
+        c.spectate();
+        ASSERT_TRUE(until([&] { return c.view().delay.delayed; }));
+        c.join(1);
+        ASSERT_TRUE(until([&] { return !c.view().delay.delayed; }));
+        ASSERT_TRUE(until([&] { return c.view().local.server_team == 1; }));
+        ASSERT_FALSE(c.view().local.has_body);
+        runFast(k_team_bodiless_live_ticks);
+        ASSERT_TRUE(until([&] { return hasDelayedPicture(c.view()); })) << "it stayed live";
+        ASSERT_TRUE(until([&] { return c.view().local.server_team == 1; }));
+        ASSERT_TRUE(c.view().local.agent_id.has_value());
+    }
+
     // --- time ------------------------------------------------------------------------------------
 
     std::int64_t now() const { return static_cast<std::int64_t>(m_past.size()); }
@@ -718,6 +733,30 @@ TEST_F(DelayedClientTest, SmokeAPlayerWithoutABodyIsDelayedOnItsTeamUntilItSpawn
     EXPECT_EQ(c.view().local.server_team, 1);
 }
 
+// A player with an agent id that is delayed on its team hears from no stats row what became of a
+// team request: the host's answer names the team.
+TEST_F(DelayedClientTest, ATeamRequestWhileDelayedOnATeamShowsItsTeam) {
+    startHost(/*delay_s=*/1);
+    Client& c = startPlayer("idler", 1, 0.0);
+    ASSERT_NO_FATAL_FAILURE(idleUntilDelayedOnTeamOne(c));
+
+    c.join(2);
+    EXPECT_TRUE(until([&] { return c.view().local.server_team == 2; })) << "from team 1 to 2";
+    EXPECT_TRUE(c.view().delay.delayed);
+    EXPECT_EQ(c.view().local.bodiless_kind, ui::BodilessKind::k_owed);
+
+    c.spectate();
+    EXPECT_TRUE(until([&] { return watchesDelayed(c.view()); })) << "no playback of the match";
+    EXPECT_EQ(c.view().local.server_team, k_spectator_team);
+    EXPECT_EQ(c.view().local.bodiless_kind, ui::BodilessKind::k_watching);
+
+    c.join(1);
+    EXPECT_TRUE(until([&] { return c.view().local.server_team == 1; })) << "from the spectators";
+    EXPECT_TRUE(c.view().delay.delayed) << "its time without a body is used up";
+    EXPECT_EQ(c.view().local.bodiless_kind, ui::BodilessKind::k_owed);
+    EXPECT_TRUE(until([&] { return !c.view().replay_playback.active; }));
+}
+
 // LocalPlayerView::agent_id: the player's own id with or without a body, but none while it watches
 // a playback, which the delayed picture is.
 TEST_F(DelayedClientTest, AWatcherWithAnAgentIdPublishesItExceptOverTheDelayedPicture) {
@@ -928,6 +967,29 @@ TEST_F(DelayedClientMapTest, AModeChangeReachesTheWatcherOneDelayLater) {
     EXPECT_TRUE(until([&] { return c.view().local.bodiless_kind == ui::BodilessKind::k_owed; }))
         << "the mode change ends watching by choice";
     EXPECT_TRUE(c.view().delay.delayed);
+}
+
+// A delayed client is not told whether a shootout round runs, so on a team it is never shown as
+// waiting for its turn: it belongs on the spawn screen and can ask for a body.
+TEST_F(DelayedClientMapTest, APlayerDelayedOnItsTeamInAShootoutIsOwedABody) {
+    startHost(/*delay_s=*/1);
+    Client& c = startPlayer("idler", 1, 0.0);
+    ASSERT_NO_FATAL_FAILURE(idleUntilDelayedOnTeamOne(c));
+    m_host->setModeRules(longWarmup(ModeKind::k_shootout));
+    changeMap();
+    m_host->resetTeamsForNewMode();
+    ASSERT_TRUE(until([&] {
+        SessionView const v = c.view();
+        return hasDelayedPicture(v) && v.match.mode == ModeKind::k_shootout;
+    }));
+    run(20);
+    EXPECT_TRUE(c.view().delay.delayed);
+    EXPECT_EQ(c.view().local.server_team, 1);
+    EXPECT_EQ(c.view().local.bodiless_kind, ui::BodilessKind::k_owed);
+
+    spawn(c, 3000.0);
+    ASSERT_TRUE(until([&] { return c.view().local.has_body; })) << "no body in the warmup";
+    EXPECT_TRUE(until([&] { return !c.view().delay.delayed; }));
 }
 
 // --- gaps, loss, reconnects ----------------------------------------------------------------------

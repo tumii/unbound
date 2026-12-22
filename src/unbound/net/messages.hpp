@@ -330,9 +330,9 @@ struct TeamRequestData {
 };
 
 /// \brief The team the server put a joiner on. `forced` is false for the answer to its own
-///   auto-join request (k_auto_team; a manual pick already knows its team) and for the restated
-///   team of a joiner that is served delayed (after its k_delay_state), true when a /team or /spec
-///   command moved it (team_id is then k_spectator_team for /spec). Reliable one-shot.
+///   auto-join request (k_auto_team; a manual pick already knows its team) and for every team a
+///   joiner that is served delayed is told otherwise (GameHost, "Delay switch"), true when a /team
+///   or /spec command moved it (team_id is then k_spectator_team for /spec). Reliable one-shot.
 /// \detail Wire layout: type byte, u8 team_id, u8 forced (0 or 1; any other value throws on
 /// decode).
 struct TeamAssignedData {
