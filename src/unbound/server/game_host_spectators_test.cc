@@ -349,6 +349,128 @@ TEST(GameHostSpectatorsTest, ANameIsCutToTheLongestOneTheWireCarries) {
     }
 }
 
+// --- names are cleaned where the host takes them in ----------------------------------------------
+
+// "ada" with a line break, a NUL, a control byte and the first half of a character in it.
+std::string const k_dirty_ada = std::string("a\n\0d\x01\xC3", 6) + "a";
+// Names with nothing to show: control bytes, spaces, a zero-width space, half a character.
+Names const k_unusable = {"\n\x01", "   ", "\xE2\x80\x8B", "\xC3"};
+
+std::string rosterNameOf(GameHost const& host, std::uint64_t agent_id) {
+    for (AgentIdentity const& entry : host.roster()) {
+        if (entry.agent_id == agent_id) return entry.name;
+    }
+    return "(not in the roster)";
+}
+
+std::string scoreNameOf(GameHost const& host, std::uint64_t agent_id) {
+    for (ScoreEntryData const& row : host.scores()) {
+        if (row.agent_id == agent_id) return row.name;
+    }
+    return "(no score row)";
+}
+
+void expectNamedEverywhere(Rig const& rig, std::uint64_t agent_id, std::string const& name) {
+    EXPECT_EQ(rosterNameOf(rig.host, agent_id), name);
+    EXPECT_EQ(scoreNameOf(rig.host, agent_id), name);
+    EXPECT_EQ(rig.nameOf(agent_id), name);
+}
+
+TEST(GameHostNamesTest, AJoinersDirtyNameIsCleanEverywhere) {
+    Rig rig;
+    Peer& p = rig.helloAs(k_dirty_ada);
+    expectWatching(rig, {"ada"});
+    rig.request(p, TeamRequestKind::k_join_team, 2);
+    rig.spawn(p);
+    expectNamedEverywhere(rig, p.agent_id, "ada");
+    rig.request(p, TeamRequestKind::k_spectate);
+    expectWatching(rig, {"ada"});
+}
+
+TEST(GameHostNamesTest, TheEgosDirtyNameIsCleanEverywhere) {
+    Rig rig;
+    rig.host.setLocalIdentity(AgentIdentity{.name = k_dirty_ada});
+    rig.step();
+    expectNamedEverywhere(rig, k_ego_agent_id, "ada");
+    rig.host.requestLocalSpectate();
+    expectWatching(rig, {"ada"});
+}
+
+TEST(GameHostNamesTest, ATooLongNameEndsBeforeTheCharacterThatDoesNotFit) {
+    std::string const euro = "\xE2\x82\xAC";
+    std::string fits;
+    while (fits.size() + euro.size() <= k_max_player_name_bytes) fits += euro;
+    ASSERT_LT(fits.size(), k_max_player_name_bytes) << "setup: the next one is across the limit";
+    Rig rig;
+    rig.host.setLocalIdentity(AgentIdentity{.name = fits + euro});
+    rig.host.requestLocalSpectate();
+    (void)rig.helloAs(fits + euro);
+    expectWatching(rig, {fits, fits});
+}
+
+TEST(GameHostNamesTest, AnUnusableNameIsTheInvalidNameWithAndWithoutAnAgentId) {
+    std::string const invalid{k_invalid_player_name};
+    for (std::string const& unusable : k_unusable) {
+        SCOPED_TRACE(::testing::PrintToString(unusable));
+        Rig rig;
+        (void)rig.helloAs(unusable);
+        expectWatching(rig, {invalid});
+        // One the host already knows by a good name.
+        Peer& known = rig.player("ada", 2);
+        expectNamedEverywhere(rig, known.agent_id, "ada");
+        rig.identify(known, unusable);
+        expectNamedEverywhere(rig, known.agent_id, invalid);
+        rig.request(known, TeamRequestKind::k_spectate);
+        expectWatching(rig, {invalid, invalid});
+    }
+}
+
+TEST(GameHostNamesTest, AJoinerThatThenAnnouncesAnEmptyNameKeepsItsGoodOne) {
+    Rig rig;
+    Peer& p = rig.player("ada", 2);
+    rig.identify(p, "");
+    EXPECT_EQ(scoreNameOf(rig.host, p.agent_id), "ada");
+    rig.request(p, TeamRequestKind::k_spectate);
+    expectWatching(rig, {"ada"});
+}
+
+TEST(GameHostNamesTest, AnEgoWhoseNameIsEmptiedLeavesTheRosterAndKeepsItsGoodNameElsewhere) {
+    Rig rig;
+    rig.step();
+    expectNamedEverywhere(rig, k_ego_agent_id, "hosty");
+    rig.host.setLocalIdentity(AgentIdentity{.name = ""});
+    rig.step();
+    for (AgentIdentity const& entry : rig.host.roster()) EXPECT_NE(entry.agent_id, k_ego_agent_id);
+    EXPECT_EQ(scoreNameOf(rig.host, k_ego_agent_id), "hosty");
+    rig.host.requestLocalSpectate();
+    expectWatching(rig, {"hosty"});
+}
+
+TEST(GameHostNamesTest, AnEgoThatNeverHadANameIsTheInvalidName) {
+    LoopbackLink link;
+    GameHost host(
+        makeFlatMap(), WorldState{}, &link.server(),
+        [](Loadout const& loadout, double x, double y) { return makeAgent(x, y, 0, loadout.suit); },
+        256, 5);
+    host.configureServerInfo("s", "flat", k_max_players_limit, /*local_player_is_playing=*/true);
+    host.spectateLocal();
+    EXPECT_EQ(host.spectators().names, (Names{std::string{k_invalid_player_name}}));
+}
+
+TEST(GameHostNamesTest, TheListAfterAnIdentityArrivesHasTheNameInPlaceOfConnecting) {
+    Rig rig;
+    Peer& seer = rig.helloAs("seer");
+    Peer& late = rig.hello();
+    EXPECT_TRUE(seer.lists().back() == listOf({"seer", std::string{k_connecting_name}}));
+    rig.runPastCadence();
+    std::size_t const mark = seer.got.size();
+    late.link->send(encodePlayerInfo(AgentIdentity{.name = k_dirty_ada}));
+    rig.run(3);
+    std::vector<SpectatorList> const lists = seer.lists(mark);
+    ASSERT_EQ(lists.size(), 1u);
+    EXPECT_TRUE(lists[0] == listOf({"seer", "ada"}));
+}
+
 // The fullest server there is: the names stop at the cap, the total does not.
 TEST(GameHostSpectatorsTest, MoreWatchersThanNamesKeepTheTrueTotalAndTheFirstNames) {
     Rig rig;
