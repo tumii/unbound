@@ -21,7 +21,9 @@
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/config/game_config_fields.hpp"
 #include "src/unbound/render/hud_row_geometry.hpp"
+#include "src/unbound/render/hud_row_scale.hpp"
 #include "src/unbound/render/keycaps.hpp"
+#include "src/unbound/render/spectator_hud_geometry.hpp"
 #include "src/unbound/render/ui_scale.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
@@ -3062,22 +3064,25 @@ std::array<std::string, 64> withDebugVectorsEnabled(std::array<std::string, 64> 
     return lines;
 }
 
-// `lines` as they draw while no player is followed: the `when=follow` lines emptied.
-std::array<std::string, 64> withoutFollowLines(std::array<std::string, 64> lines) {
+// `lines` as they draw while a player of `team` is followed (nullopt: none is): every element
+// resolved, the lines that do not draw emptied.
+std::array<std::string, 64> drawnLines(std::array<std::string, 64> lines,
+                                       std::optional<std::uint8_t> team) {
     for (std::string& line : lines) {
-        auto const parsed = parseHudElement(line, 0);
-        auto const* e = std::get_if<HudElement>(&parsed);
-        if (e != nullptr && e->when == HudShowWhen::k_follow) line.clear();
+        if (line.empty()) continue;
+        std::optional<HudElement> const drawn = resolveFollowElement(parseOk(line), team);
+        line = drawn ? serializeHudElement(*drawn) : std::string{};
     }
     return lines;
 }
 
+// The followed player's team list takes the debug box's place, so only the own view is clear.
 TEST(ShippedHudFileTest, EnabledDebugVectorsOverlapsNothingInThePlayersOwnViewFittedOrNot) {
-    std::array<std::string, 64> const input =
-        withoutFollowLines(withDebugVectorsEnabled(defaultHudLines()));
+    std::array<std::string, 64> const input = withDebugVectorsEnabled(defaultHudLines());
     for (auto const& [w, h] : k_fit_sizes) {
-        expectNoOverlapWithSixRowBackdrop(input, w, h, "unfitted");
-        expectNoOverlapWithSixRowBackdrop(fitHudLines(input, w, h).lines, w, h, "fitted");
+        expectNoOverlapWithSixRowBackdrop(drawnLines(input, std::nullopt), w, h, "unfitted");
+        expectNoOverlapWithSixRowBackdrop(drawnLines(fitHudLines(input, w, h).lines, std::nullopt),
+                                          w, h, "fitted");
     }
 }
 
@@ -3164,26 +3169,6 @@ std::array<std::string, 64> defaultSpectatorLines() {
     return lines;
 }
 
-TEST(SpectatorDefaultsTest, NoTwoEnabledSizedElementsOfDifferentGroupsIntersectAtTheReference) {
-    HudLayout const layout = parseHudLayout(defaultSpectatorLines());
-    EXPECT_TRUE(layout.errors.empty());
-    float const w = k_ui_reference_width;
-    float const h = k_ui_reference_height;
-    std::vector<HudElement> sized;
-    for (HudElement const& e : layout.elements) {
-        if (e.enabled && isSized(e.type)) sized.push_back(e);
-    }
-    ASSERT_FALSE(sized.empty());
-    for (std::size_t i = 0; i < sized.size(); ++i) {
-        for (std::size_t j = i + 1; j < sized.size(); ++j) {
-            if (!sized[i].group.empty() && sized[i].group == sized[j].group) continue;
-            EXPECT_FALSE(intersects(resolveHudRect(sized[i], w, h, 0, 0),
-                                    resolveHudRect(sized[j], w, h, 0, 0)))
-                << sized[i].name << " overlaps " << sized[j].name;
-        }
-    }
-}
-
 TEST(SpectatorDefaultsTest, StatusBarsSitInsideTheStatusBoxBelowTheFirstTeamsList) {
     std::array<std::string, 64> const lines = defaultSpectatorLines();
     float const w = k_ui_reference_width;
@@ -3202,6 +3187,178 @@ TEST(SpectatorDefaultsTest, StatusBarsSitInsideTheStatusBoxBelowTheFirstTeamsLis
         EXPECT_LE(r.y + r.h, box.y + box.h) << e.name;
     }
     EXPECT_EQ(bars, 3);
+}
+
+// -- the shipped layouts for a followed player ----------------------------------------------------
+
+// The logical viewports of a 1280x720 and a 1920x1080 window.
+constexpr std::array<std::pair<float, float>, 2> k_window_sizes{
+    {{1280.0f, 720.0f}, {1536.0f, 864.0f}}};
+
+constexpr std::array<std::optional<std::uint8_t>, 3> k_followed_teams{std::nullopt, std::uint8_t{1},
+                                                                      std::uint8_t{2}};
+
+constexpr std::array<std::string_view, 8> k_spectator_stack{
+    "status_box", "shield", "health", "energy", "weapons_box", "weapons", "speed_bar", "chat"};
+
+constexpr std::array<std::string_view, 4> k_pov_names{"pov_team", "pov_timeline", "pov_transport",
+                                                      "pov_speed"};
+
+float right(HudRect const& r) { return r.x + r.w; }
+float bottom(HudRect const& r) { return r.y + r.h; }
+
+// The one element of `lines` named `name`, enabled or not.
+HudElement elementNamed(std::array<std::string, 64> const& lines, std::string_view name) {
+    std::vector<HudElement> found;
+    for (HudElement const& e : parseHudLayout(lines).elements) {
+        if (e.name == name) found.push_back(e);
+    }
+    EXPECT_EQ(found.size(), 1U) << name;
+    return found.empty() ? HudElement{} : found.front();
+}
+
+TEST(FollowedPlayerLayoutTest, PlayerLayoutHasNoOverlapAndKeepsTheBorderForAnyFollowedTeam) {
+    std::array<std::string, 64> const input = defaultHudLines();
+    for (auto const& [w, h] : k_window_sizes) {
+        for (auto const& source : {input, fitHudLines(input, w, h).lines}) {
+            for (std::optional<std::uint8_t> const team : k_followed_teams) {
+                SCOPED_TRACE(std::string(source == input ? "authored" : "fitted") + " team " +
+                             std::to_string(team.value_or(0)));
+                std::array<std::string, 64> const lines = drawnLines(source, team);
+                expectNoOverlapWithSixRowBackdrop(lines, w, h, "player layout");
+                for (HudElement const& e : parseHudLayout(lines).elements) {
+                    if (!e.enabled || !isSized(e.type)) continue;
+                    HudRect const r = resolveHudRect(e, w, h, 0, 0);
+                    EXPECT_GE(r.x, k_border_px) << e.name << " at " << w;
+                    EXPECT_GE(r.y, k_border_px) << e.name << " at " << w;
+                    EXPECT_LE(right(r), w - k_border_px) << e.name << " at " << w;
+                    EXPECT_LE(bottom(r), h - k_border_px) << e.name << " at " << w;
+                }
+            }
+        }
+    }
+}
+
+TEST(FollowedPlayerLayoutTest, FollowElementsDrawForEitherTeamAndNotWithoutAFollowedPlayer) {
+    auto const expect_follow_only = [](std::array<std::string, 64> const& lines,
+                                       std::string_view name) {
+        HudElement const e = elementNamed(lines, name);
+        EXPECT_TRUE(e.enabled) << name;
+        EXPECT_FALSE(resolveFollowElement(e, std::nullopt).has_value()) << name;
+        EXPECT_TRUE(resolveFollowElement(e, 1).has_value()) << name;
+        EXPECT_TRUE(resolveFollowElement(e, 2).has_value()) << name;
+    };
+    for (std::string_view const name : k_spectator_stack) {
+        if (name != "chat") expect_follow_only(defaultSpectatorLines(), name);
+    }
+    for (std::string_view const name : k_pov_names) expect_follow_only(defaultHudLines(), name);
+    EXPECT_TRUE(resolveFollowElement(elementNamed(defaultSpectatorLines(), "chat"), std::nullopt));
+}
+
+TEST(FollowedPlayerLayoutTest, TeamTwoMirrorsTheStackAndTheChatAndMovesNothingElse) {
+    HudLayout const layout = parseHudLayout(defaultSpectatorLines());
+    for (auto const& [w, h] : k_window_sizes) {
+        std::size_t mirrored = 0;
+        for (HudElement const& e : layout.elements) {
+            std::optional<HudElement> const one = resolveFollowElement(e, 1);
+            std::optional<HudElement> const two = resolveFollowElement(e, 2);
+            ASSERT_TRUE(one && two) << e.name;
+            HudRect const a = resolveHudRect(*one, w, h, 0, 0);
+            HudRect const b = resolveHudRect(*two, w, h, 0, 0);
+            bool const moves =
+                std::ranges::find(k_spectator_stack, e.name) != k_spectator_stack.end();
+            if (moves) ++mirrored;
+            EXPECT_NEAR(b.x, moves ? w - right(a) : a.x, 1e-3f) << e.name << " at " << w;
+            EXPECT_FLOAT_EQ(b.y, a.y) << e.name << " at " << w;
+            EXPECT_FLOAT_EQ(b.w, a.w) << e.name << " at " << w;
+            EXPECT_FLOAT_EQ(b.h, a.h) << e.name << " at " << w;
+        }
+        EXPECT_EQ(mirrored, k_spectator_stack.size());
+    }
+}
+
+TEST(FollowedPlayerLayoutTest, EachTeamsVoiceTimersSitBelowItsListWithinItsWidth) {
+    HudLayout const layout = parseHudLayout(defaultSpectatorLines());
+    for (auto const& [w, h] : k_window_sizes) {
+        for (std::uint8_t const team : {std::uint8_t{1}, std::uint8_t{2}}) {
+            HudRect const list =
+                rectOfName(defaultSpectatorLines(), team == 1 ? "team1" : "team2", w, h);
+            int offense = 0;
+            int defense = 0;
+            for (HudElement const& e : layout.elements) {
+                if (!e.enabled || e.type != HudElementType::k_voice_timers || e.team != team) {
+                    continue;
+                }
+                ++(e.timers == HudTimerSide::k_offense ? offense : defense);
+                HudRect const r = resolveHudRect(e, w, h, 0, 0);
+                EXPECT_GE(r.y, bottom(list)) << e.name << " at " << w;
+                EXPECT_GE(r.x, list.x) << e.name << " at " << w;
+                EXPECT_LE(right(r), right(list)) << e.name << " at " << w;
+            }
+            EXPECT_EQ(offense, 1) << int{team};
+            EXPECT_EQ(defense, 1) << int{team};
+        }
+    }
+}
+
+TEST(FollowedPlayerLayoutTest, TheStackSitsBelowTeamOnesTimersWithTheSpeedBarBesideIt) {
+    std::array<std::string, 64> const lines = drawnLines(defaultSpectatorLines(), 1);
+    for (auto const& [w, h] : k_window_sizes) {
+        HudRect const status = rectOfName(lines, "status_box", w, h);
+        HudRect const weapons = rectOfName(lines, "weapons_box", w, h);
+        HudRect const speed = rectOfName(lines, "speed_bar", w, h);
+        HudRect const timeline = rectOfName(lines, "timeline", w, h);
+        for (std::string_view const name : {"team1_o", "team1_d"}) {
+            EXPECT_GE(status.y, bottom(rectOfName(lines, name, w, h))) << name << " at " << w;
+        }
+        EXPECT_GE(weapons.y, bottom(status)) << w;
+        // The drawn weapons box is as tall as its rows: the heavy's six still fit under the status.
+        float const six_rows =
+            weaponsBackdropHeight(k_hud_weapons_max_rows, elementNamed(lines, "weapons").font_px);
+        EXPECT_GE(bottom(weapons) - six_rows, bottom(status)) << w;
+        EXPECT_GE(speed.x, std::max(right(status), right(weapons))) << w;
+        EXPECT_LE(right(speed), timeline.x) << w;
+        EXPECT_GE(rectOfName(lines, "chat", w, h).x, right(timeline)) << w;
+    }
+}
+
+TEST(FollowedPlayerLayoutTest, PovElementsSitLeftOfSpeedRAndAboveTheSixRowWeaponsBox) {
+    std::array<std::string, 64> const input = defaultHudLines();
+    for (auto const& [w, h] : k_window_sizes) {
+        for (auto const& source : {input, fitHudLines(input, w, h).lines}) {
+            std::array<std::string, 64> const lines = drawnLines(source, 1);
+            HudRect const list = rectOfName(lines, "pov_team", w, h);
+            EXPECT_LE(right(list), rectOfName(lines, "speed_r", w, h).x) << w;
+            float const backdrop_top =
+                bottom(rectOfName(lines, "weapons_box", w, h)) - k_six_row_backdrop_h;
+            for (std::string_view const name : {"pov_timeline", "pov_transport", "pov_speed"}) {
+                HudRect const r = rectOfName(lines, name, w, h);
+                EXPECT_GE(r.y, bottom(list)) << name << " at " << w;
+                EXPECT_LE(bottom(r), backdrop_top) << name << " at " << w;
+            }
+        }
+    }
+}
+
+TEST(FollowedPlayerLayoutTest, EveryShippedPlayerListShowsAtLeastEightRowsAtTheReference) {
+    int lists = 0;
+    for (auto const& lines : {defaultHudLines(), defaultSpectatorLines()}) {
+        for (HudElement const& e : parseHudLayout(lines).elements) {
+            if (!e.enabled || e.type != HudElementType::k_player_list) continue;
+            ++lists;
+            HudRect const r = resolveHudRect(e, k_ui_reference_width, k_ui_reference_height, 0, 0);
+            EXPECT_GE(playerListCapacity(r, e.font_px), 8U) << e.name;
+        }
+    }
+    EXPECT_EQ(lists, 3);
+}
+
+TEST(FollowedPlayerLayoutTest, SpectatorTopElementsEqualThePlayerLayouts) {
+    for (std::string_view const name :
+         {"score", "minimap", "eventlog", "queue", "banner", "match_strip", "fps", "ping"}) {
+        EXPECT_EQ(serializeHudElement(elementNamed(defaultSpectatorLines(), name)),
+                  serializeHudElement(elementNamed(defaultHudLines(), name)));
+    }
 }
 
 // -- eventLogPlateRect -------------------------------------------------------------------------

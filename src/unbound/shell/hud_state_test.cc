@@ -855,33 +855,43 @@ TEST(DefaultSpectatorLayoutTest, HasTwoTeamListsAndThePlaybackControls) {
     EXPECT_EQ(dials, 1);
 }
 
-// Nothing overlaps at 720p and 1080p apart from elements of one group, and everything is on screen.
-TEST(DefaultSpectatorLayoutTest, NoTwoElementsOverlapAndAllAreOnScreenAt720pAnd1080p) {
+// For no followed player and one of either team, at the logical viewports of a 1280x720 and a
+// 1920x1080 window and at an unscaled 1920x1080: no two elements that share no group overlap, and
+// every sized one keeps the shipped 8 px border.
+TEST(DefaultSpectatorLayoutTest, NoOverlapAndTheBorderIsKeptForAnyFollowedTeam) {
+    constexpr float k_border = 8.0f;
     render::HudLayout const layout =
         render::parseHudLayout(spectatorHudLinesFromConfig(GameConfig{}));
-    for (auto const& [w, h] : {std::pair{1280.0f, 720.0f}, std::pair{1920.0f, 1080.0f}}) {
-        std::vector<render::HudRect> rects;
-        std::vector<std::string> names;
-        std::vector<std::string> groups;
-        for (render::HudElement const& e : layout.elements) {
-            if (!e.enabled) continue;
-            render::HudRect const r = render::resolveHudRect(e, w, h, 0.0f, 0.0f);
-            EXPECT_GE(r.x, 0.0f) << e.name << " at " << w;
-            EXPECT_GE(r.y, 0.0f) << e.name << " at " << w;
-            EXPECT_LE(r.x + r.w, w) << e.name << " at " << w;
-            EXPECT_LE(r.y + r.h, h) << e.name << " at " << w;
-            rects.push_back(r);
-            names.push_back(e.name);
-            groups.push_back(e.group);
-        }
-        for (std::size_t i = 0; i < rects.size(); ++i) {
-            for (std::size_t j = i + 1; j < rects.size(); ++j) {
-                if (!groups[i].empty() && groups[i] == groups[j]) continue;
-                render::HudRect const& a = rects[i];
-                render::HudRect const& b = rects[j];
-                bool const overlap =
-                    a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-                EXPECT_FALSE(overlap) << names[i] << " vs " << names[j] << " at " << w << "x" << h;
+    for (auto const& [w, h] :
+         {std::pair{1280.0f, 720.0f}, std::pair{1536.0f, 864.0f}, std::pair{1920.0f, 1080.0f}}) {
+        for (std::optional<std::uint8_t> const team :
+             {std::optional<std::uint8_t>{}, std::optional<std::uint8_t>{1},
+              std::optional<std::uint8_t>{2}}) {
+            SCOPED_TRACE(::testing::Message()
+                         << w << "x" << h << " team " << int{team.value_or(0)});
+            std::vector<std::pair<render::HudElement, render::HudRect>> placed;
+            for (render::HudElement const& authored : layout.elements) {
+                std::optional<render::HudElement> const e =
+                    render::resolveFollowElement(authored, team);
+                if (!e || !e->enabled) continue;
+                render::HudRect const r = render::resolveHudRect(*e, w, h, 0.0f, 0.0f);
+                if (r.w <= 0.0f || r.h <= 0.0f) continue;
+                EXPECT_GE(r.x, k_border) << e->name;
+                EXPECT_GE(r.y, k_border) << e->name;
+                EXPECT_LE(r.x + r.w, w - k_border) << e->name;
+                EXPECT_LE(r.y + r.h, h - k_border) << e->name;
+                placed.emplace_back(*e, r);
+            }
+            ASSERT_FALSE(placed.empty());
+            for (std::size_t i = 0; i < placed.size(); ++i) {
+                for (std::size_t j = i + 1; j < placed.size(); ++j) {
+                    auto const& [ea, a] = placed[i];
+                    auto const& [eb, b] = placed[j];
+                    if (!ea.group.empty() && ea.group == eb.group) continue;
+                    bool const overlap =
+                        a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+                    EXPECT_FALSE(overlap) << ea.name << " vs " << eb.name;
+                }
             }
         }
     }

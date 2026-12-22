@@ -35,6 +35,7 @@
 #include "src/unbound/shell/frame_inputs.hpp"
 #include "src/unbound/shell/funnel_state.hpp"
 #include "src/unbound/shell/hot_reload.hpp"
+#include "src/unbound/shell/hud_state.hpp"
 #include "src/unbound/shell/keys.hpp"
 #include "src/unbound/shell/replay_label.hpp"
 #include "src/unbound/shell/requests.hpp"
@@ -1984,46 +1985,66 @@ TEST_F(HudDragTest, ADragEndsWhenTheLayoutsAreParsedAgain) {
     }
 }
 
-// Smoke: the default player HUD plus a followed-team player list, as a POV spectator and as a
-// player sees it.
-TEST_F(FollowHudTest, SmokeAPovTeamListDrawsForTheFollowedTeamAndNotForAPlayer) {
-    std::array<std::string, 64> lines = render::defaultHudLines();
-    auto const free_line =
-        std::ranges::find_if(lines, [](std::string const& line) { return line.empty(); });
-    ASSERT_NE(free_line, lines.end());
-    *free_line =
-        "type=player_list name=pov_team anchor=right pivot=right offset=-44,0 size=300,180 "
-        "team=follow when=follow";
-    m_reload.hud_layout = render::parseHudLayout(lines);
+// Smoke: the shipped layouts in a replay following a team-2 agent, in third person (the player
+// layout's followed-player elements draw and take presses) and in freelook (the spectator layout,
+// mirrored), then as a player with a body sees them.
+TEST_F(FollowHudTest, SmokeTheShippedLayoutsDrawAndHitForAFollowedTeamTwoAgent) {
+    m_reload.hud_layout = render::parseHudLayout(app::hudLinesFromConfig(m_config));
+    m_reload.spectator_hud_layout =
+        render::parseHudLayout(app::spectatorHudLinesFromConfig(m_config));
     ASSERT_TRUE(m_reload.hud_layout.errors.empty());
-    auto pov_team = [](FrameAssembly const& a) -> render::HudElement const* {
-        for (render::HudElement const& e : a.hud.layout->elements) {
-            if (e.name == "pov_team") return &e;
-        }
-        return nullptr;
+    ASSERT_TRUE(m_reload.spectator_hud_layout.errors.empty());
+    m_in.display_width = k_logical_w;
+    m_in.display_height = k_logical_h;
+    auto const drawn = [this](std::string const& name) {
+        auto const& elements = drawnHudLayout(m_state).elements;
+        auto const it = std::ranges::find(elements, name, &render::HudElement::name);
+        EXPECT_NE(it, elements.end()) << name;
+        return it == elements.end() ? render::HudElement{} : *it;
+    };
+    auto const rect_of = [&](std::string const& name) {
+        return render::resolveHudRect(drawn(name), k_logical_w, k_logical_h, 0.0F, 0.0F);
+    };
+    auto const press_first_row = [&](std::string const& list) {
+        auto const laid = render::playerListRows(rect_of(list), drawn(list).font_px, 1);
+        if (laid.empty()) return HudPointerOutput{};
+        return press(laid[0].row.x + laid[0].row.w / 2.0F, laid[0].row.y + laid[0].row.h / 2.0F);
     };
 
-    watcher();
-    begin();
     teams(2, 1);
+    replayOn();
     following(ui::FollowView::k_third);
     FrameAssembly const pov = assemble();
-    render::HudElement const* list = pov_team(pov);
-    ASSERT_NE(list, nullptr);
-    EXPECT_TRUE(list->enabled);
-    EXPECT_EQ(list->team, 2);
-    ASSERT_NE(pov.hud.spectator_rows, nullptr);
-    EXPECT_EQ(render::rowsForTeam(*pov.hud.spectator_rows, list->team).size(), 1U);
+    ASSERT_TRUE(m_state.follow_hud_active);
+    EXPECT_EQ(pov.hud.layout, &m_state.drawn_layout);
+    EXPECT_TRUE(drawn("pov_team").enabled);
+    EXPECT_EQ(drawn("pov_team").team, 2);
+    EXPECT_EQ(press_first_row("pov_team").follow_agent, std::optional<std::uint64_t>{k_followed});
+    EXPECT_FALSE(m_requests.playback.has_value());
+    render::HudRect const transport = rect_of("pov_transport");
+    EXPECT_TRUE(press(transport.x + transport.w / 2.0F, transport.y + transport.h / 2.0F).hit);
+    ASSERT_TRUE(m_requests.playback.has_value());
+    EXPECT_EQ(m_requests.playback->kind, PlaybackCommandKind::k_toggle_pause);
 
+    following(ui::FollowView::k_freelook);
+    (void)assemble();
+    ASSERT_FALSE(m_state.follow_hud_active);
+    EXPECT_TRUE(drawn("status_box").enabled);
+    EXPECT_GT(rect_of("status_box").x, k_logical_w / 2.0F) << "under the team-2 list";
+    EXPECT_LT(rect_of("chat").x, k_logical_w / 2.0F) << "on the other side";
+    EXPECT_EQ(press_first_row("team1").follow_agent, std::optional<std::uint64_t>{6});
+
+    m_session.replay_mode = false;
+    m_view->replay_playback.active = false;
     m_view->local.has_body = true;
     m_cameras = CameraState{};
     m_context.spectator_frame.reset();
     begin();
     FrameAssembly const playing = assemble();
-    list = pov_team(playing);
-    ASSERT_NE(list, nullptr);
-    EXPECT_FALSE(list->enabled);
-    EXPECT_EQ(playing.hud.spectator_rows, nullptr);
+    EXPECT_FALSE(playing.hud.spectator_layout);
+    for (char const* name : {"pov_team", "pov_timeline", "pov_transport", "pov_speed"}) {
+        EXPECT_FALSE(drawn(name).enabled) << name;
+    }
 }
 
 // -- the team watcher --------------------------------------------------------------------------

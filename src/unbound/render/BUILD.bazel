@@ -333,7 +333,9 @@ cc_test(
     deps = [
         ":hud_layout",
         ":hud_row_geometry",
+        ":hud_row_scale",
         ":keycaps",
+        ":spectator_hud_geometry",
         ":ui_scale",
         "//src/unbound/config",
         "//unbound/common:suit",
