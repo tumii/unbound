@@ -20,6 +20,7 @@
 // and the update that turns it into knowledge. Pure functions of the world, the map and the
 // previous knowledge; a client runs it for its own side, a server can run the same update once
 // per team.
+// ISSUE 26-12-22-30 Undetected enemies are hidden only by the client
 namespace unbound::visibility {
 
 /// \brief World time between two knowledge updates of `KnowledgeTracker`.
