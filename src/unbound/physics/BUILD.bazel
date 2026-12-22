@@ -1941,6 +1941,28 @@ cc_test(
     ],
 )
 
+# Bouncing rounds over joints of flush solids, along grooves, into corners and too small gaps.
+cc_test(
+    name = "round_joint_test",
+    srcs = ["round_joint_test.cc"],
+    data = ["//maps:ubd_skatepark"],
+    deps = [
+        ":sim",
+        ":types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:structure_contains",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:projectile",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The weapon is the projectile's, the blast's and the arm's
 # identity (projectile.hpp, explosion.hpp, weapon.hpp, loadout.hpp helpers).
 cc_test(
