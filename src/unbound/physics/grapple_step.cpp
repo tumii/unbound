@@ -484,7 +484,6 @@ RopeUpdate updateRopePivots(AgentGrapple* grapple, Vec3<Length> const& owner_end
     Vec3<double> const far_mm = toMm(far_end);
     bool const anchored =
         grapple->phase == GrapplePhase::k_attached && grapple->target == GrappleTargetKind::k_world;
-    bool const far_moves = !anchored;
     std::optional<std::size_t> const anchor_structure =
         anchored && grapple->target_id < structure_count
             ? std::optional<std::size_t>{static_cast<std::size_t>(grapple->target_id)}
@@ -540,7 +539,6 @@ RopeUpdate updateRopePivots(AgentGrapple* grapple, Vec3<Length> const& owner_end
         auto const keep = [&](std::size_t j) {
             return !(from_far_end && anchor_structure.has_value() && j == *anchor_structure);
         };
-        // ISSUE 26-10-25-05 An attached rope's far leg is not re-swept when a pivot shifts
         if (std::optional<LegHit> const hit = sweepLeg(solids, x, owner_mm, keep)) {
             std::optional<RopePivot> const pivot = classifyContact(
                 structures, hit->solid_index, hit->point_mm, hit->normal, x, owner_mm);
@@ -549,10 +547,12 @@ RopeUpdate updateRopePivots(AgentGrapple* grapple, Vec3<Length> const& owner_end
         }
     }
 
-    if (far_moves && updated.pivot_count > 0) {
+    if (updated.pivot_count > 0) {
         Vec3<double> const x = toMm(updated.pivots[updated.pivot_count - 1].far_point);
-        if (std::optional<LegHit> const hit =
-                sweepLeg(solids, x, far_mm, [](std::size_t) { return true; })) {
+        auto const keep = [&](std::size_t j) {
+            return !(anchor_structure.has_value() && j == *anchor_structure);
+        };
+        if (std::optional<LegHit> const hit = sweepLeg(solids, x, far_mm, keep)) {
             std::optional<RopePivot> const pivot = classifyContact(
                 structures, hit->solid_index, hit->point_mm, hit->normal, far_mm, x);
             if (!pivot.has_value() || !admits(updated, *pivot)) return RopeUpdate::k_snapped;
