@@ -828,17 +828,17 @@ struct GameConfig {
         "type=weapons name=weapons group=weapons when=follow mirror=follow anchor=bottom-left "
         "offset=13,-13 size=125,120 font=10 keys=0";
     std::string spectator_element_21 =
-        "type=voice_timers name=team1_o anchor=top-left offset=8,456 size=186,40 timers=offense "
-        "team=1 bg=#00000070 border=1 team_border=1 team_bg=1 font=13";
+        "type=voice_timers name=team1_o anchor=top-left offset=8,456 size=212,40 timers=offense "
+        "team=1 bg=#00000070 border=1 team_border=1 team_bg=1 font=11";
     std::string spectator_element_22 =
-        "type=voice_timers name=team1_d anchor=top-left offset=202,456 size=186,40 "
-        "timers=defense team=1 bg=#00000070 border=1 team_border=1 team_bg=1 font=13";
+        "type=voice_timers name=team1_d anchor=top-left offset=228,456 size=160,40 "
+        "timers=defense team=1 bg=#00000070 border=1 team_border=1 team_bg=1 font=11";
     std::string spectator_element_23 =
-        "type=voice_timers name=team2_o anchor=top-right offset=-202,456 size=186,40 "
-        "timers=offense team=2 bg=#00000070 border=1 team_border=1 team_bg=1 font=13";
+        "type=voice_timers name=team2_o anchor=top-right offset=-176,456 size=212,40 "
+        "timers=offense team=2 bg=#00000070 border=1 team_border=1 team_bg=1 font=11";
     std::string spectator_element_24 =
-        "type=voice_timers name=team2_d anchor=top-right offset=-8,456 size=186,40 "
-        "timers=defense team=2 bg=#00000070 border=1 team_border=1 team_bg=1 font=13";
+        "type=voice_timers name=team2_d anchor=top-right offset=-8,456 size=160,40 "
+        "timers=defense team=2 bg=#00000070 border=1 team_border=1 team_bg=1 font=11";
     std::string spectator_element_25 =
         "type=voice_menu name=voice_menu anchor=bottom offset=0,-101 size=408,124 bg=#00000070 "
         "border=1 team_border=1 team_bg=1";
