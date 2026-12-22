@@ -90,7 +90,7 @@ Dependents (`bazel query 'rdeps(//..., <target>)'`): `world:structure_grid` 1024
 | PX-4 | `PLAN-rope-bench.md`: a rope scenario for the perf gate | R1, 26-10-25-07 | - | low | PX-1 | **merged** |
 | PX-5 | `PLAN-first-hit-query.md`: the exact first-hit query, a leaf with no user yet; pipe overlaps exact at mouths and lips | X3, X4 (lips), 26-10-11-10, 26-12-13-01 | identical | high | PX-1 | **merged** |
 | PX-6 | `PLAN-rounds-first-hit.md`: a round answers the first surface on its path | E1, E3, E4 (rounds), 26-09-28-14 | moves | high | PX-5 | ready |
-| PX-7 | `PLAN-rope-first-hit.md`: rope legs and the hook's cast on the query | R1, X3 (cast), 26-10-25-05, -07 | moves | normal | PX-4, PX-5 | ready |
+| PX-7 | `PLAN-rope-first-hit.md`: rope legs and the hook's cast on the query | R1, X3 (cast), 26-10-25-05, -07 | moves | normal | PX-4, PX-5 | **merged** |
 | PX-8 | Agents on the query; push-outs | E2, E4 (agents), X2, X3, 26-10-18-15, 26-12-16-06 | moves | high | PX-6 | planned |
 | PX-9 | Rope behaviour, split in two: pivots and rims (R2, R3, R4, R5, R7, 26-10-25-08); the deployable target (R6, wire) | R2, R3, R4, R5, R6, R7 | moves | normal | PX-7 | planned |
 | PX-10 | Lean step: region boundaries of rounds, then ski queries | W4, re-profile | identical | normal | PX-8 | planned |
@@ -101,7 +101,7 @@ PX-6 and PX-7 share only `kernel_identity_test.cc` and can run in parallel; the 
 What the planner of each later piece starts from:
 
 - **PX-8.** Start from PX-6's rule for solids touched at the start: judge them 0.01 mm behind the start, slide along them, sweep the rest. Two plans if it passes a dozen files: first E2 (a horizontal fallback normal by agent order; the push swept against terrain and structures, the other agent takes the rest) with X2 (depth per face over the whole axis), then the agent sweep. Acceptance: two agents at the same x, y on `flatFloor` both end at or above the floor. Look at 26-12-16-04 and -05 while there. X2 also closes ISSUE 26-12-22-32: on `ubd_cave` 141 of 8000 random light-suit poses across a pipe's cut are reported clear, and exact lips and cuts (PX-5) opened some poses that the older, inexact distance caught.
-- **PX-9.** R5 (a rope jumps over thin bars between two ticks) is not solved by the query: it needs a test of the area the leg swept. Low priority. R2: `updateRopePivots` takes the capsule centre as the owner end, so the band's two owner ends become one and a view turn no longer moves a pivot; the hook still leaves the muzzle when cast. The drawn rope adds a last leg from the point nearest the owner to the muzzle, in every view that draws it. R7's storage is worked out in the report: `k_edge` on the arc, one feature per sweep end, `admits` unchanged. R6 adds a `k_deployable` target: snapshot version, kernel hash and replays together.
+- **PX-9.** ISSUE 26-12-22-35 (ropes snap on tapered towers, `frustumSide`'s one radius) belongs here; the coder's trial is in `probes/rope-tapered-tower-trial`. R5 (a rope jumps over thin bars between two ticks) is not solved by the query: it needs a test of the area the leg swept. Low priority. R2: `updateRopePivots` takes the capsule centre as the owner end, so the band's two owner ends become one and a view turn no longer moves a pivot; the hook still leaves the muzzle when cast. The drawn rope adds a last leg from the point nearest the owner to the muzzle, in every view that draws it. R7's storage is worked out in the report: `k_edge` on the arc, one feature per sweep end, `admits` unchanged. R6 adds a `k_deployable` target: snapshot version, kernel hash and replays together.
 - **PX-10.** Allocations (W5) do not show in the profile and are dropped. In a firefight the largest single cost is a round's sweep against region boundaries (`sweepBoundaries`, 36 % of the step). Its candidate regions are already filtered by cell, but `shapeBoundary` measures every edge of a candidate polygon (up to 710 on `ubd_skatepark`) at three points of the path: give the edges boxes, so far ones are skipped with the same result. Then W4: re-read it against the code after PX-8. The closed form for the ledge top moves the hash and is left out unless the developer wants it.
 
 Follow-up, not planned (the orchestrator files an issue for each group that has none, when the branch merges):
@@ -114,20 +114,20 @@ Follow-up, not planned (the orchestrator files an issue for each group that has 
 ## Branch state (orchestrator)
 
 - Forked from `main` at `4d03cd921`; `main` last merged in: never.
-- Branch head after the last merge: 321413cdb (PX-5).
-- Open issue files the branch filed: low 26-12-22-31, -32. Closed: 26-10-11-10, 26-12-13-01, 26-12-11-63.
+- Branch head after the last merge: f39437284 (PX-7). Main hash `0x6367ced67096a7e2` (PX-7), ski-lock hash unchanged.
+- Open issue files the branch filed: low 26-12-22-31, -32, -34, -35. Closed: 26-10-11-10, 26-12-13-01, 26-12-11-63, 26-10-25-05, 26-10-25-07.
 
 ## In flight (orchestrator)
 
-- PX-6 (`coder_high`) and PX-7 (`coder`), each in its own worktree, from the commit that adds their plans.
+- PX-6 on `worktree-agent-a152e16e4a70d8e38` (c47f1a993, 1124 unit), in review. At its merge the main hash conflicts with PX-7's: pin it from the merged code, naming both causes.
 
 ## Resume here (orchestrator)
 
-PX-1, PX-3, PX-4 and PX-5 are merged. `skatepark_rope` has no `dev` baseline yet, and until it has one `perf_gate.py check dev` stops with exit 2 before it judges any scenario. On a quiet machine: build `//tools/bench`, `perf_gate.py record dev --no-build --baselines <scratch>`, copy only `dev/skatepark_rope/summary.json` into `tools/bench/baselines/dev/` (a plain `record` rewrites all six).
-PX-6 and PX-7 are ready and can run side by side. Record the `skatepark_rope` baseline before PX-7 merges and again after it.
+PX-1, PX-3, PX-4, PX-5 and PX-7 are merged. `skatepark_rope` has no `dev` baseline yet, and until it has one `perf_gate.py check dev` stops with exit 2 before it judges any scenario. On a quiet machine: build `//tools/bench`, `perf_gate.py record dev --no-build --baselines <scratch>`, copy only `dev/skatepark_rope/summary.json` into `tools/bench/baselines/dev/` (a plain `record` rewrites all six).
+PX-6 and PX-7 are ready and can run side by side. The `skatepark_rope` baseline from before PX-7 can still be measured at 6a4da8237; both need a quiet machine.
 Next: the planner writes PX-8 after PX-6.
 PX-2 moves a kernel hash: it waits until `feature/spectating` is in `main` and `main` is merged in here.
-Next free issue number: 26-12-22-34 (-33 is on `feature/spectating`).
+Next free issue number: 26-12-22-36.
 
 ## Leftovers for the cleanup plan (orchestrator)
 
@@ -135,6 +135,7 @@ Next free issue number: 26-12-22-34 (-33 is on `feature/spectating`).
 - PX-1 nits: `ABodySphereTouchingABoundingSphereAndOneMillimetreFartherMatch` (`surface_contact_test.cc`) probes the edge of the old box; `structure_grid_test`'s random layouts leave out `k_capsule`. The planned speed-up was not measured on the merged code.
 - PX-4 nit: `skatepark_rope.sh` says `UNTIL_MS` may be 1000, but the ropes' step back ends at 2700 ms and lengthens a shorter run; say 2700.
 - PX-5 nits: `readSection` (`first_hit.cpp`) repeats the shell radii and limits of `arcSectionOf`, only a comment and the march test tie them; `capsuleArcOverlap`'s Doxygen does not state the +z normal of an axis on the surface within the arc's length (`capsuleBendOverlap`'s does); a point in `ubd_rabbit_hole` takes 1.3 us against 0.43 sampled, unexplained; commit b22c3f3f6 does not build alone.
+- PX-7 nits: `updateRopePivots`' step 4 says "clip slightly", it is up to the difference of the end radii less 15 mm, and "the leg cannot cross it" holds for spheres, capsules and straight cylinders only; no test has a far leg behind a round pivot meet a different structure, nor a solid against a flag in `grappleCast`; `SolidSet::single` has no production caller left.
 
 ## Held playtest steps (orchestrator)
 
