@@ -641,4 +641,196 @@ TEST(PipeContactQuery, NeverMissesAContactTheExactTestFinds) {
     }
 }
 
+// --- the distance outside the wall: mouths, lips, cuts, the axis line, a bowl's axis edge ---
+
+namespace {
+
+/// \brief `s` with a 4 m thick wall, so a point can sit deep over its end face.
+StructurePrimitive thickWalled(StructurePrimitive s) {
+    s.thickness_mm = 4000.0;
+    return s;
+}
+
+Hit sphereAt(StructurePrimitive const& s, double x, double y, double z, double r) {
+    Hit h;
+    h.hit = capsuleStructureOverlap(pos(x, y, z), pos(x, y, z), r * mm, s, &h.normal,
+                                    &h.penetration, &h.contact);
+    return h;
+}
+
+}  // namespace
+
+TEST(PipeMouthOverlap, OverAnArcsEndFaceTheDistanceIsTheOneToTheFace) {
+    for (double slope : {0.0, 1.0 / 3.0, -1.0 / 3.0}) {
+        StructurePrimitive const arc = thickWalled(halfPipe(slope));
+        for (double sign : {1.0, -1.0}) {
+            for (double depth : {50.0, 1000.0, 2000.0, 3950.0}) {
+                // Over the wall below the axis, and over its slanted flank.
+                for (double angle : {0.0, 0.8}) {
+                    double const d = k_pipe_r + depth;
+                    double const x = d * std::sin(angle);
+                    double const z = k_cz - d * std::cos(angle) + slope * sign * k_len / 2.0;
+                    SCOPED_TRACE(::testing::Message() << "slope " << slope << " end " << sign
+                                                      << " depth " << depth << " angle " << angle);
+                    Hit const in = sphereAt(arc, x, sign * (k_len / 2.0 + 299.0), z, 300.0);
+                    ASSERT_TRUE(in.hit);
+                    EXPECT_QUANTITY_NEAR(in.penetration, 1.0 * mm, 1e-6 * mm);
+                    EXPECT_NEAR(in.normal.y, sign, 1e-9);
+                    EXPECT_QUANTITY_NEAR(in.contact.x, x * mm, 1e-6 * mm);
+                    EXPECT_QUANTITY_NEAR(in.contact.y, sign * k_len / 2.0 * mm, 1e-6 * mm);
+                    EXPECT_QUANTITY_NEAR(in.contact.z, z * mm, 1e-6 * mm);
+                    EXPECT_FALSE(sphereAt(arc, x, sign * (k_len / 2.0 + 301.0), z, 300.0).hit);
+                }
+            }
+        }
+    }
+}
+
+TEST(PipeMouthOverlap, OverABendsEndFacesTheDistanceIsTheOneToTheFace) {
+    StructurePrimitive bend = thickWalled(corner(0.0, k_pi / 2.0));
+    bend.center_x_mm = 0.0;
+    bend.center_y_mm = 0.0;
+    for (double depth : {50.0, 1000.0, 2000.0, 3950.0}) {
+        SCOPED_TRACE(depth);
+        double const z = k_cz - k_pipe_r - depth;
+        Hit const start = sphereAt(bend, k_corner_r, -299.0, z, 300.0);
+        ASSERT_TRUE(start.hit);
+        EXPECT_QUANTITY_NEAR(start.penetration, 1.0 * mm, 1e-6 * mm);
+        EXPECT_NEAR(start.normal.y, -1.0, 1e-9);
+        EXPECT_FALSE(sphereAt(bend, k_corner_r, -301.0, z, 300.0).hit);
+        Hit const end = sphereAt(bend, -299.0, k_corner_r, z, 300.0);
+        ASSERT_TRUE(end.hit);
+        EXPECT_QUANTITY_NEAR(end.penetration, 1.0 * mm, 1e-6 * mm);
+        EXPECT_NEAR(end.normal.x, -1.0, 1e-9);
+        EXPECT_FALSE(sphereAt(bend, -301.0, k_corner_r, z, 300.0).hit);
+    }
+}
+
+TEST(PipeLipOverlap, ARoundedLipIsAnExactHalfCircle) {
+    // The sweep ends straight out along +x; its lip bulges up, centred in the wall.
+    double const lip_x = k_pipe_r + k_wall / 2.0;
+    double const gap = 40.0;
+    StructurePrimitive arc = halfPipe(0.0);
+    arc.arc_edge = ArcEdge::k_rounded;
+    StructurePrimitive bend = corner(0.0, k_pi / 2.0);
+    bend.arc_edge = ArcEdge::k_rounded;
+    double const u = std::sqrt(0.5);
+    for (int n = 1; n < 50; ++n) {
+        double const angle = k_pi * n / 50.0;
+        SCOPED_TRACE(angle);
+        double const s = lip_x + (k_wall / 2.0 + gap) * std::cos(angle);
+        double const z = k_cz + (k_wall / 2.0 + gap) * std::sin(angle);
+        Hit const on_arc = sphereAt(arc, s, 500.0, z, 100.0);
+        ASSERT_TRUE(on_arc.hit);
+        EXPECT_QUANTITY_NEAR(on_arc.penetration, (100.0 - gap) * mm, 1e-6 * mm);
+        EXPECT_NEAR(on_arc.normal.x, std::cos(angle), 1e-9);
+        EXPECT_NEAR(on_arc.normal.z, std::sin(angle), 1e-9);
+        double const d = k_corner_r + s;
+        Hit const on_bend =
+            sphereAt(bend, bend.center_x_mm + d * u, bend.center_y_mm + d * u, z, 100.0);
+        ASSERT_TRUE(on_bend.hit);
+        EXPECT_QUANTITY_NEAR(on_bend.penetration, (100.0 - gap) * mm, 1e-6 * mm);
+        EXPECT_NEAR(on_bend.normal.z, std::sin(angle), 1e-9);
+    }
+}
+
+TEST(PipeCutOverlap, AnAxisEndNearestToTheMiddleOfAStraightCutIsAtThePlanesDistance) {
+    // A cut that looks up and out is met by the axis's lower end, one that looks down by its upper.
+    double const mid = k_pipe_r + k_wall / 2.0;
+    double const gap = 100.0;
+    double const c = std::sqrt(0.5);
+    StructurePrimitive up = halfPipe(0.0);
+    up.sweep_start_rad = -k_pi / 4.0;
+    up.sweep_rad = k_pi / 2.0;
+    StructurePrimitive down = halfPipe(0.0);
+    down.sweep_start_rad = k_pi / 4.0;
+    down.sweep_rad = k_pi / 2.0;
+    struct Case {
+        StructurePrimitive arc;
+        double nx;
+        double nz;
+    };
+    // Both cuts lie on the radial at 45 degrees below +x: up ends there, down starts there.
+    for (Case const& k : {Case{up, c, c}, Case{down, -c, -c}}) {
+        SCOPED_TRACE(k.nz);
+        double const x = mid * c + gap * k.nx;
+        double const end_z = -mid * c + gap * k.nz;
+        double const bottom = k.nz > 0.0 ? end_z : end_z - k_body_h;
+        Hit const on_arc = arcAt(k.arc, x, 500.0, k_cz + bottom);
+        ASSERT_TRUE(on_arc.hit);
+        EXPECT_QUANTITY_NEAR(on_arc.penetration, (k_body_r - gap) * mm, 1e-6 * mm);
+        EXPECT_NEAR(on_arc.normal.x, k.nx, 1e-9);
+        EXPECT_NEAR(on_arc.normal.z, k.nz, 1e-9);
+        EXPECT_QUANTITY_NEAR(on_arc.contact.x, mid * c * mm, 1e-6 * mm);
+
+        StructurePrimitive bend = k.arc;
+        bend.kind = StructureKind::k_bend;
+        bend.bend_radius_mm = k_corner_r;
+        bend.bend_rad = k_pi / 2.0;
+        double const d = (k_corner_r + x) * c;
+        Hit const on_bend = bendAt(bend, d, d, k_cz + bottom);
+        ASSERT_TRUE(on_bend.hit);
+        EXPECT_QUANTITY_NEAR(on_bend.penetration, (k_body_r - gap) * mm, 1e-6 * mm);
+        EXPECT_NEAR(on_bend.normal.z, k.nz, 1e-9);
+    }
+}
+
+TEST(PipeAxisOverlap, ASphereOnAClosedPipesAxisLineTouchesOnlyWhenItFillsTheBore) {
+    StructurePrimitive arc = halfPipe(0.0);
+    arc.sweep_rad = 2.0 * k_pi;
+    StructurePrimitive bend = corner(0.0, k_pi / 2.0);
+    bend.sweep_rad = 2.0 * k_pi;
+    bend.center_x_mm = 0.0;
+    bend.center_y_mm = 0.0;
+    double const on_centreline = k_corner_r * std::sqrt(0.5);
+    auto on_arc = [&](double r) { return sphereAt(arc, 0.0, 500.0, k_cz, r); };
+    auto on_bend = [&](double r) { return sphereAt(bend, on_centreline, on_centreline, k_cz, r); };
+    for (double r : {0.0, 300.0, k_pipe_r - 1.0}) {
+        EXPECT_FALSE(on_arc(r).hit) << r;
+        EXPECT_FALSE(on_bend(r).hit) << r;
+    }
+    ASSERT_TRUE(on_arc(k_pipe_r + 1.0).hit);
+    ASSERT_TRUE(on_bend(k_pipe_r + 1.0).hit);
+    EXPECT_QUANTITY_NEAR(on_arc(k_pipe_r + 1.0).penetration, 1.0 * mm, 1e-6 * mm);
+    EXPECT_QUANTITY_NEAR(on_bend(k_pipe_r + 1.0).penetration, 1.0 * mm, 1e-6 * mm);
+}
+
+TEST(BowlAxisEdgeOverlap, BesideTheEdgeTheDistanceIsTheOneToTheEdgeAndHasNoJump) {
+    // A quarter-turn bowl filling x, y >= 0: its two end faces stop at the bend axis in the edge
+    // from the inner to the outer shell, straight below the centre.
+    StructurePrimitive b = bowl();
+    b.center_x_mm = 0.0;
+    b.center_y_mm = 0.0;
+    b.yaw_rad = 0.0;
+    b.bend_rad = k_pi / 2.0;
+    double const r = 300.0;
+    double const inner_z = k_cz - k_pipe_r;
+    double const outer_z = inner_z - k_wall;
+    double const y = -100.0;
+    for (double z : {inner_z + 50.0, inner_z - k_wall / 2.0, outer_z - 50.0}) {
+        SCOPED_TRACE(z);
+        double const dz = std::max({0.0, z - inner_z, outer_z - z});
+        double previous = 0.0;
+        for (int n = 0; n <= 400; ++n) {
+            double const x = 0.5 * n - 200.0;
+            Hit const h = sphereAt(b, x, y, z, r);
+            ASSERT_TRUE(h.hit) << x;
+            double const distance = r - h.penetration.numerical_value_in(mm);
+            // Past the axis the edge is nearest; the face reaches it at x = 0.
+            if (x <= 0.0) {
+                EXPECT_NEAR(distance, std::hypot(x, y, dz), 1e-6) << x;
+                EXPECT_NEAR(h.normal.x, x / distance, 1e-9) << x;
+                EXPECT_NEAR(h.normal.y, y / distance, 1e-9) << x;
+            }
+            if (n > 0) EXPECT_LE(std::abs(distance - previous), 0.5 + 1e-6) << x;
+            previous = distance;
+        }
+    }
+    // Over the face, beside the edge: the plane's distance.
+    EXPECT_QUANTITY_NEAR(sphereAt(b, 1.0, y, inner_z - k_wall / 2.0, r).penetration, 200.0 * mm,
+                         1e-6 * mm);
+    // Out of the edge's reach.
+    EXPECT_FALSE(sphereAt(b, -220.0, -220.0, inner_z - k_wall / 2.0, r).hit);
+}
+
 }  // namespace unbound
