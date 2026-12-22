@@ -330,6 +330,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // processed before the SessionInfo the same host tick sent alongside it.
     std::string last_announced_map_name = initial_map_name;
     bool match_state_since_map = false;
+    auto last_hello = std::chrono::steady_clock::now() - std::chrono::seconds(60);
     // ISSUE 26-12-11-69 a forged session info opens the re-handshake window to a forged refusal
     auto const adopt_session_info = [&](std::vector<std::byte> const& datagram) {
         SessionInfoData const info = decodeSessionInfo(datagram);
@@ -370,6 +371,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             session_view.setPoll({}, nowNs());
             joiner_link.local_id = k_unspawned_agent_id;
             joiner_link.awaiting_map_welcome = true;
+            last_hello = std::chrono::steady_clock::now();
             session_view.setWorld(WorldState{}, k_unspawned_agent_id, {}, ui::BodilessKind::k_owed,
                                   session_team);
             session_view.setPresentation(WorldPresentation{});
@@ -407,7 +409,6 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // measured from the FIRST Hello this attempt sends, not from thread start.
     ConnectProgress connect_progress;
     std::optional<std::chrono::steady_clock::time_point> first_hello_time;
-    auto last_hello = std::chrono::steady_clock::now() - std::chrono::seconds(60);
     auto last_wait_notice = last_hello;
     static_cast<void>(beginHelloEpisode(joiner_link));
     while (!client && !stop_token.stop_requested()) {
@@ -1325,12 +1326,11 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         // iteration simply skips it (adopt_session_info already published a bodiless view, and
         // the host resends the Welcome within the same tick it dropped SessionInfo, so this
         // branch normally lasts zero iterations). If the pair was lost outright, re-Hello on
-        // the same 500ms cadence the initial handshake uses -- GameHost::onHello answers a
-        // known peer with a fresh k_session_info + k_welcome for its KEPT id (never a new one),
-        // so this recovers without a full reconnect.
+        // the same 500ms cadence the initial handshake uses, first 500 ms after the wait began
+        // -- GameHost::onHello answers a known peer with a fresh k_session_info + k_welcome for
+        // its KEPT id (never a new one), so this recovers without a full reconnect.
         if (!client) {
             if (joiner_link.awaiting_map_welcome) {
-                // ISSUE 26-12-22-17 `/admin` may be lost when the map changed during the delay
                 auto const now = std::chrono::steady_clock::now();
                 if (now - last_hello >= std::chrono::milliseconds(500)) {
                     link.send(encodeHello(k_game_version, noteMapWaitHello(joiner_link)));

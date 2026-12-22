@@ -83,7 +83,8 @@ namespace unbound {
 ///   once per connection (see net/messages.hpp). If that k_session_info/ k_welcome pair is lost
 ///   outright, this thread re-Hellos on the same 500ms cadence the initial handshake uses until one
 ///   lands -- GameHost::onHello answers an already-admitted peer with a fresh Welcome for its KEPT
-///   agent id (never a new one), so recovery never re-joins from scratch. Every Hello carries the
+///   agent id (never a new one), so recovery never re-joins from scratch. The first Hello of that
+///   wait goes out 500 ms after it began, the next ones every 500 ms. Every Hello carries the
 ///   nonce of its Hello episode (session/joiner_link.hpp: one episode at the handshake, one when
 ///   an outage is declared, one at the first re-Hello of a map wait; the nonces seeded once per
 ///   thread from std::random_device). The handshake builds the client only from a Welcome for
