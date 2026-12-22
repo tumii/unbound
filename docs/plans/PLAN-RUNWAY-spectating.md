@@ -119,7 +119,7 @@ Three tracks that do not depend on each other (knowledge, delay, HUD). Inside a 
 | H2a | `PLAN-spectating-hud-scale.md`: `font=` scales `bar` and `weapons` rows (text never below 10 px); the scene viewer resolves the follow keys, `--pov-hud`, per-team timers | normal | H1b, H1c | **merged** |
 | H2 | `PLAN-spectating-hud-layout.md`: the shipped spectator layout and the POV additions in `default.hud.cfg` and `GameConfig` defaults, overlap-free at 1280x720 and 1920x1080 | high | H2a | **merged** |
 | F | `PLAN-spectating-last-fixes.md`: closes ISSUES 26-12-22-02, -07, -11, -13, -17 (death-cam click, hidden beam, reused deployable id, silent blast, lost admin login) | normal | K2e, K3, L3; may run beside L5 | **merged** |
-| C | `PLAN-spectating-flag-carrier.md`: a flag's carrier is fully known to every enemy; a dead teamless player can follow it (D24) | low | K2e; may run beside L5 | ready |
+| C | `PLAN-spectating-flag-carrier.md`: a flag's carrier is fully known to every enemy; a dead teamless player can follow it (D24) | low | K2e; may run beside L5 | **merged** |
 | Z | `PLAN-spectating-cleanup.md`: advent capture HUD sets without the follow elements, comments, `weaponsBackdropRect`, test gaps | low | all, L5, F and C included | ready |
 
 Suggested order when one lane runs: K1, L1, H1, then L1b, H1b, H1c, K2a, K2b, K2c, K2d, K2e, K3, H2a, H2, L1c, L1d, L2a, L2b, L2c, L3, L4, L5, F, C, Z. Do not merge the branch into `main` before L5: until then the delay can be walked around. Do not ship K2c without K2d: hidden enemies would shatter into debris on the first death-cam frame. Do not ship a server with a delay set between L2b and L3: delayed joiners have no picture then. L1c, L2a and L2b touch only `net` and `server` (plus one case label in `client_session.cpp`), so they may run beside any HUD piece and beside K2b and K2c. K2a and K2b touch no file of H1b or H1c and may run beside them; K2c comes after H1c (`frame_assembly.cpp`, `shell.cpp`, `main.cpp`). H2a shares no file with K2a, K2b or K2c and may run beside them after H1c (it shares `hud.cpp` with H1c). K2c hides the enemy `player_list` that H2 positions, and lands independently of H2's numbers. H1b and H1c both edit `shell/shell.cpp` and `app/main.cpp`: run them one after the other.
@@ -127,17 +127,17 @@ Suggested order when one lane runs: K1, L1, H1, then L1b, H1b, H1c, K2a, K2b, K2
 ## Branch state (orchestrator)
 
 - Forked from `main` at 404c2d4b9; `main` last merged in at: 551ea8b07.
-- Branch head after the last merge: b6f89de59 (L5); its gate result is in the run log. Snapshot version 88, both kernel hashes re-pinned (D13; the old hashes held with only the layout and version unchanged). `k_game_versions` still ends at 87: the version cut at the branch end adds the row.
+- Branch head after the last merge: 28d637046 (the flag carrier); its gate result is in the run log. Snapshot version 88, both kernel hashes re-pinned (D13; the old hashes held with only the layout and version unchanged). `k_game_versions` still ends at 87: the version cut at the branch end adds the row.
 - Open issue files the branch filed: low 26-12-21-23, low 26-12-22-06, low 26-12-22-08 and -09 (older than the branch), low 26-12-22-10, -12, -14, -15, -16 (older than the branch), -18, -23, nit -24, low -25 (older than the branch), low -27, -28, -29.
 
 ## In flight (orchestrator)
 
-- The flag carrier (`PLAN-spectating-flag-carrier.md`): a coder in its own worktree, from the commit that adds the plan.
+- Z, a coder in its own worktree, from the commit that deletes the flag carrier's plan.
 The first L2c design (`worktree-agent-a4e2d889753657352`, 759c1b498) is dropped: do not merge that branch.
 
 ## Resume here (orchestrator)
 
-L5 and F are merged; the flag carrier runs; Z after it. Branch end so far: `main` was merged in at 551ea8b07 and `PLAYTEST.md`, STATUS and KEYS were checked against it; `main` has since got the map editor, so it is merged in again before the last gate. Next free issue number: 26-12-22-30 (`main` has -19 to -22 and -26).
+Every piece but Z is merged; Z runs. Branch end so far: `main` was merged in at 551ea8b07 and `PLAYTEST.md`, STATUS and KEYS were checked against it; `main` has since got the map editor, so it is merged in again before the last gate. Next free issue number: 26-12-22-30 (`main` has -19 to -22 and -26).
 
 ## Leftovers for the cleanup plan (orchestrator)
 
@@ -145,6 +145,7 @@ L5 and F are merged; the flag carrier runs; Z after it. Branch end so far: `main
 - L1 nits: the GameHost disconnect path that releases a waiting duel joiner is tested only at GameServer level (`leaveQueue`); the class doc could say chat commands are not rated by the chat cooldown (only the `.cpp` comment says so); the L1 smoke is an inline GameHost test, not a `//:smoke` target.
 - H1 nits (`render/hud_layout.hpp`): `HudAnchor`'s brief and `resolveHudRect` say eight references, the enum has nine; `parseHudElement` does not say that a bad `team=` value is reported before the type's refusal of `team=`; the `k_hud_max_team` comment is badly wrapped. `extend=` has no `hud-key-extend` row in the HUD dictionary, and `k_keys` in `hud_dictionary_test.cc` omits it (older than the branch).
 - K2b notes: an explosion is identified by id and position, not by id alone (the plan's step 3 amended: on a joiner the server's corrected blast has the led one's id); `explosionShown` still looks up by id, so both drawn blasts share the latest verdict. A joiner's respawn Welcome also bumps `round_epoch` (`client_session.cpp`, `resetRounds`), so round knowledge starts over there while rounds and blasts stay in the view: harmless for a watcher, who has no body, unless a later piece reads round knowledge for players.
+- Flag carrier nits: a click on the own row in a dead player's list sends the camera to the top view and drops a followed carrier (older behaviour); `assembleFrame`'s "ego in the world first, then every other" describes the input agents, the rows are sorted by team and id; after a pass the camera keeps waiting for the old carrier.
 - L5 nits: a pick refused for a joiner with an id is still answered with its unchanged team, which only a private comment says; `applyTeamRequest`'s Doxygen says an unplayable pick changes nothing, it clears `spectate_requested`; a body held only during a ladder mode does not set the count back (documented, no test); a delayed player in a running shootout round gets the spawn screen instead of the spectator cameras.
 - F nits: a second map change during the wait for a Welcome has no test; `client_map_wait_test`'s slow load is a named pipe and relies on `loadMap` reading the file once from front to back.
 - L2c nits: `resent_sample_after_acks` says the sample is "too long otherwise", true is "possibly too long after a loss", and its `\pre` names no consequence (a negative value acts as 0); `shortTimeoutConfig` in `reliable_stream_test.cc` calls its values the host's, nothing ties them; a live joiner whose snapshot acks are lost for 16 ticks during resends may take one such sample (harmless, untested); `AJoinerThatNeverAcksASnapshotGetsEachPrivateLineOnce` was not seen to fail without the change (set `k_host_stream_resent_sample_acks` to 0 and run it).
@@ -168,7 +169,7 @@ L5 and F are merged; the flag carrier runs; Z after it. Branch end so far: `main
 ## Held playtest steps (orchestrator)
 
 - P-SPEC-01 Death cam. `./play --host` with `game_mode = ctf` on `dangerous_crossing_ta`, `bots = 4`, `bot_team = 2`, yourself on team 1. Die near the enemy base and watch the death cam rise to the top view.
-  - Correct: an enemy body shows only inside the own flag stand's range or while it still carries an information bar; enemy discs and their blasts far from the own base are not drawn; your own rounds of the life just lost stay drawn; no body pops in or out while it stands still inside the own base's range; your own flag stays visible in the hands of an enemy whose body is hidden.
+  - Correct: an enemy body shows only inside the own flag stand's range or while it still carries an information bar; enemy discs and their blasts far from the own base are not drawn; your own rounds of the life just lost stay drawn; no body pops in or out while it stands still inside the own base's range; an enemy that carries your flag is always drawn, with the flag.
   - Wrong: every enemy visible from the top view; your own rounds missing; suits falling to pieces where nobody died; jet trails or laser beams that start at nothing.
 - P-SPEC-04 Watching delayed. `./play --serve` with `configs/competitive.server.cfg` changed to `spectator_delay_s = 15`, `bots = 6`, `bot_team = 2` and an admin password. Two clients `./play --connect 127.0.0.1`, 1280x720: A plays on team 1, B presses 8 (spectate) without spawning. Start both within 10 s of the server.
   - Do: on B wait for the picture, follow A in first person, rewind 5 s and return; type a chat line on A; then `/admin <password>` on B.
@@ -186,6 +187,10 @@ L5 and F are merged; the flag carrier runs; Z after it. Branch end so far: `main
 - P-SPEC-07 Sound of the death cam (the setup of P-SPEC-01; play them together). Die near the enemy base and listen until the camera stands in the top view.
   - Correct: you hear only enemies and blasts that you also see; an enemy that becomes visible is heard within a moment; the flag cues still play.
   - Wrong: jets, shots or blasts from places where nothing is drawn; loops that stutter or click while an enemy stays visible.
+- P-SPEC-08 Following the rabbit. `respawn_delay_s = 20` in a copy of `configs/rabbit.server.cfg` named `rabbit_slow.server.cfg`, `server = rabbit_slow` in `configs/active.cfg`, `./play --host` and a second client `./play --connect 127.0.0.1`, 3D, 1280x720. The client takes the flag and moves away behind cover; die on the host (kill bind or a fall) and, under the death cam, press the next-player key.
+  - Correct: the camera goes to the carrier and shows it with its flag; the list shows you and the carrier; when the carrier throws the flag, the camera rises to the top view. While alive, the host sees the carrier's nameplate and minimap dot at any distance.
+  - Wrong: the key does nothing while a flag is carried; the flag moves without a body for longer than a blink.
+  - Over-corrected: players without the flag can be followed or are listed.
 - P-SPEC-03 The spectator HUD in motion. `./play --host` with a fresh `configs/` (the default hud file), `game_mode = ctf` on `dangerous_crossing_ta`, `spectator_rewind_buffer = true`, 1280x720 windowed, then 1920x1080. A second client `./play --connect 127.0.0.1` plays, first on team 1, then on team 2; the host spectates (8 on the spawn screen).
   - Do: follow the second client in free look, then first person, then free fly. Type a chat line in each. Let the second client call a grab route by voice, change weapons and ski.
   - Correct: in free look health, weapons and speed sit under the followed player's own team list and the chat window is on the other side, lines and input field readable; the route call counts down only under the caller's team; in first person the player HUD plus team list, short timeline, buttons and speed dial at the right; clicking a name follows that player and clicking the timeline jumps, in both views; weapon names and health values readable at 1280x720 from a normal seating distance.
