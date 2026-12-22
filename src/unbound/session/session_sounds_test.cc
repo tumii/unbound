@@ -462,7 +462,7 @@ TEST(SoundDifferTest, ANewExplosionSoundsOnceAndNotWhenOfferedAgain) {
     ASSERT_EQ(out.size(), 1u);
     EXPECT_EQ(out[0].kind, SoundKind::k_explosion);
     EXPECT_EQ(out[0].weapon, e.source_weapon);
-    EXPECT_EQ(out[0].source_id, std::nullopt);
+    EXPECT_EQ(out[0].source_id, std::optional{e.owner});
     EXPECT_EQ(out[0].play_at_ns, k_now);
     EXPECT_EQ(out[0].tape_epoch_ns, k_epoch);
     expectSameVec(out[0].source_position, toSoundVec3(e.position));
@@ -847,16 +847,17 @@ TEST(SoundObjectIdTest, EveryBeepOfAMineNamesTheMinesOwnBlastId) {
     for (SoundEvent const& e : out) EXPECT_EQ(e.source_id, std::nullopt);
 }
 
-TEST(SoundObjectIdTest, ALedBlastNamesItsRoundAndNoAgent) {
+TEST(SoundObjectIdTest, ALedBlastNamesItsRoundAndItsOwner) {
     std::unordered_set<std::uint64_t> scheduled;
     SoundQueue queue;
-    produceAuthoritativeSounds(worldWithImminentDisc(777), WorldStepEvents{}, PlayerInputState{},
-                               makeFlatMapLocal(), k_now, k_epoch, &scheduled, &queue);
+    WorldState const world = worldWithImminentDisc(777);
+    produceAuthoritativeSounds(world, WorldStepEvents{}, PlayerInputState{}, makeFlatMapLocal(),
+                               k_now, k_epoch, &scheduled, &queue);
     std::vector<SoundEvent> const out = queue.drain();
     ASSERT_EQ(out.size(), 1u);
     ASSERT_EQ(out[0].kind, SoundKind::k_explosion);
     EXPECT_EQ(out[0].object_id, std::optional<std::uint64_t>{777});
-    EXPECT_EQ(out[0].source_id, std::nullopt);
+    EXPECT_EQ(out[0].source_id, std::optional{world.projectiles.front().spawn.owner});
 }
 
 // ---- pushAuthoritativeFeedback -----------------------------------------------------------
