@@ -682,6 +682,73 @@ cc_test(
     ],
 )
 
+# The browser overview's frames, late by the spectator delay on a delayed server.
+cc_library(
+    name = "overview_log",
+    srcs = ["overview_log.cpp"],
+    hdrs = ["overview_log.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/net:messages",
+        "//src/unbound/overview",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:overview_terrain",
+        "//src/unbound/world:overview_terrain_build",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:world",
+    ],
+)
+
+cc_test(
+    name = "overview_log_test",
+    srcs = ["overview_log_test.cc"],
+    deps = [
+        ":overview_log",
+        "//src/unbound/net:messages",
+        "//src/unbound/overview",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:overview_terrain",
+        "//src/unbound/world:overview_terrain_build",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:flag",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:explosion",
+        "//unbound/state:flag",
+        "//unbound/state:projectile",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The browser overview's delay end to end: runDedicatedServer queried out of band over loopback UDP.
+cc_test(
+    name = "overview_delay_smoke_test",
+    srcs = ["overview_delay_smoke_test.cc"],
+    deps = [
+        ":dedicated_server",
+        ":hosting",
+        "//src/unbound/net",
+        "//src/unbound/net:messages",
+        "//src/unbound/overview",
+        "//src/unbound/platform:stop_signal",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:overview_terrain",
+        "//src/unbound/world:overview_terrain_build",
+        "//unbound/common:units",
+        "//unbound/game:game_mode",
+        "//unbound/state:rules",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The listen host's thread main: plays the local ego on a GameHost and serves joiners over UDP.
 cc_library(
     name = "host_session",
@@ -696,6 +763,7 @@ cc_library(
         ":live_profile",
         ":live_spool",
         ":local_death",
+        ":overview_log",
         ":request_cursor",
         ":session_agent",
         ":session_feed",
@@ -710,7 +778,6 @@ cc_library(
         "//src/unbound/audio:sound_queue",
         "//src/unbound/net",
         "//src/unbound/net:messages",
-        "//src/unbound/overview",
         "//src/unbound/physics:types",
         "//src/unbound/platform:paths",
         "//src/unbound/render:api",
@@ -730,8 +797,6 @@ cc_library(
         "//src/unbound/ui:duel_spawn",
         "//src/unbound/world:map_data",
         "//src/unbound/world:chat",
-        "//src/unbound/world:overview_terrain",
-        "//src/unbound/world:overview_terrain_build",
         "//unbound/common:types",
         "//unbound/common:units",
         "//unbound/game:game_mode",
@@ -937,13 +1002,13 @@ cc_library(
         ":hosting",
         ":live_profile",
         ":net_stats",
+        ":overview_log",
         ":session_replay",
         ":session_tuning",
         ":session_world",
         ":tick_load",
         "//src/unbound/net",
         "//src/unbound/net:messages",
-        "//src/unbound/overview",
         "//src/unbound/platform:paths",
         "//src/unbound/platform:process",
         "//src/unbound/platform:stop_signal",
@@ -956,8 +1021,6 @@ cc_library(
         "//src/unbound/shell:spawn_hold",
         "//src/unbound/world:map_data",
         "//src/unbound/world:map_catalog",
-        "//src/unbound/world:overview_terrain",
-        "//src/unbound/world:overview_terrain_build",
         "//unbound/game:game_mode",
         "//unbound/game:rule_settings",
         "//unbound/kinematics:tuning",

@@ -318,7 +318,8 @@ struct ModelRenderResult {
 //   POST /query                  body "ip[:port]" -> ask that server who it
 //                                 is (k_server_info); two round trips: the
 //                                 token challenge, then the answer
-//   POST /overview                body "ip[:port]" -> that server's live overview
+//   POST /overview                body "ip[:port]" -> that server's overview, as old as the
+//                                 server answers it (session/overview_log.hpp)
 //                                 (k_overview) as JSON {"ok":true,...} or
 //                                 {"ok":false,"error":"..."}; ~400 ms budget (two
 //                                 round trips: the token challenge, then the answer).

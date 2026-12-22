@@ -786,6 +786,13 @@ class GameHost {
     /// \brief The value setSpectatorDelay stored; 0 before any call.
     [[nodiscard]] int spectatorDelay() const { return m_spectator_delay_s; }
 
+    /// \brief Whether this match is shown late to those who may not see it live: spectatorDelay()
+    ///   > 0 and the mode is not a ladder mode (duel, slice wars), where every joiner is an
+    ///   entrant.
+    /// \detail Read at every call, so a mode change changes the answer at once. It says nothing
+    ///   about one viewer: joinerDelayed does.
+    [[nodiscard]] bool matchDelayed() const;
+
     /// \brief Whether the joiner on `peer` watches the match delayed.
     /// \detail False when spectatorDelay() is 0, the joiner is held as admin, or no joiner is on
     ///   `peer`. Otherwise, with an agent id: teamOf(id) is k_spectator_team and the id is not a
