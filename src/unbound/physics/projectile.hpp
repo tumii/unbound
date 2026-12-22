@@ -364,11 +364,11 @@ struct ContactRule {
 /// \detail Contacts of a free round. The path `S` runs from the tick-start centre to the
 ///   unconstrained end (cut at the map exit, see the map-edge paragraph). The stages below run in
 ///   order. A stage that finds a new contact on `S` shortens `S` to it, x, y and z by the same
-///   fraction, and replaces the contact kept so far, because it lies earlier. A face the round
-///   already touches at the start is a slide: it does not shorten `S`. The velocity is answered
-///   once, after the last stage: first every slide, then the kept contact, so a face the round
-///   did not reach never changes it. The round has a contact this tick when it has a kept contact,
-///   a slide or a hold.
+///   fraction, and replaces the contact kept so far, because it lies earlier; the one exception is
+///   the set-back of stage 3. A face the round already touches at the start is a slide: it does not
+///   shorten `S`. The velocity is answered once, after the last stage: first every slide, then the
+///   kept contact, so a face the round did not reach never changes it. The round has a contact this
+///   tick when it has a kept contact, a slide or a hold.
 ///   1. Solids (structures and deployables) touched at the start. A round that does not bounce
 ///      (`!rule.bounces`) and overlaps a solid at the start centre has its contact there: `S` has
 ///      length 0 from here on, and the round despawns, sticks or lands where it started. For a
@@ -398,14 +398,21 @@ struct ContactRule {
 ///        along one normal, along the crease of two faces, or zero. A round in a groove rolls along
 ///        it.
 ///   2. Map edge walls (`k_landing` only): a new contact.
-///   3. Solids on the path, without the touched ones: `firstSolidHit` of a sphere with the
-///      contact radius, from the start plus the lift. For a round that starts on the ground, the
-///      swept motion ends no lower than on the ground, read in the column `S` ends in. If another
-///      face bears that column (`VolumeContact::face`) than the one the round starts on, such as
-///      the top of a region wall `S` runs into (stage 4 comes later), that ground counts only up to
-///      the start's ground plane continued to the end of `S`: a solid standing before the wall
-///      stops the round, and one overhead changes nothing. The fraction found applies to `S`
-///      itself. A new contact; a solid of any thickness stops a round of any size and speed.
+///   3. Solids on the path, without the touched ones (`sweepPastTouched`): `firstSolidHit` of a
+///      sphere with the contact radius, from the start plus the lift. For a round that starts on
+///      the ground, the swept motion ends no lower than on the ground, read in the column `S` ends
+///      in. If another face bears that column (`VolumeContact::face`) than the one the round starts
+///      on, such as the top of a region wall `S` runs into (stage 4 comes later), that ground
+///      counts only up to the start's ground plane continued to the end of `S`: a solid standing
+///      before the wall stops the round, and one overhead changes nothing. The fraction found
+///      applies to `S` itself. A new contact; a solid of any thickness stops a round of any size
+///      and speed. Set-back, only for a round that touches a solid at its start: `S` is straight, a
+///      touched concave wall is not, so the round can be inside that wall where it meets the next,
+///      flush one. There it is moved out of the touched solids, to 1 mm of clearance; if it then
+///      does not touch the solid it met, it flies on from there with the rest of `S`. `S` then ends
+///      moved by all set-backs, or at the contact found after them, less the lift. So a round
+///      follows the inside of a pipe across the joint to a flush next one, and a step there still
+///      stops it.
 ///   4. Region boundaries: a crossing where a boundary at the round's own height opposes `S` is a
 ///      new contact, and the round is pushed out of every boundary it touches there. A crossing at
 ///      a height without a wall is passed in a straight line. Without a new contact, the

@@ -61,17 +61,31 @@ struct TouchedSolids {
 
 /// \brief Where a sweep past touched solids ends.
 struct SweepEnd {
-    /// \brief The body's position at the end of its motion or at the contact, in mm, without lift
-    ///   and rise.
+    /// \brief The body's position at the end of its motion or at the contact, in mm, without the
+    ///   lift it was swept with.
     Vec3<double> bottom_mm;
-    /// \brief The contact; its t is a fraction of the body's motion.
+    /// \brief The contact. Its t is a fraction of the body's motion, but after a set-back only of
+    ///   the last leg.
     std::optional<SolidHit> hit;
+    /// \brief Whether the body was set back: it then did not move along a straight line.
+    bool set_back = false;
 };
 
 /// \brief Moves `body` along its motion to the first solid it does not touch at its start.
 /// \detail The motion is touched.motion_mm, or a shorter part of it when the caller has cut it. The
-///   body is swept from its start plus touched.lift_mm; the fraction found applies to the motion
-///   itself. The same with and without a structure grid. Pure; safe on several threads at once.
+///   body is swept in straight legs, the first from its start plus touched.lift_mm along the motion
+///   raised by `rise_mm`. Without a touched solid near the contact there is no other leg: `hit` is
+///   what firstSolidHit finds without the touched solids, and `bottom_mm` is `body`'s bottom plus
+///   the motion (not raised) up to the hit's t, all of it without a hit.
+/// \detail Set-back: the motion is straight, a touched concave wall is not, so the body can be
+///   inside that wall when it reaches the next, flush solid, and meets the end face the wall hides.
+///   Where a leg meets a solid, the body is moved off every touched solid in turn, until its
+///   surface is k_sweep_clearance_mm clear of it. If that moved it and it does not touch the solid
+///   it met there, the sweep goes on from there with the rest of the motion; else that solid is the
+///   contact. A sweep has at most five legs; what stops the last one is the contact. After a
+///   set-back `bottom_mm` is the end of the motion moved by all set-backs, not raised, or the
+///   body's position at the contact less touched.lift_mm.
+/// \detail The same with and without a structure grid. Pure; safe on several threads at once.
 /// \param rise_mm how far the swept motion's end is raised (ground the path's end lies below).
 /// \pre body.axis_mm == 0; firstHit's, for every solid; `touched` comes from touchedSolids at the
 ///   same start and with the same solids, or is a default one, which leaves no solid out.

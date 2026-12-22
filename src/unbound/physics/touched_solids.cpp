@@ -31,6 +31,9 @@ constexpr double k_along_face_slope = 0.01;
 ///   surface its overlap normal is the face's own, unless the offset lies in the face's plane.
 constexpr Vec3<double> k_off_surface_mm{0.5, 0.4, 0.3};
 
+/// \brief How many straight legs one sweep has at most: the first, and one after each set-back.
+constexpr int k_sweep_legs = 5;
+
 /// \brief A plain-millimetre vector as lengths.
 Vec3<Length> asLengths(Vec3<double> const& v_mm) { return v_mm * (1.0 * mm); }
 
@@ -65,6 +68,28 @@ Vec3<double> slideAlong(Vec3<double> const& motion, std::span<SolidSlide const> 
         }
     }
     return longest;
+}
+
+/// \brief Where `body`, stopped at its bottom_mm by `met`, goes on when it is set back, or nullopt
+///   when `met` stops it.
+/// \detail The body is moved off each of the `touched` solids in turn, until it is
+///   k_sweep_clearance_mm clear of it. Free of `met` there, it met a face those solids hide.
+std::optional<Vec3<double>> setBack(SolidSet const& solids, MovingBody const& body,
+                                    std::span<std::size_t const> touched,
+                                    StructurePrimitive const& met) {
+    Length const radius = (body.radius_mm + k_sweep_clearance_mm) * mm;
+    Vec3<double> clear = body.bottom_mm;
+    bool moved = false;
+    for (std::size_t const i : touched) {
+        for (SurfaceContact const& c : contactsAt(solids.single(i), asLengths(clear), radius)) {
+            clear = clear + c.normal * c.penetration.numerical_value_in(mm);
+            moved = true;
+        }
+    }
+    if (!moved || firstHit(met, {.bottom_mm = clear, .radius_mm = body.radius_mm})) {
+        return std::nullopt;
+    }
+    return clear;
 }
 
 }  // namespace
@@ -129,12 +154,33 @@ TouchedSolids touchedSolids(SolidSet const& solids, MovingBody const& body,
 
 SweepEnd sweepPastTouched(SolidSet const& solids, MovingBody const& body,
                           TouchedSolids const& touched, double rise_mm) {
-    MovingBody lifted = body;
-    lifted.bottom_mm = body.bottom_mm + touched.lift_mm;
-    lifted.motion_mm.z += rise_mm;
-    SweepEnd end{.hit = firstSolidHit(solids, lifted, touched.indices)};
-    end.bottom_mm = body.bottom_mm + body.motion_mm * (end.hit ? end.hit->hit.t : 1.0);
-    return end;
+    MovingBody leg = body;
+    leg.bottom_mm = body.bottom_mm + touched.lift_mm;
+    leg.motion_mm.z += rise_mm;
+    Vec3<double> set_back_mm{};
+    SweepEnd end;
+    for (int legs = 1;; ++legs) {
+        end.hit = firstSolidHit(solids, leg, touched.indices);
+        if (!end.hit.has_value()) {
+            end.bottom_mm = body.bottom_mm + body.motion_mm + set_back_mm;
+            return end;
+        }
+        double const t = end.hit->hit.t;
+        leg.bottom_mm = leg.bottom_mm + leg.motion_mm * t;
+        std::optional<Vec3<double>> const clear =
+            legs < k_sweep_legs
+                ? setBack(solids, leg, touched.indices, solids[end.hit->solid_index])
+                : std::nullopt;
+        if (!clear.has_value()) {
+            end.bottom_mm = end.set_back ? leg.bottom_mm - touched.lift_mm
+                                         : body.bottom_mm + body.motion_mm * t;
+            return end;
+        }
+        set_back_mm = set_back_mm + (*clear - leg.bottom_mm);
+        end.set_back = true;
+        leg.bottom_mm = *clear;
+        leg.motion_mm = leg.motion_mm * (1.0 - t);
+    }
 }
 
 }  // namespace unbound

@@ -378,6 +378,7 @@ double groundRiseMm(GameMap const& map, VolumeContact const& start_contact, Leng
 
 /// \brief Stops a round of contact radius `radius` at the first solid on `path` that it does not
 ///   touch at the start. A path that already stopped at its start is left as it is.
+/// \detail A round set back along a curved wall ends where that left it, off the straight path.
 /// \param ground_rise_mm how far the swept motion's end is raised (groundRiseMm).
 void stopAtSolid(SolidSet const& solids, Length radius, TouchedSolids const& touched,
                  double ground_rise_mm, RoundPath* path, TickContacts* contacts) {
@@ -385,11 +386,13 @@ void stopAtSolid(SolidSet const& solids, Length radius, TouchedSolids const& tou
     MovingBody const body = bodyOn(*path, radius);
     if (contacts->stop.has_value() && dot(body.motion_mm, body.motion_mm) == 0.0) return;
     SweepEnd const swept = sweepPastTouched(solids, body, touched, ground_rise_mm);
-    if (!swept.hit.has_value()) return;
-    stopPath(swept.hit->hit.t,
-             PathStop{.normals = {swept.hit->hit.normal},
-                      .solid = static_cast<std::int32_t>(swept.hit->solid_index)},
-             path, contacts);
+    if (swept.hit.has_value()) {
+        stopPath(swept.hit->hit.t,
+                 PathStop{.normals = {swept.hit->hit.normal},
+                          .solid = static_cast<std::int32_t>(swept.hit->solid_index)},
+                 path, contacts);
+    }
+    if (swept.set_back) path->end = asLengths(swept.bottom_mm);
 }
 
 // ISSUE 26-12-22-38 A round can miss or meet the wrong region boundary
