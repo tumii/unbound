@@ -20,7 +20,9 @@ namespace unbound {
 ///   above. Where layer g
 ///   lies inside a solid region (a solid fill between floor and ceiling under a mountain) it
 ///   becomes the top of that run, e.g. the upper terrain over the fill. The other candidates are
-///   the top of every structure covering (x, y). When (x, y) lies inside a spawn zone that carries
+///   the top of every structure covering (x, y). Structure tops come from the grid's candidates
+///   when structureGridCovers(map.structure_grid, map.structures.size()), else from every
+///   structure; the result is the same. When (x, y) lies inside a spawn zone that carries
 ///   a `z_span` (the first such zone in map order, pointInOrOnPlanShape, boundary included for
 ///   every shape), the result is the highest candidate whose height lies within that span
 ///   (inclusive); if no candidate does, or no such zone covers (x, y), the highest candidate
@@ -53,9 +55,10 @@ namespace unbound {
 /// \pre Every tapered box in `map.structures` (boxIsTapered) has `half_z_mm > 0` (boxSectionAt
 ///   divides by it; the bake guarantees it through boxShapeValid). A plain box has no such
 ///   requirement. A tilted box or wedge has half extents > 0, and a tilted box boxShapeValid
-///   (structureColumnSpan's precondition). A capsule has radius_mm > 0 and half_z_mm >= 0. A set
-///   `spawn_layer` is even and below `layers.size()` (loadMap and bakeMap guarantee it); undefined
-///   otherwise.
+///   (structureColumnSpan's precondition). `map.structure_grid` was built over `map.structures` as
+///   they are now, or does not cover their count. A capsule has radius_mm > 0 and half_z_mm >= 0. A
+///   set `spawn_layer` is even and below `layers.size()` (loadMap and bakeMap guarantee it);
+///   undefined otherwise.
 /// \todo ISSUE 26-07-31-03 Fix spawnSurfaceHeight for upper ledges
 MilliMeterF64 spawnSurfaceHeight(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm);
 

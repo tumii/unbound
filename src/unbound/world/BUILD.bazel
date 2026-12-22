@@ -457,10 +457,12 @@ cc_library(
     deps = [
         ":map_data",
         ":structure_frame",
+        ":structure_grid",
         ":structure_section",
         ":structure_shape",
         ":volume_sample",
         "//unbound/common:units",
+        "//unbound/common:vec3",
     ],
 )
 
