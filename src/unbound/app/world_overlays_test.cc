@@ -12,6 +12,7 @@
 
 #include "src/unbound/animation/human_arm_pose.hpp"
 #include "src/unbound/app/agent_path_cache.hpp"
+#include "src/unbound/app/overlay_geometry.hpp"
 #include "src/unbound/app/preview_overlays.hpp"
 #include "src/unbound/physics/laser_ray.hpp"
 #include "src/unbound/physics/world_state.hpp"
@@ -370,6 +371,21 @@ TEST(BuildWorldOverlayPartsTest, ADeadTurretOrOneWithoutATargetGivesNoBeam) {
     EXPECT_EQ(buildWorldOverlayParts(w.inputs()).turret_beams.size(), 1u);
 }
 
+TEST(TurretBeamGeometryTest, EachBeamNamesItsTurretAndAgentBeamsNameNone) {
+    World const w;  // turrets 1 and 2 are live with a target, 3 is dead and 4 idle
+    std::vector<OverlayBeamGeometry> const beams = turretBeamGeometry(w.world, w.map);
+    ASSERT_EQ(beams.size(), 2u);
+    EXPECT_EQ(beams[0].deployable_id, 1u);
+    EXPECT_EQ(beams[1].deployable_id, 2u);
+
+    WorldOverlayParts const parts = buildWorldOverlayParts(w.inputs());
+    ASSERT_EQ(parts.turret_beams.size(), 2u);
+    EXPECT_EQ(parts.turret_beams[0].deployable_id, 1u);
+    EXPECT_EQ(parts.turret_beams[1].deployable_id, 2u);
+    ASSERT_EQ(parts.agent_beams.size(), 1u);
+    EXPECT_EQ(parts.agent_beams[0].deployable_id, 0u);
+}
+
 TEST(BuildWorldOverlayPartsTest, TiltsAreAlwaysEmpty) {
     World const w;
     TeamKnowledge const knowledge = tracking(w.world.tick, {1, 3});
@@ -663,6 +679,76 @@ TEST(AssembleOverlaysTest, APaletteChangeRecoloursTheSameGeometry) {
     EXPECT_FALSE(a.turret_beams[0].color.r == b.turret_beams[0].color.r &&
                  a.turret_beams[0].color.g == b.turret_beams[0].color.g &&
                  a.turret_beams[0].color.b == b.turret_beams[0].color.b);
+}
+
+// Beams told apart by their start x: agents 2 and 3 (x 2, 3) and, of owner 2, the turrets 71 and 72
+// (x 71, 72).
+WorldOverlayParts beamParts() {
+    WorldOverlayParts parts;
+    for (std::uint64_t const owner : {2, 3}) {
+        parts.agent_beams.push_back(OverlayBeamGeometry{Vec3d{static_cast<double>(owner), 0, 0},
+                                                        Vec3d{0, 0, 500}, owner, 2});
+    }
+    for (std::uint64_t const turret : {71, 72}) {
+        OverlayBeamGeometry beam{Vec3d{static_cast<double>(turret), 0, 0}, Vec3d{0, 0, 500}, 2, 2};
+        beam.deployable_id = turret;
+        parts.turret_beams.push_back(beam);
+    }
+    return parts;
+}
+
+std::vector<double> startXs(std::vector<MarkerBeam> const& beams) {
+    std::vector<double> xs;
+    for (MarkerBeam const& b : beams) xs.push_back(b.start_mm.x);
+    return xs;
+}
+
+FrameScene withholding(std::vector<std::uint64_t> const& agents,
+                       std::vector<std::uint64_t> const& deployables) {
+    FrameScene scene = egoColorScene();
+    for (std::uint64_t const id : agents) scene.withheld_agents.push_back(agentAt(id, 0));
+    scene.withheld_deployables = deployables;
+    return scene;
+}
+
+TEST(AssembleOverlaysTest, AWithheldAgentsBeamIsLeftOutAndItsShownTurretsStay) {
+    WorldOverlayParts const parts = beamParts();
+    PreviewOverlays const out =
+        assembleOverlays(PreviewOverlays{}, &parts, withholding({2}, {}), k_palette);
+    EXPECT_EQ(startXs(out.agent_beams), (std::vector<double>{3}));
+    EXPECT_EQ(startXs(out.turret_beams), (std::vector<double>{71, 72}));
+}
+
+TEST(AssembleOverlaysTest, OfOneOwnersTurretsOnlyTheWithheldOnesBeamIsLeftOut) {
+    WorldOverlayParts const parts = beamParts();
+    PreviewOverlays const out =
+        assembleOverlays(PreviewOverlays{}, &parts, withholding({}, {71}), k_palette);
+    EXPECT_EQ(startXs(out.turret_beams), (std::vector<double>{72}));
+    EXPECT_EQ(startXs(out.agent_beams), (std::vector<double>{2, 3}));
+}
+
+TEST(AssembleOverlaysTest, TheFramePartsOwnBeamsAreNeverLeftOut) {
+    PreviewOverlays frame_part = framePart();
+    frame_part.agent_beams = {MarkerBeam{Vec3d{900, 0, 0}, Vec3d{0, 0, 500}, k_player, 2}};
+    frame_part.turret_beams = {MarkerBeam{Vec3d{901, 0, 0}, Vec3d{0, 0, 500}, k_player, {}}};
+    WorldOverlayParts const parts = beamParts();
+    PreviewOverlays const out =
+        assembleOverlays(frame_part, &parts, withholding({2, 3}, {71, 72}), k_palette);
+    EXPECT_TRUE(out.beam.has_value());
+    EXPECT_EQ(startXs(out.agent_beams), (std::vector<double>{900}));
+    EXPECT_EQ(startXs(out.turret_beams), (std::vector<double>{901}));
+}
+
+// Ids are matched per kind: an agent beam only against agents, a turret beam only against
+// deployables. So lists that name nothing of the parts assemble what empty lists do.
+TEST(AssembleOverlaysTest, EmptyListsAndListsNamingNothingOfThePartsLeaveNothingOut) {
+    WorldOverlayParts const parts = beamParts();
+    for (FrameScene const& scene :
+         {withholding({}, {}), withholding({99}, {98}), withholding({71}, {2, 3})}) {
+        PreviewOverlays const out = assembleOverlays(framePart(), &parts, scene, k_palette);
+        EXPECT_EQ(startXs(out.agent_beams), (std::vector<double>{2, 3}));
+        EXPECT_EQ(startXs(out.turret_beams), (std::vector<double>{71, 72}));
+    }
 }
 
 // --- markerBeamColor ---
