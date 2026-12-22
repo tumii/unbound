@@ -430,6 +430,8 @@ void unearthPlantedFlags(WorldState* next, std::vector<ExplosionEvent> const& ex
             Explosion explosion;
             explosion.position = event.position;
             explosion.source_weapon = event.weapon;
+            explosion.owner = event.owner;
+            explosion.projectile_id = event.projectile_id;
             double const coverage = cover_map != nullptr
                                         ? blastCoverage(*cover_map,
                                                         Vec3<double>{toMillimetersF64(centre.x),
