@@ -655,13 +655,20 @@ cc_test(
 cc_test(
     name = "surface_contact_test",
     srcs = ["surface_contact_test.cc"],
-    data = ["//maps:katabatic_t2"],
+    data = [
+        "//maps:arx_novena_ta",
+        "//maps:katabatic_t2",
+        "//maps:ubd_skatepark",
+        "//maps:ubd_tutorial",
+    ],
     deps = [
         "//src/unbound/testing:structure_fixtures",
         ":sim",
         ":solid_set",
         ":types",
         "//src/unbound/world:map_data",
+        "//src/unbound/world:structure_bounds",
+        "//src/unbound/world:structure_grid",
         "//src/unbound/world:structure_sphere",
         "//unbound/common:suit",
         "//unbound/common:units",

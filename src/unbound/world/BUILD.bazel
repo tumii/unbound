@@ -283,6 +283,7 @@ cc_test(
     srcs = ["structure_grid_test.cc"],
     deps = [
         ":structure_bounds",
+        ":structure_contains",
         ":structure_grid",
         ":structure_sphere",
         "//unbound/common:units",
@@ -463,6 +464,29 @@ cc_library(
         ":volume_sample",
         "//unbound/common:units",
         "//unbound/common:vec3",
+    ],
+)
+
+cc_test(
+    name = "spawn_surface_test",
+    srcs = ["spawn_surface_test.cc"],
+    data = [
+        "//maps:arx_novena_ta",
+        "//maps:ubd_skatepark",
+        "//maps:ubd_tutorial",
+    ],
+    deps = [
+        ":map_data",
+        ":spawn_surface",
+        ":structure_bounds",
+        ":structure_grid",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/structure:structure_primitive",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 

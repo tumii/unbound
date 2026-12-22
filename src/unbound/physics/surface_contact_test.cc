@@ -5,11 +5,16 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
+#include <bit>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <numbers>
 #include <optional>
+#include <random>
 #include <span>
+#include <string>
 #include <vector>
 
 #include "src/unbound/physics/collision.hpp"
@@ -19,6 +24,8 @@
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/structure_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/structure_bounds.hpp"
+#include "src/unbound/world/structure_grid.hpp"
 #include "src/unbound/world/structure_sphere.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
@@ -831,5 +838,79 @@ TEST(StructureGridEqualityTest, ABodySphereTouchingABoundingSphereAndOneMillimet
         }
     }
 }
+
+// --- Baked maps: contacts with the map's grid and with a default grid, bit for bit ---
+
+namespace {
+
+template <typename T>
+std::array<std::byte, sizeof(T)> bitsOf(T const& value) {
+    return std::bit_cast<std::array<std::byte, sizeof(T)>>(value);
+}
+
+bool sameContactBits(std::vector<SurfaceContact> const& a, std::vector<SurfaceContact> const& b) {
+    return std::equal(a.begin(), a.end(), b.begin(), b.end(),
+                      [](SurfaceContact const& p, SurfaceContact const& q) {
+                          return p.solid_index == q.solid_index &&
+                                 bitsOf(p.normal) == bitsOf(q.normal) &&
+                                 bitsOf(p.penetration) == bitsOf(q.penetration) &&
+                                 bitsOf(p.point) == bitsOf(q.point);
+                      });
+}
+
+class BakedMapContactsTest : public ::testing::TestWithParam<std::string> {};
+
+}  // namespace
+
+TEST_P(BakedMapContactsTest, TheGridChangesNoBitOfAnyContact) {
+    GameMap const map = loadMap("maps/" + GetParam() + ".map.ubd");
+    ASSERT_GT(map.structures.size(), 50u);
+    ASSERT_TRUE(structureGridCovers(map.structure_grid, map.structures.size()));
+    GameMap reference = map;
+    reference.structure_grid = StructureGrid{};
+    SolidSet const gridded{map};
+    SolidSet const plain{reference};
+    ASSERT_NE(gridded.grid(), nullptr);
+    ASSERT_EQ(plain.grid(), nullptr);
+
+    std::mt19937 rng(20u);
+    std::uniform_real_distribution<double> unit(0.0, 1.0);
+    std::uniform_int_distribution<std::size_t> pick(0, map.structures.size() - 1);
+    int touching = 0;
+    int clear = 0;
+    int mismatches = 0;
+    for (int i = 0; i < 3000; ++i) {
+        // In or up to 1.5 m around a structure's bounds: an upright capsule, every third a sphere.
+        StructureBounds const b = structureBounds(map.structures[pick(rng)]);
+        double const margin = 1500.0;
+        auto const within = [&](double lo, double hi) {
+            return lo - margin + (hi - lo + 2.0 * margin) * unit(rng);
+        };
+        double const x = within(b.min_mm.x, b.max_mm.x);
+        double const y = within(b.min_mm.y, b.max_mm.y);
+        double const z = within(b.min_mm.z, b.max_mm.z);
+        double const height = i % 3 == 0 ? 0.0 : 1800.0 * unit(rng);
+        Vec3<Length> const bottom = pos(x, y, z);
+        Vec3<Length> const top = pos(x, y, z + height);
+        Length const radius = (100.0 + 800.0 * unit(rng)) * mm;
+        std::vector<SurfaceContact> const got =
+            queryStructureContacts(gridded, bottom, top, radius);
+        std::vector<SurfaceContact> const want = queryStructureContacts(plain, bottom, top, radius);
+        ++(want.empty() ? clear : touching);
+        if (!sameContactBits(got, want) && ++mismatches <= 5) {
+            ADD_FAILURE() << "query " << i << " at (" << x << ", " << y << ", " << z << "), height "
+                          << height << ": " << got.size() << " contacts with the grid, "
+                          << want.size() << " without";
+        }
+    }
+    EXPECT_EQ(mismatches, 0);
+    // Not vacuous: both outcomes occur often.
+    EXPECT_GT(touching, 100);
+    EXPECT_GT(clear, 100);
+}
+
+INSTANTIATE_TEST_SUITE_P(Maps, BakedMapContactsTest,
+                         ::testing::Values("arx_novena_ta", "ubd_skatepark", "ubd_tutorial"),
+                         [](auto const& param_info) { return param_info.param; });
 
 }  // namespace unbound
