@@ -1,6 +1,6 @@
 # Run log 2026-12-21 (unattended)
 
-Next: D6, O5
+Next: D8, O10
 
 ## Decisions taken without the developer
 
@@ -9,13 +9,20 @@ Next: D6, O5
 - D3 H1b (HUD follow draw): a timeline or speed-dial drag ends when the drawn layout it started on is replaced (view switch, hide, hot reload); the plan let it carry on by element index, which could name another element.
 - D4 Map editor origin check: a header name with spaces before its colon still counts as that header, and a folded header line refuses the request; the plan left both open, and the strict reading is the safe one.
 - D5 K2b (local round knowledge): an explosion is identified by its id and position, not by the id alone as the plan says; on a joined client the server's corrected blast has the id of the predicted one and would otherwise keep that one's verdict.
+- D6 The kill-cam and highlights keep the player HUD as it was: the new follow elements do not draw there (the runway's rule, not named in the HUD plan).
+- D7 L2b against its plan's design point 5: a delayed joiner's redacted match state goes out on its own cadence and when its own content changes, never because the live one does, and counts dead players; the plan's wording told a modified client the moment of every kill. The planner has corrected the plan.
 
 ## Open points for the developer
 
-- O1 Merged coder worktrees cannot be removed without `--force` (an empty sandbox placeholder `.vscode` in each): `agent-a99d05b8d4114e797`, `agent-a7c77fb270990ceb4`, `agent-a3b9ddc8d8276cf74`, `agent-a1e573b6e2656d3e1`, `agent-a0e8969880b83c1a0`, `agent-afb9265864e17b4ff`, `agent-a09221a0ff07cc298`, `agent-a44d58ce4d5f3010b`, `agent-a1d9bdc312a672e43`, `agent-ac1ce1de4c156aad1`, `agent-a466bbdaad5e513f9`, `agent-ab3b4c80f7def0ab8`, `agent-a971146c622e502d6`, `agent-a5a7686d4a9a3c12e`, `agent-a5d5b9b23e421e8b4`, `agent-a86f6ba7b625fb477`, `agent-ae1cac8452da97f4f`, and one more per plan. Their Bazel output is expunged. Say whether I may force-remove merged ones as a rule.
+- O1 Merged coder worktrees cannot be removed without `--force` (an empty sandbox placeholder `.vscode` in each): `agent-a99d05b8d4114e797`, `agent-a7c77fb270990ceb4`, `agent-a3b9ddc8d8276cf74`, `agent-a1e573b6e2656d3e1`, `agent-a0e8969880b83c1a0`, `agent-afb9265864e17b4ff`, `agent-a09221a0ff07cc298`, `agent-a44d58ce4d5f3010b`, `agent-a1d9bdc312a672e43`, `agent-ac1ce1de4c156aad1`, `agent-a466bbdaad5e513f9`, `agent-ab3b4c80f7def0ab8`, `agent-a971146c622e502d6`, `agent-a5a7686d4a9a3c12e`, `agent-a5d5b9b23e421e8b4`, `agent-a86f6ba7b625fb477`, `agent-ae1cac8452da97f4f`, `agent-a6b055b9054fb40f8`, `agent-ae53c563626821bc7`, `agent-a4c90bfa1426e03bb`, `agent-a73f9c2f54b8f7bda`, `agent-a85c352442f5245e9`, `agent-a0549db7cb3ff070c`, `agent-aa72fce2ce42596dd`, `agent-adc34a4f0cdd7815b`, `agent-a9b3de022f543398b`, `agent-a4e2d889753657352` (dropped design, not merged), `agent-adc8cbd84c31454e4`, `agent-afdeaec3275b11408`, and one more per plan. Their Bazel output is expunged. Say whether I may force-remove merged ones as a rule.
 - O2 Closed: the configure panel refuses requests that are not its own pages' (`feature/map-editor`, piece 2d). What is left of it, framing by a foreign page and slow clients, is low issue 26-12-22-01.
 - O3 `logged_child_windows.cpp` was never compiled: build `feature/map-editor` on the Windows PC before the merge.
 - O4 The tester's path guard (`GUARD_ALLOW_RE` in `.claude/agents/tester.md`) allows `_test.cc` and `_test.py` but not `_test.js`, so a JavaScript test is written by the tester and installed by the coder. Say whether `_test\.js` may be added; more editor pieces with such tests follow.
+- O5 Push `feature/map-editor` for the cloud gate? It would also publish the commits of `main` that are not on GitHub (675 on 2026-12-22); the repository is public. The full gate ran locally instead.
+- O6 Spectator delay, runway open decision 1: a team pick without a spawn stays live for good. Planner's default: 60 s in total without a body, then delayed. Blocks the merge of `feature/spectating` into `main`.
+- O7 Map editor: should New, open, reload, Back and closing the tab ask before unsaved edits are lost? Planner recommends yes. And a packaging plan for the licence texts (26-12-22-05) before a public release.
+- O8 Spectator HUD at 1440p and more: the gap between a team's timers and the followed player's boxes grows; alternative: lists and timers hang from the bottom on both sides.
+- O9 The tester's path guard can be passed by writing a path so that its pattern misses it (`$(echo src)`, changing into `src/unbound`); two testers did, one said so itself. By its command record the last one opened headers, tests and logs only, so its tests stay. The guard in `.claude/agents/tester.md` should also catch that; briefs now forbid it.
 
 ## Plans
 
@@ -120,3 +127,71 @@ What the team filter hides leaves no debris, trail or beam, and a flag a hidden 
 MERGED d62511df4 (1125 unit).
 Checklist: STATUS unchanged; status/presentation.md touched; issues touched (-07); PLAYTEST unchanged, P-SPEC-01 held in the runway; KEYS unchanged; MAP touched (flag_holder); plan deleted; runway state touched; no journals.
 Runs: coder 34 calls 1396 s; tester 61 calls 413 s (its path guard can be passed by running from inside `src/unbound`; it says it opened only headers and tests); reviewer 29 calls 125 s.
+
+### PLAN-map-editor-cleanup (feature/map-editor)
+A save can no longer hide its map, changes only what changed, and choosing another player asks before unsaved edits go; a new layer can no longer be saved with an old file's image (older, found in review). One fix round, read by me. Branch end: `main` merged in, docs reconciled, `.smoke-deferred` deleted; full gate local on cdee6cd7e: 1116 unit, 30 smoke (`lesson_smoke_test` timed out at 300 s under load 30 and passed alone with a longer limit), three gates; `editor_check` 439 checks, 0 failed.
+MERGED e442c3a7a. The branch waits for the Windows build and the developer's word.
+Checklist: STATUS unchanged; status/maps.md touched; issues touched (26-12-21-21, -22, 26-12-22-04 closed, -01 and -05 trimmed); PLAYTEST unchanged (P-MAP-140 reworded in the runway); KEYS, MAP unchanged; ORCHESTRATION touched (raw zips); plan deleted.
+Runs: coder_low 54 calls 694 s, round 18 calls 454 s; tester 22 calls 249 s; reviewer_low 27 calls 156 s.
+
+### PLAN-spectating-delay-idless (feature/spectating)
+Joiners without an agent id are delayed until they pick a team and may log in with `/admin`. The review found ways around the delay: O6, L1d, and issue 26-12-22-08.
+MERGED 6a34b7824 (1125 unit; the first gate run died because Bazel's server was killed, the second was green).
+Checklist: STATUS unchanged; status/config.md, network.md touched; issues touched (-08); PLAYTEST, KEYS, MAP unchanged; plan deleted.
+Runs: coder_low 20 calls 956 s; tester 24 calls 226 s; reviewer_low 16 calls 118 s.
+
+### PLAN-spectating-delay-ring (feature/spectating)
+The delayed stream's messages and the server's ring; nothing sends them yet. One fix round: a flood of `/ready` could break the stream for every delayed spectator; the ring now cuts each batch to a budget. Issues -09, -10 filed.
+MERGED 01f0fe6e0 (1128 unit).
+Checklist: STATUS unchanged; status/network.md touched; issues touched; PLAYTEST, KEYS unchanged; MAP touched (delay_stream, delay_ring); plan deleted.
+Runs: coder 23 calls 2746 s, round 10 calls 495 s; tester 45 calls 468 s, 10 calls 204 s; reviewer 23 calls 154 s, 8 calls 70 s.
+
+### PLAN-spectating-watcher-gaps (feature/spectating)
+Found turrets and mines stay known through a kill-cam and a respawn; a dead teamless player follows nobody; the first death-cam frame and the spawn map are filtered. No fix round. One commit on its branch (9b07b93c5) carries another session's message: two agents shared a temp file. Issues -11, -12 filed.
+MERGED 2865d9738 (1130 unit).
+Checklist: STATUS unchanged; status/presentation.md touched; issues touched; PLAYTEST, KEYS unchanged; MAP touched (local_side); plan deleted.
+Runs: coder 36 calls 1914 s; tester 61 calls 557 s; reviewer 32 calls 185 s.
+
+### PLAN-spectating-hud-layout (feature/spectating)
+The spectator HUD of the draft, and list, timeline, buttons and speed beside the player HUD while following in first person. Art critic: mergeable, no blockers (one extra picture showed callers' names cut to one letter, fixed). Two rounds: the kill-cam had taken over the new elements and hid the player's own timers; the second round gave the free-look kill-cam its status box back. I read both diffs myself. P-SPEC-03 held in the runway.
+MERGED 533bf0dc0 (1130 unit, one gate with the next).
+Checklist: STATUS unchanged; status/presentation.md touched; issues touched (26-12-06-18's numbers); PLAYTEST touched: 880 open steps on the branch, P-REP-06 cut to what only a human sees; KEYS, MAP unchanged; plan deleted.
+Runs: coder_high 58 calls 2919 s, rounds 34 calls 1296 s and a short one; tester 34 calls 447 s, 6 calls 176 s; reviewer_high 37 calls 233 s; art critic 30 calls 94 s.
+
+### PLAN-spectating-delay-picks (feature/spectating)
+A pick of a team the mode has not got no longer ends the delay. No fix round.
+MERGED 20a415750 (1130 unit).
+Checklist: status/network.md touched; everything else unchanged; plan deleted.
+Runs: coder_low 35 calls 2362 s; tester 21 calls 173 s; reviewer_low 12 calls 67 s.
+
+### PLAN-spectating-watcher-audio (feature/spectating)
+A player who watches after dying hears only what the own team knows; everyone else's sound is unchanged. No fix round. Issue 26-12-22-13 filed (a known enemy's point-blank blast can stay silent for a dead host). P-SPEC-07 held in the runway.
+MERGED ad29daafb. The gate exited 1: 1133 of 1134, `voice_samples_test` could not write its capture file to the sandbox's read-only `/tmp`; run alone outside the sandbox it passed. The other three gates are green.
+Checklist: STATUS unchanged; status/presentation.md touched; issues touched (-13); PLAYTEST, KEYS unchanged; MAP touched (sound_knowledge, watcher_sounds); plan deleted.
+Runs: coder 40 calls 1601 s; tester 51 calls 434 s; reviewer 35 calls 197 s.
+
+### PLAN-spectating-delay-stream (feature/spectating)
+With a delay set the host sends people who only watch the match as old as the delay, and nothing younger, neither content nor timing: the same match, quiet and eventful, gives a delayed joiner identical datagrams until the delay is up, and the comparison was shown to report a planted difference. One round before the tests (two timing leaks) and one after the review (order of sends when a watcher turns live).
+MERGED 937a7c845 (1135 unit, gate exit 0).
+Checklist: STATUS unchanged; status/network.md, config.md touched; issues touched (26-12-11-06 extended); PLAYTEST, KEYS, MAP unchanged; plan deleted.
+Runs: coder_high 43 calls 2616 s, rounds 12 calls 568 s and 8 calls 686 s; tester 51 calls 875 s, 23 calls 226 s; reviewer_high 48 calls 415 s.
+
+### PLAN-spectating-delay-overview (feature/spectating)
+The browser overview is as late as the spectators' picture. No fix round. Issue 26-12-22-14 filed (a watch keeps the old map's terrain after a map change). P-SPEC-06 held in the runway.
+MERGED ebc9c56c5 (1137 unit, gate exit 0).
+Checklist: STATUS unchanged; status/network.md touched; issues touched (-14); PLAYTEST, KEYS unchanged; MAP touched (overview_log); plan deleted.
+Runs: coder_low 35 calls 1498 s; tester 36 calls 259 s; reviewer_low 15 calls 105 s.
+
+### PLAN-spectating-delay-client (feature/spectating)
+With a delay set a watcher sees the delayed match, with pause and rewind, a countdown and a "DELAYED N s" label; no picture was judged (P-SPEC-04 covers it). One fix round (a replay file no reader opens after a map change during an outage, the old map's name when a delay ends, playout 500 ms on the planner's revision); the reviewer did not run again, I read the fix diff. Issues 26-12-22-15 to -18 filed; -17 and -18 are from reading only.
+MERGED b9656837b (1139 unit, gate exit 0).
+Checklist: STATUS unchanged; status/network.md, presentation.md touched; issues touched (-15 to -18); PLAYTEST unchanged (P-SPEC-04, -05 held in the runway); KEYS unchanged; MAP touched (delayed_spool); plan deleted.
+Runs: coder_high 66 calls 1906 s, fix round 14 calls 1084 s; tester 96 calls 1029 s, 10 calls 338 s; reviewer_high 50 calls 588 s.
+
+### PLAN-spectating-delay-resend (feature/spectating)
+The host no longer repeats the delayed match on a slow link: one copy per payload on a lossless link once settled, measured from 0 to 400 ms round trip (347 to 43 KB/s at 400 ms). The first coder run (25 calls, 933 s) went into a design the planner replaced after a probe. No fix round. The new host test was not seen to fail without the change.
+MERGED 037cf738a (1139 unit, gate exit 0).
+Checklist: STATUS unchanged; status/network.md touched; issues touched (26-12-12-06 closed); PLAYTEST, KEYS, MAP unchanged; plan deleted.
+Runs: coder 19 calls 1227 s; tester 15 calls 188 s; reviewer 16 calls 116 s.
+
+`main` merged into `feature/spectating` afterwards (5acc1796c, 1140 unit, gate exit 0). Open there: L5 (needs the developer), the cleanup plan, the branch end.
