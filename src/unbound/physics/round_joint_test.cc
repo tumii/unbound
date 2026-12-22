@@ -127,8 +127,8 @@ struct Ride {
     double advance_mm = 0.0;
 };
 
-// Rides `p` along `along` (unit) until it advanced `length_mm`; `normalAt(centre)` is the surface's
-// outward unit normal there.
+// Rides `p` along `along` (unit) until it advanced `length_mm`; `normal_at(centre)` is the
+// surface's outward unit normal there.
 template <typename NormalAt>
 Ride rideAlong(ProjectileState p, GameMap const& map, V along, double length_mm,
                NormalAt const& normal_at) {
