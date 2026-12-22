@@ -570,6 +570,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                                                 .origin = SoundOrigin::k_remote,
                                                 .weapon = detonation.weapon,
                                                 .source_id = detonation.owner,
+                                                .object_id = detonation.projectile_id,
                                                 .source_position = position,
                                                 .play_at_ns = now_ns,
                                                 .tape_epoch_ns = spool.live_epoch_ns});

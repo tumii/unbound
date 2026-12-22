@@ -32,6 +32,7 @@
 #include "unbound/common/weapon/shockwave.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm.hpp"
+#include "unbound/game/deployable.hpp"
 #include "unbound/game/match_event.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
@@ -816,6 +817,46 @@ TEST(ProduceAuthoritativeSoundsTest, AFireEventSoundsAsAuthoritativeEventSoundsS
     EXPECT_EQ(f.play_at_ns, expected[0].play_at_ns);
     EXPECT_EQ(f.tape_epoch_ns, expected[0].tape_epoch_ns);
     expectSameVec(f.source_position, expected[0].source_position);
+}
+
+// ---- the round or mine a sound names (SoundEvent::object_id) -----------------------------
+
+TEST(SoundObjectIdTest, TheDiffersFiresAndBlastsNameTheirRounds) {
+    Explosion blast = explosion(10'000'000, 100);
+    blast.projectile_id = 61;
+    SoundDiffer differ;
+    SoundQueue queue;
+    differ.emit({projectile(41, 1, k_disc_weapon), projectile(42, 2, k_disc_weapon)}, {blast}, {},
+                SoundOrigin::k_local, k_now, k_epoch, &queue);
+    std::vector<SoundEvent> const out = queue.drain();
+    ASSERT_EQ(out.size(), 3u);
+    EXPECT_EQ(out[0].object_id, std::optional<std::uint64_t>{41});
+    EXPECT_EQ(out[1].object_id, std::optional<std::uint64_t>{42});
+    EXPECT_EQ(out[2].object_id, std::optional<std::uint64_t>{61});
+}
+
+TEST(SoundObjectIdTest, EveryBeepOfAMineNamesTheMinesOwnBlastId) {
+    SoundQueue queue;
+    pushMineSoundCues({cue(5, MineSoundCue::k_armed, 100), cue(6, MineSoundCue::k_alert, 900)},
+                      SoundOrigin::k_local, k_now, k_epoch, &queue);
+    std::vector<SoundEvent> const out = queue.drain();
+    ASSERT_EQ(out.size(), 3u);
+    EXPECT_EQ(out[0].object_id, std::optional{deployableProjectileId(5, 0)});
+    EXPECT_EQ(out[1].object_id, std::optional{deployableProjectileId(6, 0)});
+    EXPECT_EQ(out[2].object_id, std::optional{deployableProjectileId(6, 0)});
+    for (SoundEvent const& e : out) EXPECT_EQ(e.source_id, std::nullopt);
+}
+
+TEST(SoundObjectIdTest, ALedBlastNamesItsRoundAndNoAgent) {
+    std::unordered_set<std::uint64_t> scheduled;
+    SoundQueue queue;
+    produceAuthoritativeSounds(worldWithImminentDisc(777), WorldStepEvents{}, PlayerInputState{},
+                               makeFlatMapLocal(), k_now, k_epoch, &scheduled, &queue);
+    std::vector<SoundEvent> const out = queue.drain();
+    ASSERT_EQ(out.size(), 1u);
+    ASSERT_EQ(out[0].kind, SoundKind::k_explosion);
+    EXPECT_EQ(out[0].object_id, std::optional<std::uint64_t>{777});
+    EXPECT_EQ(out[0].source_id, std::nullopt);
 }
 
 // ---- pushAuthoritativeFeedback -----------------------------------------------------------

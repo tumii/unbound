@@ -65,8 +65,10 @@
 #include "src/unbound/app/ui_script.hpp"
 #include "src/unbound/app/ui_script_input.hpp"
 #include "src/unbound/app/voice_samples.hpp"
+#include "src/unbound/app/watcher_sounds.hpp"
 #include "src/unbound/app/window_mode_apply.hpp"
 #include "src/unbound/app/world_overlays.hpp"
+#include "src/unbound/audio/sound_knowledge.hpp"
 #include "src/unbound/audio/sound_player.hpp"
 #include "src/unbound/audio/sound_queue.hpp"
 #include "src/unbound/audio/sound_tap.hpp"
@@ -1250,12 +1252,14 @@ int main(int argc, char** argv) {
     unbound::VoiceBanks const voice_banks = unbound::app::loadVoiceBanks(
         unbound::platform::runtimeSearchRoots(), unbound::app::voicePacksOf(config));
     unbound::SoundTap sound_tap;
+    // What a team watcher may hear, published every watcher frame below; not active otherwise.
+    unbound::SnapshotBuffer<unbound::SoundKnowledge> sound_knowledge_buffer;
     // A capture mixes its own audio offline (CaptureRun), so it starts no sound thread.
     std::jthread sound_thread;
     if (!capture_mode) {
-        sound_thread =
-            std::jthread(unbound::runSoundThread, &sound_queue, &listener_buffer, &scene_queue,
-                         &master_volume_buffer, &kind_volumes_buffer, &voice_banks, &sound_tap);
+        sound_thread = std::jthread(unbound::runSoundThread, &sound_queue, &listener_buffer,
+                                    &scene_queue, &master_volume_buffer, &kind_volumes_buffer,
+                                    &voice_banks, &sound_tap, &sound_knowledge_buffer);
     }
     // Mutable: tracks the last volume PUBLISHED to the sound thread (see
     // master_volume_buffer above), so the render loop can detect a config-menu
@@ -1512,6 +1516,8 @@ int main(int argc, char** argv) {
             return unbound::app::updateLocalRoundKnowledge(
                 &local_round_knowledge, *view, view->replay_playback.active ? nullptr : agents);
         };
+    // Set while the last frame was a team watcher's.
+    std::optional<unbound::app::WatcherSoundState> watcher_sound_state;
     unbound::ui::MatchSummaryLayoutCache match_summary_layouts;
     unbound::shell::FramePacer frame_pacer;
     while (running) {
@@ -1921,6 +1927,15 @@ int main(int argc, char** argv) {
         // 2. The shell's frame (shell/shell.hpp).
         phase.emplace("main.shell");
         unbound::shell::ShellOutputs out = unbound::shell::stepShell(shell, frame);
+        if (out.frame.watcher) {
+            if (!watcher_sound_state.has_value()) watcher_sound_state.emplace();
+            sound_knowledge_buffer.publish(unbound::app::watcherSounds(
+                &*watcher_sound_state, *view, *out.frame.scene.knowledge,
+                local_round_knowledge.knowledge));
+        } else if (watcher_sound_state.has_value()) {
+            sound_knowledge_buffer.publish(unbound::SoundKnowledge{});
+            watcher_sound_state.reset();
+        }
 
         // 3. Routes: ImGui and the binding capture see the raw events in
         // order; the hot-reloaded hud domain lands in the config.

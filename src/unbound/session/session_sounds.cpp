@@ -17,6 +17,7 @@
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/session/sound_feed.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
+#include "unbound/game/deployable.hpp"
 #include "unbound/kinematics/projectile.hpp"
 #include "unbound/kinematics/tuning.hpp"
 
@@ -35,6 +36,7 @@ void SoundDiffer::emit(std::vector<ProjectileState> const& projectiles,
                                    .origin = origin,
                                    .weapon = p.spawn.weapon,
                                    .source_id = p.spawn.owner,
+                                   .object_id = p.spawn.id,
                                    .source_position = toSoundVec3(p.live.position),
                                    .source_velocity = ownerVelocity(agents, p.spawn.owner),
                                    .play_at_ns = play_at_ns,
@@ -49,6 +51,7 @@ void SoundDiffer::emit(std::vector<ProjectileState> const& projectiles,
             queue->push(SoundEvent{.kind = SoundKind::k_explosion,
                                    .origin = origin,
                                    .weapon = e.source_weapon,
+                                   .object_id = e.projectile_id,
                                    .source_position = toSoundVec3(e.position),
                                    .play_at_ns = play_at_ns,
                                    .tape_epoch_ns = epoch_ns});
@@ -116,10 +119,12 @@ void pushMineSoundCues(std::vector<MineSoundCueOut> const& cues, SoundOrigin ori
                        std::int64_t play_at_ns, std::int64_t epoch_ns, SoundQueue* queue) {
     for (MineSoundCueOut const& cue : cues) {
         SoundVec3 const position = toSoundVec3(cue.position);
+        std::uint64_t const object_id = deployableProjectileId(cue.id, 0);
         if (cue.cue == MineSoundCue::k_armed) {
             queue->push(SoundEvent{.kind = SoundKind::k_mine_armed,
                                    .origin = origin,
                                    .weapon = weapon::WeaponType::k_none,
+                                   .object_id = object_id,
                                    .source_position = position,
                                    .play_at_ns = play_at_ns,
                                    .tape_epoch_ns = epoch_ns});
@@ -127,12 +132,14 @@ void pushMineSoundCues(std::vector<MineSoundCueOut> const& cues, SoundOrigin ori
             queue->push(SoundEvent{.kind = SoundKind::k_mine_alert,
                                    .origin = origin,
                                    .weapon = weapon::WeaponType::k_none,
+                                   .object_id = object_id,
                                    .source_position = position,
                                    .play_at_ns = play_at_ns,
                                    .tape_epoch_ns = epoch_ns});
             queue->push(SoundEvent{.kind = SoundKind::k_mine_alert,
                                    .origin = origin,
                                    .weapon = weapon::WeaponType::k_none,
+                                   .object_id = object_id,
                                    .source_position = position,
                                    .play_at_ns = play_at_ns + k_mine_alert_double_beep_gap_ns,
                                    .tape_epoch_ns = epoch_ns});
@@ -208,6 +215,7 @@ void produceAuthoritativeSounds(WorldState const& world, WorldStepEvents const& 
             .kind = SoundKind::k_explosion,
             .origin = SoundOrigin::k_local,
             .weapon = pe.weapon,
+            .object_id = pe.projectile_id,
             .source_position = toSoundVec3(pe.position),
             .play_at_ns = now_ns + static_cast<std::int64_t>(pe.ticks_ahead) * k_physics_tick_ns,
             .tape_epoch_ns = epoch_ns});
