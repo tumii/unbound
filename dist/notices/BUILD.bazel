@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-load("@rules_python//python:defs.bzl", "py_binary")
+load("@rules_python//python:defs.bzl", "py_binary", "py_library", "py_test")
 load(":components.bzl", "COMPONENTS")
 
 package(default_visibility = ["//visibility:private"])
@@ -27,4 +27,38 @@ genrule(
 py_binary(
     name = "gen_notices",
     srcs = ["gen_notices.py"],
+)
+
+# Every library the three shipped binaries link, on Linux and on Windows, one label per line.
+genquery(
+    name = "linked_libraries",
+    expression = """kind("cc_library|cc_import|cmake", deps(
+        //src/unbound/app:main + //src/unbound/app:server_main + //src/unbound/world:map_compile))""",
+    opts = [
+        "--noimplicit_deps",
+        "--notool_deps",
+    ],
+    scope = [
+        "//src/unbound/app:main",
+        "//src/unbound/app:server_main",
+        "//src/unbound/world:map_compile",
+    ],
+)
+
+# The rule that takes a library's label to its COMPONENTS key.
+py_library(
+    name = "linked_components",
+    srcs = ["linked_components.py"],
+    imports = ["."],
+)
+
+# Fails, naming the label, when :linked_libraries holds a library that COMPONENTS does not name.
+py_test(
+    name = "components_test",
+    srcs = ["components_test.py"],
+    args = ["$(rootpath :linked_libraries)"] + [key for key, _, _ in COMPONENTS],
+    data = [":linked_libraries"],
+    legacy_create_init = False,
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [":linked_components"],
 )

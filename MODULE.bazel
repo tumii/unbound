@@ -106,8 +106,9 @@ http_archive(
     url = "https://github.com/libsdl-org/SDL/releases/download/release-3.4.14/SDL3-3.4.14.tar.gz",
 )
 
-# SDL's prebuilt Windows devel zip (MSVC import lib + DLL + headers), fetched
-# lazily -- costs nothing on Linux. Consumed by third_party/sdl3:sdl3's
+# SDL's prebuilt Windows devel zip (MSVC import lib + DLL + headers). Linux
+# fetches it only for //dist/notices:linked_libraries, which reads its BUILD
+# file, and builds nothing of it. Consumed by third_party/sdl3:sdl3's
 # windows select() arm; not buildable in this repo without a Windows toolchain.
 http_archive(
     name = "sdl3_windows",
