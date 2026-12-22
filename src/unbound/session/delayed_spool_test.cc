@@ -248,8 +248,8 @@ std::int64_t timeOf(std::int64_t n) { return n * k_batch_ns; }
 DelayMessage message(std::uint8_t offset, std::vector<std::byte> datagram) {
     return DelayMessage{offset, std::move(datagram)};
 }
-std::vector<std::byte> chat(std::string text) {
-    return encodeChatLine(ChatLine{1, ChatScope::k_all, std::move(text), std::nullopt});
+std::vector<std::byte> chat(std::string text, ChatScope scope = ChatScope::k_all) {
+    return encodeChatLine(ChatLine{1, scope, std::move(text), std::nullopt});
 }
 std::vector<std::byte> matchState(std::uint32_t mode_changes, std::uint8_t team_count = 3) {
     MatchStateData state;
@@ -661,6 +661,23 @@ TEST_F(DelayedSpoolTest, TheChatIsTheStreamsAndTheLiveLinesInReceiveOrder) {
     EXPECT_EQ(texts(*view.chat), (Texts{"streamed first", "live", "streamed second"}));
     chooseTeam();
     EXPECT_EQ(publish().chat->size(), 3u) << "also for a viewer who is not watching";
+}
+
+TEST_F(DelayedSpoolTest, TheStreamsTeamLinesShowOnlyToAWatchingViewer) {
+    feedNext({message(0, chat("streamed to all")),
+              message(1, chat("streamed to a team", ChatScope::k_team))});
+    feedCount(9);
+    ChatLineTag live_team = line("live to the team", k_now + 1);
+    live_team.scope = ChatScope::k_team;
+    m_live.setChat({line("live to all", k_now), live_team});
+    (void)playToEnd();
+    EXPECT_EQ(texts(*publish().chat),
+              (Texts{"streamed to all", "streamed to a team", "live to all", "live to the team"}));
+    chooseTeam();
+    EXPECT_EQ(texts(*publish().chat),
+              (Texts{"streamed to all", "live to all", "live to the team"}));
+    watch();
+    EXPECT_EQ(publish().chat->size(), 4u) << "watching again it has them all";
 }
 
 TEST_F(DelayedSpoolTest, ModeChangesFollowTheStreamAndNeverFall) {

@@ -374,6 +374,7 @@ cc_library(
         ":token_bucket",
         ":vote",
         "//src/unbound/rules:match",
+        "//src/unbound/rules:shootout",
         "//src/unbound/rules:spawn_gate",
         "//src/unbound/rules:spawn_marker_visibility",
         "//src/unbound/rules:spawn_select",
@@ -496,6 +497,29 @@ cc_test(
         "//unbound/kinematics:tuning",
         "//unbound/state:agent",
         "//unbound/state:agent_identity",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# How long a joiner on a team without a body stays live under a spectator delay, over the loopback
+# link.
+cc_test(
+    name = "game_host_bodiless_delay_test",
+    srcs = ["game_host_bodiless_delay_test.cc"],
+    deps = [
+        ":game_host",
+        "//src/unbound/net",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_stream",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:chat",
+        "//unbound/common:game_version",
+        "//unbound/common:suit",
+        "//unbound/game:game_mode",
+        "//unbound/game:match_phase",
+        "//unbound/state:agent",
         "//unbound/state:world",
         "@googletest//:gtest",
         "@googletest//:gtest_main",

@@ -1894,6 +1894,233 @@ TEST(GameHostDelaySwitchTest, AlternatingPicksGetTheLiveSequenceAtMostOncePerInt
     EXPECT_LE(live_at.back(), last_pick + k_delay_live_switch_min_ticks);
 }
 
+// --- a team without a body ----------------------------------------------------------------------
+
+// From `mark` on `peer` was told once that it is delayed, and right behind it, once, that it is on
+// `team`; returns the host tick of the first.
+std::uint64_t expectToldDelayedOnTeam(Peer const& peer, std::size_t mark, std::uint8_t team) {
+    std::vector<Arrival> reliable;
+    for (std::size_t i = mark; i < peer.got.size(); ++i) {
+        MessageType const type = peer.got[i].type();
+        if (peer.got[i].reliable && type != MessageType::k_delay_batch) {
+            reliable.push_back(peer.got[i]);
+        }
+    }
+    auto const state = std::find_if(reliable.begin(), reliable.end(), [](Arrival const& a) {
+        return a.type() == MessageType::k_delay_state;
+    });
+    EXPECT_EQ(peer.count(MessageType::k_delay_state, mark), 1u);
+    EXPECT_EQ(peer.count(MessageType::k_team_assigned, mark), 1u);
+    if (state == reliable.end() || state + 1 == reliable.end()) {
+        ADD_FAILURE() << "no k_delay_state, or nothing behind it";
+        return 0;
+    }
+    EXPECT_TRUE(decodeDelayState(state->bytes).delayed);
+    Arrival const& next = *(state + 1);
+    if (next.type() != MessageType::k_team_assigned) {
+        ADD_FAILURE() << "type " << static_cast<int>(next.type()) << " follows the k_delay_state";
+        return state->tick;
+    }
+    TeamAssignedData const assigned = decodeTeamAssigned(next.bytes);
+    EXPECT_EQ(assigned.team_id, team);
+    EXPECT_FALSE(assigned.forced);
+    return state->tick;
+}
+
+TEST(GameHostBodilessSwitchTest, TheJoinerIsToldItIsDelayedAndItsTeamAndABodyTurnsItLive) {
+    constexpr std::uint8_t k_team = 2;
+    for (bool const with_id : {false, true}) {
+        SCOPED_TRACE(with_id ? "with an agent id" : "without an agent id");
+        Rig rig(rulesWithWarmup(ModeKind::k_ctf, 600), 2);
+        Peer w{rig.link.client()};
+        if (with_id) {
+            rig.joinSpectator(w, "idler", 1, 3000);
+        } else {
+            rig.hello(w);
+        }
+        rig.run(200);
+        Rig::sendTeam(w, TeamRequestKind::k_join_team, k_team);
+        rig.run(k_team_bodiless_live_ticks - 1);
+        ASSERT_FALSE(delayStatesOf(w).back().delayed) << "live until its time is used up";
+
+        std::size_t mark = w.got.size();
+        for (int t = 0; t < 3 && delayStatesOf(w, mark).empty(); ++t) rig.step();
+        std::uint64_t const turned = expectToldDelayedOnTeam(w, mark, k_team);
+        ASSERT_NO_FATAL_FAILURE(expectTurnedDelayed(rig, w, mark, turned));
+        expectBatchesFollowTheHost(rig, batchesOf(w, mark));
+
+        // Every later k_delay_state{true} names the team again.
+        rig.helloAgain(w, 77);
+        mark = w.got.size();
+        rig.run(3);
+        (void)expectToldDelayedOnTeam(w, mark, k_team);
+
+        mark = w.got.size();
+        Rig::sendSpawn(w, -3000);
+        rig.step();
+        ASSERT_TRUE(hasAgent(rig.host.state(), w.agent_id)) << "setup: it has a body";
+        for (int t = 0; t < 3 && !turnedLiveAt(w, mark); ++t) rig.step();
+        ASSERT_TRUE(turnedLiveAt(w, mark).has_value()) << "within three ticks of its body";
+        ASSERT_NO_FATAL_FAILURE(expectTurnedLive(rig, w, mark, w.got[*turnedLiveAt(w, mark)].tick));
+        rig.run(300);
+        EXPECT_EQ(delayStatesOf(w, mark).size(), 1u) << "it stays live with its body";
+    }
+}
+
+TEST(GameHostBodilessSwitchTest, ASpectatorIsNotToldATeam) {
+    Rig rig(rulesWithWarmup(ModeKind::k_ctf, 600), 2);
+    Peer s{rig.link.client()};
+    Peer w{rig.link.addClient()};
+    rig.join(s, "player", 1, 3000);
+    std::size_t const mark = s.got.size();
+    Rig::sendTeam(s, TeamRequestKind::k_spectate);
+    rig.hello(w);
+    rig.run(200);
+    ASSERT_EQ(delayStatesOf(s, mark).size(), 1u) << "setup: it went to watch";
+    ASSERT_TRUE(delayStatesOf(s, mark)[0].delayed);
+    ASSERT_TRUE(delayStatesOf(w).back().delayed) << "setup: it only said Hello";
+    rig.helloAgain(s, 5);
+    rig.helloAgain(w, 6);
+    rig.run(200);
+    EXPECT_EQ(delayStatesOf(s, mark).size(), 2u);
+    EXPECT_EQ(s.count(MessageType::k_team_assigned, mark), 0u);
+    EXPECT_EQ(w.count(MessageType::k_team_assigned), 0u);
+}
+
+// --- answers to team requests -------------------------------------------------------------------
+
+std::vector<TeamAssignedData> teamsTold(Peer const& peer, std::size_t from) {
+    std::vector<TeamAssignedData> out;
+    for (Arrival const& a : peer.ofType(MessageType::k_team_assigned, from)) {
+        out.push_back(decodeTeamAssigned(a.bytes));
+    }
+    return out;
+}
+
+// Sends one team request, gives it more time than one more costs, and returns the teams `peer` was
+// told since.
+std::vector<TeamAssignedData> answersTo(Rig& rig, Peer& peer, TeamRequestKind kind,
+                                        std::uint8_t team = 0) {
+    std::size_t const mark = peer.got.size();
+    Rig::sendTeam(peer, kind, team);
+    rig.run((k_team_request_refill_ns / k_test_tick_ns) + 20);
+    return teamsTold(peer, mark);
+}
+
+void expectOneAnswer(std::vector<TeamAssignedData> const& answers, std::uint8_t team) {
+    ASSERT_EQ(answers.size(), 1u);
+    EXPECT_EQ(answers[0].team_id, team);
+    EXPECT_FALSE(answers[0].forced);
+}
+
+// `peer` joins, had a body before when `with_id`, and has used up its time without one on team 1.
+void joinUsedUpOnTeamOne(Rig& rig, Peer& peer, bool with_id) {
+    if (with_id) {
+        rig.joinSpectator(peer, "idler", 1, 3000);
+    } else {
+        rig.hello(peer);
+    }
+    rig.run(200);
+    Rig::sendTeam(peer, TeamRequestKind::k_join_team, 1);
+    rig.run(k_team_bodiless_live_ticks + 10);
+    ASSERT_TRUE(delayStatesOf(peer).back().delayed) << "setup: it is delayed on its team";
+}
+
+TEST(GameHostTeamAnswerTest, EveryRequestOfADelayedJoinerIsAnsweredOnceWithItsTeam) {
+    for (bool const with_id : {false, true}) {
+        SCOPED_TRACE(with_id ? "with an agent id" : "without an agent id");
+        Rig rig(rulesWithWarmup(ModeKind::k_ctf, 600), 2);
+        Peer w{rig.link.client()};
+        ASSERT_NO_FATAL_FAILURE(joinUsedUpOnTeamOne(rig, w, with_id));
+        std::size_t const states = delayStatesOf(w).size();
+
+        expectOneAnswer(answersTo(rig, w, TeamRequestKind::k_join_team, 2), 2);
+        expectOneAnswer(answersTo(rig, w, TeamRequestKind::k_join_team, 2), 2);
+        expectOneAnswer(answersTo(rig, w, TeamRequestKind::k_spectate), k_spectator_team);
+        expectOneAnswer(answersTo(rig, w, TeamRequestKind::k_join_team, 1), 1);
+        std::vector<TeamAssignedData> const automatic =
+            answersTo(rig, w, TeamRequestKind::k_auto_team);
+        ASSERT_EQ(automatic.size(), 1u);
+        EXPECT_FALSE(automatic[0].forced);
+        EXPECT_TRUE(automatic[0].team_id == 1 || automatic[0].team_id == 2);
+        EXPECT_EQ(delayStatesOf(w).size(), states) << "setup: it was delayed all along";
+    }
+}
+
+TEST(GameHostTeamAnswerTest, AnIgnoredPickOfADelayedJoinerIsNotAnswered) {
+    Rig rig(rulesWithWarmup(ModeKind::k_ctf, 600), 2);
+    Peer w{rig.link.client()};
+    ASSERT_NO_FATAL_FAILURE(joinUsedUpOnTeamOne(rig, w, /*with_id=*/false));
+    EXPECT_TRUE(answersTo(rig, w, TeamRequestKind::k_join_team, 4).empty());
+}
+
+TEST(GameHostTeamAnswerTest, APickThatTurnsAWatcherLiveIsAnsweredOnce) {
+    for (bool const with_id : {false, true}) {
+        SCOPED_TRACE(with_id ? "with an agent id" : "without an agent id");
+        Rig rig(rulesWithWarmup(ModeKind::k_ctf, 600), 2);
+        Peer w{rig.link.client()};
+        if (with_id) {
+            rig.joinSpectator(w, "watcher", 1, 3000);
+        } else {
+            rig.hello(w);
+        }
+        rig.run(200);
+        ASSERT_TRUE(delayStatesOf(w).back().delayed) << "setup";
+        expectOneAnswer(answersTo(rig, w, TeamRequestKind::k_join_team, 2), 2);
+        EXPECT_FALSE(delayStatesOf(w).back().delayed);
+    }
+}
+
+TEST(GameHostTeamAnswerTest, ALiveJoinerIsToldOnlyItsAutomaticTeam) {
+    for (bool const with_id : {false, true}) {
+        SCOPED_TRACE(with_id ? "with an agent id" : "without an agent id");
+        Rig rig(rulesWithWarmup(ModeKind::k_ctf, 600), 2);
+        Peer p{rig.link.client()};
+        if (with_id) {
+            rig.join(p, "player", 1, 3000);
+        } else {
+            rig.hello(p);
+            Rig::sendTeam(p, TeamRequestKind::k_join_team, 1);
+        }
+        rig.run(200);
+        ASSERT_FALSE(delayStatesOf(p).back().delayed) << "setup";
+        EXPECT_TRUE(answersTo(rig, p, TeamRequestKind::k_join_team, 2).empty());
+        EXPECT_TRUE(answersTo(rig, p, TeamRequestKind::k_join_team, 2).empty());
+        EXPECT_EQ(answersTo(rig, p, TeamRequestKind::k_auto_team).size(), 1u);
+        EXPECT_FALSE(delayStatesOf(p).back().delayed) << "setup";
+        EXPECT_TRUE(answersTo(rig, p, TeamRequestKind::k_spectate).empty());
+    }
+}
+
+// The answer to a pick finds the outbox full; by the time it has room the joiner spectates.
+TEST(GameHostTeamAnswerTest, AnOwedAnswerOfAnIdlessJoinerThatWentToSpectateNamesTheSpectators) {
+    Rig rig(rulesWithWarmup(ModeKind::k_ctf, 600), 2);
+    Peer w{rig.link.client()};
+    ASSERT_NO_FATAL_FAILURE(joinUsedUpOnTeamOne(rig, w, /*with_id=*/false));
+    std::size_t const mark = w.got.size();
+    w.acking = false;
+    // The replies to its own login lines are what a host sends a joiner without an id privately.
+    for (int t = 0; t < 300 && rig.host.reliableSendsRefused() == 0; ++t) {
+        for (int i = 0; i < 10; ++i) Rig::say(w, ChatScope::k_all, "/admin nope");
+        rig.step();
+    }
+    std::uint64_t const refused = rig.host.reliableSendsRefused();
+    ASSERT_GT(refused, 0u) << "setup: its outbox never filled";
+    rig.run(20);  // every login line has been answered
+    std::uint64_t const before = rig.host.reliableSendsRefused();
+    Rig::sendTeam(w, TeamRequestKind::k_join_team, 2);
+    rig.run(5);
+    ASSERT_GT(rig.host.reliableSendsRefused(), before) << "setup: the answer was not refused";
+    Rig::sendTeam(w, TeamRequestKind::k_spectate);
+    rig.run(5);
+    ASSERT_TRUE(teamsTold(w, mark).empty()) << "setup";
+    w.acking = true;
+    rig.run(300);
+    ASSERT_EQ(rig.host.joinerCount(), 1u) << "setup: it was released";
+    expectOneAnswer(teamsTold(w, mark), k_spectator_team);
+    EXPECT_EQ(rig.host.reliableRestates(), 1u);
+}
+
 // --- delay 0 and the record feed ---------------------------------------------------------------
 
 TEST(GameHostDelayZeroTest, NoJoinerIsToldOfADelayAndASpectatorSeesTheMatchLive) {

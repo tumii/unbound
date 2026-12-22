@@ -112,7 +112,8 @@ class DelayedSpool {
     ///   the playout head as the head; the PlaybackView is active and live, at_live at the head,
     ///   end_ns the head. Not watching: commands are ignored, the view is at the head, carries
     ///   `live`'s local player, match state and team count, and its PlaybackView is inactive.
-    ///   Both: chat is mergedChat(stream, live); ping, connect progress, session profile, replay
+    ///   Both: chat is mergedChat(stream, live), for a viewer that is not watching with the
+    ///   stream's k_all lines only; ping, connect progress, session profile, replay
     ///   status, local death, forced team moves, respawn refusals, kill-cam and highlight (neither
     ///   runs, their `ends` counts do) are `live`'s; `delay` is `live`'s without starts_at_ns;
     ///   poll, hit and rewind_first_tick stay empty. mode_changes is the larger of the last

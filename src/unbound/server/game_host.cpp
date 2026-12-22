@@ -22,6 +22,7 @@
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/row_batches.hpp"
 #include "src/unbound/rules/match.hpp"
+#include "src/unbound/rules/shootout.hpp"
 #include "src/unbound/rules/spawn_gate.hpp"
 #include "src/unbound/rules/spawn_marker_visibility.hpp"
 #include "src/unbound/rules/spawn_select.hpp"
@@ -836,11 +837,44 @@ void GameHost::setSpectatorDelay(int seconds) {
 
 bool GameHost::joinerDelayed(Joiner const& joiner) const {
     if (m_spectator_delay_s <= 0 || joiner.is_admin) return false;
-    if (joiner.agent_id) {
-        return m_server.teamOf(*joiner.agent_id) == k_spectator_team &&
-               !m_server.isQueueEntrant(*joiner.agent_id);
+    if (playingTeam(joiner)) {
+        return matchDelayed() && joiner.bodiless_ticks >= k_team_bodiless_live_ticks;
     }
-    return !joiner.pending_team && matchDelayed();
+    return joiner.agent_id ? !m_server.isQueueEntrant(*joiner.agent_id) : matchDelayed();
+}
+
+std::optional<std::uint8_t> GameHost::playingTeam(Joiner const& joiner) const {
+    if (!joiner.agent_id) return joiner.pending_team;
+    std::uint8_t const team = m_server.teamOf(*joiner.agent_id);
+    return team == k_spectator_team ? std::nullopt : std::optional(team);
+}
+
+bool GameHost::owedBody(Joiner const& joiner, std::uint8_t team) const {
+    if (!joiner.last_spawn_request) return true;
+    if (joiner.agent_id && (isEliminated(m_server.match(), *joiner.agent_id) ||
+                            !shootoutBodyAllowed(m_server.match(), *joiner.agent_id))) {
+        return false;
+    }
+    std::optional<SpawnRefusal> const refusal =
+        m_server.spawnRefusalFor(joiner.agent_id, team, joiner.last_spawn_request->loadout.suit);
+    return !refusal || refusal->kind != SpawnRefusalKind::k_no_lives;
+}
+
+void GameHost::countBodilessTicks() {
+    if (!matchDelayed()) return;
+    for (Joiner& joiner : m_joiners) {
+        bool const has_body = std::ranges::any_of(
+            m_server.state().agents,
+            [&](PlayerState const& agent) { return joiner.agent_id == agent.spawn.agent_id; });
+        if (has_body) {
+            joiner.bodiless_ticks = 0;
+            continue;
+        }
+        std::optional<std::uint8_t> const team = playingTeam(joiner);
+        if (team && owedBody(joiner, *team)) {
+            joiner.bodiless_ticks = std::min(joiner.bodiless_ticks + 1, k_team_bodiless_live_ticks);
+        }
+    }
 }
 
 bool GameHost::matchDelayed() const {
@@ -936,6 +970,10 @@ void GameHost::sendDelayState(Joiner& joiner) {
     }
     // ISSUE 26-12-11-06 A k_delay_state a full reliable outbox refuses is not restated.
     joiner.reliable.send(encodeDelayState(state));
+    if (!joiner.delayed) return;
+    if (std::optional<std::uint8_t> const team = playingTeam(joiner)) {
+        sendTeamAssigned(joiner, TeamAssignedData{*team, false});
+    }
 }
 
 std::vector<std::byte> GameHost::welcomeFor(Joiner const& joiner) const {
@@ -1689,9 +1727,10 @@ void GameHost::sendTeamAssigned(Joiner& joiner, TeamAssignedData data) {
 }
 
 /// \brief `joiner`'s team as the host has it: its agent's team when it has an id, else its
-///   pending pick, else 0.
+///   pending pick, else k_spectator_team when its last team request was to spectate, else 0.
 std::uint8_t GameHost::joinerTeam(Joiner const& joiner) const {
-    return joiner.agent_id ? m_server.teamOf(*joiner.agent_id) : joiner.pending_team.value_or(0);
+    if (joiner.agent_id) return m_server.teamOf(*joiner.agent_id);
+    return joiner.pending_team.value_or(joiner.spectate_requested ? k_spectator_team : 0);
 }
 
 /// \brief Restates what `joiner`'s full reliable outbox refused, once there is room for it.
@@ -1932,6 +1971,7 @@ std::optional<PeerId> GameHost::applySpawnRequest(Joiner& joiner, SpawnRequestDa
 }
 
 void GameHost::applyTeamRequest(Joiner& joiner, TeamRequestData const& request) {
+    joiner.spectate_requested = request.kind == TeamRequestKind::k_spectate;
     if (request.kind == TeamRequestKind::k_auto_team) {
         if (!joiner.agent_id) {
             // Reserve against every OTHER id-less joiner's already-
@@ -1964,9 +2004,8 @@ void GameHost::applyTeamRequest(Joiner& joiner, TeamRequestData const& request) 
                                   : std::optional<std::uint8_t>{request.team_id};
         joiner.pending_role =
             request.kind == TeamRequestKind::k_spectate ? PlayerRole::k_flex : request.role;
-        return;
-    }
-    if (request.kind == TeamRequestKind::k_spectate && m_server.isDuelist(*joiner.agent_id)) {
+    } else if (request.kind == TeamRequestKind::k_spectate &&
+               m_server.isDuelist(*joiner.agent_id)) {
         std::ignore = requestForfeit(*joiner.agent_id);
     } else if (request.kind == TeamRequestKind::k_spectate) {
         m_server.assignSpectator(*joiner.agent_id);
@@ -1975,6 +2014,7 @@ void GameHost::applyTeamRequest(Joiner& joiner, TeamRequestData const& request) 
                              m_server.teamOf(*joiner.agent_id) == request.team_id;
         if (on_team) std::ignore = m_server.setAgentRole(*joiner.agent_id, request.role);
     }
+    if (joiner.delayed) sendTeamAssigned(joiner, TeamAssignedData{joinerTeam(joiner), false});
 }
 
 void GameHost::flushDeferredRequests() {
@@ -2670,6 +2710,7 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
     }
     MatchPhase const phase_before = m_server.match().phase;
     m_server.tick(timing_out, debug_out);
+    countBodilessTicks();
     turnDelayedWhereDue();
     for (ChatLine const& line : m_server.spotLines()) deliverChat(line);
     ++m_ticks_since_start;

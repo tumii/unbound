@@ -103,6 +103,7 @@ class ImpairedChannel final : public Channel {
     // From the k_delay_state that ends a delay on, everything the host sends waits behind it.
     bool hold_after_live = false;
     std::optional<std::uint64_t> live_seq;  // that message's reliable seq, once it passed
+    bool hold_all = false;                  // what the host sends waits for release()
     int hellos = 0;                         // every Hello a client sent, passed on or not
     int welcomes = 0;                       // every plain Welcome the host sent, passed on or not
     PeerId last_peer = PeerId::k_none;
@@ -112,6 +113,10 @@ class ImpairedChannel final : public Channel {
         if (lost()) return;
         spoil(payload);
         if (heldBack(payload)) return;
+        if (hold_all) {
+            m_waiting.emplace_back(peer, std::move(payload));
+            return;
+        }
         if (jitter_ticks == 0) return m_inner.sendTo(peer, std::move(payload));
         std::uniform_int_distribution<int> extra(0, jitter_ticks);
         m_held.push_back({m_tick + extra(m_rng), peer, std::move(payload)});
@@ -143,6 +148,12 @@ class ImpairedChannel final : public Channel {
             }
         }
         m_held = std::move(later);
+    }
+    // Ends hold_all: passes on what waited, in order.
+    void release() {
+        hold_all = false;
+        for (auto& [peer, payload] : m_waiting) m_inner.sendTo(peer, std::move(payload));
+        m_waiting.clear();
     }
     // A plain datagram to the peer last heard from.
     void sendRaw(Bytes payload) { m_inner.sendTo(last_peer, std::move(payload)); }
@@ -202,6 +213,7 @@ class ImpairedChannel final : public Channel {
     std::mt19937 m_rng{7};
     std::int64_t m_tick = 0;
     std::vector<Held> m_held;
+    std::vector<std::pair<PeerId, Bytes>> m_waiting;
 };
 
 // A flat map with a flag stand per team.
@@ -363,6 +375,21 @@ class DelayedClientTest : public ::testing::Test {
                                          Slice{}, Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false});
     }
 
+    // Takes a player with a body off the field and back onto team 1 without one, until its time is
+    // used up and it is shown the delayed match as a member of team 1.
+    void idleUntilDelayedOnTeamOne(Client& c) {
+        c.spectate();
+        ASSERT_TRUE(until([&] { return c.view().delay.delayed; }));
+        c.join(1);
+        ASSERT_TRUE(until([&] { return !c.view().delay.delayed; }));
+        ASSERT_TRUE(until([&] { return c.view().local.server_team == 1; }));
+        ASSERT_FALSE(c.view().local.has_body);
+        runFast(k_team_bodiless_live_ticks);
+        ASSERT_TRUE(until([&] { return hasDelayedPicture(c.view()); })) << "it stayed live";
+        ASSERT_TRUE(until([&] { return c.view().local.server_team == 1; }));
+        ASSERT_TRUE(c.view().local.agent_id.has_value());
+    }
+
     // --- time ------------------------------------------------------------------------------------
 
     std::int64_t now() const { return static_cast<std::int64_t>(m_past.size()); }
@@ -402,6 +429,16 @@ class DelayedClientTest : public ::testing::Test {
     }
     void run(int ticks) {
         for (int t = 0; t < ticks; ++t) step();
+    }
+    // Host ticks at ten times their pace, for a wait too long for the wall clock. The clients keep
+    // up: they answer every snapshot, which keeps them admitted.
+    void runFast(std::int64_t ticks) {
+        for (std::int64_t t = 0; t < ticks; ++t) {
+            std::this_thread::sleep_for(milliseconds(1));
+            tickHost();
+            for (auto& c : m_clients) observe(*c);
+        }
+        m_next = Clock::now();
     }
     template <typename Done>
     [[nodiscard]] bool until(Done done, milliseconds budget = k_patience) {
@@ -673,6 +710,105 @@ TEST_F(DelayedClientTest, APlayerMovedToTheSpectatorsIsDelayedUntilItIsMovedBack
     EXPECT_EQ(c.view().local.server_team, 2);
 }
 
+// A player that picks a team and never spawns uses up its time, watches the match late as a member
+// of its team, and plays live once it asks for a body.
+TEST_F(DelayedClientTest, SmokeAPlayerWithoutABodyIsDelayedOnItsTeamUntilItSpawns) {
+    startHost(/*delay_s=*/1);
+    ASSERT_TRUE(m_host->requestLocalTeam(2)) << "setup: the host talks to team 2";
+    Client& c = startClient();
+    ASSERT_TRUE(until([&] { return c.view().delay.delayed; }));
+    c.join(1);
+    ASSERT_TRUE(until([&] { return !c.view().delay.delayed; }));
+    ASSERT_NO_FATAL_FAILURE(expectLive(c));
+
+    runFast(k_team_bodiless_live_ticks);
+    ASSERT_TRUE(until([&] { return hasDelayedPicture(c.view()); })) << "it stayed live";
+    // The view's team comes back with the message behind the delay state.
+    EXPECT_TRUE(until([&] { return c.view().local.server_team == 1; }));
+    SessionView const late = c.view();
+    EXPECT_EQ(late.local.bodiless_kind, ui::BodilessKind::k_owed);
+    EXPECT_FALSE(late.replay_playback.active);
+    EXPECT_GE(ageOf(late), delayTicks());
+    ASSERT_NO_FATAL_FAILURE(expectTheHostsPast(late));
+
+    m_host->postLocalChat(ChatScope::k_team, "to team two");
+    m_host->postLocalChat(ChatScope::k_all, "to all");
+    ASSERT_TRUE(until([&] { return showsLine(c.view(), "to all"); }));
+    run(20);
+    EXPECT_FALSE(showsLine(c.view(), "to team two"));
+    EXPECT_EQ(c.view().local.server_team, 1);
+
+    spawn(c, 3000.0);
+    ASSERT_TRUE(until([&] { return c.view().local.has_body; })) << "no body while delayed";
+    ASSERT_NO_FATAL_FAILURE(expectLive(c));
+    EXPECT_TRUE(c.view().local.has_body);
+    EXPECT_EQ(c.view().local.server_team, 1);
+}
+
+// A player with an agent id that is delayed on its team hears from no stats row what became of a
+// team request: the host's answer names the team.
+TEST_F(DelayedClientTest, ATeamRequestWhileDelayedOnATeamShowsItsTeam) {
+    startHost(/*delay_s=*/1);
+    Client& c = startPlayer("idler", 1, 0.0);
+    ASSERT_NO_FATAL_FAILURE(idleUntilDelayedOnTeamOne(c));
+
+    c.join(2);
+    EXPECT_TRUE(until([&] { return c.view().local.server_team == 2; })) << "from team 1 to 2";
+    EXPECT_TRUE(c.view().delay.delayed);
+    EXPECT_EQ(c.view().local.bodiless_kind, ui::BodilessKind::k_owed);
+
+    c.spectate();
+    EXPECT_TRUE(until([&] { return watchesDelayed(c.view()); })) << "no playback of the match";
+    EXPECT_EQ(c.view().local.server_team, k_spectator_team);
+    EXPECT_EQ(c.view().local.bodiless_kind, ui::BodilessKind::k_watching);
+
+    c.join(1);
+    EXPECT_TRUE(until([&] { return c.view().local.server_team == 1; })) << "from the spectators";
+    EXPECT_TRUE(c.view().delay.delayed) << "its time without a body is used up";
+    EXPECT_EQ(c.view().local.bodiless_kind, ui::BodilessKind::k_owed);
+    EXPECT_TRUE(until([&] { return !c.view().replay_playback.active; }));
+}
+
+// A client without a body goes to spectate when the host has already turned it delayed on its team,
+// before it hears of that: the older k_team_assigned must not win over its request.
+class DelayedClientRaceTest : public DelayedClientTest,
+                              public ::testing::WithParamInterface<bool> {};
+
+TEST_P(DelayedClientRaceTest, SpectatingWhileTheDelayOnItsTeamIsUnderWayEndsWatching) {
+    startHost(/*delay_s=*/1);
+    Client& c = GetParam() ? startPlayer("idler", 1, 0.0) : startClient();
+    if (GetParam()) c.spectate();
+    ASSERT_TRUE(until([&] { return c.view().delay.delayed; }));
+    auto const host_delays = [&] { return m_host->joinerDelayed(m_link->last_peer); };
+    c.join(1);
+    ASSERT_TRUE(until([&] { return !host_delays(); }));
+    std::int64_t const picked = now();  // the pick's tick was the first without a body
+    ASSERT_TRUE(until([&] { return !c.view().delay.delayed; }));
+    runFast(picked + k_team_bodiless_live_ticks - 5 - now());
+    ASSERT_FALSE(host_delays()) << "setup: a few ticks are left";
+
+    m_link->hold_all = true;
+    ASSERT_TRUE(until(host_delays));
+    run(3);
+    ASSERT_FALSE(c.view().delay.delayed) << "setup: the client has not heard of it";
+    c.spectate();
+    run(15);
+    ASSERT_FALSE(c.view().delay.delayed) << "setup";
+    m_link->release();
+
+    EXPECT_TRUE(until([&] {
+        return watchesDelayed(c.view()) && c.view().local.server_team == k_spectator_team;
+    })) << "team "
+        << int{c.view().local.server_team};
+    run(50);
+    EXPECT_TRUE(watchesDelayed(c.view()));
+    EXPECT_EQ(c.view().local.server_team, k_spectator_team);
+    EXPECT_EQ(c.view().local.bodiless_kind, ui::BodilessKind::k_watching);
+}
+
+INSTANTIATE_TEST_SUITE_P(WithAndWithoutAnId, DelayedClientRaceTest, ::testing::Bool(),
+                         [](auto const& info) { return info.param ? "WithId" : "WithoutId"; });
+
 // LocalPlayerView::agent_id: the player's own id with or without a body, but none while it watches
 // a playback, which the delayed picture is.
 TEST_F(DelayedClientTest, AWatcherWithAnAgentIdPublishesItExceptOverTheDelayedPicture) {
@@ -883,6 +1019,29 @@ TEST_F(DelayedClientMapTest, AModeChangeReachesTheWatcherOneDelayLater) {
     EXPECT_TRUE(until([&] { return c.view().local.bodiless_kind == ui::BodilessKind::k_owed; }))
         << "the mode change ends watching by choice";
     EXPECT_TRUE(c.view().delay.delayed);
+}
+
+// A delayed client is not told whether a shootout round runs, so on a team it is never shown as
+// waiting for its turn: it belongs on the spawn screen and can ask for a body.
+TEST_F(DelayedClientMapTest, APlayerDelayedOnItsTeamInAShootoutIsOwedABody) {
+    startHost(/*delay_s=*/1);
+    Client& c = startPlayer("idler", 1, 0.0);
+    ASSERT_NO_FATAL_FAILURE(idleUntilDelayedOnTeamOne(c));
+    m_host->setModeRules(longWarmup(ModeKind::k_shootout));
+    changeMap();
+    m_host->resetTeamsForNewMode();
+    ASSERT_TRUE(until([&] {
+        SessionView const v = c.view();
+        return hasDelayedPicture(v) && v.match.mode == ModeKind::k_shootout;
+    }));
+    run(20);
+    EXPECT_TRUE(c.view().delay.delayed);
+    EXPECT_EQ(c.view().local.server_team, 1);
+    EXPECT_EQ(c.view().local.bodiless_kind, ui::BodilessKind::k_owed);
+
+    spawn(c, 3000.0);
+    ASSERT_TRUE(until([&] { return c.view().local.has_body; })) << "no body in the warmup";
+    EXPECT_TRUE(until([&] { return !c.view().delay.delayed; }));
 }
 
 // --- gaps, loss, reconnects ----------------------------------------------------------------------

@@ -1434,7 +1434,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             // Team pick: one-shot intent, so it goes through the reliable
             // sub-stream (a dropped datagram would silently leave the player on
             // the wrong team). The server validates it; the accepted assignment
-            // comes back on the next snapshot as AgentSpawn::team_id.
+            // comes back on the next snapshot as AgentSpawn::team_id, or, while delayed, as a
+            // k_team_assigned.
             if (std::optional<TeamRequest> const team_request = team_cursor.take(team_buffer)) {
                 watching_by_choice =
                     team_request->spectate && !ui::isLocalDuelist(session_view.current().match);
@@ -1693,17 +1694,20 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         render_world.explosions =
             remote_explosions.presented(client->tick(), remote_reconstructor.clocks());
         session_view.setReplayStatus(replay.status());
-        session_view.setWorld(
-            render_world, joiner_link.local_id,
-            RenderSmoothing{.ego = ego_offset,
-                            .rounds = own_round_offsets.offsets(),
-                            .agents = remote_corrections.offsets(),
-                            .looks = remote_looks.looks()},
-            sessionBodilessKind(announced_match_state.value_or(MatchStateData{}), session_team,
-                                joiner_link.local_id != k_unspawned_agent_id,
-                                worldHasAgent(render_world, joiner_link.local_id),
-                                watching_by_choice),
-            session_team);
+        // A delayed client's match state always says live, so it cannot tell whether a shootout
+        // round runs.
+        MatchStateData const shown_state =
+            delay.delayed ? MatchStateData{} : announced_match_state.value_or(MatchStateData{});
+        session_view.setWorld(render_world, joiner_link.local_id,
+                              RenderSmoothing{.ego = ego_offset,
+                                              .rounds = own_round_offsets.offsets(),
+                                              .agents = remote_corrections.offsets(),
+                                              .looks = remote_looks.looks()},
+                              sessionBodilessKind(shown_state, session_team,
+                                                  joiner_link.local_id != k_unspawned_agent_id,
+                                                  worldHasAgent(render_world, joiner_link.local_id),
+                                                  watching_by_choice),
+                              session_team);
         session_view.setPresentation(client->presentation());
         local_death.observeBody(session_view.current().local.has_body &&
                                 app::bodyStartsLife(session_view.current().local.state));
