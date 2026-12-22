@@ -226,8 +226,9 @@ py_test(
 )
 
 # Asserts :unbound_linux_tar against the contract in its comment: the entry list (data part
-# derived from the same labels :layout_test reads), no duplicates, the client's execute bit, the
-# README bytes, and an `ldd` of the unpacked client -- see the test's own docstring.
+# derived from the same labels :layout_test reads), no duplicates, the execute bit and an `ldd`
+# of the client and of map_compile (both unpacked), and the README bytes -- see the test's own
+# docstring.
 py_test(
     name = "linux_layout_test",
     srcs = ["linux_layout_test.py"],

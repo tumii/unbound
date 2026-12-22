@@ -62,11 +62,11 @@ struct ModelRenderResult {
 // The browser-served config UI: the binary embeds this tiny HTTP server, the
 // browser edits per-domain config text (configs/<name>.<domain>.cfg) against
 // a config DIRECTORY, and a start action hands control back to the native
-// binary. The page has six sections, each with its pages: play (connect / tutorial / host),
-// record (replays / recording), settings (game / graphics / sound / hud / input), loadouts
-// (loadouts / model), info and editor (the map editor), plus a home page; input bindings capture
-// real key/mouse presses in the browser and store SDL scancode names; the connect page can query
-// a running server's name/map/player-count (the out-of-band k_server_info protocol).
+// binary. The page has six sections, each with its pages: play (connect / tutorial / gist /
+// host), record (replays / recording / routes), settings (game / graphics / sound / hud / input),
+// loadouts (loadouts / model), info and editor (the map editor), plus a home page; input bindings
+// capture real key/mouse presses in the browser and store SDL scancode names; the connect page can
+// query a running server's name/map/player-count (the out-of-band k_server_info protocol).
 //
 // Endpoints:
 //   GET  /                       the config UI page (config_page/config_page.html, embedded at
@@ -133,7 +133,10 @@ struct ModelRenderResult {
 //                                 buttons carry `data-page="<name>"` for every page but home, info
 //                                 and editor, which also hide the `subnav` and `actions` rows. The
 //                                 page opens on connect, or on editor when its address ends in
-//                                 `#editor`; the first-start wizard opens over either.
+//                                 `#editor`; the first-start wizard opens over either. Each
+//                                 wizard step, when shown, gives its first input, select or
+//                                 button the keyboard focus; closing the wizard on the editor
+//                                 page gives it back to `editor-frame`.
 //                                 `page-home` holds the logo's animated shield
 //                                 mark (an <svg> with aria-label="unbound", `data-duration-s` and
 //                                 SMIL <animate> elements, frozen on the settled mark at its end),
@@ -150,9 +153,14 @@ struct ModelRenderResult {
 //                                 again or cleared, so the map being edited survives a switch to
 //                                 another section; showing the page gives the iframe the keyboard
 //                                 focus. Both iframes are as tall as the window less `topbar` and
-//                                 `status`; `page-editor` is as wide as the window, not as the
-//                                 panel's text column. The page adds no key of its own for the
-//                                 editor and does not warn about its unsaved edits.
+//                                 `status`, also after either of the two changes its size;
+//                                 `page-editor` is as wide as the window, not as the panel's text
+//                                 column. The page adds no key of its own for the editor. Choosing
+//                                 another player in `player-menu` while the loaded editor has
+//                                 unsaved edits (Editor.app.hasUnsavedEdits()) first asks
+//                                 confirm() with the text "The map editor has unsaved changes.
+//                                 Choose another player and lose them?"; on no, nothing is posted
+//                                 and the menu stays open.
 //                                 Player and effect colours have no
 //                                 row outside `player-menu` and `setup-wizard`; both label them
 //                                 "player color" and "effect color", and the page contains no "suit
@@ -230,10 +238,14 @@ struct ModelRenderResult {
 //                                 written as sent, with one exception: a player
 //                                 body whose `player_uid` is missing or empty
 //                                 does not blank one the file already stores.
-//                                 Its `player_uid` lines are dropped and the
-//                                 stored one is written as the last line. No
-//                                 other endpoint blanks a stored uid: /setup/finish
-//                                 rewrites the player file from its own values,
+//                                 Of several `player_uid` lines the last one
+//                                 counts, so a body whose last one is empty is
+//                                 such a body. Then all its `player_uid` lines
+//                                 are dropped and the stored one is written as
+//                                 the last line, ending in a newline. A line is
+//                                 a `player_uid` line whatever whitespace, '\r'
+//                                 included, surrounds the key. No other endpoint blanks a stored
+//                                 uid: /setup/finish rewrites the player file from its own values,
 //                                 /setup/player and /players/select write
 //                                 player files only where there was none
 //   POST /configs/active          body is active.cfg text (domain = name per
@@ -532,10 +544,11 @@ struct ModelRenderResult {
 // Deliberately simple: binds the LOOPBACK interface only (a local control
 // panel, unlike the game transports), one blocking connection at a time,
 // Connection: close. Every answer, errors included, carries Cache-Control:
-// no-store, so a browser never shows a page or script of an earlier build. A
-// request above 128 KiB, headers included, is closed without an answer; a map
-// save (mapEditorBodyCap) may have a body of up to k_max_map_save_bytes beside
-// headers of up to 128 KiB.
+// no-store, so a browser never shows a page or script of an earlier build,
+// X-Frame-Options: SAMEORIGIN, so a page of another origin cannot frame the
+// panel, and X-Content-Type-Options: nosniff. A request above 128 KiB, headers
+// included, is closed without an answer; a map save (mapEditorBodyCap) may have
+// a body of up to k_max_map_save_bytes beside headers of up to 128 KiB.
 // Answers only its own pages and local clients that are no browser page: every
 // request, whatever its method and target, must have exactly one `Host` header
 // naming 127.0.0.1 or localhost (any port) and either no `Origin` header or

@@ -4503,7 +4503,8 @@ TEST(ConfigServerPlayerUidTest, GetConfigGivesTheStoredUidOnlyAndWritesNothing) 
     }
 }
 
-// Every GET of the route table, with the player file in the two states that made a load write one.
+// Every GET of the route table, with two states of the selected player: a player file without a
+// uid, and no player file.
 TEST(ConfigServerPlayerUidTest, NoGetWritesAFileOrStartsAProgram) {
     for (std::optional<std::string> const& player_text :
          {std::optional<std::string>("player_name = Alice\n"), std::optional<std::string>()}) {
