@@ -1063,6 +1063,13 @@
     render();
   }
 
+  /** \brief The window lost the focus, so later releases may go unseen: ends a pan, finishes every
+   *   left-button drag and takes Space as released. */
+  function onWindowBlur() {
+    state.spaceHeld = false;
+    onPointerEnd();
+  }
+
   /** \brief Pointer-move anywhere on the page, before the views see it: ends a pan and finishes
    *   left-button drags whose button is no longer held.
    *  \detail Browsers send pointerup only when the last of several held buttons goes up, and none
@@ -2249,7 +2256,7 @@
   }
 
   function onKeyDown(evt) {
-    if (evt.target && (evt.target.tagName === "INPUT" || evt.target.tagName === "SELECT")) return;
+    if (evt.target && ["INPUT", "SELECT", "TEXTAREA"].indexOf(evt.target.tagName) !== -1) return;
     if (evt.code === "Space") {
       evt.preventDefault();
       state.spaceHeld = true;
@@ -2319,7 +2326,7 @@
     window.addEventListener("pointermove", endReleasedDrags, true);
     window.addEventListener("pointerup", onPointerEnd);
     window.addEventListener("pointercancel", onPointerEnd);
-    window.addEventListener("blur", endPan);
+    window.addEventListener("blur", onWindowBlur);
     dom.planCanvas.addEventListener("wheel", onPlanWheel, { passive: false });
     [dom.planCanvas, dom.sectionXCanvas, dom.sectionYCanvas].forEach(function (canvas) {
       canvas.addEventListener("contextmenu", function (evt) { evt.preventDefault(); });
