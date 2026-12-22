@@ -1,0 +1,30 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
+load("@rules_python//python:defs.bzl", "py_binary")
+load(":components.bzl", "COMPONENTS")
+
+package(default_visibility = ["//visibility:private"])
+
+# THIRD-PARTY-NOTICES.txt of the client and server packages: the licence texts of COMPONENTS, read
+# from the licence files themselves, so a library update brings its text along.
+genrule(
+    name = "third_party_notices",
+    srcs = [
+        file
+        for _, _, files in COMPONENTS
+        for file in files
+    ],
+    outs = ["THIRD-PARTY-NOTICES.txt"],
+    cmd = "$(execpath :gen_notices) --out $@" + "".join([
+        " --component '%s' %s" % (title, " ".join(["$(execpath %s)" % file for file in files]))
+        for _, title, files in COMPONENTS
+    ]),
+    tools = [":gen_notices"],
+    visibility = ["//dist:__pkg__"],
+)
+
+# A py_binary, not a bare python3 in the genrule: a Windows host has none.
+py_binary(
+    name = "gen_notices",
+    srcs = ["gen_notices.py"],
+)
