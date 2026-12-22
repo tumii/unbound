@@ -1,6 +1,6 @@
 # Run log 2026-12-21 (unattended)
 
-Next: D12, O11
+Next: D14, O12
 
 ## Decisions taken without the developer
 
@@ -15,6 +15,8 @@ Next: D12, O11
 - D9 (the developer's word) A licensed part inside a third-party part is that part's own responsibility; what this repository uses itself is noted.
 - D10 (the developer's word) Kokoro is credited as the voices' generator; its model and code are Apache-2.0, and its pages state nothing about generated audio.
 - D11 (the developer's word) The converted Tribes maps stay for now. The classic packs keep the original terrain sample by sample, so the "resampled" reason does not hold for them; low issue 26-12-22-21 on the licence branch records it.
+- D12 PX-5 also fixes the collision at an open bowl's axis edge, beyond its plan: the header promised it, and the new query was late there without it.
+- D13 The cloud gate skips the byte comparison of the shaders (its image has another `glslc`); only a developer's machine does it.
 
 ## Open points for the developer
 
@@ -28,6 +30,7 @@ Next: D12, O11
 - O8 Spectator HUD at 1440p and more: the gap between a team's timers and the followed player's boxes grows; alternative: lists and timers hang from the bottom on both sides.
 - O9 The tester's path guard can be passed by writing a path so that its pattern misses it (`$(echo src)`, changing into `src/unbound`); two testers did, one said so itself. By its command record the last one opened headers, tests and logs only, so its tests stay. The guard in `.claude/agents/tester.md` should also catch that; briefs now forbid it.
 - O10 The cloud gate never ran a test: every run GitHub lists (six, 2026-12-19 to 2026-12-22: `main`, female, cave, death/respawn, map editor, spectating) logged `FAIL run_tests (exit 1)` at the shader staleness check and was still marked successful, because the step took `tee`'s exit code. Fixed on `feature/spectating` (f693fc374): a failing gate fails the job, and the shader bytes are compared on a developer's machine only. `main` was verified locally on 2026-12-22 (1119 unit, 30 smoke). The fix reaches `main` with that branch; until then the tick of a cloud run on `main` says nothing.
+- O11 The developer's word for merging `feature/spectating` into `main` is given (2026-12-22): once its cloud gate is green.
 
 ## Plans
 
@@ -233,3 +236,37 @@ The packages carry `LICENSE.md` and `THIRD-PARTY-NOTICES.txt`, and a test fails 
 MERGED 8802875a9 (1119 unit: 1118 in the gate, `voice_samples_test` passed outside the sandbox; the gate's docs check failed only on the empty folder `docs/issues/.claude`; smoke run separately: 30 of 30, all from the cache, since no input of theirs changed). Smoke on `main` before this merge, for the editor's questions: 30 of 30.
 Checklist: STATUS touched (Packages); issues touched (-05 closed, -21 filed); PLAYTEST, KEYS unchanged; MAP touched (dist/notices); plan deleted; no journals.
 Runs: coder 36 calls 448 s; tester 8 calls 134 s; reviewer 28 calls 226 s. 33 files changed.
+
+### PLAN-spectating-cleanup (feature/spectating)
+Capture HUD sets, comments, the last test gaps. One text round after a mergeable review; the resend test was seen to fail with the feature off.
+MERGED b1809e265 (with `main` and the version cut 9516bd30d: 1153 unit, 31 smoke, run locally; `voice_samples_test` outside the sandbox).
+Checklist: STATUS touched (version 2652B); issues touched (-30, later -33); PLAYTEST unchanged (8 steps held); KEYS unchanged; MAP touched; plan deleted; runway state touched.
+Runs: coder_low 47 calls 2950 s, round 16 calls 1324 s; tester 44 calls 498 s; reviewer_low 23 calls 131 s. 25 files changed.
+
+### The cloud gate (feature/spectating, no plan)
+Three rounds until the tests really ran: the swallowed exit code and the shader check (f693fc374), tests that need `ffmpeg` or a newer C++ library, `--keep_going` (merge 9617d931c), Wayland missing from the image's SDL and the header's wrong bound of a gateway search (merge ef09c0937). None came from the spectating work.
+Runs: coder_low 11 calls 95 s; coder_low 34 calls 1469 s and 18 calls 376 s.
+
+### PX-3 aim rounds as round (feature/physics-exact)
+The ballistic aim flies the round the game flies. One text round.
+MERGED e8668ff09 (gate with PX-1: 1118 unit, exit 0).
+Checklist: STATUS unchanged; status/combat.md, MAP touched; issues, PLAYTEST, KEYS unchanged; plan deleted.
+Runs: coder 22 calls 2912 s, round 2 calls 95 s; tester 41 calls 374 s; reviewer 20 calls 140 s.
+
+### PX-1 tight structure grid (feature/physics-exact)
+Each structure is filed under its tight box; spawn heights use the grid. One text round.
+MERGED 24b4017d5 (1118 unit, gate exit 0).
+Checklist: STATUS unchanged; status/maps.md, MAP touched; issues touched (-31 filed); PLAYTEST, KEYS unchanged; plan deleted.
+Runs: coder 37 calls 5613 s, round 3 calls 133 s; tester 37 calls 290 s; reviewer 30 calls 163 s.
+
+### PX-4 rope bench (feature/physics-exact)
+A rope scenario for the perf gate. No tester (the plan asks for no test), no fix round. Its baseline is not recorded: the machine was not quiet, and `perf_gate.py check dev` stops until it is.
+MERGED 230d1f21a (the coder's tested tree: 1118 unit).
+Checklist: MAP touched; everything else unchanged; plan deleted.
+Runs: coder_low 25 calls 745 s; reviewer_low 12 calls 85 s. 3 files changed.
+
+### PX-5 first-hit query (feature/physics-exact)
+The exact first contact of a moving body with a solid, and exact pipe collision at end faces, cuts, lips and bowls. One fix round.
+MERGED 321413cdb (1121 unit, gate exit 0).
+Checklist: STATUS unchanged; status/simulation.md, MAP touched; issues touched (-32 filed; 26-10-11-10, 26-12-13-01, 26-12-11-63 closed, the last by its repro); PLAYTEST unchanged (P-MOV-44 held in the runway); KEYS unchanged; plan deleted.
+Runs: coder_high 51 calls 3273 s, round 7 calls 290 s; tester 28 calls 722 s, 9 calls 406 s; reviewer_high 41 calls 621 s.
