@@ -11,7 +11,7 @@ Next: D5, O5
 
 ## Open points for the developer
 
-- O1 Merged coder worktrees cannot be removed without `--force` (an empty sandbox placeholder `.vscode` in each): `agent-a99d05b8d4114e797`, `agent-a7c77fb270990ceb4`, `agent-a3b9ddc8d8276cf74`, `agent-a1e573b6e2656d3e1`, `agent-a0e8969880b83c1a0`, `agent-afb9265864e17b4ff`, `agent-a09221a0ff07cc298`, and one more per plan. Their Bazel output is expunged. Say whether I may force-remove merged ones as a rule.
+- O1 Merged coder worktrees cannot be removed without `--force` (an empty sandbox placeholder `.vscode` in each): `agent-a99d05b8d4114e797`, `agent-a7c77fb270990ceb4`, `agent-a3b9ddc8d8276cf74`, `agent-a1e573b6e2656d3e1`, `agent-a0e8969880b83c1a0`, `agent-afb9265864e17b4ff`, `agent-a09221a0ff07cc298`, `agent-a44d58ce4d5f3010b`, `agent-a1d9bdc312a672e43`, and one more per plan. Their Bazel output is expunged. Say whether I may force-remove merged ones as a rule.
 - O2 Closed: the configure panel refuses requests that are not its own pages' (`feature/map-editor`, piece 2d). What is left of it, framing by a foreign page and slow clients, is low issue 26-12-22-01.
 - O3 `logged_child_windows.cpp` was never compiled: build `feature/map-editor` on the Windows PC before the merge.
 - O4 The tester's path guard (`GUARD_ALLOW_RE` in `.claude/agents/tester.md`) allows `_test.cc` and `_test.py` but not `_test.js`, so a JavaScript test is written by the tester and installed by the coder. Say whether `_test\.js` may be added; more editor pieces with such tests follow.
@@ -59,3 +59,15 @@ The panel answers 403 to any request with a foreign `Host` or `Origin`, before a
 MERGED ac8157c8c (1113 unit).
 Checklist: STATUS unchanged; status/config.md touched (panel bullet); issues touched (-20 closed, 26-12-22-01 filed); PLAYTEST unchanged, P-CFG-91 held in the runway; KEYS unchanged; MAP touched (request_guard); plan deleted; runway state touched; no journals.
 Runs: coder 17 calls 1802 s, additions 6 calls 165 s, 14 calls 636 s, 7 calls 325 s; tester 23 calls 336 s, 3 calls 62 s, 10 calls 282 s; reviewer 16 calls 98 s, recheck 4 calls 55 s.
+
+### PLAN-spectating-hud-team-timers (feature/spectating)
+Offense and defense voice timers keep their speaker's team, two rows per team and side; a `voice_timers team=1..4` line draws that team's in its colours. No fix round; nits in the runway. Issue 26-12-22-02 filed (a click on a HUD control in the death cam also respawns; older, also on `main`).
+MERGED 31dfc2961 (1116 unit).
+Checklist: STATUS unchanged; status/presentation.md touched (voice timers); issues touched (-02 filed); PLAYTEST unchanged (visible with H2); KEYS unchanged; MAP unchanged (no header added); plan deleted; runway state touched; no journals.
+Runs: coder 23 calls 1341 s; tester 45 calls 428 s; reviewer 37 calls 123 s. 21 files changed.
+
+### PLAN-map-editor-views (main)
+The two cut views always show the plan view's stretch, the page fits its window, right-drag pans and middle click places the observer. One fix round (lost releases, focus after a middle click, wheel during a drag, narrow toolbar) plus one-liners (Backspace in a JSON field deleted the object); art critic: no blockers. The last one-liners were judged from the diff by me. Checked by a script with 188 browser checks, not in the suite. Issue 26-12-22-03 filed (selection mark in the cuts, older).
+MERGED a93583d9b (1110 unit, 30 smoke).
+Checklist: STATUS unchanged; status/maps.md touched (editor bullet); issues touched (-03 filed); PLAYTEST touched: 882 open steps, 2 added (P-MAP-134, -135), two clauses of P-MAP-06 and -07 retired; KEYS unchanged (editor keys live in its README); MAP unchanged (no header, no target moved); plan deleted; worktree kept (O1), Bazel output freed; no journals.
+Runs: coder 28 calls 439 s, 6 calls 63 s, 11 calls 210 s, 4 calls 60 s; tester 16 calls 204 s; art critic 17 calls 75 s; reviewer 11 calls 124 s, recheck 2 calls 42 s. 6 files changed.
