@@ -180,9 +180,13 @@ namespace unbound {
 ///   delayed picture one delay after the server's, else at once.
 ///   k_delay_state{delayed = false} ends a delay: the spool, the live buffer and the held snapshots
 ///   are cleared, and the k_session_info and k_welcome after it are adopted as usual. Outside a
-///   delay it only updates `delay.delay_s`. A Welcome that ends a declared connection loss ends a
-///   delay too (the host states it again after its answer), and adopts the last k_session_info
-///   received while delayed.
+///   delay it only updates `delay.delay_s`. A Welcome that ends a declared connection loss makes
+///   `SessionView::delay` the default, `delay_s` included, and so ends a delay too (the host states
+///   it again after its answer). When a delay ends, either way, the published session info is at
+///   once the last k_session_info received during it, so no view goes back to an earlier map.
+///   A Welcome adopted while delayed never begins a file on its own: when it changes the map or its
+///   generation, the recording begins the map last announced with the next world it records, once
+///   the client is live, so no file without a world is left behind.
 ///   Epochs: `SessionView::world_epoch` and `round_epoch` both change, to values never published
 ///   before, when a delay starts or ends, at the first delayed picture and at every new map in the
 ///   delayed stream; a rewind and a jump of the delayed picture change `round_epoch` alone.

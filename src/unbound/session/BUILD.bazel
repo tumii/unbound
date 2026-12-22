@@ -1927,6 +1927,7 @@ cc_test(
     shard_count = 4,
     deps = [
         ":client_session",
+        ":delayed_spool",
         ":session_feed",
         "//src/unbound/audio:sound_queue",
         "//src/unbound/audio:sound_types",
@@ -1936,6 +1937,9 @@ cc_test(
         "//src/unbound/net:reliable_bundle",
         "//src/unbound/net:row_batches",
         "//src/unbound/render:api",
+        "//src/unbound/replay:codec",
+        "//src/unbound/replay:format",
+        "//src/unbound/replay:playback",
         "//src/unbound/replay:settings",
         "//src/unbound/rules:spawn_state",
         "//src/unbound/server:game_host",

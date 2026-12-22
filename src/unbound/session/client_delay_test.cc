@@ -12,11 +12,15 @@
 #include <cstdint>
 #include <cstdlib>
 #include <exception>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <limits>
 #include <memory>
 #include <optional>
 #include <random>
 #include <set>
+#include <span>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -33,10 +37,14 @@
 #include "src/unbound/net/row_batches.hpp"
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/render/session_types.hpp"
+#include "src/unbound/replay/reader.hpp"
+#include "src/unbound/replay/replay_codec.hpp"
+#include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/replay/settings.hpp"
 #include "src/unbound/rules/spawn_state.hpp"
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/session/client_session.hpp"
+#include "src/unbound/session/delayed_spool.hpp"
 #include "src/unbound/session/session_feed.hpp"
 #include "src/unbound/shell/playback_command.hpp"
 #include "src/unbound/shell/session_datums.hpp"
@@ -86,10 +94,12 @@ class ImpairedChannel final : public Channel {
     // Batches that start in [first, second) arrive as a message that does not decode.
     std::pair<std::uint64_t, std::uint64_t> spoiled{0, 0};
     std::size_t spoiled_count = 0;
-    int hellos = 0;  // every Hello a client sent, passed on or not
+    int hellos = 0;    // every Hello a client sent, passed on or not
+    int welcomes = 0;  // every plain Welcome the host sent, passed on or not
     PeerId last_peer = PeerId::k_none;
 
     void sendTo(PeerId peer, Bytes payload) override {
+        welcomes += !payload.empty() && messageType(payload) == MessageType::k_welcome ? 1 : 0;
         if (lost()) return;
         spoil(payload);
         if (jitter_ticks == 0) return m_inner.sendTo(peer, std::move(payload));
@@ -298,6 +308,8 @@ class DelayedClientTest : public ::testing::Test {
         identity.name = name;
         replay::Settings settings;
         settings.live_buffer = true;
+        settings.record_on_start = m_record_into.has_value();
+        settings.directory = m_record_into.value_or("");
         c.thread = std::jthread(runClientThread, &c.input, &c.views, &c.respawn, &c.identity,
                                 &c.team, &c.suicide, &c.chat, &c.sounds, &c.scenes, &m_map,
                                 k_first_map, std::string("127.0.0.1"), m_udp->localPort(), identity,
@@ -466,6 +478,7 @@ class DelayedClientTest : public ::testing::Test {
     std::vector<std::uint64_t> m_bots;
     std::string m_map_name;
     int m_delay_s = 0;
+    std::optional<std::filesystem::path> m_record_into;  // clients record there from the start
     std::optional<std::int64_t> m_fire_from;  // the host tick from which on the first bot fires
     bool m_fired = false;                     // it has
     std::vector<Past> m_past;
@@ -625,27 +638,34 @@ TEST_F(DelayedClientTest, APlayerMovedToTheSpectatorsIsDelayedUntilItIsMovedBack
     EXPECT_EQ(c.view().local.server_team, 2);
 }
 
-// LocalPlayerView::agent_id: the player's own id, with or without a body.
-TEST_F(DelayedClientTest, AWatcherWithAnAgentIdStillPublishesIt) {
-    for (int const delay_s : {0, k_delay_s}) {
-        SCOPED_TRACE("delay " + std::to_string(delay_s));
-        startHost(delay_s);
-        Client& c = startPlayer("player", 1, 0.0);
-        std::optional<std::uint64_t> const id = c.view().local.agent_id;
-        ASSERT_TRUE(id.has_value());
-        c.spectate();
-        ASSERT_TRUE(until([&] {
-            return c.view().local.bodiless_kind == ui::BodilessKind::k_watching &&
-                   c.view().delay.delayed == (delay_s > 0);
-        }));
-        EXPECT_EQ(c.view().delay.starts_at_ns.has_value(), delay_s > 0) << "setup: no picture yet";
-        EXPECT_EQ(c.view().local.agent_id, id);
-        if (delay_s > 0) {
-            ASSERT_TRUE(until([&] { return watchesDelayed(c.view()); }));
-            EXPECT_EQ(c.view().local.agent_id, id) << "with the delayed picture";
-        }
-        m_clients.clear();
-    }
+// LocalPlayerView::agent_id: the player's own id with or without a body, but none while it watches
+// a playback, which the delayed picture is.
+TEST_F(DelayedClientTest, AWatcherWithAnAgentIdPublishesItExceptOverTheDelayedPicture) {
+    startHost(k_delay_s);
+    Client& c = startPlayer("player", 1, 0.0);
+    std::optional<std::uint64_t> const id = c.view().local.agent_id;
+    ASSERT_TRUE(id.has_value());
+    c.spectate();
+    ASSERT_TRUE(until([&] { return c.view().delay.starts_at_ns.has_value(); }));
+    EXPECT_EQ(c.view().local.bodiless_kind, ui::BodilessKind::k_watching);
+    EXPECT_EQ(c.view().local.agent_id, id) << "before the picture shows";
+    ASSERT_TRUE(until([&] { return watchesDelayed(c.view()); }));
+    EXPECT_EQ(c.view().local.agent_id, std::nullopt) << "with the delayed picture";
+    c.join(1);
+    ASSERT_NO_FATAL_FAILURE(expectLive(c));
+    EXPECT_EQ(c.view().local.agent_id, id) << "live again";
+}
+
+TEST_F(DelayedClientTest, WithoutADelayALiveWatcherPublishesItsAgentId) {
+    startHost(0);
+    Client& c = startPlayer("player", 1, 0.0);
+    std::optional<std::uint64_t> const id = c.view().local.agent_id;
+    ASSERT_TRUE(id.has_value());
+    c.spectate();
+    ASSERT_TRUE(
+        until([&] { return c.view().local.bodiless_kind == ui::BodilessKind::k_watching; }));
+    EXPECT_FALSE(c.view().delay.delayed);
+    EXPECT_EQ(c.view().local.agent_id, id);
 }
 
 // A k_delay_state that says delayed starts the delay anew, also while already delayed.
@@ -801,8 +821,8 @@ TEST_F(DelayedClientMapTest, AModeChangeReachesTheWatcherOneDelayLater) {
 
 TEST_F(DelayedClientTest, AGapInTheStreamGoesOnAtTheNextKeyWithoutAHello) {
     startHost(k_delay_s);
-    // The host's second key batch is 500 ticks after its first: nearly due when the client joins.
-    constexpr std::uint64_t k_key_tick = 500;
+    // The host's second key batch: nearly due when the client joins.
+    constexpr std::uint64_t k_key_tick = replay::k_keyframe_period_ticks;
     warm(static_cast<std::int64_t>(k_key_tick) + delayTicks() - 120);
     m_link->spoiled = {k_key_tick - 60, k_key_tick};
     Client& c = startClient();
@@ -834,9 +854,13 @@ TEST_F(DelayedClientTest, ABlackoutShorterThanTheTimeoutIsCaughtUpWithoutAHello)
     run(120);
     m_link->cut = false;
     std::int64_t const back = now();
+    // An error of the playout head up to the resync bound is steered away slowly, not jumped over.
+    std::int64_t const lag =
+        (k_delay_playout_ns + k_delay_resync_ns).numerical_value_in(ns) / k_physics_tick_ns +
+        (2 * k_delay_batch_max_ticks);
     EXPECT_TRUE(until([&] {
         return tickShown(c.view()).value_or(0) > back - delayTicks() &&
-               ageOf(c.view()) <= delayTicks() + k_ticks_per_s;
+               ageOf(c.view()) <= delayTicks() + lag;
     })) << "it never caught up; age "
         << ageOf(c.view());
     ASSERT_NO_FATAL_FAILURE(expectTheHostsPast(c.view()));
@@ -919,6 +943,73 @@ TEST_F(DelayedClientReconnectTest, ToAHostWithoutADelayItIsLive) {
     EXPECT_EQ(after.local.bodiless_kind, ui::BodilessKind::k_watching);
 }
 
+// --- recording -----------------------------------------------------------------------------------
+
+class DelayedClientRecordingTest : public DelayedClientMapTest {
+   protected:
+    void SetUp() override {
+        DelayedClientMapTest::SetUp();
+        ::testing::TestInfo const* const info =
+            ::testing::UnitTest::GetInstance()->current_test_info();
+        m_record_into =
+            std::filesystem::path(::testing::TempDir()) / "client_delay_replays" / info->name();
+        std::filesystem::remove_all(*m_record_into);
+    }
+    // A recording player who went to watch, with the delayed picture up.
+    Client& startWatcher() {
+        startHost(k_delay_s);
+        warm(300);
+        Client& c = startPlayer("player", 1, 0.0);
+        run(20);
+        c.spectate();
+        EXPECT_TRUE(until([&] { return watchesDelayed(c.view()); }));
+        return c;
+    }
+    // Stops the client. Its files are one per map, and a reader opens each.
+    void expectOneReadableFilePerMap(Client& c) {
+        c.thread = {};
+        std::multiset<std::string> stems;
+        for (auto const& entry : std::filesystem::directory_iterator(*m_record_into)) {
+            std::ifstream in(entry.path(), std::ios::binary);
+            std::vector<char> const chars{std::istreambuf_iterator<char>(in),
+                                          std::istreambuf_iterator<char>()};
+            replay::DecodedReplay file =
+                replay::decodeReplay(std::as_bytes(std::span<char const>(chars)));
+            stems.insert(file.header.map_stem);
+            EXPECT_NO_THROW(replay::ReplayReader{std::move(file)}) << entry.path();
+        }
+        EXPECT_EQ(stems, (std::multiset<std::string>{"ubd_cave", "ubdev_testbed"}));
+    }
+};
+
+TEST_F(DelayedClientRecordingTest, AMapChangeDuringAnOutageLeavesOneReadableFilePerMap) {
+    Client& c = startWatcher();
+    m_link->cut = true;
+    int const hellos = m_link->hellos;
+    ASSERT_TRUE(until([&] { return m_link->hellos > hellos; })) << "setup: no outage declared";
+    changeMap();
+    m_link->cut = false;
+    ASSERT_TRUE(until(
+        [&] { return watchesDelayed(c.view()) && c.view().session.map_name == m_k_second_map; }));
+    c.join(1);
+    ASSERT_NO_FATAL_FAILURE(expectLive(c));
+    ASSERT_NO_FATAL_FAILURE(expectOneReadableFilePerMap(c));
+}
+
+TEST_F(DelayedClientRecordingTest, ASpawnRequestAfterAMapChangeLeavesOneReadableFilePerMap) {
+    Client& c = startWatcher();
+    changeMap();
+    run(20);
+    int const welcomes = m_link->welcomes;
+    spawn(c, 0.0);
+    ASSERT_TRUE(until([&] { return m_link->welcomes > welcomes; })) << "setup: no Welcome";
+    run(20);
+    ASSERT_TRUE(c.view().delay.delayed) << "setup: the Welcome came to a delayed client";
+    c.join(1);
+    ASSERT_NO_FATAL_FAILURE(expectLive(c));
+    ASSERT_NO_FATAL_FAILURE(expectOneReadableFilePerMap(c));
+}
+
 // --- rewinding -----------------------------------------------------------------------------------
 
 TEST_F(DelayedClientTest, AWatcherRewindsPausesAndReturnsToTheDelayedNow) {
@@ -928,7 +1019,7 @@ TEST_F(DelayedClientTest, AWatcherRewindsPausesAndReturnsToTheDelayedNow) {
     c.spectate();
     ASSERT_TRUE(until([&] {
         SessionView const v = c.view();
-        return watchesDelayed(v) && ageOf(v) <= delayTicks() + 50 &&
+        return watchesDelayed(v) && ageOf(v) <= delayTicks() + k_ticks_per_s &&
                v.replay_playback.position_ns - v.replay_playback.start_ns > 1'500'000'000;
     }));
     SessionView const head = c.view();

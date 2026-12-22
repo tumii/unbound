@@ -39,9 +39,8 @@ std::size_t keptBytes(replay::Record const& record) {
     return record.payload.size() + k_delay_record_overhead_bytes;
 }
 
-/// \brief `clock` over [start, its end] (an end before `start` becomes `start`), its position
-/// clamped
-///   to that; speed and pause kept.
+/// \brief `clock` with `start` as its start; speed and pause kept.
+/// \detail An end before `start` becomes `start`; the position is clamped to the new span.
 replay::PlaybackClock withStart(replay::PlaybackClock const& clock, NanosecondI64 start) {
     replay::PlaybackClock moved(start, std::max(start, clock.end()));
     moved.jumpTo(clock.position());

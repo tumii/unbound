@@ -25,7 +25,9 @@
 namespace unbound {
 
 /// \brief How far behind the newest delayed world the picture plays.
-inline constexpr NanosecondI64 k_delay_playout_ns = 150'000'000 * ns;
+/// \detail Ten batches: a batch lost on the way is sent again after about a round trip, and half a
+///   second covers that without stopping the picture.
+inline constexpr NanosecondI64 k_delay_playout_ns = 500'000'000 * ns;
 /// \brief An error of the playout head up to this is left alone; above it the head steers.
 inline constexpr NanosecondI64 k_delay_steer_ns = 50'000'000 * ns;
 /// \brief An error of the playout head above this jumps instead of steering.
@@ -97,8 +99,10 @@ class DelayedSpool {
     /// \brief Whether a world has arrived since construction or the last reset().
     [[nodiscard]] bool hasPicture() const { return m_reader.has_value(); }
 
-    /// \brief The size of the kept stream: every record's payload plus
-    ///   k_delay_record_overhead_bytes. 0 without a picture.
+    /// \brief The size of the kept stream: for every record from its oldest world key on, the
+    ///   payload plus k_delay_record_overhead_bytes. 0 without a picture.
+    /// \detail After a drop of the oldest part the reader also keeps the latest dropped message of
+    ///   each convergent type (ReplayReader::dropBefore); these few are not counted.
     [[nodiscard]] std::size_t bytes() const { return m_bytes; }
 
     /// \brief One iteration: moves the playout head by `wall`, acts on `command`, fills the view
