@@ -95,11 +95,11 @@ std::vector<std::string> const k_types = {
 
 // Every key parseHudElement's \detail and HudElement's members name.
 std::vector<std::string> const k_keys = {
-    "type", "enabled",     "anchor",  "pivot", "offset",      "size",  "color",
-    "bg",   "fill",        "border",  "font",  "orientation", "label", "box",
-    "keys", "name",        "group",   "file",  "stat",        "text",  "from",
-    "to",   "thickness",   "radius",  "range", "terrain",     "shots", "heading_up",
-    "set",  "team_border", "team_bg", "team",  "timers",      "when",  "mirror"};
+    "type",   "enabled", "anchor", "pivot",       "offset", "size",        "color",     "bg",
+    "fill",   "border",  "font",   "orientation", "label",  "box",         "keys",      "name",
+    "group",  "file",    "stat",   "text",        "from",   "to",          "thickness", "radius",
+    "range",  "terrain", "shots",  "heading_up",  "set",    "team_border", "team_bg",   "team",
+    "timers", "when",    "mirror", "extend"};
 
 TEST(HudDictionaryPageTest, SwitchAndDictionaryIdsExist) {
     ASSERT_FALSE(page().empty()) << "config_page.html missing";

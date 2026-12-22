@@ -327,7 +327,10 @@ struct GameConfig {
     std::string admin_password;
     // Seconds a spectator who is not an admin, not the listen host's ego and not a queue entrant
     // watches the match late (GameHost::spectatorDelayed); such a spectator cannot use commands
-    // or vote. 0 = no delay. Range 0-300. Captured once at host start like respawn_delay_s.
+    // or vote. So does a joiner that has not picked a team yet, and a player on a team that has
+    // been without a body for 60 s in total while owed one (GameHost::joinerDelayed). The server
+    // browser's overview is as late (OverviewLog). 0 = no delay. Range 0-300. Captured once at
+    // host start like respawn_delay_s.
     int spectator_delay_s = 0;
     // Seconds a fresh spawn spends held (materialising) before it can move,
     // fire or take damage: confirming a pick publishes the RespawnRequest

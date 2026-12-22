@@ -403,10 +403,11 @@ void endHudDrags(AssemblyState& state);
 ///   ego and no first-person arms are drawn for it. The ego is in the world when it has a body and
 ///   no kill-cam is on. scene.ego_gender is genderFromName(config.player_gender), k_male when
 ///   that is nullopt. While spectator_hud_active and the HUD is not hidden (the follow
-///   views included), spectator_rows are rebuilt from the agents (ego in the world first, then
-///   every other; a team watcher keeps only its own team's rows, a teamless one its own and the
-///   flag carriers', see below) with the followed agent marked, and hud.spectator_rows points at
-///   them; otherwise they are cleared and hud.spectator_rows is null. overview_agents and
+///   views included), spectator_rows are rebuilt from the agents (given as ego in the world
+///   first, then every other; the rows come sorted by team, then agent id,
+///   ui/spectator_rows.hpp; a team watcher keeps only its own team's rows, a teamless one its own
+///   and the flag carriers', see below) with the followed agent marked, and hud.spectator_rows
+///   points at them; otherwise they are cleared and hud.spectator_rows is null. overview_agents and
 ///   overview_frame are rebuilt the same way, the viewer being the followed agent, else the ego in
 ///   the world, else none, with `in.knowledge` as the source's knowledge and `*view.flags` as its
 ///   flags; while context.tutorial is non-null and its show_flags is false, overview_frame.flags is

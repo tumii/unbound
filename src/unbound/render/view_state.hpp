@@ -508,9 +508,10 @@ struct HudState {
     ///   hold pings past render::k_spot_ping_duration_ns -- the minimap draws only active ones.
     ///   Left empty by buildHudState; the app fills it once the frame's scene exists.
     std::vector<HudSpotPing> spot_pings;
-    /// \brief This frame's offense voice-timer rows of all teams (shell::voiceTimerRows without a
-    ///   team), soonest end first; read by a `voice_timers` element whose team is 0; empty: the box
-    ///   draws nothing. Filled by the app.
+    /// \brief This frame's offense voice-timer rows of the followed player's team while one is
+    ///   followed, else of all teams (shell::voiceTimerRows with that team or without one), soonest
+    ///   end first; read by a `voice_timers` element whose team is 0; empty: the box draws nothing.
+    ///   Filled by the app.
     std::vector<HudVoiceTimer> offense_timers;
     /// \brief As offense_timers, for the defense box.
     std::vector<HudVoiceTimer> defense_timers;

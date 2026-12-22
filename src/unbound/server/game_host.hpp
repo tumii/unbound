@@ -372,8 +372,9 @@ struct VersionRefusals {
 ///     To a delayed joiner on a team, k_team_assigned{its team, forced false} follows every
 ///     k_delay_state{true}. Every team request the host takes from a delayed joiner, a spectate one
 ///     included, is answered with k_team_assigned{the team it now has, forced false}
-///     (k_spectator_team for a spectator), since no stats row tells it; one that is ignored (see
-///     "Team request role") is not.
+///     (k_spectator_team for a spectator), since no stats row tells it; a pick refused for a joiner
+///     with an agent id is answered with its unchanged team. One that is ignored (see "Team
+///     request role") is not answered.
 ///     To delayed: at the start of that tick(), or right after its server step.
 ///     To live: at the end of that tick(), after everything else the tick sends plainly, so the
 ///     joiner is served as a delayed one until then. The order of sends is: (1) on its reliable
@@ -1787,10 +1788,10 @@ class GameHost {
     std::optional<PeerId> applySpawnRequest(Joiner& joiner, SpawnRequestData request);
     /// \brief A k_team_request past the team request limit: an auto or explicit team, a
     ///   spectate (a forfeit for a duelist) and the role, held as pending for a joiner without id.
-    /// \detail A k_join_team of a joiner without id for a team that is not teamPlayable changes
-    ///   and sends nothing. Every other request of a `delayed` joiner is answered with
-    ///   k_team_assigned{joinerTeam, forced false}, also when the team did not change; of a live
-    ///   one only an auto request is.
+    /// \detail A k_join_team of a joiner without id for a team that is not teamPlayable sends
+    ///   nothing and changes nothing but that a remembered spectate request is cleared. Every other
+    ///   request of a `delayed` joiner is answered with k_team_assigned{joinerTeam, forced false},
+    ///   also when the team did not change; of a live one only an auto request is.
     void applyTeamRequest(Joiner& joiner, TeamRequestData const& request);
     /// \brief The per-tick() flush of held requests, per joiner: a held team request when its
     ///   bucket yields a token, then, with no team request held, a held spawn request whose kind's

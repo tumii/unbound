@@ -270,6 +270,7 @@ bottom-right, so the box's own bottom-right corner sits 8 px left of and above t
 <tr id="hud-key-from"><td>from</td><td>x,y (numbers)</td><td>0,0; required for line</td><td>all</td><td>line start, relative to the anchor</td></tr>
 <tr id="hud-key-to"><td>to</td><td>x,y (numbers)</td><td>0,0; required for line</td><td>all</td><td>line end, relative to the anchor</td></tr>
 <tr id="hud-key-thickness"><td>thickness</td><td>number (px)</td><td>1; required for line</td><td>all</td><td>line width</td></tr>
+<tr id="hud-key-extend"><td>extend</td><td>max_range</td><td>none</td><td>line</td><td>stretches the line down to the weapon's longest drop</td></tr>
 <tr id="hud-key-radius"><td>radius</td><td>number (px)</td><td>0; required for circle</td><td>all</td><td>circle radius</td></tr>
 <tr id="hud-key-range"><td>range</td><td>number &gt; 0 (metres)</td><td>2000</td><td>minimap</td><td>distance from the view centre to the nearer edge</td></tr>
 <tr id="hud-key-terrain"><td>terrain</td><td>0|1</td><td>1</td><td>minimap</td><td>draw the height-shaded terrain</td></tr>
@@ -278,7 +279,7 @@ bottom-right, so the box's own bottom-right corner sits 8 px left of and above t
 <tr id="hud-key-set"><td>set</td><td>free|slice|auto</td><td>free</td><td>keymap</td><td>key-cap layout; auto follows slice views</td></tr>
 <tr id="hud-key-team_border"><td>team_border</td><td>0|1</td><td>0</td><td>panel, minimap, score, compass, player_list, voice_menu, voice_timers</td><td>border in the team's effect colour</td></tr>
 <tr id="hud-key-team_bg"><td>team_bg</td><td>0|1</td><td>0</td><td>panel, minimap, score, compass, player_list, voice_menu, voice_timers</td><td>background in the team colour</td></tr>
-<tr id="hud-key-team"><td>team</td><td>0..4|follow</td><td>required for player_list; 0 for voice_timers</td><td>player_list, voice_timers</td><td>whose list or timers; 0 = every player (player_list) or your own side (voice_timers); follow = the followed player's team, nothing without one</td></tr>
+<tr id="hud-key-team"><td>team</td><td>0..4|follow</td><td>required for player_list; 0 for voice_timers</td><td>player_list, voice_timers</td><td>whose list or timers; 0 = every player (player_list), or the followed player's team, else every team (voice_timers); a voice_timers box is in the colours of the team it names; follow = the followed player's team, nothing without one</td></tr>
 <tr id="hud-key-timers"><td>timers</td><td>offense|defense</td><td>required for voice_timers</td><td>voice_timers</td><td>which box: O (announced grab times) or D (spotted incoming times)</td></tr>
 </table>
 <p class="dim">"all" means the parser accepts the key on every type; a type whose drawer does not read
@@ -308,7 +309,7 @@ it ignores it (parsed, no effect).</p>
 <tr id="hud-type-transport"><td>transport</td><td>replay jump and play/pause buttons</td><td>size</td><td>none</td><td>bg, color, font</td><td>replay playback</td></tr>
 <tr id="hud-type-speed_dial"><td>speed_dial</td><td>replay speed minus / percent / plus</td><td>size</td><td>none</td><td>bg, color, font</td><td>replay playback</td></tr>
 <tr id="hud-type-voice_menu"><td>voice_menu</td><td>the open voice-command menu</td><td>size</td><td>team_border, team_bg</td><td>bg (box fill), border, color (key accent, #FFFFFFFF keeps amber; also the outline colour with border &gt; 0 and team_border=0, and the outline's alpha with team_border=1), fill (cell backdrop; empty cells at a third of its alpha) (drawn by the game itself, not the HUD drawer; the poll panel in the same box takes bg and border)</td><td>player</td></tr>
-<tr id="hud-type-voice_timers"><td>voice_timers</td><td>a team's O or D voice-timer countdowns, one line each, the box only as tall as its rows and absent without rows</td><td>size, timers</td><td>timers, team, team_border, team_bg</td><td>bg, border (also the side letter's colour), font</td><td>both</td></tr>
+<tr id="hud-type-voice_timers"><td>voice_timers</td><td>a team's O or D voice-timer countdowns, one line each, the box only as tall as its rows and absent without rows; team 0: the followed player's team, else every team; the box is in the colours of the team it names</td><td>size, timers</td><td>timers, team, team_border, team_bg</td><td>bg, border (also the side letter's colour), font</td><td>both</td></tr>
 <tr id="hud-type-queue"><td>queue</td><td>the spectator queue line: queue place or spectating, and who is up next</td><td>size</td><td>none</td><td>bg, border, color, font</td><td>spectator</td></tr>
 <tr id="hud-type-banner"><td>banner</td><td>the transient round banner ("ROUND OVER", "ROUND 2"), centred on its anchor point; a layout without it shows no banner</td><td>none (size is rejected)</td><td>none</td><td>font</td><td>both</td></tr>
 <tr id="hud-type-match_strip"><td>match_strip</td><td>the slice-wars front and shootout "next round" box, its top centred on its anchor point; a layout without it shows neither</td><td>none (size is rejected)</td><td>none</td><td>position only</td><td>both</td></tr>

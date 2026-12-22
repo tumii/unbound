@@ -254,7 +254,8 @@ struct OwnStepCues {
 ///   nothing (its blast was led, see k_led_explosion_match_mm). Every other kind (k_attach,
 ///   k_despawn, a k_bounce from a malformed peer) yields nothing. play_at = now_ns + min(tick -
 ///   the earliest tick of any event in `events`, k_max_remote_spread_ns). Source rules as
-///   authoritativeEventSounds (k_melee_swing as meleeSwingSounds); epoch `epoch_ns`. Empty in,
+///   authoritativeEventSounds (k_melee_swing as meleeSwingSounds), object_id the event's
+///   projectile_id for k_fire and k_explosion; epoch `epoch_ns`. Empty in,
 ///   empty out.
 /// \pre led is non-null.
 [[nodiscard]] std::vector<SoundEvent> liveNetEventSounds(std::vector<NetGameEvent> const& events,
@@ -293,7 +294,8 @@ struct OwnStepCues {
 /// \brief The playback one-shots due while the tape moved from `from` to `to` (recording ns).
 /// \detail Empty when tape.rate == 0 or from == to. Sources: each k_game_events datagram's
 ///   k_fire, k_explosion, k_bounce (source rules as authoritativeEventSounds and
-///   bounceSoundEvents, origin k_local when the event's owner == viewer, else k_remote), its
+///   bounceSoundEvents, object_id the event's projectile_id for k_fire, k_explosion and k_bounce,
+///   origin k_local when the event's owner == viewer, else k_remote), its
 ///   k_melee_swing (same origin rule; source rules as meleeSwingSounds) and each k_match_event
 ///   datagram's flagCueFor(event, listener team) cue (origin k_local, no source; the listener
 ///   team being agentTeam(*viewer, scores, agents) when viewer is set, else 0) followed by its
