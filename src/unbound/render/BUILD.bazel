@@ -5242,6 +5242,18 @@ cc_test(
 )
 
 cc_test(
+    name = "hud_row_scale_test",
+    srcs = ["hud_row_scale_test.cc"],
+    deps = [
+        ":hud_layout",
+        ":hud_row_geometry",
+        ":hud_row_scale",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "ui_scale_test",
     srcs = ["ui_scale_test.cc"],
     deps = [
