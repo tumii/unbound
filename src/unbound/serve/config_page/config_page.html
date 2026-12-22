@@ -3501,10 +3501,11 @@ function showSetupStep(id) {
   document.getElementById('setup-status').textContent = '';
   document.getElementById(id).querySelector('input, select, button').focus();
 }
-// Closes the wizard; on the map editor page the editor gets the keyboard back.
-function closeSetupWizard() {
+// Closes the wizard. With `staysOnPage`, on the map editor page the editor gets the keyboard back;
+// a caller that goes on to another page passes false, so the hidden frame does not get it.
+function closeSetupWizard(staysOnPage) {
   document.getElementById('setup-wizard').classList.remove('open');
-  if (currentSection === 'editor') document.getElementById('editor-frame').focus();
+  if (staysOnPage && currentSection === 'editor') document.getElementById('editor-frame').focus();
 }
 function openSetupWizard() {
   document.getElementById('player-menu').classList.remove('open');
@@ -3585,7 +3586,7 @@ async function setupKeysDone() {
 }
 async function setupKeysCustomize() {
   if ((await setupPost('/setup/keys', setupKeysBody())) === null) return;
-  closeSetupWizard();
+  closeSetupWizard(false);
   await load();
   showPage('settings', 'input');
   document.getElementById('setup-resume').style.display = 'inline-block';
@@ -3595,7 +3596,7 @@ async function setupKeysCustomize() {
 async function setupFinish(choice) {
   const text = await setupPost('/setup/finish', choice);
   if (text === null) return;
-  closeSetupWizard();
+  closeSetupWizard(choice !== 'skip');
   document.getElementById('status').textContent = text;
   await load();
   if (choice === 'skip') showPage('play', 'gist');

@@ -127,16 +127,18 @@ struct ModelRenderResult {
 //                                 a true, plus the nameplate. No `id`
 //                                 value occurs twice in the served page, the inline SVGs' ids
 //                                 included. Pages are elements
-//                                 `page-<name>` for home, connect, tutorial, host, replays,
-//                                 recording, game, graphics, sound, hud, input, loadouts,
-//                                 model, info, editor, each carrying class `page`; sub-tab
+//                                 `page-<name>` for home, connect, tutorial, gist, host,
+//                                 replays, recording, routes, game, graphics, sound, hud,
+//                                 input, loadouts, model, info, editor, each carrying class
+//                                 `page`; sub-tab
 //                                 buttons carry `data-page="<name>"` for every page but home, info
 //                                 and editor, which also hide the `subnav` and `actions` rows. The
 //                                 page opens on connect, or on editor when its address ends in
 //                                 `#editor`; the first-start wizard opens over either. Each
 //                                 wizard step, when shown, gives its first input, select or
 //                                 button the keyboard focus; closing the wizard on the editor
-//                                 page gives it back to `editor-frame`.
+//                                 page gives it back to `editor-frame`, unless the choice that
+//                                 closed it opens another page.
 //                                 `page-home` holds the logo's animated shield
 //                                 mark (an <svg> with aria-label="unbound", `data-duration-s` and
 //                                 SMIL <animate> elements, frozen on the settled mark at its end),
@@ -240,14 +242,16 @@ struct ModelRenderResult {
 //                                 does not blank one the file already stores.
 //                                 Of several `player_uid` lines the last one
 //                                 counts, so a body whose last one is empty is
-//                                 such a body. Then all its `player_uid` lines
-//                                 are dropped and the stored one is written as
-//                                 the last line, ending in a newline. A line is
-//                                 a `player_uid` line whatever whitespace, '\r'
-//                                 included, surrounds the key. No other endpoint blanks a stored
-//                                 uid: /setup/finish rewrites the player file from its own values,
-//                                 /setup/player and /players/select write
-//                                 player files only where there was none
+//                                 such a body; a value of whitespace only, '\r'
+//                                 included, is empty. Then all its `player_uid`
+//                                 lines are dropped and the stored one is written
+//                                 as the last line, "player_uid = <uid>" and a
+//                                 newline. A line is a `player_uid` line whatever
+//                                 whitespace, '\r' included, surrounds the key.
+//                                 No other endpoint blanks a stored uid:
+//                                 /setup/finish rewrites the player file from its
+//                                 own values, /setup/player and /players/select
+//                                 write player files only where there was none
 //   POST /configs/active          body is active.cfg text (domain = name per
 //                                 line); writes the active-selection file
 //   GET  /maps                   JSON {"maps":[stem...]}: mapListJson of
