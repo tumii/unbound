@@ -33,8 +33,9 @@ With this plan, in those frames:
 - Out:
   - Sounds (K3).
   - Rubber patches (`FrameScene::rubber_patches`), which stay drawn: follow-up in "Out of scope".
-  - Turret and laser beams from the overlays worker, which are already gated by agent knowledge where they are (`app/preview_overlays.cpp`).
-  - Flags and flag markers (public match information).
+  - What the renderer and the overlay worker draw past the scene lists: debris of a body the filter hides, its jet trails, wrist and turret beams, and the flag a hidden enemy carries (its pose needs the hidden body). `PLAN-spectating-watcher-withheld.md` (K2d), the next piece, handles all of them; this plan merges without them.
+  - Flags and flag markers (public match information): this plan filters none, K2d keeps a hidden enemy's carried flag drawn.
+  - Projectile streaks, which fade out by themselves, and voice timers after a team change (the player heard the calls itself).
   - Kill-cam, highlights and replays, which stay see-all (D7; any playback has no round knowledge).
   - Server-side knowledge (runway follow-up).
 
@@ -233,7 +234,7 @@ That is 11 files in two modules (shell, app), about 90 to 120 coder turns.
 
 ## Playtest steps
 
-`P-SPEC-01`, death cam.
+`P-SPEC-01`, death cam. Play it once K2d is merged, with that plan's "Correct" and "Wrong" lines.
 - **Settings:** `./play --host` with `game_mode = ctf` on `dangerous_crossing_ta`, `bots = 4` and `bot_team = 2` (every bot an enemy), and the local player on team 1.
 - **Do:** die near the enemy base and watch the death cam rise to the top view.
 - **Correct:**

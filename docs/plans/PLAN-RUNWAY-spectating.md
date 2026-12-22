@@ -58,7 +58,8 @@ All taken by the developer on 2026-12-21 in the planning session; no probe yet.
   - "DELAYED 60 s" and the countdown stand where "LIVE" stands today, in the same size (L3);
   - rewinding a delayed match works as rewinding a live one, and "back to now" returns to the delayed now (L3);
   - a client's own replay file has a gap while it watches delayed (L3);
-  - the browser overview shows an empty field, without a countdown, until the first late frame exists (L4).
+  - the browser overview shows an empty field, without a countdown, until the first late frame exists (L4);
+  - a flag carried by an enemy the watcher's team does not know of stays drawn, seemingly in mid-air, because flags are public and on the minimap already; the enemy's jet trails and beams go with its body; streaks of its rounds fade out by themselves (K2d, 2026-12-22).
 - The draft `docs/backlog/improve-spectating.md` was never committed and is no longer on disk. Its HUD bullets are quoted in H2, its role and delay bullets are carried by D1 to D6.
 
 ## Measured facts
@@ -93,6 +94,7 @@ Three tracks that do not depend on each other (knowledge, delay, HUD). Inside a 
 | K2a | `PLAN-spectating-explosion-ids.md`: `Explosion` gains `owner` and `projectile_id`; snapshot 88, kernel hashes re-pinned (D13) | normal | none | merged |
 | K2b | `PLAN-spectating-local-round-knowledge.md`: `app::updateLocalRoundKnowledge`, round knowledge stepped per frame from the published view | low | K1, K2a | merged |
 | K2c | `PLAN-spectating-team-watcher.md`: team-watcher predicate; scene and minimap filter of bodies, rounds, trails, deployables and explosions; own-team spectator targets; enemy list hidden (D4, D6 picture, D14) | normal | H1b, K2b; after H1c (shared files) | ready |
+| K2d | `PLAN-spectating-watcher-withheld.md`: no debris, jet trail or beam of what K2c's filter hides; a flag a hidden enemy carries stays drawn (D4) | normal | K2c | ready |
 | K3 | `PLAN-spectating-watcher-audio.md`: the sound filter for team watchers (D6 audio) | normal | K2c | planned |
 | L1 | `PLAN-spectating-delay-role.md`: the server predicate "delayed" (D3, `GameHost::setSpectatorDelay`, `spectatorDelayed`, `GameServer::isQueueEntrant`); delayed spectators' commands, votes and poll actions refused except `/admin` (D2). `server` only | low | none | merged |
 | L1b | `PLAN-spectating-delay-config.md`: `spectator_delay_s` and `competitive.server.cfg` (D8), carried through `ServeSettings` into both hosting sessions' `setSpectatorDelay`; default match ctf on `dangerous_crossing_ta` | low | L1 | merged |
@@ -108,7 +110,7 @@ Three tracks that do not depend on each other (knowledge, delay, HUD). Inside a 
 | H2 | `PLAN-spectating-hud-layout.md`: the shipped spectator layout and the POV additions in `default.hud.cfg` and `GameConfig` defaults, overlap-free at 1280x720 and 1920x1080 | high | H2a | ready |
 | Z | `PLAN-spectating-cleanup.md`, written at the branch end | low | all | planned |
 
-Suggested order when one lane runs: K1, L1, H1, then L1b, H1b, H1c, K2a, K2b, K2c, H2a, H2, L1c, L2a, L2b, L3, L4, K3, Z. K3 is planned once K2c has merged, because it filters by K2c's predicate. Do not ship a server with a delay set between L2b and L3: delayed joiners have no picture then. L1c, L2a and L2b touch only `net` and `server` (plus one case label in `client_session.cpp`), so they may run beside any HUD piece and beside K2b and K2c. K2a and K2b touch no file of H1b or H1c and may run beside them; K2c comes after H1c (`frame_assembly.cpp`, `shell.cpp`, `main.cpp`). H2a shares no file with K2a, K2b or K2c and may run beside them after H1c (it shares `hud.cpp` with H1c). K2c hides the enemy `player_list` that H2 positions, and lands independently of H2's numbers. H1b and H1c both edit `shell/shell.cpp` and `app/main.cpp`: run them one after the other.
+Suggested order when one lane runs: K1, L1, H1, then L1b, H1b, H1c, K2a, K2b, K2c, K2d, H2a, H2, L1c, L2a, L2b, L3, L4, K3, Z. Do not ship K2c without K2d: hidden enemies would shatter into debris on the first death-cam frame. K3 is planned once K2c has merged, because it filters by K2c's predicate. Do not ship a server with a delay set between L2b and L3: delayed joiners have no picture then. L1c, L2a and L2b touch only `net` and `server` (plus one case label in `client_session.cpp`), so they may run beside any HUD piece and beside K2b and K2c. K2a and K2b touch no file of H1b or H1c and may run beside them; K2c comes after H1c (`frame_assembly.cpp`, `shell.cpp`, `main.cpp`). H2a shares no file with K2a, K2b or K2c and may run beside them after H1c (it shares `hud.cpp` with H1c). K2c hides the enemy `player_list` that H2 positions, and lands independently of H2's numbers. H1b and H1c both edit `shell/shell.cpp` and `app/main.cpp`: run them one after the other.
 
 ## Branch state (orchestrator)
 
@@ -118,7 +120,7 @@ Suggested order when one lane runs: K1, L1, H1, then L1b, H1b, H1c, K2a, K2b, K2
 
 ## In flight (orchestrator)
 
-K2c, implemented and green on `worktree-agent-a5a7686d4a9a3c12e` (4a03361ef), not tested or reviewed: parked on a planning question (debris, flag holder and beams leak hidden enemies). H2a, coder in its own worktree.
+K2c, coded on `worktree-agent-a5a7686d4a9a3c12e` (4a03361ef), in test and review; it merges without the renderer leaks, which K2d takes. H2a, coder in its own worktree.
 
 ## Resume here (orchestrator)
 
