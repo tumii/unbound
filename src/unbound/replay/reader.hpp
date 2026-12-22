@@ -42,7 +42,8 @@ struct RecordedAgentInput {
 ///   a k_input_delta before the first k_input_key is an orphan and ignored). A k_message whose
 ///   datagram `messageType` rejects is in neither the convergent nor the one-shot index. Records
 ///   may be appended later (`append`, the growing live buffer); every query then
-///   answers exactly as a reader constructed from all records at once would. Not thread-safe.
+///   answers exactly as a reader constructed from all records at once would. The oldest ones may
+///   be dropped (`dropBefore`). Not thread-safe.
 class ReplayReader {
    public:
     /// \brief Indexes `replay` (no world is decoded yet).
@@ -64,6 +65,16 @@ class ReplayReader {
     /// \pre The times in `records` are non-decreasing and none is earlier than the last existing
     ///   record's time.
     void append(std::vector<Record> records);
+
+    /// \brief Forgets what lies before the last k_world_key with time <= `t`: `start()` is then
+    /// that
+    ///   key's time. Changes nothing when no k_world_key has time <= `t` or only the first one has.
+    /// \detail Of the records before that key only the latest k_message of each convergent type
+    ///   stays, with its own time, so for every time at or after the new `start()` `worldAt`,
+    ///   `presentationAt`, `convergentAt` and `viewerAt` answer as before. `oneShotsBetween` finds
+    ///   no message recorded before the key, and `inputsAt` no input before the first k_input_key
+    ///   after it. Later appends continue the stream as before.
+    void dropBefore(NanosecondI64 t);
 
     /// \brief Whether a rebuildable world record (a k_world_key) has been indexed.
     [[nodiscard]] bool hasWorld() const { return !m_worlds.empty(); }
