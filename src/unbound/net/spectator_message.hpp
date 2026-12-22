@@ -17,7 +17,8 @@ inline constexpr std::size_t k_max_listed_spectators = 32;
 ///   and that many bytes. Pure.
 /// \detail Names are untrusted bytes (see SpectatorList) and pass through unchanged, here and in
 ///   decodeSpectators: NUL, control bytes, invalid UTF-8 and a character cut in half included.
-///   Whoever draws them cleans them.
+///   They are cleaned where the host takes them in (GameHost) and where a client builds its view
+///   (SessionViewBuilder::setSpectators); drawing code does not clean them.
 /// \pre list.names.size() <= k_max_listed_spectators, list.names.size() <= list.total, and every
 ///   name is at most k_max_player_name_bytes long.
 [[nodiscard]] std::vector<std::byte> encodeSpectators(SpectatorList const& list);

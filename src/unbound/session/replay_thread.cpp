@@ -18,6 +18,7 @@
 #include "src/unbound/session/live_profile.hpp"
 #include "src/unbound/session/session_feed.hpp"
 #include "src/unbound/session/timeline_markers.hpp"
+#include "src/unbound/world/player_name.hpp"
 #include "unbound/kinematics/tuning.hpp"
 
 namespace unbound {
@@ -53,13 +54,15 @@ void applyCommand(PlaybackCommand const& command, replay::PlaybackClock* clock) 
 
 /// \brief Agent id -> name from the k_roster datagram among `reader.convergentAt(reader.end())`;
 ///   empty when there is none or it fails to decode.
+/// \detail Each name is cleanPlayerName(name, k_max_player_name_bytes) of the recorded one; an
+///   empty name stays empty.
 std::map<std::uint64_t, std::string> rosterNames(replay::ReplayReader const& reader) {
     std::map<std::uint64_t, std::string> names;
     for (std::vector<std::byte> const& datagram : reader.convergentAt(reader.end())) {
         try {
             if (messageType(datagram) != MessageType::k_roster) continue;
             for (AgentIdentity const& identity : decodeRoster(datagram))
-                names[identity.agent_id] = identity.name;
+                names[identity.agent_id] = cleanPlayerName(identity.name, k_max_player_name_bytes);
         } catch (std::exception const&) {
             names.clear();
         }

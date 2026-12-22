@@ -1361,6 +1361,8 @@ class GameHost {
     ///   `GameServer::setAgentName(k_ego_agent_id, identity.name)`, so the scoreboard's own name
     ///   for the host follows every live identity edit, not just the first. `identity.agent_id`
     ///   is ignored: the host's roster entry is always `k_ego_agent_id`.
+    ///   The name is stored as cleanPlayerName(identity.name, k_max_player_name_bytes), and that
+    ///   is what every later use sees; an empty name stays empty.
     void setLocalIdentity(AgentIdentity identity);
     /// \brief The currently known identities, each with its `agent_id`: the host ego first (when
     ///   its identity has a non-empty name), then every joiner that has both an agent id and an
@@ -1375,10 +1377,13 @@ class GameHost {
     ///   entrant included) and every joiner without an agent id, also one that has picked a team
     ///   and not spawned yet. Bots are never listed. `total` counts them all and stops at 255, the
     ///   most its u8 holds (more can watch only without a player limit); `names` holds the first
-    ///   k_max_listed_spectators. A name is the announced identity's; when that is missing or
-    ///   empty, GameServer::nameOf for one with an agent id; when that is empty too, "unnamed".
-    ///   Names are cut to k_max_player_name_bytes bytes and otherwise passed on as announced
-    ///   (untrusted bytes, see SpectatorList).
+    ///   k_max_listed_spectators. A name is the first that applies of: the stored identity's name
+    ///   when it is not empty; GameServer::nameOf for one with an agent id when that is not empty;
+    ///   k_connecting_name when no identity has arrived; else k_invalid_player_name. The host's own
+    ///   ego always counts as having an identity, also before setLocalIdentity, so without any name
+    ///   it reads k_invalid_player_name. Announced
+    ///   names are stored cleaned (cleanPlayerName with k_max_player_name_bytes) when they are
+    ///   taken in, so every name here fits and is safe to show.
     ///   tick() sends it as k_spectators to every joiner that is not delayed, and to the record
     ///   feed, when its encoding differs from the last one sent and on every
     ///   k_roster_rebroadcast_ticks tick. A Hello from a joiner that is not delayed is answered

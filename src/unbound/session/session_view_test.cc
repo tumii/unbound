@@ -22,6 +22,7 @@
 #include "src/unbound/sync/snapshot_buffer.hpp"
 #include "src/unbound/ui/bodiless_kind.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/player_name.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
@@ -37,6 +38,7 @@
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/events.hpp"
 #include "unbound/state/flag.hpp"
+#include "unbound/state/match_stats.hpp"
 #include "unbound/state/projectile.hpp"
 #include "unbound/state/rope.hpp"
 #include "unbound/state/rules.hpp"
@@ -126,6 +128,85 @@ TEST(SessionViewBuilderTest, SpectatorsAreEmptyUntilSetAndAPublishedViewKeepsIts
     builder.setSpectators({});
     EXPECT_TRUE(*builder.current().spectators == SpectatorList{});
     EXPECT_TRUE(*published->spectators == list);
+}
+
+// ---- names are published cleaned ---------------------------------------------------------------
+
+// Names as a hostile server may send them, and what each is published as: a line break, a NUL and
+// half a character inside, nothing to show, one character too long, a plain one, none.
+std::vector<std::string> const k_raw_names = {std::string("a\n\0d\xC3", 5) + "a", "\x01\x02",
+                                              std::string(k_max_player_name_bytes + 1, 'x'), "bob",
+                                              ""};
+std::vector<std::string> const k_shown_names = {"ada", std::string{k_invalid_player_name},
+                                                std::string(k_max_player_name_bytes, 'x'), "bob",
+                                                ""};
+
+TEST(SessionViewBuilderNamesTest, TheRosterIsCleanInOrderAndAnEmptyNameStaysEmpty) {
+    std::vector<AgentIdentity> roster;
+    for (std::string const& name : k_raw_names) {
+        roster.push_back(AgentIdentity{.agent_id = 10 + roster.size(), .name = name});
+    }
+    SessionViewBuilder builder;
+    builder.setRoster(roster);
+    std::vector<AgentIdentity> const& shown = *builder.current().roster;
+    ASSERT_EQ(shown.size(), roster.size());
+    for (std::size_t i = 0; i < shown.size(); ++i) {
+        EXPECT_EQ(shown[i].agent_id, roster[i].agent_id);
+        EXPECT_EQ(shown[i].name, k_shown_names[i]);
+    }
+}
+
+TEST(SessionViewBuilderNamesTest, TheStatsAreCleanInOrderAndAnEmptyNameStaysEmpty) {
+    std::vector<PlayerScore> stats;
+    for (std::string const& name : k_raw_names) {
+        stats.push_back(PlayerScore{.agent_id = 10 + stats.size(), .kills = 3, .name = name});
+    }
+    SessionViewBuilder builder;
+    builder.setStats(stats);
+    std::vector<PlayerScore> const& shown = *builder.current().stats;
+    ASSERT_EQ(shown.size(), stats.size());
+    for (std::size_t i = 0; i < shown.size(); ++i) {
+        EXPECT_EQ(shown[i].agent_id, stats[i].agent_id);
+        EXPECT_EQ(shown[i].kills, 3);
+        EXPECT_EQ(shown[i].name, k_shown_names[i]);
+    }
+}
+
+TEST(SessionViewBuilderNamesTest, TheSpectatorsAreCleanInOrderAndAnEmptyNameIsTheInvalidOne) {
+    std::vector<std::string> expected = k_shown_names;
+    expected.back() = k_invalid_player_name;
+    SessionViewBuilder builder;
+    builder.setSpectators({.total = 40, .names = k_raw_names});
+    EXPECT_EQ(builder.current().spectators->names, expected);
+    EXPECT_EQ(int{builder.current().spectators->total}, 40);
+}
+
+TEST(SessionViewBuilderNamesTest, ASummaryOfEitherKindHasCleanRowsAndNothingElseChanged) {
+    for (MatchSummaryKind const kind : {MatchSummaryKind::k_match, MatchSummaryKind::k_map}) {
+        SCOPED_TRACE(kind == MatchSummaryKind::k_match ? "k_match" : "k_map");
+        MatchSummary summary;
+        summary.kind = kind;
+        summary.round_index = 4;
+        for (std::string const& name : k_raw_names) {
+            SummaryRow row;
+            row.agent_id = 10 + summary.rows.size();
+            row.name = name;
+            row.score = 7;
+            summary.rows.push_back(row);
+        }
+        MatchSummary expected = summary;
+        for (std::size_t i = 0; i < expected.rows.size(); ++i) {
+            expected.rows[i].name = k_shown_names[i];
+        }
+        SessionViewBuilder builder;
+        builder.setMatchSummary(summary, 123);
+        SessionView const& view = builder.current();
+        auto const& shown =
+            kind == MatchSummaryKind::k_match ? view.match_summary : view.map_summary;
+        ASSERT_NE(shown, nullptr);
+        EXPECT_TRUE(shown->summary == expected);
+        EXPECT_EQ(shown->received_at_ns, 123);
+    }
 }
 
 // The kill-cam spool carries the live local player over with setLocalPlayer.
