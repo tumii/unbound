@@ -1767,5 +1767,110 @@ TEST(BeamHumLoopsTest, OnlyTheShowingRailRoundsOfAMixedListHum) {
     EXPECT_EQ(loops[0].source_id, 3U);
 }
 
+// ---- the round a sound names (SoundEvent::object_id) ------------------------------------------
+
+using ObjectId = std::optional<std::uint64_t>;
+
+TEST(SoundObjectIdTest, AnAuthoritativeFireBlastAndBounceNameTheirRoundASwingAndABlockNone) {
+    WorldStepEvents events;
+    events.fires.push_back(
+        FireEvent{.owner = 1, .projectile_id = 50, .weapon = WeaponType::k_pistol});
+    events.melee_swings.push_back(MeleeSwingEvent{.owner = 1});
+    events.explosions.push_back(ExplosionEvent{.owner = 2, .projectile_id = 60});
+    events.bounces.push_back(bounceEvent(2, 70));
+    events.buckler_blocks.push_back(BucklerBlockEvent{.source_owner = 2, .target_agent = 1});
+    std::unordered_set<std::uint64_t> scheduled;
+    std::vector<ObjectId> ids;
+    for (SoundEvent const& e : authoritativeEventSounds(events, {}, k_now, k_epoch, &scheduled)) {
+        ids.push_back(e.object_id);
+    }
+    EXPECT_EQ(ids, (std::vector<ObjectId>{50, std::nullopt, 60, 70, std::nullopt}));
+}
+
+TEST(SoundObjectIdTest, AShockwaveShotsOneCueNamesItsFirstRound) {
+    std::unordered_set<std::uint64_t> scheduled;
+    WorldStepEvents events;
+    std::vector<FireEvent> own;
+    std::vector<NetGameEvent> net;
+    for (std::uint64_t id = 100; id < 107; ++id) {
+        own.push_back(ownFire(id, WeaponType::k_boom_blaster, 10));
+        events.fires.push_back(own.back());
+        net.push_back(netEvent(NetEventKind::k_fire, 10, 2, WeaponType::k_boom_blaster));
+        net.back().projectile_id = id;
+    }
+    OwnBlastLeads leads;
+    LedExplosions led;
+    for (std::vector<SoundEvent> const& out :
+         {authoritativeEventSounds(events, {}, k_now, k_epoch, &scheduled),
+          ownStepCues(own, {}, false, {}, k_play_at, k_epoch, &leads).sounds,
+          liveNetEventSounds(net, 1, {}, k_now, k_epoch, &led)}) {
+        ASSERT_EQ(out.size(), 1U);
+        EXPECT_EQ(out[0].object_id, ObjectId{100});
+    }
+}
+
+TEST(SoundObjectIdTest, OwnStepCuesNameTheirRoundsTheBlockedHitNone) {
+    OwnBlastLeads leads;
+    std::vector<ObjectId> ids;
+    for (SoundEvent const& e :
+         ownStepCues({ownFire(50, WeaponType::k_pistol, 10)}, {ownBlast(60, 1), ownBlast(61, 4)},
+                     true, {}, k_play_at, k_epoch, &leads)
+             .sounds) {
+        ids.push_back(e.object_id);
+    }
+    EXPECT_EQ(ids, (std::vector<ObjectId>{50, 60, 61, std::nullopt}));
+}
+
+TEST(SoundObjectIdTest, DeliveredFiresAndBlastsNameTheirRoundsASwingNone) {
+    std::vector<NetGameEvent> const events{netEvent(NetEventKind::k_fire, 100, 2),
+                                           netEvent(NetEventKind::k_explosion, 103, 3),
+                                           netEvent(NetEventKind::k_melee_swing, 104, 2)};
+    LedExplosions led;
+    std::vector<SoundEvent> const out = liveNetEventSounds(events, 1, {}, k_now, k_epoch, &led);
+    ASSERT_EQ(out.size(), 3U);
+    for (SoundEvent const& e : out) {
+        if (e.kind == SoundKind::k_melee_swing) {
+            EXPECT_EQ(e.object_id, std::nullopt);
+            continue;
+        }
+        EXPECT_EQ(e.object_id, ObjectId{events[e.kind == SoundKind::k_fire ? 0 : 1].projectile_id});
+    }
+}
+
+TEST(SoundObjectIdTest, ABounceNamesItsRound) {
+    std::vector<BounceEvent> const bounces{bounceEvent(3, 11), bounceEvent(4, 12)};
+    std::vector<SoundEvent> const out =
+        bounceSoundEvents(bounces, SoundOrigin::k_remote, k_now, k_epoch);
+    ASSERT_EQ(out.size(), 2U);
+    EXPECT_EQ(out[0].object_id, ObjectId{11});
+    EXPECT_EQ(out[1].object_id, ObjectId{12});
+}
+
+TEST(SoundObjectIdTest, RecordedFiresBlastsAndBouncesNameTheirRoundsOtherCuesNone) {
+    std::vector<NetGameEvent> const events{
+        netEvent(NetEventKind::k_fire, 1, 7), netEvent(NetEventKind::k_explosion, 2, 8),
+        netEvent(NetEventKind::k_bounce, 3, 8, WeaponType::k_grenade_bouncy_shock),
+        netEvent(NetEventKind::k_melee_swing, 4, 8)};
+    std::vector<replay::TimedMessage> const messages{
+        gameEventsAt(1 * k_s, events), matchEventAt(1 * k_s, MatchEventKind::k_flag_captured)};
+    std::vector<ObjectId> ids;
+    for (SoundEvent const& e :
+         playbackSoundEvents(messages, 0 * ns, 2 * k_s * ns, 7, {}, {}, {}, TapeState{}, k_now)) {
+        ids.push_back(e.object_id);
+    }
+    EXPECT_EQ(ids, (std::vector<ObjectId>{events[0].projectile_id, events[1].projectile_id,
+                                          events[2].projectile_id, std::nullopt, std::nullopt}));
+}
+
+TEST(SoundObjectIdTest, FeedbackAndKillCuesNameNoRound) {
+    EXPECT_EQ(hitSoundEvent(SoundKind::k_hit_local, k_now, k_epoch).object_id, std::nullopt);
+    EXPECT_EQ(hurtSoundEvent(DamageTakenData{}, k_now, k_epoch).object_id, std::nullopt);
+    std::vector<SoundEvent> const kill = killSoundEvents(
+        MatchEventData{.kind = MatchEventKind::k_kill, .subject_agent = 2, .other_agent = 1}, 1, {},
+        k_now, k_epoch);
+    ASSERT_EQ(kill.size(), 2U);
+    for (SoundEvent const& e : kill) EXPECT_EQ(e.object_id, std::nullopt);
+}
+
 }  // namespace
 }  // namespace unbound

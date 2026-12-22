@@ -27,6 +27,19 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "sound_knowledge_test",
+    srcs = ["sound_knowledge_test.cc"],
+    deps = [
+        ":sound_knowledge",
+        ":sound_types",
+        "//unbound/game:deployable",
+        "//unbound/game:voice_line",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The producer -> sound-thread hand-offs (one-shot FIFO, latest-wins scene).
 cc_library(
     name = "sound_queue",
@@ -176,6 +189,24 @@ cc_library(
         ":sound_types",
         "//src/unbound/sync",
         "//third_party/sdl3",
+    ],
+)
+
+# The sound thread on SDL's dummy audio device, heard through the tap.
+cc_test(
+    name = "sound_player_test",
+    srcs = ["sound_player_test.cc"],
+    deps = [
+        ":sound_knowledge",
+        ":sound_player",
+        ":sound_queue",
+        ":sound_tap",
+        ":sound_types",
+        "//src/unbound/sync",
+        "//third_party/sdl3",
+        "//unbound/common:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 

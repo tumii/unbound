@@ -515,6 +515,7 @@ cc_test(
         "//unbound/common:vec3",
         "//unbound/common:weapon",
         "//unbound/game:arm",
+        "//unbound/game:deployable",
         "//unbound/game:match_event",
         "//unbound/kinematics:tuning",
         "//unbound/state:agent",
