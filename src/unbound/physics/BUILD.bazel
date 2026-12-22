@@ -1535,7 +1535,10 @@ cc_test(
 cc_test(
     name = "grapple_step_test",
     srcs = ["grapple_step_test.cc"],
-    data = ["//maps:katabatic_t2"],
+    data = [
+        "//maps:katabatic_t2",
+        "//maps:ubd_skatepark",
+    ],
     deps = [
         "//src/unbound/testing:agent_fixtures",
         "//src/unbound/testing:structure_fixtures",

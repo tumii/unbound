@@ -92,12 +92,11 @@ enum class RopeUpdate : std::uint8_t { k_intact, k_snapped };
 ///   structures first, in `map.structures` order (so index j < `map.structures.size()` is
 ///   `map.structures[j]`), then one solid per live deployable.
 /// \detail "Sweep X->Y" = a sphere of `Grapple::rope_radius / 2` swept from X to Y against
-///   `solids` (exact to within a fraction of that radius over any leg length); its contact is the
-///   first solid touched along the way (lower index on a tie), with a contact point c and an
-///   outward normal n. "Snap" = return `k_snapped` at once, the pivots as they were. The far end
-///   moves unless `phase == k_attached && target == k_world`; the anchor's structure is
-///   `target_id` when `phase == k_attached && target == k_world && target_id <
-///   map.structures.size()`. In order:
+///   `solids`, exact over any leg length (`firstHit`, physics/first_hit.hpp: a solid of any
+///   thickness on the leg is met); its contact is the first solid touched along the way (lower
+///   index on a tie), with a contact point c and an outward normal n. "Snap" = return
+///   `k_snapped` at once, the pivots as they were. The anchor's structure is `target_id` when
+///   `phase == k_attached && target == k_world && target_id < map.structures.size()`. In order:
 ///   1. Any pivot whose `structure` is out of range of `map.structures`, or whose (kind, feature)
 ///      has no `ropePivotAxis` (`k_point` excepted): snap.
 ///   2. Re-solve, far side first (i = pivot_count-1 .. 0), with A = the next kept pivot's
@@ -129,9 +128,14 @@ enum class RopeUpdate : std::uint8_t { k_intact, k_snapped };
 ///        (for a box or wedge: no edge whose legs stay clear): snap.
 ///      - `pivot_count == k_rope_max_pivots`, or a new `k_edge` while one exists: snap.
 ///      - Else insert at the front (`pivots[0]`).
-///   4. Far leg, when the far end moves and at least one pivot exists: the same as 3 with the
-///      sweep `pivots[last].far_point`->`far_end`, A = `far_end`, P = `pivots[last].far_point`;
-///      the new pivot is appended at the back.
+///   4. Far leg, whenever at least one pivot exists, also when the far end stands still (a pivot
+///      can shift): the same as 3 with the sweep `pivots[last].far_point`->`far_end`, A =
+///      `far_end`, P = `pivots[last].far_point`; the anchor's structure is excluded (step 5
+///      handles it), and so is `pivots[last]`'s own structure when that pivot is `k_round`; the
+///      new pivot is appended at the back. A round pivot's structure is convex and the leg leaves
+///      it along a tangent, so the leg cannot cross it; a contact there comes only from the one
+///      radius `ropePivotAxis` takes for a frustum's side. What stays: beside a tapered frustum
+///      the leg can clip slightly into its wider part.
 ///   5. Anchor's own structure S (when there is one): Y = `pivots[last].far_point`, or
 ///      `owner_end`. n_S = outward normal of S at the anchor and s_S the nearest point of S to the
 ///      anchor. If dot(Y - s_S, n_S) < 0 (Y lies behind the face plane the anchor sits on) and the

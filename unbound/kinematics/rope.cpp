@@ -94,6 +94,9 @@ std::optional<RopeAxis> wedgeEdge(StructurePrimitive const& s, std::uint8_t feat
     }
 }
 
+/// \brief The side axis of frustum `s`, with the one radius its surface has at the mean height of
+///   the two rope neighbours.
+/// \todo ISSUE 26-12-22-35 Ropes snap on tapered towers
 RopeAxis frustumSide(StructurePrimitive const& s, Vec3<double> const& far_side_mm,
                      Vec3<double> const& owner_side_mm, double rope_radius_mm) {
     double const height = 2.0 * s.half_z_mm;

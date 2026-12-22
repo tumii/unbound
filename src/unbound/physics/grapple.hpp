@@ -19,7 +19,7 @@
 // The grappling hook's swept cast (with a hit kind and flag targets) and its ballistic flight: pure
 // functions of state + map solids, with no physics effect of their own -- the rope and its pull
 // live in grapple_step.hpp. Lives in `:sim` (like deployable_step.hpp)
-// since it calls the swept collision kernel (surface_contact.hpp/collision.hpp).
+// since it calls the collision kernel (first_hit.hpp/collision.hpp).
 namespace unbound {
 
 struct GameMap;
@@ -58,9 +58,15 @@ struct GrappleHit {
 ///   cast time). Else, `d_ground < range_mm`: `outcome = k_ground`, `anchor = origin + dir *
 ///   d_ground` (rounded int mm), `kind = k_none`. Else: `outcome = k_miss`, `anchor = origin + dir
 ///   * range_mm`, `kind = k_none`. Since a structure is also in `solids`, `d_solid <= d_ground`
-///   holds for it within the march's own sample spacing, so a structure hit always wins its own tie
-///   against the ground. The sweep against `solids`/agents/flags is split into fixed ~1 m segments
-///   (nearest first) so its own hit resolution does not degrade with `range_mm`. Pure.
+///   holds for it: the hook's sphere touches it no later than its centre enters it, so a structure
+///   hit always wins its own tie against the ground. `solids` are swept once over the whole range,
+///   exactly (`firstSolidHit`, physics/first_hit.hpp: a solid of any thickness is met, and one
+///   touched at `origin` is a hit at distance 0). The sweep against agents and flags is split into
+///   fixed ~1 m segments (nearest first) so its own hit resolution does not degrade with
+///   `range_mm`. It is sampled: an agent's or flag's distance may be late by up to half the
+///   combined radius of hook and body, so a solid that close behind the body's front can win. The
+///   result is the same whether or not `solids` carries a structure grid. Pure.
+/// \todo ISSUE 26-12-22-34 A wall can beat an agent the hook grazes first
 [[nodiscard]] GrappleHit grappleCast(Vec3Point<ExactLength> const& origin, Vec3<double> const& dir,
                                      MilliMeterF64 range_mm, GameMap const& map, SolidSet solids,
                                      std::vector<PlayerState> const& agents, std::uint64_t self,

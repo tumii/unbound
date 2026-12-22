@@ -7,17 +7,18 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <limits>
 #include <optional>
 #include <vector>
 
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/explosion_cover.hpp"
+#include "src/unbound/physics/first_hit.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/flag_step.hpp"
 #include "src/unbound/physics/grapple.hpp"
 #include "src/unbound/physics/surface_contact.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/structure_grid.hpp"
 #include "src/unbound/world/volume_sample.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/types.hpp"
@@ -46,10 +47,6 @@ double const k_leg_sweep_radius_mm = k_rope_radius_mm * 0.5;
 // How far from the anchor the search for the anchor structure's nearest surface reaches; any
 // structure an anchor sits on is far closer.
 constexpr double k_anchor_search_mm = 1.0e6;
-
-// Longest piece one sweptStructureContacts call covers: its substep count is capped, so short
-// pieces keep the stride below the sweep sphere's diameter.
-constexpr double k_leg_sweep_piece_mm = 500.0;
 
 Vec3<Length> toLengthVec(Vec3Point<ExactLength> const& p) { return {p.x, p.y, p.z}; }
 
@@ -137,61 +134,40 @@ struct LegHit {
 };
 
 /// \brief Sweeps the leg `from_mm`->`to_mm` against every solid `solids[i]` with `keep(i)`; the
-///   earliest contact along the leg wins, the lower index on a tie. Each solid is swept only over
-///   the stretch of the leg inside its bounding sphere, in pieces of at most
-///   `k_leg_sweep_piece_mm`.
+///   earliest contact along the leg (firstHit) wins, the lower index on a tie.
 /// \detail The solids considered are forEachSolidCandidate(solids, the box of `from_mm` and
-///   `to_mm` grown by k_leg_sweep_radius_mm + k_solid_query_pad_mm), ascending; a solid within
-///   k_leg_sweep_radius_mm of the leg has a point in that box, and its grid box contains the solid,
-///   so every solid the leg touches is among them and the result is the same with and without a
-///   grid.
-// ISSUE 26-10-25-07 Per-tick cost of the rope sweeps is unmeasured
+///   `to_mm` grown by k_leg_sweep_radius_mm + k_solid_query_pad_mm), ascending; with a grid, a
+///   static solid is left out when the leg, up to the earliest contact so far, misses its grid box
+///   grown by the same margin. A solid within k_leg_sweep_radius_mm of the leg has a point in the
+///   query box, and its grid box contains the solid, so every solid the leg touches is among them
+///   and the result is the same with and without a grid.
 template <typename Keep>
 std::optional<LegHit> sweepLeg(SolidSet solids, Vec3<double> const& from_mm,
                                Vec3<double> const& to_mm, Keep const& keep) {
-    Vec3<double> const span = to_mm - from_mm;
-    double const leg_length = length(span);
-    Vec3<double> const dir = leg_length > 0.0 ? span / leg_length : Vec3<double>{1.0, 0.0, 0.0};
-    std::optional<LegHit> best;
-    double best_along = std::numeric_limits<double>::infinity();
     double const grow = k_leg_sweep_radius_mm + k_solid_query_pad_mm;
+    Vec3<double> const margin{grow, grow, grow};
     StructureBox const query{
-        Vec3<double>{std::min(from_mm.x, to_mm.x) - grow, std::min(from_mm.y, to_mm.y) - grow,
-                     std::min(from_mm.z, to_mm.z) - grow},
-        Vec3<double>{std::max(from_mm.x, to_mm.x) + grow, std::max(from_mm.y, to_mm.y) + grow,
-                     std::max(from_mm.z, to_mm.z) + grow}};
+        Vec3<double>{std::min(from_mm.x, to_mm.x), std::min(from_mm.y, to_mm.y),
+                     std::min(from_mm.z, to_mm.z)} -
+            margin,
+        Vec3<double>{std::max(from_mm.x, to_mm.x), std::max(from_mm.y, to_mm.y),
+                     std::max(from_mm.z, to_mm.z)} +
+            margin};
+    MovingBody const body{from_mm, to_mm - from_mm, k_leg_sweep_radius_mm, 0.0};
+    StructureGrid const* const grid = solids.grid();
+    std::optional<LegHit> best;
+    double best_t = 1.0;
     forEachSolidCandidate(solids, query, [&](std::size_t i) {
         if (!keep(i)) return;
-        BoundingSphere const bound = boundingSphere(solids[i]);
-        Vec3<double> const centre = toMm(bound.center);
-        double const reach = bound.radius.numerical_value_in(mm) + k_leg_sweep_radius_mm;
-        double const along_centre = dot(centre - from_mm, dir);
-        Vec3<double> const offset = centre - from_mm - dir * along_centre;
-        double const off_axis_sq = dot(offset, offset);
-        if (off_axis_sq > reach * reach) return;
-        double const half_chord = std::sqrt(reach * reach - off_axis_sq);
-        double const enter = std::max(0.0, along_centre - half_chord);
-        double const leave = std::min(leg_length, along_centre + half_chord);
-        if (enter > leave || enter >= best_along) return;
-        int const pieces =
-            std::max(1, static_cast<int>(std::ceil((leave - enter) / k_leg_sweep_piece_mm)));
-        for (int piece = 0; piece < pieces; ++piece) {
-            double const a = enter + (leave - enter) * piece / pieces;
-            double const b = enter + (leave - enter) * (piece + 1) / pieces;
-            if (a >= best_along) break;
-            Vec3<Length> const pa = fromMm(from_mm + dir * a);
-            Vec3<Length> const pb = fromMm(from_mm + dir * b);
-            double hit_t = 0.0;
-            std::vector<SurfaceContact> const contacts = sweptStructureContacts(
-                solids.single(i), pa, pa, pb, pb, k_leg_sweep_radius_mm * mm, &hit_t);
-            if (contacts.empty()) continue;
-            double const along = a + (b - a) * hit_t;
-            if (along < best_along) {
-                best_along = along;
-                best = LegHit{i, toMm(contacts.front().point), contacts.front().normal};
-            }
-            break;
+        if (grid != nullptr && i < solids.staticCount()) {
+            StructureBox const& box = grid->boxes[i];
+            StructureBox const grown{box.min_mm - margin, box.max_mm + margin};
+            if (!segmentMeetsBox(grown, from_mm, body.motion_mm, best_t)) return;
         }
+        std::optional<FirstHit> const hit = firstHit(solids[i], body, best_t);
+        if (!hit.has_value() || (best.has_value() && hit->t >= best_t)) return;
+        best = LegHit{i, hit->point_mm, hit->normal};
+        best_t = hit->t;
     });
     return best;
 }
@@ -508,7 +484,6 @@ RopeUpdate updateRopePivots(AgentGrapple* grapple, Vec3<Length> const& owner_end
     Vec3<double> const far_mm = toMm(far_end);
     bool const anchored =
         grapple->phase == GrapplePhase::k_attached && grapple->target == GrappleTargetKind::k_world;
-    bool const far_moves = !anchored;
     std::optional<std::size_t> const anchor_structure =
         anchored && grapple->target_id < structure_count
             ? std::optional<std::size_t>{static_cast<std::size_t>(grapple->target_id)}
@@ -564,7 +539,6 @@ RopeUpdate updateRopePivots(AgentGrapple* grapple, Vec3<Length> const& owner_end
         auto const keep = [&](std::size_t j) {
             return !(from_far_end && anchor_structure.has_value() && j == *anchor_structure);
         };
-        // ISSUE 26-10-25-05 An attached rope's far leg is not re-swept when a pivot shifts
         if (std::optional<LegHit> const hit = sweepLeg(solids, x, owner_mm, keep)) {
             std::optional<RopePivot> const pivot = classifyContact(
                 structures, hit->solid_index, hit->point_mm, hit->normal, x, owner_mm);
@@ -573,10 +547,14 @@ RopeUpdate updateRopePivots(AgentGrapple* grapple, Vec3<Length> const& owner_end
         }
     }
 
-    if (far_moves && updated.pivot_count > 0) {
+    if (updated.pivot_count > 0) {
         Vec3<double> const x = toMm(updated.pivots[updated.pivot_count - 1].far_point);
-        if (std::optional<LegHit> const hit =
-                sweepLeg(solids, x, far_mm, [](std::size_t) { return true; })) {
+        RopePivot const& last = updated.pivots[updated.pivot_count - 1];
+        auto const keep = [&](std::size_t j) {
+            if (last.kind == RopePivotKind::k_round && j == last.structure) return false;
+            return !(anchor_structure.has_value() && j == *anchor_structure);
+        };
+        if (std::optional<LegHit> const hit = sweepLeg(solids, x, far_mm, keep)) {
             std::optional<RopePivot> const pivot = classifyContact(
                 structures, hit->solid_index, hit->point_mm, hit->normal, far_mm, x);
             if (!pivot.has_value() || !admits(updated, *pivot)) return RopeUpdate::k_snapped;
