@@ -57,7 +57,11 @@ All in `src/unbound/server/game_host.cpp`.
    - `feedRecord` also calls `ring->observe`. Its callers' early returns become "neither consumer is on".
    - At the end of `tick`, after every feed of the tick, `ring->tick(state, presentation, m_map_generation)`.
    - One exception: `deliverChat` gives a player-typed line whose sender is on `k_spectator_team` to the record feed but not to the ring, because delayed spectators already got it live.
-2. **The switch.** `Joiner::delayed` (bool) is the state everything below reads. `refreshDelay(joiner)` sets it from `joinerDelayed` and acts on a change. It runs for a joiner after each of its handled datagrams, and for every joiner at the start of `tick` and right after `m_server.tick` (a rule or command may move a player).
+2. **The switch.** `Joiner::delayed` (bool) is the state everything below reads. `refreshDelay(joiner)` sets it from `joinerDelayed` and acts on a change. It runs for every joiner at the start of `tick` and right after `m_server.tick` (a rule or command may move a player), never per datagram.
+   - Everything in this plan asks `joinerDelayed` and nothing else about who is delayed. Do not repeat its conditions or assume that a team pick ends the delay for good: the rule may get a time limit later (runway, piece L5), and `refreshDelay` then has to act on it with no change here.
+   - **Not too often.** A joiner without an id may send team requests without a limit, and each switch to live costs a full Welcome. So a joiner switches to live at most once per `k_delay_live_switch_min_ticks = 100` (1 s); until then it stays delayed, and the next `refreshDelay` after that acts. The first switch of a joiner never waits, nor does one whose agent has a body in the world. A switch to delayed never waits.
+   - **Every Welcome to a joiner while `Joiner::delayed` is set is the one point 3 describes** (no agents, no flags), whatever causes it. `applySpawnRequest` sends raw Welcomes with the live world at four places (1648, 1666, 1683, 1720 at 6a34b7824), also to a joiner that has not picked a team or whose request is refused. Build them through one helper that asks `Joiner::delayed`. A joiner that picks and spawns in one `poll` gets that Welcome with its new id, then the live sequence in the next `tick`.
+   - A Hello that restarts the stream sets the state itself (point 3) and is no switch.
    - `starts_in_s` of every `k_delay_state{true}` is `ring->ticksUntilStart(delay)` in seconds, rounded up; with `false` it is 0.
    - **To delayed:** send `k_delay_state{true, delay_s}` reliably and clear `Joiner::next_batch`.
    - **To live:** send, all reliably and in this order: `k_delay_state{false, delay_s}`, session info, a full Welcome, match state, sim rules, all loadouts. Then reset the joiner's snapshot state as `changeMap` does (`last_acked_ns`, `sent`, `snapshots_sent`, `acked_at_produced`, `uplink_slack`, `last_poll`), and send it its spawn markers. The next cadence tick sends a full snapshot; the stats follow on their 2 s cadence.
@@ -96,6 +100,8 @@ inline constexpr std::int64_t k_delay_ring_slack_ticks = 1000;
 inline constexpr int k_delay_batches_per_tick = 2;
 /// \brief A delayed joiner gets no batch while its reliable outbox has at most this many free slots.
 inline constexpr std::size_t k_delay_outbox_reserve = 512;
+/// \brief Host ticks between two switches of one joiner from delayed to live.
+inline constexpr std::uint64_t k_delay_live_switch_min_ticks = 100;
 
 /// \brief `state` without what tells how the match stands: phase k_live, phase_ends_ns 0,
 ///   team_scores all 0, round_index 0, no zone owners, overtime k_none, empty shootout lines.
@@ -110,7 +116,8 @@ inline constexpr std::size_t k_delay_outbox_reserve = 512;
 ///     spectatorDelay() seconds. It gets no snapshot part, k_game_events, k_match_event,
 ///     k_match_summary, k_poll_state, k_hit_confirm, k_damage_taken, k_agent_loadouts, k_voice_line,
 ///     k_stats_batch, k_spawn_markers_batch or k_sim_rules; its k_match_state is
-///     redactedMatchState; its Welcome (to a Hello) holds no agents and no flags. It gets
+///     redactedMatchState; every Welcome to it (to a Hello or a spawn request) holds no agents and
+///     no flags. It gets
 ///     k_chat_line only for private server lines and for lines typed by an agent on
 ///     k_spectator_team that chatVisibleTo it. Roster, session info and k_team_assigned stay live.
 ///     In place of the rest it gets, reliably and in order, the k_delay_batch datagrams of the
@@ -119,7 +126,9 @@ inline constexpr std::size_t k_delay_outbox_reserve = 512;
 ///     k_delay_outbox_reserve free slots; one that fell behind the ring continues at its oldest key.
 ///     Lines typed by agents on k_spectator_team are not in the batches.
 ///   - Delay switch: k_delay_state goes out reliably after every answered Hello while
-///     spectatorDelay() > 0, and whenever joinerDelayed changes for a joiner. A joiner that turns
+///     spectatorDelay() > 0, and on the tick() after joinerDelayed changed for a joiner. A joiner
+///     that turned live by a switch less than k_delay_live_switch_min_ticks ago and was delayed
+///     since stays delayed until that time has passed or its agent has a body. A joiner that turns
 ///     live gets, in this order on its reliable stream, k_delay_state{false}, k_session_info,
 ///     k_welcome with the live world, k_match_state, k_sim_rules and every loadout; its next
 ///     snapshot is full. With spectatorDelay() 0 no k_delay_state is ever sent.
@@ -139,7 +148,7 @@ None. With delay 0, every byte to every joiner is as before (criterion 1).
 1. With `spectator_delay_s = 0`, no joiner receives a message it did not receive before, and the record feed is unchanged for any delay.
 2. A delayed joiner receives none of the withheld types, over a match with kills, a flag grab, chat, a voice call, a vote, a map change and a phase flip.
 3. Every batch a delayed joiner receives is at least the delay old. Decoded, the batches give the host's worlds of those ticks, starting with a key and without gaps on a link that acks.
-4. Within one tick of a team pick, an admin login or `forceTeam`, the joiner gets the live sequence in the documented order, and a full snapshot on the next cadence tick.
+4. Within one tick of a team pick, an admin login or `forceTeam`, the joiner gets the live sequence in the documented order, and a full snapshot on the next cadence tick. A joiner that alternates team picks and spectate requests gets the live sequence at most once per `k_delay_live_switch_min_ticks`, and no live match message in between while delayed.
 5. Within one tick of `forceSpectate`, a live joiner gets `k_delay_state{true}` and no further live match message. Payloads already queued on its reliable stream may still arrive.
 6. A delayed joiner that stops acking for less than the liveness timeout loses no private chat line, and afterwards continues with the next batch, or with a key if the ring moved on.
 7. A map change reaches a delayed joiner in its batches, one delay later.
@@ -148,15 +157,16 @@ None. With delay 0, every byte to every joiner is as before (criterion 1).
 ## Test contract
 
 - **Withheld and kept types:** criterion 2, by collecting every message type each joiner receives. A live joiner in the same match gets them all.
+- **Spawn requests while delayed:** without a team pick, reserve-only and not, and from a spectator with an id: every Welcome they bring has no agents and no flags. A pick and a spawn request sent together lead to a live joiner with its body, also right after an earlier switch.
 - **Hello:** a delayed Hello's Welcome has no agents and no flags, and there is no recent chat. A Hello with delay 0 brings no `k_delay_state`.
 - **Chat:** a player's all and team lines, a delayed spectator's own line, a line from an admin on the spectator team, and a private reply. Each arrives at once or only in a batch as documented, never both.
-- **Switching:** Hello undecided, then a team pick; spectate, then `/admin`; `forceSpectate`, then `forceTeam`; a mode change to duel (nobody delayed). Check the order of the live sequence.
+- **Switching:** Hello undecided, then a team pick; spectate, then `/admin`; `forceSpectate`, then `forceTeam`; a mode change to duel (nobody delayed). Check the order of the live sequence. An id-less joiner that alternates `k_join_team` and `k_spectate` every tick for 3 s: criterion 4's limit; ending on the pick, it is live once the interval has passed.
 - **`redactedMatchState`:** each cleared field, each kept field.
 - **Timing:** no batch one tick before the first is due; the first is a key. A server younger than the delay sends none, and its `starts_in_s` is within one second of when the first batch arrives.
 - **Slow joiner:** criterion 6.
 - **Record feed:** the same script with delay 0 and delay 2 gives equal `takeRecordFeed` results.
 - **Smoke:** delay 2 s, a player and a spectator over `LoopbackLink` for 20 s with a kill and a map change; the spectator's batches, decoded, equal the host's worlds 2 s earlier; it then picks a team and gets a full live snapshot.
-- **Must not be tested:** the three tuning constants' values, or batch sizes.
+- **Must not be tested:** the four tuning constants' values, or batch sizes.
 
 Use a delay of a few seconds in tests, not 60.
 
@@ -173,10 +183,11 @@ None here; until L3 a delayed client shows nothing. L3 carries the steps.
 5. `bazel test //...`.
 
 Steps 2 to 4 leave delayed joiners without a picture; every default server has delay 0, so the tree stays green after each.
-It needs L1c and L2a merged. L1b only sets the value, so the order between them does not matter.
+It needs L1c, L1d (`PLAN-spectating-delay-picks.md`, same file) and L2a merged. L1b only sets the value, so the order between them does not matter.
 
 ## Out of scope / follow-ups
 
+- A joiner that picks a valid team and never spawns is live: the rule's gap, not this plan's (runway, piece L5).
 - The roster stays live, so a delayed spectator sees at once who joins or leaves. Accepted: `ServerInfoData` tells any stranger the player count.
 - A player with a body, and a dead one, still receives the whole live world (runway follow-up "Server-side knowledge").
 - An outbox that overflows on a map change is ISSUE 26-12-11-06, unchanged.

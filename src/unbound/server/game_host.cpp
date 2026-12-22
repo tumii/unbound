@@ -1417,6 +1417,7 @@ std::pair<bool, std::uint64_t> GameHost::voteCallKey(std::uint64_t agent) {
 }
 
 bool GameHost::admitAdminAttempt(Joiner& joiner) {
+    // ISSUE 26-12-22-08 The /admin attempt limit starts over with a new uid or a new connection
     std::deque<std::int64_t>& attempts = joiner.identity && joiner.identity->uid != 0
                                              ? m_admin_attempts_by_uid[joiner.identity->uid]
                                              : joiner.admin_attempts_ns;
