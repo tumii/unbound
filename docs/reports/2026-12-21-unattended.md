@@ -12,7 +12,7 @@ Next: D6, O5
 
 ## Open points for the developer
 
-- O1 Merged coder worktrees cannot be removed without `--force` (an empty sandbox placeholder `.vscode` in each): `agent-a99d05b8d4114e797`, `agent-a7c77fb270990ceb4`, `agent-a3b9ddc8d8276cf74`, `agent-a1e573b6e2656d3e1`, `agent-a0e8969880b83c1a0`, `agent-afb9265864e17b4ff`, `agent-a09221a0ff07cc298`, `agent-a44d58ce4d5f3010b`, `agent-a1d9bdc312a672e43`, `agent-ac1ce1de4c156aad1`, `agent-a466bbdaad5e513f9`, and one more per plan. Their Bazel output is expunged. Say whether I may force-remove merged ones as a rule.
+- O1 Merged coder worktrees cannot be removed without `--force` (an empty sandbox placeholder `.vscode` in each): `agent-a99d05b8d4114e797`, `agent-a7c77fb270990ceb4`, `agent-a3b9ddc8d8276cf74`, `agent-a1e573b6e2656d3e1`, `agent-a0e8969880b83c1a0`, `agent-afb9265864e17b4ff`, `agent-a09221a0ff07cc298`, `agent-a44d58ce4d5f3010b`, `agent-a1d9bdc312a672e43`, `agent-ac1ce1de4c156aad1`, `agent-a466bbdaad5e513f9`, `agent-ab3b4c80f7def0ab8`, and one more per plan. Their Bazel output is expunged. Say whether I may force-remove merged ones as a rule.
 - O2 Closed: the configure panel refuses requests that are not its own pages' (`feature/map-editor`, piece 2d). What is left of it, framing by a foreign page and slow clients, is low issue 26-12-22-01.
 - O3 `logged_child_windows.cpp` was never compiled: build `feature/map-editor` on the Windows PC before the merge.
 - O4 The tester's path guard (`GUARD_ALLOW_RE` in `.claude/agents/tester.md`) allows `_test.cc` and `_test.py` but not `_test.js`, so a JavaScript test is written by the tester and installed by the coder. Say whether `_test\.js` may be added; more editor pieces with such tests follow.
@@ -84,3 +84,9 @@ Each frame the client steps what a side knows of enemy rounds, deployables and e
 MERGED 40fd251da (1120 unit).
 Checklist: STATUS unchanged (nothing calls it yet); issues unchanged; PLAYTEST unchanged; KEYS unchanged; MAP touched (local_round_knowledge); plan deleted; runway state touched; no journals.
 Runs: coder_low 14 calls 1245 s, fix 6 calls 88 s; tester 25 calls 291 s, follow-up 8 calls 101 s; reviewer_low 20 calls 130 s. 5 files changed.
+
+### PLAN-map-editor-protocol (feature/map-editor)
+The editor in the configure page lists, opens, saves and bakes maps through the client's own server; the Python server is gone. No fix round; the coder hung for over an hour after its browser check, so I stopped it and ran the gates and the browser check (0 failures) myself. The panel's answers are no longer cached by the browser. No art critic: only status texts changed. Issue 26-12-22-04 filed (a save rewrites unchanged layer images, older).
+MERGED 30d79375a (1115 unit).
+Checklist: STATUS unchanged; status/maps.md touched (editor bullet); issues touched (-04 filed); PLAYTEST touched: 881 open steps, P-MAP-10 retired, P-MAP-74's setup corrected, P-MAP-140 held in the runway; KEYS unchanged; MAP unchanged (its maps entry points at the README); plan deleted; runway state touched; no journals.
+Runs: coder about 1 h until its last commit and an hour of silence, second round 6 calls 161 s; tester 23 calls 158 s, 6 calls 54 s; reviewer 17 calls 94 s.
