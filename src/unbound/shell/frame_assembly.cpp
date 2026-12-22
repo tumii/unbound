@@ -344,8 +344,12 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
                               context.spectator_frame->view != ui::FollowView::k_freelook;
     state.followed_team =
         followed != nullptr ? std::optional<std::uint8_t>(followed->spawn.team_id) : std::nullopt;
-    bool const watcher = state.spectator_hud_active && !cameras.debug_spectate &&
-                         in.knowledge != nullptr && in.round_knowledge != nullptr;
+    bool const on_spawn_map = screen.app_mode == AppMode::k_birds_eye_select_spawn &&
+                              (!view.local.has_body || spawnHeld(view.local));
+    bool const watcher = !cameras.debug_spectate && in.knowledge != nullptr &&
+                         in.round_knowledge != nullptr &&
+                         (state.spectator_hud_active || death.death_cam_posed || on_spawn_map);
+    out.watcher = watcher;
     std::optional<std::uint8_t> watcher_team;
     if (watcher && in.knowledge->side.team_id >= 1 && in.knowledge->side.team_id <= k_max_teams) {
         watcher_team = in.knowledge->side.team_id;
@@ -379,6 +383,10 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
         if (watcher_team.has_value()) {
             std::erase_if(state.spectator_rows, [&](render::SpectatorRow const& row) {
                 return row.team != *watcher_team;
+            });
+        } else if (watcher && in.knowledge->side.team_id == 0) {
+            std::erase_if(state.spectator_rows, [&](render::SpectatorRow const& row) {
+                return row.agent_id != in.knowledge->side.agent_id;
             });
         }
         hud.spectator_rows = &state.spectator_rows;

@@ -2366,7 +2366,7 @@ TEST_F(TeamWatcherTest, TheEnemysListGoesWhenTheWatchStartsAndReturnsWhenItEnds)
     }
 }
 
-TEST_F(TeamWatcherTest, AWatcherOfATeamlessSideKeepsEveryRowAndList) {
+TEST_F(TeamWatcherTest, AWatcherOfATeamlessSideKeepsOnlyItsOwnRowAndEveryList) {
     m_reload.spectator_hud_layout.elements = {
         parseOk("type=player_list anchor=left size=380,300 team=0"),
         parseOk("type=player_list anchor=right size=380,300 team=2")};
@@ -2375,8 +2375,12 @@ TEST_F(TeamWatcherTest, AWatcherOfATeamlessSideKeepsEveryRowAndList) {
     ASSERT_NO_FATAL_FAILURE(waitingForItsTurn());
     FrameAssembly const a = assemble();
     EXPECT_EQ(agentIds(a.scene.bots), (Ids{k_known})) << "a team-mate is an enemy of a lone side";
-    EXPECT_EQ(rowIds(), (Ids{k_mate, k_known, 7, 8}));
+    EXPECT_TRUE(rowIds().empty()) << "no body, no own row";
     EXPECT_EQ(drawnEnabled(), (std::vector<bool>{true, true}));
+
+    ASSERT_NO_FATAL_FAILURE(underTheDeathCam());
+    (void)assemble();
+    EXPECT_EQ(rowIds(), (Ids{k_side.agent_id}));
 }
 
 // -- the hidden spectator HUD ----------------------------------------------------------------
