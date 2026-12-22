@@ -441,12 +441,19 @@ float spectatorGroupHeight(std::size_t rows) {
 }
 
 /// \brief Draws the framed spectators group at the window's cursor: the label, and the names while
-///   `open`. Returns whether the label took a left click this frame.
+///   `open`, every text k_scoreboard_spectator_padding_x_px clear of the frame's sides, the
+///   "+N more" cell in the blocks' k_more grey. Returns whether the label took a left click this
+///   frame.
 /// \pre The Scoreboard window is open and list.total > 0.
 [[nodiscard]] bool drawSpectatorGroup(SpectatorList const& list, bool open) {
     ImGui::Dummy(ImVec2(0.0f, k_scoreboard_block_gap_px));
-    if (!ImGui::BeginTable("spectators", static_cast<int>(ui::k_spectator_names_per_line),
-                           ImGuiTableFlags_SizingFixedFit)) {
+    ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(k_scoreboard_spectator_padding_x_px,
+                                                          ImGui::GetStyle().CellPadding.y));
+    bool const table_open =
+        ImGui::BeginTable("spectators", static_cast<int>(ui::k_spectator_names_per_line),
+                          ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_PadOuterX);
+    if (!table_open) {
+        ImGui::PopStyleVar();
         return false;
     }
     ImGui::TableNextRow();
@@ -455,15 +462,22 @@ float spectatorGroupHeight(std::size_t rows) {
     bool const clicked =
         ImGui::Selectable(label.c_str(), false, ImGuiSelectableFlags_SpanAllColumns);
     if (open) {
-        for (std::vector<std::string> const& line : ui::spectatorGroupLines(list)) {
+        std::vector<std::vector<std::string>> const lines = ui::spectatorGroupLines(list);
+        bool const last_cell_counts = ui::spectatorsUnlisted(list) > 0;
+        for (std::vector<std::string> const& line : lines) {
             ImGui::TableNextRow();
             for (std::size_t i = 0; i < line.size(); ++i) {
                 ImGui::TableSetColumnIndex(static_cast<int>(i));
+                bool const more =
+                    last_cell_counts && &line == &lines.back() && i + 1 == line.size();
+                if (more) ImGui::PushStyleColor(ImGuiCol_Text, k_scoreboard_absent_text_color);
                 ImGui::TextUnformatted(line[i].c_str());
+                if (more) ImGui::PopStyleColor();
             }
         }
     }
     ImGui::EndTable();
+    ImGui::PopStyleVar();
     ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(),
                                         k_scoreboard_spectator_frame_color, 0.0f, 0,
                                         k_scoreboard_frame_thickness_px);

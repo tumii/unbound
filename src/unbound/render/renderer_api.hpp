@@ -584,7 +584,8 @@ struct FrameScene {
     /// Who watches the match: the group under the scoreboard's teams. Read only while
     /// show_scoreboard; total 0 draws no group.
     SpectatorList spectators;
-    /// The scoreboard takes mouse input: false while the window holds the mouse in relative mode.
+    /// The scoreboard takes mouse input: false while the window holds the mouse in relative mode,
+    /// and while a click also reaches the local player's weapon.
     bool scoreboard_clickable = false;
     /// The spectators group starts open the first time a run draws it (scene viewer only).
     bool spectators_start_open = false;

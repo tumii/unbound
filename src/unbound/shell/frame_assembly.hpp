@@ -193,6 +193,9 @@ struct AssemblyContext {
     bool track_scoreboard = false;
     /// The window holds the mouse in relative mode this frame.
     bool relative_mouse = false;
+    /// The local player's body takes this frame's fire input: ControlsOutput::input_live with a
+    /// liveBody. True in every view, the side view with its free cursor included.
+    bool body_takes_fire = false;
     bool modal_open = false;                     ///< settings, loadout screen or the connecting box
     ui::TutorialView const* tutorial = nullptr;  ///< null outside a tutorial
     float mouse_x = 0.0F;                        ///< the cursor's x in pixels, copied to the scene
@@ -250,7 +253,8 @@ struct SceneOverlays {
     /// Who watches the match: the group under the scoreboard's teams. Read only while
     /// show_scoreboard; total 0 draws no group.
     SpectatorList spectators;
-    /// The scoreboard takes mouse input: false while the window holds the mouse in relative mode.
+    /// The scoreboard takes mouse input: false while the window holds the mouse in relative mode,
+    /// and while a click also reaches the local player's weapon.
     bool scoreboard_clickable = false;
     MatchHudView match;
 };
@@ -462,7 +466,8 @@ void endHudDrags(AssemblyState& state);
 ///   track_scoreboard), where, while context.tutorial is non-null and its show_teams is false,
 ///   every row's team_id is 0 (one table); spectators, a copy of `*view.spectators` while
 ///   show_scoreboard, else empty (the spawn screen's compact board lists nobody);
-///   scoreboard_clickable, which is `!context.relative_mouse` whether or not the board shows; and
+///   scoreboard_clickable, which is `!context.relative_mouse && !context.body_takes_fire` whether
+///   or not the board shows; and
 ///   `*context.match` copied (a default MatchHudView, and hud.match null, when context.match is
 ///   null). The hit marker and the death prompt are not assembled here. Runs after every other
 ///   module's update of the frame and after the hot reload: it reads `funnel`, `death`, `cameras`

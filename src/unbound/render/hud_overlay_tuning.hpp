@@ -156,6 +156,10 @@ constexpr int k_scoreboard_name_row_bg_alpha = 60;
 constexpr ImU32 k_scoreboard_total_row_bg_color = IM_COL32(255, 255, 255, 30);
 // The spectators group's frame: a neutral grey, no team's colour.
 constexpr ImU32 k_scoreboard_spectator_frame_color = IM_COL32(170, 170, 170, 255);
+// Clear space between the spectators group's text and its frame's left and right lines, in logical
+// px, and half the space between two of its columns: the label's "+" or "-" stands free of the
+// line beside it.
+constexpr float k_scoreboard_spectator_padding_x_px = 8.0f;
 
 // The "not ready" veil over a weapon or arm row ("grayed out overlay over selected weapon"): a
 // chaingun spinning up, an arm charging toward its spin-up, an arm-slot weapon deploying.

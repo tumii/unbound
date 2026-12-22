@@ -55,11 +55,6 @@ void landAfterDeath(DeathState& state, ScreenState& screen, FunnelState& funnel,
     enterPlay(state, screen, funnel);
 }
 
-/// \brief Whether `local` has a live body: one with armor above 0 that is not spawn-held.
-bool liveBody(LocalPlayerView const& local) {
-    return local.has_body && local.state.live.vitals.armor > 0 && !spawnHeld(local);
-}
-
 /// \brief Publishes the held re-spawn: map-edit mode ends and, with a remembered spot, a spawn is
 ///   published there asking for a hold until release when `hold_until_release`; returns whether
 ///   one was.
@@ -77,6 +72,10 @@ bool publishHeldRespawn(bool hold_until_release, ScreenState& screen, FunnelStat
 
 bool spawnHeld(LocalPlayerView const& local) {
     return local.has_body && local.state.live.vitals.spawn_hold_remaining_ns > 0 * ns;
+}
+
+bool liveBody(LocalPlayerView const& local) {
+    return local.has_body && local.state.live.vitals.armor > 0 && !spawnHeld(local);
 }
 
 bool heldForRelease(LocalPlayerView const& local) {

@@ -73,7 +73,8 @@ inline constexpr std::int64_t k_scene_match_remaining_ns = 260'000'000'000;
 ///   `line_position` 0. Pure.
 [[nodiscard]] std::vector<ScoreRow> sceneScoreRows(WorldState const& world);
 
-/// \brief The names `sceneSpectatorList` gives at most, as many as a session's list holds.
+/// \brief The names `sceneSpectatorList` gives at most: k_max_listed_spectators
+///   (net/spectator_message.hpp), which the viewer cannot include.
 inline constexpr int k_scene_spectator_names_max = 32;
 
 /// \brief The `--scoreboard-spectators` list: `total` = `spectators.count`, and the names

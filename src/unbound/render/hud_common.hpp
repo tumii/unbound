@@ -75,9 +75,14 @@ void drawSpawnDragArrow(float origin_x, float origin_y, float cursor_x, float cu
                         float marker_radius_px);
 
 /// \brief The spectators group of the Tab scoreboard as this frame wants it.
+/// \pre `list` refers to an object that outlives the drawScoreboard call it is passed to, and
+///   list.names.size() <= list.total.
 struct ScoreboardSpectators {
+    /// Who watches; total 0 draws no group.
     SpectatorList const& list;
+    /// The board takes mouse input, so a click on the label flips the group.
     bool clickable = false;
+    /// Whether the group is open the first time the run draws the board; ignored afterwards.
     bool start_open = false;
 };
 
@@ -98,10 +103,15 @@ struct ScoreboardSpectators {
 ///   (ui::scoreboardRowCapacity), so a long board (16v16, departed players) shows each team's top
 ///   players and a "+N more" row instead of running off the screen.
 ///   Under the blocks, with `spectators.list.total` above 0, a framed group:
-///   ui::spectatorGroupLabel and, while open, ui::spectatorGroupLines. Its height comes off the
+///   ui::spectatorGroupLabel and, while open, ui::spectatorGroupLines, a "+N more" cell in the
+///   grey of the blocks' own. Each name draws as it is, up to a NUL, as one line: cleaning
+///   untrusted names is not done here, and a line break inside one makes the group taller than the
+///   room it reserved. Its height comes off the
 ///   rows the blocks may take. A left click on the label flips it, only while
 ///   `spectators.clickable`; without that the window takes no mouse input at all. Open or closed is
 ///   kept for the run, across hiding the board; `start_open` is its first value.
+/// \pre An ImGui frame is open; spectators.list.names.size() <= spectators.list.total;
+///   spectators.list outlives the call.
 void drawScoreboard(std::vector<unbound::ScoreRow> const& rows, ScoreboardSpectators spectators,
                     unbound::ModeKind mode, ColorPalette const& palette, int window_width,
                     int window_height);

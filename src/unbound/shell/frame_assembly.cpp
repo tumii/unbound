@@ -643,7 +643,7 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
         }
     }
     if (overlays.show_scoreboard) overlays.spectators = *view.spectators;
-    overlays.scoreboard_clickable = !context.relative_mouse;
+    overlays.scoreboard_clickable = !context.relative_mouse && !context.body_takes_fire;
     overlays.match = context.match != nullptr ? *context.match : MatchHudView{};
     return out;
 }
