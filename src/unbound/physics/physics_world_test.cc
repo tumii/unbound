@@ -406,6 +406,7 @@ TEST(StepWorldTest, FlagCarrierDeceleratesFasterThanATwinInLevelFlightAtEqualSta
     twin.live.body.velocity = level_flight_velocity;
 
     WorldState world;
+    world.rules.constraint = freeHeading();
     world.agents = {carrier, twin};
     WorldInput const idle_input;  // no keys held -- pure level flight, no thrust
 
@@ -4062,6 +4063,14 @@ PlayerState agentAt(suit::SuitType suit_type, double feet_x_mm) {
     return state;
 }
 
+// resolveAgentCollisions on `flatFloor()` with free heading and no solids.
+void collideOnFlatFloor(std::vector<PlayerState>* agents,
+                        std::vector<PlayerState> const& tick_start, TickPoint now,
+                        std::vector<DamageEvent>* damage, bool friendly_fire) {
+    resolveAgentCollisions(agents, tick_start, now, flatFloor(), freeHeading(), {}, damage,
+                           friendly_fire);
+}
+
 // `multiple` times k_contact_safe_speed, in mm/s: crash speeds stay relative to the contact rule's
 // safe speed, so a crash test keeps crashing whatever its value.
 double safeSpeedTimes(double multiple) {
@@ -4099,7 +4108,7 @@ TEST(ResolveAgentCollisionsTest, ACrashRemovesImpactHitpointsUnreducedForEverySu
         ASSERT_GT(demand, reductionOf(s)) << suit::name(s);
 
         std::vector<DamageEvent> damage;
-        resolveAgentCollisions(&agents, {}, tickFromNanos(0), &damage, false);
+        collideOnFlatFloor(&agents, {}, tickFromNanos(0), &damage, false);
 
         EXPECT_EQ(agents[0].live.vitals.armor, k_armor - demand) << suit::name(s);
         EXPECT_EQ(agents[1].live.vitals.armor, k_armor - demand) << suit::name(s);
@@ -4118,7 +4127,7 @@ TEST(ResolveAgentCollisionsTest, OverlappingEqualAgentsArePushedApartSymmetrical
 
     std::vector<PlayerState> const tick_start = agents;
     std::vector<DamageEvent> damage;
-    resolveAgentCollisions(&agents, tick_start, tickFromNanos(0), &damage, false);
+    collideOnFlatFloor(&agents, tick_start, tickFromNanos(0), &damage, false);
 
     EXPECT_QUANTITY_NEAR(-100 * mm, agents[0].live.body.position.x, 1 * mm);
     EXPECT_QUANTITY_NEAR(500 * mm, agents[1].live.body.position.x, 1 * mm);
@@ -4135,7 +4144,7 @@ TEST(ResolveAgentCollisionsTest, ClosingVelocitiesAreResolvedToSeparating) {
 
     std::vector<PlayerState> const tick_start = agents;
     std::vector<DamageEvent> damage;
-    resolveAgentCollisions(&agents, tick_start, tickFromNanos(0), &damage, false);
+    collideOnFlatFloor(&agents, tick_start, tickFromNanos(0), &damage, false);
 
     // a slowed (it was driving into b), b pushed forward.
     EXPECT_LT(agents[0].live.body.velocity.x, 2000 * mm / s);
@@ -4152,7 +4161,7 @@ TEST(ResolveAgentCollisionsTest, HeavyAgentBarelyYieldsToLightOne) {
 
     std::vector<PlayerState> const tick_start = agents;
     std::vector<DamageEvent> damage;
-    resolveAgentCollisions(&agents, tick_start, tickFromNanos(0), &damage, false);
+    collideOnFlatFloor(&agents, tick_start, tickFromNanos(0), &damage, false);
 
     Millimeters const light_moved =
         std::abs(agents[0].live.body.position.x.numerical_value_in(mm) - light_start);
@@ -4167,7 +4176,7 @@ TEST(ResolveAgentCollisionsTest, NonOverlappingAgentsAreUntouched) {
 
     std::vector<PlayerState> const tick_start = agents;
     std::vector<DamageEvent> damage;
-    resolveAgentCollisions(&agents, tick_start, tickFromNanos(0), &damage, false);
+    collideOnFlatFloor(&agents, tick_start, tickFromNanos(0), &damage, false);
 
     EXPECT_EQ(agents[0].live.body.position.x, 0 * mm);
     EXPECT_EQ(agents[1].live.body.position.x, 5000 * mm);
@@ -4254,7 +4263,7 @@ TEST(ResolveAgentCollisionsTest, ClosingAtOrBelowSafeSpeedDamagesNoSuitPair) {
                                                    crashAgent(sb, 300.0, 2, 0.0)};
                 std::vector<PlayerState> const before = agents;
                 std::vector<DamageEvent> damage;
-                resolveAgentCollisions(&agents, before, tickFromNanos(0), &damage, false);
+                collideOnFlatFloor(&agents, before, tickFromNanos(0), &damage, false);
 
                 EXPECT_TRUE(damage.empty());
                 EXPECT_EQ(agents[0].live.vitals.armor, before[0].live.vitals.armor);
@@ -4279,7 +4288,7 @@ TEST(ResolveAgentCollisionsTest, MixedSuitsBothLoseTheReducedMassContactDemand) 
                                      closing_mm_s / 1000.0 * m / s));
                 ASSERT_GT(demand, 0);
                 std::vector<DamageEvent> damage;
-                resolveAgentCollisions(&agents, before, tickFromNanos(0), &damage, false);
+                collideOnFlatFloor(&agents, before, tickFromNanos(0), &damage, false);
                 EXPECT_EQ(before[0].live.vitals.armor - agents[0].live.vitals.armor, demand)
                     << suit::name(sa) << " " << suit::name(sb) << " " << closing_mm_s;
                 EXPECT_EQ(before[1].live.vitals.armor - agents[1].live.vitals.armor, demand)
@@ -4301,7 +4310,7 @@ TEST(ResolveAgentCollisionsTest, DamagingCrashReportsEachArmorDropAsOneCollision
         crashAgent(suit::SuitType::k_light, 300.0, 2, -safeSpeedTimes(3.0))};
     std::vector<PlayerState> const before = agents;
     std::vector<DamageEvent> damage;
-    resolveAgentCollisions(&agents, before, tickFromNanos(1'000'000), &damage, false);
+    collideOnFlatFloor(&agents, before, tickFromNanos(1'000'000), &damage, false);
 
     EXPECT_LT(agents[0].live.vitals.armor, before[0].live.vitals.armor);
     EXPECT_LT(agents[1].live.vitals.armor, before[1].live.vitals.armor);
@@ -4319,7 +4328,7 @@ TEST(ResolveAgentCollisionsTest, LighterSuitLosesAtLeastTheHeaviersArmorFraction
                                                    crashAgent(sb, 300.0, 2, 0.0)};
                 std::vector<PlayerState> const before = agents;
                 std::vector<DamageEvent> damage;
-                resolveAgentCollisions(&agents, before, tickFromNanos(0), &damage, false);
+                collideOnFlatFloor(&agents, before, tickFromNanos(0), &damage, false);
 
                 double const lost_a = armorFractionLost(before[0], agents[0]);
                 double const lost_b = armorFractionLost(before[1], agents[1]);
@@ -4338,7 +4347,7 @@ TEST(ResolveAgentCollisionsTest, LighterSuitLosesAtLeastTheHeaviersArmorFraction
         crashAgent(suit::SuitType::k_heavy, 300.0, 2, 0.0)};
     std::vector<PlayerState> const before = agents;
     std::vector<DamageEvent> damage;
-    resolveAgentCollisions(&agents, before, tickFromNanos(0), &damage, false);
+    collideOnFlatFloor(&agents, before, tickFromNanos(0), &damage, false);
     EXPECT_LT(agents[0].live.vitals.armor, before[0].live.vitals.armor);
 }
 
@@ -4351,7 +4360,7 @@ TEST(ResolveAgentCollisionsTest, HeadOnLightsSwappingSidesWithinATickDoNotPassTh
     std::vector<PlayerState> agents = {crashAgent(suit::SuitType::k_light, 500.0, 1, 100'000.0),
                                        crashAgent(suit::SuitType::k_light, -500.0, 2, -100'000.0)};
     std::vector<DamageEvent> damage;
-    resolveAgentCollisions(&agents, tick_start, tickFromNanos(0), &damage, false);
+    collideOnFlatFloor(&agents, tick_start, tickFromNanos(0), &damage, false);
 
     EXPECT_LT(agents[0].live.body.position.x, agents[1].live.body.position.x);
 }
@@ -4365,7 +4374,7 @@ TEST(ResolveAgentCollisionsTest, FastLightDoesNotTunnelThroughAStandingHeavy) {
                                        crashAgent(suit::SuitType::k_heavy, 0.0, 2, 0.0)};
     ASSERT_GT(400'000.0, safeSpeedTimes(2.0));  // the armor check needs a hard crash
     std::vector<DamageEvent> damage;
-    resolveAgentCollisions(&agents, tick_start, tickFromNanos(0), &damage, false);
+    collideOnFlatFloor(&agents, tick_start, tickFromNanos(0), &damage, false);
 
     EXPECT_LT(agents[0].live.body.position.x, agents[1].live.body.position.x);
     EXPECT_LT(agents[0].live.vitals.armor, tick_start[0].live.vitals.armor);
@@ -4379,7 +4388,7 @@ TEST(ResolveAgentCollisionsTest, AnAgentPushedIntoAThirdByAnEarlierPairPushesItT
                                        crashAgent(suit::SuitType::k_light, 1050.0, 3, 0.0)};
     std::vector<PlayerState> const tick_start = agents;
     std::vector<DamageEvent> damage;
-    resolveAgentCollisions(&agents, tick_start, tickFromNanos(0), &damage, false);
+    collideOnFlatFloor(&agents, tick_start, tickFromNanos(0), &damage, false);
 
     EXPECT_GT(agents[1].live.body.position.x, 400 * mm);
     EXPECT_GT(agents[2].live.body.position.x, 1050 * mm);
@@ -4396,7 +4405,7 @@ TEST(ResolveAgentCollisionsTest, FastAgentsFarApartAreUntouched) {
     agents[1].live.body.position.y = 20'000 * mm;
     std::vector<PlayerState> const before = agents;
     std::vector<DamageEvent> damage;
-    resolveAgentCollisions(&agents, tick_start, tickFromNanos(0), &damage, false);
+    collideOnFlatFloor(&agents, tick_start, tickFromNanos(0), &damage, false);
 
     for (std::size_t k = 0; k < agents.size(); ++k) {
         EXPECT_EQ(agents[k].live.body.position.x, before[k].live.body.position.x);
@@ -4414,7 +4423,7 @@ TEST(ResolveAgentCollisionsTest, FriendlyFireOffTeammatesBounceUnhurt) {
     agents[1].spawn.team_id = 1;
     std::vector<PlayerState> const before = agents;
     std::vector<DamageEvent> damage;
-    resolveAgentCollisions(&agents, before, tickFromNanos(0), &damage, false);
+    collideOnFlatFloor(&agents, before, tickFromNanos(0), &damage, false);
 
     EXPECT_TRUE(damage.empty());
     EXPECT_EQ(agents[0].live.vitals.armor, before[0].live.vitals.armor);
@@ -4436,7 +4445,7 @@ TEST(ResolveAgentCollisionsTest, FriendlyFireOnOrTeamZeroCrashesHurt) {
         agents[1].spawn.team_id = c.team;
         std::vector<PlayerState> const before = agents;
         std::vector<DamageEvent> damage;
-        resolveAgentCollisions(&agents, before, tickFromNanos(0), &damage, c.friendly_fire);
+        collideOnFlatFloor(&agents, before, tickFromNanos(0), &damage, c.friendly_fire);
 
         EXPECT_EQ(damage.size(), 2U) << int{c.team};
         EXPECT_LT(agents[0].live.vitals.armor, before[0].live.vitals.armor);
@@ -4451,7 +4460,7 @@ TEST(ResolveAgentCollisionsTest, SpawnHeldAgentTakesNoCrashDamage) {
     agents[1].live.vitals.spawn_hold_remaining_ns = 500'000'000 * ns;
     std::vector<PlayerState> const before = agents;
     std::vector<DamageEvent> damage;
-    resolveAgentCollisions(&agents, before, tickFromNanos(0), &damage, false);
+    collideOnFlatFloor(&agents, before, tickFromNanos(0), &damage, false);
 
     EXPECT_EQ(agents[1].live.vitals.armor, before[1].live.vitals.armor);
     EXPECT_EQ(eventsFor(damage, 2), 0);
@@ -4468,7 +4477,7 @@ TEST(ResolveAgentCollisionsTest, UnmatchedTickStartMeansNoSweep) {
         crashAgent(suit::SuitType::k_light, 500.0, 8, -100'000.0)};
     std::vector<PlayerState> agents = end;
     std::vector<DamageEvent> damage;
-    resolveAgentCollisions(&agents, strangers, tickFromNanos(0), &damage, false);
+    collideOnFlatFloor(&agents, strangers, tickFromNanos(0), &damage, false);
 
     EXPECT_TRUE(damage.empty());
     for (std::size_t i = 0; i < 2; ++i) {
@@ -4485,8 +4494,8 @@ TEST(ResolveAgentCollisionsTest, UnmatchedTickStartResolvesOverlapLikeTheEndPose
     std::vector<PlayerState> with_none = end;
     std::vector<DamageEvent> damage_self;
     std::vector<DamageEvent> damage_none;
-    resolveAgentCollisions(&with_self, end, tickFromNanos(0), &damage_self, false);
-    resolveAgentCollisions(&with_none, {}, tickFromNanos(0), &damage_none, false);
+    collideOnFlatFloor(&with_self, end, tickFromNanos(0), &damage_self, false);
+    collideOnFlatFloor(&with_none, {}, tickFromNanos(0), &damage_none, false);
 
     for (std::size_t i = 0; i < 2; ++i) {
         EXPECT_TRUE(samePosition(with_self[i].live.body.position, with_none[i].live.body.position));
@@ -4510,7 +4519,7 @@ TEST(ResolveAgentCollisionsTest, LightsCrossingCentresWithOverlappingEndPosesKee
     ASSERT_GT(200'000.0, safeSpeedTimes(2.0));  // the damage check needs a hard crash
     std::vector<PlayerState> const before = agents;
     std::vector<DamageEvent> damage;
-    resolveAgentCollisions(&agents, tick_start, tickFromNanos(0), &damage, false);
+    collideOnFlatFloor(&agents, tick_start, tickFromNanos(0), &damage, false);
 
     EXPECT_LT(agents[0].live.body.position.x, agents[1].live.body.position.x);
     EXPECT_EQ(damage.size(), 2U);
@@ -4527,7 +4536,7 @@ TEST(ResolveAgentCollisionsTest, FastLightOverlappingPastAHeavysCentreStaysOnIts
     ASSERT_GT(150'000.0, safeSpeedTimes(2.0));  // the armor check needs a hard crash
     std::vector<PlayerState> const before = agents;
     std::vector<DamageEvent> damage;
-    resolveAgentCollisions(&agents, tick_start, tickFromNanos(0), &damage, false);
+    collideOnFlatFloor(&agents, tick_start, tickFromNanos(0), &damage, false);
 
     EXPECT_LT(agents[0].live.body.position.x, agents[1].live.body.position.x);
     EXPECT_LT(agents[0].live.vitals.armor, before[0].live.vitals.armor);
@@ -4547,8 +4556,8 @@ TEST(ResolveAgentCollisionsTest, ContactAlreadyTouchingAtTickStartKeepsThePushAp
     std::vector<PlayerState> fallback = end;
     std::vector<DamageEvent> damage_swept;
     std::vector<DamageEvent> damage_fallback;
-    resolveAgentCollisions(&swept, tick_start, tickFromNanos(0), &damage_swept, false);
-    resolveAgentCollisions(&fallback, {}, tickFromNanos(0), &damage_fallback, false);
+    collideOnFlatFloor(&swept, tick_start, tickFromNanos(0), &damage_swept, false);
+    collideOnFlatFloor(&fallback, {}, tickFromNanos(0), &damage_fallback, false);
 
     for (std::size_t i = 0; i < 2; ++i) {
         EXPECT_TRUE(samePosition(swept[i].live.body.position, fallback[i].live.body.position));
@@ -4567,7 +4576,7 @@ TEST(ResolveAgentCollisionsTest, PairTouchingAtTickStartAndSeparatingIsNotSnappe
                                           crashAgent(suit::SuitType::k_light, 700.0, 2, 20'000.0)};
     std::vector<PlayerState> agents = end;
     std::vector<DamageEvent> damage;
-    resolveAgentCollisions(&agents, tick_start, tickFromNanos(0), &damage, false);
+    collideOnFlatFloor(&agents, tick_start, tickFromNanos(0), &damage, false);
 
     EXPECT_TRUE(damage.empty());
     for (std::size_t i = 0; i < 2; ++i) {
@@ -4584,7 +4593,7 @@ TEST(ResolveAgentCollisionsTest, CrashHurtDirectionPointsTowardTheOtherAgent) {
         crashAgent(suit::SuitType::k_light, 300.0, 2, -safeSpeedTimes(3.0))};
     std::vector<PlayerState> const before = agents;
     std::vector<DamageEvent> damage;
-    resolveAgentCollisions(&agents, before, tickFromNanos(0), &damage, false);
+    collideOnFlatFloor(&agents, before, tickFromNanos(0), &damage, false);
     ASSERT_LT(agents[0].live.vitals.armor, before[0].live.vitals.armor);
     ASSERT_LT(agents[1].live.vitals.armor, before[1].live.vitals.armor);
 
@@ -4609,7 +4618,7 @@ TEST(ResolveAgentCollisionsTest, ConservesMomentumAlongTheContactNormal) {
                                                crashAgent(sb, 300.0, 2, -20'000.0)};
             std::vector<PlayerState> const before = agents;
             std::vector<DamageEvent> damage;
-            resolveAgentCollisions(&agents, before, tickFromNanos(0), &damage, false);
+            collideOnFlatFloor(&agents, before, tickFromNanos(0), &damage, false);
 
             auto momentum = [&](std::vector<PlayerState> const& v) {
                 return massOf(sa) * Speed{v[0].live.body.velocity.x} +
