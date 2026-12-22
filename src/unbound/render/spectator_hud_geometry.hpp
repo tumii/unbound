@@ -82,6 +82,10 @@ struct RowLayout {
 [[nodiscard]] std::vector<RowLayout> playerListRows(HudRect const& rect, float font_px,
                                                     std::size_t row_count);
 
+/// \brief The gap between a `timeline` element's rect and each of its two clocks, which draw left
+///   and right of the rect, in px.
+inline constexpr float k_timeline_clock_gap_px = 8.0f;
+
 /// \brief The timeline's bar and handle.
 struct TimelineLayout {
     /// \brief The rect's full width and its vertical middle third.
