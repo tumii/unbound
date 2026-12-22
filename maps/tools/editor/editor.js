@@ -6,7 +6,6 @@
  * geometry/views. The only file that touches the DOM besides views.js
  * (canvas drawing only). Classic script: attaches Editor.app.
  */
-// ISSUE 26-09-13-12 Map editor JS has no tests or verification
 (function () {
   "use strict";
 
