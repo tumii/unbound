@@ -43,13 +43,15 @@ class RemoteExplosionFeed {
     ///     (`spawn_timestamp`) is added after the led one, which stays unchanged. Either way the
     ///     id now counts as ingested.
     ///   - not held: one Explosion at the event's position, weapon and tick.
+    ///   Each Explosion it adds carries the event's `owner` and `projectile_id`.
     void ingest(std::vector<NetGameEvent> const& events);
 
     /// \brief Adds `predicted` as the blast of `projectile_id` before the server's event (a
     ///   joined client's own blast, stamped at its predicted detonation tick).
     /// \detail Ignored when the feed already holds `projectile_id` (led or ingested) or when
-    ///   `predicted.source_weapon` has no `weapon::Explosion`. Otherwise appended to explosions()
-    ///   exactly as given. prune() and reset() treat it like an ingested entry.
+    ///   `predicted.source_weapon` has no `weapon::Explosion`. Otherwise a copy is appended to
+    ///   explosions(). The stored copy's `projectile_id` is `projectile_id`; every other field is
+    ///   `predicted`'s. prune() and reset() treat it like an ingested entry.
     void lead(std::uint64_t projectile_id, Explosion const& predicted);
 
     /// \brief Drop tracked explosions older than the feed's own retention window (independent of
@@ -76,10 +78,10 @@ class RemoteExplosionFeed {
     ///   k_catch_up_max_lag late, keeps its true stamp. A bound explosion is first returned at age
     ///   0 on the first call at which its round's presented tick has reached it; one bound to an
     ///   identity clock, or never bound, behaves exactly as without `clocks`. Empty `clocks`:
-    ///   only the first_shown rule. position and source_weapon are unchanged. explosions() keeps
-    ///   the true stamps, and prune() goes by them. Calls with a `now` earlier than a previous
-    ///   call's are not supported (the client tick only advances between resets). Empty feed:
-    ///   empty result.
+    ///   only the first_shown rule. Every field but spawn_timestamp is unchanged. explosions()
+    ///   keeps the true stamps, and prune() goes by them. Calls with a `now` earlier than a
+    ///   previous call's are not supported (the client tick only advances between resets). Empty
+    ///   feed: empty result.
     [[nodiscard]] std::vector<Explosion> presented(TickPoint now,
                                                    std::span<RoundClock const> clocks = {});
 

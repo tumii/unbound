@@ -50,6 +50,8 @@ void RemoteExplosionFeed::ingest(std::vector<NetGameEvent> const& events) {
         explosion.position = e.position;
         explosion.source_weapon = e.weapon;
         explosion.spawn_timestamp = e.tick;
+        explosion.owner = e.owner;
+        explosion.projectile_id = e.projectile_id;
         m_tracked.push_back(Tracked{e.projectile_id, explosion, true});
         changed = true;
     }
@@ -62,7 +64,9 @@ void RemoteExplosionFeed::lead(std::uint64_t projectile_id, Explosion const& pre
         return t.projectile_id == projectile_id;
     });
     if (held) return;
-    m_tracked.push_back(Tracked{projectile_id, predicted, false});
+    Explosion led = predicted;
+    led.projectile_id = projectile_id;
+    m_tracked.push_back(Tracked{projectile_id, led, false});
     rebuild();
 }
 

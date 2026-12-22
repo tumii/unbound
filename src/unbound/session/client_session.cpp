@@ -579,7 +579,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             remote_explosions.lead(detonation.projectile_id,
                                    Explosion{.position = detonation.position,
                                              .source_weapon = detonation.weapon,
-                                             .spawn_timestamp = detonation.tick});
+                                             .spawn_timestamp = detonation.tick,
+                                             .owner = detonation.owner,
+                                             .projectile_id = detonation.projectile_id});
         }
     };
     // Lists the remote rounds the reconstructor's last step removed unpublished as ended rounds,
@@ -1388,6 +1390,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                     predicted_blast.position = blast.position;
                     predicted_blast.source_weapon = blast.weapon;
                     predicted_blast.spawn_timestamp = blast.tick;
+                    predicted_blast.owner = blast.owner;
+                    predicted_blast.projectile_id = blast.projectile_id;
                     remote_explosions.lead(blast.projectile_id, predicted_blast);
                 }
                 {
