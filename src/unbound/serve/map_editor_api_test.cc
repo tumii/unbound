@@ -1016,6 +1016,24 @@ TEST_F(MapEditorApiTest, PanelRefusesForeignMapRequestsAndDoesNothing) {
     EXPECT_TRUE(eventually([&] { return fs::exists(baked); }));
 }
 
+// Smoke: `body` is, byte for byte, what maps/tools/editor_tests/frames_test.js pins as the editor's
+// encoding: change both together.
+TEST_F(MapEditorApiTest, SaveAcceptsTheEditorsBytesAndOpenReturnsThem) {
+    using namespace std::string_literals;
+    std::string const body = "3 demo.json\n{}\n0 empty.txt\n5 sub/\xC3\xBC.bin\n\x00\n7 \xFF"s;
+    MapEditorApi api(m_setup);
+    expectJson(api.handle("PUT", "/editor/api/maps/demo", body),
+               R"({"written":3,"dir":"maps/demo_source"})");
+    std::map<std::string, std::string> const expected = {{"demo.json", "{}\n"},
+                                                         {"empty.txt", ""},
+                                                         {"sub/", ""},
+                                                         {"sub/\xC3\xBC.bin", "\x00\n7 \xFF"s}};
+    EXPECT_EQ(tree(source("demo")), expected);
+    EditorReply const opened = api.handle("GET", "/editor/api/maps/demo", "");
+    EXPECT_TRUE(hasStatus(opened, "200")) << opened.status;
+    EXPECT_EQ(opened.body, body);
+}
+
 // Smoke: what the panel's own pages do, at both addresses the panel can be opened at.
 TEST_F(MapEditorApiTest, SmokePanelsOwnPagesSaveAndStart) {
     addSource("demo");

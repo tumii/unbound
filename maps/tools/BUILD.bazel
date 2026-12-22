@@ -48,6 +48,21 @@ py_test(
     target_compatible_with = ["@platforms//os:linux"],
 )
 
+# The browser editor's structure colour defaults equal StructureStyle{}'s.
+py_test(
+    name = "editor_style_defaults_test",
+    srcs = ["editor_style_defaults_test.py"],
+    data = [
+        "editor/model.js",
+        "//unbound/structure:structure_style.hpp",
+    ],
+    legacy_create_init = False,
+    main = "editor_style_defaults_test.py",
+    # A Linux-side authoring tool: the Windows box (no Python) skips it as
+    # incompatible rather than failing `bazel test //...`.
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
 # DarkStar (Tribes 1) volume and terrain/interior decoders used by t1_to_source.py.
 py_test(
     name = "darkstar_volume_test",
