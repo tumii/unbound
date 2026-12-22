@@ -44,6 +44,8 @@ struct RttRig {
     std::int64_t tick = 0;
     // Sends nothing at all (no acks, no stream drain).
     bool muted = false;
+    // Acks the snapshots it completes; off, it only acks its reliable stream.
+    bool acks_snapshots = true;
     // Answers an unspawned Welcome with a spawn request.
     bool wants_body = true;
     std::optional<std::uint64_t> agent_id;
@@ -56,6 +58,8 @@ struct RttRig {
     // Seq -> rig tick of its first copy.
     std::map<std::uint64_t, std::int64_t> first_seen;
     std::vector<std::vector<std::byte>> last_arrivals;
+    // Texts of the "line ..." chat lines delivered, in order.
+    std::vector<std::string> lines;
 
     explicit RttRig(int latency_ticks)
         : link(LinkConditions{.latency_ticks = latency_ticks}),
@@ -95,6 +99,10 @@ struct RttRig {
             }
         }
         for (std::vector<std::byte> const& dg : inner) {
+            if (messageType(dg) == MessageType::k_chat_line) {
+                std::string text = decodeChatLine(dg).text;
+                if (text.starts_with("line ")) lines.push_back(std::move(text));
+            }
             if (messageType(dg) != MessageType::k_welcome) continue;
             std::uint64_t const id = decodeWelcomeAgentId(dg);
             if (id != k_unspawned_agent_id) {
@@ -107,10 +115,8 @@ struct RttRig {
     }
 
     void speak() {
-        if (muted) {
-            owed_snapshot_acks.clear();
-            return;
-        }
+        if (muted || !acks_snapshots) owed_snapshot_acks.clear();
+        if (muted) return;
         for (std::int64_t t : owed_snapshot_acks) client->send(encodeSnapshotAck(t));
         owed_snapshot_acks.clear();
         for (std::vector<std::byte>& out : stream.drainOutgoing(tick)) client->send(std::move(out));
@@ -299,6 +305,39 @@ TEST(GameHostRttTest, PollAcksAJoinersReliablePayloadBeforeTheTick) {
     }
     EXPECT_TRUE(ack_seen);
     EXPECT_EQ(rig.stream.unackedCount(), 0U) << "the ack covers the payload, without a tick()";
+}
+
+// A joiner that acks its reliable stream but never a snapshot, as a delayed spectator does: the
+// host finds the round trip from the stream alone and stops sending every seq several times.
+TEST(GameHostRttTest, AJoinerThatNeverAcksASnapshotGetsEachPrivateLineOnce) {
+    constexpr int k_latency = 14;
+    constexpr std::int64_t k_settled = 600;
+    RttRig rig(k_latency);
+    rig.acks_snapshots = false;
+    rig.hello();
+    for (int t = 0; t < 200 && !rig.agent_id.has_value(); ++t) rig.step();
+    ASSERT_TRUE(rig.agent_id.has_value());
+
+    std::vector<std::string> sent;
+    for (int t = 0; t < 1200; ++t) {
+        if (t % 5 == 0) {
+            sent.push_back("line " + std::to_string(t));
+            rig.host.deliverPrivateChat(*rig.agent_id, std::vector<std::string>{sent.back()});
+        }
+        rig.step();
+    }
+    // Everything in flight lands.
+    for (int t = 0; t < 200; ++t) rig.step();
+    ASSERT_FALSE(rig.parts.empty()) << "setup: the joiner was sent snapshots";
+    EXPECT_EQ(rig.lines, sent) << "delivered once each, in order";
+
+    std::size_t counted = 0;
+    for (auto const& [seq, first] : rig.first_seen) {
+        if (first <= k_settled + k_latency) continue;
+        ++counted;
+        EXPECT_EQ(rig.copies.at(seq), 1) << "seq " << seq << " first seen at " << first;
+    }
+    EXPECT_GE(counted, 100U);
 }
 
 }  // namespace
