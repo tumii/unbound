@@ -34,7 +34,7 @@ struct HudRowMetrics {
 /// \detail scale = font_px / 16. Bar height, caption gap, value inset, pitch and backdrop margin
 ///   are hud_row_geometry.hpp's constants times scale. The caption and value fonts are their
 ///   constants times scale, but at least k_hud_row_min_text_px. At font_px 16 every member equals
-///   its constant exactly. Below about 9.2 px the text minimum makes a weapon row's content
+///   its constant exactly. Below about 8.9 px the text minimum makes a weapon row's content
 ///   taller than its pitch, so rows touch. Pure.
 /// \pre font_px > 0.
 [[nodiscard]] HudRowMetrics hudRowMetrics(float font_px);

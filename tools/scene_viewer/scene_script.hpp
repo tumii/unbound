@@ -744,6 +744,7 @@ struct SceneScript {
     ///   names ("<Team>Player_With_A_Long_Name_<i>"), suits cycling light/medium/heavy, varied
     ///   vitals, speeds and weapons; the last player of team 1 is dead (a present stats row without
     ///   a body) and the first of team 2 carries team 1's flag. `nullopt` = the scene's agents.
+    ///   Without `--spectator-hud` or `--pov-hud` the flag is accepted and has no effect.
     std::optional<int> spectator_rows;
     /// `--playback <pos_s>/<end_s>`: an active `PlaybackView` for the timeline/transport/speed
     ///   dial, recording time `pos_s` of `end_s` seconds (integers, 0 <= pos_s <= end_s, end_s >

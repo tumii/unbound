@@ -60,8 +60,10 @@ void drawProfilePanel(HudState const& hud_state, int display_w, int display_h);
 ///   `viewport_w` x `viewport_h` viewport.
 /// \detail `viewport_w` x `viewport_h` is the logical UI viewport (render/ui_scale.hpp); every
 ///   rect, offset and font size is in its logical px. A horizontal `bar` with `label` draws its
-///   name only when render::hudBarNameFits(rect.w, name width at k_hud_row_caption_font_px, value
-///   width at k_hud_row_value_font_px, 0 when the value text is empty); the value always draws.
+///   name only when render::hudBarNameFits(rect.w, name width, value width), the widths measured at
+///   the element's own scaled caption and value fonts (`hudRowMetrics`' caption_font_px and
+///   value_font_px; the value width is 0 when its text is empty); the least gap between the two,
+///   k_hud_row_caption_min_gap_px, does not scale; the value always draws.
 ///   `eventlog` plates render::eventLogPlateRect(rect, the shown lines' widths, font_px), a line's
 ///   width being the sum of its text segments' text widths and its glyph segments'
 ///   render::feedGlyphWidth (a glyph draws as a symbol in its segment colour: an arrow shaft or
@@ -88,30 +90,30 @@ void drawProfilePanel(HudState const& hud_state, int display_w, int display_h);
 ///   `bar` and `weapons` (render/hud_row_scale.hpp's `hudRowMetrics`; 16 is full size, 0 or less
 ///   draws as 16): a `bar`'s caption and value text and their gap and inset, its body keeping
 ///   `size`; a `weapons` element's row pitch, bar height, caption, key column, key caps and active
-///   outline's distance, its line thicknesses unscaled; no text falls below
-///   `k_hud_row_min_text_px`. With a player state, a `panel` whose group holds an enabled `weapons`
-///   element keeps its bottom edge, x and width and takes the height
-///   `weaponsBackdropHeight(drawn rows, that first element's font_px)`, not drawn at 0 rows.
-///   `minimap` draws
-///   `hud_state.overview` (terrain from `hud_state.overview_terrain` when the element's `terrain`
-///   is set) through render/minimap_layout.hpp's `minimapFrame` over `hud_state.play_field`
-///   (minimapField), with the viewer row's position and `hud_state.viewer_heading_yaw_override`
-///   as the `MinimapViewer` (none when no row has `is_viewer`), gated on `hud_state.world_hud &&
-///   hud_state.overview != nullptr`; a null `overview_terrain` only drops the terrain layer. When
-///   the frame is `round`: disc background, terrain and border, and shots, blasts and structures
-///   outside the field are not drawn. With the element's `shots` set, each `overview->beams` entry
-///   with beamTrailAlpha(kind, age_ns) > 0 draws, after the blasts and before the shot
-///   dots, as a line from start to end (overviewToScreen), `k_overview_beam_width_px * scale`
-///   wide, in roundKindColor(palette, owner, owner_team, kind) at that alpha; on a `round`
-///   frame the line is clipped to the field outline (clipSegmentToConvexPolygon) and skipped when
-///   nothing is left. Shots whose kind is a beam kind (isBeamTrailProjectile) draw no dot.
-///   The viewer's FOV wedge draws first among the agents, then
-///   the spot-ping rings, then every other agent's symbol over them, then the viewer's own symbol
-///   and ring. For each `hud_state.spot_pings` entry with render::spotPingActive whose `target` is
-///   an agent of the overview (the youngest such ping per target): a ring (on a `round` frame not
-///   when the target lies outside the field; that clause covers the ring only, the pulse below
-///   still applies to the symbol) centred on the target, radius
-///   render::spotPingRadiusPx(age, the frame's pixels_per_mm, the target's
+///   outline's distance, its line thicknesses unscaled; the text
+///   sizes `font_px` sets never fall below `k_hud_row_min_text_px`, but a weapon name wider than
+///   its bar column shrinks further, to the column's width, with no lower limit. With a player
+///   state, a `panel` whose group holds an enabled `weapons` element keeps its bottom edge, x and
+///   width and takes the height `weaponsBackdropHeight(drawn rows, that first element's font_px)`,
+///   not drawn at 0 rows. `minimap` draws `hud_state.overview` (terrain from
+///   `hud_state.overview_terrain` when the element's `terrain` is set) through
+///   render/minimap_layout.hpp's `minimapFrame` over `hud_state.play_field` (minimapField), with
+///   the viewer row's position and `hud_state.viewer_heading_yaw_override` as the `MinimapViewer`
+///   (none when no row has `is_viewer`), gated on `hud_state.world_hud && hud_state.overview !=
+///   nullptr`; a null `overview_terrain` only drops the terrain layer. When the frame is `round`:
+///   disc background, terrain and border, and shots, blasts and structures outside the field are
+///   not drawn. With the element's `shots` set, each `overview->beams` entry with
+///   beamTrailAlpha(kind, age_ns) > 0 draws, after the blasts and before the shot dots, as a line
+///   from start to end (overviewToScreen), `k_overview_beam_width_px * scale` wide, in
+///   roundKindColor(palette, owner, owner_team, kind) at that alpha; on a `round` frame the line is
+///   clipped to the field outline (clipSegmentToConvexPolygon) and skipped when nothing is left.
+///   Shots whose kind is a beam kind (isBeamTrailProjectile) draw no dot. The viewer's FOV wedge
+///   draws first among the agents, then the spot-ping rings, then every other agent's symbol over
+///   them, then the viewer's own symbol and ring. For each `hud_state.spot_pings` entry with
+///   render::spotPingActive whose `target` is an agent of the overview (the youngest such ping per
+///   target): a ring (on a `round` frame not when the target lies outside the field; that clause
+///   covers the ring only, the pulse below still applies to the symbol) centred on the target,
+///   radius render::spotPingRadiusPx(age, the frame's pixels_per_mm, the target's
 ///   overviewAgentRadiusPx), `1.5 * scale` px, in the ping's `color`, drawn under every symbol so
 ///   it never hides one; and while render::spotPingPulseOn(age) the target's symbol takes the
 ///   ping's `color` in place of its team colour. Every drawer draws
