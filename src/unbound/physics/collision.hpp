@@ -309,11 +309,11 @@ bool capsuleArcOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& c
 ///   segment is projected onto that plane (in-plane s' = its distance along u minus
 ///   bend_radius_mm, perpendicular offset w along u rotated +90 degrees), the distance is
 ///   sqrt(d2^2 + w^2) with d2 the in-plane distance to the section (0 when the projection lies
-///   inside it), true when that is below `radius`, penetration = radius - distance, the normal
-///   pointing from the nearest section point toward the segment (+z when they coincide), the
-///   contact that section point.
-///   A capsule on a bowl's axis (d == 0) is solved in the phi = 0 half-plane. Outputs (normal,
-///   penetration, nullable contact) are written only on a true return.
+///   inside it; a bowl's section reaches the bend axis and stops there in a straight edge), true
+///   when that is below `radius`, penetration = radius - distance, the normal pointing from the
+///   nearest section point toward the segment (+z when they coincide), the contact that section
+///   point. A capsule on a bowl's axis (d == 0) is solved in the phi = 0 half-plane. Outputs
+///   (normal, penetration, nullable contact) are written only on a true return.
 /// \pre `bend.kind == StructureKind::k_bend`; radius_mm > 0, thickness_mm >= 0, sweep_rad > 0,
 ///   0 < bend_rad <= 2*pi; a corner (bend_radius_mm > 0) has bend_radius_mm >= radius_mm +
 ///   (arc_concave ? thickness_mm : 0); a bowl (bend_radius_mm == 0) has its section angles

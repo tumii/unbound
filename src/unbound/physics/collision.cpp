@@ -897,7 +897,9 @@ namespace {
 /// \brief A pipe's cross-section in its own plane (s along the section's local x, z up, both
 ///   relative to the pipe axis): the annular sector between r_lo and r_hi over [start, start +
 ///   sweep], finished with a straight cut or a rounded lip at each sweep end that has a face
-///   (`start_face`, `end_face`). A closed ring has no sweep ends.
+///   (`start_face`, `end_face`). A closed ring has no sweep ends. `cut_unfaced` gives an end
+///   without a face a straight cut: a bowl's end section, met from off its revolution, stops at
+///   the bend axis in an edge.
 struct ArcSection {
     double r_lo = 0.0;
     double r_hi = 0.0;
@@ -907,6 +909,7 @@ struct ArcSection {
     ArcEdge edge = ArcEdge::k_straight;
     bool start_face = true;
     bool end_face = true;
+    bool cut_unfaced = false;
 };
 
 /// \brief The cross-section an arc or bend reads from its shared fields, every sweep end faced.
@@ -987,9 +990,9 @@ ArcSectionNearest arcSectionNearest(ArcSection const& sec, double s, double bz, 
         for (auto const& [end, tan_sign, faced] :
              {std::tuple{sec.start, -1.0, sec.start_face},
               std::tuple{sec.start + sec.sweep, 1.0, sec.end_face}}) {
-            if (!faced) continue;
+            if (!faced && !sec.cut_unfaced) continue;
             V2 const u = arcRadial2(end);
-            if (sec.edge == ArcEdge::k_straight || half_t < 1e-6) {
+            if (!faced || sec.edge == ArcEdge::k_straight || half_t < 1e-6) {
                 V2 const e_lo{sec.r_lo * u.x, sec.r_lo * u.z};
                 V2 const e_hi{sec.r_hi * u.x, sec.r_hi * u.z};
                 V2 const on_edge =
@@ -1177,6 +1180,7 @@ bool capsuleBendOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& 
         return write({n2.x * m.u_x, n2.x * m.u_y, n2.z}, pen_mm, m.u_x, m.u_y, near.surf);
     }
 
+    sec.cut_unfaced = true;
     double const off_x = axis_x - bend.center_x_mm;
     double const off_y = axis_y - bend.center_y_mm;
     double best_dist = std::numeric_limits<double>::max();
