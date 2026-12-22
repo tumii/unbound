@@ -1986,6 +1986,45 @@ cc_test(
     ],
 )
 
+# touchedSolids and sweepPastTouched on boxes and pipes: one, two and three faces, flush and stepped
+# joints, with and without the structure grid.
+cc_test(
+    name = "touched_solids_test",
+    srcs = ["touched_solids_test.cc"],
+    deps = [
+        ":sim",
+        ":solid_set",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:structure_grid",
+        "//unbound/common:vec3",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Bouncing rounds past joints that must not be felt: leaving a face, along pipes, out of a trough.
+cc_test(
+    name = "round_set_back_test",
+    srcs = ["round_set_back_test.cc"],
+    data = ["//maps:ubd_skatepark"],
+    deps = [
+        ":sim",
+        ":types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:structure_contains",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:projectile",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The weapon is the projectile's, the blast's and the arm's
 # identity (projectile.hpp, explosion.hpp, weapon.hpp, loadout.hpp helpers).
 cc_test(
