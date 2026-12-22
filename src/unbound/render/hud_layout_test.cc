@@ -3340,6 +3340,37 @@ TEST(FollowedPlayerLayoutTest, PovElementsSitLeftOfSpeedRAndAboveTheSixRowWeapon
     }
 }
 
+// The clocks draw k_timeline_clock_gap_px outside the timeline's ends; five characters ("mm:ss")
+// at the element's font, in the element's rows.
+TEST(FollowedPlayerLayoutTest, TheTimelineClocksOverlapNothingForAnyFollowedTeam) {
+    int timelines = 0;
+    for (auto const& source : {defaultSpectatorLines(), defaultHudLines()}) {
+        for (auto const& [w, h] : k_window_sizes) {
+            for (std::optional<std::uint8_t> const team : k_followed_teams) {
+                std::vector<HudElement> const elements =
+                    parseHudLayout(drawnLines(source, team)).elements;
+                for (HudElement const& t : elements) {
+                    if (!t.enabled || t.type != HudElementType::k_timeline) continue;
+                    ++timelines;
+                    HudRect const r = resolveHudRect(t, w, h, 0, 0);
+                    float const clock_w = 5.0f * monospaceCellWidth(t.font_px);
+                    HudRect const left{r.x - k_timeline_clock_gap_px - clock_w, r.y, clock_w, r.h};
+                    HudRect const after{right(r) + k_timeline_clock_gap_px, r.y, clock_w, r.h};
+                    for (HudElement const& e : elements) {
+                        if (!e.enabled || !isSized(e.type) || e.name == t.name) continue;
+                        HudRect const other = resolveHudRect(e, w, h, 0, 0);
+                        EXPECT_FALSE(intersects(left, other) || intersects(after, other))
+                            << t.name << "'s clocks and " << e.name << " at " << w << " team "
+                            << int{team.value_or(0)};
+                    }
+                }
+            }
+        }
+    }
+    // The spectator layout's for every team case, the player layout's while one is followed.
+    EXPECT_EQ(timelines, 10);
+}
+
 TEST(FollowedPlayerLayoutTest, EveryShippedPlayerListShowsAtLeastEightRowsAtTheReference) {
     int lists = 0;
     for (auto const& lines : {defaultHudLines(), defaultSpectatorLines()}) {
