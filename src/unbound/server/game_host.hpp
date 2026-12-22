@@ -123,6 +123,14 @@ inline constexpr std::string_view k_pick_team_first_line = "pick a team first";
 ///   connection may fall behind before it skips to the oldest key held.
 inline constexpr std::int64_t k_delay_ring_slack_ticks = 1000;
 
+/// \brief Host ticks between two switches of one joiner from delayed to live.
+inline constexpr std::uint64_t k_delay_live_switch_min_ticks = 100;
+
+/// \brief `state` without what tells how the match stands: phase k_live, phase_ends_ns 0,
+///   team_scores all 0, round_index 0, no zone owners, overtime k_none, empty shootout lines.
+///   mode, queue, team_count, mode_changes, suit_cap_thirds and team_population are kept. Pure.
+[[nodiscard]] MatchStateData redactedMatchState(MatchStateData state);
+
 /// \brief The suits a ladder entrant with no spawn pick on record may be promoted in, in order of
 ///   preference: spawnPromoted takes the first one spawnRefusalFor does not refuse (the first one
 ///   when every one is refused), with its defaultLoadout.
@@ -1479,6 +1487,13 @@ class GameHost {
         // reliable.refusedSends() when the last hiccup line was queued (or at the last Hello): a
         // higher count owes the line.
         std::uint64_t refusals_at_restate = 0;
+        // Whether it is served as a delayed joiner: joinerDelayed as of its last answered Hello or
+        // refreshDelay. Everything sent to it asks this, never the rule itself.
+        bool delayed = false;
+        // Host tick of its last switch to live (k_delay_live_switch_min_ticks); a Hello is none.
+        std::optional<std::uint64_t> last_live_switch_tick;
+        // The team backlog of its first agent id (sendTeamBacklog) waits for its switch to live.
+        bool team_backlog_owed = false;
     };
     /// \brief The part of a SpawnRequest every request shares: records it as `joiner`'s last
     ///   request, then, past the team-pick check (the class's "No body before a team"), places it
@@ -1519,7 +1534,8 @@ class GameHost {
     ///   else `joiner.chat_cooldown`.
     [[nodiscard]] ChatCooldown& chatCooldownOf(Joiner& joiner);
     /// \brief Sends `joiner` every recent non-all-scope line chatVisibleTo its agent, oldest first;
-    ///   nothing without an agent id. Called once, when its agent id is first assigned.
+    ///   nothing without an agent id. Called once: when its agent id is first assigned, or at its
+    ///   next switch to live when it was delayed then.
     void sendTeamBacklog(Joiner& joiner);
 
     /// \brief Queues `datagram` on the record feed while it is on, and gives it to the delay ring
@@ -1575,6 +1591,28 @@ class GameHost {
     /// \brief The delay rule of joinerDelayed(PeerId), for a joiner this host holds; both public
     ///   queries answer with it.
     [[nodiscard]] bool joinerDelayed(Joiner const& joiner) const;
+    /// \brief Brings `joiner.delayed` in line with joinerDelayed and sends what the change asks
+    ///   for (the class's "Delay switch"); nothing when they agree.
+    /// \detail To delayed: at once; owed loadouts and summaries are dropped. To live: not less than
+    ///   k_delay_live_switch_min_ticks after the joiner's last switch to live unless its agent has
+    ///   a body in the world; the joiner stays delayed until a later call finds it may.
+    void refreshDelay(Joiner& joiner);
+    /// \brief refreshDelay for every joiner, each under the per-joiner send guard
+    ///   (countSendFailure).
+    void refreshDelays();
+    /// \brief Queues k_delay_state with `joiner.delayed` on its reliable stream; nothing while
+    ///   spectatorDelay() is 0.
+    /// \detail starts_in_s is DelayRing::ticksUntilStart(the delay) in seconds, rounded up, for a
+    ///   delayed joiner, else 0.
+    void sendDelayState(Joiner& joiner);
+    /// \brief The k_welcome for `joiner`: its agent id (k_unspawned_agent_id without one) and the
+    ///   live world, or, while `joiner.delayed`, a world of the live tick and rules only.
+    [[nodiscard]] std::vector<std::byte> welcomeFor(Joiner const& joiner) const;
+    /// \brief The k_match_state for `joiner`: matchState(), redacted while `joiner.delayed`.
+    [[nodiscard]] std::vector<std::byte> matchStateFor(Joiner const& joiner) const;
+    /// \brief Sends `joiner` spawnMarkersFor(its peer) as plain k_spawn_markers_batch datagrams of
+    ///   `set`.
+    void sendSpawnMarkers(Joiner const& joiner, std::uint32_t set);
     // The joiner served on `peer`, or nullptr when that peer holds no slot.
     Joiner* joinerFor(PeerId peer);
     // The joiner spawned as `agent_id`, or nullptr when no joiner holds that id

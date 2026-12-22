@@ -378,6 +378,7 @@ cc_library(
         "//src/unbound/rules:spawn_marker_visibility",
         "//src/unbound/rules:spawn_select",
         "//src/unbound/net",
+        "//src/unbound/net:delay_stream",
         "//src/unbound/net:fragment",
         "//src/unbound/net:game_events",
         "//src/unbound/net:messages",
