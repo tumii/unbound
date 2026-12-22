@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-# P-SPEC-03 The shipped spectator HUD and the player HUD of a followed player, in a match with a
+# P-REP-06 The shipped spectator HUD and the player HUD of a followed player, in a match with a
 # playback, eight players and one voice timer per team and side, at 1280x720 and 1920x1080:
 # `names_*` the spectator layout with the longest weapon names, the current one with " (guided)";
 # `spectator_*` the spectator layout with the followed player on team 1 and team 2, light and heavy,

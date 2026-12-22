@@ -29,8 +29,8 @@ Next: D14, O12
 - O7 Closed: the map editor asks before unsaved edits are lost (on `main`); the packaging plan for the licence texts (26-12-22-05) is coded and reviewed.
 - O8 Spectator HUD at 1440p and more: the gap between a team's timers and the followed player's boxes grows; alternative: lists and timers hang from the bottom on both sides.
 - O9 The tester's path guard can be passed by writing a path so that its pattern misses it (`$(echo src)`, changing into `src/unbound`); two testers did, one said so itself. By its command record the last one opened headers, tests and logs only, so its tests stay. The guard in `.claude/agents/tester.md` should also catch that; briefs now forbid it.
-- O10 The cloud gate never ran a test: every run GitHub lists (six, 2026-12-19 to 2026-12-22: `main`, female, cave, death/respawn, map editor, spectating) logged `FAIL run_tests (exit 1)` at the shader staleness check and was still marked successful, because the step took `tee`'s exit code. Fixed on `feature/spectating` (f693fc374): a failing gate fails the job, and the shader bytes are compared on a developer's machine only. `main` was verified locally on 2026-12-22 (1119 unit, 30 smoke). The fix reaches `main` with that branch; until then the tick of a cloud run on `main` says nothing.
-- O11 The developer's word for merging `feature/spectating` into `main` is given (2026-12-22): once its cloud gate is green.
+- O10 The cloud gate never ran a test: every run GitHub lists (six, 2026-12-19 to 2026-12-22: `main`, female, cave, death/respawn, map editor, spectating) logged `FAIL run_tests (exit 1)` at the shader staleness check and was still marked successful, because the step took `tee`'s exit code. Fixed on `feature/spectating` (f693fc374): a failing gate fails the job, and the shader bytes are compared on a developer's machine only. `main` was verified locally on 2026-12-22 (1119 unit, 30 smoke). The fix is on `main` since be786e3d2; the first run that tested everything is 51069615992.
+- O11 Closed: `feature/spectating` is in `main`, on the developer's word and a green cloud gate.
 
 ## Plans
 
@@ -270,3 +270,14 @@ The exact first contact of a moving body with a solid, and exact pipe collision 
 MERGED 321413cdb (1121 unit, gate exit 0).
 Checklist: STATUS unchanged; status/simulation.md, MAP touched; issues touched (-32 filed; 26-10-11-10, 26-12-13-01, 26-12-11-63 closed, the last by its repro); PLAYTEST unchanged (P-MOV-44 held in the runway); KEYS unchanged; plan deleted.
 Runs: coder_high 51 calls 3273 s, round 7 calls 290 s; tester 28 calls 722 s, 9 calls 406 s; reviewer_high 41 calls 621 s.
+
+### feature/spectating merged into main
+The fourth cloud run after the gate was repaired ran everything: 1153 unit and 31 smoke tests, all green, on the merge's file tree apart from this log.
+MERGED be786e3d2 (cloud gate 51069615992).
+Checklist: STATUS, status files, KEYS and MAP came with the branch, version 2652B; issues came with it (-30 and -33 the last); PLAYTEST touched: 873 open steps, 4 added (P-REP-112 to -115; the held P-SPEC steps are merged into them and into P-REP-06), 3 retired (P-REP-36, -53, -73: their recordings are gone or from an older version); runway trimmed to its two follow-ups; worktree and local branch removed, the branch on GitHub stays. The perf gates did not run: the machine is not quiet.
+
+### PX-7 rope first hit (feature/physics-exact)
+Rope legs and the hook's cast on the exact query. A trial over real tower shapes, asked for by the review, found that ropes wound round tapered towers snapped more often; fixed before the merge and pinned.
+MERGED f39437284 (the tested tree: 1121 unit).
+Checklist: STATUS touched (main hash); status/simulation.md touched; issues touched (-34, -35 filed; 26-10-25-05, -07 closed); PLAYTEST, KEYS, MAP unchanged; plan deleted.
+Runs: coder 34 calls 1793 s, 8 calls 196 s, 12 calls 567 s; tester 29 calls 565 s, 6 calls 195 s; reviewer 23 calls 197 s, 3 calls 58 s.
