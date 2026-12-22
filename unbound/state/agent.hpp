@@ -100,9 +100,10 @@ struct AgentBody {
     /// lock), in thousandths of an energy unit ([0,1000)); carrying the sub-unit remainder is what
     /// stops the fractional per-tick cost truncating to a free hold.
     std::int32_t ski_lock_drain_millis = 0;
-    /// Fixed-point remainder of the flat per-tick jet drain, same scale as
-    /// `ski_lock_drain_millis` but its own accumulator, so the pool reaches exactly 0 -- the zero
-    /// the initiate/continue split of `jetEngaged` (physics/agent_drive.hpp) relies on.
+    /// Energy the pool still owes, in thousandths of a unit ([0,1000)): the remainder of the jet
+    /// drain and of a fractional per-tick regen (`stepEnergy`, physics/vitals_step.hpp). Its own
+    /// accumulator beside `ski_lock_drain_millis`, so the pool reaches exactly 0 -- the zero the
+    /// initiate/continue split of `jetEngaged` (physics/agent_drive.hpp) relies on.
     std::int32_t jet_drain_millis = 0;
     /// Whether this tick's step() actually applied jet thrust -- doubles as the "was jetting last
     /// tick" bit `jetEngaged`'s initiate/continue split reads: a tick that CONTINUES an
