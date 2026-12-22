@@ -6,24 +6,24 @@
 #include "gtest/gtest.h"
 #include "src/unbound/net/port_mapping.hpp"
 
-// The two blocking calls' one automated check (Test contract): the
-// sandbox this runs in has no LAN or multicast, so no real gateway can ever answer here -- this
-// only proves a short discovery timeout actually bounds the call and that neither function
+// The two blocking calls' one automated check (Test contract): no real gateway answers where this
+// runs, so it only proves that a short discovery timeout bounds the call and that neither function
 // throws, matching both functions' own "Never throws" doc. A real gateway's actual behaviour
 // (k_mapped, a lease renegotiation, ...) is exercised by the "manual" test
 // (port_mapping_manual_test.cc), run by hand on a real LAN, never here.
 //
-// Both functions' own docs say miniupnpc imposes its own floor of
-// "roughly one second" on discovery regardless of a smaller discovery_timeout, so k_short_timeout
-// below is expected to take about that long, not 50ms -- k_bound stays a generous margin ABOVE
-// that documented floor (never pinned to "roughly one second" itself: that is a timing constant,
-// which the Test contract says must not be tested).
+// Both functions' docs state the wait while nothing answers: four device types, each the larger of
+// discovery_timeout and 1 s. k_bound is that figure for k_short_timeout plus a margin; a machine
+// that cannot send the multicast returns sooner.
 namespace unbound {
 namespace {
 
 constexpr std::uint16_t k_port = 47654;  // arbitrary; \pre port != 0 is the only constraint.
 constexpr std::chrono::milliseconds k_short_timeout{50};
-constexpr std::chrono::seconds k_bound{2};
+constexpr int k_searched_types = 4;
+constexpr std::chrono::seconds k_least_wait_per_type{1};
+constexpr std::chrono::seconds k_margin{4};
+constexpr auto k_bound = k_searched_types * k_least_wait_per_type + k_margin;
 
 TEST(PortMappingNetworkTest, RequestWithAShortTimeoutReturnsQuicklyAndNeverThrows) {
     auto const start = std::chrono::steady_clock::now();
