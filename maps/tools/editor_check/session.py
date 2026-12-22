@@ -107,7 +107,8 @@ class Session:
 
 @contextlib.contextmanager
 def browser_session(playwright, chromium, results, out, tmp):
-    """A Session in a headless Chromium with a fresh profile below `tmp`; closed at the end."""
+    """A Session in a headless Chromium with a fresh profile below `tmp`; closed at the end, where a
+    browser that Ctrl+C has already ended counts as closed."""
     context = playwright.chromium.launch_persistent_context(
         tempfile.mkdtemp(prefix="profile_", dir=tmp), executable_path=str(chromium), headless=True,
         ignore_default_args=["--hide-scrollbars"], viewport={"width": 1280, "height": 720},
@@ -116,7 +117,8 @@ def browser_session(playwright, chromium, results, out, tmp):
         context.set_default_timeout(10000)
         yield Session(results, context, out, tmp)
     finally:
-        context.close()
+        with contextlib.suppress(Exception):
+            context.close()
 
 
 class EditorPage:
