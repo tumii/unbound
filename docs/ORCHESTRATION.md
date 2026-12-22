@@ -232,6 +232,7 @@ Sessions are shared between the two, so`claude --resume` picks up either.
   So is every extra turn: agents batch independent tool calls into one turn, and a coder past about 400k tokens of context hands over at its next commit.
 - Prompt cache: the main session's cache lasts an hour, a subagent's five minutes by default.
   `coder` and `coder_high` set `experimental.cacheTtl: 1h` in their frontmatter, since their fix rounds and long builds idle past five minutes; the other agents stay on the default, where an hour's write price does not pay back.
+- Map editor: after a merge that touches `maps/tools/editor/`, `serve/map_editor_api` or the editor tab of the configure page, run `python3 maps/tools/editor_check/check.py` outside the command sandbox (`bazel build //src/unbound/app:main //src/unbound/world:map_compile` first; about a minute; exit 0 and `0 failed`).
 - Spend: `/usage` shows the plan's usage and each subagent type's share; `scripts/usage_gauge.py` prints an advisory figure from local transcripts when run by hand.
   Both are proxies, not gates.
 

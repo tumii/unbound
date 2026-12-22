@@ -2549,13 +2549,6 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
 - P-MAP-05 Drop look and spawns (`./play --host`, `/force map ubd_drop`, `/force mode tdm`, `bots = 5`):
   - Look: blue ripples, grey towers, red rims, towers plunge into terrain, outer ring rises toward E/W and inner toward N/S, ground grid lines readable; where the wall cuts corner tower tops see ISSUE 26-09-30-27 (b). Fly the 200 m circle and its rings (5-30 m above rest); judge for ISSUE 26-12-11-42.
   - Spawns: team 1 on the south corner tower tops, team 2 on the north ones, never at the foot (light and heavy).
-- P-MAP-06 Editor in a browser, first run (`python3 maps/tools/map_pack.py pack maps/ubdev_testbed_source -o $TMPDIR/testbed.unbmap`; open `maps/tools/editor/index.html` via `file://` in Firefox and Chromium; report console output): a toolbar strip (Open/Save/New/Undo/Redo/Check/Fit height/status) over the plan view, two cut views and the controls (layout: P-MAP-134); clicks land at the cursor.
-  - Open `testbed.unbmap`: three selectable layers, layer 0 grey shading, two blue circle regions, two orange wall regions, five circle spawn zones in team colours, status `testbed: 3 layers, WxH`, north shore at the TOP (wrong: `DecompressionStream` banner, blank canvas, mirrored).
-  - X then click the plan centre: two section canvases, three profiles each, the wall region at x = 15000 spans the layer gap tinted amber where it touches terrain; dragging the observer updates live.
-- P-MAP-07 Editor shapes: B, click near (0,0), drag corner then edge handles (8 plus rotate circle) and the x-section top edge: `half_mm` changes live, box sinks/rises with `center_mm[2]`, tint red when fully below layer 0; Delete removes, Ctrl+Z x2 restores.
-  - Type `3500` into `half x`, Enter: box widens, field keeps focus while the mouse moves over the plan.
-  - Nudges: Right x3 -> `center x` +3 cells; Shift+Up x2 -> `half y` +1; Ctrl+Up -> `center z` +1; Ctrl+Shift+Down -> `half z` -1/2; Alt+Right -> +1/10 cell, each one Ctrl+Z step; a wall region with Shift+Right says `cannot resize this shape with keys`.
-  - In the x-section click a structure rect: yellow outline with handles; drag interior (`center x`), left edge (`half x`, right stays), circle zone edge (`radius_mm`); empty click deselects.
 - P-MAP-134 Editor in Firefox (`./run_map_editor`, open `ubdev_testbed`, X and click the plan centre; Chromium's layout at these sizes is checked by script):
   - Window 1280x1024: toolbar on top, plan view top-left, x-section right of it, y-section below it, controls bottom-right. Window 1280x720 and 1920x1080: the controls are a column on the left over both rows.
   - Correct: no page scrollbar at any size; only the property panel scrolls, inside its cell; lines and text are sharp. Drag the window from narrow to wide: the layout switches once and the plan view keeps its scale.
@@ -2565,28 +2558,12 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Middle-click with the Box tool active: the crosshair jumps there, no box is placed and no autoscroll icon appears. Ctrl+Z puts it back.
   - Wheel, and Shift+wheel over a cut, with a mouse and with a touchpad: the point under the cursor stays put; Shift+wheel stretches only the heights. H fits the heights again.
   - Wrong: a cut showing another stretch than the plan view; a zoom that jumps; a context menu or autoscroll.
-- P-MAP-08 Editor brushes, resize, zones: R (radius 12, strength 2000) three strokes then S: shading brightens, x-section bump, smoothing rounds it, saturation says `clamped at 65535`.
-  - Resize 64x64 resample then 96x96 crop/pad: shapes keep world positions (wrong: structures drift).
-  - 5 drag a rectangle, team 3; 6 click four vertices, Enter; double-click an edge inserts a vertex, drag it, Delete removes; F click; O drag bounds so a spawn-zone anchor is outside, Check: one finding `spawn_zone N anchor outside play_bounds`, back inside: clean.
-  - Drafts: 6 three clicks shows a yellow polyline, Enter closes it into a team-0 zone; 5 drag shows a dashed rectangle; 2 shows a dashed segment to the second click; Esc cancels; Ctrl+Z removes the last point.
-  - 7 drag over the north shore: dashed `zone 1`, owner 0; `name = north`, `owner = 2` (blue dashed); `shape = circle` and back.
-  - Spawn zone 0 with `zone = 0: north`, `team = 0`: fill blue, dotted link; `team = 1`: team 1 colour, link stays.
-  - Owner 5: `zone 0: owner must be in [0, 4]`; duplicate name: `zone 1: duplicate name "north"`.
-  - Regions: 1 click, `extent layer_offset`, `z_min 0`, `z_max 3000`, `sign solid`, y-section drag top (`z_max` follows); 3 four clicks, Enter, `base_layer 1`; Save + bake works.
-- P-MAP-09 Editor round trip: set layer 1 `fill_color` (picker, alpha 0.5), a bounds colour, Map panel `mirror = e`, `flip_x`, `rotate_quarter_turns 1`, skybox `equirect` `skybox/x.png`; Save; `python3 maps/tools/map_pack.py check ~/Downloads/ubdev_testbed.unbmap` ok; `unpack -o $TMPDIR/ubdev_testbed_source`; `diff` its manifest against `maps/ubdev_testbed_source/ubdev_testbed.json`: only intended additions (deleted box absent; zones, objective, colours, those keys, `editor.json` present; no default-valued keys such as `yaw_deg: 0`).
-  - Copy over `maps/ubdev_testbed_source/` (revert with git), `bazel build //maps:ubdev_testbed` succeeds, `./play` and `/dev_test_map ubdev_testbed` shows the fill colour and the new spawn zone is selectable; with a linked zone, picking team 2 draws it full strength for team 2, dimmed for team 1, a pick inside accepted for team 2 and refused for team 1.
-  - A grammar mismatch is an editor bug.
-- P-MAP-11 Editor on game maps: `./run_map_editor` open `tutorial`: zones show a kind select (capture/course) and z-span fields, spawn zones a span; move the `building` zone 10 m right with its linked spawn zone, save, bake, play: the task ticks at the new place with no code change (wrong: editor errors, span lost on reload, task at the old place).
-  - Open `drop`: dashed circle bounds, circles for towers/spheres, own inspector fields; move a small sphere, save, undo: `map_pack.py check` clean, `play_bounds` and structure keys unchanged; revert the source.
 
 - P-MAP-13 Tapered base faces (`./play --host`, `/force map dangerous_crossing_t2`, 3D, any suit): fly to each base: the main block under the roof tunnel narrows toward the top on two opposite sides, on a plate bevelled all round (Wrong: straight sides, z-fighting; Over: lean visible from across the map).
   - Ski off the block's top across a sloped side: you slide down the face like a steep ramp, no snag at the face edges; wall-lock (ski) on a sloped side holds along the slanted face.
   - 2D view (`render_mode = 2d`) through a base: the block's cut is a trapezoid, not a rectangle (not photographable).
-- P-MAP-14 Editor tapered box (`./run_map_editor`, open dangerous_crossing_t2): the base box shows four inset fields and a dashed top outline in the plan view; change one, save, reopen: kept. The editor JS was never run in the sandbox, so also watch the browser console for errors.
-- P-MAP-16 Editor cuts (`./run_map_editor`, open DC T2): each tower shows its dashed orange cut footprint; edit a cut's height, save, bake, reopen: kept; a bad cut shows its error inline. Editor JS was never run in the sandbox.
 - P-MAP-17 Pipe park skiing (`bazel build //maps:all && cp -f bazel-bin/maps/*.map.ubd maps/`, server `map_path maps/ubdev_pipe_park.map.ubd`, light and heavy suit each): from the deck at the top of the sloped pipe (x -70 m) ski down without jetting: you speed up downhill and can carve up both walls (Wrong: no downhill pull, bumps; Over: thrown off the floor). Ride the L and U chains at speed: you follow the turn on floor and walls with no bump at either join; wall lock (ski) on a corner's outer wall holds through the turn. Ride into each bowl end of the straight at x 75 m: you curve up the bowl and come back, no lip or wall at the join.
 - P-MAP-18 Pipe park look (same map, 3D): no rings, lines or pinholes at any join, the grid continues around both corners and into both bowls, the bowls read round. Ski through the U and L corners at 1280x720 and 1920x1080 and look at the bowls from their rims: no faceting while riding, no frame-time rise against the straights (within 1 ms); the same on one of `skatepark`'s 40 m U corners. Known: issue 26-11-03-25 (bowl apex grid patch). The 2D view (unphotographed) draws a plausible section for the sloped pipe, the corners and the bowls (Wrong: missing or straight boxes where a curve is).
-- P-MAP-19 Editor pipes (`./run_map_editor`, open pipe_park): the sloped arc shows its slope, the bowl straight its bowl ends, each corner its bend radius and angle in the inspector, and the plan view draws the corner bands; change a bend angle, save, bake, reopen: kept; a bad value (bowl sweep over 180°) shows its error inline. Editor JS was never run in the sandbox.
 - P-MAP-20 Skatepark start pipes (`bazel build //maps:all && cp -f bazel-bin/maps/*.map.ubd maps/`, server `map_path maps/ubd_skatepark.map.ubd`, `game_mode ctf`, `bots 0`, 3D, light then heavy): spawn on a corner hill and ski into the flag pipe without jetting: you speed up down 200 m, launch from the pipe end and fly into the tower tunnel at about tunnel height; grab the flag, exit the far side and land in the opposite pipe or the field (Wrong: stall before the end, or overshoot above the tower; Over: too fast to hit the 8 m tunnel). Along each start pipe the hill meets the shell flush, with no terrain inside the ride surface and no gap under the hull (a narrow groove just outside the rim is expected); note whether the bank beside the pipe reads smooth or stepped.
 - P-MAP-21 Skatepark wall-run line (same map): from the midline pipe's end, lock onto the first wall (hold ski beside it) and chain the 5 walls (20 m long, 8 m high, alternating left and right of the line, each 2 m lower toward the middle) across to the other pipe. Judge: can you switch sides at pipe-exit speed, and does the step-down keep your speed? Look at the walls from the pipe: from there only their purple edges read against the dark hill.
 - P-MAP-22 Skatepark towers (same map; the shaft and the drop are in `tools/scene_viewer/scenes/map_a_skatepark_towers.sh`): both towers' grids are a muted team colour (team 1 red, team 2 blue). From each roof follow the wall-run way toward the central mountain: three lines of walls of varied length and gap. Report whether both ends connect (roof start, mountain end, unphotographed) and whether the lines can be chained.
@@ -2645,38 +2622,6 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Fire a disc or jet beside a rock and look at the rock next to the lit ground; judge for ISSUE 26-11-25-02.
   - Wrong: gaps between a boot and the rock; the crystal's light reaching across the map; the crystal darker than the wall it lights; a frame-rate drop on entering `rock_garden` compared with `tilt_park`.
   - Over-corrected: the wall around the crystal washed out to white with its beds gone.
-- P-MAP-91 Features in the map editor (its DOM has never run in a test).
-  - First: `./run_map_editor`, open `ubdev_rock_garden`, 1280x720 browser window.
-  - **Look:**
-    - four capsule outlines in the west (one a big circle, the dome; one elongated about 30° off east; one leaning toward the south-west, its outline offset that way);
-    - five trilithons of three rectangles and an altar;
-    - the cliff as a band with round ends and corners and a dashed centre line;
-    - the crystal in cyan on the cliff's west side.
-    Place the observer: the section views show their boxes.
-  - **Select and move:**
-    - Click open ground inside the cliff's bounding box: no selection.
-    - Click the cliff band: it selects. Arrows move it, Ctrl+Up raises it. Undo.
-    - Select a trilithon: drag moves all three blocks; the panel shows "3 blocks; edit them in the manifest".
-  - **Cliff points:**
-    - Drag a point; double-click a segment to insert one; Delete it.
-    - Delete points down to 2; the third Delete is refused.
-    - Undo to the start.
-  - **Panel:**
-    - Set the leaning rock's `tilt_deg` to 60: its outline lengthens toward the south-west.
-    - Set it to 95 and press Check: "features[2]: tilt_deg must be in [0, 90]". Set it back.
-    - The cliff's look select is disabled. A rock's look select offers rock and crystal only.
-  - **Tools:**
-    - Rock [K]: click places an upright rock.
-    - Crystal [Y]: click places a cyan crystal leaning east.
-    - Cliff [C]: one click and Enter reads "cliff needs 2 points"; a second click and Enter places a cliff.
-    - Save and bake: no error. In game (`/dev_test_map rock_garden` after `cp -f bazel-bin/maps/ubdev_rock_garden.map.ubd maps/`) the new pieces stand where placed.
-  - **Restore:** `python3 maps/ubdev_rock_garden_source/gen_rock_garden.py`; `git status maps/ubdev_rock_garden_source` is clean.
-  - **Wrong:**
-    - features missing or lost on save;
-    - a click on empty ground selecting the cliff;
-    - a cliff point removable below 2;
-    - a capsule structure losing its radius on save.
-  - Also: press Ctrl+C on the canvas: the tool does not change (tool keys ignore Ctrl, Alt and Meta).
 - P-MAP-92 Raindance T1 bases, flag towers, pagodas and bridge. First `bazel build //maps:all && cp -f bazel-bin/maps/*.map.ubd maps/`, then `./play --host`, `/force map raindance_t1`, `bots 0`, 3D at 1280x720, light suit, then heavy. (stills `generated/sv/mapfixes-raindance-t1/`)
   1. Fly round each base:
      - Correct: one block whose back is a half cylinder as wide as the block, standing straight in the ground, no slab under the round part, nothing poking out of the top.
@@ -2986,14 +2931,6 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Turn and walk to each exhibit: the overhang's cut is a triangle with its flat side up and its point toward the west, floating 3 m above the ground; the tumbler's cut changes shape as you cross it; every cut sits where the 3D view shows the structure and where you collide with it.
   - Wrong: an upright rectangle where a tilted outline belongs; a cut offset from the place you collide.
   - Setup for P-MAP-71 to 73: `bazel build //maps:all //src/unbound/app:main`, `./play --host`, chat `bots 0`, then `/dev_test_map tilt_park`, 1280x720. From team 1's spawn on the ramp (west), the slab stands 40 m south, the overhang 30 m east, the leaning pyramid 60 m east, and the tumbler and its mirror copy float at (-15 m, -20 m) and (15 m, -20 m).
-- P-MAP-74 Editor tilt round trip. Setup: `bazel build //...`, `./run_map_editor`, open `tilt_park`.
-  - Select the ramp (west, north). The panel shows `pitch_deg` 10 and `roll_deg` 0. It has only the rotate handle, and Shift+arrow reports "cannot resize this shape with keys".
-  - Select the tumbler (south-west, floating). Its plan outline is a rectangle turned 30°, about 5.9 m by 5.0 m (its fields say 5 m by 4 m), reaching about 0.4 m farther out on its local +x side than on its -x side. Its y-section box spans z about 2.7 to 8.0 m.
-  - Set the ramp's `pitch_deg` to 15, save, bake (no error), reopen: 15 is kept. The tumbler's mirror copy is not in the editor (it is baked).
-  - Set `pitch_deg` 95, save, bake: the bake output names `structure.pitch_deg must be in [-90, 90]`.
-  - Set the ramp's `pitch_deg` to 0: its corner and edge handles return, dragging one resizes the ramp, and Shift+arrow resizes it with keys.
-  - Finish with `python3 maps/ubdev_tilt_park_source/gen_tilt_park.py` (restores the checked-in files).
-  - Wrong: a key lost on save; the upright rectangle drawn for a tilted shape; resize handles on a tilted shape.
 - P-MAP-75 Classic interiors. Setup: `bazel build //maps:all //src/unbound/app:main && cp -f bazel-bin/maps/*.map.ubd maps/`, `./play --host`, chat `bots 0`, 3D, 1280x720, medium suit; `/force map <stem>` per step.
   1. `t1_stonehenge`: jet through the central arch both ways and stand under it. Correct: wide and high enough to fly through, it reads as a gate. Wrong: a wall, or steps hanging into the opening. Over-corrected: the lintel or legs missing.
   2. `t1_raindance`: fly under the bridge between its pillars, walk the deck end to end. Correct: continuous deck, walkable top about 63.5 m, open valley under it. Wrong: a blocked arch, ledges along the deck.
@@ -3024,11 +2961,6 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Towers at 20 m square: the tunnel walls are about 3 m thick; nothing shows through; the shaft drop lands on the flag.
   - Wall-run lines: chain the 5 side walls across the canyon and the 7-wall ways from each roof (as P-MAP-21 and P-MAP-22). Correct: the first side wall, 6 m from the pipe end, is reachable at pipe-exit speed.
   - Lower floor (as P-MAP-23): the U and L corners ride without a snag; the straights give room to build speed; the 18 m cave is never hit from a pipe rim.
-- P-MAP-41 Editor keeps a bounded layer (`./run_map_editor`, any three-layer map such as `testbed`):
-  - Select layer 1: a "bounded" checkbox shows; on layers 0 and 2 it does not. Tick it, add a solid `layer_gap` region with base layer 1, save, and open the saved manifest: layer 1 has `"bounded": true`. Reload the bundle in the editor: the box is still ticked. Untick, save: the key is gone.
-  - "Add layer above" twice on that map: neither new layer is bounded.
-  - Wrong: the key missing after a save, the checkbox on an even layer, a new layer inheriting the flag.
-- P-MAP-42 Editor star switch (`./run_map_editor`, open `rabbit_hole`): the map panel shows "skybox stars" unchecked; check it, Save: `rabbit_hole.json` has no `stars` key; uncheck, Save: `"stars": false` is back. Revert the file afterwards (`git checkout maps/ubd_rabbit_hole_source`).
 - P-MAP-43 Skatepark map select and minimap (`bazel build //maps:all && cp -f bazel-bin/maps/*.map.ubd maps/`, `./play --host`, `/force map ubd_skatepark`, 3D, 1280x720 and 1920x1080):
   - Correct: on the map-select screen, clicking in a hill spawn zone puts the spawn marker on the hill's surface, where the zone's fill is; a floor zone's fill and marker lie on the floor. The map-select preview and the in-play minimap show the hill bright and the S-trench dark.
   - Back on `ubd_skatepark`, drop from the upper floor through a round entrance: the minimap changes to the lower floor while falling.
@@ -3054,16 +2986,11 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Walk into each of the six trenches and through its portal: walls, portal face and floor closed and drawn, no gap or flickering face; look up at the ceiling just inside each portal: lit evenly up to the rim, no bright or dark band along the edge.
   - Drop down the shaft and look up from the flag stand: the shaft's walls run closed up to its mouth, sky only through the mouth.
   - Wrong: sky or the clear colour through the ground, a face flickering on the hill or the apron, catching on a portal's edge, falling through near the hill's foot.
-- P-MAP-48 Editor without kind masks (`./run_map_editor`):
-  - Open `testbed`, resize the grid by one row at the north edge, Save: the layer PNGs change, the manifest has no `kind_mask`; `git checkout maps/ubdev_testbed_source` afterwards.
-  - New map, Save: no mask entry in the saved bundle.
-  - Wrong: an error banner on open or save, a missing layer, a `kind_mask` key written.
 - P-MAP-49 Carved sites on a slope (`bazel build //maps:all && cp -f bazel-bin/maps/*.map.ubd maps/`, `./play --host`, `/dev_test_map ubdev_carve_slope`, `bots 0`, 3D, 1280x720; light, then heavy):
   - Walk up the slope through the house's west door. Correct: you walk in on the slope, reach a flat floor in the east half, and the east wall stops you. Wrong: an invisible wall at the door, a shove into the house when you come near it, or falling through the floor.
   - Jet out over the east wall and land on the slope outside. Correct: nothing holds you in the air above the walls. Wrong: you slide down an invisible wall back into the house.
   - Stand outside uphill and look along the house walls and the tower's foot at the terrain line while moving the view. Correct: a clean line where terrain meets wall, no sparkling pixels in the ground near the cuts. Wrong: flickering bands (z-fighting), a strip of terrain poking through a wall, or single pixels of sky in the ground. Over-corrected: a visible gap or ring between terrain and wall or tower.
   - Ski down the slope onto the ramp (south-east, its high end facing downhill). Correct: no bump where it rises out of the slope, you ride up and launch off its high end; ski along its long sides: no pit or dirt wall beside it. Wrong: a bump or step at its start, a gap or overhang under it, a pit or wall beside it.
-- P-MAP-50 Editor keeps the carve keys (`./run_map_editor`, open `carve_slope`): Check "carve terrain" on the tower and set an inset: two number fields appear while it is checked and Save writes `carve_terrain`, `carve_inset_mm`; uncheck: both keys are gone. `git checkout maps/ubdev_carve_slope_source` afterwards. Wrong: an error banner, a lost key, or the fields shown for an arc or bend.
 - P-MAP-51 Tutorial SW building on carved ground (`bazel build //maps:all && cp -f bazel-bin/maps/*.map.ubd maps/`, `./play`, tutorial; or `./play --host`, `/dev_test_map tutorial`, `bots 0`; 3D, 1280x720; light, then heavy):
   - Outside, fly along the SW building's east wall (x = -4 m, south of the strip) and its north wall. Correct: the ground runs into the wall at its own height, a clean line, no flicker. Wrong: a flickering band where ground meets wall, a slit of sky, a strip of dirt standing clear of the wall. Not a fault: the steep bank along the north wall (the belt), and short ramps up to the wall where the ground lies below the floor.
   - Inside, walk the ground floor along the north and east walls, also holding forward into the wall while strafing. Correct: one flat floor to the wall, no dirt wedge at the wall's foot, no step. Wrong: a step, a hole, catching on the floor. The floor is one tone up to the wall, no darker band.
@@ -3170,12 +3097,10 @@ Build first: `bazel build //...`.
 
 ## ADV Advent video tools
 
-
 ## WIN Windows and packaging
 - P-WIN-01 Windows portable build (`WINDOWS.md`): sound steps P-AUD-20, P-AUD-23, P-AUD-10 give the same result with no extra latency.
 - P-WIN-02 Windows 1920x1080, busy fight: note FPS with `glow_percent` 0 vs 100 (report both). Host with 16 bots, all heavy if the loadout allows (~50k-vertex scale-mail suits): report the frame rate against `suit_model = body` and the start-up time to the first 3D frame (clearance tables ~36 ms); judge for ISSUE 26-12-11-61.
 - P-WIN-03 NumLock on: Shift+Keypad digits are delivered so the fly variants and Shift+Keypad 1 glide are reachable.
-- P-WIN-04 Map editor `index.html` from `file://` in Edge: P-MAP-06 and the box-handle part of P-MAP-07 work (nothing to build).
 - P-WIN-05 Windows build without python3: from a clean checkout of main, `bazel build //src/unbound/app:main //src/unbound/app:server_main //dist:unbound_windows_zip` with the documented Windows flags (`tools/windows/`). Correct: builds with only `py.exe` (no `python3` on PATH) and without editing `main.cpp`; then `./play --configure`: the browser panel and the info page load. Wrong: a genrule error about `python3`, or a `far`/`near` syntax error anywhere.
 - P-WIN-06 Sticky Keys: jump with Left Shift five times quickly. If the Sticky Keys prompt opens, report it.
 - P-WIN-07 Windows build with explicit init files (Windows build PC, after pulling): `bazel build //dist:unbound_windows_zip`. Correct: the zip is built and no "implicit __init__.py creation" warning is printed. Wrong: `build_zip`, `make_info_page` or `embed_html` fails with an import error; then report the first error line.
