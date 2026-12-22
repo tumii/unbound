@@ -383,6 +383,9 @@ struct VersionRefusals {
 ///     role beside its pending team (k_spectate resets it to k_flex), and when addAgent mints its
 ///     id, setAgentRole(id, pending role) runs right after the pending team's assignTeam.
 ///     resetTeamsForNewMode resets every joiner's pending role to k_flex with its pending team.
+///     A k_join_team from a joiner without an id naming a team that is not teamPlayable under
+///     modeRules().team_count is ignored: its pending team and role stay as they were, and nothing
+///     is sent.
 ///   - Shootout fighters: in k_shootout every fighter, at a round start and as a mid-round
 ///     replacement (a k_up_next), stands in a fresh body that replaces any body it has: full
 ///     armor, shield and energy and a full pouch, at selectSpawn of its last requested spot, with
@@ -395,7 +398,8 @@ struct VersionRefusals {
 ///     once; the Welcome carries the id and no body for it.
 ///   - No body before a team: in a mode with teams, nobody gets a body before a team is picked.
 ///     A SpawnRequest from a joiner without an id and without a pending funnel team (no
-///     k_team_request yet, or a k_spectate one last) while modeRules().team_count > 0 (in a
+///     k_team_request yet, or a k_spectate one last; an ignored k_join_team, see "Team request
+///     role", counts as none) while modeRules().team_count > 0 (in a
 ///     teamless mode such a joiner lands on team 0, the only team): its
 ///     last_spawn_request is recorded as for any request; then nothing else happens for a
 ///     reserve_only request; any other gets k_pick_team_first_line as one private server line on
@@ -1427,7 +1431,8 @@ class GameHost {
         PollState last_poll;
         // Host time of its last accepted k_poll_action; lives as long as its peer slot.
         std::optional<std::int64_t> last_poll_action_ns;
-        // Held as admin (a GrantAdminCommand); cleared by its next Hello that restarts the stream.
+        // Held as admin (a GrantAdminCommand, or a granted /admin from a joiner without an agent
+        // id); cleared by its next Hello that restarts the stream.
         bool is_admin = false;
         // Host tick (m_ticks_since_start) of the last Hello answered for it
         // (k_hello_repeat_min_ticks).
@@ -1572,6 +1577,8 @@ class GameHost {
     std::optional<PeerId> applySpawnRequest(Joiner& joiner, SpawnRequestData request);
     /// \brief A k_team_request past the team request limit: an auto or explicit team, a
     ///   spectate (a forfeit for a duelist) and the role, held as pending for a joiner without id.
+    /// \detail A k_join_team of a joiner without id for a team that is not teamPlayable changes
+    ///   and sends nothing.
     void applyTeamRequest(Joiner& joiner, TeamRequestData const& request);
     /// \brief The per-tick() flush of held requests, per joiner: a held team request when its
     ///   bucket yields a token, then, with no team request held, a held spawn request whose kind's

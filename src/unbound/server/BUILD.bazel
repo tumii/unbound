@@ -362,6 +362,7 @@ cc_library(
         "//unbound/common:file_kinds",
         "//unbound/common:game_version",
         "//unbound/game:player_limit",
+        "//unbound/game:team_playable",
         "//src/unbound/world:team_palette",
         ":ban_list",
         ":chat_commands",
