@@ -202,7 +202,7 @@ TEST(ReplayRecordingSmokeTest, AServerSessionRecordsADecodableFileThatRebuildsTh
     EXPECT_EQ(what_of([](auto const& b) { return replay::scanReplay(b); }), expected);
 }
 
-TEST(ReplayRecordingSmokeTest, ARecordingStartedLateHasAllSixConvergentTypesInItsFirstKeyframe) {
+TEST(ReplayRecordingSmokeTest, ARecordingStartedLateHasAllSevenConvergentTypesInItsFirstKeyframe) {
     fs::path const dir = scratch("late");
     LoopbackLink link;
     GameHost host(
@@ -242,7 +242,8 @@ TEST(ReplayRecordingSmokeTest, ARecordingStartedLateHasAllSixConvergentTypesInIt
     }
     for (MessageType type :
          {MessageType::k_roster, MessageType::k_spawn_markers, MessageType::k_stats,
-          MessageType::k_session_info, MessageType::k_match_state, MessageType::k_sim_rules}) {
+          MessageType::k_session_info, MessageType::k_match_state, MessageType::k_sim_rules,
+          MessageType::k_spectators}) {
         EXPECT_NE(std::find(group.begin(), group.end(), type), group.end())
             << "type " << static_cast<int>(type) << " missing from the first keyframe group";
     }

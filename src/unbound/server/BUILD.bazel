@@ -385,6 +385,7 @@ cc_library(
         "//src/unbound/net:messages",
         "//src/unbound/net:reliable_stream",
         "//src/unbound/net:row_batches",
+        "//src/unbound/net:spectator_message",
         "//src/unbound/physics:types",
         "//src/unbound/replay:format",
         "//src/unbound/sync:record_delta",
@@ -412,6 +413,7 @@ cc_library(
         "//unbound/state:agent_presentation",
         "//unbound/state:controls",
         "//unbound/state:match",
+        "//unbound/state:spectator_list",
     ],
 )
 
@@ -526,6 +528,30 @@ cc_test(
     ],
 )
 
+# GameHost::spectators: who is on it, in what order and under what name, and when live joiners and
+# the record feed get it, over the loopback link.
+cc_test(
+    name = "game_host_spectators_test",
+    srcs = ["game_host_spectators_test.cc"],
+    deps = [
+        ":game_host",
+        "//src/unbound/net",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_stream",
+        "//src/unbound/net:spectator_message",
+        "//src/unbound/testing:net_test_util",
+        "//unbound/common:game_version",
+        "//unbound/common:suit",
+        "//unbound/game:game_mode",
+        "//unbound/game:player_limit",
+        "//unbound/state:agent_identity",
+        "//unbound/state:spectator_list",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # GameHost's delayed joiners: what is withheld, the batches they get instead, the switch to and from
 # live, and the same match compared with and without events, over the loopback link.
 cc_test(
@@ -564,6 +590,8 @@ cc_test(
         "//unbound/state:controls",
         "//unbound/state:projectile",
         "//unbound/state:world",
+        "//src/unbound/net:spectator_message",
+        "//unbound/state:spectator_list",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

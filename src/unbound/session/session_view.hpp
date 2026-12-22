@@ -24,6 +24,7 @@
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/debug.hpp"
+#include "unbound/state/spectator_list.hpp"
 #include "unbound/state/world.hpp"
 
 // The SessionViewBuilder the three thread mains fill and publish as one SessionView
@@ -94,6 +95,8 @@ class SessionViewBuilder {
     void setPresentation(WorldPresentation presentation);
     /// \brief Replaces `SessionView::roster` with a fresh shared_ptr over `roster`.
     void setRoster(std::vector<AgentIdentity> roster);
+    /// \brief Replaces `SessionView::spectators` with a fresh shared_ptr over `list`.
+    void setSpectators(SpectatorList list);
     /// \brief Replaces `SessionView::stats` with a fresh shared_ptr over `stats`.
     void setStats(std::vector<PlayerScore> stats);
     /// \brief Replaces `SessionView::spawn_markers` with a fresh shared_ptr over `markers`.

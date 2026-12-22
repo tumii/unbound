@@ -52,6 +52,7 @@
 #include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/match.hpp"
+#include "unbound/state/spectator_list.hpp"
 
 namespace unbound {
 
@@ -86,12 +87,13 @@ inline constexpr std::size_t k_event_outbox_reserve = 256;
 inline constexpr int k_stale_takeover_ticks = 100;
 
 /// \brief The convergent re-broadcast cadence (2 s at the 100 Hz sim): `tick()` broadcasts
-///   k_roster, k_spawn_markers, the stats, k_session_info, k_match_state and k_sim_rules on every
-///   tick whose count since construction (that tick included) is a multiple of this, so every one
-///   of the six goes out at least once in any window of this many consecutive ticks (roster and
-///   spawn markers also on change, sim rules also on a phase flip, match state also on the changes
-///   `tick()` lists). A lost datagram heals itself within this bound. The roster goes to the peers
-///   as the k_roster_batch datagrams of `encodeRosterBatches(roster(), set)` and to the record feed
+///   k_roster, k_spectators, k_spawn_markers, the stats, k_session_info, k_match_state and
+///   k_sim_rules on every tick whose count since construction (that tick included) is a multiple of
+///   this, so every one of the seven goes out at least once in any window of this many consecutive
+///   ticks (roster, spectators and spawn markers also on change, sim rules also on a phase flip,
+///   match state also on the changes `tick()` lists). A lost datagram heals itself within this
+///   bound. The roster goes to the peers as the k_roster_batch datagrams of
+///   `encodeRosterBatches(roster(), set)` and to the record feed
 ///   as one whole k_roster (`encodeRoster(roster())`). The spawn markers go to each peer as the
 ///   k_spawn_markers_batch datagrams of `encodeSpawnMarkerBatches(spawnMarkersFor(peer), set)`,
 ///   one set shared by every peer of that pass, and to the record feed as one whole
@@ -339,18 +341,18 @@ struct VersionRefusals {
 ///     another entry sends something to every joiner, this one decides whether a delayed joiner
 ///     gets it. It gets no snapshot part, k_game_events, k_match_event, k_match_summary,
 ///     k_poll_state, k_hit_confirm, k_damage_taken, k_agent_loadouts, k_voice_line, k_stats_batch,
-///     k_spawn_markers_batch or k_sim_rules, and none of these is owed to it or counted as refused
-///     or shed. Its k_match_state is redactedMatchState(matchState()) with, as team_population, the
-///     players on each team whether alive or dead: the playing ego and the joiners with an agent id
-///     by their team, and the map's bots until they are kicked (a dead bot leaves the live
-///     population, not this one). It goes out with its Hello's answer, at a map change, on the
-///     tick() that turns it delayed, on every tick() whose count since construction is a multiple
-///     of k_roster_rebroadcast_ticks, and on a tick() after which its bytes differ from the last
-///     one sent to that joiner; never because the live one went out (a phase flip, a score, a
-///     countdown, an overtime, a shootout line or stageLiveMatch moves nothing). Every Welcome to
-///     it (to a Hello or a spawn request) holds the live tick and rules and nothing else of the
-///     world; a map change sends it the session info and the match state, no Welcome. It gets
-///     k_chat_line only for private server lines and for lines typed by an agent on
+///     k_spawn_markers_batch, k_sim_rules or k_spectators, and none of these is owed to it or
+///     counted as refused or shed. Its k_match_state is redactedMatchState(matchState()) with, as
+///     team_population, the players on each team whether alive or dead: the playing ego and the
+///     joiners with an agent id by their team, and the map's bots until they are kicked (a dead bot
+///     leaves the live population, not this one). It goes out with its Hello's answer, at a map
+///     change, on the tick() that turns it delayed, on every tick() whose count since construction
+///     is a multiple of k_roster_rebroadcast_ticks, and on a tick() after which its bytes differ
+///     from the last one sent to that joiner; never because the live one went out (a phase flip, a
+///     score, a countdown, an overtime, a shootout line or stageLiveMatch moves nothing). Every
+///     Welcome to it (to a Hello or a spawn request) holds the live tick and rules and nothing else
+///     of the world; a map change sends it the session info and the match state, no Welcome. It
+///     gets k_chat_line only for private server lines and for lines typed by an agent on
 ///     k_spectator_team that chatVisibleTo it; without an agent id it gets no such typed line, live
 ///     or in a batch. Roster, session info, k_team_assigned, k_pong, k_respawn_refused and the
 ///     verdicts on its own actions stay live; the set number of the roster batches also grows with
@@ -389,7 +391,8 @@ struct VersionRefusals {
 ///     time has passed or its agent has a body. Other chat of the time it was delayed is not sent.
 ///     A plain datagram may still reach the client before the sequence (reordering, or a bundle
 ///     lost and sent again), and a client that counts itself delayed drops it. Nothing of that is
-///     lost for good: spawn markers and stats come again within k_roster_rebroadcast_ticks, a full
+///     lost for good: spawn markers, stats and the spectator list come again within
+///     k_roster_rebroadcast_ticks (until then the client's spectator list is empty), a full
 ///     snapshot within k_full_snapshot_period cadence snapshots.
 ///     A Hello that restarts the stream is answered by joinerDelayed as it is then and is no
 ///     switch; a repeated one may turn a joiner delayed, but a turn to live waits for the tick().
@@ -535,18 +538,19 @@ struct VersionRefusals {
 ///     ignored. A new peer's joiner gets a reliable stream of epoch = the nonce. A known peer's
 ///     Hello within k_hello_repeat_min_ticks host ticks of the last answered one is ignored whole.
 ///     One whose nonce equals the joiner's stream epoch re-sends session info, Welcome, match
-///     state, sim rules, roster and spawn markers and resets the snapshot baselines and the uplink
-///     slack window, and keeps the stream with everything queued and owed on it (no chat replay,
-///     no loadout set). One with another nonce resets the snapshot baselines, the uplink slack
-///     window, the owed team
-///     and summaries, the poll memory and the admin hold, restarts the stream with epoch = the
-///     nonce, queues all loadouts on it and replays the recent chat (see "Chat backlog").
+///     state, sim rules, roster, spectators and spawn markers and resets the snapshot baselines and
+///     the uplink slack window, and keeps the stream with everything queued and owed on it (no chat
+///     replay, no loadout set). One with another nonce resets the snapshot baselines, the uplink
+///     slack window, the owed team and summaries, the poll memory and the admin hold, restarts the
+///     stream with epoch = the nonce, queues all loadouts on it and replays the recent chat (see
+///     "Chat backlog").
 ///     A delayed joiner is answered with the session info, a Welcome without agents and flags, the
 ///     redacted match state and the roster only, then k_delay_state (see "Delayed joiners").
 ///     Every Welcome to a joiner carries its stream epoch. Every answered Hello sends that peer
 ///     the k_roster_batch datagrams of `encodeRosterBatches(roster(), set)` and the
 ///     k_spawn_markers_batch datagrams of `encodeSpawnMarkerBatches(spawnMarkersFor(peer), set)`
-///     as plain datagrams, each kind under a new set of its own.
+///     as plain datagrams, each kind under a new set of its own, with the k_spectators datagram
+///     of spectators() between them; a delayed joiner gets only the roster's of these.
 ///   - Leave: a k_leave from an admitted joiner naming its stream epoch releases it as if timed out
 ///     (it leaves the ladder's queue, its k_player_left comes on the next tick()) and prints
 ///     "[host] peer <peer> left" to stdout
@@ -1365,6 +1369,22 @@ class GameHost {
     ///   so it never leaves the host.
     std::vector<AgentIdentity> roster() const;
 
+    /// \brief Everyone connected who has no row in a team block of the scoreboard.
+    /// \detail In this order: the host's ego (listen host only) while it is on k_spectator_team,
+    ///   then, in join order, every joiner whose agent is on k_spectator_team (a waiting ladder
+    ///   entrant included) and every joiner without an agent id, also one that has picked a team
+    ///   and not spawned yet. Bots are never listed. `total` counts them all and stops at 255, the
+    ///   most its u8 holds (more can watch only without a player limit); `names` holds the first
+    ///   k_max_listed_spectators. A name is the announced identity's; when that is missing or
+    ///   empty, GameServer::nameOf for one with an agent id; when that is empty too, "unnamed".
+    ///   Names are cut to k_max_player_name_bytes bytes and otherwise passed on as announced
+    ///   (untrusted bytes, see SpectatorList).
+    ///   tick() sends it as k_spectators to every joiner that is not delayed, and to the record
+    ///   feed, when its encoding differs from the last one sent and on every
+    ///   k_roster_rebroadcast_ticks tick. A Hello from a joiner that is not delayed is answered
+    ///   with it, after the roster. A k_spectators that a peer sends is ignored.
+    [[nodiscard]] SpectatorList spectators() const;
+
     /// \brief Every known reservation (host ego + joiners that ever sent a spawn request past the
     ///   team-pick check; a request refused for having no team pick records none), the
     ///   k_spawn_markers payload of the record feed. tick() sends the markers when this list's
@@ -1421,7 +1441,8 @@ class GameHost {
     ///   the state does nothing.
     /// \detail Turning it on queues, at once, the convergent group: one copy of each convergent
     ///   datagram as the host would broadcast it now, in this order: k_roster, k_spawn_markers,
-    ///   k_stats, k_session_info, k_match_state, k_sim_rules. While on, the feed also gets:
+    ///   k_stats, k_session_info, k_match_state, k_sim_rules, k_spectators. While on, the feed
+    ///   also gets:
     ///   - every datagram `tick()` broadcasts to all peers, whether or not any peer is connected
     ///     (so each convergent type at least once every k_roster_rebroadcast_ticks ticks), with
     ///     the roster fed as one whole k_roster in place of the k_roster_batch datagrams the
@@ -2071,6 +2092,8 @@ class GameHost {
     // re-sent (the peers get batches of them).
     std::vector<std::byte> m_last_roster_bytes;
     std::vector<std::byte> m_last_spawn_markers_bytes;
+    // The last k_spectators datagram sent, so an unchanged list is not re-sent.
+    std::vector<std::byte> m_last_spectators_bytes;
     // Refusals of reliable outboxes of joiners already released (see reliableSendsRefused).
     std::uint64_t m_released_reliable_refusals = 0;
     // k_game_events batches shed for a low outbox (see gameEventBatchesShed).

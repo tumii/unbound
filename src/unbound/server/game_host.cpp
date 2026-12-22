@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <deque>
 #include <exception>
+#include <limits>
 #include <optional>
 #include <span>
 #include <stdexcept>
@@ -21,6 +22,7 @@
 #include "src/unbound/net/fragment.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/row_batches.hpp"
+#include "src/unbound/net/spectator_message.hpp"
 #include "src/unbound/rules/match.hpp"
 #include "src/unbound/rules/shootout.hpp"
 #include "src/unbound/rules/spawn_gate.hpp"
@@ -47,6 +49,7 @@
 #include "unbound/game/team_playable.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent_identity.hpp"
+#include "unbound/state/spectator_list.hpp"
 
 namespace unbound {
 
@@ -543,6 +546,26 @@ std::vector<AgentIdentity> GameHost::roster() const {
         entries.push_back(std::move(entry));
     }
     return entries;
+}
+
+SpectatorList GameHost::spectators() const {
+    SpectatorList list;
+    auto const add = [&](std::string name, std::optional<std::uint64_t> agent_id) {
+        if (list.total < std::numeric_limits<std::uint8_t>::max()) ++list.total;
+        if (list.names.size() == k_max_listed_spectators) return;
+        if (name.empty() && agent_id) name = m_server.nameOf(*agent_id);
+        if (name.empty()) name = "unnamed";
+        if (name.size() > k_max_player_name_bytes) name.resize(k_max_player_name_bytes);
+        list.names.push_back(std::move(name));
+    };
+    if (m_local_player_is_playing && m_server.teamOf(k_ego_agent_id) == k_spectator_team) {
+        add(m_local_identity.name, k_ego_agent_id);
+    }
+    for (Joiner const& joiner : m_joiners) {
+        if (joiner.agent_id && m_server.teamOf(*joiner.agent_id) != k_spectator_team) continue;
+        add(joiner.identity ? joiner.identity->name : std::string{}, joiner.agent_id);
+    }
+    return list;
 }
 
 std::vector<SpawnMarkerEntryData> GameHost::spawnMarkers() const {
@@ -1841,12 +1864,15 @@ void GameHost::onHello(PeerId peer, std::uint32_t nonce) {
         m_link->sendTo(peer, encodeMatchState(matchState()));
         m_link->sendTo(peer, encodeSimRules(simRules()));
     }
-    // The roster and spawn markers as they stand, each as the batches of a new set: the
-    // broadcasts only go out on a change.
+    // The roster and spawn markers as they stand, each as the batches of a new set, and the
+    // spectators between them: the broadcasts only go out on a change.
     for (std::vector<std::byte>& batch : encodeRosterBatches(roster(), ++m_roster_set)) {
         m_link->sendTo(peer, std::move(batch));
     }
-    if (!joiner->delayed) sendSpawnMarkers(*joiner, ++m_spawn_markers_set);
+    if (!joiner->delayed) {
+        m_link->sendTo(peer, encodeSpectators(spectators()));
+        sendSpawnMarkers(*joiner, ++m_spawn_markers_set);
+    }
     // Recent chat on a restarted stream, so a joiner is not talking into a void. Team lines only
     // when it already has an id whose team the server knows -- a joiner with no id gets all-chat
     // alone.
@@ -2273,6 +2299,7 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
         case MessageType::k_respawn_refused:
         case MessageType::k_delay_batch:
         case MessageType::k_delay_state:
+        case MessageType::k_spectators:
             // Server-authored, out-of-band or recording-only: a host never receives them here.
             break;
         case MessageType::k_poll_action: {
@@ -2635,7 +2662,8 @@ SessionInfoData GameHost::sessionInfo() const {
 std::vector<std::vector<std::byte>> GameHost::convergentGroup() const {
     return {encodeRoster(roster()),         encodeSpawnMarkers(spawnMarkers()),
             encodeStats(scores()),          encodeSessionInfo(sessionInfo()),
-            encodeMatchState(matchState()), encodeSimRules(simRules())};
+            encodeMatchState(matchState()), encodeSimRules(simRules()),
+            encodeSpectators(spectators())};
 }
 
 std::vector<std::vector<std::byte>> GameHost::takeRecordFeed() {
@@ -2935,6 +2963,13 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
             }
         }
         m_roster_dirty = false;
+    }
+    // Spectators: compared every tick, so no change of a team, a name or a connection needs a flag.
+    std::vector<std::byte> spectators_bytes = encodeSpectators(spectators());
+    if (convergent_tick || spectators_bytes != m_last_spectators_bytes) {
+        feedRecord(spectators_bytes);
+        sendToLiveJoiners({spectators_bytes});
+        m_last_spectators_bytes = std::move(spectators_bytes);
     }
     // Spawn markers on the same policy as the roster: when they changed,
     // plus the slow re-broadcast so a lost datagram heals. The feed gets the

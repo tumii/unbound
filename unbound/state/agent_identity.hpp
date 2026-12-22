@@ -19,15 +19,17 @@ namespace unbound {
 ///   payload does not carry it (the server knows the sender), so a decoded one has 0.
 ///   `body_color` and `effect_color` (the skiing glow and jet trail tint) travel as r, g, b; the
 ///   wire never carries alpha, which a decoded identity has at 255. `name` is capped at
-///   `k_max_player_name_bytes` (net/messages.hpp) on the wire. `uid` is the stable per-player id
-///   from config/game_config.hpp's `player_uid`, so the server's stats accumulator
-///   (server/game_server.hpp) can re-attach a reconnect to its existing row; 0 = no stable
-///   identity announced, never merged with anyone else's stats. Unauthenticated: any value is
-///   wire-legal, so it is advisory only (see GameServer::setAgentUid). An agent without an
-///   identity in the roster is a bot; the render derives "bot_<suit>" for it. `gender` (last
-///   member, default `k_male`) chooses the body and voice the agent is drawn and voiced with; it
-///   travels as one byte `toUnderlying(gender)`, and a decoder rejects a byte `>= k_gender_count`.
-///   A bot's gender is `botGender(agent_id)` (see `agentGender`).
+///   `k_max_player_name_bytes` (net/messages.hpp) on the wire. It is untrusted bytes: a player
+///   chose it, it is cut by bytes, possibly inside a character, and may hold NUL, control bytes or
+///   invalid UTF-8; the codec passes it on, whoever draws it cleans it. `uid` is the stable
+///   per-player id from config/game_config.hpp's `player_uid`, so the server's stats accumulator
+///   (server/game_server.hpp) can re-attach a reconnect to its existing row; 0 = no stable identity
+///   announced, never merged with anyone else's stats. Unauthenticated: any value is wire-legal, so
+///   it is advisory only (see GameServer::setAgentUid). An agent without an identity in the roster
+///   is a bot; the render derives "bot_<suit>" for it. `gender` (last member, default `k_male`)
+///   chooses the body and voice the agent is drawn and voiced with; it travels as one byte
+///   `toUnderlying(gender)`, and a decoder rejects a byte `>= k_gender_count`. A bot's gender is
+///   `botGender(agent_id)` (see `agentGender`).
 struct AgentIdentity {
     std::uint64_t agent_id = 0;
     std::string name;

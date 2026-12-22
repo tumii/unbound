@@ -37,6 +37,7 @@
 #include "src/unbound/net/peer.hpp"
 #include "src/unbound/net/reliable_bundle.hpp"
 #include "src/unbound/net/row_batches.hpp"
+#include "src/unbound/net/spectator_message.hpp"
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/render/session_types.hpp"
 #include "src/unbound/replay/reader.hpp"
@@ -69,6 +70,7 @@
 #include "unbound/state/events.hpp"
 #include "unbound/state/explosion.hpp"
 #include "unbound/state/rules.hpp"
+#include "unbound/state/spectator_list.hpp"
 #include "unbound/state/world.hpp"
 
 namespace unbound {
@@ -884,6 +886,7 @@ TEST_F(DelayedClientTest, LiveDatagramsThatArriveWhileDelayedShowNothing) {
     std::vector<SpawnMarkerEntryData> markers(1);
     markers[0].agent_id = 55;
     for (Bytes& dg : encodeSpawnMarkerBatches(markers, 1000)) m_link->sendRaw(std::move(dg));
+    m_link->sendRaw(encodeSpectators(SpectatorList{.total = 1, .names = {"live"}}));
     SessionInfoData other;
     other.map_name = "maps/ubd_cave.map.ubd";
     m_link->sendRaw(encodeSessionInfo(other));
@@ -894,10 +897,41 @@ TEST_F(DelayedClientTest, LiveDatagramsThatArriveWhileDelayedShowNothing) {
     ASSERT_TRUE(v.delay.starts_at_ns.has_value()) << "setup: still without a picture";
     EXPECT_TRUE(v.stats->empty());
     EXPECT_FALSE(showsMarkerOf(v, 55));
+    EXPECT_TRUE(*v.spectators == SpectatorList{});
     EXPECT_FALSE(showsAWorld(v));
     EXPECT_EQ(v.session.map_name, map_name);
     EXPECT_EQ(v.world_epoch, world_epoch);
     EXPECT_TRUE(until([&] { return hasDelayedPicture(c.view()); })) << "the session goes on";
+}
+
+// The live list goes with the live match, and the delayed picture brings the one of its own moment.
+TEST_F(DelayedClientTest, TheSpectatorListIsEmptyUntilThePictureAndThenAsOldAsIt) {
+    startHost(/*delay_s=*/3);
+    Client const& lurker = startClient("lurker");
+    ASSERT_TRUE(until([&] { return lurker.view().connect.connected; }));  // so it joins first
+    Client& c = startPlayer("player", 1, 0.0);
+    SpectatorList const before{.total = 1, .names = {"lurker"}};
+    // Only now possible: the player alone was on the list once already, before it spawned.
+    SpectatorList const after{.total = 3, .names = {"lurker", "player", "late"}};
+    ASSERT_TRUE(until([&] { return *c.view().spectators == before; })) << "setup: a live list";
+
+    c.spectate();
+    ASSERT_TRUE(until([&] { return c.view().delay.delayed; }));
+    std::int64_t const joined = now();
+    (void)startClient("late");
+    int waited = 0;
+    ASSERT_TRUE(until([&] {
+        SessionView const v = c.view();
+        if (!v.delay.starts_at_ns) return true;
+        ++waited;
+        EXPECT_TRUE(*v.spectators == SpectatorList{}) << "without a picture";
+        return HasFailure();
+    }));
+    ASSERT_GT(waited, 0) << "setup: the picture was there at once";
+    ASSERT_TRUE(m_host->spectators() == after) << "setup";
+    EXPECT_TRUE(until([&] { return *c.view().spectators == before; })) << "the past's list";
+    EXPECT_TRUE(until([&] { return *c.view().spectators == after; })) << "the change never showed";
+    EXPECT_GE(now() - joined, delayTicks()) << "it showed before the delay had passed";
 }
 
 // --- a map and a mode change ---------------------------------------------------------------------

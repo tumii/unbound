@@ -18,6 +18,7 @@
 #include "src/unbound/audio/sound_types.hpp"
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/messages.hpp"
+#include "src/unbound/net/spectator_message.hpp"
 #include "src/unbound/render/session_types.hpp"
 #include "src/unbound/replay/playback_clock.hpp"
 #include "src/unbound/replay/reader.hpp"
@@ -47,6 +48,7 @@
 #include "unbound/state/match_stats.hpp"
 #include "unbound/state/projectile.hpp"
 #include "unbound/state/rules.hpp"
+#include "unbound/state/spectator_list.hpp"
 #include "unbound/state/world.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
 
@@ -89,6 +91,31 @@ TEST(ApplyViewMessageTest, RosterLandsAsNamedTags) {
     EXPECT_EQ(roster[0].name, "ada");
     EXPECT_EQ(roster[1].agent_id, 9u);
     EXPECT_EQ(roster[1].name, "bob");
+}
+
+TEST(ApplyViewMessageTest, ASpectatorListReplacesTheOneBefore) {
+    Fixture f;
+    for (SpectatorList const& list :
+         {SpectatorList{.total = 40, .names = {"ada", "bob"}},
+          SpectatorList{.total = 1, .names = {"cyd"}}, SpectatorList{}}) {
+        f.apply(encodeSpectators(list));
+        EXPECT_TRUE(*f.view.current().spectators == list);
+    }
+}
+
+TEST(ApplyViewMessageTest, AMalformedSpectatorListChangesNothingAndDoesNotThrow) {
+    Fixture f;
+    SpectatorList const shown{.total = 2, .names = {"ada", "bob"}};
+    f.apply(encodeSpectators(shown));
+    std::vector<std::byte> const good = encodeSpectators({.total = 2, .names = {"cyd", "dee"}});
+    std::vector<std::vector<std::byte>> bad(3, good);
+    bad[0].pop_back();         // ends inside the last name
+    bad[1].resize(1);          // no counts
+    bad[2][1] = std::byte{1};  // fewer people than names
+    for (std::vector<std::byte> const& datagram : bad) {
+        EXPECT_NO_THROW(f.apply(datagram));
+        EXPECT_TRUE(*f.view.current().spectators == shown);
+    }
 }
 
 TEST(ApplyViewMessageTest, AMatchSummaryLandsInTheFieldOfItsKind) {
@@ -1296,6 +1323,33 @@ TEST(SpoolPublisherTest, ResetForgetsTheSeedAsIfDefaultConstructed) {
     SpoolPublisher publisher(NanosecondI64{k_t0 * ns});
     publisher.reset();
     EXPECT_TRUE(f.publish(publisher, false).empty());
+}
+
+// The list of the shown moment: none before the first record, also after a jump back, and nothing
+// left of what the view held before.
+TEST(SpoolPublisherTest, TheSpectatorListIsTheOneOfThePosition) {
+    SpectatorList const first{.total = 1, .names = {"ada"}};
+    SpectatorList const second{.total = 9, .names = {"ada", "bob"}};
+    std::vector<std::byte> const world =
+        serializeWorldState(WorldState{}, SnapshotSections::k_full);
+    std::vector<replay::Record> records;
+    records.push_back(record(replay::RecordKind::k_world_key, k_t0, world));
+    records.push_back(
+        record(replay::RecordKind::k_message, k_t0 + (3 * k_sec / 10), encodeSpectators(first)));
+    records.push_back(
+        record(replay::RecordKind::k_message, k_t0 + (6 * k_sec / 10), encodeSpectators(second)));
+    records.push_back(record(replay::RecordKind::k_world_key, k_t0 + k_sec, world));
+    SpoolFixture f;
+    f.reader = replay::ReplayReader(replay::Header{});
+    f.reader.append(std::move(records));
+    f.view.setSpectators({.total = 1, .names = {"live"}});
+    SpoolPublisher publisher;
+    for (auto const& [tenth, expected] : {std::pair{1, SpectatorList{}}, std::pair{7, second},
+                                          std::pair{4, first}, std::pair{1, SpectatorList{}}}) {
+        f.clock.jumpTo(NanosecondI64{(k_t0 + (tenth * k_sec / 10)) * ns});
+        (void)f.publish(publisher, true);
+        EXPECT_TRUE(*f.view.current().spectators == expected) << tenth;
+    }
 }
 
 // --- SpoolPublisher's replay inputs -------------------------------------------------------------
