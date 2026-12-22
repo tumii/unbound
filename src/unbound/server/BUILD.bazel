@@ -470,7 +470,8 @@ cc_test(
     ],
 )
 
-# GameHost's delayed spectators: the predicate and the refusal of their commands and poll actions.
+# GameHost's delayed spectators: the predicates, the refusal of their commands and poll actions, and
+# the /admin login without an agent id.
 cc_test(
     name = "game_host_spectator_delay_test",
     srcs = ["game_host_spectator_delay_test.cc"],
@@ -483,6 +484,7 @@ cc_test(
         "//src/unbound/world:chat",
         "//src/unbound/world:chat_rate",
         "//src/unbound/world:map_catalog",
+        "//unbound/common:game_version",
         "//unbound/common:suit",
         "//unbound/game:game_mode",
         "//unbound/game:match_phase",
