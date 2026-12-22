@@ -864,6 +864,7 @@ class Frame {
         context.weapon_keys = m_in.weapon_key_labels;
         context.key_labels = m_in.key_labels;
         context.chat_input_open = m_s.routing.chat_input_open;
+        context.relative_mouse = m_relative_mouse;
         if (m_session.replay_mode && m_session.camera_track && m_out.requests.playback) {
             PlaybackCommandKind const kind = m_out.requests.playback->kind;
             if (kind == PlaybackCommandKind::k_faster || kind == PlaybackCommandKind::k_slower ||

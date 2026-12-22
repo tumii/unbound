@@ -1233,6 +1233,7 @@ cc_library(
         "//unbound/state:agent",
         "//unbound/state:agent_identity",
         "//unbound/state:knowledge",
+        "//unbound/state:spectator_list",
     ],
 )
 

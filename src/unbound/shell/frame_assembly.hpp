@@ -42,6 +42,7 @@
 #include "unbound/common/vec3.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
+#include "unbound/state/spectator_list.hpp"
 
 // The HUD and scene assembly of a frame: the fps window, the snapshot arrival and sub-tick
 // bookkeeping, the bot suit memory, the spectator HUD's rows and its pointer (follow clicks,
@@ -190,6 +191,8 @@ struct AssemblyContext {
     ///   time, while the track drives the replay). Shows it whatever the Tab key and the chat
     ///   field.
     bool track_scoreboard = false;
+    /// The window holds the mouse in relative mode this frame.
+    bool relative_mouse = false;
     bool modal_open = false;                     ///< settings, loadout screen or the connecting box
     ui::TutorialView const* tutorial = nullptr;  ///< null outside a tutorial
     float mouse_x = 0.0F;                        ///< the cursor's x in pixels, copied to the scene
@@ -244,6 +247,11 @@ struct SceneOverlays {
     bool show_flag_markers = true;
     bool show_scoreboard = false;
     std::vector<ScoreRow> scoreboard;
+    /// Who watches the match: the group under the scoreboard's teams. Read only while
+    /// show_scoreboard; total 0 draws no group.
+    SpectatorList spectators;
+    /// The scoreboard takes mouse input: false while the window holds the mouse in relative mode.
+    bool scoreboard_clickable = false;
     MatchHudView match;
 };
 
@@ -452,7 +460,9 @@ void endHudDrags(AssemblyState& state);
 ///   context.track_scoreboard is true, or app_mode is k_birds_eye_select_spawn with
 ///   panels.scoreboard_over_lower (show_scoreboard is Tab held with the chat field closed, or
 ///   track_scoreboard), where, while context.tutorial is non-null and its show_teams is false,
-///   every row's team_id is 0 (one table); and
+///   every row's team_id is 0 (one table); spectators, a copy of `*view.spectators` while
+///   show_scoreboard, else empty (the spawn screen's compact board lists nobody);
+///   scoreboard_clickable, which is `!context.relative_mouse` whether or not the board shows; and
 ///   `*context.match` copied (a default MatchHudView, and hud.match null, when context.match is
 ///   null). The hit marker and the death prompt are not assembled here. Runs after every other
 ///   module's update of the frame and after the hot reload: it reads `funnel`, `death`, `cameras`

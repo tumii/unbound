@@ -642,6 +642,8 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
             for (auto& row : overlays.scoreboard) row.team_id = 0;
         }
     }
+    if (overlays.show_scoreboard) overlays.spectators = *view.spectators;
+    overlays.scoreboard_clickable = !context.relative_mouse;
     overlays.match = context.match != nullptr ? *context.match : MatchHudView{};
     return out;
 }
@@ -673,6 +675,8 @@ FrameScene buildAssembledScene(FrameAssembly const& assembly, ColorPalette const
     scene.show_flag_markers = overlays.show_flag_markers;
     scene.show_scoreboard = overlays.show_scoreboard;
     scene.scoreboard = overlays.scoreboard;
+    scene.spectators = overlays.spectators;
+    scene.scoreboard_clickable = overlays.scoreboard_clickable;
     scene.match = overlays.match;
     return scene;
 }
