@@ -1143,6 +1143,7 @@ cc_library(
         ":requests",
         ":screen_state",
         ":session_datums",
+        ":watcher_filter",
         "//src/unbound/config",
         "//src/unbound/input:keymap",
         "//src/unbound/overview",
@@ -1175,8 +1176,10 @@ cc_library(
         "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/game:bot_name",
+        "//unbound/game:game_mode",
         "//unbound/state:agent",
         "//unbound/state:agent_identity",
+        "//unbound/state:knowledge",
     ],
 )
 
