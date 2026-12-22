@@ -2670,6 +2670,7 @@ async function pollOverview() {
     toggleWatch();
     return;
   }
+  // ISSUE 26-12-22-14 A browser watch keeps the old terrain after a map change
   if (watchTerrain === null) {
     const tr = await (await fetch('/overview_terrain', { method: 'POST', body: address })).json();
     if (tr.ok) watchTerrain = tr;
