@@ -244,6 +244,7 @@ cc_library(
         "speed_lance.cpp",
         "step_up.cpp",
         "surface_contact.cpp",
+        "touched_solids.cpp",
         "vitals_step.cpp",
         "volume_contact.cpp",
         "world_step.cpp",
@@ -276,6 +277,7 @@ cc_library(
         "ski_step.hpp",
         "speed_lance.hpp",
         "step_up.hpp",
+        "touched_solids.hpp",
         "vitals_step.hpp",
     ],
     visibility = ["//visibility:public"],
@@ -1966,6 +1968,45 @@ cc_test(
 cc_test(
     name = "round_joint_test",
     srcs = ["round_joint_test.cc"],
+    data = ["//maps:ubd_skatepark"],
+    deps = [
+        ":sim",
+        ":types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:structure_contains",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:projectile",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# touchedSolids and sweepPastTouched on boxes and pipes: one, two and three faces, flush and stepped
+# joints, with and without the structure grid.
+cc_test(
+    name = "touched_solids_test",
+    srcs = ["touched_solids_test.cc"],
+    deps = [
+        ":sim",
+        ":solid_set",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:structure_grid",
+        "//unbound/common:vec3",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Bouncing rounds past joints that must not be felt: leaving a face, along pipes, out of a trough.
+cc_test(
+    name = "round_set_back_test",
+    srcs = ["round_set_back_test.cc"],
     data = ["//maps:ubd_skatepark"],
     deps = [
         ":sim",

@@ -773,6 +773,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                 next.tick, projectile.spawn.owner, projectile.spawn.id, projectile.spawn.weapon,
                 projectile.live.position, projectile.live.velocity});
         }
+        // ISSUE 26-12-22-43 A round sliding along a deployable damages it on every tick
         // A structure impact this tick that lands on a deployable (index past the map's own
         // structures in the shared solids span) deals the direct hit on an immovable target at
         // the round's PRE-step speed -- stepProjectile's own bounce/wall
