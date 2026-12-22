@@ -24,7 +24,8 @@ inline constexpr std::string_view k_connecting_name = "connecting...";
 ///   U+202A..U+202E, U+2060..U+206F and U+FEFF.
 ///   The result ends before the first kept character that would take it past `max_bytes`; no
 ///   character is ever cut. When nothing is left, or only spaces (U+0020, U+00A0, U+3000), the
-///   result is k_invalid_player_name. Cleaning a cleaned name with the same `max_bytes` returns it
+///   result is k_invalid_player_name; this is judged after the length cut, so visible characters
+///   past the cut do not count. Cleaning a cleaned name with the same `max_bytes` returns it
 ///   unchanged.
 /// \pre max_bytes >= k_invalid_player_name.size().
 [[nodiscard]] std::string cleanPlayerName(std::string_view raw, std::size_t max_bytes);

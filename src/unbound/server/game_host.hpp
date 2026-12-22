@@ -1379,7 +1379,9 @@ class GameHost {
     ///   most its u8 holds (more can watch only without a player limit); `names` holds the first
     ///   k_max_listed_spectators. A name is the first that applies of: the stored identity's name
     ///   when it is not empty; GameServer::nameOf for one with an agent id when that is not empty;
-    ///   k_connecting_name when no identity has arrived; else k_invalid_player_name. Announced
+    ///   k_connecting_name when no identity has arrived; else k_invalid_player_name. The host's own
+    ///   ego always counts as having an identity, also before setLocalIdentity, so without any name
+    ///   it reads k_invalid_player_name. Announced
     ///   names are stored cleaned (cleanPlayerName with k_max_player_name_bytes) when they are
     ///   taken in, so every name here fits and is safe to show.
     ///   tick() sends it as k_spectators to every joiner that is not delayed, and to the record
