@@ -382,6 +382,7 @@ TEST(RoundSetBackTest, TurnedBackAtANarrowerPipeTheRoundStaysOutOfTheWallItRunsA
 TEST(RoundSetBackTest, OutOfATroughOntoAFlushSlabTheEdgeIsNotFelt) {
     V const half{3000.0, 3000.0, 500.0};
     int crossed_both = 0;
+    int level_path_meets_slab = 0;
     for (double const slope : {0.05, 0.1}) {
         for (double const ramp : {100.0, 200.0}) {
             GameMap const ground =
@@ -403,6 +404,11 @@ TEST(RoundSetBackTest, OutOfATroughOntoAFlushSlabTheEdgeIsNotFelt) {
                         ProjectileState over =
                             roundAt(w, {-ramp - before, 0.0, contactRadius(w)}, {speed, 0.0, 0.0});
                         ProjectileState plain = over;
+                        // A sweep held to the level it starts on would run into the slab's end.
+                        MovingBody const level{.bottom_mm = posOf(over) + k_up * k_rounding_mm,
+                                               .motion_mm = {travel, 0.0, 0.0},
+                                               .radius_mm = contactRadius(w)};
+                        if (firstSolidHit(joined.structures, level)) ++level_path_meets_slab;
                         for (int t = 0; t < 4; ++t) {
                             double const from = posOf(over).x;
                             double const asked = velOf(over).x * k_tick_s;
@@ -419,6 +425,7 @@ TEST(RoundSetBackTest, OutOfATroughOntoAFlushSlabTheEdgeIsNotFelt) {
         }
     }
     EXPECT_GT(crossed_both, 0) << "setup: some ticks cross the whole ramp";
+    EXPECT_GT(level_path_meets_slab, 0) << "setup: the slab stands above the level";
 }
 
 // --- touching nothing ----------------------------------------------------------------------------
