@@ -17,6 +17,7 @@
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/ui/scoreboard_layout.hpp"
 #include "src/unbound/ui/spawn_marker.hpp"
+#include "src/unbound/ui/spectator_group.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/color.hpp"
 #include "unbound/common/weapon/weapons.hpp"
@@ -428,29 +429,79 @@ void drawScoreboardBody(std::vector<unbound::ScoreRow> const& rows,
     }
 }
 
+/// \brief The height the spectators group takes under the blocks, its gap and the item spacing
+///   around it included: 0 for `rows` 0.
+/// \pre An ImGui frame is open.
+float spectatorGroupHeight(std::size_t rows) {
+    if (rows == 0) return 0.0f;
+    ImGuiStyle const& style = ImGui::GetStyle();
+    return (static_cast<float>(rows) *
+            (ImGui::GetTextLineHeight() + (2.0f * style.CellPadding.y))) +
+           k_scoreboard_block_gap_px + (2.0f * style.ItemSpacing.y);
+}
+
+/// \brief Draws the framed spectators group at the window's cursor: the label, and the names while
+///   `open`. Returns whether the label took a left click this frame.
+/// \pre The Scoreboard window is open and list.total > 0.
+[[nodiscard]] bool drawSpectatorGroup(SpectatorList const& list, bool open) {
+    ImGui::Dummy(ImVec2(0.0f, k_scoreboard_block_gap_px));
+    if (!ImGui::BeginTable("spectators", static_cast<int>(ui::k_spectator_names_per_line),
+                           ImGuiTableFlags_SizingFixedFit)) {
+        return false;
+    }
+    ImGui::TableNextRow();
+    ImGui::TableSetColumnIndex(0);
+    std::string const label = ui::spectatorGroupLabel(list.total, open) + "###spectators";
+    bool const clicked =
+        ImGui::Selectable(label.c_str(), false, ImGuiSelectableFlags_SpanAllColumns);
+    if (open) {
+        for (std::vector<std::string> const& line : ui::spectatorGroupLines(list)) {
+            ImGui::TableNextRow();
+            for (std::size_t i = 0; i < line.size(); ++i) {
+                ImGui::TableSetColumnIndex(static_cast<int>(i));
+                ImGui::TextUnformatted(line[i].c_str());
+            }
+        }
+    }
+    ImGui::EndTable();
+    ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(),
+                                        k_scoreboard_spectator_frame_color, 0.0f, 0,
+                                        k_scoreboard_frame_thickness_px);
+    return clicked;
+}
+
 }  // namespace
 
-void drawScoreboard(std::vector<unbound::ScoreRow> const& rows, unbound::ModeKind mode,
-                    ColorPalette const& palette, int window_width, int window_height) {
+void drawScoreboard(std::vector<unbound::ScoreRow> const& rows, ScoreboardSpectators spectators,
+                    unbound::ModeKind mode, ColorPalette const& palette, int window_width,
+                    int window_height) {
     float const top = static_cast<float>(window_height) * k_scoreboard_top_fraction;
     ImGui::SetNextWindowPos(ImVec2(static_cast<float>(window_width) * 0.5f, top), ImGuiCond_Always,
                             ImVec2(0.5f, 0.0f));
     ImGui::Begin("Scoreboard", nullptr,
                  ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
-                     ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings);
+                     ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings |
+                     ImGuiWindowFlags_NoNav |
+                     (spectators.clickable ? 0 : ImGuiWindowFlags_NoMouseInputs));
+    ImGuiID const open_id = ImGui::GetID("spectators_open");
+    bool const group_open = *ImGui::GetStateStorage()->GetBoolRef(open_id, spectators.start_open);
     std::vector<ui::ScoreboardColumn> const columns = ui::visibleScoreboardColumns(mode);
     std::vector<ui::ScoreboardBlock> const blocks = ui::layoutScoreboard(rows);
     // The window grows down from `top`; the rows that fit above the bottom margin, under the
-    // title bar and inside the padding and frames, are shown.
+    // title bar, inside the padding and frames and over the spectators group, are shown.
     ImGuiStyle const& style = ImGui::GetStyle();
-    float const table_height = static_cast<float>(window_height) - top -
-                               k_scoreboard_bottom_margin_px - ImGui::GetFrameHeight() -
-                               (2.0f * style.WindowPadding.y) - k_scoreboard_frame_thickness_px;
+    float const table_height =
+        static_cast<float>(window_height) - top - k_scoreboard_bottom_margin_px -
+        ImGui::GetFrameHeight() - (2.0f * style.WindowPadding.y) - k_scoreboard_frame_thickness_px -
+        spectatorGroupHeight(ui::spectatorGroupRows(spectators.list, group_open));
     std::size_t const row_capacity = ui::scoreboardRowCapacity(
         table_height, ImGui::GetTextLineHeight() + (2.0f * style.CellPadding.y),
         k_scoreboard_block_gap_px, blocks.size());
     drawScoreboardBody(rows, ui::fitScoreboardBlocks(blocks, rows, row_capacity), columns, palette,
                        ImGuiTableFlags_SizingFixedFit);
+    if (spectators.list.total > 0 && drawSpectatorGroup(spectators.list, group_open)) {
+        ImGui::GetStateStorage()->SetBool(open_id, !group_open);
+    }
     ImGui::End();
 }
 

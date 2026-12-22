@@ -297,7 +297,11 @@ class Renderer2d final : public Renderer {
             render::drawHitMarker(s.mouse_x / m_ui.scale, s.mouse_y / m_ui.scale,
                                   render::hitMarkerColor(s.hit_marker_blocked));
         if (s.show_scoreboard)
-            render::drawScoreboard(s.scoreboard, s.match.mode, palette, ui_w, ui_h);
+            render::drawScoreboard(s.scoreboard,
+                                   {.list = s.spectators,
+                                    .clickable = s.scoreboard_clickable,
+                                    .start_open = s.spectators_start_open},
+                                   s.match.mode, palette, ui_w, ui_h);
         ImGui::Render();
 
         // --- World ---

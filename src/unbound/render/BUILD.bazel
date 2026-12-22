@@ -1148,6 +1148,7 @@ cc_library(
         ":visuals",
         "//src/unbound/ui:scoreboard_layout",
         "//src/unbound/ui:spawn_marker",
+        "//src/unbound/ui:spectator_group",
         "//src/unbound/ui:tutorial_view",
         "//src/unbound/world:color_palette",
         "//src/unbound/world:team_palette",
@@ -1155,6 +1156,7 @@ cc_library(
         "//unbound/common:color",
         "//unbound/common:weapon",
         "//unbound/game:game_mode",
+        "//unbound/state:spectator_list",
         "@imgui",
     ],
 )
