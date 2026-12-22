@@ -531,7 +531,9 @@ struct ModelRenderResult {
 //
 // Deliberately simple: binds the LOOPBACK interface only (a local control
 // panel, unlike the game transports), one blocking connection at a time,
-// Connection: close. A request above 128 KiB, headers included, is closed
+// Connection: close. Every answer, errors included, carries Cache-Control:
+// no-store, so a browser never shows a page or script of an earlier build. A
+// request above 128 KiB, headers included, is closed
 // without an answer; a map save (mapEditorBodyCap) may have a body of up to
 // k_max_map_save_bytes beside headers of up to 128 KiB.
 // Answers only its own pages and local clients that are no browser page: every

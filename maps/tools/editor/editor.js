@@ -1901,15 +1901,13 @@
     state.zWindow.manual = false;
   }
 
-  /** \brief Loads `bytes` (a .unbmap bundle) into state.model, resetting undo/redo/selection and
-   *   fitting the view, the shared tail of openFile and openFromServer. `label`, when given, is
-   *   appended in parentheses to the status line (openFromServer's "maps/<name>_source"); omitted
-   *   for openFile so the file:// status line is unchanged. Returns the promise so callers attach
-   *   their own "open failed: ..." catch. */
-  function openBytes(bytes, label) {
-    return Editor.zip.read(bytes).then(function (entries) {
-      return Editor.model.fromBundle(entries);
-    }).then(function (model) {
+  /** \brief Loads `entries` (a map's files, {name: Uint8Array}) into state.model, resetting
+   *   undo/redo/selection and fitting the view, the shared tail of openFile and openFromServer.
+   *   `label`, when given, is appended in parentheses to the status line (openFromServer's
+   *   "maps/<name>_source"); omitted for openFile, whose map has no folder. Returns the promise so
+   *   callers attach their own "open failed: ..." catch. */
+  function showEntries(entries, label) {
+    return Editor.model.fromBundle(entries).then(function (model) {
       state.model = model;
       state.undoStack = [];
       state.redoStack = [];
@@ -1927,17 +1925,19 @@
 
   function openFile(file) {
     file.arrayBuffer().then(function (buf) {
-      return openBytes(new Uint8Array(buf));
+      return Editor.zip.read(new Uint8Array(buf));
+    }).then(function (entries) {
+      return showEntries(entries);
     }).catch(function (err) {
       setStatus("open failed: " + err.message);
     });
   }
 
-  /** \brief Opens the map named `name` from the running ./run_map_editor server: fetches its
-   *   bundle and loads it exactly as openFile does, discarding unsaved edits without a prompt. */
+  /** \brief Opens the map named `name` from the configure server: fetches its files and loads
+   *   them exactly as openFile does, discarding unsaved edits without a prompt. */
   function openFromServer(name) {
-    Editor.server.fetchBundle(name).then(function (bytes) {
-      return openBytes(bytes, "maps/" + name + "_source");
+    Editor.server.fetchFiles(name).then(function (entries) {
+      return showEntries(entries, "maps/" + name + "_source");
     }).catch(function (err) {
       setStatus("open failed: " + err.message);
     });
@@ -1966,23 +1966,13 @@
     });
   }
 
-  function save() {
-    if (!state.model) return;
-    var stem = manifestStem(state.model);
-    if (Editor.server.available() && !MAP_NAME_RE.test(stem)) {
-      setStatus("save failed: map name must match [a-z0-9_]+ (set name in the map panel)");
-      return;
-    }
-    Editor.model.toBundle(state.model).then(function (entries) {
-      var names = Object.keys(entries).sort();
-      return Editor.zip.write(names.map(function (name) { return { name: name, bytes: entries[name] }; }));
-    }).then(function (bytes) {
-      if (Editor.server.available()) {
-        return Editor.server.putBundle(stem, bytes).then(function (result) {
-          setStatus("saved " + result.dir + " (" + result.written + " files) — Bake to rebuild");
-          return refreshMapList();
-        });
-      }
+  /** \brief Offers `entries` ({name: Uint8Array}) as the download <stem>.unbmap. Rejects when the
+   *   zip cannot be written. */
+  function download(stem, entries) {
+    var names = Object.keys(entries).sort();
+    return Editor.zip.write(names.map(function (name) {
+      return { name: name, bytes: entries[name] };
+    })).then(function (bytes) {
       var blob = new Blob([bytes], { type: "application/octet-stream" });
       var url = URL.createObjectURL(blob);
       var a = document.createElement("a");
@@ -1993,15 +1983,33 @@
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
       setStatus("saved " + a.download);
+    });
+  }
+
+  /** \brief Saves the open map: with a server, into its source folder there; without one, as a
+   *   .unbmap download. Reports the outcome on the status line; does nothing without a map. */
+  function save() {
+    if (!state.model) return;
+    var stem = manifestStem(state.model);
+    if (Editor.server.available() && !MAP_NAME_RE.test(stem)) {
+      setStatus("save failed: map name must match [a-z0-9_]+ (set name in the map panel)");
+      return;
+    }
+    Editor.model.toBundle(state.model).then(function (entries) {
+      if (!Editor.server.available()) return download(stem, entries);
+      return Editor.server.putFiles(stem, entries).then(function (result) {
+        setStatus("saved " + result.dir + " (" + result.written + " files) — Bake to rebuild");
+        return refreshMapList();
+      });
     }).catch(function (err) {
       setStatus("save failed: " + err.message);
     });
   }
 
-  /** \brief Polls GET /api/bake every BAKE_POLL_MS while the bake of `stem` is "running" (the
-   *   server reports "running" before it answers the bake request); on "done" reports the
-   *   outcome on the status line (full tail to console.error on failure), on any other state
-   *   stops and reports that state; either way re-enables #bakeButton. */
+  /** \brief Polls Editor.server.bakeStatus() every BAKE_POLL_MS while the bake of `stem` is
+   *   "running" (the server reports "running" before it answers the bake request); on "done"
+   *   reports the outcome on the status line (the output's tail to console.error on failure), on
+   *   any other state stops and reports that state; either way re-enables #bakeButton. */
   function pollBake(stem) {
     Editor.server.bakeStatus().then(function (status) {
       if (status.state === "running") {
@@ -2014,7 +2022,7 @@
         return;
       }
       if (status.exitCode === 0) {
-        setStatus("bake ok: //maps:" + stem + " — restart ./play to load it");
+        setStatus("bake ok: " + stem + " — start a new game to play it");
       } else {
         var lines = status.tail ? status.tail.split("\n") : [];
         var lastLine = lines.length ? lines[lines.length - 1] : "";
@@ -2027,14 +2035,14 @@
     });
   }
 
-  /** \brief Bakes the on-disk maps/<name>_source (the Bazel genrule), not the in-memory model --
-   *   Save first if the edit should be included. Disables #bakeButton until the bake (or its
+  /** \brief Has the server bake the on-disk maps/<name>_source, not the in-memory model -- Save
+   *   first if the edit should be included. Disables #bakeButton until the bake (or its
    *   rejection) resolves. */
   function bake() {
     if (!state.model || !Editor.server.available()) return;
     var stem = manifestStem(state.model);
     dom.bakeButton.disabled = true;
-    setStatus("baking //maps:" + stem + "…");
+    setStatus("baking " + stem + "…");
     Editor.server.startBake(stem).then(function () {
       pollBake(stem);
     }).catch(function (err) {

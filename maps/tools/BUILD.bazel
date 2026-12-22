@@ -33,7 +33,7 @@ py_test(
 )
 
 # The portable map bundle (.unbmap) pack/unpack/check tool; the browser
-# editor under maps/tools/editor/ round-trips through this format.
+# editor (editor/) opens this format and, without a server, saves to it.
 py_test(
     name = "map_pack_test",
     srcs = [
@@ -48,22 +48,16 @@ py_test(
     target_compatible_with = ["@platforms//os:linux"],
 )
 
-# The local HTTP server behind ./run_map_editor: lists,
-# opens, saves and bakes maps/*_source/ for the browser editor.
+# The browser editor's structure colour defaults equal StructureStyle{}'s.
 py_test(
-    name = "map_editor_server_test",
-    srcs = [
-        "map_editor_server.py",
-        "map_editor_server_test.py",
-        "map_pack.py",
-    ],
+    name = "editor_style_defaults_test",
+    srcs = ["editor_style_defaults_test.py"],
     data = [
         "editor/model.js",
-        "//maps:ubdev_testbed_source_files",
         "//unbound/structure:structure_style.hpp",
     ],
     legacy_create_init = False,
-    main = "map_editor_server_test.py",
+    main = "editor_style_defaults_test.py",
     # A Linux-side authoring tool: the Windows box (no Python) skips it as
     # incompatible rather than failing `bazel test //...`.
     target_compatible_with = ["@platforms//os:linux"],
@@ -383,6 +377,7 @@ js_check_test(
 EDITOR_LOGIC = [
     "editor/png.js",
     "editor/zip.js",
+    "editor/frames.js",
     "editor/model.js",
     "editor/brushes.js",
     "editor/geometry.js",
@@ -402,6 +397,13 @@ js_test(
     name = "editor_model_test",
     includes = EDITOR_LOGIC,
     main = "editor_tests/model_test.js",
+)
+
+# Editor.frames' encoding, round trips and refusals.
+js_test(
+    name = "editor_frames_test",
+    includes = EDITOR_LOGIC,
+    main = "editor_tests/frames_test.js",
 )
 
 # Editor.geometry's AABBs, capsule ends, plan hits and segment distance.
