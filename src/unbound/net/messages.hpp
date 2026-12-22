@@ -108,8 +108,10 @@ enum class MessageType : std::uint8_t {
     k_snapshot_part = 45,  ///< server -> client: one part of a snapshot tick (record delta)
     k_poll_state = 46,     ///< server -> one client: its PollState (reliable)
     k_respawn_refused =
-        47,          ///< server -> one client: no body for its spawn request or death (reliable)
-    k_num_messages,  ///< always keep unnumbered at back
+        47,  ///< server -> one client: no body for its spawn request or death (reliable)
+    k_delay_batch = 48,  ///< server -> a delayed joiner: one DelayBatch (reliable)
+    k_delay_state = 49,  ///< server -> client: whether it watches delayed (reliable)
+    k_num_messages,      ///< always keep unnumbered at back
 };
 static_assert(toUnderlying(MessageType::k_hello) == 1);
 static_assert(toUnderlying(MessageType::k_server_info_request) == 12);

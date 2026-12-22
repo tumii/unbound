@@ -1131,6 +1131,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                     case MessageType::k_poll_state:
                         session_view.setPoll(decodePollState(datagram), nowNs());
                         break;
+                    case MessageType::k_delay_batch:
+                    case MessageType::k_delay_state:
+                        break;
                     default:
                         break;  // client never receives hello/input/spawn_request
                 }
