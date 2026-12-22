@@ -53,7 +53,7 @@ The reviews of the series left issue files. Five of them are small, sit in code 
 - `src/unbound/visibility/round_knowledge.hpp`, step 1: "prev entry known" becomes "prev entry known (one with the same id, owner and team_id; an id may be given out again)".
 - `src/unbound/session/session_sounds.hpp`: `PredictedExplosion::owner` with `///< who fired the round (`ExplosionEvent::owner`)`. In `SoundDiffer::emit` and `produceAuthoritativeSounds`, "no source_id" for the explosion becomes "its owner as source_id".
 - `src/unbound/shell/routing.hpp`, stage `k_spawn_release`: add "a left press on a spectator HUD control (over_hud_action, mouse not relative) is no such event".
-- `src/unbound/session/client_session.hpp`: where the map change's wait for the Welcome is described, add "The first Hello of that wait goes out 500 ms after it began, the next ones every 500 ms."
+- `src/unbound/session/client_session.hpp`: where the map change's wait for the Welcome is described, add "The first Hello of that wait goes out 500 ms after the new map is loaded, the next ones every 500 ms."
 
 ### Blast radius
 
@@ -69,7 +69,7 @@ None.
 2. For a watcher, no agent beam and no turret beam is drawn whose owner or turret is not drawn in the same frame. For every other viewer the overlays are as before.
 3. A deployable whose id an earlier one of another owner or team had is judged as a new one.
 4. The led and the differ's explosion sounds carry their owner; a led blast of an enemy the watcher's side knows of is audible although its round is in no list.
-5. A joined client that waits for a map's Welcome sends no Hello in the first 500 ms of the wait.
+5. A joined client that waits for a map's Welcome sends no Hello in the first 500 ms after the map was loaded.
 6. The five issue files and their link comments are gone; `python3 scripts/check_docs_refs.py --check` passes. `bazel test //...` is green.
 
 ## Test contract

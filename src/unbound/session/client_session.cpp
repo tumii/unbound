@@ -371,13 +371,17 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             session_view.setPoll({}, nowNs());
             joiner_link.local_id = k_unspawned_agent_id;
             joiner_link.awaiting_map_welcome = true;
-            last_hello = std::chrono::steady_clock::now();
             session_view.setWorld(WorldState{}, k_unspawned_agent_id, {}, ui::BodilessKind::k_owed,
                                   session_team);
             session_view.setPresentation(WorldPresentation{});
             session_view.publish(session_view_buffer);
         }
         reload_map_for(info.map_name);
+        // Restarted only after the blocking load: a Welcome that arrived during it is received
+        // before the first Hello of the wait is due.
+        if (map_changing && joiner_link.awaiting_map_welcome) {
+            last_hello = std::chrono::steady_clock::now();
+        }
     };
     // The announced sim rules (phase + friendly_fire): a snapshot never
     // carries friendly_fire (see SessionRules), so this sticky value re-applies
@@ -1326,9 +1330,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         // iteration simply skips it (adopt_session_info already published a bodiless view, and
         // the host resends the Welcome within the same tick it dropped SessionInfo, so this
         // branch normally lasts zero iterations). If the pair was lost outright, re-Hello on
-        // the same 500ms cadence the initial handshake uses, first 500 ms after the wait began
-        // -- GameHost::onHello answers a known peer with a fresh k_session_info + k_welcome for
-        // its KEPT id (never a new one), so this recovers without a full reconnect.
+        // the same 500ms cadence the initial handshake uses, first 500 ms after the new map
+        // is loaded -- GameHost::onHello answers a known peer with a fresh k_session_info +
+        // k_welcome for its KEPT id (never a new one), so this recovers without a full reconnect.
         if (!client) {
             if (joiner_link.awaiting_map_welcome) {
                 auto const now = std::chrono::steady_clock::now();
