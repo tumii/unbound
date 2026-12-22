@@ -1956,6 +1956,7 @@
   /** \brief Opens the map named `name` from the configure server: fetches its files and loads
    *   them exactly as openFile does, replacing the open map. It asks nothing: the caller has asked
    *   before (mayDiscardEdits). */
+  // ISSUE 26-12-22-22 An edit made while a chosen map is still loading is lost without a question
   function openFromServer(name) {
     Editor.server.fetchFiles(name).then(function (entries) {
       return showEntries(entries, "maps/" + name + "_source");
