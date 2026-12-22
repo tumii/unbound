@@ -758,6 +758,7 @@ cc_test(
         "//src/unbound/shell:session_datums",
         "//src/unbound/sync",
         "//src/unbound/sync:latched_input_buffer",
+        "//src/unbound/world:chat",
         "//src/unbound/world:map_data",
         "//unbound/common:suit",
         "//unbound/common:types",

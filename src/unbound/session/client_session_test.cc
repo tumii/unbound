@@ -2176,7 +2176,7 @@ class SpawnWelcomeTest : public ::testing::Test {
         m_link.emplace(*m_udp);
     }
 
-    void start(int drop_real_welcomes) {
+    void start(int drop_real_welcomes, std::string const& map_name = "test") {
         m_link->drop_real_welcomes = drop_real_welcomes;
         m_host.emplace(
             m_map, WorldState{}, &*m_link,
@@ -2190,7 +2190,7 @@ class SpawnWelcomeTest : public ::testing::Test {
                                          Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false});
         m_client = std::jthread(
             runClientThread, &m_input, &m_view, &m_respawn, &m_identity_buf, &m_team, &m_suicide,
-            &m_chat, &m_sounds, &m_scenes, &m_map, std::string("test"), std::string("127.0.0.1"),
+            &m_chat, &m_sounds, &m_scenes, &m_map, map_name, std::string("127.0.0.1"),
             m_udp->localPort(), PlayerIdentity{},
             /*replay_buffer=*/nullptr, replay::Settings{},
             /*playback_commands=*/nullptr, /*spawn_release_buffer=*/nullptr,
@@ -2267,6 +2267,70 @@ TEST_F(SpawnWelcomeTest, AnAdmittedClientIgnoresARawRefusalButNotAKick) {
     EXPECT_EQ(m_view.read().connect.refusal, ConnectRefusal::k_kicked);
     // A refusal is final: the thread ends by itself.
     m_client.join();
+}
+
+/// \brief The joiner's published epochs across what the host does to it: `world_epoch` changes when
+///   the world is replaced, `round_epoch` then and at every respawn too.
+class JoinerEpochTest : public SpawnWelcomeTest {
+   protected:
+    /// \brief The joiner's view once it has its first body.
+    SessionView spawned() {
+        // The host announces the map the client starts on, so nothing is a map change yet.
+        std::string const map_name = "maps/ubdev_testbed.map.ubd";
+        start(/*drop_real_welcomes=*/0, map_name);
+        m_host->configureServerInfo("test", map_name, 8, false);
+        EXPECT_TRUE(pumpUntil([&] { return hasBody(); }, k_session_wait_deadline))
+            << "the joiner never got its body";
+        pumpFor(std::chrono::milliseconds(100));
+        return m_view.read();
+    }
+};
+
+TEST_F(JoinerEpochTest, ARespawnChangesOnlyTheRoundEpoch) {
+    SessionView const first = spawned();
+    m_suicide.publish(SuicideRequest{/*request_id=*/1});
+    ASSERT_TRUE(pumpUntil(
+        [&] {
+            SessionView const v = m_view.read();
+            return v.local.has_body && v.local.state.spawn.hold_until_release &&
+                   v.round_epoch != first.round_epoch;
+        },
+        k_session_wait_deadline))
+        << "the held body a death is answered with must change the round epoch";
+    EXPECT_EQ(m_view.read().world_epoch, first.world_epoch);
+}
+
+TEST_F(JoinerEpochTest, ANewMapAndARebuildOfTheSameOneChangeBothEpochs) {
+    SessionView before = spawned();
+    for (std::string const stem : {"ubdev_testbed", "ubd_cave"}) {
+        SCOPED_TRACE(stem);
+        m_host->changeMap(stem, stem == "ubd_cave" ? loadMap("maps/ubd_cave.map.ubd") : m_map,
+                          WorldState{});
+        ASSERT_TRUE(pumpUntil([&] { return m_view.read().world_epoch != before.world_epoch; },
+                              std::chrono::seconds(3)));
+        EXPECT_NE(m_view.read().round_epoch, before.round_epoch);
+        pumpFor(std::chrono::milliseconds(300));
+        before = m_view.read();
+    }
+}
+
+TEST_F(JoinerEpochTest, AReconnectChangesBothEpochs) {
+    SessionView const first = spawned();
+    // The host goes silent until the joiner, its connection declared lost, says Hello again.
+    bool hello = false;
+    auto const deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+    while (!hello && std::chrono::steady_clock::now() < deadline) {
+        for (Datagram const& d : m_udp->receive()) {
+            hello = hello || (!d.bytes.empty() && messageType(d.bytes) == MessageType::k_hello);
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    ASSERT_TRUE(hello) << "test setup: the joiner never declared its connection lost";
+    EXPECT_EQ(m_view.read().world_epoch, first.world_epoch) << "the outage alone replaces nothing";
+    EXPECT_TRUE(pumpUntil([&] { return m_view.read().world_epoch != first.world_epoch; },
+                          std::chrono::seconds(5)))
+        << "the Welcome that ends the outage must change the world epoch";
+    EXPECT_NE(m_view.read().round_epoch, first.round_epoch);
 }
 
 }  // namespace
