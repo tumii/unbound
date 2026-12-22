@@ -11,6 +11,7 @@ namespace unbound {
 /// \brief The sound thread's output rate in Hz (stereo float).
 inline constexpr int k_sound_sample_rate = 44'100;
 
+struct SoundKnowledge;
 class SoundQueue;
 class SoundTap;
 class SoundSceneQueue;
@@ -31,11 +32,16 @@ class SnapshotBuffer;
 ///   While the tap is disabled or null, the poll renders as described above and pushes each
 ///   device chunk to an enabled tap with the render time passed to renderChunk. Without an audio
 ///   device nothing is pushed.
-/// \pre every pointer except `tap` is non-null; every non-null pointer outlives the call.
+///   `knowledge` (nullable, null like a list that is not `active`): read each poll, after `queue`
+///   is drained; an event for which `soundAudible` is false is dropped when it is drained, and the
+///   mixer gets `audibleScene` of the scene. An event is judged once, with the list of the poll
+///   that drains it.
+/// \pre every pointer except `tap` and `knowledge` is non-null; every non-null pointer
+///   outlives the call.
 void runSoundThread(std::stop_token stop_token, SoundQueue* queue,
                     SnapshotBuffer<ListenerPose>* listener, SoundSceneQueue* scenes,
                     SnapshotBuffer<float>* master_volume,
                     SnapshotBuffer<SoundKindVolumes>* kind_volumes, VoiceBanks const* banks,
-                    SoundTap* tap);
+                    SoundTap* tap, SnapshotBuffer<SoundKnowledge>* knowledge);
 
 }  // namespace unbound

@@ -27,6 +27,7 @@ inline constexpr std::chrono::milliseconds k_min_renew_period{30'000};
 [[nodiscard]] std::chrono::milliseconds renewPeriodFor(std::uint32_t granted_lease_seconds);
 
 /// \brief RAII owner of the host's UPnP port-forward thread for one UDP port.
+/// \todo ISSUE 26-12-22-33 Closing a host can wait 8 s for a gateway search
 /// \detail `enabled` false (GameConfig::upnp false) makes every member a no-op: no thread starts,
 ///   nothing touches the network, construction and destruction both return immediately. `enabled`
 ///   true starts a std::jthread that calls requestUdpPortMapping once and prints the one
@@ -43,9 +44,11 @@ inline constexpr std::chrono::milliseconds k_min_renew_period{30'000};
 ///   default), which the next period computes as if the gateway had granted a permanent lease --
 ///   so a failed renewal keeps retrying at that same fallback period (half the requested
 ///   constant, still floored at 30s) until stopped, with no backoff. Destruction requests the
-///   thread to stop and joins it; the thread notices the stop request within a short poll interval
-///   and then calls releaseUdpPortMapping once before exiting, so destruction is bounded by roughly
-///   one discovery timeout, not by however long is left before the next renewal.
+///   thread to stop and joins it. A sleeping thread notices within a short poll interval, so
+///   destruction does not wait for the next renewal; a thread inside a request finishes that call
+///   first. A thread whose first request mapped the port calls releaseUdpPortMapping once before
+///   exiting. Both calls block for their discovery, several times its timeout while no gateway
+///   answers (net/port_mapping.hpp), and destruction waits for it.
 /// \pre port != 0.
 class HostPortMapping {
    public:

@@ -9,6 +9,7 @@ filegroup(
     srcs = glob(["default.*.cfg"]) + [
         "rabbit.server.cfg",
         "ftdm.server.cfg",
+        "competitive.server.cfg",
         # The newcomer loadouts, read by config:player_set's freshPlayerConfig.
         "tutorial.loadouts.cfg",
         # The graphics presets, selectable in every graphics config bar.
@@ -32,7 +33,10 @@ filegroup(
 cc_test(
     name = "shipped_hud_test",
     srcs = ["shipped_hud_test.cc"],
-    data = [":default_cfgs"],
+    data = [
+        ":capture_hud_cfgs",
+        ":default_cfgs",
+    ],
     deps = [
         "//src/unbound/config",
         "//src/unbound/render:hud_layout",

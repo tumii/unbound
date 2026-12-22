@@ -125,6 +125,10 @@ void clearJetTrails(JetTrailField& field);
 ///   increments `frame`. Equal times (a paused game drawn again) keep every trail.
 void beginJetTrailFrame(JetTrailField& field, std::int64_t now_ns);
 
+/// \brief Removes every trail, open or closed, of the agents in `agent_ids`; the rest keep their
+///   order. `frame_ns` and `frame` are unchanged; an id with no trail is ignored.
+void dropAgentJetTrails(JetTrailField& field, std::span<std::uint64_t const> agent_ids);
+
 /// \brief Records that the pods in `firing` of agent `agent_id` fire this frame, at
 ///   `field.frame_ns`. Pods of the agent not listed are not touched (they close in
 ///   `finishJetTrailFrame`).

@@ -58,6 +58,15 @@ inline constexpr RenderColor k_course_target_color{0.35F, 0.85F, 1.0F, 1.0F};
 /// \brief The colour of a course letter whose leg is done.
 inline constexpr RenderColor k_course_done_sign_color{0.0F, 0.0F, 0.0F, 1.0F};
 
+/// \brief Which authored layout a drawn layout was resolved from: the activeHudLayout address and
+///   HotReloadState::layouts_generation. The followed team and the watcher's team are not part of
+///   it: element indices name the same elements for every team.
+struct HudLayoutOrigin {
+    render::HudLayout const* source = nullptr;
+    std::uint64_t generation = 0;
+    [[nodiscard]] friend bool operator==(HudLayoutOrigin const&, HudLayoutOrigin const&) = default;
+};
+
 /// \brief The HUD and scene state carried from frame to frame.
 /// \todo ISSUE 26-10-17-18 The frame assembly's interim shape
 /// \todo ISSUE 26-10-17-17 HUD and menu overlaps seen in the scene viewer
@@ -65,8 +74,8 @@ struct AssemblyState {
     /// Every bot's suit as last seen alive, by agent id: a pruned dead bot keeps its bot_<suit>
     /// name for the rest of the session. Never erased.
     std::unordered_map<std::uint64_t, suit::SuitType> bot_suit_memory;
-    /// The overview's agent source (ego with a body, then every other agent), reused across
-    /// frames.
+    /// The overview's agent source (ego with a body, then every other agent, for a team watcher
+    /// only those its team knows of), reused across frames.
     std::vector<PlayerState> overview_agents;
     /// The overview frame last assembled; FrameAssembly::hud.overview points here.
     OverviewFrame overview_frame;
@@ -82,14 +91,19 @@ struct AssemblyState {
     /// FrameAssembly::hud.followed points into it, so that pointer stays valid until the next
     /// assembleFrame on this state (or until this state is destroyed).
     std::vector<PlayerState> spectator_targets;
-    /// The spectator player-list rows last built (the HUD's clicks hit what was drawn).
+    /// The spectator player-list rows last built (the HUD's clicks hit what was drawn); for a team
+    /// watcher only its own team's, for a teamless one its own and the flag carriers'.
     std::vector<render::SpectatorRow> spectator_rows;
     /// The timeline scrub in progress: the element index it drags on and the last time sent.
     std::optional<std::size_t> scrub_timeline_index;
     std::int64_t scrub_last_ns = 0;
+    /// The drawn layout's origin (drawn_origin) when the timeline scrub started.
+    HudLayoutOrigin scrub_timeline_origin;
     /// The speed-bar drag in progress: the speed_dial element index and the last speed sent.
     std::optional<std::size_t> scrub_speed_index;
     int scrub_last_percent = 0;
+    /// The drawn layout's origin (drawn_origin) when the speed-bar drag started.
+    HudLayoutOrigin scrub_speed_origin;
     int frame_count = 0;                   ///< frames counted in the current fps window
     double fps = 0.0;                      ///< the frame rate of the last full window
     std::int64_t fps_window_start_ns = 0;  ///< when the current fps window started
@@ -108,9 +122,26 @@ struct AssemblyState {
     /// layout is the teamless one (set by beginAssemblyFrame).
     bool teamless = false;
     /// This frame: the followed agent's player layout replaces the spectator layout (set by
-    /// assembleFrame; read by activeHudLayout and updateHudPointer, so they see last frame's value
-    /// until assembleFrame runs).
+    /// assembleFrame; read by activeHudLayout, which sees last frame's value until assembleFrame
+    /// runs).
     bool follow_hud_active = false;
+    /// This frame: the team whose follow keys the drawn layout resolves and whose voice timers the
+    /// player layout's boxes show: the followed agent's (set by assembleFrame right after
+    /// follow_hud_active), or nullopt without a followed agent and while the player layout
+    /// (follow_hud_active) draws a kill-cam or highlight.
+    std::optional<std::uint8_t> followed_team;
+    /// resolveFollowLayout(activeHudLayout(...), followed_team) as last built by assembleFrame,
+    /// without the other numbered teams' player lists for a team watcher (see assembleFrame);
+    /// what the HUD draws, hits and takes its chat and voice menu rects from. Empty before the
+    /// first assembleFrame.
+    render::HudLayout drawn_layout;
+    /// The key drawn_layout was built for: its origin (the activeHudLayout address and the
+    /// reload's layouts_generation), followed_team and the numbered team of the frame's team
+    /// watcher (nullopt without one); drawn_built is false until the first build.
+    HudLayoutOrigin drawn_origin;
+    std::optional<std::uint8_t> drawn_team;
+    std::optional<std::uint8_t> drawn_watcher_team;
+    bool drawn_built = false;
     /// The spectator's HUD is hidden (bind_spec_hud); false again whenever the spectator HUD ends.
     bool hud_hidden = false;
 };
@@ -229,6 +260,8 @@ struct FrameAssembly {
     bool ego_in_world = false;
     /// This frame draws no HUD (AssemblyState::hud_hidden while the spectator HUD is on).
     bool hud_hidden = false;
+    /// Whether this frame shows a team watcher's view: only what its side knows of.
+    bool watcher = false;
     /// The K/M death prompt, when it shows (set by stepShell, never assembleFrame).
     std::optional<DeathPromptView> death_prompt;
 };
@@ -266,18 +299,22 @@ void beginAssemblyFrame(AssemblyState& state, SessionView const& view, ShellSess
 [[nodiscard]] render::HudLayout const& spectatorHudLayout(AssemblyState const& state,
                                                           HotReloadState const& reload);
 
-/// \brief The HUD layout this frame draws: an empty layout while hud_hidden and
-///   spectator_hud_active; else `spectatorHudLayout(state, reload)` while spectator_hud_active and
-///   not follow_hud_active; else the player layout.
+/// \brief The authored HUD layout this frame's drawn layout is resolved from: an empty layout
+///   while hud_hidden and spectator_hud_active; else `spectatorHudLayout(state, reload)` while
+///   spectator_hud_active and not follow_hud_active; else the player layout.
 [[nodiscard]] render::HudLayout const& activeHudLayout(AssemblyState const& state,
                                                        HotReloadState const& reload);
 
+/// \brief The layout the HUD draws this frame: `state.drawn_layout` (see assembleFrame); before
+///   the first assembleFrame, an empty layout.
+[[nodiscard]] render::HudLayout const& drawnHudLayout(AssemblyState const& state);
+
 /// \brief The spectator HUD's pointer for one frame: a press on an action and the drags in
 ///   progress.
-/// \detail Nothing happens to a press while the spectator layout is not the active one
-///   (spectator_hud_active false, or follow_hud_active true). While hud_hidden and
-///   spectator_hud_active, the active layout is empty, so no press hits. A press is hit-tested
-///   (render::spectatorHudHit) against the active layout at `in.display_width` x
+/// \detail Nothing happens to a press while spectator_hud_active is false. A press is hit-tested
+///   (render::spectatorHudHit) against `drawnHudLayout(state)`, the layout the last assembleFrame
+///   built (the follow views' player layout included; empty, so nothing hits, when that frame's
+///   HUD was hidden, even if hud_hidden has changed since), at `in.display_width` x
 ///   `in.display_height` (each side at least 1 px) at the press position divided by
 ///   `in.ui_scale` (presses and `mouse_x` are window pixels, the layout is logical), with last
 ///   frame's spectator_rows and the view's playback when it is active.
@@ -286,21 +323,27 @@ void beginAssemblyFrame(AssemblyState& state, SessionView const& view, ShellSess
 ///   k_faster and k_slower issue the playback command of the same name, and
 ///   SpectatorHudActionKind::k_reset_speed issues PlaybackCommandKind::k_reset; k_set_speed issues
 ///   a k_set_speed command at playbackPercentAtFraction(fraction) and starts the speed-bar drag.
-///   Without a press, a scrub in progress (spectator HUD on, playback active, element index inside
-///   the layout) issues k_jump_to at the time under `mouse_x / in.ui_scale` when it differs from
-///   the last sent, and a speed-bar drag issues k_set_speed reading `mouse_x / in.ui_scale` the
-///   same way; a drag whose conditions fail ends, also when the spectator layout stops being the
-///   active one. spectator_rows are the ones the last assembleFrame built (the HUD hits what was
-///   drawn) and spectator_hud_active the one beginAssemblyFrame set. stepShell runs this before the
-///   frame's hot reload, so `reload` holds the layouts as last frame left them; a follow_agent is
-///   applied by stepShell to the cameras (followFromHud) before the cameras' watching update.
+///   Without a press, a scrub in progress (spectator_hud_active, playback active, element index
+///   inside the drawn layout) issues k_jump_to at the time under `mouse_x / in.ui_scale` when it
+///   differs from the last sent, and a speed-bar drag issues k_set_speed reading `mouse_x /
+///   in.ui_scale` the same way; a drag whose conditions fail ends. A drag also ends when the drawn
+///   layout it started on has been replaced by one of another origin: another source layout
+///   (spectator, teamless spectator, player, or the empty one of a hidden HUD) or another
+///   layouts_generation. A change of only the followed team or the watcher's team, on the same
+///   source and generation, keeps the drag, since the element index still names the same element.
+///   spectator_rows are the ones the last assembleFrame built (the HUD hits what was drawn) and
+///   spectator_hud_active the one beginAssemblyFrame set. A follow_agent is applied by stepShell to
+///   the cameras (followFromHud) before the cameras' watching update.
 /// \pre in.view is non-null.
 HudPointerOutput updateHudPointer(AssemblyState& state, FrameInputs const& in,
-                                  HotReloadState const& reload, HudPointerInputs const& pointer,
-                                  RequestState& ids, ShellRequests& requests);
+                                  HudPointerInputs const& pointer, RequestState& ids,
+                                  ShellRequests& requests);
 
-/// \brief Ends the timeline scrub and the speed-bar drag (the left button's release, or a changed
-///   spectator layout).
+/// \brief Ends the timeline scrub and the speed-bar drag at once (the left button's release, or a
+///   re-parsed spectator layout).
+/// \detail Not the only end: updateHudPointer ends a drag itself when the drawn layout's origin is
+///   no longer the one it started on (a re-parsed player layout, a view switch between the
+///   spectator and the player layout, a hidden or shown HUD).
 void endHudDrags(AssemblyState& state);
 
 /// \brief The sub-tick fraction of this frame's drawn poses.
@@ -334,8 +377,18 @@ void endHudDrags(AssemblyState& state);
 ///   spectator_hud_active; cameras.spectating and not cameras.debug_spectate; there is a followed
 ///   agent; context.spectator_frame is set and its follow_id is that agent's id; its view is
 ///   k_first or k_third. Otherwise it is false: in freelook, free fly, top view, a fly-to, debug
-///   spectate, and without a spectator frame. While it is true, hud.layout is the player layout,
-///   hud.spectator_layout is false, spectator_rows are cleared and hud.spectator_rows is null.
+///   spectate, and without a spectator frame. While it is true, drawn_layout is resolved from
+///   the player layout and hud.spectator_layout is false.
+///   followed_team is set to the followed agent's spawn.team_id, or nullopt without a followed
+///   agent and while follow_hud_active is true during a kill-cam (death.killcam_on) or a highlight
+///   (view.highlight.active): the player layout then draws no `when=follow` and no `team=follow`
+///   element, mirrors nothing and its voice timer boxes show every team. A kill-cam or highlight
+///   in freelook draws the spectator layout and keeps the followed agent's team.
+///   drawn_layout is rebuilt as resolveFollowLayout(activeHudLayout(state, reload),
+///   followed_team), less the lists a team watcher does not see (below), when the key
+///   (activeHudLayout's address, reload.layouts_generation, followed_team, the watcher's numbered
+///   team) differs from the stored one or none is stored, and hud.layout = &state.drawn_layout. A
+///   layout edited in place without a new layouts_generation is not seen.
 ///   While hud_hidden and spectator_hud_active are both true, hud.layout is an empty layout,
 ///   hud.spectator_layout is false, spectator_rows are cleared and hud.spectator_rows is null,
 ///   hud.follow_announcement is empty and FrameAssembly::hud_hidden is true (also during a
@@ -349,31 +402,34 @@ void endHudDrags(AssemblyState& state);
 ///   scene.roster, and scene.view_mode is k_third, so the follow camera never sits inside a drawn
 ///   ego and no first-person arms are drawn for it. The ego is in the world when it has a body and
 ///   no kill-cam is on. scene.ego_gender is genderFromName(config.player_gender), k_male when
-///   that is nullopt. While the spectator layout is drawn (spectator_hud_active and not
-///   follow_hud_active), spectator_rows are rebuilt from the agents (ego
-///   in the world first, then every other) with the followed agent marked; otherwise they are
-///   cleared. overview_agents and overview_frame are rebuilt the same way, the viewer being the
-///   followed agent, else the ego in the world, else none, with `in.knowledge` as the source's
-///   knowledge and `*view.flags` as its flags; while context.tutorial is non-null and its
-///   show_flags is false, overview_frame.flags is empty (the minimap and map screen show no flags
-///   before the tutorial's grab step); scene.knowledge = in.knowledge. The follow announcement
-///   shows the followed name while ui::followAnnouncementAlpha of its age is above 0 and
-///   context.modal_open is false (a modal screen has focus: no announcement over it). Timing:
-///   hud.fps = state.fps; scene.now_ns = in.now_ns, scene.snapshot_ns =
-///   toNanos(view.local.world_tick), scene.snapshot_arrival_ns = state.snapshot_arrival_ns,
-///   scene.tick_wall_ns = context.tick_wall_ns, scene.agent_frac = scene.pose_frac =
-///   context.sub_tick_frac. The scene input copies the camera (no override and fly_active false,
-///   then the spectator frame's override, fly_active = whether it has one, and its look when set;
-///   then, while context.death_cam_pose has a value and death.killcam_on is false (a kill-cam
-///   plays over the death cam), scene.camera_override = context.death_cam_pose and
-///   scene.fly_active = true), the third-person rig of the followed
-///   port (third-person follow) or of the mouselook view (k_third), the ego, the others and the
-///   world lists. The overlays: the config's suit model, self view (an unparseable `self_view`
-///   token falls back to k_med), body motion, death debris, glow, local lights and tilt; the live
-///   spawn pick; the spawn zones (show_spawn_zones) off play and connecting and only when the map
-///   has spawn zones (the picking team's, dimmed while the exit refusal blinks off);
-///   spawn_zone_veil = ui::spawnVeilAlpha(in.now_ns - funnel.spawn_veil_at_ns) *
-///   ui::k_spawn_veil_max_alpha while show_spawn_zones and funnel.spawn_veil_at_ns is set, else 0
+///   that is nullopt. While spectator_hud_active and the HUD is not hidden (the follow
+///   views included), spectator_rows are rebuilt from the agents (given as ego in the world
+///   first, then every other; the rows come sorted by team, then agent id,
+///   ui/spectator_rows.hpp; a team watcher keeps only its own team's rows, a teamless one its own
+///   and the flag carriers', see below) with the followed agent marked, and hud.spectator_rows
+///   points at them; otherwise they are cleared and hud.spectator_rows is null. overview_agents and
+///   overview_frame are rebuilt the same way, the viewer being the followed agent, else the ego in
+///   the world, else none, with `in.knowledge` as the source's knowledge and `*view.flags` as its
+///   flags; while context.tutorial is non-null and its show_flags is false, overview_frame.flags is
+///   empty (the minimap and map screen show no flags before the tutorial's grab step);
+///   scene.knowledge = in.knowledge. The follow announcement shows the followed name while
+///   ui::followAnnouncementAlpha of its age is above 0 and context.modal_open is false (a modal
+///   screen has focus: no announcement over it). Timing: hud.fps = state.fps; scene.now_ns =
+///   in.now_ns, scene.snapshot_ns = toNanos(view.local.world_tick), scene.snapshot_arrival_ns =
+///   state.snapshot_arrival_ns, scene.tick_wall_ns = context.tick_wall_ns, scene.agent_frac =
+///   scene.pose_frac = context.sub_tick_frac. The scene input copies the camera (no override and
+///   fly_active false, then the spectator frame's override, fly_active = whether it has one, and
+///   its look when set; then, while context.death_cam_pose has a value and death.killcam_on is
+///   false (a kill-cam plays over the death cam), scene.camera_override = context.death_cam_pose
+///   and scene.fly_active = true), the third-person rig of the followed port (third-person follow)
+///   or of the mouselook view (k_third), the ego, and the view's others and world lists, for a team
+///   watcher only what its team knows of them (see below). The overlays: the config's suit model,
+///   self view (an unparseable `self_view` token falls back to k_med), body motion, death debris,
+///   glow, local lights and tilt; the live spawn pick; the spawn zones (show_spawn_zones) off play
+///   and connecting and only when the map has spawn zones (the picking team's, dimmed while the
+///   exit refusal blinks off); spawn_zone_veil = ui::spawnVeilAlpha(in.now_ns -
+///   funnel.spawn_veil_at_ns)
+///   * ui::k_spawn_veil_max_alpha while show_spawn_zones and funnel.spawn_veil_at_ns is set, else 0
 ///   (show_spawn_zones is the only screen gate, so the veil shows on any non-play, non-connecting
 ///   screen of a map with spawn zones). While show_spawn_zones, with panels =
 ///   funnelPanelsOf(funnel, *in.session): panels.team k_active -> spawn_zone_team is
@@ -381,28 +437,46 @@ void endHudDrags(AssemblyState& state);
 ///   hovered; any other !panels.map_active -> spawn_zone_own_dimmed true (the hover does not
 ///   count); !panels.map_active -> spawn_zone_veil is ui::k_map_inactive_veil_alpha in place of the
 ///   refused-pick veil; panels.map_active leaves the values above. The view's spawn markers that
-///   spawnMarkerVisibleTo(entry.team_id, pickingTeam(funnel)) accepts (roster
-///   colours and name, else grey "player"; an exclusion ring of reservation_distance_mm on the
-///   picking team's side) plus, in local play off play, the remembered spawn in the player's
-///   colours (never filtered); the tutorial's checkpoint marker in its own fixed hue, chosen so the
-///   marker never reads as a team, a spawn zone or a deployable; course_props, one per
-///   context.tutorial->props entry in order (empty without a tutorial): the centre copied, `suit` =
-///   the TutorialProp's suit when is_suit (weapon left k_none), else `weapon` = its weapon (suit
-///   empty), outline_half_x_mm / outline_half_y_mm / floor_z_mm = its half_x_mm / half_y_mm /
-///   floor_z_mm; course_glows, one per context.tutorial->glows entry in order (centre, radius, and
-///   colour with alpha 1, copied; empty without a tutorial); show_flag_markers, false exactly while
-///   context.tutorial is non-null and its show_flags is false (true without a tutorial); the
-///   scoreboard rows (ui::scoreRowsFrom with bot_suit_memory) while Tab is held at the pump and
-///   context.chat_input_open is false, or context.track_scoreboard is true, or app_mode is
-///   k_birds_eye_select_spawn with panels.scoreboard_over_lower (show_scoreboard is Tab held with
-///   the chat field closed, or track_scoreboard), where,
-///   while context.tutorial is non-null and its show_teams is false, every row's team_id is 0 (one
-///   table); and
+///   spawnMarkerVisibleTo(entry.team_id, pickingTeam(funnel)) accepts (roster colours and name,
+///   else grey "player"; an exclusion ring of reservation_distance_mm on the picking team's side)
+///   plus, in local play off play, the remembered spawn in the player's colours (never filtered);
+///   the tutorial's checkpoint marker in its own fixed hue, chosen so the marker never reads as a
+///   team, a spawn zone or a deployable; course_props, one per context.tutorial->props entry in
+///   order (empty without a tutorial): the centre copied, `suit` = the TutorialProp's suit when
+///   is_suit (weapon left k_none), else `weapon` = its weapon (suit empty), outline_half_x_mm /
+///   outline_half_y_mm / floor_z_mm = its half_x_mm / half_y_mm / floor_z_mm; course_glows, one per
+///   context.tutorial->glows entry in order (centre, radius, and colour with alpha 1, copied; empty
+///   without a tutorial); show_flag_markers, false exactly while context.tutorial is non-null and
+///   its show_flags is false (true without a tutorial); the scoreboard rows (ui::scoreRowsFrom with
+///   bot_suit_memory) while Tab is held at the pump and context.chat_input_open is false, or
+///   context.track_scoreboard is true, or app_mode is k_birds_eye_select_spawn with
+///   panels.scoreboard_over_lower (show_scoreboard is Tab held with the chat field closed, or
+///   track_scoreboard), where, while context.tutorial is non-null and its show_teams is false,
+///   every row's team_id is 0 (one table); and
 ///   `*context.match` copied (a default MatchHudView, and hud.match null, when context.match is
 ///   null). The hit marker and the death prompt are not assembled here. Runs after every other
 ///   module's update of the frame and after the hot reload: it reads `funnel`, `death`, `cameras`
 ///   and `reload` as this frame left them; spectator_hud_active is the value beginAssemblyFrame
 ///   took from last frame's death state.
+/// \detail Team watcher: `watcher` = !cameras.debug_spectate && in.knowledge &&
+///   in.round_knowledge && (spectator_hud_active || death.death_cam_posed || on_spawn_map), with
+///   on_spawn_map = screen.app_mode is k_birds_eye_select_spawn and the local player has no body or
+///   spawnHeld(view.local). `death` is this frame's, so the first frame of a death cam is filtered
+///   although spectator_hud_active is still false. FrameAssembly::watcher is its value. With it,
+///   filterSceneForWatcher(*in.knowledge, *in.round_knowledge) applies to scene.bots,
+///   scene.projectiles, scene.ended_rounds, scene.deployables and scene.explosions;
+///   overview_agents keep only agentShownToWatcher agents and the overview frame is built from the
+///   filtered projectiles, explosions and ended rounds; with a numbered watcher team w
+///   (in.knowledge->side.team_id in 1..k_max_teams) spectator_rows keep only rows of team w, and
+///   drawn_layout disables every enabled player_list element that, once resolved for the followed
+///   team, is of a numbered team (1..render::k_hud_max_team) other than w (a team-0 list stays and
+///   shows team w's rows). With a teamless watcher (in.knowledge->side.team_id 0) spectator_rows
+///   keep only the row with in.knowledge->side.agent_id and those of the agents in
+///   state.spectator_targets (a flag's carrier), and no list is disabled. These rules hold
+///   in the follow views' player layout as in the spectator layouts. scene.rubber_patches,
+///   scene.flags and scene.roster are never filtered. Without `watcher` these scene lists equal the
+///   view's, plus the debug-spectate ego. scene.withheld_agents and scene.withheld_deployables are
+///   `withheldFromWatcher` of the view's others and deployables; both are empty without `watcher`.
 /// \detail `scene.aim_clamp` is `view.constraint.plane`.
 ///   The minimap: its viewer is the followed agent when there is one, else the ego when
 ///   ego_in_world, else none (the same viewer as the overview frame's). With a viewer, level =
@@ -417,6 +491,7 @@ void endHudDrags(AssemblyState& state);
 ///   state fields carry over as AssemblyState::minimap_level says.
 /// \pre in.view, in.config and in.session are non-null; context.overview_levels was built from
 ///   context.map (buildOverviewLevels), so every level overviewLevelAt returns indexes it.
+/// \pre With `watcher`, `in.round_knowledge->side == in.knowledge->side`.
 [[nodiscard]] FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
                                           AssemblyContext const& context, ScreenState const& screen,
                                           CameraState const& cameras, DeathState const& death,

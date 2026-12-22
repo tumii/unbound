@@ -516,7 +516,7 @@ TEST(ResolveCourseMapTest, AMissingRequiredZoneReportsExactlyThatName) {
     GameMap map = tutorialMap();
     map.zones[zoneIndexNamed(map, "gap")].name = "renamed_away";
     EXPECT_EQ(resolveCourseMap(map).problems,
-              std::vector<std::string>{"course zone " + quoted("gap") + " missing"});
+              std::vector<std::string>{"course zone " + tutorial::quoted("gap") + " missing"});
 }
 
 TEST(ResolveCourseMapTest, AMissingGrenadeTargetsZoneIsReportedFirstInPassOne) {
@@ -524,21 +524,23 @@ TEST(ResolveCourseMapTest, AMissingGrenadeTargetsZoneIsReportedFirstInPassOne) {
     map.zones[zoneIndexNamed(map, "grenade_targets")].name = "renamed_away";
     std::vector<std::string> const problems = resolveCourseMap(map).problems;
     ASSERT_FALSE(problems.empty());
-    EXPECT_EQ(problems.front(), "course zone " + quoted("grenade_targets") + " missing");
+    EXPECT_EQ(problems.front(), "course zone " + tutorial::quoted("grenade_targets") + " missing");
 }
 
 TEST(ResolveCourseMapTest, ACaptureKindZoneIsReported) {
     GameMap map = tutorialMap();
     map.zones[zoneIndexNamed(map, "step")].kind = MapZoneKind::k_capture;
-    EXPECT_EQ(resolveCourseMap(map).problems,
-              std::vector<std::string>{"zone " + quoted("step") + " is not a course zone"});
+    EXPECT_EQ(
+        resolveCourseMap(map).problems,
+        std::vector<std::string>{"zone " + tutorial::quoted("step") + " is not a course zone"});
 }
 
 TEST(ResolveCourseMapTest, ATargetWithoutASpanIsReported) {
     GameMap map = tutorialMap();
     map.zones[zoneIndexNamed(map, "room_4")].z_span.reset();
-    EXPECT_EQ(resolveCourseMap(map).problems,
-              std::vector<std::string>{"course zone " + quoted("room_4") + " needs a z span"});
+    EXPECT_EQ(
+        resolveCourseMap(map).problems,
+        std::vector<std::string>{"course zone " + tutorial::quoted("room_4") + " needs a z span"});
 }
 
 TEST(ResolveCourseMapTest, ABlockerZoneTooNarrowForItsBlocksIsReported) {
@@ -553,7 +555,7 @@ TEST(ResolveCourseMapTest, ABlockerZoneTooNarrowForItsBlocksIsReported) {
     narrow.radius_mm = n * k_block_half_thickness_mm - 10.0;  // diameter just under n blocks
     zone.footprint = narrow;
     EXPECT_EQ(resolveCourseMap(map).problems,
-              std::vector<std::string>{"course zone " + quoted(blockerZoneName(0)) +
+              std::vector<std::string>{"course zone " + tutorial::quoted(blockerZoneName(0)) +
                                        " is too narrow for its " +
                                        std::to_string(blockerSet(0).size()) + " blocks"});
 }
@@ -568,15 +570,17 @@ void unlinkSpawnZonesOf(GameMap* map, std::string_view zone_name) {
 TEST(ResolveCourseMapTest, AMissingStartLinkIsReported) {
     GameMap map = tutorialMap();
     unlinkSpawnZonesOf(&map, k_start_zone_name);
-    EXPECT_EQ(resolveCourseMap(map).problems,
-              std::vector<std::string>{"no spawn zone linked to " + quoted(k_start_zone_name)});
+    EXPECT_EQ(
+        resolveCourseMap(map).problems,
+        std::vector<std::string>{"no spawn zone linked to " + tutorial::quoted(k_start_zone_name)});
 }
 
 TEST(ResolveCourseMapTest, AMissingBossLinkIsReported) {
     GameMap map = tutorialMap();
     unlinkSpawnZonesOf(&map, k_boss_zone_name);
-    EXPECT_EQ(resolveCourseMap(map).problems,
-              std::vector<std::string>{"no spawn zone linked to " + quoted(k_boss_zone_name)});
+    EXPECT_EQ(
+        resolveCourseMap(map).problems,
+        std::vector<std::string>{"no spawn zone linked to " + tutorial::quoted(k_boss_zone_name)});
 }
 
 TEST(ResolveCourseMapTest, RespawnAfterIsTheFirstLinkedSpawnZoneInMapOrder) {
@@ -617,16 +621,17 @@ TEST(ResolveCourseMapTest, TheBakedMapsBowlZoneIsNamedBowl) {
 TEST(ResolveCourseMapTest, AMissingBowlZoneIsReported) {
     GameMap map = tutorialMap();
     map.zones[zoneIndexNamed(map, k_bowl_zone_name)].name = "renamed_away";
-    EXPECT_EQ(resolveCourseMap(map).problems,
-              std::vector<std::string>{"course zone " + quoted(k_bowl_zone_name) + " missing"});
+    EXPECT_EQ(
+        resolveCourseMap(map).problems,
+        std::vector<std::string>{"course zone " + tutorial::quoted(k_bowl_zone_name) + " missing"});
 }
 
 TEST(ResolveCourseMapTest, ABowlWithoutASpanIsReported) {
     GameMap map = tutorialMap();
     map.zones[zoneIndexNamed(map, k_bowl_zone_name)].z_span.reset();
-    EXPECT_EQ(
-        resolveCourseMap(map).problems,
-        std::vector<std::string>{"course zone " + quoted(k_bowl_zone_name) + " needs a z span"});
+    EXPECT_EQ(resolveCourseMap(map).problems,
+              std::vector<std::string>{"course zone " + tutorial::quoted(k_bowl_zone_name) +
+                                       " needs a z span"});
 }
 
 // -- resolveCourseMap: the finale zones -------------------------------------------------------
@@ -638,16 +643,16 @@ TEST(ResolveCourseMapTest, TheBakedMapsGlowZoneIsNamedCraterGlow) {
 TEST(ResolveCourseMapTest, AMissingCraterGlowZoneIsReported) {
     GameMap map = tutorialMap();
     map.zones[zoneIndexNamed(map, k_crater_glow_zone_name)].name = "renamed_away";
-    EXPECT_EQ(
-        resolveCourseMap(map).problems,
-        std::vector<std::string>{"course zone " + quoted(k_crater_glow_zone_name) + " missing"});
+    EXPECT_EQ(resolveCourseMap(map).problems,
+              std::vector<std::string>{"course zone " + tutorial::quoted(k_crater_glow_zone_name) +
+                                       " missing"});
 }
 
 TEST(ResolveCourseMapTest, ACraterGlowWithoutASpanIsReported) {
     GameMap map = tutorialMap();
     map.zones[zoneIndexNamed(map, k_crater_glow_zone_name)].z_span.reset();
     EXPECT_EQ(resolveCourseMap(map).problems,
-              std::vector<std::string>{"course zone " + quoted(k_crater_glow_zone_name) +
+              std::vector<std::string>{"course zone " + tutorial::quoted(k_crater_glow_zone_name) +
                                        " needs a z span"});
 }
 
@@ -655,10 +660,10 @@ TEST(ResolveCourseMapTest, TheBotRingIsReportedBeforeTheCraterGlow) {
     GameMap map = tutorialMap();
     map.zones[zoneIndexNamed(map, k_crater_glow_zone_name)].name = "renamed_away_1";
     map.zones[zoneIndexNamed(map, k_bot_ring_zone_name)].name = "renamed_away_2";
-    EXPECT_EQ(
-        resolveCourseMap(map).problems,
-        (std::vector<std::string>{"course zone " + quoted(k_bot_ring_zone_name) + " missing",
-                                  "course zone " + quoted(k_crater_glow_zone_name) + " missing"}));
+    EXPECT_EQ(resolveCourseMap(map).problems,
+              (std::vector<std::string>{
+                  "course zone " + tutorial::quoted(k_bot_ring_zone_name) + " missing",
+                  "course zone " + tutorial::quoted(k_crater_glow_zone_name) + " missing"}));
 }
 
 TEST(ResolveCourseMapTest, MissingTunnelAndVolcanoTargetsAreReportedInPhaseOrder) {
@@ -666,8 +671,9 @@ TEST(ResolveCourseMapTest, MissingTunnelAndVolcanoTargetsAreReportedInPhaseOrder
     map.zones[zoneIndexNamed(map, "volcano_bottom")].name = "renamed_away_1";
     map.zones[zoneIndexNamed(map, "tunnel_entrance")].name = "renamed_away_2";
     EXPECT_EQ(resolveCourseMap(map).problems,
-              (std::vector<std::string>{"course zone " + quoted("tunnel_entrance") + " missing",
-                                        "course zone " + quoted("volcano_bottom") + " missing"}));
+              (std::vector<std::string>{
+                  "course zone " + tutorial::quoted("tunnel_entrance") + " missing",
+                  "course zone " + tutorial::quoted("volcano_bottom") + " missing"}));
 }
 
 TEST(ResolveCourseMapTest, ValleyIsReportedBeforeBowl) {
@@ -675,8 +681,9 @@ TEST(ResolveCourseMapTest, ValleyIsReportedBeforeBowl) {
     map.zones[zoneIndexNamed(map, k_bowl_zone_name)].name = "renamed_away_1";
     map.zones[zoneIndexNamed(map, k_valley_zone_name)].name = "renamed_away_2";
     EXPECT_EQ(resolveCourseMap(map).problems,
-              (std::vector<std::string>{"course zone " + quoted(k_valley_zone_name) + " missing",
-                                        "course zone " + quoted(k_bowl_zone_name) + " missing"}));
+              (std::vector<std::string>{
+                  "course zone " + tutorial::quoted(k_valley_zone_name) + " missing",
+                  "course zone " + tutorial::quoted(k_bowl_zone_name) + " missing"}));
 }
 
 TEST(ResolveCourseMapTest, TheBakedMapsPipeHoleZoneIsNamedPipeHole) {
@@ -686,16 +693,16 @@ TEST(ResolveCourseMapTest, TheBakedMapsPipeHoleZoneIsNamedPipeHole) {
 TEST(ResolveCourseMapTest, AMissingPipeHoleZoneIsReported) {
     GameMap map = tutorialMap();
     map.zones[zoneIndexNamed(map, k_pipe_hole_zone_name)].name = "renamed_away";
-    EXPECT_EQ(
-        resolveCourseMap(map).problems,
-        std::vector<std::string>{"course zone " + quoted(k_pipe_hole_zone_name) + " missing"});
+    EXPECT_EQ(resolveCourseMap(map).problems,
+              std::vector<std::string>{"course zone " + tutorial::quoted(k_pipe_hole_zone_name) +
+                                       " missing"});
 }
 
 TEST(ResolveCourseMapTest, APipeHoleWithoutASpanIsReported) {
     GameMap map = tutorialMap();
     map.zones[zoneIndexNamed(map, k_pipe_hole_zone_name)].z_span.reset();
     EXPECT_EQ(resolveCourseMap(map).problems,
-              std::vector<std::string>{"course zone " + quoted(k_pipe_hole_zone_name) +
+              std::vector<std::string>{"course zone " + tutorial::quoted(k_pipe_hole_zone_name) +
                                        " needs a z span"});
 }
 
@@ -703,10 +710,10 @@ TEST(ResolveCourseMapTest, ThePipeHoleIsTheLastRequiredName) {
     GameMap map = tutorialMap();
     map.zones[zoneIndexNamed(map, k_pipe_hole_zone_name)].name = "renamed_away_1";
     map.zones[zoneIndexNamed(map, k_deep_stand_zone_name)].name = "renamed_away_2";
-    EXPECT_EQ(
-        resolveCourseMap(map).problems,
-        (std::vector<std::string>{"course zone " + quoted(k_deep_stand_zone_name) + " missing",
-                                  "course zone " + quoted(k_pipe_hole_zone_name) + " missing"}));
+    EXPECT_EQ(resolveCourseMap(map).problems,
+              (std::vector<std::string>{
+                  "course zone " + tutorial::quoted(k_deep_stand_zone_name) + " missing",
+                  "course zone " + tutorial::quoted(k_pipe_hole_zone_name) + " missing"}));
 }
 
 // -- resolveCourseMap: the lit signs -----------------------------------------------------------
@@ -719,7 +726,8 @@ TEST(ResolveCourseMapTest, AMapWithoutTheLetterCReportsThatSignMissing) {
         }
     }
     CourseMap const course = resolveCourseMap(map);
-    EXPECT_EQ(course.problems, std::vector<std::string>{"sign " + quoted("C") + " missing"});
+    EXPECT_EQ(course.problems,
+              std::vector<std::string>{"sign " + tutorial::quoted("C") + " missing"});
     EXPECT_FALSE(course.lit_sign[static_cast<std::size_t>(Phase::k_leg_c)].has_value());
 }
 
@@ -733,7 +741,7 @@ TEST(ResolveCourseMapTest, ASignTextSharedByTwoRowsIsReportedOnce) {
         }
     }
     EXPECT_EQ(resolveCourseMap(map).problems,
-              std::vector<std::string>{"sign " + quoted(shared) + " missing"});
+              std::vector<std::string>{"sign " + tutorial::quoted(shared) + " missing"});
 }
 
 TEST(ResolveCourseMapTest, LitSignIndexesTheFirstTextSignOfTheRowsText) {
@@ -1730,15 +1738,16 @@ TEST(ResolveCourseMapTest, AMissingBoothZoneReportsThatBoothsMissingLine) {
     std::string const name = boothZoneName(weaponBooth(W::k_pistol));
     map.zones[zoneIndexNamed(map, name)].name = "renamed_away";
     EXPECT_EQ(resolveCourseMap(map).problems,
-              std::vector<std::string>{"course zone " + quoted(name) + " missing"});
+              std::vector<std::string>{"course zone " + tutorial::quoted(name) + " missing"});
 }
 
 TEST(ResolveCourseMapTest, ABoothZoneWithoutASpanIsReported) {
     GameMap map = tutorialMap();
     std::string const name = boothZoneName(suitBooth(suit::SuitType::k_heavy));
     map.zones[zoneIndexNamed(map, name)].z_span.reset();
-    EXPECT_EQ(resolveCourseMap(map).problems,
-              std::vector<std::string>{"course zone " + quoted(name) + " needs a z span"});
+    EXPECT_EQ(
+        resolveCourseMap(map).problems,
+        std::vector<std::string>{"course zone " + tutorial::quoted(name) + " needs a z span"});
 }
 
 // -- resolveCourseMap: target bot zones ---------------------------------------------------------
@@ -1755,14 +1764,15 @@ TEST(ResolveCourseMapTest, AMissingBotRingZoneReportsThatMissingLine) {
     GameMap map = tutorialMap();
     map.zones[zoneIndexNamed(map, k_bot_ring_zone_name)].name = "renamed_away";
     EXPECT_EQ(resolveCourseMap(map).problems,
-              std::vector<std::string>{"course zone " + quoted(k_bot_ring_zone_name) + " missing"});
+              std::vector<std::string>{"course zone " + tutorial::quoted(k_bot_ring_zone_name) +
+                                       " missing"});
 }
 
 TEST(ResolveCourseMapTest, ABotZoneWithoutASpanIsReported) {
     GameMap map = tutorialMap();
     map.zones[zoneIndexNamed(map, k_bot_heavy_zone_name)].z_span.reset();
     EXPECT_EQ(resolveCourseMap(map).problems,
-              std::vector<std::string>{"course zone " + quoted(k_bot_heavy_zone_name) +
+              std::vector<std::string>{"course zone " + tutorial::quoted(k_bot_heavy_zone_name) +
                                        " needs a z span"});
 }
 
@@ -1772,11 +1782,11 @@ TEST(ResolveCourseMapTest, MissingBotZonesAreReportedAfterTheBoothsInDocumentedO
     map.zones[zoneIndexNamed(map, booth)].name = "renamed_away_0";
     map.zones[zoneIndexNamed(map, k_bot_ring_zone_name)].name = "renamed_away_1";
     map.zones[zoneIndexNamed(map, k_bot_heavy_zone_name)].name = "renamed_away_2";
-    EXPECT_EQ(
-        resolveCourseMap(map).problems,
-        (std::vector<std::string>{"course zone " + quoted(booth) + " missing",
-                                  "course zone " + quoted(k_bot_heavy_zone_name) + " missing",
-                                  "course zone " + quoted(k_bot_ring_zone_name) + " missing"}));
+    EXPECT_EQ(resolveCourseMap(map).problems,
+              (std::vector<std::string>{
+                  "course zone " + tutorial::quoted(booth) + " missing",
+                  "course zone " + tutorial::quoted(k_bot_heavy_zone_name) + " missing",
+                  "course zone " + tutorial::quoted(k_bot_ring_zone_name) + " missing"}));
 }
 
 TEST(ResolveCourseMapTest, MissingStandZonesAreReportedAfterTheGlowCoreThenDeep) {
@@ -1784,18 +1794,18 @@ TEST(ResolveCourseMapTest, MissingStandZonesAreReportedAfterTheGlowCoreThenDeep)
     map.zones[zoneIndexNamed(map, k_deep_stand_zone_name)].name = "renamed_away_0";
     map.zones[zoneIndexNamed(map, k_core_stand_zone_name)].name = "renamed_away_1";
     map.zones[zoneIndexNamed(map, k_crater_glow_zone_name)].name = "renamed_away_2";
-    EXPECT_EQ(
-        resolveCourseMap(map).problems,
-        (std::vector<std::string>{"course zone " + quoted(k_crater_glow_zone_name) + " missing",
-                                  "course zone " + quoted(k_core_stand_zone_name) + " missing",
-                                  "course zone " + quoted(k_deep_stand_zone_name) + " missing"}));
+    EXPECT_EQ(resolveCourseMap(map).problems,
+              (std::vector<std::string>{
+                  "course zone " + tutorial::quoted(k_crater_glow_zone_name) + " missing",
+                  "course zone " + tutorial::quoted(k_core_stand_zone_name) + " missing",
+                  "course zone " + tutorial::quoted(k_deep_stand_zone_name) + " missing"}));
 }
 
 TEST(ResolveCourseMapTest, AStandZoneThatIsNotACourseZoneIsReported) {
     GameMap map = tutorialMap();
     map.zones[zoneIndexNamed(map, k_core_stand_zone_name)].kind = MapZoneKind::k_capture;
     EXPECT_EQ(resolveCourseMap(map).problems,
-              std::vector<std::string>{"zone " + quoted(k_core_stand_zone_name) +
+              std::vector<std::string>{"zone " + tutorial::quoted(k_core_stand_zone_name) +
                                        " is not a course zone"});
 }
 

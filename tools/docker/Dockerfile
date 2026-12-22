@@ -27,7 +27,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         clang-21 lld-21 clang-format-21 clang-tidy-21 \
         libasound2-dev libx11-dev libxcursor-dev libxext-dev libxfixes-dev libxi-dev \
         libxrandr-dev libxss-dev libxtst-dev \
-        libwayland-dev libxkbcommon-dev libdecor-0-dev libpulse-dev libpipewire-0.3-dev \
+        libwayland-dev libegl-dev libxkbcommon-dev libdecor-0-dev libpulse-dev libpipewire-0.3-dev \
         libvulkan1 mesa-vulkan-drivers vulkan-tools xvfb xauth \
         bubblewrap ripgrep socat \
     && rm -rf /var/lib/apt/lists/*

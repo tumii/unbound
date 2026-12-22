@@ -60,8 +60,10 @@ void drawProfilePanel(HudState const& hud_state, int display_w, int display_h);
 ///   `viewport_w` x `viewport_h` viewport.
 /// \detail `viewport_w` x `viewport_h` is the logical UI viewport (render/ui_scale.hpp); every
 ///   rect, offset and font size is in its logical px. A horizontal `bar` with `label` draws its
-///   name only when render::hudBarNameFits(rect.w, name width at k_hud_row_caption_font_px, value
-///   width at k_hud_row_value_font_px, 0 when the value text is empty); the value always draws.
+///   name only when render::hudBarNameFits(rect.w, name width, value width), the widths measured at
+///   the element's own scaled caption and value fonts (`hudRowMetrics`' caption_font_px and
+///   value_font_px; the value width is 0 when its text is empty); the least gap between the two,
+///   k_hud_row_caption_min_gap_px, does not scale; the value always draws.
 ///   `eventlog` plates render::eventLogPlateRect(rect, the shown lines' widths, font_px), a line's
 ///   width being the sum of its text segments' text widths and its glyph segments'
 ///   render::feedGlyphWidth (a glyph draws as a symbol in its segment colour: an arrow shaft or
@@ -84,26 +86,36 @@ void drawProfilePanel(HudState const& hud_state, int display_w, int display_h);
 ///   in `color` when `border` > 0, `keymap` reads `hud_state.keys`, `weapons` reads
 ///   `hud_state.weapon_keys` for each row's `keys=1` key label (`HudWeaponKeyLabels`,
 ///   render/view_state.hpp) and draws the arm row's key cap lit (fill `k_keycap_glow_fill`, label
-///   near-black) while `hud_state.keys.arm`; every other row's cap is drawn unlit. `minimap` draws
-///   `hud_state.overview` (terrain from `hud_state.overview_terrain` when the element's `terrain`
-///   is set) through render/minimap_layout.hpp's `minimapFrame` over `hud_state.play_field`
-///   (minimapField), with the viewer row's position and `hud_state.viewer_heading_yaw_override`
-///   as the `MinimapViewer` (none when no row has `is_viewer`), gated on `hud_state.world_hud &&
-///   hud_state.overview != nullptr`; a null `overview_terrain` only drops the terrain layer. When
-///   the frame is `round`: disc background, terrain and border, and shots, blasts and structures
-///   outside the field are not drawn. With the element's `shots` set, each `overview->beams` entry
-///   with beamTrailAlpha(kind, age_ns) > 0 draws, after the blasts and before the shot
-///   dots, as a line from start to end (overviewToScreen), `k_overview_beam_width_px * scale`
-///   wide, in roundKindColor(palette, owner, owner_team, kind) at that alpha; on a `round`
-///   frame the line is clipped to the field outline (clipSegmentToConvexPolygon) and skipped when
-///   nothing is left. Shots whose kind is a beam kind (isBeamTrailProjectile) draw no dot.
-///   The viewer's FOV wedge draws first among the agents, then
-///   the spot-ping rings, then every other agent's symbol over them, then the viewer's own symbol
-///   and ring. For each `hud_state.spot_pings` entry with render::spotPingActive whose `target` is
-///   an agent of the overview (the youngest such ping per target): a ring (on a `round` frame not
-///   when the target lies outside the field; that clause covers the ring only, the pulse below
-///   still applies to the symbol) centred on the target, radius
-///   render::spotPingRadiusPx(age, the frame's pixels_per_mm, the target's
+///   near-black) while `hud_state.keys.arm`; every other row's cap is drawn unlit. `font_px` scales
+///   `bar` and `weapons` (render/hud_row_scale.hpp's `hudRowMetrics`; 16 is full size, 0 or less
+///   draws as 16): a `bar`'s caption and value text and their gap and inset, its body keeping
+///   `size`; a `weapons` element's row pitch, bar height, caption, key column, key caps and the
+///   active outline's distance and thickness (above and below the row the outline stays inside
+///   the free gap between two rows from about `font=9.4` up), every other line
+///   thickness unscaled; the text
+///   sizes `font_px` sets never fall below `k_hud_row_min_text_px`, but a weapon name wider than
+///   its bar column shrinks further, to the column's width, with no lower limit. With a player
+///   state, a `panel` whose group holds an enabled `weapons` element keeps its bottom edge, x and
+///   width and takes the height `weaponsBackdropHeight(drawn rows, that first element's font_px)`,
+///   not drawn at 0 rows. `minimap` draws `hud_state.overview` (terrain from
+///   `hud_state.overview_terrain` when the element's `terrain` is set) through
+///   render/minimap_layout.hpp's `minimapFrame` over `hud_state.play_field` (minimapField), with
+///   the viewer row's position and `hud_state.viewer_heading_yaw_override` as the `MinimapViewer`
+///   (none when no row has `is_viewer`), gated on `hud_state.world_hud && hud_state.overview !=
+///   nullptr`; a null `overview_terrain` only drops the terrain layer. When the frame is `round`:
+///   disc background, terrain and border, and shots, blasts and structures outside the field are
+///   not drawn. With the element's `shots` set, each `overview->beams` entry with
+///   beamTrailAlpha(kind, age_ns) > 0 draws, after the blasts and before the shot dots, as a line
+///   from start to end (overviewToScreen), `k_overview_beam_width_px * scale` wide, in
+///   roundKindColor(palette, owner, owner_team, kind) at that alpha; on a `round` frame the line is
+///   clipped to the field outline (clipSegmentToConvexPolygon) and skipped when nothing is left.
+///   Shots whose kind is a beam kind (isBeamTrailProjectile) draw no dot. The viewer's FOV wedge
+///   draws first among the agents, then the spot-ping rings, then every other agent's symbol over
+///   them, then the viewer's own symbol and ring. For each `hud_state.spot_pings` entry with
+///   render::spotPingActive whose `target` is an agent of the overview (the youngest such ping per
+///   target): a ring (on a `round` frame not when the target lies outside the field; that clause
+///   covers the ring only, the pulse below still applies to the symbol) centred on the target,
+///   radius render::spotPingRadiusPx(age, the frame's pixels_per_mm, the target's
 ///   overviewAgentRadiusPx), `1.5 * scale` px, in the ping's `color`, drawn under every symbol so
 ///   it never hides one; and while render::spotPingPulseOn(age) the target's symbol takes the
 ///   ping's `color` in place of its team colour. Every drawer draws
@@ -160,7 +172,8 @@ void drawProfilePanel(HudState const& hud_state, int display_w, int display_h);
 ///   `timeline`, `transport` and `speed_dial` require `hud_state.world_hud && hud_state.playback !=
 ///   nullptr && hud_state.playback->active`: the timeline's track, played part and handle
 ///   (`render::timelineLayout`) with `render::playbackClockText` of the position left of the rect
-///   and of the duration right of it, and one tick per `playback->markers` entry (when non-null)
+///   and of the duration right of it, both outside it by
+///   `render::k_timeline_clock_gap_px`, and one tick per `playback->markers` entry (when non-null)
 ///   in the rect's top third, coloured by kind, filled when exact and outlined otherwise; the
 ///   marker under the mouse (`markerUnderCursor`, mouse inside the rect's rows and within
 ///   `k_marker_hit_px` of the bar's span) draws wider with its label placed by
@@ -175,16 +188,19 @@ void drawProfilePanel(HudState const& hud_state, int display_w, int display_h);
 ///   `banner` draws render::drawMatchBanner at the point with the element's `font_px`,
 ///   `match_strip` draws render::drawMatchStrip with its top centred on the point; a layout
 ///   without them draws neither the round banner nor the strip.
-///   `voice_timers` (gated on `gameplay_hud`) draws the rows of `hud_state.offense_timers` or
-///   `defense_timers` (by `timers`) as one-line rows top-down in their given order (soonest end
-///   first), in a box at the rect's x, y and width as tall as its rows (`font_px + 3` per row,
-///   4 px padding above and below, at most the rect's height: rows that do not fit are not
-///   drawn); no side letter in either box; the offense box keeps a mark cell `font_px` wide at
-///   the left padding and starts the text 6 px after it, the defense box starts the text at the
-///   left padding; per row the seconds right-aligned (`ceil(remaining_ns / 1e9)` + "s" while
-///   `remaining_ns > 0`, "0s" after the zero), `what` left of them 6 px apart and the speaker
-///   name from the text start; `what` is cut with "..." so it never starts left of the text
-///   start, the name cut with "..." to end at least 6 px before `what`
+///   `voice_timers` (gated on `gameplay_hud || (world_hud && spectator_layout)`) draws, for
+///   `team == 0`, the rows of `hud_state.offense_timers` or `defense_timers` (by `timers`) with
+///   `team_bg`/`team_border` in `local_team`'s colours; for `team` in 1..k_hud_max_team, the rows
+///   of `hud_state.team_offense_timers[team - 1]` or `team_defense_timers[team - 1]` with
+///   `team_bg`/`team_border` in that team's colours. It draws them as one-line rows top-down in
+///   their given order (soonest end first), in a box at the rect's x, y and width as tall as its
+///   rows (`font_px + 3` per row, 4 px padding above and below, at most the rect's height: rows
+///   that do not fit are not drawn); no side letter in either box; the offense box keeps a mark
+///   cell `font_px` wide at the left padding and starts the text 6 px after it, the defense box
+///   starts the text at the left padding; per row the seconds right-aligned (`ceil(remaining_ns /
+///   1e9)` + "s" while `remaining_ns > 0`, "0s" after the zero), `what` left of them 6 px apart and
+///   the speaker name from the text start; `what` is cut with "..." so it never starts left of the
+///   text start, the name cut with "..." to end at least 6 px before `what`
 ///   (render::fitTextWithEllipsis, whole characters only); the text is light grey (200,200,200),
 ///   or white and faux-bold (each text drawn twice, at x and x + 1 px, the extra pixel counted in
 ///   every width it fits or aligns, so the bold seconds still end at the right padding and the
@@ -199,7 +215,8 @@ void drawProfilePanel(HudState const& hud_state, int display_w, int display_h);
 ///   `team_border=1` panel/minimap/score/compass/voice_timers draws its border in
 ///   `paletteTeam(palette, hud_state.local_team).effect` (RGB, at `color`'s alpha) instead of
 ///   `color`, and a `team_bg=1` panel/minimap/score/compass/voice_timers fills its background with
-///   `paletteTeam(palette, hud_state.local_team).team`'s RGB at `bg`'s alpha instead of `bg`.
+///   `paletteTeam(palette, hud_state.local_team).team`'s RGB at `bg`'s alpha instead of `bg`; a
+///   `voice_timers` with `team` not 0 takes that team in place of `local_team`.
 ///   Every other team mark looks its colour up in `palette` too: the score's team scores in
 ///   `paletteTeam(palette, t).effect` for t = 1, 2, ... in `team_scores` order, a carrier's name
 ///   and the carried flag word in their (numbered) teams' effect colours (white otherwise), the
@@ -238,8 +255,9 @@ void drawHudLayout(HudState const& hud_state, ColorPalette const& palette, float
 ///   spectator_rows != nullptr`. queue: `match != nullptr && match->show && match->spectating`.
 ///   banner/match_strip: `match != nullptr && match->show`.
 ///   timeline/transport/speed_dial: `world_hud && playback != nullptr
-///   && playback->active`. eventlog: `gameplay_hud || world_hud`. Every other type (panel,
-///   weapons, debug_vectors, announce, chat, voice_timers): `gameplay_hud`. `drawHudLayout` applies
+///   && playback->active`. eventlog: `gameplay_hud || world_hud`. voice_timers: `gameplay_hud ||
+///   (world_hud && spectator_layout)`. Every other type (panel,
+///   weapons, debug_vectors, announce, chat): `gameplay_hud`. `drawHudLayout` applies
 ///   this gate around two rules of its own: it never draws a `chat` element, and a `panel` with a
 ///   non-empty `group` draws only when some other enabled non-panel element of that group passes
 ///   this gate. Only minimap and compass read

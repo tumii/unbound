@@ -301,7 +301,7 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
                 }
                 if (playing && input_event.has_value() &&
                     app::requestsSpawnRelease(*input_event, *context.play_release_bindings,
-                                              false)) {
+                                              context.over_hud_action && !context.relative_mouse)) {
                     if (context.spawn_release_ready) {
                         return fired(RouteConsumer::k_shell, {SpawnNow{}}, stage);
                     }

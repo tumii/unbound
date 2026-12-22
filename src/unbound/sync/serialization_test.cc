@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <limits>
 #include <numbers>
 #include <optional>
@@ -131,6 +132,8 @@ std::vector<std::int64_t> signature(WorldState const& w) {
         sig.push_back(toMillimeters(e.position.x));
         sig.push_back(static_cast<std::int64_t>(e.source_weapon));
         sig.push_back(toNanos(e.spawn_timestamp));
+        sig.push_back(static_cast<std::int64_t>(e.owner));
+        sig.push_back(static_cast<std::int64_t>(e.projectile_id));
     }
     return sig;
 }
@@ -211,6 +214,8 @@ WorldState makeVariedWorld() {
     boom.position = Vec3Point<ExactLength>{2000 * mm, 10 * mm, 3000 * mm};
     boom.source_weapon = weapon::k_default_arm_throw;
     boom.spawn_timestamp = tickFromNanos(1'230'000'000);
+    boom.owner = 7;
+    boom.projectile_id = (7ULL << 32) | 40;
     w.explosions = {boom};
     return w;
 }
@@ -1417,6 +1422,34 @@ TEST(SerializationTest, ExplosionOfAShockWeaponRoundTripsItsShockPayload) {
     WorldState const restored = deserializeWorldState(serializeWorldState(world));
     ASSERT_FALSE(restored.explosions.empty());
     EXPECT_EQ(explosionPayload(restored.explosions[0]), weapon::PayloadType::k_shock);
+}
+
+TEST(SerializationTest, ExplosionOwnersAndProjectileIdsRoundTrip) {
+    constexpr std::uint64_t k_max = std::numeric_limits<std::uint64_t>::max();
+    struct Ids {
+        std::uint64_t owner;
+        std::uint64_t projectile_id;
+    };
+    std::vector<Ids> const ids = {{0, 0},         {7, (7ULL << 32) | 41},
+                                  {k_max, 0},     {0, k_max},
+                                  {k_max, k_max}, {9, deployableProjectileId(5, 0)}};
+    WorldState world = makeVariedWorld();
+    Explosion const boom = world.explosions.at(0);
+    world.explosions.clear();
+    for (Ids const& i : ids) {
+        Explosion e = boom;
+        e.owner = i.owner;
+        e.projectile_id = i.projectile_id;
+        e.spawn_timestamp = boom.spawn_timestamp - 10'000'000 * ns * std::ssize(world.explosions);
+        world.explosions.push_back(e);
+    }
+
+    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+    ASSERT_EQ(restored.explosions.size(), ids.size());
+    for (std::size_t i = 0; i < ids.size(); ++i) {
+        EXPECT_EQ(restored.explosions[i].owner, ids[i].owner) << i;
+        EXPECT_EQ(restored.explosions[i].projectile_id, ids[i].projectile_id) << i;
+    }
 }
 
 // The wire-decode range check every weapon::WeaponType carrier shares: a byte at

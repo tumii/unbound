@@ -1,5 +1,10 @@
 load("@rules_cc//cc:defs.bzl", "cc_library")
 
+exports_files(
+    ["LICENSE.md"],
+    visibility = ["@@//dist/notices:__pkg__"],
+)
+
 # Header-only (MP_UNITS_BUILD_CXX_MODULES is off by default upstream, so
 # the one .cpp under src/core is a C++20 module-interface unit we never
 # build -- this overlay only ever needs the include/ trees). systems/

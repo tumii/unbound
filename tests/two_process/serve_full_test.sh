@@ -10,8 +10,10 @@ tp_init "$play"
 
 case_dir="$TEST_TMPDIR/full"
 mkdir -p "$case_dir"
-tp_cfg "$case_dir/server_cfg" server "max_players = 1" "upnp = false"
+tp_cfg "$case_dir/server_cfg" server "max_players = 1" "upnp = false" \
+  "map_path = ubd_drop" "game_mode = duel"
 tp_client_cfg "$case_dir/client_cfg"
+tp_cfg "$case_dir/client_cfg" server "map_path = ubd_drop"
 
 tp_start_server server "$case_dir" "$case_dir/server_cfg" "$case_dir/server_prof" 22
 port="$TP_PORT"

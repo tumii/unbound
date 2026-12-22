@@ -14,6 +14,7 @@
 #include <deque>
 #include <exception>
 #include <iterator>
+#include <limits>
 #include <map>
 #include <memory>
 #include <optional>
@@ -33,6 +34,7 @@
 #include "src/unbound/client/lead_shedding.hpp"
 #include "src/unbound/client/remote_explosion_feed.hpp"
 #include "src/unbound/client/remote_projectile_reconstructor.hpp"
+#include "src/unbound/net/delay_stream.hpp"
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
@@ -51,6 +53,7 @@
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/session/correction_smoother.hpp"
+#include "src/unbound/session/delayed_spool.hpp"
 #include "src/unbound/session/host_commands.hpp"
 #include "src/unbound/session/joiner_link.hpp"
 #include "src/unbound/session/live_profile.hpp"
@@ -138,6 +141,13 @@ void recordDeducedBounces(std::vector<BounceEvent> const& own,
     }
 }
 
+/// \brief Whether `type` is a live match message that rides outside the reliable stream, so that a
+///   copy in flight may still arrive after the k_delay_state that ends the live match.
+bool isUnorderedMatchMessage(MessageType type) {
+    return type == MessageType::k_snapshot_part || type == MessageType::k_stats_batch ||
+           type == MessageType::k_spawn_markers_batch;
+}
+
 }  // namespace
 
 SpawnRequestData spawnRequestFor(RespawnRequest const& respawn, bool clamped) {
@@ -181,13 +191,28 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // announces it (adopt_session_info below) and again on every change of the announced name.
     replay::RecordingSession replay(replay::Role::k_client, std::move(replay_settings));
     LiveSpool spool;
+    // The delayed match, published in place of the live view while `delay.delayed`.
+    DelayedSpool delayed_spool;
+    DelayView delay;
+    // The k_session_info last received while delayed: only its constraint and map name are taken
+    // then, the rest when the delay ends.
+    std::optional<std::vector<std::byte>> held_session_info;
     std::optional<std::string> replay_map_name;
     bool replay_map_begun_since_welcome = false;
+    // The map a Welcome adopted while delayed owes the recording: begun with the next world
+    // recorded, since a file begun during the delay would hold none.
+    std::optional<std::string> owed_replay_map;
     RequestCursor replay_cursor;
     auto const begin_replay_map = [&](std::string const& map_name) {
-        if (map_name.empty() || replay_map_name == map_name) return;
+        if (map_name.empty()) return;
+        if (owed_replay_map) {
+            owed_replay_map = map_name;
+            return;
+        }
+        if (replay_map_name == map_name) return;
         replay_map_name = map_name;
         replay_map_begun_since_welcome = true;
+        // ISSUE 26-12-22-16 Map changes in quick succession leave replay files without a world
         beginReplayMap(replay, stemOfMapPath(map_name), "replay");
     };
     // Announced to the host right after connecting and re-sent alongside every
@@ -305,10 +330,17 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // processed before the SessionInfo the same host tick sent alongside it.
     std::string last_announced_map_name = initial_map_name;
     bool match_state_since_map = false;
+    auto last_hello = std::chrono::steady_clock::now() - std::chrono::seconds(60);
     // ISSUE 26-12-11-69 a forged session info opens the re-handshake window to a forged refusal
     auto const adopt_session_info = [&](std::vector<std::byte> const& datagram) {
         SessionInfoData const info = decodeSessionInfo(datagram);
         announced_constraint = info.constraint;
+        if (delay.delayed) {
+            if (client) client->setConstraintOverride(info.constraint);
+            if (!info.map_name.empty()) last_announced_map_name = info.map_name;
+            held_session_info = datagram;
+            return;
+        }
         begin_replay_map(info.map_name);
         if (!info.map_name.empty() && info.map_name != last_announced_map_name) {
             match_state_since_map = false;
@@ -323,6 +355,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         // exactly as it was (SessionInfo carries no team_count of its own; only k_match_state
         // updates it, below).
         session_view.setSession(sessionInfoOf(info), session_view.current().team_count);
+        session_view.setDelay(delay);
         if (!spool.state.clock) session_view.publish(session_view_buffer);
         if (client) client->setConstraintOverride(info.constraint);
         bool const map_changing = !info.map_name.empty() && info.map_name != loaded_map_name;
@@ -333,7 +366,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             // client.emplace there rebuilds against the NEW map, never this stale one.
             if (client) next_action_seq = client->nextActionSeq();
             client.reset();
-            session_view.resetRounds();
+            session_view.resetWorld();
             session_view.clearMatchSummaries();
             session_view.setPoll({}, nowNs());
             joiner_link.local_id = k_unspawned_agent_id;
@@ -344,6 +377,11 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             session_view.publish(session_view_buffer);
         }
         reload_map_for(info.map_name);
+        // Restarted only after the blocking load: a Welcome that arrived during it is received
+        // before the first Hello of the wait is due.
+        if (map_changing && joiner_link.awaiting_map_welcome) {
+            last_hello = std::chrono::steady_clock::now();
+        }
     };
     // The announced sim rules (phase + friendly_fire): a snapshot never
     // carries friendly_fire (see SessionRules), so this sticky value re-applies
@@ -375,7 +413,6 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // measured from the FIRST Hello this attempt sends, not from thread start.
     ConnectProgress connect_progress;
     std::optional<std::chrono::steady_clock::time_point> first_hello_time;
-    auto last_hello = std::chrono::steady_clock::now() - std::chrono::seconds(60);
     auto last_wait_notice = last_hello;
     static_cast<void>(beginHelloEpisode(joiner_link));
     while (!client && !stop_token.stop_requested()) {
@@ -384,6 +421,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                 replay.clientMessage(datagram);
                 if (messageType(datagram) == MessageType::k_welcome) {
                     std::uint32_t const epoch = decodeWelcomeStreamEpoch(datagram);
+                    // ISSUE 26-12-22-25 A join can hang when the Welcome comes before a session
+                    // info of another map
                     if (!welcomeRestartsStream(joiner_link, epoch)) continue;
                     joiner_link.stream_epoch = epoch;
                     joiner_link.local_id = decodeWelcomeAgentId(datagram);
@@ -395,7 +434,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                                    k_input_log_capacity, next_action_seq);
                     client->setRemoteRoundSource(RemoteRoundSource::k_feed);
                     restore_loadouts(world);
-                    session_view.resetRounds();
+                    session_view.resetWorld();
                     session_view.clearMatchSummaries();
                     session_view.setPoll({}, nowNs());
                     joiner_link.map_generation = decodeWelcomeMapGeneration(datagram);
@@ -570,6 +609,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                                                 .origin = SoundOrigin::k_remote,
                                                 .weapon = detonation.weapon,
                                                 .source_id = detonation.owner,
+                                                .object_id = detonation.projectile_id,
                                                 .source_position = position,
                                                 .play_at_ns = now_ns,
                                                 .tape_epoch_ns = spool.live_epoch_ns});
@@ -579,7 +619,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             remote_explosions.lead(detonation.projectile_id,
                                    Explosion{.position = detonation.position,
                                              .source_weapon = detonation.weapon,
-                                             .spawn_timestamp = detonation.tick});
+                                             .spawn_timestamp = detonation.tick,
+                                             .owner = detonation.owner,
+                                             .projectile_id = detonation.projectile_id});
         }
     };
     // Lists the remote rounds the reconstructor's last step removed unpublished as ended rounds,
@@ -651,6 +693,87 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         // can't run it away.
         target_ns = anchoredLeadTargetNs(target_ns, snapshot_ns, stamp_ticks);
     };
+    // Rebuilds everything known of other agents' rounds and blasts from nothing, for the current
+    // id.
+    auto const forget_remote_entities = [&] {
+        remote_reconstructor = RemoteProjectileReconstructor{joiner_link.local_id};
+        if (round_trip) {
+            remote_reconstructor.setRoundTrip(fromNanos(std::llround(round_trip->srtt_ns)));
+        }
+        led_explosions.clear();
+        own_blast_leads.clear();
+        kill_positions.clear();
+        remote_explosions.reset();
+    };
+    // The mode-change count the last iteration published, live or delayed.
+    std::uint32_t shown_mode_changes = 0;
+    // The view goes on from another match than the one last published: new epochs, no sound, buffer
+    // or snapshot of the old one.
+    auto const switch_match = [&] {
+        session_view.resetWorldAbove(spool.view.current());
+        session_view.resetWorldAbove(delayed_spool.view());
+        delayed_spool.reset();
+        spool.state = SpoolState{};
+        spool.pending_killcam.reset();
+        spool.gate.settle(false, spool.live_epoch_ns, sound_queue);
+        spool.live_epoch_ns = nowNs();
+        replay.clearLive();
+        snapshot_intake.clear();
+    };
+    auto const start_delay = [&](DelayStateData const& state) {
+        switch_match();
+        delay =
+            DelayView{.delayed = true,
+                      .delay_s = state.delay_s,
+                      .starts_at_ns = nowNs() + state.starts_in_s * std::int64_t{1'000'000'000}};
+        if (client) {
+            WorldState empty;
+            empty.tick = client->state().tick;
+            empty.rules = client->state().rules;
+            next_action_seq = client->nextActionSeq();
+            client.emplace(shared_active_map(), joiner_link.local_id, empty, k_input_log_capacity,
+                           next_action_seq);
+            client->setRemoteRoundSource(RemoteRoundSource::k_feed);
+            if (announced_constraint) client->setConstraintOverride(*announced_constraint);
+            if (announced_sim_rules) client->setMatchOverride(announced_sim_rules->friendly_fire);
+        }
+        forget_remote_entities();
+        agent_loadouts.clear();
+        outbox.clear();
+        mine_sound_edges.reset();
+        input_history.clear();
+        smoother.reset();
+        own_round_offsets.reset();
+        remote_corrections.reset();
+        remote_looks.reset();
+        lead_shedder.reset();
+        match_event_ring.clear();
+        if (announced_match_state)
+            announced_match_state = redactedMatchState(*announced_match_state);
+        stats_assembler.restart();
+        markers_assembler.restart();
+        session_view.setStats({});
+        session_view.setSpawnMarkers({});
+        session_view.clearMatchSummaries();
+        session_view.setPoll({}, nowNs());
+        session_view.setHit(HitConfirmation{});
+        if (joiner_link.local_id != k_unspawned_agent_id || watching_by_choice) {
+            session_team = k_spectator_team;
+        }
+    };
+    auto const end_delay = [&] {
+        switch_match();
+        delay = DelayView{.delay_s = delay.delay_s};
+        // The map the server is on now; the k_session_info of the live match may still be under
+        // way.
+        if (held_session_info) {
+            session_view.setSession(sessionInfoOf(decodeSessionInfo(*held_session_info)),
+                                    session_view.current().team_count);
+            held_session_info.reset();
+        }
+        // A mode change the delayed match had not shown yet shows now.
+        if (mode_changes != shown_mode_changes) watching_by_choice = false;
+    };
     // Server-liveness watchdog: snapshots normally arrive at 20 Hz, so ANY
     // stretch of k_server_timeout with zero datagrams means the host is gone
     // (crashed, killed, or the network dropped). The client then freezes the
@@ -717,6 +840,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         }
         for (std::vector<std::byte> const& datagram : datagrams) {
             try {
+                if (delay.delayed && isUnorderedMatchMessage(messageType(datagram))) continue;
                 replay.clientMessage(datagram);
                 switch (messageType(datagram)) {
                     case MessageType::k_welcome: {
@@ -746,8 +870,24 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                             std::printf("[net] reconnected\n");
                             replay.clearLive();
                         }
-                        if (was_map_change && !replay_map_begun_since_welcome && replay_map_name) {
-                            restartReplayMap(replay, stemOfMapPath(*replay_map_name), "replay");
+                        // The host states a delay again after every answered Hello, so an outage
+                        // ends the one before it.
+                        bool const was_delayed = delay.delayed;
+                        if (was_reconnect) {
+                            if (was_delayed) end_delay();
+                            delay = DelayView{};
+                        }
+                        // A restarted server may be on another map under the same generation; the
+                        // session info that says so was held back while delayed.
+                        bool const delayed_onto_new_map =
+                            was_delayed && replay_map_name != last_announced_map_name;
+                        if (replay_map_name && !replay_map_begun_since_welcome &&
+                            (was_map_change || delayed_onto_new_map)) {
+                            if (was_delayed || owed_replay_map) {
+                                owed_replay_map = last_announced_map_name;
+                            } else {
+                                restartReplayMap(replay, stemOfMapPath(*replay_map_name), "replay");
+                            }
                         }
                         replay_map_begun_since_welcome = false;
                         // A reconnect's Hello, or a re-Hello while awaiting a map-change Welcome
@@ -782,7 +922,11 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         client->setRemoteRoundSource(RemoteRoundSource::k_feed);
                         remote_reconstructor.relist();
                         restore_loadouts(world);
-                        session_view.resetRounds();
+                        if (was_reconnect || was_map_change) {
+                            session_view.resetWorld();
+                        } else {
+                            session_view.resetRounds();
+                        }
                         session_view.clearMatchSummaries();
                         if (was_reconnect || was_map_change) session_view.setPoll({}, nowNs());
                         // Re-arm the sticky clamp on the rebuilt client (the
@@ -823,16 +967,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // reconstructor, necessary to start filtering OUR shots under the new id)
                         // to also rebuild them the one time we learn our first real agent id.
                         if (was_reconnect || first_real_id || was_map_change) {
-                            remote_reconstructor =
-                                RemoteProjectileReconstructor{joiner_link.local_id};
-                            if (round_trip) {
-                                remote_reconstructor.setRoundTrip(
-                                    fromNanos(std::llround(round_trip->srtt_ns)));
-                            }
-                            led_explosions.clear();
-                            own_blast_leads.clear();
-                            kill_positions.clear();
-                            remote_explosions.reset();
+                            forget_remote_entities();
                         }
                         // A genuine world reset (never an ordinary respawn, which leaves the
                         // world's own deployables untouched): forget every tracked mine so a
@@ -929,7 +1064,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                             mode_changes) {
                             mode_changes =
                                 announced_match_state->mode_changes - *mode_changes_baseline;
-                            watching_by_choice = false;
+                            // A delayed picture gets to the change later (after its publish below).
+                            if (!delayed_spool.hasPicture()) watching_by_choice = false;
                             session_view.setModeChanges(mode_changes);
                         }
                         // SessionInfo carries no team_count of its own (see adopt_session_info's
@@ -1129,6 +1265,19 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                     case MessageType::k_poll_state:
                         session_view.setPoll(decodePollState(datagram), nowNs());
                         break;
+                    case MessageType::k_delay_batch:
+                        if (delay.delayed) delayed_spool.feed(decodeDelayBatch(datagram));
+                        break;
+                    case MessageType::k_delay_state: {
+                        DelayStateData const state = decodeDelayState(datagram);
+                        if (state.delayed) {
+                            start_delay(state);
+                        } else {
+                            if (delay.delayed) end_delay();
+                            delay.delay_s = state.delay_s;
+                        }
+                        break;
+                    }
                     default:
                         break;  // client never receives hello/input/spawn_request
                 }
@@ -1183,9 +1332,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         // iteration simply skips it (adopt_session_info already published a bodiless view, and
         // the host resends the Welcome within the same tick it dropped SessionInfo, so this
         // branch normally lasts zero iterations). If the pair was lost outright, re-Hello on
-        // the same 500ms cadence the initial handshake uses -- GameHost::onHello answers a
-        // known peer with a fresh k_session_info + k_welcome for its KEPT id (never a new one),
-        // so this recovers without a full reconnect.
+        // the same 500ms cadence the initial handshake uses, first 500 ms after the new map
+        // is loaded -- GameHost::onHello answers a known peer with a fresh k_session_info +
+        // k_welcome for its KEPT id (never a new one), so this recovers without a full reconnect.
         if (!client) {
             if (joiner_link.awaiting_map_welcome) {
                 auto const now = std::chrono::steady_clock::now();
@@ -1285,10 +1434,16 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             // Team pick: one-shot intent, so it goes through the reliable
             // sub-stream (a dropped datagram would silently leave the player on
             // the wrong team). The server validates it; the accepted assignment
-            // comes back on the next snapshot as AgentSpawn::team_id.
+            // comes back on the next snapshot as AgentSpawn::team_id, or, while delayed, as a
+            // k_team_assigned.
             if (std::optional<TeamRequest> const team_request = team_cursor.take(team_buffer)) {
                 watching_by_choice =
                     team_request->spectate && !ui::isLocalDuelist(session_view.current().match);
+                // Without an id no stats row ever names our team, so the pick itself does (an auto
+                // pick until its k_team_assigned).
+                if (joiner_link.local_id == k_unspawned_agent_id) {
+                    session_team = team_request->spectate ? k_spectator_team : 0;
+                }
                 TeamRequestData data;
                 data.kind = team_request->spectate    ? TeamRequestKind::k_spectate
                             : team_request->auto_pick ? TeamRequestKind::k_auto_team
@@ -1388,6 +1543,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                     predicted_blast.position = blast.position;
                     predicted_blast.source_weapon = blast.weapon;
                     predicted_blast.spawn_timestamp = blast.tick;
+                    predicted_blast.owner = blast.owner;
+                    predicted_blast.projectile_id = blast.projectile_id;
                     remote_explosions.lead(blast.projectile_id, predicted_blast);
                 }
                 {
@@ -1513,7 +1670,19 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         own_round_offsets.advanceTick(client->state(), joiner_link.local_id, ego_offset);
         remote_corrections.advanceTick();
         remote_looks.advanceTick(client->state(), joiner_link.local_id);
-        replay.clientWorld(render_world, client->presentation());
+        // ISSUE 26-12-22-15 A client recording has no worlds while the watcher is delayed
+        if (!delay.delayed) {
+            if (owed_replay_map) {
+                std::string const map_name = *std::exchange(owed_replay_map, std::nullopt);
+                if (map_name == replay_map_name) {
+                    restartReplayMap(replay, stemOfMapPath(map_name), "replay");
+                } else {
+                    begin_replay_map(map_name);
+                    replay_map_begun_since_welcome = false;
+                }
+            }
+            replay.clientWorld(render_world, client->presentation());
+        }
         render_world.projectiles.clear();
         render_world.projectiles.insert(render_world.projectiles.end(),
                                         remote_reconstructor.presentedProjectiles().begin(),
@@ -1525,17 +1694,20 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         render_world.explosions =
             remote_explosions.presented(client->tick(), remote_reconstructor.clocks());
         session_view.setReplayStatus(replay.status());
-        session_view.setWorld(
-            render_world, joiner_link.local_id,
-            RenderSmoothing{.ego = ego_offset,
-                            .rounds = own_round_offsets.offsets(),
-                            .agents = remote_corrections.offsets(),
-                            .looks = remote_looks.looks()},
-            sessionBodilessKind(announced_match_state.value_or(MatchStateData{}), session_team,
-                                joiner_link.local_id != k_unspawned_agent_id,
-                                worldHasAgent(render_world, joiner_link.local_id),
-                                watching_by_choice),
-            session_team);
+        // A delayed client's match state always says live, so it cannot tell whether a shootout
+        // round runs.
+        MatchStateData const shown_state =
+            delay.delayed ? MatchStateData{} : announced_match_state.value_or(MatchStateData{});
+        session_view.setWorld(render_world, joiner_link.local_id,
+                              RenderSmoothing{.ego = ego_offset,
+                                              .rounds = own_round_offsets.offsets(),
+                                              .agents = remote_corrections.offsets(),
+                                              .looks = remote_looks.looks()},
+                              sessionBodilessKind(shown_state, session_team,
+                                                  joiner_link.local_id != k_unspawned_agent_id,
+                                                  worldHasAgent(render_world, joiner_link.local_id),
+                                                  watching_by_choice),
+                              session_team);
         session_view.setPresentation(client->presentation());
         local_death.observeBody(session_view.current().local.has_body &&
                                 app::bodyStartsLife(session_view.current().local.state));
@@ -1565,11 +1737,32 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                           std::back_inserter(live_scene.loops));
 
         // The tick's one atomic publish (see runPhysicsThread's identical tail comment): the live
-        // view, or the rewind buffer's while spooled.
+        // view, the rewind buffer's while spooled, or the delayed match's.
         session_view.setSessionProfile(std::move(live_profile));
-        publishLiveOrSpooled(&spool, replay, playback_commands, killcam_requests, release_requested,
-                             &session_view, std::move(live_scene), session_view_buffer, sound_queue,
-                             scene_queue);
+        session_view.setDelay(delay);
+        if (delayed_spool.hasPicture()) {
+            auto const wall_now = std::chrono::steady_clock::now();
+            NanosecondI64 const wall = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                           wall_now - std::exchange(spool.last_wall, wall_now))
+                                           .count() *
+                                       ns;
+            // Nothing of a kill-cam or highlight runs over a delayed match: a request is used up.
+            static_cast<void>(spool.killcam_cursor.take(killcam_requests));
+            spool.gate.settle(false, spool.live_epoch_ns, sound_queue);
+            // Before the server's own count is known (no k_match_state yet) no change counts.
+            delayed_spool.publish(
+                session_view.current(), spool.playback_cursor.take(playback_commands),
+                mode_changes_baseline.value_or(std::numeric_limits<std::uint32_t>::max()), wall,
+                nowNs(), session_view_buffer, sound_queue, scene_queue);
+            std::uint32_t const shown = delayed_spool.view().local.mode_changes;
+            if (shown != shown_mode_changes) watching_by_choice = false;
+            shown_mode_changes = shown;
+        } else {
+            publishLiveOrSpooled(&spool, replay, playback_commands, killcam_requests,
+                                 release_requested, &session_view, std::move(live_scene),
+                                 session_view_buffer, sound_queue, scene_queue);
+            shown_mode_changes = mode_changes;
+        }
         publish_scope.reset();
         frame_scope.reset();
 

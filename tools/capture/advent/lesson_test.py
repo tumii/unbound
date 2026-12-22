@@ -3001,6 +3001,7 @@ class SpokenTextsTableAndDefaultTest(LoadLessonCase):
 
 
 class MainTableTest(MainCase):
+    @unittest.skipUnless(HAS_FFMPEG, "needs ffmpeg and ffprobe")
     def test_dry_run_lists_a_table_segment_of_duration_plus_hold(self):
         data = valid_lesson()
         data["segments"][0].update(

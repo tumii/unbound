@@ -46,6 +46,10 @@ namespace unbound {
 ///   (`serve_settings.map_name`) is published via `SessionViewBuilder::setSession` at start and
 ///   again on every `/map` command this session's chat accepts, alongside
 ///   `GameHost::changeMap` -- the same view a joining client learns the served map from.
+///   The out-of-band overview queries (live match and terrain) are answered through an
+///   OverviewLog (session/overview_log.hpp) of serve_settings.spectator_delay_s: while
+///   GameHost::matchDelayed() (a delay above 0 outside the ladder modes) the answer is as the
+///   match was that long ago, and an empty frame until a kept frame is that old.
 ///   `resolveAdminPassword(serve_settings.admin_password, <random seed>)` goes to
 ///   GameHost::setAdminPassword before the first poll, and `adminPasswordLine` of it is printed
 ///   right after the hosting banner (prefix "[net] ").

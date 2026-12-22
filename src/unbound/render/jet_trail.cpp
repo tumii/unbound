@@ -56,6 +56,12 @@ void beginJetTrailFrame(JetTrailField& field, std::int64_t now_ns) {
     ++field.frame;
 }
 
+void dropAgentJetTrails(JetTrailField& field, std::span<std::uint64_t const> agent_ids) {
+    std::erase_if(field.trails, [agent_ids](JetTrail const& trail) {
+        return std::ranges::find(agent_ids, trail.agent_id) != agent_ids.end();
+    });
+}
+
 void observeJetPods(JetTrailField& field, std::uint64_t agent_id, SDL_FColor effect,
                     std::span<JetPodSample const> firing) {
     for (JetPodSample const& sample : firing) {

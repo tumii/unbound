@@ -58,7 +58,9 @@ struct ShellState {
     /// Only stepShell writes it; consumers get it as `ColorPalette const&`.
     ColorPalette palette;
     /// The voice timers folded from the published chat ring; stepShell folds it every frame
-    /// (foldVoiceTimers); the app reads it through voiceTimerRows.
+    /// (foldVoiceTimers, each timer with its speaker's voiceSpeakerTeam: looked up in the published
+    /// stats, then among the drawn agents, the local one included while it has a body); the app
+    /// reads it through voiceTimerRows.
     VoiceTimerState voice_timers;
 };
 
@@ -296,7 +298,10 @@ struct ShellOutputs {
 ///   (no shot, no speed command). k_toggle_pause, k_jump_by and k_jump_to do not release.
 ///   While `view.replay_playback.active` is false, ToggleView, SelectView and the playback
 ///   commands k_faster, k_slower and k_reset still release; a spectator-next key does not.
-///   5. updateHotReload (a changed spectator layout ends the HUD drags); advanceSubTick at the
+///   5. updateHotReload (a changed spectator layout ends the HUD drags at once; a drag also ends
+///      in updateHudPointer once the drawn layout's origin is another one: a re-parsed player
+///      layout, a view switch between the spectator and the player layout, a hidden or shown
+///      HUD); advanceSubTick at the
 ///      frame's time scale (or `in.sub_tick_override` clamped to [0, 1] when set, without
 ///      reading or updating the remembered sub-tick fraction, so a later unset frame continues
 ///      from the last unset frame's); in a replay with active playback and `session.camera_track`
@@ -311,7 +316,9 @@ struct ShellOutputs {
 ///      rewind) a key bound to both a playback binding and a move action still flies; and with
 ///      move_leaves_follow false in debug spectate, the kill-cam, the death cam and a highlight,
 ///      true otherwise; when `in.knowledge_for` is set, the frame's
-///      knowledge becomes `in.knowledge_for(knowledgePovAgent(...))` of the stepped cameras; the
+///      knowledge becomes `in.knowledge_for(knowledgePovAgent(...))` of the stepped cameras;
+///      then, when `in.round_knowledge_for` is set, the frame's round knowledge becomes
+///      `in.round_knowledge_for(<the frame's knowledge>)`, called once per frame; the
 ///      announce and event-log feeds; AssemblyContext::death_cam_pose = the death cam's pose at
 ///      the frame's sub_tick_frac, and while it has a value and no kill-cam is on the listener
 ///      moves there (position, facing its yaw, no velocity or agent); assembleFrame
@@ -341,7 +348,9 @@ struct ShellOutputs {
 ///   PollActionRequest{0, action} into requests.poll); a
 ///   time-scale key changes the time scale from in.time_scale and reports it there.
 ///   Reads a value a later step writes: the death module's kill-cam flags as beginDeathFrame set
-///   them for the whole of routing; the HUD pointer and assembly's spectator layout from last
+///   them for the whole of routing; the routing context's `over_hud_action` from last frame's
+///   spectator_hud_active, spectator rows and drawn layout; the HUD pointer from last frame's
+///   spectator rows and drawn layout; the HUD pointer and assembly's spectator layout from last
 ///   frame's death state (beginAssemblyFrame); the panel actions against last frame's
 ///   syncFunnelFromView; in.aim_world from last frame's cameras and slice; the routing context's
 ///   `spectating` from CameraState::spectating as last frame's updateWatching left it, so it lags

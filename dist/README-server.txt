@@ -27,7 +27,7 @@ unbound -- dedicated server for Linux
    configs/<name>.server.cfg, edit the copy and start once with
    --config <name>; the choice is remembered in configs/active.cfg,
    and --config default goes back. Shipped presets: --config rabbit,
-   --config ftdm.
+   --config ftdm, --config competitive.
 
 5. Replays
    Every match is recorded into replays/. Set record_replays = false
@@ -43,3 +43,6 @@ unbound -- dedicated server for Linux
 Classic maps (Tribes 1, 2 and Ascend ports) are separate downloads,
 unbound-classic-t1.zip, -t2.zip, -ta.zip. Unzip one into this folder; its
 maps then appear in the map list.
+
+Licences. LICENSE.md is the game's licence. THIRD-PARTY-NOTICES.txt names
+the libraries and other works in this package and their terms.

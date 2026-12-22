@@ -14,11 +14,12 @@
 #include "src/unbound/render/spectator_row.hpp"
 #include "src/unbound/render/view_state.hpp"
 #include "unbound/game/voice_line.hpp"
+#include "unbound/state/agent.hpp"
 #include "unbound/state/flag.hpp"
 
 namespace unbound::shell {
 
-/// \brief The most rows one voice-timer box holds at once.
+/// \brief The most timers one side keeps per team, and the most rows a box without a team shows.
 inline constexpr std::size_t k_voice_timer_rows = 2;
 /// \brief How long before its zero a row turns bright, ns.
 inline constexpr std::int64_t k_voice_timer_bright_ns = 5'000'000'000;
@@ -42,6 +43,7 @@ struct VoiceTimer {
     VoiceCall call;
     std::int64_t start_ns = 0;  ///< the line's received_at_ns
     std::int64_t end_ns = 0;    ///< start_ns + call.time_step * k_voice_time_step_s s
+    std::uint8_t team = 0;      ///< the speaker's team when the timer was admitted (team_of)
     bool operator==(VoiceTimer const&) const = default;
 };
 
@@ -62,13 +64,26 @@ struct VoiceTimerState {
 ///   tag); an empty `chat` changes nothing. A folded tag admits an offense timer exactly when it
 ///   has `voice_call` and voiceGrabCallSeconds(*voice_call) is set (duration that many seconds),
 ///   a defense timer exactly when voice_call is a well-formed k_capper_incoming with
-///   time_step >= 1 (duration time_step * k_voice_time_step_s s). Admitting into that side's list
-///   at s = received_at_ns: (1) every timer with
+///   time_step >= 1 (duration time_step * k_voice_time_step_s s). The admitted timer's `team` is
+///   `team_of(from_agent)`, called once per admitted timer; an empty `team_of` gives 0. Admitting
+///   into that side's list at s = received_at_ns: (1) every timer with
 ///   end_ns + k_voice_timer_blink_ns + k_voice_timer_fade_ns <= s leaves; (2) the timer of the same
-///   speaker (from_agent) leaves; (3) if k_voice_timer_rows timers remain, the one with the
-///   smallest start_ns leaves (the earlier admitted on a tie); (4) the new timer is appended. Every
-///   other tag only advances last_ns / at_last. Folding the same ring again changes nothing.
-void foldVoiceTimers(VoiceTimerState* state, std::vector<ChatLineTag> const& chat);
+///   speaker (from_agent) leaves, whatever its team; (3) if k_voice_timer_rows timers of the new
+///   timer's team remain on that side, the one of them with the smallest start_ns leaves (the
+///   earlier admitted on a tie); timers of other teams are not counted and never evicted here;
+///   (4) the new timer is appended. Every other tag only advances last_ns / at_last. Folding the
+///   same ring again changes nothing.
+void foldVoiceTimers(VoiceTimerState* state, std::vector<ChatLineTag> const& chat,
+                     std::function<std::uint8_t(std::uint64_t)> const& team_of = {});
+
+/// \brief The team a voice timer of `speaker` counts for: the `team_id` of the first entry of
+///   `stats` whose agent_id is `speaker` (present or not); else the `spawn.team_id` of the first
+///   entry of `agents` with that agent id; else 0. Pure.
+/// \detail The spectator player list's rule (ui::buildSpectatorRows), so a timer sits under the
+///   list that shows its speaker.
+[[nodiscard]] std::uint8_t voiceSpeakerTeam(std::span<PlayerScore const> stats,
+                                            std::span<PlayerState const> agents,
+                                            std::uint64_t speaker);
 
 /// \brief The status mark of a timer's speaker.
 struct VoiceTimerMark {
@@ -86,7 +101,10 @@ struct VoiceTimerMark {
                                             std::uint64_t speaker);
 
 /// \brief The rows of `side` at `now_ns`, soonest end first (admission order on a tie). Pure.
-/// \detail One row per timer with now_ns < end_ns + k_voice_timer_blink_ns +
+/// \detail With `team` set, only timers whose `team` equals it give rows. With `team` nullopt, the
+///   timers of every team give rows and the result is cut to its first k_voice_timer_rows rows;
+///   name_of and mark_of are not called for a row cut off.
+///   One row per timer with now_ns < end_ns + k_voice_timer_blink_ns +
 ///   k_voice_timer_fade_ns: speaker; speaker_name = name_of(speaker); what = "<voiceDirectionWord
 ///   (direction2)> to <voiceDirectionWord(direction)>" for k_grab_route ("back to front"), "exit
 ///   <voiceDirectionWord(direction)>" for k_grab_exit, "grab" for k_grab_time, "incoming" for
@@ -102,6 +120,7 @@ struct VoiceTimerMark {
 [[nodiscard]] std::vector<HudVoiceTimer> voiceTimerRows(
     VoiceTimerState const& state, VoiceTimerSide side, std::int64_t now_ns,
     std::function<std::string(std::uint64_t)> const& name_of,
-    std::function<VoiceTimerMark(std::uint64_t)> const& mark_of);
+    std::function<VoiceTimerMark(std::uint64_t)> const& mark_of,
+    std::optional<std::uint8_t> team = std::nullopt);
 
 }  // namespace unbound::shell

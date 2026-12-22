@@ -237,6 +237,13 @@ TEST(SpawnGateSuitTest, TheFullLineNamesSuitTeamAndCap) {
         "Heavy is full on CORE (2 of 2)");
 }
 
+TEST(SpawnGateSuitTest, WithoutTheCapTheFullLineEndsAtTheTeamAndTheLivesLineIsUnchanged) {
+    SpawnRefusal const full{SpawnRefusalKind::k_suit_full, 1, SuitType::k_heavy, 2};
+    EXPECT_EQ(spawnRefusalLine(full, /*show_cap=*/false), "Heavy is full on CORE");
+    SpawnRefusal const lives{SpawnRefusalKind::k_no_lives, 1};
+    EXPECT_EQ(spawnRefusalLine(lives, /*show_cap=*/false), spawnRefusalLine(lives));
+}
+
 TEST(SpawnGateSuitTest, TheSpectatorTeamAndTeamZeroInATeamModeAreNeverSuitFull) {
     MatchState m = capped();
     m.rules.suit_cap_thirds = {0, 0, 0};

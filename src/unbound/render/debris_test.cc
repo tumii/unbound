@@ -1134,6 +1134,58 @@ TEST_F(UpdateDebrisFieldTest, AnEmptySuitListMakesEverySuitFallApart) {
     EXPECT_EQ(m_field.pieces.size(), 2 * k_pieces_per_suit);
 }
 
+using Ids = std::vector<std::uint64_t>;
+
+TEST_F(UpdateDebrisFieldTest, AForgottenSuitSpawnsNothingAndTheOtherFallsApart) {
+    update({m_a, m_b});
+    std::int64_t const before = m_now;
+    forgetDebrisSuits(m_field, Ids{1});
+    m_now += k_frame_ns;
+    update({});
+    std::vector<DebrisPiece> expected = spawnDebris(m_b, {}, m_now);
+    stepDebris(expected, m_map, m_now - before);
+    expectSamePieces(expected, m_field.pieces);
+}
+
+TEST_F(UpdateDebrisFieldTest, ForgettingKeepsThePiecesThePoseTimeAndTheEpoch) {
+    update({m_a, m_b});
+    m_now += k_frame_ns;
+    update({m_a});
+    std::vector<DebrisPiece> const pieces = m_field.pieces;
+    ASSERT_FALSE(pieces.empty());
+    forgetDebrisSuits(m_field, Ids{1, 2});
+    expectSamePieces(pieces, m_field.pieces);
+    EXPECT_TRUE(m_field.primed);
+    EXPECT_EQ(m_field.last_pose_ns, m_now);
+    EXPECT_EQ(m_field.round_epoch, 3u);
+    m_now += k_frame_ns;
+    update({});
+    EXPECT_EQ(m_field.pieces.size(), pieces.size()) << "b's pieces fall on, a adds none";
+}
+
+TEST_F(UpdateDebrisFieldTest, ForgettingAnUnknownIdOrNobodyChangesNothing) {
+    update({m_a, m_b});
+    forgetDebrisSuits(m_field, Ids{});
+    forgetDebrisSuits(m_field, Ids{99});
+    EXPECT_EQ(m_field.seen.size(), 2u);
+    m_now += k_frame_ns;
+    update({});
+    EXPECT_EQ(m_field.pieces.size(), 2 * k_pieces_per_suit);
+}
+
+TEST_F(UpdateDebrisFieldTest, AForgottenSuitDrawnAgainShattersWhenItVanishes) {
+    update({m_a, m_b});
+    forgetDebrisSuits(m_field, Ids{1});
+    m_now += k_frame_ns;
+    update({m_b});
+    m_now += k_frame_ns;
+    update({m_a, m_b});
+    ASSERT_TRUE(m_field.pieces.empty());
+    m_now += k_frame_ns;
+    update({m_b});
+    EXPECT_EQ(m_field.pieces.size(), k_pieces_per_suit);
+}
+
 TEST_F(UpdateDebrisFieldTest, AnEpochChangeClearsAndSpawnsNothing) {
     update({m_a, m_b});
     m_now += k_frame_ns;

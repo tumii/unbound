@@ -8,9 +8,11 @@
 #include <chrono>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <thread>
 #include <vector>
 
+#include "src/unbound/audio/sound_knowledge.hpp"
 #include "src/unbound/audio/sound_mixer.hpp"
 #include "src/unbound/audio/sound_queue.hpp"
 #include "src/unbound/audio/sound_tap.hpp"
@@ -23,7 +25,7 @@ void runSoundThread(std::stop_token stop_token, SoundQueue* queue,
                     SnapshotBuffer<ListenerPose>* listener, SoundSceneQueue* scenes,
                     SnapshotBuffer<float>* master_volume,
                     SnapshotBuffer<SoundKindVolumes>* kind_volumes, VoiceBanks const* banks,
-                    SoundTap* tap) {
+                    SoundTap* tap, SnapshotBuffer<SoundKnowledge>* knowledge) {
     if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
         SDL_Log("[sound] audio unavailable, playing silently: %s", SDL_GetError());
         return;
@@ -52,15 +54,28 @@ void runSoundThread(std::stop_token stop_token, SoundQueue* queue,
             .count();
     };
     std::shared_ptr<SoundScene const> applied_scene;
+    std::shared_ptr<SoundKnowledge const> applied_known;
     while (!stop_token.stop_requested()) {
-        std::vector<SoundEvent> const events = queue->drain();
-        // Loop selection runs on a newly published scene, or again on the same one while a
-        // newcomer waits for a voice; the listener's gains follow every chunk regardless.
+        std::vector<SoundEvent> events = queue->drain();
+        std::shared_ptr<SoundKnowledge const> const known =
+            knowledge != nullptr ? knowledge->readShared() : nullptr;
+        bool const filtered = known != nullptr && known->active;
+        if (filtered) {
+            std::erase_if(events,
+                          [&](SoundEvent const& event) { return !soundAudible(*known, event); });
+        }
+        // Loop selection runs on a newly published scene or knowledge, or again on the same ones
+        // while a newcomer waits for a voice; the listener's gains follow every chunk regardless.
         std::shared_ptr<SoundScene const> const scene = scenes->readShared();
-        bool const select = scene != applied_scene || mixer.newcomerWaiting();
-        applySoundPoll(&mixer, events, listener->read(), select ? scene.get() : nullptr,
+        bool const select =
+            scene != applied_scene || known != applied_known || mixer.newcomerWaiting();
+        std::optional<SoundScene> audible;
+        if (select && filtered) audible = audibleScene(*known, *scene);
+        SoundScene const* const selected = audible.has_value() ? &*audible : scene.get();
+        applySoundPoll(&mixer, events, listener->read(), select ? selected : nullptr,
                        kind_volumes->read());
         applied_scene = scene;
+        applied_known = known;
         float const gain = master_volume->read();
         if (tap != nullptr && tap->enabled()) {
             for (std::int64_t const t : captureChunkTimes(mixer.cursorNs(), now_ns())) {

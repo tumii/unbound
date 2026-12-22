@@ -82,4 +82,4 @@ setup assumed.
 
 ## License
 
-CC BY-NC 4.0 (non-commercial reuse with credit); see [LICENSE.md](LICENSE.md). `third_party/` keeps its own licenses.
+CC BY-NC 4.0 (non-commercial reuse with credit); see [LICENSE.md](LICENSE.md). `third_party/` keeps its own licenses. Maps converted from the Tribes games are not covered.

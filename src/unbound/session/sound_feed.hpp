@@ -146,13 +146,14 @@ class ShotCueFilter {
 
 /// \brief The authoritative paths' one-shots of one tick, all origin k_local, play_at now_ns,
 ///   epoch `epoch_ns`.
-/// \detail One k_fire per FireEvent (weapon, source_id owner, position muzzle, velocity
-///   ownerVelocity(agents, owner)), one per (owner, tick) for a shockwave weapon
-///   (`ShotCueFilter`); one k_melee_swing per MeleeSwingEvent (weapon k_none, same
-///   source rules); one k_explosion per ExplosionEvent whose projectile_id is not in
-///   `scheduled_explosions` (an id found there is erased and yields nothing: the look-ahead
-///   already queued it; source_id owner, zero velocity); one k_bounce per BounceEvent (source_id
-///   owner, position and velocity the event's, intensity bounceIntensity); then
+/// \detail One k_fire per FireEvent (weapon, source_id owner, object_id projectile_id, position
+///   muzzle, velocity ownerVelocity(agents, owner)), one per (owner, tick) for a shockwave weapon
+///   (`ShotCueFilter`, its object_id the admitted first round's); one k_melee_swing per
+///   MeleeSwingEvent (weapon k_none, same source rules, no object_id); one k_explosion per
+///   ExplosionEvent whose projectile_id is not in `scheduled_explosions` (an id found there is
+///   erased and yields nothing: the look-ahead already queued it; source_id owner, object_id
+///   projectile_id, zero velocity); one k_bounce per BounceEvent (source_id owner, object_id
+///   projectile_id, position and velocity the event's, intensity bounceIntensity); then
 ///   bucklerBlockSounds(events.buckler_blocks, agents, k_local, now_ns, epoch_ns). Order: fires,
 ///   swings, explosions, bounces, blocks.
 /// \pre scheduled_explosions is non-null.
@@ -230,12 +231,12 @@ struct OwnStepCues {
 /// \detail `sounds`, in order:
 ///   - one k_fire per element of `fires` that a ShotCueFilter fresh for this call admits (weapon,
 ///     owner, tick), so a shockwave weapon's parts of one tick are one cue: weapon the event's,
-///     source_id its owner, source_position toSoundVec3(its position), source_velocity
-///     ownerVelocity(agents, owner);
+///     source_id its owner, object_id its projectile_id, source_position toSoundVec3(its
+///     position), source_velocity ownerVelocity(agents, owner);
 ///   - one k_explosion per element `e` of `explosions` for which leads->tryLead(e.projectile_id,
-///     play_at_ns) is true: weapon e.weapon, source_id e.owner, source_position
-///     toSoundVec3(e.position), zero velocity; `e` is appended to `led`. An element whose id is
-///     already held yields nothing and is not in `led`;
+///     play_at_ns) is true: weapon e.weapon, source_id e.owner, object_id e.projectile_id,
+///     source_position toSoundVec3(e.position), zero velocity; `e` is appended to `led`.
+///     An element whose id is already held yields nothing and is not in `led`;
 ///   - hitSoundEvent(k_hit_blocked, play_at_ns, epoch_ns) when `blocked_hit`.
 ///   No owner filter: the caller passes PredictedTick's own lists. Empty in, empty out.
 [[nodiscard]] OwnStepCues ownStepCues(std::vector<FireEvent> const& fires,
@@ -253,8 +254,8 @@ struct OwnStepCues {
 ///   nothing (its blast was led, see k_led_explosion_match_mm). Every other kind (k_attach,
 ///   k_despawn, a k_bounce from a malformed peer) yields nothing. play_at = now_ns + min(tick -
 ///   the earliest tick of any event in `events`, k_max_remote_spread_ns). Source rules as
-///   authoritativeEventSounds (k_melee_swing as meleeSwingSounds); epoch `epoch_ns`. Empty in,
-///   empty out.
+///   authoritativeEventSounds (k_melee_swing as meleeSwingSounds), object_id the event's
+///   projectile_id for k_fire and k_explosion; epoch `epoch_ns`. Empty in, empty out.
 /// \pre led is non-null.
 [[nodiscard]] std::vector<SoundEvent> liveNetEventSounds(std::vector<NetGameEvent> const& events,
                                                          std::uint64_t local_agent,
@@ -264,8 +265,8 @@ struct OwnStepCues {
 
 /// \brief One k_bounce per element of `bounces` (a joined client's PredictedTick::bounces with
 ///   origin k_local, its RemoteProjectileReconstructor::bounces() with k_remote): weapon, source_id
-///   owner, position and velocity the event's, intensity bounceIntensity, play_at now_ns, epoch
-///   `epoch_ns`. Empty in, empty out. Pure.
+///   owner, object_id projectile_id, position and velocity the event's, intensity bounceIntensity,
+///   play_at now_ns, epoch `epoch_ns`. Empty in, empty out. Pure.
 [[nodiscard]] std::vector<SoundEvent> bounceSoundEvents(std::vector<BounceEvent> const& bounces,
                                                         SoundOrigin origin, std::int64_t now_ns,
                                                         std::int64_t epoch_ns);
@@ -292,7 +293,8 @@ struct OwnStepCues {
 /// \brief The playback one-shots due while the tape moved from `from` to `to` (recording ns).
 /// \detail Empty when tape.rate == 0 or from == to. Sources: each k_game_events datagram's
 ///   k_fire, k_explosion, k_bounce (source rules as authoritativeEventSounds and
-///   bounceSoundEvents, origin k_local when the event's owner == viewer, else k_remote), its
+///   bounceSoundEvents, object_id the event's projectile_id for k_fire, k_explosion and k_bounce,
+///   origin k_local when the event's owner == viewer, else k_remote), its
 ///   k_melee_swing (same origin rule; source rules as meleeSwingSounds) and each k_match_event
 ///   datagram's flagCueFor(event, listener team) cue (origin k_local, no source; the listener
 ///   team being agentTeam(*viewer, scores, agents) when viewer is set, else 0) followed by its

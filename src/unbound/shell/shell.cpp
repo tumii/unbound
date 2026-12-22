@@ -338,7 +338,8 @@ class Frame {
             hit_state.spectator_rows = &m_s.assembly.spectator_rows;
             hit_state.playback = m_view.replay_playback.active ? &m_view.replay_playback : nullptr;
             context.over_hud_action =
-                render::spectatorHudHit(spectatorHudLayout(m_s.assembly, m_s.reload), hit_state,
+                m_s.assembly.spectator_hud_active &&
+                render::spectatorHudHit(drawnHudLayout(m_s.assembly), hit_state,
                                         std::max(1, static_cast<int>(m_in.display_width)),
                                         std::max(1, static_cast<int>(m_in.display_height)),
                                         press->x / m_in.ui_scale, press->y / m_in.ui_scale)
@@ -599,8 +600,8 @@ class Frame {
         HudPointerInputs pointer;
         pointer.press = m_hud_press;
         pointer.mouse_x = m_in.mouse_x;
-        HudPointerOutput const pointer_out = updateHudPointer(
-            m_s.assembly, m_frame_in, m_s.reload, pointer, m_s.request_ids, m_out.requests);
+        HudPointerOutput const pointer_out =
+            updateHudPointer(m_s.assembly, m_frame_in, pointer, m_s.request_ids, m_out.requests);
         if (pointer_out.hit) m_spectator_click = false;
         if (pointer_out.follow_agent.has_value()) {
             followFromHud(m_s.cameras, *pointer_out.follow_agent);
@@ -822,6 +823,9 @@ class Frame {
             m_frame_in.knowledge = (*m_in.knowledge_for)(knowledgePovAgent(
                 m_s.cameras, m_s.camera_track, m_session, m_view.replay_playback, sub_tick_frac));
         }
+        if (m_in.round_knowledge_for != nullptr) {
+            m_frame_in.round_knowledge = (*m_in.round_knowledge_for)(m_frame_in.knowledge);
+        }
 
         MatchViewState const& match = m_view.match;
         render::SpeedUnit const event_speed_unit =
@@ -835,7 +839,11 @@ class Frame {
         context.announcements =
             ui::announcementsFrom(match.events, roster, bots, m_s.assembly.bot_suit_memory,
                                   match.local_team, m_in.epoch_now_ns, m_s.palette);
-        foldVoiceTimers(&m_s.voice_timers, *m_view.chat);
+        std::vector<PlayerState> agents = bots;
+        if (local_view.has_body) agents.push_back(snapshot);
+        foldVoiceTimers(&m_s.voice_timers, *m_view.chat, [&](std::uint64_t speaker) {
+            return voiceSpeakerTeam(*m_view.stats, agents, speaker);
+        });
         context.event_log =
             ui::eventLogFrom(match.events, roster, bots, m_s.assembly.bot_suit_memory,
                              *m_view.stats, match.local_agent_id, match.local_team,

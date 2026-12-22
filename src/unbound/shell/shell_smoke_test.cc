@@ -26,6 +26,7 @@
 #include "src/unbound/shell/routing.hpp"
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/shell/shell.hpp"
+#include "src/unbound/shell/voice_timers.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/ui/bodiless_kind.hpp"
 #include "src/unbound/ui/join_flow.hpp"
@@ -191,6 +192,51 @@ TEST_F(ShellSmokeTest, APublishedTimedGrabRouteStartsAnOffenseVoiceTimer) {
     ASSERT_EQ(m_state.voice_timers.offense.size(), 1U);
     EXPECT_EQ(m_state.voice_timers.offense[0].speaker, 7U);
     EXPECT_TRUE(m_state.voice_timers.defense.empty());
+}
+
+// Each folded timer carries its speaker's team: from the stats row, else from the speaker's body,
+// another agent's or the local player's own; an unknown speaker is team 0.
+TEST_F(ShellSmokeTest, FoldedVoiceTimersCarryTheirSpeakersTeams) {
+    constexpr std::uint64_t k_own = 5;
+    constexpr std::uint64_t k_scored = 6;
+    constexpr std::uint64_t k_bodied = 7;
+    constexpr std::uint64_t k_unknown = 8;
+    auto v = view(true);
+    v->local.agent_id = k_own;
+    v->local.state.spawn.agent_id = k_own;
+    v->local.state.spawn.team_id = 1;
+    PlayerScore row;
+    row.agent_id = k_scored;
+    row.team_id = 2;
+    v->stats = std::make_shared<std::vector<PlayerScore> const>(std::vector<PlayerScore>{row});
+    PlayerState scored;
+    scored.spawn.agent_id = k_scored;
+    scored.spawn.team_id = 1;
+    PlayerState bodied;
+    bodied.spawn.agent_id = k_bodied;
+    bodied.spawn.team_id = 3;
+    v->others =
+        std::make_shared<std::vector<PlayerState> const>(std::vector<PlayerState>{scored, bodied});
+    std::vector<ChatLineTag> lines;
+    for (std::uint64_t const speaker : {k_own, k_scored, k_bodied, k_unknown}) {
+        ChatLineTag line;
+        line.from_agent = speaker;
+        line.scope = ChatScope::k_team;
+        line.received_at_ns = m_now_ns + k_frame_ns;
+        line.voice_call =
+            VoiceCall{VoiceLineId::k_grab_route, VoiceAudience::k_team,  VoicePlacement::k_radio,
+                      VoiceDirection::k_front,   VoiceDirection::k_back, 4};
+        lines.push_back(line);
+    }
+    v->chat = std::make_shared<std::vector<ChatLineTag> const>(std::move(lines));
+    (void)frame(v);
+
+    std::vector<std::pair<std::uint64_t, int>> got;
+    for (VoiceTimer const& timer : m_state.voice_timers.offense) {
+        got.emplace_back(timer.speaker, timer.team);
+    }
+    EXPECT_EQ(got, (std::vector<std::pair<std::uint64_t, int>>{
+                       {k_own, 1}, {k_scored, 2}, {k_bodied, 3}, {k_unknown, 0}}));
 }
 
 // A map change in play forgets map A's spot: K and M publish nothing on map B, and a fresh

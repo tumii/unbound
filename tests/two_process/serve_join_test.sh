@@ -12,8 +12,10 @@ tp_init "$play"
 case_dir="$TEST_TMPDIR/join"
 mkdir -p "$case_dir"
 tp_cfg "$case_dir/server_cfg" server "server_name = two process smoke" "map_path = ubd_drop" \
+  "game_mode = duel" \
   "max_players = 5" "record_replays = true" "replay_fidelity = low" "upnp = false"
 tp_client_cfg "$case_dir/client_cfg"
+tp_cfg "$case_dir/client_cfg" server "map_path = ubd_drop"
 tp_cfg "$case_dir/client_cfg" recording "client_record_replays = true" "client_replay_fidelity = low"
 
 tp_start_server server "$case_dir" "$case_dir/server_cfg" "$case_dir/server_prof" 20

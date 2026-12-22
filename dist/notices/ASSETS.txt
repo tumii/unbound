@@ -1,0 +1,15 @@
+Voices
+
+The stand-in voice clips were synthesized with Kokoro-82M by hexgrad
+(https://huggingface.co/hexgrad/Kokoro-82M), whose weights are licensed under
+the Apache License, Version 2.0. The clips are the model's output, trimmed and
+normalized; the model itself is not included.
+
+Sky pictures
+
+Two photo skies from Poly Haven are baked into some of the maps. Both are
+dedicated to the public domain under CC0 1.0
+(https://creativecommons.org/publicdomain/zero/1.0/).
+
+kloofendal_overcast_puresky, Poly Haven, CC0 1.0, https://polyhaven.com/a/kloofendal_overcast_puresky
+kloppenheim_06_puresky, Poly Haven, CC0 1.0, https://polyhaven.com/a/kloppenheim_06_puresky

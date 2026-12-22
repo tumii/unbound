@@ -60,8 +60,9 @@ struct WorldOverlayParts {
 ///     `world->agents` order, skipping the agent with `ego_id` when `ego_has_body` (a bodiless
 ///     viewer skips none).
 ///   - `turret_beams`: its `turret_beams` geometry, with `owner_id = spawn.owner` and `team_id =
-///     spawn.team_id` and `hit` false, in `world->deployables` order: one per marker turret with
-///     hitpoints > 0 and a `tracked_agent` (a dead turret or one without a target gives none).
+///     spawn.team_id`, `hit` false and `deployable_id = spawn.id`, in `world->deployables` order:
+///     one per marker turret with hitpoints > 0 and a `tracked_agent` (a dead turret or one without
+///     a target gives none).
 ///   - `tracked_tubes`: its tracked tubes, trimmed at the agent's body: with `p` the agent's
 ///     current capsule centre (feet plus half the suit height), the first centre is dropped when
 ///     the second is strictly nearer `p` (a reused path whose agent has moved past the middle
@@ -102,11 +103,16 @@ struct WorldOverlayParts {
 ///   - `turret_beams`: `frame_part.turret_beams` copied unchanged (their `hit` included), then
 ///     each `parts->turret_beams` entry, in `markerBeamColor(owner_id, team_id, scene, palette)`;
 ///     the beams appended from `parts` have `wrist_agent` empty and `hit` false.
+///   - With `watcher` (the frame shows only what the viewer's side knows of,
+///     FrameAssembly::watcher), a `parts->agent_beams` entry whose `owner_id` is no agent of
+///     `scene.agents`, and a `parts->turret_beams` entry whose `deployable_id` is no deployable of
+///     `scene.deployables`, are left out: the owner is hidden, or gone from the world since
+///     `parts` was built. Without it none is. `frame_part`'s own beams are never left out.
 ///   Tubes carry the geometry's centres and radius unchanged. With null `parts`: `frame_part`
 ///   unchanged. Pure.
 [[nodiscard]] PreviewOverlays assembleOverlays(PreviewOverlays const& frame_part,
                                                WorldOverlayParts const* parts,
-                                               FrameScene const& scene,
-                                               ColorPalette const& palette);
+                                               FrameScene const& scene, ColorPalette const& palette,
+                                               bool watcher);
 
 }  // namespace unbound::app

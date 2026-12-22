@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -1870,6 +1871,7 @@ TEST(ParseSceneArgsTest, SpectatorAndPlaybackFlagsDefaultOff) {
     ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
     SceneScript const& s = std::get<SceneScript>(result);
     EXPECT_FALSE(s.spectator_hud);
+    EXPECT_FALSE(s.pov_hud);
     EXPECT_FALSE(s.spectator_rows.has_value());
     EXPECT_FALSE(s.playback_s.has_value());
     EXPECT_EQ(s.playback_percent, 100);
@@ -1893,6 +1895,48 @@ TEST(ParseSceneArgsTest, SpectatorRowsOutsideOneToSixteenOrNotAnIntegerIsAnError
             parseSceneArgs({"--out", "/tmp/s", "--spectator-hud", "--spectator-rows", value});
         EXPECT_TRUE(std::holds_alternative<std::string>(result)) << value;
     }
+}
+
+TEST(ParseSceneArgsTest, PovHudWithAHudLayoutSetsTheFlagInEitherOrder) {
+    for (std::vector<std::string_view> const& args :
+         {std::vector<std::string_view>{"--out", "/tmp/s", "--hud", "default", "--pov-hud"},
+          std::vector<std::string_view>{"--out", "/tmp/s", "--pov-hud", "--hud", "default"}}) {
+        std::variant<SceneScript, std::string> const result = parseSceneArgs(args);
+        ASSERT_TRUE(std::holds_alternative<SceneScript>(result)) << std::get<std::string>(result);
+        EXPECT_TRUE(std::get<SceneScript>(result).pov_hud);
+        EXPECT_FALSE(std::get<SceneScript>(result).spectator_hud);
+    }
+}
+
+TEST(ParseSceneArgsTest, PovHudWithoutAHudLayoutIsAnError) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--pov-hud"});
+    ASSERT_TRUE(std::holds_alternative<std::string>(result));
+    EXPECT_NE(std::get<std::string>(result).find("--pov-hud needs --hud"), std::string::npos)
+        << std::get<std::string>(result);
+}
+
+// The exclusion is reported with and without --hud: it comes before the missing layout.
+TEST(ParseSceneArgsTest, PovHudWithSpectatorHudIsTheExclusionError) {
+    for (std::vector<std::string_view> const& args :
+         {std::vector<std::string_view>{"--out", "/tmp/s", "--hud", "default", "--pov-hud",
+                                        "--spectator-hud"},
+          std::vector<std::string_view>{"--out", "/tmp/s", "--pov-hud", "--spectator-hud"}}) {
+        std::variant<SceneScript, std::string> const result = parseSceneArgs(args);
+        ASSERT_TRUE(std::holds_alternative<std::string>(result));
+        EXPECT_NE(
+            std::get<std::string>(result).find("--pov-hud and --spectator-hud exclude each other"),
+            std::string::npos)
+            << std::get<std::string>(result);
+    }
+}
+
+TEST(ParseSceneArgsTest, SpectatorRowsAreAcceptedWithPovHud) {
+    std::variant<SceneScript, std::string> const result = parseSceneArgs(
+        {"--out", "/tmp/s", "--hud", "default", "--pov-hud", "--spectator-rows", "8"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result)) << std::get<std::string>(result);
+    EXPECT_TRUE(std::get<SceneScript>(result).pov_hud);
+    EXPECT_EQ(std::get<SceneScript>(result).spectator_rows, std::optional<int>{8});
 }
 
 TEST(ParseSceneArgsTest, PlaybackPositionEndSpeedAndPausedRoundTrip) {
@@ -3308,11 +3352,17 @@ void expectVoiceTimerError(std::vector<std::string_view> values, std::string_vie
         << std::get<std::string>(result);
 }
 
-TEST(ParseSceneArgsTest, VoiceTimerAbsentLeavesBothListsEmpty) {
+TEST(ParseSceneArgsTest, VoiceTimerAbsentLeavesEveryListEmpty) {
     std::variant<SceneScript, std::string> const result = parseVoiceTimers({});
     ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
     EXPECT_TRUE(std::get<SceneScript>(result).offense_timers.empty());
     EXPECT_TRUE(std::get<SceneScript>(result).defense_timers.empty());
+    for (auto const& list : std::get<SceneScript>(result).team_offense_timers) {
+        EXPECT_TRUE(list.empty());
+    }
+    for (auto const& list : std::get<SceneScript>(result).team_defense_timers) {
+        EXPECT_TRUE(list.empty());
+    }
 }
 
 TEST(ParseSceneArgsTest, VoiceTimerRowsLandOnTheirSideInFlagOrder) {
@@ -3429,6 +3479,73 @@ TEST(ParseSceneArgsTest, VoiceTimerRejectsBadMarks) {
           std::string_view{"offense:a:grab:4:bright:x"}}) {
         expectVoiceTimerError({bad}, bad);
     }
+}
+
+TEST(ParseSceneArgsTest, VoiceTimerWithATeamDigitLandsInThatTeamsListOnly) {
+    for (std::string const side : {"offense", "defense"}) {
+        for (std::size_t t = 1; t <= 4; ++t) {
+            std::string const v = side + std::to_string(t) + ":A:grab:10";
+            SCOPED_TRACE(v);
+            std::variant<SceneScript, std::string> const result = parseVoiceTimers({v});
+            ASSERT_TRUE(std::holds_alternative<SceneScript>(result))
+                << std::get<std::string>(result);
+            SceneScript const& s = std::get<SceneScript>(result);
+            EXPECT_TRUE(s.offense_timers.empty());
+            EXPECT_TRUE(s.defense_timers.empty());
+            auto const& own = side == "offense" ? s.team_offense_timers : s.team_defense_timers;
+            auto const& other = side == "offense" ? s.team_defense_timers : s.team_offense_timers;
+            for (std::size_t i = 0; i < own.size(); ++i) {
+                EXPECT_EQ(own.at(i).size(), i == t - 1 ? 1u : 0u) << "list " << i;
+                EXPECT_TRUE(other.at(i).empty()) << "other side's list " << i;
+            }
+            ASSERT_EQ(own.at(t - 1).size(), 1u);
+            HudVoiceTimer const& row = own.at(t - 1).front();
+            EXPECT_EQ(row.speaker_name, "A");
+            EXPECT_EQ(row.what, "grab");
+            EXPECT_EQ(row.remaining_ns, 10'000'000'000);
+            EXPECT_EQ(row.alpha, 1.0f);
+        }
+    }
+}
+
+TEST(ParseSceneArgsTest, VoiceTimerTeamRowTakesMarksAndTheZeroFade) {
+    std::variant<SceneScript, std::string> const result =
+        parseVoiceTimers({"offense3:a:grab:0:bright,flag2"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result)) << std::get<std::string>(result);
+    std::vector<HudVoiceTimer> const& rows =
+        std::get<SceneScript>(result).team_offense_timers.at(2);
+    ASSERT_EQ(rows.size(), 1u);
+    EXPECT_EQ(rows[0].remaining_ns, 0);
+    EXPECT_EQ(rows[0].alpha, 0.5f);
+    EXPECT_TRUE(rows[0].bright);
+    EXPECT_EQ(rows[0].mark, unbound::render::SpectatorStatus::k_flag);
+    EXPECT_EQ(rows[0].flag_team, 2u);
+}
+
+TEST(ParseSceneArgsTest, VoiceTimerRejectsATeamOutsideOneToFour) {
+    for (std::string_view const bad :
+         {"offense0:a:x:5", "offense5:a:x:5", "offensex:a:x:5", "offense12:a:x:5", "defense0:a:x:5",
+          "defense5:a:x:5", "defensex:a:x:5"}) {
+        expectVoiceTimerError({bad}, bad);
+    }
+}
+
+TEST(ParseSceneArgsTest, VoiceTimerRejectsAThirdRowInOneTeamList) {
+    expectVoiceTimerError({"offense1:a:x:1", "offense1:b:y:2", "offense1:c:z:3"}, "offense1:c:z:3");
+    expectVoiceTimerError({"defense4:a:x:1", "defense4:b:y:2", "defense4:c:z:3"}, "defense4:c:z:3");
+}
+
+TEST(ParseSceneArgsTest, VoiceTimerRowLimitCountsEachListOnItsOwn) {
+    std::variant<SceneScript, std::string> const result =
+        parseVoiceTimers({"offense:a:x:1", "offense1:b:y:2", "offense:c:z:3", "offense1:d:w:4"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result)) << std::get<std::string>(result);
+    SceneScript const& s = std::get<SceneScript>(result);
+    ASSERT_EQ(s.offense_timers.size(), 2u);
+    ASSERT_EQ(s.team_offense_timers.at(0).size(), 2u);
+    EXPECT_EQ(s.offense_timers[0].speaker_name, "a");
+    EXPECT_EQ(s.offense_timers[1].speaker_name, "c");
+    EXPECT_EQ(s.team_offense_timers.at(0)[0].speaker_name, "b");
+    EXPECT_EQ(s.team_offense_timers.at(0)[1].speaker_name, "d");
 }
 
 // --hit-marker confirmed|blocked|predicted|both; absent = none.

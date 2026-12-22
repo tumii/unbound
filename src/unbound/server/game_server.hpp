@@ -643,6 +643,13 @@ class GameServer {
     ///   shootout included.
     [[nodiscard]] bool isDuelist(std::uint64_t agent_id) const;
 
+    /// \brief Whether `agent_id` is on the ladder of a ladder mode (ladderRounds: duel, slice
+    ///   wars), duelists included; false in every other mode, shootout included, and for an id not
+    ///   on the ladder.
+    /// \detail Every joiner of a ladder mode is on the ladder from its id's assignment until its
+    ///   release (GameHost joinQueue / leaveQueue); assignSpectator keeps its place.
+    [[nodiscard]] bool isQueueEntrant(std::uint64_t agent_id) const;
+
     /// \brief Number of present players the server has on `team_id`.
     /// \detail present = a body in the world whose team_id == `team_id` (humans
     ///   alive, bots alive) plus every id on the ladder (queue()) with

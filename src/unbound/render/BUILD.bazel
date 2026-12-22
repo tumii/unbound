@@ -333,10 +333,11 @@ cc_test(
     deps = [
         ":hud_layout",
         ":hud_row_geometry",
+        ":hud_row_scale",
         ":keycaps",
+        ":spectator_hud_geometry",
         ":ui_scale",
         "//src/unbound/config",
-        "//unbound/common:suit",
         "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -371,6 +372,15 @@ cc_library(
     name = "hud_row_geometry",
     hdrs = ["hud_row_geometry.hpp"],
     visibility = ["//visibility:public"],
+)
+
+# The row sizes of a `bar` or `weapons` HUD element at its own `font=`, pure.
+cc_library(
+    name = "hud_row_scale",
+    srcs = ["hud_row_scale.cpp"],
+    hdrs = ["hud_row_scale.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [":hud_row_geometry"],
 )
 
 # Pure fit/projection/symbol-size math for the `minimap` HUD element -- no
@@ -3170,6 +3180,7 @@ cc_library(
         ":hud_layout",
         ":hud_overlay_tuning",
         ":hud_row_geometry",
+        ":hud_row_scale",
         ":hurt_ring",
         ":keycaps",
         ":minimap_layout",
@@ -3225,6 +3236,30 @@ cc_test(
     ],
 )
 
+# The body carrying a flag, for both backends: the ego, a drawn agent or a withheld one. Pure.
+cc_library(
+    name = "flag_holder",
+    srcs = ["flag_holder.cpp"],
+    hdrs = ["flag_holder.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":api",
+        "//unbound/state:agent",
+    ],
+)
+
+cc_test(
+    name = "flag_holder_test",
+    srcs = ["flag_holder_test.cc"],
+    deps = [
+        ":api",
+        ":flag_holder",
+        "//unbound/state:agent",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The 2D (SDL_Renderer) backend behind the render:api Renderer seam: the
 # birds-eye scene draw + the ImGui SDL_Renderer HUD glue. `defines` lets the
 # shell compile in the 2D factory + hot-swap leg only when this backend is
@@ -3247,6 +3282,7 @@ cc_library(
         ":crosshair_gate",
         ":crosshair_weapon",
         ":entity_visual_tuning",
+        ":flag_holder",
         ":hover_mine_pose",
         ":hud",
         ":hud_common",
@@ -3504,6 +3540,7 @@ cc_library(
         ":faction_style",
         ":feature_mesh",
         ":first_person_subject",
+        ":flag_holder",
         ":flag_mesh",
         ":fov",
         ":glow",
@@ -5230,6 +5267,18 @@ cc_test(
     srcs = ["hud_row_geometry_test.cc"],
     deps = [
         ":hud_row_geometry",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "hud_row_scale_test",
+    srcs = ["hud_row_scale_test.cc"],
+    deps = [
+        ":hud_layout",
+        ":hud_row_geometry",
+        ":hud_row_scale",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

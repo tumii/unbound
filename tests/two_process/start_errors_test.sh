@@ -50,7 +50,7 @@ tp_expect replay_missing "^replay: $d/missing\.replay\.ubd: "
 
 d="$root/local_load_lines"
 tp_client_cfg "$d/cfg"
-tp_cfg "$d/cfg" server "map_path = ubd_drop" "upnp = false"
+tp_cfg "$d/cfg" server "map_path = ubd_drop" "game_mode = duel" "upnp = false"
 tp_run local_load_lines "$d" 30 --play --config-dir "$d/cfg" --profile-out "$d/prof" --profile-seconds 5
 tp_exit_is local_load_lines 0
 tp_expect_load_lines local_load_lines ubd_drop

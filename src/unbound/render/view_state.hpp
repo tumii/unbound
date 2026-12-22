@@ -294,8 +294,14 @@ struct HudState {
     NetworkPing ping;
     /// \brief The parsed, currently-active HUD layout (render/hud_layout.hpp), re-read from the
     ///   active `hud` config file about once a second by main.cpp; nullptr draws nothing
-    ///   (drawHudLayout is a no-op). The spectator layout (`spectator_element_*`) while watching or
-    ///   in a replay, else the player layout (`hud_element_*`); `spectator_layout` says which.
+    ///   (drawHudLayout is a no-op). In the game: the spectator layout (`spectator_element_*`)
+    ///   while the spectator HUD is on (watching, a replay, a kill-cam, a posed death cam, a
+    ///   highlight, debug spectate) and no first- or third-person follow is shown; the player
+    ///   layout (`hud_element_*`) in such a follow and in play; `spectator_layout` says which. The
+    ///   game passes the authored layout resolved for the followed agent's team (`when=`, `mirror=`
+    ///   and `team=follow`, render::resolveFollowElement): an element that does not draw is
+    ///   disabled. The scene viewer passes its layout resolved the same way, for the ego's team
+    ///   under `--spectator-hud` or `--pov-hud` and for no followed agent otherwise.
     ///   A non-null layout with no enabled element (`hasEnabledElement` false) is a clean picture:
     ///   neither renderer draws the world-anchored marks (debug vectors, name plates and their
     ///   vitals, knowledge markers, flag markers, the grapple no-attach mark). nullptr keeps them.
@@ -304,7 +310,9 @@ struct HudState {
     /// \detail Non-owning -- the render loop owns the HudLayout this points at and keeps it alive
     ///   at least as long as this frame's drawFrame call.
     render::HudLayout const* layout = nullptr;
-    /// \brief True while `layout` is the spectator layout (watching or in a replay).
+    /// \brief True while `layout` is the spectator layout; false in a first- or third-person
+    /// follow,
+    ///   which draws the player layout.
     bool spectator_layout = false;
     /// \brief The parsed crosshair file the layout's `crosshair` element draws from
     ///   (render/hud_layout.hpp's CrosshairSet); nullptr = the `crosshair` element draws nothing.
@@ -464,7 +472,8 @@ struct HudState {
     /// \brief The team whose colours the HUD's frames wear: the followed agent's
     ///   `spawn.team_id` while the HUD follows one (`buildHudState`), else the local viewer's
     ///   own team (0 = MERC, `k_spectator_team` = spectating). Read by a `team_border=1` outline
-    ///   and a `team_bg=1` background (looked up in the palette `drawHudLayout` is given).
+    ///   and a `team_bg=1` background (looked up in the palette `drawHudLayout` is given), except
+    ///   on a `player_list` and on a `voice_timers` whose own team is not 0.
     std::uint8_t local_team = 0;
     /// \brief This frame's flags (`FrameScene::flags`), for the `compass` element's flag ticks;
     ///   nullptr draws no flag ticks (and gates `compass` off entirely -- see hud.hpp). Non-owning.
@@ -499,12 +508,19 @@ struct HudState {
     ///   hold pings past render::k_spot_ping_duration_ns -- the minimap draws only active ones.
     ///   Left empty by buildHudState; the app fills it once the frame's scene exists.
     std::vector<HudSpotPing> spot_pings;
-    /// \brief This frame's offense voice-timer rows (shell::voiceTimerRows), soonest end
-    ///   first; empty: the box draws nothing. Filled by the app.
+    /// \brief This frame's offense voice-timer rows of the followed player's team while one is
+    ///   followed, else of all teams (shell::voiceTimerRows with that team or without one), soonest
+    ///   end first; read by a `voice_timers` element whose team is 0; empty: the box draws nothing.
+    ///   Filled by the app.
     std::vector<HudVoiceTimer> offense_timers;
-    /// \brief This frame's defense voice-timer rows (shell::voiceTimerRows), soonest end
-    ///   first; empty: the box draws nothing. Filled by the app.
+    /// \brief As offense_timers, for the defense box.
     std::vector<HudVoiceTimer> defense_timers;
+    /// \brief This frame's offense voice-timer rows per team: index t - 1 holds team t's rows
+    ///   (shell::voiceTimerRows with that team), soonest end first; read by a `voice_timers`
+    ///   element whose team is t. Filled by the app; empty draws nothing.
+    std::array<std::vector<HudVoiceTimer>, render::k_hud_max_team> team_offense_timers;
+    /// \brief As team_offense_timers, for the defense box.
+    std::array<std::vector<HudVoiceTimer>, render::k_hud_max_team> team_defense_timers;
 };
 
 /// \brief Whether `hud` hides the gameplay HUD and every world-space overlay (nameplates, health

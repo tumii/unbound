@@ -314,9 +314,7 @@ class Renderer2d final : public Renderer {
             drawDeployableSlices(m_renderer, m_camera, s.deployables, s.slice,
                                  tickFromNanos(s.pose_ns), s, palette);
             drawRubberPatches(m_renderer, m_camera, s.slice, s.rubber_patches, s.pose_ns);
-            drawFlagSlices(m_renderer, m_camera, s.flag_stands, s.flags, s.flag_presentation,
-                           s.slice, s.ego_has_body, s.ego, ego_aim, s.agents,
-                           tickFromNanos(s.pose_ns), palette, s.aim_clamp);
+            drawFlagSlices(m_renderer, m_camera, s, ego_aim, tickFromNanos(s.pose_ns), palette);
             drawCourseMarkerSlices(m_renderer, m_camera, s.course_markers, s.slice);
             if (s.ego_has_body) {
                 drawTrail(m_renderer, m_camera, s.slice, m_trail, s.snapshot_ns,

@@ -118,6 +118,8 @@ render:backend_2d -> render:bounds_grid_tuning
 render:backend_2d -> render:map_view
 # backend_2d -> crosshair_gate: the crosshair-family HUD gates of its drawFrame.
 render:backend_2d -> render:crosshair_gate
+# backend_2d -> flag_holder: the body a carried flag is drawn at, a withheld carrier included.
+render:backend_2d -> render:flag_holder
 # The 2D arm reuses the 3D addArm's own darken constant (k_arm_darken_scale) instead of duplicating
 # the literal.
 render:backend_2d -> render:entity_visual_tuning
@@ -188,6 +190,8 @@ render:backend_3d -> render:screen_edge_beam
 render:backend_3d -> render:first_person_subject
 # backend_3d -> crosshair_gate: the crosshair-family HUD gates of its drawFrame.
 render:backend_3d -> render:crosshair_gate
+# backend_3d -> flag_holder: the body a carried flag and its marker are drawn at.
+render:backend_3d -> render:flag_holder
 render:backend_3d -> render:self_view
 render:backend_3d -> render:shield_flash
 render:backend_3d -> render:skybox_renderer
@@ -349,6 +353,8 @@ render:hud -> render:timeline_marker
 render:hud -> render:hud_element_style
 render:hud -> render:hud_layout
 render:hud -> render:hud_row_geometry
+# bar and weapons elements draw at the row sizes of their own font=.
+render:hud -> render:hud_row_scale
 render:hud -> render:keycaps
 render:hud -> render:minimap_layout
 render:hud -> render:score_clock
@@ -373,6 +379,8 @@ render:hud_bar_values -> render:speed_unit
 render:weapon_pips -> state
 
 render:hud_layout -> render:hud_row_geometry
+# The bar and weapons row sizes at an element's own font= are the row constants scaled.
+render:hud_row_scale -> render:hud_row_geometry
 # render:crosshair_tilt: the drop is two crosshairOffsetYPx readings; its segments are HudPoints.
 render:crosshair_tilt -> render:fov
 render:crosshair_tilt -> render:hud_layout
@@ -450,6 +458,10 @@ render:self_view -> render:suit_model
 render:first_person_subject -> render:api
 # crosshair_gate -> api: the gates read FrameScene's body, view, free-camera and follow fields.
 render:crosshair_gate -> render:api
+# flag_holder -> api, state: the lookup reads FrameScene's ego, agents and withheld agents and
+# returns a PlayerState.
+render:flag_holder -> render:api
+render:flag_holder -> state
 
 render:spawn_zone_mesh -> render:terrain_mesh
 

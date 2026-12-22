@@ -305,6 +305,7 @@ std::vector<SoundEvent> authoritativeEventSounds(
         out.push_back(SoundEvent{.kind = SoundKind::k_fire,
                                  .weapon = fire.weapon,
                                  .source_id = fire.owner,
+                                 .object_id = fire.projectile_id,
                                  .source_position = toSoundVec3(fire.position),
                                  .source_velocity = ownerVelocity(agents, fire.owner),
                                  .play_at_ns = now_ns,
@@ -318,6 +319,7 @@ std::vector<SoundEvent> authoritativeEventSounds(
         out.push_back(SoundEvent{.kind = SoundKind::k_explosion,
                                  .weapon = explosion.weapon,
                                  .source_id = explosion.owner,
+                                 .object_id = explosion.projectile_id,
                                  .source_position = toSoundVec3(explosion.position),
                                  .play_at_ns = now_ns,
                                  .tape_epoch_ns = epoch_ns});
@@ -343,6 +345,7 @@ OwnStepCues ownStepCues(std::vector<FireEvent> const& fires,
                                         .origin = SoundOrigin::k_local,
                                         .weapon = fire.weapon,
                                         .source_id = fire.owner,
+                                        .object_id = fire.projectile_id,
                                         .source_position = toSoundVec3(fire.position),
                                         .source_velocity = ownerVelocity(agents, fire.owner),
                                         .play_at_ns = play_at_ns,
@@ -354,6 +357,7 @@ OwnStepCues ownStepCues(std::vector<FireEvent> const& fires,
                                         .origin = SoundOrigin::k_local,
                                         .weapon = explosion.weapon,
                                         .source_id = explosion.owner,
+                                        .object_id = explosion.projectile_id,
                                         .source_position = toSoundVec3(explosion.position),
                                         .play_at_ns = play_at_ns,
                                         .tape_epoch_ns = epoch_ns});
@@ -393,6 +397,8 @@ std::vector<SoundEvent> liveNetEventSounds(std::vector<NetGameEvent> const& even
                 continue;
         }
         bool const moving = kind != SoundKind::k_explosion;
+        std::optional<std::uint64_t> const object_id =
+            kind == SoundKind::k_melee_swing ? std::nullopt : std::optional{event.projectile_id};
         std::int64_t const spread =
             std::min((event.tick - earliest).numerical_value_in(ns), k_max_remote_spread_ns);
         out.push_back(
@@ -400,6 +406,7 @@ std::vector<SoundEvent> liveNetEventSounds(std::vector<NetGameEvent> const& even
                        .origin = SoundOrigin::k_remote,
                        .weapon = event.weapon,
                        .source_id = event.owner,
+                       .object_id = object_id,
                        .source_position = toSoundVec3(event.position),
                        .source_velocity = moving ? ownerVelocity(agents, event.owner) : SoundVec3{},
                        .play_at_ns = now_ns + spread,
@@ -419,6 +426,7 @@ std::vector<SoundEvent> bounceSoundEvents(std::vector<BounceEvent> const& bounce
                                  .origin = origin,
                                  .weapon = bounce.weapon,
                                  .source_id = bounce.owner,
+                                 .object_id = bounce.projectile_id,
                                  .source_position = toSoundVec3(bounce.position),
                                  .source_velocity = velocity,
                                  .intensity = bounceIntensity(bounce.weapon, velocity),
@@ -499,13 +507,16 @@ std::vector<SoundEvent> recordedSounds(std::vector<std::byte> const& datagram,
             switch (event.kind) {
                 case NetEventKind::k_fire:
                     sound.kind = SoundKind::k_fire;
+                    sound.object_id = event.projectile_id;
                     sound.source_velocity = ownerVelocity(agents, event.owner);
                     break;
                 case NetEventKind::k_explosion:
                     sound.kind = SoundKind::k_explosion;
+                    sound.object_id = event.projectile_id;
                     break;
                 case NetEventKind::k_bounce:
                     sound.kind = SoundKind::k_bounce;
+                    sound.object_id = event.projectile_id;
                     sound.source_velocity = toSoundVelocity(event.velocity);
                     sound.intensity = bounceIntensity(event.weapon, sound.source_velocity);
                     break;

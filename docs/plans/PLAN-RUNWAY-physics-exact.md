@@ -113,8 +113,8 @@ Follow-up, not planned (the orchestrator files an issue for each group that has 
 
 ## Branch state (orchestrator)
 
-- Forked from `main` at `4d03cd921`; `main` last merged in: never.
-- Branch head after the last merge: f39437284 (PX-7). Main hash `0x6367ced67096a7e2` (PX-7), ski-lock hash unchanged.
+- Forked from `main` at `4d03cd921`; `main` last merged in at e7b2db4e3 (spectating, version 2652B, snapshot 88, the licence notices, the repaired cloud gate).
+- Branch head after the last merge: f39437284 (PX-7). Main hash `0xeb1190794e5d3999` (PX-7's cast on `main`'s snapshot 88), ski-lock hash `main`'s.
 - Open issue files the branch filed: low 26-12-22-31, -32, -34, -35. Closed: 26-10-11-10, 26-12-13-01, 26-12-11-63, 26-10-25-05, 26-10-25-07.
 
 ## In flight (orchestrator)
@@ -127,7 +127,7 @@ Follow-up, not planned (the orchestrator files an issue for each group that has 
 PX-1, PX-3, PX-4, PX-5 and PX-7 are merged. `skatepark_rope` has no `dev` baseline yet, and until it has one `perf_gate.py check dev` stops with exit 2 before it judges any scenario. On a quiet machine: build `//tools/bench`, `perf_gate.py record dev --no-build --baselines <scratch>`, copy only `dev/skatepark_rope/summary.json` into `tools/bench/baselines/dev/` (a plain `record` rewrites all six).
 PX-6 and PX-7 are ready and can run side by side. The `skatepark_rope` baseline from before PX-7 can still be measured at 6a4da8237; both need a quiet machine.
 Next: the planner writes PX-8 after PX-6.
-PX-2 moves a kernel hash: it waits until `feature/spectating` is in `main` and `main` is merged in here.
+PX-2 can run now, `main` is merged in; it moves the main hash, so it merges before or after PX-6, not beside it.
 Next free issue number: 26-12-22-36.
 
 ## Leftovers for the cleanup plan (orchestrator)

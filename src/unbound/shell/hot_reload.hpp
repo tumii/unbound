@@ -29,6 +29,10 @@ struct HotReloadState {
     /// `render::teamlessSpectatorLayout(spectator_hud_layout)`, kept in step with it: set by
     /// `makeHotReloadState` and every re-parse of `spectator_hud_layout` in `updateHotReload`.
     render::HudLayout teamless_spectator_hud_layout;
+    /// Goes up by one each time `makeHotReloadState` or `updateHotReload` parses a layout (the
+    /// player, the spectator or both); a reader caching something built from the layouts
+    /// compares it.
+    std::uint64_t layouts_generation = 0;
     /// The crosshair file name the player layout's first enabled crosshair element names.
     std::string crosshair_name;
     /// `<config_dir>/<crosshairFileName(crosshair_name)>`.
@@ -66,7 +70,7 @@ void copyHudDomainFields(GameConfig const& src, GameConfig* dst);
 /// \brief The initial state: both layouts parsed from `config` (errors logged) and
 ///   `teamless_spectator_hud_layout` derived from the spectator layout, the crosshair set
 ///   the player layout names loaded from `config_dir` with its stamp, the active hud file
-///   resolved with its stamp, and `last_hud_poll_ns = now_ns`.
+///   resolved with its stamp, `last_hud_poll_ns = now_ns`, and `layouts_generation = 1`.
 /// \detail A file that cannot be stat'ed keeps a default stamp; an unreadable crosshair file
 ///   logs once and leaves the set empty.
 [[nodiscard]] HotReloadState makeHotReloadState(GameConfig const& config,
@@ -95,8 +99,9 @@ void copyHudDomainFields(GameConfig const& src, GameConfig* dst);
 ///     recorded. A layout with no enabled crosshair element gives the name "", so the watch
 ///     re-targets to `<config_dir>/.crosshair.cfg`; with no such file that logs "cannot read" and
 ///     empties the set.
-///   Unchanged lines leave the layouts untouched. Reads the filesystem and writes the log;
-///   otherwise a function of its arguments.
+///   A call that re-parses either layout or both raises `layouts_generation` by one. Unchanged
+///   lines leave the layouts and `layouts_generation` untouched. Reads the filesystem and writes
+///   the log; otherwise a function of its arguments.
 [[nodiscard]] HotReloadOutput updateHotReload(HotReloadState& state, std::int64_t now_ns,
                                               GameConfig const& config,
                                               std::string const& config_dir);

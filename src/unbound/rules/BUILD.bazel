@@ -181,6 +181,7 @@ cc_library(
         "//unbound/game:match_event",
         "//unbound/game:match_phase",
         "//unbound/game:round_roster",
+        "//unbound/game:team_playable",
         "//unbound/kinematics:flag",
         "//unbound/kinematics:tuning",
         "//unbound/state:agent",

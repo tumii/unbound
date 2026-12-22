@@ -228,8 +228,6 @@ TEST(DefaultConfigFileTest, ThirdPersonPortKeysAndViewBindingsDefaultLikeGameCon
     EXPECT_EQ(d.bind_view_first.primary, input.config.bind_view_first.primary);
 }
 
-// The shipped server file hosts the same match as the compiled fallback: duel on drop, no bots
-// (parsed over a base that differs in all three, so each value comes from the file).
 // The shipped game file carries GameConfig{}'s own and enemy projectile colours and percentages
 // (parsed over a base with all six scrambled), and so does a serialized GameConfig{}.
 TEST(DefaultConfigFileTest, ProjectileOverrideColoursDefaultLikeGameConfig) {
@@ -254,7 +252,9 @@ TEST(DefaultConfigFileTest, ProjectileOverrideColoursDefaultLikeGameConfig) {
     }
 }
 
-TEST(DefaultConfigFileTest, ServerFileHostsTheDefaultDuelOnDropWithNoBots) {
+// The shipped server file hosts the same match as the compiled fallback, with no bots (parsed over
+// a base that differs in all three, so each value comes from the file).
+TEST(DefaultConfigFileTest, ServerFileHostsTheDefaultMatchWithNoBots) {
     GameConfig base;
     base.map_path = "maps/other.map.ubd";
     base.game_mode = "tdm";
@@ -320,7 +320,46 @@ TEST_P(ShippedServerPresetTest, ShipsNoAdminPassword) {
 }
 
 INSTANTIATE_TEST_SUITE_P(Presets, ShippedServerPresetTest,
-                         ::testing::Values("default", "rabbit", "ftdm"));
+                         ::testing::Values("default", "rabbit", "ftdm", "competitive"));
+
+// `name`.server.cfg parsed over a base whose match and delay differ from every shipped ctf file, so
+// each value read below comes from the file.
+GameConfig shippedServerConfig(std::string const& name) {
+    GameConfig base;
+    base.map_path = "maps/other.map.ubd";
+    base.game_mode = "tdm";
+    base.team_count = 3;
+    base.score_limit = 77;
+    base.warmup_s = 77;
+    base.spectator_delay_s = 17;
+    DomainParseResult const parsed = parseGameConfigDomain(
+        ConfigSection::k_server, readFile("configs/" + name + ".server.cfg"), base);
+    EXPECT_TRUE(parsed.ok()) << name;
+    return parsed.config;
+}
+
+TEST(ShippedServerMatchTest, CompetitiveIsCtfOnKatabaticWithDelayedSpectators) {
+    GameConfig const competitive = shippedServerConfig("competitive");
+    EXPECT_EQ(competitive.game_mode, "ctf");
+    EXPECT_EQ(competitive.map_path, "katabatic_ta");
+    EXPECT_GT(competitive.spectator_delay_s, 0);
+    EXPECT_NE(competitive.spectator_delay_s, 17) << "the file sets no delay";
+}
+
+TEST(ShippedServerMatchTest, DefaultDelaysNoSpectator) {
+    EXPECT_EQ(shippedServerConfig("default").spectator_delay_s, 0);
+}
+
+TEST(ShippedServerMatchTest, DefaultAndCompetitiveKeepTheCtfPresetsRules) {
+    ModeRules const ctf = rulesFor(ModeKind::k_ctf);
+    for (std::string const name : {"default", "competitive"}) {
+        ModeRules const rules = modeRulesFromConfig(shippedServerConfig(name));
+        EXPECT_EQ(rules.kind, ctf.kind) << name;
+        EXPECT_EQ(rules.team_count, ctf.team_count) << name;
+        EXPECT_EQ(rules.score_limit, ctf.score_limit) << name;
+        EXPECT_EQ(rules.warmup_s, ctf.warmup_s) << name;
+    }
+}
 
 // The shipped graphics presets: each lists every graphics key once, parses cleanly, equals its
 // embedded graphicsPresetFileText copy and is read-only; "high" is default.graphics.cfg.

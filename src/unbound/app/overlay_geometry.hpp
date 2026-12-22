@@ -29,6 +29,7 @@ struct OverlayBeamGeometry {
     std::uint64_t owner_id = 0;
     std::uint8_t team_id = 0;
     bool hit = false;  ///< the laser's MarkerLaserHit::hit (agent beams; false for turret beams)
+    std::uint64_t deployable_id = 0;  ///< the turret's `spawn.id` (turret beams; 0 for agent beams)
 };
 
 /// \brief An uncoloured path tube of agent `agent_id` (team `team_id`): centres and radius in mm.
@@ -81,7 +82,7 @@ struct OverlayTubeGeometry {
 /// \detail Each beam goes from `markerEmitterPoint(d)` to `castLaserRay(world.agents, map,
 ///   nullopt, markerEmitterPoint(d), markerAimDirection(d), Marker::range,
 ///   k_marker_laser_solid_step_mm).end`, in mm doubles, with `owner_id = spawn.owner`, `team_id =
-///   spawn.team_id` and `hit` false. Pure.
+///   spawn.team_id`, `hit` false and `deployable_id = spawn.id`. Pure.
 [[nodiscard]] std::vector<OverlayBeamGeometry> turretBeamGeometry(WorldState const& world,
                                                                   GameMap const& map);
 

@@ -34,10 +34,12 @@
 #include "src/unbound/shell/death.hpp"
 #include "src/unbound/shell/death_cause.hpp"
 #include "src/unbound/shell/follow_camera_pose.hpp"
+#include "src/unbound/shell/follow_layout.hpp"
 #include "src/unbound/shell/frame_assembly.hpp"
 #include "src/unbound/shell/frame_inputs.hpp"
 #include "src/unbound/shell/frame_scene.hpp"
 #include "src/unbound/shell/keys.hpp"
+#include "src/unbound/shell/killcam.hpp"
 #include "src/unbound/shell/loadout_notice.hpp"
 #include "src/unbound/shell/playback_command.hpp"
 #include "src/unbound/shell/routing.hpp"
@@ -58,10 +60,13 @@
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
+#include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/explosion.hpp"
 #include "unbound/state/knowledge.hpp"
+#include "unbound/state/round_knowledge.hpp"
 #include "unbound/structure/structure_primitive.hpp"
 
 namespace unbound::shell {
@@ -407,7 +412,16 @@ TEST_F(StepShellTest, SmokeReplayHudKeyHidesThenSlowerKeyThenHudKeyShows) {
     ShellOutputs const shown = replay_frame(k_hud_key);
     EXPECT_FALSE(shown.frame.hud_hidden);
     EXPECT_FALSE(m_state.assembly.hud_hidden);
-    EXPECT_EQ(shown.frame.hud.layout, &m_state.reload.spectator_hud_layout);
+    EXPECT_EQ(shown.frame.hud.layout, &m_state.assembly.drawn_layout);
+    render::HudLayout const want =
+        resolveFollowLayout(m_state.reload.spectator_hud_layout, m_state.assembly.followed_team);
+    ASSERT_FALSE(want.elements.empty());
+    ASSERT_EQ(shown.frame.hud.layout->elements.size(), want.elements.size());
+    for (std::size_t i = 0; i < want.elements.size(); ++i) {
+        EXPECT_EQ(render::serializeHudElement(shown.frame.hud.layout->elements[i]),
+                  render::serializeHudElement(want.elements[i]))
+            << i;
+    }
     EXPECT_TRUE(shown.frame.hud.spectator_layout);
 }
 
@@ -1825,6 +1839,7 @@ class TrackPreviewTest : public ReplayCameraTrackTest {
         row.name = "p3";
         for (ShellState* s : {&m_state, &m_plain}) {
             s->reload.spectator_hud_layout.elements = {element};
+            s->assembly.drawn_layout.elements = {element};
             s->assembly.spectator_rows = {row};
             s->assembly.follow_hud_active = false;
         }
@@ -2153,6 +2168,114 @@ TEST_F(StepShellKnowledgeTest, TheReplacementLivesInTheSceneNotInTheCallersInput
     EXPECT_EQ(in.knowledge_for, &knowledge_for);
 }
 
+// --- the round-knowledge step ---
+
+// A shootout player of team 1 waiting for its turn, with one enemy blast in the view: whether the
+// blast is drawn tells which round knowledge the frame used.
+class StepShellRoundKnowledgeTest : public StepShellTest {
+   protected:
+    static constexpr std::uint64_t k_blast = 20;
+
+    StepShellRoundKnowledgeTest() {
+        m_agents.side = KnowledgeSide{1, 9};
+        m_blind.side = m_agents.side;
+        m_seeing.side = m_agents.side;
+        m_seeing.explosions = {ObjectKnowledge{.id = k_blast, .subject = true, .known = true}};
+    }
+
+    FrameInputs waitingFrame() {
+        auto v = view(false);
+        v->local.server_team = 1;
+        v->local.bodiless_kind = ui::BodilessKind::k_waiting_turn;
+        Explosion blast;
+        blast.projectile_id = k_blast;
+        blast.source_weapon = weapon::WeaponType::k_disc_launcher_s;
+        v->explosions =
+            std::make_shared<std::vector<Explosion> const>(std::vector<Explosion>{blast});
+        FrameInputs in = inputs(v);
+        in.backend_3d = true;
+        in.supports_mouselook = true;
+        return in;
+    }
+
+    TeamKnowledge m_agents;
+    RoundKnowledge m_blind;   ///< knows nothing
+    RoundKnowledge m_seeing;  ///< knows the blast
+};
+
+TEST_F(StepShellRoundKnowledgeTest, ItIsCalledOnceAFrameAfterTheKnowledgeStepWithItsResult) {
+    TeamKnowledge const given;
+    std::vector<std::string> calls;
+    TeamKnowledge const* returned = nullptr;
+    TeamKnowledge const* received = &given;
+    KnowledgeFor const knowledge_for = [&](std::optional<std::uint64_t>) {
+        calls.emplace_back("agents");
+        return returned;
+    };
+    RoundKnowledgeFor const round_knowledge_for =
+        [&](TeamKnowledge const* agents) -> RoundKnowledge const* {
+        calls.emplace_back("rounds");
+        received = agents;
+        return nullptr;
+    };
+    for (TeamKnowledge const* result : {static_cast<TeamKnowledge const*>(&m_agents),
+                                        static_cast<TeamKnowledge const*>(nullptr)}) {
+        returned = result;
+        calls.clear();
+        FrameInputs in = waitingFrame();
+        in.knowledge = &given;
+        in.knowledge_for = &knowledge_for;
+        in.round_knowledge_for = &round_knowledge_for;
+        (void)step(in);
+        EXPECT_EQ(calls, (std::vector<std::string>{"agents", "rounds"}));
+        EXPECT_EQ(received, result);
+    }
+}
+
+TEST_F(StepShellRoundKnowledgeTest, WithoutAKnowledgeStepItGetsTheGivenKnowledge) {
+    TeamKnowledge const* received = nullptr;
+    RoundKnowledgeFor const round_knowledge_for = [&](TeamKnowledge const* agents) {
+        received = agents;
+        return static_cast<RoundKnowledge const*>(&m_seeing);
+    };
+    FrameInputs in = waitingFrame();
+    in.knowledge = &m_agents;
+    in.round_knowledge_for = &round_knowledge_for;
+    (void)step(in);
+    EXPECT_EQ(received, &m_agents);
+}
+
+TEST_F(StepShellRoundKnowledgeTest, TheFrameDrawsByTheReturnedRoundKnowledge) {
+    struct Case {
+        RoundKnowledge const* given;
+        RoundKnowledge const* returned;
+        std::size_t drawn;
+    };
+    for (Case const& c :
+         {Case{&m_blind, &m_seeing, 1}, Case{&m_seeing, &m_blind, 0}, Case{&m_blind, nullptr, 1}}) {
+        RoundKnowledgeFor const round_knowledge_for = [&c](TeamKnowledge const*) {
+            return c.returned;
+        };
+        FrameInputs in = waitingFrame();
+        in.knowledge = &m_agents;
+        in.round_knowledge = c.given;
+        in.round_knowledge_for = &round_knowledge_for;
+        ShellOutputs const out = step(in);
+        ASSERT_TRUE(m_state.assembly.spectator_hud_active);
+        EXPECT_EQ(out.frame.scene.explosions.size(), c.drawn);
+        EXPECT_EQ(in.round_knowledge, c.given) << "the caller's inputs keep theirs";
+    }
+}
+
+TEST_F(StepShellRoundKnowledgeTest, AnUnsetStepKeepsTheGivenRoundKnowledge) {
+    for (RoundKnowledge const* given : {&m_blind, &m_seeing}) {
+        FrameInputs in = waitingFrame();
+        in.knowledge = &m_agents;
+        in.round_knowledge = given;
+        EXPECT_EQ(step(in).frame.scene.explosions.size(), given == &m_seeing ? 1U : 0U);
+    }
+}
+
 // --- the launch view on join ---
 
 // A joined client launched in first person on a 3D backend: bodiless for a second, then with a
@@ -2183,6 +2306,156 @@ TEST_F(StepShellTest, AJoinedClientEntersTheFirstPersonLaunchViewWithoutAConstra
     }
     EXPECT_EQ(m_state.cameras.view_mode, ViewMode::k_first);
     EXPECT_FALSE(m_state.cameras.launch_view_pending);
+}
+
+// --- a left press over the HUD in the after-death view -------------------------------------------
+
+// A player killed by k_killer whose re-spawned body is held. The player layout has a player list on
+// the left, the spectator layout one on the right, so a point tells which layout was hit.
+class AfterDeathHudPressTest : public StepShellTest {
+   protected:
+    static constexpr std::uint64_t k_killer = 9;
+    static constexpr KeyCode k_freelook_key = k_key_f9;
+
+    AfterDeathHudPressTest() {
+        m_session.killcam_possible = true;
+        m_bindings.screenshot = ResolvedKey{};
+        m_bindings.spec_freelook.keys[0] = k_freelook_key;
+        m_state = makeShellState(m_session, m_config);
+        m_state.reload.hud_layout.elements = {list("left")};
+        m_state.reload.spectator_hud_layout.elements = {list("right")};
+    }
+
+    static render::HudElement list(std::string const& side) {
+        auto const parsed =
+            render::parseHudElement("type=player_list anchor=" + side + " pivot=" + side +
+                                        " offset=0,0 size=380,300 team=0",
+                                    0);
+        EXPECT_TRUE(std::holds_alternative<render::HudElement>(parsed));
+        return std::get<render::HudElement>(parsed);
+    }
+
+    // A left press on the first row of `element`.
+    static MouseButtonEvent pressOn(render::HudElement const& element) {
+        render::HudRect const rect = render::resolveHudRect(element, 1280, 720, 0.0F, 0.0F);
+        auto const laid = render::playerListRows(rect, element.font_px, 1);
+        EXPECT_EQ(laid.size(), 1U);
+        render::HudRect const row = laid.at(0).row;
+        return MouseButtonEvent{
+            k_button_left, true,        row.x + (row.w / 2.0F), row.y + (row.h / 2.0F), 1,
+            std::nullopt,  std::nullopt};
+    }
+
+    ShellOutputs look(std::shared_ptr<SessionView const> v, std::vector<ShellEvent> events = {}) {
+        FrameInputs in = inputs(std::move(v), std::move(events));
+        in.backend_3d = true;
+        in.supports_mouselook = true;
+        return step(in);
+    }
+
+    // The local body held for release, with the killer alive.
+    static std::shared_ptr<SessionView> heldView() {
+        auto v = view(true);
+        v->local.state.spawn.hold_until_release = true;
+        v->local.state.live.vitals.spawn_hold_remaining_ns = 1'000'000 * ns;
+        v->local.spawn_release_ready = true;
+        PlayerState killer;
+        killer.spawn.agent_id = k_killer;
+        killer.spawn.team_id = 2;
+        killer.live.vitals.armor = 500;
+        v->others =
+            std::make_shared<std::vector<PlayerState> const>(std::vector<PlayerState>{killer});
+        return v;
+    }
+
+    static std::shared_ptr<SessionView> killcamView() {
+        auto v = heldView();
+        v->local_death.count = 1;
+        v->local_death.cause = app::DeathCause::k_killed;
+        v->killcam.active = true;
+        v->killcam.viewer_id = k_killer;
+        v->killcam.death_time_ns = 1'000'000'000;
+        v->replay_playback.active = true;
+        v->replay_playback.live = true;
+        return v;
+    }
+
+    // Spawns, dies and watches the kill-cam past its skip delay.
+    void enterKillCam() {
+        pickAndSpawn();
+        for (int i = 0; i < 3; ++i) (void)look(view(true));
+        ASSERT_EQ(m_state.screen.app_mode, AppMode::k_playing);
+        for (int i = 0; i < 3; ++i) (void)look(killcamView());
+        m_now_ns += app::k_killcam_skip_cap_ns.numerical_value_in(ns);
+        for (int i = 0; i < 2; ++i) (void)look(killcamView());
+        ASSERT_TRUE(m_state.death.killcam_skip_allowed);
+        ASSERT_TRUE(m_state.assembly.spectator_hud_active);
+        ASSERT_EQ(m_state.assembly.spectator_rows.size(), 1U);
+    }
+
+    template <class T>
+    static bool hasCommand(ShellOutputs const& out) {
+        return std::ranges::any_of(out.routes, [](EventRoute const& route) {
+            return std::ranges::any_of(
+                route.commands, [](ShellCommand const& c) { return std::holds_alternative<T>(c); });
+        });
+    }
+
+    void expectKept(ShellOutputs const& out) {
+        EXPECT_TRUE(hasCommand<KillCamInteract>(out));
+        EXPECT_FALSE(hasCommand<KillCamSkipAndRelease>(out));
+        EXPECT_FALSE(out.requests.spawn_release.has_value());
+        ASSERT_TRUE(out.requests.killcam.has_value());
+        EXPECT_EQ(out.requests.killcam->kind, KillCamRequestKind::k_interact);
+        (void)look(killcamView());
+        EXPECT_TRUE(m_state.assembly.spectator_hud_active) << "the kill-cam is still up";
+    }
+
+    // The normal press of a held body: leave the view and release.
+    void expectLeft(ShellOutputs const& out) {
+        EXPECT_FALSE(hasCommand<KillCamInteract>(out));
+        EXPECT_TRUE(hasCommand<KillCamSkipAndRelease>(out));
+        EXPECT_TRUE(out.requests.spawn_release.has_value());
+    }
+};
+
+TEST_F(AfterDeathHudPressTest, InAFollowTheDrawnPlayerLayoutsControlKeepsTheKillCam) {
+    ASSERT_NO_FATAL_FAILURE(enterKillCam());
+    ASSERT_TRUE(m_state.assembly.follow_hud_active);
+    expectKept(look(killcamView(), {pressOn(list("left"))}));
+}
+
+TEST_F(AfterDeathHudPressTest, InAFollowTheUndrawnSpectatorLayoutsControlIsANormalPress) {
+    ASSERT_NO_FATAL_FAILURE(enterKillCam());
+    ASSERT_TRUE(m_state.assembly.follow_hud_active);
+    expectLeft(look(killcamView(), {pressOn(list("right"))}));
+}
+
+TEST_F(AfterDeathHudPressTest, InFreelookTheDrawnSpectatorLayoutsControlKeepsTheKillCam) {
+    ASSERT_NO_FATAL_FAILURE(enterKillCam());
+    for (auto const& events : {std::vector<ShellEvent>{keyDown(k_freelook_key)}, {}}) {
+        (void)look(killcamView(), events);
+    }
+    ASSERT_FALSE(m_state.assembly.follow_hud_active);
+    expectKept(look(killcamView(), {pressOn(list("right"))}));
+}
+
+TEST_F(AfterDeathHudPressTest, InFreelookTheUndrawnPlayerLayoutsControlIsANormalPress) {
+    ASSERT_NO_FATAL_FAILURE(enterKillCam());
+    for (auto const& events : {std::vector<ShellEvent>{keyDown(k_freelook_key)}, {}}) {
+        (void)look(killcamView(), events);
+    }
+    ASSERT_FALSE(m_state.assembly.follow_hud_active);
+    expectLeft(look(killcamView(), {pressOn(list("left"))}));
+}
+
+// The press InAFollowTheDrawnPlayerLayoutsControlKeepsTheKillCam makes, after a frame whose
+// spectator HUD was off.
+TEST_F(AfterDeathHudPressTest, WithoutTheSpectatorHudADrawnControlIsANormalPress) {
+    ASSERT_NO_FATAL_FAILURE(enterKillCam());
+    ASSERT_TRUE(m_state.assembly.follow_hud_active);
+    m_state.assembly.spectator_hud_active = false;
+    expectLeft(look(killcamView(), {pressOn(list("left"))}));
 }
 
 }  // namespace

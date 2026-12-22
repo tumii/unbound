@@ -17,6 +17,7 @@
 
 #include "gtest/gtest.h"
 #include "src/unbound/client/game_client.hpp"
+#include "src/unbound/net/delay_stream.hpp"
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
@@ -2955,6 +2956,35 @@ TEST(GameHostTest, MalformedDatagramIsIgnored) {
         host.poll();
         host.tick();
     });
+}
+
+// The delayed stream runs from the host to a client only: from a peer both types change nothing,
+// neither for a stranger nor for a joiner that is playing.
+TEST(GameHostTest, DelayedStreamMessagesFromAPeerAreIgnored) {
+    auto const world_after = [](bool send_them) {
+        WorldState initial;
+        initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+        LoopbackLink link;
+        GameHost host(
+            makeFlatMap(), initial, &link.server(),
+            [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+        auto const send = [&] {
+            if (send_them) {
+                link.client().send(encodeDelayBatch(DelayBatch{.key = true}));
+                link.client().send(encodeDelayState(DelayStateData{true, 60, 60}));
+            }
+            link.advance();
+            host.poll();
+            host.tick();
+        };
+        send();
+        EXPECT_EQ(host.joinerCount(), 0u) << "a stranger was admitted";
+        EXPECT_NE(handshakeOn(host, link, link.client()), k_unspawned_agent_id);
+        for (int t = 0; t < 20; ++t) send();
+        EXPECT_EQ(host.joinerCount(), 1u);
+        return worldSignature(host.state());
+    };
+    EXPECT_EQ(world_after(true), world_after(false));
 }
 
 // End-to-end proof: the GameHost's k_game_events over the joiner's reliable stream deliver
@@ -6136,6 +6166,38 @@ TEST(GameHostForfeitTest, ADuelistJoinersSpectateRequestInLiveIsRefusedPrivately
     EXPECT_TRUE(hasAgent(d.host.state(), d.a.agent_id));
 }
 
+// The duel's queue is the ego and A, still in the slots, once C, which waited behind them, is gone.
+void expectOnlyTheDuelistsQueue(WireDuel& d, std::uint64_t gone) {
+    std::vector<std::uint64_t> const expected{k_ego_agent_id, d.a.agent_id};
+    EXPECT_EQ(d.host.match().queue, expected) << "agent " << gone << " must be off the queue";
+    EXPECT_EQ(d.host.joinerCount(), 1u);
+    EXPECT_FALSE(d.host.requestForfeit(d.a.agent_id)) << "nobody waits to take A's slot";
+}
+
+TEST(GameHostDuelQueueTest, AWaitingJoinerThatLeavesIsOffTheQueue) {
+    WireDuel d(600);
+    d.tick();
+    ASSERT_EQ(d.host.match().queue.size(), 3u);
+    ASSERT_FALSE(isDuelistIn(d.host.match(), d.c.agent_id)) << "setup: C waits";
+
+    d.c.link->send(encodeLeave(/*stream_epoch=*/0));  // the nonce of its Hello
+    for (int t = 0; t < 5; ++t) d.tick();
+    expectOnlyTheDuelistsQueue(d, d.c.agent_id);
+}
+
+TEST(GameHostDuelQueueTest, AWaitingJoinerThatTimesOutIsOffTheQueue) {
+    WireDuel d(600);
+    d.tick();
+    ASSERT_EQ(d.host.match().queue.size(), 3u);
+    ASSERT_FALSE(isDuelistIn(d.host.match(), d.c.agent_id)) << "setup: C waits";
+
+    for (int t = 0; t < k_client_timeout_ticks + 10; ++t) {
+        if (t % 50 == 0) d.a.link->send(encodePing(t));  // A stays, C is silent
+        tickHost(d.host, d.link, {&d.a});
+    }
+    expectOnlyTheDuelistsQueue(d, d.c.agent_id);
+}
+
 // tdm with 0 lives per team: both teams stand on bodies, so the match stays live; a joiner who
 // switches teams loses its body and its spawn request is refused.
 TEST(GameHostLivesTest, AJoinersSpawnRequestOnATeamAtZeroLivesGetsTheLineAndNoBody) {
@@ -8014,12 +8076,17 @@ TEST(GameHostTest, InTdmNoKMatchStateArrivesBetweenCadenceSends) {
     ModeRules rules = rulesFor(ModeKind::k_tdm);
     rules.warmup_s = 0;
     s.host.setModeRules(rules);
-    for (int t = 0; t < 300; ++t) s.tick();
+    // A silent joiner is released and then hears no broadcast, so it pings.
+    auto const tick_alive = [&] {
+        s.a.link->send(encodePing(0));
+        s.tick();
+    };
+    for (int t = 0; t < 300; ++t) tick_alive();
     MatchPhase const phase = s.host.match().phase;
     std::size_t const from = s.a.match_state_at.size();
     constexpr int k_window = 4 * static_cast<int>(k_roster_rebroadcast_ticks);
     for (int t = 0; t < k_window; ++t) {
-        s.tick();
+        tick_alive();
         ASSERT_EQ(s.host.match().phase, phase) << "setup: no phase flip in the window";
     }
     std::vector<std::int64_t> const at(

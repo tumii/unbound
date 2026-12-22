@@ -19,6 +19,7 @@
 #include "unbound/game/flag.hpp"
 #include "unbound/game/match_phase.hpp"
 #include "unbound/game/round_roster.hpp"
+#include "unbound/game/team_playable.hpp"
 #include "unbound/kinematics/flag.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
@@ -242,8 +243,7 @@ void MatchCall::setModeRules(ModeRules const& rules) {
 
 bool MatchCall::assignTeam(std::uint64_t agent_id, std::uint8_t team_id) {
     MatchState& m = match();
-    if (team_id > m.rules.team_count) return false;
-    if (m.rules.team_count > 0 && team_id == 0) return false;
+    if (!teamPlayable(team_id, m.rules.team_count)) return false;
     auto const previous = m.teams.find(agent_id);
     bool const switching = previous != m.teams.end() && previous->second != team_id;
     bool const first = previous == m.teams.end();

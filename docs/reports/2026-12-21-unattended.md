@@ -1,6 +1,6 @@
 # Run log 2026-12-21 (unattended)
 
-Next: D8, O10
+Next: D14, O12
 
 ## Decisions taken without the developer
 
@@ -11,6 +11,12 @@ Next: D8, O10
 - D5 K2b (local round knowledge): an explosion is identified by its id and position, not by the id alone as the plan says; on a joined client the server's corrected blast has the id of the predicted one and would otherwise keep that one's verdict.
 - D6 The kill-cam and highlights keep the player HUD as it was: the new follow elements do not draw there (the runway's rule, not named in the HUD plan).
 - D7 L2b against its plan's design point 5: a delayed joiner's redacted match state goes out on its own cadence and when its own content changes, never because the live one does, and counts dead players; the plan's wording told a modified client the moment of every kill. The planner has corrected the plan.
+- D8 (the developer's word, 2026-12-22) SDL is shipped as it is, under its own licence; no issue about its bundled parts.
+- D9 (the developer's word) A licensed part inside a third-party part is that part's own responsibility; what this repository uses itself is noted.
+- D10 (the developer's word) Kokoro is credited as the voices' generator; its model and code are Apache-2.0, and its pages state nothing about generated audio.
+- D11 (the developer's word) The converted Tribes maps stay for now. The classic packs keep the original terrain sample by sample, so the "resampled" reason does not hold for them; low issue 26-12-22-21 on the licence branch records it.
+- D12 PX-5 also fixes the collision at an open bowl's axis edge, beyond its plan: the header promised it, and the new query was late there without it.
+- D13 The cloud gate skips the byte comparison of the shaders (its image has another `glslc`); only a developer's machine does it.
 
 ## Open points for the developer
 
@@ -18,11 +24,13 @@ Next: D8, O10
 - O2 Closed: the configure panel refuses requests that are not its own pages' (`feature/map-editor`, piece 2d). What is left of it, framing by a foreign page and slow clients, is low issue 26-12-22-01.
 - O3 `logged_child_windows.cpp` was never compiled: build `feature/map-editor` on the Windows PC before the merge.
 - O4 The tester's path guard (`GUARD_ALLOW_RE` in `.claude/agents/tester.md`) allows `_test.cc` and `_test.py` but not `_test.js`, so a JavaScript test is written by the tester and installed by the coder. Say whether `_test\.js` may be added; more editor pieces with such tests follow.
-- O5 Push `feature/map-editor` for the cloud gate? It would also publish the commits of `main` that are not on GitHub (675 on 2026-12-22); the repository is public. The full gate ran locally instead.
-- O6 Spectator delay, runway open decision 1: a team pick without a spawn stays live for good. Planner's default: 60 s in total without a body, then delayed. Blocks the merge of `feature/spectating` into `main`.
-- O7 Map editor: should New, open, reload, Back and closing the tab ask before unsaved edits are lost? Planner recommends yes. And a packaging plan for the licence texts (26-12-22-05) before a public release.
+- O5 Closed: pushed on the developer's word; its cloud gate was marked green but ran no test (O10). The question was: push `feature/map-editor` for the cloud gate? It would also publish the commits of `main` that are not on GitHub (675 on 2026-12-22); the repository is public. The full gate ran locally instead.
+- O6 Closed: the developer chose the 60 s limit; it is on the branch.
+- O7 Closed: the map editor asks before unsaved edits are lost (on `main`); the packaging plan for the licence texts (26-12-22-05) is coded and reviewed.
 - O8 Spectator HUD at 1440p and more: the gap between a team's timers and the followed player's boxes grows; alternative: lists and timers hang from the bottom on both sides.
 - O9 The tester's path guard can be passed by writing a path so that its pattern misses it (`$(echo src)`, changing into `src/unbound`); two testers did, one said so itself. By its command record the last one opened headers, tests and logs only, so its tests stay. The guard in `.claude/agents/tester.md` should also catch that; briefs now forbid it.
+- O10 The cloud gate never ran a test: every run GitHub lists (six, 2026-12-19 to 2026-12-22: `main`, female, cave, death/respawn, map editor, spectating) logged `FAIL run_tests (exit 1)` at the shader staleness check and was still marked successful, because the step took `tee`'s exit code. Fixed on `feature/spectating` (f693fc374): a failing gate fails the job, and the shader bytes are compared on a developer's machine only. `main` was verified locally on 2026-12-22 (1119 unit, 30 smoke). The fix is on `main` since be786e3d2; the first run that tested everything is 51069615992.
+- O11 Closed: `feature/spectating` is in `main`, on the developer's word and a green cloud gate.
 
 ## Plans
 
@@ -197,6 +205,79 @@ Runs: coder 19 calls 1227 s; tester 15 calls 188 s; reviewer 16 calls 116 s.
 `main` merged into `feature/spectating` afterwards (5acc1796c, 1140 unit, gate exit 0). Open there: L5 (needs the developer), the cleanup plan, the branch end.
 
 ### feature/map-editor merged into main
-On the developer's word, without a Windows build first (Windows may fail for now; issue 26-12-22-20, P-MAP-142). The cloud gate ran the merge's exact file tree green, smoke included (run 51000671835). After it came only docs and two issue comments; the 43 test targets of the touched packages pass.
-MERGED 1fa7acee9 (cloud gate success).
+On the developer's word, without a Windows build first (Windows may fail for now; issue 26-12-22-20, P-MAP-142). The cloud run on the merge's exact file tree (51000671835) was marked green but ran no test (O10); the full suite and smoke ran locally on `main` later the same day. After it came only docs and two issue comments; the 43 test targets of the touched packages pass.
+MERGED 1fa7acee9 (verified locally with the two merges after it: 1119 unit, 30 smoke).
 Checklist: STATUS, KEYS, MAP came with the branch; issues touched (26-12-22-19, -20); PLAYTEST touched: 871 open steps, 5 added (P-MAP-140 to -142, P-CFG-90, -91); runway deleted; no version cut (nothing in net, sync, replay or physics changed).
+
+### Spectating, last fixes (feature/spectating)
+Closes issues 26-12-22-02, -07, -11, -13 and -17. My change to the plan: a wait counts from the end of the map load.
+MERGED 5f9692e28 (1141 unit, gate exit 0).
+Checklist: docs and issues came with the branch's merge commit; plan deleted.
+Runs: coder 33 calls 1379 s; tester 68 calls 630 s; reviewer 29 calls 163 s.
+
+### Spectating, 60 s without a body (feature/spectating)
+A joiner who picks a team and does not spawn is delayed after 60 s in total. One fix round: team changes while delayed did not reach the client.
+MERGED b6f89de59 (1142 unit, gate exit 0).
+Runs: coder 24 calls 1513 s, fix 18 calls 1081 s; tester 30 calls 417 s, 6 calls 353 s; reviewer 26 calls 183 s, 6 calls 55 s.
+
+### Spectating, flag carrier (feature/spectating)
+No fix round; P-SPEC-08 held in the runway with `respawn_delay_s` 20. Only the cleanup plan and the branch end are left.
+MERGED 28d637046 (1143 unit, gate exit 0).
+Runs: coder_low 52 calls 1787 s; tester 41 calls 420 s; reviewer_low 22 calls 130 s.
+
+### PLAN map editor asks before loss (main)
+One question before unsaved map edits are lost. One small fix round. `editor_check` 462 checks, 0 failed. `voice_samples_test` passed outside the sandbox only.
+MERGED fdd8245e9 (1116 unit; the smoke stage ran separately afterwards, result below at the licence merge).
+Checklist: STATUS unchanged; status/maps.md touched; issues touched (-19 closed, -22 filed); PLAYTEST touched: 872 open steps, 1 added (P-MAP-143); KEYS, MAP unchanged; plan deleted.
+Runs: coder_low 26 calls 270 s, fix 4 calls 98 s; tester 13 calls 65 s; reviewer_low 12 calls 399 s.
+
+### PLAN-licence-notices (main)
+The packages carry `LICENSE.md` and `THIRD-PARTY-NOTICES.txt`, and a test fails when a linked library has no notice. No fix round after the review; the developer's decisions D8 to D11 were applied before the merge.
+MERGED 8802875a9 (1119 unit: 1118 in the gate, `voice_samples_test` passed outside the sandbox; the gate's docs check failed only on the empty folder `docs/issues/.claude`; smoke run separately: 30 of 30, all from the cache, since no input of theirs changed). Smoke on `main` before this merge, for the editor's questions: 30 of 30.
+Checklist: STATUS touched (Packages); issues touched (-05 closed, -21 filed); PLAYTEST, KEYS unchanged; MAP touched (dist/notices); plan deleted; no journals.
+Runs: coder 36 calls 448 s; tester 8 calls 134 s; reviewer 28 calls 226 s. 33 files changed.
+
+### PLAN-spectating-cleanup (feature/spectating)
+Capture HUD sets, comments, the last test gaps. One text round after a mergeable review; the resend test was seen to fail with the feature off.
+MERGED b1809e265 (with `main` and the version cut 9516bd30d: 1153 unit, 31 smoke, run locally; `voice_samples_test` outside the sandbox).
+Checklist: STATUS touched (version 2652B); issues touched (-30, later -33); PLAYTEST unchanged (8 steps held); KEYS unchanged; MAP touched; plan deleted; runway state touched.
+Runs: coder_low 47 calls 2950 s, round 16 calls 1324 s; tester 44 calls 498 s; reviewer_low 23 calls 131 s. 25 files changed.
+
+### The cloud gate (feature/spectating, no plan)
+Three rounds until the tests really ran: the swallowed exit code and the shader check (f693fc374), tests that need `ffmpeg` or a newer C++ library, `--keep_going` (merge 9617d931c), Wayland missing from the image's SDL and the header's wrong bound of a gateway search (merge ef09c0937). None came from the spectating work.
+Runs: coder_low 11 calls 95 s; coder_low 34 calls 1469 s and 18 calls 376 s.
+
+### PX-3 aim rounds as round (feature/physics-exact)
+The ballistic aim flies the round the game flies. One text round.
+MERGED e8668ff09 (gate with PX-1: 1118 unit, exit 0).
+Checklist: STATUS unchanged; status/combat.md, MAP touched; issues, PLAYTEST, KEYS unchanged; plan deleted.
+Runs: coder 22 calls 2912 s, round 2 calls 95 s; tester 41 calls 374 s; reviewer 20 calls 140 s.
+
+### PX-1 tight structure grid (feature/physics-exact)
+Each structure is filed under its tight box; spawn heights use the grid. One text round.
+MERGED 24b4017d5 (1118 unit, gate exit 0).
+Checklist: STATUS unchanged; status/maps.md, MAP touched; issues touched (-31 filed); PLAYTEST, KEYS unchanged; plan deleted.
+Runs: coder 37 calls 5613 s, round 3 calls 133 s; tester 37 calls 290 s; reviewer 30 calls 163 s.
+
+### PX-4 rope bench (feature/physics-exact)
+A rope scenario for the perf gate. No tester (the plan asks for no test), no fix round. Its baseline is not recorded: the machine was not quiet, and `perf_gate.py check dev` stops until it is.
+MERGED 230d1f21a (the coder's tested tree: 1118 unit).
+Checklist: MAP touched; everything else unchanged; plan deleted.
+Runs: coder_low 25 calls 745 s; reviewer_low 12 calls 85 s. 3 files changed.
+
+### PX-5 first-hit query (feature/physics-exact)
+The exact first contact of a moving body with a solid, and exact pipe collision at end faces, cuts, lips and bowls. One fix round.
+MERGED 321413cdb (1121 unit, gate exit 0).
+Checklist: STATUS unchanged; status/simulation.md, MAP touched; issues touched (-32 filed; 26-10-11-10, 26-12-13-01, 26-12-11-63 closed, the last by its repro); PLAYTEST unchanged (P-MOV-44 held in the runway); KEYS unchanged; plan deleted.
+Runs: coder_high 51 calls 3273 s, round 7 calls 290 s; tester 28 calls 722 s, 9 calls 406 s; reviewer_high 41 calls 621 s.
+
+### feature/spectating merged into main
+The fourth cloud run after the gate was repaired ran everything: 1153 unit and 31 smoke tests, all green, on the merge's file tree apart from this log.
+MERGED be786e3d2 (cloud gate 51069615992).
+Checklist: STATUS, status files, KEYS and MAP came with the branch, version 2652B; issues came with it (-30 and -33 the last); PLAYTEST touched: 873 open steps, 4 added (P-REP-112 to -115; the held P-SPEC steps are merged into them and into P-REP-06), 3 retired (P-REP-36, -53, -73: their recordings are gone or from an older version); runway trimmed to its two follow-ups; the worktree and the branch stay until the planner session that works in it ends, the branch on GitHub stays too. The perf gates did not run: the machine is not quiet.
+
+### PX-7 rope first hit (feature/physics-exact)
+Rope legs and the hook's cast on the exact query. A trial over real tower shapes, asked for by the review, found that ropes wound round tapered towers snapped more often; fixed before the merge and pinned.
+MERGED f39437284 (the tested tree: 1121 unit).
+Checklist: STATUS touched (main hash); status/simulation.md touched; issues touched (-34, -35 filed; 26-10-25-05, -07 closed); PLAYTEST, KEYS, MAP unchanged; plan deleted.
+Runs: coder 34 calls 1793 s, 8 calls 196 s, 12 calls 567 s; tester 29 calls 565 s, 6 calls 195 s; reviewer 23 calls 197 s, 3 calls 58 s.

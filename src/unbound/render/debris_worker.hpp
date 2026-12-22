@@ -104,6 +104,9 @@ class DebrisWorker {
                                                          std::span<Explosion const> explosions,
                                                          std::int64_t pose_ns,
                                                          std::uint64_t round_epoch);
+    /// \brief Drops the remembered suits of `agent_ids`, so the next `update` spawns nothing for
+    ///   them. Stepped, in-flight and pending pieces are unchanged; an unknown id is ignored.
+    void forget(std::span<std::uint64_t const> agent_ids);
     /// \brief Blocks until no job is queued or running (tests, the bench).
     void waitIdle();
     /// \brief Jobs whose result has been collected since construction.

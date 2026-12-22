@@ -59,3 +59,6 @@ then set voice_pack_deep, voice_pack_core or voice_pack_merc = t2_male1 in the
 sound settings (one faction or all three) and restart. Other voice sets: add
 --set Fem1 (see --list-sets). The converted files stay on your machine; do
 not share them.
+
+Licences. LICENSE.md is the game's licence. THIRD-PARTY-NOTICES.txt names
+the libraries and other works in this package and their terms.

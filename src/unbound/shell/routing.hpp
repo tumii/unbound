@@ -267,7 +267,8 @@ struct RoutingState {
 /// \brief What the router reads besides the event and the frame: the live panel flags and the
 ///   other shell state its gates test, as of the moment the event is routed.
 /// \detail `over_hud_action` and `over_spawn_button` describe the routed event: whether a left
-///   press lies on a spectator HUD control or on the shown SPAWN NOW button (false for any other
+///   press lies on a control of the HUD layout last drawn (drawnHudLayout; always false while
+///   spectator_hud_active is false) or on the shown SPAWN NOW button (false for any other
 ///   event). `relative_mouse` is whether the window holds the mouse in relative mode.
 ///   `view_keys_allowed` and `slice_toggle_allowed` are the tutorial and view-policy gates of
 ///   the view keys and the side-view key; `funnel_input_live` is ui::funnelInputLive of the join
@@ -465,8 +466,9 @@ void beginRouteFrame(RoutingState& state);
 ///     cam does not gate it): a left press on the button with the body ready and the mouse not
 ///     relative gives SpawnNow and ends; in play an event requestsSpawnRelease accepts gives
 ///     SpawnNow (ready) or LatchSpawnRelease (cut_death_cam for a fresh press of the respawn
-///     binding ShellBindings::respawn) and goes on. Enter on the spawn screen is the respawn key
-///     (k_respawn).
+///     binding ShellBindings::respawn) and goes on; a left press on a spectator HUD control
+///     (over_hud_action, mouse not relative) is no such event. Enter on the spawn screen is the
+///     respawn key (k_respawn).
 ///   - k_loadout_escape: Escape down on the open loadout screen ends the event, closing it
 ///     (CloseLoadoutScreen) unless a repeat or an ImGui popup or text field owns it.
 ///   - k_summary_escape: with highlight_active, a non-repeat Escape down, a non-repeat summary

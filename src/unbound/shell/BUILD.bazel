@@ -160,6 +160,7 @@ cc_library(
         "//unbound/game:loadout",
         "//unbound/state:agent",
         "//unbound/state:knowledge",
+        "//unbound/state:round_knowledge",
     ],
 )
 
@@ -266,6 +267,7 @@ cc_library(
         "//src/unbound/render:spectator_row",
         "//unbound/game:voice_line",
         "//unbound/game:voice_rules",
+        "//unbound/state:agent",
         "//unbound/state:flag",
     ],
 )
@@ -281,6 +283,7 @@ cc_test(
         "//unbound/game:flag",
         "//unbound/game:voice_line",
         "//unbound/game:voice_rules",
+        "//unbound/state:agent",
         "//unbound/state:flag",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -348,6 +351,89 @@ cc_library(
         "//src/unbound/config",
         "//src/unbound/world:color_scheme",
         "//unbound/common:color",
+    ],
+)
+
+# The HUD layout as a frame draws it for the followed agent's team (when=, mirror= and
+# team=follow resolved element by element).
+cc_library(
+    name = "follow_layout",
+    srcs = ["follow_layout.cpp"],
+    hdrs = ["follow_layout.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//src/unbound/render:hud_layout"],
+)
+
+cc_test(
+    name = "follow_layout_test",
+    srcs = ["follow_layout_test.cc"],
+    deps = [
+        ":follow_layout",
+        "//src/unbound/render:hud_layout",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Which side's knowledge limits what the local player sees.
+cc_library(
+    name = "local_side",
+    hdrs = ["local_side.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":session_datums",
+        "//unbound/kinematics:knowledge",
+    ],
+)
+
+cc_test(
+    name = "local_side_test",
+    srcs = ["local_side_test.cc"],
+    deps = [
+        ":local_side",
+        ":session_datums",
+        "//unbound/game:game_mode",
+        "//unbound/state:knowledge",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# What a team watcher sees of the world: the scene lists reduced to what its team knows of.
+cc_library(
+    name = "watcher_filter",
+    srcs = ["watcher_filter.cpp"],
+    hdrs = ["watcher_filter.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//unbound/kinematics:knowledge",
+        "//unbound/kinematics:round_knowledge",
+        "//unbound/state:agent",
+        "//unbound/state:deployable",
+        "//unbound/state:ended_round",
+        "//unbound/state:explosion",
+        "//unbound/state:knowledge",
+        "//unbound/state:projectile",
+        "//unbound/state:round_knowledge",
+    ],
+)
+
+cc_test(
+    name = "watcher_filter_test",
+    srcs = ["watcher_filter_test.cc"],
+    deps = [
+        ":watcher_filter",
+        "//unbound/common:units",
+        "//unbound/game:knowledge",
+        "//unbound/state:agent",
+        "//unbound/state:deployable",
+        "//unbound/state:ended_round",
+        "//unbound/state:explosion",
+        "//unbound/state:knowledge",
+        "//unbound/state:projectile",
+        "//unbound/state:round_knowledge",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 
@@ -741,6 +827,7 @@ cc_library(
     deps = [
         ":debug_spectate",
         ":frame_inputs",
+        ":local_side",
         ":mouselook_pitch",
         ":requests",
         ":routing",
@@ -760,7 +847,11 @@ cc_library(
         "//unbound/common:types",
         "//unbound/common:units",
         "//unbound/common:vec3",
+        "//unbound/kinematics:flag",
+        "//unbound/kinematics:knowledge",
+        "//unbound/state:agent",
         "//unbound/state:rules",
+        "//unbound/state:world",
     ],
 )
 
@@ -785,9 +876,12 @@ cc_test(
         "//src/unbound/world:map_data",
         "//unbound/common:types",
         "//unbound/common:vec3",
+        "//unbound/game:flag",
         "//unbound/state:agent",
+        "//unbound/state:flag",
         "//unbound/state:rules",
         "//unbound/game:match_phase",
+        "//unbound/game:game_mode",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -1053,6 +1147,7 @@ cc_library(
     hdrs = ["replay_label.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":session_datums",
         "//src/unbound/render:api",
         "//src/unbound/render:spectator_hud_geometry",
         "//src/unbound/replay:format",
@@ -1065,6 +1160,8 @@ cc_test(
     srcs = ["replay_label_test.cc"],
     deps = [
         ":replay_label",
+        ":session_datums",
+        "//src/unbound/render:api",
         "//src/unbound/replay:format",
         "//src/unbound/replay:status",
         "@googletest//:gtest",
@@ -1084,6 +1181,7 @@ cc_library(
         "//src/unbound/world:color_palette",
         ":cameras",
         ":death",
+        ":follow_layout",
         ":frame_inputs",
         ":frame_pacing",
         ":frame_scene",
@@ -1097,6 +1195,7 @@ cc_library(
         ":requests",
         ":screen_state",
         ":session_datums",
+        ":watcher_filter",
         "//src/unbound/config",
         "//src/unbound/input:keymap",
         "//src/unbound/overview",
@@ -1129,8 +1228,10 @@ cc_library(
         "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/game:bot_name",
+        "//unbound/game:game_mode",
         "//unbound/state:agent",
         "//unbound/state:agent_identity",
+        "//unbound/state:knowledge",
     ],
 )
 
@@ -1141,10 +1242,12 @@ cc_test(
     deps = [
         ":cameras",
         ":death",
+        ":follow_layout",
         ":frame_assembly",
         ":frame_inputs",
         ":funnel_state",
         ":hot_reload",
+        ":hud_state",
         ":keys",
         ":replay_label",
         ":requests",
@@ -1177,12 +1280,24 @@ cc_test(
         "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/game:bot_name",
+        "//unbound/game:flag",
         "//unbound/game:game_mode",
         "//unbound/kinematics:tuning",
         "//unbound/state:agent",
         "//unbound/state:agent_identity",
         "//unbound/state:flag",
         "//unbound/state:rules",
+        "//src/unbound/overview",
+        "//src/unbound/ui:bodiless_kind",
+        "//unbound/common:weapon",
+        "//unbound/game:knowledge",
+        "//unbound/state:deployable",
+        "//unbound/state:ended_round",
+        "//unbound/state:explosion",
+        "//unbound/state:knowledge",
+        "//unbound/state:projectile",
+        "//unbound/state:round_knowledge",
+        "//unbound/state:rubber_patch",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -1411,6 +1526,7 @@ cc_test(
         ":routing",
         ":session_datums",
         ":shell",
+        ":voice_timers",
         "//src/unbound/config",
         "//src/unbound/config:loadout_config",
         "//src/unbound/input:bindings",
@@ -1529,6 +1645,7 @@ cc_test(
         ":death",
         ":death_cause",
         ":follow_camera_pose",
+        ":follow_layout",
         ":frame_assembly",
         ":frame_inputs",
         ":frame_scene",
@@ -1538,6 +1655,7 @@ cc_test(
         "//src/unbound/world:color_scheme",
         "//src/unbound/world:team_palette",
         ":keys",
+        ":killcam",
         ":loadout_notice",
         ":playback_command",
         ":routing",
@@ -1566,6 +1684,9 @@ cc_test(
         "//unbound/state:agent",
         "//unbound/state:knowledge",
         "//unbound/structure:structure_primitive",
+        "//unbound/common:weapon",
+        "//unbound/state:explosion",
+        "//unbound/state:round_knowledge",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

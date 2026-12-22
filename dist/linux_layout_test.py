@@ -5,11 +5,13 @@
 
 Opens :unbound_linux_tar and checks, against the contract in the target's comment:
 its file entries are exactly unbound/unbound, unbound/libSDL3.so.0, unbound/map_compile,
-unbound/README.txt, unbound/unbound.portable, unbound/tools/import_t2_voices.py and the
+unbound/README.txt, unbound/unbound.portable, unbound/tools/import_t2_voices.py,
+unbound/LICENSE.md, unbound/THIRD-PARTY-NOTICES.txt and the
 data part derived from the test's own //maps:default, //maps:internal_maps,
 //sounds:voice_samples (every .wav below sounds/ at any depth, as unbound/sounds/<path>)
 and //configs:default_cfgs data deps; no path occurs twice; the client and map_compile are
-owner-executable; the README holds dist/README-linux.txt's bytes; and, unpacked, `ldd`
+owner-executable; the README holds dist/README-linux.txt's bytes; the licence
+files hold the bytes of LICENSE.md and //dist/notices:third_party_notices; and, unpacked, `ldd`
 resolves the client's libSDL3.so.0 inside the unpacked folder, names no libSDL3 for
 map_compile, and reports nothing "not found" for either.
 """
@@ -33,8 +35,10 @@ def _expected_data():
     configs = {
         "unbound/configs/" + n
         for n in os.listdir("configs")
-        if (n.startswith("default.") and n.endswith(".cfg")) or n in ("rabbit.server.cfg", "ftdm.server.cfg", "tutorial.loadouts.cfg",
-                        "low.graphics.cfg", "medium.graphics.cfg", "high.graphics.cfg")
+        if (n.startswith("default.") and n.endswith(".cfg")) or n in (
+            "rabbit.server.cfg", "ftdm.server.cfg", "competitive.server.cfg",
+            "tutorial.loadouts.cfg",
+            "low.graphics.cfg", "medium.graphics.cfg", "high.graphics.cfg")
     }
     return maps, sounds, configs
 
@@ -56,6 +60,8 @@ class LinuxLayoutTest(unittest.TestCase):
             "unbound/README.txt",
             "unbound/unbound.portable",
             "unbound/tools/import_t2_voices.py",
+            "unbound/LICENSE.md",
+            "unbound/THIRD-PARTY-NOTICES.txt",
         }
         self.assertEqual(entries, expected)
 
@@ -75,6 +81,14 @@ class LinuxLayoutTest(unittest.TestCase):
         with open("dist/README-linux.txt", "rb") as f:
             want = f.read()
         self.assertEqual(self.archive.extractfile("unbound/README.txt").read(), want)
+
+    def test_licence_files_are_the_repositorys(self):
+        for name, source in (("LICENSE.md", "LICENSE.md"),
+                             ("THIRD-PARTY-NOTICES.txt", "dist/notices/THIRD-PARTY-NOTICES.txt")):
+            with self.subTest(name=name):
+                with open(source, "rb") as f:
+                    want = f.read()
+                self.assertEqual(self.archive.extractfile("unbound/" + name).read(), want)
 
     def _unpack(self):
         dest = os.path.join(os.path.realpath(os.environ["TEST_TMPDIR"]), self._testMethodName)

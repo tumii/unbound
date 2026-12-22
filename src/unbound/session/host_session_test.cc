@@ -14,6 +14,7 @@
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/sync/latched_input_buffer.hpp"
 #include "src/unbound/sync/snapshot_buffer.hpp"
+#include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/types.hpp"
@@ -282,6 +283,46 @@ TEST(RunHostThreadPollTest, AToggleReadyRequestInWarmupFlipsOwnReady) {
         << "k_toggle_ready never made the host ready";
     PollView const after = session_view_buffer.read().poll;
     EXPECT_GE(after.received_at_ns, before.received_at_ns);
+}
+
+// The world a /restart rebuilds is another one: the host's own view changes both epochs.
+TEST(RunHostThreadEpochTest, ARestartChangesBothEpochs) {
+    GameMap const map = makeFlatMap();
+    PlayerState const initial_state =
+        makeSpawnState(map, 0.0, 0.0, defaultLoadout(suit::SuitType::k_medium), 0 * ns);
+    LatchedInputBuffer input_buffer;
+    SnapshotBuffer<SessionView> session_view_buffer;
+    SnapshotBuffer<RespawnRequest> respawn_buffer;
+    SnapshotBuffer<IdentityRequest> identity_buffer;
+    SnapshotBuffer<ConstraintRequest> constraint_buffer;
+    SnapshotBuffer<TeamRequest> team_buffer;
+    SnapshotBuffer<SuicideRequest> suicide_buffer;
+    SnapshotBuffer<ChatRequest> chat_buffer;
+    SoundQueue sound_queue;
+    SoundSceneQueue scene_queue;
+
+    std::jthread host(
+        runHostThread, &input_buffer, &session_view_buffer, &respawn_buffer, &identity_buffer,
+        &constraint_buffer, &team_buffer, &suicide_buffer, &chat_buffer, &sound_queue, &scene_queue,
+        &map, initial_state, Slice{}, PlayerIdentity{}, ServeSettings{"test", "test", 8},
+        /*port=*/0, MovementConstraint{}, rulesFor(ModeKind::k_ffa), /*ctf_overtime_min=*/0,
+        /*respawn_delay_s=*/1.0, /*spawn_reservation_distance_m=*/5.0, /*bots=*/0, /*bot_team=*/0,
+        /*upnp_enabled=*/false, /*replay_buffer=*/nullptr, /*playback_commands=*/nullptr,
+        /*spawn_release_buffer=*/nullptr, /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr,
+        nullptr, nullptr);
+    auto const ticking = [](SessionView const& v) { return toNanos(v.world_tick) > 0; };
+    ASSERT_TRUE(waitForView(session_view_buffer, ticking, std::chrono::seconds(3)))
+        << "the session never started ticking";
+    SessionView const before = session_view_buffer.read();
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    ASSERT_EQ(session_view_buffer.read().world_epoch, before.world_epoch) << "nothing happened yet";
+
+    chat_buffer.publish(ChatRequest{1, ChatScope::k_all, "/restart"});
+    EXPECT_TRUE(waitForView(
+        session_view_buffer,
+        [&](SessionView const& v) { return v.world_epoch != before.world_epoch; },
+        std::chrono::seconds(3)));
+    EXPECT_NE(session_view_buffer.read().round_epoch, before.round_epoch);
 }
 
 }  // namespace
