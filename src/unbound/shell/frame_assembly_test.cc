@@ -154,14 +154,15 @@ class FrameAssemblyTest : public ::testing::Test {
     }
 
     // The HUD draws the state's drawn layout, resolved from `source` for the team of the agent
-    // the frame follows.
+    // the frame follows, or for no team during a kill-cam or highlight.
     void expectDrawnFrom(FrameAssembly const& a, render::HudLayout const& source,
                          char const* what) {
         EXPECT_EQ(a.hud.layout, &m_state.drawn_layout) << what;
         EXPECT_EQ(&drawnHudLayout(m_state), &m_state.drawn_layout) << what;
         ASSERT_FALSE(source.elements.empty()) << what << ": nothing to compare";
         std::optional<std::uint8_t> team;
-        if (a.hud.followed != nullptr) team = a.hud.followed->spawn.team_id;
+        bool const replayed_moment = m_death.killcam_on || m_view->highlight.active;
+        if (a.hud.followed != nullptr && !replayed_moment) team = a.hud.followed->spawn.team_id;
         EXPECT_EQ(m_state.followed_team, team) << what;
         render::HudLayout const want = resolveFollowLayout(source, team);
         ASSERT_EQ(m_state.drawn_layout.elements.size(), want.elements.size()) << what;

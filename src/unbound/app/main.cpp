@@ -2477,7 +2477,7 @@ int main(int argc, char** argv) {
             return unbound::shell::voiceTimerMark(has_body, flags, id);
         };
         // The player layout's boxes: the followed player's team's timers while one is followed,
-        // every team's otherwise.
+        // every team's otherwise and during a kill-cam or highlight.
         hud_state.offense_timers = unbound::shell::voiceTimerRows(
             shell.voice_timers, unbound::shell::VoiceTimerSide::k_offense, frame.epoch_now_ns,
             name_for, timer_mark_for, shell.assembly.followed_team);
