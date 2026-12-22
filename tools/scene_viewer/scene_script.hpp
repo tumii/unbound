@@ -740,11 +740,10 @@ struct SceneScript {
     ///   keys then resolve for no followed player.
     bool pov_hud = false;
     /// `--spectator-rows <n>` (1..16): with `--spectator-hud` or `--pov-hud`, replaces the scene's
-    /// agents in the
-    ///   player lists by a fixture of `n` players on each of teams 1 and 2, long names
-    ///   ("<Team>Player_With_A_Long_Name_<i>"), suits cycling light/medium/heavy, varied vitals,
-    ///   speeds and weapons; the last player of team 1 is dead (a present stats row without a body)
-    ///   and the first of team 2 carries team 1's flag. `nullopt` = the scene's agents.
+    ///   agents in the player lists by a fixture of `n` players on each of teams 1 and 2, long
+    ///   names ("<Team>Player_With_A_Long_Name_<i>"), suits cycling light/medium/heavy, varied
+    ///   vitals, speeds and weapons; the last player of team 1 is dead (a present stats row without
+    ///   a body) and the first of team 2 carries team 1's flag. `nullopt` = the scene's agents.
     std::optional<int> spectator_rows;
     /// `--playback <pos_s>/<end_s>`: an active `PlaybackView` for the timeline/transport/speed
     ///   dial, recording time `pos_s` of `end_s` seconds (integers, 0 <= pos_s <= end_s, end_s >
