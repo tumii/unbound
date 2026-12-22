@@ -165,7 +165,7 @@ bool parseVoiceTimerMarks(std::string_view text, HudVoiceTimer& row) {
 }
 
 /// \brief Parses one `--voice-timer` value onto `script` (SceneScript::offense_timers' grammar).
-/// \return false when `text` is malformed or its side already holds two rows.
+/// \return false when `text` is malformed or its list already holds two rows.
 bool parseVoiceTimer(std::string_view text, SceneScript& script) {
     std::vector<std::string> fields;
     std::size_t start = 0;
@@ -176,13 +176,16 @@ bool parseVoiceTimer(std::string_view text, SceneScript& script) {
     }
     fields.emplace_back(text.substr(start));
     if (fields.size() != 4 && fields.size() != 5) return false;
-    std::vector<HudVoiceTimer>* rows = nullptr;
-    if (fields[0] == "offense") {
-        rows = &script.offense_timers;
-    } else if (fields[0] == "defense") {
-        rows = &script.defense_timers;
-    } else {
-        return false;
+    std::string_view const side = fields[0];
+    bool const offense = side.starts_with("offense");
+    if (!offense && !side.starts_with("defense")) return false;
+    std::string_view const word = offense ? "offense" : "defense";
+    std::string_view const team = side.substr(word.size());
+    std::vector<HudVoiceTimer>* rows = offense ? &script.offense_timers : &script.defense_timers;
+    if (!team.empty()) {
+        if (team.size() != 1 || team[0] < '1' || team[0] > '4') return false;
+        rows = &(offense ? script.team_offense_timers
+                         : script.team_defense_timers)[static_cast<std::size_t>(team[0] - '1')];
     }
     if (rows->size() >= 2) return false;
     std::string const& digits = fields[3];
@@ -667,6 +670,10 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
         }
         if (flag == "--spectator-hud") {
             script.spectator_hud = true;
+            continue;
+        }
+        if (flag == "--pov-hud") {
+            script.pov_hud = true;
             continue;
         }
         if (flag == "--playback-paused") {
@@ -1270,6 +1277,12 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
     }
     if (script.death_prompt_blink && !script.death_prompt.has_value()) {
         return std::string("--death-prompt-blink needs --death-prompt");
+    }
+    if (script.pov_hud && script.spectator_hud) {
+        return std::string("--pov-hud and --spectator-hud exclude each other");
+    }
+    if (script.pov_hud && script.hud_source.empty()) {
+        return std::string("--pov-hud needs --hud");
     }
     if (match_mode_given && !script.match) return std::string("--match-mode needs --match");
     if (match_phase_given && !script.match) return std::string("--match-phase needs --match");
