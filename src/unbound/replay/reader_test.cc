@@ -559,6 +559,91 @@ TEST(ReplayReaderAppendTest, AppendingNothingChangesNothing) {
     EXPECT_EQ(bytesOf(reader.worldAt(at(timeOf(11)))), bytesOf(worldN(11)));
 }
 
+// --- dropBefore ----------------------------------------------------------------------------------
+
+// Worlds with their presentation, keys at n = 0, 4 and 8, and at every world a chat line, at every
+// second one a stats table, at world 1 the only roster, and a viewer at the start and after n = 6.
+std::vector<Record> droppableFile() {
+    std::vector<Record> out;
+    std::int64_t n = 0;
+    for (Record const& r : threeSegmentsWithPresentation()) {
+        std::int64_t const t = r.time.numerical_value_in(ns);
+        out.push_back(r);
+        if (n == 0 || n == 4 || n == 6 || n == 8) {
+            out.push_back(
+                rec(RecordKind::k_viewer, t, viewerPayload(static_cast<std::uint64_t>(n) + 10)));
+        }
+        if (n == 1) out.push_back(rec(RecordKind::k_message, t, roster("only")));
+        if (n % 2 == 1) out.push_back(rec(RecordKind::k_message, t, stats(n)));
+        out.push_back(rec(RecordKind::k_message, t + 1, chat(std::to_string(n).c_str())));
+        ++n;
+    }
+    return out;
+}
+
+// Every query of `got` at or after world `first` equals the whole reader's; the one-shots start
+// there.
+void expectSameFrom(ReplayReader& got, ReplayReader& whole, std::int64_t first) {
+    EXPECT_QUANTITY_EQ(at(timeOf(first)), got.start());
+    EXPECT_QUANTITY_EQ(whole.end(), got.end());
+    for (std::int64_t t = timeOf(first); t <= timeOf(12); t += 35 * k_ms) {
+        SCOPED_TRACE(t);
+        EXPECT_EQ(bytesOf(got.worldAt(at(t))), bytesOf(whole.worldAt(at(t))));
+        WorldPresentation const a = got.presentationAt(at(t));
+        WorldPresentation const b = whole.presentationAt(at(t));
+        ASSERT_EQ(a.agents.count(1), 1u);
+        EXPECT_EQ(a.agents.at(1).last_dash_at, b.agents.at(1).last_dash_at);
+        EXPECT_EQ(got.convergentAt(at(t)), whole.convergentAt(at(t)));
+        EXPECT_EQ(got.viewerAt(at(t)), whole.viewerAt(at(t)));
+        EXPECT_EQ(datagrams(got.oneShotsBetween(at(0), at(t))),
+                  datagrams(whole.oneShotsBetween(at(timeOf(first) - 1), at(t))));
+    }
+}
+
+TEST(ReplayReaderDropTest, KeepsEveryAnswerFromTheLastKeyAtOrBeforeTheTime) {
+    std::vector<Record> const all = droppableFile();
+    struct Case {
+        std::int64_t t;
+        std::int64_t first;
+    };
+    for (Case const& c : {Case{timeOf(4), 4}, Case{timeOf(6) + 1, 4}, Case{timeOf(8) - 1, 4},
+                          Case{timeOf(8), 8}, Case{timeOf(50), 8}}) {
+        SCOPED_TRACE(c.t);
+        ReplayReader whole(decoded(all));
+        ReplayReader got(decoded(all));
+        (void)got.worldAt(at(timeOf(1)));  // segments to drop and to keep are cached
+        (void)got.worldAt(at(timeOf(9)));
+        got.dropBefore(at(c.t));
+        expectSameFrom(got, whole, c.first);
+    }
+}
+
+TEST(ReplayReaderDropTest, WithNoKeyOrOnlyTheFirstAtOrBeforeTheTimeNothingChanges) {
+    std::vector<Record> const all = droppableFile();
+    for (std::int64_t const t : {std::int64_t{0}, timeOf(0) - 1, timeOf(0), timeOf(4) - 1}) {
+        SCOPED_TRACE(t);
+        ReplayReader whole(decoded(all));
+        ReplayReader got(decoded(all));
+        got.dropBefore(at(t));
+        expectSameFrom(got, whole, 0);
+    }
+}
+
+TEST(ReplayReaderDropTest, AppendsAndFurtherDropsGoOnAsBefore) {
+    std::vector<Record> const all = droppableFile();
+    // The split lies inside the second segment, so the first append extends a cached segment.
+    std::size_t split = 0;
+    while (all[split].time <= at(timeOf(5))) ++split;
+    ReplayReader whole(decoded(all));
+    ReplayReader got(decoded({all.begin(), all.begin() + static_cast<std::ptrdiff_t>(split)}));
+    got.dropBefore(at(timeOf(5)));
+    EXPECT_EQ(bytesOf(got.worldAt(at(timeOf(5)))), bytesOf(worldN(5)));
+    got.append({all.begin() + static_cast<std::ptrdiff_t>(split), all.end()});
+    expectSameFrom(got, whole, 4);
+    got.dropBefore(at(timeOf(9)));
+    expectSameFrom(got, whole, 8);
+}
+
 // --- recorded inputs (inputsAt) ------------------------------------------------------------------
 
 constexpr std::int64_t k_tick_ns = 10 * k_ms;
@@ -882,6 +967,15 @@ TEST(ReplayReaderInputsTest, AnAppendedReaderAnswersAsOneBuiltFromAllRecords) {
             }
         }
     }
+}
+
+TEST(ReplayReaderInputsTest, AfterADropThereIsNoInputBeforeTheFirstInputKeyLeft) {
+    // World keys at ticks 0, 4 and 8, input keys at ticks 1, 5 and 9.
+    ReplayReader reader = highReader(InputTrack{});
+    (void)reader.inputsAt(at(tickTime(6)), hold(0));
+    reader.dropBefore(at(tickTime(8)));
+    EXPECT_TRUE(reader.inputsAt(at(tickTime(8)), hold(0)).empty());
+    for (std::int64_t n = 9; n < 12; ++n) expectTick(reader.inputsAt(at(tickTime(n)), hold(0)), n);
 }
 
 TEST(ReplayReaderInputsTest, ACorruptInputDeltaThrows) {

@@ -1157,6 +1157,8 @@ cc_test(
     srcs = ["replay_label_test.cc"],
     deps = [
         ":replay_label",
+        ":session_datums",
+        "//src/unbound/render:api",
         "//src/unbound/replay:format",
         "//src/unbound/replay:status",
         "@googletest//:gtest",
