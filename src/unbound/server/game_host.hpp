@@ -264,9 +264,10 @@ struct VersionRefusals {
 ///     k_full_snapshot_period), the base taken from one ring of the host's recent cadence
 ///     snapshots shared by every joiner. Every connected joiner gets its snapshots, with or
 ///     without a body (before its first spawn, dead, spectating, or after changeMap).
-///   - Chat from a joiner (k_chat): a line with empty text is ignored. A line `chatLineRated`
-///     (world/chat_line_rated.hpp) calls not rated (a command) is routed at once
-///     (routeChatOrCommand) and reads and changes no cooldown. A rated line is judged with
+///   - Chat from a joiner (k_chat): a joiner without an agent id has only its `/admin` lines
+///     read (see "Delayed spectators"). For one with an id, a line with empty text is ignored. A
+///     line `chatLineRated` (world/chat_line_rated.hpp) calls not rated (a command) is routed at
+///     once (routeChatOrCommand) and reads and changes no cooldown. A rated line is judged with
 ///     tryChatLine at host time (ticks since start x k_physics_tick_ns) and
 ///     k_chat_server_tolerance_ns against the sender's cooldown: one per uid for a joiner whose
 ///     identity has a non-zero uid, kept by the host across the joiner's release, a reconnect and
@@ -283,6 +284,8 @@ struct VersionRefusals {
 ///     attempt leaves the window. A refused attempt does not count.
 ///   - Command rights: a command line is run with CommandRights::k_host for k_ego_agent_id, k_admin
 ///     for a joiner held as admin, else k_player, and `admin_password` as set by setAdminPassword.
+///     A joiner held as admin before its first spawn keeps it with the id it gets, but cannot
+///     command until then, `/admin` aside.
 ///     A returned GrantAdminCommand{agent} is applied at once (never queued): the joiner owning
 ///     `agent` is held as admin until its next Hello that restarts its stream or its release, and
 ///     every client gets the server line "<name> is admin" (deliverChat, k_server_chat_agent_id,
@@ -299,6 +302,9 @@ struct VersionRefusals {
 ///     The mute check comes first. `/admin` is handled as for anyone. A k_poll_action from such a
 ///     joiner is dropped silently and does not count against k_poll_action_min_interval_ns.
 ///     Plain chat lines are routed as usual. The host's own ego is never delayed.
+///     A joiner without an agent id may send `/admin <password>`: the same attempt limit and
+///     replies as for anyone (adminLogin), sent to it alone; success holds it as admin, answered by
+///     the private line "you are admin" and no broadcast. Every other chat line from it is dropped.
 ///   - Ban (kickBan, isBanned): a joiner whose k_player_info names a banned uid is refused and
 ///     released after that datagram's handling, as isBanned describes.
 ///   - Votes: a /vote, /y, /yes, /n or /no line (from a joiner or postLocalChat) runs the vote
@@ -1021,7 +1027,8 @@ class GameHost {
 
     /// \brief Whether `agent_id` is a joiner currently held as admin. False for the host's ego (it
     ///   has host rights, not admin), bots, unknown ids and a joiner after its next Hello that
-    ///   restarts its stream.
+    ///   restarts its stream. A joiner without an agent id has no id to ask by; its login shows
+    ///   here once it spawns.
     [[nodiscard]] bool isAdmin(std::uint64_t agent_id) const;
 
     /// \brief Handle everything queued on the client link (join / spawn / inputs).
@@ -1466,9 +1473,16 @@ class GameHost {
         std::uint8_t team = 0;
     };
     std::optional<PlacedRequest> placeSpawnRequest(Joiner& joiner, SpawnRequestData const& request);
-    /// \brief Whether `agent` may make one more /admin attempt now; counts it when it may. A
-    ///   refusal sends the private "too many admin attempts" line.
-    bool admitAdminAttempt(std::uint64_t agent);
+    /// \brief Whether `joiner` may make one more /admin attempt now; counts it when it may. A
+    ///   refusal sends the joiner the private "too many admin attempts" line.
+    bool admitAdminAttempt(Joiner& joiner);
+    /// \brief A k_chat line of a joiner without an agent id: only `/admin` is run.
+    /// \detail The sanitized `text` is dropped unless isChatCommand accepts it and the parsed
+    ///   verb is "admin". With an argument it needs admitAdminAttempt. The answer is adminLogin's
+    ///   refusal, or, granted, `joiner.is_admin` set and "you are admin"; either goes to the joiner
+    ///   alone.
+    /// \pre `joiner` has no agent id.
+    void handleIdlessChat(Joiner& joiner, std::string_view text);
     /// \brief A /y, /yes, /n or /no line from `agent` as a ballot: the joiner gate of
     ///   k_poll_action_min_interval_ns (joiners only), then applyPollAction.
     void castChatBallot(std::uint64_t agent, bool yes);
