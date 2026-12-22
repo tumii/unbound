@@ -90,7 +90,7 @@ Dependents (`bazel query 'rdeps(//..., <target>)'`): `world:structure_grid` 1024
 | PX-4 | `PLAN-rope-bench.md`: a rope scenario for the perf gate | R1, 26-10-25-07 | - | low | PX-1 | **merged** |
 | PX-5 | `PLAN-first-hit-query.md`: the exact first-hit query, a leaf with no user yet; pipe overlaps exact at mouths and lips | X3, X4 (lips), 26-10-11-10, 26-12-13-01 | identical | high | PX-1 | **merged** |
 | PX-6 | `PLAN-rounds-first-hit.md`: a round answers the first surface on its path | E1, E3, E4 (rounds), 26-09-28-14 | moves | high | PX-5 | ready |
-| PX-6b | `PLAN-rounds-set-back.md`: a round follows a curved wall across a joint | review of PX-6 | identical | normal | PX-6 | ready |
+| PX-6b | `PLAN-rounds-set-back.md`: touched solids as a unit; a round follows a curved wall across a joint | review of PX-6 | identical | high | PX-6 | ready |
 | PX-7 | `PLAN-rope-first-hit.md`: rope legs and the hook's cast on the query | R1, X3 (cast), 26-10-25-05, -07 | moves | normal | PX-4, PX-5 | **merged** |
 | PX-8 | Agents on the query; push-outs | E2, E4 (agents), X2, X3, 26-10-18-15, 26-12-16-06 | moves | high | PX-6b | planned |
 | PX-9 | Rope behaviour, split in two: pivots and rims (R2, R3, R4, R5, R7, 26-10-25-08); the deployable target (R6, wire) | R2, R3, R4, R5, R6, R7 | moves | normal | PX-7 | planned |
@@ -101,7 +101,7 @@ PX-6 and PX-7 share only `kernel_identity_test.cc` and can run in parallel; the 
 
 What the planner of each later piece starts from:
 
-- **PX-8.** Start from PX-6's rule for solids touched at the start: judge them 0.01 mm behind the start, slide along them (one face, then the crease of two), sweep the rest from a start lifted 1 mm off them, and give the map the last word over the push at the end. PX-6b adds the set-back at joints of curved walls. Two plans if it passes a dozen files: first E2 (a horizontal fallback normal by agent order; the push swept against terrain and structures, the other agent takes the rest) with X2 (depth per face over the whole axis), then the agent sweep. Acceptance: two agents at the same x, y on `flatFloor` both end at or above the floor. Look at 26-12-16-04 and -05 while there. X2 also closes ISSUE 26-12-22-32: on `ubd_cave` 141 of 8000 random light-suit poses across a pipe's cut are reported clear, and exact lips and cuts (PX-5) opened some poses that the older, inexact distance caught.
+- **PX-8.** Start from PX-6's rule for solids touched at the start: judge them 0.01 mm behind the start, slide along them (one face, then the crease of two), sweep the rest from a start lifted 1 mm off them, and give the map the last word over the push at the end. PX-6b adds the set-back at joints of curved walls and moves the rule into `physics/touched_solids`: call it, do not copy it; extend it to an upright capsule. Two plans if it passes a dozen files: first E2 (a horizontal fallback normal by agent order; the push swept against terrain and structures, the other agent takes the rest) with X2 (depth per face over the whole axis), then the agent sweep. Acceptance: two agents at the same x, y on `flatFloor` both end at or above the floor. Look at 26-12-16-04 and -05 while there. X2 also closes ISSUE 26-12-22-32: on `ubd_cave` 141 of 8000 random light-suit poses across a pipe's cut are reported clear, and exact lips and cuts (PX-5) opened some poses that the older, inexact distance caught.
 - **PX-9.** ISSUE 26-12-22-35 (ropes snap on tapered towers, `frustumSide`'s one radius) belongs here; the coder's trial is in `probes/rope-tapered-tower-trial`. R5 (a rope jumps over thin bars between two ticks) is not solved by the query: it needs a test of the area the leg swept. Low priority. R2: `updateRopePivots` takes the capsule centre as the owner end, so the band's two owner ends become one and a view turn no longer moves a pivot; the hook still leaves the muzzle when cast. The drawn rope adds a last leg from the point nearest the owner to the muzzle, in every view that draws it. R7's storage is worked out in the report: `k_edge` on the arc, one feature per sweep end, `admits` unchanged. R6 adds a `k_deployable` target: snapshot version, kernel hash and replays together.
 - **PX-10.** Allocations (W5) do not show in the profile and are dropped. In a firefight the largest single cost is a round's sweep against region boundaries (`sweepBoundaries`, 36 % of the step). Its candidate regions are already filtered by cell, but `shapeBoundary` measures every edge of a candidate polygon (up to 710 on `ubd_skatepark`) at three points of the path: give the edges boxes, so far ones are skipped with the same result. Then W4: re-read it against the code after PX-8. The closed form for the ledge top moves the hash and is left out unless the developer wants it.
 
@@ -121,15 +121,18 @@ Follow-up, not planned (the orchestrator files an issue for each group that has 
 ## In flight (orchestrator)
 
 - PX-2, a coder on `worktree-agent-ac741e79fdd956321` from b58b53809.
-- PX-6 on `worktree-agent-a152e16e4a70d8e38` (aaf162739, fix round 1 done): fix round 2 builds the second amendment (lift off faces the path does not lead into). After it: tester, reviewer. The main hash conflicts at the merge: pin it from the merged code, naming every cause.
+- PX-6 on `worktree-agent-a152e16e4a70d8e38` (b680e05c1, 1125 unit): both fix rounds are done, the re-review leaves one must-fix, stage 3's ground (the plan is amended for it). It needs a third round, which waits for the developer's go. After it: tester, reviewer. The main hash conflicts at the merge: pin it from the merged code, naming every cause.
 - To file as low issues with links in `projectile.cpp` when PX-6 merges:
-  - rail slugs that cross ground between two open end points (a hilltop, a floor or a ceiling thinner than the tick): 104 and 108 of 12,000 shots started near regions on `ubd_skatepark` and `ubd_cave` pass newly, none through a wall; the older sweep stopped most of them by its first crossing (X4);
+  - rail slugs that cross ground between two open end points (a hilltop, a floor or a ceiling thinner than the tick): 104 and 108 of 12,000 shots started near regions on `ubd_skatepark` and `ubd_cave` pass newly, none through a wall (X4); of the 215 newly missed ticks the older sweep stopped the slug in 201;
   - a non-convex region is left out for the whole tick after one crossing (read, not reproduced);
   - an already passed region can stop a round at another region's open boundary (read, not reproduced);
   - a flag works its way between a pipe and a box on `ubd_skatepark`, 28 ticks up to 155 mm deep: the last push goes from one into the other, and the "gap too small" test runs only after a map clamp;
   - a ball between two solids closer than its diameter is thrown to and fro every tick (`arx_novena_ta`, solids 553 and 555, near (213200, -13700, 62400), older than the branch);
   - a region wall touched at the start is left out of the sweep; a touched hollow solid is skipped whole (`ubd_tutorial`'s 2 m pipes with 300 mm walls, from about 77 m/s for a part, parts launch at 69.4).
-- Drivers: `probes/rounds-first-hit-coder` and `probes/rounds-first-hit-3`.
+  - on hills a solid buried a few mm under the ground can still be hit between start and end (72 and 80 of 600 parts, up to 228 of 600 grenades changed; before the piece 0 for parts, 8 to 187 for grenades);
+  - the second query's offset (0.5, 0.4, 0.3) lies in the plane of some faces, for example normals (0, -0.6, 0.8) or (4, -5, 0) normalized, and then returns the stand-in normal;
+  - a ball that starts a tick exactly touching a step's edge moves past the edge for one tick while its velocity points back.
+- Drivers: `probes/rounds-first-hit-coder`, `probes/rounds-first-hit-3`, `probes/rounds-ground-rise-1`.
 
 ## Resume here (orchestrator)
 
