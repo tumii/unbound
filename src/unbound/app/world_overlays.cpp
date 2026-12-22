@@ -105,6 +105,10 @@ PreviewOverlays assembleOverlays(PreviewOverlays const& frame_part, WorldOverlay
             toTube(tube, sceneAgentColors(scene, palette, tube.agent_id, tube.team_id).effect));
     }
     for (OverlayBeamGeometry const& beam : parts->agent_beams) {
+        bool const withheld = std::ranges::any_of(
+            scene.withheld_agents,
+            [&beam](PlayerState const& agent) { return agent.spawn.agent_id == beam.owner_id; });
+        if (withheld) continue;
         RenderColor const color =
             sceneAgentColors(scene, palette, beam.owner_id, beam.team_id).player;
         out.agent_beams.push_back(MarkerBeam{beam.start_mm, beam.end_mm,
@@ -112,6 +116,10 @@ PreviewOverlays assembleOverlays(PreviewOverlays const& frame_part, WorldOverlay
                                              beam.owner_id, beam.hit});
     }
     for (OverlayBeamGeometry const& beam : parts->turret_beams) {
+        if (std::ranges::find(scene.withheld_deployables, beam.deployable_id) !=
+            scene.withheld_deployables.end()) {
+            continue;
+        }
         out.turret_beams.push_back(
             MarkerBeam{beam.start_mm, beam.end_mm,
                        markerBeamColor(beam.owner_id, beam.team_id, scene, palette)});

@@ -87,7 +87,8 @@ std::vector<OverlayBeamGeometry> turretBeamGeometry(WorldState const& world, Gam
             castLaserRay(world.agents, map, std::nullopt, emitter, markerAimDirection(turret),
                          range_mm, k_marker_laser_solid_step_mm);
         beams.push_back(OverlayBeamGeometry{toRenderMm(emitter), toRenderMm(hit.end),
-                                            turret.spawn.owner, turret.spawn.team_id});
+                                            turret.spawn.owner, turret.spawn.team_id, false,
+                                            turret.spawn.id});
     }
     return beams;
 }
