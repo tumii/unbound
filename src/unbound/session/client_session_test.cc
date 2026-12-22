@@ -2273,29 +2273,58 @@ TEST_F(SpawnWelcomeTest, AnAdmittedClientIgnoresARawRefusalButNotAKick) {
     m_client.join();
 }
 
-// A playing client keeps its body and its session when both delayed-stream messages arrive, and
-// goes on taking what the host sends.
+// Outside a delay a k_delay_batch, well-formed or not, changes nothing: the client keeps its body,
+// its world and its session and goes on taking what the host sends.
 TEST_F(SpawnWelcomeTest, APlayingClientIgnoresADelayBatch) {
     start(/*drop_real_welcomes=*/0);
     ASSERT_TRUE(pumpUntil([&] { return hasBody(); }, k_session_wait_deadline))
         << "the joiner never got its body";
     ASSERT_NE(m_link->last_peer, PeerId::k_none);
+    pumpFor(std::chrono::milliseconds(100));
+    SessionView const before = m_view.read();
 
     WorldPresentation const presentation;
     DelayBatch batch{.key = true};
     batch.world_delta = encodeRecordDelta(
         SnapshotRecords{}, snapshotRecords(WorldState{}, k_delay_world_sections, &presentation),
         AgentEntryCoding::k_fields);
+    batch.messages = {{0, encodeChatLine(ChatLine{1, ChatScope::k_all, "from a batch", {}})}};
     m_link->sendRaw(m_link->last_peer, encodeDelayBatch(batch));
-    pumpFor(std::chrono::milliseconds(200));
+    std::vector<std::byte> cut = encodeDelayBatch(batch);
+    cut.resize(cut.size() / 2);
+    m_link->sendRaw(m_link->last_peer, cut);
     m_host->postLocalChat(ChatScope::k_all, "still here");
     EXPECT_TRUE(
         pumpUntil([&] { return !m_view.readShared()->chat->empty(); }, k_session_wait_deadline))
         << "the client stopped taking the host's messages";
-    EXPECT_TRUE(m_view.read().connect.connected);
-    EXPECT_EQ(m_view.read().connect.refusal, ConnectRefusal::k_none);
-    EXPECT_FALSE(m_view.read().delay.delayed);
-    EXPECT_TRUE(hasBody());
+    pumpFor(std::chrono::milliseconds(100));
+    SessionView const after = m_view.read();
+    ASSERT_EQ(after.chat->size(), 1u);
+    EXPECT_EQ(after.chat->back().text, "still here");
+    EXPECT_TRUE(after.connect.connected);
+    EXPECT_EQ(after.connect.refusal, ConnectRefusal::k_none);
+    EXPECT_EQ(after.delay, DelayView{});
+    EXPECT_TRUE(after.local.has_body);
+    EXPECT_GT(toNanos(after.world_tick), toNanos(before.world_tick));
+    EXPECT_EQ(after.world_epoch, before.world_epoch);
+    EXPECT_EQ(after.round_epoch, before.round_epoch);
+}
+
+// A k_delay_state{delayed = false} outside a delay only tells the server's delay.
+TEST_F(SpawnWelcomeTest, APlayingClientTakesOnlyTheSecondsOfADelayStateThatEndsNothing) {
+    start(/*drop_real_welcomes=*/0);
+    ASSERT_TRUE(pumpUntil([&] { return hasBody(); }, k_session_wait_deadline))
+        << "the joiner never got its body";
+    pumpFor(std::chrono::milliseconds(100));
+    SessionView const before = m_view.read();
+    m_link->sendRaw(m_link->last_peer, encodeDelayState({.delayed = false, .delay_s = 9}));
+    ASSERT_TRUE(pumpUntil([&] { return m_view.read().delay.delay_s == 9; }, k_poll_budget));
+    pumpFor(std::chrono::milliseconds(100));
+    SessionView const after = m_view.read();
+    EXPECT_EQ(after.delay, (DelayView{.delayed = false, .delay_s = 9}));
+    EXPECT_TRUE(after.local.has_body);
+    EXPECT_EQ(after.world_epoch, before.world_epoch);
+    EXPECT_EQ(after.round_epoch, before.round_epoch);
 }
 
 /// \brief The joiner's published epochs across what the host does to it: `world_epoch` changes when

@@ -2,7 +2,8 @@
 
 // Smoke: a dead team-1 player's death cam in a ctf match, stepped through stepShell with the app's
 // knowledge and round-knowledge steps over a GameServer world. An unseen enemy fires a disc at the
-// ground beside a teammate who stands next to a known enemy.
+// ground beside a teammate who stands next to a known enemy. And a delayed viewer of the same
+// match, whom nothing filters.
 
 #include <gtest/gtest.h>
 
@@ -16,14 +17,26 @@
 #include "src/unbound/app/knowledge_worker.hpp"
 #include "src/unbound/app/local_knowledge.hpp"
 #include "src/unbound/app/local_round_knowledge.hpp"
+#include "src/unbound/audio/sound_queue.hpp"
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/input/bindings.hpp"
+#include "src/unbound/net/delay_stream.hpp"
+#include "src/unbound/net/messages.hpp"
 #include "src/unbound/overview/overview_structure_levels.hpp"
+#include "src/unbound/render/session_types.hpp"
 #include "src/unbound/server/game_server.hpp"
+#include "src/unbound/session/delayed_spool.hpp"
+#include "src/unbound/session/session_view.hpp"
 #include "src/unbound/shell/frame_inputs.hpp"
+#include "src/unbound/shell/playback_command.hpp"
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/shell/shell.hpp"
+#include "src/unbound/sync/record_delta.hpp"
+#include "src/unbound/sync/serialization.hpp"
+#include "src/unbound/sync/snapshot_buffer.hpp"
+#include "src/unbound/sync/snapshot_records.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
+#include "src/unbound/ui/bodiless_kind.hpp"
 #include "src/unbound/visibility/knowledge.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/overview_level.hpp"
@@ -35,6 +48,7 @@
 #include "unbound/game/loadout.hpp"
 #include "unbound/profile/thread_profile.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/deployable.hpp"
 #include "unbound/state/explosion.hpp"
@@ -225,6 +239,109 @@ TEST(TeamWatcherSmokeTest, TheDeathCamShowsTheKnownEnemyAndTheDiscOnlyFromTheSph
     EXPECT_TRUE(hidden_in_flight) << "test setup: the disc starts outside every sphere";
     EXPECT_TRUE(shown_in_flight) << "test setup: the disc enters the teammate's sphere";
     EXPECT_TRUE(exploded) << "test setup: the disc explodes";
+}
+
+// A joined client's delayed match with one agent per team, published by DelayedSpool over the live
+// view of a client that watches or still owes its team pick.
+std::shared_ptr<SessionView> delayedView(std::optional<std::uint64_t> agent_id, bool watching,
+                                         bool rewound) {
+    WorldState world;
+    world.tick = tickFromNanos(k_test_tick_ns);
+    world.agents = {makeAgent(0.0, 0.0, k_mate), makeAgent(500'000.0, 0.0, k_unknown)};
+    world.agents[0].spawn.team_id = 1;
+    world.agents[1].spawn.team_id = 2;
+    DelayedSpool spool;
+    WorldPresentation const presentation;
+    SnapshotRecords const records = snapshotRecords(world, k_delay_world_sections, &presentation);
+    for (std::uint64_t first_tick : {0, 5, 10}) {
+        DelayBatch batch{.first_tick = first_tick, .tick_count = 5, .key = true};
+        batch.world_delta =
+            encodeRecordDelta(SnapshotRecords{}, records, AgentEntryCoding::k_fields);
+        spool.feed(batch);
+    }
+    SessionViewBuilder live;
+    live.setWorld(WorldState{}, agent_id.value_or(k_unspawned_agent_id), {},
+                  watching ? ui::BodilessKind::k_watching : ui::BodilessKind::k_owed,
+                  watching ? k_spectator_team : std::uint8_t{0});
+    live.setSession(SessionInfo{}, 2);
+    live.setDelay(DelayView{.delayed = true, .delay_s = 60});
+    SnapshotBuffer<SessionView> out;
+    SoundQueue sounds;
+    SoundSceneQueue scenes;
+    auto const publish = [&](std::optional<PlaybackCommand> const& command) {
+        spool.publish(live.current(), command, 0, 10 * k_test_tick_ns * ns, 1, &out, &sounds,
+                      &scenes);
+    };
+    publish(std::nullopt);
+    if (rewound) publish(PlaybackCommand{1, PlaybackCommandKind::k_jump_by, -k_test_tick_ns});
+    return std::make_shared<SessionView>(out.read());
+}
+
+TEST(TeamWatcherSmokeTest, ADelayedViewerIsNoTeamsWatcherAndSeesEverything) {
+    struct Case {
+        char const* name;
+        std::optional<std::uint64_t> agent_id;
+        bool watching;
+        bool rewound;
+    };
+    for (Case const& c :
+         {Case{"without an id", std::nullopt, true, false}, Case{"with an id", k_dead, true, false},
+          Case{"rewound", k_dead, true, true},
+          Case{"on the team screen", std::nullopt, false, false}}) {
+        SCOPED_TRACE(c.name);
+        std::shared_ptr<SessionView> const view = delayedView(c.agent_id, c.watching, c.rewound);
+        ASSERT_EQ(view->replay_playback.active, c.watching) << "test setup";
+        ASSERT_EQ(view->others->size(), 2u) << "test setup";
+        if (c.rewound) ASSERT_FALSE(view->replay_playback.at_live) << "test setup";
+
+        auto const map = std::make_shared<GameMap const>(makeFlatMap());
+        GameConfig const config;
+        shell::ShellBindings const bindings;
+        InputBindings const input_bindings;
+        shell::ShellSession session;
+        session.net_mode = shell::ShellNetMode::k_local;  // it starts on the spawn screen
+        session.config_dir = ::testing::TempDir();
+        OverviewLevels const overview_levels{.terrains = {OverviewTerrain{}}};
+        OverviewStructureLevels const structures;
+        std::vector<MapObjective> const flag_stands;
+        shell::ShellState state = shell::makeShellState(session, config);
+        KnowledgeWorker worker(profile::ThreadProfileSettings{.thread_name = "knowledge"});
+        LocalRoundKnowledge local_round_knowledge;
+        shell::KnowledgeFor const knowledge_for = [&](std::optional<std::uint64_t> pov) {
+            TeamKnowledge const* agents = updateLocalKnowledge(
+                worker, *view, map, c.agent_id.value_or(k_unspawned_agent_id), pov);
+            worker.waitIdle();
+            return agents;
+        };
+        shell::RoundKnowledgeFor const round_knowledge_for = [&](TeamKnowledge const* agents) {
+            return updateLocalRoundKnowledge(&local_round_knowledge, *view,
+                                             view->replay_playback.active ? nullptr : agents);
+        };
+        for (int t = 1; t <= 5; ++t) {
+            shell::FrameInputs in;
+            in.now_ns = t * k_test_tick_ns;
+            in.epoch_now_ns = in.now_ns;
+            in.display_width = 1280.0F;
+            in.display_height = 720.0F;
+            in.window_width = 1280;
+            in.window_height = 720;
+            in.backend_3d = true;
+            in.supports_mouselook = true;
+            in.view = view;
+            in.config = &config;
+            in.bindings = &bindings;
+            in.input_bindings = &input_bindings;
+            in.session = &session;
+            in.map = shell::ShellMap{map.get(), &overview_levels, &structures, &flag_stands, 0.0};
+            in.knowledge_for = &knowledge_for;
+            in.round_knowledge_for = &round_knowledge_for;
+            shell::ShellOutputs const out = shell::stepShell(state, in);
+            EXPECT_FALSE(out.frame.watcher);
+            EXPECT_TRUE(draws(out, k_mate));
+            EXPECT_TRUE(draws(out, k_unknown));
+            EXPECT_TRUE(out.frame.scene.withheld_agents.empty());
+        }
+    }
 }
 
 }  // namespace
