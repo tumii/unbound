@@ -32,6 +32,7 @@
 #include "src/unbound/audio/sound_types.hpp"
 #include "src/unbound/net/channel.hpp"
 #include "src/unbound/net/delay_stream.hpp"
+#include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/peer.hpp"
 #include "src/unbound/net/reliable_bundle.hpp"
@@ -66,6 +67,7 @@
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/events.hpp"
+#include "unbound/state/explosion.hpp"
 #include "unbound/state/rules.hpp"
 #include "unbound/state/world.hpp"
 
@@ -245,6 +247,7 @@ struct Client {
     SnapshotBuffer<SuicideRequest> suicide;
     SnapshotBuffer<ChatRequest> chat;
     SnapshotBuffer<PlaybackCommand> playback;
+    SnapshotBuffer<KillCamRequest> killcam;
     SoundQueue sounds;
     SoundSceneQueue scenes;
     std::uint64_t requests = 0;
@@ -267,6 +270,10 @@ struct Client {
     }
     void command(PlaybackCommandKind kind, std::int64_t value_ns = 0) {
         playback.publish(PlaybackCommand{++requests, kind, value_ns});
+    }
+    void requestKillCam(KillCamRequestKind kind, std::uint64_t agent = 0,
+                        TickPoint tick = tickFromNanos(0)) {
+        killcam.publish(KillCamRequest{++requests, kind, agent, tick});
     }
     [[nodiscard]] SessionView view() const { return views.read(); }
 };
@@ -354,7 +361,7 @@ class DelayedClientTest : public ::testing::Test {
                                 &c.team, &c.suicide, &c.chat, &c.sounds, &c.scenes, &m_map,
                                 k_first_map, std::string("127.0.0.1"), m_udp->localPort(), identity,
                                 /*replay_buffer=*/nullptr, settings, &c.playback,
-                                /*spawn_release_buffer=*/nullptr, /*killcam_requests=*/nullptr,
+                                /*spawn_release_buffer=*/nullptr, &c.killcam,
                                 /*kill_cam=*/false, nullptr, nullptr, nullptr);
         return c;
     }
@@ -1319,6 +1326,57 @@ TEST_F(DelayedClientTest, AWatcherRewindsPausesAndReturnsToTheDelayedNow) {
     EXPECT_GT(back.round_epoch, later.round_epoch);
 }
 
+// --- kill-cam and highlight requests -------------------------------------------------------------
+
+class DelayedClientKillCamTest : public DelayedClientTest {
+   protected:
+    // Neither a kill-cam nor a highlight runs or has run, for `ticks` host ticks.
+    void expectNoneStarts(Client const& c, int ticks) {
+        for (int t = 0; t < ticks; ++t) {
+            step();
+            SessionView const v = c.view();
+            ASSERT_FALSE(v.killcam.active) << t;
+            ASSERT_FALSE(v.highlight.active) << t;
+            ASSERT_EQ(v.killcam.ends, 0u) << t;
+            ASSERT_EQ(v.highlight.ends, 0u) << t;
+        }
+    }
+    // Each kind of request in turn, the highlight of the first bot at `tick`.
+    void expectRequestsStartNothing(Client& c, TickPoint tick) {
+        for (KillCamRequestKind const kind :
+             {KillCamRequestKind::k_interact, KillCamRequestKind::k_skip,
+              KillCamRequestKind::k_highlight}) {
+            SCOPED_TRACE(static_cast<int>(kind));
+            c.requestKillCam(kind, m_bots[0], tick);
+            ASSERT_NO_FATAL_FAILURE(expectNoneStarts(c, 20));
+        }
+    }
+};
+
+TEST_F(DelayedClientKillCamTest, RequestsDuringTheDelayStartNothingThenOrWhenItEnds) {
+    startHost(k_delay_s);
+    Client& c = startClient();
+    ASSERT_TRUE(until([&] { return c.view().delay.starts_at_ns.has_value(); }));
+    ASSERT_NO_FATAL_FAILURE(expectRequestsStartNothing(c, m_host->state().tick));
+    ASSERT_TRUE(c.view().delay.starts_at_ns.has_value()) << "setup: still without a picture";
+
+    ASSERT_TRUE(until([&] { return hasDelayedPicture(c.view()); }));
+    run(20);
+    ASSERT_NO_FATAL_FAILURE(expectRequestsStartNothing(c, c.view().world_tick));
+    EXPECT_TRUE(hasDelayedPicture(c.view())) << "the delayed match plays on";
+
+    c.join(1);
+    ASSERT_NO_FATAL_FAILURE(expectNoneStarts(c, 100));
+    ASSERT_NO_FATAL_FAILURE(expectLive(c));
+
+    // The same request made live, of a moment the live buffer holds, does start one.
+    TickPoint const moment = c.view().world_tick;
+    run(50);
+    c.requestKillCam(KillCamRequestKind::k_highlight, m_bots[0], moment);
+    ASSERT_TRUE(until([&] { return c.view().highlight.active; }));
+    EXPECT_EQ(c.view().highlight.viewer_id, m_bots[0]);
+}
+
 // --- without a delay -----------------------------------------------------------------------------
 
 TEST_F(DelayedClientTest, WithoutADelayASpectatorWithoutAnIdWatchesLiveAndCanRewind) {
@@ -1348,6 +1406,35 @@ TEST_F(DelayedClientTest, WithoutADelayASpectatorWithoutAnIdWatchesLiveAndCanRew
     spawn(c, 0.0);
     EXPECT_TRUE(until([&] { return c.view().local.has_body; }));
     EXPECT_EQ(c.view().delay, DelayView{});
+}
+
+// The client hears of a bot's disc and never of its blast, so the blast it shows is the one it led.
+TEST_F(DelayedClientTest, WithoutADelayTheLedBlastOfARemoteRoundCarriesItsOwnerAndId) {
+    startHost(0);
+    warm(100);
+    Client& c = startClient();
+    ASSERT_NO_FATAL_FAILURE(expectLive(c));
+
+    NetGameEvent fire;
+    fire.kind = NetEventKind::k_fire;
+    fire.tick = m_host->state().tick;
+    fire.owner = m_bots[1];
+    fire.projectile_id = (m_bots[1] << 32U) | 77U;
+    fire.weapon = weapon::WeaponType::k_disc_launcher_s;
+    fire.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5'000 * mm};
+    fire.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -40'000 * mm / s};
+    m_link->sendRaw(encodeGameEvents({fire}, m_host->mapGeneration()));
+
+    std::optional<Explosion> blast;
+    ASSERT_TRUE(until([&] {
+        SessionView const v = c.view();
+        for (Explosion const& e : *v.explosions) {
+            if (e.projectile_id == fire.projectile_id) blast = e;
+        }
+        return blast.has_value();
+    })) << "the round's blast was never led";
+    EXPECT_EQ(blast->owner, fire.owner);
+    EXPECT_EQ(blast->source_weapon, fire.weapon);
 }
 
 }  // namespace
