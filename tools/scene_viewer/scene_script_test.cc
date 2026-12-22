@@ -43,6 +43,7 @@ using unbound::PlayerInputState;
 using unbound::tools::aimAtTargetForTick;
 using unbound::tools::aimPointForTick;
 using unbound::tools::inputForTick;
+using unbound::tools::k_scene_spectators_max;
 using unbound::tools::parseHexColor;
 using unbound::tools::parseSceneArgs;
 using unbound::tools::SceneAction;
@@ -59,6 +60,7 @@ using unbound::tools::SceneMatchBanner;
 using unbound::tools::SceneMenu;
 using unbound::tools::SceneScript;
 using unbound::tools::SceneSpawn;
+using unbound::tools::SceneSpectators;
 using unbound::tools::SceneStructureKind;
 using unbound::tools::stagedVoiceAvailability;
 using unbound::weapon::ImpactBehavior;
@@ -2374,6 +2376,59 @@ TEST(ParseSceneArgsTest, ACameraWithBackend2dIsRejectedInBothOrders) {
 TEST(ParseSceneArgsTest, ScoreboardIsAPlainSwitch) {
     EXPECT_FALSE(parsedOk({}).scoreboard);
     EXPECT_TRUE(parsedOk({"--scoreboard"}).scoreboard);
+}
+
+TEST(ParseSceneArgsTest, ScoreboardSpectatorsTakesACountClosedOrOpen) {
+    EXPECT_FALSE(parsedOk({"--scoreboard"}).scoreboard_spectators.has_value());
+    std::optional<SceneSpectators> const closed =
+        parsedOk({"--scoreboard", "--scoreboard-spectators", "3"}).scoreboard_spectators;
+    ASSERT_TRUE(closed.has_value());
+    EXPECT_EQ(closed->count, 3);
+    EXPECT_FALSE(closed->open);
+    std::optional<SceneSpectators> const open =
+        parsedOk({"--scoreboard", "--scoreboard-spectators", "3,open"}).scoreboard_spectators;
+    ASSERT_TRUE(open.has_value());
+    EXPECT_EQ(open->count, 3);
+    EXPECT_TRUE(open->open);
+}
+
+TEST(ParseSceneArgsTest, ScoreboardSpectatorsRunsFromOneToTheMaximum) {
+    std::string const most = std::to_string(k_scene_spectators_max);
+    for (std::string const& value : {std::string("1"), most}) {
+        std::optional<SceneSpectators> const got =
+            parsedOk({"--scoreboard", "--scoreboard-spectators", value}).scoreboard_spectators;
+        ASSERT_TRUE(got.has_value()) << value;
+        EXPECT_EQ(std::to_string(got->count), value);
+    }
+    std::string const too_many = std::to_string(k_scene_spectators_max + 1);
+    for (std::string const& bad : {std::string("0"), too_many, too_many + ",open"}) {
+        expectParseError({"--scoreboard", "--scoreboard-spectators", bad},
+                         "invalid --scoreboard-spectators '" + bad + "'");
+    }
+}
+
+TEST(ParseSceneArgsTest, ScoreboardSpectatorsRejectsAnyOtherValue) {
+    for (std::string_view const bad :
+         {"", "x", "-1", "1.5", "3,", "3,closed", "3,open,open", ",open", "open"}) {
+        expectParseError({"--scoreboard", "--scoreboard-spectators", bad},
+                         "invalid --scoreboard-spectators '" + std::string(bad) + "'");
+    }
+}
+
+TEST(ParseSceneArgsTest, ScoreboardSpectatorsNeedsTheScoreboardInEitherFlagOrder) {
+    expectParseError({"--scoreboard-spectators", "3"},
+                     "--scoreboard-spectators needs --scoreboard");
+    EXPECT_TRUE(parsedOk({"--scoreboard-spectators", "3", "--scoreboard"})
+                    .scoreboard_spectators.has_value());
+}
+
+TEST(ParseSceneArgsTest, ALaterScoreboardSpectatorsReplacesTheEarlierOneWhole) {
+    std::optional<SceneSpectators> const got = parsedOk({"--scoreboard", "--scoreboard-spectators",
+                                                         "3,open", "--scoreboard-spectators", "7"})
+                                                   .scoreboard_spectators;
+    ASSERT_TRUE(got.has_value());
+    EXPECT_EQ(got->count, 7);
+    EXPECT_FALSE(got->open);
 }
 
 TEST(ParseSceneArgsTest, ConnectSecondsNeedsTheConnectingMenuAndAFiniteNonNegativeValue) {

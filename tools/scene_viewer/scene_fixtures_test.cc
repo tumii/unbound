@@ -32,6 +32,7 @@
 #include "unbound/game/match_phase.hpp"
 #include "unbound/profile/profile_data.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/spectator_list.hpp"
 #include "unbound/state/world.hpp"
 
 namespace unbound::tools {
@@ -68,6 +69,26 @@ TEST(SceneScoreRowsTest, OnePresentRowPerAgentThenOneAbsentRowPerTeam) {
     EXPECT_EQ(rows[3].team_id, 1);
     EXPECT_FALSE(rows[4].present);
     EXPECT_EQ(rows[4].team_id, 2);
+}
+
+// -- the watchers under the board ------------------------------------------------------------
+
+TEST(SceneSpectatorListTest, EveryoneIsCountedAndNamedUpToTheNameLimit) {
+    int const limit = k_scene_spectator_names_max;
+    for (int const count : {0, 1, limit, limit + 1, static_cast<int>(k_scene_spectators_max)}) {
+        SCOPED_TRACE(count);
+        SpectatorList const list = sceneSpectatorList({.count = count, .open = false});
+        EXPECT_EQ(list.total, count);
+        EXPECT_EQ(list.names.size(), static_cast<std::size_t>(std::min(count, limit)));
+    }
+}
+
+TEST(SceneSpectatorListTest, TheNamesCountUpFromOne) {
+    SpectatorList const list = sceneSpectatorList({.count = 12, .open = true});
+    ASSERT_EQ(list.names.size(), 12U);
+    EXPECT_EQ(list.names[0], "Spectator_With_A_Long_Name_001");
+    EXPECT_EQ(list.names[1], "Spectator_With_A_Long_Name_002");
+    EXPECT_EQ(list.names[11], "Spectator_With_A_Long_Name_012");
 }
 
 // -- staged match ---------------------------------------------------------------------------

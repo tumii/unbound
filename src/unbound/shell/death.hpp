@@ -127,6 +127,10 @@ struct DeathState {
 ///   spawnHeld(local).
 [[nodiscard]] bool spawnHeld(LocalPlayerView const& local);
 
+/// \brief Whether the published local body plays: it exists, has armor above 0 and is not
+///   spawnHeld, so it acts on the input the sim receives.
+[[nodiscard]] bool liveBody(LocalPlayerView const& local);
+
 /// \brief Whether the published local body waits for SPAWN NOW: it exists, holds until release
 ///   and its hold has not run out to 0 (a hold of 0 is a live body whatever the flag says).
 /// \detail True when local.has_body, local.state.spawn.hold_until_release and

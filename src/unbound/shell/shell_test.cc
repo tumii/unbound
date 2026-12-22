@@ -425,6 +425,95 @@ TEST_F(StepShellTest, SmokeReplayHudKeyHidesThenSlowerKeyThenHudKeyShows) {
     EXPECT_TRUE(shown.frame.hud.spectator_layout);
 }
 
+// SceneOverlays::scoreboard_clickable through a whole frame: the board takes the click only while
+// the cursor is free and the same click fires no weapon.
+
+TEST_F(StepShellTest, ALivingBodysBoardTakesNoClickInTheSideViewWithItsFreeCursor) {
+    pickAndSpawn();
+    (void)frame(view(true));
+    ShellOutputs const out = frame(view(true));
+    ASSERT_EQ(m_state.screen.app_mode, AppMode::k_playing);
+    ASSERT_EQ(m_state.cameras.view_mode, ViewMode::k_side);
+    ASSERT_FALSE(out.window.relative_mouse);
+    EXPECT_FALSE(out.frame.overlays.scoreboard_clickable);
+}
+
+TEST_F(StepShellTest, ALivingBodysBoardTakesNoClickInAMouselookView) {
+    m_config.view_mode = "first";
+    m_state = makeShellState(m_session, m_config);
+    auto const look = [this](std::shared_ptr<SessionView const> v,
+                             std::vector<ShellEvent> events = {}) {
+        FrameInputs in = inputs(std::move(v), std::move(events));
+        in.backend_3d = true;
+        in.supports_mouselook = true;
+        return step(in);
+    };
+    (void)look(view(false), {keyDown(k_key_1)});
+    (void)look(view(false), {keyDown(k_key_1)});
+    MouseButtonEvent press{k_button_left, true, 600.0F, 300.0F, 1, k_pick, std::nullopt};
+    MouseButtonEvent release{k_button_left, false, 600.0F, 300.0F, 1, k_pick, std::nullopt};
+    (void)look(view(false), {press, release});
+    (void)look(view(true));
+    ShellOutputs const out = look(view(true));
+    ASSERT_TRUE(out.window.relative_mouse);
+    EXPECT_FALSE(out.frame.overlays.scoreboard_clickable);
+}
+
+TEST_F(StepShellTest, ABodyInItsSpawnHoldLeavesTheBoardClickableUntilItGoesLive) {
+    pickAndSpawn();
+    auto held = view(true);
+    held->local.state.live.vitals.spawn_hold_remaining_ns = 1'000'000'000 * ns;
+    held->local.spawn_hold_left = 1'000'000'000 * ns;
+    (void)frame(held);
+    ShellOutputs const waiting = frame(held);
+    ASSERT_EQ(m_state.screen.app_mode, AppMode::k_playing);
+    ASSERT_FALSE(waiting.window.relative_mouse);
+    EXPECT_TRUE(waiting.frame.overlays.scoreboard_clickable);
+
+    EXPECT_FALSE(frame(view(true)).frame.overlays.scoreboard_clickable);
+}
+
+TEST_F(StepShellTest, AWatchersBoardIsClickable) {
+    auto v = view(false);
+    v->local.bodiless_kind = ui::BodilessKind::k_watching;
+    FrameInputs in = inputs(v);
+    in.panel_actions.spectate = true;
+    (void)step(in);
+    (void)frame(v);
+    ShellOutputs const out = frame(v);
+    ASSERT_TRUE(m_state.cameras.spectating);
+    ASSERT_EQ(m_state.screen.app_mode, AppMode::k_playing);
+    EXPECT_TRUE(out.frame.overlays.scoreboard_clickable);
+}
+
+TEST_F(StepShellTest, TheSpawnScreensBoardIsClickableWithAndWithoutABody) {
+    ASSERT_EQ(m_state.screen.app_mode, AppMode::k_birds_eye_select_spawn);
+    EXPECT_TRUE(frame(view(false)).frame.overlays.scoreboard_clickable);
+
+    pickAndSpawn();
+    (void)frame(view(true));
+    (void)frame(view(true), {keyDown(k_map_key)});
+    ShellOutputs const out = frame(view(true));
+    ASSERT_EQ(m_state.screen.app_mode, AppMode::k_birds_eye_select_spawn);
+    EXPECT_TRUE(out.frame.overlays.scoreboard_clickable) << "the map screen fires no weapon";
+}
+
+// A highlight shows the recorded match with a free cursor while the own body still takes input.
+TEST_F(StepShellTest, AHighlightOverALivingBodyLeavesTheBoardUnclickable) {
+    pickAndSpawn();
+    (void)frame(view(true));
+    auto v = view(true);
+    v->highlight.active = true;
+    v->highlight.viewer_id = 7;
+    v->replay_playback.active = true;
+    v->replay_playback.live = true;
+    for (int i = 0; i < 2; ++i) (void)frame(v);
+    ShellOutputs const out = frame(v);
+    ASSERT_FALSE(out.window.relative_mouse);
+    ASSERT_TRUE(out.controls.input_live);
+    EXPECT_FALSE(out.frame.overlays.scoreboard_clickable);
+}
+
 // Requests
 
 TEST_F(StepShellTest, RequestIsIssuedOnlyInTheFrameThatAskedForIt) {

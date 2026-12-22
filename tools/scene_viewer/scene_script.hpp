@@ -98,6 +98,16 @@ struct SceneDeathCam {
     std::int64_t hold_ms = 0;
 };
 
+/// \brief The most people `--scoreboard-spectators` stages.
+inline constexpr std::int64_t k_scene_spectators_max = 128;
+
+/// \brief `--scoreboard-spectators <n>[,open]`: `count` people watch, the group on the scoreboard
+///   closed or `open`.
+struct SceneSpectators {
+    int count = 0;
+    bool open = false;
+};
+
 /// \brief One `--structure <box|wedge>:<x>,<y>,<z>,<hx>,<hy>,<hz>[,<yaw_deg>]`: centre in world mm,
 ///   half extents in mm, yaw in degrees about the centre (default 0).
 /// \detail Repeatable; flag order is kept. A wedge rises along its local +x. An unknown kind, a
@@ -760,6 +770,13 @@ struct SceneScript {
     SceneBackend backend = SceneBackend::k_3d;
     /// `--scoreboard`: the Tab board over the frame, from `sceneScoreRows`.
     bool scoreboard = false;
+    /// `--scoreboard-spectators <n>[,open]`: the spectators group under the board's teams, with n
+    ///   people watching (an integer in 1..k_scene_spectators_max) from `sceneSpectatorList`;
+    ///   closed, or open with `,open`. Not clickable. Any other value is the parse error
+    ///   `"invalid --scoreboard-spectators '<v>'"`; a later occurrence replaces an earlier one.
+    ///   Needs `--scoreboard`, else `"--scoreboard-spectators needs --scoreboard"` (checked after
+    ///   the whole argv, so flag order does not matter). Absent = nobody watches, no group.
+    std::optional<SceneSpectators> scoreboard_spectators;
     /// `--hit-marker confirmed|blocked|predicted|both`: the hit marker drawn over every shot (see
     ///   SceneHitMarker); absent = none. Any other value is the parse error
     ///   `"unknown --hit-marker '<v>'"`; a later occurrence replaces an earlier one.
@@ -832,7 +849,8 @@ struct SceneScript {
 ///   the `SceneScript` fields of those names for their errors), `--spawn-xy <x_mm>,<y_mm>[,<z_mm>]`
 ///   (`agents[0]`'s x/y and, with a third value, its exact feet z as `--agent z=`, which wins over
 ///   `--spawn`; two or three finite numbers, else `"invalid --spawn-xy '<v>'"`), `--slot`,
-///   `--structure`, `--backend`, `--hit-marker`, `--scoreboard`, `--connect-seconds`,
+///   `--structure`, `--backend`, `--hit-marker`, `--scoreboard`, `--scoreboard-spectators`,
+///   `--connect-seconds`,
 ///   `--menu-advanced`,
 ///   `--menu-tab`, `--funnel-stage`, `--funnel-hover`, `--debug-tab`, `--profile-fixture`,
 ///   `--death-prompt`,

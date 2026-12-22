@@ -16,6 +16,7 @@
 #include "unbound/game/match_event.hpp"
 #include "unbound/profile/profile_data.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/spectator_list.hpp"
 #include "unbound/state/world.hpp"
 
 // The UI fixtures scene_viewer draws on request: data a scene cannot reach by stepping the world,
@@ -71,6 +72,16 @@ inline constexpr std::int64_t k_scene_match_remaining_ns = 260'000'000'000;
 /// \brief `sceneScoreRows(SceneScript{}, world, {})`: every name `botDisplayName`, every
 ///   `line_position` 0. Pure.
 [[nodiscard]] std::vector<ScoreRow> sceneScoreRows(WorldState const& world);
+
+/// \brief The names `sceneSpectatorList` gives at most: k_max_listed_spectators
+///   (net/spectator_message.hpp), which the viewer cannot include.
+inline constexpr int k_scene_spectator_names_max = 32;
+
+/// \brief The `--scoreboard-spectators` list: `total` = `spectators.count`, and the names
+///   "Spectator_With_A_Long_Name_001", "..._002" and on, one per person up to the first
+///   k_scene_spectator_names_max. Pure.
+/// \pre 0 <= spectators.count <= k_scene_spectators_max.
+[[nodiscard]] SpectatorList sceneSpectatorList(SceneSpectators const& spectators);
 
 /// \brief The K/M prompt on a `width` x `height` screen at `now_ns`.
 /// \detail Keys from `config`'s `bind_respawn` and `bind_map` (`bindingKeyLabel`,

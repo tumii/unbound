@@ -410,6 +410,9 @@ render:hud_common -> render:api
 render:hud_common -> render:hud_overlay_tuning
 render:hud_common -> render:view_tuning
 render:hud_common -> render:visuals
+# The Tab scoreboard's spectators group draws a SpectatorList (//unbound/state:spectator_list), a
+# pure data leaf.
+render:hud_common -> state
 render:hud_common -> ui
 render:hud_common -> world
 

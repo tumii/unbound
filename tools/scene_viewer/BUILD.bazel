@@ -112,6 +112,7 @@ cc_library(
         "//unbound/game:match_phase",
         "//unbound/profile:data",
         "//unbound/state:agent",
+        "//unbound/state:spectator_list",
         "//unbound/state:world",
     ],
 )
@@ -138,6 +139,7 @@ cc_test(
         "//unbound/game:match_phase",
         "//unbound/profile:data",
         "//unbound/state:agent",
+        "//unbound/state:spectator_list",
         "//unbound/state:world",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
