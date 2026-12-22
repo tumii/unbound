@@ -262,6 +262,17 @@ cc_library(
     deps = ["//unbound/state:spectator_list"],
 )
 
+cc_test(
+    name = "spectator_group_test",
+    srcs = ["spectator_group_test.cc"],
+    deps = [
+        ":spectator_group",
+        "//unbound/state:spectator_list",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Tab scoreboard row model: pure ScoreRow -> per-team block/row grouping, no
 # ImGui/renderer -- the draw call (render/hud_common.cpp) reads this.
 cc_library(
