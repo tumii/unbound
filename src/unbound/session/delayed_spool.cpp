@@ -61,10 +61,10 @@ PlayoutHead nextPlayoutHead(PlayoutHead head, NanosecondI64 start, NanosecondI64
         since_jump >= k_delay_resync_interval_ns) {
         return PlayoutHead{.position = target, .since_jump = {}, .jumped = true};
     }
-    std::int64_t percent = 100;
-    if (behind > k_delay_steer_ns) percent = 105;
-    if (-behind > k_delay_steer_ns) percent = 95;
-    NanosecondI64 const advance = (wall * percent + 50 * ns) / 100;
+    std::int64_t speed_percent = 100;
+    if (behind > k_delay_steer_ns) speed_percent = 105;
+    if (-behind > k_delay_steer_ns) speed_percent = 95;
+    NanosecondI64 const advance = (wall * speed_percent + 50 * ns) / 100;
     return PlayoutHead{.position = std::clamp(head.position + advance, start, end),
                        .since_jump = since_jump,
                        .jumped = false};

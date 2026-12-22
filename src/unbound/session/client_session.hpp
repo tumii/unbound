@@ -158,6 +158,34 @@ namespace unbound {
 ///   `SessionInfo::respawn_delay_s`, starting at the buffer's head when it arrives; a suicide is
 ///   pending from the moment its k_suicide_request is sent; the viewer is shown as this client's
 ///   snapshots had it.
+///   Delayed (net/delay_stream.hpp): each k_delay_state{delayed = true} starts the delay anew, also
+///   while already delayed. In that iteration everything of the live match goes: the client's world
+///   becomes an empty one of the same tick and rules, remote rounds, blasts, held snapshots,
+///   loadouts, unacknowledged actions, stats, spawn markers, summaries, match banners and the poll
+///   are forgotten, the live buffer is cleared, a running kill-cam or rewind and the iteration's
+///   sounds are dropped, and the published match state keeps only mode, ladder, team count, mode
+///   changes, suit caps and population. A client with an agent id, or one watching by its own
+///   choice, is then on k_spectator_team. While delayed, k_delay_batch datagrams go to a
+///   DelayedSpool (session/delayed_spool.hpp); a malformed one is dropped, and outside a delay
+///   every one is ignored. A k_snapshot_part, k_stats_batch or k_spawn_markers_batch still in
+///   flight is dropped. A k_session_info gives only its constraint and the map name a later Welcome
+///   loads: it neither drops the client nor changes the published session info, since the delayed
+///   stream's own names the map to show. `clientWorld` is not called, so the recording has no
+///   worlds of that time. Once the spool has a picture each iteration ends with
+///   DelayedSpool::publish in place of the live view, with the newest `playback_commands` entry;
+///   live sounds are dropped and kill-cam and highlight requests used up. Before that the live
+///   view, an empty world, is published as usual. `SessionView::delay` is {true, delay_s,
+///   <receive time> + starts_in_s} until the first picture and {true, delay_s, empty} from then on.
+///   A mode change ends watching by choice when the published `mode_changes` shows it: with a
+///   delayed picture one delay after the server's, else at once.
+///   k_delay_state{delayed = false} ends a delay: the spool, the live buffer and the held snapshots
+///   are cleared, and the k_session_info and k_welcome after it are adopted as usual. Outside a
+///   delay it only updates `delay.delay_s`. A Welcome that ends a declared connection loss ends a
+///   delay too (the host states it again after its answer), and adopts the last k_session_info
+///   received while delayed.
+///   Epochs: `SessionView::world_epoch` and `round_epoch` both change, to values never published
+///   before, when a delay starts or ends, at the first delayed picture and at every new map in the
+///   delayed stream; a rewind and a jump of the delayed picture change `round_epoch` alone.
 ///   `profile` (nullable): when non-null, installed on this thread until it returns; each loop
 ///   iteration is one frame ending before the pacing sleep, holding the scopes `session.receive`
 ///   (the receive loop with its snapshot applies), `session.client_reconcile` (each snapshot's

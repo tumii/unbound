@@ -45,7 +45,9 @@
 #include "src/unbound/server/server_command.hpp"
 #include "src/unbound/shell/connect_progress.hpp"
 #include "src/unbound/shell/session_datums.hpp"
+#include "src/unbound/sync/record_delta.hpp"
 #include "src/unbound/sync/serialization.hpp"
+#include "src/unbound/sync/snapshot_records.hpp"
 #include "src/unbound/testing/agent_fixtures.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/map_catalog.hpp"
@@ -65,6 +67,7 @@
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
+#include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/deployable.hpp"
 #include "unbound/state/events.hpp"
@@ -2272,14 +2275,18 @@ TEST_F(SpawnWelcomeTest, AnAdmittedClientIgnoresARawRefusalButNotAKick) {
 
 // A playing client keeps its body and its session when both delayed-stream messages arrive, and
 // goes on taking what the host sends.
-TEST_F(SpawnWelcomeTest, APlayingClientIgnoresTheDelayedStream) {
+TEST_F(SpawnWelcomeTest, APlayingClientIgnoresADelayBatch) {
     start(/*drop_real_welcomes=*/0);
     ASSERT_TRUE(pumpUntil([&] { return hasBody(); }, k_session_wait_deadline))
         << "the joiner never got its body";
     ASSERT_NE(m_link->last_peer, PeerId::k_none);
 
-    m_link->sendRaw(m_link->last_peer, encodeDelayState(DelayStateData{true, 60, 60}));
-    m_link->sendRaw(m_link->last_peer, encodeDelayBatch(DelayBatch{.key = true}));
+    WorldPresentation const presentation;
+    DelayBatch batch{.key = true};
+    batch.world_delta = encodeRecordDelta(
+        SnapshotRecords{}, snapshotRecords(WorldState{}, k_delay_world_sections, &presentation),
+        AgentEntryCoding::k_fields);
+    m_link->sendRaw(m_link->last_peer, encodeDelayBatch(batch));
     pumpFor(std::chrono::milliseconds(200));
     m_host->postLocalChat(ChatScope::k_all, "still here");
     EXPECT_TRUE(
@@ -2287,6 +2294,7 @@ TEST_F(SpawnWelcomeTest, APlayingClientIgnoresTheDelayedStream) {
         << "the client stopped taking the host's messages";
     EXPECT_TRUE(m_view.read().connect.connected);
     EXPECT_EQ(m_view.read().connect.refusal, ConnectRefusal::k_none);
+    EXPECT_FALSE(m_view.read().delay.delayed);
     EXPECT_TRUE(hasBody());
 }
 
