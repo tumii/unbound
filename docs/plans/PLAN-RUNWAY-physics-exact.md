@@ -92,18 +92,19 @@ Dependents (`bazel query 'rdeps(//..., <target>)'`): `world:structure_grid` 1024
 | PX-6 | `PLAN-rounds-first-hit.md`: a round answers the first surface on its path | E1, E3, E4 (rounds), 26-09-28-14 | moves | high | PX-5 | **merged** |
 | PX-6b | `PLAN-rounds-set-back.md`: touched solids as a unit; a round follows a curved wall across a joint | review of PX-6 | identical | high | PX-6 | ready |
 | PX-7 | `PLAN-rope-first-hit.md`: rope legs and the hook's cast on the query | R1, X3 (cast), 26-10-25-05, -07 | moves | normal | PX-4, PX-5 | **merged** |
-| PX-8 | Agents on the query; push-outs | E2, E4 (agents), X2, X3, 26-10-18-15, 26-12-16-06 | moves | high | PX-6b | planned |
+| PX-8a | `PLAN-agents-push-apart.md`: agents pushed out of each other and out of solids | E2, X2, 26-10-18-15, 26-12-22-32 | moves | normal | PX-5 | ready |
+| PX-8b | An agent's path on the query | E4 (agents), X3, 26-12-16-04, -05, -06 | moves | high | PX-6b, PX-8a | planned |
 | PX-9 | Rope behaviour, split in two: pivots and rims (R2, R3, R4, R5, R7, 26-10-25-08); the deployable target (R6, wire) | R2, R3, R4, R5, R6, R7 | moves | normal | PX-7 | planned |
-| PX-10 | Lean step: region boundaries of rounds, then ski queries | W4, re-profile | identical | normal | PX-8 | planned |
+| PX-10 | Lean step: region boundaries of rounds, then ski queries | W4, re-profile | identical | normal | PX-8b | planned |
 | PX-11 | `PLAN-physics-exact-cleanup.md` | leftovers | - | low | all | at the branch end |
 
 PX-6 and PX-7 share only `kernel_identity_test.cc` and can run in parallel; the second to merge pins the hash again.
 
 What the planner of each later piece starts from:
 
-- **PX-8.** Start from PX-6's rule for solids touched at the start: judge them 0.01 mm behind the start, slide along them (one face, then the crease of two), sweep the rest from a start lifted 1 mm off them, and give the map the last word over the push at the end. PX-6b adds the set-back at joints of curved walls and moves the rule into `physics/touched_solids`: call it, do not copy it; extend it to an upright capsule. Two plans if it passes a dozen files: first E2 (a horizontal fallback normal by agent order; the push swept against terrain and structures, the other agent takes the rest) with X2 (depth per face over the whole axis), then the agent sweep. Acceptance: two agents at the same x, y on `flatFloor` both end at or above the floor. Look at 26-12-16-04 and -05 while there. X2 also closes ISSUE 26-12-22-32: on `ubd_cave` 141 of 8000 random light-suit poses across a pipe's cut are reported clear, and exact lips and cuts (PX-5) opened some poses that the older, inexact distance caught.
+- **PX-8b.** Start from PX-6's rule for solids touched at the start: judge them 0.01 mm behind the start, slide along them (one face, then the crease of two), sweep the rest from a start lifted 1 mm off them, and give the map the last word over the push at the end. PX-6b adds the set-back at joints of curved walls and moves the rule into `physics/touched_solids`: call it, do not copy it; extend it to an upright capsule. `resolveBodyContacts` step (4) is the place; `steppedSweepLift` (`step_up.cpp`) uses the sampled sweep too. PX-8a moves pushed agents through `resolveBodyContacts`, so they get the new path as well.
 - **PX-9.** ISSUE 26-12-22-35 (ropes snap on tapered towers, `frustumSide`'s one radius) belongs here; the coder's trial is in `probes/rope-tapered-tower-trial`. R5 (a rope jumps over thin bars between two ticks) is not solved by the query: it needs a test of the area the leg swept. Low priority. R2: `updateRopePivots` takes the capsule centre as the owner end, so the band's two owner ends become one and a view turn no longer moves a pivot; the hook still leaves the muzzle when cast. The drawn rope adds a last leg from the point nearest the owner to the muzzle, in every view that draws it. R7's storage is worked out in the report: `k_edge` on the arc, one feature per sweep end, `admits` unchanged. R6 adds a `k_deployable` target: snapshot version, kernel hash and replays together.
-- **PX-10.** Allocations (W5) do not show in the profile and are dropped. In a firefight the largest single cost is a round's sweep against region boundaries (`sweepBoundaries`, 36 % of the step). Its candidate regions are already filtered by cell, but `shapeBoundary` measures every edge of a candidate polygon (up to 710 on `ubd_skatepark`) at three points of the path: give the edges boxes, so far ones are skipped with the same result. Then W4: re-read it against the code after PX-8. The closed form for the ledge top moves the hash and is left out unless the developer wants it.
+- **PX-10.** Allocations (W5) do not show in the profile and are dropped. In a firefight the largest single cost is a round's sweep against region boundaries (`sweepBoundaries`, 36 % of the step). Its candidate regions are already filtered by cell, but `shapeBoundary` measures every edge of a candidate polygon (up to 710 on `ubd_skatepark`) at three points of the path: give the edges boxes, so far ones are skipped with the same result. Then W4: re-read it against the code after PX-8b. The closed form for the ledge top moves the hash and is left out unless the developer wants it.
 
 Follow-up, not planned (the orchestrator files an issue for each group that has none, when the branch merges):
 
@@ -126,7 +127,7 @@ Follow-up, not planned (the orchestrator files an issue for each group that has 
 
 PX-1 to PX-7 are merged. `skatepark_rope` has no `dev` baseline yet, and until it has one `perf_gate.py check dev` stops with exit 2 before it judges any scenario. On a quiet machine: build `//tools/bench`, `perf_gate.py record dev --no-build --baselines <scratch>`, copy only `dev/skatepark_rope/summary.json` into `tools/bench/baselines/dev/` (a plain `record` rewrites all six).
 The `skatepark_rope` baseline from before PX-7 can still be measured at 6a4da8237; both need a quiet machine.
-Next: PX-6b, then the planner writes PX-8.
+Next: PX-8a (`PLAN-agents-push-apart.md`, ready) when a coder lane is free, beside PX-6b; PX-8b is planned once PX-6b and 8a are merged. Both PX-6b and 8a may move the main hash: the second to merge pins it again.
 Next free issue number: 26-12-22-42 (-36 is on `main`).
 
 ## Leftovers for the cleanup plan (orchestrator)
