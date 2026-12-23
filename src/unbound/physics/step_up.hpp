@@ -109,18 +109,6 @@ enum class LedgeContact : std::uint8_t { k_face, k_step, k_wall };
 [[nodiscard]] Length verticalWay(SolidSet const& solids, Vec3<Length> const& feet,
                                  Capsule const& volume, Length height);
 
-/// \brief The step lift at `end_feet` for a body that moves from `start_feet` to `end_feet`, or
-///   std::nullopt when the path raised by k_step_height_mm is not free.
-/// \detail std::nullopt when the capsule, raised by k_step_height_mm, does not get from start to
-///   end: a solid it touches there is in its way (touchedSolids shortens its motion), or it meets
-///   one (sweepPastTouched has a hit). A solid the raised capsule touches and moves along or away
-///   from is not in its way. Otherwise stepLift(solids, end_feet, volume, k_step_height_mm +
-///   max(start_feet.z - end_feet.z, 0)), which has no value without headroom at the end. Pure.
-[[nodiscard]] std::optional<Length> steppedSweepLift(SolidSet solids,
-                                                     Vec3<Length> const& start_feet,
-                                                     Vec3<Length> const& end_feet,
-                                                     Capsule const& volume);
-
 /// \brief The least shift along the unit horizontal `direction` after which the capsule no longer
 ///   touches `solid`.
 /// \pre direction is a unit vector with direction.z == 0.

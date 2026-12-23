@@ -164,19 +164,6 @@ Length verticalWay(SolidSet const& solids, Vec3<Length> const& feet, Capsule con
     return end.hit.has_value() ? Length{height * end.hit->hit.t} : height;
 }
 
-std::optional<Length> steppedSweepLift(SolidSet solids, Vec3<Length> const& start_feet,
-                                       Vec3<Length> const& end_feet, Capsule const& volume) {
-    MovingBody const body =
-        uprightBody(raised(start_feet, k_step_height_mm * mm), volume, end_feet - start_feet);
-    TouchedSolids const touched = touchedSolids(solids, body, std::nullopt);
-    Vec3<double> const lost_mm = body.motion_mm - touched.motion_mm;
-    if (dot(lost_mm, lost_mm) > 0.0 || sweepPastTouched(solids, body, touched, 0.0).hit) {
-        return std::nullopt;
-    }
-    Length const dip = std::max(Length{start_feet.z - end_feet.z}, Length{});
-    return stepLift(solids, end_feet, volume, k_step_height_mm * mm + dip);
-}
-
 Length wallSeparation(StructurePrimitive const& solid, Vec3<Length> const& feet,
                       Capsule const& volume, Vec3<double> const& direction) {
     std::span<StructurePrimitive const> const single{&solid, 1};

@@ -28,7 +28,7 @@
 #include "unbound/test_support/quantity_matchers.hpp"
 
 // The step-up rule's pure queries (classifyLedgeContact, ledgeAwareNormal, capsuleClearOf,
-// stepLift, steppedSweepLift, wallSeparation) on real contacts from queryStructureContacts, and
+// stepLift, wallSeparation) on real contacts from queryStructureContacts, and
 // their effect on resolveBodyContacts, classifyStructureSupport and skiSurfaceWithin. Relations
 // only: the one literal is the documented k_step_height_mm boundary (149 / 151 mm).
 namespace unbound {
@@ -356,41 +356,6 @@ TEST(StepLiftTest, AZeroMaxLiftOnAnOverlappingPoseGivesNoLift) {
     Vec3<Length> const feet = feetOverlappingEdge(c, 0.0, k_low_top_mm, 0.0, k_depth_mm);
     ASSERT_FALSE(capsuleClearOf(solids, feet, c));
     EXPECT_FALSE(stepLift(solids, feet, c, 0.0 * mm).has_value());
-}
-
-// --- steppedSweepLift --------------------------------------------------------------------------
-
-TEST(SteppedSweepLiftTest, ARaisedPathBlockedHigherUpGivesNoLift) {
-    for (suit::SuitType const t : k_suits) {
-        Capsule const c = suitCapsule(t);
-        double const r = rMm(c);
-        Vec3<Length> const start = at(-r - 50.0, 0.0, 0.0);
-        Vec3<Length> const end = at(0.0, 0.0, 0.0);
-        // A slab just above the head at rest, inside the path raised by k_step_height_mm.
-        double const slab = hMm(c) + k_step_height_mm / 2.0;
-        std::vector<StructurePrimitive> const solids{box(0.0, 0.0, k_low_top_mm),
-                                                     box(-3000.0, slab, slab + 1000.0, 6000.0)};
-        ASSERT_TRUE(capsuleClearOf(solids, start, c));
-        EXPECT_FALSE(steppedSweepLift(solids, start, end, c).has_value()) << static_cast<int>(t);
-    }
-}
-
-TEST(SteppedSweepLiftTest, AnOpenRaisedPathEqualsStepLiftWithTheTicksDip) {
-    for (suit::SuitType const t : k_suits) {
-        Capsule const c = suitCapsule(t);
-        double const r = rMm(c);
-        std::vector<StructurePrimitive> const solids{box(0.0, 0.0, k_low_top_mm)};
-        for (double const dip : {0.0, 1.0}) {
-            Vec3<Length> const start = at(-r - 50.0, 0.0, 0.0);
-            Vec3<Length> const end = at(0.0, 0.0, -dip);
-            std::optional<Length> const swept = steppedSweepLift(solids, start, end, c);
-            std::optional<Length> const direct =
-                stepLift(solids, end, c, (k_step_height_mm + dip) * mm);
-            ASSERT_TRUE(direct.has_value()) << static_cast<int>(t) << " dip " << dip;
-            ASSERT_TRUE(swept.has_value()) << static_cast<int>(t) << " dip " << dip;
-            EXPECT_QUANTITY_EQ(*direct, *swept);
-        }
-    }
 }
 
 // --- wallSeparation ----------------------------------------------------------------------------

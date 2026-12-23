@@ -88,16 +88,4 @@ struct NearestSurface {
 NearestSurface nearestStructureSurface(std::span<StructurePrimitive const> solids,
                                        Vec3<Length> const& query_point, Length max_distance);
 
-/// \brief Swept variant guarding against tunneling: sweeps the upright capsule from a start pose
-///   to an end pose (both axis endpoints translate together, no rotation) in linear substeps and
-///   returns the contacts at the FIRST substep that touches any solid, with `*hit_t` set to
-///   that substep fraction in [0, 1] (0 if already overlapping at the start).
-/// \detail Empty, and `*hit_t` untouched, when the swept path never touches a solid. The solids
-///   whose indices are in `skipped` are not tested at all: they never touch and never appear in
-///   the result.
-std::vector<SurfaceContact> sweptStructureContacts(
-    SolidSet solids, Vec3<Length> const& bottom_start, Vec3<Length> const& top_start,
-    Vec3<Length> const& bottom_end, Vec3<Length> const& top_end, Length radius, double* hit_t,
-    std::span<std::size_t const> skipped = {});
-
 }  // namespace unbound
