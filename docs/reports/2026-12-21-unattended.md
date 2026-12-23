@@ -381,7 +381,7 @@ Runs (1 file): coder_low 4 calls 46 s.
 
 ## Points of attention
 
-- Plans: the exact-contact plans that a probe had measured first needed the fewest rounds. A sentence prescribed for a comment, or a one-line condition put on a leftovers list, was wrong more than once; both need the same measurement as code.
+- Plans: a sentence prescribed for a comment, or a one-line condition put on a leftovers list, was wrong more than once; both need the same measurement as code.
 - Reviews: trials over real map shapes, asked for by the reviewer, found the defects the unit tests did not (ropes on tapered towers and sloped pipes, rounds at curved joints).
 - Tools: a green mark on the cloud gate proved nothing until the gate was repaired (O10); read the PASS lines and the tree id, not the mark. The unchanged part of a second cloud run comes from its cache, so a small fix costs minutes, not hours.
 - Tools: `lesson_smoke_test` needs a larger time limit on a machine that is shared.
