@@ -740,6 +740,7 @@ void expectSameSurface(SkiSurface const& a, SkiSurface const& b, char const* whe
     EXPECT_EQ(a.normal.y, b.normal.y) << where;
     EXPECT_EQ(a.normal.z, b.normal.z) << where;
     EXPECT_QUANTITY_EQ(a.distance, b.distance) << where;
+    EXPECT_EQ(a.distance_exact, b.distance_exact) << where;
 }
 
 TEST(SkiSurfaceWithinTest, SkiSurfaceIsSkiSurfaceWithinAtTheSkiRange) {
@@ -1676,6 +1677,172 @@ TEST(SkiLockFaceNearTest, IsEmptyBesideAnUnstructuredWall) {
     EXPECT_NEAR(built_face->x, -1.0, 1e-3);
     EXPECT_NEAR(built_face->z, 0.0, 1e-3);
     EXPECT_FALSE(skiLockFaceNear(body, rock, rock.structures).has_value());
+}
+
+// --- distance_exact ---
+
+// The ride surface's lowest line, mm, of every trough below at y = 0: far above the floor at 0.
+constexpr double k_trough_z_mm = 3000.0;
+
+// A half pipe open upward along y, its axis rising `slope` mm per mm along +y.
+StructurePrimitive trough(double slope) {
+    StructurePrimitive s;
+    s.kind = StructureKind::k_arc;
+    s.radius_mm = 5000.0;
+    s.center_z_mm = k_trough_z_mm + s.radius_mm;
+    s.sweep_start_rad = -90.0 * k_deg;
+    s.sweep_rad = 180.0 * k_deg;
+    s.length_mm = 12'000.0;
+    s.slope = slope;
+    return s;
+}
+
+// A box 1 m high whose top lies at `top_mm`.
+StructurePrimitive boxWithTopAt(double top_mm) {
+    StructurePrimitive s;
+    s.kind = StructureKind::k_box;
+    s.half_x_mm = 800.0;
+    s.half_y_mm = 800.0;
+    s.half_z_mm = 500.0;
+    s.center_z_mm = top_mm - s.half_z_mm;
+    return s;
+}
+
+GameMap floorWith(std::vector<StructurePrimitive> const& solids) {
+    GameMap map = flatFloor();
+    map.structures.insert(map.structures.end(), solids.begin(), solids.end());
+    return map;
+}
+
+SkiSurface surfaceAt(GameMap const& map, Vec3<Length> const& feet, Length range = k_ski_range) {
+    return skiSurfaceWithin(map, map.structures, feet, lightCapsule(), k_up, range);
+}
+
+TEST(SkiDistanceExactTest, FalseBesideAnArcWithASlopeEitherWayAndTrueBesideALevelOne) {
+    Vec3<Length> const feet = feetMm(0.0, 0.0, k_trough_z_mm + 200.0);
+    for (double const slope : {0.375, 0.05, 0.0, -0.05, -0.375}) {
+        GameMap const map = floorWith({trough(slope)});
+        for (Length const range : {Length{k_ski_range}, Length{k_ski_field_depth}}) {
+            SkiSurface const s = surfaceAt(map, feet, range);
+            ASSERT_EQ(s.kind, SkiSurfaceKind::k_structure) << slope;
+            EXPECT_EQ(s.distance_exact, slope == 0.0) << slope;
+        }
+        expectSameSurface(skiSurface(map, map.structures, feet, lightCapsule(), k_up),
+                          surfaceAt(map, feet), "trough");
+    }
+}
+
+TEST(SkiDistanceExactTest, FalseBesideASlopedArcsEndFaceToo) {
+    StructurePrimitive const arc = trough(0.375);
+    double const end_y = 0.5 * arc.length_mm;
+    // Past the +y end, the body's height spanning the pipe wall's end face.
+    Vec3<Length> const feet =
+        feetMm(0.0, end_y + lightRadiusMm() + 200.0, k_trough_z_mm + arc.slope * end_y - 1000.0);
+    SkiSurface const s = surfaceAt(floorWith({arc}), feet);
+    ASSERT_EQ(s.kind, SkiSurfaceKind::k_structure);
+    ASSERT_GT(s.normal.y, 0.9);
+    EXPECT_FALSE(s.distance_exact);
+}
+
+// One solid of every kind but the sloped arc, and feet a little above it.
+struct ExactSolid {
+    char const* name;
+    StructurePrimitive solid;
+    Vec3<Length> feet;
+};
+std::vector<ExactSolid> exactSolids() {
+    std::vector<ExactSolid> out;
+    out.push_back({"level arc", trough(0.0), feetMm(300.0, 0.0, k_trough_z_mm + 200.0)});
+    StructurePrimitive bowl = trough(0.0);
+    bowl.kind = StructureKind::k_bend;
+    bowl.sweep_start_rad = 0.0;
+    bowl.sweep_rad = 90.0 * k_deg;
+    bowl.bend_rad = 2.0 * std::numbers::pi;
+    out.push_back({"bend", bowl, feetMm(800.0, 0.0, k_trough_z_mm + 300.0)});
+    StructurePrimitive const box = boxWithTopAt(4000.0);
+    out.push_back({"box", box, feetMm(0.0, 0.0, 4200.0)});
+    StructurePrimitive wedge = box;
+    wedge.kind = StructureKind::k_wedge;
+    out.push_back({"wedge", wedge, feetMm(0.0, 0.0, 4000.0)});
+    StructurePrimitive frustum = box;
+    frustum.kind = StructureKind::k_frustum;
+    frustum.radius_mm = 1500.0;
+    frustum.top_radius_mm = 900.0;
+    out.push_back({"frustum", frustum, feetMm(0.0, 0.0, 4200.0)});
+    StructurePrimitive sphere;
+    sphere.kind = StructureKind::k_sphere;
+    sphere.center_z_mm = 3000.0;
+    sphere.radius_mm = 1000.0;
+    out.push_back({"sphere", sphere, feetMm(200.0, 0.0, 4200.0)});
+    StructurePrimitive capsule = sphere;
+    capsule.kind = StructureKind::k_capsule;
+    capsule.half_z_mm = 600.0;
+    capsule.pitch_rad = 90.0 * k_deg;
+    out.push_back({"capsule", capsule, feetMm(200.0, 0.0, 4200.0)});
+    return out;
+}
+
+TEST(SkiDistanceExactTest, TrueBesideEveryOtherSolidWhoseDistanceIsTheSameAtEveryRange) {
+    for (ExactSolid const& c : exactSolids()) {
+        GameMap const map = floorWith({c.solid});
+        SkiSurface const near = surfaceAt(map, c.feet);
+        ASSERT_EQ(near.kind, SkiSurfaceKind::k_structure) << c.name;
+        EXPECT_TRUE(near.distance_exact) << c.name;
+        for (Length const range : {1.5 * k_ski_range, Length{k_ski_field_depth}}) {
+            SkiSurface const far = surfaceAt(map, c.feet, range);
+            ASSERT_EQ(far.kind, SkiSurfaceKind::k_structure) << c.name;
+            EXPECT_TRUE(far.distance_exact) << c.name;
+            EXPECT_QUANTITY_NEAR(near.distance, far.distance, 1e-6 * mm) << c.name;
+            EXPECT_NEAR(magnitude(near.normal - far.normal), 0.0, 1e-9) << c.name;
+        }
+    }
+}
+
+TEST(SkiDistanceExactTest, OnlyAnArcReadsTheSlopeField) {
+    for (ExactSolid const& c : exactSolids()) {
+        if (c.solid.kind == StructureKind::k_arc) continue;
+        StructurePrimitive solid = c.solid;
+        solid.slope = 0.375;
+        SkiSurface const s = surfaceAt(floorWith({solid}), c.feet);
+        ASSERT_EQ(s.kind, SkiSurfaceKind::k_structure) << c.name;
+        EXPECT_TRUE(s.distance_exact) << c.name;
+    }
+}
+
+TEST(SkiDistanceExactTest, TrueOnTerrainARegionBoundaryAndWhenNothingIsFound) {
+    GameMap const flat = flatFloor();
+    SkiSurface const terrain = surfaceAt(flat, feetMm(0.0, 0.0, 50.0));
+    ASSERT_EQ(terrain.kind, SkiSurfaceKind::k_terrain);
+    EXPECT_TRUE(terrain.distance_exact);
+
+    SkiSurface const region =
+        surfaceAt(flatSlabWithShaft(), feetMm(3000.0 - lightRadiusMm() - 100.0, 0.0, 3500.0));
+    ASSERT_EQ(region.kind, SkiSurfaceKind::k_region);
+    EXPECT_TRUE(region.distance_exact);
+
+    // Nothing in range, with a sloped arc on the map but out of range.
+    SkiSurface const none =
+        surfaceAt(floorWith({trough(0.375)}), feetMm(0.0, 0.0, k_trough_z_mm + 1000.0));
+    ASSERT_FALSE(none.found);
+    EXPECT_TRUE(none.distance_exact);
+}
+
+TEST(SkiDistanceExactTest, WithABoxAndASlopedArcInRangeItIsTheWinnersInEitherOrder) {
+    StructurePrimitive const arc = trough(0.375);
+    Vec3<Length> const feet = feetMm(0.0, 0.0, k_trough_z_mm + 300.0);
+    ASSERT_FALSE(surfaceAt(floorWith({arc}), feet).distance_exact);
+    for (bool const box_wins : {true, false}) {
+        // The box's top 100 mm under the feet, or below the pipe's face.
+        StructurePrimitive const box = boxWithTopAt(k_trough_z_mm + (box_wins ? 200.0 : -100.0));
+        ASSERT_TRUE(surfaceAt(floorWith({box}), feet).found);
+        for (std::vector<StructurePrimitive> const& solids :
+             {std::vector<StructurePrimitive>{arc, box},
+              std::vector<StructurePrimitive>{box, arc}}) {
+            SkiSurface const s = surfaceAt(floorWith(solids), feet);
+            ASSERT_EQ(s.kind, SkiSurfaceKind::k_structure) << box_wins;
+            EXPECT_EQ(s.distance_exact, box_wins);
+        }
+    }
 }
 
 }  // namespace
