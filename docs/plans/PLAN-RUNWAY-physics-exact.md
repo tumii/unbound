@@ -97,7 +97,7 @@ Dependents (`bazel query 'rdeps(//..., <target>)'`): `world:structure_grid` 1024
 | PX-9a | `PLAN-rope-pivots.md`: a rope bends where the solid is and does not follow the view | R2, R3, R4, R7, 26-10-25-08, 26-11-24-13, 26-12-22-35 | moves | high | PX-7 | **merged** |
 | PX-9b | `PLAN-rope-deployable.md`: a rope lets go when its deployable is gone, and follows one that falls | R6 | wire only (version byte) | normal | PX-9a | **merged** |
 | PX-10 | `PLAN-lean-step.md` | W4, re-profile | identical | normal | PX-8b | **merged** |
-| PX-11a | `PLAN-rope-lip-by-winding.md`: a rope goes on over the lip it left the pipe by | 26-12-22-65 (first half) | identical | normal | PX-9b | ready |
+| PX-11a | `PLAN-rope-lip-by-winding.md`: a rope goes on over the lip it left the pipe by | 26-12-22-65 (first half) | identical | normal | PX-9b | **merged** |
 | PX-11 | `PLAN-physics-exact-cleanup.md`: comments and tests | leftovers | identical | low | PX-11a | ready |
 
 PX-6 and PX-7 share only `kernel_identity_test.cc` and can run in parallel; the second to merge pins the hash again.
@@ -112,20 +112,20 @@ Follow-up, not planned (the orchestrator files an issue for each group that has 
 ## Branch state (orchestrator)
 
 - Forked from `main` at `4d03cd921`; `main` last merged in at 13857549c (merge 87efb714a: spectator list, scoreboard group, player names).
-- Branch head after the last merge: a51f13517 (PX-9b). Main hash `0xb0b95827e35d456c`, ski-lock hash `0x73a55248cd1ff7d8`, snapshot version 89 (`main` has 88).
-- Open issue files the branch filed: low 26-12-22-31, -34, -35, -37 to -40, -42, -43, -50, -51, -53 to -56, -58 to -60, -62 to -66, nit -41, -57, -61. Closed: 26-10-25-08, 26-11-24-13, 26-12-22-35, 26-12-16-04 to -06, 26-10-18-15, 26-12-22-32, 26-09-28-14, 26-10-11-10, 26-12-13-01, 26-12-11-63, 26-10-25-05, 26-10-25-07.
+- Branch head after the last merge: e79c5fdaa (PX-11a). Main hash `0xb0b95827e35d456c`, ski-lock hash `0x73a55248cd1ff7d8`, snapshot version 89 (`main` has 88).
+- Open issue files the branch filed: low 26-12-22-31, -34, -35, -37 to -40, -42, -43, -50, -51, -53 to -56, -58 to -60, -62 to -67, nit -41, -57, -61. Closed: 26-10-25-08, 26-11-24-13, 26-12-22-35, 26-12-16-04 to -06, 26-10-18-15, 26-12-22-32, 26-09-28-14, 26-10-11-10, 26-12-13-01, 26-12-11-63, 26-10-25-05, 26-10-25-07.
 
 ## In flight (orchestrator)
 
-- PX-11a (`PLAN-rope-lip-by-winding.md`, `coder`): being coded. PX-11 (`PLAN-physics-exact-cleanup.md`, low) follows once it is merged.
+- PX-11 (`PLAN-physics-exact-cleanup.md`, `coder_low`): being coded, with the two PX-11a nits below.
 
 ## Resume here (orchestrator)
 
 PX-1 to PX-10 (with PX-6b and PX-8a) are merged. `skatepark_rope` has no `dev` baseline yet, and until it has one `perf_gate.py check dev` stops with exit 2 before it judges any scenario. On a quiet machine: build `//tools/bench`, `perf_gate.py record dev --no-build --baselines <scratch>`, copy only `dev/skatepark_rope/summary.json` into `tools/bench/baselines/dev/` (a plain `record` rewrites all six).
 The `skatepark_rope` baseline from before PX-7 can still be measured at 6a4da8237; both need a quiet machine.
 On a quiet machine measure PX-10's step too, 5854cf7bd against fe229215a: `skatepark_laser` was not settled on a loaded one (mean 98 % over 72 runs a side, single sets 75 to 114 %; limit 105 %); `skatepark_baseline` 41 % (limit 60) and `skatepark_firefight` 77 % (limit 80) hold.
-Next: PX-11a, PX-11, then "Branch end" (its steps 1 and 2 are done as of a7b535b73; repeat step 1 when `main` has moved).
-Next free issue number: 26-12-22-67 (-36 and -45 to -49 are on `main`).
+Next: PX-11, then "Branch end" (its steps 1 and 2 are done as of a7b535b73; repeat step 1 when `main` has moved).
+Next free issue number: 26-12-22-68 (-36 and -45 to -49 are on `main`).
 
 ## Leftovers for the cleanup plan (orchestrator)
 
@@ -137,7 +137,7 @@ Next free issue number: 26-12-22-67 (-36 and -45 to -49 are on `main`).
 - PX-2 nits: `authored_actions_test.cc:723-730` allows one tick of regeneration and computes it truncated (7, a medium tick can add 8).
 - PX-6 nits: inline trailing comments in `round_first_hit_test.cc`, `round_joint_test.cc` and `round_on_deployable_test.cc`; the grenade smoke probes half the radius.
 - PX-10 nits: `SkiSurface::distance_exact` and `skiSurfaceWithin` say that a sloped arc's distance reads longer with the range; beside its end face, or where the normal is level, it does not: "can read longer".
-- PX-9a, should-fix (issue 26-12-22-65): `shellWithRims` accepts a turned-back contact within 0.1 rad of either sweep end; it must ask for the end it was turned to (one condition; the header's "still lies off the sweep" needs the same change; the issue holds the example for the test). The rim that comes and goes every tick on a rope at rest, and the shell contact of step 3 that belongs on the end line, are in the same issue.
+- PX-11a nits (`updateRopePivots`' Doxygen): the 1.7 mm in "acos(r / (r + 1.7 mm))" is not explained (whole-mm rounding of the contacts); "settle" gives no time (up to about 1.4 s on level 225-degree pipes).
 - PX-9a nits: `updateRopePivots` has no sentence on a rope at rest (a test pins 3 mm); "seen up to 26 degrees, 5 on a lip" is an observation: the angle is about acos(r / (r + 1.7 mm)), r the radius the rope wraps the rim at, so 8 degrees on a 300 mm lip; no test separates the 0.1 rad limit or "measured from that end" from the rest; the rim followed by a box edge has no test.
 - PX-9b nits: the `hook_velocity` comment in `unbound/state/agent.hpp` reads as mm per tick; it is the velocity at which `anchor` moved with the deployable over the last tick. A mine that detonates and a replaced protector are named in the header as causes of letting go but have no test.
 - PX-8b nits: the `\detail` of `endContacts` (`body_contacts.cpp`) is broken mid-sentence by the formatter.
