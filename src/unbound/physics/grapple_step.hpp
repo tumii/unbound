@@ -101,9 +101,22 @@ enum class RopeUpdate : std::uint8_t { k_intact, k_snapped };
 ///      - `k_edge`: `solvePivot(axis, winding, wrapped, A, P, true)`;
 ///      - `k_round`: `clamp_to_extent` false;
 ///      - `holds` false removes the pivot (unwrap); so does a `clamped` solution (the rope has
-///        left the edge past its end) when the sweep from A to P (excluding no solid) is clear, and
-///        a solution on a pipe's or bend's shell with a contact off that shell (below); else
-///        contact points are stored rounded to mm and `wrapped_urad = round(wrapped * 1e6)`;
+///        left the edge past its end) when the sweep from A to P (excluding no solid) is clear,
+///        and a solution on a pipe's or bend's shell with a contact off that shell (step 3), but
+///        for the next rule; else contact points are stored rounded to mm and `wrapped_urad =
+///        round(wrapped * 1e6)`;
+///      - a shell solution that holds and of which a contact lies past an end of the sweep: the
+///        rope lies on the shell up to that end and goes on over the rim there. Such a contact is
+///        turned back about the pivot's axis by the angle e it lies past the end (about the centre
+///        of the cross-section), its axial coordinate in proportion, and e comes off the wrap.
+///        Wrap left: the pivot stays with these contacts, and beside each contact turned back the
+///        rim of that end joins on the same side: the outer one (feature 2 * end + 1; 2 * end on a
+///        rounded lip), by the insertion solve of step 3 from that contact to the neighbour. It
+///        does not join when the neighbour there already is a `k_edge` of this pipe, or when its
+///        solve does not hold because the rope has barely passed the end. No wrap left: the rim
+///        alone takes the pivot's place, when its solve between A and P holds. When all this does
+///        not fit the budget (`k_rope_max_pivots`, one `k_edge`, the other pivots counted), or a
+///        contact turned back still lies off the sweep (more than 1e-3 rad), the pivot goes.
 ///      - `k_point`: removed when the sweep from A to P (excluding no solid) is clear.
 ///   3. Owner leg: sweep X->`owner_end` with X = `pivots[0].owner_point`, or `far_end` when there
 ///      are no pivots. The anchor's structure is excluded when X is the anchor. On the first
@@ -147,11 +160,11 @@ enum class RopeUpdate : std::uint8_t { k_intact, k_snapped };
 ///        its edge, however far past it the owner is. So a bend on the edge of flush blocks waits
 ///        at their joint; the next block's edge takes it only once the leg from there to the owner
 ///        meets a solid, or after step 2 has dropped it because the straight way was clear.
-///      - From a pipe's shell to its rim: a rim the owner leg meets while the shell's pivot holds
-///        is added in front of it. When a contact passes the end of the sweep first, step 2 drops
-///        that pivot and this step starts again from the straight leg, which bends at a rim only
-///        when that rim is within reach of it. Otherwise the rope snaps: going from the shell over
-///        the rim is not promised.
+///      - From a pipe's shell over its rim: with a straight or rounded sweep end of an arc and room
+///        for both pivots, the rope passes from the shell onto the rim and back without a snap,
+///        whichever end moves (step 2). The inner edge of a straight sweep end is a second `k_edge`
+///        and snaps the rope that reaches it. On a bend nothing is promised: a cylinder stands in
+///        for its shell.
 ///   4. Far leg, whenever at least one pivot exists, also when the far end stands still (a pivot
 ///      can shift): the same as 3 with the sweep `pivots[last].far_point`->`far_end`, A =
 ///      `far_end`, P = `pivots[last].far_point`; the anchor's structure is excluded (step 5
