@@ -53,18 +53,23 @@ From the report (BASE `d9eb06fec`, stress harness, `ubd_drop`, 60 ms ping, 5 ms 
 
 | Id | Plan | Findings | Wire | Pair | Needs | State |
 |---|---|---|---|---|---|---|
-| NR-1 | `PLAN-net-encode-groups.md` | C1 | no, byte-identical | normal | - | planned |
-| NR-2 | `PLAN-net-peer-cap.md` | L1, L3, ISSUE 26-07-06-00 (b) | join refusal only | normal | - | planned |
-| NR-3 | `PLAN-net-unordered-events.md` | F1, `PLAN-hit-cue-lane` | no | high | - | planned |
-| NR-4 | `PLAN-net-selective-acks.md` | F2 | yes | high | NR-3 | planned |
-| NR-5 | `PLAN-net-viewer-rounds.md` | B1, L2, late-join rounds | yes | high | NR-1, NR-3 | planned |
-| NR-6 | `PLAN-net-entry-coder.md` | B2, C2 | yes | high | NR-1, NR-5 | planned |
-| NR-7 | `PLAN-net-compact-events.md` | B3 | yes | normal | NR-3, NR-5 | planned |
+| NR-1 | `PLAN-net-encode-groups.md` | C1 | no, byte-identical | normal | - | ready |
+| NR-2a | `PLAN-net-peer-cap.md` | L1, L3, a peer that is never released | refusal, two bytes in the server info reply | normal | NR-1 (same files) | ready |
+| NR-2b | `PLAN-net-max-spectators.md` | decision 5 | no | normal | NR-2a | ready |
+| NR-2c | `PLAN-net-input-lead-raise.md` | ISSUE 26-07-06-00 (b) | no | normal | NR-3 (same files) | ready; merges only if its harness runs pass |
+| NR-3 | `PLAN-net-unordered-events.md` | F1, `PLAN-hit-cue-lane` | no new format; a chunked payload takes one more seq | high | - | ready |
+| NR-4 | `PLAN-net-selective-acks.md` | F2 | yes | high | NR-3 | ready |
+| NR-5a | `PLAN-net-viewer-rounds.md` | B1, end of the full/lean split | yes, no snapshot layout change | high | NR-1, NR-3 | ready |
+| NR-5b | `PLAN-net-round-listing.md` | L2, late-join rounds | yes | high | NR-5a | ready |
+| NR-6 | `PLAN-net-entry-coder.md` | B2, C2 | yes | high | NR-1, NR-5a | planned |
+| NR-7 | `PLAN-net-compact-events.md` | B3 | yes | normal | NR-3, NR-5b | planned |
 | NR-8 | `PLAN-net-compact-datagrams.md` | B4, L4, the `UdpChannel::receive` buffer (C4) | yes | high | NR-4 | planned |
 | NR-9 | `PLAN-net-snapshot-phases.md` | C3 | no | normal | NR-1, NR-6 | planned |
 | NR-10 | `PLAN-net-key-relay.md`, only if its probe passes the report's bar | F3 | yes | high | NR-7 | planned |
-| NR-11 | `PLAN-net-beam-counter.md` | beam shots that hit on the client and miss on the server (decision 1) | - | normal | NR-5 | planned |
+| NR-11 | `PLAN-net-beam-counter.md` | beam shots that hit on the client and miss on the server (decision 1) | - | normal | NR-5a | planned |
 | NR-12 | `PLAN-netcode-review-cleanup.md` | leftovers, B5 if cheap | - | low | all | planned |
+
+Order: NR-1, NR-3, NR-4, NR-2a, NR-2b, NR-2c, NR-5a, NR-5b, then NR-6 and later. One coder at a time: nearly every piece touches `game_host.cpp` or `client_session.cpp`, and a quarter of the machine carries one build.
 
 Not planned: `sendmmsg`/`recvmmsg` (C4), measured again after NR-8 and NR-9; interest management (decision 2); rewind (decision 1); the simulated agent as delta base (report, B2).
 
@@ -79,11 +84,13 @@ None.
 
 ## Resume here (orchestrator)
 
-Plans for NR-1 to NR-5 are being written. No coder starts before `orc-12-20` has retired and `main`, with `feature/physics-exact` in it, is merged in here.
+NR-1 to NR-5b are ready. NR-6, NR-7, NR-10 (its probe) and NR-11 are being planned; NR-8 waits for NR-4 and NR-9 for NR-6, because they need the merged code. No coder starts before `orc-12-20` has retired and `main`, with `feature/physics-exact` in it, is merged in here.
 
 ## Leftovers for the cleanup plan (orchestrator)
 
-None yet.
+- `GameClient::applySnapshot` keeps a `full` parameter without meaning after NR-5a; about 19 test files pass it by position.
+- To confirm in NR-3: a round whose fire and explosion arrive before the same step may play its blast sound twice today. File an issue if real.
+- At the branch end: a harness run with 128 clients. The transport cap becomes 144 with NR-2a, and nothing above 64 has been run.
 
 ## Held playtest steps (orchestrator)
 
