@@ -221,6 +221,7 @@ enum class RopeUpdate : std::uint8_t { k_intact, k_snapped };
 /// \todo ISSUE 26-12-22-60 A rope jumps over thin bars between two ticks
 /// \todo ISSUE 26-12-22-64 A rope snaps at its first touch of a steeply sloped pipe's shell
 /// \todo ISSUE 26-12-22-65 A rope that bends at a sloped wide pipe's rim first snaps on its shell
+/// \todo ISSUE 26-12-22-66 A rope snaps at the box it is hooked to
 [[nodiscard]] RopeUpdate updateRopePivots(AgentGrapple* grapple, Vec3<Length> const& owner_end,
                                           Vec3<Length> const& far_end, GameMap const& map,
                                           SolidSet solids);
