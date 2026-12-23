@@ -355,10 +355,11 @@ bool capsuleBendOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& 
 ///   `penetration = radius + that move`, the normal its direction, `*contact_point` the exit point
 ///   (capsuleBoxOverlap's contact rules; the rim point for a level move). The meridian
 ///   normal is lifted to 3D along the horizontal direction from the frustum axis to the capsule
-///   axis; on the frustum's own axis (d == 0) world +x stands in for it. So a capsule resting on
-///   the top disc gets normal +z, one under the bottom disc -z, and one against the side the
-///   side's outward normal (horizontal for a cylinder, tilted up by the taper for a narrowing
-///   top, down for a widening one). Outputs are written only on a true return.
+///   axis; on the frustum's own axis (d == 0) world +x stands in for it; a level way out then leads
+///   along world -x on a tapering frustum, +x on a cylinder. So a capsule resting on the top disc
+///   gets normal +z, one under the bottom disc -z, and one against the side the side's outward
+///   normal (horizontal for a cylinder, tilted up by the taper for a narrowing top, down for a
+///   widening one). Outputs are written only on a true return.
 /// \pre `frustum.kind == k_frustum`, `frustum.radius_mm > 0`, `frustum.top_radius_mm >= 0`,
 ///   `frustum.half_z_mm > 0`; capsule axis upright (bottom and top share x and y).
 bool capsuleFrustumOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& capsule_top,

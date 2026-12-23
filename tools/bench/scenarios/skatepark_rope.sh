@@ -7,7 +7,8 @@
 # channel every 3 s. Exercises the rope sweeps of attached, bent and flying ropes: look at
 # sim.step_world on thread sim. All 16 agents end alive.
 # usage: tools/bench/scenarios/skatepark_rope.sh [out_dir] [extra scene flags...]
-# Env: MAP (ubd_skatepark), UNTIL_MS (10000, at least 2700: the ropes' step back ends there), BENCH_WRAP (a command prefix).
+# Env: MAP (ubd_skatepark), UNTIL_MS (10000, at least 2700: the ropes' step back ends there),
+# BENCH_WRAP (a command prefix).
 # Run `bazel build //tools/bench` first; this only runs the already-built binary.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
