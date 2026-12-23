@@ -9,6 +9,7 @@
 #include <numbers>
 
 #include "src/unbound/physics/constants.hpp"
+#include "src/unbound/physics/ski_field.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -16,6 +17,7 @@
 #include "unbound/common/vec3.hpp"
 #include "unbound/game/contact.hpp"
 #include "unbound/kinematics/suit.hpp"
+#include "unbound/structure/structure_primitive.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
 
 // physics/ski_approach.hpp's pure functions, from their Doxygen. Constants are read from
@@ -376,6 +378,157 @@ TEST(SkiApproachVelocityTest, AFasterApproachIsTurnedLessAcrossTheBand) {
     double const fast = total_turn(ms(60.0, 0.0, -60.0 * std::sqrt(3.0)));
     EXPECT_GT(slow, fast);
     EXPECT_GT(fast, 0.0);
+}
+
+// --- skiApproachIsIdle ---
+
+Length const k_idle_limit = k_ski_range - 1.0 * mm;
+
+SkiSurface foundAt(SkiSurfaceKind kind, Length distance) {
+    SkiSurface surface;
+    surface.found = true;
+    surface.kind = kind;
+    surface.distance = distance;
+    return surface;
+}
+
+TEST(SkiApproachIsIdleTest, FalseWhenNothingIsFound) {
+    EXPECT_FALSE(skiApproachIsIdle(SkiSurface{}));
+}
+
+TEST(SkiApproachIsIdleTest, TrueOnTerrainAndStructuresUpToOneMillimetreInsideTheSkiRange) {
+    for (SkiSurfaceKind const kind : {SkiSurfaceKind::k_terrain, SkiSurfaceKind::k_structure}) {
+        int const k = static_cast<int>(kind);
+        EXPECT_TRUE(skiApproachIsIdle(foundAt(kind, 0.0 * mm))) << k;
+        EXPECT_TRUE(skiApproachIsIdle(foundAt(kind, k_idle_limit - 1e-3 * mm))) << k;
+        EXPECT_TRUE(skiApproachIsIdle(foundAt(kind, k_idle_limit))) << k;
+        EXPECT_FALSE(skiApproachIsIdle(foundAt(kind, k_idle_limit + 1e-3 * mm))) << k;
+        EXPECT_FALSE(skiApproachIsIdle(foundAt(kind, k_ski_range))) << k;
+    }
+}
+
+TEST(SkiApproachIsIdleTest, FalseOnARegionBoundaryAtAnyDistance) {
+    for (Length const d : {Length{0.0 * mm}, 0.5 * k_idle_limit, k_idle_limit}) {
+        EXPECT_FALSE(skiApproachIsIdle(foundAt(SkiSurfaceKind::k_region, d)));
+    }
+}
+
+// The body's surface at `feet` for `up` is idle, and then no hard approach is changed, upright or
+// with the surface's own normal as the feet's up (a locked body).
+void expectIdleChangesNothing(GameMap const& map, Vec3<Length> const& feet, SkiSurfaceKind kind) {
+    SkiSurface const surface = skiSurface(map, map.structures, feet, lightCapsule(), k_up);
+    ASSERT_EQ(surface.kind, kind);
+    ASSERT_TRUE(skiApproachIsIdle(surface));
+    for (Vec3<double> const& feet_up : {k_up, surface.normal}) {
+        for (Vec3<Speed> const& v :
+             {ms(0.0, 0.0, -60.0), ms(30.0, 0.0, -20.0), ms(-40.0, 25.0, -45.0), ms(60.0, 0.0, 0.0),
+              ms(40.0, 30.0, 0.0), ms(35.0, -20.0, 30.0), ms(45.0, 0.0, -45.0)}) {
+            expectSame(approach(map, feet, v, feet_up), v);
+        }
+    }
+}
+
+TEST(SkiApproachIsIdleTest, WhenTrueOverTerrainAndStructureTopsNoHardApproachIsChanged) {
+    double const limit = k_idle_limit.numerical_value_in(mm);
+    for (double const d : {0.0, 0.5 * limit, limit - 1e-3}) {
+        SCOPED_TRACE(::testing::Message() << "distance " << d);
+        expectIdleChangesNothing(flatFloor(), feetMm(0.0, 0.0, d), SkiSurfaceKind::k_terrain);
+        expectIdleChangesNothing(floorWithRaisedBox(), feetMm(0.0, 0.0, k_box_top_mm + d),
+                                 SkiSurfaceKind::k_structure);
+    }
+    // The same directions are turned from inside the field: the cases above are hard approaches.
+    Vec3<Speed> const v = ms(30.0, 0.0, -20.0);
+    EXPECT_GT(approach(flatFloor(), feetMm(0.0, 0.0, 1500.0), v).z, v.z);
+}
+
+TEST(SkiApproachIsIdleTest, WhenTrueBesideAWallNoHardApproachIsChanged) {
+    double const limit = k_idle_limit.numerical_value_in(mm);
+    GameMap const map = floorWithWall();
+    for (double const d : {1.0, 0.5 * limit, limit - 1e-3}) {
+        SCOPED_TRACE(::testing::Message() << "distance " << d);
+        // High above the floor, so the wall is the surface.
+        expectIdleChangesNothing(map, feetMm(k_wall_face_x_mm - lightRadiusMm() - d, 0.0, 3500.0),
+                                 SkiSurfaceKind::k_structure);
+    }
+    // On the floor, driving at a wall that is within the range too but farther than the floor.
+    expectIdleChangesNothing(
+        map, feetMm(k_wall_face_x_mm - lightRadiusMm() - 0.5 * limit, 0.0, 0.1 * limit),
+        SkiSurfaceKind::k_terrain);
+}
+
+TEST(SkiApproachIsIdleTest, FalseWhenTheDistanceIsNotExactAtAnyDistance) {
+    for (Length const d : {Length{0.0 * mm}, 0.5 * k_idle_limit, k_idle_limit}) {
+        SkiSurface surface = foundAt(SkiSurfaceKind::k_structure, d);
+        surface.distance_exact = false;
+        EXPECT_FALSE(skiApproachIsIdle(surface));
+    }
+}
+
+// flatFloor under a half pipe open upward along y, its axis rising `slope` mm per mm along +y; at
+// y = 0 its lowest line lies at k_trough_z_mm.
+constexpr double k_trough_z_mm = 3000.0;
+GameMap floorWithTrough(double slope) {
+    GameMap map = flatFloor();
+    StructurePrimitive arc;
+    arc.kind = StructureKind::k_arc;
+    arc.radius_mm = 5000.0;
+    arc.center_z_mm = k_trough_z_mm + arc.radius_mm;
+    arc.sweep_start_rad = -0.5 * std::numbers::pi;
+    arc.sweep_rad = std::numbers::pi;
+    arc.length_mm = 12'000.0;
+    arc.slope = slope;
+    map.structures.push_back(arc);
+    return map;
+}
+
+// The highest feet over the trough at which skiSurface reads at most the idle limit.
+Vec3<Length> feetReadingTheIdleLimit(GameMap const& map) {
+    for (double above = 700.0; above > 0.0; above -= 0.25) {
+        Vec3<Length> const feet = feetMm(0.0, 0.0, k_trough_z_mm + above);
+        SkiSurface const s = skiSurface(map, map.structures, feet, lightCapsule(), k_up);
+        if (s.found && s.distance <= k_idle_limit) return feet;
+    }
+    ADD_FAILURE() << "no feet over the trough read the idle limit";
+    return {};
+}
+
+// ISSUE 26-12-22-62: the approach field reads a sloped arc's distance longer than skiSurface does,
+// so it acts on a body skiSurface puts within k_ski_range. What this pins is that such a body is
+// not called idle; that the field acts there ends with the issue.
+TEST(SkiApproachIsIdleTest, NotIdleOverASlopedArcWhereTheFieldStillTurnsTheVelocity) {
+    for (double const slope : {0.375, -0.375}) {
+        GameMap const map = floorWithTrough(slope);
+        Vec3<Length> const feet = feetReadingTheIdleLimit(map);
+        SkiSurface const surface = skiSurface(map, map.structures, feet, lightCapsule(), k_up);
+        ASSERT_EQ(surface.kind, SkiSurfaceKind::k_structure) << slope;
+        ASSERT_GT(surface.distance, k_idle_limit - 1.0 * mm) << slope;
+        // Up the slope and down into it: hard against the face.
+        Vec3<Speed> const v = ms(0.0, std::copysign(20.0, slope), -40.0);
+        for (Vec3<double> const& feet_up : {k_up, surface.normal}) {
+            Vec3<Speed> const out = approach(map, feet, v, feet_up);
+            EXPECT_LT(closing(out, surface.normal), closing(v, surface.normal) - 1e-3 * m / s)
+                << slope;
+        }
+        EXPECT_FALSE(skiApproachIsIdle(surface)) << slope;
+    }
+}
+
+TEST(SkiApproachIsIdleTest, WhenTrueOverALevelArcNoHardApproachIsChanged) {
+    GameMap const map = floorWithTrough(0.0);
+    expectIdleChangesNothing(map, feetReadingTheIdleLimit(map), SkiSurfaceKind::k_structure);
+}
+
+TEST(SkiApproachIsIdleTest, WhenTrueOverABoxWithASlopedArcFartherInRangeNoHardApproachIsChanged) {
+    GameMap map = floorWithTrough(0.375);
+    Vec3<Length> const feet = feetReadingTheIdleLimit(map);
+    StructurePrimitive box;
+    box.kind = StructureKind::k_box;
+    box.half_x_mm = 800.0;
+    box.half_y_mm = 800.0;
+    box.half_z_mm = 500.0;
+    box.center_z_mm = feet.z.numerical_value_in(mm) - 100.0 - box.half_z_mm;
+    map.structures.push_back(box);
+    expectIdleChangesNothing(map, feet, SkiSurfaceKind::k_structure);
 }
 
 }  // namespace
