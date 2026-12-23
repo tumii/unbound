@@ -59,6 +59,9 @@ constexpr double k_shell_slack_mm = 100.0;
 // How far inside a pipe's outer shell, in mm, a contact still counts as on it.
 constexpr double k_shell_contact_mm = 1.0;
 
+// How much an attached rope may lengthen in one tick, in mm, beyond what its two ends moved.
+constexpr double k_rope_jump_slack_mm = 200.0;
+
 // How far from the anchor the search for the anchor structure's nearest surface reaches; any
 // structure an anchor sits on is far closer.
 constexpr double k_anchor_search_mm = 1.0e6;
@@ -804,6 +807,39 @@ RopeUpdate updateRopePivots(AgentGrapple* grapple, Vec3<Length> const& owner_end
     return RopeUpdate::k_intact;
 }
 
+namespace {
+
+/// \brief `owner`'s rope to `far_mm` as it is drawn: `ropePath` from `ropeOwnerEnd` with its first
+///   point, and its length, taken from the launcher muzzle, `grappleOwnerEnd(owner, clamp)`.
+RopePath drawnRopePath(PlayerState const& owner, std::optional<Slice> const& clamp,
+                       Vec3<double> const& far_mm, std::span<StructurePrimitive const> structures) {
+    RopePath path = ropePath(owner.live.grapple, toMm(ropeOwnerEnd(owner)), far_mm, structures);
+    Vec3<double> const muzzle_mm = toMm(grappleOwnerEnd(owner, clamp));
+    path.length_mm +=
+        length(path.points_mm[1] - muzzle_mm) - length(path.points_mm[1] - path.points_mm[0]);
+    path.points_mm.front() = muzzle_mm;
+    return path;
+}
+
+/// \brief The longest `owner`'s attached rope can be in this tick, its far end now at `far_mm`: a
+///   taut rope never lengthens by more than its two ends move.
+/// \pre `owner`'s pivots and `anchor` are still those of the last tick.
+/// \detail The path over the stored pivots between the last tick's ends (the owner end moved back
+///   by `position - prev_position`, the stored `anchor`), plus how far either end moved since, plus
+///   k_rope_jump_slack_mm.
+double longestRopeAfterMove(PlayerState const& owner, Vec3<double> const& far_mm,
+                            std::span<StructurePrimitive const> structures) {
+    AgentBody const& body = owner.live.body;
+    Vec3<double> const owner_moved = toMm(body.position) - toMm(body.prev_position);
+    Vec3<double> const last_owner_mm = toMm(ropeOwnerEnd(owner)) - owner_moved;
+    Vec3<double> const last_far_mm = toMm(owner.live.grapple.anchor);
+    RopePath const last = ropePath(owner.live.grapple, last_owner_mm, last_far_mm, structures);
+    return last.length_mm + length(owner_moved) + length(far_mm - last_far_mm) +
+           k_rope_jump_slack_mm;
+}
+
+}  // namespace
+
 GrappleFlightOutcome advanceGrappleHook(WorldState* world, std::size_t owner_index,
                                         GameMap const& map, SolidSet solids) {
     PlayerState& owner = world->agents[owner_index];
@@ -843,8 +879,9 @@ GrappleFlightOutcome advanceGrappleHook(WorldState* world, std::size_t owner_ind
         clearRopeWithArmFloor(owner);
         return GrappleFlightOutcome::k_cleared;
     }
-    RopePath const path = ropePath(grapple, toMm(owner_end), toMm(far_end), map.structures);
-    if (path.length_mm > k_grapple_spec.range.numerical_value_in(mm)) {
+    RopePath const drawn =
+        drawnRopePath(owner, effectiveConstraint(*world).plane, toMm(far_end), map.structures);
+    if (drawn.length_mm > k_grapple_spec.range.numerical_value_in(mm)) {
         retract(grapple);
         return GrappleFlightOutcome::k_retracting;
     }
@@ -962,6 +999,8 @@ void applyGrappleTethers(WorldState* next, GameMap const& map, SolidSet solids, 
             continue;
         }
         Vec3<Length> const owner_end = ropeOwnerEnd(owner);
+        double const longest_mm =
+            longestRopeAfterMove(owner, toMm(far_end->center), map.structures);
         if (updateRopePivots(&owner.live.grapple, owner_end, far_end->center, map, solids) ==
             RopeUpdate::k_snapped) {
             clearRopeWithArmFloor(owner);
@@ -969,6 +1008,10 @@ void applyGrappleTethers(WorldState* next, GameMap const& map, SolidSet solids, 
         }
         RopePath const path =
             ropePath(owner.live.grapple, toMm(owner_end), toMm(far_end->center), map.structures);
+        if (path.length_mm > longest_mm) {
+            clearRopeWithArmFloor(owner);
+            continue;
+        }
         std::size_t const n = path.points_mm.size();
         RopeEnd const owner_rope_end{Vec3<Speed>{owner.live.body.velocity},
                                      suit::describe(owner.spawn.suit_type).mass,
@@ -990,9 +1033,8 @@ void cutRopesByDamage(WorldState* next, GameMap const& map) {
     for (PlayerState& owner : next->agents) {
         GrapplePhase const phase = owner.live.grapple.phase;
         if (phase != GrapplePhase::k_flying && phase != GrapplePhase::k_attached) continue;
-        RopePath path = ropePath(owner.live.grapple, toMm(ropeOwnerEnd(owner)),
-                                 toMm(owner.live.grapple.anchor), map.structures);
-        path.points_mm.front() = toMm(grappleOwnerEnd(owner, effectiveConstraint(*next).plane));
+        RopePath const path = drawnRopePath(owner, effectiveConstraint(*next).plane,
+                                            toMm(owner.live.grapple.anchor), map.structures);
         bool cut = false;
         for (ProjectileState const& round : next->projectiles) {
             Vec3<double> const from = toMm(round.live.prev_position);

@@ -20,22 +20,21 @@
 // flag_step.hpp/deployable_step.hpp since it advances WorldState; the kernels
 // (grappleMaxLength/ropeImpulse/updateRopePivots) are pure and independently testable.
 //
-// One owner end: wrapping, flight range and the band all measure the rope from the owner's capsule
-// centre, `ropeOwnerEnd` (kinematics/rope.hpp), which does not turn with the view: turning the view
-// changes neither the pivots nor the band's length or pull. Only the hook's start, the drawn rope
-// and the cuts begin at the launcher muzzle, `grappleOwnerEnd`.
+// One owner end: wrapping and the band measure the rope from the owner's capsule centre,
+// `ropeOwnerEnd` (kinematics/rope.hpp), which does not turn with the view: turning the view changes
+// neither the pivots nor the band's length or pull. Only the hook's start, its flight range, the
+// drawn rope and the cuts begin at the launcher muzzle, `grappleOwnerEnd`.
 namespace unbound {
 
 struct GameMap;
 
-/// \brief Where the hook launches from and where the drawn rope and its cuts start: the grapple
-///   launcher's muzzle, `grappleMuzzlePoint(owner, weaponAimOf(owner, clamp).frame)`
-///   (kinematics/weapon_pose.hpp), with `clamp` the plane of the owner's world
-///   (`effectiveConstraint(world).plane`; none in a free-heading world).
-/// \detail Wrapping, flight range and band measure the rope from `ropeOwnerEnd`
-///   (kinematics/rope.hpp) instead: this point follows the view. Under a clamp a steep aim behind
-///   the view keeps its heading in the plane (`weaponAim`), so this point differs from the
-///   unclamped muzzle point there. Pure.
+/// \brief Where the hook launches from, where its flight range is measured from, and where the
+///   drawn rope and its cuts start: the grapple launcher's muzzle, `grappleMuzzlePoint(owner,
+///   weaponAimOf(owner, clamp).frame)` (kinematics/weapon_pose.hpp), with `clamp` the plane of the
+///   owner's world (`effectiveConstraint(world).plane`; none in a free-heading world).
+/// \detail Wrapping and band measure the rope from `ropeOwnerEnd` (kinematics/rope.hpp) instead:
+///   this point follows the view. Under a clamp a steep aim behind the view keeps its heading in
+///   the plane (`weaponAim`), so this point differs from the unclamped muzzle point there. Pure.
 /// \pre `owner.spawn.suit_type` valid; with a clamp, as `detail::steepBlendYaw`.
 [[nodiscard]] Vec3<Length> grappleOwnerEnd(PlayerState const& owner,
                                            std::optional<Slice> const& clamp);
@@ -195,8 +194,10 @@ enum class GrappleFlightOutcome : std::uint8_t { k_flying, k_attached, k_retract
 ///       - hit `k_ground`: retract from `hit.anchor` (the anchor moves there, pivots cleared)
 ///         -> `k_retracting`.
 ///       - no hit: `anchor`/`hook_velocity` advance, then `updateRopePivots` with the hook as the
-///         far end. A snap clears -> `k_cleared`. A `ropePath` length above `Grapple::range`
-///         retracts from the hook -> `k_retracting`. Else -> `k_flying`.
+///         far end. A snap clears -> `k_cleared`. The rope as drawn, `ropePath(g, owner end,
+///         hook, map.structures)` with its first point replaced by the launcher muzzle
+///         `grappleOwnerEnd(owner, effectiveConstraint(*world).plane)`, longer than
+///         `Grapple::range` retracts from the hook -> `k_retracting`. Else -> `k_flying`.
 ///   "Clears" is the rope clear: `phase k_idle`, `target k_none`, `target_id`,
 ///   `attach_length_mm`, `hook_velocity`, `remaining_ns`, `pivot_count` zero, `pivots = {}`,
 ///   anchor kept, and the owner's `arm.charge_ns = 0`, `arm.cooldown_remaining =
@@ -220,7 +221,12 @@ GrappleFlightOutcome advanceGrappleHook(WorldState* world, std::size_t owner_ind
 ///   `k_flag` body's). DETACHED is the rope clear without touching the arm. Then
 ///   `updateRopePivots`; `k_snapped` clears the rope (with the arm floor, as
 ///   `advanceGrappleHook`) and skips the pull. Else the band path = `ropePath(grapple,
-///   ropeOwnerEnd(owner), far end, map.structures)` (independent of the view), owner
+///   ropeOwnerEnd(owner), far end, map.structures)` (independent of the view). A taut rope never
+///   lengthens by more than its two ends move, so a band path longer than the last tick's (over the
+///   pivots stored before the update, between `ropeOwnerEnd` moved back by `position -
+///   prev_position` and the stored `anchor`) plus the distance the owner moved plus the distance
+///   the far end moved plus 200 mm has jumped to a wrong edge: the rope is cleared like a snapped
+///   one, without a pull. A flying hook has no such test. Otherwise owner
 ///   `toward` = unit(path[1] - path[0]), far `toward` = unit(path[n-2] - path[n-1]),
 ///   `ropeImpulse(owner end, far end, band path length, attach_length_mm, dt)`. Both ends
 ///   receive their delta, through pivots too; every velocity write is rounded through whole mm/s. A
