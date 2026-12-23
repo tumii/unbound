@@ -93,7 +93,7 @@ Dependents (`bazel query 'rdeps(//..., <target>)'`): `world:structure_grid` 1024
 | PX-6b | `PLAN-rounds-set-back.md`: touched solids as a unit; a round follows a curved wall across a joint | review of PX-6 | identical | high | PX-6 | **merged** |
 | PX-7 | `PLAN-rope-first-hit.md`: rope legs and the hook's cast on the query | R1, X3 (cast), 26-10-25-05, -07 | moves | normal | PX-4, PX-5 | **merged** |
 | PX-8a | `PLAN-agents-push-apart.md`: agents pushed out of each other and out of solids | E2, X2, 26-10-18-15, 26-12-22-32 | moves | normal | PX-5 | **merged** |
-| PX-8b | An agent's path on the query | E4 (agents), X3, 26-12-16-04, -05, -06 | moves | high | PX-6b, PX-8a | planned |
+| PX-8b | `PLAN-agent-path.md`: an agent stops at the first surface on its path and slides on along it | E4 (agents), X3, 26-12-16-04, -05, -06, 26-12-22-52 | moves | high | PX-6b, PX-8a | **ready** |
 | PX-9 | Rope behaviour, split in two: pivots and rims (R2, R3, R4, R5, R7, 26-10-25-08); the deployable target (R6, wire) | R2, R3, R4, R5, R6, R7 | moves | normal | PX-7 | planned |
 | PX-10 | Lean step: region boundaries of rounds, then ski queries | W4, re-profile | identical | normal | PX-8b | planned |
 | PX-11 | `PLAN-physics-exact-cleanup.md` | leftovers | - | low | all | at the branch end |
@@ -102,7 +102,7 @@ PX-6 and PX-7 share only `kernel_identity_test.cc` and can run in parallel; the 
 
 What the planner of each later piece starts from:
 
-- **PX-8b.** Start from PX-6's rule for solids touched at the start: judge them 0.01 mm behind the start, slide along them (one face, then the crease of two), sweep the rest from a start lifted 1 mm off them, and give the map the last word over the push at the end. PX-6b added the set-back at joints of curved walls and moved the rule into `physics/touched_solids`: call it, do not copy it; extend it to an upright capsule. Its review notes for that: one contact per solid is not enough for a tall body (a capsule can touch a pipe with foot and side, and the sweep leaves the whole pipe out); `setBack` builds its test body without `axis_mm` and `contactsAt` takes one centre; the judging is sensitive to the last bit, so keep it in `Length`; a motion parallel to a face can count as a slide through rounding (compare with `-k_touch_noise_mm`, as `slideAlong` does), which matters once slides feed an agent's contacts. `resolveBodyContacts` step (4) is the place; `steppedSweepLift` (`step_up.cpp`) uses the sampled sweep too. PX-8a moves pushed agents through `resolveBodyContacts`, so they get the new path as well; ISSUE 26-12-22-52 is what its crowd trial (`probes/agents-push-apart-coder`) still finds there, ISSUE 26-12-22-50 needs a rule of its own.
+- **PX-8b.** Planned. Two findings of its trial are part of the plan: a touched face the body only runs along must still limit the slide, and the ski query took a covered edge at a pipe joint for a step. ISSUE 26-12-22-50 stays open; it needs a rule of its own.
 - **PX-9.** ISSUE 26-12-22-35 (ropes snap on tapered towers, `frustumSide`'s one radius) belongs here; the coder's trial is in `probes/rope-tapered-tower-trial`. R5 (a rope jumps over thin bars between two ticks) is not solved by the query: it needs a test of the area the leg swept. Low priority. R2: `updateRopePivots` takes the capsule centre as the owner end, so the band's two owner ends become one and a view turn no longer moves a pivot; the hook still leaves the muzzle when cast. The drawn rope adds a last leg from the point nearest the owner to the muzzle, in every view that draws it. R7's storage is worked out in the report: `k_edge` on the arc, one feature per sweep end, `admits` unchanged. R6 adds a `k_deployable` target: snapshot version, kernel hash and replays together.
 - **PX-10.** Allocations (W5) do not show in the profile and are dropped. In a firefight the largest single cost is a round's sweep against region boundaries (`sweepBoundaries`, 36 % of the step). Its candidate regions are already filtered by cell, but `shapeBoundary` measures every edge of a candidate polygon (up to 710 on `ubd_skatepark`) at three points of the path: give the edges boxes, so far ones are skipped with the same result. Then W4: re-read it against the code after PX-8b. The closed form for the ledge top moves the hash and is left out unless the developer wants it.
 
@@ -121,13 +121,13 @@ Follow-up, not planned (the orchestrator files an issue for each group that has 
 
 ## In flight (orchestrator)
 
-Nothing.
+- PX-8b (`PLAN-agent-path.md`, `coder_high`) in its own worktree, from this commit. No other hash-moving piece beside it.
 
 ## Resume here (orchestrator)
 
 PX-1 to PX-8a (with PX-6b) are merged. `skatepark_rope` has no `dev` baseline yet, and until it has one `perf_gate.py check dev` stops with exit 2 before it judges any scenario. On a quiet machine: build `//tools/bench`, `perf_gate.py record dev --no-build --baselines <scratch>`, copy only `dev/skatepark_rope/summary.json` into `tools/bench/baselines/dev/` (a plain `record` rewrites all six).
 The `skatepark_rope` baseline from before PX-7 can still be measured at 6a4da8237; both need a quiet machine.
-Next: the planner plans PX-8b.
+Next: finish PX-8b; the planner writes the two rope plans of PX-9 meanwhile.
 Next free issue number: 26-12-22-53 (-36 and -45 to -49 are on `main`).
 
 ## Leftovers for the cleanup plan (orchestrator)
