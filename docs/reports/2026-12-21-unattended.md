@@ -354,3 +354,15 @@ A rope hooked to a box, mine, marker or protector follows it while it falls and 
 MERGED a51f13517 (gate on the branch: 1171 unit, exit 0; snapshot version 89, main hash `0xb0b95827e35d456c`, ski-lock hash `0x73a55248cd1ff7d8`, moved by the version byte alone).
 Checklist: STATUS touched (version block); status/simulation.md, MAP touched; issues touched (-66 filed, 26-11-28-13 extended); PLAYTEST unchanged (P-WPN-109 held in the runway), KEYS unchanged; plan deleted; runway state touched, leftovers final for the cleanup plan; drivers in `probes/rope-deployable-coder`; worktree removed. No art critic: no drawing code changed.
 Runs (16 files): coder 50 calls 2770 s, round 15 calls 1808 s; tester 49 calls 478 s, 10 calls 196 s; reviewer 38 calls 230 s, 10 calls 92 s.
+
+### PX-11a rope lip by winding (feature/physics-exact)
+A rope that slips over a pipe's edge goes on over the edge it left by, told by its winding: on sloped 270-degree pipes 85 to 87 of 8,464 ropes snap instead of 488 to 923, all of them before a bend exists. The planner made this a plan of its own, because the condition I had put on the leftovers list snaps more ropes than before (253 instead of 229 of 2,880). No fix round. Accepted: one map rope of 38,341 snaps 4 ticks earlier (issue -67).
+MERGED e79c5fdaa (1176 unit on the same tree; no hash moved).
+Checklist: STATUS, status/simulation.md, MAP unchanged; issues touched (-65 cut down and retitled, -67 filed); PLAYTEST, KEYS unchanged; plan deleted; runway state touched; drivers in `probes/rope-lip-winding-coder`; worktree removed. No art critic: no drawing code changed.
+Runs (7 files): coder 42 calls 2732 s; tester 26 calls 238 s; reviewer 28 calls 312 s.
+
+### PX-11 cleanup (feature/physics-exact)
+Comments and tests left over from the series; no behaviour changed. Three prescribed sentences did not match the code; the coder left them out, measured, and wrote corrected ones. The review's remarks went into issue -68 instead of another round.
+MERGED 06c56965c (1176 unit on the same code; no hash moved).
+Checklist: STATUS, `docs/status/`, MAP unchanged; issues touched (-68 filed, -69 and -70 filed for the series' unplanned follow-ups, 26-12-16-03 extended); PLAYTEST, KEYS unchanged; plan deleted; runway closed but for the branch end; worktree removed.
+Runs (20 files): coder_low 55 calls 1850 s, 5 calls 150 s; tester 70 calls 399 s; reviewer_low 20 calls 119 s.
