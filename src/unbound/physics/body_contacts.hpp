@@ -163,6 +163,11 @@ struct BodyContacts {
 ///   other contact resolves as before. An empty span gives exactly the result without patches.
 ///   Pure.
 /// \todo ISSUE 26-08-03-02 Capsule and projectile map-collision ordering
+/// \todo ISSUE 26-12-22-55 A wall beside a lifted body is not kept clear of: along flush blocks
+///   shorter than 100 mm, or in a corner past a block that stands out by less than 1 mm, the body
+///   can be pushed off the wall and lose way.
+/// \todo ISSUE 26-12-22-56 A falling body wedges between a wall and a wall edge
+/// \todo ISSUE 26-12-22-57 Steps of 149 mm that are only 250 mm deep throw a body back
 [[nodiscard]] BodyContacts resolveBodyContacts(Vec3<Length> const& start_feet,
                                                Vec3<Speed> const& velocity, Capsule const& volume,
                                                KilogramF64 mass, std::optional<FaceId> start_face,
