@@ -26,13 +26,15 @@ namespace {
 /// \brief One ski field candidate surface with its tie-break keys.
 struct SkiCandidate {
     SkiSurface surface;
+    /// \brief The distance before the floor at 0, negative inside the surface.
+    Length distance{};
     std::size_t index = 0;
 };
 
-/// \brief Whether `a` beats `b` under skiSurface's order: less distance, then greater
-///   `dot(normal, up)`, then the lower kind, then the lower index.
+/// \brief Whether `a` beats `b` under skiSurface's order: less distance before the floor at 0, then
+///   greater `dot(normal, up)`, then the lower kind, then the lower index.
 bool beats(SkiCandidate const& a, SkiCandidate const& b, Vec3<double> const& up) {
-    if (a.surface.distance != b.surface.distance) return a.surface.distance < b.surface.distance;
+    if (a.distance != b.distance) return a.distance < b.distance;
     double const a_up = dot(a.surface.normal, up);
     double const b_up = dot(b.surface.normal, up);
     if (a_up != b_up) return a_up > b_up;
@@ -78,8 +80,9 @@ SkiSurface skiSurfaceWithin(GameMap const& map, SolidSet solids, Vec3<Length> co
         StructureSurface const surface = kind == SkiSurfaceKind::k_structure
                                              ? solids[index].surface
                                              : StructureSurface::k_structured;
-        candidates.push_back(SkiCandidate{
-            SkiSurface{true, kind, normal, std::max(distance, Length{}), surface}, index});
+        candidates.push_back(
+            SkiCandidate{SkiSurface{true, kind, normal, std::max(distance, Length{}), surface},
+                         distance, index});
     };
 
     Length const radius = volume.radiusMm();

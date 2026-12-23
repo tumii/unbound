@@ -534,7 +534,7 @@ TEST(BodyContactsTest, FloorSlideCrossesAFlushSeamBetweenTwoTops) {
     }
 }
 
-TEST(BodyContactsTest, StartTouchOnAWallIsAnOverlapThatTakesTheEndPose) {
+TEST(BodyContactsTest, ABodyTouchingAWallKeepsItsMoveAlongIt) {
     GameMap const map = flatFloor();
     for (suit::SuitType const t : k_all_suits) {
         SCOPED_TRACE(::testing::Message() << "suit " << static_cast<int>(t));
@@ -551,13 +551,13 @@ TEST(BodyContactsTest, StartTouchOnAWallIsAnOverlapThatTakesTheEndPose) {
         double const advance = 2.0 * r_mm;
         BodyContacts const r =
             resolveSuit(t, map, start, ms(msForTickMm(advance), 0.0, 0.0), solids);
-        // Not stopped at the start pose (hit_t == 0): the end pose along the wall is kept.
+        // The wall is touched, not in the way: the whole move along it is kept.
         EXPECT_QUANTITY_NEAR(advance * mm, r.feet.x, k_slide_tol_mm * mm);
         EXPECT_LE(xyMm(r.feet, 1), 1e-3);  // not pushed into the wall
     }
 }
 
-TEST(BodyContactsTest, StartTouchOnAnArcFloorIsAnOverlapThatTakesTheEndPose) {
+TEST(BodyContactsTest, ABodyRestingOnAnArcFloorKeepsItsMoveAlongIt) {
     GameMap const map = flatFloor();
     double const axis_z = 6000.0;
     double const ride = 5000.0;
@@ -574,8 +574,8 @@ TEST(BodyContactsTest, StartTouchOnAnArcFloorIsAnOverlapThatTakesTheEndPose) {
     double const bottom = axis_z - ride;
     for (suit::SuitType const t : k_all_suits) {
         SCOPED_TRACE(::testing::Message() << "suit " << static_cast<int>(t));
-        // Along the extrusion axis (local y) the ride surface is flat, so the end pose is the
-        // free move, resting on the bottom line.
+        // Along the extrusion axis (local y) the ride surface is flat, so the body
+        // makes the free move, resting on the bottom line.
         Vec3<Length> const start = feetMm(0.0, -2000.0, bottom);
         double const advance = 2.0 * radiusOf(t);
         double const v = msForTickMm(advance);
