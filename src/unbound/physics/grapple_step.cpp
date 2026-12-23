@@ -120,6 +120,7 @@ PlayerState* findAgentById(std::vector<PlayerState>& agents, std::uint64_t agent
     return nullptr;
 }
 
+/// \brief The deployable of `deployables` with `spawn.id == id`, or null.
 DeployableState const* findDeployableById(std::span<DeployableState const> deployables,
                                           std::uint64_t id) {
     auto const it = std::ranges::find_if(

@@ -141,8 +141,17 @@ void expectPreviewMatchesRelease(WorldState world, GameMap const& map, Vec3Point
     switch (preview->hit.outcome) {
         case GrappleCastOutcome::k_attached:
             EXPECT_EQ(g.phase, GrapplePhase::k_attached);
-            EXPECT_EQ(g.target, preview->hit.kind);
-            EXPECT_EQ(g.target_id, preview->hit.target_id);
+            if (preview->hit.kind == GrappleTargetKind::k_world &&
+                preview->hit.target_id >= map.structures.size()) {
+                // The cast reports a deployable by its index in the solids, the rope by its id.
+                std::size_t const k = preview->hit.target_id - map.structures.size();
+                ASSERT_LT(k, charging.deployables.size());
+                EXPECT_EQ(g.target, GrappleTargetKind::k_deployable);
+                EXPECT_EQ(g.target_id, charging.deployables[k].spawn.id);
+            } else {
+                EXPECT_EQ(g.target, preview->hit.kind);
+                EXPECT_EQ(g.target_id, preview->hit.target_id);
+            }
             if (preview->hit.kind == GrappleTargetKind::k_world) {
                 EXPECT_TRUE(samePoint(g.anchor, preview->hit.anchor));
             }
