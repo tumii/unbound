@@ -22,6 +22,7 @@
 #include "src/unbound/app/build_stamp.hpp"
 #include "src/unbound/app/build_stamp_text.hpp"
 #include "src/unbound/app/config_menu.hpp"
+#include "src/unbound/app/drawn_ropes.hpp"
 #include "src/unbound/app/loadout_screen.hpp"
 #include "src/unbound/app/match_hud_view.hpp"
 #include "src/unbound/app/offscreen_renderer.hpp"
@@ -1141,6 +1142,7 @@ int main(int argc, char** argv) {
                 }
             }
         }
+        unbound::app::drawRopesFromLaunchers(&scene, map);
         renderer.drawFrame(scene, hud_state, palette);
         if (!want_screenshot) return;
         if (unbound::ScreenshotPtr shot = renderer.takeScreenshot()) {

@@ -523,7 +523,9 @@ SkyboxImage loadSkyboxImage(std::string const& path);
 ///   points, order kept), play_bounds (when set: a rectangle's two corners (min, min) and (max,
 ///   max) transformed the same way and re-normalised per axis with std::minmax; a circle's centre
 ///   transformed like a point, its radius kept). Skybox, cell_size_m, bounds_style and every
-///   z/height field are untouched; the region index is rebuilt.
+///   z/height field are untouched; the region index is rebuilt. `structure_grid` is left as it was
+///   while the structures move, so a map that carries a grid must be gridded again
+///   (buildStructureGrid) before it is queried.
 /// \detail Grid rule for one turn on a w x h layer: the result is h wide, w high and
 ///   new[iy'][ix'] = old[h-1-ix'][iy'], normal (nx, ny) -> (-ny, nx); a flip is
 ///   new[iy][ix] = old[iy][w-1-ix], nx -> -nx. Rigid: sampleGround(result, T(p)) equals

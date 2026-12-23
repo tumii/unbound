@@ -234,9 +234,20 @@ struct BoundaryContact {
 /// face in open air. k_solid regions are not affected by this paragraph. A k_layer_gap void
 /// takes no rock test, so its whole boundary is a wall from inside; bakeMap refuses two such
 /// voids of one gap whose footprints touch, whose shared edge would otherwise hold a body back.
+/// Equals `nearestBoundariesWithin` with an infinite reach.
 /// \pre Every layer height of `map` is finite (MapLayer).
 std::vector<BoundaryContact> nearestBoundaries(GameMap const& map,
                                                FootprintCylinder const& cylinder);
+
+/// \brief `nearestBoundaries` without the boundaries farther than `reach_mm` from the cylinder's
+///   axis.
+/// \pre `reach_mm >= 0`, infinity allowed; every layer height of `map` is finite (MapLayer).
+/// \detail Exactly the contacts of `nearestBoundaries(map, cylinder)` with
+///   `|signed_distance_mm| <= reach_mm`, in the same order, bit for bit. A `reach_mm` above
+///   `radius_mm` adds no candidate region: those come from the cylinder's radius alone. Pure.
+std::vector<BoundaryContact> nearestBoundariesWithin(GameMap const& map,
+                                                     FootprintCylinder const& cylinder,
+                                                     MilliMeterF64 reach_mm);
 
 /// \brief How far a horizontal sweep gets before the footprint first
 /// reaches a region boundary.
@@ -246,6 +257,9 @@ std::vector<BoundaryContact> nearestBoundaries(GameMap const& map,
 struct BoundarySweep {
     bool hit = false;
     double travel = 1.0;
+    /// \brief The region whose boundary gives `travel`: the lowest id on a tie; meaningless when
+    ///   `hit` is false.
+    std::uint32_t region = 0;
 };
 
 /// \brief Sweeps `start` horizontally to (end_x_mm, end_y_mm) -- its z span
@@ -281,9 +295,13 @@ struct BoundarySweep {
 /// sweep stops at the first crossing of its boundary, whether or not rock stands outside at
 /// that crossing. A sweep inside such a region whose three boundary points all lack rock at its
 /// height leaves it unhindered.
+///
+/// Regions whose id is in `skipped` are not considered, so a caller that passes `region` of one
+/// sweep gets the next boundary on the same path.
 /// \pre Every layer height of `map` is finite (MapLayer).
 BoundarySweep sweepBoundaries(GameMap const& map, FootprintCylinder const& start,
-                              MilliMeterF64 end_x_mm, MilliMeterF64 end_y_mm);
+                              MilliMeterF64 end_x_mm, MilliMeterF64 end_y_mm,
+                              std::span<std::uint32_t const> skipped = {});
 
 /// \brief A circular plan-view footprint at one height -- what bearingFace
 /// needs: which face bears the body is a question about the disc's

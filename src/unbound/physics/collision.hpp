@@ -84,7 +84,6 @@ bool capsuleCapsuleOverlap(Vec3<Length> const& bottom_a, Vec3<Length> const& top
 ///   substep boundary).
 /// \detail Clamped to a sane cap so a degenerate huge displacement can't make a sweep arbitrarily
 ///   expensive.
-/// \todo ISSUE 26-09-28-14 Rail slugs tunnel through structures thinner than 1.5 m
 int chooseSweepSubstepCount(Length relative_displacement, Length combined_radius);
 
 /// \brief Sweeps two spheres, each linearly interpolated from its own start to end position over
@@ -196,13 +195,20 @@ std::vector<std::pair<int, int>> sweptAabbOverlapPairs(std::vector<Aabb> const& 
 // (unit, pointing out of the surface toward the capsule), `penetration`, and `*contact_point`
 // (nullable) are filled only on a true return.
 //
+// Axis partly or wholly inside a solid: the depth along a direction n is how far the whole axis
+// must move along n to leave the solid, and `normal` and `penetration` give the least such move
+// found plus the radius, so one push by normal * penetration parts the two. For a convex solid
+// (box, wedge, frustum) it is the least of all moves; what the others do is stated at each test.
+// `*contact_point` lies on the solid's surface, where the moved axis touches it. For an axis of
+// zero length (a sphere) the move is the one through the face nearest to its centre.
+//
 // The frustum and the sphere are solids of revolution about a vertical axis and ignore yaw; their
 // tests work in world axes directly (see each test). The bend is the arc's cross-section revolved
 // about a vertical axis; its test works in the meridian half-plane (see capsuleBendOverlap).
 //
 // The arc is a solid thick-walled pipe: the annular sector between its inner
 // and outer shells, extruded, finished with a straight or rounded lip at each
-// sweep end. The capsule is pushed out of whichever face it is nearest, so it
+// sweep end. A capsule whose axis is inside the wall is pushed out whole, so it
 // can neither fall through the ride surface, pass through the wall from behind,
 // nor tunnel a sweep-end lip (arc_concave only selects the ride face for
 // Phase 2 support, unused here).
@@ -216,18 +222,23 @@ std::vector<std::pair<int, int>> sweptAabbOverlapPairs(std::vector<Aabb> const& 
 ///   Outside: true when the axis segment comes closer than `radius`; penetration = radius -
 ///   distance, the normal points from the nearest solid point toward the segment (+z when the
 ///   two coincide), the contact is that point.
-///   Axis inside the solid: pushed out through the face of least depth at the midpoint of the
-///   axis's overlap with the solid; penetration = radius + depth, the normal is that face's
-///   outward normal (tilted up for a positive inset, down for a negative one), the contact is the
-///   exit point (midpoint + normal * depth). An exact depth tie between faces takes the first in
-///   the order bottom, top, -y, +x, +y, -x.
-///   With all insets 0 the results are exactly the plain-box results: the box is solved as the
-///   x-z rectangle extruded along local y, the exit taken through the face of least depth.
+///   Axis partly or wholly inside the solid: pushed out by the least move, along a face normal or
+///   level away from an edge, that takes the whole axis out; penetration = radius + that move, the
+///   normal is its unit direction (a side face's is tilted up for a positive inset, down for a
+///   negative one). With the foot 1000 mm below the top of a large box, the penetration is 1000 +
+///   radius, however long the axis. The contact is, for a face crossed by the axis, the exit point
+///   of the axis end deepest along the normal (end + normal * move); for a face parallel to the
+///   axis, that of the middle of the axis's stretch inside the solid; for an edge, the edge's
+///   point nearest the moved axis. An exact tie takes a face before an edge, and the first face in
+///   the order bottom, top, -y, +x, +y, -x. An axis that only touches the surface has a move of 0.
+///   A plain box (all insets 0) is solved as the x-z rectangle extruded along local y, with the
+///   same rules; an exact tie takes the first in the order bottom, +x, top, -x, then the nearer y
+///   face.
 ///   Tilted (structureTilted: pitch_rad or roll_rad non-zero): the solid is the convex hull of
 ///   structureCorners(box), placed by structureAxes, and the test is exact against it for the axis
-///   in its tilted local direction. Axis partly inside the solid: the axis's stretch inside every
-///   face plane is found, its midpoint pushed out through the face of least depth; penetration =
-///   radius + depth, the normal is that face's outward world normal, the contact the exit point.
+///   in its tilted local direction. Axis partly or wholly inside the solid: the same least move,
+///   the edge directions being the ones square to the edge and to the axis (so level in the
+///   world); the normal is given in the world.
 ///   Otherwise true when the axis comes closer than `radius` to the solid: penetration = radius -
 ///   distance, the normal points from the nearest solid point toward the axis (world +z when the
 ///   two coincide), the contact is that point. These are the untilted rules, so at pitch = roll =
@@ -246,9 +257,10 @@ bool capsuleBoxOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& c
 ///   output-parameter semantics.
 ///   Untilted: the ramp's triangular x-z cross-section (z = -half_z at local -x rising to +half_z
 ///   at +x, vertical back face at +x) extruded along local y over [-half_y, half_y], with the
-///   box's outside and inside rules. Tilted (structureTilted): the convex hull of
-///   structureCorners(wedge), placed by structureAxes, with the tilted box's rules
-///   (capsuleBoxOverlap).
+///   box's outside and inside rules: an axis inside leaves by the least move, along a face normal
+///   or level away from an edge (over the thin end at -x too), that takes the whole axis out.
+///   Tilted (structureTilted): the convex hull of structureCorners(wedge), placed by structureAxes,
+///   with the tilted box's rules (capsuleBoxOverlap).
 /// \pre `wedge.kind == StructureKind::k_wedge`.
 /// \pre A tilted wedge has half_x_mm, half_y_mm, half_z_mm > 0.
 bool capsuleWedgeOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& capsule_top,
@@ -272,6 +284,21 @@ bool capsuleWedgeOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const&
 ///   that clears the 2D overlap). Beyond an end (|py| > length/2) the normal and penetration are
 ///   the level ones against the lifted end cross-section. Either way the contact is c lifted by
 ///   slope * cy. At slope 0 the outputs are exactly the level ones.
+///   True when the axis comes closer than `radius` to the solid, or lies inside it. Outside:
+///   penetration = radius - distance, the normal from the nearest solid point toward the axis
+///   (+z in the cross-section when the two coincide within the arc's length).
+///   Inside the wall, partly or wholly (any stretch of the axis in it, across a cut or a lip too):
+///   penetration = radius + the move that takes the whole axis out of the cross-section, the normal
+///   its direction. The cross-section is not convex: the move is the shortest of a fixed set
+///   (radially or level over a shell; along a straight cut's normal or past its corners; away from
+///   a rounded lip) that clears the axis, so a slightly shorter one can exist. When none of them
+///   clears it, the move takes the middle of the axis's longest stretch inside to the nearest face,
+///   and more pushes may be needed. The pipe's length ends are never the way out. A sphere leaves
+///   through the nearest face. Past a length end, over the end's face, the nearest solid point is
+///   on that face: distance |py| - length/2, normal along the pipe's axis. A rounded lip is an
+///   exact half circle. On the pipe's own axis line the distance is the inner shell's radius. For a
+///   sloped arc these distances are the ones in the lifted cross-section, before the division by k,
+///   so one push may fall short and a few may be needed.
 /// \pre `arc.kind == StructureKind::k_arc`.
 bool capsuleArcOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& capsule_top,
                        Length radius, StructurePrimitive const& arc, Vec3<double>* normal,
@@ -287,23 +314,25 @@ bool capsuleArcOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& c
 ///   axis is the vertical segment at in-plane coordinate s -- exactly capsuleArcOverlap's in-plane
 ///   solve for a level arc at the same (s, z): true when the segment comes closer than `radius`
 ///   to the section (penetration = radius - distance, the in-plane normal from the nearest
-///   section point toward the segment, +z when they coincide) or when the segment's nearest point
-///   lies inside the section (penetration = radius + depth to the nearest face, the normal that
-///   face's outward in-plane normal). The in-plane normal (n_s, n_z) is lifted to (n_s * u(phi),
-///   n_z), u(phi) = (cos(yaw + phi), sin(yaw + phi)); the contact is the in-plane section point
-///   (c_s, c_z) placed at centre + (bend_radius_mm + c_s) * u(phi) and height center_z + c_z. So a
-///   capsule resting on a concave corner's floor gets a normal of about +z, one against its outer
-///   wall a normal pointing back toward the bend axis.
-///   Out of range: against the nearer (by 3D distance) of the two end cross-sections, each the
-///   planar section in the vertical plane through the bend axis along u(0) or u(bend_rad): the
-///   segment is projected onto that plane (in-plane s' = its distance along u minus
-///   bend_radius_mm, perpendicular offset w along u rotated +90 degrees), the distance is
-///   sqrt(d2^2 + w^2) with d2 the in-plane distance to the section (0 when the projection lies
-///   inside it), true when that is below `radius`, penetration = radius - distance, the normal
-///   pointing from the nearest section point toward the segment (+z when they coincide), the
-///   contact that section point.
-///   A capsule on a bowl's axis (d == 0) is solved in the phi = 0 half-plane. Outputs (normal,
-///   penetration, nullable contact) are written only on a true return.
+///   section point toward the segment, +z when they coincide) or when any stretch of the segment
+///   lies inside the section (penetration = radius + the move that takes the whole segment out,
+///   the normal its in-plane direction, both as in capsuleArcOverlap). The move is judged in this
+///   half-plane alone: near a bowl's axis it can lead across the bend axis into the wall on the
+///   other side, and a second push is needed. The in-plane normal (n_s,
+///   n_z) is lifted to (n_s * u(phi), n_z), u(phi) = (cos(yaw + phi), sin(yaw + phi)); the contact
+///   is the in-plane section point (c_s, c_z) placed at centre + (bend_radius_mm + c_s) * u(phi)
+///   and height center_z + c_z. So a capsule resting on a concave corner's floor gets a normal of
+///   about +z, one against its outer wall a normal pointing back toward the bend axis. Out of
+///   range: against the nearer (by 3D distance) of the two end cross-sections, each the planar
+///   section in the vertical plane through the bend axis along u(0) or u(bend_rad): the segment is
+///   projected onto that plane (in-plane s' = its distance along u minus bend_radius_mm,
+///   perpendicular offset w along u rotated +90 degrees), the distance is sqrt(d2^2 + w^2) with d2
+///   the in-plane distance to the section (0 when the projection lies inside it; a bowl's section
+///   reaches the bend axis and stops there in a straight edge), true when that is below `radius`,
+///   penetration = radius - distance, the normal pointing from the nearest section point toward the
+///   segment (+z when they coincide), the contact that section point. A capsule on a bowl's axis (d
+///   == 0) is solved in the phi = 0 half-plane. Outputs (normal, penetration, nullable contact) are
+///   written only on a true return.
 /// \pre `bend.kind == StructureKind::k_bend`; radius_mm > 0, thickness_mm >= 0, sweep_rad > 0,
 ///   0 < bend_rad <= 2*pi; a corner (bend_radius_mm > 0) has bend_radius_mm >= radius_mm +
 ///   (arc_concave ? thickness_mm : 0); a bowl (bend_radius_mm == 0) has its section angles
@@ -320,15 +349,17 @@ bool capsuleBendOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& 
 ///   capsule axis is the vertical segment at s = d, its horizontal distance from the frustum
 ///   axis. Outside: true when the axis segment comes closer than `radius` to the solid;
 ///   `penetration = radius - distance`, the normal points from the nearest solid point toward the
-///   axis (+z when the two coincide), `*contact_point` is that solid point. Axis segment inside
-///   the solid: true, pushed out through the nearest of side, top disc and bottom disc at the
-///   midpoint of the axis's overlap with the section, `penetration = radius + depth`, the normal
-///   that face's outward normal, `*contact_point` the exit point on that face. The meridian
+///   axis (+z when the two coincide), `*contact_point` is that solid point. Axis segment partly or
+///   wholly inside the solid: true, pushed out by the least move, along the normal of the side, top
+///   disc or bottom disc or level away from the wider disc's rim, that takes the whole axis out;
+///   `penetration = radius + that move`, the normal its direction, `*contact_point` the exit point
+///   (capsuleBoxOverlap's contact rules; the rim point for a level move). The meridian
 ///   normal is lifted to 3D along the horizontal direction from the frustum axis to the capsule
-///   axis; on the frustum's own axis (d == 0) world +x stands in for it. So a capsule resting on
-///   the top disc gets normal +z, one under the bottom disc -z, and one against the side the
-///   side's outward normal (horizontal for a cylinder, tilted up by the taper for a narrowing
-///   top, down for a widening one). Outputs are written only on a true return.
+///   axis; on the frustum's own axis (d == 0) world +x stands in for it; a level way out then leads
+///   along world -x on a tapering frustum, +x on a cylinder. So a capsule resting on the top disc
+///   gets normal +z, one under the bottom disc -z, and one against the side the side's outward
+///   normal (horizontal for a cylinder, tilted up by the taper for a narrowing top, down for a
+///   widening one). Outputs are written only on a true return.
 /// \pre `frustum.kind == k_frustum`, `frustum.radius_mm > 0`, `frustum.top_radius_mm >= 0`,
 ///   `frustum.half_z_mm > 0`; capsule axis upright (bottom and top share x and y).
 bool capsuleFrustumOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& capsule_top,
@@ -340,6 +371,10 @@ bool capsuleFrustumOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> cons
 ///   the segment's z span, at the axis's x/y) is closer than `sphere.radius_mm + radius`; the
 ///   normal points from the centre toward that point (+z when they coincide), `penetration = R +
 ///   radius - distance`, and `*contact_point` is the sphere's surface point along the normal.
+///   One push by normal * penetration parts the two, except when the axis passes through the
+///   centre: the +z normal is then a stand-in, and the part of the axis below the centre can still
+///   be inside after the push: with b the length of the axis below the centre,
+///   ceil(b / (`sphere.radius_mm` + `radius`)) + 1 pushes part the two.
 ///   Yaw ignored. Outputs are written only on a true return.
 /// \pre `sphere.kind == k_sphere`, `sphere.radius_mm > 0`; capsule axis upright.
 bool capsuleSphereOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& capsule_top,

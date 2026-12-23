@@ -31,6 +31,9 @@ struct SkiSurface {
     /// For `kind == k_structure`, the `surface` of the solid that bears the field (a map structure
     /// or a deployable); k_structured for terrain, a region and when nothing is found.
     StructureSurface solid_surface = StructureSurface::k_structured;
+    /// Whether `distance` is the same at every query range (within 1e-6 mm). False for a structure
+    /// arc with `slope != 0`, whose distance can read longer the longer the range.
+    bool distance_exact = true;
 };
 
 /// \brief The up direction the ski field's hemisphere, steepness and horizontal tests use for
@@ -52,11 +55,14 @@ struct SkiSurface {
 ///   - region boundaries: `boundaryPushOuts` of `bodyCylinder(feet, radius + k_ski_range,
 ///     height)`, with distance `k_ski_range - penetration`.
 ///   A candidate counts when `distance <= k_ski_range` and `dot(normal, up) >=
-///   -k_ski_overhang_slack`, and its distance is floored at 0. The least distance wins; ties go to
-///   the greater `dot(normal, up)`, then terrain before structure before region, then the lower
-///   solid (or region push) index. `found` is false, `kind` `k_none`, when nothing counts. A
+///   -k_ski_overhang_slack`. The least distance wins, compared before the floor at 0: of two solids
+///   the body is in, the one it is deeper in. At a flush joint of two solids that is the face the
+///   body is over, not the covered edge beside it. Ties go to the greater `dot(normal, up)`, then
+///   terrain before structure before region, then the lower solid (or region push) index. The
+///   reported distance is floored at 0. `found` is false, `kind` `k_none`, when nothing counts. A
 ///   structure candidate carries its solid's `surface` as `solid_surface`; terrain and region
-///   candidates carry k_structured. The choice and tie-breaks do not read it. Pure:
+///   candidates carry k_structured. `distance_exact` is false exactly when the winner is a
+///   structure arc with `slope != 0`. The choice and tie-breaks read neither. Pure:
 ///   `solids` is the same set `step()` receives (`SolidSet{map, deployableSolids(...)}`: the map
 ///   structures first, then the deployables). Equals `skiSurfaceWithin` at
 ///   `k_ski_range`.
@@ -74,7 +80,11 @@ struct SkiSurface {
 ///   `skiSurfaceWithin(map, solids, feet, volume, up, k_ski_range)` (same fields, bit for bit).
 ///   A surface at distance `d` from the capsule is found for every `range >= d` and not for
 ///   `range < d`. Its reported `distance` and `normal` do not depend on `range` (terrain
-///   exactly, structures and regions within 1e-6 mm and 1e-9). Pure.
+///   exactly, structures and regions within 1e-6 mm and 1e-9), except the `distance` of a
+///   structure arc with `slope != 0` (`distance_exact` false). Over such an arc's length a gap `g`
+///   reads as `range * (1 - 1 / k) + g / k`, with `k` of `capsuleArcOverlap` (collision.hpp):
+///   where `k > 1` longer than `g`, and longer the longer the range. Beside its end face and where
+///   the normal is level the distance reads exact. Pure.
 [[nodiscard]] SkiSurface skiSurfaceWithin(GameMap const& map, SolidSet solids,
                                           Vec3<Length> const& feet, Capsule const& volume,
                                           Vec3<double> const& up, Length range);

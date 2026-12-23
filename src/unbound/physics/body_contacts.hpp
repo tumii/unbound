@@ -41,9 +41,10 @@ struct BodyContacts {
     VolumeContact end_contact;
     /// `effectivePlayBounds(map)`.
     PlayBoundsMm bounds;
-    /// The sum of the upward lifts this tick's step contacts applied (resolveBodyContacts step
-    /// (4): the mid-sweep pass-through lift and the deferred step lift). 0 when no step contact
-    /// lifted the body. >= 0. Never includes the ground or ceiling clamps of step (6).
+    /// How far step contacts lifted the body this tick (resolveBodyContacts step (4)): the lifts
+    /// onto the steps in its way, less the way it went down again after them, plus the step lift at
+    /// its end pose. 0 when no step contact lifted the body. >= 0; more than k_step_height_mm when
+    /// it climbed several steps. Never includes the ground or ceiling clamps of step (6).
     Length step_lift{};
 };
 
@@ -55,10 +56,9 @@ struct BodyContacts {
 /// \detail Order: (1) `feet = start_feet + velocity * k_physics_tick`; (2) the play area;
 ///   (3) region boundaries: a swept footprint stops at the first boundary crossing, a footprint
 ///   already touching one slides in pieces, then push-outs; (4) structures and deployables in
-///   `solids`: a swept capsule stops at its first contact and resolves each contact by its ledge
-///   kind (below), one already overlapping at the start resolves the contacts of its end pose;
-///   (5) the layer
-///   pinch clip (only while `start_face` is a layer face); (6) the ceiling, then the ground, of
+///   `solids`: the capsule moves to the first solid on its path and slides on along it (below);
+///   (5) the layer pinch clip (only while `start_face` is a layer face); (6) the ceiling, then the
+///   ground, of
 ///   `end_contact`; (6b) the solid backstop: when `nearestOpenFeetZ(map, feet.x, feet.y, feet.z,
 ///   capsule height, k_ground_epsilon_mm)` has a value (the feet still inside rock, which movement
 ///   never reaches: a body spawned or teleported into a column whose layers crossed, or into
@@ -73,50 +73,60 @@ struct BodyContacts {
 ///   above, so a later contact in the same tick sees the velocity the earlier ones left; a tick
 ///   with no contact leaves both sums 0. Nothing else (the ski field's layer spring, edge or lock
 ///   assist, friction, drag) contributes.
-///   Structure ledges (step 4): every structure contact is classified by classifyLedgeContact
-///   (step_up.hpp) against `volume`, with base feet = the pose the contacts were found at (the
-///   hit pose, else the end pose) with z raised to max(that z, the sweep's start z). The first
-///   sweep runs from `start_feet` to the integrated feet; at most one more sweep follows a
-///   mid-sweep floor slide (b), and every start touch (b) sweeps again without counting.
-///   Terms: a sweep's hit pose is `sweep start + (sweep end - sweep start) * hit_t`, with
-///   `hit_t` from sweptStructureContacts (0 when the capsule touches a solid at the sweep's
-///   start). A floor face is a k_face contact with `normal.z >= k_walk_support_cos`. A set of
-///   contacts is floor-only when each is k_step or a floor face and at least one is a floor face.
-///   A sweep whose contacts at `hit_t == 0` are floor-only and whose floor faces all belong to
-///   convex solids (box, wedge, frustum, sphere, capsule; not arc or bend) is a start touch, not
-///   an overlap; any other contact at `hit_t == 0` is an overlap.
-///   (a) A mid-sweep hit (`hit_t > 0`) whose contacts are all k_step, and for which
-///   `steppedSweepLift(solids, sweep start, sweep end, volume)` has a value, keeps the whole move
-///   (no stop at the hit), lifts the feet by that value and resolves a contact along (0, 0, 1)
-///   when it is > 0.
-///   (b) Floor slide: a start touch, or a floor-only mid-sweep hit that is not (a) on the first
-///   mid-sweep slide of the tick, does not stop the body. From the hit pose, each k_face contact
-///   in contact order pushes the feet along its normal by its penetration and resolves along
-///   that normal; the rest of the move, `(1 - hit_t)` of it, loses its component into each of
-///   those normals (only where `dot(rest, normal) < 0`). The next sweep runs from the pushed pose
-///   over that rest and no longer tests the convex solids of those k_face contacts (a body
-///   moving along or away from a convex solid's face cannot enter it); a later mid-sweep hit
-///   follows (a), (b) when no mid-sweep slide happened yet, else (c). So a body pressed onto or
-///   resting on a walkable top keeps its whole move along it, at any speed and for every suit,
-///   while a wall, a too-high edge or a steeper face met later in the same tick still stops it
-///   and a step met later still lifts it.
-///   (c) Otherwise the body stops at the hit pose (or, after an overlap, stays at the end pose
-///   and takes the contacts queryStructureContacts finds there) and the contacts resolve in
-///   `solids` order by kind:
+///   Structures and deployables (step 4): the body moves from `start_feet` toward the feet steps
+///   (1) to (3) left, in at most four straight legs. No solid on the way is passed through, however
+///   thin and at any speed, whether the body touches something at the start or not. A solid the
+///   body touches is not looked for on the way; its contact is resolved where the body ends. A leg
+///   starts at `from` with the motion `rest` that is left:
+///   - Touched: every solid the body touches at `from` (touchedSolids with `rest`) is classified by
+///     classifyLedgeContact (step_up.hpp) against `volume` with the feet at `from`, also one `rest`
+///     only runs along or leads into within rounding. A k_step edge whose top lies more than 0.01
+///     mm above the feet (stepRise) is a step, unless it was refused (below). All others are faces:
+///     k_face with its normal, k_wall and a refused step with the unit horizontal part of it, a
+///     k_step edge with a lower top with (0, 0, 1). In a clamped session a face's normal loses its
+///     part across the slice and is made a unit vector again, so the body stays on the slice line;
+///     a face that has none left there does not count.
+///   - Faces: each resolves as a contact at `from`. A velocity that still leads into one of them
+///     then becomes its longest part that leads into none (slideAlong); that part removed counts in
+///     neither sum. The motion becomes the longest part of `rest` that leads into none of the
+///     faces, also not into one `rest` itself only ran along. So a body resting on or pressed onto
+///     a floor, a wall or a pipe keeps its whole move along it, and one held between two walls has
+///     no speed left that it does not move with.
+///   - Steps the motion then leads into are climbed: when the capsule can go straight up by the
+///     height of the highest such top above the feet (verticalWay), a contact along (0, 0, 1)
+///     resolves, the body is lifted by that height, its motion loses its sinking part, and the leg
+///     starts again from there. Without the headroom, or after three such lifts in one leg, those
+///     steps are refused: the leg starts again with them as walls.
+///   - Move: the body goes on past the solids it touches to the first other one (sweepPastTouched).
+///     Once it has climbed, it is swept at least 1 mm higher than it is, so that the edge it just
+///     climbed is not in its way. The next leg starts at the solid it met, with the motion that is
+///     left. That solid is then touched, so the body slides on along it or climbs it in the same
+///     tick; one met head-on ends the move. The legs end without such a solid, or with the fourth.
+///
+///   Every step met on the way takes a leg, so three are climbed in one tick, one less for every
+///   other solid the body meets. A body that meets a fourth stands at its edge for the rest of the
+///   tick and keeps its horizontal speed.
+///   A body that climbed goes straight down again at the end, by at most what it climbed, as far as
+///   it is free. A body that touched, met and climbed nothing has no contact. Otherwise the
+///   contacts at its place (capsuleContacts, and the solid the last leg met unless that is a step)
+///   are classified with the feet there and resolve in this order, each kind in `solids` order:
 ///   k_face pushes along the contact normal by its penetration and resolves along that normal;
-///   k_wall pushes along the unit horizontal part `out` of the normal by
-///   `wallSeparation(solid, feet, volume, out)` and resolves along `out`; k_step is deferred.
-///   After them, when any k_step contact was seen, the feet are lifted by
-///   `stepLift(solids, feet, volume, k_step_height_mm + max(sweep start z - feet.z, 0))` with a
-///   contact along (0, 0, 1) when the lift is > 0; when stepLift gives std::nullopt (no
-///   headroom), every k_step contact resolves as a k_wall instead. A step contact's response is
-///   `resolveContactVelocity(velocity, (0, 0, 1), k_impact_bounce_fraction)`: a body moving down
-///   at `w = -velocity.z > 0` leaves with `velocity.z = k_impact_bounce_fraction * w` (the small
-///   rebound of every contact) and adds `w` to `removed_normal_speed` and its contactHitpoints to
-///   `impact_demand` like any contact; a body with `velocity.z >= 0` keeps its velocity and adds
-///   nothing. A rubber patch takes the reflection instead, as for every contact (below). A wall
-///   contact's response is along the horizontal unit normal. Horizontal velocity is unchanged by
-///   a step.
+///   k_wall pushes along the unit horizontal part `out` of the normal by `wallSeparation(solid,
+///   feet, volume, out)` and resolves along `out`; for the k_step contacts the feet are lifted by
+///   `stepLift(solids, feet, volume, k_step_height_mm)`, and when that gives std::nullopt (no
+///   headroom) each resolves as a k_wall instead. A k_face or k_wall contact less than 4 mm deep
+///   only moves the body and leaves its velocity and both sums, when the last leg neither touched
+///   its solid at its start nor met it: such a solid is the next flush block of a wall the body
+///   slides along, not one it ran into. These contacts keep their full normals in a clamped session
+///   too. A body that starts inside a solid is pushed out of it only here.
+///
+///   A lift resolves a contact along (0, 0, 1), as `resolveContactVelocity(velocity, (0, 0, 1),
+///   k_impact_bounce_fraction)`: a body moving down at `w = -velocity.z > 0` leaves with
+///   `velocity.z = k_impact_bounce_fraction * w` (the small rebound of every contact) and adds `w`
+///   to `removed_normal_speed` and its contactHitpoints to `impact_demand` like any contact; a body
+///   with `velocity.z >= 0` keeps its velocity and adds nothing. A rubber patch takes the
+///   reflection instead, as for every contact (below). Horizontal velocity is unchanged by a step.
+///   The result is the same with and without a structure grid.
 ///   Region boundaries: a body whose footprint already touches a region boundary at tick start
 ///   (the boundary sweep's `travel == 0`) moves its lateral displacement in equal pieces no longer
 ///   than half its capsule radius, each followed by the push-outs of every region boundary the
@@ -153,6 +163,11 @@ struct BodyContacts {
 ///   other contact resolves as before. An empty span gives exactly the result without patches.
 ///   Pure.
 /// \todo ISSUE 26-08-03-02 Capsule and projectile map-collision ordering
+/// \todo ISSUE 26-12-22-55 A wall beside a lifted body is not kept clear of: along flush blocks
+///   shorter than 100 mm, or in a corner past a block that stands out by less than 1 mm, the body
+///   can be pushed off the wall and lose way.
+/// \todo ISSUE 26-12-22-56 A falling body wedges between a wall and a wall edge
+/// \todo ISSUE 26-12-22-57 Steps of 149 mm that are only 250 mm deep throw a body back
 [[nodiscard]] BodyContacts resolveBodyContacts(Vec3<Length> const& start_feet,
                                                Vec3<Speed> const& velocity, Capsule const& volume,
                                                KilogramF64 mass, std::optional<FaceId> start_face,

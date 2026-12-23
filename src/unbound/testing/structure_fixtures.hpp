@@ -4,10 +4,13 @@
 /// \brief Predicates and searches over a map's structures that tests share.
 #pragma once
 
+#include <cmath>
 #include <cstddef>
+#include <numbers>
 #include <optional>
 
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/common/vec3.hpp"
 #include "unbound/structure/structure_primitive.hpp"
 
 namespace unbound::testing {
@@ -35,6 +38,26 @@ namespace unbound::testing {
         }
     }
     return best;
+}
+
+/// \brief A tall 2 m square block whose upright corner lies at `corner_mm` and points along `out`.
+/// \detail A plain box (isPlainBox) with half extents 1000, 1000 and 20,000 mm, centred at
+///   `corner_mm`'s height.
+/// \pre `out` is a horizontal unit vector.
+[[nodiscard]] inline StructurePrimitive cornerPointing(Vec3<double> const& corner_mm,
+                                                       Vec3<double> const& out) {
+    constexpr double k_half_mm = 1000.0;
+    Vec3<double> const centre = corner_mm - out * (k_half_mm * std::numbers::sqrt2);
+    StructurePrimitive block;
+    block.kind = StructureKind::k_box;
+    block.center_x_mm = centre.x;
+    block.center_y_mm = centre.y;
+    block.center_z_mm = centre.z;
+    block.half_x_mm = k_half_mm;
+    block.half_y_mm = k_half_mm;
+    block.half_z_mm = 20'000.0;
+    block.yaw_rad = std::atan2(out.y, out.x) + std::numbers::pi / 4.0;
+    return block;
 }
 
 }  // namespace unbound::testing

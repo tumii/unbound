@@ -94,9 +94,9 @@ bool boomPointClear(GameMap const& map, std::vector<CameraObstacle> const& obsta
 
 /// \brief Every structure of `map` whose bounds, padded by `pad_mm`, overlap the box [lo, hi],
 ///   in `map.structures` order.
-/// \detail A structure that contains a point of the padded box has its grid box (a bound of its
-///   bounding sphere) meet the padded box, so the grid candidates hold every structure the
-///   bounds filter keeps.
+/// \detail The grid box contains its solid, so a structure that contains a point of the padded box
+///   has its grid box meet the padded box: the grid candidates hold every such structure. One
+///   whose grid box misses the padded box is left out even when its bounds overlap the box.
 std::vector<CameraObstacle> boomObstacles(GameMap const& map, Vec3 const& lo, Vec3 const& hi,
                                           double pad_mm) {
     std::vector<CameraObstacle> out;

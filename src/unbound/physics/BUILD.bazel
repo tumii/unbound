@@ -24,6 +24,24 @@ cc_test(
     ],
 )
 
+# Smoke: an idle agent of each suit on a flat floor regenerates its suit's rate over one second of
+# stepWorld from an empty pool.
+cc_test(
+    name = "energy_regen_smoke_test",
+    srcs = ["energy_regen_smoke_test.cc"],
+    deps = [
+        ":sim",
+        ":types",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:suit",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Smoke: the jet ground-effect cast and a 300 m cast on a loaded classic map, with the structure
 # grid loadMap builds and with it cleared.
 cc_test(
@@ -204,8 +222,10 @@ cc_library(
         "deployable_step.cpp",
         "entity.cpp",
         "explosion.cpp",
+        "first_hit.cpp",
         "flag_hit_volume.cpp",
         "flag_step.cpp",
+        "free_flight.cpp",
         "grapple.cpp",
         "grapple_step.cpp",
         "hand_weapons.cpp",
@@ -224,6 +244,7 @@ cc_library(
         "speed_lance.cpp",
         "step_up.cpp",
         "surface_contact.cpp",
+        "touched_solids.cpp",
         "vitals_step.cpp",
         "volume_contact.cpp",
         "world_step.cpp",
@@ -239,8 +260,10 @@ cc_library(
         "buckler_dome_hit.hpp",
         "deployable_fall.hpp",
         "deployable_step.hpp",
+        "first_hit.hpp",
         "flag_hit_volume.hpp",
         "flag_step.hpp",
+        "free_flight.hpp",
         "grapple.hpp",
         "grapple_step.hpp",
         "hand_weapons.hpp",
@@ -254,6 +277,7 @@ cc_library(
         "ski_step.hpp",
         "speed_lance.hpp",
         "step_up.hpp",
+        "touched_solids.hpp",
         "vitals_step.hpp",
     ],
     visibility = ["//visibility:public"],
@@ -268,10 +292,14 @@ cc_library(
         "//src/unbound/world:map_data",
         "//src/unbound/world:structure_contains",
         "//src/unbound/world:structure_frame",
+        "//src/unbound/world:structure_grid",
         "//src/unbound/world:structure_section",
+        "//src/unbound/world:structure_shape",
+        "//src/unbound/world:structure_sphere",
         "//src/unbound/world:volume_sample",
         "//unbound/common:angle",
         "//unbound/common:extension",
+        "//unbound/common:golden_section",
         "//unbound/common:suit",
         "//unbound/common:types",
         "//unbound/common:units",
@@ -541,6 +569,58 @@ cc_test(
     ],
 )
 
+# capsuleStructureOverlap for an axis partly or wholly inside every solid kind: one push parts the
+# two, no shorter move does, a pipe's wall is never missed, a sphere leaves by the nearest face.
+cc_test(
+    name = "axis_inside_solid_test",
+    srcs = ["axis_inside_solid_test.cc"],
+    deps = [
+        ":sim",
+        ":types",
+        "//src/unbound/world:structure_contains",
+        "//src/unbound/world:structure_frame",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/structure:structure_primitive",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# resolveAgentCollisions' push against walls, slopes, ceilings and heads, and crowds pressed against
+# the world through stepWorld.
+cc_test(
+    name = "agent_push_test",
+    srcs = ["agent_push_test.cc"],
+    deps = [
+        ":sim",
+        ":solid_set",
+        ":types",
+        "//src/unbound/testing:agent_fixtures",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:structure_frame",
+        "//src/unbound/world:volume_sample",
+        "//unbound/common:angle",
+        "//unbound/common:suit",
+        "//unbound/common:types",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:suit",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:deployable",
+        "//unbound/state:events",
+        "//unbound/state:rules",
+        "//unbound/state:world",
+        "//unbound/structure:structure_primitive",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # capsuleArcOverlap on a sloped arc and capsuleBendOverlap, against the level arc's solve.
 cc_test(
     name = "pipe_collision_test",
@@ -548,7 +628,7 @@ cc_test(
     deps = [
         ":sim",
         ":types",
-        "//src/unbound/world:map_data",
+        "//src/unbound/world:structure_shape",
         "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/structure:structure_primitive",
@@ -576,6 +656,59 @@ cc_test(
         "//unbound/state:controls",
         "//unbound/state:rules",
         "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# firstHit at every solid kind against hand-computed contacts, and firstSolidHit's pick over a set.
+cc_test(
+    name = "first_hit_test",
+    srcs = ["first_hit_test.cc"],
+    deps = [
+        ":sim",
+        ":solid_set",
+        ":types",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:structure_grid",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# firstHit against a marched reference over random and near-grazing paths past every solid kind.
+cc_test(
+    name = "first_hit_march_test",
+    srcs = ["first_hit_march_test.cc"],
+    deps = [
+        ":sim",
+        ":types",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# firstSolidHit on baked maps: with and without the structure grid, and a point's flight at a pipe.
+cc_test(
+    name = "first_hit_map_test",
+    srcs = ["first_hit_map_test.cc"],
+    data = [
+        "//maps:katabatic_t2",
+        "//maps:ubd_skatepark",
+    ],
+    deps = [
+        ":sim",
+        ":solid_set",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:structure_grid",
+        "//unbound/common:vec3",
+        "//unbound/structure:structure_primitive",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -654,13 +787,20 @@ cc_test(
 cc_test(
     name = "surface_contact_test",
     srcs = ["surface_contact_test.cc"],
-    data = ["//maps:katabatic_t2"],
+    data = [
+        "//maps:arx_novena_ta",
+        "//maps:katabatic_t2",
+        "//maps:ubd_skatepark",
+        "//maps:ubd_tutorial",
+    ],
     deps = [
         "//src/unbound/testing:structure_fixtures",
         ":sim",
         ":solid_set",
         ":types",
         "//src/unbound/world:map_data",
+        "//src/unbound/world:structure_bounds",
+        "//src/unbound/world:structure_grid",
         "//src/unbound/world:structure_sphere",
         "//unbound/common:suit",
         "//unbound/common:units",
@@ -1468,7 +1608,10 @@ cc_test(
 cc_test(
     name = "grapple_step_test",
     srcs = ["grapple_step_test.cc"],
-    data = ["//maps:katabatic_t2"],
+    data = [
+        "//maps:katabatic_t2",
+        "//maps:ubd_skatepark",
+    ],
     deps = [
         "//src/unbound/testing:agent_fixtures",
         "//src/unbound/testing:structure_fixtures",
@@ -1476,6 +1619,7 @@ cc_test(
         ":solid_set",
         ":types",
         "//src/unbound/world:map_data",
+        "//src/unbound/world:structure_frame",
         "//unbound/common:suit",
         "//unbound/common:types",
         "//unbound/common:units",
@@ -1492,6 +1636,41 @@ cc_test(
         "//unbound/state:agent",
         "//unbound/state:controls",
         "//unbound/state:rope",
+        "//unbound/structure:structure_primitive",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "rope_deployable_test",
+    srcs = ["rope_deployable_test.cc"],
+    deps = [
+        ":sim",
+        ":solid_set",
+        "//src/unbound/testing:agent_fixtures",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/testing:structure_fixtures",
+        "//src/unbound/world:map_data",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:arm",
+        "//unbound/game:arm_item",
+        "//unbound/game:deployable",
+        "//unbound/kinematics:deployable",
+        "//unbound/kinematics:explosion",
+        "//unbound/kinematics:rope",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:deployable",
+        "//unbound/state:explosion",
+        "//unbound/state:projectile",
+        "//unbound/state:rope",
+        "//unbound/state:rules",
         "//unbound/structure:structure_primitive",
         "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
@@ -1822,6 +2001,120 @@ cc_test(
     ],
 )
 
+# stepProjectile's contact stages on hand-built maps: the first surface on the path answers.
+cc_test(
+    name = "round_first_hit_test",
+    srcs = ["round_first_hit_test.cc"],
+    deps = [
+        ":sim",
+        ":types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:structure_contains",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:projectile",
+        "//unbound/structure:structure_primitive",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Random shockwave parts and thrown grenades against the solids of the baked skatepark.
+cc_test(
+    name = "round_first_hit_map_test",
+    srcs = ["round_first_hit_map_test.cc"],
+    data = ["//maps:ubd_skatepark"],
+    deps = [
+        ":sim",
+        ":solid_set",
+        ":types",
+        "//src/unbound/testing:structure_fixtures",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:structure_contains",
+        "//src/unbound/world:structure_grid",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:arm",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:events",
+        "//unbound/state:projectile",
+        "//unbound/state:rules",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Bouncing rounds over joints of flush solids, along grooves, into corners and too small gaps.
+cc_test(
+    name = "round_joint_test",
+    srcs = ["round_joint_test.cc"],
+    data = ["//maps:ubd_skatepark"],
+    deps = [
+        ":sim",
+        ":types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:structure_contains",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:projectile",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# touchedSolids and sweepPastTouched on boxes and pipes: one, two and three faces, flush and stepped
+# joints, with and without the structure grid.
+cc_test(
+    name = "touched_solids_test",
+    srcs = ["touched_solids_test.cc"],
+    deps = [
+        ":sim",
+        ":solid_set",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:structure_grid",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Bouncing rounds past joints that must not be felt: leaving a face, along pipes, out of a trough.
+cc_test(
+    name = "round_set_back_test",
+    srcs = ["round_set_back_test.cc"],
+    data = ["//maps:ubd_skatepark"],
+    deps = [
+        ":sim",
+        ":types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:structure_contains",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:projectile",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The weapon is the projectile's, the blast's and the arm's
 # identity (projectile.hpp, explosion.hpp, weapon.hpp, loadout.hpp helpers).
 cc_test(
@@ -1871,6 +2164,25 @@ cc_test(
         "//unbound/common:vec3",
         "//unbound/game:flag",
         "//unbound/kinematics:flag_standing_pose",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "free_flight_test",
+    srcs = ["free_flight_test.cc"],
+    deps = [
+        ":sim",
+        ":types",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:projectile",
+        "//unbound/state:rules",
+        "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -2100,6 +2412,31 @@ cc_test(
 )
 
 cc_test(
+    name = "agent_path_test",
+    srcs = ["agent_path_test.cc"],
+    deps = [
+        ":sim",
+        ":solid_set",
+        ":types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:structure_grid",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/game:contact",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:tuning",
+        "//unbound/kinematics:volume",
+        "//unbound/state:rules",
+        "//unbound/structure:structure_primitive",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "body_contacts_test",
     srcs = ["body_contacts_test.cc"],
     deps = [
@@ -2273,6 +2610,7 @@ cc_test(
         "//unbound/common:units",
         "//unbound/common:weapon",
         "//unbound/game:direct_hit",
+        "//unbound/kinematics:tuning",
         "//unbound/state:agent",
         "//unbound/state:deployable",
         "//unbound/state:events",
@@ -2746,6 +3084,7 @@ cc_test(
         "//unbound/common:vec3",
         "//unbound/game:contact",
         "//unbound/kinematics:suit",
+        "//unbound/structure:structure_primitive",
         "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",

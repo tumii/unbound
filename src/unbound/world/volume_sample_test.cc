@@ -6,7 +6,9 @@
 #include <cmath>
 #include <cstdint>
 #include <functional>
+#include <iterator>
 #include <limits>
+#include <numbers>
 #include <optional>
 #include <random>
 #include <string>
@@ -16,6 +18,7 @@
 #include "gtest/gtest.h"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/plan_shape.hpp"
 #include "src/unbound/world/region.hpp"
 #include "src/unbound/world/terrain_square.hpp"
 
@@ -2285,6 +2288,499 @@ TEST(OpenVoidUnchanged, LayerGapShaftStillHoldsABodyInsideIt) {
     EXPECT_TRUE(
         sweepBoundaries(map, cylinderAt(1500.0, 0.0, 600.0, 3200.0, 3800.0), 3000.0 * mm, 0.0 * mm)
             .hit);
+}
+
+// ---------------------------------------------------------------------------
+// sweepBoundaries names the region it met and leaves out the `skipped` ones.
+// ---------------------------------------------------------------------------
+
+// Two solid walls across the +x sweep; the far one has the lower id.
+struct TwoWalls {
+    GameMap map = flatFloorMapForPolygon();
+    std::uint32_t far_id = 0;
+    std::uint32_t near_id = 0;
+    TwoWalls() {
+        far_id = addBox(&map, RegionSign::k_solid, 1500.0, -3000.0, 1700.0, 3000.0, 0.0, 3000.0);
+        near_id = addBox(&map, RegionSign::k_solid, 0.0, -3000.0, 200.0, 3000.0, 0.0, 3000.0);
+        buildRegionIndex(&map);
+    }
+    [[nodiscard]] BoundarySweep sweepFrom(double x_mm,
+                                          std::vector<std::uint32_t> const& skipped) const {
+        return sweepBoundaries(map, cylinderAt(x_mm, 0.0, 100.0, 500.0, 700.0), 2500.0 * mm,
+                               0.0 * mm, skipped);
+    }
+};
+
+TEST(BoundarySweepRegion, NamesTheWallMetFirst) {
+    TwoWalls const walls;
+    BoundarySweep const s = walls.sweepFrom(-1500.0, {});
+    ASSERT_TRUE(s.hit);
+    EXPECT_EQ(s.region, walls.near_id);
+}
+
+TEST(BoundarySweepRegion, SkippingTheFirstWallGivesTheNextAndSkippingBothGivesNone) {
+    TwoWalls const walls;
+    BoundarySweep const first = walls.sweepFrom(-1500.0, {});
+    BoundarySweep const second = walls.sweepFrom(-1500.0, {first.region});
+    ASSERT_TRUE(second.hit);
+    EXPECT_EQ(second.region, walls.far_id);
+    EXPECT_GT(second.travel, first.travel);
+    EXPECT_FALSE(walls.sweepFrom(-1500.0, {first.region, second.region}).hit);
+}
+
+TEST(BoundarySweepRegion, SkippingAWallNotMetFirstChangesNothing) {
+    TwoWalls const walls;
+    BoundarySweep const all = walls.sweepFrom(-1500.0, {});
+    BoundarySweep const without_far = walls.sweepFrom(-1500.0, {walls.far_id});
+    ASSERT_TRUE(without_far.hit);
+    EXPECT_EQ(without_far.region, all.region);
+    EXPECT_EQ(without_far.travel, all.travel);
+}
+
+TEST(BoundarySweepRegion, AWallTouchedAtTheStartHidesTheNextOnlyUntilItIsSkipped) {
+    TwoWalls const walls;
+    BoundarySweep const touched = walls.sweepFrom(250.0, {});  // 50 mm off the near wall's far side
+    ASSERT_TRUE(touched.hit);
+    EXPECT_EQ(touched.travel, 0.0);
+    EXPECT_EQ(touched.region, walls.near_id);
+    BoundarySweep const next = walls.sweepFrom(250.0, {walls.near_id});
+    ASSERT_TRUE(next.hit);
+    EXPECT_GT(next.travel, 0.0);
+    EXPECT_EQ(next.region, walls.far_id);
+}
+
+TEST(BoundarySweepRegion, ATieGoesToTheLowestId) {
+    GameMap map = flatFloorMapForPolygon();
+    std::uint32_t const low =
+        addBox(&map, RegionSign::k_solid, 0.0, -3000.0, 200.0, 3000.0, 0.0, 3000.0);
+    std::uint32_t const high =
+        addBox(&map, RegionSign::k_solid, 0.0, -3000.0, 200.0, 3000.0, 0.0, 3000.0);
+    buildRegionIndex(&map);
+    ASSERT_LT(low, high);
+    FootprintCylinder const start = cylinderAt(-1500.0, 0.0, 100.0, 500.0, 700.0);
+    BoundarySweep const s = sweepBoundaries(map, start, 2500.0 * mm, 0.0 * mm);
+    ASSERT_TRUE(s.hit);
+    EXPECT_EQ(s.region, low);
+    std::vector<std::uint32_t> const skipped{low};
+    BoundarySweep const other = sweepBoundaries(map, start, 2500.0 * mm, 0.0 * mm, skipped);
+    ASSERT_TRUE(other.hit);
+    EXPECT_EQ(other.region, high);
+    EXPECT_EQ(other.travel, s.travel);
+}
+
+TEST(BoundarySweepRegion, AnEmptySkippedListIsTheSameAsNone) {
+    for (OpenVoidCase const& c : openVoidCases()) {
+        std::uint32_t id = 0;
+        GameMap const map = pitMap(c, &id);
+        FootprintCylinder const start = cylinderAt(1000.0, 0.0, 400.0, -900.0, 800.0);
+        BoundarySweep const without = sweepBoundaries(map, start, 3000.0 * mm, 0.0 * mm);
+        BoundarySweep const with_empty =
+            sweepBoundaries(map, start, 3000.0 * mm, 0.0 * mm, std::vector<std::uint32_t>{});
+        ASSERT_TRUE(without.hit) << label(c);
+        EXPECT_EQ(without.region, id) << label(c);
+        EXPECT_EQ(with_empty.hit, without.hit) << label(c);
+        EXPECT_EQ(with_empty.travel, without.travel) << label(c);
+        EXPECT_EQ(with_empty.region, without.region) << label(c);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// nearestBoundariesWithin: the contacts of nearestBoundaries within a reach.
+// ---------------------------------------------------------------------------
+
+MilliMeterF64 const k_no_limit = std::numeric_limits<double>::infinity() * mm;
+
+MilliMeterF64 boundaryDistance(BoundaryContact const& c) {
+    return c.signed_distance_mm < 0.0 * mm ? -c.signed_distance_mm : c.signed_distance_mm;
+}
+
+void expectSameContacts(std::vector<BoundaryContact> const& a,
+                        std::vector<BoundaryContact> const& b) {
+    ASSERT_EQ(a.size(), b.size());
+    for (std::size_t i = 0; i < a.size(); ++i) {
+        EXPECT_EQ(a[i].face, b[i].face) << i;
+        EXPECT_EQ(a[i].point_x_mm, b[i].point_x_mm) << i;
+        EXPECT_EQ(a[i].point_y_mm, b[i].point_y_mm) << i;
+        EXPECT_EQ(a[i].z_bottom_mm, b[i].z_bottom_mm) << i;
+        EXPECT_EQ(a[i].z_top_mm, b[i].z_top_mm) << i;
+        EXPECT_EQ(a[i].signed_distance_mm, b[i].signed_distance_mm) << i;
+        EXPECT_EQ(a[i].normal_x, b[i].normal_x) << i;
+        EXPECT_EQ(a[i].normal_y, b[i].normal_y) << i;
+    }
+}
+
+std::vector<BoundaryContact> withinReach(std::vector<BoundaryContact> const& all,
+                                         MilliMeterF64 reach) {
+    std::vector<BoundaryContact> out;
+    std::ranges::copy_if(all, std::back_inserter(out), [reach](BoundaryContact const& c) {
+        return boundaryDistance(c) <= reach;
+    });
+    return out;
+}
+
+// One region of half size 2 m around the origin on the flat floor, rock outside or inside it at the
+// height of `reachCylinderAt`.
+GameMap oneRegionMap(OpenVoidCase const& c, RegionSign sign) {
+    GameMap map = flatFloorMapForPolygon();
+    addVoid(&map, c.shape, c.extent, -1000.0, 3000.0, sign);
+    buildRegionIndex(&map);
+    return map;
+}
+FootprintCylinder reachCylinderAt(double x) { return cylinderAt(x, 0.0, 600.0, -900.0, 800.0); }
+
+TEST(BoundariesWithinReach, AContactIsKeptFromItsOwnDistanceOnForEveryShapeSignAndSide) {
+    for (OpenVoidCase const& c : openVoidCases()) {
+        for (auto const [sign, x] :
+             {std::pair{RegionSign::k_solid, 1500.0}, std::pair{RegionSign::k_solid, 2300.0},
+              std::pair{RegionSign::k_void, 1500.0}}) {
+            SCOPED_TRACE(testing::Message()
+                         << label(c) << " sign " << static_cast<int>(sign) << " x " << x);
+            GameMap const map = oneRegionMap(c, sign);
+            FootprintCylinder const cyl = reachCylinderAt(x);
+            std::vector<BoundaryContact> const all = nearestBoundaries(map, cyl);
+            ASSERT_EQ(all.size(), 1u);
+            double const d = boundaryDistance(all[0]).numerical_value_in(mm);
+            ASSERT_GT(d, 1.0);
+            for (double const below : {0.0, 0.5 * d, d - 1e-3, std::nextafter(d, 0.0)}) {
+                EXPECT_TRUE(nearestBoundariesWithin(map, cyl, below * mm).empty()) << below;
+            }
+            for (double const reach : {d, std::nextafter(d, 2.0 * d), d + 1e-3, 100.0 * d}) {
+                expectSameContacts(nearestBoundariesWithin(map, cyl, reach * mm), all);
+            }
+            expectSameContacts(nearestBoundariesWithin(map, cyl, k_no_limit), all);
+        }
+    }
+}
+
+TEST(BoundariesWithinReach, AVoidGivesACylinderOutsideItNothingAtAnyReach) {
+    for (OpenVoidCase const& c : openVoidCases()) {
+        GameMap const map = oneRegionMap(c, RegionSign::k_void);
+        for (MilliMeterF64 const reach : {0.0 * mm, 300.0 * mm, 5000.0 * mm, k_no_limit}) {
+            EXPECT_TRUE(nearestBoundariesWithin(map, reachCylinderAt(2300.0), reach).empty())
+                << label(c);
+        }
+    }
+}
+
+TEST(BoundariesWithinReach, ReachZeroKeepsABoundaryTheAxisStandsOn) {
+    for (OpenVoidCase const& c : openVoidCases()) {
+        GameMap const map = oneRegionMap(c, RegionSign::k_solid);
+        FootprintCylinder const cyl = reachCylinderAt(k_void_half_mm);
+        std::vector<BoundaryContact> const all = nearestBoundaries(map, cyl);
+        ASSERT_EQ(all.size(), 1u) << label(c);
+        ASSERT_EQ(boundaryDistance(all[0]), 0.0 * mm) << label(c);
+        expectSameContacts(nearestBoundariesWithin(map, cyl, 0.0 * mm), all);
+    }
+}
+
+// A closed wavy loop of `count` short edges around (cx, cy), counter-clockwise unless `clockwise`.
+constexpr std::uint32_t k_many_edges = 360;
+std::uint32_t addWavyPolygon(GameMap* map, RegionSign sign, double cx, double cy, bool clockwise) {
+    Region r;
+    r.shape = RegionShape::k_polygon;
+    r.sign = sign;
+    r.extent = RegionExtent::k_z_span;
+    r.z_min_mm = -1000.0;
+    r.z_max_mm = 3000.0;
+    r.first_point = static_cast<std::uint32_t>(map->region_points.size());
+    r.point_count = k_many_edges;
+    for (std::uint32_t i = 0; i < k_many_edges; ++i) {
+        double const turn = 2.0 * std::numbers::pi * i / k_many_edges;
+        double const angle = clockwise ? -turn : turn;
+        double const radius = 2400.0 + 500.0 * std::sin(7.0 * angle);
+        map->region_points.push_back(
+            {.x_mm = cx + radius * std::cos(angle), .y_mm = cy + radius * std::sin(angle)});
+    }
+    map->regions.push_back(r);
+    return static_cast<std::uint32_t>(map->regions.size() - 1);
+}
+
+// Two solid many-edged polygons (one of each winding), a many-edged pit, a solid circle and a solid
+// wall, some overlapping.
+GameMap manyEdgedMap() {
+    GameMap map = flatFloorMapForPolygon();
+    addWavyPolygon(&map, RegionSign::k_solid, -3500.0, -3500.0, false);
+    addWavyPolygon(&map, RegionSign::k_solid, 3500.0, 3500.0, true);
+    addWavyPolygon(&map, RegionSign::k_void, 3500.0, -3500.0, false);
+    Region circle;
+    circle.shape = RegionShape::k_circle;
+    circle.sign = RegionSign::k_solid;
+    circle.extent = RegionExtent::k_z_span;
+    circle.z_min_mm = 0.0;
+    circle.z_max_mm = 1500.0;
+    circle.center_x_mm = -4000.0;
+    circle.center_y_mm = 4000.0;
+    circle.radius_mm = 1800.0;
+    map.regions.push_back(circle);
+    Region wall = circle;
+    wall.shape = RegionShape::k_wall;
+    wall.ax_mm = -6000.0;
+    wall.ay_mm = 500.0;
+    wall.bx_mm = 6000.0;
+    wall.by_mm = -500.0;
+    wall.half_width_mm = 200.0;
+    map.regions.push_back(wall);
+    buildRegionIndex(&map);
+    return map;
+}
+
+// The distance from (x, y) to `region`'s boundary curve, over every edge of a polygon.
+double curveDistanceMm(GameMap const& map, Region const& region, double x, double y) {
+    double nx = 0.0;
+    double ny = 0.0;
+    switch (region.shape) {
+        case RegionShape::k_circle:
+            return std::abs(std::hypot(x - region.center_x_mm, y - region.center_y_mm) -
+                            region.radius_mm);
+        case RegionShape::k_wall:
+            return std::abs(distancePointToSegment(x, y, region.ax_mm, region.ay_mm, region.bx_mm,
+                                                   region.by_mm, &nx, &ny) -
+                            region.half_width_mm);
+        case RegionShape::k_polygon:
+            break;
+    }
+    double best = std::numeric_limits<double>::infinity();
+    for (std::uint32_t i = 0; i < region.point_count; ++i) {
+        RegionPoint const& a = map.region_points[region.first_point + i];
+        RegionPoint const& b = map.region_points[region.first_point + (i + 1) % region.point_count];
+        best =
+            std::min(best, distancePointToSegment(x, y, a.x_mm, a.y_mm, b.x_mm, b.y_mm, &nx, &ny));
+    }
+    return best;
+}
+
+FootprintCylinder randomCylinder(std::mt19937* rng) {
+    std::uniform_real_distribution<double> plan(-7000.0, 7000.0);
+    std::uniform_real_distribution<double> radius(100.0, 1500.0);
+    std::uniform_real_distribution<double> bottom(-1500.0, 3500.0);
+    double const x = plan(*rng);
+    double const y = plan(*rng);
+    double const r = radius(*rng);
+    double const z = bottom(*rng);
+    return cylinderAt(x, y, r, z, z + 1800.0);
+}
+
+TEST(BoundariesWithinReach, SeededQueriesEqualTheFilteredContactsOnManyEdgedPolygons) {
+    GameMap const map = manyEdgedMap();
+    std::mt19937 rng(0x1EA57);
+    std::uniform_real_distribution<double> dist_reach(0.0, 2500.0);
+    std::vector<std::size_t> kept(map.regions.size());
+    std::vector<std::size_t> dropped(map.regions.size());
+    for (int i = 0; i < 3000; ++i) {
+        FootprintCylinder const cyl = randomCylinder(&rng);
+        std::vector<BoundaryContact> const all = nearestBoundaries(map, cyl);
+        std::vector<MilliMeterF64> reaches{0.0 * mm, cyl.radius_mm, dist_reach(rng) * mm,
+                                           k_no_limit};
+        for (BoundaryContact const& c : all) reaches.push_back(boundaryDistance(c));
+        for (MilliMeterF64 const reach : reaches) {
+            SCOPED_TRACE(testing::Message() << "query " << i << " reach " << reach);
+            expectSameContacts(nearestBoundariesWithin(map, cyl, reach), withinReach(all, reach));
+        }
+        for (BoundaryContact const& c : all) {
+            ++(boundaryDistance(c) <= reaches[2] ? kept : dropped)[c.face.index];
+        }
+    }
+    for (std::size_t r = 0; r < map.regions.size(); ++r) {
+        EXPECT_GT(kept[r], 0u) << "region " << r;
+        EXPECT_GT(dropped[r], 0u) << "region " << r;
+    }
+}
+
+// The reported boundary point is the nearest of the whole curve, whichever edge carries it, and a
+// solid region whose curve and span the cylinder reaches is never left out.
+TEST(VolumeSampleBoundary, SeededContactsLieAtTheCurvesDistanceOnManyEdgedPolygons) {
+    GameMap const map = manyEdgedMap();
+    std::mt19937 rng(0xED6E);
+    for (int i = 0; i < 2000; ++i) {
+        SCOPED_TRACE(testing::Message() << "query " << i);
+        FootprintCylinder const cyl = randomCylinder(&rng);
+        double const x = cyl.x_mm.numerical_value_in(mm);
+        double const y = cyl.y_mm.numerical_value_in(mm);
+        std::vector<bool> found(map.regions.size());
+        for (BoundaryContact const& c : nearestBoundaries(map, cyl)) {
+            found[c.face.index] = true;
+            Region const& region = map.regions[c.face.index];
+            double const want = curveDistanceMm(map, region, x, y);
+            EXPECT_NEAR(boundaryDistance(c).numerical_value_in(mm), want, 1e-6);
+            EXPECT_NEAR(std::hypot(c.point_x_mm.numerical_value_in(mm) - x,
+                                   c.point_y_mm.numerical_value_in(mm) - y),
+                        want, 1e-6);
+            if (want > 1e-3) {
+                bool const on_solid_side = pointInRegionFootprint(map, region, x, y) ==
+                                           (region.sign == RegionSign::k_solid);
+                EXPECT_EQ(c.signed_distance_mm > 0.0 * mm, on_solid_side);
+            }
+        }
+        for (std::size_t r = 0; r < map.regions.size(); ++r) {
+            Region const& region = map.regions[r];
+            if (region.sign != RegionSign::k_solid) continue;
+            bool const reached =
+                curveDistanceMm(map, region, x, y) < cyl.radius_mm.numerical_value_in(mm) &&
+                region.z_min_mm * mm < cyl.z_top_mm && region.z_max_mm * mm > cyl.z_bottom_mm;
+            if (reached) EXPECT_TRUE(found[r]) << "region " << r;
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// sweepBoundaries: what is touched at the start, out of the span or far away.
+// ---------------------------------------------------------------------------
+
+constexpr double k_out_of_span_low_mm = 5000.0;  // above every sweeping cylinder below
+constexpr double k_out_of_span_high_mm = 6000.0;
+
+BoundarySweep sweepAlongX(GameMap const& map, double x0, double x1) {
+    return sweepBoundaries(map, cylinderAt(x0, 0.0, 200.0, 500.0, 700.0), x1 * mm, 0.0 * mm);
+}
+
+TEST(BoundarySweepStart, OfTwoRegionsTouchedAtTheStartTheLowerIdIsNamed) {
+    for (bool const right_first : {false, true}) {
+        GameMap map = flatFloorMapForPolygon();
+        // Listed first, but out of the disc's reach.
+        addBox(&map, RegionSign::k_solid, 3000.0, -3000.0, 3200.0, 3000.0, 0.0, 3000.0);
+        auto const right = [&map] {
+            return addBox(&map, RegionSign::k_solid, 50.0, -3000.0, 1000.0, 3000.0, 0.0, 3000.0);
+        };
+        auto const left = [&map] {
+            return addBox(&map, RegionSign::k_solid, -1000.0, -3000.0, -150.0, 3000.0, 0.0, 3000.0);
+        };
+        std::uint32_t const low = right_first ? right() : left();
+        std::uint32_t const high = right_first ? left() : right();
+        ASSERT_LT(low, high);
+        buildRegionIndex(&map);
+        for (double const to : {2500.0, -2500.0}) {
+            BoundarySweep const s = sweepAlongX(map, 0.0, to);
+            ASSERT_TRUE(s.hit) << right_first << " to " << to;
+            EXPECT_EQ(s.travel, 0.0) << right_first << " to " << to;
+            EXPECT_EQ(s.region, low) << right_first << " to " << to;
+        }
+    }
+}
+
+TEST(BoundarySweepStart, ATouchedOrCrossedRegionOutOfTheSpanDoesNotHideOneFartherAlong) {
+    for (bool const high_up_first : {false, true}) {
+        for (double const high_up_x : {100.0, 800.0}) {  // touched at the start, crossed on the way
+            GameMap map = flatFloorMapForPolygon();
+            auto const high_up = [&map, high_up_x] {
+                addBox(&map, RegionSign::k_solid, high_up_x, -3000.0, high_up_x + 200.0, 3000.0,
+                       k_out_of_span_low_mm, k_out_of_span_high_mm);
+            };
+            if (high_up_first) high_up();
+            std::uint32_t const far_id =
+                addBox(&map, RegionSign::k_solid, 2000.0, -3000.0, 2200.0, 3000.0, 0.0, 3000.0);
+            if (!high_up_first) high_up();
+            buildRegionIndex(&map);
+            BoundarySweep const s = sweepAlongX(map, 0.0, 3000.0);
+            ASSERT_TRUE(s.hit) << high_up_first << " " << high_up_x;
+            EXPECT_EQ(s.region, far_id) << high_up_first << " " << high_up_x;
+            // The disc of radius 200 reaches x = 2000 after 1800 of 3000 mm.
+            EXPECT_NEAR(s.travel, 0.6, 1e-9) << high_up_first << " " << high_up_x;
+        }
+    }
+}
+
+// A 12 m long bar whose far side and ends are cut into many edges and whose near side (x = 0) is
+// one edge, its loop starting `first` points later.
+GameMap longBarMap(std::size_t first, std::size_t* count) {
+    std::vector<RegionPoint> loop{{0.0, 6000.0}, {0.0, -6000.0}};
+    for (double x = 500.0; x < 3000.0; x += 500.0) loop.push_back({x, -6000.0});
+    for (double y = -6000.0; y <= 6000.0; y += 500.0) loop.push_back({3000.0, y});
+    for (double x = 2500.0; x > 0.0; x -= 500.0) loop.push_back({x, 6000.0});
+    *count = loop.size();
+    std::ranges::rotate(loop, loop.begin() + static_cast<std::ptrdiff_t>(first % loop.size()));
+    GameMap map = flatFloorMapForPolygon();
+    Region bar = polygonRegion(&map, loop, RegionExtent::k_z_span);
+    bar.sign = RegionSign::k_solid;
+    map.regions.push_back(bar);
+    buildRegionIndex(&map);
+    return map;
+}
+
+TEST(BoundarySweepEdges, TheNearEdgeOfALongPolygonIsHitWhereverItStandsInTheLoop) {
+    std::size_t count = 1;
+    for (std::size_t first = 0; first < count; ++first) {  // first == 1: the near edge closes it
+        GameMap const map = longBarMap(first, &count);
+        BoundarySweep const s = sweepAlongX(map, -2200.0, 1800.0);
+        ASSERT_TRUE(s.hit) << first;
+        EXPECT_NEAR(s.travel, 0.5, 1e-9) << first;
+        std::vector<BoundaryContact> const near =
+            nearestBoundariesWithin(map, cylinderAt(-100.0, 0.0, 200.0, 500.0, 700.0), 200.0 * mm);
+        ASSERT_EQ(near.size(), 1u) << first;
+        EXPECT_NEAR(boundaryDistance(near[0]).numerical_value_in(mm), 100.0, 1e-9) << first;
+    }
+    EXPECT_GT(count, 30u);
+}
+
+TEST(BoundarySweepEdges, APathBetweenTwoFarEdgesOfALargePolygonHitsNothing) {
+    // Inside a 12 m square pit, rock outside at the body's height.
+    GameMap pit = flatFloorMapForPolygon();
+    addBox(&pit, RegionSign::k_void, -6000.0, -6000.0, 6000.0, 6000.0, -1000.0, 20000.0);
+    buildRegionIndex(&pit);
+    auto const in_pit = [&pit](double x1) {
+        return sweepBoundaries(pit, cylinderAt(-3000.0, 0.0, 400.0, -900.0, 800.0), x1 * mm,
+                               0.0 * mm);
+    };
+    EXPECT_FALSE(in_pit(3000.0).hit);
+    EXPECT_TRUE(in_pit(5900.0).hit);  // the same path carried on to the wall
+
+    // Between the arms of a solid U that is open toward -x.
+    GameMap arms = flatFloorMapForPolygon();
+    Region u = polygonRegion(&arms,
+                             {{-6000.0, -6000.0},
+                              {6000.0, -6000.0},
+                              {6000.0, 6000.0},
+                              {-6000.0, 6000.0},
+                              {-6000.0, 4000.0},
+                              {5000.0, 4000.0},
+                              {5000.0, -4000.0},
+                              {-6000.0, -4000.0}},
+                             RegionExtent::k_z_span);
+    u.sign = RegionSign::k_solid;
+    arms.regions.push_back(u);
+    buildRegionIndex(&arms);
+    EXPECT_FALSE(sweepAlongX(arms, -5000.0, 3000.0).hit);
+    EXPECT_TRUE(sweepAlongX(arms, -5000.0, 4900.0).hit);
+}
+
+// The disc first touches the curve at `travel`: at that point it is one radius from the curve, and
+// at no earlier point of the path nearer; without a hit it stays clear all the way.
+TEST(BoundarySweepEdges, SeededSweepsStopAtTheFirstTouchOfAManyEdgedPolygon) {
+    GameMap map = flatFloorMapForPolygon();
+    addWavyPolygon(&map, RegionSign::k_solid, 500.0, -300.0, false);
+    buildRegionIndex(&map);
+    Region const& region = map.regions[0];
+    std::mt19937 rng(0x5EED);
+    std::uniform_real_distribution<double> plan(-7000.0, 7000.0);
+    std::uniform_real_distribution<double> dist_radius(50.0, 800.0);
+    int hits = 0;
+    int misses = 0;
+    for (int i = 0; i < 400; ++i) {
+        double const x0 = plan(rng);
+        double const y0 = plan(rng);
+        double const x1 = plan(rng);
+        double const y1 = plan(rng);
+        double const radius = dist_radius(rng);
+        if (pointInRegionFootprint(map, region, x0, y0)) continue;  // embedded starts are skipped
+        SCOPED_TRACE(testing::Message() << "sweep " << i);
+        BoundarySweep const s =
+            sweepBoundaries(map, cylinderAt(x0, y0, radius, 500.0, 700.0), x1 * mm, y1 * mm);
+        auto const clearance = [&](double t) {
+            return curveDistanceMm(map, region, std::lerp(x0, x1, t), std::lerp(y0, y1, t)) -
+                   radius;
+        };
+        ++(s.hit ? hits : misses);
+        if (s.hit && s.travel == 0.0) {
+            EXPECT_LE(clearance(0.0), 1e-6);
+            continue;
+        }
+        if (s.hit) EXPECT_NEAR(clearance(s.travel), 0.0, 1e-5);
+        double const until = s.hit ? s.travel : 1.0;
+        for (int step = 0; step < 100; ++step) {
+            ASSERT_GE(clearance(until * step / 100.0), -1e-5) << "step " << step;
+        }
+    }
+    EXPECT_GT(hits, 50);
+    EXPECT_GT(misses, 50);
 }
 
 }  // namespace

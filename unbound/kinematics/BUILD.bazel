@@ -27,6 +27,8 @@ cc_library(
     srcs = ["rope.cpp"],
     hdrs = ["rope.hpp"],
     deps = [
+        "//unbound/common:golden_section",
+        "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/common:weapon",
@@ -644,6 +646,7 @@ cc_test(
     deps = [
         ":rope",
         "//unbound/common:extension",
+        "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/common:weapon",

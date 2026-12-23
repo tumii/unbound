@@ -24,8 +24,8 @@ namespace {
 
 /// \brief Whether the point (`x`, `y`, `z`) mm lies in map solid or one of `solids` (the map's
 ///   structures and the other deployables).
-/// \detail Only the solids whose grid box meets the point's padded box are tested: a solid that
-///   contains the point has its bounding sphere, and so its grid box, around it.
+/// \detail Only the solids whose grid box meets the point's padded box are tested: the grid
+///   box contains its solid, so a solid that contains the point has its grid box around it.
 bool blockedAt(GameMap const& map, SolidSet const& solids, double x, double y, double z) {
     if (pointInSolidColumn(map, x * mm, y * mm, z * mm)) return true;
     Vec3<double> const p{x, y, z};
@@ -43,8 +43,8 @@ bool blockedAt(GameMap const& map, SolidSet const& solids, double x, double y, d
 ///   floorUnder and the tops of `solids` (the map's structures and the other deployables) whose
 ///   column span there lies wholly at or below `z`; nullopt when none exists.
 /// \detail Only the solids whose grid box meets the padded vertical line from far below up to `z`
-///   are tested: a span at or below `z` lies inside its solid's bounding sphere, and so inside its
-///   grid box. The highest top does not depend on the order the solids are visited in.
+///   are tested: a span at or below `z` lies inside its solid, and so inside its grid box. The
+///   highest top does not depend on the order the solids are visited in.
 std::optional<double> floorBelowMm(GameMap const& map, SolidSet const& solids, double x, double y,
                                    double z) {
     std::optional<double> best;

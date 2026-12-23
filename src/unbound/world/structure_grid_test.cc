@@ -11,16 +11,21 @@
 #include <limits>
 #include <numbers>
 #include <random>
+#include <string>
+#include <utility>
 #include <vector>
 
+#include "src/unbound/world/structure_bounds.hpp"
+#include "src/unbound/world/structure_contains.hpp"
 #include "src/unbound/world/structure_sphere.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/structure/structure_primitive.hpp"
 
-// The structure grid's contract: each structure filed under its sphere box, the documented cell
-// layout, coverage by count, candidates equal to the brute-force box filter, and the closed slab
-// test of segmentMeetsBox.
+// The structure grid's contract: a grid box that contains its solid and is no larger than either of
+// its two sources, each structure filed under that box, the documented cell layout, coverage by
+// count, candidates equal to the brute-force box filter, and the closed slab test of
+// segmentMeetsBox.
 namespace unbound {
 namespace {
 
@@ -79,16 +84,22 @@ StructurePrimitive shapeOf(StructureKind kind, double cx, double cy, double cz, 
             s.bend_radius_mm = size;
             s.bend_rad = k_pi / 2.0;
             break;
+        case StructureKind::k_capsule:
+            s.radius_mm = size / 3.0;
+            s.half_z_mm = size;
+            s.pitch_rad = tilt;
+            break;
     }
     return s;
 }
 
 std::vector<StructureKind> allKinds() {
     return {StructureKind::k_box,     StructureKind::k_wedge,  StructureKind::k_arc,
-            StructureKind::k_frustum, StructureKind::k_sphere, StructureKind::k_bend};
+            StructureKind::k_frustum, StructureKind::k_sphere, StructureKind::k_bend,
+            StructureKind::k_capsule};
 }
 
-// Structures of all six kinds scattered over a 2 km square on the origin.
+// Structures of all seven kinds scattered over a 2 km square on the origin.
 std::vector<StructurePrimitive> randomStructures(std::uint32_t seed, int count) {
     std::mt19937 rng(seed);
     std::uniform_real_distribution<double> pos(-1'000'000.0, 1'000'000.0);
@@ -195,22 +206,147 @@ void expectBoxEq(StructureBox const& a, StructureBox const& b) {
 
 // -- structureGridBox ----------------------------------------------------------------------------
 
-TEST(StructureGridBoxTest, IsTheBoundingSpherePaddedOnEveryAxis) {
-    for (StructureKind kind : allKinds()) {
-        SCOPED_TRACE(static_cast<int>(kind));
-        StructurePrimitive const s = shapeOf(kind, 1234.5, -6789.0, 321.0, 2500.0, 0.7, 0.3);
-        BoundingSphere const sphere = boundingSphere(s);
-        double const r = sphere.radius.numerical_value_in(mm) + k_structure_grid_box_pad_mm;
-        double const cx = sphere.center.x.numerical_value_in(mm);
-        double const cy = sphere.center.y.numerical_value_in(mm);
-        double const cz = sphere.center.z.numerical_value_in(mm);
+namespace {
+
+// All seven kinds, yawed, level and (where the kind allows it) tilted, sloped or tapered, each
+// about (1234.5, -6789, 321).
+std::vector<std::pair<std::string, StructurePrimitive>> boxShapes() {
+    auto const shape = [](StructureKind kind, double tilt) {
+        return shapeOf(kind, 1234.5, -6789.0, 321.0, 2500.0, 0.7, tilt);
+    };
+    StructurePrimitive tapered = shape(StructureKind::k_box, 0.0);
+    tapered.top_inset_neg_x_mm = -900.0;
+    tapered.top_inset_pos_x_mm = 400.0;
+    tapered.top_inset_pos_y_mm = -600.0;
+    StructurePrimitive convex_lipped = shape(StructureKind::k_arc, 0.0);
+    convex_lipped.arc_concave = false;
+    convex_lipped.arc_edge = ArcEdge::k_rounded;
+    StructurePrimitive overhanging = shape(StructureKind::k_frustum, 0.0);
+    overhanging.top_radius_mm = 2.0 * overhanging.radius_mm;
+    StructurePrimitive bowl = shape(StructureKind::k_bend, 0.0);
+    bowl.bend_radius_mm = 0.0;
+    bowl.bend_rad = 2.0 * k_pi;
+    StructurePrimitive upright = shape(StructureKind::k_box, 0.0);
+    upright.kind = StructureKind::k_capsule;
+    upright.radius_mm = 600.0;
+    StructurePrimitive leaning = upright;
+    leaning.pitch_rad = 0.9;
+    return {{"box level", shape(StructureKind::k_box, 0.0)},
+            {"box tilted", shape(StructureKind::k_box, 0.4)},
+            {"box tapered with overhangs", tapered},
+            {"wedge level", shape(StructureKind::k_wedge, 0.0)},
+            {"wedge tilted", shape(StructureKind::k_wedge, 0.4)},
+            {"arc level", shape(StructureKind::k_arc, 0.0)},
+            {"arc sloped", shape(StructureKind::k_arc, 0.8)},
+            {"arc convex with lips", convex_lipped},
+            {"frustum", shape(StructureKind::k_frustum, 0.0)},
+            {"frustum wider at the top", overhanging},
+            {"sphere", shape(StructureKind::k_sphere, 0.0)},
+            {"bend corner", shape(StructureKind::k_bend, 0.0)},
+            {"bend bowl", bowl},
+            {"capsule upright", upright},
+            {"capsule leaning", leaning}};
+}
+
+// Whether p lies in b at least `margin_mm` away from every face.
+bool insideBy(StructureBox const& b, Vec3<double> const& p, double margin_mm) {
+    return p.x >= b.min_mm.x + margin_mm && p.x <= b.max_mm.x - margin_mm &&
+           p.y >= b.min_mm.y + margin_mm && p.y <= b.max_mm.y - margin_mm &&
+           p.z >= b.min_mm.z + margin_mm && p.z <= b.max_mm.z - margin_mm;
+}
+
+// A contained point on (within rounding of) the solid's surface, found by bisection from the
+// contained `p` along `dir`, which leaves the solid within `reach_mm`.
+Vec3<double> surfacePointAlong(StructurePrimitive const& s, Vec3<double> const& p,
+                               Vec3<double> const& dir, double reach_mm) {
+    double inside = 0.0;
+    double outside = reach_mm;
+    for (int i = 0; i < 50; ++i) {
+        double const mid = (inside + outside) / 2.0;
+        (structureContainsPoint(s, p + dir * mid) ? inside : outside) = mid;
+    }
+    return p + dir * inside;
+}
+
+}  // namespace
+
+TEST(StructureGridBoxTest, EveryPointOfTheSolidLiesInsideByThePad) {
+    std::vector<Vec3<double>> const axes{{1.0, 0.0, 0.0},  {-1.0, 0.0, 0.0}, {0.0, 1.0, 0.0},
+                                         {0.0, -1.0, 0.0}, {0.0, 0.0, 1.0},  {0.0, 0.0, -1.0}};
+    double const margin = k_structure_grid_box_pad_mm - 1e-6;  // "up to rounding"
+    std::mt19937 rng(7u);
+    std::uniform_real_distribution<double> unit(-1.0, 1.0);
+    for (auto const& [name, s] : boxShapes()) {
+        SCOPED_TRACE(name);
         StructureBox const b = structureGridBox(s);
-        EXPECT_NEAR(b.min_mm.x, cx - r, 1e-6);
-        EXPECT_NEAR(b.min_mm.y, cy - r, 1e-6);
-        EXPECT_NEAR(b.min_mm.z, cz - r, 1e-6);
-        EXPECT_NEAR(b.max_mm.x, cx + r, 1e-6);
-        EXPECT_NEAR(b.max_mm.y, cy + r, 1e-6);
-        EXPECT_NEAR(b.max_mm.z, cz + r, 1e-6);
+        // Sampled over the bounding sphere's cube, not over the box under test.
+        double const r = boundingSphere(s).radius.numerical_value_in(mm);
+        int contained = 0;
+        int outside = 0;
+        for (int i = 0; i < 40'000; ++i) {
+            Vec3<double> const p{s.center_x_mm + r * unit(rng), s.center_y_mm + r * unit(rng),
+                                 s.center_z_mm + r * unit(rng)};
+            if (!structureContainsPoint(s, p)) continue;
+            ++contained;
+            outside += insideBy(b, p, margin) ? 0 : 1;
+            for (Vec3<double> const& axis : axes) {
+                outside += insideBy(b, surfacePointAlong(s, p, axis, 4.0 * r), margin) ? 0 : 1;
+            }
+        }
+        EXPECT_GT(contained, 50);
+        EXPECT_EQ(outside, 0);
+    }
+}
+
+TEST(StructureGridBoxTest, NoFaceLiesFartherOutThanThePaddedSphereOrThePaddedBounds) {
+    double const pad = k_structure_grid_box_pad_mm + 1e-6;  // rounding
+    for (auto const& [name, s] : boxShapes()) {
+        SCOPED_TRACE(name);
+        StructureBox const b = structureGridBox(s);
+        double const reach = boundingSphere(s).radius.numerical_value_in(mm) + pad;
+        StructureBounds const t = structureBounds(s);
+        EXPECT_GE(b.min_mm.x, s.center_x_mm - reach);
+        EXPECT_GE(b.min_mm.y, s.center_y_mm - reach);
+        EXPECT_GE(b.min_mm.z, s.center_z_mm - reach);
+        EXPECT_LE(b.max_mm.x, s.center_x_mm + reach);
+        EXPECT_LE(b.max_mm.y, s.center_y_mm + reach);
+        EXPECT_LE(b.max_mm.z, s.center_z_mm + reach);
+        EXPECT_GE(b.min_mm.x, t.min_mm.x - pad);
+        EXPECT_GE(b.min_mm.y, t.min_mm.y - pad);
+        EXPECT_GE(b.min_mm.z, t.min_mm.z - pad);
+        EXPECT_LE(b.max_mm.x, t.max_mm.x + pad);
+        EXPECT_LE(b.max_mm.y, t.max_mm.y + pad);
+        EXPECT_LE(b.max_mm.z, t.max_mm.z + pad);
+    }
+}
+
+TEST(StructureGridBoxTest, ALongFlatBoxIsFiledFarFlatterThanItsSphere) {
+    StructurePrimitive slab = boxAt(0.0, 0.0, 0.0, 30'000.0);
+    slab.half_z_mm = 200.0;
+    slab.yaw_rad = 0.4;
+    StructureBox const b = structureGridBox(slab);
+    double const diameter = 2.0 * boundingSphere(slab).radius.numerical_value_in(mm);
+    EXPECT_LT(b.max_mm.z - b.min_mm.z, diameter / 10.0);
+}
+
+TEST(StructureGridBoxTest, AZeroExtentPrimitiveOfAnyKindIsNotInverted) {
+    for (StructureKind kind : {StructureKind::k_box, StructureKind::k_wedge, StructureKind::k_arc,
+                               StructureKind::k_frustum, StructureKind::k_sphere,
+                               StructureKind::k_bend, StructureKind::k_capsule}) {
+        for (double yaw : {0.0, 0.7}) {
+            SCOPED_TRACE(::testing::Message() << static_cast<int>(kind) << " yaw " << yaw);
+            StructurePrimitive s;
+            s.kind = kind;
+            s.center_x_mm = 123'456.7;
+            s.center_y_mm = -98'765.4;
+            s.center_z_mm = 4321.0;
+            s.yaw_rad = yaw;
+            s.thickness_mm = 0.0;  // the one extent that does not default to 0
+            StructureBox const b = structureGridBox(s);
+            EXPECT_LE(b.min_mm.x, b.max_mm.x);
+            EXPECT_LE(b.min_mm.y, b.max_mm.y);
+            EXPECT_LE(b.min_mm.z, b.max_mm.z);
+        }
     }
 }
 

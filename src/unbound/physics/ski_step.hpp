@@ -201,7 +201,7 @@ struct SkiMotion {
 /// \brief The ski field at the end of the tick (step() rule 12's ski fields and rule 14's
 ///   `ski_preparing`).
 struct SkiEnd {
-    /// `s1`; not `found` while `controls.ski_held` is false.
+    /// `s1`; not `found` while `controls.ski_held` or `start.engaged` is false.
     SkiSurface surface;
     bool skiing = false;
     bool locked = false;
@@ -212,11 +212,14 @@ struct SkiEnd {
 
 /// \brief The end-of-tick ski surface at `feet` and what it means.
 /// \detail `s1 = skiSurface(map, solids, feet, suitCapsule(suit), start.up)` while
-///   `input.controls.ski_held`, else nothing found; `skiing = start.engaged && s1.found`; `locked
-///   = start.lock && !jumped && skiSurfaceTakesLock(s1, up) && input.controls.attach_held`, so a
-///   lock riding onto an unstructured face ends on that tick; `bears` as in `SkiEnd`; `preparing` =
-///   ski held, not `skiing`, and `skiSurfaceWithin(map, solids, feet, capsule, up,
-///   k_ski_prepare_range)` finds a surface whose outward normal `velocity` points against
+///   `input.controls.ski_held` and `start.engaged`, else nothing found, also with a surface in
+///   range: a body that was not engaged at tick start never ends the tick `skiing`, `locked` or
+///   `bears`; `skiing = start.engaged && s1.found`;
+///   `locked = start.lock && !jumped && skiSurfaceTakesLock(s1, up) &&
+///   input.controls.attach_held`, so a lock riding onto an unstructured face ends on that tick;
+///   `bears` as in `SkiEnd`; `preparing` = ski held, not `skiing`, and `skiSurfaceWithin(map,
+///   solids, feet, capsule, up, k_ski_prepare_range)` finds a surface whose outward normal
+///   `velocity` points against
 ///   (`dot(velocity, normal) < 0`, strictly). In a structure bore that runs on past its equator,
 ///   `s1` reads one contact per solid, at the capsule end furthest from the axis: once the
 ///   capsule's mid-height passes the axis height that is the upper end, its normal fails the

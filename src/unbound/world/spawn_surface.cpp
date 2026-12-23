@@ -5,14 +5,18 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <numbers>
 #include <optional>
+#include <vector>
 
 #include "src/unbound/world/box_section.hpp"
 #include "src/unbound/world/pipe_bend.hpp"
 #include "src/unbound/world/structure_frame.hpp"
+#include "src/unbound/world/structure_grid.hpp"
 #include "src/unbound/world/structure_section.hpp"
 #include "src/unbound/world/volume_sample.hpp"
+#include "unbound/common/vec3.hpp"
 
 namespace unbound {
 
@@ -197,8 +201,17 @@ MilliMeterF64 spawnSurfaceHeight(GameMap const& map, MilliMeterF64 x_mm, MilliMe
         }
     };
     consider(ground_mm);
-    for (StructurePrimitive const& s : map.structures) {
+    auto const consider_top = [&](StructurePrimitive const& s) {
         if (std::optional<double> const top = structureTopMm(s, x, y)) consider(*top);
+    };
+    if (structureGridCovers(map.structure_grid, map.structures.size())) {
+        thread_local std::vector<std::uint32_t> candidates;
+        StructureBox const column{Vec3<double>{x, y, std::numeric_limits<double>::lowest()},
+                                  Vec3<double>{x, y, std::numeric_limits<double>::max()}};
+        structureGridCandidates(map.structure_grid, column, &candidates);
+        for (std::uint32_t const i : candidates) consider_top(map.structures[i]);
+    } else {
+        for (StructurePrimitive const& s : map.structures) consider_top(s);
     }
     return best_in_band.value_or(best_mm) * mm;
 }

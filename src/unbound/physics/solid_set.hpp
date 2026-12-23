@@ -127,10 +127,10 @@ class SolidCandidateLease {
 /// \pre `query` finite with min_mm <= max_mm on each axis.
 /// \detail Without a grid: every index 0 .. size() - 1. With one: every static index whose grid
 ///   box meets `query` (structureGridCandidates, closed faces), then every extra index. Every
-///   solid whose bounding sphere meets `query` is visited, since a grid box contains its solid's
-///   bounding sphere. `visit` may call other queries, this one included: the candidate list is
-///   a buffer leased from a per-thread pool (SolidCandidateLease) for the duration of the call,
-///   so a nested call leases its own.
+///   solid with a point inside `query` is visited, since a grid box contains its solid. `visit`
+///   may call other queries, this one included: the candidate list is a buffer leased from a
+///   per-thread pool (SolidCandidateLease) for the duration of the call, so a nested call leases
+///   its own.
 template <typename Visit>
 void forEachSolidCandidate(SolidSet const& solids, StructureBox const& query, Visit&& visit) {
     StructureGrid const* const grid = solids.grid();

@@ -9,7 +9,6 @@ Settings: local roam on `maps/ubdev_rolling_hills.map.ubd` (NW speed park), `ren
 - P-MOV-01 Hover and crouch: ski flat ground and the big ramp. Rides a hand's width above ground, dish under feet, no shimmer. Wrong: jitter, sinking, float over ~15 cm.
 - P-MOV-02 Downhill: omni ski over hills follows the fall line, stays grounded over small crests, big jumps still fly. Over: never leaves the ground.
 - P-MOV-03 Modes at ~20 m/s flat: forward = on rails (bumps do not deflect); forward+side = arc, little speed lost; side = braking slide (turns less, loses most). Wrong: forward turns like the side modes. Flick the view 180 deg holding forward: dish and path swing round over ~1.5 s.
-- P-MOV-04 Pipes: half-pipe and pipe run go up and around on momentum, no sticking, no curve damage, not held back going over the top.
 - P-MOV-05 Wall-run (each as light and heavy, default keys, `attach_mode = hold`):
   - Hold ski and W beside each of the six walls, looking along it: it locks and runs level; slow drains energy, fast (over ~10 m/s) barely; empty pool slides you down; arrow shows when near and while locked.
   - Ride low on a wall and hold the away key at the lock line: you brake along the bottom; judge for ISSUE 26-12-11-54.
@@ -137,6 +136,18 @@ Settings: local roam on `maps/ubdev_rolling_hills.map.ubd` (NW speed park), `ren
   - Correct: going up, you lift off and climb with the jet and do not hop. Going down or on flat ground, a fresh right-mouse press hops. Held on flat ground, it hops, jets, and after landing keeps jetting until it hops again, with no moment where nothing happens. The energy bar drains evenly while you hold it over bumps.
   - Wrong: a hop on the uphill that kills your speed. A sudden burst (dash) and an energy drop when you touch down and lift off again.
   - Over-corrected: no hop at all on flat ground, or no jump-off from a wall ride.
+- P-MOV-44 Bowls, pipes, walls and low edges at speed. `./play --host`, 3D first person, `speed_unit kmh`, light then heavy.
+  - `ubd_skatepark`: ski the half pipe at y = 132 m along its length into the round bowl at an end, up its wall and back, then at top speed into whatever stands at its end; walk and ski along the rim where the bowl's edge meets the pipe; slide along the long building walls at a shallow angle.
+  - `arx_novena_ta`: walk and ski along the large half pipes on the axis y = 0, inside and on top; walk against their 4 m thick end faces (x from -245 m to -40 m) and slide along them.
+  - `raindance_t1`, clamped side view: on skis over the low edges of the bases, also landing on one.
+  - Correct: the bowl carries you round without a stop; you slide along every wall without a jerk and keep your speed; at a rim, an end face or anything standing on a pipe you stop at the drawn surface; you glide up an ankle-high edge and keep your speed.
+  - Wrong: a hard stop or a sideways kick in a bowl or on a flat wall; you sink into an end face or come out on the other side of something solid; a dead stop at a low edge.
+  - Over-corrected: you hang on an edge that is drawn smooth, stop in the air in front of a face, stick to a wall you only brushed, or glide up a step higher than your ankles.
+- P-MOV-45 Two players on one spot. `./play --host` and a second client `./play --connect 127.0.0.1`, same team, `ubd_skatepark`, 3D.
+  - Walk into each other in a corner of a building, then against a flat wall, then on a steep slope, one of you jetting down onto the other last.
+  - Correct: you slide apart along the wall or slope within an instant, on both screens; from above the upper one stands on the other's head.
+  - Wrong: one sinks into the floor or wall, pops up onto the other's head, or both jitter.
+  - Over-corrected: you are thrown apart, or bounce before you touch.
 
 ## WPN Weapons, projectiles, deployables, grapple, flag physics
 Settings: local or `--host` + joiner, `testbed`, bots on, unless stated.
@@ -205,8 +216,6 @@ Settings: local or `--host` + joiner, `testbed`, bots on, unless stated.
 - P-WPN-19 Grapple pull (each suit, `testbed` wall at 25 m): hook and do nothing: pulled at once, ~20 m/s at mid-way (speed HUD), same feel on light, medium, heavy; hanging under an overhang you bob and settle about a third of the way down (Wrong: no pull until you move away, heavy barely moves; Over: lethal wall impact from 25 m). Two clients: light hooks heavy and heavy hooks light: the light flies, the heavy moves ~1/7 as far.
   - At full stretch flick the view 180 deg: no yank, no change in pull (Wrong: a kick or a speed jump on the flick).
   - Release with F or a cut: arm-row reload sweep 1.5 s, pouch unchanged. Hooked bot killed: rope gone next tick; die hooked: no rope after respawn. 2D slice: rope follows a hooked agent.
-- P-WPN-20 Grapple rope wraps and snaps: pole (`drop`, light, a frustum tower): hook its side, ski or jet tangentially: the rope winds round the tower, you spiral inward and faster; swing back: it unwinds (Wrong: rope through the tower, length unchanged per lap; Over: jitter between wrapped and straight). `skatepark`: hook a box top from below a corner: the rope bends over the edge; swing so it would cross a second box: it snaps; rope over a pipe bends at a point; across a hill crest (`/dev_test_map ubdev_rolling_hills`): snaps (Wrong: rope through any geometry; Over: snaps on a clear line).
-  - Hook a box top, drop below the roof line from the far side, then from the near side: the rope bends over the edge you can see, never through the box.
 - P-WPN-21 Grapple cuts and flags: `--host` plus a client, CTF teams, `friendly_fire = false`: while the host swings, the client's disc through the rope snaps it; a teammate's chaingun through it snaps it; your own disc fired along the rope snaps it; firing ahead while the rope runs up and back does not; a rubber grenade does not. A snap reads as the rope vanishing at once, no retract, nothing left behind.
   - Flags: throw the flag away, hook it from 10 m: it scoots toward you, hookable mid-air, never grabbed by the pull. Drag a dropped enemy-held flag while a defender runs onto it: it jerks along, the defender returns it on touch (Wrong: can't return while taut, hangs in air).
 - P-WPN-22 Flag throw/carry: thrown standing at 45 deg lands and plants upright; at base wall from 5 m hits, drops along it, plants at foot (Wrong: through wall, sticks mid-air, keeps bouncing); joiner sees same flights.
@@ -430,6 +439,20 @@ Settings: local or `--host` + joiner, `testbed`, bots on, unless stated.
   - Correct: you land on B, or hit B's stopper or tube and drop onto B; the stopper and tube read as one solid catch from A.
   - Wrong: you sail over the tube.
   - Over-corrected: the catch blocks the view of B's top from A so the target is unclear.
+- P-WPN-108 Rope at walls, rims, pipes and towers. `./play --host`, 3D first person, light.
+  - `ubd_skatepark`: hook a wall about 20 m away, stand with your back to another wall and turn the view all the way round.
+    - Correct: rope and pull stay as they are. Wrong: the rope vanishes or the pull jerks. Over-corrected: the rope stands away from the launcher in your hand.
+  - `ubd_tutorial`, half pipe with the round lip: hook its inner wall from inside, jet out over the lip and down the outside, then back.
+    - Correct: the rope lies over the lip, holds you and comes off again. Wrong: it cuts through the wall or vanishes at the lip. Over-corrected: it stays bent in the air after you are back inside.
+  - `/dev_test_map ubdev_rolling_hills`: swing with the rope across the closed straight pipe from outside, and back.
+    - Correct: it bends smoothly round the pipe and comes off on the way back. Wrong: a sharp kink that sticks, or a rope through the pipe. Over-corrected: it hovers beside the pipe. Curved and steeply sloped pipes (`ubd_skatepark`) can snap it: known.
+  - `ubd_drop`: wind the rope round a tower that narrows upward, then swing back.
+    - Correct: the turns lie on the surface and pull you in faster with each lap; it unwinds on the way back. Wrong: turns sunk into the tower, or a snap on a clear line. Over-corrected: turns hovering off the tower.
+- P-WPN-109 Rope on a box. `./play --host` and a second client `./play --connect 127.0.0.1`, map `testbed`, 3D.
+  - The client places a box high on a structure; the host hooks it and hangs; the client shoots the box with a gun, not with an explosive (a blast that reaches the rope sets the arm's cooldown).
+    - Correct: the host drops at once and can cast again without waiting. Wrong: the host keeps hanging in the air. Over-corrected: the rope goes while the box still stands.
+  - The client places a box from high in the air; the host stands on the ground a good 10 m to the side and hooks the face turned to them while it falls.
+    - Correct: the rope's end stays on the box all the way down. Wrong: the end stays behind in the air, or the rope vanishes although nothing is between host and hook. Not wrong: it snaps when the box itself comes between host and hook.
 
 ## ARM Arms, held weapons, body animation
 Settings: local or `--host`, `suit_model = body` or `mesh`, third person (C), side view (bind `bind_toggle_slice_view`), each suit via the loadout screen (L); slow motion Keypad - (10 % makes a switch 1.5 s), Keypad * back to normal.

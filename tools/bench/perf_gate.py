@@ -27,8 +27,9 @@ import subprocess
 import sys
 import tempfile
 
+# ISSUE 26-12-22-71 the CPU perf gate has no baseline for the rope scenario
 SCENARIOS = ("skatepark_baseline", "skatepark_debris", "skatepark_firefight",
-             "skatepark_knowledge", "skatepark_laser")
+             "skatepark_knowledge", "skatepark_laser", "skatepark_rope")
 RUNS = 3
 UNTIL_MS = 30000
 THRESHOLD_PERCENT = 10.0
