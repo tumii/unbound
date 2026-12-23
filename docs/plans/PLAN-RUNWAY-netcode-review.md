@@ -75,7 +75,7 @@ Not planned: `sendmmsg`/`recvmmsg` (C4), measured again after NR-8 and NR-9; int
 
 ## Branch state (orchestrator)
 
-- Forked from `main` at 4d5fa9f97; `main` not merged in since.
+- Forked from `main` at 4d5fa9f97; `main` last merged in at 92d2c3aa4 (exact contact physics, snapshot version 89, game version 2652C).
 - Open issue files the branch filed: none.
 
 ## In flight (orchestrator)
