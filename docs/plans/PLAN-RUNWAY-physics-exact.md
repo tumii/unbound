@@ -102,7 +102,7 @@ PX-6 and PX-7 share only `kernel_identity_test.cc` and can run in parallel; the 
 
 What the planner of each later piece starts from:
 
-- **PX-8b.** Planned. Two findings of its trial are part of the plan: a touched face the body only runs along must still limit the slide, and the ski query took a covered edge at a pipe joint for a step. ISSUE 26-12-22-50 stays open; it needs a rule of its own.
+- **PX-8b.** Planned. Two findings of its trial are part of the plan: a touched face the body only runs along must still limit the slide, and the ski query took a covered edge at a pipe joint for a step. Step edges are climbed where the body meets them, leg by leg (`probes/agent-path-2`); the raised path of today stopped a body that sinks onto an edge. ISSUE 26-12-22-50 stays open; it needs a rule of its own.
 - **PX-9.** ISSUE 26-12-22-35 (ropes snap on tapered towers, `frustumSide`'s one radius) belongs here; the coder's trial is in `probes/rope-tapered-tower-trial`. R5 (a rope jumps over thin bars between two ticks) is not solved by the query: it needs a test of the area the leg swept. Low priority. R2: `updateRopePivots` takes the capsule centre as the owner end, so the band's two owner ends become one and a view turn no longer moves a pivot; the hook still leaves the muzzle when cast. The drawn rope adds a last leg from the point nearest the owner to the muzzle, in every view that draws it. R7's storage is worked out in the report: `k_edge` on the arc, one feature per sweep end, `admits` unchanged. R6 adds a `k_deployable` target: snapshot version, kernel hash and replays together.
 - **PX-10.** Allocations (W5) do not show in the profile and are dropped. In a firefight the largest single cost is a round's sweep against region boundaries (`sweepBoundaries`, 36 % of the step). Its candidate regions are already filtered by cell, but `shapeBoundary` measures every edge of a candidate polygon (up to 710 on `ubd_skatepark`) at three points of the path: give the edges boxes, so far ones are skipped with the same result. Then W4: re-read it against the code after PX-8b. The closed form for the ledge top moves the hash and is left out unless the developer wants it.
 
@@ -121,13 +121,13 @@ Follow-up, not planned (the orchestrator files an issue for each group that has 
 
 ## In flight (orchestrator)
 
-- PX-8b (`PLAN-agent-path.md`) is parked on `worktree-agent-a5a1244a5eca1011d` (63df0ff65: sequencing steps 1 to 3 of 4, 1167 unit, main hash `0xfdc6fddb315d7679` there): a body that sinks onto a step edge from the air is stopped by it, in the prototype too. The planner has the question (RELAY BLOCKED) and revises the plan; a RELAY READY resumes the same coder. His findings and drivers: `probes/agent-path-coder`. No other hash-moving piece beside it.
+- PX-8b (`PLAN-agent-path.md`, revised: step edges climbed leg by leg) with `coder_high` on `worktree-agent-a5a1244a5eca1011d`, on top of 63df0ff65 (steps 1 and 2 stand, step 3 is redone, step 4 open). No other hash-moving piece beside it.
 
 ## Resume here (orchestrator)
 
 PX-1 to PX-8a (with PX-6b) are merged. `skatepark_rope` has no `dev` baseline yet, and until it has one `perf_gate.py check dev` stops with exit 2 before it judges any scenario. On a quiet machine: build `//tools/bench`, `perf_gate.py record dev --no-build --baselines <scratch>`, copy only `dev/skatepark_rope/summary.json` into `tools/bench/baselines/dev/` (a plain `record` rewrites all six).
 The `skatepark_rope` baseline from before PX-7 can still be measured at 6a4da8237; both need a quiet machine.
-Next: finish PX-8b (parked, see "In flight"); the planner writes the two rope plans of PX-9 meanwhile.
+Next: finish PX-8b; the planner writes the two rope plans of PX-9 meanwhile.
 Next free issue number: 26-12-22-53 (-36 and -45 to -49 are on `main`).
 
 ## Leftovers for the cleanup plan (orchestrator)
