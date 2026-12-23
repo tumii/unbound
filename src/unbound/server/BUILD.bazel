@@ -1610,6 +1610,37 @@ cc_test(
     ],
 )
 
+# Smoke test: every cadence datagram of five joiners with different ack habits equals the one the
+# one-viewer oracle encodes, over a lossy LoopbackLink.
+cc_test(
+    name = "snapshot_encode_oracle_test",
+    srcs = ["snapshot_encode_oracle_test.cc"],
+    deps = [
+        ":game_host",
+        "//src/unbound/net",
+        "//src/unbound/net:fragment",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_stream",
+        "//src/unbound/net:snapshot_baselines",
+        "//src/unbound/net:snapshot_intake",
+        "//src/unbound/sync:record_delta",
+        "//src/unbound/sync:record_delta_oracle",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/sync:snapshot_records",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:map_data",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/game:loadout",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:deployable",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The rules a commanded mode change starts (chat parser and command executors).
 cc_library(
     name = "commanded_rules",
