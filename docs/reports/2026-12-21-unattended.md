@@ -322,3 +322,9 @@ Every shown name is one clean line, by one rule at the host and where the view i
 MERGED bb151352b (1158 unit on the tested tree; smoke 31 of 31 with the merge above).
 Checklist: STATUS unchanged; status/network.md, MAP touched; issues touched (nit -48 filed); PLAYTEST, KEYS unchanged; plan deleted, the spectating runway keeps one follow-up; worktree removed. Nits: `runReplayThread`, `roster()` and `scores()` do not say that names are clean.
 Runs: coder_low 31 calls 2010 s, round 4 calls 41 s; reviewer_low 11 calls 95 s; tester 58 calls 1200 s (two reads past its path guard, reported by itself; O9).
+
+### PX-8a agents push apart (feature/physics-exact)
+Agents that overlap part along the world's surfaces, and a body inside a solid is pushed out whole: in 91,200 trial crowds 132 instead of 20,044 have an agent in a solid after the first tick. One fix round (D16). Squeezed crowds stay overlapped slightly more often (725 against 626 after 60 ticks), because walls no longer absorb the difference; accepted by the review. The reviewer did not run again: the change was its own one-line proposal, I read it, and a test fails without it.
+MERGED a1052c022 (gate on the branch: 1167 unit, exit 0; main hash `0xd2598b76d9aef15d`).
+Checklist: STATUS touched (main hash); status/simulation.md touched, MAP unchanged (no new header); issues touched (-50 to -52 filed; 26-10-18-15, 26-12-22-32 closed); PLAYTEST unchanged (P-MOV-45 held in the runway), KEYS unchanged; plan deleted; runway state touched; drivers in `probes/agents-push-apart-coder`; worktree removed.
+Runs: coder 71 calls 4297 s, round 8 calls 1512 s; tester 62 calls 2300 s, 8 calls 175 s; reviewer 41 calls 589 s.
