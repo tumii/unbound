@@ -84,6 +84,7 @@ A cylinder stands in for the shell of a sloped arc and of a bend. On a slope it 
 - **Step 3, a second edge.** When the new pivot is not admitted and the front pivot was clamped in step 2, the rope has passed the end of its edge, as at the joint of two flush blocks. Classify the hit again from the neighbour behind the front pivot. When that gives a `k_edge`, and neither the leg to it nor the leg from it to the owner meets a solid (the anchor's structure left out where that leg starts at the anchor), it replaces the front pivot. Else snap.
 - **Step 4.** The last pivot's own structure is left out only when it is convex: not on an arc or bend.
 - **Step 5.** For an arc or bend the leg always is swept, from the anchor's surface point raised by one rope radius along its normal, and a hit is classified as in step 3 instead of snapping. The other shapes keep their face-plane test.
+  A rope anchored on a frustum's flat top or bottom bends at the point of the rim where it is shortest, among the points the owner's side can see: with y the neighbour on the owner's side, a_y its angle about the tower's axis and rho its distance from the axis, the angles within acos(R_y / rho) of a_y. R_y = rim radius + rope radius + taper * (y.z - the rim point's z) is the tower's radius at y's height; for rho <= R_y only a_y itself (that is today's point). Only the way from a_y towards the anchor's angle, the short way round, is searched: 16 equal steps, then golden section (40 steps) between the neighbours of the best one, and the better of the two results. Golden section alone is wrong here, since the length can have two minima. The pivot stays a `k_point`.
 
 `admits` stays: two pivots, one `k_edge`. A flat rim has two edges, like the top of a wall, so a rope pulled down on the far side snaps at the second one. A rounded lip is one edge and holds.
 
@@ -93,7 +94,7 @@ A taut rope never lengthens by more than its two ends moved. In `applyGrappleTet
 
 ### Numbers
 
-All are engineering choices, beside the code that uses them: `k_rope_jump_slack_mm = 200` (at 500 and 1000 mm, 5 and 6 of the 9 kicks below remain); 1000 mm rim reach (walls of 100, 300 and 1000 mm measured); 100 mm shell slack (a bend's cylinder leaves the shell by 93 mm at 1.5 m along a 12 m bend); 0.3 rad and 40 golden-section steps (interval below 1e-8 rad); taper under 1e-6 counts as a cylinder.
+All are engineering choices, beside the code that uses them: `k_rope_jump_slack_mm = 200` (at 500 and 1000 mm, 5 and 6 of the 9 kicks below remain); 1000 mm rim reach (walls of 100, 300 and 1000 mm measured); 100 mm shell slack (a bend's cylinder leaves the shell by 93 mm at 1.5 m along a 12 m bend); 0.3 rad and 40 golden-section steps (interval below 1e-8 rad); 16 steps along a tower's rim; taper under 1e-6 counts as a cylinder.
 
 ### Public API
 
@@ -179,6 +180,18 @@ With the same change loaded, `grapple_step_test` (97), `grapple_test` (26), `tut
 
 - The rule for a second edge (step 3) stays: it changes nothing on the probe's flush blocks, but keeps 62 of 9,600 and 50 of 24,089 ropes on real maps (the coder's measurement, `probes/rope-pivots-coder`). Where it picks an edge metres away, section 5 snaps the rope.
 
+A hook on a tower's flat top, owner outside (`probes/rope-pivots-3`, BASE `a33d2601d`, `C.patch` is this plan's step 5):
+
+| | towards the owner (before) | shortest over the whole rim | shortest the owner can see (this plan) |
+|---|---|---|---|
+| owner sinks past the rim at 5 to 30 m/s, radius 300 to 6000 mm, 6,000 ropes: snapped by section 5 | 677 | 0 | 0 |
+| owner anywhere beside or below the top, 92,334 bent ropes: over 60 mm of rope in the tower | 0 | 27,384 (up to 17.9 m) | 0 |
+| same: the length moves by over 50 mm more than a 20 mm step of the owner | 0 | 0 (golden section alone: 41) | 0 |
+| `world.cc`, 9,600 ropes: snapped; ticks with rope in a solid | 1,770; 1,066 | 1,766; 1,072 | 1,767; 1,065 |
+| `trial.cc` on 7 maps, 16,884 ropes: snapped; by section 5 | 2,274; 42 | 2,245; 8 | 2,246; 8 |
+
+The six test programs above pass with it, with the same counts, and both hashes stay.
+
 ### Blast radius
 
 `bazel query 'rdeps(//..., <target>)'`: `//unbound/kinematics:rope` 483, `physics:sim` 432, `//unbound/state:agent` 966 (comments in `state/rope.hpp`, a step of their own).
@@ -219,6 +232,7 @@ About twelve files: `rope.hpp`, `rope.cpp`, `kinematics/BUILD.bazel`, `state/rop
   - tapered towers: one round pivot, contacts off the surface, legs clear. This replaces `expectOneBendWithItsFarContactInTheSolid` and its two tests.
 - `stepWorld`: an agent 5 mm beside a wall with an attached rope turns the view once round: rope kept, attach length, band length and velocity equal to those of an agent that does not turn. The same with a pivot.
 - Hook flight range: with nothing in the way the hook turns back in the first tick in which the straight distance from `grappleOwnerEnd` passes `Grapple::range`, for every suit; a wall just inside that distance is hooked, and for a resting owner `previewGrappleAim` agrees on both sides of it.
+- A hook on a tower's flat top, straight, narrowing and widening upward: the owner sinks past the rim at 5 and 30 m/s, the rope bends and is kept, and its length never grows by more than the owner moved (allow 1 mm). An owner below the top on the side away from the hook: the first bend's legs stay out of the tower. The same under a flat bottom.
 - The jump rule: an attached rope given a pivot that makes its path over 200 mm longer than the ends moved is cleared, and the owner's velocity shows no pull; the same rope with a detour under the slack stays. An owner or hooked agent at 60 m/s on a clear line keeps the rope.
 - `cutRopesByDamage`: a round through the drawn stretch at the muzzle cuts.
 
@@ -249,7 +263,7 @@ In P-WPN-20 the words "rope over a pipe bends at a point" become "rope over a pi
 1. Comments of `unbound/state/rope.hpp`.
 2. `rope.hpp`, `rope.cpp`: taper, tilt, `near_mm`, `clamped`, `wrappedLength`; callers pass the new argument. Everything untilted and untapered stays identical.
 3. Pipe rims and shell in `ropePivotAxis`; the rules of Design 4.
-4. `ropeOwnerEnd` in the simulation and the renderers; the flight range from the muzzle; the jump rule.
+4. `ropeOwnerEnd` in the simulation and the renderers; the flight range from the muzzle; the jump rule; the rim point of step 5.
 5. Issues, hash.
 
 Nothing else on the branch touches these files; PX-10 can run in parallel. The second half of PX-9 changes `grapple_step` too and comes after.
