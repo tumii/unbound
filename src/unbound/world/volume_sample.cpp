@@ -861,16 +861,24 @@ bool voidWallActsOn(GameMap const& map, std::uint32_t region_id, double bx, doub
 
 std::vector<BoundaryContact> nearestBoundaries(GameMap const& map,
                                                FootprintCylinder const& cylinder) {
+    return nearestBoundariesWithin(map, cylinder, k_inf * mm);
+}
+
+std::vector<BoundaryContact> nearestBoundariesWithin(GameMap const& map,
+                                                     FootprintCylinder const& cylinder,
+                                                     MilliMeterF64 reach_mm) {
     double const x = cylinder.x_mm.numerical_value_in(mm);
     double const y = cylinder.y_mm.numerical_value_in(mm);
     double const radius = std::max(0.0, cylinder.radius_mm.numerical_value_in(mm));
     double const z_bottom = cylinder.z_bottom_mm.numerical_value_in(mm);
     double const z_top = cylinder.z_top_mm.numerical_value_in(mm);
+    double const reach = reach_mm.numerical_value_in(mm);
 
     std::vector<BoundaryContact> out;
     for (std::uint32_t const region_id : footprintCandidateRegions(map, x, y, radius)) {
         Region const& r = map.regions[region_id];
         ShapeBoundary const boundary = shapeBoundary(map, r, x, y);
+        if (boundary.unsigned_dist_mm > reach) continue;
 
         ResolvedSpan const span = resolveRegionSpan(map, r, boundary.x_mm, boundary.y_mm);
         if (!span.valid) continue;
