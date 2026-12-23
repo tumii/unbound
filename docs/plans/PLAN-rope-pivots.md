@@ -44,8 +44,7 @@ Modules: `//unbound/kinematics:rope`, `physics:sim`, two call sites in `render/`
 
 `ropeOwnerEnd(agent)` is the capsule centre. `advanceGrappleHook` (wrapping, attach length), `applyGrappleTethers` and both renderers use it.
 The hook still leaves the muzzle, and its flight range is still measured from there: the length compared with `Grapple::range` is that of the path from `ropeOwnerEnd` with its first point replaced by `grappleOwnerEnd`. The aim preview measures from the muzzle too, so it and the flight agree, and the reach stays what it is. Measured from the centre the hook reaches 1.0 to 1.2 m less far, and the tutorial's swing from pillar D is out of reach.
-`cutRopesByDamage` takes the path from `ropeOwnerEnd` and replaces its first point by `grappleOwnerEnd`, so a round cuts the rope that is drawn.
-The renderers pass `ropeOwnerEnd` to `ropePath`. The drawn rope still starts at the launcher.
+The rope that is drawn and cut is another matter: section 6.
 
 ### 2. Axes
 
@@ -92,9 +91,22 @@ A cylinder stands in for the shell of a sloped arc and of a bend. On a slope it 
 
 A taut rope never lengthens by more than its two ends moved. In `applyGrappleTethers`, for an attached rope: before `updateRopePivots`, `bound` = the length of `ropePath` with the stored pivots between last tick's ends (`ropeOwnerEnd` moved back by `position - prev_position`; the stored `anchor`) + how far the owner moved + how far the far end moved + `k_rope_jump_slack_mm`. When the path after the update is longer than `bound`, the rope has been put on a wrong edge: clear it as any other snap (`clearRopeWithArmFloor`), before any impulse. A flying hook has no such test: its length pulls nobody.
 
+### 6. The rope as drawn
+
+The simulation's bends suit a rope from the capsule centre. The launcher is 1.0 to 1.2 m away, so the drawn first stretch needs bends of its own.
+
+- `launcherGrapple(owner, clamp, map)` (new, `grapple_step.hpp`): a copy of the owner's grapple after one `updateRopePivots` from `grappleOwnerEnd` with `SolidSet{map}`, or the stored grapple when that snaps, or when the phase is neither `k_flying` nor `k_attached`. It is never written back to the world, so bends, band and pull stay on the centre.
+- **Drawing.** After the `FrameScene` is built (its agents are at their interpolated positions), the app and `tools/scene_viewer` replace `live.grapple` of `ego`, of `follow_state` when `follow_active`, and of every entry of `agents` by `launcherGrapple`, with `clamp` = `FrameScene::aim_clamp`. One helper, `drawRopesFromLaunchers(FrameScene*, GameMap const&)`, in a new target `//src/unbound/app:drawn_ropes`, beside where both already read physics for `ego_attach_face`. `render` and `shell` must not reach physics.
+- Both renderers pass the drawn launcher, instead of `ropeOwnerEnd`, to `ropePath` as the owner end. The arm's swing moves the drawn launcher a little off the muzzle; the bends are not solved again for that.
+- **Cuts.** `cutRopesByDamage` tests `ropePath(launcherGrapple(...), grappleOwnerEnd(...), anchor)`: a round cuts the rope that is drawn. It is computed only once a round or a burst of this tick passes the payload and time filters.
+- The flight range keeps section 1's path: it needs a length only, and solving bends a second time for it buys nothing.
+- A launcher that itself stands in a wall stays as it is.
+
+**Arc points.** `ropePath` places an arc's points so that a chord leaves the arc by at most `k_rope_arc_sagitta_mm` = 3: the step is the smaller of 1/16 turn (`k_rope_arc_samples_per_turn`, now the least number) and 2 acos(1 - 3 / r), r the larger radius at the two contacts (a radius under 3 mm counts as 3). That is 41 points a turn at 1 m and 86 at 4.5 m; the cap rises from 64 to 256 points. `length_mm` comes from `wrappedLength` and does not change.
+
 ### Numbers
 
-All are engineering choices, beside the code that uses them: `k_rope_jump_slack_mm = 200` (at 500 and 1000 mm, 5 and 6 of the 9 kicks below remain); 1000 mm rim reach (walls of 100, 300 and 1000 mm measured); 100 mm shell slack (a bend's cylinder leaves the shell by 93 mm at 1.5 m along a 12 m bend); 0.3 rad and 40 golden-section steps (interval below 1e-8 rad); 16 steps along a tower's rim; taper under 1e-6 counts as a cylinder.
+All are engineering choices, beside the code that uses them: `k_rope_jump_slack_mm = 200` (at 500 and 1000 mm, 5 and 6 of the 9 kicks below remain); 1000 mm rim reach (walls of 100, 300 and 1000 mm measured); 100 mm shell slack (a bend's cylinder leaves the shell by 93 mm at 1.5 m along a 12 m bend); 0.3 rad and 40 golden-section steps (interval below 1e-8 rad); 16 steps along a tower's rim; 3 mm of chord, a fifth of the rope's radius, where 16 points a turn leave 20 mm at 1 m and 87 mm at 4.5 m; taper under 1e-6 counts as a cylinder.
 
 ### Public API
 
@@ -136,7 +148,8 @@ struct PivotSolution {
 - `updateRopePivots`: the `\detail` of steps 2 to 5 is rewritten to section 4. The remark on clipping "slightly into its wider part" in step 4 goes.
 - `grappleOwnerEnd`: where the hook launches from, where its flight range is measured from, and where the drawn rope and its cuts start.
 - `advanceGrappleHook`, `applyGrappleTethers`: the `\detail` names the range's start and the jump rule.
-- File comment of `grapple_step.hpp`: one owner end for wrapping and band; the ISSUE line goes.
+- `launcherGrapple`, `drawRopesFromLaunchers`, `k_rope_arc_sagitta_mm`: section 6. `ropePath`'s `\detail` and both renderers' comments on where the rope starts follow it.
+- File comment of `grapple_step.hpp`: one owner end for wrapping and band; the drawn rope and the cuts have their own bends; the ISSUE line goes.
 - `unbound/state/rope.hpp`: comments only. `k_edge` also a pipe's rim, `k_round` also a pipe's outer shell, `k_point` a frustum's rim, a capsule's cap, or a bend the rope cannot lie round.
 
 ### Evidence
@@ -190,12 +203,25 @@ A hook on a tower's flat top, owner outside (`probes/rope-pivots-3`, BASE `a33d2
 | `world.cc`, 9,600 ropes: snapped; ticks with rope in a solid | 1,770; 1,066 | 1,766; 1,072 | 1,767; 1,065 |
 | `trial.cc` on 7 maps, 16,884 ropes: snapped; by section 5 | 2,274; 42 | 2,245; 8 | 2,246; 8 |
 
-The six test programs above pass with it, with the same counts, and both hashes stay.
+The drawn rope (`probes/rope-pivots-4`; launcher at the muzzle, frames with the launcher in a solid left out). Frames with over 60 mm of the drawn rope in a solid:
+
+| | bends of the centre, first point moved | those bends solved again from the launcher | `launcherGrapple` |
+|---|---|---|---|
+| over the lip of the half pipe and under it, 27 runs, 13,704 frames | 1,644 | 1,136 | 536 |
+| `world.cc` ropes on 12 maps, 589,788 frames, launcher within 45 degrees of the rope's direction | 8,803 | 6,524 | 1,678 |
+| same, view turning all round, 591,060 frames | 10,298 | 7,876 | 1,872 |
+
+- Solving the stored bends again removes the V beside the launcher, but not the rope in the wall: there the stretch from the launcher needs a bend that the centre's rope does not have.
+- What remains: frames where the update from the launcher snaps, so that the stored bends are drawn (2,095 of 69,292 bent frames with the view turning all round). In the nine lip runs that end least far under the pipe there are none left (835 and 452 for the other two).
+- With the cuts and the arc points changed too, the six test programs pass with the same counts and both hashes stay. In `rope_test` only `TwoTurnsOnAPoleEmitInteriorArcPointsAtTheAxisRadius` fails: it pins the number of points.
+- Not measured: the drawing itself (pictures), and the frame time. One `updateRopePivots` is 2 to 31 us (table above), per rope and frame.
+
+With step 5 alone the six test programs pass with the same counts, and both hashes stay.
 
 ### Blast radius
 
 `bazel query 'rdeps(//..., <target>)'`: `//unbound/kinematics:rope` 483, `physics:sim` 432, `//unbound/state:agent` 966 (comments in `state/rope.hpp`, a step of their own).
-About twelve files: `rope.hpp`, `rope.cpp`, `kinematics/BUILD.bazel`, `state/rope.hpp`, `grapple_step.hpp`, `grapple_step.cpp`, `entity_effects.cpp`, `renderer.cpp`, the pinned hash, three test files. Three modules, about 90 coder turns.
+About seventeen files: `rope.hpp`, `rope.cpp`, `kinematics/BUILD.bazel`, `state/rope.hpp`, `grapple_step.hpp`, `grapple_step.cpp`, `entity_effects.cpp`, `renderer.cpp`, the pinned hash, three test files; for section 6 also `app/drawn_ropes.hpp` and `.cpp`, `app/BUILD.bazel`, `app/main.cpp`, `scene_viewer.cpp`. Four modules and a tool, about 110 coder turns.
 
 ### Derived data
 
@@ -204,7 +230,8 @@ About twelve files: `rope.hpp`, `rope.cpp`, `kinematics/BUILD.bazel`, `state/rop
 
 ## Acceptance criteria
 
-- No code in `physics/` calls `updateRopePivots` or measures the band from a point that depends on the view. `grappleOwnerEnd` is used for the hook's start, the hook's flight range and the cuts only.
+- No code in `physics/` calls `updateRopePivots` or measures the band from a point that depends on the view. `grappleOwnerEnd` is used for the hook's start, the hook's flight range and `launcherGrapple` only; no result of `launcherGrapple` reaches the pivots, the band or the pull.
+- `//src/unbound/render` and `//src/unbound/shell` do not depend on physics (`check_structural_deps.sh`).
 - An attached rope never pulls in a tick in which it lengthened by more than its ends moved plus 200 mm.
 - `tutorial_map_test` and `director_test` pass with no expected value changed.
 - `solvePivot` and `ropePath` give bit-identical results for every axis with taper 0 that existed before (box and wedge without pitch and roll, cylinder, sphere, capsule).
@@ -234,9 +261,12 @@ About twelve files: `rope.hpp`, `rope.cpp`, `kinematics/BUILD.bazel`, `state/rop
 - Hook flight range: with nothing in the way the hook turns back in the first tick in which the straight distance from `grappleOwnerEnd` passes `Grapple::range`, for every suit; a wall just inside that distance is hooked, and for a resting owner `previewGrappleAim` agrees on both sides of it.
 - A hook on a tower's flat top, straight, narrowing and widening upward: the owner sinks past the rim at 5 and 30 m/s, the rope bends and is kept, and its length never grows by more than the owner moved (allow 1 mm). An owner below the top on the side away from the hook: the first bend's legs stay out of the tower. The same under a flat bottom.
 - The jump rule: an attached rope given a pivot that makes its path over 200 mm longer than the ends moved is cleared, and the owner's velocity shows no pull; the same rope with a detour under the slack stays. An owner or hooked agent at 60 m/s on a clear line keeps the rope.
-- `cutRopesByDamage`: a round through the drawn stretch at the muzzle cuts.
+- `cutRopesByDamage`: a round through the drawn stretch at the muzzle cuts; where the launcher's rope bends and the centre's does not, a round through the launcher's bend cuts.
+- `launcherGrapple`: with the launcher at a place where the last bend no longer holds, that bend is gone; with a pipe's shell between the launcher and the lip but not between the centre and the lip, a bend is added and the legs stay out of the pipe; when the update snaps, the stored grapple; phases idle and retracting unchanged; the world is not changed.
+- `drawRopesFromLaunchers`: ego, followed agent and others changed; an inactive `follow_state` and the withheld agents not.
+- `ropePath`: no chord of an arc leaves the arc by more than 3 mm, at radii of 15 mm, 1 m, 4.5 m and on a cone, up to the cap; at least 16 points a turn; `length_mm` equal to the sum of legs and `wrappedLength`.
 
-These tests pin what this plan changes and are rewritten, not kept: `ConeRadiusIsTakenAtTheNeighboursMeanHeight`, `ConeRadiusClampsToTheTopAndBottom`, `UnsupportedCombinationsAreNullopt` (arc and bend part), `APipeBetweenTheEndsBendsAtAPoint`, `APipeBendBetweenTheEndsBendsAtAPoint`, `APointPivotIsRemovedOnceTheLegIsClear` (use a frustum rim), `AnAnchorOnAPipeWithTheRopeEnteringItSnaps` (it lies round the pipe now).
+These tests pin what this plan changes and are rewritten, not kept: `TwoTurnsOnAPoleEmitInteriorArcPointsAtTheAxisRadius` (the number of points), `ConeRadiusIsTakenAtTheNeighboursMeanHeight`, `ConeRadiusClampsToTheTopAndBottom`, `UnsupportedCombinationsAreNullopt` (arc and bend part), `APipeBetweenTheEndsBendsAtAPoint`, `APipeBendBetweenTheEndsBendsAtAPoint`, `APointPivotIsRemovedOnceTheLegIsClear` (use a frustum rim), `AnAnchorOnAPipeWithTheRopeEnteringItSnaps` (it lies round the pipe now).
 `DriftingRopesOnTheSkateparkMatchTheGridlessSolids` finds no rope with two bends any more: give it another seed or more casts, keep the check.
 
 Smoke: none new; the existing grapple smokes cover the entry points.
@@ -263,7 +293,7 @@ In P-WPN-20 the words "rope over a pipe bends at a point" become "rope over a pi
 1. Comments of `unbound/state/rope.hpp`.
 2. `rope.hpp`, `rope.cpp`: taper, tilt, `near_mm`, `clamped`, `wrappedLength`; callers pass the new argument. Everything untilted and untapered stays identical.
 3. Pipe rims and shell in `ropePivotAxis`; the rules of Design 4.
-4. `ropeOwnerEnd` in the simulation and the renderers; the flight range from the muzzle; the jump rule; the rim point of step 5.
+4. `ropeOwnerEnd` in the simulation and the renderers; the flight range from the muzzle; the jump rule; the rim point of step 5; the rope as drawn (section 6).
 5. Issues, hash.
 
 Nothing else on the branch touches these files; PX-10 can run in parallel. The second half of PX-9 changes `grapple_step` too and comes after.
