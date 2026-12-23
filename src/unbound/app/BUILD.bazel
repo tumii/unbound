@@ -173,6 +173,27 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "drawn_ropes_test",
+    srcs = ["drawn_ropes_test.cc"],
+    deps = [
+        ":drawn_ropes",
+        "//src/unbound/physics:sim",
+        "//src/unbound/render:api",
+        "//src/unbound/testing:agent_fixtures",
+        "//src/unbound/world:map_data",
+        "//unbound/common:types",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:rope",
+        "//unbound/state:agent",
+        "//unbound/state:rope",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The player's own crosshair aim while debug spectate shows another camera.
 cc_library(
     name = "own_look_aim",

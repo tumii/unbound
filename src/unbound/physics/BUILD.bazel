@@ -1619,6 +1619,7 @@ cc_test(
         ":solid_set",
         ":types",
         "//src/unbound/world:map_data",
+        "//src/unbound/world:structure_frame",
         "//unbound/common:suit",
         "//unbound/common:types",
         "//unbound/common:units",

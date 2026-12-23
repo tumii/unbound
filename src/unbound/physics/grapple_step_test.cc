@@ -4,14 +4,17 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <numbers>
 #include <optional>
 #include <random>
 #include <span>
+#include <utility>
 #include <vector>
 
 #include "src/unbound/physics/action_gate.hpp"
@@ -25,6 +28,7 @@
 #include "src/unbound/testing/agent_fixtures.hpp"
 #include "src/unbound/testing/structure_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/structure_frame.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
@@ -2239,9 +2243,9 @@ TEST(UpdateRopePivotsTest, TheAnchorsOwnStructureBrushedByTheFarLegAddsNoBend) {
 
 namespace {
 
-// A tower on the floor at the origin, narrowing upward, and the distances of a rope wound round it:
-// the far end low, the owner end high, both close, so that its two contacts lie where the tower's
-// radius differs.
+// A tower on the floor at the origin, narrowing or widening upward, and the distances of a rope
+// wound round it: the far end low, the owner end high, both close, so that its two contacts lie
+// where the tower's radius differs.
 struct TaperedTower {
     double bottom_radius;
     double top_radius;
@@ -2279,8 +2283,13 @@ struct TaperedTower {
     }
 };
 
-constexpr std::array<TaperedTower, 2> k_towers = {{{.bottom_radius = 1700.0,
+constexpr std::array<TaperedTower, 3> k_towers = {{{.bottom_radius = 1700.0,
                                                     .top_radius = 1500.0,
+                                                    .height = 8852.0,
+                                                    .far_distance = 2500.0,
+                                                    .owner_distance = 2600.0},
+                                                   {.bottom_radius = 1500.0,
+                                                    .top_radius = 1700.0,
                                                     .height = 8852.0,
                                                     .far_distance = 2500.0,
                                                     .owner_distance = 2600.0},
@@ -2500,6 +2509,746 @@ TEST(StepWorldGrappleSmokeTest, AHookFiredAtAStructureOfALoadedMapAttachesAndPul
     for (int t = 0; t < 10; ++t) world = stepWorld(world, released_msg, map);
     EXPECT_EQ(world.agents[0].live.grapple.phase, GrapplePhase::k_attached);
     EXPECT_GT(world.agents[0].live.body.velocity.x, before) << "pulled toward the anchor, +x";
+}
+
+// --- ropePivotAxis against the world's own frame of a tilted structure ---
+
+TEST(RopePivotAxisTiltTest, TheEdgesOfATiltedBoxAndWedgeRunBetweenItsTurnedCorners) {
+    using CornerPair = std::pair<std::size_t, std::size_t>;
+    std::vector<CornerPair> const box_edges = {{0, 1}, {1, 2}, {2, 3}, {3, 0}, {4, 5}, {5, 6},
+                                               {6, 7}, {7, 4}, {0, 4}, {1, 5}, {2, 6}, {3, 7}};
+    std::vector<CornerPair> const wedge_edges = {{0, 1}, {1, 2}, {2, 3}, {3, 0}, {4, 5},
+                                                 {1, 4}, {2, 5}, {0, 4}, {3, 5}};
+    for (StructureKind const kind : {StructureKind::k_box, StructureKind::k_wedge}) {
+        StructurePrimitive s = boxAt(1000.0, -2000.0, 3000.0, 900.0, 600.0, 400.0);
+        s.kind = kind;
+        s.yaw_rad = 0.7;
+        s.pitch_rad = -0.4;
+        s.roll_rad = 0.9;
+        if (kind == StructureKind::k_box) s.top_inset_pos_x_mm = 200.0;
+        StructureCorners const corners = structureCorners(s);
+        std::vector<CornerPair> const& edges =
+            kind == StructureKind::k_box ? box_edges : wedge_edges;
+        for (std::size_t f = 0; f < edges.size(); ++f) {
+            SCOPED_TRACE(::testing::Message()
+                         << "kind " << static_cast<int>(kind) << " edge " << f);
+            std::optional<RopeAxis> const axis =
+                ropePivotAxis(s, RopePivotKind::k_edge, static_cast<std::uint8_t>(f), {}, {}, {},
+                              grappleRow().rope_radius.numerical_value_in(mm));
+            ASSERT_TRUE(axis.has_value());
+            Vec3<double> const start = structureWorldPoint(s, corners.points[edges[f].first]);
+            Vec3<double> const end = structureWorldPoint(s, corners.points[edges[f].second]);
+            EXPECT_LT(magnitude(axis->origin_mm - start), 1e-6);
+            EXPECT_LT(magnitude(axis->origin_mm + axis->direction * axis->extent_max_mm - end),
+                      1e-6);
+        }
+    }
+}
+
+// --- updateRopePivots while the owner moves: corners, pipes, joints, tower tops ---
+
+namespace {
+
+double ropeLengthMm(AgentGrapple const& g, Vec3<Length> const& owner, Vec3<Length> const& far,
+                    GameMap const& map) {
+    return ropePath(g, mmDoubles(owner), mmDoubles(far), map.structures).length_mm;
+}
+
+// Moves the owner end along `way` in steps of at most `step_mm`, updating `g` at each place and
+// calling `check(owner end)` while the rope holds. Stops at a snap or a fatal failure.
+template <typename Check>
+RopeUpdate walkOwner(AgentGrapple* g, std::vector<Vec3<double>> const& way, double step_mm,
+                     Vec3<Length> const& far, GameMap const& map, Check const& check) {
+    for (std::size_t i = 1; i < way.size(); ++i) {
+        Vec3<double> const leg = way[i] - way[i - 1];
+        int const steps = static_cast<int>(std::ceil(magnitude(leg) / step_mm));
+        for (int k = 0; k <= steps; ++k) {
+            Vec3<Length> const owner =
+                lengthsOf(way[i - 1] + leg * (static_cast<double>(k) / steps));
+            if (update(g, owner, far, map) == RopeUpdate::k_snapped) return RopeUpdate::k_snapped;
+            check(owner);
+            if (::testing::Test::HasFatalFailure()) return RopeUpdate::k_intact;
+        }
+    }
+    return RopeUpdate::k_intact;
+}
+
+AgentGrapple ropeHookedTo(std::uint64_t structure) {
+    AgentGrapple g = fixedRope();
+    g.target_id = structure;
+    return g;
+}
+
+// A pipe along y whose section covers `sweep` symmetric about straight down, centred at height
+// `cz`: shells at 3 m and 3.3 m.
+StructurePrimitive openPipeAt(double cz, double sweep, ArcEdge edge) {
+    StructurePrimitive p = ringAt(0.0, cz);
+    p.radius_mm = 3000.0;
+    p.length_mm = 8000.0;
+    p.sweep_start_rad = -sweep / 2.0;
+    p.sweep_rad = sweep;
+    p.arc_edge = edge;
+    return p;
+}
+
+// Where a hook holds on the pipe's inner wall, `angle` from straight down toward +x.
+Vec3<Length> hookInside(StructurePrimitive const& pipe, double angle) {
+    double const r = pipe.radius_mm - hookRadiusMm();
+    return mmVec(r * std::sin(angle), 0.0, pipe.center_z_mm - r * std::cos(angle));
+}
+
+// Out over the +x lip of a half pipe centred at 5 m and down beside it.
+std::vector<Vec3<double>> const k_over_the_lip = {
+    {2000.0, 0.0, 5600.0}, {4500.0, 300.0, 5600.0}, {4500.0, 300.0, 3500.0}};
+
+}  // namespace
+
+TEST(UpdateRopePivotsTest, AnOwnerRisingOverACornerLosesTheBendAndHasTheStraightRope) {
+    GameMap const map = flatMapWith({thinWallAt(3000.0)});
+    for (double const far_y : {600.0, 700.0}) {
+        for (double const owner_y : {-400.0, 0.0, 200.0}) {
+            SCOPED_TRACE(::testing::Message() << "far y " << far_y << " owner y " << owner_y);
+            AgentGrapple g = fixedRope();
+            Vec3<Length> const far = mmVec(6000.0, far_y, 1000.0);
+            Vec3<double> const top{0.0, owner_y, 6000.0};
+            ASSERT_EQ(update(&g, mmVec(0.0, owner_y, 1000.0), far, map), RopeUpdate::k_intact);
+            ASSERT_EQ(g.pivot_count, 1);
+            ASSERT_EQ(walkOwner(&g, {{0.0, owner_y, 1000.0}, top}, 50.0, far, map,
+                                [](Vec3<Length> const&) {}),
+                      RopeUpdate::k_intact);
+            EXPECT_EQ(g.pivot_count, 0);
+            EXPECT_NEAR(ropeLengthMm(g, lengthsOf(top), far, map), magnitude(mmDoubles(far) - top),
+                        1e-6);
+        }
+    }
+}
+
+TEST(UpdateRopePivotsTest, ARopeOverARoundedLipHoldsOneEdgeWithItsLegsClearOfThePipe) {
+    StructurePrimitive const pipe = openPipeAt(5000.0, std::numbers::pi, ArcEdge::k_rounded);
+    GameMap const map = flatMapWith({pipe});
+    struct Hold {
+        AgentGrapple rope;
+        Vec3<Length> far;
+    };
+    // Held above the pipe by nothing of it, by its far wall (the owner outside is still in front of
+    // that anchor's face plane) and by the wall under the lip (the owner outside is behind it).
+    std::vector<Hold> const holds = {{fixedRope(), mmVec(0.0, 0.0, 6500.0)},
+                                     {ropeHookedTo(0), hookInside(pipe, -std::numbers::pi / 3.0)},
+                                     {ropeHookedTo(0), hookInside(pipe, std::numbers::pi / 3.0)}};
+    for (std::size_t n = 0; n < holds.size(); ++n) {
+        SCOPED_TRACE(::testing::Message() << "hold " << n);
+        AgentGrapple g = holds[n].rope;
+        RopeUpdate const result =
+            walkOwner(&g, k_over_the_lip, 20.0, holds[n].far, map, [&](Vec3<Length> const& owner) {
+                ASSERT_LE(g.pivot_count, 1);
+                if (g.pivot_count == 1) {
+                    EXPECT_EQ(g.pivots[0].kind, RopePivotKind::k_edge);
+                }
+                ASSERT_FALSE(ropeMeets(g, owner, holds[n].far, pipe));
+            });
+        EXPECT_EQ(result, RopeUpdate::k_intact);
+        EXPECT_EQ(g.pivot_count, 1);
+    }
+}
+
+TEST(UpdateRopePivotsTest, ARopePulledDownOverAFlatRimSnapsAtItsSecondEdge) {
+    StructurePrimitive const pipe = openPipeAt(5000.0, std::numbers::pi, ArcEdge::k_straight);
+    GameMap const map = flatMapWith({pipe});
+    for (double const angle : {-std::numbers::pi / 3.0, std::numbers::pi / 3.0}) {
+        SCOPED_TRACE(angle);
+        Vec3<Length> const far = hookInside(pipe, angle);
+        AgentGrapple g = ropeHookedTo(0);
+        bool bent = false;
+        RopeUpdate const result =
+            walkOwner(&g, k_over_the_lip, 20.0, far, map, [&](Vec3<Length> const& owner) {
+                bent = bent || (g.pivot_count == 1 && g.pivots[0].kind == RopePivotKind::k_edge);
+                ASSERT_LE(g.pivot_count, 1);
+                ASSERT_FALSE(ropeMeets(g, owner, far, pipe));
+            });
+        EXPECT_EQ(result, RopeUpdate::k_snapped);
+        EXPECT_TRUE(bent) << "the first edge held before the second one snapped it";
+    }
+}
+
+TEST(UpdateRopePivotsTest, ARopeRoundAClosedPipeLeavesItsLegsClearOnEitherSide) {
+    StructurePrimitive const pipe = ringAt(5000.0, 3000.0);
+    GameMap const map = flatMapWith({pipe});
+    for (double const owner_z : {2500.0, 3000.0, 3400.0}) {
+        for (double const owner_y : {-1200.0, 0.0, 800.0}) {
+            SCOPED_TRACE(::testing::Message() << "owner at " << owner_y << ", " << owner_z);
+            Vec3<Length> const owner = mmVec(0.0, owner_y, owner_z);
+            Vec3<Length> const far = mmVec(10'000.0, 0.0, 3000.0);
+            AgentGrapple g = fixedRope();
+            for (int tick = 0; tick < 3; ++tick) {
+                ASSERT_EQ(update(&g, owner, far, map), RopeUpdate::k_intact);
+                ASSERT_EQ(g.pivot_count, 1);
+                EXPECT_EQ(g.pivots[0].kind, RopePivotKind::k_round);
+                EXPECT_FALSE(ropeMeets(g, owner, far, pipe));
+            }
+        }
+    }
+}
+
+TEST(UpdateRopePivotsTest, ARopeRoundAPipeSlidesPastTheJointToTheNextPiece) {
+    StructurePrimitive first = ringAt(5000.0, 3000.0);
+    first.center_y_mm = -2000.0;
+    first.end_joined = true;
+    StructurePrimitive second = ringAt(5000.0, 3000.0);
+    second.center_y_mm = 2000.0;
+    second.start_joined = true;
+    GameMap const map = flatMapWith({first, second});
+    AgentGrapple g = fixedRope();
+    for (double y = -1500.0; y <= 1500.0; y += 20.0) {
+        SCOPED_TRACE(y);
+        Vec3<Length> const owner = mmVec(0.0, y, 3000.0);
+        Vec3<Length> const far = mmVec(10'000.0, y, 3000.0);
+        ASSERT_EQ(update(&g, owner, far, map), RopeUpdate::k_intact);
+        ASSERT_EQ(g.pivot_count, 1);
+        EXPECT_EQ(g.pivots[0].kind, RopePivotKind::k_round);
+        EXPECT_FALSE(ropeMeets(g, owner, far, first));
+        EXPECT_FALSE(ropeMeets(g, owner, far, second));
+    }
+    EXPECT_EQ(g.pivots[0].structure, 1);
+}
+
+// The rope lies round the underside of a half pipe; the owner climbs beside it and comes in over
+// the lip, so the bend turns past the end of the shell and onto the rim.
+TEST(UpdateRopePivotsTest, ARopeUnderAHalfPipeLiesRoundTheShellAndThenBendsAtTheRim) {
+    StructurePrimitive const pipe = openPipeAt(5000.0, std::numbers::pi, ArcEdge::k_rounded);
+    GameMap const map = flatMapWith({pipe});
+    Vec3<Length> const far = mmVec(-6000.0, 0.0, 1500.0);
+    AgentGrapple g = fixedRope();
+    bool shell = false;
+    bool rim = false;
+    RopeUpdate const result =
+        walkOwner(&g, {{6000.0, 0.0, 1500.0}, {6000.0, 0.0, 9000.0}, {2000.0, 0.0, 9000.0}}, 20.0,
+                  far, map, [&](Vec3<Length> const& owner) {
+                      for (std::uint8_t i = 0; i < g.pivot_count; ++i) {
+                          shell = shell || g.pivots[i].kind == RopePivotKind::k_round;
+                          rim = rim || (shell && g.pivots[i].kind == RopePivotKind::k_edge);
+                      }
+                      ASSERT_FALSE(ropeMeets(g, owner, far, pipe)) << owner.x << " " << owner.z;
+                  });
+    EXPECT_EQ(result, RopeUpdate::k_intact);
+    EXPECT_TRUE(shell);
+    EXPECT_TRUE(rim);
+}
+
+TEST(UpdateRopePivotsTest, ALegFromInsideAPipeThroughItsWallFarFromEveryRimSnaps) {
+    StructurePrimitive pipe = ringAt(5000.0, 3000.0);
+    pipe.length_mm = 20'000.0;
+    GameMap const map = flatMapWith({pipe});
+    AgentGrapple g = fixedRope();
+    EXPECT_EQ(update(&g, mmVec(0.0, 0.0, 3000.0), mmVec(5000.0, 0.0, 3000.0), map),
+              RopeUpdate::k_snapped);
+    EXPECT_EQ(g.pivot_count, 0);
+}
+
+TEST(UpdateRopePivotsTest, ARopeOverTheEdgeOfFlushBlocksSlidesPastTheirJoint) {
+    GameMap const map = flatMapWith({boxAt(5000.0, -1500.0, 1000.0, 1000.0, 1500.0, 1000.0),
+                                     boxAt(5000.0, 1500.0, 1000.0, 1000.0, 1500.0, 1000.0)});
+    Vec3<Length> const far = mmVec(9000.0, 0.0, 2800.0);
+    AgentGrapple g = fixedRope();
+    RopeUpdate const result = walkOwner(&g, {{3000.0, -1500.0, 500.0}, {3000.0, 1500.0, 500.0}},
+                                        20.0, far, map, [&](Vec3<Length> const& owner) {
+                                            ASSERT_EQ(g.pivot_count, 1);
+                                            EXPECT_EQ(g.pivots[0].kind, RopePivotKind::k_edge);
+                                            for (StructurePrimitive const& block : map.structures) {
+                                                EXPECT_FALSE(ropeMeets(g, owner, far, block))
+                                                    << owner.y;
+                                            }
+                                        });
+    EXPECT_EQ(result, RopeUpdate::k_intact);
+}
+
+namespace {
+
+// A tower floating 2 m up and 4 m tall, so that both its flat ends can be hooked.
+struct FloatingTower {
+    double bottom_radius;
+    double top_radius;
+    static constexpr double k_bottom = 2000.0;
+    static constexpr double k_top = 6000.0;
+
+    StructurePrimitive solid() const {
+        StructurePrimitive p = floatingPoleAt(0.0, 0.0, k_bottom, k_top, bottom_radius);
+        p.top_radius_mm = top_radius;
+        return p;
+    }
+    double widest() const { return std::max(bottom_radius, top_radius); }
+    // A hook on the top (or the bottom) face, half way out toward `angle`.
+    Vec3<Length> hookOn(bool top, double angle) const {
+        double const r = 0.5 * (top ? top_radius : bottom_radius);
+        return mmVec(r * std::cos(angle), r * std::sin(angle),
+                     top ? k_top + hookRadiusMm() : k_bottom - hookRadiusMm());
+    }
+    // `depth` past the hooked face's plane, on the tower's side of it.
+    static double heightPast(bool top, double depth) {
+        return top ? k_top - depth : k_bottom + depth;
+    }
+};
+
+// Straight, narrowing and widening upward.
+constexpr std::array<FloatingTower, 3> k_floating_towers = {
+    {{.bottom_radius = 800.0, .top_radius = 800.0},
+     {.bottom_radius = 1000.0, .top_radius = 700.0},
+     {.bottom_radius = 700.0, .top_radius = 1000.0}}};
+
+}  // namespace
+
+TEST(UpdateRopePivotsTest, AHookOnATowersFlatEndKeepsTheRopeOfAnOwnerPassingTheRim) {
+    for (FloatingTower const& tower : k_floating_towers) {
+        GameMap const map = flatMapWith({tower.solid()});
+        double const x = tower.widest() + 700.0;
+        for (bool const top : {true, false}) {
+            for (double const angle : {0.3, 2.0, 3.0}) {
+                // 5 and 30 m/s.
+                for (double const step : {50.0, 300.0}) {
+                    SCOPED_TRACE(::testing::Message()
+                                 << "bottom radius " << tower.bottom_radius << " top " << top
+                                 << " hook at " << angle << " step " << step);
+                    Vec3<Length> const far = tower.hookOn(top, angle);
+                    AgentGrapple g = ropeHookedTo(0);
+                    std::optional<Vec3<Length>> before;
+                    double length = 0.0;
+                    RopeUpdate const result = walkOwner(
+                        &g,
+                        {{x, 0.0, FloatingTower::heightPast(top, -1500.0)},
+                         {x, 0.0, FloatingTower::heightPast(top, 1500.0)}},
+                        step, far, map, [&](Vec3<Length> const& owner) {
+                            double const now = ropeLengthMm(g, owner, far, map);
+                            if (before.has_value()) {
+                                double const moved = magnitude(mmDoubles(owner - *before));
+                                EXPECT_LE(now, length + moved + 1.0) << owner.z;
+                            }
+                            before = owner;
+                            length = now;
+                        });
+                    EXPECT_EQ(result, RopeUpdate::k_intact);
+                    EXPECT_GE(g.pivot_count, 1);
+                }
+            }
+        }
+    }
+}
+
+TEST(UpdateRopePivotsTest, TheFirstBendAtATowersFlatEndLeavesBothLegsOutOfTheTower) {
+    for (FloatingTower const& tower : k_floating_towers) {
+        GameMap const map = flatMapWith({tower.solid()});
+        for (bool const top : {true, false}) {
+            Vec3<Length> const far = tower.hookOn(top, 0.0);
+            for (double const away : {300.0, 2000.0}) {
+                for (double const depth : {200.0, 800.0, 2000.0}) {
+                    for (double angle = std::numbers::pi / 2.0; angle <= 1.5 * std::numbers::pi;
+                         angle += 0.1) {
+                        SCOPED_TRACE(::testing::Message()
+                                     << "bottom radius " << tower.bottom_radius << " top " << top
+                                     << " owner " << away << " away, " << depth << " past, at "
+                                     << angle);
+                        double const rho = tower.widest() + away;
+                        Vec3<Length> const owner =
+                            mmVec(rho * std::cos(angle), rho * std::sin(angle),
+                                  FloatingTower::heightPast(top, depth));
+                        AgentGrapple g = ropeHookedTo(0);
+                        ASSERT_EQ(update(&g, owner, far, map), RopeUpdate::k_intact);
+                        ASSERT_EQ(g.pivot_count, 1);
+                        EXPECT_FALSE(ropeMeets(g, owner, far, tower.solid()));
+                    }
+                }
+            }
+        }
+    }
+}
+
+// --- applyGrappleTethers: a rope that jumps snaps ---
+
+namespace {
+
+// A tall block whose upright corner points toward +`out` (a unit direction in the ground plane) and
+// ends at `corner`.
+StructurePrimitive cornerPointing(Vec3<double> const& corner, Vec3<double> const& out) {
+    double const half = 1000.0;
+    Vec3<double> const centre = corner - out * (half * std::numbers::sqrt2);
+    StructurePrimitive b = boxAt(centre.x, centre.y, centre.z, half, half, 20'000.0);
+    b.yaw_rad = std::atan2(out.y, out.x) + std::numbers::pi / 4.0;
+    return b;
+}
+
+// An owner at rest with a stretched, straight rope of 8 m along +x whose stored bends know nothing
+// of a corner that pushes it `aside_mm` sideways in its middle.
+struct PushedRope {
+    WorldState world;
+    GameMap map;
+
+    explicit PushedRope(double aside_mm) {
+        PlayerState owner = agentAt(1, 0.0, 0.0, 0.0);
+        double const z = capsuleCenter(owner).z.numerical_value_in(mm);
+        owner.live.grapple = fixedRope();
+        owner.live.grapple.attach_length_mm = 5000;
+        owner.live.grapple.anchor = pointAt(8000.0, 0.0, z);
+        world.agents = {owner};
+        map = flatMapWith({cornerPointing({4000.0, aside_mm, z}, {0.0, 1.0, 0.0})});
+    }
+    // How much longer than the straight rope the bent one is.
+    double detourMm() const {
+        AgentGrapple g = world.agents[0].live.grapple;
+        Vec3<Length> const owner = capsuleCenter(world.agents[0]);
+        Vec3<Length> const far = lengthsOf(pointMm(g.anchor));
+        double const straight = ropeLengthMm(g, owner, far, map);
+        EXPECT_EQ(update(&g, owner, far, map), RopeUpdate::k_intact);
+        EXPECT_EQ(g.pivot_count, 1);
+        return ropeLengthMm(g, owner, far, map) - straight;
+    }
+};
+
+// The documented allowance of the jump rule.
+constexpr double k_jump_slack_mm = 200.0;
+
+}  // namespace
+
+TEST(ApplyGrappleTethersTest, ARopeThatJumpsLongerThanItsEndsMovedIsClearedWithoutAPull) {
+    PushedRope scene(1500.0);
+    ASSERT_GT(scene.detourMm(), k_jump_slack_mm + 50.0);
+    applyGrappleTethers(&scene.world, scene.map, scene.map.structures, k_dt);
+    expectRopeCleared(scene.world.agents[0]);
+    EXPECT_QUANTITY_EQ(0 * mm / s, scene.world.agents[0].live.body.velocity.x);
+    EXPECT_QUANTITY_EQ(0 * mm / s, scene.world.agents[0].live.body.velocity.y);
+    EXPECT_QUANTITY_EQ(0 * mm / s, scene.world.agents[0].live.body.velocity.z);
+}
+
+TEST(ApplyGrappleTethersTest, ARopeWithADetourUnderTheSlackStaysAndPulls) {
+    PushedRope scene(500.0);
+    double const detour = scene.detourMm();
+    ASSERT_GT(detour, 1.0);
+    ASSERT_LT(detour, k_jump_slack_mm - 50.0);
+    applyGrappleTethers(&scene.world, scene.map, scene.map.structures, k_dt);
+    EXPECT_EQ(scene.world.agents[0].live.grapple.phase, GrapplePhase::k_attached);
+    EXPECT_EQ(scene.world.agents[0].live.grapple.pivot_count, 1);
+    EXPECT_GT(scene.world.agents[0].live.body.velocity.x, 0 * mm / s);
+}
+
+TEST(ApplyGrappleTethersTest, EndsPartingAtSixtyMetresPerSecondOnAClearLineKeepTheRope) {
+    GameMap const map = bigFlatMap();
+    std::int64_t const step_mm = 60'000 * k_physics_tick_ns / 1'000'000'000;
+    for (bool const target_moves : {false, true}) {
+        SCOPED_TRACE(target_moves);
+        WorldState world;
+        PlayerState owner = agentAt(1, 0.0, 0.0, 0.0);
+        PlayerState const target = agentAt(2, 6000.0, 0.0, 0.0);
+        owner.live.grapple.phase = GrapplePhase::k_attached;
+        owner.live.grapple.target = GrappleTargetKind::k_agent;
+        owner.live.grapple.target_id = 2;
+        owner.live.grapple.attach_length_mm = 6000;
+        owner.live.grapple.anchor =
+            pointAt(6000.0, 0.0, capsuleCenter(target).z.numerical_value_in(mm));
+        world.agents = {owner, target};
+        for (int tick = 0; tick < 10; ++tick) {
+            AgentBody& body = world.agents[target_moves ? 1 : 0].live.body;
+            body.prev_position = body.position;
+            body.position.x = body.position.x + (target_moves ? step_mm : -step_mm) * mm;
+            applyGrappleTethers(&world, map, map.structures, k_dt);
+            ASSERT_EQ(world.agents[0].live.grapple.phase, GrapplePhase::k_attached) << tick;
+            body.prev_position = body.position;
+        }
+    }
+}
+
+// --- stepWorld: the view does not move the rope ---
+
+namespace {
+
+// A light agent 5 mm beside a long wall, hooked to a block 40 m ahead; with `bent`, a corner on the
+// other side pushes the rope aside half way.
+struct BesideAWall {
+    GameMap map;
+    WorldState world;
+    double wall_face_mm = 0.0;
+
+    explicit BesideAWall(bool bent) {
+        PlayerState owner = makeGrapplerAt(1, 0.0, 0.0, 0.0);
+        wall_face_mm = suit::describe(owner.spawn.suit_type).radius.numerical_value_in(mm) + 5.0;
+        double const z = capsuleCenter(owner).z.numerical_value_in(mm);
+        std::vector<StructurePrimitive> solids = {
+            boxAt(0.0, wall_face_mm + 500.0, 5000.0, 30'000.0, 500.0, 5000.0),
+            boxAt(40'500.0, 0.0, 5000.0, 500.0, 300.0, 5000.0)};
+        if (bent) solids.push_back(cornerPointing({20'000.0, 100.0, z}, {0.0, 1.0, 0.0}));
+        map = flatMapWith(std::move(solids));
+        owner.live.grapple = ropeHookedTo(1);
+        owner.live.grapple.attach_length_mm = 40'000;
+        owner.live.grapple.anchor = pointAt(40'000.0 - hookRadiusMm(), 0.0, z);
+        world.agents = {owner};
+        world.rules.constraint = freeHeading();
+    }
+};
+
+}  // namespace
+
+TEST(StepWorldGrappleViewTest, TurningOnceRoundBesideAWallLeavesTheRopeAndThePullAsTheyAre) {
+    for (bool const bent : {false, true}) {
+        SCOPED_TRACE(bent ? "with a bend" : "straight");
+        BesideAWall const scene(bent);
+        WorldState still = scene.world;
+        WorldState turning = scene.world;
+        constexpr int k_ticks = 100;
+        int muzzle_in_the_wall = 0;
+        for (int t = 1; t <= k_ticks; ++t) {
+            SCOPED_TRACE(t);
+            WorldInput idle;
+            idle.agent_inputs = {PlayerInputState{}};
+            WorldInput turned = idle;
+            PlayerInputState look;
+            look.controls.view_yaw = static_cast<std::uint16_t>(65536 * t / k_ticks);
+            turned.agent_inputs = {look};
+            still = stepWorld(still, idle, scene.map);
+            turning = stepWorld(turning, turned, scene.map);
+            PlayerState const& a = still.agents[0];
+            PlayerState const& b = turning.agents[0];
+            ASSERT_EQ(a.live.grapple.phase, GrapplePhase::k_attached);
+            ASSERT_EQ(b.live.grapple.phase, GrapplePhase::k_attached);
+            EXPECT_EQ(a.live.grapple.pivot_count, bent ? 1 : 0);
+            EXPECT_EQ(a.live.grapple.pivot_count, b.live.grapple.pivot_count);
+            EXPECT_EQ(a.live.grapple.pivots, b.live.grapple.pivots);
+            EXPECT_EQ(a.live.grapple.attach_length_mm, b.live.grapple.attach_length_mm);
+            EXPECT_QUANTITY_EQ(a.live.body.velocity.x, b.live.body.velocity.x);
+            EXPECT_QUANTITY_EQ(a.live.body.velocity.y, b.live.body.velocity.y);
+            EXPECT_QUANTITY_EQ(a.live.body.velocity.z, b.live.body.velocity.z);
+            Vec3<Length> const anchor = lengthsOf(pointMm(a.live.grapple.anchor));
+            EXPECT_DOUBLE_EQ(ropeLengthMm(a.live.grapple, ropeOwnerEnd(a), anchor, scene.map),
+                             ropeLengthMm(b.live.grapple, ropeOwnerEnd(b), anchor, scene.map));
+            double const muzzle_y = grappleOwnerEnd(b, std::nullopt).y.numerical_value_in(mm);
+            if (muzzle_y > scene.wall_face_mm) ++muzzle_in_the_wall;
+        }
+        EXPECT_GT(still.agents[0].live.body.velocity.x, 0 * mm / s) << "the rope pulls";
+        EXPECT_GT(muzzle_in_the_wall, 0) << "the turn carries the launcher into the wall";
+    }
+}
+
+// --- the hook's flight range ---
+
+TEST(StepWorldGrappleRangeTest, TheHookTurnsBackInTheFirstTickPastTheRangeFromTheMuzzle) {
+    GameMap const map = bigFlatMap();
+    double const range = grappleRow().range.numerical_value_in(mm);
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        SCOPED_TRACE(static_cast<int>(suit));
+        WorldState world;
+        world.agents = {makeGrapplerAt(1, 0.0, 0.0, 0.0, suit)};
+        world.rules.constraint = freeHeading();
+        PlayerInputState held = aimAt(30'000.0, 0.0, 30'000.0);
+        held.intents.throw_held = true;
+        WorldInput held_msg;
+        held_msg.agent_inputs = {held};
+        for (std::int64_t t = 0; t < grappleSpinupTicks(); ++t) {
+            world = stepWorld(world, held_msg, map);
+        }
+        WorldInput released_msg;
+        released_msg.agent_inputs = {aimAt(30'000.0, 0.0, 30'000.0)};
+        int flown = 0;
+        for (int t = 0; t < 500; ++t) {
+            NanosecondI64 const flight_left = world.agents[0].live.grapple.remaining_ns;
+            world = stepWorld(world, released_msg, map);
+            PlayerState const& p = world.agents[0];
+            double const distance = magnitude(pointMm(p.live.grapple.anchor) -
+                                              mmDoubles(grappleOwnerEnd(p, std::nullopt)));
+            if (p.live.grapple.phase != GrapplePhase::k_flying) {
+                EXPECT_EQ(p.live.grapple.phase, GrapplePhase::k_retracting);
+                EXPECT_GT(flight_left, 2 * k_tick) << "the range ends the flight, not its time";
+                EXPECT_GT(distance, range);
+                break;
+            }
+            ++flown;
+            ASSERT_LE(distance, range) << "tick " << t;
+        }
+        EXPECT_GT(flown, 10);
+        EXPECT_NE(world.agents[0].live.grapple.phase, GrapplePhase::k_flying);
+    }
+}
+
+// --- launcherGrapple and the cuts of the drawn rope ---
+
+namespace {
+
+// A damaging round thin enough to pass one of two ropes a hand's width apart.
+constexpr weapon::WeaponType k_thin_round = weapon::WeaponType::k_impaler_m;
+static_assert(weapon::payload(k_thin_round) == weapon::PayloadType::k_kinetic);
+
+// An owner whose launcher stands to one side of its capsule centre, with a hook out to 8 m at right
+// angles to that side, and an upright corner 2 m along between the two straight lines to the hook.
+struct LauncherScene {
+    PlayerState owner;
+    GameMap map;
+    Vec3<Length> launcher;
+    Vec3<Length> anchor;
+    Vec3<double> side;
+    double between_mm = 0.0;
+
+    // `blocks_launcher`: the corner stands in the launcher's line and clears the centre's; else the
+    // other way round. The stored bends are those of the centre's rope.
+    explicit LauncherScene(bool blocks_launcher, GrapplePhase phase = GrapplePhase::k_attached) {
+        owner = makeGrapplerAt(1, 0.0, 0.0, 0.0);
+        Vec3<double> const centre = mmDoubles(capsuleCenter(owner));
+        launcher = grappleOwnerEnd(owner, std::nullopt);
+        Vec3<double> const off = mmDoubles(launcher) - centre;
+        side = normalized(Vec3<double>{off.x, off.y, 0.0});
+        between_mm = std::hypot(off.x, off.y) * 0.75;
+        EXPECT_GT(between_mm, 150.0) << "the two lines are too close to stand a corner between";
+        Vec3<double> const ahead = cross(Vec3<double>{0.0, 0.0, 1.0}, side);
+        Vec3<double> const hook = centre + ahead * 8000.0;
+        Vec3<double> const corner = centre + ahead * 2000.0 + side * (0.5 * between_mm);
+        map = flatMapWith({cornerPointing(corner, side * (blocks_launcher ? -1.0 : 1.0))});
+        owner.live.grapple = fixedRope();
+        owner.live.grapple.anchor = pointAt(hook.x, hook.y, hook.z);
+        owner.live.grapple.attach_length_mm = 8000;
+        anchor = lengthsOf(pointMm(owner.live.grapple.anchor));
+        EXPECT_EQ(update(&owner.live.grapple, capsuleCenter(owner), anchor, map),
+                  RopeUpdate::k_intact);
+        owner.live.grapple.phase = phase;
+    }
+
+    // A world of this owner and a round of `shooter` that falls 1 m through `at` this tick.
+    WorldState worldWithRoundThrough(Vec3<double> const& at) const {
+        WorldState world;
+        world.rules.constraint = freeHeading();
+        world.tick = tickFromNanos(5'000'000'000);
+        world.agents = {owner};
+        ProjectileState round;
+        round.spawn.weapon = k_thin_round;
+        round.spawn.owner = 2;
+        round.live.prev_position = pointAt(at.x, at.y, at.z + 500.0);
+        round.live.position = pointAt(at.x, at.y, at.z - 500.0);
+        world.projectiles = {round};
+        return world;
+    }
+};
+
+void expectSameGrapple(AgentGrapple const& a, AgentGrapple const& b) {
+    EXPECT_EQ(a.phase, b.phase);
+    EXPECT_EQ(a.target, b.target);
+    EXPECT_EQ(a.target_id, b.target_id);
+    EXPECT_EQ(a.attach_length_mm, b.attach_length_mm);
+    EXPECT_EQ(pointMm(a.anchor).x, pointMm(b.anchor).x);
+    EXPECT_EQ(pointMm(a.anchor).y, pointMm(b.anchor).y);
+    EXPECT_EQ(pointMm(a.anchor).z, pointMm(b.anchor).z);
+    EXPECT_QUANTITY_EQ(a.hook_velocity.x, b.hook_velocity.x);
+    EXPECT_QUANTITY_EQ(a.hook_velocity.y, b.hook_velocity.y);
+    EXPECT_QUANTITY_EQ(a.hook_velocity.z, b.hook_velocity.z);
+    EXPECT_EQ(a.remaining_ns, b.remaining_ns);
+    EXPECT_EQ(a.pivot_count, b.pivot_count);
+    EXPECT_EQ(a.pivots, b.pivots);
+}
+
+}  // namespace
+
+TEST(LauncherGrappleTest, ABendThatDoesNotHoldFromTheLauncherIsGone) {
+    for (GrapplePhase const phase : {GrapplePhase::k_attached, GrapplePhase::k_flying}) {
+        LauncherScene const scene(false, phase);
+        ASSERT_EQ(scene.owner.live.grapple.pivot_count, 1);
+        AgentGrapple const drawn = launcherGrapple(scene.owner, std::nullopt, scene.map);
+        EXPECT_EQ(drawn.pivot_count, 0);
+        AgentGrapple rest = drawn;
+        rest.pivots = scene.owner.live.grapple.pivots;
+        rest.pivot_count = scene.owner.live.grapple.pivot_count;
+        expectSameGrapple(rest, scene.owner.live.grapple);
+    }
+}
+
+TEST(LauncherGrappleTest, ABendOnlyTheLauncherNeedsIsAddedAndItsLegsAreClear) {
+    LauncherScene const scene(true);
+    ASSERT_EQ(scene.owner.live.grapple.pivot_count, 0);
+    AgentGrapple const drawn = launcherGrapple(scene.owner, std::nullopt, scene.map);
+    ASSERT_EQ(drawn.pivot_count, 1);
+    EXPECT_EQ(drawn.pivots[0].kind, RopePivotKind::k_edge);
+    EXPECT_FALSE(ropeMeets(drawn, scene.launcher, scene.anchor, scene.map.structures[0]));
+}
+
+TEST(LauncherGrappleTest, AnIdleOrRetractingHookKeepsItsStoredGrapple) {
+    for (GrapplePhase const phase : {GrapplePhase::k_idle, GrapplePhase::k_retracting}) {
+        LauncherScene const scene(false, phase);
+        ASSERT_EQ(scene.owner.live.grapple.pivot_count, 1);
+        expectSameGrapple(launcherGrapple(scene.owner, std::nullopt, scene.map),
+                          scene.owner.live.grapple);
+    }
+}
+
+TEST(LauncherGrappleTest, WhenTheUpdateSnapsItIsTheStoredGrapple) {
+    LauncherScene scene(false);
+    scene.owner.live.grapple.pivots[0].structure = 7;
+    AgentGrapple probe = scene.owner.live.grapple;
+    ASSERT_EQ(update(&probe, scene.launcher, scene.anchor, scene.map), RopeUpdate::k_snapped);
+    expectSameGrapple(launcherGrapple(scene.owner, std::nullopt, scene.map),
+                      scene.owner.live.grapple);
+}
+
+// The owner sinks beside a three-quarter pipe, hooked inside it over its lip, looking all ways:
+// where the bulging shell stands between its launcher and the lip but not between its centre and
+// the lip.
+TEST(LauncherGrappleTest, APipesShellBetweenTheLauncherAndTheLipAddsABendRoundIt) {
+    StructurePrimitive const pipe = openPipeAt(6000.0, 1.5 * std::numbers::pi, ArcEdge::k_rounded);
+    GameMap const map = flatMapWith({pipe});
+    Vec3<Length> const far = hookInside(pipe, -std::numbers::pi / 3.0);
+    PlayerState owner = makeGrapplerAt(1, 0.0, 0.0, 0.0);
+    owner.live.grapple = ropeHookedTo(0);
+    Vec3<double> const far_mm = mmDoubles(far);
+    owner.live.grapple.anchor = pointAt(far_mm.x, far_mm.y, far_mm.z);
+    Vec3<Length> const anchor = lengthsOf(pointMm(owner.live.grapple.anchor));
+    double const half_height = mmDoubles(capsuleCenter(owner)).z;
+    int added = 0;
+    RopeUpdate const result = walkOwner(
+        &owner.live.grapple, {{0.0, 0.0, 9500.0}, {4500.0, 0.0, 9500.0}, {4500.0, 0.0, 5000.0}},
+        20.0, anchor, map, [&](Vec3<Length> const& centre) {
+            Vec3<double> const at = mmDoubles(centre);
+            owner.live.body.position = pointAt(at.x, at.y, at.z - half_height);
+            AgentGrapple const& stored = owner.live.grapple;
+            if (stored.pivot_count != 1 || stored.pivots[0].kind != RopePivotKind::k_edge) return;
+            for (int n = 0; n < 16; ++n) {
+                int const yaw = n / 2 * 8192;
+                owner.live.look.view_yaw = static_cast<std::uint16_t>(yaw);
+                owner.live.look.view_pitch = n % 2 == 0 ? 0 : -12'000;
+                Vec3<Length> const launcher = grappleOwnerEnd(owner, std::nullopt);
+                if (sweepMeets(pipe, mmDoubles(launcher), mmDoubles(launcher)) ||
+                    !sweepMeets(pipe, mmDoubles(launcher), pointMm(stored.pivots[0].owner_point))) {
+                    continue;
+                }
+                SCOPED_TRACE(::testing::Message() << "height " << at.z << " yaw " << yaw);
+                ++added;
+                AgentGrapple const drawn = launcherGrapple(owner, std::nullopt, map);
+                ASSERT_EQ(drawn.pivot_count, 2);
+                EXPECT_EQ(drawn.pivots[0].kind, RopePivotKind::k_round);
+                EXPECT_EQ(drawn.pivots[1].kind, RopePivotKind::k_edge);
+                EXPECT_FALSE(ropeMeets(drawn, launcher, anchor, pipe));
+            }
+        });
+    EXPECT_EQ(result, RopeUpdate::k_intact);
+    EXPECT_GT(added, 0);
+}
+
+TEST(CutRopesByDamageTest, ARoundThroughABendOnlyTheLaunchersRopeHasCuts) {
+    LauncherScene const scene(true);
+    AgentGrapple const drawn = launcherGrapple(scene.owner, std::nullopt, scene.map);
+    ASSERT_EQ(drawn.pivot_count, 1);
+    Vec3<double> const bend = pointMm(drawn.pivots[0].owner_point);
+    double const clearance =
+        bodyRadiusMm(k_thin_round) + grappleRow().rope_radius.numerical_value_in(mm);
+    double const aside = dot(bend - mmDoubles(capsuleCenter(scene.owner)), scene.side);
+    ASSERT_GT(aside, clearance) << "the round is clear of the centre's rope";
+    ASSERT_GT(scene.between_mm - aside, clearance) << "and of the launcher's unbent one";
+
+    WorldState world = scene.worldWithRoundThrough(bend);
+    cutRopesByDamage(&world, scene.map);
+    expectRopeCleared(world.agents[0]);
+}
+
+TEST(CutRopesByDamageTest, ARoundWhereOnlyTheCentresRopeRunsKeepsItAndItsStoredBends) {
+    LauncherScene const scene(true);
+    AgentGrapple const drawn = launcherGrapple(scene.owner, std::nullopt, scene.map);
+    ASSERT_EQ(drawn.pivot_count, 1);
+    Vec3<double> const bend = pointMm(drawn.pivots[0].owner_point);
+    Vec3<double> const centre = mmDoubles(capsuleCenter(scene.owner));
+    double const aside = dot(bend - centre, scene.side);
+
+    WorldState world = scene.worldWithRoundThrough(bend - scene.side * aside);
+    cutRopesByDamage(&world, scene.map);
+    expectSameGrapple(world.agents[0].live.grapple, scene.owner.live.grapple);
 }
 
 }  // namespace unbound
