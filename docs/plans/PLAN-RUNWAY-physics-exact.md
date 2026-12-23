@@ -95,7 +95,7 @@ Dependents (`bazel query 'rdeps(//..., <target>)'`): `world:structure_grid` 1024
 | PX-8a | `PLAN-agents-push-apart.md`: agents pushed out of each other and out of solids | E2, X2, 26-10-18-15, 26-12-22-32 | moves | normal | PX-5 | **merged** |
 | PX-8b | `PLAN-agent-path.md`: an agent stops at the first surface on its path and slides on along it | E4 (agents), X3, 26-12-16-04, -05, -06, 26-12-22-52 | moves | high | PX-6b, PX-8a | **merged** |
 | PX-9a | `PLAN-rope-pivots.md`: a rope bends where the solid is and does not follow the view | R2, R3, R4, R7, 26-10-25-08, 26-11-24-13, 26-12-22-35 | moves | high | PX-7 | ready |
-| PX-9b | The deployable as a rope's target | R6 | moves, wire | normal | PX-9a | planned |
+| PX-9b | `PLAN-rope-deployable.md`: a rope lets go when its deployable is gone, and follows one that falls | R6 | identical, wire | normal | PX-9a | ready |
 | PX-10 | Lean step: region boundaries of rounds, then ski queries | W4, re-profile | identical | normal | PX-8b | planned |
 | PX-11 | `PLAN-physics-exact-cleanup.md` | leftovers | - | low | all | at the branch end |
 
@@ -103,7 +103,6 @@ PX-6 and PX-7 share only `kernel_identity_test.cc` and can run in parallel; the 
 
 What the planner of each later piece starts from:
 
-- **PX-9b.** R6 adds a `k_deployable` target: snapshot version, kernel hash and replays together. The rope lets go when the deployable is destroyed. R5 (thin bars jumped between two ticks) is in neither half: it needs a test of the area the leg swept, and `PLAN-rope-pivots.md` names it as an issue to file.
 - **PX-10.** Allocations (W5) do not show in the profile and are dropped. In a firefight the largest single cost is a round's sweep against region boundaries (`sweepBoundaries`, 36 % of the step). Its candidate regions are already filtered by cell, but `shapeBoundary` measures every edge of a candidate polygon (up to 710 on `ubd_skatepark`) at three points of the path: give the edges boxes, so far ones are skipped with the same result. Then W4: re-read it against the code after PX-8b. The closed form for the ledge top moves the hash and is left out unless the developer wants it.
 
 Follow-up, not planned (the orchestrator files an issue for each group that has none, when the branch merges):
@@ -127,7 +126,7 @@ Follow-up, not planned (the orchestrator files an issue for each group that has 
 
 PX-1 to PX-8b (with PX-6b and PX-8a) are merged. `skatepark_rope` has no `dev` baseline yet, and until it has one `perf_gate.py check dev` stops with exit 2 before it judges any scenario. On a quiet machine: build `//tools/bench`, `perf_gate.py record dev --no-build --baselines <scratch>`, copy only `dev/skatepark_rope/summary.json` into `tools/bench/baselines/dev/` (a plain `record` rewrites all six).
 The `skatepark_rope` baseline from before PX-7 can still be measured at 6a4da8237; both need a quiet machine.
-Next: PX-9a; the planner writes PX-9b (after 9a, same files), then PX-10.
+Next: PX-9a; then PX-9b (`PLAN-rope-deployable.md`, ready, same files: spawn it once 9a is merged); the planner writes PX-10.
 Next free issue number: 26-12-22-62 (-36 and -45 to -49 are on `main`; -58 to -61 are taken by PX-9a's "Issues to file").
 
 ## Leftovers for the cleanup plan (orchestrator)
