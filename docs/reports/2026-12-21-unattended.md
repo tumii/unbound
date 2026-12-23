@@ -1,6 +1,6 @@
 # Run log 2026-12-21 (unattended)
 
-Next: D17, O14
+Next: D18, O14
 
 ## Decisions taken without the developer
 
@@ -20,6 +20,7 @@ Next: D17, O14
 - D14 a shot never flips the spectators group: the plan's rule (free cursor) let a shot in the 2D or side view flip it; the board is now not clickable whenever the click also fires, as the plan's own decision says.
 - D15 the art critic did not run a second time on the scoreboard; I judged the new pictures (the sign stands clear, "+N more" is grey).
 - D16 PX-8a: a push that a wall throws back never counts as a negative gain (the plan's rule had that hole).
+- D17 PX-8b: three rules of the plan amended after the review's trials (no slide dropped within rounding; end contacts that only graze leave the velocity; 1 mm of lift after a climb); the planner was told, not asked.
 
 ## Open points for the developer
 
@@ -328,3 +329,9 @@ Agents that overlap part along the world's surfaces, and a body inside a solid i
 MERGED a1052c022 (gate on the branch: 1167 unit, exit 0; main hash `0xd2598b76d9aef15d`).
 Checklist: STATUS touched (main hash); status/simulation.md touched, MAP unchanged (no new header); issues touched (-50 to -52 filed; 26-10-18-15, 26-12-22-32 closed); PLAYTEST unchanged (P-MOV-45 held in the runway), KEYS unchanged; plan deleted; runway state touched; drivers in `probes/agents-push-apart-coder`; worktree removed.
 Runs: coder 71 calls 4297 s, round 8 calls 1512 s; tester 62 calls 2300 s, 8 calls 175 s; reviewer 41 calls 589 s.
+
+### PX-8b agent path (feature/physics-exact)
+An agent stops at the first solid on its exact path and slides on along it in the same tick; steps are climbed where it meets them. Parked once: the coder's trials showed that the plan's raised path stopped a body that sinks onto a low edge (5,680 of 30,000 runs), and the planner revised the rule. One fix round after that (D17), found by the tester's new tests.
+MERGED b0513e8aa (gate on the branch: 1168 unit, exit 0; main hash `0xfdc6fddb315d7679`).
+Checklist: STATUS touched (main hash); status/simulation.md, MAP touched; issues touched (-53 to -56, nit -57 filed; 26-12-16-04 to -06, 26-12-22-52 closed); PLAYTEST unchanged (P-MOV-46 held in the runway), KEYS unchanged; plan deleted; runway state touched; drivers in `probes/agent-path-coder`; worktree removed.
+Runs: coder_high 76 calls 2930 s, 24 calls 1549 s after the revision, round 21 calls 1439 s; tester 53 calls 1000 s, 9 calls 210 s; reviewer_high 82 calls 1509 s, 23 calls 470 s.
