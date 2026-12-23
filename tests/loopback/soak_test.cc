@@ -78,6 +78,7 @@ void runSoak(char const* label, Impairment link, int burst_ms) {
         auto next_burst = start + std::chrono::seconds(5);
         std::optional<std::chrono::steady_clock::time_point> burst_end;
         int bursts = 0;
+        // ISSUE 26-12-22-49 The soak never sees a player without a body
         auto const respawn_if_gone = [&](std::size_t who) {
             if (h->view(who).local.has_body) return;
             if (h->spawn(who, 0.0, 0.0, loadout, milliseconds(5000))) {

@@ -1,6 +1,6 @@
 # Run log 2026-12-21 (unattended)
 
-Next: D14, O13
+Next: D17, O14
 
 ## Decisions taken without the developer
 
@@ -17,6 +17,9 @@ Next: D14, O13
 - D11 (the developer's word) The converted Tribes maps stay for now. The classic packs keep the original terrain sample by sample, so the "resampled" reason does not hold for them; low issue 26-12-22-21 on the licence branch records it.
 - D12 PX-5 also fixes the collision at an open bowl's axis edge, beyond its plan: the header promised it, and the new query was late there without it.
 - D13 The cloud gate skips the byte comparison of the shaders (its image has another `glslc`); only a developer's machine does it.
+- D14 a shot never flips the spectators group: the plan's rule (free cursor) let a shot in the 2D or side view flip it; the board is now not clickable whenever the click also fires, as the plan's own decision says.
+- D15 the art critic did not run a second time on the scoreboard; I judged the new pictures (the sign stands clear, "+N more" is grey).
+- D16 PX-8a: a push that a wall throws back never counts as a negative gain (the plan's rule had that hole).
 
 ## Open points for the developer
 
@@ -32,6 +35,7 @@ Next: D14, O13
 - O10 The cloud gate never ran a test: every run GitHub lists (six, 2026-12-19 to 2026-12-22: `main`, female, cave, death/respawn, map editor, spectating) logged `FAIL run_tests (exit 1)` at the shader staleness check and was still marked successful, because the step took `tee`'s exit code. Fixed on `feature/spectating` (f693fc374): a failing gate fails the job, and the shader bytes are compared on a developer's machine only. `main` was verified locally on 2026-12-22 (1119 unit, 30 smoke). The fix is on `main` since be786e3d2; the first run that tested everything is 51069615992.
 - O11 Closed: `feature/spectating` is in `main`, on the developer's word and a green cloud gate.
 - O12 PX-6 (rounds on the exact query, `feature/physics-exact`) has used its two fix rounds; one must-fix is left, a shot from the ground can fly over a low solid in front of a region wall. The amended rule for it is about four lines, measured by the planner. Closed: the developer allowed the third round (2026-12-22); PX-6 is merged.
+- O13 opening the spectators group on a full board moves its line away from the cursor (ISSUE 26-12-22-45: accept, open the names upwards, or show them only with a free cursor; recommended: upwards).
 
 ## Plans
 
@@ -300,3 +304,21 @@ A round answers the first surface on its path, once per tick. Three fix rounds, 
 MERGED 9d5640846 (gate on the branch with PX-2 and `main`: 1163 unit, exit 0).
 Checklist: STATUS touched (main hash); status/simulation.md, MAP touched; issues touched (-37 to -40, nit -41 filed; 26-09-28-14 closed); PLAYTEST, KEYS unchanged; plan deleted; runway state touched; drivers in `probes/rounds-first-hit-coder`.
 Runs: coder_high 57 calls 2609 s, measuring and round 1 29 calls 2347 s, round 2 13 calls 1028 s, round 3 7 calls 544 s; tester 72 calls 689 s, 16 calls 497 s, 5 calls 143 s; reviewer_high 41 calls 423 s, 18 calls 235 s, 4 calls 60 s.
+
+### PLAN-scoreboard-spectators (main)
+Tab shows who watches under the teams, folded to a number; a click opens the names. One fix round: the sign merged with the frame, and a shot in the side view could flip the group.
+MERGED 343d34734 (1157 unit on the branch, the merged tree differs in documents only; smoke 31 of 31 after the next merge, `lesson_smoke_test` alone with a longer timeout).
+Checklist: STATUS unchanged; status/presentation.md, MAP, KEYS touched; issues touched (-45, nit -46, nit -47 filed; 26-12-19-01 widened); PLAYTEST touched (873 open, 1 added, 1 retired: P-HUD-67 for P-HUD-66, whose shots the critic judged); plan deleted; worktree removed.
+Runs: coder 42 calls 3192 s, round 19 calls 818 s; art-critic 39 calls 89 s; reviewer 27 calls 169 s, 8 calls 63 s; tester 64 calls 490 s.
+
+### PX-6b rounds set back (feature/physics-exact)
+A round follows a curved wall across a joint and leaves a face without a kick; touched solids are a unit of their own for PX-8b. One fix round: a part on a pipe's end face was lifted into the bore, and gaps of hundredths of a mm (`arx_novena_ta`) still turned parts back.
+MERGED 520f733ce (gate on the branch: 1165 unit, exit 0; no hash moved).
+Checklist: STATUS unchanged; status/simulation.md, MAP touched; issues touched (-42, -43 filed; -40, -41 corrected); PLAYTEST, KEYS unchanged; plan deleted; runway state touched; drivers in `probes/rounds-set-back-coder`; worktree removed.
+Runs: coder_high 51 calls 3725 s, round 19 calls 1825 s; tester 39 calls 791 s, 7 calls 304 s; reviewer_high 40 calls 435 s, 9 calls 124 s.
+
+### PLAN-player-names (main)
+Every shown name is one clean line, by one rule at the host and where the view is built; a watcher without an identity yet reads "connecting...". The round after the review changed comments only, so the reviewer did not run again.
+MERGED bb151352b (1158 unit on the tested tree; smoke 31 of 31 with the merge above).
+Checklist: STATUS unchanged; status/network.md, MAP touched; issues touched (nit -48 filed); PLAYTEST, KEYS unchanged; plan deleted, the spectating runway keeps one follow-up; worktree removed. Nits: `runReplayThread`, `roster()` and `scores()` do not say that names are clean.
+Runs: coder_low 31 calls 2010 s, round 4 calls 41 s; reviewer_low 11 calls 95 s; tester 58 calls 1200 s (two reads past its path guard, reported by itself; O9).
