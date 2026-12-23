@@ -121,13 +121,13 @@ Follow-up, not planned (the orchestrator files an issue for each group that has 
 
 ## In flight (orchestrator)
 
-- PX-8b (`PLAN-agent-path.md`, `coder_high`) in its own worktree, from this commit. No other hash-moving piece beside it.
+- PX-8b (`PLAN-agent-path.md`) is parked on `worktree-agent-a5a1244a5eca1011d` (63df0ff65: sequencing steps 1 to 3 of 4, 1167 unit, main hash `0xfdc6fddb315d7679` there): a body that sinks onto a step edge from the air is stopped by it, in the prototype too. The planner has the question (RELAY BLOCKED) and revises the plan; a RELAY READY resumes the same coder. His findings and drivers: `probes/agent-path-coder`. No other hash-moving piece beside it.
 
 ## Resume here (orchestrator)
 
 PX-1 to PX-8a (with PX-6b) are merged. `skatepark_rope` has no `dev` baseline yet, and until it has one `perf_gate.py check dev` stops with exit 2 before it judges any scenario. On a quiet machine: build `//tools/bench`, `perf_gate.py record dev --no-build --baselines <scratch>`, copy only `dev/skatepark_rope/summary.json` into `tools/bench/baselines/dev/` (a plain `record` rewrites all six).
 The `skatepark_rope` baseline from before PX-7 can still be measured at 6a4da8237; both need a quiet machine.
-Next: finish PX-8b; the planner writes the two rope plans of PX-9 meanwhile.
+Next: finish PX-8b (parked, see "In flight"); the planner writes the two rope plans of PX-9 meanwhile.
 Next free issue number: 26-12-22-53 (-36 and -45 to -49 are on `main`).
 
 ## Leftovers for the cleanup plan (orchestrator)
