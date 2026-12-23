@@ -370,7 +370,7 @@ TEST(RopePivotAxisCapsuleTest, TheRoundAxisIsTheCapsulesAxisFromItsLowerEnd) {
             StructurePrimitive const s =
                 capsuleAt(100.0, -200.0, 3000.0, 700.0, 1100.0, yaw, pitch);
             std::optional<RopeAxis> const axis =
-                ropePivotAxis(s, RopePivotKind::k_round, 0, k_far, k_owner, k_rope_mm);
+                ropePivotAxis(s, RopePivotKind::k_round, 0, k_far, k_owner, k_far, k_rope_mm);
             ASSERT_TRUE(axis.has_value());
             Vec3<double> const a = structureAxes(s).z;
             expectNormalNear(axis->direction, a, 1e-12);
@@ -388,9 +388,9 @@ TEST(RopePivotAxisCapsuleTest, RollDoesNotChangeTheAxis) {
     StructurePrimitive const plain = capsuleAt(0.0, 0.0, 2000.0, 700.0, 1100.0, 1.0, 0.6, 0.0);
     StructurePrimitive const rolled = capsuleAt(0.0, 0.0, 2000.0, 700.0, 1100.0, 1.0, 0.6, 1.3);
     std::optional<RopeAxis> const a =
-        ropePivotAxis(plain, RopePivotKind::k_round, 0, k_far, k_owner, k_rope_mm);
+        ropePivotAxis(plain, RopePivotKind::k_round, 0, k_far, k_owner, k_far, k_rope_mm);
     std::optional<RopeAxis> const b =
-        ropePivotAxis(rolled, RopePivotKind::k_round, 0, k_far, k_owner, k_rope_mm);
+        ropePivotAxis(rolled, RopePivotKind::k_round, 0, k_far, k_owner, k_far, k_rope_mm);
     ASSERT_TRUE(a.has_value());
     ASSERT_TRUE(b.has_value());
     EXPECT_EQ(a->direction.x, b->direction.x);
@@ -404,9 +404,10 @@ TEST(RopePivotAxisCapsuleTest, RollDoesNotChangeTheAxis) {
 
 TEST(RopePivotAxisCapsuleTest, AnEdgePivotOrAnotherFeatureHasNoAxis) {
     StructurePrimitive const s = upright();
-    EXPECT_FALSE(ropePivotAxis(s, RopePivotKind::k_edge, 0, k_far, k_owner, k_rope_mm).has_value());
     EXPECT_FALSE(
-        ropePivotAxis(s, RopePivotKind::k_round, 1, k_far, k_owner, k_rope_mm).has_value());
+        ropePivotAxis(s, RopePivotKind::k_edge, 0, k_far, k_owner, k_far, k_rope_mm).has_value());
+    EXPECT_FALSE(
+        ropePivotAxis(s, RopePivotKind::k_round, 1, k_far, k_owner, k_far, k_rope_mm).has_value());
 }
 
 // --- updateRopePivots (capsule) ---

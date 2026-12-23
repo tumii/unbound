@@ -423,6 +423,7 @@ cc_binary(
         "//unbound/common:game_version",
         "//unbound/game:game_mode",
         "//src/unbound/app:config_menu",
+        "//src/unbound/app:drawn_ropes",
         "//src/unbound/shell:cameras",
         "//src/unbound/shell:follow_camera_pose",
         "//src/unbound/shell:follow_layout",
