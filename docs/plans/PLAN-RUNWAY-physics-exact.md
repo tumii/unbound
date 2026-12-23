@@ -110,7 +110,7 @@ Follow-up, not planned (the orchestrator files an issue for each group that has 
 
 ## Branch state (orchestrator)
 
-- Forked from `main` at `4d03cd921`; `main` last merged in at e7b2db4e3 (spectating, version 2652B, snapshot 88, the licence notices, the repaired cloud gate).
+- Forked from `main` at `4d03cd921`; `main` last merged in at 13857549c (merge 87efb714a: spectator list, scoreboard group, player names).
 - Branch head after the last merge: a51f13517 (PX-9b). Main hash `0xb0b95827e35d456c`, ski-lock hash `0x73a55248cd1ff7d8`, snapshot version 89 (`main` has 88).
 - Open issue files the branch filed: low 26-12-22-31, -34, -35, -37 to -40, -42, -43, -50, -51, -53 to -56, -58 to -60, -62 to -66, nit -41, -57, -61. Closed: 26-10-25-08, 26-11-24-13, 26-12-22-35, 26-12-16-04 to -06, 26-10-18-15, 26-12-22-32, 26-09-28-14, 26-10-11-10, 26-12-13-01, 26-12-11-63, 26-10-25-05, 26-10-25-07.
 
@@ -146,6 +146,7 @@ Next free issue number: 26-12-22-67 (-36 and -45 to -49 are on `main`).
 ## Held playtest steps (orchestrator)
 
 PX-1 to PX-4 need none; their effects are asserted by tests.
+Reconciled against `main`'s `PLAYTEST.md`: none of the five is there twice, and none can be left to a machine as a whole (feel, two screens, the drawn rope). When they move into `PLAYTEST.md`, two old steps go: P-WPN-20 (wrap, unwrap and snaps: tests and P-WPN-108) and P-MOV-04 (no sticking on pipes: tests, P-MOV-44 and P-MOV-46).
 
 - P-MOV-44 (provisional id) Bowls and thick pipe walls. `./play --host`, 3D first person, `speed_unit kmh`, light then heavy.
   - `ubd_skatepark`: ski the half pipe at y = 132 m along its length into the round bowl at an end, up its wall and back; then walk and ski along the rim where the bowl's edge meets the pipe.
@@ -174,8 +175,8 @@ PX-1 to PX-4 need none; their effects are asserted by tests.
     - Correct: the rope lies over the lip, holds you and comes off again. Wrong: it cuts through the wall or vanishes at the lip. Over-corrected: it stays bent in the air after you are back inside.
   - `/dev_test_map ubdev_rolling_hills`: swing with the rope across the closed straight pipe from outside, and back.
     - Correct: it bends smoothly round the pipe and comes off on the way back. Wrong: a sharp kink that sticks, or a rope through the pipe. Over-corrected: it hovers beside the pipe. Curved and steeply sloped pipes (`ubd_skatepark`) can snap it: known.
-  - `ubd_drop`: wind the rope round a tower that narrows upward.
-    - Correct: the turns lie on the surface. Wrong: turns sunk into the tower, or a snap on a clear line. Over-corrected: turns hovering off the tower.
+  - `ubd_drop`: wind the rope round a tower that narrows upward, then swing back.
+    - Correct: the turns lie on the surface and pull you in faster with each lap; it unwinds on the way back. Wrong: turns sunk into the tower, or a snap on a clear line. Over-corrected: turns hovering off the tower.
 
 - P-WPN-109 (provisional id) Rope on a box. `./play --host` and a second client `./play --connect 127.0.0.1`, map `testbed`, 3D.
   - The client places a box high on a structure; the host hooks it and hangs; the client shoots the box with a gun, not with an explosive (a blast that reaches the rope sets the arm's cooldown).
