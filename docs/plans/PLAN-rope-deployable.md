@@ -16,7 +16,7 @@ While the box falls, the rope's end stays on it.
 
 - In: a rope target of its own for deployables; letting go when it is gone; the anchor carried by a falling one; the wire byte and the snapshot version.
 - Out:
-  - a rope that wraps a deployable: crossing one still snaps the rope;
+  - a rope that wraps a deployable: crossing one still snaps the rope, also the box it is hooked to, at rest and while it falls, and with the arm's cooldown as at every snap. Only a deployable that is gone lets go without it;
   - a rope that moves a deployable: it stays immovable for the band, also while it falls;
   - the mass of a falling box in the band; what a hook can attach to.
 
@@ -78,6 +78,17 @@ Probe `probes/rope-deployable-1` (`prototype.patch` with `-p0` on `d89027a31`), 
 
 The main kernel hash does not change with the prototype, and `grapple_step_test` passes.
 
+Random falls (`probes/rope-deployable-coder`, coder's head `d21d5b32e`): 3,000 falls of box, protector, marker and mine past 0 to 2 map boxes, 250 ticks, attached ropes only:
+
+| | today | this plan |
+|---|---|---|
+| Owner held in place (1,310): rope there at the end | 700, its end in empty air | 745, its end on the deployable |
+| Owner free, pulled by the band (1,289): rope there at the end | 673, its end in empty air | 254, its end on the deployable |
+| Snapped ropes, median time held, owner held / free | 0 / 0 ticks | 67 / 87 ticks |
+| At rest (2,998) | | same end and same time held as today |
+
+Most snaps are at the rope's own box: it falls past the owner, or the band pulls the owner past it. A free owner 12 m to the side and 10 m below, hooked to the side facing them, keeps the rope down a 20 m fall; hooked on top from above, it snaps after 1.2 s.
+
 ### Blast radius
 
 `//unbound/state:agent` has 966 dependents, `physics:sim` 432: the enum value is a commit of its own.
@@ -109,7 +120,11 @@ Not to be tested: the length of the fall, the strength of the pull.
 ## Playtest steps
 
 - `./play --host` with a second client, `testbed`: the client places a box high on a structure, the host hooks it and hangs; the client shoots it. Correct: the host drops at once and can cast again without waiting. Wrong: the host keeps hanging in the air.
-- Place a box from the air and hook it while it falls. Correct: the rope's end stays on the box all the way down. Wrong: the end stays behind in the air, or the rope vanishes in mid-fall.
+- The client places a box from high in the air; the host stands on the ground a good 10 m to the side and hooks the face turned to them while it falls. Correct: the rope's end stays on the box all the way down. Wrong: the end stays behind in the air, or the rope vanishes although nothing is between host and hook. Not wrong: it snaps when the box itself comes between host and hook, as when hooked from below or on top.
+
+## Issues to file
+
+- low, physics: **a rope snaps at the box it is hooked to.** A deployable is no wrap target, so the rope is cut when its own box comes between owner and hook. Free owner: 899 of 1,289 ropes on falling deployables, 521 of 1,499 on resting ones (`probes/rope-deployable-coder`). A cure is a rope that bends round deployables: pivots would need the deployable's id and would have to move with it.
 
 ## Sequencing
 
