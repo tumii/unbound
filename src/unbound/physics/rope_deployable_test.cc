@@ -18,6 +18,7 @@
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/agent_fixtures.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/testing/structure_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
@@ -26,11 +27,13 @@
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/deployable.hpp"
 #include "unbound/kinematics/deployable.hpp"
+#include "unbound/kinematics/explosion.hpp"
 #include "unbound/kinematics/rope.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/deployable.hpp"
+#include "unbound/state/explosion.hpp"
 #include "unbound/state/projectile.hpp"
 #include "unbound/state/rope.hpp"
 #include "unbound/state/rules.hpp"
@@ -151,6 +154,7 @@ void expectIdle(AgentGrapple const& g) {
     EXPECT_EQ(g.target_id, 0u);
     EXPECT_EQ(g.attach_length_mm, 0);
     EXPECT_EQ(g.pivot_count, 0);
+    expectSameVec(mmPerS(0, 0, 0), g.hook_velocity);
 }
 
 void tether(WorldState* w, GameMap const& map) {
@@ -310,6 +314,36 @@ TEST(RopeDeployableTetherTest, ARopeWhoseOwnBoxComesBetweenSnapsWithTheArmCooldo
     expectSameVec(mmPerS(0, 0, 0), w.agents[0].live.body.velocity);
 }
 
+// A wall corner reaching `aside_mm` into the middle of a straight 8 m rope to a deployable at rest
+// pushes the rope aside: a small detour is a bend, one past the slack of 200 mm is a wrong edge.
+TEST(RopeDeployableTetherTest, ARopeOnADeployableAtRestThatJumpsToAWrongEdgeIsStillCut) {
+    for (bool const wrong_edge : {false, true}) {
+        SCOPED_TRACE(wrong_edge);
+        WorldState w;
+        PlayerState owner = agentAt(k_owner, pointAt(0, 0, 0));
+        Vec3<Length> const owner_end = ropeOwnerEnd(owner);
+        std::int64_t const z = static_cast<std::int64_t>(owner_end.z.numerical_value_in(mm));
+        owner.live.grapple = ropeOn(GrappleTargetKind::k_deployable, 7, pointAt(8000, 0, z), 5000);
+        w.agents = {owner};
+        w.deployables = {deployableAt(7, pointAt(8500 + toMillimeters(hookRadius()), 0, z))};
+        GameMap map = wideFlatFloor();
+        map.structures = {testing::cornerPointing(
+            {4000.0, wrong_edge ? 1500.0 : 500.0, static_cast<double>(z)}, {0.0, 1.0, 0.0})};
+        tether(&w, map);
+
+        PlayerState const& after = w.agents[0];
+        if (wrong_edge) {
+            expectIdle(after.live.grapple);
+            EXPECT_GE(after.live.arm.cooldown_remaining, armFloor());
+            expectSameVec(mmPerS(0, 0, 0), after.live.body.velocity);
+        } else {
+            EXPECT_EQ(after.live.grapple.phase, GrapplePhase::k_attached);
+            EXPECT_EQ(after.live.grapple.pivot_count, 1);
+            EXPECT_GT(after.live.body.velocity.x, 0 * mm / s);
+        }
+    }
+}
+
 // --- carryRopeAnchors ---
 
 // Ropes of agents 1 and 2 on deployable 7, of agent 3 on deployable 9.
@@ -352,6 +386,23 @@ TEST(CarryRopeAnchorsTest, EveryRopeOnAMovedDeployableMovesWithItAndTheOthersSta
         expectSamePoint(before.agents[i].live.body.position, w.agents[i].live.body.position);
         expectSameVec(before.agents[i].live.body.velocity, w.agents[i].live.body.velocity);
     }
+}
+
+TEST(CarryRopeAnchorsTest, TheHookVelocityIsTheWayOfTheTickAndZeroWhenTheDeployableStoodStill) {
+    WorldState w = threeRopes();
+    std::vector<DeployableState> before = w.deployables;
+    w.deployables[0].live.center =
+        w.deployables[0].live.center + Vec3<ExactLength>{30 * mm, -20 * mm, -410 * mm};
+    carryRopeAnchors(&w, before);
+    // 30, -20 and -410 mm in a tick of 10 ms.
+    expectSameVec(mmPerS(3000, -2000, -41'000), w.agents[0].live.grapple.hook_velocity);
+    expectSameVec(mmPerS(3000, -2000, -41'000), w.agents[1].live.grapple.hook_velocity);
+    expectSameVec(mmPerS(0, 0, 0), w.agents[2].live.grapple.hook_velocity);
+
+    before = w.deployables;
+    carryRopeAnchors(&w, before);
+    expectSameVec(mmPerS(0, 0, 0), w.agents[0].live.grapple.hook_velocity);
+    expectSameVec(mmPerS(0, 0, 0), w.agents[1].live.grapple.hook_velocity);
 }
 
 TEST(CarryRopeAnchorsTest, ADeployableIsFoundByItsIdNotByItsPlaceInTheList) {
@@ -409,10 +460,12 @@ TEST(CarryRopeAnchorsTest, OtherTargetsAndPhasesStayAsTheyAre) {
         AgentGrapple& g = w.agents[0].live.grapple;
         g.phase = c.phase;
         g.target = c.target;
+        g.hook_velocity = mmPerS(1000, 200, -30);
         Vec3Point<ExactLength> const anchor = g.anchor;
         w.deployables[0].live.center = pointAt(6000, 0, 4000);
         carryRopeAnchors(&w, before);
         expectSamePoint(anchor, g.anchor);
+        expectSameVec(mmPerS(1000, 200, -30), g.hook_velocity);
     }
 }
 
@@ -648,6 +701,182 @@ TEST(RopeDeployableWorldTest, ABoxHookedFromBelowThatFallsPastTheOwnerSnapsTheRo
     ASSERT_NE(box, nullptr) << "the box is still there";
     EXPECT_GT(box->live.hitpoints, 0);
     EXPECT_LT(Length{box->live.center.z} - box->spawn.half_extents.z, owner_end.z);
+}
+
+// A box falling at 60 m/s just beyond the top edge of a tower, its hook level with the edge about
+// ten ticks after the attach; the owner stands off on the tower's other side, level with the edge.
+struct FallBehindATower {
+    Scene scene;
+
+    FallBehindATower() : scene(pointAt(-10'000, 0, 29'100), {fallingBox()}) {
+        scene.map.structures = {boxAt(-150.0, 0.0, 15'000.0, 150.0, 5000.0, 15'000.0)};
+        throwHook(&scene.world.agents[0], pointAt(650 - 1500, 0, 36'160),
+                  mmPerS(80'000, 0, -60'000));
+    }
+    static DeployableState fallingBox() {
+        DeployableState box = deployableAt(7, pointAt(650, 0, 36'160));
+        box.live.hitpoints = 1'000'000;
+        box.live.falling = true;
+        box.live.fall_velocity = mmPerS(0, 0, -60'000);
+        return box;
+    }
+    DeployableState const& box() const { return scene.world.deployables[0]; }
+    void attach() {
+        for (int t = 0; t < 5 && !scene.holds(7); ++t) scene.stepHeld();
+        ASSERT_TRUE(scene.holds(7));
+        ASSERT_EQ(scene.rope().pivot_count, 0) << "the rope starts straight";
+    }
+};
+
+TEST(RopeDeployableWorldTest, TheFirstBendOverAnEdgeWhileTheBoxFallsFastKeepsTheRope) {
+    FallBehindATower fall;
+    fall.attach();
+    ASSERT_FALSE(HasFatalFailure());
+    Vec3<ExactLength> const offset = fall.scene.offsetFrom(7);
+    int ticks_bent = 0;
+    for (int t = 0; t < 40 && ticks_bent < 15; ++t) {
+        fall.scene.stepHeld();
+        ASSERT_TRUE(fall.scene.holds(7)) << "tick " << t;
+        expectSameVec(offset, fall.scene.offsetFrom(7));
+        ASSERT_TRUE(fall.box().live.falling);
+        if (fall.scene.rope().pivot_count > 0) ++ticks_bent;
+    }
+    EXPECT_EQ(ticks_bent, 15) << "the rope never bent over the edge, or lost the bend";
+}
+
+// The box lands on a ledge in the tick of the first bend, and in the ticks beside it.
+TEST(RopeDeployableWorldTest, TheFirstBendInTheTickTheBoxLandsKeepsTheRope) {
+    // Where the box is after each tick of the free fall, and the tick of the first bend.
+    FallBehindATower free_fall;
+    free_fall.attach();
+    ASSERT_FALSE(HasFatalFailure());
+    std::vector<Vec3Point<ExactLength>> centers;
+    int bend_tick = -1;
+    for (int t = 0; t < 40 && (bend_tick < 0 || t <= bend_tick + 1); ++t) {
+        free_fall.scene.stepHeld();
+        ASSERT_TRUE(free_fall.scene.holds(7)) << "tick " << t;
+        centers.push_back(free_fall.box().live.center);
+        if (bend_tick < 0 && free_fall.scene.rope().pivot_count > 0) bend_tick = t;
+    }
+    ASSERT_GT(bend_tick, 0);
+
+    for (int const later : {-1, 0, 1}) {
+        SCOPED_TRACE(later);
+        int const landing_tick = bend_tick + later;
+        FallBehindATower fall;
+        // The ledge's top is just above where the free fall has the box's bottom after
+        // `landing_tick`: 5 mm, more than the rounding of the centre and far less than a tick's
+        // fall.
+        double const top = static_cast<double>(
+            toMillimeters(centers[static_cast<std::size_t>(landing_tick)].z) - 500 + 5);
+        fall.scene.map.structures.push_back(boxAt(1500.0, 0.0, top - 100.0, 1000.0, 1000.0, 100.0));
+        fall.attach();
+        ASSERT_FALSE(HasFatalFailure());
+        Vec3<ExactLength> const offset = fall.scene.offsetFrom(7);
+        for (int t = 0; t < landing_tick + 20; ++t) {
+            fall.scene.stepHeld();
+            ASSERT_TRUE(fall.scene.holds(7)) << "tick " << t;
+            expectSameVec(offset, fall.scene.offsetFrom(7));
+            EXPECT_EQ(fall.box().live.falling, t < landing_tick) << "tick " << t;
+            EXPECT_EQ(fall.scene.rope().pivot_count > 0, t >= bend_tick) << "tick " << t;
+        }
+        expectSameVec(mmPerS(0, 0, 0), fall.scene.rope().hook_velocity);
+    }
+}
+
+// --- when a rope lets go ---
+
+TEST(RopeDeployableLetGoTest, ADirectHitThatDestroysTheBoxFreesTheRopeInTheSameTick) {
+    Scene scene(pointAt(0, 0, 0), {deployableAt(7, pointAt(12'000, 0, 5000))});
+    ASSERT_TRUE(scene.hook(7, Face::k_side));
+    scene.world.agents[0].live.arm.cooldown_remaining = 0 * ns;
+    scene.shoot(7);  // returns after the tick in which the box is gone
+    ASSERT_FALSE(HasFatalFailure());
+    expectIdle(scene.rope());
+    EXPECT_EQ(scene.cooldown(), 0 * ns);
+}
+
+TEST(RopeDeployableLetGoTest, ALandingThatDestroysTheBoxFreesTheRopeInTheSameTick) {
+    Scene scene(pointAt(0, 0, 0), {deployableAt(7, pointAt(12'000, 0, 1500))});
+    ASSERT_TRUE(scene.hook(7, Face::k_side));
+    scene.world.agents[0].live.arm.cooldown_remaining = 0 * ns;
+    scene.world.deployables[0].live.falling = true;
+    scene.world.deployables[0].live.fall_velocity = mmPerS(0, 0, -200'000);
+    scene.stepHeld();
+    ASSERT_EQ(find(scene.world, 7), nullptr) << "it did not break on landing";
+    expectIdle(scene.rope());
+    EXPECT_EQ(scene.cooldown(), 0 * ns);
+}
+
+TEST(RopeDeployableLetGoTest, ABoxCulledAtTheBoundsFreesTheRopeOnTheNextTick) {
+    Scene scene(pointAt(0, 0, 0), {deployableAt(7, pointAt(30'000, 0, 5000))});
+    ASSERT_TRUE(scene.hook(7, Face::k_side));
+    scene.world.agents[0].live.arm.cooldown_remaining = 0 * ns;
+    scene.world.deployables[0].live.falling = true;
+    scene.world.deployables[0].live.fall_velocity = mmPerS(2'000'000, 0, 0);
+    scene.stepHeld();
+    ASSERT_EQ(find(scene.world, 7), nullptr) << "it did not leave the bounds";
+    EXPECT_TRUE(scene.holds(7));
+    scene.stepHeld();
+    expectIdle(scene.rope());
+    EXPECT_EQ(scene.cooldown(), 0 * ns);
+}
+
+// A disc bursts on a wall just behind a hooked box of `half_x` and destroys it. True when the box
+// is gone after a tick in which a blast went off, `*scene` left right after that tick.
+bool blastBehindTheBox(Scene* scene, ExactLength half_x) {
+    DeployableState box = deployableAt(7, pointAt(10'000, 0, 5000));
+    box.spawn.half_extents.x = half_x;
+    box.live.center.x = box.live.center.x + half_x;
+    box.live.hitpoints = 1;
+    double const back =
+        static_cast<double>(toMillimeters(box.live.center.x + half_x - pointAt(0, 0, 0).x));
+    scene->map.structures = {boxAt(back + 1500.0, 0.0, 5000.0, 500.0, 3000.0, 5000.0)};
+    scene->world.deployables = {box};
+    if (!scene->hook(7, Face::k_side)) return false;
+    scene->world.agents[0].live.arm.cooldown_remaining = 0 * ns;
+
+    ProjectileState disc;
+    disc.spawn.id = (k_shooter << 32) | 1;
+    disc.spawn.owner = k_shooter;
+    disc.spawn.weapon = weapon::WeaponType::k_disc_launcher_m;
+    disc.spawn.spawn_timestamp = scene->world.tick;
+    disc.live.position = box.live.center;
+    disc.live.position.x = disc.live.position.x + half_x + 400 * mm;
+    disc.live.prev_position = disc.live.position;
+    disc.live.velocity = mmPerS(50'000, 0, 0);
+    scene->world.projectiles = {disc};
+    for (int t = 0; t < 5 && find(scene->world, 7) != nullptr; ++t) {
+        EXPECT_TRUE(scene->holds(7)) << "the rope went before the blast";
+        scene->stepHeld();
+    }
+    return find(scene->world, 7) == nullptr && !scene->world.explosions.empty();
+}
+
+ExactLength discBlastRadius() {
+    Explosion blast;
+    blast.source_weapon = weapon::WeaponType::k_disc_launcher_m;
+    return exactLengthFromMm(
+        static_cast<std::int64_t>(explosionRadius(blast).numerical_value_in(mm)));
+}
+
+// The box is as long as the blast's radius, so the blast behind it ends short of the rope.
+TEST(RopeDeployableLetGoTest, ABlastThatDoesNotReachTheRopeFreesItOnTheNextTickWithoutTheCooldown) {
+    Scene scene(pointAt(0, 0, 0), {});
+    ASSERT_TRUE(blastBehindTheBox(&scene, discBlastRadius() / 2));
+    EXPECT_TRUE(scene.holds(7)) << "the rope outlives its box by the rest of that tick";
+    EXPECT_EQ(scene.cooldown(), 0 * ns);
+    scene.stepHeld();
+    expectIdle(scene.rope());
+    EXPECT_EQ(scene.cooldown(), 0 * ns);
+}
+
+TEST(RopeDeployableLetGoTest, ABlastThatReachesTheRopeCutsItInItsOwnTickWithTheCooldown) {
+    ASSERT_GT(discBlastRadius(), 2500 * mm) << "the blast reaches round a 1 m box";
+    Scene scene(pointAt(0, 0, 0), {});
+    ASSERT_TRUE(blastBehindTheBox(&scene, 500 * mm));
+    expectIdle(scene.rope());
+    EXPECT_GE(scene.cooldown(), armFloor());
 }
 
 // End to end from the throw key: the hook flies to a box on a tower, the rope pulls the owner and
