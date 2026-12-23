@@ -19,6 +19,16 @@ cc_library(
     hdrs = ["golden_section.hpp"],
 )
 
+cc_test(
+    name = "golden_section_test",
+    srcs = ["golden_section_test.cc"],
+    deps = [
+        ":golden_section",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "enum",
     hdrs = ["enum.hpp"],
