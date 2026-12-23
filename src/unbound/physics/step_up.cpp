@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "src/unbound/physics/collision.hpp"
+#include "src/unbound/physics/touched_solids.hpp"
 #include "src/unbound/world/structure_contains.hpp"
 #include "unbound/kinematics/step_dip.hpp"
 #include "unbound/kinematics/tuning.hpp"
@@ -25,7 +26,7 @@ constexpr int k_top_bisection_steps = 60;
 /// \brief Bisection steps of the lift and wall-separation searches.
 constexpr int k_clearance_bisection_steps = 30;
 
-/// \brief `point` as plain millimetres, the frame structureContainsPoint works in.
+/// \brief `point` as plain millimetres.
 Vec3<double> toMm(Vec3<Length> const& point) {
     return {point.x.numerical_value_in(mm), point.y.numerical_value_in(mm),
             point.z.numerical_value_in(mm)};
@@ -128,20 +129,21 @@ std::optional<Length> stepLift(SolidSet solids, Vec3<Length> const& feet, Capsul
     return clear;
 }
 
+MovingBody uprightBody(Vec3<Length> const& feet, Capsule const& volume,
+                       Vec3<Length> const& motion) {
+    return {.bottom_mm = toMm(raised(feet, volume.radiusMm())),
+            .motion_mm = toMm(motion),
+            .radius_mm = volume.radiusMm().numerical_value_in(mm),
+            .axis_mm = volume.segmentLengthMm().numerical_value_in(mm)};
+}
+
 std::optional<Length> steppedSweepLift(SolidSet solids, Vec3<Length> const& start_feet,
                                        Vec3<Length> const& end_feet, Capsule const& volume) {
-    Vec3<Length> const raise{0.0 * mm, 0.0 * mm, k_step_height_mm * mm};
-    Vec3<Length> const half_height{0.0 * mm, 0.0 * mm, volume.heightMm() * 0.5};
-    Vec3<Length> bottom_start{};
-    Vec3<Length> top_start{};
-    Vec3<Length> bottom_end{};
-    Vec3<Length> top_end{};
-    capsuleAxisEndpoints(start_feet + raise + half_height, volume, bottom_start, top_start);
-    capsuleAxisEndpoints(end_feet + raise + half_height, volume, bottom_end, top_end);
-    double hit_t = 0.0;
-    if (!sweptStructureContacts(solids, bottom_start, top_start, bottom_end, top_end,
-                                volume.radiusMm(), &hit_t)
-             .empty()) {
+    MovingBody const body =
+        uprightBody(raised(start_feet, k_step_height_mm * mm), volume, end_feet - start_feet);
+    TouchedSolids const touched = touchedSolids(solids, body, std::nullopt);
+    Vec3<double> const lost_mm = body.motion_mm - touched.motion_mm;
+    if (dot(lost_mm, lost_mm) > 0.0 || sweepPastTouched(solids, body, touched, 0.0).hit) {
         return std::nullopt;
     }
     Length const dip = std::max(Length{start_feet.z - end_feet.z}, Length{});

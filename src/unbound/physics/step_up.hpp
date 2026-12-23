@@ -4,12 +4,14 @@
 
 // The step-up rule for structure and deployable contacts: which contact of an upright capsule's
 // bottom hemisphere is a face, a step edge the body is lifted onto, or a wall edge, and the lift,
-// clearance and wall-separation queries the contact resolution uses.
+// clearance and wall-separation queries the contact resolution uses; and the capsule as a moving
+// body.
 
 #include <cstdint>
 #include <optional>
 #include <span>
 
+#include "src/unbound/physics/first_hit.hpp"
 #include "src/unbound/physics/solid_set.hpp"
 #include "src/unbound/physics/surface_contact.hpp"
 #include "unbound/common/units.hpp"
@@ -40,8 +42,9 @@ enum class LedgeContact : std::uint8_t { k_face, k_step, k_wall };
 
 /// \brief Classifies `contact` (a contact of the upright capsule of `radius` and total `height`
 ///   whose feet are at `feet` against `solid`).
-/// \pre `contact` came from queryStructureContacts / sweptStructureContacts against `solid` (unit
-///   outward normal, point on the solid's surface); radius > 0; height > 2 * radius.
+/// \pre `contact` is a contact with `solid` (unit outward normal, point on the solid's surface), as
+///   queryStructureContacts, touchedSolids or firstHit gives it; its penetration is not read;
+///   radius > 0; height > 2 * radius.
 /// \detail With n = contact.normal and p = contact.point:
 ///   k_face when p.z >= feet.z + radius, or hypot(n.x, n.y) < 1e-6.
 ///   q = p moved k_ledge_probe_inset_mm along -(n.x, n.y, 0)/hypot(n.x, n.y). k_face when q is not
@@ -86,12 +89,18 @@ enum class LedgeContact : std::uint8_t { k_face, k_step, k_wall };
 [[nodiscard]] std::optional<Length> stepLift(SolidSet solids, Vec3<Length> const& feet,
                                              Capsule const& volume, Length max_lift);
 
-/// \brief The step lift at `end_feet` for a tick that moved the capsule from `start_feet` to
-///   `end_feet`, or std::nullopt when the path raised by k_step_height_mm is not clear.
-/// \detail std::nullopt when sweptStructureContacts of the capsule from start_feet + (0, 0,
-///   k_step_height_mm) to end_feet + (0, 0, k_step_height_mm) finds any contact. Otherwise
-///   stepLift(solids, end_feet, volume, k_step_height_mm + max(start_feet.z - end_feet.z, 0)).
+/// \brief The capsule `volume` with its feet at `feet`, moving by `motion`, as firstHit takes it.
 ///   Pure.
+[[nodiscard]] MovingBody uprightBody(Vec3<Length> const& feet, Capsule const& volume,
+                                     Vec3<Length> const& motion);
+
+/// \brief The step lift at `end_feet` for a body that moves from `start_feet` to `end_feet`, or
+///   std::nullopt when the path raised by k_step_height_mm is not free.
+/// \detail std::nullopt when the capsule, raised by k_step_height_mm, does not get from start to
+///   end: a solid it touches there is in its way (touchedSolids shortens its motion), or it meets
+///   one (sweepPastTouched has a hit). A solid the raised capsule touches and moves along or away
+///   from is not in its way. Otherwise stepLift(solids, end_feet, volume, k_step_height_mm +
+///   max(start_feet.z - end_feet.z, 0)), which has no value without headroom at the end. Pure.
 [[nodiscard]] std::optional<Length> steppedSweepLift(SolidSet solids,
                                                      Vec3<Length> const& start_feet,
                                                      Vec3<Length> const& end_feet,
