@@ -75,6 +75,10 @@ double zMm(PlayerState const& p) {
     return static_cast<double>(toMillimeters(p.live.body.position.z));
 }
 
+double asMs(ExactSpeed v) { return static_cast<double>(v.numerical_value_in(mm / s)) / 1000.0; }
+// What a body on the stairs keeps of the speed it would have on the bare floor.
+constexpr double k_kept_share = 0.99;
+
 int ticksFor(double seconds) {
     return static_cast<int>(seconds * 1e9 / static_cast<double>(k_physics_tick_ns));
 }
@@ -237,6 +241,78 @@ TEST(StepUpRunTest, ARegionPadAsHighAsTheStepHeightStillStopsAWalker) {
         PlayerState const start = agentAt(type, k_walk_start_mm, 0.0, k_run_mm_s, true);
         Trace const r = run(start, Drive::k_run, map, k_none, k_walk_s);
         EXPECT_LT(xMm(r.end), k_edge_x_mm) << static_cast<int>(type);
+    }
+}
+
+// --- stairs ---
+
+constexpr double k_tread_mm = 400.0;
+constexpr int k_stairs = 10;
+
+// Ten steps of `rise`, `k_tread_mm` deep, climbing along +x from the edge at x = 0 (or along -x,
+// so that a run along +x goes down them), then a landing.
+std::vector<StructurePrimitive> stairs(double rise, bool up) {
+    std::vector<StructurePrimitive> out;
+    for (int i = 0; i < k_stairs; ++i) {
+        StructurePrimitive s = boxOfTop(rise * (i + 1));
+        s.center_x_mm += i * k_tread_mm;
+        if (!up) s.center_x_mm = -s.center_x_mm;
+        out.push_back(s);
+    }
+    return out;
+}
+
+TEST(StairsRunTest, UpStairsNobodyIsThrownBackAndTheSpeedStays) {
+    GameMap const map = wideFlatFloor();
+    for (Drive const d : {Drive::k_run, Drive::k_ski}) {
+        bool const ski = d == Drive::k_ski;
+        for (double const rise : {100.0, 149.0}) {
+            std::vector<StructurePrimitive> const solids = stairs(rise, true);
+            for (suit::SuitType const type : k_suits) {
+                SCOPED_TRACE(::testing::Message() << (ski ? "ski" : "run") << ", rise " << rise
+                                                  << ", suit " << static_cast<int>(type));
+                PlayerState p = agentAt(type, ski ? k_ski_start_mm : k_walk_start_mm, 0.0,
+                                        ski ? k_ski_mm_s : k_run_mm_s, true);
+                PlayerState flat = p;
+                AgentInput const in = inputFor(d);
+                for (int t = 0; t < ticksFor(ski ? k_ski_s : k_walk_s); ++t) {
+                    TickPoint const now = tickFromNanos(k_physics_tick_ns * (t + 1));
+                    double const before = xMm(p);
+                    p = step(p, in, now, map, freeHeading(), solids).state;
+                    flat = step(flat, in, now, map, freeHeading(), k_none).state;
+                    ASSERT_GT(xMm(p), before) << "tick " << t;
+                    ASSERT_GE(asMs(p.live.body.velocity.x),
+                              k_kept_share * asMs(flat.live.body.velocity.x))
+                        << "tick " << t;
+                }
+                EXPECT_GT(xMm(p), k_stairs * k_tread_mm) << "setup: must pass the last step";
+                EXPECT_GE(zMm(p), k_stairs * rise - k_ground_epsilon_mm);
+            }
+        }
+    }
+}
+
+TEST(StairsRunTest, DownStairsEveryBodyComesToTheFloorAndNobodyHangsWhereItStops) {
+    GameMap const map = wideFlatFloor();
+    for (double const rise : {100.0, 149.0}) {
+        std::vector<StructurePrimitive> const solids = stairs(rise, false);
+        for (std::int64_t const speed : {k_run_mm_s, k_ski_mm_s}) {
+            Drive const d = speed == k_ski_mm_s ? Drive::k_ski : Drive::k_run;
+            for (suit::SuitType const type : k_suits) {
+                SCOPED_TRACE(::testing::Message() << speed << " mm/s, rise " << rise << ", suit "
+                                                  << static_cast<int>(type));
+                PlayerState const top =
+                    agentAt(type, -k_stairs * k_tread_mm - 1500.0, k_stairs * rise, speed, true);
+                // Let go after this long, and given time to come to rest.
+                for (double const driven_s : {0.1, 0.2, 0.3, 0.45, 0.6}) {
+                    PlayerState const let_go = run(top, d, map, solids, driven_s).end;
+                    PlayerState const end = run(let_go, Drive::k_none, map, solids, 3.0).end;
+                    EXPECT_TRUE(end.live.body.grounded) << "driven for " << driven_s << " s";
+                    EXPECT_LE(std::abs(asMs(end.live.body.velocity.z)), 0.1) << driven_s;
+                    if (xMm(end) > 1000.0) EXPECT_LE(zMm(end), k_ground_epsilon_mm) << driven_s;
+                }
+            }
+        }
     }
 }
 

@@ -13,6 +13,7 @@
 
 #include "src/unbound/physics/body_contacts.hpp"
 #include "src/unbound/physics/constants.hpp"
+#include "src/unbound/physics/first_hit.hpp"
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/ski_field.hpp"
 #include "src/unbound/physics/surface_contact.hpp"
@@ -28,9 +29,10 @@
 #include "unbound/test_support/quantity_matchers.hpp"
 
 // The step-up rule's pure queries (classifyLedgeContact, ledgeAwareNormal, capsuleClearOf,
-// stepLift, wallSeparation) on real contacts from queryStructureContacts, and
-// their effect on resolveBodyContacts, classifyStructureSupport and skiSurfaceWithin. Relations
-// only: the one literal is the documented k_step_height_mm boundary (149 / 151 mm).
+// stepLift, uprightBody, stepRise, verticalWay, wallSeparation) on real contacts from
+// queryStructureContacts, and their effect on resolveBodyContacts, classifyStructureSupport and
+// skiSurfaceWithin. Relations only: the one literal is the documented k_step_height_mm boundary
+// (149 / 151 mm).
 namespace unbound {
 namespace {
 
@@ -356,6 +358,102 @@ TEST(StepLiftTest, AZeroMaxLiftOnAnOverlappingPoseGivesNoLift) {
     Vec3<Length> const feet = feetOverlappingEdge(c, 0.0, k_low_top_mm, 0.0, k_depth_mm);
     ASSERT_FALSE(capsuleClearOf(solids, feet, c));
     EXPECT_FALSE(stepLift(solids, feet, c, 0.0 * mm).has_value());
+}
+
+// --- uprightBody -------------------------------------------------------------------------------
+
+TEST(UprightBodyTest, IsTheCapsulesAxisAndRadiusFromTheFeetUp) {
+    for (suit::SuitType const t : k_suits) {
+        Capsule const c = suitCapsule(t);
+        MovingBody const b = uprightBody(at(10.0, -20.0, 30.0), c, at(1.0, 2.0, 3.0));
+        EXPECT_DOUBLE_EQ(b.radius_mm, rMm(c));
+        EXPECT_DOUBLE_EQ(b.axis_mm, hMm(c) - 2.0 * rMm(c));
+        EXPECT_NEAR(magnitude(b.bottom_mm - Vec3<double>{10.0, -20.0, 30.0 + rMm(c)}), 0.0, 1e-9);
+        EXPECT_NEAR(magnitude(b.motion_mm - Vec3<double>{1.0, 2.0, 3.0}), 0.0, 1e-9);
+    }
+}
+
+// --- stepRise ----------------------------------------------------------------------------------
+
+TEST(StepRiseHeightTest, IsTheHeightOfAnEdgesTopAboveTheFeet) {
+    for (suit::SuitType const t : k_suits) {
+        Capsule const c = suitCapsule(t);
+        for (double const feet_z : {0.0, 2000.0}) {
+            for (double const rise : {10.0, 100.0, k_step_height_mm - 1.0}) {
+                StructurePrimitive const s = box(0.0, -1000.0, feet_z + rise);
+                Vec3<Length> const feet = feetOverlappingEdge(c, 0.0, feet_z + rise, feet_z, 1.0);
+                std::optional<SurfaceContact> const contact = onlyContact(s, feet, c);
+                ASSERT_TRUE(contact.has_value());
+                ASSERT_EQ(LedgeContact::k_step, classifyLedgeContact(s, *contact, feet, c));
+                EXPECT_QUANTITY_NEAR(rise * mm, stepRise(s, *contact, feet, c), k_probe)
+                    << static_cast<int>(t);
+            }
+        }
+    }
+}
+
+TEST(StepRiseHeightTest, AContactBelowTheTopReadsTheTopNotTheContact) {
+    double const top = 120.0;
+    StructurePrimitive const s = box(0.0, -1000.0, top);
+    for (suit::SuitType const t : k_suits) {
+        Capsule const c = suitCapsule(t);
+        Vec3<Length> const feet = feetOverlappingEdge(c, 0.0, top, 0.0, 1.0);
+        for (double const z : {20.0, 60.0, 110.0}) {
+            // On the box's side; classifyLedgeContact takes any contact on the surface.
+            SurfaceContact const side{.normal = {-1.0, 0.0, 0.0}, .point = at(0.0, 0.0, z)};
+            ASSERT_EQ(LedgeContact::k_step, classifyLedgeContact(s, side, feet, c)) << z;
+            EXPECT_QUANTITY_NEAR(top * mm, stepRise(s, side, feet, c), k_probe) << z;
+        }
+    }
+}
+
+// --- verticalWay -------------------------------------------------------------------------------
+
+constexpr double k_way_mm = 100.0;
+
+TEST(VerticalWayTest, WithNothingInTheWayItIsTheWholeHeight) {
+    for (suit::SuitType const t : k_suits) {
+        Capsule const c = suitCapsule(t);
+        for (std::vector<StructurePrimitive> const& solids :
+             {std::vector<StructurePrimitive>{}, {box(rMm(c) + 500.0, -5000.0, 5000.0)}}) {
+            for (double const height : {k_way_mm, -k_way_mm}) {
+                EXPECT_QUANTITY_NEAR(
+                    height * mm, verticalWay(solids, at(0.0, 0.0, 0.0), c, height * mm), k_probe);
+            }
+        }
+    }
+}
+
+TEST(VerticalWayTest, ItEndsAtTheFirstSolidAboveOrBelow) {
+    for (suit::SuitType const t : k_suits) {
+        Capsule const c = suitCapsule(t);
+        for (double const gap : {10.0, 60.0}) {
+            std::vector<StructurePrimitive> const ceiling{
+                box(-3000.0, hMm(c) + gap, hMm(c) + gap + 20.0)};
+            EXPECT_QUANTITY_NEAR(
+                gap * mm, verticalWay(ceiling, at(0.0, 0.0, 0.0), c, k_way_mm * mm), k_probe);
+            std::vector<StructurePrimitive> const floor{box(-3000.0, -gap - 20.0, -gap)};
+            EXPECT_QUANTITY_NEAR(-gap * mm,
+                                 verticalWay(floor, at(0.0, 0.0, 0.0), c, -k_way_mm * mm), k_probe);
+        }
+    }
+}
+
+TEST(VerticalWayTest, ATouchedSolidStopsOnlyTheMoveIntoIt) {
+    for (suit::SuitType const t : k_suits) {
+        Capsule const c = suitCapsule(t);
+        Vec3<Length> const feet = at(0.0, 0.0, 0.0);
+        std::vector<StructurePrimitive> const ceiling{box(-3000.0, hMm(c), hMm(c) + 500.0)};
+        EXPECT_QUANTITY_EQ(0.0 * mm, verticalWay(ceiling, feet, c, k_way_mm * mm));
+        EXPECT_QUANTITY_NEAR(-k_way_mm * mm, verticalWay(ceiling, feet, c, -k_way_mm * mm),
+                             k_probe);
+        std::vector<StructurePrimitive> const floor{box(-3000.0, -500.0, 0.0)};
+        EXPECT_QUANTITY_EQ(0.0 * mm, verticalWay(floor, feet, c, -k_way_mm * mm));
+        EXPECT_QUANTITY_NEAR(k_way_mm * mm, verticalWay(floor, feet, c, k_way_mm * mm), k_probe);
+        std::vector<StructurePrimitive> const wall{box(rMm(c), -5000.0, 5000.0)};
+        EXPECT_QUANTITY_NEAR(k_way_mm * mm, verticalWay(wall, feet, c, k_way_mm * mm), k_probe);
+        EXPECT_QUANTITY_NEAR(-k_way_mm * mm, verticalWay(wall, feet, c, -k_way_mm * mm), k_probe);
+    }
 }
 
 // --- wallSeparation ----------------------------------------------------------------------------

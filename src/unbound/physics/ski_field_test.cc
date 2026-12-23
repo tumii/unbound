@@ -214,6 +214,73 @@ TEST(SkiSurfaceTest, ARegionShaftWallIsFoundAsARegion) {
     EXPECT_LE(s.distance, k_ski_range);
 }
 
+// A body a little inside two flush solids: the face it is over counts, not the edge of the
+// neighbour the face covers.
+void expectTheFaceAtAJoint(std::vector<StructurePrimitive> const& pieces, double ride_mm,
+                           bool bowl) {
+    constexpr double k_inside_mm = 0.2;
+    GameMap map = wideFlatFloor();
+    for (StructurePrimitive const& piece : pieces) map.structures.push_back(piece);
+    double const centre_z = pieces.front().center_z_mm;
+    for (suit::SuitType const t :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        Capsule const c = suitCapsule(t);
+        double const r = c.radiusMm().numerical_value_in(mm);
+        for (double const up_the_wall : {10.0, 30.0, 50.0, 65.0}) {
+            for (double const past : {-20.0, -3.0, -0.5, 0.5, 3.0, 20.0}) {
+                SCOPED_TRACE(::testing::Message()
+                             << "suit " << static_cast<int>(t) << ", " << up_the_wall
+                             << " deg up the wall, " << past << " mm past the joint");
+                double const reach = ride_mm - r + k_inside_mm;
+                double const out = reach * std::sin(up_the_wall * k_deg);
+                double const x = bowl ? std::sqrt(out * out - past * past) : out;
+                Vec3<double> const sphere{x, past, -reach * std::cos(up_the_wall * k_deg)};
+                // Both faces look at the pipe's axis or the bowl's centre.
+                Vec3<double> const face =
+                    normalized(Vec3<double>{-sphere.x, bowl ? -sphere.y : 0.0, -sphere.z});
+                SkiSurface const s =
+                    skiSurface(map, map.structures,
+                               feetMm(sphere.x, sphere.y, centre_z + sphere.z - r), c, k_up);
+                ASSERT_TRUE(s.found);
+                EXPECT_EQ(s.kind, SkiSurfaceKind::k_structure);
+                EXPECT_NEAR(magnitude(s.normal - face), 0.0, 1e-3);
+                EXPECT_QUANTITY_EQ(0.0 * mm, s.distance);
+            }
+        }
+    }
+}
+
+TEST(SkiSurfaceTest, AtTheJointOfTwoFlushPipesTheFaceWins) {
+    constexpr double k_ride_mm = 6000.0;
+    StructurePrimitive before;
+    before.kind = StructureKind::k_arc;
+    before.center_y_mm = -3000.0;
+    before.center_z_mm = 8000.0;
+    before.radius_mm = k_ride_mm;
+    before.sweep_start_rad = -90.0 * k_deg;
+    before.sweep_rad = 180.0 * k_deg;
+    before.length_mm = 6000.0;
+    StructurePrimitive after = before;
+    after.center_y_mm = 3000.0;
+    expectTheFaceAtAJoint({before, after}, k_ride_mm, false);
+    expectTheFaceAtAJoint({after, before}, k_ride_mm, false);
+}
+
+TEST(SkiSurfaceTest, AtTheJointOfTwoHalvesOfABowlTheFaceWins) {
+    constexpr double k_ride_mm = 6000.0;
+    StructurePrimitive before;
+    before.kind = StructureKind::k_bend;
+    before.center_z_mm = 8000.0;
+    before.radius_mm = k_ride_mm;
+    before.sweep_rad = 90.0 * k_deg;
+    before.bend_rad = 180.0 * k_deg;
+    before.yaw_rad = -180.0 * k_deg;
+    StructurePrimitive after = before;
+    after.yaw_rad = 0.0;
+    expectTheFaceAtAJoint({before, after}, k_ride_mm, true);
+    expectTheFaceAtAJoint({after, before}, k_ride_mm, true);
+}
+
 // --- isSkiLockFace ---
 
 Vec3<double> faceAt(double steepness_deg) {

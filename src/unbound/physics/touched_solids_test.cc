@@ -17,11 +17,13 @@
 #include "src/unbound/physics/solid_set.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/structure_grid.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/structure/structure_primitive.hpp"
 
-// touchedSolids and sweepPastTouched on hand-built boxes and pipes: what a sphere or a point counts
-// as touched, which way it may still go, and where it meets the next solid.
+// touchedSolids, slideAlong and sweepPastTouched on hand-built boxes and pipes: what a point, a
+// sphere or an upright capsule counts as touched, which way it may still go, and where it meets the
+// next solid.
 namespace unbound {
 namespace {
 
@@ -540,6 +542,215 @@ TEST(TouchedSolidsTest, APointLeavingAPipesEndFaceIsLiftedOffThatFace) {
     expectNear(t.lift_mm, {0.0, -k_sweep_clearance_mm, 0.0}, k_judged_mm);
 }
 
+// --- slideAlong ----------------------------------------------------------------------------------
+
+namespace {
+
+std::vector<SolidSlide> faces(std::vector<V> const& normals) {
+    std::vector<SolidSlide> out;
+    for (std::size_t i = 0; i < normals.size(); ++i) out.push_back({i, normalized(normals[i])});
+    return out;
+}
+
+}  // namespace
+
+TEST(SlideAlongTest, WithNoFaceOrNoneInTheWayTheMotionIsUnchanged) {
+    V const motion{300.0, -20.0, 40.0};
+    expectNear(slideAlong(motion, {}), motion, 0.0);
+    expectNear(slideAlong(motion, faces({k_up, {1.0, 0.0, 0.0}, {0.0, -1.0, 0.0}})), motion, 0.0);
+}
+
+TEST(SlideAlongTest, OneFaceTakesThePartIntoIt) {
+    expectNear(slideAlong({300.0, 20.0, -40.0}, faces({k_up})), {300.0, 20.0, 0.0}, 1e-9);
+    V const n = normalized(V{-1.0, 0.0, 1.0});
+    V const motion{300.0, 20.0, 0.0};
+    V const left = slideAlong(motion, faces({n}));
+    expectNear(left, motion - n * dot(motion, n), 1e-9);
+}
+
+TEST(SlideAlongTest, BetweenTwoOpposedFacesTheMotionRunsAlongBoth) {
+    for (double const into : {40.0, -40.0}) {
+        expectNear(slideAlong({300.0, into, 7.0}, faces({{0, 1, 0}, {0, -1, 0}})),
+                   {300.0, 0.0, 7.0}, 1e-9);
+    }
+}
+
+TEST(SlideAlongTest, WhereOneFaceLeadsIntoTheOtherItRunsAlongTheirCrease) {
+    // A groove along x.
+    for (double const sideways : {0.0, 20.0, -20.0}) {
+        expectNear(slideAlong({300.0, sideways, -60.0}, faces({{0, 1, 1}, {0, -1, 1}})),
+                   {300.0, 0.0, 0.0}, 1e-9);
+    }
+    // A ceiling that comes down to a floor, met head-on and at a slant.
+    std::vector<SolidSlide> const gap = faces({k_up, {-0.3, 0.0, -1.0}});
+    expectNear(slideAlong({300.0, 0.0, 0.0}, gap), {}, 1e-9);
+    expectNear(slideAlong({300.0, 50.0, 0.0}, gap), {0.0, 50.0, 0.0}, 1e-9);
+}
+
+TEST(SlideAlongTest, InAClosedCornerNothingIsLeft) {
+    expectNear(slideAlong({120.0, 130.0, -90.0}, faces({{-1, 0, 0}, {0, -1, 0}, k_up})), {}, 0.0);
+}
+
+TEST(SlideAlongTest, AMotionParallelToAFaceWithinRoundingIsUnchanged) {
+    V const motion{300.0, 20.0, -0.5 * k_touch_noise_mm};
+    expectNear(slideAlong(motion, faces({k_up})), motion, 0.0);
+}
+
+TEST(SlideAlongTest, TheResultLeadsIntoNoFaceAndIsNoLongerThanTheMotion) {
+    std::vector<std::vector<V>> const sets{
+        {{0.86, 0, 0.5}, {-0.86, 0, 0.5}},
+        {{1, 0.2, 0.1}, {-1, 0.3, 0.1}, k_up},
+        {{-1, 0, 0}, {-0.9, 0.1, 0.2}, {0, -1, 0.4}, {0.1, 0.1, 1}}};
+    for (std::vector<V> const& normals : sets) {
+        std::vector<SolidSlide> const set = faces(normals);
+        for (double turn = 0.0; turn < 360.0; turn += 15.0) {
+            for (double const rise : {-400.0, -5.0, 0.0, 200.0}) {
+                V const motion{300.0 * std::cos(turn * k_deg), 300.0 * std::sin(turn * k_deg),
+                               rise};
+                V const left = slideAlong(motion, set);
+                for (SolidSlide const& f : set) EXPECT_GE(dot(left, f.normal), -1e-5);
+                EXPECT_LE(magnitude(left), magnitude(motion) + 1e-9);
+            }
+        }
+    }
+}
+
+// --- an upright capsule --------------------------------------------------------------------------
+
+namespace {
+
+constexpr double k_body_radius = 300.0;
+constexpr double k_body_axis = 1200.0;
+
+MovingBody capsule(V bottom, V motion, double radius = k_body_radius) {
+    return {.bottom_mm = bottom, .motion_mm = motion, .radius_mm = radius, .axis_mm = k_body_axis};
+}
+
+V pointMm(SolidSlide const& f) {
+    using mp_units::si::unit_symbols::mm;
+    return {f.point.x.numerical_value_in(mm), f.point.y.numerical_value_in(mm),
+            f.point.z.numerical_value_in(mm)};
+}
+
+bool lists(std::vector<SolidSlide> const& list, std::size_t index) {
+    return std::any_of(list.begin(), list.end(),
+                       [index](SolidSlide const& f) { return f.solid_index == index; });
+}
+
+}  // namespace
+
+TEST(TouchedSolidsTest, ACapsuleTouchesWithItsSideItsHeadOrItsFoot) {
+    struct Part {
+        char const* name;
+        StructurePrimitive solid;
+        V normal;
+        V point;  // on the solid
+    };
+    double const r = k_body_radius;
+    // The axis runs from the origin up. The wall reaches neither end of it.
+    for (Part const& part : {Part{"side",
+                                  box({r + 100.0, 0.0, k_body_axis / 2.0}, {100.0, 1000.0, 200.0}),
+                                  {-1.0, 0.0, 0.0},
+                                  {r, 0.0, k_body_axis / 2.0}},
+                             Part{"head",
+                                  box({0.0, 0.0, k_body_axis + r + 100.0}, {1000.0, 1000.0, 100.0}),
+                                  {0.0, 0.0, -1.0},
+                                  {0.0, 0.0, k_body_axis + r}},
+                             Part{"foot",
+                                  box({0.0, 0.0, -r - 100.0}, {1000.0, 1000.0, 100.0}),
+                                  k_up,
+                                  {0.0, 0.0, -r}}}) {
+        SCOPED_TRACE(part.name);
+        Solids const solids{box({9000.0, 0.0, 0.0}, {100.0, 100.0, 100.0}), part.solid};
+        V const along = V{part.normal.z, 0.0, part.normal.x} * 200.0 + V{0.0, 100.0, 0.0};
+        struct Way {
+            char const* name;
+            V motion;
+            bool into;
+        };
+        for (Way const& way : {Way{"into", along - part.normal * 50.0, true},
+                               Way{"away", along + part.normal * 50.0, false}}) {
+            SCOPED_TRACE(way.name);
+            TouchedSolids const t = touchedSolids(solids, capsule({}, way.motion), std::nullopt);
+            ASSERT_EQ(t.indices, std::vector<std::size_t>{1});
+            ASSERT_EQ(t.slides.size(), way.into ? 1u : 0u);
+            ASSERT_EQ(t.rests.size(), way.into ? 0u : 1u);
+            SolidSlide const& f = way.into ? t.slides[0] : t.rests[0];
+            EXPECT_EQ(f.solid_index, 1u);
+            expectNear(f.normal, part.normal, 1e-6);
+            // On the touched face, over the body's outline.
+            EXPECT_NEAR(dot(pointMm(f) - part.point, part.normal), 0.0, 1e-3);
+            EXPECT_LE(std::abs(pointMm(f).z - part.point.z), 200.0 + 1e-3);
+            expectNear(t.motion_mm, way.into ? along : way.motion, 1e-6);
+        }
+    }
+}
+
+TEST(TouchedSolidsTest, EveryTouchedFaceIsASlideOrARestNeverBoth) {
+    // A floor, a wall ahead and one beside a body that stands in the corner of the three.
+    double const r = k_body_radius;
+    Solids const solids{box({0.0, 0.0, -r - 500.0}, {5000.0, 5000.0, 500.0}),
+                        box({r + 500.0, 0.0, 2000.0}, {500.0, 5000.0, 5000.0}),
+                        box({0.0, r + 500.0, 2000.0}, {5000.0, 500.0, 5000.0})};
+    std::vector<V> const normals{k_up, {-1.0, 0.0, 0.0}, {0.0, -1.0, 0.0}};
+    for (double const x : {-200.0, 200.0}) {
+        for (double const y : {-200.0, 200.0}) {
+            for (double const z : {-80.0, 80.0}) {
+                V const motion{x, y, z};
+                SCOPED_TRACE(::testing::Message() << x << ", " << y << ", " << z);
+                TouchedSolids const t = touchedSolids(solids, capsule({}, motion), std::nullopt);
+                for (std::size_t i = 0; i < solids.size(); ++i) {
+                    bool const into = dot(motion, normals[i]) < 0.0;
+                    EXPECT_EQ(lists(t.slides, i), into) << "solid " << i;
+                    if (touches(t, i)) EXPECT_EQ(lists(t.rests, i), !into) << "solid " << i;
+                }
+                EXPECT_TRUE(touches(t, 0));
+            }
+        }
+    }
+    // Along the floor and the wall beside it: each counts once, one way or the other.
+    TouchedSolids const along =
+        touchedSolids(solids, capsule({}, {-200.0, 0.0, 0.0}), std::nullopt);
+    for (std::size_t const i : {std::size_t{0}, std::size_t{2}}) {
+        EXPECT_NE(lists(along.slides, i), lists(along.rests, i)) << "solid " << i;
+    }
+    expectNear(along.motion_mm, {-200.0, 0.0, 0.0}, 1e-6);
+}
+
+TEST(TouchedSolidsTest, ACentreOnASurfaceHasNoReliableFace) {
+    Solids const solids{slab(-5000.0, 5000.0, 0.0)};
+    // Its axis starts on the slab's top.
+    TouchedSolids const t =
+        touchedSolids(solids, capsule({}, {0.0, 0.0, 0.0}, 100.0), std::nullopt);
+    EXPECT_TRUE(touches(t, 0));
+    EXPECT_FALSE(lists(t.slides, 0));
+    EXPECT_FALSE(lists(t.rests, 0));
+}
+
+TEST(SweepPastTouchedTest, ACapsuleFollowsAPipesWallPastTheJointAndMeetsANarrowerOne) {
+    int set_backs = 0;
+    Solids const flush{pipe(-5000.0, 0.0), pipe(0.0, 5000.0)};
+    Solids const stepped{pipe(-5000.0, 0.0), pipe(0.0, 5000.0, k_ride - 50.0)};
+    for (double const heading : {0.0, 20.0, 45.0, -45.0}) {
+        for (double before = 350.0; before <= 500.0; before += 10.0) {
+            SCOPED_TRACE(::testing::Message()
+                         << "heading " << heading << ", " << before << " mm before the joint");
+            V const motion = V{std::sin(heading * k_deg), std::cos(heading * k_deg), 0.0} * 1000.0;
+            MovingBody const body = capsule({0.0, -before, -(k_ride - k_body_radius)}, motion);
+            SweepEnd const on = sweep(flush, body, touchedSolids(flush, body, std::nullopt));
+            EXPECT_GT(on.bottom_mm.y, 0.0) << "it got into the next pipe";
+            if (on.set_back) ++set_backs;
+            if (on.hit) EXPECT_NEAR(on.hit->hit.normal.y, 0.0, 1e-3) << "a wall, no end face";
+            SweepEnd const met = sweep(stepped, body, touchedSolids(stepped, body, std::nullopt));
+            ASSERT_TRUE(met.hit.has_value());
+            EXPECT_EQ(met.hit->solid_index, 1u);
+            EXPECT_LT(met.hit->hit.normal.y, 0.0);
+            EXPECT_LE(met.bottom_mm.y, k_judged_mm);
+        }
+    }
+    EXPECT_GT(set_backs, 0) << "setup: some paths cut into the wall before the joint";
+}
+
 // --- the structure grid --------------------------------------------------------------------------
 
 TEST(TouchedSolidsTest, WithAndWithoutAStructureGridTheResultIsTheSame) {
@@ -551,6 +762,8 @@ TEST(TouchedSolidsTest, WithAndWithoutAStructureGridTheResultIsTheSame) {
         for (V const motion : {V{400, 0, 40}, V{400, 30, -10}, V{100, 0, 0}, V{0, 0, 0}}) {
             for (double x = -400.0; x <= 200.0; x += 25.0) {
                 on_boxes.push_back(sphere({x, 0.0, radius}, motion, radius));
+                on_boxes.push_back(on_boxes.back());
+                on_boxes.back().axis_mm = k_body_axis;
             }
         }
     }
@@ -585,6 +798,12 @@ TEST(TouchedSolidsTest, WithAndWithoutAStructureGridTheResultIsTheSame) {
             for (std::size_t k = 0; k < a.slides.size(); ++k) {
                 EXPECT_EQ(a.slides[k].solid_index, b.slides[k].solid_index);
                 expectNear(a.slides[k].normal, b.slides[k].normal, 0.0);
+            }
+            ASSERT_EQ(a.rests.size(), b.rests.size());
+            for (std::size_t k = 0; k < a.rests.size(); ++k) {
+                EXPECT_EQ(a.rests[k].solid_index, b.rests[k].solid_index);
+                expectNear(a.rests[k].normal, b.rests[k].normal, 0.0);
+                expectNear(pointMm(a.rests[k]), pointMm(b.rests[k]), 0.0);
             }
             expectNear(a.motion_mm, b.motion_mm, 0.0);
             expectNear(a.lift_mm, b.lift_mm, 0.0);
