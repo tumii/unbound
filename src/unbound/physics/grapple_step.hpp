@@ -133,9 +133,7 @@ enum class RopeUpdate : std::uint8_t { k_intact, k_snapped };
 ///      `far_end`, P = `pivots[last].far_point`; the anchor's structure is excluded (step 5
 ///      handles it), and so is `pivots[last]`'s own structure when that pivot is `k_round`; the
 ///      new pivot is appended at the back. A round pivot's structure is convex and the leg leaves
-///      it along a tangent, so the leg cannot cross it; a contact there comes only from the one
-///      radius `ropePivotAxis` takes for a frustum's side. What stays: beside a tapered frustum
-///      the leg can clip slightly into its wider part.
+///      it along a tangent, so the leg cannot cross it.
 ///   5. Anchor's own structure S (when there is one): Y = `pivots[last].far_point`, or
 ///      `owner_end`. n_S = outward normal of S at the anchor and s_S the nearest point of S to the
 ///      anchor. If dot(Y - s_S, n_S) < 0 (Y lies behind the face plane the anchor sits on) and the

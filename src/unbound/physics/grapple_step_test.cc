@@ -2239,8 +2239,8 @@ TEST(UpdateRopePivotsTest, TheAnchorsOwnStructureBrushedByTheFarLegAddsNoBend) {
 namespace {
 
 // A tower on the floor at the origin, narrowing upward, and the distances of a rope wound round it:
-// the far end low, the owner end high, both close, so that the owner's contact lies above the mean
-// height and only the far one where the tower is wider than the radius the rope is wound at.
+// the far end low, the owner end high, both close, so that its two contacts lie where the tower's
+// radius differs.
 struct TaperedTower {
     double bottom_radius;
     double top_radius;
@@ -2258,16 +2258,23 @@ struct TaperedTower {
     }
     double ownerZ() const { return 0.9 * height; }
 
-    // The rope has one round pivot on the tower, its far contact is inside the tower's surface and
-    // the far leg swept from there meets the tower.
-    void expectOneBendWithItsFarContactInTheSolid(AgentGrapple const& g,
-                                                  Vec3<Length> const& far) const {
+    // The rope has one round pivot on the tower, both its contacts lie a rope radius off the
+    // surface and neither leg meets the tower.
+    void expectOneBendOnTheSurface(AgentGrapple const& g, Vec3<Length> const& owner,
+                                   Vec3<Length> const& far) const {
         ASSERT_EQ(g.pivot_count, 1);
         EXPECT_EQ(g.pivots[0].kind, RopePivotKind::k_round);
         EXPECT_EQ(g.pivots[0].structure, 0);
-        Vec3<double> const contact = pointMm(g.pivots[0].far_point);
-        EXPECT_LT(std::hypot(contact.x, contact.y), surfaceRadiusAt(contact.z));
-        EXPECT_TRUE(sweepMeets(solid(), contact, mmDoubles(far)));
+        double const rope_radius = grappleRow().rope_radius.numerical_value_in(mm);
+        double const slant = std::hypot(1.0, (top_radius - bottom_radius) / height);
+        for (Vec3<double> const& contact :
+             {pointMm(g.pivots[0].far_point), pointMm(g.pivots[0].owner_point)}) {
+            double const off =
+                (std::hypot(contact.x, contact.y) - surfaceRadiusAt(contact.z)) / slant;
+            EXPECT_NEAR(off, rope_radius, 1.0);
+        }
+        EXPECT_FALSE(sweepMeets(solid(), pointMm(g.pivots[0].far_point), mmDoubles(far)));
+        EXPECT_FALSE(sweepMeets(solid(), pointMm(g.pivots[0].owner_point), mmDoubles(owner)));
     }
 };
 
@@ -2297,7 +2304,7 @@ TEST(UpdateRopePivotsTest, AnAnchoredRopeWindingRoundATaperedTowerKeepsItsOneBen
                 mmVec(tower.owner_distance * std::cos(angle),
                       tower.owner_distance * std::sin(angle), tower.ownerZ());
             ASSERT_EQ(update(&g, owner, anchor, map), RopeUpdate::k_intact);
-            ASSERT_NO_FATAL_FAILURE(tower.expectOneBendWithItsFarContactInTheSolid(g, anchor));
+            ASSERT_NO_FATAL_FAILURE(tower.expectOneBendOnTheSurface(g, owner, anchor));
         }
     }
 }
@@ -2313,7 +2320,7 @@ TEST(UpdateRopePivotsTest, AFlyingHookPassingATaperedTowerKeepsItsOneBend) {
             Vec3<Length> const hook = mmVec(0.8 * tower.far_distance + 0.3 * flown,
                                             0.24 * tower.far_distance - flown, 500.0);
             ASSERT_EQ(update(&g, owner, hook, map), RopeUpdate::k_intact);
-            ASSERT_NO_FATAL_FAILURE(tower.expectOneBendWithItsFarContactInTheSolid(g, hook));
+            ASSERT_NO_FATAL_FAILURE(tower.expectOneBendOnTheSurface(g, owner, hook));
         }
     }
 }

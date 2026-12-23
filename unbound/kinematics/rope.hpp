@@ -17,36 +17,41 @@
 // renderers and the preview.
 namespace unbound {
 
+/// \brief Where the simulation's rope starts: the agent's capsule centre, `position + (0, 0, suit
+///   height / 2)`. Does not turn with the view. Pure.
+/// \pre `agent.spawn.suit_type` valid.
+[[nodiscard]] Vec3<Length> ropeOwnerEnd(PlayerState const& agent);
+
 /// \brief The line a pivot wraps around, in mm: `origin` + t * `direction` for t in
-///   [`extent_min`, `extent_max`], wrapped at `radius` (the surface radius plus the rope radius;
-///   the rope radius alone for an edge).
+///   [`extent_min`, `extent_max`], wrapped at `radius` at t = 0 (the surface radius plus the rope
+///   radius; the rope radius alone for a sharp edge) and at `radius + taper * t` along it.
 struct RopeAxis {
     Vec3<double> origin_mm;
     Vec3<double> direction;
     double radius_mm = 0.0;
     double extent_min_mm = 0.0;
     double extent_max_mm = 0.0;
+    double taper = 0.0;  ///< Radius gained per mm along `direction`; 0 on all but a frustum.
 };
 
 /// \brief The axis of `feature` of `structure` for a `kind` pivot whose rope neighbours are
 ///   `far_side_mm` and `owner_side_mm`, or nullopt when `structure` has no such feature or `kind`
-///   is `k_point`.
+///   is `k_point`. `near_mm` is a point near the bend: it picks the place on a bend's circles.
 /// \pre `rope_radius_mm > 0`.
-/// \detail Box (`k_box`, tapered by its insets), `k_edge`, feature 0..11. Corners in the yaw-local
+/// \detail Box (`k_box`, tapered by its insets), `k_edge`, feature 0..11. Corners in the local
 ///   frame: bottom b0..b3 = (-hx,-hy), (+hx,-hy), (+hx,+hy), (-hx,+hy) at z = -hz. Top t0..t3 =
 ///   the same with the insets applied: (-hx+in_neg_x, -hy+in_neg_y), (hx-in_pos_x, -hy+in_neg_y),
-///   (hx-in_pos_x, hy-in_pos_y), (-hx+in_neg_x, hy-in_pos_y) at z = +hz. All are rotated by
-///   `yaw_rad` (local (x, y) maps to (cos yaw x - sin yaw y, sin yaw x + cos yaw y)) and offset by
-///   the centre. Edges: 0..3 b_i->b_(i+1 mod 4), 4..7 t_i->t_(i+1 mod 4), 8..11 b_i->t_i.
+///   (hx-in_pos_x, hy-in_pos_y), (-hx+in_neg_x, hy-in_pos_y) at z = +hz. All are turned by
+///   Rz(`yaw_rad`) Ry(`pitch_rad`) Rx(`roll_rad`) (structureAxes of world/structure_frame.hpp) and
+///   offset by the centre. Edges: 0..3 b_i->b_(i+1 mod 4), 4..7 t_i->t_(i+1 mod 4), 8..11 b_i->t_i.
 ///   Wedge (`k_wedge`), `k_edge`, feature 0..8: b0..b3 as the box. Ridge r1 = (+hx,-hy,+hz),
 ///   r2 = (+hx,+hy,+hz). Edges: 0..3 bottom, 4 r1->r2, 5 b1->r1, 6 b2->r2, 7 b0->r1, 8 b3->r2.
-///   Every edge axis: origin = start vertex, direction = unit(end - start), extent [0, |end -
-///   start|], radius = `rope_radius_mm`.
+///   Every edge axis of both: origin = start vertex, direction = unit(end - start), extent [0,
+///   |end - start|], radius = `rope_radius_mm`.
 ///   Frustum (`k_frustum`), `k_round`, feature 0 (the side): origin = (cx, cy, cz - hz),
-///   direction +z, extent [0, 2 hz], radius = r(zm) + `rope_radius_mm` with r(z) = `radius_mm` +
-///   (`top_radius_mm` - `radius_mm`) * z / (2 hz) (`radius_mm` when hz is 0) and zm = the mean of
-///   both neighbours' z minus the origin's z, clamped to [0, 2 hz] (exact for a cylinder, an
-///   approximation on a cone).
+///   direction +z, extent [0, 2 hz], taper = (`top_radius_mm` - `radius_mm`) / (2 hz) (0 when hz is
+///   0), radius = `radius_mm` + `rope_radius_mm` * sqrt(1 + taper^2): the cone a rope radius off
+///   the surface. The neighbours are not read.
 ///   Sphere (`k_sphere`), `k_round`, feature 0: origin = centre, direction = unit(cross(far - c,
 ///   owner - c)); when that cross product is shorter than 1e-6 mm^2, unit(cross(far - c, +z)), and
 ///   if that also degenerates unit(cross(far - c, +x)) (and +z when far lies on the centre).
@@ -60,7 +65,18 @@ struct RopeAxis {
                                                     RopePivotKind kind, std::uint8_t feature,
                                                     Vec3<double> const& far_side_mm,
                                                     Vec3<double> const& owner_side_mm,
+                                                    Vec3<double> const& near_mm,
                                                     double rope_radius_mm);
+
+/// \brief The length of a rope lying `wrapped_rad` round `axis` between the axial coordinates
+///   `z_far_mm` and `z_owner_mm`.
+/// \pre `wrapped_rad >= 0`; both ends on the same side of a cone's apex.
+/// \detail Taper 0 (less than 1e-6 either way): the helix, sqrt((radius * wrapped)^2 + dz^2). Else
+///   the straight line on the unrolled cone: with a and b the distances of the ends from the apex
+///   along the surface, sqrt(1 + taper^2) * |z + radius / taper|, and the angle turn = wrapped *
+///   |taper| / sqrt(1 + taper^2), at most pi, it is sqrt(a^2 + b^2 - 2 a b cos(turn)). Pure.
+[[nodiscard]] double wrappedLength(RopeAxis const& axis, double wrapped_rad, double z_far_mm,
+                                   double z_owner_mm);
 
 /// \brief A solved pivot: the two contact points, the wrapped angle, the arc and full lengths,
 ///   and whether the rope still wraps it.
@@ -71,6 +87,7 @@ struct PivotSolution {
     double arc_length_mm = 0.0;
     double path_length_mm = 0.0;
     bool holds = false;
+    bool clamped = false;  ///< An edge the taut rope would leave past one of its ends.
 };
 
 /// \brief The shortest rope from `far_side_mm` (A) around `axis` in `winding` direction to
@@ -97,10 +114,17 @@ struct PivotSolution {
 ///   wrapped) / L_planar (both z_A when L_planar is 0).
 ///   For `clamp_to_extent` (an edge), both are clamped into the extent. Points: T_X = origin +
 ///   direction * z_TX + r * (cos tau_X e1 + sin tau_X e2). `far_point_mm` = T_A, `owner_point_mm`
-///   = T_P.
-///   `arc_length_mm` = sqrt((r * wrapped)^2 + (z_TP - z_TA)^2). `path_length_mm` = |A - T_A| +
+///   = T_P. `clamped` = `clamp_to_extent` and z_TA or z_TP lay outside the extent before that.
+///   `arc_length_mm` = `wrappedLength(axis, wrapped, z_TA, z_TP)`. `path_length_mm` = |A - T_A| +
 ///   `arc_length_mm` + |T_P - P|. Unclamped, with wrapped >= 0, this equals sqrt((t_A + r *
 ///   wrapped + t_P)^2 + dz^2), the unrolled straight line.
+///   With a taper of 1e-6 or more either way r is, at each end X and at each contact, the radius
+///   at its own axial coordinate, r_X = radius + taper * z_X (d_X = max(|q_X|, |r_X|); r_X is
+///   negative beyond the apex). The contacts come from the cone unrolled about its apex: a rope is
+///   a straight line there, X lies at the angle psi_X = atan2(t_X, r_X * sqrt(1 + taper^2) /
+///   |taper|) outside its contact, and wrapped shrinks by |taper| / sqrt(1 + taper^2). When the
+///   whole unrolled angle between A and P is not inside (0, pi), the short way leads over the apex
+///   or the rope clears the cone: the result is a default PivotSolution, `holds` false.
 ///   `holds` = wrapped > 0 and, without `clamp_to_extent`, both z_TA and z_TP inside the extent
 ///   (a rope that slides off the end of a pole releases it). A straight rope (A, axis and P in
 ///   line, rope tangent) gives wrapped = 0 and `holds` false; a rope that clears the axis on the
@@ -109,7 +133,7 @@ struct PivotSolution {
                                        double previous_wrapped_rad, Vec3<double> const& far_side_mm,
                                        Vec3<double> const& owner_side_mm, bool clamp_to_extent);
 
-/// \brief Arc samples `ropePath` emits per full turn of a `k_round` pivot.
+/// \brief Arc samples `ropePath` emits per full turn of a pivot it draws as an arc.
 inline constexpr int k_rope_arc_samples_per_turn = 16;
 
 /// \brief The rope as drawn and as tested for cuts: points from the owner end to the far end,
@@ -123,19 +147,21 @@ struct RopePath {
 ///   reading round pivots' axes from `structures`.
 /// \pre `grapple.pivot_count <= k_rope_max_pivots`.
 /// \detail `points_mm` starts with `owner_end_mm`. Then, for pivot i = 0..pivot_count-1 (owner
-///   side first): `pivots[i].owner_point`; for a `k_round` pivot whose
-///   `ropePivotAxis(structures[structure], k_round, feature, its far neighbour, its owner
-///   neighbour, Grapple::rope_radius)` has a value,
+///   side first): `pivots[i].owner_point`; for a pivot whose
+///   `ropePivotAxis(structures[structure], kind, feature, its far neighbour, its owner neighbour,
+///   its owner_point, Grapple::rope_radius)` has a value and which is a `k_round` or a `k_edge` of
+///   a radius above 1.5 rope radii (a rounded lip),
 ///   n = clamp(ceil(wrapped / (2 pi) * k_rope_arc_samples_per_turn), 1, 64) - 1 interior arc
-///   points. These are evenly spaced in angle and in axial coordinate from `owner_point` back to
-///   `far_point`, along the helix about that axis at its radius, turning by `winding` * wrapped in
-///   total. Then `pivots[i].far_point` when it differs from `owner_point`. The list ends with
+///   points. These are evenly spaced in angle from `owner_point` back to `far_point`, turning by
+///   `winding` * wrapped in total, on the curve the rope takes: the helix about that axis at its
+///   radius (evenly spaced in axial coordinate too), or on a cone the straight line of its unrolled
+///   surface. Then `pivots[i].far_point` when it differs from `owner_point`. The list ends with
 ///   `far_end_mm`. A pivot's far neighbour is the next pivot's `owner_point` or `far_end_mm`; its
 ///   owner neighbour is the previous pivot's `far_point` or `owner_end_mm`.
 ///   `length_mm` = the sum of the straight legs (owner end to the first contact, between pivots,
-///   last contact to the far end) plus every pivot's arc length sqrt((r * wrapped)^2 + (axial
-///   distance between its two contact points)^2), r the axis radius; for an edge axis the same
-///   with the rope radius. `wrapped` = `wrapped_urad * 1e-6`. A pivot whose structure index is out
+///   last contact to the far end) plus every pivot's arc length, `wrappedLength(its axis, wrapped,
+///   the axial coordinates of its two contact points)`. `wrapped` = `wrapped_urad * 1e-6`. A pivot
+///   whose structure index is out
 ///   of range, or whose axis is nullopt (every `k_point`), contributes its two points (one when
 ///   they are equal) and the straight distance between them, no arc. With `pivot_count == 0`:
 ///   `[owner_end_mm, far_end_mm]`, length = their distance. Pure.

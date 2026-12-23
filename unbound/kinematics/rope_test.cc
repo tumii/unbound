@@ -66,7 +66,7 @@ StructurePrimitive frustum(double cx, double cy, double cz, double hz, double r_
 // Checks an edge axis: origin at `start`, unit direction to `end`, extent [0, |end - start|],
 // radius the rope radius.
 void expectEdge(StructurePrimitive const& s, std::uint8_t feature, V const& start, V const& end) {
-    auto const axis = ropePivotAxis(s, RopePivotKind::k_edge, feature, V{}, V{}, k_rope_mm);
+    auto const axis = ropePivotAxis(s, RopePivotKind::k_edge, feature, V{}, V{}, V{}, k_rope_mm);
     ASSERT_TRUE(axis.has_value()) << "feature " << int{feature};
     expectVecNear(axis->origin_mm, start);
     expectVecNear(axis->direction, normalized(end - start));
@@ -161,8 +161,8 @@ TEST(RopePivotAxisTest, WedgeEdgesFollowTheRidgeTable) {
 
 TEST(RopePivotAxisTest, CylinderSideIsTheVerticalAxisAtRadiusPlusRope) {
     StructurePrimitive const s = frustum(500, -500, 3000, 3000, 300, 300);
-    auto const axis =
-        ropePivotAxis(s, RopePivotKind::k_round, 0, V{0, 0, 1000}, V{2000, 0, 4000}, k_rope_mm);
+    auto const axis = ropePivotAxis(s, RopePivotKind::k_round, 0, V{0, 0, 1000}, V{2000, 0, 4000},
+                                    V{}, k_rope_mm);
     ASSERT_TRUE(axis.has_value());
     expectVecNear(axis->origin_mm, V{500, -500, 0});
     expectVecNear(axis->direction, V{0, 0, 1});
@@ -171,25 +171,21 @@ TEST(RopePivotAxisTest, CylinderSideIsTheVerticalAxisAtRadiusPlusRope) {
     EXPECT_NEAR(axis->radius_mm, 300.0 + k_rope_mm, k_eps);
 }
 
-TEST(RopePivotAxisTest, ConeRadiusIsTakenAtTheNeighboursMeanHeight) {
+// The cone a rope radius off the surface: at both ends its radius exceeds the surface's by the rope
+// radius over the cosine of the slant, whatever the neighbours are.
+TEST(RopePivotAxisTest, ConeAxisIsTheConeARopeRadiusOffTheSurface) {
     StructurePrimitive const s = frustum(0, 0, 3000, 3000, 600, 200);
-    // Mean neighbour height 2000 of 6000: r = 600 + (200 - 600) / 3.
-    auto const axis =
-        ropePivotAxis(s, RopePivotKind::k_round, 0, V{1000, 0, 1000}, V{0, 1000, 3000}, k_rope_mm);
-    ASSERT_TRUE(axis.has_value());
-    EXPECT_NEAR(axis->radius_mm, 600.0 - 400.0 / 3.0 + k_rope_mm, 1e-6);
-}
-
-TEST(RopePivotAxisTest, ConeRadiusClampsToTheTopAndBottom) {
-    StructurePrimitive const s = frustum(0, 0, 3000, 3000, 600, 200);
-    auto const above =
-        ropePivotAxis(s, RopePivotKind::k_round, 0, V{1000, 0, 9000}, V{0, 1000, 9000}, k_rope_mm);
-    auto const below = ropePivotAxis(s, RopePivotKind::k_round, 0, V{1000, 0, -9000},
-                                     V{0, 1000, -9000}, k_rope_mm);
-    ASSERT_TRUE(above.has_value());
-    ASSERT_TRUE(below.has_value());
-    EXPECT_NEAR(above->radius_mm, 200.0 + k_rope_mm, k_eps);
-    EXPECT_NEAR(below->radius_mm, 600.0 + k_rope_mm, k_eps);
+    double const taper = (200.0 - 600.0) / 6000.0;
+    double const off = k_rope_mm * std::sqrt(1.0 + taper * taper);
+    for (V const neighbour : {V{1000, 0, 1000}, V{0, 1000, 9000}, V{1000, 0, -9000}}) {
+        auto const axis = ropePivotAxis(s, RopePivotKind::k_round, 0, neighbour, V{0, 1000, 3000},
+                                        V{}, k_rope_mm);
+        ASSERT_TRUE(axis.has_value());
+        expectVecNear(axis->origin_mm, V{0, 0, 0});
+        EXPECT_NEAR(axis->taper, taper, 1e-12);
+        EXPECT_NEAR(axis->radius_mm, 600.0 + off, k_eps);
+        EXPECT_NEAR(axis->radius_mm + axis->taper * axis->extent_max_mm, 200.0 + off, k_eps);
+    }
 }
 
 TEST(RopePivotAxisTest, SphereAxisIsPerpendicularToBothNeighbours) {
@@ -202,7 +198,7 @@ TEST(RopePivotAxisTest, SphereAxisIsPerpendicularToBothNeighbours) {
     V const c{100, 200, 300};
     V const far = c + V{1000, 0, 400};
     V const owner = c + V{-200, 1000, 100};
-    auto const axis = ropePivotAxis(s, RopePivotKind::k_round, 0, far, owner, k_rope_mm);
+    auto const axis = ropePivotAxis(s, RopePivotKind::k_round, 0, far, owner, V{}, k_rope_mm);
     ASSERT_TRUE(axis.has_value());
     expectVecNear(axis->origin_mm, c);
     EXPECT_NEAR(magnitude(axis->direction), 1.0, k_eps);
@@ -217,7 +213,7 @@ TEST(RopePivotAxisTest, SphereWithCollinearNeighboursStillGivesAUnitAxis) {
     s.radius_mm = 500;
     for (V const dir : {V{1, 0, 0}, V{0, 0, 1}}) {
         auto const axis =
-            ropePivotAxis(s, RopePivotKind::k_round, 0, dir * 1000.0, dir * 3000.0, k_rope_mm);
+            ropePivotAxis(s, RopePivotKind::k_round, 0, dir * 1000.0, dir * 3000.0, V{}, k_rope_mm);
         ASSERT_TRUE(axis.has_value());
         EXPECT_NEAR(magnitude(axis->direction), 1.0, k_eps);
         EXPECT_NEAR(dot(axis->direction, dir), 0.0, k_eps);
@@ -241,7 +237,7 @@ TEST(RopePivotAxisTest, UnsupportedCombinationsAreNullopt) {
     StructurePrimitive const cone = frustum(0, 0, 0, 1000, 300, 300);
     V const far{2000, 0, 0}, owner{0, 2000, 0};
     auto const none = [&](StructurePrimitive const& s, RopePivotKind kind, std::uint8_t f) {
-        return !ropePivotAxis(s, kind, f, far, owner, k_rope_mm).has_value();
+        return !ropePivotAxis(s, kind, f, far, owner, V{}, k_rope_mm).has_value();
     };
     EXPECT_TRUE(none(b, RopePivotKind::k_point, 0));
     EXPECT_TRUE(none(cone, RopePivotKind::k_point, 0));

@@ -217,15 +217,17 @@ Vec3<double> nearestSegmentPoint(Vec3<double> const& point, Vec3<double> const& 
 }
 
 /// \brief The best-holding insertion solve of a `kind` pivot on feature `feature` of
-///   `structures[index]` for a rope from `far_side_mm` to `owner_side_mm`, or nullopt.
+///   `structures[index]` for a rope from `far_side_mm` to `owner_side_mm` that bends near
+///   `near_mm`, or nullopt.
 /// \detail A `k_edge` solution counts only when both its legs (far side to its far contact, its
 ///   owner contact to the owner side), swept against `structures[index]` alone, stay clear of it.
 std::optional<RopePivot> insertionSolve(std::span<StructurePrimitive const> structures,
                                         std::size_t index, RopePivotKind kind, std::uint8_t feature,
                                         Vec3<double> const& far_side_mm,
-                                        Vec3<double> const& owner_side_mm) {
+                                        Vec3<double> const& owner_side_mm,
+                                        Vec3<double> const& near_mm) {
     std::optional<RopeAxis> const axis = ropePivotAxis(
-        structures[index], kind, feature, far_side_mm, owner_side_mm, k_rope_radius_mm);
+        structures[index], kind, feature, far_side_mm, owner_side_mm, near_mm, k_rope_radius_mm);
     if (!axis.has_value()) return std::nullopt;
     bool const sphere = structures[index].kind == StructureKind::k_sphere;
     std::optional<PivotSolution> best;
@@ -285,15 +287,16 @@ std::optional<RopePivot> classifyContact(std::span<StructurePrimitive const> str
             for (std::uint8_t feature = 0; feature < edge_count; ++feature) {
                 std::optional<RopeAxis> const axis =
                     ropePivotAxis(structure, RopePivotKind::k_edge, feature, far_side_mm,
-                                  owner_side_mm, k_rope_radius_mm);
+                                  owner_side_mm, contact_mm, k_rope_radius_mm);
                 Vec3<double> const end = axis->origin_mm + axis->direction * axis->extent_max_mm;
                 edges.emplace_back(
                     segmentDistance(axis->origin_mm, end, far_side_mm, owner_side_mm), feature);
             }
             std::ranges::sort(edges);
             for (auto const& [distance, feature] : edges) {
-                std::optional<RopePivot> const pivot = insertionSolve(
-                    structures, index, RopePivotKind::k_edge, feature, far_side_mm, owner_side_mm);
+                std::optional<RopePivot> const pivot =
+                    insertionSolve(structures, index, RopePivotKind::k_edge, feature, far_side_mm,
+                                   owner_side_mm, contact_mm);
                 if (pivot.has_value()) return pivot;
             }
             return std::nullopt;
@@ -303,20 +306,21 @@ std::optional<RopePivot> classifyContact(std::span<StructurePrimitive const> str
             double const top = structure.center_z_mm + structure.half_z_mm;
             if (contact_mm.z > bottom + k_rope_radius_mm && contact_mm.z < top - k_rope_radius_mm) {
                 return insertionSolve(structures, index, RopePivotKind::k_round, 0, far_side_mm,
-                                      owner_side_mm);
+                                      owner_side_mm, contact_mm);
             }
             return pointPivot(index, contact_mm + normal * k_rope_radius_mm);
         }
         case StructureKind::k_sphere:
             return insertionSolve(structures, index, RopePivotKind::k_round, 0, far_side_mm,
-                                  owner_side_mm);
+                                  owner_side_mm, contact_mm);
         case StructureKind::k_capsule: {
-            std::optional<RopeAxis> const axis = ropePivotAxis(
-                structure, RopePivotKind::k_round, 0, far_side_mm, owner_side_mm, k_rope_radius_mm);
+            std::optional<RopeAxis> const axis =
+                ropePivotAxis(structure, RopePivotKind::k_round, 0, far_side_mm, owner_side_mm,
+                              contact_mm, k_rope_radius_mm);
             double const t = dot(contact_mm - axis->origin_mm, axis->direction);
             if (t > k_rope_radius_mm && t < axis->extent_max_mm - k_rope_radius_mm) {
                 return insertionSolve(structures, index, RopePivotKind::k_round, 0, far_side_mm,
-                                      owner_side_mm);
+                                      owner_side_mm, contact_mm);
             }
             return pointPivot(index, contact_mm + normal * k_rope_radius_mm);
         }
@@ -346,18 +350,27 @@ void appendBack(AgentGrapple& grapple, RopePivot const& pivot) {
     ++grapple.pivot_count;
 }
 
+/// \brief The axis the stored `pivot` wraps between its two rope neighbours, or nullopt.
+/// \pre `pivot.structure < structures.size()`.
+std::optional<RopeAxis> pivotAxis(std::span<StructurePrimitive const> structures,
+                                  RopePivot const& pivot, Vec3<double> const& far_side_mm,
+                                  Vec3<double> const& owner_side_mm) {
+    return ropePivotAxis(structures[pivot.structure], pivot.kind, pivot.feature, far_side_mm,
+                         owner_side_mm, toMm(pivot.owner_point), k_rope_radius_mm);
+}
+
 /// \brief The arc length the rope runs over `pivot` (0 for a pivot without an axis).
 double pivotArcLength(RopePivot const& pivot, Vec3<double> const& far_neighbour,
                       Vec3<double> const& owner_neighbour,
                       std::span<StructurePrimitive const> structures) {
     if (pivot.structure >= structures.size()) return 0.0;
     std::optional<RopeAxis> const axis =
-        ropePivotAxis(structures[pivot.structure], pivot.kind, pivot.feature, far_neighbour,
-                      owner_neighbour, k_rope_radius_mm);
+        pivotAxis(structures, pivot, far_neighbour, owner_neighbour);
     if (!axis.has_value()) return length(toMm(pivot.far_point) - toMm(pivot.owner_point));
     double const wrapped = static_cast<double>(pivot.wrapped_urad) * 1e-6;
-    double const axial = dot(toMm(pivot.far_point) - toMm(pivot.owner_point), axis->direction);
-    return std::hypot(axis->radius_mm * wrapped, axial);
+    double const far_axial = dot(toMm(pivot.far_point) - axis->origin_mm, axis->direction);
+    double const owner_axial = dot(toMm(pivot.owner_point) - axis->origin_mm, axis->direction);
+    return wrappedLength(*axis, wrapped, far_axial, owner_axial);
 }
 
 /// \brief Step 5 of `updateRopePivots`: the rope entering the anchor's own structure.
@@ -493,9 +506,7 @@ RopeUpdate updateRopePivots(AgentGrapple* grapple, Vec3<Length> const& owner_end
         RopePivot const& pivot = grapple->pivots[i];
         if (pivot.structure >= structure_count) return RopeUpdate::k_snapped;
         if (pivot.kind == RopePivotKind::k_point) continue;
-        if (!ropePivotAxis(structures[pivot.structure], pivot.kind, pivot.feature, far_mm, owner_mm,
-                           k_rope_radius_mm)
-                 .has_value()) {
+        if (!pivotAxis(structures, pivot, far_mm, owner_mm).has_value()) {
             return RopeUpdate::k_snapped;
         }
     }
@@ -514,9 +525,7 @@ RopeUpdate updateRopePivots(AgentGrapple* grapple, Vec3<Length> const& owner_end
                                 }).has_value();
             if (clear) continue;
         } else {
-            std::optional<RopeAxis> const axis =
-                ropePivotAxis(structures[pivot.structure], pivot.kind, pivot.feature, far_side,
-                              owner_side, k_rope_radius_mm);
+            std::optional<RopeAxis> const axis = pivotAxis(structures, pivot, far_side, owner_side);
             PivotSolution const solution =
                 solvePivot(*axis, pivot.winding, static_cast<double>(pivot.wrapped_urad) * 1e-6,
                            far_side, owner_side, pivot.kind == RopePivotKind::k_edge);
