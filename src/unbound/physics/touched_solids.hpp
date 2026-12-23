@@ -124,7 +124,8 @@ struct SweepEnd {
 /// \pre body.axis_mm >= 0; firstHit's, for every solid; `touched` is a default one, which leaves no
 ///   solid out, or comes from touchedSolids at the same start and with the same solids; then the
 ///   caller has set body.motion_mm to the motion_mm that call returned, to a shorter part of it, or
-///   to a motion that leads into neither its slides nor its rests.
+///   to a motion that leads into neither its slides nor its rests, and may have raised
+///   touched.lift_mm.z to at most k_sweep_clearance_mm.
 [[nodiscard]] SweepEnd sweepPastTouched(SolidSet const& solids, MovingBody const& body,
                                         TouchedSolids const& touched, double rise_mm);
 

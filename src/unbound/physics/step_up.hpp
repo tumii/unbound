@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <vector>
 
 #include "src/unbound/physics/first_hit.hpp"
 #include "src/unbound/physics/solid_set.hpp"
@@ -31,6 +32,10 @@ inline constexpr double k_ledge_probe_inset_mm = 0.001;
 /// \brief Least distance between a contact normal and the top's normal for the contact to count as
 ///   an edge.
 inline constexpr double k_ledge_normal_gap = 1e-4;
+
+/// \brief The unit horizontal part of `normal`. Pure.
+/// \pre `normal` is not vertical.
+[[nodiscard]] Vec3<double> horizontalUnit(Vec3<double> const& normal);
 
 /// \todo ISSUE 26-11-18-15 Low round solids still launch a walking suit
 /// \brief How one structure contact of an upright capsule resolves.
@@ -76,8 +81,13 @@ enum class LedgeContact : std::uint8_t { k_face, k_step, k_wall };
                                             SurfaceContact const& contact, Vec3<Length> const& feet,
                                             Length radius, Length height);
 
+/// \brief queryStructureContacts of the upright capsule `volume` with feet at `feet`. Pure.
+[[nodiscard]] std::vector<SurfaceContact> capsuleContacts(SolidSet const& solids,
+                                                          Vec3<Length> const& feet,
+                                                          Capsule const& volume);
+
 /// \brief Whether the upright capsule `volume` with feet at `feet` touches none of `solids`
-///   (queryStructureContacts is empty). An empty span is always clear. Pure.
+///   (capsuleContacts is empty). An empty span is always clear. Pure.
 [[nodiscard]] bool capsuleClearOf(SolidSet solids, Vec3<Length> const& feet, Capsule const& volume);
 
 /// \brief The least upward lift in [0, max_lift] after which the capsule is clear of every solid.

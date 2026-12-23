@@ -77,37 +77,48 @@ struct BodyContacts {
 ///   (1) to (3) left, in at most four straight legs. No solid on the way is passed through, however
 ///   thin and at any speed, whether the body touches something at the start or not. A solid the
 ///   body touches is not looked for on the way; its contact is resolved where the body ends. A leg
-///   starts at `from` with the motion `rest` that is left: (a) The solids the body touches at
-///   `from` (touchedSolids with `rest`) are classified by classifyLedgeContact (step_up.hpp)
-///   against `volume` with the feet at `from`. A k_step edge whose top lies more than 0.01 mm above
-///   the feet (stepRise) is a step, unless (c) refused it. All others are faces: k_face with its
-///   normal, k_wall and a refused step with the unit horizontal part of it, a k_step edge with a
-///   lower top with (0, 0, 1). In a clamped session a face's normal loses its part across the slice
-///   and is made a unit vector again, so the body stays on the slice line; a face that has none
-///   left there does not count. (b) Each face resolves as a contact at `from`. A velocity that
-///   still leads into one of them then becomes its longest part that leads into none (slideAlong);
-///   that part removed counts in neither sum. The motion becomes the longest part of `rest` that
-///   leads into none of the faces, also not into one `rest` itself only ran along. So a body
-///   resting on or pressed onto a floor, a wall or a pipe keeps its whole move along it, and one
-///   held between two walls has no speed left that it does not move with. (c) A step the motion
-///   then leads into is climbed: when the capsule can go straight up by the height of the highest
-///   such top above the feet (verticalWay), a contact along (0, 0, 1) resolves, the body is lifted
-///   by that height, its motion loses its sinking part, and the leg starts again from there.
-///   Without the headroom, or after three such lifts in one leg, those steps are refused: the leg
-///   starts again with them as walls. (d) The body moves on past the solids it touches to the first
-///   other one (sweepPastTouched). The next leg starts there with the motion that is left. The
-///   solid it met is then touched, so the body slides on along it or climbs it in the same tick;
-///   one met head-on ends the move. The legs end without such a solid, or with the fourth. A body
-///   that climbed then goes straight down again, by at most what it climbed, as far as it is free.
-///   A body that touched, met and climbed nothing has no contact. Otherwise the contacts at its
-///   place (queryStructureContacts, and the solid the last leg met unless that is a step) are
-///   classified with the feet there and resolve in this order, each kind in `solids` order: k_face
-///   pushes along the contact normal by its penetration and resolves along that normal; k_wall
-///   pushes along the unit horizontal part `out` of the normal by `wallSeparation(solid, feet,
-///   volume, out)` and resolves along `out`; for the k_step contacts the feet are lifted by
+///   starts at `from` with the motion `rest` that is left:
+///   - Touched: every solid the body touches at `from` (touchedSolids with `rest`) is classified by
+///     classifyLedgeContact (step_up.hpp) against `volume` with the feet at `from`, also one `rest`
+///     only runs along or leads into within rounding. A k_step edge whose top lies more than 0.01
+///     mm above the feet (stepRise) is a step, unless it was refused (below). All others are faces:
+///     k_face with its normal, k_wall and a refused step with the unit horizontal part of it, a
+///     k_step edge with a lower top with (0, 0, 1). In a clamped session a face's normal loses its
+///     part across the slice and is made a unit vector again, so the body stays on the slice line;
+///     a face that has none left there does not count.
+///   - Faces: each resolves as a contact at `from`. A velocity that still leads into one of them
+///     then becomes its longest part that leads into none (slideAlong); that part removed counts in
+///     neither sum. The motion becomes the longest part of `rest` that leads into none of the
+///     faces, also not into one `rest` itself only ran along. So a body resting on or pressed onto
+///     a floor, a wall or a pipe keeps its whole move along it, and one held between two walls has
+///     no speed left that it does not move with.
+///   - Steps the motion then leads into are climbed: when the capsule can go straight up by the
+///     height of the highest such top above the feet (verticalWay), a contact along (0, 0, 1)
+///     resolves, the body is lifted by that height, its motion loses its sinking part, and the leg
+///     starts again from there. Without the headroom, or after three such lifts in one leg, those
+///     steps are refused: the leg starts again with them as walls.
+///   - Move: the body goes on past the solids it touches to the first other one (sweepPastTouched).
+///     Once it has climbed, it is swept at least 1 mm higher than it is, so that the edge it just
+///     climbed is not in its way. The next leg starts at the solid it met, with the motion that is
+///     left. That solid is then touched, so the body slides on along it or climbs it in the same
+///     tick; one met head-on ends the move. The legs end without such a solid, or with the fourth.
+///
+///   Every step met on the way takes a leg: three steps are climbed in one tick, four when the body
+///   touches the first at the start, less one for every other solid it meets.
+///   A body that climbed goes straight down again at the end, by at most what it climbed, as far as
+///   it is free. A body that touched, met and climbed nothing has no contact. Otherwise the
+///   contacts at its place (capsuleContacts, and the solid the last leg met unless that is a step)
+///   are classified with the feet there and resolve in this order, each kind in `solids` order:
+///   k_face pushes along the contact normal by its penetration and resolves along that normal;
+///   k_wall pushes along the unit horizontal part `out` of the normal by `wallSeparation(solid,
+///   feet, volume, out)` and resolves along `out`; for the k_step contacts the feet are lifted by
 ///   `stepLift(solids, feet, volume, k_step_height_mm)`, and when that gives std::nullopt (no
-///   headroom) each resolves as a k_wall instead. These contacts keep their full normals in a
-///   clamped session too. A body that starts inside a solid is pushed out of it only here.
+///   headroom) each resolves as a k_wall instead. A k_face or k_wall contact less than 4 mm deep
+///   only moves the body and leaves its velocity and both sums, when the last leg neither touched
+///   its solid at its start nor met it: such a solid is the next flush block of a wall the body
+///   slides along, not one it ran into. These contacts keep their full normals in a clamped session
+///   too. A body that starts inside a solid is pushed out of it only here.
+///
 ///   A lift resolves a contact along (0, 0, 1), as `resolveContactVelocity(velocity, (0, 0, 1),
 ///   k_impact_bounce_fraction)`: a body moving down at `w = -velocity.z > 0` leaves with
 ///   `velocity.z = k_impact_bounce_fraction * w` (the small rebound of every contact) and adds `w`

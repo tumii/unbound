@@ -32,13 +32,6 @@ Vec3<double> toMm(Vec3<Length> const& point) {
             point.z.numerical_value_in(mm)};
 }
 
-/// \brief The unit horizontal part of `normal`.
-/// \pre hypot(normal.x, normal.y) >= k_least_horizontal_share.
-Vec3<double> horizontalUnit(Vec3<double> const& normal) {
-    double const share = std::hypot(normal.x, normal.y);
-    return {normal.x / share, normal.y / share, 0.0};
-}
-
 /// \brief The point k_ledge_probe_inset_mm inside the solid beside `contact`, level with it, in mm.
 /// \pre as horizontalUnit, for the contact's normal.
 Vec3<double> ledgeProbe(SurfaceContact const& contact) {
@@ -68,6 +61,11 @@ Vec3<Length> raised(Vec3<Length> const& feet, Length lift) {
 }
 
 }  // namespace
+
+Vec3<double> horizontalUnit(Vec3<double> const& normal) {
+    double const share = std::hypot(normal.x, normal.y);
+    return {normal.x / share, normal.y / share, 0.0};
+}
 
 LedgeContact classifyLedgeContact(StructurePrimitive const& solid, SurfaceContact const& contact,
                                   Vec3<Length> const& feet, Length radius, Length height) {
@@ -120,13 +118,17 @@ Length stepRise(StructurePrimitive const& solid, SurfaceContact const& contact,
     return ledgeTopMm(solid, ledgeProbe(contact), head_z_mm) * mm - feet.z;
 }
 
-bool capsuleClearOf(SolidSet solids, Vec3<Length> const& feet, Capsule const& volume) {
-    if (solids.empty()) return true;
+std::vector<SurfaceContact> capsuleContacts(SolidSet const& solids, Vec3<Length> const& feet,
+                                            Capsule const& volume) {
     Vec3<Length> bottom{};
     Vec3<Length> top{};
     capsuleAxisEndpoints(feet + Vec3<Length>{0.0 * mm, 0.0 * mm, volume.heightMm() * 0.5}, volume,
                          bottom, top);
-    return queryStructureContacts(solids, bottom, top, volume.radiusMm()).empty();
+    return queryStructureContacts(solids, bottom, top, volume.radiusMm());
+}
+
+bool capsuleClearOf(SolidSet solids, Vec3<Length> const& feet, Capsule const& volume) {
+    return capsuleContacts(solids, feet, volume).empty();
 }
 
 std::optional<Length> stepLift(SolidSet solids, Vec3<Length> const& feet, Capsule const& volume,
