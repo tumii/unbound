@@ -98,11 +98,6 @@ Vec3<double> unit(Vec3<double> const& v) {
     return l > 0.0 ? v / l : Vec3<double>{};
 }
 
-Vec3<Length> agentCenter(PlayerState const& agent) {
-    return toLengthVec(agent.live.body.position) +
-           Vec3<Length>{0.0 * mm, 0.0 * mm, suit::describe(agent.spawn.suit_type).height * 0.5};
-}
-
 PlayerState* findAgentById(std::vector<PlayerState>& agents, std::uint64_t agent_id) {
     for (PlayerState& agent : agents) {
         if (agent.spawn.agent_id == agent_id) return &agent;
@@ -816,7 +811,7 @@ GrappleFlightOutcome advanceGrappleHook(WorldState* world, std::size_t owner_ind
     }
     HookFlightTick const flight = stepHookFlight(grapple.anchor, grapple.hook_velocity, map, solids,
                                                  world->agents, owner.spawn.agent_id, world->flags);
-    Vec3<Length> const owner_end = grappleOwnerEnd(owner, effectiveConstraint(*world).plane);
+    Vec3<Length> const owner_end = ropeOwnerEnd(owner);
     if (flight.hit.has_value() && flight.hit->outcome == GrappleCastOutcome::k_ground) {
         grapple.anchor = flight.hit->anchor;
         retract(grapple);
@@ -834,8 +829,7 @@ GrappleFlightOutcome advanceGrappleHook(WorldState* world, std::size_t owner_ind
             clearRopeWithArmFloor(owner);
             return GrappleFlightOutcome::k_cleared;
         }
-        RopePath const band =
-            ropePath(grapple, toMm(agentCenter(owner)), toMm(far_end), map.structures);
+        RopePath const band = ropePath(grapple, toMm(owner_end), toMm(far_end), map.structures);
         grapple.attach_length_mm = static_cast<std::int32_t>(std::llround(band.length_mm));
         return GrappleFlightOutcome::k_attached;
     }
@@ -887,7 +881,7 @@ std::optional<FarEnd> resolveFarEnd(WorldState& next, PlayerState const& owner) 
             target->live.vitals.armor <= 0) {
             return std::nullopt;
         }
-        return FarEnd{agentCenter(*target), Vec3<Speed>{target->live.body.velocity},
+        return FarEnd{ropeOwnerEnd(*target), Vec3<Speed>{target->live.body.velocity},
                       suit::describe(target->spawn.suit_type).mass};
     }
     if (grapple.target != GrappleTargetKind::k_flag) return std::nullopt;
@@ -964,14 +958,14 @@ void applyGrappleTethers(WorldState* next, GameMap const& map, SolidSet solids, 
             clearRope(owner.live.grapple);
             continue;
         }
-        Vec3<Length> const owner_end = grappleOwnerEnd(owner, effectiveConstraint(*next).plane);
+        Vec3<Length> const owner_end = ropeOwnerEnd(owner);
         if (updateRopePivots(&owner.live.grapple, owner_end, far_end->center, map, solids) ==
             RopeUpdate::k_snapped) {
             clearRopeWithArmFloor(owner);
             continue;
         }
-        RopePath const path = ropePath(owner.live.grapple, toMm(agentCenter(owner)),
-                                       toMm(far_end->center), map.structures);
+        RopePath const path =
+            ropePath(owner.live.grapple, toMm(owner_end), toMm(far_end->center), map.structures);
         std::size_t const n = path.points_mm.size();
         RopeEnd const owner_rope_end{Vec3<Speed>{owner.live.body.velocity},
                                      suit::describe(owner.spawn.suit_type).mass,
@@ -993,9 +987,9 @@ void cutRopesByDamage(WorldState* next, GameMap const& map) {
     for (PlayerState& owner : next->agents) {
         GrapplePhase const phase = owner.live.grapple.phase;
         if (phase != GrapplePhase::k_flying && phase != GrapplePhase::k_attached) continue;
-        RopePath const path = ropePath(
-            owner.live.grapple, toMm(grappleOwnerEnd(owner, effectiveConstraint(*next).plane)),
-            toMm(owner.live.grapple.anchor), map.structures);
+        RopePath path = ropePath(owner.live.grapple, toMm(ropeOwnerEnd(owner)),
+                                 toMm(owner.live.grapple.anchor), map.structures);
+        path.points_mm.front() = toMm(grappleOwnerEnd(owner, effectiveConstraint(*next).plane));
         bool cut = false;
         for (ProjectileState const& round : next->projectiles) {
             Vec3<double> const from = toMm(round.live.prev_position);

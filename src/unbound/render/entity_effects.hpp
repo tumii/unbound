@@ -1279,11 +1279,11 @@ struct GrappleHookHead {
 
 /// \brief The grapple rope (a polyline with a screen-space width bound): draws
 ///   `animation/grapple_pose.hpp`'s `grappleRopeGeometry(state, ropePath(state.live.grapple,
-///   muzzle, state.live.grapple.anchor, map.structures).points_mm, hand)` (kinematics/rope.hpp)
-///   with muzzle = `grappleMuzzlePoint(state, aim.frame)` (the sim's rope owner end) and hand =
+///   owner end, state.live.grapple.anchor, map.structures).points_mm, hand)` (kinematics/rope.hpp)
+///   with owner end = `ropeOwnerEnd(state)` (where the sim's rope starts, not drawn) and hand =
 ///   `grappleLauncherFront(state, presentation, aim, now, motion)` (the drawn launcher's
 ///   front-face centre), so the rope leaves the launcher wherever it is drawn, also while it swings
-///   back on a retract or a stow; at ready weight 1 hand and muzzle coincide. Drawn as opaque
+///   back on a retract or a stow; at ready weight 1 hand is the launcher's muzzle. Drawn as opaque
 ///   cylinders in `k_grapple_line_color`. So the rope wraps the same edges and round pivots, with
 ///   their arcs, as the sim's. While the hook flies or holds (`k_flying`, `k_attached`) a hook head
 ///   is added at the rope's last point: an opaque sphere in `k_grapple_hook_color` of
