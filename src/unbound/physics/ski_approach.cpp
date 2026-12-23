@@ -87,7 +87,7 @@ Vec3<Speed> skiApproachVelocity(GameMap const& map, SolidSet solids, Vec3<Length
 }
 
 bool skiApproachIsIdle(SkiSurface const& surface) {
-    return surface.found && surface.kind != SkiSurfaceKind::k_region &&
+    return surface.found && surface.kind != SkiSurfaceKind::k_region && surface.distance_exact &&
            surface.distance <= k_ski_range - k_idle_margin;
 }
 

@@ -72,9 +72,11 @@ namespace unbound {
 ///   `skiSurface` at the same feet is `surface`.
 /// \pre `surface` comes from the same map, solids and capsule, with an `up` that is
 ///   `skiApproachVelocity`'s `feet_up`, or with `feet_up` = `surface.normal` (a locked body).
-/// \detail True when `surface` is found, its kind is not `k_region`, and its distance is at most
-///   `k_ski_range` less 1 mm: the approach field does nothing within `k_ski_range` of a surface.
-///   The 1 mm covers the rounding of a distance read at another query range.
+/// \detail True when `surface` is found, its kind is not `k_region`, its `distance_exact` is set,
+///   and its distance is at most `k_ski_range` less 1 mm: the approach field does nothing within
+///   `k_ski_range` of a surface. The 1 mm covers the rounding of a distance read at another query
+///   range. A sloped arc (`distance_exact` false) is left out because its distance reads longer at
+///   the approach field's range, so near `k_ski_range` the field can act on it.
 ///   Region boundaries are left out because `boundaryPushOuts` drops a region whose top is nearer
 ///   than its side, and which one is nearer depends on the query range. False otherwise, which
 ///   says nothing about the velocity. Pure.

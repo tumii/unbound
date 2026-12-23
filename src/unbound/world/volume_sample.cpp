@@ -769,8 +769,8 @@ ShapeBoundary wallBoundary(Region const& r, double x, double y) {
     return b;
 }
 
-/// Slack (mm) of the box test `edgeBeyond`: far above the rounding of the exact edge tests it saves
-/// (below 1e-6 mm at map size), far below any length that matters.
+/// Slack (mm) of the box test `edgeBeyond`: room for rounding, so that an edge at the very reach
+/// goes to the exact test. Far below any length that matters.
 constexpr double k_edge_box_slack_mm = 0.01;
 
 /// \brief Whether the box around edge a-b is farther than `reach + k_edge_box_slack_mm` from the
