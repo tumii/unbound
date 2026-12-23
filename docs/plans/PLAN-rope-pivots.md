@@ -95,12 +95,12 @@ A taut rope never lengthens by more than its two ends moved. In `applyGrappleTet
 
 The simulation's bends suit a rope from the capsule centre. The launcher is 1.0 to 1.2 m away, so the drawn first stretch needs bends of its own.
 
-- `launcherGrapple(owner, clamp, map)` (new, `grapple_step.hpp`): a copy of the owner's grapple after one `updateRopePivots` from `grappleOwnerEnd` with `SolidSet{map}`, or the stored grapple when that snaps, or when the phase is neither `k_flying` nor `k_attached`. It is never written back to the world, so bends, band and pull stay on the centre.
+- `launcherGrapple(owner, clamp, map)` (new, `grapple_step.hpp`): a copy of the owner's grapple after one `updateRopePivots` from `grappleOwnerEnd` with `SolidSet{map}`, or the stored grapple when that snaps, when a map structure lies within one rope radius (15 mm) of `grappleOwnerEnd` or holds it inside, or when the phase is neither `k_flying` nor `k_attached`. It is never written back to the world, so bends, band and pull stay on the centre.
 - **Drawing.** After the `FrameScene` is built (its agents are at their interpolated positions), the app and `tools/scene_viewer` replace `live.grapple` of `ego`, of `follow_state` when `follow_active`, and of every entry of `agents` by `launcherGrapple`, with `clamp` = `FrameScene::aim_clamp`. One helper, `drawRopesFromLaunchers(FrameScene*, GameMap const&)`, in a new target `//src/unbound/app:drawn_ropes`, beside where both already read physics for `ego_attach_face`. `render` and `shell` must not reach physics.
 - Both renderers pass the drawn launcher, instead of `ropeOwnerEnd`, to `ropePath` as the owner end. The arm's swing moves the drawn launcher a little off the muzzle; the bends are not solved again for that.
 - **Cuts.** `cutRopesByDamage` tests `ropePath(launcherGrapple(...), grappleOwnerEnd(...), anchor)`: a round cuts the rope that is drawn. It is computed only once a round or a burst of this tick passes the payload and time filters.
 - The flight range keeps section 1's path: it needs a length only, and solving bends a second time for it buys nothing.
-- A launcher that itself stands in a wall stays as it is.
+- A launcher in or touching a solid has no steady answer: the update finds a bend in one frame and none in the next. The stored bends hold still, so they are drawn. The rope then ends in the wall the launcher is in; that is the arm's fault, not the rope's (see "Issues to file").
 
 **Arc points.** `ropePath` places an arc's points so that a chord leaves the arc by at most `k_rope_arc_sagitta_mm` = 3: the step is the smaller of 1/16 turn (`k_rope_arc_samples_per_turn`, now the least number) and 2 acos(1 - 3 / r), r the larger radius at the two contacts (a radius under 3 mm counts as 3). That is 41 points a turn at 1 m and 86 at 4.5 m; the cap rises from 64 to 256 points. `length_mm` comes from `wrappedLength` and does not change.
 
@@ -214,7 +214,9 @@ The drawn rope (`probes/rope-pivots-4`; launcher at the muzzle, frames with the 
 - Solving the stored bends again removes the V beside the launcher, but not the rope in the wall: there the stretch from the launcher needs a bend that the centre's rope does not have.
 - What remains: frames where the update from the launcher snaps, so that the stored bends are drawn (2,095 of 69,292 bent frames with the view turning all round). In the nine lip runs that end least far under the pipe there are none left (835 and 452 for the other two).
 - With the cuts and the arc points changed too, the six test programs pass with the same counts and both hashes stay. In `rope_test` only `TwoTurnsOnAPoleEmitInteriorArcPointsAtTheAxisRadius` fails: it pins the number of points.
-- Not measured: the drawing itself (pictures), and the frame time. One `updateRopePivots` is 2 to 31 us (table above), per rope and frame.
+- Flicker (the coder's `drawn.cc` in `probes/rope-pivots-coder`, 12 maps, 2.69 million frames; bends that go and come back within three ticks while the launcher moves under 100 mm, and move the rope over 50 mm): stored bends 0, update always 321, stored bends for a launcher within 15 mm of a solid 31. Frames with over 60 mm of rope in a solid: 57,761, 21,562 and 23,997.
+- Frame time (the coder's, without the query for the 15 mm): 16 bent ropes on `ubd_rabbit_hole` 0.20 ms on average, 0.95 ms for the worst set.
+- Not measured here: the drawing itself (pictures). One `updateRopePivots` is 2 to 31 us (table above), per rope and frame.
 
 With step 5 alone the six test programs pass with the same counts, and both hashes stay.
 
@@ -262,7 +264,7 @@ About seventeen files: `rope.hpp`, `rope.cpp`, `kinematics/BUILD.bazel`, `state/
 - A hook on a tower's flat top, straight, narrowing and widening upward: the owner sinks past the rim at 5 and 30 m/s, the rope bends and is kept, and its length never grows by more than the owner moved (allow 1 mm). An owner below the top on the side away from the hook: the first bend's legs stay out of the tower. The same under a flat bottom.
 - The jump rule: an attached rope given a pivot that makes its path over 200 mm longer than the ends moved is cleared, and the owner's velocity shows no pull; the same rope with a detour under the slack stays. An owner or hooked agent at 60 m/s on a clear line keeps the rope.
 - `cutRopesByDamage`: a round through the drawn stretch at the muzzle cuts; where the launcher's rope bends and the centre's does not, a round through the launcher's bend cuts.
-- `launcherGrapple`: with the launcher at a place where the last bend no longer holds, that bend is gone; with a pipe's shell between the launcher and the lip but not between the centre and the lip, a bend is added and the legs stay out of the pipe; when the update snaps, the stored grapple; phases idle and retracting unchanged; the world is not changed.
+- `launcherGrapple`: with the launcher at a place where the last bend no longer holds, that bend is gone; with a pipe's shell between the launcher and the lip but not between the centre and the lip, a bend is added and the legs stay out of the pipe; when the update snaps, the stored grapple; with the launcher inside a structure or 10 mm off one, the stored grapple, and 20 mm off one the update's; phases idle and retracting unchanged; the world is not changed.
 - `drawRopesFromLaunchers`: ego, followed agent and others changed; an inactive `follow_state` and the withheld agents not.
 - `ropePath`: no chord of an arc leaves the arc by more than 3 mm, at radii of 15 mm, 1 m, 4.5 m and on a cone, up to the cap; at least 16 points a turn; `length_mm` equal to the sum of legs and `wrappedLength`.
 
@@ -286,6 +288,7 @@ In P-WPN-20 the words "rope over a pipe bends at a point" become "rope over a pi
 - low, physics: **a rope over a tower's rim or a capsule's cap still bends at points.** The third touch snaps it: at 2 m/s across the rim 383 of 400 (tower) and 342 of 400 (capsule), as today (`probes/rope-pivots-1`, `rim.cc`). A frustum's rim could be an edge like a pipe's open end, a cap a sphere.
 - low, physics: **a rope across a curved pipe snaps in up to two of five runs.** Its stand-in cylinder leaves the shell, so the rope takes a point or a second bend. Figures in the table above. A rope anchored on a bend can run through its wall, up to 7.5 m for many ticks, and 35 of 24,089 free ropes snap early because the leg is swept from the anchor's surface point (`probes/rope-pivots-coder`).
 - low, physics: **a rope jumps over thin bars between two ticks** (R5 of the review). It needs a test of the area the leg swept.
+- low, animation: **the held launcher goes through walls.** Beside a wall the drawn launcher stands up to about a metre from the body's centre, inside the wall, and the rope ends there.
 - nit, physics: **a rope over the corner of a tilted box can hang there or snap** when the owner rises over it (26 of 400 snap, 11 stay bent, up to 892 mm longer than the straight way).
 
 ## Sequencing
