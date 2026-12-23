@@ -706,6 +706,7 @@ TEST(StructureGridEqualityTest, AnExtraOnTheRoofIsReportedUnderItsExtraIndex) {
     EXPECT_TRUE(crate_hit);
 }
 
+// ISSUE 26-12-22-68 Leftovers in the tests and comments of the exact contacts
 // The grid files a structure by its structureGridBox: a sphere body that touches the middle of each
 // face of that box, then 1 mm farther out.
 TEST(StructureGridEqualityTest, ABodySphereTouchingAGridBoxFaceAndOneMillimetreFartherMatch) {
