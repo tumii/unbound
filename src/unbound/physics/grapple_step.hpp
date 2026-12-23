@@ -231,8 +231,10 @@ enum class GrappleFlightOutcome : std::uint8_t { k_flying, k_attached, k_retract
 
 /// \brief One flight tick of `world->agents[owner_index]`'s hook with its end conditions.
 /// \pre `owner_index < world->agents.size()`; that agent's `grapple.phase == k_flying`; `solids`
-///   is `SolidSet{map, deployableSolids(world->deployables)}`: the map structures first, then the
-///   deployables.
+///   is `SolidSet{map, deployableSolids(d)}`, the map structures first, then the deployables: d is
+///   `world->deployables` as they stood at the start of the tick. Since then none was removed or
+///   reordered, only appended to: a hit on solid `map.structures.size() + k` is
+///   `world->deployables[k]`.
 /// \detail With g = the owner's grapple and the owner end `ropeOwnerEnd(owner)`: (1)
 ///   `g.remaining_ns == 0`: retract (`phase k_retracting`, `remaining_ns =
 ///       Grapple::retract`, `hook_velocity` zero, pivots cleared, anchor kept) -> `k_retracting`.
@@ -286,9 +288,9 @@ GrappleFlightOutcome advanceGrappleHook(WorldState* world, std::size_t owner_ind
 ///   pivots stored before the update, between `ropeOwnerEnd` moved back by `position -
 ///   prev_position` and the stored `anchor`) plus the distance the owner moved plus the distance
 ///   the far end moved since plus 200 mm has jumped to a wrong edge: the rope is cleared like a
-///   snapped one, without a pull. The far end of a `k_deployable` rope never moves in this sum:
-///   `carryRopeAnchors` moved the stored `anchor` at the end of the last tick, so that move is in
-///   both lengths. A flying hook has no such test. Otherwise owner
+///   snapped one, without a pull. For a `k_deployable` rope the last tick's far end is `anchor`
+///   less what `carryRopeAnchors` added to it (`hook_velocity` times the tick), and that way counts
+///   as the far end's move. A flying hook has no such test. Otherwise owner
 ///   `toward` = unit(path[1] - path[0]), far `toward` = unit(path[n-2] - path[n-1]),
 ///   `ropeImpulse(owner end, far end, band path length, attach_length_mm, dt)`. Both ends
 ///   receive their delta, through pivots too; every velocity write is rounded through whole mm/s. A
@@ -302,6 +304,11 @@ GrappleFlightOutcome advanceGrappleHook(WorldState* world, std::size_t owner_ind
 ///   lasts the flag's phase alternates `k_flying` and `k_dropped` tick by tick. Then `anchor` = the
 ///   far end's live centre rounded to mm. Positions are never written. `k_idle`/`k_retracting`:
 ///   nothing. No grappling agent: byte-identical no-op.
+///   When a rope lets go of a deployable that `stepWorld` destroys: in the same tick when the
+///   deployable is gone before this pass (a round's direct hit, its own landing, a protector its
+///   owner replaced); on the next tick when it goes after it (a blast, a mine detonating, the
+///   bounds cull). Neither touches the arm. But a blast that reaches the rope cuts it in its own
+///   tick (`cutRopesByDamage`), with the arm floor.
 /// \todo ISSUE 26-12-13-12 Decide: a grapple-towed flag on the ground almost anchors the grappler
 void applyGrappleTethers(WorldState* next, GameMap const& map, SolidSet solids, SecondF64 dt);
 
@@ -310,9 +317,11 @@ void applyGrappleTethers(WorldState* next, GameMap const& map, SolidSet solids, 
 ///   `applyGrappleTethers` were built; called after `applyGrappleTethers`.
 /// \detail For every agent in vector order with `phase == k_attached` and `target ==
 ///   k_deployable`: `anchor` moves by the deployable's centre in `next->deployables` less its
-///   centre in `before` (found by `spawn.id`), whatever its `hitpoints`. A deployable missing in
-///   either: nothing. Writes only `anchor`. So a rope is solved against the place its deployable
-///   had in `solids`, and afterwards anchor and deployable stand at the same tick.
+///   centre in `before` (found by `spawn.id`), whatever its `hitpoints`, and `hook_velocity`
+///   becomes that way per `k_physics_tick`, zero when it did not move: the next tick's
+///   `applyGrappleTethers` reads from it where the anchor was. A deployable missing in either:
+///   nothing. Writes only `anchor` and `hook_velocity`. So a rope is solved against the place its
+///   deployable had in `solids`, and afterwards anchor and deployable stand at the same tick.
 void carryRopeAnchors(WorldState* next, std::span<DeployableState const> before);
 
 /// \brief `owner`'s grapple with the bends of a rope from the launcher: the one that is drawn and

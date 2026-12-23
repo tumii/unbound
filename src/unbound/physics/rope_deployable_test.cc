@@ -340,7 +340,7 @@ TEST(CarryRopeAnchorsTest, EveryRopeOnAMovedDeployableMovesWithItAndTheOthersSta
     expectSamePoint(before.agents[1].live.grapple.anchor + way, w.agents[1].live.grapple.anchor);
     expectSamePoint(before.agents[2].live.grapple.anchor, w.agents[2].live.grapple.anchor);
 
-    // Writes only the anchors.
+    // Writes only the anchors and hook velocities.
     expectSamePoint(moved.deployables[0].live.center, w.deployables[0].live.center);
     for (std::size_t i = 0; i < w.agents.size(); ++i) {
         AgentGrapple const& was = before.agents[i].live.grapple;

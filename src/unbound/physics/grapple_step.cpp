@@ -1088,16 +1088,18 @@ double lengthFromMuzzle(PlayerState const& owner, std::optional<Slice> const& cl
 
 /// \brief The longest `owner`'s attached rope can be in this tick, its far end now at `far_mm`: a
 ///   taut rope never lengthens by more than its two ends move.
-/// \pre `owner`'s pivots and `anchor` are still those the last tick left.
-/// \detail The path over the stored pivots between the last tick's ends (the owner end moved back
-///   by `position - prev_position`, the stored `anchor`), plus how far either end moved since, plus
+/// \pre `owner`'s pivots, `anchor` and `hook_velocity` are still those the last tick left.
+/// \detail The path over the stored pivots between the ends they were solved for (the owner end
+///   moved back by `position - prev_position`; the stored `anchor`, moved back by what
+///   `carryRopeAnchors` added to it), plus how far either end moved since, plus
 ///   k_rope_jump_slack_mm.
 double longestRopeAfterMove(PlayerState const& owner, Vec3<double> const& far_mm,
                             std::span<StructurePrimitive const> structures) {
     AgentBody const& body = owner.live.body;
     Vec3<double> const owner_moved = toMm(body.position) - toMm(body.prev_position);
     Vec3<double> const last_owner_mm = toMm(ropeOwnerEnd(owner)) - owner_moved;
-    Vec3<double> const last_far_mm = toMm(owner.live.grapple.anchor);
+    Vec3<Length> const carried = Vec3<Speed>{owner.live.grapple.hook_velocity} * k_physics_tick;
+    Vec3<double> const last_far_mm = toMm(owner.live.grapple.anchor) - toMm(carried);
     RopePath const last = ropePath(owner.live.grapple, last_owner_mm, last_far_mm, structures);
     return last.length_mm + length(owner_moved) + length(far_mm - last_far_mm) +
            k_rope_jump_slack_mm;
@@ -1315,7 +1317,9 @@ void carryRopeAnchors(WorldState* next, std::span<DeployableState const> before)
         DeployableState const* const from = findDeployableById(before, grapple.target_id);
         DeployableState const* const to = findDeployableById(next->deployables, grapple.target_id);
         if (from == nullptr || to == nullptr) continue;
-        grapple.anchor = grapple.anchor + (to->live.center - from->live.center);
+        Vec3<ExactLength> const way = to->live.center - from->live.center;
+        grapple.anchor = grapple.anchor + way;
+        grapple.hook_velocity = toExactSpeedVec(Vec3<Length>{way} / k_physics_tick);
     }
 }
 

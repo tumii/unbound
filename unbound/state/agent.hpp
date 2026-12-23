@@ -279,7 +279,9 @@ struct AgentArm {
 ///     `carryRopeAnchors`; rewritten every tick to the hooked agent's capsule centre or flag's pole
 ///     midpoint by `applyGrappleTethers`); `k_retracting`: where the hook turned back; kept as it
 ///     was when the rope clears to `k_idle`.
-///   - `hook_velocity`: the flying hook's velocity, zero in every other phase.
+///   - `hook_velocity`: `k_flying`: the hook's velocity; `k_attached` to a `k_deployable`: the way
+///     `anchor` moved with the deployable in the last tick, per tick (`carryRopeAnchors`), zero at
+///     rest; zero otherwise.
 ///   - `remaining_ns`: `k_flying`: the hook's flight time left; `k_retracting`: the retract time
 ///     left; 0 otherwise. step() decays it by the tick in both phases, and a `k_retracting` hook
 ///     that reaches 0 becomes `k_idle`.
