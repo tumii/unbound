@@ -43,9 +43,9 @@ From the report (BASE `d9eb06fec`, stress harness, `ubd_drop`, 60 ms ping, 5 ms 
 
 - Merges from `main`: allowed. `feature/physics-exact` reaches `main` before the first coder starts; `main` is merged in here then (snapshot version 89 comes with it).
 - Kernel results: no piece may change what the simulation computes. The kernel hash moves only because the snapshot version byte is in the hashed header; a piece that moves it for any other reason is wrong.
-- Snapshot format version: raised once on this branch, by the first piece that changes the snapshot layout, to `main`'s value plus one. Later pieces keep that number.
+- Snapshot format version: raised once on this branch, by NR-6b, to `main`'s value plus one: no record layout changes there, but the way entry bytes are read does. Later pieces keep that number.
 - The game version is cut once, at the branch end.
-- `feature/visual-fidelity-opus-5-6` may later add a queued weapon switch to the agent state. A change to how `AgentLive` or its weapon state is encoded, or to `unbound/state/events.hpp`, is announced to that session.
+- `feature/visual-fidelity-opus-5-6` may later add a queued weapon switch to the agent state. A change to how `AgentLive` or its weapon state is encoded, or to `unbound/state/events.hpp`, is announced to that session. After NR-6 a new agent field needs a row in the coder's field table (text in `PLAN-net-entry-wire.md`).
 - Smoke: deferred (`.smoke-deferred` on the branch) until "Branch end".
 - Builds run under the worktree's `.bazelrc.local` (4 jobs, 2 test jobs). Every new worktree gets a copy of this worktree's file before its first build. Two Bazel servers never build at the same time.
 
@@ -61,15 +61,17 @@ From the report (BASE `d9eb06fec`, stress harness, `ubd_drop`, 60 ms ping, 5 ms 
 | NR-4 | `PLAN-net-selective-acks.md` | F2 | yes | high | NR-3 | ready |
 | NR-5a | `PLAN-net-viewer-rounds.md` | B1, end of the full/lean split | yes, no snapshot layout change | high | NR-1, NR-3 | ready |
 | NR-5b | `PLAN-net-round-listing.md` | L2, late-join rounds | yes | high | NR-5a | ready |
-| NR-6 | `PLAN-net-entry-coder.md` | B2, C2 | yes | high | NR-1, NR-5a | planned |
-| NR-7 | `PLAN-net-compact-events.md` | B3 | yes | normal | NR-3, NR-5b | planned |
+| NR-6p | `PLAN-net-entry-probe.md`, a prober brief | B2 premise, training files | - | prober | - | ready |
+| NR-6a | `PLAN-net-entry-coder.md`: coder, field table, model, trainer; nothing uses it yet | B2, C2 | no | high | NR-1, NR-6p | ready; its "Expected sizes" wait for NR-6p |
+| NR-6b | `PLAN-net-entry-wire.md`: the switch | B2, C2 | yes, raises the snapshot version | high | NR-5a, NR-6a | ready |
+| NR-7 | `PLAN-net-compact-events.md` | B3 | yes | normal | NR-3, NR-5b, NR-6b | ready; starts with a small probe of its own |
 | NR-8 | `PLAN-net-compact-datagrams.md` | B4, L4, the `UdpChannel::receive` buffer (C4) | yes | high | NR-4 | planned |
-| NR-9 | `PLAN-net-snapshot-phases.md` | C3 | no | normal | NR-1, NR-6 | planned |
-| NR-10 | `PLAN-net-key-relay.md`, only if its probe passes the report's bar | F3 | yes | high | NR-7 | planned |
-| NR-11 | `PLAN-net-beam-counter.md` | beam shots that hit on the client and miss on the server (decision 1) | - | normal | NR-5a | planned |
+| NR-9 | `PLAN-net-snapshot-phases.md` | C3 | no | normal | NR-1, NR-6b | planned |
+| NR-10 | `PLAN-net-key-relay.md`, dropped unless its probe passes the rule in it | F3 | yes | high | NR-7, probe net-key-relay-1 | draft, waits for its probe |
+| NR-11 | `PLAN-net-beam-counter.md` | beam shots that hit on the client and miss on the server (decision 1) | one new uplink message | normal | NR-5b | ready |
 | NR-12 | `PLAN-netcode-review-cleanup.md` | leftovers, B5 if cheap | - | low | all | planned |
 
-Order: NR-1, NR-3, NR-4, NR-2a, NR-2b, NR-2c, NR-5a, NR-5b, then NR-6 and later. One coder at a time: nearly every piece touches `game_host.cpp` or `client_session.cpp`, and a quarter of the machine carries one build.
+Order: NR-1, NR-3, NR-4, NR-2a, NR-2b, NR-2c, NR-5a, NR-5b, then NR-6a, NR-6b, NR-7, NR-11, NR-8, NR-9, NR-10. One coder at a time: nearly every piece touches `game_host.cpp` or `client_session.cpp`, and a quarter of the machine carries one build.
 
 Not planned: `sendmmsg`/`recvmmsg` (C4), measured again after NR-8 and NR-9; interest management (decision 2); rewind (decision 1); the simulated agent as delta base (report, B2).
 
@@ -84,17 +86,18 @@ None.
 
 ## Resume here (orchestrator)
 
-NR-1 to NR-5b are ready. NR-6, NR-7, NR-10 (its probe) and NR-11 are being planned; NR-8 waits for NR-4 and NR-9 for NR-6, because they need the merged code. No coder starts before `orc-12-20` has retired and `main`, with `feature/physics-exact` in it, is merged in here.
+All pieces but NR-8 and NR-9 are planned; NR-8 waits for NR-4 and NR-9 for NR-6b, because they need the merged code. First NR-1, then the two probes (NR-6p, net-key-relay-1) in the gaps between coder runs. No coder starts before `orc-12-20` has retired (its last gate on `main` was running at 23:20 on 2026-12-23). Builds are pinned to threads 6, 7, 14, 15, as agreed with `free-12-21`.
 
 ## Leftovers for the cleanup plan (orchestrator)
 
 - `GameClient::applySnapshot` keeps a `full` parameter without meaning after NR-5a; about 19 test files pass it by position.
 - To confirm in NR-3: a round whose fire and explosion arrive before the same step may play its blast sound twice today. File an issue if real.
 - At the branch end: a harness run with 128 clients. The transport cap becomes 144 with NR-2a, and nothing above 64 has been run.
+- `docs/ORCHESTRATION.md`, "Game version cut": the rule looks for a changed message layout in `net/messages.cpp` only; `net/game_events.cpp` belongs there too.
 
 ## Held playtest steps (orchestrator)
 
-None yet.
+None yet. Ids P-NET-58 to P-NET-61 are taken by the plans.
 
 ## Branch end
 
