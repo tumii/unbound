@@ -1304,6 +1304,20 @@ void applyGrappleTethers(WorldState* next, GameMap const& map, SolidSet solids, 
     }
 }
 
+void carryRopeAnchors(WorldState* next, std::span<DeployableState const> before) {
+    for (PlayerState& agent : next->agents) {
+        AgentGrapple& grapple = agent.live.grapple;
+        if (grapple.phase != GrapplePhase::k_attached ||
+            grapple.target != GrappleTargetKind::k_deployable) {
+            continue;
+        }
+        DeployableState const* const from = findDeployableById(before, grapple.target_id);
+        DeployableState const* const to = findDeployableById(next->deployables, grapple.target_id);
+        if (from == nullptr || to == nullptr) continue;
+        grapple.anchor = grapple.anchor + (to->live.center - from->live.center);
+    }
+}
+
 AgentGrapple launcherGrapple(PlayerState const& owner, std::optional<Slice> const& clamp,
                              GameMap const& map) {
     AgentGrapple const& stored = owner.live.grapple;

@@ -848,7 +848,10 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // velocity-only, so the next tick's step() integrates and resolves collisions as usual (the
     // positional drift of a velocity-level rope constraint is removed by the hard-stop's
     // Baumgarte bias term instead). `solids` is the same span the cast above already built.
+    // A rope on a deployable that fell this tick is solved against its place in `solids`; its
+    // anchor follows only then.
     applyGrappleTethers(&next, map, solids, k_physics_tick);
+    carryRopeAnchors(&next, prev.deployables);
 
     // Mine pass: every live mine arms/detonates against this tick's final agent positions (after
     // melee/projectile/agent collisions above have all resolved). A detonating mine is only

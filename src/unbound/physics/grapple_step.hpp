@@ -13,6 +13,7 @@
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/deployable.hpp"
 #include "unbound/structure/structure_primitive.hpp"
 
 // The grappling hook's per-tick pass: the flying hook, the rope's pivots around map structures,
@@ -302,6 +303,16 @@ GrappleFlightOutcome advanceGrappleHook(WorldState* world, std::size_t owner_ind
 ///   nothing. No grappling agent: byte-identical no-op.
 /// \todo ISSUE 26-12-13-12 Decide: a grapple-towed flag on the ground almost anchors the grappler
 void applyGrappleTethers(WorldState* next, GameMap const& map, SolidSet solids, SecondF64 dt);
+
+/// \brief Carries the anchor of every rope attached to a deployable along with it.
+/// \pre `next` non-null; `before` holds the deployables as they stood when the `solids` of
+///   `applyGrappleTethers` were built; called after `applyGrappleTethers`.
+/// \detail For every agent in vector order with `phase == k_attached` and `target ==
+///   k_deployable`: `anchor` moves by the deployable's centre in `next->deployables` less its
+///   centre in `before` (found by `spawn.id`), whatever its `hitpoints`. A deployable missing in
+///   either: nothing. Writes only `anchor`. So a rope is solved against the place its deployable
+///   had in `solids`, and afterwards anchor and deployable stand at the same tick.
+void carryRopeAnchors(WorldState* next, std::span<DeployableState const> before);
 
 /// \brief `owner`'s grapple with the bends of a rope from the launcher: the one that is drawn and
 ///   that damage cuts.
