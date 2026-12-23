@@ -52,9 +52,11 @@ struct SkiSurface {
 ///   - region boundaries: `boundaryPushOuts` of `bodyCylinder(feet, radius + k_ski_range,
 ///     height)`, with distance `k_ski_range - penetration`.
 ///   A candidate counts when `distance <= k_ski_range` and `dot(normal, up) >=
-///   -k_ski_overhang_slack`, and its distance is floored at 0. The least distance wins; ties go to
-///   the greater `dot(normal, up)`, then terrain before structure before region, then the lower
-///   solid (or region push) index. `found` is false, `kind` `k_none`, when nothing counts. A
+///   -k_ski_overhang_slack`. The least distance wins, compared before the floor at 0: of two solids
+///   the body is in, the one it is deeper in. At a flush joint of two solids that is the face the
+///   body is over, not the covered edge beside it. Ties go to the greater `dot(normal, up)`, then
+///   terrain before structure before region, then the lower solid (or region push) index. The
+///   reported distance is floored at 0. `found` is false, `kind` `k_none`, when nothing counts. A
 ///   structure candidate carries its solid's `surface` as `solid_surface`; terrain and region
 ///   candidates carry k_structured. The choice and tie-breaks do not read it. Pure:
 ///   `solids` is the same set `step()` receives (`SolidSet{map, deployableSolids(...)}`: the map
