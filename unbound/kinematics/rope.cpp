@@ -20,6 +20,9 @@ constexpr double k_two_pi = 2.0 * std::numbers::pi;
 
 constexpr int k_max_arc_points = 64;
 
+// A pipe's sweep or a bend of at least this angle closes on itself.
+constexpr double k_closed_ring_rad = k_two_pi - 1e-9;
+
 // A smaller taper counts as a cylinder.
 constexpr double k_least_taper = 1e-6;
 
@@ -142,6 +145,210 @@ RopeAxis capsuleSide(StructurePrimitive const& s, double rope_radius_mm) {
     return RopeAxis{origin, direction, s.radius_mm + rope_radius_mm, 0.0, 2.0 * s.half_z_mm};
 }
 
+/// \brief The two shell radii of a pipe's wall (arc or bend), in mm.
+struct PipeWall {
+    double inner_mm = 0.0;
+    double outer_mm = 0.0;
+};
+
+PipeWall pipeWall(StructurePrimitive const& s) {
+    double const thickness = std::max(0.0, s.thickness_mm);
+    if (s.arc_concave) return {s.radius_mm, s.radius_mm + thickness};
+    return {std::max(0.0, s.radius_mm - thickness), s.radius_mm};
+}
+
+/// \brief The horizontal frame of a pipe's cross-section turned by `yaw_rad`.
+struct SectionFrame {
+    Vec3<double> across;  ///< The section's local +x.
+    Vec3<double> along;   ///< Out of the section's plane: an arc's local +y, a bend's way round.
+};
+
+SectionFrame sectionFrame(double yaw_rad) {
+    Vec3<double> const across{std::cos(yaw_rad), std::sin(yaw_rad), 0.0};
+    return {across, {-across.y, across.x, 0.0}};
+}
+
+/// \brief The straight axis along the arc `s`, sheared by its slope, through `middle_mm` at its
+///   mid-length.
+RopeAxis arcLine(StructurePrimitive const& s, Vec3<double> const& middle_mm, double radius_mm) {
+    Vec3<double> along = sectionFrame(s.yaw_rad).along;
+    along.z = s.slope;
+    Vec3<double> const half = along * (0.5 * s.length_mm);
+    return edgeAxis(middle_mm - half, middle_mm + half, radius_mm);
+}
+
+/// \brief The points `centre_mm` + `radius_mm` * (`u` cos a + `v` sin a), a in [`from_rad`,
+///   `to_rad`]; `u` and `v` are orthogonal unit vectors.
+struct CircleArc {
+    Vec3<double> centre_mm;
+    Vec3<double> u;
+    Vec3<double> v;
+    double radius_mm = 0.0;
+    double from_rad = 0.0;
+    double to_rad = 0.0;
+};
+
+Vec3<double> circlePoint(CircleArc const& circle, double angle_rad) {
+    return circle.centre_mm +
+           (circle.u * std::cos(angle_rad) + circle.v * std::sin(angle_rad)) * circle.radius_mm;
+}
+
+/// \brief The angle in [`low_rad`, `high_rad`] at which a rope from `far_mm` over `circle` to
+///   `owner_mm` is shortest, by golden section.
+double shortestAngle(CircleArc const& circle, double low_rad, double high_rad,
+                     Vec3<double> const& far_mm, Vec3<double> const& owner_mm) {
+    constexpr int k_search_steps = 40;
+    constexpr double k_golden = std::numbers::phi - 1.0;
+    auto const detour = [&](double angle_rad) {
+        Vec3<double> const point = circlePoint(circle, angle_rad);
+        return length(point - far_mm) + length(point - owner_mm);
+    };
+    double left = high_rad - (high_rad - low_rad) * k_golden;
+    double right = low_rad + (high_rad - low_rad) * k_golden;
+    double left_detour = detour(left);
+    double right_detour = detour(right);
+    for (int step = 0; step < k_search_steps; ++step) {
+        if (left_detour <= right_detour) {
+            high_rad = right;
+            right = left;
+            right_detour = left_detour;
+            left = high_rad - (high_rad - low_rad) * k_golden;
+            left_detour = detour(left);
+        } else {
+            low_rad = left;
+            left = right;
+            left_detour = right_detour;
+            right = low_rad + (high_rad - low_rad) * k_golden;
+            right_detour = detour(right);
+        }
+    }
+    return 0.5 * (low_rad + high_rad);
+}
+
+/// \brief The tangent of `circle` where a rope from `far_mm` to `owner_mm` is shortest near
+///   `near_mm`, wrapped at `radius_mm`; nullopt for a circle shrunk to a point.
+/// \detail Searched within k_search_reach_rad of `near_mm`'s angle, inside the circle's range. The
+///   tangent runs toward increasing angle and is unlimited, except that it ends at the contact
+///   (t = 0) where the range ends, to within k_range_end_mm.
+std::optional<RopeAxis> circleTangent(CircleArc circle, Vec3<double> const& far_mm,
+                                      Vec3<double> const& owner_mm, Vec3<double> const& near_mm,
+                                      double radius_mm) {
+    constexpr double k_least_radius_mm = 1e-6;
+    constexpr double k_search_reach_rad = 0.3;
+    constexpr double k_range_end_mm = 0.5;
+    constexpr double k_unlimited_mm = std::numeric_limits<double>::infinity();
+    if (std::abs(circle.radius_mm) < k_least_radius_mm) return std::nullopt;
+    if (circle.radius_mm < 0.0) {
+        circle.radius_mm = -circle.radius_mm;
+        circle.u = circle.u * -1.0;
+        circle.v = circle.v * -1.0;
+    }
+    bool const closed = circle.to_rad - circle.from_rad >= k_closed_ring_rad;
+    Vec3<double> const rel = near_mm - circle.centre_mm;
+    double const middle = 0.5 * (circle.from_rad + circle.to_rad);
+    double const near_rad =
+        middle +
+        std::remainder(std::atan2(dot(rel, circle.v), dot(rel, circle.u)) - middle, k_two_pi);
+    double low = near_rad - k_search_reach_rad;
+    double high = near_rad + k_search_reach_rad;
+    if (!closed) {
+        low = std::clamp(low, circle.from_rad, circle.to_rad);
+        high = std::clamp(high, circle.from_rad, circle.to_rad);
+    }
+    double const best = shortestAngle(circle, low, high, far_mm, owner_mm);
+    double const end_rad = k_range_end_mm / circle.radius_mm;
+    bool const at_start = !closed && best - circle.from_rad < end_rad;
+    bool const at_end = !closed && circle.to_rad - best < end_rad;
+    return RopeAxis{circlePoint(circle, best),
+                    circle.v * std::cos(best) - circle.u * std::sin(best), radius_mm,
+                    at_start ? 0.0 : -k_unlimited_mm, at_end ? 0.0 : k_unlimited_mm};
+}
+
+/// \brief The horizontal circle a point of the bend `s`'s cross-section, `across_mm` from the
+///   centreline and `up_mm` above it, runs on.
+CircleArc bendCircle(StructurePrimitive const& s, double across_mm, double up_mm) {
+    SectionFrame const frame = sectionFrame(s.yaw_rad);
+    return {{s.center_x_mm, s.center_y_mm, s.center_z_mm + up_mm},
+            frame.across,
+            frame.along,
+            s.bend_radius_mm + across_mm,
+            0.0,
+            std::min(s.bend_rad, k_two_pi)};
+}
+
+/// \brief The axis of the outer shell of the arc or bend `s`: its own axis, or the tangent of its
+///   centreline where the rope crosses it.
+std::optional<RopeAxis> pipeShell(StructurePrimitive const& s, Vec3<double> const& far_mm,
+                                  Vec3<double> const& owner_mm, Vec3<double> const& near_mm,
+                                  double rope_radius_mm) {
+    double const radius = pipeWall(s).outer_mm + rope_radius_mm;
+    if (s.kind == StructureKind::k_arc) {
+        return arcLine(s, {s.center_x_mm, s.center_y_mm, s.center_z_mm}, radius);
+    }
+    return circleTangent(bendCircle(s, 0.0, 0.0), far_mm, owner_mm, near_mm, radius);
+}
+
+/// \brief The rim at one sweep end of the arc or bend `s`: `last` its end, else its start; `outer`
+///   the edge on its outer shell, else on its inner one. A rounded lip has the inner one only,
+///   which stands for the whole lip.
+std::optional<RopeAxis> sweepEndRim(StructurePrimitive const& s, bool last, bool outer,
+                                    Vec3<double> const& far_mm, Vec3<double> const& owner_mm,
+                                    Vec3<double> const& near_mm, double rope_radius_mm) {
+    if (s.sweep_rad >= k_closed_ring_rad) return std::nullopt;
+    PipeWall const wall = pipeWall(s);
+    bool const rounded = s.arc_edge == ArcEdge::k_rounded;
+    if (rounded && outer) return std::nullopt;
+    double const middle = 0.5 * (wall.inner_mm + wall.outer_mm);
+    double const flat = outer ? wall.outer_mm : wall.inner_mm;
+    double const from_axis = rounded ? middle : flat;
+    double const lip = rounded ? 0.5 * (wall.outer_mm - wall.inner_mm) : 0.0;
+    double const angle = s.sweep_start_rad + (last ? s.sweep_rad : 0.0);
+    double const across = from_axis * std::sin(angle);
+    double const up = -from_axis * std::cos(angle);
+    double const radius = lip + rope_radius_mm;
+    if (s.kind == StructureKind::k_bend) {
+        return circleTangent(bendCircle(s, across, up), far_mm, owner_mm, near_mm, radius);
+    }
+    Vec3<double> const middle_mm = Vec3<double>{s.center_x_mm, s.center_y_mm, s.center_z_mm + up} +
+                                   sectionFrame(s.yaw_rad).across * across;
+    return arcLine(s, middle_mm, radius);
+}
+
+/// \brief The rim round one open end of the arc or bend `s`: `last` its far end (local +y, or
+///   `bend_rad`), else its near one; `outer` the circle of its outer shell, else of its inner one.
+std::optional<RopeAxis> openEndRim(StructurePrimitive const& s, bool last, bool outer,
+                                   Vec3<double> const& far_mm, Vec3<double> const& owner_mm,
+                                   Vec3<double> const& near_mm, double rope_radius_mm) {
+    if (last ? s.end_joined : s.start_joined) return std::nullopt;
+    bool const bend = s.kind == StructureKind::k_bend;
+    if (bend && s.bend_rad >= k_closed_ring_rad) return std::nullopt;
+    SectionFrame const frame = sectionFrame(s.yaw_rad + (bend && last ? s.bend_rad : 0.0));
+    double const along = (last ? 0.5 : -0.5) * s.length_mm;
+    Vec3<double> const offset = bend
+                                    ? frame.across * s.bend_radius_mm
+                                    : frame.along * along + Vec3<double>{0.0, 0.0, s.slope * along};
+    PipeWall const wall = pipeWall(s);
+    CircleArc const circle{Vec3<double>{s.center_x_mm, s.center_y_mm, s.center_z_mm} + offset,
+                           {0.0, 0.0, -1.0},
+                           frame.across,
+                           outer ? wall.outer_mm : wall.inner_mm,
+                           s.sweep_start_rad,
+                           s.sweep_start_rad + std::min(s.sweep_rad, k_two_pi)};
+    return circleTangent(circle, far_mm, owner_mm, near_mm, rope_radius_mm);
+}
+
+/// \brief The rim `feature` of the arc or bend `s`: 2 * end + shell of its sweep ends, 4 + 2 * end
+///   + shell of its open ends.
+std::optional<RopeAxis> pipeRim(StructurePrimitive const& s, std::uint8_t feature,
+                                Vec3<double> const& far_mm, Vec3<double> const& owner_mm,
+                                Vec3<double> const& near_mm, double rope_radius_mm) {
+    if (feature > 7) return std::nullopt;
+    bool const outer = feature % 2 == 1;
+    bool const last = (feature / 2) % 2 == 1;
+    auto const& rim = feature < 4 ? sweepEndRim : openEndRim;
+    return rim(s, last, outer, far_mm, owner_mm, near_mm, rope_radius_mm);
+}
+
 /// \brief The radius of `axis` at the axial coordinate `z_mm`; negative beyond a cone's apex.
 double radiusAt(RopeAxis const& axis, double z_mm) { return axis.radius_mm + axis.taper * z_mm; }
 
@@ -260,13 +467,18 @@ double wrappedLength(RopeAxis const& axis, double wrapped_rad, double z_far_mm, 
 std::optional<RopeAxis> ropePivotAxis(StructurePrimitive const& structure, RopePivotKind kind,
                                       std::uint8_t feature, Vec3<double> const& far_side_mm,
                                       Vec3<double> const& owner_side_mm,
-                                      Vec3<double> const& /*near_mm*/, double rope_radius_mm) {
+                                      Vec3<double> const& near_mm, double rope_radius_mm) {
+    bool const pipe =
+        structure.kind == StructureKind::k_arc || structure.kind == StructureKind::k_bend;
     if (kind == RopePivotKind::k_edge) {
         if (structure.kind == StructureKind::k_box) {
             return boxEdge(structure, feature, rope_radius_mm);
         }
         if (structure.kind == StructureKind::k_wedge) {
             return wedgeEdge(structure, feature, rope_radius_mm);
+        }
+        if (pipe) {
+            return pipeRim(structure, feature, far_side_mm, owner_side_mm, near_mm, rope_radius_mm);
         }
         return std::nullopt;
     }
@@ -278,6 +490,7 @@ std::optional<RopeAxis> ropePivotAxis(StructurePrimitive const& structure, RopeP
         return sphereAxis(structure, far_side_mm, owner_side_mm, rope_radius_mm);
     }
     if (structure.kind == StructureKind::k_capsule) return capsuleSide(structure, rope_radius_mm);
+    if (pipe) return pipeShell(structure, far_side_mm, owner_side_mm, near_mm, rope_radius_mm);
     return std::nullopt;
 }
 

@@ -241,10 +241,12 @@ TEST(RopePivotAxisTest, UnsupportedCombinationsAreNullopt) {
     };
     EXPECT_TRUE(none(b, RopePivotKind::k_point, 0));
     EXPECT_TRUE(none(cone, RopePivotKind::k_point, 0));
-    EXPECT_TRUE(none(arc, RopePivotKind::k_edge, 0));
-    EXPECT_TRUE(none(arc, RopePivotKind::k_round, 0));
-    EXPECT_TRUE(none(bend, RopePivotKind::k_edge, 0));
-    EXPECT_TRUE(none(bend, RopePivotKind::k_round, 0));
+    EXPECT_TRUE(none(arc, RopePivotKind::k_point, 0));
+    EXPECT_TRUE(none(arc, RopePivotKind::k_edge, 8));
+    EXPECT_TRUE(none(arc, RopePivotKind::k_round, 1));
+    EXPECT_TRUE(none(bend, RopePivotKind::k_point, 0));
+    EXPECT_TRUE(none(bend, RopePivotKind::k_edge, 8));
+    EXPECT_TRUE(none(bend, RopePivotKind::k_round, 1));
     EXPECT_TRUE(none(b, RopePivotKind::k_edge, 12));
     EXPECT_TRUE(none(wedge, RopePivotKind::k_edge, 9));
     EXPECT_TRUE(none(cone, RopePivotKind::k_round, 1));

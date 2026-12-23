@@ -60,6 +60,25 @@ struct RopeAxis {
 ///   direction = a = (cos(yaw_rad) sin(pitch_rad), sin(yaw_rad) sin(pitch_rad), cos(pitch_rad))
 ///   (the capsule's axis, structureAxes(s).z of world/structure_frame.hpp; roll_rad ignored),
 ///   extent [0, 2 half_z_mm], radius = radius_mm + rope_radius_mm.
+///   Arc and bend (`k_arc`, `k_bend`), with lo and hi the radii of the wall's inner and outer
+///   shell, `k_edge`, feature 0..7, the rims:
+///   - 0..3, the sweep ends: 2 * end + shell, end 0 at `sweep_start_rad`, 1 at `sweep_start_rad` +
+///     `sweep_rad`, shell 0 inner (lo), 1 outer (hi), radius = `rope_radius_mm`. None on a full
+///     ring (`sweep_rad` 2 pi). A rounded lip (`ArcEdge::k_rounded`) has feature 2 * end only, at
+///     (lo + hi) / 2 with radius (hi - lo) / 2 + `rope_radius_mm`: the rope rolls over the lip.
+///     An arc's is the straight line at that place of the section along its length, sheared by
+///     `slope`: origin = its end at local -y, extent [0, its length]. A bend's is a circle.
+///   - 4..7, the open ends: 4 + 2 * end + shell, end 0 at local y = -length / 2 (bend: phi 0), 1 at
+///     +length / 2 (phi `bend_rad`): the circle of that shell within the sweep, radius =
+///     `rope_radius_mm`. None at a joined end (`start_joined`, `end_joined`) and on a closed bend.
+///   Arc and bend, `k_round`, feature 0, the outer shell, radius = hi + `rope_radius_mm`: an arc's
+///   own axis over its length, sheared by `slope` (origin = its end at local -y); a bend's
+///   centreline, a circle. On a slope and on a bend that cylinder only stands in for the shell.
+///   A circle's axis is its tangent at the angle where |P - far| + |P - owner| is least, searched
+///   within 0.3 rad of `near_mm`'s angle and inside the circle's range: origin = that point of the
+///   circle, direction toward increasing angle (of the bend, or of the sweep), extent [-inf, +inf],
+///   but 0 for the lower (upper) limit when the point is the start (end) of the circle's range. A
+///   circle of radius 0 has none.
 ///   Every other (kind, structure, feature) combination: nullopt. Pure.
 [[nodiscard]] std::optional<RopeAxis> ropePivotAxis(StructurePrimitive const& structure,
                                                     RopePivotKind kind, std::uint8_t feature,

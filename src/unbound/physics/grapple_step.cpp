@@ -7,6 +7,8 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
+#include <numbers>
 #include <optional>
 #include <vector>
 
@@ -18,6 +20,8 @@
 #include "src/unbound/physics/grapple.hpp"
 #include "src/unbound/physics/surface_contact.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/pipe_bend.hpp"
+#include "src/unbound/world/structure_frame.hpp"
 #include "src/unbound/world/structure_grid.hpp"
 #include "src/unbound/world/volume_sample.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -43,6 +47,17 @@ double const k_rope_radius_mm = k_grapple_spec.rope_radius.numerical_value_in(mm
 // The leg sweep's sphere radius: half the rope radius, so a pivot point stored a rope radius off
 // a surface (rounded to whole mm) never reads as touching it.
 double const k_leg_sweep_radius_mm = k_rope_radius_mm * 0.5;
+
+// How far from a pipe's rim, in mm beyond the radius the rope wraps it at, a leg through its wall
+// still counts as gone over that rim.
+constexpr double k_rim_reach_mm = 1000.0;
+
+// How far inside a pipe's outer shell, in mm, a rope lying round it may touch: the cylinder that
+// stands in for a bend's shell leaves it by that much a little way along the bend.
+constexpr double k_shell_slack_mm = 100.0;
+
+// How far inside a pipe's outer shell, in mm, a contact still counts as on it.
+constexpr double k_shell_contact_mm = 1.0;
 
 // How far from the anchor the search for the anchor structure's nearest surface reaches; any
 // structure an anchor sits on is far closer.
@@ -172,6 +187,11 @@ std::optional<LegHit> sweepLeg(SolidSet solids, Vec3<double> const& from_mm,
     return best;
 }
 
+/// \brief Whether the leg `from_mm`->`to_mm` meets no solid at all.
+bool legClear(SolidSet solids, Vec3<double> const& from_mm, Vec3<double> const& to_mm) {
+    return !sweepLeg(solids, from_mm, to_mm, [](std::size_t) { return true; }).has_value();
+}
+
 /// \brief The distance between the segments p0->p1 and q0->q1 (closest points clamped to both).
 double segmentDistance(Vec3<double> const& p0, Vec3<double> const& p1, Vec3<double> const& q0,
                        Vec3<double> const& q1) {
@@ -270,63 +290,133 @@ RopePivot pointPivot(std::size_t index, Vec3<double> const& point_mm) {
     return pivot;
 }
 
-/// \brief The pivot a rope from `far_side_mm` to `owner_side_mm` takes on map structure
-///   `index`, met at `contact_mm` with outward normal `normal`; nullopt snaps the rope.
+/// \brief Whether `structure` is a pipe (arc or bend), the only shapes that are not convex.
+bool isPipe(StructurePrimitive const& structure) {
+    return structure.kind == StructureKind::k_arc || structure.kind == StructureKind::k_bend;
+}
+
+/// \brief Whether `point_mm` lies over the outer shell of `pipe`: at an angle of its sweep, no
+///   deeper than `slack_mm` inside the shell.
+/// \pre `isPipe(pipe)`.
+bool onOuterShell(StructurePrimitive const& pipe, Vec3<double> const& point_mm, double slack_mm) {
+    Vec3<double> const local = structureLocalPoint(pipe, point_mm);
+    bool const bend = pipe.kind == StructureKind::k_bend;
+    double const across = bend ? bendMeridianAt(pipe, point_mm.x, point_mm.y).s_mm : local.x;
+    double const up = bend ? local.z : local.z - pipe.slope * local.y;
+    double const outer_mm =
+        pipe.radius_mm + (pipe.arc_concave ? std::max(0.0, pipe.thickness_mm) : 0.0);
+    if (std::hypot(across, up) < outer_mm - slack_mm) return false;
+    double const half_sweep = 0.5 * pipe.sweep_rad;
+    double const from_middle = std::remainder(
+        std::atan2(across, -up) - pipe.sweep_start_rad - half_sweep, 2.0 * std::numbers::pi);
+    return std::abs(from_middle) <= half_sweep;
+}
+
+/// \brief Whether a rope with these two contacts lies on the outer shell of `pipe`, not on the
+///   part of its stand-in cylinder that has left the shell.
+bool liesOnShell(StructurePrimitive const& pipe, Vec3<double> const& far_point_mm,
+                 Vec3<double> const& owner_point_mm) {
+    return onOuterShell(pipe, far_point_mm, k_shell_slack_mm) &&
+           onOuterShell(pipe, owner_point_mm, k_shell_slack_mm);
+}
+
+/// \brief The part of `edge` whose distance from a leg counts: its extent, an unlimited end cut off
+///   k_tangent_mm from the place it was taken at.
+std::pair<Vec3<double>, Vec3<double>> edgeSegment(RopeAxis const& edge) {
+    constexpr double k_tangent_mm = 500.0;
+    double const from = std::isinf(edge.extent_min_mm) ? -k_tangent_mm : edge.extent_min_mm;
+    double const to = std::isinf(edge.extent_max_mm) ? k_tangent_mm : edge.extent_max_mm;
+    return {edge.origin_mm + edge.direction * from, edge.origin_mm + edge.direction * to};
+}
+
+/// \brief The insertion solve of the nearest edge of `structures[hit.solid_index]` that holds, of
+///   those within `reach_mm` (plus the edge's own radius) of the leg `far_side_mm`->
+///   `owner_side_mm`; ties by feature. Nullopt when none holds.
+std::optional<RopePivot> nearestEdgeSolve(std::span<StructurePrimitive const> structures,
+                                          LegHit const& hit, Vec3<double> const& far_side_mm,
+                                          Vec3<double> const& owner_side_mm, double reach_mm) {
+    constexpr std::uint8_t k_most_edges = 12;
+    std::vector<std::pair<double, std::uint8_t>> edges;
+    for (std::uint8_t feature = 0; feature < k_most_edges; ++feature) {
+        std::optional<RopeAxis> const axis =
+            ropePivotAxis(structures[hit.solid_index], RopePivotKind::k_edge, feature, far_side_mm,
+                          owner_side_mm, hit.point_mm, k_rope_radius_mm);
+        if (!axis.has_value()) continue;
+        auto const [start, end] = edgeSegment(*axis);
+        double const distance = segmentDistance(start, end, far_side_mm, owner_side_mm);
+        if (distance <= reach_mm + axis->radius_mm) edges.emplace_back(distance, feature);
+    }
+    std::ranges::sort(edges);
+    for (auto const& [distance, feature] : edges) {
+        std::optional<RopePivot> const pivot =
+            insertionSolve(structures, hit.solid_index, RopePivotKind::k_edge, feature, far_side_mm,
+                           owner_side_mm, hit.point_mm);
+        if (pivot.has_value()) return pivot;
+    }
+    return std::nullopt;
+}
+
+/// \brief `classifyContact` for a pipe: the nearest rim that holds, else the outer shell, else on a
+///   bend the contact as a point; nullopt for a leg that meets the pipe's wall from inside.
+std::optional<RopePivot> classifyPipe(std::span<StructurePrimitive const> structures,
+                                      LegHit const& hit, Vec3<double> const& far_side_mm,
+                                      Vec3<double> const& owner_side_mm) {
+    StructurePrimitive const& pipe = structures[hit.solid_index];
+    if (std::optional<RopePivot> const rim =
+            nearestEdgeSolve(structures, hit, far_side_mm, owner_side_mm, k_rim_reach_mm)) {
+        return rim;
+    }
+    if (!onOuterShell(pipe, hit.point_mm, k_shell_contact_mm)) return std::nullopt;
+    std::optional<RopePivot> const shell =
+        insertionSolve(structures, hit.solid_index, RopePivotKind::k_round, 0, far_side_mm,
+                       owner_side_mm, hit.point_mm);
+    if (shell.has_value() && liesOnShell(pipe, toMm(shell->far_point), toMm(shell->owner_point))) {
+        return shell;
+    }
+    if (pipe.kind == StructureKind::k_arc) return std::nullopt;
+    return pointPivot(hit.solid_index, hit.point_mm + hit.normal * k_rope_radius_mm);
+}
+
+/// \brief The pivot a rope from `far_side_mm` to `owner_side_mm` takes on the solid it met at
+///   `hit`; nullopt (always for a solid that is no map structure) snaps the rope.
 std::optional<RopePivot> classifyContact(std::span<StructurePrimitive const> structures,
-                                         std::size_t index, Vec3<double> const& contact_mm,
-                                         Vec3<double> const& normal,
-                                         Vec3<double> const& far_side_mm,
+                                         LegHit const& hit, Vec3<double> const& far_side_mm,
                                          Vec3<double> const& owner_side_mm) {
+    std::size_t const index = hit.solid_index;
     if (index >= structures.size()) return std::nullopt;
     StructurePrimitive const& structure = structures[index];
+    auto const round = [&] {
+        return insertionSolve(structures, index, RopePivotKind::k_round, 0, far_side_mm,
+                              owner_side_mm, hit.point_mm);
+    };
+    auto const point = [&] {
+        return pointPivot(index, hit.point_mm + hit.normal * k_rope_radius_mm);
+    };
     switch (structure.kind) {
         case StructureKind::k_box:
-        case StructureKind::k_wedge: {
-            std::uint8_t const edge_count = structure.kind == StructureKind::k_box ? 12 : 9;
-            std::vector<std::pair<double, std::uint8_t>> edges;
-            for (std::uint8_t feature = 0; feature < edge_count; ++feature) {
-                std::optional<RopeAxis> const axis =
-                    ropePivotAxis(structure, RopePivotKind::k_edge, feature, far_side_mm,
-                                  owner_side_mm, contact_mm, k_rope_radius_mm);
-                Vec3<double> const end = axis->origin_mm + axis->direction * axis->extent_max_mm;
-                edges.emplace_back(
-                    segmentDistance(axis->origin_mm, end, far_side_mm, owner_side_mm), feature);
-            }
-            std::ranges::sort(edges);
-            for (auto const& [distance, feature] : edges) {
-                std::optional<RopePivot> const pivot =
-                    insertionSolve(structures, index, RopePivotKind::k_edge, feature, far_side_mm,
-                                   owner_side_mm, contact_mm);
-                if (pivot.has_value()) return pivot;
-            }
-            return std::nullopt;
-        }
+        case StructureKind::k_wedge:
+            return nearestEdgeSolve(structures, hit, far_side_mm, owner_side_mm,
+                                    std::numeric_limits<double>::infinity());
         case StructureKind::k_frustum: {
             double const bottom = structure.center_z_mm - structure.half_z_mm;
             double const top = structure.center_z_mm + structure.half_z_mm;
-            if (contact_mm.z > bottom + k_rope_radius_mm && contact_mm.z < top - k_rope_radius_mm) {
-                return insertionSolve(structures, index, RopePivotKind::k_round, 0, far_side_mm,
-                                      owner_side_mm, contact_mm);
-            }
-            return pointPivot(index, contact_mm + normal * k_rope_radius_mm);
+            bool const on_side = hit.point_mm.z > bottom + k_rope_radius_mm &&
+                                 hit.point_mm.z < top - k_rope_radius_mm;
+            return on_side ? round() : point();
         }
         case StructureKind::k_sphere:
-            return insertionSolve(structures, index, RopePivotKind::k_round, 0, far_side_mm,
-                                  owner_side_mm, contact_mm);
+            return round();
         case StructureKind::k_capsule: {
             std::optional<RopeAxis> const axis =
                 ropePivotAxis(structure, RopePivotKind::k_round, 0, far_side_mm, owner_side_mm,
-                              contact_mm, k_rope_radius_mm);
-            double const t = dot(contact_mm - axis->origin_mm, axis->direction);
-            if (t > k_rope_radius_mm && t < axis->extent_max_mm - k_rope_radius_mm) {
-                return insertionSolve(structures, index, RopePivotKind::k_round, 0, far_side_mm,
-                                      owner_side_mm, contact_mm);
-            }
-            return pointPivot(index, contact_mm + normal * k_rope_radius_mm);
+                              hit.point_mm, k_rope_radius_mm);
+            double const t = dot(hit.point_mm - axis->origin_mm, axis->direction);
+            bool const on_side = t > k_rope_radius_mm && t < axis->extent_max_mm - k_rope_radius_mm;
+            return on_side ? round() : point();
         }
         case StructureKind::k_arc:
         case StructureKind::k_bend:
-            return pointPivot(index, contact_mm + normal * k_rope_radius_mm);
+            return classifyPipe(structures, hit, far_side_mm, owner_side_mm);
     }
     return std::nullopt;
 }
@@ -373,32 +463,137 @@ double pivotArcLength(RopePivot const& pivot, Vec3<double> const& far_neighbour,
     return wrappedLength(*axis, wrapped, far_axial, owner_axial);
 }
 
+/// \brief What the rules of `updateRopePivots` read beside the pivots: the solids, the two rope
+/// ends
+///   and the map structure the hook sits on (none for any other far end).
+struct RopeSetting {
+    std::span<StructurePrimitive const> structures;
+    SolidSet solids;
+    Vec3<double> far_mm;
+    Vec3<double> owner_mm;
+    std::optional<std::size_t> anchor_structure;
+};
+
+/// \brief A stored pivot solved for this tick's rope ends.
+struct SolvedPivot {
+    RopePivot pivot;
+    bool clamped = false;  ///< An edge the rope has passed one end of.
+};
+
+/// \brief Step 2 of `updateRopePivots` for one `pivot` between its two rope neighbours; nullopt
+/// when
+///   the rope has left it.
+/// \pre `pivot` is a `k_point` or has a `pivotAxis`.
+std::optional<SolvedPivot> solveStoredPivot(RopeSetting const& rope, RopePivot pivot,
+                                            Vec3<double> const& far_side_mm,
+                                            Vec3<double> const& owner_side_mm) {
+    if (pivot.kind == RopePivotKind::k_point) {
+        if (legClear(rope.solids, far_side_mm, owner_side_mm)) return std::nullopt;
+        return SolvedPivot{pivot};
+    }
+    std::optional<RopeAxis> const axis =
+        pivotAxis(rope.structures, pivot, far_side_mm, owner_side_mm);
+    PivotSolution const solution =
+        solvePivot(*axis, pivot.winding, static_cast<double>(pivot.wrapped_urad) * 1e-6,
+                   far_side_mm, owner_side_mm, pivot.kind == RopePivotKind::k_edge);
+    if (!solution.holds) return std::nullopt;
+    if (solution.clamped && legClear(rope.solids, far_side_mm, owner_side_mm)) return std::nullopt;
+    StructurePrimitive const& structure = rope.structures[pivot.structure];
+    if (pivot.kind == RopePivotKind::k_round && isPipe(structure) &&
+        !liesOnShell(structure, solution.far_point_mm, solution.owner_point_mm)) {
+        return std::nullopt;
+    }
+    pivot.far_point = toExactPoint(solution.far_point_mm);
+    pivot.owner_point = toExactPoint(solution.owner_point_mm);
+    pivot.wrapped_urad = static_cast<std::int32_t>(std::llround(solution.wrapped_rad * 1e6));
+    return SolvedPivot{pivot, solution.clamped};
+}
+
+/// \brief Where the rope runs on toward the owner from: a pivot's owner contact or the far end.
+struct LegStart {
+    Vec3<double> point_mm;
+    bool at_far_end = false;
+};
+
+/// \brief The start of the leg toward the owner behind the first `skipped` pivots of `grapple`.
+/// \pre `skipped <= grapple.pivot_count`.
+LegStart ownerLegStart(RopeSetting const& rope, AgentGrapple const& grapple, std::size_t skipped) {
+    if (skipped == grapple.pivot_count) return {rope.far_mm, true};
+    return {toMm(grapple.pivots[skipped].owner_point), false};
+}
+
+/// \brief The first solid the leg from `start` to `to_mm` meets, the anchor's structure left out
+///   when it starts at the far end.
+std::optional<LegHit> sweepOwnerLeg(RopeSetting const& rope, LegStart const& start,
+                                    Vec3<double> const& to_mm) {
+    return sweepLeg(rope.solids, start.point_mm, to_mm, [&](std::size_t j) {
+        return !(start.at_far_end && j == rope.anchor_structure);
+    });
+}
+
+/// \brief The edge that takes the place of `grapple`'s first pivot when the rope has passed the end
+///   of its edge and meets `hit`: the one the rope bends over from the neighbour behind that pivot,
+///   with both its legs clear. Nullopt when there is none.
+/// \pre `grapple.pivot_count > 0`.
+std::optional<RopePivot> nextEdgeAlong(RopeSetting const& rope, AgentGrapple const& grapple,
+                                       LegHit const& hit) {
+    LegStart const start = ownerLegStart(rope, grapple, 1);
+    std::optional<RopePivot> const next =
+        classifyContact(rope.structures, hit, start.point_mm, rope.owner_mm);
+    if (!next.has_value() || next->kind != RopePivotKind::k_edge) return std::nullopt;
+    if (sweepOwnerLeg(rope, start, toMm(next->far_point)).has_value()) return std::nullopt;
+    if (!legClear(rope.solids, toMm(next->owner_point), rope.owner_mm)) return std::nullopt;
+    return next;
+}
+
+/// \brief Step 3 of `updateRopePivots`: the pivot the leg to the owner takes joins `grapple`'s at
+///   the front, or replaces the first one when `front_clamped` (the rope has passed the end of its
+///   edge). Returns false when the rope snaps.
+bool wrapOwnerLeg(RopeSetting const& rope, AgentGrapple& grapple, bool front_clamped) {
+    LegStart const start = ownerLegStart(rope, grapple, 0);
+    std::optional<LegHit> const hit = sweepOwnerLeg(rope, start, rope.owner_mm);
+    if (!hit.has_value()) return true;
+    std::optional<RopePivot> const pivot =
+        classifyContact(rope.structures, *hit, start.point_mm, rope.owner_mm);
+    if (pivot.has_value() && admits(grapple, *pivot)) {
+        insertFront(grapple, *pivot);
+        return true;
+    }
+    if (!front_clamped) return false;
+    std::optional<RopePivot> const next = nextEdgeAlong(rope, grapple, *hit);
+    if (!next.has_value()) return false;
+    grapple.pivots[0] = *next;
+    return true;
+}
+
 /// \brief Step 5 of `updateRopePivots`: the rope entering the anchor's own structure.
-/// \detail The rope enters it when Y lies behind the face plane at the anchor and the leg from the
-///   anchor to Y, swept against that structure alone, touches it. Returns false when the rope
+/// \detail Y is the last pivot's far contact, or the owner end. The rope enters a convex structure
+///   when Y lies behind the face plane at the anchor and the leg from the anchor to Y, swept
+///   against that structure alone, touches it. A pipe is no convex shape: its leg is always swept,
+///   from the surface point under the anchor raised by one rope radius. Returns false when the rope
 ///   snaps.
-bool wrapAnchorStructure(AgentGrapple& grapple, std::size_t anchor_structure,
-                         Vec3<double> const& anchor_mm, Vec3<double> const& owner_end_mm,
-                         GameMap const& map) {
-    std::span<StructurePrimitive const> const structures = map.structures;
-    StructurePrimitive const& structure = structures[anchor_structure];
+/// \pre `rope.anchor_structure` has a value.
+bool wrapAnchorStructure(RopeSetting const& rope, AgentGrapple& grapple) {
+    std::size_t const anchor_structure = *rope.anchor_structure;
+    StructurePrimitive const& structure = rope.structures[anchor_structure];
+    Vec3<double> const anchor_mm = rope.far_mm;
     Vec3<double> const y = grapple.pivot_count > 0
                                ? toMm(grapple.pivots[grapple.pivot_count - 1].far_point)
-                               : owner_end_mm;
+                               : rope.owner_mm;
     NearestSurface const surface = nearestStructureSurface(
-        structures.subspan(anchor_structure, 1), fromMm(anchor_mm), k_anchor_search_mm * mm);
+        rope.structures.subspan(anchor_structure, 1), fromMm(anchor_mm), k_anchor_search_mm * mm);
     if (!surface.found) return true;
     Vec3<double> const surface_mm = toMm(surface.point);
-    if (dot(y - surface_mm, surface.normal) >= 0.0) return true;
+    bool const pipe = isPipe(structure);
+    if (!pipe && dot(y - surface_mm, surface.normal) >= 0.0) return true;
+    Vec3<double> const leg_start =
+        pipe ? surface_mm + surface.normal * k_rope_radius_mm : anchor_mm;
     std::optional<LegHit> const entry =
-        sweepLeg(structures, anchor_mm, y,
+        sweepLeg(rope.structures, leg_start, y,
                  [anchor_structure](std::size_t j) { return j == anchor_structure; });
     if (!entry.has_value()) return true;
     std::optional<RopePivot> pivot;
     switch (structure.kind) {
-        case StructureKind::k_arc:
-        case StructureKind::k_bend:
-            return false;
         case StructureKind::k_frustum:
             if (std::abs(surface.normal.z) > 0.999) {
                 double const face_sign = surface.normal.z > 0.0 ? 1.0 : -1.0;
@@ -422,8 +617,9 @@ bool wrapAnchorStructure(AgentGrapple& grapple, std::size_t anchor_structure,
         case StructureKind::k_wedge:
         case StructureKind::k_sphere:
         case StructureKind::k_capsule:
-            pivot = classifyContact(structures, anchor_structure, entry->point_mm, entry->normal,
-                                    anchor_mm, y);
+        case StructureKind::k_arc:
+        case StructureKind::k_bend:
+            pivot = classifyContact(rope.structures, *entry, leg_start, y);
             break;
     }
     if (!pivot.has_value() || !admits(grapple, *pivot)) return false;
@@ -511,68 +707,44 @@ RopeUpdate updateRopePivots(AgentGrapple* grapple, Vec3<Length> const& owner_end
         }
     }
 
+    RopeSetting const rope{structures, solids, far_mm, owner_mm, anchor_structure};
     AgentGrapple updated = *grapple;
     std::array<RopePivot, k_rope_max_pivots> kept{};
     std::size_t kept_count = 0;
+    bool front_clamped = false;
     Vec3<double> far_side = far_mm;
     for (std::size_t n = grapple->pivot_count; n > 0; --n) {
         std::size_t const i = n - 1;
-        RopePivot pivot = grapple->pivots[i];
         Vec3<double> const owner_side = i > 0 ? toMm(grapple->pivots[i - 1].far_point) : owner_mm;
-        if (pivot.kind == RopePivotKind::k_point) {
-            bool const clear = !sweepLeg(solids, far_side, owner_side, [](std::size_t) {
-                                    return true;
-                                }).has_value();
-            if (clear) continue;
-        } else {
-            std::optional<RopeAxis> const axis = pivotAxis(structures, pivot, far_side, owner_side);
-            PivotSolution const solution =
-                solvePivot(*axis, pivot.winding, static_cast<double>(pivot.wrapped_urad) * 1e-6,
-                           far_side, owner_side, pivot.kind == RopePivotKind::k_edge);
-            if (!solution.holds) continue;
-            pivot.far_point = toExactPoint(solution.far_point_mm);
-            pivot.owner_point = toExactPoint(solution.owner_point_mm);
-            pivot.wrapped_urad =
-                static_cast<std::int32_t>(std::llround(solution.wrapped_rad * 1e6));
-        }
-        kept[kept_count++] = pivot;
-        far_side = toMm(pivot.owner_point);
+        std::optional<SolvedPivot> const solved =
+            solveStoredPivot(rope, grapple->pivots[i], far_side, owner_side);
+        if (!solved.has_value()) continue;
+        front_clamped = solved->clamped;
+        kept[kept_count++] = solved->pivot;
+        far_side = toMm(solved->pivot.owner_point);
     }
     updated.pivots = {};
     for (std::size_t k = 0; k < kept_count; ++k) updated.pivots[k] = kept[kept_count - 1 - k];
     updated.pivot_count = static_cast<std::uint8_t>(kept_count);
 
-    {
-        bool const from_far_end = updated.pivot_count == 0;
-        Vec3<double> const x = from_far_end ? far_mm : toMm(updated.pivots[0].owner_point);
-        auto const keep = [&](std::size_t j) {
-            return !(from_far_end && anchor_structure.has_value() && j == *anchor_structure);
-        };
-        if (std::optional<LegHit> const hit = sweepLeg(solids, x, owner_mm, keep)) {
-            std::optional<RopePivot> const pivot = classifyContact(
-                structures, hit->solid_index, hit->point_mm, hit->normal, x, owner_mm);
-            if (!pivot.has_value() || !admits(updated, *pivot)) return RopeUpdate::k_snapped;
-            insertFront(updated, *pivot);
-        }
-    }
+    if (!wrapOwnerLeg(rope, updated, front_clamped)) return RopeUpdate::k_snapped;
 
     if (updated.pivot_count > 0) {
-        Vec3<double> const x = toMm(updated.pivots[updated.pivot_count - 1].far_point);
         RopePivot const& last = updated.pivots[updated.pivot_count - 1];
+        Vec3<double> const x = toMm(last.far_point);
         auto const keep = [&](std::size_t j) {
-            if (last.kind == RopePivotKind::k_round && j == last.structure) return false;
-            return !(anchor_structure.has_value() && j == *anchor_structure);
+            bool const leaves_tangent = last.kind == RopePivotKind::k_round &&
+                                        j == last.structure && !isPipe(structures[j]);
+            return !leaves_tangent && j != anchor_structure;
         };
         if (std::optional<LegHit> const hit = sweepLeg(solids, x, far_mm, keep)) {
-            std::optional<RopePivot> const pivot = classifyContact(
-                structures, hit->solid_index, hit->point_mm, hit->normal, far_mm, x);
+            std::optional<RopePivot> const pivot = classifyContact(structures, *hit, far_mm, x);
             if (!pivot.has_value() || !admits(updated, *pivot)) return RopeUpdate::k_snapped;
             appendBack(updated, *pivot);
         }
     }
 
-    if (anchor_structure.has_value() &&
-        !wrapAnchorStructure(updated, *anchor_structure, far_mm, owner_mm, map)) {
+    if (anchor_structure.has_value() && !wrapAnchorStructure(rope, updated)) {
         return RopeUpdate::k_snapped;
     }
 

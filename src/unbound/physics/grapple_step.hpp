@@ -103,8 +103,10 @@ enum class RopeUpdate : std::uint8_t { k_intact, k_snapped };
 ///      `owner_point` or `far_end`, P = the previous pivot's stored `far_point` or `owner_end`:
 ///      - `k_edge`: `solvePivot(axis, winding, wrapped, A, P, true)`;
 ///      - `k_round`: `clamp_to_extent` false;
-///      - `holds` false removes the pivot (unwrap); else contact points are stored rounded to mm
-///        and `wrapped_urad = round(wrapped * 1e6)`;
+///      - `holds` false removes the pivot (unwrap); so does a `clamped` solution (the rope has
+///        left the edge past its end) when the sweep from A to P (excluding no solid) is clear, and
+///        a solution on a pipe's or bend's shell with a contact off that shell (below); else
+///        contact points are stored rounded to mm and `wrapped_urad = round(wrapped * 1e6)`;
 ///      - `k_point`: removed when the sweep from A to P (excluding no solid) is clear.
 ///   3. Owner leg: sweep X->`owner_end` with X = `pivots[0].owner_point`, or `far_end` when there
 ///      are no pivots. The anchor's structure is excluded when X is the anchor. On the first
@@ -119,21 +121,38 @@ enum class RopeUpdate : std::uint8_t { k_intact, k_snapped };
 ///      - capsule: with (origin, direction) of its `ropePivotAxis(k_round, 0)` and t = dot(c -
 ///        origin, direction): `k_round` feature 0 when t lies more than `rope_radius` inside
 ///        [0, 2 half_z_mm], else `k_point` at round(c + n * rope_radius).
-///      - arc, bend: `k_point` at round(c + n * rope_radius).
+///      - arc, bend: the first of these that applies:
+///        - a rim (`k_edge`): of the rims whose distance from the leg is at most 1000 mm plus the
+///          radius of their axis, nearest first (ties by feature index), the first one with a
+///          holding insertion solve. A tangent without end counts for 500 mm either way of the
+///          place it touches its circle.
+///        - c lies on the outer shell (to within 1 mm): `k_round` feature 0, when its insertion
+///          solve holds with both contacts on the shell (to within 100 mm). "On the shell" to
+///          within d: the point's distance from the centre of the cross-section is at least the
+///          outer shell's radius - d, and its angle lies in the sweep.
+///        - c lies on the outer shell of a bend: `k_point` at round(c + n * rope_radius).
+///        - else no pivot: the rope would run through the wall from inside, or has left the pipe.
 ///      - Insertion solve: `solvePivot` with previous 0 and A = X, P = `owner_end`, for winding
 ///        +1 and -1 (sphere +1 only); the one that holds with the smaller wrapped angle wins. A
 ///        `k_edge` solution holds only when both its legs (A to its far contact, its owner
 ///        contact to P), swept against the edge's own structure alone, stay clear of it: an
-///        inserted edge never leaves a leg through its own box or wedge. No holding candidate
-///        (for a box or wedge: no edge whose legs stay clear): snap.
-///      - `pivot_count == k_rope_max_pivots`, or a new `k_edge` while one exists: snap.
-///      - Else insert at the front (`pivots[0]`).
+///        inserted edge never leaves a leg through its own structure. No holding candidate
+///        (for a box or wedge: no edge whose legs stay clear): no pivot.
+///      - Inserted at the front (`pivots[0]`) unless `pivot_count == k_rope_max_pivots` or it is a
+///        `k_edge` while one exists.
+///      - A contact without a pivot to insert snaps the rope, with one exception: `pivots[0]` was
+///        clamped in step 2, so the rope has passed the end of its edge, as at the joint of two
+///        flush blocks. Then the contact is classified again with X = the neighbour behind
+///        `pivots[0]` (`pivots[1].owner_point` or `far_end`). A `k_edge` whose two legs, X to its
+///        far contact (without the anchor's structure when X is the anchor) and its owner contact
+///        to `owner_end`, meet no solid replaces `pivots[0]`. Anything else snaps.
 ///   4. Far leg, whenever at least one pivot exists, also when the far end stands still (a pivot
 ///      can shift): the same as 3 with the sweep `pivots[last].far_point`->`far_end`, A =
 ///      `far_end`, P = `pivots[last].far_point`; the anchor's structure is excluded (step 5
-///      handles it), and so is `pivots[last]`'s own structure when that pivot is `k_round`; the
-///      new pivot is appended at the back. A round pivot's structure is convex and the leg leaves
-///      it along a tangent, so the leg cannot cross it.
+///      handles it), and so is `pivots[last]`'s own structure when that pivot is `k_round` on
+///      anything but an arc or bend: that structure is convex and the leg leaves it along a
+///      tangent, so the leg cannot cross it. The new pivot is appended at the back; none, or one
+///      there is no room for, snaps the rope.
 ///   5. Anchor's own structure S (when there is one): Y = `pivots[last].far_point`, or
 ///      `owner_end`. n_S = outward normal of S at the anchor and s_S the nearest point of S to the
 ///      anchor. If dot(Y - s_S, n_S) < 0 (Y lies behind the face plane the anchor sits on) and the
@@ -141,8 +160,10 @@ enum class RopeUpdate : std::uint8_t { k_intact, k_snapped };
 ///      - box/wedge/frustum side/sphere/capsule: classify as in 3 with that contact, A = anchor,
 ///        P = Y, and append;
 ///      - frustum top or bottom face (n_S vertical): `k_point` at the rim point toward Y, a rope
-///        radius outside the rim and beyond the face, appended;
-///      - arc/bend: snap.
+///        radius outside the rim and beyond the face, appended.
+///      An arc or bend is not convex, so its leg is swept wherever Y lies, from s_S + n_S *
+///      rope_radius (which is A too) to Y against S alone; a contact is classified as in 3 and
+///      appended. No pivot, or one there is no room for, snaps the rope.
 ///   6. Every straight leg of the rope (owner end to the first contact, between pivots, last
 ///      contact to the far end):
 ///      - snap when a sample every `Grapple::ground_step` along it, more than `Grapple::end_skip`

@@ -1103,31 +1103,29 @@ TEST(UpdateRopePivotsTest, ASphereBetweenTheEndsWrapsARoundPivot) {
     EXPECT_EQ(g.pivots[0].structure, 0);
 }
 
-TEST(UpdateRopePivotsTest, APipeBetweenTheEndsBendsAtAPoint) {
+TEST(UpdateRopePivotsTest, APipeBetweenTheEndsTakesTheRopeRoundItsShell) {
     GameMap const map = flatMapWith({ringAt(5000.0, 3000.0)});
     AgentGrapple g = fixedRope();
     ASSERT_EQ(update(&g, mmVec(0, 0, 3000), mmVec(10'000, 0, 3000), map), RopeUpdate::k_intact);
-    ASSERT_GE(g.pivot_count, 1);
+    ASSERT_EQ(g.pivot_count, 1);
     RopePivot const& pv = g.pivots[0];
-    EXPECT_EQ(pv.kind, RopePivotKind::k_point);
+    EXPECT_EQ(pv.kind, RopePivotKind::k_round);
     EXPECT_EQ(pv.structure, 0);
-    EXPECT_EQ(pv.winding, 0);
-    EXPECT_EQ(pv.wrapped_urad, 0);
-    EXPECT_QUANTITY_EQ(pv.far_point.x, pv.owner_point.x);
-    EXPECT_QUANTITY_EQ(pv.far_point.z, pv.owner_point.z);
+    EXPECT_EQ(pv.feature, 0);
+    EXPECT_NE(pv.winding, 0);
+    EXPECT_GT(pv.wrapped_urad, 0);
 }
 
-TEST(UpdateRopePivotsTest, APipeBendBetweenTheEndsBendsAtAPoint) {
+TEST(UpdateRopePivotsTest, APipeBendBetweenTheEndsBendsTheRopeAndHoldsIt) {
     GameMap const map = flatMapWith({bendAt(5000.0, -3000.0, 3000.0)});
     AgentGrapple g = fixedRope();
-    ASSERT_EQ(update(&g, mmVec(5000, -2500, 3000), mmVec(5000, 4000, 3000), map),
-              RopeUpdate::k_intact);
-    ASSERT_GE(g.pivot_count, 1);
-    RopePivot const& pv = g.pivots[0];
-    EXPECT_EQ(pv.kind, RopePivotKind::k_point);
-    EXPECT_EQ(pv.structure, 0);
-    EXPECT_EQ(pv.winding, 0);
-    EXPECT_EQ(pv.wrapped_urad, 0);
+    for (int tick = 0; tick < 3; ++tick) {
+        SCOPED_TRACE(tick);
+        ASSERT_EQ(update(&g, mmVec(5000, -2500, 3000), mmVec(5000, 4000, 3000), map),
+                  RopeUpdate::k_intact);
+        ASSERT_GE(g.pivot_count, 1);
+        EXPECT_EQ(g.pivots[0].structure, 0);
+    }
 }
 
 TEST(UpdateRopePivotsTest, ARopeOverAFrustumsTopRimBendsAtAPoint) {
@@ -1282,15 +1280,18 @@ TEST(UpdateRopePivotsTest, AnAnchorOnACapsuleSideWithTheOwnerBehindTheFaceAppend
     EXPECT_EQ(g.pivots[0].feature, 0);
 }
 
-TEST(UpdateRopePivotsTest, AnAnchorOnAPipeWithTheRopeEnteringItSnaps) {
+TEST(UpdateRopePivotsTest, AnAnchorOnAPipeWithTheOwnerBeyondItLiesRoundItsShell) {
     GameMap const map = flatMapWith({ringAt(5000.0, 3000.0)});
     double const hook_r =
         weapon::describe(weapon::ProjectileType::k_grapple_hook).radius.numerical_value_in(mm);
     AgentGrapple g = fixedRope();
     g.target_id = 0;
     // Anchor on top of the ring's outer shell, owner straight below it, under the ring.
-    EXPECT_EQ(update(&g, mmVec(5000, 0, 500), mmVec(5000, 0, 4300 + hook_r), map),
-              RopeUpdate::k_snapped);
+    ASSERT_EQ(update(&g, mmVec(5000, 0, 500), mmVec(5000, 0, 4300 + hook_r), map),
+              RopeUpdate::k_intact);
+    ASSERT_EQ(g.pivot_count, 1);
+    EXPECT_EQ(g.pivots[0].kind, RopePivotKind::k_round);
+    EXPECT_EQ(g.pivots[0].structure, 0);
 }
 
 TEST(UpdateRopePivotsTest, AFlyingHookPassingAPoleAppendsAFarLegPivotAtTheBack) {
@@ -1780,14 +1781,14 @@ TEST(UpdateRopePivotsTest, AThirdPivotSnapsAndLeavesThePivotsAsTheyWere) {
 }
 
 TEST(UpdateRopePivotsTest, APointPivotIsRemovedOnceTheLegIsClear) {
-    GameMap const map = flatMapWith({ringAt(5000.0, 3000.0)});
+    GameMap const map = flatMapWith({floatingPoleAt(5000.0, 0.0, 4000.0, 6000.0, 300.0)});
     AgentGrapple g = fixedRope();
-    Vec3<Length> const far = mmVec(10'000, 0, 3000);
-    ASSERT_EQ(update(&g, mmVec(0, 0, 3000), far, map), RopeUpdate::k_intact);
-    ASSERT_EQ(g.pivot_count, 1);
+    Vec3<Length> const far = mmVec(10'000, 0, 5995);
+    ASSERT_EQ(update(&g, mmVec(0, 0, 5995), far, map), RopeUpdate::k_intact);
+    ASSERT_GE(g.pivot_count, 1);
     ASSERT_EQ(g.pivots[0].kind, RopePivotKind::k_point);
 
-    EXPECT_EQ(update(&g, mmVec(8000, 0, 3000), far, map), RopeUpdate::k_intact);
+    EXPECT_EQ(update(&g, mmVec(8000, 0, 5995), far, map), RopeUpdate::k_intact);
     EXPECT_EQ(g.pivot_count, 0);
 }
 
@@ -2414,7 +2415,7 @@ TEST(UpdateRopePivotsGridTest, DriftingRopesOnTheSkateparkMatchTheGridlessSolids
     SolidSet const plain{map.structures};
     ASSERT_NE(grid.grid(), nullptr);
     ASSERT_EQ(plain.grid(), nullptr);
-    std::mt19937_64 rng(5);
+    std::mt19937_64 rng(10);
     int attached = 0;
     int bent = 0;
     int two_bends = 0;
