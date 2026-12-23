@@ -173,9 +173,13 @@ enum class RopeUpdate : std::uint8_t { k_intact, k_snapped };
 ///        meets a solid, or after step 2 has dropped it because the straight way was clear.
 ///      - From a pipe's shell over its rim: with a straight or rounded sweep end of a level or
 ///        gently sloped arc and room for both pivots, the rope passes from the shell onto the rim
-///        and back, or from the rim onto the shell, without a snap, whichever end moves (step 2).
-///        The inner edge of a straight sweep end is a second `k_edge` and snaps the rope that
-///        reaches it.
+///        and back without a snap, whichever end moves (step 2).
+///      - A rope that bends at the rim first and then swings onto the shell does so without a snap
+///        on a level arc and on a gently sloped half pipe (both sweep ends 90 degrees from straight
+///        down). On a sloped arc with a sweep end at another angle it can snap.
+///      - The rim takes the rope's one `k_edge`: while it holds, the next edge the rope bends at
+///        snaps it, be it a box's, a wedge's or the inner edge of a straight sweep end, but for the
+///        exception above.
 ///      - A cylinder stands in for the shell of a sloped arc and of a bend. On a sloped arc it
 ///        lies outside the pipe, so on a steep slope (seen from 0.333 on) the first shell pivot
 ///        can lengthen the rope by more than applyGrappleTethers allows in a tick, and the rope
