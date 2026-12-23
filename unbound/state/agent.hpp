@@ -23,15 +23,16 @@
 namespace unbound {
 
 /// \brief What a grapple rope is attached to -- see `AgentLive::grapple.target`. `k_none`: no
-///   rope holds anything. `k_world`: a fixed point on a map structure or deployable (immovable,
-///   infinite mass). `k_agent`: another agent's capsule centre (`grapple.target_id` = its
-///   `agent_id`). `k_flag`: a `k_dropped`/`k_flying` flag's pole midpoint (`grapple.target_id` =
-///   index into `WorldState::flags`).
-enum class GrappleTargetKind : std::uint8_t { k_none, k_world, k_agent, k_flag };
+///   rope holds anything. `k_world`: a fixed point on a map structure (immovable, infinite mass).
+///   `k_agent`: another agent's capsule centre (`grapple.target_id` = its `agent_id`). `k_flag`: a
+///   `k_dropped`/`k_flying` flag's pole midpoint (`grapple.target_id` = index into
+///   `WorldState::flags`). `k_deployable`: a point on a deployable (`grapple.target_id` = its
+///   `spawn.id`); it moves with the deployable and is immovable for the rope.
+enum class GrappleTargetKind : std::uint8_t { k_none, k_world, k_agent, k_flag, k_deployable };
 
 /// \brief Number of `GrappleTargetKind` values -- the wire-decode range check rejects any raw
 ///   byte at/past this.
-inline constexpr std::size_t k_grapple_target_kind_count = 4;
+inline constexpr std::size_t k_grapple_target_kind_count = 5;
 
 /// \brief Where an agent looks: the input's view angles and aim point at this tick
 ///   (`PlayerControls::view_yaw`/`view_pitch`/`aim_target`, same units), copied verbatim by
@@ -264,20 +265,23 @@ struct AgentArm {
 
 /// \brief The grappling hook and its rope. Every field rides every snapshot.
 /// \detail Field meanings per `phase`:
-///   - `target`: what the rope holds (`k_world`, `k_agent`, `k_flag`) while `k_attached`; `k_none`
-///     in every other phase.
-///   - `target_id`: `k_world`: the index into `worldSolids(map, deployables)` at attach (below
-///     `map.structures.size()` for a map structure); `k_agent`: the hooked agent's `agent_id`;
-///     `k_flag`: the index into `WorldState::flags`; 0 otherwise.
+///   - `target`: what the rope holds (`k_world`, `k_agent`, `k_flag`, `k_deployable`) while
+///     `k_attached`; `k_none` in every other phase.
+///   - `target_id`: `k_world`: the index into `map.structures`; `k_agent`: the hooked agent's
+///     `agent_id`; `k_flag`: the index into `WorldState::flags`; `k_deployable`: the hooked
+///     deployable's `spawn.id`; 0 otherwise.
 ///   - `attach_length_mm`: the band's rope path length at attach (measured from the owner's
 ///     capsule centre, physics/grapple_step.hpp), rounded to mm; the band's rest length
 ///     is a fixed share of it and `grappleMaxLength(attach_length)` its hard stop
 ///     (physics/grapple_step.hpp); 0 outside `k_attached`.
 ///   - `anchor`: `k_flying`: the hook's centre; `k_attached`: the far end (the hit point for
-///     `k_world`, rewritten every tick to the hooked agent's capsule centre or flag's pole midpoint
-///     by `applyGrappleTethers`); `k_retracting`: where the hook turned back; kept as it was when
-///     the rope clears to `k_idle`.
-///   - `hook_velocity`: the flying hook's velocity, zero in every other phase.
+///     `k_world`; the hit point for `k_deployable`, moved along with the deployable by
+///     `carryRopeAnchors`; rewritten every tick to the hooked agent's capsule centre or flag's pole
+///     midpoint by `applyGrappleTethers`); `k_retracting`: where the hook turned back; kept as it
+///     was when the rope clears to `k_idle`.
+///   - `hook_velocity`: `k_flying`: the hook's velocity; `k_attached` to a `k_deployable`: the way
+///     `anchor` moved with the deployable in the last tick, per tick (`carryRopeAnchors`), zero at
+///     rest; zero otherwise.
 ///   - `remaining_ns`: `k_flying`: the hook's flight time left; `k_retracting`: the retract time
 ///     left; 0 otherwise. step() decays it by the tick in both phases, and a `k_retracting` hook
 ///     that reaches 0 becomes `k_idle`.

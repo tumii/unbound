@@ -2719,14 +2719,36 @@ TEST(SerializationTest, GrappleTetherFieldsRoundTripForAFlagTarget) {
     EXPECT_EQ(agent.live.grapple.attach_length_mm, 8000);
 }
 
-// grapple_state.hpp's own range check: k_flag (3) is the last legal GrappleTargetKind value, so it
-// must round-trip; k_grapple_target_kind_count (4) -- one past it -- must be rejected.
-TEST(SerializationTest, GrappleTargetAcceptsFlagAndRejectsKGrappleTargetKindCount) {
+TEST(SerializationTest, GrappleTetherFieldsRoundTripForADeployableTarget) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
-    world.agents[0].live.grapple.target = GrappleTargetKind::k_flag;
+    AgentGrapple& grapple = world.agents[0].live.grapple;
+    grapple.phase = GrapplePhase::k_attached;
+    grapple.target = GrappleTargetKind::k_deployable;
+    grapple.target_id = 5'000'000'017;  // an id, not an index: past 32 bits
+    grapple.attach_length_mm = 9100;
+    grapple.anchor = Vec3Point<ExactLength>{-4321 * mm, 765 * mm, 9876 * mm};
+
+    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+    ASSERT_FALSE(restored.agents.empty());
+    AgentGrapple const& got = restored.agents.front().live.grapple;
+    EXPECT_EQ(got.phase, GrapplePhase::k_attached);
+    EXPECT_EQ(got.target, GrappleTargetKind::k_deployable);
+    EXPECT_EQ(got.target_id, 5'000'000'017u);
+    EXPECT_EQ(got.attach_length_mm, 9100);
+    EXPECT_QUANTITY_EQ(grapple.anchor.x, got.anchor.x);
+    EXPECT_QUANTITY_EQ(grapple.anchor.y, got.anchor.y);
+    EXPECT_QUANTITY_EQ(grapple.anchor.z, got.anchor.z);
+}
+
+// The grapple target's range check: k_deployable (4) is the last legal GrappleTargetKind value, so
+// it must round-trip; k_grapple_target_kind_count (5) -- one past it -- must be rejected.
+TEST(SerializationTest, GrappleTargetAcceptsDeployableAndRejectsKGrappleTargetKindCount) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.agents.empty());
+    world.agents[0].live.grapple.target = GrappleTargetKind::k_deployable;
     EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).agents[0].live.grapple.target,
-              GrappleTargetKind::k_flag);
+              GrappleTargetKind::k_deployable);
 
     world.agents[0].live.grapple.target =
         static_cast<GrappleTargetKind>(k_grapple_target_kind_count);

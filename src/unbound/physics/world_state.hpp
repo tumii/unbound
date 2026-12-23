@@ -144,7 +144,8 @@ struct WorldStepTiming {
 ///   the projectile step; a round it fires is appended to the projectiles with a `FireEvent` and
 ///   takes its first `stepProjectile` this tick); the marker pass (`stepMarker` for every live
 ///   marker turret that is not falling, after the agents' laser marks); and, after the grapple
-///   tethers and so after the melee, projectile and agent collisions, the mine pass (`stepMine`
+///   tethers (`applyGrappleTethers`, then `carryRopeAnchors` for the deployables the fall pass
+///   moved) and so after the melee, projectile and agent collisions, the mine pass (`stepMine`
 ///   for every live mine against this tick's final agent positions; a mine it detonates gets
 ///   `hitpoints = 0` and explodes in the mine chain above). The bounds cull and the explosion pass
 ///   follow the mine pass.

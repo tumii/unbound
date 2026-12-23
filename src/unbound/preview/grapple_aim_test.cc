@@ -9,6 +9,7 @@
 #include <numbers>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "src/unbound/physics/action_gate.hpp"
@@ -141,8 +142,17 @@ void expectPreviewMatchesRelease(WorldState world, GameMap const& map, Vec3Point
     switch (preview->hit.outcome) {
         case GrappleCastOutcome::k_attached:
             EXPECT_EQ(g.phase, GrapplePhase::k_attached);
-            EXPECT_EQ(g.target, preview->hit.kind);
-            EXPECT_EQ(g.target_id, preview->hit.target_id);
+            if (preview->hit.kind == GrappleTargetKind::k_world &&
+                preview->hit.target_id >= map.structures.size()) {
+                // The cast reports a deployable by its index in the solids, the rope by its id.
+                std::size_t const k = preview->hit.target_id - map.structures.size();
+                ASSERT_LT(k, charging.deployables.size());
+                EXPECT_EQ(g.target, GrappleTargetKind::k_deployable);
+                EXPECT_EQ(g.target_id, charging.deployables[k].spawn.id);
+            } else {
+                EXPECT_EQ(g.target, preview->hit.kind);
+                EXPECT_EQ(g.target_id, preview->hit.target_id);
+            }
             if (preview->hit.kind == GrappleTargetKind::k_world) {
                 EXPECT_TRUE(samePoint(g.anchor, preview->hit.anchor));
             }
@@ -198,6 +208,43 @@ TEST(PreviewGrappleAimTest, ADeployableMatchesTheReleaseTick) {
     world.next_deployable_id = 6;
     expectPreviewMatchesRelease(world, map, pointAt(8000, 0, 1000), GrappleCastOutcome::k_attached,
                                 "deployable");
+}
+
+// The cast's own report: `k_world` with the index in the solids, past the map's structures, where
+// the rope of the same throw holds the deployable's id.
+TEST(PreviewGrappleAimTest, TheSecondDeployableIsReportedByItsIndexAndHeldByItsId) {
+    GameMap map = bigFlatMap();
+    StructurePrimitive aside;
+    aside.kind = StructureKind::k_box;
+    aside.center_x_mm = 8000.0;
+    aside.center_y_mm = 6000.0;
+    aside.center_z_mm = 1000.0;
+    aside.half_x_mm = 1000.0;
+    aside.half_y_mm = 1000.0;
+    aside.half_z_mm = 1000.0;
+    map.structures.push_back(aside);
+    WorldState world = worldOf({grappler()});
+    for (auto const& [id, y_mm] : {std::pair<std::uint64_t, std::int64_t>{40, -6000}, {23, 0}}) {
+        DeployableState d;
+        d.spawn.id = id;
+        d.spawn.kind = DeployableKind::k_box;
+        d.spawn.half_extents = Vec3<ExactLength>{1000 * mm, 1000 * mm, 1000 * mm};
+        d.spawn.hitpoints_max = 100;
+        d.live.hitpoints = 100;
+        d.live.center = pointAt(8000, y_mm, 1000);
+        world.deployables.push_back(d);
+    }
+    world.next_deployable_id = 41;
+    Vec3Point<ExactLength> const aim = pointAt(8000, 0, 1000);
+
+    PlayerState charged = world.agents[0];
+    charged.live.arm.charge_ns = armSpinupNs(ArmItem::k_grapple);
+    std::optional<GrappleAimPreview> const preview = previewGrappleAim(world, map, charged, aim);
+    ASSERT_TRUE(preview.has_value());
+    EXPECT_EQ(preview->hit.kind, GrappleTargetKind::k_world);
+    EXPECT_EQ(preview->hit.target_id, map.structures.size() + 1);
+    expectPreviewMatchesRelease(world, map, aim, GrappleCastOutcome::k_attached,
+                                "second deployable");
 }
 
 TEST(PreviewGrappleAimTest, AnotherAgentMatchesTheReleaseTick) {

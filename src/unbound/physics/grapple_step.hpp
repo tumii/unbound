@@ -13,6 +13,7 @@
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/deployable.hpp"
 #include "unbound/structure/structure_primitive.hpp"
 
 // The grappling hook's per-tick pass: the flying hook, the rope's pivots around map structures,
@@ -93,7 +94,8 @@ enum class RopeUpdate : std::uint8_t { k_intact, k_snapped };
 ///   thickness on the leg is met); its contact is the first solid touched along the way (lower
 ///   index on a tie), with a contact point c and an outward normal n. "Snap" = return
 ///   `k_snapped` at once, the pivots as they were. The anchor's structure is `target_id` when
-///   `phase == k_attached && target == k_world && target_id < map.structures.size()`. In order:
+///   `phase == k_attached && target == k_world && target_id < map.structures.size()`; a rope on a
+///   deployable, an agent or a flag has none. In order:
 ///   1. Any pivot whose `structure` is out of range of `map.structures`, or whose (kind, feature)
 ///      has no `ropePivotAxis` (`k_point` excepted): snap.
 ///   2. Re-solve, far side first (i = pivot_count-1 .. 0), with A = the next kept pivot's
@@ -219,6 +221,7 @@ enum class RopeUpdate : std::uint8_t { k_intact, k_snapped };
 /// \todo ISSUE 26-12-22-60 A rope jumps over thin bars between two ticks
 /// \todo ISSUE 26-12-22-64 A rope snaps at its first touch of a steeply sloped pipe's shell
 /// \todo ISSUE 26-12-22-65 A rope that bends at a sloped wide pipe's rim first snaps on its shell
+/// \todo ISSUE 26-12-22-66 A rope snaps at the box it is hooked to
 [[nodiscard]] RopeUpdate updateRopePivots(AgentGrapple* grapple, Vec3<Length> const& owner_end,
                                           Vec3<Length> const& far_end, GameMap const& map,
                                           SolidSet solids);
@@ -228,14 +231,18 @@ enum class GrappleFlightOutcome : std::uint8_t { k_flying, k_attached, k_retract
 
 /// \brief One flight tick of `world->agents[owner_index]`'s hook with its end conditions.
 /// \pre `owner_index < world->agents.size()`; that agent's `grapple.phase == k_flying`; `solids`
-///   is `SolidSet{map, deployableSolids(world->deployables)}`: the map structures first, then the
-///   deployables.
+///   is `SolidSet{map, deployableSolids(d)}`, the map structures first, then the deployables: d is
+///   `world->deployables` as they stood at the start of the tick. Since then none was removed or
+///   reordered, only appended to: a hit on solid `map.structures.size() + k` is
+///   `world->deployables[k]`.
 /// \detail With g = the owner's grapple and the owner end `ropeOwnerEnd(owner)`: (1)
 ///   `g.remaining_ns == 0`: retract (`phase k_retracting`, `remaining_ns =
 ///       Grapple::retract`, `hook_velocity` zero, pivots cleared, anchor kept) -> `k_retracting`.
 ///   (2) `stepHookFlight(g.anchor, g.hook_velocity, map, solids, world->agents, owner id,
 ///       world->flags)`:
-///       - hit `k_attached`: `target`/`target_id`/`anchor` from the hit, `hook_velocity` zero,
+///       - hit `k_attached`: `target`/`target_id`/`anchor` from the hit, except that a `k_world`
+///         hit with an index i >= `map.structures.size()` is stored as `k_deployable` with the
+///         `spawn.id` of `world->deployables[i - map.structures.size()]`; `hook_velocity` zero,
 ///         `remaining_ns` 0, `phase k_attached`, then `updateRopePivots` with the anchor as the
 ///         far end. A snap clears the rope -> `k_cleared`; else `attach_length_mm` = the
 ///         band length, `ropePath(g, owner end, anchor, map.structures)`'s length rounded to
@@ -257,8 +264,11 @@ GrappleFlightOutcome advanceGrappleHook(WorldState* world, std::size_t owner_ind
                                         GameMap const& map, SolidSet solids);
 
 /// \brief The per-tick hook and rope pass of `stepWorld`, every agent in vector order.
-/// \pre `next` non-null; `dt > 0`; `solids` is `SolidSet{map,
-///   deployableSolids(next->deployables)}`: the map structures first, then the deployables.
+/// \pre `next` non-null; `dt > 0`; `solids` is `SolidSet{map, deployableSolids(before)}`, the map
+///   structures first, then the deployables: `before` is `next->deployables` or, when some of them
+///   have moved this tick, the same deployables in the same order where they stood before it.
+///   Deployables appended since then have no solid. The anchor of a `k_deployable` rope lies on
+///   its deployable as it stands in `solids` (`carryRopeAnchors` follows this pass).
 /// \detail `k_flying`: `advanceGrappleHook` once. `k_attached`: the far end and its detach rules
 ///   (`k_world` = `anchor`, immovable; `k_agent` = the agent whose `agent_id == target_id`: its
 ///   capsule centre (`position + (0,0,suit height/2)`), velocity and suit mass, DETACHED when
@@ -267,15 +277,20 @@ GrappleFlightOutcome advanceGrappleHook(WorldState* world, std::size_t owner_ind
 ///   `(0,0,k_flag_pole_height_mm/2)`) with the pole base and velocity of its flag projectile
 ///   (`flagProjectileId(target_id, launches)`, centre minus the `k_flag` body radius in z) while
 ///   it is `k_flying` and that projectile exists, else `flag.live.position`/`velocity`; mass the
-///   `k_flag` body's). DETACHED is the rope clear without touching the arm. Then
+///   `k_flag` body's; `k_deployable` = `anchor`, moving at the `fall_velocity` (zero at rest) of
+///   the deployable in `next->deployables` whose `spawn.id == target_id`, immovable, so that
+///   deployable is never changed; DETACHED when absent or `hitpoints <= 0`). DETACHED is the rope
+///   clear without touching the arm. Then
 ///   `updateRopePivots`; `k_snapped` clears the rope (with the arm floor, as
 ///   `advanceGrappleHook`) and skips the pull. Else the band path = `ropePath(grapple,
 ///   ropeOwnerEnd(owner), far end, map.structures)` (independent of the view). A taut rope never
 ///   lengthens by more than its two ends move, so a band path longer than the last tick's (over the
 ///   pivots stored before the update, between `ropeOwnerEnd` moved back by `position -
 ///   prev_position` and the stored `anchor`) plus the distance the owner moved plus the distance
-///   the far end moved plus 200 mm has jumped to a wrong edge: the rope is cleared like a snapped
-///   one, without a pull. A flying hook has no such test. Otherwise owner
+///   the far end moved since plus 200 mm has jumped to a wrong edge: the rope is cleared like a
+///   snapped one, without a pull. For a `k_deployable` rope the last tick's far end is `anchor`
+///   less what `carryRopeAnchors` added to it (`hook_velocity` times the tick), and that way counts
+///   as the far end's move. A flying hook has no such test. Otherwise owner
 ///   `toward` = unit(path[1] - path[0]), far `toward` = unit(path[n-2] - path[n-1]),
 ///   `ropeImpulse(owner end, far end, band path length, attach_length_mm, dt)`. Both ends
 ///   receive their delta, through pivots too; every velocity write is rounded through whole mm/s. A
@@ -289,8 +304,25 @@ GrappleFlightOutcome advanceGrappleHook(WorldState* world, std::size_t owner_ind
 ///   lasts the flag's phase alternates `k_flying` and `k_dropped` tick by tick. Then `anchor` = the
 ///   far end's live centre rounded to mm. Positions are never written. `k_idle`/`k_retracting`:
 ///   nothing. No grappling agent: byte-identical no-op.
+///   When a rope lets go of a deployable that `stepWorld` destroys: in the same tick when the
+///   deployable is gone before this pass (a round's direct hit, its own landing, a protector its
+///   owner replaced); on the next tick when it goes after it (a blast, a mine detonating, the
+///   bounds cull). Neither touches the arm. But a blast that reaches the rope cuts it in its own
+///   tick (`cutRopesByDamage`), with the arm floor.
 /// \todo ISSUE 26-12-13-12 Decide: a grapple-towed flag on the ground almost anchors the grappler
 void applyGrappleTethers(WorldState* next, GameMap const& map, SolidSet solids, SecondF64 dt);
+
+/// \brief Carries the anchor of every rope attached to a deployable along with it.
+/// \pre `next` non-null; `before` holds the deployables as they stood when the `solids` of
+///   `applyGrappleTethers` were built; called after `applyGrappleTethers`.
+/// \detail For every agent in vector order with `phase == k_attached` and `target ==
+///   k_deployable`: `anchor` moves by the deployable's centre in `next->deployables` less its
+///   centre in `before` (found by `spawn.id`), whatever its `hitpoints`, and `hook_velocity`
+///   becomes that way per `k_physics_tick`, zero when it did not move: the next tick's
+///   `applyGrappleTethers` reads from it where the anchor was. A deployable missing in either:
+///   nothing. Writes only `anchor` and `hook_velocity`. So a rope is solved against the place its
+///   deployable had in `solids`, and afterwards anchor and deployable stand at the same tick.
+void carryRopeAnchors(WorldState* next, std::span<DeployableState const> before);
 
 /// \brief `owner`'s grapple with the bends of a rope from the launcher: the one that is drawn and
 ///   that damage cuts.

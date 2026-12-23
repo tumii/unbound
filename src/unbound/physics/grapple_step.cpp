@@ -37,6 +37,7 @@
 #include "unbound/kinematics/projectile.hpp"
 #include "unbound/kinematics/rope.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
+#include "unbound/state/deployable.hpp"
 
 namespace unbound {
 
@@ -117,6 +118,14 @@ PlayerState* findAgentById(std::vector<PlayerState>& agents, std::uint64_t agent
         if (agent.spawn.agent_id == agent_id) return &agent;
     }
     return nullptr;
+}
+
+/// \brief The deployable of `deployables` with `spawn.id == id`, or null.
+DeployableState const* findDeployableById(std::span<DeployableState const> deployables,
+                                          std::uint64_t id) {
+    auto const it = std::ranges::find_if(
+        deployables, [id](DeployableState const& d) { return d.spawn.id == id; });
+    return it != deployables.end() ? &*it : nullptr;
 }
 
 void clearRope(AgentGrapple& grapple) {
@@ -1079,16 +1088,18 @@ double lengthFromMuzzle(PlayerState const& owner, std::optional<Slice> const& cl
 
 /// \brief The longest `owner`'s attached rope can be in this tick, its far end now at `far_mm`: a
 ///   taut rope never lengthens by more than its two ends move.
-/// \pre `owner`'s pivots and `anchor` are still those of the last tick.
-/// \detail The path over the stored pivots between the last tick's ends (the owner end moved back
-///   by `position - prev_position`, the stored `anchor`), plus how far either end moved since, plus
+/// \pre `owner`'s pivots, `anchor` and `hook_velocity` are still those the last tick left.
+/// \detail The path over the stored pivots between the ends they were solved for (the owner end
+///   moved back by `position - prev_position`; the stored `anchor`, moved back by what
+///   `carryRopeAnchors` added to it), plus how far either end moved since, plus
 ///   k_rope_jump_slack_mm.
 double longestRopeAfterMove(PlayerState const& owner, Vec3<double> const& far_mm,
                             std::span<StructurePrimitive const> structures) {
     AgentBody const& body = owner.live.body;
     Vec3<double> const owner_moved = toMm(body.position) - toMm(body.prev_position);
     Vec3<double> const last_owner_mm = toMm(ropeOwnerEnd(owner)) - owner_moved;
-    Vec3<double> const last_far_mm = toMm(owner.live.grapple.anchor);
+    Vec3<Length> const carried = Vec3<Speed>{owner.live.grapple.hook_velocity} * k_physics_tick;
+    Vec3<double> const last_far_mm = toMm(owner.live.grapple.anchor) - toMm(carried);
     RopePath const last = ropePath(owner.live.grapple, last_owner_mm, last_far_mm, structures);
     return last.length_mm + length(owner_moved) + length(far_mm - last_far_mm) +
            k_rope_jump_slack_mm;
@@ -1116,6 +1127,11 @@ GrappleFlightOutcome advanceGrappleHook(WorldState* world, std::size_t owner_ind
         grapple.phase = GrapplePhase::k_attached;
         grapple.target = flight.hit->kind;
         grapple.target_id = flight.hit->target_id;
+        std::size_t const structure_count = map.structures.size();
+        if (grapple.target == GrappleTargetKind::k_world && grapple.target_id >= structure_count) {
+            grapple.target = GrappleTargetKind::k_deployable;
+            grapple.target_id = world->deployables[grapple.target_id - structure_count].spawn.id;
+        }
         grapple.anchor = flight.hit->anchor;
         grapple.hook_velocity = Vec3<ExactSpeed>{};
         grapple.remaining_ns = 0 * ns;
@@ -1170,6 +1186,13 @@ std::optional<FarEnd> resolveFarEnd(WorldState& next, PlayerState const& owner) 
     AgentGrapple const& grapple = owner.live.grapple;
     if (grapple.target == GrappleTargetKind::k_world) {
         return FarEnd{toLengthVec(grapple.anchor), Vec3<Speed>{}, std::nullopt};
+    }
+    if (grapple.target == GrappleTargetKind::k_deployable) {
+        DeployableState const* const target =
+            findDeployableById(next.deployables, grapple.target_id);
+        if (target == nullptr || target->live.hitpoints <= 0) return std::nullopt;
+        return FarEnd{toLengthVec(grapple.anchor), Vec3<Speed>{target->live.fall_velocity},
+                      std::nullopt};
     }
     if (grapple.target == GrappleTargetKind::k_agent) {
         PlayerState const* const target = findAgentById(next.agents, grapple.target_id);
@@ -1281,6 +1304,22 @@ void applyGrappleTethers(WorldState* next, GameMap const& map, SolidSet solids, 
             toExactSpeedVec(Vec3<Speed>{owner.live.body.velocity} + impulse.delta_owner);
         pullFarEnd(*next, owner, *far_end, impulse.delta_far);
         owner.live.grapple.anchor = toExactPoint(toMm(far_end->center));
+    }
+}
+
+void carryRopeAnchors(WorldState* next, std::span<DeployableState const> before) {
+    for (PlayerState& agent : next->agents) {
+        AgentGrapple& grapple = agent.live.grapple;
+        if (grapple.phase != GrapplePhase::k_attached ||
+            grapple.target != GrappleTargetKind::k_deployable) {
+            continue;
+        }
+        DeployableState const* const from = findDeployableById(before, grapple.target_id);
+        DeployableState const* const to = findDeployableById(next->deployables, grapple.target_id);
+        if (from == nullptr || to == nullptr) continue;
+        Vec3<ExactLength> const way = to->live.center - from->live.center;
+        grapple.anchor = grapple.anchor + way;
+        grapple.hook_velocity = toExactSpeedVec(Vec3<Length>{way} / k_physics_tick);
     }
 }
 
