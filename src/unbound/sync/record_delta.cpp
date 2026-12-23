@@ -299,28 +299,31 @@ class DeltaReader {
     std::size_t m_rebuilt = 0;
 };
 
-/// \brief Appends the k_fields entry of agent record `target` with base record `base` (null when
+/// \brief Appends the k_fields body of agent record `target` with base record `base` (null when
 ///   its key has none), as encodeRecordDelta documents.
-/// \detail `heads` holds both heads when both read; `base_layout` is the base record's layout.
-void putAgentEntry(Bytes& out, SnapshotRecord const* base, std::span<std::byte const> target,
-                   std::optional<std::pair<SnapshotHead, SnapshotHead>> const& heads,
-                   std::optional<AgentRecordLayout> const* base_layout) {
+/// \detail `heads` holds both heads when both read. The layouts are computed only when the record
+///   differs from its base.
+void putAgentBody(Bytes& out, SnapshotRecord const* base, std::span<std::byte const> target,
+                  std::optional<RecordHeads> const& heads) {
     if (base == nullptr) {
         putBody(out, {}, false, target, 2);
         return;
     }
-    Bytes bytes_body;
-    putBody(bytes_body, base->bytes, true, target, 2);
-    if (bytes_body.size() == 1 && bytes_body[0] == std::byte{0}) {
-        out.push_back(std::byte{0});
+    if (std::ranges::equal(base->bytes, target)) {
+        appendVarint(out, 0);
         return;
     }
-    if (heads.has_value() && base_layout != nullptr && base_layout->has_value()) {
+    Bytes bytes_body;
+    putBody(bytes_body, base->bytes, true, target, 2);
+    if (heads.has_value()) {
+        std::optional<AgentRecordLayout> const base_layout =
+            agentRecordLayout(heads->base.sections, base->bytes);
         std::optional<AgentRecordLayout> const target_layout =
-            agentRecordLayout(heads->second.sections, target);
-        if (target_layout.has_value() && target_layout->fields == (*base_layout)->fields) {
-            Bytes const r = residualImage(**base_layout, base->bytes, target,
-                                          extrapolatedTicks(heads->first, heads->second));
+            agentRecordLayout(heads->target.sections, target);
+        if (base_layout.has_value() && target_layout.has_value() &&
+            target_layout->fields == base_layout->fields) {
+            Bytes const r = residualImage(*base_layout, base->bytes, target,
+                                          extrapolatedTicks(heads->base, heads->target));
             Bytes field_body;
             appendVarint(field_body, 1);
             putTokens(field_body, {}, r);
@@ -331,15 +334,6 @@ void putAgentEntry(Bytes& out, SnapshotRecord const* base, std::span<std::byte c
         }
     }
     out.insert(out.end(), bytes_body.begin(), bytes_body.end());
-}
-
-/// \brief Both heads when both read through readSnapshotHead.
-std::optional<std::pair<SnapshotHead, SnapshotHead>> readHeads(Bytes const& base,
-                                                               Bytes const& target) {
-    std::optional<SnapshotHead> const b = readSnapshotHead(base);
-    std::optional<SnapshotHead> const t = readSnapshotHead(target);
-    if (!b.has_value() || !t.has_value()) return std::nullopt;
-    return std::pair{*b, *t};
 }
 
 /// \brief The number of bytes appendVarint writes for `v`.
@@ -354,37 +348,47 @@ std::size_t varintSize(std::uint64_t v) {
 
 }  // namespace
 
+std::optional<RecordHeads> readRecordHeads(std::span<std::byte const> base_head,
+                                           std::span<std::byte const> target_head) {
+    std::optional<SnapshotHead> const b = readSnapshotHead(base_head);
+    std::optional<SnapshotHead> const t = readSnapshotHead(target_head);
+    if (!b.has_value() || !t.has_value()) return std::nullopt;
+    return RecordHeads{.base = *b, .target = *t};
+}
+
+void appendRecordBody(std::vector<std::byte>& out, std::span<std::byte const> base,
+                      std::span<std::byte const> target) {
+    putBody(out, base, true, target);
+}
+
+void appendRecordEntry(std::vector<std::byte>& out, RecordSection section,
+                       SnapshotRecord const* base, SnapshotRecord const& target,
+                       AgentEntryCoding agent_coding, std::optional<RecordHeads> const& heads) {
+    appendVarint(out, target.key);
+    if (section == RecordSection::k_agents && agent_coding == AgentEntryCoding::k_fields) {
+        putAgentBody(out, base, target.bytes, heads);
+    } else if (base == nullptr) {
+        putBody(out, {}, false, target.bytes);
+    } else {
+        putBody(out, base->bytes, true, target.bytes);
+    }
+}
+
 std::vector<std::byte> encodeRecordDelta(SnapshotRecords const& base, SnapshotRecords const& target,
                                          AgentEntryCoding agent_coding) {
     Bytes out;
-    putBody(out, base.head, true, target.head);
-    bool const fields = agent_coding == AgentEntryCoding::k_fields;
-    auto const heads = fields ? readHeads(base.head, target.head) : std::nullopt;
+    appendRecordBody(out, base.head, target.head);
+    std::optional<RecordHeads> const heads = readRecordHeads(base.head, target.head);
     for (std::size_t s = 0; s < k_record_section_count; ++s) {
         auto const first = firstByKey(base.sections[s]);
         appendVarint(out, target.sections[s].size());
-        bool const field_section = fields && s == k_agent_section;
-        std::optional<BaseLayouts> layouts;
-        if (field_section && heads.has_value())
-            layouts.emplace(base.sections[s], heads->first.sections);
         for (SnapshotRecord const& r : target.sections[s]) {
-            appendVarint(out, r.key);
             auto const it = first.find(r.key);
-            if (field_section) {
-                SnapshotRecord const* b =
-                    it == first.end() ? nullptr : &base.sections[s][it->second];
-                std::optional<AgentRecordLayout> const* layout = nullptr;
-                if (b != nullptr && layouts.has_value() && b->bytes != r.bytes)
-                    layout = &layouts->at(it->second);
-                putAgentEntry(out, b, r.bytes, heads, layout);
-            } else if (it == first.end()) {
-                putBody(out, {}, false, r.bytes);
-            } else {
-                putBody(out, base.sections[s][it->second].bytes, true, r.bytes);
-            }
+            SnapshotRecord const* b = it == first.end() ? nullptr : &base.sections[s][it->second];
+            appendRecordEntry(out, static_cast<RecordSection>(s), b, r, agent_coding, heads);
         }
     }
-    putBody(out, base.tail, true, target.tail);
+    appendRecordBody(out, base.tail, target.tail);
     return out;
 }
 
@@ -415,12 +419,9 @@ std::vector<std::vector<std::vector<std::byte>>> RecordDeltaMemo::encodeEntries(
     SnapshotRecords const& base, SnapshotRecords const& target, AgentEntryCoding agent_coding,
     RecordDeltaMemo& memo) {
     std::vector<std::vector<Bytes>> entries(k_record_section_count);
-    bool const fields = agent_coding == AgentEntryCoding::k_fields;
     std::optional<SnapshotHead> const base_head = readSnapshotHead(base.head);
     std::optional<SnapshotHead> const target_head = readSnapshotHead(target.head);
-    std::optional<std::pair<SnapshotHead, SnapshotHead>> heads;
-    if (fields && base_head.has_value() && target_head.has_value())
-        heads = std::pair{*base_head, *target_head};
+    std::optional<RecordHeads> const heads = readRecordHeads(base.head, target.head);
     // An agent entry depends on the heads only through their ticks and the bits agentRecordLayout
     // reads, so entries are keyed on those alone and shared across full and lean targets.
     auto const key_head = [](std::optional<SnapshotHead> head) {
@@ -432,10 +433,6 @@ std::vector<std::vector<std::vector<std::byte>>> RecordDeltaMemo::encodeEntries(
     for (std::size_t s = 0; s < k_record_section_count; ++s) {
         auto const first = firstByKey(base.sections[s]);
         bool const agent_section = s == k_agent_section;
-        bool const field_section = fields && agent_section;
-        std::optional<BaseLayouts> layouts;
-        if (field_section && heads.has_value())
-            layouts.emplace(base.sections[s], heads->first.sections);
         entries[s].reserve(target.sections[s].size());
         for (SnapshotRecord const& r : target.sections[s]) {
             auto const it = first.find(r.key);
@@ -458,17 +455,7 @@ std::vector<std::vector<std::vector<std::byte>>> RecordDeltaMemo::encodeEntries(
                 continue;
             }
             Bytes entry;
-            appendVarint(entry, r.key);
-            if (field_section) {
-                std::optional<AgentRecordLayout> const* layout = nullptr;
-                if (b != nullptr && layouts.has_value() && b->bytes != r.bytes)
-                    layout = &layouts->at(it->second);
-                putAgentEntry(entry, b, r.bytes, heads, layout);
-            } else if (b == nullptr) {
-                putBody(entry, {}, false, r.bytes);
-            } else {
-                putBody(entry, b->bytes, true, r.bytes);
-            }
+            appendRecordEntry(entry, static_cast<RecordSection>(s), b, r, agent_coding, heads);
             entries[s].push_back(entry);
             bucket.push_back(Entry{
                 .has_base = b != nullptr,
@@ -582,9 +569,9 @@ SnapshotRecords decodeRecordDelta(SnapshotRecords const& base, std::vector<std::
         r.countRebuilt(static_cast<std::size_t>(count) * k_record_object_charge);
         section.reserve(static_cast<std::size_t>(count));
         bool const field_section = fields && s == k_agent_section;
-        auto const heads = field_section ? readHeads(base.head, out.head) : std::nullopt;
+        auto const heads = field_section ? readRecordHeads(base.head, out.head) : std::nullopt;
         std::optional<BaseLayouts> layouts;
-        if (heads.has_value()) layouts.emplace(base.sections[s], heads->first.sections);
+        if (heads.has_value()) layouts.emplace(base.sections[s], heads->base.sections);
         for (std::uint64_t i = 0; i < count; ++i) {
             SnapshotRecord& rec = section.emplace_back();
             rec.key = r.varint();
@@ -611,7 +598,7 @@ SnapshotRecords decodeRecordDelta(SnapshotRecords const& base, std::vector<std::
             r.countRebuilt(b.size());
             Bytes const residual = r.tokens({}, b.size());
             rec.bytes = fromResidualImage(*layout, b, residual,
-                                          extrapolatedTicks(heads->first, heads->second));
+                                          extrapolatedTicks(heads->base, heads->target));
         }
     }
     out.tail = r.body(base.tail, true);

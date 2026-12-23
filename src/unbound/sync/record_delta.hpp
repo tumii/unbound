@@ -104,6 +104,35 @@ inline constexpr std::int64_t k_max_extrapolated_ticks = 1024;
     SnapshotRecords const& base, SnapshotRecords const& target,
     AgentEntryCoding agent_coding = AgentEntryCoding::k_bytes);
 
+/// \brief The heads of a base and a target, read through readSnapshotHead.
+struct RecordHeads {
+    SnapshotHead base;
+    SnapshotHead target;
+};
+
+/// \brief Both heads, or nullopt when either does not read (readSnapshotHead). Pure.
+[[nodiscard]] std::optional<RecordHeads> readRecordHeads(std::span<std::byte const> base_head,
+                                                         std::span<std::byte const> target_head);
+
+/// \brief Appends `body(target)` against `base` as encodeRecordDelta writes a head or a tail:
+///   one byte 0 when they are equal, else varint(L + 1) and the tokens.
+/// \pre `target` is at most k_max_record_bytes long.
+void appendRecordBody(std::vector<std::byte>& out, std::span<std::byte const> base,
+                      std::span<std::byte const> target);
+
+/// \brief Appends one section entry: varint(target.key), then the body encodeRecordDelta writes
+///   for `target` in `section` when `base` is the base record with that key.
+/// \detail `base` null: the base has no record with that key. `heads` matters only for
+///   RecordSection::k_agents under k_fields; empty then means that a head did not read, so the
+///   entry is marker 0 or a byte body. The bytes depend on the arguments alone, and an entry is
+///   a whole number of bytes, so entries may be stored, shared and joined freely:
+///   encodeRecordDelta(b, t, c) is body(head), then per section its count and these entries in
+///   order, then body(tail). `base->key` is not read.
+/// \pre `target.bytes` is at most k_max_record_bytes long.
+void appendRecordEntry(std::vector<std::byte>& out, RecordSection section,
+                       SnapshotRecord const* base, SnapshotRecord const& target,
+                       AgentEntryCoding agent_coding, std::optional<RecordHeads> const& heads);
+
 /// \brief Encoded section entries remembered across encodeRecordDelta calls, so that an entry
 ///   seen before is not encoded again. Not thread-safe.
 class RecordDeltaMemo {
