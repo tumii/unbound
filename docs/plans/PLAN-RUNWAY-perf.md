@@ -6,7 +6,7 @@ Owner: planner + developer.
 
 A piece becomes its own `PLAN-<slug>.md` in the template's shape.
 
-The exact sweep for structure, round and rope collisions, the tight grid boxes and the lean `stepWorld` are planned in `docs/plans/PLAN-RUNWAY-physics-exact.md` on `feature/physics-exact` (`git show feature/physics-exact:docs/plans/PLAN-RUNWAY-physics-exact.md`), not here.
+The exact sweep for structure, round and rope collisions, the tight grid boxes and the lean `stepWorld` are in the code (`docs/status/simulation.md`) and not part of this series.
 
 ## Goal of the series
 
