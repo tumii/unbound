@@ -489,6 +489,39 @@ TEST(GrappleCastExactTest, APlateBeyondHalfTheCombinedRadiusBehindAnAgentsFrontL
     }
 }
 
+// The flag's distance may be late by half the combined radius of hook and pole, so a plate farther
+// than that behind the pole's front never takes the hit; one in front of the pole always does.
+TEST(GrappleCastExactTest, APlateInFrontOfADroppedFlagsPoleWinsAndOneBehindItLoses) {
+    double const pole_radius = weapon::k_grapple_spec.flag_hit_radius.numerical_value_in(mm);
+    double const lateness = (pole_radius + hookRadiusMm()) / 2.0;
+    for (int shift = 0; shift < 1000; shift += 27) {
+        SCOPED_TRACE(shift);
+        FlagState flag;
+        flag.live.phase = FlagPhase::k_dropped;
+        flag.live.position =
+            Vec3Point<ExactLength>{exactLengthFromMm(5000 + shift), 0 * mm, 0 * mm};
+        std::vector<FlagState> const flags = {flag};
+        double const pole_front = 5000.0 + shift - pole_radius;
+        auto const cast_with_plate_at = [&](double face_mm) {
+            std::vector<StructurePrimitive> const solids = {plateAcross(k_k_dir_plus_x, face_mm)};
+            return grappleCast(k_k_origin, k_k_dir_plus_x, k_k_short_range, k_k_flat_map, solids,
+                               std::vector<PlayerState>{}, /*self=*/0,
+                               std::span<FlagState const>{flags});
+        };
+
+        GrappleHit const plate_first = cast_with_plate_at(pole_front - 100.0);
+        EXPECT_EQ(plate_first.kind, GrappleTargetKind::k_world);
+        EXPECT_NEAR(alongMm(plate_first, k_k_dir_plus_x), pole_front - 100.0 - hookRadiusMm(), 1.0);
+
+        for (double const behind_front : {lateness + 1.0, 2.0 * pole_radius}) {
+            GrappleHit const flag_first = cast_with_plate_at(pole_front + behind_front);
+            EXPECT_EQ(flag_first.kind, GrappleTargetKind::k_flag) << behind_front;
+            EXPECT_EQ(flag_first.target_id, 0u);
+            EXPECT_NEAR(alongMm(flag_first, k_k_dir_plus_x), 5000.0 + shift, 1.0);
+        }
+    }
+}
+
 TEST(GrappleCastExactTest, TerrainBeforeAnAgentAndAPlateWinsAndBehindEitherOfThemLoses) {
     GameMap const map = risingGroundMap();
     MilliMeterF64 const range = weapon::k_grapple_spec.range;

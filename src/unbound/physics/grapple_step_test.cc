@@ -3034,6 +3034,250 @@ TEST(UpdateRopePivotsTest, ARopeBentAtTheRimSwingsOntoTheShellWithoutASnap) {
     }
 }
 
+namespace {
+
+// A sloped pipe of a 300 mm wall centred two outer radii up, too long for its open ends to matter.
+StructurePrimitive wideSlopedPipe(double outer, double sweep, double slope, ArcEdge edge) {
+    StructurePrimitive pipe = openPipeAt(2.0 * outer, sweep, edge);
+    pipe.radius_mm = outer - pipe.thickness_mm;
+    pipe.length_mm = 40'000.0;
+    pipe.slope = slope;
+    return pipe;
+}
+
+template <typename Check>
+void forEachWideSlopedPipe(Check const& check) {
+    for (double const outer : {6000.0, 12'500.0}) {
+        for (double const sweep : {1.25 * std::numbers::pi, 1.5 * std::numbers::pi}) {
+            for (double const slope : k_gentle_slopes) {
+                for (ArcEdge const edge : {ArcEdge::k_straight, ArcEdge::k_rounded}) {
+                    SCOPED_TRACE(::testing::Message()
+                                 << "outer radius " << outer << " sweep " << sweep << " slope "
+                                 << slope << " rounded " << (edge == ArcEdge::k_rounded));
+                    check(wideSlopedPipe(outer, sweep, slope, edge));
+                }
+            }
+        }
+    }
+}
+
+// The place in the section y = 0 at `angle` from straight down toward +x, `from_axis` off the axis.
+Vec3<double> placeInSection(StructurePrimitive const& pipe, double angle, double from_axis) {
+    return {pipe.center_x_mm + from_axis * std::sin(angle), 0.0,
+            pipe.center_z_mm - from_axis * std::cos(angle)};
+}
+
+// One bend round the shell and one at a rim of the sweep's +x end, winding the same way.
+void expectShellAndRimOfThePlusXLip(AgentGrapple const& g) {
+    ASSERT_EQ(g.pivot_count, 2);
+    ASSERT_EQ(bendsOfKind(g, RopePivotKind::k_round), 1);
+    ASSERT_EQ(bendsOfKind(g, RopePivotKind::k_edge), 1);
+    EXPECT_EQ(g.pivots[0].winding, g.pivots[1].winding);
+    RopePivot const& rim = g.pivots[g.pivots[0].kind == RopePivotKind::k_edge ? 0 : 1];
+    EXPECT_EQ(rim.feature / 2, 1) << "ropePivotAxis: features 2 and 3 are the rims of end 1";
+    EXPECT_GT(toMillimeters(rim.owner_point.x), 0);
+}
+
+}  // namespace
+
+// One rope end rests above the opening; the other goes down outside the +x lip and in under the
+// pipe: the rope bends at the rim first and then swings on round the shell.
+TEST(UpdateRopePivotsTest, ARopeOverTheLipOfAWideSlopedPipeSwingsOnRoundItsShell) {
+    forEachWideSlopedPipe([](StructurePrimitive const& pipe) {
+        GameMap const map = flatMapWith({pipe});
+        double const outer = pipeOuterRadius(pipe);
+        double const centre = pipe.center_z_mm;
+        double const ends_z = placeInSection(pipe, pipe.sweep_rad / 2.0, outer).z;
+        std::vector<Vec3<double>> const way = {{outer + 1000.0, 0.0, ends_z + 1000.0},
+                                               {outer + 1000.0, 0.0, centre - outer},
+                                               {0.0, 0.0, centre - outer - 1000.0}};
+        auto const swing = [&](double rest_x, double step, bool owner_moves) {
+            SCOPED_TRACE(::testing::Message() << "resting at " << rest_x << " step " << step
+                                              << " owner " << owner_moves);
+            Vec3<Length> const resting = mmVec(rest_x, 0.0, ends_z + 1500.0);
+            AgentGrapple g = fixedRope();
+            bool rim_alone = false;
+            for (Vec3<double> const& place : placesAlong(way, step)) {
+                Vec3<Length> const moving = lengthsOf(place);
+                ASSERT_EQ(
+                    update(&g, owner_moves ? moving : resting, owner_moves ? resting : moving, map),
+                    RopeUpdate::k_intact)
+                    << place.x << " " << place.z;
+                rim_alone =
+                    rim_alone || (g.pivot_count == 1 && g.pivots[0].kind == RopePivotKind::k_edge);
+            }
+            EXPECT_TRUE(rim_alone) << "the rim comes before the shell";
+            expectShellAndRimOfThePlusXLip(g);
+        };
+        for (double const rest_x : {-0.2 * outer, 0.2 * outer}) {
+            for (double const step : {20.0, 300.0}) {
+                swing(rest_x, step, true);
+                swing(rest_x, step, false);
+            }
+        }
+    });
+}
+
+// A rope round the bottom of the shell of which one end comes round to just past the +x lip and
+// then crosses more than half the opening at once: it still lies over the lip it left the shell by.
+TEST(UpdateRopePivotsTest, ARopeEndCrossingTheOpeningInOneTickStaysOnTheLipItLeftBy) {
+    forEachWideSlopedPipe([](StructurePrimitive const& pipe) {
+        GameMap const map = flatMapWith({pipe});
+        double const outer = pipeOuterRadius(pipe);
+        double const from_axis = outer + 500.0;
+        double const lip = pipe.sweep_rad / 2.0;
+        double const opening = 2.0 * std::numbers::pi - pipe.sweep_rad;
+        Vec3<Length> const resting = mmVec(-outer - 2000.0, 0.0, pipe.center_z_mm - outer / 2.0);
+        auto const cross = [&](bool owner_moves) {
+            SCOPED_TRACE(::testing::Message() << "owner " << owner_moves);
+            AgentGrapple g = fixedRope();
+            auto const move_to = [&](double angle) {
+                Vec3<Length> const moving = lengthsOf(placeInSection(pipe, angle, from_axis));
+                ASSERT_EQ(
+                    update(&g, owner_moves ? moving : resting, owner_moves ? resting : moving, map),
+                    RopeUpdate::k_intact)
+                    << "at " << angle;
+            };
+            double const start = -std::numbers::pi / 6.0;
+            double const stop = lip + 0.1 * opening;
+            int const steps = static_cast<int>(std::ceil((stop - start) * from_axis / 20.0));
+            for (int k = 0; k <= steps; ++k) {
+                ASSERT_NO_FATAL_FAILURE(move_to(start + (stop - start) * k / steps));
+                if (k == 0) {
+                    ASSERT_EQ(g.pivot_count, 0) << "test setup: starts straight";
+                }
+            }
+            ASSERT_EQ(bendsOfKind(g, RopePivotKind::k_round), 1) << "test setup: round the shell";
+            ASSERT_NO_FATAL_FAILURE(move_to(lip + 0.6 * opening));
+            expectShellAndRimOfThePlusXLip(g);
+        };
+        cross(true);
+        cross(false);
+    });
+}
+
+// The lip has the rope's one edge pivot, so the edge of a box beside the pipe snaps it.
+TEST(UpdateRopePivotsTest, ARopeOnARoundedLipSnapsAtTheEdgeOfABox) {
+    StructurePrimitive const pipe = openPipeAt(5000.0, std::numbers::pi, ArcEdge::k_rounded);
+    StructurePrimitive const box = boxAt(5300.0, 0.0, 1500.0, 500.0, 2000.0, 1500.0);
+    Vec3<Length> const resting = mmVec(0.0, 0.0, 6500.0);
+    std::vector<Vec3<double>> const places =
+        placesAlong({{2000.0, 0.0, 5600.0}, {6500.0, 0.0, 5600.0}, {6500.0, 0.0, 1000.0}}, 20.0);
+    for (bool const owner_moves : {true, false}) {
+        SCOPED_TRACE(owner_moves);
+        auto const owner_at = [&](Vec3<double> const& p) {
+            return owner_moves ? lengthsOf(p) : resting;
+        };
+        auto const far_at = [&](Vec3<double> const& p) {
+            return owner_moves ? resting : lengthsOf(p);
+        };
+        GameMap const without_box = flatMapWith({pipe});
+        GameMap const with_box = flatMapWith({pipe, box});
+        AgentGrapple free = fixedRope();
+        AgentGrapple g = fixedRope();
+        bool snapped = false;
+        for (Vec3<double> const& place : places) {
+            SCOPED_TRACE(::testing::Message() << place.x << " " << place.z);
+            ASSERT_EQ(update(&free, owner_at(place), far_at(place), without_box),
+                      RopeUpdate::k_intact);
+            if (snapped) continue;
+            AgentGrapple const before = g;
+            snapped = update(&g, owner_at(place), far_at(place), with_box) == RopeUpdate::k_snapped;
+            if (snapped) {
+                EXPECT_TRUE(ropeMeets(free, owner_at(place), far_at(place), box));
+                ASSERT_EQ(before.pivot_count, 1);
+                EXPECT_EQ(before.pivots[0].kind, RopePivotKind::k_edge);
+                EXPECT_EQ(before.pivots[0].structure, 0);
+                EXPECT_EQ(g.pivot_count, before.pivot_count);
+                EXPECT_EQ(g.pivots, before.pivots);
+            } else {
+                ASSERT_FALSE(ropeMeets(g, owner_at(place), far_at(place), box));
+            }
+        }
+        EXPECT_TRUE(snapped);
+        EXPECT_EQ(free.pivot_count, 1) << "without the box the lip keeps the rope";
+    }
+}
+
+namespace {
+
+// A flying hook that swings behind an upright pole, so that the rope bends round the pole's +y side
+// and its far leg turns toward -y. The pole is structure 0, `others` follow.
+struct SwingBehindAPole {
+    Vec3<Length> owner = mmVec(0.0, -1000.0, 1500.0);
+    std::vector<Vec3<double>> places =
+        placesAlong({{7000.0, 2000.0, 1500.0}, {7000.0, -4000.0, 1500.0}}, 20.0);
+    GameMap map;
+    AgentGrapple rope = flyingRope();
+    AgentGrapple before_snap;
+
+    explicit SwingBehindAPole(std::vector<StructurePrimitive> const& others) {
+        std::vector<StructurePrimitive> structures = {poleAt(3000.0, 0.0, 1500.0, 300.0)};
+        structures.insert(structures.end(), others.begin(), others.end());
+        map = flatMapWith(std::move(structures));
+    }
+
+    RopeUpdate run() {
+        for (Vec3<double> const& place : places) {
+            before_snap = rope;
+            if (update(&rope, owner, lengthsOf(place), map) == RopeUpdate::k_snapped) {
+                return RopeUpdate::k_snapped;
+            }
+        }
+        return RopeUpdate::k_intact;
+    }
+
+    bool meets(StructurePrimitive const& solid) const {
+        return ropeMeets(rope, owner, lengthsOf(places.back()), solid);
+    }
+};
+
+}  // namespace
+
+TEST(UpdateRopePivotsTest, AFarLegBehindARoundPivotBendsAtTheNextStructure) {
+    StructurePrimitive const pole = poleAt(5000.0, -1500.0, 1500.0, 300.0);
+    StructurePrimitive const box = boxAt(5000.0, -2500.0, 1500.0, 300.0, 1300.0, 1500.0);
+
+    SwingBehindAPole alone({});
+    ASSERT_EQ(alone.run(), RopeUpdate::k_intact);
+    ASSERT_EQ(alone.rope.pivot_count, 1);
+    ASSERT_EQ(alone.rope.pivots[0].kind, RopePivotKind::k_round);
+
+    for (bool const at_box : {false, true}) {
+        SCOPED_TRACE(at_box);
+        StructurePrimitive const& next = at_box ? box : pole;
+        ASSERT_TRUE(alone.meets(next)) << "test setup: the far leg runs into it";
+        SwingBehindAPole scene({next});
+        ASSERT_EQ(scene.run(), RopeUpdate::k_intact);
+        ASSERT_EQ(scene.rope.pivot_count, 2);
+        EXPECT_EQ(scene.rope.pivots[0].kind, RopePivotKind::k_round);
+        EXPECT_EQ(scene.rope.pivots[0].structure, 0);
+        EXPECT_EQ(scene.rope.pivots[1].kind,
+                  at_box ? RopePivotKind::k_edge : RopePivotKind::k_round);
+        EXPECT_EQ(scene.rope.pivots[1].structure, 1);
+        EXPECT_FALSE(scene.meets(next));
+    }
+}
+
+// The same box, met by a rope that already bends at the edge of a wall before the pole.
+TEST(UpdateRopePivotsTest, AFarLegBehindARoundPivotSnapsAtABoxWhenTheRopeHasItsEdge) {
+    StructurePrimitive const wall = boxAt(1500.0, -2500.0, 1500.0, 10.0, 2500.0, 1500.0);
+    StructurePrimitive const box = boxAt(5000.0, -2500.0, 1500.0, 300.0, 1300.0, 1500.0);
+
+    SwingBehindAPole without_box({wall});
+    ASSERT_EQ(without_box.run(), RopeUpdate::k_intact);
+
+    SwingBehindAPole scene({wall, box});
+    EXPECT_EQ(scene.run(), RopeUpdate::k_snapped);
+    ASSERT_EQ(scene.before_snap.pivot_count, 2);
+    EXPECT_EQ(scene.before_snap.pivots[0].kind, RopePivotKind::k_edge);
+    EXPECT_EQ(scene.before_snap.pivots[0].structure, 1);
+    EXPECT_EQ(scene.before_snap.pivots[1].kind, RopePivotKind::k_round);
+    EXPECT_EQ(scene.before_snap.pivots[1].structure, 0);
+    EXPECT_EQ(scene.rope.pivot_count, scene.before_snap.pivot_count);
+    EXPECT_EQ(scene.rope.pivots, scene.before_snap.pivots);
+}
+
 // A rope slantwise round the inner side of a closed curved pipe: the cylinder that stands in for
 // the shell is straight, so the farther apart its contacts lie, the deeper they lie in the pipe.
 TEST(UpdateRopePivotsTest, AShellBendWithAContactDeepInsideTheShellIsNotKept) {
