@@ -28,6 +28,20 @@ namespace {
 ///   floor, two walls and one solid more.
 constexpr int k_body_legs = 4;
 
+/// \brief How many times a body is lifted at most at the start of one leg: a guard against a loop.
+constexpr int k_leg_rises = 3;
+
+/// \brief How far above the feet a step's top still counts as the floor the body stands on, in mm.
+constexpr double k_level_top_mm = 0.01;
+
+/// \brief The least length of a normal's part in the slice plane for the face to count there.
+constexpr double k_least_slice_share = 1e-6;
+
+/// \brief The least speed into a face, in mm/s, that a body is not left with.
+constexpr double k_speed_noise_mm_s = 1e-3;
+
+constexpr Vec3<double> k_up{0.0, 0.0, 1.0};
+
 /// \brief The unit horizontal part of `normal`.
 /// \pre `normal` is not vertical.
 Vec3<double> horizontalUnit(Vec3<double> const& normal) {
@@ -45,55 +59,113 @@ std::vector<SurfaceContact> contactsAt(SolidSet const& solids, Vec3<Length> cons
     return queryStructureContacts(solids, bottom, top, volume.radiusMm());
 }
 
-/// \brief Adds `hit` to `contacts` as a contact of depth 0 at its place in solid order, unless they
-///   have one with that solid.
-/// \pre `contacts` is in ascending solid order.
-void addContact(std::vector<SurfaceContact>& contacts, SolidHit const& hit) {
-    auto const at =
-        std::ranges::lower_bound(contacts, hit.solid_index, {}, &SurfaceContact::solid_index);
-    if (at != contacts.end() && at->solid_index == hit.solid_index) return;
-    contacts.insert(at, SurfaceContact{.normal = hit.hit.normal,
-                                       .penetration = Length{},
-                                       .point = hit.hit.point_mm * (1.0 * mm),
-                                       .solid_index = hit.solid_index});
+/// \brief A contact of depth 0 with the solid `solid_index`.
+SurfaceContact touchingContact(std::size_t solid_index, Vec3<double> const& normal,
+                               Vec3<Length> const& point) {
+    return {.normal = normal, .penetration = Length{}, .point = point, .solid_index = solid_index};
 }
 
-/// \brief What holds a body at the start of a leg: the faces it must not move into, and the steps
-///   ahead of it, both along the normal they resolve with.
-struct LegStart {
-    /// \brief The faces the motion leads into, then the other touched ones; a wall edge with its
-    ///   horizontal normal.
-    std::vector<SolidSlide> faces;
-    /// \brief The step edges the motion leads into, with their horizontal normals.
-    std::vector<SolidSlide> steps;
+/// \brief The contacts of the capsule at `feet`, where a sweep ended with `hit`: contactsAt's, and
+///   the solid it hit unless that is among them or is a step, in solid order.
+std::vector<SurfaceContact> endContacts(SolidSet const& solids, Vec3<Length> const& feet,
+                                        Capsule const& volume, std::optional<SolidHit> const& hit) {
+    std::vector<SurfaceContact> contacts = contactsAt(solids, feet, volume);
+    if (!hit.has_value()) return contacts;
+    auto const at =
+        std::ranges::lower_bound(contacts, hit->solid_index, {}, &SurfaceContact::solid_index);
+    if (at != contacts.end() && at->solid_index == hit->solid_index) return contacts;
+    SurfaceContact const met =
+        touchingContact(hit->solid_index, hit->hit.normal, hit->hit.point_mm * (1.0 * mm));
+    if (classifyLedgeContact(solids[met.solid_index], met, feet, volume) != LedgeContact::k_step) {
+        contacts.insert(at, met);
+    }
+    return contacts;
+}
+
+/// \brief The normal a face has for a body held to `constraint`: `normal`; in a clamped session its
+///   part in the slice plane as a unit vector, nullopt when that is shorter than
+///   k_least_slice_share.
+std::optional<Vec3<double>> heldNormal(Vec3<double> const& normal,
+                                       MovementConstraint const& constraint) {
+    if (!constraint.clamped()) return normal;
+    Vec3d const& along = constraint.slice().direction;
+    double const along_length = std::hypot(along.x, along.y);
+    Vec3<double> const line{along.x / along_length, along.y / along_length, 0.0};
+    Vec3<double> const part = line * dot(normal, line) + k_up * normal.z;
+    double const length = std::sqrt(dot(part, part));
+    if (length < k_least_slice_share) return std::nullopt;
+    return part * (1.0 / length);
+}
+
+/// \brief A step edge in a body's way, and how far its top lies above the feet.
+struct StepAhead {
+    SolidSlide edge;
+    Length rise{};
 };
 
-/// \brief Sorts the faces of `touched` by their ledge kind for the capsule `volume` at `feet`.
-/// \detail A slide `motion_mm` leads into only within rounding, and a step edge it does not lead
-///   into, are left out.
+/// \brief What a body touches at the start of a leg.
+struct LegStart {
+    /// \brief The faces the motion must not lead into, with the normals they resolve along: those
+    ///   the motion leads into, then the other touched ones.
+    std::vector<SolidSlide> faces;
+    /// \brief The step edges the motion slid along `faces` leads into.
+    std::vector<StepAhead> steps;
+    /// \brief The motion slid along `faces`, in mm.
+    Vec3<double> motion_mm;
+};
+
+/// \brief Sorts what the capsule `volume` at `feet` touches (`touched`) by ledge kind and slides
+///   `motion_mm` along the faces.
+/// \detail A step edge is a step when its top lies more than k_level_top_mm above the feet and its
+///   solid is not in `refused`; a lower top is a floor with the normal +z, a refused step a wall. A
+///   wall counts with its horizontal normal, and every normal is heldNormal's. A slide the motion
+///   leads into only within rounding is left out.
 LegStart legStart(SolidSet const& solids, TouchedSolids const& touched,
-                  Vec3<double> const& motion_mm, Vec3<Length> const& feet, Capsule const& volume) {
-    LegStart out;
-    auto const kind_of = [&](SolidSlide const& face) {
-        SurfaceContact const contact{.normal = face.normal,
-                                     .penetration = Length{},
-                                     .point = face.point,
-                                     .solid_index = face.solid_index};
-        return classifyLedgeContact(solids[face.solid_index], contact, feet, volume);
+                  Vec3<double> const& motion_mm, Vec3<Length> const& feet, Capsule const& volume,
+                  MovementConstraint const& constraint, std::span<std::size_t const> refused) {
+    LegStart start;
+    auto const sort_in = [&](SolidSlide face) {
+        StructurePrimitive const& solid = solids[face.solid_index];
+        SurfaceContact const contact = touchingContact(face.solid_index, face.normal, face.point);
+        LedgeContact const kind = classifyLedgeContact(solid, contact, feet, volume);
+        bool const climbable = kind == LedgeContact::k_step &&
+                               std::ranges::find(refused, face.solid_index) == refused.end();
+        if (climbable) {
+            Length const rise = stepRise(solid, contact, feet, volume);
+            if (rise > k_level_top_mm * mm) {
+                start.steps.push_back({face, rise});
+                return;
+            }
+            face.normal = k_up;
+        } else if (kind != LedgeContact::k_face) {
+            face.normal = horizontalUnit(face.normal);
+        }
+        std::optional<Vec3<double>> const held = heldNormal(face.normal, constraint);
+        if (!held.has_value()) return;
+        face.normal = *held;
+        start.faces.push_back(face);
     };
-    for (SolidSlide slide : touched.slides) {
-        if (dot(motion_mm, slide.normal) >= -k_touch_noise_mm) continue;
-        LedgeContact const kind = kind_of(slide);
-        if (kind != LedgeContact::k_face) slide.normal = horizontalUnit(slide.normal);
-        (kind == LedgeContact::k_step ? out.steps : out.faces).push_back(slide);
+    for (SolidSlide const& slide : touched.slides) {
+        if (dot(motion_mm, slide.normal) < -k_touch_noise_mm) sort_in(slide);
     }
-    for (SolidSlide rest : touched.rests) {
-        LedgeContact const kind = kind_of(rest);
-        if (kind == LedgeContact::k_step) continue;
-        if (kind == LedgeContact::k_wall) rest.normal = horizontalUnit(rest.normal);
-        out.faces.push_back(rest);
-    }
-    return out;
+    for (SolidSlide const& rest : touched.rests) sort_in(rest);
+    start.motion_mm = slideAlong(motion_mm, start.faces);
+    std::erase_if(start.steps, [&](StepAhead const& step) {
+        return dot(start.motion_mm, step.edge.normal) >= -k_touch_noise_mm;
+    });
+    return start;
+}
+
+/// \brief `velocity`, or its slideAlong part when it leads into one of `faces` by more than
+///   k_speed_noise_mm_s.
+Vec3<Speed> velocityAlong(Vec3<Speed> const& velocity, std::span<SolidSlide const> faces) {
+    Vec3<double> const v{velocity.x.numerical_value_in(mm / s),
+                         velocity.y.numerical_value_in(mm / s),
+                         velocity.z.numerical_value_in(mm / s)};
+    bool const leads_into_one = std::ranges::any_of(
+        faces, [&](SolidSlide const& face) { return dot(v, face.normal) < -k_speed_noise_mm_s; });
+    if (!leads_into_one) return velocity;
+    return slideAlong(v, faces) * (1.0 * mm / s);
 }
 
 }  // namespace
@@ -247,98 +319,97 @@ BodyContacts resolveBodyContacts(Vec3<Length> const& start_feet, Vec3<Speed> con
     }
 
     // Solid structures/deployables: move the capsule from its pre-step feet toward new_pos in
-    // straight legs. Each leg goes along every face the body touches at its start and ends at the
-    // first solid on its path; the solid it met is touched at the start of the next one.
+    // straight legs. A leg goes along every face the body touches at its start, once the body is up
+    // on the steps in its way, and ends at the first solid on its path; that solid is touched at
+    // the start of the next leg.
     if (!solids.empty()) {
-        Vec3<double> const up{0.0, 0.0, 1.0};
         Vec3<Length> from = start_feet;
+        Vec3<Length> rest = new_pos - start_feet;
+        Length climb{};
         std::vector<SurfaceContact> contacts;
-        /// \brief Moves the body from `from` by all of `motion`, and up onto the steps in its way;
-        ///   false, with nothing changed, when steppedSweepLift has no value for that move.
-        auto const step_over = [&](Vec3<Length> const& motion) {
-            std::optional<Length> const lift =
-                steppedSweepLift(solids, from, from + motion, volume);
-            if (!lift.has_value()) return false;
-            new_pos = from + motion;
-            new_pos.z += *lift;
-            step_lift += *lift;
-            if (*lift > Length{}) resolve_contact(up);
-            contacts.clear();
-            return true;
-        };
-        for (int leg = 1;; ++leg) {
-            MovingBody body = uprightBody(from, volume, new_pos - from);
+        std::vector<std::size_t> refused;
+        int leg = 1;
+        int rises = 0;
+        while (true) {
+            MovingBody body = uprightBody(from, volume, rest);
             TouchedSolids const touched = touchedSolids(solids, body, std::nullopt);
-            auto [faces, steps] = legStart(solids, touched, body.motion_mm, from, volume);
-            if (!touched.indices.empty()) new_pos = from;
-            for (SolidSlide const& face : faces) resolve_contact(face.normal);
-            Vec3<double> const whole_mm = body.motion_mm;
-            body.motion_mm = slideAlong(whole_mm, faces);
-            if (!steps.empty()) {
-                if (step_over(body.motion_mm * (1.0 * mm))) break;
-                for (SolidSlide const& step : steps) resolve_contact(step.normal);
-                faces.insert(faces.end(), steps.begin(), steps.end());
-                body.motion_mm = slideAlong(whole_mm, faces);
+            LegStart const start =
+                legStart(solids, touched, body.motion_mm, from, volume, constraint, refused);
+            new_pos = from;
+            for (SolidSlide const& face : start.faces) resolve_contact(face.normal);
+            new_v = velocityAlong(new_v, start.faces);
+            body.motion_mm = start.motion_mm;
+            Vec3<Length> const motion = body.motion_mm * (1.0 * mm);
+
+            if (!start.steps.empty()) {
+                Length const rise = std::ranges::max(start.steps, {}, &StepAhead::rise).rise;
+                if (rises < k_leg_rises && verticalWay(solids, from, volume, rise) >= rise) {
+                    resolve_contact(k_up);
+                    from.z += rise;
+                    climb += rise;
+                    ++rises;
+                    rest = {motion.x, motion.y, std::max(motion.z, Length{})};
+                } else {
+                    for (StepAhead const& step : start.steps) {
+                        refused.push_back(step.edge.solid_index);
+                    }
+                }
+                continue;
             }
 
             SweepEnd const end = sweepPastTouched(solids, body, touched, 0.0);
-            contacts.clear();
-            if (!end.hit.has_value() && touched.indices.empty()) break;
-            Vec3<Length> const motion = body.motion_mm * (1.0 * mm);
-            new_pos = from + (end.bottom_mm - body.bottom_mm) * (1.0 * mm);
-            contacts = contactsAt(solids, new_pos, volume);
-            if (!end.hit.has_value()) break;
-
-            addContact(contacts, *end.hit);
-            Vec3<Length> const base{new_pos.x, new_pos.y, std::max(new_pos.z, from.z)};
-            bool step_met = false;
-            bool other_met = false;
-            for (SurfaceContact const& c : contacts) {
-                if (std::ranges::find(touched.indices, c.solid_index) != touched.indices.end()) {
-                    continue;
-                }
-                bool const is_step = classifyLedgeContact(solids[c.solid_index], c, base, volume) ==
-                                     LedgeContact::k_step;
-                (is_step ? step_met : other_met) = true;
+            bool const free = !end.hit.has_value() && touched.indices.empty();
+            if (free && climb <= Length{}) {
+                new_pos = from + rest;
+                break;
             }
-            if (step_met && !other_met && step_over(motion)) break;
-            if (step_met || leg == k_body_legs) break;
-            Vec3<Length> const goal = from + motion;
-            from = new_pos;
-            new_pos = goal;
+            new_pos = from + (end.bottom_mm - body.bottom_mm) * (1.0 * mm);
+            if (end.hit.has_value() && leg < k_body_legs) {
+                rest = from + motion - new_pos;
+                from = new_pos;
+                refused.clear();
+                ++leg;
+                rises = 0;
+                continue;
+            }
+            if (climb > Length{}) {
+                Length const down = verticalWay(solids, new_pos, volume, -climb);
+                new_pos.z += down;
+                step_lift += climb + down;
+            }
+            contacts = endContacts(solids, new_pos, volume, end.hit);
+            break;
         }
 
-        Vec3<Length> const base{new_pos.x, new_pos.y, std::max(new_pos.z, from.z)};
         std::vector<LedgeContact> kinds;
         kinds.reserve(contacts.size());
         for (SurfaceContact const& c : contacts) {
-            kinds.push_back(classifyLedgeContact(solids[c.solid_index], c, base, volume));
+            kinds.push_back(classifyLedgeContact(solids[c.solid_index], c, new_pos, volume));
         }
+        auto const resolve_all = [&](LedgeContact kind, auto const& resolve) {
+            for (std::size_t i = 0; i < contacts.size(); ++i) {
+                if (kinds[i] == kind) resolve(contacts[i]);
+            }
+        };
         auto const resolve_wall = [&](SurfaceContact const& c) {
             Vec3<double> const out = horizontalUnit(c.normal);
             new_pos = new_pos + out * wallSeparation(solids[c.solid_index], new_pos, volume, out);
             resolve_contact(out);
         };
-        for (std::size_t i = 0; i < contacts.size(); ++i) {
-            if (kinds[i] == LedgeContact::k_face) {
-                new_pos = new_pos + contacts[i].normal * contacts[i].penetration;
-                resolve_contact(contacts[i].normal);
-            } else if (kinds[i] == LedgeContact::k_wall) {
-                resolve_wall(contacts[i]);
-            }
-        }
+        resolve_all(LedgeContact::k_face, [&](SurfaceContact const& c) {
+            new_pos = new_pos + c.normal * c.penetration;
+            resolve_contact(c.normal);
+        });
+        resolve_all(LedgeContact::k_wall, resolve_wall);
         if (std::ranges::find(kinds, LedgeContact::k_step) != kinds.end()) {
-            Length const dip = std::max(Length{from.z - new_pos.z}, Length{});
             std::optional<Length> const lift =
-                stepLift(solids, new_pos, volume, k_step_height_mm * mm + dip);
-            if (lift.has_value()) {
+                stepLift(solids, new_pos, volume, k_step_height_mm * mm);
+            if (!lift.has_value()) {
+                resolve_all(LedgeContact::k_step, resolve_wall);
+            } else if (*lift > Length{}) {
                 new_pos.z += *lift;
                 step_lift += *lift;
-                if (*lift > Length{}) resolve_contact(up);
-            } else {
-                for (std::size_t i = 0; i < contacts.size(); ++i) {
-                    if (kinds[i] == LedgeContact::k_step) resolve_wall(contacts[i]);
-                }
+                resolve_contact(k_up);
             }
         }
     }
@@ -401,7 +472,7 @@ BodyContacts resolveBodyContacts(Vec3<Length> const& start_feet, Vec3<Speed> con
             resolve_contact(contact1.ceiling->normal);
         }
     }
-    // ISSUE 26-12-22-54 Rising ground presses a body into the solid above it
+    // ISSUE 26-12-22-54 Ground or ceiling presses a body into a solid
     if (contact1.ground && new_pos.z < contact1.ground->height_mm) {
         new_pos.z = contact1.ground->height_mm;
         resolve_contact(contact1.ground->normal);

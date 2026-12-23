@@ -94,6 +94,21 @@ enum class LedgeContact : std::uint8_t { k_face, k_step, k_wall };
 [[nodiscard]] MovingBody uprightBody(Vec3<Length> const& feet, Capsule const& volume,
                                      Vec3<Length> const& motion);
 
+/// \brief How far the walkable top of `solid` behind `contact` lies above the feet.
+/// \pre classifyLedgeContact with the same arguments is k_step.
+/// \detail The top classifyLedgeContact compares with k_step_height_mm, less feet.z: at most
+///   k_step_height_mm, and negative when the top lies below the feet. Pure.
+[[nodiscard]] Length stepRise(StructurePrimitive const& solid, SurfaceContact const& contact,
+                              Vec3<Length> const& feet, Capsule const& volume);
+
+/// \brief How far the capsule at `feet` gets straight up (`height` > 0) or down (< 0), with the
+///   sign of `height`.
+/// \detail `height` when nothing is in the way, its part up to the first solid otherwise, 0 when a
+///   solid the capsule touches is in the way (touchedSolids shortens the motion). A solid it
+///   touches and moves along or away from is not in the way. Pure.
+[[nodiscard]] Length verticalWay(SolidSet const& solids, Vec3<Length> const& feet,
+                                 Capsule const& volume, Length height);
+
 /// \brief The step lift at `end_feet` for a body that moves from `start_feet` to `end_feet`, or
 ///   std::nullopt when the path raised by k_step_height_mm is not free.
 /// \detail std::nullopt when the capsule, raised by k_step_height_mm, does not get from start to
