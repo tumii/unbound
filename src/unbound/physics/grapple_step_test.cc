@@ -2711,27 +2711,132 @@ TEST(UpdateRopePivotsTest, ARopeRoundAPipeSlidesPastTheJointToTheNextPiece) {
     EXPECT_EQ(g.pivots[0].structure, 1);
 }
 
-// The rope lies round the underside of a half pipe; the owner climbs beside it and comes in over
-// the lip, so the bend turns past the end of the shell and onto the rim.
-TEST(UpdateRopePivotsTest, ARopeUnderAHalfPipeLiesRoundTheShellAndThenBendsAtTheRim) {
-    StructurePrimitive const pipe = openPipeAt(5000.0, std::numbers::pi, ArcEdge::k_rounded);
-    GameMap const map = flatMapWith({pipe});
+namespace {
+
+// The places of a rope end moving along `way` in steps of at most `step_mm`.
+std::vector<Vec3<double>> placesAlong(std::vector<Vec3<double>> const& way, double step_mm) {
+    std::vector<Vec3<double>> places = {way.front()};
+    for (std::size_t i = 1; i < way.size(); ++i) {
+        Vec3<double> const leg = way[i] - way[i - 1];
+        int const steps = static_cast<int>(std::ceil(magnitude(leg) / step_mm));
+        for (int k = 1; k <= steps; ++k) {
+            places.push_back(way[i - 1] + leg * (static_cast<double>(k) / steps));
+        }
+    }
+    return places;
+}
+
+int bendsOfKind(AgentGrapple const& g, RopePivotKind kind) {
+    int n = 0;
+    for (std::uint8_t i = 0; i < g.pivot_count; ++i) n += g.pivots[i].kind == kind ? 1 : 0;
+    return n;
+}
+
+// From beside and below a pipe centred at 5 m, up beside it and in over its +x lip.
+std::vector<Vec3<double>> const k_up_and_in = {
+    {6000.0, 0.0, 1500.0}, {6000.0, 300.0, 9000.0}, {2000.0, 600.0, 9000.0}};
+
+// 2 and 90 m/s, in mm per tick.
+constexpr std::array<double, 2> k_slow_and_fast = {20.0, 900.0};
+
+}  // namespace
+
+// One rope end stands beside and below a half pipe; the other climbs on the far side, comes in over
+// the lip and goes back the same way.
+TEST(UpdateRopePivotsTest, ARopeRoundAHalfPipePassesFromTheShellOverTheRimAndBack) {
+    Vec3<double> const standing{-6000.0, 0.0, 1500.0};
+    for (ArcEdge const edge : {ArcEdge::k_straight, ArcEdge::k_rounded}) {
+        StructurePrimitive const pipe = openPipeAt(5000.0, std::numbers::pi, edge);
+        GameMap const map = flatMapWith({pipe});
+        for (double const step : k_slow_and_fast) {
+            for (bool const owner_moves : {true, false}) {
+                SCOPED_TRACE(::testing::Message() << "rounded " << (edge == ArcEdge::k_rounded)
+                                                  << " step " << step << " owner " << owner_moves);
+                AgentGrapple g = fixedRope();
+                auto const move_to = [&](Vec3<double> const& place) {
+                    Vec3<Length> const owner = lengthsOf(owner_moves ? place : standing);
+                    Vec3<Length> const far = lengthsOf(owner_moves ? standing : place);
+                    ASSERT_EQ(update(&g, owner, far, map), RopeUpdate::k_intact);
+                    ASSERT_FALSE(ropeMeets(g, owner, far, pipe));
+                };
+                auto const length_at = [&](Vec3<double> const& place) {
+                    return ropeLengthMm(g, lengthsOf(owner_moves ? place : standing),
+                                        lengthsOf(owner_moves ? standing : place), map);
+                };
+                std::vector<Vec3<double>> places = placesAlong(k_up_and_in, step);
+                bool shell_alone = false;
+                for (Vec3<double> const& place : places) {
+                    ASSERT_NO_FATAL_FAILURE(move_to(place)) << place.x << " " << place.z;
+                    shell_alone = shell_alone || (g.pivot_count == 1 &&
+                                                  g.pivots[0].kind == RopePivotKind::k_round);
+                    if (place.z == places.front().z) {
+                        ASSERT_EQ(g.pivot_count, 0) << "test setup: starts straight";
+                    }
+                }
+                EXPECT_TRUE(shell_alone) << "the shell comes before the rim";
+                ASSERT_EQ(g.pivot_count, 2);
+                RopePivot const& moving_side = g.pivots[owner_moves ? 0 : 1];
+                RopePivot const& standing_side = g.pivots[owner_moves ? 1 : 0];
+                EXPECT_EQ(moving_side.kind, RopePivotKind::k_edge);
+                EXPECT_EQ(standing_side.kind, RopePivotKind::k_round);
+
+                std::reverse(places.begin(), places.end());
+                shell_alone = false;
+                for (Vec3<double> const& place : places) {
+                    ASSERT_NO_FATAL_FAILURE(move_to(place)) << place.x << " " << place.z;
+                    shell_alone = shell_alone || (g.pivot_count == 1 &&
+                                                  g.pivots[0].kind == RopePivotKind::k_round);
+                    if (shell_alone) {
+                        EXPECT_EQ(bendsOfKind(g, RopePivotKind::k_edge), 0) << place.z;
+                    }
+                }
+                EXPECT_TRUE(shell_alone) << "the rim goes before the shell";
+                EXPECT_EQ(g.pivot_count, 0);
+                EXPECT_NEAR(length_at(places.back()), magnitude(places.back() - standing), 1e-6);
+            }
+        }
+    }
+}
+
+TEST(UpdateRopePivotsTest, ARopeFromTheShellPulledDownIntoTheHalfPipeSnapsAtAFlatRimsInnerEdge) {
     Vec3<Length> const far = mmVec(-6000.0, 0.0, 1500.0);
-    AgentGrapple g = fixedRope();
-    bool shell = false;
-    bool rim = false;
-    RopeUpdate const result =
-        walkOwner(&g, {{6000.0, 0.0, 1500.0}, {6000.0, 0.0, 9000.0}, {2000.0, 0.0, 9000.0}}, 20.0,
-                  far, map, [&](Vec3<Length> const& owner) {
-                      for (std::uint8_t i = 0; i < g.pivot_count; ++i) {
-                          shell = shell || g.pivots[i].kind == RopePivotKind::k_round;
-                          rim = rim || (shell && g.pivots[i].kind == RopePivotKind::k_edge);
-                      }
-                      ASSERT_FALSE(ropeMeets(g, owner, far, pipe)) << owner.x << " " << owner.z;
-                  });
-    EXPECT_EQ(result, RopeUpdate::k_intact);
-    EXPECT_TRUE(shell);
-    EXPECT_TRUE(rim);
+    std::vector<Vec3<double>> way = k_up_and_in;
+    way.push_back({1000.0, 600.0, 3500.0});
+    for (ArcEdge const edge : {ArcEdge::k_straight, ArcEdge::k_rounded}) {
+        for (double const step : k_slow_and_fast) {
+            SCOPED_TRACE(::testing::Message()
+                         << "rounded " << (edge == ArcEdge::k_rounded) << " step " << step);
+            StructurePrimitive const pipe = openPipeAt(5000.0, std::numbers::pi, edge);
+            GameMap const map = flatMapWith({pipe});
+            AgentGrapple g = fixedRope();
+            RopeUpdate const result = walkOwner(
+                &g, way, step, far, map,
+                [&](Vec3<Length> const& owner) { ASSERT_FALSE(ropeMeets(g, owner, far, pipe)); });
+            EXPECT_EQ(result,
+                      edge == ArcEdge::k_straight ? RopeUpdate::k_snapped : RopeUpdate::k_intact);
+            EXPECT_EQ(bendsOfKind(g, RopePivotKind::k_edge), 1) << "it had passed the outer edge";
+        }
+    }
+}
+
+// Whether the rope then keeps to a curved pipe is not promised.
+TEST(UpdateRopePivotsTest, ARopeRoundACurvedHalfPipeBends) {
+    StructurePrimitive pipe = openPipeAt(5000.0, std::numbers::pi, ArcEdge::k_rounded);
+    pipe.kind = StructureKind::k_bend;
+    pipe.length_mm = 0.0;
+    pipe.bend_radius_mm = 12'000.0;
+    pipe.center_x_mm = -pipe.bend_radius_mm;
+    pipe.bend_rad = 1.0;
+    pipe.yaw_rad = -0.5;
+    GameMap const map = flatMapWith({pipe});
+    for (double const step : k_slow_and_fast) {
+        AgentGrapple g = fixedRope();
+        bool bent = false;
+        static_cast<void>(
+            walkOwner(&g, k_up_and_in, step, mmVec(-6000.0, 0.0, 1500.0), map,
+                      [&](Vec3<Length> const&) { bent = bent || g.pivot_count > 0; }));
+        EXPECT_TRUE(bent) << step;
+    }
 }
 
 TEST(UpdateRopePivotsTest, ALegFromInsideAPipeThroughItsWallFarFromEveryRimSnaps) {
@@ -2744,7 +2849,65 @@ TEST(UpdateRopePivotsTest, ALegFromInsideAPipeThroughItsWallFarFromEveryRimSnaps
     EXPECT_EQ(g.pivot_count, 0);
 }
 
-TEST(UpdateRopePivotsTest, ARopeOverTheEdgeOfFlushBlocksSlidesPastTheirJoint) {
+// The owner passes the end of the edge the rope bends over until the leg from there meets a solid:
+// another edge takes the bend's place in that tick.
+TEST(UpdateRopePivotsTest, AnEdgeTheRopeHasPassedTheEndOfIsReplacedByTheNextOneWithoutASnap) {
+    struct Setup {
+        std::vector<StructurePrimitive> blocks;
+        Vec3<double> far;
+        Vec3<double> from;
+        Vec3<double> to;
+        int steps;
+    };
+    // Round the corner of one box, and from one of two flush boxes to the other.
+    std::vector<Setup> const setups = {{{boxAt(0.0, -500.0, 5000.0, 500.0, 500.0, 1500.0)},
+                                        {-500.0, -2500.0, 3000.0},
+                                        {-2500.0, 3500.0, 5000.0},
+                                        {5000.0, 3500.0, 5000.0},
+                                        375},
+                                       {{boxAt(0.0, -500.0, 5000.0, 1500.0, 500.0, 1000.0),
+                                         boxAt(0.0, 500.0, 5000.0, 1500.0, 500.0, 1000.0)},
+                                        {0.0, 6000.0, 4000.0},
+                                        {2000.0, -1500.0, 4000.0},
+                                        {-1000.0, -5000.0, 7000.0},
+                                        275}};
+    for (Setup const& setup : setups) {
+        SCOPED_TRACE(::testing::Message() << setup.blocks.size() << " blocks");
+        GameMap const map = flatMapWith(setup.blocks);
+        Vec3<Length> const far = lengthsOf(setup.far);
+        AgentGrapple g = fixedRope();
+        int replaced = 0;
+        for (int k = 0; k <= setup.steps && replaced == 0; ++k) {
+            SCOPED_TRACE(::testing::Message() << "step " << k);
+            auto const owner_at = [&](int step) {
+                Vec3<double> const p = setup.from + (setup.to - setup.from) *
+                                                        (static_cast<double>(step) / setup.steps);
+                return mmVec(std::round(p.x), std::round(p.y), std::round(p.z));
+            };
+            Vec3<Length> const owner = owner_at(k);
+            AgentGrapple const before = g;
+            ASSERT_EQ(update(&g, owner, far, map), RopeUpdate::k_intact);
+            for (StructurePrimitive const& block : map.structures) {
+                EXPECT_FALSE(ropeMeets(g, owner, far, block));
+            }
+            if (before.pivot_count == 0) continue;
+            ASSERT_EQ(g.pivot_count, 1);
+            ASSERT_EQ(g.pivots[0].kind, RopePivotKind::k_edge);
+            if (g.pivots[0].structure == before.pivots[0].structure &&
+                g.pivots[0].feature == before.pivots[0].feature) {
+                continue;
+            }
+            ++replaced;
+            Vec3<Length> const last = owner_at(k - 1);
+            EXPECT_NEAR(ropeLengthMm(g, owner, far, map), ropeLengthMm(before, last, far, map),
+                        magnitude(mmDoubles(owner - last)) + 1.0)
+                << "the rope does not jump";
+        }
+        EXPECT_EQ(replaced, 1);
+    }
+}
+
+TEST(UpdateRopePivotsTest, ABendOnTheEdgeOfFlushBlocksWaitsAtTheirJointWhileItsLegsAreClear) {
     GameMap const map = flatMapWith({boxAt(5000.0, -1500.0, 1000.0, 1000.0, 1500.0, 1000.0),
                                      boxAt(5000.0, 1500.0, 1000.0, 1000.0, 1500.0, 1000.0)});
     Vec3<Length> const far = mmVec(9000.0, 0.0, 2800.0);
@@ -2753,12 +2916,14 @@ TEST(UpdateRopePivotsTest, ARopeOverTheEdgeOfFlushBlocksSlidesPastTheirJoint) {
                                         20.0, far, map, [&](Vec3<Length> const& owner) {
                                             ASSERT_EQ(g.pivot_count, 1);
                                             EXPECT_EQ(g.pivots[0].kind, RopePivotKind::k_edge);
+                                            EXPECT_EQ(g.pivots[0].structure, 0);
                                             for (StructurePrimitive const& block : map.structures) {
                                                 EXPECT_FALSE(ropeMeets(g, owner, far, block))
                                                     << owner.y;
                                             }
                                         });
     EXPECT_EQ(result, RopeUpdate::k_intact);
+    EXPECT_NEAR(pointMm(g.pivots[0].owner_point).y, 0.0, 1.0) << "at the joint";
 }
 
 namespace {
@@ -3169,6 +3334,37 @@ TEST(LauncherGrappleTest, WhenTheUpdateSnapsItIsTheStoredGrapple) {
                       scene.owner.live.grapple);
 }
 
+// A block behind the launcher, out of the rope's way: inside it or within a rope radius of it the
+// stored bends stand, farther off those of the update.
+TEST(LauncherGrappleTest, ALauncherInOrTouchingAStructureKeepsTheStoredBends) {
+    for (bool const blocks_launcher : {true, false}) {
+        for (double const gap : {-100.0, 10.0, 20.0}) {
+            SCOPED_TRACE(::testing::Message()
+                         << "corner before the launcher " << blocks_launcher << " gap " << gap);
+            LauncherScene scene(blocks_launcher);
+            Vec3<double> const ahead = cross(Vec3<double>{0.0, 0.0, 1.0}, scene.side);
+            double const half = 500.0;
+            Vec3<double> const behind = mmDoubles(scene.launcher) - ahead * (half + gap);
+            StructurePrimitive block = boxAt(behind.x, behind.y, behind.z, half, half, half);
+            block.yaw_rad = std::atan2(ahead.y, ahead.x);
+            scene.map.structures.push_back(block);
+            AgentGrapple const& stored = scene.owner.live.grapple;
+            AgentGrapple updated = stored;
+            RopeUpdate const result = update(&updated, scene.launcher, scene.anchor, scene.map);
+            if (gap > 0.0) {
+                ASSERT_EQ(result, RopeUpdate::k_intact) << "test setup";
+                ASSERT_NE(updated.pivot_count, stored.pivot_count) << "test setup";
+            }
+            AgentGrapple const drawn = launcherGrapple(scene.owner, std::nullopt, scene.map);
+            if (gap < grappleRow().rope_radius.numerical_value_in(mm)) {
+                expectSameGrapple(drawn, stored);
+            } else {
+                expectSameGrapple(drawn, updated);
+            }
+        }
+    }
+}
+
 // The owner sinks beside a three-quarter pipe, hooked inside it over its lip, looking all ways:
 // where the bulging shell stands between its launcher and the lip but not between its centre and
 // the lip.
@@ -3195,7 +3391,11 @@ TEST(LauncherGrappleTest, APipesShellBetweenTheLauncherAndTheLipAddsABendRoundIt
                 owner.live.look.view_yaw = static_cast<std::uint16_t>(yaw);
                 owner.live.look.view_pitch = n % 2 == 0 ? 0 : -12'000;
                 Vec3<Length> const launcher = grappleOwnerEnd(owner, std::nullopt);
-                if (sweepMeets(pipe, mmDoubles(launcher), mmDoubles(launcher)) ||
+                MovingBody const beside_the_launcher{
+                    .bottom_mm = mmDoubles(launcher),
+                    .motion_mm = {},
+                    .radius_mm = grappleRow().rope_radius.numerical_value_in(mm) + 1.0};
+                if (firstHit(pipe, beside_the_launcher).has_value() ||
                     !sweepMeets(pipe, mmDoubles(launcher), pointMm(stored.pivots[0].owner_point))) {
                     continue;
                 }
