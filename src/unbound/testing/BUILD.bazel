@@ -40,6 +40,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/world:map_data",
+        "//unbound/common:vec3",
         "//unbound/structure:structure_primitive",
     ],
 )

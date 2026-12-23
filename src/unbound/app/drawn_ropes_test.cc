@@ -6,13 +6,13 @@
 
 #include <cmath>
 #include <cstdint>
-#include <numbers>
 #include <optional>
 #include <vector>
 
 #include "src/unbound/physics/grapple_step.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/testing/agent_fixtures.hpp"
+#include "src/unbound/testing/structure_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
@@ -70,20 +70,9 @@ struct RopeScene {
         p.live.grapple.target_id = 999;
         p.live.grapple.attach_length_mm = 8000;
         p.live.grapple.anchor = pointAt(centre + ahead * 8000.0);
-        double const half = 1000.0;
-        Vec3<double> const block =
-            centre + ahead * 2000.0 +
-            side * (0.375 * std::hypot(off.x, off.y) + half * std::numbers::sqrt2);
-        StructurePrimitive corner;
-        corner.kind = StructureKind::k_box;
-        corner.center_x_mm = block.x;
-        corner.center_y_mm = block.y;
-        corner.center_z_mm = block.z;
-        corner.half_x_mm = half;
-        corner.half_y_mm = half;
-        corner.half_z_mm = 20'000.0;
-        corner.yaw_rad = std::atan2(side.y, side.x) + std::numbers::pi / 4.0;
-        map.structures.push_back(corner);
+        Vec3<double> const corner =
+            centre + ahead * 2000.0 + side * (0.375 * std::hypot(off.x, off.y));
+        map.structures.push_back(testing::cornerPointing(corner, side * -1.0));
         return p;
     }
 };

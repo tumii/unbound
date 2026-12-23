@@ -2864,16 +2864,6 @@ TEST(UpdateRopePivotsTest, TheFirstBendAtATowersFlatEndLeavesBothLegsOutOfTheTow
 
 namespace {
 
-// A tall block whose upright corner points toward +`out` (a unit direction in the ground plane) and
-// ends at `corner`.
-StructurePrimitive cornerPointing(Vec3<double> const& corner, Vec3<double> const& out) {
-    double const half = 1000.0;
-    Vec3<double> const centre = corner - out * (half * std::numbers::sqrt2);
-    StructurePrimitive b = boxAt(centre.x, centre.y, centre.z, half, half, 20'000.0);
-    b.yaw_rad = std::atan2(out.y, out.x) + std::numbers::pi / 4.0;
-    return b;
-}
-
 // An owner at rest with a stretched, straight rope of 8 m along +x whose stored bends know nothing
 // of a corner that pushes it `aside_mm` sideways in its middle.
 struct PushedRope {
@@ -2887,7 +2877,7 @@ struct PushedRope {
         owner.live.grapple.attach_length_mm = 5000;
         owner.live.grapple.anchor = pointAt(8000.0, 0.0, z);
         world.agents = {owner};
-        map = flatMapWith({cornerPointing({4000.0, aside_mm, z}, {0.0, 1.0, 0.0})});
+        map = flatMapWith({testing::cornerPointing({4000.0, aside_mm, z}, {0.0, 1.0, 0.0})});
     }
     // How much longer than the straight rope the bent one is.
     double detourMm() const {
@@ -2971,7 +2961,7 @@ struct BesideAWall {
         std::vector<StructurePrimitive> solids = {
             boxAt(0.0, wall_face_mm + 500.0, 5000.0, 30'000.0, 500.0, 5000.0),
             boxAt(40'500.0, 0.0, 5000.0, 500.0, 300.0, 5000.0)};
-        if (bent) solids.push_back(cornerPointing({20'000.0, 100.0, z}, {0.0, 1.0, 0.0}));
+        if (bent) solids.push_back(testing::cornerPointing({20'000.0, 100.0, z}, {0.0, 1.0, 0.0}));
         map = flatMapWith(std::move(solids));
         owner.live.grapple = ropeHookedTo(1);
         owner.live.grapple.attach_length_mm = 40'000;
@@ -3095,7 +3085,7 @@ struct LauncherScene {
         Vec3<double> const ahead = cross(Vec3<double>{0.0, 0.0, 1.0}, side);
         Vec3<double> const hook = centre + ahead * 8000.0;
         Vec3<double> const corner = centre + ahead * 2000.0 + side * (0.5 * between_mm);
-        map = flatMapWith({cornerPointing(corner, side * (blocks_launcher ? -1.0 : 1.0))});
+        map = flatMapWith({testing::cornerPointing(corner, side * (blocks_launcher ? -1.0 : 1.0))});
         owner.live.grapple = fixedRope();
         owner.live.grapple.anchor = pointAt(hook.x, hook.y, hook.z);
         owner.live.grapple.attach_length_mm = 8000;

@@ -143,6 +143,15 @@ enum class RopeUpdate : std::uint8_t { k_intact, k_snapped };
 ///        `pivots[0]` (`pivots[1].owner_point` or `far_end`). A `k_edge` whose two legs, X to its
 ///        far contact (without the anchor's structure when X is the anchor) and its owner contact
 ///        to `owner_end`, meet no solid replaces `pivots[0]`. Anything else snaps.
+///      - No contact, no change: a clamped `pivots[0]` whose owner leg is clear stays at the end of
+///        its edge, however far past it the owner is. So a bend on the edge of flush blocks waits
+///        at their joint; the next block's edge takes it only once the leg from there to the owner
+///        meets a solid, or after step 2 has dropped it because the straight way was clear.
+///      - From a pipe's shell to its rim: a rim the owner leg meets while the shell's pivot holds
+///        is added in front of it. When a contact passes the end of the sweep first, step 2 drops
+///        that pivot and this step starts again from the straight leg, which bends at a rim only
+///        when that rim is within reach of it. Otherwise the rope snaps: going from the shell over
+///        the rim is not promised.
 ///   4. Far leg, whenever at least one pivot exists, also when the far end stands still (a pivot
 ///      can shift): the same as 3 with the sweep `pivots[last].far_point`->`far_end`, A =
 ///      `far_end`, P = `pivots[last].far_point`; the anchor's structure is excluded (step 5
@@ -256,8 +265,10 @@ void applyGrappleTethers(WorldState* next, GameMap const& map, SolidSet solids, 
 ///   `updateRopePivots` from `grappleOwnerEnd(owner, clamp)` to its `anchor` over `SolidSet{map}`
 ///   (no deployables), so a bend that does not hold from there is gone and one that is needed is
 ///   added; only `pivots` and `pivot_count` differ. The stored grapple itself when that update
-///   snaps and in every other phase. Never write it back to a world: bends, band and pull stay
-///   those of the capsule centre. Pure.
+///   snaps, when a structure of `map` holds the launcher inside or lies within
+///   `Grapple::rope_radius` of it (from there the update finds a bend at one place and none a
+///   millimetre on), and in every other phase. Never write it back to a world: bends, band and
+///   pull stay those of the capsule centre. Pure.
 [[nodiscard]] AgentGrapple launcherGrapple(PlayerState const& owner,
                                            std::optional<Slice> const& clamp, GameMap const& map);
 

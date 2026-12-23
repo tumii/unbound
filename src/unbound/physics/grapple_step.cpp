@@ -1075,9 +1075,13 @@ AgentGrapple launcherGrapple(PlayerState const& owner, std::optional<Slice> cons
     if (stored.phase != GrapplePhase::k_flying && stored.phase != GrapplePhase::k_attached) {
         return stored;
     }
+    Vec3<Length> const launcher = grappleOwnerEnd(owner, clamp);
+    SolidSet const structures{map};
+    MovingBody const muzzle{toMm(launcher), Vec3<double>{}, k_rope_radius_mm, 0.0};
+    if (firstSolidHit(structures, muzzle).has_value()) return stored;
     AgentGrapple solved = stored;
-    RopeUpdate const update = updateRopePivots(&solved, grappleOwnerEnd(owner, clamp),
-                                               toLengthVec(stored.anchor), map, SolidSet{map});
+    RopeUpdate const update =
+        updateRopePivots(&solved, launcher, toLengthVec(stored.anchor), map, structures);
     return update == RopeUpdate::k_snapped ? stored : solved;
 }
 
