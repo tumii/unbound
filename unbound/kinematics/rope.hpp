@@ -34,6 +34,10 @@ struct RopeAxis {
     double taper = 0.0;  ///< Radius gained per mm along `direction`; 0 on all but a frustum.
 };
 
+/// \brief The radius of the outer shell of the arc or bend `pipe`, mm: `radius_mm`, plus the wall's
+///   thickness (not below 0) on a concave ride. Pure.
+[[nodiscard]] double pipeOuterRadius(StructurePrimitive const& pipe);
+
 /// \brief The axis of `feature` of `structure` for a `kind` pivot whose rope neighbours are
 ///   `far_side_mm` and `owner_side_mm`, or nullopt when `structure` has no such feature or `kind`
 ///   is `k_point`. `near_mm` is a point near the bend: it picks the place on a bend's circles.

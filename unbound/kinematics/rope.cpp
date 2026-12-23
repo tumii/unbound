@@ -153,9 +153,9 @@ struct PipeWall {
 };
 
 PipeWall pipeWall(StructurePrimitive const& s) {
-    double const thickness = std::max(0.0, s.thickness_mm);
-    if (s.arc_concave) return {s.radius_mm, s.radius_mm + thickness};
-    return {std::max(0.0, s.radius_mm - thickness), s.radius_mm};
+    double const inner =
+        s.arc_concave ? s.radius_mm : std::max(0.0, s.radius_mm - std::max(0.0, s.thickness_mm));
+    return {inner, pipeOuterRadius(s)};
 }
 
 /// \brief The horizontal frame of a pipe's cross-section turned by `yaw_rad`.
@@ -441,6 +441,10 @@ double wrappedLength(RopeAxis const& axis, double wrapped_rad, double z_far_mm, 
     double const half_turn = 0.5 * std::min(wrapped_rad * cone.steepness, std::numbers::pi);
     double const across = 2.0 * std::sin(half_turn) * std::sqrt(far_mm * owner_mm);
     return std::hypot(far_mm - owner_mm, across);
+}
+
+double pipeOuterRadius(StructurePrimitive const& pipe) {
+    return pipe.radius_mm + (pipe.arc_concave ? std::max(0.0, pipe.thickness_mm) : 0.0);
 }
 
 std::optional<RopeAxis> ropePivotAxis(StructurePrimitive const& structure, RopePivotKind kind,
