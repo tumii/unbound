@@ -285,7 +285,8 @@ bool capsuleWedgeOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const&
 ///   the level ones against the lifted end cross-section. Either way the contact is c lifted by
 ///   slope * cy. At slope 0 the outputs are exactly the level ones.
 ///   True when the axis comes closer than `radius` to the solid, or lies inside it. Outside:
-///   penetration = radius - distance, the normal from the nearest solid point toward the axis.
+///   penetration = radius - distance, the normal from the nearest solid point toward the axis
+///   (+z in the cross-section when the two coincide within the arc's length).
 ///   Inside the wall, partly or wholly (any stretch of the axis in it, across a cut or a lip too):
 ///   penetration = radius + the move that takes the whole axis out of the cross-section, the normal
 ///   its direction. The cross-section is not convex: the move is the shortest of a fixed set
@@ -371,7 +372,8 @@ bool capsuleFrustumOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> cons
 ///   radius - distance`, and `*contact_point` is the sphere's surface point along the normal.
 ///   One push by normal * penetration parts the two, except when the axis passes through the
 ///   centre: the +z normal is then a stand-in, and the part of the axis below the centre can still
-///   be inside after the push.
+///   be inside after the push: with b the length of the axis below the centre,
+///   ceil(b / (`sphere.radius_mm` + `radius`)) + 1 pushes part the two.
 ///   Yaw ignored. Outputs are written only on a true return.
 /// \pre `sphere.kind == k_sphere`, `sphere.radius_mm > 0`; capsule axis upright.
 bool capsuleSphereOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& capsule_top,
