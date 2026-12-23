@@ -93,7 +93,8 @@ enum class RopeUpdate : std::uint8_t { k_intact, k_snapped };
 ///   thickness on the leg is met); its contact is the first solid touched along the way (lower
 ///   index on a tie), with a contact point c and an outward normal n. "Snap" = return
 ///   `k_snapped` at once, the pivots as they were. The anchor's structure is `target_id` when
-///   `phase == k_attached && target == k_world && target_id < map.structures.size()`. In order:
+///   `phase == k_attached && target == k_world && target_id < map.structures.size()`; a rope on a
+///   deployable, an agent or a flag has none. In order:
 ///   1. Any pivot whose `structure` is out of range of `map.structures`, or whose (kind, feature)
 ///      has no `ropePivotAxis` (`k_point` excepted): snap.
 ///   2. Re-solve, far side first (i = pivot_count-1 .. 0), with A = the next kept pivot's
@@ -235,7 +236,9 @@ enum class GrappleFlightOutcome : std::uint8_t { k_flying, k_attached, k_retract
 ///       Grapple::retract`, `hook_velocity` zero, pivots cleared, anchor kept) -> `k_retracting`.
 ///   (2) `stepHookFlight(g.anchor, g.hook_velocity, map, solids, world->agents, owner id,
 ///       world->flags)`:
-///       - hit `k_attached`: `target`/`target_id`/`anchor` from the hit, `hook_velocity` zero,
+///       - hit `k_attached`: `target`/`target_id`/`anchor` from the hit, except that a `k_world`
+///         hit with an index i >= `map.structures.size()` is stored as `k_deployable` with the
+///         `spawn.id` of `world->deployables[i - map.structures.size()]`; `hook_velocity` zero,
 ///         `remaining_ns` 0, `phase k_attached`, then `updateRopePivots` with the anchor as the
 ///         far end. A snap clears the rope -> `k_cleared`; else `attach_length_mm` = the
 ///         band length, `ropePath(g, owner end, anchor, map.structures)`'s length rounded to
@@ -257,8 +260,11 @@ GrappleFlightOutcome advanceGrappleHook(WorldState* world, std::size_t owner_ind
                                         GameMap const& map, SolidSet solids);
 
 /// \brief The per-tick hook and rope pass of `stepWorld`, every agent in vector order.
-/// \pre `next` non-null; `dt > 0`; `solids` is `SolidSet{map,
-///   deployableSolids(next->deployables)}`: the map structures first, then the deployables.
+/// \pre `next` non-null; `dt > 0`; `solids` is `SolidSet{map, deployableSolids(before)}`, the map
+///   structures first, then the deployables: `before` is `next->deployables` or, when some of them
+///   have moved this tick, the same deployables in the same order where they stood before it.
+///   Deployables appended since then have no solid. The anchor of a `k_deployable` rope lies on
+///   its deployable as it stands in `solids` (`carryRopeAnchors` follows this pass).
 /// \detail `k_flying`: `advanceGrappleHook` once. `k_attached`: the far end and its detach rules
 ///   (`k_world` = `anchor`, immovable; `k_agent` = the agent whose `agent_id == target_id`: its
 ///   capsule centre (`position + (0,0,suit height/2)`), velocity and suit mass, DETACHED when
@@ -267,15 +273,20 @@ GrappleFlightOutcome advanceGrappleHook(WorldState* world, std::size_t owner_ind
 ///   `(0,0,k_flag_pole_height_mm/2)`) with the pole base and velocity of its flag projectile
 ///   (`flagProjectileId(target_id, launches)`, centre minus the `k_flag` body radius in z) while
 ///   it is `k_flying` and that projectile exists, else `flag.live.position`/`velocity`; mass the
-///   `k_flag` body's). DETACHED is the rope clear without touching the arm. Then
+///   `k_flag` body's; `k_deployable` = `anchor`, moving at the `fall_velocity` (zero at rest) of
+///   the deployable in `next->deployables` whose `spawn.id == target_id`, immovable, so that
+///   deployable is never changed; DETACHED when absent or `hitpoints <= 0`). DETACHED is the rope
+///   clear without touching the arm. Then
 ///   `updateRopePivots`; `k_snapped` clears the rope (with the arm floor, as
 ///   `advanceGrappleHook`) and skips the pull. Else the band path = `ropePath(grapple,
 ///   ropeOwnerEnd(owner), far end, map.structures)` (independent of the view). A taut rope never
 ///   lengthens by more than its two ends move, so a band path longer than the last tick's (over the
 ///   pivots stored before the update, between `ropeOwnerEnd` moved back by `position -
 ///   prev_position` and the stored `anchor`) plus the distance the owner moved plus the distance
-///   the far end moved plus 200 mm has jumped to a wrong edge: the rope is cleared like a snapped
-///   one, without a pull. A flying hook has no such test. Otherwise owner
+///   the far end moved since plus 200 mm has jumped to a wrong edge: the rope is cleared like a
+///   snapped one, without a pull. The far end of a `k_deployable` rope never moves in this sum:
+///   `carryRopeAnchors` moved the stored `anchor` at the end of the last tick, so that move is in
+///   both lengths. A flying hook has no such test. Otherwise owner
 ///   `toward` = unit(path[1] - path[0]), far `toward` = unit(path[n-2] - path[n-1]),
 ///   `ropeImpulse(owner end, far end, band path length, attach_length_mm, dt)`. Both ends
 ///   receive their delta, through pivots too; every velocity write is rounded through whole mm/s. A

@@ -26,8 +26,10 @@ struct GameMap;
 
 /// \brief What a cast landed on: `kind == k_none` is a miss or a `k_ground` stop (`anchor` = the
 ///   range end or the ground hit point, respectively -- see `outcome`); `k_world` the hit point on
-///   a structure/deployable; `k_agent` the hooked agent's capsule CENTRE (not the surface point --
-///   the cord pulls at the centre of mass) with `target_id` its `agent_id`; `k_flag` the flag's
+///   a structure or a deployable (a rope attached to a deployable is stored as `k_deployable`,
+///   `advanceGrappleHook`, physics/grapple_step.hpp); `k_agent` the hooked agent's capsule CENTRE
+///   (not the surface point -- the cord pulls at the centre of mass) with `target_id` its
+///   `agent_id`; `k_flag` the flag's
 ///   pole midpoint (`position + (0,0,k_flag_pole_height_mm/2)`) with `target_id` its index in
 ///   `flags`.
 struct GrappleHit {
