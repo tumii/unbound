@@ -371,6 +371,19 @@ void expectTangentAt(RopeAxis const& axis, At const& at, double angle, double to
 
 }  // namespace
 
+TEST(PipeOuterRadiusTest, AConcaveRideAddsItsWallAndAConvexRideIsTheOuterShell) {
+    for (StructurePrimitive pipe : {halfPipe(), halfPipeBend()}) {
+        SCOPED_TRACE(static_cast<int>(pipe.kind));
+        for (double const thickness : {300.0, 0.0, -200.0}) {
+            pipe.thickness_mm = thickness;
+            pipe.arc_concave = true;
+            EXPECT_DOUBLE_EQ(pipeOuterRadius(pipe), pipe.radius_mm + std::max(thickness, 0.0));
+            pipe.arc_concave = false;
+            EXPECT_DOUBLE_EQ(pipeOuterRadius(pipe), pipe.radius_mm);
+        }
+    }
+}
+
 TEST(RopePivotAxisPipeTest, FlatSweepEndsOfAnArcAreTheStraightEdgesOfBothShells) {
     for (double const slope : {0.0, 0.3}) {
         for (bool const concave : {true, false}) {
