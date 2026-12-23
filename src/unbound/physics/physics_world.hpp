@@ -250,7 +250,8 @@ struct AgentStep {
 ///   9b. Ski approach field: while `input.controls.ski_held` and not jetting, the velocity becomes
 ///      `skiApproachVelocity(map, solids, prev feet, capsule, velocity, feet_up, ski heading, view
 ///      forward)` (ski_approach.hpp) with `feet_up` = the locked face's normal while locked, else
-///      `skiUp(prev)`; jumps and dashes of the tick come after it.
+///      `skiUp(prev)`; the call is left out while `skiApproachIsIdle(s0)`, when it changes nothing;
+///      jumps and dashes of the tick come after it.
 ///   10. Jump and dash as stated above (a jump while skiing pushes along `n`); the lock's part of
 ///      a jump is `skiLockJump`.
 ///   11. Contacts: `resolveBodyContacts`.

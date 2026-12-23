@@ -234,9 +234,20 @@ struct BoundaryContact {
 /// face in open air. k_solid regions are not affected by this paragraph. A k_layer_gap void
 /// takes no rock test, so its whole boundary is a wall from inside; bakeMap refuses two such
 /// voids of one gap whose footprints touch, whose shared edge would otherwise hold a body back.
+/// Equals `nearestBoundariesWithin` with an infinite reach.
 /// \pre Every layer height of `map` is finite (MapLayer).
 std::vector<BoundaryContact> nearestBoundaries(GameMap const& map,
                                                FootprintCylinder const& cylinder);
+
+/// \brief `nearestBoundaries` without the boundaries farther than `reach_mm` from the cylinder's
+///   axis.
+/// \pre `reach_mm >= 0`, infinity allowed; every layer height of `map` is finite (MapLayer).
+/// \detail Exactly the contacts of `nearestBoundaries(map, cylinder)` with
+///   `|signed_distance_mm| <= reach_mm`, in the same order, bit for bit. A `reach_mm` above
+///   `radius_mm` adds no candidate region: those come from the cylinder's radius alone. Pure.
+std::vector<BoundaryContact> nearestBoundariesWithin(GameMap const& map,
+                                                     FootprintCylinder const& cylinder,
+                                                     MilliMeterF64 reach_mm);
 
 /// \brief How far a horizontal sweep gets before the footprint first
 /// reaches a region boundary.

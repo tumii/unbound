@@ -77,12 +77,14 @@ SkiSurface skiSurfaceWithin(GameMap const& map, SolidSet solids, Vec3<Length> co
                               std::size_t index) {
         if (distance > range) return;
         if (dot(normal, up) < -k_ski_overhang_slack) return;
-        StructureSurface const surface = kind == SkiSurfaceKind::k_structure
-                                             ? solids[index].surface
-                                             : StructureSurface::k_structured;
-        candidates.push_back(
-            SkiCandidate{SkiSurface{true, kind, normal, std::max(distance, Length{}), surface},
-                         distance, index});
+        bool const structure = kind == SkiSurfaceKind::k_structure;
+        StructureSurface const surface =
+            structure ? solids[index].surface : StructureSurface::k_structured;
+        bool const sloped_arc =
+            structure && solids[index].kind == StructureKind::k_arc && solids[index].slope != 0.0;
+        candidates.push_back(SkiCandidate{
+            SkiSurface{true, kind, normal, std::max(distance, Length{}), surface, !sloped_arc},
+            distance, index});
     };
 
     Length const radius = volume.radiusMm();
@@ -99,6 +101,7 @@ SkiSurface skiSurfaceWithin(GameMap const& map, SolidSet solids, Vec3<Length> co
         Vec3<Length> top{};
         capsuleAxisEndpoints(feet + Vec3<Length>{0.0 * mm, 0.0 * mm, volume.heightMm() * 0.5},
                              volume, bottom, top);
+        // ISSUE 26-12-22-62 Ski distance to a sloped pipe reads too long
         for (SurfaceContact const& contact :
              queryStructureContacts(solids, bottom, top, radius + range)) {
             consider(SkiSurfaceKind::k_structure,
