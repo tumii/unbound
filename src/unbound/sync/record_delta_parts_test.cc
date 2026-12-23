@@ -105,6 +105,7 @@ void expectPartsContract(SnapshotRecords const& base, SnapshotRecords const& tar
     for (std::size_t i = 0; i < decoded.size(); ++i) {
         SCOPED_TRACE(i);
         SnapshotRecords const& s = decoded[i];
+        EXPECT_EQ(parts[i], encodeRecordDelta(base, s, c)) << "a part is a record delta of its own";
         EXPECT_EQ(s.head, target.head);
         if (i == 0) {
             EXPECT_EQ(s.tail, target.tail);

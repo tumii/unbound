@@ -333,6 +333,47 @@ cc_test(
     ],
 )
 
+# packDeltaParts and entryBytes over hand-made entries.
+cc_test(
+    name = "delta_parts_test",
+    srcs = ["delta_parts_test.cc"],
+    deps = [
+        ":delta_parts",
+        ":snapshot_records",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# SharedSnapshot and SnapshotGroups against the one-viewer oracle, over worlds stepped by the sim.
+cc_test(
+    name = "snapshot_groups_test",
+    srcs = ["snapshot_groups_test.cc"],
+    deps = [
+        ":record_delta",
+        ":record_delta_oracle",
+        ":serialization",
+        ":snapshot_groups",
+        ":snapshot_records",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:map_data",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:deployable",
+        "//unbound/state:explosion",
+        "//unbound/state:flag",
+        "//unbound/state:projectile",
+        "//unbound/state:rubber_patch",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "serialization",
     srcs = ["serialization.cpp"],

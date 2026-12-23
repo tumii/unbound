@@ -1009,6 +1009,149 @@ TEST(AgentEntryCodingTest, AVelocityChangingLinearlyLeavesOnlyTheVelocityResidua
     expectRoundTripBoth(base, other);
 }
 
+// ---- One entry, one body, the heads ----
+
+SnapshotRecord const* firstWithKey(std::vector<SnapshotRecord> const& records, std::uint64_t key) {
+    auto const it = std::ranges::find(records, key, &SnapshotRecord::key);
+    return it == records.end() ? nullptr : &*it;
+}
+
+/// The delta put together from its one-entry functions: head body, per section the count and the
+/// entries, tail body.
+Bytes assembledDelta(SnapshotRecords const& base, SnapshotRecords const& target,
+                     AgentEntryCoding coding) {
+    std::optional<RecordHeads> const heads = readRecordHeads(base.head, target.head);
+    Bytes out;
+    appendRecordBody(out, base.head, target.head);
+    for (std::size_t s = 0; s < k_record_section_count; ++s) {
+        out = cat({out, varint(target.sections[s].size())});
+        for (SnapshotRecord const& r : target.sections[s]) {
+            appendRecordEntry(out, static_cast<RecordSection>(s),
+                              firstWithKey(base.sections[s], r.key), r, coding, heads);
+        }
+    }
+    appendRecordBody(out, base.tail, target.tail);
+    return out;
+}
+
+/// Appends to every section of both sides one record per class: equal to its base, changed, absent
+/// from the base, empty with and without a base; keys of one, two and ten varint bytes.
+void addEntryClasses(SnapshotRecords& base, SnapshotRecords& target) {
+    constexpr std::uint64_t k_max_key = std::numeric_limits<std::uint64_t>::max();
+    for (std::size_t s = 0; s < k_record_section_count; ++s) {
+        auto& b = base.sections[s];
+        auto& t = target.sections[s];
+        for (std::uint64_t key : {std::uint64_t{100}, std::uint64_t{300}, k_max_key}) {
+            b.push_back(rec(key, filled(40, 0x31)));
+            t.push_back(rec(key, filled(40, 0x31)));
+        }
+        for (std::uint64_t key : {std::uint64_t{101}, std::uint64_t{301}, k_max_key - 1}) {
+            b.push_back(rec(key, filled(40, 0x31)));
+            t.push_back(rec(key, cat({filled(20, 0x31), filled(150, 0x32)})));
+        }
+        for (std::uint64_t key : {std::uint64_t{102}, std::uint64_t{302}, k_max_key - 2}) {
+            t.push_back(rec(key, filled(30, 0x33)));
+        }
+        b.push_back(rec(103, filled(12, 0x34)));
+        t.push_back(rec(103, {}));
+        t.push_back(rec(104, {}));
+    }
+}
+
+TEST(RecordEntryTest, BodiesCountsAndEntriesPutTogetherAreTheRecordDelta) {
+    std::vector<SnapshotRecords> const steps = stepNet(10);
+    SnapshotRecords read_base = steps[5];
+    SnapshotRecords read_target = steps[10];
+    ASSERT_TRUE(readRecordHeads(read_base.head, read_target.head).has_value());
+    SnapshotRecords blind_base = handMade();
+    SnapshotRecords blind_target = handMade();
+    blind_target.head[0] = std::byte{0x3A};
+    blind_target.tail = bytesOf({1, 2, 3});
+    ASSERT_FALSE(readRecordHeads(blind_base.head, blind_target.head).has_value());
+    addEntryClasses(read_base, read_target);
+    addEntryClasses(blind_base, blind_target);
+    // Real agent records whose heads do not read.
+    SnapshotRecords headless_base = read_base;
+    headless_base.head.resize(13);
+
+    for (AgentEntryCoding c : k_codings) {
+        SCOPED_TRACE(static_cast<int>(c));
+        EXPECT_EQ(assembledDelta(read_base, read_target, c),
+                  encodeRecordDelta(read_base, read_target, c));
+        EXPECT_EQ(assembledDelta(blind_base, blind_target, c),
+                  encodeRecordDelta(blind_base, blind_target, c));
+        EXPECT_EQ(assembledDelta(headless_base, read_target, c),
+                  encodeRecordDelta(headless_base, read_target, c));
+        EXPECT_EQ(assembledDelta(SnapshotRecords{}, read_target, c),
+                  encodeRecordDelta(SnapshotRecords{}, read_target, c));
+    }
+}
+
+TEST(RecordEntryTest, AnEntryIsAppendedAndDoesNotReadTheBasesKey) {
+    SnapshotRecord const target = rec(300, filled(20, 0x41));
+    SnapshotRecord const base = rec(300, filled(18, 0x41));
+    SnapshotRecord const other_key = rec(7, filled(18, 0x41));
+    for (AgentEntryCoding c : k_codings) {
+        Bytes alone;
+        appendRecordEntry(alone, RecordSection::k_agents, &base, target, c, std::nullopt);
+        Bytes after = bytesOf({9, 8});
+        appendRecordEntry(after, RecordSection::k_agents, &other_key, target, c, std::nullopt);
+        EXPECT_EQ(after, cat({bytesOf({9, 8}), alone}));
+    }
+}
+
+TEST(RecordEntryTest, HeadsMatterOnlyForAgentsUnderFieldCoding) {
+    std::vector<SnapshotRecords> const steps = stepNet(10);
+    std::optional<RecordHeads> const heads = readRecordHeads(steps[5].head, steps[10].head);
+    ASSERT_TRUE(heads.has_value());
+    SnapshotRecord const& base = steps[5].sections[0].at(0);
+    SnapshotRecord const& target = steps[10].sections[0].at(0);
+    ASSERT_NE(base, target);
+    auto entry = [&](RecordSection s, AgentEntryCoding c, std::optional<RecordHeads> const& h) {
+        Bytes out;
+        appendRecordEntry(out, s, &base, target, c, h);
+        return out;
+    };
+    for (std::size_t s = 0; s < k_record_section_count; ++s) {
+        auto const section_of = static_cast<RecordSection>(s);
+        EXPECT_EQ(entry(section_of, AgentEntryCoding::k_bytes, heads),
+                  entry(section_of, AgentEntryCoding::k_bytes, std::nullopt));
+        if (section_of == RecordSection::k_agents) continue;
+        EXPECT_EQ(entry(section_of, AgentEntryCoding::k_fields, heads),
+                  entry(section_of, AgentEntryCoding::k_bytes, std::nullopt));
+    }
+    EXPECT_NE(entry(RecordSection::k_agents, AgentEntryCoding::k_fields, heads),
+              entry(RecordSection::k_agents, AgentEntryCoding::k_fields, std::nullopt));
+}
+
+TEST(RecordEntryTest, AnEqualBodyIsOneZeroByte) {
+    for (Bytes const& same : {Bytes{}, bytesOf({5}), filled(200, 0x11)}) {
+        Bytes out = bytesOf({7});
+        appendRecordBody(out, same, same);
+        EXPECT_EQ(out, bytesOf({7, 0})) << same.size();
+    }
+}
+
+TEST(RecordEntryTest, HeadsReadOnlyWhenBothDo) {
+    WorldState w = makeCrowd();
+    Bytes const base = snapshotRecords(w, k_lean).head;
+    w.tick = tickFromNanos(k_t0);
+    Bytes const target = snapshotRecords(w, k_net).head;
+    auto cut = [](Bytes head, std::size_t n) {
+        head.resize(n);
+        return head;
+    };
+    EXPECT_FALSE(readRecordHeads(cut(base, 13), target).has_value());
+    EXPECT_FALSE(readRecordHeads(base, cut(target, 13)).has_value());
+    EXPECT_FALSE(readRecordHeads({}, {}).has_value());
+    for (std::optional<RecordHeads> const& heads :
+         {readRecordHeads(base, target), readRecordHeads(cut(base, 14), cut(target, 14))}) {
+        ASSERT_TRUE(heads.has_value());
+        EXPECT_EQ(heads->base, readSnapshotHead(base));
+        EXPECT_EQ(heads->target, readSnapshotHead(target));
+    }
+}
+
 // ---- k_fields decoder rejects ----
 
 /// A delta: head marker 0, `count` agent entries under `key` with marker 1 and `tokens`, the
