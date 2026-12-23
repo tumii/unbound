@@ -183,7 +183,7 @@ SkiEnd skiTickEnd(SkiStart const& start, PlayerInputState const& input, bool jum
     SkiEnd end;
     bool const ski_held = input.controls.ski_held;
     Capsule const volume = suitCapsule(suit);
-    end.surface = ski_held ? skiSurface(map, solids, feet, volume, start.up) : SkiSurface{};
+    if (ski_held && start.engaged) end.surface = skiSurface(map, solids, feet, volume, start.up);
     end.skiing = start.engaged && end.surface.found;
     end.locked = start.lock && !jumped && skiSurfaceTakesLock(end.surface, start.up) &&
                  input.controls.attach_held;

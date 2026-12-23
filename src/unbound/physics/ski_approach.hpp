@@ -4,6 +4,7 @@
 
 #include <span>
 
+#include "src/unbound/physics/ski_field.hpp"
 #include "src/unbound/physics/solid_set.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/units.hpp"
@@ -66,5 +67,17 @@ namespace unbound {
                                               Vec3<double> const& feet_up,
                                               Vec3<double> const& heading,
                                               Vec3<double> const& view_forward);
+
+/// \brief Whether `skiApproachVelocity` leaves every velocity unchanged for a body whose
+///   `skiSurface` at the same feet is `surface`.
+/// \pre `surface` comes from the same map, solids and capsule, with an `up` that is
+///   `skiApproachVelocity`'s `feet_up`, or with `feet_up` = `surface.normal` (a locked body).
+/// \detail True when `surface` is found, its kind is not `k_region`, and its distance is at most
+///   `k_ski_range` less 1 mm: the approach field does nothing within `k_ski_range` of a surface.
+///   The 1 mm covers the rounding of a distance read at another query range.
+///   Region boundaries are left out because `boundaryPushOuts` drops a region whose top is nearer
+///   than its side, and which one is nearer depends on the query range. False otherwise, which
+///   says nothing about the velocity. Pure.
+[[nodiscard]] bool skiApproachIsIdle(SkiSurface const& surface);
 
 }  // namespace unbound

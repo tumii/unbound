@@ -593,7 +593,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     SkiHold const ski_hold =
         skiHold(ski, new_v, prev.spawn.suit_type, jetting, prev.live.vitals.energy);
     new_v = ski_hold.velocity;
-    if (ski_held && !jetting) {
+    if (ski_held && !jetting && !skiApproachIsIdle(ski.surface)) {
         Vec3<double> const feet_up = ski.lock ? ski.surface.normal : skiUp(prev);
         new_v = skiApproachVelocity(map, solids, start_feet, volume, new_v, feet_up, ski.heading,
                                     keys.view_forward);
