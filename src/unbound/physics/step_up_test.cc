@@ -5,6 +5,7 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <numbers>
 #include <optional>
@@ -28,7 +29,8 @@
 #include "unbound/structure/structure_primitive.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
 
-// The step-up rule's pure queries (classifyLedgeContact, ledgeAwareNormal, capsuleClearOf,
+// The step-up rule's pure queries (classifyLedgeContact, ledgeAwareNormal, horizontalUnit,
+// capsuleContacts, capsuleClearOf,
 // stepLift, uprightBody, stepRise, verticalWay, wallSeparation) on real contacts from
 // queryStructureContacts, and their effect on resolveBodyContacts, classifyStructureSupport and
 // skiSurfaceWithin. Relations only: the one literal is the documented k_step_height_mm boundary
@@ -283,6 +285,53 @@ TEST(LedgeAwareNormalTest, AFaceContactKeepsItsOwnNormal) {
         EXPECT_EQ(contact->normal.x, n.x);
         EXPECT_EQ(contact->normal.y, n.y);
         EXPECT_EQ(contact->normal.z, n.z);
+    }
+}
+
+// --- horizontalUnit ----------------------------------------------------------------------------
+
+TEST(HorizontalUnitTest, IsTheUnitPlanDirectionOfTheNormal) {
+    for (double const turn : {0.0, 40.0, 135.0, 260.0}) {
+        double const a = turn * std::numbers::pi / 180.0;
+        for (double const flat : {1e-3, 0.6, 1.0}) {
+            for (double const side : {-1.0, 1.0}) {
+                double const nz = side * std::sqrt(1.0 - flat * flat);
+                Vec3<double> const out =
+                    horizontalUnit(Vec3<double>{flat * std::cos(a), flat * std::sin(a), nz});
+                EXPECT_NEAR(std::cos(a), out.x, 1e-12) << turn << " " << flat;
+                EXPECT_NEAR(std::sin(a), out.y, 1e-12) << turn << " " << flat;
+                EXPECT_EQ(0.0, out.z);
+            }
+        }
+    }
+}
+
+// --- capsuleContacts ---------------------------------------------------------------------------
+
+TEST(CapsuleContactsTest, AreQueryStructureContactsOfTheCapsuleOnItsFeet) {
+    for (suit::SuitType const t : k_suits) {
+        Capsule const c = suitCapsule(t);
+        double const r = rMm(c);
+        // A floor, a wall, a ceiling the head is in, and one out of reach.
+        std::vector<StructurePrimitive> const solids{
+            box(-3000.0, -500.0, 2.0), box(r - 4.0, -500.0, 5000.0),
+            box(-3000.0, hMm(c) - 3.0, hMm(c) + 500.0), box(r + 500.0, -500.0, 5000.0)};
+        Vec3<Length> const feet = at(0.0, 0.0, 0.0);
+        std::vector<SurfaceContact> const got = capsuleContacts(solids, feet, c);
+        std::vector<SurfaceContact> const want = contactsOf(solids, feet, c);
+        ASSERT_EQ(want.size(), 3u) << "setup";
+        ASSERT_EQ(got.size(), want.size());
+        for (std::size_t i = 0; i < got.size(); ++i) {
+            EXPECT_EQ(got[i].solid_index, want[i].solid_index);
+            EXPECT_NEAR(magnitude(got[i].normal - want[i].normal), 0.0, 1e-9);
+            EXPECT_QUANTITY_NEAR(want[i].penetration, got[i].penetration, 1e-6 * mm);
+            EXPECT_QUANTITY_NEAR(want[i].point.x, got[i].point.x, 1e-6 * mm);
+            EXPECT_QUANTITY_NEAR(want[i].point.y, got[i].point.y, 1e-6 * mm);
+            EXPECT_QUANTITY_NEAR(want[i].point.z, got[i].point.z, 1e-6 * mm);
+        }
+        EXPECT_FALSE(capsuleClearOf(solids, feet, c));
+        EXPECT_TRUE(capsuleContacts(solids, at(0.0, 0.0, 9000.0), c).empty());
+        EXPECT_TRUE(capsuleClearOf(solids, at(0.0, 0.0, 9000.0), c));
     }
 }
 

@@ -16,6 +16,7 @@
 #include "src/unbound/physics/solid_set.hpp"
 #include "src/unbound/physics/step_up.hpp"
 #include "src/unbound/physics/surface_contact.hpp"
+#include "src/unbound/physics/touched_solids.hpp"
 #include "src/unbound/physics/volume_contact.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -50,7 +51,7 @@ constexpr double k_tick_s = k_physics_tick.numerical_value_in(s);
 // About one tick of gravity: what presses a resting body onto its floor.
 constexpr double k_press_ms = 0.1;
 // The clearance a body is swept at bounds what its place and its depth may be off.
-constexpr double k_tol_mm = 1.0;
+constexpr double k_tol_mm = k_sweep_clearance_mm;
 constexpr double k_near_mm = 0.01;
 constexpr double k_speed_tol_ms = 1e-6;
 
@@ -322,6 +323,115 @@ TEST(AgentPathTest, AlongFlushJointsNoSpeedAwayFromTheFacesAppears) {
     });
 }
 
+// Flush blocks beside a body at the origin, their faces at x = `face`, with joints at `at`.
+Solids wallWithJoints(double face, std::vector<double> const& at) {
+    Solids out;
+    double from = -9000.0;
+    for (std::size_t i = 0; i <= at.size(); ++i) {
+        double const to = i < at.size() ? at[i] : 9000.0;
+        out.push_back(
+            box({face, from, -1000.0}, {face + 400.0 + 90.0 * static_cast<double>(i), to, 4000.0}));
+        from = to;
+    }
+    return out;
+}
+
+// Joints from `first` to `last` with blocks of 200 to 520 mm between them; one block when there is
+// no room for two.
+std::vector<double> jointsBetween(double first, double last) {
+    std::vector<double> at{first};
+    for (double length = 200.0; last - at.back() - length >= 200.0;) {
+        at.push_back(at.back() + length);
+        length = length > 300.0 ? 200.0 : length + 60.0;
+    }
+    at.push_back(last);
+    return at;
+}
+
+TEST(AgentPathTest, InsideAFlushWallJointsAtBothEndsOfTheWayNeitherKickNorStop) {
+    for (suit::SuitType const t : k_suits) {
+        Capsule const c = suitCapsule(t);
+        for (double const inside : {0.2, 0.5, 0.9}) {
+            for (double const speed : {5.0, 15.0, 35.0, 60.0, 90.0}) {
+                double const way = wayMm(speed);
+                for (double const behind : {1.0, 6.0, 17.0, 28.0, 43.0}) {
+                    for (double const ahead : {1.0, 4.0, 9.0, 16.0, 25.0, 33.0, 60.0}) {
+                        Solids const solids =
+                            wallWithJoints(rMm(c) - inside, jointsBetween(-behind, way + ahead));
+                        for (double const into : {0.0, 0.5, 2.0}) {
+                            V const v{into, speed, 0.0};
+                            SCOPED_TRACE(trace("wall", t, v) + ", " + std::to_string(inside) +
+                                         " inside, joints " + std::to_string(behind) +
+                                         " behind and " + std::to_string(ahead) + " ahead");
+                            End const end = move(solids, c, {}, v);
+                            EXPECT_GE(end.velocity.x, -k_kick_ms);
+                            EXPECT_NEAR(end.velocity.y, speed, k_kick_ms);
+                            EXPECT_GE(end.feet.y, way - k_tol_mm);
+                            // Pressed off an edge just behind it the body gains a little.
+                            EXPECT_LE(end.feet.y, way + 2.0 * k_tol_mm);
+                            EXPECT_LE(depthMm(solids, c, end.feet), k_tol_mm);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// --- grazed and met ------------------------------------------------------------------------------
+
+TEST(AgentPathTest, ABlockGrazedAtTheEndMovesTheBodyAndLeavesItsVelocity) {
+    constexpr double k_inside_mm = 0.5;
+    for (suit::SuitType const t : k_suits) {
+        Capsule const c = suitCapsule(t);
+        for (double const speed : {10.0, 30.0, 90.0}) {
+            for (double const ahead : {2.0, 8.0, 14.0}) {
+                V const v{0.0, speed, 0.0};
+                SCOPED_TRACE(trace("wall", t, v) + ", " + std::to_string(ahead) + " ahead");
+                Solids const solids = wallWithJoints(rMm(c) - k_inside_mm, {wayMm(speed) + ahead});
+                // At the end of the way the body overlaps the next block's edge.
+                ASSERT_GT(depthMm(Solids{solids[1]}, c, {0.0, wayMm(speed), 0.0}), 0.0) << "setup";
+                ASSERT_EQ(depthMm(Solids{solids[1]}, c, {}), 0.0) << "setup";
+                End const end = move(solids, c, {}, v);
+                EXPECT_LE(depthMm(solids, c, end.feet), k_near_mm) << "moved out of both";
+                EXPECT_LT(end.feet.x, 0.0);
+                EXPECT_NEAR(magnitude(end.velocity - v), 0.0, k_speed_tol_ms);
+                EXPECT_QUANTITY_NEAR(0.0 * m / s, end.raw.removed_normal_speed, 1e-6 * m / s);
+                EXPECT_EQ(end.raw.impact_demand, 0.0);
+            }
+        }
+    }
+}
+
+TEST(AgentPathTest, ABlockTheBodyRunsIntoTakesTheSpeedIntoItHoweverLittleItOverlaps) {
+    for (suit::SuitType const t : k_suits) {
+        Capsule const c = suitCapsule(t);
+        for (double const inside : {0.5, 3.0, 50.0}) {
+            for (double const speed : {10.0, 30.0, 90.0}) {
+                V const v{0.0, speed, 0.0};
+                SCOPED_TRACE(trace("edge", t, v) + ", " + std::to_string(inside) + " inside");
+                // No wall leads to this block: its edge stands in the way.
+                double const face = rMm(c) - inside;
+                double const lean = std::sqrt(rMm(c) * rMm(c) - face * face);
+                double const edge = lean + 0.5 * wayMm(speed);
+                Solids const solids{box({face, edge, -1000.0}, {face + 500.0, 9000.0, 4000.0})};
+                V const n{-face / rMm(c), -lean / rMm(c), 0.0};
+                End const end = move(solids, c, {}, v);
+                EXPECT_GE(dot(end.velocity, n), -k_kick_ms);
+                EXPECT_QUANTITY_NEAR(-dot(v, n) * m / s, end.raw.removed_normal_speed,
+                                     k_kick_ms * m / s);
+                EXPECT_LT(end.velocity.x, 0.0);
+                EXPECT_LE(depthMm(solids, c, end.feet), k_tol_mm);
+            }
+        }
+        // Head-on: it ends at the wall, only touching it, and has lost the speed.
+        Solids const wall{box({-3000.0, rMm(c) + 50.0, -1000.0}, {3000.0, 9000.0, 4000.0})};
+        End const end = move(wall, c, {}, {0.0, 30.0, 0.0});
+        EXPECT_LE(end.velocity.y, k_speed_tol_ms);
+        EXPECT_QUANTITY_NEAR(30.0 * m / s, end.raw.removed_normal_speed, 1e-6 * m / s);
+    }
+}
+
 // --- two faces that lean -------------------------------------------------------------------------
 
 TEST(AgentPathTest, FallingIntoAValleyTheBodyKeepsItsWayAlongIt) {
@@ -529,27 +639,75 @@ TEST(AgentPathTest, SinkingOntoAStepEdgeTheBodyEndsOnTheTopWithItsSpeedAndNoFall
     }
 }
 
-TEST(AgentPathTest, SeveralStepsInOneTickAreAllClimbed) {
-    constexpr double k_rise = 100.0;
-    constexpr double k_tread = 200.0;
+// `count` steps on the level floor, each `k_flight_rise_mm` high and `tread` deep, the first edge
+// at x = 0.
+constexpr double k_flight_rise_mm = 100.0;
+Solids flight(int count, double tread) {
+    Solids out{levelFloor()};
+    for (int i = 0; i < count; ++i) {
+        out.push_back(box({i * tread, -3000.0, 0.0}, {9000.0, 3000.0, (i + 1) * k_flight_rise_mm}));
+    }
+    return out;
+}
+
+TEST(AgentPathTest, TwoAndThreeStepsInOneTickAreClimbedAndTheWholeWayIsKept) {
     for (suit::SuitType const t : k_suits) {
         Capsule const c = suitCapsule(t);
         for (int const steps : {2, 3}) {
-            Solids solids{levelFloor()};
-            for (int i = 0; i < steps; ++i) {
-                solids.push_back(
-                    box({i * k_tread, -3000.0, 0.0}, {9000.0, 3000.0, (i + 1) * k_rise}));
+            for (double const tread : {200.0, 300.0, 400.0}) {
+                Solids const solids = flight(steps, tread);
+                // From the first edge or a little before it to somewhere past the last one.
+                for (double const before : {0.0, 20.0}) {
+                    for (double const past : {50.0, 200.0}) {
+                        double const x = edgeTouchX(c, k_flight_rise_mm, 0.0) - before;
+                        double const speed = ((steps - 1) * tread + past - x) / wayMm(1.0);
+                        V const v{speed, 0.0, -k_press_ms};
+                        SCOPED_TRACE(trace(std::to_string(steps) + " steps", t, v) + ", tread " +
+                                     std::to_string(tread) + ", from " + std::to_string(before) +
+                                     " before");
+                        End const end = move(solids, c, {x, 0.0, 0.0}, v);
+                        EXPECT_NEAR(end.feet.z, steps * k_flight_rise_mm, k_tol_mm);
+                        EXPECT_NEAR(end.lift_mm, steps * k_flight_rise_mm, k_tol_mm);
+                        EXPECT_NEAR(end.feet.x - x, wayMm(speed), k_tol_mm);
+                        EXPECT_NEAR(end.velocity.x, speed, k_speed_tol_ms);
+                        EXPECT_LE(depthMm(solids, c, end.feet), k_tol_mm);
+                    }
+                }
             }
-            // The way ends past the last edge.
-            for (double const past : {50.0, 200.0}) {
-                double const x = edgeTouchX(c, k_rise, 0.0) - 20.0;
-                double const speed = ((steps - 1) * k_tread + past - x) / wayMm(1.0);
-                V const v{speed, 0.0, -k_press_ms};
-                SCOPED_TRACE(trace(std::to_string(steps) + " steps", t, v));
-                End const end = move(solids, c, {x, 0.0, 0.0}, v);
-                EXPECT_NEAR(end.feet.z, steps * k_rise, k_tol_mm);
-                EXPECT_NEAR(end.lift_mm, steps * k_rise, k_tol_mm);
+        }
+    }
+}
+
+TEST(AgentPathTest, AStepTooManyForOneTickHoldsTheBodyAtItsEdgeWithItsSpeed) {
+    // The edge is met by a body swept a little higher than it stands.
+    constexpr double k_edge_tol_mm = 3.0 * k_sweep_clearance_mm;
+    struct Case {
+        char const* name;
+        int climbed;
+        double height;  // of the feet over the floor at the start
+        double sink;
+    };
+    // Three steps met on the way are climbed, one less when the floor is met before them.
+    for (Case const& k : {Case{"on the floor", 3, 0.0, k_press_ms}, Case{"landing", 2, 5.0, 2.0}}) {
+        for (suit::SuitType const t : k_suits) {
+            Capsule const c = suitCapsule(t);
+            for (double const tread : {300.0, 400.0}) {
+                Solids const solids = flight(k.climbed + 1, tread);
+                double const x = edgeTouchX(c, k_flight_rise_mm, 0.0) - 500.0;
+                double const speed = (k.climbed * tread + 100.0 - x) / wayMm(1.0);
+                V const v{speed, 0.0, -k.sink};
+                SCOPED_TRACE(trace(k.name, t, v) + ", tread " + std::to_string(tread));
+                End const end = move(solids, c, {x, 0.0, k.height}, v);
+                EXPECT_NEAR(end.lift_mm, k.climbed * k_flight_rise_mm, k_tol_mm);
+                EXPECT_NEAR(end.feet.z, k.climbed * k_flight_rise_mm, k_tol_mm);
+                EXPECT_NEAR(end.feet.x, k.climbed * tread + edgeTouchX(c, k_flight_rise_mm, 0.0),
+                            k_edge_tol_mm);
                 EXPECT_NEAR(end.velocity.x, speed, k_speed_tol_ms);
+                EXPECT_LE(depthMm(solids, c, end.feet), k_tol_mm);
+                End const next = move(solids, c, end.feet, v);
+                EXPECT_NEAR(next.feet.z, (k.climbed + 1) * k_flight_rise_mm, k_tol_mm)
+                    << "it climbs on in the next tick";
+                EXPECT_NEAR(next.feet.x - end.feet.x, wayMm(speed), k_tol_mm);
             }
         }
     }
