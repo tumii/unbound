@@ -385,5 +385,175 @@ TEST(StepEnergyTest, JettingWithTheBucklerUpDrainsAsJettingAlone) {
     EXPECT_LT(up.energy, start);
 }
 
+// --- stepEnergy: the regen carries its fraction, for every suit ---
+
+constexpr std::int64_t k_ticks_per_second = 1'000'000'000 / k_physics_tick_ns;
+
+PlayerState agentOf(suit::SuitDescription const& suit, std::int32_t energy, std::int32_t owed) {
+    PlayerState p = agent(energy);
+    p.spawn.suit_type = suit.type;
+    p.live.body.jet_drain_millis = owed;
+    return p;
+}
+
+std::int64_t regenMillisPerTick(suit::SuitDescription const& suit) {
+    return std::llround(suit.energy_regen_per_second * k_tick_s * 1000);
+}
+
+// What the pool is worth in milli-energy once it has paid what it owes.
+std::int64_t netMillis(EnergyTick const& t) {
+    return std::int64_t{t.energy} * 1000 - t.jet_drain_millis;
+}
+
+EnergyTick idleTick(PlayerState const& prev) {
+    return stepEnergy(prev, 0, /*jetting=*/false, 0 * m / s, 0 * m / s);
+}
+
+EnergyTick jetTick(PlayerState const& prev, double share = 1.0) {
+    return stepEnergy(prev, 0, /*jetting=*/true, 0 * m / s, 0 * m / s, share);
+}
+
+void carry(PlayerState& p, EnergyTick const& t) {
+    p.live.vitals.energy = t.energy;
+    p.live.body.jet_drain_millis = t.jet_drain_millis;
+    p.live.body.ski_lock_drain_millis = t.ski_lock_drain_millis;
+}
+
+TEST(StepEnergyRemainderTest, ASecondOfIdleTicksFromEmptyGainsTheSuitRate) {
+    for (suit::SuitDescription const& suit : suit::k_suits) {
+        std::int32_t const expected = std::min(suit.energy, suit.energy_regen_per_second);
+        for (std::int32_t owed : {0, 1, 500, 999}) {
+            PlayerState p = agentOf(suit, 0, owed);
+            for (std::int64_t t = 0; t < k_ticks_per_second; ++t) carry(p, idleTick(p));
+            // Exact from a pool that owes nothing, within one unit from one that does.
+            EXPECT_NEAR(p.live.vitals.energy, expected, owed == 0 ? 0 : 1)
+                << suit.name << " owed " << owed;
+        }
+    }
+}
+
+TEST(StepEnergyRemainderTest, EveryRegeneratingTickBelowTheCapAddsExactlyTheMilliGain) {
+    for (suit::SuitDescription const& suit : suit::k_suits) {
+        std::int64_t const gain = regenMillisPerTick(suit);
+        for (std::int32_t owed : {0, 1, 500, 999}) {
+            PlayerState p = agentOf(suit, 0, owed);
+            std::int64_t ticks = 0;
+            for (EnergyTick e = idleTick(p); e.energy < suit.energy; e = idleTick(p)) {
+                ++ticks;
+                ASSERT_EQ(netMillis(e), ticks * gain - owed)
+                    << suit.name << " owed " << owed << " tick " << ticks;
+                carry(p, e);
+            }
+            EXPECT_GT(ticks, k_ticks_per_second / 2) << suit.name;
+        }
+    }
+}
+
+TEST(StepEnergyRemainderTest, AWholePerTickGainIsAddedWholeAndLeavesTheRemainder) {
+    for (suit::SuitDescription const& suit : suit::k_suits) {
+        std::int64_t const gain = regenMillisPerTick(suit);
+        if (gain % 1000 != 0) continue;
+        for (std::int32_t owed : {0, 1, 500, 999}) {
+            EnergyTick const e = idleTick(agentOf(suit, suit.energy / 2, owed));
+            EXPECT_EQ(e.energy, suit.energy / 2 + gain / 1000) << suit.name << " owed " << owed;
+            EXPECT_EQ(e.jet_drain_millis, owed) << suit.name;
+        }
+    }
+}
+
+TEST(StepEnergyRemainderTest, AlternatingJetAndIdleTicksKeepTheSumOfGainsAndDrains) {
+    for (suit::SuitDescription const& suit : suit::k_suits) {
+        std::int64_t const gain = regenMillisPerTick(suit);
+        for (double share : {1.0, 0.37}) {
+            std::int64_t const drain =
+                std::llround(k_energy_drain_per_second * k_tick_s * 1000 * share);
+            PlayerState p = agentOf(suit, suit.energy / 2, 0);
+            std::int64_t expected = std::int64_t{p.live.vitals.energy} * 1000;
+            int inside = 0;
+            for (int t = 0; t < 400; ++t) {
+                bool const jetting = t % 2 == 0;
+                EnergyTick const e = jetting ? jetTick(p, share) : idleTick(p);
+                if (e.energy <= 0 || e.energy >= suit.energy) break;
+                expected += jetting ? -drain : gain;
+                ASSERT_EQ(netMillis(e), expected) << suit.name << " share " << share << " t " << t;
+                carry(p, e);
+                ++inside;
+            }
+            EXPECT_GE(inside, 20) << suit.name << " share " << share << ": the pool left too soon";
+        }
+    }
+}
+
+TEST(StepEnergyRemainderTest, AFullIdlePoolKeepsItsEnergyAndItsRemainder) {
+    for (suit::SuitDescription const& suit : suit::k_suits) {
+        for (std::int32_t owed : {0, 500}) {
+            PlayerState p = agentOf(suit, suit.energy, owed);
+            for (std::int64_t t = 0; t < 3 * k_ticks_per_second; ++t) {
+                EnergyTick const e = idleTick(p);
+                ASSERT_EQ(e.energy, suit.energy) << suit.name << " owed " << owed << " tick " << t;
+                ASSERT_EQ(e.jet_drain_millis, owed) << suit.name << " tick " << t;
+                carry(p, e);
+            }
+        }
+    }
+}
+
+TEST(StepEnergyRemainderTest, BlockedRegenLeavesThePoolAndTheRemainder) {
+    for (suit::SuitDescription const& suit : suit::k_suits) {
+        ASSERT_GT(thrustAccel(suit.type), 0 * m / s2);
+        for (std::int32_t owed : {0, 500}) {
+            PlayerState const open = agentOf(suit, suit.energy / 2, owed);
+            ASSERT_GT(netMillis(idleTick(open)), std::int64_t{suit.energy / 2} * 1000 - owed)
+                << "test setup: the unblocked agent regenerates";
+
+            PlayerState overcharged = open;
+            overcharged.live.vitals.overcharge_remaining_ns = 5 * k_tick;
+            PlayerState buckler = open;
+            buckler.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
+                weapon::WeaponType::k_buckler;
+            buckler.live.melee.deployed = true;
+            Speed const wanted{thrustAccel(suit.type) * k_physics_tick};
+
+            for (EnergyTick const& e : {idleTick(overcharged), idleTick(buckler),
+                                        stepEnergy(open, 0, false, 0 * m / s, wanted)}) {
+                EXPECT_EQ(e.energy, suit.energy / 2) << suit.name << " owed " << owed;
+                EXPECT_EQ(e.jet_drain_millis, owed) << suit.name;
+            }
+        }
+    }
+}
+
+TEST(StepEnergyRemainderTest, JettingAfterARegenTickStillEmptiesThePoolToExactlyZero) {
+    for (suit::SuitDescription const& suit : suit::k_suits) {
+        for (std::int32_t owed : {0, 1, 500, 999}) {
+            PlayerState p = agentOf(suit, suit.energy / 2, owed);
+            carry(p, idleTick(p));
+            std::int64_t const ticks_to_empty =
+                std::int64_t{p.live.vitals.energy} * 1000 / jetMillisPerTick() + 1;
+            for (std::int64_t t = 0; t < ticks_to_empty; ++t) {
+                carry(p, jetTick(p));
+                ASSERT_GE(p.live.vitals.energy, 0) << suit.name;
+            }
+            EXPECT_EQ(p.live.vitals.energy, 0) << suit.name << " owed " << owed;
+            EXPECT_EQ(jetTick(p).energy, 0) << suit.name;
+        }
+    }
+}
+
+TEST(StepEnergyRemainderTest, EveryRemainderInRangeStaysInRange) {
+    for (suit::SuitDescription const& suit : suit::k_suits) {
+        for (std::int32_t energy : {0, suit.energy / 2, suit.energy - 1, suit.energy}) {
+            for (std::int32_t owed = 0; owed < 1000; ++owed) {
+                PlayerState const p = agentOf(suit, energy, owed);
+                for (EnergyTick const& e : {idleTick(p), jetTick(p), jetTick(p, 0.37)}) {
+                    ASSERT_GE(e.jet_drain_millis, 0) << suit.name << ' ' << energy << ' ' << owed;
+                    ASSERT_LT(e.jet_drain_millis, 1000)
+                        << suit.name << ' ' << energy << ' ' << owed;
+                }
+            }
+        }
+    }
+}
+
 }  // namespace
 }  // namespace unbound

@@ -769,6 +769,23 @@ ShapeBoundary wallBoundary(Region const& r, double x, double y) {
     return b;
 }
 
+/// Slack (mm) of the box test `edgeBeyond`: room for rounding, so that an edge at the very reach
+/// goes to the exact test. Far below any length that matters.
+constexpr double k_edge_box_slack_mm = 0.01;
+
+/// \brief Whether the box around edge a-b is farther than `reach + k_edge_box_slack_mm` from the
+///   box [x_lo, x_hi] x [y_lo, y_hi]; if so, no point of the one is within `reach` of the other.
+/// \detail False for an infinite `reach`. Pure.
+bool edgeBeyond(RegionPoint const& a, RegionPoint const& b, double x_lo, double x_hi, double y_lo,
+                double y_hi, double reach) {
+    double const gap_x =
+        std::max({std::min(a.x_mm, b.x_mm) - x_hi, x_lo - std::max(a.x_mm, b.x_mm), 0.0});
+    double const gap_y =
+        std::max({std::min(a.y_mm, b.y_mm) - y_hi, y_lo - std::max(a.y_mm, b.y_mm), 0.0});
+    double const limit = reach + k_edge_box_slack_mm;
+    return gap_x * gap_x + gap_y * gap_y > limit * limit;
+}
+
 ShapeBoundary polygonBoundary(GameMap const& map, Region const& r, double x, double y) {
     std::size_t const n = r.point_count;
     ShapeBoundary best;
@@ -786,6 +803,7 @@ ShapeBoundary polygonBoundary(GameMap const& map, Region const& r, double x, dou
     for (std::size_t i = 0; i < n; ++i) {
         RegionPoint const& a = map.region_points[r.first_point + i];
         RegionPoint const& b = map.region_points[r.first_point + (i + 1) % n];
+        if (edgeBeyond(a, b, x, x, y, y, best.unsigned_dist_mm)) continue;
         double nx = 0.0, ny = 0.0;
         double const d = distancePointToSegment(x, y, a.x_mm, a.y_mm, b.x_mm, b.y_mm, &nx, &ny);
         if (d >= best.unsigned_dist_mm) continue;
@@ -805,6 +823,23 @@ ShapeBoundary polygonBoundary(GameMap const& map, Region const& r, double x, dou
     }
     best.inside = pointInPolygon(map, planShapeOf(r), x, y);
     return best;
+}
+
+/// \brief Whether any edge of polygon `r` is not `edgeBeyond` `reach` from the box around the path
+///   (x0, y0)-(x1, y1).
+/// \detail False means that no edge comes within `reach` of any point of the path; true promises
+///   nothing. Pure.
+/// \pre r.shape == RegionShape::k_polygon.
+bool polygonNearPath(GameMap const& map, Region const& r, double x0, double y0, double x1,
+                     double y1, double reach) {
+    auto const [x_lo, x_hi] = std::minmax({x0, x1});
+    auto const [y_lo, y_hi] = std::minmax({y0, y1});
+    for (std::uint32_t i = 0; i < r.point_count; ++i) {
+        RegionPoint const& a = map.region_points[r.first_point + i];
+        RegionPoint const& b = map.region_points[r.first_point + (i + 1) % r.point_count];
+        if (!edgeBeyond(a, b, x_lo, x_hi, y_lo, y_hi, reach)) return true;
+    }
+    return false;
 }
 
 ShapeBoundary shapeBoundary(GameMap const& map, Region const& r, double x, double y) {
@@ -861,16 +896,27 @@ bool voidWallActsOn(GameMap const& map, std::uint32_t region_id, double bx, doub
 
 std::vector<BoundaryContact> nearestBoundaries(GameMap const& map,
                                                FootprintCylinder const& cylinder) {
+    return nearestBoundariesWithin(map, cylinder, k_inf * mm);
+}
+
+std::vector<BoundaryContact> nearestBoundariesWithin(GameMap const& map,
+                                                     FootprintCylinder const& cylinder,
+                                                     MilliMeterF64 reach_mm) {
     double const x = cylinder.x_mm.numerical_value_in(mm);
     double const y = cylinder.y_mm.numerical_value_in(mm);
     double const radius = std::max(0.0, cylinder.radius_mm.numerical_value_in(mm));
     double const z_bottom = cylinder.z_bottom_mm.numerical_value_in(mm);
     double const z_top = cylinder.z_top_mm.numerical_value_in(mm);
+    double const reach = reach_mm.numerical_value_in(mm);
 
     std::vector<BoundaryContact> out;
     for (std::uint32_t const region_id : footprintCandidateRegions(map, x, y, radius)) {
         Region const& r = map.regions[region_id];
+        if (r.shape == RegionShape::k_polygon && !polygonNearPath(map, r, x, y, x, y, reach)) {
+            continue;
+        }
         ShapeBoundary const boundary = shapeBoundary(map, r, x, y);
+        if (boundary.unsigned_dist_mm > reach) continue;
 
         ResolvedSpan const span = resolveRegionSpan(map, r, boundary.x_mm, boundary.y_mm);
         if (!span.valid) continue;
@@ -1000,6 +1046,7 @@ double polygonBoundaryDistance(GameMap const& map, Region const& r, double x, do
     for (std::uint32_t i = 0; i < r.point_count; ++i) {
         RegionPoint const& a = map.region_points[r.first_point + i];
         RegionPoint const& b = map.region_points[r.first_point + (i + 1) % r.point_count];
+        if (edgeBeyond(a, b, x, x, y, y, best)) continue;
         double nx = 0.0, ny = 0.0;
         best =
             std::min(best, distancePointToSegment(x, y, a.x_mm, a.y_mm, b.x_mm, b.y_mm, &nx, &ny));
@@ -1009,10 +1056,13 @@ double polygonBoundaryDistance(GameMap const& map, Region const& r, double x, do
 
 std::optional<double> firstPolygonCrossing(GameMap const& map, Region const& r, double p0x,
                                            double p0y, double p1x, double p1y, double radius) {
+    auto const [x_lo, x_hi] = std::minmax({p0x, p1x});
+    auto const [y_lo, y_hi] = std::minmax({p0y, p1y});
     std::optional<double> best;
     for (std::uint32_t i = 0; i < r.point_count; ++i) {
         RegionPoint const& a = map.region_points[r.first_point + i];
         RegionPoint const& b = map.region_points[r.first_point + (i + 1) % r.point_count];
+        if (edgeBeyond(a, b, x_lo, x_hi, y_lo, y_hi, radius)) continue;
         std::optional<double> const t =
             firstDistanceCrossing(p0x, p0y, p1x, p1y, a.x_mm, a.y_mm, b.x_mm, b.y_mm, radius);
         if (t.has_value() && (!best.has_value() || *t < *best)) best = t;
@@ -1531,7 +1581,8 @@ std::vector<BoundaryLoopVertex> regionBoundaryLoop(GameMap const& map, Region co
 }
 
 BoundarySweep sweepBoundaries(GameMap const& map, FootprintCylinder const& start,
-                              MilliMeterF64 end_x_mm, MilliMeterF64 end_y_mm) {
+                              MilliMeterF64 end_x_mm, MilliMeterF64 end_y_mm,
+                              std::span<std::uint32_t const> skipped) {
     double const x0 = start.x_mm.numerical_value_in(mm);
     double const y0 = start.y_mm.numerical_value_in(mm);
     double const x1 = end_x_mm.numerical_value_in(mm);
@@ -1544,19 +1595,25 @@ BoundarySweep sweepBoundaries(GameMap const& map, FootprintCylinder const& start
     BoundarySweep sweep;
     for (std::uint32_t const region_id :
          footprintCandidateRegions(map, 0.5 * (x0 + x1), 0.5 * (y0 + y1), radius + half_span)) {
+        if (std::ranges::find(skipped, region_id) != skipped.end()) continue;
         Region const& r = map.regions[region_id];
 
-        bool spans_z = false;
-        for (double const probe : {0.0, 0.5, 1.0}) {
-            ShapeBoundary const near =
-                shapeBoundary(map, r, x0 + (x1 - x0) * probe, y0 + (y1 - y0) * probe);
-            ResolvedSpan const span = resolveRegionSpan(map, r, near.x_mm, near.y_mm);
-            spans_z =
-                spans_z || (span.valid && span.z1_mm >= z_bottom && span.z0_mm <= z_top &&
-                            (!isOpenVoid(r) || voidWallActsOn(map, region_id, near.x_mm, near.y_mm,
-                                                              span, z_bottom, z_top)));
+        if (r.shape == RegionShape::k_polygon && !polygonNearPath(map, r, x0, y0, x1, y1, radius)) {
+            continue;
         }
-        if (!spans_z) continue;
+        auto const spans_cylinder = [&] {
+            for (double const probe : {0.0, 0.5, 1.0}) {
+                ShapeBoundary const near =
+                    shapeBoundary(map, r, x0 + (x1 - x0) * probe, y0 + (y1 - y0) * probe);
+                ResolvedSpan const span = resolveRegionSpan(map, r, near.x_mm, near.y_mm);
+                if (span.valid && span.z1_mm >= z_bottom && span.z0_mm <= z_top &&
+                    (!isOpenVoid(r) ||
+                     voidWallActsOn(map, region_id, near.x_mm, near.y_mm, span, z_bottom, z_top))) {
+                    return true;
+                }
+            }
+            return false;
+        };
 
         bool const solid = r.sign == RegionSign::k_solid;
         std::optional<Skeleton> const skeleton = regionSkeleton(r);
@@ -1582,9 +1639,12 @@ BoundarySweep sweepBoundaries(GameMap const& map, FootprintCylinder const& start
         // could be arbitrarily large.
         if (signed0 >= radius) continue;
         if (signed0 > -radius) {
+            if (!spans_cylinder()) continue;
+            // The candidates come in ascending id and nothing beats a travel of 0.
+            sweep.region = region_id;
             sweep.hit = true;
             sweep.travel = 0.0;
-            continue;
+            break;
         }
 
         std::optional<double> const travel =
@@ -1594,9 +1654,10 @@ BoundarySweep sweepBoundaries(GameMap const& map, FootprintCylinder const& start
                                         solid ? half_width + radius : half_width - radius)
                 : firstPolygonCrossing(map, r, x0, y0, x1, y1, radius);
         if (!travel.has_value()) continue;
-        if (!sweep.hit || *travel < sweep.travel) {
+        if ((!sweep.hit || *travel < sweep.travel) && spans_cylinder()) {
             sweep.hit = true;
             sweep.travel = *travel;
+            sweep.region = region_id;
         }
     }
     return sweep;

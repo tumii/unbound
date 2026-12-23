@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <optional>
 #include <span>
+#include <utility>
 #include <vector>
 
 #include "src/unbound/physics/action_gate.hpp"
@@ -16,12 +17,15 @@
 #include "src/unbound/physics/buckler_dome_hit.hpp"
 #include "src/unbound/physics/collision.hpp"
 #include "src/unbound/physics/constants.hpp"
+#include "src/unbound/physics/first_hit.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/flag_hit_volume.hpp"
+#include "src/unbound/physics/free_flight.hpp"
 #include "src/unbound/physics/midair.hpp"
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/rubber_patch.hpp"
 #include "src/unbound/physics/surface_contact.hpp"
+#include "src/unbound/physics/touched_solids.hpp"
 #include "src/unbound/physics/volume_contact.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -82,25 +86,24 @@ constexpr int k_ground_crossing_bisection_iterations = 20;
 ///   false`) or ceiling (`true`) face classifyVolumeContact reports at `seg_start.z`/`prev_face`,
 ///   to `k_ground_crossing_bisection_iterations` bounded iterations.
 /// \detail A slope's height varies with (x, y), so the naive component-wise end-of-tick z clamp
-///   (still what a caller falls back to via GroundCrossing's value_or below) leaves the wrong x/y
+///   (still what stopAtFaces falls back to without a crossing) leaves the wrong x/y
 ///   at the clamped z -- whatever the tick's END x/y happened to be, not where the sphere's surface
 ///   actually first touched the slope -- visibly off-target for an exploding kind's blast, and
 ///   skips any agent between the tick's start and the true crossing in
 ///   resolveProjectileCollisions's swept capsule test, since that test reads exactly this
-///   function's (or the clamp's) x/y. `seg_start`/`seg_end` are the tick's segment already resolved
-///   against every OTHER this-tick clamp (walls, regions, pinch), so only the vertical face is
-///   left; every candidate column is queried at the fixed `seg_start.z` height with the same
-///   `prev_face` classifyVolumeContact was already given for `seg_end`'s own contact, so the search
-///   stays on the one bearing face throughout -- exactly the convention the single-point clamp
-///   uses (see stepProjectile's own "classified at the START-of-tick z" comment).
+///   function's (or the clamp's) x/y. `seg_start`/`seg_end` are the tick's segment as the edge
+///   walls, solids, regions and pinch left it, so only the vertical face is left; every candidate
+///   column is queried at the fixed `seg_start.z` height with the same `prev_face`
+///   classifyVolumeContact was already given for `seg_end`'s own contact, so the search stays on
+///   the one bearing face throughout -- exactly the convention the single-point clamp uses (see
+///   stopAtFaces).
 ///   `is_ceiling` selects VolumeContact::ceiling over ::ground and flips the penetration test's
 ///   sign.
 /// \pre `seg_end`'s own column is expected to already penetrate that face (every call site has just
 ///   established this from its own classifyVolumeContact query); returns std::nullopt if it turns
 ///   out not to (defensive only) so the caller can fall back to the plain end-of-segment clamp.
-/// \pre `seg_start` does not penetrate the face: every call site only reaches this function once
-///   its own `was_grounded_at_start`/`was_at_ceiling_at_start` gate has ruled out a body that
-///   started within `k_ground_epsilon_mm` of it, which is what guarantees this.
+/// \pre `seg_start` does not penetrate the face: stopAtFaces only searches for a round that starts
+///   farther than `k_ground_epsilon_mm` from it, which is what guarantees this.
 std::optional<GroundCrossing> findGroundCrossing(GameMap const& map, Vec3<Length> const& seg_start,
                                                  Vec3<Length> const& seg_end,
                                                  std::optional<FaceId> prev_face, Length radius,
@@ -214,6 +217,429 @@ ProjectileState flownOutOfMap(ProjectileState const& prev, Vec3<Length> pos, Vec
     return out;
 }
 
+/// \brief `v` in plain millimetres.
+Vec3<double> inMillimetres(Vec3<Length> const& v) {
+    return {v.x.numerical_value_in(mm), v.y.numerical_value_in(mm), v.z.numerical_value_in(mm)};
+}
+
+/// \brief The straight line a round's centre moves along in one tick, as far as the contacts found
+///   so far let it.
+struct RoundPath {
+    Vec3<Length> start;
+    Vec3<Length> end;
+};
+
+/// \brief A plain-millimetre vector as lengths.
+Vec3<Length> asLengths(Vec3<double> const& v_mm) { return v_mm * (1.0 * mm); }
+
+/// \brief The path's displacement in mm.
+Vec3<double> motionOf(RoundPath const& path) { return inMillimetres(path.end - path.start); }
+
+/// \brief The point of `path` at fraction `t`.
+Vec3<Length> pointAt(RoundPath const& path, double t) {
+    return path.start + (path.end - path.start) * t;
+}
+
+/// \brief The contact a round's path ends at: its outward normals and the solid's index, -1 for a
+///   map face.
+struct PathStop {
+    std::vector<Vec3<double>> normals;
+    std::int32_t solid = -1;
+};
+
+/// \brief Every contact of a free round's tick, gathered before its velocity answers any of them.
+/// \detail A stop is a face the round reaches on its path; each stage only looks at the path up to
+///   the stop so far, so a later find lies earlier and replaces it. A slide is a face the round
+///   already touches at its start, or is pushed out of at its end; it does not end the path.
+struct TickContacts {
+    std::optional<PathStop> stop;
+    std::vector<Vec3<double>> solid_slides;
+    /// \brief The solid of the first entry of solid_slides, -1 without one.
+    std::int32_t sliding_solid = -1;
+    /// \brief Region boundaries and pinches.
+    std::vector<Vec3<double>> lateral_slides;
+    /// \brief Ceiling and ground.
+    std::vector<Vec3<double>> vertical_slides;
+    /// \brief The round does not fit where it starts and does not move sideways: a contact without
+    ///   a normal.
+    bool pinched_at_rest = false;
+    /// \brief The round is held at its start, inside rock; there is no other contact then.
+    bool held = false;
+};
+
+/// \brief Whether `contacts` holds a contact with the map: terrain, layers, regions or edge walls.
+bool touchesMap(TickContacts const& contacts) {
+    return contacts.held || contacts.pinched_at_rest || !contacts.lateral_slides.empty() ||
+           !contacts.vertical_slides.empty() ||
+           (contacts.stop.has_value() && contacts.stop->solid < 0);
+}
+
+/// \brief Whether `contacts` holds any contact.
+bool touchesAnything(TickContacts const& contacts) {
+    return contacts.stop.has_value() || !contacts.solid_slides.empty() || touchesMap(contacts);
+}
+
+/// \brief Notes a slide on the solid at `index` with outward normal `normal`.
+void addSolidSlide(std::size_t index, Vec3<double> const& normal, TickContacts* contacts) {
+    contacts->solid_slides.push_back(normal);
+    if (contacts->sliding_solid < 0) contacts->sliding_solid = static_cast<std::int32_t>(index);
+}
+
+/// \brief A round of contact radius `radius` flying along `path`.
+MovingBody bodyOn(RoundPath const& path, Length radius) {
+    return {.bottom_mm = inMillimetres(path.start),
+            .motion_mm = motionOf(path),
+            .radius_mm = radius.numerical_value_in(mm)};
+}
+
+/// \brief Shortens `path` to its fraction `t` and makes `stop` the contact it ends at.
+void stopPath(double t, PathStop stop, RoundPath* path, TickContacts* contacts) {
+    path->end = pointAt(*path, t);
+    contacts->stop = std::move(stop);
+}
+
+/// \brief Holds the round at its start, dropping every contact.
+void holdAtStart(RoundPath* path, TickContacts* contacts) {
+    path->end = path->start;
+    *contacts = TickContacts{};
+    contacts->held = true;
+}
+
+/// \brief Stops a round that does not bounce at the start of `path` when it overlaps a solid there.
+void stopAtStart(SolidSet const& solids, Length radius, RoundPath* path, TickContacts* contacts) {
+    PathStop stop;
+    for (SurfaceContact const& c :
+         queryStructureContacts(solids, path->start, path->start, radius)) {
+        if (stop.solid < 0) stop.solid = static_cast<std::int32_t>(c.solid_index);
+        stop.normals.push_back(c.normal);
+    }
+    if (stop.solid >= 0) stopPath(0.0, std::move(stop), path, contacts);
+}
+
+/// \brief Stops a round of radius `radius` where its surface first crosses the edge of `map`.
+/// \detail The whole path is scaled back to the crossing, never one axis alone: that would bend it
+///   off the line the round flies, and every later stage searches along it. The final clamp
+///   removes the interpolation's sub-millimetre residual, and holds both axes at a corner.
+void stopAtEdgeWalls(GameMap const& map, Length radius, RoundPath* path, TickContacts* contacts) {
+    Length const max_x = map.width_m * 1000.0 / 2.0 * mm - radius;
+    Length const max_y = map.depth_m * 1000.0 / 2.0 * mm - radius;
+    Length const min_x = -max_x;
+    Length const min_y = -max_y;
+    double t = 1.0;
+    Vec3<double> normal{};
+    bool crossed = false;
+    auto const consider = [&](Length from, Length to, Length bound, Vec3<double> const& wall) {
+        double const axis_t =
+            static_cast<double>(((bound - from) / (to - from)).numerical_value_in(mp_units::one));
+        if (axis_t < t) {
+            t = axis_t;
+            normal = wall;
+        }
+        crossed = true;
+    };
+    if (path->end.x < min_x) {
+        consider(path->start.x, path->end.x, min_x, Vec3<double>{1.0, 0.0, 0.0});
+    } else if (path->end.x > max_x) {
+        consider(path->start.x, path->end.x, max_x, Vec3<double>{-1.0, 0.0, 0.0});
+    }
+    if (path->end.y < min_y) {
+        consider(path->start.y, path->end.y, min_y, Vec3<double>{0.0, 1.0, 0.0});
+    } else if (path->end.y > max_y) {
+        consider(path->start.y, path->end.y, max_y, Vec3<double>{0.0, -1.0, 0.0});
+    }
+    if (!crossed) return;
+    stopPath(std::clamp(t, 0.0, 1.0), PathStop{.normals = {normal}}, path, contacts);
+    path->end.x = std::clamp(path->end.x, min_x, max_x);
+    path->end.y = std::clamp(path->end.y, min_y, max_y);
+}
+
+// ISSUE 26-12-22-40 A solid just under or at the foot of a hill meets rounds wrongly
+/// \brief How far the end of `path` lies below the ground a round of contact radius `radius` rolls
+///   on, in mm; 0 when it does not.
+/// \pre `start_contact.ground` is set: the round starts on it.
+/// \detail The ground is the one of the column the path ends in, classified at the start's height.
+///   When another face bears that column it can be the top of a region wall the path has not been
+///   cut at yet, and a sweep raised to it would pass over whatever stands before the wall. Then the
+///   ground is no higher than the start's ground plane continued to the path's end.
+double groundRiseMm(GameMap const& map, VolumeContact const& start_contact, Length radius,
+                    RoundPath const& path) {
+    VolumeContact const end_contact = classifyVolumeContact(
+        map, FootprintDisc{path.end.x, path.end.y, 0.0 * mm}, path.start.z, start_contact.face);
+    if (!end_contact.ground.has_value()) return 0.0;
+    Length ground = end_contact.ground->height_mm;
+    if (end_contact.face != start_contact.face) {
+        Vec3<double> const& up = start_contact.ground->normal;
+        Vec3<Length> const run = path.end - path.start;
+        Length const plane = start_contact.ground->height_mm - (run.x * up.x + run.y * up.y) / up.z;
+        ground = std::min(ground, plane);
+    }
+    return std::max(0.0, (ground + radius - path.end.z).numerical_value_in(mm));
+}
+
+/// \brief Stops a round of contact radius `radius` at the first solid on `path` that it does not
+///   touch at the start. A path that already stopped at its start is left as it is.
+/// \detail A round set back along a curved wall ends where that left it, off the straight path.
+/// \param ground_rise_mm how far the swept motion's end is raised (groundRiseMm).
+void stopAtSolid(SolidSet const& solids, Length radius, TouchedSolids const& touched,
+                 double ground_rise_mm, RoundPath* path, TickContacts* contacts) {
+    if (solids.empty()) return;
+    MovingBody const body = bodyOn(*path, radius);
+    if (contacts->stop.has_value() && dot(body.motion_mm, body.motion_mm) == 0.0) return;
+    SweepEnd const swept = sweepPastTouched(solids, body, touched, ground_rise_mm);
+    if (swept.hit.has_value()) {
+        stopPath(swept.hit->hit.t,
+                 PathStop{.normals = {swept.hit->hit.normal},
+                          .solid = static_cast<std::int32_t>(swept.hit->solid_index)},
+                 path, contacts);
+    }
+    if (swept.set_back) path->end = asLengths(swept.bottom_mm);
+}
+
+// ISSUE 26-12-22-38 A round can miss or meet the wrong region boundary
+/// \brief Stops a round at the first region boundary its path runs into, else pushes it out of the
+///   ones it touches at the path's end, as slides.
+/// \detail The sweep is horizontal, over the path's whole height, so a crossing counts only when a
+///   boundary at the round's own height there opposes the path; otherwise that region is left out
+///   and the sweep runs again. So is a region touched at the start. A point (radius 0) is swept
+///   with 1 mm sideways, so that a face has a horizontal normal.
+void stopAtRegions(GameMap const& map, Length radius, RoundPath* path, TickContacts* contacts) {
+    if (!mapHasRegionBoundaries(map)) return;
+    Length const lateral_radius = std::max(radius, Length{1.0 * mm});
+    auto const cylinder = [&](Vec3<Length> const& at, Length z_low, Length z_high) {
+        return FootprintCylinder{.x_mm = at.x,
+                                 .y_mm = at.y,
+                                 .radius_mm = lateral_radius,
+                                 .z_bottom_mm = z_low - radius,
+                                 .z_top_mm = z_high + radius};
+    };
+    FootprintCylinder const start = cylinder(path->start, std::min(path->start.z, path->end.z),
+                                             std::max(path->start.z, path->end.z));
+    Vec3<double> const motion = motionOf(*path);
+    std::vector<std::uint32_t> passed;
+    while (true) {
+        BoundarySweep const sweep = sweepBoundaries(map, start, path->end.x, path->end.y, passed);
+        if (!sweep.hit) break;
+        if (sweep.travel > 0.0) {
+            Vec3<Length> const at = pointAt(*path, sweep.travel);
+            std::vector<BoundaryPush> const pushes =
+                boundaryPushOuts(map, cylinder(at, at.z, at.z));
+            if (std::ranges::any_of(pushes, [&](BoundaryPush const& push) {
+                    return dot(push.normal, motion) < 0.0;
+                })) {
+                PathStop stop;
+                for (BoundaryPush const& push : pushes) stop.normals.push_back(push.normal);
+                stopPath(sweep.travel, std::move(stop), path, contacts);
+                for (BoundaryPush const& push : pushes) {
+                    path->end = path->end + push.normal * push.penetration;
+                }
+                return;
+            }
+        }
+        passed.push_back(sweep.region);
+    }
+    for (BoundaryPush const& push :
+         boundaryPushOuts(map, cylinder(path->end, path->end.z, path->end.z))) {
+        path->end = path->end + push.normal * push.penetration;
+        contacts->lateral_slides.push_back(push.normal);
+    }
+}
+
+/// \brief Stops a round where the void above its bearing face `start_contact.face` closes to less
+///   than its diameter; one that does not fit at its start keeps its x and y, as a slide.
+/// \detail A cavern converging shut is a wedge, and a wedge has no push-out: the rule
+///   resolveBodyContacts applies to the capsule, read against the round's own height.
+void stopAtPinch(GameMap const& map, VolumeContact const& start_contact, Length radius,
+                 RoundPath* path, TickContacts* contacts) {
+    if (!start_contact.face.has_value() || start_contact.face->origin != FaceOrigin::k_layer) {
+        return;
+    }
+    auto const depth_at = [&](Vec3<Length> const& at) {
+        return pinchDepth(map, start_contact.face->index, at.x, at.y, radius * 2.0,
+                          path->start.z - radius);
+    };
+    PinchClip const clip = clipPinch(depth_at(path->start), depth_at(path->end));
+    if (!clip.blocked) return;
+    Vec3<double> const motion = motionOf(*path);
+    double const lateral_mm = std::hypot(motion.x, motion.y);
+    if (lateral_mm == 0.0) {
+        contacts->pinched_at_rest = true;
+        return;
+    }
+    Vec3<double> const normal{-motion.x / lateral_mm, -motion.y / lateral_mm, 0.0};
+    if (clip.travel > 0.0) {
+        stopPath(clip.travel, PathStop{.normals = {normal}}, path, contacts);
+        return;
+    }
+    path->end.x = path->start.x;
+    path->end.y = path->start.y;
+    contacts->lateral_slides.push_back(normal);
+}
+
+// ISSUE 26-12-22-37 A fast round passes ground between two open end points
+/// \brief Stops a round at the ceiling, then at the ground, of the column its path ends in, and
+///   returns whether its centre is inside solid afterwards.
+/// \detail The column is classified at the start's height and against the face that already bore
+///   the round, so a fast round is judged by the gap it flew in and one carried over higher ground
+///   is not read as under the slab above it. An airborne round that ends beyond a face stops where
+///   its path crosses it (findGroundCrossing); its region and pinch slides belong to the longer
+///   path and are dropped. A round within k_ground_epsilon_mm of the face at its start only has its
+///   z clamped, as a slide: a crossing search would end its path at the start and freeze a rolling
+///   round in place. So does one for which no crossing is found.
+bool stopAtFaces(GameMap const& map, VolumeContact const& start_contact, Length radius,
+                 RoundPath* path, TickContacts* contacts) {
+    thread_local std::vector<SolidInterval> column;
+    Vec3<Length> const column_at = path->end;
+    VolumeContact const contact =
+        classifyVolumeContact(map, FootprintDisc{column_at.x, column_at.y, 0.0 * mm}, path->start.z,
+                              start_contact.face, &column);
+    Length const reach = radius + k_ground_epsilon_mm * mm;
+    bool const on_ceiling = start_contact.ceiling.has_value() &&
+                            path->start.z >= start_contact.ceiling->height_mm - reach;
+    bool const on_ground = start_contact.ground.has_value() &&
+                           path->start.z <= start_contact.ground->height_mm + reach;
+    auto const stop_at = [&](VolumePlane const& end_plane, bool is_ceiling, bool on_face) {
+        std::optional<GroundCrossing> const crossing =
+            on_face ? std::nullopt
+                    : findGroundCrossing(map, path->start, path->end, start_contact.face, radius,
+                                         is_ceiling);
+        VolumePlane const plane = crossing.has_value() ? crossing->plane : end_plane;
+        if (crossing.has_value()) {
+            path->end = crossing->position;
+            contacts->stop = PathStop{.normals = {plane.normal}};
+            contacts->lateral_slides.clear();
+            contacts->pinched_at_rest = false;
+        } else {
+            contacts->vertical_slides.push_back(plane.normal);
+        }
+        path->end.z = is_ceiling ? plane.height_mm - radius : plane.height_mm + radius;
+    };
+    if (contact.ceiling && path->end.z > contact.ceiling->height_mm - radius) {
+        stop_at(*contact.ceiling, true, on_ceiling);
+    }
+    if (contact.ground && path->end.z < contact.ground->height_mm + radius) {
+        stop_at(*contact.ground, false, on_ground);
+    }
+    bool const on_column = sameBits(path->end.x, column_at.x) && sameBits(path->end.y, column_at.y);
+    Length const tolerance = k_ground_epsilon_mm * mm;
+    return on_column ? insideSolid(column, path->end.z, tolerance)
+                     : insideSolid(map, path->end.x, path->end.y, path->end.z, tolerance);
+}
+
+/// \brief stepProjectile's path rule: a tick whose map contacts moved the round farther than
+///   `radius` + k_impact_off_path_mm off `swept` is resolved along `swept` instead.
+/// \detail Drops the map contacts and the stop, keeps the solid slides, and sweeps the re-taken
+///   path, lifted by `touched.lift_mm`, against the solids the round does not touch at the start.
+/// \param swept the path as the solids touched at the start left it, before any stop.
+void retakeOffPath(GameMap const& map, SolidSet const& solids, Length radius,
+                   TouchedSolids const& touched, RoundPath const& swept, RoundPath* path,
+                   TickContacts* contacts) {
+    if (!touchesMap(*contacts)) return;
+    Vec3<double> const seg = motionOf(swept);
+    Vec3<double> const off = inMillimetres(path->end - swept.start);
+    double const seg_len_sq = dot(seg, seg);
+    double const along = seg_len_sq > 0.0 ? std::clamp(dot(off, seg) / seg_len_sq, 0.0, 1.0) : 0.0;
+    Vec3<double> const beside = off - seg * along;
+    if (std::hypot(beside.x, beside.y, beside.z) <=
+        radius.numerical_value_in(mm) + k_impact_off_path_mm) {
+        return;
+    }
+
+    auto const solid_at = [&](double t) {
+        Vec3<Length> const q = pointAt(swept, t);
+        return insideSolid(map, q.x, q.y, q.z, 0.0 * mm);
+    };
+    if (insideSolid(map, swept.start.x, swept.start.y, swept.start.z, k_ground_epsilon_mm * mm) ||
+        (seg_len_sq == 0.0 && solid_at(0.0))) {
+        holdAtStart(path, contacts);
+        return;
+    }
+    *path = swept;
+    contacts->stop.reset();
+    contacts->lateral_slides.clear();
+    contacts->vertical_slides.clear();
+    contacts->pinched_at_rest = false;
+
+    double const seg_len = std::sqrt(seg_len_sq);
+    double const step_mm = std::max(radius.numerical_value_in(mm), 10.0);
+    int const steps = std::max(1, static_cast<int>(std::ceil(seg_len / step_mm)));
+    double clear_t = 0.0;
+    std::optional<double> solid_t;
+    for (int i = 1; i <= steps && !solid_t; ++i) {
+        double const t = static_cast<double>(i) / steps;
+        if (solid_at(t)) {
+            solid_t = t;
+        } else {
+            clear_t = t;
+        }
+    }
+    if (solid_t.has_value()) {
+        double hi = *solid_t;
+        while ((hi - clear_t) * seg_len > 1.0) {
+            double const mid = (clear_t + hi) / 2.0;
+            if (solid_at(mid)) {
+                hi = mid;
+            } else {
+                clear_t = mid;
+            }
+        }
+        auto const stored_buried = [&](double t) {
+            Vec3<Length> const q = toLengthVec(toExactLengthPoint(pointAt(swept, t)));
+            return insideSolid(map, q.x, q.y, q.z, k_ground_epsilon_mm * mm);
+        };
+        while (clear_t > 0.0 && stored_buried(clear_t)) {
+            clear_t = std::max(0.0, clear_t - 1.0 / seg_len);
+        }
+        stopPath(clear_t, PathStop{.normals = {seg * (-1.0 / seg_len)}}, path, contacts);
+    }
+    stopAtSolid(solids, radius, touched, 0.0, path, contacts);
+}
+
+// ISSUE 26-12-22-39 Rounds work their way between two close solids
+/// \brief Pushes a round of contact radius `radius` out of the `touched` solids it penetrates at
+///   the path's end, then keeps it between the ground and the ceiling of its column.
+/// \detail A push from deeper than k_sweep_clearance_mm is a slide, a lesser one only corrects the
+///   position. A depth within k_touch_noise_mm is no penetration: a centre on the surface has a
+///   stand-in normal. When a push moved the round beyond a map face, its z is clamped to that
+///   face, as a slide; if it then still overlaps a touched solid by more than
+///   k_sweep_clearance_mm, the gap is too small for it and it stays at the path's start.
+void leaveTouchedSolids(GameMap const& map, VolumeContact const& start_contact,
+                        SolidSet const& solids, Length radius, std::span<std::size_t const> touched,
+                        RoundPath* path, TickContacts* contacts) {
+    bool pushed = false;
+    for (std::size_t const i : touched) {
+        for (SurfaceContact const& c :
+             queryStructureContacts(solids.single(i), path->end, path->end, radius)) {
+            double const depth_mm = c.penetration.numerical_value_in(mm);
+            if (depth_mm <= k_touch_noise_mm) continue;
+            path->end = path->end + c.normal * c.penetration;
+            pushed = true;
+            if (depth_mm > k_sweep_clearance_mm) addSolidSlide(i, c.normal, contacts);
+        }
+    }
+    if (!pushed) return;
+
+    VolumeContact const contact = classifyVolumeContact(
+        map, FootprintDisc{path->end.x, path->end.y, 0.0 * mm}, path->start.z, start_contact.face);
+    bool clamped = false;
+    if (contact.ceiling && path->end.z > contact.ceiling->height_mm - radius) {
+        path->end.z = contact.ceiling->height_mm - radius;
+        contacts->vertical_slides.push_back(contact.ceiling->normal);
+        clamped = true;
+    }
+    if (contact.ground && path->end.z < contact.ground->height_mm + radius) {
+        path->end.z = contact.ground->height_mm + radius;
+        contacts->vertical_slides.push_back(contact.ground->normal);
+        clamped = true;
+    }
+    if (!clamped) return;
+    bool const too_tight = std::ranges::any_of(touched, [&](std::size_t i) {
+        return std::ranges::any_of(
+            queryStructureContacts(solids.single(i), path->end, path->end, radius),
+            [](SurfaceContact const& c) { return c.penetration > k_sweep_clearance_mm * mm; });
+    });
+    if (too_tight) path->end = path->start;
+}
+
 }  // namespace
 
 ContactRule contactRule(ProjectileState const& p, TickPoint now) {
@@ -318,19 +744,10 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
 
     Vec3<Length> const prev_pos = toLengthVec(prev.live.position);
     Vec3<Speed> const prev_v = prev.live.velocity;
-    Speed const prev_speed = magnitude(prev_v);
 
-    // Fully dimensioned integrator, matching step(): gravity is an
-    // acceleration, drag accel = -(per-mm coeff) * speed * velocity, both
-    // m/s^2; the Euler step is Speed + Acceleration * Duration.
-    static constexpr Vec3<Acceleration> k_gravity_accel{0.0 * mm / (s * s), 0.0 * mm / (s * s),
-                                                        -k_gravity};
-    Vec3<Acceleration> const air_drag_accel = prev_v * (-physics.air_drag * prev_speed);
-    Vec3<Acceleration> const accel =
-        physics.affected_by_gravity ? k_gravity_accel + air_drag_accel : air_drag_accel;
-
-    Vec3<Speed> new_v = prev_v + accel * k_physics_tick;
-    new_pos = prev_pos + new_v * k_physics_tick;
+    FlightPoint const flown = freeFlightStep(prev_pos, prev_v, physics);
+    Vec3<Speed> new_v = flown.velocity;
+    new_pos = flown.position;
 
     bool const walled_by_edge = projectileBehavior(prev) == weapon::ImpactBehavior::k_landing;
     if (!walled_by_edge && prev.live.left_map_at.has_value()) {
@@ -346,364 +763,70 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
     Vec3<Length> const crossing_pos = new_pos;
 
     bool const should_bounce = rule.bounces;
+    RoundPath path{prev_pos, new_pos};
+    TickContacts contacts;
+    VolumeContact const start_contact =
+        classifyVolumeContact(map, FootprintDisc{prev_pos.x, prev_pos.y, 0.0 * mm}, prev_pos.z);
+    std::optional<double> ground_gap_mm;
+    TouchedSolids touched;
+    if (!solids.empty() && should_bounce) {
+        if (start_contact.ground.has_value()) {
+            double const gap_mm =
+                (prev_pos.z - radius - start_contact.ground->height_mm).numerical_value_in(mm);
+            if (std::abs(gap_mm) <= k_ground_epsilon_mm) ground_gap_mm = gap_mm;
+        }
+        touched = touchedSolids(solids, bodyOn(path, radius), ground_gap_mm);
+        for (SolidSlide const& slide : touched.slides) {
+            addSolidSlide(slide.solid_index, slide.normal, &contacts);
+        }
+        if (!touched.slides.empty()) path.end = path.start + asLengths(touched.motion_mm);
+    } else if (!solids.empty()) {
+        stopAtStart(solids, radius, &path, &contacts);
+    }
+    RoundPath const swept = path;
+    if (walled_by_edge) stopAtEdgeWalls(map, radius, &path, &contacts);
+    double const ground_rise_mm =
+        ground_gap_mm.has_value() ? groundRiseMm(map, start_contact, radius, path) : 0.0;
+    stopAtSolid(solids, radius, touched, ground_rise_mm, &path, &contacts);
+    stopAtRegions(map, radius, &path, &contacts);
+    stopAtPinch(map, start_contact, radius, &path, &contacts);
+    if (stopAtFaces(map, start_contact, radius, &path, &contacts)) holdAtStart(&path, &contacts);
+    if (!prev.live.left_map_at.has_value()) {
+        retakeOffPath(map, solids, radius, touched, swept, &path, &contacts);
+    }
+    if (!contacts.held) {
+        leaveTouchedSolids(map, start_contact, solids, radius, touched.indices, &path, &contacts);
+    }
+    new_pos = path.end;
+
+    bool const hit_something = touchesAnything(contacts);
     bool landed = false;
     Vec3<double> rest_normal{};
     Speed max_into_face_speed = 0.0 * mm / s;
-    auto const note_into_face = [&](Vec3<double> const& normal) {
-        Speed const into = -(new_v.x * normal.x + new_v.y * normal.y + new_v.z * normal.z);
-        if (into > max_into_face_speed) max_into_face_speed = into;
-    };
-    auto const note_contact_normal = [&](Vec3<double> const& normal) {
-        if (should_bounce && rubber_response(new_v, normal)) return;
-        if (rule.lands && normal.z >= k_walk_support_cos) {
+    auto const answer = [&](Vec3<double> const& normal) {
+        if (rule.lands && normal.z >= k_walk_support_cos &&
+            !(should_bounce && rubber_response(new_v, normal))) {
             if (!landed || normal.z > rest_normal.z) rest_normal = normal;
             landed = true;
         }
+        if (!should_bounce) return;
+        Speed const into = -(new_v.x * normal.x + new_v.y * normal.y + new_v.z * normal.z);
+        max_into_face_speed = std::max(max_into_face_speed, into);
+        new_v = bounced(new_v, normal);
     };
-
-    // Map edges are solid walls for a landing round (the flag), same as the ego -- but a ball's
-    // *surface*, not its center, is what should touch the wall.
-    Length const min_x = -half_width + radius;
-    Length const max_x = half_width - radius;
-    Length const min_y = -half_depth + radius;
-    Length const max_y = half_depth - radius;
-    bool hit_something = false;
-    // Scales the WHOLE segment back to the fraction where it first crosses a map edge, rather
-    // than clamping only the one out-of-bounds axis while leaving the other two at their full-tick
-    // (unclamped) values: a "nigh-hitscan" round covering tens of metres in one tick can land far
-    // outside even a generously-sized map on a single step; clamping X alone (say) would leave Y/Z
-    // at their full, unclamped travel, bending the post-clamp segment off the round's own straight
-    // fired line -- and the ground-crossing bisection just below searches along THAT bent segment
-    // instead of the real trajectory, badly distorting the round's own recorded impact point (hence
-    // its drawn pitch/drift once rendered). A slow projectile's own per-tick displacement is
-    // negligible next to the map extent. `axis_t` mirrors `sweepBoundaries`'s own "first crossing
-    // of the segment" contract (world/volume_sample.cpp).
-    if (walled_by_edge) {
-        double t = 1.0;
-        Vec3<double> wall_normal{};
-        bool any_wall_hit = false;
-        auto const consider = [&](double axis_t, Vec3<double> const& normal) {
-            if (axis_t < t) {
-                t = axis_t;
-                wall_normal = normal;
-            }
-            any_wall_hit = true;
-        };
-        auto const axis_t = [](Length prev_axis, Length new_axis, Length bound) {
-            return static_cast<double>(
-                ((bound - prev_axis) / (new_axis - prev_axis)).numerical_value_in(mp_units::one));
-        };
-        if (new_pos.x < min_x) {
-            consider(axis_t(prev_pos.x, new_pos.x, min_x), Vec3<double>{1.0, 0.0, 0.0});
-        } else if (new_pos.x > max_x) {
-            consider(axis_t(prev_pos.x, new_pos.x, max_x), Vec3<double>{-1.0, 0.0, 0.0});
-        }
-        if (new_pos.y < min_y) {
-            consider(axis_t(prev_pos.y, new_pos.y, min_y), Vec3<double>{0.0, 1.0, 0.0});
-        } else if (new_pos.y > max_y) {
-            consider(axis_t(prev_pos.y, new_pos.y, max_y), Vec3<double>{0.0, -1.0, 0.0});
-        }
-        if (any_wall_hit) {
-            t = std::clamp(t, 0.0, 1.0);
-            new_pos = prev_pos + (new_pos - prev_pos) * t;
-            // The interpolation above lands ON the crossing axis in exact arithmetic, but re-clamp
-            // both anyway (the other axis may still poke out by a sub-millimetre residual, and a
-            // corner crossing needs both bounds enforced regardless of which one picked `t`).
-            new_pos.x = std::clamp(new_pos.x, min_x, max_x);
-            new_pos.y = std::clamp(new_pos.y, min_y, max_y);
-            hit_something = true;
-            note_contact_normal(wall_normal);
-            if (should_bounce) {
-                note_into_face(wall_normal);
-                new_v = bounced(new_v, wall_normal);
-            }
-        }
+    for (Vec3<double> const& normal : contacts.solid_slides) answer(normal);
+    for (Vec3<double> const& normal : contacts.lateral_slides) answer(normal);
+    for (Vec3<double> const& normal : contacts.vertical_slides) answer(normal);
+    if (contacts.stop.has_value()) {
+        for (Vec3<double> const& normal : contacts.stop->normals) answer(normal);
     }
-
-    // Region boundaries stop a round laterally the way the faces below stop it
-    // vertically, so a shot fired across a shaft buries itself in the rim
-    // instead of passing through solid rock. Swept in closed form, so a chaingun
-    // tracer (metres per tick) cannot cross one between ticks. Resolved BEFORE
-    // the vertical clamps so those read the column the round actually ends in:
-    // clamping first would depenetrate a round against rock it never reaches. A
-    // region-free map never enters here.
-    if (mapHasRegionBoundaries(map)) {
-        FootprintCylinder cylinder;
-        cylinder.x_mm = prev_pos.x;
-        cylinder.y_mm = prev_pos.y;
-        cylinder.radius_mm = shockwave ? Length{1.0 * mm} : radius;
-        cylinder.z_bottom_mm = std::min(prev_pos.z, new_pos.z) - radius;
-        cylinder.z_top_mm = std::max(prev_pos.z, new_pos.z) + radius;
-        BoundarySweep const sweep = sweepBoundaries(map, cylinder, new_pos.x, new_pos.y);
-        // A vertical face constrains horizontal motion only; the fall stays with
-        // the ground/ceiling resolution below.
-        if (sweep.hit && sweep.travel > 0.0) {
-            new_pos.x = prev_pos.x + (new_pos.x - prev_pos.x) * sweep.travel;
-            new_pos.y = prev_pos.y + (new_pos.y - prev_pos.y) * sweep.travel;
-        }
-        cylinder.x_mm = new_pos.x;
-        cylinder.y_mm = new_pos.y;
-        cylinder.z_bottom_mm = new_pos.z - radius;
-        cylinder.z_top_mm = new_pos.z + radius;
-        for (BoundaryPush const& push : boundaryPushOuts(map, cylinder)) {
-            new_pos = new_pos + push.normal * push.penetration;
-            hit_something = true;
-            note_contact_normal(push.normal);
-            if (should_bounce) {
-                note_into_face(push.normal);
-                new_v = bounced(new_v, push.normal);
-            }
-        }
-    }
-
-    // Its own centre column, with no footprint: footprint-aware support is a
-    // rule about a body STANDING, and would leave a round hovering beside a rim.
-    VolumeContact const start_contact =
-        classifyVolumeContact(map, FootprintDisc{prev_pos.x, prev_pos.y, 0.0 * mm}, prev_pos.z);
-
-    // A cavern converging shut is a wedge, and a wedge has no push-out -- the
-    // same rule step() applies to the capsule, read here against the round's own
-    // vertical extent (a sphere's diameter), so a small round is stopped exactly
-    // where the void closes to less than IT rather than where it closes to less
-    // than a player. Clipped ahead of the vertical clamps below, which therefore
-    // only ever run on a column the round fits as well as it did at tick start.
-    if (start_contact.face.has_value() && start_contact.face->origin == FaceOrigin::k_layer) {
-        MilliMeterF64 const body_height = radius * 2.0;
-        PinchClip const clip = clipPinch(pinchDepth(map, start_contact.face->index, prev_pos.x,
-                                                    prev_pos.y, body_height, prev_pos.z - radius),
-                                         pinchDepth(map, start_contact.face->index, new_pos.x,
-                                                    new_pos.y, body_height, prev_pos.z - radius));
-        if (clip.blocked) {
-            Length const lateral_x = new_pos.x - prev_pos.x;
-            Length const lateral_y = new_pos.y - prev_pos.y;
-            new_pos.x = prev_pos.x + lateral_x * clip.travel;
-            new_pos.y = prev_pos.y + lateral_y * clip.travel;
-            hit_something = true;
-            double const lateral_mm =
-                std::hypot(lateral_x.numerical_value_in(mm), lateral_y.numerical_value_in(mm));
-            if (should_bounce && lateral_mm > 0.0) {
-                Vec3<double> const pinch_normal{-lateral_x.numerical_value_in(mm) / lateral_mm,
-                                                -lateral_y.numerical_value_in(mm) / lateral_mm,
-                                                0.0};
-                note_into_face(pinch_normal);
-                new_v = bounced(new_v, pinch_normal);
-            }
-        }
-    }
-
-    // The solid volume of the column: the interval top below stops a falling
-    // round and the interval bottom above a rising one, so a shot at a slab
-    // detonates on it instead of flying through solid rock. Classified at the
-    // START-of-tick z, so a fast round is judged against the faces bounding the
-    // gap it was travelling in rather than the ones it ended up between, and
-    // against the face that already bore it, so a round carried over higher
-    // ground is not read as being under the slab above it.
-    // The contact column is kept for the containment backstop below, which reads the same column
-    // when no clamp moved the round off it.
-    thread_local std::vector<SolidInterval> contact_column;
-    Vec3<Length> const contact_pos = new_pos;
-    VolumeContact const contact =
-        classifyVolumeContact(map, FootprintDisc{new_pos.x, new_pos.y, 0.0 * mm}, prev_pos.z,
-                              start_contact.face, &contact_column);
-    // A body already resting against the face at the START of this tick (a settled/sliding ball,
-    // re-clamped onto the same surface every tick) skips the crossing search entirely and keeps
-    // the plain single-point clamp below: the search's own linear z-vs-height crossing test would
-    // otherwise find "penetrating" at essentially t=0 for a body that started with zero clearance
-    // (gravity's one-tick nudge alone is already a "crossing"), collapsing new_pos back onto
-    // prev_pos and freezing a sliding/rolling body in place instead of letting it advance -- see
-    // ARoundIsPinchedByItsOwnExtentNotTheCapsules (volume_contact_test.cc). The search is only
-    // needed, and only correct, for a body that was genuinely airborne this tick (the crossing it
-    // then finds is between two columns whose ground/ceiling heights can legitimately differ).
-    bool const was_grounded_at_start =
-        start_contact.ground.has_value() &&
-        prev_pos.z <= start_contact.ground->height_mm + radius + k_ground_epsilon_mm * mm;
-    bool const was_at_ceiling_at_start =
-        start_contact.ceiling.has_value() &&
-        prev_pos.z >= start_contact.ceiling->height_mm - radius - k_ground_epsilon_mm * mm;
-    if (contact.ceiling && new_pos.z > contact.ceiling->height_mm - radius) {
-        // Bisect the true crossing point rather than clamping z alone: a slope's height varies
-        // with (x, y), so the tick's END x/y is generally NOT where the sphere's surface actually
-        // first touched the face -- see findGroundCrossing's own doc comment.
-        GroundCrossing const crossing =
-            was_at_ceiling_at_start
-                ? GroundCrossing{new_pos, *contact.ceiling}
-                : findGroundCrossing(map, prev_pos, new_pos, start_contact.face, radius, true)
-                      .value_or(GroundCrossing{new_pos, *contact.ceiling});
-        new_pos = crossing.position;
-        new_pos.z = crossing.plane.height_mm - radius;
-        hit_something = true;
-        note_contact_normal(crossing.plane.normal);
-        if (should_bounce) {
-            note_into_face(crossing.plane.normal);
-            new_v = bounced(new_v, crossing.plane.normal);
-        }
-    }
-    if (contact.ground && new_pos.z < contact.ground->height_mm + radius) {
-        GroundCrossing const crossing =
-            was_grounded_at_start
-                ? GroundCrossing{new_pos, *contact.ground}
-                : findGroundCrossing(map, prev_pos, new_pos, start_contact.face, radius, false)
-                      .value_or(GroundCrossing{new_pos, *contact.ground});
-        new_pos = crossing.position;
-        new_pos.z = crossing.plane.height_mm + radius;
-        hit_something = true;
-        note_contact_normal(crossing.plane.normal);
-        if (should_bounce) {
-            note_into_face(crossing.plane.normal);
-            new_v = bounced(new_v, crossing.plane.normal);
-        }
-    }
-
-    // Containment backstop: a round whose settled centre is inside the column's
-    // solid set has entered rock, and no clamp can put it anywhere legitimate --
-    // the bearing face of a column with no void left is the top of the rock
-    // itself, tens of metres away. So it is held where it started and counted as
-    // a map impact (an exploding kind therefore detonates), never carried
-    // through to the far side. Held, never ejected, exactly as the pinch holds a
-    // body that already does not fit.
-    bool const on_contact_column =
-        sameBits(new_pos.x, contact_pos.x) && sameBits(new_pos.y, contact_pos.y);
-    bool const buried =
-        on_contact_column
-            ? insideSolid(contact_column, new_pos.z, k_ground_epsilon_mm * mm)
-            : insideSolid(map, new_pos.x, new_pos.y, new_pos.z, k_ground_epsilon_mm * mm);
-    if (buried) {
-        new_pos = prev_pos;
-        hit_something = true;
+    if (contacts.held) {
         landed = rule.lands;
         rest_normal = Vec3<double>{0.0, 0.0, 1.0};
         if (should_bounce) new_v = Vec3<Speed>{};
-        max_into_face_speed = 0.0 * mm / s;
     }
-
-    if (hit_something && !prev.live.left_map_at.has_value()) {
-        Vec3<double> const seg{(crossing_pos.x - prev_pos.x).numerical_value_in(mm),
-                               (crossing_pos.y - prev_pos.y).numerical_value_in(mm),
-                               (crossing_pos.z - prev_pos.z).numerical_value_in(mm)};
-        Vec3<double> const off{(new_pos.x - prev_pos.x).numerical_value_in(mm),
-                               (new_pos.y - prev_pos.y).numerical_value_in(mm),
-                               (new_pos.z - prev_pos.z).numerical_value_in(mm)};
-        double const seg_len_sq = seg.x * seg.x + seg.y * seg.y + seg.z * seg.z;
-        double const along =
-            seg_len_sq > 0.0
-                ? std::clamp((off.x * seg.x + off.y * seg.y + off.z * seg.z) / seg_len_sq, 0.0, 1.0)
-                : 0.0;
-        double const off_path_mm =
-            std::hypot(off.x - seg.x * along, off.y - seg.y * along, off.z - seg.z * along);
-        if (off_path_mm > radius.numerical_value_in(mm) + k_impact_off_path_mm) {
-            auto const at = [&](double t) { return prev_pos + (crossing_pos - prev_pos) * t; };
-            auto const solid_at = [&](double t) {
-                Vec3<Length> const q = at(t);
-                return insideSolid(map, q.x, q.y, q.z, 0.0 * mm);
-            };
-            landed = false;
-            rest_normal = Vec3<double>{};
-            max_into_face_speed = 0.0 * mm / s;
-            new_v = free_v;
-            if (insideSolid(map, prev_pos.x, prev_pos.y, prev_pos.z, k_ground_epsilon_mm * mm) ||
-                (seg_len_sq == 0.0 && solid_at(0.0))) {
-                new_pos = prev_pos;
-                hit_something = true;
-                landed = rule.lands;
-                rest_normal = Vec3<double>{0.0, 0.0, 1.0};
-                if (should_bounce) new_v = Vec3<Speed>{};
-            } else {
-                double const seg_len = std::sqrt(seg_len_sq);
-                double const step_mm = std::max(radius.numerical_value_in(mm), 10.0);
-                int const steps = std::max(1, static_cast<int>(std::ceil(seg_len / step_mm)));
-                double clear_t = 0.0;
-                std::optional<double> solid_t;
-                for (int i = 1; i <= steps && !solid_t; ++i) {
-                    double const t = static_cast<double>(i) / steps;
-                    if (solid_at(t)) {
-                        solid_t = t;
-                    } else {
-                        clear_t = t;
-                    }
-                }
-                if (!solid_t) {
-                    new_pos = crossing_pos;
-                    hit_something = false;
-                } else {
-                    double hi = *solid_t;
-                    while ((hi - clear_t) * seg_len > 1.0) {
-                        double const mid = (clear_t + hi) / 2.0;
-                        if (solid_at(mid)) {
-                            hi = mid;
-                        } else {
-                            clear_t = mid;
-                        }
-                    }
-                    auto const stored_buried = [&](double t) {
-                        Vec3<Length> const q = toLengthVec(toExactLengthPoint(at(t)));
-                        return insideSolid(map, q.x, q.y, q.z, k_ground_epsilon_mm * mm);
-                    };
-                    while (clear_t > 0.0 && stored_buried(clear_t)) {
-                        clear_t = std::max(0.0, clear_t - 1.0 / seg_len);
-                    }
-                    new_pos = at(clear_t);
-                    hit_something = true;
-                    Vec3<double> const path_normal{-seg.x / seg_len, -seg.y / seg_len,
-                                                   -seg.z / seg_len};
-                    note_contact_normal(path_normal);
-                    if (should_bounce) {
-                        note_into_face(path_normal);
-                        new_v = bounced(new_v, path_normal);
-                    }
-                }
-            }
-        }
-    }
-
-    // Solid structures/deployables collide like terrain: sweep the sphere (bottom == top)
-    // from its pre-step center to new_pos and stop at the first face it hits.
-    // Swept so a fast round (a chaingun tracer covers metres per tick) can't
-    // tunnel a thin wall. Bounces (with the kind's restitution) or despawns
-    // exactly as a ground/wall hit does -- an exploding kind's despawn flag is
-    // what later spawns its blast. No solids => the sweep never runs.
-    std::int32_t impact_solid_out = -1;
-    if (!solids.empty()) {
-        // A bouncing kind reflects only the into-face velocity component (both
-        // helpers no-op when moving along/away), so a ball come to rest on a
-        // top/edge can still be rolled or blasted off. Non-bouncing kinds carry
-        // no velocity response -- their `hit_something` flag despawns them.
-        auto const resolve_against_face = [&](Vec3<double> const& n) {
-            note_contact_normal(n);
-            if (!should_bounce) return;
-            note_into_face(n);
-            new_v = bounced(new_v, n);
-        };
-
-        double hit_t = 0.0;
-        std::vector<SurfaceContact> const contacts =
-            sweptStructureContacts(solids, prev_pos, prev_pos, new_pos, new_pos, radius, &hit_t);
-        if (!contacts.empty() && hit_t > 0.0) {
-            // Genuine mid-sweep hit: stop at first contact (no tunnelling), push
-            // out, and bounce/despawn exactly as a wall/ground hit does.
-            new_pos = prev_pos + (new_pos - prev_pos) * hit_t;
-            hit_something = true;
-            impact_solid_out = static_cast<std::int32_t>(contacts.front().solid_index);
-            for (SurfaceContact const& c : contacts) {
-                new_pos = new_pos + c.normal * c.penetration;
-                resolve_against_face(c.normal);
-            }
-        } else if (!contacts.empty()) {
-            // Already overlapping at tick start (a bouncing ball resting on a
-            // top/edge): don't snap back -- let the motion proceed, de-penetrate
-            // at the END pose, and reflect only into-face velocity so a +z or
-            // lateral kick sends it off. One-tick approximation, as in step().
-            hit_something = true;
-            std::vector<SurfaceContact> const end_contacts =
-                queryStructureContacts(solids, new_pos, new_pos, radius);
-            if (!end_contacts.empty()) {
-                impact_solid_out = static_cast<std::int32_t>(end_contacts.front().solid_index);
-            }
-            for (SurfaceContact const& c : end_contacts) {
-                new_pos = new_pos + c.normal * c.penetration;
-                resolve_against_face(c.normal);
-            }
-        }
-    }
+    std::int32_t const impact_solid =
+        contacts.stop.has_value() ? contacts.stop->solid : contacts.sliding_solid;
 
     if (exit_t.has_value()) {
         Length const held_x = new_pos.x - crossing_pos.x;
@@ -773,7 +896,7 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
     if (shockwave && hit_something && out.live.shockwave_hits.bounces < 255) {
         ++out.live.shockwave_hits.bounces;
     }
-    out.scratch.impact_solid = impact_solid_out;
+    out.scratch.impact_solid = impact_solid;
     out.scratch.stuck_this_tick = motion_out == ProjectileMotion::k_stuck && !countdown_running;
     out.scratch.rest_normal = landed_to_rest ? rest_normal : Vec3<double>{};
     out.scratch.bounced_this_tick =

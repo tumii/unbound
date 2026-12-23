@@ -16,6 +16,7 @@ namespace {
 
 /// \brief Half the vertical extent of `s` about `center_z_mm`, before the slack.
 /// \detail The rule per kind is the one `structureBounds` documents.
+/// \todo ISSUE 26-12-22-31 A concave arc with a negative thickness has bounds that are too low
 double halfHeightMm(StructurePrimitive const& s) {
     double const r_out = s.radius_mm + (s.arc_concave ? s.thickness_mm : 0.0);
     switch (s.kind) {

@@ -735,8 +735,8 @@ namespace detail {
            basis.up * MilliMeterF64{offset.up} + basis.forward * MilliMeterF64{offset.forward};
 }
 
-/// \brief The grapple's cast origin and the rope's player end: the launcher's muzzle held on the
-///   arm, `heldGunMuzzleAnchor(state, aim_dir, k_grapple, HoldClass::k_arm).muzzle_anchor` (the
+/// \brief The grapple's cast origin and where its drawn rope starts: the launcher's muzzle held on
+///   the arm, `heldGunMuzzleAnchor(state, aim_dir, k_grapple, HoldClass::k_arm).muzzle_anchor` (the
 ///   front-face centre of the launcher held by the arm's hold curve), whatever the arm slot holds.
 /// \pre `aim_dir` unit.
 [[nodiscard]] inline Vec3<Length> grappleMuzzlePoint(PlayerState const& state,

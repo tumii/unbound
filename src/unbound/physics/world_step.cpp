@@ -327,6 +327,7 @@ void backDateAgent(PlayerState& agent, PlayerState const& started,
 
 }  // namespace
 
+// ISSUE 26-12-22-70 The step can differ in the last bits between CPU types
 WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap const& map,
                      WorldStepTiming* timing_out, WorldStepEvents* events_out,
                      std::vector<AgentDebugSample>* debug_out,
@@ -773,6 +774,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                 next.tick, projectile.spawn.owner, projectile.spawn.id, projectile.spawn.weapon,
                 projectile.live.position, projectile.live.velocity});
         }
+        // ISSUE 26-12-22-43 A round sliding along a deployable damages it on every tick
         // A structure impact this tick that lands on a deployable (index past the map's own
         // structures in the shared solids span) deals the direct hit on an immovable target at
         // the round's PRE-step speed -- stepProjectile's own bounce/wall
@@ -838,9 +840,8 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     applyShockwavePushes(next.projectiles, next.agents, next.flags, next.rules, next.tick,
                          late_sweeps, shot_recoils, *damage_out, shockwave_flag_pushes,
                          &local_blocks, late_frames, &late_impulses);
-    // ISSUE 26-10-18-15 Idle agent moves below the floor on the first tick
-    resolveAgentCollisions(&next.agents, prev.agents, next.tick, damage_out,
-                           next.rules.friendly_fire);
+    resolveAgentCollisions(&next.agents, prev.agents, next.tick, map, constraint, solids,
+                           damage_out, next.rules.friendly_fire);
     std::int64_t const tethers_mines_start_ns = steadyNs();
 
     // The grapple hook and rope pass:
@@ -849,6 +850,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // positional drift of a velocity-level rope constraint is removed by the hard-stop's
     // Baumgarte bias term instead). `solids` is the same span the cast above already built.
     applyGrappleTethers(&next, map, solids, k_physics_tick);
+    carryRopeAnchors(&next, prev.deployables);
 
     // Mine pass: every live mine arms/detonates against this tick's final agent positions (after
     // melee/projectile/agent collisions above have all resolved). A detonating mine is only

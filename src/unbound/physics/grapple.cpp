@@ -11,7 +11,7 @@
 #include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/collision.hpp"
 #include "src/unbound/physics/constants.hpp"
-#include "src/unbound/physics/surface_contact.hpp"
+#include "src/unbound/physics/first_hit.hpp"
 #include "src/unbound/world/jet_clearance.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/weapon/grapple.hpp"
@@ -39,20 +39,14 @@ Vec3Point<ExactLength> toExactLengthPoint(Vec3<Length> const& v) {
             roundToMm(v.z.numerical_value_in(mm)) * mm};
 }
 
-// The whole cast is one swept-sphere query over up to the grapple's range (40m); the underlying
-// primitives (sweptStructureContacts/sweptSphereCapsuleOverlap) pick their own substep count from
-// chooseSweepSubstepCount(displacement, combined_radius), which is clamped to 64 substeps for
-// cost -- fine for a single tick's own (short) displacement, but over a full 40m sweep that clamp
-// makes each substep multiple metres long, so the reported hit position drifts by up to that
-// stride past the true surface. Splitting the cast into fixed k_segment_length_mm segments and
-// testing each in turn (nearest first, stopping at the first hit) keeps each call's own
-// displacement small regardless of range_mm, so chooseSweepSubstepCount never hits its clamp and
-// the resolution stays the same short-range value (about half the swept radii's sum) no matter how
-// far the cast reaches.
+// Agents and flags are tested in segments of this length, nearest first:
+// sweptSphereCapsuleOverlap picks its substep count from the displacement and the combined radius,
+// clamped to 64, so one call over the grapple's whole range would step metres at a time and report
+// a hit that far past the true surface. Short segments keep the count below the clamp at any range.
 MilliMeterF64 const k_segment_length_mm = 1000.0 * mm;
 
-// One segment's own nearest hit across solids, agents and flags -- `center` is only meaningful for
-// k_agent/k_flag (the body's own centre/pole midpoint, not the sweep's contact point).
+// One segment's own nearest hit across agents and flags -- `center` is the body's own centre/pole
+// midpoint, not the sweep's contact point.
 struct SegmentHit {
     double hit_t = 0.0;
     GrappleTargetKind kind = GrappleTargetKind::k_none;
@@ -60,23 +54,12 @@ struct SegmentHit {
     Vec3<Length> center;
 };
 
-// The nearest hit within one short segment, ties broken solids > agents > flags (lower index
+// The nearest agent or flag hit within one short segment, ties broken agents > flags (lower index
 // first within each), matching grappleCast's own documented tie order.
 std::optional<SegmentHit> searchSegment(Vec3<Length> const& seg_start, Vec3<Length> const& seg_end,
-                                        SolidSet solids, std::vector<PlayerState> const& agents,
-                                        std::uint64_t self, std::span<FlagState const> flags) {
+                                        std::vector<PlayerState> const& agents, std::uint64_t self,
+                                        std::span<FlagState const> flags) {
     std::optional<SegmentHit> best;
-
-    if (!solids.empty()) {
-        double struct_hit_t = 0.0;
-        std::vector<SurfaceContact> const contacts = sweptStructureContacts(
-            solids, seg_start, seg_start, seg_end, seg_end, k_hook_radius_mm, &struct_hit_t);
-        if (!contacts.empty()) {
-            best = SegmentHit{struct_hit_t, GrappleTargetKind::k_world,
-                              static_cast<std::uint64_t>(contacts.front().solid_index),
-                              Vec3<Length>{}};
-        }
-    }
 
     for (PlayerState const& agent : agents) {
         if (agent.spawn.agent_id == self) continue;
@@ -122,7 +105,7 @@ std::optional<SegmentHit> searchSegment(Vec3<Length> const& seg_start, Vec3<Leng
     return best;
 }
 
-// The nearest attach candidate found across every segment (solids/agents/flags), carrying its own
+// The nearest attach candidate of the solids or of the agents and flags, carrying its own
 // distance from `origin` along `dir` so grappleCast can compare it against clearanceAlong's own
 // ground distance.
 struct AttachCandidate {
@@ -141,6 +124,18 @@ GrappleHit grappleCast(Vec3Point<ExactLength> const& origin, Vec3<double> const&
     Vec3<Length> const p0 = toLengthVec(origin);
     Vec3<Length> const p1 = p0 + dir * range_mm;
     double const range_mm_raw = range_mm.numerical_value_in(mm);
+    Vec3<double> const origin_raw{static_cast<double>(origin.x.numerical_value_in(mm)),
+                                  static_cast<double>(origin.y.numerical_value_in(mm)),
+                                  static_cast<double>(origin.z.numerical_value_in(mm))};
+
+    std::optional<AttachCandidate> solid;
+    MovingBody const hook{origin_raw, dir * range_mm_raw, k_hook_radius_mm.numerical_value_in(mm),
+                          0.0};
+    if (std::optional<SolidHit> const contact = firstSolidHit(solids, hook)) {
+        solid = AttachCandidate{
+            contact->hit.t * range_mm_raw, toExactLengthPoint(p0 + (p1 - p0) * contact->hit.t),
+            GrappleTargetKind::k_world, static_cast<std::uint64_t>(contact->solid_index)};
+    }
 
     int const segment_count = std::max(
         1, static_cast<int>(
@@ -150,29 +145,23 @@ GrappleHit grappleCast(Vec3Point<ExactLength> const& origin, Vec3<double> const&
     for (int segment = 0; segment < segment_count; ++segment) {
         double const t_start = static_cast<double>(segment) / segment_count;
         double const t_end = static_cast<double>(segment + 1) / segment_count;
+        if (solid.has_value() && t_start * range_mm_raw >= solid->distance_mm) break;
         Vec3<Length> const seg_start = p0 + (p1 - p0) * t_start;
         Vec3<Length> const seg_end = p0 + (p1 - p0) * t_end;
 
         std::optional<SegmentHit> const hit =
-            searchSegment(seg_start, seg_end, solids, agents, self, flags);
+            searchSegment(seg_start, seg_end, agents, self, flags);
         if (!hit.has_value()) continue;
 
         double const global_t = t_start + (t_end - t_start) * hit->hit_t;
-        double const distance_mm = global_t * range_mm_raw;
-        if (hit->kind == GrappleTargetKind::k_world) {
-            Vec3<Length> const anchor = p0 + (p1 - p0) * global_t;
-            attach = AttachCandidate{distance_mm, toExactLengthPoint(anchor),
-                                     GrappleTargetKind::k_world, hit->target_id};
-        } else {
-            attach = AttachCandidate{distance_mm, toExactLengthPoint(hit->center), hit->kind,
-                                     hit->target_id};
-        }
+        attach = AttachCandidate{global_t * range_mm_raw, toExactLengthPoint(hit->center),
+                                 hit->kind, hit->target_id};
         break;
     }
+    if (solid.has_value() && (!attach.has_value() || solid->distance_mm <= attach->distance_mm)) {
+        attach = solid;
+    }
 
-    Vec3<double> const origin_raw{static_cast<double>(origin.x.numerical_value_in(mm)),
-                                  static_cast<double>(origin.y.numerical_value_in(mm)),
-                                  static_cast<double>(origin.z.numerical_value_in(mm))};
     ClearanceHit const ground = clearanceAlong(
         map, origin_raw, dir, range_mm_raw, k_grapple_spec.ground_step.numerical_value_in(mm), 0.0);
 

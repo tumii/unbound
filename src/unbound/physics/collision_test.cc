@@ -1193,17 +1193,17 @@ TEST(CapsuleFrustumOverlapTest, UnderTheBottomDiscGetsDownNormal) {
     EXPECT_TRUE(onFrustumSurface(h.contact, f));
 }
 
-TEST(CapsuleFrustumOverlapTest, AxisInsideIsPushedOutTheNearestFace) {
+TEST(CapsuleFrustumOverlapTest, AxisInsideIsPushedOutWholeByTheLeastMove) {
     StructurePrimitive const f = frustum(2000.0, 2000.0);
     Hit const side = frustumHit(pos(1900, 0, 800), pos(1900, 0, 1200), f);  // 100 mm in
     ASSERT_TRUE(side.hit);
     expectNormal(side.normal, 1.0, 0.0, 0.0);
     EXPECT_QUANTITY_NEAR(400.0 * mm, side.penetration, 1e-6 * mm);  // radius + depth
     EXPECT_TRUE(onFrustumSurface(side.contact, f));
-    Hit const top = frustumHit(pos(0, 500, 1800), pos(0, 500, 1900), f);  // 150 mm under the top
+    Hit const top = frustumHit(pos(0, 500, 1800), pos(0, 500, 1900), f);  // lower end 200 mm down
     ASSERT_TRUE(top.hit);
     expectNormal(top.normal, 0.0, 0.0, 1.0);
-    EXPECT_QUANTITY_NEAR(450.0 * mm, top.penetration, 1e-6 * mm);
+    EXPECT_QUANTITY_NEAR(500.0 * mm, top.penetration, 1e-6 * mm);
     EXPECT_TRUE(onFrustumSurface(top.contact, f));
 }
 

@@ -208,11 +208,47 @@ void applyCrashDamage(PlayerState& target, PlayerState const& other, std::int32_
     damage_out->push_back(event);
 }
 
+/// \brief The normal of a contact between two upright capsules whose axes meet, which has no
+///   direction of its own: horizontal, along the slice of a clamped session, else (1, 0, 0).
+Vec3<double> coincidentAxesNormal(MovementConstraint const& constraint) {
+    if (!constraint.clamped()) return {1.0, 0.0, 0.0};
+    Vec3d const& along = constraint.slice().direction;
+    return normalized(Vec3<double>{along.x, along.y, 0.0});
+}
+
+/// \brief Moves `agent`'s feet by `distance` along the unit vector `direction`, as far as the
+///   world's surfaces let it, and returns how far the feet got along `direction`, 0 when a surface
+///   shoved them back against it.
+/// \detail The move is resolveBodyContacts' for one tick, from the feet's own bearing face, without
+///   rubber patches; its velocity and contact demand are dropped. The returned length is that of
+///   the whole-millimetre positions.
+Length pushAgent(PlayerState& agent, Vec3<double> const& direction, Length distance, TickPoint now,
+                 GameMap const& map, MovementConstraint const& constraint, SolidSet solids) {
+    Vec3<Length> const start = toLengthVec(agent.live.body.position);
+    Capsule const volume = suitCapsule(agent.spawn.suit_type);
+    std::optional<FaceId> const start_face =
+        classifyVolumeContact(map, FootprintDisc{start.x, start.y, volume.radiusMm()}, start.z)
+            .face;
+    BodyContacts const moved = resolveBodyContacts(
+        start, direction * (distance / k_physics_tick), volume,
+        suit::describe(agent.spawn.suit_type).mass, start_face, now, map, constraint, solids, {});
+    agent.live.body.position = toExactLengthPoint(moved.feet);
+    return std::max(Length{}, dot(toLengthVec(agent.live.body.position) - start, direction));
+}
+
+// ISSUE 26-12-22-50 Two idle agents level across a slot can stay overlapped
+/// \brief What may be left of a pair's penetration before the second agent is pushed, and before
+///   the first is pushed again: the rounding of one and of two whole-millimetre positions.
+constexpr Length k_second_push_slack = 0.5 * mm;
+constexpr Length k_third_push_slack = 1.0 * mm;
+
 }  // namespace
 
 void resolveAgentCollisions(std::vector<PlayerState>* agents,
                             std::vector<PlayerState> const& tick_start, TickPoint now,
-                            std::vector<DamageEvent>* damage_out, bool friendly_fire) {
+                            GameMap const& map, MovementConstraint const& constraint,
+                            SolidSet solids, std::vector<DamageEvent>* damage_out,
+                            bool friendly_fire) {
     std::size_t const n = agents->size();
     // Agents are never reordered or re-identified below, so index i keeps its tick-start pose.
     std::vector<std::optional<Vec3<Length>>> const start_feet = tickStartFeet(*agents, tick_start);
@@ -284,10 +320,17 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents,
             double const inv_a = 1.0 / mass_a.numerical_value_in(kg);
             double const inv_b = 1.0 / mass_b.numerical_value_in(kg);
             double const frac_a = inv_a / (inv_a + inv_b);
-            a.live.body.position = toExactLengthPoint(toLengthVec(a.live.body.position) +
-                                                      normal * penetration * frac_a);
-            b.live.body.position = toExactLengthPoint(toLengthVec(b.live.body.position) -
-                                                      normal * penetration * (1.0 - frac_a));
+            if (penetration >= volume_a.radiusMm() + volume_b.radiusMm() - 1e-6 * mm) {
+                normal = coincidentAxesNormal(constraint);
+            }
+            Length left = penetration;
+            left -= pushAgent(a, normal, penetration * frac_a, now, map, constraint, solids);
+            if (left > k_second_push_slack) {
+                left -= pushAgent(b, normal * -1.0, left, now, map, constraint, solids);
+            }
+            if (left > k_third_push_slack) {
+                pushAgent(a, normal, left, now, map, constraint, solids);
+            }
 
             Vec3<Speed> velocity_a{a.live.body.velocity};
             Vec3<Speed> velocity_b{b.live.body.velocity};
@@ -550,7 +593,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     SkiHold const ski_hold =
         skiHold(ski, new_v, prev.spawn.suit_type, jetting, prev.live.vitals.energy);
     new_v = ski_hold.velocity;
-    if (ski_held && !jetting) {
+    if (ski_held && !jetting && !skiApproachIsIdle(ski.surface)) {
         Vec3<double> const feet_up = ski.lock ? ski.surface.normal : skiUp(prev);
         new_v = skiApproachVelocity(map, solids, start_feet, volume, new_v, feet_up, ski.heading,
                                     keys.view_forward);

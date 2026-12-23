@@ -2420,6 +2420,86 @@ TEST(SkiTickEndTest, TheLockEndsOnAJumpOnAReleasedAttachOrOffALockFace) {
     }
 }
 
+// Feet at the ski layer of a terrain floor, and of a plumb structure wall far above the floor.
+struct EndSpot {
+    char const* name;
+    Vec3<Length> feet;
+    Vec3<double> normal;
+};
+std::vector<EndSpot> endSpots(suit::SuitType suit) {
+    return {{"floor", feetOf(bodyAt(suit, -20'000.0, 0.0, layerMm())), {0.0, 0.0, 1.0}},
+            {"wall", feetOf(besideWall(suit, layerMm())), k_wall_normal}};
+}
+
+TEST(SkiTickEndTest, NotEngagedBesideASurfaceItFindsNoneAndStillPreparesOnAnApproach) {
+    GameMap const map = flatWithWall();
+    for (suit::SuitType suit : k_suits) {
+        for (EndSpot const& spot : endSpots(suit)) {
+            SCOPED_TRACE(::testing::Message() << spot.name << " " << suit::name(suit));
+            SkiStart start;  // ski held at tick start below the speed gate: not engaged
+            ASSERT_FALSE(start.engaged);
+            ASSERT_TRUE(
+                skiSurface(map, map.structures, spot.feet, suitCapsule(suit), start.up).found);
+            // Toward the surface, along it and away from it.
+            for (double const toward : {1000.0, 0.0, -1000.0}) {
+                Vec3<Speed> const v =
+                    speedMmsVec(-toward * spot.normal.x, 1000.0, -toward * spot.normal.z);
+                SkiEnd const end = skiTickEnd(start, skiAttach(k_yaw_py), false, suit, map,
+                                              map.structures, spot.feet, v);
+                EXPECT_FALSE(end.surface.found) << toward;
+                EXPECT_FALSE(end.skiing) << toward;
+                EXPECT_FALSE(end.locked) << toward;
+                EXPECT_FALSE(end.bears) << toward;
+                EXPECT_EQ(end.preparing, toward > 0.0) << toward;
+            }
+        }
+    }
+}
+
+TEST(SkiTickEndTest, EngagedItReportsTheSkiSurfaceAtTheFeetAndDoesNotPrepare) {
+    GameMap const map = flatWithWall();
+    for (suit::SuitType suit : k_suits) {
+        for (EndSpot const& spot : endSpots(suit)) {
+            SCOPED_TRACE(::testing::Message() << spot.name << " " << suit::name(suit));
+            SkiStart start;
+            start.engaged = true;
+            SkiSurface const want =
+                skiSurface(map, map.structures, spot.feet, suitCapsule(suit), start.up);
+            ASSERT_TRUE(want.found);
+            Vec3<Speed> const toward =
+                speedMmsVec(-1000.0 * spot.normal.x, 1000.0, -1000.0 * spot.normal.z);
+            SkiEnd const end = skiTickEnd(start, ski(k_yaw_py), false, suit, map, map.structures,
+                                          spot.feet, toward);
+            EXPECT_TRUE(end.surface.found);
+            EXPECT_EQ(end.surface.kind, want.kind);
+            EXPECT_QUANTITY_EQ(end.surface.distance, want.distance);
+            EXPECT_EQ(end.surface.normal.x, want.normal.x);
+            EXPECT_EQ(end.surface.normal.y, want.normal.y);
+            EXPECT_EQ(end.surface.normal.z, want.normal.z);
+            EXPECT_EQ(end.surface.solid_surface, want.solid_surface);
+            EXPECT_TRUE(end.skiing);
+            EXPECT_TRUE(end.bears);
+            EXPECT_FALSE(end.locked);  // no lock at tick start
+            EXPECT_FALSE(end.preparing);
+        }
+    }
+}
+
+TEST(SkiTickEndTest, EngagedWithNoSurfaceInRangeItEndsTheSkiing) {
+    GameMap const map = flatWithWall();
+    for (suit::SuitType suit : k_suits) {
+        SkiStart start;
+        start.engaged = true;
+        Vec3<Length> const high = feetOf(bodyAt(suit, -20'000.0, 0.0, 30'000.0));
+        SkiEnd const end = skiTickEnd(start, ski(k_yaw_py), false, suit, map, map.structures, high,
+                                      speedMmsVec(0.0, 0.0, -1000.0));
+        EXPECT_FALSE(end.surface.found) << suit::name(suit);
+        EXPECT_FALSE(end.skiing) << suit::name(suit);
+        EXPECT_FALSE(end.bears) << suit::name(suit);
+        EXPECT_FALSE(end.preparing) << suit::name(suit);
+    }
+}
+
 // --- the lock's minimum height on stacked maps (rules 4 and 11b against the floor) ---
 
 // An 80 m square floor at 0 under a slab [3000, 4000] mm with open sky above, and a solid

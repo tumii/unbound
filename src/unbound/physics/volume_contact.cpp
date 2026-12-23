@@ -93,6 +93,7 @@ bool floorInOpenAir(std::span<SolidInterval const> intervals, double floor_mm) {
 
 }  // namespace
 
+// ISSUE 26-12-22-69 Contacts with terrain and region edges are approximate
 VolumeContact classifyVolumeContact(GameMap const& map, FootprintDisc const& disc,
                                     MilliMeterF64 z_mm, std::optional<FaceId> prev_face) {
     thread_local std::vector<SolidInterval> centre_intervals;
@@ -262,8 +263,10 @@ bool bottomIsExposedAt(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_m
 std::vector<BoundaryPush> boundaryPushOuts(GameMap const& map, FootprintCylinder const& cylinder) {
     double const radius_mm = cylinder.radius_mm.numerical_value_in(mm);
     double const feet_mm = cylinder.z_bottom_mm.numerical_value_in(mm);
+    // Twice the touch slack, so that the exact test below keeps deciding at the edge.
+    MilliMeterF64 const reach = (radius_mm + 2.0 * k_boundary_touch_mm) * mm;
     std::vector<BoundaryPush> pushes;
-    for (BoundaryContact const& contact : nearestBoundaries(map, cylinder)) {
+    for (BoundaryContact const& contact : nearestBoundariesWithin(map, cylinder, reach)) {
         double const depth_mm = contact.signed_distance_mm.numerical_value_in(mm);
         if (depth_mm >= radius_mm) continue;  // embedded: the bearing face lifts it out
         double const penetration_mm = depth_mm + radius_mm;

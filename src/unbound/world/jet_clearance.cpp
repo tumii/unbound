@@ -39,8 +39,8 @@ bool isSolidSample(GameMap const& map, Vec3<double> const& point_mm) {
 
 /// \brief Whether `point_mm` is solid, testing only the structures whose grid box contains it.
 /// \pre `structureGridCovers(map.structure_grid, map.structures.size())`.
-/// \detail Equals `isSolidSample(map, point_mm)`: a structure containing the point lies in its
-///   bounding sphere and so in its grid box.
+/// \detail Equals `isSolidSample(map, point_mm)`: the grid box contains its solid, so a
+///   structure containing the point has the point in its grid box.
 bool isSolidSampleOnGrid(GameMap const& map, Vec3<double> const& point_mm,
                          std::vector<std::uint32_t>& candidates) {
     if (isSolidColumn(map, point_mm)) return true;

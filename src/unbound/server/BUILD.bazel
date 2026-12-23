@@ -1451,6 +1451,29 @@ cc_test(
     ],
 )
 
+# Smoke test: a bullet, a rail slug and shockwave parts fired by a server's agent at a thin wall.
+cc_test(
+    name = "thin_wall_smoke_test",
+    srcs = ["thin_wall_smoke_test.cc"],
+    deps = [
+        ":game_server",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:map_data",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:events",
+        "//unbound/state:projectile",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Smoke test: a joiner's rounds before and after a respawn carry different ids and both end.
 cc_test(
     name = "round_ids_smoke_test",

@@ -33,8 +33,9 @@ struct SurfaceContact {
 ///   contacts are returned in ascending index order). A solid is tested exactly only when
 ///   its bounding sphere meets the body's (centre (capsule_bottom + capsule_top) / 2, reach
 ///   |capsule_top - capsule_bottom| / 2 + radius). The solids considered are
-///   forEachSolidCandidate(solids, centre +- (reach + k_solid_query_pad_mm)), which contains every
-///   such solid, so the result is the same with and without a grid. Pure: a function of
+///   forEachSolidCandidate(solids, centre +- (reach + k_solid_query_pad_mm)): a solid the body
+///   touches has a point in that box, and its grid box contains the solid, so every solid with a
+///   contact is among them and the result is the same with and without a grid. Pure: a function of
 ///   (solids, geometry) only -- a `std::vector<StructurePrimitive>` (e.g. `map.structures`)
 ///   converts implicitly to a SolidSet without a grid -- structures/deployables are
 ///   static-for-the-tick data, so this keeps step() a pure function of (state, input, map).
@@ -86,17 +87,5 @@ struct NearestSurface {
 ///   Brute force over every solid (counts are tiny). Pure -- a function of (solids, point) only.
 NearestSurface nearestStructureSurface(std::span<StructurePrimitive const> solids,
                                        Vec3<Length> const& query_point, Length max_distance);
-
-/// \brief Swept variant guarding against tunneling: sweeps the upright capsule from a start pose
-///   to an end pose (both axis endpoints translate together, no rotation) in linear substeps and
-///   returns the contacts at the FIRST substep that touches any solid, with `*hit_t` set to
-///   that substep fraction in [0, 1] (0 if already overlapping at the start).
-/// \detail Empty, and `*hit_t` untouched, when the swept path never touches a solid. The solids
-///   whose indices are in `skipped` are not tested at all: they never touch and never appear in
-///   the result.
-std::vector<SurfaceContact> sweptStructureContacts(
-    SolidSet solids, Vec3<Length> const& bottom_start, Vec3<Length> const& top_start,
-    Vec3<Length> const& bottom_end, Vec3<Length> const& top_end, Length radius, double* hit_t,
-    std::span<std::size_t const> skipped = {});
 
 }  // namespace unbound

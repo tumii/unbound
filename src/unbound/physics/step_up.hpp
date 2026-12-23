@@ -4,12 +4,15 @@
 
 // The step-up rule for structure and deployable contacts: which contact of an upright capsule's
 // bottom hemisphere is a face, a step edge the body is lifted onto, or a wall edge, and the lift,
-// clearance and wall-separation queries the contact resolution uses.
+// clearance and wall-separation queries the contact resolution uses; and the capsule as a moving
+// body.
 
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <vector>
 
+#include "src/unbound/physics/first_hit.hpp"
 #include "src/unbound/physics/solid_set.hpp"
 #include "src/unbound/physics/surface_contact.hpp"
 #include "unbound/common/units.hpp"
@@ -30,6 +33,10 @@ inline constexpr double k_ledge_probe_inset_mm = 0.001;
 ///   an edge.
 inline constexpr double k_ledge_normal_gap = 1e-4;
 
+/// \brief The unit horizontal part of `normal`. Pure.
+/// \pre `normal` is not vertical.
+[[nodiscard]] Vec3<double> horizontalUnit(Vec3<double> const& normal);
+
 /// \todo ISSUE 26-11-18-15 Low round solids still launch a walking suit
 /// \brief How one structure contact of an upright capsule resolves.
 /// \detail `k_face`: on a face of the solid (wedge slope, box top, curved pipe side) or not in the
@@ -40,8 +47,9 @@ enum class LedgeContact : std::uint8_t { k_face, k_step, k_wall };
 
 /// \brief Classifies `contact` (a contact of the upright capsule of `radius` and total `height`
 ///   whose feet are at `feet` against `solid`).
-/// \pre `contact` came from queryStructureContacts / sweptStructureContacts against `solid` (unit
-///   outward normal, point on the solid's surface); radius > 0; height > 2 * radius.
+/// \pre `contact` is a contact with `solid` (unit outward normal, point on the solid's surface), as
+///   queryStructureContacts, touchedSolids or firstHit gives it; its penetration is not read;
+///   radius > 0; height > 2 * radius.
 /// \detail With n = contact.normal and p = contact.point:
 ///   k_face when p.z >= feet.z + radius, or hypot(n.x, n.y) < 1e-6.
 ///   q = p moved k_ledge_probe_inset_mm along -(n.x, n.y, 0)/hypot(n.x, n.y). k_face when q is not
@@ -73,8 +81,13 @@ enum class LedgeContact : std::uint8_t { k_face, k_step, k_wall };
                                             SurfaceContact const& contact, Vec3<Length> const& feet,
                                             Length radius, Length height);
 
+/// \brief queryStructureContacts of the upright capsule `volume` with feet at `feet`. Pure.
+[[nodiscard]] std::vector<SurfaceContact> capsuleContacts(SolidSet const& solids,
+                                                          Vec3<Length> const& feet,
+                                                          Capsule const& volume);
+
 /// \brief Whether the upright capsule `volume` with feet at `feet` touches none of `solids`
-///   (queryStructureContacts is empty). An empty span is always clear. Pure.
+///   (capsuleContacts is empty). An empty span is always clear. Pure.
 [[nodiscard]] bool capsuleClearOf(SolidSet solids, Vec3<Length> const& feet, Capsule const& volume);
 
 /// \brief The least upward lift in [0, max_lift] after which the capsule is clear of every solid.
@@ -86,16 +99,25 @@ enum class LedgeContact : std::uint8_t { k_face, k_step, k_wall };
 [[nodiscard]] std::optional<Length> stepLift(SolidSet solids, Vec3<Length> const& feet,
                                              Capsule const& volume, Length max_lift);
 
-/// \brief The step lift at `end_feet` for a tick that moved the capsule from `start_feet` to
-///   `end_feet`, or std::nullopt when the path raised by k_step_height_mm is not clear.
-/// \detail std::nullopt when sweptStructureContacts of the capsule from start_feet + (0, 0,
-///   k_step_height_mm) to end_feet + (0, 0, k_step_height_mm) finds any contact. Otherwise
-///   stepLift(solids, end_feet, volume, k_step_height_mm + max(start_feet.z - end_feet.z, 0)).
+/// \brief The capsule `volume` with its feet at `feet`, moving by `motion`, as firstHit takes it.
 ///   Pure.
-[[nodiscard]] std::optional<Length> steppedSweepLift(SolidSet solids,
-                                                     Vec3<Length> const& start_feet,
-                                                     Vec3<Length> const& end_feet,
-                                                     Capsule const& volume);
+[[nodiscard]] MovingBody uprightBody(Vec3<Length> const& feet, Capsule const& volume,
+                                     Vec3<Length> const& motion);
+
+/// \brief How far the walkable top of `solid` behind `contact` lies above the feet.
+/// \pre classifyLedgeContact with the same arguments is k_step.
+/// \detail The top classifyLedgeContact compares with k_step_height_mm, less feet.z: at most
+///   k_step_height_mm, and negative when the top lies below the feet. Pure.
+[[nodiscard]] Length stepRise(StructurePrimitive const& solid, SurfaceContact const& contact,
+                              Vec3<Length> const& feet, Capsule const& volume);
+
+/// \brief How far the capsule at `feet` gets straight up (`height` > 0) or down (< 0), with the
+///   sign of `height`.
+/// \detail `height` when nothing is in the way, its part up to the first solid otherwise, 0 when a
+///   solid the capsule touches is in the way (touchedSolids shortens the motion). A solid it
+///   touches and moves along or away from is not in the way. Pure.
+[[nodiscard]] Length verticalWay(SolidSet const& solids, Vec3<Length> const& feet,
+                                 Capsule const& volume, Length height);
 
 /// \brief The least shift along the unit horizontal `direction` after which the capsule no longer
 ///   touches `solid`.

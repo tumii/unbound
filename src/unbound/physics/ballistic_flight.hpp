@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include <cstdint>
 #include <optional>
 
 #include "unbound/common/units.hpp"
@@ -9,6 +10,13 @@
 
 // The plain results of the ballistic aim (ballistic_aim.hpp computes them).
 namespace unbound {
+
+/// \brief Whether a simulated flight keeps fractions of a millimetre.
+enum class FlightRounding : std::uint8_t {
+    k_none,    ///< Unrounded, in doubles.
+    k_stored,  ///< Launch point, launch velocity and every tick rounded as the world state stores a
+               ///< round (storedFlightStep).
+};
 
 /// \brief One simulated free flight, judged against a target.
 struct BallisticFlight {

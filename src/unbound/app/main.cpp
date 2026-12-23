@@ -44,6 +44,7 @@
 #include "src/unbound/app/capture_run.hpp"
 #include "src/unbound/app/cli_args.hpp"
 #include "src/unbound/app/config_menu.hpp"
+#include "src/unbound/app/drawn_ropes.hpp"
 #include "src/unbound/app/frame_pump.hpp"
 #include "src/unbound/app/knowledge_worker.hpp"
 #include "src/unbound/app/launch.hpp"
@@ -2645,6 +2646,7 @@ int main(int argc, char** argv) {
             }
         }
         phase.emplace("main.draw");
+        unbound::app::drawRopesFromLaunchers(&scene, map);
         renderer->drawFrame(scene, hud_state, shell.palette);
         if (live_capture.has_value()) {
             std::vector<unbound::CaptureFramePtr> captured = renderer->takeCaptureFrames();

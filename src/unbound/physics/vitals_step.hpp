@@ -40,14 +40,18 @@ struct EnergyTick {
 ///      milli-energy per tick); a share of 0 drains nothing and still blocks regen.
 ///   3. Not jetting: the lock cost of an added speed `a` is `llround(k_energy_drain_per_second *
 ///      tick * share * 1000)` milli-energy with `share = a / (thrustAccel(suit) * tick)` (0 when
-///      `thrustAccel(suit)` is not positive). Regen, `static_cast<int32_t>(
-///      row.energy_regen_per_second * tick)`, is added unless `isOvercharged(prev)`,
+///      `thrustAccel(suit)` is not positive). Regen, `llround(row.energy_regen_per_second * tick *
+///      1000)` milli-energy, is added unless `isOvercharged(prev)`,
 ///      `bucklerUp(prev)` (kinematics/buckler.hpp; read at the START of the tick, so a buckler's
 ///      commit tick still regenerates and its retract tick does not) or the lock cost of
 ///      `lock_assist_wanted` is positive (the assist is wanted: its fully funded share would cost
-///      energy, so a wanted but unfunded assist still blocks regen). Then the lock cost of
-///      `lock_assist_applied` is added to `ski_lock_drain_millis`; its whole thousands leave the
-///      pool and the remainder carries. `jet_drain_millis` carries unchanged.
+///      energy, so a wanted but unfunded assist still blocks regen). It first pays what
+///      `jet_drain_millis` owes; the pool then gains whole units, rounded up, and
+///      `jet_drain_millis` holds what that rounding advanced, so over any run of regenerating
+///      ticks the pool gains the suit's rate exactly. When the tick's gain would lift the pool
+///      above `row.energy`, `jet_drain_millis` keeps `prev`'s value. When regen does not run,
+///      `jet_drain_millis` carries unchanged. Then the lock cost of `lock_assist_applied` is added
+///      to `ski_lock_drain_millis`; its whole thousands leave the pool and the remainder carries.
 ///   4. The pool is clamped to `[0, row.energy]`; the accumulators are not clamped (they stay in
 ///      `[0, 1000)` when `prev`'s are).
 ///   Later phases of the same tick (melee, fire) pay out of the returned pool. `prev`'s spawn hold
@@ -71,7 +75,10 @@ struct EnergyTick {
 ///   k_physics_tick` (physics_world.hpp) is added to `prev.live.vitals.shield` in double, clamped
 ///   to `[0, k_shield_max_hitpoints]` (game/shield.hpp) before narrowing (the rate grows without
 ///   bound), then truncated to whole hitpoints; a closed gate returns `prev`'s shield clamped the
-///   same way. Held bodies regenerate alike. Pure.
+///   same way. The truncation runs every tick and nothing carries it, on purpose (the pace is
+///   tuned by feel): a rate under 100 hp/s adds nothing, so an empty shield starts to rise about
+///   2.4 s after the gate opens and is full about 3.9 s after it. Held bodies regenerate alike.
+///   Pure.
 [[nodiscard]] std::int32_t stepShield(PlayerState const& prev, TickPoint now);
 
 /// \brief The overcharge timer after this tick: `prev.live.vitals.overcharge_remaining_ns`

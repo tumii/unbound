@@ -23,6 +23,9 @@ Vec3<double> inMmPerS(Vec3<Speed> const& v) {
 /// \brief The Euclidean length of `v`. Pure.
 double length(Vec3<double> const& v) { return std::sqrt(dot(v, v)); }
 
+/// The slack `skiApproachIsIdle` keeps below `k_ski_range`: one unit of stored position.
+constexpr Length k_idle_margin = 1.0 * mm;
+
 }  // namespace
 
 Vec3<Speed> skiTurnVelocity(Vec3<Speed> const& velocity, Vec3<double> const& normal,
@@ -81,6 +84,11 @@ Vec3<Speed> skiApproachVelocity(GameMap const& map, SolidSet solids, Vec3<Length
     Vec3<double> const in_plane = heading - n * dot(heading, n);
     Vec3<double> const fallback = length(in_plane) >= 1e-9 ? heading : view_forward;
     return skiTurnVelocity(velocity, n, fallback, turn);
+}
+
+bool skiApproachIsIdle(SkiSurface const& surface) {
+    return surface.found && surface.kind != SkiSurfaceKind::k_region && surface.distance_exact &&
+           surface.distance <= k_ski_range - k_idle_margin;
 }
 
 }  // namespace unbound

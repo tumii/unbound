@@ -26,20 +26,13 @@
 
 // grappleCast's own \detail: a sphere of
 // weapon::describe(weapon::ProjectileType::k_grapple_hook).radius swept from origin along dir for
-// range_mm against solids (map structures + deployables -- carrying no distinction at this layer)
-// and every agent but self; the nearest hit wins, else the full range end. Terrain/regions are
-// never consulted -- grappleCast takes no map at all.
+// range_mm against solids (map structures + deployables), every agent but self and the free flags;
+// the nearest hit wins. Terrain and region walls come from the map: ground nearer than every hit
+// stops the hook, and with neither the cast ends at the full range.
 //
-// The "hits a target" cases below deliberately pass a SHORTER range_mm than the production
-// weapon::describe(weapon::ProjectileType::k_grapple_hook).radius-paired
-// weapon::k_grapple_spec.range (40 m): the underlying
-// swept-sphere-vs-capsule primitive picks its substep count from the swept displacement and the
-// combined radius (collision.hpp's chooseSweepSubstepCount), capped for cost -- over a full 40 m
-// sweep against a suit-sized capsule that cap makes the reported hit position only accurate to
-// within a multi-metre band (verified directly against sweptSphereCapsuleOverlap), which is left
-// unpinned. A shorter range keeps this test meaningful (a tight, real assertion on WHERE the hit
-// landed) without pinning that unpinned resolution; the "miss" cases (self excluded, nothing in the
-// way, terrain ignored) are exact regardless of range and use the real production constant.
+// Solids are met exactly at any range. Agents and flags are met by a sampled sweep in segments of
+// about 1 m, so their distance may be late by up to half the combined radius of hook and body,
+// whatever range_mm is.
 namespace unbound {
 namespace {
 
@@ -390,6 +383,184 @@ TEST(GrappleCastOutcomeTest, RisingTerrainBlocksBeforeAFartherBoxYieldingGround)
     EXPECT_GT(toMillimeters(hit.anchor.x), 1500.0);
     EXPECT_LT(toMillimeters(hit.anchor.x), 8000.0)
         << "must stop at the rising ground, well short of the box";
+}
+
+// --- the solids are swept once and exactly; the nearest of solid, agent and ground wins ---
+
+double hookRadiusMm() {
+    return weapon::describe(weapon::ProjectileType::k_grapple_hook).radius.numerical_value_in(mm);
+}
+
+// A 20 mm plate square to the unit horizontal `dir`, its near face `face_mm` along `dir` from
+// k_k_origin.
+StructurePrimitive plateAcross(Vec3<double> const& dir, double face_mm) {
+    StructurePrimitive plate = makeBox(0.0, 10.0, 1000.0, 500.0);
+    plate.center_x_mm = dir.x * (face_mm + plate.half_x_mm);
+    plate.center_y_mm = dir.y * (face_mm + plate.half_x_mm);
+    plate.yaw_rad = std::atan2(dir.y, dir.x);
+    return plate;
+}
+
+GrappleHit castAt(Vec3<double> const& dir, MilliMeterF64 range, GameMap const& map,
+                  std::vector<StructurePrimitive> const& solids,
+                  std::vector<PlayerState> const& agents) {
+    return grappleCast(k_k_origin, dir, range, map, solids, agents, /*self=*/0,
+                       std::span<FlagState const>{});
+}
+
+double alongMm(GrappleHit const& hit, Vec3<double> const& dir) {
+    return dir.x * static_cast<double>(toMillimeters(hit.anchor.x)) +
+           dir.y * static_cast<double>(toMillimeters(hit.anchor.y));
+}
+
+TEST(GrappleCastExactTest, AThinPlateAnywhereAlongTheRangeStopsTheHookARadiusFromItsFace) {
+    MilliMeterF64 const range = weapon::k_grapple_spec.range;
+    double const range_mm = range.numerical_value_in(mm);
+    double const near_mm = hookRadiusMm() + 5.0;
+    double const far_mm = range_mm + hookRadiusMm() - 5.0;
+    for (Vec3<double> const& dir : {Vec3<double>{1.0, 0.0, 0.0}, Vec3<double>{0.6, 0.8, 0.0}}) {
+        std::vector<double> faces;
+        for (double const start : {near_mm, range_mm / 2.0, far_mm - 1500.0}) {
+            for (double shift = 0.0; shift < 1500.0; shift += 37.3) faces.push_back(start + shift);
+        }
+        faces.push_back(far_mm);
+        for (double const face_mm : faces) {
+            SCOPED_TRACE(::testing::Message() << "face " << face_mm << " dir.y " << dir.y);
+            GrappleHit const hit =
+                castAt(dir, range, k_k_flat_map, {plateAcross(dir, face_mm)}, {});
+            ASSERT_EQ(hit.outcome, GrappleCastOutcome::k_attached);
+            EXPECT_EQ(hit.kind, GrappleTargetKind::k_world);
+            EXPECT_EQ(hit.target_id, 0u);
+            EXPECT_NEAR(alongMm(hit, dir), face_mm - hookRadiusMm(), 1.0);
+        }
+    }
+}
+
+TEST(GrappleCastExactTest, APlateJustOutOfReachOfTheRangeEndIsAMiss) {
+    MilliMeterF64 const range = weapon::k_grapple_spec.range;
+    double const face_mm = range.numerical_value_in(mm) + hookRadiusMm() + 5.0;
+    GrappleHit const hit =
+        castAt(k_k_dir_plus_x, range, k_k_flat_map, {plateAcross(k_k_dir_plus_x, face_mm)}, {});
+    EXPECT_EQ(hit.outcome, GrappleCastOutcome::k_miss);
+}
+
+TEST(GrappleCastExactTest, APlateAtAnAgentsBackLosesToItAndAPlateInFrontOfItWins) {
+    double const agent_radius =
+        suit::describe(suit::SuitType::k_light).radius.numerical_value_in(mm);
+    for (double shift = 0.0; shift < 1000.0; shift += 130.0) {
+        SCOPED_TRACE(shift);
+        double const agent_x = 5000.0 + shift;
+        std::vector<PlayerState> const agents = {makeAgentWithCapsuleCenterAt(7, agent_x, 1000.0)};
+        double const agent_front = agent_x - agent_radius;
+
+        GrappleHit const agent_first =
+            castAt(k_k_dir_plus_x, k_k_short_range, k_k_flat_map,
+                   {plateAcross(k_k_dir_plus_x, agent_x + agent_radius)}, agents);
+        EXPECT_EQ(agent_first.kind, GrappleTargetKind::k_agent);
+        EXPECT_EQ(agent_first.target_id, 7u);
+
+        GrappleHit const plate_first =
+            castAt(k_k_dir_plus_x, k_k_short_range, k_k_flat_map,
+                   {plateAcross(k_k_dir_plus_x, agent_front - 100.0)}, agents);
+        EXPECT_EQ(plate_first.kind, GrappleTargetKind::k_world);
+        EXPECT_NEAR(alongMm(plate_first, k_k_dir_plus_x), agent_front - 100.0 - hookRadiusMm(),
+                    1.0);
+    }
+}
+
+// The documented lateness of an agent's distance: a plate farther than half the combined radius of
+// hook and body behind the agent's front never takes the hit.
+TEST(GrappleCastExactTest, APlateBeyondHalfTheCombinedRadiusBehindAnAgentsFrontLosesToTheAgent) {
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        double const agent_radius = suit::describe(suit).radius.numerical_value_in(mm);
+        double const lateness = (agent_radius + hookRadiusMm()) / 2.0;
+        for (double shift = 0.0; shift < 1000.0; shift += 27.0) {
+            SCOPED_TRACE(::testing::Message()
+                         << "suit " << static_cast<int>(suit) << " shift " << shift);
+            double const agent_x = 5000.0 + shift;
+            GrappleHit const hit =
+                castAt(k_k_dir_plus_x, k_k_short_range, k_k_flat_map,
+                       {plateAcross(k_k_dir_plus_x, agent_x - agent_radius + lateness + 1.0)},
+                       {makeAgentWithCapsuleCenterAt(7, agent_x, 1000.0, suit)});
+            EXPECT_EQ(hit.kind, GrappleTargetKind::k_agent);
+            EXPECT_EQ(hit.target_id, 7u);
+        }
+    }
+}
+
+// The flag's distance may be late by half the combined radius of hook and pole, so a plate farther
+// than that behind the pole's front never takes the hit; one in front of the pole always does.
+TEST(GrappleCastExactTest, APlateInFrontOfADroppedFlagsPoleWinsAndOneBehindItLoses) {
+    double const pole_radius = weapon::k_grapple_spec.flag_hit_radius.numerical_value_in(mm);
+    double const lateness = (pole_radius + hookRadiusMm()) / 2.0;
+    for (int shift = 0; shift < 1000; shift += 27) {
+        SCOPED_TRACE(shift);
+        FlagState flag;
+        flag.live.phase = FlagPhase::k_dropped;
+        flag.live.position =
+            Vec3Point<ExactLength>{exactLengthFromMm(5000 + shift), 0 * mm, 0 * mm};
+        std::vector<FlagState> const flags = {flag};
+        double const pole_front = 5000.0 + shift - pole_radius;
+        auto const cast_with_plate_at = [&](double face_mm) {
+            std::vector<StructurePrimitive> const solids = {plateAcross(k_k_dir_plus_x, face_mm)};
+            return grappleCast(k_k_origin, k_k_dir_plus_x, k_k_short_range, k_k_flat_map, solids,
+                               std::vector<PlayerState>{}, /*self=*/0,
+                               std::span<FlagState const>{flags});
+        };
+
+        GrappleHit const plate_first = cast_with_plate_at(pole_front - 100.0);
+        EXPECT_EQ(plate_first.kind, GrappleTargetKind::k_world);
+        EXPECT_NEAR(alongMm(plate_first, k_k_dir_plus_x), pole_front - 100.0 - hookRadiusMm(), 1.0);
+
+        for (double const behind_front : {lateness + 1.0, 2.0 * pole_radius}) {
+            GrappleHit const flag_first = cast_with_plate_at(pole_front + behind_front);
+            EXPECT_EQ(flag_first.kind, GrappleTargetKind::k_flag) << behind_front;
+            EXPECT_EQ(flag_first.target_id, 0u);
+            EXPECT_NEAR(alongMm(flag_first, k_k_dir_plus_x), 5000.0 + shift, 1.0);
+        }
+    }
+}
+
+TEST(GrappleCastExactTest, TerrainBeforeAnAgentAndAPlateWinsAndBehindEitherOfThemLoses) {
+    GameMap const map = risingGroundMap();
+    MilliMeterF64 const range = weapon::k_grapple_spec.range;
+    PlayerState const beyond = makeAgentWithCapsuleCenterAt(7, 6000.0, 1000.0);
+    StructurePrimitive const plate_beyond = plateAcross(k_k_dir_plus_x, 7000.0);
+    StructurePrimitive const plate_before = plateAcross(k_k_dir_plus_x, 1000.0);
+
+    GrappleHit const ground = castAt(k_k_dir_plus_x, range, map, {plate_beyond}, {beyond});
+    EXPECT_EQ(ground.outcome, GrappleCastOutcome::k_ground);
+    EXPECT_EQ(ground.kind, GrappleTargetKind::k_none);
+
+    GrappleHit const plate =
+        castAt(k_k_dir_plus_x, range, map, {plate_beyond, plate_before}, {beyond});
+    EXPECT_EQ(plate.kind, GrappleTargetKind::k_world);
+    EXPECT_EQ(plate.target_id, 1u);
+
+    PlayerState const before = makeAgentWithCapsuleCenterAt(8, 1000.0, 1000.0);
+    GrappleHit const agent = castAt(k_k_dir_plus_x, range, map, {plate_beyond}, {beyond, before});
+    EXPECT_EQ(agent.kind, GrappleTargetKind::k_agent);
+    EXPECT_EQ(agent.target_id, 8u);
+}
+
+// A box whose near face is closer to the origin than the hook's radius, cast at, along and away
+// from; a second plate and an agent farther along the cast must not take the hit.
+TEST(GrappleCastExactTest, AHookStartingInTouchWithASolidAttachesWhereItStarts) {
+    StructurePrimitive const touched = makeBox(500.0 + hookRadiusMm() - 2.0, 500.0, 500.0, 500.0);
+    std::vector<PlayerState> const agents = {makeAgentWithCapsuleCenterAt(7, -4000.0, 1000.0)};
+    for (Vec3<double> const& dir :
+         {Vec3<double>{1.0, 0.0, 0.0}, Vec3<double>{0.0, 1.0, 0.0}, Vec3<double>{-1.0, 0.0, 0.0}}) {
+        SCOPED_TRACE(::testing::Message() << "dir " << dir.x << ' ' << dir.y);
+        GrappleHit const hit = castAt(dir, weapon::k_grapple_spec.range, k_k_flat_map,
+                                      {plateAcross(dir, 3000.0), touched}, agents);
+        EXPECT_EQ(hit.outcome, GrappleCastOutcome::k_attached);
+        EXPECT_EQ(hit.kind, GrappleTargetKind::k_world);
+        EXPECT_EQ(hit.target_id, 1u);
+        EXPECT_QUANTITY_EQ(k_k_origin.x, hit.anchor.x);
+        EXPECT_QUANTITY_EQ(k_k_origin.y, hit.anchor.y);
+        EXPECT_QUANTITY_EQ(k_k_origin.z, hit.anchor.z);
+    }
 }
 
 // --- hookLaunchVelocity ---

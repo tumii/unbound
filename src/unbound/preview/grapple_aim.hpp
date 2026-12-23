@@ -30,6 +30,8 @@ inline constexpr std::int64_t k_grapple_aim_path_sample_ticks = 5;
 struct GrappleAimPreview {
     Vec3<Length> origin;
     Length range;
+    /// As the cast reports it: a deployable is `k_world` with its index in the solids, although the
+    /// rope attached there is stored as `k_deployable`.
     GrappleHit hit;
     /// The hook's flight as drawn: `origin`, then its centre after every
     /// k_grapple_aim_path_sample_ticks-th step, then the flight's end (the hit's anchor on

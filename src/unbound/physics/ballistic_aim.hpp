@@ -33,13 +33,14 @@ inline constexpr int k_ballistic_max_ticks = 1000;
 /// \detail `a` is the horizontal unit vector from `origin` toward `target`; the launch direction
 ///   is `a * cos(e) + (0, 0, 1) * sin(e)`; the initial velocity is `shooter_velocity` plus that
 ///   direction times `launch_speed`. Each tick applies `stepProjectile`'s free-flight step in
-///   doubles: `accel = (0, 0, -k_gravity)` when `weapon::describe(body).affected_by_gravity`,
-///   plus `v * (-air_drag * |v|)`; `v += accel * tick`; `p += v * tick` (`tick` =
-///   `k_physics_tick`). Nothing collides. With `s = dot(p.xy - origin.xy, a.xy)` and `z = p.z`
-///   after each tick, the flight ends at the first tick with `s >= D` (`reaches = true`,
-///   `height_error_mm` = the path's z at `s == D`, linear between this tick and the one before,
-///   minus `target.z`), or after `max_ticks` ticks, or at the first tick with `v.z < 0` and `z <
-///   target.z - D` (both `reaches = false`). `closest_mm` is the minimum of `sqrt((s - D)^2 + (z
+///   doubles (`k_none`): `accel = (0, 0, -k_gravity)` when
+///   `weapon::describe(body).affected_by_gravity`, plus `v * (-air_drag * |v|)`; `v += accel *
+///   tick`; `p += v * tick` (`tick` = `k_physics_tick`). Nothing collides. With `s = dot(p.xy -
+///   origin.xy, a.xy)` and `z = p.z` after each tick, the flight ends at the first tick with `s >=
+///   D` (`reaches = true`, `height_error_mm` = the path's z at `s == D`, linear between this tick
+///   and the one before, minus `target.z`), or after `max_ticks` ticks, or at the first tick with
+///   `v.z < 0` and `z < target.z - D` (both `reaches = false`). `closest_mm` is the minimum of
+///   `sqrt((s - D)^2 + (z
 ///   - target.z)^2)` over the start point, every simulated tick and, when it reaches, the
 ///   interpolated point at `s == D`. Sideways drift from `shooter_velocity` is ignored (only the
 ///   component along `a` and z count). `range_mm`: with `z_k` and `s_k` the height and `s` after
@@ -50,12 +51,16 @@ inline constexpr int k_ballistic_max_ticks = 1000;
 ///   point's `s` (the flight ran out of ticks still at or above the target's height, e.g. an air
 ///   burst, or reached `D` above it); otherwise empty (the flight never came back down through
 ///   the target's height and ends below it: it never rose to it, or it ended by reaching `D`
-///   below the target). Pure.
+///   below the target). With `k_stored` the launch point and the launch velocity are rounded to
+///   whole mm and mm/s and each tick is `storedFlightStep`, so the path is the one a launched
+///   round flies; `s`, `z` and every result are read from the rounded points (`D`, `a` and `s`
+///   still count from `origin` as given). Pure.
 [[nodiscard]] BallisticFlight ballisticFlight(Vec3<Length> const& origin,
                                               Vec3<Length> const& target,
                                               Vec3<Speed> const& shooter_velocity,
                                               Speed launch_speed, weapon::ProjectileType body,
-                                              double elevation_rad, int max_ticks);
+                                              double elevation_rad, int max_ticks,
+                                              FlightRounding rounding = FlightRounding::k_none);
 
 /// \brief The launch on `target`'s bearing from `origin` whose free flight passes through
 ///   `target` on the lowest arc, or, out of reach, the one that throws farthest toward it.
@@ -63,12 +68,26 @@ inline constexpr int k_ballistic_max_ticks = 1000;
 /// \detail Candidates `e_i = (-k_ballistic_scan_limit_deg + i * k_ballistic_scan_step_deg)`
 ///   degrees, `i = 0..N` with `N = 2 * k_ballistic_scan_limit_deg / k_ballistic_scan_step_deg`,
 ///   each judged by `ballisticFlight(origin, target, shooter_velocity, launch_speed, body, e_i,
-///   max_ticks)`. A candidate is "above" when its flight reaches with `height_error_mm >= 0`.
-///   Let `j` be the smallest `i` that is above.
+///   max_ticks, FlightRounding::k_none)`. A candidate is "above" when its flight reaches with
+///   `height_error_mm >= 0`. Let `j` be the smallest `i` that is above.
 ///   - `j == 0`: the result uses `e_0`; `reaches = true`.
 ///   - `j > 0`: bisect between `e_{j-1}` (not above) and `e_j` (above)
 ///     `k_ballistic_bisect_steps` times (midpoint above: it becomes the above end, else the other
-///     end); the result uses the above end; `reaches = true`.
+///     end), the midpoints flown with `FlightRounding::k_stored`; the result uses the above end;
+///     `reaches = true`. How the stored round (`k_stored`) then passes the target's height, with
+///     "drift" the height difference at the target between the `k_none` and the `k_stored` flight
+///     of one elevation, and provided the flights compared at both ends of the bracket reach:
+///     - Some midpoints above, some not: at or above it, by no more than the stored height changes
+///       over the final bracket (the scan step / 2^`k_ballistic_bisect_steps`), which the rounding
+///       of the launch velocity to 1 mm/s and of every tick makes a jump, not a smooth change.
+///     - No midpoint above: the result is `e_j`, which only the unrounded scan judged; the stored
+///       round can pass below the target, by at most the drift at `e_j`.
+///     - Every midpoint above: the result is the final bracket's width above `e_{j-1}`; the stored
+///       round passes above the target, by at most the drift at `e_{j-1}` plus the stored height's
+///       change over that bracket.
+///     The drift has no fixed bound here; it grows with the flight time. Measured for the mortar,
+///     marks 20 to 280 m away and up to 15 m above or below the origin: within 14 mm of the
+///     target's height.
 ///   - No candidate is above (out of reach, `reaches = false`): among the candidates whose
 ///     `range_mm` has a value, the one with the largest `range_mm` (the smallest `i` among
 ///     equals); when no candidate has one, the one with the smallest `closest_mm` (the smallest

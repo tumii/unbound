@@ -63,7 +63,7 @@ Against the baselines of 7634e70 (before P6a/P6b): iGPU medium 5.86 ms GPU (p99 
 
 ## Open issues
 
-26-12-11-63 (pipe-axis hover; P1 turned a false hit on a pipe's axis line into a miss), 26-12-13-01 (arc overlap contract missing from its Doxygen), 26-12-13-02 (third-person bench view at yaw 0), 26-12-13-03 (an empty free-camera bench exits 0), 26-11-22-04 (`ta_drydock` box count), 26-09-27-00 (pose and beam recompute cost), 26-12-11-74 (settled by the targets above).
+26-12-13-02 (third-person bench view at yaw 0), 26-12-13-03 (an empty free-camera bench exits 0), 26-11-22-04 (`ta_drydock` box count), 26-09-27-00 (pose and beam recompute cost), 26-12-11-74 (settled by the targets above).
 
 ## Open for the developer
 

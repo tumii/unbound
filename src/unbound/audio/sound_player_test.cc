@@ -85,8 +85,8 @@ class SoundPlayerKnowledgeTest : public ::testing::Test {
     }
     void start(SnapshotBuffer<SoundKnowledge>* list) {
         m_thread = std::jthread([this, list](std::stop_token stop) {
-            runSoundThread(std::move(stop), &m_queue, &m_listener, &m_scenes, &m_volume, &m_kind_volumes,
-                           m_banks.get(), &m_tap, list);
+            runSoundThread(std::move(stop), &m_queue, &m_listener, &m_scenes, &m_volume,
+                           &m_kind_volumes, m_banks.get(), &m_tap, list);
         });
     }
     // The first chunk for which `wanted` holds, by render time; -1 at the deadline.

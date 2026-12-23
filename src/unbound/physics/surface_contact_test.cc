@@ -5,20 +5,26 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
+#include <bit>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <numbers>
 #include <optional>
+#include <random>
 #include <span>
+#include <string>
 #include <vector>
 
-#include "src/unbound/physics/collision.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/solid_set.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/structure_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/structure_bounds.hpp"
+#include "src/unbound/world/structure_grid.hpp"
 #include "src/unbound/world/structure_sphere.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
@@ -150,44 +156,6 @@ TEST(QueryStructureContactsTest, SolidIndexIsAscendingWhenBothOverlap) {
     EXPECT_EQ(contacts[1].solid_index, 1u);
 }
 
-TEST(SweptStructureContactsTest, CatchesAWallTheEndPositionOvershot) {
-    // A sphere sweeping from x=0 to x=4000 past a thin wall at x=2000: an
-    // end-position-only test at x=4000 would miss it; the sweep must not.
-    std::vector<StructurePrimitive> const structures = {box(2000, 0, 0, 100, 1000, 1000)};
-    double hit_t = -1.0;
-    std::vector<SurfaceContact> const contacts =
-        sweptStructureContacts(structures, pos(0, 0, 0), pos(0, 0, 0), pos(4000, 0, 0),
-                               pos(4000, 0, 0), 100.0 * mm, &hit_t);
-    ASSERT_FALSE(contacts.empty());
-    EXPECT_GT(hit_t, 0.0);
-    EXPECT_LT(hit_t, 1.0);
-}
-
-TEST(SweptStructureContactsTest, ASkippedSolidIsNeverTestedNorReturned) {
-    std::vector<StructurePrimitive> const structures = {box(2000, 0, 0, 100, 1000, 1000)};
-    std::vector<std::size_t> const skipped = {0};
-    double hit_t = -1.0;
-    std::vector<SurfaceContact> const contacts =
-        sweptStructureContacts(structures, pos(0, 0, 0), pos(0, 0, 0), pos(4000, 0, 0),
-                               pos(4000, 0, 0), 100.0 * mm, &hit_t, skipped);
-    EXPECT_TRUE(contacts.empty());
-    EXPECT_EQ(-1.0, hit_t);
-}
-
-TEST(SweptStructureContactsTest, SkippingOneSolidStillFindsTheOther) {
-    std::vector<StructurePrimitive> const structures = {box(1000, 0, 0, 100, 1000, 1000),
-                                                        box(3000, 0, 0, 100, 1000, 1000)};
-    std::vector<std::size_t> const skipped = {0};
-    double hit_t = -1.0;
-    std::vector<SurfaceContact> const contacts =
-        sweptStructureContacts(structures, pos(0, 0, 0), pos(0, 0, 0), pos(4000, 0, 0),
-                               pos(4000, 0, 0), 100.0 * mm, &hit_t, skipped);
-    ASSERT_FALSE(contacts.empty());
-    for (SurfaceContact const& c : contacts) EXPECT_EQ(1u, c.solid_index);
-    EXPECT_GT(hit_t, 0.5);
-    EXPECT_LT(hit_t, 1.0);
-}
-
 TEST(StepStructureTest, WalkingIntoABoxStopsAtItsFace) {
     GameMap map = flatMap();
     // Box resting on the ground ahead: near (-x) face at x=4000.
@@ -263,7 +231,7 @@ TEST(StepStructureTest, SkiSpeedDoesNotTunnelAThinWall) {
 namespace {
 
 // Drops a light agent onto the top of `box_top_z`-topped box and lets it settle
-// to a resting contact (the state where the swept query reports hit_t == 0).
+// to a resting contact.
 PlayerState agentRestingOnBoxTop(GameMap const& map, double box_top_z) {
     PlayerState agent = lightAgentAt(0.0, 0.0);
     agent.live.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
@@ -668,14 +636,6 @@ bool expectQueriesEqual(SolidSet grid, SolidSet plain, Vec3<Length> const& botto
     expectSameContacts(contacts, queryStructureContacts(plain, bottom, top, radius));
     expectSameSupport(classifyStructureSupport(grid, bottom, top, radius),
                       classifyStructureSupport(plain, bottom, top, radius));
-    Vec3<Length> const sweep = pos(3000, -1500, -800);
-    double grid_t = -1.0;
-    double plain_t = -1.0;
-    expectSameContacts(sweptStructureContacts(grid, bottom - sweep, top - sweep, bottom + sweep,
-                                              top + sweep, radius, &grid_t),
-                       sweptStructureContacts(plain, bottom - sweep, top - sweep, bottom + sweep,
-                                              top + sweep, radius, &plain_t));
-    EXPECT_EQ(grid_t, plain_t);
     return !contacts.empty();
 }
 
@@ -699,71 +659,7 @@ int expectEqualAround(GriddedMap const& g, StructurePrimitive const& s, Length r
     return touching;
 }
 
-// The sweep as its contract defines it: queryStructureContacts at t = 0, 1/n, ..., 1 (n from
-// chooseSweepSubstepCount), the first non-empty one wins.
-std::vector<SurfaceContact> referenceSweep(SolidSet solids, Vec3<Length> const& bottom_start,
-                                           Vec3<Length> const& top_start,
-                                           Vec3<Length> const& bottom_end,
-                                           Vec3<Length> const& top_end, Length radius,
-                                           double* hit_t) {
-    int const n = chooseSweepSubstepCount(magnitude(bottom_end - bottom_start), radius);
-    for (int i = 0; i <= n; ++i) {
-        double const t = n > 0 ? static_cast<double>(i) / n : 0.0;
-        std::vector<SurfaceContact> contacts =
-            queryStructureContacts(solids, bottom_start + (bottom_end - bottom_start) * t,
-                                   top_start + (top_end - top_start) * t, radius);
-        if (!contacts.empty()) {
-            *hit_t = t;
-            return contacts;
-        }
-    }
-    return {};
-}
-
 }  // namespace
-
-TEST(SweptStructureContactsTest, MatchesTheSampledQueryReferenceOnVariedSweeps) {
-    GriddedMap const& g = griddedMap();
-    SolidSet const grid{g.map, g.extras};
-    std::uint64_t state = 0x9e3779b97f4a7c15ULL;
-    auto uniform = [&state](double lo, double hi) {
-        state = state * 6364136223846793005ULL + 1442695040888963407ULL;
-        return lo + (hi - lo) * static_cast<double>(state >> 11) / 9007199254740992.0;
-    };
-    int hits = 0;
-    int misses = 0;
-    for (std::size_t i = 0; i < g.plain.size(); i += 5) {
-        BoundingSphere const s = boundingSphere(g.plain[i]);
-        double const r = asMm(s.radius);
-        // A start near the solid, a displacement from a few cm to past the sample cap, and a
-        // vertical capsule axis of varied length that translates with the sweep.
-        Vec3<Length> const bottom_start =
-            s.center + pos(uniform(-2.0, 2.0) * r, uniform(-2.0, 2.0) * r, uniform(-1.0, 1.5) * r);
-        double const reach_mm = uniform(0.0, 1.0) < 0.3 ? uniform(10, 500) : uniform(500, 12000);
-        Vec3<Length> const bottom_end =
-            bottom_start +
-            pos(uniform(-1, 1) * reach_mm, uniform(-1, 1) * reach_mm, uniform(-1, 1) * reach_mm);
-        Vec3<Length> const axis = pos(0, 0, uniform(0, 1800));
-        Vec3<Length> const top_start = bottom_start + axis;
-        Vec3<Length> const top_end = bottom_end + axis;
-        Length const radius = uniform(20, 900) * mm;
-        for (SolidSet const& solids : {grid, SolidSet{g.plain}}) {
-            SCOPED_TRACE(::testing::Message()
-                         << "solid " << i << " gridded " << (solids.grid() != nullptr));
-            double fast_t = -1.0;
-            double reference_t = -1.0;
-            std::vector<SurfaceContact> const fast = sweptStructureContacts(
-                solids, bottom_start, top_start, bottom_end, top_end, radius, &fast_t);
-            expectSameContacts(fast, referenceSweep(solids, bottom_start, top_start, bottom_end,
-                                                    top_end, radius, &reference_t));
-            EXPECT_EQ(fast_t, reference_t);
-            ++(fast.empty() ? misses : hits);
-        }
-    }
-    // Not vacuous: both outcomes occur often.
-    EXPECT_GT(hits, 50);
-    EXPECT_GT(misses, 50);
-}
 
 TEST(StructureGridEqualityTest, ALoadedMapCarriesItsGridIntoItsSolidSet) {
     GriddedMap const& g = griddedMap();
@@ -773,7 +669,7 @@ TEST(StructureGridEqualityTest, ALoadedMapCarriesItsGridIntoItsSolidSet) {
     EXPECT_EQ(grid.size(), g.plain.size());
 }
 
-TEST(StructureGridEqualityTest, ContactsSupportAndSweepsMatchTheGridlessSetAroundTheMap) {
+TEST(StructureGridEqualityTest, ContactsAndSupportMatchTheGridlessSetAroundTheMap) {
     GriddedMap const& g = griddedMap();
     int touching = 0;
     for (double const radius_mm : {400.0, 900.0}) {
@@ -786,7 +682,7 @@ TEST(StructureGridEqualityTest, ContactsSupportAndSweepsMatchTheGridlessSetAroun
     EXPECT_GT(touching, 100);
 }
 
-TEST(StructureGridEqualityTest, ContactsSupportAndSweepsMatchTheGridlessSetAroundTheExtras) {
+TEST(StructureGridEqualityTest, ContactsAndSupportMatchTheGridlessSetAroundTheExtras) {
     GriddedMap const& g = griddedMap();
     int touching = 0;
     for (double const radius_mm : {400.0, 900.0}) {
@@ -810,26 +706,107 @@ TEST(StructureGridEqualityTest, AnExtraOnTheRoofIsReportedUnderItsExtraIndex) {
     EXPECT_TRUE(crate_hit);
 }
 
-TEST(StructureGridEqualityTest, ABodySphereTouchingABoundingSphereAndOneMillimetreFartherMatch) {
+// ISSUE 26-12-22-68 Leftovers in the tests and comments of the exact contacts
+// The grid files a structure by its structureGridBox: a sphere body that touches the middle of each
+// face of that box, then 1 mm farther out.
+TEST(StructureGridEqualityTest, ABodySphereTouchingAGridBoxFaceAndOneMillimetreFartherMatch) {
     GriddedMap const& g = griddedMap();
     SolidSet const grid{g.map, g.extras};
-    double const diag = 1.0 / std::sqrt(3.0);
     for (std::size_t i = 0; i < g.map.structures.size(); i += 37) {
-        BoundingSphere const s = boundingSphere(g.map.structures[i]);
+        StructureBox const filed = structureGridBox(g.map.structures[i]);
+        Vec3<double> const middle = (filed.min_mm + filed.max_mm) * 0.5;
+        Vec3<double> const half = (filed.max_mm - filed.min_mm) * 0.5;
         for (double const radius_mm : {400.0, 900.0}) {
             for (double const extra_mm : {0.0, 1.0}) {
-                // A degenerate (sphere) body whose sphere touches the solid's, then 1 mm off.
-                double const d = asMm(s.radius) + radius_mm + extra_mm;
+                double const off = radius_mm + extra_mm;
                 for (Vec3<Length> const& dir :
-                     {pos(d, 0, 0), pos(0, -d, 0), pos(d * diag, d * diag, d * diag)}) {
-                    Vec3<Length> const p = s.center + dir;
-                    SCOPED_TRACE(::testing::Message() << "structure " << i << " radius "
-                                                      << radius_mm << " extra " << extra_mm);
+                     {pos(half.x + off, 0, 0), pos(-half.x - off, 0, 0), pos(0, half.y + off, 0),
+                      pos(0, -half.y - off, 0), pos(0, 0, half.z + off),
+                      pos(0, 0, -half.z - off)}) {
+                    Vec3<Length> const p = pos(middle.x, middle.y, middle.z) + dir;
+                    SCOPED_TRACE(::testing::Message()
+                                 << "structure " << i << " radius " << radius_mm << " extra "
+                                 << extra_mm << " at " << asMm(p.x) << ", " << asMm(p.y) << ", "
+                                 << asMm(p.z));
                     expectQueriesEqual(grid, g.plain, p, p, radius_mm * mm);
                 }
             }
         }
     }
 }
+
+// --- Baked maps: contacts with the map's grid and with a default grid, bit for bit ---
+
+namespace {
+
+template <typename T>
+std::array<std::byte, sizeof(T)> bitsOf(T const& value) {
+    return std::bit_cast<std::array<std::byte, sizeof(T)>>(value);
+}
+
+bool sameContactBits(std::vector<SurfaceContact> const& a, std::vector<SurfaceContact> const& b) {
+    return std::equal(a.begin(), a.end(), b.begin(), b.end(),
+                      [](SurfaceContact const& p, SurfaceContact const& q) {
+                          return p.solid_index == q.solid_index &&
+                                 bitsOf(p.normal) == bitsOf(q.normal) &&
+                                 bitsOf(p.penetration) == bitsOf(q.penetration) &&
+                                 bitsOf(p.point) == bitsOf(q.point);
+                      });
+}
+
+class BakedMapContactsTest : public ::testing::TestWithParam<std::string> {};
+
+}  // namespace
+
+TEST_P(BakedMapContactsTest, TheGridChangesNoBitOfAnyContact) {
+    GameMap const map = loadMap("maps/" + GetParam() + ".map.ubd");
+    ASSERT_GT(map.structures.size(), 50u);
+    ASSERT_TRUE(structureGridCovers(map.structure_grid, map.structures.size()));
+    GameMap reference = map;
+    reference.structure_grid = StructureGrid{};
+    SolidSet const gridded{map};
+    SolidSet const plain{reference};
+    ASSERT_NE(gridded.grid(), nullptr);
+    ASSERT_EQ(plain.grid(), nullptr);
+
+    std::mt19937 rng(20u);
+    std::uniform_real_distribution<double> unit(0.0, 1.0);
+    std::uniform_int_distribution<std::size_t> pick(0, map.structures.size() - 1);
+    int touching = 0;
+    int clear = 0;
+    int mismatches = 0;
+    for (int i = 0; i < 3000; ++i) {
+        // In or up to 1.5 m around a structure's bounds: an upright capsule, every third a sphere.
+        StructureBounds const b = structureBounds(map.structures[pick(rng)]);
+        double const margin = 1500.0;
+        auto const within = [&](double lo, double hi) {
+            return lo - margin + (hi - lo + 2.0 * margin) * unit(rng);
+        };
+        double const x = within(b.min_mm.x, b.max_mm.x);
+        double const y = within(b.min_mm.y, b.max_mm.y);
+        double const z = within(b.min_mm.z, b.max_mm.z);
+        double const height = i % 3 == 0 ? 0.0 : 1800.0 * unit(rng);
+        Vec3<Length> const bottom = pos(x, y, z);
+        Vec3<Length> const top = pos(x, y, z + height);
+        Length const radius = (100.0 + 800.0 * unit(rng)) * mm;
+        std::vector<SurfaceContact> const got =
+            queryStructureContacts(gridded, bottom, top, radius);
+        std::vector<SurfaceContact> const want = queryStructureContacts(plain, bottom, top, radius);
+        ++(want.empty() ? clear : touching);
+        if (!sameContactBits(got, want) && ++mismatches <= 5) {
+            ADD_FAILURE() << "query " << i << " at (" << x << ", " << y << ", " << z << "), height "
+                          << height << ": " << got.size() << " contacts with the grid, "
+                          << want.size() << " without";
+        }
+    }
+    EXPECT_EQ(mismatches, 0);
+    // Not vacuous: both outcomes occur often.
+    EXPECT_GT(touching, 100);
+    EXPECT_GT(clear, 100);
+}
+
+INSTANTIATE_TEST_SUITE_P(Maps, BakedMapContactsTest,
+                         ::testing::Values("arx_novena_ta", "ubd_skatepark", "ubd_tutorial"),
+                         [](auto const& param_info) { return param_info.param; });
 
 }  // namespace unbound

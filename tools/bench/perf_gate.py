@@ -28,7 +28,7 @@ import sys
 import tempfile
 
 SCENARIOS = ("skatepark_baseline", "skatepark_debris", "skatepark_firefight",
-             "skatepark_knowledge", "skatepark_laser")
+             "skatepark_knowledge", "skatepark_laser", "skatepark_rope")
 RUNS = 3
 UNTIL_MS = 30000
 THRESHOLD_PERCENT = 10.0
