@@ -73,7 +73,11 @@ A cylinder stands in for the shell of a sloped arc and of a bend. On a slope it 
 
 ### 4. The per-tick rules, by the steps of `updateRopePivots`
 
-- **Step 2.** A clamped edge pivot goes when the straight leg between its neighbours meets no solid. A shell pivot on an arc or bend goes when either contact is off the shell (below).
+- **Step 2.** A clamped edge pivot goes when the straight leg between its neighbours meets no solid. A shell pivot on an arc or bend goes when either contact is off the shell (below), unless a contact has only passed an end of the sweep: then the rope lies on the shell up to that end and goes on over the rim there.
+  - The solution must hold. For each contact past an end, by the angle e about the section's centre: turn it back about the pivot's axis by e, its axial coordinate in proportion, and take e off the wrapped angle.
+  - Wrapped angle left: the shell pivot stays with these contacts. Beside each contact set back, the rim of that end joins on the same side, unless the neighbouring pivot there already is a `k_edge` of this pipe: the outer rim (2 * end + 1), on a rounded lip its one line (2 * end), by the insertion solve from the set-back contact. When that solve does not hold (the rope has barely passed the end), the shell pivot stays alone; step 3 still tests the leg.
+  - No wrapped angle left: the rim alone takes the pivot's place, when its solve from the pivot's two neighbours holds.
+  - All of it only within the budget of `admits` (two pivots, one `k_edge`, the pivots not yet solved included). Else, and when a turned contact is not on the sweep, the pivot goes.
 - **Step 3, classification on an arc or bend.**
   1. The rims within 1000 mm (plus the axis radius) of the leg, nearest first (ties by feature); the first with a holding insertion solve wins, as on a box.
   2. Else, when the contact lies on the outer shell, the shell; both solved contacts must be on it.
@@ -220,6 +224,19 @@ The drawn rope (`probes/rope-pivots-4`; launcher at the muzzle, frames with the 
 
 With step 5 alone the six test programs pass with the same counts, and both hashes stay.
 
+From the shell over the rim (`probes/rope-pivots-5`, BASE `fa44a258c`; step 2's rule for a contact past the sweep's end), snapped without and with the rule:
+
+| | without | with |
+|---|---|---|
+| the coder's `contract.cc`: half pipe, flat and round lip, walls 300 and 1000 mm, 2 to 90 m/s, 400 ropes in each of 16 cells | 177 to 285 per cell | 0 in every cell |
+| there and back again (`back.cc`), straight pipe, either end moving, 1,200 ropes | 1,200 | 0; no bend left at the end, length as at the start |
+| same on a curved pipe, owner moving, 600 ropes | 199 | 43 |
+| same on a curved pipe, far end moving, 600 ropes | 600 | 62 |
+| `world.cc`, 13 maps, 10,400 ropes | 1,934 | 1,924, none new; no jump over 200 mm, no kick |
+| `trial.cc` with the tether, 13 maps, 21,689 ropes | 3,254 | 3,252 (9 saved, 7 new) |
+
+No rope runs through the wall of the straight pipe. The six test programs pass with it (`grapple_step_test` 120), both hashes stay.
+
 ### Blast radius
 
 `bazel query 'rdeps(//..., <target>)'`: `//unbound/kinematics:rope` 483, `physics:sim` 432, `//unbound/state:agent` 966 (comments in `state/rope.hpp`, a step of their own).
@@ -262,6 +279,7 @@ About seventeen files: `rope.hpp`, `rope.cpp`, `kinematics/BUILD.bazel`, `state/
 - `stepWorld`: an agent 5 mm beside a wall with an attached rope turns the view once round: rope kept, attach length, band length and velocity equal to those of an agent that does not turn. The same with a pivot.
 - Hook flight range: with nothing in the way the hook turns back in the first tick in which the straight distance from `grappleOwnerEnd` passes `Grapple::range`, for every suit; a wall just inside that distance is hooked, and for a resting owner `previewGrappleAim` agrees on both sides of it.
 - A hook on a tower's flat top, straight, narrowing and widening upward: the owner sinks past the rim at 5 and 30 m/s, the rope bends and is kept, and its length never grows by more than the owner moved (allow 1 mm). An owner below the top on the side away from the hook: the first bend's legs stay out of the tower. The same under a flat bottom.
+- Shell to rim: a rope from outside and below round the shell of a half pipe, the owner coming in over the lip at 2 and 90 m/s, flat and rounded: shell and rim pivot, legs clear of the pipe, no snap; on the way back the rim goes, then the shell, and the length is that of the start. The same with the far end moving. On a curved pipe: bends, no exact figures.
 - The jump rule: an attached rope given a pivot that makes its path over 200 mm longer than the ends moved is cleared, and the owner's velocity shows no pull; the same rope with a detour under the slack stays. An owner or hooked agent at 60 m/s on a clear line keeps the rope.
 - `cutRopesByDamage`: a round through the drawn stretch at the muzzle cuts; where the launcher's rope bends and the centre's does not, a round through the launcher's bend cuts.
 - `launcherGrapple`: with the launcher at a place where the last bend no longer holds, that bend is gone; with a pipe's shell between the launcher and the lip but not between the centre and the lip, a bend is added and the legs stay out of the pipe; when the update snaps, the stored grapple; with the launcher inside a structure or 10 mm off one, the stored grapple, and 20 mm off one the update's; phases idle and retracting unchanged; the world is not changed.
@@ -286,7 +304,7 @@ In P-WPN-20 the words "rope over a pipe bends at a point" become "rope over a pi
 ## Issues to file (orchestrator, when this lands)
 
 - low, physics: **a rope over a tower's rim or a capsule's cap still bends at points.** The third touch snaps it: at 2 m/s across the rim 383 of 400 (tower) and 342 of 400 (capsule), as today (`probes/rope-pivots-1`, `rim.cc`). A frustum's rim could be an edge like a pipe's open end, a cap a sphere.
-- low, physics: **a rope across a curved pipe snaps in up to two of five runs.** Its stand-in cylinder leaves the shell, so the rope takes a point or a second bend. Figures in the table above. A rope anchored on a bend can run through its wall, up to 7.5 m for many ticks, and 35 of 24,089 free ropes snap early because the leg is swept from the anchor's surface point (`probes/rope-pivots-coder`).
+- low, physics: **a rope across a curved pipe snaps in up to two of five runs.** Its stand-in cylinder leaves the shell, so the rope takes a point or a second bend. From the shell over the rim and back, 43 of 600 snap with the owner moving and 62 of 600 with the far end moving, and a rope can keep two bends too long (`probes/rope-pivots-5`). Figures in the table above. A rope anchored on a bend can run through its wall, up to 7.5 m for many ticks, and 35 of 24,089 free ropes snap early because the leg is swept from the anchor's surface point (`probes/rope-pivots-coder`).
 - low, physics: **a rope jumps over thin bars between two ticks** (R5 of the review). It needs a test of the area the leg swept.
 - low, animation: **the held launcher goes through walls.** Beside a wall the drawn launcher stands up to about a metre from the body's centre, inside the wall, and the rope ends there.
 - nit, physics: **a rope over the corner of a tilted box can hang there or snap** when the owner rises over it (26 of 400 snap, 11 stay bent, up to 892 mm longer than the straight way).
@@ -296,7 +314,7 @@ In P-WPN-20 the words "rope over a pipe bends at a point" become "rope over a pi
 1. Comments of `unbound/state/rope.hpp`.
 2. `rope.hpp`, `rope.cpp`: taper, tilt, `near_mm`, `clamped`, `wrappedLength`; callers pass the new argument. Everything untilted and untapered stays identical.
 3. Pipe rims and shell in `ropePivotAxis`; the rules of Design 4.
-4. `ropeOwnerEnd` in the simulation and the renderers; the flight range from the muzzle; the jump rule; the rim point of step 5; the rope as drawn (section 6).
+4. `ropeOwnerEnd` in the simulation and the renderers; the flight range from the muzzle; the jump rule; the rim point of step 5; the rope as drawn (section 6); the shell pivot past the sweep's end (step 2).
 5. Issues, hash.
 
 Nothing else on the branch touches these files; PX-10 can run in parallel. The second half of PX-9 changes `grapple_step` too and comes after.
