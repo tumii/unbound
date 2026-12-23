@@ -111,7 +111,7 @@ Follow-up, not planned; each has its issue: X4 is 26-12-22-69, section 7 is 26-1
 
 ## Branch state (orchestrator)
 
-- Forked from `main` at `4d03cd921`; `main` last merged in at 13857549c (merge 87efb714a: spectator list, scoreboard group, player names).
+- Forked from `main` at `4d03cd921`; `main` last merged in at 4d5fa9f97.
 - Branch head after the last merge: 06c56965c (PX-11). Main hash `0xb0b95827e35d456c`, ski-lock hash `0x73a55248cd1ff7d8`, snapshot version 89 (`main` has 88).
 - Open issue files the branch filed: low 26-12-22-31, -34, -35, -37 to -40, -42, -43, -50, -51, -53 to -56, -58 to -60, -62 to -67, -69, nit -41, -57, -61, -68, -70. Closed: 26-10-25-08, 26-11-24-13, 26-12-22-35, 26-12-16-04 to -06, 26-10-18-15, 26-12-22-32, 26-09-28-14, 26-10-11-10, 26-12-13-01, 26-12-11-63, 26-10-25-05, 26-10-25-07.
 
