@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <set>
+#include <string>
 #include <utility>
 
 #include "src/unbound/shell/hud_weapon_keys.hpp"
@@ -129,6 +130,18 @@ std::vector<ScoreRow> sceneScoreRows(
 
 std::vector<ScoreRow> sceneScoreRows(WorldState const& world) {
     return sceneScoreRows(SceneScript{}, world, {});
+}
+
+SpectatorList sceneSpectatorList(SceneSpectators const& spectators) {
+    SpectatorList list;
+    list.total = static_cast<std::uint8_t>(spectators.count);
+    int const named = std::min(spectators.count, k_scene_spectator_names_max);
+    for (int i = 1; i <= named; ++i) {
+        std::string const number = std::to_string(i);
+        list.names.push_back("Spectator_With_A_Long_Name_" + std::string(3 - number.size(), '0') +
+                             number);
+    }
+    return list;
 }
 
 DeathPromptView sceneDeathPrompt(SceneDeathPrompt const& prompt, bool blink,

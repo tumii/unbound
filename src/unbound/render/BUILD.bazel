@@ -149,6 +149,7 @@ cc_library(
         "//unbound/state:match_stats",
         "//unbound/state:projectile",
         "//unbound/state:rubber_patch",
+        "//unbound/state:spectator_list",
     ],
 )
 
@@ -1147,6 +1148,7 @@ cc_library(
         ":visuals",
         "//src/unbound/ui:scoreboard_layout",
         "//src/unbound/ui:spawn_marker",
+        "//src/unbound/ui:spectator_group",
         "//src/unbound/ui:tutorial_view",
         "//src/unbound/world:color_palette",
         "//src/unbound/world:team_palette",
@@ -1154,6 +1156,7 @@ cc_library(
         "//unbound/common:color",
         "//unbound/common:weapon",
         "//unbound/game:game_mode",
+        "//unbound/state:spectator_list",
         "@imgui",
     ],
 )
@@ -1165,9 +1168,12 @@ cc_test(
         ":api",
         ":hud_common",
         ":hud_overlay_tuning",
+        "//src/unbound/world:color_palette",
         "//unbound/common:color",
         "//unbound/common:units",
         "//unbound/common:weapon",
+        "//unbound/game:game_mode",
+        "//unbound/state:spectator_list",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
         "@imgui",

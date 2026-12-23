@@ -720,6 +720,14 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 
+# The one rule that makes a player's name safe to show. Std only.
+cc_library(
+    name = "player_name",
+    srcs = ["player_name.cpp"],
+    hdrs = ["player_name.hpp"],
+    visibility = ["//visibility:public"],
+)
+
 # One chat sender's escalating cooldown (server enforcement, client field greying). Std only.
 cc_library(
     name = "chat_rate",
@@ -775,6 +783,16 @@ cc_test(
     srcs = ["chat_test.cc"],
     deps = [
         ":chat",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "player_name_test",
+    srcs = ["player_name_test.cc"],
+    deps = [
+        ":player_name",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

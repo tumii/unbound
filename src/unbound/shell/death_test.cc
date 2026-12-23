@@ -231,6 +231,32 @@ TEST_F(DeathTest, HeldForReleaseImpliesSpawnHeld) {
     }
 }
 
+// --- liveBody ---
+
+TEST_F(DeathTest, LiveBodyNeedsABodyWithArmorOutsideItsSpawnHold) {
+    LocalPlayerView live;
+    live.has_body = true;
+    live.state.live.vitals.armor = 1;
+    live.state.live.vitals.spawn_hold_remaining_ns = 0 * ns;
+    EXPECT_TRUE(liveBody(live));
+
+    LocalPlayerView released = live;
+    released.state.spawn.hold_until_release = true;
+    EXPECT_TRUE(liveBody(released)) << "a hold of 0 is a live body whatever the flag says";
+
+    LocalPlayerView no_body = live;
+    no_body.has_body = false;
+    EXPECT_FALSE(liveBody(no_body));
+
+    LocalPlayerView dead = live;
+    dead.state.live.vitals.armor = 0;
+    EXPECT_FALSE(liveBody(dead));
+
+    LocalPlayerView held = live;
+    held.state.live.vitals.spawn_hold_remaining_ns = 1 * ns;
+    EXPECT_FALSE(liveBody(held));
+}
+
 // --- the death edge and the held re-spawn ---
 
 TEST_F(DeathTest, NoDeathEdgeIssuesNothing) {

@@ -18,6 +18,7 @@
 #include "src/unbound/audio/sound_types.hpp"
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/messages.hpp"
+#include "src/unbound/net/spectator_message.hpp"
 #include "src/unbound/render/session_types.hpp"
 #include "src/unbound/replay/playback_clock.hpp"
 #include "src/unbound/replay/reader.hpp"
@@ -33,6 +34,7 @@
 #include "src/unbound/sync/snapshot_buffer.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/chat.hpp"
+#include "src/unbound/world/player_name.hpp"
 #include "unbound/common/file_kinds.hpp"
 #include "unbound/common/playback_speed.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
@@ -47,6 +49,7 @@
 #include "unbound/state/match_stats.hpp"
 #include "unbound/state/projectile.hpp"
 #include "unbound/state/rules.hpp"
+#include "unbound/state/spectator_list.hpp"
 #include "unbound/state/world.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
 
@@ -91,6 +94,31 @@ TEST(ApplyViewMessageTest, RosterLandsAsNamedTags) {
     EXPECT_EQ(roster[1].name, "bob");
 }
 
+TEST(ApplyViewMessageTest, ASpectatorListReplacesTheOneBefore) {
+    Fixture f;
+    for (SpectatorList const& list :
+         {SpectatorList{.total = 40, .names = {"ada", "bob"}},
+          SpectatorList{.total = 1, .names = {"cyd"}}, SpectatorList{}}) {
+        f.apply(encodeSpectators(list));
+        EXPECT_TRUE(*f.view.current().spectators == list);
+    }
+}
+
+TEST(ApplyViewMessageTest, AMalformedSpectatorListChangesNothingAndDoesNotThrow) {
+    Fixture f;
+    SpectatorList const shown{.total = 2, .names = {"ada", "bob"}};
+    f.apply(encodeSpectators(shown));
+    std::vector<std::byte> const good = encodeSpectators({.total = 2, .names = {"cyd", "dee"}});
+    std::vector<std::vector<std::byte>> bad(3, good);
+    bad[0].pop_back();         // ends inside the last name
+    bad[1].resize(1);          // no counts
+    bad[2][1] = std::byte{1};  // fewer people than names
+    for (std::vector<std::byte> const& datagram : bad) {
+        EXPECT_NO_THROW(f.apply(datagram));
+        EXPECT_TRUE(*f.view.current().spectators == shown);
+    }
+}
+
 TEST(ApplyViewMessageTest, AMatchSummaryLandsInTheFieldOfItsKind) {
     Fixture f;
     MatchSummary map;
@@ -109,6 +137,49 @@ TEST(ApplyViewMessageTest, AMatchSummaryLandsInTheFieldOfItsKind) {
     ASSERT_NE(f.view.current().match_summary, nullptr);
     EXPECT_EQ(f.view.current().match_summary->summary.round_index, 2u);
     EXPECT_EQ(f.view.current().map_summary->summary.round_index, 4u) << "the other kind stays";
+}
+
+// The whole way of a name from a server that cleans nothing: its datagrams through the decoders to
+// the view the render thread reads.
+TEST(ApplyViewMessageTest, AStreamOfDirtyNamesIsPublishedClean) {
+    std::string const dirty = std::string("a\n\0d\xC3", 5) + "a";
+    std::string const invalid{k_invalid_player_name};
+    Fixture f;
+    f.apply(encodeRoster({AgentIdentity{.agent_id = 4, .name = dirty},
+                          AgentIdentity{.agent_id = 5, .name = "\x01"},
+                          AgentIdentity{.agent_id = 6, .name = ""}}));
+    std::vector<ScoreEntryData> scores(3);
+    MatchSummary summary;
+    summary.rows.resize(3);
+    std::vector<std::string> const sent = {dirty, "\x01", ""};
+    for (std::size_t i = 0; i < sent.size(); ++i) {
+        scores[i].name = sent[i];
+        summary.rows[i].name = sent[i];
+    }
+    f.apply(encodeStats(scores));
+    f.apply(encodeSpectators({.total = 9, .names = sent}));
+    for (MatchSummaryKind const kind : {MatchSummaryKind::k_match, MatchSummaryKind::k_map}) {
+        summary.kind = kind;
+        f.apply(encodeMatchSummary(summary));
+    }
+    SnapshotBuffer<SessionView> buffer;
+    f.view.publish(&buffer);
+    SessionView const view = buffer.read();
+
+    auto const names_of = [](auto const& rows) {
+        std::vector<std::string> names;
+        for (auto const& row : rows) names.push_back(row.name);
+        return names;
+    };
+    std::vector<std::string> const expected = {"ada", invalid, ""};
+    EXPECT_EQ(names_of(*view.roster), expected);
+    EXPECT_EQ(names_of(*view.stats), expected);
+    ASSERT_NE(view.match_summary, nullptr);
+    ASSERT_NE(view.map_summary, nullptr);
+    EXPECT_EQ(names_of(view.match_summary->summary.rows), expected);
+    EXPECT_EQ(names_of(view.map_summary->summary.rows), expected);
+    EXPECT_TRUE(*view.spectators ==
+                (SpectatorList{.total = 9, .names = {"ada", invalid, invalid}}));
 }
 
 TEST(ApplyViewMessageTest, ClearingSummariesEmptiesBothFields) {
@@ -1296,6 +1367,33 @@ TEST(SpoolPublisherTest, ResetForgetsTheSeedAsIfDefaultConstructed) {
     SpoolPublisher publisher(NanosecondI64{k_t0 * ns});
     publisher.reset();
     EXPECT_TRUE(f.publish(publisher, false).empty());
+}
+
+// The list of the shown moment: none before the first record, also after a jump back, and nothing
+// left of what the view held before.
+TEST(SpoolPublisherTest, TheSpectatorListIsTheOneOfThePosition) {
+    SpectatorList const first{.total = 1, .names = {"ada"}};
+    SpectatorList const second{.total = 9, .names = {"ada", "bob"}};
+    std::vector<std::byte> const world =
+        serializeWorldState(WorldState{}, SnapshotSections::k_full);
+    std::vector<replay::Record> records;
+    records.push_back(record(replay::RecordKind::k_world_key, k_t0, world));
+    records.push_back(
+        record(replay::RecordKind::k_message, k_t0 + (3 * k_sec / 10), encodeSpectators(first)));
+    records.push_back(
+        record(replay::RecordKind::k_message, k_t0 + (6 * k_sec / 10), encodeSpectators(second)));
+    records.push_back(record(replay::RecordKind::k_world_key, k_t0 + k_sec, world));
+    SpoolFixture f;
+    f.reader = replay::ReplayReader(replay::Header{});
+    f.reader.append(std::move(records));
+    f.view.setSpectators({.total = 1, .names = {"live"}});
+    SpoolPublisher publisher;
+    for (auto const& [tenth, expected] : {std::pair{1, SpectatorList{}}, std::pair{7, second},
+                                          std::pair{4, first}, std::pair{1, SpectatorList{}}}) {
+        f.clock.jumpTo(NanosecondI64{(k_t0 + (tenth * k_sec / 10)) * ns});
+        (void)f.publish(publisher, true);
+        EXPECT_TRUE(*f.view.current().spectators == expected) << tenth;
+    }
 }
 
 // --- SpoolPublisher's replay inputs -------------------------------------------------------------

@@ -913,6 +913,11 @@ int main(int argc, char** argv) {
             scene.show_scoreboard = true;
             scene.scoreboard =
                 unbound::tools::sceneScoreRows(script, world, match_state.shootout_lines);
+            if (script.scoreboard_spectators.has_value()) {
+                scene.spectators =
+                    unbound::tools::sceneSpectatorList(*script.scoreboard_spectators);
+                scene.spectators_start_open = script.scoreboard_spectators->open;
+            }
         }
         if (script.menu == SceneMenu::k_map_select) {
             scene.show_spawn_zones = !map.spawn_zones.empty();

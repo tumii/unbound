@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "src/unbound/net/messages.hpp"
+#include "src/unbound/world/player_name.hpp"
 #include "unbound/common/playback_speed.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/kinematics/constraint.hpp"
@@ -15,6 +16,7 @@
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/flag.hpp"
 #include "unbound/state/projectile.hpp"
+#include "unbound/state/spectator_list.hpp"
 
 namespace unbound {
 
@@ -25,6 +27,15 @@ void displaceMm(Vec3Point<ExactLength>& point, Vec3i const& offset_mm) {
     point = Vec3Point<ExactLength>{point.x + exactLengthFromMm(offset_mm.x),
                                    point.y + exactLengthFromMm(offset_mm.y),
                                    point.z + exactLengthFromMm(offset_mm.z)};
+}
+
+/// \brief Replaces the `name` of every entry of `entries` by its cleaned form
+///   (cleanPlayerName with k_max_player_name_bytes); an empty name stays empty.
+template <class Entry>
+void cleanNames(std::vector<Entry>& entries) {
+    for (Entry& entry : entries) {
+        entry.name = cleanPlayerName(entry.name, k_max_player_name_bytes);
+    }
 }
 
 }  // namespace
@@ -171,10 +182,20 @@ void SessionViewBuilder::setPresentation(WorldPresentation presentation) {
 }
 
 void SessionViewBuilder::setRoster(std::vector<AgentIdentity> roster) {
+    cleanNames(roster);
     m_view.roster = std::make_shared<std::vector<AgentIdentity> const>(std::move(roster));
 }
 
+void SessionViewBuilder::setSpectators(SpectatorList list) {
+    for (std::string& name : list.names) {
+        name = name.empty() ? std::string{k_invalid_player_name}
+                            : cleanPlayerName(name, k_max_player_name_bytes);
+    }
+    m_view.spectators = std::make_shared<SpectatorList const>(std::move(list));
+}
+
 void SessionViewBuilder::setStats(std::vector<PlayerScore> stats) {
+    cleanNames(stats);
     m_view.stats = std::make_shared<std::vector<PlayerScore> const>(std::move(stats));
 }
 
@@ -259,6 +280,7 @@ void SessionViewBuilder::resetWorld() {
 }
 
 void SessionViewBuilder::setMatchSummary(MatchSummary summary, std::int64_t received_at_ns) {
+    cleanNames(summary.rows);
     bool const is_map = summary.kind == MatchSummaryKind::k_map;
     auto tag = std::make_shared<MatchSummaryTag const>(
         MatchSummaryTag{std::move(summary), received_at_ns});

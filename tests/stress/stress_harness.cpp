@@ -119,6 +119,8 @@ char const* messageTypeName(std::size_t type) {
             return "match_state";
         case MessageType::k_sim_rules:
             return "sim_rules";
+        case MessageType::k_spectators:
+            return "spectators";
         case MessageType::k_chat_line:
             return "chat_line";
         case MessageType::k_match_event:

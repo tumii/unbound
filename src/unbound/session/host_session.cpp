@@ -426,6 +426,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         // The render thread names/colors agents from the host's roster (its
         // own identity + the joiner's, once announced).
         session_view.setRoster(host.roster());
+        session_view.setSpectators(host.spectators());
         // Every known spawn marker for the render overlay, own included -- the
         // map screen draws its own exclusion ring too now.
         std::vector<SpawnMarkerTag> marker_tags;

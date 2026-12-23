@@ -132,6 +132,7 @@ cc_library(
         "//unbound/state:projectile",
         "//unbound/state:rubber_patch",
         "//unbound/state:rules",
+        "//unbound/state:spectator_list",
     ],
 )
 
@@ -1232,6 +1233,7 @@ cc_library(
         "//unbound/state:agent",
         "//unbound/state:agent_identity",
         "//unbound/state:knowledge",
+        "//unbound/state:spectator_list",
     ],
 )
 
@@ -1298,6 +1300,7 @@ cc_test(
         "//unbound/state:projectile",
         "//unbound/state:round_knowledge",
         "//unbound/state:rubber_patch",
+        "//unbound/state:spectator_list",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -1519,6 +1522,7 @@ cc_test(
     name = "shell_smoke_test",
     srcs = ["shell_smoke_test.cc"],
     deps = [
+        ":frame_assembly",
         ":frame_inputs",
         ":funnel",
         ":keys",
@@ -1545,6 +1549,7 @@ cc_test(
         "//unbound/game:voice_rules",
         "//src/unbound/input:keymap",
         "//unbound/state:agent",
+        "//unbound/state:spectator_list",
         "//src/unbound/ui:bodiless_kind",
         "//src/unbound/ui:join_flow",
         "//unbound/game:game_mode",

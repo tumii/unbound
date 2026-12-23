@@ -512,9 +512,15 @@ NetGameEvent tapeEvent(NetEventKind kind, std::int64_t time_ns, weapon::WeaponTy
     return e;
 }
 
-replay::DecodedReplay tapeFile() {
+// `other_name` (when not empty) is agent 2's name in a roster at the start of the file.
+replay::DecodedReplay tapeFile(std::string const& other_name = "") {
     constexpr SnapshotSections k_sections = SnapshotSections::k_full | SnapshotSections::k_loadouts;
     std::vector<replay::Record> records;
+    if (!other_name.empty()) {
+        records.push_back(
+            rec(replay::RecordKind::k_message, k_t0,
+                encodeRoster({AgentIdentity{.agent_id = k_other_id, .name = other_name}})));
+    }
     for (std::int64_t n = 0; n <= k_tape_file_s; ++n) {
         std::int64_t const t = k_t0 + (n * k_s);
         records.push_back(rec(replay::RecordKind::k_world_key, t,
@@ -587,6 +593,28 @@ TEST(ReplayThreadSmokeTest, TapeForwardPushesFireBounceSwingExplosionFlagAndDeat
     EXPECT_EQ(kinds[SoundKind::k_kill], 0) << "the viewer killed nobody";
     for (SoundEvent const& e : sounds) EXPECT_FALSE(e.reversed) << static_cast<int>(e.kind);
     thread.request_stop();
+}
+
+// The labels of the timeline markers of a tape whose capper is called `name`.
+std::vector<std::string> markerLabelsFor(std::string const& name) {
+    Player player;
+    std::jthread const thread([&](std::stop_token stop) {
+        runReplayThread(std::move(stop), replay::ReplayReader(tapeFile(name)), "tape.replay.ubd",
+                        &player.views, &player.commands, &player.sounds, &player.loops);
+    });
+    EXPECT_TRUE(player.waitFor([](PlaybackView const& p) { return p.markers != nullptr; }));
+    std::vector<std::string> labels;
+    PlaybackView const playback = player.playback();
+    if (playback.markers == nullptr) return labels;
+    for (auto const& marker : *playback.markers) labels.push_back(marker.label);
+    return labels;
+}
+
+TEST(ReplayThreadSmokeTest, ARecordedDirtyNameIsCleanInTheTimelineMarkers) {
+    std::vector<std::string> const clean = markerLabelsFor("ada");
+    ASSERT_FALSE(clean.empty()) << "setup: the capture gives a marker";
+    ASSERT_NE(clean.front().find("ada"), std::string::npos) << "setup: it names the capper";
+    EXPECT_EQ(markerLabelsFor(std::string("a\n\0d\xC3", 5) + "a"), clean);
 }
 
 TEST(ReplayThreadSmokeTest, TapeBackwardEndsAnExplosionAtItsTimeWithANewEpochAllReversed) {

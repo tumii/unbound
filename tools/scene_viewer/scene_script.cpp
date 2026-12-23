@@ -1002,6 +1002,16 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
             if (!n || *n < 1 || *n > 16)
                 return "invalid --spectator-rows '" + std::string(value) + "'";
             script.spectator_rows = static_cast<int>(*n);
+        } else if (flag == "--scoreboard-spectators") {
+            std::vector<std::string_view> const parts = splitOnChar(value, ',');
+            std::optional<std::int64_t> const count = parseI64(std::string(parts[0]));
+            bool const open = parts.size() == 2 && parts[1] == "open";
+            if (!count || *count < 1 || *count > k_scene_spectators_max ||
+                (parts.size() != 1 && !open)) {
+                return "invalid --scoreboard-spectators '" + std::string(value) + "'";
+            }
+            script.scoreboard_spectators =
+                SceneSpectators{.count = static_cast<int>(*count), .open = open};
         } else if (flag == "--playback") {
             std::size_t const slash = value.find('/');
             if (slash == std::string_view::npos) {
@@ -1283,6 +1293,9 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
     }
     if (script.pov_hud && script.hud_source.empty()) {
         return std::string("--pov-hud needs --hud");
+    }
+    if (script.scoreboard_spectators.has_value() && !script.scoreboard) {
+        return std::string("--scoreboard-spectators needs --scoreboard");
     }
     if (match_mode_given && !script.match) return std::string("--match-mode needs --match");
     if (match_phase_given && !script.match) return std::string("--match-phase needs --match");

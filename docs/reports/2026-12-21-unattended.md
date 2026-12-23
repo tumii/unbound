@@ -1,6 +1,6 @@
 # Run log 2026-12-21 (unattended)
 
-Next: D14, O12
+Next: D19, O14
 
 ## Decisions taken without the developer
 
@@ -17,6 +17,11 @@ Next: D14, O12
 - D11 (the developer's word) The converted Tribes maps stay for now. The classic packs keep the original terrain sample by sample, so the "resampled" reason does not hold for them; low issue 26-12-22-21 on the licence branch records it.
 - D12 PX-5 also fixes the collision at an open bowl's axis edge, beyond its plan: the header promised it, and the new query was late there without it.
 - D13 The cloud gate skips the byte comparison of the shaders (its image has another `glslc`); only a developer's machine does it.
+- D14 a shot never flips the spectators group: the plan's rule (free cursor) let a shot in the 2D or side view flip it; the board is now not clickable whenever the click also fires, as the plan's own decision says.
+- D15 the art critic did not run a second time on the scoreboard; I judged the new pictures (the sign stands clear, "+N more" is grey).
+- D16 PX-8a: a push that a wall throws back never counts as a negative gain (the plan's rule had that hole).
+- D17 PX-8b: three rules of the plan amended after the review's trials (no slide dropped within rounding; end contacts that only graze leave the velocity; 1 mm of lift after a climb); the planner was told, not asked.
+- D18 PX-9a merged with issue 26-12-22-65 open instead of a third round: on sloped wide pipes a rope that bends at the rim first can snap (488 of 8,464 trials at slope 0.092, before the round 2,464), can take the wrong lip after 1 m or more of movement in a tick, and trembles when it rests exactly at the pipe's end. The one-condition part goes into the cleanup plan.
 
 ## Open points for the developer
 
@@ -31,6 +36,8 @@ Next: D14, O12
 - O9 The tester's path guard can be passed by writing a path so that its pattern misses it (`$(echo src)`, changing into `src/unbound`); two testers did, one said so itself. By its command record the last one opened headers, tests and logs only, so its tests stay. The guard in `.claude/agents/tester.md` should also catch that; briefs now forbid it.
 - O10 The cloud gate never ran a test: every run GitHub lists (six, 2026-12-19 to 2026-12-22: `main`, female, cave, death/respawn, map editor, spectating) logged `FAIL run_tests (exit 1)` at the shader staleness check and was still marked successful, because the step took `tee`'s exit code. Fixed on `feature/spectating` (f693fc374): a failing gate fails the job, and the shader bytes are compared on a developer's machine only. `main` was verified locally on 2026-12-22 (1119 unit, 30 smoke). The fix is on `main` since be786e3d2; the first run that tested everything is 51069615992.
 - O11 Closed: `feature/spectating` is in `main`, on the developer's word and a green cloud gate.
+- O12 PX-6 (rounds on the exact query, `feature/physics-exact`) has used its two fix rounds; one must-fix is left, a shot from the ground can fly over a low solid in front of a region wall. The amended rule for it is about four lines, measured by the planner. Closed: the developer allowed the third round (2026-12-22); PX-6 is merged.
+- O13 opening the spectators group on a full board moves its line away from the cursor (ISSUE 26-12-22-45: accept, open the names upwards, or show them only with a free cursor; recommended: upwards).
 
 ## Plans
 
@@ -281,3 +288,69 @@ Rope legs and the hook's cast on the exact query. A trial over real tower shapes
 MERGED f39437284 (the tested tree: 1121 unit).
 Checklist: STATUS touched (main hash); status/simulation.md touched; issues touched (-34, -35 filed; 26-10-25-05, -07 closed); PLAYTEST, KEYS, MAP unchanged; plan deleted.
 Runs: coder 34 calls 1793 s, 8 calls 196 s, 12 calls 567 s; tester 29 calls 565 s, 6 calls 195 s; reviewer 23 calls 197 s, 3 calls 58 s.
+
+### PX-2 energy remainder (feature/physics-exact)
+The medium suit regenerates its full 750 energy per second; light, heavy and shields are unchanged. No fix round after the review, one round for an allow-list line and a test's name.
+MERGED 2363342f6 (the tested tree: 1159 unit).
+Checklist: STATUS touched (both hashes); issues, PLAYTEST, KEYS, MAP unchanged; plan deleted; runway state touched.
+Runs: coder 19 calls 3571 s, round 3 calls 82 s; tester 32 calls 244 s; reviewer 17 calls 103 s.
+
+### PLAN-spectator-list-wire (main)
+Every client and replay knows who is watching (`k_spectators`, `SessionView::spectators`); nothing draws it yet. Decided on the way: a live client that turns delayed clears the list. After a mergeable review one text round and two stricter tests; the reviewer did not run again, I read the one code change (the count stops at 255). `GameHostEmitsReliableEventsUnderLoss` no longer depends on its link seed.
+MERGED 93a29fa91 (1156 unit: 1155 in the gate, `voice_samples_test` outside the sandbox; the gate's docs check failed only on the empty folder `docs/issues/.claude`; smoke run separately, green).
+Checklist: STATUS unchanged; status/network.md, MAP touched; issues touched (-36 filed); PLAYTEST, KEYS unchanged; plan deleted; at the next version cut this counts as a net message change by hand.
+Runs: coder 43 calls 2800 s, round 9 calls 694 s; tester 72 calls 1082 s, 4 calls 89 s; reviewer 37 calls 250 s.
+
+### PX-6 rounds first hit (feature/physics-exact)
+A round answers the first surface on its path, once per tick. Three fix rounds, the third on the developer's word: the first review found that the plan's rule kicked rounds at the seams of flush solids and froze them in crevices, the second that a shot from the ground could fly over a low solid in front of a region wall; the planner amended the rule each time after measuring. What is left at pipe joints crossed at an angle is PX-6b.
+MERGED 9d5640846 (gate on the branch with PX-2 and `main`: 1163 unit, exit 0).
+Checklist: STATUS touched (main hash); status/simulation.md, MAP touched; issues touched (-37 to -40, nit -41 filed; 26-09-28-14 closed); PLAYTEST, KEYS unchanged; plan deleted; runway state touched; drivers in `probes/rounds-first-hit-coder`.
+Runs: coder_high 57 calls 2609 s, measuring and round 1 29 calls 2347 s, round 2 13 calls 1028 s, round 3 7 calls 544 s; tester 72 calls 689 s, 16 calls 497 s, 5 calls 143 s; reviewer_high 41 calls 423 s, 18 calls 235 s, 4 calls 60 s.
+
+### PLAN-scoreboard-spectators (main)
+Tab shows who watches under the teams, folded to a number; a click opens the names. One fix round: the sign merged with the frame, and a shot in the side view could flip the group.
+MERGED 343d34734 (1157 unit on the branch, the merged tree differs in documents only; smoke 31 of 31 after the next merge, `lesson_smoke_test` alone with a longer timeout).
+Checklist: STATUS unchanged; status/presentation.md, MAP, KEYS touched; issues touched (-45, nit -46, nit -47 filed; 26-12-19-01 widened); PLAYTEST touched (873 open, 1 added, 1 retired: P-HUD-67 for P-HUD-66, whose shots the critic judged); plan deleted; worktree removed.
+Runs: coder 42 calls 3192 s, round 19 calls 818 s; art-critic 39 calls 89 s; reviewer 27 calls 169 s, 8 calls 63 s; tester 64 calls 490 s.
+
+### PX-6b rounds set back (feature/physics-exact)
+A round follows a curved wall across a joint and leaves a face without a kick; touched solids are a unit of their own for PX-8b. One fix round: a part on a pipe's end face was lifted into the bore, and gaps of hundredths of a mm (`arx_novena_ta`) still turned parts back.
+MERGED 520f733ce (gate on the branch: 1165 unit, exit 0; no hash moved).
+Checklist: STATUS unchanged; status/simulation.md, MAP touched; issues touched (-42, -43 filed; -40, -41 corrected); PLAYTEST, KEYS unchanged; plan deleted; runway state touched; drivers in `probes/rounds-set-back-coder`; worktree removed.
+Runs: coder_high 51 calls 3725 s, round 19 calls 1825 s; tester 39 calls 791 s, 7 calls 304 s; reviewer_high 40 calls 435 s, 9 calls 124 s.
+
+### PLAN-player-names (main)
+Every shown name is one clean line, by one rule at the host and where the view is built; a watcher without an identity yet reads "connecting...". The round after the review changed comments only, so the reviewer did not run again.
+MERGED bb151352b (1158 unit on the tested tree; smoke 31 of 31 with the merge above).
+Checklist: STATUS unchanged; status/network.md, MAP touched; issues touched (nit -48 filed); PLAYTEST, KEYS unchanged; plan deleted, the spectating runway keeps one follow-up; worktree removed. Nits: `runReplayThread`, `roster()` and `scores()` do not say that names are clean.
+Runs: coder_low 31 calls 2010 s, round 4 calls 41 s; reviewer_low 11 calls 95 s; tester 58 calls 1200 s (two reads past its path guard, reported by itself; O9).
+
+### PX-8a agents push apart (feature/physics-exact)
+Agents that overlap part along the world's surfaces, and a body inside a solid is pushed out whole: in 91,200 trial crowds 132 instead of 20,044 have an agent in a solid after the first tick. One fix round (D16). Squeezed crowds stay overlapped slightly more often (725 against 626 after 60 ticks), because walls no longer absorb the difference; accepted by the review. The reviewer did not run again: the change was its own one-line proposal, I read it, and a test fails without it.
+MERGED a1052c022 (gate on the branch: 1167 unit, exit 0; main hash `0xd2598b76d9aef15d`).
+Checklist: STATUS touched (main hash); status/simulation.md touched, MAP unchanged (no new header); issues touched (-50 to -52 filed; 26-10-18-15, 26-12-22-32 closed); PLAYTEST unchanged (P-MOV-45 held in the runway), KEYS unchanged; plan deleted; runway state touched; drivers in `probes/agents-push-apart-coder`; worktree removed.
+Runs: coder 71 calls 4297 s, round 8 calls 1512 s; tester 62 calls 2300 s, 8 calls 175 s; reviewer 41 calls 589 s.
+
+### PX-8b agent path (feature/physics-exact)
+An agent stops at the first solid on its exact path and slides on along it in the same tick; steps are climbed where it meets them. Parked once: the coder's trials showed that the plan's raised path stopped a body that sinks onto a low edge (5,680 of 30,000 runs), and the planner revised the rule. One fix round after that (D17), found by the tester's new tests.
+MERGED b0513e8aa (gate on the branch: 1168 unit, exit 0; main hash `0xfdc6fddb315d7679`).
+Checklist: STATUS touched (main hash); status/simulation.md, MAP touched; issues touched (-53 to -56, nit -57 filed; 26-12-16-04 to -06, 26-12-22-52 closed); PLAYTEST unchanged (P-MOV-46 held in the runway), KEYS unchanged; plan deleted; runway state touched; drivers in `probes/agent-path-coder`; worktree removed.
+Runs: coder_high 76 calls 2930 s, 24 calls 1549 s after the revision, round 21 calls 1439 s; tester 53 calls 1000 s, 9 calls 210 s; reviewer_high 82 calls 1509 s, 23 calls 470 s.
+
+### PX-10 lean step (feature/physics-exact)
+The physics step leaves out queries that cannot change its result: with 16 moving agents on `ubd_skatepark` it costs 41 % of before, a firefight 77 % (loaded machine; the laser scenario is unsettled and waits for a quiet one). Parked once: the reviewer found that the plan's skip changed results beside sloped pipes; the planner narrowed it, and 7.2 million agent ticks started at such pipes are identical. One fix round.
+MERGED 5854cf7bd (gate on the branch: 1168 unit, exit 0; no hash moved).
+Checklist: STATUS unchanged; status/simulation.md, MAP touched; issues touched (-62 filed: ski distance to a sloped pipe; 26-10-11-16 (a) narrowed); PLAYTEST, KEYS unchanged; plan deleted; runway state touched; drivers in `probes/lean-step-coder`; worktree removed.
+Runs: coder 59 calls 3457 s, round 11 calls 870 s; tester 25 calls 309 s, 11 calls 184 s; reviewer 27 calls 341 s, 8 calls 64 s.
+
+### PX-9a rope pivots (feature/physics-exact)
+Ropes bend where they touch: round pipes and over their rims, along narrowing towers, on tilted edges; they stand still when the view turns, and a rope that would jump to a wrong edge is cut. Parked several times for the planner, who amended the plan (hook range from the muzzle, jump rule, drawn rope from the launcher, winding at the rim); two fix rounds, the second for ropes lost at gently sloped 225 and 270 degree pipes (4,748 of 15,360 trial ropes before, 0 after). Accepted leftovers: D18, curved pipes (-59), steep slopes (-64).
+MERGED 924f4b022 (gate on the branch: 1170 unit, exit 0; main hash `0x7c471a30f5529d14`).
+Checklist: STATUS touched (main hash); status/simulation.md, MAP touched; issues touched (-58 to -61, -63 to -65 filed; 26-10-25-08, 26-11-24-13, 26-12-22-35 closed); PLAYTEST touched (P-WPN-20 reworded; P-WPN-108 held in the runway), KEYS unchanged; plan deleted; runway state touched; drivers in `probes/rope-pivots-coder`; worktree removed. Unphotographed: a rope over a curved pipe, a tower that widens upward, the change from bent to straight. The critic did not see the later rounds: I judged the new rim shots, and round 2 left all 30 shots unchanged.
+Runs (39 files): coder_high 72 calls 5677 s, 12 calls 1028 s, 10 calls 1223 s, 31 calls 2139 s, 13 calls 914 s, 10 calls 752 s, round 1 18 calls 3819 s, round 2 44 calls 6133 s; tester 94 calls 908 s, 16 calls 172 s, 29 calls 378 s, 15 calls 205 s; art critic 39 calls 97 s, 13 calls 53 s; reviewer_high 71 calls 1209 s, 27 calls 958 s, 33 calls 1177 s.
+
+### PX-9b rope on deployables (feature/physics-exact)
+A rope hooked to a box, mine, marker or protector follows it while it falls and lets go, without the cooldown, when it is gone. Parked once: ropes on falling boxes often snap at their own box; the planner accepted that (issue -66), because on the base they hung in empty air. One fix round: a fast fall cut ropes at their first bend over an edge (46 of 90 at 60 m/s before, 0 after).
+MERGED a51f13517 (gate on the branch: 1171 unit, exit 0; snapshot version 89, main hash `0xb0b95827e35d456c`, ski-lock hash `0x73a55248cd1ff7d8`, moved by the version byte alone).
+Checklist: STATUS touched (version block); status/simulation.md, MAP touched; issues touched (-66 filed, 26-11-28-13 extended); PLAYTEST unchanged (P-WPN-109 held in the runway), KEYS unchanged; plan deleted; runway state touched, leftovers final for the cleanup plan; drivers in `probes/rope-deployable-coder`; worktree removed. No art critic: no drawing code changed.
+Runs (16 files): coder 50 calls 2770 s, round 15 calls 1808 s; tester 49 calls 478 s, 10 calls 196 s; reviewer 38 calls 230 s, 10 calls 92 s.
