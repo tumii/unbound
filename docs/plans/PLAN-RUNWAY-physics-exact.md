@@ -116,7 +116,7 @@ Follow-up, not planned (the orchestrator files an issue for each group that has 
 
 ## In flight (orchestrator)
 
-- PX-9a (`PLAN-rope-pivots.md`, `coder_high`) in its own worktree, from 61ea71547; no other hash-moving piece beside it.
+- PX-9a (`PLAN-rope-pivots.md`, `coder_high`) in `agent-a788854c3f61ef126`: coded to 66bbddf19; plan amended (range from the muzzle, jump rule); the coder adds both, then tester, pictures and critic, `reviewer_high`. No other hash-moving piece beside it.
 
 ## Resume here (orchestrator)
 
