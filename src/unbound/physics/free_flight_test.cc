@@ -119,6 +119,14 @@ Vec3<ExactSpeed> launchVelocity(WeaponType weapon, Vec3<double> const& direction
     return {stored(v.x), stored(v.y), stored(v.z)};
 }
 
+bool outsideTheMap(GameMap const& map, Vec3Point<ExactLength> const& p) {
+    Length const half_width = map.width_m / 2.0 * m;
+    Length const half_depth = map.depth_m / 2.0 * m;
+    Length const x = p.x;
+    Length const y = p.y;
+    return x > half_width || x < -half_width || y > half_depth || y < -half_depth;
+}
+
 TEST(StoredFlightStepTest, EqualsTheRoundStepProjectileFliesOnEveryTick) {
     GameMap const map = kilometreFlatFloor();
     constexpr int k_ticks = 300;
@@ -143,8 +151,12 @@ TEST(StoredFlightStepTest, EqualsTheRoundStepProjectileFliesOnEveryTick) {
             int compared = 0;
             for (int t = 0; t < k_ticks; ++t) {
                 round = stepProjectile(round, map, tickFromNanos(0), freeHeading());
-                if (round.live.left_map_at) break;
                 point = storedFlightStep(point, body);
+                if (round.live.left_map_at) {
+                    EXPECT_TRUE(outsideTheMap(map, point.position))
+                        << "it left the map inside its extent at tick " << t;
+                    break;
+                }
                 EXPECT_QUANTITY_EQ(point.position.x, round.live.position.x);
                 EXPECT_QUANTITY_EQ(point.position.y, round.live.position.y);
                 EXPECT_QUANTITY_EQ(point.position.z, round.live.position.z);

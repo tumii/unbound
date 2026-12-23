@@ -124,7 +124,9 @@ enum class RopeUpdate : std::uint8_t { k_intact, k_snapped };
 ///        is a `k_edge` of this pipe, or when that winding does not hold because the rope has
 ///        barely passed the end: up to about acos(r / (r + 1.7 mm)), r the radius the rope wraps
 ///        the rim at (26 degrees at a flat rim, r = 15 mm; 8 at the lip of a 300 mm wall, r = 165
-///        mm). No wrap left: the rim alone takes the pivot's place, when its solve between A and P
+///        mm). The rim joins late because the contacts are stored in whole mm; the 1.7 mm is fitted
+///        to the largest angle seen (26 degrees at a flat rim), not derived.
+///        No wrap left: the rim alone takes the pivot's place, when its solve between A and P
 ///        holds with that winding; with both contacts past, the rim of the one that is less far
 ///        past its end (the owner's on a tie). The pivot goes when all this does not fit the budget
 ///        (`k_rope_max_pivots`, one `k_edge`, the other pivots counted), when a contact lies more
@@ -219,9 +221,10 @@ enum class RopeUpdate : std::uint8_t { k_intact, k_snapped };
 ///      - snap when a leg sweep hits a deployable;
 ///      - snap when a middle leg (between two pivots) sweep hits a structure other than its two
 ///        pivots' structures.
-///   With both ends at rest the contacts settle and then do not creep. At a sweep end the joint of
-///   shell and rim can still change from tick to tick: on a sloped arc the rim can come and go, on
-///   a level one the shell's contact beside the rim can alternate between two places.
+///   With both ends at rest the contacts settle and then do not creep, which can take seconds, over
+///   hundreds of mm along the pipe (slantwise ropes on level 225-degree pipes). At a sweep end the
+///   joint of shell and rim can still change from tick to tick: on a sloped arc the rim can come
+///   and go, on a level one the shell's contact beside the rim can alternate between two places.
 ///   At most one wrap per leg per call. Returns `k_intact` otherwise. The result is the same
 ///   whether or not `solids` carries a structure grid. Pure apart from the writes.
 /// \todo ISSUE 26-12-22-60 A rope jumps over thin bars between two ticks

@@ -63,11 +63,10 @@ struct EndContact {
 /// \brief The contacts of the capsule at `feet`, where the last leg ended with `hit`:
 ///   capsuleContacts', and the solid it hit unless that is among them or is a step, in solid order.
 /// \detail A face or wall contact less than k_grazing_depth_mm deep is grazing when its solid is
-/// neither in
-///   `touched`, the solids the last leg started at, nor the one it hit. The sweep keeps the body
-///   clear of such a solid by its lift; without the lift the body stands a little in the wall it
-///   slides along, and the edge of the next, flush block answers there with a normal that leans
-///   back.
+///   neither in `touched`, the solids the last leg started at, nor the one it hit. The sweep keeps
+///   the body clear of such a solid by its lift; without the lift the body stands a little in the
+///   wall it slides along, and the edge of the next, flush block answers there with a normal that
+///   leans back.
 std::vector<EndContact> endContacts(SolidSet const& solids, Vec3<Length> const& feet,
                                     Capsule const& volume, std::span<std::size_t const> touched,
                                     std::optional<SolidHit> const& hit) {

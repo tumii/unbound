@@ -84,16 +84,22 @@ StructurePrimitive shapeOf(StructureKind kind, double cx, double cy, double cz, 
             s.bend_radius_mm = size;
             s.bend_rad = k_pi / 2.0;
             break;
+        case StructureKind::k_capsule:
+            s.radius_mm = size / 3.0;
+            s.half_z_mm = size;
+            s.pitch_rad = tilt;
+            break;
     }
     return s;
 }
 
 std::vector<StructureKind> allKinds() {
     return {StructureKind::k_box,     StructureKind::k_wedge,  StructureKind::k_arc,
-            StructureKind::k_frustum, StructureKind::k_sphere, StructureKind::k_bend};
+            StructureKind::k_frustum, StructureKind::k_sphere, StructureKind::k_bend,
+            StructureKind::k_capsule};
 }
 
-// Structures of all six kinds scattered over a 2 km square on the origin.
+// Structures of all seven kinds scattered over a 2 km square on the origin.
 std::vector<StructurePrimitive> randomStructures(std::uint32_t seed, int count) {
     std::mt19937 rng(seed);
     std::uniform_real_distribution<double> pos(-1'000'000.0, 1'000'000.0);

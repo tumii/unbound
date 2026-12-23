@@ -32,7 +32,7 @@ struct SkiSurface {
     /// or a deployable); k_structured for terrain, a region and when nothing is found.
     StructureSurface solid_surface = StructureSurface::k_structured;
     /// Whether `distance` is the same at every query range (within 1e-6 mm). False for a structure
-    /// arc with `slope != 0`, whose distance reads longer the longer the range.
+    /// arc with `slope != 0`, whose distance can read longer the longer the range.
     bool distance_exact = true;
 };
 
@@ -83,7 +83,8 @@ struct SkiSurface {
 ///   exactly, structures and regions within 1e-6 mm and 1e-9), except the `distance` of a
 ///   structure arc with `slope != 0` (`distance_exact` false). Over such an arc's length a gap `g`
 ///   reads as `range * (1 - 1 / k) + g / k`, with `k` of `capsuleArcOverlap` (collision.hpp):
-///   longer than `g`, and longer the longer the range. Pure.
+///   where `k > 1` longer than `g`, and longer the longer the range. Beside its end face and where
+///   the normal is level the distance reads exact. Pure.
 [[nodiscard]] SkiSurface skiSurfaceWithin(GameMap const& map, SolidSet solids,
                                           Vec3<Length> const& feet, Capsule const& volume,
                                           Vec3<double> const& up, Length range);

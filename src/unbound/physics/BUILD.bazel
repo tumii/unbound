@@ -1653,6 +1653,7 @@ cc_test(
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/testing:structure_fixtures",
         "//src/unbound/world:map_data",
+        "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/common:weapon",

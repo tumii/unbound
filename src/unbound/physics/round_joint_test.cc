@@ -211,7 +211,8 @@ TEST(RoundJointTest, RollingOverTwoAbuttingBoxesIsNotFelt) {
 
 TEST(RoundJointTest, RollingOverTwoBoxesTiltedAlikeIsNotFelt) {
     V const half{8000.0, 8000.0, 500.0};
-    for (double const pitch : {0.1, 0.3, -0.1}) {  // down along +x, steeper, and up
+    // Down along +x, steeper, and up.
+    for (double const pitch : {0.1, 0.3, -0.1}) {
         V const along{std::cos(pitch), 0.0, -std::sin(pitch)};
         V const normal{std::sin(pitch), 0.0, std::cos(pitch)};
         V const joint{0.0, 0.0, 3000.0};
