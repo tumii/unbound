@@ -96,7 +96,7 @@ Dependents (`bazel query 'rdeps(//..., <target>)'`): `world:structure_grid` 1024
 | PX-8b | `PLAN-agent-path.md`: an agent stops at the first surface on its path and slides on along it | E4 (agents), X3, 26-12-16-04, -05, -06, 26-12-22-52 | moves | high | PX-6b, PX-8a | **merged** |
 | PX-9a | `PLAN-rope-pivots.md`: a rope bends where the solid is and does not follow the view | R2, R3, R4, R7, 26-10-25-08, 26-11-24-13, 26-12-22-35 | moves | high | PX-7 | ready |
 | PX-9b | `PLAN-rope-deployable.md`: a rope lets go when its deployable is gone, and follows one that falls | R6 | identical, wire | normal | PX-9a | ready |
-| PX-10 | `PLAN-lean-step.md` | W4, re-profile | identical | normal | PX-8b | ready |
+| PX-10 | `PLAN-lean-step.md` | W4, re-profile | identical | normal | PX-8b | **merged** |
 | PX-11 | `PLAN-physics-exact-cleanup.md` | leftovers | - | low | all | at the branch end |
 
 PX-6 and PX-7 share only `kernel_identity_test.cc` and can run in parallel; the second to merge pins the hash again.
@@ -111,20 +111,20 @@ Follow-up, not planned (the orchestrator files an issue for each group that has 
 ## Branch state (orchestrator)
 
 - Forked from `main` at `4d03cd921`; `main` last merged in at e7b2db4e3 (spectating, version 2652B, snapshot 88, the licence notices, the repaired cloud gate).
-- Branch head after the last merge: b0513e8aa (PX-8b). Main hash `0xfdc6fddb315d7679`, ski-lock hash `0x6abd0aaed07055e8`.
-- Open issue files the branch filed: low 26-12-22-31, -34, -35, -37 to -40, -42, -43, -50, -51, -53 to -56, nit -41, -57. Closed: 26-12-16-04 to -06, 26-10-18-15, 26-12-22-32, 26-09-28-14, 26-10-11-10, 26-12-13-01, 26-12-11-63, 26-10-25-05, 26-10-25-07.
+- Branch head after the last merge: 5854cf7bd (PX-10). Main hash `0xfdc6fddb315d7679`, ski-lock hash `0x6abd0aaed07055e8`.
+- Open issue files the branch filed: low 26-12-22-31, -34, -35, -37 to -40, -42, -43, -50, -51, -53 to -56, -62, nit -41, -57. Closed: 26-12-16-04 to -06, 26-10-18-15, 26-12-22-32, 26-09-28-14, 26-10-11-10, 26-12-13-01, 26-12-11-63, 26-10-25-05, 26-10-25-07.
 
 ## In flight (orchestrator)
 
 - PX-9a (`PLAN-rope-pivots.md`, `coder_high`) in its own worktree, from 61ea71547; no other hash-moving piece beside it.
-- PX-10 (`PLAN-lean-step.md`, `coder`) in `agent-a2fae153634c6843b`: coded, tested, reviewed; fix round 1 runs (`distance_exact` for sloped arcs, plan amended), then tester on the two new contract points and the reviewer. Moves no hash. Laser bench to be measured again on a quiet machine.
 
 ## Resume here (orchestrator)
 
-PX-1 to PX-8b (with PX-6b and PX-8a) are merged. `skatepark_rope` has no `dev` baseline yet, and until it has one `perf_gate.py check dev` stops with exit 2 before it judges any scenario. On a quiet machine: build `//tools/bench`, `perf_gate.py record dev --no-build --baselines <scratch>`, copy only `dev/skatepark_rope/summary.json` into `tools/bench/baselines/dev/` (a plain `record` rewrites all six).
+PX-1 to PX-8b (with PX-6b and PX-8a) and PX-10 are merged. `skatepark_rope` has no `dev` baseline yet, and until it has one `perf_gate.py check dev` stops with exit 2 before it judges any scenario. On a quiet machine: build `//tools/bench`, `perf_gate.py record dev --no-build --baselines <scratch>`, copy only `dev/skatepark_rope/summary.json` into `tools/bench/baselines/dev/` (a plain `record` rewrites all six).
 The `skatepark_rope` baseline from before PX-7 can still be measured at 6a4da8237; both need a quiet machine.
-Next: PX-9a; then PX-9b (`PLAN-rope-deployable.md`, ready, same files: spawn it once 9a is merged). When 9a, 9b and 10 are merged and the leftovers list is final, tell the planner, who writes the cleanup plan (PX-11).
-Next free issue number: 26-12-22-62 (-36 and -45 to -49 are on `main`; -58 to -61 are taken by PX-9a's "Issues to file").
+On a quiet machine measure PX-10's step too, 5854cf7bd against fe229215a: `skatepark_laser` was not settled on a loaded one (mean 98 % over 72 runs a side, single sets 75 to 114 %; limit 105 %); `skatepark_baseline` 41 % (limit 60) and `skatepark_firefight` 77 % (limit 80) hold.
+Next: PX-9a; then PX-9b (`PLAN-rope-deployable.md`, ready, same files: spawn it once 9a is merged). When 9a and 9b are merged and the leftovers list is final, tell the planner, who writes the cleanup plan (PX-11).
+Next free issue number: 26-12-22-63 (-36 and -45 to -49 are on `main`; -58 to -61 are taken by PX-9a's "Issues to file").
 
 ## Leftovers for the cleanup plan (orchestrator)
 
@@ -135,6 +135,7 @@ Next free issue number: 26-12-22-62 (-36 and -45 to -49 are on `main`; -58 to -6
 - PX-7 nits: `updateRopePivots`' step 4 says "clip slightly", it is up to the difference of the end radii less 15 mm, and "the leg cannot cross it" holds for spheres, capsules and straight cylinders only; no test has a far leg behind a round pivot meet a different structure, nor a solid against a flag in `grappleCast`; `SolidSet::single` has no production caller left.
 - PX-2 nits: `authored_actions_test.cc:723-730` allows one tick of regeneration and computes it truncated (7, a medium tick can add 8).
 - PX-6 nits: inline trailing comments in `round_first_hit_test.cc`, `round_joint_test.cc` and `round_on_deployable_test.cc`; the grenade smoke probes half the radius.
+- PX-10 nits: `SkiSurface::distance_exact` and `skiSurfaceWithin` say that a sloped arc's distance reads longer with the range; beside its end face, or where the normal is level, it does not: "can read longer".
 - PX-8b nits: the `\detail` of `endContacts` (`body_contacts.cpp`) is broken mid-sentence by the formatter.
 - PX-8a nits: `agent_push_test.cc:162-171` tests determinism by calling twice, which GUIDELINES forbids for state-free functions (the plan asked for it); on a widening frustum's own axis the level exit goes along -x while `collision.hpp:354` says +x; `capsuleSphereOverlap` gives no bound for the number of pushes (three for a 1200 mm axis at a 400 mm sphere).
 - PX-6b nits: two comments broken mid-sentence by the formatter (`touched_solids.cpp:57-59`, `touched_solids.hpp:57-59`); `touchedSolids` does not say that a motion parallel to a face within rounding may count either way; `asLengths` stands in `projectile.cpp` and `touched_solids.cpp`, `toLength` in `first_hit.cpp` does the same.
