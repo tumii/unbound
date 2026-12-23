@@ -1,6 +1,6 @@
 # Run log 2026-12-21 (unattended)
 
-Next: D18, O14
+Next: D19, O14
 
 ## Decisions taken without the developer
 
@@ -21,6 +21,7 @@ Next: D18, O14
 - D15 the art critic did not run a second time on the scoreboard; I judged the new pictures (the sign stands clear, "+N more" is grey).
 - D16 PX-8a: a push that a wall throws back never counts as a negative gain (the plan's rule had that hole).
 - D17 PX-8b: three rules of the plan amended after the review's trials (no slide dropped within rounding; end contacts that only graze leave the velocity; 1 mm of lift after a climb); the planner was told, not asked.
+- D18 PX-9a merged with issue 26-12-22-65 open instead of a third round: on sloped wide pipes a rope that bends at the rim first can snap (488 of 8,464 trials at slope 0.092, before the round 2,464), can take the wrong lip after 1 m or more of movement in a tick, and trembles when it rests exactly at the pipe's end. The one-condition part goes into the cleanup plan.
 
 ## Open points for the developer
 
@@ -341,3 +342,9 @@ The physics step leaves out queries that cannot change its result: with 16 movin
 MERGED 5854cf7bd (gate on the branch: 1168 unit, exit 0; no hash moved).
 Checklist: STATUS unchanged; status/simulation.md, MAP touched; issues touched (-62 filed: ski distance to a sloped pipe; 26-10-11-16 (a) narrowed); PLAYTEST, KEYS unchanged; plan deleted; runway state touched; drivers in `probes/lean-step-coder`; worktree removed.
 Runs: coder 59 calls 3457 s, round 11 calls 870 s; tester 25 calls 309 s, 11 calls 184 s; reviewer 27 calls 341 s, 8 calls 64 s.
+
+### PX-9a rope pivots (feature/physics-exact)
+Ropes bend where they touch: round pipes and over their rims, along narrowing towers, on tilted edges; they stand still when the view turns, and a rope that would jump to a wrong edge is cut. Parked several times for the planner, who amended the plan (hook range from the muzzle, jump rule, drawn rope from the launcher, winding at the rim); two fix rounds, the second for ropes lost at gently sloped 225 and 270 degree pipes (4,748 of 15,360 trial ropes before, 0 after). Accepted leftovers: D18, curved pipes (-59), steep slopes (-64).
+MERGED 924f4b022 (gate on the branch: 1170 unit, exit 0; main hash `0x7c471a30f5529d14`).
+Checklist: STATUS touched (main hash); status/simulation.md, MAP touched; issues touched (-58 to -61, -63 to -65 filed; 26-10-25-08, 26-11-24-13, 26-12-22-35 closed); PLAYTEST touched (P-WPN-20 reworded; P-WPN-108 held in the runway), KEYS unchanged; plan deleted; runway state touched; drivers in `probes/rope-pivots-coder`; worktree removed. Unphotographed: a rope over a curved pipe, a tower that widens upward, the change from bent to straight. The critic did not see the later rounds: I judged the new rim shots, and round 2 left all 30 shots unchanged.
+Runs (39 files): coder_high 72 calls 5677 s, 12 calls 1028 s, 10 calls 1223 s, 31 calls 2139 s, 13 calls 914 s, 10 calls 752 s, round 1 18 calls 3819 s, round 2 44 calls 6133 s; tester 94 calls 908 s, 16 calls 172 s, 29 calls 378 s, 15 calls 205 s; art critic 39 calls 97 s, 13 calls 53 s; reviewer_high 71 calls 1209 s, 27 calls 958 s, 33 calls 1177 s.
