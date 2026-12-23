@@ -20,9 +20,10 @@ enum class GrapplePhase : std::uint8_t { k_idle, k_flying, k_attached, k_retract
 /// \brief Number of `GrapplePhase` values; the decoder rejects a byte at or past it.
 inline constexpr std::size_t k_grapple_phase_count = 4;
 
-/// \brief What a rope pivot wraps: `k_edge` a straight edge of a box or wedge, `k_round` the side
-///   of a frustum, a sphere or a capsule (feature 0), `k_point` a fixed bend point (a pipe, a
-///   bend, a frustum rim, a capsule cap).
+/// \brief What a rope pivot wraps: `k_edge` a straight edge of a box or wedge or a rim of a pipe
+///   (arc or bend), `k_round` the side of a frustum, a sphere, a capsule or a pipe's outer shell
+///   (feature 0), `k_point` a fixed bend point (a frustum's rim, a capsule's cap, or a bend the
+///   rope cannot lie round).
 enum class RopePivotKind : std::uint8_t { k_edge, k_round, k_point };
 
 /// \brief Number of `RopePivotKind` values; the decoder rejects a byte at or past it.
