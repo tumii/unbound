@@ -2855,7 +2855,7 @@ void expectOnTheEndLine(StructurePrimitive const& pipe, Vec3<double> const& cont
 void expectShellToRimAndBackOnGentleSlopes(ArcEdge edge, double sweep) {
     Vec3<double> const standing{-6000.0, 0.0, 1500.0};
     std::vector<Vec3<double>> const way = wayOverTheLip(sweep);
-    // The header's 26 degrees on a flat rim and 5 on a lip, with room for the tilted section.
+    // The header's 26 degrees on a flat rim, with room for the tilted section, and 8 on a lip.
     double const joined_by = (edge == ArcEdge::k_straight ? 29.0 : 8.0) * std::numbers::pi / 180.0;
     for (double const slope : k_gentle_slopes) {
         StructurePrimitive pipe = openPipeAt(5000.0, sweep, edge);

@@ -108,26 +108,30 @@ enum class RopeUpdate : std::uint8_t { k_intact, k_snapped };
 ///        for the next rule; else contact points are stored rounded to mm and `wrapped_urad =
 ///        round(wrapped * 1e6)`;
 ///      - a shell solution that holds and of which a contact lies past an end of the sweep: the
-///        rope lies on the shell up to that end and goes on over the rim there. Such a contact is
-///        turned back about the pivot's axis by the angle e it lies past the end (about the centre
-///        of the cross-section), its axial coordinate in proportion, and e comes off the wrap. On a
-///        sloped arc it is then put on the rope's line at that end: the line at the end's angle, a
-///        rope radius outside the outer shell; the contact goes to the point of it nearest to it.
+///        rope lies on the shell up to that end and goes on over the rim there. The end is the one
+///        the winding leads to: for the owner's contact the sweep's end at winding -1 and its start
+///        at +1, for the far contact the other one. Such a contact is turned back about the pivot's
+///        axis by the angle e it lies past that end (about the centre of the cross-section,
+///        measured from there across the whole opening), its axial coordinate in proportion, and e
+///        comes off the wrap. Beside a rim of that end on a sloped arc the contact lies at the end
+///        from 1e-3 rad before it on. On a sloped arc it is then put on the rope's line at that
+///        end: the line at the end's angle, a rope radius outside the outer shell; the contact goes
+///        to the point of it nearest to it.
 ///        Wrap left: the pivot stays with these contacts, and beside each contact turned back the
 ///        rim of that end joins on the same side: the outer one (feature 2 * end + 1; 2 * end on a
 ///        rounded lip), by the insertion solve of step 3 from that contact to the neighbour, with
-///        the winding of the shell's pivot alone. It does not join when the neighbour there
-///        already is a `k_edge` of this pipe, or when that winding does not hold because the rope
-///        has barely passed the end (seen up to 26 degrees past a flat rim, 5 past a rounded lip).
-///        No wrap left: the rim alone takes the pivot's place, when its solve between A and P holds
-///        with that winding. The pivot goes when all this does not fit the budget
+///        the winding of the shell's pivot alone. It does not join when the neighbour there already
+///        is a `k_edge` of this pipe, or when that winding does not hold because the rope has
+///        barely passed the end: up to about acos(r / (r + 1.7 mm)), r the radius the rope wraps
+///        the rim at (26 degrees at a flat rim, r = 15 mm; 8 at the lip of a 300 mm wall, r = 165
+///        mm). No wrap left: the rim alone takes the pivot's place, when its solve between A and P
+///        holds with that winding; with both contacts past, the rim of the one that is less far
+///        past its end (the owner's on a tie). The pivot goes when all this does not fit the budget
 ///        (`k_rope_max_pivots`, one `k_edge`, the other pivots counted), when a contact lies more
-///        than 100 mm inside the shell, or when one turned back still lies off the sweep (more
-///        than 0.1 rad on a sloped arc, before it is put on the line; 1e-3 rad on a level arc and
-///        a bend).
-///        On a sloped arc a contact on whose side the neighbour is a rim of a sweep end of this
-///        pipe is measured from that end, not from the nearer one, and lies at it from 1e-3 rad
-///        before it on. When a pivot goes, the rope can shorten by any amount in that tick.
+///        than 100 mm inside the shell, or when one turned back still lies off the sweep (more than
+///        0.1 rad on a sloped arc, before it is put on the line; 1e-3 rad on a level arc and a
+///        bend).
+///        When a pivot goes, the rope can shorten by any amount in that tick.
 ///      - `k_point`: removed when the sweep from A to P (excluding no solid) is clear.
 ///   3. Owner leg: sweep X->`owner_end` with X = `pivots[0].owner_point`, or `far_end` when there
 ///      are no pivots. The anchor's structure is excluded when X is the anchor. On the first
@@ -177,8 +181,7 @@ enum class RopeUpdate : std::uint8_t { k_intact, k_snapped };
 ///        gently sloped arc and room for both pivots, the rope passes from the shell onto the rim
 ///        and back without a snap, whichever end moves (step 2).
 ///      - A rope that bends at the rim first and then swings onto the shell does so without a snap
-///        on a level arc and on a gently sloped half pipe (both sweep ends 90 degrees from straight
-///        down). On a sloped arc with a sweep end at another angle it can snap.
+///        on a level or gently sloped arc.
 ///      - The rim takes the rope's one `k_edge`: while it holds, the next edge the rope bends at
 ///        snaps it, be it a box's, a wedge's or the inner edge of a straight sweep end, but for the
 ///        exception above.
@@ -216,11 +219,15 @@ enum class RopeUpdate : std::uint8_t { k_intact, k_snapped };
 ///      - snap when a leg sweep hits a deployable;
 ///      - snap when a middle leg (between two pivots) sweep hits a structure other than its two
 ///        pivots' structures.
+///   With both ends at rest the contacts settle and then do not creep. At a sweep end the joint of
+///   shell and rim can still change from tick to tick: on a sloped arc the rim can come and go, on
+///   a level one the shell's contact beside the rim can alternate between two places.
 ///   At most one wrap per leg per call. Returns `k_intact` otherwise. The result is the same
 ///   whether or not `solids` carries a structure grid. Pure apart from the writes.
 /// \todo ISSUE 26-12-22-60 A rope jumps over thin bars between two ticks
 /// \todo ISSUE 26-12-22-64 A rope snaps at its first touch of a steeply sloped pipe's shell
-/// \todo ISSUE 26-12-22-65 A rope that bends at a sloped wide pipe's rim first snaps on its shell
+/// \todo ISSUE 26-12-22-65 The joint of a rope's shell and rim bends sticks and trembles on
+///   sloped pipes
 /// \todo ISSUE 26-12-22-66 A rope snaps at the box it is hooked to
 [[nodiscard]] RopeUpdate updateRopePivots(AgentGrapple* grapple, Vec3<Length> const& owner_end,
                                           Vec3<Length> const& far_end, GameMap const& map,
