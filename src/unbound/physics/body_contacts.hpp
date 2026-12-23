@@ -103,8 +103,9 @@ struct BodyContacts {
 ///     left. That solid is then touched, so the body slides on along it or climbs it in the same
 ///     tick; one met head-on ends the move. The legs end without such a solid, or with the fourth.
 ///
-///   Every step met on the way takes a leg: three steps are climbed in one tick, four when the body
-///   touches the first at the start, less one for every other solid it meets.
+///   Every step met on the way takes a leg, so three are climbed in one tick, one less for every
+///   other solid the body meets. A body that meets a fourth stands at its edge for the rest of the
+///   tick and keeps its horizontal speed.
 ///   A body that climbed goes straight down again at the end, by at most what it climbed, as far as
 ///   it is free. A body that touched, met and climbed nothing has no contact. Otherwise the
 ///   contacts at its place (capsuleContacts, and the solid the last leg met unless that is a step)
