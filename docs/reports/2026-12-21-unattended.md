@@ -360,3 +360,9 @@ A rope that slips over a pipe's edge goes on over the edge it left by, told by i
 MERGED e79c5fdaa (1176 unit on the same tree; no hash moved).
 Checklist: STATUS, status/simulation.md, MAP unchanged; issues touched (-65 cut down and retitled, -67 filed); PLAYTEST, KEYS unchanged; plan deleted; runway state touched; drivers in `probes/rope-lip-winding-coder`; worktree removed. No art critic: no drawing code changed.
 Runs (7 files): coder 42 calls 2732 s; tester 26 calls 238 s; reviewer 28 calls 312 s.
+
+### PX-11 cleanup (feature/physics-exact)
+Comments and tests left over from the series; no behaviour changed. Three prescribed sentences did not match the code; the coder left them out, measured, and wrote corrected ones. The review's remarks went into issue -68 instead of another round.
+MERGED 06c56965c (1176 unit on the same code; no hash moved).
+Checklist: STATUS, `docs/status/`, MAP unchanged; issues touched (-68 filed, -69 and -70 filed for the series' unplanned follow-ups, 26-12-16-03 extended); PLAYTEST, KEYS unchanged; plan deleted; runway closed but for the branch end; worktree removed.
+Runs (20 files): coder_low 55 calls 1850 s, 5 calls 150 s; tester 70 calls 399 s; reviewer_low 20 calls 119 s.
