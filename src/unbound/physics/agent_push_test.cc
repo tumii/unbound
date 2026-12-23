@@ -26,6 +26,7 @@
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/region.hpp"
+#include "src/unbound/world/structure_frame.hpp"
 #include "src/unbound/world/volume_sample.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -249,8 +250,7 @@ TEST(AgentPushTest, AFastPairIsPartedWhereItMetNotWhereItEnded) {
     }
 }
 
-// --- one on the other's head
-// ----------------------------------------------------------------------
+// --- one on the other's head --------------------------------------------------------------------
 
 TEST(AgentPushTest, AnAgentOnAnothersHeadGoesUpByTheWholePenetration) {
     GameMap const map = flatFloor();
@@ -338,6 +338,67 @@ TEST(AgentPushTest, AnAgentAtARegionWallStaysOutAndThePartnerYieldsForBoth) {
     GameMap const map = verticalSideCavern();
     Region const& wall = map.regions.front();
     expectOnlyTheOtherYields(map, {}, wall.ax_mm - wall.half_width_mm);
+}
+
+// A wall whose near face, turned by `yaw` and leaning by `pitch` from facing -x, passes `distance`
+// from the point `height` over the origin.
+StructurePrimitive wallBeside(double yaw, double pitch, double distance, double height) {
+    constexpr double k_half_thickness = 2000.0;
+    StructurePrimitive s;
+    s.kind = StructureKind::k_box;
+    s.yaw_rad = yaw;
+    s.pitch_rad = pitch;
+    s.half_x_mm = k_half_thickness;
+    s.half_y_mm = 3000.0;
+    s.half_z_mm = 6000.0;
+    Vec3<double> const centre = structureAxes(s).x * (distance + k_half_thickness);
+    s.center_x_mm = centre.x;
+    s.center_y_mm = centre.y;
+    s.center_z_mm = centre.z + height;
+    return s;
+}
+
+TEST(AgentPushTest, APartnerOfAnAgentShovedBackByAWallMovesNoFartherThanThePenetration) {
+    constexpr double k_sunk = 150.0;     // of the first body in the wall
+    constexpr double k_overlap = 200.0;  // of the pair
+    struct Case {
+        char const* name;
+        std::vector<std::pair<double, double>> turns;  // yaw and pitch per wall
+    };
+    std::vector<Case> const cases = {{"upright wall", {{0.0, 0.0}}},
+                                     {"wall leaning over him", {{0.0, -0.15}}},
+                                     {"wall leaning away", {{0.0, 0.15}}},
+                                     {"two walls in a wedge", {{0.5, 0.0}, {-0.5, 0.0}}}};
+    for (Case const& c : cases) {
+        for (Pair const& p : everySuitPair()) {
+            std::vector<StructurePrimitive> walls;
+            for (auto const& [yaw, pitch] : c.turns) {
+                walls.push_back(
+                    wallBeside(yaw, pitch, radiusOf(p.a) - k_sunk, heightOf(p.a) / 2.0));
+            }
+            GameMap const map = floorWith(walls);
+            PlayerState const sunk = agentAt(p.a, 1, 0, 0, 0);
+            PlayerState const free_one =
+                agentAt(p.b, 2, k_overlap - radiiSum(p).numerical_value_in(mm), 0, 0);
+            ASSERT_GE(deepestIn(walls, sunk), k_sunk * mm - k_rounding) << c.name;
+            ASSERT_LE(deepestIn(walls, free_one), 0.0 * mm) << c.name;
+            for (bool const sunk_first : {true, false}) {
+                SCOPED_TRACE(std::string(c.name) + ", " + nameOf(p) +
+                             (sunk_first ? ", sunk one first" : ", sunk one second"));
+                std::vector<PlayerState> agents = {sunk_first ? sunk : free_one,
+                                                   sunk_first ? free_one : sunk};
+                collide(&agents, map);
+                PlayerState const& shoved = agents[sunk_first ? 0 : 1];
+                PlayerState const& partner = agents[sunk_first ? 1 : 0];
+                // Setup: the wall moves the sunk one against the push, toward the partner.
+                ASSERT_LT(feetOf(shoved).x, -0.5 * k_sunk * mm);
+                EXPECT_QUANTITY_NEAR(feetOf(free_one).x - feetOf(partner).x, k_overlap * mm,
+                                     k_rounding);
+                EXPECT_QUANTITY_EQ(partner.live.body.position.y, 0 * mm);
+                EXPECT_QUANTITY_EQ(partner.live.body.position.z, 0 * mm);
+            }
+        }
+    }
 }
 
 TEST(AgentPushTest, AWallChangesNoVelocityAndNoDamageOfThePair) {

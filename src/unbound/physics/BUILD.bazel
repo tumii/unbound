@@ -599,6 +599,7 @@ cc_test(
         "//src/unbound/testing:agent_fixtures",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/world:map_data",
+        "//src/unbound/world:structure_frame",
         "//src/unbound/world:volume_sample",
         "//unbound/common:angle",
         "//unbound/common:suit",

@@ -365,6 +365,23 @@ TEST(AxisInsideSolidTest, ATallAxisThroughATiltedBoxLeavesLevel) {
     }
 }
 
+TEST(AxisInsideSolidTest, AnAxisThroughASpheresCentreIsReportedAndOutAfterTwoPushes) {
+    StructurePrimitive ball = placed(StructureKind::k_sphere);
+    ball.radius_mm = 1500.0;
+    for (double const below : {0.0, 1.0, 400.0, 1200.0, 1750.0}) {  // of the axis under the centre
+        for (double const above : {0.0, 600.0, 3000.0}) {
+            Axis const a{{ball.center_x_mm, ball.center_y_mm, ball.center_z_mm - below},
+                         below + above};
+            SCOPED_TRACE(describe({"sphere", ball}, a));
+            Hit const h = overlap(ball, a, k_body_r);
+            ASSERT_TRUE(h.hit);
+            EXPECT_NEAR(h.normal.z, 1.0, 1e-9);
+            EXPECT_QUANTITY_NEAR(h.penetration, (ball.radius_mm + k_body_r) * mm, 1e-6 * mm);
+            EXPECT_LE(pushesToClear(ball, a, 2), 2);
+        }
+    }
+}
+
 // --- pipes ------------------------------------------------------------------------------------
 
 TEST(AxisInsidePipeWallTest, EveryAxisWithAPointWellInsideTheWallOverlaps) {
@@ -419,6 +436,25 @@ TEST(AxisInsidePipeWallTest, AFewPushesClearEveryPipe) {
         for (int i = 0; i < 400; ++i) {
             Axis const a = axisThrough(pointInside(s.shape, rng, 1.0), 1200.0, rng);
             EXPECT_LE(pushesToClear(s.shape, a, k_few), k_few) << describe(s, a);
+        }
+    }
+}
+
+TEST(AxisInsidePipeWallTest, BesideABowlsAxisASecondPushClearsIt) {
+    std::mt19937_64 rng(10);
+    std::uniform_real_distribution<double> unit(0.0, 1.0);
+    for (ArcEdge const edge : {ArcEdge::k_straight, ArcEdge::k_rounded}) {
+        for (double const turn : {k_pi, 2.0 * k_pi}) {
+            StructurePrimitive const bowl = bend(pipe(0.0, k_pi / 2.0, edge), 0.0, turn);
+            for (int i = 0; i < 2000; ++i) {
+                // Within 500 mm of the axis, anywhere in the wall.
+                Vec3<double> const p = pipePoint(bowl, unit(rng) * 500.0 / (k_pipe_r + k_wall),
+                                                 k_pipe_r + unit(rng) * k_wall, turn * unit(rng));
+                Axis const a = axisThrough(p, 1200.0, rng);
+                SCOPED_TRACE(describe({"bowl", bowl}, a));
+                ASSERT_TRUE(overlap(bowl, a, k_body_r).hit);
+                EXPECT_LE(pushesToClear(bowl, a, 2), 2);
+            }
         }
     }
 }
