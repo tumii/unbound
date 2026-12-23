@@ -1184,15 +1184,13 @@ void tryRoundedLipExits(ArcExitSearch& search, V2 u, V2 n) {
 }
 
 /// \brief The move that takes the whole of `seg` out of the section, or nullopt when the segment
-/// has
-///   no length or no stretch of it lies inside.
+///   has no length or no stretch of it lies inside.
 /// \detail The section is not convex, so a set of moves is tried (tryShellExits and, per faced
-/// sweep
-///   end, tryStraightCutExits or tryRoundedLipExits) and the shortest that clears the whole segment
-///   is taken. When none does, the exit is that of the longest inside stretch's middle point to the
-///   nearest boundary point, and the segment may need further pushes. A contact that a move leaves
-///   off the section is replaced by the section point nearest the moved segment. The length ends of
-///   the pipe are not tried.
+///   sweep end, tryStraightCutExits or tryRoundedLipExits) and the shortest that clears the whole
+///   segment is taken. When none does, the exit is that of the longest inside stretch's middle
+///   point to the nearest boundary point, and the segment may need further pushes. A contact that a
+///   move leaves off the section is replaced by the section point nearest the moved segment. The
+///   length ends of the pipe are not tried.
 std::optional<ArcExit> arcSectionExit(ArcSection const& sec, SectionSegment const& seg) {
     if (seg.tz - seg.bz <= 1e-6) return std::nullopt;
     double const nearest_z = std::clamp(0.0, seg.bz, seg.tz);

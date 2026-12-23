@@ -429,16 +429,19 @@ std::int32_t applyArmorDamage(PlayerState& state, std::int32_t damage, TickPoint
 ///   stops at the world's surfaces: it is resolveBodyContacts from the agent's feet over one tick,
 ///   with the distance as the velocity, against `map`, `constraint` and `solids`, without rubber
 ///   patches; only its feet are kept, so it changes no velocity and does no damage. What a move
-///   gained is how far the whole-millimetre feet got along the push. First a moves by its
-///   inverse-mass share of the penetration (the lighter body yields more), then b by all that is
-///   left, when that is more than 0.5 mm, then a again by what is still left, when that is more
-///   than 1 mm. So the partner of a blocked agent yields for both, neither is pushed into a solid,
-///   a region wall, the ground or the ceiling, and an agent standing on another's head goes up by
-///   the whole penetration. When both are blocked the overlap that is left stays for this tick. For
-///   a contacted pair, w = −dot(v_a − v_b, n) from the pre-exchange velocities; then the velocities
-///   are exchanged by `resolveBodyCollision` (restitution `k_impact_bounce_fraction`; momentum
-///   along the normal conserved). Each side X hit by O, when `damageLands(O.agent_id, O.team_id, X,
-///   friendly_fire)`, takes `applyArmorDamage(X,
+///   gained is how far the whole-millimetre feet got along the push, and 0 when a surface shoved
+///   the agent back against it, so no move asks for more than the pair's penetration. First a moves
+///   by its inverse-mass share of the penetration (the lighter body yields more), then b by all
+///   that is left, when that is more than 0.5 mm, then a again by what is still left, when that is
+///   more than 1 mm. So the partner of a blocked agent yields for both, neither is pushed into a
+///   solid, a region wall, the ground or the ceiling, and an agent standing on another's head goes
+///   up by the whole penetration. When both are blocked the overlap that is left stays for this
+///   tick. The pairs are resolved once, one after the other: in a crowd a later pair can push an
+///   agent back into one it was parted from by an earlier pair, and that overlap stays for this
+///   tick too. For a contacted pair, w = −dot(v_a − v_b, n) from the pre-exchange velocities; then
+///   the velocities are exchanged by `resolveBodyCollision` (restitution
+///   `k_impact_bounce_fraction`; momentum along the normal conserved). Each side X hit by O, when
+///   `damageLands(O.agent_id, O.team_id, X, friendly_fire)`, takes `applyArmorDamage(X,
 ///   contactArmorHitpoints(contactHitpoints(reducedMass(m_a, m_b), k_impact_bounce_fraction, w)),
 ///   now)` (a before b). Both bodies demand the same hitpoints, so the lighter loses the larger
 ///   share of its armor. Nothing below `k_contact_safe_speed`. When that removed

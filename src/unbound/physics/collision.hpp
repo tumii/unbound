@@ -315,7 +315,9 @@ bool capsuleArcOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& c
 ///   to the section (penetration = radius - distance, the in-plane normal from the nearest
 ///   section point toward the segment, +z when they coincide) or when any stretch of the segment
 ///   lies inside the section (penetration = radius + the move that takes the whole segment out,
-///   the normal its in-plane direction, both as in capsuleArcOverlap). The in-plane normal (n_s,
+///   the normal its in-plane direction, both as in capsuleArcOverlap). The move is judged in this
+///   half-plane alone: near a bowl's axis it can lead across the bend axis into the wall on the
+///   other side, and a second push is needed. The in-plane normal (n_s,
 ///   n_z) is lifted to (n_s * u(phi), n_z), u(phi) = (cos(yaw + phi), sin(yaw + phi)); the contact
 ///   is the in-plane section point (c_s, c_z) placed at centre + (bend_radius_mm + c_s) * u(phi)
 ///   and height center_z + c_z. So a capsule resting on a concave corner's floor gets a normal of
@@ -367,6 +369,9 @@ bool capsuleFrustumOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> cons
 ///   the segment's z span, at the axis's x/y) is closer than `sphere.radius_mm + radius`; the
 ///   normal points from the centre toward that point (+z when they coincide), `penetration = R +
 ///   radius - distance`, and `*contact_point` is the sphere's surface point along the normal.
+///   One push by normal * penetration parts the two, except when the axis passes through the
+///   centre: the +z normal is then a stand-in, and the part of the axis below the centre can still
+///   be inside after the push.
 ///   Yaw ignored. Outputs are written only on a true return.
 /// \pre `sphere.kind == k_sphere`, `sphere.radius_mm > 0`; capsule axis upright.
 bool capsuleSphereOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& capsule_top,

@@ -217,7 +217,8 @@ Vec3<double> coincidentAxesNormal(MovementConstraint const& constraint) {
 }
 
 /// \brief Moves `agent`'s feet by `distance` along the unit vector `direction`, as far as the
-///   world's surfaces let it, and returns how far the feet got along `direction`.
+///   world's surfaces let it, and returns how far the feet got along `direction`, 0 when a surface
+///   shoved them back against it.
 /// \detail The move is resolveBodyContacts' for one tick, from the feet's own bearing face, without
 ///   rubber patches; its velocity and contact demand are dropped. The returned length is that of
 ///   the whole-millimetre positions.
@@ -232,7 +233,7 @@ Length pushAgent(PlayerState& agent, Vec3<double> const& direction, Length dista
         start, direction * (distance / k_physics_tick), volume,
         suit::describe(agent.spawn.suit_type).mass, start_face, now, map, constraint, solids, {});
     agent.live.body.position = toExactLengthPoint(moved.feet);
-    return dot(toLengthVec(agent.live.body.position) - start, direction);
+    return std::max(Length{}, dot(toLengthVec(agent.live.body.position) - start, direction));
 }
 
 /// \brief What may be left of a pair's penetration before the second agent is pushed, and before
