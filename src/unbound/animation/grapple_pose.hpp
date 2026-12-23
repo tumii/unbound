@@ -22,6 +22,7 @@ struct GrappleRope {
     std::vector<Vec3<double>> points_mm;
 };
 
+/// \todo ISSUE 26-12-22-63 The held launcher goes through walls
 /// \brief The polyline both renderers draw for `s`'s rope with the launcher muzzle at `hand_mm`.
 /// \detail `k_flying`/`k_attached`: `hand_mm` followed by `rope_path_mm[1..]` (the caller passes
 ///   `ropePath(...).points_mm`; its first point is not read). `k_retracting`: t =
