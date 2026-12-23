@@ -95,7 +95,7 @@ Dependents (`bazel query 'rdeps(//..., <target>)'`): `world:structure_grid` 1024
 | PX-8a | `PLAN-agents-push-apart.md`: agents pushed out of each other and out of solids | E2, X2, 26-10-18-15, 26-12-22-32 | moves | normal | PX-5 | **merged** |
 | PX-8b | `PLAN-agent-path.md`: an agent stops at the first surface on its path and slides on along it | E4 (agents), X3, 26-12-16-04, -05, -06, 26-12-22-52 | moves | high | PX-6b, PX-8a | **merged** |
 | PX-9a | `PLAN-rope-pivots.md`: a rope bends where the solid is and does not follow the view | R2, R3, R4, R7, 26-10-25-08, 26-11-24-13, 26-12-22-35 | moves | high | PX-7 | **merged** |
-| PX-9b | `PLAN-rope-deployable.md`: a rope lets go when its deployable is gone, and follows one that falls | R6 | identical, wire | normal | PX-9a | ready |
+| PX-9b | `PLAN-rope-deployable.md`: a rope lets go when its deployable is gone, and follows one that falls | R6 | wire only (version byte) | normal | PX-9a | **merged** |
 | PX-10 | `PLAN-lean-step.md` | W4, re-profile | identical | normal | PX-8b | **merged** |
 | PX-11 | `PLAN-physics-exact-cleanup.md` | leftovers | - | low | all | at the branch end |
 
@@ -111,20 +111,20 @@ Follow-up, not planned (the orchestrator files an issue for each group that has 
 ## Branch state (orchestrator)
 
 - Forked from `main` at `4d03cd921`; `main` last merged in at e7b2db4e3 (spectating, version 2652B, snapshot 88, the licence notices, the repaired cloud gate).
-- Branch head after the last merge: 924f4b022 (PX-9a). Main hash `0x7c471a30f5529d14`, ski-lock hash `0x6abd0aaed07055e8`.
-- Open issue files the branch filed: low 26-12-22-31, -34, -35, -37 to -40, -42, -43, -50, -51, -53 to -56, -58 to -60, -62 to -65, nit -41, -57, -61. Closed: 26-10-25-08, 26-11-24-13, 26-12-22-35, 26-12-16-04 to -06, 26-10-18-15, 26-12-22-32, 26-09-28-14, 26-10-11-10, 26-12-13-01, 26-12-11-63, 26-10-25-05, 26-10-25-07.
+- Branch head after the last merge: a51f13517 (PX-9b). Main hash `0xb0b95827e35d456c`, ski-lock hash `0x73a55248cd1ff7d8`, snapshot version 89 (`main` has 88).
+- Open issue files the branch filed: low 26-12-22-31, -34, -35, -37 to -40, -42, -43, -50, -51, -53 to -56, -58 to -60, -62 to -66, nit -41, -57, -61. Closed: 26-10-25-08, 26-11-24-13, 26-12-22-35, 26-12-16-04 to -06, 26-10-18-15, 26-12-22-32, 26-09-28-14, 26-10-11-10, 26-12-13-01, 26-12-11-63, 26-10-25-05, 26-10-25-07.
 
 ## In flight (orchestrator)
 
-- PX-9b (`PLAN-rope-deployable.md`, normal pair): next, not spawned yet.
+- PX-11, the cleanup plan: the planner writes it; the leftovers list below is final.
 
 ## Resume here (orchestrator)
 
-PX-1 to PX-9a (with PX-6b and PX-8a) and PX-10 are merged. `skatepark_rope` has no `dev` baseline yet, and until it has one `perf_gate.py check dev` stops with exit 2 before it judges any scenario. On a quiet machine: build `//tools/bench`, `perf_gate.py record dev --no-build --baselines <scratch>`, copy only `dev/skatepark_rope/summary.json` into `tools/bench/baselines/dev/` (a plain `record` rewrites all six).
+PX-1 to PX-10 (with PX-6b and PX-8a) are merged. `skatepark_rope` has no `dev` baseline yet, and until it has one `perf_gate.py check dev` stops with exit 2 before it judges any scenario. On a quiet machine: build `//tools/bench`, `perf_gate.py record dev --no-build --baselines <scratch>`, copy only `dev/skatepark_rope/summary.json` into `tools/bench/baselines/dev/` (a plain `record` rewrites all six).
 The `skatepark_rope` baseline from before PX-7 can still be measured at 6a4da8237; both need a quiet machine.
 On a quiet machine measure PX-10's step too, 5854cf7bd against fe229215a: `skatepark_laser` was not settled on a loaded one (mean 98 % over 72 runs a side, single sets 75 to 114 %; limit 105 %); `skatepark_baseline` 41 % (limit 60) and `skatepark_firefight` 77 % (limit 80) hold.
-Next: PX-9b (`PLAN-rope-deployable.md`, ready). When it is merged and the leftovers list is final, tell the planner, who writes the cleanup plan (PX-11).
-Next free issue number: 26-12-22-66 (-36 and -45 to -49 are on `main`).
+Next: PX-11 (cleanup), then "Branch end".
+Next free issue number: 26-12-22-67 (-36 and -45 to -49 are on `main`).
 
 ## Leftovers for the cleanup plan (orchestrator)
 
@@ -138,6 +138,7 @@ Next free issue number: 26-12-22-66 (-36 and -45 to -49 are on `main`).
 - PX-10 nits: `SkiSurface::distance_exact` and `skiSurfaceWithin` say that a sloped arc's distance reads longer with the range; beside its end face, or where the normal is level, it does not: "can read longer".
 - PX-9a, should-fix (issue 26-12-22-65): `shellWithRims` accepts a turned-back contact within 0.1 rad of either sweep end; it must ask for the end it was turned to (one condition; the header's "still lies off the sweep" needs the same change; the issue holds the example for the test). The rim that comes and goes every tick on a rope at rest, and the shell contact of step 3 that belongs on the end line, are in the same issue.
 - PX-9a nits: `updateRopePivots` has no sentence on a rope at rest (a test pins 3 mm); "seen up to 26 degrees, 5 on a lip" is an observation: the angle is about acos(r / (r + 1.7 mm)), r the radius the rope wraps the rim at, so 8 degrees on a 300 mm lip; no test separates the 0.1 rad limit or "measured from that end" from the rest; the rim followed by a box edge has no test.
+- PX-9b nits: the `hook_velocity` comment in `unbound/state/agent.hpp` reads as mm per tick; it is the velocity at which `anchor` moved with the deployable over the last tick. A mine that detonates and a replaced protector are named in the header as causes of letting go but have no test.
 - PX-8b nits: the `\detail` of `endContacts` (`body_contacts.cpp`) is broken mid-sentence by the formatter.
 - PX-8a nits: `agent_push_test.cc:162-171` tests determinism by calling twice, which GUIDELINES forbids for state-free functions (the plan asked for it); on a widening frustum's own axis the level exit goes along -x while `collision.hpp:354` says +x; `capsuleSphereOverlap` gives no bound for the number of pushes (three for a 1200 mm axis at a 400 mm sphere).
 - PX-6b nits: two comments broken mid-sentence by the formatter (`touched_solids.cpp:57-59`, `touched_solids.hpp:57-59`); `touchedSolids` does not say that a motion parallel to a face within rounding may count either way; `asLengths` stands in `projectile.cpp` and `touched_solids.cpp`, `toLength` in `first_hit.cpp` does the same.
@@ -175,6 +176,12 @@ PX-1 to PX-4 need none; their effects are asserted by tests.
     - Correct: it bends smoothly round the pipe and comes off on the way back. Wrong: a sharp kink that sticks, or a rope through the pipe. Over-corrected: it hovers beside the pipe. Curved and steeply sloped pipes (`ubd_skatepark`) can snap it: known.
   - `ubd_drop`: wind the rope round a tower that narrows upward.
     - Correct: the turns lie on the surface. Wrong: turns sunk into the tower, or a snap on a clear line. Over-corrected: turns hovering off the tower.
+
+- P-WPN-109 (provisional id) Rope on a box. `./play --host` and a second client `./play --connect 127.0.0.1`, map `testbed`, 3D.
+  - The client places a box high on a structure; the host hooks it and hangs; the client shoots the box with a gun, not with an explosive (a blast that reaches the rope sets the arm's cooldown).
+    - Correct: the host drops at once and can cast again without waiting. Wrong: the host keeps hanging in the air. Over-corrected: the rope goes while the box still stands.
+  - The client places a box from high in the air; the host stands on the ground a good 10 m to the side and hooks the face turned to them while it falls.
+    - Correct: the rope's end stays on the box all the way down. Wrong: the end stays behind in the air, or the rope vanishes although nothing is between host and hook. Not wrong: it snaps when the box itself comes between host and hook.
 
 ## Branch end
 
