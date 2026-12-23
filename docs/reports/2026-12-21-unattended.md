@@ -335,3 +335,9 @@ An agent stops at the first solid on its exact path and slides on along it in th
 MERGED b0513e8aa (gate on the branch: 1168 unit, exit 0; main hash `0xfdc6fddb315d7679`).
 Checklist: STATUS touched (main hash); status/simulation.md, MAP touched; issues touched (-53 to -56, nit -57 filed; 26-12-16-04 to -06, 26-12-22-52 closed); PLAYTEST unchanged (P-MOV-46 held in the runway), KEYS unchanged; plan deleted; runway state touched; drivers in `probes/agent-path-coder`; worktree removed.
 Runs: coder_high 76 calls 2930 s, 24 calls 1549 s after the revision, round 21 calls 1439 s; tester 53 calls 1000 s, 9 calls 210 s; reviewer_high 82 calls 1509 s, 23 calls 470 s.
+
+### PX-10 lean step (feature/physics-exact)
+The physics step leaves out queries that cannot change its result: with 16 moving agents on `ubd_skatepark` it costs 41 % of before, a firefight 77 % (loaded machine; the laser scenario is unsettled and waits for a quiet one). Parked once: the reviewer found that the plan's skip changed results beside sloped pipes; the planner narrowed it, and 7.2 million agent ticks started at such pipes are identical. One fix round.
+MERGED 5854cf7bd (gate on the branch: 1168 unit, exit 0; no hash moved).
+Checklist: STATUS unchanged; status/simulation.md, MAP touched; issues touched (-62 filed: ski distance to a sloped pipe; 26-10-11-16 (a) narrowed); PLAYTEST, KEYS unchanged; plan deleted; runway state touched; drivers in `probes/lean-step-coder`; worktree removed.
+Runs: coder 59 calls 3457 s, round 11 calls 870 s; tester 25 calls 309 s, 11 calls 184 s; reviewer 27 calls 341 s, 8 calls 64 s.
