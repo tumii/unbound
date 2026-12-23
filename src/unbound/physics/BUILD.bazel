@@ -568,6 +568,58 @@ cc_test(
     ],
 )
 
+# capsuleStructureOverlap for an axis partly or wholly inside every solid kind: one push parts the
+# two, no shorter move does, a pipe's wall is never missed, a sphere leaves by the nearest face.
+cc_test(
+    name = "axis_inside_solid_test",
+    srcs = ["axis_inside_solid_test.cc"],
+    deps = [
+        ":sim",
+        ":types",
+        "//src/unbound/world:structure_contains",
+        "//src/unbound/world:structure_frame",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/structure:structure_primitive",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# resolveAgentCollisions' push against walls, slopes, ceilings and heads, and crowds pressed against
+# the world through stepWorld.
+cc_test(
+    name = "agent_push_test",
+    srcs = ["agent_push_test.cc"],
+    deps = [
+        ":sim",
+        ":solid_set",
+        ":types",
+        "//src/unbound/testing:agent_fixtures",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:structure_frame",
+        "//src/unbound/world:volume_sample",
+        "//unbound/common:angle",
+        "//unbound/common:suit",
+        "//unbound/common:types",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:suit",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:deployable",
+        "//unbound/state:events",
+        "//unbound/state:rules",
+        "//unbound/state:world",
+        "//unbound/structure:structure_primitive",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # capsuleArcOverlap on a sloped arc and capsuleBendOverlap, against the level arc's solve.
 cc_test(
     name = "pipe_collision_test",

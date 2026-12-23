@@ -839,9 +839,8 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     applyShockwavePushes(next.projectiles, next.agents, next.flags, next.rules, next.tick,
                          late_sweeps, shot_recoils, *damage_out, shockwave_flag_pushes,
                          &local_blocks, late_frames, &late_impulses);
-    // ISSUE 26-10-18-15 Idle agent moves below the floor on the first tick
-    resolveAgentCollisions(&next.agents, prev.agents, next.tick, damage_out,
-                           next.rules.friendly_fire);
+    resolveAgentCollisions(&next.agents, prev.agents, next.tick, map, constraint, solids,
+                           damage_out, next.rules.friendly_fire);
     std::int64_t const tethers_mines_start_ns = steadyNs();
 
     // The grapple hook and rope pass:

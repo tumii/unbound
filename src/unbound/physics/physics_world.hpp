@@ -402,7 +402,7 @@ std::int32_t applyArmorDamage(PlayerState& state, std::int32_t damage, TickPoint
 
 /// \brief Resolves contact between the agents on the field, pairwise, and damages both sides of
 ///   every crash.
-/// \pre `agents` and `damage_out` non-null.
+/// \pre `agents` and `damage_out` non-null; `solids` are the tick's structures and deployables.
 /// \detail Pairs (i < j) in `*agents` order; no self-pairing. O(n^2) pairs; a pair whose
 ///   swept capsule boxes miss (aabbsMeet) is skipped before any narrow test, which changes no
 ///   result. Each agent's upright capsule is `suitCapsule(spawn.suit_type)` and its mass
@@ -420,12 +420,28 @@ std::int32_t applyArmorDamage(PlayerState& state, std::int32_t damage, TickPoint
 ///   tick-start pose for one of them, no swept contact, a contact already present at tick start,
 ///   or a pair that is separating) the pair falls back to the end-pose check: overlapping end
 ///   poses are handled normally, anything else is skipped -- so a pair that touched at tick start
-///   and is separating is never snapped back. A contacted pair is then pushed apart along the
-///   contact normal by inverse mass (the lighter body yields more). For a contacted pair,
-///   w = −dot(v_a − v_b, n) from the pre-exchange velocities; then the velocities are exchanged
-///   by `resolveBodyCollision` (restitution `k_impact_bounce_fraction`; momentum along the normal
-///   conserved). Each side X hit by O, when `damageLands(O.agent_id, O.team_id, X,
-///   friendly_fire)`, takes `applyArmorDamage(X,
+///   and is separating is never snapped back.
+///   Normal: the contact normal, from b's axis toward a's. When the two axes meet (the penetration
+///   is the sum of the radii: the feet share x and y and the axes overlap in z), it is horizontal:
+///   the horizontal direction of the slice in a clamped session, else (1, 0, 0). a goes along it, b
+///   against it.
+///   Push: a contacted pair is pushed apart by the penetration in up to three moves, and every move
+///   stops at the world's surfaces: it is resolveBodyContacts from the agent's feet over one tick,
+///   with the distance as the velocity, against `map`, `constraint` and `solids`, without rubber
+///   patches; only its feet are kept, so it changes no velocity and does no damage. What a move
+///   gained is how far the whole-millimetre feet got along the push, and 0 when a surface shoved
+///   the agent back against it, so no move asks for more than the pair's penetration. First a moves
+///   by its inverse-mass share of the penetration (the lighter body yields more), then b by all
+///   that is left, when that is more than 0.5 mm, then a again by what is still left, when that is
+///   more than 1 mm. So the partner of a blocked agent yields for both, neither is pushed into a
+///   solid, a region wall, the ground or the ceiling, and an agent standing on another's head goes
+///   up by the whole penetration. When both are blocked the overlap that is left stays for this
+///   tick. The pairs are resolved once, one after the other: in a crowd a later pair can push an
+///   agent back into one it was parted from by an earlier pair, and that overlap stays for this
+///   tick too. For a contacted pair, w = −dot(v_a − v_b, n) from the pre-exchange velocities; then
+///   the velocities are exchanged by `resolveBodyCollision` (restitution
+///   `k_impact_bounce_fraction`; momentum along the normal conserved). Each side X hit by O, when
+///   `damageLands(O.agent_id, O.team_id, X, friendly_fire)`, takes `applyArmorDamage(X,
 ///   contactArmorHitpoints(contactHitpoints(reducedMass(m_a, m_b), k_impact_bounce_fraction, w)),
 ///   now)` (a before b). Both bodies demand the same hitpoints, so the lighter loses the larger
 ///   share of its armor. Nothing below `k_contact_safe_speed`. When that removed
@@ -435,20 +451,22 @@ std::int32_t applyArmorDamage(PlayerState& state, std::int32_t damage, TickPoint
 ///   physical exchange happens whether or not damage lands (friendly fire off between teammates:
 ///   they bounce, unhurt). Shield is never touched; a spawn-held agent takes nothing
 ///   (`applyArmorDamage`'s rule). A pair separating or at relative rest demands nothing.
-///   Positions are nudged directly here; step()'s projectOntoSlice re-snaps any tiny off-slice
-///   drift on the following tick. Pure over its arguments.
+///   Pure over its arguments.
 ///   Limits: a pair already touching at tick start (`hit_t == 0`) takes the end-pose path, so two
 ///   touching agents that gain a large closing speed in one tick (a blast) can end the tick on
 ///   swapped sides with non-overlapping end poses, so with no contact and unhurt. A swept contact
 ///   pose lies on the straight line between the tick-start and end feet, so on a convex crest it
-///   can sit below terrain until the next step() re-clamps it. Every element of `*agents` collides,
-///   including one at 0 armor (e.g. killed by a fall this tick, before stepWorld prunes the dead):
-///   it still exchanges velocity, can damage a live agent and be credited as a `DamageEvent`
-///   source. step() counts the spawn hold down before this pass, so crash damage already lands on
-///   the tick the hold runs out, as for melee and projectiles.
+///   can sit below terrain; a move of the push lifts the agent out, one that is not moved stays
+///   until the next step(). Every element of `*agents` collides, including one at 0 armor (e.g.
+///   killed by a fall this tick, before stepWorld prunes the dead): it still exchanges velocity,
+///   can damage a live agent and be credited as a `DamageEvent` source. step() counts the spawn
+///   hold down before this pass, so crash damage already lands on the tick the hold runs out, as
+///   for melee and projectiles.
 void resolveAgentCollisions(std::vector<PlayerState>* agents,
                             std::vector<PlayerState> const& tick_start, TickPoint now,
-                            std::vector<DamageEvent>* damage_out, bool friendly_fire);
+                            GameMap const& map, MovementConstraint const& constraint,
+                            SolidSet solids, std::vector<DamageEvent>* damage_out,
+                            bool friendly_fire);
 
 /// \brief Resolves this tick's melee swings against every other agent, in the 3D plane the swing
 ///   was latched into.

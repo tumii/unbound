@@ -8,6 +8,8 @@
 #include <limits>
 #include <numbers>
 #include <numeric>
+#include <optional>
+#include <span>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -63,10 +65,11 @@ struct PolyProbe {
     // exterior: the closest pair (axis point, polygon boundary point)
     double axis_z = 0.0;
     V2 poly_point;
-    // interior: the minimum-translation exit (outward edge normal + depth)
-    // and a representative z inside the overlap.
+    // interior: the least move that takes the whole axis out (its unit direction and length), the
+    // polygon point the moved axis touches, and the middle of the axis's inside stretch.
     V2 mtv_normal;
     double mtv_depth = 0.0;
+    V2 exit_point;
     double inside_z = 0.0;
 };
 
@@ -107,17 +110,24 @@ PolyProbe probeVerticalSegVsPolygon(double px, double bz, double tz, V2 const* p
     if (crossings >= 2 && hi >= lo) {
         out.inside = true;
         out.inside_z = std::clamp(0.5 * (lo + hi), bz, tz);
-        V2 const p{px, out.inside_z};
         out.mtv_depth = std::numeric_limits<double>::max();
+        auto const consider = [&](V2 normal, V2 on_line, bool at_corner) {
+            double const deepest_z = normal.z > 0.0 ? bz : normal.z < 0.0 ? tz : out.inside_z;
+            double const depth = dot2(normal, sub2(on_line, V2{px, deepest_z}));
+            if (depth >= out.mtv_depth) return;
+            out.mtv_depth = depth;
+            out.mtv_normal = normal;
+            out.exit_point =
+                at_corner ? on_line : V2{px + normal.x * depth, deepest_z + normal.z * depth};
+        };
         for (int i = 0; i < n; ++i) {
-            V2 const a = poly[i];
-            V2 const nrm = edgeOutwardNormal(a, poly[(i + 1) % n]);
-            double const signed_dist = dot2(nrm, sub2(p, a));  // <= 0 inside
-            double const depth = -signed_dist;
-            if (depth < out.mtv_depth) {
-                out.mtv_depth = depth;
-                out.mtv_normal = nrm;
-            }
+            consider(edgeOutwardNormal(poly[i], poly[(i + 1) % n]), poly[i], false);
+        }
+        if (tz > bz) {
+            auto const [least, greatest] =
+                std::minmax_element(poly, poly + n, [](V2 a, V2 b) { return a.x < b.x; });
+            consider({-1.0, 0.0}, *least, true);
+            consider({1.0, 0.0}, *greatest, true);
         }
         return out;
     }
@@ -168,8 +178,7 @@ bool capsulePrismLocal(double px, double py, double bz, double tz, double radius
         if (probe.mtv_depth <= y_depth) {
             *n_local = {probe.mtv_normal.x, 0.0, probe.mtv_normal.z};
             *penetration = probe.mtv_depth + radius;
-            *contact_local = {px + probe.mtv_normal.x * probe.mtv_depth, py,
-                              probe.inside_z + probe.mtv_normal.z * probe.mtv_depth};
+            *contact_local = {probe.exit_point.x, py, probe.exit_point.z};
         } else {
             double const sy = py >= 0.0 ? 1.0 : -1.0;
             *n_local = {0.0, sy, 0.0};
@@ -501,16 +510,25 @@ bool finishStructureHit(LocalAxis const& a, StructurePrimitive const& s,
     return true;
 }
 
-// One planar face of a tapered box in its local frame: outward unit normal, plane offset (a
-// point q is on the solid side when dot(normal, q) <= offset) and its four corners.
-struct HexFace {
+// One planar face of a box or wedge in its local frame: outward unit normal, plane offset (a point
+// q is on the solid side when dot(normal, q) <= offset) and its `count` (3 or 4) corners,
+// counter-clockwise seen from outside.
+struct ConvexFace {
     Vec3<double> normal;
     double offset = 0.0;
     std::array<Vec3<double>, 4> corners;
+    std::size_t count = 0;
+};
+
+// The faces of a box (6: bottom, top, -y, +x, +y, -x) or wedge (5: bottom, +x back, slope, -y,
+// +y) in its local frame.
+struct ConvexFaces {
+    std::array<ConvexFace, 6> faces;
+    std::size_t count = 0;
 };
 
 // The six faces of a tapered box: bottom, top, then the -y, +x, +y, -x sides.
-std::array<HexFace, 6> taperedBoxFaces(StructurePrimitive const& box) {
+ConvexFaces taperedBoxFaces(StructurePrimitive const& box) {
     double const hz = box.half_z_mm;
     BoxSectionMm const lo = boxSectionAt(box, -hz);
     BoxSectionMm const hi = boxSectionAt(box, hz);
@@ -525,15 +543,16 @@ std::array<HexFace, 6> taperedBoxFaces(StructurePrimitive const& box) {
         double const slope = inset / (2.0 * hz);
         Vec3<double> const raw = axis + Vec3<double>{0.0, 0.0, slope};
         double const len = std::sqrt(dot(raw, raw));
-        return HexFace{raw / len, (half - 0.5 * inset) / len, corners};
+        return ConvexFace{raw / len, (half - 0.5 * inset) / len, corners, 4};
     };
-    return {
-        HexFace{{0.0, 0.0, -1.0}, hz, {b[0], b[3], b[2], b[1]}},
-        HexFace{{0.0, 0.0, 1.0}, hz, {t[0], t[1], t[2], t[3]}},
-        side({0.0, -1.0, 0.0}, box.half_y_mm, box.top_inset_neg_y_mm, {b[0], b[1], t[1], t[0]}),
-        side({1.0, 0.0, 0.0}, box.half_x_mm, box.top_inset_pos_x_mm, {b[1], b[2], t[2], t[1]}),
-        side({0.0, 1.0, 0.0}, box.half_y_mm, box.top_inset_pos_y_mm, {b[2], b[3], t[3], t[2]}),
-        side({-1.0, 0.0, 0.0}, box.half_x_mm, box.top_inset_neg_x_mm, {b[3], b[0], t[0], t[3]})};
+    return ConvexFaces{
+        {ConvexFace{{0.0, 0.0, -1.0}, hz, {b[0], b[3], b[2], b[1]}, 4},
+         ConvexFace{{0.0, 0.0, 1.0}, hz, {t[0], t[1], t[2], t[3]}, 4},
+         side({0.0, -1.0, 0.0}, box.half_y_mm, box.top_inset_neg_y_mm, {b[0], b[1], t[1], t[0]}),
+         side({1.0, 0.0, 0.0}, box.half_x_mm, box.top_inset_pos_x_mm, {b[1], b[2], t[2], t[1]}),
+         side({0.0, 1.0, 0.0}, box.half_y_mm, box.top_inset_pos_y_mm, {b[2], b[3], t[3], t[2]}),
+         side({-1.0, 0.0, 0.0}, box.half_x_mm, box.top_inset_neg_x_mm, {b[3], b[0], t[0], t[3]})},
+        6};
 }
 
 // Closest pair between segments p0-p1 and q0-q1: {point on p, point on q}.
@@ -573,107 +592,7 @@ std::pair<Vec3<double>, Vec3<double>> closestSegmentPair(Vec3<double> const& p0,
     return {p0 + d1 * s, q0 + d2 * t};
 }
 
-// Whether `q`, already in `face`'s plane, lies inside its convex quad (boundary inclusive).
-bool insideFaceQuad(HexFace const& face, Vec3<double> const& q) {
-    for (std::size_t i = 0; i < face.corners.size(); ++i) {
-        Vec3<double> const& a = face.corners[i];
-        Vec3<double> const& b = face.corners[(i + 1) % face.corners.size()];
-        if (dot(cross(b - a, q - a), face.normal) < -1e-9) return false;
-    }
-    return true;
-}
-
-// Exact upright-capsule test against a tapered box in its local frame (see capsuleBoxOverlap).
-bool capsuleTaperedBoxLocal(LocalAxis const& a, double radius_mm, StructurePrimitive const& box,
-                            Vec3<double>* n_local, double* pen_mm, Vec3<double>* contact_local) {
-    std::array<HexFace, 6> const faces = taperedBoxFaces(box);
-
-    double z_lo = a.bz;
-    double z_hi = a.tz;
-    bool blocked = false;
-    for (HexFace const& face : faces) {
-        double const planar = face.normal.x * a.px + face.normal.y * a.py;
-        if (std::abs(face.normal.z) < 1e-12) {
-            blocked = blocked || planar > face.offset;
-            continue;
-        }
-        double const z_edge = (face.offset - planar) / face.normal.z;
-        if (face.normal.z > 0.0) {
-            z_hi = std::min(z_hi, z_edge);
-        } else {
-            z_lo = std::max(z_lo, z_edge);
-        }
-    }
-
-    if (!blocked && z_hi >= z_lo) {
-        Vec3<double> const mid{a.px, a.py, 0.5 * (z_lo + z_hi)};
-        double best_depth = std::numeric_limits<double>::max();
-        std::size_t exit_face = 0;
-        for (std::size_t i = 0; i < faces.size(); ++i) {
-            double const depth = faces[i].offset - dot(faces[i].normal, mid);
-            if (depth < best_depth) {
-                best_depth = depth;
-                exit_face = i;
-            }
-        }
-        *n_local = faces[exit_face].normal;
-        *pen_mm = radius_mm + best_depth;
-        *contact_local = mid + faces[exit_face].normal * best_depth;
-        return true;
-    }
-
-    Vec3<double> const s0{a.px, a.py, a.bz};
-    Vec3<double> const s1{a.px, a.py, a.tz};
-    double best_sq = std::numeric_limits<double>::max();
-    Vec3<double> axis_pt = s0;
-    Vec3<double> solid_pt = s0;
-    auto const consider = [&](Vec3<double> const& on_axis, Vec3<double> const& on_solid) {
-        Vec3<double> const delta = on_axis - on_solid;
-        double const d_sq = dot(delta, delta);
-        if (d_sq < best_sq) {
-            best_sq = d_sq;
-            axis_pt = on_axis;
-            solid_pt = on_solid;
-        }
-    };
-    for (HexFace const& face : faces) {
-        for (Vec3<double> const& end : {s0, s1}) {
-            Vec3<double> const projected =
-                end - face.normal * (dot(face.normal, end) - face.offset);
-            if (insideFaceQuad(face, projected)) consider(end, projected);
-        }
-        for (std::size_t i = 0; i < face.corners.size(); ++i) {
-            auto const [on_axis, on_edge] = closestSegmentPair(
-                s0, s1, face.corners[i], face.corners[(i + 1) % face.corners.size()]);
-            consider(on_axis, on_edge);
-        }
-    }
-    double const dist = std::sqrt(best_sq);
-    if (dist >= radius_mm) return false;
-    Vec3<double> const delta = axis_pt - solid_pt;
-    *n_local = dist > 1e-9 ? delta / dist : Vec3<double>{0.0, 0.0, 1.0};
-    *pen_mm = radius_mm - dist;
-    *contact_local = solid_pt;
-    return true;
-}
-
-// One planar face of a tilted box or wedge in its local frame: outward unit normal, plane offset (a
-// point q is on the solid side when dot(normal, q) <= offset) and its `count` (3 or 4) corners,
-// counter-clockwise seen from outside.
-struct ConvexFace {
-    Vec3<double> normal;
-    double offset = 0.0;
-    std::array<Vec3<double>, 4> corners;
-    std::size_t count = 0;
-};
-
-// The faces of a box (6: bottom, top, -y, +x, +y, -x) or wedge (5: bottom, +x back, slope, -y,
-// +y) in its local frame, from structureCorners.
-struct ConvexFaces {
-    std::array<ConvexFace, 6> faces;
-    std::size_t count = 0;
-};
-
+// The faces of a box or wedge, from structureCorners.
 ConvexFaces convexFaces(StructurePrimitive const& s) {
     StructureCorners const c = structureCorners(s);
     std::span<StructureFace const> const faces = structureFaces(s.kind);
@@ -705,12 +624,66 @@ bool insideConvexFace(ConvexFace const& face, Vec3<double> const& q) {
     return true;
 }
 
+/// \brief The least move that takes a whole segment out of a convex solid: along `normal` (unit) by
+///   `depth`, after which the solid touches the segment at `contact`.
+struct ConvexExit {
+    Vec3<double> normal;
+    double depth = std::numeric_limits<double>::max();
+    Vec3<double> contact;
+};
+
+/// \brief The least move that takes the segment s0-s1 out of `f`.
+/// \pre Some point of the segment lies in `f`; `mid` is the middle of its stretch inside.
+/// \detail The depth along a direction n is `offset - min(n . s0, n . s1)`, `offset` the solid's
+///   extent along n. The directions that can give the least depth are the face normals and, for a
+///   segment with a length, the directions square to both the segment and an edge that bounds the
+///   solid as seen along the segment. Faces come first, and only a smaller depth replaces a found
+///   one. Each edge borders two faces that run through it in opposite senses, so taking one
+///   direction per face corner tries both. The contact is the deepest end's exit point for a
+///   sloped face, `mid`'s for a face parallel to the segment, and for an edge its point nearest
+///   the moved segment.
+ConvexExit convexExit(Vec3<double> const& s0, Vec3<double> const& s1, Vec3<double> const& mid,
+                      ConvexFaces const& f) {
+    Vec3<double> const d = s1 - s0;
+    double const parallel = 1e-9 * std::sqrt(dot(d, d));
+    std::span<ConvexFace const> const faces{f.faces.data(), f.count};
+    ConvexExit exit;
+    for (ConvexFace const& face : faces) {
+        double const rate = dot(face.normal, d);
+        Vec3<double> const& deepest = std::abs(rate) <= parallel ? mid : rate > 0.0 ? s0 : s1;
+        double const depth = face.offset - dot(face.normal, deepest);
+        if (depth < exit.depth) exit = {face.normal, depth, deepest + face.normal * depth};
+    }
+    if (dot(d, d) <= 1e-12) return exit;
+    for (ConvexFace const& face : faces) {
+        for (std::size_t k = 0; k < face.count; ++k) {
+            Vec3<double> const& from = face.corners[k];
+            Vec3<double> const& to = face.corners[(k + 1) % face.count];
+            Vec3<double> const square = cross(to - from, d);
+            double const len = std::sqrt(dot(square, square));
+            if (len < 1e-9) continue;
+            Vec3<double> const n = square / len;
+            double const offset = dot(n, from);
+            double const depth = offset - dot(n, s0);
+            if (depth >= exit.depth) continue;
+            bool const bounds_solid = std::ranges::all_of(faces, [&](ConvexFace const& other) {
+                return std::all_of(
+                    other.corners.begin(), other.corners.begin() + other.count,
+                    [&](Vec3<double> const& corner) { return dot(n, corner) <= offset + 1e-6; });
+            });
+            if (!bounds_solid) continue;
+            exit = {n, depth, closestSegmentPair(s0 + n * depth, s1 + n * depth, from, to).second};
+        }
+    }
+    return exit;
+}
+
 // Exact test of the capsule whose axis runs from s0 to s1 (any direction; s0 == s1 is a sphere),
 // both in the solid's local frame, against the convex solid `f`. Inside: the axis's stretch inside
-// every face plane is clipped parametrically and its midpoint pushed out through the face of least
-// depth. Outside: the nearest pair between the axis and the faces (endpoint projections inside a
-// face, edge-axis closest pairs). `up_local` is world +z in the local frame, the normal when the
-// axis touches the surface exactly.
+// every face plane is clipped parametrically, and the whole axis is pushed out by convexExit.
+// Outside: the nearest pair between the axis and the faces (endpoint projections inside a face,
+// edge-axis closest pairs). `up_local` is world +z in the local frame, the normal when the axis
+// touches the surface exactly.
 bool capsuleConvexLocal(Vec3<double> const& s0, Vec3<double> const& s1, double radius_mm,
                         ConvexFaces const& f, Vec3<double> const& up_local, Vec3<double>* n_local,
                         double* pen_mm, Vec3<double>* contact_local) {
@@ -734,19 +707,10 @@ bool capsuleConvexLocal(Vec3<double> const& s0, Vec3<double> const& s1, double r
         }
     }
     if (!blocked && t_hi >= t_lo) {
-        Vec3<double> const mid = s0 + d * (0.5 * (t_lo + t_hi));
-        double best_depth = std::numeric_limits<double>::max();
-        std::size_t exit_face = 0;
-        for (std::size_t i = 0; i < f.count; ++i) {
-            double const depth = f.faces[i].offset - dot(f.faces[i].normal, mid);
-            if (depth < best_depth) {
-                best_depth = depth;
-                exit_face = i;
-            }
-        }
-        *n_local = f.faces[exit_face].normal;
-        *pen_mm = radius_mm + best_depth;
-        *contact_local = mid + f.faces[exit_face].normal * best_depth;
+        ConvexExit const exit = convexExit(s0, s1, s0 + d * (0.5 * (t_lo + t_hi)), f);
+        *n_local = exit.normal;
+        *pen_mm = radius_mm + exit.depth;
+        *contact_local = exit.contact;
         return true;
     }
     double best_sq = std::numeric_limits<double>::max();
@@ -825,8 +789,9 @@ bool capsuleBoxOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& c
         Vec3<double> n_local;
         double pen_mm = 0.0;
         Vec3<double> contact_local;
-        if (!capsuleTaperedBoxLocal(a, radius.numerical_value_in(mm), box, &n_local, &pen_mm,
-                                    &contact_local)) {
+        if (!capsuleConvexLocal({a.px, a.py, a.bz}, {a.px, a.py, a.tz},
+                                radius.numerical_value_in(mm), taperedBoxFaces(box),
+                                {0.0, 0.0, 1.0}, &n_local, &pen_mm, &contact_local)) {
             return false;
         }
         return finishStructureHit(a, box, n_local, pen_mm, contact_local, normal, penetration,
@@ -925,6 +890,26 @@ ArcSection arcSectionOf(StructurePrimitive const& s) {
     return sec;
 }
 
+/// \brief Whether the point `p` of the section's plane lies inside the section, boundary included:
+///   in the shell band over the sweep, or in a faced sweep end's rounded lip.
+bool insideArcSection(ArcSection const& sec, V2 p) {
+    double const half_t = 0.5 * (sec.r_hi - sec.r_lo);
+    double const r_mid = 0.5 * (sec.r_lo + sec.r_hi);
+    double const rho = std::sqrt(p.x * p.x + p.z * p.z);
+    if (rho >= sec.r_lo && rho <= sec.r_hi &&
+        angleInSweep(arcAngleOf(p.x, p.z), sec.start, sec.sweep)) {
+        return true;
+    }
+    if (sec.closed || sec.edge != ArcEdge::k_rounded || half_t < 1e-6) return false;
+    for (auto const& [end, faced] :
+         {std::pair{sec.start, sec.start_face}, std::pair{sec.start + sec.sweep, sec.end_face}}) {
+        if (!faced) continue;
+        V2 const c{r_mid * arcRadial2(end).x, r_mid * arcRadial2(end).z};
+        if (len2(sub2(p, c)) <= half_t) return true;
+    }
+    return false;
+}
+
 /// \brief The nearest pair between a vertical segment (in-plane s, z over [bz, tz], at
 ///   perpendicular offset w from the section's plane) and the section's boundary: the squared 3D
 ///   distance, the segment's z at the pair, the boundary point, and whether that segment point
@@ -941,15 +926,15 @@ struct ArcSectionNearest {
 /// \detail Every candidate boundary point (each shell's radial feet of the segment's ends, its
 ///   mid z and its circle crossings, the shell arc endpoints, each faced sweep end's straight cut
 ///   or rounded lip) is paired with its nearest segment z; the pair of least squared distance (w
-///   folded in) is kept, then `inside` tests that segment point against the shell band and sweep
-///   or a faced end's lip disc. A shell's foot of a point on the pipe axis itself lies at the angle
-///   arcAngleOf gives it. A straight cut is paired with both segment ends and with the segment
-///   point nearest its middle. A rounded lip is the half disc of radius half_t about the middle of
-///   the end radial: a segment point on its outer side is paired with the half circle's point in
-///   its direction; one on the inner side is nearer to the shells and corners.
-///   Off the section's plane (w != 0) the section is a face: a segment point over it (`inside`'s
-///   test) is itself a candidate, at in-plane distance 0. Those tried are the segment's ends, its
-///   points nearest each end radial's middle, and its crossings with the end radials.
+///   folded in) is kept, then `inside` is insideArcSection of that segment point. A shell's foot of
+///   a point on the pipe axis itself lies at the angle arcAngleOf gives it. A straight cut is
+///   paired with both segment ends and with the segment point nearest its middle. A rounded lip is
+///   the half disc of radius half_t about the middle of the end radial: a segment point on its
+///   outer side is paired with the half circle's point in its direction; one on the inner side is
+///   nearer to the shells and corners. Off the section's plane (w != 0) the section is a face: a
+///   segment point over it (insideArcSection) is itself a candidate, at in-plane distance 0. Those
+///   tried are the segment's ends, its points nearest each end radial's middle, and its crossings
+///   with the end radials.
 ArcSectionNearest arcSectionNearest(ArcSection const& sec, double s, double bz, double tz,
                                     double w) {
     double const half_t = 0.5 * (sec.r_hi - sec.r_lo);
@@ -1015,25 +1000,9 @@ ArcSectionNearest arcSectionNearest(ArcSection const& sec, double s, double bz, 
         }
     }
 
-    auto const over_section = [&](double z) {
-        double const rho = std::sqrt(s * s + z * z);
-        if (rho >= sec.r_lo && rho <= sec.r_hi &&
-            angleInSweep(arcAngleOf(s, z), sec.start, sec.sweep)) {
-            return true;
-        }
-        if (sec.closed || sec.edge != ArcEdge::k_rounded || half_t < 1e-6) return false;
-        for (auto const& [end, faced] : {std::pair{sec.start, sec.start_face},
-                                         std::pair{sec.start + sec.sweep, sec.end_face}}) {
-            if (!faced) continue;
-            V2 const c{r_mid * arcRadial2(end).x, r_mid * arcRadial2(end).z};
-            if (len2(sub2(V2{s, z}, c)) <= half_t) return true;
-        }
-        return false;
-    };
-
     if (w != 0.0) {
         auto const consider_face = [&](double z) {
-            if (over_section(z)) consider(z, {s, z});
+            if (insideArcSection(sec, {s, z})) consider(z, {s, z});
         };
         consider_face(bz);
         consider_face(tz);
@@ -1051,8 +1020,222 @@ ArcSectionNearest arcSectionNearest(ArcSection const& sec, double s, double bz, 
         }
     }
 
-    out.inside = over_section(out.axis_z);
+    out.inside = insideArcSection(sec, {s, out.axis_z});
     return out;
+}
+
+/// \brief A vertical segment in a section's plane: in-plane coordinate s, z over [bz, tz].
+struct SectionSegment {
+    double s = 0.0;
+    double bz = 0.0;
+    double tz = 0.0;
+};
+
+/// \brief The longest stretch [first, second] (z) of `seg` inside the section, or nullopt when no
+///   stretch is longer than `ignored_mm`.
+/// \detail Exact: the segment is cut at every shell, sweep-end radial and lip circle it crosses, so
+///   each piece lies wholly inside or wholly outside, and its middle tells which. Inside pieces
+///   that meet are one stretch.
+std::optional<std::pair<double, double>> longestInsideStretch(ArcSection const& sec,
+                                                              SectionSegment const& seg,
+                                                              double ignored_mm) {
+    std::array<double, 12> cuts{seg.bz, seg.tz};
+    std::size_t count = 2;
+    auto const cut_at = [&](double z) {
+        if (z > seg.bz && z < seg.tz) cuts[count++] = z;
+    };
+    auto const cut_at_circle = [&](V2 centre, double r) {
+        double const ds = seg.s - centre.x;
+        double const disc = r * r - ds * ds;
+        if (disc <= 0.0) return;
+        cut_at(centre.z - std::sqrt(disc));
+        cut_at(centre.z + std::sqrt(disc));
+    };
+    cut_at_circle({}, sec.r_lo);
+    cut_at_circle({}, sec.r_hi);
+    if (!sec.closed) {
+        double const r_mid = 0.5 * (sec.r_lo + sec.r_hi);
+        for (double end : {sec.start, sec.start + sec.sweep}) {
+            V2 const u = arcRadial2(end);
+            if (std::abs(u.x) > 1e-12) cut_at(seg.s / u.x * u.z);
+            cut_at_circle({r_mid * u.x, r_mid * u.z}, 0.5 * (sec.r_hi - sec.r_lo));
+        }
+    }
+    std::sort(cuts.begin(), cuts.begin() + count);
+
+    std::optional<std::pair<double, double>> longest;
+    double longest_mm = ignored_mm;
+    std::optional<double> from;
+    for (std::size_t i = 0; i + 1 < count; ++i) {
+        if (!insideArcSection(sec, {seg.s, 0.5 * (cuts[i] + cuts[i + 1])})) {
+            from.reset();
+            continue;
+        }
+        if (!from) from = cuts[i];
+        if (cuts[i + 1] - *from > longest_mm) {
+            longest_mm = cuts[i + 1] - *from;
+            longest = {*from, cuts[i + 1]};
+        }
+    }
+    return longest;
+}
+
+/// \brief A move that takes a segment out of a section: along `normal` (unit) by `depth`, after
+///   which the section touches the segment at `contact`.
+struct ArcExit {
+    V2 normal;
+    double depth = 0.0;
+    V2 contact;
+};
+
+/// \brief The longest inside stretch below which a moved segment counts as out of the section, mm:
+///   a segment moved exactly onto a curved face keeps a rounding-sized stretch inside.
+constexpr double k_arc_exit_graze_mm = 1e-3;
+
+/// \brief The shortest of a set of moves of a segment, tried one by one, that takes it out of the
+///   section.
+/// \detail `tryMove` keeps a move when it is shorter than the kept one and leaves no stretch longer
+///   than k_arc_exit_graze_mm inside. `best` is nullopt while none was kept.
+struct ArcExitSearch {
+    ArcSection const& sec;
+    SectionSegment seg;
+    std::optional<ArcExit> best;
+
+    /// \brief Tries `move`, with `contact` the section point the moved segment would touch.
+    void tryMove(V2 move, V2 contact) {
+        double const len = len2(move);
+        if (len < 1e-9 || (best && len >= best->depth)) return;
+        SectionSegment const moved{seg.s + move.x, seg.bz + move.z, seg.tz + move.z};
+        if (longestInsideStretch(sec, moved, k_arc_exit_graze_mm)) return;
+        best = ArcExit{{move.x / len, move.z / len}, len, contact};
+    }
+
+    /// \brief Tries the level move that takes the segment to in-plane coordinate `contact.x`.
+    void tryLevelMove(V2 contact) { tryMove({contact.x - seg.s, 0.0}, contact); }
+
+    /// \brief Tries the move that takes the segment's point at `z` onto `contact`.
+    void tryPointMove(double z, V2 contact) { tryMove(sub2(contact, {seg.s, z}), contact); }
+};
+
+/// \brief Tries the moves out over the shells: both segment ends and its point nearest the pipe's
+///   axis radially onto each shell, and the segment level to the outer shell's sides and to where
+///   one of its ends lies on a shell.
+void tryShellExits(ArcExitSearch& search) {
+    ArcSection const& sec = search.sec;
+    SectionSegment const& seg = search.seg;
+    for (double r : {sec.r_lo, sec.r_hi}) {
+        for (double z : {seg.bz, seg.tz, std::clamp(0.0, seg.bz, seg.tz)}) {
+            double const rho = std::sqrt(seg.s * seg.s + z * z);
+            V2 const u =
+                rho > 1e-9 ? V2{seg.s / rho, z / rho} : arcRadial2(sec.start + 0.5 * sec.sweep);
+            search.tryPointMove(z, {r * u.x, r * u.z});
+        }
+        for (double z : {seg.bz, seg.tz}) {
+            if (r * r <= z * z) continue;
+            double const side = std::sqrt(r * r - z * z);
+            search.tryLevelMove({-side, z});
+            search.tryLevelMove({side, z});
+        }
+    }
+    search.tryLevelMove({-sec.r_hi, 0.0});
+    search.tryLevelMove({sec.r_hi, 0.0});
+}
+
+/// \brief Tries the moves out over a faced straight cut whose radial is `u` and outward normal `n`:
+///   along `n`, level to each of its two corners, and each segment end to each corner.
+/// \detail `inside` is the segment's longest stretch in the section; the contact on the cut is its
+///   deepest point's exit point, its middle's when the cut is upright.
+void tryStraightCutExits(ArcExitSearch& search, V2 u, V2 n,
+                         std::pair<double, double> const& inside) {
+    ArcSection const& sec = search.sec;
+    SectionSegment const& seg = search.seg;
+    double const depth = -std::min(dot2(n, V2{seg.s, seg.bz}), dot2(n, V2{seg.s, seg.tz}));
+    double const z = n.z > 0.0   ? inside.first
+                     : n.z < 0.0 ? inside.second
+                                 : 0.5 * (inside.first + inside.second);
+    double const point_depth = -dot2(n, V2{seg.s, z});
+    search.tryMove({n.x * depth, n.z * depth}, {seg.s + n.x * point_depth, z + n.z * point_depth});
+    for (double r : {sec.r_lo, sec.r_hi}) {
+        V2 const corner{r * u.x, r * u.z};
+        search.tryLevelMove(corner);
+        search.tryPointMove(seg.bz, corner);
+        search.tryPointMove(seg.tz, corner);
+    }
+}
+
+/// \brief Tries the moves out over a faced rounded lip about the middle of the radial `u`, with `n`
+///   the sweep end's outward normal: away from the lip's centre, along `n`, and level to its sides.
+void tryRoundedLipExits(ArcExitSearch& search, V2 u, V2 n) {
+    ArcSection const& sec = search.sec;
+    SectionSegment const& seg = search.seg;
+    double const half_t = 0.5 * (sec.r_hi - sec.r_lo);
+    double const r_mid = 0.5 * (sec.r_lo + sec.r_hi);
+    V2 const centre{r_mid * u.x, r_mid * u.z};
+    V2 const from_centre = sub2(V2{seg.s, std::clamp(centre.z, seg.bz, seg.tz)}, centre);
+    double const dist = len2(from_centre);
+    V2 const away = dist > 1e-9 ? V2{from_centre.x / dist, from_centre.z / dist} : n;
+    search.tryMove({away.x * (half_t - dist), away.z * (half_t - dist)},
+                   {centre.x + away.x * half_t, centre.z + away.z * half_t});
+    double const depth = half_t - std::min(dot2(n, sub2(V2{seg.s, seg.bz}, centre)),
+                                           dot2(n, sub2(V2{seg.s, seg.tz}, centre)));
+    search.tryMove({n.x * depth, n.z * depth}, {centre.x + n.x * half_t, centre.z + n.z * half_t});
+    search.tryLevelMove({centre.x - half_t, centre.z});
+    search.tryLevelMove({centre.x + half_t, centre.z});
+}
+
+/// \brief The move that takes the whole of `seg` out of the section, or nullopt when the segment
+///   has no length or no stretch of it lies inside.
+/// \detail The section is not convex, so a set of moves is tried (tryShellExits and, per faced
+///   sweep end, tryStraightCutExits or tryRoundedLipExits) and the shortest that clears the whole
+///   segment is taken. When none does, the exit is that of the longest inside stretch's middle
+///   point to the nearest boundary point, and the segment may need further pushes. A contact that a
+///   move leaves off the section is replaced by the section point nearest the moved segment. The
+///   length ends of the pipe are not tried.
+std::optional<ArcExit> arcSectionExit(ArcSection const& sec, SectionSegment const& seg) {
+    if (seg.tz - seg.bz <= 1e-6) return std::nullopt;
+    double const nearest_z = std::clamp(0.0, seg.bz, seg.tz);
+    double const farthest_z = std::max(std::abs(seg.bz), std::abs(seg.tz));
+    if (seg.s * seg.s + nearest_z * nearest_z > sec.r_hi * sec.r_hi ||
+        seg.s * seg.s + farthest_z * farthest_z < sec.r_lo * sec.r_lo) {
+        return std::nullopt;
+    }
+    std::optional<std::pair<double, double>> const inside = longestInsideStretch(sec, seg, 1e-6);
+    if (!inside) return std::nullopt;
+
+    ArcExitSearch search{sec, seg, std::nullopt};
+    tryShellExits(search);
+    if (!sec.closed) {
+        bool const rounded = sec.edge == ArcEdge::k_rounded && sec.r_hi - sec.r_lo >= 2e-6;
+        for (auto const& [end, sign, faced] :
+             {std::tuple{sec.start, -1.0, sec.start_face},
+              std::tuple{sec.start + sec.sweep, 1.0, sec.end_face}}) {
+            if (!faced) continue;
+            V2 const tangent = arcTangent2(end);
+            V2 const n{sign * tangent.x, sign * tangent.z};
+            if (rounded) {
+                tryRoundedLipExits(search, arcRadial2(end), n);
+            } else {
+                tryStraightCutExits(search, arcRadial2(end), n, *inside);
+            }
+        }
+    }
+    if (!search.best) {
+        double const mid = 0.5 * (inside->first + inside->second);
+        ArcSectionNearest const near = arcSectionNearest(sec, seg.s, mid, mid, 0.0);
+        double const depth = std::sqrt(near.dist2);
+        V2 const out = sub2(near.surf, {seg.s, mid});
+        V2 const normal = depth > 1e-9 ? V2{out.x / depth, out.z / depth} : V2{0.0, 1.0};
+        return ArcExit{normal, depth, near.surf};
+    }
+    ArcExit exit = *search.best;
+    ArcSectionNearest const at_contact =
+        arcSectionNearest(sec, exit.contact.x, exit.contact.z, exit.contact.z, 0.0);
+    if (at_contact.dist2 > k_arc_exit_graze_mm * k_arc_exit_graze_mm) {
+        V2 const move{exit.normal.x * exit.depth, exit.normal.z * exit.depth};
+        exit.contact =
+            arcSectionNearest(sec, seg.s + move.x, seg.bz + move.z, seg.tz + move.z, 0.0).surf;
+    }
+    return exit;
 }
 
 /// \brief How far past the capsule radius a segment must stay from an arc's annulus band before
@@ -1088,11 +1271,10 @@ bool segmentClearOfAnnulus(double r_lo, double r_hi, double s, double bz, double
 
 // A thick-walled pipe: the annular sector between `r_lo` and `r_hi` over the
 // sweep, extruded along local y, with a straight or rounded finish at each
-// sweep end. The capsule axis is pushed out of whichever face it is nearest,
+// sweep end. A capsule axis inside the wall is pushed out whole (arcSectionExit),
 // so it can neither fall through the ride surface, pass through the wall from
 // behind, nor tunnel a sweep-end lip. `arc_concave` only selects the ride face
 // for Phase 2 support; both shells are solid obstacles here.
-// ISSUE 26-12-22-32 A pipe's wall misses an axis that lies partly inside it
 bool capsuleArcOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& capsule_top,
                        Length radius, StructurePrimitive const& arc, Vec3<double>* normal,
                        Length* penetration, Vec3<Length>* contact_point) {
@@ -1109,28 +1291,37 @@ bool capsuleArcOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& c
                               radius_mm + k_arc_band_margin_mm)) {
         return false;
     }
-    ArcSectionNearest const near =
-        level ? arcSectionNearest(sec, a.px, a.bz, a.tz, a.py - cy)
-              : arcSectionNearest(sec, a.px, a.bz - lift, a.tz - lift, a.py - cy);
-
-    double const dist = std::sqrt(near.dist2);
-    bool const inside = near.inside && std::abs(a.py) <= y_half;
-    if (!inside && dist >= radius_mm) return false;
-
-    Vec3<double> const solid_pt{near.surf.x, cy, near.surf.z};
-    Vec3<double> const delta{a.px - solid_pt.x, a.py - solid_pt.y, near.axis_z - solid_pt.z};
-    double const sign = inside ? -1.0 : 1.0;
-    Vec3<double> const n_local =
-        dist > (a.py == cy ? 1e-9 : 0.0)
-            ? Vec3<double>{sign * delta.x / dist, sign * delta.y / dist, sign * delta.z / dist}
-            : Vec3<double>{0.0, 0.0, 1.0};
-    double const pen_mm = inside ? radius_mm + dist : radius_mm - dist;
+    double const bz = level ? a.bz : a.bz - lift;
+    double const tz = level ? a.tz : a.tz - lift;
+    bool const within_length = std::abs(a.py) <= y_half;
+    Vec3<double> n_local;
+    double pen_mm = 0.0;
+    Vec3<double> solid_pt;
+    if (std::optional<ArcExit> const exit =
+            within_length ? arcSectionExit(sec, {a.px, bz, tz}) : std::nullopt) {
+        n_local = {exit->normal.x, 0.0, exit->normal.z};
+        pen_mm = radius_mm + exit->depth;
+        solid_pt = {exit->contact.x, cy, exit->contact.z};
+    } else {
+        ArcSectionNearest const near = arcSectionNearest(sec, a.px, bz, tz, a.py - cy);
+        double const dist = std::sqrt(near.dist2);
+        bool const inside = near.inside && within_length;
+        if (!inside && dist >= radius_mm) return false;
+        solid_pt = {near.surf.x, cy, near.surf.z};
+        Vec3<double> const delta{a.px - solid_pt.x, a.py - solid_pt.y, near.axis_z - solid_pt.z};
+        double const sign = inside ? -1.0 : 1.0;
+        n_local =
+            dist > (a.py == cy ? 1e-9 : 0.0)
+                ? Vec3<double>{sign * delta.x / dist, sign * delta.y / dist, sign * delta.z / dist}
+                : Vec3<double>{0.0, 0.0, 1.0};
+        pen_mm = inside ? radius_mm + dist : radius_mm - dist;
+    }
     if (level) {
         return finishStructureHit(a, arc, n_local, pen_mm, solid_pt, normal, penetration,
                                   contact_point);
     }
     Vec3<double> const lifted_pt{solid_pt.x, solid_pt.y, solid_pt.z + lift};
-    if (std::abs(a.py) > y_half) {
+    if (!within_length) {
         return finishStructureHit(a, arc, n_local, pen_mm, lifted_pt, normal, penetration,
                                   contact_point);
     }
@@ -1169,6 +1360,10 @@ bool capsuleBendOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& 
 
     BendMeridian const m = bendMeridianAt(bend, axis_x, axis_y);
     if (m.in_range) {
+        if (std::optional<ArcExit> const exit = arcSectionExit(sec, {m.s_mm, bz, tz})) {
+            return write({exit->normal.x * m.u_x, exit->normal.x * m.u_y, exit->normal.z},
+                         radius_mm + exit->depth, m.u_x, m.u_y, exit->contact);
+        }
         ArcSectionNearest const near = arcSectionNearest(sec, m.s_mm, bz, tz, 0.0);
         double const dist = std::sqrt(near.dist2);
         if (!near.inside && dist >= radius_mm) return false;
@@ -1245,8 +1440,7 @@ bool capsuleFrustumOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> cons
     if (probe.inside) {
         n_meridian = probe.mtv_normal;
         pen_mm = radius_mm + probe.mtv_depth;
-        contact_meridian = {d + n_meridian.x * probe.mtv_depth,
-                            probe.inside_z + n_meridian.z * probe.mtv_depth};
+        contact_meridian = probe.exit_point;
     } else {
         V2 const delta{d - probe.poly_point.x, probe.axis_z - probe.poly_point.z};
         double const dist = len2(delta);
