@@ -32,8 +32,7 @@
 #include "src/unbound/server/server_command.hpp"
 #include "src/unbound/server/token_bucket.hpp"
 #include "src/unbound/server/vote.hpp"
-#include "src/unbound/sync/record_delta.hpp"
-#include "src/unbound/sync/snapshot_records.hpp"
+#include "src/unbound/sync/snapshot_groups.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/chat_rate.hpp"
 #include "src/unbound/world/map_catalog.hpp"
@@ -710,9 +709,10 @@ class GameHost {
     /// \detail Delta rule, per joiner: an ack (k_snapshot_ack) counts only when its tick is one of
     ///   the last 64 cadence snapshots this host sent that joiner since its Hello or the last
     ///   changeMap, and is newer than the joiner's current acked tick; other acks are ignored.
-    ///   Every cadence snapshot is sent as the k_snapshot_part datagrams of
-    ///   `encodeRecordDeltaParts(base, target, AgentEntryCoding::k_fields, memo,
-    ///   k_max_whole_payload_bytes - snapshotPartHeaderBytes(header))`, in index order, each with
+    ///   Every cadence snapshot is sent as k_snapshot_part datagrams, in index order: `target`
+    ///   against `base` under AgentEntryCoding::k_fields, cut by the rule of packDeltaParts to at
+    ///   most k_max_whole_payload_bytes - snapshotPartHeaderBytes(header) bytes
+    ///   (SnapshotGroups::parts), each with
     ///   header {tick, base tick, actions_received, index, count, map_generation, rounds base,
     ///   uplink_slack_ticks}: base is the
     ///   records of the joiner's newest counted ack as that joiner was sent it (its kind and viewer
@@ -1845,10 +1845,10 @@ class GameHost {
     ///   (k_every_action_received without an agent id), with the joiner's agent in owner form when
     ///   the ring entry holds its owner record; records the tick, kind and viewer in the joiner's
     ///   `sent`. Over 255 parts it falls back (lean, or nothing) as k_full_snapshot_period
-    ///   describes. `memo` is shared by every joiner of one snapshot pass, so an agent or other
-    ///   entry two joiners share is encoded once; the datagrams are the same as without it.
-    /// \pre m_snapshot_ring.back() holds the current tick's records.
-    void sendSnapshotTo(Joiner& joiner, RecordDeltaMemo& memo);
+    ///   describes. `groups` is shared by every joiner of one snapshot pass, so what joiners on
+    ///   one base share is encoded once; the datagrams do not depend on the joiners before.
+    /// \pre m_snapshot_ring.back() holds the current tick's records and is the target of `groups`.
+    void sendSnapshotTo(Joiner& joiner, SnapshotGroups& groups);
     /// \brief The part of pollStateFor that is the same for every agent: the vote without `own`,
     ///   the ready rows without `own_ready`/`own_counts`, and the map switch; `eligible` gets the
     ///   vote's eligible ids (empty without a vote).
@@ -1964,18 +1964,11 @@ class GameHost {
     std::uint64_t m_snapshots_sent_lean_for_size = 0;
     std::uint64_t m_snapshots_skipped_for_size = 0;
     std::vector<Joiner> m_joiners;
-    // One cadence snapshot's records: full and lean with every agent in public form, and the
-    // owner-form record of every joiner agent in the world that tick. A joiner's records are the
-    // public set of its kind with its own agent's record replaced by its owner record.
-    struct CachedSnapshot {
-        std::int64_t tick_ns = 0;
-        SnapshotRecords full;
-        SnapshotRecords lean;
-        std::vector<SnapshotRecord> owners;
-    };
     // The last k_max_cached_snapshots cadence snapshots, oldest first, shared by every joiner as
-    // delta bases; empty while no joiner is connected (nothing could reference an entry).
-    std::deque<CachedSnapshot> m_snapshot_ring;
+    // delta bases: the public full records, the lean head and the owner record of every joiner
+    // agent in the world that tick. Empty while no joiner is connected (nothing could reference an
+    // entry). Not changed while a SnapshotGroups of the pass is alive.
+    std::deque<SharedSnapshot> m_snapshot_ring;
     // Agent ids released by a stale-uid takeover or a kick (releaseJoinerByPeer) since the last
     // tick() --
     // drained into that tick's own k_player_left announcements, exactly like the ordinary
