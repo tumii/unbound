@@ -97,7 +97,8 @@ Dependents (`bazel query 'rdeps(//..., <target>)'`): `world:structure_grid` 1024
 | PX-9a | `PLAN-rope-pivots.md`: a rope bends where the solid is and does not follow the view | R2, R3, R4, R7, 26-10-25-08, 26-11-24-13, 26-12-22-35 | moves | high | PX-7 | **merged** |
 | PX-9b | `PLAN-rope-deployable.md`: a rope lets go when its deployable is gone, and follows one that falls | R6 | wire only (version byte) | normal | PX-9a | **merged** |
 | PX-10 | `PLAN-lean-step.md` | W4, re-profile | identical | normal | PX-8b | **merged** |
-| PX-11 | `PLAN-physics-exact-cleanup.md` | leftovers | - | low | all | at the branch end |
+| PX-11a | `PLAN-rope-lip-by-winding.md`: a rope goes on over the lip it left the pipe by | 26-12-22-65 (first half) | identical | normal | PX-9b | ready |
+| PX-11 | `PLAN-physics-exact-cleanup.md`: comments and tests | leftovers | identical | low | PX-11a | ready |
 
 PX-6 and PX-7 share only `kernel_identity_test.cc` and can run in parallel; the second to merge pins the hash again.
 
@@ -116,14 +117,14 @@ Follow-up, not planned (the orchestrator files an issue for each group that has 
 
 ## In flight (orchestrator)
 
-- PX-11, the cleanup plan: the planner writes it; the leftovers list below is final.
+- PX-11a (`PLAN-rope-lip-by-winding.md`, `coder`): being coded. PX-11 (`PLAN-physics-exact-cleanup.md`, low) follows once it is merged.
 
 ## Resume here (orchestrator)
 
 PX-1 to PX-10 (with PX-6b and PX-8a) are merged. `skatepark_rope` has no `dev` baseline yet, and until it has one `perf_gate.py check dev` stops with exit 2 before it judges any scenario. On a quiet machine: build `//tools/bench`, `perf_gate.py record dev --no-build --baselines <scratch>`, copy only `dev/skatepark_rope/summary.json` into `tools/bench/baselines/dev/` (a plain `record` rewrites all six).
 The `skatepark_rope` baseline from before PX-7 can still be measured at 6a4da8237; both need a quiet machine.
 On a quiet machine measure PX-10's step too, 5854cf7bd against fe229215a: `skatepark_laser` was not settled on a loaded one (mean 98 % over 72 runs a side, single sets 75 to 114 %; limit 105 %); `skatepark_baseline` 41 % (limit 60) and `skatepark_firefight` 77 % (limit 80) hold.
-Next: PX-11 (cleanup), then "Branch end".
+Next: PX-11a, PX-11, then "Branch end" (its steps 1 and 2 are done as of a7b535b73; repeat step 1 when `main` has moved).
 Next free issue number: 26-12-22-67 (-36 and -45 to -49 are on `main`).
 
 ## Leftovers for the cleanup plan (orchestrator)
