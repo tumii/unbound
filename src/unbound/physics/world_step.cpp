@@ -327,6 +327,7 @@ void backDateAgent(PlayerState& agent, PlayerState const& started,
 
 }  // namespace
 
+// ISSUE 26-12-22-70 The step can differ in the last bits between CPU types
 WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap const& map,
                      WorldStepTiming* timing_out, WorldStepEvents* events_out,
                      std::vector<AgentDebugSample>* debug_out,

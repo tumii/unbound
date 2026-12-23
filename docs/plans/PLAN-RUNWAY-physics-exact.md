@@ -98,11 +98,11 @@ Dependents (`bazel query 'rdeps(//..., <target>)'`): `world:structure_grid` 1024
 | PX-9b | `PLAN-rope-deployable.md`: a rope lets go when its deployable is gone, and follows one that falls | R6 | wire only (version byte) | normal | PX-9a | **merged** |
 | PX-10 | `PLAN-lean-step.md` | W4, re-profile | identical | normal | PX-8b | **merged** |
 | PX-11a | `PLAN-rope-lip-by-winding.md`: a rope goes on over the lip it left the pipe by | 26-12-22-65 (first half) | identical | normal | PX-9b | **merged** |
-| PX-11 | `PLAN-physics-exact-cleanup.md`: comments and tests | leftovers | identical | low | PX-11a | ready |
+| PX-11 | `PLAN-physics-exact-cleanup.md`: comments and tests | leftovers | identical | low | PX-11a | **merged** |
 
 PX-6 and PX-7 share only `kernel_identity_test.cc` and can run in parallel; the second to merge pins the hash again.
 
-Follow-up, not planned (the orchestrator files an issue for each group that has none, when the branch merges):
+Follow-up, not planned; each has its issue: X4 is 26-12-22-69, section 7 is 26-12-22-70, W3 is in 26-12-16-03; W5 to W7 get none, since they gain nothing worth a piece:
 
 - X4: vertical terrain contact, no swept terrain test for agents, regions sampled at three points, the tick's rest dropped after a contact, contacts in index order, fixed-step line marches (`clearanceAlong` is 76 % of the laser scenario's step, about 0.1 ms).
 - W5, W6 and W7: the re-profile shows no gain worth a piece of its own.
@@ -112,37 +112,24 @@ Follow-up, not planned (the orchestrator files an issue for each group that has 
 ## Branch state (orchestrator)
 
 - Forked from `main` at `4d03cd921`; `main` last merged in at 13857549c (merge 87efb714a: spectator list, scoreboard group, player names).
-- Branch head after the last merge: e79c5fdaa (PX-11a). Main hash `0xb0b95827e35d456c`, ski-lock hash `0x73a55248cd1ff7d8`, snapshot version 89 (`main` has 88).
-- Open issue files the branch filed: low 26-12-22-31, -34, -35, -37 to -40, -42, -43, -50, -51, -53 to -56, -58 to -60, -62 to -67, nit -41, -57, -61. Closed: 26-10-25-08, 26-11-24-13, 26-12-22-35, 26-12-16-04 to -06, 26-10-18-15, 26-12-22-32, 26-09-28-14, 26-10-11-10, 26-12-13-01, 26-12-11-63, 26-10-25-05, 26-10-25-07.
+- Branch head after the last merge: 06c56965c (PX-11). Main hash `0xb0b95827e35d456c`, ski-lock hash `0x73a55248cd1ff7d8`, snapshot version 89 (`main` has 88).
+- Open issue files the branch filed: low 26-12-22-31, -34, -35, -37 to -40, -42, -43, -50, -51, -53 to -56, -58 to -60, -62 to -67, -69, nit -41, -57, -61, -68, -70. Closed: 26-10-25-08, 26-11-24-13, 26-12-22-35, 26-12-16-04 to -06, 26-10-18-15, 26-12-22-32, 26-09-28-14, 26-10-11-10, 26-12-13-01, 26-12-11-63, 26-10-25-05, 26-10-25-07.
 
 ## In flight (orchestrator)
 
-- PX-11 (`PLAN-physics-exact-cleanup.md`, `coder_low`): being coded, with the two PX-11a nits below.
+None. Every piece is merged; the branch end is running.
 
 ## Resume here (orchestrator)
 
 PX-1 to PX-10 (with PX-6b and PX-8a) are merged. `skatepark_rope` has no `dev` baseline yet, and until it has one `perf_gate.py check dev` stops with exit 2 before it judges any scenario. On a quiet machine: build `//tools/bench`, `perf_gate.py record dev --no-build --baselines <scratch>`, copy only `dev/skatepark_rope/summary.json` into `tools/bench/baselines/dev/` (a plain `record` rewrites all six).
 The `skatepark_rope` baseline from before PX-7 can still be measured at 6a4da8237; both need a quiet machine.
 On a quiet machine measure PX-10's step too, 5854cf7bd against fe229215a: `skatepark_laser` was not settled on a loaded one (mean 98 % over 72 runs a side, single sets 75 to 114 %; limit 105 %); `skatepark_baseline` 41 % (limit 60) and `skatepark_firefight` 77 % (limit 80) hold.
-Next: PX-11, then "Branch end" (its steps 1 and 2 are done as of a7b535b73; repeat step 1 when `main` has moved).
-Next free issue number: 26-12-22-68 (-36 and -45 to -49 are on `main`).
+Next: "Branch end" step 4, the full gate in the cloud without `.smoke-deferred`; then the developer's word for the merge into `main`.
+Next free issue number: 26-12-22-71 (-36 and -45 to -49 are on `main`).
 
 ## Leftovers for the cleanup plan (orchestrator)
 
-- PX-3 nits: `ballisticFlight`'s `k_none` loop is a second unrounded integration beside `freeFlightStep`, and no test ties the two; rounding to stored units is written in `projectile.cpp`, `free_flight.cpp` and `ballistic_aim.cpp`; `closest_mm` and `range_mm` have no test with `k_stored`; `free_flight_test`'s step comparison passes when a round leaves the map early; `TheStoredMortarShellPassesAReachableMarkWithinCentimetres` asserts "never below the mark", which a retuned mortar can break for a rare mark although the code is right (`ballisticLaunchDirection`, "No midpoint above").
-- PX-1 nits: `ABodySphereTouchingABoundingSphereAndOneMillimetreFartherMatch` (`surface_contact_test.cc`) probes the edge of the old box; `structure_grid_test`'s random layouts leave out `k_capsule`. The planned speed-up was not measured on the merged code.
-- PX-4 nit: `skatepark_rope.sh` says `UNTIL_MS` may be 1000, but the ropes' step back ends at 2700 ms and lengthens a shorter run; say 2700.
-- PX-5 nits: `readSection` (`first_hit.cpp`) repeats the shell radii and limits of `arcSectionOf`, only a comment and the march test tie them; `capsuleArcOverlap`'s Doxygen does not state the +z normal of an axis on the surface within the arc's length (`capsuleBendOverlap`'s does); a point in `ubd_rabbit_hole` takes 1.3 us against 0.43 sampled, unexplained; commit b22c3f3f6 does not build alone.
-- PX-7 nits: `updateRopePivots`' step 4 says "clip slightly", it is up to the difference of the end radii less 15 mm, and "the leg cannot cross it" holds for spheres, capsules and straight cylinders only; no test has a far leg behind a round pivot meet a different structure, nor a solid against a flag in `grappleCast`; `SolidSet::single` has no production caller left.
-- PX-2 nits: `authored_actions_test.cc:723-730` allows one tick of regeneration and computes it truncated (7, a medium tick can add 8).
-- PX-6 nits: inline trailing comments in `round_first_hit_test.cc`, `round_joint_test.cc` and `round_on_deployable_test.cc`; the grenade smoke probes half the radius.
-- PX-10 nits: `SkiSurface::distance_exact` and `skiSurfaceWithin` say that a sloped arc's distance reads longer with the range; beside its end face, or where the normal is level, it does not: "can read longer".
-- PX-11a nits (`updateRopePivots`' Doxygen): the 1.7 mm in "acos(r / (r + 1.7 mm))" is not explained (whole-mm rounding of the contacts); "settle" gives no time (up to about 1.4 s on level 225-degree pipes).
-- PX-9a nits: `updateRopePivots` has no sentence on a rope at rest (a test pins 3 mm); "seen up to 26 degrees, 5 on a lip" is an observation: the angle is about acos(r / (r + 1.7 mm)), r the radius the rope wraps the rim at, so 8 degrees on a 300 mm lip; no test separates the 0.1 rad limit or "measured from that end" from the rest; the rim followed by a box edge has no test.
-- PX-9b nits: the `hook_velocity` comment in `unbound/state/agent.hpp` reads as mm per tick; it is the velocity at which `anchor` moved with the deployable over the last tick. A mine that detonates and a replaced protector are named in the header as causes of letting go but have no test.
-- PX-8b nits: the `\detail` of `endContacts` (`body_contacts.cpp`) is broken mid-sentence by the formatter.
-- PX-8a nits: `agent_push_test.cc:162-171` tests determinism by calling twice, which GUIDELINES forbids for state-free functions (the plan asked for it); on a widening frustum's own axis the level exit goes along -x while `collision.hpp:354` says +x; `capsuleSphereOverlap` gives no bound for the number of pushes (three for a 1200 mm axis at a 400 mm sphere).
-- PX-6b nits: two comments broken mid-sentence by the formatter (`touched_solids.cpp:57-59`, `touched_solids.hpp:57-59`); `touchedSolids` does not say that a motion parallel to a face within rounding may count either way; `asLengths` stands in `projectile.cpp` and `touched_solids.cpp`, `toLength` in `first_hit.cpp` does the same.
+Done in PX-11a and PX-11; the rest is in issues 26-12-22-65 and -68.
 
 ## Held playtest steps (orchestrator)
 

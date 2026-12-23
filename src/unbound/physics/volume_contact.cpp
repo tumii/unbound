@@ -93,6 +93,7 @@ bool floorInOpenAir(std::span<SolidInterval const> intervals, double floor_mm) {
 
 }  // namespace
 
+// ISSUE 26-12-22-69 Contacts with terrain and region edges are approximate
 VolumeContact classifyVolumeContact(GameMap const& map, FootprintDisc const& disc,
                                     MilliMeterF64 z_mm, std::optional<FaceId> prev_face) {
     thread_local std::vector<SolidInterval> centre_intervals;
