@@ -6,7 +6,6 @@
 #include <cstdint>
 #include <optional>
 #include <span>
-#include <unordered_map>
 #include <vector>
 
 #include "src/unbound/sync/serialization.hpp"
@@ -132,104 +131,6 @@ void appendRecordBody(std::vector<std::byte>& out, std::span<std::byte const> ba
 void appendRecordEntry(std::vector<std::byte>& out, RecordSection section,
                        SnapshotRecord const* base, SnapshotRecord const& target,
                        AgentEntryCoding agent_coding, std::optional<RecordHeads> const& heads);
-
-/// \brief Encoded section entries remembered across encodeRecordDelta calls, so that an entry
-///   seen before is not encoded again. Not thread-safe.
-class RecordDeltaMemo {
-   public:
-    /// \brief Forgets every remembered entry.
-    void clear();
-
-    /// \brief The number of remembered entries: one per distinct entry input (see the
-    ///   memo overload of encodeRecordDelta) seen since construction or the last clear().
-    [[nodiscard]] std::size_t size() const;
-
-   private:
-    friend std::vector<std::byte> encodeRecordDelta(SnapshotRecords const& base,
-                                                    SnapshotRecords const& target,
-                                                    AgentEntryCoding agent_coding,
-                                                    RecordDeltaMemo& memo);
-    friend std::vector<std::vector<std::byte>> encodeRecordDeltaParts(SnapshotRecords const& base,
-                                                                      SnapshotRecords const& target,
-                                                                      AgentEntryCoding agent_coding,
-                                                                      RecordDeltaMemo& memo,
-                                                                      std::size_t max_part_bytes);
-
-    /// \brief The encoded entries (key varint and body) of every section of `target` against
-    ///   `base`, indexed by RecordSection and in target order, reusing and remembering entries in
-    ///   `memo` as the memo overload of encodeRecordDelta does.
-    static std::vector<std::vector<std::vector<std::byte>>> encodeEntries(
-        SnapshotRecords const& base, SnapshotRecords const& target, AgentEntryCoding agent_coding,
-        RecordDeltaMemo& memo);
-
-    /// \brief The hashed part of an entry input.
-    struct Key {
-        std::uint8_t section = 0;
-        std::uint64_t key = 0;
-        AgentEntryCoding coding = AgentEntryCoding::k_bytes;
-        std::optional<SnapshotHead> base_head;
-        std::optional<SnapshotHead> target_head;
-        bool operator==(Key const&) const = default;
-    };
-
-    /// \brief Hashes every member of a Key.
-    struct KeyHash {
-        /// \brief The hash of `k`.
-        std::size_t operator()(Key const& k) const;
-    };
-
-    /// \brief The compared part of an entry input and its encoded bytes.
-    struct Entry {
-        bool has_base = false;
-        std::vector<std::byte> base;
-        std::vector<std::byte> target;
-        std::vector<std::byte> encoded;
-    };
-
-    std::unordered_map<Key, std::vector<Entry>, KeyHash> m_entries;
-    std::size_t m_size = 0;
-};
-
-/// \brief encodeRecordDelta(base, target, agent_coding), reusing the entries `memo` remembers
-///   and remembering the ones it encodes.
-/// \detail The result equals `encodeRecordDelta(base, target, agent_coding)` byte for byte for
-///   every content of `memo`, including entries remembered from calls with other bases, targets,
-///   heads or codings. A section entry's input is: its section, its record key, `agent_coding`,
-///   the bytes of the first base record with that key in that section (or that there is none),
-///   the target record's bytes, and, in the agent section only, whether readSnapshotHead(base.head)
-///   and readSnapshotHead(target.head) read and, for each that does, its tick and
-///   agentLayoutSections of its sections (the other section bits do not change an agent entry).
-///   An entry whose input equals a remembered one reuses its bytes;
-///   any other is encoded and remembered, adding 1 to `memo.size()`. Head and tail bodies and
-///   section counts are not remembered. The memo keeps copies of the record bytes it was given and
-///   grows until clear().
-/// \pre as encodeRecordDelta(base, target, agent_coding).
-[[nodiscard]] std::vector<std::byte> encodeRecordDelta(SnapshotRecords const& base,
-                                                       SnapshotRecords const& target,
-                                                       AgentEntryCoding agent_coding,
-                                                       RecordDeltaMemo& memo);
-
-/// \brief `target` as record-delta parts against `base`, each decodable alone, packed to at most
-///   `max_part_bytes` bytes where possible; encoded through `memo` as the memo overload of
-///   encodeRecordDelta does.
-/// \detail Every part P[i] is `encodeRecordDelta(base, S[i], agent_coding, memo)` of a sub-target
-///   S[i] whose head is `target.head`, whose tail is `target.tail` for i == 0 and empty otherwise,
-///   and whose sections hold a run of target entries: S[0] holds every deployable, flag and rubber
-///   patch entry of `target`; then agent entries in target order, then projectile entries, then
-///   explosion entries are placed greedily: each goes into the open part when that part's encoded
-///   size with it is at most `max_part_bytes`, else into a new part, which becomes the open one.
-///   So `joinRecordParts` of the decoded parts in index order equals `target`, and for every i,
-///   `decodeRecordDelta(base, P[i], agent_coding)` is S[i]. Every part with i >= 1 holds at least
-///   one entry. `|P[i]| <= max_part_bytes` for every part, except P[0] when the head, the frame
-///   entries (deployables, flags, rubber patches) and the tail alone exceed it (P[0] then holds no
-///   agent, projectile or explosion entry), and a part holding exactly one entry that alone
-///   exceeds it. Returns at least one part (P[0], possibly with no entries). Deterministic for a
-///   given memo content (the bytes do not depend on it, as for the memo overload).
-/// \pre as encodeRecordDelta(base, target, agent_coding); the result has at most 255 parts
-///   (std::length_error otherwise).
-[[nodiscard]] std::vector<std::vector<std::byte>> encodeRecordDeltaParts(
-    SnapshotRecords const& base, SnapshotRecords const& target, AgentEntryCoding agent_coding,
-    RecordDeltaMemo& memo, std::size_t max_part_bytes);
 
 /// \brief The records of several decoded parts of one snapshot: head and tail of `parts[0]`, each
 ///   section the concatenation of that section of every part in the given order. Empty `parts`

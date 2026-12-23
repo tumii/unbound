@@ -14,6 +14,7 @@
 #include "src/unbound/net/snapshot_baselines.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/sync/record_delta.hpp"
+#include "src/unbound/sync/record_delta_oracle.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/sync/snapshot_records.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
@@ -59,10 +60,9 @@ std::map<int, WorldState> steppedFour() {
 
 /// \brief `target` as k_snapshot_part datagrams against `base` (none: SnapshotRecords{}).
 Datagrams partsOf(WorldState const* base, WorldState const& target, std::size_t limit) {
-    RecordDeltaMemo memo;
     std::vector<std::vector<std::byte>> const deltas =
         encodeRecordDeltaParts(base ? recordsOf(*base) : SnapshotRecords{}, recordsOf(target),
-                               AgentEntryCoding::k_fields, memo, limit);
+                               AgentEntryCoding::k_fields, limit);
     Datagrams out;
     for (std::size_t i = 0; i < deltas.size(); ++i) {
         SnapshotPartHeader h;
@@ -222,10 +222,9 @@ TEST(SnapshotIntakeTest, APartDisagreeingOnCountThrowsAndIsNotHeld) {
 ///   records of `rounds`), the header naming both.
 Datagrams roundsPartsOf(WorldState const& base, WorldState const& rounds, WorldState const& target,
                         std::size_t limit) {
-    RecordDeltaMemo memo;
     std::vector<std::vector<std::byte>> const deltas =
         encodeRecordDeltaParts(withRoundSections(recordsOf(base), recordsOf(rounds)),
-                               recordsOf(target), AgentEntryCoding::k_fields, memo, limit);
+                               recordsOf(target), AgentEntryCoding::k_fields, limit);
     Datagrams out;
     for (std::size_t i = 0; i < deltas.size(); ++i) {
         SnapshotPartHeader h;

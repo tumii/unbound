@@ -15,6 +15,7 @@
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/sync/record_delta.hpp"
+#include "src/unbound/sync/record_delta_oracle.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/sync/snapshot_records.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
@@ -55,10 +56,9 @@ Datagrams deltaParts(WorldState const* base, SnapshotSections base_sections, Own
                      std::uint64_t actions_received) {
     SnapshotRecords const base_records =
         base ? snapshotRecords(*base, base_sections, nullptr, base_owner) : SnapshotRecords{};
-    RecordDeltaMemo memo;
     std::vector<std::vector<std::byte>> const deltas = encodeRecordDeltaParts(
         base_records, snapshotRecords(target, target_sections, nullptr, target_owner),
-        AgentEntryCoding::k_fields, memo, std::size_t{1} << 20);
+        AgentEntryCoding::k_fields, std::size_t{1} << 20);
     Datagrams out;
     for (std::size_t i = 0; i < deltas.size(); ++i) {
         SnapshotPartHeader h;
@@ -446,10 +446,9 @@ SnapshotRecords partRecords(WorldState const& w) {
 /// \brief `target` as k_snapshot_part datagrams against `base` (none: SnapshotRecords{}).
 Datagrams partsOf(WorldState const* base, WorldState const& target, std::uint64_t actions,
                   std::size_t limit) {
-    RecordDeltaMemo memo;
     std::vector<std::vector<std::byte>> const deltas =
         encodeRecordDeltaParts(base ? partRecords(*base) : SnapshotRecords{}, partRecords(target),
-                               AgentEntryCoding::k_fields, memo, limit);
+                               AgentEntryCoding::k_fields, limit);
     Datagrams out;
     for (std::size_t i = 0; i < deltas.size(); ++i) {
         SnapshotPartHeader h;
@@ -664,9 +663,8 @@ TEST(SnapshotBaselinesPartsTest, ByteCodedPartsWithAChangedAgentDoNotRebuildTheT
               target.sections[static_cast<std::size_t>(RecordSection::k_agents)]);
     SnapshotBaselines baselines;
     baselines.remember({p.base, pv, 0});
-    RecordDeltaMemo memo;
     std::vector<std::vector<std::byte>> const deltas =
-        encodeRecordDeltaParts(base, target, AgentEntryCoding::k_bytes, memo, std::size_t{1} << 20);
+        encodeRecordDeltaParts(base, target, AgentEntryCoding::k_bytes, std::size_t{1} << 20);
     Datagrams parts;
     for (std::size_t i = 0; i < deltas.size(); ++i) {
         SnapshotPartHeader h;
@@ -855,10 +853,9 @@ SnapshotRecords fullRecords(WorldState const& w) {
 /// \brief `target`'s full records as parts against withRoundSections(lean records of `lean`,
 ///   full records of `rounds`), the header naming both.
 Datagrams roundsParts(RoundsRun const& r, std::size_t limit) {
-    RecordDeltaMemo memo;
     std::vector<std::vector<std::byte>> const deltas =
         encodeRecordDeltaParts(withRoundSections(partRecords(r.lean), fullRecords(r.rounds)),
-                               fullRecords(r.target), AgentEntryCoding::k_fields, memo, limit);
+                               fullRecords(r.target), AgentEntryCoding::k_fields, limit);
     Datagrams out;
     for (std::size_t i = 0; i < deltas.size(); ++i) {
         SnapshotPartHeader h;

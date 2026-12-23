@@ -231,6 +231,22 @@ cc_library(
     ],
 )
 
+# The delta parts of one viewer encoded alone: the reference tests compare snapshot_groups with.
+cc_library(
+    name = "record_delta_oracle",
+    testonly = True,
+    srcs = ["record_delta_oracle.cpp"],
+    hdrs = ["record_delta_oracle.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":delta_parts",
+        ":record_delta",
+        ":snapshot_groups",
+        ":snapshot_records",
+        ":varint",
+    ],
+)
+
 cc_library(
     name = "record_keys",
     srcs = ["record_keys.cpp"],
@@ -303,6 +319,7 @@ cc_test(
     srcs = ["record_delta_parts_test.cc"],
     deps = [
         ":record_delta",
+        ":record_delta_oracle",
         ":serialization",
         ":snapshot_records",
         "//src/unbound/physics:sim",
