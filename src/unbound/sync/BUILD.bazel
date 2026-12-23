@@ -202,6 +202,35 @@ cc_library(
     ],
 )
 
+# Encoded snapshot entries as data, and the cut of one viewer's entries into parts.
+cc_library(
+    name = "delta_parts",
+    srcs = ["delta_parts.cpp"],
+    hdrs = ["delta_parts.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":snapshot_records",
+        ":varint",
+    ],
+)
+
+# One snapshot's records shared by every viewer, and its delta parts per viewer: shared entries
+# are encoded once per base.
+cc_library(
+    name = "snapshot_groups",
+    srcs = ["snapshot_groups.cpp"],
+    hdrs = ["snapshot_groups.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":delta_parts",
+        ":record_delta",
+        ":serialization",
+        ":snapshot_records",
+        "//unbound/common:units",
+        "//unbound/state:world",
+    ],
+)
+
 cc_library(
     name = "record_keys",
     srcs = ["record_keys.cpp"],
