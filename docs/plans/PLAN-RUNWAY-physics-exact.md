@@ -117,7 +117,7 @@ Follow-up, not planned (the orchestrator files an issue for each group that has 
 ## In flight (orchestrator)
 
 - PX-9a (`PLAN-rope-pivots.md`, `coder_high`) in its own worktree, from 61ea71547; no other hash-moving piece beside it.
-- PX-10 (`PLAN-lean-step.md`, `coder`) in its own worktree, from this commit; moves no hash.
+- PX-10 (`PLAN-lean-step.md`, `coder`) in `agent-a2fae153634c6843b`: coded, tested, reviewed; fix round 1 runs (`distance_exact` for sloped arcs, plan amended), then tester on the two new contract points and the reviewer. Moves no hash. Laser bench to be measured again on a quiet machine.
 
 ## Resume here (orchestrator)
 
