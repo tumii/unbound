@@ -22,8 +22,9 @@
 //
 // One owner end: wrapping and the band measure the rope from the owner's capsule centre,
 // `ropeOwnerEnd` (kinematics/rope.hpp), which does not turn with the view: turning the view changes
-// neither the pivots nor the band's length or pull. Only the hook's start, its flight range, the
-// drawn rope and the cuts begin at the launcher muzzle, `grappleOwnerEnd`.
+// neither the pivots nor the band's length or pull. The hook's start and its flight range begin at
+// the launcher muzzle, `grappleOwnerEnd`. So do the rope that is drawn and the rope that damage
+// cuts, which have bends of their own: `launcherGrapple`.
 namespace unbound {
 
 struct GameMap;
@@ -198,8 +199,8 @@ enum class GrappleFlightOutcome : std::uint8_t { k_flying, k_attached, k_retract
 ///       - hit `k_ground`: retract from `hit.anchor` (the anchor moves there, pivots cleared)
 ///         -> `k_retracting`.
 ///       - no hit: `anchor`/`hook_velocity` advance, then `updateRopePivots` with the hook as the
-///         far end. A snap clears -> `k_cleared`. The rope as drawn, `ropePath(g, owner end,
-///         hook, map.structures)` with its first point replaced by the launcher muzzle
+///         far end. A snap clears -> `k_cleared`. The rope `ropePath(g, owner end, hook,
+///         map.structures)`, with its first point replaced by the launcher muzzle
 ///         `grappleOwnerEnd(owner, effectiveConstraint(*world).plane)`, longer than
 ///         `Grapple::range` retracts from the hook -> `k_retracting`. Else -> `k_flying`.
 ///   "Clears" is the rope clear: `phase k_idle`, `target k_none`, `target_id`,
@@ -247,13 +248,25 @@ GrappleFlightOutcome advanceGrappleHook(WorldState* world, std::size_t owner_ind
 /// \todo ISSUE 26-12-13-12 Decide: a grapple-towed flag on the ground almost anchors the grappler
 void applyGrappleTethers(WorldState* next, GameMap const& map, SolidSet solids, SecondF64 dt);
 
+/// \brief `owner`'s grapple with the bends of a rope from the launcher: the one that is drawn and
+///   that damage cuts.
+/// \pre `owner.spawn.suit_type` valid; with a clamp, as `grappleOwnerEnd`.
+/// \detail The stored pivots suit a rope from `ropeOwnerEnd`; the launcher is about a metre away.
+///   While `phase` is `k_flying` or `k_attached`: a copy of `owner.live.grapple` after one
+///   `updateRopePivots` from `grappleOwnerEnd(owner, clamp)` to its `anchor` over `SolidSet{map}`
+///   (no deployables), so a bend that does not hold from there is gone and one that is needed is
+///   added; only `pivots` and `pivot_count` differ. The stored grapple itself when that update
+///   snaps and in every other phase. Never write it back to a world: bends, band and pull stay
+///   those of the capsule centre. Pure.
+[[nodiscard]] AgentGrapple launcherGrapple(PlayerState const& owner,
+                                           std::optional<Slice> const& clamp, GameMap const& map);
+
 /// \brief Cuts every rope a damaging round or blast of this tick touches.
 /// \pre `next` non-null; `next->tick` is the tick being produced.
 /// \detail For every agent in vector order with `grapple.phase` `k_flying` or `k_attached`:
-///   path = `ropePath(grapple, ropeOwnerEnd(owner), grapple.anchor, map.structures)` with its
-///   first point replaced by the launcher muzzle, `grappleOwnerEnd(owner,
-///   effectiveConstraint(*next).plane)`: the rope as it is drawn; its legs are the segments
-///   between consecutive path points.
+///   path = `ropePath(launcherGrapple(owner, clamp, map), grappleOwnerEnd(owner, clamp),
+///   grapple.anchor, map.structures)` with clamp = `effectiveConstraint(*next).plane`: the rope as
+///   it is drawn; its legs are the segments between consecutive path points.
 ///   - A round in `next->projectiles` with `live.prev_position != live.position` and
 ///     `projectilePayload` in {`k_explosive`, `k_kinetic`, `k_impulse`, `k_shock`} touches the
 ///     rope when the distance between its segment prev_position->position and any path leg is

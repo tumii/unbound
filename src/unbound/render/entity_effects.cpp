@@ -1789,18 +1789,13 @@ unbound::render3d::Vec3 grappleLauncherFront(unbound::PlayerState const& state,
 namespace {
 
 /// \brief The polyline `addGrappleLine` draws for `state`'s rope: `grappleRopeGeometry` of the
-///   rope path from the simulation's rope start (`ropeOwnerEnd`) to the anchor, its first point
-///   replaced by the drawn launcher front.
+///   rope path from the drawn launcher front to the anchor.
 unbound::GrappleRope drawnGrappleRope(unbound::PlayerState const& state,
                                       unbound::GameMap const& map,
                                       unbound::AgentPresentation const& presentation,
                                       unbound::WeaponAim const& aim, unbound::TickPoint now,
                                       unbound::BodyMotion const& motion) {
     if (state.live.grapple.phase == unbound::GrapplePhase::k_idle) return {};
-    unbound::Vec3<unbound::Length> const owner_end = unbound::ropeOwnerEnd(state);
-    unbound::Vec3<double> const owner_end_mm{owner_end.x.numerical_value_in(unbound::mm),
-                                             owner_end.y.numerical_value_in(unbound::mm),
-                                             owner_end.z.numerical_value_in(unbound::mm)};
     unbound::render3d::Vec3 const launcher_front =
         grappleLauncherFront(state, presentation, aim, now, motion);
     unbound::Vec3<double> const hand_mm{launcher_front.x, launcher_front.y, launcher_front.z};
@@ -1809,7 +1804,7 @@ unbound::GrappleRope drawnGrappleRope(unbound::PlayerState const& state,
         static_cast<double>(state.live.grapple.anchor.y.numerical_value_in(unbound::mm)),
         static_cast<double>(state.live.grapple.anchor.z.numerical_value_in(unbound::mm))};
     unbound::RopePath const path =
-        unbound::ropePath(state.live.grapple, owner_end_mm, anchor_mm, map.structures);
+        unbound::ropePath(state.live.grapple, hand_mm, anchor_mm, map.structures);
     return unbound::grappleRopeGeometry(state, path.points_mm, hand_mm);
 }
 

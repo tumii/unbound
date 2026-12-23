@@ -152,11 +152,14 @@ struct PivotSolution {
                                        double previous_wrapped_rad, Vec3<double> const& far_side_mm,
                                        Vec3<double> const& owner_side_mm, bool clamp_to_extent);
 
-/// \brief Arc samples `ropePath` emits per full turn of a pivot it draws as an arc.
+/// \brief The fewest arc samples `ropePath` emits per full turn of a pivot it draws as an arc.
 inline constexpr int k_rope_arc_samples_per_turn = 16;
 
-/// \brief The rope as drawn and as tested for cuts: points from the owner end to the far end,
-///   and its length.
+/// \brief The farthest a chord between two neighbouring arc points of `ropePath` leaves the arc, in
+///   mm: a fifth of the rope's radius.
+inline constexpr double k_rope_arc_sagitta_mm = 3.0;
+
+/// \brief A rope as a line of points from its owner end to its far end, and its length.
 struct RopePath {
     std::vector<Vec3<double>> points_mm;
     double length_mm = 0.0;
@@ -170,20 +173,22 @@ struct RopePath {
 ///   `ropePivotAxis(structures[structure], kind, feature, its far neighbour, its owner neighbour,
 ///   its owner_point, Grapple::rope_radius)` has a value and which is a `k_round` or a `k_edge` of
 ///   a radius above 1.5 rope radii (a rounded lip),
-///   n = clamp(ceil(wrapped / (2 pi) * k_rope_arc_samples_per_turn), 1, 64) - 1 interior arc
-///   points. These are evenly spaced in angle from `owner_point` back to `far_point`, turning by
-///   `winding` * wrapped in total, on the curve the rope takes: the helix about that axis at its
-///   radius (evenly spaced in axial coordinate too), or on a cone the straight line of its unrolled
-///   surface. Then `pivots[i].far_point` when it differs from `owner_point`. The list ends with
-///   `far_end_mm`. A pivot's far neighbour is the next pivot's `owner_point` or `far_end_mm`; its
-///   owner neighbour is the previous pivot's `far_point` or `owner_end_mm`.
+///   n = clamp(ceil(wrapped / step), 1, 256) - 1 interior arc points. step = the smaller of 2 pi /
+///   k_rope_arc_samples_per_turn and 2 acos(1 - k_rope_arc_sagitta_mm / r), r the larger radius of
+///   the axis at the two contacts (at least k_rope_arc_sagitta_mm), so up to that cap no chord
+///   leaves the arc by more than k_rope_arc_sagitta_mm. The points are evenly spaced in angle from
+///   `owner_point` back to `far_point`, turning by `winding` * wrapped in total, on the curve the
+///   rope takes: the helix about that axis at its radius (evenly spaced in axial coordinate too),
+///   or on a cone the straight line of its unrolled surface. Then `pivots[i].far_point` when it
+///   differs from `owner_point`. The list ends with `far_end_mm`. A pivot's far neighbour is the
+///   next pivot's `owner_point` or `far_end_mm`; its owner neighbour is the previous pivot's
+///   `far_point` or `owner_end_mm`.
 ///   `length_mm` = the sum of the straight legs (owner end to the first contact, between pivots,
 ///   last contact to the far end) plus every pivot's arc length, `wrappedLength(its axis, wrapped,
 ///   the axial coordinates of its two contact points)`. `wrapped` = `wrapped_urad * 1e-6`. A pivot
-///   whose structure index is out
-///   of range, or whose axis is nullopt (every `k_point`), contributes its two points (one when
-///   they are equal) and the straight distance between them, no arc. With `pivot_count == 0`:
-///   `[owner_end_mm, far_end_mm]`, length = their distance. Pure.
+///   whose structure index is out of range, or whose axis is nullopt (every `k_point`), contributes
+///   its two points (one when they are equal) and the straight distance between them, no arc. With
+///   `pivot_count == 0`: `[owner_end_mm, far_end_mm]`, length = their distance. Pure.
 [[nodiscard]] RopePath ropePath(AgentGrapple const& grapple, Vec3<double> const& owner_end_mm,
                                 Vec3<double> const& far_end_mm,
                                 std::span<StructurePrimitive const> structures);

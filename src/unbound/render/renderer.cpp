@@ -1634,8 +1634,8 @@ void drawArmWeaponBox(SDL_Renderer* renderer, Camera const& camera, Slice const&
 }
 
 // The grapple rope (2D, polyline): draws animation/grapple_pose.hpp's
-// grappleRopeGeometry(state, ropePath(grapple, owner end, anchor, map.structures).points_mm, hand)
-// with owner end = ropeOwnerEnd(state) (where the sim's rope starts, not drawn) and hand = the
+// grappleRopeGeometry(state, ropePath(grapple, hand, anchor, map.structures).points_mm, hand) with
+// the state's own pivots (the caller solves them for a rope from the launcher) and hand = the
 // front-face centre of the launcher drawArmWeaponBox draws (armWeaponBoxPose with BodyMotion{}),
 // so the rope leaves the drawn launcher also while it swings back -- as a chain of line segments,
 // each pair of consecutive points projected the same way drawArm's segments are (sliceCoordinate
@@ -1649,10 +1649,6 @@ void drawGrappleLine(SDL_Renderer* renderer, Camera const& camera, Slice const& 
                      GameMap const& map, PlayerState const& state,
                      AgentPresentation const& presentation, WeaponAim const& aim, TickPoint now) {
     if (state.live.grapple.phase == GrapplePhase::k_idle) return;
-    Vec3<Length> const owner_end = ropeOwnerEnd(state);
-    Vec3<double> const owner_end_mm{owner_end.x.numerical_value_in(mm),
-                                    owner_end.y.numerical_value_in(mm),
-                                    owner_end.z.numerical_value_in(mm)};
     WeaponBoxPose const launcher = armWeaponBoxPose(state, aim, now, BodyMotion{}, presentation);
     Vec3<Length> const launcher_front =
         launcher.center + launcher.forward * launcher.half_extents.z;
@@ -1663,7 +1659,7 @@ void drawGrappleLine(SDL_Renderer* renderer, Camera const& camera, Slice const& 
         static_cast<double>(state.live.grapple.anchor.x.numerical_value_in(mm)),
         static_cast<double>(state.live.grapple.anchor.y.numerical_value_in(mm)),
         static_cast<double>(state.live.grapple.anchor.z.numerical_value_in(mm))};
-    RopePath const path = ropePath(state.live.grapple, owner_end_mm, anchor_mm, map.structures);
+    RopePath const path = ropePath(state.live.grapple, hand_mm, anchor_mm, map.structures);
     GrappleRope const rope = grappleRopeGeometry(state, path.points_mm, hand_mm);
     if (rope.points_mm.size() < 2) return;
 

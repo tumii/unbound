@@ -159,6 +159,20 @@ cc_library(
     ],
 )
 
+# The bends of the drawn grapple ropes, solved from the drawn agents' launchers.
+cc_library(
+    name = "drawn_ropes",
+    srcs = ["drawn_ropes.cpp"],
+    hdrs = ["drawn_ropes.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/physics:sim",
+        "//src/unbound/render:api",
+        "//src/unbound/world:map_data",
+        "//unbound/state:agent",
+    ],
+)
+
 # The player's own crosshair aim while debug spectate shows another camera.
 cc_library(
     name = "own_look_aim",
@@ -1253,6 +1267,7 @@ cc_binary(
     ],
     visibility = ["//visibility:public"],
     deps = [
+        ":drawn_ropes",
         ":live_capture",
         ":ui_script",
         ":ui_script_input",

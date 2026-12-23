@@ -850,16 +850,16 @@ RopeUpdate updateRopePivots(AgentGrapple* grapple, Vec3<Length> const& owner_end
 
 namespace {
 
-/// \brief `owner`'s rope to `far_mm` as it is drawn: `ropePath` from `ropeOwnerEnd` with its first
-///   point, and its length, taken from the launcher muzzle, `grappleOwnerEnd(owner, clamp)`.
-RopePath drawnRopePath(PlayerState const& owner, std::optional<Slice> const& clamp,
-                       Vec3<double> const& far_mm, std::span<StructurePrimitive const> structures) {
-    RopePath path = ropePath(owner.live.grapple, toMm(ropeOwnerEnd(owner)), far_mm, structures);
+/// \brief The length of `owner`'s rope to `far_mm` over its stored pivots, its first stretch
+///   measured from the launcher muzzle `grappleOwnerEnd(owner, clamp)`, not from `ropeOwnerEnd`.
+double lengthFromMuzzle(PlayerState const& owner, std::optional<Slice> const& clamp,
+                        Vec3<double> const& far_mm,
+                        std::span<StructurePrimitive const> structures) {
+    RopePath const path =
+        ropePath(owner.live.grapple, toMm(ropeOwnerEnd(owner)), far_mm, structures);
     Vec3<double> const muzzle_mm = toMm(grappleOwnerEnd(owner, clamp));
-    path.length_mm +=
-        length(path.points_mm[1] - muzzle_mm) - length(path.points_mm[1] - path.points_mm[0]);
-    path.points_mm.front() = muzzle_mm;
-    return path;
+    return path.length_mm - length(path.points_mm[1] - path.points_mm[0]) +
+           length(path.points_mm[1] - muzzle_mm);
 }
 
 /// \brief The longest `owner`'s attached rope can be in this tick, its far end now at `far_mm`: a
@@ -920,9 +920,9 @@ GrappleFlightOutcome advanceGrappleHook(WorldState* world, std::size_t owner_ind
         clearRopeWithArmFloor(owner);
         return GrappleFlightOutcome::k_cleared;
     }
-    RopePath const drawn =
-        drawnRopePath(owner, effectiveConstraint(*world).plane, toMm(far_end), map.structures);
-    if (drawn.length_mm > k_grapple_spec.range.numerical_value_in(mm)) {
+    double const flown_mm =
+        lengthFromMuzzle(owner, effectiveConstraint(*world).plane, toMm(far_end), map.structures);
+    if (flown_mm > k_grapple_spec.range.numerical_value_in(mm)) {
         retract(grapple);
         return GrappleFlightOutcome::k_retracting;
     }
@@ -1069,13 +1069,33 @@ void applyGrappleTethers(WorldState* next, GameMap const& map, SolidSet solids, 
     }
 }
 
+AgentGrapple launcherGrapple(PlayerState const& owner, std::optional<Slice> const& clamp,
+                             GameMap const& map) {
+    AgentGrapple const& stored = owner.live.grapple;
+    if (stored.phase != GrapplePhase::k_flying && stored.phase != GrapplePhase::k_attached) {
+        return stored;
+    }
+    AgentGrapple solved = stored;
+    RopeUpdate const update = updateRopePivots(&solved, grappleOwnerEnd(owner, clamp),
+                                               toLengthVec(stored.anchor), map, SolidSet{map});
+    return update == RopeUpdate::k_snapped ? stored : solved;
+}
+
 void cutRopesByDamage(WorldState* next, GameMap const& map) {
     double const rope_radius_mm = k_rope_radius_mm;
     for (PlayerState& owner : next->agents) {
         GrapplePhase const phase = owner.live.grapple.phase;
         if (phase != GrapplePhase::k_flying && phase != GrapplePhase::k_attached) continue;
-        RopePath const path = drawnRopePath(owner, effectiveConstraint(*next).plane,
-                                            toMm(owner.live.grapple.anchor), map.structures);
+        std::optional<RopePath> drawn;
+        auto const drawn_path = [&]() -> RopePath const& {
+            if (!drawn.has_value()) {
+                std::optional<Slice> const clamp = effectiveConstraint(*next).plane;
+                drawn = ropePath(launcherGrapple(owner, clamp, map),
+                                 toMm(grappleOwnerEnd(owner, clamp)),
+                                 toMm(owner.live.grapple.anchor), map.structures);
+            }
+            return *drawn;
+        };
         bool cut = false;
         for (ProjectileState const& round : next->projectiles) {
             Vec3<double> const from = toMm(round.live.prev_position);
@@ -1090,7 +1110,7 @@ void cutRopesByDamage(WorldState* next, GameMap const& map) {
             }
             double const body_radius_mm =
                 weapon::describe(projectileBody(round)).radius.numerical_value_in(mm);
-            if (touchesPath(path, from, to, body_radius_mm + rope_radius_mm)) {
+            if (touchesPath(drawn_path(), from, to, body_radius_mm + rope_radius_mm)) {
                 cut = true;
                 break;
             }
@@ -1106,9 +1126,9 @@ void cutRopesByDamage(WorldState* next, GameMap const& map) {
             }
             Vec3<double> const centre = toMm(explosion.position);
             double const radius_mm = explosionRadius(explosion).numerical_value_in(mm);
-            for (std::size_t i = 0; i + 1 < path.points_mm.size() && !cut; ++i) {
-                Vec3<double> const q =
-                    nearestSegmentPoint(centre, path.points_mm[i], path.points_mm[i + 1]);
+            std::vector<Vec3<double>> const& points = drawn_path().points_mm;
+            for (std::size_t i = 0; i + 1 < points.size() && !cut; ++i) {
+                Vec3<double> const q = nearestSegmentPoint(centre, points[i], points[i + 1]);
                 cut = length(q - centre) < radius_mm && blastLineClear(map, centre, q);
             }
         }

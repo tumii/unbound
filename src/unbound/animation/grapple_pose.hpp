@@ -24,7 +24,7 @@ struct GrappleRope {
 
 /// \brief The polyline both renderers draw for `s`'s rope with the launcher muzzle at `hand_mm`.
 /// \detail `k_flying`/`k_attached`: `hand_mm` followed by `rope_path_mm[1..]` (the caller passes
-///   `ropePath(...).points_mm`, whose first point is the sim's owner end). `k_retracting`: t =
+///   `ropePath(...).points_mm`; its first point is not read). `k_retracting`: t =
 ///   clamp(1 - remaining_ns / Grapple::retract, 0, 1), `[hand_mm, lerp(anchor, hand_mm, t)]`
 ///   (`rope_path_mm` is not read). `k_idle`: empty. `k_flying`/`k_attached` with a
 ///   `rope_path_mm` of fewer than two points: empty. Pure.

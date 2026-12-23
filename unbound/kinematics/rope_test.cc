@@ -405,9 +405,10 @@ TEST(RopePathTest, TwoTurnsOnAPoleEmitInteriorArcPointsAtTheAxisRadius) {
 
     RopePath const path = ropePath(g, owner, far, structures);
     double const wq = pv.wrapped_urad * 1e-6;
-    int const interior =
-        static_cast<int>(std::ceil(wq / (2 * k_pi) * k_rope_arc_samples_per_turn)) - 1;
-    ASSERT_EQ(path.points_mm.size(), static_cast<std::size_t>(4 + interior));
+    ASSERT_GT(path.points_mm.size(), 4U);
+    double const step = wq / static_cast<double>(path.points_mm.size() - 3);
+    EXPECT_LE(step, 2 * k_pi / k_rope_arc_samples_per_turn);
+    EXPECT_LE(big_r * (1.0 - std::cos(step / 2)), k_rope_arc_sagitta_mm);
     expectVecNear(path.points_mm[1], toMm(pv.owner_point));
     expectVecNear(path.points_mm[path.points_mm.size() - 2], toMm(pv.far_point));
     for (std::size_t i = 2; i + 2 < path.points_mm.size(); ++i) {

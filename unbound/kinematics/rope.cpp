@@ -19,7 +19,7 @@ namespace {
 
 constexpr double k_two_pi = 2.0 * std::numbers::pi;
 
-constexpr int k_max_arc_points = 64;
+constexpr int k_max_arc_points = 256;
 
 // A pipe's sweep or a bend of at least this angle closes on itself.
 constexpr double k_closed_ring_rad = k_two_pi - 1e-9;
@@ -374,6 +374,13 @@ double wrappedAxialAt(RopeAxis const& axis, double wrapped_rad, double z_from_mm
                        share * total);
 }
 
+/// \brief The angle between two neighbouring arc points on a radius of `radius_mm`: small enough
+///   for k_rope_arc_sagitta_mm and k_rope_arc_samples_per_turn.
+double arcStepRad(double radius_mm) {
+    double const rise = k_rope_arc_sagitta_mm / std::max(radius_mm, k_rope_arc_sagitta_mm);
+    return std::min(k_two_pi / k_rope_arc_samples_per_turn, 2.0 * std::acos(1.0 - rise));
+}
+
 /// \brief The axial coordinates of a pivot's two contacts.
 struct ContactAxials {
     double far_mm = 0.0;
@@ -577,9 +584,10 @@ RopePath ropePath(AgentGrapple const& grapple, Vec3<double> const& owner_end_mm,
             path.length_mm += wrappedLength(*axis, wrapped, z_far, z_owner);
             if (pivot.kind == RopePivotKind::k_round ||
                 axis->radius_mm > k_lip_rope_radii * rope_radius_mm) {
-                int const samples = std::clamp(
-                    static_cast<int>(std::ceil(wrapped / k_two_pi * k_rope_arc_samples_per_turn)),
-                    1, k_max_arc_points);
+                double const widest_mm = std::max(radiusAt(*axis, z_owner), radiusAt(*axis, z_far));
+                int const samples =
+                    std::clamp(static_cast<int>(std::ceil(wrapped / arcStepRad(widest_mm))), 1,
+                               k_max_arc_points);
                 Vec3<double> const far_perp = far_point - axis->origin_mm - axis->direction * z_far;
                 Vec3<double> e1 = unit(far_perp);
                 if (length(far_perp) <= 0.0)

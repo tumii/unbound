@@ -1279,20 +1279,21 @@ struct GrappleHookHead {
 
 /// \brief The grapple rope (a polyline with a screen-space width bound): draws
 ///   `animation/grapple_pose.hpp`'s `grappleRopeGeometry(state, ropePath(state.live.grapple,
-///   owner end, state.live.grapple.anchor, map.structures).points_mm, hand)` (kinematics/rope.hpp)
-///   with owner end = `ropeOwnerEnd(state)` (where the sim's rope starts, not drawn) and hand =
-///   `grappleLauncherFront(state, presentation, aim, now, motion)` (the drawn launcher's
+///   hand, state.live.grapple.anchor, map.structures).points_mm, hand)` (kinematics/rope.hpp) with
+///   hand = `grappleLauncherFront(state, presentation, aim, now, motion)` (the drawn launcher's
 ///   front-face centre), so the rope leaves the launcher wherever it is drawn, also while it swings
 ///   back on a retract or a stow; at ready weight 1 hand is the launcher's muzzle. Drawn as opaque
-///   cylinders in `k_grapple_line_color`. So the rope wraps the same edges and round pivots, with
-///   their arcs, as the sim's. While the hook flies or holds (`k_flying`, `k_attached`) a hook head
-///   is added at the rope's last point: an opaque sphere in `k_grapple_hook_color` of
-///   `grappleHookHead`'s centre and radius. Draws nothing when `grappleRopeGeometry` returns fewer
-///   than two points (a `k_idle` grapple) or for a segment whose own two points coincide (a
-///   degenerate, zero-length leg -- skipped, not a reason to skip the rest of the polyline). From
-///   state alone, so a joined client draws a remote hook in flight, its pivots and its retract
-///   identically -- an attached rope's anchor follows a hooked agent/flag every tick
-///   (`applyGrappleTethers`), so the last leg stays attached to it, not a fixed cast point.
+///   cylinders in `k_grapple_line_color`. The bends are `state`'s own pivots, with their arcs; the
+///   caller gives a state whose pivots suit a rope from the launcher (app/drawn_ropes.hpp), not the
+///   sim's, which suit one from the capsule centre. While the hook flies or holds (`k_flying`,
+///   `k_attached`) a hook head is added at the rope's last point: an opaque sphere in
+///   `k_grapple_hook_color` of `grappleHookHead`'s centre and radius. Draws nothing when
+///   `grappleRopeGeometry` returns fewer than two points (a `k_idle` grapple) or for a segment
+///   whose own two points coincide (a degenerate, zero-length leg -- skipped, not a reason to skip
+///   the rest of the polyline). From state alone, so a joined client draws a remote hook in flight,
+///   its pivots and its retract identically -- an attached rope's anchor follows a hooked
+///   agent/flag every tick (`applyGrappleTethers`), so the last leg stays attached to it, not a
+///   fixed cast point.
 /// \detail A fixed physical cylinder radius reads as a wide opaque wedge in first person, where
 ///   `camera_pos_mm` can sit right at a segment's own near end and view the cylinder end-on. Two
 ///   corrections per segment, both keyed off `camera_pos_mm`: (1) the near end is pushed out along
