@@ -353,6 +353,7 @@ std::optional<RopePivot> nearestEdgeSolve(std::span<StructurePrimitive const> st
 
 /// \brief `classifyContact` for a pipe: the nearest rim that holds, else the outer shell, else on a
 ///   bend the contact as a point; nullopt for a leg that meets the pipe's wall from inside.
+/// \todo ISSUE 26-12-22-59 A rope across a curved pipe snaps in up to two of five runs
 std::optional<RopePivot> classifyPipe(std::span<StructurePrimitive const> structures,
                                       LegHit const& hit, Vec3<double> const& far_side_mm,
                                       Vec3<double> const& owner_side_mm) {
@@ -374,6 +375,7 @@ std::optional<RopePivot> classifyPipe(std::span<StructurePrimitive const> struct
 
 /// \brief The pivot a rope from `far_side_mm` to `owner_side_mm` takes on the solid it met at
 ///   `hit`; nullopt (always for a solid that is no map structure) snaps the rope.
+/// \todo ISSUE 26-12-22-58 A rope over a tower's rim or a capsule's cap still bends at points
 std::optional<RopePivot> classifyContact(std::span<StructurePrimitive const> structures,
                                          LegHit const& hit, Vec3<double> const& far_side_mm,
                                          Vec3<double> const& owner_side_mm) {
@@ -479,6 +481,7 @@ struct SolvedPivot {
 /// when
 ///   the rope has left it.
 /// \pre `pivot` is a `k_point` or has a `pivotAxis`.
+/// \todo ISSUE 26-12-22-61 A rope over the corner of a tilted box can hang there or snap
 std::optional<SolvedPivot> solveStoredPivot(RopeSetting const& rope, RopePivot pivot,
                                             Vec3<double> const& far_side_mm,
                                             Vec3<double> const& owner_side_mm) {

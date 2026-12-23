@@ -170,6 +170,7 @@ enum class RopeUpdate : std::uint8_t { k_intact, k_snapped };
 ///        pivots' structures.
 ///   At most one wrap per leg per call. Returns `k_intact` otherwise. The result is the same
 ///   whether or not `solids` carries a structure grid. Pure apart from the writes.
+/// \todo ISSUE 26-12-22-60 A rope jumps over thin bars between two ticks
 [[nodiscard]] RopeUpdate updateRopePivots(AgentGrapple* grapple, Vec3<Length> const& owner_end,
                                           Vec3<Length> const& far_end, GameMap const& map,
                                           SolidSet solids);
