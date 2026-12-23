@@ -236,6 +236,7 @@ Length pushAgent(PlayerState& agent, Vec3<double> const& direction, Length dista
     return std::max(Length{}, dot(toLengthVec(agent.live.body.position) - start, direction));
 }
 
+// ISSUE 26-12-22-50 Two idle agents level across a slot can stay overlapped
 /// \brief What may be left of a pair's penetration before the second agent is pushed, and before
 ///   the first is pushed again: the rounding of one and of two whole-millimetre positions.
 constexpr Length k_second_push_slack = 0.5 * mm;

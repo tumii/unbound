@@ -1117,6 +1117,7 @@ struct ArcExitSearch {
     void tryPointMove(double z, V2 contact) { tryMove(sub2(contact, {seg.s, z}), contact); }
 };
 
+// ISSUE 26-12-22-51 Near a bowl's axis the way out leads into the wall on the other side
 /// \brief Tries the moves out over the shells: both segment ends and its point nearest the pipe's
 ///   axis radially onto each shell, and the segment level to the outer shell's sides and to where
 ///   one of its ends lies on a shell.

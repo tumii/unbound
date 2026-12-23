@@ -27,6 +27,7 @@ namespace {
 ///   capsule; false for arcs and bends (pipe cross-sections).
 /// \detail A capsule touching a face of a convex solid and moving along that face or away from
 ///   it never enters the solid, so a sweep along that face need not test it again.
+// ISSUE 26-12-22-52 A crowd in a pipe or cave can still push an agent through a solid
 /// \todo ISSUE 26-12-16-06 a body resting on an arc or bend top tunnels through a wall later in the
 /// tick
 bool isConvexSolid(StructurePrimitive const& solid) {

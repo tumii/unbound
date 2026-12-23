@@ -92,7 +92,7 @@ Dependents (`bazel query 'rdeps(//..., <target>)'`): `world:structure_grid` 1024
 | PX-6 | `PLAN-rounds-first-hit.md`: a round answers the first surface on its path | E1, E3, E4 (rounds), 26-09-28-14 | moves | high | PX-5 | **merged** |
 | PX-6b | `PLAN-rounds-set-back.md`: touched solids as a unit; a round follows a curved wall across a joint | review of PX-6 | identical | high | PX-6 | **merged** |
 | PX-7 | `PLAN-rope-first-hit.md`: rope legs and the hook's cast on the query | R1, X3 (cast), 26-10-25-05, -07 | moves | normal | PX-4, PX-5 | **merged** |
-| PX-8a | `PLAN-agents-push-apart.md`: agents pushed out of each other and out of solids | E2, X2, 26-10-18-15, 26-12-22-32 | moves | normal | PX-5 | ready |
+| PX-8a | `PLAN-agents-push-apart.md`: agents pushed out of each other and out of solids | E2, X2, 26-10-18-15, 26-12-22-32 | moves | normal | PX-5 | **merged** |
 | PX-8b | An agent's path on the query | E4 (agents), X3, 26-12-16-04, -05, -06 | moves | high | PX-6b, PX-8a | planned |
 | PX-9 | Rope behaviour, split in two: pivots and rims (R2, R3, R4, R5, R7, 26-10-25-08); the deployable target (R6, wire) | R2, R3, R4, R5, R6, R7 | moves | normal | PX-7 | planned |
 | PX-10 | Lean step: region boundaries of rounds, then ski queries | W4, re-profile | identical | normal | PX-8b | planned |
@@ -102,7 +102,7 @@ PX-6 and PX-7 share only `kernel_identity_test.cc` and can run in parallel; the 
 
 What the planner of each later piece starts from:
 
-- **PX-8b.** Start from PX-6's rule for solids touched at the start: judge them 0.01 mm behind the start, slide along them (one face, then the crease of two), sweep the rest from a start lifted 1 mm off them, and give the map the last word over the push at the end. PX-6b added the set-back at joints of curved walls and moved the rule into `physics/touched_solids`: call it, do not copy it; extend it to an upright capsule. Its review notes for that: one contact per solid is not enough for a tall body (a capsule can touch a pipe with foot and side, and the sweep leaves the whole pipe out); `setBack` builds its test body without `axis_mm` and `contactsAt` takes one centre; the judging is sensitive to the last bit, so keep it in `Length`; a motion parallel to a face can count as a slide through rounding (compare with `-k_touch_noise_mm`, as `slideAlong` does), which matters once slides feed an agent's contacts. `resolveBodyContacts` step (4) is the place; `steppedSweepLift` (`step_up.cpp`) uses the sampled sweep too. PX-8a moves pushed agents through `resolveBodyContacts`, so they get the new path as well.
+- **PX-8b.** Start from PX-6's rule for solids touched at the start: judge them 0.01 mm behind the start, slide along them (one face, then the crease of two), sweep the rest from a start lifted 1 mm off them, and give the map the last word over the push at the end. PX-6b added the set-back at joints of curved walls and moved the rule into `physics/touched_solids`: call it, do not copy it; extend it to an upright capsule. Its review notes for that: one contact per solid is not enough for a tall body (a capsule can touch a pipe with foot and side, and the sweep leaves the whole pipe out); `setBack` builds its test body without `axis_mm` and `contactsAt` takes one centre; the judging is sensitive to the last bit, so keep it in `Length`; a motion parallel to a face can count as a slide through rounding (compare with `-k_touch_noise_mm`, as `slideAlong` does), which matters once slides feed an agent's contacts. `resolveBodyContacts` step (4) is the place; `steppedSweepLift` (`step_up.cpp`) uses the sampled sweep too. PX-8a moves pushed agents through `resolveBodyContacts`, so they get the new path as well; ISSUE 26-12-22-52 is what its crowd trial (`probes/agents-push-apart-coder`) still finds there, ISSUE 26-12-22-50 needs a rule of its own.
 - **PX-9.** ISSUE 26-12-22-35 (ropes snap on tapered towers, `frustumSide`'s one radius) belongs here; the coder's trial is in `probes/rope-tapered-tower-trial`. R5 (a rope jumps over thin bars between two ticks) is not solved by the query: it needs a test of the area the leg swept. Low priority. R2: `updateRopePivots` takes the capsule centre as the owner end, so the band's two owner ends become one and a view turn no longer moves a pivot; the hook still leaves the muzzle when cast. The drawn rope adds a last leg from the point nearest the owner to the muzzle, in every view that draws it. R7's storage is worked out in the report: `k_edge` on the arc, one feature per sweep end, `admits` unchanged. R6 adds a `k_deployable` target: snapshot version, kernel hash and replays together.
 - **PX-10.** Allocations (W5) do not show in the profile and are dropped. In a firefight the largest single cost is a round's sweep against region boundaries (`sweepBoundaries`, 36 % of the step). Its candidate regions are already filtered by cell, but `shapeBoundary` measures every edge of a candidate polygon (up to 710 on `ubd_skatepark`) at three points of the path: give the edges boxes, so far ones are skipped with the same result. Then W4: re-read it against the code after PX-8b. The closed form for the ledge top moves the hash and is left out unless the developer wants it.
 
@@ -116,19 +116,19 @@ Follow-up, not planned (the orchestrator files an issue for each group that has 
 ## Branch state (orchestrator)
 
 - Forked from `main` at `4d03cd921`; `main` last merged in at e7b2db4e3 (spectating, version 2652B, snapshot 88, the licence notices, the repaired cloud gate).
-- Branch head after the last merge: 520f733ce (PX-6b). Main hash `0xa515275be24dc4e8`, ski-lock hash `0x6abd0aaed07055e8`.
-- Open issue files the branch filed: low 26-12-22-31, -32, -34, -35, -37 to -40, -42, -43, nit -41. Closed: 26-09-28-14, 26-10-11-10, 26-12-13-01, 26-12-11-63, 26-10-25-05, 26-10-25-07.
+- Branch head after the last merge: a1052c022 (PX-8a). Main hash `0xd2598b76d9aef15d`, ski-lock hash `0x6abd0aaed07055e8`.
+- Open issue files the branch filed: low 26-12-22-31, -34, -35, -37 to -40, -42, -43, -50 to -52, nit -41. Closed: 26-10-18-15, 26-12-22-32, 26-09-28-14, 26-10-11-10, 26-12-13-01, 26-12-11-63, 26-10-25-05, 26-10-25-07.
 
 ## In flight (orchestrator)
 
-- PX-8a on `worktree-agent-aff5dc8497badce75` (coded at b6d3ca06e, 1163 unit, main hash `0xd2598b76d9aef15d`; the branch with PX-6b is merged into it next): tester and `reviewer` next.
+Nothing.
 
 ## Resume here (orchestrator)
 
-PX-1 to PX-7 with PX-6b are merged. `skatepark_rope` has no `dev` baseline yet, and until it has one `perf_gate.py check dev` stops with exit 2 before it judges any scenario. On a quiet machine: build `//tools/bench`, `perf_gate.py record dev --no-build --baselines <scratch>`, copy only `dev/skatepark_rope/summary.json` into `tools/bench/baselines/dev/` (a plain `record` rewrites all six).
+PX-1 to PX-8a (with PX-6b) are merged. `skatepark_rope` has no `dev` baseline yet, and until it has one `perf_gate.py check dev` stops with exit 2 before it judges any scenario. On a quiet machine: build `//tools/bench`, `perf_gate.py record dev --no-build --baselines <scratch>`, copy only `dev/skatepark_rope/summary.json` into `tools/bench/baselines/dev/` (a plain `record` rewrites all six).
 The `skatepark_rope` baseline from before PX-7 can still be measured at 6a4da8237; both need a quiet machine.
-Next: finish PX-8a (it moves the main hash); then tell the planner, who plans PX-8b.
-Next free issue number: 26-12-22-50 (-36 and -45 to -48 are on `main`).
+Next: the planner plans PX-8b.
+Next free issue number: 26-12-22-53 (-36 and -45 to -49 are on `main`).
 
 ## Leftovers for the cleanup plan (orchestrator)
 
@@ -139,6 +139,7 @@ Next free issue number: 26-12-22-50 (-36 and -45 to -48 are on `main`).
 - PX-7 nits: `updateRopePivots`' step 4 says "clip slightly", it is up to the difference of the end radii less 15 mm, and "the leg cannot cross it" holds for spheres, capsules and straight cylinders only; no test has a far leg behind a round pivot meet a different structure, nor a solid against a flag in `grappleCast`; `SolidSet::single` has no production caller left.
 - PX-2 nits: `authored_actions_test.cc:723-730` allows one tick of regeneration and computes it truncated (7, a medium tick can add 8).
 - PX-6 nits: inline trailing comments in `round_first_hit_test.cc`, `round_joint_test.cc` and `round_on_deployable_test.cc`; the grenade smoke probes half the radius.
+- PX-8a nits: `agent_push_test.cc:162-171` tests determinism by calling twice, which GUIDELINES forbids for state-free functions (the plan asked for it); on a widening frustum's own axis the level exit goes along -x while `collision.hpp:354` says +x; `capsuleSphereOverlap` gives no bound for the number of pushes (three for a 1200 mm axis at a 400 mm sphere).
 - PX-6b nits: two comments broken mid-sentence by the formatter (`touched_solids.cpp:57-59`, `touched_solids.hpp:57-59`); `touchedSolids` does not say that a motion parallel to a face within rounding may count either way; `asLengths` stands in `projectile.cpp` and `touched_solids.cpp`, `toLength` in `first_hit.cpp` does the same.
 
 ## Held playtest steps (orchestrator)
@@ -151,6 +152,12 @@ PX-1 to PX-4 need none; their effects are asserted by tests.
   - Correct: the bowl carries you round without a stop; at the rim and at the end face you stop at the drawn surface and slide along it.
   - Wrong: a hard stop or a kick in the middle of a bowl; you sink into the end face and are pushed out sideways.
   - Over-corrected: you hang on an edge that is drawn smooth, or stop in the air in front of a face.
+
+- P-MOV-45 (provisional id) Two players on one spot. `./play --host` and a second client `./play --connect 127.0.0.1`, same team, `ubd_skatepark`, 3D.
+  - Walk into each other in a corner of a building, then against a flat wall, then on a steep slope, one of you jetting down onto the other last.
+  - Correct: you slide apart along the wall or slope within an instant, on both screens; from above the upper one stands on the other's head.
+  - Wrong: one sinks into the floor or wall, pops up onto the other's head, or both jitter.
+  - Over-corrected: you are thrown apart, or bounce before you touch.
 
 ## Branch end
 
