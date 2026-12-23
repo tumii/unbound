@@ -8,6 +8,7 @@
 #include <limits>
 #include <numbers>
 
+#include "unbound/common/golden_section.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/grapple.hpp"
@@ -193,38 +194,6 @@ Vec3<double> circlePoint(CircleArc const& circle, double angle_rad) {
            (circle.u * std::cos(angle_rad) + circle.v * std::sin(angle_rad)) * circle.radius_mm;
 }
 
-/// \brief The angle in [`low_rad`, `high_rad`] at which a rope from `far_mm` over `circle` to
-///   `owner_mm` is shortest, by golden section.
-double shortestAngle(CircleArc const& circle, double low_rad, double high_rad,
-                     Vec3<double> const& far_mm, Vec3<double> const& owner_mm) {
-    constexpr int k_search_steps = 40;
-    constexpr double k_golden = std::numbers::phi - 1.0;
-    auto const detour = [&](double angle_rad) {
-        Vec3<double> const point = circlePoint(circle, angle_rad);
-        return length(point - far_mm) + length(point - owner_mm);
-    };
-    double left = high_rad - (high_rad - low_rad) * k_golden;
-    double right = low_rad + (high_rad - low_rad) * k_golden;
-    double left_detour = detour(left);
-    double right_detour = detour(right);
-    for (int step = 0; step < k_search_steps; ++step) {
-        if (left_detour <= right_detour) {
-            high_rad = right;
-            right = left;
-            right_detour = left_detour;
-            left = high_rad - (high_rad - low_rad) * k_golden;
-            left_detour = detour(left);
-        } else {
-            low_rad = left;
-            left = right;
-            left_detour = right_detour;
-            right = low_rad + (high_rad - low_rad) * k_golden;
-            right_detour = detour(right);
-        }
-    }
-    return 0.5 * (low_rad + high_rad);
-}
-
 /// \brief The tangent of `circle` where a rope from `far_mm` to `owner_mm` is shortest near
 ///   `near_mm`, wrapped at `radius_mm`; nullopt for a circle shrunk to a point.
 /// \detail Searched within k_search_reach_rad of `near_mm`'s angle, inside the circle's range. The
@@ -255,7 +224,10 @@ std::optional<RopeAxis> circleTangent(CircleArc circle, Vec3<double> const& far_
         low = std::clamp(low, circle.from_rad, circle.to_rad);
         high = std::clamp(high, circle.from_rad, circle.to_rad);
     }
-    double const best = shortestAngle(circle, low, high, far_mm, owner_mm);
+    double const best = goldenSectionMinimum(low, high, [&](double angle_rad) {
+        Vec3<double> const point = circlePoint(circle, angle_rad);
+        return length(point - far_mm) + length(point - owner_mm);
+    });
     double const end_rad = k_range_end_mm / circle.radius_mm;
     bool const at_start = !closed && best - circle.from_rad < end_rad;
     bool const at_end = !closed && circle.to_rad - best < end_rad;

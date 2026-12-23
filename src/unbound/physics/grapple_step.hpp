@@ -155,8 +155,12 @@ enum class RopeUpdate : std::uint8_t { k_intact, k_snapped };
 ///      sweep anchor->Y against S alone touches S (at c with normal n), the rope enters S:
 ///      - box/wedge/frustum side/sphere/capsule: classify as in 3 with that contact, A = anchor,
 ///        P = Y, and append;
-///      - frustum top or bottom face (n_S vertical): `k_point` at the rim point toward Y, a rope
-///        radius outside the rim and beyond the face, appended.
+///      - frustum top or bottom face (n_S vertical): `k_point` on the rim, a rope radius outside
+///        it and beyond the face, appended: at the point where the rope anchor->rim->Y is
+///        shortest, of the points Y can see. With a_Y the angle of Y about the frustum's axis, rho
+///        its distance from the axis and R_Y = rim radius + rope_radius + taper * (Y.z - the rim
+///        point's z), those lie within acos(R_Y / rho) of a_Y (for rho <= R_Y at a_Y alone), on
+///        the short way round from a_Y to the anchor's angle.
 ///      An arc or bend is not convex, so its leg is swept wherever Y lies, from s_S + n_S *
 ///      rope_radius (which is A too) to Y against S alone; a contact is classified as in 3 and
 ///      appended. No pivot, or one there is no room for, snaps the rope.

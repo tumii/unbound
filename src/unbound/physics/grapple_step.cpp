@@ -24,6 +24,7 @@
 #include "src/unbound/world/structure_frame.hpp"
 #include "src/unbound/world/structure_grid.hpp"
 #include "src/unbound/world/volume_sample.hpp"
+#include "unbound/common/golden_section.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/weapon/grapple.hpp"
@@ -567,6 +568,57 @@ bool wrapOwnerLeg(RopeSetting const& rope, AgentGrapple& grapple, bool front_cla
     return true;
 }
 
+/// \brief Where a rope hooked at `anchor_mm` on the flat top (`top`) or bottom of `frustum` bends
+///   over the rim toward `y_mm`: the point where it is shortest, of those `y_mm` can see.
+/// \detail The rim circle lies a rope radius outside the rim and beyond the face. With a_y the
+/// angle
+///   of `y_mm` about the frustum's axis, rho its distance from the axis and R_y the radius at its
+///   height of the cone through that circle, it sees the circle within acos(R_y / rho) of a_y, for
+///   rho <= R_y only at a_y. Searched from a_y the short way round toward the anchor's angle: the
+///   length can have two minima there, so the best of k_rim_steps equal steps is refined by golden
+///   section between its two neighbours. For `y_mm` on the axis a_y is the anchor's angle.
+/// \pre `frustum.kind == StructureKind::k_frustum`.
+Vec3<double> rimPointInSight(StructurePrimitive const& frustum, bool top,
+                             Vec3<double> const& anchor_mm, Vec3<double> const& y_mm) {
+    constexpr int k_rim_steps = 16;
+    double const outward = top ? 1.0 : -1.0;
+    double const rim_mm = (top ? frustum.top_radius_mm : frustum.radius_mm) + k_rope_radius_mm;
+    Vec3<double> const centre{
+        frustum.center_x_mm, frustum.center_y_mm,
+        frustum.center_z_mm + outward * (frustum.half_z_mm + k_rope_radius_mm)};
+    auto const rim_point = [&](double angle_rad) {
+        return centre + Vec3<double>{std::cos(angle_rad), std::sin(angle_rad), 0.0} * rim_mm;
+    };
+    auto const rope_length = [&](double angle_rad) {
+        Vec3<double> const point = rim_point(angle_rad);
+        return length(point - anchor_mm) + length(point - y_mm);
+    };
+    Vec3<double> const to_anchor = anchor_mm - centre;
+    Vec3<double> const to_y = y_mm - centre;
+    double const anchor_rad = std::atan2(to_anchor.y, to_anchor.x);
+    double const distance_mm = std::hypot(to_y.x, to_y.y);
+    double const y_rad = distance_mm > 0.0 ? std::atan2(to_y.y, to_y.x) : anchor_rad;
+    double const taper =
+        ropePivotAxis(frustum, RopePivotKind::k_round, 0, anchor_mm, y_mm, y_mm, k_rope_radius_mm)
+            ->taper;
+    double const radius_at_y_mm = rim_mm + taper * to_y.z;
+    if (distance_mm <= radius_at_y_mm) return rim_point(y_rad);
+
+    double const sight_rad = std::acos(std::clamp(radius_at_y_mm / distance_mm, -1.0, 1.0));
+    double const way_rad = std::clamp(std::remainder(anchor_rad - y_rad, 2.0 * std::numbers::pi),
+                                      -sight_rad, sight_rad);
+    auto const step_angle = [&](int step) { return y_rad + way_rad * step / k_rim_steps; };
+    int best_step = 0;
+    for (int step = 1; step <= k_rim_steps; ++step) {
+        if (rope_length(step_angle(step)) < rope_length(step_angle(best_step))) best_step = step;
+    }
+    auto const [low, high] = std::minmax(
+        {step_angle(std::max(best_step - 1, 0)), step_angle(std::min(best_step + 1, k_rim_steps))});
+    double const refined = goldenSectionMinimum(low, high, rope_length);
+    double const best = step_angle(best_step);
+    return rim_point(rope_length(refined) <= rope_length(best) ? refined : best);
+}
+
 /// \brief Step 5 of `updateRopePivots`: the rope entering the anchor's own structure.
 /// \detail Y is the last pivot's far contact, or the owner end. The rope enters a convex structure
 ///   when Y lies behind the face plane at the anchor and the leg from the anchor to Y, swept
@@ -597,20 +649,9 @@ bool wrapAnchorStructure(RopeSetting const& rope, AgentGrapple& grapple) {
     switch (structure.kind) {
         case StructureKind::k_frustum:
             if (std::abs(surface.normal.z) > 0.999) {
-                double const face_sign = surface.normal.z > 0.0 ? 1.0 : -1.0;
-                double const face_z = structure.center_z_mm + face_sign * structure.half_z_mm;
-                double const rim = face_sign > 0.0 ? structure.top_radius_mm : structure.radius_mm;
-                Vec3<double> outward{y.x - structure.center_x_mm, y.y - structure.center_y_mm, 0.0};
-                if (length(outward) <= 0.0) {
-                    outward = {anchor_mm.x - structure.center_x_mm,
-                               anchor_mm.y - structure.center_y_mm, 0.0};
-                }
-                if (length(outward) <= 0.0) outward = {1.0, 0.0, 0.0};
-                Vec3<double> const rim_point =
-                    Vec3<double>{structure.center_x_mm, structure.center_y_mm,
-                                 face_z + face_sign * k_rope_radius_mm} +
-                    unit(outward) * (rim + k_rope_radius_mm);
-                pivot = pointPivot(anchor_structure, rim_point);
+                pivot =
+                    pointPivot(anchor_structure,
+                               rimPointInSight(structure, surface.normal.z > 0.0, anchor_mm, y));
                 break;
             }
             [[fallthrough]];
