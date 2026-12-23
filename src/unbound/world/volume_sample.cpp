@@ -774,8 +774,7 @@ ShapeBoundary wallBoundary(Region const& r, double x, double y) {
 constexpr double k_edge_box_slack_mm = 0.01;
 
 /// \brief Whether the box around edge a-b is farther than `reach + k_edge_box_slack_mm` from the
-/// box
-///   [x_lo, x_hi] x [y_lo, y_hi]; if so, no point of the edge is within `reach` of any point of it.
+///   box [x_lo, x_hi] x [y_lo, y_hi]; if so, no point of the one is within `reach` of the other.
 /// \detail False for an infinite `reach`. Pure.
 bool edgeBeyond(RegionPoint const& a, RegionPoint const& b, double x_lo, double x_hi, double y_lo,
                 double y_hi, double reach) {
