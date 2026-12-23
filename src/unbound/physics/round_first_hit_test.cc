@@ -281,7 +281,8 @@ TEST(RoundFirstHitTest, ARoundOnASlabStillStopsAtTheThinWallAhead) {
     map.structures.push_back(wallAt(k_wall_x, 100.0));
     for (WeaponType const w : k_bouncers) {
         double const radius = contactRadius(w);
-        for (double const height : {0.0, 1.0, -1.0}) {  // touching, just above, slightly inside
+        // Touching, just above, slightly inside.
+        for (double const height : {0.0, 1.0, -1.0}) {
             SCOPED_TRACE(::testing::Message() << nameOf(w) << " " << height << " mm off the slab");
             ProjectileState const next = stepProjectile(
                 roundAt(w, {0.0, 0.0, k_slab_top + radius + height}, {100'000.0, 0.0, 0.0}), map,
@@ -358,8 +359,10 @@ TEST(RoundFirstHitTest, ABallRollingOnABoxTopKeepsItsHorizontalSpeed) {
 TEST(RoundFirstHitTest, ARoundTouchingABoxEdgeOrCornerDoesNotGetIntoIt) {
     struct Touch {
         WeaponType weapon;
-        V offset;                    // from the touched point to the centre
-        std::vector<double> edge_y;  // the touched points' y on the box's -x top edge
+        // From the touched point to the centre.
+        V offset;
+        // The touched points' y on the box's -x top edge.
+        std::vector<double> edge_y;
     };
     std::vector<Touch> const touches{
         {WeaponType::k_grenade_bouncy_explosive, {-42.0, 0.0, 56.0}, {700.0, 1100.0}},
@@ -402,7 +405,8 @@ TEST(RoundFirstHitTest, ARoundTouchingABoxEdgeOrCornerDoesNotGetIntoIt) {
 }
 
 TEST(RoundFirstHitTest, APartOnAYawedWedgesFootEdgeDoesNotEndInsideIt) {
-    constexpr double k_half = 1000.0;  // a 45 degree ramp
+    // A 45 degree ramp.
+    constexpr double k_half = 1000.0;
     double const speed = launchSpeedMmPerSecond(WeaponType::k_boom_blaster);
     V const foot{0.0, 0.0, 3000.0};
     for (double const yaw : {0.0, 0.3, 1.1, 2.5, 4.0}) {
@@ -563,7 +567,8 @@ TEST(RoundFirstHitTest, ARoundOnTheFloorStopsAtALowBoxStandingBeforeARegionWall)
 }
 
 TEST(RoundFirstHitTest, ASolidOverheadChangesNothingForARoundOnTheFloorBeforeARegionWall) {
-    for (double const height : {0.0, 100.0, 200.0}) {  // 0: no box, the divider itself is met
+    // 0: no box, the divider itself is met.
+    for (double const height : {0.0, 100.0, 200.0}) {
         GameMap open = halfHeightDivider();
         if (height > 0.0) open.structures = {guardBox(height)};
         for (WeaponType const w : k_floor_rounds) {

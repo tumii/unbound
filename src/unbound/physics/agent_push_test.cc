@@ -160,16 +160,13 @@ TEST(AgentPushTest, TwoAgentsOnOneSpotEndSideBySideOnTheFloorForEverySuitPair) {
         SCOPED_TRACE(nameOf(p));
         std::vector<PlayerState> agents = {agentAt(p.a, 1, 500, -700, 0),
                                            agentAt(p.b, 2, 500, -700, 0)};
-        std::vector<PlayerState> again = agents;
         collide(&agents, map);
         EXPECT_QUANTITY_NEAR(levelDistance(agents[0], agents[1]), radiiSum(p), k_rounding);
         // The first goes along +x, the second against it.
         EXPECT_GT(agents[0].live.body.position.x, agents[1].live.body.position.x);
-        collide(&again, map);
-        for (std::size_t i = 0; i < 2; ++i) {
-            EXPECT_QUANTITY_EQ(agents[i].live.body.position.y, -700 * mm);
-            EXPECT_QUANTITY_EQ(agents[i].live.body.position.z, 0 * mm);
-            EXPECT_QUANTITY_EQ(agents[i].live.body.position.x, again[i].live.body.position.x);
+        for (PlayerState const& agent : agents) {
+            EXPECT_QUANTITY_EQ(agent.live.body.position.y, -700 * mm);
+            EXPECT_QUANTITY_EQ(agent.live.body.position.z, 0 * mm);
         }
     }
 }

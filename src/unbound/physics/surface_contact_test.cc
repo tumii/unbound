@@ -706,21 +706,27 @@ TEST(StructureGridEqualityTest, AnExtraOnTheRoofIsReportedUnderItsExtraIndex) {
     EXPECT_TRUE(crate_hit);
 }
 
-TEST(StructureGridEqualityTest, ABodySphereTouchingABoundingSphereAndOneMillimetreFartherMatch) {
+// The grid files a structure by its structureGridBox: a sphere body that touches the middle of each
+// face of that box, then 1 mm farther out.
+TEST(StructureGridEqualityTest, ABodySphereTouchingAGridBoxFaceAndOneMillimetreFartherMatch) {
     GriddedMap const& g = griddedMap();
     SolidSet const grid{g.map, g.extras};
-    double const diag = 1.0 / std::sqrt(3.0);
     for (std::size_t i = 0; i < g.map.structures.size(); i += 37) {
-        BoundingSphere const s = boundingSphere(g.map.structures[i]);
+        StructureBox const filed = structureGridBox(g.map.structures[i]);
+        Vec3<double> const middle = (filed.min_mm + filed.max_mm) * 0.5;
+        Vec3<double> const half = (filed.max_mm - filed.min_mm) * 0.5;
         for (double const radius_mm : {400.0, 900.0}) {
             for (double const extra_mm : {0.0, 1.0}) {
-                // A degenerate (sphere) body whose sphere touches the solid's, then 1 mm off.
-                double const d = asMm(s.radius) + radius_mm + extra_mm;
+                double const off = radius_mm + extra_mm;
                 for (Vec3<Length> const& dir :
-                     {pos(d, 0, 0), pos(0, -d, 0), pos(d * diag, d * diag, d * diag)}) {
-                    Vec3<Length> const p = s.center + dir;
-                    SCOPED_TRACE(::testing::Message() << "structure " << i << " radius "
-                                                      << radius_mm << " extra " << extra_mm);
+                     {pos(half.x + off, 0, 0), pos(-half.x - off, 0, 0), pos(0, half.y + off, 0),
+                      pos(0, -half.y - off, 0), pos(0, 0, half.z + off),
+                      pos(0, 0, -half.z - off)}) {
+                    Vec3<Length> const p = pos(middle.x, middle.y, middle.z) + dir;
+                    SCOPED_TRACE(::testing::Message()
+                                 << "structure " << i << " radius " << radius_mm << " extra "
+                                 << extra_mm << " at " << asMm(p.x) << ", " << asMm(p.y) << ", "
+                                 << asMm(p.z));
                     expectQueriesEqual(grid, g.plain, p, p, radius_mm * mm);
                 }
             }

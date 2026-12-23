@@ -69,8 +69,10 @@ WorldState roundFacingBox(WeaponType w, std::int64_t speed_mm_s, std::uint8_t ow
 
 /// \brief What one tick did to the box.
 struct Outcome {
-    std::int32_t expected = 0;  ///< directImpactHitpoints, immovable, at the round's pre-step speed
-    std::int32_t removed = 0;   ///< hitpoints the box lost
+    /// directImpactHitpoints, immovable, at the round's pre-step speed
+    std::int32_t expected = 0;
+    /// hitpoints the box lost
+    std::int32_t removed = 0;
     std::vector<DeployableDamageEvent> events;
     WorldState next;
 };
@@ -164,7 +166,8 @@ TEST(RoundOnDeployableTest, AShockwavePartAtLaunchSpeedNeverPassesAThinBox) {
 }
 
 TEST(RoundOnDeployableTest, ARoundOnTheFloorStopsAtAThinBoxStandingBeforeARegionWall) {
-    GameMap const map = halfHeightDivider();  // its near side at y = 200
+    // The divider's near side is at y = 200.
+    GameMap const map = halfHeightDivider();
     constexpr std::int64_t k_face_mm = 300;
     constexpr std::int64_t k_half_thickness_mm = 25;
     for (WeaponType const w : {WeaponType::k_boom_blaster, WeaponType::k_grenade_launcher_s,

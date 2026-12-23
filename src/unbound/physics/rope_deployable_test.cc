@@ -20,6 +20,7 @@
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/structure_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/weapons.hpp"
@@ -877,6 +878,83 @@ TEST(RopeDeployableLetGoTest, ABlastThatReachesTheRopeCutsItInItsOwnTickWithTheC
     ASSERT_TRUE(blastBehindTheBox(&scene, 500 * mm));
     expectIdle(scene.rope());
     EXPECT_GE(scene.cooldown(), armFloor());
+}
+
+// The hover mine row's blast radius: what a mine of `payload` explodes with.
+ExactLength mineBlastRadius(weapon::PayloadType payload) {
+    Explosion blast;
+    blast.source_weapon = weapon::armThrowWeapon(weapon::ImpactBehavior::k_hover, payload);
+    return exactLengthFromMm(
+        static_cast<std::int64_t>(explosionRadius(blast).numerical_value_in(mm)));
+}
+
+// A mine's blast starts at its centre and reaches a hook on a mine of the game's size, so the
+// explosive mine here is as long as its blast; a rubber mine keeps its size, its burst cuts
+// nothing.
+TEST(RopeDeployableLetGoTest, AMineWhoseBlastSparesTheRopeFreesItOnTheNextTickWithoutTheCooldown) {
+    for (weapon::PayloadType const payload :
+         {weapon::PayloadType::k_explosive, weapon::PayloadType::k_rubber}) {
+        SCOPED_TRACE(::testing::Message() << "payload " << static_cast<int>(payload));
+        DeployableState mine = deployableAt(7, pointAt(20'000, 0, 5000), DeployableKind::k_mine);
+        mine.spawn.payload = payload;
+        if (payload == weapon::PayloadType::k_explosive) {
+            mine.spawn.half_extents.x = mineBlastRadius(payload);
+        }
+        Scene scene(pointAt(0, 0, 0), {mine});
+        ASSERT_TRUE(scene.hook(7, Face::k_side));
+        scene.world.agents[0].live.arm.cooldown_remaining = 0 * ns;
+
+        // Armed, and its nearest agent, the owner, farther off than it was: stepMine detonates it.
+        DeployableLive& live = scene.world.deployables[0].live;
+        live.mine_arm_remaining_ns = 0 * ns;
+        live.mine_armed = true;
+        live.mine_alert = true;
+        live.mine_nearest_mm = 1;
+        scene.stepHeld();
+        ASSERT_EQ(find(scene.world, 7), nullptr) << "it did not detonate";
+        ASSERT_FALSE(scene.world.explosions.empty());
+        EXPECT_TRUE(scene.holds(7)) << "the rope outlives its mine by the rest of that tick";
+        EXPECT_EQ(scene.cooldown(), 0 * ns);
+
+        scene.stepHeld();
+        expectIdle(scene.rope());
+        EXPECT_EQ(scene.cooldown(), 0 * ns);
+    }
+}
+
+TEST(RopeDeployableLetGoTest, AProtectorItsOwnerReplacesFreesTheRopeInTheSameTick) {
+    Scene scene(pointAt(0, 0, 0),
+                {deployableAt(7, pointAt(12'000, 0, 5000), DeployableKind::k_protector_turret)});
+    scene.world.deployables[0].spawn.owner = k_shooter;
+    ASSERT_TRUE(scene.hook(7, Face::k_side));
+    scene.world.agents[0].live.arm.cooldown_remaining = 0 * ns;
+
+    PlayerState placer = agentAt(k_shooter, pointAt(0, -8000, 0));
+    placer.spawn.suit_type = suit::SuitType::k_heavy;
+    placer.spawn.arm_weapon = weapon::WeaponType::k_protector;
+    placer.live.arm.item = ArmItem::k_protector_turret;
+    placer.live.arm.items_ready = armCapacity(placer.spawn.suit_type, placer.live.arm.item);
+    ASSERT_GT(placer.live.arm.items_ready, 0);
+    scene.world.agents.push_back(placer);
+
+    std::int64_t const spinup =
+        toNanos(armSpinupNs(ArmItem::k_protector_turret)) / k_physics_tick_ns;
+    for (std::int64_t t = 0; t < spinup + 100 && find(scene.world, 7) != nullptr; ++t) {
+        ASSERT_TRUE(scene.holds(7)) << "the rope went before the protector, tick " << t;
+        PlayerInputState place;
+        place.controls.aim_target = pointAt(3000, -8000, 0);
+        place.intents.throw_held = t < spinup;
+        WorldInput in;
+        in.agent_inputs = {PlayerInputState{}, place};
+        AgentBody const body = scene.world.agents[0].live.body;
+        scene.world = stepWorld(scene.world, in, scene.map);
+        scene.world.agents[0].live.body = body;
+    }
+    ASSERT_EQ(find(scene.world, 7), nullptr) << "it was never replaced";
+    ASSERT_EQ(scene.world.deployables.size(), 1u);
+    ASSERT_EQ(scene.world.deployables[0].spawn.kind, DeployableKind::k_protector_turret);
+    expectIdle(scene.rope());
+    EXPECT_EQ(scene.cooldown(), 0 * ns);
 }
 
 // End to end from the throw key: the hook flies to a box on a tower, the rope pulls the owner and
