@@ -1,0 +1,248 @@
+# PLAN-rope-pivots: a rope bends where the solid is, and does not follow the view
+
+Status: ready
+Branch: feature/physics-exact
+Pair: high
+Backlog source: none; first half of piece PX-9 of `PLAN-RUNWAY-physics-exact.md`, findings R2, R3, R4 and R7 of the physics review, ISSUES 26-10-25-08, 26-11-24-13, 26-12-22-35
+Concept sources: none
+Owner of the plan: planner + developer.
+
+## Goal
+
+A player who swings on a rope can turn the view beside a wall without losing the rope.
+The rope goes over the rim of a half pipe, lies round a pipe and a tapered tower, and bends at the real edges of a tilted block instead of cutting through them or snapping.
+It straightens again as soon as the way is free.
+
+## Scope
+
+- In:
+  - the rope's owner end in the simulation is the capsule centre (R2, 26-10-25-08);
+  - an edge pivot the rope has left at the end of its edge goes away (R3);
+  - pipes and bends: rims are edges, the outer shell is round, and a rope anchored on one is tested against it (R4, R7);
+  - tapered frustums as cones (26-12-22-35), edges of pitched and rolled boxes and wedges (26-11-24-13).
+- Out:
+  - the deployable as a target (R6): its own plan, the second half of PX-9;
+  - thin bars the rope jumps between two ticks (R5); ropes over a tower's rim or a capsule's cap; the exact shape of a bend's shell: see "Issues to file";
+  - more than two pivots or a second edge: the budget stays (runway decision: "snaps at the second edge");
+  - band, cuts, hook flight, cooldowns and every tuning number; the terrain test along the legs.
+
+## Current state
+
+- `updateRopePivots` (`src/unbound/physics/grapple_step.cpp`) solves the pivots from the launcher muzzle, `grappleOwnerEnd`, which turns with the view. The band is measured from the capsule centre (`agentCenter`, same file) through those pivots. The muzzle stands up to about 0.95 m from the centre and can lie behind a wall (ISSUE 26-10-25-08, and the file comment "Two owner ends" in `grapple_step.hpp`).
+- `solvePivot` (`unbound/kinematics/rope.cpp`) clamps an edge's contacts to the edge and always holds while the angle is positive, so the rope hangs on a corner it could leave.
+- `classifyContact` gives an arc or a bend a `k_point` at the contact. The next touch gives another point, the third snaps the rope. `wrapAnchorStructure` (step 5) snaps a rope that enters its anchor's pipe, but looks only when the owner is behind the anchor's face plane, so a rope anchored inside a half pipe runs through its wall.
+- `frustumSide` takes one radius for a cone, `localToWorld` applies the yaw only.
+- The wire carries `kind`, `structure`, `feature`, `winding` and the angle for every pivot, and `checkedRopePivot` (`src/unbound/sync/serialization.cpp`) does not limit `feature`. New features need no format change.
+- Both renderers call `ropePath` with the muzzle, and `grappleRopeGeometry` (`src/unbound/animation/grapple_pose.hpp`) replaces the first point by the drawn launcher.
+
+## Design
+
+Modules: `//unbound/kinematics:rope`, `physics:sim`, two call sites in `render/`. One new dependency inside `unbound/`: `kinematics:rope` on the suit table in `unbound/common` (for the capsule height), an allowed direction. No thread, config key, binding, wire or map format change.
+
+### 1. One owner end
+
+`ropeOwnerEnd(agent)` is the capsule centre. `advanceGrappleHook` (wrapping, flight range, attach length), `applyGrappleTethers` and both renderers use it.
+The hook still leaves the muzzle. `cutRopesByDamage` takes the path from `ropeOwnerEnd` and replaces its first point by `grappleOwnerEnd`, so a round cuts the rope that is drawn.
+The renderers pass `ropeOwnerEnd` to `ropePath`. The drawn rope still starts at the launcher.
+
+### 2. Axes
+
+`RopeAxis` gets `taper`, the radius gained per mm along the direction (0 for all but a frustum); the radius at axial coordinate z is `radius_mm + taper * z`.
+`ropePivotAxis` gets `near_mm`, a point near the bend: the contact when a pivot is inserted, the stored `owner_point` afterwards. Only bends read it.
+
+- **Box, wedge**: `localToWorld` applies yaw, pitch and roll, R = Rz(yaw) Ry(pitch) Rx(roll), as `structureAxes` (`world/structure_frame.hpp`) does. `kinematics` must not include `world`, so it is written out.
+- **Frustum side**: taper = (top radius - bottom radius) / height, radius at the bottom = bottom radius + rope radius * sqrt(1 + taper^2). That is the cone a rope radius off the surface.
+- **Pipe rims**, `k_edge` on `k_arc` and `k_bend`, features 0 to 7. With lo and hi the inner and outer shell radius:
+  - 0 to 3, the two sweep ends: 2 * end + shell (0 inner, 1 outer). None on a full ring. A rounded lip (`ArcEdge::k_rounded`) has feature 2 * end only: one line at (lo + hi) / 2 with the radius (hi - lo) / 2 + rope radius, so the rope rolls over the lip and uses one edge.
+  - 4 to 7, the two open ends: 4 + 2 * end + shell, the end's circle within the sweep. None at a joined end or on a closed bend.
+  - A sweep end of an arc is a straight line, sheared by `slope`. All others are circles. A circle's axis is its tangent at the angle where |P - far| + |P - owner| is least, searched by golden section (40 steps) within 0.3 rad of `near_mm`'s angle and inside the circle's range. The tangent is unlimited, except that it ends at the contact where the range ends.
+- **Pipe shell**, `k_round` feature 0 on `k_arc` and `k_bend`, radius hi + rope radius: for an arc its axis, sheared by `slope`, over its length; for a bend the tangent of its centreline, found as above.
+
+A cylinder stands in for the shell of a sloped arc and of a bend. On a slope it lies outside the pipe by at most hi * (1 - cos(slope angle)); on a bend see "Issues to file".
+
+### 3. Solving
+
+`solvePivot` with taper 0 is unchanged, bit for bit. With a taper:
+
+- the tangent angle and length at each end use the radius at that end's own z;
+- the cone is unrolled: both ends and both contacts in polar coordinates about its apex, the wrapped angle scaled by sin of the half angle. The rope is a straight line there, which gives both contacts. When the unrolled angle between the ends reaches pi, the short way leads over the apex: not holding.
+
+`wrappedLength` gives the length on the cylinder or cone between two contacts. `PivotSolution`, `ropePath` and `pivotArcLength` all use it. `ropePath` draws the arc along the same curve, and also for an edge whose radius is more than 1.5 rope radii (a lip).
+`PivotSolution` gets `clamped`: an edge solution whose free contacts lie beyond the edge's end.
+
+### 4. The per-tick rules, by the steps of `updateRopePivots`
+
+- **Step 2.** A clamped edge pivot goes when the straight leg between its neighbours meets no solid. A shell pivot on an arc or bend goes when either contact is off the shell (below).
+- **Step 3, classification on an arc or bend.**
+  1. The rims within 1000 mm (plus the axis radius) of the leg, nearest first (ties by feature); the first with a holding insertion solve wins, as on a box.
+  2. Else, when the contact lies on the outer shell, the shell; both solved contacts must be on it.
+  3. Else, on a bend, `k_point` at the contact as today.
+  4. Else snap: the rope would run through the wall from inside.
+  "On the shell": the point's distance from the section's centre is at least hi - 100 mm (the contact itself: hi - 1 mm), and its angle lies in the sweep.
+- **Step 3, a second edge.** When the new pivot is not admitted and the front pivot was clamped in step 2, the rope has passed the end of its edge, as at the joint of two flush blocks. Classify the hit again from the neighbour behind the front pivot. When that gives a `k_edge`, and neither the leg to it nor the leg from it to the owner meets a solid (the anchor's structure left out where that leg starts at the anchor), it replaces the front pivot. Else snap.
+- **Step 4.** The last pivot's own structure is left out only when it is convex: not on an arc or bend.
+- **Step 5.** For an arc or bend the leg always is swept, from the anchor's surface point raised by one rope radius along its normal, and a hit is classified as in step 3 instead of snapping. The other shapes keep their face-plane test.
+
+`admits` stays: two pivots, one `k_edge`. A flat rim has two edges, like the top of a wall, so a rope pulled down on the far side snaps at the second one. A rounded lip is one edge and holds.
+
+### Numbers
+
+All are engineering choices, beside the code that uses them: 1000 mm rim reach (walls of 100, 300 and 1000 mm measured); 100 mm shell slack (a bend's cylinder leaves the shell by 93 mm at 1.5 m along a 12 m bend); 0.3 rad and 40 golden-section steps (interval below 1e-8 rad); taper under 1e-6 counts as a cylinder.
+
+### Public API
+
+```cpp
+// unbound/kinematics/rope.hpp
+/// \brief Where the simulation's rope starts: the agent's capsule centre, `position + (0, 0, suit
+///   height / 2)`. Does not turn with the view. Pure.
+/// \pre `agent.spawn.suit_type` valid.
+[[nodiscard]] Vec3<Length> ropeOwnerEnd(PlayerState const& agent);
+
+struct RopeAxis {
+    // ... as today, `radius_mm` now "at t = 0", and:
+    double taper = 0.0;  ///< Radius gained per mm along `direction`; 0 on all but a frustum.
+};
+
+/// \brief ... as today, with `near_mm` a point near the bend: it picks the place on a bend's circles.
+/// \detail ... the shapes and features of Design 2 ...
+[[nodiscard]] std::optional<RopeAxis> ropePivotAxis(StructurePrimitive const& structure,
+                                                    RopePivotKind kind, std::uint8_t feature,
+                                                    Vec3<double> const& far_side_mm,
+                                                    Vec3<double> const& owner_side_mm,
+                                                    Vec3<double> const& near_mm,
+                                                    double rope_radius_mm);
+
+struct PivotSolution {
+    // ... as today, and:
+    bool clamped = false;  ///< An edge the taut rope would leave past one of its ends.
+};
+
+/// \brief The length of a rope lying `wrapped_rad` round `axis` between the axial coordinates
+///   `z_far_mm` and `z_owner_mm`.
+/// \pre `wrapped_rad >= 0`; both ends on the same side of a cone's apex.
+/// \detail Taper 0: the helix, sqrt((radius * wrapped)^2 + dz^2). Else the straight line on the
+///   unrolled cone. Pure.
+[[nodiscard]] double wrappedLength(RopeAxis const& axis, double wrapped_rad, double z_far_mm,
+                                   double z_owner_mm);
+```
+
+- `updateRopePivots`: the `\detail` of steps 2 to 5 is rewritten to section 4. The remark on clipping "slightly into its wider part" in step 4 goes.
+- `grappleOwnerEnd`: where the hook launches from and where the drawn rope and its cuts start.
+- File comment of `grapple_step.hpp`: one owner end for wrapping, range and band; the ISSUE line goes.
+- `unbound/state/rope.hpp`: comments only. `k_edge` also a pipe's rim, `k_round` also a pipe's outer shell, `k_point` a frustum's rim, a capsule's cap, or a bend the rope cannot lie round.
+
+### Evidence
+
+Probe `probes/rope-pivots-1` (`prototype.patch` applies to `d89027a31` with `-p0`; drivers, output). "Today" is that commit's rope. The patch is a measuring aid: its formatting, vectors and repeated clauses are not to be committed.
+
+| | today | this plan |
+|---|---|---|
+| 5 mm beside a wall, view turned once round, 100 ropes: snapped | 100 | 0 |
+| Pole edge 1.1 m away, same turn: band length moves by up to | 99 mm | 0 |
+| Owner rises over a box corner, 400 ropes: still bent at the end; longest detour | 203; 1,287 mm | 0; 0 |
+| same, box tilted up to 0.4 rad: snapped; still bent | 147; 27 | 26; 11 |
+| Over a half pipe's round lip and down outside, walls 100 to 1000 mm, pipe and bend, 720 ropes: snapped | 446 | 0 |
+| same, flat rim, anchored outside, 360 ropes: snapped | 0 | 14 |
+| same, all rims: most rope inside the wall | 3,283 mm | 0 |
+| Along pipe pieces with a round lip, 400 ropes: snapped | 268 | 0 |
+| Round seven tapered towers, 1,792 ropes: snapped | 944 | 0 |
+| Down across a closed straight pipe at 2 m/s, 400 ropes: snapped | 400 | 18 |
+| same at 10 m/s | 255 | 10 |
+| same, closed bend, at 2; 10; 30; 60 m/s | 395; 223; 39; 35 | 171; 167; 147; 91 |
+
+12,000 random ropes on eight maps, owner drifting for up to 2 s: 1,227 snapped today, 787 with this plan; 6,787 ticks with over 60 mm of rope in a solid against 274 of about 1.6 million; 70 ropes that lengthen by over 200 mm in a tick against 15.
+
+- **Bends at 30 m/s and more snap more often than today.** Today's rope holds there because its point lies on the shell while the legs run through the wall.
+- **Flat rims anchored inside the pipe always snap once the owner is below the rim** (at 34 to 133 mm below, by wall thickness). That is the second edge. Today 32 to 34 of 60 snap, the others run through the wall.
+- **Cost of one `updateRopePivots`, least of three runs on a busy machine:** `ubd_rabbit_hole` 23.9 to 31.4 us, `ubd_skatepark` 13.2 to 14.3, `arx_novena_ta` 5.0 to 5.7, `t2_reversion` 2.7 to 2.9, `ubd_drop` 2.1 to 2.2.
+- `solvePivot` on 400,000 random axes with taper 0 gives the same bits as today (`same.cc`).
+- `grapple_test` and `capsule_solid_test` pass with the prototype (the latter with the new argument).
+
+### Blast radius
+
+`bazel query 'rdeps(//..., <target>)'`: `//unbound/kinematics:rope` 483, `physics:sim` 432, `//unbound/state:agent` 966 (comments in `state/rope.hpp`, a step of their own).
+About twelve files: `rope.hpp`, `rope.cpp`, `kinematics/BUILD.bazel`, `state/rope.hpp`, `grapple_step.hpp`, `grapple_step.cpp`, `entity_effects.cpp`, `renderer.cpp`, the pinned hash, three test files. Three modules, about 90 coder turns.
+
+### Derived data
+
+- The main kernel hash moves (its scenario holds a rope). The ski-lock hash has no rope and must not move.
+- Snapshot format and version: unchanged. Maps, layouts, hold tables: none.
+
+## Acceptance criteria
+
+- No code in `physics/` calls `updateRopePivots` or measures the band from a point that depends on the view. `grappleOwnerEnd` is used for the hook's start and the cuts only.
+- `solvePivot` and `ropePath` give bit-identical results for every axis with taper 0 that existed before (box and wedge without pitch and roll, cylinder, sphere, capsule).
+- On a cone, both contacts lie one rope radius off the surface (within 1 mm after rounding), and neither leg meets the cone.
+- The feature numbers of pipes are those of Design 2, and `ropePivotAxis` returns nullopt for every feature Design 2 says does not exist.
+- A rope over a round lip holds one `k_edge`. A second edge still snaps.
+- The snapshot version is unchanged, the ski-lock hash too; the main hash is pinned again.
+- ISSUES 26-10-25-08, 26-11-24-13 and 26-12-22-35 are deleted with their code links.
+- `perf_gate.py check dev`: no scope past its threshold (once the `skatepark_rope` baseline exists, see the runway).
+
+## Test contract
+
+- `ropeOwnerEnd`: per suit, half its height above the feet; the same for any view.
+- `ropePivotAxis`:
+  - tilted box and wedge: the ends of every edge are the corners turned by `structureAxes` of `world/structure_frame.hpp`;
+  - cone: radius and taper at both ends; a cylinder as before;
+  - arc: flat and rounded sweep ends, open and joined ends, a full ring, a slope; bend: the same, plus a closed one. For a circle: the axis touches it, is tangent to it, and follows `near_mm` to the other side.
+- `solvePivot`, `wrappedLength`: on a cone, no sampled path over the surface between the same ends is shorter than the solution (allow the sampling error); a cone of taper 1e-9 agrees with the cylinder; the way over the apex does not hold; `clamped` past either end of an edge and not between them.
+- `updateRopePivots`:
+  - R3: owner rises over a corner, the pivot goes and the length is the direct distance;
+  - round lip: over and down, one edge, legs clear of the pipe; flat rim: the second edge snaps; the same with the anchor inside the pipe, also when the owner is in front of the anchor's face plane;
+  - a straight closed pipe between the ends: one `k_round`, legs clear; its joint to the next piece; a half pipe from outside: the shell, then the rim; a leg from the inside through the wall away from every rim snaps;
+  - a bend: bends and holds, no exact angle;
+  - flush blocks: the owner moves along the top edge past a joint, one edge, no snap; an edge that is not at its end and a second one still snap;
+  - tapered towers: one round pivot, contacts off the surface, legs clear. This replaces `expectOneBendWithItsFarContactInTheSolid` and its two tests.
+- `stepWorld`: an agent 5 mm beside a wall with an attached rope turns the view once round: rope kept, attach length, band length and velocity equal to those of an agent that does not turn. The same with a pivot.
+- `cutRopesByDamage`: a round through the drawn stretch at the muzzle cuts.
+
+These tests pin what this plan changes and are rewritten, not kept: `ConeRadiusIsTakenAtTheNeighboursMeanHeight`, `ConeRadiusClampsToTheTopAndBottom`, `UnsupportedCombinationsAreNullopt` (arc and bend part), `APipeBetweenTheEndsBendsAtAPoint`, `APipeBendBetweenTheEndsBendsAtAPoint`, `APointPivotIsRemovedOnceTheLegIsClear` (use a frustum rim), `AnAnchorOnAPipeWithTheRopeEnteringItSnaps` (it lies round the pipe now).
+`DriftingRopesOnTheSkateparkMatchTheGridlessSolids` finds no rope with two bends any more: give it another seed or more casts, keep the check.
+
+Smoke: none new; the existing grapple smokes cover the entry points.
+Not to be tested: the rim reach, the shell slack, the search's step count, the bend's stand-in cylinder.
+
+## Playtest steps
+
+- `ubd_rabbit_hole` or `ubd_skatepark`, light, `./play`: hook a wall 20 m away, stand against another wall and turn the view all the way round. Correct: rope and pull stay as they are. Wrong: the rope vanishes or the pull jerks.
+- `ubd_tutorial` half pipe with the round lip: hook its inner wall from inside, jet out over the lip and down the outside. Correct: the rope lies over the lip and holds you. Wrong: it cuts through the wall or vanishes at the lip.
+- `ubdev_rolling_hills` (`/dev_test_map ubdev_rolling_hills`): swing with the rope across the closed straight pipe from outside. Correct: it bends smoothly round the pipe and comes off again on the way back. Wrong: a sharp kink that sticks, or a rope through the pipe. On a curved pipe (`ubd_skatepark`) it may snap; note how often that disturbs.
+- `ubd_drop`: wind the rope round a tower that narrows upward. Correct: turns lie on the surface. Wrong: turns sunk into the tower or hovering off it, or a snap on a clear line.
+
+In P-WPN-20 the words "rope over a pipe bends at a point" become "rope over a pipe lies round it".
+
+## Issues to file (orchestrator, when this lands)
+
+- low, physics: **a rope over a tower's rim or a capsule's cap still bends at points.** The third touch snaps it: at 2 m/s across the rim 383 of 400 (tower) and 342 of 400 (capsule), as today (`probes/rope-pivots-1`, `rim.cc`). A frustum's rim could be an edge like a pipe's open end, a cap a sphere.
+- low, physics: **a rope across a curved pipe snaps in up to two of five runs.** Its stand-in cylinder leaves the shell, so the rope takes a point or a second bend. Figures in the table above.
+- low, physics: **a rope jumps over thin bars between two ticks** (R5 of the review). It needs a test of the area the leg swept.
+- nit, physics: **a rope over the corner of a tilted box can hang there or snap** when the owner rises over it (26 of 400 snap, 11 stay bent, up to 892 mm longer than the straight way).
+
+## Sequencing
+
+1. Comments of `unbound/state/rope.hpp`.
+2. `rope.hpp`, `rope.cpp`: taper, tilt, `near_mm`, `clamped`, `wrappedLength`; callers pass the new argument. Everything untilted and untapered stays identical.
+3. Pipe rims and shell in `ropePivotAxis`; the rules of Design 4.
+4. `ropeOwnerEnd` in the simulation and the renderers.
+5. Issues, hash.
+
+Nothing else on the branch touches these files; PX-10 can run in parallel. The second half of PX-9 changes `grapple_step` too and comes after.
+
+## Open questions
+
+None.
+
+## Ready checklist (planner)
+
+- [x] Every function in the API sketch has `\brief`, and `\pre` where a precondition is real.
+- [x] Every number has a source, and every criterion and Design sentence was recomputed from those numbers.
+- [x] Every "Current state" claim and every relied-on library behaviour is cited from code read for this plan.
+- [x] Geometric, manoeuvre or search premises carry a probe result (`probes/rope-pivots-1`, `BASE`); derived data is listed.
+- [x] Playtest steps hold only what a human must see, in absolute terms, and name the steps they supersede.
+- [x] Playtest and issue IDs are free or exist; no "with tests" in coder steps.
+- [x] No new dependency edge violates MAP.md; no include cycle.
+- [x] Blast radius filled in; shared-header edits are a step of their own; the plan fits the size limit.
+- [x] Simulation invariants in GUIDELINES.md hold (pure `stepWorld`, fixed-point state, affine time).
+- [x] Acceptance criteria and test contract cover every "In" scope line.
+- [x] Open questions empty.
