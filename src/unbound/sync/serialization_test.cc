@@ -2719,14 +2719,14 @@ TEST(SerializationTest, GrappleTetherFieldsRoundTripForAFlagTarget) {
     EXPECT_EQ(agent.live.grapple.attach_length_mm, 8000);
 }
 
-// grapple_state.hpp's own range check: k_flag (3) is the last legal GrappleTargetKind value, so it
-// must round-trip; k_grapple_target_kind_count (4) -- one past it -- must be rejected.
-TEST(SerializationTest, GrappleTargetAcceptsFlagAndRejectsKGrappleTargetKindCount) {
+// The grapple target's range check: k_deployable (4) is the last legal GrappleTargetKind value, so
+// it must round-trip; k_grapple_target_kind_count (5) -- one past it -- must be rejected.
+TEST(SerializationTest, GrappleTargetAcceptsDeployableAndRejectsKGrappleTargetKindCount) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
-    world.agents[0].live.grapple.target = GrappleTargetKind::k_flag;
+    world.agents[0].live.grapple.target = GrappleTargetKind::k_deployable;
     EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).agents[0].live.grapple.target,
-              GrappleTargetKind::k_flag);
+              GrappleTargetKind::k_deployable);
 
     world.agents[0].live.grapple.target =
         static_cast<GrappleTargetKind>(k_grapple_target_kind_count);
