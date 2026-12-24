@@ -351,6 +351,24 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "round_launches_test",
+    srcs = ["round_launches_test.cc"],
+    deps = [
+        ":round_launches",
+        "//src/unbound/net:game_events",
+        "//src/unbound/net:launch_offset",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:projectile",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "round_end_respawn",
     srcs = ["round_end_respawn.cpp"],
