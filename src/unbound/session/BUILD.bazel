@@ -1855,6 +1855,14 @@ cc_library(
     ],
 )
 
+# A joined client's event batches that arrived before their world's Welcome; pure, SDL-free.
+cc_library(
+    name = "held_game_events",
+    srcs = ["held_game_events.cpp"],
+    hdrs = ["held_game_events.hpp"],
+    visibility = ["//visibility:public"],
+)
+
 # A joined client's retry of a spawn request whose Welcome never came; pure, SDL-free.
 cc_library(
     name = "spawn_retry",
@@ -1899,6 +1907,7 @@ cc_library(
         ":spawn_retry",
         ":session_sounds",
         ":delayed_spool",
+        ":held_game_events",
         ":correction_smoother",
         ":session_agent",
         ":session_feed",

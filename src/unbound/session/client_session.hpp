@@ -96,14 +96,22 @@ namespace unbound {
 ///   without one. A k_welcome whose map generation differs from the one this client holds is
 ///   adopted as a map change even when SessionInfo::map_name did not change (`/restart`, `/mode`,
 ///   `/map` of the current map): it bypasses the staleness guard and rebuilds the reconstructor,
-///   explosion feed and mine edges as a map change does. A `k_team_assigned` with `forced` set
+///   explosion feed and mine edges as a map change does. A k_game_events batch may arrive before
+///   the Welcome of its world: one of a newer map generation than the held one, or one of the held
+///   generation that arrives while delayed, is kept (HeldGameEvents, session/held_game_events.hpp)
+///   and handled, in arrival order, right after the next k_welcome of its generation dispatched
+///   while not delayed, adopted or not; a restart of the reliable stream drops the kept ones. A
+///   batch of an older generation is dropped. A Welcome that only gives the client its first agent
+///   id keeps the remote end events whose k_fire has not arrived
+///   (RemoteProjectileReconstructor::restartAs). A `k_team_assigned` with `forced` set
 ///   updates the published team and increments `LocalPlayerView::forced_team_moves`; a
 ///   `k_join_refused` prints "kicked by the server" for k_kicked ("the server is full" otherwise)
 ///   and ends the session. Replay recording: a client-role replay::RecordingSession over
 ///   `replay_settings`. Every main-loop iteration starts with `clientTick()` (the handshake loop
 ///   does not tick, so everything received while connecting is recorded at recording time 0);
 ///   every datagram received (the main loop: every unwrapped one) goes to `clientMessage` before
-///   it is dispatched; the handshake's Welcome and every adopted main-loop k_welcome set the
+///   it is dispatched, a k_game_events batch that waits for its Welcome (below) only when it is
+///   released; the handshake's Welcome and every adopted main-loop k_welcome set the
 ///   viewer to its agent id (`clientViewer`), or clear it (`clearClientViewer`) when the id is
 ///   k_unspawned_agent_id; after the predict
 ///   steps, `clientOwnActions(<their actions>)` (empty while the connection is lost); the presented

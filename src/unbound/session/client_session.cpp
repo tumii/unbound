@@ -55,6 +55,7 @@
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/session/correction_smoother.hpp"
 #include "src/unbound/session/delayed_spool.hpp"
+#include "src/unbound/session/held_game_events.hpp"
 #include "src/unbound/session/host_commands.hpp"
 #include "src/unbound/session/joiner_link.hpp"
 #include "src/unbound/session/live_profile.hpp"
@@ -238,8 +239,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // repeat within the session (a stale verdict must never name a fresh action).
     std::uint64_t next_action_seq = 1;
     // map_generation: the map generation of the world the last adopted Welcome carried: a
-    // k_game_events batch of any other generation belongs to another world (one the host has
-    // since changed away from, still being resent by the reliable stream) and is dropped.
+    // k_game_events batch of an older generation belongs to a world the host has since changed
+    // away from (still being resent by the reliable stream) and is dropped; one of a newer
+    // generation waits in `held_events` for its Welcome.
     // awaiting_map_welcome: set by adopt_session_info when an announced map change drops an
     // already-built `client`; consumed by the next k_welcome, which then bypasses the ordinary
     // staleness guard (the fresh world's tick starts back near zero, like a genuine reconnect) and
@@ -560,6 +562,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // ride along with a younger payload's first send or early copies, then follow the ping-fed
     // round-trip timeout. Authored actions never ride it: see `outbox`.
     ReliableStream reliable{joinedClientReliableConfig(), joiner_link.stream_epoch};
+    // Event batches whose Welcome has not been dispatched yet: of a newer map generation, or of the
+    // live match while still delayed. The stream counts them as received, so no copy comes again.
+    HeldGameEvents held_events;
     // The authored actions the host has not acknowledged: every k_inputs datagram carries them
     // until an applied snapshot's actions_received or a verdict covers them, or the late window
     // closes, so a lost datagram delays an action by one tick and nothing else holds it back.
@@ -836,6 +841,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         std::uint32_t const epoch = decodeWelcomeStreamEpoch(raw);
                         if (welcomeRestartsStream(joiner_link, epoch)) {
                             reliable.reset(epoch);
+                            held_events.clear();
                             reliable_restart_pending = false;
                         }
                     }
@@ -845,9 +851,18 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                 // Stray/garbage datagram on an open UDP port: ignore it.
             }
         }
-        for (std::vector<std::byte> const& datagram : datagrams) {
+        std::deque<std::vector<std::byte>> to_dispatch(std::make_move_iterator(datagrams.begin()),
+                                                       std::make_move_iterator(datagrams.end()));
+        while (!to_dispatch.empty()) {
+            std::vector<std::byte> const datagram = std::move(to_dispatch.front());
+            to_dispatch.pop_front();
             try {
                 if (delay.delayed && isUnorderedMatchMessage(messageType(datagram))) continue;
+                if (messageType(datagram) == MessageType::k_game_events &&
+                    held_events.hold(datagram, decodeGameEventsMapGeneration(datagram),
+                                     joiner_link.map_generation, delay.delayed)) {
+                    continue;
+                }
                 replay.clientMessage(datagram);
                 switch (messageType(datagram)) {
                     case MessageType::k_welcome: {
@@ -1291,6 +1306,15 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                     }
                     default:
                         break;  // client never receives hello/input/spawn_request
+                }
+                // The batches that waited for this Welcome come next, also when the Welcome was a
+                // second copy: the first one may have been adopted while still delayed.
+                if (messageType(datagram) == MessageType::k_welcome && !delay.delayed) {
+                    std::vector<std::vector<std::byte>> released =
+                        held_events.take(joiner_link.map_generation);
+                    to_dispatch.insert(to_dispatch.begin(),
+                                       std::make_move_iterator(released.begin()),
+                                       std::make_move_iterator(released.end()));
                 }
             } catch (std::exception const&) {
                 // Stray/garbage datagram on an open UDP port: ignore it.
