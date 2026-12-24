@@ -97,10 +97,6 @@ std::optional<std::uint64_t> proximityAgent(ProjectileState const& round,
 
 }  // namespace
 
-bool isRemoteAgentRound(ProjectileState const& round, std::uint64_t local_agent_id) {
-    return isAgentMintedProjectileId(round.spawn.id) && round.spawn.owner != local_agent_id;
-}
-
 GameClient::GameClient(GameMap map, std::uint64_t local_agent_id, WorldState initial,
                        std::size_t input_log_capacity, std::uint64_t first_action_seq)
     : GameClient(

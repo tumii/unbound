@@ -23,6 +23,16 @@ cc_library(
 )
 
 cc_library(
+    name = "remote_round",
+    hdrs = ["remote_round.hpp"],
+    deps = [
+        "//unbound/game:deployable",
+        "//unbound/game:flag",
+        "//unbound/state:projectile",
+    ],
+)
+
+cc_library(
     name = "rope",
     srcs = ["rope.cpp"],
     hdrs = ["rope.hpp"],

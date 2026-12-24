@@ -17,6 +17,7 @@
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/game/match_phase.hpp"
+#include "unbound/kinematics/remote_round.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/controls.hpp"
@@ -33,11 +34,6 @@ namespace unbound {
 ///   (PredictedTick::explosions). Covers an agent's travel during one step and the step's later
 ///   position changes.
 inline constexpr double k_proximity_lead_clearance_mm = 2'000.0;
-
-/// \brief True iff `round` is a remote agent's round: its id is agent-minted
-///   (isAgentMintedProjectileId, client/remote_projectile_reconstructor.hpp) and
-///   `round.spawn.owner != local_agent_id`. Pure.
-[[nodiscard]] bool isRemoteAgentRound(ProjectileState const& round, std::uint64_t local_agent_id);
 
 /// \brief Where a GameClient's prediction takes remote agents' rounds (isRemoteAgentRound) from.
 enum class RemoteRoundSource : std::uint8_t {

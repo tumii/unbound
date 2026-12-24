@@ -16,8 +16,7 @@
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
-#include "unbound/game/deployable.hpp"
-#include "unbound/game/flag.hpp"
+#include "unbound/kinematics/remote_round.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/deployable.hpp"
 #include "unbound/state/events.hpp"
@@ -62,13 +61,6 @@ inline constexpr MilliMeterF64 k_threat_blast_margin = 2'000.0 * mm;
 ///   weapon::Explosion radius + k_threat_blast_margin), or k_threat_exempt_radius when `w` has no
 ///   weapon::Explosion. Pure.
 [[nodiscard]] MilliMeterF64 threatExemptRadius(weapon::WeaponType w);
-
-/// \brief True iff `projectile_id` is minted by an agent: neither k_deployable_projectile_id_flag
-///   (a turret round or a mine blast) nor k_flag_projectile_id_flag (a flag round) is set. Pure.
-[[nodiscard]] constexpr bool isAgentMintedProjectileId(std::uint64_t projectile_id) {
-    return (projectile_id & (game::k_deployable_projectile_id_flag | k_flag_projectile_id_flag)) ==
-           0;
-}
 
 /// \brief True iff a client prediction can hold `round` as a remote agent's round: its id is
 ///   agent-minted (isAgentMintedProjectileId), its body is not a beam kind
