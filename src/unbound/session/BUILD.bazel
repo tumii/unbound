@@ -2135,6 +2135,7 @@ cc_test(
         "//src/unbound/net:delay_stream",
         "//src/unbound/net:game_events",
         "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_bundle",
         "//src/unbound/net:reliable_stream",
         "//src/unbound/replay:codec",
         "//src/unbound/replay:recording_session",
@@ -2276,6 +2277,7 @@ cc_test(
     deps = [
         ":client_session",
         "//src/unbound/audio:sound_queue",
+        "//src/unbound/audio:sound_types",
         "//src/unbound/net",
         "//src/unbound/net:game_events",
         "//src/unbound/net:messages",
@@ -2297,6 +2299,7 @@ cc_test(
         "//unbound/common:vec3",
         "//unbound/common:weapon",
         "//unbound/game:loadout",
+        "//unbound/kinematics:tuning",
         "//unbound/state:agent",
         "//unbound/state:controls",
         "//unbound/state:ended_round",
