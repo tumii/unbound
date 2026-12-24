@@ -52,6 +52,7 @@ cc_binary(
         "//src/unbound/sync:snapshot_records",
         "//src/unbound/sync:varint",
         "//unbound/common:units",
+        "//unbound/game:loadout",
         "//unbound/state:world",
     ],
 )

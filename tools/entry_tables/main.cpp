@@ -30,14 +30,15 @@
 #include "tools/entry_tables/corpus.hpp"
 #include "tools/entry_tables/train.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/game/loadout.hpp"
 #include "unbound/state/world.hpp"
 
 // tools/entry_tables: the probability table of the agent entry coding.
 //   extract <replay> <out> <start_s> <duration_s>  a training file from a recording, 20 frames/s
 //   train                                          writes src/unbound/sync/agent_model_data.inc
 //   report                                         sizes and speed on the training files
-// `train` and `report` read the committed training files. Exit codes: 0 success, 1 an unreadable
-// file or a failed write, 2 a bad argument.
+// Seconds are 0 to 1e9. `train` and `report` read the committed training files. Exit codes:
+// 0 success, 1 an unreadable file or a failed write, 2 a bad argument.
 
 namespace {
 
@@ -50,6 +51,8 @@ constexpr std::int64_t k_frame_step_ns = 50'000'000;
 constexpr std::int64_t k_network_base_age_ns = 150'000'000;
 constexpr std::int64_t k_delay_base_age_ns = 50'000'000;
 constexpr int k_timing_passes = 20;
+/// \brief The longest time an argument may name; in ns it stays well inside 64 bits.
+constexpr double k_max_seconds = 1e9;
 
 /// \brief `path` resolved against $BUILD_WORKING_DIRECTORY when set (bazel run), else as given.
 std::filesystem::path resolvePath(std::string const& path) {
@@ -123,6 +126,8 @@ struct PreparedEntry {
 };
 
 /// \brief `agent` with the countdowns, expiry ticks of `tick_ns`, turned into remaining times.
+/// \detail Names every countdown of the record: each field walkAgent predicts to run down. One that
+///   is missing here would stay an expiry tick in the report's delay stream entries.
 AgentFields withRemainingTimes(AgentFields agent, std::int64_t tick_ns) {
     auto const convert = [&](AgentField f, std::int64_t k) {
         if (agent[f] != 0) agent[f] = (agent[f] - tick_ns) / k;
@@ -132,7 +137,7 @@ AgentFields withRemainingTimes(AgentFields agent, std::int64_t tick_ns) {
           AgentField::k_arm_cooldown, AgentField::k_arm_refill, AgentField::k_grapple_remaining,
           AgentField::k_melee_swing, AgentField::k_melee_cooldown})
         convert(f, 1);
-    for (std::size_t slot = 0; slot < 6; ++slot) {
+    for (std::size_t slot = 0; slot < k_inventory_slot_count; ++slot) {
         std::int64_t const k =
             agent[AgentField::k_current_slot] == static_cast<std::int64_t>(slot) ? 1 : 2;
         convert(agentFieldAfter(AgentField::k_cooldown_0, slot), k);
@@ -270,20 +275,28 @@ void report() {
     }
 }
 
+/// \brief `text` as seconds; nullopt when it is no number in 0..k_max_seconds (nan is none).
+std::optional<double> parseSeconds(std::string const& text) {
+    try {
+        double const seconds = std::stod(text);
+        if (seconds >= 0.0 && seconds <= k_max_seconds) return seconds;
+    } catch (std::logic_error const&) {
+        return std::nullopt;
+    }
+    return std::nullopt;
+}
+
 /// \brief Runs the CLI; returns the exit code.
 int run(std::vector<std::string> const& args) {
     try {
         if (args.size() == 5 && args[0] == "extract") {
-            double start_s = 0.0;
-            double duration_s = 0.0;
-            try {
-                start_s = std::stod(args[3]);
-                duration_s = std::stod(args[4]);
-            } catch (std::logic_error const&) {
+            std::optional<double> const start_s = parseSeconds(args[3]);
+            std::optional<double> const duration_s = parseSeconds(args[4]);
+            if (!start_s.has_value() || !duration_s.has_value()) {
                 std::cerr << k_usage;
                 return 2;
             }
-            extract(args[1], args[2], start_s, duration_s);
+            extract(args[1], args[2], *start_s, *duration_s);
         } else if (args.size() == 1 && args[0] == "train") {
             train();
         } else if (args.size() == 1 && args[0] == "report") {

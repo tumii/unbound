@@ -1174,6 +1174,8 @@ tools/route_replay -> state
 tools/entry_tables -> sync
 tools/entry_tables -> replay
 tools/entry_tables -> state
+# the report walks the inventory slots (k_inventory_slot_count)
+tools/entry_tables -> game
 
 # tools/path_project: scene trace feet projected through a one-pose camera track into capture pixels; reads tracks (shell) and the renderer's pure camera math.
 tools/path_project -> shell
