@@ -25,6 +25,7 @@
 #include "src/unbound/net/host_tag.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_bundle.hpp"
+#include "src/unbound/net/snapshot_intake.hpp"
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/platform/socket.hpp"
 #include "src/unbound/platform/socket_os.hpp"
@@ -36,7 +37,11 @@
 #include "src/unbound/shell/connect_progress.hpp"
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/sync/latched_input_buffer.hpp"
+#include "src/unbound/sync/record_delta.hpp"
+#include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/sync/snapshot_buffer.hpp"
+#include "src/unbound/sync/snapshot_groups.hpp"
+#include "src/unbound/sync/snapshot_records.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/game_version.hpp"
@@ -135,7 +140,6 @@ class Relay {
     std::size_t hellos = 0;                    // the client has said
     std::optional<std::uint32_t> hello_nonce;  // of the newest one
     std::optional<std::uint64_t> token;        // the client's, from its newest real challenge
-    std::optional<Bytes> snapshot_part;        // the newest one, without its tag
     std::function<void(Bytes&)> edits_hello;   // changes each Hello on its way
     std::function<void(Bytes const&)> behind;  // called when a datagram has gone to the client
 
@@ -166,9 +170,6 @@ class Relay {
                 for (std::size_t i = 0; i < k_transport_trailer_bytes; ++i) {
                     *token |= std::to_integer<std::uint64_t>(d[1 + i]) << (8 * i);
                 }
-            }
-            if (starts(d, MessageType::k_snapshot_part)) {
-                snapshot_part = Bytes(d.begin(), d.end() - UdpChannel::k_host_tag_bytes);
             }
             toClient(d);
             if (behind) behind(d);
@@ -347,18 +348,25 @@ TEST_F(ClientHostTagTest, AClientPlaysBehindTheRelayAndBelievesOnlyTheTag) {
     expectItPlaysOn(before, hellos);
 }
 
-// The part is a real one in everything but its tick, so nothing but the missing tag gives it away.
+// The part is what the host would send at that tick, so nothing but the missing tag gives it away.
 TEST_F(ClientHostTagTest, SmokeAForgedSnapshotOfTheFarFutureDoesNotFreezeTheClient) {
     ASSERT_NO_FATAL_FAILURE(play());
     SessionView const before = m_view.read();
     std::size_t const hellos = m_relay.hellos;
-    ASSERT_TRUE(m_relay.snapshot_part.has_value()) << "test setup";
-    whilePlaying([&] {
-        SnapshotPartHeader header = decodeSnapshotPartHeader(*m_relay.snapshot_part);
-        header.tick_ns += std::int64_t{100'000} * k_test_tick_ns;
-        m_relay.toClient(
-            encodeSnapshotPart(header, decodeSnapshotPartDelta(*m_relay.snapshot_part)));
-    });
+    ASSERT_TRUE(before.local.agent_id.has_value()) << "test setup";
+    WorldState future = m_host->state();
+    future.tick = tickFromNanos(toNanos(future.tick) + 100'000 * k_test_tick_ns);
+    Bytes const forged = encodeSnapshotPart(
+        {.tick_ns = toNanos(future.tick), .map_generation = m_host->mapGeneration()},
+        encodeRecordDelta(
+            SnapshotRecords{},
+            snapshotRecords(future, k_joined_snapshot_sections, nullptr, before.local.agent_id),
+            AgentEntryCoding::k_fields));
+    SnapshotIntake intake;
+    intake.setMapGeneration(m_host->mapGeneration());
+    intake.add(forged);
+    ASSERT_EQ(intake.rememberComplete().size(), 1U) << "test setup: no client would take it";
+    whilePlaying([&] { m_relay.toClient(forged); });
     expectItPlaysOn(before, hellos);
 }
 
