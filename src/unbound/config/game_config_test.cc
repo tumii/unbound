@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "src/unbound/config/connection_limit.hpp"
 #include "src/unbound/config/game_config_fields.hpp"
 #include "src/unbound/render/hud_layout.hpp"
 #include "unbound/common/file_kinds.hpp"
@@ -1207,7 +1208,7 @@ TEST(GameConfigTest, HiddenPlayerUidStillSerializesAndParsesInThePlayerDomain) {
 
 // -- Advanced fields ---------------------------------
 
-// The 57 keys FieldDescriptor::advanced's own doc lists ("exactly these 57 keys, no others").
+// The 58 keys FieldDescriptor::advanced's own doc lists ("exactly these 58 keys, no others").
 TEST(GameConfigTest, ExactlyTheListedKeysAreAdvanced) {
     std::set<std::string_view> const expected = {
         "tutorial_completed",
@@ -1256,6 +1257,7 @@ TEST(GameConfigTest, ExactlyTheListedKeysAreAdvanced) {
         "color_enemy_projectile",
         "color_enemy_projectile_percent",
         "server_clamp",
+        "max_spectators",
         "team_count",
         "bots",
         "respawn_delay_s",
@@ -3758,12 +3760,13 @@ TEST(GameConfigTest, ServerRowsStartWithTheTwelveDocumentedVisibleKeysInOrder) {
     }
 }
 
-TEST(GameConfigTest, ServerRowsAfterTheTwelfthAreAdvancedAndEndWithServerClamp) {
+TEST(GameConfigTest, ServerRowsAfterTheTwelfthAreAdvancedFromMaxSpectatorsToServerClamp) {
     std::vector<FieldDescriptor const*> const rows = serverRows();
     ASSERT_GT(rows.size(), 12u);
     for (std::size_t i = 12; i < rows.size(); ++i) {
         EXPECT_TRUE(rows[i]->advanced) << rows[i]->key;
     }
+    EXPECT_EQ(rows[12]->key, "max_spectators");
     EXPECT_EQ(rows.back()->key, "server_clamp");
 }
 
@@ -3832,6 +3835,120 @@ TEST(GameConfigTest, SpectatorDelayIsAnAdvancedServerIntRowDirectlyAfterRespawnD
     EXPECT_EQ(field->member, &GameConfig::spectator_delay_s);
     ASSERT_NE(it, rows.begin());
     EXPECT_EQ((*std::prev(it))->key, "respawn_delay_s");
+}
+
+// -- max_spectators ---------------------------------------------------
+
+TEST(GameConfigTest, MaxSpectatorsParsesItsWholeRange) {
+    for (int const value : {0, 1, k_max_players_limit - 1, k_max_players_limit}) {
+        DomainParseResult const parsed = parseGameConfigDomain(
+            ConfigSection::k_server, "max_spectators = " + std::to_string(value) + "\n");
+        EXPECT_TRUE(parsed.ok()) << value;
+        EXPECT_TRUE(parsed.warnings.empty()) << value;
+        EXPECT_EQ(parsed.config.max_spectators, value);
+    }
+}
+
+TEST(GameConfigTest, MaxSpectatorsMissingFromTheFileKeepsTheDefault) {
+    DomainParseResult const parsed =
+        parseGameConfigDomain(ConfigSection::k_server, "max_players = 12\n");
+    EXPECT_TRUE(parsed.warnings.empty());
+    EXPECT_EQ(parsed.config.max_players, 12);
+    EXPECT_EQ(parsed.config.max_spectators, k_default_max_spectators);
+}
+
+TEST(GameConfigTest, MaxSpectatorsOutOfRangeOrNonIntegerKeepsTheDefaultWithOneNote) {
+    std::string const allowed = "allowed [0, " + std::to_string(k_max_players_limit) + "]";
+    for (std::string const& bad :
+         {std::string("-1"), std::to_string(k_max_players_limit + 1), std::string("many")}) {
+        DomainParseResult const parsed =
+            parseGameConfigDomain(ConfigSection::k_server, "max_spectators = " + bad + "\n");
+        EXPECT_EQ(parsed.config.max_spectators, k_default_max_spectators) << bad;
+        ASSERT_EQ(parsed.warnings.size(), 1u) << bad;
+        std::string const& note = parsed.warnings.front();
+        EXPECT_NE(note.find("max_spectators"), std::string::npos) << note;
+        EXPECT_NE(note.find(allowed), std::string::npos) << note;
+    }
+}
+
+TEST(GameConfigTest, MaxSpectatorsRoundTripsThroughTheServerDomain) {
+    for (int const value : {0, k_default_max_spectators + 5, k_max_players_limit}) {
+        GameConfig custom;
+        custom.max_spectators = value;
+        DomainParseResult const round = parseGameConfigDomain(
+            ConfigSection::k_server, serializeGameConfigDomain(ConfigSection::k_server, custom));
+        EXPECT_TRUE(round.ok()) << value;
+        EXPECT_TRUE(round.warnings.empty()) << value;
+        EXPECT_EQ(round.config.max_spectators, value);
+    }
+}
+
+// The two loaders of a whole config, each reading the set `name` of `dir`.
+struct ConfigLoader {
+    char const* what;
+    GameConfig (*load)(std::string const& dir, std::string const& name,
+                       std::vector<std::string>* warnings);
+};
+
+constexpr std::array<ConfigLoader, 2> k_config_loaders{{
+    {"loadGameConfigNamedSet",
+     [](std::string const& dir, std::string const& name, std::vector<std::string>* warnings) {
+         return loadGameConfigNamedSet(dir, name, warnings);
+     }},
+    {"readGameConfigFromDomains",
+     [](std::string const& dir, std::string const& name, std::vector<std::string>* warnings) {
+         EXPECT_TRUE(writeActiveSelectionForName(dir, name));
+         return readGameConfigFromDomains(dir, warnings);
+     }},
+}};
+
+TEST(ConnectionLimitConfigTest, BothLoadersWarnOnceForAPairThatDoesNotFitAndKeepBothValues) {
+    GameConfig custom;
+    custom.max_players = k_max_players_limit;
+    custom.max_spectators = k_max_connections - k_max_players_limit + 1;
+    for (ConfigLoader const& loader : k_config_loaders) {
+        std::string const dir = freshNamedSetDir("connection_limit_over");
+        writeNamedSet(dir, "crowd", custom);
+        std::vector<std::string> warnings;
+        GameConfig const loaded = loader.load(dir, "crowd", &warnings);
+        EXPECT_EQ(warnings, std::vector<std::string>{*connectionLimitWarning(
+                                custom.max_players, custom.max_spectators)})
+            << loader.what;
+        EXPECT_EQ(loaded.max_players, custom.max_players) << loader.what;
+        EXPECT_EQ(loaded.max_spectators, custom.max_spectators) << loader.what;
+    }
+}
+
+TEST(ConnectionLimitConfigTest, BothLoadersAddNothingForAPairThatJustFits) {
+    GameConfig custom;
+    custom.max_players = k_max_players_limit;
+    custom.max_spectators = k_max_connections - k_max_players_limit;
+    for (ConfigLoader const& loader : k_config_loaders) {
+        std::string const dir = freshNamedSetDir("connection_limit_fits");
+        writeNamedSet(dir, "crowd", custom);
+        std::vector<std::string> warnings;
+        GameConfig const loaded = loader.load(dir, "crowd", &warnings);
+        EXPECT_EQ(warnings, std::vector<std::string>{}) << loader.what;
+        EXPECT_EQ(loaded.max_spectators, custom.max_spectators) << loader.what;
+    }
+}
+
+TEST(ConnectionLimitConfigTest, BothLoadersPutTheFlagHoldWarningBeforeIt) {
+    GameConfig custom;
+    custom.game_mode = "tdm";
+    custom.flag_hold_score = 3;
+    custom.max_players = k_max_players_limit;
+    custom.max_spectators = k_max_players_limit;
+    std::vector<std::string> const expected = {
+        *flagHoldScoreWarning(custom),
+        *connectionLimitWarning(custom.max_players, custom.max_spectators)};
+    for (ConfigLoader const& loader : k_config_loaders) {
+        std::string const dir = freshNamedSetDir("connection_limit_and_hold");
+        writeNamedSet(dir, "crowd", custom);
+        std::vector<std::string> warnings;
+        (void)loader.load(dir, "crowd", &warnings);
+        EXPECT_EQ(warnings, expected) << loader.what;
+    }
 }
 
 TEST(GameConfigTest, AdminPasswordIsAnAdvancedServerStringRowDirectlyBeforeServerClamp) {
@@ -3929,6 +4046,19 @@ TEST(GameConfigTest, ConfigSchemaJsonCarriesHelpExactlyWhereTheDescriptorHasIt) 
                 << object;
         }
     }
+}
+
+TEST(GameConfigTest, ConfigSchemaJsonMarksMaxSpectatorsAdvancedWithItsHelp) {
+    std::vector<FieldDescriptor const*> const rows = serverRows();
+    auto const it = std::find_if(rows.begin(), rows.end(), [](FieldDescriptor const* f) {
+        return f->key == "max_spectators";
+    });
+    ASSERT_NE(it, rows.end());
+    ASSERT_FALSE((*it)->help.empty());
+    std::string const object = schemaObjectFor(configSchemaJson(), "max_spectators");
+    EXPECT_NE(object.find("\"advanced\":true"), std::string::npos) << object;
+    EXPECT_NE(object.find("\"help\":\"" + jsonEscaped((*it)->help) + "\""), std::string::npos)
+        << object;
 }
 
 TEST(GameConfigTest, ConfigSchemaJsonOrdersHiddenAdvancedModesHelpAfterDefault) {

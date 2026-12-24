@@ -274,7 +274,7 @@ std::vector<FieldDescriptor> spectatorElementFieldDescriptors() {
 // The keys both editors show only behind their "advanced options" tick:
 // fine-tuning and bookkeeping a player rarely touches. Keep in step with the list in
 // FieldDescriptor::advanced's comment (game_config_fields.hpp).
-constexpr std::array<std::string_view, 57> k_advanced_keys = {
+constexpr std::array<std::string_view, 58> k_advanced_keys = {
     "tutorial_completed",
     "auto_close_spawn_screen",
     "simulated_ping_ms",
@@ -320,6 +320,7 @@ constexpr std::array<std::string_view, 57> k_advanced_keys = {
     "color_enemy_projectile_percent",
     "admin_password",
     "server_clamp",
+    "max_spectators",
     "team_count",
     "bots",
     "respawn_delay_s",
@@ -342,16 +343,19 @@ bool isAdvancedKey(std::string_view key) {
     return false;
 }
 
+static_assert(k_max_connections == 136, "the help of max_spectators names this number");
+
 // Tooltip text per key, applied to FieldDescriptor::help by the same pass that marks advanced
 // keys; every server key has one.
-constexpr std::array<std::pair<std::string_view, std::string_view>, 37> k_field_help = {{
+constexpr std::array<std::pair<std::string_view, std::string_view>, 38> k_field_help = {{
     {"server_name", "Name shown to players who query this server."},
     {"map_path",
      "Map the server starts on: a catalogue stem (ubd_drop) or a map file path ending in "
      ".map.ubd."},
     {"game_mode",
      "Match mode the server starts with. /force mode or a passed vote changes it in game."},
-    {"max_players", "Player slots. A full server refuses further joins."},
+    {"max_players",
+     "Player places. When they are taken, further joiners can only watch; see max_spectators."},
     {"score_limit",
      "What ends a match, by mode. ffa: kills of one player. ctf: captures. duel, shootout, "
      "slice_wars: round wins. tdm: lives each team starts with. 0 keeps the mode's preset. Not "
@@ -373,6 +377,9 @@ constexpr std::array<std::pair<std::string_view, std::string_view>, 37> k_field_
     {"intermission_s", "Pause after a round or a match, in seconds. 0 keeps the mode's preset."},
     {"record_replays",
      "Record a replay of every map from its start. /record starts and stops recording either way."},
+    {"max_spectators",
+     "Spectator places beside the player places. 0 means watchers use up player places. Players "
+     "and spectators together can be at most 136."},
     {"team_count",
      "Team count override. 0 keeps the mode's own number of teams. Shootout always runs two."},
     {"bots", "Test bots added at start; their suits cycle light, medium, heavy. 0 means none."},
@@ -623,6 +630,8 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
         {"warmup_s", ConfigSection::k_server, IntField{&GameConfig::warmup_s, 0, 3600}},
         {"intermission_s", ConfigSection::k_server, IntField{&GameConfig::intermission_s, 0, 3600}},
         {"record_replays", ConfigSection::k_server, BoolField{&GameConfig::record_replays}},
+        {"max_spectators", ConfigSection::k_server,
+         IntField{&GameConfig::max_spectators, 0, k_max_players_limit}},
         {"team_count", ConfigSection::k_server, IntField{&GameConfig::team_count, 0, k_max_teams}},
         {"bots", ConfigSection::k_server,
          IntField{&GameConfig::bots, 0, static_cast<int>(k_max_bots)}},

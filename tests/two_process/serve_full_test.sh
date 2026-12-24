@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# A server with max_players = 1: the first 2D client connects, the second is refused as full.
+# A server with max_players = 1 and max_spectators = 0: the first 2D client connects, the second is
+# refused as full.
 set -euo pipefail
 
 play="$(realpath "$1")"
@@ -10,7 +11,7 @@ tp_init "$play"
 
 case_dir="$TEST_TMPDIR/full"
 mkdir -p "$case_dir"
-tp_cfg "$case_dir/server_cfg" server "max_players = 1" "upnp = false" \
+tp_cfg "$case_dir/server_cfg" server "max_players = 1" "max_spectators = 0" "upnp = false" \
   "map_path = ubd_drop" "game_mode = duel"
 tp_client_cfg "$case_dir/client_cfg"
 tp_cfg "$case_dir/client_cfg" server "map_path = ubd_drop"

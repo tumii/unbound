@@ -19,6 +19,7 @@ cc_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
+        ":connection_limit",
         ":window_mode",
         "//unbound/common:gender",
         "//unbound/game:bot_limit",
@@ -26,6 +27,26 @@ cc_library(
         "//unbound/game:offered_modes",
         "//unbound/game:player_limit",
         "//unbound/game:round_roster",
+    ],
+)
+
+# Whether max_players and max_spectators fit one session: the warning the loaders and the panel's save
+# share. Header-only leaf.
+cc_library(
+    name = "connection_limit",
+    hdrs = ["connection_limit.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//unbound/game:player_limit"],
+)
+
+cc_test(
+    name = "connection_limit_test",
+    srcs = ["connection_limit_test.cc"],
+    deps = [
+        ":connection_limit",
+        "//unbound/game:player_limit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 
@@ -107,6 +128,7 @@ cc_test(
         "//unbound/common:file_kinds",
         "//unbound/common:gender",
         ":config",
+        ":connection_limit",
         "//src/unbound/render:hud_layout",
         "//unbound/game:bot_limit",
         "//unbound/game:game_mode",
@@ -128,6 +150,7 @@ cc_test(
     deps = [
         "//unbound/common:file_kinds",
         ":config",
+        ":connection_limit",
         "//unbound/game:game_mode",
         "//unbound/game:rule_settings",
         "@googletest//:gtest",

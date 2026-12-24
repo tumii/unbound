@@ -5,10 +5,17 @@
 #include "src/unbound/session/host_session.hpp"
 
 #include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <exception>
+#include <optional>
 #include <thread>
+#include <vector>
 
 #include "gtest/gtest.h"
 #include "src/unbound/audio/sound_queue.hpp"
+#include "src/unbound/net/messages.hpp"
+#include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/rules/spawn_state.hpp"
 #include "src/unbound/session/hosting.hpp"
 #include "src/unbound/shell/session_datums.hpp"
@@ -22,6 +29,7 @@
 #include "unbound/common/vec3.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/game/player_limit.hpp"
 #include "unbound/game/poll_state.hpp"
 #include "unbound/kinematics/constraint.hpp"
 #include "unbound/state/agent.hpp"
@@ -323,6 +331,68 @@ TEST(RunHostThreadSpectatorsTest, TheHostIsOnItsOwnViewsListUntilItPicksATeam) {
     EXPECT_TRUE(shows({}));
     team_buffer.publish(TeamRequest{/*request_id=*/2, /*team_id=*/0, /*spectate=*/true});
     EXPECT_TRUE(shows({.total = 1, .names = {"hosty"}}));
+}
+
+std::optional<std::uint16_t> freeUdpPort() {
+    try {
+        UdpChannel probe(0);
+        return probe.localPort();
+    } catch (std::exception const&) {
+        return std::nullopt;
+    }
+}
+
+// The answer of the server on loopback `port` to the browser's info query, asked every 100 ms;
+// nullopt after 5 s.
+std::optional<ServerInfoData> askServerInfo(std::uint16_t port) {
+    UdpChannel browser(0);
+    browser.connectTo("127.0.0.1", port);
+    auto const deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (std::chrono::steady_clock::now() < deadline) {
+        browser.sendQuery(encodeServerInfoRequest());
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        for (auto const& [from, datagram] : browser.receive()) {
+            if (!datagram.empty() && messageType(datagram) == MessageType::k_server_info) {
+                return decodeServerInfo(datagram);
+            }
+        }
+    }
+    return std::nullopt;
+}
+
+// ServeSettings::max_spectators reaches the listen host, which advertises it beside max_players.
+TEST(RunHostThreadServerInfoTest, TheConfiguredSpectatorPlacesAreAdvertised) {
+    std::optional<std::uint16_t> const port = freeUdpPort();
+    if (!port) GTEST_SKIP() << "no loopback UDP here";
+    GameMap const map = makeFlatMap();
+    PlayerState const initial_state =
+        makeSpawnState(map, 0.0, 0.0, defaultLoadout(suit::SuitType::k_medium), 0 * ns);
+    LatchedInputBuffer input_buffer;
+    SnapshotBuffer<SessionView> session_view_buffer;
+    SnapshotBuffer<RespawnRequest> respawn_buffer;
+    SnapshotBuffer<IdentityRequest> identity_buffer;
+    SnapshotBuffer<ConstraintRequest> constraint_buffer;
+    SnapshotBuffer<TeamRequest> team_buffer;
+    SnapshotBuffer<SuicideRequest> suicide_buffer;
+    SnapshotBuffer<ChatRequest> chat_buffer;
+    SoundQueue sound_queue;
+    SoundSceneQueue scene_queue;
+    ServeSettings settings{"test", "test", 8};
+    settings.max_spectators = k_default_max_spectators + 3;
+
+    std::jthread host(
+        runHostThread, &input_buffer, &session_view_buffer, &respawn_buffer, &identity_buffer,
+        &constraint_buffer, &team_buffer, &suicide_buffer, &chat_buffer, &sound_queue, &scene_queue,
+        &map, initial_state, Slice{}, PlayerIdentity{}, settings, *port, MovementConstraint{},
+        rulesFor(ModeKind::k_ctf), /*ctf_overtime_min=*/0,
+        /*respawn_delay_s=*/1.0, /*spawn_reservation_distance_m=*/5.0, /*bots=*/0, /*bot_team=*/0,
+        /*upnp_enabled=*/false, /*replay_buffer=*/nullptr, /*playback_commands=*/nullptr,
+        /*spawn_release_buffer=*/nullptr, /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr,
+        nullptr, nullptr);
+    std::optional<ServerInfoData> const info = askServerInfo(*port);
+    ASSERT_TRUE(info) << "the host never answered";
+    EXPECT_EQ(info->max_players, settings.max_players);
+    EXPECT_EQ(info->max_spectators, settings.max_spectators);
 }
 
 // The world a /restart rebuilds is another one: the host's own view changes both epochs.

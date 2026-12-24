@@ -831,6 +831,8 @@ cc_test(
         ":host_session",
         ":hosting",
         "//src/unbound/audio:sound_queue",
+        "//src/unbound/net",
+        "//src/unbound/net:messages",
         "//src/unbound/rules:spawn_state",
         "//src/unbound/shell:session_datums",
         "//src/unbound/sync",
@@ -843,6 +845,7 @@ cc_test(
         "//unbound/common:vec3",
         "//unbound/game:game_mode",
         "//unbound/game:loadout",
+        "//unbound/game:player_limit",
         "//unbound/game:poll_state",
         "//unbound/kinematics:constraint",
         "//unbound/state:agent",
@@ -998,6 +1001,7 @@ cc_library(
         "//src/unbound/platform:socket_types",
         "//src/unbound/replay:settings",
         "//unbound/common:game_version",
+        "//unbound/game:player_limit",
     ],
 )
 
@@ -1070,6 +1074,7 @@ cc_library(
         "//src/unbound/world:map_data",
         "//src/unbound/world:map_catalog",
         "//unbound/game:game_mode",
+        "//unbound/game:player_limit",
         "//unbound/game:rule_settings",
         "//unbound/kinematics:tuning",
         "//unbound/profile:capture_json",

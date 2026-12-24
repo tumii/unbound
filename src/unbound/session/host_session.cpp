@@ -160,7 +160,8 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     // Play-tab query never touches the served session. The host counts as a
     // player (listen-server).
     host.configureServerInfo(serve_settings.server_name, serve_settings.map_name,
-                             serve_settings.max_players, /*local_player_is_playing=*/true);
+                             serve_settings.max_players, /*local_player_is_playing=*/true,
+                             serve_settings.max_spectators);
     host.setMapCatalog(discoverMapCatalog(platform::resolveRuntimePath("maps")));
     host.setCommandSessionFacts(bot_roster.size(), mapHostsSliceWars(*map));
     std::string map_stem = stemOfMapPath(serve_settings.map_name);
