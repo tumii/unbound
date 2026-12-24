@@ -602,7 +602,7 @@ struct VersionRefusals {
 ///     (reliableSendsRefused()). Refused state is restated: all agents' loadouts, one
 ///     k_team_assigned with the joiner's team at restate time (forced when any refused one was;
 ///     sent once) and the refused k_match_summary messages, in that order, once the joiner's outbox
-///     has k_reliable_restate_room free slots plus the chunks (ReliableStream::chunkCount) of every
+///     has k_reliable_restate_room free slots plus the seqs (ReliableStream::chunkCount) of every
 ///     owed summary, followed by the private line k_network_hiccup_line, which any refusal owes.
 ///     While a team or summary message is owed, new ones of that kind join it rather than being
 ///     sent. A full loadout set queued at a Hello that restarts the stream or a map change

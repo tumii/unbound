@@ -1681,7 +1681,7 @@ std::uint8_t GameHost::joinerTeam(Joiner const& joiner) const {
 
 /// \brief Restates what `joiner`'s full reliable outbox refused, once there is room for it.
 /// \detail Does nothing unless something is owed (loadouts, team, summaries, or a refusal since
-///   the last hiccup line) and the outbox has k_reliable_restate_room free slots plus the chunks
+///   the last hiccup line) and the outbox has k_reliable_restate_room free slots plus the seqs
 ///   (ReliableStream::chunkCount) of every owed summary. Then queues all
 ///   loadouts, one k_team_assigned with joinerTeam and the owed forced flag, the owed summaries
 ///   front to back (stopping at a refusal), then k_network_hiccup_line as a private server line,

@@ -46,19 +46,20 @@ bool ReliableStream::send(std::vector<std::byte> payload) {
         return true;
     }
     std::size_t const chunk = m_config.max_bundle_bytes - k_reliable_single_payload_overhead_bytes;
-    for (std::size_t i = 0; i < count; ++i) {
-        auto const begin = payload.begin() + static_cast<std::ptrdiff_t>(i * chunk);
-        auto const end = i + 1 < count ? begin + static_cast<std::ptrdiff_t>(chunk) : payload.end();
-        m_outbox.push_back(Pending{.seq = m_next_seq++,
-                                   .bytes = std::vector<std::byte>(begin, end),
-                                   .more = i + 1 < count});
+    for (std::size_t offset = 0; offset < payload.size(); offset += chunk) {
+        auto const begin = payload.begin() + static_cast<std::ptrdiff_t>(offset);
+        auto const end =
+            begin + static_cast<std::ptrdiff_t>(std::min(chunk, payload.size() - offset));
+        m_outbox.push_back(Pending{
+            .seq = m_next_seq++, .bytes = std::vector<std::byte>(begin, end), .more = true});
     }
+    m_outbox.push_back(Pending{.seq = m_next_seq++});
     return true;
 }
 
 std::size_t ReliableStream::chunkCount(std::size_t payload_bytes) const {
     std::size_t const chunk = m_config.max_bundle_bytes - k_reliable_single_payload_overhead_bytes;
-    return std::max<std::size_t>(1, (payload_bytes + chunk - 1) / chunk);
+    return payload_bytes <= chunk ? 1 : (payload_bytes + chunk - 1) / chunk + 1;
 }
 
 std::vector<std::vector<std::byte>> ReliableStream::onBundle(
@@ -70,32 +71,46 @@ std::vector<std::vector<std::byte>> ReliableStream::onBundle(
     }
     applyAck(bundle.ack);
     if (!bundle.entries.empty()) m_ack_due = true;
+    std::vector<std::vector<std::byte>> delivered;
     for (ReliableEntry& entry : bundle.entries) {
-        bool const in_window =
-            entry.seq > m_delivered_seq && entry.seq - m_delivered_seq <= m_config.receive_window;
-        bool const next_in_order = entry.seq == m_delivered_seq + 1;
-        bool const fits =
-            next_in_order || m_reorder_bytes + entry.bytes.size() <= m_config.max_reorder_bytes;
-        if (!in_window || !fits) continue;
-        std::size_t const bytes = entry.bytes.size();
-        if (m_reorder_buffer
-                .try_emplace(entry.seq,
-                             Received{.bytes = std::move(entry.bytes), .more = entry.more})
-                .second) {
-            m_reorder_bytes += bytes;
+        if (entry.seq <= m_delivered_seq || m_reorder_buffer.contains(entry.seq) ||
+            m_delivered_early.contains(entry.seq)) {
+            continue;
+        }
+        if (entry.seq - m_delivered_seq > m_config.receive_window) continue;
+        Received received{.bytes = std::move(entry.bytes), .more = entry.more};
+        if (entry.seq == m_delivered_seq + 1) {
+            m_delivered_seq = entry.seq;
+            takeInOrder(std::move(received), &delivered);
+            takeFollowing(&delivered);
+        } else if (m_config.unordered != nullptr && !received.bytes.empty() && !received.more &&
+                   m_config.unordered(received.bytes)) {
+            m_delivered_early.insert(entry.seq);
+            ++m_early_delivered;
+            delivered.push_back(std::move(received.bytes));
+        } else if (m_reorder_bytes + received.bytes.size() <= m_config.max_reorder_bytes) {
+            m_reorder_bytes += received.bytes.size();
+            m_reorder_buffer.emplace(entry.seq, std::move(received));
         }
     }
-    std::vector<std::vector<std::byte>> delivered;
-    while (true) {
-        auto const it = m_reorder_buffer.find(m_delivered_seq + 1);
-        if (it == m_reorder_buffer.end()) break;
-        m_reorder_bytes -= it->second.bytes.size();
-        Received received = std::move(it->second);
-        m_reorder_buffer.erase(it);
-        ++m_delivered_seq;
-        takeInOrder(std::move(received), &delivered);
-    }
     return delivered;
+}
+
+void ReliableStream::takeFollowing(std::vector<std::vector<std::byte>>* delivered) {
+    while (true) {
+        std::uint64_t const next = m_delivered_seq + 1;
+        if (m_delivered_early.erase(next) > 0) {
+            m_delivered_seq = next;
+            m_pending_payload.clear();
+            m_discarding = false;
+            continue;
+        }
+        auto const buffered = m_reorder_buffer.extract(next);
+        if (buffered.empty()) return;
+        m_delivered_seq = next;
+        m_reorder_bytes -= buffered.mapped().bytes.size();
+        takeInOrder(std::move(buffered.mapped()), delivered);
+    }
 }
 
 void ReliableStream::takeInOrder(Received received,
@@ -299,6 +314,7 @@ void ReliableStream::reset(std::uint32_t epoch) {
     m_delivered_seq = 0;
     m_reorder_buffer.clear();
     m_reorder_bytes = 0;
+    m_delivered_early.clear();
     m_pending_payload.clear();
     m_discarding = false;
     m_ack_due = false;

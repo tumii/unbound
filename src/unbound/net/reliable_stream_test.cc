@@ -1173,18 +1173,18 @@ std::vector<std::byte> distinctBytes(std::size_t n, std::uint8_t salt = 0) {
     return out;
 }
 
-TEST(ReliableStreamChunkTest, ChunkCountIsOneUpToAChunkThenOnePerStartedChunk) {
+TEST(ReliableStreamChunkTest, ChunkCountIsOneUpToAChunkThenOnePerStartedChunkAndAClosingOne) {
     constexpr std::size_t k_c = 10;
     ReliableStream const stream(chunkConfig(k_c));
     EXPECT_EQ(stream.chunkCount(0), 1U);
     EXPECT_EQ(stream.chunkCount(1), 1U);
     EXPECT_EQ(stream.chunkCount(k_c), 1U);
-    EXPECT_EQ(stream.chunkCount(k_c + 1), 2U);
-    EXPECT_EQ(stream.chunkCount(2 * k_c), 2U);
-    EXPECT_EQ(stream.chunkCount(2 * k_c + 1), 3U);
+    EXPECT_EQ(stream.chunkCount(k_c + 1), 3U);
+    EXPECT_EQ(stream.chunkCount(2 * k_c), 3U);
+    EXPECT_EQ(stream.chunkCount(2 * k_c + 1), 4U);
 }
 
-TEST(ReliableStreamChunkTest, ASendTakesChunkCountSeqsAndEveryChunkButTheLastIsFlaggedMore) {
+TEST(ReliableStreamChunkTest, ASendTakesChunkCountSeqsAndAnEmptyEntryClosesAChunkedPayload) {
     constexpr std::size_t k_c = 10;
     for (std::size_t size : {std::size_t{0}, std::size_t{1}, k_c, k_c + 1, 2 * k_c, 2 * k_c + 1}) {
         ReliableStream stream(chunkConfig(k_c));
@@ -1198,10 +1198,11 @@ TEST(ReliableStreamChunkTest, ASendTakesChunkCountSeqsAndEveryChunkButTheLastIsF
         std::vector<std::byte> joined;
         for (std::size_t i = 0; i < entries.size(); ++i) {
             EXPECT_EQ(entries[i].more, i + 1 < entries.size()) << size << " chunk " << i;
-            if (i + 1 < entries.size()) EXPECT_EQ(entries[i].bytes.size(), k_c);
+            if (i + 2 < entries.size()) EXPECT_EQ(entries[i].bytes.size(), k_c);
             joined.insert(joined.end(), entries[i].bytes.begin(), entries[i].bytes.end());
         }
         EXPECT_EQ(joined, distinctBytes(size)) << size;
+        if (size > k_c) EXPECT_TRUE(entries.back().bytes.empty()) << size;
     }
 }
 
@@ -1218,7 +1219,7 @@ TEST(ReliableStreamChunkTest, TheLargestPayloadIsAcceptedAndOneMoreByteRefused) 
 
 TEST(ReliableStreamChunkTest, APayloadIsAcceptedWhenItsChunksFitTheRoomAndRefusedWholeOtherwise) {
     ReliableStreamConfig config = chunkConfig(10);
-    config.max_outbox = 6;
+    config.max_outbox = 8;
     ReliableStream stream(config);
     ASSERT_TRUE(stream.send(distinctBytes(21)));
     ASSERT_EQ(stream.outboxRoom(), stream.chunkCount(21));
@@ -1229,7 +1230,8 @@ TEST(ReliableStreamChunkTest, APayloadIsAcceptedWhenItsChunksFitTheRoomAndRefuse
     ASSERT_TRUE(short_room.send(distinctBytes(31)));
     ASSERT_EQ(short_room.outboxRoom() + 1, short_room.chunkCount(21));
     EXPECT_FALSE(short_room.send(distinctBytes(21)));
-    EXPECT_EQ(short_room.unackedCount(), 4U) << "nothing of the refused payload is queued";
+    EXPECT_EQ(short_room.unackedCount(), short_room.chunkCount(31))
+        << "nothing of the refused payload is queued";
     EXPECT_EQ(short_room.refusedSends(), 1U);
 }
 
@@ -1243,10 +1245,10 @@ std::vector<std::vector<std::byte>> chunkedWire(std::vector<std::byte> const& pa
     return perEntry(sender.drainOutgoing(0));
 }
 
-TEST(ReliableStreamReassemblyTest, AChunkedPayloadArrivesWholeOnlyWithItsLastChunk) {
+TEST(ReliableStreamReassemblyTest, AChunkedPayloadArrivesWholeOnlyWithItsClosingEntry) {
     std::vector<std::byte> const sent = distinctBytes(35);
     auto const wire = chunkedWire(sent, 10);
-    ASSERT_EQ(wire.size(), 4U);
+    ASSERT_EQ(wire.size(), 5U);
     ReliableStream receiver;
     for (std::size_t i = 0; i + 1 < wire.size(); ++i)
         EXPECT_TRUE(receiver.onBundle(wire[i]).empty());
@@ -1272,7 +1274,7 @@ TEST(ReliableStreamReassemblyTest, ADuplicatedChunkChangesNothing) {
     auto const wire = chunkedWire(sent, 10);
     ReliableStream receiver;
     std::vector<std::vector<std::byte>> got;
-    for (std::size_t i : {0, 1, 1, 2, 0, 3, 3}) {
+    for (std::size_t i : {0, 1, 1, 2, 0, 3, 3, 4, 4}) {
         for (auto& p : receiver.onBundle(wire[i])) got.push_back(p);
     }
     ASSERT_EQ(got.size(), 1U);
@@ -1284,9 +1286,9 @@ TEST(ReliableStreamReassemblyTest, ALostChunkIsFilledByTheSendersResend) {
     ReliableStream sender(chunkConfig(10));
     ASSERT_TRUE(sender.send(sent));
     auto const first = perEntry(sender.drainOutgoing(0));
-    ASSERT_EQ(first.size(), 4U);
+    ASSERT_EQ(first.size(), 5U);
     ReliableStream receiver;
-    for (std::size_t i : {0, 2, 3}) EXPECT_TRUE(receiver.onBundle(first[i]).empty());
+    for (std::size_t i : {0, 2, 3, 4}) EXPECT_TRUE(receiver.onBundle(first[i]).empty());
     // Nothing acked: by the ceiling every seq has timed out and goes out again.
     auto const resent = perEntry(sender.drainOutgoing(sender.rtoTicks() + 1));
     std::vector<std::vector<std::byte>> got;
@@ -1322,11 +1324,11 @@ TEST(ReliableStreamReassemblyTest, AChunkedPayloadTakesContiguousSeqsBetweenItsN
     for (auto const& dg : sender.drainOutgoing(0)) {
         for (auto& e : decodeReliableBundle(dg).entries) entries.push_back(e);
     }
-    ASSERT_EQ(entries.size(), 6U);
+    ASSERT_EQ(entries.size(), 7U);
     for (std::size_t i = 0; i < entries.size(); ++i) EXPECT_EQ(entries[i].seq, i + 1);
     std::vector<bool> more;
     for (auto const& e : entries) more.push_back(e.more);
-    EXPECT_EQ(more, (std::vector<bool>{false, true, true, true, false, false}));
+    EXPECT_EQ(more, (std::vector<bool>{false, true, true, true, true, false, false}));
 }
 
 TEST(ReliableStreamReassemblyTest, AnOversizedPayloadDeliversNothingAndTheNextOneArrives) {
