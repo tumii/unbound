@@ -218,7 +218,8 @@ class UdpChannel : public Channel {
     ///   starting with 0x00 does not arrive; no MessageType starts so.
     ///   It proves that the sender knows the token, so it stops a sender who cannot read the
     ///   traffic; it does not stop one who can.
-    ///   The setting survives a move of the channel. A second call replaces the bytes.
+    ///   The setting, the learned token and hostTagDrops() survive a move of the channel. A second
+    ///   call replaces the bytes.
     void setHostTags(std::span<std::uint8_t const> untagged_first_bytes);
 
     /// \brief Datagrams from the connectTo peer dropped for a missing or wrong tag, since
@@ -313,6 +314,11 @@ class UdpChannel : public Channel {
     /// Payload bytes the socket accepted for sending (every datagram, its token or tag included),
     /// since construction.
     std::uint64_t bytesSent() const { return m_bytes_sent.load(std::memory_order_relaxed); }
+    /// \brief Wire payload bytes of the datagrams accepted from peers, each with its token or tag,
+    ///   since construction.
+    /// \detail A fragment counts when it arrives, whether or not its message ever completes; on a
+    ///   server so does the datagram that admits its sender. Nothing else counts: challenges,
+    ///   queries, and whatever is dropped for its sender, token or tag.
     std::uint64_t bytesReceived() const { return m_bytes_received.load(std::memory_order_relaxed); }
 
    private:

@@ -235,7 +235,7 @@ void UdpChannel::connectTo(std::string const& host, std::uint16_t port) {
     if (::inet_pton(AF_INET, host.c_str(), &addr) != 1) fail("inet_pton");
     m_peers.clear();
     m_peers.push_back(Peer{.id = k_server_peer,
-                           .addr = addr.s_addr,  // already network order
+                           .addr = addr.s_addr,
                            .port = htons(port),
                            .host_tag = 0,
                            .assembler = {}});
@@ -426,7 +426,7 @@ std::vector<Datagram> UdpChannel::receive() {
     // returns control to the caller instead of spinning forever.
     constexpr std::size_t k_max_consecutive_errors = 64;
     std::vector<Datagram> out;
-    bool host_tag_verified = false;  // a datagram of this call ended in the right host tag
+    bool right_tag_seen_in_this_call = false;
     auto const buf = std::make_unique_for_overwrite<std::byte[]>(k_max_datagram);
     for (std::size_t reads = 0, consecutive_errors = 0; reads < k_max_datagrams_per_receive;) {
         sockaddr_in src{};
@@ -463,7 +463,8 @@ std::vector<Datagram> UdpChannel::receive() {
             // (see setAcceptChallenge) and none of this call's datagrams has
             // shown yet that the learned token is right (see setHostTags).
             if (m_peers_fixed && un == 1 + k_token_bytes && buf[0] == k_token_challenge_tag) {
-                if (m_accept_challenge && !host_tag_verified) m_learned_token = getTokenLE(&buf[1]);
+                if (m_accept_challenge && !right_tag_seen_in_this_call)
+                    m_learned_token = getTokenLE(&buf[1]);
                 continue;
             }
             // Client side, proof of origin (see setHostTags): judged per wire datagram, so a
@@ -474,7 +475,7 @@ std::vector<Datagram> UdpChannel::receive() {
                     ++m_host_tag_drops;
                     continue;
                 }
-                host_tag_verified = true;
+                right_tag_seen_in_this_call = true;
                 payload_len = un - k_host_tag_bytes;
             }
             // Server side, admission-token enforcement on: every datagram from
