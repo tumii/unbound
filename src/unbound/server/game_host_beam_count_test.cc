@@ -375,14 +375,17 @@ TEST(GameHostBeamCountTest, AReportOfAJoinerWithoutAnAgentIdIsIgnored) {
     EXPECT_EQ(rig.host.beamTally(), BeamTally{});
 }
 
-TEST(GameHostBeamCountTest, ACutOffReportChangesNothingAndTheHostGoesOn) {
+TEST(GameHostBeamCountTest, CutOffReportsAddToNoCountAndTheHostGoesOn) {
     Rig rig;
     ASSERT_NO_FATAL_FAILURE(rig.join());
-    Bytes cut = encodeBeamHit((rig.id << 32) | 1000);
-    cut.resize(4);
-    rig.stream.send(cut);
+    Bytes const whole = encodeBeamHit((rig.id << 32) | 1000);
+    for (std::size_t const size : {std::size_t{1}, std::size_t{4}, whole.size() - 1}) {
+        Bytes cut = whole;
+        cut.resize(size);
+        rig.stream.send(cut);
+    }
     rig.run(10);
-    ASSERT_EQ(rig.stream.unackedCount(), 0U) << "test setup: it never arrived";
+    ASSERT_EQ(rig.stream.unackedCount(), 0U) << "test setup: they never arrived";
     ASSERT_NO_FATAL_FAILURE(rig.shoot(rig.middleOf(k_ego_agent_id)));
     rig.report(rig.shots.back().id);
     rig.run(k_settle);

@@ -116,10 +116,52 @@ TEST(BeamShotLedgerTest, AReportWithoutAFireCountsAsRefusedAndInNoRange) {
     ledger.clientHit(k_owner, k_shot, k_fire_tick);
     ledger.settle(k_fire_tick + k_settle - 1);
     EXPECT_EQ(ledger.tally(), BeamTally{});
-    ledger.settle(k_fire_tick + k_settle + 1);
+    ledger.settle(k_fire_tick + k_settle);
     EXPECT_EQ(ledger.tally(), BeamTally{.refused = 1});
     ledger.settle(k_fire_tick + 3 * k_settle);
     EXPECT_EQ(ledger.tally(), BeamTally{.refused = 1});
+}
+
+TEST(BeamShotLedgerTest, AShotFiredTheSettleTimeAfterItsReportPairsWithItBeforeThatTicksSettle) {
+    BeamShotLedger ledger;
+    ledger.clientHit(k_owner, k_shot, k_fire_tick - k_settle);
+    ledger.settle(k_fire_tick - 1);
+    ledger.fired(k_owner, k_shot, k_ping_ms, k_fire_tick);
+    ledger.settle(k_fire_tick);
+    EXPECT_EQ(ledger.tally(), BeamTally{});
+    ledger.settle(k_fire_tick + k_settle);
+    EXPECT_EQ(ledger.tally(), firstBin({.client_only = 1}));
+}
+
+TEST(BeamShotLedgerTest, AShotFiredAfterItsReportWasRefusedCountsWithoutTheReport) {
+    BeamShotLedger ledger;
+    ledger.clientHit(k_owner, k_shot, k_fire_tick - k_settle);
+    ledger.settle(k_fire_tick);
+    ledger.fired(k_owner, k_shot, k_ping_ms, k_fire_tick + 1);
+    ledger.settle(k_fire_tick + 1 + k_settle);
+    BeamTally want = firstBin({.neither = 1});
+    want.refused = 1;
+    EXPECT_EQ(ledger.tally(), want);
+}
+
+TEST(BeamShotLedgerTest, AReportCountsTheSameBeforeAndAfterTheSettleOfItsTick) {
+    for (bool const settle_first : {true, false}) {
+        SCOPED_TRACE(settle_first ? "settle first" : "report first");
+        BeamShotLedger ledger;
+        ledger.fired(k_owner, k_shot, k_ping_ms, k_fire_tick);
+        std::int64_t const last = k_fire_tick + k_settle - 1;
+        if (settle_first) ledger.settle(last);
+        ledger.clientHit(k_owner, k_shot, last);
+        ledger.clientHit(k_owner, k_shot + 1, last);
+        if (!settle_first) ledger.settle(last);
+        EXPECT_EQ(ledger.tally(), BeamTally{});
+        ledger.settle(last + 1);
+        EXPECT_EQ(ledger.tally(), firstBin({.client_only = 1}));
+        ledger.settle(last + k_settle);
+        BeamTally want = firstBin({.client_only = 1});
+        want.refused = 1;
+        EXPECT_EQ(ledger.tally(), want);
+    }
 }
 
 TEST(BeamShotLedgerTest, ARepeatedReportChangesNothing) {
@@ -131,7 +173,7 @@ TEST(BeamShotLedgerTest, ARepeatedReportChangesNothing) {
     ledger.clientHit(k_owner, k_unfired, k_fire_tick + 50);
     ledger.fired(k_owner, k_shot, k_ping_ms, k_fire_tick);
     ledger.clientHit(k_owner, k_shot, k_fire_tick + 50);
-    ledger.settle(k_fire_tick + k_settle + 1);
+    ledger.settle(k_fire_tick + k_settle);
     BeamTally want = firstBin({.client_only = 1});
     want.refused = 1;
     EXPECT_EQ(ledger.tally(), want);
@@ -145,7 +187,7 @@ TEST(BeamShotLedgerTest, AReportForAJudgedShotCountsAsRefused) {
     std::int64_t const judged = k_fire_tick + k_settle;
     ledger.settle(judged);
     ledger.clientHit(k_owner, k_shot, judged);
-    ledger.settle(judged + k_settle + 1);
+    ledger.settle(judged + k_settle);
     BeamTally want = firstBin({.neither = 1});
     want.refused = 1;
     EXPECT_EQ(ledger.tally(), want);
@@ -185,7 +227,7 @@ TEST(BeamShotLedgerTest, UnfiredReportsPastTheLimitOfOneOwnerAreDropped) {
     std::uint64_t const sent = k_beam_unfired_reports_per_owner + 5;
     for (std::uint64_t i = 0; i < sent; ++i) ledger.clientHit(k_owner, k_shot + i, k_fire_tick);
     ledger.clientHit(k_other_owner, k_shot, k_fire_tick);
-    ledger.settle(k_fire_tick + k_settle + 1);
+    ledger.settle(k_fire_tick + k_settle);
     EXPECT_EQ(ledger.tally(), BeamTally{.refused = k_beam_unfired_reports_per_owner + 1});
 }
 
@@ -245,6 +287,18 @@ TEST(BeamTallyLineTest, EveryCountStandsAtItsPlace) {
               "beam shots by ping, both/client only/server only/neither: "
               "<50ms 101/102/103/104, 50-99ms 105/106/107/108, 100-149ms 109/110/111/112, "
               "150-199ms 113/114/115/116, >=200ms 117/118/119/120; refused 121");
+}
+
+TEST(BeamTallyLineTest, TheRangeNamesFollowThePingLimits) {
+    std::string const line = beamTallyLine(BeamTally{});
+    auto const ms = [](double limit) { return std::to_string(static_cast<int>(limit)); };
+    EXPECT_NE(line.find(" <" + ms(k_beam_ping_edges_ms.front()) + "ms "), std::string::npos);
+    for (std::size_t i = 1; i < k_beam_ping_edges_ms.size(); ++i) {
+        std::string const name =
+            ms(k_beam_ping_edges_ms[i - 1]) + "-" + ms(k_beam_ping_edges_ms[i] - 1.0) + "ms";
+        EXPECT_NE(line.find(" " + name + " "), std::string::npos) << name;
+    }
+    EXPECT_NE(line.find(" >=" + ms(k_beam_ping_edges_ms.back()) + "ms "), std::string::npos);
 }
 
 }  // namespace
