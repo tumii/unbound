@@ -505,6 +505,15 @@ cc_test(
     ],
 )
 
+# The ack unit of the reliable stream (epoch, cumulative ack, received mask) and its codec. Pure.
+cc_library(
+    name = "reliable_ack",
+    srcs = ["reliable_ack.cpp"],
+    hdrs = ["reliable_ack.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//src/unbound/sync:varint"],
+)
+
 # The k_reliable bundle: the reliable stream's one wire message (the ack unit of epoch, cumulative
 # ack and received mask, then payload copies), its codec and its overhead bounds. Pure.
 cc_library(
@@ -515,6 +524,7 @@ cc_library(
     deps = [
         ":fragment",
         ":messages",
+        ":reliable_ack",
         "//src/unbound/sync:varint",
     ],
 )
@@ -546,6 +556,7 @@ cc_library(
     deps = [
         ":fragment",
         ":messages",
+        ":reliable_ack",
         ":reliable_bundle",
     ],
 )

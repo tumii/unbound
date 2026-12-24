@@ -14,6 +14,7 @@
 
 #include "src/unbound/net/fragment.hpp"
 #include "src/unbound/net/messages.hpp"
+#include "src/unbound/net/reliable_ack.hpp"
 #include "src/unbound/net/reliable_bundle.hpp"
 
 namespace unbound {
