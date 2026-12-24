@@ -111,6 +111,13 @@ cc_test(
     ],
 )
 
+# A binary range coder over whole bytes. Dependency-free.
+cc_library(
+    name = "range_coder",
+    hdrs = ["range_coder.hpp"],
+    visibility = ["//visibility:public"],
+)
+
 # The compact list of authored actions a k_inputs datagram carries.
 cc_library(
     name = "actions_batch",
