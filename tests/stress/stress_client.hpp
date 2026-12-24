@@ -150,8 +150,8 @@ class StressClient {
     void flushUp();
     void recordSnapshot(std::vector<std::byte> const& datagram, SnapshotKind snapshot_kind);
     /// \brief Adds the delta bytes of `received` against the base `header` names (the baseline
-    ///   of base_tick_ns, with withRoundSections of the rounds base's when it names one) to the
-    ///   tally, skipped when a named tick has no tally records; then keeps `received`'s records.
+    ///   of base_tick_ns) to the tally, skipped when it names no tick or one without tally records;
+    ///   then keeps `received`'s records.
     void tallyDelta(SnapshotPartHeader const& header, ReceivedSnapshot const& received);
     void applyReceived(ReceivedSnapshot const& received);
     void applySnapshotParts();

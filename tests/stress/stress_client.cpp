@@ -254,19 +254,12 @@ void StressClient::tallyDelta(SnapshotPartHeader const& header, ReceivedSnapshot
         snapshotRecords(received.world, received.sections, nullptr, received.owner);
     auto const base =
         header.base_tick_ns ? m_tally_records.find(*header.base_tick_ns) : m_tally_records.end();
-    auto const rounds = header.rounds_base_tick_ns
-                            ? m_tally_records.find(*header.rounds_base_tick_ns)
-                            : m_tally_records.end();
-    if (base != m_tally_records.end() &&
-        (!header.rounds_base_tick_ns || rounds != m_tally_records.end())) {
-        std::optional<SnapshotRecords> composed;
-        if (header.rounds_base_tick_ns) composed = withRoundSections(base->second, rounds->second);
-        SnapshotRecords const& base_records = composed ? *composed : base->second;
-        auto const parts = deltaPartBytes(base_records, target);
+    if (base != m_tally_records.end()) {
+        auto const parts = deltaPartBytes(base->second, target);
         for (std::size_t i = 0; i < parts.size(); ++i) {
             traffic.delta_part_bytes[i] += static_cast<std::int64_t>(parts[i]);
         }
-        auto const entries = deltaEntryBytes(base_records, target, RecordSection::k_agents);
+        auto const entries = deltaEntryBytes(base->second, target, RecordSection::k_agents);
         auto const& agents = target.sections[static_cast<std::size_t>(RecordSection::k_agents)];
         for (std::size_t i = 0; i < entries.size(); ++i) {
             auto const bytes = static_cast<std::int64_t>(entries[i]);

@@ -18,7 +18,6 @@ void SnapshotIntake::add(std::vector<std::byte> datagram) {
         HeldTick& tick = held->second;
         SnapshotPartHeader const& first = tick.header;
         if (header.count != first.count || header.base_tick_ns != first.base_tick_ns ||
-            header.rounds_base_tick_ns != first.rounds_base_tick_ns ||
             header.actions_received != first.actions_received ||
             header.uplink_slack_ticks != first.uplink_slack_ticks) {
             throw std::runtime_error("SnapshotIntake::add: part disagrees with its tick");
@@ -59,8 +58,7 @@ std::optional<ReceivedSnapshot> SnapshotIntake::takeNewest(std::int64_t after_ns
         if (!decoded.has_value()) continue;
         if (decoded->snapshot.complete) {
             m_complete_decode =
-                CompleteDecode{tick, held.header.base_tick_ns, held.header.rounds_base_tick_ns,
-                               std::move(decoded->records)};
+                CompleteDecode{tick, held.header.base_tick_ns, std::move(decoded->records)};
         }
         return std::move(decoded->snapshot);
     }
@@ -77,9 +75,7 @@ std::vector<std::int64_t> SnapshotIntake::rememberComplete() {
         bool const reuse = m_complete_decode.has_value() &&
                            m_complete_decode->tick_ns == it->first &&
                            (!m_complete_decode->base_tick_ns.has_value() ||
-                            m_baselines.holds(*m_complete_decode->base_tick_ns)) &&
-                           (!m_complete_decode->rounds_base_tick_ns.has_value() ||
-                            m_baselines.holds(*m_complete_decode->rounds_base_tick_ns));
+                            m_baselines.holds(*m_complete_decode->base_tick_ns));
         std::optional<SnapshotRecords> records;
         if (reuse) {
             records = std::move(m_complete_decode->records);
