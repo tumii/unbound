@@ -2323,6 +2323,7 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
         case MessageType::k_delay_state:
         case MessageType::k_spectators:
         case MessageType::k_round_listing:
+        case MessageType::k_beam_hit:
             // Server-authored, out-of-band or recording-only: a host never receives them here.
             break;
         case MessageType::k_poll_action: {
