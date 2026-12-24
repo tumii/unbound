@@ -9,9 +9,9 @@
 
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/launch_offset.hpp"
+#include "src/unbound/testing/net_test_util.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
-#include "unbound/kinematics/tuning.hpp"
 
 namespace unbound::testing {
 
@@ -21,7 +21,7 @@ namespace unbound::testing {
 /// \pre `end` is a k_despawn without from_launch, a whole number of ticks at or after `fire`, and
 ///   `fire` is the k_fire of its round.
 [[nodiscard]] inline NetGameEvent relativeToLaunch(NetGameEvent end, NetGameEvent const& fire) {
-    std::int64_t const steps = (toNanos(end.tick) - toNanos(fire.tick)) / k_physics_tick_ns + 1;
+    std::int64_t const steps = (toNanos(end.tick) - toNanos(fire.tick)) / k_test_tick_ns + 1;
     end.from_launch = LaunchOffset{
         static_cast<std::uint32_t>(k_launch_units_per_tick * steps),
         Vec3<ExactLength>{end.position.x - fire.position.x, end.position.y - fire.position.y,

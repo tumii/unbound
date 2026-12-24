@@ -99,11 +99,11 @@ cc_library(
     hdrs = ["launch_relative.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":net_test_util",
         "//src/unbound/net:game_events",
         "//src/unbound/net:launch_offset",
         "//unbound/common:units",
         "//unbound/common:vec3",
-        "//unbound/kinematics:tuning",
     ],
 )
 
