@@ -410,9 +410,10 @@ class GameClient {
     ///   call (a lean or incomplete miss empties it, a full call keeps the replayed ticks). (6)
     ///   After the call every join at a tick at or before S is forgotten. Equivalence: when
     ///   `authoritative` equals the uninterrupted prediction's world at S in every field but its
-    ///   remote agent rounds and its explosions (both ignored), and the other conditions of the
-    ///   equivalence paragraph above hold, a call with a history hit leaves state() equal to
-    ///   state() before it in every field, its remote agent rounds and explosions included.
+    ///   remote agent rounds and its explosions (both ignored) and the order of its projectiles
+    ///   (a history hit takes the history's), and the other conditions of the equivalence
+    ///   paragraph above hold, a call with a history hit leaves state() equal to state() before
+    ///   it in every field, its remote agent rounds, explosions and projectile order included.
     void applySnapshot(WorldState const& authoritative, bool full = true,
                        std::uint64_t actions_received = k_every_action_received,
                        bool complete = true);

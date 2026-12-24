@@ -18,6 +18,7 @@
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
+#include "src/unbound/testing/sent_world.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
@@ -561,10 +562,9 @@ TEST(FeedApplyRounds, ASnapshotAsTheHostSendsItThatAgreesLeavesStateUnchanged) {
         FeedRun run = runThreeRounds();
         WorldState const before = run.client.state();
         ASSERT_EQ(before.projectiles.size(), 3U) << "test setup";
-        WorldState snap = run.worlds[static_cast<std::size_t>(s)];
-        snap.explosions.clear();
-        std::erase_if(snap.projectiles,
-                      [](ProjectileState const& p) { return isRemoteAgentRound(p, k_ego); });
+        WorldState const snap = sentWorld(run.worlds[static_cast<std::size_t>(s)], k_ego);
+        ASSERT_EQ(roundIds(snap), (std::vector<std::uint64_t>{k_turret_id, k_own_id}))
+            << "test setup: the turret round first, unlike in the client's world";
         run.client.applySnapshot(snap, true);
         expectSameWorld(run.client.state(), before, "agreeing snapshot");
         EXPECT_TRUE(serializeWorldState(run.client.state(), SnapshotSections::k_full) ==

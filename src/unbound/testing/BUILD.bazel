@@ -78,7 +78,7 @@ cc_library(
     ],
 )
 
-# What a joined client is sent of a world, for the snapshot tests of sync and server.
+# What a joined client is sent of a world, for the snapshot tests of sync, server and client.
 cc_library(
     name = "sent_world",
     testonly = True,

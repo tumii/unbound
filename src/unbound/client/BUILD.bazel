@@ -615,6 +615,7 @@ cc_test(
         "//src/unbound/server:game_server",
         "//src/unbound/sync:serialization",
         "//src/unbound/testing:net_test_util",
+        "//src/unbound/testing:sent_world",
         "//src/unbound/world:map_data",
         "//unbound/common:units",
         "//unbound/common:weapon",
@@ -633,7 +634,8 @@ cc_test(
 )
 
 # Smoke test: a remote shooter's discs through an in-process server, predicted by a GameClient fed
-# from a RemoteProjectileReconstructor in the joined session's order, with lean and full applies.
+# from a RemoteProjectileReconstructor in the joined session's order, with snapshots as the host
+# sends them.
 cc_test(
     name = "remote_rounds_prediction_smoke_test",
     srcs = ["remote_rounds_prediction_smoke_test.cc"],
@@ -644,6 +646,7 @@ cc_test(
         "//src/unbound/server:game_server",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/testing:net_test_util",
+        "//src/unbound/testing:sent_world",
         "//src/unbound/world:map_data",
         "//unbound/common:suit",
         "//unbound/common:units",

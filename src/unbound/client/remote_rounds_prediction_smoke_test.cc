@@ -4,9 +4,10 @@
 // from a RemoteProjectileReconstructor in the joined session's order (predict, note each fed round
 // contact, step the reconstructor at the client's tick with the client's agents, add its new
 // rounds). The client runs 5 ticks ahead of the server, gets the server's events 8 ticks after
-// their tick and a snapshot every 5 server ticks (three lean, the fourth full). A disc at the
-// ego's feet pushes the predicted ego exactly as the server does, before any snapshot shows it; a
-// disc into a standing remote ends where the prediction ended it.
+// their tick and, every 5 server ticks, a snapshot as the host sends it: no explosions, and no
+// rounds of other agents. A disc at the ego's feet pushes the predicted ego exactly as the server
+// does, before any snapshot shows it; a disc into a standing remote ends where the prediction ended
+// it.
 
 #include <cmath>
 #include <cstddef>
@@ -23,6 +24,7 @@
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
+#include "src/unbound/testing/sent_world.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
@@ -132,7 +134,6 @@ TEST(RemoteRoundsPredictionSmoke, FedDiscsPushTheEgoAsTheServerAndEndWhereThePre
     };
     std::vector<Contact> second_contacts;
     std::optional<TickPoint> second_contact_tick;
-    int snapshots = 0;
 
     for (int i = 0; i < k_run_ticks; ++i) {
         PlayerInputState in = idle;
@@ -204,17 +205,11 @@ TEST(RemoteRoundsPredictionSmoke, FedDiscsPushTheEgoAsTheServerAndEndWhereThePre
             }
         }
 
-        // Snapshots: every k_snapshot_every server ticks, three lean then a full one.
+        // Snapshots: every k_snapshot_every server ticks, with what the host sends the ego.
         if ((i + 1) % k_snapshot_every == 0) {
-            ++snapshots;
-            bool const full = snapshots % 4 == 0;
-            WorldState snap = server.state();
-            if (!full) {
-                snap.projectiles.clear();
-                snap.explosions.clear();
-            }
+            WorldState const snap = sentWorld(server.state(), ego);
             EgoKinematics const before = egoOf(client.state(), ego);
-            client.applySnapshot(snap, full);
+            client.applySnapshot(snap, /*full=*/true);
             newest_applied = toNanos(snap.tick);
             if (first_join) {
                 expectSameKinematics(egoOf(client.state(), ego), before, "apply",
