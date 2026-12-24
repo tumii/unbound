@@ -182,20 +182,24 @@ TEST(TrainAgentModelTest, TheShippedTableIsTheOneTheCommittedFilesTrainInAnyOrde
     EXPECT_TRUE(trainAgentModel(reversed) == shippedAgentModel());
 }
 
-TEST(ModelSourceTest, HoldsEveryProbabilityInNodeOrderFollowedByAComma) {
+TEST(ModelSourceTest, IsACommentLineThenEveryProbabilityInNodeOrderFollowedByAComma) {
     AgentModel model;
     for (std::size_t i = 0; i < model.p0.size(); ++i)
         model.p0.at(i) = static_cast<std::uint16_t>(4 + i % 4000);
     std::istringstream source(modelSource(model));
-    std::vector<std::uint16_t> read;
-    for (std::string line; std::getline(source, line);) {
-        if (line.starts_with("//")) continue;
-        std::istringstream numbers(line);
-        for (std::string number; std::getline(numbers, number, ',');)
-            if (number.find_first_not_of(' ') != std::string::npos)
-                read.push_back(static_cast<std::uint16_t>(std::stoi(number)));
+    std::string comment;
+    std::getline(source, comment);
+    EXPECT_TRUE(comment.starts_with("//")) << comment;
+    std::vector<unsigned> read;
+    unsigned p0 = 0;
+    char comma = 0;
+    while (source >> p0) {
+        ASSERT_TRUE(source >> comma);
+        ASSERT_EQ(comma, ',');
+        read.push_back(p0);
     }
-    EXPECT_EQ(read, std::vector<std::uint16_t>(model.p0.begin(), model.p0.end()));
+    EXPECT_TRUE(source.eof());
+    EXPECT_EQ(read, std::vector<unsigned>(model.p0.begin(), model.p0.end()));
 }
 
 // ---- sizes ----
