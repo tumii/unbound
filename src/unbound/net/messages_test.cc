@@ -3941,13 +3941,13 @@ TEST(MessagesVersionTest, ServerInfoRoundTripsAllFiveFields) {
                 std::optional<GameVersion>(k_game_version));
 }
 
-TEST(MessagesVersionTest, ServerInfoWithoutAVersionIsThreeBytesShorterAndDecodesNone) {
+TEST(MessagesVersionTest, ServerInfoWithoutAVersionIsFiveBytesShorterAndDecodesNone) {
     ServerInfoData with = sampleServerInfo();
     ServerInfoData without = with;
     without.version = std::nullopt;
     std::vector<std::byte> const a = encodeServerInfo(with);
     std::vector<std::byte> const b = encodeServerInfo(without);
-    EXPECT_EQ(a.size(), b.size() + 3);
+    EXPECT_EQ(a.size(), b.size() + 5);
     ServerInfoData const round = decodeServerInfo(b);
     EXPECT_FALSE(round.version.has_value());
     EXPECT_EQ(round.player_count, with.player_count);
@@ -3957,19 +3957,19 @@ TEST(MessagesVersionTest, ServerInfoWithoutAVersionIsThreeBytesShorterAndDecodes
 TEST(MessagesVersionTest, AServerInfoCutInsideTheVersionKeepsTheCountsAndNamesNone) {
     ServerInfoData const info = sampleServerInfo();
     std::vector<std::byte> const dg = encodeServerInfo(info);
-    for (std::ptrdiff_t const cut : {1, 2}) {
+    for (std::ptrdiff_t const cut : {3, 4}) {
         ServerInfoData const round = decodeServerInfo({dg.begin(), dg.end() - cut});
         EXPECT_FALSE(round.version.has_value()) << cut;
         EXPECT_EQ(round.player_count, info.player_count);
         EXPECT_EQ(round.max_players, info.max_players);
     }
-    // 3 bytes cut is the versionless form; 4 reaches max_players.
-    EXPECT_THROW(decodeServerInfo({dg.begin(), dg.end() - 4}), std::runtime_error);
+    // 5 bytes cut is the versionless form; 6 reaches max_players.
+    EXPECT_THROW(decodeServerInfo({dg.begin(), dg.end() - 6}), std::runtime_error);
 }
 
 TEST(MessagesVersionTest, AServerInfoWithInvalidVersionBytesNamesNone) {
     std::vector<std::byte> const dg = encodeServerInfo(sampleServerInfo());
-    std::size_t const at = dg.size() - 3;
+    std::size_t const at = dg.size() - 5;
     EXPECT_FALSE(decodeServerInfo(withVersionBytes(dg, at, 26, 0, 'A')).version.has_value());
     EXPECT_FALSE(decodeServerInfo(withVersionBytes(dg, at, 26, 10, 'a')).version.has_value());
     EXPECT_FALSE(decodeServerInfo(withVersionBytes(dg, at, 100, 10, 'A')).version.has_value());

@@ -881,7 +881,11 @@ std::vector<std::byte> encodeServerInfo(ServerInfoData const& info) {
     putShortString(payload, info.map_name, k_max_map_name_bytes);
     payload.push_back(static_cast<std::byte>(info.player_count));
     payload.push_back(static_cast<std::byte>(info.max_players));
-    if (info.version) putGameVersion(payload, *info.version);
+    if (info.version) {
+        putGameVersion(payload, *info.version);
+        payload.push_back(static_cast<std::byte>(info.spectator_count));
+        payload.push_back(static_cast<std::byte>(info.max_spectators));
+    }
     return withType(MessageType::k_server_info, std::move(payload));
 }
 
@@ -896,6 +900,11 @@ ServerInfoData decodeServerInfo(std::vector<std::byte> const& datagram) {
     info.max_players = static_cast<std::uint8_t>(datagram[pos + 1]);
     pos += 2;
     info.version = pos + 3 <= datagram.size() ? gameVersionAt(datagram, pos) : std::nullopt;
+    pos += 3;
+    if (pos + 2 <= datagram.size()) {
+        info.spectator_count = static_cast<std::uint8_t>(datagram[pos]);
+        info.max_spectators = static_cast<std::uint8_t>(datagram[pos + 1]);
+    }
     return info;
 }
 
