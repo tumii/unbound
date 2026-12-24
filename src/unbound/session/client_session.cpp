@@ -971,14 +971,13 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         if (announced_sim_rules) {
                             client->setMatchOverride(announced_sim_rules->friendly_fire);
                         }
-                        // A reconnect or a map change restarts the host's clock and acks, so
-                        // held parts and baselines are dead; an ordinary respawn keeps them
+                        // A new stream (a reconnect, or a Hello of a map wait) or a new
+                        // generation restarts what the host knows of us, so held parts and
+                        // baselines are dead; an ordinary respawn keeps them
                         // (they still match the host's acks) and only skips ticks up to the
                         // Welcome's world. A map change's new generation makes the intake forget
                         // and ignore every part of the old map.
-                        // ISSUE 26-12-24-03 A client that waits for a new map ignores the snapshots
-                        // of a restarted host
-                        if (was_reconnect) snapshot_intake.clear();
+                        if (joiner_link.stream_epoch != held_epoch) snapshot_intake.clear();
                         if (was_reconnect || was_map_change) {
                             last_applied_snapshot_ns = -1;
                         } else {
