@@ -2142,7 +2142,11 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
         case MessageType::k_ping:
             // Latency probe: echo the opaque stamp straight back, to the peer
             // that asked. The client measures RTT on the echo and adapts its
-            // prediction lead from it.
+            // prediction lead from it. A ping past the joiner's own limit gets no answer.
+            if (!joiner->ping_bucket.take(static_cast<std::int64_t>(m_ticks_since_start) *
+                                          k_physics_tick_ns)) {
+                break;
+            }
             m_link->sendTo(peer, encodePong(decodePing(datagram)));
             break;
         case MessageType::k_snapshot_ack: {

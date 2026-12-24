@@ -190,6 +190,12 @@ inline constexpr int k_team_request_burst = 3;
 ///   k_team_request_burst.
 inline constexpr std::int64_t k_team_request_refill_ns = 1'000'000'000;
 
+/// \brief Pings a joiner may have answered at once before the rate below applies.
+inline constexpr int k_ping_burst = 8;
+/// \brief Host time that earns a joiner one more answered ping, up to k_ping_burst.
+/// \detail A client sends one ping per 500 ms, half this rate.
+inline constexpr std::int64_t k_ping_refill_ns = 250'000'000;
+
 /// \brief Failures in a row of a joiner's send path after which it is released (see GameHost,
 ///   "Send failures").
 inline constexpr int k_send_failure_release_count = 3;
@@ -600,6 +606,9 @@ struct VersionRefusals {
 ///     While a team request is held, every spawn request of that joiner is held behind it and
 ///     applied (subject to the spawn request limit) in the same tick() that applies the team
 ///     request, after it. A map or mode change drops held team and spawn requests.
+///   - Ping limit: a k_ping is answered with one k_pong while the joiner's own bucket has a token
+///     (k_ping_burst, one more per k_ping_refill_ns of host time); one without is not answered but
+///     still counts as traffic for the timeout. One joiner's pings never cost another's.
 ///   - Hello-only liveness: a datagram whose first byte is k_hello's type does not count as
 ///     traffic for the liveness timeout (k_client_timeout_ticks), so a joiner that only Hellos
 ///     is released like a silent one.
@@ -1636,6 +1645,8 @@ class GameHost {
         // team request held back by it.
         TokenBucket team_bucket{k_team_request_burst, k_team_request_refill_ns};
         std::optional<TeamRequestData> deferred_team;
+        // Its ping limit (k_ping_burst, k_ping_refill_ns).
+        TokenBucket ping_bucket{k_ping_burst, k_ping_refill_ns};
         // Guarded send-path failures in a row (k_send_failure_release_count), and whether the
         // first one was printed.
         int send_failures = 0;

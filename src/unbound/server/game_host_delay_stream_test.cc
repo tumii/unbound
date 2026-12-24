@@ -714,6 +714,20 @@ std::optional<std::uint64_t> firstDifference(std::vector<Arrival> const& quiet,
     return std::nullopt;
 }
 
+// The most pongs one joiner can get in `ticks` ticks, however often it pings.
+std::uint64_t mostPongsIn(std::uint64_t ticks) {
+    return static_cast<std::uint64_t>(k_ping_burst) +
+           ticks * static_cast<std::uint64_t>(k_physics_tick_ns) /
+               static_cast<std::uint64_t>(k_ping_refill_ns);
+}
+
+// How many datagrams `peer` got after tick `from` up to and including `to`.
+std::uint64_t arrivalsIn(Peer const& peer, std::uint64_t from, std::uint64_t to) {
+    return static_cast<std::uint64_t>(
+        std::count_if(peer.wire.begin(), peer.wire.end(),
+                      [&](Arrival const& a) { return a.tick > from && a.tick <= to; }));
+}
+
 // Every datagram `quiet` and `loud` got after tick `from` up to and including `to` is the same.
 void expectSameWire(Peer const& quiet, Peer const& loud, std::uint64_t from, std::uint64_t to) {
     std::optional<std::uint64_t> const at = firstDifference(quiet.wire, loud.wire, from, to);
@@ -721,11 +735,7 @@ void expectSameWire(Peer const& quiet, Peer const& loud, std::uint64_t from, std
                                  << " ticks after the first event the quiet run sent the types "
                                  << typesAt(quiet, *at) << "and the eventful one "
                                  << typesAt(loud, *at);
-    auto const compared =
-        std::count_if(quiet.wire.begin(), quiet.wire.end(),
-                      [&](Arrival const& a) { return a.tick > from && a.tick <= to; });
-    EXPECT_GE(static_cast<std::uint64_t>(compared), to - from)
-        << "setup: next to nothing was compared";
+    EXPECT_GT(arrivalsIn(quiet, from, to), 0u) << "setup: nothing was compared";
 }
 
 // The comparison itself, on a recorded stream and copies of it that a leak of each shape changed.
@@ -757,7 +767,7 @@ TEST(GameHostDelayLeakTest, TheComparisonReportsAnExtraALostAShiftedAndAChangedD
         changed[i].bytes.back() ^= std::byte{1};
         ASSERT_EQ(firstDifference(recorded, changed, from, to), tick);
     }
-    EXPECT_GE(tried, to - from);
+    EXPECT_GT(tried, mostPongsIn(to - from)) << "setup: nothing but pongs was tried";
 }
 
 // Runs the match twice, once with `act` called before every tick, and compares what both delayed
@@ -787,6 +797,8 @@ Happened expectEventsStayHidden(ModeKind kind, bool live,
                                      std::tuple{&quiet.s, &loud.s, "with an agent id"}}) {
         SCOPED_TRACE(name);
         expectSameWire(*a, *b, first, last);
+        EXPECT_GT(arrivalsIn(*a, first, last), mostPongsIn(last - first))
+            << "setup: nothing but pongs was compared";
         EXPECT_NE(recordedIn(batchesOf(*a)).size(), recordedIn(batchesOf(*b)).size())
             << "setup: the events never reached it at all";
     }
