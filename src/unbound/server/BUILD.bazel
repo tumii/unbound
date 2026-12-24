@@ -552,6 +552,46 @@ cc_test(
     ],
 )
 
+# GameHost's player places and spectator places: admission, who holds a place, the refusal of a
+# place, and the counts of the server info, over the loopback link.
+cc_test(
+    name = "game_host_places_test",
+    srcs = ["game_host_places_test.cc"],
+    deps = [
+        ":game_host",
+        "//src/unbound/net",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_stream",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:chat",
+        "//unbound/common:game_version",
+        "//unbound/common:suit",
+        "//unbound/game:game_mode",
+        "//unbound/game:player_limit",
+        "//unbound/game:player_role",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# GameHost's limits on one peer: answered pings, and a Hello without a nonce.
+cc_test(
+    name = "game_host_peer_limits_test",
+    srcs = ["game_host_peer_limits_test.cc"],
+    deps = [
+        ":game_host",
+        "//src/unbound/net",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_stream",
+        "//src/unbound/testing:net_test_util",
+        "//unbound/common:game_version",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # GameHost's delayed joiners: what is withheld, the batches they get instead, the switch to and from
 # live, and the same match compared with and without events, over the loopback link.
 cc_test(

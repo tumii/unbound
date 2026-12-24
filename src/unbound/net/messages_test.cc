@@ -94,6 +94,43 @@ TEST(MessagesTest, ServerFullFollowsTheCountAgainstTheLimit) {
     EXPECT_TRUE(serverFull(info));
 }
 
+TEST(MessagesTest, ServerFullComparesTheSumOfPlayersAndSpectatorsWithTheSumOfPlaces) {
+    ServerInfoData info;
+    info.max_players = 4;
+    info.max_spectators = 2;
+    // Which places are taken does not matter, only how many.
+    for (int const players : {0, 1, 3, 4}) {
+        for (int const connections : {5, 6, 7}) {
+            info.player_count = static_cast<std::uint8_t>(players);
+            info.spectator_count = static_cast<std::uint8_t>(connections - players);
+            EXPECT_EQ(serverFull(info), connections >= 6)
+                << players << " players of " << connections << " connections";
+        }
+    }
+    // The sums do not wrap at a byte.
+    info = ServerInfoData{};
+    info.player_count = 200;
+    info.max_players = 200;
+    info.spectator_count = 99;
+    info.max_spectators = 100;
+    EXPECT_FALSE(serverFull(info));
+    info.spectator_count = 100;
+    EXPECT_TRUE(serverFull(info));
+}
+
+TEST(MessagesTest, ServerFullIsNeverTrueWithoutAPlayerLimit) {
+    ServerInfoData info;
+    info.max_players = 0;
+    for (int const count : {0, 1, 255}) {
+        for (int const places : {0, 1, 255}) {
+            info.player_count = static_cast<std::uint8_t>(count);
+            info.spectator_count = static_cast<std::uint8_t>(count);
+            info.max_spectators = static_cast<std::uint8_t>(places);
+            EXPECT_FALSE(serverFull(info)) << count << " of each, " << places << " places";
+        }
+    }
+}
+
 // A Welcome for a crowded world (16 agents, each with every rope pivot live, and 128
 // projectiles) carries only the recipient's agent and no projectiles.
 TEST(MessagesTest, AFullWelcomeFitsTheMessageBudget) {
@@ -3925,10 +3962,12 @@ ServerInfoData sampleServerInfo() {
     info.player_count = 3;
     info.max_players = 8;
     info.version = anotherGameVersion();
+    info.spectator_count = 5;
+    info.max_spectators = 6;
     return info;
 }
 
-TEST(MessagesVersionTest, ServerInfoRoundTripsAllFiveFields) {
+TEST(MessagesVersionTest, ServerInfoRoundTripsAllSevenFields) {
     ServerInfoData const info = sampleServerInfo();
     ServerInfoData const round = decodeServerInfo(encodeServerInfo(info));
     EXPECT_EQ(round.server_name, info.server_name);
@@ -3936,6 +3975,8 @@ TEST(MessagesVersionTest, ServerInfoRoundTripsAllFiveFields) {
     EXPECT_EQ(round.player_count, info.player_count);
     EXPECT_EQ(round.max_players, info.max_players);
     EXPECT_TRUE(round.version == info.version);
+    EXPECT_EQ(round.spectator_count, info.spectator_count);
+    EXPECT_EQ(round.max_spectators, info.max_spectators);
 
     EXPECT_TRUE(decodeServerInfo(encodeServerInfo(ServerInfoData{})).version ==
                 std::optional<GameVersion>(k_game_version));
@@ -3952,6 +3993,8 @@ TEST(MessagesVersionTest, ServerInfoWithoutAVersionIsFiveBytesShorterAndDecodesN
     EXPECT_FALSE(round.version.has_value());
     EXPECT_EQ(round.player_count, with.player_count);
     EXPECT_EQ(round.max_players, with.max_players);
+    EXPECT_EQ(round.spectator_count, 0);
+    EXPECT_EQ(round.max_spectators, 0);
 }
 
 TEST(MessagesVersionTest, AServerInfoCutInsideTheVersionKeepsTheCountsAndNamesNone) {
@@ -3962,6 +4005,8 @@ TEST(MessagesVersionTest, AServerInfoCutInsideTheVersionKeepsTheCountsAndNamesNo
         EXPECT_FALSE(round.version.has_value()) << cut;
         EXPECT_EQ(round.player_count, info.player_count);
         EXPECT_EQ(round.max_players, info.max_players);
+        EXPECT_EQ(round.spectator_count, 0) << cut;
+        EXPECT_EQ(round.max_spectators, 0) << cut;
     }
     // 5 bytes cut is the versionless form; 6 reaches max_players.
     EXPECT_THROW(decodeServerInfo({dg.begin(), dg.end() - 6}), std::runtime_error);
@@ -3974,6 +4019,40 @@ TEST(MessagesVersionTest, AServerInfoWithInvalidVersionBytesNamesNone) {
     EXPECT_FALSE(decodeServerInfo(withVersionBytes(dg, at, 26, 10, 'a')).version.has_value());
     EXPECT_FALSE(decodeServerInfo(withVersionBytes(dg, at, 100, 10, 'A')).version.has_value());
 }
+
+// A server from before the spectator places ends its reply behind the version.
+TEST(MessagesVersionTest, AServerInfoWithoutBothSpectatorBytesReadsNoSpectatorsAndKeepsTheRest) {
+    ServerInfoData const info = sampleServerInfo();
+    std::vector<std::byte> const dg = encodeServerInfo(info);
+    for (std::ptrdiff_t const cut : {2, 1}) {
+        SCOPED_TRACE(cut);
+        ServerInfoData const round = decodeServerInfo({dg.begin(), dg.end() - cut});
+        EXPECT_EQ(round.spectator_count, 0);
+        EXPECT_EQ(round.max_spectators, 0);
+        EXPECT_EQ(round.server_name, info.server_name);
+        EXPECT_EQ(round.map_name, info.map_name);
+        EXPECT_EQ(round.player_count, info.player_count);
+        EXPECT_EQ(round.max_players, info.max_players);
+        EXPECT_TRUE(round.version == info.version);
+    }
+}
+
+TEST(MessagesVersionTest, BytesBehindTheSpectatorPlacesOfAServerInfoAreIgnored) {
+    ServerInfoData const info = sampleServerInfo();
+    std::vector<std::byte> dg = encodeServerInfo(info);
+    dg.insert(dg.end(), {std::byte{0xAA}, std::byte{0xBB}, std::byte{0xCC}});
+    EXPECT_EQ(encodeServerInfo(decodeServerInfo(dg)), encodeServerInfo(info));
+}
+
+TEST(MessagesVersionTest, TheSpectatorBytesAreReadBehindAnInvalidVersionToo) {
+    ServerInfoData const info = sampleServerInfo();
+    std::vector<std::byte> const dg = encodeServerInfo(info);
+    ServerInfoData const round = decodeServerInfo(withVersionBytes(dg, dg.size() - 5, 26, 0, 'A'));
+    ASSERT_FALSE(round.version.has_value()) << "setup";
+    EXPECT_EQ(round.spectator_count, info.spectator_count);
+    EXPECT_EQ(round.max_spectators, info.max_spectators);
+}
+
 // --- varint match state and match event ---
 
 void expectSameMatchState(MatchStateData const& got, MatchStateData const& want) {

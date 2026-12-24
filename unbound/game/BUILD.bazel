@@ -22,6 +22,16 @@ cc_library(
     hdrs = ["player_limit.hpp"],
 )
 
+cc_test(
+    name = "player_limit_test",
+    srcs = ["player_limit_test.cc"],
+    deps = [
+        ":player_limit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "team_playable",
     hdrs = ["team_playable.hpp"],
