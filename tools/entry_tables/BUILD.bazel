@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 
 # The probability table of the agent entry coding (sync:agent_model): its training files, the
 # trainer and a report of size and speed. Tool and tests only; nothing in the game links it.
@@ -53,5 +53,23 @@ cc_binary(
         "//src/unbound/sync:varint",
         "//unbound/common:units",
         "//unbound/state:world",
+    ],
+)
+
+cc_test(
+    name = "entry_tables_test",
+    srcs = ["entry_tables_test.cc"],
+    data = [":corpus"],
+    deps = [
+        ":entry_tables_lib",
+        "//src/unbound/sync:agent_entry",
+        "//src/unbound/sync:agent_fields",
+        "//src/unbound/sync:agent_model",
+        "//src/unbound/sync:record_delta",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/sync:snapshot_records",
+        "//src/unbound/sync:varint",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
