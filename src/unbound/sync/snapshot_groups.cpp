@@ -36,11 +36,12 @@ std::span<SnapshotRecord const> ownRoundsOf(SharedSnapshot const& snapshot,
     return it->records;
 }
 
-/// \brief The heads the agent entries of `target` against `source` are encoded with; nullopt when
-///   `source` is null.
+/// \brief The heads the agent entries of `target` against `source` (null: against nothing) are
+///   encoded with.
 std::optional<RecordHeads> agentHeads(SharedSnapshot const* source, SharedSnapshot const& target) {
-    if (source == nullptr) return std::nullopt;
-    return readRecordHeads(source->records.head, target.records.head);
+    std::span<std::byte const> base_head;
+    if (source != nullptr) base_head = source->records.head;
+    return readRecordHeads(base_head, target.records.head);
 }
 
 /// \brief Every entry of `section` of `target` against the public records of `source` (null:

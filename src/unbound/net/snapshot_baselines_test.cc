@@ -488,7 +488,7 @@ SnapshotBaselines baselinesHolding(WorldState const& w) {
     return baselines;
 }
 
-constexpr std::size_t k_tight = 120;  // several parts for sixteen agents against a near base
+constexpr std::size_t k_tight = 60;  // several parts for sixteen agents against a near base
 
 TEST(SnapshotBaselinesPartsTest, AllPartsAgainstEmptyRecordsDecodeWhole) {
     SteppedPair const p = steppedSixteen();

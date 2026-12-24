@@ -224,12 +224,13 @@ SnapshotRecords twoAgents(std::size_t n) {
 }
 
 TEST(RecordDeltaPartsTest, EntriesFillingAPartExactlyOpenNoEmptyPart) {
-    std::size_t exact = 0;
-    for (std::size_t n = 1; n < k_small_limit && exact == 0; ++n) {
-        if (encodeRecordDelta(SnapshotRecords{}, twoAgents(n)).size() == k_small_limit) exact = n;
-    }
-    ASSERT_NE(exact, 0U) << "no length fills the part exactly";
     for (AgentEntryCoding c : k_codings) {
+        std::size_t exact = 0;
+        for (std::size_t n = 1; n < k_small_limit && exact == 0; ++n) {
+            if (encodeRecordDelta(SnapshotRecords{}, twoAgents(n), c).size() == k_small_limit)
+                exact = n;
+        }
+        ASSERT_NE(exact, 0U) << "no length fills the part exactly";
         Parts const fits =
             encodeRecordDeltaParts(SnapshotRecords{}, twoAgents(exact), c, k_small_limit);
         ASSERT_EQ(fits.size(), 1U);

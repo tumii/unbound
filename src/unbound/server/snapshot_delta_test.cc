@@ -36,7 +36,7 @@ namespace {
 
 constexpr int k_period = 5;
 /// Agents enough that their records alone pass 255 snapshot parts.
-constexpr std::size_t k_overflow_agents = 8'000;
+constexpr std::size_t k_overflow_agents = 10'000;
 
 /// \brief A host on `link`'s server end sending snapshots every k_period ticks.
 std::unique_ptr<GameHost> makeDeltaHost(GameMap const& map, WorldState const& initial,

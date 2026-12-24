@@ -226,7 +226,7 @@ double meanByteCodedEntry(Corpus const& corpus) {
         appendRecordEntry(
             entries, RecordSection::k_agents, &base, target, AgentEntryCoding::k_fields,
             RecordHeads{
-                .base = {.sections = k_network_sections, .tick_ns = pair.base_tick_ns},
+                .base = SnapshotHead{.sections = k_network_sections, .tick_ns = pair.base_tick_ns},
                 .target = {.sections = k_network_sections, .tick_ns = pair.target_tick_ns}});
     }
     return static_cast<double>(entries.size()) / static_cast<double>(pairs.size());

@@ -357,10 +357,10 @@ cc_library(
     hdrs = ["record_delta.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":agent_entry",
         ":serialization",
         ":snapshot_records",
         ":varint",
-        "//unbound/kinematics:tuning",
     ],
 )
 

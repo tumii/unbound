@@ -76,7 +76,7 @@ struct TrafficTally {
 ///   k_record_section_count + 1 the tail body.
 /// \detail The parts sum to encodeRecordDelta(base, target, k_fields).size(). A part depends only
 ///   on the same part of base and target, except the agent part, which also depends on both
-///   heads (their ticks and sections decide field residuals). Pure.
+///   heads (their ticks and sections decide how an agent entry is coded). Pure.
 /// \pre base and target satisfy encodeRecordDelta's precondition.
 [[nodiscard]] std::array<std::size_t, k_record_section_count + 2> deltaPartBytes(
     SnapshotRecords const& base, SnapshotRecords const& target);
