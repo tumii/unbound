@@ -28,7 +28,9 @@ struct Impairment {
 /// \brief A seeded UDP relay between N clients and one host port, one route per client.
 /// \detail Per route: a front socket a client connects to (127.0.0.1:frontPort(route)) and a back
 ///   socket that sends to the host as one peer, so the host sees each route as its own client.
-///   Whole messages are relayed unchanged (UdpChannel reassembles and re-fragments). Up
+///   Whole messages are relayed unchanged (UdpChannel reassembles and re-fragments). The back
+///   socket checks and removes the host's tag (UdpChannel::setHostTags); a client behind the relay
+///   learns no token and gets its datagrams untagged. Up
 ///   (client to host) and down (host to client) are impaired independently; the drops and delays
 ///   are drawn from `seed` and the route index, in the order messages reach the relay. Down
 ///   messages before the route's first up message are dropped (no client address yet). A pump

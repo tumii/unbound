@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "src/unbound/net/host_tag.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/rules/spawn_state.hpp"
@@ -56,6 +57,7 @@ struct TestHarness {
         }
         port = host_link->localPort();
         host_link->setLatchFilter(static_cast<std::uint8_t>(MessageType::k_hello));
+        host_link->setHostTags(k_untagged_host_messages);
 
         GameMap const map = makeFlatMap();
         WorldState world;
@@ -306,6 +308,7 @@ TEST(StressTest, EightClientsConnectPlayAndRespawn) {
     }
     std::uint16_t const port = host_link->localPort();
     host_link->setLatchFilter(static_cast<std::uint8_t>(MessageType::k_hello));
+    host_link->setHostTags(k_untagged_host_messages);
 
     GameMap const map = makeFlatMap();
     WorldState world;

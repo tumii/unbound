@@ -11,6 +11,7 @@
 
 #include "src/unbound/client/input_lead.hpp"
 #include "src/unbound/net/fragment.hpp"
+#include "src/unbound/net/host_tag.hpp"
 #include "src/unbound/net/reliable_bundle.hpp"
 #include "src/unbound/net/welcome.hpp"
 #include "src/unbound/sync/serialization.hpp"
@@ -46,6 +47,7 @@ StressClient::StressClient(StressClientConfig config)
       m_down(m_config.link, m_config.input_seed),
       m_up(m_config.link, m_config.input_seed ^ 0x9e3779b9U) {
     m_link.connectTo(m_config.host_address, m_config.port);
+    m_link.setHostTags(k_untagged_host_messages);
     m_joiner_link.hello_nonce = static_cast<std::uint32_t>(m_config.client_index);
     static_cast<void>(beginHelloEpisode(m_joiner_link));
     m_weapon = weaponForSuit(m_config.suit);
@@ -223,6 +225,7 @@ void StressClient::run(std::atomic<bool> const& stop) {
 
     m_metrics.bytes_sent = static_cast<std::int64_t>(m_link.bytesSent());
     m_metrics.bytes_received = static_cast<std::int64_t>(m_link.bytesReceived());
+    m_metrics.host_tag_drops = m_link.hostTagDrops();
     if (m_rtt_count > 0) m_metrics.avg_rtt_ms = m_rtt_sum / m_rtt_count;
 }
 

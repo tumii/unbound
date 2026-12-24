@@ -15,6 +15,7 @@
 #include <utility>
 #include <vector>
 
+#include "src/unbound/net/host_tag.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/platform/paths.hpp"
@@ -56,6 +57,7 @@ int runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::ui
     NanosecondI64 const spawn_hold = spawnHoldFromDelay(respawn_delay_s);
     UdpChannel link(port);
     link.setLatchFilter(static_cast<std::uint8_t>(MessageType::k_hello));
+    link.setHostTags(k_untagged_host_messages);
     link.setFullReply(encodeJoinRefused(JoinRefusalReason::k_server_full));
     link.setLogNewPeers(true);
     printHostingBanner(

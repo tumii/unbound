@@ -203,8 +203,10 @@ inline constexpr std::size_t k_joined_client_max_resends_per_drain = 64;
 ///   stream for it, so it is re-handshaking and the reliable path cannot carry a refusal.
 ///   Otherwise an admitted client takes both only from the reliable stream or not at all, so a
 ///   forged datagram from the server's address can neither end its session nor replace its
-///   token. `awaiting_map_welcome` alone does not count. Before the first Welcome (the
-///   handshake) the session honours both without asking. Pure.
+///   token. Nor can a forged one from a sender who cannot read the traffic bring that window
+///   about: a k_session_info, which starts the map wait, needs the host's tag
+///   (UdpChannel::setHostTags). `awaiting_map_welcome` alone does not count. Before the first
+///   Welcome (the handshake) the session honours both without asking. Pure.
 [[nodiscard]] bool acceptsUnauthenticatedControl(JoinerLink const& link);
 
 /// \brief Whether a datagram the joined client's channel delivered shows that its host is alive:
