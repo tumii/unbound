@@ -48,14 +48,17 @@ namespace unbound {
 ///   and their copies still leave as bundles behind it. An iteration without one (no client while a
 ///   map change awaits its Welcome, or no predicted tick to send yet) acks no snapshot; an owed
 ///   reliable ack goes with the bundles of its own payloads, and only when none is due as a
-///   k_reliable without entries. While awaitsReliableRestart
-///   (session/joiner_link.hpp) holds, so after the first re-Hello of a map wait and in a declared
-///   outage, it sends neither k_inputs nor k_reliable, and so no ack, until a Welcome is adopted.
-///   An outage is declared after 3 s without a datagram for which provesHostAlive holds
-///   (session/joiner_link.hpp) while there is a client.
+///   k_reliable without entries. While awaitsReliableRestart (session/joiner_link.hpp) holds, so
+///   after the first re-Hello of a map wait and in a declared outage, it sends neither k_inputs nor
+///   k_reliable, and so no ack, until a Welcome is adopted. An outage is declared after 3 s without
+///   a datagram for which provesHostAlive holds (session/joiner_link.hpp) while there is a client.
 ///   The snapshot intake holds the map generation of the handshake's Welcome from the start, and
 ///   that of each main-loop Welcome once adopted, so a client that has not spawned yet also
-///   remembers and acks the snapshots of a host that changed its map before.
+///   remembers and acks the snapshots of a host that changed its map before. An adopted Welcome of
+///   another stream epoch than the held one (a reconnect, or one that answers a Hello of a map
+///   wait) makes the intake forget every held part, every baseline and the newest remembered tick,
+///   also when the map generation is the same: the lower ticks of a restarted host are then taken,
+///   and no snapshot is acked until the first complete one after that Welcome.
 ///   After each predicted step every own round for which isBeamHit holds (net/beam_hit.hpp) is sent
 ///   to the host as a reliable k_beam_hit, for the host's beam count alone.
 ///   Every predicted tick's controls are stamped with the tick they produce, and the predicted
@@ -234,15 +237,15 @@ namespace unbound {
 ///   Own cues: each forward predict step pushes ownStepCues of its PredictedTick at the pass's
 ///   start time plus the step's offset (10 ms per step), leads each newly led blast in the sound
 ///   lead and in RemoteExplosionFeed::lead stamped at its predicted tick, and plays k_hit_local on
-///   PredictedTick::local_hit. Every delivered k_explosion, of any owner, is
-///   held in the client's OwnBlastLeads.
-///   Remote rounds: the reconstructor hides a round where it meets an agent as the client
-///   predicts it (its round trip set from the smoothed RTT), every detonation it reports is led
-///   as a sound at once, unless the server's k_explosion of that round has already arrived (it
-///   sounded then), and the detonations of never-hidden rounds
-///   (leadableDetonations) are led into RemoteExplosionFeed::lead stamped at their tick.
-///   Every Explosion led into RemoteExplosionFeed::lead, own or remote, carries the `owner` and
-///   `projectile_id` of its ExplosionEvent.
+///   PredictedTick::local_hit. Every delivered k_explosion, of any owner, is held in the client's
+///   OwnBlastLeads.
+///   Remote rounds: the reconstructor hides a round where it meets an agent as the client predicts
+///   it (its round trip set from the smoothed RTT), every detonation it reports is led as a sound
+///   at once, unless the server's k_explosion of that round has already arrived (it sounded then),
+///   and the detonations of never-hidden rounds (leadableDetonations) are led into
+///   RemoteExplosionFeed::lead stamped at their tick. Every Explosion led into
+///   RemoteExplosionFeed::lead, own or remote, carries the `owner` and `projectile_id` of its
+///   ExplosionEvent.
 ///   Remote rounds in prediction: the client predicts with RemoteRoundSource::k_feed; after every
 ///   predict step the rounds it ended on or near an agent (PredictedTick::fed_round_contacts,
 ///   k_near ones noted as untouched) are noted with the reconstructor before it steps, which

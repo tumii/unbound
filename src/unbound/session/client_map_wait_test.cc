@@ -245,7 +245,8 @@ class WelcomeHoldingChannel final : public Channel {
     Channel& m_inner;
     std::mt19937 m_random{0x5EED};
     std::vector<std::pair<PeerId, Bytes>> m_held;
-    std::map<std::uint64_t, ReliableEntry> m_gathered;  // by seq
+    // By seq.
+    std::map<std::uint64_t, ReliableEntry> m_gathered;
     std::set<NetEventKind> m_gathered_kinds;
 };
 

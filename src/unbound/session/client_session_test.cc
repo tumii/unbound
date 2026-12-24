@@ -2191,8 +2191,10 @@ class BeamHitReportSmokeTest : public ::testing::Test {
     std::optional<BeamReportChannel> m_link;
     std::optional<GameHost> m_host;
     weapon::WeaponType m_weapon = weapon::WeaponType::k_none;
-    int m_fired = 0;  // the host's shots of m_weapon
-    int m_hits = 0;   // the ticks in which the host confirmed a hit of the joiner
+    // The host's shots of m_weapon.
+    int m_fired = 0;
+    // The ticks in which the host confirmed a hit of the joiner.
+    int m_hits = 0;
     std::chrono::steady_clock::time_point m_next;
     LatchedInputBuffer m_input;
     SnapshotBuffer<SessionView> m_view;
@@ -2203,7 +2205,8 @@ class BeamHitReportSmokeTest : public ::testing::Test {
     SnapshotBuffer<ChatRequest> m_chat;
     SoundQueue m_sounds;
     SoundSceneQueue m_scenes;
-    std::jthread m_client;  // last: joined (stop requested) before the buffers it reads die
+    // Last: joined (stop requested) before the buffers it reads die.
+    std::jthread m_client;
 };
 
 // The host counts the one shot as a hit on both sides, so the session sent its predicted hit.
