@@ -1,6 +1,6 @@
 # PLAN-net-datagram-tag: a client believes only datagrams its host has signed off
 
-Status: ready
+Status: done
 Branch: feature/netcode-review
 Pair: normal
 Backlog source: none; second half of piece NR-8 of `docs/plans/PLAN-RUNWAY-netcode-review.md`, findings L4 and C4 (only the buffer of `UdpChannel::receive`) of `/ai/unbound/docs/reports/2026-12-22-netcode-review.md` (untracked, main checkout). Needs `PLAN-net-compact-datagrams.md` merged.

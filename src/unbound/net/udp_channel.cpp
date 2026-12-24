@@ -86,6 +86,7 @@ std::uint64_t avalanche(std::uint64_t x) {
 // port), not a single value shared by the whole session -- a token minted
 // for A is worthless presented from spoofed B, because the server never
 // computes/accepts that value for B. See UdpChannel's class comment.
+// ISSUE 26-12-24-04 The admission token is mixed with SplitMix64, not with a cryptographic hash
 std::uint64_t tokenForAddress(std::uint64_t secret, std::uint32_t addr, std::uint16_t port) {
     std::uint64_t const addr_port = (static_cast<std::uint64_t>(addr) << 16) | port;
     return avalanche(avalanche(secret ^ addr_port) ^ secret);
