@@ -2196,6 +2196,7 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
             // Before its first spawn it has no id yet -- the funnel picks the
             // team first -- so the pick is held until addAgent mints one.
             TeamRequestData const request = decodeTeamRequest(datagram);
+            // ISSUE 26-12-24-01 Team requests before the first spawn are not rate limited
             if (!joiner->agent_id) {
                 applyTeamRequest(*joiner, request);
             } else if (joiner->deferred_team ||

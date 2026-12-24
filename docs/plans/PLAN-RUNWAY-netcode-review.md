@@ -48,7 +48,7 @@ From the report (BASE `d9eb06fec`, stress harness, `ubd_drop`, 60 ms ping, 5 ms 
 - Kernel results: no piece may change what the simulation computes. The kernel hash moves only because the snapshot version byte is in the hashed header; a piece that moves it for any other reason is wrong.
 - Snapshot format version: raised once on this branch, by NR-6b, to `main`'s value plus one: no record layout changes there, but the way entry bytes are read does. Later pieces keep that number.
 - The game version is cut once, at the branch end.
-- `feature/visual-fidelity-opus-5-6` may later add a queued weapon switch to the agent state. A change to how `AgentLive` or its weapon state is encoded, or to `unbound/state/events.hpp`, is announced to that session. After NR-6 a new agent field needs a row in the coder's field table (text in `PLAN-net-entry-wire.md`).
+- `feature/visual-fidelity-opus-5-6` has a weapon switch queue in the client only (`client_session.cpp`, the predict loop; no wire field, snapshot version 89). Whoever reaches `main` second adapts. With it merged, a switch away and back whose actions both arrive late under heavy loss can be refused (`k_gate_closed`); that is no fault of this series. A change to how `AgentLive` or its weapon state is encoded, or to `unbound/state/events.hpp`, is announced to that session. After NR-6 a new agent field needs a row in the coder's field table (text in `PLAN-net-entry-wire.md`).
 - Smoke: deferred (`.smoke-deferred` on the branch) until "Branch end".
 - Builds run under the worktree's `.bazelrc.local` (4 jobs, 2 test jobs). Every new worktree gets a copy of this worktree's file before its first build. Two Bazel servers never build at the same time.
 
@@ -57,7 +57,7 @@ From the report (BASE `d9eb06fec`, stress harness, `ubd_drop`, 60 ms ping, 5 ms 
 | Id | Plan | Findings | Wire | Pair | Needs | State |
 |---|---|---|---|---|---|---|
 | NR-1 | `PLAN-net-encode-groups.md` | C1 | no, byte-identical | normal | - | **merged** |
-| NR-2a | `PLAN-net-peer-cap.md` | L1, L3, a peer that is never released | refusal, two bytes in the server info reply | normal | NR-1 (same files) | ready |
+| NR-2a | `PLAN-net-peer-cap.md` | L1, L3, a peer that is never released | refusal, two bytes in the server info reply | normal | NR-1 (same files) | **merged** |
 | NR-2b | `PLAN-net-max-spectators.md` | decision 5 | no | normal | NR-2a | ready |
 | NR-2c | `PLAN-net-input-lead-raise.md` | ISSUE 26-07-06-00 (b) | no | normal | NR-3 (same files) | ready; merges only if its harness runs pass |
 | NR-3 | `PLAN-net-unordered-events.md` | F1, `PLAN-hit-cue-lane` | no new format; a chunked payload takes one more seq | high | - | **merged** |
@@ -81,17 +81,17 @@ Not planned: `sendmmsg`/`recvmmsg` (C4), measured again after NR-8 and NR-9; int
 ## Branch state (orchestrator)
 
 - Forked from `main` at 4d5fa9f97; `main` last merged in at 92d2c3aa4 (exact contact physics, snapshot version 89, game version 2652C).
-- Open issue files the branch filed: 26-12-24-00 (a remote blast can sound twice; older than the branch).
+- Open issue files the branch filed: 26-12-24-00 (a remote blast can sound twice; older than the branch), 26-12-24-01 (team requests before the first spawn are not rate limited; older too).
 
 ## In flight (orchestrator)
 
 Pieces run on a branch `nr-<n>-<slug>` inside this worktree, not in a worktree of their own: one checkout, one Bazel server, one capped `.bazelrc.local`.
 
-NR-2a, branch `nr-2a-peer-cap`.
+NR-2b, branch `nr-2b-max-spectators`.
 
 ## Resume here (orchestrator)
 
-All pieces but NR-8 and NR-9 are planned; NR-8 is planned after NR-2a and NR-7 (both change what it packs or its `UdpChannel`), NR-9 after NR-6b. NR-1, NR-3 and NR-4 are merged; NR-2a is next. The two probes (NR-6p, net-key-relay-1) run in the gaps between coder runs. `orc-12-20` has retired, so coders may run. Builds are pinned to threads 6, 7, 14, 15, as agreed with `free-12-21`.
+All pieces but NR-8 and NR-9 are planned; NR-8 is planned after NR-2a and NR-7 (both change what it packs or its `UdpChannel`), NR-9 after NR-6b. NR-1, NR-3, NR-4 and NR-2a are merged; NR-2b is next. The two probes (NR-6p, net-key-relay-1) run in the gaps between coder runs. `orc-12-20` has retired, so coders may run. Builds are pinned to threads 6, 7, 14, 15, as agreed with `free-12-21`.
 
 ## Leftovers for the cleanup plan (orchestrator)
 
@@ -101,6 +101,8 @@ All pieces but NR-8 and NR-9 are planned; NR-8 is planned after NR-2a and NR-7 (
 - At the branch end: a harness run with 128 clients. The transport cap becomes 144 with NR-2a, and nothing above 64 has been run.
 - `docs/ORCHESTRATION.md`, "Game version cut": the rule looks for a changed message layout in `net/messages.cpp` only; `net/game_events.cpp` belongs there too.
 - `server/game_host.cpp`, the comment on what a drain sends ("first sends, timeout resends, and the ack owed"): loss resends belong there too.
+- `server/game_host.hpp`, class entry "Spawn refusal": "as for any request that passed the team-pick check" should add the player-place check.
+- `game_host_peer_limits_test.cc`, `AJoinerThatOnlyPingsTooOftenIsNotTimedOut` cannot fail for the reason it names: drop it.
 
 ## Held playtest steps (orchestrator)
 

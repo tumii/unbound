@@ -1,6 +1,6 @@
 # PLAN-net-peer-cap: player places, spectator places, and a full server that always answers
 
-Status: ready
+Status: done
 Branch: feature/netcode-review
 Pair: normal
 Backlog source: none; piece NR-2 of `docs/plans/PLAN-RUNWAY-netcode-review.md`, findings L1 and L3 of `docs/reports/2026-12-22-netcode-review.md` (untracked, main checkout)
