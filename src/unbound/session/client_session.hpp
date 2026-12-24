@@ -101,10 +101,14 @@ namespace unbound {
 ///   generation that arrives while delayed, is kept (HeldGameEvents, session/held_game_events.hpp)
 ///   and handled, in arrival order, right after the next k_welcome of its generation dispatched
 ///   while not delayed, adopted or not; a restart of the reliable stream drops the kept ones. A
-///   batch of an older generation is dropped. A Welcome of the held map generation that is no
-///   reconnect keeps the remote end events whose k_fire has not arrived
-///   (RemoteProjectileReconstructor::restartAs), also when an announced map change was waiting for
-///   it. A `k_team_assigned` with `forced` set
+///   batch of an older generation is dropped. A Welcome of the held map generation and stream
+///   epoch that is no reconnect keeps every remote round, remote blast and led blast and every
+///   remote end event whose k_fire has not arrived, also when it brings the first real agent id
+///   (RemoteProjectileReconstructor::setLocalAgent) and when an announced map change was waiting
+///   for it; every other adopted one forgets them all. A k_round_listing of the held generation
+///   goes to RemoteProjectileReconstructor::adoptListing, and every round that ends there ends in
+///   the prediction too (GameClient::endRound at the listing's tick); one of another generation is
+///   dropped, and none is recorded. A `k_team_assigned` with `forced` set
 ///   updates the published team and increments `LocalPlayerView::forced_team_moves`; a
 ///   `k_join_refused` prints "kicked by the server" for k_kicked ("the server is full" otherwise)
 ///   and ends the session. Replay recording: a client-role replay::RecordingSession over
@@ -227,7 +231,8 @@ namespace unbound {
 ///   hides them there; after every reconstructor
 ///   step at the client's tick newRounds() goes to addRemoteRounds; a rebuilt client gets every
 ///   tracked round again (relist); and every k_explosion/k_despawn of its own or of another
-///   agent's agent-minted id ends that round in the prediction (endRound).
+///   agent's agent-minted id ends that round in the prediction (endRound), as does a
+///   k_round_listing that lacks it (above).
 ///   The consumed input's edges reach the first step of a pass only, and a pass with no step due
 ///   consumes nothing.
 ///   `voice_buffer` (nullable: no voice requests) carries the player's VoiceRequests; a new

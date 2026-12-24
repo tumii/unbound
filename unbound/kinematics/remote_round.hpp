@@ -26,4 +26,15 @@ namespace unbound {
     return isAgentMintedProjectileId(round.spawn.id) && round.spawn.owner != viewer;
 }
 
+/// \brief True iff a client seen as `viewer` rebuilds `round` from fire events, so a round listing
+///   (net/round_listing.hpp) holds it: `round.spawn.owner != viewer`, its id is no flag round's
+///   (k_flag_projectile_id_flag), and `round.live.should_despawn` is false. Pure.
+/// \detail So every other agent's round and every turret round another agent placed, beams and
+///   mines in flight included. A viewer without an agent passes an id no agent has.
+[[nodiscard]] constexpr bool isReconstructedRound(ProjectileState const& round,
+                                                  std::uint64_t viewer) {
+    return round.spawn.owner != viewer && (round.spawn.id & k_flag_projectile_id_flag) == 0 &&
+           !round.live.should_despawn;
+}
+
 }  // namespace unbound

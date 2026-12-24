@@ -60,5 +60,32 @@ TEST(RemoteAgentRoundTest, ATurretOrFlagRoundIsRemoteForNobodyWhoeverOwnsIt) {
     }
 }
 
+TEST(ReconstructedRoundTest, EveryRoundOfAnotherOwnerIsRebuiltTurretRoundsIncluded) {
+    for (std::uint64_t const id : {agentRoundId(k_other), game::deployableProjectileId(5, 2)}) {
+        SCOPED_TRACE(id);
+        EXPECT_TRUE(isReconstructedRound(round(id, k_other), k_viewer));
+        EXPECT_TRUE(isReconstructedRound(round(id, k_other), k_no_agent));
+        EXPECT_FALSE(isReconstructedRound(round(id, k_other), k_other));
+    }
+    // The host's own agent has id 0.
+    EXPECT_FALSE(isReconstructedRound(round(7, 0), 0));
+    EXPECT_TRUE(isReconstructedRound(round(7, 0), k_no_agent));
+}
+
+TEST(ReconstructedRoundTest, AFlagRoundIsRebuiltByNobody) {
+    for (std::uint64_t const owner : {k_viewer, k_other}) {
+        for (std::uint64_t const viewer : {k_viewer, k_no_agent}) {
+            EXPECT_FALSE(isReconstructedRound(round(flagProjectileId(1, 3), owner), viewer));
+        }
+    }
+}
+
+TEST(ReconstructedRoundTest, ARoundThatDespawnsIsNotRebuilt) {
+    ProjectileState p = round(agentRoundId(k_other), k_other);
+    p.live.should_despawn = true;
+    EXPECT_FALSE(isReconstructedRound(p, k_viewer));
+    EXPECT_FALSE(isReconstructedRound(p, k_no_agent));
+}
+
 }  // namespace
 }  // namespace unbound

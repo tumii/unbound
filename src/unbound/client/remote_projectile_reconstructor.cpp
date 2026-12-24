@@ -14,6 +14,7 @@
 #include "unbound/common/weapon/fuse.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/common/weapon/projectile_type.hpp"
+#include "unbound/kinematics/late_window.hpp"
 #include "unbound/kinematics/projectile.hpp"
 #include "unbound/kinematics/tuning.hpp"
 
@@ -121,21 +122,27 @@ void RemoteProjectileReconstructor::ingest(std::vector<NetGameEvent> const& even
     }
 }
 
+void RemoteProjectileReconstructor::attach(Tracked& t, std::uint64_t agent,
+                                           Vec3<ExactLength> const& offset,
+                                           NanosecondI64 remaining) {
+    if (t.finished_at.has_value()) return;
+    if (projectileBehavior(t.state) != weapon::ImpactBehavior::k_sticky) return;
+    if (t.hidden_since.has_value()) unhideWarp(t.state.spawn.id);
+    t.hidden_since.reset();
+    t.contact_holds = false;
+    t.state.live.motion = ProjectileMotion::k_attached;
+    t.state.live.attached_agent = agent;
+    t.state.live.attach_offset = offset;
+    t.state.live.armed_remaining_ns = remaining;
+}
+
 bool RemoteProjectileReconstructor::applyAttach(NetGameEvent const& e) {
     auto const it = std::ranges::find_if(
         m_tracked, [&](Tracked const& t) { return t.state.spawn.id == e.projectile_id; });
     if (it == m_tracked.end()) return false;
-    if (it->finished_at.has_value()) return true;
-    if (projectileBehavior(it->state) != weapon::ImpactBehavior::k_sticky) return true;
-    if (it->hidden_since.has_value()) unhideWarp(it->state.spawn.id);
-    it->hidden_since.reset();
-    it->contact_holds = false;
     weapon::Fuse const* const fuse = extension<weapon::Fuse>(it->state.spawn.weapon);
-    it->state.live.motion = ProjectileMotion::k_attached;
-    it->state.live.attached_agent = e.attached_agent;
-    it->state.live.attach_offset = e.attach_offset;
-    it->state.live.armed_remaining_ns =
-        fuse != nullptr ? fuse->fuse_after_impact : NanosecondI64{0 * ns};
+    attach(*it, e.attached_agent, e.attach_offset,
+           fuse != nullptr ? fuse->fuse_after_impact : NanosecondI64{0 * ns});
     return true;
 }
 
@@ -166,6 +173,7 @@ bool RemoteProjectileReconstructor::applyEnd(std::uint64_t id, TickPoint end_tic
         warp->truth_end = it->stepped_to;
     }
     m_tracked.erase(it);
+    m_over.insert_or_assign(id, m_last_step);
     return true;
 }
 
@@ -197,11 +205,12 @@ void RemoteProjectileReconstructor::applyUnmatched(NetGameEvent const& fire) {
 }
 
 void RemoteProjectileReconstructor::expireUnmatched(TickPoint now_tick) {
-    std::erase_if(m_unmatched, [&](auto& entry) {
-        std::optional<TickPoint>& noted_at = entry.second.noted_at;
+    auto const expired = [&](std::optional<TickPoint>& noted_at) {
         noted_at = std::min(noted_at.value_or(now_tick), now_tick);
         return now_tick - *noted_at >= k_remote_unmatched_event_retention;
-    });
+    };
+    std::erase_if(m_unmatched, [&](auto& entry) { return expired(entry.second.noted_at); });
+    std::erase_if(m_over, [&](auto& entry) { return expired(entry.second); });
 }
 
 void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
@@ -513,6 +522,7 @@ void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
             return false;
         }
         if (outcome == Outcome::k_ended && !t.warped) report_unseen(t);
+        m_over.insert_or_assign(t.state.spawn.id, now_tick);
         return true;
     });
 
@@ -546,7 +556,10 @@ void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
             m_new.push_back(t.state);
         }
     }
-    std::erase_if(m_tracked, [](Tracked const& t) { return t.ending; });
+    std::erase_if(m_tracked, [&](Tracked const& t) {
+        if (t.ending) m_over.insert_or_assign(t.state.spawn.id, now_tick);
+        return t.ending;
+    });
     for (Warp& w : m_warps) {
         if (w.truth_tracked || isIdentity(w.clock)) continue;
         std::optional<ProjectileState> const drawn = drawWarp(w, now_tick, agents, targets_now);
@@ -697,17 +710,69 @@ void RemoteProjectileReconstructor::reset() {
     m_presented.clear();
     m_clocks.clear();
     m_unmatched.clear();
+    m_over.clear();
+    m_last_listing.reset();
     m_last_step.reset();
 }
 
-void RemoteProjectileReconstructor::restartAs(std::uint64_t local_agent_id) {
-    std::unordered_map<std::uint64_t, Unmatched> kept = std::move(m_unmatched);
-    std::optional<TickPoint> const last_step = m_last_step;
-    reset();
+std::vector<std::uint64_t> RemoteProjectileReconstructor::adoptListing(
+    std::span<ProjectileState const> rounds, TickPoint tick) {
+    if (m_last_listing.has_value() && tick < *m_last_listing) return {};
+    m_last_listing = tick;
+
+    std::vector<std::uint64_t> ended;
+    for (Tracked const& t : m_tracked) {
+        if (t.despawn_requested || t.finished_at.has_value()) continue;
+        if (!actionPastLateWindow(t.state.spawn.spawn_timestamp, tick)) continue;
+        bool const listed = std::ranges::any_of(rounds, [&](ProjectileState const& round) {
+            return round.spawn.id == t.state.spawn.id;
+        });
+        if (!listed) ended.push_back(t.state.spawn.id);
+    }
+    for (std::uint64_t const id : ended) static_cast<void>(applyEnd(id, tick));
+
+    for (ProjectileState const& round : rounds) {
+        if (!isReconstructedRound(round, m_local_agent_id)) continue;
+        std::uint64_t const id = round.spawn.id;
+        auto const known = std::ranges::find_if(
+            m_tracked, [&](Tracked const& t) { return t.state.spawn.id == id; });
+        if (known != m_tracked.end()) {
+            if (round.live.motion == ProjectileMotion::k_attached &&
+                known->state.live.motion != ProjectileMotion::k_attached) {
+                attach(*known, round.live.attached_agent, round.live.attach_offset,
+                       round.live.armed_remaining_ns);
+            }
+            continue;
+        }
+        auto const unmatched = m_unmatched.find(id);
+        bool const end_noted = unmatched != m_unmatched.end() && !unmatched->second.ends.empty();
+        if (end_noted || m_over.contains(id)) continue;
+        m_tracked.push_back(Tracked{.state = round,
+                                    .stepped_to = tick,
+                                    .muzzle = round.spawn.origin,
+                                    .published = true,
+                                    .warp_decided = true});
+        if (unmatched == m_unmatched.end()) continue;
+        std::optional<NetGameEvent> const noted_attach = unmatched->second.attach;
+        m_unmatched.erase(unmatched);
+        if (noted_attach.has_value() && noted_attach->tick > tick) {
+            static_cast<void>(applyAttach(*noted_attach));
+        }
+    }
+    return ended;
+}
+
+void RemoteProjectileReconstructor::setLocalAgent(std::uint64_t local_agent_id) {
     m_local_agent_id = local_agent_id;
-    std::erase_if(kept, [&](auto const& entry) { return entry.second.owner == local_agent_id; });
-    m_unmatched = std::move(kept);
-    m_last_step = last_step;
+    std::erase_if(m_tracked, [&](Tracked const& t) {
+        if (t.state.spawn.owner != local_agent_id) return false;
+        std::uint64_t const id = t.state.spawn.id;
+        std::erase_if(m_warps, [&](Warp const& w) { return w.id == id; });
+        m_over.insert_or_assign(id, m_last_step);
+        return true;
+    });
+    std::erase_if(m_unmatched,
+                  [&](auto const& entry) { return entry.second.owner == local_agent_id; });
 }
 
 }  // namespace unbound

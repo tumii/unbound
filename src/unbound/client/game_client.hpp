@@ -243,7 +243,8 @@ class GameClient {
 
     /// \brief Ends round `projectile_id` on the server's word: the server's k_explosion or
     ///   k_despawn event for it, `end_tick` the event's tick (the server world at `end_tick` still
-    ///   holds the round, flagged `should_despawn`; every later world lacks it).
+    ///   holds the round, flagged `should_despawn`; every later world lacks it), or a round listing
+    ///   of tick `end_tick` that lacks it (the server's world lost it at or before `end_tick`).
     /// \detail Every world after `end_tick` loses the round, none at or before it: every projectile
     ///   with that id is removed from state() at once when state().tick is after `end_tick`, and
     ///   from every tick of the predicted history after `end_tick` (ticks at or before it keep it).
@@ -258,7 +259,8 @@ class GameClient {
     ///   two ticks. An id state() does not hold (the prediction already ended the round, or never
     ///   had it) changes nothing in state(). It acts on whatever round has that id; the session
     ///   passes the k_explosion and k_despawn events of the local agent's rounds and of every other
-    ///   agent's agent-minted id (isAgentMintedProjectileId). When the prediction flagged the round
+    ///   agent's agent-minted id (isAgentMintedProjectileId), and every id
+    ///   RemoteProjectileReconstructor::adoptListing ended. When the prediction flagged the round
     ///   at `end_tick` too, the call changes nothing in state() or in any later apply.
     void endRound(std::uint64_t projectile_id, TickPoint end_tick);
 

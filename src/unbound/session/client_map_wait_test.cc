@@ -36,6 +36,7 @@
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/peer.hpp"
 #include "src/unbound/net/reliable_bundle.hpp"
+#include "src/unbound/net/round_listing.hpp"
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/replay/replay_codec.hpp"
 #include "src/unbound/replay/replay_format.hpp"
@@ -103,9 +104,13 @@ class WelcomeHoldingChannel final : public Channel {
     // acked.
     std::map<std::uint64_t, std::vector<NetGameEvent>> events_sent;
     std::uint64_t acked = 0;
+    // Sends every round listing as one of the next map generation; the seqs of those.
+    bool misdates_listings = false;
+    std::set<std::uint64_t> misdated;
 
     void sendTo(PeerId peer, Bytes payload) override {
         if (loses && !passes(payload)) return;
+        if (misdates_listings) misdateListings(payload);
         if (hold && carriesAWelcome(payload)) {
             m_held.emplace_back(peer, std::move(payload));
         } else if (static_cast<int>(m_random() % 100) >= loss_percent) {
@@ -160,6 +165,18 @@ class WelcomeHoldingChannel final : public Channel {
         payload = encodeReliableBundle(bundle);
         return true;
     }
+    void misdateListings(Bytes& payload) {
+        if (!carries(payload, MessageType::k_reliable)) return;
+        ReliableBundle bundle = decodeReliableBundle(payload);
+        for (ReliableEntry& e : bundle.entries) {
+            if (!carries(e.bytes, MessageType::k_round_listing)) continue;
+            RoundListing listing = decodeRoundListing(e.bytes);
+            ++listing.map_generation;
+            e.bytes = encodeRoundListing(listing);
+            misdated.insert(e.seq);
+        }
+        payload = encodeReliableBundle(bundle);
+    }
     void noteFires(Bytes const& payload) {
         if (payload.empty() || messageType(payload) != MessageType::k_reliable) return;
         for (ReliableEntry const& entry : decodeReliableBundle(payload).entries) {
@@ -196,13 +213,14 @@ class ClientMapWaitTest : public ::testing::Test {
 
         m_link.emplace(*m_udp);
         m_host.emplace(
-            m_map, WorldState{}, &*m_link,
+            m_map, m_start_world, &*m_link,
             [this](Loadout const& l, double x, double y) {
                 return makeSpawnState(m_map, x, y, l, 0 * ns);
             },
             256, 5);
         m_host->configureServerInfo("test", k_first_map, 8, /*local_player_is_playing=*/false);
         m_host->setAdminPassword(k_password);
+        if (m_before_the_join) m_before_the_join();
         m_client = std::jthread(
             runClientThread, &m_input, &m_view, &m_respawn, &m_identity, &m_team, &m_suicide,
             &m_chat, &m_sounds, &m_scenes, &m_map, k_first_map, std::string("127.0.0.1"),
@@ -320,6 +338,10 @@ class ClientMapWaitTest : public ::testing::Test {
     }
 
     GameMap const m_map = makeFlatMap();
+    // For a derived fixture: the host's first world, and what happens in it before the client
+    // joins.
+    WorldState m_start_world;
+    std::function<void()> m_before_the_join;
     replay::Settings m_replay_settings;
     std::filesystem::path m_old_directory;
     std::optional<UdpChannel> m_udp;
@@ -529,6 +551,74 @@ TEST_F(ClientMapWaitTest, AnEndBeforeASecondWelcomeOfTheSameMapStillEndsItsRound
         m_link->loses = nullptr;
         run(milliseconds(100));
     }
+}
+
+// --- a join while a round flies ---
+
+class LateJoinClientTest : public ClientMapWaitTest {
+   protected:
+    static constexpr std::uint64_t k_shooter = 100;
+    LateJoinClientTest() {
+        m_start_world.agents = {discBot(30'000.0, k_shooter)};
+        m_before_the_join = [this] {
+            // Upwards, so the disc hits nothing.
+            m_round =
+                fireOnce(k_shooter, Vec3Point<ExactLength>{30'000 * mm, 0 * mm, 400'000 * mm});
+            // Its k_fire is over before the client says Hello.
+            run(milliseconds(100));
+        };
+    }
+    [[nodiscard]] bool hostHasTheRound() const {
+        return std::ranges::any_of(m_host->state().projectiles, [&](ProjectileState const& p) {
+            return p.spawn.id == *m_round;
+        });
+    }
+    [[nodiscard]] bool clientShowsTheRound() const {
+        SessionView const v = m_view.read();
+        return std::ranges::any_of(
+            *v.projectiles, [&](ProjectileState const& p) { return p.spawn.id == *m_round; });
+    }
+    std::optional<std::uint64_t> m_round;
+};
+
+// Only a round listing can tell the client of the round, and its first spawn must not drop it.
+TEST_F(LateJoinClientTest, ARoundFiredBeforeTheJoinIsShownAndSurvivesTheFirstSpawn) {
+    ASSERT_TRUE(m_round.has_value()) << "test setup: nobody fired";
+    EXPECT_TRUE(until([&] { return clientShowsTheRound(); }, milliseconds(1000)))
+        << "the client never learned of the round";
+    ASSERT_FALSE(m_view.read().local.has_body) << "test setup: spawned too early";
+
+    Loadout const loadout = defaultLoadout(suit::SuitType::k_light);
+    m_respawn.publish(RespawnRequest{/*request_id=*/1,
+                                     makeSpawnState(m_map, 0.0, 0.0, loadout, 0 * ns), loadout,
+                                     Slice{}, Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false});
+    ASSERT_TRUE(until([&] { return m_view.read().local.has_body; })) << "no body";
+    run(milliseconds(200));
+    ASSERT_TRUE(hostHasTheRound()) << "test setup: the round is over";
+    EXPECT_TRUE(clientShowsTheRound()) << "the first spawn dropped the round";
+}
+
+class MisdatedListingClientTest : public LateJoinClientTest {
+   protected:
+    MisdatedListingClientTest() {
+        m_before_the_join = [this, fire = m_before_the_join] {
+            fire();
+            m_link->misdates_listings = true;
+        };
+    }
+};
+
+// The test above is the control: the same round shows from a listing of the held generation.
+TEST_F(MisdatedListingClientTest, AListingOfAnotherMapGenerationIsDropped) {
+    ASSERT_TRUE(m_round.has_value()) << "test setup: nobody fired";
+    ASSERT_TRUE(until([&] {
+        return !m_link->misdated.empty() && *m_link->misdated.begin() <= m_link->acked;
+    })) << "test setup: the listing never arrived";
+    for (int t = 0; t < 30; ++t) {
+        step();
+        ASSERT_FALSE(clientShowsTheRound());
+    }
+    EXPECT_TRUE(hostHasTheRound()) << "test setup: the round is over";
 }
 
 // --- recording ---
