@@ -340,7 +340,8 @@ TEST_F(ClientUplinkAcksTest, ASpectatorOfAHostThatChangedItsMapBeforeNamesSnapsh
     EXPECT_TRUE(m_wire->newest_base.has_value()) << "so its snapshots are deltas";
 }
 
-// It has no body, so no Welcome but the raw one of the change tells it the new generation.
+// The Welcome of a map change comes twice, plain and reliable; without a body no spawn Welcome
+// follows.
 TEST_F(ClientUplinkAcksTest, ASpectatorNamesSnapshotsOfTheNewMapAfterAMapChange) {
     ASSERT_NO_FATAL_FAILURE(join("flat"));
     run(20);

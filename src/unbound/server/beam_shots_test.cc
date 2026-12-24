@@ -144,7 +144,7 @@ TEST(BeamShotLedgerTest, AShotFiredAfterItsReportWasRefusedCountsWithoutTheRepor
     EXPECT_EQ(ledger.tally(), want);
 }
 
-TEST(BeamShotLedgerTest, AReportCountsTheSameBeforeAndAfterTheSettleOfItsTick) {
+TEST(BeamShotLedgerTest, AReportInTheTickBeforeItsShotIsJudgedCountsBeforeOrAfterSettle) {
     for (bool const settle_first : {true, false}) {
         SCOPED_TRACE(settle_first ? "settle first" : "report first");
         BeamShotLedger ledger;

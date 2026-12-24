@@ -29,7 +29,7 @@ class ExtractSecondsTest(unittest.TestCase):
         return result.stdout + result.stderr
 
     def test_seconds_that_are_no_time_print_the_usage(self):
-        for bad in ("nan", "inf", "-inf", "-1", "1e30", "x", ""):
+        for bad in ("nan", "inf", "-inf", "-1", "1e30", "x", "", "12,5", "1s", "1 2"):
             for start, duration in ((bad, "1"), ("0", bad)):
                 with self.subTest(start=start, duration=duration):
                     self.assertIn("usage:", self.extract(start, duration))

@@ -63,6 +63,9 @@ constexpr std::byte k_same_shot{0x20};
 constexpr std::byte k_joined_form{6};
 constexpr std::byte k_launch_form{7};
 
+// The latest time decodeGameEvents takes, in ns.
+constexpr std::int64_t k_max_time = std::int64_t{1} << 62;
+
 TickPoint wholeTick(std::int64_t n) { return tickFromNanos(n * k_physics_tick_ns); }
 
 NetGameEvent eventOf(NetEventKind kind, std::size_t i) {
@@ -559,8 +562,8 @@ TEST(GameEventsCodecTest, OwnersIdsAndComponentsAtTheirBoundsRoundTripForEveryKi
 
 TEST(GameEventsCodecTest, TicksRisingEqualFallingAndExtremeRoundTrip) {
     std::vector<std::int64_t> const ticks{0,          10'000'000, 20'000'000, 20'000'000,
-                                          30'000'000, 5'000'000,  INT64_MIN,  INT64_MAX,
-                                          INT64_MIN,  -1,         INT64_MAX,  0};
+                                          30'000'000, 5'000'000,  k_max_time, k_max_time - 1,
+                                          1,          k_max_time, 0};
     std::vector<NetGameEvent> in;
     for (std::size_t i = 0; i < ticks.size(); ++i) {
         NetGameEvent e = fullEvent(k_kinds[i % std::size(k_kinds)], true);
@@ -570,6 +573,39 @@ TEST(GameEventsCodecTest, TicksRisingEqualFallingAndExtremeRoundTrip) {
     std::vector<NetGameEvent> const out = decodeGameEvents(encodeGameEvents(in));
     ASSERT_EQ(out.size(), in.size());
     for (std::size_t i = 0; i < in.size(); ++i) expectSameEvent(out[i], in[i]);
+}
+
+// A time that is no whole tick is written in ns.
+TEST(GameEventsCodecTest, DecodeTakesATimeInNanosecondsFromZeroToItsBoundOnly) {
+    ASSERT_NE(k_max_time % k_physics_tick_ns, 0) << "test setup: not the ns form";
+    for (NetEventKind const kind : k_kinds) {
+        SCOPED_TRACE(testing::Message() << "kind " << static_cast<int>(kind));
+        auto const at = [kind](std::int64_t time_ns) {
+            NetGameEvent e = fullEvent(kind, true);
+            e.tick = tickFromNanos(time_ns);
+            return e;
+        };
+        expectRoundTrip({at(0)});
+        expectRoundTrip({at(1)});
+        expectRoundTrip({at(k_max_time)});
+        for (std::int64_t const refused :
+             {std::int64_t{-1}, k_max_time + 1, std::int64_t{INT64_MIN}, std::int64_t{INT64_MAX}}) {
+            EXPECT_THROW((void)decodeGameEvents(encodeGameEvents({at(refused)})),
+                         std::runtime_error)
+                << refused;
+        }
+    }
+}
+
+TEST(GameEventsCodecTest, ARefusedTimeBehindGoodEntriesRefusesTheWholeMessage) {
+    std::vector<NetGameEvent> events;
+    for (std::size_t i = 0; i < 3; ++i) events.push_back(eventOf(NetEventKind::k_fire, i));
+    expectRoundTrip(events);
+    for (std::int64_t const refused : {std::int64_t{-1}, k_max_time + 1}) {
+        events.back().tick = tickFromNanos(refused);
+        EXPECT_THROW((void)decodeGameEvents(encodeGameEvents(events)), std::runtime_error)
+            << refused;
+    }
 }
 
 TEST(GameEventsCodecTest, TheHeaderHoldsTheGenerationTheTickAndTheEntryCount) {
@@ -738,13 +774,11 @@ TEST(GameEventsCodecTest, TimesOnBeforeAndBetweenTheTicksRoundTrip) {
     std::vector<std::vector<std::int64_t>> const cases{
         {700 * k_t, 700 * k_t, 700 * k_t},          // all at the header tick
         {699 * k_t, 700 * k_t, 680 * k_t},          // some 1 and 20 ticks older
-        {-5 * k_t, -25 * k_t, -6 * k_t},            // negative
         {700 * k_t, 700 * k_t + 1, 700 * k_t - 1},  // some not whole
-        {3, -7, k_t + 1},                           // none whole
-        {INT64_MIN, 700 * k_t, INT64_MAX},          // the extremes beside a whole tick
-        {INT64_MIN, INT64_MAX},                     // and alone
-        // The widest span of whole ticks.
-        {(INT64_MAX / k_t) * k_t, -(INT64_MAX / k_t) * k_t, 0}};
+        {3, 7, k_t + 1},                            // none whole
+        {0, 700 * k_t, k_max_time},                 // the bounds beside a whole tick
+        {k_max_time, 1},                            // and without one
+        {(k_max_time / k_t) * k_t, 0, k_t}};        // the widest span of whole ticks
     for (std::vector<std::int64_t> const& times : cases) {
         for (NetEventKind const kind : k_kinds) {
             std::vector<NetGameEvent> in;
@@ -754,6 +788,15 @@ TEST(GameEventsCodecTest, TimesOnBeforeAndBetweenTheTicksRoundTrip) {
             }
             SCOPED_TRACE(testing::Message() << "first time " << times[0]);
             expectRoundTrip(in);
+        }
+    }
+    for (std::int64_t const refused : {-5 * k_t, (k_max_time / k_t + 1) * k_t}) {
+        for (NetEventKind const kind : k_kinds) {
+            std::vector<NetGameEvent> in{eventOf(kind, 0), eventOf(kind, 1)};
+            in[0].tick = tickFromNanos(700 * k_t);
+            in[1].tick = tickFromNanos(refused);
+            EXPECT_THROW((void)decodeGameEvents(encodeGameEvents(in)), std::runtime_error)
+                << refused;
         }
     }
 }
@@ -1068,15 +1111,28 @@ TEST(GameEventsCodecTest, DecodeBoundsTheHeaderTickAndTheTicksBeforeIt) {
         dg.insert(dg.end(), 4, std::byte{0});
         return dg;
     };
-    for (std::int64_t const sign : {1, -1}) {
-        EXPECT_EQ(decodeGameEvents(swing(sign * k_most, {})).at(0).tick, wholeTick(sign * k_most));
-        EXPECT_THROW((void)decodeGameEvents(swing(sign * (k_most + 1), {})), std::runtime_error);
+    // The entry's time, at the header tick or before it, within [0, k_max_time].
+    constexpr std::int64_t k_last = k_max_time / k_physics_tick_ns;
+    EXPECT_EQ(decodeGameEvents(swing(0, {})).at(0).tick, wholeTick(0));
+    EXPECT_EQ(decodeGameEvents(swing(k_last, {})).at(0).tick, wholeTick(k_last));
+    EXPECT_THROW((void)decodeGameEvents(swing(-1, {})), std::runtime_error);
+    EXPECT_THROW((void)decodeGameEvents(swing(k_last + 1, {})), std::runtime_error);
+    EXPECT_EQ(decodeGameEvents(swing(30, 30)).at(0).tick, wholeTick(0));
+    EXPECT_THROW((void)decodeGameEvents(swing(30, 31)), std::runtime_error);
+    EXPECT_EQ(decodeGameEvents(swing(k_last + 1, 1)).at(0).tick, wholeTick(k_last));
+
+    // The header tick and the tick count at and past their own bounds.
+    constexpr auto k_count = static_cast<std::uint64_t>(k_most);
+    EXPECT_EQ(decodeGameEvents(swing(k_most, k_count)).at(0).tick, wholeTick(0));
+    for (std::int64_t const header_tick : {k_most, k_most + 1, -k_most, -k_most - 1,
+                                           std::int64_t{INT64_MIN}, std::int64_t{INT64_MAX}}) {
+        EXPECT_THROW((void)decodeGameEvents(swing(header_tick, {})), std::runtime_error)
+            << header_tick;
     }
-    EXPECT_THROW((void)decodeGameEvents(swing(INT64_MIN, {})), std::runtime_error);
-    EXPECT_EQ(decodeGameEvents(swing(10, 30)).at(0).tick, wholeTick(-20));
-    auto const span = static_cast<std::uint64_t>(k_most) * 2;
-    EXPECT_EQ(decodeGameEvents(swing(k_most, span)).at(0).tick, wholeTick(-k_most));
-    EXPECT_THROW((void)decodeGameEvents(swing(k_most, span + 1)), std::runtime_error);
+    EXPECT_THROW((void)decodeGameEvents(swing(k_most + 1, k_count)), std::runtime_error);
+    for (std::uint64_t const older : {2 * k_count, 2 * k_count + 1, std::uint64_t{UINT64_MAX}}) {
+        EXPECT_THROW((void)decodeGameEvents(swing(k_most, older)), std::runtime_error) << older;
+    }
     EXPECT_THROW((void)decodeGameEvents(swing(-k_most, 1)), std::runtime_error);
     EXPECT_THROW((void)decodeGameEvents(swing(0, UINT64_MAX)), std::runtime_error);
 }
