@@ -137,6 +137,16 @@ class DeltaReader {
         return record;
     }
 
+    /// \brief Counts `n` rebuilt bytes (record bytes or record objects) against
+    ///   k_max_rebuilt_snapshot_bytes.
+    /// \throws std::runtime_error when the running total would exceed it.
+    void countRebuilt(std::size_t n) {
+        if (n > k_max_rebuilt_snapshot_bytes - m_rebuilt)
+            throw std::runtime_error("record delta: rebuilt snapshot too large");
+        m_rebuilt += n;
+    }
+
+   private:
     /// \brief Reads tokens against pad(`base`) until exactly `len` bytes exist.
     /// \pre `len` was counted against k_max_rebuilt_snapshot_bytes.
     /// \throws std::runtime_error on an empty token, a token past `len`, or a truncated delta.
@@ -160,16 +170,6 @@ class DeltaReader {
         return out;
     }
 
-    /// \brief Counts `n` rebuilt bytes (record bytes or record objects) against
-    ///   k_max_rebuilt_snapshot_bytes.
-    /// \throws std::runtime_error when the running total would exceed it.
-    void countRebuilt(std::size_t n) {
-        if (n > k_max_rebuilt_snapshot_bytes - m_rebuilt)
-            throw std::runtime_error("record delta: rebuilt snapshot too large");
-        m_rebuilt += n;
-    }
-
-   private:
     /// \brief Reads a nibble extension and returns 15 plus it.
     /// \throws std::runtime_error when the extension alone exceeds `left` (so the sum cannot
     ///   overflow), or on a malformed varint.

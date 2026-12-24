@@ -125,9 +125,9 @@ void appendRecordEntry(std::vector<std::byte>& out, RecordSection section,
 ///   `base`; a record length L above k_max_record_bytes; a token with z = l = 0; a token that runs
 ///   past L; a section count above the remaining byte count / 2; a rebuilt total above
 ///   k_max_rebuilt_snapshot_bytes, counting the bytes of head, tail and every record plus
-///   k_record_object_charge per section record, each charged before it is allocated; bytes left
-///   after the tail. With k_fields also whatever readAgentBody throws on an agent entry; a record
-///   it returns counts against k_max_rebuilt_snapshot_bytes like any other.
+///   k_record_object_charge per section record, each checked against the limit before it is
+///   allocated; bytes left after the tail. With k_fields also whatever readAgentBody throws on an
+///   agent entry; a record it returns counts against k_max_rebuilt_snapshot_bytes like any other.
 /// \detail With k_fields an agent entry is its key and the body readAgentBody reads, given the
 ///   first base record with the key (or none), the base's head and the already decoded target head
 ///   as readRecordHeads reads them, and as its longest record the smaller of k_max_record_bytes and
