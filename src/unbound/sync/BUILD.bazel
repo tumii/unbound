@@ -131,6 +131,49 @@ cc_library(
     ],
 )
 
+# The contexts of the agent entry coding and its shipped probability table;
+# agent_model_data.inc is written by //tools/entry_tables (train).
+cc_library(
+    name = "agent_model",
+    srcs = [
+        "agent_model.cpp",
+        "agent_model_data.inc",
+    ],
+    hdrs = ["agent_model.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [":agent_fields"],
+)
+
+# The walk over an agent record's fields that encoder, decoder and trainer share.
+cc_library(
+    name = "agent_walk",
+    hdrs = ["agent_walk.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":agent_fields",
+        ":agent_model",
+        ":serialization",
+        ":varint",
+        "//unbound/kinematics:tuning",
+    ],
+)
+
+# The body of one agent entry, range coded: written and read.
+cc_library(
+    name = "agent_entry",
+    srcs = ["agent_entry.cpp"],
+    hdrs = ["agent_entry.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":agent_fields",
+        ":agent_model",
+        ":agent_walk",
+        ":range_coder",
+        ":serialization",
+        ":varint",
+    ],
+)
+
 # The compact list of authored actions a k_inputs datagram carries.
 cc_library(
     name = "actions_batch",
