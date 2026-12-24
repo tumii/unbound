@@ -323,6 +323,59 @@ TEST(RemoteReconstructorOrderTest, TheEarliestOfTwoEarlyEndTicksCounts) {
     }
 }
 
+// A round id may come again: an end of the earlier round does not hide the one of this round.
+TEST(RemoteReconstructorOrderTest, AnOlderEndOfTheSameIdLeavesTheNewerOneToCount) {
+    NetGameEvent const fire = groundFire(k_fire_tick, k_disc);
+    NetGameEvent const older = eventOf(NetEventKind::k_despawn, k_fire_tick - 50);
+    NetGameEvent const newer = eventOf(NetEventKind::k_explosion, k_fire_tick + 10);
+    for (bool const older_first : {false, true}) {
+        SCOPED_TRACE(older_first);
+        Rig batch;
+        Rig swapped;
+        batch.step(k_fire_tick + 11);
+        swapped.step(k_fire_tick + 11);
+        batch.ingest({fire, newer});
+        swapped.ingest({older_first ? older : newer});
+        swapped.ingest({older_first ? newer : older});
+        swapped.ingest({fire});
+        expectSameFrom(k_fire_tick + 12, batch, swapped);
+        EXPECT_EQ(swapped.flying(), 0U);
+    }
+}
+
+// Only an end that applies to the round can have drawn its blast already.
+TEST(RemoteReconstructorOrderTest, AStepAfterAnOlderEndOnlyIsNoStepBetween) {
+    NetGameEvent const fire = groundFire(k_fire_tick, k_disc);
+    NetGameEvent const newer = eventOf(NetEventKind::k_explosion, k_fire_tick + 10);
+    Rig batch;
+    Rig swapped;
+    swapped.ingest({eventOf(NetEventKind::k_despawn, k_fire_tick - 50)});
+    batch.step(k_fire_tick + 19);
+    swapped.step(k_fire_tick + 19);
+    swapped.ingest({newer});
+    swapped.ingest({fire});
+    batch.ingest({fire, newer});
+    batch.step(k_fire_tick + 20);
+    swapped.step(k_fire_tick + 20);
+    ASSERT_EQ(batch.rounds.clocks().size(), 1U) << "test setup: in one batch it is warped";
+    ASSERT_EQ(batch.rounds.detonations().size(), 1U) << "test setup: and it detonates";
+    expectSameOutputs(batch.rounds, swapped.rounds);
+    expectSameFrom(k_fire_tick + 21, batch, swapped);
+}
+
+// The first ingested end decides about the step between, the earliest tick about the round's end.
+TEST(RemoteReconstructorOrderTest, AStepAfterTheLaterOfTwoEndsIsAStepBetweenToo) {
+    Rig rig;
+    rig.ingest({eventOf(NetEventKind::k_explosion, k_fire_tick + 9)});
+    rig.step(k_fire_tick + 10);
+    rig.ingest({eventOf(NetEventKind::k_despawn, k_fire_tick + 3)});
+    rig.ingest({levelFire(k_fire_tick, k_disc)});
+    rig.step(k_fire_tick + 12);
+    EXPECT_TRUE(rig.rounds.clocks().empty());
+    ASSERT_EQ(rig.rounds.unseenEnded().size(), 1U);
+    EXPECT_EQ(rig.rounds.unseenEnded()[0].end_tick, tickAt(k_fire_tick + 3));
+}
+
 TEST(RemoteReconstructorOrderTest, AnEndOlderThanTheFireIsIgnoredAndOneOfItsTickApplies) {
     for (NetEventKind const kind : k_end_kinds) {
         Rig older;
@@ -430,6 +483,36 @@ TEST(RemoteReconstructorOrderTest, RestartAsKeepsRememberedEvents) {
     rig.step(k_fire_tick + 5);
     EXPECT_EQ(rig.flying(), 0U);
     EXPECT_EQ(rig.rounds.unseenEnded().size(), 1U);
+}
+
+TEST(RemoteReconstructorOrderTest, AStepBeforeRestartAsIsStillAStepBetween) {
+    Rig rig;
+    rig.ingest({eventOf(NetEventKind::k_explosion, k_fire_tick + 10)});
+    rig.step(k_fire_tick + 19);
+    rig.rounds.restartAs(9);
+    rig.ingest({groundFire(k_fire_tick, k_disc)});
+    rig.step(k_fire_tick + 20);
+    EXPECT_TRUE(rig.rounds.detonations().empty());
+    EXPECT_TRUE(rig.rounds.leadableDetonations().empty());
+    EXPECT_TRUE(rig.rounds.clocks().empty());
+    EXPECT_EQ(rig.rounds.unseenEnded().size(), 1U);
+}
+
+TEST(RemoteReconstructorOrderTest, RestartAsDoesNotStartTheRetentionAnew) {
+    constexpr std::int64_t k_noted = 100;
+    for (bool const forgotten : {false, true}) {
+        SCOPED_TRACE(forgotten);
+        std::int64_t const fire_tick = k_noted + k_retention_ticks - (forgotten ? 0 : 1);
+        Rig rig;
+        rig.step(k_noted);
+        rig.ingest({eventOf(NetEventKind::k_despawn, fire_tick + 3)});
+        rig.step(k_noted + 50);
+        rig.rounds.restartAs(9);
+        rig.step(fire_tick);
+        rig.ingest({levelFire(fire_tick, bulletWeapon())});
+        rig.step(fire_tick + 5);
+        EXPECT_EQ(rig.flying(), forgotten ? 1U : 0U);
+    }
 }
 
 TEST(RemoteReconstructorOrderTest, RestartAsForgetsTrackedRoundsAndEveryOutput) {
