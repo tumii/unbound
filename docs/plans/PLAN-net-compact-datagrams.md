@@ -1,6 +1,6 @@
 # PLAN-net-compact-datagrams: one uplink datagram per tick, events before snapshots
 
-Status: ready
+Status: done
 Branch: feature/netcode-review
 Pair: high
 Backlog source: none; piece NR-8 of `docs/plans/PLAN-RUNWAY-netcode-review.md`, finding B4 of `/ai/unbound/docs/reports/2026-12-22-netcode-review.md` (untracked, main checkout). Needs NR-4, NR-7 and NR-11 (`PLAN-net-beam-counter.md`) merged.

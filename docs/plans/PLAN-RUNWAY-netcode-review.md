@@ -47,6 +47,8 @@ From the report (BASE `d9eb06fec`, stress harness, `ubd_drop`, 60 ms ping, 5 ms 
 - NR-6b, 32 clients on `ubd_drop`, 30 s, 60 ms ping, 5 ms jitter, no loss, medians of three interleaved runs, load average 20 to 33: public agent entry 37.7 to 16.7 B, owner entry 46.7 to 18.7 B; whole downlink 38.7 to 25.2 KB/s per client; average tick 0.522 to 0.467 ms, maximum tick 9.6 and 10.1 ms (ranges overlap). A snapshot now fits one part (1.00 on average, 1.92 before). One `entry_tables report` run at load 22.7: 838 to 964 ns to encode, 1111 and 1278 ns to decode; the second is above NR-6a's limit of 1200, so the quiet run at the branch end decides.
 - The same runs, one tick sampled about once a second: a snapshot tick takes 0.88 ms (median of 16; 1.24 before NR-6b), another tick 0.35. The snapshots of one tick are 19.1 KB in 32 datagrams, 4 ms on a 40 Mbit/s line. The longest tick of a run, 8 to 10 ms before and after, has no explanation yet.
 - NR-7, 12 clients on `ubd_drop`, 25 s, 60 ms, 5 ms jitter, 1 % loss, medians of three interleaved runs: a message of game events 58.6 to 44.5 B. One run each at 32 clients: 124.3 to 100.1 B, about 2.3 KB/s per client.
+- NR-8a, 32 clients on `ubd_drop`, 30 s, 60 ms, 5 ms jitter, no loss, medians of three interleaved runs: datagrams a client sends 194.5 to 99.5 per second, into the host 8.79 to 8.05 KB/s per client without headers, out of it 23.47 and 23.46. The gain of sending events before the snapshots is computed, not measured (8 ms at 20 Mbit/s on a snapshot tick).
+- Since NR-8a, entries per seq without loss is 1.011 instead of 1.002 and empty-base parts 272 messages instead of 64: about 32 extra copies per client, all in the stress client's join, which has no round-trip estimate yet (cause read from the code). Do not compare these two with older baselines.
 - Probe net-key-relay-1: key changes known at once and applied from their own tick lower the 95th percentile of the remote position error 150 ms ahead by 25 % (0.222 to 0.166 m), an upper bound; applied from the present on, by 1 %.
 
 ## Branch rules
@@ -75,7 +77,7 @@ From the report (BASE `d9eb06fec`, stress harness, `ubd_drop`, 60 ms ping, 5 ms 
 | NR-6a | `PLAN-net-entry-coder.md`: coder, field table, model, trainer; nothing uses it yet | B2, C2 | no | high | NR-1, NR-6p | **merged** |
 | NR-6b | `PLAN-net-entry-wire.md`: the switch | B2, C2 | yes, raises the snapshot version | high | NR-5a, NR-6a | **merged** |
 | NR-7 | `PLAN-net-compact-events.md` | B3 | yes | normal | NR-3, NR-5b, NR-6b | **merged** |
-| NR-8a | `PLAN-net-compact-datagrams.md`: the acks ride in the inputs | B4, the order of sends in a snapshot tick | yes | high | NR-4, NR-7, NR-11 | ready |
+| NR-8a | `PLAN-net-compact-datagrams.md`: the acks ride in the inputs | B4, the order of sends in a snapshot tick | yes | high | NR-4, NR-7, NR-11 | **merged** |
 | NR-8b | `PLAN-net-datagram-tag.md`: proof of origin on host datagrams | L4, ISSUE 26-12-11-69, the `UdpChannel::receive` buffer (C4) | yes | normal | NR-8a | ready |
 | NR-9 | `PLAN-net-snapshot-phases.md` | C3 | no | normal | NR-1, NR-6b | **not built**: the snapshot tick takes 0.88 ms at 32 clients after NR-6b, and spreading would raise the average tick by about a fifth. The plan holds the rule for reopening it, applied at the branch end |
 | NR-10 | `PLAN-net-key-relay.md` | F3 | yes | high | NR-8a | **not built**: the report asks for a fall of the 95th percentile error by about a third, and a player would get at most 25 %, for a second way to step an agent in `GameClient`. The plan is complete and names when to reopen it |
@@ -95,17 +97,18 @@ Not planned: `sendmmsg`/`recvmmsg` (C4), measured again after NR-8a; interest ma
 
 Pieces run on a branch `nr-<n>-<slug>` inside this worktree, not in a worktree of their own: one checkout, one Bazel server, one capped `.bazelrc.local`.
 
-NR-8a, branch `nr-8a-compact-datagrams`.
+NR-8b, branch `nr-8b-datagram-tag`. A planner writes NR-12 in a reading copy outside the worktree.
 
 ## Resume here (orchestrator)
 
-NR-1, NR-3, NR-4, NR-2a, NR-2b, NR-5a, NR-5b, NR-6a, NR-6b, NR-7 and NR-11 are merged; NR-2c is dropped, NR-9 and NR-10 are not built; NR-8a runs, then NR-8b, then the cleanup plan (NR-12). Both probes passed. `orc-12-20` has retired, so coders may run. Builds are pinned to threads 6, 7, 14, 15, as agreed with `free-12-21`.
+NR-1, NR-3, NR-4, NR-2a, NR-2b, NR-5a, NR-5b, NR-6a, NR-6b, NR-7, NR-11 and NR-8a are merged; NR-2c is dropped, NR-9 and NR-10 are not built; NR-8b runs, then the cleanup plan (NR-12), then "Branch end". Both probes passed. `orc-12-20` has retired, so coders may run. Builds are pinned to threads 6, 7, 14, 15, as agreed with `free-12-21`.
 
 ## Leftovers for the cleanup plan (orchestrator)
 
 - `GameClient::applySnapshot` keeps a `full` parameter that production sets to false only through `complete`; about 19 test files pass it by position. The tests that call `full` = false "lean", or speak of the host's full snapshots, are reworded with it (`game_client_test.cc` "Two-tier snapshots", `net_session_test.cc`, `remote_thrown_flag_test.cc`).
 - The stress client should ping before its first spawn and predict up to four ticks per loop, as the session does; today its join makes up most of `late_inputs`. Only after the before and after harness runs of the branch end, since it changes their numbers.
 - NR-5a's tester saw a flag that the host's agent already carried in a test's starting world drop at tick 10, and did not look into it. Find out whether that is a rule of the match or a fault.
+- `client_uplink_acks_test.cc`, comment above `ASpectatorNamesSnapshotsOfTheNewMapAfterAMapChange`: the Welcome of a map change comes twice, plain and reliable; no spawn Welcome follows. `client_session.hpp`, "Acks": the bare bundle goes out only when no own payload is due.
 - ISSUE 26-12-24-00, if the fix is small. ISSUE 26-12-24-03, likely one line and a test.
 - `beam_shots_test.cc`, `AReportCountsTheSameBeforeAndAfterTheSettleOfItsTick`: true only before the tick that judges the shot; rename it and say so in the Doxygen of `BeamShotLedger::settle`.
 - No session test shows that a hit with another weapon sends no `k_beam_hit`; `isBeamHit` has the unit test.
