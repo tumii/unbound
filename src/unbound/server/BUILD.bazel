@@ -1628,6 +1628,39 @@ cc_test(
     ],
 )
 
+# When a joiner is sent the rounds in flight, and which ones: a Hello, a turn to live, lost events.
+cc_test(
+    name = "round_listing_host_test",
+    srcs = ["round_listing_host_test.cc"],
+    deps = [
+        ":game_host",
+        "//src/unbound/net",
+        "//src/unbound/net:fragment",
+        "//src/unbound/net:game_events",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_stream",
+        "//src/unbound/net:round_listing",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:chat",
+        "//unbound/common:game_version",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:deployable",
+        "//unbound/game:flag",
+        "//unbound/game:game_mode",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:remote_round",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:projectile",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Which rounds and explosions a joined client is sent, for firing, dead and bodiless joiners, and a
 # firing client over a lossy LoopbackLink.
 cc_test(
