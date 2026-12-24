@@ -20,7 +20,8 @@ inline constexpr int k_max_players_limit = 128;
 /// \brief Spectator places a server offers beside its player places unless configured otherwise.
 inline constexpr int k_default_max_spectators = 8;
 
-/// \brief The most connections (players and spectators) one session admits.
+/// \brief The most connections (players and spectators) a session with a player limit
+///   (`max_players` > 0) admits.
 /// \detail The largest player count with the default spectator places always fits. The transport's
 ///   peer table (UdpChannel::k_max_peers) is sized from it.
 inline constexpr int k_max_connections = k_max_players_limit + k_default_max_spectators;

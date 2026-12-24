@@ -496,8 +496,9 @@ struct VersionRefusals {
 ///     mode without teams a non-reserve_only spawn request before it has an id or a team pick)
 ///     while max_players > 0 places or more are held stays connected and becomes a spectator: it
 ///     gets the private line k_players_full_line and k_team_assigned{k_spectator_team,
-///     forced = true}, both reliable, and no team, id or body; a refused spawn request is not
-///     recorded as its last one and is also answered with a Welcome. A reserve_only spawn request
+///     forced = true}, both reliable, and no team, no body and no new id (one that has an id keeps
+///     it). A refused spawn request is not recorded as its last one, sets no spawn marker, leaves
+///     a marker set earlier as it was, and is also answered with a Welcome. A reserve_only request
 ///     in the same case is ignored: nothing is sent, no marker is set and the joiner stays as it
 ///     was. The request may be repeated and is granted once a place is free. A holder's own team
 ///     or role change is never refused. forceTeam on a joiner without a place returns false then
@@ -527,11 +528,9 @@ struct VersionRefusals {
 ///     the session calls spectateLocal right after construction, and respawnLocal (resetAgent's
 ///     spectator gate) builds no body until requestLocalTeam succeeds. A world pre-composed with
 ///     an ego body keeps it (test scaffolding; neither binary does that without spectateLocal).
-///   - Spawn refusal: every non-reserve_only SpawnRequest that passes the team-pick check above and
-///   is
-///     not refused a player place
-///     (a joiner with an id, a pending funnel team, or a teamless mode) is checked before any body
-///     is built
+///   - Spawn refusal: every non-reserve_only SpawnRequest that passes the team-pick check above
+///     (a joiner with an id, a pending funnel team, or a teamless mode) and is not refused a
+///     player place is checked before any body is built
 ///     with GameServer::spawnRefusalFor(id, teamOf(id), loadout suit) for a joiner with an id,
 ///     (nullopt, its pending funnel team, loadout suit) for a joiner without one (team 0 in a
 ///     teamless mode when it picked none). A refusal (a k_lives team at 0 lives in live with no
@@ -1427,7 +1426,8 @@ class GameHost {
     [[nodiscard]] SpectatorList spectators() const;
 
     /// \brief Every known reservation (host ego + joiners that ever sent a spawn request past the
-    ///   team-pick check; a request refused for having no team pick records none), the
+    ///   team-pick check and the player-place check; a request refused for having no team pick or
+    ///   no free player place records none and leaves an earlier marker as it was), the
     ///   k_spawn_markers payload of the record feed. tick() sends the markers when this list's
     ///   whole k_spawn_markers encoding differs from the last one sent, and on the slow cadence:
     ///   this list whole to the record feed, and to each peer the k_spawn_markers_batch datagrams

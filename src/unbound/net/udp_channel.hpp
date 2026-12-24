@@ -179,12 +179,10 @@ class UdpChannel : public Channel {
     ///   or use a slot is now required to carry it.
     void setLatchFilter(std::uint8_t first_byte) { m_latch_first_byte = first_byte; }
 
-    /// \brief Server side: what a sender gets whose verified first datagram finds k_max_peers
-    /// peers.
+    /// \brief Server side: what a sender gets whose verified first datagram finds a full table.
     /// \detail Only with setLatchFilter on. A datagram that would open a new peer (right first
-    /// byte,
-    ///   the sender's own token) while k_max_peers peers exist is answered with `reply`, sent once
-    ///   to its source address as one datagram without a token trailer; no peer opens, and it
+    ///   byte, the sender's own token) while k_max_peers peers exist is answered with `reply`, sent
+    ///   once to its source address as one datagram without a token trailer; no peer opens, and it
     ///   counts neither as an admission nor as an admission drop. A datagram without the right
     ///   token gets only the challenge. Admitted peers are not affected. Without a reply set, or
     ///   with an empty one, such a datagram is dropped unanswered. A second call replaces the
