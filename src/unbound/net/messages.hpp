@@ -123,7 +123,7 @@ static_assert(toUnderlying(MessageType::k_join_refused) == 29);
 /// \detail A refusal is the answer to a Hello the server will not serve -- the
 ///   client must be able to say why rather than sit in a silent connect loop.
 enum class JoinRefusalReason : std::uint8_t {
-    k_server_full = 1,       ///< max_players reached
+    k_server_full = 1,       ///< no place left (serverFull), or no transport peer
     k_kicked = 2,            ///< a /kick removed this client
     k_version_mismatch = 3,  ///< the Hello named no game version or another one than the server's
 };
@@ -236,17 +236,25 @@ struct SpawnMarkerEntryData {
 struct ServerInfoData {
     std::string server_name;
     std::string map_name;
+    /// Player places in use, watchers beyond `max_spectators` included.
     std::uint8_t player_count = 0;
+    /// Player places; 0 = no limit.
     std::uint8_t max_players = 0;
     /// \brief The answering server's game version; nullopt when its reply carried none (a build
     ///   before the version handshake) or an invalid one. Defaults to this build's.
     std::optional<GameVersion> version = k_game_version;
+    /// Spectator places in use (at most max_spectators), joiners that have not decided included.
+    std::uint8_t spectator_count = 0;
+    /// Spectator places beside the player places.
+    std::uint8_t max_spectators = 0;
 };
 
 /// \brief Whether a server answering `info` refuses a new joiner: max_players > 0 and
-///   player_count >= max_players (max_players 0 = no limit). The rule GameHost's admission applies.
+///   player_count + spectator_count >= max_players + max_spectators (max_players 0 = no limit).
+///   The rule GameHost's admission applies.
 [[nodiscard]] constexpr bool serverFull(ServerInfoData const& info) {
-    return info.max_players > 0 && info.player_count >= info.max_players;
+    return info.max_players > 0 &&
+           info.player_count + info.spectator_count >= info.max_players + info.max_spectators;
 }
 
 /// \brief GameServer's match state (mode, phase clock, per-team scores, round
@@ -333,7 +341,9 @@ struct TeamRequestData {
 /// \brief The team the server put a joiner on. `forced` is false for the answer to its own
 ///   auto-join request (k_auto_team; a manual pick already knows its team) and for every team a
 ///   joiner that is served delayed is told otherwise (GameHost, "Delay switch"), true when a /team
-///   or /spec command moved it (team_id is then k_spectator_team for /spec). Reliable one-shot.
+///   or /spec command moved it (team_id is then k_spectator_team for /spec) and, with
+///   k_spectator_team, when it asked for a player place and none was free (GameHost, "Player
+///   places"). Reliable one-shot.
 /// \detail Wire layout: type byte, u8 team_id, u8 forced (0 or 1; any other value throws on
 /// decode).
 struct TeamAssignedData {
@@ -517,7 +527,10 @@ std::vector<std::byte> encodeRoster(std::vector<AgentIdentity> const& entries);
 std::vector<std::byte> encodeServerInfoRequest();
 /// \brief k_server_info: the type byte, short-string server_name, short-string map_name,
 ///   u8 player_count, u8 max_players, then, only when `info.version` is set, u8 year, u8 week,
-///   u8 letter (ASCII).
+///   u8 letter (ASCII), u8 spectator_count, u8 max_spectators.
+/// \detail decodeServerInfo reads spectator_count and max_spectators as 0 when fewer than two
+///   bytes follow the version, and ignores bytes behind them. Without a version neither is
+///   written, so both read as 0.
 /// \pre `!info.version || isValidGameVersion(*info.version)`.
 std::vector<std::byte> encodeServerInfo(ServerInfoData const& info);
 /// \brief Encodes a k_stats datagram: each row is its numeric fields, then `role` (u8), then
@@ -795,7 +808,9 @@ std::vector<AgentIdentity> decodeRoster(std::vector<std::byte> const& datagram);
 /// \brief The inverse of encodeServerInfo.
 /// \detail Throws std::runtime_error on a wrong type or a cut before the two count bytes.
 ///   `version` is nullopt when fewer than 3 bytes follow max_players or when those 3 bytes are not
-///   a valid GameVersion; bytes after them are ignored.
+///   a valid GameVersion. `spectator_count` and `max_spectators` are the two bytes behind those 3,
+///   whether or not they are a valid GameVersion, and both 0 when fewer than two follow; bytes
+///   behind them are ignored.
 ServerInfoData decodeServerInfo(std::vector<std::byte> const& datagram);
 /// \brief Decodes a k_stats datagram encoded by `encodeStats`.
 /// \detail Throws std::runtime_error on a wrong type tag, truncation anywhere (including inside a

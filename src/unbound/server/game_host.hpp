@@ -123,6 +123,10 @@ inline constexpr std::string_view k_network_hiccup_line = "network hiccup: some 
 ///   team yet.
 inline constexpr std::string_view k_pick_team_first_line = "pick a team first";
 
+/// \brief The private line a joiner gets when it asks for a player place and none is free.
+inline constexpr std::string_view k_players_full_line =
+    "all player places are taken, you can watch";
+
 /// \brief How much longer than the delay the ring keeps the match, in ticks: what a slow
 ///   connection may fall behind before it skips to the oldest key held.
 inline constexpr std::int64_t k_delay_ring_slack_ticks = 1000;
@@ -185,6 +189,12 @@ inline constexpr int k_team_request_burst = 3;
 /// \brief Host time that earns a joiner with an agent id one more team request, up to
 ///   k_team_request_burst.
 inline constexpr std::int64_t k_team_request_refill_ns = 1'000'000'000;
+
+/// \brief Pings a joiner may have answered at once before the rate below applies.
+inline constexpr int k_ping_burst = 8;
+/// \brief Host time that earns a joiner one more answered ping, up to k_ping_burst.
+/// \detail A client sends one ping per 500 ms, half this rate.
+inline constexpr std::int64_t k_ping_refill_ns = 250'000'000;
 
 /// \brief Failures in a row of a joiner's send path after which it is released (see GameHost,
 ///   "Send failures").
@@ -249,12 +259,12 @@ struct VersionRefusals {
 ///     keeps two joiners apart end to end. Hello opens (or re-opens) that peer's slot and
 ///     (re)sends a Welcome (the world + the client's id, or the unspawned sentinel) -- it does
 ///     NOT spawn a body, and it is refused with k_join_refused once the session is at
-///     max_players. A Hello whose game version is missing or is not k_game_version is refused
-///     first, with k_join_refused(k_version_mismatch), whatever else holds; an admitted peer
-///     sending one is released. Which Hellos restart the joiner's reliable stream is the
-///     "Hello" bullet below. A SpawnRequest is what actually spawns/respawns that joiner,
-///     server-side, via the spawn factory (which resolves ground height) and marks that agent
-///     authored
+///     max_players plus the spectator places. A Hello whose game version is missing or is not
+///     k_game_version is refused first, with k_join_refused(k_version_mismatch), whatever else
+///     holds; an admitted peer sending one is released. Which Hellos restart the joiner's reliable
+///     stream is the "Hello" bullet below. A SpawnRequest is what actually spawns/respawns that
+///     joiner, server-side, via the spawn factory (which resolves ground height) and marks that
+///     agent authored
 ///     (`GameServer::setAuthored`, again for every joiner after a map change).
 ///   - k_inputs: with an agent id, decodeInputsMessage of the whole datagram (a throw drops it);
 ///     every control goes to queueControls; when the message's map_generation equals the
@@ -376,7 +386,8 @@ struct VersionRefusals {
 ///     included, is answered with k_team_assigned{the team it now has, forced false}
 ///     (k_spectator_team for a spectator), since no stats row tells it; a pick refused for a joiner
 ///     with an agent id is answered with its unchanged team. One that is ignored (see "Team
-///     request role") is not answered.
+///     request role") is not answered; one that finds no free player place gets the forced answer
+///     of "Player places" instead.
 ///     To delayed: at the start of that tick(), or right after its server step.
 ///     To live: at the end of that tick(), after everything else the tick sends plainly, so the
 ///     joiner is served as a delayed one until then. The order of sends is: (1) on its reliable
@@ -476,6 +487,22 @@ struct VersionRefusals {
 ///     A k_join_team from a joiner without an id naming a team that is not teamPlayable under
 ///     modeRules().team_count is ignored: its pending team and role stay as they were and nothing
 ///     is sent, but a remembered spectate request is cleared.
+///   - Player places: a player place is held by the listen host's ego (always, also while it
+///     watches), by a joiner on a team or with a pending team pick (team 0 of a teamless mode
+///     included once it has an id), and by a joiner on the ladder of a ladder mode, which keeps
+///     it while it spectates. Every other joiner is a spectator, one that has picked nothing yet
+///     included. A k_spectate request is never refused because of a count. A joiner that holds no
+///     place and asks for one (a k_join_team whose team is teamPlayable, a k_auto_team, or in a
+///     mode without teams a non-reserve_only spawn request before it has an id or a team pick)
+///     while max_players > 0 places or more are held stays connected and becomes a spectator: it
+///     gets the private line k_players_full_line and k_team_assigned{k_spectator_team,
+///     forced = true}, both reliable, and no team, no body and no new id (one that has an id keeps
+///     it). A refused spawn request is not recorded as its last one, sets no spawn marker, leaves
+///     a marker set earlier as it was, and is also answered with a Welcome. A reserve_only request
+///     in the same case is ignored: nothing is sent, no marker is set and the joiner stays as it
+///     was. The request may be repeated and is granted once a place is free. A holder's own team
+///     or role change is never refused. forceTeam on a joiner without a place returns false then
+///     and sends nothing. A mode change moves nobody because of a count.
 ///   - Shootout fighters: in k_shootout every fighter, at a round start and as a mid-round
 ///     replacement (a k_up_next), stands in a fresh body that replaces any body it has: full
 ///     armor, shield and energy and a full pouch, at selectSpawn of its last requested spot, with
@@ -490,7 +517,8 @@ struct VersionRefusals {
 ///     A SpawnRequest from a joiner without an id and without a pending funnel team (no
 ///     k_team_request yet, or a k_spectate one last; an ignored k_join_team, see "Team request
 ///     role", counts as none) while modeRules().team_count > 0 (in a
-///     teamless mode such a joiner lands on team 0, the only team): its
+///     teamless mode such a joiner lands on team 0, the only team, when a player place is free,
+///     see "Player places"): its
 ///     last_spawn_request is recorded as for any request; then nothing else happens for a
 ///     reserve_only request; any other gets k_pick_team_first_line as one private server line on
 ///     its reliable stream and a Welcome with k_unspawned_agent_id. No spawn marker, no id, no
@@ -501,8 +529,8 @@ struct VersionRefusals {
 ///     spectator gate) builds no body until requestLocalTeam succeeds. A world pre-composed with
 ///     an ego body keeps it (test scaffolding; neither binary does that without spectateLocal).
 ///   - Spawn refusal: every non-reserve_only SpawnRequest that passes the team-pick check above
-///     (a joiner with an id, a pending funnel team, or a teamless mode) is checked before any body
-///     is built
+///     (a joiner with an id, a pending funnel team, or a teamless mode) and is not refused a
+///     player place is checked before any body is built
 ///     with GameServer::spawnRefusalFor(id, teamOf(id), loadout suit) for a joiner with an id,
 ///     (nullopt, its pending funnel team, loadout suit) for a joiner without one (team 0 in a
 ///     teamless mode when it picked none). A refusal (a k_lives team at 0 lives in live with no
@@ -534,22 +562,23 @@ struct VersionRefusals {
 ///     that gives a joiner's agent a body sends that joiner one plain k_welcome, as a
 ///     k_spawn_request does.
 ///   - Hello: a Hello naming this build's version but no nonce (decodeHelloNonce nullopt) is
-///     ignored. A new peer's joiner gets a reliable stream of epoch = the nonce. A known peer's
-///     Hello within k_hello_repeat_min_ticks host ticks of the last answered one is ignored whole.
-///     One whose nonce equals the joiner's stream epoch re-sends session info, Welcome, match
-///     state, sim rules, roster, spectators and spawn markers and resets the snapshot baselines and
-///     the uplink slack window, and keeps the stream with everything queued and owed on it (no chat
-///     replay, no loadout set). One with another nonce resets the snapshot baselines, the uplink
-///     slack window, the owed team and summaries, the poll memory and the admin hold, restarts the
-///     stream with epoch = the nonce, queues all loadouts on it and replays the recent chat (see
-///     "Chat backlog").
-///     A delayed joiner is answered with the session info, a Welcome without agents and flags, the
-///     redacted match state and the roster only, then k_delay_state (see "Delayed joiners").
-///     Every Welcome to a joiner carries its stream epoch. Every answered Hello sends that peer
-///     the k_roster_batch datagrams of `encodeRosterBatches(roster(), set)` and the
-///     k_spawn_markers_batch datagrams of `encodeSpawnMarkerBatches(spawnMarkersFor(peer), set)`
-///     as plain datagrams, each kind under a new set of its own, with the k_spectators datagram
-///     of spectators() between them; a delayed joiner gets only the roster's of these.
+///     ignored when the peer has a joiner. A Hello without a nonce from a peer that is no joiner is
+///     not answered and its peer is disconnected. A new peer's joiner gets a reliable stream of
+///     epoch = the nonce. A known peer's Hello within k_hello_repeat_min_ticks host ticks of the
+///     last answered one is ignored whole. One whose nonce equals the joiner's stream epoch
+///     re-sends session info, Welcome, match state, sim rules, roster, spectators and spawn markers
+///     and resets the snapshot baselines and the uplink slack window, and keeps the stream with
+///     everything queued and owed on it (no chat replay, no loadout set). One with another nonce
+///     resets the snapshot baselines, the uplink slack window, the owed team and summaries, the
+///     poll memory and the admin hold, restarts the stream with epoch = the nonce, queues all
+///     loadouts on it and replays the recent chat (see "Chat backlog"). A delayed joiner is
+///     answered with the session info, a Welcome without agents and flags, the redacted match state
+///     and the roster only, then k_delay_state (see "Delayed joiners"). Every Welcome to a joiner
+///     carries its stream epoch. Every answered Hello sends that peer the k_roster_batch datagrams
+///     of `encodeRosterBatches(roster(), set)` and the k_spawn_markers_batch datagrams of
+///     `encodeSpawnMarkerBatches(spawnMarkersFor(peer), set)` as plain datagrams, each kind under a
+///     new set of its own, with the k_spectators datagram of spectators() between them; a delayed
+///     joiner gets only the roster's of these.
 ///   - Leave: a k_leave from an admitted joiner naming its stream epoch releases it as if timed out
 ///     (it leaves the ladder's queue, its k_player_left comes on the next tick()) and prints
 ///     "[host] peer <peer> left" to stdout
@@ -576,6 +605,9 @@ struct VersionRefusals {
 ///     While a team request is held, every spawn request of that joiner is held behind it and
 ///     applied (subject to the spawn request limit) in the same tick() that applies the team
 ///     request, after it. A map or mode change drops held team and spawn requests.
+///   - Ping limit: a k_ping is answered with one k_pong while the joiner's own bucket has a token
+///     (k_ping_burst, one more per k_ping_refill_ns of host time); one without is not answered but
+///     still counts as traffic for the timeout. One joiner's pings never cost another's.
 ///   - Hello-only liveness: a datagram whose first byte is k_hello's type does not count as
 ///     traffic for the liveness timeout (k_client_timeout_ticks), so a joiner that only Hellos
 ///     is released like a silent one.
@@ -1054,7 +1086,9 @@ class GameHost {
     ///   change) and tells them: a joiner gets k_team_assigned{team, forced = true} on its
     ///   reliable stream and the private line "you were moved to <name>" (`k_team_names[team]` for
     ///   a numbered team, else "team <team>"); k_ego_agent_id gets the line.
-    /// \detail false, and nothing is sent, for a bot, an unknown id, or a team assignTeam refuses.
+    /// \detail false, and nothing is sent, for a bot, an unknown id, a joiner that holds no player
+    ///   place while none is free (see the class doc, "Player places"), or a team assignTeam
+    ///   refuses.
     ///   k_ego_agent_id counts as a human only on a listen host (`configureServerInfo`'s
     ///   `local_player_is_playing`). It returns true also when the joiner's full reliable outbox
     ///   refuses the k_team_assigned; that message then arrives later as a restate carrying the
@@ -1392,7 +1426,8 @@ class GameHost {
     [[nodiscard]] SpectatorList spectators() const;
 
     /// \brief Every known reservation (host ego + joiners that ever sent a spawn request past the
-    ///   team-pick check; a request refused for having no team pick records none), the
+    ///   team-pick check and the player-place check; a request refused for having no team pick or
+    ///   no free player place records none and leaves an earlier marker as it was), the
     ///   k_spawn_markers payload of the record feed. tick() sends the markers when this list's
     ///   whole k_spawn_markers encoding differs from the last one sent, and on the slow cadence:
     ///   this list whole to the record feed, and to each peer the k_spawn_markers_batch datagrams
@@ -1487,14 +1522,23 @@ class GameHost {
     ///   construction, raised by one on every `changeMap`.
     [[nodiscard]] std::uint32_t mapGeneration() const { return m_map_generation; }
 
-    /// \brief Server-browser info: name/map/max set once (`local_player_is_playing`
+    /// \brief Server-browser info and the session's places, set once (`local_player_is_playing`
     ///   distinguishes a listen-server, whose host counts as a player, from the dedicated
-    ///   `--serve` runnable, which has no ego); the player count is computed live -- the
-    ///   transport's out-of-band query responder calls this.
-    /// \detail `max_players` is clamped to 0..k_max_players_limit (unbound/game/player_limit.hpp)
-    ///   and is also the admission limit poll() enforces (0 = no limit).
+    ///   `--serve` runnable, which has no ego).
+    /// \detail `max_players` is clamped to 0..k_max_players_limit (0 = no limit). The spectator
+    ///   places are spectatorPlaces(max_players, max_spectators) (unbound/game/player_limit.hpp).
+    ///   poll() admits a new peer while the connections (the listen host's ego plus every joiner)
+    ///   are below their sum; with 0 spectator places the connections alone are held to
+    ///   max_players.
     void configureServerInfo(std::string server_name, std::string map_name, int max_players,
-                             bool local_player_is_playing);
+                             bool local_player_is_playing, int max_spectators = 0);
+    /// \brief The configured name, map and places with the live counts; the transport's
+    ///   out-of-band query responder calls this.
+    /// \detail connections = the listen host's ego plus every joiner. spectator_count = the smaller
+    ///   of max_spectators and the connections that hold no player place (when more than
+    ///   max_players places are held, the ones above count as holding none); player_count = the
+    ///   rest. So player_count + spectator_count == connections, and player_count <= max_players
+    ///   when max_players > 0. Counts stop at 255.
     ServerInfoData serverInfo() const;
 
    private:
@@ -1544,7 +1588,8 @@ class GameHost {
         // picks a team first, so the pick lands here and is applied (and used
         // to place the spawn) the moment addAgent mints the id.
         std::optional<std::uint8_t> pending_team;
-        // Its last team request was to spectate: what joinerTeam tells a joiner without an id.
+        // Its last team request was to spectate, or it was refused a player place: what joinerTeam
+        // tells a joiner without an id.
         bool spectate_requested = false;
         // The role picked with pending_team, applied right after it (see setAgentRole).
         PlayerRole pending_role = PlayerRole::k_flex;
@@ -1600,6 +1645,8 @@ class GameHost {
         // team request held back by it.
         TokenBucket team_bucket{k_team_request_burst, k_team_request_refill_ns};
         std::optional<TeamRequestData> deferred_team;
+        // Its ping limit (k_ping_burst, k_ping_refill_ns).
+        TokenBucket ping_bucket{k_ping_burst, k_ping_refill_ns};
         // Guarded send-path failures in a row (k_send_failure_release_count), and whether the
         // first one was printed.
         int send_failures = 0;
@@ -1811,13 +1858,16 @@ class GameHost {
     void sendKickRefusal(PeerId peer);
     /// \brief A k_spawn_request past its admission (the spawn request limit and a held team
     ///   request): the class's "Repeated and live-body spawn requests" for a non-reserve_only one
-    ///   with a live body, else placeSpawnRequest, the team-pick line, the spawnRefusalFor check,
-    ///   addAgent or resetAgent and the Welcome. Returns a stale uid twin found by a first spawn,
+    ///   with a live body, else the player-place check of a teamless mode's first spawn,
+    ///   placeSpawnRequest, the team-pick line, the spawnRefusalFor check, addAgent or resetAgent
+    ///   and the Welcome. Returns a stale uid twin found by a first spawn,
     ///   for the caller to release once it no longer holds `joiner`; nullopt otherwise.
     std::optional<PeerId> applySpawnRequest(Joiner& joiner, SpawnRequestData request);
     /// \brief A k_team_request past the team request limit: an auto or explicit team, a
     ///   spectate (a forfeit for a duelist) and the role, held as pending for a joiner without id.
-    /// \detail A k_join_team of a joiner without id for a team that is not teamPlayable sends
+    /// \detail An auto request, or a k_join_team for a teamPlayable team, that playerPlaceRefused
+    ///   holds for ends in refusePlayerPlace and does nothing else.
+    ///   A k_join_team of a joiner without id for a team that is not teamPlayable sends
     ///   nothing and changes nothing but that a remembered spectate request is cleared. Every other
     ///   request of a `delayed` joiner is answered with k_team_assigned{joinerTeam, forced false},
     ///   also when the team did not change; of a live one only an auto request is.
@@ -1889,7 +1939,8 @@ class GameHost {
     // case it only folds data.forced into the owed one; a refusal makes the team owed.
     void sendTeamAssigned(Joiner& joiner, TeamAssignedData data);
     // `joiner`'s team as the host has it: its agent's team, else its pending pick, else
-    // k_spectator_team when its last team request was to spectate, else 0.
+    // k_spectator_team when its last team request was to spectate or was refused a player place,
+    // else 0.
     [[nodiscard]] std::uint8_t joinerTeam(Joiner const& joiner) const;
     // Once `joiner` owes anything (loadouts, team, summaries, or the hiccup line after a refusal)
     // and its outbox has k_reliable_restate_room free slots plus the chunks of every owed summary:
@@ -1933,9 +1984,22 @@ class GameHost {
     // unpicked ego or an agent with a body; without a request a k_no_spot refusal when
     // `refuse_without_request`, else nothing; otherwise respawnDead's answer (see tick()).
     void respawnHeld(std::uint64_t id, bool refuse_without_request);
-    // Players occupying a slot right now: the local ego (listen-server only)
-    // plus every connected joiner.
+    /// \brief The connections: the local ego (listen-server only) plus every joiner.
     [[nodiscard]] int occupiedSlots() const;
+    /// \brief Whether `joiner` holds a player place: it has a playingTeam, or its agent is on the
+    ///   ladder of a ladder mode (GameServer::isQueueEntrant).
+    [[nodiscard]] bool holdsPlayerPlace(Joiner const& joiner) const;
+    /// \brief The player places held now: the local ego's (listen-server only) plus one per joiner
+    ///   that holdsPlayerPlace. Can exceed max_players after a change into a ladder mode.
+    [[nodiscard]] int heldPlayerPlaces() const;
+    /// \brief Whether `joiner` would be refused a player place now: it holds none, max_players > 0
+    ///   and max_players or more are held.
+    [[nodiscard]] bool playerPlaceRefused(Joiner const& joiner) const;
+    /// \brief Makes `joiner` a spectator that is told no player place is free: its pending team and
+    ///   role are dropped, k_players_full_line and a forced k_team_assigned{k_spectator_team} go
+    ///   out on its reliable stream.
+    /// \pre playerPlaceRefused(joiner).
+    void refusePlayerPlace(Joiner& joiner);
     /// \brief selectSpawn's reservation table: every OTHER known reservation (the host ego's own
     ///   marker plus each joiner's), keyed by that holder's CURRENT team.
     /// \detail A holder's team is `teamOf` once it has spawned, else its pending team while still

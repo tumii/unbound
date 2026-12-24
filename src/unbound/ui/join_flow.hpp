@@ -122,7 +122,8 @@ inline void requestAutoTeam(JoinFunnel* funnel) {
     return picked;
 }
 
-/// \brief The server moved this player (a /team or /spec command).
+/// \brief The server moved this player (a /team or /spec command, or its request for a player
+///   place was refused because none is free).
 /// \detail To a playable team (teamPlayable under funnel->team_count): the funnel takes that team
 ///   and watching is cleared; whenever the team differs from the funnel's current one (including
 ///   an unset one) it lands on the loadout step (has_body false, loadout_confirmed false), and

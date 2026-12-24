@@ -45,6 +45,7 @@ cc_library(
         "//src/unbound/platform:socket",
         "//src/unbound/platform:socket_os",
         "//src/unbound/platform:socket_types",
+        "//unbound/game:player_limit",
     ],
 )
 
@@ -603,6 +604,7 @@ cc_test(
         "//unbound/common:suit",
         "//unbound/common:types",
         "//unbound/common:units",
+        "//unbound/game:game_mode",
         "//unbound/state:agent",
         "//unbound/state:agent_identity",
         "//unbound/state:controls",

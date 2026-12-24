@@ -77,6 +77,11 @@ bool sameSpawnPick(SpawnRequestData const& a, SpawnRequestData const& b) {
            a.dir_y_milli == b.dir_y_milli && a.hold_until_release == b.hold_until_release;
 }
 
+/// \brief `count` as a u8, 255 for anything above.
+std::uint8_t saturatedByte(std::uint32_t count) {
+    return static_cast<std::uint8_t>(std::min<std::uint32_t>(count, 255U));
+}
+
 std::string clampLine(std::string line) {
     if (line.size() > k_max_chat_text_bytes) line.resize(k_max_chat_text_bytes);
     return line;
@@ -212,11 +217,13 @@ bool GameHost::stageAgentRole(std::uint64_t agent_id, PlayerRole role) {
 }
 
 void GameHost::configureServerInfo(std::string server_name, std::string map_name, int max_players,
-                                   bool local_player_is_playing) {
+                                   bool local_player_is_playing, int max_spectators) {
     m_server_info_base.server_name = std::move(server_name);
     m_server_info_base.map_name = std::move(map_name);
     m_server_info_base.max_players =
         static_cast<std::uint8_t>(std::clamp(max_players, 0, k_max_players_limit));
+    m_server_info_base.max_spectators =
+        static_cast<std::uint8_t>(spectatorPlaces(max_players, max_spectators));
     m_local_player_is_playing = local_player_is_playing;
 }
 
@@ -224,12 +231,42 @@ int GameHost::occupiedSlots() const {
     return (m_local_player_is_playing ? 1 : 0) + static_cast<int>(m_joiners.size());
 }
 
+bool GameHost::holdsPlayerPlace(Joiner const& joiner) const {
+    return playingTeam(joiner).has_value() ||
+           (joiner.agent_id && m_server.isQueueEntrant(*joiner.agent_id));
+}
+
+int GameHost::heldPlayerPlaces() const {
+    auto const holders = std::ranges::count_if(
+        m_joiners, [&](Joiner const& joiner) { return holdsPlayerPlace(joiner); });
+    return (m_local_player_is_playing ? 1 : 0) + static_cast<int>(holders);
+}
+
+bool GameHost::playerPlaceRefused(Joiner const& joiner) const {
+    int const places = m_server_info_base.max_players;
+    return places > 0 && !holdsPlayerPlace(joiner) && heldPlayerPlaces() >= places;
+}
+
+void GameHost::refusePlayerPlace(Joiner& joiner) {
+    joiner.pending_team.reset();
+    joiner.pending_role = PlayerRole::k_flex;
+    joiner.spectate_requested = true;
+    std::string const line(k_players_full_line);
+    sendServerLines(joiner, std::span<std::string const>(&line, 1));
+    sendTeamAssigned(joiner, TeamAssignedData{k_spectator_team, true});
+}
+
 ServerInfoData GameHost::serverInfo() const {
     ServerInfoData info = m_server_info_base;
-    // A connected joiner holds a slot whether or not it has picked a spawn yet
-    // -- exactly what admission counts, so the browser's number and the
-    // refusal threshold can never disagree.
-    info.player_count = static_cast<std::uint8_t>(std::min(occupiedSlots(), 255));
+    // Every connection is counted on one side or the other, whether or not it has picked anything
+    // yet: the sum is what admission holds to the places (serverFull), so the browser's numbers
+    // and the refusal threshold can never disagree.
+    int const connections = occupiedSlots();
+    int const held = heldPlayerPlaces();
+    int const seated = info.max_players > 0 ? std::min<int>(held, info.max_players) : held;
+    int const spectators = std::min<int>(connections - seated, info.max_spectators);
+    info.spectator_count = saturatedByte(static_cast<std::uint32_t>(spectators));
+    info.player_count = saturatedByte(static_cast<std::uint32_t>(connections - spectators));
     return info;
 }
 
@@ -1176,6 +1213,7 @@ bool GameHost::forceTeam(std::uint64_t agent_id, std::uint8_t team) {
     Joiner* const joiner = joinerForAgent(agent_id);
     bool const is_local_ego = agent_id == k_ego_agent_id && m_local_player_is_playing;
     if (joiner == nullptr && !is_local_ego) return false;
+    if (joiner != nullptr && playerPlaceRefused(*joiner)) return false;
     if (!m_server.assignTeam(agent_id, team)) return false;
     if (joiner != nullptr) {
         sendTeamAssigned(*joiner, TeamAssignedData{team, true});
@@ -1497,12 +1535,6 @@ void GameHost::forceReady(std::uint64_t agent) {
         ChatLine{k_server_chat_agent_id, ChatScope::k_all, clampLine(name + " forced ready")});
 }
 
-namespace {
-std::uint8_t saturatedByte(std::uint32_t count) {
-    return static_cast<std::uint8_t>(std::min<std::uint32_t>(count, 255U));
-}
-}  // namespace
-
 PollState GameHost::pollStateFor(std::uint64_t agent) const {
     std::vector<std::uint64_t> eligible;
     PollState state = sharedPollState(eligible);
@@ -1674,7 +1706,8 @@ void GameHost::sendTeamAssigned(Joiner& joiner, TeamAssignedData data) {
 }
 
 /// \brief `joiner`'s team as the host has it: its agent's team when it has an id, else its
-///   pending pick, else k_spectator_team when its last team request was to spectate, else 0.
+///   pending pick, else k_spectator_team when its last team request was to spectate or was
+///   refused a player place, else 0.
 std::uint8_t GameHost::joinerTeam(Joiner const& joiner) const {
     if (joiner.agent_id) return m_server.teamOf(*joiner.agent_id);
     return joiner.pending_team.value_or(joiner.spectate_requested ? k_spectator_team : 0);
@@ -1723,9 +1756,9 @@ void GameHost::onHello(PeerId peer, std::uint32_t nonce) {
     Joiner* joiner = joinerFor(peer);
     bool const admits = joiner == nullptr;
     if (admits) {
-        // Admission: max_players counts the host's own ego on a listen-server,
-        // so a full session refuses in a way the client can act on instead of
-        // leaving it Helloing into silence. 0 = no limit.
+        // Admission: the connections, the host's own ego on a listen-server included, are held
+        // to the player places plus the spectator places. A full session refuses in a way the
+        // client can act on instead of leaving it Helloing into silence. max_players 0 = no limit.
         if (serverFull(serverInfo())) {
             m_link->sendTo(peer, encodeJoinRefused(JoinRefusalReason::k_server_full));
             m_link->disconnect(peer);
@@ -1856,6 +1889,15 @@ std::optional<PeerId> GameHost::applySpawnRequest(Joiner& joiner, SpawnRequestDa
             }
         }
     }
+    bool const asks_for_place =
+        !joiner.agent_id && !joiner.pending_team && m_server.modeRules().team_count == 0;
+    if (asks_for_place && playerPlaceRefused(joiner)) {
+        if (!request.reserve_only) {
+            refusePlayerPlace(joiner);
+            sendWelcome(joiner);
+        }
+        return std::nullopt;
+    }
     std::optional<PeerId> stale_uid_twin;
     std::optional<PlacedRequest> const placed = placeSpawnRequest(joiner, request);
     if (!placed) {
@@ -1921,6 +1963,13 @@ std::optional<PeerId> GameHost::applySpawnRequest(Joiner& joiner, SpawnRequestDa
 }
 
 void GameHost::applyTeamRequest(Joiner& joiner, TeamRequestData const& request) {
+    bool const asks_for_place = request.kind == TeamRequestKind::k_auto_team ||
+                                (request.kind == TeamRequestKind::k_join_team &&
+                                 teamPlayable(request.team_id, m_server.modeRules().team_count));
+    if (asks_for_place && playerPlaceRefused(joiner)) {
+        refusePlayerPlace(joiner);
+        return;
+    }
     joiner.spectate_requested = request.kind == TeamRequestKind::k_spectate;
     if (request.kind == TeamRequestKind::k_auto_team) {
         if (!joiner.agent_id) {
@@ -2015,7 +2064,11 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
             return;
         }
         std::optional<std::uint32_t> const nonce = decodeHelloNonce(datagram);
-        if (!nonce) return;
+        if (!nonce) {
+            // A stranger keeps no transport peer for a Hello nobody answers.
+            if (joinerFor(peer) == nullptr) m_link->disconnect(peer);
+            return;
+        }
         onHello(peer, *nonce);  // may admit a new joiner: no Joiner& may be held across it
         return;
     }
@@ -2089,7 +2142,11 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
         case MessageType::k_ping:
             // Latency probe: echo the opaque stamp straight back, to the peer
             // that asked. The client measures RTT on the echo and adapts its
-            // prediction lead from it.
+            // prediction lead from it. A ping past the joiner's own limit gets no answer.
+            if (!joiner->ping_bucket.take(static_cast<std::int64_t>(m_ticks_since_start) *
+                                          k_physics_tick_ns)) {
+                break;
+            }
             m_link->sendTo(peer, encodePong(decodePing(datagram)));
             break;
         case MessageType::k_snapshot_ack: {

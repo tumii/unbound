@@ -10,12 +10,14 @@
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "src/unbound/net/channel.hpp"
 #include "src/unbound/net/fragment.hpp"
 #include "src/unbound/net/peer.hpp"
 #include "src/unbound/platform/socket_types.hpp"
+#include "unbound/game/player_limit.hpp"
 
 namespace unbound {
 
@@ -68,15 +70,19 @@ namespace unbound {
 ///   - Out-of-band queries (setQueryResponder) carry the same address-bound token as a trailer
 ///     (sendQuery); an unverified one gets only the 9-byte challenge.
 ///     A client channel learns a token from a challenge only while setAcceptChallenge allows it.
+///   - Full table (setFullReply): while k_max_peers peers exist, a sender whose datagram would
+///     otherwise open a peer gets the reply the app set, or silence without one.
 ///
 ///   sendTo() to an unknown peer, and broadcast() with no peers, are silent
 ///   no-ops.
 class UdpChannel : public Channel {
    public:
-    /// \brief At most this many concurrent peers on one server socket -- the
-    ///   bound on what a Hello flood can allocate.
-    /// \detail Well past the player counts a prototype listen-server serves.
-    static constexpr std::size_t k_max_peers = 72;
+    /// \brief Peers beyond the largest session, so a Hello still reaches the host of a full one and
+    ///   gets the host's own answer (another version, or full).
+    static constexpr std::size_t k_spare_peers = 8;
+    /// \brief At most this many concurrent peers on one server socket -- the bound on what a Hello
+    ///   flood can allocate.
+    static constexpr std::size_t k_max_peers = k_max_connections + k_spare_peers;
 
     /// \brief The most datagrams one receive() call reads off the socket; the rest stay queued
     ///   for the next call.
@@ -173,6 +179,18 @@ class UdpChannel : public Channel {
     ///   or use a slot is now required to carry it.
     void setLatchFilter(std::uint8_t first_byte) { m_latch_first_byte = first_byte; }
 
+    /// \brief Server side: what a sender gets whose verified first datagram finds a full table.
+    /// \detail Only with setLatchFilter on. A datagram that would open a new peer (right first
+    ///   byte, the sender's own token) while k_max_peers peers exist is answered with `reply`, sent
+    ///   once to its source address as one datagram without a token trailer; no peer opens, and it
+    ///   counts neither as an admission nor as an admission drop. A datagram without the right
+    ///   token gets only the challenge. Admitted peers are not affected. Without a reply set, or
+    ///   with an empty one, such a datagram is dropped unanswered. A second call replaces the
+    ///   reply. The reply survives a move of the channel.
+    /// \pre `reply` is at most k_max_datagram_bytes long, does not start with the fragment tag, and
+    ///   is not a 9-byte datagram starting with 0x00 (a client would take that for a challenge).
+    void setFullReply(std::vector<std::byte> reply) { m_full_reply = std::move(reply); }
+
     /// \brief Server side, OUT-OF-BAND queries: a non-peer datagram whose first byte equals
     ///   `request_first_byte` is a query; it never admits a peer, never reaches the protocol
     ///   layer and never disturbs a served session.
@@ -227,8 +245,9 @@ class UdpChannel : public Channel {
     /// \brief Admissions refused by the k_admissions_per_window limit since construction.
     [[nodiscard]] std::uint64_t admissionDrops() const { return m_admission_drops; }
 
-    /// \brief Outgoing datagrams (sendTo, broadcast, sendQuery, query replies and challenges) the
-    ///   socket refused, a full send buffer among the reasons, since construction.
+    /// \brief Outgoing datagrams (sendTo, broadcast, sendQuery, query replies, challenges and
+    ///   full replies) the socket refused, a full send buffer among the reasons, since
+    ///   construction.
     /// \detail Each counts once per datagram (a fragmented payload's fragments count apart). The
     ///   first also prints one line to stdout, "[net] an outgoing datagram of <n> bytes was not
     ///   sent: <reason>"; later ones only count. A refused datagram adds nothing to bytesSent.
@@ -273,6 +292,7 @@ class UdpChannel : public Channel {
     /// \brief The first byte a datagram from an unknown address must carry to be admitted; see
     ///   setLatchFilter.
     std::optional<std::uint8_t> m_latch_first_byte;
+    std::vector<std::byte> m_full_reply;  ///< see setFullReply; empty = no reply
     /// \brief Whether each newly admitted peer is logged; see setLogNewPeers.
     bool m_log_new_peers = false;
     /// \brief Whether a verified query from `addr` may be answered now under

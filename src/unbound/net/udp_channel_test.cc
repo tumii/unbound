@@ -11,6 +11,7 @@
 #include <stdexcept>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -1348,6 +1349,170 @@ TEST(UdpChannelAdmissionTest, ANewPairIsDroppedWhileTheTableIsFullOfLiveWindows)
     EXPECT_EQ(helloOnce(*server, *sockets.back(), hellos.back()), HelloOutcome::k_dropped);
     EXPECT_EQ(server->admissions(), UdpChannel::k_admission_limit_entries);
     EXPECT_EQ(server->peerCount(), 0U);
+}
+
+// --- Full peer table (setFullReply) ----------------------------------------
+
+// A latched server whose peer table is full, one raw socket per peer, and a stranger that has
+// learned its own token.
+struct FullTable {
+    std::unique_ptr<UdpChannel> server;
+    std::vector<std::unique_ptr<RawSocket>> admitted;
+    std::vector<std::vector<std::byte>> hellos;  // the tokened Hello of each admitted socket
+    std::vector<PeerId> peers;                   // in the order of `admitted`
+    RawSocket stranger;
+    std::vector<std::byte> stranger_hello;
+    std::uint64_t admissions = 0;
+};
+
+// Null where no loopback UDP is available; a failure of the filling itself fails the test.
+std::unique_ptr<FullTable> fullTable() {
+    auto table = std::make_unique<FullTable>();
+    try {
+        table->server = latchedServer();
+    } catch (std::exception const&) {
+        return nullptr;
+    }
+    // Every pair learns its token in one burst.
+    std::vector<RawSocket*> everyone;
+    for (std::size_t i = 0; i < UdpChannel::k_max_peers; ++i) {
+        everyone.push_back(table->admitted.emplace_back(std::make_unique<RawSocket>()).get());
+    }
+    everyone.push_back(&table->stranger);
+    for (RawSocket* raw : everyone) {
+        EXPECT_TRUE(raw->open());
+        raw->sendTo(table->server->localPort(), {std::byte{k_hello_byte}});
+    }
+    for (int i = 0; i < 100; ++i) {
+        (void)table->server->receive();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    for (RawSocket* raw : everyone) {
+        std::optional<std::vector<std::byte>> const challenge = raw->recv();
+        EXPECT_TRUE(isChallenge(challenge)) << "setup: no challenge";
+        if (::testing::Test::HasFailure()) return table;
+        table->hellos.push_back(withTrailer(k_hello_byte, trailerOf(*challenge)));
+    }
+    table->stranger_hello = table->hellos.back();
+    table->hellos.pop_back();
+
+    for (std::size_t i = 0; i < table->admitted.size(); ++i) {
+        table->admitted[i]->sendTo(table->server->localPort(), table->hellos[i]);
+        std::vector<Datagram> const got = pollReceive(*table->server);
+        EXPECT_EQ(got.size(), 1U) << "setup: peer " << i;
+        table->peers.push_back(got.empty() ? PeerId::k_none : got[0].from);
+        if (::testing::Test::HasFailure()) return table;
+    }
+    EXPECT_EQ(table->server->peerCount(), UdpChannel::k_max_peers) << "setup";
+    table->admissions = table->server->admissions();
+    return table;
+}
+
+void expectTableUntouched(FullTable const& table) {
+    EXPECT_EQ(table.server->peerCount(), UdpChannel::k_max_peers);
+    EXPECT_EQ(table.server->admissions(), table.admissions);
+    EXPECT_EQ(table.server->admissionDrops(), 0U);
+}
+
+TEST(UdpChannelFullReplyTest, AVerifiedHelloAtAFullTableGetsTheReplyOnceAndNoPeer) {
+    std::unique_ptr<FullTable> const table = fullTable();
+    if (table == nullptr) GTEST_SKIP() << "no loopback UDP available here";
+    ASSERT_FALSE(HasFailure()) << "setup";
+    std::vector<std::byte> const reply = payloadOf(5, 3);
+    table->server->setFullReply(reply);
+    // Every such Hello is answered, more often than one pair may be admitted.
+    for (std::size_t i = 0; i < UdpChannel::k_admissions_per_window + 2; ++i) {
+        EXPECT_EQ(exchange(*table->server, table->stranger, table->stranger_hello), reply) << i;
+    }
+    EXPECT_FALSE(table->stranger.recv().has_value()) << "a second reply to one Hello";
+    expectTableUntouched(*table);
+
+    std::vector<std::byte> const other = payloadOf(7, 9);
+    table->server->setFullReply(other);
+    EXPECT_EQ(exchange(*table->server, table->stranger, table->stranger_hello), other)
+        << "a second call replaces the reply";
+}
+
+TEST(UdpChannelFullReplyTest, AnUnverifiedHelloAtAFullTableGetsTheChallengeOnly) {
+    std::unique_ptr<FullTable> const table = fullTable();
+    if (table == nullptr) GTEST_SKIP() << "no loopback UDP available here";
+    ASSERT_FALSE(HasFailure()) << "setup";
+    table->server->setFullReply(payloadOf(5, 3));
+    std::vector<std::byte> wrong_token = table->stranger_hello;
+    wrong_token.back() ^= std::byte{1};
+    for (auto const& hello : {std::vector<std::byte>{std::byte{k_hello_byte}}, wrong_token}) {
+        EXPECT_TRUE(isChallenge(exchange(*table->server, table->stranger, hello)));
+        EXPECT_FALSE(table->stranger.recv().has_value()) << "something came after the challenge";
+    }
+    expectTableUntouched(*table);
+}
+
+TEST(UdpChannelFullReplyTest, WithoutAReplyOrWithAnEmptyOneNothingComesBack) {
+    std::unique_ptr<FullTable> const table = fullTable();
+    if (table == nullptr) GTEST_SKIP() << "no loopback UDP available here";
+    ASSERT_FALSE(HasFailure()) << "setup";
+    EXPECT_FALSE(exchange(*table->server, table->stranger, table->stranger_hello).has_value());
+    table->server->setFullReply(payloadOf(5, 3));
+    table->server->setFullReply({});
+    EXPECT_FALSE(exchange(*table->server, table->stranger, table->stranger_hello).has_value());
+    expectTableUntouched(*table);
+}
+
+TEST(UdpChannelFullReplyTest, AdmittedPeersStillGetThroughWhileTheTableIsFull) {
+    std::unique_ptr<FullTable> const table = fullTable();
+    if (table == nullptr) GTEST_SKIP() << "no loopback UDP available here";
+    ASSERT_FALSE(HasFailure()) << "setup";
+    table->server->setFullReply(payloadOf(5, 3));
+    for (std::size_t const i : {std::size_t{0}, table->admitted.size() - 1}) {
+        SCOPED_TRACE(i);
+        // A Hello and another message, both with the peer's token behind them.
+        std::vector<std::byte> other = table->hellos[i];
+        other[0] = std::byte{k_hello_byte + 1};
+        for (std::vector<std::byte> const& sent : {table->hellos[i], other}) {
+            table->admitted[i]->sendTo(table->server->localPort(), sent);
+            std::vector<Datagram> const got = pollReceive(*table->server);
+            ASSERT_EQ(got.size(), 1U);
+            EXPECT_EQ(got[0].from, table->peers[i]);
+            EXPECT_EQ(got[0].bytes, std::vector<std::byte>{sent[0]});
+        }
+        EXPECT_FALSE(table->admitted[i]->recv().has_value()) << "it got the reply for strangers";
+        table->server->sendTo(table->peers[i], payloadOf(20, 1));
+        EXPECT_EQ(table->admitted[i]->recv(), payloadOf(20, 1));
+    }
+    expectTableUntouched(*table);
+}
+
+TEST(UdpChannelFullReplyTest, OnceAPeerIsDisconnectedTheSameSenderIsAdmitted) {
+    std::unique_ptr<FullTable> const table = fullTable();
+    if (table == nullptr) GTEST_SKIP() << "no loopback UDP available here";
+    ASSERT_FALSE(HasFailure()) << "setup";
+    std::vector<std::byte> const reply = payloadOf(5, 3);
+    table->server->setFullReply(reply);
+    ASSERT_EQ(exchange(*table->server, table->stranger, table->stranger_hello), reply);
+
+    table->server->disconnect(table->peers[1]);
+    ASSERT_EQ(table->server->peerCount(), UdpChannel::k_max_peers - 1);
+    table->stranger.sendTo(table->server->localPort(), table->stranger_hello);
+    std::vector<Datagram> const got = pollReceive(*table->server);
+    ASSERT_EQ(got.size(), 1U);
+    EXPECT_EQ(got[0].bytes, std::vector<std::byte>{std::byte{k_hello_byte}});
+    EXPECT_EQ(table->server->peerCount(), UdpChannel::k_max_peers);
+    EXPECT_EQ(table->server->admissions(), table->admissions + 1);
+    EXPECT_FALSE(table->stranger.recv().has_value()) << "an admitted Hello got the full reply";
+}
+
+TEST(UdpChannelFullReplyTest, TheReplySurvivesAMoveOfTheChannel) {
+    std::unique_ptr<FullTable> const table = fullTable();
+    if (table == nullptr) GTEST_SKIP() << "no loopback UDP available here";
+    ASSERT_FALSE(HasFailure()) << "setup";
+    std::vector<std::byte> const reply = payloadOf(5, 3);
+    table->server->setFullReply(reply);
+
+    UdpChannel constructed(std::move(*table->server));
+    EXPECT_EQ(exchange(constructed, table->stranger, table->stranger_hello), reply);
+    UdpChannel assigned(0);
+    assigned = std::move(constructed);
+    EXPECT_EQ(exchange(assigned, table->stranger, table->stranger_hello), reply);
 }
 
 }  // namespace
