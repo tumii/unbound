@@ -1,6 +1,6 @@
 # PLAN-net-entry-coder: a range coder with fixed tables for agent entries, built and proven beside the wire
 
-Status: ready
+Status: done
 Branch: feature/netcode-review
 Pair: high
 Backlog source: none; piece NR-6 of `docs/plans/PLAN-RUNWAY-netcode-review.md`, findings B2 and C2 of `docs/reports/2026-12-22-netcode-review.md` (untracked, main checkout). This is the first half: the coder, its tables and the proof of size and speed. The second half, `PLAN-net-entry-wire.md`, puts it on the wire.
