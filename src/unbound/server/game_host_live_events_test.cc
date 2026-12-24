@@ -189,8 +189,7 @@ std::size_t countOf(std::vector<std::vector<std::byte>> const& log, MessageType 
 }
 
 // Off the cadence the batches go out on their own; on a cadence tick they go out in the same tick
-// as that tick's snapshot parts. (The header promises the events are queued before the snapshot,
-// not their order on the link: the reliable drain follows the snapshot send.)
+// as that tick's snapshot parts.
 TEST(GameHostLiveEventsTest, EachTicksEventsArriveInThatTickOnAndOffTheCadence) {
     EventRig rig(2, 10);
     Client& c = rig.connect();

@@ -2903,6 +2903,16 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
         m_snapshot_ring.clear();
     }
     if (cadence_tick && !m_joiners.empty()) {
+        // The tick's reliable messages first, for all joiners: in the router of a slow uplink they
+        // would otherwise wait behind everybody's snapshots.
+        for (Joiner& joiner : m_joiners) {
+            if (joiner.delayed) continue;
+            try {
+                std::ignore = drainReliable(joiner);
+            } catch (std::exception const& e) {
+                countSendFailure(joiner, e);
+            }
+        }
         // Cut into shared records once per tick, plus the owner record and own rounds of each
         // joiner agent, and pushed into the shared ring, the delta base of every joiner that acks
         // this tick; each joiner's parts are put together from it in sendSnapshotTo, and each part
@@ -3035,18 +3045,14 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
             sendDelayBatches(joiner);
         }
     }
-    // Reliable sub-streams: first sends, timeout resends, and the ack owed to
-    // each joiner. Empty on a healthy link once everything queued is acked.
+    // Reliable sub-streams: what was queued since the drain before the snapshots, or since the last
+    // tick. Empty on a healthy link once everything queued is acked.
     for (Joiner& joiner : m_joiners) {
         try {
             sendOwedRounds(joiner);
             restateLostState(joiner);
-            std::vector<std::vector<std::byte>> outgoing =
-                joiner.reliable.drainOutgoing(static_cast<std::int64_t>(m_ticks_since_start));
-            for (std::vector<std::byte>& datagram : outgoing) {
-                m_link->sendTo(joiner.peer, std::move(datagram));
-            }
-            if (joiner.delayed && !outgoing.empty()) joiner.send_failures = 0;
+            bool const sent = drainReliable(joiner);
+            if (joiner.delayed && sent) joiner.send_failures = 0;
             if (joiner.last_live_switch_tick == m_ticks_since_start) {
                 sendSpawnMarkers(joiner, ++m_spawn_markers_set);
             }
@@ -3062,6 +3068,15 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
         failing_peers.push_back(joiner.peer);
     }
     for (PeerId const peer : failing_peers) releaseJoinerByPeer(peer);
+}
+
+bool GameHost::drainReliable(Joiner& joiner) {
+    std::vector<std::vector<std::byte>> outgoing =
+        joiner.reliable.drainOutgoing(static_cast<std::int64_t>(m_ticks_since_start));
+    for (std::vector<std::byte>& datagram : outgoing) {
+        m_link->sendTo(joiner.peer, std::move(datagram));
+    }
+    return !outgoing.empty();
 }
 
 void GameHost::countSendFailure(Joiner& joiner, std::exception const& error) {

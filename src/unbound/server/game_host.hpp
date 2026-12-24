@@ -330,6 +330,10 @@ struct VersionRefusals {
 ///     since its Hello or the last changeMap, and is newer than its current acked tick.
 ///     The base is the newest counted ack's snapshot as that joiner was sent it, while its tick is
 ///     among the host's last 64 cadence ticks; otherwise the parts name no base.
+///   - Order: on a cadence tick every bundle that carries this tick's events leaves before the
+///     first snapshot part of any joiner. Reliable messages queued later in the tick (by a held
+///     request, a switch to live, a restate, a round listing, for a delayed joiner) leave at its
+///     end. ReliableStreamConfig::max_resends_per_drain holds for each of the two sends.
 ///   - Snapshot size: a snapshot that needs over 255 parts is not sent and not recorded
 ///     (snapshotsSkippedForSize()); the first one prints one line to stdout. tick() does not throw.
 ///   - Chat from a joiner (k_chat): a joiner without an agent id has only its `/admin` lines
@@ -495,8 +499,8 @@ struct VersionRefusals {
 ///     entry), encoded once per tick, unless its outbox room is at or below
 ///     k_event_outbox_reserve (then that tick's batches are shed for it and counted in
 ///     gameEventBatchesShed()); a joiner gets the events of the ticks after its Hello; on a
-///     cadence tick the tick's events are queued before the snapshot, and a joiner whose event
-///     send threw gets no snapshot that cadence.
+///     cadence tick the tick's events leave before the snapshots (see "Order"), and a joiner whose
+///     event send threw gets no snapshot that cadence.
 ///   - Round listing: a joiner that is not delayed is sent one k_round_listing on its reliable
 ///     stream, with every round of state() for which isReconstructedRound(round, its agent id, or
 ///     k_unspawned_agent_id) holds, in world order, and state()'s tick (a) in the tick() after a
@@ -587,7 +591,7 @@ struct VersionRefusals {
 ///     check; the joiner is also sent one k_respawn_refused with the matching
 ///     RespawnRefusalReason (k_no_lives or k_suit_full) over its reliable stream, queued after
 ///     the line. The Welcome goes out raw at once, while the line and the refusal leave with the
-///     reliable stream's drain at the end of the tick, so the client sees the Welcome first. A
+///     next reliable drain of a tick(), so the client sees the Welcome first. A
 ///     non-reserve request of a joiner with an id whose resetAgent returns false while teamOf(id)
 ///     is not k_spectator_team queues k_respawn_round_line as a server line and then one
 ///     k_respawn_refused(k_round) on its reliable stream; the Welcome is still sent, raw and
@@ -662,7 +666,7 @@ struct VersionRefusals {
 ///     game events; a failing event queueing, or an encode of the tick's events that throws,
 ///     skips that joiner's snapshot of the tick), its held spawn request applied by tick() (with
 ///     its Welcome), its delay switch, its spawn-marker, stats, match-state and sim-rules sends and
-///     its reliable drain in tick(), and its ack flush at the end of poll(), run under a
+///     its reliable drains in tick(), and its ack flush at the end of poll(), run under a
 ///     catch of std::exception; neither poll() nor tick() lets such an exception out. Every caught
 ///     exception counts in sendPathExceptions(); a joiner's first one prints "[host] peer <peer>
 ///     send failed: <what>" to stdout (printf). Each one raises the joiner's failure count by one;
@@ -1206,8 +1210,8 @@ class GameHost {
     ///   round-trip sample (see joinerRtts()).
     ///   After every datagram is handled, each joiner that is owed a reliable ack gets it at once,
     ///   as one bundle with no entries (ReliableStream::drainAck at m_ticks_since_start + 1); no
-    ///   reliable payload goes out from poll(). The end of the next tick() then owes no ack for
-    ///   what this poll() received.
+    ///   reliable payload goes out from poll(). The next tick() then owes no ack for what this
+    ///   poll() received.
     void poll();
 
     /// \brief Advance one authoritative tick, then send snapshots every snapshot_period_ticks.
@@ -1883,6 +1887,11 @@ class GameHost {
     ///   interval has passed, the spawn under the per-joiner send guard (countSendFailure).
     ///   Releases stale uid twins found by those spawns after the loop.
     void flushDeferredRequests();
+    /// \brief Sends the bundles `joiner`'s stream has due at this tick() (drainOutgoing at
+    ///   m_ticks_since_start); returns whether there was one.
+    /// \detail On a cadence tick it runs twice for a joiner that is not delayed (the class's
+    ///   "Order"); the second call repeats no copy.
+    bool drainReliable(Joiner& joiner);
     /// \brief One caught exception of `joiner`'s send path (see "Send failures"): counts it in
     ///   m_send_path_exceptions and in the joiner's failures in a row, and prints its first one.
     void countSendFailure(Joiner& joiner, std::exception const& error);
