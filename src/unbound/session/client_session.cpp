@@ -695,11 +695,16 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         target_ns = anchoredLeadTargetNs(target_ns, snapshot_ns, stamp_ticks);
     };
     // Rebuilds everything known of other agents' rounds and blasts from nothing, for the current
-    // id.
-    auto const forget_remote_entities = [&] {
-        remote_reconstructor = RemoteProjectileReconstructor{joiner_link.local_id};
-        if (round_trip) {
-            remote_reconstructor.setRoundTrip(fromNanos(std::llround(round_trip->srtt_ns)));
+    // id. `keep_unmatched`: the event stream and the world go on, so the end events whose k_fire
+    // has not arrived yet stay.
+    auto const forget_remote_entities = [&](bool keep_unmatched) {
+        if (keep_unmatched) {
+            remote_reconstructor.restartAs(joiner_link.local_id);
+        } else {
+            remote_reconstructor = RemoteProjectileReconstructor{joiner_link.local_id};
+            if (round_trip) {
+                remote_reconstructor.setRoundTrip(fromNanos(std::llround(round_trip->srtt_ns)));
+            }
         }
         led_explosions.clear();
         own_blast_leads.clear();
@@ -738,7 +743,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             if (announced_constraint) client->setConstraintOverride(*announced_constraint);
             if (announced_sim_rules) client->setMatchOverride(announced_sim_rules->friendly_fire);
         }
-        forget_remote_entities();
+        forget_remote_entities(false);
         agent_loadouts.clear();
         outbox.clear();
         mine_sound_edges.reset();
@@ -967,9 +972,10 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // those two Hello cases. The reconstructor and the explosion feed hold no
                         // seq state -- just cached remote entities -- so it's safe (and, for the
                         // reconstructor, necessary to start filtering OUR shots under the new id)
-                        // to also rebuild them the one time we learn our first real agent id.
+                        // to also rebuild them the one time we learn our first real agent id; end
+                        // events still waiting for their k_fire outlive that one.
                         if (was_reconnect || first_real_id || was_map_change) {
-                            forget_remote_entities();
+                            forget_remote_entities(!was_reconnect && !was_map_change);
                         }
                         // A genuine world reset (never an ordinary respawn, which leaves the
                         // world's own deployables untouched): forget every tracked mine so a

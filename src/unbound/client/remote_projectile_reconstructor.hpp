@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -37,6 +38,10 @@ inline constexpr NanosecondI64 k_remote_beam_linger = 200'000'000 * ns;
 ///   (`settledHoverMine`) when no `k_despawn` or `k_explosion` for it arrives (engineering value:
 ///   above the server's despawn's normal arrival, below anything a player reads as a mine).
 inline constexpr NanosecondI64 k_remote_settled_mine_linger = 1'000'000'000 * ns;
+
+/// \brief How long an end or attach event whose k_fire has not arrived is remembered. (Reason: 5 s
+///   until the host releases a joiner that acks nothing, plus 1 s for the last copy's way.)
+inline constexpr NanosecondI64 k_remote_unmatched_event_retention = 6'000'000'000 * ns;
 
 /// \brief How many ticks of contact targets the reconstructor keeps (step()): a catch-up tick
 ///   older than that is not tested for agent contact.
@@ -138,14 +143,31 @@ class RemoteProjectileReconstructor {
     ///   far `e.tick` lies behind `stepped_to` (the server's `k_explosion`/`k_despawn` still ends
     ///   it on time). A `k_fire` and a `k_attach` for the same round in one batch leave it
     ///   `k_attached` before its first step, so the first catch-up tick of the next `step` carries
-    ///   it from the muzzle onto the agent. A `k_attach` for an untracked id, or for a tracked
-    ///   round whose weapon does not stick (only a malformed peer sends that), is ignored.
+    ///   it from the muzzle onto the agent. A `k_attach` for a tracked round whose weapon does
+    ///   not stick (only a malformed peer sends that) is ignored; one for an untracked id is
+    ///   remembered (below).
     ///   A `k_attach` that attaches a hidden round (step()) also shows it again: it then rides the
     ///   agent as every attached round, and a held round is caught up from its contact tick; a
     ///   warped round shown again this way gets the identity clock (step()).
     /// \detail A `k_despawn`/`k_explosion` for a warped round (step()) also makes the event's tick
     ///   an end tick of its drawing (only ever moving its end earlier), also when its truth already
     ///   ended and it is no longer in projectiles(); a `k_attach` for such a round is ignored.
+    /// \detail Order: events of one round may arrive in any order, over several calls. A k_attach,
+    ///   k_despawn or k_explosion for an id that is not tracked, and whose owner is not the local
+    ///   agent, is remembered (the earliest end tick, the first attach). A later k_fire that starts
+    ///   tracking that id applies the remembered events whose tick is at or after the fire's own
+    ///   tick, attach first, exactly as if they followed the k_fire in its batch; earlier ones are
+    ///   dropped (an id may repeat after a match reset). Each is used once.
+    /// \detail When a step() ran between the end event and its k_fire, the round's blast may
+    /// already
+    ///   be drawn: the round then gets no clock (clocks()) and is in neither detonations() nor
+    ///   leadableDetonations(). It still leaves its trail through unseenEnded(), or, a beam kind,
+    ///   shows with its linger in projectiles().
+    /// \detail The remembered events of a round are dropped together by the first step() whose
+    ///   now_tick is k_remote_unmatched_event_retention or more after the now_tick of the latest
+    ///   step() before the first of them was ingested (after the next step()'s when there was
+    ///   none). A step() with a now_tick below that one, of a client rebuilt at an earlier tick,
+    ///   takes its place.
     /// \detail SPAWN-TICK CONVENTION: the `k_fire` case
     ///   seeds the tracked round's own state directly off the wire event (`prev_position ==
     ///   position == e.position`, the muzzle, zero steps taken) but records its `stepped_to` as ONE
@@ -266,8 +288,11 @@ class RemoteProjectileReconstructor {
     ///   an earlier output listed whose truth ends in the call that hid it (its own contact or a
     ///   noted one) is still output once at its contact state in that call, then removed; it is
     ///   not listed in unseenEnded().
+    /// \detail A round whose end event came before its k_fire with a step() between (ingest)
+    ///   reports no detonation and gets no clock; everything else here holds for it.
     /// \detail Warp: in the first step() after its k_fire, after its catch-up, a round gets the
-    ///   clock {its fire tick, now_tick} unless its body is a bullet (weapon::isBullet) or a beam
+    ///   clock {its fire tick, now_tick} unless its end event came before its k_fire with a step()
+    ///   between, its body is a bullet (weapon::isBullet) or a beam
     ///   (isBeamProjectile), now_tick - fire tick is not in (0, k_catch_up_max_lag], or it is a
     ///   threat: some known true position p(t), t in [fire tick, now_tick + W] with W =
     ///   catchUpWindow(now_tick - fire tick) (its catch-up states and a stepProjectile look-ahead
@@ -322,7 +347,8 @@ class RemoteProjectileReconstructor {
     ///   in tracked order, as of the last step(); for RemoteExplosionFeed::presented. A warped
     ///   round stays listed through the step() that lists it with should_despawn. Empty before
     ///   the first step() and after reset(). A round exempt at its first step() (bullet, beam, lag
-    ///   outside (0, k_catch_up_max_lag], threat) never gets a clock and never appears.
+    ///   outside (0, k_catch_up_max_lag], threat, or an end event that came before its k_fire with
+    ///   a step() between) never gets a clock and never appears.
     [[nodiscard]] std::vector<RoundClock> const& clocks() const;
 
     /// \brief The bounces of the last step() call: one BounceEvent (tick = the stepped tick, the
@@ -340,10 +366,12 @@ class RemoteProjectileReconstructor {
     ///   then tick order. A round removed by a lifetime expiry or by ingest() (the server's
     ///   k_explosion/k_despawn) is not a detonation. Empty before the first step(), after reset(),
     ///   and after a step() without one. ingest() does not change it. Ticks at which the round
-    ///   was hidden (step()) are not reported.
+    ///   was hidden (step()) are not reported, nor is a round whose end event came before its
+    ///   k_fire with a step() between (ingest()).
     [[nodiscard]] std::vector<ExplosionEvent> const& detonations() const;
     /// \brief The entries of detonations(), in order, whose round was never hidden on an agent
-    ///   contact (step()): the detonations the client may show before the server's event.
+    ///   contact (step()): the detonations the client may show before the server's event. So, as
+    ///   there, never one of a round whose end event came before its k_fire with a step() between.
     ///   Replaced by every step(); empty before the first step() and after reset().
     [[nodiscard]] std::vector<ExplosionEvent> const& leadableDetonations() const;
     /// \brief The rounds removed since the previous step() call (by ingest or by this step) that no
@@ -406,8 +434,15 @@ class RemoteProjectileReconstructor {
     /// \brief Clears every tracked round, the output, bounces(), detonations(),
     ///   leadableDetonations(), unseenEnded(), presentedProjectiles(), clocks() and newRounds();
     ///   on rejoin/respawn. Also forgets every stored contact target and hidden round, every
-    ///   listing and every noted contact; the round trip stays.
+    ///   listing, every noted contact and every remembered event (ingest); the round trip stays.
     void reset();
+
+    /// \brief reset(), then ignores the shots of `local_agent_id` instead, but keeps the remembered
+    ///   events of rounds whose k_fire has not arrived (ingest).
+    /// \detail For a client that learns its agent id while the same event stream and world go on.
+    ///   Remembered events owned by `local_agent_id` are dropped. The round trip stays, as with
+    ///   reset().
+    void restartAs(std::uint64_t local_agent_id);
 
    private:
     struct Tracked {
@@ -439,6 +474,8 @@ class RemoteProjectileReconstructor {
         // Its truth ended in this step while its one-time contact output is still due: output,
         // then removed at the end of the step.
         bool ending = false;
+        // Its end event was ingested before its k_fire, with a step() between.
+        bool ended_before_fire = false;
         // Listed by newRounds() since the last relist() or reset().
         bool listed = false;
         // The contact the client's prediction noted (notePredictedContact): tick and point.
@@ -477,6 +514,33 @@ class RemoteProjectileReconstructor {
         bool done = false;
     };
 
+    // The events of a round whose k_fire has not arrived.
+    struct Unmatched {
+        std::uint64_t owner = 0;
+        std::optional<NetGameEvent> attach;
+        std::optional<TickPoint> end_tick;
+        // m_steps when the first end event was noted.
+        std::uint64_t steps_at_end = 0;
+        // now_tick of the latest step() before the first event was noted; nullopt until a step().
+        std::optional<TickPoint> noted_at;
+    };
+
+    /// \brief Applies the k_attach `e` to its tracked round, as ingest documents; returns false
+    ///   when no round with that id is tracked.
+    bool applyAttach(NetGameEvent const& e);
+    /// \brief Applies an end event of tick `end_tick` to round `id` and to its warp, as ingest
+    ///   documents; returns false when no round with that id is tracked.
+    bool applyEnd(std::uint64_t id, TickPoint end_tick);
+    /// \brief Remembers the k_attach, k_despawn or k_explosion `e` of an untracked round, unless
+    /// the
+    ///   local agent owns it.
+    void noteUnmatched(NetGameEvent const& e);
+    /// \brief Removes the remembered events of the just tracked round of `fire` and applies those
+    ///   at or after its tick, attach first.
+    void applyUnmatched(NetGameEvent const& fire);
+    /// \brief Drops the remembered events whose retention ended by `now_tick` (ingest).
+    void expireUnmatched(TickPoint now_tick);
+
     /// \brief The warp of round `id`, or nullptr.
     Warp* findWarp(std::uint64_t id);
     /// \brief Gives the warp of round `id`, if any, the identity clock and resumes its drawing
@@ -505,6 +569,11 @@ class RemoteProjectileReconstructor {
     std::vector<ProjectileState> m_presented;
     std::vector<RoundClock> m_clocks;
     std::vector<ProjectileState> m_new;
+    std::unordered_map<std::uint64_t, Unmatched> m_unmatched;
+    // step() calls since construction.
+    std::uint64_t m_steps = 0;
+    // now_tick of the latest step(); nullopt before the first one and after reset().
+    std::optional<TickPoint> m_last_step;
 };
 
 }  // namespace unbound
