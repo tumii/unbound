@@ -2229,6 +2229,40 @@ cc_test(
     ],
 )
 
+# What a joined client confirms to its host, on its real thread over loopback UDP.
+cc_test(
+    name = "client_uplink_acks_test",
+    srcs = ["client_uplink_acks_test.cc"],
+    deps = [
+        ":client_session",
+        "//src/unbound/audio:sound_queue",
+        "//src/unbound/net",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_ack",
+        "//src/unbound/net:reliable_bundle",
+        "//src/unbound/replay:codec",
+        "//src/unbound/replay:settings",
+        "//src/unbound/rules:spawn_state",
+        "//src/unbound/server:game_host",
+        "//src/unbound/shell:session_datums",
+        "//src/unbound/sync",
+        "//src/unbound/sync:latched_input_buffer",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:chat",
+        "//src/unbound/world:map_data",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/game:loadout",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:rules",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # A joined client between a map change's session info and its Welcome: when it says Hello.
 cc_test(
     name = "client_map_wait_test",

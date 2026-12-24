@@ -328,6 +328,20 @@ std::optional<std::vector<std::byte>> ReliableStream::drainAck(std::int64_t now_
     return encodeReliableBundle(bareBundle(ackUnit()));
 }
 
+void ReliableStream::onAck(ReliableAck const& unit) {
+    if (unit.epoch != m_epoch) {
+        ++m_foreign_bundles;
+        return;
+    }
+    applyAck(unit);
+}
+
+ReliableAck ReliableStream::takeAck(std::int64_t now_ticks) {
+    feedHeldSample(now_ticks);
+    m_ack_due = false;
+    return ackUnit();
+}
+
 void ReliableStream::addRttSample(std::int64_t sample_ticks) {
     m_unsampled_acks = 0;
     double const sample =

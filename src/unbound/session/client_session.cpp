@@ -558,12 +558,13 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // predicts that agent, and shows again when no server end event follows
     // within the smoothed round trip plus a grace (setRoundTrip).
     // Reliable one-shot sub-stream: unwraps the host's bundles (hit confirms,
-    // game events, action verdicts, ...) and acks them. Its clock is this loop's own iteration
-    // count -- the stream never reads a wall clock. Spawn requests, chat lines, team picks and
-    // ballots go out again on the joined client's early schedule; payloads past their schedule
-    // ride along with a younger payload's first send or early copies, then follow the ping-fed
-    // round-trip timeout. Authored actions never ride it: see `outbox`. Event batches, hit confirms
-    // and damage cues come out on arrival, everything else in the host's send order.
+    // game events, action verdicts, ...) and acks them: every k_inputs carries its ack unit, and a
+    // loop that sends none sends the owed ack as a bundle without entries. Its clock is this loop's
+    // own iteration count -- the stream never reads a wall clock. Spawn requests, chat lines, team
+    // picks and ballots go out again on the joined client's early schedule; payloads past their
+    // schedule ride along with a younger payload's first send or early copies, then follow the
+    // ping-fed round-trip timeout. Authored actions never ride it: see `outbox`. Event batches, hit
+    // confirms and damage cues come out on arrival, everything else in the host's send order.
     ReliableStream reliable{joinedClientReliableConfig(), joiner_link.stream_epoch};
     // Event batches whose Welcome has not been dispatched yet: of a newer map generation, or of the
     // live match while still delayed. The stream counts them as received, so no copy comes again.
@@ -591,11 +592,12 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     RemoteCorrections remote_corrections;
     RemoteLookSmoother remote_looks;
     // The cadence snapshot parts of recent ticks and the delta baselines: the records of every
-    // complete tick, keyed by tick. The ack we send for a complete tick names a base the server
-    // may delta against; re-encoding the decoded world reproduces the server's records exactly
-    // (the serializer is deterministic and every field round-trips bit-exact), so both ends hold
-    // the same baseline without shipping it twice.
+    // complete tick, keyed by tick. Every k_inputs names the newest complete tick, a base the
+    // server may delta against; re-encoding the decoded world reproduces the server's records
+    // exactly (the serializer is deterministic and every field round-trips bit-exact), so both ends
+    // hold the same baseline without shipping it twice.
     SnapshotIntake snapshot_intake;
+    snapshot_intake.setMapGeneration(joiner_link.map_generation);
     // Sounds split by origin: own fires and own blasts that no agent caused are led locally
     // (k_local) at the predicted step that produced them; other own blasts, remote shots and
     // remote blasts come from the reliable event stream (k_remote).
@@ -663,7 +665,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     MineSoundEdges mine_sound_edges;
     // Applies an authoritative world -- whole or from some of its parts -- through the one
     // shared path: newest-only, feeds the correction smoother, re-anchors the lead target.
-    // Remembering baselines and acking happen at the end of each drained batch.
+    // Complete ticks are remembered as baselines at the end of each drained batch; the k_inputs
+    // sent later in the loop acks the newest one.
     auto const apply_authoritative = [&](ReceivedSnapshot const& received) {
         WorldState const& snapshot = received.world;
         // A snapshot in flight from before an announced map change, arriving after
@@ -1351,8 +1354,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         // The batch's snapshot parts: apply the newest tick whose part 0 arrived, whole or
         // partial. An incomplete tick missing our own agent while we have one is held back:
         // last_applied_snapshot_ns stays and its parts stay held, so a late part can still
-        // complete it with our own record. Then every complete tick is remembered as a baseline
-        // and acked.
+        // complete it with our own record. Then every complete tick is remembered as a baseline;
+        // the next k_inputs names the newest one.
         if (std::optional<ReceivedSnapshot> const received =
                 snapshot_intake.takeNewest(last_applied_snapshot_ns)) {
             auto const holds_local = [&](WorldState const& world) {
@@ -1365,21 +1368,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                 holds_local(client->state()) && !holds_local(received->world);
             if (!lacks_own_agent) apply_authoritative(*received);
         }
-        for (std::int64_t const tick : snapshot_intake.rememberComplete()) {
-            link.send(encodeSnapshotAck(tick));
-        }
+        snapshot_intake.rememberComplete();
 
         receive_scope.reset();
-
-        // Reliable sub-stream: the cumulative ack we owe the host and our own payloads' sends
-        // and copies. Skipped while the host's stream for us is about to restart: old seqs would
-        // land in its fresh stream in place of the new payloads with the same seqs, and the
-        // Welcome's reset discards our outbox anyway (no ack is owed, bundles are skipped).
-        if (!awaitsReliableRestart(joiner_link)) {
-            for (std::vector<std::byte>& outgoing : reliable.drainOutgoing(reliable_now_ticks)) {
-                link.send(std::move(outgoing));
-            }
-        }
 
         // Replay keys (F9 toggle, F10 ring save): answered as a local chat line, like /record.
         if (std::optional<ReplayRequest> const replay_request = replay_cursor.take(replay_buffer)) {
@@ -1398,6 +1389,17 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         // is loaded -- GameHost::onHello answers a known peer with a fresh k_session_info +
         // k_welcome for its KEPT id (never a new one), so this recovers without a full reconnect.
         if (!client) {
+            // No inputs leave while there is no client, so the reliable sub-stream sends the ack we
+            // owe the host, our own payloads and their copies here. Skipped while the host's stream
+            // for us is about to restart: old seqs would land in its fresh stream in place of the
+            // new payloads with the same seqs, and the Welcome's reset discards our outbox anyway
+            // (no ack is owed, bundles are skipped).
+            if (!awaitsReliableRestart(joiner_link)) {
+                for (std::vector<std::byte>& outgoing :
+                     reliable.drainOutgoing(reliable_now_ticks)) {
+                    link.send(std::move(outgoing));
+                }
+            }
             if (joiner_link.awaiting_map_welcome) {
                 auto const now = std::chrono::steady_clock::now();
                 if (now - last_hello >= std::chrono::milliseconds(500)) {
@@ -1651,12 +1653,15 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                 outbox.add(predicted.actions);
             }
             predict_scope.reset();
-            // Ship the recent stamped controls (redundant) and every unacknowledged action;
-            // duplicate tags and seqs collapse server-side.
+            // Ship the recent stamped controls (redundant), every unacknowledged action and the
+            // acks; duplicate tags and seqs collapse server-side. The ack unit settles the owed
+            // ack, so the drain behind it sends only our own payloads and their copies.
             if (!input_history.empty()) {
+                UplinkAcks const acks{.reliable = reliable.takeAck(reliable_now_ticks),
+                                      .snapshot_tick_ns = snapshot_intake.newestRemembered()};
                 link.send(encodeInputs(
                     std::vector<PlayerControls>(input_history.begin(), input_history.end()),
-                    outbox.held(), joiner_link.map_generation));
+                    outbox.held(), joiner_link.map_generation, acks));
             }
             for (std::vector<std::byte>& outgoing : reliable.drainOutgoing(reliable_now_ticks)) {
                 link.send(std::move(outgoing));

@@ -68,7 +68,9 @@ struct Joiner {
     Channel* link = nullptr;
     SnapshotIntake intake;
 
-    void accept(Arrival const& a) const { link->send(encodeSnapshotAck(a.tickNs())); }
+    void accept(Arrival const& a) const {
+        link->send(encodeInputs({}, {}, intake.mapGeneration(), {.snapshot_tick_ns = a.tickNs()}));
+    }
 };
 
 /// \brief Every snapshot tick completed by the datagrams waiting for `joiner`, decoded and
@@ -184,7 +186,8 @@ TEST(SnapshotDeltaTest, AckForATickNeverSentIsIgnored) {
     // No counted ack: a bogus one (a non-cadence tick) leaves every snapshot raw.
     std::optional<Arrival> const first = nextSnapshot(host, link, joiner);
     ASSERT_TRUE(first.has_value());
-    joiner.link->send(encodeSnapshotAck(first->tickNs() + k_test_tick_ns));
+    joiner.link->send(encodeInputs({}, {}, host.mapGeneration(),
+                                   {.snapshot_tick_ns = first->tickNs() + k_test_tick_ns}));
     for (int n = 0; n < 3; ++n) {
         std::optional<Arrival> const next = nextSnapshot(host, link, joiner);
         ASSERT_TRUE(next.has_value());
@@ -195,7 +198,8 @@ TEST(SnapshotDeltaTest, AckForATickNeverSentIsIgnored) {
     std::optional<Arrival> const base = nextSnapshot(host, link, joiner);
     ASSERT_TRUE(base.has_value());
     joiner.accept(*base);
-    joiner.link->send(encodeSnapshotAck(base->tickNs() + k_test_tick_ns));
+    joiner.link->send(encodeInputs({}, {}, host.mapGeneration(),
+                                   {.snapshot_tick_ns = base->tickNs() + k_test_tick_ns}));
     for (int n = 0; n < 3; ++n) {
         std::optional<Arrival> const next = nextSnapshot(host, link, joiner);
         ASSERT_TRUE(next.has_value());
@@ -224,7 +228,9 @@ TEST(SnapshotDeltaTest, AfterChangeMapTheNextSnapshotNamesNoBaseAndOldAcksAreIgn
     std::int64_t const old_tick = delta->tickNs();
 
     host.changeMap("testbed", makeFlatMap(), initial);
-    joiner.link->send(encodeSnapshotAck(old_tick));  // an ack from before the change
+    joiner.link->send(
+        encodeInputs({}, {}, host.mapGeneration(),
+                     {.snapshot_tick_ns = old_tick}));  // an ack from before the change
     std::optional<Arrival> const after = nextSnapshot(host, link, joiner);
     ASSERT_TRUE(after.has_value()) << "no snapshot after the map change";
     EXPECT_FALSE(after->delta);
@@ -405,7 +411,8 @@ TEST(SnapshotPartGenerationSmokeTest, AnOldMapPartAfterTheNewWelcomeIsNeverAppli
                 EXPECT_FALSE(old.has_value()) << "the old-map part was applied";
             }
         }
-        for (std::int64_t const tick : receiver.takeAcks()) client.send(encodeSnapshotAck(tick));
+        for (std::int64_t const tick : receiver.takeAcks())
+            client.send(encodeInputs({}, {}, host.mapGeneration(), {.snapshot_tick_ns = tick}));
     }
     ASSERT_TRUE(welcomed) << "no Welcome after changeMap";
     ASSERT_FALSE(applied.empty()) << "the new map's snapshots were never applied";
@@ -468,7 +475,8 @@ TEST(SnapshotDeltaTest, AckOlderThanTheLast64CadenceTicksGivesARawSnapshot) {
     std::optional<Arrival> const old = nextSnapshot(host, link, joiner);
     ASSERT_TRUE(old.has_value());
     for (int t = 0; t < 66 * k_period; ++t) (void)step(host, link, {&joiner});
-    joiner.link->send(encodeSnapshotAck(old->tickNs()));
+    joiner.link->send(
+        encodeInputs({}, {}, host.mapGeneration(), {.snapshot_tick_ns = old->tickNs()}));
     for (int n = 0; n < 2; ++n) {
         std::optional<Arrival> const next = nextSnapshot(host, link, joiner);
         ASSERT_TRUE(next.has_value());
@@ -873,7 +881,8 @@ TEST(SnapshotPerViewerSmokeTest, LossyLinkAppliesTheHostWorldAsItsViewerSeesIt) 
                                  hasSection(got->sections, SnapshotSections::k_projectiles),
                                  got->actions_received);
             for (std::int64_t const tick : receiver.takeAcks()) {
-                channel.send(encodeSnapshotAck(tick));
+                channel.send(
+                    encodeInputs({}, {}, host.mapGeneration(), {.snapshot_tick_ns = tick}));
             }
             last = got;
             applied_at.push_back(t);

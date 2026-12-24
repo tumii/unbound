@@ -152,7 +152,9 @@ TEST(HelloEpochSmokeTest, AfterAnOutageOnlyTheNewEpochIsAdoptedAndDelivered) {
                 }
                 c.handle(std::move(dg));
             }
-            for (std::int64_t t : c.owed_acks) c.channel->send(encodeSnapshotAck(t));
+            for (std::int64_t t : c.owed_acks)
+                c.channel->send(
+                    encodeInputs({}, {}, c.link.map_generation, {.snapshot_tick_ns = t}));
             if (!awaitsReliableRestart(c.link)) {
                 for (std::vector<std::byte>& out : c.stream.drainOutgoing(tick))
                     c.channel->send(std::move(out));

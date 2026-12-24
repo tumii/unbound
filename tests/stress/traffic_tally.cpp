@@ -33,6 +33,8 @@ void TrafficTally::merge(TrafficTally const& other) {
         by_type[i].bytes += other.by_type[i].bytes;
         inner_by_type[i].messages += other.inner_by_type[i].messages;
         inner_by_type[i].bytes += other.inner_by_type[i].bytes;
+        sent_by_type[i].messages += other.sent_by_type[i].messages;
+        sent_by_type[i].bytes += other.sent_by_type[i].bytes;
     }
     for (std::size_t k = 0; k < k_snapshot_kind_count; ++k) {
         snapshot_sizes[k].insert(snapshot_sizes[k].end(), other.snapshot_sizes[k].begin(),

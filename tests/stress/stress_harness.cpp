@@ -145,6 +145,16 @@ char const* messageTypeName(std::size_t type) {
             return "poll_state";
         case MessageType::k_server_info:
             return "server_info";
+        case MessageType::k_inputs:
+            return "inputs";
+        case MessageType::k_ping:
+            return "ping";
+        case MessageType::k_hello:
+            return "hello";
+        case MessageType::k_player_info:
+            return "player_info";
+        case MessageType::k_spawn_request:
+            return "spawn_request";
         default:
             return "?";
     }
@@ -181,10 +191,18 @@ void printTypeTable(char const* title, std::array<unbound::MessageTally, 256> co
     }
 }
 
-void printTrafficSummary(unbound::TrafficTally const& all, double mean_max_gap_ms, bool tally,
+void printTrafficSummary(unbound::TrafficTally const& all, double client_seconds,
+                         double mean_max_gap_ms, bool tally,
                          std::string const& host_reliable_line) {
     printTypeTable("Received payload by type (all clients):", all.by_type);
     printTypeTable("Inside reliable bundles:", all.inner_by_type);
+    printTypeTable("Sent payload by type (all clients):", all.sent_by_type);
+    std::int64_t sent = 0;
+    for (unbound::MessageTally const& tally_of_type : all.sent_by_type) {
+        sent += tally_of_type.messages;
+    }
+    std::printf("Uplink datagrams per client and second: %.1f\n",
+                client_seconds > 0.0 ? static_cast<double>(sent) / client_seconds : 0.0);
     for (std::size_t k = 0; k < unbound::k_snapshot_kind_count; ++k) {
         std::vector<std::size_t> const& sizes = all.snapshot_sizes[k];
         if (sizes.empty()) continue;
@@ -473,7 +491,8 @@ int main(int argc, char** argv) {
         static_cast<long long>(input_timing_total.refused_late), slack_ms(0.05).c_str(),
         slack_ms(0.5).c_str());
     printTrafficSummary(
-        all_traffic, gap_clients > 0 ? sum_max_gap_ms / gap_clients : 0.0, args.tally,
+        all_traffic, static_cast<double>(args.num_clients) * args.duration_s,
+        gap_clients > 0 ? sum_max_gap_ms / gap_clients : 0.0, args.tally,
         "Reliable host refusals: refused=" + std::to_string(host.reliableSendsRefused()) +
             " events_shed=" + std::to_string(host.gameEventBatchesShed()));
 

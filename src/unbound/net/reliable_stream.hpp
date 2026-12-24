@@ -14,6 +14,7 @@
 
 #include "src/unbound/net/fragment.hpp"
 #include "src/unbound/net/messages.hpp"
+#include "src/unbound/net/reliable_ack.hpp"
 #include "src/unbound/net/reliable_bundle.hpp"
 
 namespace unbound {
@@ -176,7 +177,7 @@ class ReliableStream {
     ///   ack made due, nothing retired; foreignBundles() counts it.
     ///   Otherwise, first its ack unit is applied, cumulative ack and mask together, as one set.
     ///   That is clock-free; a round-trip sample it holds is fed at the next clocked call
-    ///   (drainOutgoing or drainAck):
+    ///   (drainOutgoing, drainAck or takeAck):
     ///   - It retires every unacked seq up to `ack`, and every seq the mask names that went out at
     ///     least once. Mask bits for any other seq do nothing, and a bit whose seq would pass
     ///     UINT64_MAX names none. A retired seq is never sent again.
@@ -232,9 +233,9 @@ class ReliableStream {
     void unwrap(std::vector<std::byte> datagram, std::vector<std::vector<std::byte>>* out);
 
     /// \brief The bundles to hand to Channel::send this tick.
-    /// \pre `now_ticks` is at least the value of every earlier drainOutgoing or drainAck call on
-    ///   this stream since construction or reset(). A smaller value is a programming error: no
-    ///   throw, negative ages count as not due, samples clamp to 0.
+    /// \pre `now_ticks` is at least the value of every earlier drainOutgoing, drainAck or takeAck
+    ///   call on this stream since construction or reset(). A smaller value is a programming error:
+    ///   no throw, negative ages count as not due, samples clamp to 0.
     /// \detail First a held Karn sample is fed as `now_ticks - first-send tick`. Then each unacked
     ///   seq (a payload or one entry of a chunked one), in seq order, gets at most one copy, by the
     ///   first rule that applies:
@@ -291,6 +292,22 @@ class ReliableStream {
     ///   them.
     [[nodiscard]] std::optional<std::vector<std::byte>> drainAck(std::int64_t now_ticks);
 
+    /// \brief Takes the peer's ack unit from outside a bundle (a k_inputs datagram carries one).
+    /// \detail Does what onBundle does with a bundle's ack unit, and nothing else: a unit whose
+    ///   epoch differs from epoch() changes nothing and counts in foreignBundles(); any other
+    ///   retires seqs, resets the backoff shift, and may hold a round-trip sample for the next
+    ///   clocked call. Never makes an ack due and delivers nothing. The same unit twice, or an
+    ///   older one, does no harm. Defined for every value of the fields.
+    void onAck(ReliableAck const& unit);
+
+    /// \brief This end's ack unit, for a datagram that is no bundle; the owed ack counts as sent.
+    /// \pre As drainOutgoing's for `now_ticks`.
+    /// \detail Feeds a held round-trip sample as drainAck does. Returns the unit every bundle
+    ///   carries (epoch, deliveredSeq, mask), whether an ack was owed or not, and clears the debt:
+    ///   until a further bundle with entries arrives, drainOutgoing returns no bundle without
+    ///   entries and drainAck returns nullopt. Sends no payload copy.
+    [[nodiscard]] ReliableAck takeAck(std::int64_t now_ticks);
+
     /// \brief Feed one round-trip sample measured outside the stream (a ping echo, a snapshot
     ///   ack), in the caller's ticks.
     /// \detail The sample is clamped to `[0, max_rto_ticks]`. With no estimate yet:
@@ -341,7 +358,8 @@ class ReliableStream {
 
     /// \brief The epoch this stream sends and accepts.
     [[nodiscard]] std::uint32_t epoch() const { return m_epoch; }
-    /// \brief Bundles onBundle dropped for another epoch, since construction (reset keeps it).
+    /// \brief Bundles and ack units (onAck) dropped for another epoch, since construction (reset
+    ///   keeps it).
     [[nodiscard]] std::uint64_t foreignBundles() const { return m_foreign_bundles; }
 
     /// \brief Drop both halves' state, so a (re)connecting peer never inherits a backlog, a
@@ -377,8 +395,9 @@ class ReliableStream {
         bool more = false;
     };
 
-    /// \brief The ack half of onBundle: retires what `unit` names, resets the backoff, holds a
-    ///   Karn sample and notes the evidence of loss, as onBundle documents.
+    /// \brief What onBundle and onAck do with an ack unit of this stream's epoch: retires what
+    ///   `unit` names, resets the backoff, holds a Karn sample and notes the evidence of loss, as
+    ///   onBundle documents.
     void applyAck(ReliableAck const& unit);
 
     /// \brief Notes that a seq first sent at `first_sent_tick` was retired: keeps the
@@ -390,7 +409,8 @@ class ReliableStream {
     /// \pre `pending` went out at least once.
     [[nodiscard]] bool countsAsLost(Pending const& pending, std::int64_t now_ticks) const;
 
-    /// \brief What this end has received, as every bundle it sends states it (drainOutgoing).
+    /// \brief What this end has received, as every bundle it sends states it (drainOutgoing) and
+    ///   takeAck returns it.
     [[nodiscard]] ReliableAck ackUnit() const;
 
     /// \brief Takes every seq that directly follows deliveredSeq and is buffered or was returned

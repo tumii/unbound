@@ -20,6 +20,7 @@
 #include "gtest/gtest.h"
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
+#include "src/unbound/net/reliable_ack.hpp"
 #include "src/unbound/net/reliable_bundle.hpp"
 
 namespace unbound {
@@ -2446,6 +2447,139 @@ TEST(ReliableStreamResentSampleTest, AUnitCountsOnceHoweverManySeqsItRetires) {
     (void)sender.onBundle(ackBundle(6));
     (void)sender.drainOutgoing(4);
     EXPECT_TRUE(sender.rttEstimate().has_value());
+}
+
+// --- An ack unit outside a bundle (onAck, takeAck) ---
+
+std::vector<std::byte> bareBundle(ReliableAck const& unit) {
+    return encodeReliableBundle(
+        ReliableBundle{.epoch = unit.epoch, .ack = unit.ack, .received_mask = unit.received_mask});
+}
+
+// Everything the public accessors and the next drains tell about a sender.
+void expectSameSender(ReliableStream& a, ReliableStream& b, std::int64_t from_tick) {
+    EXPECT_EQ(a.unackedCount(), b.unackedCount());
+    EXPECT_EQ(a.outboxRoom(), b.outboxRoom());
+    EXPECT_EQ(a.oldestUnackedFirstSent(), b.oldestUnackedFirstSent());
+    EXPECT_EQ(a.foreignBundles(), b.foreignBundles());
+    for (std::int64_t t = from_tick; t < from_tick + 60; ++t) {
+        EXPECT_EQ(a.drainOutgoing(t), b.drainOutgoing(t)) << "tick " << t;
+        ASSERT_EQ(a.rttEstimate().has_value(), b.rttEstimate().has_value()) << "tick " << t;
+        if (a.rttEstimate()) {
+            EXPECT_DOUBLE_EQ(a.rttEstimate()->srtt_ticks, b.rttEstimate()->srtt_ticks);
+            EXPECT_DOUBLE_EQ(a.rttEstimate()->rttvar_ticks, b.rttEstimate()->rttvar_ticks);
+        }
+    }
+}
+
+TEST(ReliableStreamOnAckTest, LeavesTheStateABareBundleWithTheSameUnitLeaves) {
+    ReliableAck const cumulative{.ack = 2};
+    ReliableAck const masked{.ack = 0, .received_mask = maskOf(0, {3, 5})};
+    ReliableAck const both{.ack = 2, .received_mask = maskOf(2, {4, 6})};
+    ReliableAck const largest{.ack = ~std::uint64_t{0}, .received_mask = ~std::uint32_t{0}};
+    ReliableAck const past_the_newest{.ack = 40, .received_mask = 1};
+    ReliableAck const never_sent{.ack = 0, .received_mask = maskOf(0, {7, 8, 30})};
+    std::vector<std::vector<ReliableAck>> const cases{
+        {cumulative},   {masked},
+        {both},         {both, cumulative},
+        {both, masked}, {both, both},
+        {largest},      {past_the_newest},
+        {never_sent},   {{.epoch = 9, .ack = 6}},
+    };
+    for (std::size_t i = 0; i < cases.size(); ++i) {
+        SCOPED_TRACE(i);
+        ReliableStream by_unit;
+        ReliableStream by_bundle;
+        for (ReliableStream* s : {&by_unit, &by_bundle}) {
+            for (std::int64_t t : {0, 1, 2}) sendAt(*s, t, 2);
+            ASSERT_TRUE(s->send(payload(7)));  // queued, never sent
+        }
+        for (ReliableAck const& unit : cases[i]) {
+            by_unit.onAck(unit);
+            (void)by_bundle.onBundle(bareBundle(unit));
+        }
+        expectSameSender(by_unit, by_bundle, 5);
+    }
+}
+
+TEST(ReliableStreamOnAckTest, RetiresWhatTheUnitNames) {
+    ReliableStream sender(farTimeoutConfig());
+    sendAt(sender, 0, 5);
+    sender.onAck({.ack = 1, .received_mask = maskOf(1, {4})});
+    EXPECT_EQ(sender.unackedCount(), 3U);
+    sender.onAck({.ack = 1, .received_mask = maskOf(1, {4})});
+    EXPECT_EQ(sender.unackedCount(), 3U) << "the same unit twice";
+    EXPECT_EQ(entrySeqs(sender.drainOutgoing(1000)), (std::vector<std::uint64_t>{2, 3, 5}));
+}
+
+TEST(ReliableStreamOnAckTest, NeverMakesAnAckDue) {
+    ReliableStream stream;
+    sendAt(stream, 0, 2);
+    stream.onAck({.ack = 1});
+    stream.onAck({.ack = 1, .received_mask = 1});
+    stream.onAck({.epoch = 3, .ack = 2});
+    EXPECT_FALSE(stream.drainAck(1).has_value());
+    EXPECT_TRUE(stream.drainOutgoing(1).empty());
+}
+
+TEST(ReliableStreamOnAckTest, AForeignUnitIsOnlyCounted) {
+    ReliableStream stream(farTimeoutConfig(), 7);
+    sendAt(stream, 0, 3);
+    std::size_t const room = stream.outboxRoom();
+    stream.onAck({.epoch = 6, .ack = 3, .received_mask = ~std::uint32_t{0}});
+    EXPECT_EQ(stream.foreignBundles(), 1U);
+    EXPECT_EQ(stream.unackedCount(), 3U);
+    EXPECT_EQ(stream.outboxRoom(), room);
+    (void)stream.drainOutgoing(4);
+    EXPECT_FALSE(stream.rttEstimate().has_value());
+    stream.onAck({.epoch = 7, .ack = 3});
+    EXPECT_EQ(stream.foreignBundles(), 1U);
+    EXPECT_EQ(stream.unackedCount(), 0U);
+}
+
+TEST(ReliableStreamTakeAckTest, ReturnsTheUnitABundleCarriesAndSettlesTheDebt) {
+    ReliableAck const expected{.epoch = 5, .ack = 0, .received_mask = ~std::uint32_t{0}};
+    ReliableStream stream = fullMaskStream();
+    EXPECT_EQ(stream.takeAck(0), expected);
+    EXPECT_FALSE(stream.drainAck(0).has_value());
+    EXPECT_TRUE(stream.drainOutgoing(0).empty());
+    EXPECT_EQ(stream.takeAck(1), expected) << "none owed, the same unit";
+}
+
+TEST(ReliableStreamTakeAckTest, AFurtherBundleWithEntriesOwesAnAckAgain) {
+    ReliableStream stream;
+    (void)stream.onBundle(entryBundle(1, payload(1)));
+    EXPECT_EQ(stream.takeAck(0), (ReliableAck{.ack = 1}));
+    (void)stream.onBundle(entryBundle(2, payload(2)));
+    auto const bare = stream.drainOutgoing(1);
+    ASSERT_EQ(bare.size(), 1U);
+    EXPECT_EQ(unitOf(bare[0]), (ReliableAck{.ack = 2}));
+}
+
+TEST(ReliableStreamTakeAckTest, AQueuedPayloadIsStillSentByTheNextDrain) {
+    ReliableStream stream;
+    (void)stream.onBundle(entryBundle(1, payload(1)));
+    ASSERT_TRUE(stream.send(payload(9)));
+    EXPECT_EQ(stream.takeAck(3).ack, 1U);
+    EXPECT_FALSE(stream.oldestUnackedFirstSent().has_value()) << "takeAck sent no copy";
+    auto const wire = stream.drainOutgoing(3);
+    EXPECT_EQ(entrySeqs(wire), std::vector<std::uint64_t>{1});
+    EXPECT_EQ(entrylessCount(wire), 0U);
+}
+
+TEST(ReliableStreamTakeAckTest, FeedsAHeldSampleOnce) {
+    ReliableStream sender(farTimeoutConfig());
+    sendAt(sender, 0);
+    sender.onAck({.ack = 1});
+    EXPECT_FALSE(sender.rttEstimate().has_value()) << "held until a clocked call";
+    (void)sender.takeAck(8);
+    ASSERT_TRUE(sender.rttEstimate().has_value());
+    EXPECT_DOUBLE_EQ(sender.rttEstimate()->srtt_ticks, 8.0);
+    double const rttvar = sender.rttEstimate()->rttvar_ticks;
+    (void)sender.takeAck(20);
+    (void)sender.drainOutgoing(30);
+    EXPECT_DOUBLE_EQ(sender.rttEstimate()->srtt_ticks, 8.0);
+    EXPECT_DOUBLE_EQ(sender.rttEstimate()->rttvar_ticks, rttvar);
 }
 
 // --- Loss by evidence and by age (rule 3) ---

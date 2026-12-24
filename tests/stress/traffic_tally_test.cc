@@ -346,6 +346,24 @@ TEST(DeltaPartBytesFields, ChangingOnlyTheTargetTickTouchesAtMostHeadAndAgents) 
     }
 }
 
+// --- merge ---
+
+TEST(TrafficTallyMerge, AddsWhatWasSentByType) {
+    auto const inputs = static_cast<std::size_t>(MessageType::k_inputs);
+    auto const ping = static_cast<std::size_t>(MessageType::k_ping);
+    TrafficTally total;
+    total.sent_by_type[inputs] = {.messages = 3, .bytes = 210};
+    TrafficTally other;
+    other.sent_by_type[inputs] = {.messages = 4, .bytes = 300};
+    other.sent_by_type[ping] = {.messages = 1, .bytes = 9};
+    total.merge(other);
+    EXPECT_EQ(total.sent_by_type[inputs].messages, 7);
+    EXPECT_EQ(total.sent_by_type[inputs].bytes, 510);
+    EXPECT_EQ(total.sent_by_type[ping].messages, 1);
+    EXPECT_EQ(total.sent_by_type[ping].bytes, 9);
+    EXPECT_EQ(total.by_type[inputs].messages, 0) << "received messages are another table";
+}
+
 // --- nearestRankPercentile ---
 
 TEST(NearestRankPercentile, EmptyIsZero) { EXPECT_EQ(nearestRankPercentile({}, 0.5), 0u); }

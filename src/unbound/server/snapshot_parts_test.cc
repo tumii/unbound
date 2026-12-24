@@ -169,7 +169,7 @@ TEST(SnapshotPartsTest, AfterAnAckTheNextSnapshotsPartsNameThatBase) {
     ASSERT_TRUE(base.has_value());
     for (std::vector<std::byte> const& p : base->parts) intake.add(p);
     ASSERT_EQ(intake.rememberComplete(), std::vector<std::int64_t>{base->tick_ns});
-    client.send(encodeSnapshotAck(base->tick_ns));
+    client.send(encodeInputs({}, {}, host.mapGeneration(), {.snapshot_tick_ns = base->tick_ns}));
 
     std::optional<TickParts> const next = nextTick(host, link, client);
     ASSERT_TRUE(next.has_value());
@@ -209,7 +209,7 @@ TEST(SnapshotPartsTest, AfterIdleCadencesTheFirstJoinerGetsSnapshotsThenDeltasOn
     EXPECT_EQ(serializeWorldState(got_first->world, got_first->sections, nullptr, me),
               serializeWorldState(viewedBy(host.state(), me), got_first->sections, nullptr, me));
     ASSERT_EQ(intake.rememberComplete(), std::vector<std::int64_t>{first->tick_ns});
-    client.send(encodeSnapshotAck(first->tick_ns));
+    client.send(encodeInputs({}, {}, host.mapGeneration(), {.snapshot_tick_ns = first->tick_ns}));
 
     std::optional<TickParts> const next = nextTick(host, link, client);
     ASSERT_TRUE(next.has_value());
@@ -243,7 +243,9 @@ TEST(SnapshotPartsTest, EveryPartDatagramFitsAWholePayloadAt64Agents) {
             }
             // Ack every other tick so parts both against a base and against none are measured.
             for (std::int64_t const done : intake.rememberComplete()) {
-                if (ticks % 2 == 0) client.send(encodeSnapshotAck(done));
+                if (ticks % 2 == 0)
+                    client.send(
+                        encodeInputs({}, {}, host.mapGeneration(), {.snapshot_tick_ns = done}));
             }
         }
     }
@@ -262,7 +264,7 @@ TEST(SnapshotPartsTest, AnAckThatLeftTheRingGivesPartsWithoutABase) {
 
     std::optional<TickParts> const base = nextTick(host, link, client);
     ASSERT_TRUE(base.has_value());
-    client.send(encodeSnapshotAck(base->tick_ns));
+    client.send(encodeInputs({}, {}, host.mapGeneration(), {.snapshot_tick_ns = base->tick_ns}));
     std::optional<TickParts> const next = nextTick(host, link, client);
     ASSERT_TRUE(next.has_value());
     ASSERT_TRUE(everyPartHasBase(*next, base->tick_ns)) << "precondition: the ack was counted";

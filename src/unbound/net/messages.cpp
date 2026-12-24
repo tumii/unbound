@@ -21,6 +21,7 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/player_role.hpp"
 #include "unbound/game/suit_cap.hpp"
+#include "unbound/kinematics/tuning.hpp"
 
 namespace unbound {
 
@@ -135,9 +136,14 @@ std::vector<std::byte> encodeWelcome(std::uint64_t agent_id, WorldState const& w
 
 std::vector<std::byte> encodeInputs(std::vector<PlayerControls> const& controls,
                                     std::span<AgentAction const> actions,
-                                    std::uint32_t map_generation) {
+                                    std::uint32_t map_generation, UplinkAcks const& acks) {
     std::vector<std::byte> const batch = encodeControlsBatch(controls);
     std::vector<std::byte> out{static_cast<std::byte>(MessageType::k_inputs)};
+    appendReliableAck(out, acks.reliable);
+    appendVarint(out,
+                 acks.snapshot_tick_ns
+                     ? static_cast<std::uint64_t>(*acks.snapshot_tick_ns / k_physics_tick_ns) + 1
+                     : 0);
     appendVarint(out, batch.size());
     out.insert(out.end(), batch.begin(), batch.end());
     std::vector<std::span<AgentAction const>> const runs = tickRuns(actions);
@@ -251,12 +257,22 @@ InputsMessage decodeInputsMessage(std::vector<std::byte> const& datagram) {
     requireType(datagram, MessageType::k_inputs);
     std::span<std::byte const> const bytes(datagram);
     std::size_t pos = 1;
+    InputsMessage message;
+    message.acks.reliable = readReliableAck(bytes, pos);
+    if (std::uint64_t const snapshot_field = readVarint(bytes, pos); snapshot_field > 0) {
+        constexpr std::int64_t k_max_ticks =
+            std::numeric_limits<std::int64_t>::max() / k_physics_tick_ns;
+        if (snapshot_field - 1 > static_cast<std::uint64_t>(k_max_ticks)) {
+            throw std::runtime_error("net message: acked snapshot tick out of range");
+        }
+        message.acks.snapshot_tick_ns =
+            static_cast<std::int64_t>(snapshot_field - 1) * k_physics_tick_ns;
+    }
     std::uint64_t const controls_bytes = readVarint(bytes, pos);
     if (controls_bytes > bytes.size() - pos) {
         throw std::runtime_error("net message: inputs controls length exceeds bytes");
     }
     auto const length = static_cast<std::size_t>(controls_bytes);
-    InputsMessage message;
     message.controls = decodeControlsBatch(bytes.subspan(pos, length));
     ActionsBatch batch = decodeActionsBatch(bytes.subspan(pos + length));
     message.map_generation = batch.map_generation;
@@ -328,13 +344,6 @@ std::int64_t decodePing(std::vector<std::byte> const& datagram) {
 }
 std::int64_t decodePong(std::vector<std::byte> const& datagram) {
     return decodeStamped(datagram, MessageType::k_pong);
-}
-
-std::vector<std::byte> encodeSnapshotAck(std::int64_t tick_ns) {
-    return encodeStamped(MessageType::k_snapshot_ack, tick_ns);
-}
-std::int64_t decodeSnapshotAck(std::vector<std::byte> const& datagram) {
-    return decodeStamped(datagram, MessageType::k_snapshot_ack);
 }
 
 namespace {

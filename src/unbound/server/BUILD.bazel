@@ -747,6 +747,54 @@ cc_test(
     ],
 )
 
+# What GameHost does with the acks a k_inputs carries, over the loopback link.
+cc_test(
+    name = "game_host_uplink_acks_test",
+    srcs = ["game_host_uplink_acks_test.cc"],
+    deps = [
+        ":game_host",
+        "//src/unbound/net",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_ack",
+        "//src/unbound/net:reliable_bundle",
+        "//src/unbound/net:reliable_stream",
+        "//src/unbound/net:snapshot_intake",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:chat",
+        "//unbound/common:game_version",
+        "//unbound/common:suit",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The order of GameHost's sends in one tick, seen on the host's end of the link.
+cc_test(
+    name = "game_host_send_order_test",
+    srcs = ["game_host_send_order_test.cc"],
+    deps = [
+        ":game_host",
+        "//src/unbound/net",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_bundle",
+        "//src/unbound/net:reliable_stream",
+        "//src/unbound/testing:net_test_util",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/game:game_mode",
+        "//unbound/game:loadout",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # GameHost's count of the joiners' beam shots by who saw the hit, over the loopback link.
 cc_test(
     name = "game_host_beam_count_test",

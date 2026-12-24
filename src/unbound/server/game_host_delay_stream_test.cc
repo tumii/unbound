@@ -572,7 +572,9 @@ struct Match {
         if (t % 100 == 37) peer.stream.send(encodeVoiceCall(VoiceCall{VoiceLineId::k_hi}));
         if (t % 100 == 47) peer.stream.send(encodeSuicideRequest());
         if (t % 100 == 57) Rig::sendTeam(peer, TeamRequestKind::k_spectate);
-        if (t % 100 == 67) peer.link->send(encodeSnapshotAck(toNanos(rig.host.state().tick)));
+        if (t % 100 == 67)
+            peer.link->send(encodeInputs({}, {}, rig.host.mapGeneration(),
+                                         {.snapshot_tick_ns = toNanos(rig.host.state().tick)}));
         if (t % 100 == 77) peer.link->send(encodeInputs({PlayerControls{}}));
     }
 };

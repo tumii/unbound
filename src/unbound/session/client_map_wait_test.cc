@@ -74,6 +74,8 @@ using std::chrono::milliseconds;
 constexpr milliseconds k_no_hello_before{400};
 constexpr milliseconds k_hello_by{700};
 constexpr milliseconds k_slow_load{700};
+// Longer than the 3 s of silence that are an outage for a client with a world.
+constexpr milliseconds k_past_an_outage{4000};
 constexpr milliseconds k_patience{5000};
 std::string const k_first_map = "flat";
 std::string const k_new_stem = "map_wait";
@@ -92,6 +94,7 @@ class WelcomeHoldingChannel final : public Channel {
 
     bool hold = false;
     std::vector<Clock::time_point> hellos;
+    std::vector<std::optional<std::uint32_t>> nonces;  // of the same Hellos
 
     // Loses this share of what the host sends, never a Welcome that `hold` keeps.
     int loss_percent = 0;
@@ -101,9 +104,12 @@ class WelcomeHoldingChannel final : public Channel {
     // bundle, so the stream sends it again.
     std::function<bool(Bytes const&, bool bundled)> loses;
     // The events that went out in a bundle, by the seq of their first copy, and what the client
-    // acked.
+    // acked in a bundle or a k_inputs.
     std::map<std::uint64_t, std::vector<NetGameEvent>> events_sent;
     std::uint64_t acked = 0;
+    // How many k_inputs came, and how many bundles without an entry.
+    std::size_t inputs = 0;
+    std::size_t bare_acks = 0;
     // Sends every round listing as one of the next map generation; the seqs of those.
     bool misdates_listings = false;
     std::set<std::uint64_t> misdated;
@@ -124,9 +130,16 @@ class WelcomeHoldingChannel final : public Channel {
         for (Datagram const& d : got) {
             if (!d.bytes.empty() && messageType(d.bytes) == MessageType::k_hello) {
                 hellos.push_back(Clock::now());
+                nonces.push_back(decodeHelloNonce(d.bytes));
             }
             if (!d.bytes.empty() && messageType(d.bytes) == MessageType::k_reliable) {
-                acked = std::max(acked, decodeReliableBundle(d.bytes).ack);
+                ReliableBundle const bundle = decodeReliableBundle(d.bytes);
+                acked = std::max(acked, bundle.ack);
+                if (bundle.entries.empty()) ++bare_acks;
+            }
+            if (!d.bytes.empty() && messageType(d.bytes) == MessageType::k_inputs) {
+                acked = std::max(acked, decodeInputsMessage(d.bytes).acks.reliable.ack);
+                ++inputs;
             }
         }
         return got;
@@ -369,6 +382,54 @@ TEST_F(ClientMapWaitTest, WithoutAWelcomeItRepeatsItsHelloAndRecovers) {
     ASSERT_NO_FATAL_FAILURE(expectHelloAfter(changed, seen));
     ASSERT_GT(m_link->heldCount(), 0u) << "test setup: the Welcome was held back";
     ASSERT_NO_FATAL_FAILURE(expectHelloAfter(m_link->hellos[seen], seen + 1));
+    m_link->release();
+    expectItSpawnsOnTheNewMap();
+}
+
+// Without a world to play in there are no inputs to carry an ack: bundles without entries do, until
+// the Hello of the wait asks for a new stream.
+TEST_F(ClientMapWaitTest, WhileItWaitsItAcksInBundlesAndAfterItsHelloNotAtAll) {
+    std::size_t const seen = m_link->hellos.size();
+    m_link->hold = true;
+    WorldState world;
+    world.agents = {discBot(0.0, 100)};
+    saveMap(m_map, k_new_map);
+    m_host->changeMap(k_new_stem, m_map, world);
+    PlayerInputState shoot;
+    shoot.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+    shoot.controls.fire_held = true;
+    shoot.intents.fire_pressed = true;
+    shoot.controls.aim_target = Vec3Point<ExactLength>{0 * mm, 0 * mm, 400'000 * mm};
+    m_host->setBotInput(100, shoot);
+    run(milliseconds(100));
+    std::size_t const inputs = m_link->inputs;
+    std::size_t const bare_acks = m_link->bare_acks;
+    ASSERT_TRUE(until([&] { return m_link->hellos.size() > seen; }));
+    EXPECT_EQ(m_link->inputs, inputs) << "it has no world to send inputs for";
+    EXPECT_GT(m_link->bare_acks, bare_acks);
+
+    run(milliseconds(50));  // what was on its way
+    std::size_t const after_the_hello = m_link->bare_acks;
+    run(milliseconds(300));
+    EXPECT_EQ(m_link->bare_acks, after_the_hello);
+    EXPECT_EQ(m_link->inputs, inputs);
+    m_link->release();
+    expectItSpawnsOnTheNewMap();
+}
+
+// Without a client no outage is declared: the wait stays one Hello episode, with one nonce.
+TEST_F(ClientMapWaitTest, ASilentHostDuringTheWaitIsNoOutage) {
+    std::size_t const seen = m_link->hellos.size();
+    m_link->hold = true;
+    changeToASmallMap();
+    ASSERT_TRUE(until([&] { return m_link->hellos.size() > seen; })) << "no Hello at all";
+    m_link->loss_percent = 100;
+    run(k_past_an_outage);
+    ASSERT_GT(m_link->nonces.size(), seen + 1) << "it stopped asking";
+    for (std::size_t i = seen; i < m_link->nonces.size(); ++i) {
+        EXPECT_EQ(m_link->nonces[i], m_link->nonces[seen]) << "Hello " << i;
+    }
+    m_link->loss_percent = 0;
     m_link->release();
     expectItSpawnsOnTheNewMap();
 }

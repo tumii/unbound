@@ -130,7 +130,9 @@ struct EventRig {
         for (std::vector<std::byte>& dg : inner) {
             if (c.acks && messageType(dg) == MessageType::k_snapshot_part) {
                 std::int64_t const tick_ns = decodeSnapshotPartHeader(dg).tick_ns;
-                if (last_acked != tick_ns) c.channel->send(encodeSnapshotAck(tick_ns));
+                if (last_acked != tick_ns)
+                    c.channel->send(
+                        encodeInputs({}, {}, host.mapGeneration(), {.snapshot_tick_ns = tick_ns}));
                 last_acked = tick_ns;
             }
             if (c.wants_body && messageType(dg) == MessageType::k_welcome &&
@@ -187,8 +189,7 @@ std::size_t countOf(std::vector<std::vector<std::byte>> const& log, MessageType 
 }
 
 // Off the cadence the batches go out on their own; on a cadence tick they go out in the same tick
-// as that tick's snapshot parts. (The header promises the events are queued before the snapshot,
-// not their order on the link: the reliable drain follows the snapshot send.)
+// as that tick's snapshot parts.
 TEST(GameHostLiveEventsTest, EachTicksEventsArriveInThatTickOnAndOffTheCadence) {
     EventRig rig(2, 10);
     Client& c = rig.connect();

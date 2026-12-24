@@ -339,6 +339,47 @@ TEST(SnapshotIntakeGenerationTest, ANewGenerationForgetsTheNewestRememberedTick)
     EXPECT_EQ(intake.heldTicks(), Ticks{tickNs(tinyAt(15))});
 }
 
+TEST(SnapshotIntakeNewestTest, IsTheHighestTickRememberedAndNoneBeforeTheFirst) {
+    SnapshotIntake intake;
+    EXPECT_FALSE(intake.newestRemembered().has_value());
+    addAll(intake, tinyParts(25));
+    addAll(intake, tinyParts(20));
+    EXPECT_FALSE(intake.newestRemembered().has_value()) << "held is not remembered";
+    ASSERT_EQ(intake.rememberComplete(), (Ticks{tickNs(tinyAt(20)), tickNs(tinyAt(25))}));
+    EXPECT_EQ(intake.newestRemembered(), std::optional{tickNs(tinyAt(25))});
+    addAll(intake, tinyParts(30));
+    ASSERT_EQ(intake.rememberComplete(), Ticks{tickNs(tinyAt(30))});
+    EXPECT_EQ(intake.newestRemembered(), std::optional{tickNs(tinyAt(30))});
+}
+
+TEST(SnapshotIntakeNewestTest, AnIncompleteTickLeavesIt) {
+    std::map<int, WorldState> const w = steppedFour();
+    SnapshotIntake intake;
+    addAll(intake, partsOf(nullptr, w.at(10), k_one_per_agent));
+    ASSERT_EQ(intake.rememberComplete(), Ticks{tickNs(w.at(10))});
+    Datagrams parts = partsOf(nullptr, w.at(15), k_one_per_agent);
+    parts.pop_back();
+    addAll(intake, parts);
+    ASSERT_EQ(intake.rememberComplete(), Ticks{});
+    EXPECT_EQ(intake.newestRemembered(), std::optional{tickNs(w.at(10))});
+}
+
+TEST(SnapshotIntakeNewestTest, ClearAndANewGenerationForgetItTheSameGenerationKeepsIt) {
+    SnapshotIntake intake;
+    intake.setMapGeneration(3);
+    addAll(intake, tinyParts(20, 3));
+    ASSERT_EQ(intake.rememberComplete(), Ticks{tickNs(tinyAt(20))});
+    intake.setMapGeneration(3);
+    EXPECT_EQ(intake.newestRemembered(), std::optional{tickNs(tinyAt(20))});
+    intake.setMapGeneration(4);
+    EXPECT_FALSE(intake.newestRemembered().has_value());
+    addAll(intake, tinyParts(5, 4));
+    ASSERT_EQ(intake.rememberComplete(), Ticks{tickNs(tinyAt(5))});
+    EXPECT_EQ(intake.newestRemembered(), std::optional{tickNs(tinyAt(5))}) << "the new map's own";
+    intake.clear();
+    EXPECT_FALSE(intake.newestRemembered().has_value());
+}
+
 TEST(SnapshotIntakeStaleTest, PartsAtOrBelowTheNewestRememberedTickAreIgnored) {
     SnapshotIntake intake;
     addAll(intake, tinyParts(20));

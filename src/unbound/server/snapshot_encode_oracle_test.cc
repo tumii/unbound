@@ -184,7 +184,7 @@ void takePart(Joiner& j, Bytes const& datagram, HostHistory const& history) {
                                   j.decoded.at(tick).actions_received);
         }
         if (j.should_ack(j.decoded.at(tick), j.decoded_count++)) {
-            j.link->send(encodeSnapshotAck(tick));
+            j.link->send(encodeInputs({}, {}, 0, {.snapshot_tick_ns = tick}));
         }
     }
 }

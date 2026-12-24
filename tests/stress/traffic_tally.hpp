@@ -34,10 +34,14 @@ struct MessageTally {
     std::int64_t bytes = 0;
 };
 
-/// \brief One stress client's received traffic, as the stress harness summary reports it.
+/// \brief One stress client's traffic, as the stress harness summary reports it. Everything but
+///   sent_by_type is about what it received.
 struct TrafficTally {
     std::array<MessageTally, 256> by_type{};        ///< every received message, by its first byte
     std::array<MessageTally, 256> inner_by_type{};  ///< payloads delivered from k_reliable bundles
+    /// Every message the client put on its socket (lost ones not among them), by its first byte;
+    /// bytes without the transport's token.
+    std::array<MessageTally, 256> sent_by_type{};
     /// Entries (payload copies, duplicates included) in the received k_reliable bundles that
     /// decode.
     std::int64_t reliable_entries = 0;
@@ -64,8 +68,8 @@ struct TrafficTally {
     std::int64_t public_entry_count = 0;  ///< other agent entries counted; --tally only
     std::int64_t public_entry_bytes = 0;  ///< bytes of the other agent entries; --tally only
 
-    /// \brief Adds `other` into this: every count (reliable_entries, reliable_seqs and
-    ///   reliable_early included), byte sum and part sum added, size vectors
+    /// \brief Adds `other` into this: every count (sent_by_type, reliable_entries,
+    ///   reliable_seqs and reliable_early included), byte sum and part sum added, size vectors
     ///   and parts_per_tick appended, snapshots_applied and partial_applied added,
     ///   max_snapshot_gap_ms the larger of the two.
     void merge(TrafficTally const& other);

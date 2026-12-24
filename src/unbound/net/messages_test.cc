@@ -16,6 +16,7 @@
 
 #include "gtest/gtest.h"
 #include "src/unbound/net/fragment.hpp"
+#include "src/unbound/net/reliable_ack.hpp"
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/sync/actions_batch.hpp"
 #include "src/unbound/sync/controls_batch.hpp"
@@ -39,6 +40,7 @@
 #include "unbound/game/poll_state.hpp"
 #include "unbound/game/voice_line.hpp"
 #include "unbound/kinematics/suit.hpp"
+#include "unbound/kinematics/tuning.hpp"
 #include "unbound/kinematics/weapon.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
@@ -387,19 +389,46 @@ std::vector<PlayerControls> sampleControls() {
     return {a, b};
 }
 
-TEST(MessagesTest, InputsAreTheTypeByteTheSizedControlsBatchThenTheActionPart) {
+// The acks of a k_inputs datagram as its documented layout spells them: the ack unit, then the
+// snapshot tick as a count of physics ticks plus one, 0 for none.
+std::vector<std::byte> ackBytes(UplinkAcks const& acks) {
+    std::vector<std::byte> out;
+    appendReliableAck(out, acks.reliable);
+    appendVarint(out, acks.snapshot_tick_ns ? 1 + static_cast<std::uint64_t>(
+                                                      *acks.snapshot_tick_ns / k_physics_tick_ns)
+                                            : 0);
+    return out;
+}
+
+// Acks that take the most bytes the format allows.
+UplinkAcks largestAcks() {
+    constexpr std::int64_t k_last_tick =
+        std::numeric_limits<std::int64_t>::max() / k_physics_tick_ns;
+    return {.reliable = {.epoch = ~std::uint32_t{0},
+                         .ack = ~std::uint64_t{0},
+                         .received_mask = ~std::uint32_t{0}},
+            .snapshot_tick_ns = k_last_tick * k_physics_tick_ns};
+}
+
+// Where the length of the controls batch starts in encodeInputs(controls) (default acks).
+std::size_t controlsLengthAt() { return 1 + ackBytes({}).size(); }
+
+TEST(MessagesTest, InputsAreTheTypeByteTheAcksTheSizedControlsBatchThenTheActionPart) {
     for (std::vector<PlayerControls> const& controls :
          {std::vector<PlayerControls>{}, sampleControls()}) {
-        std::vector<std::byte> const dg = encodeInputs(controls);
-        ASSERT_FALSE(dg.empty());
-        EXPECT_EQ(messageType(dg), MessageType::k_inputs);
-        std::vector<std::byte> const batch = encodeControlsBatch(controls);
-        std::vector<std::byte> want;
-        appendVarint(want, batch.size());
-        want.insert(want.end(), batch.begin(), batch.end());
-        std::vector<std::byte> const action_part = encodeActionsBatch({}, 0);
-        want.insert(want.end(), action_part.begin(), action_part.end());
-        EXPECT_EQ(std::vector<std::byte>(dg.begin() + 1, dg.end()), want);
+        for (UplinkAcks const& acks :
+             {UplinkAcks{}, UplinkAcks{.snapshot_tick_ns = 0}, largestAcks()}) {
+            std::vector<std::byte> const dg = encodeInputs(controls, {}, 0, acks);
+            ASSERT_FALSE(dg.empty());
+            EXPECT_EQ(messageType(dg), MessageType::k_inputs);
+            std::vector<std::byte> const batch = encodeControlsBatch(controls);
+            std::vector<std::byte> want = ackBytes(acks);
+            appendVarint(want, batch.size());
+            want.insert(want.end(), batch.begin(), batch.end());
+            std::vector<std::byte> const action_part = encodeActionsBatch({}, 0);
+            want.insert(want.end(), action_part.begin(), action_part.end());
+            EXPECT_EQ(std::vector<std::byte>(dg.begin() + 1, dg.end()), want);
+        }
     }
 }
 
@@ -417,7 +446,7 @@ TEST(MessagesTest, InputsWithAPayloadTheBatchDecoderRejectsAreRejected) {
     std::vector<std::byte> cut(good.begin(), good.end() - 1);
     EXPECT_THROW((void)decodeInputs(cut), std::runtime_error);
     std::vector<std::byte> overlong = good;
-    overlong[1] = std::byte{0x7F};
+    overlong[controlsLengthAt()] = std::byte{0x7F};
     EXPECT_THROW((void)decodeInputs(overlong), std::runtime_error);
     std::vector<std::byte> type_only(good.begin(), good.begin() + 1);
     EXPECT_THROW((void)decodeInputs(type_only), std::runtime_error);
@@ -482,11 +511,13 @@ void expectSameControls(std::vector<PlayerControls> const& got,
 
 // The datagram encodeInputs would build if it carried exactly `carried` (the documented layout).
 std::size_t inputsSize(std::vector<PlayerControls> const& controls,
-                       std::span<AgentAction const> carried, std::uint32_t generation) {
+                       std::span<AgentAction const> carried, std::uint32_t generation,
+                       UplinkAcks const& acks = {}) {
     std::vector<std::byte> const batch = encodeControlsBatch(controls);
     std::vector<std::byte> c;
     appendVarint(c, batch.size());
-    return 1 + c.size() + batch.size() + encodeActionsBatch(carried, generation).size();
+    return 1 + ackBytes(acks).size() + c.size() + batch.size() +
+           encodeActionsBatch(carried, generation).size();
 }
 
 // Eight controls whose every field differs from its predecessor's.
@@ -545,10 +576,12 @@ std::vector<AgentAction> wideRuns(int runs, int per_run) {
 
 TEST(MessagesTest, InputsCarryTheLongestPrefixOfWholeRunsWithinTheBudget) {
     std::vector<PlayerControls> const controls = wideControls();
-    for (int per_run : {1, 3, 7}) {
+    for (auto const& [per_run, acks] :
+         {std::pair{1, UplinkAcks{}}, std::pair{3, UplinkAcks{}}, std::pair{7, UplinkAcks{}},
+          std::pair{1, largestAcks()}, std::pair{3, largestAcks()}}) {
         SCOPED_TRACE(per_run);
         std::vector<AgentAction> const actions = wideRuns(60, per_run);
-        std::vector<std::byte> const dg = encodeInputs(controls, actions, 5);
+        std::vector<std::byte> const dg = encodeInputs(controls, actions, 5, acks);
         InputsMessage const got = decodeInputsMessage(dg);
         std::size_t const n = got.actions.size();
         ASSERT_GT(n, std::size_t{0});
@@ -556,12 +589,13 @@ TEST(MessagesTest, InputsCarryTheLongestPrefixOfWholeRunsWithinTheBudget) {
         ASSERT_EQ(n % static_cast<std::size_t>(per_run), 0U) << "whole runs only";
         expectSameActions(got.actions, std::span<AgentAction const>(actions).first(n));
         EXPECT_EQ(got.map_generation, 5U);
+        EXPECT_EQ(got.acks, acks);
         if (n > static_cast<std::size_t>(per_run)) {
             EXPECT_LE(dg.size(), k_max_whole_payload_bytes);
         }
         std::span<AgentAction const> const longer =
             std::span<AgentAction const>(actions).first(n + static_cast<std::size_t>(per_run));
-        EXPECT_TRUE(inputsSize(controls, longer, 5) > k_max_whole_payload_bytes ||
+        EXPECT_TRUE(inputsSize(controls, longer, 5, acks) > k_max_whole_payload_bytes ||
                     longer.size() > k_max_actions_per_inputs)
             << "the next run would have fit";
     }
@@ -588,16 +622,16 @@ TEST(MessagesTest, InputsWithTheControlsLengthPastTheEndAreRejected) {
     ASSERT_LT(batch.size(), std::size_t{127}) << "test setup: c is one byte";
     EXPECT_NO_THROW((void)decodeInputsMessage(good));
     std::vector<std::byte> bad = good;
-    bad[1] = static_cast<std::byte>(good.size());  // c beyond the bytes left
+    bad[controlsLengthAt()] = static_cast<std::byte>(good.size());  // c beyond the bytes left
     EXPECT_THROW((void)decodeInputsMessage(bad), std::runtime_error);
 }
 
 TEST(MessagesTest, InputsWhoseControlsBatchTheCodecRejectsAreRejected) {
     std::vector<std::byte> const good = encodeInputs(sampleControls(), {}, 3);
     EXPECT_NO_THROW((void)decodeInputsMessage(good));
-    // c bytes [2, 2 + c): n, then the first entry's flags; set a reserved flag bit there.
+    // Behind the length: n, then the first entry's flags; set a reserved flag bit there.
     std::vector<std::byte> bad = good;
-    bad[3] = bad[3] | std::byte{0x80};
+    bad[controlsLengthAt() + 2] |= std::byte{0x80};
     EXPECT_THROW((void)decodeInputsMessage(bad), std::runtime_error);
     EXPECT_THROW((void)decodeInputs(bad), std::runtime_error);
 }
@@ -615,6 +649,120 @@ TEST(MessagesTest, InputsWithAValidControlsBatchAndAMalformedActionPartAreReject
     std::vector<std::byte> no_part(good.begin(),
                                    good.begin() + static_cast<std::ptrdiff_t>(action_at));
     EXPECT_THROW((void)decodeInputsMessage(no_part), std::runtime_error);
+}
+
+// --- the acks of a k_inputs ---------------------------------------------------------------------
+
+TEST(MessagesTest, InputsRoundTripEveryClassOfAcks) {
+    std::vector<UplinkAcks> cases{UplinkAcks{}, largestAcks()};
+    for (std::uint32_t epoch : {0U, ~0U}) cases.push_back({.reliable = {.epoch = epoch}});
+    for (std::uint64_t ack :
+         {std::uint64_t{0}, std::uint64_t{127}, std::uint64_t{128}, ~std::uint64_t{0}}) {
+        cases.push_back({.reliable = {.ack = ack}});
+    }
+    for (std::uint32_t mask : {0U, 1U, ~0U}) cases.push_back({.reliable = {.received_mask = mask}});
+    for (std::int64_t tick_ns :
+         {std::int64_t{0}, k_physics_tick_ns, *largestAcks().snapshot_tick_ns}) {
+        cases.push_back({.snapshot_tick_ns = tick_ns});
+    }
+    std::vector<AgentAction> const actions{inputsAction(ActionKind::k_jump, 8, 41)};
+    for (std::size_t i = 0; i < cases.size(); ++i) {
+        SCOPED_TRACE(i);
+        for (bool const with_controls : {false, true}) {
+            for (bool const with_actions : {false, true}) {
+                std::vector<PlayerControls> const controls =
+                    with_controls ? sampleControls() : std::vector<PlayerControls>{};
+                std::span<AgentAction const> const sent =
+                    with_actions ? std::span<AgentAction const>(actions)
+                                 : std::span<AgentAction const>{};
+                InputsMessage const got =
+                    decodeInputsMessage(encodeInputs(controls, sent, 9, cases[i]));
+                EXPECT_EQ(got.acks, cases[i]);
+                EXPECT_EQ(got.map_generation, 9U);
+                expectSameControls(got.controls, controls);
+                expectSameActions(got.actions, sent);
+            }
+        }
+    }
+}
+
+TEST(MessagesTest, NoSnapshotTickAndTickZeroAreToldApart) {
+    EXPECT_FALSE(decodeInputsMessage(encodeInputs({})).acks.snapshot_tick_ns.has_value());
+    EXPECT_EQ(
+        decodeInputsMessage(encodeInputs({}, {}, 0, {.snapshot_tick_ns = 0})).acks.snapshot_tick_ns,
+        std::optional<std::int64_t>{0});
+}
+
+TEST(MessagesTest, TheAcksOfAnInputsTakeAtMostTheirBound) {
+    std::size_t const without_acks = inputsSize({}, {}, 0) - ackBytes({}).size();
+    for (UplinkAcks const& acks : {UplinkAcks{}, largestAcks()}) {
+        EXPECT_LE(encodeInputs({}, {}, 0, acks).size() - without_acks, k_uplink_acks_max_bytes);
+    }
+}
+
+TEST(MessagesTest, EveryProperPrefixOfAnInputsAndATrailingByteAreRejected) {
+    std::vector<AgentAction> const actions{inputsAction(ActionKind::k_jump, 8, 41)};
+    std::vector<std::byte> dg = encodeInputs(sampleControls(), actions, 9, largestAcks());
+    ASSERT_NO_THROW((void)decodeInputsMessage(dg));
+    for (std::size_t n = 1; n < dg.size(); ++n) {
+        std::vector<std::byte> const cut(dg.begin(), dg.begin() + static_cast<std::ptrdiff_t>(n));
+        EXPECT_THROW((void)decodeInputsMessage(cut), std::runtime_error) << n << " bytes";
+    }
+    dg.push_back(std::byte{0});
+    EXPECT_THROW((void)decodeInputsMessage(dg), std::runtime_error);
+}
+
+// A k_inputs without controls and actions whose three ack varints are the given bytes.
+std::vector<std::byte> inputsWithAckVarints(std::vector<std::byte> const& ack,
+                                            std::vector<std::byte> const& mask,
+                                            std::vector<std::byte> const& snapshot) {
+    std::vector<std::byte> const plain = encodeInputs({});
+    std::vector<std::byte> dg(plain.begin(), plain.begin() + 5);  // the type byte and the epoch
+    for (std::vector<std::byte> const* field : {&ack, &mask, &snapshot}) {
+        dg.insert(dg.end(), field->begin(), field->end());
+    }
+    dg.insert(dg.end(), plain.begin() + static_cast<std::ptrdiff_t>(controlsLengthAt()),
+              plain.end());
+    return dg;
+}
+
+std::vector<std::byte> varintBytes(std::uint64_t v) {
+    std::vector<std::byte> out;
+    appendVarint(out, v);
+    return out;
+}
+
+TEST(MessagesTest, InputsWithAMalformedAckVarintAreRejected) {
+    std::vector<std::byte> const zero = varintBytes(0);
+    std::vector<std::byte> overlong(k_max_varint_bytes, std::byte{0x80});
+    overlong.push_back(std::byte{0});
+    ASSERT_NO_THROW((void)decodeInputsMessage(inputsWithAckVarints(zero, zero, zero)));
+    EXPECT_THROW((void)decodeInputsMessage(inputsWithAckVarints(overlong, zero, zero)),
+                 std::runtime_error);
+    EXPECT_THROW((void)decodeInputsMessage(inputsWithAckVarints(zero, overlong, zero)),
+                 std::runtime_error);
+    EXPECT_THROW((void)decodeInputsMessage(inputsWithAckVarints(zero, zero, overlong)),
+                 std::runtime_error);
+}
+
+TEST(MessagesTest, InputsWithAnAckFieldPastItsRangeAreRejected) {
+    std::vector<std::byte> const zero = varintBytes(0);
+    std::uint64_t const widest_mask = ~std::uint32_t{0};
+    EXPECT_NO_THROW(
+        (void)decodeInputsMessage(inputsWithAckVarints(zero, varintBytes(widest_mask), zero)));
+    EXPECT_THROW(
+        (void)decodeInputsMessage(inputsWithAckVarints(zero, varintBytes(widest_mask + 1), zero)),
+        std::runtime_error);
+
+    std::uint64_t const last =
+        1 +
+        static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max() / k_physics_tick_ns);
+    EXPECT_NO_THROW((void)decodeInputsMessage(inputsWithAckVarints(zero, zero, varintBytes(last))));
+    for (std::uint64_t s : {last + 1, ~std::uint64_t{0}}) {
+        EXPECT_THROW((void)decodeInputsMessage(inputsWithAckVarints(zero, zero, varintBytes(s))),
+                     std::runtime_error)
+            << s;
+    }
 }
 
 TEST(MessagesTest, InputsMessageWithAWrongTypeByteIsRejected) {
@@ -798,14 +946,6 @@ TEST(MessagesTest, RejectsEmptyAndWrongType) {
     std::vector<std::byte> const hello = encodeHello();
     EXPECT_THROW(decodeSnapshot(hello), std::runtime_error);  // hello decoded as snapshot
     EXPECT_THROW(decodeWelcomeWorld(hello), std::runtime_error);
-}
-
-TEST(MessagesTest, SnapshotAckRoundTrip) {
-    std::vector<std::byte> const ack = encodeSnapshotAck(5'550'000'000LL);
-    EXPECT_EQ(messageType(ack), MessageType::k_snapshot_ack);
-    EXPECT_EQ(decodeSnapshotAck(ack), 5'550'000'000LL);
-
-    EXPECT_THROW(decodeSnapshotAck(encodeHello()), std::runtime_error);
 }
 
 TEST(MessagesTest, PlayerInfoAndRosterRoundTrip) {
@@ -4055,12 +4195,6 @@ std::vector<std::byte> rawMatchState(std::vector<std::byte> const& round_index,
     for (int i = 0; i <= k_max_teams; ++i) dg.push_back(std::byte{0});  // team_population
     for (int t = 1; t <= k_max_teams; ++t) dg.push_back(std::byte{0});  // shown lines
     return dg;
-}
-
-std::vector<std::byte> varintBytes(std::uint64_t v) {
-    std::vector<std::byte> out;
-    appendVarint(out, v);
-    return out;
 }
 
 TEST(MatchStateVarintTest, TheDocumentedLayoutIsWhatEncodeWrites) {

@@ -154,7 +154,9 @@ struct Rig {
         if (silent) return;
         link.client().send(encodePing(0));
         if (!answers) return;
-        for (std::int64_t const tick : acks) link.client().send(encodeSnapshotAck(tick));
+        for (std::int64_t const tick : acks)
+            link.client().send(
+                encodeInputs({}, {}, host.mapGeneration(), {.snapshot_tick_ns = tick}));
         for (Bytes& out : stream.drainOutgoing(steps)) link.client().send(std::move(out));
     }
 

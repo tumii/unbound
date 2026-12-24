@@ -189,7 +189,8 @@ struct Session {
         std::vector<std::vector<std::byte>> inner;
         for (auto& [from, dg] : link.client().receive()) stream.unwrap(std::move(dg), &inner);
         for (std::vector<std::byte> const& dg : inner) take(dg);
-        for (std::int64_t const tick : receiver.takeAcks()) send(encodeSnapshotAck(tick));
+        for (std::int64_t const tick : receiver.takeAcks())
+            send(encodeInputs({}, {}, host->mapGeneration(), {.snapshot_tick_ns = tick}));
         for (auto& out : stream.drainOutgoing(++now_ticks)) send(std::move(out));
     }
 

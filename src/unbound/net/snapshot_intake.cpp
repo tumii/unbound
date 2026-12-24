@@ -99,6 +99,10 @@ std::vector<std::int64_t> SnapshotIntake::rememberComplete() {
     return remembered;
 }
 
+std::optional<std::int64_t> SnapshotIntake::newestRemembered() const {
+    return m_newest_remembered_ns;
+}
+
 SnapshotBaselines const& SnapshotIntake::baselines() const { return m_baselines; }
 
 std::vector<std::int64_t> SnapshotIntake::heldTicks() const {

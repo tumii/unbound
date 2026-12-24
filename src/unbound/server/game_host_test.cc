@@ -376,7 +376,7 @@ TEST(GameHostTest, SendsDeltaSnapshotsOnceAcked) {
         }
     }
     ASSERT_GT(base_ns, 0) << "no snapshot arrived to use as a baseline";
-    link.client().send(encodeSnapshotAck(base_ns));
+    link.client().send(encodeInputs({}, {}, host.mapGeneration(), {.snapshot_tick_ns = base_ns}));
 
     // The next cadence snapshots must come as parts against that base that rebuild the exact
     // authoritative world (compared right after the sending tick()).
@@ -453,7 +453,8 @@ TEST(GameHostTest, FieldDeltasDecodeToTheViewedWorldAndBeatByteCodedDeltas) {
             }
             remembered.insert_or_assign(toNanos(got->world.tick), *got);
             for (std::int64_t const tick : receiver.takeAcks()) {
-                link.client().send(encodeSnapshotAck(tick));
+                link.client().send(
+                    encodeInputs({}, {}, host.mapGeneration(), {.snapshot_tick_ns = tick}));
             }
         }
     }
@@ -3606,7 +3607,7 @@ TEST(GameHostTest, DeltaBaselinesFollowEachClientsOwnAck) {
     step(40);
     ASSERT_GT(a.last_snapshot_ns, 0);
     std::int64_t const a_base = a.last_snapshot_ns;
-    a.link->send(encodeSnapshotAck(a_base));
+    a.link->send(encodeInputs({}, {}, host.mapGeneration(), {.snapshot_tick_ns = a_base}));
     step(120);
     ASSERT_FALSE(a.delta_bases.empty()) << "the acking client never got a delta";
     for (std::int64_t const base : a.delta_bases) EXPECT_EQ(base, a_base);
@@ -3616,7 +3617,7 @@ TEST(GameHostTest, DeltaBaselinesFollowEachClientsOwnAck) {
     // keep naming A's.
     ASSERT_GT(b.last_snapshot_ns, a_base);
     std::int64_t const b_base = b.last_snapshot_ns;
-    b.link->send(encodeSnapshotAck(b_base));
+    b.link->send(encodeInputs({}, {}, host.mapGeneration(), {.snapshot_tick_ns = b_base}));
     a.delta_bases.clear();
     step(120);
     ASSERT_FALSE(b.delta_bases.empty()) << "the second client never got a delta";
@@ -3969,7 +3970,8 @@ TEST(GameHostTest, AReconnectResetsOnlyThatClientsStream) {
     step(40);
     ASSERT_GT(steady.last_snapshot_ns, 0);
     std::int64_t const steady_base = steady.last_snapshot_ns;
-    steady.link->send(encodeSnapshotAck(steady_base));
+    steady.link->send(
+        encodeInputs({}, {}, host.mapGeneration(), {.snapshot_tick_ns = steady_base}));
     step(60);
     ASSERT_FALSE(steady.delta_bases.empty());
 
@@ -8445,7 +8447,16 @@ class KnockReturnFireTest : public ::testing::Test {
             sent.push_back(a);
         }
         if (send) {
-            m_link.client().send(encodeInputs({predicted.controls}, sent));
+            UplinkAcks acks;
+            if (shot && m_fire_ack != FireAck::k_none) {
+                acks.snapshot_tick_ns = m_acked_ns = m_newest_snapshot_ns;
+            }
+            if (m_fire_ack == FireAck::k_one_datagram_earlier) {
+                m_link.client().send(
+                    encodeInputs({}, {}, m_host.mapGeneration(), std::exchange(acks, {})));
+            }
+            m_link.client().send(
+                encodeInputs({predicted.controls}, sent, m_host.mapGeneration(), acks));
         } else if (!sent.empty()) {
             m_held = sent;
         }
@@ -8474,7 +8485,8 @@ class KnockReturnFireTest : public ::testing::Test {
         std::vector<std::int64_t> const acks = m_receiver.takeAcks();
         if (ack) {
             for (std::int64_t const t : acks) {
-                m_link.client().send(encodeSnapshotAck(t));
+                m_link.client().send(
+                    encodeInputs({}, {}, m_host.mapGeneration(), {.snapshot_tick_ns = t}));
                 m_acked_ns = t;
             }
         }
@@ -8510,6 +8522,11 @@ class KnockReturnFireTest : public ::testing::Test {
         return a.x == b.x && a.y == b.y && a.z == b.z;
     }
 
+    // Whether the joiner names its newest snapshot when it fires, in the datagram that carries the
+    // fire or in the one before it.
+    enum class FireAck { k_none, k_one_datagram_earlier, k_same_datagram };
+    FireAck m_fire_ack = FireAck::k_none;
+
     GameMap m_map;
     LoopbackLink m_link;
     GameHost m_host;
@@ -8535,6 +8552,30 @@ TEST_F(KnockReturnFireTest, AJoinerThatNeverAckedFiresFromItsClaim) {
     EXPECT_TRUE(samePoint(r->spawn.origin, shifted(*shot)));
     EXPECT_FALSE(anyRejected());
 }
+
+// The snapshot tick of a datagram counts for the actions of the same datagram: a joiner that never
+// acked before is not blind to a shot that comes with its first ack.
+class FirstAckWithTheFireTest : public KnockReturnFireTest,
+                                public ::testing::WithParamInterface<bool> {};
+
+TEST_P(FirstAckWithTheFireTest, FiresFromTheServerMuzzle) {
+    m_fire_ack = GetParam() ? FireAck::k_same_datagram : FireAck::k_one_datagram_earlier;
+    join();
+    for (int t = 0; t < 30; ++t) (void)pump(false, true, false);
+    ASSERT_TRUE(m_newest_snapshot_ns.has_value()) << "test setup: no snapshot arrived";
+    std::optional<AgentAction> const shot = fireWhenReady(false);
+    ASSERT_TRUE(shot.has_value());
+    std::int64_t const w = blindWindowTicks(shot->tick, tickFromNanos(*m_acked_ns));
+    ASSERT_LT(actionOriginTolerance(w), k_offset) << "test setup: W " << w;
+    for (int t = 0; t < 3; ++t) step(false);
+    ProjectileState const* r = round(shot->first_projectile_id);
+    ASSERT_NE(r, nullptr);
+    EXPECT_FALSE(samePoint(r->spawn.origin, shifted(*shot)));
+    EXPECT_LE(r->spawn.origin.z, shot->basis.origin.z + k_action_origin_tolerance_mm);
+    EXPECT_FALSE(anyRejected());
+}
+
+INSTANTIATE_TEST_SUITE_P(SameDatagram, FirstAckWithTheFireTest, ::testing::Bool());
 
 TEST_F(KnockReturnFireTest, AJoinerAckingEverySnapshotFiresFromTheServerMuzzle) {
     join();
@@ -8579,7 +8620,8 @@ TEST_F(KnockReturnFireTest, ALateCopyAfterALossBurstKeepsTheBlindWindowOfItsTick
     ASSERT_TRUE(m_newest_snapshot_ns.has_value());
     ASSERT_GT(*m_newest_snapshot_ns, a_ns) << "test setup: a newer snapshot arrived";
     // The newest ack first, then the late fire, in the same poll.
-    m_link.client().send(encodeSnapshotAck(*m_newest_snapshot_ns));
+    m_link.client().send(
+        encodeInputs({}, {}, m_host.mapGeneration(), {.snapshot_tick_ns = *m_newest_snapshot_ns}));
     m_link.client().send(encodeInputs({}, m_held));
     for (int t = 0; t < 3; ++t) step(true);
     ProjectileState const* r = round(shot->first_projectile_id);
