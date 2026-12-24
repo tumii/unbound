@@ -1625,6 +1625,46 @@ cc_test(
     ],
 )
 
+# Which rounds and explosions a joined client is sent, for firing, dead and bodiless joiners, and a
+# firing client over a lossy LoopbackLink.
+cc_test(
+    name = "snapshot_viewer_rounds_test",
+    srcs = ["snapshot_viewer_rounds_test.cc"],
+    deps = [
+        ":game_host",
+        "//src/unbound/client:game_client",
+        "//src/unbound/net",
+        "//src/unbound/net:fragment",
+        "//src/unbound/net:game_events",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_stream",
+        "//src/unbound/net:snapshot_baselines",
+        "//src/unbound/physics:sim",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/sync:snapshot_groups",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/testing:sent_world",
+        "//src/unbound/testing:snapshot_receiver",
+        "//src/unbound/world:map_data",
+        "//unbound/common:extension",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:deployable",
+        "//unbound/game:flag",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:remote_round",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:deployable",
+        "//unbound/state:flag",
+        "//unbound/state:projectile",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Smoke test: every cadence datagram of four joiners with different ack habits equals the one the
 # one-viewer oracle encodes, over a lossy LoopbackLink.
 cc_test(
@@ -1632,6 +1672,7 @@ cc_test(
     srcs = ["snapshot_encode_oracle_test.cc"],
     deps = [
         ":game_host",
+        "//src/unbound/client:game_client",
         "//src/unbound/net",
         "//src/unbound/net:fragment",
         "//src/unbound/net:messages",
@@ -1647,9 +1688,11 @@ cc_test(
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/game:loadout",
+        "//unbound/kinematics:remote_round",
         "//unbound/state:agent",
         "//unbound/state:controls",
         "//unbound/state:deployable",
+        "//unbound/state:projectile",
         "//unbound/state:world",
         "@googletest//:gtest",
         "@googletest//:gtest_main",

@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "src/unbound/client/game_client.hpp"
 #include "src/unbound/net/channel.hpp"
 #include "src/unbound/net/fragment.hpp"
 #include "src/unbound/net/loopback_link.hpp"
@@ -33,9 +34,11 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/remote_round.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/deployable.hpp"
+#include "unbound/state/projectile.hpp"
 #include "unbound/state/world.hpp"
 
 namespace unbound {
@@ -47,6 +50,8 @@ constexpr int k_period = 5;
 constexpr int k_ticks = 800;
 constexpr std::uint64_t k_first_bot = 100;
 constexpr std::uint64_t k_bots = 40;
+/// How far a firing joiner predicts ahead of the host: more than the link's round trip.
+constexpr int k_lead_ticks = 12;
 
 /// The records the host built `s` from (SnapshotBaselines::remember).
 SnapshotRecords recordsOf(ReceivedSnapshot const& s) {
@@ -60,7 +65,7 @@ struct Coverage {
     int with_base = 0;
     int several_parts = 0;
     int viewer_changed = 0;
-    int with_projectiles = 0;
+    int with_own_rounds = 0;
     int with_uplink_slack = 0;
     /// Host ticks between the snapshot and its base, at most.
     std::int64_t oldest_base_ticks = 0;
@@ -74,14 +79,17 @@ struct Joiner {
     int spawn_from = 0;
     /// Whether to ack a decoded snapshot; the second argument counts them from 0.
     std::function<bool(ReceivedSnapshot const&, int)> should_ack;
-    /// Whether it sends controls, so its parts carry an uplink slack.
+    /// Whether it predicts, fires and sends its inputs, so it has rounds and its parts carry an
+    /// uplink slack.
     bool sends_inputs = false;
 
     ReliableStream stream{};
     SnapshotIntake intake{};
     std::optional<std::uint64_t> agent_id{};
+    std::unique_ptr<GameClient> game{};
     bool welcomed = false;
     int decoded_count = 0;
+    TickPoint applied = tickFromNanos(0);
     std::map<std::int64_t, std::map<std::uint8_t, Bytes>> parts{};
     std::map<std::int64_t, ReceivedSnapshot> decoded{};
     Coverage seen{};
@@ -114,7 +122,10 @@ void compareWithOracle(Joiner& j, std::int64_t tick) {
     }
     ++j.seen.compared;
     if (want.size() > 1) ++j.seen.several_parts;
-    if (!got.world.projectiles.empty()) ++j.seen.with_projectiles;
+    for (ProjectileState const& p : got.world.projectiles) {
+        EXPECT_FALSE(isRemoteAgentRound(p, j.agent_id.value_or(k_unspawned_agent_id)));
+    }
+    if (!got.world.projectiles.empty()) ++j.seen.with_own_rounds;
     if (header.uplink_slack_ticks) ++j.seen.with_uplink_slack;
 }
 
@@ -133,14 +144,32 @@ void takePart(Joiner& j, Bytes const& datagram) {
         compareWithOracle(j, header.tick_ns);
     }
     for (std::int64_t const tick : j.intake.rememberComplete()) {
+        if (j.game && tickFromNanos(tick) > j.applied) {
+            j.applied = tickFromNanos(tick);
+            j.game->applySnapshot(j.decoded.at(tick).world, true,
+                                  j.decoded.at(tick).actions_received);
+        }
         if (j.should_ack(j.decoded.at(tick), j.decoded_count++)) {
             j.link->send(encodeSnapshotAck(tick));
         }
     }
 }
 
-/// One host tick of joiner `j` (the `index`th) at tick `t`: receive, compare, ack, join, move.
-void stepJoiner(Joiner& j, int index, int t, std::int64_t host_tick_ns) {
+/// Moves and fires the chaingun into the sky, away from every agent.
+PlayerInputState firingInput(int t) {
+    PlayerInputState in = egoInput(t);
+    in.controls.aim_target = Vec3Point<ExactLength>{0 * mm, 0 * mm, 90'000 * mm};
+    return in;
+}
+
+/// Predicts one tick of `j` and sends its controls and actions.
+void sendInput(Joiner& j, int t) {
+    PredictedTick const predicted = j.game->predict(firingInput(t));
+    j.link->send(encodeInputs({predicted.controls}, predicted.actions));
+}
+
+/// One host tick of joiner `j` (the `index`th) at tick `t`: receive, compare, ack, join, play.
+void stepJoiner(Joiner& j, int index, int t, GameMap const& map, WorldState const& host_state) {
     std::vector<Bytes> inner;
     for (auto& [from, dg] : j.link->receive()) j.stream.unwrap(std::move(dg), &inner);
     for (Bytes const& dg : inner) {
@@ -165,9 +194,13 @@ void stepJoiner(Joiner& j, int index, int t, std::int64_t host_tick_ns) {
         }
     }
     if (j.sends_inputs && j.agent_id) {
-        PlayerControls controls = botInput(t).controls;
-        controls.tick = tickFromNanos(host_tick_ns + 10 * k_test_tick_ns);
-        j.link->send(encodeInputs({controls}));
+        if (!j.game) {
+            j.game = std::make_unique<GameClient>(map, *j.agent_id, host_state, 64);
+            j.game->setRemoteRoundSource(RemoteRoundSource::k_feed);
+            j.applied = host_state.tick;
+            for (int i = 0; i < k_lead_ticks; ++i) sendInput(j, t);
+        }
+        sendInput(j, t);
     }
 }
 
@@ -220,7 +253,7 @@ TEST(SnapshotEncodeOracleSmokeTest, EveryJoinersPartsAreTheOnesEncodedForItAlone
         host->tick();
         for (std::size_t i = 0; i < joiners.size(); ++i) {
             SCOPED_TRACE(::testing::Message() << "joiner " << i << " host tick " << t);
-            stepJoiner(joiners[i], static_cast<int>(i), t, toNanos(host->state().tick));
+            stepJoiner(joiners[i], static_cast<int>(i), t, map, host->state());
             ASSERT_FALSE(HasFatalFailure());
         }
     }
@@ -233,7 +266,9 @@ TEST(SnapshotEncodeOracleSmokeTest, EveryJoinersPartsAreTheOnesEncodedForItAlone
         EXPECT_GE(joiners[i].seen.compared, k_ticks / k_period / 2);
         EXPECT_GE(joiners[i].seen.without_base, 1);
         EXPECT_GE(joiners[i].seen.several_parts, 1);
-        EXPECT_GE(joiners[i].seen.with_projectiles, 1) << "setup: the host's agent never fired";
+        if (joiners[i].sends_inputs) {
+            EXPECT_GE(joiners[i].seen.with_own_rounds, 1) << "setup: it never fired";
+        }
     }
     EXPECT_GE(acks_all.seen.with_uplink_slack, 1) << "setup: every header had the same size";
     EXPECT_EQ(acks_none.seen.with_base, 0);
