@@ -101,7 +101,7 @@ class WelcomeHoldingChannel final : public Channel {
     // bundle, so the stream sends it again.
     std::function<bool(Bytes const&, bool bundled)> loses;
     // The events that went out in a bundle, by the seq of their first copy, and what the client
-    // acked.
+    // acked in a bundle or a k_inputs.
     std::map<std::uint64_t, std::vector<NetGameEvent>> events_sent;
     std::uint64_t acked = 0;
     // Sends every round listing as one of the next map generation; the seqs of those.
@@ -127,6 +127,9 @@ class WelcomeHoldingChannel final : public Channel {
             }
             if (!d.bytes.empty() && messageType(d.bytes) == MessageType::k_reliable) {
                 acked = std::max(acked, decodeReliableBundle(d.bytes).ack);
+            }
+            if (!d.bytes.empty() && messageType(d.bytes) == MessageType::k_inputs) {
+                acked = std::max(acked, decodeInputsMessage(d.bytes).acks.reliable.ack);
             }
         }
         return got;
