@@ -135,6 +135,8 @@ char const* messageTypeName(std::size_t type) {
             return "action_verdicts";
         case MessageType::k_game_events:
             return "game_events";
+        case MessageType::k_round_listing:
+            return "round_listing";
         case MessageType::k_damage_taken:
             return "damage_taken";
         case MessageType::k_voice_line:

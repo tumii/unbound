@@ -753,6 +753,21 @@ cc_library(
     ],
 )
 
+# k_round_listing: the rounds in flight that one client rebuilds from events, as world state.
+cc_library(
+    name = "round_listing",
+    srcs = ["round_listing.cpp"],
+    hdrs = ["round_listing.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":messages",
+        "//src/unbound/sync:serialization",
+        "//unbound/common:units",
+        "//unbound/state:projectile",
+        "//unbound/state:world",
+    ],
+)
+
 # k_spectators: who watches the match, as one whole list.
 cc_library(
     name = "spectator_message",

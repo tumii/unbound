@@ -109,10 +109,12 @@ enum class MessageType : std::uint8_t {
     k_poll_state = 46,     ///< server -> one client: its PollState (reliable)
     k_respawn_refused =
         47,  ///< server -> one client: no body for its spawn request or death (reliable)
-    k_delay_batch = 48,  ///< server -> a delayed joiner: one DelayBatch (reliable)
-    k_delay_state = 49,  ///< server -> client: whether it watches delayed (reliable)
-    k_spectators = 50,   ///< server -> client: who watches (net/spectator_message.hpp)
-    k_num_messages,      ///< always keep unnumbered at back
+    k_delay_batch = 48,    ///< server -> a delayed joiner: one DelayBatch (reliable)
+    k_delay_state = 49,    ///< server -> client: whether it watches delayed (reliable)
+    k_spectators = 50,     ///< server -> client: who watches (net/spectator_message.hpp)
+    k_round_listing = 51,  ///< server -> client: the rounds in flight (reliable,
+                           ///< net/round_listing.hpp)
+    k_num_messages,        ///< always keep unnumbered at back
 };
 static_assert(toUnderlying(MessageType::k_hello) == 1);
 static_assert(toUnderlying(MessageType::k_server_info_request) == 12);
