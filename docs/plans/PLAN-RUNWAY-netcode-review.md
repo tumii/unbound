@@ -40,6 +40,7 @@ From the report (BASE `d9eb06fec`, stress harness, `ubd_drop`, 60 ms ping, 5 ms 
 - NR-1's encoder takes 24 % of the old one's time for 64 viewers on 3 bases (0.59 against 2.45 ms per pass, three runs, busy machine). The gain in the real host is measured at the branch end.
 - NR-3, 12 clients on `ubd_drop`, 25 s, one busy-machine run each: payloads used ahead of a gap 10.6 % at 60 ms/5 ms/1 % and 34.6 % at 120 ms/10 ms/3 %; entries per seq 1.07 and 1.28, no refused send, no shed event. The report measured 8.6 % and 36.5 % held at these settings.
 - NR-4, 12 clients on `ubd_drop`, 25 s, one run per setting (the reviewer's repeat agrees): copies received per host message 1.00 at 60/5/0, 60/5/1, 60/5/3, 120/10/1 and 120/10/3 (ping/jitter/loss), before 1.00, 1.06, 1.16, 1.11 and 1.26.
+- NR-2c, 32 clients on `ubd_drop`, 30 s, 60 ms, no loss, medians of three interleaved runs on a busy machine: late controls 0.39 / 0.46 / 0.62 % at 5 / 20 / 30 ms jitter before, 0.37 / 0.46 / 0.60 % with the raise. One diagnostic run per setting: 91 to 96 % of the late datagrams fall in the first two seconds after the join, where the raise cannot act. Raw output in `/ai/unbound/probes/net-lead-raise-1/`.
 - A public agent entry in recordings is 28.7 to 35.3 B; the range coder prototype 14.8 to 18.3 B.
 
 ## Branch rules
@@ -59,7 +60,7 @@ From the report (BASE `d9eb06fec`, stress harness, `ubd_drop`, 60 ms ping, 5 ms 
 | NR-1 | `PLAN-net-encode-groups.md` | C1 | no, byte-identical | normal | - | **merged** |
 | NR-2a | `PLAN-net-peer-cap.md` | L1, L3, a peer that is never released | refusal, two bytes in the server info reply | normal | NR-1 (same files) | **merged** |
 | NR-2b | `PLAN-net-max-spectators.md` | decision 5 | no | normal | NR-2a | **merged** |
-| NR-2c | `PLAN-net-input-lead-raise.md` | ISSUE 26-07-06-00 (b) | no | normal | NR-3 (same files) | ready; merges only if its harness runs pass |
+| NR-2c | `PLAN-net-input-lead-raise.md` | ISSUE 26-07-06-00 (b) | no | normal | NR-3 (same files) | **not merged**: its measurement rule failed; code parked on branch `nr-2c-input-lead-raise` (299bdceb7), back to the planner |
 | NR-3 | `PLAN-net-unordered-events.md` | F1, `PLAN-hit-cue-lane` | no new format; a chunked payload takes one more seq | high | - | **merged** |
 | NR-4 | `PLAN-net-selective-acks.md` | F2 | yes | high | NR-3 | **merged** |
 | NR-5a | `PLAN-net-viewer-rounds.md` | B1, end of the full/lean split | yes, no snapshot layout change | high | NR-1, NR-3 | ready |
@@ -87,11 +88,11 @@ Not planned: `sendmmsg`/`recvmmsg` (C4), measured again after NR-8 and NR-9; int
 
 Pieces run on a branch `nr-<n>-<slug>` inside this worktree, not in a worktree of their own: one checkout, one Bazel server, one capped `.bazelrc.local`.
 
-NR-2c, branch `nr-2c-input-lead-raise`.
+NR-5a, branch `nr-5a-viewer-rounds`. A planner looks at NR-2c again.
 
 ## Resume here (orchestrator)
 
-All pieces but NR-8 and NR-9 are planned; NR-8 is planned after NR-2a and NR-7 (both change what it packs or its `UdpChannel`), NR-9 after NR-6b. NR-1, NR-3, NR-4, NR-2a and NR-2b are merged; NR-2c is next. The two probes (NR-6p, net-key-relay-1) run in the gaps between coder runs. `orc-12-20` has retired, so coders may run. Builds are pinned to threads 6, 7, 14, 15, as agreed with `free-12-21`.
+All pieces but NR-8 and NR-9 are planned; NR-8 is planned after NR-2a and NR-7 (both change what it packs or its `UdpChannel`), NR-9 after NR-6b. NR-1, NR-3, NR-4, NR-2a and NR-2b are merged; NR-2c is parked; NR-5a is next. The two probes (NR-6p, net-key-relay-1) run in the gaps between coder runs. `orc-12-20` has retired, so coders may run. Builds are pinned to threads 6, 7, 14, 15, as agreed with `free-12-21`.
 
 ## Leftovers for the cleanup plan (orchestrator)
 
