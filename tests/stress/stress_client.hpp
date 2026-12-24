@@ -16,6 +16,7 @@
 #include "src/unbound/client/game_client.hpp"
 #include "src/unbound/client/input_lead.hpp"
 #include "src/unbound/client/input_uplink.hpp"
+#include "src/unbound/client/lead_raising.hpp"
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
@@ -94,6 +95,8 @@ struct StressClientMetrics {
     double max_rtt_ms = 0.0;  ///< the largest single round trip among those avg_rtt_ms averages
     /// ms from run() start to the first time the client entered play; 0 if it never did.
     double connect_time_ms = 0.0;
+    /// Extra ticks of input lead the client held when run() returned (LeadRaiser::extraTicks).
+    std::int64_t lead_raise_ticks = 0;
     int deaths = 0;  ///< times the client lost its agent and went to respawn
     /// \brief The client's received traffic, filled by this client alone (merge for a total).
     /// \detail `traffic.snapshot_sizes` holds one entry per snapshot message counted in
@@ -141,8 +144,10 @@ class StressClient {
     };
 
     /// \brief The next tick's controls. Stamped `m_server_tick_ns` (the newest snapshot) plus the
-    ///   ticks since that snapshot plus `stampTicksAfterSnapshot(m_round_trip)`.
+    ///   ticks since that snapshot plus raisedLeadTicks().
     PlayerInputState buildInput();
+    /// \brief The stamp lead of the round trip raised by m_lead_raiser's extra ticks.
+    [[nodiscard]] std::int64_t raisedLeadTicks() const;
     void sendHello();
     void sendSpawnRequest();
     void processDatagrams();
@@ -206,6 +211,8 @@ class StressClient {
     std::chrono::steady_clock::time_point m_last_spawn_request;
 
     std::optional<RoundTripNs> m_round_trip;
+    // Fed every applied snapshot; restarted when a Welcome puts the client into play.
+    LeadRaiser m_lead_raiser;
     double m_rtt_sum = 0.0;
     int m_rtt_count = 0;
 

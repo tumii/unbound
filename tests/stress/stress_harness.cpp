@@ -17,6 +17,7 @@
 #include <thread>
 #include <vector>
 
+#include "src/unbound/client/lead_raising.hpp"
 #include "src/unbound/net/fragment.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/udp_channel.hpp"
@@ -41,6 +42,9 @@
 #endif
 
 namespace {
+
+// A raised lead shows in the host's reports only once its window holds no older sample.
+static_assert(unbound::k_lead_raise_settle_ticks == unbound::k_uplink_slack_window_ticks);
 
 struct Args {
     std::string map_path = unbound::mapFilePath("ubdev_cave_stress");
@@ -439,6 +443,8 @@ int main(int argc, char** argv) {
     int total_snaps = 0;
     double worst_rtt = 0.0;
     unbound::TrafficTally all_traffic;
+    std::int64_t sum_lead_raise_ticks = 0;
+    std::int64_t max_lead_raise_ticks = 0;
     double sum_max_gap_ms = 0.0;
     int gap_clients = 0;
     for (int i = 0; i < args.num_clients; ++i) {
@@ -449,6 +455,8 @@ int main(int argc, char** argv) {
             ++gap_clients;
         }
         total_deaths += m.deaths;
+        sum_lead_raise_ticks += m.lead_raise_ticks;
+        max_lead_raise_ticks = std::max(max_lead_raise_ticks, m.lead_raise_ticks);
         total_snaps += m.snapshots_received;
         if (m.max_rtt_ms > worst_rtt) worst_rtt = m.max_rtt_ms;
     }
@@ -474,6 +482,9 @@ int main(int argc, char** argv) {
         all_traffic, gap_clients > 0 ? sum_max_gap_ms / gap_clients : 0.0, args.tally,
         "Reliable host refusals: refused=" + std::to_string(host.reliableSendsRefused()) +
             " events_shed=" + std::to_string(host.gameEventBatchesShed()));
+    std::printf("Input lead raise: mean=%.2f max=%lld ticks\n",
+                static_cast<double>(sum_lead_raise_ticks) / args.num_clients,
+                static_cast<long long>(max_lead_raise_ticks));
 
     if (!args.report_path.empty()) {
         std::printf("CSV report: %s\n", args.report_path.c_str());

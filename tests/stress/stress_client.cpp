@@ -53,11 +53,15 @@ StressClient::StressClient(StressClientConfig config)
     m_energy = m_energy_max;
 }
 
+std::int64_t StressClient::raisedLeadTicks() const {
+    return raisedStampTicks(stampTicksAfterSnapshot(m_round_trip), m_lead_raiser.extraTicks());
+}
+
 PlayerInputState StressClient::buildInput() {
     PlayerInputState in;
     int const ticks_since_sync = m_tick - m_tick_at_sync;
-    in.controls.tick = tickFromNanos(
-        m_server_tick_ns + (ticks_since_sync + stampTicksAfterSnapshot(m_round_trip)) * k_tick_ns);
+    in.controls.tick =
+        tickFromNanos(m_server_tick_ns + (ticks_since_sync + raisedLeadTicks()) * k_tick_ns);
 
     // Circle-strafe: forward + strafe, yaw rotates at ~1 rev / 5s.
     // Team 1 clockwise, team 2 counter-clockwise.
@@ -221,6 +225,7 @@ void StressClient::run(std::atomic<bool> const& stop) {
 
     m_metrics.bytes_sent = static_cast<std::int64_t>(m_link.bytesSent());
     m_metrics.bytes_received = static_cast<std::int64_t>(m_link.bytesReceived());
+    m_metrics.lead_raise_ticks = m_lead_raiser.extraTicks();
     if (m_rtt_count > 0) m_metrics.avg_rtt_ms = m_rtt_sum / m_rtt_count;
 }
 
@@ -300,6 +305,9 @@ void StressClient::applyReceived(ReceivedSnapshot const& received) {
     }
     m_last_applied_at = applied_at;
     m_server_tick_ns = snap_ns;
+    static_cast<void>(m_lead_raiser.observe(
+        world.tick, tickFromNanos(m_server_tick_ns + raisedLeadTicks() * k_tick_ns),
+        received.uplink_slack_ticks));
     m_tick_at_sync = m_tick;
     if (m_client && m_client->tick() >= world.tick) {
         m_client->applySnapshot(
@@ -496,6 +504,7 @@ void StressClient::processDatagrams() {
                                     std::chrono::duration<double, std::milli>(elapsed).count();
                             }
                             m_state = State::k_playing;
+                            m_lead_raiser.restart();
                             m_tick = 0;
                             m_tick_at_sync = 0;
                             m_input_history.clear();
