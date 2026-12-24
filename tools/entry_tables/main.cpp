@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <exception>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <iostream>
 #include <limits>
@@ -37,7 +38,8 @@
 //   train                                          writes src/unbound/sync/agent_model_data.inc
 //   report                                         sizes and speed on the training files
 // Seconds are 0 to 1e9. `train` and `report` read the committed training files. Exit codes:
-// 0 success, 1 an unreadable file or a failed write, 2 a bad argument.
+// 0 success, 1 an unreadable file, a start past the recording's end or a failed write, 2 a bad
+// argument.
 
 namespace {
 
@@ -93,10 +95,13 @@ CorpusFrame corpusFrame(WorldState const& world) {
 }
 
 /// \brief The `extract` command.
+/// \throws std::runtime_error when the recording ends before `start_s`; nothing is written then.
 void extract(std::string const& replay_file, std::string const& out_file, double start_s,
              double duration_s) {
     replay::ReplayReader reader(replay::decodeReplay(readFileBytes(resolvePath(replay_file))));
     std::int64_t const from = toNanos(reader.start()) + static_cast<std::int64_t>(start_s * 1e9);
+    if (from > toNanos(reader.end()))
+        throw std::runtime_error(std::format("the recording ends before second {}", start_s));
     std::int64_t const to =
         std::min(toNanos(reader.end()), from + static_cast<std::int64_t>(duration_s * 1e9));
     std::vector<CorpusFrame> frames;
@@ -251,11 +256,13 @@ void report() {
     }
 }
 
-/// \brief `text` as seconds; nullopt when it is no number in 0..k_max_seconds (nan is none).
+/// \brief `text` as seconds; nullopt when it is no number in 0..k_max_seconds (nan is none) or
+///   characters follow the number.
 std::optional<double> parseSeconds(std::string const& text) {
     try {
-        double const seconds = std::stod(text);
-        if (seconds >= 0.0 && seconds <= k_max_seconds) return seconds;
+        std::size_t used = 0;
+        double const seconds = std::stod(text, &used);
+        if (used == text.size() && seconds >= 0.0 && seconds <= k_max_seconds) return seconds;
     } catch (std::logic_error const&) {
         return std::nullopt;
     }
