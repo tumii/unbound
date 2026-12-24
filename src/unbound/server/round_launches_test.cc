@@ -125,6 +125,21 @@ TEST(RoundLaunchesTest, AnEndWithoutARememberedFireStaysAbsolute) {
     expectUnchanged(sent[0], end);
 }
 
+// The call of tick 11, with the fire of k_other, is left out; k_other flies on in the world.
+TEST(RoundLaunchesTest, AFireOfATickLeftOutIsNotRememberedAndItsEndStaysAbsolute) {
+    RoundLaunches launches;
+    NetGameEvent const fire = fireOf(k_round, 10);
+    (void)launches.withLaunchOffsets({fire}, roundsWith({k_round}));
+    (void)launches.withLaunchOffsets({}, roundsWith({k_round, k_other}));
+    EXPECT_EQ(launches.size(), 1U);
+    NetGameEvent const end = eventOf(NetEventKind::k_despawn, k_round, 13, onTheLine(4));
+    NetGameEvent const other_end = eventOf(NetEventKind::k_despawn, k_other, 13, onTheLine(3));
+    std::vector<NetGameEvent> const sent = launches.withLaunchOffsets({end, other_end}, {});
+    ASSERT_EQ(sent.size(), 2U);
+    expectRelative(sent[0], end, fire);
+    expectUnchanged(sent[1], other_end);
+}
+
 TEST(RoundLaunchesTest, AnEndNoOffsetCanShortenStaysAbsolute) {
     RoundLaunches launches;
     NetGameEvent const end =

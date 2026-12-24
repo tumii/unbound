@@ -367,6 +367,49 @@ TEST(GameHostLiveEventsTest, AJoinerWithoutARoundsFireStillGetsItsEnd) {
     EXPECT_GT(ends_without_fire, 0) << "test setup: no round was in flight at the Hello";
 }
 
+// The map changes with rounds in flight: every end sent on the new map is placed by a fire sent on
+// the new map, where the host ended the round, and never needs a fire of the old one.
+TEST(GameHostLiveEventsTest, EndsAfterAMapChangeArePlacedByFiresOfTheNewMapOnly) {
+    EventRig rig(3, 10);
+    Client& c = rig.connect();
+    auto const fire_far = [&rig] {
+        for (int i = 0; i < rig.bots; ++i) {
+            rig.host.setBotInput(k_first_bot_id + static_cast<std::uint64_t>(i),
+                                 fireAt(50'000.0 + 10'000.0 * i, 0.0));
+        }
+    };
+    for (int t = 0; t < 20; ++t) rig.step();
+    fire_far();
+    for (int t = 0; t < 200 && rig.host.state().projectiles.empty(); ++t) rig.step();
+    ASSERT_FALSE(rig.host.state().projectiles.empty()) << "test setup: no round in flight";
+
+    rig.host.changeMap("flat", makeFlatMap(), worldWithBots(rig.bots));
+    fire_far();
+    std::map<std::uint64_t, NetGameEvent> fires;
+    int relative = 0;
+    for (int t = 0; t < 300; ++t) {
+        std::size_t const mark = c.log.size();
+        rig.step();
+        std::vector<NetGameEvent> const live = decodedAll(batchesIn(c.log, mark));
+        std::vector<NetGameEvent> const produced = toNetEvents(rig.host.events());
+        ASSERT_EQ(live.size(), produced.size()) << "tick " << t;
+        for (std::size_t i = 0; i < produced.size(); ++i) {
+            if (live[i].kind == NetEventKind::k_fire) fires[live[i].projectile_id] = live[i];
+            if (!live[i].from_launch) {
+                expectSamePoint(live[i].position, produced[i].position);
+                continue;
+            }
+            ++relative;
+            ASSERT_TRUE(fires.contains(live[i].projectile_id)) << "a fire of the old map";
+            std::optional<Vec3Point<ExactLength>> const place =
+                endPosition(live[i], fires[live[i].projectile_id]);
+            ASSERT_TRUE(place.has_value());
+            expectSamePoint(*place, produced[i].position);
+        }
+    }
+    EXPECT_GT(relative, 0) << "test setup: no end was sent relative to its launch";
+}
+
 // A joiner that never acks fills its reliable outbox; once it is down to the reserve, its event
 // batches are shed (counted, not refused) while other messages still queue, and an acking joiner
 // beside it misses nothing.
