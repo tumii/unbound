@@ -40,7 +40,8 @@ From the report (BASE `d9eb06fec`, stress harness, `ubd_drop`, 60 ms ping, 5 ms 
 - NR-1's encoder takes 24 % of the old one's time for 64 viewers on 3 bases (0.59 against 2.45 ms per pass, three runs, busy machine). The gain in the real host is measured at the branch end.
 - NR-3, 12 clients on `ubd_drop`, 25 s, one busy-machine run each: payloads used ahead of a gap 10.6 % at 60 ms/5 ms/1 % and 34.6 % at 120 ms/10 ms/3 %; entries per seq 1.07 and 1.28, no refused send, no shed event. The report measured 8.6 % and 36.5 % held at these settings.
 - NR-4, 12 clients on `ubd_drop`, 25 s, one run per setting (the reviewer's repeat agrees): copies received per host message 1.00 at 60/5/0, 60/5/1, 60/5/3, 120/10/1 and 120/10/3 (ping/jitter/loss), before 1.00, 1.06, 1.16, 1.11 and 1.26.
-- NR-2c, 32 clients on `ubd_drop`, 30 s, 60 ms, no loss, medians of three interleaved runs on a busy machine: late controls 0.39 / 0.46 / 0.62 % at 5 / 20 / 30 ms jitter before, 0.37 / 0.46 / 0.60 % with the raise. One diagnostic run per setting: 91 to 96 % of the late datagrams fall in the first two seconds after the join, where the raise cannot act. Raw output in `/ai/unbound/probes/net-lead-raise-1/`.
+- NR-2c, 32 clients on `ubd_drop`, 30 s, 60 ms, no loss, medians of three interleaved runs on a busy machine: late controls 0.39 / 0.46 / 0.62 % at 5 / 20 / 30 ms jitter before, 0.37 / 0.46 / 0.60 % with the raise. One diagnostic run per setting: 91 to 96 % of the late datagrams fall in the first two seconds after the join, where the raise cannot act. The stress client causes them itself: it sends no ping before it plays and predicts at most two steps per loop; the real client pings from its first loop and catches up four. Raw output in `/ai/unbound/probes/net-lead-raise-1/`.
+- NR-5a, 32 clients on `ubd_drop`, 30 s, 60 ms ping, 5 ms jitter, no loss, medians of three interleaved runs: rounds and explosions cost 5.60 KB/s per client before and 0.66 after; the whole downlink 43.8 before and 38.8 after.
 - A public agent entry in recordings is 28.7 to 35.3 B; the range coder prototype 14.8 to 18.3 B.
 
 ## Branch rules
@@ -60,10 +61,10 @@ From the report (BASE `d9eb06fec`, stress harness, `ubd_drop`, 60 ms ping, 5 ms 
 | NR-1 | `PLAN-net-encode-groups.md` | C1 | no, byte-identical | normal | - | **merged** |
 | NR-2a | `PLAN-net-peer-cap.md` | L1, L3, a peer that is never released | refusal, two bytes in the server info reply | normal | NR-1 (same files) | **merged** |
 | NR-2b | `PLAN-net-max-spectators.md` | decision 5 | no | normal | NR-2a | **merged** |
-| NR-2c | `PLAN-net-input-lead-raise.md` | ISSUE 26-07-06-00 (b) | no | normal | NR-3 (same files) | **not merged**: its measurement rule failed; code parked on branch `nr-2c-input-lead-raise` (299bdceb7), back to the planner |
+| NR-2c | plan deleted | ISSUE 26-07-06-00 (b) | no | normal | NR-3 (same files) | **dropped**: past the join a normal line has 0.02 to 0.06 % late datagrams, too few to act on. The decision and the reason to reopen are in the issue; the code stays on branch `nr-2c-input-lead-raise` (299bdceb7) until the developer says it can go |
 | NR-3 | `PLAN-net-unordered-events.md` | F1, `PLAN-hit-cue-lane` | no new format; a chunked payload takes one more seq | high | - | **merged** |
 | NR-4 | `PLAN-net-selective-acks.md` | F2 | yes | high | NR-3 | **merged** |
-| NR-5a | `PLAN-net-viewer-rounds.md` | B1, end of the full/lean split | yes, no snapshot layout change | high | NR-1, NR-3 | ready |
+| NR-5a | `PLAN-net-viewer-rounds.md` | B1, end of the full/lean split | yes, no snapshot layout change | high | NR-1, NR-3 | **merged** |
 | NR-5b | `PLAN-net-round-listing.md` | L2, late-join rounds | yes | high | NR-5a | ready |
 | NR-6p | `PLAN-net-entry-probe.md`, a prober brief | B2 premise, training files | - | prober | - | ready |
 | NR-6a | `PLAN-net-entry-coder.md`: coder, field table, model, trainer; nothing uses it yet | B2, C2 | no | high | NR-1, NR-6p | ready; its "Expected sizes" wait for NR-6p |
@@ -88,15 +89,17 @@ Not planned: `sendmmsg`/`recvmmsg` (C4), measured again after NR-8 and NR-9; int
 
 Pieces run on a branch `nr-<n>-<slug>` inside this worktree, not in a worktree of their own: one checkout, one Bazel server, one capped `.bazelrc.local`.
 
-NR-5a, branch `nr-5a-viewer-rounds`. A planner looks at NR-2c again.
+NR-5b, branch `nr-5b-round-listing`.
 
 ## Resume here (orchestrator)
 
-All pieces but NR-8 and NR-9 are planned; NR-8 is planned after NR-2a and NR-7 (both change what it packs or its `UdpChannel`), NR-9 after NR-6b. NR-1, NR-3, NR-4, NR-2a and NR-2b are merged; NR-2c is parked; NR-5a is next. The two probes (NR-6p, net-key-relay-1) run in the gaps between coder runs. `orc-12-20` has retired, so coders may run. Builds are pinned to threads 6, 7, 14, 15, as agreed with `free-12-21`.
+All pieces but NR-8 and NR-9 are planned; NR-8 is planned after NR-2a and NR-7 (both change what it packs or its `UdpChannel`), NR-9 after NR-6b. NR-1, NR-3, NR-4, NR-2a, NR-2b and NR-5a are merged; NR-2c is dropped; NR-5b runs, then NR-6a. The two probes (NR-6p, net-key-relay-1) run in the gaps between coder runs. `orc-12-20` has retired, so coders may run. Builds are pinned to threads 6, 7, 14, 15, as agreed with `free-12-21`.
 
 ## Leftovers for the cleanup plan (orchestrator)
 
-- `GameClient::applySnapshot` keeps a `full` parameter without meaning after NR-5a; about 19 test files pass it by position.
+- `GameClient::applySnapshot` keeps a `full` parameter that production sets to false only through `complete`; about 19 test files pass it by position. The tests that call `full` = false "lean", or speak of the host's full snapshots, are reworded with it (`game_client_test.cc` "Two-tier snapshots", `net_session_test.cc`, `remote_thrown_flag_test.cc`).
+- The stress client should ping before its first spawn and predict up to four ticks per loop, as the session does; today its join makes up most of `late_inputs`. Only after the before and after harness runs of the branch end, since it changes their numbers.
+- NR-5a's tester saw a flag that the host's agent already carried in a test's starting world drop at tick 10, and did not look into it. Find out whether that is a rule of the match or a fault.
 - ISSUE 26-12-24-00, if the fix is small.
 - Accepted in NR-3: remembered events of one flag round id share one entry in `RemoteProjectileReconstructor`. After a match reset within 6 s with the same launch number and late fires, the new round can miss its end event and fly on to its own end. Cosmetic.
 - At the branch end: a harness run with 128 clients. The transport cap becomes 144 with NR-2a, and nothing above 64 has been run.

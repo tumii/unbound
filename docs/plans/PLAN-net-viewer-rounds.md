@@ -1,6 +1,6 @@
 # PLAN-net-viewer-rounds: send a joined client only the rounds it uses, in every snapshot
 
-Status: ready
+Status: done
 Branch: feature/netcode-review
 Pair: high
 Backlog source: none; piece NR-5 of `docs/plans/PLAN-RUNWAY-netcode-review.md`, finding B1 of `docs/reports/2026-12-22-netcode-review.md` (untracked, main checkout). L2 and the late-join rounds are the second half, `PLAN-net-round-listing.md`.
