@@ -2492,6 +2492,7 @@ cc_test(
         "//src/unbound/world:chat",
         "//unbound/kinematics:tuning",
         "//unbound/state:controls",
+        "//unbound/state:world",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

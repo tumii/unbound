@@ -23,6 +23,7 @@
 #include "src/unbound/world/chat.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/controls.hpp"
+#include "unbound/state/world.hpp"
 
 namespace unbound {
 namespace {
@@ -694,6 +695,67 @@ TEST(AdoptWelcomeEpochTest, NotAwaitingTheHeldEpochFollowsTheTickRule) {
     EXPECT_TRUE(map_change->was_map_change);
     EXPECT_EQ(link.stream_epoch, 2U);
     EXPECT_EQ(link.hello_nonce, 2U);
+}
+
+// --- provesHostAlive ---
+
+using Bytes = std::vector<std::byte>;
+
+Bytes bundleOf(std::uint32_t epoch, bool with_entry) {
+    ReliableBundle bundle{.epoch = epoch, .ack = 3};
+    if (with_entry) bundle.entries = {{.seq = 1, .bytes = encodePong(1)}};
+    return encodeReliableBundle(bundle);
+}
+
+TEST(ProvesHostAliveTest, ABundleDoesExactlyWhenItIsOfTheHeldStream) {
+    for (bool const with_entry : {false, true}) {
+        SCOPED_TRACE(with_entry);
+        EXPECT_TRUE(provesHostAlive(linkWith(5, 5), bundleOf(5, with_entry)));
+        EXPECT_FALSE(provesHostAlive(linkWith(5, 5), bundleOf(4, with_entry)));
+        EXPECT_FALSE(provesHostAlive(linkWith(5, 5), bundleOf(5 << 8, with_entry)));
+        // While an answer is awaited the nonce is not the held epoch yet.
+        EXPECT_FALSE(provesHostAlive(linkWith(6, 5), bundleOf(6, with_entry)));
+        EXPECT_TRUE(provesHostAlive(linkWith(6, 5), bundleOf(5, with_entry)));
+    }
+}
+
+TEST(ProvesHostAliveTest, ABundleNeedsAWholeEpochAndNothingBehindIt) {
+    JoinerLink const link = linkWith(5, 5);
+    for (std::size_t const size : {1U, 4U}) {
+        Bytes cut = bundleOf(5, true);
+        cut.resize(size);
+        EXPECT_FALSE(provesHostAlive(link, cut)) << size;
+        // An epoch that is all zero bytes is no excuse for the missing ones.
+        cut = bundleOf(0, true);
+        cut.resize(size);
+        EXPECT_FALSE(provesHostAlive(linkWith(0, 0), cut)) << size;
+    }
+    Bytes epoch_only = bundleOf(5, true);
+    epoch_only.resize(5);
+    EXPECT_TRUE(provesHostAlive(link, epoch_only));
+}
+
+TEST(ProvesHostAliveTest, ARefusalNeverDoes) {
+    for (JoinRefusalReason const reason :
+         {JoinRefusalReason::k_server_full, JoinRefusalReason::k_kicked,
+          JoinRefusalReason::k_version_mismatch}) {
+        JoinerLink link = linkWith(5, 5);
+        EXPECT_FALSE(provesHostAlive(link, encodeJoinRefused(reason)));
+        (void)declareConnectionLost(link);
+        ASSERT_TRUE(acceptsUnauthenticatedControl(link));
+        EXPECT_FALSE(provesHostAlive(link, encodeJoinRefused(reason)));
+    }
+}
+
+TEST(ProvesHostAliveTest, EveryOtherDatagramDoesAndAnEmptyOneDoesNot) {
+    JoinerLink const link = linkWith(5, 5);
+    EXPECT_TRUE(provesHostAlive(link, encodeSnapshotPart(SnapshotPartHeader{}, {})));
+    EXPECT_TRUE(provesHostAlive(link, encodePong(1)));
+    EXPECT_TRUE(provesHostAlive(link, encodeWelcome(k_id, WorldState{})));
+    for (std::uint8_t const unknown : {0x00, 0xEE, 0xFF}) {
+        EXPECT_TRUE(provesHostAlive(link, {std::byte{unknown}})) << int{unknown};
+    }
+    EXPECT_FALSE(provesHostAlive(link, {}));
 }
 
 TEST(LeaveRepeatsTest, AQuitSendsAtLeastOneCopy) { EXPECT_GE(k_leave_repeats, 1); }

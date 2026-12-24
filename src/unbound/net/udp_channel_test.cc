@@ -3,6 +3,7 @@
 #include "src/unbound/net/udp_channel.hpp"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -442,6 +443,8 @@ TEST(UdpChannelTest, ServerSideTracksManyPeersIndependently) {
 namespace {
 
 constexpr std::uint8_t k_hello_byte = 1;
+// The first bytes the host tag tests let travel untagged.
+constexpr std::array<std::uint8_t, 2> k_exempt_bytes{0x51, 0x52};
 
 std::vector<std::byte> payloadOf(std::size_t size, std::uint8_t salt) {
     std::vector<std::byte> p(size);
@@ -492,7 +495,8 @@ PeerId admit(UdpChannel& server, UdpChannel& client) {
     return PeerId::k_none;
 }
 
-bool makeTokenRig(TokenRig& rig) {
+// With `host_tags` all three channels turn setHostTags on.
+bool makeTokenRig(TokenRig& rig, bool host_tags = false) {
     try {
         rig.server = std::make_unique<UdpChannel>(0);
         rig.server->setLatchFilter(k_hello_byte);
@@ -500,6 +504,11 @@ bool makeTokenRig(TokenRig& rig) {
         rig.b = std::make_unique<UdpChannel>(0);
         rig.a->connectTo("127.0.0.1", rig.server->localPort());
         rig.b->connectTo("127.0.0.1", rig.server->localPort());
+        if (host_tags) {
+            for (UdpChannel* c : {rig.server.get(), rig.a.get(), rig.b.get()}) {
+                c->setHostTags(k_exempt_bytes);
+            }
+        }
     } catch (std::exception const&) {
         return false;
     }
@@ -1366,10 +1375,11 @@ struct FullTable {
 };
 
 // Null where no loopback UDP is available; a failure of the filling itself fails the test.
-std::unique_ptr<FullTable> fullTable() {
+std::unique_ptr<FullTable> fullTable(bool host_tags = false) {
     auto table = std::make_unique<FullTable>();
     try {
         table->server = latchedServer();
+        if (host_tags) table->server->setHostTags(k_exempt_bytes);
     } catch (std::exception const&) {
         return nullptr;
     }
@@ -1513,6 +1523,549 @@ TEST(UdpChannelFullReplyTest, TheReplySurvivesAMoveOfTheChannel) {
     UdpChannel assigned(0);
     assigned = std::move(constructed);
     EXPECT_EQ(exchange(assigned, table->stranger, table->stranger_hello), reply);
+}
+
+// --- Host tag (setHostTags) -------------------------------------------------
+
+using Bytes = std::vector<std::byte>;
+using Batch = std::vector<Bytes>;
+
+constexpr std::uint8_t k_tagged_byte = 0x61;  // a first byte that is not exempt
+constexpr std::uint64_t k_token = 0x1122334455667788;
+constexpr std::uint64_t k_other_token = 0xA1B2C3D4E5F60718;
+
+Bytes message(std::uint8_t first, std::size_t size, std::uint8_t salt = 0) {
+    Bytes m = payloadOf(size, salt);
+    if (!m.empty()) m[0] = std::byte{first};
+    return m;
+}
+
+Bytes littleEndian(std::uint64_t value, std::size_t size) {
+    Bytes out(size);
+    for (std::size_t i = 0; i < size; ++i) out[i] = static_cast<std::byte>(value >> (8 * i));
+    return out;
+}
+
+Bytes operator+(Bytes a, Bytes const& b) {
+    a.insert(a.end(), b.begin(), b.end());
+    return a;
+}
+
+Bytes tagOf(std::uint64_t token) {
+    return littleEndian(UdpChannel::hostTag(token), UdpChannel::k_host_tag_bytes);
+}
+
+Bytes challengeWith(std::uint64_t token) {
+    return withTrailer(0, littleEndian(token, k_transport_trailer_bytes));
+}
+
+std::uint64_t tokenIn(Bytes const& trailer) {
+    std::uint64_t token = 0;
+    for (std::size_t i = 0; i < trailer.size(); ++i) {
+        token |= std::to_integer<std::uint64_t>(trailer[i]) << (8 * i);
+    }
+    return token;
+}
+
+// Every datagram that reaches `raw` until it stays quiet for its receive timeout.
+Batch wire(RawSocket& raw) {
+    Batch got;
+    while (std::optional<Bytes> d = raw.recv()) got.push_back(std::move(*d));
+    return got;
+}
+
+// The message in `datagrams`, each a wire datagram that must end in `trailer`.
+Batch reassembled(Batch const& datagrams, Bytes const& trailer) {
+    FragmentAssembler assembler;
+    Batch messages;
+    for (Bytes d : datagrams) {
+        EXPECT_LE(d.size(), k_max_datagram_bytes);
+        if (d.size() < trailer.size()) {
+            ADD_FAILURE() << "a datagram of " << d.size() << " bytes has no trailer";
+            continue;
+        }
+        auto const cut = d.end() - static_cast<std::ptrdiff_t>(trailer.size());
+        EXPECT_EQ(Bytes(cut, d.end()), trailer);
+        d.erase(cut, d.end());
+        if (std::optional<Bytes> whole = assembler.accept(d)) messages.push_back(*whole);
+    }
+    return messages;
+}
+
+// A latched server and two raw sockets it has admitted, each with its own token.
+struct WireTap {
+    std::unique_ptr<UdpChannel> server;
+    RawSocket a;
+    RawSocket b;
+    std::uint64_t token_a = 0;
+    std::uint64_t token_b = 0;
+    PeerId peer_a = PeerId::k_none;
+    PeerId peer_b = PeerId::k_none;
+};
+
+std::unique_ptr<WireTap> wireTap(bool host_tags) {
+    auto tap = std::make_unique<WireTap>();
+    try {
+        tap->server = latchedServer();
+    } catch (std::exception const&) {
+        return nullptr;
+    }
+    if (host_tags) tap->server->setHostTags(k_exempt_bytes);
+    auto const admit_raw = [&](RawSocket& raw, std::uint64_t& token, PeerId& peer) {
+        EXPECT_TRUE(raw.open());
+        std::optional<Bytes> const hello = tokenedHello(*tap->server, raw);
+        ASSERT_TRUE(hello.has_value()) << "setup: the challenge is not the plain 9 bytes";
+        token = tokenIn(trailerOf(*hello));
+        raw.sendTo(tap->server->localPort(), *hello);
+        std::vector<Datagram> const got = pollReceive(*tap->server);
+        ASSERT_EQ(got.size(), 1U) << "setup";
+        peer = got[0].from;
+    };
+    admit_raw(tap->a, tap->token_a, tap->peer_a);
+    admit_raw(tap->b, tap->token_b, tap->peer_b);
+    return tap;
+}
+
+TEST(UdpChannelHostTagTest, AHostEndsItsDatagramsInEachPeersOwnTag) {
+    std::unique_ptr<WireTap> const tap = wireTap(true);
+    if (tap == nullptr) GTEST_SKIP() << "no loopback UDP available here";
+    ASSERT_FALSE(HasFailure()) << "setup";
+    ASSERT_NE(tagOf(tap->token_a), tagOf(tap->token_b));
+
+    for (std::size_t const size : {std::size_t{1}, std::size_t{40}, k_max_whole_payload_bytes}) {
+        SCOPED_TRACE(size);
+        Bytes const one = message(k_tagged_byte, size, 1);
+        tap->server->sendTo(tap->peer_a, one);
+        EXPECT_EQ(wire(tap->a), Batch{one + tagOf(tap->token_a)});
+        EXPECT_FALSE(tap->b.recv().has_value());
+
+        Bytes const all = message(k_tagged_byte, size, 2);
+        tap->server->broadcast(all);
+        EXPECT_EQ(wire(tap->a), Batch{all + tagOf(tap->token_a)});
+        EXPECT_EQ(wire(tap->b), Batch{all + tagOf(tap->token_b)});
+        EXPECT_LE(all.size() + UdpChannel::k_host_tag_bytes, k_max_datagram_bytes);
+    }
+}
+
+TEST(UdpChannelHostTagTest, AHostSendsExemptAndEmptyPayloadsUnchanged) {
+    std::unique_ptr<WireTap> const tap = wireTap(true);
+    if (tap == nullptr) GTEST_SKIP() << "no loopback UDP available here";
+    ASSERT_FALSE(HasFailure()) << "setup";
+    for (Bytes const& payload : {message(k_exempt_bytes[0], 1), message(k_exempt_bytes[1], 40),
+                                 message(k_exempt_bytes[0], k_max_whole_payload_bytes), Bytes{}}) {
+        SCOPED_TRACE(payload.size());
+        tap->server->sendTo(tap->peer_a, payload);
+        EXPECT_EQ(wire(tap->a), Batch{payload});
+        tap->server->broadcast(payload);
+        EXPECT_EQ(wire(tap->a), Batch{payload});
+        EXPECT_EQ(wire(tap->b), Batch{payload});
+    }
+}
+
+// A fragment is tagged whatever the first byte of the message it is cut from.
+TEST(UdpChannelHostTagTest, AHostTagsEveryFragment) {
+    std::unique_ptr<WireTap> const tap = wireTap(true);
+    if (tap == nullptr) GTEST_SKIP() << "no loopback UDP available here";
+    ASSERT_FALSE(HasFailure()) << "setup";
+    for (std::uint8_t const first : {k_tagged_byte, k_exempt_bytes[0]}) {
+        for (std::size_t const size : {k_max_whole_payload_bytes + 1, k_max_message_bytes}) {
+            SCOPED_TRACE(testing::Message() << int{first} << ", size " << size);
+            Bytes const payload = message(first, size);
+            tap->server->sendTo(tap->peer_a, payload);
+            Batch const alone = wire(tap->a);
+            EXPECT_GT(alone.size(), 1U);
+            EXPECT_EQ(reassembled(alone, tagOf(tap->token_a)), Batch{payload});
+            tap->server->broadcast(payload);
+            EXPECT_EQ(reassembled(wire(tap->a), tagOf(tap->token_a)), Batch{payload});
+            EXPECT_EQ(reassembled(wire(tap->b), tagOf(tap->token_b)), Batch{payload});
+        }
+    }
+}
+
+// The challenge of a host with tags is checked by every wireTap(true): 9 bytes, no more.
+TEST(UdpChannelHostTagTest, QueryRepliesAreNeverTagged) {
+    for (std::size_t const size : {std::size_t{40}, k_max_whole_payload_bytes + 1}) {
+        SCOPED_TRACE(size);
+        Bytes const reply = message(k_tagged_byte, size);
+        std::unique_ptr<UdpChannel> server;
+        try {
+            server = latchedServer();
+        } catch (std::exception const& e) {
+            GTEST_SKIP() << "no loopback UDP available here: " << e.what();
+        }
+        server->setHostTags(k_exempt_bytes);
+        server->setQueryResponder(k_answered_query_byte, [&reply] { return reply; });
+        RawSocket raw;
+        ASSERT_TRUE(raw.open());
+        std::optional<Bytes> const challenge =
+            exchange(*server, raw, withTrailer(k_answered_query_byte, Bytes(8)));
+        ASSERT_TRUE(isChallenge(challenge));
+        raw.sendTo(server->localPort(), withTrailer(k_answered_query_byte, trailerOf(*challenge)));
+        for (int i = 0; i < 50; ++i) {
+            (void)server->receive();
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        Batch const got = wire(raw);
+        std::size_t total = 0;
+        for (Bytes const& d : got) total += d.size();
+        std::size_t untagged = 0;
+        for (Bytes const& d : fragmentPayload(reply, 0)) untagged += d.size();
+        EXPECT_EQ(total, untagged);
+        EXPECT_EQ(reassembled(got, {}), Batch{reply});
+    }
+}
+
+TEST(UdpChannelHostTagTest, TheFullReplyIsNeverTagged) {
+    std::unique_ptr<FullTable> const table = fullTable(/*host_tags=*/true);
+    if (table == nullptr) GTEST_SKIP() << "no loopback UDP available here";
+    ASSERT_FALSE(HasFailure()) << "setup";
+    Bytes const reply = message(k_tagged_byte, 5);
+    table->server->setFullReply(reply);
+    EXPECT_EQ(exchange(*table->server, table->stranger, table->stranger_hello), reply);
+}
+
+TEST(UdpChannelHostTagTest, WithoutSetHostTagsAHostTagsNothing) {
+    std::unique_ptr<WireTap> const tap = wireTap(false);
+    if (tap == nullptr) GTEST_SKIP() << "no loopback UDP available here";
+    ASSERT_FALSE(HasFailure()) << "setup";
+    Bytes const payload = message(k_tagged_byte, 40);
+    tap->server->sendTo(tap->peer_a, payload);
+    EXPECT_EQ(wire(tap->a), Batch{payload});
+    tap->server->broadcast(payload);
+    EXPECT_EQ(wire(tap->b), Batch{payload});
+}
+
+TEST(UdpChannelHostTagTest, WithoutALatchFilterAHostTagsNothing) {
+    std::unique_ptr<UdpChannel> server;
+    try {
+        server = std::make_unique<UdpChannel>(0);
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback UDP available here: " << e.what();
+    }
+    server->setHostTags(k_exempt_bytes);
+    RawSocket raw;
+    ASSERT_TRUE(raw.open());
+    raw.sendTo(server->localPort(), {std::byte{k_tagged_byte}});
+    std::vector<Datagram> const got = pollReceive(*server);
+    ASSERT_EQ(got.size(), 1U);
+    Bytes const payload = message(k_tagged_byte, 40);
+    server->sendTo(got[0].from, payload);
+    server->broadcast(payload);
+    EXPECT_EQ(wire(raw), (Batch{payload, payload}));
+}
+
+// A client channel whose host is a raw socket, so the test writes every datagram it gets.
+struct ForgedHost {
+    RawSocket raw;
+    std::unique_ptr<UdpChannel> client;
+
+    // What one receive() call delivers of `datagrams`, all of them queued before it.
+    Batch inOneReceive(Batch const& datagrams) {
+        for (Bytes const& d : datagrams) raw.sendTo(client->localPort(), d);
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        Batch got;
+        for (Datagram& d : client->receive()) got.push_back(std::move(d.bytes));
+        return got;
+    }
+    // Whether a datagram tagged for `token` gets through, in a receive() call of its own.
+    bool believes(std::uint64_t token) {
+        Bytes const probe = message(k_tagged_byte, 12);
+        Batch const got = inOneReceive({probe + tagOf(token)});
+        if (!got.empty()) EXPECT_EQ(got, Batch{probe});
+        return !got.empty();
+    }
+};
+
+class UdpChannelForgedHostTest : public ::testing::Test {
+   protected:
+    void SetUp() override {
+        try {
+            m_host.client = std::make_unique<UdpChannel>(0);
+        } catch (std::exception const& e) {
+            GTEST_SKIP() << "no loopback UDP available here: " << e.what();
+        }
+        ASSERT_TRUE(m_host.raw.open());
+        m_host.client->connectTo("127.0.0.1", m_host.raw.port());
+    }
+    // Turns the check on and teaches the client `k_token`.
+    void learnToken() {
+        m_host.client->setHostTags(k_exempt_bytes);
+        ASSERT_TRUE(m_host.inOneReceive({challengeWith(k_token)}).empty());
+    }
+    std::uint64_t drops() const { return m_host.client->hostTagDrops(); }
+    ForgedHost m_host;
+};
+
+TEST_F(UdpChannelForgedHostTest, ADatagramWithTheRightTagArrivesWithoutIt) {
+    ASSERT_NO_FATAL_FAILURE(learnToken());
+    for (std::size_t const size : {std::size_t{1}, std::size_t{40}, k_max_whole_payload_bytes}) {
+        Bytes const payload = message(k_tagged_byte, size);
+        EXPECT_EQ(m_host.inOneReceive({payload + tagOf(k_token)}), Batch{payload}) << size;
+    }
+    EXPECT_EQ(drops(), 0U);
+}
+
+TEST_F(UdpChannelForgedHostTest, AnExemptDatagramArrivesUnchanged) {
+    ASSERT_NO_FATAL_FAILURE(learnToken());
+    for (std::uint8_t const first : k_exempt_bytes) {
+        for (Bytes const& d :
+             {message(first, 1), message(first, 40), message(first, 40) + tagOf(k_token)}) {
+            EXPECT_EQ(m_host.inOneReceive({d}), Batch{d}) << int{first} << ", " << d.size();
+        }
+    }
+    EXPECT_EQ(drops(), 0U);
+}
+
+TEST_F(UdpChannelForgedHostTest, ADatagramWithoutTheRightTagIsDroppedAndCounted) {
+    ASSERT_NO_FATAL_FAILURE(learnToken());
+    Bytes const payload = message(k_tagged_byte, 40);
+    Bytes const tag = tagOf(k_token);
+    Bytes const big_endian(tag.rbegin(), tag.rend());
+    ASSERT_NE(big_endian, tag) << "setup: take another token";
+    Batch forged{payload,
+                 payload + tagOf(k_other_token),
+                 payload + big_endian,
+                 payload + tag + Bytes(1),
+                 tag + payload,
+                 Bytes{},
+                 message(k_tagged_byte, 1),
+                 message(k_tagged_byte, 4),
+                 message(k_tagged_byte, 1) + tagOf(k_other_token)};
+    for (std::size_t bit = 0; bit < 8 * tag.size(); ++bit) {
+        Bytes flipped = payload + tag;
+        flipped[payload.size() + bit / 8] ^= std::byte{1} << (bit % 8);
+        forged.push_back(flipped);
+    }
+    std::uint64_t const bytes_before = m_host.client->bytesReceived();
+    for (std::size_t i = 0; i < forged.size(); ++i) {
+        EXPECT_TRUE(m_host.inOneReceive({forged[i]}).empty()) << "case " << i;
+        EXPECT_EQ(drops(), i + 1) << "case " << i;
+    }
+    EXPECT_EQ(m_host.client->bytesReceived(), bytes_before);
+    EXPECT_TRUE(m_host.believes(k_token)) << "the forgeries cost the client its token";
+}
+
+// Four bytes that are the tag itself hold no payload byte.
+TEST_F(UdpChannelForgedHostTest, TheTagAloneIsDropped) {
+    ASSERT_NO_FATAL_FAILURE(learnToken());
+    auto const first = std::to_integer<std::uint8_t>(tagOf(k_token)[0]);
+    ASSERT_TRUE(first != k_exempt_bytes[0] && first != k_exempt_bytes[1])
+        << "setup: take another token";
+    EXPECT_TRUE(m_host.inOneReceive({tagOf(k_token)}).empty());
+    EXPECT_EQ(drops(), 1U);
+}
+
+TEST_F(UdpChannelForgedHostTest, AStrangersDatagramIsNoHostTagDrop) {
+    ASSERT_NO_FATAL_FAILURE(learnToken());
+    RawSocket stranger;
+    ASSERT_TRUE(stranger.open());
+    stranger.sendTo(m_host.client->localPort(), message(k_tagged_byte, 40));
+    stranger.sendTo(m_host.client->localPort(), message(k_tagged_byte, 40) + tagOf(k_token));
+    EXPECT_TRUE(m_host.inOneReceive({}).empty());
+    EXPECT_EQ(drops(), 0U);
+}
+
+TEST_F(UdpChannelForgedHostTest, BeforeAChallengeEverythingArrivesUnchanged) {
+    m_host.client->setHostTags(k_exempt_bytes);
+    Batch const sent{message(k_tagged_byte, 1), message(k_tagged_byte, 4),
+                     message(k_tagged_byte, 40), message(k_tagged_byte, 40) + tagOf(k_token),
+                     message(k_exempt_bytes[0], 40)};
+    EXPECT_EQ(m_host.inOneReceive(sent), sent);
+    EXPECT_EQ(drops(), 0U);
+}
+
+TEST_F(UdpChannelForgedHostTest, WithoutSetHostTagsAClientChecksNothing) {
+    Batch const sent{message(k_tagged_byte, 1), message(k_tagged_byte, 40),
+                     message(k_tagged_byte, 40) + tagOf(k_token)};
+    ASSERT_TRUE(m_host.inOneReceive({challengeWith(k_token)}).empty());
+    EXPECT_EQ(m_host.inOneReceive(sent), sent);
+    // Behind a datagram that ends in the right tag a challenge is taken as ever.
+    EXPECT_EQ(m_host.inOneReceive({sent[2], challengeWith(k_other_token)}), Batch{sent[2]});
+    m_host.client->sendQuery({std::byte{k_answered_query_byte}});
+    EXPECT_EQ(
+        m_host.raw.recv(),
+        withTrailer(k_answered_query_byte, littleEndian(k_other_token, k_transport_trailer_bytes)));
+    EXPECT_EQ(drops(), 0U);
+}
+
+TEST_F(UdpChannelForgedHostTest, ASecondCallReplacesTheExemptBytes) {
+    ASSERT_NO_FATAL_FAILURE(learnToken());
+    m_host.client->setHostTags(std::array{k_tagged_byte});
+    Bytes const now_exempt = message(k_tagged_byte, 40);
+    EXPECT_EQ(m_host.inOneReceive({now_exempt, message(k_exempt_bytes[0], 40)}), Batch{now_exempt});
+    EXPECT_EQ(drops(), 1U);
+}
+
+TEST_F(UdpChannelForgedHostTest, ALaterChallengeReplacesTheTagOnlyWhileAccepted) {
+    ASSERT_NO_FATAL_FAILURE(learnToken());
+    EXPECT_TRUE(m_host.inOneReceive({challengeWith(k_other_token)}).empty());
+    EXPECT_TRUE(m_host.believes(k_other_token));
+    EXPECT_FALSE(m_host.believes(k_token));
+
+    m_host.client->setAcceptChallenge(false);
+    std::uint64_t const before = drops();
+    EXPECT_TRUE(m_host.inOneReceive({challengeWith(k_token)}).empty());
+    EXPECT_EQ(drops(), before) << "a refused challenge is no host tag drop";
+    EXPECT_FALSE(m_host.believes(k_token));
+    EXPECT_TRUE(m_host.believes(k_other_token));
+}
+
+TEST_F(UdpChannelForgedHostTest, AChallengeBehindARightlyTaggedDatagramIsIgnored) {
+    ASSERT_NO_FATAL_FAILURE(learnToken());
+    Bytes const payload = message(k_tagged_byte, 40);
+    EXPECT_EQ(m_host.inOneReceive({payload + tagOf(k_token), challengeWith(k_other_token)}),
+              Batch{payload});
+    EXPECT_EQ(drops(), 0U);
+    EXPECT_TRUE(m_host.believes(k_token));
+    EXPECT_FALSE(m_host.believes(k_other_token));
+
+    // Neither what lies between them nor a second challenge lifts it, and a fragment counts too.
+    Bytes const fragment = fragmentPayload(message(k_tagged_byte, 2000), 7)[0];
+    Bytes const exempt = message(k_exempt_bytes[0], 5);
+    EXPECT_EQ(m_host.inOneReceive({fragment + tagOf(k_token), exempt, payload,
+                                   challengeWith(k_other_token), challengeWith(k_other_token)}),
+              Batch{exempt});
+    EXPECT_TRUE(m_host.believes(k_token));
+    EXPECT_FALSE(m_host.believes(k_other_token));
+}
+
+TEST_F(UdpChannelForgedHostTest, ADatagramBehindAChallengeNeedsTheNewTag) {
+    ASSERT_NO_FATAL_FAILURE(learnToken());
+    Bytes const payload = message(k_tagged_byte, 40);
+    EXPECT_EQ(m_host.inOneReceive({challengeWith(k_other_token), payload + tagOf(k_token)}),
+              Batch{});
+    EXPECT_EQ(drops(), 1U);
+    EXPECT_TRUE(m_host.believes(k_other_token));
+}
+
+TEST_F(UdpChannelForgedHostTest, AnExemptOrWronglyTaggedDatagramDoesNotBlockAChallenge) {
+    ASSERT_NO_FATAL_FAILURE(learnToken());
+    std::uint64_t held = k_token;
+    std::uint64_t next = k_other_token;
+    for (Bytes const& ahead :
+         {message(k_exempt_bytes[0], 40) + tagOf(k_token), message(k_tagged_byte, 40)}) {
+        (void)m_host.inOneReceive({ahead, challengeWith(next)});
+        EXPECT_TRUE(m_host.believes(next));
+        EXPECT_FALSE(m_host.believes(held));
+        std::swap(held, next);
+    }
+}
+
+TEST_F(UdpChannelForgedHostTest, ForgedFragmentsDoNotDisturbARealMessage) {
+    ASSERT_NO_FATAL_FAILURE(learnToken());
+    constexpr std::uint32_t k_id = 77;
+    Bytes const real = message(k_tagged_byte, 3 * k_fragment_chunk_bytes, 1);
+    Batch const parts = fragmentPayload(real, k_id);
+    ASSERT_EQ(parts.size(), 3U);
+    Batch sent{parts[0] + tagOf(k_token)};
+    // Of the same id: another chunk in place of the next one, and one with another count.
+    sent.push_back(fragmentPayload(message(0x33, real.size(), 9), k_id)[1]);
+    sent.push_back(fragmentPayload(message(0x33, 2 * k_fragment_chunk_bytes, 9), k_id)[1]);
+    // Of other ids, more than an assembler holds.
+    for (std::uint32_t i = 1; i <= k_max_partial_messages + 1; ++i) {
+        sent.push_back(fragmentPayload(real, k_id + i)[0] + tagOf(k_other_token));
+    }
+    std::size_t const forged = sent.size() - 1;
+    sent.push_back(parts[1] + tagOf(k_token));
+    sent.push_back(parts[2] + tagOf(k_token));
+    EXPECT_EQ(m_host.inOneReceive(sent), Batch{real});
+    EXPECT_EQ(drops(), forged);
+}
+
+TEST_F(UdpChannelForgedHostTest, AMovedClientStillChecks) {
+    ASSERT_NO_FATAL_FAILURE(learnToken());
+    auto const check = [&] {
+        Bytes const exempt = message(k_exempt_bytes[1], 40);
+        EXPECT_EQ(m_host.inOneReceive({message(k_tagged_byte, 40), exempt}), Batch{exempt});
+        EXPECT_TRUE(m_host.believes(k_token));
+    };
+    m_host.client = std::make_unique<UdpChannel>(std::move(*m_host.client));
+    check();
+    auto assigned = std::make_unique<UdpChannel>(0);
+    *assigned = std::move(*m_host.client);
+    m_host.client = std::move(assigned);
+    check();
+}
+
+// `a` of `rig` and the server exchange messages of every size class both ways, byte for byte.
+void expectExchange(TokenRig& rig) {
+    std::uint8_t salt = 0;
+    for (std::size_t const size :
+         {std::size_t{1}, k_max_whole_payload_bytes, k_max_message_bytes}) {
+        SCOPED_TRACE(size);
+        for (std::uint8_t const first : {k_tagged_byte, k_exempt_bytes[0]}) {
+            Bytes const down = message(first, size, ++salt);
+            rig.server->sendTo(rig.peer_a, down);
+            std::vector<Datagram> const at_a = collect(*rig.a, 1);
+            ASSERT_EQ(at_a.size(), 1U);
+            EXPECT_EQ(at_a[0].bytes, down);
+
+            Bytes const up = message(first, size, ++salt);
+            rig.a->send(up);
+            std::vector<Datagram> const at_server = collect(*rig.server, 1);
+            ASSERT_EQ(at_server.size(), 1U);
+            EXPECT_EQ(at_server[0].from, rig.peer_a);
+            EXPECT_EQ(at_server[0].bytes, up);
+        }
+    }
+    EXPECT_EQ(rig.a->hostTagDrops(), 0U);
+}
+
+TEST(UdpChannelHostTagTest, HostAndClientExchangeEverySizeAlsoAfterTheyMoved) {
+    TokenRig rig;
+    if (!makeTokenRig(rig, /*host_tags=*/true)) GTEST_SKIP() << "no loopback UDP available here";
+    ASSERT_NE(rig.peer_a, PeerId::k_none);
+    expectExchange(rig);
+    for (std::unique_ptr<UdpChannel>* channel : {&rig.server, &rig.a}) {
+        *channel = std::make_unique<UdpChannel>(std::move(**channel));
+    }
+    {
+        SCOPED_TRACE("moved by constructor");
+        expectExchange(rig);
+    }
+    for (std::unique_ptr<UdpChannel>* channel : {&rig.server, &rig.a}) {
+        auto assigned = std::make_unique<UdpChannel>(0);
+        *assigned = std::move(**channel);
+        *channel = std::move(assigned);
+    }
+    {
+        SCOPED_TRACE("moved by assignment");
+        expectExchange(rig);
+    }
+}
+
+TEST(UdpChannelHostTagTest, AClientFollowsAHostThatRestartsOnItsPort) {
+    TokenRig rig;
+    if (!makeTokenRig(rig, /*host_tags=*/true)) GTEST_SKIP() << "no loopback UDP available here";
+    ASSERT_NE(rig.peer_a, PeerId::k_none);
+    expectExchange(rig);
+    std::uint16_t const port = rig.server->localPort();
+    rig.server.reset();
+    rig.server = std::make_unique<UdpChannel>(port);
+    rig.server->setLatchFilter(k_hello_byte);
+    rig.server->setHostTags(k_exempt_bytes);
+    rig.peer_a = admit(*rig.server, *rig.a);
+    ASSERT_NE(rig.peer_a, PeerId::k_none) << "the new host never admitted the client";
+    expectExchange(rig);
+}
+
+// --- The receive buffer ------------------------------------------------------
+
+TEST_F(UdpChannelForgedHostTest, AShortDatagramBehindALongOneHoldsNothingOfIt) {
+    Bytes const long_one = message(k_tagged_byte, 65'000);
+    Bytes const short_one{std::byte{k_tagged_byte}, std::byte{2}, std::byte{3}};
+    EXPECT_EQ(m_host.inOneReceive({long_one}), Batch{long_one});
+    EXPECT_EQ(m_host.inOneReceive({long_one, short_one}), (Batch{long_one, short_one}));
+}
+
+// An empty datagram is judged as empty, whatever the one before it left in the buffer.
+TEST_F(UdpChannelForgedHostTest, AnEmptyDatagramIsNotTakenForTheOneBeforeIt) {
+    ASSERT_NO_FATAL_FAILURE(learnToken());
+    Bytes const tagged = message(k_tagged_byte, 40);
+    Bytes const exempt = message(k_exempt_bytes[0], 40);
+    EXPECT_EQ(m_host.inOneReceive({exempt, Bytes{}, tagged + tagOf(k_token), Bytes{}}),
+              (Batch{exempt, tagged}));
+    EXPECT_EQ(drops(), 2U);
 }
 
 }  // namespace

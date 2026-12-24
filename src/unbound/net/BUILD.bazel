@@ -309,6 +309,45 @@ cc_test(
     ],
 )
 
+# A joined client behind a relay that forges its host's address: what it believes (host tags).
+cc_test(
+    name = "host_tag_session_test",
+    srcs = ["host_tag_session_test.cc"],
+    # As udp_channel_test.
+    tags = ["requires-network"],
+    deps = [
+        "//src/unbound/session:client_session",
+        "//src/unbound/audio:sound_queue",
+        ":net",
+        ":fragment",
+        ":host_tag",
+        ":messages",
+        ":reliable_bundle",
+        "//src/unbound/platform:socket",
+        "//src/unbound/platform:socket_os",
+        "//src/unbound/platform:socket_types",
+        "//src/unbound/replay:settings",
+        "//src/unbound/rules:spawn_state",
+        "//src/unbound/server:game_host",
+        "//src/unbound/shell:connect_progress",
+        "//src/unbound/shell:session_datums",
+        "//src/unbound/sync",
+        "//src/unbound/sync:latched_input_buffer",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:map_data",
+        "//unbound/common:game_version",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/game:loadout",
+        "//unbound/state:agent",
+        "//unbound/state:rules",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The game events every joiner receives (fires, attaches, explosions, despawns): the wire-neutral
 # event form and the k_game_events datagram that carries a batch through the reliable stream.
 cc_library(
