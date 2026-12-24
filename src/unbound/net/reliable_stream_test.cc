@@ -7,9 +7,13 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <iterator>
 #include <map>
+#include <numeric>
 #include <optional>
 #include <random>
+#include <set>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -1345,6 +1349,292 @@ TEST(ReliableStreamReassemblyTest, AnOversizedPayloadDeliversNothingAndTheNextOn
         for (auto& p : receiver.onBundle(dg)) got.push_back(p);
     }
     EXPECT_EQ(got, std::vector<std::vector<std::byte>>{next});
+}
+
+// --- Payloads the config names, delivered on arrival ---
+
+using Payloads = std::vector<std::vector<std::byte>>;
+
+constexpr std::byte k_early_tag{0xBB};
+constexpr std::byte k_ordered_tag{0xAA};
+
+bool isEarly(std::span<std::byte const> bytes) { return bytes.front() == k_early_tag; }
+bool anyBytes(std::span<std::byte const> /*bytes*/) { return true; }
+
+ReliableStreamConfig unorderedConfig() {
+    ReliableStreamConfig config;
+    config.unordered = isEarly;
+    return config;
+}
+
+// A payload isEarly names, and one it does not, told apart by `n`.
+std::vector<std::byte> early(int n) { return {k_early_tag, static_cast<std::byte>(n)}; }
+std::vector<std::byte> ordered(int n) { return {k_ordered_tag, static_cast<std::byte>(n)}; }
+
+ReliableEntry whole(std::uint64_t seq, std::vector<std::byte> bytes) {
+    return ReliableEntry{.seq = seq, .more = false, .bytes = std::move(bytes)};
+}
+
+TEST(ReliableStreamUnorderedTest, ANamedPayloadBehindAGapIsReturnedAtOnce) {
+    ReliableStream receiver(unorderedConfig());
+    EXPECT_EQ(receiver.onBundle(entryBundle(2, early(2))), Payloads{early(2)});
+    EXPECT_EQ(receiver.deliveredSeq(), 0U);
+    EXPECT_EQ(receiver.reorderedCount(), 0U);
+    EXPECT_EQ(receiver.reorderedBytes(), 0U);
+    EXPECT_EQ(receiver.earlyDeliveredCount(), 1U);
+}
+
+TEST(ReliableStreamUnorderedTest, WithoutAPredicateItWaitsForTheGap) {
+    ReliableStream receiver;
+    EXPECT_TRUE(receiver.onBundle(entryBundle(2, early(2))).empty());
+    EXPECT_EQ(receiver.reorderedCount(), 1U);
+    EXPECT_EQ(receiver.onBundle(entryBundle(1, early(1))), (Payloads{early(1), early(2)}));
+    EXPECT_EQ(receiver.earlyDeliveredCount(), 0U);
+}
+
+TEST(ReliableStreamUnorderedTest, FillingTheGapReturnsOnlyTheMissingPayload) {
+    ReliableStream receiver(unorderedConfig());
+    ASSERT_EQ(receiver.onBundle(entryBundle(2, early(2))).size(), 1U);
+    EXPECT_EQ(receiver.onBundle(entryBundle(1, ordered(1))), Payloads{ordered(1)});
+    EXPECT_EQ(receiver.deliveredSeq(), 2U);
+    EXPECT_EQ(receiver.onBundle(entryBundle(3, early(3))), Payloads{early(3)});
+    EXPECT_EQ(receiver.earlyDeliveredCount(), 1U) << "seq 3 came in order";
+}
+
+TEST(ReliableStreamUnorderedTest, ADuplicateOfAnEarlyPayloadReturnsNothingButOwesAnAck) {
+    ReliableStream receiver(unorderedConfig());
+    ASSERT_EQ(receiver.onBundle(entryBundle(2, early(2))).size(), 1U);
+    ASSERT_TRUE(receiver.drainAck(0).has_value());
+    EXPECT_TRUE(receiver.onBundle(entryBundle(2, early(2))).empty()) << "before the gap fills";
+    EXPECT_TRUE(receiver.drainAck(1).has_value());
+
+    ASSERT_EQ(receiver.onBundle(entryBundle(1, ordered(1))).size(), 1U);
+    ASSERT_TRUE(receiver.drainAck(2).has_value());
+    EXPECT_TRUE(receiver.onBundle(entryBundle(2, early(2))).empty()) << "after the gap filled";
+    EXPECT_TRUE(receiver.drainAck(3).has_value());
+    EXPECT_EQ(receiver.earlyDeliveredCount(), 1U);
+}
+
+TEST(ReliableStreamUnorderedTest, AnUnnamedPayloadWaitsWhileANamedOnePassesIt) {
+    ReliableStream receiver(unorderedConfig());
+    EXPECT_TRUE(receiver.onBundle(entryBundle(2, ordered(2))).empty());
+    EXPECT_EQ(receiver.onBundle(entryBundle(3, early(3))), Payloads{early(3)});
+    EXPECT_EQ(receiver.onBundle(entryBundle(1, ordered(1))), (Payloads{ordered(1), ordered(2)}));
+    EXPECT_EQ(receiver.deliveredSeq(), 3U);
+}
+
+struct OneBundleRow {
+    char const* what;
+    // What an earlier bundle brought. The entries of one bundle ascend in seq.
+    std::vector<ReliableEntry> before;
+    std::vector<ReliableEntry> entries;
+    Payloads expected;
+    std::uint64_t delivered_seq;
+    std::uint64_t early_count;
+};
+
+TEST(ReliableStreamUnorderedTest, TheEntriesOfOneBundleAreJudgedOneAfterTheOther) {
+    std::vector<OneBundleRow> const rows{
+        {"no gap",
+         {},
+         {whole(1, ordered(1)), whole(2, early(2)), whole(3, ordered(3))},
+         {ordered(1), early(2), ordered(3)},
+         3,
+         0},
+        {"the gap stays",
+         {},
+         {whole(2, ordered(2)), whole(3, early(3)), whole(5, early(5))},
+         {early(3), early(5)},
+         0,
+         2},
+        {"a gap inside the bundle",
+         {},
+         {whole(1, early(1)), whole(3, early(3)), whole(4, ordered(4))},
+         {early(1), early(3)},
+         1,
+         1},
+        {"the gap fills in the middle of the bundle",
+         {whole(3, ordered(3)), whole(4, early(4))},
+         {whole(1, ordered(1)), whole(2, early(2)), whole(6, early(6))},
+         {ordered(1), early(2), ordered(3), early(6)},
+         4,
+         2},
+    };
+    for (OneBundleRow const& row : rows) {
+        ReliableStream receiver(unorderedConfig());
+        (void)receiver.onBundle(bundleOf(0, row.before));
+        EXPECT_EQ(receiver.onBundle(bundleOf(0, row.entries)), row.expected) << row.what;
+        EXPECT_EQ(receiver.deliveredSeq(), row.delivered_seq) << row.what;
+        EXPECT_EQ(receiver.earlyDeliveredCount(), row.early_count) << row.what;
+    }
+}
+
+TEST(ReliableStreamUnorderedTest, TheReceiveWindowBoundsNamedPayloadsToo) {
+    ReliableStreamConfig config = unorderedConfig();
+    config.receive_window = 4;
+    ReliableStream receiver(config);
+    EXPECT_TRUE(receiver.onBundle(entryBundle(5, early(5))).empty()) << "one past the window";
+    EXPECT_EQ(receiver.onBundle(entryBundle(4, early(4))), Payloads{early(4)}) << "at the window";
+    ASSERT_EQ(receiver.onBundle(entryBundle(1, ordered(1))).size(), 1U);
+    EXPECT_EQ(receiver.onBundle(entryBundle(5, early(5))), Payloads{early(5)})
+        << "the dropped one was not remembered, and the window has moved";
+
+    ReliableStream waiting(config);
+    EXPECT_TRUE(waiting.onBundle(entryBundle(5, ordered(5))).empty());
+    EXPECT_EQ(waiting.reorderedCount(), 0U);
+    EXPECT_TRUE(waiting.onBundle(entryBundle(4, ordered(4))).empty());
+    EXPECT_EQ(waiting.reorderedCount(), 1U);
+}
+
+TEST(ReliableStreamUnorderedTest, AFullReorderBufferDoesNotStopANamedPayload) {
+    ReliableStreamConfig config = unorderedConfig();
+    config.max_reorder_bytes = ordered(2).size();
+    ReliableStream receiver(config);
+    ASSERT_TRUE(receiver.onBundle(entryBundle(2, ordered(2))).empty());
+    ASSERT_TRUE(receiver.onBundle(entryBundle(3, ordered(3))).empty());
+    ASSERT_EQ(receiver.reorderedCount(), 1U) << "test setup: the buffer is full";
+    EXPECT_EQ(receiver.onBundle(entryBundle(4, early(4))), Payloads{early(4)});
+    EXPECT_EQ(receiver.reorderedBytes(), config.max_reorder_bytes);
+}
+
+// Every chunk starts with the byte the predicate names.
+TEST(ReliableStreamUnorderedTest, ChunksInAnyOrderGiveTheWholePayloadOnceAndNeverAChunk) {
+    constexpr std::size_t k_chunk = 10;
+    std::vector<std::byte> sent = distinctBytes(35);
+    for (std::size_t i = 0; i < sent.size(); i += k_chunk) sent[i] = k_early_tag;
+    std::vector<std::vector<std::byte>> const wire = chunkedWire(sent, k_chunk);
+    std::vector<std::size_t> order;
+    for (std::size_t i = 0; i < wire.size(); ++i) order.push_back(i);
+    do {
+        ReliableStream receiver(unorderedConfig());
+        Payloads got;
+        for (std::size_t i : order) {
+            for (auto& p : receiver.onBundle(wire[i])) got.push_back(p);
+        }
+        ASSERT_EQ(got, Payloads{sent}) << ::testing::PrintToString(order);
+        ASSERT_EQ(receiver.earlyDeliveredCount(), 0U);
+    } while (std::next_permutation(order.begin(), order.end()));
+}
+
+TEST(ReliableStreamUnorderedTest, AnEmptyPayloadOutOfOrderIsBuffered) {
+    ReliableStreamConfig config;
+    config.unordered = anyBytes;
+    ReliableStream receiver(config);
+    EXPECT_TRUE(receiver.onBundle(entryBundle(2, {})).empty());
+    EXPECT_EQ(receiver.reorderedCount(), 1U);
+    EXPECT_EQ(receiver.earlyDeliveredCount(), 0U);
+    EXPECT_EQ(receiver.onBundle(entryBundle(1, ordered(1))), (Payloads{ordered(1), {}}));
+}
+
+// Only a broken peer puts a whole payload inside a chunked one.
+TEST(ReliableStreamUnorderedTest, AnEarlySeqInsideAnUnfinishedPayloadDiscardsThatPayload) {
+    for (std::size_t max_payload_bytes : {std::size_t{100}, std::size_t{1}}) {
+        SCOPED_TRACE(max_payload_bytes == 1 ? "an oversized one" : "a pending one");
+        ReliableStreamConfig config = unorderedConfig();
+        config.max_payload_bytes = max_payload_bytes;
+        ReliableStream receiver(config);
+        std::vector<std::byte> const inside{k_early_tag};
+        std::vector<std::byte> const next{k_ordered_tag};
+        ASSERT_EQ(receiver.onBundle(entryBundle(2, inside)), Payloads{inside});
+        EXPECT_TRUE(receiver.onBundle(bundleOf(0, {{1, true, ordered(1)}})).empty());
+        EXPECT_EQ(receiver.deliveredSeq(), 2U);
+        EXPECT_EQ(receiver.onBundle(entryBundle(3, next)), Payloads{next});
+    }
+}
+
+TEST(ReliableStreamUnorderedTest, AForeignBundleDeliversNothingEarly) {
+    ReliableStream receiver(unorderedConfig(), 3);
+    EXPECT_TRUE(receiver.onBundle(entryBundle(2, early(2))).empty());
+    EXPECT_EQ(receiver.earlyDeliveredCount(), 0U);
+}
+
+TEST(ReliableStreamUnorderedTest, ResetForgetsTheEarlySeqsAndKeepsTheCount) {
+    ReliableStream receiver(unorderedConfig());
+    ASSERT_EQ(receiver.onBundle(entryBundle(2, early(2))).size(), 1U);
+    receiver.reset();
+    EXPECT_EQ(receiver.earlyDeliveredCount(), 1U);
+    EXPECT_EQ(receiver.onBundle(entryBundle(2, early(22))), Payloads{early(22)});
+    EXPECT_EQ(receiver.earlyDeliveredCount(), 2U);
+}
+
+struct LossyRun {
+    Payloads sent;
+    // The indices into `sent`, in delivery order.
+    std::vector<int> delivered;
+    std::uint64_t early_count = 0;
+};
+
+// 400 numbered payloads, one per tick, some of them named and some chunked, over a link that loses
+// 30 % of the datagrams each way and delays each other one by 1 to 8 ticks.
+LossyRun runLossy(ReliableStreamConfig const& receiver_config) {
+    constexpr int k_count = 400;
+    using Link = std::multimap<std::int64_t, std::vector<std::byte>>;
+    ReliableStream sender(chunkConfig(12));
+    ReliableStream receiver(receiver_config);
+    std::mt19937_64 rng(0x5EED);
+    Link to_receiver;
+    Link to_sender;
+    auto const put = [&rng](Link& link, std::int64_t now, Payloads datagrams) {
+        for (auto& dg : datagrams) {
+            if (rng() % 100 < 30) continue;
+            link.emplace(now + 1 + static_cast<std::int64_t>(rng() % 8), std::move(dg));
+        }
+    };
+    auto const take = [](Link& link, std::int64_t now) {
+        Payloads out;
+        while (!link.empty() && link.begin()->first <= now) {
+            out.push_back(std::move(link.begin()->second));
+            link.erase(link.begin());
+        }
+        return out;
+    };
+    LossyRun run;
+    for (std::int64_t t = 0; t < 20'000; ++t) {
+        if (t >= k_count && sender.unackedCount() == 0) break;
+        if (t < k_count) {
+            std::vector<std::byte> bytes{rng() % 2 == 0 ? k_early_tag : k_ordered_tag,
+                                         static_cast<std::byte>(t & 0xFF),
+                                         static_cast<std::byte>(t >> 8)};
+            if (bytes[0] == k_ordered_tag && rng() % 4 == 0) bytes.resize(40, k_early_tag);
+            run.sent.push_back(bytes);
+            EXPECT_TRUE(sender.send(std::move(bytes)));
+        }
+        for (auto const& dg : take(to_sender, t)) (void)sender.onBundle(dg);
+        put(to_receiver, t, sender.drainOutgoing(t));
+        for (auto const& dg : take(to_receiver, t)) {
+            for (auto const& got : receiver.onBundle(dg)) {
+                int const n =
+                    std::to_integer<int>(got.at(1)) + 256 * std::to_integer<int>(got.at(2));
+                EXPECT_EQ(got, run.sent.at(static_cast<std::size_t>(n))) << "payload " << n;
+                run.delivered.push_back(n);
+            }
+        }
+        put(to_sender, t, receiver.drainOutgoing(t));
+    }
+    EXPECT_EQ(sender.unackedCount(), 0U);
+    run.early_count = receiver.earlyDeliveredCount();
+    return run;
+}
+
+TEST(ReliableStreamUnorderedTest, UnderLossEveryPayloadComesOnceAndUnnamedOnesAfterAllBefore) {
+    LossyRun const run = runLossy(unorderedConfig());
+    ASSERT_GT(run.early_count, 0U) << "test setup: the loss made no gap";
+    std::set<int> seen;
+    for (int n : run.delivered) {
+        EXPECT_TRUE(seen.insert(n).second) << "payload " << n << " came twice";
+        if (run.sent[static_cast<std::size_t>(n)][0] != k_ordered_tag) continue;
+        EXPECT_EQ(std::distance(seen.begin(), seen.find(n)), n)
+            << "payload " << n << " came before one sent ahead of it";
+    }
+    EXPECT_EQ(seen.size(), run.sent.size());
+}
+
+TEST(ReliableStreamUnorderedTest, UnderLossWithoutAPredicateEveryPayloadComesInSendOrder) {
+    LossyRun const run = runLossy(ReliableStreamConfig{});
+    std::vector<int> in_order(run.sent.size());
+    std::iota(in_order.begin(), in_order.end(), 0);
+    EXPECT_EQ(run.delivered, in_order);
+    EXPECT_EQ(run.early_count, 0U);
 }
 
 // --- Packing ---

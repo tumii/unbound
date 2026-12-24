@@ -19,6 +19,8 @@
 #include <fstream>
 #include <iterator>
 #include <optional>
+#include <random>
+#include <set>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -27,6 +29,7 @@
 
 #include "src/unbound/audio/sound_queue.hpp"
 #include "src/unbound/net/channel.hpp"
+#include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/peer.hpp"
 #include "src/unbound/net/reliable_bundle.hpp"
@@ -44,7 +47,12 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
+#include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/controls.hpp"
+#include "unbound/state/ended_round.hpp"
+#include "unbound/state/projectile.hpp"
 #include "unbound/state/rules.hpp"
 #include "unbound/state/world.hpp"
 
@@ -74,10 +82,16 @@ class WelcomeHoldingChannel final : public Channel {
     bool hold = false;
     std::vector<Clock::time_point> hellos;
 
+    // Loses this share of what the host sends, never a Welcome that `hold` keeps.
+    int loss_percent = 0;
+    // The rounds whose k_fire went out past a held Welcome.
+    std::set<std::uint64_t> fires_past_the_welcome;
+
     void sendTo(PeerId peer, Bytes payload) override {
         if (hold && carriesAWelcome(payload)) {
             m_held.emplace_back(peer, std::move(payload));
-        } else {
+        } else if (static_cast<int>(m_random() % 100) >= loss_percent) {
+            if (hold && !m_held.empty()) noteFires(payload);
             m_inner.sendTo(peer, std::move(payload));
         }
     }
@@ -111,7 +125,20 @@ class WelcomeHoldingChannel final : public Channel {
                    e.bytes.front() == static_cast<std::byte>(MessageType::k_welcome);
         });
     }
+    void noteFires(Bytes const& payload) {
+        if (payload.empty() || messageType(payload) != MessageType::k_reliable) return;
+        for (ReliableEntry const& entry : decodeReliableBundle(payload).entries) {
+            if (entry.bytes.empty() ||
+                entry.bytes.front() != static_cast<std::byte>(MessageType::k_game_events)) {
+                continue;
+            }
+            for (NetGameEvent const& e : decodeGameEvents(entry.bytes)) {
+                if (e.kind == NetEventKind::k_fire) fires_past_the_welcome.insert(e.projectile_id);
+            }
+        }
+    }
     Channel& m_inner;
+    std::mt19937 m_random{0x5EED};
     std::vector<std::pair<PeerId, Bytes>> m_held;
 };
 
@@ -297,6 +324,64 @@ TEST_F(ClientMapWaitTest, AnAdminWithoutAnAgentIdStaysAdminWhenTheWelcomeIsLate)
     expectItSpawnsOnTheNewMap();
     ASSERT_EQ(m_host->clientIds().size(), 1u);
     EXPECT_TRUE(m_host->isAdmin(m_host->clientIds().front()));
+}
+
+// The shots reach the client ahead of the Welcome of their world; it must not lose them. The bots
+// stop firing before the Welcome is let through, so no later event can stand in for an early one.
+TEST_F(ClientMapWaitTest, ShotsFiredBeforeALateWelcomeAreSeenAfterItOverALossyLink) {
+    constexpr std::uint64_t k_bot = 100;
+    constexpr int k_bots = 4;
+    WorldState world;
+    for (int i = 0; i < k_bots; ++i) {
+        PlayerState bot = makeAgent(5'000.0 * i, 0.0, k_bot + static_cast<std::uint64_t>(i));
+        bot.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+            weapon::WeaponType::k_disc_launcher_m;
+        world.agents.push_back(bot);
+    }
+    m_link->loss_percent = 10;
+    m_link->hold = true;
+    saveMap(m_map, k_new_map);
+    m_host->changeMap(k_new_stem, m_map, world);
+
+    std::set<std::uint64_t> fired;
+    std::set<std::uint64_t> seen;
+    auto const note = [&] {
+        for (NetGameEvent const& e : toNetEvents(m_host->events())) {
+            if (e.kind == NetEventKind::k_fire) fired.insert(e.projectile_id);
+        }
+        SessionView const v = m_view.read();
+        if (v.session.map_name != k_new_map) return;
+        for (ProjectileState const& p : *v.projectiles) seen.insert(p.spawn.id);
+        for (EndedRound const& r : *v.ended_rounds) seen.insert(r.id);
+    };
+    for (int i = 0; i < k_bots; ++i) {
+        PlayerInputState shoot;
+        shoot.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+        shoot.controls.fire_held = true;
+        shoot.intents.fire_pressed = true;
+        // Upwards, so nobody is hit and the discs fly on.
+        shoot.controls.aim_target = Vec3Point<ExactLength>{exactLengthFromMm(5'000 * i), 0 * mm,
+                                                           exactLengthFromMm(400'000)};
+        m_host->setBotInput(k_bot + static_cast<std::uint64_t>(i), shoot);
+    }
+    for (int t = 0; t < 25; ++t) {
+        step();
+        note();
+    }
+    for (int i = 0; i < k_bots; ++i) {
+        m_host->setBotInput(k_bot + static_cast<std::uint64_t>(i), PlayerInputState{});
+    }
+    ASSERT_FALSE(fired.empty()) << "test setup: nobody fired";
+    ASSERT_GT(m_link->heldCount(), 0u) << "test setup: the Welcome was held back";
+    ASSERT_FALSE(m_link->fires_past_the_welcome.empty()) << "test setup: no shot overtook it";
+    EXPECT_TRUE(seen.empty()) << "the client has no Welcome yet";
+
+    m_link->release();
+    EXPECT_TRUE(until([&] {
+        note();
+        return std::ranges::includes(seen, fired);
+    })) << seen.size()
+        << " rounds seen of " << fired.size();
 }
 
 }  // namespace
