@@ -10,6 +10,7 @@ cc_library(
     hdrs = ["impair_relay.hpp"],
     deps = [
         "//src/unbound/net",
+        "//src/unbound/net:host_tag",
         "//tests/stress:link_conditioner",
     ],
 )

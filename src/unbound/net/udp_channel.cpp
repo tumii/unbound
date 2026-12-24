@@ -3,6 +3,7 @@
 #include "src/unbound/net/udp_channel.hpp"
 
 #include <cstdio>
+#include <memory>
 #include <optional>
 #include <random>
 #include <span>
@@ -19,13 +20,16 @@ namespace unbound {
 namespace {
 
 // The receive buffer: UDP's max payload, so a stranger's oversize datagram is read whole and
-// then judged, never truncated into something that looks valid.
+// then judged, never truncated into something that looks valid. receive() leaves it uncleared, so
+// only the bytes a datagram filled may be read.
 constexpr std::size_t k_max_datagram = 65536;
 
 // The admission token's wire size: a plain 8-byte little-endian value
 // trailing the app's own payload -- see UdpChannel's class comment.
 constexpr std::size_t k_token_bytes = 8;
 static_assert(k_token_bytes == k_transport_trailer_bytes);
+// The host's tag travels where a client's datagram has its token, so it fits the same reserve.
+static_assert(UdpChannel::k_host_tag_bytes <= k_transport_trailer_bytes);
 // Reserved leading byte for the server's out-of-band token-challenge reply.
 // MessageType (net/messages.hpp) starts numbering at 1, so 0 can never
 // collide with a real app message and is consumed entirely inside this
@@ -93,6 +97,25 @@ bool hasValidToken(std::byte const* data, std::size_t n, std::uint64_t token) {
     return n >= k_token_bytes && getTokenLE(data + (n - k_token_bytes)) == token;
 }
 
+// Writes `tag` little-endian over the last k_host_tag_bytes of `datagram`.
+void writeHostTagLE(std::vector<std::byte>& datagram, std::uint32_t tag) {
+    std::size_t const start = datagram.size() - UdpChannel::k_host_tag_bytes;
+    for (std::size_t i = 0; i < UdpChannel::k_host_tag_bytes; ++i) {
+        datagram[start + i] = static_cast<std::byte>((tag >> (8 * i)) & 0xFFU);
+    }
+}
+
+// Whether a received datagram holds at least one byte and then ends in `tag`, little-endian.
+bool endsInHostTag(std::byte const* data, std::size_t n, std::uint32_t tag) {
+    if (n < 1 + UdpChannel::k_host_tag_bytes) return false;
+    std::uint32_t value = 0;
+    for (std::size_t i = 0; i < UdpChannel::k_host_tag_bytes; ++i) {
+        value |= std::to_integer<std::uint32_t>(data[n - UdpChannel::k_host_tag_bytes + i])
+                 << (8 * i);
+    }
+    return value == tag;
+}
+
 // The 9-byte out-of-band token challenge: the reserved tag, then `token` little-endian. The only
 // reply an unverified sender ever gets (a token-less Hello or an unverified query).
 std::vector<std::byte> challengeDatagram(std::uint64_t token) {
@@ -139,6 +162,8 @@ UdpChannel::UdpChannel(UdpChannel&& other) noexcept
       m_peers_fixed(other.m_peers_fixed),
       m_next_peer_id(other.m_next_peer_id),
       m_latch_first_byte(other.m_latch_first_byte),
+      m_untagged_first_bytes(other.m_untagged_first_bytes),
+      m_host_tag_drops(other.m_host_tag_drops),
       m_full_reply(std::move(other.m_full_reply)),
       m_log_new_peers(other.m_log_new_peers),
       m_query_windows(std::move(other.m_query_windows)),
@@ -169,6 +194,8 @@ UdpChannel& UdpChannel::operator=(UdpChannel&& other) noexcept {
         m_peers_fixed = other.m_peers_fixed;
         m_next_peer_id = other.m_next_peer_id;
         m_latch_first_byte = other.m_latch_first_byte;
+        m_untagged_first_bytes = other.m_untagged_first_bytes;
+        m_host_tag_drops = other.m_host_tag_drops;
         m_full_reply = std::move(other.m_full_reply);
         m_log_new_peers = other.m_log_new_peers;
         m_query_windows = std::move(other.m_query_windows);
@@ -207,7 +234,11 @@ void UdpChannel::connectTo(std::string const& host, std::uint16_t port) {
     in_addr addr{};
     if (::inet_pton(AF_INET, host.c_str(), &addr) != 1) fail("inet_pton");
     m_peers.clear();
-    m_peers.push_back(Peer{k_server_peer, addr.s_addr /* already network order */, htons(port)});
+    m_peers.push_back(Peer{.id = k_server_peer,
+                           .addr = addr.s_addr,
+                           .port = htons(port),
+                           .host_tag = 0,
+                           .assembler = {}});
     m_peers_fixed = true;
 }
 
@@ -278,10 +309,34 @@ void UdpChannel::sendQuery(std::vector<std::byte> const& request) {
     sendToAddress(m_peers.front().addr, m_peers.front().port, datagram);
 }
 
+std::uint32_t UdpChannel::hostTag(std::uint64_t token) {
+    return static_cast<std::uint32_t>(avalanche(token));
+}
+
+void UdpChannel::setHostTags(std::span<std::uint8_t const> untagged_first_bytes) {
+    m_untagged_first_bytes.emplace();
+    for (std::uint8_t const first_byte : untagged_first_bytes) {
+        m_untagged_first_bytes->set(first_byte);
+    }
+}
+
+bool UdpChannel::isTaggedKind(std::byte first_byte) const {
+    return m_untagged_first_bytes &&
+           !m_untagged_first_bytes->test(std::to_integer<std::size_t>(first_byte));
+}
+
+bool UdpChannel::leavesTagged(std::vector<std::byte> const& datagram) const {
+    return m_latch_first_byte && !datagram.empty() && isTaggedKind(datagram.front());
+}
+
 void UdpChannel::sendTo(PeerId peer, std::vector<std::byte> payload) {
     for (Peer const& p : m_peers) {
         if (p.id != peer) continue;
-        for (std::vector<std::byte> const& d : wireDatagrams(payload, true)) {
+        for (std::vector<std::byte>& d : wireDatagrams(payload, true)) {
+            if (leavesTagged(d)) {
+                d.resize(d.size() + k_host_tag_bytes);
+                writeHostTagLE(d, p.host_tag);
+            }
             sendToAddress(p.addr, p.port, d);
         }
         return;
@@ -290,9 +345,15 @@ void UdpChannel::sendTo(PeerId peer, std::vector<std::byte> payload) {
 
 void UdpChannel::broadcast(std::vector<std::byte> payload) {
     if (m_peers.empty()) return;
-    std::vector<std::vector<std::byte>> const datagrams = wireDatagrams(payload, true);
+    std::vector<std::vector<std::byte>> datagrams = wireDatagrams(payload, true);
+    for (std::vector<std::byte>& d : datagrams) {
+        if (leavesTagged(d)) d.resize(d.size() + k_host_tag_bytes);
+    }
     for (Peer const& p : m_peers) {
-        for (std::vector<std::byte> const& d : datagrams) sendToAddress(p.addr, p.port, d);
+        for (std::vector<std::byte>& d : datagrams) {
+            if (leavesTagged(d)) writeHostTagLE(d, p.host_tag);
+            sendToAddress(p.addr, p.port, d);
+        }
     }
 }
 
@@ -365,13 +426,14 @@ std::vector<Datagram> UdpChannel::receive() {
     // returns control to the caller instead of spinning forever.
     constexpr std::size_t k_max_consecutive_errors = 64;
     std::vector<Datagram> out;
-    std::vector<std::byte> buf(k_max_datagram);
+    bool right_tag_seen_in_this_call = false;
+    auto const buf = std::make_unique_for_overwrite<std::byte[]>(k_max_datagram);
     for (std::size_t reads = 0, consecutive_errors = 0; reads < k_max_datagrams_per_receive;) {
         sockaddr_in src{};
         platform::SocketLen src_len = sizeof(src);
         platform::SocketSSize const n =
-            ::recvfrom(m_fd, platform::recvBuffer(buf.data()), platform::bufferLen(buf.size()), 0,
-                       reinterpret_cast<sockaddr*>(&src), &src_len);
+            ::recvfrom(m_fd, platform::recvBuffer(buf.get()), platform::bufferLen(k_max_datagram),
+                       0, reinterpret_cast<sockaddr*>(&src), &src_len);
         if (n < 0) {
             platform::SocketError const error = platform::lastSocketError();
             if (error == platform::SocketError::k_interrupted ||
@@ -398,10 +460,23 @@ std::vector<Datagram> UdpChannel::receive() {
             // Client side: the server's out-of-band token-challenge reply,
             // recognized by its reserved tag -- never delivered to the app, and
             // it replaces the learned token only while challenges are accepted
-            // (see setAcceptChallenge).
+            // (see setAcceptChallenge) and none of this call's datagrams has
+            // shown yet that the learned token is right (see setHostTags).
             if (m_peers_fixed && un == 1 + k_token_bytes && buf[0] == k_token_challenge_tag) {
-                if (m_accept_challenge) m_learned_token = getTokenLE(&buf[1]);
+                if (m_accept_challenge && !right_tag_seen_in_this_call)
+                    m_learned_token = getTokenLE(&buf[1]);
                 continue;
+            }
+            // Client side, proof of origin (see setHostTags): judged per wire datagram, so a
+            // forged fragment never reaches the assembler.
+            if (m_peers_fixed && m_untagged_first_bytes && m_learned_token &&
+                (un < 1 || isTaggedKind(buf[0]))) {
+                if (!endsInHostTag(buf.get(), un, hostTag(*m_learned_token))) {
+                    ++m_host_tag_drops;
+                    continue;
+                }
+                right_tag_seen_in_this_call = true;
+                payload_len = un - k_host_tag_bytes;
             }
             // Server side, admission-token enforcement on: every datagram from
             // an already-admitted peer is still checked against the token
@@ -412,12 +487,12 @@ std::vector<Datagram> UdpChannel::receive() {
             if (m_latch_first_byte) {
                 std::uint64_t const expected =
                     tokenForAddress(m_session_secret, src.sin_addr.s_addr, src.sin_port);
-                if (!hasValidToken(buf.data(), un, expected)) continue;
+                if (!hasValidToken(buf.get(), un, expected)) continue;
                 payload_len = un - k_token_bytes;
             }
             m_bytes_received.fetch_add(un, std::memory_order_relaxed);
             std::optional<std::vector<std::byte>> whole =
-                known->assembler.accept(std::span<std::byte const>(buf.data(), payload_len));
+                known->assembler.accept(std::span<std::byte const>(buf.get(), payload_len));
             if (whole) out.push_back(Datagram{from, std::move(*whole)});
             continue;
         } else {
@@ -433,7 +508,7 @@ std::vector<Datagram> UdpChannel::receive() {
                     if (un < 1 + k_token_bytes) continue;
                     std::uint64_t const expected =
                         tokenForAddress(m_session_secret, src.sin_addr.s_addr, src.sin_port);
-                    if (!hasValidToken(buf.data(), un, expected)) {
+                    if (!hasValidToken(buf.get(), un, expected)) {
                         sendToAddress(src.sin_addr.s_addr, src.sin_port,
                                       challengeDatagram(expected));
                         continue;
@@ -467,7 +542,7 @@ std::vector<Datagram> UdpChannel::receive() {
             if (m_latch_first_byte) {
                 std::uint64_t const expected =
                     tokenForAddress(m_session_secret, src.sin_addr.s_addr, src.sin_port);
-                if (!hasValidToken(buf.data(), un, expected)) {
+                if (!hasValidToken(buf.get(), un, expected)) {
                     sendToAddress(src.sin_addr.s_addr, src.sin_port, challengeDatagram(expected));
                     continue;
                 }
@@ -483,7 +558,13 @@ std::vector<Datagram> UdpChannel::receive() {
             AdmissionDecision const decision = admitNewPeer(src.sin_addr.s_addr, src.sin_port);
             if (!decision.admit) continue;
             from = PeerId{m_next_peer_id++};
-            m_peers.push_back(Peer{from, src.sin_addr.s_addr, src.sin_port, {}});
+            std::uint64_t const token =
+                tokenForAddress(m_session_secret, src.sin_addr.s_addr, src.sin_port);
+            m_peers.push_back(Peer{.id = from,
+                                   .addr = src.sin_addr.s_addr,
+                                   .port = src.sin_port,
+                                   .host_tag = hostTag(token),
+                                   .assembler = {}});
             if (m_log_new_peers && decision.first_of_window) {
                 char address_text[INET_ADDRSTRLEN] = {};
                 ::inet_ntop(AF_INET, &src.sin_addr, address_text, sizeof(address_text));
@@ -497,9 +578,7 @@ std::vector<Datagram> UdpChannel::receive() {
             }
         }
         m_bytes_received.fetch_add(un, std::memory_order_relaxed);
-        out.push_back(Datagram{
-            from, std::vector<std::byte>(buf.begin(),
-                                         buf.begin() + static_cast<std::ptrdiff_t>(payload_len))});
+        out.push_back(Datagram{from, std::vector<std::byte>(buf.get(), buf.get() + payload_len)});
     }
     return out;
 }

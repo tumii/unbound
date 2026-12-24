@@ -37,6 +37,7 @@
 #include "src/unbound/net/beam_hit.hpp"
 #include "src/unbound/net/delay_stream.hpp"
 #include "src/unbound/net/game_events.hpp"
+#include "src/unbound/net/host_tag.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
 #include "src/unbound/net/round_listing.hpp"
@@ -227,6 +228,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         encodePlayerInfo(toAgentIdentity(local_identity, k_ego_agent_id));
     UdpChannel link;
     link.connectTo(host_address, port);
+    link.setHostTags(k_untagged_host_messages);
     std::printf("[net] connecting to udp/%s:%u ...\n", host_address.c_str(), port);
 
     constexpr std::size_t k_input_log_capacity = 256;
@@ -336,7 +338,6 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     std::string last_announced_map_name = initial_map_name;
     bool match_state_since_map = false;
     auto last_hello = std::chrono::steady_clock::now() - std::chrono::seconds(60);
-    // ISSUE 26-12-11-69 a forged session info opens the re-handshake window to a forged refusal
     auto const adopt_session_info = [&](std::vector<std::byte> const& datagram) {
         SessionInfoData const info = decodeSessionInfo(datagram);
         announced_constraint = info.constraint;
@@ -788,8 +789,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         if (mode_changes != shown_mode_changes) watching_by_choice = false;
     };
     // Server-liveness watchdog: snapshots normally arrive at 20 Hz, so ANY
-    // stretch of k_server_timeout with zero datagrams means the host is gone
-    // (crashed, killed, or the network dropped). The client then freezes the
+    // stretch of k_server_timeout without a datagram that proves the host alive
+    // (provesHostAlive: not a refusal, nor a k_reliable of another epoch) means
+    // it is gone (crashed, killed, or the network dropped). The client then freezes the
     // rendered world and Hellos on a slow cadence until the host answers --
     // whether it merely blipped (it still knows our agent) or restarted (we
     // get the unspawned sentinel and go through the picker again).
@@ -828,7 +830,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         // stream resets nothing.
         bool reliable_restart_pending = awaitsReliableRestart(joiner_link);
         for (auto& [from, raw] : link.receive()) {
-            last_server_datagram = std::chrono::steady_clock::now();
+            if (provesHostAlive(joiner_link, raw)) {
+                last_server_datagram = std::chrono::steady_clock::now();
+            }
             try {
                 if (!raw.empty()) {
                     MessageType const raw_type = messageType(raw);

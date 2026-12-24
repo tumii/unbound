@@ -3,11 +3,13 @@
 #pragma once
 
 #include <atomic>
+#include <bitset>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -29,7 +31,8 @@ namespace unbound {
 ///   per-channel message id counter that starts at a random value: up to k_max_whole_payload_bytes
 ///   it is one datagram, unchanged; a larger one travels as fragments. No datagram on the wire
 ///   exceeds k_max_datagram_bytes, admission token included (the token is appended to EACH
-///   fragment, and checked and stripped per datagram before reassembly). receive() passes every
+///   fragment, and checked and stripped per datagram before reassembly). A host's tag (below) uses
+///   the same reserve of k_transport_trailer_bytes. receive() passes every
 ///   datagram from a known peer through that peer's FragmentAssembler and returns only whole
 ///   messages, so the Channel contract holds for any payload up to k_max_message_bytes, both ways.
 ///   Out-of-band query replies are fragmented the same way; a connectTo channel reassembles them.
@@ -70,6 +73,13 @@ namespace unbound {
 ///   - Out-of-band queries (setQueryResponder) carry the same address-bound token as a trailer
 ///     (sendQuery); an unverified one gets only the 9-byte challenge.
 ///     A client channel learns a token from a challenge only while setAcceptChallenge allows it.
+///   - Host tag (setHostTags, both ends): the way back from host to client. The host ends its
+///     datagrams to an admitted peer with a 4-byte tag computed from that peer's admission token,
+///     and a client that has learned its token drops what lacks the tag. Someone who forges the
+///     host's address but cannot read the traffic knows neither, so none of his datagrams gets
+///     past, except the kinds the app lets travel untagged. It does not stop who can read the
+///     traffic, nor forgeries before the first challenge or, through a forged challenge, while
+///     challenges are accepted.
 ///   - Full table (setFullReply): while k_max_peers peers exist, a sender whose datagram would
 ///     otherwise open a peer gets the reply the app set, or silence without one.
 ///
@@ -145,7 +155,7 @@ class UdpChannel : public Channel {
     ///   the reply arrives. Counts towards bytesSent like any datagram. While challenges are
     ///   accepted (setAcceptChallenge), receive() treats every 9-byte datagram from the peer whose
     ///   first byte is the challenge tag 0x00 as a challenge: it is never delivered and its last
-    ///   8 bytes replace the learned token.
+    ///   8 bytes replace the learned token (setHostTags names the one exception).
     void sendQuery(std::vector<std::byte> const& request);
 
     /// \brief True iff \p host is a dotted-quad IPv4 literal connectTo accepts ("10.0.0.2").
@@ -166,9 +176,10 @@ class UdpChannel : public Channel {
     /// \brief Client side (connectTo): whether receive() consumes a token challenge from the peer.
     /// \detail On (the default): every 9-byte datagram from the connectTo peer whose first byte is
     ///   the challenge tag is consumed: never delivered, and its last 8 bytes replace the learned
-    ///   token. Off: such a datagram is dropped: never delivered and the learned token unchanged.
-    ///   Every other datagram is unaffected either way. On a channel without connectTo it has no
-    ///   effect.
+    ///   token. With setHostTags, one behind a rightly tagged datagram of the same receive() call
+    ///   is ignored. Off: such a datagram is dropped: never delivered and the learned token
+    ///   unchanged. Every other datagram is unaffected either way. On a channel without connectTo
+    ///   it has no effect.
     void setAcceptChallenge(bool accept) { m_accept_challenge = accept; }
 
     /// \brief Server side: only datagrams whose first byte equals `first_byte`
@@ -178,6 +189,42 @@ class UdpChannel : public Channel {
     ///   admission token (see the class comment): every datagram that could open
     ///   or use a slot is now required to carry it.
     void setLatchFilter(std::uint8_t first_byte) { m_latch_first_byte = first_byte; }
+
+    /// \brief Bytes of the tag behind a host datagram, see setHostTags.
+    static constexpr std::size_t k_host_tag_bytes = 4;
+
+    /// \brief The tag a host puts behind its datagrams to the peer whose admission token is
+    ///   `token`; on the wire little-endian. Pure.
+    [[nodiscard]] static std::uint32_t hostTag(std::uint64_t token);
+
+    /// \brief Turns on the proof of origin on datagrams from host to client. Both ends must call
+    ///   it with the same bytes, before the first datagram is sent or received.
+    /// \pre `untagged_first_bytes` holds neither the challenge tag 0x00 nor k_fragment_tag.
+    /// \detail Judged per wire datagram, so each fragment on its own. A datagram whose first byte
+    ///   is in `untagged_first_bytes` travels unchanged.
+    ///   Host (a channel with setLatchFilter): sendTo and broadcast append hostTag of the receiving
+    ///   peer's own token to every other datagram; an empty payload travels empty. Challenges, the
+    ///   full reply and query replies are never tagged. Without setLatchFilter nothing is tagged.
+    ///   Client (a channel with connectTo): once a token is learned, every other datagram from the
+    ///   peer that is no challenge must be at least 1 + k_host_tag_bytes long and end in hostTag of
+    ///   the learned token; receive() removes the tag before reassembly. One that does not, an
+    ///   empty one included, is dropped: not delivered, not in bytesReceived, no effect on
+    ///   reassembly, counted in hostTagDrops(). Before a token is learned, everything passes
+    ///   unchanged.
+    ///   A challenge that comes behind a datagram whose tag was right in the same receive() call
+    ///   is ignored, also while challenges are accepted (setAcceptChallenge): not delivered, the
+    ///   learned token unchanged, not counted. A datagram that travels untagged has no such effect.
+    ///   Every 9-byte datagram starting with 0x00 counts as a challenge, so a payload of 5 bytes
+    ///   starting with 0x00 does not arrive; no MessageType starts so.
+    ///   It proves that the sender knows the token, so it stops a sender who cannot read the
+    ///   traffic; it does not stop one who can.
+    ///   The setting, the learned token and hostTagDrops() survive a move of the channel. A second
+    ///   call replaces the bytes.
+    void setHostTags(std::span<std::uint8_t const> untagged_first_bytes);
+
+    /// \brief Datagrams from the connectTo peer dropped for a missing or wrong tag, since
+    ///   construction.
+    [[nodiscard]] std::uint64_t hostTagDrops() const { return m_host_tag_drops; }
 
     /// \brief Server side: what a sender gets whose verified first datagram finds a full table.
     /// \detail Only with setLatchFilter on. A datagram that would open a new peer (right first
@@ -264,9 +311,14 @@ class UdpChannel : public Channel {
     ///   (platform::requestSocketBuffers; Linux caps the grant at net.core.wmem_max / rmem_max).
     [[nodiscard]] platform::SocketBufferSizes socketBuffers() const { return m_socket_buffers; }
 
-    /// Payload bytes the socket accepted for sending (every datagram, its token trailer included),
+    /// Payload bytes the socket accepted for sending (every datagram, its token or tag included),
     /// since construction.
     std::uint64_t bytesSent() const { return m_bytes_sent.load(std::memory_order_relaxed); }
+    /// \brief Wire payload bytes of the datagrams accepted from peers, each with its token or tag,
+    ///   since construction.
+    /// \detail A fragment counts when it arrives, whether or not its message ever completes; on a
+    ///   server so does the datagram that admits its sender. Nothing else counts: challenges,
+    ///   queries, and whatever is dropped for its sender, token or tag.
     std::uint64_t bytesReceived() const { return m_bytes_received.load(std::memory_order_relaxed); }
 
    private:
@@ -274,6 +326,7 @@ class UdpChannel : public Channel {
         PeerId id = PeerId::k_none;
         std::uint32_t addr = 0;       // network byte order
         std::uint16_t port = 0;       // network byte order
+        std::uint32_t host_tag = 0;   ///< hostTag of this peer's token; unused on a client
         FragmentAssembler assembler;  ///< this peer's incomplete incoming messages
     };
 
@@ -285,6 +338,13 @@ class UdpChannel : public Channel {
     std::vector<std::vector<std::byte>> wireDatagrams(std::vector<std::byte> const& payload,
                                                       bool with_token);
 
+    /// \brief Whether a host datagram with this first byte carries a tag; false without
+    ///   setHostTags.
+    [[nodiscard]] bool isTaggedKind(std::byte first_byte) const;
+    /// \brief Whether sendTo and broadcast tag `datagram`, a wire datagram with or without its tag
+    ///   already behind it; see setHostTags.
+    [[nodiscard]] bool leavesTagged(std::vector<std::byte> const& datagram) const;
+
     platform::SocketHandle m_fd = platform::k_invalid_socket;
     std::vector<Peer> m_peers;
     bool m_peers_fixed = false;  // connectTo was called -> admit nobody else
@@ -292,6 +352,9 @@ class UdpChannel : public Channel {
     /// \brief The first byte a datagram from an unknown address must carry to be admitted; see
     ///   setLatchFilter.
     std::optional<std::uint8_t> m_latch_first_byte;
+    /// \brief The first bytes that travel without a tag; unset = no tags, see setHostTags.
+    std::optional<std::bitset<256>> m_untagged_first_bytes;
+    std::uint64_t m_host_tag_drops = 0;   ///< see hostTagDrops
     std::vector<std::byte> m_full_reply;  ///< see setFullReply; empty = no reply
     /// \brief Whether each newly admitted peer is logged; see setLogNewPeers.
     bool m_log_new_peers = false;

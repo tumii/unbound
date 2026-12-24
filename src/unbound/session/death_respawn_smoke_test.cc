@@ -18,6 +18,7 @@
 
 #include "gtest/gtest.h"
 #include "src/unbound/audio/sound_queue.hpp"
+#include "src/unbound/net/host_tag.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/peer.hpp"
 #include "src/unbound/net/reliable_bundle.hpp"
@@ -281,6 +282,7 @@ class SpawnRequestTap {
    public:
     explicit SpawnRequestTap(std::uint16_t host_port) {
         m_back.connectTo("127.0.0.1", host_port);
+        m_back.setHostTags(k_untagged_host_messages);
         m_thread = std::jthread([this](std::stop_token stop) { run(stop); });
     }
     [[nodiscard]] std::uint16_t port() const { return m_front.localPort(); }

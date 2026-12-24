@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "src/unbound/net/fragment.hpp"
+#include "src/unbound/net/host_tag.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/platform/paths.hpp"
@@ -192,8 +193,8 @@ void printTypeTable(char const* title, std::array<unbound::MessageTally, 256> co
 }
 
 void printTrafficSummary(unbound::TrafficTally const& all, double client_seconds,
-                         double mean_max_gap_ms, bool tally,
-                         std::string const& host_reliable_line) {
+                         double mean_max_gap_ms, bool tally, std::string const& host_reliable_line,
+                         std::uint64_t host_tag_drops) {
     printTypeTable("Received payload by type (all clients):", all.by_type);
     printTypeTable("Inside reliable bundles:", all.inner_by_type);
     printTypeTable("Sent payload by type (all clients):", all.sent_by_type);
@@ -255,6 +256,7 @@ void printTrafficSummary(unbound::TrafficTally const& all, double client_seconds
                     ? static_cast<double>(all.reliable_early) / static_cast<double>(delivered)
                     : 0.0);
     std::printf("%s\n", host_reliable_line.c_str());
+    std::printf("Host tag drops: %llu\n", static_cast<unsigned long long>(host_tag_drops));
     if (!tally) return;
     auto const& d = all.delta_part_bytes;
     std::printf(
@@ -309,6 +311,7 @@ int main(int argc, char** argv) {
 
     unbound::UdpChannel server_link(args.port);
     server_link.setLatchFilter(static_cast<std::uint8_t>(unbound::MessageType::k_hello));
+    server_link.setHostTags(unbound::k_untagged_host_messages);
     server_link.setFullReply(unbound::encodeJoinRefused(unbound::JoinRefusalReason::k_server_full));
 
     unbound::WorldState world;
@@ -461,6 +464,7 @@ int main(int argc, char** argv) {
     unbound::TrafficTally all_traffic;
     double sum_max_gap_ms = 0.0;
     int gap_clients = 0;
+    std::uint64_t host_tag_drops = 0;
     for (int i = 0; i < args.num_clients; ++i) {
         auto const& m = clients[i].metrics();
         all_traffic.merge(m.traffic);
@@ -469,6 +473,7 @@ int main(int argc, char** argv) {
             ++gap_clients;
         }
         total_deaths += m.deaths;
+        host_tag_drops += m.host_tag_drops;
         total_snaps += m.snapshots_received;
         if (m.max_rtt_ms > worst_rtt) worst_rtt = m.max_rtt_ms;
     }
@@ -494,7 +499,8 @@ int main(int argc, char** argv) {
         all_traffic, static_cast<double>(args.num_clients) * args.duration_s,
         gap_clients > 0 ? sum_max_gap_ms / gap_clients : 0.0, args.tally,
         "Reliable host refusals: refused=" + std::to_string(host.reliableSendsRefused()) +
-            " events_shed=" + std::to_string(host.gameEventBatchesShed()));
+            " events_shed=" + std::to_string(host.gameEventBatchesShed()),
+        host_tag_drops);
 
     if (!args.report_path.empty()) {
         std::printf("CSV report: %s\n", args.report_path.c_str());

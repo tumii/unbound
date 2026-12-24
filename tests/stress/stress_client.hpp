@@ -84,6 +84,9 @@ struct StressClientMetrics {
     std::int64_t bytes_sent = 0;
     /// Bytes the client's socket received, counted before the down conditioner can drop or delay.
     std::int64_t bytes_received = 0;
+    /// \brief Datagrams from the host the client's socket dropped for a missing or wrong host tag
+    ///   (UdpChannel::hostTagDrops); 0 against an honest host. Set when run() returns.
+    std::uint64_t host_tag_drops = 0;
     /// \brief Mean round trip of the pongs received, in ms; 0 when no pong arrived.
     /// \detail Measured from the clock reading stored in the ping, taken before the ping enters
     ///   the up conditioner, to the loop iteration that processes the pong after the down
