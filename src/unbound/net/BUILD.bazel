@@ -548,6 +548,7 @@ cc_test(
         "//src/unbound/server:game_host",
         "//src/unbound/server:game_server",
         "//src/unbound/sync:serialization",
+        "//src/unbound/sync:snapshot_groups",
         "//src/unbound/testing:net_test_util",
         "//src/unbound/testing:snapshot_receiver",
         "//src/unbound/visibility:knowledge",

@@ -18,6 +18,7 @@
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/sync/serialization.hpp"
+#include "src/unbound/sync/snapshot_groups.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/testing/snapshot_receiver.hpp"
 #include "src/unbound/visibility/knowledge.hpp"
@@ -624,7 +625,7 @@ TEST(NetSessionTest, CorrectionsAreNoOpsWhenPredictionIsPerfect) {
 
 // A disc jumper on lean snapshots: the ego fires a disc at its feet every 40 ticks over a lossless
 // latency-only link; three of every four received snapshots are applied lean (projectiles and
-// explosions cleared, as the host's lean cut carries none), the fourth full. The prediction is
+// explosions cleared), the fourth full. The prediction is
 // exact, so every apply, lean or full, leaves the client's world unchanged.
 TEST(NetSessionTest, LeanAndFullAppliesAreNoOpsForAnOwnDiscJumper) {
     GameMap const map = makeFlatMap();
@@ -2645,10 +2646,10 @@ TEST(NetSessionTest, RoamJoinerSpectatingThenRejoiningKeepsAPresentRow) {
 }
 
 // GameHost::changeMap's own contract with two connected joiners: both keep their agent id across
-// the change but lose their body, the very next snapshot each receives afterwards is a FULL, no
+// the change but lose their body, the very next snapshot each receives afterwards names no base, no
 // reservation survives, a fresh spawn request still works on the new map, and serverInfo() is
 // updated to the new map's wire form.
-TEST(NetSessionTest, ChangeMapReWelcomesBothJoinersBodilessAndTheNextSnapshotIsFull) {
+TEST(NetSessionTest, ChangeMapReWelcomesBothJoinersBodilessAndTheNextSnapshotNamesNoBase) {
     GameMap const map = makeFlatMap();
     WorldState initial;
     initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
@@ -2678,11 +2679,15 @@ TEST(NetSessionTest, ChangeMapReWelcomesBothJoinersBodilessAndTheNextSnapshotIsF
 
     bool welcome_a = false;
     bool welcome_b = false;
-    bool full_after_a = false;
-    bool full_after_b = false;
+    bool snapshot_a = false;
+    bool snapshot_b = false;
     TestSnapshotReceiver a_snapshots;
     TestSnapshotReceiver b_snapshots;
-    for (int t = 0; t < 40 && !(full_after_a && full_after_b); ++t) {
+    auto const expect_first = [](std::vector<std::byte> const& dg, ReceivedSnapshot const& got) {
+        EXPECT_FALSE(decodeSnapshotPartHeader(dg).base_tick_ns.has_value());
+        EXPECT_EQ(got.sections, k_joined_snapshot_sections);
+    };
+    for (int t = 0; t < 40 && !(snapshot_a && snapshot_b); ++t) {
         link.advance();
         host.tick();
         for (auto const& [from, dg] : link.client().receive()) {
@@ -2691,9 +2696,9 @@ TEST(NetSessionTest, ChangeMapReWelcomesBothJoinersBodilessAndTheNextSnapshotIsF
                 welcome_a = true;
                 (void)a_snapshots.receive(dg);
             } else if (std::optional<ReceivedSnapshot> const received = a_snapshots.receive(dg)) {
-                SnapshotSections const sections = received->sections;
-                if (welcome_a && (sections & SnapshotSections::k_full) == SnapshotSections::k_full)
-                    full_after_a = true;
+                if (!welcome_a || snapshot_a) continue;
+                snapshot_a = true;
+                expect_first(dg, *received);
             }
         }
         for (auto const& [from, dg] : second_link.receive()) {
@@ -2702,16 +2707,16 @@ TEST(NetSessionTest, ChangeMapReWelcomesBothJoinersBodilessAndTheNextSnapshotIsF
                 welcome_b = true;
                 (void)b_snapshots.receive(dg);
             } else if (std::optional<ReceivedSnapshot> const received = b_snapshots.receive(dg)) {
-                SnapshotSections const sections = received->sections;
-                if (welcome_b && (sections & SnapshotSections::k_full) == SnapshotSections::k_full)
-                    full_after_b = true;
+                if (!welcome_b || snapshot_b) continue;
+                snapshot_b = true;
+                expect_first(dg, *received);
             }
         }
     }
     EXPECT_TRUE(welcome_a) << "joiner a was never re-Welcomed";
     EXPECT_TRUE(welcome_b) << "joiner b was never re-Welcomed";
-    EXPECT_TRUE(full_after_a) << "the next snapshot after a map change must be a FULL";
-    EXPECT_TRUE(full_after_b);
+    EXPECT_TRUE(snapshot_a) << "no snapshot after the re-Welcome";
+    EXPECT_TRUE(snapshot_b) << "no snapshot after the re-Welcome";
 
     // A fresh spawn request on the new map still works, for the id it kept.
     link.client().send(

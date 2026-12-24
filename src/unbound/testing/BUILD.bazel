@@ -78,6 +78,20 @@ cc_library(
     ],
 )
 
+# What a joined client is sent of a world, for the snapshot tests of sync and server.
+cc_library(
+    name = "sent_world",
+    testonly = True,
+    hdrs = ["sent_world.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//unbound/game:deployable",
+        "//unbound/game:flag",
+        "//unbound/state:projectile",
+        "//unbound/state:world",
+    ],
+)
+
 cc_test(
     name = "structure_fixtures_test",
     srcs = ["structure_fixtures_test.cc"],

@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
+#include <map>
 #include <optional>
 #include <set>
 #include <stdexcept>
@@ -21,11 +22,11 @@
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/sync/snapshot_records.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
+#include "src/unbound/testing/sent_world.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/game/deployable.hpp"
-#include "unbound/kinematics/remote_round.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/deployable.hpp"
@@ -158,22 +159,6 @@ Scene makeScene() {
 Scene const& scene() {
     static Scene const k_scene = makeScene();
     return k_scene;
-}
-
-/// The world `viewer` is sent of `w`: no explosions, the rounds no agent minted, then its own.
-WorldState sentWorld(WorldState const& w, Viewer viewer) {
-    WorldState sent = w;
-    sent.explosions.clear();
-    sent.projectiles.clear();
-    for (ProjectileState const& p : w.projectiles) {
-        if (!isAgentMintedProjectileId(p.spawn.id)) sent.projectiles.push_back(p);
-    }
-    for (ProjectileState const& p : w.projectiles) {
-        if (isAgentMintedProjectileId(p.spawn.id) && viewer && p.spawn.owner == *viewer) {
-            sent.projectiles.push_back(p);
-        }
-    }
-    return sent;
 }
 
 /// How many own rounds `viewer` has in `snapshot`.
@@ -505,6 +490,195 @@ TEST(SnapshotGroupsCountTest, SixtyFourViewersOnThreeBasesEncodeEachAgentOncePer
         (void)count.of(id, SnapshotDeltaBase{bases[id % k_bases], id});
     }
     EXPECT_EQ(count.total(), k_bases * k_agents + k_agents + own_rounds);
+}
+
+// --- own rounds ---
+
+constexpr std::uint64_t k_shooter = 1;   // a body and rounds
+constexpr std::uint64_t k_unarmed = 2;   // a body, no round
+constexpr std::uint64_t k_bot = 3;       // a body and rounds, but no viewer
+constexpr std::uint64_t k_bodiless = 7;  // rounds, no body
+
+constexpr std::uint64_t shotId(std::uint64_t owner, std::uint32_t n) { return (owner << 32) | n; }
+
+/// The `n`-th round `owner` fired.
+ProjectileState shot(std::uint64_t owner, std::uint32_t n) {
+    ProjectileState p = ball(n);
+    p.spawn.owner = owner;
+    p.spawn.id = shotId(owner, n);
+    return p;
+}
+
+/// A round no agent minted that `owner` owns, as a turret's its placer.
+ProjectileState turretRound(std::uint64_t owner, std::uint32_t n) {
+    ProjectileState p = ball(n);
+    p.spawn.owner = owner;
+    return p;
+}
+
+ProjectileState moved(ProjectileState p) {
+    p.live.prev_position = p.live.position;
+    p.live.position.z -= 100 * mm;
+    return p;
+}
+
+/// Two snapshots 50 ms apart. From the base to the target each of k_shooter, k_bodiless and the
+/// turrets has a round that is gone, one that moved and one that is new; in the target the rounds
+/// of k_shooter stand before, between and after the turret rounds.
+struct RoundsScene {
+    WorldState base_world;
+    WorldState target_world;
+    SharedSnapshot base;
+    SharedSnapshot target;
+};
+
+RoundsScene makeRoundsScene() {
+    WorldState w;
+    for (std::uint64_t const id : {k_shooter, k_unarmed, k_bot}) {
+        w.agents.push_back(makeAgent(static_cast<double>(id) * 3000.0, 0.0, id));
+    }
+    w.deployables = {box(1)};
+    RoundsScene s;
+    s.base_world = w;
+    s.base_world.tick = tickFromNanos(100'000'000);
+    s.base_world.projectiles = {shot(k_shooter, 1),  shot(k_bodiless, 1), ball(1),
+                                shot(k_bot, 1),      shot(k_shooter, 2),  ball(2),
+                                shot(k_bodiless, 2), shot(k_shooter, 3)};
+    s.target_world = w;
+    s.target_world.tick = tickFromNanos(150'000'000);
+    s.target_world.projectiles = {
+        shot(k_bodiless, 4),       moved(shot(k_shooter, 2)), moved(ball(2)),
+        moved(shot(k_bot, 1)),     shot(k_shooter, 3),        moved(shot(k_bodiless, 2)),
+        turretRound(k_shooter, 3), shot(k_shooter, 4),        shot(k_bodiless, 3)};
+    Ids const viewers{k_bodiless, k_nobody, k_shooter, k_unarmed};
+    s.base = makeSharedSnapshot(s.base_world, viewers);
+    s.target = makeSharedSnapshot(s.target_world, viewers);
+    return s;
+}
+
+std::vector<Viewer> roundsViewers() {
+    return {std::nullopt, k_shooter, k_unarmed, k_bodiless, k_nobody};
+}
+
+Ids roundIds(SnapshotRecords const& r) {
+    Ids ids;
+    for (SnapshotRecord const& p : section(r, RecordSection::k_projectiles)) ids.push_back(p.key);
+    return ids;
+}
+
+/// The records `parts` stand for on `base`.
+SnapshotRecords decoded(Parts const& parts, std::optional<SnapshotDeltaBase> const& base) {
+    std::vector<SnapshotRecords> out;
+    for (std::vector<std::byte> const& part : parts) {
+        out.push_back(decodeRecordDelta(baseRecords(base), part, k_coding));
+    }
+    return joinRecordParts(out);
+}
+
+TEST(OwnRoundsTest, AViewersRecordsAreTheRoundsNoAgentMintedThenItsOwnInWorldOrder) {
+    RoundsScene const s = makeRoundsScene();
+    for (Viewer const v : roundsViewers()) {
+        SCOPED_TRACE(v ? std::to_string(*v) : "none");
+        EXPECT_EQ(
+            viewerRecords(s.base, v),
+            snapshotRecords(sentWorld(s.base_world, v), k_joined_snapshot_sections, nullptr, v));
+        EXPECT_EQ(
+            viewerRecords(s.target, v),
+            snapshotRecords(sentWorld(s.target_world, v), k_joined_snapshot_sections, nullptr, v));
+    }
+    EXPECT_EQ(roundIds(viewerRecords(s.target, k_shooter)),
+              (Ids{ball(2).spawn.id, ball(3).spawn.id, shotId(k_shooter, 2), shotId(k_shooter, 3),
+                   shotId(k_shooter, 4)}));
+}
+
+TEST(OwnRoundsTest, OnlyAViewerWithRoundsHasAnEntryWithOrWithoutABody) {
+    RoundsScene const s = makeRoundsScene();
+    std::multiset<std::uint64_t> viewers;
+    for (ViewerRounds const& v : s.target.own_rounds) {
+        viewers.insert(v.viewer);
+        EXPECT_FALSE(v.records.empty()) << v.viewer;
+    }
+    EXPECT_EQ(viewers, (std::multiset<std::uint64_t>{k_shooter, k_bodiless}));
+}
+
+TEST(OwnRoundsTest, ARoundWhoseOwnerIsNoViewerIsInNobodysRecords) {
+    RoundsScene const s = makeRoundsScene();
+    std::vector<Viewer> viewers = roundsViewers();
+    viewers.emplace_back(k_bot);
+    for (Viewer const v : viewers) {
+        Ids const ids = roundIds(viewerRecords(s.target, v));
+        EXPECT_EQ(std::ranges::count(ids, shotId(k_bot, 1)), 0);
+    }
+}
+
+TEST(OwnRoundsTest, PartsEqualTheOraclesOnEveryBaseAndDecodeToTheViewersRecords) {
+    RoundsScene const s = makeRoundsScene();
+    std::vector<std::optional<SnapshotDeltaBase>> bases{std::nullopt};
+    for (Viewer const base_viewer : roundsViewers()) {
+        bases.emplace_back(SnapshotDeltaBase{s.base, base_viewer});
+        bases.emplace_back(SnapshotDeltaBase{s.target, base_viewer});
+    }
+    SnapshotGroups groups(s.target);
+    for (Viewer const viewer : roundsViewers()) {
+        for (std::size_t b = 0; b < bases.size(); ++b) {
+            for (std::size_t const limit : k_limits) {
+                SCOPED_TRACE(describe(Request{viewer, bases[b], limit}) + " base " +
+                             std::to_string(b));
+                std::optional<Parts> const got = groups.parts(viewer, bases[b], limit);
+                ASSERT_TRUE(got.has_value());
+                EXPECT_TRUE(got == oracleParts(s.target, viewer, bases[b], limit));
+                EXPECT_TRUE(decoded(*got, bases[b]) == viewerRecords(s.target, viewer));
+            }
+        }
+    }
+}
+
+TEST(OwnRoundsTest, TwoViewersNeverGetEachOthersRoundsInEitherOrderOfAsking) {
+    RoundsScene const s = makeRoundsScene();
+    Ids const turrets{ball(2).spawn.id, ball(3).spawn.id};
+    std::map<std::uint64_t, Ids> want{{k_shooter, turrets}, {k_bodiless, turrets}};
+    for (std::uint32_t const n : {2U, 3U, 4U}) want[k_shooter].push_back(shotId(k_shooter, n));
+    for (std::uint32_t const n : {4U, 2U, 3U}) want[k_bodiless].push_back(shotId(k_bodiless, n));
+    for (Ids const& order : {Ids{k_shooter, k_bodiless}, Ids{k_bodiless, k_shooter}}) {
+        SnapshotGroups groups(s.target);
+        for (std::uint64_t const viewer : order) {
+            SnapshotDeltaBase const base{s.base, viewer};
+            std::optional<Parts> const got = groups.parts(viewer, base, k_limits[0]);
+            ASSERT_TRUE(got.has_value());
+            EXPECT_EQ(roundIds(decoded(*got, base)), want[viewer]) << viewer;
+        }
+    }
+}
+
+TEST(OwnRoundsTest, TheOrderOfTheEntriesDoesNotMatter) {
+    RoundsScene const s = makeRoundsScene();
+    SharedSnapshot base = s.base;
+    SharedSnapshot target = s.target;
+    std::ranges::reverse(base.own_rounds);
+    std::ranges::reverse(target.own_rounds);
+    SnapshotGroups groups(s.target);
+    SnapshotGroups reversed(target);
+    for (Viewer const v : roundsViewers()) {
+        EXPECT_TRUE(reversed.parts(v, SnapshotDeltaBase{base, v}, k_limits[0]) ==
+                    groups.parts(v, SnapshotDeltaBase{s.base, v}, k_limits[0]));
+    }
+}
+
+TEST(OwnRoundsTest, OwnRoundsCountAtEveryCallAndTurretRoundsOncePerBaseSnapshot) {
+    RoundsScene const s = makeRoundsScene();
+    // Three agents, two turret rounds, a box.
+    std::size_t const shared = sharedEntries(s.target);
+    ASSERT_EQ(shared, 6U);
+    EncodedCount count(s.target);
+    SnapshotDeltaBase const shooter_base{s.base, k_shooter};
+    SnapshotDeltaBase const bodiless_base{s.base, k_bodiless};
+    EXPECT_EQ(count.of(k_shooter, shooter_base), shared + 3U + 1U) << "with its owner record";
+    EXPECT_EQ(count.of(k_shooter, shooter_base), 3U + 1U);
+    EXPECT_EQ(count.of(k_shooter, shooter_base, 1), 3U + 1U) << "the limit";
+    EXPECT_EQ(count.of(k_shooter, bodiless_base), 3U + 1U) << "another base viewer";
+    EXPECT_EQ(count.of(k_bodiless, bodiless_base), 3U) << "no owner record";
+    EXPECT_EQ(count.of({}, SnapshotDeltaBase{s.base, {}}), 0U);
+    EXPECT_EQ(count.of(k_bodiless, std::nullopt), shared + 3U) << "no base is one more base";
 }
 
 }  // namespace

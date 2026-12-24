@@ -43,7 +43,6 @@
 #include "src/unbound/testing/snapshot_receiver.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/map_data.hpp"
-#include "unbound/common/enum.hpp"
 #include "unbound/common/game_version.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
@@ -1549,7 +1548,7 @@ void expectTheLiveWelcomeIsTheNewest(Peer const& peer, std::size_t mark) {
 }
 
 // `peer` got the live sequence in order, all of it at host tick `tick` and nothing live before it;
-// then a full snapshot.
+// then a snapshot without a base.
 void expectTurnedLive(Rig& rig, Peer const& peer, std::size_t mark, std::uint64_t tick) {
     std::vector<Arrival> const seq = liveSequence(peer, mark);
     std::optional<std::size_t> const live_at = turnedLiveAt(peer, mark);
@@ -1600,8 +1599,7 @@ void expectTurnedLive(Rig& rig, Peer const& peer, std::size_t mark, std::uint64_
         snapshot = receiver.receive(peer.got[i].bytes);
     }
     ASSERT_TRUE(snapshot.has_value()) << "no snapshot by the next cadence tick";
-    auto const full = toUnderlying(SnapshotSections::k_full);
-    EXPECT_EQ(toUnderlying(snapshot->sections) & full, full);
+    EXPECT_EQ(snapshot->sections, k_joined_snapshot_sections);
     EXPECT_EQ(snapshot->world.agents.size(), rig.host.state().agents.size());
 }
 

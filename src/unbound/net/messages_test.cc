@@ -3090,7 +3090,14 @@ TEST(SnapshotPartTest, RejectsADatagramOneByteShortOfTheHeader) {
     expectPartRejected(dg);
 }
 
-TEST(SnapshotPartTest, RejectsFlagsBitOneWithoutBitZero) { expectPartRejected(partWithByte(1, 2)); }
+// The header has no base and is otherwise well formed.
+TEST(SnapshotPartTest, RejectsFlagsBitOneWithoutBitZero) {
+    std::vector<std::byte> dg =
+        encodeSnapshotPart({.tick_ns = 20, .index = 1, .count = 3}, someDelta());
+    ASSERT_NO_THROW((void)decodeSnapshotPartHeader(dg));
+    dg.at(1) |= std::byte{2};
+    expectPartRejected(dg);
+}
 
 TEST(SnapshotPartTest, RejectsCountZero) { expectPartRejected(partWithByte(6, 0)); }
 

@@ -35,6 +35,7 @@
 #include "src/unbound/server/server_command.hpp"
 #include "src/unbound/sync/record_delta.hpp"
 #include "src/unbound/sync/serialization.hpp"
+#include "src/unbound/sync/snapshot_groups.hpp"
 #include "src/unbound/sync/snapshot_records.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
@@ -3324,7 +3325,7 @@ struct TestClient {
     std::int64_t now_ticks = 0;
     TestSnapshotReceiver receiver;          // its snapshot parts, whole ticks out
     int snapshots = 0;                      // complete snapshot ticks, i.e. its whole stream
-    std::int64_t last_full_ns = -1;         // newest FULL snapshot tick seen
+    std::int64_t last_snapshot_ns = -1;     // newest complete snapshot tick seen
     std::vector<std::int64_t> delta_bases;  // base tick of every snapshot against a base
     std::vector<ChatLine> chat;
     std::vector<MatchEventData> match_events;
@@ -3350,8 +3351,8 @@ void pumpClient(TestClient& client) {
                 std::optional<ReceivedSnapshot> const got = client.receiver.receive(dg);
                 if (!got) break;
                 ++client.snapshots;
-                if ((got->sections & SnapshotSections::k_full) == SnapshotSections::k_full)
-                    client.last_full_ns = toNanos(got->world.tick);
+                EXPECT_EQ(got->sections, k_joined_snapshot_sections);
+                client.last_snapshot_ns = toNanos(got->world.tick);
                 if (std::optional<std::int64_t> const base =
                         decodeSnapshotPartHeader(dg).base_tick_ns)
                     client.delta_bases.push_back(*base);
@@ -3559,8 +3560,8 @@ TEST(GameHostTest, ThreeClientsAreServedDistinctlyAndInFull) {
 }
 
 // Delta compression is per client: each gets deltas against the baseline IT
-// acked, and a client that never acks keeps getting fulls -- one client's ack
-// rate can never corrupt another's reconstruction.
+// acked, and a client that never acks keeps getting snapshots without a base --
+// one client's ack rate can never corrupt another's reconstruction.
 TEST(GameHostTest, DeltaBaselinesFollowEachClientsOwnAck) {
     GameMap const map = makeFlatMap();
     WorldState initial;
@@ -3586,10 +3587,10 @@ TEST(GameHostTest, DeltaBaselinesFollowEachClientsOwnAck) {
         }
     };
 
-    // A acks its first full snapshot; B stays silent about snapshots.
+    // A acks its newest snapshot; B stays silent about snapshots.
     step(40);
-    ASSERT_GT(a.last_full_ns, 0);
-    std::int64_t const a_base = a.last_full_ns;
+    ASSERT_GT(a.last_snapshot_ns, 0);
+    std::int64_t const a_base = a.last_snapshot_ns;
     a.link->send(encodeSnapshotAck(a_base));
     step(120);
     ASSERT_FALSE(a.delta_bases.empty()) << "the acking client never got a delta";
@@ -3598,8 +3599,8 @@ TEST(GameHostTest, DeltaBaselinesFollowEachClientsOwnAck) {
 
     // Now B acks a LATER baseline of its own: its deltas name its tick, A's
     // keep naming A's.
-    ASSERT_GT(b.last_full_ns, a_base);
-    std::int64_t const b_base = b.last_full_ns;
+    ASSERT_GT(b.last_snapshot_ns, a_base);
+    std::int64_t const b_base = b.last_snapshot_ns;
     b.link->send(encodeSnapshotAck(b_base));
     a.delta_bases.clear();
     step(120);
@@ -3951,8 +3952,8 @@ TEST(GameHostTest, AReconnectResetsOnlyThatClientsStream) {
         }
     };
     step(40);
-    ASSERT_GT(steady.last_full_ns, 0);
-    std::int64_t const steady_base = steady.last_full_ns;
+    ASSERT_GT(steady.last_snapshot_ns, 0);
+    std::int64_t const steady_base = steady.last_snapshot_ns;
     steady.link->send(encodeSnapshotAck(steady_base));
     step(60);
     ASSERT_FALSE(steady.delta_bases.empty());
@@ -3965,9 +3966,9 @@ TEST(GameHostTest, AReconnectResetsOnlyThatClientsStream) {
     EXPECT_FALSE(steady.delta_bases.empty()) << "a neighbour's reconnect stalled this stream";
     EXPECT_TRUE(hasAgent(host.state(), steady.agent_id));
     // The reconnecting client keeps its id (its slot was reused, not re-cut)
-    // and is sent fulls again until it acks.
+    // and is sent snapshots without a base again until it acks.
     EXPECT_EQ(host.joinerCount(), 2U);
-    EXPECT_TRUE(rejoiner.delta_bases.empty()) << "a reconnect must restart from fulls";
+    EXPECT_TRUE(rejoiner.delta_bases.empty()) << "a reconnect must restart without a base";
 }
 
 // Chat routing with three players: the server decides recipients per client,

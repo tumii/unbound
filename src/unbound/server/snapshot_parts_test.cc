@@ -22,6 +22,7 @@
 #include "src/unbound/net/snapshot_intake.hpp"
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/sync/serialization.hpp"
+#include "src/unbound/sync/snapshot_groups.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -303,12 +304,14 @@ TEST(SnapshotPartsSmokeTest, APartialTickAppliesWithoutLosingAgentsAndIsAckedOnl
             for (std::vector<std::byte> const& p : tick.parts) intake.add(p);
             std::optional<ReceivedSnapshot> const got = intake.takeNewest(applied_ns);
             if (!got || !got->complete) continue;
-            bool const full =
-                (got->sections & SnapshotSections::k_full) == SnapshotSections::k_full;
+            EXPECT_EQ(got->sections, k_joined_snapshot_sections);
             if (!game) {
                 game.emplace(map, me, got->world, 64);
+                game->setRemoteRoundSource(RemoteRoundSource::k_feed);
             } else {
-                game->applySnapshot(got->world, full, got->actions_received);
+                game->applySnapshot(got->world,
+                                    hasSection(got->sections, SnapshotSections::k_projectiles),
+                                    got->actions_received);
             }
             applied_ns = toNanos(got->world.tick);
             // Remembered but not acked, so the host keeps sending against no base: the size at
