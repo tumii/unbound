@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <deque>
 #include <exception>
+#include <iterator>
 #include <limits>
 #include <optional>
 #include <span>
@@ -21,6 +22,7 @@
 #include "src/unbound/net/delay_stream.hpp"
 #include "src/unbound/net/fragment.hpp"
 #include "src/unbound/net/messages.hpp"
+#include "src/unbound/net/round_listing.hpp"
 #include "src/unbound/net/row_batches.hpp"
 #include "src/unbound/net/spectator_message.hpp"
 #include "src/unbound/rules/match.hpp"
@@ -46,8 +48,11 @@
 #include "unbound/game/mode_change.hpp"
 #include "unbound/game/player_limit.hpp"
 #include "unbound/game/team_playable.hpp"
+#include "unbound/kinematics/remote_round.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent_identity.hpp"
+#include "unbound/state/controls.hpp"
+#include "unbound/state/projectile.hpp"
 #include "unbound/state/spectator_list.hpp"
 
 namespace unbound {
@@ -872,6 +877,8 @@ void GameHost::turnDelayedWhereDue() {
         joiner.last_redacted_state.clear();
         joiner.loadouts_owed = false;
         joiner.owed_summaries.clear();
+        joiner.rounds_owed = false;
+        joiner.events_lost_at.reset();
         sendDelayState(joiner);
     }
 }
@@ -907,6 +914,8 @@ void GameHost::turnLive(Joiner& joiner) {
     joiner.reliable.send(encodeSimRules(simRules()));
     queueAllLoadouts(joiner);
     if (std::exchange(joiner.team_backlog_owed, false)) sendTeamBacklog(joiner);
+    joiner.rounds_owed = true;
+    joiner.events_lost_at.reset();
 }
 
 void GameHost::sendDelayBatches(Joiner& joiner) {
@@ -1384,6 +1393,8 @@ void GameHost::changeMap(std::string map_name, GameMap map, WorldState initial) 
         joiner.acked_at_produced.clear();
         joiner.sent.clear();
         joiner.last_poll = PollState{};
+        joiner.rounds_owed = false;
+        joiner.events_lost_at.reset();
     }
     ++m_map_generation;
     m_long_delay_batch_logged = false;
@@ -1746,6 +1757,37 @@ void GameHost::restateLostState(Joiner& joiner) {
                 static_cast<unsigned long long>(joiner.peer));
 }
 
+void GameHost::noteEventsLost(Joiner& joiner) {
+    joiner.rounds_owed = true;
+    joiner.events_lost_at = m_ticks_since_start;
+}
+
+void GameHost::sendOwedRounds(Joiner& joiner) {
+    if (!joiner.rounds_owed || joiner.delayed) return;
+    if (joiner.events_lost_at &&
+        m_ticks_since_start - *joiner.events_lost_at < std::uint64_t{k_action_late_window_ticks}) {
+        return;
+    }
+    if (joiner.reliable.outboxRoom() < k_round_listing_min_room) return;
+    WorldState const& world = m_server.state();
+    RoundListing listing{.map_generation = m_map_generation, .tick = world.tick, .rounds = {}};
+    std::uint64_t const viewer = joiner.agent_id.value_or(k_unspawned_agent_id);
+    std::ranges::copy_if(
+        world.projectiles, std::back_inserter(listing.rounds),
+        [&](ProjectileState const& round) { return isReconstructedRound(round, viewer); });
+    std::vector<std::byte> const datagram = encodeRoundListing(listing);
+    // Judged here, not by the stream: a refusal there owes the hiccup line and a restate.
+    bool const sendable = datagram.size() <= k_max_message_bytes;
+    if (!sendable && !m_long_round_listing_logged) {
+        m_long_round_listing_logged = true;
+        std::printf("[net] a round listing of %zu bytes is too long to send; skipped\n",
+                    datagram.size());
+    }
+    if (sendable && !joiner.reliable.send(datagram)) return;
+    joiner.rounds_owed = false;
+    joiner.events_lost_at.reset();
+}
+
 void GameHost::onHello(PeerId peer, std::uint32_t nonce) {
     Joiner* joiner = joinerFor(peer);
     bool const admits = joiner == nullptr;
@@ -1792,6 +1834,10 @@ void GameHost::onHello(PeerId peer, std::uint32_t nonce) {
     // its switch to live, with all that a live joiner needs, is turnLive's.
     joiner->delayed = joinerDelayed(*joiner) || (!restarts_stream && joiner->delayed);
     joiner->next_batch.reset();
+    if (joiner->delayed || restarts_stream) {
+        joiner->rounds_owed = !joiner->delayed;
+        joiner->events_lost_at.reset();
+    }
     if (joiner->delayed) {
         joiner->loadouts_owed = false;
         joiner->owed_summaries.clear();
@@ -2760,7 +2806,7 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
     // projectiles/explosions client-side. A joiner whose outbox room is down to
     // k_event_outbox_reserve gets none of them (shed, counted): the reserve keeps the outbox for
     // the payloads that must not be lost. A joiner whose send threw is marked, so it gets no
-    // snapshot this tick.
+    // snapshot this tick. Whoever did not get them all is owed a round listing.
     std::vector<bool> events_threw(m_joiners.size(), false);
     if (!tick_events.empty() && !m_joiners.empty()) {
         std::vector<std::vector<std::byte>> batches;
@@ -2777,17 +2823,22 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
             if (encode_error) {
                 countSendFailure(joiner, *encode_error);
                 events_threw[i] = true;
+                noteEventsLost(joiner);
                 continue;
             }
             if (joiner.reliable.outboxRoom() <= k_event_outbox_reserve) {
                 m_event_batches_shed += batches.size();
+                noteEventsLost(joiner);
                 continue;
             }
             try {
-                for (std::vector<std::byte> const& batch : batches) joiner.reliable.send(batch);
+                for (std::vector<std::byte> const& batch : batches) {
+                    if (!joiner.reliable.send(batch)) noteEventsLost(joiner);
+                }
             } catch (std::exception const& e) {
                 countSendFailure(joiner, e);
                 events_threw[i] = true;
+                noteEventsLost(joiner);
             }
         }
     }
@@ -2935,6 +2986,7 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
     // each joiner. Empty on a healthy link once everything queued is acked.
     for (Joiner& joiner : m_joiners) {
         try {
+            sendOwedRounds(joiner);
             restateLostState(joiner);
             std::vector<std::vector<std::byte>> outgoing =
                 joiner.reliable.drainOutgoing(static_cast<std::int64_t>(m_ticks_since_start));
