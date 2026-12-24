@@ -4,15 +4,23 @@
 
 #include <algorithm>
 #include <iterator>
-#include <string_view>
 
 namespace unbound {
 
 namespace {
 
-/// \brief What the line calls each ping range, in the order of BeamTally::bins.
-constexpr std::array<std::string_view, k_beam_ping_edges_ms.size() + 1> k_ping_range_names{
-    "<50ms", "50-99ms", "100-149ms", "150-199ms", ">=200ms"};
+/// \brief What the line calls the ping range of BeamTally::bins[`bin`]: "<50ms" for the first,
+///   ">=200ms" for the last, "50-99ms" for one between, with the limits of k_beam_ping_edges_ms.
+/// \pre `bin` is an index of BeamTally::bins.
+std::string pingRangeName(std::size_t bin) {
+    auto const edge = [](std::size_t i) {
+        return static_cast<std::int64_t>(k_beam_ping_edges_ms.at(i));
+    };
+    if (bin == 0) return "<" + std::to_string(edge(0)) + "ms";
+    std::string const lower = std::to_string(edge(bin - 1));
+    if (bin == k_beam_ping_edges_ms.size()) return ">=" + lower + "ms";
+    return lower + "-" + std::to_string(edge(bin) - 1) + "ms";
+}
 
 }  // namespace
 
@@ -21,7 +29,7 @@ std::string beamTallyLine(BeamTally const& tally) {
     for (std::size_t i = 0; i < tally.bins.size(); ++i) {
         BeamBin const& bin = tally.bins[i];
         if (i > 0) line += ", ";
-        line += k_ping_range_names[i];
+        line += pingRangeName(i);
         line += " " + std::to_string(bin.both) + "/" + std::to_string(bin.client_only) + "/" +
                 std::to_string(bin.server_only) + "/" + std::to_string(bin.neither);
     }

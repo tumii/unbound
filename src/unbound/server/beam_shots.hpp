@@ -15,6 +15,7 @@ namespace unbound {
 
 /// \brief Upper limits, in ms, of the ping ranges but the last. A range includes its lower limit
 ///   and excludes its upper one.
+/// \detail Whole numbers: beamTallyLine names the ranges from them in whole ms.
 inline constexpr std::array<double, 4> k_beam_ping_edges_ms{50.0, 100.0, 150.0, 200.0};
 
 /// \brief How long after its fire tick a shot is judged, in host ticks.
@@ -46,7 +47,7 @@ struct BeamTally {
 
 /// \brief One line: "beam shots by ping, both/client only/server only/neither: <50ms a/b/c/d,
 ///   50-99ms a/b/c/d, 100-149ms a/b/c/d, 150-199ms a/b/c/d, >=200ms a/b/c/d; refused r", without a
-///   line break at its end. Pure.
+///   line break at its end. The range names follow k_beam_ping_edges_ms. Pure.
 [[nodiscard]] std::string beamTallyLine(BeamTally const& tally);
 
 /// \brief Pairs each joiner's beam shot on the server with what its client's prediction said.
@@ -73,8 +74,12 @@ class BeamShotLedger {
     void clientHit(std::uint64_t owner, std::uint64_t projectile_id, std::int64_t now);
 
     /// \brief Judges every shot that was fired k_beam_settle_ticks or more before `now`, and drops
-    ///   it: one count in the bin of its ping. A report whose shot was not fired within
-    ///   k_beam_settle_ticks after it adds one to `refused`.
+    ///   it: one count in the bin of its ping. A report made k_beam_settle_ticks or more before
+    ///   `now` whose shot fired() has not named by this call is dropped too and adds one to
+    ///   `refused`.
+    /// \detail Feed the fired() and serverHit() calls of a tick before its settle(): a shot fired
+    ///   exactly k_beam_settle_ticks after its report then still pairs with it. clientHit() may
+    ///   come before or after the settle() of its tick.
     /// \pre `now` never decreases over the calls of one ledger.
     void settle(std::int64_t now);
 

@@ -703,8 +703,9 @@ struct VersionRefusals {
 ///     for the joiner is not counted. A joiner's release, a Hello that restarts its stream and a
 ///     map change drop open shots and reports uncounted. While the counts change, tick() prints
 ///     them to stdout (printf) as "[host] " + beamTallyLine, at most once per
-///     k_beam_print_interval_ticks. A k_beam_hit from a joiner without an agent id is ignored.
-///     Nothing here changes the match.
+///     k_beam_print_interval_ticks. A k_beam_hit from a joiner without an agent id is ignored. A
+///     truncated one is dropped like any malformed datagram and adds to no count. Nothing here
+///     changes the match.
 ///   Everything per-joiner (id, inputs, ack baseline, reliable streams, identity, spawn marker,
 ///   liveness) lives in one Joiner record, so nothing is special about the first client to
 ///   connect. Deliberately headless (no SDL) so the whole join/spawn/step/snapshot flow is
@@ -1902,9 +1903,8 @@ class GameHost {
     ///   result equals pollStateFor(agent).
     void fillOwnPoll(PollState& state, std::uint64_t agent,
                      std::vector<std::uint64_t> const& eligible) const;
-    /// \brief Feeds the finished server tick's beam fires and hits to m_beam_shots, judges the
-    /// shots
-    ///   that are due and prints the counts when they changed (the class's "Beam count").
+    /// \brief Feeds the finished server tick's beam fires and hits to m_beam_shots, judges
+    ///   the shots that are due and prints the counts when they changed (the class's "Beam count").
     /// \pre Called once per tick(), after the server tick and the raise of m_ticks_since_start and
     ///   before anything that may change the map.
     void countBeamShots();

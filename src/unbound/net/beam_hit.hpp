@@ -21,9 +21,8 @@ namespace unbound {
 ///   round from a snapshot gives false. Pure.
 [[nodiscard]] bool isBeamHit(ProjectileState const& round);
 
-/// \brief A k_beam_hit datagram (client -> server, reliable): the type byte, then `projectile_id`
-/// as
-///   u64 little-endian.
+/// \brief A k_beam_hit datagram (client -> server, reliable): the type byte, then
+///   `projectile_id` as u64 little-endian.
 /// \detail A joined client's prediction ended its own beam round `projectile_id` on an agent. For
 ///   the host's statistics only (server/beam_shots.hpp); it changes nothing in the match.
 [[nodiscard]] std::vector<std::byte> encodeBeamHit(std::uint64_t projectile_id);
