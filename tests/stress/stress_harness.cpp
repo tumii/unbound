@@ -289,6 +289,7 @@ int main(int argc, char** argv) {
 
     unbound::UdpChannel server_link(args.port);
     server_link.setLatchFilter(static_cast<std::uint8_t>(unbound::MessageType::k_hello));
+    server_link.setFullReply(unbound::encodeJoinRefused(unbound::JoinRefusalReason::k_server_full));
 
     unbound::WorldState world;
     world.rules.slice = unbound::Slice{};

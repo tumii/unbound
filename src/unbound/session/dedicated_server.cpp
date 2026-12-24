@@ -55,6 +55,7 @@ int runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::ui
     NanosecondI64 const spawn_hold = spawnHoldFromDelay(respawn_delay_s);
     UdpChannel link(port);
     link.setLatchFilter(static_cast<std::uint8_t>(MessageType::k_hello));
+    link.setFullReply(encodeJoinRefused(JoinRefusalReason::k_server_full));
     link.setLogNewPeers(true);
     printHostingBanner(
         port, link.socketBuffers(),
