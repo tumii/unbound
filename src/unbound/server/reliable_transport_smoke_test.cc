@@ -201,5 +201,25 @@ TEST(ReliableTransportSmokeTest, WithoutLossTheHostSendsFewerBundlesThanSeqs) {
     EXPECT_EQ(run.chat_received, run.chat_sent);
 }
 
+// The host resends what was lost and little else. Scoped as above to the seqs sent once the host
+// knows the round trip.
+TEST(ReliableTransportSmokeTest, UnderLossTheClientGetsFewSecondCopies) {
+    SceneRun const run = runScene(0.03);
+    ASSERT_TRUE(run.joined) << "setup: the client never got an agent";
+    ASSERT_FALSE(run.summaries_sent.empty()) << "setup: no match ended within the run";
+    EXPECT_EQ(run.chat_received, run.chat_sent);
+    EXPECT_EQ(run.summaries_received, run.summaries_sent);
+    ASSERT_TRUE(run.estimate_tick.has_value()) << "setup: the host never sampled the round trip";
+    int seqs = 0;
+    int copies = 0;
+    for (auto const& [seq, first] : run.first_seen) {
+        if (first <= *run.estimate_tick + k_one_way_ticks) continue;
+        ++seqs;
+        copies += run.copies_per_seq.at(seq);
+    }
+    ASSERT_GE(seqs, 30);
+    EXPECT_LT(static_cast<double>(copies) / seqs, 1.10) << copies << " copies of " << seqs;
+}
+
 }  // namespace
 }  // namespace unbound

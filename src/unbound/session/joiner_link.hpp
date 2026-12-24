@@ -167,9 +167,9 @@ inline constexpr std::int64_t k_joined_client_initial_rto_ticks = 20;
 inline constexpr std::int64_t k_joined_client_min_rto_ticks = 10;
 /// \brief Ceiling of a joined client's computed and backed-off timeout, ticks.
 inline constexpr std::int64_t k_joined_client_max_rto_ticks = 100;
-/// \brief The most rule-4 copies (timeout resends and ride-along copies together) one drain of a
-///   joined client's stream sends: the every-tick resend's former cap, so a blackout's expired
-///   payloads all ride along in one drain while they number at most this many.
+/// \brief The most copies by rules 3 and 4 (loss resends, timeout resends and ride-along copies
+///   together) one drain of a joined client's stream sends: the every-tick resend's former cap, so
+///   a blackout's expired payloads all ride along in one drain while they number at most this many.
 inline constexpr std::size_t k_joined_client_max_resends_per_drain = 64;
 
 /// \brief The reliable-stream configuration of every joined client: the session's and the

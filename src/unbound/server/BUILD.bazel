@@ -1008,7 +1008,8 @@ cc_test(
 )
 
 # Smoke test: GameHost and one joined client stream over a 60 ms LoopbackLink, with and without
-# loss: every reliable payload once and in order, one copy per seq without loss.
+# loss: every reliable payload once and in order, one copy per seq without loss
+# and few second copies with it.
 cc_test(
     name = "reliable_transport_smoke_test",
     srcs = ["reliable_transport_smoke_test.cc"],

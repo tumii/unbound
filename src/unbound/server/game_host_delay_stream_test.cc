@@ -205,6 +205,7 @@ struct Rig {
                     ReliableBundle bundle = decodeReliableBundle(out);
                     if (bundle.entries.empty()) continue;
                     bundle.ack = 0;
+                    bundle.received_mask = 0;
                     out = encodeReliableBundle(bundle);
                 }
                 peer->link->send(std::move(out));

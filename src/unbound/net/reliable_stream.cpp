@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <limits>
 #include <utility>
 
 namespace unbound {
@@ -29,6 +30,12 @@ std::size_t entryBytes(std::uint64_t previous_seq, std::uint64_t seq, std::size_
            varintBytes((static_cast<std::uint64_t>(length) << 1) | (more ? 1U : 0U)) + length;
 }
 
+/// \brief The bundle without entries that carries `unit`.
+ReliableBundle bareBundle(ReliableAck const& unit) {
+    return ReliableBundle{
+        .epoch = unit.epoch, .ack = unit.ack, .received_mask = unit.received_mask};
+}
+
 }  // namespace
 
 bool ReliableStream::send(std::vector<std::byte> payload) {
@@ -41,6 +48,7 @@ bool ReliableStream::send(std::vector<std::byte> payload) {
         ++m_refused_sends;
         return false;
     }
+    m_unacked += count;
     if (count == 1) {
         m_outbox.push_back(Pending{.seq = m_next_seq++, .bytes = std::move(payload)});
         return true;
@@ -69,7 +77,8 @@ std::vector<std::vector<std::byte>> ReliableStream::onBundle(
         ++m_foreign_bundles;
         return {};
     }
-    applyAck(bundle.ack);
+    applyAck(ReliableAck{
+        .epoch = bundle.epoch, .ack = bundle.ack, .received_mask = bundle.received_mask});
     if (!bundle.entries.empty()) m_ack_due = true;
     std::vector<std::vector<std::byte>> delivered;
     for (ReliableEntry& entry : bundle.entries) {
@@ -130,18 +139,36 @@ void ReliableStream::takeInOrder(Received received,
     m_pending_payload.clear();
 }
 
-void ReliableStream::applyAck(std::uint64_t acked_seq) {
-    m_ack_untimed = true;
+void ReliableStream::applyAck(ReliableAck const& unit) {
     bool retired_any = false;
     bool all_clean = true;
     std::optional<std::int64_t> newest_first_sent;
-    while (!m_outbox.empty() && m_outbox.front().seq <= acked_seq) {
-        Pending const& front = m_outbox.front();
+    auto const retire = [&](Pending& pending) {
+        if (pending.retired) return;
+        pending.retired = true;
+        pending.bytes = std::vector<std::byte>{};
+        --m_unacked;
         retired_any = true;
-        if (front.sends != 1) all_clean = false;
-        newest_first_sent = front.first_sent_tick;
+        if (pending.sends != 1) all_clean = false;
+        newest_first_sent = pending.first_sent_tick;
+        if (pending.first_sent_tick) noteEvidence(*pending.first_sent_tick);
+    };
+    while (!m_outbox.empty() && m_outbox.front().seq <= unit.ack) {
+        retire(m_outbox.front());
         m_outbox.pop_front();
     }
+    for (int bit = 0; bit < k_reliable_ack_mask_bits && !m_outbox.empty(); ++bit) {
+        if (((unit.received_mask >> bit) & 1U) == 0) continue;
+        std::uint64_t const past_ack = static_cast<std::uint64_t>(bit) + 2;
+        if (past_ack > std::numeric_limits<std::uint64_t>::max() - unit.ack) break;
+        std::uint64_t const seq = unit.ack + past_ack;
+        if (seq < m_outbox.front().seq) continue;
+        std::uint64_t const index = seq - m_outbox.front().seq;
+        if (index >= m_outbox.size()) break;
+        Pending& pending = m_outbox[static_cast<std::size_t>(index)];
+        if (pending.first_sent_tick) retire(pending);
+    }
+    while (!m_outbox.empty() && m_outbox.front().retired) m_outbox.pop_front();
     if (!retired_any) return;
     m_backoff_shift = 0;
     if (all_clean) {
@@ -152,6 +179,42 @@ void ReliableStream::applyAck(std::uint64_t acked_seq) {
         m_karn_first_sent = newest_first_sent;
         m_unsampled_acks = 0;
     }
+}
+
+void ReliableStream::noteEvidence(std::int64_t first_sent_tick) {
+    m_evidence_ticks.insert(first_sent_tick);
+    if (m_evidence_ticks.size() > static_cast<std::size_t>(k_reliable_loss_evidence_ticks)) {
+        m_evidence_ticks.erase(m_evidence_ticks.begin());
+    }
+}
+
+bool ReliableStream::countsAsLost(Pending const& pending, std::int64_t now_ticks) const {
+    std::int64_t const last_sent = *pending.last_sent_tick;
+    if (m_evidence_ticks.empty() || *m_evidence_ticks.rbegin() <= last_sent) return false;
+    if (m_evidence_ticks.size() == static_cast<std::size_t>(k_reliable_loss_evidence_ticks) &&
+        *m_evidence_ticks.begin() > last_sent) {
+        return true;
+    }
+    return m_rtt &&
+           static_cast<double>(now_ticks - last_sent) >
+               m_rtt->srtt_ticks + std::max(k_reliable_rto_granularity_ticks, m_rtt->rttvar_ticks);
+}
+
+ReliableAck ReliableStream::ackUnit() const {
+    ReliableAck unit{.epoch = m_epoch, .ack = m_delivered_seq};
+    auto const mark = [&](std::uint64_t seq) {
+        std::uint64_t const bit = seq - m_delivered_seq - 2;
+        if (bit >= static_cast<std::uint64_t>(k_reliable_ack_mask_bits)) return false;
+        unit.received_mask |= std::uint32_t{1} << bit;
+        return true;
+    };
+    for (auto const& [seq, received] : m_reorder_buffer) {
+        if (!mark(seq)) break;
+    }
+    for (std::uint64_t const seq : m_delivered_early) {
+        if (!mark(seq)) break;
+    }
+    return unit;
 }
 
 void ReliableStream::unwrap(std::vector<std::byte> datagram,
@@ -165,29 +228,21 @@ void ReliableStream::unwrap(std::vector<std::byte> datagram,
     }
 }
 
-void ReliableStream::timeIngestedAcks(std::int64_t now_ticks) {
-    if (m_ack_untimed) {
-        m_latest_ack_tick = now_ticks;
-        m_ack_untimed = false;
-    }
-    if (m_karn_first_sent) {
-        addRttSample(now_ticks - *m_karn_first_sent);
-        m_karn_first_sent.reset();
-    }
+void ReliableStream::feedHeldSample(std::int64_t now_ticks) {
+    if (!m_karn_first_sent) return;
+    addRttSample(now_ticks - *m_karn_first_sent);
+    m_karn_first_sent.reset();
 }
 
 std::vector<std::vector<std::byte>> ReliableStream::drainOutgoing(std::int64_t now_ticks) {
-    timeIngestedAcks(now_ticks);
+    feedHeldSample(now_ticks);
     std::vector<std::int64_t> const& offsets = m_config.early_resend_offsets;
     std::int64_t const timeout = std::min(rtoTicks() << m_backoff_shift, m_config.max_rto_ticks);
-    std::optional<std::int64_t> const second_first_sent =
-        m_outbox.size() > 1 ? m_outbox[1].first_sent_tick : std::nullopt;
-    bool const peer_answering =
-        second_first_sent && m_latest_ack_tick && *m_latest_ack_tick > *second_first_sent;
     std::size_t ride_along_below = 0;
     if (m_config.ride_along_expired && !offsets.empty()) {
         for (std::size_t i = 0; i < m_outbox.size(); ++i) {
             Pending const& pending = m_outbox[i];
+            if (pending.retired) continue;
             bool const first_send = !pending.first_sent_tick;
             bool const early_copy =
                 pending.first_sent_tick && pending.next_offset < offsets.size() &&
@@ -204,6 +259,7 @@ std::vector<std::vector<std::byte>> ReliableStream::drainOutgoing(std::int64_t n
         bool const rides_along = index < ride_along_below && pending.last_sent_tick &&
                                  *pending.last_sent_tick < now_ticks;
         ++index;
+        if (pending.retired) continue;
         bool send_now = false;
         if (!pending.first_sent_tick) {
             pending.first_sent_tick = now_ticks;
@@ -217,18 +273,12 @@ std::vector<std::vector<std::byte>> ReliableStream::drainOutgoing(std::int64_t n
                     ++pending.next_offset;
                 }
                 send_now = true;
-            } else if (is_front && pending.sends == 1 && !pending.fast_resent && m_rtt &&
-                       peer_answering &&
-                       static_cast<double>(age) >
-                           m_rtt->srtt_ticks +
-                               std::max(k_reliable_rto_granularity_ticks, m_rtt->rttvar_ticks)) {
-                pending.fast_resent = true;
-                send_now = true;
             } else if (resends < m_config.max_resends_per_drain) {
+                bool const lost = countsAsLost(pending, now_ticks);
                 bool const timed_out = now_ticks - *pending.last_sent_tick >= timeout;
-                if (timed_out || rides_along) {
+                if (lost || timed_out || rides_along) {
                     ++resends;
-                    if (is_front && timed_out) front_timed_out = true;
+                    if (is_front && timed_out && !lost) front_timed_out = true;
                     send_now = true;
                 }
             }
@@ -244,15 +294,13 @@ std::vector<std::vector<std::byte>> ReliableStream::drainOutgoing(std::int64_t n
     std::vector<std::vector<std::byte>> out;
     bool const ack_owed = m_ack_due;
     m_ack_due = false;
+    ReliableBundle bundle = bareBundle(ackUnit());
     if (copies.empty()) {
-        if (ack_owed) {
-            out.push_back(
-                encodeReliableBundle(ReliableBundle{.epoch = m_epoch, .ack = m_delivered_seq}));
-        }
+        if (ack_owed) out.push_back(encodeReliableBundle(bundle));
         return out;
     }
-    std::size_t const fixed_bytes = 1 + 4 + varintBytes(m_delivered_seq);
-    ReliableBundle bundle{.epoch = m_epoch, .ack = m_delivered_seq};
+    std::size_t const fixed_bytes =
+        1 + 4 + varintBytes(bundle.ack) + varintBytes(bundle.received_mask);
     std::size_t entries_bytes = 0;
     for (Pending const* copy : copies) {
         std::uint64_t const previous_seq = bundle.entries.empty() ? 0 : bundle.entries.back().seq;
@@ -274,10 +322,10 @@ std::vector<std::vector<std::byte>> ReliableStream::drainOutgoing(std::int64_t n
 }
 
 std::optional<std::vector<std::byte>> ReliableStream::drainAck(std::int64_t now_ticks) {
-    timeIngestedAcks(now_ticks);
+    feedHeldSample(now_ticks);
     if (!m_ack_due) return std::nullopt;
     m_ack_due = false;
-    return encodeReliableBundle(ReliableBundle{.epoch = m_epoch, .ack = m_delivered_seq});
+    return encodeReliableBundle(bareBundle(ackUnit()));
 }
 
 void ReliableStream::addRttSample(std::int64_t sample_ticks) {
@@ -310,6 +358,8 @@ std::size_t ReliableStream::outboxRoom() const { return m_config.max_outbox - m_
 void ReliableStream::reset(std::uint32_t epoch) {
     m_epoch = epoch;
     m_outbox.clear();
+    m_unacked = 0;
+    m_evidence_ticks.clear();
     m_next_seq = 1;
     m_delivered_seq = 0;
     m_reorder_buffer.clear();
@@ -322,8 +372,6 @@ void ReliableStream::reset(std::uint32_t epoch) {
     m_backoff_shift = 0;
     m_karn_first_sent.reset();
     m_unsampled_acks = 0;
-    m_ack_untimed = false;
-    m_latest_ack_tick.reset();
 }
 
 }  // namespace unbound
