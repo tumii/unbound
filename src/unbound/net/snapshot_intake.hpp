@@ -67,12 +67,18 @@ class SnapshotIntake {
     [[nodiscard]] std::optional<ReceivedSnapshot> takeNewest(std::int64_t after_ns);
 
     /// \brief Remembers every held tick whose `count` parts are all held as a baseline and forgets
-    ///   its parts; returns the remembered ticks in ascending order (the ones to ack).
+    ///   its parts; returns the remembered ticks in ascending order (newestRemembered() is the
+    ///   one to ack).
     /// \detail Ticks are processed in ascending order, so a complete tick whose base is a tick
     ///   remembered earlier in the same call decodes. A complete tick whose parts do not decode,
     ///   or whose base is not held, is forgotten without being remembered or
     ///   returned.
     std::vector<std::int64_t> rememberComplete();
+
+    /// \brief The newest tick rememberComplete() returned since construction, the last clear() or
+    ///   the last change of the map generation; nullopt when there is none. The tick to ack.
+    /// \detail Never falls between two of these events.
+    [[nodiscard]] std::optional<std::int64_t> newestRemembered() const;
 
     /// \brief The baselines remembered so far.
     [[nodiscard]] SnapshotBaselines const& baselines() const;
@@ -109,7 +115,7 @@ class SnapshotIntake {
     SnapshotBaselines m_baselines;
     std::map<std::int64_t, HeldTick> m_ticks;
     std::uint32_t m_map_generation = 0;
-    /// The newest tick rememberComplete() returned since the last forget; empty: none.
+    /// See newestRemembered().
     std::optional<std::int64_t> m_newest_remembered_ns;
     /// The last complete decode takeNewest made; cleared by rememberComplete, clear() and
     /// whenever a held tick is dropped.
