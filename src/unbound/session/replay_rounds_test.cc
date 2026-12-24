@@ -638,7 +638,7 @@ TEST(ReplayRoundQueueGhostTest, ASecondFireWithTheSameIdDoesNotMoveTheFirst) {
     expectSamePoint(at(0, 0, 0), w.projectiles[0].live.position);
 }
 
-TEST(ReplayRoundQueueGhostTest, AnEndReadBeforeItsFireIsIgnored) {
+TEST(ReplayRoundQueueGhostTest, AnEndReadBeforeItsFireEndsTheRound) {
     ReplayRoundQueue q;
     std::vector<NetGameEvent> const ends{roundEnd(7, k_end_tick, at(4000, 0, 0))};
     std::vector<NetGameEvent> const fires{roundFire(7, k_fire_tick, at(0, 0, 0))};
@@ -646,7 +646,8 @@ TEST(ReplayRoundQueueGhostTest, AnEndReadBeforeItsFireIsIgnored) {
     q.addEvents(fires, {});
     WorldState w = emptyWorldAtTick(12);
     q.applyGhosts(&w, nullptr);
-    EXPECT_TRUE(w.projectiles.empty());
+    ASSERT_EQ(w.projectiles.size(), 1u);
+    expectSamePoint(at(2000, 0, 0), w.projectiles[0].live.position);
 }
 
 TEST(ReplayRoundQueueGhostTest, ASecondEndIsIgnored) {

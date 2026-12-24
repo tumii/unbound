@@ -53,8 +53,13 @@ class ReplayRoundQueue {
     ///   position p0, owner, weapon and the owner's team in `agents` (same rule, 0 when none),
     ///   unless that id is already remembered (the first fire counts). A `k_despawn` or
     ///   `k_explosion` for a remembered round with no end yet and tick >= T0 sets its end (tick Te,
-    ///   position pe); an end event before its fire is read, or with tick < T0, is ignored.
+    ///   position pe).
     ///   Every other event is ignored.
+    /// \detail Order: an end event (k_despawn, k_explosion) may be read before its fire. One whose
+    ///   id is no remembered fire is kept, the first read per id. When a fire with that id is read
+    ///   and the kept end's tick is at or after the fire's tick, the result is as if the end had
+    ///   been read right after the fire; else the kept end is dropped. For a remembered round an
+    ///   end with tick < T0 is ignored, and a second end is ignored.
     void addEvents(std::span<NetGameEvent const> events, std::span<PlayerState const> agents);
 
     /// \brief Remembers the `spawn.id` of every projectile in `world.projectiles` as held by a
@@ -93,11 +98,11 @@ class ReplayRoundQueue {
     ///   queued.
     /// \detail Then forgets, so memory stays bounded over a long replay: every seen id last seen
     ///   more than k_trail_history_retention_ns before `tick` that no still-queued round has, and
-    ///   every remembered beam fire and non-beam round whose fire tick lies more than
-    ///   k_trail_history_retention_ns before `tick`.
+    ///   every remembered beam fire and non-beam round whose fire tick, and every kept end whose
+    ///   tick, lies more than k_trail_history_retention_ns before `tick`.
     [[nodiscard]] std::vector<EndedRound> takeDue(TickPoint tick);
 
-    /// \brief Forgets remembered fires, rounds, queued rounds and seen ids, as if
+    /// \brief Forgets remembered fires, rounds, kept ends, queued rounds and seen ids, as if
     ///   default-constructed.
     void reset();
 
@@ -114,8 +119,13 @@ class ReplayRoundQueue {
         bool end_shown = false;
     };
 
+    /// \brief Applies the end event `end` to the remembered fire or round with its id.
+    /// \return False when neither is remembered, and nothing changed.
+    bool applyEnd(NetGameEvent const& end, std::span<PlayerState const> agents);
+
     std::unordered_map<std::uint64_t, NetGameEvent> m_fires;
     std::map<std::uint64_t, Round> m_rounds;
+    std::unordered_map<std::uint64_t, NetGameEvent> m_early_ends;
     std::vector<EndedRound> m_queued;
     std::unordered_map<std::uint64_t, TickPoint> m_seen;
 };
