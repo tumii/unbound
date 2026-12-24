@@ -29,6 +29,14 @@ constexpr auto k_ping_interval = std::chrono::milliseconds(500);
 constexpr double k_pi = 3.14159265358979323846;
 // Predicted ticks the client keeps for reconciliation replay (well past the input lead).
 constexpr std::size_t k_input_log_capacity = 256;
+
+/// \brief `world` without every agent but `agent_id` (none left when it holds no such agent);
+///   everything else is unchanged.
+WorldState withOnlyAgent(WorldState world, std::uint64_t agent_id) {
+    std::erase_if(world.agents,
+                  [agent_id](PlayerState const& a) { return a.spawn.agent_id != agent_id; });
+    return world;
+}
 }  // namespace
 
 weapon::WeaponType weaponForSuit(suit::SuitType suit) {
@@ -306,9 +314,14 @@ void StressClient::applyReceived(ReceivedSnapshot const& received) {
     m_server_tick_ns = snap_ns;
     m_tick_at_sync = m_tick;
     if (m_client && m_client->tick() >= world.tick) {
-        m_client->applySnapshot(world,
-                                hasSection(received.sections, SnapshotSections::k_projectiles),
-                                received.actions_received, received.complete);
+        bool const has_rounds = hasSection(received.sections, SnapshotSections::k_projectiles);
+        if (m_config.light) {
+            m_client->applySnapshot(withOnlyAgent(world, m_joiner_link.local_id), has_rounds,
+                                    received.actions_received, received.complete);
+        } else {
+            m_client->applySnapshot(world, has_rounds, received.actions_received,
+                                    received.complete);
+        }
         m_outbox.acknowledge(received.actions_received);
         m_outbox.expire(world.tick);
     }
@@ -468,12 +481,13 @@ void StressClient::processDatagrams() {
                         // The Welcome carries only the own agent and the flags: within the same
                         // map every other agent, deployable and rubber patch carries over from
                         // the last snapshot.
-                        WorldState const rebuilt =
+                        WorldState rebuilt =
                             m_client && adoption->keepsWorld()
                                 ? mergeWelcomeWorld(world, m_client->lastSnapshot()
                                                                ? *m_client->lastSnapshot()
                                                                : m_client->state())
                                 : world;
+                        if (m_config.light) rebuilt = withOnlyAgent(std::move(rebuilt), id);
                         m_client.emplace(*m_config.map, id, rebuilt, k_input_log_capacity,
                                          m_next_action_seq);
                         m_client->setRemoteRoundSource(RemoteRoundSource::k_feed);
