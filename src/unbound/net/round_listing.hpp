@@ -29,8 +29,9 @@ struct RoundListing {
 /// \brief The inverse of encodeRoundListing, for every field serializeWorldState writes of a
 ///   projectile. Pure.
 /// \throws std::runtime_error on an empty datagram, another type byte, a truncated generation,
-///   sections other than k_projectiles, a world with an agent, a flag or a rubber patch, and as
-///   deserializeWorldState.
+///   sections other than k_projectiles, a world with an agent, a flag or a rubber patch, a tick
+///   outside [0, 2^62] ns, and as deserializeWorldState.
+/// \detail Bytes after the world are ignored.
 [[nodiscard]] RoundListing decodeRoundListing(std::vector<std::byte> const& datagram);
 
 }  // namespace unbound

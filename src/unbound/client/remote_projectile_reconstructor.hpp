@@ -440,6 +440,7 @@ class RemoteProjectileReconstructor {
     ///   ones. Returns the ids it ended, in tracked order.
     /// \pre Every event the server sent this client for ticks up to `tick` was ingested before (the
     ///   listing is an ordered message). Violated: a round may be tracked twice.
+    /// \pre `0 <= toNanos(tick) <= 2^62`, as decodeRoundListing guarantees.
     /// \detail Listed and not tracked: tracked from now on in the listed state, stepped to `tick`.
     ///   It counts as published (an end event removes it at once and it never enters
     ///   unseenEnded()), gets no clock (drawn at its true state) and keeps its listed owner_team;
