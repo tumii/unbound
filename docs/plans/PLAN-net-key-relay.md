@@ -1,6 +1,6 @@
 # PLAN-net-key-relay: tell clients about key changes before the next snapshot
 
-Status: draft (the probe passed: variant B; waits for a planner after NR-7 and NR-9; no coder reads this as a task)
+Status: draft (the probe passed: variant B; waits for a planner; NR-9 is not built; no coder reads this as a task)
 Branch: feature/netcode-review
 Pair: high
 Backlog source: none. Runway `PLAN-RUNWAY-netcode-review.md`, piece NR-10; finding F3 of `/ai/unbound/docs/reports/2026-12-22-netcode-review.md`.

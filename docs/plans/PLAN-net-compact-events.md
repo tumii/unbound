@@ -1,6 +1,6 @@
 # PLAN-net-compact-events: game events without what both sides already know
 
-Status: ready
+Status: done
 Branch: feature/netcode-review
 Pair: normal
 Backlog source: none; piece NR-7 of `docs/plans/PLAN-RUNWAY-netcode-review.md`, finding B3 of `/ai/unbound/docs/reports/2026-12-22-netcode-review.md` (untracked, main checkout). Needs NR-3 (`PLAN-net-unordered-events.md`) and NR-5b (`PLAN-net-round-listing.md`) merged.
