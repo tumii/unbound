@@ -490,6 +490,33 @@ TEST(StressClientTraffic, TwoClientsApplySnapshotPartsAndReceiveNoWholeSnapshots
     }
 }
 
+MessageTally sentOf(StressClientMetrics const& m, MessageType type) {
+    return m.traffic.sent_by_type[static_cast<std::uint8_t>(type)];
+}
+
+// A playing client sends one k_inputs per loop, and those carry its acks: it sends far fewer
+// bundles than it receives.
+TEST(StressClientTraffic, SentMessagesAreCountedByTypeAndInputsCarryTheAcks) {
+    TestHarness h;
+    if (!h.init(suit::SuitType::k_medium)) GTEST_SKIP() << "no loopback UDP";
+    auto const m = runOneClient(h.clientConfig(suit::SuitType::k_medium), h, 400);
+    ASSERT_TRUE(m.has_value());
+    ASSERT_GT(m->ticks_played, 0);
+    MessageTally const inputs = sentOf(*m, MessageType::k_inputs);
+    EXPECT_GT(inputs.messages, 0);
+    EXPECT_LE(inputs.messages, m->ticks_played);
+    EXPECT_GT(inputs.bytes, inputs.messages) << "every message has a body";
+    EXPECT_GT(sentOf(*m, MessageType::k_hello).messages, 0);
+    std::int64_t bytes = 0;
+    for (MessageTally const& t : m->traffic.sent_by_type) bytes += t.bytes;
+    EXPECT_LE(bytes, m->bytes_sent) << "the socket's count includes the transport's token";
+
+    std::int64_t const received =
+        m->traffic.by_type[static_cast<std::uint8_t>(MessageType::k_reliable)].messages;
+    ASSERT_GT(received, 30) << "test setup: the firing client got bundles";
+    EXPECT_LT(sentOf(*m, MessageType::k_reliable).messages, received / 2);
+}
+
 // Nothing gets through a 100 % lossy link: no pong, so the RTT stays 0.
 TEST(StressClientTraffic, NoPongMeansZeroRtt) {
     TestHarness h;
@@ -501,6 +528,7 @@ TEST(StressClientTraffic, NoPongMeansZeroRtt) {
     EXPECT_EQ(m->avg_rtt_ms, 0.0);
     EXPECT_EQ(m->snapshots_received, 0);
     EXPECT_EQ(m->bytes_sent, 0);
+    for (MessageTally const& t : m->traffic.sent_by_type) EXPECT_EQ(t.messages, 0);
 }
 
 TEST(StressClientTraffic, PingRaisesMeasuredRtt) {

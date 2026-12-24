@@ -225,6 +225,7 @@ cc_test(
         "//unbound/state:match_stats",
         ":fragment",
         ":messages",
+        ":reliable_ack",
         "//src/unbound/overview",
         "//src/unbound/sync:actions_batch",
         "//src/unbound/sync:controls_batch",
@@ -242,6 +243,7 @@ cc_test(
         "//unbound/game:poll_state",
         "//unbound/game:voice_line",
         "//unbound/kinematics:suit",
+        "//unbound/kinematics:tuning",
         "//unbound/kinematics:weapon",
         "//unbound/state:agent",
         "//unbound/state:agent_identity",
@@ -569,6 +571,7 @@ cc_test(
     deps = [
         ":messages",
         ":net",
+        ":reliable_ack",
         ":reliable_bundle",
         ":reliable_stream",
         "@googletest//:gtest",
