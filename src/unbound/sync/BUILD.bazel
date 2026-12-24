@@ -118,6 +118,19 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 
+# The table of the integers in an agent record, and the cut of a record into them.
+cc_library(
+    name = "agent_fields",
+    srcs = ["agent_fields.cpp"],
+    hdrs = ["agent_fields.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":serialization",
+        "//unbound/game:loadout",
+        "//unbound/state:rope",
+    ],
+)
+
 # The compact list of authored actions a k_inputs datagram carries.
 cc_library(
     name = "actions_batch",
