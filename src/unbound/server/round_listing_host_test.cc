@@ -450,5 +450,32 @@ TEST(RoundListingHostTest, AListTooLongForAMessageIsLeftOutWithoutARefusal) {
     EXPECT_EQ(hiccupLines(c), 0U);
 }
 
+TEST(RoundListingHostTest, AListThatWasTooLongIsNotSentOnceItWouldFit) {
+    WorldState crowded = skyOfDiscs();
+    for (std::int64_t i = 0; i < 2'000; ++i) {
+        // Falling, so the ground ends them soon after the joiner's Hello.
+        ProjectileState p =
+            disc((k_absent_owner << 32) | static_cast<std::uint64_t>(100 + i), k_absent_owner,
+                 40'000 + 2'000 * (i % 400), 20'000 + 5'000 * (i / 400));
+        p.live.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -20'000 * mm / s};
+        crowded.projectiles.push_back(p);
+    }
+    Rig rig(crowded);
+    Client& c = rig.connect();
+    auto const fits = [&] {
+        RoundListing const all{.tick = rig.host.state().tick,
+                               .rounds = rig.host.state().projectiles};
+        return encodeRoundListing(all).size() <= k_max_message_bytes;
+    };
+    rig.run(5);
+    ASSERT_FALSE(fits()) << "test setup: it fits at the Hello";
+    for (int t = 0; t < 1'000 && !fits(); ++t) rig.step();
+    ASSERT_TRUE(fits()) << "test setup: the rounds never ended";
+    rig.run(60);
+    ASSERT_FALSE(rig.host.state().projectiles.empty()) << "test setup: nothing left to list";
+    ASSERT_LT(rig.last_shed, 0) << "test setup: lost events owe a list of their own";
+    EXPECT_TRUE(c.listings().empty());
+}
+
 }  // namespace
 }  // namespace unbound

@@ -2192,6 +2192,7 @@ cc_test(
         "//src/unbound/net:game_events",
         "//src/unbound/net:messages",
         "//src/unbound/net:reliable_bundle",
+        "//src/unbound/net:round_listing",
         "//src/unbound/replay:codec",
         "//src/unbound/replay:format",
         "//src/unbound/replay:settings",

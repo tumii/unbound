@@ -134,6 +134,28 @@ TEST(RoundListingTest, ADatagramCutAnywhereThrows) {
     }
 }
 
+TEST(RoundListingTest, BytesAfterTheWorldAreIgnored) {
+    Bytes const datagram = encodeRoundListing(everyKind());
+    Bytes longer = datagram;
+    longer.insert(longer.end(), 9, std::byte{0xFF});
+    EXPECT_TRUE(encodeRoundListing(decodeRoundListing(longer)) == datagram);
+}
+
+TEST(RoundListingTest, ATickOutsideItsRangeThrows) {
+    constexpr std::int64_t k_last_ns = std::int64_t{1} << 62;
+    RoundListing listing = everyKind();
+    for (std::int64_t const tick_ns : {std::int64_t{0}, k_last_ns}) {
+        listing.tick = tickFromNanos(tick_ns);
+        EXPECT_EQ(decodeRoundListing(encodeRoundListing(listing)).tick, listing.tick);
+    }
+    for (std::int64_t const tick_ns : {std::numeric_limits<std::int64_t>::min(), std::int64_t{-1},
+                                       k_last_ns + 1, std::numeric_limits<std::int64_t>::max()}) {
+        listing.tick = tickFromNanos(tick_ns);
+        EXPECT_THROW((void)decodeRoundListing(encodeRoundListing(listing)), std::runtime_error)
+            << tick_ns << " ns";
+    }
+}
+
 TEST(RoundListingTest, AnotherTypeByteThrows) {
     Bytes datagram = encodeRoundListing(everyKind());
     datagram[0] = static_cast<std::byte>(MessageType::k_game_events);
