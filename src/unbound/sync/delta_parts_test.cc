@@ -98,6 +98,16 @@ TEST(EntryBytesTest, GivesEachEntrysOwnBytes) {
     }
 }
 
+TEST(EntryBytesTest, EqualOffsetsAndAFirstOffsetOfZeroAreEmptyEntries) {
+    EncodedSection const section{.bytes = {std::byte{1}, std::byte{2}, std::byte{3}},
+                                 .ends = {0, 2, 2, 3, 3}};
+    Entries const want{{}, {std::byte{1}, std::byte{2}}, {}, {std::byte{3}}, {}};
+    for (std::size_t i = 0; i < want.size(); ++i) {
+        std::span<std::byte const> const got = entryBytes(section, i);
+        EXPECT_EQ(Bytes(got.begin(), got.end()), want[i]) << i;
+    }
+}
+
 TEST(PackDeltaPartsTest, WithoutEntriesThereIsOnePartWhateverTheLimit) {
     for (std::size_t limit : {std::size_t{1}, k_no_limit}) {
         EXPECT_EQ(pack({}, limit), Parts{partOf({})}) << limit;
@@ -165,6 +175,32 @@ TEST(PackDeltaPartsTest, PartsFillInAgentProjectileExplosionOrder) {
         }
     }
     EXPECT_EQ(pack(s, 1), want);
+}
+
+TEST(PackDeltaPartsTest, EmptySharedEntriesCountLikeAnyOther) {
+    Bytes const five = filled(5, 0x55);
+    for (RecordSection section :
+         {RecordSection::k_agents, RecordSection::k_projectiles, RecordSection::k_explosions}) {
+        SCOPED_TRACE(static_cast<int>(section));
+        auto only = [section](Entries list) {
+            Sections s;
+            at(s, section) = std::move(list);
+            return s;
+        };
+        Sections const s = only({{}, five, {}});
+        std::size_t const whole = partOf(s).size();
+        EXPECT_EQ(pack(s, whole), Parts{partOf(s)});
+        // The middle entry is over the limit, so it stands alone and the last opens a part.
+        EXPECT_EQ(pack(s, whole - 1),
+                  (Parts{partOf(only({{}})), partOf(only({five})), partOf(only({{}}))}));
+    }
+    for (RecordSection section :
+         {RecordSection::k_deployables, RecordSection::k_flags, RecordSection::k_rubber_patches}) {
+        SCOPED_TRACE(static_cast<int>(section));
+        Sections s;
+        at(s, section) = {{}, five, {}};
+        EXPECT_EQ(pack(s, 1), Parts{partOf(s)});
+    }
 }
 
 /// `s` with `replaced` written into it: what the viewer gets.

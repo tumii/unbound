@@ -305,6 +305,28 @@ TEST(SnapshotGroupsTest, EachPartDecodesAloneAndTheyJoinToTheViewersRecords) {
     }
 }
 
+TEST(SnapshotGroupsTest, TheOrderOfTheOwnerRecordsDoesNotMatter) {
+    Scene const& s = scene();
+    SharedSnapshot target = s.target;
+    SharedSnapshot base = s.base;
+    ASSERT_GE(target.owners.size(), 2U);
+    ASSERT_GE(base.owners.size(), 2U);
+    std::ranges::reverse(target.owners);
+    std::ranges::reverse(base.owners);
+    SnapshotGroups groups(s.target);
+    SnapshotGroups reversed(target);
+    for (Request const& r : everyRequest(s)) {
+        std::optional<SnapshotDeltaBase> reversed_base;
+        if (r.base) {
+            reversed_base.emplace(
+                SnapshotDeltaBase{base, r.base->full, r.base->viewer, r.base->rounds});
+        }
+        EXPECT_TRUE(reversed.parts(r.full, r.viewer, reversed_base, r.limit) ==
+                    groups.parts(r.full, r.viewer, r.base, r.limit))
+            << describe(r);
+    }
+}
+
 TEST(SnapshotGroupsTest, ALeanTargetIgnoresTheRoundsBase) {
     Scene const& s = scene();
     SnapshotGroups groups(s.target);
