@@ -139,6 +139,15 @@ cc_test(
     ],
 )
 
+# Joiners' beam shots, judged by the server and by the shooter's prediction, counted per ping range;
+# pure, std only.
+cc_library(
+    name = "beam_shots",
+    srcs = ["beam_shots.cpp"],
+    hdrs = ["beam_shots.hpp"],
+    visibility = ["//visibility:public"],
+)
+
 # The uids a server keeps out and until when; pure.
 cc_library(
     name = "ban_list",
