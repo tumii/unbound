@@ -121,9 +121,8 @@ class SnapshotGroups {
                                                 std::optional<SnapshotDeltaBase> const& base);
 
     /// \brief The projectile section for a viewer with `rounds`: the entries of `shared`, then
-    /// those
-    ///   of `rounds`, each against the base viewer's own round of the same key, else against
-    ///   nothing.
+    ///   those of `rounds`, each against the base viewer's own round of the same key, else
+    ///   against nothing.
     EncodedSection withOwnRounds(EncodedSection const& shared,
                                  std::span<SnapshotRecord const> rounds,
                                  std::optional<SnapshotDeltaBase> const& base);

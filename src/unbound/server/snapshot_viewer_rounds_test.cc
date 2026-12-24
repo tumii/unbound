@@ -253,8 +253,7 @@ ProjectileState disc(std::uint32_t n, Vec3Point<ExactLength> at, Vec3<ExactSpeed
 }
 
 /// \brief The host's agent, the enemy's flag it has just thrown into the air, a protector turret
-/// with discs drifting into
-///   its reach, and discs falling to the ground one after the other.
+///   with discs drifting into its reach, and discs falling to the ground one after the other.
 WorldState busyWorld() {
     WorldState w;
     PlayerState ego = makeAgent(-20'000.0, 0.0, k_ego_agent_id);

@@ -912,9 +912,9 @@ TEST(SessionNetTest, ABodilessSpectatorStillReceivesReliableGameEvents) {
 }
 
 // Explosions do not blink: a joined client's snapshots carry none, so remote
-// explosions ride the reliable k_explosion event stream (client/
-// proves the explosion stays renderable across a long stretch where no
-// snapshot ever arrives.
+// explosions ride the reliable k_explosion event stream into the client's
+// RemoteExplosionFeed. This proves the explosion stays renderable across a
+// long stretch where no snapshot ever arrives.
 TEST(SessionNetTest, EventDeliveredExplosionStaysRenderableWithNoSnapshots) {
     constexpr std::int64_t k_tick_ns = 10'000'000;  // 100 Hz, matches the sim
 
