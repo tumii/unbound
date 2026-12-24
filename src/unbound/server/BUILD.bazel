@@ -763,6 +763,7 @@ cc_test(
         "//src/unbound/world:chat",
         "//unbound/common:game_version",
         "//unbound/common:suit",
+        "//unbound/kinematics:tuning",
         "//unbound/state:agent",
         "//unbound/state:controls",
         "//unbound/state:world",

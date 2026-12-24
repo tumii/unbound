@@ -24,6 +24,7 @@
 #include "src/unbound/world/chat.hpp"
 #include "unbound/common/game_version.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/world.hpp"
@@ -372,7 +373,7 @@ TEST_F(HostileInputsTest, RandomBytesInTheAckPart) {
     for (int n = 0; n < 500; ++n) {
         Bytes bad = encodeInputs({}, {}, m_rig.host.mapGeneration(),
                                  {.reliable = {.epoch = ~0U, .ack = ~0ULL, .received_mask = ~0U},
-                                  .snapshot_tick_ns = std::int64_t{1} << 40});
+                                  .snapshot_tick_ns = 110'000 * k_physics_tick_ns});
         for (std::size_t i = 1; i < ack_end && i < bad.size(); ++i) {
             bad[i] = static_cast<std::byte>(random() & 0xFFU);
         }
