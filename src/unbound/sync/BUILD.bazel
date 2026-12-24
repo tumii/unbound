@@ -111,6 +111,168 @@ cc_test(
     ],
 )
 
+# A binary range coder over whole bytes. Dependency-free.
+cc_library(
+    name = "range_coder",
+    hdrs = ["range_coder.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "range_coder_test",
+    srcs = ["range_coder_test.cc"],
+    deps = [
+        ":range_coder",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The table of the integers in an agent record, and the cut of a record into them.
+cc_library(
+    name = "agent_fields",
+    srcs = ["agent_fields.cpp"],
+    hdrs = ["agent_fields.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":serialization",
+        "//unbound/game:loadout",
+        "//unbound/state:rope",
+    ],
+)
+
+cc_test(
+    name = "agent_fields_test",
+    srcs = ["agent_fields_test.cc"],
+    deps = [
+        ":agent_fields",
+        ":serialization",
+        ":snapshot_records",
+        "//src/unbound/testing:net_test_util",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/state:agent",
+        "//unbound/state:rope",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The contexts of the agent entry coding and its shipped probability table;
+# agent_model_data.inc is written by //tools/entry_tables (train).
+cc_library(
+    name = "agent_model",
+    srcs = [
+        "agent_model.cpp",
+        "agent_model_data.inc",
+    ],
+    hdrs = ["agent_model.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [":agent_fields"],
+)
+
+# The walk over an agent record's fields that encoder, decoder and trainer share.
+cc_library(
+    name = "agent_walk",
+    hdrs = ["agent_walk.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":agent_fields",
+        ":agent_model",
+        ":serialization",
+        ":varint",
+        "//unbound/kinematics:tuning",
+    ],
+)
+
+# The body of one agent entry, range coded: written and read.
+cc_library(
+    name = "agent_entry",
+    srcs = ["agent_entry.cpp"],
+    hdrs = ["agent_entry.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":agent_fields",
+        ":agent_model",
+        ":agent_walk",
+        ":range_coder",
+        ":serialization",
+        ":varint",
+    ],
+)
+
+cc_test(
+    name = "agent_entry_test",
+    srcs = ["agent_entry_test.cc"],
+    deps = [
+        ":agent_entry",
+        ":agent_fields",
+        ":agent_model",
+        ":serialization",
+        ":snapshot_records",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:map_data",
+        "//unbound/common:units",
+        "//unbound/state:controls",
+        "//unbound/state:rope",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The predictions, gates and coding walkAgent's Doxygen lists, seen by a coder that records them.
+cc_test(
+    name = "agent_walk_test",
+    srcs = ["agent_walk_test.cc"],
+    deps = [
+        ":agent_fields",
+        ":agent_model",
+        ":agent_walk",
+        ":serialization",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:rope",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Hostile bodies, bases and heads against readAgentBody and walkAgent.
+cc_test(
+    name = "agent_entry_fuzz_test",
+    srcs = ["agent_entry_fuzz_test.cc"],
+    deps = [
+        ":agent_entry",
+        ":agent_fields",
+        ":agent_model",
+        ":agent_walk",
+        ":range_coder",
+        ":serialization",
+        "//unbound/state:rope",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Pins the shipped table and the bodies it makes, on every system.
+cc_test(
+    name = "agent_entry_identity_test",
+    srcs = ["agent_entry_identity_test.cc"],
+    deps = [
+        ":agent_entry",
+        ":agent_fields",
+        ":agent_model",
+        ":serialization",
+        "//unbound/state:rope",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The compact list of authored actions a k_inputs datagram carries.
 cc_library(
     name = "actions_batch",
