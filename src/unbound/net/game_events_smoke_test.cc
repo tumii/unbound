@@ -181,7 +181,7 @@ TEST(GameEventsSmoke, ADuelsEventsRoundTripInLiveBatchesAtAThirdOfTheFixedSize) 
     }
     ASSERT_GT(batches, 0U);
     std::size_t const fixed_bytes =
-        k_fixed_event_bytes * all.size() + k_game_events_header_bytes * batches;
+        k_fixed_event_bytes * all.size() + k_game_events_max_header_bytes * batches;
     EXPECT_LE(3 * total_bytes, fixed_bytes) << total_bytes << " of " << fixed_bytes;
 }
 

@@ -406,9 +406,9 @@ TEST(GameEventsCodecTest, TicksRisingEqualFallingAndExtremeRoundTrip) {
 }
 
 TEST(GameEventsCodecTest, TheHeaderIsSixBytes) {
-    EXPECT_EQ(k_game_events_header_bytes, 6U);
-    EXPECT_EQ(encodeGameEvents({}).size(), k_game_events_header_bytes);
-    EXPECT_EQ(encodeGameEvents({}, 0xFFFF'FFFFU).size(), k_game_events_header_bytes);
+    EXPECT_EQ(k_game_events_max_header_bytes, 6U);
+    EXPECT_EQ(encodeGameEvents({}).size(), k_game_events_max_header_bytes);
+    EXPECT_EQ(encodeGameEvents({}, 0xFFFF'FFFFU).size(), k_game_events_max_header_bytes);
 }
 
 // All-zero events at tick 0: every varint one byte, so each kind's size is its documented field
@@ -418,7 +418,7 @@ TEST(GameEventsCodecTest, EachKindWritesOnlyItsDocumentedFields) {
     auto const size_of = [](NetEventKind kind) {
         NetGameEvent e;
         e.kind = kind;
-        return encodeGameEvents({e}).size() - k_game_events_header_bytes;
+        return encodeGameEvents({e}).size() - k_game_events_max_header_bytes;
     };
     EXPECT_EQ(size_of(NetEventKind::k_fire), 3U + 1 + 1 + 3 + 3);
     EXPECT_EQ(size_of(NetEventKind::k_bounce), 3U + 1 + 1 + 3 + 3);
@@ -467,7 +467,7 @@ TEST(GameEventsCodecTest, TypicalEventsStayWithinTheirPerKindSize) {
                                           sign * k_inside * (mm / s)};
             e.attach_offset = Vec3<ExactLength>{sign * k_inside * mm, -sign * k_inside * mm,
                                                 sign * k_inside * mm};
-            std::size_t const size = encodeGameEvents({e}).size() - k_game_events_header_bytes;
+            std::size_t const size = encodeGameEvents({e}).size() - k_game_events_max_header_bytes;
             std::size_t const limit =
                 (kind == NetEventKind::k_fire || kind == NetEventKind::k_bounce) ? 24U
                 : kind == NetEventKind::k_melee_swing                            ? 12U
