@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# A server with max_players = 1: the first 2D client connects, the second is refused as full.
+# A server with max_players = 1 and max_spectators = 0: the first 2D client connects, the second is
+# refused as full.
 set -euo pipefail
 
 play="$(realpath "$1")"
