@@ -65,7 +65,7 @@ From the report (BASE `d9eb06fec`, stress harness, `ubd_drop`, 60 ms ping, 5 ms 
 | NR-3 | `PLAN-net-unordered-events.md` | F1, `PLAN-hit-cue-lane` | no new format; a chunked payload takes one more seq | high | - | **merged** |
 | NR-4 | `PLAN-net-selective-acks.md` | F2 | yes | high | NR-3 | **merged** |
 | NR-5a | `PLAN-net-viewer-rounds.md` | B1, end of the full/lean split | yes, no snapshot layout change | high | NR-1, NR-3 | **merged** |
-| NR-5b | `PLAN-net-round-listing.md` | L2, late-join rounds | yes | high | NR-5a | ready |
+| NR-5b | `PLAN-net-round-listing.md` | L2, late-join rounds | yes | high | NR-5a | **merged** |
 | NR-6p | `PLAN-net-entry-probe.md`, a prober brief | B2 premise, training files | - | prober | - | ready |
 | NR-6a | `PLAN-net-entry-coder.md`: coder, field table, model, trainer; nothing uses it yet | B2, C2 | no | high | NR-1, NR-6p | ready; its "Expected sizes" wait for NR-6p |
 | NR-6b | `PLAN-net-entry-wire.md`: the switch | B2, C2 | yes, raises the snapshot version | high | NR-5a, NR-6a | ready |
@@ -83,17 +83,17 @@ Not planned: `sendmmsg`/`recvmmsg` (C4), measured again after NR-8 and NR-9; int
 ## Branch state (orchestrator)
 
 - Forked from `main` at 4d5fa9f97; `main` last merged in at 92d2c3aa4 (exact contact physics, snapshot version 89, game version 2652C).
-- Open issue files the branch filed: 26-12-24-00 (a remote blast can sound twice; older than the branch), 26-12-24-01 (team requests before the first spawn are not rate limited; older too).
+- Open issue files the branch filed: 26-12-24-00 (a remote blast can sound twice; older than the branch), 26-12-24-01 (team requests before the first spawn are not rate limited; older too), 26-12-24-02 (remote rounds meet the old map's walls after a reordered map change; from NR-5b, which keeps rounds that were dropped before).
 
 ## In flight (orchestrator)
 
 Pieces run on a branch `nr-<n>-<slug>` inside this worktree, not in a worktree of their own: one checkout, one Bazel server, one capped `.bazelrc.local`.
 
-NR-5b, branch `nr-5b-round-listing`.
+No coder. The two probes run on commit `e553d1e7d`; NR-6a starts after NR-6p.
 
 ## Resume here (orchestrator)
 
-All pieces but NR-8 and NR-9 are planned; NR-8 is planned after NR-2a and NR-7 (both change what it packs or its `UdpChannel`), NR-9 after NR-6b. NR-1, NR-3, NR-4, NR-2a, NR-2b and NR-5a are merged; NR-2c is dropped; NR-5b runs, then NR-6a. The two probes (NR-6p, net-key-relay-1) run in the gaps between coder runs. `orc-12-20` has retired, so coders may run. Builds are pinned to threads 6, 7, 14, 15, as agreed with `free-12-21`.
+All pieces but NR-8 and NR-9 are planned; NR-8 is planned after NR-2a and NR-7 (both change what it packs or its `UdpChannel`), NR-9 after NR-6b. NR-1, NR-3, NR-4, NR-2a, NR-2b, NR-5a and NR-5b are merged; NR-2c is dropped; NR-6p, then NR-6a. The two probes (NR-6p, net-key-relay-1) run in the gaps between coder runs. `orc-12-20` has retired, so coders may run. Builds are pinned to threads 6, 7, 14, 15, as agreed with `free-12-21`.
 
 ## Leftovers for the cleanup plan (orchestrator)
 
@@ -101,6 +101,8 @@ All pieces but NR-8 and NR-9 are planned; NR-8 is planned after NR-2a and NR-7 (
 - The stress client should ping before its first spawn and predict up to four ticks per loop, as the session does; today its join makes up most of `late_inputs`. Only after the before and after harness runs of the branch end, since it changes their numbers.
 - NR-5a's tester saw a flag that the host's agent already carried in a test's starting world drop at tick 10, and did not look into it. Find out whether that is a rule of the match or a fault.
 - ISSUE 26-12-24-00, if the fix is small.
+- `RemoteProjectileReconstructor::ingest` subtracts one tick from a `k_fire` tick nobody has range-checked; a hostile server can overflow it. `decodeRoundListing` shows the check (a tick outside [0, 2^62] ns throws).
+- No test on the real client thread covers a round listing that ends a round (`client_map_wait_test` covers the adding half).
 - Accepted in NR-3: remembered events of one flag round id share one entry in `RemoteProjectileReconstructor`. After a match reset within 6 s with the same launch number and late fires, the new round can miss its end event and fly on to its own end. Cosmetic.
 - At the branch end: a harness run with 128 clients. The transport cap becomes 144 with NR-2a, and nothing above 64 has been run.
 - `docs/ORCHESTRATION.md`, "Game version cut": the rule looks for a changed message layout in `net/messages.cpp` only; `net/game_events.cpp` belongs there too.

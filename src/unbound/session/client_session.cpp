@@ -993,6 +993,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // came before the session info that announced the map), the same world and
                         // event stream go on: every round, blast and waiting end event stays, and
                         // the reconstructor only starts to filter our own shots under the new id.
+                        // ISSUE 26-12-24-02 Remote rounds meet the old map's walls when a map
+                        // change's Welcome overtakes its session info
                         bool const world_goes_on = !was_reconnect &&
                                                    joiner_link.map_generation == held_generation &&
                                                    joiner_link.stream_epoch == held_epoch;

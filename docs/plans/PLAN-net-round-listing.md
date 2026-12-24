@@ -1,6 +1,6 @@
 # PLAN-net-round-listing: tell a client which rounds are in flight when it joins or missed events
 
-Status: ready
+Status: done
 Branch: feature/netcode-review
 Pair: high
 Backlog source: none; second half of piece NR-5 of `docs/plans/PLAN-RUNWAY-netcode-review.md`: finding L2 and the late-join note of B1 in `docs/reports/2026-12-22-netcode-review.md` (untracked, main checkout). Needs `PLAN-net-viewer-rounds.md` and `PLAN-net-unordered-events.md` (NR-3) merged.
