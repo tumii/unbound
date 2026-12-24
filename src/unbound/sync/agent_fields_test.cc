@@ -311,6 +311,13 @@ TEST(ReadAgentFieldsTest, HeldFitsUpToBitTen) {
         record.at(high_byte) = std::byte{1} << bit;
         EXPECT_EQ(readAgentFields(k_every_field, record), std::nullopt) << bit + 8;
     }
+    for (unsigned bit = 0; bit < 16; ++bit) {
+        record.at(high_byte - 1) = static_cast<std::byte>((1U << bit) & 0xFF);
+        record.at(high_byte) = static_cast<std::byte>((1U << bit) >> 8);
+        if (!agentRecordLayout(k_every_field, record).has_value()) continue;
+        EXPECT_TRUE(readAgentFields(k_every_field, record).has_value())
+            << "held bit " << bit << ": " << k_missing_field;
+    }
 }
 
 TEST(ReadAgentFieldsTest, APivotCountAboveTheMostPivotsDoesNotFit) {

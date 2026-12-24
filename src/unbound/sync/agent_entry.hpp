@@ -24,7 +24,8 @@ namespace unbound {
 ///   A target equal to its base takes exactly one byte. Every `target` round-trips. It is coded by
 ///   fields when `target_head` is set, readAgentFields cuts `target`, and, with a base, `base_head`
 ///   is set and readAgentFields cuts `base`; else it is stored whole and takes at most
-///   |target| + 6 bytes. No heap use but the growth of `out`.
+///   |target| + 6 bytes. A body coded by fields has no such bound: a target the model finds
+///   unlikely can take more bytes than its record. No heap use but the growth of `out`.
 /// \pre target.size() <= 65536; `model` keeps AgentModel's invariant.
 void appendAgentBody(std::vector<std::byte>& out, std::optional<std::span<std::byte const>> base,
                      std::span<std::byte const> target,

@@ -52,8 +52,8 @@ struct CorpusPair {
 ///   is k_agent_p0_max.
 [[nodiscard]] AgentModel trainAgentModel(std::span<std::vector<CorpusFrame> const> corpora);
 
-/// \brief The text of agent_model_data.inc for `model`: a comment, then every p0 in node order,
-///   each followed by a comma.
+/// \brief The text of agent_model_data.inc for `model`: one whole line that is a `//` comment, then
+///   every p0 in node order, each followed by a comma.
 [[nodiscard]] std::string modelSource(AgentModel const& model);
 
 /// \brief The mean bytes of a public network entry, key varint included, with every base

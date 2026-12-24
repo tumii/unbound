@@ -196,7 +196,7 @@ inline constexpr std::array<AgentContextFamily, k_agent_context_count> k_agent_c
         {k_skiing, "skiing", 0, 32, 1},
         {k_ski_locked, "ski_locked", 0, 4, 1},
         {k_held_changed, "held_changed", 0, 2, 1},
-        {k_held_bit, "held_bit", 0, 11, 1},
+        {k_held_bit, "held_bit", 0, k_agent_held_bits, 1},
         {k_time_rest, "time_rest", 0, 2, 1},
         {k_gate_identity, "gate_identity", 0, 1, 1},
         {k_gate_slots, "gate_slots", 0, 1, 1},

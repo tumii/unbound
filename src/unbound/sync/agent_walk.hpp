@@ -618,6 +618,43 @@ class Walk {
 ///   heads.target) back into the same fields. With an encoding coder `target` is unchanged. Each
 ///   field is visited at most once, and nothing is allocated.
 ///   The heads and the values of base and target may hold any bits: all arithmetic wraps.
+///
+///   What a field is predicted from (an absent base field is 0; the elapsed time is the target
+///   tick minus the base tick, 0 when the target is not after the base; all divisions truncate):
+///   - position: the base's plus ((n - 1) * base velocity + (n + 1) * target velocity) / (2 * ticks
+///     per second) for n elapsed ticks; the base's alone when the elapsed time is 0, no whole
+///     number of ticks or more than k_max_travel_ticks, or when either velocity of the axis is
+///     beyond k_max_wire_speed_mm_s;
+///   - prev_position: the target's position minus its velocity / ticks per second;
+///   - ski_normal and jet_dir: 0 when the target is not skiing or not jetting, else the base's;
+///   - z of ski_normal, jet_dir and ski_heading, when x or y is not as predicted: with
+///     r = floor(sqrt(10^8 - x^2 - y^2)), 0 for a negative number, it is r with the sign of the
+///     prediction it has otherwise (0 counts as positive) when r >= 1000, else that prediction;
+///   - a countdown (jump_cooldown, spawn_hold, overcharge, cooldowns, reloads, arm_cooldown,
+///     arm_refill, grapple_remaining, melee_swing, melee_cooldown): the base's remaining time less
+///     the elapsed time, or less half of it for a slot that is not the target's current one, and
+///     not below 0. With k_expiry_ticks in a record's head its wire value w stands for the
+///     remaining time (w - tick) / k, k being 2 for a slot that is not the record's current one
+///     and 1 otherwise, and 0 stands for 0; without it w is the remaining time;
+///   - every other field: the base's value.
+///
+///   How a field is written:
+///   - a flag: one `bit`, whether it differs from the base's; for grounded, jetting, skiing and
+///     ski_locked its value instead;
+///   - held: one `bit`, whether it changed, then one per bit of k_agent_held_bits that flipped;
+///   - a countdown, a stamp (last_damage, switched_at, deployed_at: the time since it) or a
+///     duration (spin, arm_charge, laser_warmup): one `bit`, whether the wire value is not as
+///     predicted; then the time in whole units of k_time_unit_ns and the rest below a unit. A time
+///     that is negative, is 32767 units (163.8 s) or longer, or does not give the wire value back
+///     goes as the wire value in 64 raw bits;
+///   - any other number: one `bit`, whether it is not as predicted; then the bit length and the
+///     bits of the zigzagged difference in the field's width.
+///
+///   Five groups have a gate, one `bit` that says whether any field of the group is not as
+///   predicted; when none is, nothing else of the group is coded: identity (agent_id, suit, team,
+///   loadout, hold_until_release), slots (current_slot, switched_at with its flag, magazines,
+///   reloads, spin), arm (arm_charge to arm_refill), grapple (grapple_phase to the last pivot) and
+///   melee (melee_swing to deployed_at).
 /// \pre `base` and, when encoding, `target` came from readAgentFields, or `base` is AgentFields{}.
 /// \throws std::runtime_error (decoding only) on a pivot count outside 0..k_rope_max_pivots or a
 ///   bit length above 64; whatever the coder throws.

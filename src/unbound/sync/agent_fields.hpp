@@ -319,6 +319,10 @@ inline constexpr std::array<AgentFieldRow, k_agent_field_count> k_agent_fields =
 static_assert(k_inventory_slot_count == 6 && k_rope_max_pivots == 2,
               "k_agent_fields spells out a row per inventory slot and per rope pivot");
 
+/// \brief The low bits of k_held a record may set, one per held control or part of the thrust code;
+///   the serializer rejects a record with a higher one.
+inline constexpr unsigned k_agent_held_bits = 11;
+
 /// \brief The field `offset` places after `first` in record order, for a run of like fields (an
 ///   axis, a slot).
 /// \pre the result is one of the k_agent_field_count fields.
@@ -389,12 +393,12 @@ inline constexpr std::size_t k_max_agent_record_bytes = [] {
 }
 
 /// \brief Whether readAgentFields can read `value` for a present field `f`: it is sign-extended
-///   from the field's width, 0 or 1 for a flag, without a bit above 10 for k_held, and in
-///   0..k_rope_max_pivots for k_pivot_count. Pure.
+///   from the field's width, 0 or 1 for a flag, in 0..2^k_agent_held_bits - 1 for k_held, and
+///   in 0..k_rope_max_pivots for k_pivot_count. Pure.
 [[nodiscard]] constexpr bool isAgentFieldValue(AgentField f, std::int64_t value) {
     AgentFieldRow const& row = k_agent_fields[static_cast<std::size_t>(f)];
     if (row.flag) return value == 0 || value == 1;
-    if (f == AgentField::k_held) return value >= 0 && value < (1 << 11);
+    if (f == AgentField::k_held) return value >= 0 && value < (1 << k_agent_held_bits);
     if (f == AgentField::k_pivot_count) return value >= 0 && value <= k_rope_max_pivots;
     return signExtended(static_cast<std::uint64_t>(value), row.width) == value;
 }
@@ -402,9 +406,9 @@ inline constexpr std::size_t k_max_agent_record_bytes = [] {
 /// \brief `record` cut into fields; nullopt when it does not fit the table.
 /// \detail Reads the bits of `sections` that agentLayoutSections keeps. Without k_per_viewer there
 ///   is no form byte and k_form reads 1. nullopt when: the record is shorter or longer than its
-///   fields; a flag byte (form, a presence byte or a bool) is above 1; `held` has a bit above 10
-///   set; the pivot count, read as an unsigned byte, is above k_rope_max_pivots. No other value
-///   is judged.
+///   fields; a flag byte (form, a presence byte or a bool) is above 1; `held` has a bit set at
+///   k_agent_held_bits or above; the pivot count, read as an unsigned byte, is above
+///   k_rope_max_pivots. No other value is judged.
 ///   For every agent record snapshotRecords or ownerAgentRecord writes with `sections` it has a
 ///   value, and the present fields have, in order, the widths agentRecordLayout gives. No heap use.
 [[nodiscard]] std::optional<AgentFields> readAgentFields(SnapshotSections sections,
