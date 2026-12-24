@@ -124,10 +124,10 @@ inline constexpr int k_leave_repeats = 3;
 ///   reaches whichever it holds.
 [[nodiscard]] std::vector<std::uint32_t> leaveEpochs(JoinerLink const& link);
 
-/// \brief Whether a k_game_events batch stamped `map_generation` belongs to the world `link`
-///   holds: `map_generation == link.map_generation`. A batch of an older generation is one the
-///   host's reliable stream still resends from a map it has changed away from; one of a newer
-///   generation came before its Welcome (the session holds it, session/held_game_events.hpp).
+/// \brief Whether a k_game_events batch or k_round_listing stamped `map_generation` belongs to the
+///   world `link` holds: `map_generation == link.map_generation`. A batch of an older generation is
+///   one the host's reliable stream still resends from a map it has changed away from; one of a
+///   newer generation came before its Welcome (the session holds it, session/held_game_events.hpp).
 ///   Pure.
 [[nodiscard]] bool acceptsGameEvents(JoinerLink const& link, std::uint32_t map_generation);
 

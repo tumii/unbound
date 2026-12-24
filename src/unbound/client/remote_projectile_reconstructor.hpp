@@ -468,14 +468,6 @@ class RemoteProjectileReconstructor {
     ///   dropped round leaves the outputs at the next step(), without a report.
     void setLocalAgent(std::uint64_t local_agent_id);
 
-    /// \brief reset(), then ignores the shots of `local_agent_id` instead, but keeps the remembered
-    ///   events of rounds whose k_fire has not arrived (ingest).
-    /// \detail For a client that starts over while the same world goes on, for example when it
-    ///   learns its agent id. Remembered events owned by `local_agent_id` are dropped. A step()
-    ///   before restartAs still counts for the retention and for the rule about a step() between an
-    ///   end event and its k_fire. The round trip stays, as with reset().
-    void restartAs(std::uint64_t local_agent_id);
-
    private:
     struct Tracked {
         ProjectileState state;

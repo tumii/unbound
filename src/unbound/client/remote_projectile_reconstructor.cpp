@@ -775,14 +775,4 @@ void RemoteProjectileReconstructor::setLocalAgent(std::uint64_t local_agent_id) 
                   [&](auto const& entry) { return entry.second.owner == local_agent_id; });
 }
 
-void RemoteProjectileReconstructor::restartAs(std::uint64_t local_agent_id) {
-    std::unordered_map<std::uint64_t, Unmatched> kept = std::move(m_unmatched);
-    std::optional<TickPoint> const last_step = m_last_step;
-    reset();
-    m_local_agent_id = local_agent_id;
-    std::erase_if(kept, [&](auto const& entry) { return entry.second.owner == local_agent_id; });
-    m_unmatched = std::move(kept);
-    m_last_step = last_step;
-}
-
 }  // namespace unbound

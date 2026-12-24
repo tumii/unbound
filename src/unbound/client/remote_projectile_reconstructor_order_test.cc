@@ -464,7 +464,7 @@ TEST(RemoteReconstructorOrderTest, TheEventsOfARoundAreForgottenTogetherFromTheF
     EXPECT_EQ(rig.rounds.projectiles()[0].live.motion, ProjectileMotion::k_free);
 }
 
-// --- reset() and restartAs() ---
+// --- reset() and setLocalAgent() ---
 
 TEST(RemoteReconstructorOrderTest, ResetForgetsRememberedEvents) {
     Rig rig;
@@ -475,21 +475,21 @@ TEST(RemoteReconstructorOrderTest, ResetForgetsRememberedEvents) {
     EXPECT_EQ(rig.flying(), 1U);
 }
 
-TEST(RemoteReconstructorOrderTest, RestartAsKeepsRememberedEvents) {
+TEST(RemoteReconstructorOrderTest, SetLocalAgentKeepsRememberedEvents) {
     Rig rig;
     rig.ingest({eventOf(NetEventKind::k_despawn, k_fire_tick + 3)});
-    rig.rounds.restartAs(9);
+    rig.rounds.setLocalAgent(9);
     rig.ingest({levelFire(k_fire_tick, bulletWeapon())});
     rig.step(k_fire_tick + 5);
     EXPECT_EQ(rig.flying(), 0U);
     EXPECT_EQ(rig.rounds.unseenEnded().size(), 1U);
 }
 
-TEST(RemoteReconstructorOrderTest, AStepBeforeRestartAsIsStillAStepBetween) {
+TEST(RemoteReconstructorOrderTest, AStepBeforeSetLocalAgentIsStillAStepBetween) {
     Rig rig;
     rig.ingest({eventOf(NetEventKind::k_explosion, k_fire_tick + 10)});
     rig.step(k_fire_tick + 19);
-    rig.rounds.restartAs(9);
+    rig.rounds.setLocalAgent(9);
     rig.ingest({groundFire(k_fire_tick, k_disc)});
     rig.step(k_fire_tick + 20);
     EXPECT_TRUE(rig.rounds.detonations().empty());
@@ -498,7 +498,7 @@ TEST(RemoteReconstructorOrderTest, AStepBeforeRestartAsIsStillAStepBetween) {
     EXPECT_EQ(rig.rounds.unseenEnded().size(), 1U);
 }
 
-TEST(RemoteReconstructorOrderTest, RestartAsDoesNotStartTheRetentionAnew) {
+TEST(RemoteReconstructorOrderTest, SetLocalAgentDoesNotStartTheRetentionAnew) {
     constexpr std::int64_t k_noted = 100;
     for (bool const forgotten : {false, true}) {
         SCOPED_TRACE(forgotten);
@@ -507,7 +507,7 @@ TEST(RemoteReconstructorOrderTest, RestartAsDoesNotStartTheRetentionAnew) {
         rig.step(k_noted);
         rig.ingest({eventOf(NetEventKind::k_despawn, fire_tick + 3)});
         rig.step(k_noted + 50);
-        rig.rounds.restartAs(9);
+        rig.rounds.setLocalAgent(9);
         rig.step(fire_tick);
         rig.ingest({levelFire(fire_tick, bulletWeapon())});
         rig.step(fire_tick + 5);
@@ -515,25 +515,23 @@ TEST(RemoteReconstructorOrderTest, RestartAsDoesNotStartTheRetentionAnew) {
     }
 }
 
-TEST(RemoteReconstructorOrderTest, RestartAsForgetsTrackedRoundsAndEveryOutput) {
+TEST(RemoteReconstructorOrderTest, SetLocalAgentKeepsTheRoundsAndOutputsOfOtherAgents) {
     Rig rig;
     rig.ingest({levelFire(k_fire_tick, k_disc)});
     rig.step(k_fire_tick + 5);
     ASSERT_EQ(rig.flying(), 1U);
-    ASSERT_FALSE(rig.rounds.presentedProjectiles().empty());
-    ASSERT_FALSE(rig.rounds.clocks().empty());
-    rig.rounds.restartAs(9);
-    EXPECT_EQ(rig.flying(), 0U);
-    EXPECT_TRUE(rig.rounds.presentedProjectiles().empty());
-    EXPECT_TRUE(rig.rounds.clocks().empty());
-    EXPECT_TRUE(rig.rounds.newRounds().empty());
+    rig.rounds.setLocalAgent(9);
+    EXPECT_EQ(rig.flying(), 1U);
+    EXPECT_FALSE(rig.rounds.presentedProjectiles().empty());
+    EXPECT_FALSE(rig.rounds.clocks().empty());
+    EXPECT_FALSE(rig.rounds.newRounds().empty());
     rig.step(k_fire_tick + 6);
-    EXPECT_EQ(rig.flying(), 0U);
+    EXPECT_EQ(rig.flying(), 1U);
 }
 
-TEST(RemoteReconstructorOrderTest, RestartAsIgnoresTheNewAgentsShotsAndTakesTheOldOnes) {
+TEST(RemoteReconstructorOrderTest, SetLocalAgentIgnoresTheNewAgentsShotsAndTakesTheOldOnes) {
     Rig rig;
-    rig.rounds.restartAs(k_remote_id);
+    rig.rounds.setLocalAgent(k_remote_id);
     rig.ingest({levelFire(k_fire_tick, bulletWeapon(), k_remote_id)});
     rig.step(k_fire_tick + 1);
     EXPECT_EQ(rig.flying(), 0U);
@@ -545,17 +543,17 @@ TEST(RemoteReconstructorOrderTest, RestartAsIgnoresTheNewAgentsShotsAndTakesTheO
 TEST(RemoteReconstructorOrderTest, AnEndOfTheLocalAgentIsNotRemembered) {
     Rig rig;
     rig.ingest({eventOf(NetEventKind::k_despawn, k_fire_tick + 3, k_local_id)});
-    rig.rounds.restartAs(9);
+    rig.rounds.setLocalAgent(9);
     rig.ingest({levelFire(k_fire_tick, bulletWeapon(), k_local_id)});
     rig.step(k_fire_tick + 5);
     EXPECT_EQ(rig.flying(), 1U);
 }
 
-TEST(RemoteReconstructorOrderTest, RestartAsDropsTheRememberedEventsOfTheNewLocalAgent) {
+TEST(RemoteReconstructorOrderTest, SetLocalAgentDropsTheRememberedEventsOfTheNewLocalAgent) {
     Rig rig;
     rig.ingest({eventOf(NetEventKind::k_despawn, k_fire_tick + 3)});
-    rig.rounds.restartAs(k_remote_id);
-    rig.rounds.restartAs(9);
+    rig.rounds.setLocalAgent(k_remote_id);
+    rig.rounds.setLocalAgent(9);
     rig.ingest({levelFire(k_fire_tick, bulletWeapon())});
     rig.step(k_fire_tick + 5);
     EXPECT_EQ(rig.flying(), 1U);
