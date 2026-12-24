@@ -146,8 +146,10 @@ class Relay {
 
     bool open(std::uint16_t host_port) {
         m_host_port = host_port;
-        return m_front.open() && m_back.open();
+        return m_front.open() && m_back.emplace().open();
     }
+    // From now on the host sees the client at another address.
+    bool moveClient() { return m_back.emplace().open(); }
     [[nodiscard]] std::uint16_t port() const { return m_front.port(); }
 
     void passUp() {
@@ -159,11 +161,11 @@ class Relay {
                 hello_nonce = decodeHelloNonce(d);
                 if (edits_hello) edits_hello(d);
             }
-            if (passes) m_back.sendTo(m_host_port, d);
+            if (passes) m_back->sendTo(m_host_port, d);
         }
     }
     void passDown() {
-        while (auto got = m_back.recv()) {
+        while (auto got = m_back->recv()) {
             Bytes const& d = got->second;
             if (!passes) continue;
             if (d.size() == 1 + k_transport_trailer_bytes && d[0] == std::byte{0}) {
@@ -188,7 +190,7 @@ class Relay {
 
    private:
     RawSocket m_front;
-    RawSocket m_back;
+    std::optional<RawSocket> m_back;
     std::uint16_t m_host_port = 0;
     std::uint16_t m_client_port = 0;
 };
@@ -197,13 +199,11 @@ class ClientHostTagTest : public ::testing::Test {
    protected:
     void SetUp() override {
         try {
-            m_udp.emplace(0);
+            startHost(0);
         } catch (std::exception const& e) {
             GTEST_SKIP() << "no loopback UDP here: " << e.what();
         }
         ASSERT_TRUE(m_relay.open(m_udp->localPort()));
-        m_udp->setLatchFilter(static_cast<std::uint8_t>(MessageType::k_hello));
-        m_udp->setHostTags(k_untagged_host_messages);
         // A client that believed a forged map change would find the map (platform/paths.hpp).
         m_old_directory = std::filesystem::current_path();
         std::filesystem::path const directory =
@@ -213,7 +213,19 @@ class ClientHostTagTest : public ::testing::Test {
         std::filesystem::create_directories(directory / "maps");
         std::filesystem::current_path(directory);
         saveMap(m_map, k_other_map);
+    }
+    void TearDown() override {
+        m_client = {};
+        if (!m_old_directory.empty()) std::filesystem::current_path(m_old_directory);
+    }
 
+    // A new host on `port` (0 = any), in place of the one before.
+    void startHost(std::uint16_t port) {
+        m_host.reset();
+        m_udp.reset();
+        m_udp.emplace(port);
+        m_udp->setLatchFilter(static_cast<std::uint8_t>(MessageType::k_hello));
+        m_udp->setHostTags(k_untagged_host_messages);
         m_host.emplace(
             m_map, WorldState{}, &*m_udp,
             [this](Loadout const& l, double x, double y) {
@@ -221,10 +233,6 @@ class ClientHostTagTest : public ::testing::Test {
             },
             256, 5);
         m_host->configureServerInfo("test", k_map, 8, /*local_player_is_playing=*/false);
-    }
-    void TearDown() override {
-        m_client = {};
-        if (!m_old_directory.empty()) std::filesystem::current_path(m_old_directory);
     }
 
     // Starts the client; it asks for a body at once.
@@ -283,16 +291,18 @@ class ClientHostTagTest : public ::testing::Test {
 
     [[nodiscard]] bool hasBody() const { return m_view.read().local.has_body; }
 
+    [[nodiscard]] bool shows(std::uint64_t agent) const {
+        SessionView const v = m_view.read();
+        return std::ranges::any_of(*v.others,
+                                   [&](PlayerState const& a) { return a.spawn.agent_id == agent; });
+    }
     // Only a snapshot shows the client a bot that joins now.
     void expectItTakesNewSnapshots() {
-        std::uint64_t const bot = m_host->addBot(makeAgent(50'000.0, 0.0));
-        ASSERT_TRUE(until(
-            [&] {
-                SessionView const v = m_view.read();
-                return std::ranges::any_of(
-                    *v.others, [&](PlayerState const& a) { return a.spawn.agent_id == bot; });
-            },
-            milliseconds(4000)))
+        std::uint64_t bot = m_host->addBot(makeAgent(50'000.0, 0.0));
+        // A new host may give an id the client still shows from the old one.
+        for (int i = 0; i < 4 && shows(bot); ++i) bot = m_host->addBot(makeAgent(50'000.0, 0.0));
+        ASSERT_FALSE(shows(bot)) << "test setup: no bot the client does not show yet";
+        ASSERT_TRUE(until([&] { return shows(bot); }, milliseconds(4000)))
             << "the client takes no new snapshots";
     }
     // The client plays on in the session it had at `before`, after `hellos` Hellos.
@@ -318,6 +328,10 @@ class ClientHostTagTest : public ::testing::Test {
             return m_relay.hellos > hellos;
         })) << "the client never noticed the outage";
         m_relay.passes = true;
+        expectTheOutageEnds();
+    }
+    // The client lost its host and has said Hello again: it is welcomed and plays on.
+    void expectTheOutageEnds() {
         ASSERT_TRUE(until([&] { return m_relay.welcomed == m_relay.hello_nonce; }))
             << "the host never answered the Hello of the outage";
         std::size_t const hellos_when_back = m_relay.hellos;
@@ -466,6 +480,30 @@ TEST_F(ClientHostTagTest, ForgedBundlesOfAnotherStreamDoNotHideThatTheHostIsGone
     ASSERT_NO_FATAL_FAILURE(play());
     ASSERT_TRUE(m_relay.hello_nonce.has_value()) << "test setup";
     expectItNoticesTheOutageBehind(encodeReliableBundle({.epoch = *m_relay.hello_nonce + 1000}));
+}
+
+// A new host on the same port has another secret, so the client's token and tag are worthless.
+TEST_F(ClientHostTagTest, AClientFollowsAHostThatRestartsOnItsPort) {
+    ASSERT_NO_FATAL_FAILURE(play());
+    std::size_t const hellos = m_relay.hellos;
+    std::optional<std::uint64_t> const old_token = m_relay.token;
+    startHost(m_udp->localPort());
+    ASSERT_TRUE(until([&] { return m_relay.hellos > hellos; }))
+        << "the client never noticed that its host is another one";
+    ASSERT_NO_FATAL_FAILURE(expectTheOutageEnds());
+    EXPECT_NE(m_relay.token, old_token) << "test setup: the new host gave the old token";
+}
+
+// Its token is bound to the address it had, as after a NAT gives it a new port.
+TEST_F(ClientHostTagTest, AClientWhoseAddressChangesGetsItsHostBack) {
+    ASSERT_NO_FATAL_FAILURE(play());
+    std::size_t const hellos = m_relay.hellos;
+    std::optional<std::uint64_t> const old_token = m_relay.token;
+    ASSERT_TRUE(m_relay.moveClient());
+    ASSERT_TRUE(until([&] { return m_relay.hellos > hellos; }))
+        << "the client never noticed that its host is out of reach";
+    ASSERT_NO_FATAL_FAILURE(expectTheOutageEnds());
+    EXPECT_NE(m_relay.token, old_token) << "test setup: the new address got the old token";
 }
 
 // The refusal must be readable before the client and the host agree on anything.

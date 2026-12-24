@@ -1974,17 +1974,84 @@ TEST_F(UdpChannelForgedHostTest, ForgedFragmentsDoNotDisturbARealMessage) {
 
 TEST_F(UdpChannelForgedHostTest, AMovedClientStillChecks) {
     ASSERT_NO_FATAL_FAILURE(learnToken());
+    std::uint64_t dropped = 0;
     auto const check = [&] {
+        EXPECT_EQ(drops(), dropped) << "the move lost the count";
         Bytes const exempt = message(k_exempt_bytes[1], 40);
         EXPECT_EQ(m_host.inOneReceive({message(k_tagged_byte, 40), exempt}), Batch{exempt});
+        EXPECT_EQ(drops(), ++dropped);
         EXPECT_TRUE(m_host.believes(k_token));
     };
+    check();
     m_host.client = std::make_unique<UdpChannel>(std::move(*m_host.client));
     check();
     auto assigned = std::make_unique<UdpChannel>(0);
     *assigned = std::move(*m_host.client);
     m_host.client = std::move(assigned);
     check();
+}
+
+TEST_F(UdpChannelForgedHostTest, BytesReceivedCountsAcceptedDatagramsWithTheirTag) {
+    ASSERT_NO_FATAL_FAILURE(learnToken());
+    auto const received = [&] { return m_host.client->bytesReceived(); };
+    EXPECT_EQ(received(), 0U) << "a challenge counted";
+
+    Bytes const tagged = message(k_tagged_byte, 40) + tagOf(k_token);
+    Bytes const exempt = message(k_exempt_bytes[0], 30);
+    // One fragment of a message that never completes.
+    Bytes const fragment = fragmentPayload(message(k_tagged_byte, 2000), 7)[0] + tagOf(k_token);
+    std::uint64_t expected = 0;
+    for (Bytes const& d : {tagged, exempt, fragment}) {
+        (void)m_host.inOneReceive({d});
+        expected += d.size();
+        EXPECT_EQ(received(), expected) << "a datagram of " << d.size() << " bytes";
+    }
+
+    // An ignored challenge, then a refused one.
+    (void)m_host.inOneReceive({tagged, challengeWith(k_other_token)});
+    expected += tagged.size();
+    EXPECT_EQ(received(), expected);
+    m_host.client->setAcceptChallenge(false);
+    (void)m_host.inOneReceive({challengeWith(k_other_token)});
+    EXPECT_EQ(received(), expected);
+
+    RawSocket stranger;
+    ASSERT_TRUE(stranger.open());
+    stranger.sendTo(m_host.client->localPort(), tagged);
+    (void)m_host.inOneReceive({});
+    EXPECT_EQ(received(), expected);
+}
+
+TEST(UdpChannelTest, AServersBytesReceivedCountsWhatItsPeersSendWithTheirToken) {
+    std::unique_ptr<UdpChannel> server;
+    try {
+        server = latchedServer();
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback UDP available here: " << e.what();
+    }
+    server->setQueryResponder(k_answered_query_byte, [] { return payloadOf(16, 1); });
+    RawSocket raw;
+    ASSERT_TRUE(raw.open());
+    std::optional<Bytes> const hello = tokenedHello(*server, raw);
+    ASSERT_TRUE(hello.has_value());
+    Bytes const token = trailerOf(*hello);
+    ASSERT_TRUE(exchange(*server, raw, withTrailer(k_answered_query_byte, token)).has_value());
+    EXPECT_EQ(server->bytesReceived(), 0U) << "a challenged Hello or a query counted";
+
+    std::uint64_t expected = 0;
+    // The admitting Hello, a message, and one fragment of a message that never completes.
+    for (Bytes const& d : {*hello, message(k_tagged_byte, 40) + token,
+                           fragmentPayload(message(k_tagged_byte, 2000), 7)[0] + token}) {
+        (void)exchange(*server, raw, d);
+        expected += d.size();
+        EXPECT_EQ(server->bytesReceived(), expected) << "a datagram of " << d.size() << " bytes";
+    }
+    ASSERT_EQ(server->peerCount(), 1U);
+
+    Bytes wrong = message(k_tagged_byte, 40) + token;
+    wrong.back() ^= std::byte{1};
+    (void)exchange(*server, raw, wrong);
+    EXPECT_EQ(server->bytesReceived(), expected) << "a wrong token counted";
 }
 
 // `a` of `rig` and the server exchange messages of every size class both ways, byte for byte.
