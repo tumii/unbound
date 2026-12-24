@@ -686,6 +686,28 @@ TEST(SnapshotBaselinesPartsTest, ByteCodedPartsWithAChangedAgentDoNotRebuildTheT
     }
 }
 
+TEST(SnapshotBaselinesPartsTest, FieldCodedPartsOfChangedAgentsGiveTheHostsRecords) {
+    SteppedPair const p = steppedSixteen();
+    SnapshotRecords const base = partRecords(p.base);
+    SnapshotRecords const target = partRecords(p.target);
+    SnapshotBaselines baselines;
+    baselines.remember({p.base, k_part_bits, 0, Owner{k_part_owner}, true});
+    Datagrams const parts = partsOf(&p.base, p.target, 6, k_tight);
+    ASSERT_GE(parts.size(), 3U);
+    std::vector<std::vector<std::byte> const*> pointers;
+    std::vector<SnapshotRecords> read;
+    for (std::vector<std::byte> const& part : parts) {
+        pointers.push_back(&part);
+        read.push_back(
+            decodeRecordDelta(base, decodeSnapshotPartDelta(part), AgentEntryCoding::k_fields));
+    }
+    std::optional<DecodedSnapshot> const got = baselines.decode(pointers);
+    ASSERT_TRUE(got.has_value());
+    EXPECT_TRUE(got->snapshot.complete);
+    EXPECT_EQ(got->records, joinRecordParts(read));
+    EXPECT_EQ(got->records, target);
+}
+
 TEST(SnapshotBaselinesPartsTest, RememberingACompleteResultMakesALaterDeltaDecode) {
     SteppedPair const p = steppedSixteen();
     SnapshotBaselines baselines;

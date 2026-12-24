@@ -1,7 +1,9 @@
 /// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -241,6 +243,54 @@ TEST(RecordDeltaPartsTest, EntriesFillingAPartExactlyOpenNoEmptyPart) {
         std::vector<SnapshotRecords> const decoded = decodeAll(SnapshotRecords{}, over, c);
         EXPECT_EQ(section(decoded[0], RecordSection::k_agents).size(), 1U);
         EXPECT_EQ(section(decoded[1], RecordSection::k_agents).size(), 1U);
+    }
+}
+
+/// The k_fields entry of `agent` without a base record, `head` being the target's.
+Bytes fieldEntry(SnapshotRecord const& agent, Bytes const& head) {
+    Bytes out;
+    appendRecordEntry(out, RecordSection::k_agents, nullptr, agent, AgentEntryCoding::k_fields,
+                      readRecordHeads({}, head));
+    return out;
+}
+
+/// Whether `entry` stores `agent` whole: the record's bytes then end the entry (agent_entry.hpp).
+bool storedWhole(Bytes const& entry, SnapshotRecord const& agent) {
+    return entry.size() >= agent.bytes.size() &&
+           std::equal(agent.bytes.rbegin(), agent.bytes.rend(), entry.rbegin());
+}
+
+/// `r` with random agent records: in every other one each byte is random, in the rest each byte
+/// that can be random with the record still coded by fields.
+SnapshotRecords withRandomAgents(SnapshotRecords r) {
+    std::mt19937_64 rng(1);
+    bool keep_fields = false;
+    for (SnapshotRecord& agent : section(r, RecordSection::k_agents)) {
+        for (std::byte& b : agent.bytes) {
+            std::byte const before = b;
+            b = static_cast<std::byte>(rng());
+            if (keep_fields && storedWhole(fieldEntry(agent, r.head), agent)) b = before;
+        }
+        keep_fields = !keep_fields;
+    }
+    return r;
+}
+
+TEST(RecordDeltaPartsTest, AgentsWhoseEntriesAreLongerThanTheirRecordsKeepThePartsContract) {
+    Stepped const st = stepped(64, k_lean);
+    SnapshotRecords const target = withRandomAgents(st.at20);
+    std::size_t longer_by_fields = 0;
+    std::size_t longer_whole = 0;
+    for (SnapshotRecord const& agent : section(target, RecordSection::k_agents)) {
+        Bytes const entry = fieldEntry(agent, target.head);
+        if (entry.size() <= agent.bytes.size()) continue;
+        ++(storedWhole(entry, agent) ? longer_whole : longer_by_fields);
+    }
+    EXPECT_GT(longer_whole, 0U) << "test setup";
+    EXPECT_GT(longer_by_fields, 0U) << "test setup";
+    for (SnapshotRecords const& base : {st.at15, SnapshotRecords{}}) {
+        for (std::size_t limit : {k_wire_limit, k_small_limit, std::size_t{100}})
+            expectPartsContract(base, target, AgentEntryCoding::k_fields, limit);
     }
 }
 
