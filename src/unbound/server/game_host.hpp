@@ -602,7 +602,7 @@ struct VersionRefusals {
 ///     (reliableSendsRefused()). Refused state is restated: all agents' loadouts, one
 ///     k_team_assigned with the joiner's team at restate time (forced when any refused one was;
 ///     sent once) and the refused k_match_summary messages, in that order, once the joiner's outbox
-///     has k_reliable_restate_room free slots plus the chunks (ReliableStream::chunkCount) of every
+///     has k_reliable_restate_room free slots plus the seqs (ReliableStream::chunkCount) of every
 ///     owed summary, followed by the private line k_network_hiccup_line, which any refusal owes.
 ///     While a team or summary message is owed, new ones of that kind join it rather than being
 ///     sent. A full loadout set queued at a Hello that restarts the stream or a map change
@@ -984,8 +984,9 @@ class GameHost {
     ///   ready.
     /// \detail Both go out twice: once as plain datagrams (the fast path) and once through the
     ///   joiner's reliable stream, so every joiner receives the map-change Welcome, even under
-    ///   loss. The reliable copy arrives in stream order, after every old-map k_game_events batch
-    ///   still in flight and before the first new-map one. The two copies are identical (same world
+    ///   loss. The reliable copy arrives after every old-map k_game_events batch still in flight.
+    ///   A new-map batch may reach a joined client before that Welcome; the client then holds it
+    ///   until the Welcome (session/held_game_events.hpp). The two copies are identical (same world
     ///   tick, same generation), so a client adopts whichever arrives first and ignores the other
     ///   as stale. While the record feed is on, the convergent group for the new map is queued last
     ///   (see setRecordFeed).

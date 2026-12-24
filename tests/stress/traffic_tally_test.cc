@@ -91,6 +91,7 @@ TrafficTally filledTally(std::int64_t k) {
     t.owner_entry_bytes = 11 * k;
     t.public_entry_count = 2 * k;
     t.public_entry_bytes = 13 * k;
+    t.reliable_early = 17 * k;
     return t;
 }
 
@@ -108,6 +109,7 @@ TEST(TrafficTally, MergeAddsCountsAndBytes) {
     EXPECT_EQ(a.owner_entry_bytes, 33);
     EXPECT_EQ(a.public_entry_count, 6);
     EXPECT_EQ(a.public_entry_bytes, 39);
+    EXPECT_EQ(a.reliable_early, 51);
 }
 
 TEST(TrafficTally, MergeAppendsSizeVectors) {
@@ -159,6 +161,7 @@ TEST(TrafficTally, MergeEmptyChangesNothing) {
     EXPECT_EQ(a.owner_entry_bytes, ref.owner_entry_bytes);
     EXPECT_EQ(a.public_entry_count, ref.public_entry_count);
     EXPECT_EQ(a.public_entry_bytes, ref.public_entry_bytes);
+    EXPECT_EQ(a.reliable_early, ref.reliable_early);
 }
 
 // --- deltaPartBytes / deltaEntryBytes ---

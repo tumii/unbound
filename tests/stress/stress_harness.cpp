@@ -227,6 +227,13 @@ void printTrafficSummary(unbound::TrafficTally const& all, double mean_max_gap_m
         static_cast<long long>(all.reliable_seqs),
         seqs > 0 ? static_cast<double>(all.reliable_entries) / seqs : 0.0,
         seqs > 0 ? static_cast<double>(bundles) / seqs : 0.0);
+    std::int64_t delivered = 0;
+    for (unbound::MessageTally const& inner : all.inner_by_type) delivered += inner.messages;
+    std::printf("Reliable early deliveries: early=%lld share=%.3f\n",
+                static_cast<long long>(all.reliable_early),
+                delivered > 0
+                    ? static_cast<double>(all.reliable_early) / static_cast<double>(delivered)
+                    : 0.0);
     std::printf("%s\n", host_reliable_line.c_str());
     if (!tally) return;
     auto const& d = all.delta_part_bytes;

@@ -125,8 +125,10 @@ inline constexpr int k_leave_repeats = 3;
 [[nodiscard]] std::vector<std::uint32_t> leaveEpochs(JoinerLink const& link);
 
 /// \brief Whether a k_game_events batch stamped `map_generation` belongs to the world `link`
-///   holds: `map_generation == link.map_generation`. A batch of another generation is one the
-///   host's reliable stream still resends from a map it has changed away from. Pure.
+///   holds: `map_generation == link.map_generation`. A batch of an older generation is one the
+///   host's reliable stream still resends from a map it has changed away from; one of a newer
+///   generation came before its Welcome (the session holds it, session/held_game_events.hpp).
+///   Pure.
 [[nodiscard]] bool acceptsGameEvents(JoinerLink const& link, std::uint32_t map_generation);
 
 /// \brief Ages after its first send, in ticks, at which a joined client sends an unacked reliable
@@ -175,8 +177,9 @@ inline constexpr std::size_t k_joined_client_max_resends_per_drain = 64;
 /// \detail early_resend_offsets = k_joined_client_early_resend_offsets, ride_along_expired true,
 ///   initial_rto_ticks, min_rto_ticks and max_rto_ticks the three k_joined_client_*_rto_ticks
 ///   values, max_resends_per_drain = k_joined_client_max_resends_per_drain (64, not the default
-///   16), every other field (max_outbox, receive_window, max_reorder_bytes, max_bundle_bytes,
-///   max_payload_bytes) the ReliableStreamConfig default. Pure.
+///   16), unordered is deliversOnArrival (net/unordered_delivery.hpp), every other field
+///   (max_outbox, receive_window, max_reorder_bytes, max_bundle_bytes, max_payload_bytes) the
+///   ReliableStreamConfig default. Pure.
 [[nodiscard]] ReliableStreamConfig joinedClientReliableConfig();
 
 /// \brief A ping round trip in whole ticks, rounded up: `ceil(sample_ns / k_physics_tick_ns)`.

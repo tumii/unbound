@@ -44,6 +44,9 @@ struct TrafficTally {
     /// Seqs the client's reliable stream delivered: the summed rise of its deliveredSeq across
     /// each unwrap.
     std::int64_t reliable_seqs = 0;
+    /// Payloads the client's reliable stream returned ahead of a missing earlier seq: the summed
+    /// rise of its earlyDeliveredCount across each unwrap.
+    std::int64_t reliable_early = 0;
     /// Byte size of every received snapshot datagram, by SnapshotKind.
     std::array<std::vector<std::size_t>, k_snapshot_kind_count> snapshot_sizes{};
     /// Wire datagrams the received snapshots took, by SnapshotKind.
@@ -61,8 +64,8 @@ struct TrafficTally {
     std::int64_t public_entry_count = 0;  ///< other agent entries counted; --tally only
     std::int64_t public_entry_bytes = 0;  ///< bytes of the other agent entries; --tally only
 
-    /// \brief Adds `other` into this: every count (reliable_entries and reliable_seqs included),
-    ///   byte sum and part sum added, size vectors
+    /// \brief Adds `other` into this: every count (reliable_entries, reliable_seqs and
+    ///   reliable_early included), byte sum and part sum added, size vectors
     ///   and parts_per_tick appended, snapshots_applied and partial_applied added,
     ///   max_snapshot_gap_ms the larger of the two.
     void merge(TrafficTally const& other);

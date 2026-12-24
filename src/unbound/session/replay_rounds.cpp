@@ -51,6 +51,24 @@ bool holdsProjectile(WorldState const& world, std::uint64_t id) {
 
 }  // namespace
 
+bool ReplayRoundQueue::applyEnd(NetGameEvent const& end, std::span<PlayerState const> agents) {
+    auto const fire = m_fires.find(end.projectile_id);
+    if (fire != m_fires.end()) {
+        NetGameEvent const& f = fire->second;
+        m_queued.push_back(EndedRound{f.projectile_id, f.weapon, f.position, f.tick, end.position,
+                                      end.tick, f.owner, ownerTeam(agents, f.owner)});
+        m_fires.erase(fire);
+        return true;
+    }
+    auto const round = m_rounds.find(end.projectile_id);
+    if (round == m_rounds.end()) return false;
+    if (!round->second.end_tick && end.tick >= round->second.fire_tick) {
+        round->second.end_tick = end.tick;
+        round->second.end_position = end.position;
+    }
+    return true;
+}
+
 void ReplayRoundQueue::addEvents(std::span<NetGameEvent const> events,
                                  std::span<PlayerState const> agents) {
     for (NetGameEvent const& event : events) {
@@ -66,27 +84,16 @@ void ReplayRoundQueue::addEvents(std::span<NetGameEvent const> events,
                 round.weapon = event.weapon;
                 m_rounds.try_emplace(event.projectile_id, round);
             }
+            auto const early_end = m_early_ends.extract(event.projectile_id);
+            if (!early_end.empty() && early_end.mapped().tick >= event.tick) {
+                static_cast<void>(applyEnd(early_end.mapped(), agents));
+            }
             continue;
         }
         if (event.kind != NetEventKind::k_despawn && event.kind != NetEventKind::k_explosion) {
             continue;
         }
-        auto const fire = m_fires.find(event.projectile_id);
-        if (fire != m_fires.end()) {
-            NetGameEvent const& f = fire->second;
-            m_queued.push_back(EndedRound{f.projectile_id, f.weapon, f.position, f.tick,
-                                          event.position, event.tick, f.owner,
-                                          ownerTeam(agents, f.owner)});
-            m_fires.erase(fire);
-            continue;
-        }
-        auto const round = m_rounds.find(event.projectile_id);
-        if (round == m_rounds.end() || round->second.end_tick ||
-            event.tick < round->second.fire_tick) {
-            continue;
-        }
-        round->second.end_tick = event.tick;
-        round->second.end_position = event.position;
+        if (!applyEnd(event, agents)) m_early_ends.try_emplace(event.projectile_id, event);
     }
 }
 
@@ -177,12 +184,14 @@ std::vector<EndedRound> ReplayRoundQueue::takeDue(TickPoint tick) {
     });
     std::erase_if(m_fires, [&](auto const& entry) { return expired(entry.second.tick); });
     std::erase_if(m_rounds, [&](auto const& entry) { return expired(entry.second.fire_tick); });
+    std::erase_if(m_early_ends, [&](auto const& entry) { return expired(entry.second.tick); });
     return due;
 }
 
 void ReplayRoundQueue::reset() {
     m_fires.clear();
     m_rounds.clear();
+    m_early_ends.clear();
     m_queued.clear();
     m_seen.clear();
 }

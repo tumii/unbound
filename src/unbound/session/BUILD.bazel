@@ -1850,8 +1850,56 @@ cc_library(
         "//src/unbound/client:input_lead",
         "//src/unbound/net:messages",
         "//src/unbound/net:reliable_stream",
+        "//src/unbound/net:unordered_delivery",
         "//unbound/kinematics:tuning",
         "//unbound/state:controls",
+    ],
+)
+
+# A joined client's event batches that arrived before their world's Welcome; pure, SDL-free.
+cc_library(
+    name = "held_game_events",
+    srcs = ["held_game_events.cpp"],
+    hdrs = ["held_game_events.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "held_game_events_test",
+    srcs = ["held_game_events_test.cc"],
+    deps = [
+        ":held_game_events",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Smoke: two bots fight while a joined client's stream sits on a lossy link; every fire arrives
+# once, out of order too, and no round flies on after its end.
+cc_test(
+    name = "unordered_events_smoke_test",
+    srcs = ["unordered_events_smoke_test.cc"],
+    deps = [
+        ":joiner_link",
+        "//src/unbound/client:remote_projectile_reconstructor",
+        "//src/unbound/net",
+        "//src/unbound/net:game_events",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_stream",
+        "//src/unbound/server:game_host",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:map_data",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:projectile",
+        "//unbound/state:rules",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 
@@ -1899,6 +1947,7 @@ cc_library(
         ":spawn_retry",
         ":session_sounds",
         ":delayed_spool",
+        ":held_game_events",
         ":correction_smoother",
         ":session_agent",
         ":session_feed",
@@ -2078,8 +2127,10 @@ cc_test(
         "//unbound/state:agent",
         "//unbound/state:agent_identity",
         "//unbound/state:controls",
+        "//unbound/state:ended_round",
         "//unbound/state:events",
         "//unbound/state:explosion",
+        "//unbound/state:projectile",
         "//unbound/state:rules",
         "//unbound/state:world",
         "//src/unbound/net:spectator_message",
@@ -2097,8 +2148,11 @@ cc_test(
         ":client_session",
         "//src/unbound/audio:sound_queue",
         "//src/unbound/net",
+        "//src/unbound/net:game_events",
         "//src/unbound/net:messages",
         "//src/unbound/net:reliable_bundle",
+        "//src/unbound/replay:codec",
+        "//src/unbound/replay:format",
         "//src/unbound/replay:settings",
         "//src/unbound/rules:spawn_state",
         "//src/unbound/server:game_host",
@@ -2111,7 +2165,13 @@ cc_test(
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:vec3",
+        "//unbound/common:weapon",
         "//unbound/game:loadout",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:ended_round",
+        "//unbound/state:events",
+        "//unbound/state:projectile",
         "//unbound/state:rules",
         "//unbound/state:world",
         "@googletest//:gtest",
@@ -2294,9 +2354,12 @@ cc_test(
     srcs = ["joiner_link_test.cc"],
     deps = [
         ":joiner_link",
+        "//src/unbound/net:game_events",
         "//src/unbound/net:messages",
         "//src/unbound/net:reliable_bundle",
         "//src/unbound/net:reliable_stream",
+        "//src/unbound/net:unordered_delivery",
+        "//src/unbound/world:chat",
         "//unbound/kinematics:tuning",
         "//unbound/state:controls",
         "@googletest//:gtest",

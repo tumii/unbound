@@ -1361,9 +1361,10 @@ void GameHost::changeMap(std::string map_name, GameMap map, WorldState initial) 
     m_spawn_markers_dirty = true;
     SessionInfoData const session_info = sessionInfo();
     // Sent once plainly (the fast path) and once through each joiner's reliable stream, so a
-    // lossy link cannot lose them for good; the stream delivers in order, after every old-map
-    // batch still unacked and before the first new-map one. The client adopts whichever copy
-    // arrives first and ignores the other (same world tick).
+    // lossy link cannot lose them for good; the stream delivers this copy after every old-map
+    // batch still unacked. A new-map batch may reach a joined client before it: the client holds
+    // that batch until this Welcome (session/held_game_events.hpp). The client adopts whichever
+    // copy arrives first and ignores the other (same world tick).
     //
     // ISSUE 26-12-11-06 A map change's session info and Welcome are not restated after a full
     // reliable outbox.
@@ -1681,7 +1682,7 @@ std::uint8_t GameHost::joinerTeam(Joiner const& joiner) const {
 
 /// \brief Restates what `joiner`'s full reliable outbox refused, once there is room for it.
 /// \detail Does nothing unless something is owed (loadouts, team, summaries, or a refusal since
-///   the last hiccup line) and the outbox has k_reliable_restate_room free slots plus the chunks
+///   the last hiccup line) and the outbox has k_reliable_restate_room free slots plus the seqs
 ///   (ReliableStream::chunkCount) of every owed summary. Then queues all
 ///   loadouts, one k_team_assigned with joinerTeam and the owed forced flag, the owed summaries
 ///   front to back (stopping at a refusal), then k_network_hiccup_line as a private server line,

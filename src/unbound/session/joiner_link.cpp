@@ -2,6 +2,7 @@
 
 #include "src/unbound/session/joiner_link.hpp"
 
+#include "src/unbound/net/unordered_delivery.hpp"
 #include "unbound/kinematics/tuning.hpp"
 
 namespace unbound {
@@ -81,6 +82,7 @@ ReliableStreamConfig joinedClientReliableConfig() {
                                  k_joined_client_early_resend_offsets.end()},
         .max_resends_per_drain = k_joined_client_max_resends_per_drain,
         .ride_along_expired = true,
+        .unordered = &deliversOnArrival,
     };
 }
 

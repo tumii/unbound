@@ -445,6 +445,30 @@ cc_test(
     ],
 )
 
+# Which reliable payloads a joined client uses on arrival, ahead of missing earlier ones. Pure.
+cc_library(
+    name = "unordered_delivery",
+    hdrs = ["unordered_delivery.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [":messages"],
+)
+
+cc_test(
+    name = "unordered_delivery_test",
+    srcs = ["unordered_delivery_test.cc"],
+    deps = [
+        ":delay_stream",
+        ":game_events",
+        ":messages",
+        ":unordered_delivery",
+        "//src/unbound/world:chat",
+        "//unbound/game:match_event",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The k_reliable bundle: the reliable stream's one wire message (epoch, cumulative ack, payload
 # copies), its codec and its overhead bounds. Pure.
 cc_library(

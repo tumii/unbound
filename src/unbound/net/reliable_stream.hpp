@@ -7,6 +7,8 @@
 #include <deque>
 #include <map>
 #include <optional>
+#include <set>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -52,13 +54,13 @@ struct RttEstimate {
 
 /// \brief Timing and size knobs for one endpoint's reliable sub-stream.
 /// \detail Time is counted in whole ticks supplied by the caller; this layer never reads a clock.
-///   Every count below is per seq: a payload takes one seq per chunk (ReliableStream::send), and a
-///   copy is one entry of one seq in one bundle.
+///   Every count below is per seq: a payload takes one seq, a chunked one one per chunk and one
+///   more (ReliableStream::send), and a copy is one entry of one seq in one bundle.
 /// \pre `1 <= min_rto_ticks <= initial_rto_ticks <= max_rto_ticks`; `early_resend_offsets` is
 ///   strictly increasing and every entry is at least 1; `max_resends_per_drain >= 1`;
 ///   `k_reliable_single_payload_overhead_bytes < max_bundle_bytes <=
 ///   k_reliable_single_payload_overhead_bytes + 8191`. A violated
-///   precondition is a programming error: delivery stays in order and nothing throws, but the
+///   precondition is a programming error: the delivery rules hold and nothing throws, but the
 ///   resend timing is unspecified.
 struct ReliableStreamConfig {
     /// \brief Retransmission timeout, in ticks, until the first round-trip sample.
@@ -73,7 +75,7 @@ struct ReliableStreamConfig {
     /// \detail While a seq has offsets left it gets neither a fast retransmit nor a timeout
     ///   resend; after its last offset its timeout runs from that copy. Never capped.
     std::vector<std::int64_t> early_resend_offsets;
-    /// \brief Hard cap on unacked seqs (a chunked payload holds one per chunk).
+    /// \brief Hard cap on unacked seqs (a payload holds ReliableStream::chunkCount of them).
     /// \detail A new payload whose seqs do not fit under it is refused whole (send returns false
     ///   and refusedSends counts it):
     ///   a peer this far behind is gone, not merely lagging, and the outbox must stay bounded.
@@ -115,17 +117,23 @@ struct ReliableStreamConfig {
     std::size_t max_bundle_bytes = k_max_whole_payload_bytes;
     /// \brief The largest payload send accepts and the largest one onBundle reassembles.
     std::size_t max_payload_bytes = k_max_message_bytes;
+    /// \brief Which whole payloads onBundle returns on arrival, ahead of missing earlier ones.
+    ///   Null (the default): none, every payload is returned in send order.
+    /// \pre Does not throw, and gives the same answer for the same bytes.
+    /// \detail Asked only for a non-empty entry without `more` that arrives out of order.
+    bool (*unordered)(std::span<std::byte const>) = nullptr;
 };
 
-/// \brief A payload-agnostic reliable, ordered sub-stream over the unreliable
-///   Channel seam, symmetric in both directions: each endpoint owns one instance
-///   holding both halves.
-/// \detail Sender: every payload gets one monotonic seq per chunk and each seq stays in the
+/// \brief A payload-agnostic reliable sub-stream, ordered but for the payloads its config names
+///   (ReliableStreamConfig::unordered), over the unreliable Channel seam, symmetric in both
+///   directions: each endpoint owns one instance holding both halves.
+/// \detail Sender: every payload gets consecutive monotonic seqs (send) and each seq stays in the
 ///   outbox until the peer's cumulative ack covers it. The copies one clocked call sends travel
 ///   packed in k_reliable bundles (net/reliable_bundle.hpp), each carrying the stream epoch and
 ///   this end's cumulative ack. Receiver: out-of-order entries inside the receive window and the
 ///   reorder byte cap are buffered, duplicates dropped, chunks reassembled, and payloads
-///   delivered whole in strict send order.
+///   delivered whole in strict send order, except those `unordered` names: they are delivered
+///   on arrival.
 ///
 ///   Payloads are opaque inner datagrams -- in practice a complete message the
 ///   receiver re-dispatches, so a message becomes reliable by routing it here
@@ -139,20 +147,22 @@ class ReliableStream {
     explicit ReliableStream(ReliableStreamConfig config, std::uint32_t epoch = 0)
         : m_config(std::move(config)), m_epoch(epoch) {}
 
-    /// \brief Queue one payload for reliable, in-order delivery to the peer.
-    /// \detail The payload takes chunkCount(payload.size()) consecutive seqs; every chunk but the
-    ///   last is flagged `more`, each chunk holds max_bundle_bytes -
-    ///   k_reliable_single_payload_overhead_bytes bytes except the last, which holds the rest (an
-    ///   empty payload is one empty entry). Returns false, queueing nothing and counting one in
-    ///   refusedSends, when payload.size() > max_payload_bytes or outboxRoom() < that count.
+    /// \brief Queue one payload for reliable delivery to the peer.
+    /// \detail The payload takes chunkCount(payload.size()) consecutive seqs. One that fits a chunk
+    ///   (max_bundle_bytes - k_reliable_single_payload_overhead_bytes bytes) is one entry without
+    ///   `more`. A larger one is cut into chunks of that size, the last holding the rest, all
+    ///   flagged `more`, followed by one empty entry without `more` that closes it. So a non-empty
+    ///   entry without `more` is always a whole payload. Returns false, queueing nothing and
+    ///   counting one in refusedSends, when payload.size() > max_payload_bytes or outboxRoom() is
+    ///   below that count.
     bool send(std::vector<std::byte> payload);
 
-    /// \brief The seqs a payload of `payload_bytes` takes: max(1, ceil(payload_bytes / chunk)),
-    ///   chunk = max_bundle_bytes - k_reliable_single_payload_overhead_bytes. Pure.
+    /// \brief The seqs a payload of `payload_bytes` takes: 1 when it fits one chunk (0 bytes
+    ///   included), else ceil(payload_bytes / chunk) + 1. Pure.
     [[nodiscard]] std::size_t chunkCount(std::size_t payload_bytes) const;
 
-    /// \brief Ingest one k_reliable datagram; returns the payloads it completed, whole, in send
-    ///   order (empty when it only filled a gap, carried duplicates or no entries, or was foreign).
+    /// \brief Ingest one k_reliable datagram; returns the payloads it made deliverable, whole
+    ///   (empty when it only filled a gap, carried duplicates or no entries, or was foreign).
     /// \detail A bundle whose epoch differs from epoch() is dropped whole: nothing delivered, no
     ///   ack made due, its ack retires nothing and is no ack arrival; foreignBundles() counts it.
     ///   Otherwise, first its ack is applied. It is clock-free; its effects that need a time are
@@ -171,19 +181,32 @@ class ReliableStream {
     ///     (see ReliableStreamConfig).
     ///   - Every such bundle, retiring or not and with or without entries, counts as an ack
     ///     arrival for the fast-retransmit rule (see drainOutgoing).
-    ///   Then each entry, in bundle order: at or below deliveredSeq a duplicate; more than
-    ///   receive_window past it dropped unbuffered; above deliveredSeq + 1 and pushing the
-    ///   buffered bytes past max_reorder_bytes dropped unbuffered (deliveredSeq + 1 itself is
-    ///   always taken); otherwise buffered (a seq already buffered keeps its first copy).
-    ///   Buffered entries from deliveredSeq + 1 on are taken in order, each advancing
-    ///   deliveredSeq; each appends to the pending payload, and one without `more` completes it,
-    ///   which is returned. A bundle with at least one entry (duplicates and dropped ones
-    ///   included) makes an ack due; one with none never does, so two idle peers never trade
-    ///   acks. An entry that would grow the pending payload past max_payload_bytes discards that
+    ///   Then each entry, in bundle order, each judged against the state the earlier ones left:
+    ///   - at or below deliveredSeq, buffered already, or returned early already: a duplicate,
+    ///     dropped;
+    ///   - more than receive_window past deliveredSeq: dropped;
+    ///   - deliveredSeq + 1: taken in order, and with it every directly following seq that is
+    ///     buffered or was returned early. A payload that was returned early is not returned again;
+    ///   - any other seq: when ReliableStreamConfig::unordered is set and true for its bytes, and
+    ///     it is non-empty and without `more`, its payload is returned at once and its seq
+    ///     remembered. It takes no reorder bytes. Otherwise it is buffered, unless that would push
+    ///     the buffered bytes past max_reorder_bytes: then it is dropped.
+    ///   The result lists the payloads in the order they became deliverable. Every payload is
+    ///   returned at most once. Payloads `unordered` does not name are returned in send order among
+    ///   themselves, and none is returned before a payload sent ahead of it, of either kind. With
+    ///   `unordered` null, or with no gap, the result is in send order.
+    ///   Each seq taken in order advances deliveredSeq and appends its bytes to the pending
+    ///   payload; one without `more` completes it, which is returned: a chunked payload is returned
+    ///   when its last entry is taken in order. A bundle with at least one entry (duplicates and
+    ///   dropped ones included) makes an ack due; one with none never does, so two idle peers never
+    ///   trade acks.
+    ///   An entry that would grow the pending payload past max_payload_bytes discards that
     ///   payload: nothing is returned for it, and the entries taken after it up to and including
     ///   the first one without `more` (that entry itself when it has no `more`) are discarded too;
     ///   delivery continues with the next payload. Only a broken or hostile peer sends such a
-    ///   payload.
+    ///   payload. A seq returned early that is reached while a chunked payload is unfinished
+    ///   discards that unfinished payload, and delivery continues with the seq after it; only a
+    ///   broken peer sends such a sequence.
     /// \throws std::runtime_error as decodeReliableBundle; a bundle that throws changes nothing.
     [[nodiscard]] std::vector<std::vector<std::byte>> onBundle(
         std::vector<std::byte> const& datagram);
@@ -202,8 +225,8 @@ class ReliableStream {
     ///   this stream since construction or reset(). A smaller value is a programming error: no
     ///   throw, negative ages count as not due, samples clamp to 0.
     /// \detail First, every ack ingested since the previous clocked call takes `now_ticks` as its
-    ///   arrival tick, and a held Karn sample is fed. Then each unacked seq (a payload or one chunk
-    ///   of it), in seq order, gets at most one copy, by the first rule that applies:
+    ///   arrival tick, and a held Karn sample is fed. Then each unacked seq (a payload or one entry
+    ///   of a chunked one), in seq order, gets at most one copy, by the first rule that applies:
     ///   1. never sent: its first send; `now_ticks` becomes its first-send tick (see
     ///      oldestUnackedFirstSent). Uncapped.
     ///   2. early_resend_offsets left and its age `now_ticks - first-send tick` has reached the
@@ -282,16 +305,21 @@ class ReliableStream {
     /// \brief How many more seqs send would accept now: max_outbox - unackedCount().
     [[nodiscard]] std::size_t outboxRoom() const;
 
-    /// Highest contiguous seq delivered to the application -- what we ack.
+    /// \brief The highest seq up to which every seq has arrived -- what we ack. A seq returned
+    ///   early past a gap does not count until the gap fills.
     [[nodiscard]] std::uint64_t deliveredSeq() const { return m_delivered_seq; }
-    /// \brief Unacked seqs in the outbox (a chunked payload holds one per chunk).
+    /// \brief Unacked seqs in the outbox (a payload holds chunkCount of them).
     [[nodiscard]] std::size_t unackedCount() const { return m_outbox.size(); }
     /// \brief Payloads send refused (too large, or their seqs did not fit the outbox), since
     ///   construction (reset keeps the count).
     [[nodiscard]] std::uint64_t refusedSends() const { return m_refused_sends; }
-    /// \brief Out-of-order entries held for a gap to fill, and their summed entry bytes.
+    /// \brief Out-of-order entries held for a gap to fill, and their summed entry bytes. Payloads
+    ///   returned early are not among them.
     [[nodiscard]] std::size_t reorderedCount() const { return m_reorder_buffer.size(); }
     [[nodiscard]] std::size_t reorderedBytes() const { return m_reorder_bytes; }
+    /// \brief Payloads onBundle returned ahead of a missing earlier seq, since construction (reset
+    ///   keeps the count).
+    [[nodiscard]] std::uint64_t earlyDeliveredCount() const { return m_early_delivered; }
 
     /// \brief The epoch this stream sends and accepts.
     [[nodiscard]] std::uint32_t epoch() const { return m_epoch; }
@@ -301,14 +329,14 @@ class ReliableStream {
     /// \brief Drop both halves' state, so a (re)connecting peer never inherits a backlog, a
     ///   sequence number or a round-trip estimate from the previous session, and take `epoch`.
     /// \detail Also clears the estimate, the backoff shift, a held Karn sample, the count of acks
-    ///   without a sample, the ack arrival record, the pending payload and its discard state.
-    ///   refusedSends and foreignBundles survive.
+    ///   without a sample, the ack arrival record, the pending payload, its discard state and
+    ///   the seqs returned early. refusedSends, foreignBundles and earlyDeliveredCount survive.
     void reset(std::uint32_t epoch = 0);
 
    private:
     struct Pending {
         std::uint64_t seq = 0;
-        // This seq's chunk of its payload.
+        // Its payload, or one chunk of it; empty in the entry that closes a chunked payload.
         std::vector<std::byte> bytes;
         // The payload continues in seq + 1.
         bool more = false;
@@ -333,6 +361,10 @@ class ReliableStream {
     ///   holds a Karn sample and records an ack arrival, as onBundle documents.
     void applyAck(std::uint64_t acked_seq);
 
+    /// \brief Takes every seq that directly follows deliveredSeq and is buffered or was returned
+    ///   early, as onBundle documents.
+    void takeFollowing(std::vector<std::vector<std::byte>>* delivered);
+
     /// \brief Appends one in-order entry to the pending payload; a completed payload goes to
     ///   `delivered`, an oversized one is discarded as onBundle documents.
     void takeInOrder(Received received, std::vector<std::vector<std::byte>>* delivered);
@@ -349,6 +381,9 @@ class ReliableStream {
     std::uint64_t m_delivered_seq = 0;
     std::map<std::uint64_t, Received> m_reorder_buffer;
     std::size_t m_reorder_bytes = 0;
+    // Seqs past deliveredSeq whose payload onBundle returned already.
+    std::set<std::uint64_t> m_delivered_early;
+    std::uint64_t m_early_delivered = 0;
     // The in-order chunks of the payload being reassembled.
     std::vector<std::byte> m_pending_payload;
     // An oversized payload is being discarded until its entry without `more`.

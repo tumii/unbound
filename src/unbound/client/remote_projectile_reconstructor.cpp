@@ -104,59 +104,104 @@ void RemoteProjectileReconstructor::ingest(std::vector<NetGameEvent> const& even
                                             .muzzle = e.position,
                                             .published = false,
                                             .despawn_tick = std::nullopt});
+                applyUnmatched(e);
                 break;
             }
-            case NetEventKind::k_attach: {
-                auto const it = std::find_if(
-                    m_tracked.begin(), m_tracked.end(),
-                    [&](Tracked const& t) { return t.state.spawn.id == e.projectile_id; });
-                if (it == m_tracked.end() || it->finished_at.has_value()) break;
-                if (projectileBehavior(it->state) != weapon::ImpactBehavior::k_sticky) break;
-                if (it->hidden_since.has_value()) unhideWarp(it->state.spawn.id);
-                it->hidden_since.reset();
-                it->contact_holds = false;
-                weapon::Fuse const* const fuse = extension<weapon::Fuse>(it->state.spawn.weapon);
-                it->state.live.motion = ProjectileMotion::k_attached;
-                it->state.live.attached_agent = e.attached_agent;
-                it->state.live.attach_offset = e.attach_offset;
-                it->state.live.armed_remaining_ns =
-                    fuse != nullptr ? fuse->fuse_after_impact : NanosecondI64{0 * ns};
+            case NetEventKind::k_attach:
+                if (!applyAttach(e)) noteUnmatched(e);
                 break;
-            }
             case NetEventKind::k_bounce:
             case NetEventKind::k_melee_swing:
                 break;
             case NetEventKind::k_despawn:
-            case NetEventKind::k_explosion: {
-                Warp* const warp = findWarp(e.projectile_id);
-                if (warp != nullptr) {
-                    warp->event_end =
-                        warp->event_end.has_value() ? std::min(*warp->event_end, e.tick) : e.tick;
-                }
-                auto const it = std::find_if(
-                    m_tracked.begin(), m_tracked.end(),
-                    [&](Tracked const& t) { return t.state.spawn.id == e.projectile_id; });
-                if (it == m_tracked.end()) break;
-                if (isBeamProjectile(projectileBody(it->state)) && !it->finished_at.has_value()) {
-                    it->despawn_requested = true;
-                } else if (!isBeamProjectile(projectileBody(it->state)) && !it->published) {
-                    it->despawn_requested = true;
-                    it->despawn_tick = e.tick;
-                } else if (!isBeamProjectile(projectileBody(it->state))) {
-                    if (warp != nullptr) {
-                        if (it->hidden_since.has_value() && !warp->contact_tick.has_value()) {
-                            warp->contact_tick = it->hidden_since;
-                            warp->contact_state = it->contact_state;
-                        }
-                        warp->truth_tracked = false;
-                        warp->truth_end = it->stepped_to;
-                    }
-                    m_tracked.erase(it);
-                }
+            case NetEventKind::k_explosion:
+                if (!applyEnd(e.projectile_id, e.tick)) noteUnmatched(e);
                 break;
-            }
         }
     }
+}
+
+bool RemoteProjectileReconstructor::applyAttach(NetGameEvent const& e) {
+    auto const it = std::ranges::find_if(
+        m_tracked, [&](Tracked const& t) { return t.state.spawn.id == e.projectile_id; });
+    if (it == m_tracked.end()) return false;
+    if (it->finished_at.has_value()) return true;
+    if (projectileBehavior(it->state) != weapon::ImpactBehavior::k_sticky) return true;
+    if (it->hidden_since.has_value()) unhideWarp(it->state.spawn.id);
+    it->hidden_since.reset();
+    it->contact_holds = false;
+    weapon::Fuse const* const fuse = extension<weapon::Fuse>(it->state.spawn.weapon);
+    it->state.live.motion = ProjectileMotion::k_attached;
+    it->state.live.attached_agent = e.attached_agent;
+    it->state.live.attach_offset = e.attach_offset;
+    it->state.live.armed_remaining_ns =
+        fuse != nullptr ? fuse->fuse_after_impact : NanosecondI64{0 * ns};
+    return true;
+}
+
+bool RemoteProjectileReconstructor::applyEnd(std::uint64_t id, TickPoint end_tick) {
+    Warp* const warp = findWarp(id);
+    if (warp != nullptr) {
+        warp->event_end =
+            warp->event_end.has_value() ? std::min(*warp->event_end, end_tick) : end_tick;
+    }
+    auto const it =
+        std::ranges::find_if(m_tracked, [&](Tracked const& t) { return t.state.spawn.id == id; });
+    if (it == m_tracked.end()) return false;
+    if (isBeamProjectile(projectileBody(it->state))) {
+        if (!it->finished_at.has_value()) it->despawn_requested = true;
+        return true;
+    }
+    if (!it->published) {
+        it->despawn_requested = true;
+        it->despawn_tick = end_tick;
+        return true;
+    }
+    if (warp != nullptr) {
+        if (it->hidden_since.has_value() && !warp->contact_tick.has_value()) {
+            warp->contact_tick = it->hidden_since;
+            warp->contact_state = it->contact_state;
+        }
+        warp->truth_tracked = false;
+        warp->truth_end = it->stepped_to;
+    }
+    m_tracked.erase(it);
+    return true;
+}
+
+void RemoteProjectileReconstructor::noteUnmatched(NetGameEvent const& e) {
+    if (e.owner == m_local_agent_id) return;
+    Unmatched& noted =
+        m_unmatched
+            .try_emplace(e.projectile_id, Unmatched{.owner = e.owner, .noted_at = m_last_step})
+            .first->second;
+    if (e.kind == NetEventKind::k_attach) {
+        if (!noted.attach.has_value()) noted.attach = e;
+        return;
+    }
+    noted.ends.push_back(UnmatchedEnd{.tick = e.tick, .steps = m_steps});
+}
+
+void RemoteProjectileReconstructor::applyUnmatched(NetGameEvent const& fire) {
+    auto const node = m_unmatched.extract(fire.projectile_id);
+    if (node.empty()) return;
+    Unmatched& noted = node.mapped();
+    if (noted.attach.has_value() && noted.attach->tick >= fire.tick) {
+        static_cast<void>(applyAttach(*noted.attach));
+    }
+    std::erase_if(noted.ends, [&](UnmatchedEnd const& end) { return end.tick < fire.tick; });
+    if (noted.ends.empty()) return;
+    m_tracked.back().ended_before_fire = noted.ends.front().steps < m_steps;
+    static_cast<void>(
+        applyEnd(fire.projectile_id, std::ranges::min(noted.ends, {}, &UnmatchedEnd::tick).tick));
+}
+
+void RemoteProjectileReconstructor::expireUnmatched(TickPoint now_tick) {
+    std::erase_if(m_unmatched, [&](auto& entry) {
+        std::optional<TickPoint>& noted_at = entry.second.noted_at;
+        noted_at = std::min(noted_at.value_or(now_tick), now_tick);
+        return now_tick - *noted_at >= k_remote_unmatched_event_retention;
+    });
 }
 
 void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
@@ -173,6 +218,9 @@ void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
     m_leadable.clear();
     m_unseen.clear();
     m_new.clear();
+    ++m_steps;
+    m_last_step = now_tick;
+    expireUnmatched(now_tick);
 
     std::erase_if(m_contact_targets, [&](TickTargets const& entry) {
         return entry.tick == now_tick ||
@@ -303,7 +351,7 @@ void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
                                                 t.state.spawn.weapon, t.state.live.position,
                                                 t.state.live.velocity});
             }
-            if (t.state.live.should_despawn && !hidden &&
+            if (t.state.live.should_despawn && !hidden && !t.ended_before_fire &&
                 yieldPropertiesForWeapon(t.state.spawn.weapon).has_explosion) {
                 ExplosionEvent const detonation{.tick = next,
                                                 .owner = t.state.spawn.owner,
@@ -375,6 +423,7 @@ void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
     // diverges
     auto const decide_warp = [&](Tracked const& t, std::vector<TrueState>&& fresh,
                                  bool ended) -> Warp* {
+        if (t.ended_before_fire) return nullptr;
         weapon::ProjectileType const body = projectileBody(t.state);
         if (weapon::isBullet(body) || isBeamProjectile(body) || fresh.empty()) return nullptr;
         TickPoint const fire_tick = t.state.spawn.spawn_timestamp;
@@ -647,6 +696,18 @@ void RemoteProjectileReconstructor::reset() {
     m_warps.clear();
     m_presented.clear();
     m_clocks.clear();
+    m_unmatched.clear();
+    m_last_step.reset();
+}
+
+void RemoteProjectileReconstructor::restartAs(std::uint64_t local_agent_id) {
+    std::unordered_map<std::uint64_t, Unmatched> kept = std::move(m_unmatched);
+    std::optional<TickPoint> const last_step = m_last_step;
+    reset();
+    m_local_agent_id = local_agent_id;
+    std::erase_if(kept, [&](auto const& entry) { return entry.second.owner == local_agent_id; });
+    m_unmatched = std::move(kept);
+    m_last_step = last_step;
 }
 
 }  // namespace unbound
