@@ -560,7 +560,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // count -- the stream never reads a wall clock. Spawn requests, chat lines, team picks and
     // ballots go out again on the joined client's early schedule; payloads past their schedule
     // ride along with a younger payload's first send or early copies, then follow the ping-fed
-    // round-trip timeout. Authored actions never ride it: see `outbox`.
+    // round-trip timeout. Authored actions never ride it: see `outbox`. Event batches, hit confirms
+    // and damage cues come out on arrival, everything else in the host's send order.
     ReliableStream reliable{joinedClientReliableConfig(), joiner_link.stream_epoch};
     // Event batches whose Welcome has not been dispatched yet: of a newer map generation, or of the
     // live match while still delayed. The stream counts them as received, so no copy comes again.
@@ -813,8 +814,10 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         std::optional<profile::Scope> receive_scope;
         receive_scope.emplace("session.receive");
         // Unwrap first: reliable bundles are consumed by the sub-stream,
-        // which hands back the inner datagrams it completed, in order. The
-        // switch below then dispatches reliable and unreliable arrivals alike.
+        // which hands back the inner datagrams it completed, in order but for
+        // the event batches, hit confirms and damage cues, which come on
+        // arrival (deliversOnArrival). The switch below then dispatches reliable and unreliable
+        // arrivals alike.
         std::vector<std::vector<std::byte>> datagrams;
         // While a reconnect's or a map-wait re-Hello's Welcome is outstanding, the host's
         // reliable stream for us restarted at seq 1 but ours still holds the old delivered mark:

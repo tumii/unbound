@@ -177,8 +177,9 @@ inline constexpr std::size_t k_joined_client_max_resends_per_drain = 64;
 /// \detail early_resend_offsets = k_joined_client_early_resend_offsets, ride_along_expired true,
 ///   initial_rto_ticks, min_rto_ticks and max_rto_ticks the three k_joined_client_*_rto_ticks
 ///   values, max_resends_per_drain = k_joined_client_max_resends_per_drain (64, not the default
-///   16), every other field (max_outbox, receive_window, max_reorder_bytes, max_bundle_bytes,
-///   max_payload_bytes) the ReliableStreamConfig default. Pure.
+///   16), unordered is deliversOnArrival (net/unordered_delivery.hpp), every other field
+///   (max_outbox, receive_window, max_reorder_bytes, max_bundle_bytes, max_payload_bytes) the
+///   ReliableStreamConfig default. Pure.
 [[nodiscard]] ReliableStreamConfig joinedClientReliableConfig();
 
 /// \brief A ping round trip in whole ticks, rounded up: `ceil(sample_ns / k_physics_tick_ns)`.

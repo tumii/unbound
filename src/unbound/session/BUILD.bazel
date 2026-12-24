@@ -1850,6 +1850,7 @@ cc_library(
         "//src/unbound/client:input_lead",
         "//src/unbound/net:messages",
         "//src/unbound/net:reliable_stream",
+        "//src/unbound/net:unordered_delivery",
         "//unbound/kinematics:tuning",
         "//unbound/state:controls",
     ],
