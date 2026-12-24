@@ -515,18 +515,39 @@ TEST(RemoteReconstructorOrderTest, SetLocalAgentDoesNotStartTheRetentionAnew) {
     }
 }
 
+// Beside a twin that never learns an id: nothing of the other agents' rounds changes.
 TEST(RemoteReconstructorOrderTest, SetLocalAgentKeepsTheRoundsAndOutputsOfOtherAgents) {
     Rig rig;
-    rig.ingest({levelFire(k_fire_tick, k_disc)});
-    rig.step(k_fire_tick + 5);
+    Rig twin;
+    for (Rig* r : {&rig, &twin}) {
+        r->ingest({levelFire(k_fire_tick, k_disc)});
+        r->step(k_fire_tick + 5);
+    }
     ASSERT_EQ(rig.flying(), 1U);
+    ASSERT_FALSE(rig.rounds.clocks().empty()) << "test setup: the round is not warped";
+    ASSERT_FALSE(rig.rounds.newRounds().empty());
     rig.rounds.setLocalAgent(9);
+    expectSameOutputs(rig.rounds, twin.rounds);
+    expectSameFrom(k_fire_tick + 6, rig, twin);
     EXPECT_EQ(rig.flying(), 1U);
-    EXPECT_FALSE(rig.rounds.presentedProjectiles().empty());
-    EXPECT_FALSE(rig.rounds.clocks().empty());
-    EXPECT_FALSE(rig.rounds.newRounds().empty());
-    rig.step(k_fire_tick + 6);
-    EXPECT_EQ(rig.flying(), 1U);
+}
+
+// Neither a blast nor a trail tells of the round it drops.
+TEST(RemoteReconstructorOrderTest, SetLocalAgentDropsTheRoundsOfTheNewLocalAgent) {
+    for (bool const stepped : {false, true}) {
+        SCOPED_TRACE(stepped);
+        Rig rig;
+        rig.ingest({levelFire(k_fire_tick, k_disc)});
+        if (stepped) rig.step(k_fire_tick + 5);
+        ASSERT_EQ(rig.flying(), stepped ? 1U : 0U);
+        rig.rounds.setLocalAgent(k_remote_id);
+        rig.step(k_fire_tick + 6);
+        EXPECT_EQ(rig.flying(), 0U);
+        EXPECT_TRUE(rig.rounds.presentedProjectiles().empty());
+        EXPECT_TRUE(rig.rounds.newRounds().empty());
+        EXPECT_TRUE(rig.rounds.detonations().empty());
+        EXPECT_TRUE(rig.rounds.unseenEnded().empty());
+    }
 }
 
 TEST(RemoteReconstructorOrderTest, SetLocalAgentIgnoresTheNewAgentsShotsAndTakesTheOldOnes) {

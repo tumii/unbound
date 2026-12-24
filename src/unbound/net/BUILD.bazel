@@ -768,6 +768,27 @@ cc_library(
     ],
 )
 
+# The k_round_listing codec, hostile datagrams included.
+cc_test(
+    name = "round_listing_test",
+    srcs = ["round_listing_test.cc"],
+    deps = [
+        ":messages",
+        ":round_listing",
+        "//src/unbound/sync:serialization",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/state:agent",
+        "//unbound/state:flag",
+        "//unbound/state:projectile",
+        "//unbound/state:rubber_patch",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # k_spectators: who watches the match, as one whole list.
 cc_library(
     name = "spectator_message",
