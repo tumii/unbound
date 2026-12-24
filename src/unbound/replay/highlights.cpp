@@ -12,6 +12,7 @@
 #include <utility>
 
 #include "src/unbound/net/game_events.hpp"
+#include "src/unbound/net/launch_offset.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/weapons.hpp"
@@ -110,6 +111,8 @@ Collected collect(ReplayReader& reader) {
 std::optional<Highlight> candidateOf(ReplayReader& reader, MappedEvent const& fire,
                                      MappedEvent const& end) {
     if (!weapon::countsMidair(end.event.weapon)) return std::nullopt;
+    std::optional<Vec3Point<ExactLength>> const end_point = endPosition(end.event, fire.event);
+    if (!end_point) return std::nullopt;
     NanosecondI64 const t = fromNanos(end.time_ns);
     WorldState const world = reader.worldAt(t);
     std::uint64_t const shooter_id = fire.event.owner;
@@ -121,7 +124,7 @@ std::optional<Highlight> candidateOf(ReplayReader& reader, MappedEvent const& fi
         WorldState const before = reader.worldAt(t - fromNanos(60'000'000));
         if (auto const* b = agentIn(before, shooter_id)) team = b->spawn.team_id;
     }
-    Vec3d const end_pos = toVec3d(end.event.position);
+    Vec3d const end_pos = toVec3d(*end_point);
     PlayerState const* target = nullptr;
     double best = 0.0;
     for (auto const& a : world.agents) {

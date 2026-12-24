@@ -18,6 +18,7 @@
 #include "src/unbound/replay/replay_codec.hpp"
 #include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/sync/serialization.hpp"
+#include "src/unbound/testing/launch_relative.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/types.hpp"
@@ -405,6 +406,44 @@ TEST(FindHighlightsTest, ADespawnEndsARoundLikeAnExplosion) {
     Scene s = duel();
     shoot(s, besideTarget(100), midairWeapon(), NetEventKind::k_despawn);
     EXPECT_EQ(ofKind(s.highlights(), HighlightKind::k_midair_candidate).size(), 1u);
+}
+
+// The duel's round, fired at k_fire_ns, whose despawn at k_hit_ns `change` turns into what is sent.
+template <typename Change>
+std::vector<Highlight> highlightsWithDespawn(Change change) {
+    Scene s = duel();
+    NetGameEvent fired;
+    fired.kind = NetEventKind::k_fire;
+    fired.tick = s.tickAt(k_fire_ns);
+    fired.owner = k_shooter;
+    fired.projectile_id = k_round;
+    fired.weapon = midairWeapon();
+    fired.position = muzzle();
+    NetGameEvent ended = fired;
+    ended.kind = NetEventKind::k_despawn;
+    ended.tick = s.tickAt(k_hit_ns);
+    ended.position = besideTarget(100);
+    s.messages.emplace_back(k_fire_ns, encodeGameEvents({fired}));
+    s.messages.emplace_back(k_hit_ns, encodeGameEvents({change(ended, fired)}));
+    return s.highlights();
+}
+
+TEST(FindHighlightsTest, ADespawnRelativeToItsLaunchGivesTheHighlightOfTheAbsoluteOne) {
+    std::vector<Highlight> const absolute =
+        highlightsWithDespawn([](NetGameEvent const& ended, NetGameEvent const&) { return ended; });
+    std::vector<Highlight> const relative =
+        highlightsWithDespawn([](NetGameEvent const& ended, NetGameEvent const& fired) {
+            return unbound::testing::relativeToLaunch(ended, fired);
+        });
+    ASSERT_EQ(absolute.size(), 1u);
+    EXPECT_EQ(absolute[0].kind, HighlightKind::k_midair_candidate);
+    EXPECT_EQ(relative, absolute);
+}
+
+TEST(FindHighlightsTest, AnEndWithoutAPlaceGivesNoCandidate) {
+    EXPECT_TRUE(highlightsWithDespawn([](NetGameEvent const& ended, NetGameEvent const&) {
+                    return unbound::testing::withoutPlace(ended);
+                }).empty());
 }
 
 TEST(FindHighlightsTest, AGroundedTargetIsNoCandidate) {

@@ -50,6 +50,8 @@ render:backend_3d -> modelling
 render:entity_effects -> render:hover_mine_pose
 
 net -> game
+# net -> //unbound/kinematics:tuning: the game-event codec counts whole physics ticks.
+net -> kinematics
 net -> overview
 net -> physics
 net -> platform

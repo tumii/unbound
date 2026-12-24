@@ -10,6 +10,7 @@
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/replay/round_backfill.hpp"
 #include "src/unbound/replay/round_sightings.hpp"
+#include "src/unbound/testing/launch_relative.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
@@ -404,6 +405,38 @@ TEST(ReplayRoundQueueTest, ResetForgetsKeptEnds) {
     EXPECT_TRUE(q.takeDue(tickAt(20)).empty());
 }
 
+// --- Ends relative to their round's launch ------------------------------------------------------
+
+TEST(ReplayRoundQueueTest, ABeamsEndRelativeToItsLaunchGivesTheSameRound) {
+    std::vector<PlayerState> const agents{agent(3, 2)};
+    NetGameEvent const fired = fire(7, 10, at(1, 2, 3));
+    NetGameEvent const ended = testing::relativeToLaunch(end(7, 12, at(400, 5, 6)), fired);
+    for (std::vector<NetGameEvent> const& batch :
+         {std::vector<NetGameEvent>{fired, ended}, {ended, fired}}) {
+        ReplayRoundQueue q;
+        q.addEvents(batch, agents);
+        auto const due = q.takeDue(tickAt(12));
+        ASSERT_EQ(due.size(), 1u);
+        expectRound(due[0], 7, at(1, 2, 3), 10, at(400, 5, 6), 12, 3, 2);
+    }
+}
+
+TEST(ReplayRoundQueueTest, ABeamsEndWithoutAPlaceIsIgnoredAndALaterOneCounts) {
+    NetGameEvent const fired = fire(7, 10, at(1, 2, 3));
+    NetGameEvent const lost = testing::withoutPlace(end(7, 11, at(9, 9, 9)));
+    for (std::vector<NetGameEvent> const& batch :
+         {std::vector<NetGameEvent>{fired, lost}, {lost, fired}}) {
+        ReplayRoundQueue q;
+        q.addEvents(batch, {});
+        EXPECT_TRUE(q.takeDue(tickAt(11)).empty());
+        std::vector<NetGameEvent> const later{end(7, 12, at(400, 5, 6))};
+        q.addEvents(later, {});
+        auto const due = q.takeDue(tickAt(12));
+        ASSERT_EQ(due.size(), 1u);
+        expectRound(due[0], 7, at(1, 2, 3), 10, at(400, 5, 6), 12, 3, 0);
+    }
+}
+
 // --- Non-beam rounds: applyGhosts ---------------------------------------------------------------
 
 constexpr weapon::WeaponType k_round_weapon = weapon::WeaponType::k_disc_launcher_m;
@@ -749,6 +782,52 @@ TEST(ReplayRoundQueueGhostTest, EndThenFireGivesTheGhostsOfFireThenEnd) {
                 expectSamePoint(b.live.position, a.live.position);
             }
         }
+    }
+}
+
+TEST(ReplayRoundQueueGhostTest, AnEndRelativeToItsLaunchGivesTheGhostsOfTheAbsoluteEnd) {
+    std::vector<PlayerState> const agents{agent(3, 2)};
+    NetGameEvent const fired = roundFire(7, k_fire_tick, at(0, 0, 0));
+    NetGameEvent const ended =
+        testing::relativeToLaunch(roundEnd(7, k_end_tick, at(4000, 0, 0)), fired);
+    for (std::vector<NetGameEvent> const& batch :
+         {std::vector<NetGameEvent>{fired, ended}, {ended, fired}}) {
+        ReplayRoundQueue q;
+        q.addEvents(batch, agents);
+        ReplayRoundQueue absolute = roundQueue();
+        for (std::int64_t x = k_fire_tick - 1; x <= k_end_tick + 1; ++x) {
+            SCOPED_TRACE(x);
+            WorldState expected = emptyWorldAtTick(x);
+            absolute.applyGhosts(&expected, nullptr);
+            WorldState got = emptyWorldAtTick(x);
+            q.applyGhosts(&got, nullptr);
+            ASSERT_EQ(got.projectiles.size(), expected.projectiles.size());
+            if (expected.projectiles.empty()) continue;
+            ProjectileLive const& a = got.projectiles[0].live;
+            ProjectileLive const& b = expected.projectiles[0].live;
+            EXPECT_EQ(a.should_despawn, b.should_despawn);
+            expectSamePoint(b.position, a.position);
+            EXPECT_QUANTITY_EQ(b.velocity.x, a.velocity.x);
+        }
+    }
+}
+
+TEST(ReplayRoundQueueGhostTest, AnEndWithoutAPlaceIsIgnoredAndALaterOneCounts) {
+    NetGameEvent const fired = roundFire(7, k_fire_tick, at(0, 0, 0));
+    NetGameEvent const lost = testing::withoutPlace(roundEnd(7, k_end_tick - 1, at(9, 9, 9)));
+    for (std::vector<NetGameEvent> const& batch :
+         {std::vector<NetGameEvent>{fired, lost}, {lost, fired}}) {
+        ReplayRoundQueue q;
+        q.addEvents(batch, {});
+        WorldState open = emptyWorldAtTick(12);
+        q.applyGhosts(&open, nullptr);
+        EXPECT_TRUE(open.projectiles.empty()) << "no anchor yet";
+        std::vector<NetGameEvent> const later{roundEnd(7, k_end_tick, at(4000, 0, 0))};
+        q.addEvents(later, {});
+        WorldState w = emptyWorldAtTick(12);
+        q.applyGhosts(&w, nullptr);
+        ASSERT_EQ(w.projectiles.size(), 1u);
+        expectSamePoint(at(2000, 0, 0), w.projectiles[0].live.position);
     }
 }
 

@@ -19,6 +19,7 @@
 #include "src/unbound/client/game_client.hpp"
 #include "src/unbound/net/delay_stream.hpp"
 #include "src/unbound/net/game_events.hpp"
+#include "src/unbound/net/launch_offset.hpp"
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_bundle.hpp"
@@ -50,6 +51,7 @@
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
 #include "unbound/game/bot_name.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_event.hpp"
@@ -3110,8 +3112,10 @@ void expectEveryEventDeliveredUnderLoss(std::uint64_t seed, bool* completed) {
     // The firing pattern must produce events -- verify setup.
     ASSERT_GT(ground_truth.size(), 0U) << "no events produced (test setup broken)";
 
-    // Exactly once and in seq order: event by event the same as the ground truth.
+    // Exactly once and in seq order: event by event the same as the ground truth, an end sent
+    // relative to its launch at the place its delivered fire gives.
     ASSERT_LE(delivered.size(), ground_truth.size()) << "more events than the host produced";
+    std::map<std::uint64_t, NetGameEvent> fires;
     for (std::size_t i = 0; i < delivered.size(); ++i) {
         EXPECT_EQ(delivered[i].kind, ground_truth[i].kind) << "kind mismatch at index " << i;
         EXPECT_EQ(delivered[i].owner, ground_truth[i].owner) << "owner mismatch at index " << i;
@@ -3119,6 +3123,17 @@ void expectEveryEventDeliveredUnderLoss(std::uint64_t seed, bool* completed) {
             << "tick mismatch at index " << i;
         EXPECT_EQ(delivered[i].projectile_id, ground_truth[i].projectile_id)
             << "projectile_id mismatch at index " << i;
+        if (delivered[i].kind == NetEventKind::k_fire) {
+            fires[delivered[i].projectile_id] = delivered[i];
+        }
+        if (delivered[i].from_launch && !fires.contains(delivered[i].projectile_id)) continue;
+        std::optional<Vec3Point<ExactLength>> const place =
+            delivered[i].from_launch ? endPosition(delivered[i], fires[delivered[i].projectile_id])
+                                     : delivered[i].position;
+        ASSERT_TRUE(place.has_value()) << "no place at index " << i;
+        EXPECT_EQ(place->x, ground_truth[i].position.x) << "x mismatch at index " << i;
+        EXPECT_EQ(place->y, ground_truth[i].position.y) << "y mismatch at index " << i;
+        EXPECT_EQ(place->z, ground_truth[i].position.z) << "z mismatch at index " << i;
     }
 
     if (host.joinerCount() == 0) return;

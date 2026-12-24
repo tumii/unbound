@@ -6,24 +6,30 @@
 #include <cstdint>
 #include <deque>
 #include <exception>
+#include <map>
 #include <optional>
+#include <set>
 #include <utility>
 #include <vector>
 
 #include "src/unbound/net/channel.hpp"
 #include "src/unbound/net/game_events.hpp"
+#include "src/unbound/net/launch_offset.hpp"
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
 #include "src/unbound/server/game_host.hpp"
+#include "src/unbound/server/round_launches.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/world.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 // GameHost's live game events: each tick's events go to every joiner in that tick, as the
 // encodeGameEventBatches of the tick, before that tick's snapshot parts; a joiner with a low
@@ -75,6 +81,10 @@ struct EventRig {
     std::deque<Client> clients;
     // Host ticks run so far by step().
     std::int64_t steps = 0;
+    // The fires of the rounds in flight, as the host remembers them, and the last tick's events as
+    // it sends them.
+    RoundLaunches launches;
+    std::vector<NetGameEvent> sent_events;
 
     EventRig(int bot_count, int period, LinkConditions conditions = {})
         : link(conditions),
@@ -145,6 +155,8 @@ struct EventRig {
         link.advance();
         host.poll();
         host.tick();
+        sent_events =
+            launches.withLaunchOffsets(toNetEvents(host.events()), host.state().projectiles);
         ++steps;
         link.advance();
         for (Client& c : clients) receive(c);
@@ -152,8 +164,8 @@ struct EventRig {
 
     // The k_game_events batches the header promises for the tick just run.
     [[nodiscard]] std::vector<std::vector<std::byte>> expectedBatches() const {
-        std::vector<NetGameEvent> const events = toNetEvents(host.events());
-        return encodeGameEventBatches(events, host.mapGeneration(), k_live_game_events_max_bytes);
+        return encodeGameEventBatches(sent_events, host.mapGeneration(),
+                                      k_live_game_events_max_bytes);
     }
 };
 
@@ -264,6 +276,138 @@ TEST(GameHostLiveEventsTest, EventsAfterAMapChangeCarryTheNewGeneration) {
     for (std::vector<std::byte> const& batch : batches) {
         EXPECT_EQ(decodeGameEventsMapGeneration(batch), rig.host.mapGeneration());
     }
+}
+
+void expectSamePoint(Vec3Point<ExactLength> const& a, Vec3Point<ExactLength> const& b) {
+    EXPECT_QUANTITY_EQ(a.x, b.x);
+    EXPECT_QUANTITY_EQ(a.y, b.y);
+    EXPECT_QUANTITY_EQ(a.z, b.z);
+}
+
+std::vector<NetGameEvent> decodedAll(std::vector<std::vector<std::byte>> const& batches) {
+    std::vector<NetGameEvent> out;
+    for (std::vector<std::byte> const& batch : batches) {
+        std::vector<NetGameEvent> const events = decodeGameEvents(batch);
+        out.insert(out.end(), events.begin(), events.end());
+    }
+    return out;
+}
+
+// Every despawn a joiner gets, worked out with the k_fire it got, is where the host ended the
+// round, while the record feed of the same tick carries that place itself.
+TEST(GameHostLiveEventsTest, ALiveDespawnEndsWhereTheHostEndedTheRoundAndTheFeedIsAbsolute) {
+    EventRig rig(3, 10);
+    rig.host.setRecordFeed(true);
+    Client& c = rig.connect();
+    for (int t = 0; t < 20; ++t) rig.step();
+    (void)rig.host.takeRecordFeed();
+    for (int i = 0; i < rig.bots; ++i) {  // at the ground tens of metres away, past each other
+        rig.host.setBotInput(k_first_bot_id + static_cast<std::uint64_t>(i),
+                             fireAt(50'000.0 + 10'000.0 * i, 0.0));
+    }
+    std::map<std::uint64_t, NetGameEvent> fires;
+    int relative = 0;
+    for (int t = 0; t < 300; ++t) {
+        std::size_t const mark = c.log.size();
+        rig.step();
+        std::vector<NetGameEvent> const live = decodedAll(batchesIn(c.log, mark));
+        std::vector<NetGameEvent> const fed = decodedAll(batchesIn(rig.host.takeRecordFeed()));
+        std::vector<NetGameEvent> const produced = toNetEvents(rig.host.events());
+        ASSERT_EQ(live.size(), produced.size()) << "tick " << t;
+        ASSERT_GE(fed.size(), produced.size()) << "tick " << t;  // the bounces follow
+        for (std::size_t i = 0; i < produced.size(); ++i) {
+            if (live[i].kind == NetEventKind::k_fire) fires[live[i].projectile_id] = live[i];
+            EXPECT_FALSE(fed[i].from_launch.has_value());
+            expectSamePoint(fed[i].position, produced[i].position);
+            if (!live[i].from_launch) {
+                expectSamePoint(live[i].position, produced[i].position);
+                continue;
+            }
+            ++relative;
+            ASSERT_TRUE(fires.contains(live[i].projectile_id));
+            std::optional<Vec3Point<ExactLength>> const place =
+                endPosition(live[i], fires[live[i].projectile_id]);
+            ASSERT_TRUE(place.has_value());
+            expectSamePoint(*place, produced[i].position);
+        }
+    }
+    EXPECT_GT(relative, 0) << "test setup: no end was sent relative to its launch";
+}
+
+// A joiner that came after a round was fired cannot place its end, but learns that it ended.
+TEST(GameHostLiveEventsTest, AJoinerWithoutARoundsFireStillGetsItsEnd) {
+    EventRig rig(3, 10);
+    for (int t = 0; t < 20; ++t) rig.step();
+    for (int i = 0; i < rig.bots; ++i) {
+        rig.host.setBotInput(k_first_bot_id + static_cast<std::uint64_t>(i),
+                             fireAt(50'000.0 + 10'000.0 * i, 0.0));
+    }
+    for (int t = 0; t < 200; ++t) rig.step();
+    Client& late = rig.connect();
+    std::set<std::uint64_t> fired_since;
+    int ends_without_fire = 0;
+    for (int t = 0; t < 60; ++t) {
+        std::size_t const mark = late.log.size();
+        rig.step();
+        std::vector<NetGameEvent> const live = decodedAll(batchesIn(late.log, mark));
+        std::vector<NetGameEvent> const produced = toNetEvents(rig.host.events());
+        ASSERT_EQ(live.size(), produced.size()) << "tick " << t;
+        for (std::size_t i = 0; i < produced.size(); ++i) {
+            if (live[i].kind == NetEventKind::k_fire) fired_since.insert(live[i].projectile_id);
+            if (live[i].kind != NetEventKind::k_despawn || !live[i].from_launch) continue;
+            if (fired_since.contains(live[i].projectile_id)) continue;
+            ++ends_without_fire;
+            EXPECT_EQ(produced[i].kind, NetEventKind::k_despawn);
+            EXPECT_EQ(live[i].projectile_id, produced[i].projectile_id);
+            EXPECT_EQ(live[i].tick, produced[i].tick);
+            EXPECT_EQ(live[i].owner, produced[i].owner);
+            EXPECT_EQ(live[i].weapon, produced[i].weapon);
+        }
+    }
+    EXPECT_GT(ends_without_fire, 0) << "test setup: no round was in flight at the Hello";
+}
+
+// The map changes with rounds in flight: every end sent on the new map is placed by a fire sent on
+// the new map, where the host ended the round, and never needs a fire of the old one.
+TEST(GameHostLiveEventsTest, EndsAfterAMapChangeArePlacedByFiresOfTheNewMapOnly) {
+    EventRig rig(3, 10);
+    Client& c = rig.connect();
+    auto const fire_far = [&rig] {
+        for (int i = 0; i < rig.bots; ++i) {
+            rig.host.setBotInput(k_first_bot_id + static_cast<std::uint64_t>(i),
+                                 fireAt(50'000.0 + 10'000.0 * i, 0.0));
+        }
+    };
+    for (int t = 0; t < 20; ++t) rig.step();
+    fire_far();
+    for (int t = 0; t < 200 && rig.host.state().projectiles.empty(); ++t) rig.step();
+    ASSERT_FALSE(rig.host.state().projectiles.empty()) << "test setup: no round in flight";
+
+    rig.host.changeMap("flat", makeFlatMap(), worldWithBots(rig.bots));
+    fire_far();
+    std::map<std::uint64_t, NetGameEvent> fires;
+    int relative = 0;
+    for (int t = 0; t < 300; ++t) {
+        std::size_t const mark = c.log.size();
+        rig.step();
+        std::vector<NetGameEvent> const live = decodedAll(batchesIn(c.log, mark));
+        std::vector<NetGameEvent> const produced = toNetEvents(rig.host.events());
+        ASSERT_EQ(live.size(), produced.size()) << "tick " << t;
+        for (std::size_t i = 0; i < produced.size(); ++i) {
+            if (live[i].kind == NetEventKind::k_fire) fires[live[i].projectile_id] = live[i];
+            if (!live[i].from_launch) {
+                expectSamePoint(live[i].position, produced[i].position);
+                continue;
+            }
+            ++relative;
+            ASSERT_TRUE(fires.contains(live[i].projectile_id)) << "a fire of the old map";
+            std::optional<Vec3Point<ExactLength>> const place =
+                endPosition(live[i], fires[live[i].projectile_id]);
+            ASSERT_TRUE(place.has_value());
+            expectSamePoint(*place, produced[i].position);
+        }
+    }
+    EXPECT_GT(relative, 0) << "test setup: no end was sent relative to its launch";
 }
 
 // A joiner that never acks fills its reliable outbox; once it is down to the reserve, its event

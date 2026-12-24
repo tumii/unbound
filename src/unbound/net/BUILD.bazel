@@ -314,7 +314,24 @@ cc_library(
         "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/common:weapon",
+        "//unbound/kinematics:tuning",
         "//unbound/state:events",
+    ],
+)
+
+# A round's end position relative to the straight line of its fire event.
+cc_library(
+    name = "launch_offset",
+    srcs = ["launch_offset.cpp"],
+    hdrs = ["launch_offset.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":game_events",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/sync:varint",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:tuning",
     ],
 )
 
@@ -327,10 +344,29 @@ cc_test(
         ":messages",
         ":reliable_bundle",
         "//src/unbound/sync:serialization",
+        "//src/unbound/sync:varint",
         "//unbound/common:units",
         "//unbound/common:weapon",
+        "//unbound/kinematics:tuning",
         "//unbound/state:events",
         "//unbound/state:projectile",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "launch_offset_test",
+    srcs = ["launch_offset_test.cc"],
+    deps = [
+        ":game_events",
+        ":launch_offset",
+        "//src/unbound/sync:serialization",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/kinematics:tuning",
+        "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
