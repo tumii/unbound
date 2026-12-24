@@ -3,6 +3,7 @@
 #include "src/unbound/net/udp_channel.hpp"
 
 #include <cstdio>
+#include <memory>
 #include <optional>
 #include <random>
 #include <span>
@@ -19,7 +20,8 @@ namespace unbound {
 namespace {
 
 // The receive buffer: UDP's max payload, so a stranger's oversize datagram is read whole and
-// then judged, never truncated into something that looks valid.
+// then judged, never truncated into something that looks valid. receive() leaves it uncleared, so
+// only the bytes a datagram filled may be read.
 constexpr std::size_t k_max_datagram = 65536;
 
 // The admission token's wire size: a plain 8-byte little-endian value
@@ -365,13 +367,13 @@ std::vector<Datagram> UdpChannel::receive() {
     // returns control to the caller instead of spinning forever.
     constexpr std::size_t k_max_consecutive_errors = 64;
     std::vector<Datagram> out;
-    std::vector<std::byte> buf(k_max_datagram);
+    auto const buf = std::make_unique_for_overwrite<std::byte[]>(k_max_datagram);
     for (std::size_t reads = 0, consecutive_errors = 0; reads < k_max_datagrams_per_receive;) {
         sockaddr_in src{};
         platform::SocketLen src_len = sizeof(src);
         platform::SocketSSize const n =
-            ::recvfrom(m_fd, platform::recvBuffer(buf.data()), platform::bufferLen(buf.size()), 0,
-                       reinterpret_cast<sockaddr*>(&src), &src_len);
+            ::recvfrom(m_fd, platform::recvBuffer(buf.get()), platform::bufferLen(k_max_datagram),
+                       0, reinterpret_cast<sockaddr*>(&src), &src_len);
         if (n < 0) {
             platform::SocketError const error = platform::lastSocketError();
             if (error == platform::SocketError::k_interrupted ||
@@ -412,12 +414,12 @@ std::vector<Datagram> UdpChannel::receive() {
             if (m_latch_first_byte) {
                 std::uint64_t const expected =
                     tokenForAddress(m_session_secret, src.sin_addr.s_addr, src.sin_port);
-                if (!hasValidToken(buf.data(), un, expected)) continue;
+                if (!hasValidToken(buf.get(), un, expected)) continue;
                 payload_len = un - k_token_bytes;
             }
             m_bytes_received.fetch_add(un, std::memory_order_relaxed);
             std::optional<std::vector<std::byte>> whole =
-                known->assembler.accept(std::span<std::byte const>(buf.data(), payload_len));
+                known->assembler.accept(std::span<std::byte const>(buf.get(), payload_len));
             if (whole) out.push_back(Datagram{from, std::move(*whole)});
             continue;
         } else {
@@ -433,7 +435,7 @@ std::vector<Datagram> UdpChannel::receive() {
                     if (un < 1 + k_token_bytes) continue;
                     std::uint64_t const expected =
                         tokenForAddress(m_session_secret, src.sin_addr.s_addr, src.sin_port);
-                    if (!hasValidToken(buf.data(), un, expected)) {
+                    if (!hasValidToken(buf.get(), un, expected)) {
                         sendToAddress(src.sin_addr.s_addr, src.sin_port,
                                       challengeDatagram(expected));
                         continue;
@@ -467,7 +469,7 @@ std::vector<Datagram> UdpChannel::receive() {
             if (m_latch_first_byte) {
                 std::uint64_t const expected =
                     tokenForAddress(m_session_secret, src.sin_addr.s_addr, src.sin_port);
-                if (!hasValidToken(buf.data(), un, expected)) {
+                if (!hasValidToken(buf.get(), un, expected)) {
                     sendToAddress(src.sin_addr.s_addr, src.sin_port, challengeDatagram(expected));
                     continue;
                 }
@@ -497,9 +499,7 @@ std::vector<Datagram> UdpChannel::receive() {
             }
         }
         m_bytes_received.fetch_add(un, std::memory_order_relaxed);
-        out.push_back(Datagram{
-            from, std::vector<std::byte>(buf.begin(),
-                                         buf.begin() + static_cast<std::ptrdiff_t>(payload_len))});
+        out.push_back(Datagram{from, std::vector<std::byte>(buf.get(), buf.get() + payload_len)});
     }
     return out;
 }
