@@ -317,6 +317,10 @@ constexpr std::uint8_t k_unused_head_bits = 0xC0;
 constexpr std::int64_t k_max_header_tick =
     std::numeric_limits<std::int64_t>::max() / k_physics_tick_ns;
 
+/// \brief The latest time an entry may give, ns: a time in [0, this] can be shifted by a tick, and
+///   two of them subtracted, without overflow.
+constexpr std::int64_t k_max_event_time_ns = std::int64_t{1} << 62;
+
 /// \brief Whether `ev`'s time is a whole number of ticks.
 bool onWholeTick(NetGameEvent const& ev) { return toNanos(ev.tick) % k_physics_tick_ns == 0; }
 
@@ -473,6 +477,9 @@ void readEntry(Reader& r, std::int64_t header_tick, std::vector<NetGameEvent>& o
     }
     ev.tick = readTick(r, static_cast<TickCode>((head >> k_tick_code_shift) & k_tick_code_mask),
                        header_tick);
+    if (toNanos(ev.tick) < 0 || toNanos(ev.tick) > k_max_event_time_ns) {
+        throw std::runtime_error("net message: game event time out of range");
+    }
     bool const same_shot = (head & k_same_shot_bit) != 0;
     if (same_shot) {
         if (!carriesWeapon(ev.kind) || out.empty() || !carriesWeapon(out.back().kind)) {
