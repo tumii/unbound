@@ -154,6 +154,14 @@ cc_library(
     ],
 )
 
+# The message types a host's datagrams travel untagged with; a header-only table.
+cc_library(
+    name = "host_tag",
+    hdrs = ["host_tag.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [":messages"],
+)
+
 # Row batches: a table's rows cut into one-datagram batches of a set, the client-side merge, and
 # the scoreboard stats rows on them.
 cc_library(
