@@ -1,6 +1,6 @@
 # PLAN-net-beam-counter: count beam shots that client and server judge differently
 
-Status: ready
+Status: done
 Branch: feature/netcode-review
 Pair: normal
 Backlog source: none. Runway `PLAN-RUNWAY-netcode-review.md`, piece NR-11 and decision 1; "Server rewind" in `/ai/unbound/docs/reports/2026-12-22-netcode-review.md`.

@@ -967,6 +967,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // (they still match the host's acks) and only skips ticks up to the
                         // Welcome's world. A map change's new generation makes the intake forget
                         // and ignore every part of the old map.
+                        // ISSUE 26-12-24-03 A client that waits for a new map ignores the snapshots
+                        // of a restarted host
                         if (was_reconnect) snapshot_intake.clear();
                         if (was_reconnect || was_map_change) {
                             last_applied_snapshot_ns = -1;

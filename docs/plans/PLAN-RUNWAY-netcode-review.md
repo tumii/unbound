@@ -75,37 +75,40 @@ From the report (BASE `d9eb06fec`, stress harness, `ubd_drop`, 60 ms ping, 5 ms 
 | NR-6a | `PLAN-net-entry-coder.md`: coder, field table, model, trainer; nothing uses it yet | B2, C2 | no | high | NR-1, NR-6p | **merged** |
 | NR-6b | `PLAN-net-entry-wire.md`: the switch | B2, C2 | yes, raises the snapshot version | high | NR-5a, NR-6a | **merged** |
 | NR-7 | `PLAN-net-compact-events.md` | B3 | yes | normal | NR-3, NR-5b, NR-6b | **merged** |
-| NR-8 | `PLAN-net-compact-datagrams.md` | B4, L4, the `UdpChannel::receive` buffer (C4) | yes | high | NR-4 | planned |
+| NR-8a | `PLAN-net-compact-datagrams.md`: the acks ride in the inputs | B4, the order of sends in a snapshot tick | yes | high | NR-4, NR-7, NR-11 | ready |
+| NR-8b | `PLAN-net-datagram-tag.md`: proof of origin on host datagrams | L4, ISSUE 26-12-11-69, the `UdpChannel::receive` buffer (C4) | yes | normal | NR-8a | ready |
 | NR-9 | `PLAN-net-snapshot-phases.md` | C3 | no | normal | NR-1, NR-6b | **not built**: the snapshot tick takes 0.88 ms at 32 clients after NR-6b, and spreading would raise the average tick by about a fifth. The plan holds the rule for reopening it, applied at the branch end |
-| NR-10 | `PLAN-net-key-relay.md` | F3 | yes | high | NR-7, NR-8 | probe passed (variant B): being planned |
-| NR-11 | `PLAN-net-beam-counter.md` | beam shots that hit on the client and miss on the server (decision 1) | one new uplink message | normal | NR-5b | ready |
+| NR-10 | `PLAN-net-key-relay.md` | F3 | yes | high | NR-8a | **not built**: the report asks for a fall of the 95th percentile error by about a third, and a player would get at most 25 %, for a second way to step an agent in `GameClient`. The plan is complete and names when to reopen it |
+| NR-11 | `PLAN-net-beam-counter.md` | beam shots that hit on the client and miss on the server (decision 1) | one new uplink message | normal | NR-5b | **merged** |
 | NR-12 | `PLAN-netcode-review-cleanup.md` | leftovers, B5 if cheap | - | low | all | planned |
 
-Order: NR-1, NR-3, NR-4, NR-2a, NR-2b, NR-2c, NR-5a, NR-5b, then NR-6a, NR-6b, NR-7, NR-11, NR-8, NR-10. One coder at a time: nearly every piece touches `game_host.cpp` or `client_session.cpp`, and a quarter of the machine carries one build.
+Order: NR-1, NR-3, NR-4, NR-2a, NR-2b, NR-2c, NR-5a, NR-5b, then NR-6a, NR-6b, NR-7, NR-11, NR-8a, NR-8b. One coder at a time: nearly every piece touches `game_host.cpp` or `client_session.cpp`, and a quarter of the machine carries one build.
 
-Not planned: `sendmmsg`/`recvmmsg` (C4), measured again after NR-8; interest management (decision 2); rewind (decision 1); the simulated agent as delta base (report, B2).
+Not planned: `sendmmsg`/`recvmmsg` (C4), measured again after NR-8a; interest management (decision 2); rewind (decision 1); the simulated agent as delta base (report, B2).
 
 ## Branch state (orchestrator)
 
 - Forked from `main` at 4d5fa9f97; `main` last merged in at 92d2c3aa4 (exact contact physics, snapshot version 89, game version 2652C).
-- Open issue files the branch filed: 26-12-24-00 (a remote blast can sound twice; older than the branch), 26-12-24-01 (team requests before the first spawn are not rate limited; older too), 26-12-24-02 (remote rounds meet the old map's walls after a reordered map change; from NR-5b, which keeps rounds that were dropped before).
+- Open issue files the branch filed: 26-12-24-00 (a remote blast can sound twice; older than the branch), 26-12-24-01 (team requests before the first spawn are not rate limited; older too), 26-12-24-03 (a client in a map wait ignores a restarted host; older), 26-12-24-02 (remote rounds meet the old map's walls after a reordered map change; from NR-5b, which keeps rounds that were dropped before).
 
 ## In flight (orchestrator)
 
 Pieces run on a branch `nr-<n>-<slug>` inside this worktree, not in a worktree of their own: one checkout, one Bazel server, one capped `.bazelrc.local`.
 
-NR-11, branch `nr-11-beam-counter`. Planners write NR-8, then NR-10, in a reading copy outside the worktree.
+NR-8a, branch `nr-8a-compact-datagrams`.
 
 ## Resume here (orchestrator)
 
-NR-1, NR-3, NR-4, NR-2a, NR-2b, NR-5a, NR-5b, NR-6a, NR-6b and NR-7 are merged; NR-2c is dropped, NR-9 not built; NR-11 runs, then NR-8 and NR-10, whose plans are being written. Both probes passed. `orc-12-20` has retired, so coders may run. Builds are pinned to threads 6, 7, 14, 15, as agreed with `free-12-21`.
+NR-1, NR-3, NR-4, NR-2a, NR-2b, NR-5a, NR-5b, NR-6a, NR-6b, NR-7 and NR-11 are merged; NR-2c is dropped, NR-9 and NR-10 are not built; NR-8a runs, then NR-8b, then the cleanup plan (NR-12). Both probes passed. `orc-12-20` has retired, so coders may run. Builds are pinned to threads 6, 7, 14, 15, as agreed with `free-12-21`.
 
 ## Leftovers for the cleanup plan (orchestrator)
 
 - `GameClient::applySnapshot` keeps a `full` parameter that production sets to false only through `complete`; about 19 test files pass it by position. The tests that call `full` = false "lean", or speak of the host's full snapshots, are reworded with it (`game_client_test.cc` "Two-tier snapshots", `net_session_test.cc`, `remote_thrown_flag_test.cc`).
 - The stress client should ping before its first spawn and predict up to four ticks per loop, as the session does; today its join makes up most of `late_inputs`. Only after the before and after harness runs of the branch end, since it changes their numbers.
 - NR-5a's tester saw a flag that the host's agent already carried in a test's starting world drop at tick 10, and did not look into it. Find out whether that is a rule of the match or a fault.
-- ISSUE 26-12-24-00, if the fix is small.
+- ISSUE 26-12-24-00, if the fix is small. ISSUE 26-12-24-03, likely one line and a test.
+- `beam_shots_test.cc`, `AReportCountsTheSameBeforeAndAfterTheSettleOfItsTick`: true only before the tick that judges the shot; rename it and say so in the Doxygen of `BeamShotLedger::settle`.
+- No session test shows that a hit with another weapon sends no `k_beam_hit`; `isBeamHit` has the unit test.
 - `RemoteProjectileReconstructor::ingest` subtracts one tick from a `k_fire` tick nobody has range-checked; a hostile server can overflow it. `decodeRoundListing` shows the check (a tick outside [0, 2^62] ns throws).
 - No test on the real client thread covers a round listing that ends a round (`client_map_wait_test` covers the adding half).
 - Accepted in NR-3: remembered events of one flag round id share one entry in `RemoteProjectileReconstructor`. After a match reset within 6 s with the same launch number and late fires, the new round can miss its end event and fly on to its own end. Cosmetic.
@@ -130,12 +133,16 @@ NR-1, NR-3, NR-4, NR-2a, NR-2b, NR-5a, NR-5b, NR-6a, NR-6b and NR-7 are merged; 
   1. B picks a team. Correct: B lands in the spectator view within about half a second, the chat shows "all player places are taken, you can watch", and the team panel opens again on its key. Wrong: B sits on the loadout or spawn screen with nothing happening, or is disconnected. Over-corrected: the spectator view appears before B has picked anything.
   2. A asks to spectate; B picks a team again. Correct: B gets the loadout and spawn screens and a body.
 
+- P-NET-61 Beam count (needs people: bots do not count). Host: `stdbuf -oL ./play --serve | tee serve.log`, `game_mode = tdm`, map `ubd_drop`. Joiners take a loadout with `arm_item = weapon` and `arm_weapon = railgun` (shipped loadout 2, "MD") and shoot at moving players with it whenever it is loaded, for a whole match or more. At least one joiner has 150 ms ping or more; on Linux it can be made with `sudo tc qdisc add dev <iface> root netem delay 150ms` on that joiner's machine, `sudo tc qdisc del dev <iface> root` afterwards. Send the last line of `grep "beam shots by ping" serve.log`.
+  Correct: a line starting with `[host] beam shots by ping` appears within about 20 s of the first shots, its numbers only grow, and shots of the slow joiner are in the `150-199ms` or the `>=200ms` range.
+  Wrong: no such line although joiners fired the railgun; all shots in `server only` and `neither` although the thin white hit marker was seen; most shots in `refused`.
+
 Existing steps in `PLAYTEST.md` to change at the branch end:
 
 - P-NET-14: `max_players = 1`, `max_spectators = 0` in place of `max_players = 1`, and "Raise `max_spectators` to 1, restart, query: `online:`" in place of raising `max_players` to 2.
 - P-CFG-40, "Host order": with advanced ticked `max_spectators` is the first new row, `team_count` the second.
 
-Ids P-NET-59 and 61 are taken by plans that are not merged yet.
+Id P-NET-59 belonged to a dropped piece and is free.
 
 ## Branch end
 
