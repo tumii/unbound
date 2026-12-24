@@ -19,6 +19,7 @@
 #include <variant>
 #include <vector>
 
+#include "src/unbound/net/beam_hit.hpp"
 #include "src/unbound/net/delay_stream.hpp"
 #include "src/unbound/net/fragment.hpp"
 #include "src/unbound/net/messages.hpp"
@@ -31,6 +32,7 @@
 #include "src/unbound/rules/spawn_marker_visibility.hpp"
 #include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/server/action_intake.hpp"
+#include "src/unbound/server/beam_shots.hpp"
 #include "src/unbound/server/chat_commands.hpp"
 #include "src/unbound/server/record_feed.hpp"
 #include "src/unbound/server/round_end_respawn.hpp"
@@ -44,6 +46,8 @@
 #include "unbound/common/file_kinds.hpp"
 #include "unbound/common/game_version.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/common/weapon/projectile_properties.hpp"
+#include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/mode_change.hpp"
 #include "unbound/game/player_limit.hpp"
@@ -52,6 +56,7 @@
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/controls.hpp"
+#include "unbound/state/events.hpp"
 #include "unbound/state/projectile.hpp"
 #include "unbound/state/spectator_list.hpp"
 
@@ -1398,6 +1403,7 @@ void GameHost::changeMap(std::string map_name, GameMap map, WorldState initial) 
     }
     ++m_map_generation;
     m_round_launches.clear();
+    m_beam_shots.clearOpen();
     m_long_delay_batch_logged = false;
     m_known_bots.clear();
     m_local_spawn_marker.reset();
@@ -1823,6 +1829,7 @@ void GameHost::onHello(PeerId peer, std::uint32_t nonce) {
     bool const restarts_stream = admits || joiner->reliable.epoch() != nonce;
     if (restarts_stream) {
         joiner->reliable.reset(nonce);
+        if (joiner->agent_id) m_beam_shots.forget(*joiner->agent_id);
         joiner->team_owed = false;
         joiner->team_owed_forced = false;
         joiner->owed_summaries.clear();
@@ -2323,7 +2330,6 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
         case MessageType::k_delay_state:
         case MessageType::k_spectators:
         case MessageType::k_round_listing:
-        case MessageType::k_beam_hit:
             // Server-authored, out-of-band or recording-only: a host never receives them here.
             break;
         case MessageType::k_poll_action: {
@@ -2339,6 +2345,12 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
             if (applyPollAction(*joiner->agent_id, action)) joiner->last_poll_action_ns = now_ns;
             break;
         }
+        case MessageType::k_beam_hit:
+            if (joiner->agent_id) {
+                m_beam_shots.clientHit(*joiner->agent_id, decodeBeamHit(datagram),
+                                       static_cast<std::int64_t>(m_ticks_since_start));
+            }
+            break;
         case MessageType::k_reliable:
             break;  // consumed by the sub-stream in the unwrap pass above
         case MessageType::k_leave:
@@ -2416,6 +2428,32 @@ std::vector<JoinerRtt> GameHost::joinerRtts() const {
     return rtts;
 }
 
+BeamTally const& GameHost::beamTally() const { return m_beam_shots.tally(); }
+
+void GameHost::countBeamShots() {
+    auto const now = static_cast<std::int64_t>(m_ticks_since_start);
+    for (FireEvent const& fire : m_server.events().fires) {
+        if (!isBeamProjectile(weapon::projectile(fire.weapon))) continue;
+        Joiner const* const joiner = joinerForAgent(fire.owner);
+        if (joiner == nullptr) continue;
+        std::optional<double> ping_ms;
+        if (std::optional<RttEstimate> const estimate = joiner->reliable.rttEstimate()) {
+            ping_ms = estimate->srtt_ticks * static_cast<double>(k_physics_tick_ns) / 1e6;
+        }
+        m_beam_shots.fired(fire.owner, fire.projectile_id, ping_ms, now);
+    }
+    for (ProjectileState const& round : m_server.state().projectiles) {
+        if (isBeamHit(round)) m_beam_shots.serverHit(round.spawn.owner, round.spawn.id);
+    }
+    m_beam_shots.settle(now);
+    BeamTally const& tally = m_beam_shots.tally();
+    if (tally == m_beam_tally_printed) return;
+    if (m_beam_printed_at && now - *m_beam_printed_at < k_beam_print_interval_ticks) return;
+    std::printf("[host] %s\n", beamTallyLine(tally).c_str());
+    m_beam_tally_printed = tally;
+    m_beam_printed_at = now;
+}
+
 std::vector<JoinerInputTiming> GameHost::takeJoinerInputTimings() {
     std::vector<JoinerInputTiming> timings;
     for (Joiner& joiner : m_joiners) {
@@ -2464,6 +2502,7 @@ void GameHost::releaseJoiner(Joiner const& joiner) {
     if (joiner.agent_id) {
         m_server.removeAgent(*joiner.agent_id);
         m_server.leaveQueue(*joiner.agent_id);
+        m_beam_shots.forget(*joiner.agent_id);
     }
     m_link->disconnect(joiner.peer);
 }
@@ -2679,6 +2718,7 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
     turnDelayedWhereDue();
     for (ChatLine const& line : m_server.spotLines()) deliverChat(line);
     ++m_ticks_since_start;
+    countBeamShots();
     settleVote();
     advanceMapSwitch();
     // Loadouts do not ride snapshots (the Welcome and queueAllLoadouts carry the full set): every
