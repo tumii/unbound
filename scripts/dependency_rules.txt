@@ -1169,6 +1169,12 @@ tools/route_replay -> world
 tools/route_replay -> rules
 tools/route_replay -> state
 
+# tools/entry_tables: trains the agent entry coding's table (sync) from agent records it cuts from
+# recorded worlds.
+tools/entry_tables -> sync
+tools/entry_tables -> replay
+tools/entry_tables -> state
+
 # tools/path_project: scene trace feet projected through a one-pose camera track into capture pixels; reads tracks (shell) and the renderer's pure camera math.
 tools/path_project -> shell
 tools/path_project -> render:api
