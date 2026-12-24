@@ -278,15 +278,18 @@ struct VersionRefusals {
 ///     joiner, server-side, via the spawn factory (which resolves ground height) and marks that
 ///     agent authored
 ///     (`GameServer::setAuthored`, again for every joiner after a map change).
-///   - k_inputs: with an agent id, decodeInputsMessage of the whole datagram (a throw drops it);
-///     every control goes to queueControls; when the message's map_generation equals the
-///     host's, the datagram adds one uplink slack sample (the sample takeJoinerInputTimings
-///     reports) when it holds a control, and every tickRuns run of its actions that
-///     takeIfFresh(run, the joiner's action watermark) accepts goes to queueActions with the
-///     joiner's blind window for the run's tick. A run takeIfFresh refuses is dropped without a
-///     verdict. The watermark starts at 0 when the host admits a peer it does not hold and lives as
-///     long as that joiner: every later Hello of the peer (whatever its nonce), respawn, removal of
-///     its agent and map change keeps it. The blind window of a run tagged T is
+///   - k_inputs: decodeInputsMessage of the whole datagram (a throw drops it), for every joiner.
+///     First its acks: `acks.reliable` goes to the joiner's stream (ReliableStream::onAck);
+///     `acks.snapshot_tick_ns` is judged by the "Delta rule" when the message's map_generation is
+///     the host's, before any action of the datagram. Without an agent id nothing else of it is
+///     used. Then, with an agent id, every control goes to queueControls; when the message's
+///     map_generation equals the host's, the datagram adds one uplink slack sample (the sample
+///     takeJoinerInputTimings reports) when it holds a control, and every tickRuns run of its
+///     actions that takeIfFresh(run, the joiner's action watermark) accepts goes to queueActions
+///     with the joiner's blind window for the run's tick. A run takeIfFresh refuses is dropped
+///     without a verdict. The watermark starts at 0 when the host admits a peer it does not hold
+///     and lives as long as that joiner: every later Hello of the peer (whatever its nonce),
+///     respawn, removal of its agent and map change keeps it. The blind window of a run tagged T is
 ///     `blindWindowTicks(T, ack)`: `ack` is the newest snapshot tick the joiner had acked at
 ///     arrival when T is after the world tick, else the one it had acked right before the host
 ///     produced T (none when the host no longer remembers T, or nothing was acked then).
@@ -322,8 +325,9 @@ struct VersionRefusals {
 ///     explosions and without the rounds for which isRemoteAgentRound(round, id) holds; those no
 ///     agent minted come first, then the joiner's own, each group in world order. Its sections
 ///     are k_joined_snapshot_sections, from the first snapshot after a Hello on.
-///   - Delta rule: an ack counts only when its tick is one of the last 64 cadence snapshots sent to
-///     that joiner since its Hello or the last changeMap, and is newer than its current acked tick.
+///   - Delta rule: an ack (`UplinkAcks::snapshot_tick_ns`) counts only when its datagram names the
+///     host's map generation, its tick is one of the last 64 cadence snapshots sent to that joiner
+///     since its Hello or the last changeMap, and is newer than its current acked tick.
 ///     The base is the newest counted ack's snapshot as that joiner was sent it, while its tick is
 ///     among the host's last 64 cadence ticks; otherwise the parts name no base.
 ///   - Snapshot size: a snapshot that needs over 255 parts is not sent and not recorded
@@ -1198,8 +1202,8 @@ class GameHost {
     ///   stamps the new body's `spawn.hold_until_release` from the request; a first spawn (a new
     ///   id) never does. A k_spawn_release calls `GameServer::releaseSpawnHold` on the sender's own
     ///   agent only; a sender without an agent id is ignored.
-    ///   A k_snapshot_ack for a tick this joiner was sent and whose ack has not been sampled yet
-    ///   feeds the joiner's reliable stream one round-trip sample (see joinerRtts()).
+    ///   A k_inputs that confirms a snapshot tick may feed the joiner's reliable stream one
+    ///   round-trip sample (see joinerRtts()).
     ///   After every datagram is handled, each joiner that is owed a reliable ack gets it at once,
     ///   as one bundle with no entries (ReliableStream::drainAck at m_ticks_since_start + 1); no
     ///   reliable payload goes out from poll(). The end of the next tick() then owes no ack for
@@ -1348,9 +1352,12 @@ class GameHost {
     /// \detail Samples come from three sources, each measured to the coming tick (the poll that
     /// takes
     ///   the reply counts as m_ticks_since_start + 1):
-    ///   - a k_snapshot_ack for a tick this joiner was sent: once per sent snapshot, the host ticks
-    ///     from that snapshot's send to the poll that took the ack; a second ack of the same tick,
-    ///     or an ack of a tick never sent to it, feeds nothing;
+    ///   - the first k_inputs of the host's map generation that names a tick this joiner was sent,
+    ///     when the joiner's previous k_inputs was taken at most 2 host ticks before it: the host
+    ///     ticks from that snapshot's send to the poll that took it. After a longer gap, or with no
+    ///     previous k_inputs, the tick feeds nothing, then or later: datagrams that named it
+    ///     earlier may have been lost. A further k_inputs naming the same tick, or one naming a
+    ///     tick never sent to it, feeds nothing;
     ///   - an ack of reliable payloads that each went out once (ReliableStream's Karn rule);
     ///   - the 16th such ack in a row that gave no sample, of a resent payload; may be too long
     ///     after a loss (ReliableStreamConfig::resent_sample_after_acks).
@@ -1545,7 +1552,7 @@ class GameHost {
     VersionRefusals m_version_refusals;  ///< see takeVersionRefusals
     // One cadence snapshot as sent to one joiner: its tick, the agent id it was sent to (empty: no
     // agent, every agent public), the host tick it was sent at (m_ticks_since_start after tick()
-    // advanced it) and whether an ack of it already fed a round-trip sample.
+    // advanced it) and whether an ack of it was already judged for a round-trip sample, fed or not.
     struct SentSnapshot {
         std::int64_t tick_ns = 0;
         std::optional<std::uint64_t> viewer;
@@ -1606,6 +1613,9 @@ class GameHost {
         // action is judged as of (see blindWindowTicks).
         std::deque<std::pair<std::int64_t, std::optional<std::int64_t>>> acked_at_produced;
         std::deque<SentSnapshot> sent;
+        // The host tick (m_ticks_since_start + 1 at the poll) that took its newest k_inputs; a
+        // snapshot ack after a longer gap measures no round trip (see joinerRtts()).
+        std::optional<std::int64_t> last_inputs_tick;
         // Liveness watchdog: ticks since a datagram arrived from THIS peer.
         int ticks_without_traffic = 0;
         // Reliable one-shot sub-stream (k_reliable): messages a single lost
@@ -1879,6 +1889,12 @@ class GameHost {
     // Dispatch one decoded message from `peer` (its Joiner is looked up fresh:
     // admitting a client can move the records).
     void handleDatagram(PeerId peer, std::vector<std::byte> const& datagram);
+    /// \brief Applies `joiner`'s ack of the snapshot of `tick_ns` by the class's "Delta rule", its
+    ///   map generation aside; a tick not among the joiner's sent ones does nothing.
+    /// \detail The first ack of a sent tick settles its round-trip sample for good: with
+    ///   `feeds_rtt` the host ticks from the send to the coming tick feed the joiner's stream,
+    ///   without it nothing does.
+    void noteSnapshotAck(Joiner& joiner, std::int64_t tick_ns, bool feeds_rtt);
     /// \brief Admits `peer` (opening a slot whose stream has epoch `nonce`, or reusing the one it
     ///   already holds) and answers its Hello -- or refuses it when the session is full.
     /// \detail A known peer's Hello within k_hello_repeat_min_ticks of its last answered one is

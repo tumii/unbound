@@ -1296,6 +1296,9 @@ constexpr std::int64_t k_host_stream_initial_rto_ticks = 5;
 constexpr std::int64_t k_host_stream_min_rto_ticks = 3;
 // Ceiling of a joiner stream's timeout and backoff: 1 s, far below the stuck-peer release.
 constexpr std::int64_t k_host_stream_max_rto_ticks = 100;
+// How many host ticks before a k_inputs the joiner's previous one may lie for the snapshot tick it
+// names to give a round-trip sample; jitter alone leaves single ticks empty.
+constexpr std::int64_t k_max_inputs_gap_for_rtt_ticks = 2;
 // Acks in a row without a round-trip sample after which a joiner stream takes one from a resent
 // seq.
 constexpr int k_host_stream_resent_sample_acks = 16;
@@ -2161,14 +2164,24 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
             stale_uid_twin = applySpawnRequest(*joiner, request);
             break;
         }
-        case MessageType::k_inputs:
+        case MessageType::k_inputs: {
+            InputsMessage const message = decodeInputsMessage(datagram);
+            bool const current_map = message.map_generation == m_map_generation;
+            // The acks first: an action of this datagram is judged against the snapshot it names.
+            joiner->reliable.onAck(message.acks.reliable);
+            std::int64_t const coming_tick = static_cast<std::int64_t>(m_ticks_since_start) + 1;
+            if (current_map && message.acks.snapshot_tick_ns) {
+                bool const feeds_rtt =
+                    joiner->last_inputs_tick &&
+                    coming_tick - *joiner->last_inputs_tick <= k_max_inputs_gap_for_rtt_ticks;
+                noteSnapshotAck(*joiner, *message.acks.snapshot_tick_ns, feeds_rtt);
+            }
+            joiner->last_inputs_tick = coming_tick;
             if (joiner->agent_id) {
                 // Tick-tagged redundant controls batch: the server applies each at
                 // exactly its tagged tick; duplicate tags from the redundancy
                 // collapse inside queueControls. The carried actions and the slack sample count
                 // only from a sender of the host's map generation.
-                InputsMessage const message = decodeInputsMessage(datagram);
-                bool const current_map = message.map_generation == m_map_generation;
                 if (current_map && !message.controls.empty()) {
                     auto const newest = std::ranges::max_element(
                         message.controls, {},
@@ -2185,6 +2198,7 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
                 }
             }
             break;
+        }
         case MessageType::k_ping:
             // Latency probe: echo the opaque stamp straight back, to the peer
             // that asked. The client measures RTT on the echo and adapts its
@@ -2195,23 +2209,9 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
             }
             m_link->sendTo(peer, encodePong(decodePing(datagram)));
             break;
-        case MessageType::k_snapshot_ack: {
-            // The newest tick THIS client confirmed applying, counted only for a tick it was
-            // sent -- its delta base from here on (never regress on reorder). The first ack of a
-            // sent tick is also a round-trip sample, measured to the coming tick.
-            std::int64_t const acked = decodeSnapshotAck(datagram);
-            auto const entry = std::ranges::find(joiner->sent, acked, &SentSnapshot::tick_ns);
-            if (entry == joiner->sent.end()) break;
-            if (!entry->rtt_sampled) {
-                joiner->reliable.addRttSample(static_cast<std::int64_t>(m_ticks_since_start) + 1 -
-                                              entry->sent_host_tick);
-                entry->rtt_sampled = true;
-            }
-            if (!joiner->last_acked_ns || acked > *joiner->last_acked_ns) {
-                joiner->last_acked_ns = acked;
-            }
+        case MessageType::k_snapshot_ack:
+            noteSnapshotAck(*joiner, decodeSnapshotAck(datagram), true);
             break;
-        }
         // ISSUE 26-12-22-36 A joiner can make the host send to everybody by changing its name every
         // tick
         case MessageType::k_player_info:
@@ -2367,6 +2367,19 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
         std::printf("[host] peer %llu left\n", static_cast<unsigned long long>(peer));
         releaseJoinerByPeer(peer);
     }
+}
+
+void GameHost::noteSnapshotAck(Joiner& joiner, std::int64_t tick_ns, bool feeds_rtt) {
+    auto const entry = std::ranges::find(joiner.sent, tick_ns, &SentSnapshot::tick_ns);
+    if (entry == joiner.sent.end()) return;
+    if (!entry->rtt_sampled) {
+        if (feeds_rtt) {
+            joiner.reliable.addRttSample(static_cast<std::int64_t>(m_ticks_since_start) + 1 -
+                                         entry->sent_host_tick);
+        }
+        entry->rtt_sampled = true;
+    }
+    if (!joiner.last_acked_ns || tick_ns > *joiner.last_acked_ns) joiner.last_acked_ns = tick_ns;
 }
 
 void GameHost::poll() {
