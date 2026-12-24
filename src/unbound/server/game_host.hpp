@@ -94,28 +94,43 @@ inline constexpr std::size_t k_round_listing_min_room = 512;
 ///   emitted on the very next `tick()`, the same batch every other match event of that tick rides.
 inline constexpr int k_stale_takeover_ticks = 100;
 
-/// \brief The convergent re-broadcast cadence (2 s at the 100 Hz sim): `tick()` broadcasts
-///   k_roster, k_spectators, k_spawn_markers, the stats, k_session_info, k_match_state and
-///   k_sim_rules on every tick whose count since construction (that tick included) is a multiple of
-///   this, so every one of the seven goes out at least once in any window of this many consecutive
-///   ticks (roster, spectators and spawn markers also on change, sim rules also on a phase flip,
-///   match state also on the changes `tick()` lists). A lost datagram heals itself within this
-///   bound. The roster goes to the peers as the k_roster_batch datagrams of
-///   `encodeRosterBatches(roster(), set)` and to the record feed
+/// \brief The period of the convergent re-broadcasts (2 s at the 100 Hz sim): `tick()` sends
+///   k_spectators, k_spawn_markers, k_session_info, k_match_state and k_sim_rules on every tick
+///   whose count since construction (that tick included) is a multiple of this, the stats
+///   k_stats_broadcast_offset_ticks and the roster k_roster_broadcast_offset_ticks after such a
+///   multiple (the first ones on the ticks with those counts), so every one of the seven goes out
+///   at least once in any window of this many consecutive ticks (roster, spectators and spawn
+///   markers also on change, sim rules also on a phase flip, match state also on the changes
+///   `tick()` lists). A lost datagram heals itself within this bound. The roster goes to the peers
+///   as the k_roster_batch datagrams of `encodeRosterBatches(roster(), set)` and to the record feed
 ///   as one whole k_roster (`encodeRoster(roster())`). The spawn markers go to each peer as the
-///   k_spawn_markers_batch datagrams of `encodeSpawnMarkerBatches(spawnMarkersFor(peer), set)`,
-///   one set shared by every peer of that pass, and to the record feed as one whole
-///   k_spawn_markers of `spawnMarkers()`. Each roster or marker send takes one new set (per-host
-///   counters starting at 1, one for each kind), its batches in index order; no whole k_roster or
-///   k_spawn_markers goes to a peer. Stats go to the
-///   peers as the k_stats_batch datagrams of `encodeStatsBatches(scores(), set)` (scores() sampled
-///   after that tick's step), in index order, under one new set per cadence (a per-host counter
-///   starting at 1), and to the record feed as one whole k_stats
-///   (`encodeStats(scores())`); no k_stats goes to a peer. A tick after a successful
-///   stageAgentStats or stageAgentRole sends the stats this way too, off the cadence (once on a
-///   cadence tick). A delayed joiner gets the roster, the session info and a redacted match state
-///   of these, and none of the others (see GameHost, "Delayed joiners").
+///   k_spawn_markers_batch datagrams of `encodeSpawnMarkerBatches(spawnMarkersFor(peer), set)`, one
+///   set shared by every peer of that pass, and to the record feed as one whole k_spawn_markers of
+///   `spawnMarkers()`. Each roster or marker send takes one new set (per-host counters starting at
+///   1, one for each kind), its batches in index order; no whole k_roster or k_spawn_markers goes
+///   to a peer. Stats go to the peers as the k_stats_batch datagrams of
+///   `encodeStatsBatches(scores(), set)` (scores() sampled after that tick's step), in index order,
+///   under one new set per send (a per-host counter starting at 1), and to the record feed as one
+///   whole k_stats (`encodeStats(scores())`); no k_stats goes to a peer. A tick after a successful
+///   stageAgentStats or stageAgentRole sends the stats this way too, whatever its count (once on a
+///   tick that repeats the stats anyway). A delayed joiner gets the roster, the session info and a
+///   redacted match state of these, and none of the others (see GameHost, "Delayed joiners").
 inline constexpr std::uint64_t k_roster_rebroadcast_ticks = 200;
+
+/// \brief Ticks from a multiple of k_roster_rebroadcast_ticks to the tick that repeats the stats.
+/// \detail Apart from the other broadcasts and, with a snapshot period of 5, from the snapshots, so
+///   that no single tick sends them all.
+inline constexpr std::uint64_t k_stats_broadcast_offset_ticks = 52;
+
+/// \brief Ticks from a multiple of k_roster_rebroadcast_ticks to the tick that repeats the roster,
+///   apart from the rest like k_stats_broadcast_offset_ticks.
+inline constexpr std::uint64_t k_roster_broadcast_offset_ticks = 102;
+
+static_assert(k_stats_broadcast_offset_ticks > 0 &&
+              k_stats_broadcast_offset_ticks < k_roster_rebroadcast_ticks);
+static_assert(k_roster_broadcast_offset_ticks > 0 &&
+              k_roster_broadcast_offset_ticks < k_roster_rebroadcast_ticks);
+static_assert(k_stats_broadcast_offset_ticks != k_roster_broadcast_offset_ticks);
 
 /// \brief The private line a refused forfeit (outside warmup) answers with.
 inline constexpr std::string_view k_forfeit_refused_line = "forfeit is possible during warmup";
@@ -774,8 +789,8 @@ class GameHost {
 
     /// \brief GameServer::stageAgentStats, forwarded. When it returns true, the next tick() sends
     ///   the stats rows (scores()) to every joiner that is not delayed and feeds one encodeStats
-    ///   record to the record feed, whatever the k_roster_rebroadcast_ticks cadence; a tick on the
-    ///   cadence sends them once. Returns what the server returned.
+    ///   record to the record feed, whatever that tick's count; a tick that repeats the stats
+    ///   anyway sends them once. Returns what the server returned.
     /// \pre Between ticks.
     bool stageAgentStats(std::uint64_t agent_id, PlayerStats const& stats,
                          std::optional<std::int64_t> banked);
@@ -1401,8 +1416,9 @@ class GameHost {
     ///   identity comes from its config; each joiner announces its own via k_player_info.
     /// \detail The known set goes to the peers as the k_roster_batch datagrams of one new set
     ///   (encodeRosterBatches) and to the record feed as a whole k_roster when its whole
-    ///   k_roster encoding differs from the last one sent, and on a slow cadence (loss heals
-    ///   itself); bots carry no entry --
+    ///   k_roster encoding differs from the last one sent, and on every tick that repeats the
+    ///   roster (k_roster_broadcast_offset_ticks; loss heals itself); a change that falls on a tick
+    ///   that repeats the roster is sent once. Bots carry no entry --
     ///   every screen derives "bot_<suit>" locally. Also calls
     ///   `GameServer::setAgentName(k_ego_agent_id, identity.name)`, so the scoreboard's own name
     ///   for the host follows every live identity edit, not just the first. `identity.agent_id`
@@ -2049,7 +2065,7 @@ class GameHost {
     int m_snapshot_period_ticks;
     std::uint64_t m_ticks_since_start = 0;
     // The set number of the last stats batches broadcast (row_batches.hpp); raised by one per
-    // stats cadence, never wraps within a process lifetime.
+    // send, never wraps within a process lifetime.
     std::uint32_t m_stats_set = 0;
     // The set number of the last roster batches sent (on the broadcast or to an answered Hello);
     // raised by one per send.

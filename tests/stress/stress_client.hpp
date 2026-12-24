@@ -58,6 +58,14 @@ struct StressClientConfig {
     ///   `owner_entry_*` / `public_entry_*` fields stay 0; every other traffic field is filled
     ///   either way.
     bool tally = false;
+    /// \brief Whether the client predicts its own agent alone, which keeps the cost of its
+    ///   prediction independent of the number of agents.
+    /// \detail When true, every other agent is taken out of each world its GameClient is built from
+    ///   or corrected with, so contacts with other agents are not predicted; the snapshots correct
+    ///   them. Everything else is as when false: the client decodes every snapshot, acks, authors
+    ///   its actions, fires, respawns and counts the same, and the host sees the same kinds of
+    ///   datagrams.
+    bool light = false;
     std::uint32_t input_seed = 0;        ///< seeds the movement phase and both link conditioners
     std::string player_name = "stress";  ///< the display name sent in the player info
     int client_index = 0;                ///< spreads the spawn requests around the map
@@ -120,6 +128,13 @@ weapon::WeaponType weaponForSuit(suit::SuitType suit);
 // Read from weapon_table.hpp's own catalogue -- never a duplicated number.
 int fireCooldownTicks(weapon::WeaponType weapon);
 
+/// \brief A headless player on its own UDP link: joins a host, plays from generated input and
+///   measures its traffic (StressClientMetrics).
+/// \detail It pings from the loop iteration that takes in its first Welcome on, before it has
+///   spawned, and goes on in every later state until it is done. While it plays, it predicts up to
+///   its input lead over the newest snapshot, but per loop iteration at most as many ticks as the
+///   game's client does, so its first few inputs can reach the host late while it builds up that
+///   lead.
 class StressClient {
    public:
     explicit StressClient(StressClientConfig config);
@@ -175,7 +190,7 @@ class StressClient {
     std::int64_t m_reliable_now_ticks = 0;
     // This client's own prediction (from its Welcome on), which authors its actions. It takes the
     // rounds of a snapshot as the game client does (RemoteRoundSource::k_feed) but is never fed
-    // other agents' rounds, so it holds none.
+    // other agents' rounds, so it holds none. With config.light its world holds no other agent.
     std::optional<GameClient> m_client;
     // Every agent's loadout learned from k_agent_loadouts rows and Welcome worlds, cleared on a new
     // map generation; put back into every rebuilt m_client for the agents its Welcome lacks.

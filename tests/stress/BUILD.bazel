@@ -105,6 +105,7 @@ cc_test(
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/game:loadout",
+        "//unbound/state:agent_identity",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
