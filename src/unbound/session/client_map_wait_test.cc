@@ -3,7 +3,8 @@
 // runClientThread between a map change's session info and its Welcome (client_session.hpp: "The
 // first Hello of that wait goes out 500 ms after the new map is loaded, the next ones every
 // 500 ms"): a real client thread against a GameHost over loopback UDP, one host tick per 10 ms. The
-// new map is a tiny file or, for a slow load, a named pipe the test feeds late.
+// new map is a tiny file or, for a slow load, a named pipe the test feeds late. On the same link:
+// remote rounds of a late joiner, of one whose uplink stalls, and the sound of a remote blast.
 
 #include <fcntl.h>
 #include <gtest/gtest.h>

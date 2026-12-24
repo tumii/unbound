@@ -2270,7 +2270,8 @@ cc_test(
     ],
 )
 
-# A joined client between a map change's session info and its Welcome: when it says Hello.
+# A joined client between a map change's session info and its Welcome: when it says Hello, and a
+# host that restarts meanwhile; a late join, a stalled uplink and the sound of a remote blast.
 cc_test(
     name = "client_map_wait_test",
     srcs = ["client_map_wait_test.cc"],
