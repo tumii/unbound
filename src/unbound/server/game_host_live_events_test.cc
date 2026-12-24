@@ -16,6 +16,7 @@
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
 #include "src/unbound/server/game_host.hpp"
+#include "src/unbound/server/round_launches.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -75,6 +76,10 @@ struct EventRig {
     std::deque<Client> clients;
     // Host ticks run so far by step().
     std::int64_t steps = 0;
+    // The fires of the rounds in flight, as the host remembers them, and the last tick's events as
+    // it sends them.
+    RoundLaunches launches;
+    std::vector<NetGameEvent> sent_events;
 
     EventRig(int bot_count, int period, LinkConditions conditions = {})
         : link(conditions),
@@ -145,6 +150,8 @@ struct EventRig {
         link.advance();
         host.poll();
         host.tick();
+        sent_events =
+            launches.withLaunchOffsets(toNetEvents(host.events()), host.state().projectiles);
         ++steps;
         link.advance();
         for (Client& c : clients) receive(c);
@@ -152,8 +159,8 @@ struct EventRig {
 
     // The k_game_events batches the header promises for the tick just run.
     [[nodiscard]] std::vector<std::vector<std::byte>> expectedBatches() const {
-        std::vector<NetGameEvent> const events = toNetEvents(host.events());
-        return encodeGameEventBatches(events, host.mapGeneration(), k_live_game_events_max_bytes);
+        return encodeGameEventBatches(sent_events, host.mapGeneration(),
+                                      k_live_game_events_max_bytes);
     }
 };
 

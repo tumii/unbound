@@ -29,6 +29,7 @@
 #include "src/unbound/server/delay_ring.hpp"
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/server/input_timing.hpp"
+#include "src/unbound/server/round_launches.hpp"
 #include "src/unbound/server/server_command.hpp"
 #include "src/unbound/server/token_bucket.hpp"
 #include "src/unbound/server/vote.hpp"
@@ -476,8 +477,11 @@ struct VersionRefusals {
 ///     joiner's agent id is first assigned (after its pending team is applied), it gets the recent
 ///     k_team lines chatVisibleTo it, oldest first; all-scope lines are not sent again.
 ///   - Game events: every joiner (spectators included, delayed ones not) gets each tick's
-///     `toNetEvents(events())` (never the k_bounce events, which reach the record feed only) in
-///     that tick, with no relevance filter, in event order, through its reliable stream, as the
+///     `toNetEvents(events())` (never the k_bounce events, which reach the record feed only)
+///     through `RoundLaunches::withLaunchOffsets`: a k_despawn may carry its position relative to
+///     its round's k_fire (`endPosition`, net/launch_offset.hpp), whether or not the joiner got
+///     that k_fire. They go out in that tick, with no relevance filter, in the order of
+///     toNetEvents, through its reliable stream, as the
 ///     k_game_events batches of `encodeGameEventBatches(the tick's events, map generation,
 ///     k_live_game_events_max_bytes)` (each as many events as fit one unchunked reliable bundle
 ///     entry), encoded once per tick, unless its outbox room is at or below
@@ -1470,9 +1474,9 @@ class GameHost {
     ///   - per `tick()`, each k_agent_loadouts message it builds, one k_match_event per
     ///     `matchEvents()` entry, one k_match_summary per `matchSummaries()` entry, and the tick's
     ///     `toNetEvents(events())` followed by `bounceNetEvents(events().bounces)` as k_game_events
-    ///     batches (at most k_max_game_events_per_message each, stamped with `mapGeneration()`;
-    ///     none for a tick with neither); the k_bounce events reach the record feed only: no
-    ///     joiner's game-event stream ever carries one;
+    ///     batches (positions absolute, no from_launch; at most k_max_game_events_per_message
+    ///     each, stamped with `mapGeneration()`; none for a tick with neither); the k_bounce events
+    ///     reach the record feed only: no joiner's game-event stream ever carries one;
     ///   - one k_chat_line per line `deliverChat` routes, whatever its scope or recipients (never
     ///     private command replies or other `deliverPrivateChat` lines, nor the recent chat a Hello
     ///     that restarts a joiner's stream replays to it);
@@ -2007,6 +2011,9 @@ class GameHost {
     // Incremented by every changeMap; every k_game_events batch carries it, so a joiner drops a
     // batch produced before the latest map change it has seen.
     std::uint32_t m_map_generation = 0;
+    // The fires of the rounds in flight, for the live batches' launch-relative despawns; cleared
+    // by changeMap.
+    RoundLaunches m_round_launches;
     // See snapshotsSkippedForSize.
     std::uint64_t m_snapshots_skipped_for_size = 0;
     std::vector<Joiner> m_joiners;

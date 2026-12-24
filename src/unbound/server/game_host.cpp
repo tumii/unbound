@@ -1397,6 +1397,7 @@ void GameHost::changeMap(std::string map_name, GameMap map, WorldState initial) 
         joiner.events_lost_at.reset();
     }
     ++m_map_generation;
+    m_round_launches.clear();
     m_long_delay_batch_logged = false;
     m_known_bots.clear();
     m_local_spawn_marker.reset();
@@ -2729,7 +2730,9 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
     }
     if (!shootout) respawnDead();
     if (!shootout) respawnRoundEnd();
-    std::vector<NetGameEvent> const tick_events = toNetEvents(m_server.events());
+    // Every tick, joiners or not: a round's fire must be known when its end comes.
+    std::vector<NetGameEvent> const tick_events = m_round_launches.withLaunchOffsets(
+        toNetEvents(m_server.events()), m_server.state().projectiles);
     std::vector<std::vector<std::byte>> summary_datagrams;
     summary_datagrams.reserve(m_server.matchSummaries().size());
     for (MatchSummary const& summary : m_server.matchSummaries()) {

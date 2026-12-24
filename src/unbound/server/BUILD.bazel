@@ -338,6 +338,19 @@ cc_test(
     ],
 )
 
+# The fires of the rounds in flight, to send a round's end relative to its launch.
+cc_library(
+    name = "round_launches",
+    srcs = ["round_launches.cpp"],
+    hdrs = ["round_launches.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/net:game_events",
+        "//src/unbound/net:launch_offset",
+        "//unbound/state:projectile",
+    ],
+)
+
 cc_library(
     name = "round_end_respawn",
     srcs = ["round_end_respawn.cpp"],
@@ -370,6 +383,7 @@ cc_library(
         ":game_server",
         ":input_timing",
         ":record_feed",
+        ":round_launches",
         ":server_command",
         ":token_bucket",
         ":vote",
@@ -694,6 +708,7 @@ cc_test(
     srcs = ["game_host_live_events_test.cc"],
     deps = [
         ":game_host",
+        ":round_launches",
         "//src/unbound/net",
         "//src/unbound/net:game_events",
         "//src/unbound/net:messages",
