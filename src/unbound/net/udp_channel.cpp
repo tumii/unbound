@@ -139,6 +139,7 @@ UdpChannel::UdpChannel(UdpChannel&& other) noexcept
       m_peers_fixed(other.m_peers_fixed),
       m_next_peer_id(other.m_next_peer_id),
       m_latch_first_byte(other.m_latch_first_byte),
+      m_full_reply(std::move(other.m_full_reply)),
       m_log_new_peers(other.m_log_new_peers),
       m_query_windows(std::move(other.m_query_windows)),
       m_admission_windows(std::move(other.m_admission_windows)),
@@ -168,6 +169,7 @@ UdpChannel& UdpChannel::operator=(UdpChannel&& other) noexcept {
         m_peers_fixed = other.m_peers_fixed;
         m_next_peer_id = other.m_next_peer_id;
         m_latch_first_byte = other.m_latch_first_byte;
+        m_full_reply = std::move(other.m_full_reply);
         m_log_new_peers = other.m_log_new_peers;
         m_query_windows = std::move(other.m_query_windows);
         m_admission_windows = std::move(other.m_admission_windows);
@@ -471,7 +473,13 @@ std::vector<Datagram> UdpChannel::receive() {
                 }
                 payload_len = un - k_token_bytes;
             }
-            if (m_peers.size() >= k_max_peers) continue;  // slot bound, see the header
+            // Slot bound: a verified sender is told, see setFullReply.
+            if (m_peers.size() >= k_max_peers) {
+                if (m_latch_first_byte && !m_full_reply.empty()) {
+                    sendToAddress(src.sin_addr.s_addr, src.sin_port, m_full_reply);
+                }
+                continue;
+            }
             AdmissionDecision const decision = admitNewPeer(src.sin_addr.s_addr, src.sin_port);
             if (!decision.admit) continue;
             from = PeerId{m_next_peer_id++};

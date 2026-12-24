@@ -45,6 +45,7 @@ cc_library(
         "//src/unbound/platform:socket",
         "//src/unbound/platform:socket_os",
         "//src/unbound/platform:socket_types",
+        "//unbound/game:player_limit",
     ],
 )
 
