@@ -139,6 +139,25 @@ cc_test(
     ],
 )
 
+# Joiners' beam shots, judged by the server and by the shooter's prediction, counted per ping range;
+# pure, std only.
+cc_library(
+    name = "beam_shots",
+    srcs = ["beam_shots.cpp"],
+    hdrs = ["beam_shots.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "beam_shots_test",
+    srcs = ["beam_shots_test.cc"],
+    deps = [
+        ":beam_shots",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The uids a server keeps out and until when; pure.
 cc_library(
     name = "ban_list",
@@ -400,6 +419,7 @@ cc_library(
         "//unbound/game:team_playable",
         "//src/unbound/world:team_palette",
         ":ban_list",
+        ":beam_shots",
         ":chat_commands",
         ":delay_ring",
         ":game_server",
@@ -415,6 +435,7 @@ cc_library(
         "//src/unbound/rules:spawn_marker_visibility",
         "//src/unbound/rules:spawn_select",
         "//src/unbound/net",
+        "//src/unbound/net:beam_hit",
         "//src/unbound/net:delay_stream",
         "//src/unbound/net:fragment",
         "//src/unbound/net:game_events",
@@ -445,10 +466,12 @@ cc_library(
         "//unbound/kinematics:remote_round",
         "//unbound/kinematics:tuning",
         "//unbound/common:units",
+        "//unbound/common:weapon",
         "//unbound/state:agent",
         "//unbound/state:agent_identity",
         "//unbound/state:agent_presentation",
         "//unbound/state:controls",
+        "//unbound/state:events",
         "//unbound/state:match",
         "//unbound/state:projectile",
         "//unbound/state:spectator_list",
@@ -718,6 +741,39 @@ cc_test(
         "//src/unbound/world:chat",
         "//unbound/common:suit",
         "//unbound/state:agent",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# GameHost's count of the joiners' beam shots by who saw the hit, over the loopback link.
+cc_test(
+    name = "game_host_beam_count_test",
+    srcs = ["game_host_beam_count_test.cc"],
+    deps = [
+        ":beam_shots",
+        ":game_host",
+        "//src/unbound/client:game_client",
+        "//src/unbound/net",
+        "//src/unbound/net:beam_hit",
+        "//src/unbound/net:game_events",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_stream",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/testing:snapshot_receiver",
+        "//src/unbound/world:map_data",
+        "//unbound/common:game_version",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:arm",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:events",
+        "//unbound/state:projectile",
         "//unbound/state:world",
         "@googletest//:gtest",
         "@googletest//:gtest_main",

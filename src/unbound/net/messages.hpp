@@ -114,6 +114,8 @@ enum class MessageType : std::uint8_t {
     k_spectators = 50,     ///< server -> client: who watches (net/spectator_message.hpp)
     k_round_listing = 51,  ///< server -> client: the rounds in flight (reliable,
                            ///< net/round_listing.hpp)
+    k_beam_hit = 52,       ///< client -> server: my prediction ended my beam round on an agent
+                           ///< (reliable)
     k_num_messages,        ///< always keep unnumbered at back
 };
 static_assert(toUnderlying(MessageType::k_hello) == 1);

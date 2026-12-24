@@ -34,6 +34,7 @@
 #include "src/unbound/client/lead_shedding.hpp"
 #include "src/unbound/client/remote_explosion_feed.hpp"
 #include "src/unbound/client/remote_projectile_reconstructor.hpp"
+#include "src/unbound/net/beam_hit.hpp"
 #include "src/unbound/net/delay_stream.hpp"
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/messages.hpp"
@@ -1581,6 +1582,11 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                 std::int64_t const step_play_at_ns = pass_now_ns + steps * k_tick_ns;
                 PredictedTick const predicted = client->predict(
                     steps == 0 ? consumed : withoutEdges(consumed), &predicted_debug);
+                for (ProjectileState const& round : client->state().projectiles) {
+                    if (round.spawn.owner == joiner_link.local_id && isBeamHit(round)) {
+                        reliable.send(encodeBeamHit(round.spawn.id));
+                    }
+                }
                 if (predicted.local_hit) {
                     spool.liveSounds()->push(hitSoundEvent(SoundKind::k_hit_local, step_play_at_ns,
                                                            spool.live_epoch_ns));

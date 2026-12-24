@@ -26,6 +26,7 @@
 #include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/server/ban_list.hpp"
+#include "src/unbound/server/beam_shots.hpp"
 #include "src/unbound/server/delay_ring.hpp"
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/server/input_timing.hpp"
@@ -223,6 +224,9 @@ inline constexpr std::int64_t k_admin_login_window_ns = 60'000'000'000;
 
 /// \brief Whole seconds GameHost holds a map change after announcing it (developer decision).
 inline constexpr int k_map_switch_hold_s = 3;
+
+/// \brief The shortest time between two beam lines of the host, in host ticks.
+inline constexpr std::int64_t k_beam_print_interval_ticks = 1000;
 
 /// \brief A map change the host has announced and not yet released.
 struct PendingMapSwitch {
@@ -690,6 +694,18 @@ struct VersionRefusals {
 ///     k_client_timeout_ticks host ticks ago is released exactly as a timed-out one (its
 ///     k_player_left included) and "[host] peer <peer> released: reliable messages unacked for
 ///     5 s" is printed.
+///   - Beam count: a joiner's beam shot (isBeamProjectile of its weapon's body) is counted in
+///     beamTally() by the first tick() at least k_beam_settle_ticks after the tick() that fired it.
+///     The server's verdict is isBeamHit in state(). The client's is "hit" when a k_beam_hit with
+///     the shot's projectile id came from that joiner before, else "miss". A k_beam_hit whose shot
+///     is not fired within k_beam_settle_ticks adds one to `refused`. The ping is the joiner's
+///     joinerRtts() srtt at the firing tick(), in ms; a shot fired while joinerRtts() has no entry
+///     for the joiner is not counted. A joiner's release, a Hello that restarts its stream and a
+///     map change drop open shots and reports uncounted. While the counts change, tick() prints
+///     them to stdout (printf) as "[host] " + beamTallyLine, at most once per
+///     k_beam_print_interval_ticks. A k_beam_hit from a joiner without an agent id is ignored. A
+///     truncated one is dropped like any malformed datagram and adds to no count. Nothing here
+///     changes the match.
 ///   Everything per-joiner (id, inputs, ack baseline, reliable streams, identity, spawn marker,
 ///   liveness) lives in one Joiner record, so nothing is special about the first client to
 ///   connect. Deliberately headless (no SDL) so the whole join/spawn/step/snapshot flow is
@@ -1342,6 +1358,9 @@ class GameHost {
     ///   stream) is absent.
     ///   Read-only.
     [[nodiscard]] std::vector<JoinerRtt> joinerRtts() const;
+    /// \brief The joiners' beam shots since construction, judged by the host and by the shooter's
+    ///   prediction (BeamShotLedger). Counts no shot of the host's own ego or of a bot.
+    [[nodiscard]] BeamTally const& beamTally() const;
     /// \brief Closes every joiner's input-timing window and returns those of the joiners that hold
     ///   an agent id, in join order; every joiner starts a new, empty window.
     /// \detail What a window holds, per joiner:
@@ -1884,9 +1903,14 @@ class GameHost {
     ///   result equals pollStateFor(agent).
     void fillOwnPoll(PollState& state, std::uint64_t agent,
                      std::vector<std::uint64_t> const& eligible) const;
+    /// \brief Feeds the finished server tick's beam fires and hits to m_beam_shots, judges
+    ///   the shots that are due and prints the counts when they changed (the class's "Beam count").
+    /// \pre Called once per tick(), after the server tick and the raise of m_ticks_since_start and
+    ///   before anything that may change the map.
+    void countBeamShots();
     // Frees a joiner's slot: removes its body, unregisters it from the ladder,
-    // and releases the transport peer. The Joiner record itself is erased by
-    // the caller.
+    // drops its open beam shots, and releases the transport peer. The Joiner record itself is
+    // erased by the caller.
     void releaseJoiner(Joiner const& joiner);
     /// \brief A read-only scan for a stale twin: another joiner (not `exclude_peer`) whose own
     ///   identity carries the same non-zero `uid` and whose `ticks_without_traffic` has reached
@@ -2014,6 +2038,12 @@ class GameHost {
     // The fires of the rounds in flight, for the live batches' launch-relative despawns; cleared
     // by changeMap.
     RoundLaunches m_round_launches;
+    // The joiners' beam shots, open and judged (the class's "Beam count").
+    BeamShotLedger m_beam_shots;
+    // The counts of the last printed beam line, and the host tick it was printed at; no tick
+    // before the first line.
+    BeamTally m_beam_tally_printed;
+    std::optional<std::int64_t> m_beam_printed_at;
     // See snapshotsSkippedForSize.
     std::uint64_t m_snapshots_skipped_for_size = 0;
     std::vector<Joiner> m_joiners;

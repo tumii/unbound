@@ -789,6 +789,32 @@ cc_library(
     ],
 )
 
+# k_beam_hit: the rule for a beam round that ended on an agent, and the message that reports one.
+cc_library(
+    name = "beam_hit",
+    srcs = ["beam_hit.cpp"],
+    hdrs = ["beam_hit.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":messages",
+        "//unbound/common:weapon",
+        "//unbound/state:projectile",
+    ],
+)
+
+cc_test(
+    name = "beam_hit_test",
+    srcs = ["beam_hit_test.cc"],
+    deps = [
+        ":beam_hit",
+        ":messages",
+        "//unbound/common:weapon",
+        "//unbound/state:projectile",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # k_round_listing: the rounds in flight that one client rebuilds from events, as world state.
 cc_library(
     name = "round_listing",
