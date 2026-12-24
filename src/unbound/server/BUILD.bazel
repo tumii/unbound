@@ -614,6 +614,29 @@ cc_test(
     ],
 )
 
+# On which ticks GameHost repeats the stats, the roster and the other convergent kinds to a live
+# joiner and to the record feed, over the loopback link.
+cc_test(
+    name = "game_host_broadcast_ticks_test",
+    srcs = ["game_host_broadcast_ticks_test.cc"],
+    deps = [
+        ":game_host",
+        "//src/unbound/net",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_stream",
+        "//src/unbound/testing:net_test_util",
+        "//unbound/common:suit",
+        "//unbound/game:game_mode",
+        "//unbound/game:loadout",
+        "//unbound/game:match_phase",
+        "//unbound/state:agent_identity",
+        "//unbound/state:stats",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # GameHost's player places and spectator places: admission, who holds a place, the refusal of a
 # place, and the counts of the server info, over the loopback link.
 cc_test(

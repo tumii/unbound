@@ -228,7 +228,8 @@ struct Rig {
     void run(std::int64_t count) {
         for (std::int64_t t = 0; t < count; ++t) step();
     }
-    // Runs to the tick after a cadence tick, so the next one is far away.
+    // Runs to the tick after a common broadcast tick, so the next one is far away; the stats and
+    // the roster repeat in between.
     void runPastCadence() {
         do {
             step();
@@ -918,6 +919,32 @@ TEST(GameHostDelayedMatchStateTest, ComesOnTheCadenceAndWhenItsOwnContentChanges
     ASSERT_EQ(all.size(), 2u) << "one for the change, one on the cadence";
     EXPECT_EQ(all[1].tick, m.rig.ticks);
     EXPECT_EQ(all[1].bytes, all[0].bytes);
+}
+
+TEST(GameHostDelayedJoinerTest, GetsTheRosterOnTheRosterTickAndNoStats) {
+    Match m(ModeKind::k_ctf, 2);
+    m.rig.runPastCadence();
+    std::uint64_t const from = m.rig.ticks;
+    std::size_t const mark_p = m.p.got.size();
+    std::size_t const mark_w = m.w.got.size();
+    std::size_t const mark_s = m.s.got.size();
+    m.rig.run(2 * static_cast<std::int64_t>(k_roster_rebroadcast_ticks));
+    std::vector<std::uint64_t> expected;
+    for (std::uint64_t t = from + 1; t <= m.rig.ticks; ++t) {
+        if (t % k_roster_rebroadcast_ticks == k_roster_broadcast_offset_ticks) {
+            expected.push_back(t);
+        }
+    }
+    ASSERT_GT(m.p.count(MessageType::k_stats_batch, mark_p), 0u) << "setup: a live joiner's stats";
+    for (auto const& [peer, mark] : {std::pair{&m.w, mark_w}, std::pair{&m.s, mark_s}}) {
+        SCOPED_TRACE(peer == &m.w ? "without an agent id" : "with an agent id");
+        std::vector<std::uint64_t> at;
+        for (Arrival const& a : peer->ofType(MessageType::k_roster_batch, mark)) {
+            at.push_back(a.tick);
+        }
+        EXPECT_EQ(at, expected);
+        EXPECT_EQ(peer->count(MessageType::k_stats_batch, mark), 0u);
+    }
 }
 
 TEST(GameHostDelayedMatchStateTest, CountsPlayersDeadOrAlive) {
@@ -1635,19 +1662,23 @@ TEST(GameHostDelaySwitchTest, AJoinersTeamPickTurnsItLiveOnTheNextTick) {
 }
 
 TEST(GameHostDelaySwitchTest, TheOrderHoldsAtEveryOffsetOfTheSnapshotAndTheBroadcastCadence) {
-    for (int offset = 0; offset < 2 * k_snapshot_period; ++offset) {
-        for (bool const with_id : {true, false}) {
-            SCOPED_TRACE(std::to_string(offset) + (with_id ? " with an id" : " without an id"));
-            Match m(ModeKind::k_ctf, 2);
-            // The switch falls on ticks around a broadcast cadence tick and on it.
-            m.rig.runPastCadence();
-            m.rig.run(static_cast<int>(k_roster_rebroadcast_ticks) - k_snapshot_period - 1 +
-                      offset);
-            Peer& peer = with_id ? m.s : m.w;
-            std::size_t const mark = peer.got.size();
-            Rig::sendTeam(peer, TeamRequestKind::k_join_team, 1);
-            m.rig.step();
-            ASSERT_NO_FATAL_FAILURE(expectTurnedLive(m.rig, peer, mark, m.rig.ticks));
+    // The switch falls on the ticks around each kind of broadcast tick and on it.
+    for (std::uint64_t const broadcast :
+         {k_stats_broadcast_offset_ticks, k_roster_broadcast_offset_ticks,
+          k_roster_rebroadcast_ticks}) {
+        for (int offset = 0; offset < 2 * k_snapshot_period; ++offset) {
+            for (bool const with_id : {true, false}) {
+                SCOPED_TRACE(std::to_string(broadcast) + " " + std::to_string(offset) +
+                             (with_id ? " with an id" : " without an id"));
+                Match m(ModeKind::k_ctf, 2);
+                m.rig.runPastCadence();
+                m.rig.run(static_cast<int>(broadcast) - k_snapshot_period - 1 + offset);
+                Peer& peer = with_id ? m.s : m.w;
+                std::size_t const mark = peer.got.size();
+                Rig::sendTeam(peer, TeamRequestKind::k_join_team, 1);
+                m.rig.step();
+                ASSERT_NO_FATAL_FAILURE(expectTurnedLive(m.rig, peer, mark, m.rig.ticks));
+            }
         }
     }
 }

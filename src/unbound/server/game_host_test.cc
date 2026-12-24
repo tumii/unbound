@@ -713,16 +713,15 @@ struct AbuseRig {
         }
     }
 
-    // Pumps until a slow-cadence k_roster_batch arrives (nothing else changes the roster
-    // meanwhile), so the next k_roster_rebroadcast_ticks - 1 ticks carry no cadence broadcast.
-    void pumpPastCadence() {
-        int const before = received[MessageType::k_roster_batch];
-        for (std::uint64_t t = 0;
-             t <= k_roster_rebroadcast_ticks && received[MessageType::k_roster_batch] == before;
+    // Pumps until a repeated `kind` arrives (nothing else sends it meanwhile), so the next
+    // k_roster_rebroadcast_ticks - 1 ticks repeat it no more.
+    void pumpPastRepeatOf(MessageType kind) {
+        int const before = received[kind];
+        for (std::uint64_t t = 0; t <= k_roster_rebroadcast_ticks && received[kind] == before;
              ++t) {
             pump(1);
         }
-        ASSERT_GT(received[MessageType::k_roster_batch], before);
+        ASSERT_GT(received[kind], before);
     }
 };
 
@@ -779,7 +778,7 @@ TEST(GameHostAbuseTest, OnlyAChangedRosterIsBroadcast) {
     AgentIdentity const identity{.name = "joiny", .body_color = {1, 2, 3, 255}};
     rig.link.client().send(encodePlayerInfo(identity));
     rig.pump(5);
-    rig.pumpPastCadence();
+    rig.pumpPastRepeatOf(MessageType::k_roster_batch);
     rig.received.clear();
     rig.roster_sets.clear();
     for (int i = 0; i < 5; ++i) {
@@ -825,8 +824,8 @@ TEST(GameHostAbuseTest, ReserveOnlyRequestsAreRateLimitedAndUnchangedMarkersNotR
     ASSERT_TRUE(held.has_value());
     EXPECT_NE(*held, *first) << "the held request never landed";
 
-    // The same spot again, past the interval and the cadence: no marker datagram goes out.
-    rig.pumpPastCadence();
+    // The same spot again, past the interval and the repeat: no marker datagram goes out.
+    rig.pumpPastRepeatOf(MessageType::k_spawn_markers_batch);
     rig.received.clear();
     reserve_at(2000);
     rig.pump(5);
