@@ -38,6 +38,7 @@
 #include "src/unbound/server/delay_ring.hpp"
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/sync/serialization.hpp"
+#include "src/unbound/sync/snapshot_groups.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/testing/snapshot_receiver.hpp"
 #include "src/unbound/world/chat.hpp"
@@ -1705,7 +1706,7 @@ struct KeptByClient {
     std::size_t dropped = 0;  // live datagrams that came too early
     std::optional<std::uint64_t> markers;
     std::optional<std::uint64_t> stats;
-    std::optional<std::uint64_t> full_snapshot;
+    std::optional<std::uint64_t> snapshot;
     std::set<std::uint64_t> agents;  // of the newest snapshot
 };
 
@@ -1716,15 +1717,14 @@ std::optional<KeptByClient> keptByClient(Peer const& peer, std::size_t mark) {
     out.live_tick = peer.got[*live_at].tick;
     for (std::size_t i = mark; i < *live_at; ++i) out.dropped += isWithheld(peer.got[i].type());
     TestSnapshotReceiver receiver;
-    auto const full = toUnderlying(SnapshotSections::k_full);
     for (std::size_t i = *live_at; i < peer.got.size(); ++i) {
         Arrival const& a = peer.got[i];
         if (a.type() == MessageType::k_spawn_markers_batch && !out.markers) out.markers = a.tick;
         if (a.type() == MessageType::k_stats_batch && !out.stats) out.stats = a.tick;
         std::optional<ReceivedSnapshot> const snapshot = receiver.receive(a.bytes);
         if (!snapshot) continue;
-        if ((toUnderlying(snapshot->sections) & full) == full && !out.full_snapshot) {
-            out.full_snapshot = a.tick;
+        if (snapshot->sections == k_joined_snapshot_sections && !out.snapshot) {
+            out.snapshot = a.tick;
         }
         out.agents.clear();
         for (PlayerState const& p : snapshot->world.agents) out.agents.insert(p.spawn.agent_id);
@@ -1755,12 +1755,10 @@ TEST(GameHostDelaySwitchTest, ALostSwitchHealsWithinTheCadences) {
         std::optional<KeptByClient> const kept = keptByClient(m.w, mark);
         ASSERT_TRUE(kept.has_value()) << "the sequence never arrived";
         dropped += kept->dropped;
-        ASSERT_TRUE(kept->markers && kept->stats && kept->full_snapshot);
+        ASSERT_TRUE(kept->markers && kept->stats && kept->snapshot);
         EXPECT_LE(*kept->markers, kept->live_tick + k_roster_rebroadcast_ticks);
         EXPECT_LE(*kept->stats, kept->live_tick + k_roster_rebroadcast_ticks);
-        EXPECT_LE(*kept->full_snapshot,
-                  kept->live_tick + static_cast<std::uint64_t>(GameHost::k_full_snapshot_period *
-                                                               k_snapshot_period));
+        EXPECT_LE(*kept->snapshot, kept->live_tick + static_cast<std::uint64_t>(k_snapshot_period));
         EXPECT_EQ(kept->agents, agentsOf(m.rig.host));
     }
     EXPECT_GT(dropped, 0u) << "setup: nothing live ever overtook the sequence";
@@ -1798,10 +1796,10 @@ TEST(GameHostDelaySwitchTest, ALossyReorderingLinkStillEndsWithTheLiveMatch) {
         std::optional<KeptByClient> const kept = keptByClient(w, mark);
         ASSERT_TRUE(kept.has_value());
         dropped += kept->dropped;
-        ASSERT_TRUE(kept->markers && kept->stats && kept->full_snapshot);
+        ASSERT_TRUE(kept->markers && kept->stats && kept->snapshot);
         EXPECT_LE(*kept->markers, kept->live_tick + k_patience);
         EXPECT_LE(*kept->stats, kept->live_tick + k_patience);
-        EXPECT_LE(*kept->full_snapshot, kept->live_tick + k_patience);
+        EXPECT_LE(*kept->snapshot, kept->live_tick + k_patience);
         EXPECT_EQ(kept->agents, agentsOf(rig.host));
     }
     EXPECT_GT(dropped, 0u) << "setup: nothing live ever overtook the sequence";

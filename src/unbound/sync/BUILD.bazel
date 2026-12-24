@@ -227,6 +227,8 @@ cc_library(
         ":serialization",
         ":snapshot_records",
         "//unbound/common:units",
+        "//unbound/kinematics:remote_round",
+        "//unbound/state:projectile",
         "//unbound/state:world",
     ],
 )
@@ -361,6 +363,8 @@ cc_test(
         "//src/unbound/world:map_data",
         "//unbound/common:units",
         "//unbound/common:weapon",
+        "//unbound/game:deployable",
+        "//unbound/kinematics:remote_round",
         "//unbound/state:agent",
         "//unbound/state:controls",
         "//unbound/state:deployable",

@@ -45,21 +45,22 @@ std::size_t varintSize(std::uint64_t v) {
 
 }  // namespace
 
-SnapshotRecords viewerRecords(SharedSnapshot const& snapshot, bool full,
-                              std::optional<std::uint64_t> viewer) {
-    SnapshotRecords records = snapshot.full;
-    if (!full) {
-        records.head = snapshot.lean_head;
-        records.sections[static_cast<std::size_t>(RecordSection::k_projectiles)].clear();
-        records.sections[static_cast<std::size_t>(RecordSection::k_explosions)].clear();
-    }
+SnapshotRecords viewerRecords(SharedSnapshot const& snapshot, std::optional<std::uint64_t> viewer) {
+    SnapshotRecords records = snapshot.records;
     if (!viewer) return records;
     auto const owner = std::ranges::find(snapshot.owners, *viewer, &SnapshotRecord::key);
-    if (owner == snapshot.owners.end()) return records;
-    std::vector<SnapshotRecord>& agents =
-        records.sections[static_cast<std::size_t>(RecordSection::k_agents)];
-    auto const agent = std::ranges::find(agents, *viewer, &SnapshotRecord::key);
-    if (agent != agents.end()) *agent = *owner;
+    if (owner != snapshot.owners.end()) {
+        std::vector<SnapshotRecord>& agents =
+            records.sections[static_cast<std::size_t>(RecordSection::k_agents)];
+        auto const agent = std::ranges::find(agents, *viewer, &SnapshotRecord::key);
+        if (agent != agents.end()) *agent = *owner;
+    }
+    auto const own = std::ranges::find(snapshot.own_rounds, *viewer, &ViewerRounds::viewer);
+    if (own != snapshot.own_rounds.end()) {
+        std::vector<SnapshotRecord>& projectiles =
+            records.sections[static_cast<std::size_t>(RecordSection::k_projectiles)];
+        projectiles.insert(projectiles.end(), own->records.begin(), own->records.end());
+    }
     return records;
 }
 

@@ -1,6 +1,6 @@
 /// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-// Cadence snapshots as k_snapshot_part datagrams (GameHost::k_full_snapshot_period), seen from
+// Cadence snapshots as k_snapshot_part datagrams (GameHost, "Snapshots"), seen from
 // one joiner over a LoopbackLink holding the parts in a SnapshotIntake.
 #include <algorithm>
 #include <cstddef>

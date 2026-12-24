@@ -298,11 +298,25 @@ struct VersionRefusals {
 ///     them owed.
 ///   - tick(): advance one authoritative tick and send each joiner ITS snapshot on cadence,
 ///     per viewer (the joiner's own agent in owner form, every other agent public) --
-///     a record delta against the newest snapshot that joiner itself acked (see
-///     k_full_snapshot_period), the base taken from one ring of the host's recent cadence
+///     a record delta against the newest snapshot that joiner itself acked (see "Delta rule"),
+///     the base taken from one ring of the host's recent cadence
 ///     snapshots shared by every joiner. Every connected joiner that is not delayed gets its
 ///     snapshots, with or without a body (before its first spawn, dead, spectating, or after
 ///     changeMap).
+///   - Snapshots: every joiner that is not delayed gets one snapshot per cadence tick, as the
+///     k_snapshot_part datagrams of its delta parts in index order. Decoded, the snapshot of tick T
+///     is `viewedBy(w, id)`. id is the joiner's agent id at send time; without one every agent is
+///     public, and k_unspawned_agent_id stands for it in the next rule. w is state() at T without
+///     explosions and without the rounds for which isRemoteAgentRound(round, id) holds; those no
+///     agent minted come first, then the joiner's own, each group in world order. Its sections
+///     are k_joined_snapshot_sections, from the first snapshot after a Hello on.
+///   - Delta rule: an ack counts only when its tick is one of the last 64 cadence snapshots sent to
+///     that joiner since its Hello or the last changeMap, and is newer than its current acked tick.
+///     The base is the newest counted ack's snapshot as that joiner was sent it, while its tick is
+///     among the host's last 64 cadence ticks; otherwise the parts name no base.
+///   - A snapshot that needs over 255 parts is not sent and not recorded
+///   (snapshotsSkippedForSize());
+///     the first one prints one line to stdout. tick() does not throw.
 ///   - Chat from a joiner (k_chat): a joiner without an agent id has only its `/admin` lines
 ///     read (see "Delayed spectators"). For one with an id, a line with empty text is ignored. A
 ///     line `chatLineRated` (world/chat_line_rated.hpp) calls not rated (a command) is routed at
@@ -394,16 +408,16 @@ struct VersionRefusals {
 ///     stream k_delay_state{false}, k_session_info, k_welcome with the live world, k_match_state,
 ///     k_sim_rules and every loadout, then the team chat backlog of an agent id it got while
 ///     delayed; (2) that stream is drained; (3) its spawn markers as plain datagrams; (4) from the
-///     next tick() on it is served as a live joiner, and its first snapshot is full. That Welcome's
-///     world is later than the one of every Welcome the joiner was sent on this map: when one went
-///     out in this very tick() the switch waits for the next. A joiner that turned live by a switch
-///     less than k_delay_live_switch_min_ticks ago and was delayed since stays delayed until that
-///     time has passed or its agent has a body. Other chat of the time it was delayed is not sent.
-///     A plain datagram may still reach the client before the sequence (reordering, or a bundle
-///     lost and sent again), and a client that counts itself delayed drops it. Nothing of that is
-///     lost for good: spawn markers, stats and the spectator list come again within
-///     k_roster_rebroadcast_ticks (until then the client's spectator list is empty), a full
-///     snapshot within k_full_snapshot_period cadence snapshots.
+///     next tick() on it is served as a live joiner, and its first snapshot names no base. That
+///     Welcome's world is later than the one of every Welcome the joiner was sent on this map: when
+///     one went out in this very tick() the switch waits for the next. A joiner that turned live by
+///     a switch less than k_delay_live_switch_min_ticks ago and was delayed since stays delayed
+///     until that time has passed or its agent has a body. Other chat of the time it was delayed is
+///     not sent. A plain datagram may still reach the client before the sequence (reordering, or a
+///     bundle lost and sent again), and a client that counts itself delayed drops it. Nothing of
+///     that is lost for good: spawn markers, stats and the spectator list come again within
+///     k_roster_rebroadcast_ticks (until then the client's spectator list is empty), a
+///     snapshot at every cadence tick.
 ///     A Hello that restarts the stream is answered by joinerDelayed as it is then and is no
 ///     switch; a repeated one may turn a joiner delayed, but a turn to live waits for the tick().
 ///   - Ban (kickBan, isBanned): a joiner whose k_player_info names a banned uid is refused and
@@ -724,59 +738,6 @@ class GameHost {
     ///   the role.
     /// \pre Between ticks.
     [[nodiscard]] bool stageAgentRole(std::uint64_t agent_id, PlayerRole role);
-
-    /// \brief Two-tier cadence: a joiner's first snapshot is FULL (every section), and so is its
-    ///   n-th snapshot (counted from 0 since its Hello or the last changeMap) whenever
-    ///   (n + phase) % k_full_snapshot_period == 0; the others are LEAN (agents and deployables).
-    /// \detail The phase is the joiner's slot index (its place among the connected joiners, in
-    ///   join order) modulo k_full_snapshot_period, taken when its slot opens and again at every
-    ///   changeMap, so after a map change at most ceil(joiners / k_full_snapshot_period) of the
-    ///   later cadence ticks' snapshots are full per tick, not all of them on one tick. Size
-    ///   fallback: a full snapshot whose parts would number over 255 (the part header's count is
-    ///   one byte) is sent as the lean one instead and recorded as lean
-    ///   (snapshotsSentLeanForSize()); a lean one over 255 parts is not sent at all and not
-    ///   recorded (snapshotsSkippedForSize()), yet still counts as the n-th, so a skipped first
-    ///   snapshot leaves the next one to the phase rule. The first of each prints one line to
-    ///   stdout. Neither throws out of tick().
-    /// \detail Delta rule, per joiner: an ack (k_snapshot_ack) counts only when its tick is one of
-    ///   the last 64 cadence snapshots this host sent that joiner since its Hello or the last
-    ///   changeMap, and is newer than the joiner's current acked tick; other acks are ignored.
-    ///   Every cadence snapshot is sent as k_snapshot_part datagrams, in index order: `target`
-    ///   against `base` under AgentEntryCoding::k_fields, cut by the rule of packDeltaParts to at
-    ///   most k_max_whole_payload_bytes - snapshotPartHeaderBytes(header) bytes
-    ///   (SnapshotGroups::parts), each with
-    ///   header {tick, base tick, actions_received, index, count, map_generation, rounds base,
-    ///   uplink_slack_ticks}: base is the
-    ///   records of the joiner's newest counted ack as that joiner was sent it (its kind and viewer
-    ///   then) when that tick is still among the host's last 64 cadence ticks, else
-    ///   SnapshotRecords{} with no base tick (a joiner's first snapshot always); target is this
-    ///   snapshot's records for that joiner (Per viewer, below). Each side's records are the public
-    ///   record set of the host's state at that tick, of the kind that joiner was sent then (full
-    ///   or lean), with the owner record of the viewer that joiner was sent then swapped in (none
-    ///   when it had no agent or its agent was not in the world). No k_snapshot is sent on the
-    ///   cadence. Lean and full snapshots follow the same rule.
-    /// \detail Rounds base, per joiner: every counted ack (a k_snapshot_ack for a tick of the last
-    ///   64 cadence snapshots sent to that joiner since its Hello or the last changeMap) marks that
-    ///   tick acked, whether or not it is newer than the joiner's current acked tick. A FULL
-    ///   snapshot whose base (Delta rule) is a tick that joiner was sent LEAN also names, as the
-    ///   parts' rounds_base_tick_ns, the newest tick F that joiner was sent FULL (a full sent lean
-    ///   for size counts as lean), has acked, and that is still among the host's last 64 cadence
-    ///   ticks, when there is one. Its parts then encode against withRoundSections(the base's
-    ///   records as that joiner was sent them, F's records), which give it every projectile and
-    ///   explosion record of F, and are cut with k_max_whole_payload_bytes -
-    ///   snapshotPartHeaderBytes of the header that names F. A lean snapshot, a full one without a
-    ///   base or whose base was sent full, a full one with no such F, and a full one re-sent lean
-    ///   for size name no rounds base. Every part of one snapshot carries the same header fields
-    ///   but index. So the world a joiner decodes is still viewedBy(host state at T, its agent id),
-    ///   and every rounds base it is sent names a tick it remembered and still holds.
-    /// \detail Per viewer: every network snapshot carries SnapshotSections::k_per_viewer |
-    ///   k_expiry_ticks (running countdowns as expiry ticks, exact after decoding). The joiner's
-    ///   own agent (Joiner agent id at send time) is in owner form and every other agent,
-    ///   the listen host's own included, in public form (serializeWorldState); a joiner without an
-    ///   agent, or whose agent is not in the world, gets every agent in public form. So the world a
-    ///   joiner decodes for tick T is viewedBy(host state at T, its agent id). A part's base is
-    ///   the acked snapshot as that joiner received it (its kind and its viewer then).
-    static constexpr int k_full_snapshot_period = 4;
 
     /// \brief Server-authoritative (re)spawn or reservation of the host's own ego: places
     ///   `spawn`'s column through selectSpawn against every OTHER player's reservation, records the
@@ -1326,13 +1287,8 @@ class GameHost {
     /// The agent ids of the joiners that have spawned, in join order.
     [[nodiscard]] std::vector<std::uint64_t> clientIds() const;
 
-    /// \brief Cadence snapshots sent lean because the full one needed over 255 parts, since
-    ///   construction (see k_full_snapshot_period).
-    [[nodiscard]] std::uint64_t snapshotsSentLeanForSize() const {
-        return m_snapshots_sent_lean_for_size;
-    }
-    /// \brief Cadence snapshots not sent because even the lean one needed over 255 parts, since
-    ///   construction (see k_full_snapshot_period).
+    /// \brief Cadence snapshots not sent because they needed over 255 parts, since construction
+    ///   (the class's "Snapshots" bullets).
     [[nodiscard]] std::uint64_t snapshotsSkippedForSize() const {
         return m_snapshots_skipped_for_size;
     }
@@ -1543,17 +1499,14 @@ class GameHost {
 
    private:
     VersionRefusals m_version_refusals;  ///< see takeVersionRefusals
-    // One cadence snapshot as sent to one joiner: its tick, its kind (true = full), the agent id
-    // whose record it carried in owner form (empty: every agent public), the host tick it was sent
-    // at (m_ticks_since_start after tick() advanced it), whether an ack of it already fed a
-    // round-trip sample and whether a counted ack of it arrived (a rounds base candidate).
+    // One cadence snapshot as sent to one joiner: its tick, the agent id it was sent to (empty: no
+    // agent, every agent public), the host tick it was sent at (m_ticks_since_start after tick()
+    // advanced it) and whether an ack of it already fed a round-trip sample.
     struct SentSnapshot {
         std::int64_t tick_ns = 0;
-        bool full = false;
         std::optional<std::uint64_t> viewer;
         std::int64_t sent_host_tick = 0;
         bool rtt_sampled = false;
-        bool acked = false;
     };
     // Everything the host holds for ONE served client. Its acked tick, sent ticks,
     // reliable streams and liveness counter are its own, so one client's
@@ -1598,8 +1551,8 @@ class GameHost {
         // replays on its behalf, since a promotion out of k_spectator_team
         // builds no body of its own.
         std::optional<SpawnRequestData> last_spawn_request;
-        // Snapshot delta compression, per client (see k_full_snapshot_period): the newest
-        // counted ack, and the tick, kind, viewer and acked mark of each of the last
+        // Snapshot delta compression, per client (the class's "Delta rule"): the newest
+        // counted ack, and the tick and viewer of each of the last
         // k_max_cached_snapshots cadence snapshots sent to it. No ack ever arriving means every
         // snapshot's parts are encoded against empty records (no base tick), so the mechanism is
         // loss-safe by construction.
@@ -1609,12 +1562,6 @@ class GameHost {
         // action is judged as of (see blindWindowTicks).
         std::deque<std::pair<std::int64_t, std::optional<std::int64_t>>> acked_at_produced;
         std::deque<SentSnapshot> sent;
-        // Two-tier cadence bookkeeping: a newly-connected client (0) always
-        // gets a FULL first so it has a projectile/explosion baseline.
-        int snapshots_sent = 0;
-        // Shifts which later snapshots are full (see k_full_snapshot_period): the joiner's slot
-        // index modulo the period, set when its slot opens and again by changeMap.
-        int full_phase = 0;
         // Liveness watchdog: ticks since a datagram arrived from THIS peer.
         int ticks_without_traffic = 0;
         // Reliable one-shot sub-stream (k_reliable): messages a single lost
@@ -1890,15 +1837,13 @@ class GameHost {
     ///   and owed on it; any other restarts the stream with epoch `nonce` (the class's "Hello"
     ///   bullet).
     void onHello(PeerId peer, std::uint32_t nonce);
-    /// \brief Sends one joiner its own snapshot for the current tick: full or lean on its own
-    ///   cadence count, as a record delta against ITS acked tick's ring entry or against empty
-    ///   records (the rule of k_full_snapshot_period), each datagram stamped with the joiner's
-    ///   action watermark (k_every_action_received without an agent id), with the joiner's agent in
-    ///   owner form when the ring entry holds its owner record; records the tick, kind
-    ///   and viewer in the joiner's `sent`. Over 255 parts it falls back (lean, or nothing) as
-    ///   k_full_snapshot_period describes. `groups` is shared by every joiner of one snapshot pass,
-    ///   so what joiners on one base share is encoded once; the datagrams do not depend on the
-    ///   joiners before.
+    /// \brief Sends one joiner its own snapshot for the current tick, as a record delta against ITS
+    ///   acked tick's ring entry or against empty records (the class's "Snapshots" and "Delta rule"
+    ///   bullets), each datagram stamped with the joiner's action watermark
+    ///   (k_every_action_received without an agent id); records the tick and viewer in the joiner's
+    ///   `sent`. Over 255 parts nothing is sent or recorded. `groups` is shared by every joiner of
+    ///   one snapshot pass, so what joiners on one base share is encoded once; the datagrams do not
+    ///   depend on the joiners before.
     /// \pre m_snapshot_ring.back() holds the current tick's records and is the target of `groups`.
     void sendSnapshotTo(Joiner& joiner, SnapshotGroups& groups);
     /// \brief The part of pollStateFor that is the same for every agent: the vote without `own`,
@@ -2026,13 +1971,12 @@ class GameHost {
     // Incremented by every changeMap; every k_game_events batch carries it, so a joiner drops a
     // batch produced before the latest map change it has seen.
     std::uint32_t m_map_generation = 0;
-    // See snapshotsSentLeanForSize and snapshotsSkippedForSize.
-    std::uint64_t m_snapshots_sent_lean_for_size = 0;
+    // See snapshotsSkippedForSize.
     std::uint64_t m_snapshots_skipped_for_size = 0;
     std::vector<Joiner> m_joiners;
     // The last k_max_cached_snapshots cadence snapshots, oldest first, shared by every joiner as
-    // delta bases: the public full records, the lean head and the owner record of every joiner
-    // agent in the world that tick. Empty while no joiner is connected (nothing could reference an
+    // delta bases: the shared records, and the owner record and own rounds of every joiner agent
+    // that tick. Empty while no joiner is connected (nothing could reference an
     // entry). Not changed while a SnapshotGroups of the pass is alive.
     std::deque<SharedSnapshot> m_snapshot_ring;
     // Agent ids released by a stale-uid takeover or a kick (releaseJoinerByPeer) since the last

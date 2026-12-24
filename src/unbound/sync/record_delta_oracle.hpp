@@ -14,7 +14,7 @@
 namespace unbound {
 
 /// \brief The records `viewer` is sent of `snapshot` (SharedSnapshot's \detail), as a plain copy.
-[[nodiscard]] SnapshotRecords viewerRecords(SharedSnapshot const& snapshot, bool full,
+[[nodiscard]] SnapshotRecords viewerRecords(SharedSnapshot const& snapshot,
                                             std::optional<std::uint64_t> viewer);
 
 /// \brief `target` as delta parts against `base`, encoded for one viewer alone: the reference for

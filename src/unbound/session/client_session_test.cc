@@ -11,7 +11,6 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
-#include <map>
 #include <memory>
 #include <numbers>
 #include <optional>
@@ -33,8 +32,6 @@
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/peer.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
-#include "src/unbound/net/snapshot_baselines.hpp"
-#include "src/unbound/net/snapshot_intake.hpp"
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/replay/recording_session.hpp"
 #include "src/unbound/replay/replay_codec.hpp"
@@ -46,7 +43,6 @@
 #include "src/unbound/shell/connect_progress.hpp"
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/sync/record_delta.hpp"
-#include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/sync/snapshot_records.hpp"
 #include "src/unbound/testing/agent_fixtures.hpp"
 #include "src/unbound/world/chat.hpp"
@@ -915,12 +911,10 @@ TEST(SessionNetTest, ABodilessSpectatorStillReceivesReliableGameEvents) {
         << "a bodiless spectator never received a single reliable game event";
 }
 
-// Explosions do not blink: GameHost's two-tier snapshot cadence (server/game_host.cpp's
-// k_full_snapshot_period) sends a FULL snapshot at only ~5 Hz -- too sparse
-// to drive a delayed playback buffer sized for the 20 Hz lean cadence, so remote
+// Explosions do not blink: a joined client's snapshots carry none, so remote
 // explosions ride the reliable k_explosion event stream (client/
 // proves the explosion stays renderable across a long stretch where no
-// snapshot (full or lean) ever arrives.
+// snapshot ever arrives.
 TEST(SessionNetTest, EventDeliveredExplosionStaysRenderableWithNoSnapshots) {
     constexpr std::int64_t k_tick_ns = 10'000'000;  // 100 Hz, matches the sim
 
@@ -1766,59 +1760,12 @@ TEST(SpawnRequestForSmokeTest, JoinerSpawnsOnTheHostWithANonDefaultThrowable) {
 
 // Marker reproduction: the host's own ego places a marker while a REAL
 // runClientThread joiner (over loopback UDP) is alive, spawn-held after a death, bodiless on the
-// spawn screen, or spectating. From the placement on, the host's link withholds every FULL
-// snapshot (raw or delta) from the joiner, so only lean snapshots can carry the marker; its id
-// must reach the joiner's PUBLISHED SessionView::deployables (what it renders) within
-// 2 x GameHost::k_full_snapshot_period snapshots. A lean apply must not restore the
-// joiner's predicted deployables, or the marker would not show until a full snapshot (or a
-// respawn's Welcome) arrived.
+// spawn screen, or spectating. The marker's id must reach the joiner's PUBLISHED
+// SessionView::deployables (what it renders) within k_marker_snapshots cadence snapshots. An apply
+// must not restore the joiner's predicted deployables, or the marker would not show until a
+// respawn's Welcome arrived.
+constexpr int k_marker_snapshots = 8;
 enum class JoinerState { k_alive, k_spawn_held, k_no_body, k_spectating };
-
-/// \brief A server Channel that forwards everything except, while `withhold_full` is set, every
-///   part of a full snapshot (one carrying every section).
-/// \detail A peer's snapshot tick is told full or lean by decoding its part 0 against every
-///   complete snapshot the host sent that peer, withheld or not, remembered per peer.
-class FullSnapshotWithholdingChannel final : public Channel {
-   public:
-    explicit FullSnapshotWithholdingChannel(Channel& inner) : m_inner(inner) {}
-    bool withhold_full = false;
-
-    void sendTo(PeerId peer, std::vector<std::byte> payload) override {
-        if (isFullSnapshot(m_sent[peer], payload) && withhold_full) return;
-        m_inner.sendTo(peer, std::move(payload));
-    }
-    // Forwarded untouched: GameHost::tick() sends each joiner ITS snapshot by sendTo, never by
-    // broadcast.
-    void broadcast(std::vector<std::byte> payload) override {
-        m_inner.broadcast(std::move(payload));
-    }
-    std::vector<Datagram> receive() override { return m_inner.receive(); }
-    void disconnect(PeerId peer) override { m_inner.disconnect(peer); }
-
-   private:
-    /// \brief What the host sent one peer: its parts and baselines, and each tick's kind.
-    struct SentSnapshots {
-        SnapshotIntake intake;
-        std::map<std::int64_t, bool> full;
-    };
-
-    static bool isFullSnapshot(SentSnapshots& sent, std::vector<std::byte> const& payload) {
-        if (messageType(payload) != MessageType::k_snapshot_part) return false;
-        SnapshotPartHeader const header = decodeSnapshotPartHeader(payload);
-        sent.intake.add(payload);
-        if (header.index == 0) {
-            std::optional<ReceivedSnapshot> const decoded =
-                sent.intake.takeNewest(header.tick_ns - 1);
-            sent.full[header.tick_ns] =
-                decoded && toNanos(decoded->world.tick) == header.tick_ns &&
-                hasSection(decoded->sections, SnapshotSections::k_projectiles);
-        }
-        (void)sent.intake.rememberComplete();
-        return sent.full[header.tick_ns];
-    }
-    Channel& m_inner;
-    std::map<PeerId, SentSnapshots> m_sent;
-};
 
 void expectJoinerSeesHostMarker(JoinerState joiner_state) {
     std::optional<UdpChannel> udp;
@@ -1827,7 +1774,6 @@ void expectJoinerSeesHostMarker(JoinerState joiner_state) {
     } catch (std::exception const& e) {
         GTEST_SKIP() << "no loopback UDP here: " << e.what();
     }
-    FullSnapshotWithholdingChannel host_link(*udp);
 
     GameMap const map = makeFlatMap();
     Loadout const loadout = defaultLoadout(suit::SuitType::k_medium);
@@ -1840,7 +1786,7 @@ void expectJoinerSeesHostMarker(JoinerState joiner_state) {
     ego.live.arm.items_ready = armCapacity(ego.spawn.suit_type, ArmItem::k_marker_turret);
     initial_world.agents = {ego};
     GameHost host(
-        map, initial_world, &host_link,
+        map, initial_world, &*udp,
         [&map](Loadout const& l, double x, double y) {
             return makeSpawnState(map, x, y, l, 0 * ns);
         },
@@ -1923,7 +1869,6 @@ void expectJoinerSeesHostMarker(JoinerState joiner_state) {
             << "the joiner never respawned held";
     }
 
-    host_link.withhold_full = true;
     PlayerInputState held_throw;
     held_throw.intents.throw_held = true;
     held_throw.controls.aim_target =
@@ -1945,8 +1890,8 @@ void expectJoinerSeesHostMarker(JoinerState joiner_state) {
     host.setLocalInput(released);
 
     EXPECT_TRUE(pump_until([&] { return sees(*marker_id); },
-                           2 * GameHost::k_full_snapshot_period * k_test_snapshot_period_ticks))
-        << "the joiner's published view never showed the host's marker from lean snapshots";
+                           k_marker_snapshots * k_test_snapshot_period_ticks))
+        << "the joiner's published view never showed the host's marker from snapshots";
 }
 
 TEST(JoinerSeesHostDeployablesTest, AliveJoiner) {

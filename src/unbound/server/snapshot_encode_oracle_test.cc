@@ -1,6 +1,6 @@
 /// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-// The k_snapshot_part datagrams a GameHost sends five joiners of different ack habits over a lossy
+// The k_snapshot_part datagrams a GameHost sends four joiners of different ack habits over a lossy
 // link, compared byte for byte with the parts record_delta_oracle encodes for each joiner alone.
 // Both sides of every delta come from what that joiner decoded, so this says nothing about the
 // decoded world being the host's (snapshot_delta_test does).
@@ -48,10 +48,6 @@ constexpr int k_ticks = 800;
 constexpr std::uint64_t k_first_bot = 100;
 constexpr std::uint64_t k_bots = 40;
 
-bool isFull(ReceivedSnapshot const& s) {
-    return (s.sections & SnapshotSections::k_full) == SnapshotSections::k_full;
-}
-
 /// The records the host built `s` from (SnapshotBaselines::remember).
 SnapshotRecords recordsOf(ReceivedSnapshot const& s) {
     return snapshotRecords(s.world, s.sections, nullptr, s.owner);
@@ -62,8 +58,6 @@ struct Coverage {
     int compared = 0;
     int without_base = 0;
     int with_base = 0;
-    int rounds_base = 0;
-    int full_on_lean_without_rounds_base = 0;
     int several_parts = 0;
     int viewer_changed = 0;
     int with_projectiles = 0;
@@ -106,16 +100,8 @@ void compareWithOracle(Joiner& j, std::int64_t tick) {
         if (from.owner != got.owner) ++j.seen.viewer_changed;
         j.seen.oldest_base_ticks =
             std::max(j.seen.oldest_base_ticks, (tick - *header.base_tick_ns) / k_test_tick_ns);
-        if (isFull(got) && !isFull(from) && !header.rounds_base_tick_ns) {
-            ++j.seen.full_on_lean_without_rounds_base;
-        }
     } else {
         ++j.seen.without_base;
-    }
-    if (header.rounds_base_tick_ns) {
-        base = withRoundSections(std::move(base),
-                                 recordsOf(j.decoded.at(*header.rounds_base_tick_ns)));
-        ++j.seen.rounds_base;
     }
     std::vector<Bytes> const want =
         encodeRecordDeltaParts(base, recordsOf(got), AgentEntryCoding::k_fields,
@@ -215,16 +201,14 @@ TEST(SnapshotEncodeOracleSmokeTest, EveryJoinersPartsAreTheOnesEncodedForItAlone
 
     auto const always = [](ReceivedSnapshot const&, int) { return true; };
     auto const never = [](ReceivedSnapshot const&, int) { return false; };
-    auto const lean_only = [](ReceivedSnapshot const& s, int) { return !isFull(s); };
     auto const now_and_then = [](ReceivedSnapshot const&, int n) { return n % 12 == 0; };
-    std::array<Joiner, 5> joiners{
+    std::array<Joiner, 4> joiners{
         Joiner{.link = &link.client(), .should_ack = always, .sends_inputs = true},
         Joiner{.link = &link.addClient(), .should_ack = never},
-        Joiner{.link = &link.addClient(), .should_ack = lean_only},
         Joiner{.link = &link.addClient(), .spawn_from = k_ticks / 2, .should_ack = always},
         Joiner{.link = &link.addClient(), .should_ack = now_and_then, .sends_inputs = true},
     };
-    auto const& [acks_all, acks_none, acks_lean, spawns_late, acks_rarely] = joiners;
+    auto const& [acks_all, acks_none, spawns_late, acks_rarely] = joiners;
 
     for (int t = 0; t < k_ticks; ++t) {
         host->setLocalInput(egoInput(t));
@@ -251,10 +235,8 @@ TEST(SnapshotEncodeOracleSmokeTest, EveryJoinersPartsAreTheOnesEncodedForItAlone
         EXPECT_GE(joiners[i].seen.several_parts, 1);
         EXPECT_GE(joiners[i].seen.with_projectiles, 1) << "setup: the host's agent never fired";
     }
-    EXPECT_GE(acks_all.seen.rounds_base, 1);
     EXPECT_GE(acks_all.seen.with_uplink_slack, 1) << "setup: every header had the same size";
     EXPECT_EQ(acks_none.seen.with_base, 0);
-    EXPECT_GE(acks_lean.seen.full_on_lean_without_rounds_base, 1);
     EXPECT_GE(spawns_late.seen.viewer_changed, 1);
     EXPECT_GE(acks_rarely.seen.with_base, 1);
     EXPECT_GT(acks_rarely.seen.oldest_base_ticks, acks_all.seen.oldest_base_ticks);
