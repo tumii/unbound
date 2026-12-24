@@ -9,6 +9,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -243,6 +244,16 @@ void expectToldNothing(Peer const& peer, std::size_t from) {
     EXPECT_EQ(peer.count(MessageType::k_team_assigned, from), 0u);
 }
 
+// Whose marker stands where, in the host's order.
+std::vector<std::tuple<std::uint64_t, std::int64_t, std::int64_t>> markerSpots(
+    GameHost const& host) {
+    std::vector<std::tuple<std::uint64_t, std::int64_t, std::int64_t>> out;
+    for (SpawnMarkerEntryData const& row : host.spawnMarkers()) {
+        out.emplace_back(row.agent_id, row.marker.x_mm, row.marker.y_mm);
+    }
+    return out;
+}
+
 void expectRefusedAsFull(Peer const& peer) {
     EXPECT_EQ(peer.refusals(), std::vector{JoinRefusalReason::k_server_full});
     EXPECT_EQ(peer.count(MessageType::k_welcome), 0u);
@@ -415,19 +426,27 @@ TEST(GameHostPlacesTest, ATeamRequestWithoutAFreePlaceMakesASpectatorUntilOneIsF
     }
 }
 
-TEST(GameHostPlacesTest, AFormerPlayerFindsItsPlaceTakenAndStaysASpectator) {
+TEST(GameHostPlacesTest, AFormerPlayerFindsItsPlaceTakenAndWatchesUnderItsIdUntilOneIsFree) {
     for (TeamRequestKind const kind :
          {TeamRequestKind::k_join_team, TeamRequestKind::k_auto_team}) {
         Rig rig({.players = 1, .spectators = 1});
         Peer& former = rig.formerPlayer();
-        (void)rig.player();
+        std::uint64_t const id = former.agent_id;
+        Peer& holder = rig.player();
         std::size_t const mark = former.got.size();
         rig.request(former, kind, 1);
         expectToldToWatch(former, mark);
+        EXPECT_EQ(rig.host.clientIds(), (std::vector{id, holder.agent_id}));
         EXPECT_EQ(rig.teamOf(former), k_spectator_team);
-        EXPECT_FALSE(hasAgent(rig.host.state(), former.agent_id));
+        EXPECT_FALSE(hasAgent(rig.host.state(), id));
         EXPECT_GT(former.count(MessageType::k_snapshot_part, mark), 0u) << "still served";
         rig.expectCounts(1, 1);
+
+        rig.leave(holder);
+        rig.request(former, kind, 1);
+        rig.askToSpawn(former);
+        EXPECT_EQ(former.agent_id, id);
+        EXPECT_TRUE(hasAgent(rig.host.state(), id));
     }
 }
 
@@ -475,6 +494,40 @@ TEST(GameHostPlacesTest, AReservationWithoutAFreePlaceIsIgnored) {
     EXPECT_EQ(rig.host.spawnMarkers().size(), markers);
     EXPECT_EQ(rig.host.joinerCount(), 2u);
     rig.expectCounts(1, 1);
+}
+
+TEST(GameHostPlacesTest, ASpawnRequestWithoutAFreePlaceLeavesTheSpawnMarkersAsTheyWere) {
+    for (bool const reserved_before : {false, true}) {
+        SCOPED_TRACE(reserved_before ? "a marker from before" : "no marker");
+        Rig rig({.players = 1, .spectators = 1, .kind = ModeKind::k_ffa});
+        Peer& late = rig.join();
+        if (reserved_before) rig.askToSpawn(late, /*reserve_only=*/true);
+        ASSERT_EQ(rig.host.spawnMarkers().size(), reserved_before ? 1u : 0u) << "setup";
+        (void)rig.player();
+        auto const before = markerSpots(rig.host);
+        ASSERT_EQ(before.size(), reserved_before ? 2u : 1u) << "setup";
+        for (bool const reserve_only : {false, true}) {
+            SCOPED_TRACE(reserve_only ? "a reservation" : "a spawn");
+            std::size_t const mark = late.got.size();
+            rig.askToSpawn(late, reserve_only);
+            EXPECT_EQ(countLine(late, k_players_full_line, mark), reserve_only ? 0u : 1u);
+            EXPECT_EQ(markerSpots(rig.host), before);
+        }
+    }
+}
+
+TEST(GameHostPlacesTest, ASpawnRequestWithoutATeamPickLeavesAnEarlierMarkerAsItWas) {
+    Rig rig({.players = 1, .spectators = 1});
+    Peer& peer = rig.join();
+    rig.request(peer, TeamRequestKind::k_join_team, 1);
+    rig.askToSpawn(peer, /*reserve_only=*/true);
+    rig.request(peer, TeamRequestKind::k_spectate);  // its pick is gone
+    auto const before = markerSpots(rig.host);
+    ASSERT_EQ(before.size(), 1u) << "setup";
+    std::size_t const mark = peer.got.size();
+    rig.askToSpawn(peer);
+    EXPECT_EQ(countLine(peer, k_pick_team_first_line, mark), 1u);
+    EXPECT_EQ(markerSpots(rig.host), before);
 }
 
 // In a mode with teams the missing pick is the answer, whether or not a place is free.
