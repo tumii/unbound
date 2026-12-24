@@ -39,6 +39,7 @@ From the report (BASE `d9eb06fec`, stress harness, `ubd_drop`, 60 ms ping, 5 ms 
 - Messages sent per message needed: 1.07 at 60 ms/1 %, 1.29 to 1.31 at 120 ms/3 %.
 - NR-1's encoder takes 24 % of the old one's time for 64 viewers on 3 bases (0.59 against 2.45 ms per pass, three runs, busy machine). The gain in the real host is measured at the branch end.
 - NR-3, 12 clients on `ubd_drop`, 25 s, one busy-machine run each: payloads used ahead of a gap 10.6 % at 60 ms/5 ms/1 % and 34.6 % at 120 ms/10 ms/3 %; entries per seq 1.07 and 1.28, no refused send, no shed event. The report measured 8.6 % and 36.5 % held at these settings.
+- NR-4, 12 clients on `ubd_drop`, 25 s, one run per setting (the reviewer's repeat agrees): copies received per host message 1.00 at 60/5/0, 60/5/1, 60/5/3, 120/10/1 and 120/10/3 (ping/jitter/loss), before 1.00, 1.06, 1.16, 1.11 and 1.26.
 - A public agent entry in recordings is 28.7 to 35.3 B; the range coder prototype 14.8 to 18.3 B.
 
 ## Branch rules
@@ -60,7 +61,7 @@ From the report (BASE `d9eb06fec`, stress harness, `ubd_drop`, 60 ms ping, 5 ms 
 | NR-2b | `PLAN-net-max-spectators.md` | decision 5 | no | normal | NR-2a | ready |
 | NR-2c | `PLAN-net-input-lead-raise.md` | ISSUE 26-07-06-00 (b) | no | normal | NR-3 (same files) | ready; merges only if its harness runs pass |
 | NR-3 | `PLAN-net-unordered-events.md` | F1, `PLAN-hit-cue-lane` | no new format; a chunked payload takes one more seq | high | - | **merged** |
-| NR-4 | `PLAN-net-selective-acks.md` | F2 | yes | high | NR-3 | ready |
+| NR-4 | `PLAN-net-selective-acks.md` | F2 | yes | high | NR-3 | **merged** |
 | NR-5a | `PLAN-net-viewer-rounds.md` | B1, end of the full/lean split | yes, no snapshot layout change | high | NR-1, NR-3 | ready |
 | NR-5b | `PLAN-net-round-listing.md` | L2, late-join rounds | yes | high | NR-5a | ready |
 | NR-6p | `PLAN-net-entry-probe.md`, a prober brief | B2 premise, training files | - | prober | - | ready |
@@ -86,11 +87,11 @@ Not planned: `sendmmsg`/`recvmmsg` (C4), measured again after NR-8 and NR-9; int
 
 Pieces run on a branch `nr-<n>-<slug>` inside this worktree, not in a worktree of their own: one checkout, one Bazel server, one capped `.bazelrc.local`.
 
-NR-4, branch `nr-4-selective-acks`.
+NR-2a, branch `nr-2a-peer-cap`.
 
 ## Resume here (orchestrator)
 
-All pieces but NR-8 and NR-9 are planned; NR-8 waits for NR-4 and NR-9 for NR-6b, because they need the merged code. NR-1 and NR-3 are merged; NR-4 is next. The two probes (NR-6p, net-key-relay-1) run in the gaps between coder runs. `orc-12-20` has retired, so coders may run. Builds are pinned to threads 6, 7, 14, 15, as agreed with `free-12-21`.
+All pieces but NR-8 and NR-9 are planned; NR-8 is planned after NR-2a and NR-7 (both change what it packs or its `UdpChannel`), NR-9 after NR-6b. NR-1, NR-3 and NR-4 are merged; NR-2a is next. The two probes (NR-6p, net-key-relay-1) run in the gaps between coder runs. `orc-12-20` has retired, so coders may run. Builds are pinned to threads 6, 7, 14, 15, as agreed with `free-12-21`.
 
 ## Leftovers for the cleanup plan (orchestrator)
 
@@ -99,6 +100,7 @@ All pieces but NR-8 and NR-9 are planned; NR-8 waits for NR-4 and NR-9 for NR-6b
 - Accepted in NR-3: remembered events of one flag round id share one entry in `RemoteProjectileReconstructor`. After a match reset within 6 s with the same launch number and late fires, the new round can miss its end event and fly on to its own end. Cosmetic.
 - At the branch end: a harness run with 128 clients. The transport cap becomes 144 with NR-2a, and nothing above 64 has been run.
 - `docs/ORCHESTRATION.md`, "Game version cut": the rule looks for a changed message layout in `net/messages.cpp` only; `net/game_events.cpp` belongs there too.
+- `server/game_host.cpp`, the comment on what a drain sends ("first sends, timeout resends, and the ack owed"): loss resends belong there too.
 
 ## Held playtest steps (orchestrator)
 

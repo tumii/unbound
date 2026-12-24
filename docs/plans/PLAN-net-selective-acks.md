@@ -1,6 +1,6 @@
 # PLAN-net-selective-acks: resend only what was lost
 
-Status: ready
+Status: done
 Branch: feature/netcode-review
 Pair: high
 Backlog source: none. Runway `PLAN-RUNWAY-netcode-review.md`, piece NR-4; finding F2 of `/ai/unbound/docs/reports/2026-12-22-netcode-review.md`.
