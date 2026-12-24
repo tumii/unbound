@@ -1414,9 +1414,8 @@ SnapshotRecords snapshotRecords(WorldState const& state, SnapshotSections sectio
             putDeployable(r.bytes, expiry_ticks ? deployableWithExpiryTicks(d, tick_ns) : d);
         }
     }
-    // Flags ride EVERY snapshot, lean or full alike -- not gated by any SnapshotSections bit,
-    // since a carried flag moves every tick and a joined client must see it without asking for
-    // the heavier sections.
+    // Flags ride EVERY snapshot -- not gated by any SnapshotSections bit, since a carried flag
+    // moves every tick and a joined client must see it whatever sections it is sent.
     for (std::size_t i = 0; i < state.flags.size(); ++i) {
         SnapshotRecord& r = section(RecordSection::k_flags).emplace_back();
         r.key = i;
@@ -1436,26 +1435,6 @@ SnapshotRecords snapshotRecords(WorldState const& state, SnapshotSections sectio
     if (hasSection(sections, SnapshotSections::k_presentation))
         putPresentation(records.tail, *presentation);
     return records;
-}
-
-SnapshotRecords narrowedRecords(SnapshotRecords const& records, SnapshotSections narrower) {
-    constexpr std::size_t k_sections_byte = 5;
-    SnapshotRecords narrowed;
-    narrowed.head = records.head;
-    if (narrowed.head.size() > k_sections_byte)
-        narrowed.head[k_sections_byte] = static_cast<std::byte>(narrower);
-    auto const keep = [&](RecordSection s) {
-        auto const i = static_cast<std::size_t>(s);
-        narrowed.sections[i] = records.sections[i];
-    };
-    keep(RecordSection::k_agents);
-    if (hasSection(narrower, SnapshotSections::k_projectiles)) keep(RecordSection::k_projectiles);
-    if (hasSection(narrower, SnapshotSections::k_explosions)) keep(RecordSection::k_explosions);
-    if (hasSection(narrower, SnapshotSections::k_deployables)) keep(RecordSection::k_deployables);
-    keep(RecordSection::k_flags);
-    keep(RecordSection::k_rubber_patches);
-    if (hasSection(narrower, SnapshotSections::k_presentation)) narrowed.tail = records.tail;
-    return narrowed;
 }
 
 std::vector<std::byte> serializeWorldState(WorldState const& state, SnapshotSections sections,
