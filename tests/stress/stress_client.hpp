@@ -95,7 +95,7 @@ struct StressClientMetrics {
     /// ms from run() start to the first time the client entered play; 0 if it never did.
     double connect_time_ms = 0.0;
     int deaths = 0;  ///< times the client lost its agent and went to respawn
-    /// \brief The client's received traffic, filled by this client alone (merge for a total).
+    /// \brief The client's traffic, filled by this client alone (merge for a total).
     /// \detail `traffic.snapshot_sizes` holds one entry per snapshot message counted in
     ///   snapshots_received (decodable or not), so the entry counts over all kinds sum to
     ///   snapshots_received. Parts are held in a SnapshotIntake; after each batch of received

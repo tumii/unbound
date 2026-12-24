@@ -235,6 +235,12 @@ void StressClient::sendUp(std::vector<std::byte> message) {
 
 void StressClient::flushUp() {
     for (std::vector<std::byte>& message : m_up.release(std::chrono::steady_clock::now())) {
+        if (!message.empty()) {
+            MessageTally& sent =
+                m_metrics.traffic.sent_by_type[std::to_integer<std::uint8_t>(message[0])];
+            ++sent.messages;
+            sent.bytes += static_cast<std::int64_t>(message.size());
+        }
         m_link.send(std::move(message));
     }
 }
