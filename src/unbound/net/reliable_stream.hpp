@@ -23,15 +23,16 @@ namespace unbound {
 /// \detail At least the sender's outbox cap (ReliableStreamConfig::max_outbox, 1024 on both
 ///   ends): an honest sender never has more unacked seqs than that, so its seqs always land
 ///   inside the window. A seq beyond it can only come from a hostile or broken peer and is dropped
-///   (still acked), so the reorder buffer holds at most this many entries.
+///   (an ack is due all the same, and does not name it), so the reorder buffer holds at most this
+///   many entries.
 inline constexpr std::uint64_t k_reliable_receive_window = 1024;
 
 /// \brief The default cap on the summed entry bytes the reorder buffer holds for out-of-order
 ///   arrivals (256 KiB).
 /// \detail Honest reliable traffic in a gap is a handful of small messages, far below it. An
-///   out-of-order entry that would push the total past it is dropped (still acked) and comes
-///   back with the sender's next resend; the next in-order entry is always accepted, so the
-///   cap can never stall delivery.
+///   out-of-order entry that would push the total past it is dropped (an ack is due all the
+///   same, and does not name it) and comes back with the sender's next resend; the next in-order
+///   entry is always accepted, so the cap can never stall delivery.
 inline constexpr std::size_t k_reliable_max_reorder_bytes = 256 * 1024;
 
 /// \brief Clock granularity, in ticks, added to the smoothed round trip in the retransmission
@@ -129,11 +130,11 @@ struct ReliableStreamConfig {
 ///   directions: each endpoint owns one instance holding both halves.
 /// \detail Sender: every payload gets consecutive monotonic seqs (send) and each seq stays in the
 ///   outbox until the peer's cumulative ack covers it. The copies one clocked call sends travel
-///   packed in k_reliable bundles (net/reliable_bundle.hpp), each carrying the stream epoch and
-///   this end's cumulative ack. Receiver: out-of-order entries inside the receive window and the
-///   reorder byte cap are buffered, duplicates dropped, chunks reassembled, and payloads
-///   delivered whole in strict send order, except those `unordered` names: they are delivered
-///   on arrival.
+///   packed in k_reliable bundles (net/reliable_bundle.hpp), each carrying this end's ack unit:
+///   the stream epoch, the cumulative ack and the mask of what arrived past the gap. Receiver:
+///   out-of-order entries inside the receive window and the reorder byte cap are buffered,
+///   duplicates dropped, chunks reassembled, and payloads delivered whole in strict send order,
+///   except those `unordered` names: they are delivered on arrival.
 ///
 ///   Payloads are opaque inner datagrams -- in practice a complete message the
 ///   receiver re-dispatches, so a message becomes reliable by routing it here
@@ -262,16 +263,18 @@ class ReliableStream {
     ///
     ///   Packing: the call's copies, in seq order, fill bundles greedily: a copy joins the open
     ///   bundle when the bundle's encoded size with it stays at most max_bundle_bytes, else it
-    ///   opens the next one. Every bundle carries epoch() and deliveredSeq() as its ack, the
-    ///   bundles come in seq order of their entries, and every bundle is at most
+    ///   opens the next one. Every bundle carries the ack unit: epoch(), deliveredSeq(), and in the
+    ///   mask bit i for every seq deliveredSeq() + 2 + i, i below k_reliable_ack_mask_bits, that
+    ///   is buffered or was returned early. A seq onBundle dropped (window, byte cap) is not in
+    ///   it. The bundles come in seq order of their entries, and every bundle is at most
     ///   max_bundle_bytes. An owed ack is cleared by the first bundle; when an ack is owed and no
     ///   copy goes out, the result is exactly one bundle with no entries; with no copy and no
     ///   owed ack the result is empty. So no call returns both an entry-carrying bundle and an
     ///   entry-less one.
     [[nodiscard]] std::vector<std::vector<std::byte>> drainOutgoing(std::int64_t now_ticks);
 
-    /// \brief The owed ack as one bundle with no entries (epoch(), deliveredSeq()), or nullopt
-    ///   when none is owed.
+    /// \brief The owed ack as one bundle with no entries (the ack unit of drainOutgoing's
+    ///   packing), or nullopt when none is owed.
     /// \pre As drainOutgoing's for `now_ticks`.
     /// \detail Times the acks ingested since the previous clocked call and feeds a held Karn
     ///   sample exactly as drainOutgoing does, then returns the bundle and clears the debt. Sends
@@ -305,8 +308,9 @@ class ReliableStream {
     /// \brief How many more seqs send would accept now: max_outbox - unackedCount().
     [[nodiscard]] std::size_t outboxRoom() const;
 
-    /// \brief The highest seq up to which every seq has arrived -- what we ack. A seq returned
-    ///   early past a gap does not count until the gap fills.
+    /// \brief The highest seq up to which every seq has arrived: our cumulative ack. A seq
+    ///   returned early past a gap does not count until the gap fills; until then the ack's mask
+    ///   names it.
     [[nodiscard]] std::uint64_t deliveredSeq() const { return m_delivered_seq; }
     /// \brief Unacked seqs in the outbox (a payload holds chunkCount of them).
     [[nodiscard]] std::size_t unackedCount() const { return m_outbox.size(); }
@@ -360,6 +364,9 @@ class ReliableStream {
     /// \brief The ack half of onBundle: retires the outbox up to `acked_seq`, resets the backoff,
     ///   holds a Karn sample and records an ack arrival, as onBundle documents.
     void applyAck(std::uint64_t acked_seq);
+
+    /// \brief What this end has received, as every bundle it sends states it (drainOutgoing).
+    [[nodiscard]] ReliableAck ackUnit() const;
 
     /// \brief Takes every seq that directly follows deliveredSeq and is buffered or was returned
     ///   early, as onBundle documents.

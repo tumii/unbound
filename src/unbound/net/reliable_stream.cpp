@@ -29,6 +29,12 @@ std::size_t entryBytes(std::uint64_t previous_seq, std::uint64_t seq, std::size_
            varintBytes((static_cast<std::uint64_t>(length) << 1) | (more ? 1U : 0U)) + length;
 }
 
+/// \brief The bundle without entries that carries `unit`.
+ReliableBundle bareBundle(ReliableAck const& unit) {
+    return ReliableBundle{
+        .epoch = unit.epoch, .ack = unit.ack, .received_mask = unit.received_mask};
+}
+
 }  // namespace
 
 bool ReliableStream::send(std::vector<std::byte> payload) {
@@ -154,6 +160,23 @@ void ReliableStream::applyAck(std::uint64_t acked_seq) {
     }
 }
 
+ReliableAck ReliableStream::ackUnit() const {
+    ReliableAck unit{.epoch = m_epoch, .ack = m_delivered_seq};
+    auto const mark = [&](std::uint64_t seq) {
+        std::uint64_t const bit = seq - m_delivered_seq - 2;
+        if (bit >= static_cast<std::uint64_t>(k_reliable_ack_mask_bits)) return false;
+        unit.received_mask |= std::uint32_t{1} << bit;
+        return true;
+    };
+    for (auto const& [seq, received] : m_reorder_buffer) {
+        if (!mark(seq)) break;
+    }
+    for (std::uint64_t const seq : m_delivered_early) {
+        if (!mark(seq)) break;
+    }
+    return unit;
+}
+
 void ReliableStream::unwrap(std::vector<std::byte> datagram,
                             std::vector<std::vector<std::byte>>* out) {
     if (messageType(datagram) != MessageType::k_reliable) {
@@ -244,15 +267,13 @@ std::vector<std::vector<std::byte>> ReliableStream::drainOutgoing(std::int64_t n
     std::vector<std::vector<std::byte>> out;
     bool const ack_owed = m_ack_due;
     m_ack_due = false;
+    ReliableBundle bundle = bareBundle(ackUnit());
     if (copies.empty()) {
-        if (ack_owed) {
-            out.push_back(
-                encodeReliableBundle(ReliableBundle{.epoch = m_epoch, .ack = m_delivered_seq}));
-        }
+        if (ack_owed) out.push_back(encodeReliableBundle(bundle));
         return out;
     }
-    std::size_t const fixed_bytes = 1 + 4 + varintBytes(m_delivered_seq);
-    ReliableBundle bundle{.epoch = m_epoch, .ack = m_delivered_seq};
+    std::size_t const fixed_bytes =
+        1 + 4 + varintBytes(bundle.ack) + varintBytes(bundle.received_mask);
     std::size_t entries_bytes = 0;
     for (Pending const* copy : copies) {
         std::uint64_t const previous_seq = bundle.entries.empty() ? 0 : bundle.entries.back().seq;
@@ -277,7 +298,7 @@ std::optional<std::vector<std::byte>> ReliableStream::drainAck(std::int64_t now_
     timeIngestedAcks(now_ticks);
     if (!m_ack_due) return std::nullopt;
     m_ack_due = false;
-    return encodeReliableBundle(ReliableBundle{.epoch = m_epoch, .ack = m_delivered_seq});
+    return encodeReliableBundle(bareBundle(ackUnit()));
 }
 
 void ReliableStream::addRttSample(std::int64_t sample_ticks) {
