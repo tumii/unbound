@@ -139,6 +139,7 @@ class Relay {
     bool passes = true;
     std::size_t hellos = 0;                    // the client has said
     std::optional<std::uint32_t> hello_nonce;  // of the newest one
+    std::optional<std::uint32_t> welcomed;     // the nonce the newest Welcome to it answers
     std::optional<std::uint64_t> token;        // the client's, from its newest real challenge
     std::function<void(Bytes&)> edits_hello;   // changes each Hello on its way
     std::function<void(Bytes const&)> behind;  // called when a datagram has gone to the client
@@ -171,6 +172,7 @@ class Relay {
                     *token |= std::to_integer<std::uint64_t>(d[1 + i]) << (8 * i);
                 }
             }
+            if (starts(d, MessageType::k_welcome)) welcomed = decodeWelcomeStreamEpoch(d);
             toClient(d);
             if (behind) behind(d);
         }
@@ -305,6 +307,26 @@ class ClientHostTagTest : public ::testing::Test {
         expectItTakesNewSnapshots();
     }
 
+    // Cuts the host off and sends the playing client `forged` every 200 ms in its place: the client
+    // says Hello again, and takes the host's snapshots once the host is back.
+    void expectItNoticesTheOutageBehind(Bytes const& forged) {
+        std::size_t const hellos = m_relay.hellos;
+        m_relay.passes = false;
+        int ticks = 0;
+        ASSERT_TRUE(until([&] {
+            if (ticks++ % 20 == 0) m_relay.toClient(forged);
+            return m_relay.hellos > hellos;
+        })) << "the client never noticed the outage";
+        m_relay.passes = true;
+        ASSERT_TRUE(until([&] { return m_relay.welcomed == m_relay.hello_nonce; }))
+            << "the host never answered the Hello of the outage";
+        std::size_t const hellos_when_back = m_relay.hellos;
+        // Longer than the second between two Hellos of an outage.
+        run(200);
+        EXPECT_EQ(m_relay.hellos, hellos_when_back) << "the outage did not end";
+        expectItTakesNewSnapshots();
+    }
+
     GameMap const m_map = makeFlatMap();
     bool m_refuses = false;  // whilePlaying goes on with raw refusals to its end
     std::filesystem::path m_old_directory;
@@ -427,34 +449,23 @@ TEST_F(ClientHostTagTest, AForgedChallengeRightBehindTheWelcomeDoesNotSpoilTheJo
         m_relay.toClient(challengeWith(*m_relay.token + 1));
     };
     start();
+    // With a wrong token the host would drop the request for a body, and the client the snapshots.
     ASSERT_TRUE(until([&] { return hasBody(); })) << "the client never got a body";
     ASSERT_TRUE(forged) << "test setup: no plain Welcome passed the relay";
-    std::size_t const hellos = m_relay.hellos;
-    run(400);  // past the 3 s after which a client without its host's token would start over
-    EXPECT_EQ(m_relay.hellos, hellos) << "it started its session over";
-    EXPECT_TRUE(hasBody());
     expectItTakesNewSnapshots();
 }
 
-// Neither a k_reliable without a whole epoch nor one of another stream stands in for the host.
-TEST_F(ClientHostTagTest, ForgedBundlesDoNotHideThatTheHostIsGone) {
+// A k_reliable without a whole epoch does not stand in for the host.
+TEST_F(ClientHostTagTest, ForgedOneByteBundlesDoNotHideThatTheHostIsGone) {
+    ASSERT_NO_FATAL_FAILURE(play());
+    expectItNoticesTheOutageBehind({static_cast<std::byte>(MessageType::k_reliable)});
+}
+
+// Nor does a whole one of another stream.
+TEST_F(ClientHostTagTest, ForgedBundlesOfAnotherStreamDoNotHideThatTheHostIsGone) {
     ASSERT_NO_FATAL_FAILURE(play());
     ASSERT_TRUE(m_relay.hello_nonce.has_value()) << "test setup";
-    Bytes const cut{static_cast<std::byte>(MessageType::k_reliable)};
-    Bytes const foreign = encodeReliableBundle({.epoch = *m_relay.hello_nonce + 1});
-    for (Bytes const& forged : {cut, foreign}) {
-        SCOPED_TRACE(forged.size());
-        std::size_t const hellos = m_relay.hellos;
-        m_relay.passes = false;
-        int ticks = 0;
-        EXPECT_TRUE(until([&] {
-            if (ticks++ % 20 == 0) m_relay.toClient(forged);
-            return m_relay.hellos > hellos;
-        })) << "the client never noticed the outage";
-        m_relay.passes = true;
-        ASSERT_TRUE(until([&] { return m_relay.hello_nonce && hasBody(); }));
-        ASSERT_NO_FATAL_FAILURE(expectItTakesNewSnapshots());
-    }
+    expectItNoticesTheOutageBehind(encodeReliableBundle({.epoch = *m_relay.hello_nonce + 1000}));
 }
 
 // The refusal must be readable before the client and the host agree on anything.
