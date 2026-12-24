@@ -29,6 +29,15 @@ cc_library(
     ],
 )
 
+# Whether max_players and max_spectators fit one session: the warning the loaders and the panel's save
+# share. Header-only leaf.
+cc_library(
+    name = "connection_limit",
+    hdrs = ["connection_limit.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//unbound/game:player_limit"],
+)
+
 # The order of the FOV trio (fov_min_deg <= fov_deg <= fov_max_deg): the editors' push rule and the
 # save warning. Header-only leaf.
 cc_library(
