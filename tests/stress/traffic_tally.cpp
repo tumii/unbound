@@ -41,6 +41,7 @@ void TrafficTally::merge(TrafficTally const& other) {
     }
     reliable_entries += other.reliable_entries;
     reliable_seqs += other.reliable_seqs;
+    reliable_early += other.reliable_early;
     snapshots_applied += other.snapshots_applied;
     parts_per_tick.insert(parts_per_tick.end(), other.parts_per_tick.begin(),
                           other.parts_per_tick.end());

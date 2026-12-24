@@ -377,6 +377,7 @@ void StressClient::processDatagrams() {
         traffic.by_type[first].bytes += static_cast<std::int64_t>(raw.size());
         std::size_t const before = datagrams.size();
         std::uint64_t const delivered_before = m_reliable.deliveredSeq();
+        std::uint64_t const early_before = m_reliable.earlyDeliveredCount();
         try {
             if (first == static_cast<std::uint8_t>(MessageType::k_reliable)) {
                 traffic.reliable_entries +=
@@ -393,6 +394,8 @@ void StressClient::processDatagrams() {
         }
         traffic.reliable_seqs +=
             static_cast<std::int64_t>(m_reliable.deliveredSeq() - delivered_before);
+        traffic.reliable_early +=
+            static_cast<std::int64_t>(m_reliable.earlyDeliveredCount() - early_before);
         if (first == static_cast<std::uint8_t>(MessageType::k_reliable)) {
             for (std::size_t i = before; i < datagrams.size(); ++i) {
                 if (datagrams[i].empty()) continue;
