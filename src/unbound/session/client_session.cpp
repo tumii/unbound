@@ -670,8 +670,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         if (!client) return;
         std::int64_t const snapshot_ns = toNanos(snapshot.tick);
         if (snapshot_ns <= last_applied_snapshot_ns) return;
-        bool const full =
-            (received.sections & SnapshotSections::k_full) == SnapshotSections::k_full;
+        bool const full = hasSection(received.sections, SnapshotSections::k_projectiles);
         // Measure how far the reconcile moved the predicted ego; the
         // render-side smoother eases that delta out.
         auto const before = localAgentPositionMm(client->state(), joiner_link.local_id);

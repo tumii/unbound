@@ -1,10 +1,9 @@
 /// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-// The host's snapshot delta rule (GameHost::k_full_snapshot_period) seen from joiners over a
+// The host's snapshot delta rule (GameHost, "Delta rule") seen from joiners over a
 // LoopbackLink, each receiving the snapshot parts through its own SnapshotIntake.
 #include <cstddef>
 #include <cstdint>
-#include <iterator>
 #include <map>
 #include <memory>
 #include <optional>
@@ -21,14 +20,15 @@
 #include "src/unbound/net/snapshot_intake.hpp"
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/sync/serialization.hpp"
+#include "src/unbound/sync/snapshot_groups.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
+#include "src/unbound/testing/sent_world.hpp"
 #include "src/unbound/testing/snapshot_receiver.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
-#include "unbound/state/projectile.hpp"
 #include "unbound/state/world.hpp"
 
 namespace unbound {
@@ -36,7 +36,7 @@ namespace {
 
 constexpr int k_period = 5;
 /// Agents enough that their records alone pass 255 snapshot parts.
-constexpr std::size_t k_lean_overflow_agents = 8'000;
+constexpr std::size_t k_overflow_agents = 8'000;
 
 /// \brief A host on `link`'s server end sending snapshots every k_period ticks.
 std::unique_ptr<GameHost> makeDeltaHost(GameMap const& map, WorldState const& initial,
@@ -59,9 +59,6 @@ struct Arrival {
     std::optional<ReceivedSnapshot> decoded;
     bool matches_host = false;  ///< the decoded world's signature equals the host's right now
     [[nodiscard]] std::int64_t tickNs() const { return toNanos(decoded->world.tick); }
-    [[nodiscard]] bool full() const {
-        return (decoded->sections & SnapshotSections::k_full) == SnapshotSections::k_full;
-    }
 };
 
 /// \brief A joiner over one client endpoint: decodes every snapshot tick it receives whole and
@@ -91,6 +88,7 @@ std::vector<Arrival> receiveSnapshots(Joiner& joiner, GameHost const& host) {
         a.base_ns = header.base_tick_ns.value_or(-1);
         a.decoded = std::move(got);
         a.matches_host = worldSignature(a.decoded->world) == worldSignature(host.state());
+        EXPECT_EQ(a.decoded->sections, k_joined_snapshot_sections) << "tick " << header.tick_ns;
         out.push_back(std::move(a));
     }
     return out;
@@ -163,24 +161,15 @@ TEST(SnapshotDeltaTest, AckingEachRebuiltSnapshotKeepsEveryLaterOneADeltaOnThePr
     std::optional<Arrival> previous = nextSnapshot(host, link, joiner);
     ASSERT_TRUE(previous.has_value());
     joiner.accept(*previous);
-    bool saw_full = false;
-    bool saw_lean = false;
     for (int n = 0; n < 8; ++n) {
         std::optional<Arrival> const next = nextSnapshot(host, link, joiner);
         ASSERT_TRUE(next.has_value()) << "snapshot " << n << " never decoded";
         EXPECT_TRUE(next->delta) << "snapshot " << n;
         EXPECT_EQ(next->base_ns, previous->tickNs()) << "snapshot " << n;
         EXPECT_TRUE(next->matches_host) << "snapshot " << n;
-        if (next->full()) {
-            saw_full = true;
-        } else if (n + 1 < 8) {
-            saw_lean = true;  // a lean snapshot the next round checks as the delta base
-        }
         joiner.accept(*next);
         previous = next;
     }
-    EXPECT_TRUE(saw_full);
-    EXPECT_TRUE(saw_lean);
 }
 
 TEST(SnapshotDeltaTest, AckForATickNeverSentIsIgnored) {
@@ -215,7 +204,7 @@ TEST(SnapshotDeltaTest, AckForATickNeverSentIsIgnored) {
     }
 }
 
-TEST(SnapshotDeltaTest, AfterChangeMapTheNextSnapshotIsRawFullAndOldAcksAreIgnored) {
+TEST(SnapshotDeltaTest, AfterChangeMapTheNextSnapshotNamesNoBaseAndOldAcksAreIgnored) {
     GameMap const map = makeFlatMap();
     WorldState const initial = oneAgentWorld();
     LoopbackLink link;
@@ -238,7 +227,6 @@ TEST(SnapshotDeltaTest, AfterChangeMapTheNextSnapshotIsRawFullAndOldAcksAreIgnor
     std::optional<Arrival> const after = nextSnapshot(host, link, joiner);
     ASSERT_TRUE(after.has_value()) << "no snapshot after the map change";
     EXPECT_FALSE(after->delta);
-    EXPECT_EQ(after->decoded->sections & SnapshotSections::k_full, SnapshotSections::k_full);
     // Had the old (higher) tick been counted, this new-map ack would not be "newer" and no
     // delta would follow on it.
     ASSERT_LT(after->tickNs(), old_tick) << "precondition: the new map's clock restarted";
@@ -272,95 +260,6 @@ TEST(SnapshotDeltaTest, AJoinerWithoutABodyStillGetsSnapshots) {
     }
 }
 
-// After changeMap every joiner's first snapshot is full, and the later fulls are spread over the
-// cadence ticks: at most ceil(joiners / k_full_snapshot_period) full snapshots on any one tick.
-TEST(SnapshotDeltaTest, AfterChangeMapLaterFullSnapshotsAreSpreadOverTheCadenceTicks) {
-    GameMap const map = makeFlatMap();
-    WorldState const initial = oneAgentWorld();
-    LoopbackLink link;
-    constexpr std::size_t k_joiners = 6;
-    std::vector<Channel*> channels = {&link.client()};
-    while (channels.size() < k_joiners) channels.push_back(&link.addClient());
-    std::unique_ptr<GameHost> const owned = makeDeltaHost(map, initial, link);
-    GameHost& host = *owned;
-    std::vector<Joiner> joiners;
-    for (Channel* c : channels) joiners.push_back(Joiner{c});
-    // All Hello on the same tick, then drain their join-time traffic.
-    for (Joiner& j : joiners) j.link->send(encodeHello());
-    for (int t = 0; t < 3 * k_period; ++t) (void)step(host, link, {});
-    for (Joiner& j : joiners) (void)j.link->receive();
-
-    host.changeMap("testbed", makeFlatMap(), initial);
-    std::vector<Joiner*> all;
-    for (Joiner& j : joiners) all.push_back(&j);
-    std::map<std::int64_t, std::size_t> fulls_by_tick;
-    std::map<std::int64_t, std::size_t> arrivals_by_tick;
-    for (int t = 0; t < 8 * k_period * GameHost::k_full_snapshot_period; ++t) {
-        std::vector<std::vector<Arrival>> const got = step(host, link, all);
-        for (std::vector<Arrival> const& arrivals : got) {
-            for (Arrival const& a : arrivals) {
-                ++arrivals_by_tick[a.tickNs()];
-                if (a.full()) ++fulls_by_tick[a.tickNs()];
-            }
-        }
-    }
-    ASSERT_GE(arrivals_by_tick.size(), 8U) << "too few cadence ticks decoded";
-    std::size_t const spread =
-        (k_joiners + GameHost::k_full_snapshot_period - 1) / GameHost::k_full_snapshot_period;
-    auto const first = arrivals_by_tick.begin();
-    EXPECT_EQ(first->second, k_joiners) << "a joiner missed the first snapshot on the new map";
-    EXPECT_EQ(fulls_by_tick[first->first], k_joiners) << "a first snapshot on the new map was lean";
-    for (auto it = std::next(first); it != arrivals_by_tick.end(); ++it) {
-        EXPECT_LE(fulls_by_tick[it->first], spread) << "tick " << it->first;
-    }
-}
-
-/// \brief `count` free balls on a grid 50 m over the flat map, owned by a non-agent.
-std::vector<ProjectileState> ballCloud(std::size_t count) {
-    std::vector<ProjectileState> out;
-    out.reserve(count);
-    for (std::size_t i = 0; i < count; ++i) {
-        ProjectileState p;
-        p.spawn.owner = 99;
-        p.spawn.id = (std::uint64_t{99} << 32) | i;
-        auto const x = static_cast<std::int64_t>(i % 100) * 400 - 20'000;
-        auto const y = static_cast<std::int64_t>(i / 100) * 400 - 20'000;
-        p.live.position = Vec3Point<ExactLength>{x * mm, y * mm, 50'000 * mm};
-        p.live.prev_position = p.live.position;
-        p.spawn.origin = p.live.position;
-        out.push_back(p);
-    }
-    return out;
-}
-
-// A full snapshot whose projectiles need more parts than a part header can count goes out lean
-// instead of throwing out of tick(), and later snapshots are exact deltas on it.
-TEST(SnapshotSizeFallbackTest, AFullSnapshotOverTheLimitGoesOutLeanAndDeltasFollow) {
-    GameMap const map = makeFlatMap();
-    WorldState initial = oneAgentWorld();
-    initial.projectiles = ballCloud(10'000);
-    LoopbackLink link;
-    std::unique_ptr<GameHost> const owned = makeDeltaHost(map, initial, link);
-    GameHost& host = *owned;
-    Joiner joiner{&link.client()};
-    joiner.link->send(encodeHello());
-
-    std::optional<Arrival> const first = nextSnapshot(host, link, joiner);
-    ASSERT_TRUE(first.has_value()) << "no snapshot arrived";
-    ASSERT_GT(host.state().projectiles.size(), 5'000U) << "test setup: the balls are gone";
-    EXPECT_FALSE(first->full()) << "an oversize full snapshot was not cut to lean";
-    EXPECT_GE(host.snapshotsSentLeanForSize(), 1U);
-    EXPECT_EQ(host.snapshotsSkippedForSize(), 0U);
-    EXPECT_EQ(first->decoded->world.agents.size(), host.state().agents.size());
-
-    joiner.accept(*first);
-    std::optional<Arrival> const next = nextSnapshot(host, link, joiner);
-    ASSERT_TRUE(next.has_value());
-    EXPECT_TRUE(next->delta);
-    EXPECT_EQ(next->base_ns, first->tickNs());
-    EXPECT_EQ(next->decoded->world.agents.size(), host.state().agents.size());
-}
-
 /// \brief The ego agent plus `count` more agents 2 m apart on a grid on the flat map.
 std::vector<PlayerState> agentCrowd(std::size_t count) {
     std::vector<PlayerState> out = oneAgentWorld().agents;
@@ -373,12 +272,12 @@ std::vector<PlayerState> agentCrowd(std::size_t count) {
     return out;
 }
 
-// A snapshot whose lean records (agents) alone need more parts than a part header can count is not
+// A snapshot whose agents alone need more parts than a part header can count is not
 // sent at all: no part reaches the joiner, tick() does not throw, and each skip is counted.
-TEST(SnapshotSizeFallbackTest, ALeanSnapshotOverTheLimitIsSkipped) {
+TEST(SnapshotSizeFallbackTest, ASnapshotOverTheLimitIsSkipped) {
     GameMap const map = makeFlatMap();
     WorldState initial = oneAgentWorld();
-    initial.agents = agentCrowd(k_lean_overflow_agents);
+    initial.agents = agentCrowd(k_overflow_agents);
     LoopbackLink link;
     std::unique_ptr<GameHost> const owned = makeDeltaHost(map, initial, link);
     GameHost& host = *owned;
@@ -394,11 +293,9 @@ TEST(SnapshotSizeFallbackTest, ALeanSnapshotOverTheLimitIsSkipped) {
             if (messageType(dg) == MessageType::k_snapshot_part) ++parts;
         }
     }
-    ASSERT_GT(host.state().agents.size(), k_lean_overflow_agents)
-        << "test setup: the agents are gone";
+    ASSERT_GT(host.state().agents.size(), k_overflow_agents) << "test setup: the agents are gone";
     EXPECT_EQ(parts, 0);
     EXPECT_GE(host.snapshotsSkippedForSize(), 2U);
-    EXPECT_EQ(host.snapshotsSentLeanForSize(), 0U);
 }
 
 /// \brief The map generations of the k_snapshot_part datagrams `client` receives over `ticks`
@@ -564,7 +461,7 @@ TEST(SnapshotDeltaTest, AckOlderThanTheLast64CadenceTicksGivesARawSnapshot) {
     }
 }
 
-// --- Per-viewer snapshots (k_full_snapshot_period, "Per viewer") ------------------------------
+// --- Per-viewer snapshots (GameHost, "Snapshots") ------------------------------
 
 /// \brief The host's state after each tick, by tick.
 using HostHistory = std::map<std::int64_t, WorldState>;
@@ -591,17 +488,17 @@ std::vector<std::vector<Arrival>> stepAiming(GameHost& host, LoopbackLink& link,
     return got;
 }
 
-/// \brief Whether `a`'s world equals viewedBy(host state at its tick, `viewer`), both serialized
-///   without k_per_viewer (every agent field) in the sections it carried.
+/// \brief Whether `a`'s world equals viewedBy(sentWorld(host state at its tick, `viewer`),
+///   `viewer`), both serialized with every world section and without k_per_viewer (every agent
+///   field).
 bool decodesAsViewedBy(Arrival const& a, HostHistory const& history,
                        std::optional<std::uint64_t> viewer) {
     if (!a.decoded) return false;
     auto const it = history.find(a.tickNs());
     if (it == history.end()) return false;
-    SnapshotSections const plain = (a.decoded->sections & SnapshotSections::k_full) |
-                                   (a.decoded->sections & SnapshotSections::k_loadouts);
-    return serializeWorldState(a.decoded->world, plain) ==
-           serializeWorldState(viewedBy(it->second, viewer), plain);
+    WorldState const want = viewedBy(sentWorld(it->second, viewer), viewer);
+    return serializeWorldState(a.decoded->world, SnapshotSections::k_full) ==
+           serializeWorldState(want, SnapshotSections::k_full);
 }
 
 /// \brief Whether two optional points are both empty or both hold the same point.
@@ -873,7 +770,7 @@ TEST(SnapshotPerViewerTest, DeathAndRespawnBetweenTwoAckedSnapshotsKeepDeltasExa
     EXPECT_TRUE(decodesAsViewedBy(*next, history, respawned));
 }
 
-TEST(SnapshotPerViewerTest, EightCadenceSnapshotsAfterOneAckAreAllExactDeltasLeanAndFullAlike) {
+TEST(SnapshotPerViewerTest, EightCadenceSnapshotsAfterOneAckAreAllExactDeltas) {
     GameMap const map = makeFlatMap();
     LoopbackLink link;
     std::unique_ptr<GameHost> const owned = makeDeltaHost(map, oneAgentWorld(), link);
@@ -889,8 +786,6 @@ TEST(SnapshotPerViewerTest, EightCadenceSnapshotsAfterOneAckAreAllExactDeltasLea
     joiner.accept(*base);
 
     int received = 0;
-    bool saw_full = false;
-    bool saw_lean = false;
     for (int n = 0; n < 20 * k_period && received < 8; ++t, ++n) {
         std::vector<std::vector<Arrival>> const got = stepAiming(host, link, {&joiner}, history, t);
         for (Arrival const& a : got[0]) {
@@ -901,12 +796,9 @@ TEST(SnapshotPerViewerTest, EightCadenceSnapshotsAfterOneAckAreAllExactDeltasLea
             EXPECT_EQ(a.base_ns, base->tickNs()) << "snapshot " << received;
             EXPECT_EQ(a.decoded->owner, std::optional<std::uint64_t>(id));
             EXPECT_TRUE(decodesAsViewedBy(a, history, id)) << "snapshot " << received;
-            (a.full() ? saw_full : saw_lean) = true;
         }
     }
     EXPECT_EQ(received, 8);
-    EXPECT_TRUE(saw_full);
-    EXPECT_TRUE(saw_lean);
 }
 
 // End to end: a moving, aiming joiner over a lossy link decodes, applies, remembers and acks like
@@ -931,6 +823,7 @@ TEST(SnapshotPerViewerSmokeTest, LossyLinkAppliesTheHostWorldAsItsViewerSeesIt) 
     ASSERT_EQ(host.state().agents.size(), 8U);
 
     GameClient client(map, my_id, host.state(), 64);
+    client.setRemoteRoundSource(RemoteRoundSource::k_feed);
     TestSnapshotReceiver receiver;
     HostHistory history;
     std::optional<ReceivedSnapshot> last;
@@ -938,6 +831,7 @@ TEST(SnapshotPerViewerSmokeTest, LossyLinkAppliesTheHostWorldAsItsViewerSeesIt) 
     int applied = 0;
     int applied_deltas = 0;
     bool applied_running_cooldown = false;
+    bool applied_own_round = false;
     for (int t = 0; t < 400; ++t) {
         PlayerInputState const input = egoInput(t);
         ASSERT_TRUE(input.controls.aim_target.has_value()) << "precondition: the client aims";
@@ -953,16 +847,16 @@ TEST(SnapshotPerViewerSmokeTest, LossyLinkAppliesTheHostWorldAsItsViewerSeesIt) 
             bool const delta = decodeSnapshotPartHeader(dg).base_tick_ns.has_value();
             std::int64_t const tick_ns = toNanos(got->world.tick);
             if (last && tick_ns <= toNanos(last->world.tick)) continue;
-            bool const full =
-                (got->sections & SnapshotSections::k_full) == SnapshotSections::k_full;
-            EXPECT_TRUE(hasSection(got->sections, SnapshotSections::k_per_viewer));
-            EXPECT_TRUE(hasSection(got->sections, SnapshotSections::k_expiry_ticks));
+            EXPECT_EQ(got->sections, k_joined_snapshot_sections);
+            applied_own_round = applied_own_round || !got->world.projectiles.empty();
             if (PlayerState const* mine = agentById(got->world, my_id)) {
                 for (NanosecondI64 const c : mine->live.slots.cooldown_remaining) {
                     applied_running_cooldown = applied_running_cooldown || c > 0 * ns;
                 }
             }
-            client.applySnapshot(got->world, full, got->actions_received);
+            client.applySnapshot(got->world,
+                                 hasSection(got->sections, SnapshotSections::k_projectiles),
+                                 got->actions_received);
             for (std::int64_t const tick : receiver.takeAcks()) {
                 channel.send(encodeSnapshotAck(tick));
             }
@@ -985,15 +879,16 @@ TEST(SnapshotPerViewerSmokeTest, LossyLinkAppliesTheHostWorldAsItsViewerSeesIt) 
     EXPECT_EQ(last->owner, std::optional<std::uint64_t>(my_id));
     EXPECT_TRUE(applied_running_cooldown)
         << "no applied snapshot had the client's agent with a running slot cooldown";
+    EXPECT_TRUE(applied_own_round) << "no applied snapshot carried a round of the client's own";
     Arrival final_arrival;
     final_arrival.decoded = last;
     EXPECT_TRUE(decodesAsViewedBy(final_arrival, history, my_id))
-        << "the last applied world differs from viewedBy(host state at its tick, " << my_id << ")";
+        << "the last applied world differs from what " << my_id << " is sent of its tick";
 }
 
-// End to end: three joiners that joined at different ticks (different full/lean phases) share
-// one host pass; each acks every snapshot and every one decodes as its own viewer's world.
-TEST(SnapshotPerViewerSmokeTest, ThreeJoinersAtDifferentPhasesEachDecodeTheirOwnViewerWorld) {
+// End to end: three joiners that joined at different ticks share one host pass; each acks every
+// snapshot and every one decodes as its own viewer's world.
+TEST(SnapshotPerViewerSmokeTest, ThreeJoinersEachDecodeTheirOwnViewerWorld) {
     GameMap const map = makeFlatMap();
     WorldState initial;
     initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id), makeAgent(2000.0, 5000.0, 100),
@@ -1008,14 +903,13 @@ TEST(SnapshotPerViewerSmokeTest, ThreeJoinersAtDifferentPhasesEachDecodeTheirOwn
     for (int i = 0; i < 3; ++i) {
         ids[i] = join(host, link, *joiners[i].link);
         ASSERT_NE(ids[i], k_unspawned_agent_id) << "joiner " << i;
-        for (int n = 0; n <= i; ++n) (void)step(host, link, {});  // shift the next join's phase
+        for (int n = 0; n <= i; ++n) (void)step(host, link, {});  // the next one joins later
     }
     for (Joiner& j : joiners) (void)j.link->receive();
 
     HostHistory history;
     int received[3] = {};
     int deltas[3] = {};
-    std::map<std::int64_t, std::map<int, bool>> full_by_tick;  // tick -> joiner -> full()
     for (int t = 0; t < 100; ++t) {
         std::vector<std::vector<Arrival>> const got =
             stepAiming(host, link, {&joiners[0], &joiners[1], &joiners[2]}, history, t);
@@ -1024,7 +918,6 @@ TEST(SnapshotPerViewerSmokeTest, ThreeJoinersAtDifferentPhasesEachDecodeTheirOwn
                 ASSERT_TRUE(a.decoded.has_value()) << "joiner " << i << " at t " << t;
                 ++received[i];
                 if (a.delta) ++deltas[i];
-                full_by_tick[a.tickNs()][i] = a.full();
                 EXPECT_TRUE(decodesAsViewedBy(a, history, ids[i]))
                     << "joiner " << i << " tick " << a.tickNs();
                 joiners[i].accept(a);
@@ -1035,16 +928,6 @@ TEST(SnapshotPerViewerSmokeTest, ThreeJoinersAtDifferentPhasesEachDecodeTheirOwn
         EXPECT_GT(received[i], 0) << "joiner " << i;
         EXPECT_GT(deltas[i], 0) << "joiner " << i;
     }
-    // The joiners really are at different phases: at some tick one got a full snapshot and
-    // another a lean one.
-    bool mixed = false;
-    for (auto const& [tick, by_joiner] : full_by_tick) {
-        bool any_full = false;
-        bool any_lean = false;
-        for (auto const& [joiner, full] : by_joiner) (full ? any_full : any_lean) = true;
-        if (any_full && any_lean) mixed = true;
-    }
-    EXPECT_TRUE(mixed) << "no tick where one joiner got a full snapshot and another a lean one";
 }
 
 }  // namespace

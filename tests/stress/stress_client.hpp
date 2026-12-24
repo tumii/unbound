@@ -150,8 +150,8 @@ class StressClient {
     void flushUp();
     void recordSnapshot(std::vector<std::byte> const& datagram, SnapshotKind snapshot_kind);
     /// \brief Adds the delta bytes of `received` against the base `header` names (the baseline
-    ///   of base_tick_ns, with withRoundSections of the rounds base's when it names one) to the
-    ///   tally, skipped when a named tick has no tally records; then keeps `received`'s records.
+    ///   of base_tick_ns) to the tally, skipped when it names no tick or one without tally records;
+    ///   then keeps `received`'s records.
     void tallyDelta(SnapshotPartHeader const& header, ReceivedSnapshot const& received);
     void applyReceived(ReceivedSnapshot const& received);
     void applySnapshotParts();
@@ -169,7 +169,9 @@ class StressClient {
     ActionOutbox m_outbox;
     // m_reliable's clock: one per run() iteration, never reset (m_tick restarts at every spawn).
     std::int64_t m_reliable_now_ticks = 0;
-    // This client's own prediction (from its Welcome on), which authors its actions.
+    // This client's own prediction (from its Welcome on), which authors its actions. It takes the
+    // rounds of a snapshot as the game client does (RemoteRoundSource::k_feed) but is never fed
+    // other agents' rounds, so it holds none.
     std::optional<GameClient> m_client;
     // Every agent's loadout learned from k_agent_loadouts rows and Welcome worlds, cleared on a new
     // map generation; put back into every rebuilt m_client for the agents its Welcome lacks.

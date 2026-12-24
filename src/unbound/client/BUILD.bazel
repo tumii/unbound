@@ -26,6 +26,7 @@ cc_library(
         "//unbound/game:match_phase",
         "//unbound/kinematics:late_window",
         "//unbound/kinematics:presentation_fold",
+        "//unbound/kinematics:remote_round",
         "//unbound/kinematics:suit",
         "//unbound/kinematics:tuning",
         "//unbound/state:agent",
@@ -269,9 +270,8 @@ cc_library(
         "//unbound/common:extension",
         "//unbound/common:units",
         "//unbound/common:weapon",
-        "//unbound/game:deployable",
-        "//unbound/game:flag",
         "//unbound/kinematics:projectile",
+        "//unbound/kinematics:remote_round",
         "//unbound/kinematics:tuning",
         "//unbound/state:agent",
         "//unbound/state:deployable",
@@ -613,7 +613,9 @@ cc_test(
     deps = [
         ":game_client",
         "//src/unbound/server:game_server",
+        "//src/unbound/sync:serialization",
         "//src/unbound/testing:net_test_util",
+        "//src/unbound/testing:sent_world",
         "//src/unbound/world:map_data",
         "//unbound/common:units",
         "//unbound/common:weapon",
@@ -622,6 +624,7 @@ cc_test(
         "//unbound/kinematics:suit",
         "//unbound/state:agent",
         "//unbound/state:controls",
+        "//unbound/state:explosion",
         "//unbound/state:projectile",
         "//unbound/state:world",
         "//unbound/test_support:quantity_matchers",
@@ -631,7 +634,8 @@ cc_test(
 )
 
 # Smoke test: a remote shooter's discs through an in-process server, predicted by a GameClient fed
-# from a RemoteProjectileReconstructor in the joined session's order, with lean and full applies.
+# from a RemoteProjectileReconstructor in the joined session's order, with snapshots as the host
+# sends them.
 cc_test(
     name = "remote_rounds_prediction_smoke_test",
     srcs = ["remote_rounds_prediction_smoke_test.cc"],
@@ -642,6 +646,7 @@ cc_test(
         "//src/unbound/server:game_server",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/testing:net_test_util",
+        "//src/unbound/testing:sent_world",
         "//src/unbound/world:map_data",
         "//unbound/common:suit",
         "//unbound/common:units",

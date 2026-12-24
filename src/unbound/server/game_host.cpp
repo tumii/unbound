@@ -896,7 +896,6 @@ void GameHost::turnLive(Joiner& joiner) {
     joiner.uplink_slack.reset();
     joiner.acked_at_produced.clear();
     joiner.sent.clear();
-    joiner.snapshots_sent = 0;
     joiner.last_poll = PollState{};
     // ISSUE 26-12-11-06 A map change's session info and Welcome are not restated after a full
     // reliable outbox; neither is this sequence.
@@ -1384,11 +1383,6 @@ void GameHost::changeMap(std::string map_name, GameMap map, WorldState initial) 
         joiner.uplink_slack.reset();
         joiner.acked_at_produced.clear();
         joiner.sent.clear();
-        joiner.snapshots_sent = 0;
-        // Every joiner's first snapshot on the new map is full; the later fulls are spread over
-        // the cadence ticks by slot, so they do not all fall on one tick.
-        joiner.full_phase = static_cast<int>(static_cast<std::size_t>(&joiner - m_joiners.data()) %
-                                             k_full_snapshot_period);
         joiner.last_poll = PollState{};
     }
     ++m_map_generation;
@@ -1766,7 +1760,6 @@ void GameHost::onHello(PeerId peer, std::uint32_t nonce) {
         }
         Joiner fresh;
         fresh.peer = peer;
-        fresh.full_phase = static_cast<int>(m_joiners.size() % k_full_snapshot_period);
         fresh.reliable = ReliableStream{hostJoinerStreamConfig(), nonce};
         m_joiners.push_back(std::move(fresh));
         joiner = &m_joiners.back();
@@ -1776,13 +1769,12 @@ void GameHost::onHello(PeerId peer, std::uint32_t nonce) {
     }
     joiner->last_hello_tick = m_ticks_since_start;
     // A Hello marks this client as having NO delta baselines (fresh join, reconnect or a lost
-    // Welcome), so its acks restart from scratch and its next snapshots go out full. Everything
+    // Welcome), so its acks restart from scratch and its next snapshots name no base. Everything
     // reset here is that client's alone.
     joiner->last_acked_ns.reset();
     joiner->uplink_slack.reset();
     joiner->acked_at_produced.clear();
     joiner->sent.clear();
-    joiner->snapshots_sent = 0;
     // A known peer's nonce equal to its stream's epoch repeats the Hello of the connection the
     // stream already serves: the stream and everything queued or owed on it stay.
     bool const restarts_stream = admits || joiner->reliable.epoch() != nonce;
@@ -2156,7 +2148,6 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
             std::int64_t const acked = decodeSnapshotAck(datagram);
             auto const entry = std::ranges::find(joiner->sent, acked, &SentSnapshot::tick_ns);
             if (entry == joiner->sent.end()) break;
-            entry->acked = true;
             if (!entry->rtt_sampled) {
                 joiner->reliable.addRttSample(static_cast<std::int64_t>(m_ticks_since_start) + 1 -
                                               entry->sent_host_tick);
@@ -2460,15 +2451,9 @@ void GameHost::sendSnapshotTo(Joiner& joiner, SnapshotGroups& groups) {
     // (read after tick(), so every run taken in the polls before it counts).
     std::uint64_t const actions_received =
         joiner.agent_id ? joiner.action_seq_taken : k_every_action_received;
-    // Two-tier cadence, counted per client: its first snapshot is FULL (every section -- the
-    // correction substrate), and so is every k_full_snapshot_period-th one shifted by its phase.
-    // The others are LEAN (agents and deployables).
-    bool is_full = (joiner.snapshots_sent == 0) ||
-                   ((joiner.snapshots_sent + joiner.full_phase) % k_full_snapshot_period == 0);
-    ++joiner.snapshots_sent;
     SharedSnapshot const& current = m_snapshot_ring.back();
-    // Parts against THIS client's acked tick, when the ring still holds it, rebuilt with the kind
-    // and viewer that client was sent then; otherwise against empty records with no base tick.
+    // Parts against THIS client's acked tick, when the ring still holds it, as the viewer that
+    // client was then; otherwise against empty records with no base tick.
     std::optional<SnapshotDeltaBase> base;
     if (joiner.last_acked_ns) {
         std::int64_t const base_ns = *joiner.last_acked_ns;
@@ -2476,65 +2461,28 @@ void GameHost::sendSnapshotTo(Joiner& joiner, SnapshotGroups& groups) {
         auto const ring_entry =
             std::ranges::find(m_snapshot_ring, base_ns, &SharedSnapshot::tick_ns);
         if (sent_entry != joiner.sent.end() && ring_entry != m_snapshot_ring.end()) {
-            base.emplace(SnapshotDeltaBase{
-                .snapshot = *ring_entry, .full = sent_entry->full, .viewer = sent_entry->viewer});
+            base.emplace(SnapshotDeltaBase{.snapshot = *ring_entry, .viewer = sent_entry->viewer});
         }
     }
-    // A full on a base sent lean takes its projectile and explosion sections from the newest
-    // acked full still in the ring (the rounds base), whose records the joiner holds.
-    if (is_full && base && !base->full) {
-        for (auto sent = joiner.sent.rbegin(); sent != joiner.sent.rend(); ++sent) {
-            if (!sent->full || !sent->acked) continue;
-            auto const ring_entry =
-                std::ranges::find(m_snapshot_ring, sent->tick_ns, &SharedSnapshot::tick_ns);
-            if (ring_entry == m_snapshot_ring.end()) continue;
-            base->rounds = &*ring_entry;
-            break;
-        }
-    }
-    // The header of the parts of a full or a lean snapshot; only a full one names a rounds base.
-    auto const part_header = [&](bool full) {
-        SnapshotPartHeader header{
-            .tick_ns = current.tick_ns,
-            .actions_received = actions_received,
-            .map_generation = m_map_generation,
-            .uplink_slack_ticks = joiner.uplink_slack.minimum(m_ticks_since_start)};
-        if (base) header.base_tick_ns = base->snapshot.tick_ns;
-        if (full && base && base->rounds != nullptr) {
-            header.rounds_base_tick_ns = base->rounds->tick_ns;
-        }
-        return header;
-    };
+    SnapshotPartHeader header{
+        .tick_ns = current.tick_ns,
+        .actions_received = actions_received,
+        .map_generation = m_map_generation,
+        .uplink_slack_ticks = joiner.uplink_slack.minimum(m_ticks_since_start)};
+    if (base) header.base_tick_ns = base->snapshot.tick_ns;
     // The parts for this joiner, cut for the header they are sent with; nullopt when they would
     // be more than the 255 a part header can count.
-    auto const encode_parts = [&](bool full) {
-        return groups.parts(full, joiner.agent_id, base,
-                            k_max_whole_payload_bytes - snapshotPartHeaderBytes(part_header(full)));
-    };
-    std::optional<std::vector<std::vector<std::byte>>> parts = encode_parts(is_full);
-    if (!parts && is_full) {
-        // Too many projectile and explosion entries for one snapshot: this one goes out lean
-        // (recorded as lean, so a later delta on it has the right base), and the joiner keeps the
-        // rounds it already has until a full one fits again.
-        is_full = false;
-        parts = encode_parts(false);
-        if (parts) {
-            ++m_snapshots_sent_lean_for_size;
-            if (m_snapshots_sent_lean_for_size == 1) {
-                std::printf("[net] a full snapshot needed over 255 parts; sent lean instead\n");
-            }
-        }
-    }
+    std::optional<std::vector<std::vector<std::byte>>> const parts = groups.parts(
+        joiner.agent_id, base, k_max_whole_payload_bytes - snapshotPartHeaderBytes(header));
     if (!parts) {
-        // Not even the lean records fit: nothing goes out this cadence and nothing is recorded,
-        // so the next snapshot is cut against the last acked base as usual.
+        // Nothing goes out this cadence and nothing is recorded, so the next snapshot is cut
+        // against the last acked base as usual.
         ++m_snapshots_skipped_for_size;
         if (m_snapshots_skipped_for_size == 1) {
-            std::printf("[net] a lean snapshot needed over 255 parts; skipped it\n");
+            std::printf("[net] a snapshot needed over 255 parts; skipped it\n");
         }
         return;
     }
-    SnapshotPartHeader header = part_header(is_full);
     header.count = static_cast<std::uint8_t>(parts->size());
     for (std::size_t i = 0; i < parts->size(); ++i) {
         header.index = static_cast<std::uint8_t>(i);
@@ -2542,7 +2490,6 @@ void GameHost::sendSnapshotTo(Joiner& joiner, SnapshotGroups& groups) {
     }
     joiner.sent.push_back(
         SentSnapshot{.tick_ns = current.tick_ns,
-                     .full = is_full,
                      .viewer = joiner.agent_id,
                      .sent_host_tick = static_cast<std::int64_t>(m_ticks_since_start)});
     while (joiner.sent.size() > k_max_cached_snapshots) {
@@ -2851,9 +2798,9 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
         m_snapshot_ring.clear();
     }
     if (cadence_tick && !m_joiners.empty()) {
-        // Cut into public records once per tick, plus one owner record per joiner agent in the
-        // world, and pushed into the shared ring, the delta base of every joiner that acks this
-        // tick; each joiner's parts are put together from it in sendSnapshotTo, and each part
+        // Cut into shared records once per tick, plus the owner record and own rounds of each
+        // joiner agent, and pushed into the shared ring, the delta base of every joiner that acks
+        // this tick; each joiner's parts are put together from it in sendSnapshotTo, and each part
         // carries its joiner's own actions-received marker in its header.
         std::vector<std::uint64_t> viewers;
         for (Joiner const& joiner : m_joiners) {

@@ -316,7 +316,8 @@ TEST(SnapshotRecordsTest, TailIsEmptyWithoutPresentationAndNonEmptyWithIt) {
 }
 
 // narrowedRecords of a wider cut equals the narrower cut serialized directly, for every world
-// class, for the network's full-to-lean narrowing and for dropping the presentation.
+// class: network records without their projectiles or explosions, and records without their
+// presentation.
 TEST(SnapshotRecordsTest, NarrowedRecordsEqualTheNarrowerCut) {
     using S = SnapshotSections;
     struct Narrowing {
