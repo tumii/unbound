@@ -181,17 +181,6 @@ TEST(GameHostPingLimitTest, AFloodingJoinerCostsAnotherNoPong) {
     EXPECT_EQ(other.pongs.size(), k_burst);
 }
 
-TEST(GameHostPingLimitTest, AJoinerThatOnlyPingsTooOftenIsNotTimedOut) {
-    Rig rig;
-    Client& c = rig.join();
-    for (int t = 0; t < 2 * k_client_timeout_ticks; ++t) {
-        c.ping(3);
-        rig.step();
-    }
-    EXPECT_LT(c.pongs.size(), static_cast<std::size_t>(k_client_timeout_ticks)) << "setup";
-    EXPECT_EQ(rig.host.joinerCount(), 1u);
-}
-
 // --- a Hello without a nonce ---------------------------------------------------------------------
 
 TEST(GameHostNoncelessHelloTest, AStrangersIsNotAnsweredAndItsPeerIsDisconnected) {

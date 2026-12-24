@@ -79,7 +79,8 @@ class BeamShotLedger {
     ///   `refused`.
     /// \detail Feed the fired() and serverHit() calls of a tick before its settle(): a shot fired
     ///   exactly k_beam_settle_ticks after its report then still pairs with it. clientHit() may
-    ///   come before or after the settle() of its tick.
+    ///   come before or after the settle() of its tick, except in the tick that judges the shot: a
+    ///   report after that settle() is one for a shot not fired.
     /// \pre `now` never decreases over the calls of one ledger.
     void settle(std::int64_t now);
 

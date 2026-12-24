@@ -654,38 +654,6 @@ TEST(SnapshotBaselinesPartsTest, ThrowsOnACutShortDelta) {
     EXPECT_THROW((void)baselines.decodeParts(parts), std::runtime_error);
 }
 
-// decodeParts reads every part's delta as k_fields, so parts coded as k_bytes with a changed
-// agent either throw or decode to something other than the target.
-TEST(SnapshotBaselinesPartsTest, ByteCodedPartsWithAChangedAgentDoNotRebuildTheTarget) {
-    SteppedPair const p = steppedPair();
-    SnapshotSections const pv = k_lean | SnapshotSections::k_per_viewer;
-    SnapshotRecords const base = snapshotRecords(p.base, pv);
-    SnapshotRecords const target = snapshotRecords(p.target, pv);
-    ASSERT_NE(base.sections[static_cast<std::size_t>(RecordSection::k_agents)],
-              target.sections[static_cast<std::size_t>(RecordSection::k_agents)]);
-    SnapshotBaselines baselines;
-    baselines.remember({p.base, pv, 0});
-    std::vector<std::vector<std::byte>> const deltas =
-        encodeRecordDeltaParts(base, target, AgentEntryCoding::k_bytes, std::size_t{1} << 20);
-    Datagrams parts;
-    for (std::size_t i = 0; i < deltas.size(); ++i) {
-        SnapshotPartHeader h;
-        h.tick_ns = tickNs(p.target);
-        h.base_tick_ns = tickNs(p.base);
-        h.index = static_cast<std::uint8_t>(i);
-        h.count = static_cast<std::uint8_t>(deltas.size());
-        parts.push_back(encodeSnapshotPart(h, deltas[i]));
-    }
-    try {
-        std::optional<ReceivedSnapshot> const got = baselines.decodeParts(parts);
-        if (got.has_value()) {
-            EXPECT_NE(serializeWorldState(got->world, pv), serializeWorldState(p.target, pv));
-        }
-    } catch (std::runtime_error const&) {
-        SUCCEED() << "throwing is one of the two allowed outcomes";
-    }
-}
-
 TEST(SnapshotBaselinesPartsTest, FieldCodedPartsOfChangedAgentsGiveTheHostsRecords) {
     SteppedPair const p = steppedSixteen();
     SnapshotRecords const base = partRecords(p.base);

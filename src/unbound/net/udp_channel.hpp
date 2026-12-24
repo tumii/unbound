@@ -312,10 +312,10 @@ class UdpChannel : public Channel {
     [[nodiscard]] platform::SocketBufferSizes socketBuffers() const { return m_socket_buffers; }
 
     /// Payload bytes the socket accepted for sending (every datagram, its token or tag included),
-    /// since construction.
+    /// since construction. A move of the channel keeps the count.
     std::uint64_t bytesSent() const { return m_bytes_sent.load(std::memory_order_relaxed); }
     /// \brief Wire payload bytes of the datagrams accepted from peers, each with its token or tag,
-    ///   since construction.
+    ///   since construction. A move of the channel keeps the count.
     /// \detail A fragment counts when it arrives, whether or not its message ever completes; on a
     ///   server so does the datagram that admits its sender. Nothing else counts: challenges,
     ///   queries, and whatever is dropped for its sender, token or tag.

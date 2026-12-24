@@ -163,9 +163,9 @@ inline constexpr std::size_t k_live_game_events_max_bytes = k_reliable_chunk_byt
 ///   Values are written verbatim (never clamped). Fields a kind does not carry are not written, and
 ///   from_launch counts on a k_despawn only. At most k_max_game_event_wire_bytes per entry.
 /// \pre `events.size() <= k_max_game_events_per_message`.
-/// \detail decodeGameEvents(encodeGameEvents(e)) == e, order included, for every event whose fields
-///   its kind does not carry are zero (weapon k_none, from_launch empty) and, for a k_despawn with
-///   from_launch, whose position is zero.
+/// \detail decodeGameEvents(encodeGameEvents(e)) == e, order included, for every event whose time
+///   is within [0, 2^62] ns, whose fields its kind does not carry are zero (weapon k_none,
+///   from_launch empty) and, for a k_despawn with from_launch, whose position is zero.
 [[nodiscard]] std::vector<std::byte> encodeGameEvents(std::vector<NetGameEvent> const& events,
                                                       std::uint32_t map_generation = 0);
 
@@ -174,11 +174,12 @@ inline constexpr std::size_t k_live_game_events_max_bytes = k_reliable_chunk_byt
 /// \detail Greedy in event order, by entries: an explosion and the despawn joined to it are never
 ///   parted. An entry joins the open message when the message stays at most `max_datagram_bytes`
 ///   bytes and k_max_game_events_per_message entries, else it opens the next one. Every message
-///   decodes alone, and the decoded messages in order are exactly `events`. All messages carry the
-///   same header tick, that of encodeGameEvents(events); so a message whose run holds an event at
-///   that tick is byte-identical to encodeGameEvents of its run. With `max_datagram_bytes` =
-///   k_live_game_events_max_bytes every message but the last holds at least
-///   k_game_events_per_datagram events. Empty `events` gives no message. Pure.
+///   decodes alone, and the decoded messages in order are exactly `events` when each event is one
+///   that encodeGameEvents round-trips. All messages carry the same header tick, that of
+///   encodeGameEvents(events); so a message whose run holds an event at that tick is byte-identical
+///   to encodeGameEvents of its run. With `max_datagram_bytes` = k_live_game_events_max_bytes every
+///   message but the last holds at least k_game_events_per_datagram events. Empty `events` gives no
+///   message. Pure.
 /// \pre `max_datagram_bytes >= k_game_events_max_header_bytes + k_max_game_event_wire_bytes`.
 [[nodiscard]] std::vector<std::vector<std::byte>> encodeGameEventBatches(
     std::span<NetGameEvent const> events, std::uint32_t map_generation,
@@ -193,13 +194,13 @@ inline constexpr std::size_t k_live_game_events_max_bytes = k_reliable_chunk_byt
 ///   k_despawn, so the result may hold twice as many events as entries.
 /// \throws std::runtime_error on a wrong type tag; a read past the end; a malformed varint (more
 ///   than 10 bytes, or above UINT64_MAX); a generation above UINT32_MAX; a header tick beyond
-///   +-(INT64_MAX / k_physics_tick_ns); a tick count that leaves that range; tick code 3; head bit
-///   6 or 7 set; "same shot" on an attach, a swing, the first entry, or after an attach or a swing;
-///   a weapon at/past `toUnderlying(weapon::WeaponType::k_count)`; a back_off above UINT32_MAX; a
-///   position, attach_offset or residual component beyond +-k_max_wire_coordinate_mm (for a fire of
-///   the same shot as the fire before it, the sum with that one's position), or a velocity
-///   component beyond +-k_max_wire_speed_mm_s (sync/serialization.hpp). Bytes after the last entry
-///   are ignored.
+///   +-(INT64_MAX / k_physics_tick_ns); a tick count that leaves that range; an entry whose time,
+///   however it is given, is outside [0, 2^62] ns; tick code 3; head bit 6 or 7 set; "same shot" on
+///   an attach, a swing, the first entry, or after an attach or a swing; a weapon at/past
+///   `toUnderlying(weapon::WeaponType::k_count)`; a back_off above UINT32_MAX; a position,
+///   attach_offset or residual component beyond +-k_max_wire_coordinate_mm (for a fire of the same
+///   shot as the fire before it, the sum with that one's position), or a velocity component beyond
+///   +-k_max_wire_speed_mm_s (sync/serialization.hpp). Bytes after the last entry are ignored.
 [[nodiscard]] std::vector<NetGameEvent> decodeGameEvents(std::vector<std::byte> const& datagram);
 
 }  // namespace unbound

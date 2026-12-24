@@ -34,8 +34,10 @@
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/protector.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
+#include "unbound/game/arm.hpp"
 #include "unbound/game/deployable.hpp"
 #include "unbound/game/flag.hpp"
+#include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/remote_round.hpp"
 #include "unbound/state/agent.hpp"
@@ -356,6 +358,39 @@ TEST(SnapshotViewerRoundsTest, AFlagThrownByTheHostsAgentIsInAJoinersSnapshotsWh
     for (int i = 0; i < 2 * k_period; ++i) play(false);
     EXPECT_GT(a.seen.snapshots, snapshots);
     EXPECT_EQ(a.seen.flag, flown) << "still sent after it came to rest";
+}
+
+// The start world is what GameServer::stageFlagCarry makes of a flag at home and the host's agent.
+TEST(SnapshotViewerRoundsTest, AFlagTheHostsAgentStartsWithStaysInItsHandWhileAJoinerSpawns) {
+    WorldState initial;
+    PlayerState ego = makeAgent(-20'000.0, 0.0, k_ego_agent_id);
+    ego.spawn.team_id = 1;
+    ego.live.arm.item = ArmItem::k_flag;
+    ego.live.arm.items_ready = 1;
+    ego.live.arm.refill_remaining_ns = 0 * ns;
+    ego.live.arm.charge_ns = 0 * ns;
+    ego.live.arm.cooldown_remaining = 0 * ns;
+    initial.agents = {ego};
+    FlagState flag;
+    flag.spawn.team_id = 2;
+    flag.spawn.stand = pointAt(-120'000, 0);
+    flag.live.phase = FlagPhase::k_carried;
+    flag.live.holder = k_ego_agent_id;
+    flag.live.position = ego.live.body.position;
+    initial.flags = {flag};
+    Match m(initial);
+    m.host->setModeRules(rulesFor(ModeKind::k_roam));
+    Player a{.link = &m.link.client()};
+
+    while (m.t < 400) {
+        step(m, {{&a, {}}}, {});
+        SCOPED_TRACE(::testing::Message() << "tick " << m.t);
+        ASSERT_EQ(m.host->state().flags.size(), 1U);
+        ASSERT_EQ(m.host->state().flags[0].live.phase, FlagPhase::k_carried);
+        ASSERT_EQ(m.host->state().flags[0].live.holder, k_ego_agent_id);
+    }
+    ASSERT_TRUE(a.id.has_value()) << "test setup: never spawned";
+    EXPECT_TRUE(hasAgent(m.host->state(), *a.id));
 }
 
 TEST(SnapshotViewerRoundsTest, ADeadJoinersRoundsStayInItsSnapshotsUntilTheyEnd) {

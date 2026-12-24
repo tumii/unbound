@@ -3,7 +3,8 @@
 // runClientThread between a map change's session info and its Welcome (client_session.hpp: "The
 // first Hello of that wait goes out 500 ms after the new map is loaded, the next ones every
 // 500 ms"): a real client thread against a GameHost over loopback UDP, one host tick per 10 ms. The
-// new map is a tiny file or, for a slow load, a named pipe the test feeds late.
+// new map is a tiny file or, for a slow load, a named pipe the test feeds late. On the same link:
+// remote rounds of a late joiner, of one whose uplink stalls, and the sound of a remote blast.
 
 #include <fcntl.h>
 #include <gtest/gtest.h>
@@ -31,6 +32,7 @@
 #include <vector>
 
 #include "src/unbound/audio/sound_queue.hpp"
+#include "src/unbound/audio/sound_types.hpp"
 #include "src/unbound/net/channel.hpp"
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/messages.hpp"
@@ -55,6 +57,7 @@
 #include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/ended_round.hpp"
@@ -107,15 +110,23 @@ class WelcomeHoldingChannel final : public Channel {
     // acked in a bundle or a k_inputs.
     std::map<std::uint64_t, std::vector<NetGameEvent>> events_sent;
     std::uint64_t acked = 0;
+    // The snapshot ticks the k_inputs named, in the order they came.
+    std::vector<std::int64_t> named_snapshots;
     // How many k_inputs came, and how many bundles without an entry.
     std::size_t inputs = 0;
     std::size_t bare_acks = 0;
     // Sends every round listing as one of the next map generation; the seqs of those.
     bool misdates_listings = false;
     std::set<std::uint64_t> misdated;
+    // While set, keeps back every bundled batch with an event it is true for, until those batches
+    // hold a k_fire and a k_explosion; then they leave together in one bundle, and it is unset.
+    std::function<bool(NetGameEvent const&)> gathers;
+    // Loses everything the client sends; its Hellos are still noted.
+    bool loses_uplink = false;
 
     void sendTo(PeerId peer, Bytes payload) override {
         if (loses && !passes(payload)) return;
+        if (gathers) gather(peer, payload);
         if (misdates_listings) misdateListings(payload);
         if (hold && carriesAWelcome(payload)) {
             m_held.emplace_back(peer, std::move(payload));
@@ -132,16 +143,20 @@ class WelcomeHoldingChannel final : public Channel {
                 hellos.push_back(Clock::now());
                 nonces.push_back(decodeHelloNonce(d.bytes));
             }
+            if (loses_uplink) continue;
             if (!d.bytes.empty() && messageType(d.bytes) == MessageType::k_reliable) {
                 ReliableBundle const bundle = decodeReliableBundle(d.bytes);
                 acked = std::max(acked, bundle.ack);
                 if (bundle.entries.empty()) ++bare_acks;
             }
             if (!d.bytes.empty() && messageType(d.bytes) == MessageType::k_inputs) {
-                acked = std::max(acked, decodeInputsMessage(d.bytes).acks.reliable.ack);
+                UplinkAcks const acks = decodeInputsMessage(d.bytes).acks;
+                acked = std::max(acked, acks.reliable.ack);
+                if (acks.snapshot_tick_ns) named_snapshots.push_back(*acks.snapshot_tick_ns);
                 ++inputs;
             }
         }
+        if (loses_uplink) got.clear();
         return got;
     }
     void disconnect(PeerId peer) override { m_inner.disconnect(peer); }
@@ -150,6 +165,11 @@ class WelcomeHoldingChannel final : public Channel {
     void release() {
         hold = false;
         for (auto& [peer, payload] : m_held) m_inner.sendTo(peer, std::move(payload));
+        m_held.clear();
+    }
+    // Loses what is held back and holds nothing more.
+    void discard() {
+        hold = false;
         m_held.clear();
     }
 
@@ -178,6 +198,30 @@ class WelcomeHoldingChannel final : public Channel {
         payload = encodeReliableBundle(bundle);
         return true;
     }
+    // Moves what `gathers` names from `payload` to m_gathered, and sends that once it is complete.
+    void gather(PeerId peer, Bytes& payload) {
+        if (!carries(payload, MessageType::k_reliable)) return;
+        ReliableBundle bundle = decodeReliableBundle(payload);
+        std::erase_if(bundle.entries, [&](ReliableEntry const& e) {
+            if (!carries(e.bytes, MessageType::k_game_events)) return false;
+            std::vector<NetGameEvent> const events = decodeGameEvents(e.bytes);
+            if (std::ranges::none_of(events, gathers)) return false;
+            for (NetGameEvent const& event : events) m_gathered_kinds.insert(event.kind);
+            m_gathered.emplace(e.seq, e);
+            return true;
+        });
+        payload = encodeReliableBundle(bundle);
+        if (!m_gathered_kinds.contains(NetEventKind::k_fire) ||
+            !m_gathered_kinds.contains(NetEventKind::k_explosion)) {
+            return;
+        }
+        bundle.entries.clear();
+        for (auto const& [seq, entry] : m_gathered) bundle.entries.push_back(entry);
+        m_inner.sendTo(peer, encodeReliableBundle(bundle));
+        m_gathered.clear();
+        m_gathered_kinds.clear();
+        gathers = nullptr;
+    }
     void misdateListings(Bytes& payload) {
         if (!carries(payload, MessageType::k_reliable)) return;
         ReliableBundle bundle = decodeReliableBundle(payload);
@@ -205,6 +249,9 @@ class WelcomeHoldingChannel final : public Channel {
     Channel& m_inner;
     std::mt19937 m_random{0x5EED};
     std::vector<std::pair<PeerId, Bytes>> m_held;
+    // By seq.
+    std::map<std::uint64_t, ReliableEntry> m_gathered;
+    std::set<NetEventKind> m_gathered_kinds;
 };
 
 class ClientMapWaitTest : public ::testing::Test {
@@ -335,13 +382,17 @@ class ClientMapWaitTest : public ::testing::Test {
         EXPECT_LE(m_link->hellos[seen] - from, k_hello_by);
     }
 
-    // The client is in the new map's match: a spawn request gets it a body there.
-    void expectItSpawnsOnTheNewMap() {
+    // The client gets a body.
+    void expectItSpawns() {
         Loadout const loadout = defaultLoadout(suit::SuitType::k_light);
         m_respawn.publish(RespawnRequest{/*request_id=*/1,
                                          makeSpawnState(m_map, 0.0, 0.0, loadout, 0 * ns), loadout,
                                          Slice{}, Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false});
         EXPECT_TRUE(until([&] { return m_view.read().local.has_body; })) << "no body";
+    }
+    // The client is in the new map's match: a spawn request gets it a body there.
+    void expectItSpawnsOnTheNewMap() {
+        expectItSpawns();
         EXPECT_EQ(m_view.read().session.map_name, k_new_map);
     }
 
@@ -614,6 +665,111 @@ TEST_F(ClientMapWaitTest, AnEndBeforeASecondWelcomeOfTheSameMapStillEndsItsRound
     }
 }
 
+// The new host runs under the generation the client held before the change, and its clock starts
+// over: its snapshots are older than those the client had from the old host.
+TEST_F(ClientMapWaitTest, SmokeAHostThatRestartsDuringTheWaitIsSeenMovingAtOnce) {
+    constexpr std::uint64_t k_mover = 100;
+    ASSERT_EQ(m_host->mapGeneration(), 0U);
+    while (m_host->state().tick < tickFromNanos(400 * k_physics_tick_ns)) step();
+    TickPoint const old_tick = m_host->state().tick;
+
+    std::size_t const seen = m_link->hellos.size();
+    m_link->hold = true;
+    changeToASmallMap();
+    ASSERT_TRUE(until([&] { return m_link->hellos.size() > seen; })) << "no Hello at all";
+    ASSERT_GT(m_link->heldCount(), 0U) << "test setup: the Welcome was held back";
+    m_link->discard();
+    m_link->named_snapshots.clear();
+    std::set<std::int64_t> sent_snapshots;
+    m_link->loses = [&](Bytes const& message, bool) {
+        if (carries(message, MessageType::k_snapshot_part)) {
+            sent_snapshots.insert(decodeSnapshotPartHeader(message).tick_ns);
+        }
+        return false;
+    };
+
+    WorldState world;
+    world.agents = {makeAgent(0.0, 0.0, k_mover)};
+    m_host.emplace(
+        m_map, world, &*m_link,
+        [this](Loadout const& l, double x, double y) {
+            return makeSpawnState(m_map, x, y, l, 0 * ns);
+        },
+        256, 5);
+    m_host->configureServerInfo("test", k_new_map, 8, /*local_player_is_playing=*/false);
+    ASSERT_EQ(m_host->mapGeneration(), 0U);
+
+    auto const shown_at = [&]() -> std::optional<Vec3Point<ExactLength>> {
+        SessionView const v = m_view.read();
+        if (v.session.map_name != k_new_map) return std::nullopt;
+        for (PlayerState const& a : *v.others) {
+            if (a.spawn.agent_id == k_mover) return a.live.body.position;
+        }
+        return std::nullopt;
+    };
+    ASSERT_TRUE(until([&] { return shown_at().has_value(); }))
+        << "the client never showed the new host's agent";
+    // It starts to walk only now, so nothing in the Welcome's world makes it move.
+    Vec3Point<ExactLength> const start = *shown_at();
+    PlayerInputState walk;
+    walk.controls.move_right = true;
+    m_host->setBotInput(k_mover, walk);
+    auto const moved = [&](Vec3Point<ExactLength> const& p) {
+        return p.x - start.x > 1'000 * mm || start.x - p.x > 1'000 * mm;
+    };
+    EXPECT_TRUE(until([&] {
+        std::optional<Vec3Point<ExactLength>> const at = shown_at();
+        return (at && moved(*at)) || m_host->state().tick >= old_tick;
+    }));
+    EXPECT_LT(m_host->state().tick, old_tick) << "it stood still until the old host's tick";
+    ASSERT_FALSE(m_link->named_snapshots.empty()) << "it acks no snapshot of the new host";
+    for (std::int64_t const tick : m_link->named_snapshots) {
+        EXPECT_TRUE(sent_snapshots.contains(tick)) << tick << " is no snapshot of the new host";
+    }
+    m_link->loses = nullptr;
+}
+
+// --- one sound per blast ---
+
+class RemoteBlastClientTest : public ClientMapWaitTest {
+   protected:
+    static constexpr std::uint64_t k_shooter = 100;
+    RemoteBlastClientTest() { m_start_world.agents = {discBot(0.0, k_shooter)}; }
+
+    // How many blasts of one round the client sounds. The round ends on the ground, away from
+    // every agent, so the client's own flight of it detonates too.
+    int blastSoundsOfOneRound() {
+        std::optional<std::uint64_t> const round =
+            fireOnce(k_shooter, Vec3Point<ExactLength>{30'000 * mm, 0 * mm, 0 * mm});
+        EXPECT_TRUE(round.has_value()) << "test setup: nobody fired";
+        int sounds = 0;
+        auto const listen = [&] {
+            for (SoundEvent const& e : m_sounds.drain()) {
+                if (e.kind == SoundKind::k_explosion && e.object_id == round) ++sounds;
+            }
+            return sounds > 0;
+        };
+        EXPECT_TRUE(until(listen)) << "the blast was never heard";
+        for (int t = 0; t < 50; ++t) {
+            step();
+            (void)listen();
+        }
+        return sounds;
+    }
+};
+
+TEST_F(RemoteBlastClientTest, ABlastTheClientForeseesSoundsOnce) {
+    EXPECT_EQ(blastSoundsOfOneRound(), 1);
+}
+
+// The client learns of the shot and of its blast at once: the blast sounds from the server's
+// event, and the flight the client then catches up with detonates as well.
+TEST_F(RemoteBlastClientTest, ABlastThatArrivesWithItsShotSoundsOnce) {
+    m_link->gathers = [](NetGameEvent const& e) { return e.owner == k_shooter; };
+    EXPECT_EQ(blastSoundsOfOneRound(), 1);
+    EXPECT_FALSE(m_link->gathers) << "test setup: the shot and its blast did not come together";
+}
+
 // --- a join while a round flies ---
 
 class LateJoinClientTest : public ClientMapWaitTest {
@@ -649,11 +805,7 @@ TEST_F(LateJoinClientTest, ARoundFiredBeforeTheJoinIsShownAndSurvivesTheFirstSpa
         << "the client never learned of the round";
     ASSERT_FALSE(m_view.read().local.has_body) << "test setup: spawned too early";
 
-    Loadout const loadout = defaultLoadout(suit::SuitType::k_light);
-    m_respawn.publish(RespawnRequest{/*request_id=*/1,
-                                     makeSpawnState(m_map, 0.0, 0.0, loadout, 0 * ns), loadout,
-                                     Slice{}, Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false});
-    ASSERT_TRUE(until([&] { return m_view.read().local.has_body; })) << "no body";
+    expectItSpawns();
     run(milliseconds(200));
     ASSERT_TRUE(hostHasTheRound()) << "test setup: the round is over";
     EXPECT_TRUE(clientShowsTheRound()) << "the first spawn dropped the round";
@@ -680,6 +832,90 @@ TEST_F(MisdatedListingClientTest, AListingOfAnotherMapGenerationIsDropped) {
         ASSERT_FALSE(clientShowsTheRound());
     }
     EXPECT_TRUE(hostHasTheRound()) << "test setup: the round is over";
+}
+
+// --- a stalled uplink ---
+
+// Discs of an absent agent, all of one age, that meet in pairs high up, one pair every 10 ticks: no
+// client foresees their end, since it flies each round by itself.
+class MeetingDiscsClientTest : public ClientMapWaitTest {
+   protected:
+    static constexpr std::uint64_t k_absent_owner = 99;
+    MeetingDiscsClientTest() {
+        for (std::int64_t ticks = 100; ticks <= 500; ticks += 10) addMeetingDiscs(ticks);
+    }
+    // Two discs on their way to meet `ticks` ticks after the start.
+    void addMeetingDiscs(std::int64_t ticks) {
+        constexpr std::int64_t k_speed_mm_s = 10'000;
+        std::int64_t const reach_mm = k_speed_mm_s * ticks * k_physics_tick_ns / 1'000'000'000;
+        for (std::int64_t const side : {-1, 1}) {
+            ProjectileState p;
+            p.spawn.id = (k_absent_owner << 32) | m_start_world.projectiles.size();
+            p.spawn.owner = k_absent_owner;
+            p.spawn.weapon = weapon::WeaponType::k_disc_launcher_m;
+            p.spawn.origin = Vec3Point<ExactLength>{(side * reach_mm - 300'000) * mm, 0 * mm,
+                                                    (400'000 + 1'000 * ticks) * mm};
+            p.live.position = p.spawn.origin;
+            p.live.prev_position = p.spawn.origin;
+            p.live.velocity =
+                Vec3<ExactSpeed>{-side * k_speed_mm_s * mm / s, 0 * mm / s, 0 * mm / s};
+            m_start_world.projectiles.push_back(p);
+        }
+    }
+    [[nodiscard]] std::set<std::uint64_t> hostRounds() const {
+        std::set<std::uint64_t> out;
+        for (ProjectileState const& p : m_host->state().projectiles) out.insert(p.spawn.id);
+        return out;
+    }
+    [[nodiscard]] std::set<std::uint64_t> shownRounds() const {
+        std::set<std::uint64_t> out;
+        SessionView const v = m_view.read();
+        for (ProjectileState const& p : *v.projectiles) out.insert(p.spawn.id);
+        return out;
+    }
+    static std::set<std::uint64_t> common(std::set<std::uint64_t> const& a,
+                                          std::set<std::uint64_t> const& b) {
+        std::set<std::uint64_t> out;
+        std::ranges::set_intersection(a, b, std::inserter(out, out.end()));
+        return out;
+    }
+};
+
+TEST_F(MeetingDiscsClientTest, AListingEndsTheRoundsWhoseEndsAStalledUplinkCost) {
+    expectItSpawns();
+    ASSERT_TRUE(until([&] { return !common(shownRounds(), hostRounds()).empty(); }))
+        << "test setup: the client shows no disc";
+    std::size_t const hellos = m_link->hellos.size();
+
+    // Nothing is acked, so the lines fill the host's outbox until it sheds events.
+    m_link->loses_uplink = true;
+    TickPoint const stalled = m_host->state().tick;
+    std::uint64_t const shed = m_host->gameEventBatchesShed();
+    auto const fill = [&] {
+        for (int line = 0; line < 6; ++line) m_host->postLocalChat(ChatScope::k_all, "filler");
+        step();
+    };
+    for (int t = 0; t < k_client_timeout_ticks / 2 && m_host->gameEventBatchesShed() == shed; ++t) {
+        fill();
+    }
+    ASSERT_GT(m_host->gameEventBatchesShed(), shed) << "test setup: no event was shed";
+    std::set<std::uint64_t> const before = hostRounds();
+    for (int t = 0; t < 40; ++t) step();
+    std::set<std::uint64_t> const after = hostRounds();
+    std::set<std::uint64_t> lost_ends;
+    std::ranges::set_difference(before, after, std::inserter(lost_ends, lost_ends.end()));
+    lost_ends = common(lost_ends, shownRounds());
+    ASSERT_FALSE(lost_ends.empty()) << "the client shows no disc the host no longer has";
+    ASSERT_LT(m_host->state().tick - stalled, k_client_timeout_ticks * k_physics_tick_ns * ns)
+        << "test setup: the host let the client go";
+
+    m_link->loses_uplink = false;
+    EXPECT_TRUE(until([&] { return common(shownRounds(), lost_ends).empty(); }))
+        << common(shownRounds(), lost_ends).size() << " ended discs fly on";
+    EXPECT_FALSE(common(shownRounds(), hostRounds()).empty())
+        << "no disc of the same age is left: the ended ones only ran out of lifetime";
+    EXPECT_EQ(m_link->hellos.size(), hellos) << "test setup: the stream started over";
+    EXPECT_EQ(m_host->joinerCount(), 1U);
 }
 
 // --- recording ---

@@ -605,18 +605,20 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // Explosions this client already played ahead of the server: remote ones at the reconstructor's
     // detonation, own ones led from the prediction.
     LedExplosions led_explosions;
-    // Own round blasts already led or already delivered by the server, so each is led once.
+    // Round blasts, own and remote, that were led here or whose server event has arrived, so each
+    // is led once.
     OwnBlastLeads own_blast_leads;
     // Every agent's last observed position, where a k_kill's death cue is placed.
     std::map<std::uint64_t, SoundVec3> kill_positions;
     // Plays each detonation of the reconstructor's last step as a remote explosion now and holds
-    // it as led, so the server's own k_explosion for it does not play again. The detonations of
+    // it as led, so the server's own k_explosion for it does not play again. A round whose
+    // k_explosion has already arrived sounded with it and is skipped. The detonations of
     // rounds never hidden on an agent contact are also led into the explosion feed as visuals,
     // stamped at their detonation tick, so a catch-up detonation warps from there.
-    // ISSUE 26-12-24-00 A remote blast can sound twice when its fire and explosion arrive together
     auto const lead_detonations = [&] {
         std::int64_t const now_ns = nowNs();
         for (ExplosionEvent const& detonation : remote_reconstructor.detonations()) {
+            if (!own_blast_leads.tryLead(detonation.projectile_id, now_ns)) continue;
             SoundVec3 const position = toSoundVec3(detonation.position);
             spool.liveSounds()->push(SoundEvent{.kind = SoundKind::k_explosion,
                                                 .origin = SoundOrigin::k_remote,
@@ -969,14 +971,13 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         if (announced_sim_rules) {
                             client->setMatchOverride(announced_sim_rules->friendly_fire);
                         }
-                        // A reconnect or a map change restarts the host's clock and acks, so
-                        // held parts and baselines are dead; an ordinary respawn keeps them
+                        // A new stream (a reconnect, or a Hello of a map wait) or a new
+                        // generation restarts what the host knows of us, so held parts and
+                        // baselines are dead; an ordinary respawn keeps them
                         // (they still match the host's acks) and only skips ticks up to the
                         // Welcome's world. A map change's new generation makes the intake forget
                         // and ignore every part of the old map.
-                        // ISSUE 26-12-24-03 A client that waits for a new map ignores the snapshots
-                        // of a restarted host
-                        if (was_reconnect) snapshot_intake.clear();
+                        if (joiner_link.stream_epoch != held_epoch) snapshot_intake.clear();
                         if (was_reconnect || was_map_change) {
                             last_applied_snapshot_ns = -1;
                         } else {
@@ -1229,8 +1230,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                             spool.liveSounds()->push(event);
                         }
                         for (NetGameEvent const& event : delivered) {
-                            if (event.kind == NetEventKind::k_explosion &&
-                                event.owner == joiner_link.local_id) {
+                            if (event.kind == NetEventKind::k_explosion) {
                                 own_blast_leads.hold(event.projectile_id, nowNs());
                             }
                         }

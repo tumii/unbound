@@ -105,6 +105,12 @@ class UplinkRecorder final : public Channel {
         inputs.clear();
         bundles.clear();
     }
+    // A new host sends from now on: a tick of the old one's snapshots names none of its own.
+    void forgetSnapshots() {
+        m_snapshots.clear();
+        newest_base.reset();
+        inputs_naming_no_snapshot = 0;
+    }
 
    private:
     void noteSent(Bytes const& dg) {
@@ -159,6 +165,15 @@ class ClientUplinkAcksTest : public ::testing::Test {
         std::filesystem::current_path(directory);
 
         m_wire.emplace(*m_udp);
+        startHost();
+    }
+    void TearDown() override {
+        m_client = {};
+        if (!m_old_directory.empty()) std::filesystem::current_path(m_old_directory);
+    }
+
+    // A host on the first map whose clock starts at zero, in place of the one before.
+    void startHost() {
         m_host.emplace(
             m_map, worldWithBots(), &*m_wire,
             [this](Loadout const& l, double x, double y) {
@@ -167,10 +182,6 @@ class ClientUplinkAcksTest : public ::testing::Test {
             256, 5);
         m_host->configureServerInfo("test", "flat", 8, /*local_player_is_playing=*/false);
         letBotsFire();
-    }
-    void TearDown() override {
-        m_client = {};
-        if (!m_old_directory.empty()) std::filesystem::current_path(m_old_directory);
     }
 
     // Starts the client on the map the host names `map_name` and waits until it is connected.
@@ -340,7 +351,8 @@ TEST_F(ClientUplinkAcksTest, ASpectatorOfAHostThatChangedItsMapBeforeNamesSnapsh
     EXPECT_TRUE(m_wire->newest_base.has_value()) << "so its snapshots are deltas";
 }
 
-// It has no body, so no Welcome but the raw one of the change tells it the new generation.
+// The Welcome of a map change comes twice, plain and reliable; without a body no spawn Welcome
+// follows.
 TEST_F(ClientUplinkAcksTest, ASpectatorNamesSnapshotsOfTheNewMapAfterAMapChange) {
     ASSERT_NO_FATAL_FAILURE(join("flat"));
     run(20);
@@ -397,6 +409,34 @@ TEST_F(ClientUplinkAcksTest, AfterAnOutageItAcksInTheNewEpochAndNothingDuringIt)
         EXPECT_EQ(m.acks.reliable.epoch, *m_wire->welcome_epoch);
     }
     expectRisingSnapshotTicks();
+}
+
+// The restarted host has the map generation the client holds, and a clock behind the old one's.
+TEST_F(ClientUplinkAcksTest, AfterAnOutageItNamesTheLowerTicksOfARestartedHost) {
+    ASSERT_NO_FATAL_FAILURE(join("flat"));
+    run(200);
+    ASSERT_FALSE(m_wire->inputs.empty());
+    std::optional<std::int64_t> const old_tick = m_wire->inputs.back().acks.snapshot_tick_ns;
+    ASSERT_TRUE(old_tick.has_value()) << "test setup";
+    std::uint32_t const generation = m_host->mapGeneration();
+    std::optional<std::uint32_t> const nonce = m_wire->hello_nonce;
+    m_wire->silent = true;
+    ASSERT_TRUE(until([&] { return m_wire->hello_nonce != nonce; }))
+        << "test setup: no outage was declared";
+
+    startHost();
+    ASSERT_EQ(m_host->mapGeneration(), generation) << "test setup";
+    m_wire->forget();
+    m_wire->forgetSnapshots();
+    m_wire->silent = false;
+    ASSERT_TRUE(until([&] {
+        return !m_wire->inputs.empty() && m_wire->inputs.back().acks.snapshot_tick_ns.has_value();
+    })) << "no snapshot of the new host was named";
+    EXPECT_LT(*m_wire->inputs.back().acks.snapshot_tick_ns, *old_tick)
+        << "it waited for the old host's tick";
+    run(50);
+    expectRisingSnapshotTicks();
+    EXPECT_TRUE(m_wire->newest_base.has_value()) << "so its snapshots are deltas";
 }
 
 }  // namespace
