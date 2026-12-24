@@ -13,12 +13,16 @@
 #include "gtest/gtest.h"
 #include "src/unbound/net/delay_stream.hpp"
 #include "src/unbound/net/messages.hpp"
+#include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
+#include "src/unbound/world/map_data.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/state/agent.hpp"
 #include "unbound/state/agent_presentation.hpp"
+#include "unbound/state/controls.hpp"
 #include "unbound/state/projectile.hpp"
 #include "unbound/state/world.hpp"
 
@@ -196,6 +200,44 @@ TEST(DelayRingTest, EveryBatchDecodesToTheWorldAfterItsFirstTick) {
         if (!b.key) ++deltas;
     }
     EXPECT_GT(deltas, 0u);
+}
+
+TEST(DelayRingTest, ASteppedFightWithRunningCooldownsDecodesToTheRecordedWorlds) {
+    GameMap const map = makeFlatMap();
+    WorldState world;
+    for (std::uint64_t id = 1; id <= 4; ++id)
+        world.agents.push_back(makeAgent(4000.0 * static_cast<double>(id), 3000.0, id));
+    DelayRing ring(2 * k_key_period);
+    std::vector<Bytes> recorded;
+    std::vector<bool> cooling;
+    for (int t = 0; t < k_key_period + 10 * k_batch; ++t) {
+        WorldInput in;
+        for (int i = 0; i < 4; ++i)
+            in.agent_inputs.push_back(i % 2 == 0 ? egoInput(t) : botInput(t));
+        world = stepWorld(world, in, map);
+        WorldPresentation const shown = presentationAt(t);
+        ring.tick(world, shown, 0);
+        recorded.push_back(serializeWorldState(world, k_delay_world_sections, &shown));
+        cooling.push_back(std::ranges::any_of(world.agents, [](PlayerState const& a) {
+            return a.live.slots.cooldown_remaining[a.live.slots.current] > 0 * ns;
+        }));
+    }
+    DelayWorldDecoder decoder;
+    std::size_t keys = 0;
+    std::size_t cooling_deltas = 0;
+    for (std::uint64_t n = 0; Bytes const* const held = ring.dueBatch(n, 0); ++n) {
+        DelayBatch const batch = decodeDelayBatch(*held);
+        std::optional<Bytes> const got = decoder.feed(batch);
+        ASSERT_TRUE(got.has_value()) << "batch " << n;
+        EXPECT_TRUE(*got == recorded.at(batch.first_tick)) << "tick " << batch.first_tick;
+        if (batch.key) {
+            ++keys;
+        } else if (cooling.at(batch.first_tick)) {
+            ++cooling_deltas;
+        }
+    }
+    EXPECT_GE(keys, 2U) << "test setup: no key after the first";
+    EXPECT_GT(cooling_deltas, 0U) << "test setup: no cooldown ran";
 }
 
 // ---- messages ----

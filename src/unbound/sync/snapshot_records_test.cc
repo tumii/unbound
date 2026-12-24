@@ -315,37 +315,6 @@ TEST(SnapshotRecordsTest, TailIsEmptyWithoutPresentationAndNonEmptyWithIt) {
         snapshotRecords(WorldState{}, SnapshotSections::k_presentation, &pres).tail.empty());
 }
 
-// narrowedRecords of a wider cut equals the narrower cut serialized directly, for every world
-// class: network records without their projectiles or explosions, and records without their
-// presentation.
-TEST(SnapshotRecordsTest, NarrowedRecordsEqualTheNarrowerCut) {
-    using S = SnapshotSections;
-    struct Narrowing {
-        S wider;
-        S narrower;
-        std::optional<std::uint64_t> owner;
-    };
-    S const net = S::k_per_viewer | S::k_expiry_ticks;
-    std::vector<Narrowing> const narrowings = {
-        {S::k_full | net, S::k_deployables | net, std::nullopt},
-        {S::k_full | net, S::k_deployables | net, std::uint64_t{3}},
-        {S::k_full | net, S::k_projectiles | net, std::uint64_t{7}},
-        {S::k_full | S::k_loadouts | S::k_presentation, S::k_full | S::k_loadouts, std::nullopt},
-        {S::k_full | S::k_presentation, S::k_explosions | S::k_presentation, std::nullopt},
-        {S::k_full, S::k_full, std::nullopt},
-    };
-    for (WorldCase const& c : worldClasses()) {
-        WorldPresentation const pres = presentationFor(c.world);
-        for (Narrowing const& n : narrowings) {
-            WorldPresentation const* p = hasSection(n.wider, S::k_presentation) ? &pres : nullptr;
-            EXPECT_EQ(narrowedRecords(snapshotRecords(c.world, n.wider, p, n.owner), n.narrower),
-                      snapshotRecords(c.world, n.narrower, p, n.owner))
-                << c.name << " wider " << static_cast<int>(n.wider) << " narrower "
-                << static_cast<int>(n.narrower);
-        }
-    }
-}
-
 // ---- spawn-identified keys ----
 
 /// The agents class with explosions and patches at distinct and shared spawn ticks; the first
@@ -405,16 +374,6 @@ TEST(SnapshotRecordsTest, ExplosionAndPatchKeysAreSpawnRecordKeysUnderEveryNetwo
                 << static_cast<int>(mask);
         }
     }
-}
-
-TEST(SnapshotRecordsTest, NarrowedRecordsKeepSpawnRecordKeys) {
-    using S = SnapshotSections;
-    WorldState const w = spawnKeyedWorld();
-    S const net = S::k_per_viewer | S::k_expiry_ticks;
-    SnapshotRecords const full = snapshotRecords(w, S::k_full | net);
-    SnapshotRecords const narrowed = narrowedRecords(full, S::k_explosions | net);
-    EXPECT_EQ(sectionKeys(narrowed, RecordSection::k_explosions), explosionSpawnKeys(w));
-    EXPECT_EQ(sectionKeys(narrowed, RecordSection::k_rubber_patches), patchSpawnKeys(w));
 }
 
 TEST(SnapshotRecordsTest, RemovingTheFirstExplosionOrPatchLeavesEveryOtherRecordAsItWas) {

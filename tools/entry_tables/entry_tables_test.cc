@@ -35,8 +35,11 @@ using S = SnapshotSections;
 
 /// The base age of a snapshot entry in play.
 constexpr std::int64_t k_base_age_ns = 150'000'000;
-/// The most an entry may take of the byte coding's size.
-constexpr double k_most_of_byte_coding = 0.545;
+/// The mean bytes of a public entry, base k_base_age_ns old, of the training files in the order of
+/// k_corpus_files, as the zero runs and literals of its fields' differences from a prediction.
+constexpr std::array<double, k_corpus_files.size()> k_run_coded_means = {35.83, 26.86};
+/// The most an entry may take of that size.
+constexpr double k_most_of_run_coding = 0.545;
 
 /// The committed training files, in the order of k_corpus_files.
 std::vector<Corpus> const& committedCorpora() {
@@ -214,7 +217,7 @@ TEST(MeanEntryBytesTest, AnUnchangedAgentCostsItsKeyAndOneByteAndANewOneNothing)
 }
 
 /// The mean bytes of the same entries as meanEntryBytes', written by appendRecordEntry.
-double meanByteCodedEntry(Corpus const& corpus) {
+double meanAppendedEntry(Corpus const& corpus) {
     std::vector<CorpusPair> const pairs = corpusPairs(corpus, k_base_age_ns);
     Bytes entries;
     for (CorpusPair const& pair : pairs) {
@@ -226,18 +229,18 @@ double meanByteCodedEntry(Corpus const& corpus) {
         appendRecordEntry(
             entries, RecordSection::k_agents, &base, target, AgentEntryCoding::k_fields,
             RecordHeads{
-                .base = {.sections = k_network_sections, .tick_ns = pair.base_tick_ns},
+                .base = SnapshotHead{.sections = k_network_sections, .tick_ns = pair.base_tick_ns},
                 .target = {.sections = k_network_sections, .tick_ns = pair.target_tick_ns}});
     }
     return static_cast<double>(entries.size()) / static_cast<double>(pairs.size());
 }
 
-TEST(MeanEntryBytesTest, EntriesTakeAboutHalfOfTheByteCodingAlsoOnAMapTheTableNeverSaw) {
+TEST(MeanEntryBytesTest, EntriesTakeAboutHalfOfTheRunCodingAlsoOnAMapTheTableNeverSaw) {
     std::vector<Corpus> const& corpora = committedCorpora();
     ASSERT_EQ(corpora.size(), 2U);
     for (std::size_t i = 0; i < corpora.size(); ++i) {
         SCOPED_TRACE(k_corpus_files.at(i));
-        double const most = k_most_of_byte_coding * meanByteCodedEntry(corpora[i]);
+        double const most = k_most_of_run_coding * k_run_coded_means.at(i);
         AgentModel const other = trainAgentModel(std::span(corpora).subspan(1 - i, 1));
         double const shipped_mean = meanEntryBytes(corpora[i], shippedAgentModel(), k_base_age_ns);
         double const other_mean = meanEntryBytes(corpora[i], other, k_base_age_ns);
@@ -245,6 +248,8 @@ TEST(MeanEntryBytesTest, EntriesTakeAboutHalfOfTheByteCodingAlsoOnAMapTheTableNe
         EXPECT_LE(shipped_mean, most);
         EXPECT_GT(other_mean, 0.0);
         EXPECT_LE(other_mean, most);
+        EXPECT_DOUBLE_EQ(meanAppendedEntry(corpora[i]), shipped_mean)
+            << "the wire's entries are not the measured ones";
     }
 }
 

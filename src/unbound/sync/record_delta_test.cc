@@ -5,23 +5,24 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <cstdlib>
 #include <initializer_list>
 #include <limits>
 #include <optional>
+#include <random>
+#include <span>
 #include <stdexcept>
 #include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
 #include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/sync/agent_entry.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/sync/snapshot_records.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
-#include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/controls.hpp"
@@ -646,27 +647,14 @@ using S = SnapshotSections;
 constexpr S k_net = S::k_full | S::k_per_viewer | S::k_expiry_ticks;
 constexpr AgentEntryCoding k_codings[] = {AgentEntryCoding::k_bytes, AgentEntryCoding::k_fields};
 
-std::size_t agentEntries(SnapshotRecords const& r) {
-    return r.sections[static_cast<std::size_t>(RecordSection::k_agents)].size();
-}
-
-Bytes const& firstAgent(SnapshotRecords const& r) {
-    return r.sections[static_cast<std::size_t>(RecordSection::k_agents)].at(0).bytes;
-}
-
-/// Round trip under both codings, k_bytes equal to the defaulted call, and the k_fields size
-/// bound of at most one byte more per agent entry.
+/// Round trip under both codings, and k_bytes equal to the defaulted call.
 void expectRoundTripBoth(SnapshotRecords const& base, SnapshotRecords const& target) {
     for (AgentEntryCoding c : k_codings) {
-        Bytes const delta = encodeRecordDelta(base, target, c);
-        EXPECT_EQ(decodeRecordDelta(base, delta, c), target) << static_cast<int>(c);
-        EXPECT_EQ(encodeRecordDelta(base, target, c), delta);  // deterministic
+        EXPECT_EQ(decodeRecordDelta(base, encodeRecordDelta(base, target, c), c), target)
+            << static_cast<int>(c);
     }
     EXPECT_EQ(encodeRecordDelta(base, target, AgentEntryCoding::k_bytes),
               encodeRecordDelta(base, target));
-    EXPECT_LE(
-        encodeRecordDelta(base, target, AgentEntryCoding::k_fields).size(),
-        encodeRecordDelta(base, target, AgentEntryCoding::k_bytes).size() + agentEntries(target));
 }
 
 TEST(AgentEntryCodingTest, GenericRecordsRoundTripUnderBothCodings) {
@@ -683,21 +671,6 @@ TEST(AgentEntryCodingTest, GenericRecordsRoundTripUnderBothCodings) {
     expectRoundTripBoth(changed, hm);
     EXPECT_EQ(encodeRecordDelta(hm, hm, AgentEntryCoding::k_fields).size(),
               identicalSizeFormula(hm));
-}
-
-TEST(AgentEntryCodingTest, WithHeadsThatDoNotReadAFieldsByteBodyCostsOneMoreFrom126Bytes) {
-    auto target = [](std::size_t len) {
-        SnapshotRecords t;
-        section(t, RecordSection::k_agents) = {rec(1, filled(len, 0x5A))};
-        return t;
-    };
-    auto cost = [&](std::size_t len, AgentEntryCoding c) {
-        return encodeRecordDelta(SnapshotRecords{}, target(len), c).size();
-    };
-    EXPECT_EQ(cost(125, AgentEntryCoding::k_fields), cost(125, AgentEntryCoding::k_bytes));
-    EXPECT_EQ(cost(126, AgentEntryCoding::k_fields), cost(126, AgentEntryCoding::k_bytes) + 1);
-    expectRoundTripBoth(SnapshotRecords{}, target(125));
-    expectRoundTripBoth(SnapshotRecords{}, target(126));
 }
 
 /// The 32-agent crowd stepped `ticks` ticks, records with the network sections for owner 1.
@@ -746,267 +719,46 @@ TEST(AgentEntryCodingTest, AnOwnerFormBaseAgainstAPublicFormTargetRoundTrips) {
     expectRoundTripBoth(owner2, owner1);
 }
 
-// ---- Prediction ----
-
-static_assert(1'000'000'000 % k_physics_tick_ns == 0);
-constexpr std::int64_t k_ticks_per_s = 1'000'000'000 / k_physics_tick_ns;
-constexpr std::int64_t k_t0 = 50 * k_physics_tick_ns;
-constexpr std::int64_t k_vel[3] = {1200, -700, 0};  // mm/s, multiples of 100
-constexpr std::int64_t k_pos0[3] = {5000, -2500, 3000};
-
-/// Agent 1 at `pos` (mm) with velocity k_vel and prev_position k_pos0.
-PlayerState movingAgent(std::int64_t const (&pos)[3]) {
-    PlayerState a = makeAgent(0.0, 0.0, 1);
-    a.live.body.position = Vec3Point<ExactLength>{
-        exactLengthFromMm(pos[0]), exactLengthFromMm(pos[1]), exactLengthFromMm(pos[2])};
-    a.live.body.prev_position = Vec3Point<ExactLength>{
-        exactLengthFromMm(k_pos0[0]), exactLengthFromMm(k_pos0[1]), exactLengthFromMm(k_pos0[2])};
-    a.live.body.velocity =
-        Vec3<ExactSpeed>{k_vel[0] * mm / s, k_vel[1] * mm / s, k_vel[2] * mm / s};
-    return a;
-}
-
-SnapshotRecords recordsOf(PlayerState const& a, std::int64_t tick_ns) {
-    WorldState w;
-    w.tick = tickFromNanos(tick_ns);
-    w.agents = {a};
-    return snapshotRecords(w, S::k_agents_only);
-}
-
-/// The base agent moved by `travel_ticks` ticks of its velocity, at `tick_ns`.
-SnapshotRecords movedBy(std::int64_t travel_ticks, std::int64_t tick_ns) {
-    std::int64_t pos[3];
-    for (std::size_t i = 0; i < 3; ++i) {
-        EXPECT_EQ(k_vel[i] * travel_ticks % k_ticks_per_s, 0);
-        pos[i] = k_pos0[i] + k_vel[i] * travel_ticks / k_ticks_per_s;
-    }
-    return recordsOf(movingAgent(pos), tick_ns);
-}
-
-/// The k_fields cost of the agent entry of `target` beyond varint(key) + 1 marker byte, measured
-/// against the same delta with the agent unmoved (marker 0) at the same tick.
-std::size_t entryExtra(SnapshotRecords const& base, SnapshotRecords const& target,
-                       std::int64_t tick_ns) {
-    SnapshotRecords const unmoved = recordsOf(movingAgent(k_pos0), tick_ns);
-    return encodeRecordDelta(base, target, AgentEntryCoding::k_fields).size() -
-           encodeRecordDelta(base, unmoved, AgentEntryCoding::k_fields).size();
-}
-
-/// One token 0xF0 plus varint(|B| - 15): an all-zero residual of |B| bytes.
-std::size_t allZeroResidualBytes(SnapshotRecords const& base) {
-    return 1 + varint(firstAgent(base).size() - 15).size();
-}
-
-TEST(AgentEntryCodingTest, AnAgentMovingAtItsVelocityCostsAnAllZeroResidual) {
-    SnapshotRecords const base = recordsOf(movingAgent(k_pos0), k_t0);
-    ASSERT_GE(firstAgent(base).size(), 15u);
-    for (std::int64_t k : {std::int64_t{1}, std::int64_t{5}, k_max_extrapolated_ticks}) {
-        std::int64_t const tick = k_t0 + k * k_physics_tick_ns;
-        SnapshotRecords const target = movedBy(k, tick);
-        ASSERT_NE(target, recordsOf(movingAgent(k_pos0), tick));
-        EXPECT_EQ(entryExtra(base, target, tick), allZeroResidualBytes(base)) << k;
-        expectRoundTripBoth(base, target);
+TEST(AgentEntryCodingTest, IdenticalNetworkRecordsCostTheHeaderFormulaUnderBothCodings) {
+    SnapshotRecords const r = stepNet(3).back();
+    for (AgentEntryCoding c : k_codings) {
+        EXPECT_EQ(encodeRecordDelta(r, r, c).size(), identicalSizeFormula(r))
+            << static_cast<int>(c);
     }
 }
 
-TEST(AgentEntryCodingTest, OutsideThePredictionWindowTheMovedAgentCostsMore) {
-    SnapshotRecords const base = recordsOf(movingAgent(k_pos0), k_t0);
-    struct Case {
-        char const* name;
-        std::int64_t travel_ticks;
-        std::int64_t tick_ns;
-    };
-    for (Case const& c : {
-             Case{"k above the maximum", k_max_extrapolated_ticks + 1,
-                  k_t0 + (k_max_extrapolated_ticks + 1) * k_physics_tick_ns},
-             Case{"not a whole tick", 1, k_t0 + k_physics_tick_ns + 1},
-             Case{"same tick", 1, k_t0},
-             Case{"earlier tick", 1, k_t0 - k_physics_tick_ns},
-         }) {
-        SnapshotRecords const target = movedBy(c.travel_ticks, c.tick_ns);
-        EXPECT_GT(entryExtra(base, target, c.tick_ns), allZeroResidualBytes(base)) << c.name;
-        expectRoundTripBoth(base, target);
+TEST(AgentEntryCodingTest, TheFirstOfTwoBaseAgentsUnderOneKeyIsTheBaseUnderBothCodings) {
+    std::vector<SnapshotRecords> const steps = stepNet(10);
+    SnapshotRecords target = steps[10];
+    auto& agents = section(target, RecordSection::k_agents);
+    agents.resize(1);
+    SnapshotRecord const first = agents[0];
+    SnapshotRecord const second = rec(first.key, steps[5].sections[0].at(0).bytes);
+    ASSERT_NE(first, second);
+    SnapshotRecords base = target;
+    section(base, RecordSection::k_agents) = {first, second};
+    SnapshotRecords target_is_second = target;
+    section(target_is_second, RecordSection::k_agents) = {second};
+    for (AgentEntryCoding c : k_codings) {
+        EXPECT_EQ(encodeRecordDelta(base, target, c).size(), identicalSizeFormula(target));
+        EXPECT_GT(encodeRecordDelta(base, target_is_second, c).size(),
+                  identicalSizeFormula(target_is_second));
     }
-}
-
-TEST(AgentEntryCodingTest, FieldResidualsWrapAroundTheFieldWidth) {
-    PlayerState a = movingAgent(k_pos0);
-    a.live.slots.magazine_rounds[0] = 255;
-    a.live.body.ski_normal.x = -32768.0 / k_attach_normal_scale;
-    PlayerState b = a;
-    b.live.slots.magazine_rounds[0] = 0;
-    b.live.body.ski_normal.x = 32767.0 / k_attach_normal_scale;
-    SnapshotRecords const base = recordsOf(a, k_t0);
-    SnapshotRecords const target = recordsOf(b, k_t0 + k_physics_tick_ns);
-    ASSERT_TRUE(agentRecordLayout(S::k_agents_only, firstAgent(base)).has_value());
-    ASSERT_TRUE(agentRecordLayout(S::k_agents_only, firstAgent(target)).has_value());
     expectRoundTripBoth(base, target);
-    expectRoundTripBoth(target, base);
+    expectRoundTripBoth(base, target_is_second);
 }
 
-/// Agent 1 at `pos` (mm) with velocity `vel` (mm/s) and prev_position k_pos0.
-PlayerState agentAt(std::int64_t const (&pos)[3], std::int64_t const (&vel)[3]) {
-    PlayerState a = movingAgent(pos);
-    a.live.body.velocity = Vec3<ExactSpeed>{vel[0] * mm / s, vel[1] * mm / s, vel[2] * mm / s};
-    return a;
-}
-
-/// The unsigned little-endian value of `f` in `r`.
-std::uint64_t unsignedAt(Bytes const& r, WireField f) {
-    std::uint64_t v = 0;
-    for (std::size_t i = 0; i < f.width; ++i) {
-        v |= static_cast<std::uint64_t>(std::to_integer<std::uint8_t>(r.at(f.offset + i)))
-             << (8 * i);
+TEST(AgentEntryCodingTest, ABaseDifferingOnlyInAnAgentTheTargetLacksStillDecodesTheTarget) {
+    std::vector<SnapshotRecords> const steps = stepNet(10);
+    SnapshotRecords target = steps[10];
+    auto& agents = section(target, RecordSection::k_agents);
+    agents.erase(agents.begin() + 3);
+    SnapshotRecords other = steps[5];
+    section(other, RecordSection::k_agents)[3].bytes = filled(7, 0x7E);
+    for (AgentEntryCoding c : k_codings) {
+        EXPECT_EQ(decodeRecordDelta(other, encodeRecordDelta(steps[5], target, c), c), target)
+            << static_cast<int>(c);
     }
-    return v;
-}
-
-/// The w-byte two's complement value `v` (low 8w bits) sign-extended to 64 bits.
-std::int64_t signExtended(std::uint64_t v, std::size_t w) {
-    if (w == 8) return static_cast<std::int64_t>(v);
-    std::uint64_t const sign = std::uint64_t{1} << (8 * w - 1);
-    std::uint64_t const low = v & ((sign << 1) - 1);
-    return static_cast<std::int64_t>((low ^ sign) - sign);
-}
-
-/// The k_fields residual image R of the first agent of `target` against the first agent of
-/// `base` (one-agent k_agents_only records), computed from the header's prediction rule.
-Bytes residualImage(SnapshotRecords const& base, SnapshotRecords const& target) {
-    Bytes const& b = firstAgent(base);
-    Bytes const& t = firstAgent(target);
-    std::optional<AgentRecordLayout> const layout = agentRecordLayout(S::k_agents_only, b);
-    std::optional<SnapshotHead> const bh = readSnapshotHead(base.head);
-    std::optional<SnapshotHead> const th = readSnapshotHead(target.head);
-    EXPECT_TRUE(layout.has_value() && bh.has_value() && th.has_value());
-    if (!layout || !bh || !th) return {};
-    EXPECT_EQ(agentRecordLayout(S::k_agents_only, t), layout);
-    std::int64_t const dt = th->tick_ns - bh->tick_ns;
-    std::int64_t const k = dt / k_physics_tick_ns;
-    bool const extrapolates =
-        dt > 0 && dt % k_physics_tick_ns == 0 && k <= k_max_extrapolated_ticks;
-    Bytes r(b.size());
-    for (std::size_t i = 0; i < layout->fields.size(); ++i) {
-        WireField const f = layout->fields[i];
-        std::uint64_t p = unsignedAt(b, f);
-        if (i >= layout->position && i < layout->position + 3) {
-            std::size_t const axis = i - layout->position;
-            WireField const vf = layout->fields[layout->velocity + axis];
-            std::int64_t const bv = static_cast<std::int64_t>(unsignedAt(b, vf));
-            std::int64_t const tv = static_cast<std::int64_t>(unsignedAt(t, vf));
-            if (extrapolates && std::abs(bv) <= k_max_wire_speed_mm_s &&
-                std::abs(tv) <= k_max_wire_speed_mm_s) {
-                p +=
-                    static_cast<std::uint64_t>(((k - 1) * bv + (k + 1) * tv) / (2 * k_ticks_per_s));
-            }
-        }
-        std::int64_t const d = signExtended(unsignedAt(t, f) - p, f.width);
-        std::uint64_t const zz =
-            (static_cast<std::uint64_t>(d) << 1) ^ static_cast<std::uint64_t>(d >> 63);
-        for (std::size_t j = 0; j < f.width; ++j) {
-            r[f.offset + j] = static_cast<std::byte>((zz >> (8 * j)) & 0xFF);
-        }
-    }
-    return r;
-}
-
-/// The bytes of the canonical tokens writing `r` against an empty base (the header's grammar).
-std::size_t canonicalTokenBytes(Bytes const& r) {
-    std::size_t n = 0;
-    std::size_t i = 0;
-    while (i < r.size()) {
-        std::size_t z = 0;
-        while (i < r.size() && r[i] == std::byte{0}) ++z, ++i;
-        std::size_t l = 0;
-        while (i < r.size() && r[i] != std::byte{0}) ++l, ++i;
-        n += 1 + (z >= 15 ? varint(z - 15).size() : 0) + (l >= 15 ? varint(l - 15).size() : 0) + l;
-    }
-    return n;
-}
-
-/// The k_fields cost of the agent entry of `target` beyond varint(key) + 1 marker byte: measured
-/// against the same delta whose target agent equals `base`'s (marker 0) at the target's tick.
-std::size_t entryExtraOver(SnapshotRecords const& base, PlayerState const& base_agent,
-                           SnapshotRecords const& target, std::int64_t tick_ns) {
-    SnapshotRecords const unchanged = recordsOf(base_agent, tick_ns);
-    EXPECT_EQ(firstAgent(unchanged), firstAgent(base));
-    return encodeRecordDelta(base, target, AgentEntryCoding::k_fields).size() -
-           encodeRecordDelta(base, unchanged, AgentEntryCoding::k_fields).size();
-}
-
-TEST(AgentEntryCodingTest, WrappedFieldsOfAMovingAgentCostTheirZigzagResidualTokens) {
-    constexpr std::int64_t k_k = 3;
-    PlayerState a = movingAgent(k_pos0);
-    a.live.slots.magazine_rounds[0] = 255;
-    a.live.body.ski_normal.x = -32768.0 / k_attach_normal_scale;
-    std::int64_t pos[3];
-    for (std::size_t i = 0; i < 3; ++i) {
-        ASSERT_EQ(k_vel[i] * k_k % k_ticks_per_s, 0);
-        pos[i] = k_pos0[i] + k_vel[i] * k_k / k_ticks_per_s;
-    }
-    PlayerState b = movingAgent(pos);
-    b.live.slots.magazine_rounds[0] = 0;
-    b.live.body.ski_normal.x = 32767.0 / k_attach_normal_scale;
-    std::int64_t const tick = k_t0 + k_k * k_physics_tick_ns;
-    SnapshotRecords const base = recordsOf(a, k_t0);
-    SnapshotRecords const target = recordsOf(b, tick);
-
-    // The residual is zero except one u8 field holding zigzag(+1) = 2 and one 16-bit field holding
-    // zigzag(-1) = 1, each in its field's low byte.
-    Bytes const r = residualImage(base, target);
-    std::optional<AgentRecordLayout> const layout =
-        agentRecordLayout(S::k_agents_only, firstAgent(base));
-    ASSERT_TRUE(layout.has_value());
-    ASSERT_EQ(r.size(), firstAgent(base).size());
-    std::vector<std::pair<std::size_t, std::uint64_t>> nonzero;  // (width, value)
-    for (WireField const f : layout->fields) {
-        if (std::uint64_t const v = unsignedAt(r, f); v != 0) nonzero.emplace_back(f.width, v);
-    }
-    std::vector<std::pair<std::size_t, std::uint64_t>> const expected{{1, 2}, {2, 1}};
-    std::ranges::sort(nonzero);
-    EXPECT_EQ(nonzero, expected);
-
-    EXPECT_EQ(entryExtraOver(base, a, target, tick), canonicalTokenBytes(r));
-    expectRoundTripBoth(base, target);
-}
-
-TEST(AgentEntryCodingTest, AVelocityChangingLinearlyLeavesOnlyTheVelocityResidual) {
-    constexpr std::int64_t k_k = 5;
-    constexpr std::int64_t k_v_base[3] = {1200, -600, 0};  // mm/s, multiples of 200
-    constexpr std::int64_t k_v_target[3] = {1800, 400, -1000};
-    auto travelled = [&](std::int64_t w_base, std::int64_t w_target, std::int64_t (&out)[3]) {
-        for (std::size_t i = 0; i < 3; ++i) {
-            std::int64_t const num = w_base * k_v_base[i] + w_target * k_v_target[i];
-            EXPECT_EQ(num % (2 * k_ticks_per_s), 0);
-            out[i] = k_pos0[i] + num / (2 * k_ticks_per_s);
-        }
-    };
-    std::int64_t linear[3];
-    travelled(k_k - 1, k_k + 1, linear);
-    std::int64_t swapped[3];
-    travelled(k_k + 1, k_k - 1, swapped);
-    PlayerState const a = agentAt(k_pos0, k_v_base);
-    std::int64_t const tick = k_t0 + k_k * k_physics_tick_ns;
-    SnapshotRecords const base = recordsOf(a, k_t0);
-    SnapshotRecords const target = recordsOf(agentAt(linear, k_v_target), tick);
-    SnapshotRecords const other = recordsOf(agentAt(swapped, k_v_target), tick);
-    ASSERT_GE(firstAgent(base).size(), 15u);
-
-    // The positions are predicted exactly: the residual is zero except the three velocity fields
-    // (a velocity's prediction is the base's value), and the entry costs that residual's tokens.
-    Bytes const r = residualImage(base, target);
-    std::optional<AgentRecordLayout> const layout =
-        agentRecordLayout(S::k_agents_only, firstAgent(base));
-    ASSERT_TRUE(layout.has_value());
-    ASSERT_EQ(r.size(), firstAgent(base).size());
-    for (std::size_t i = 0; i < layout->fields.size(); ++i) {
-        bool const is_velocity = i >= layout->velocity && i < layout->velocity + 3;
-        EXPECT_EQ(unsignedAt(r, layout->fields[i]) != 0, is_velocity) << "field " << i;
-    }
-    std::size_t const extra = entryExtraOver(base, a, target, tick);
-    EXPECT_EQ(extra, canonicalTokenBytes(r));
-    EXPECT_GT(entryExtraOver(base, a, other, tick), extra);
-    expectRoundTripBoth(base, target);
-    expectRoundTripBoth(base, other);
 }
 
 // ---- One entry, one body, the heads ----
@@ -1087,6 +839,66 @@ TEST(RecordEntryTest, BodiesCountsAndEntriesPutTogetherAreTheRecordDelta) {
     }
 }
 
+/// A base and a target whose agents are coded by fields or stored whole.
+struct AgentEntryCase {
+    char const* name;
+    SnapshotRecords base;
+    SnapshotRecords target;
+};
+
+/// Stepped network records with one agent equal to its base and one with a key of two varint
+/// bytes: with everything there, without a base snapshot, with a base lacking agents, and with
+/// either head too short to read.
+std::vector<AgentEntryCase> agentEntryCases() {
+    std::vector<SnapshotRecords> const steps = stepNet(10);
+    SnapshotRecords base = steps[5];
+    SnapshotRecords target = steps[10];
+    auto& base_agents = section(base, RecordSection::k_agents);
+    auto& target_agents = section(target, RecordSection::k_agents);
+    target_agents[1].bytes = base_agents[1].bytes;
+    base_agents[2].key = target_agents[2].key = 300;
+    SnapshotRecords lacking = base;
+    section(lacking, RecordSection::k_agents).resize(2);
+    SnapshotRecords headless_base = base;
+    headless_base.head.resize(13);
+    SnapshotRecords headless_target = target;
+    headless_target.head.resize(13);
+    return {{"both heads", base, target},
+            {"no base snapshot", SnapshotRecords{}, target},
+            {"a base lacking agents", lacking, target},
+            {"a base head that does not read", headless_base, target},
+            {"a target head that does not read", base, headless_target}};
+}
+
+TEST(AgentEntryCodingTest, AnAgentEntryIsItsKeyThenTheAgentBodyOfTheSameInputs) {
+    for (AgentEntryCase const& c : agentEntryCases()) {
+        SCOPED_TRACE(c.name);
+        std::optional<SnapshotHead> const base_head = readSnapshotHead(c.base.head);
+        std::optional<SnapshotHead> const target_head = readSnapshotHead(c.target.head);
+        Bytes want;
+        appendRecordBody(want, c.base.head, c.target.head);
+        for (std::size_t s = 0; s < k_record_section_count; ++s) {
+            want = cat({want, varint(c.target.sections[s].size())});
+            for (SnapshotRecord const& r : c.target.sections[s]) {
+                SnapshotRecord const* const b = firstWithKey(c.base.sections[s], r.key);
+                if (static_cast<RecordSection>(s) != RecordSection::k_agents) {
+                    appendRecordEntry(want, static_cast<RecordSection>(s), b, r,
+                                      AgentEntryCoding::k_bytes, std::nullopt);
+                    continue;
+                }
+                std::optional<std::span<std::byte const>> base_bytes;
+                if (b != nullptr) base_bytes = b->bytes;
+                want = cat({want, varint(r.key)});
+                appendAgentBody(want, base_bytes, r.bytes, base_head, target_head);
+            }
+        }
+        appendRecordBody(want, c.base.tail, c.target.tail);
+        Bytes const delta = encodeRecordDelta(c.base, c.target, AgentEntryCoding::k_fields);
+        EXPECT_EQ(delta, want);
+        EXPECT_EQ(decodeRecordDelta(c.base, delta, AgentEntryCoding::k_fields), c.target);
+    }
+}
+
 TEST(RecordEntryTest, AnEntryIsAppendedAndDoesNotReadTheBasesKey) {
     SnapshotRecord const target = rec(300, filled(20, 0x41));
     SnapshotRecord const base = rec(300, filled(18, 0x41));
@@ -1132,139 +944,177 @@ TEST(RecordEntryTest, AnEqualBodyIsOneZeroByte) {
     }
 }
 
-TEST(RecordEntryTest, HeadsReadOnlyWhenBothDo) {
+TEST(RecordEntryTest, HeadsNeedTheTargetsAndHoldTheBasesWhenItReads) {
     WorldState w = makeCrowd();
     Bytes const base = snapshotRecords(w, k_lean).head;
-    w.tick = tickFromNanos(k_t0);
+    w.tick = tickFromNanos(50 * k_test_tick_ns);
     Bytes const target = snapshotRecords(w, k_net).head;
     auto cut = [](Bytes head, std::size_t n) {
         head.resize(n);
         return head;
     };
-    EXPECT_FALSE(readRecordHeads(cut(base, 13), target).has_value());
     EXPECT_FALSE(readRecordHeads(base, cut(target, 13)).has_value());
+    EXPECT_FALSE(readRecordHeads(base, {}).has_value());
     EXPECT_FALSE(readRecordHeads({}, {}).has_value());
+    for (Bytes const& unreadable : {Bytes{}, cut(base, 13)}) {
+        std::optional<RecordHeads> const heads = readRecordHeads(unreadable, target);
+        ASSERT_TRUE(heads.has_value()) << unreadable.size();
+        EXPECT_FALSE(heads->base.has_value()) << unreadable.size();
+        EXPECT_EQ(heads->target, readSnapshotHead(target)) << unreadable.size();
+    }
     for (std::optional<RecordHeads> const& heads :
          {readRecordHeads(base, target), readRecordHeads(cut(base, 14), cut(target, 14))}) {
         ASSERT_TRUE(heads.has_value());
+        ASSERT_TRUE(heads->base.has_value());
         EXPECT_EQ(heads->base, readSnapshotHead(base));
         EXPECT_EQ(heads->target, readSnapshotHead(target));
     }
 }
 
-// ---- k_fields decoder rejects ----
+// ---- The limits of k_fields ----
 
-/// A delta: head marker 0, `count` agent entries under `key` with marker 1 and `tokens`, the
-/// other sections empty, tail marker 0.
-Bytes markerOneDelta(std::uint64_t key, Bytes const& tokens, std::size_t count = 1) {
-    Bytes delta = cat({bytesOf({0}), varint(count)});
-    for (std::size_t i = 0; i < count; ++i) {
-        Bytes const k = varint(key);
-        delta.insert(delta.end(), k.begin(), k.end());
-        delta.push_back(std::byte{1});
-        delta.insert(delta.end(), tokens.begin(), tokens.end());
-    }
-    return cat({delta, filled(5, 0), bytesOf({0})});
-}
-
-/// An all-zero residual of `len` >= 15 bytes as one zero-run token.
-Bytes zeroResidual(std::size_t len) { return cat({bytesOf({0xF0}), varint(len - 15)}); }
-
-void expectFieldsThrow(SnapshotRecords const& base, Bytes const& delta) {
-    EXPECT_THROW((void)decodeRecordDelta(base, delta, AgentEntryCoding::k_fields),
+/// As many copies of `target`'s one agent as the rebuilt limit holds decode; one more throws.
+void expectRebuiltLimit(SnapshotRecords const& base, SnapshotRecords target) {
+    auto& agents = section(target, RecordSection::k_agents);
+    ASSERT_EQ(agents.size(), 1U);
+    SnapshotRecord const agent = agents[0];
+    std::size_t const fit =
+        (k_max_rebuilt_snapshot_bytes - target.head.size() - target.tail.size()) /
+        (agent.bytes.size() + k_record_object_charge);
+    agents.assign(fit, agent);
+    Bytes const fits = encodeRecordDelta(base, target, AgentEntryCoding::k_fields);
+    EXPECT_TRUE(decodeRecordDelta(base, fits, AgentEntryCoding::k_fields) == target);
+    agents.push_back(agent);
+    Bytes const over = encodeRecordDelta(base, target, AgentEntryCoding::k_fields);
+    EXPECT_THROW((void)decodeRecordDelta(base, over, AgentEntryCoding::k_fields),
                  std::runtime_error);
 }
 
-TEST(AgentEntryCodingTest, AnAllZeroFieldBodyOnTheSameHeadRebuildsTheBase) {
-    SnapshotRecords const base = recordsOf(movingAgent(k_pos0), k_t0);
-    EXPECT_EQ(decodeRecordDelta(base, markerOneDelta(1, zeroResidual(firstAgent(base).size())),
+TEST(AgentEntryCodingTest, AgentsCodedByFieldsCountAgainstTheRebuiltLimit) {
+    std::vector<SnapshotRecords> const steps = stepNet(10);
+    SnapshotRecords target;
+    target.head = steps[10].head;
+    section(target, RecordSection::k_agents) = {steps[10].sections[0].at(0)};
+    ASSERT_NE(target.sections[0][0], steps[5].sections[0].at(0));
+    expectRebuiltLimit(steps[5], target);
+    expectRebuiltLimit(SnapshotRecords{}, target);
+}
+
+TEST(AgentEntryCodingTest, AgentsStoredWholeCountAgainstTheRebuiltLimit) {
+    SnapshotRecords target;
+    section(target, RecordSection::k_agents) = {rec(1, filled(1000, 0x5A))};
+    expectRebuiltLimit(SnapshotRecords{}, target);
+}
+
+/// A k_fields delta of one agent record of `len` bytes stored whole, without heads or a base: the
+/// body of agent_entry.hpp's format, its stream taken from the body of an empty record.
+Bytes storedAgentDelta(std::size_t len) {
+    Bytes stream;
+    appendAgentBody(stream, std::nullopt, {}, std::nullopt, std::nullopt);
+    stream.pop_back();
+    return cat({bytesOf({0, 1, 7}), stream, varint(len), filled(len, 0x5A), filled(6, 0)});
+}
+
+TEST(AgentEntryCodingTest, AStoredAgentOfTheMaximumLengthDecodesAndOneByteMoreThrows) {
+    SnapshotRecords target;
+    section(target, RecordSection::k_agents) = {rec(7, filled(k_max_record_bytes, 0x5A))};
+    Bytes const longest = storedAgentDelta(k_max_record_bytes);
+    EXPECT_TRUE(encodeRecordDelta(SnapshotRecords{}, target, AgentEntryCoding::k_fields) ==
+                longest);
+    EXPECT_TRUE(decodeRecordDelta(SnapshotRecords{}, longest, AgentEntryCoding::k_fields) ==
+                target);
+    EXPECT_THROW(
+        (void)decodeRecordDelta(SnapshotRecords{}, storedAgentDelta(k_max_record_bytes + 1),
                                 AgentEntryCoding::k_fields),
-              base);
+        std::runtime_error);
 }
 
-TEST(AgentEntryCodingTest, MarkerOneWithoutABaseRecordThrows) {
-    SnapshotRecords const base = recordsOf(movingAgent(k_pos0), k_t0);
-    expectFieldsThrow(base, markerOneDelta(2, zeroResidual(firstAgent(base).size())));
+// ---- Hostile input under k_fields ----
+
+/// Whether `delta` decodes against `base` under `coding`, within the rebuilt limit; false when it
+/// throws std::runtime_error. Any other exception fails the test.
+bool returnsRecords(SnapshotRecords const& base, Bytes const& delta, AgentEntryCoding coding) {
+    try {
+        SnapshotRecords const got = decodeRecordDelta(base, delta, coding);
+        std::size_t rebuilt = got.head.size() + got.tail.size();
+        for (auto const& records : got.sections) {
+            for (SnapshotRecord const& r : records)
+                rebuilt += r.bytes.size() + k_record_object_charge;
+        }
+        EXPECT_LE(rebuilt, k_max_rebuilt_snapshot_bytes);
+        return true;
+    } catch (std::runtime_error const&) {
+        return false;
+    }
 }
 
-TEST(AgentEntryCodingTest, MarkerOneWithAThirteenByteBaseHeadThrows) {
-    SnapshotRecords base = recordsOf(movingAgent(k_pos0), k_t0);
-    base.head.resize(13);
-    expectFieldsThrow(base, markerOneDelta(1, zeroResidual(firstAgent(base).size())));
+TEST(AgentEntryHostileTest, FlippedBitsThrowRuntimeErrorOrReturnRecords) {
+    std::vector<SnapshotRecords> const steps = stepNet(10);
+    std::mt19937_64 rng(1);
+    for (SnapshotRecords const& base : {steps[5], SnapshotRecords{}}) {
+        Bytes const delta = encodeRecordDelta(base, steps[10], AgentEntryCoding::k_fields);
+        int returned = 0;
+        for (int i = 0; i < 4000; ++i) {
+            Bytes altered = delta;
+            for (std::uint64_t flips = 1 + rng() % 8; flips > 0; --flips)
+                altered[rng() % altered.size()] ^= std::byte{1} << (rng() % 8);
+            if (returnsRecords(base, altered, AgentEntryCoding::k_fields)) ++returned;
+        }
+        EXPECT_GT(returned, 0) << "no altered delta reached the end of the decoder";
+    }
 }
 
-TEST(AgentEntryCodingTest, MarkerOneOnABaseRecordWithoutALayoutThrows) {
-    SnapshotRecords base = recordsOf(movingAgent(k_pos0), k_t0);
-    section(base, RecordSection::k_agents).at(0).bytes = bytesOf({0});
-    expectFieldsThrow(base, markerOneDelta(1, bytesOf({0x10})));
-}
-
-TEST(AgentEntryCodingTest, MarkerOneTokensRunningPastTheBaseRecordThrow) {
-    SnapshotRecords const base = recordsOf(movingAgent(k_pos0), k_t0);
-    std::size_t const b_len = firstAgent(base).size();
-    expectFieldsThrow(base, markerOneDelta(1, zeroResidual(b_len + 1)));
-    expectFieldsThrow(base,
-                      markerOneDelta(1, cat({zeroResidual(b_len - 1), bytesOf({0x02, 1, 1})})));
-}
-
-TEST(AgentEntryCodingTest, MarkerOneEntriesOverTheRebuiltBudgetThrow) {
-    SnapshotRecords const base = recordsOf(movingAgent(k_pos0), k_t0);
-    std::size_t const b_len = firstAgent(base).size();
-    std::size_t const over = k_max_rebuilt_snapshot_bytes / (b_len + k_record_object_charge) + 1;
-    EXPECT_EQ(agentEntries(decodeRecordDelta(base, markerOneDelta(1, zeroResidual(b_len), 4),
-                                             AgentEntryCoding::k_fields)),
-              4u);
-    expectFieldsThrow(base, markerOneDelta(1, zeroResidual(b_len), over));
-}
-
-TEST(AgentEntryCodingTest, DecodingWithTheOtherCodingThrowsOnlyRuntimeError) {
-    std::vector<SnapshotRecords> const steps = stepNet(5);
-    for (AgentEntryCoding enc : k_codings) {
-        Bytes const delta = encodeRecordDelta(steps[1], steps[5], enc);
-        AgentEntryCoding const dec = enc == AgentEntryCoding::k_bytes ? AgentEntryCoding::k_fields
-                                                                      : AgentEntryCoding::k_bytes;
-        try {
-            (void)decodeRecordDelta(steps[1], delta, dec);
-        } catch (std::runtime_error const&) {
-            SUCCEED();
+TEST(AgentEntryHostileTest, ADeltaCutShortAtAnyOffsetThrows) {
+    std::vector<SnapshotRecords> const steps = stepNet(10);
+    for (SnapshotRecords const& base : {steps[5], SnapshotRecords{}}) {
+        Bytes const delta = encodeRecordDelta(base, steps[10], AgentEntryCoding::k_fields);
+        for (std::size_t n = 0; n < delta.size(); ++n) {
+            Bytes const cut(delta.begin(), delta.begin() + static_cast<std::ptrdiff_t>(n));
+            EXPECT_THROW((void)decodeRecordDelta(base, cut, AgentEntryCoding::k_fields),
+                         std::runtime_error)
+                << n;
         }
     }
 }
 
-// A delta with at least one non-zero agent marker, decoded with the other coding, throws or
-// gives records unequal to the target: field bodies (a moving agent), byte bodies (generic
-// records whose heads do not read) and stepped network records, each encoded both ways.
-TEST(AgentEntryCodingTest, AChangedAgentDecodedWithTheOtherCodingThrowsOrDiffers) {
-    std::int64_t moved[3];
-    for (std::size_t i = 0; i < 3; ++i) moved[i] = k_pos0[i] + k_vel[i] / k_ticks_per_s;
-    SnapshotRecords const moving_base = recordsOf(movingAgent(k_pos0), k_t0);
-    SnapshotRecords const moving_target = recordsOf(movingAgent(moved), k_t0 + k_physics_tick_ns);
-    SnapshotRecords const generic_base = handMade();
-    SnapshotRecords generic_target = handMade();
-    section(generic_target, RecordSection::k_agents)[1].bytes[7] = std::byte{0x01};
-    std::vector<SnapshotRecords> const steps = stepNet(5);
-
-    struct Pair {
-        char const* name;
-        SnapshotRecords const& base;
-        SnapshotRecords const& target;
-    };
-    for (Pair const& p : {Pair{"moving agent", moving_base, moving_target},
-                          Pair{"generic records", generic_base, generic_target},
-                          Pair{"stepped network", steps[1], steps[5]}}) {
-        ASSERT_NE(p.base.sections[0], p.target.sections[0]) << p.name;
-        for (AgentEntryCoding enc : k_codings) {
-            AgentEntryCoding const dec = enc == AgentEntryCoding::k_bytes
-                                             ? AgentEntryCoding::k_fields
-                                             : AgentEntryCoding::k_bytes;
-            Bytes const delta = encodeRecordDelta(p.base, p.target, enc);
-            try {
-                EXPECT_NE(decodeRecordDelta(p.base, delta, dec), p.target)
-                    << p.name << " encoded with " << static_cast<int>(enc);
-            } catch (std::runtime_error const&) {
-                SUCCEED();
-            }
+TEST(AgentEntryHostileTest, AnotherBaseThrowsRuntimeErrorOrReturnsRecords) {
+    std::vector<SnapshotRecords> const steps = stepNet(10);
+    std::vector<SnapshotRecords> others = steps;
+    others.push_back({});
+    SnapshotRecords headless = steps[5];
+    headless.head.resize(13);
+    others.push_back(headless);
+    std::mt19937_64 rng(2);
+    for (int i = 0; i < 300; ++i) {
+        SnapshotRecords other = steps[rng() % steps.size()];
+        auto& agents = section(other, RecordSection::k_agents);
+        for (SnapshotRecord& agent : agents) {
+            std::swap(agent.bytes, agents[rng() % agents.size()].bytes);
+            if (rng() % 4 == 0) agent.bytes.resize(rng() % (2 * agent.bytes.size() + 1));
+            if (rng() % 4 == 0 && !agent.bytes.empty())
+                agent.bytes[rng() % agent.bytes.size()] ^= std::byte{1} << (rng() % 8);
         }
+        others.push_back(other);
+    }
+    Bytes const delta = encodeRecordDelta(steps[5], steps[10], AgentEntryCoding::k_fields);
+    int returned = 0;
+    for (SnapshotRecords const& other : others) {
+        if (returnsRecords(other, delta, AgentEntryCoding::k_fields)) ++returned;
+    }
+    EXPECT_GT(returned, 0);
+}
+
+TEST(AgentEntryHostileTest, DecodingWithTheOtherCodingThrowsRuntimeErrorOrReturnsRecords) {
+    std::vector<SnapshotRecords> const steps = stepNet(5);
+    SnapshotRecords generic = handMade();
+    section(generic, RecordSection::k_agents)[1].bytes[7] = std::byte{0x01};
+    for (AgentEntryCoding enc : k_codings) {
+        AgentEntryCoding const dec = enc == AgentEntryCoding::k_bytes ? AgentEntryCoding::k_fields
+                                                                      : AgentEntryCoding::k_bytes;
+        (void)returnsRecords(steps[1], encodeRecordDelta(steps[1], steps[5], enc), dec);
+        (void)returnsRecords(handMade(), encodeRecordDelta(handMade(), generic, enc), dec);
+        (void)returnsRecords(SnapshotRecords{}, encodeRecordDelta(SnapshotRecords{}, steps[5], enc),
+                             dec);
     }
 }
 

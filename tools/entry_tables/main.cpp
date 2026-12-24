@@ -23,7 +23,6 @@
 #include "src/unbound/sync/agent_entry.hpp"
 #include "src/unbound/sync/agent_fields.hpp"
 #include "src/unbound/sync/agent_model.hpp"
-#include "src/unbound/sync/record_delta.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/sync/snapshot_records.hpp"
 #include "src/unbound/sync/varint.hpp"
@@ -122,7 +121,8 @@ void train() {
 struct PreparedEntry {
     SnapshotRecord base;
     SnapshotRecord target;
-    RecordHeads heads;
+    SnapshotHead base_head;
+    SnapshotHead target_head;
 };
 
 /// \brief `agent` with the countdowns, expiry ticks of `tick_ns`, turned into remaining times.
@@ -155,9 +155,8 @@ std::vector<PreparedEntry> networkEntries(std::span<CorpusFrame const> corpus) {
             {.base = {.key = key, .bytes = agentRecordBytes(*pair.base, k_network_sections, false)},
              .target = {.key = key,
                         .bytes = agentRecordBytes(*pair.target, k_network_sections, false)},
-             .heads = {
-                 .base = {.sections = k_network_sections, .tick_ns = pair.base_tick_ns},
-                 .target = {.sections = k_network_sections, .tick_ns = pair.target_tick_ns}}});
+             .base_head = {.sections = k_network_sections, .tick_ns = pair.base_tick_ns},
+             .target_head = {.sections = k_network_sections, .tick_ns = pair.target_tick_ns}});
     }
     return entries;
 }
@@ -174,29 +173,15 @@ std::vector<PreparedEntry> delayEntries(std::span<CorpusFrame const> corpus) {
         entries.push_back(
             {.base = {.key = key, .bytes = agentRecordBytes(base, k_sections, true)},
              .target = {.key = key, .bytes = agentRecordBytes(target, k_sections, true)},
-             .heads = {.base = {.sections = k_sections, .tick_ns = pair.base_tick_ns},
-                       .target = {.sections = k_sections, .tick_ns = pair.target_tick_ns}}});
+             .base_head = {.sections = k_sections, .tick_ns = pair.base_tick_ns},
+             .target_head = {.sections = k_sections, .tick_ns = pair.target_tick_ns}});
     }
     return entries;
 }
 
-/// \brief Appends `entry` in the byte coding of record_delta (k_fields).
-void appendByteCoded(std::vector<std::byte>& out, PreparedEntry const& entry) {
-    appendRecordEntry(out, RecordSection::k_agents, &entry.base, entry.target,
-                      AgentEntryCoding::k_fields, entry.heads);
-}
-
 /// \brief Appends the range-coded body of `entry` with the shipped table.
 void appendRangeCoded(std::vector<std::byte>& out, PreparedEntry const& entry) {
-    appendAgentBody(out, entry.base.bytes, entry.target.bytes, entry.heads.base,
-                    entry.heads.target);
-}
-
-/// \brief The mean bytes per entry of the byte coding, key included.
-double meanByteCoded(std::span<PreparedEntry const> entries) {
-    std::vector<std::byte> out;
-    for (PreparedEntry const& entry : entries) appendByteCoded(out, entry);
-    return static_cast<double>(out.size()) / static_cast<double>(entries.size());
+    appendAgentBody(out, entry.base.bytes, entry.target.bytes, entry.base_head, entry.target_head);
 }
 
 /// \brief The mean bytes per entry of the range coding with the shipped table, key included.
@@ -223,15 +208,11 @@ double fastestPass(std::size_t entries, Pass const& pass) {
     return best / static_cast<double>(entries);
 }
 
-/// \brief Prints the speed of both codings on the changed ones of `entries`.
+/// \brief Prints the speed of the coding on the changed ones of `entries`.
 /// \throws std::runtime_error when a range-coded entry does not decode to its record.
 void reportSpeed(std::vector<PreparedEntry> entries) {
     std::erase_if(entries, [](PreparedEntry const& e) { return e.base.bytes == e.target.bytes; });
     std::vector<std::byte> out;
-    double const today = fastestPass(entries.size(), [&] {
-        out.clear();
-        for (PreparedEntry const& entry : entries) appendByteCoded(out, entry);
-    });
     double const encode = fastestPass(entries.size(), [&] {
         out.clear();
         for (PreparedEntry const& entry : entries) appendRangeCoded(out, entry);
@@ -240,13 +221,13 @@ void reportSpeed(std::vector<PreparedEntry> entries) {
     double const decode = fastestPass(entries.size(), [&] {
         std::size_t pos = 0;
         for (PreparedEntry const& entry : entries)
-            if (readAgentBody(out, pos, entry.base.bytes, k_max_record_bytes, entry.heads.base,
-                              entry.heads.target) != entry.target.bytes)
+            if (readAgentBody(out, pos, entry.base.bytes, k_max_agent_record_bytes, entry.base_head,
+                              entry.target_head) != entry.target.bytes)
                 ++wrong;
     });
     if (wrong != 0) throw std::runtime_error("an entry does not decode to its record");
-    std::printf("  ns per changed entry (%zu): encode %.0f, decode %.0f, byte coding encode %.0f\n",
-                entries.size(), encode, decode, today);
+    std::printf("  ns per changed entry (%zu): encode %.0f, decode %.0f\n", entries.size(), encode,
+                decode);
 }
 
 /// \brief The `report` command.
@@ -258,19 +239,14 @@ void report() {
         std::vector<PreparedEntry> const delay = delayEntries(corpus);
         AgentModel const other =
             trainAgentModel(std::span(corpora).subspan(corpora.size() - 1 - i, 1));
-        double const today = meanByteCoded(network);
         double const shipped = meanEntryBytes(corpus, shippedAgentModel(), k_network_base_age_ns);
         double const crossed = meanEntryBytes(corpus, other, k_network_base_age_ns);
-        double const delay_today = meanByteCoded(delay);
-        double const delay_shipped = meanRangeCoded(delay);
         std::printf("%s\n", std::string(k_corpus_files[i]).c_str());
-        std::printf("  bytes per public entry, base 150 ms (%zu entries): byte coding %.2f\n",
-                    network.size(), today);
-        std::printf("    shipped table %.2f (%.3f), trained on the other file %.2f (%.3f)\n",
-                    shipped, shipped / today, crossed, crossed / today);
-        std::printf("  bytes per delay stream entry, base 50 ms (%zu entries): byte coding %.2f\n",
-                    delay.size(), delay_today);
-        std::printf("    shipped table %.2f (%.3f)\n", delay_shipped, delay_shipped / delay_today);
+        std::printf("  bytes per public entry, base 150 ms (%zu entries): shipped table %.2f, ",
+                    network.size(), shipped);
+        std::printf("trained on the other file %.2f\n", crossed);
+        std::printf("  bytes per delay stream entry, base 50 ms (%zu entries): ", delay.size());
+        std::printf("shipped table %.2f\n", meanRangeCoded(delay));
         reportSpeed(network);
     }
 }

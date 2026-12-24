@@ -93,7 +93,7 @@ void launchFlagProjectile(WorldState* next, std::size_t flag_index,
 ///   `position` = its centre minus `(0, 0, r)`, velocity zero, `plant_normal` = its
 ///   `scratch.rest_normal` with each component rounded to the `k_attach_normal_scale` grid, or
 ///   `(0, 0, 1)` when `rest_normal` is the zero vector; the projectile is erased. Not found
-///   (a world replayed without its projectiles, e.g. from a lean snapshot on a joined client):
+///   (a world replayed without its projectiles, e.g. from a snapshot on a joined client):
 ///   position and velocity are held, still `k_flying`. `k_flying` and `k_dropped` then decay
 ///   `return_remaining_ns` by `dt` (floored at 0); reaching 0 erases a flying flag's projectile
 ///   (if present) and returns the flag home (`position = stand`, velocity zero, `k_home`, a
