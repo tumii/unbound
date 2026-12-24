@@ -373,6 +373,8 @@ void putGameEventsHeader(Bytes& out, std::uint32_t map_generation, std::int64_t 
 
 /// \brief Appends the entry of `form` for `ev` as encodeGameEvents writes it; `previous` is the
 ///   event before it in the message, null for the first entry.
+/// \detail The first entry of a message continues no shot, so an entry that moves to a new message
+///   is encoded again with `previous` null.
 void putEntry(Bytes& out, NetGameEvent const& ev, EntryForm form, std::int64_t header_tick,
               NetGameEvent const* previous) {
     std::int64_t const time_ns = toNanos(ev.tick);
@@ -558,7 +560,6 @@ std::vector<std::vector<std::byte>> encodeGameEventBatches(std::span<NetGameEven
         putEntry(encoded, rest.front(), form, header_tick, previous);
         if (count == k_max_game_events_per_message ||
             batch.size() + encoded.size() > max_datagram_bytes) {
-            // The first entry of a message continues no shot, so this one is encoded again there.
             close_batch();
             encoded.clear();
             putEntry(encoded, rest.front(), form, header_tick, previous);

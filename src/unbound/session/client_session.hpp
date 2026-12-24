@@ -46,8 +46,9 @@ namespace unbound {
 ///   ReliableStream::takeAck and, as the snapshot tick, SnapshotIntake::newestRemembered. An
 ///   iteration that sends a k_inputs therefore sends no k_reliable without entries; own payloads
 ///   and their copies still leave as bundles behind it. An iteration without one (no client while a
-///   map change awaits its Welcome, or no predicted tick to send yet) acks no snapshot and sends an
-///   owed reliable ack as a k_reliable without entries. While awaitsReliableRestart
+///   map change awaits its Welcome, or no predicted tick to send yet) acks no snapshot; an owed
+///   reliable ack goes with the bundles of its own payloads, and only when none is due as a
+///   k_reliable without entries. While awaitsReliableRestart
 ///   (session/joiner_link.hpp) holds, so after the first re-Hello of a map wait and in a declared
 ///   outage, it sends neither k_inputs nor k_reliable, and so no ack, until a Welcome is adopted.
 ///   An outage is declared after 3 s without a datagram for which provesHostAlive holds

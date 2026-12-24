@@ -14,8 +14,8 @@ namespace unbound {
 /// \detail Inside the IPv6 minimum MTU less the IPv6 and UDP headers, so no datagram the
 ///   transport sends needs IP fragmentation on a sane path.
 inline constexpr std::size_t k_max_datagram_bytes = 1200;
-/// \brief Bytes a transport may append after each datagram's payload (UdpChannel's admission
-/// token).
+/// \brief Bytes a transport may append after each datagram's payload: UdpChannel's admission
+///   token or host tag.
 inline constexpr std::size_t k_transport_trailer_bytes = 8;
 /// \brief The largest payload sent as one datagram.
 inline constexpr std::size_t k_max_whole_payload_bytes =
