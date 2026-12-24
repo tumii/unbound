@@ -290,16 +290,15 @@ bool carriesVelocity(NetEventKind kind) {
 /// \brief What an entry holds: bits 0 to 2 of its head byte. The first six are the NetEventKind
 ///   of the same value.
 enum class EntryForm : std::uint8_t {
-    k_fire = 0,
-    k_explosion = 1,
-    k_despawn = 2,
-    k_attach = 3,
-    k_bounce = 4,
-    k_melee_swing = 5,
+    k_fire = toUnderlying(NetEventKind::k_fire),
+    k_explosion = toUnderlying(NetEventKind::k_explosion),
+    k_despawn = toUnderlying(NetEventKind::k_despawn),
+    k_attach = toUnderlying(NetEventKind::k_attach),
+    k_bounce = toUnderlying(NetEventKind::k_bounce),
+    k_melee_swing = toUnderlying(NetEventKind::k_melee_swing),
     k_explosion_and_despawn = 6,
     k_despawn_from_launch = 7,
 };
-static_assert(toUnderlying(EntryForm::k_melee_swing) == toUnderlying(NetEventKind::k_melee_swing));
 
 /// \brief How an entry gives its time: bits 3 and 4 of its head byte.
 enum class TickCode : std::uint8_t {

@@ -2730,7 +2730,6 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
     }
     if (!shootout) respawnDead();
     if (!shootout) respawnRoundEnd();
-    // Every tick, joiners or not: a round's fire must be known when its end comes.
     std::vector<NetGameEvent> const tick_events = m_round_launches.withLaunchOffsets(
         toNetEvents(m_server.events()), m_server.state().projectiles);
     std::vector<std::vector<std::byte>> summary_datagrams;

@@ -25,14 +25,17 @@ constexpr std::int64_t k_units_per_second =
     k_launch_units_per_tick * (1'000'000'000 / k_physics_tick_ns);
 static_assert(1'000'000'000 % k_physics_tick_ns == 0);
 
+/// \brief The components of a position, in mm.
 Axes axesOf(Vec3Point<ExactLength> const& p) {
     return {toMillimeters(p.x), toMillimeters(p.y), toMillimeters(p.z)};
 }
 
+/// \brief The components of an offset, in mm.
 Axes axesOf(Vec3<ExactLength> const& v) {
     return {toMillimeters(v.x), toMillimeters(v.y), toMillimeters(v.z)};
 }
 
+/// \brief The components of a velocity, in mm/s.
 Axes axesOf(Vec3<ExactSpeed> const& v) {
     return {v.x.numerical_value_in(mm / s), v.y.numerical_value_in(mm / s),
             v.z.numerical_value_in(mm / s)};

@@ -25,6 +25,10 @@ class RoundLaunches {
     ///   one, when launchOffset gives nothing, or when the event before it is the k_explosion of
     ///   the same id. All other events, and the order, are unchanged. Afterwards every launch whose
     ///   id no element of `rounds` has is forgotten.
+    ///
+    ///   Call it once for every tick in order, also for ticks whose events nobody receives: the
+    ///   fires of a tick left out are not remembered, and the ends of their rounds in later ticks
+    ///   keep their absolute position.
     [[nodiscard]] std::vector<NetGameEvent> withLaunchOffsets(
         std::vector<NetGameEvent> events, std::span<ProjectileState const> rounds);
 
