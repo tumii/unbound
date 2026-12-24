@@ -27,11 +27,14 @@ ReliableBundle roundTrip(ReliableBundle const& b) {
     return decodeReliableBundle(encodeReliableBundle(b));
 }
 
-// The documented header: type byte, u32 epoch little-endian, varint ack, varint count.
-std::vector<std::byte> header(std::uint32_t epoch, std::uint64_t ack, std::uint64_t count) {
+// The documented header: type byte, u32 epoch little-endian, varint ack, varint
+// received_mask, varint count.
+std::vector<std::byte> header(std::uint32_t epoch, std::uint64_t ack, std::uint64_t count,
+                              std::uint64_t received_mask = 0) {
     std::vector<std::byte> out{static_cast<std::byte>(MessageType::k_reliable)};
     for (int i = 0; i < 4; ++i) out.push_back(static_cast<std::byte>((epoch >> (8 * i)) & 0xFF));
     appendVarint(out, ack);
+    appendVarint(out, received_mask);
     appendVarint(out, count);
     return out;
 }
@@ -134,12 +137,13 @@ TEST(ReliableBundleTest, AManyEntryBundleStaysWithinTheSummedBound) {
 // --- The documented wire layout ---
 
 TEST(ReliableBundleTest, AHandWrittenDatagramInTheDocumentedLayoutDecodes) {
-    std::vector<std::byte> dg = header(0x01020304U, 300, 2);
+    std::vector<std::byte> dg = header(0x01020304U, 300, 2, 0x80000005U);
     appendEntry(dg, 5, 2, true);
     appendEntry(dg, 3, 0, false);
     ReliableBundle const b = decodeReliableBundle(dg);
     EXPECT_EQ(b.epoch, 0x01020304U);
     EXPECT_EQ(b.ack, 300U);
+    EXPECT_EQ(b.received_mask, 0x80000005U);
     ASSERT_EQ(b.entries.size(), 2U);
     EXPECT_EQ(b.entries[0].seq, 5U);
     EXPECT_TRUE(b.entries[0].more);
