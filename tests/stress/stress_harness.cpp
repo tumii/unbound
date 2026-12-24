@@ -4,6 +4,7 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -21,6 +22,7 @@
 #include "src/unbound/net/host_tag.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/udp_channel.hpp"
+#include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/platform/paths.hpp"
 #include "src/unbound/rules/spawn_state.hpp"
 #include "src/unbound/server/game_host.hpp"
@@ -34,11 +36,13 @@
 #include "unbound/state/agent.hpp"
 
 #ifdef __linux__
+#include <sys/resource.h>
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
 #include <csignal>
+#include <ctime>
 #endif
 
 namespace {
@@ -288,6 +292,85 @@ pid_t launchSpectator(std::uint16_t port) {
 }
 #endif
 
+/// \brief What one pass of the host cost its thread. Times in ms.
+struct TickCost {
+    /// The host's count of ticks after this one: the loop index plus one.
+    int count = 0;
+    double wall = 0.0;
+    /// Shares of `wall`: GameHost::poll, the simulation step, the rest of GameHost::tick.
+    double poll = 0.0;
+    double step = 0.0;
+    double rest = 0.0;
+    /// Time the thread ran on a CPU, and how often it was taken off one.
+    double cpu = 0.0;
+    long switched_out = 0;
+    long page_faults = 0;
+    std::size_t agents = 0;
+    std::size_t joiners = 0;
+    std::uint64_t bytes_sent = 0;
+};
+
+/// \brief What the calling thread has used since it started.
+struct ThreadUsage {
+    double cpu_ms = 0.0;
+    long switched_out = 0;
+    long page_faults = 0;
+};
+
+/// \brief The calling thread's usage so far.
+ThreadUsage threadUsage() {
+    timespec cpu{};
+    clock_gettime(CLOCK_THREAD_CPUTIME_ID, &cpu);
+    rusage usage{};
+    getrusage(RUSAGE_THREAD, &usage);
+    return {.cpu_ms =
+                (static_cast<double>(cpu.tv_sec) * 1e3) + (static_cast<double>(cpu.tv_nsec) / 1e6),
+            .switched_out = usage.ru_nivcsw,
+            .page_faults = usage.ru_minflt + usage.ru_majflt};
+}
+
+constexpr double k_long_tick_ms = 2.0;
+constexpr std::size_t k_longest_kept = 5;
+
+/// \brief The longest passes of a run, and how many were long.
+struct LongTicks {
+    /// At most k_longest_kept, the greatest `wall` first.
+    std::vector<TickCost> longest;
+    /// Passes over k_long_tick_ms, and those of them with `cpu` under half of `wall`.
+    int over = 0;
+    int off_cpu = 0;
+};
+
+/// \brief Counts `cost` in `ticks` and keeps it when it is among the longest.
+void noteTick(LongTicks& ticks, TickCost const& cost) {
+    if (cost.wall > k_long_tick_ms) {
+        ++ticks.over;
+        if (cost.cpu < cost.wall / 2.0) ++ticks.off_cpu;
+    }
+    ticks.longest.insert(
+        std::ranges::upper_bound(ticks.longest, cost.wall, std::ranges::greater{}, &TickCost::wall),
+        cost);
+    if (ticks.longest.size() > k_longest_kept) ticks.longest.pop_back();
+}
+
+/// \brief Prints the count of long passes and one line per kept one, marked `snapshot` and
+///   `broadcast` when the host sends those at its count.
+void printLongTicks(LongTicks const& ticks, int snapshot_period) {
+    std::printf("Ticks over %.0f ms: %d, of them %d less than half on the CPU\n", k_long_tick_ms,
+                ticks.over, ticks.off_cpu);
+    for (TickCost const& cost : ticks.longest) {
+        bool const broadcast =
+            static_cast<std::uint64_t>(cost.count) % unbound::k_roster_rebroadcast_ticks == 0;
+        std::printf(
+            "Longest: count=%d wall=%.2f poll=%.2f step=%.2f rest=%.2f cpu=%.2f ms "
+            "switched_out=%ld faults=%ld agents=%zu joiners=%zu sent=%.1f KB%s%s\n",
+            cost.count, cost.wall, cost.poll, cost.step, cost.rest, cost.cpu, cost.switched_out,
+            cost.page_faults, cost.agents, cost.joiners,
+            static_cast<double>(cost.bytes_sent) / 1024.0,
+            cost.count % snapshot_period == 0 ? " snapshot" : "", broadcast ? " broadcast" : "");
+    }
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -389,6 +472,7 @@ int main(int argc, char** argv) {
     double total_tick_ms = 0.0;
     double max_tick_ms = 0.0;
     int tick_count = 0;
+    LongTicks long_ticks;
     auto const start = std::chrono::steady_clock::now();
     auto last_report = start;
     std::uint64_t last_bytes_in = 0;
@@ -402,11 +486,30 @@ int main(int argc, char** argv) {
     };
 
     for (int t = 0; t < duration_ticks; ++t) {
+        unbound::WorldStepTiming step_timing;
+        std::uint64_t const sent_before = server_link.bytesSent();
+        ThreadUsage const usage_before = threadUsage();
         auto const t0 = std::chrono::steady_clock::now();
         host.poll();
-        host.tick();
+        auto const polled = std::chrono::steady_clock::now();
+        host.tick(&step_timing);
         auto const t1 = std::chrono::steady_clock::now();
+        ThreadUsage const usage_after = threadUsage();
         double const ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
+        double const poll_ms = std::chrono::duration<double, std::milli>(polled - t0).count();
+        double const step_ms = static_cast<double>(step_timing.total_ns) / 1e6;
+        noteTick(long_ticks,
+                 TickCost{.count = t + 1,
+                          .wall = ms,
+                          .poll = poll_ms,
+                          .step = step_ms,
+                          .rest = ms - poll_ms - step_ms,
+                          .cpu = usage_after.cpu_ms - usage_before.cpu_ms,
+                          .switched_out = usage_after.switched_out - usage_before.switched_out,
+                          .page_faults = usage_after.page_faults - usage_before.page_faults,
+                          .agents = host.state().agents.size(),
+                          .joiners = host.joinerCount(),
+                          .bytes_sent = server_link.bytesSent() - sent_before});
         total_tick_ms += ms;
         if (ms > max_tick_ms) max_tick_ms = ms;
         ++tick_count;
@@ -454,6 +557,7 @@ int main(int argc, char** argv) {
     std::printf("Duration: %d s (%d ticks)\n", args.duration_s, tick_count);
     std::printf("Avg tick: %.3f ms  Max tick: %.3f ms  Budget: %.1f%%\n", avg_tick_ms, max_tick_ms,
                 avg_tick_ms / 10.0 * 100.0);
+    printLongTicks(long_ticks, k_snapshot_period);
     std::printf("Server bandwidth: in=%.1f KB total  out=%.1f KB total  send failures=%llu\n",
                 server_link.bytesReceived() / 1024.0, server_link.bytesSent() / 1024.0,
                 static_cast<unsigned long long>(server_link.sendFailures()));
