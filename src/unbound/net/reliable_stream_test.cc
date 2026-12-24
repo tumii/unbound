@@ -2354,7 +2354,7 @@ TEST(ReliableStreamSelectiveAckTest, BitsForSeqsThatNeverWentOutOrAreRetiredChan
     EXPECT_DOUBLE_EQ(sender.rttEstimate()->srtt_ticks, srtt);
 }
 
-TEST(ReliableStreamSelectiveAckTest, AMaskPastTheLargestSeqNamesNothing) {
+TEST(ReliableStreamSelectiveAckTest, AnAckOfTheLargestSeqWithAFullMaskRetiresTheQueue) {
     ReliableStream sender(farTimeoutConfig());
     sendAt(sender, 0, 2);
     (void)sender.onBundle(encodeReliableBundle(

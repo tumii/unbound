@@ -88,8 +88,8 @@ struct ReliableBundle {
 [[nodiscard]] std::vector<std::byte> encodeReliableBundle(ReliableBundle const& bundle);
 
 /// \brief The bundle encodeReliableBundle wrote.
-/// \throws std::runtime_error ("net message: ...") on a type byte other than k_reliable, fewer
-///   than 5 bytes, a malformed varint (sync/varint.hpp), a received_mask above 32 bits, a first
+/// \throws std::runtime_error on a malformed varint (as readVarint), and with "net message: ..." on
+///   a type byte other than k_reliable, fewer than 5 bytes, a received_mask above 32 bits, a first
 ///   seq of 0, a seq delta of 0, a seq past UINT64_MAX, an entry whose length runs past the
 ///   datagram, or bytes after the last entry.
 [[nodiscard]] ReliableBundle decodeReliableBundle(std::vector<std::byte> const& datagram);
