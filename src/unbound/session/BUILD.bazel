@@ -1856,8 +1856,10 @@ cc_library(
     deps = [
         "//src/unbound/client:input_lead",
         "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_bundle",
         "//src/unbound/net:reliable_stream",
         "//src/unbound/net:unordered_delivery",
+        "//unbound/common:enum",
         "//unbound/kinematics:tuning",
         "//unbound/state:controls",
     ],

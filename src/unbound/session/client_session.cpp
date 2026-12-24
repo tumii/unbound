@@ -788,8 +788,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         if (mode_changes != shown_mode_changes) watching_by_choice = false;
     };
     // Server-liveness watchdog: snapshots normally arrive at 20 Hz, so ANY
-    // stretch of k_server_timeout with zero datagrams means the host is gone
-    // (crashed, killed, or the network dropped). The client then freezes the
+    // stretch of k_server_timeout without a datagram that proves the host alive
+    // (provesHostAlive: not a refusal, nor a k_reliable of another epoch) means
+    // it is gone (crashed, killed, or the network dropped). The client then freezes the
     // rendered world and Hellos on a slow cadence until the host answers --
     // whether it merely blipped (it still knows our agent) or restarted (we
     // get the unspawned sentinel and go through the picker again).
@@ -828,7 +829,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         // stream resets nothing.
         bool reliable_restart_pending = awaitsReliableRestart(joiner_link);
         for (auto& [from, raw] : link.receive()) {
-            last_server_datagram = std::chrono::steady_clock::now();
+            if (provesHostAlive(joiner_link, raw)) {
+                last_server_datagram = std::chrono::steady_clock::now();
+            }
             try {
                 if (!raw.empty()) {
                     MessageType const raw_type = messageType(raw);

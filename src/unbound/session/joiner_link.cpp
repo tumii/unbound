@@ -2,7 +2,9 @@
 
 #include "src/unbound/session/joiner_link.hpp"
 
+#include "src/unbound/net/reliable_bundle.hpp"
 #include "src/unbound/net/unordered_delivery.hpp"
+#include "unbound/common/enum.hpp"
 #include "unbound/kinematics/tuning.hpp"
 
 namespace unbound {
@@ -95,5 +97,15 @@ bool awaitsReliableRestart(JoinerLink const& link) {
 }
 
 bool acceptsUnauthenticatedControl(JoinerLink const& link) { return awaitsReliableRestart(link); }
+
+bool provesHostAlive(JoinerLink const& link, std::vector<std::byte> const& raw) {
+    constexpr std::size_t k_type_and_epoch_bytes = 1 + sizeof(std::uint32_t);
+    if (raw.empty()) return false;
+    auto const first_byte = std::to_integer<std::uint8_t>(raw.front());
+    if (first_byte == toUnderlying(MessageType::k_join_refused)) return false;
+    if (first_byte != toUnderlying(MessageType::k_reliable)) return true;
+    return raw.size() >= k_type_and_epoch_bytes &&
+           decodeReliableBundleEpoch(raw) == link.stream_epoch;
+}
 
 }  // namespace unbound

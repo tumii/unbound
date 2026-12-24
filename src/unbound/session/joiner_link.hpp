@@ -207,4 +207,15 @@ inline constexpr std::size_t k_joined_client_max_resends_per_drain = 64;
 ///   handshake) the session honours both without asking. Pure.
 [[nodiscard]] bool acceptsUnauthenticatedControl(JoinerLink const& link);
 
+/// \brief Whether a datagram the joined client's channel delivered shows that its host is alive:
+///   only such a one restarts the client's wait for an outage.
+/// \detail By the first byte of `raw`:
+///   - k_join_refused: false. Anyone can forge one.
+///   - k_reliable: true exactly when `raw` holds a whole epoch (decodeReliableBundleEpoch) and it
+///     equals `link.stream_epoch`. The rest of the bundle is not looked at.
+///   - any other, one that names no message type included: true. The channel has checked its host
+///     tag (UdpChannel::setHostTags).
+///   An empty `raw` gives false. Never throws. Pure.
+[[nodiscard]] bool provesHostAlive(JoinerLink const& link, std::vector<std::byte> const& raw);
+
 }  // namespace unbound
