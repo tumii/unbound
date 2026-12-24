@@ -26,6 +26,9 @@ constexpr std::int64_t k_tick_ns = 10'000'000;
 constexpr auto k_hello_interval = std::chrono::milliseconds(500);
 constexpr auto k_spawn_retry_interval = std::chrono::milliseconds(500);
 constexpr auto k_ping_interval = std::chrono::milliseconds(500);
+/// \brief The most ticks one loop iteration predicts while the client catches up; the bound the
+///   game's client session uses.
+constexpr int k_max_predict_steps_per_loop = 4;
 constexpr double k_pi = 3.14159265358979323846;
 // Predicted ticks the client keeps for reconciliation replay (well past the input lead).
 constexpr std::size_t k_input_log_capacity = 256;
@@ -135,7 +138,7 @@ PlayerInputState StressClient::buildInput() {
 void StressClient::run(std::atomic<bool> const& stop) {
     m_start_time = std::chrono::steady_clock::now();
     m_last_hello = m_start_time;
-    m_last_ping = m_start_time;
+    m_last_ping = m_start_time - k_ping_interval;
     m_last_spawn_request = m_start_time;
 
     sendHello();
@@ -178,10 +181,11 @@ void StressClient::run(std::atomic<bool> const& stop) {
                 ++m_metrics.ticks_played;
 
                 PlayerInputState in = buildInput();
-                // Predict up to the input lead over the last known server tick (at most two
-                // steps per loop while the lead ramps up), authoring the tick's actions; an
-                // edge intent acts on the first step only.
-                for (int steps = 0; steps < 2 && m_client && m_client->tick() < in.controls.tick;
+                // Predict up to the input lead over the last known server tick (at most
+                // k_max_predict_steps_per_loop steps while the client catches up), authoring the
+                // tick's actions; an edge intent acts on the first step only.
+                for (int steps = 0; steps < k_max_predict_steps_per_loop && m_client &&
+                                    m_client->tick() < in.controls.tick;
                      ++steps) {
                     PredictedTick const predicted = m_client->predict(in);
                     m_input_history.push_back(predicted.controls);
@@ -203,13 +207,6 @@ void StressClient::run(std::atomic<bool> const& stop) {
                         m_outbox.held(), m_joiner_link.map_generation, acks));
                 }
 
-                if (loop_now - m_last_ping >= k_ping_interval) {
-                    sendUp(encodePing(std::chrono::duration_cast<std::chrono::nanoseconds>(
-                                          loop_now.time_since_epoch())
-                                          .count()));
-                    m_last_ping = loop_now;
-                }
-
                 if (m_tick >= m_config.duration_ticks) m_state = State::k_done;
                 break;
             }
@@ -223,6 +220,16 @@ void StressClient::run(std::atomic<bool> const& stop) {
 
             case State::k_done:
                 break;
+        }
+
+        // As the game's client does, from the loop that takes in the first Welcome on: the first
+        // round trip is measured while the first spawn request is on its way.
+        if (m_state != State::k_connecting && m_state != State::k_done &&
+            loop_now - m_last_ping >= k_ping_interval) {
+            sendUp(encodePing(
+                std::chrono::duration_cast<std::chrono::nanoseconds>(loop_now.time_since_epoch())
+                    .count()));
+            m_last_ping = loop_now;
         }
 
         for (auto& dg : m_reliable.drainOutgoing(m_reliable_now_ticks)) {
@@ -488,7 +495,7 @@ void StressClient::processDatagrams() {
                                                                : m_client->state())
                                 : world;
                         if (m_config.light) rebuilt = withOnlyAgent(std::move(rebuilt), id);
-                        m_client.emplace(*m_config.map, id, rebuilt, k_input_log_capacity,
+                        m_client.emplace(m_config.map, id, rebuilt, k_input_log_capacity,
                                          m_next_action_seq);
                         m_client->setRemoteRoundSource(RemoteRoundSource::k_feed);
                         for (auto const& [agent_id, loadout] : m_agent_loadouts) {
