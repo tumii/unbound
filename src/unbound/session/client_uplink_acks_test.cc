@@ -57,6 +57,9 @@ constexpr std::uint64_t k_first_bot_id = 100;
 constexpr int k_bots = 2;
 // Until an outage is declared and answered; no more than a bound on a failing run.
 constexpr milliseconds k_patience{15'000};
+// The bounds around the documented 3 s of silence that declare an outage.
+constexpr milliseconds k_no_outage_before{2'900};
+constexpr milliseconds k_outage_by{4'500};
 
 // The host's end of the link: notes what the client sends and which snapshots it was sent.
 class UplinkRecorder final : public Channel {
@@ -72,15 +75,18 @@ class UplinkRecorder final : public Channel {
     int inputs_naming_no_snapshot = 0;
     // Nothing passes in either direction; what the client sends is still noted.
     bool silent = false;
+    Clock::time_point last_sent;  // when the newest datagram that passed went out
 
     void sendTo(PeerId peer, Bytes payload) override {
         if (silent) return;
         noteSent(payload);
+        last_sent = Clock::now();
         m_inner.sendTo(peer, std::move(payload));
     }
     void broadcast(Bytes payload) override {
         if (silent) return;
         noteSent(payload);
+        last_sent = Clock::now();
         m_inner.broadcast(std::move(payload));
     }
     std::vector<Datagram> receive() override {
@@ -334,6 +340,36 @@ TEST_F(ClientUplinkAcksTest, ASpectatorOfAHostThatChangedItsMapBeforeNamesSnapsh
     EXPECT_TRUE(m_wire->newest_base.has_value()) << "so its snapshots are deltas";
 }
 
+// It has no body, so no Welcome but the raw one of the change tells it the new generation.
+TEST_F(ClientUplinkAcksTest, ASpectatorNamesSnapshotsOfTheNewMapAfterAMapChange) {
+    ASSERT_NO_FATAL_FAILURE(join("flat"));
+    run(20);
+    saveMap(m_map, "maps/uplink_acks.map.ubd");
+    m_host->changeMap("uplink_acks", m_map, worldWithBots());
+    letBotsFire();
+    std::uint32_t const generation = m_host->mapGeneration();
+    ASSERT_TRUE(until([&] {
+        return !m_wire->inputs.empty() && m_wire->inputs.back().map_generation == generation;
+    })) << "no inputs on the new map";
+    run(50);
+    ASSERT_FALSE(m_view.read().local.has_body);
+    std::erase_if(m_wire->inputs,
+                  [&](InputsMessage const& m) { return m.map_generation != generation; });
+    expectRisingSnapshotTicks();
+}
+
+TEST_F(ClientUplinkAcksTest, AnOutageIsDeclaredAfterThreeSecondsWithoutADatagram) {
+    ASSERT_NO_FATAL_FAILURE(join("flat"));
+    ASSERT_NO_FATAL_FAILURE(spawn());
+    run(20);
+    std::optional<std::uint32_t> const nonce = m_wire->hello_nonce;
+    m_wire->silent = true;
+    ASSERT_TRUE(until([&] { return m_wire->hello_nonce != nonce; })) << "no outage was declared";
+    auto const silence = Clock::now() - m_wire->last_sent;
+    EXPECT_GE(silence, k_no_outage_before);
+    EXPECT_LE(silence, k_outage_by);
+}
+
 TEST_F(ClientUplinkAcksTest, AfterAnOutageItAcksInTheNewEpochAndNothingDuringIt) {
     ASSERT_NO_FATAL_FAILURE(join("flat"));
     ASSERT_NO_FATAL_FAILURE(spawn());
@@ -344,6 +380,8 @@ TEST_F(ClientUplinkAcksTest, AfterAnOutageItAcksInTheNewEpochAndNothingDuringIt)
     ASSERT_TRUE(until([&] { return m_wire->hello_nonce != std::optional{old_epoch}; }))
         << "test setup: no outage was declared";
     m_wire->forget();
+    // Not even an own payload goes out.
+    m_chat.publish(ChatRequest{/*request_id=*/1, ChatScope::k_all, "said in the outage"});
     run(100);
     EXPECT_TRUE(m_wire->inputs.empty());
     EXPECT_TRUE(m_wire->bundles.empty());

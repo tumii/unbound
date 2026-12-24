@@ -74,6 +74,8 @@ using std::chrono::milliseconds;
 constexpr milliseconds k_no_hello_before{400};
 constexpr milliseconds k_hello_by{700};
 constexpr milliseconds k_slow_load{700};
+// Longer than the 3 s of silence that are an outage for a client with a world.
+constexpr milliseconds k_past_an_outage{4000};
 constexpr milliseconds k_patience{5000};
 std::string const k_first_map = "flat";
 std::string const k_new_stem = "map_wait";
@@ -92,6 +94,7 @@ class WelcomeHoldingChannel final : public Channel {
 
     bool hold = false;
     std::vector<Clock::time_point> hellos;
+    std::vector<std::optional<std::uint32_t>> nonces;  // of the same Hellos
 
     // Loses this share of what the host sends, never a Welcome that `hold` keeps.
     int loss_percent = 0;
@@ -127,6 +130,7 @@ class WelcomeHoldingChannel final : public Channel {
         for (Datagram const& d : got) {
             if (!d.bytes.empty() && messageType(d.bytes) == MessageType::k_hello) {
                 hellos.push_back(Clock::now());
+                nonces.push_back(decodeHelloNonce(d.bytes));
             }
             if (!d.bytes.empty() && messageType(d.bytes) == MessageType::k_reliable) {
                 ReliableBundle const bundle = decodeReliableBundle(d.bytes);
@@ -409,6 +413,23 @@ TEST_F(ClientMapWaitTest, WhileItWaitsItAcksInBundlesAndAfterItsHelloNotAtAll) {
     run(milliseconds(300));
     EXPECT_EQ(m_link->bare_acks, after_the_hello);
     EXPECT_EQ(m_link->inputs, inputs);
+    m_link->release();
+    expectItSpawnsOnTheNewMap();
+}
+
+// Without a client no outage is declared: the wait stays one Hello episode, with one nonce.
+TEST_F(ClientMapWaitTest, ASilentHostDuringTheWaitIsNoOutage) {
+    std::size_t const seen = m_link->hellos.size();
+    m_link->hold = true;
+    changeToASmallMap();
+    ASSERT_TRUE(until([&] { return m_link->hellos.size() > seen; })) << "no Hello at all";
+    m_link->loss_percent = 100;
+    run(k_past_an_outage);
+    ASSERT_GT(m_link->nonces.size(), seen + 1) << "it stopped asking";
+    for (std::size_t i = seen; i < m_link->nonces.size(); ++i) {
+        EXPECT_EQ(m_link->nonces[i], m_link->nonces[seen]) << "Hello " << i;
+    }
+    m_link->loss_percent = 0;
     m_link->release();
     expectItSpawnsOnTheNewMap();
 }
