@@ -13,6 +13,11 @@ namespace unbound {
 
 namespace {
 
+constexpr SnapshotSections k_full_sections = SnapshotSections::k_full | k_network_sections;
+constexpr SnapshotSections k_lean_sections = SnapshotSections::k_deployables | k_network_sections;
+static_assert(agentLayoutSections(k_full_sections) == agentLayoutSections(k_lean_sections),
+              "agent entries are shared between full and lean snapshots");
+
 constexpr std::array k_base_sections = {RecordSection::k_agents, RecordSection::k_deployables,
                                         RecordSection::k_flags, RecordSection::k_rubber_patches};
 constexpr std::array k_rounds_sections = {RecordSection::k_projectiles,
@@ -64,15 +69,13 @@ EncodedSection encodeSection(SharedSnapshot const* source, SharedSnapshot const&
 }  // namespace
 
 SharedSnapshot makeSharedSnapshot(WorldState const& state, std::span<std::uint64_t const> viewers) {
-    constexpr SnapshotSections k_sections = SnapshotSections::k_full | k_network_sections;
     SharedSnapshot shared{.tick_ns = toNanos(state.tick),
-                          .full = snapshotRecords(state, k_sections),
+                          .full = snapshotRecords(state, k_full_sections),
                           .lean_head = {},
                           .owners = {}};
-    shared.lean_head =
-        narrowedRecords(shared.full, SnapshotSections::k_deployables | k_network_sections).head;
+    shared.lean_head = narrowedRecords(shared.full, k_lean_sections).head;
     for (std::uint64_t const id : viewers) {
-        if (std::optional<SnapshotRecord> owner = ownerAgentRecord(state, k_sections, id))
+        if (std::optional<SnapshotRecord> owner = ownerAgentRecord(state, k_full_sections, id))
             shared.owners.push_back(std::move(*owner));
     }
     return shared;

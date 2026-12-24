@@ -29,7 +29,8 @@ struct SharedSnapshot {
     /// Every agent in public form; the tail is empty.
     SnapshotRecords full;
     std::vector<std::byte> lean_head;
-    /// Owner-form agent records; every key is the key of an agent record in `full`.
+    /// Owner-form agent records, in no promised order; every key is the key of an agent record in
+    /// `full`.
     std::vector<SnapshotRecord> owners;
 };
 

@@ -1840,13 +1840,14 @@ class GameHost {
     ///   bullet).
     void onHello(PeerId peer, std::uint32_t nonce);
     /// \brief Sends one joiner its own snapshot for the current tick: full or lean on its own
-    ///   cadence count, as a record delta against ITS acked tick's ring entry or raw (the rule of
-    ///   k_full_snapshot_period), each datagram stamped with the joiner's action watermark
-    ///   (k_every_action_received without an agent id), with the joiner's agent in owner form when
-    ///   the ring entry holds its owner record; records the tick, kind and viewer in the joiner's
-    ///   `sent`. Over 255 parts it falls back (lean, or nothing) as k_full_snapshot_period
-    ///   describes. `groups` is shared by every joiner of one snapshot pass, so what joiners on
-    ///   one base share is encoded once; the datagrams do not depend on the joiners before.
+    ///   cadence count, as a record delta against ITS acked tick's ring entry or against empty
+    ///   records (the rule of k_full_snapshot_period), each datagram stamped with the joiner's
+    ///   action watermark (k_every_action_received without an agent id), with the joiner's agent in
+    ///   owner form when the ring entry holds its owner record; records the tick, kind
+    ///   and viewer in the joiner's `sent`. Over 255 parts it falls back (lean, or nothing) as
+    ///   k_full_snapshot_period describes. `groups` is shared by every joiner of one snapshot pass,
+    ///   so what joiners on one base share is encoded once; the datagrams do not depend on the
+    ///   joiners before.
     /// \pre m_snapshot_ring.back() holds the current tick's records and is the target of `groups`.
     void sendSnapshotTo(Joiner& joiner, SnapshotGroups& groups);
     /// \brief The part of pollStateFor that is the same for every agent: the vote without `own`,

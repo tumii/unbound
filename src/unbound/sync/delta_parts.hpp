@@ -18,7 +18,9 @@ inline constexpr std::size_t k_max_delta_parts = 255;
 /// \brief The encoded entries of one section, back to back in target order.
 struct EncodedSection {
     std::vector<std::byte> bytes;
-    /// The offset in `bytes` after each entry: ascending, the last equal to bytes.size().
+    /// The offset in `bytes` after each entry: never decreasing, the last equal to bytes.size().
+    /// Two equal offsets in a row, or a first offset of 0, are an empty entry; it counts as an
+    /// entry like any other.
     std::vector<std::size_t> ends;
 };
 
