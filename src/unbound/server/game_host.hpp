@@ -314,9 +314,8 @@ struct VersionRefusals {
 ///     that joiner since its Hello or the last changeMap, and is newer than its current acked tick.
 ///     The base is the newest counted ack's snapshot as that joiner was sent it, while its tick is
 ///     among the host's last 64 cadence ticks; otherwise the parts name no base.
-///   - A snapshot that needs over 255 parts is not sent and not recorded
-///   (snapshotsSkippedForSize());
-///     the first one prints one line to stdout. tick() does not throw.
+///   - Snapshot size: a snapshot that needs over 255 parts is not sent and not recorded
+///     (snapshotsSkippedForSize()); the first one prints one line to stdout. tick() does not throw.
 ///   - Chat from a joiner (k_chat): a joiner without an agent id has only its `/admin` lines
 ///     read (see "Delayed spectators"). For one with an id, a line with empty text is ignored. A
 ///     line `chatLineRated` (world/chat_line_rated.hpp) calls not rated (a command) is routed at
@@ -961,8 +960,8 @@ class GameHost {
     /// \brief Switches the served session to `map`: resets the server world (see
     ///   GameServer::resetWorld), announces it as "maps/<map_name>.map.ubd" (serverInfo()'s own
     ///   wire form, never the bare stem `map_name` itself is), then clears every joiner's spawn
-    ///   reservation, last-requested spawn, sent ticks, acked tick (so its next snapshot is a
-    ///   raw FULL; an ack for an earlier tick is ignored), uplink slack window (its reliable
+    ///   reservation, last-requested spawn, sent ticks, acked tick (so its next snapshot
+    ///   names no base; an ack for an earlier tick is ignored), uplink slack window (its reliable
     ///   stream is kept) and the last k_poll_state it was sent (so the next tick() sends its
     ///   current poll state unless that is empty; see the class's Poll rule), plus the host's own
     ///   local reservation memory, clears the host's snapshot ring, drops every setBotIdentity
@@ -1288,7 +1287,7 @@ class GameHost {
     [[nodiscard]] std::vector<std::uint64_t> clientIds() const;
 
     /// \brief Cadence snapshots not sent because they needed over 255 parts, since construction
-    ///   (the class's "Snapshots" bullets).
+    ///   (the class's "Snapshot size").
     [[nodiscard]] std::uint64_t snapshotsSkippedForSize() const {
         return m_snapshots_skipped_for_size;
     }

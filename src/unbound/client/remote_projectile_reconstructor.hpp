@@ -193,8 +193,8 @@ class RemoteProjectileReconstructor {
     ///   published at its last stepped state, still in flight, and the next step() resumes its
     ///   catch-up. `deployables` is the client's current best knowledge of
     ///   them (`GameClient::state()`'s own `WorldState::deployables`) -- a reconstructed round
-    ///   collides with whatever the client currently knows; a deployable destroyed between two full
-    ///   snapshots may stop a reconstructed round for up to one full-snapshot period.
+    ///   collides with whatever the client currently knows; a deployable destroyed on the
+    ///   server may stop a reconstructed round until a snapshot without it is applied.
     /// \detail After every catch-up tick, `carryAttachedProjectiles(agents, ...)` moves an
     ///   attached round with its agent in `agents` (the client's latest known agents,
     ///   `GameClient::state()`'s own `WorldState::agents`) or detaches it into free flight when
