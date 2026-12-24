@@ -58,7 +58,7 @@ From the report (BASE `d9eb06fec`, stress harness, `ubd_drop`, 60 ms ping, 5 ms 
 |---|---|---|---|---|---|---|
 | NR-1 | `PLAN-net-encode-groups.md` | C1 | no, byte-identical | normal | - | **merged** |
 | NR-2a | `PLAN-net-peer-cap.md` | L1, L3, a peer that is never released | refusal, two bytes in the server info reply | normal | NR-1 (same files) | **merged** |
-| NR-2b | `PLAN-net-max-spectators.md` | decision 5 | no | normal | NR-2a | ready |
+| NR-2b | `PLAN-net-max-spectators.md` | decision 5 | no | normal | NR-2a | **merged** |
 | NR-2c | `PLAN-net-input-lead-raise.md` | ISSUE 26-07-06-00 (b) | no | normal | NR-3 (same files) | ready; merges only if its harness runs pass |
 | NR-3 | `PLAN-net-unordered-events.md` | F1, `PLAN-hit-cue-lane` | no new format; a chunked payload takes one more seq | high | - | **merged** |
 | NR-4 | `PLAN-net-selective-acks.md` | F2 | yes | high | NR-3 | **merged** |
@@ -87,11 +87,11 @@ Not planned: `sendmmsg`/`recvmmsg` (C4), measured again after NR-8 and NR-9; int
 
 Pieces run on a branch `nr-<n>-<slug>` inside this worktree, not in a worktree of their own: one checkout, one Bazel server, one capped `.bazelrc.local`.
 
-NR-2b, branch `nr-2b-max-spectators`.
+NR-2c, branch `nr-2c-input-lead-raise`.
 
 ## Resume here (orchestrator)
 
-All pieces but NR-8 and NR-9 are planned; NR-8 is planned after NR-2a and NR-7 (both change what it packs or its `UdpChannel`), NR-9 after NR-6b. NR-1, NR-3, NR-4 and NR-2a are merged; NR-2b is next. The two probes (NR-6p, net-key-relay-1) run in the gaps between coder runs. `orc-12-20` has retired, so coders may run. Builds are pinned to threads 6, 7, 14, 15, as agreed with `free-12-21`.
+All pieces but NR-8 and NR-9 are planned; NR-8 is planned after NR-2a and NR-7 (both change what it packs or its `UdpChannel`), NR-9 after NR-6b. NR-1, NR-3, NR-4, NR-2a and NR-2b are merged; NR-2c is next. The two probes (NR-6p, net-key-relay-1) run in the gaps between coder runs. `orc-12-20` has retired, so coders may run. Builds are pinned to threads 6, 7, 14, 15, as agreed with `free-12-21`.
 
 ## Leftovers for the cleanup plan (orchestrator)
 
@@ -110,7 +110,16 @@ All pieces but NR-8 and NR-9 are planned; NR-8 is planned after NR-2a and NR-7 (
   Correct: the others' shots, trails, blasts and sounds come in a steady rhythm; now and then a single shot is late or shows only its trail; your hit sound follows each hit.
   Wrong: several blasts or hit sounds burst out together after a pause; a round flies on after its blast; a round hangs in the air or flies through the map; the same blast often sounds twice (now and then is ISSUE 26-12-24-00); after a map change no remote shots appear.
 
-Ids P-NET-58, 59 and 61 are taken by plans that are not merged yet.
+- P-NET-58 A full team list (two machines or two instances; `./play --serve` with `game_mode = tdm`, `bots = 0`, `max_players = 1`, `max_spectators = 1`; client A joins, picks a team and spawns; then client B joins).
+  1. B picks a team. Correct: B lands in the spectator view within about half a second, the chat shows "all player places are taken, you can watch", and the team panel opens again on its key. Wrong: B sits on the loadout or spawn screen with nothing happening, or is disconnected. Over-corrected: the spectator view appears before B has picked anything.
+  2. A asks to spectate; B picks a team again. Correct: B gets the loadout and spawn screens and a body.
+
+Existing steps in `PLAYTEST.md` to change at the branch end:
+
+- P-NET-14: `max_players = 1`, `max_spectators = 0` in place of `max_players = 1`, and "Raise `max_spectators` to 1, restart, query: `online:`" in place of raising `max_players` to 2.
+- P-CFG-40, "Host order": with advanced ticked `max_spectators` is the first new row, `team_count` the second.
+
+Ids P-NET-59 and 61 are taken by plans that are not merged yet.
 
 ## Branch end
 

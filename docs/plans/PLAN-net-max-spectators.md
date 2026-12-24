@@ -1,6 +1,6 @@
 # PLAN-net-max-spectators: the server option max_spectators and its sanity check
 
-Status: ready
+Status: done
 Branch: feature/netcode-review
 Pair: normal
 Backlog source: none; piece NR-2 of `docs/plans/PLAN-RUNWAY-netcode-review.md`, finding L1 of `docs/reports/2026-12-22-netcode-review.md` (untracked, main checkout) and the developer's decision 5 in the runway
