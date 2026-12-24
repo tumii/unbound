@@ -234,10 +234,12 @@ namespace unbound {
 ///   Own cues: each forward predict step pushes ownStepCues of its PredictedTick at the pass's
 ///   start time plus the step's offset (10 ms per step), leads each newly led blast in the sound
 ///   lead and in RemoteExplosionFeed::lead stamped at its predicted tick, and plays k_hit_local on
-///   PredictedTick::local_hit. A delivered own k_explosion is held in the client's OwnBlastLeads.
+///   PredictedTick::local_hit. Every delivered k_explosion, of any owner, is
+///   held in the client's OwnBlastLeads.
 ///   Remote rounds: the reconstructor hides a round where it meets an agent as the client
 ///   predicts it (its round trip set from the smoothed RTT), every detonation it reports is led
-///   as a sound at once, and the detonations of never-hidden rounds
+///   as a sound at once, unless the server's k_explosion of that round has already arrived (it
+///   sounded then), and the detonations of never-hidden rounds
 ///   (leadableDetonations) are led into RemoteExplosionFeed::lead stamped at their tick.
 ///   Every Explosion led into RemoteExplosionFeed::lead, own or remote, carries the `owner` and
 ///   `projectile_id` of its ExplosionEvent.
