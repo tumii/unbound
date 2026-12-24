@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <span>
 #include <stdexcept>
 #include <vector>
 
@@ -98,11 +99,102 @@ TEST(ReliableBundleTest, TheDatagramIsTypedReliable) {
     EXPECT_EQ(messageType(encodeReliableBundle(ReliableBundle{})), MessageType::k_reliable);
 }
 
+TEST(ReliableBundleTest, TheMaskRoundTripsWithAndWithoutEntries) {
+    for (std::uint32_t mask : {std::uint32_t{1}, std::uint32_t{1} << 31, k_u32_max}) {
+        ReliableBundle const bare{.epoch = 2, .ack = 9, .entries = {}, .received_mask = mask};
+        ReliableBundle const full{
+            .epoch = 2, .ack = 9, .entries = {{4, false, bytesOf(3)}}, .received_mask = mask};
+        EXPECT_EQ(roundTrip(bare), bare) << mask;
+        EXPECT_EQ(roundTrip(full), full) << mask;
+    }
+}
+
+// --- The ack unit ---
+
+std::vector<std::byte> encoded(ReliableAck const& ack) {
+    std::vector<std::byte> out;
+    appendReliableAck(out, ack);
+    return out;
+}
+
+ReliableAck readFrom(std::vector<std::byte> const& bytes) {
+    std::size_t pos = 0;
+    return readReliableAck(bytes, pos);
+}
+
+// Epoch 1, then `ack` and `mask` as varints.
+std::vector<std::byte> rawUnit(std::uint64_t ack, std::uint64_t mask) {
+    std::vector<std::byte> out{std::byte{1}, std::byte{0}, std::byte{0}, std::byte{0}};
+    appendVarint(out, ack);
+    appendVarint(out, mask);
+    return out;
+}
+
+TEST(ReliableAckTest, AUnitInTheMiddleOfABufferRoundTripsWithinItsSizeBound) {
+    for (std::uint32_t epoch : {std::uint32_t{0}, k_u32_max}) {
+        for (std::uint64_t ack : {std::uint64_t{0}, k_u64_max}) {
+            for (std::uint32_t mask :
+                 {std::uint32_t{0}, std::uint32_t{1}, std::uint32_t{1} << 31, k_u32_max}) {
+                SCOPED_TRACE(::testing::Message() << epoch << " " << ack << " " << mask);
+                ReliableAck const unit{.epoch = epoch, .ack = ack, .received_mask = mask};
+                std::vector<std::byte> buffer = bytesOf(3);
+                appendReliableAck(buffer, unit);
+                std::size_t const end = buffer.size();
+                EXPECT_LE(end - 3, k_reliable_ack_max_bytes);
+                buffer.push_back(std::byte{0x5A});
+                std::size_t pos = 3;
+                EXPECT_EQ(readReliableAck(buffer, pos), unit);
+                EXPECT_EQ(pos, end);
+            }
+        }
+    }
+}
+
+TEST(ReliableAckTest, AZeroMaskTakesOneByte) {
+    std::vector<std::byte> without_mask{std::byte{1}, std::byte{0}, std::byte{0}, std::byte{0}};
+    appendVarint(without_mask, 300);
+    EXPECT_EQ(encoded({.epoch = 1, .ack = 300}).size(), without_mask.size() + 1);
+}
+
+TEST(ReliableAckTest, EveryTruncationIsRejected) {
+    std::vector<std::byte> const whole =
+        encoded({.epoch = 7, .ack = k_u64_max, .received_mask = k_u32_max});
+    for (std::size_t n = 0; n < whole.size(); ++n) {
+        std::size_t pos = 0;
+        EXPECT_THROW((void)readReliableAck(std::span(whole).first(n), pos), std::runtime_error)
+            << n << " bytes";
+    }
+}
+
+TEST(ReliableAckTest, AMalformedVarintIsRejectedInEitherField) {
+    std::vector<std::byte> const epoch(4, std::byte{0});
+    std::vector<std::byte> eleven(10, std::byte{0x80});
+    eleven.push_back(std::byte{0});
+
+    std::vector<std::byte> bad_ack = epoch;
+    bad_ack.insert(bad_ack.end(), eleven.begin(), eleven.end());
+    appendVarint(bad_ack, 0);
+    EXPECT_THROW((void)readFrom(bad_ack), std::runtime_error);
+
+    std::vector<std::byte> bad_mask = epoch;
+    appendVarint(bad_mask, 0);
+    bad_mask.insert(bad_mask.end(), eleven.begin(), eleven.end());
+    EXPECT_THROW((void)readFrom(bad_mask), std::runtime_error);
+}
+
+TEST(ReliableAckTest, AMaskAbove32BitsIsRejected) {
+    EXPECT_EQ(readFrom(rawUnit(5, k_u32_max)).received_mask, k_u32_max);
+    EXPECT_THROW((void)readFrom(rawUnit(5, std::uint64_t{k_u32_max} + 1)), std::runtime_error);
+    EXPECT_THROW((void)readFrom(rawUnit(5, k_u64_max)), std::runtime_error);
+}
+
 // --- Size bounds ---
 
 TEST(ReliableBundleTest, ALargestEntryWithLargestSeqAndAckStaysWithinTheDocumentedBound) {
-    ReliableBundle const b{
-        .epoch = k_u32_max, .ack = k_u64_max, .entries = {{k_u64_max, true, bytesOf(8191)}}};
+    ReliableBundle const b{.epoch = k_u32_max,
+                           .ack = k_u64_max,
+                           .entries = {{k_u64_max, true, bytesOf(8191)}},
+                           .received_mask = k_u32_max};
     std::vector<std::byte> const dg = encodeReliableBundle(b);
     EXPECT_LE(dg.size(), k_reliable_single_payload_overhead_bytes + 8191);
     EXPECT_EQ(decodeReliableBundle(dg), b);
@@ -111,7 +203,8 @@ TEST(ReliableBundleTest, ALargestEntryWithLargestSeqAndAckStaysWithinTheDocument
 TEST(ReliableBundleTest, AChunkSizedEntryFitsAWholeDatagram) {
     ReliableBundle const b{.epoch = k_u32_max,
                            .ack = k_u64_max,
-                           .entries = {{k_u64_max, true, bytesOf(k_reliable_chunk_bytes)}}};
+                           .entries = {{k_u64_max, true, bytesOf(k_reliable_chunk_bytes)}},
+                           .received_mask = k_u32_max};
     EXPECT_LE(encodeReliableBundle(b).size(), k_max_whole_payload_bytes);
 }
 
@@ -151,6 +244,7 @@ TEST(ReliableBundleTest, AHandWrittenDatagramInTheDocumentedLayoutDecodes) {
     EXPECT_EQ(b.entries[1].seq, 8U);
     EXPECT_FALSE(b.entries[1].more);
     EXPECT_TRUE(b.entries[1].bytes.empty());
+    EXPECT_EQ(encodeReliableBundle(b), dg);
 }
 
 // --- Rejections ---
@@ -186,6 +280,11 @@ TEST(ReliableBundleTest, AnElevenByteVarintIsRejected) {
     dg.push_back(std::byte{0x00});
     appendVarint(dg, 0);
     EXPECT_THROW((void)decodeReliableBundle(dg), std::runtime_error);
+}
+
+TEST(ReliableBundleTest, AMaskAbove32BitsIsRejected) {
+    EXPECT_THROW((void)decodeReliableBundle(header(1, 0, 0, std::uint64_t{k_u32_max} + 1)),
+                 std::runtime_error);
 }
 
 TEST(ReliableBundleTest, AFirstSeqOfZeroIsRejected) {
@@ -225,8 +324,11 @@ TEST(ReliableBundleTest, OneTrailingByteIsRejected) {
 
 TEST(ReliableBundleTest, TheEpochPeekEqualsTheDecodedEpoch) {
     for (std::uint32_t epoch : {std::uint32_t{0}, std::uint32_t{0x01020304U}, k_u32_max}) {
-        std::vector<std::byte> const dg = encodeReliableBundle(
-            ReliableBundle{.epoch = epoch, .ack = 4, .entries = {{2, false, bytesOf(3)}}});
+        std::vector<std::byte> const dg =
+            encodeReliableBundle(ReliableBundle{.epoch = epoch,
+                                                .ack = 4,
+                                                .entries = {{2, false, bytesOf(3)}},
+                                                .received_mask = k_u32_max});
         EXPECT_EQ(decodeReliableBundleEpoch(dg), decodeReliableBundle(dg).epoch);
         EXPECT_EQ(decodeReliableBundleEpoch(dg), epoch);
     }
