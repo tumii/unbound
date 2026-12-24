@@ -110,6 +110,8 @@ class WelcomeHoldingChannel final : public Channel {
     // acked in a bundle or a k_inputs.
     std::map<std::uint64_t, std::vector<NetGameEvent>> events_sent;
     std::uint64_t acked = 0;
+    // The snapshot ticks the k_inputs named, in the order they came.
+    std::vector<std::int64_t> named_snapshots;
     // How many k_inputs came, and how many bundles without an entry.
     std::size_t inputs = 0;
     std::size_t bare_acks = 0;
@@ -148,7 +150,9 @@ class WelcomeHoldingChannel final : public Channel {
                 if (bundle.entries.empty()) ++bare_acks;
             }
             if (!d.bytes.empty() && messageType(d.bytes) == MessageType::k_inputs) {
-                acked = std::max(acked, decodeInputsMessage(d.bytes).acks.reliable.ack);
+                UplinkAcks const acks = decodeInputsMessage(d.bytes).acks;
+                acked = std::max(acked, acks.reliable.ack);
+                if (acks.snapshot_tick_ns) named_snapshots.push_back(*acks.snapshot_tick_ns);
                 ++inputs;
             }
         }
@@ -675,6 +679,14 @@ TEST_F(ClientMapWaitTest, SmokeAHostThatRestartsDuringTheWaitIsSeenMovingAtOnce)
     ASSERT_TRUE(until([&] { return m_link->hellos.size() > seen; })) << "no Hello at all";
     ASSERT_GT(m_link->heldCount(), 0U) << "test setup: the Welcome was held back";
     m_link->discard();
+    m_link->named_snapshots.clear();
+    std::set<std::int64_t> sent_snapshots;
+    m_link->loses = [&](Bytes const& message, bool) {
+        if (carries(message, MessageType::k_snapshot_part)) {
+            sent_snapshots.insert(decodeSnapshotPartHeader(message).tick_ns);
+        }
+        return false;
+    };
 
     WorldState world;
     world.agents = {makeAgent(0.0, 0.0, k_mover)};
@@ -710,6 +722,11 @@ TEST_F(ClientMapWaitTest, SmokeAHostThatRestartsDuringTheWaitIsSeenMovingAtOnce)
         return (at && moved(*at)) || m_host->state().tick >= old_tick;
     }));
     EXPECT_LT(m_host->state().tick, old_tick) << "it stood still until the old host's tick";
+    ASSERT_FALSE(m_link->named_snapshots.empty()) << "it acks no snapshot of the new host";
+    for (std::int64_t const tick : m_link->named_snapshots) {
+        EXPECT_TRUE(sent_snapshots.contains(tick)) << tick << " is no snapshot of the new host";
+    }
+    m_link->loses = nullptr;
 }
 
 // --- one sound per blast ---

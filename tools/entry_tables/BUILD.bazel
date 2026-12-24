@@ -75,6 +75,26 @@ cc_test(
     ],
 )
 
+# `entry_tables extract` run as a subprocess on a recording written by the test.
+cc_test(
+    name = "entry_tables_extract_test",
+    srcs = ["entry_tables_extract_test.cc"],
+    data = [":entry_tables"],
+    env = {"ENTRY_TABLES": "$(rootpath :entry_tables)"},
+    # popen's wait status is read the POSIX way.
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        "//src/unbound/replay:codec",
+        "//src/unbound/replay:format",
+        "//src/unbound/sync:serialization",
+        "//unbound/common:units",
+        "//unbound/state:agent",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The seconds extract refuses, the tool run as a subprocess.
 py_test(
     name = "entry_tables_cli_test",
