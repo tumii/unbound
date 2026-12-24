@@ -8,6 +8,7 @@
 #include "gtest/gtest.h"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/sync/record_delta.hpp"
+#include "src/unbound/sync/record_delta_oracle.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/sync/snapshot_records.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
@@ -96,8 +97,7 @@ std::vector<SnapshotRecords> decodeAll(SnapshotRecords const& base, Parts const&
 /// Every relation of the parts contract for one (base, target, coding, limit).
 void expectPartsContract(SnapshotRecords const& base, SnapshotRecords const& target,
                          AgentEntryCoding c, std::size_t limit) {
-    RecordDeltaMemo memo;
-    Parts const parts = encodeRecordDeltaParts(base, target, c, memo, limit);
+    Parts const parts = encodeRecordDeltaParts(base, target, c, limit);
     ASSERT_GE(parts.size(), 1U);
     std::vector<SnapshotRecords> const decoded = decodeAll(base, parts, c);
 
@@ -105,6 +105,7 @@ void expectPartsContract(SnapshotRecords const& base, SnapshotRecords const& tar
     for (std::size_t i = 0; i < decoded.size(); ++i) {
         SCOPED_TRACE(i);
         SnapshotRecords const& s = decoded[i];
+        EXPECT_EQ(parts[i], encodeRecordDelta(base, s, c)) << "a part is a record delta of its own";
         EXPECT_EQ(s.head, target.head);
         if (i == 0) {
             EXPECT_EQ(s.tail, target.tail);
@@ -129,14 +130,6 @@ void expectPartsContract(SnapshotRecords const& base, SnapshotRecords const& tar
                 << "part of " << parts[i].size() << " bytes over " << limit;
         }
     }
-
-    // Same bytes with a memo filled by other calls.
-    RecordDeltaMemo dirty;
-    (void)encodeRecordDelta(target, base, c, dirty);
-    (void)encodeRecordDeltaParts(SnapshotRecords{}, target, AgentEntryCoding::k_bytes, dirty, 200);
-    EXPECT_EQ(encodeRecordDeltaParts(base, target, c, dirty, limit), parts);
-    RecordDeltaMemo fresh;
-    EXPECT_EQ(encodeRecordDeltaParts(base, target, c, fresh, limit), parts);
 }
 
 struct PartsCase {
@@ -182,8 +175,7 @@ INSTANTIATE_TEST_SUITE_P(AgentsAndKinds, RecordDeltaPartsTest,
 
 TEST(RecordDeltaPartsTest, SixtyFourAgentsAgainstEmptyRecordsNeedSeveralSmallParts) {
     Stepped const st = stepped(64, S::k_full);
-    RecordDeltaMemo memo;
-    EXPECT_GT(encodeRecordDeltaParts(SnapshotRecords{}, st.at20, AgentEntryCoding::k_fields, memo,
+    EXPECT_GT(encodeRecordDeltaParts(SnapshotRecords{}, st.at20, AgentEntryCoding::k_fields,
                                      k_small_limit)
                   .size(),
               1U);
@@ -197,15 +189,13 @@ TEST(RecordDeltaPartsTest, ATargetWithNoMovingEntriesIsOnePart) {
     section(target, RecordSection::k_explosions).clear();
     for (AgentEntryCoding c : k_codings) {
         for (std::size_t limit : {std::size_t{1}, k_small_limit, k_wire_limit}) {
-            RecordDeltaMemo memo;
-            Parts const parts = encodeRecordDeltaParts(st.at15, target, c, memo, limit);
+            Parts const parts = encodeRecordDeltaParts(st.at15, target, c, limit);
             ASSERT_EQ(parts.size(), 1U) << limit;
             EXPECT_EQ(decodeRecordDelta(st.at15, parts[0], c), target);
         }
     }
-    RecordDeltaMemo memo;
     Parts const empty = encodeRecordDeltaParts(SnapshotRecords{}, SnapshotRecords{},
-                                               AgentEntryCoding::k_fields, memo, k_small_limit);
+                                               AgentEntryCoding::k_fields, k_small_limit);
     ASSERT_EQ(empty.size(), 1U);
     EXPECT_EQ(decodeRecordDelta(SnapshotRecords{}, empty[0], AgentEntryCoding::k_fields),
               SnapshotRecords{});
@@ -215,8 +205,7 @@ TEST(RecordDeltaPartsTest, ALimitBelowTheFrameGivesAFramePartAndOnePartPerEntry)
     Stepped const st = stepped(4, k_lean);
     SnapshotRecords const target = withEverySection(st.at20);
     for (AgentEntryCoding c : k_codings) {
-        RecordDeltaMemo memo;
-        Parts const parts = encodeRecordDeltaParts(SnapshotRecords{}, target, c, memo, 1);
+        Parts const parts = encodeRecordDeltaParts(SnapshotRecords{}, target, c, 1);
         ASSERT_EQ(parts.size(), 1 + movingEntries(target));
         std::vector<SnapshotRecords> const decoded = decodeAll(SnapshotRecords{}, parts, c);
         EXPECT_EQ(movingEntries(decoded[0]), 0U);
@@ -241,13 +230,12 @@ TEST(RecordDeltaPartsTest, EntriesFillingAPartExactlyOpenNoEmptyPart) {
     }
     ASSERT_NE(exact, 0U) << "no length fills the part exactly";
     for (AgentEntryCoding c : k_codings) {
-        RecordDeltaMemo memo;
         Parts const fits =
-            encodeRecordDeltaParts(SnapshotRecords{}, twoAgents(exact), c, memo, k_small_limit);
+            encodeRecordDeltaParts(SnapshotRecords{}, twoAgents(exact), c, k_small_limit);
         ASSERT_EQ(fits.size(), 1U);
         EXPECT_EQ(fits[0].size(), k_small_limit);
         Parts const over =
-            encodeRecordDeltaParts(SnapshotRecords{}, twoAgents(exact + 1), c, memo, k_small_limit);
+            encodeRecordDeltaParts(SnapshotRecords{}, twoAgents(exact + 1), c, k_small_limit);
         ASSERT_EQ(over.size(), 2U);
         std::vector<SnapshotRecords> const decoded = decodeAll(SnapshotRecords{}, over, c);
         EXPECT_EQ(section(decoded[0], RecordSection::k_agents).size(), 1U);
@@ -259,9 +247,7 @@ TEST(RecordDeltaPartsTest, OnlyPartZeroCarriesTheTail) {
     Stepped const st = stepped(16, k_lean);
     SnapshotRecords target = st.at20;
     target.tail = Bytes(12, std::byte{0x3C});
-    RecordDeltaMemo memo;
-    Parts const parts =
-        encodeRecordDeltaParts(st.at15, target, AgentEntryCoding::k_fields, memo, 120);
+    Parts const parts = encodeRecordDeltaParts(st.at15, target, AgentEntryCoding::k_fields, 120);
     ASSERT_GE(parts.size(), 2U);
     std::vector<SnapshotRecords> const decoded =
         decodeAll(st.at15, parts, AgentEntryCoding::k_fields);
@@ -273,9 +259,8 @@ TEST(RecordDeltaPartsTest, OnlyPartZeroCarriesTheTail) {
 TEST(RecordDeltaPartsTest, JoiningASubsetGivesExactlyThosePartsEntries) {
     Stepped const st = stepped(16, S::k_full);
     SnapshotRecords const target = withEverySection(st.at20);
-    RecordDeltaMemo memo;
     Parts const parts =
-        encodeRecordDeltaParts(SnapshotRecords{}, target, AgentEntryCoding::k_fields, memo, 300);
+        encodeRecordDeltaParts(SnapshotRecords{}, target, AgentEntryCoding::k_fields, 300);
     ASSERT_GE(parts.size(), 3U);
     std::vector<SnapshotRecords> const decoded =
         decodeAll(SnapshotRecords{}, parts, AgentEntryCoding::k_fields);

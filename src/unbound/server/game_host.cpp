@@ -33,9 +33,7 @@
 #include "src/unbound/server/record_feed.hpp"
 #include "src/unbound/server/round_end_respawn.hpp"
 #include "src/unbound/sync/actions_batch.hpp"
-#include "src/unbound/sync/record_delta.hpp"
-#include "src/unbound/sync/serialization.hpp"
-#include "src/unbound/sync/snapshot_records.hpp"
+#include "src/unbound/sync/snapshot_groups.hpp"
 #include "src/unbound/world/chat_command.hpp"
 #include "src/unbound/world/chat_line_rated.hpp"
 #include "src/unbound/world/chat_rate.hpp"
@@ -94,88 +92,6 @@ std::string tallyText(std::vector<ReadyTally> const& tally) {
     }
     return text;
 }
-/// \brief The sections bits every network snapshot carries on top of its full or lean kind.
-constexpr SnapshotSections k_network_sections =
-    SnapshotSections::k_per_viewer | SnapshotSections::k_expiry_ticks;
-
-/// \brief The records one joiner is sent from a cadence tick's public set: `public_set` with the
-///   agent record keyed `*viewer` replaced by the owner record in `owners` with that key;
-///   `public_set` unchanged when `viewer` is empty or `owners` holds no record for it.
-SnapshotRecords viewerRecords(SnapshotRecords const& public_set,
-                              std::vector<SnapshotRecord> const& owners,
-                              std::optional<std::uint64_t> viewer) {
-    SnapshotRecords records = public_set;
-    if (!viewer) return records;
-    auto const owner = std::ranges::find(owners, *viewer, &SnapshotRecord::key);
-    if (owner == owners.end()) return records;
-    std::vector<SnapshotRecord>& agents =
-        records.sections[static_cast<std::size_t>(RecordSection::k_agents)];
-    auto const agent = std::ranges::find(agents, *viewer, &SnapshotRecord::key);
-    if (agent != agents.end()) *agent = *owner;
-    return records;
-}
-
-/// \brief While alive, `public_set` holds the viewer records viewerRecords(public_set, owners,
-///   viewer) would copy: the agent record keyed `*viewer` and the owner record with that key are
-///   swapped (no allocation), and swapped back on destruction; nothing changes when `viewer` is
-///   empty or either record is missing.
-class OwnerRecordSwap {
-   public:
-    OwnerRecordSwap(SnapshotRecords& public_set, std::vector<SnapshotRecord>& owners,
-                    std::optional<std::uint64_t> viewer) {
-        if (!viewer) return;
-        auto const owner = std::ranges::find(owners, *viewer, &SnapshotRecord::key);
-        if (owner == owners.end()) return;
-        std::vector<SnapshotRecord>& agents =
-            public_set.sections[static_cast<std::size_t>(RecordSection::k_agents)];
-        auto const agent = std::ranges::find(agents, *viewer, &SnapshotRecord::key);
-        if (agent == agents.end()) return;
-        m_agent = &*agent;
-        m_owner = &*owner;
-        std::swap(*m_agent, *m_owner);
-    }
-    OwnerRecordSwap(OwnerRecordSwap const&) = delete;
-    OwnerRecordSwap& operator=(OwnerRecordSwap const&) = delete;
-    OwnerRecordSwap(OwnerRecordSwap&&) = delete;
-    OwnerRecordSwap& operator=(OwnerRecordSwap&&) = delete;
-    ~OwnerRecordSwap() {
-        if (m_agent != nullptr) std::swap(*m_agent, *m_owner);
-    }
-
-   private:
-    SnapshotRecord* m_agent = nullptr;
-    SnapshotRecord* m_owner = nullptr;
-};
-
-/// \brief While alive, `base_set` holds the projectile and explosion sections of `rounds_set`
-///   and `rounds_set` those of `base_set` (swapped, no allocation), so `base_set` is the
-///   withRoundSections(base_set, rounds_set) delta base; swapped back on destruction.
-/// \pre `base_set` and `rounds_set` are different objects.
-class RoundSectionsSwap {
-   public:
-    RoundSectionsSwap(SnapshotRecords& base_set, SnapshotRecords& rounds_set)
-        : m_base(base_set), m_rounds(rounds_set) {
-        swapSections();
-    }
-    RoundSectionsSwap(RoundSectionsSwap const&) = delete;
-    RoundSectionsSwap& operator=(RoundSectionsSwap const&) = delete;
-    RoundSectionsSwap(RoundSectionsSwap&&) = delete;
-    RoundSectionsSwap& operator=(RoundSectionsSwap&&) = delete;
-    ~RoundSectionsSwap() { swapSections(); }
-
-   private:
-    /// \brief Swaps the projectile and explosion sections of the two sets.
-    void swapSections() {
-        for (RecordSection const section :
-             {RecordSection::k_projectiles, RecordSection::k_explosions}) {
-            auto const i = static_cast<std::size_t>(section);
-            std::swap(m_base.sections[i], m_rounds.sections[i]);
-        }
-    }
-
-    SnapshotRecords& m_base;
-    SnapshotRecords& m_rounds;
-};
 
 /// \brief The blind window of an authored-action run tagged `action_ns` arriving while the world
 ///   is at `world_ns`: blindWindowTicks against `last_acked_ns` when the run arrives before its
@@ -2480,7 +2396,7 @@ void GameHost::releaseJoinerByPeer(PeerId peer) {
     }
 }
 
-void GameHost::sendSnapshotTo(Joiner& joiner, RecordDeltaMemo& memo) {
+void GameHost::sendSnapshotTo(Joiner& joiner, SnapshotGroups& groups) {
     // The highest action seq the host had taken from this joiner when it produced this state
     // (read after tick(), so every run taken in the polls before it counts).
     std::uint64_t const actions_received =
@@ -2491,103 +2407,58 @@ void GameHost::sendSnapshotTo(Joiner& joiner, RecordDeltaMemo& memo) {
     bool is_full = (joiner.snapshots_sent == 0) ||
                    ((joiner.snapshots_sent + joiner.full_phase) % k_full_snapshot_period == 0);
     ++joiner.snapshots_sent;
-    CachedSnapshot& current = m_snapshot_ring.back();
+    SharedSnapshot const& current = m_snapshot_ring.back();
     // Parts against THIS client's acked tick, when the ring still holds it, rebuilt with the kind
     // and viewer that client was sent then; otherwise against empty records with no base tick.
-    SnapshotRecords const no_base;
-    SnapshotRecords* base_set = nullptr;
-    std::vector<SnapshotRecord>* base_owners = nullptr;
-    std::optional<std::uint64_t> base_viewer;
-    std::optional<std::int64_t> base_tick_ns;
-    bool base_sent_full = false;
+    std::optional<SnapshotDeltaBase> base;
     if (joiner.last_acked_ns) {
         std::int64_t const base_ns = *joiner.last_acked_ns;
         auto const sent_entry = std::ranges::find(joiner.sent, base_ns, &SentSnapshot::tick_ns);
         auto const ring_entry =
-            std::ranges::find(m_snapshot_ring, base_ns, &CachedSnapshot::tick_ns);
+            std::ranges::find(m_snapshot_ring, base_ns, &SharedSnapshot::tick_ns);
         if (sent_entry != joiner.sent.end() && ring_entry != m_snapshot_ring.end()) {
-            base_set = sent_entry->full ? &ring_entry->full : &ring_entry->lean;
-            base_owners = &ring_entry->owners;
-            base_viewer = sent_entry->viewer;
-            base_tick_ns = base_ns;
-            base_sent_full = sent_entry->full;
+            base.emplace(SnapshotDeltaBase{
+                .snapshot = *ring_entry, .full = sent_entry->full, .viewer = sent_entry->viewer});
         }
     }
     // A full on a base sent lean takes its projectile and explosion sections from the newest
     // acked full still in the ring (the rounds base), whose records the joiner holds.
-    SnapshotRecords* rounds_set = nullptr;
-    std::optional<std::int64_t> rounds_base_tick_ns;
-    if (is_full && base_set != nullptr && !base_sent_full) {
+    if (is_full && base && !base->full) {
         for (auto sent = joiner.sent.rbegin(); sent != joiner.sent.rend(); ++sent) {
             if (!sent->full || !sent->acked) continue;
             auto const ring_entry =
-                std::ranges::find(m_snapshot_ring, sent->tick_ns, &CachedSnapshot::tick_ns);
+                std::ranges::find(m_snapshot_ring, sent->tick_ns, &SharedSnapshot::tick_ns);
             if (ring_entry == m_snapshot_ring.end()) continue;
-            rounds_set = &ring_entry->full;
-            rounds_base_tick_ns = sent->tick_ns;
+            base->rounds = &*ring_entry;
             break;
         }
     }
-    bool const base_shares_entry = base_owners == &current.owners;
-    auto const part_header = [&](std::optional<std::int64_t> rounds_tick_ns) {
-        return SnapshotPartHeader{
+    // The header of the parts of a full or a lean snapshot; only a full one names a rounds base.
+    auto const part_header = [&](bool full) {
+        SnapshotPartHeader header{
             .tick_ns = current.tick_ns,
-            .base_tick_ns = base_tick_ns,
             .actions_received = actions_received,
             .map_generation = m_map_generation,
-            .rounds_base_tick_ns = rounds_tick_ns,
             .uplink_slack_ticks = joiner.uplink_slack.minimum(m_ticks_since_start)};
+        if (base) header.base_tick_ns = base->snapshot.tick_ns;
+        if (full && base && base->rounds != nullptr) {
+            header.rounds_base_tick_ns = base->rounds->tick_ns;
+        }
+        return header;
     };
-    // The parts of `target_set` for this joiner, or nullopt when they would be more than the
-    // 255 a part header can count. Each side's viewer records are its shared public set with the
-    // viewer's owner record swapped in for this encode and swapped back after (no copy of the
-    // set). Only a base from the current ring entry itself (other than the very same set and
-    // viewer) is copied, before the target's swap touches that entry. With `rounds`, the base's
-    // projectile and explosion sections are those of `rounds` (swapped in and back, or assigned
-    // into the copy), and the parts are cut for the header that names the rounds base.
-    auto const encode_parts =
-        [&](SnapshotRecords& target_set,
-            SnapshotRecords* rounds) -> std::optional<std::vector<std::vector<std::byte>>> {
-        bool const base_is_target = base_set == &target_set && base_viewer == joiner.agent_id;
-        std::optional<SnapshotRecords> base_copy;
-        if (base_set != nullptr && base_shares_entry && !base_is_target) {
-            base_copy = viewerRecords(*base_set, *base_owners, base_viewer);
-            if (rounds != nullptr) {
-                for (RecordSection const section :
-                     {RecordSection::k_projectiles, RecordSection::k_explosions}) {
-                    auto const i = static_cast<std::size_t>(section);
-                    base_copy->sections[i] = rounds->sections[i];
-                }
-            }
-        }
-        OwnerRecordSwap const target_swap(target_set, current.owners, joiner.agent_id);
-        std::optional<OwnerRecordSwap> base_swap;
-        if (base_set != nullptr && !base_shares_entry) {
-            base_swap.emplace(*base_set, *base_owners, base_viewer);
-        }
-        std::optional<RoundSectionsSwap> rounds_swap;
-        if (rounds != nullptr && base_set != nullptr && !base_copy) {
-            rounds_swap.emplace(*base_set, *rounds);
-        }
-        std::size_t const part_header_bytes = snapshotPartHeaderBytes(
-            part_header(rounds != nullptr ? rounds_base_tick_ns : std::nullopt));
-        SnapshotRecords const& base = base_copy ? *base_copy : base_set ? *base_set : no_base;
-        try {
-            return encodeRecordDeltaParts(base, target_set, AgentEntryCoding::k_fields, memo,
-                                          k_max_whole_payload_bytes - part_header_bytes);
-        } catch (std::length_error const&) {
-            return std::nullopt;
-        }
+    // The parts for this joiner, cut for the header they are sent with; nullopt when they would
+    // be more than the 255 a part header can count.
+    auto const encode_parts = [&](bool full) {
+        return groups.parts(full, joiner.agent_id, base,
+                            k_max_whole_payload_bytes - snapshotPartHeaderBytes(part_header(full)));
     };
-    std::optional<std::vector<std::vector<std::byte>>> parts =
-        encode_parts(is_full ? current.full : current.lean, rounds_set);
+    std::optional<std::vector<std::vector<std::byte>>> parts = encode_parts(is_full);
     if (!parts && is_full) {
         // Too many projectile and explosion entries for one snapshot: this one goes out lean
         // (recorded as lean, so a later delta on it has the right base), and the joiner keeps the
         // rounds it already has until a full one fits again.
         is_full = false;
-        rounds_base_tick_ns.reset();
-        parts = encode_parts(current.lean, nullptr);
+        parts = encode_parts(false);
         if (parts) {
             ++m_snapshots_sent_lean_for_size;
             if (m_snapshots_sent_lean_for_size == 1) {
@@ -2604,7 +2475,7 @@ void GameHost::sendSnapshotTo(Joiner& joiner, RecordDeltaMemo& memo) {
         }
         return;
     }
-    SnapshotPartHeader header = part_header(rounds_base_tick_ns);
+    SnapshotPartHeader header = part_header(is_full);
     header.count = static_cast<std::uint8_t>(parts->size());
     for (std::size_t i = 0; i < parts->size(); ++i) {
         header.index = static_cast<std::uint8_t>(i);
@@ -2923,37 +2794,24 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
     if (cadence_tick && !m_joiners.empty()) {
         // Cut into public records once per tick, plus one owner record per joiner agent in the
         // world, and pushed into the shared ring, the delta base of every joiner that acks this
-        // tick; each joiner's records and parts are assembled from it in sendSnapshotTo, and
-        // each part carries its joiner's own actions-received marker in its header.
-        // The lean set is cut from the full one: the records they share are the same bytes.
-        WorldState const& state = m_server.state();
-        CachedSnapshot cached{
-            .tick_ns = toNanos(state.tick),
-            .full = snapshotRecords(state, SnapshotSections::k_full | k_network_sections)};
-        cached.lean =
-            narrowedRecords(cached.full, SnapshotSections::k_agents_only |
-                                             SnapshotSections::k_deployables | k_network_sections);
+        // tick; each joiner's parts are put together from it in sendSnapshotTo, and each part
+        // carries its joiner's own actions-received marker in its header.
+        std::vector<std::uint64_t> viewers;
         for (Joiner const& joiner : m_joiners) {
-            if (!joiner.agent_id) continue;
-            if (std::optional<SnapshotRecord> owner = ownerAgentRecord(
-                    state, SnapshotSections::k_full | k_network_sections, *joiner.agent_id)) {
-                cached.owners.push_back(std::move(*owner));
-            }
+            if (joiner.agent_id) viewers.push_back(*joiner.agent_id);
         }
-        m_snapshot_ring.push_back(std::move(cached));
+        m_snapshot_ring.push_back(makeSharedSnapshot(m_server.state(), viewers));
         while (m_snapshot_ring.size() > k_max_cached_snapshots) {
             m_snapshot_ring.pop_front();
         }
-        RecordDeltaMemo memo;
+        SnapshotGroups groups{m_snapshot_ring.back()};
         for (std::size_t i = 0; i < m_joiners.size(); ++i) {
             Joiner& joiner = m_joiners[i];
             if (joiner.delayed || events_threw[i]) continue;
             try {
-                sendSnapshotTo(joiner, memo);
+                sendSnapshotTo(joiner, groups);
                 joiner.send_failures = 0;
             } catch (std::exception const& e) {
-                // A throw mid-encode may leave a partial memo entry behind.
-                memo.clear();
                 countSendFailure(joiner, e);
             }
         }

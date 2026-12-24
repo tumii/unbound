@@ -202,6 +202,51 @@ cc_library(
     ],
 )
 
+# Encoded snapshot entries as data, and the cut of one viewer's entries into parts.
+cc_library(
+    name = "delta_parts",
+    srcs = ["delta_parts.cpp"],
+    hdrs = ["delta_parts.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":snapshot_records",
+        ":varint",
+    ],
+)
+
+# One snapshot's records shared by every viewer, and its delta parts per viewer: shared entries
+# are encoded once per base.
+cc_library(
+    name = "snapshot_groups",
+    srcs = ["snapshot_groups.cpp"],
+    hdrs = ["snapshot_groups.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":delta_parts",
+        ":record_delta",
+        ":serialization",
+        ":snapshot_records",
+        "//unbound/common:units",
+        "//unbound/state:world",
+    ],
+)
+
+# The delta parts of one viewer encoded alone: the reference tests compare snapshot_groups with.
+cc_library(
+    name = "record_delta_oracle",
+    testonly = True,
+    srcs = ["record_delta_oracle.cpp"],
+    hdrs = ["record_delta_oracle.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":delta_parts",
+        ":record_delta",
+        ":snapshot_groups",
+        ":snapshot_records",
+        ":varint",
+    ],
+)
+
 cc_library(
     name = "record_keys",
     srcs = ["record_keys.cpp"],
@@ -274,6 +319,7 @@ cc_test(
     srcs = ["record_delta_parts_test.cc"],
     deps = [
         ":record_delta",
+        ":record_delta_oracle",
         ":serialization",
         ":snapshot_records",
         "//src/unbound/physics:sim",
@@ -281,6 +327,47 @@ cc_test(
         "//src/unbound/testing:net_test_util",
         "//src/unbound/world:map_data",
         "//unbound/state:controls",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# packDeltaParts and entryBytes over hand-made entries.
+cc_test(
+    name = "delta_parts_test",
+    srcs = ["delta_parts_test.cc"],
+    deps = [
+        ":delta_parts",
+        ":snapshot_records",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# SharedSnapshot and SnapshotGroups against the one-viewer oracle, over worlds stepped by the sim.
+cc_test(
+    name = "snapshot_groups_test",
+    srcs = ["snapshot_groups_test.cc"],
+    deps = [
+        ":record_delta",
+        ":record_delta_oracle",
+        ":serialization",
+        ":snapshot_groups",
+        ":snapshot_records",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:map_data",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:deployable",
+        "//unbound/state:explosion",
+        "//unbound/state:flag",
+        "//unbound/state:projectile",
+        "//unbound/state:rubber_patch",
         "//unbound/state:world",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
