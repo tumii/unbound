@@ -1207,7 +1207,7 @@ TEST(GameConfigTest, HiddenPlayerUidStillSerializesAndParsesInThePlayerDomain) {
 
 // -- Advanced fields ---------------------------------
 
-// The 57 keys FieldDescriptor::advanced's own doc lists ("exactly these 57 keys, no others").
+// The 58 keys FieldDescriptor::advanced's own doc lists ("exactly these 58 keys, no others").
 TEST(GameConfigTest, ExactlyTheListedKeysAreAdvanced) {
     std::set<std::string_view> const expected = {
         "tutorial_completed",
@@ -1256,6 +1256,7 @@ TEST(GameConfigTest, ExactlyTheListedKeysAreAdvanced) {
         "color_enemy_projectile",
         "color_enemy_projectile_percent",
         "server_clamp",
+        "max_spectators",
         "team_count",
         "bots",
         "respawn_delay_s",
@@ -3758,12 +3759,13 @@ TEST(GameConfigTest, ServerRowsStartWithTheTwelveDocumentedVisibleKeysInOrder) {
     }
 }
 
-TEST(GameConfigTest, ServerRowsAfterTheTwelfthAreAdvancedAndEndWithServerClamp) {
+TEST(GameConfigTest, ServerRowsAfterTheTwelfthAreAdvancedFromMaxSpectatorsToServerClamp) {
     std::vector<FieldDescriptor const*> const rows = serverRows();
     ASSERT_GT(rows.size(), 12u);
     for (std::size_t i = 12; i < rows.size(); ++i) {
         EXPECT_TRUE(rows[i]->advanced) << rows[i]->key;
     }
+    EXPECT_EQ(rows[12]->key, "max_spectators");
     EXPECT_EQ(rows.back()->key, "server_clamp");
 }
 

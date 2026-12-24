@@ -20,6 +20,7 @@
 #include <variant>
 #include <vector>
 
+#include "src/unbound/config/connection_limit.hpp"
 #include "src/unbound/config/game_config_fields.hpp"
 
 namespace unbound {
@@ -1045,6 +1046,9 @@ GameConfig readGameConfigFromDomains(std::string const& dir, std::vector<std::st
         if (domain == ConfigSection::k_server) {
             if (std::optional<std::string> line = flagHoldScoreWarning(config))
                 warn(warnings, std::move(*line));
+            if (std::optional<std::string> line =
+                    connectionLimitWarning(config.max_players, config.max_spectators))
+                warn(warnings, std::move(*line));
         }
     }
 
@@ -1105,6 +1109,9 @@ GameConfig loadGameConfigNamedSet(std::string const& dir, std::string const& nam
         config = std::move(result.config);
         if (domain == ConfigSection::k_server) {
             if (std::optional<std::string> line = flagHoldScoreWarning(config))
+                warn(warnings, std::move(*line));
+            if (std::optional<std::string> line =
+                    connectionLimitWarning(config.max_players, config.max_spectators))
                 warn(warnings, std::move(*line));
         }
     }
