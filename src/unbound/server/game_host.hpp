@@ -1417,7 +1417,8 @@ class GameHost {
     /// \detail The known set goes to the peers as the k_roster_batch datagrams of one new set
     ///   (encodeRosterBatches) and to the record feed as a whole k_roster when its whole
     ///   k_roster encoding differs from the last one sent, and on every tick that repeats the
-    ///   roster (k_roster_broadcast_offset_ticks; loss heals itself); bots carry no entry --
+    ///   roster (k_roster_broadcast_offset_ticks; loss heals itself); a change that falls on a tick
+    ///   that repeats the roster is sent once. Bots carry no entry --
     ///   every screen derives "bot_<suit>" locally. Also calls
     ///   `GameServer::setAgentName(k_ego_agent_id, identity.name)`, so the scoreboard's own name
     ///   for the host follows every live identity edit, not just the first. `identity.agent_id`

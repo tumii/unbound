@@ -128,6 +128,13 @@ weapon::WeaponType weaponForSuit(suit::SuitType suit);
 // Read from weapon_table.hpp's own catalogue -- never a duplicated number.
 int fireCooldownTicks(weapon::WeaponType weapon);
 
+/// \brief A headless player on its own UDP link: joins a host, plays from generated input and
+///   measures its traffic (StressClientMetrics).
+/// \detail It pings from the loop iteration that takes in its first Welcome on, before it has
+///   spawned, and goes on in every later state until it is done. While it plays, it predicts up to
+///   its input lead over the newest snapshot, but per loop iteration at most as many ticks as the
+///   game's client does, so its first few inputs can reach the host late while it builds up that
+///   lead.
 class StressClient {
    public:
     explicit StressClient(StressClientConfig config);
