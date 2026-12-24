@@ -39,6 +39,17 @@ cc_library(
     deps = ["//unbound/game:player_limit"],
 )
 
+cc_test(
+    name = "connection_limit_test",
+    srcs = ["connection_limit_test.cc"],
+    deps = [
+        ":connection_limit",
+        "//unbound/game:player_limit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The order of the FOV trio (fov_min_deg <= fov_deg <= fov_max_deg): the editors' push rule and the
 # save warning. Header-only leaf.
 cc_library(
@@ -117,6 +128,7 @@ cc_test(
         "//unbound/common:file_kinds",
         "//unbound/common:gender",
         ":config",
+        ":connection_limit",
         "//src/unbound/render:hud_layout",
         "//unbound/game:bot_limit",
         "//unbound/game:game_mode",
@@ -138,6 +150,7 @@ cc_test(
     deps = [
         "//unbound/common:file_kinds",
         ":config",
+        ":connection_limit",
         "//unbound/game:game_mode",
         "//unbound/game:rule_settings",
         "@googletest//:gtest",
