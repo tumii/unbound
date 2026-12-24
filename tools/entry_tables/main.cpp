@@ -101,7 +101,7 @@ void extract(std::string const& replay_file, std::string const& out_file, double
     replay::ReplayReader reader(replay::decodeReplay(readFileBytes(resolvePath(replay_file))));
     std::int64_t const from = toNanos(reader.start()) + static_cast<std::int64_t>(start_s * 1e9);
     if (from > toNanos(reader.end()))
-        throw std::runtime_error(std::format("the recording ends before second {}", start_s));
+        throw std::runtime_error(std::format("the recording ends before second {:.3f}", start_s));
     std::int64_t const to =
         std::min(toNanos(reader.end()), from + static_cast<std::int64_t>(duration_s * 1e9));
     std::vector<CorpusFrame> frames;
