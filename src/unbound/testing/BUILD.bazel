@@ -92,6 +92,21 @@ cc_library(
     ],
 )
 
+# End events relative to their round's launch, for the tests of what reads a live stream.
+cc_library(
+    name = "launch_relative",
+    testonly = True,
+    hdrs = ["launch_relative.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/net:game_events",
+        "//src/unbound/net:launch_offset",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:tuning",
+    ],
+)
+
 cc_test(
     name = "structure_fixtures_test",
     srcs = ["structure_fixtures_test.cc"],

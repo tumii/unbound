@@ -10,12 +10,16 @@
 #include <vector>
 
 #include "src/unbound/net/game_events.hpp"
+#include "src/unbound/net/launch_offset.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
 #include "unbound/game/player_role.hpp"
 #include "unbound/state/events.hpp"
 #include "unbound/state/world.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 // The shared record-feed builders: scoreboard rows and one tick's game-event datagrams.
 namespace unbound {
@@ -190,6 +194,30 @@ TEST(RecordedGameEventDatagramsTest, DecodingYieldsTheEventsThenTheBouncesAndThe
     for (std::vector<std::byte> const& dg : datagrams) {
         EXPECT_EQ(decodeGameEventsMapGeneration(dg), generation);
     }
+}
+
+// A round far out that ends on its launch line, which the live stream would send relative to it.
+TEST(RecordedGameEventDatagramsTest, ARoundsEndIsAbsolute) {
+    WorldStepEvents events;
+    events.fires = {fire(10)};
+    events.fires[0].position = Vec3Point<ExactLength>{200'000 * mm, 300'000 * mm, 400'000 * mm};
+    events.fires[0].velocity.x = 500'000 * (mm / s);
+    DespawnEvent end;
+    end.tick = events.fires[0].tick;
+    end.owner = events.fires[0].owner;
+    end.projectile_id = 10;
+    end.position = Vec3Point<ExactLength>{205'000 * mm, 300'000 * mm, 400'000 * mm};
+    events.despawns = {end};
+    std::vector<NetGameEvent> const net = toNetEvents(events);
+    ASSERT_EQ(net.size(), 2u);
+    ASSERT_TRUE(launchOffset(net[1], net[0]).has_value()) << "test setup";
+
+    std::vector<NetGameEvent> const decoded = decodedAll(recordedGameEventDatagrams(events, 1));
+    ASSERT_EQ(decoded.size(), 2u);
+    EXPECT_FALSE(decoded[1].from_launch.has_value());
+    EXPECT_QUANTITY_EQ(decoded[1].position.x, end.position.x);
+    EXPECT_QUANTITY_EQ(decoded[1].position.y, end.position.y);
+    EXPECT_QUANTITY_EQ(decoded[1].position.z, end.position.z);
 }
 
 }  // namespace

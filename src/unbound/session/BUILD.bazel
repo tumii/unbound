@@ -358,6 +358,7 @@ cc_test(
         "//src/unbound/net:game_events",
         "//src/unbound/replay:round_backfill",
         "//src/unbound/replay:round_sightings",
+        "//src/unbound/testing:launch_relative",
         "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/common:weapon",

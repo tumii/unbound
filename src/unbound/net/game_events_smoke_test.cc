@@ -87,7 +87,8 @@ bool sameEvent(NetGameEvent const& a, NetGameEvent const& b) {
            a.position.z == b.position.z && a.velocity.x == b.velocity.x &&
            a.velocity.y == b.velocity.y && a.velocity.z == b.velocity.z &&
            a.attached_agent == b.attached_agent && a.attach_offset.x == b.attach_offset.x &&
-           a.attach_offset.y == b.attach_offset.y && a.attach_offset.z == b.attach_offset.z;
+           a.attach_offset.y == b.attach_offset.y && a.attach_offset.z == b.attach_offset.z &&
+           a.from_launch.has_value() == b.from_launch.has_value();
 }
 
 TEST(GameEventsSmoke, ADuelsEventsRoundTripInLiveBatchesAtAThirdOfTheFixedSize) {
@@ -165,23 +166,20 @@ TEST(GameEventsSmoke, ADuelsEventsRoundTripInLiveBatchesAtAThirdOfTheFixedSize) 
     }
 
     std::size_t total_bytes = 0;
-    std::size_t batches = 0;
     for (std::size_t begin = 0; begin < all.size(); begin += k_game_events_per_datagram) {
         std::size_t const end = std::min(all.size(), begin + k_game_events_per_datagram);
         std::vector<NetGameEvent> const batch(all.begin() + static_cast<std::ptrdiff_t>(begin),
                                               all.begin() + static_cast<std::ptrdiff_t>(end));
         std::vector<std::byte> const dg = encodeGameEvents(batch);
         total_bytes += dg.size();
-        ++batches;
         std::vector<NetGameEvent> const out = decodeGameEvents(dg);
         ASSERT_EQ(out.size(), batch.size());
         for (std::size_t i = 0; i < batch.size(); ++i) {
             EXPECT_TRUE(sameEvent(out[i], batch[i])) << "event " << begin + i;
         }
     }
-    ASSERT_GT(batches, 0U);
-    std::size_t const fixed_bytes =
-        k_fixed_event_bytes * all.size() + k_game_events_max_header_bytes * batches;
+    ASSERT_FALSE(all.empty());
+    std::size_t const fixed_bytes = k_fixed_event_bytes * all.size();
     EXPECT_LE(3 * total_bytes, fixed_bytes) << total_bytes << " of " << fixed_bytes;
 }
 
