@@ -557,22 +557,23 @@ struct VersionRefusals {
 ///     that gives a joiner's agent a body sends that joiner one plain k_welcome, as a
 ///     k_spawn_request does.
 ///   - Hello: a Hello naming this build's version but no nonce (decodeHelloNonce nullopt) is
-///     ignored. A new peer's joiner gets a reliable stream of epoch = the nonce. A known peer's
-///     Hello within k_hello_repeat_min_ticks host ticks of the last answered one is ignored whole.
-///     One whose nonce equals the joiner's stream epoch re-sends session info, Welcome, match
-///     state, sim rules, roster, spectators and spawn markers and resets the snapshot baselines and
-///     the uplink slack window, and keeps the stream with everything queued and owed on it (no chat
-///     replay, no loadout set). One with another nonce resets the snapshot baselines, the uplink
-///     slack window, the owed team and summaries, the poll memory and the admin hold, restarts the
-///     stream with epoch = the nonce, queues all loadouts on it and replays the recent chat (see
-///     "Chat backlog").
-///     A delayed joiner is answered with the session info, a Welcome without agents and flags, the
-///     redacted match state and the roster only, then k_delay_state (see "Delayed joiners").
-///     Every Welcome to a joiner carries its stream epoch. Every answered Hello sends that peer
-///     the k_roster_batch datagrams of `encodeRosterBatches(roster(), set)` and the
-///     k_spawn_markers_batch datagrams of `encodeSpawnMarkerBatches(spawnMarkersFor(peer), set)`
-///     as plain datagrams, each kind under a new set of its own, with the k_spectators datagram
-///     of spectators() between them; a delayed joiner gets only the roster's of these.
+///     ignored when the peer has a joiner. A Hello without a nonce from a peer that is no joiner is
+///     not answered and its peer is disconnected. A new peer's joiner gets a reliable stream of
+///     epoch = the nonce. A known peer's Hello within k_hello_repeat_min_ticks host ticks of the
+///     last answered one is ignored whole. One whose nonce equals the joiner's stream epoch
+///     re-sends session info, Welcome, match state, sim rules, roster, spectators and spawn markers
+///     and resets the snapshot baselines and the uplink slack window, and keeps the stream with
+///     everything queued and owed on it (no chat replay, no loadout set). One with another nonce
+///     resets the snapshot baselines, the uplink slack window, the owed team and summaries, the
+///     poll memory and the admin hold, restarts the stream with epoch = the nonce, queues all
+///     loadouts on it and replays the recent chat (see "Chat backlog"). A delayed joiner is
+///     answered with the session info, a Welcome without agents and flags, the redacted match state
+///     and the roster only, then k_delay_state (see "Delayed joiners"). Every Welcome to a joiner
+///     carries its stream epoch. Every answered Hello sends that peer the k_roster_batch datagrams
+///     of `encodeRosterBatches(roster(), set)` and the k_spawn_markers_batch datagrams of
+///     `encodeSpawnMarkerBatches(spawnMarkersFor(peer), set)` as plain datagrams, each kind under a
+///     new set of its own, with the k_spectators datagram of spectators() between them; a delayed
+///     joiner gets only the roster's of these.
 ///   - Leave: a k_leave from an admitted joiner naming its stream epoch releases it as if timed out
 ///     (it leaves the ladder's queue, its k_player_left comes on the next tick()) and prints
 ///     "[host] peer <peer> left" to stdout

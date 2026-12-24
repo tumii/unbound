@@ -2064,7 +2064,11 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
             return;
         }
         std::optional<std::uint32_t> const nonce = decodeHelloNonce(datagram);
-        if (!nonce) return;
+        if (!nonce) {
+            // A stranger keeps no transport peer for a Hello nobody answers.
+            if (joinerFor(peer) == nullptr) m_link->disconnect(peer);
+            return;
+        }
         onHello(peer, *nonce);  // may admit a new joiner: no Joiner& may be held across it
         return;
     }
