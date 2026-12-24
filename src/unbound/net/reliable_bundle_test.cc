@@ -7,6 +7,7 @@
 #include <limits>
 #include <span>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -318,6 +319,96 @@ TEST(ReliableBundleTest, OneTrailingByteIsRejected) {
         encodeReliableBundle(ReliableBundle{.epoch = 1, .ack = 2, .entries = {{1, false, {}}}});
     dg.push_back(std::byte{0});
     EXPECT_THROW((void)decodeReliableBundle(dg), std::runtime_error);
+}
+
+// A bundle with one empty entry whose `field`-th varint (ack, received_mask, count, seq_field,
+// length) is `raw` instead of its canonical bytes.
+std::vector<std::byte> withRawVarint(std::size_t field, std::vector<std::byte> const& raw) {
+    std::vector<std::byte> out = encodeReliableBundle(ReliableBundle{.epoch = 1});
+    out.resize(5);
+    std::vector<std::uint64_t> const values{1, 1, 1, 1, 0};
+    for (std::size_t i = 0; i < values.size(); ++i) {
+        if (i == field) {
+            out.insert(out.end(), raw.begin(), raw.end());
+        } else {
+            appendVarint(out, values[i]);
+        }
+    }
+    return out;
+}
+
+// `value` (below 2^7) padded to `size` varint bytes, the last of them `last`.
+std::vector<std::byte> paddedVarint(std::uint8_t value, std::size_t size, std::uint8_t last = 0) {
+    std::vector<std::byte> out(size, std::byte{0x80});
+    out.front() |= std::byte{value};
+    out.back() = std::byte{last};
+    return out;
+}
+
+TEST(ReliableBundleTest, EveryVarintFieldIsReadAsReadVarintDoes) {
+    std::vector<std::uint8_t> const values{1, 1, 1, 1, 0};
+    for (std::size_t field = 0; field < values.size(); ++field) {
+        SCOPED_TRACE(field);
+        ReliableBundle const expected{
+            .epoch = 1, .ack = 1, .entries = {{1, false, {}}}, .received_mask = 1};
+        EXPECT_EQ(decodeReliableBundle(
+                      withRawVarint(field, paddedVarint(values[field], k_max_varint_bytes))),
+                  expected);
+        EXPECT_THROW((void)decodeReliableBundle(
+                         withRawVarint(field, paddedVarint(values[field], k_max_varint_bytes + 1))),
+                     std::runtime_error);
+        EXPECT_THROW((void)decodeReliableBundle(
+                         withRawVarint(field, paddedVarint(values[field], k_max_varint_bytes, 2))),
+                     std::runtime_error);
+    }
+}
+
+// What decoding `dg` throws; empty when it does not.
+std::string decodeError(std::vector<std::byte> const& dg) {
+    try {
+        (void)decodeReliableBundle(dg);
+    } catch (std::runtime_error const& e) {
+        return e.what();
+    }
+    return {};
+}
+
+TEST(ReliableBundleTest, EveryRejectionButAMalformedVarintIsNamedANetMessageError) {
+    std::vector<std::byte> other_type = header(1, 0, 0);
+    other_type[0] = static_cast<std::byte>(MessageType::k_hello);
+    std::vector<std::byte> four_bytes = header(1, 0, 0);
+    four_bytes.resize(4);
+    std::vector<std::byte> zero_seq = header(1, 0, 1);
+    appendEntry(zero_seq, 0, 1);
+    std::vector<std::byte> zero_delta = header(1, 0, 2);
+    appendEntry(zero_delta, 4, 1);
+    appendEntry(zero_delta, 0, 1);
+    std::vector<std::byte> past_last_seq = header(1, 0, 2);
+    appendEntry(past_last_seq, k_u64_max, 1);
+    appendEntry(past_last_seq, 1, 1);
+    std::vector<std::byte> long_entry = header(1, 0, 1);
+    appendEntry(long_entry, 1, 4, false, 3);
+    std::vector<std::byte> trailing = header(1, 0, 0);
+    trailing.push_back(std::byte{0});
+
+    struct Case {
+        char const* name;
+        std::vector<std::byte> datagram;
+    };
+    std::vector<Case> const cases{
+        {"another type byte", other_type},
+        {"four bytes", four_bytes},
+        {"a mask above 32 bits", header(1, 0, 0, std::uint64_t{k_u32_max} + 1)},
+        {"a first seq of 0", zero_seq},
+        {"a seq delta of 0", zero_delta},
+        {"a seq past the largest", past_last_seq},
+        {"an entry past the end", long_entry},
+        {"a trailing byte", trailing},
+    };
+    for (Case const& c : cases) {
+        EXPECT_TRUE(decodeError(c.datagram).starts_with("net message: "))
+            << c.name << ": '" << decodeError(c.datagram) << "'";
+    }
 }
 
 // --- Epoch peek ---
