@@ -35,6 +35,16 @@ enum class NetEventKind : std::uint8_t {
     k_melee_swing = 5,
 };
 
+/// \brief Where a round ended, relative to the straight line it was launched on.
+/// \detail Meaningful only with the round's k_fire event; see endPosition (net/launch_offset.hpp).
+struct LaunchOffset {
+    /// \brief How far before the end of its last tick the round stopped, in
+    ///   1 / k_launch_units_per_tick ticks of its launch velocity.
+    std::uint32_t back_off = 0;
+    /// \brief The end position minus the point of the launch line, in mm.
+    Vec3<ExactLength> residual{};
+};
+
 /// \brief A single game event in its wire-neutral form.
 /// \detail velocity is meaningful only for k_fire (launch velocity) and k_bounce (the
 ///   post-bounce velocity); zero otherwise. For k_bounce, position is the BounceEvent's.
@@ -54,6 +64,10 @@ struct NetGameEvent {
     Vec3<ExactSpeed> velocity;
     std::uint64_t attached_agent = 0;
     Vec3<ExactLength> attach_offset{};
+    /// \brief Set only on a k_despawn whose position is given relative to the round's launch.
+    ///   `position` is then zero and must not be read: endPosition(end, fire) gives the place.
+    /// \detail Ignored by the encoder.
+    std::optional<LaunchOffset> from_launch;
 };
 
 /// \brief Convert a WorldStepEvents (produced by one stepWorld() tick) to a flat
