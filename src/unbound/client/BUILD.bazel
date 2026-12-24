@@ -613,6 +613,7 @@ cc_test(
     deps = [
         ":game_client",
         "//src/unbound/server:game_server",
+        "//src/unbound/sync:serialization",
         "//src/unbound/testing:net_test_util",
         "//src/unbound/world:map_data",
         "//unbound/common:units",
@@ -622,6 +623,7 @@ cc_test(
         "//unbound/kinematics:suit",
         "//unbound/state:agent",
         "//unbound/state:controls",
+        "//unbound/state:explosion",
         "//unbound/state:projectile",
         "//unbound/state:world",
         "//unbound/test_support:quantity_matchers",
