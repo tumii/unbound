@@ -14,7 +14,6 @@
 #include "src/unbound/replay/round_sightings.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
-#include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/ended_round.hpp"
@@ -45,20 +44,24 @@ class ReplayRoundQueue {
     ///   beam `k_fire` with the same id replaces it. A `k_despawn` or `k_explosion` whose
     ///   `projectile_id` is a remembered beam queues one EndedRound and forgets the fire: `id` =
     ///   projectile_id, `weapon`, `muzzle` and `spawn_tick` = the fire's weapon, position and tick,
-    ///   `end_position` and `end_tick` = the end event's, `owner` = the fire's owner, `owner_team`
-    ///   = `spawn.team_id` of the agent in `agents` whose `spawn.agent_id` is that owner (0 when
-    ///   none is). Queued beam rounds keep their queue order.
+    ///   `end_position` = `endPosition(end, the round's k_fire)`, `end_tick` = the end event's,
+    ///   `owner` = the fire's owner, `owner_team` = `spawn.team_id` of the agent in `agents` whose
+    ///   `spawn.agent_id` is that owner (0 when none is). Queued beam rounds keep their queue
+    ///   order.
     ///   Rounds (new): a `k_fire` whose weapon is not `k_none`, not a beam kind and whose body is
     ///   not `weapon::ProjectileType::k_flag` is remembered by `projectile_id` with its tick T0,
     ///   position p0, owner, weapon and the owner's team in `agents` (same rule, 0 when none),
     ///   unless that id is already remembered (the first fire counts). A `k_despawn` or
     ///   `k_explosion` for a remembered round with no end yet and tick >= T0 sets its end (tick Te,
-    ///   position pe).
+    ///   position pe = `endPosition(end, the round's k_fire)`).
+    ///   An end event for which that `endPosition` is empty is ignored: the fire or round stays
+    ///   remembered, and a later end can still count.
     ///   Every other event is ignored.
     /// \detail Order: an end event (k_despawn, k_explosion) may be read before its fire. One whose
     ///   id is no remembered fire is kept, the first read per id. When a fire with that id is read
     ///   and the kept end's tick is at or after the fire's tick, the result is as if the end had
-    ///   been read right after the fire; else the kept end is dropped. For a remembered round an
+    ///   been read right after the fire (so one without an `endPosition` for that fire is dropped
+    ///   without effect); else the kept end is dropped. For a remembered round an
     ///   end with tick < T0 is ignored, and a second end is ignored.
     void addEvents(std::span<NetGameEvent const> events, std::span<PlayerState const> agents);
 
@@ -107,19 +110,17 @@ class ReplayRoundQueue {
     void reset();
 
    private:
-    /// \brief A remembered non-beam round: its fire and, once read, its end.
+    /// \brief A remembered non-beam round: its k_fire event and, once read, its end.
     struct Round {
-        TickPoint fire_tick = tickFromNanos(0);
-        Vec3Point<ExactLength> muzzle;
-        std::uint64_t owner = 0;
+        NetGameEvent fire;
         std::uint8_t owner_team = 0;
-        weapon::WeaponType weapon = weapon::WeaponType::k_none;
         std::optional<TickPoint> end_tick;
         Vec3Point<ExactLength> end_position;
         bool end_shown = false;
     };
 
-    /// \brief Applies the end event `end` to the remembered fire or round with its id.
+    /// \brief Applies the end event `end` to the remembered fire or round with its id; one without
+    ///   an endPosition for that fire changes nothing.
     /// \return False when neither is remembered, and nothing changed.
     bool applyEnd(NetGameEvent const& end, std::span<PlayerState const> agents);
 

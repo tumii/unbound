@@ -79,11 +79,11 @@ struct Highlight {
 ///     `weapon::countsMidair` and whose k_fire is in the file; T is its mapped tick; the shooter
 ///     is the fire's owner, its team taken from worldAt(T), else worldAt(T - 60 ms), else 0.
 ///     The hostile agent (not the shooter; team 0 on either side or different teams) of
-///     worldAt(T) nearest by capsuleGapMm to the end position, kept when the gap <=
-///     k_midair_candidate_radius_mm and that agent has none of grounded, skiing, ski_locked in
-///     worldAt(T); time T, start the mapped fire tick, subject the shooter, other the target,
-///     distance |end - muzzle| rounded to mm, relative speed |v_target - v_shooter| in m/s from
-///     worldAt(T) (0 when the shooter is not in it), exact false.
+///     worldAt(T) nearest by capsuleGapMm to the end position (`endPosition` with the fire; none:
+///     no candidate), kept when the gap <= k_midair_candidate_radius_mm and that agent has none of
+///     grounded, skiing, ski_locked in worldAt(T); time T, start the mapped fire tick, subject the
+///     shooter, other the target, distance |end - muzzle| rounded to mm, relative speed |v_target -
+///     v_shooter| in m/s from worldAt(T) (0 when the shooter is not in it), exact false.
 ///   - k_midair_kill: each k_kill with value k_kill_value_midair and other_agent !=
 ///     subject_agent; time the message's; subject the killer, other the victim, distance
 ///     distance_mm; the first candidate (in time order) of the same pair within [time -
