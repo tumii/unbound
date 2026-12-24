@@ -1,6 +1,6 @@
 # PLAN-net-entry-wire: agent entries go out range-coded
 
-Status: ready
+Status: done
 Branch: feature/netcode-review
 Pair: high
 Backlog source: none; second half of piece NR-6 of `docs/plans/PLAN-RUNWAY-netcode-review.md`, findings B2 and C2 of `docs/reports/2026-12-22-netcode-review.md` (untracked, main checkout). The first half is `PLAN-net-entry-coder.md`.

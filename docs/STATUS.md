@@ -23,8 +23,8 @@ When behaviour changes, rewrite the affected bullet in place, in the area file a
 
 ## Current versions
 
-- Snapshot format `k_snapshot_format_version` = 89 (`sync/serialization.hpp`). Bump on a layout or decode-range change; old files and peers fail.
-- Kernel identity `k_kernel_identity_hash` = `0xb0b95827e35d456c` and `k_ski_lock_identity_hash` = `0x73a55248cd1ff7d8` (the second rides a ski lock on a stacked map; `physics/kernel_identity_test.cc`). Changes with sim behaviour, snapshot layout or any snapshot version bump (the version byte is in the hashed header).
+- Snapshot format `k_snapshot_format_version` = 90 (`sync/serialization.hpp`). Bump on a layout or decode-range change; old files and peers fail.
+- Kernel identity `k_kernel_identity_hash` = `0xa27bce140504434c` and `k_ski_lock_identity_hash` = `0xf4e7191e57183c9c` (the second rides a ski lock on a stacked map; `physics/kernel_identity_test.cc`). Changes with sim behaviour, snapshot layout or any snapshot version bump (the version byte is in the hashed header).
 - Game version `k_game_version` = 2652C (`unbound/common/game_version.hpp`, the last row of `k_game_versions`; format YYCWA: ISO week-year, ISO week, letter A-Z). Shown on the HUD stamp, the browser panel and info page top bars and the host start-up line; carried in the Hello, the join refusal and the server-info reply; stored in every replay header next to the snapshot version; a replay from another version or snapshot fails to load. Cut only at a series end (`docs/ORCHESTRATION.md`, "Game version cut").
 - `.map.ubd`: dev format with a hand-bumped version after the magic (`k_map_format_version`); a stale file fails with the rebake hint; bump it and rebake all on layout change. Wire: the Hello carries the game version; a mismatch is refused (k_version_mismatch).
 - Config: `default.<domain>.cfg` lists every descriptor key (pinned by `config/default_config_files_test`); a new field is one descriptor edit plus the default file.
@@ -80,7 +80,7 @@ Each heading names its detail file. The bullets here are the map of the area; th
 
 - Every decoded wire coordinate and velocity is range-checked (`sync/serialization.hpp`) and throws beyond it.
 - Anything the sim reads must be serialized or re-applied after `applySnapshot`; `constraint`, `phase`, `friendly_fire` are the unserialized ones.
-- A serialized-field change bumps the snapshot version, rewrites the kernel hash and invalidates replays: do all three together.
+- A serialized-field change bumps the snapshot version, rewrites the kernel hash and invalidates replays: do all three together. An agent field also needs a row in `sync/agent_fields.hpp`, a line in `sync/agent_walk.hpp` and a retrained table (`bazel run //tools/entry_tables -- train`); until then its entries are stored whole, correct but several times larger, and `agent_fields_test` fails.
 - Snapshots to a joined client carry no explosions and, of agents' rounds, only its own; the rest comes as events. Anything that must survive loss goes through the reliable stream.
 - Bodiless is two states (owed funnel vs asked-to-watch); gating funnel keys on `app_mode == k_playing` alone strands watchers. Nothing spawns before a team is chosen.
 - Determinism: no wall clock in the sim, no unordered-container iteration in the kernel, hash pinned for Linux clang only; replays are one-binary deterministic.
