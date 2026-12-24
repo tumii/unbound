@@ -42,6 +42,8 @@ namespace unbound {
 ///   `PredictedTick::local_hit`, at the time of that step's k_hit_local cue. The confirm is played
 ///   as hitConfirmSoundEvent(decodeHitConfirm(...)): the ka-tching for a midair the host decided,
 ///   the pling otherwise.
+///   After each predicted step every own round for which isBeamHit holds (net/beam_hit.hpp) is sent
+///   to the host as a reliable k_beam_hit, for the host's beam count alone.
 ///   Every predicted tick's controls are stamped with the tick they produce, and the predicted
 ///   tick leads the newest applied snapshot's tick by `stampTicksAfterSnapshot(<the round trip
 ///   of the 500 ms pings, nextRoundTripNs>)` (client/input_lead.hpp), set at each adopted Welcome
