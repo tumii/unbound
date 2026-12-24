@@ -1972,6 +1972,7 @@ cc_library(
         ":voice_feed",
         "//src/unbound/audio:sound_queue",
         "//src/unbound/client:game_client",
+        "//src/unbound/client:lead_raising",
         "//src/unbound/client:lead_shedding",
         "//src/unbound/client:input_lead",
         "//src/unbound/client:input_uplink",

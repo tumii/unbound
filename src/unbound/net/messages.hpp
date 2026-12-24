@@ -56,7 +56,7 @@ enum class MessageType : std::uint8_t {
     k_welcome = 2,  ///< server -> client: assigned agent id + WorldState (may arrive more than
                     ///< once per connection -- a server-administered map change re-sends it,
                     ///< keeping the id but with the body gone; see GameHost::changeMap)
-    /// \todo ISSUE 26-07-06-00 Sub-tick fire offsets and late-input client lead
+    /// \todo ISSUE 26-07-06-00 Sub-tick fire offsets
     k_inputs = 3,                ///< client -> server: a redundant batch of recent inputs
     k_snapshot = 4,              ///< server -> client: authoritative WorldState
     k_spawn_request = 5,         ///< client -> server: spawn/respawn me here (server owns spawn)

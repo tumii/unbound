@@ -31,6 +31,7 @@
 #include "src/unbound/client/game_client.hpp"
 #include "src/unbound/client/input_lead.hpp"
 #include "src/unbound/client/input_uplink.hpp"
+#include "src/unbound/client/lead_raising.hpp"
 #include "src/unbound/client/lead_shedding.hpp"
 #include "src/unbound/client/remote_explosion_feed.hpp"
 #include "src/unbound/client/remote_projectile_reconstructor.hpp"
@@ -530,19 +531,25 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     std::int64_t last_applied_snapshot_ns = -1;
     joiner_link.last_welcome_ns = toNanos(client->state().tick);
     // The predicted tick, and so every input's stamp, leads the newest applied
-    // snapshot's tick by stampTicksAfterSnapshot(round trip)
-    // (client/input_lead.hpp): the snapshot is half a round trip old on arrival
+    // snapshot's tick by the stamp lead: stampTicksAfterSnapshot(round trip)
+    // (client/input_lead.hpp) plus the extra ticks LeadRaiser
+    // (client/lead_raising.hpp) adds while the host keeps reporting late
+    // input. The snapshot is half a round trip old on arrival
     // and the input needs the other half to reach the host before it produces
     // its tick. Anchored at each applied snapshot (anchoredLeadTargetNs) and
     // set at each Welcome. Above the floor, LeadShedder (client/lead_shedding.hpp)
     // sheds the excess one tick per second by running this loop 1 % slow while
-    // the host's uplink slack report allows.
+    // the host's uplink slack report allows; the extra ticks count as floor.
     constexpr int k_max_predict_steps_per_loop = 4;  // catch-up burst bound
     constexpr std::int64_t k_ping_interval_ns = 500'000'000;
     std::int64_t stamp_ticks = stampTicksAfterSnapshot(std::nullopt);
     std::optional<RoundTripNs> round_trip;
     auto last_ping_time = std::chrono::steady_clock::now() - std::chrono::seconds(60);
-    std::int64_t target_ns = toNanos(client->tick()) + stamp_ticks * k_tick_ns;
+    LeadRaiser lead_raiser;
+    auto const raised_stamp_ticks = [&] {
+        return raisedStampTicks(stamp_ticks, lead_raiser.extraTicks());
+    };
+    std::int64_t target_ns = toNanos(client->tick()) + raised_stamp_ticks() * k_tick_ns;
     LeadShedder lead_shedder;
     std::int64_t shed_run_loops = 0;
     // Projectiles are REMOTE entities: rendered from the authoritative
@@ -692,14 +699,23 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         }
         last_applied_snapshot_ns = snapshot_ns;
         lead_shedder.observe(
-            snapshot.tick, leadHeadroomTicks(tickFromNanos(target_ns), snapshot.tick, stamp_ticks),
+            snapshot.tick,
+            leadHeadroomTicks(tickFromNanos(target_ns), snapshot.tick, raised_stamp_ticks()),
             received.uplink_slack_ticks);
+        // A raise moves the target itself, so the real lead grows even when it already stood
+        // above the floor.
+        if (lead_raiser.observe(snapshot.tick, tickFromNanos(target_ns),
+                                received.uplink_slack_ticks)) {
+            target_ns += k_tick_ns;
+            std::printf("[net] input lead raised to +%lld ticks (the host reports late input)\n",
+                        static_cast<long long>(lead_raiser.extraTicks()));
+        }
         pushMineSoundCues(mine_sound_edges.update(snapshot.deployables, snapshot.tick),
                           SoundOrigin::k_remote, nowNs(), spool.live_epoch_ns, spool.liveSounds());
-        // Lead resync: keep the predicted tick at least `stamp_ticks` ahead of
+        // Lead resync: keep the predicted tick at least the raised stamp lead ahead of
         // the freshest authoritative tick, clamped so a stall or clock drift
         // can't run it away.
-        target_ns = anchoredLeadTargetNs(target_ns, snapshot_ns, stamp_ticks);
+        target_ns = anchoredLeadTargetNs(target_ns, snapshot_ns, raised_stamp_ticks());
     };
     // Rebuilds everything known of other agents' rounds and blasts from nothing, for the current
     // id. `keep_unmatched`: the same world goes on, so the end events whose k_fire has not arrived
@@ -760,6 +776,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         remote_corrections.reset();
         remote_looks.reset();
         lead_shedder.reset();
+        lead_raiser.reset();
         match_event_ring.clear();
         if (announced_match_state)
             announced_match_state = redactedMatchState(*announced_match_state);
@@ -1010,7 +1027,12 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         own_round_offsets.reset();
                         remote_corrections.reset();
                         remote_looks.reset();
-                        target_ns = world_ns + stamp_ticks * k_tick_ns;
+                        if (was_reconnect || was_map_change) {
+                            lead_raiser.reset();
+                        } else {
+                            lead_raiser.restart();
+                        }
+                        target_ns = world_ns + raised_stamp_ticks() * k_tick_ns;
                         lead_shedder.reset();
                         link.send(player_info_msg);  // (re)announce our identity
                         if (joiner_link.local_id != k_unspawned_agent_id) {

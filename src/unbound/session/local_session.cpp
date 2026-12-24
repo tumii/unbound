@@ -201,7 +201,7 @@ void runPhysicsThread(
     // tagged for tick T is on the server's side before the server produces T
     // (one-way latency + one tick of margin). Ramped up over the first loops
     // (bounded predict steps below), not jumped in one burst.
-    // ISSUE 26-07-06-00 Sub-tick fire offsets and late-input client lead
+    // ISSUE 26-07-06-00 Sub-tick fire offsets
     int const client_lead_ticks = latency_ticks + 1;
     // The simulated path's round-trip is a configured value, not something to
     // measure -- publish it once for the HUD; unavailable when not networked
