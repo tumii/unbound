@@ -58,6 +58,7 @@ cc_library(
         "//unbound/game:deployable_choice",
         "//unbound/common:weapon",
         "//src/unbound/config",
+        "//src/unbound/config:connection_limit",
         "//src/unbound/config:fov_order",
         "//src/unbound/config:player_set",
         "//src/unbound/net",
