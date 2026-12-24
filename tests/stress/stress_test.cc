@@ -701,6 +701,27 @@ TEST(StressClientTraffic, PingsLeaveBeforeTheClientFirstPlays) {
     EXPECT_GT(sentOf(client.metrics(), MessageType::k_ping).messages, 0);
 }
 
+// The longer run differs only in time spent playing; pings that stopped with the first body would
+// leave both runs about as many.
+TEST(StressClientTraffic, PingsGoOnWhileTheClientPlays) {
+    std::int64_t pings[2] = {};
+    int played[2] = {};
+    constexpr int k_run_ticks[2] = {100, 500};
+    for (int i = 0; i < 2; ++i) {
+        TestHarness h;
+        if (!h.init(suit::SuitType::k_medium)) GTEST_SKIP() << "no loopback UDP";
+        auto const m = runOneClient(h.clientConfig(suit::SuitType::k_medium), h, k_run_ticks[i]);
+        ASSERT_TRUE(m.has_value());
+        pings[i] = sentOf(*m, MessageType::k_ping).messages;
+        played[i] = m->ticks_played;
+    }
+    std::printf("[ping_test] played=%d/%d pings=%lld/%lld\n", played[0], played[1],
+                static_cast<long long>(pings[0]), static_cast<long long>(pings[1]));
+    ASSERT_GT(played[0], 0) << "setup: the short run never played";
+    ASSERT_GT(played[1], 2 * played[0]) << "setup: the long run hardly played longer";
+    EXPECT_GT(pings[1], 2 * pings[0]);
+}
+
 // A client that learned the round trip only while it plays would send at least a whole round trip
 // of late inputs.
 TEST(StressClientTraffic, OnADelayedLinkFewInputsAreLateFromTheFirstPlayedTickOn) {
