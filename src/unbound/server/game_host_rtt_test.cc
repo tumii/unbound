@@ -47,6 +47,16 @@ struct RttRig {
     bool muted = false;
     // Sends the k_inputs with its snapshot ack; off, it only acks its reliable stream.
     bool acks_snapshots = true;
+    // A k_inputs goes out every this many ticks.
+    int inputs_every = 1;
+    // Named by the k_inputs in place of the newest complete tick.
+    std::optional<std::int64_t> named_tick;
+    // The k_inputs carry the ack unit of its stream too, as the game client's do.
+    bool inputs_ack_the_stream = false;
+    // Off, it sends no bundle, so its stream acks nothing on its own.
+    bool drains_stream = true;
+    // Nothing passes in either direction.
+    bool blackout = false;
     // Answers an unspawned Welcome with a spawn request.
     bool wants_body = true;
     std::optional<std::uint64_t> agent_id;
@@ -115,22 +125,36 @@ struct RttRig {
 
     void speak() {
         if (muted) return;
-        if (acks_snapshots) {
+        if (acks_snapshots && tick % inputs_every == 0) {
             UplinkAcks acks;
-            if (!acked_ticks.empty()) acks.snapshot_tick_ns = *acked_ticks.rbegin();
+            if (named_tick) {
+                acks.snapshot_tick_ns = named_tick;
+            } else if (!acked_ticks.empty()) {
+                acks.snapshot_tick_ns = *acked_ticks.rbegin();
+            }
+            if (inputs_ack_the_stream) acks.reliable = stream.takeAck(tick);
             client->send(encodeInputs({}, {}, host.mapGeneration(), acks));
         }
+        if (!drains_stream) return;
         for (std::vector<std::byte>& out : stream.drainOutgoing(tick)) client->send(std::move(out));
     }
 
     // One host tick: the joiner receives and answers, the host polls and ticks, the link moves.
     void step() {
-        receive();
-        speak();
+        if (blackout) {
+            (void)client->receive();
+        } else {
+            receive();
+            speak();
+        }
         host.poll();
         host.tick();
         link.advance();
         ++tick;
+    }
+
+    void run(int ticks) {
+        for (int t = 0; t < ticks; ++t) step();
     }
 
     void hello(std::uint32_t nonce = 0) { client->send(encodeHello(k_game_version, nonce)); }
@@ -158,15 +182,98 @@ TEST(GameHostRttTest, AJoinerThatHasAckedNothingIsAbsent) {
     EXPECT_FALSE(rig.rtt().has_value());
 }
 
+// Named tick after tick, so no gap before it is the reason.
 TEST(GameHostRttTest, AnAckOfATickNeverSentLeavesTheJoinerAbsent) {
     RttRig rig(2);
-    rig.muted = true;
+    rig.drains_stream = false;
+    rig.named_tick = 987'650'000'000LL;
     rig.hello();
-    for (int t = 0; t < 30; ++t) rig.step();
-    rig.client->send(
-        encodeInputs({}, {}, rig.host.mapGeneration(), {.snapshot_tick_ns = 987'650'000'000LL}));
-    for (int t = 0; t < 10; ++t) rig.step();
+    rig.run(60);
+    ASSERT_FALSE(rig.acked_ticks.empty()) << "test setup: the joiner was sent snapshots";
     EXPECT_FALSE(rig.rtt().has_value());
+    rig.named_tick.reset();
+    rig.run(20);
+    EXPECT_TRUE(rig.rtt().has_value()) << "a sent tick in the same k_inputs feeds one";
+}
+
+// --- which k_inputs measure the round trip of a snapshot ---
+// The joiners here ack no reliable payload, so the named snapshot ticks are the only source.
+
+TEST(GameHostRttTest, InputsEveryOrEverySecondTickMeasureTheRoundTripEveryThirdDoNot) {
+    for (int const every : {1, 2, 3}) {
+        SCOPED_TRACE(every);
+        RttRig rig(2);
+        rig.drains_stream = false;
+        rig.inputs_every = every;
+        rig.hello();
+        rig.run(120);
+        ASSERT_GT(rig.acked_ticks.size(), 5U) << "test setup";
+        EXPECT_EQ(rig.rtt().has_value(), every <= 2);
+    }
+}
+
+TEST(GameHostRttTest, ATickNamedAgainAndAgainFeedsOneSample) {
+    RttRig rig(2);
+    rig.drains_stream = false;
+    rig.hello();
+    rig.run(60);
+    rig.named_tick = *rig.acked_ticks.rbegin();
+    rig.run(10);  // what was on its way lands
+    std::optional<JoinerRtt> const before = rig.rtt();
+    ASSERT_TRUE(before.has_value());
+    rig.run(40);
+    std::optional<JoinerRtt> const after = rig.rtt();
+    ASSERT_TRUE(after.has_value());
+    EXPECT_DOUBLE_EQ(after->estimate.srtt_ticks, before->estimate.srtt_ticks);
+    EXPECT_DOUBLE_EQ(after->estimate.rttvar_ticks, before->estimate.rttvar_ticks);
+}
+
+TEST(GameHostRttTest, ATickFirstNamedAfterAGapFeedsNothingThenOrLater) {
+    for (bool const spoke_before_the_gap : {false, true}) {
+        SCOPED_TRACE(spoke_before_the_gap);
+        RttRig rig(2);
+        rig.drains_stream = false;
+        rig.named_tick = 987'650'000'000LL;  // a tick never sent, so nothing is measured yet
+        rig.muted = !spoke_before_the_gap;
+        rig.hello();
+        rig.run(40);
+        rig.muted = true;
+        rig.run(5);
+        ASSERT_FALSE(rig.acked_ticks.empty());
+        ASSERT_FALSE(rig.rtt().has_value());
+
+        rig.muted = false;
+        rig.named_tick = *rig.acked_ticks.rbegin();
+        rig.run(15);
+        EXPECT_FALSE(rig.rtt().has_value()) << "the first one, and each after it";
+        rig.named_tick.reset();
+        rig.run(15);
+        EXPECT_TRUE(rig.rtt().has_value()) << "a later tick, named without a gap";
+    }
+}
+
+TEST(GameHostRttTest, AStallOfBothDirectionsLeavesTheEstimateNearWhereItWas) {
+    RttRig rig(3);
+    rig.inputs_ack_the_stream = true;
+    rig.hello();
+    auto const play = [&](int ticks) {
+        for (int t = 0; t < ticks; ++t) {
+            if (rig.tick % 5 == 0) {
+                rig.host.postLocalChat(ChatScope::k_all, "line " + std::to_string(rig.tick));
+            }
+            rig.step();
+        }
+    };
+    play(300);
+    std::optional<JoinerRtt> const before = rig.rtt();
+    ASSERT_TRUE(before.has_value());
+    rig.blackout = true;
+    play(50);
+    rig.blackout = false;
+    play(20);
+    std::optional<JoinerRtt> const after = rig.rtt();
+    ASSERT_TRUE(after.has_value());
+    EXPECT_NEAR(after->estimate.srtt_ticks, before->estimate.srtt_ticks, 2.0);
 }
 
 class GameHostRttBandTest : public ::testing::TestWithParam<int> {};
@@ -205,16 +312,14 @@ TEST(GameHostRttTest, ALateDuplicateSnapshotAckLeavesTheEstimateUnchanged) {
     rig.hello();
     for (int t = 0; t < 100; ++t) rig.step();
     ASSERT_FALSE(rig.acked_ticks.empty());
-    std::int64_t const first_acked = *rig.acked_ticks.begin();
-    rig.muted = true;
+    rig.drains_stream = false;
+    rig.named_tick = *rig.acked_ticks.begin();
     // Everything in flight lands.
-    for (int t = 0; t < 20; ++t) rig.step();
+    rig.run(20);
     std::optional<JoinerRtt> const before = rig.rtt();
     ASSERT_TRUE(before.has_value());
 
-    rig.client->send(
-        encodeInputs({}, {}, rig.host.mapGeneration(), {.snapshot_tick_ns = first_acked}));
-    for (int t = 0; t < 10; ++t) rig.step();
+    rig.run(10);
     std::optional<JoinerRtt> const after = rig.rtt();
     ASSERT_TRUE(after.has_value());
     EXPECT_DOUBLE_EQ(after->estimate.srtt_ticks, before->estimate.srtt_ticks);

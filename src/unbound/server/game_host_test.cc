@@ -8447,7 +8447,16 @@ class KnockReturnFireTest : public ::testing::Test {
             sent.push_back(a);
         }
         if (send) {
-            m_link.client().send(encodeInputs({predicted.controls}, sent));
+            UplinkAcks acks;
+            if (shot && m_fire_ack != FireAck::k_none) {
+                acks.snapshot_tick_ns = m_acked_ns = m_newest_snapshot_ns;
+            }
+            if (m_fire_ack == FireAck::k_one_datagram_earlier) {
+                m_link.client().send(
+                    encodeInputs({}, {}, m_host.mapGeneration(), std::exchange(acks, {})));
+            }
+            m_link.client().send(
+                encodeInputs({predicted.controls}, sent, m_host.mapGeneration(), acks));
         } else if (!sent.empty()) {
             m_held = sent;
         }
@@ -8513,6 +8522,11 @@ class KnockReturnFireTest : public ::testing::Test {
         return a.x == b.x && a.y == b.y && a.z == b.z;
     }
 
+    // Whether the joiner names its newest snapshot when it fires, in the datagram that carries the
+    // fire or in the one before it.
+    enum class FireAck { k_none, k_one_datagram_earlier, k_same_datagram };
+    FireAck m_fire_ack = FireAck::k_none;
+
     GameMap m_map;
     LoopbackLink m_link;
     GameHost m_host;
@@ -8538,6 +8552,30 @@ TEST_F(KnockReturnFireTest, AJoinerThatNeverAckedFiresFromItsClaim) {
     EXPECT_TRUE(samePoint(r->spawn.origin, shifted(*shot)));
     EXPECT_FALSE(anyRejected());
 }
+
+// The snapshot tick of a datagram counts for the actions of the same datagram: a joiner that never
+// acked before is not blind to a shot that comes with its first ack.
+class FirstAckWithTheFireTest : public KnockReturnFireTest,
+                                public ::testing::WithParamInterface<bool> {};
+
+TEST_P(FirstAckWithTheFireTest, FiresFromTheServerMuzzle) {
+    m_fire_ack = GetParam() ? FireAck::k_same_datagram : FireAck::k_one_datagram_earlier;
+    join();
+    for (int t = 0; t < 30; ++t) (void)pump(false, true, false);
+    ASSERT_TRUE(m_newest_snapshot_ns.has_value()) << "test setup: no snapshot arrived";
+    std::optional<AgentAction> const shot = fireWhenReady(false);
+    ASSERT_TRUE(shot.has_value());
+    std::int64_t const w = blindWindowTicks(shot->tick, tickFromNanos(*m_acked_ns));
+    ASSERT_LT(actionOriginTolerance(w), k_offset) << "test setup: W " << w;
+    for (int t = 0; t < 3; ++t) step(false);
+    ProjectileState const* r = round(shot->first_projectile_id);
+    ASSERT_NE(r, nullptr);
+    EXPECT_FALSE(samePoint(r->spawn.origin, shifted(*shot)));
+    EXPECT_LE(r->spawn.origin.z, shot->basis.origin.z + k_action_origin_tolerance_mm);
+    EXPECT_FALSE(anyRejected());
+}
+
+INSTANTIATE_TEST_SUITE_P(SameDatagram, FirstAckWithTheFireTest, ::testing::Bool());
 
 TEST_F(KnockReturnFireTest, AJoinerAckingEverySnapshotFiresFromTheServerMuzzle) {
     join();
