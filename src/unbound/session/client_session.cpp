@@ -665,7 +665,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     MineSoundEdges mine_sound_edges;
     // Applies an authoritative world -- whole or from some of its parts -- through the one
     // shared path: newest-only, feeds the correction smoother, re-anchors the lead target.
-    // Remembering baselines and acking happen at the end of each drained batch.
+    // Complete ticks are remembered as baselines at the end of each drained batch; the k_inputs
+    // sent later in the loop acks the newest one.
     auto const apply_authoritative = [&](ReceivedSnapshot const& received) {
         WorldState const& snapshot = received.world;
         // A snapshot in flight from before an announced map change, arriving after

@@ -42,6 +42,18 @@ namespace unbound {
 ///   `PredictedTick::local_hit`, at the time of that step's k_hit_local cue. The confirm is played
 ///   as hitConfirmSoundEvent(decodeHitConfirm(...)): the ka-tching for a midair the host decided,
 ///   the pling otherwise.
+///   Acks: every k_inputs carries both acks (UplinkAcks, net/messages.hpp), the reliable stream's
+///   ReliableStream::takeAck and, as the snapshot tick, SnapshotIntake::newestRemembered. An
+///   iteration that sends a k_inputs therefore sends no k_reliable without entries; own payloads
+///   and their copies still leave as bundles behind it. An iteration without one (no client while a
+///   map change awaits its Welcome, or no predicted tick to send yet) acks no snapshot and sends an
+///   owed reliable ack as a k_reliable without entries. While awaitsReliableRestart
+///   (session/joiner_link.hpp) holds, so after the first re-Hello of a map wait and in a declared
+///   outage, it sends neither k_inputs nor k_reliable, and so no ack, until a Welcome is adopted.
+///   An outage is declared after 3 s without a datagram from the server while there is a client.
+///   The snapshot intake holds the map generation of the handshake's Welcome from the start, and
+///   that of each main-loop Welcome once adopted, so a client that has not spawned yet also
+///   remembers and acks the snapshots of a host that changed its map before.
 ///   After each predicted step every own round for which isBeamHit holds (net/beam_hit.hpp) is sent
 ///   to the host as a reliable k_beam_hit, for the host's beam count alone.
 ///   Every predicted tick's controls are stamped with the tick they produce, and the predicted
