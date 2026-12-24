@@ -6,8 +6,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <random>
 #include <span>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -337,7 +339,7 @@ TEST(SnapshotBaselinesPerViewerTest, ClientFollowsASteppedSixAgentWorldAsAgentTh
         << "agent 3 keeps prev_position, drains and aim target";
 }
 
-// --- Field-residual deltas (AgentEntryCoding::k_fields) ---
+// --- Deltas of moving agents ---
 
 /// \brief Two stepped four-agent worlds five ticks apart, every agent moving and jetting.
 struct SteppedPair {
@@ -424,11 +426,11 @@ constexpr SnapshotSections k_part_bits =
     k_lean | SnapshotSections::k_per_viewer | SnapshotSections::k_expiry_ticks;
 constexpr std::uint64_t k_part_owner = 2;
 
-/// \brief Sixteen moving, jetting agents stepped to tick 8 (`base`) and tick 13 (`target`).
-SteppedPair steppedSixteen() {
+/// \brief `agents` moving, jetting agents stepped to tick 8 (`base`) and tick 13 (`target`).
+SteppedPair steppedCrowd(std::uint64_t agents) {
     GameMap const map = makeFlatMap();
     WorldState w;
-    for (std::uint64_t id = 1; id <= 16; ++id) {
+    for (std::uint64_t id = 1; id <= agents; ++id) {
         w.agents.push_back(makeAgent(1500.0 * static_cast<double>(id), 3000.0, id));
     }
     for (int t = 1; t <= 8; ++t) w = stepWorld(w, movingJettingAiming(w, t), map);
@@ -436,6 +438,8 @@ SteppedPair steppedSixteen() {
     for (int t = 9; t <= 13; ++t) w = stepWorld(w, movingJettingAiming(w, t), map);
     return {base, w};
 }
+
+SteppedPair steppedSixteen() { return steppedCrowd(16); }
 
 SnapshotRecords partRecords(WorldState const& w) {
     return snapshotRecords(w, k_part_bits, nullptr, k_part_owner);
@@ -692,6 +696,87 @@ TEST(SnapshotBaselinesPartsTest, RememberingACompleteResultMakesALaterDeltaDecod
     baselines.remember(*first);
     EXPECT_EQ(baselines.size(), 1U);
     expectWholePart(baselines.decodeParts(partsOf(&p.base, p.target, 2, k_tight)), p.target, 2);
+}
+
+// --- Hostile parts ---
+
+/// \brief Whether decodeParts gives a snapshot, which then has the parts' tick; false when it
+/// throws
+///   std::runtime_error. Any other exception fails the test.
+bool decodesToTick(SnapshotBaselines const& baselines, Datagrams const& parts,
+                   std::int64_t tick_ns) {
+    try {
+        std::optional<ReceivedSnapshot> const got = baselines.decodeParts(parts);
+        EXPECT_TRUE(got.has_value()) << "the base tick is held";
+        if (got) EXPECT_EQ(tickNs(got->world), tick_ns);
+        return got.has_value();
+    } catch (std::runtime_error const&) {
+        return false;
+    }
+}
+
+/// \brief `part` with its delta changed by `edit`, its header kept.
+template <typename Edit>
+std::vector<std::byte> withDelta(std::vector<std::byte> const& part, Edit edit) {
+    std::vector<std::byte> delta = decodeSnapshotPartDelta(part);
+    edit(delta);
+    return encodeSnapshotPart(decodeSnapshotPartHeader(part), delta);
+}
+
+TEST(SnapshotBaselinesHostileTest, FlippedBitsInADeltaThrowRuntimeErrorOrGiveASnapshot) {
+    SteppedPair const p = steppedCrowd(32);
+    SnapshotBaselines const baselines = baselinesHolding(p.base);
+    std::mt19937_64 rng(1);
+    for (Datagrams const& parts :
+         {partsOf(&p.base, p.target, 6, 300), partsOf(nullptr, p.target, 6, 300)}) {
+        ASSERT_TRUE(decodesToTick(baselines, parts, tickNs(p.target)));
+        int decoded = 0;
+        for (int i = 0; i < 2000; ++i) {
+            Datagrams altered = parts;
+            std::vector<std::byte>& part = altered[rng() % altered.size()];
+            part = withDelta(part, [&](std::vector<std::byte>& delta) {
+                for (std::uint64_t flips = 1 + rng() % 8; flips > 0; --flips)
+                    delta[rng() % delta.size()] ^= std::byte{1} << (rng() % 8);
+            });
+            if (decodesToTick(baselines, altered, tickNs(p.target))) ++decoded;
+        }
+        EXPECT_GT(decoded, 0) << "no altered snapshot reached the end of the decoder";
+    }
+}
+
+TEST(SnapshotBaselinesHostileTest, ADeltaCutShortThrows) {
+    SteppedPair const p = steppedCrowd(32);
+    SnapshotBaselines const baselines = baselinesHolding(p.base);
+    Datagrams const parts = partsOf(&p.base, p.target, 6, std::size_t{1} << 20);
+    ASSERT_EQ(parts.size(), 1U);
+    std::size_t const whole = decodeSnapshotPartDelta(parts[0]).size();
+    for (std::size_t size = 0; size < whole; ++size) {
+        Datagrams const cut = {
+            withDelta(parts[0], [&](std::vector<std::byte>& delta) { delta.resize(size); })};
+        EXPECT_THROW((void)baselines.decodeParts(cut), std::runtime_error) << size;
+    }
+}
+
+TEST(SnapshotBaselinesHostileTest, AnotherWorldUnderTheBaseTickThrowsRuntimeErrorOrGivesASnapshot) {
+    SteppedPair const p = steppedCrowd(32);
+    Datagrams const parts = partsOf(&p.base, p.target, 6, 300);
+    std::mt19937_64 rng(2);
+    int decoded = 0;
+    for (int i = 0; i < 300; ++i) {
+        ReceivedSnapshot other{p.base, k_part_bits, 0, Owner{1 + rng() % 40}, true};
+        std::vector<PlayerState>& agents = other.world.agents;
+        for (PlayerState& agent : agents) {
+            PlayerState& swapped = agents[rng() % agents.size()];
+            if (rng() % 4 == 0) std::swap(agent.live, swapped.live);
+            if (rng() % 8 == 0) agent.live.grapple.pivot_count = 2;
+            agent.live.body.position.x += static_cast<std::int64_t>(rng() % 100'000) * mm;
+        }
+        if (i % 3 == 0) agents.resize(rng() % agents.size());
+        SnapshotBaselines baselines;
+        baselines.remember(other);
+        if (decodesToTick(baselines, parts, tickNs(p.target))) ++decoded;
+    }
+    EXPECT_GT(decoded, 0);
 }
 
 // decode's joined records of a complete snapshot equal the records remember(ReceivedSnapshot)

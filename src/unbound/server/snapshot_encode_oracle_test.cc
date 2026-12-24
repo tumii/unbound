@@ -1,9 +1,9 @@
 /// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
 // The k_snapshot_part datagrams a GameHost sends four joiners of different ack habits over a lossy
-// link, compared byte for byte with the parts record_delta_oracle encodes for each joiner alone.
-// Both sides of every delta come from what that joiner decoded, so this says nothing about the
-// decoded world being the host's (snapshot_delta_test does).
+// link, compared byte for byte with the parts record_delta_oracle encodes for each joiner alone,
+// both sides of every delta coming from what that joiner decoded; and every decoded world compared
+// with what GameHost's "Snapshots" says that joiner is sent of the host's world of that tick.
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -30,9 +30,13 @@
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/sync/snapshot_records.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
+#include "src/unbound/testing/sent_world.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/common/weapon/weapon_type.hpp"
+#include "unbound/game/arm.hpp"
+#include "unbound/game/arm_item.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/remote_round.hpp"
 #include "unbound/state/agent.hpp"
@@ -58,6 +62,9 @@ SnapshotRecords recordsOf(ReceivedSnapshot const& s) {
     return snapshotRecords(s.world, s.sections, nullptr, s.owner);
 }
 
+/// The host's world after each tick, by tick.
+using HostHistory = std::map<std::int64_t, WorldState>;
+
 /// What the compared snapshots of one joiner covered.
 struct Coverage {
     int compared = 0;
@@ -67,6 +74,9 @@ struct Coverage {
     int viewer_changed = 0;
     int with_own_rounds = 0;
     int with_uplink_slack = 0;
+    int with_bot_skiing = 0;
+    int with_bot_roped = 0;
+    int with_bot_cooling = 0;
     /// Host ticks between the snapshot and its base, at most.
     std::int64_t oldest_base_ticks = 0;
 };
@@ -129,7 +139,30 @@ void compareWithOracle(Joiner& j, std::int64_t tick) {
     if (header.uplink_slack_ticks) ++j.seen.with_uplink_slack;
 }
 
-void takePart(Joiner& j, Bytes const& datagram) {
+/// The world `j` decoded for `tick` against what it is sent of the host's world of that tick.
+void compareWithHost(Joiner& j, std::int64_t tick, HostHistory const& history) {
+    ReceivedSnapshot const& got = j.decoded.at(tick);
+    if (got.owner) EXPECT_EQ(got.owner, j.agent_id.value_or(*got.owner));
+    WorldState const want = viewedBy(sentWorld(history.at(tick), got.owner), got.owner);
+    EXPECT_TRUE(serializeWorldState(got.world, SnapshotSections::k_full) ==
+                serializeWorldState(want, SnapshotSections::k_full))
+        << "the decoded world is not the host's";
+    auto const some_bot = [&](auto&& holds) {
+        return std::ranges::any_of(got.world.agents, [&](PlayerState const& a) {
+            return a.spawn.agent_id >= k_first_bot && a.spawn.agent_id < k_first_bot + k_bots &&
+                   holds(a.live);
+        });
+    };
+    if (some_bot([](AgentLive const& a) { return a.body.skiing; })) ++j.seen.with_bot_skiing;
+    if (some_bot([](AgentLive const& a) { return a.grapple.phase == GrapplePhase::k_attached; }))
+        ++j.seen.with_bot_roped;
+    if (some_bot([](AgentLive const& a) {
+            return a.slots.cooldown_remaining[a.slots.current] > 0 * ns;
+        }))
+        ++j.seen.with_bot_cooling;
+}
+
+void takePart(Joiner& j, Bytes const& datagram, HostHistory const& history) {
     SnapshotPartHeader const header = decodeSnapshotPartHeader(datagram);
     std::map<std::uint8_t, Bytes>& held = j.parts[header.tick_ns];
     held[header.index] = datagram;
@@ -142,6 +175,7 @@ void takePart(Joiner& j, Bytes const& datagram) {
     if (got) {
         j.decoded.emplace(header.tick_ns, std::move(*got));
         compareWithOracle(j, header.tick_ns);
+        compareWithHost(j, header.tick_ns, history);
     }
     for (std::int64_t const tick : j.intake.rememberComplete()) {
         if (j.game && tickFromNanos(tick) > j.applied) {
@@ -169,7 +203,8 @@ void sendInput(Joiner& j, int t) {
 }
 
 /// One host tick of joiner `j` (the `index`th) at tick `t`: receive, compare, ack, join, play.
-void stepJoiner(Joiner& j, int index, int t, GameMap const& map, WorldState const& host_state) {
+void stepJoiner(Joiner& j, int index, int t, GameMap const& map, HostHistory const& history) {
+    WorldState const& host_state = history.rbegin()->second;
     std::vector<Bytes> inner;
     for (auto& [from, dg] : j.link->receive()) j.stream.unwrap(std::move(dg), &inner);
     for (Bytes const& dg : inner) {
@@ -179,7 +214,7 @@ void stepJoiner(Joiner& j, int index, int t, GameMap const& map, WorldState cons
                 j.agent_id = id;
             }
         } else if (messageType(dg) == MessageType::k_snapshot_part) {
-            takePart(j, dg);
+            takePart(j, dg, history);
         }
     }
     for (Bytes& out : j.stream.drainOutgoing(t)) j.link->send(std::move(out));
@@ -204,6 +239,33 @@ void stepJoiner(Joiner& j, int index, int t, GameMap const& map, WorldState cons
     }
 }
 
+bool grapples(std::uint64_t bot) { return bot % 4 == 3; }
+
+/// Bot `bot` at tick `t`, a quarter each: moves and jets; fires into the sky while moving;
+/// runs and skis; casts its grapple at the bot before it and hangs on it.
+PlayerInputState activeBotInput(std::uint64_t bot, int t, WorldState const& w) {
+    int const phase = t + static_cast<int>(bot);
+    if (bot % 4 == 1) return firingInput(phase);
+    PlayerInputState in = botInput(phase);
+    if (bot % 4 == 2) {
+        in.controls.move_left = false;
+        in.controls.move_right = phase % 200 < 120;
+        in.controls.jet_held = false;
+        in.controls.ski_held = !in.controls.move_right;
+    }
+    if (grapples(bot)) {
+        in.controls.jet_held = false;
+        in.intents.throw_held = phase % 200 < 80;
+        std::uint64_t const target = k_first_bot + bot - 1;
+        for (PlayerState const& a : w.agents) {
+            if (a.spawn.agent_id != target) continue;
+            in.controls.aim_target = Vec3Point<ExactLength>{
+                a.live.body.position.x, a.live.body.position.y, a.live.body.position.z + 900 * mm};
+        }
+    }
+    return in;
+}
+
 WorldState crowdWorld() {
     WorldState w;
     w.agents = {makeAgent(-20'000.0, 0.0, k_ego_agent_id)};
@@ -211,6 +273,11 @@ WorldState crowdWorld() {
         w.agents.push_back(makeAgent(20'000.0 + static_cast<double>(i % 8) * 2000.0,
                                      5000.0 + static_cast<double>(i / 8) * 2000.0,
                                      k_first_bot + i));
+        if (!grapples(i)) continue;
+        PlayerState& bot = w.agents.back();
+        bot.spawn.arm_weapon = weapon::WeaponType::k_grapple;
+        bot.live.arm.item = ArmItem::k_grapple;
+        bot.live.arm.items_ready = armCapacity(bot.spawn.suit_type, ArmItem::k_grapple);
     }
     DeployableState box;
     box.spawn.id = 1;
@@ -221,7 +288,7 @@ WorldState crowdWorld() {
     return w;
 }
 
-TEST(SnapshotEncodeOracleSmokeTest, EveryJoinersPartsAreTheOnesEncodedForItAlone) {
+TEST(SnapshotEncodeOracleSmokeTest, EveryJoinersPartsAreEncodedForItAloneAndDecodeToTheHostsWorld) {
     GameMap const map = makeFlatMap();
     LinkConditions conditions;
     conditions.latency_ticks = 3;
@@ -243,17 +310,19 @@ TEST(SnapshotEncodeOracleSmokeTest, EveryJoinersPartsAreTheOnesEncodedForItAlone
     };
     auto const& [acks_all, acks_none, spawns_late, acks_rarely] = joiners;
 
+    HostHistory history;
     for (int t = 0; t < k_ticks; ++t) {
         host->setLocalInput(egoInput(t));
         for (std::uint64_t i = 0; i < k_bots; ++i) {
-            host->setBotInput(k_first_bot + i, botInput(t + static_cast<int>(i)));
+            host->setBotInput(k_first_bot + i, activeBotInput(i, t, host->state()));
         }
         link.advance();
         host->poll();
         host->tick();
+        history[toNanos(host->state().tick)] = host->state();
         for (std::size_t i = 0; i < joiners.size(); ++i) {
             SCOPED_TRACE(::testing::Message() << "joiner " << i << " host tick " << t);
-            stepJoiner(joiners[i], static_cast<int>(i), t, map, host->state());
+            stepJoiner(joiners[i], static_cast<int>(i), t, map, history);
             ASSERT_FALSE(HasFatalFailure());
         }
     }
@@ -266,6 +335,9 @@ TEST(SnapshotEncodeOracleSmokeTest, EveryJoinersPartsAreTheOnesEncodedForItAlone
         EXPECT_GE(joiners[i].seen.compared, k_ticks / k_period / 2);
         EXPECT_GE(joiners[i].seen.without_base, 1);
         EXPECT_GE(joiners[i].seen.several_parts, 1);
+        EXPECT_GE(joiners[i].seen.with_bot_skiing, 1) << "setup: no bot skied";
+        EXPECT_GE(joiners[i].seen.with_bot_roped, 1) << "setup: no bot hung on its grapple";
+        EXPECT_GE(joiners[i].seen.with_bot_cooling, 1) << "setup: no bot fired";
         if (joiners[i].sends_inputs) {
             EXPECT_GE(joiners[i].seen.with_own_rounds, 1) << "setup: it never fired";
         }
