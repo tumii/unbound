@@ -123,6 +123,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":fragment",
+        ":reliable_ack",
         "//src/unbound/overview",
         "//src/unbound/sync:actions_batch",
         "//src/unbound/sync:controls_batch",
@@ -142,6 +143,7 @@ cc_library(
         "//unbound/common:suit",
         "//unbound/game:match_phase",
         "//unbound/game:suit_cap",
+        "//unbound/kinematics:tuning",
         "//unbound/state:agent",
         "//unbound/state:agent_identity",
         "//unbound/state:controls",

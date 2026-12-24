@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 
+#include "src/unbound/net/reliable_ack.hpp"
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/sync/varint.hpp"
@@ -57,7 +58,8 @@ enum class MessageType : std::uint8_t {
                     ///< once per connection -- a server-administered map change re-sends it,
                     ///< keeping the id but with the body gone; see GameHost::changeMap)
     /// \todo ISSUE 26-07-06-00 Sub-tick fire offsets and late-input client lead
-    k_inputs = 3,                ///< client -> server: a redundant batch of recent inputs
+    k_inputs = 3,                ///< client -> server: a redundant batch of recent inputs, the
+                                 ///< unacked actions and the client's acks (UplinkAcks)
     k_snapshot = 4,              ///< server -> client: authoritative WorldState
     k_spawn_request = 5,         ///< client -> server: spawn/respawn me here (server owns spawn)
     k_ping = 6,                  ///< client -> server: latency probe (opaque i64 stamp)
@@ -398,6 +400,19 @@ std::vector<std::byte> encodeWelcome(std::uint64_t agent_id, WorldState const& w
                                      std::uint32_t stream_epoch = 0,
                                      std::uint64_t action_seq_floor = 1);
 
+/// \brief What a k_inputs datagram confirms to the host.
+struct UplinkAcks {
+    /// \brief The ack unit of the client's reliable stream (ReliableStream::takeAck).
+    ReliableAck reliable;
+    /// \brief The newest snapshot tick, in ns, the client holds as a baseline
+    ///   (SnapshotIntake::newestRemembered), of the datagram's map generation; empty: none.
+    std::optional<std::int64_t> snapshot_tick_ns;
+    bool operator==(UplinkAcks const&) const = default;
+};
+
+/// \brief The most bytes the acks take in a k_inputs datagram.
+inline constexpr std::size_t k_uplink_acks_max_bytes = k_reliable_ack_max_bytes + 6;
+
 /// \brief One decoded k_inputs datagram.
 struct InputsMessage {
     std::vector<PlayerControls> controls;
@@ -405,22 +420,27 @@ struct InputsMessage {
     std::uint32_t map_generation = 0;
     /// The carried unacked actions, oldest first.
     std::vector<AgentAction> actions;
+    /// What the sender confirms.
+    UplinkAcks acks;
 };
 
-/// \brief A k_inputs datagram: the type byte, `varint c`, c bytes of
-///   encodeControlsBatch(controls) (the client's recent stamped controls, oldest first), then
+/// \brief A k_inputs datagram: the type byte, appendReliableAck(acks.reliable), `varint s` (0
+///   without acks.snapshot_tick_ns, else 1 + its count of k_physics_tick_ns), `varint c`, c bytes
+///   of encodeControlsBatch(controls) (the client's recent stamped controls, oldest first), then
 ///   encodeActionsBatch(carried, map_generation).
 /// \pre `controls` meets encodeControlsBatch's precondition; `actions` meets
 ///   encodeActionsBatch's precondition except its size bound, and every run of equal tick holds
-///   at most k_max_actions_per_message actions.
+///   at most k_max_actions_per_message actions; acks.snapshot_tick_ns, when set, is a non-negative
+///   whole multiple of k_physics_tick_ns.
 /// \detail `carried` is the longest prefix of whole tickRuns(actions) (sync/actions_batch) such
-///   that the datagram stays within k_max_whole_payload_bytes and carries at most
+///   that the datagram, acks included, stays within k_max_whole_payload_bytes and carries at most
 ///   k_max_actions_per_inputs actions, but always at least the first run when `actions` is not
 ///   empty. So a datagram that carries an action carries every earlier action of `actions`.
-///   Defaults: no actions, generation 0.
+///   Defaults: no actions, generation 0, a zero ack unit and no snapshot tick. `controls` may be
+///   empty: such a datagram only carries acks and actions.
 std::vector<std::byte> encodeInputs(std::vector<PlayerControls> const& controls,
                                     std::span<AgentAction const> actions = {},
-                                    std::uint32_t map_generation = 0);
+                                    std::uint32_t map_generation = 0, UplinkAcks const& acks = {});
 /// \brief A k_snapshot datagram: the type byte, `u64 actions_received` (little-endian: the
 ///   highest authored-action seq the host had taken from the receiving joiner when it produced
 ///   this state, GameHost's action watermark of that joiner; `k_every_action_received` when no
@@ -766,7 +786,9 @@ std::uint32_t decodeWelcomeStreamEpoch(std::vector<std::byte> const& datagram);
 ///   floor varint.
 [[nodiscard]] std::uint64_t decodeWelcomeActionSeqFloor(std::vector<std::byte> const& datagram);
 /// \brief Decodes a whole k_inputs datagram.
-/// \throws std::runtime_error on a type byte other than k_inputs, a malformed or overlong `c`,
+/// \detail For every input meeting encodeInputs' precondition, `acks` comes back equal.
+/// \throws std::runtime_error on a type byte other than k_inputs, whatever readReliableAck rejects,
+///   a malformed `s`, an `s` above 1 + INT64_MAX / k_physics_tick_ns, a malformed or overlong `c`,
 ///   c beyond the bytes left, whatever decodeControlsBatch rejects in the c bytes, or whatever
 ///   decodeActionsBatch rejects in the rest.
 [[nodiscard]] InputsMessage decodeInputsMessage(std::vector<std::byte> const& datagram);

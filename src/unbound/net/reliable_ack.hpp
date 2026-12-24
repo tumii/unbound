@@ -14,7 +14,8 @@ namespace unbound {
 /// \brief How many seqs past the cumulative ack's gap an ack names one by one.
 inline constexpr int k_reliable_ack_mask_bits = 32;
 
-/// \brief What one end of a reliable stream has received: the unit every bundle carries.
+/// \brief What one end of a reliable stream has received: the unit every bundle
+///   and every k_inputs datagram carries.
 struct ReliableAck {
     /// \brief The stream epoch it speaks of.
     std::uint32_t epoch = 0;
