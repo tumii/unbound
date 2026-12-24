@@ -346,13 +346,6 @@ std::int64_t decodePong(std::vector<std::byte> const& datagram) {
     return decodeStamped(datagram, MessageType::k_pong);
 }
 
-std::vector<std::byte> encodeSnapshotAck(std::int64_t tick_ns) {
-    return encodeStamped(MessageType::k_snapshot_ack, tick_ns);
-}
-std::int64_t decodeSnapshotAck(std::vector<std::byte> const& datagram) {
-    return decodeStamped(datagram, MessageType::k_snapshot_ack);
-}
-
 namespace {
 
 /// \brief The bytes of a k_snapshot_part header before index and count: type, flags, tick,

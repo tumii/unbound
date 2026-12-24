@@ -155,8 +155,6 @@ char const* messageTypeName(std::size_t type) {
             return "player_info";
         case MessageType::k_spawn_request:
             return "spawn_request";
-        case MessageType::k_snapshot_ack:
-            return "snapshot_ack";
         default:
             return "?";
     }

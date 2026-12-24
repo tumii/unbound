@@ -130,7 +130,9 @@ struct EventRig {
         for (std::vector<std::byte>& dg : inner) {
             if (c.acks && messageType(dg) == MessageType::k_snapshot_part) {
                 std::int64_t const tick_ns = decodeSnapshotPartHeader(dg).tick_ns;
-                if (last_acked != tick_ns) c.channel->send(encodeSnapshotAck(tick_ns));
+                if (last_acked != tick_ns)
+                    c.channel->send(
+                        encodeInputs({}, {}, host.mapGeneration(), {.snapshot_tick_ns = tick_ns}));
                 last_acked = tick_ns;
             }
             if (c.wants_body && messageType(dg) == MessageType::k_welcome &&

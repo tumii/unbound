@@ -376,7 +376,7 @@ TEST(GameHostTest, SendsDeltaSnapshotsOnceAcked) {
         }
     }
     ASSERT_GT(base_ns, 0) << "no snapshot arrived to use as a baseline";
-    link.client().send(encodeSnapshotAck(base_ns));
+    link.client().send(encodeInputs({}, {}, host.mapGeneration(), {.snapshot_tick_ns = base_ns}));
 
     // The next cadence snapshots must come as parts against that base that rebuild the exact
     // authoritative world (compared right after the sending tick()).
@@ -453,7 +453,8 @@ TEST(GameHostTest, FieldDeltasDecodeToTheViewedWorldAndBeatByteCodedDeltas) {
             }
             remembered.insert_or_assign(toNanos(got->world.tick), *got);
             for (std::int64_t const tick : receiver.takeAcks()) {
-                link.client().send(encodeSnapshotAck(tick));
+                link.client().send(
+                    encodeInputs({}, {}, host.mapGeneration(), {.snapshot_tick_ns = tick}));
             }
         }
     }
@@ -3606,7 +3607,7 @@ TEST(GameHostTest, DeltaBaselinesFollowEachClientsOwnAck) {
     step(40);
     ASSERT_GT(a.last_snapshot_ns, 0);
     std::int64_t const a_base = a.last_snapshot_ns;
-    a.link->send(encodeSnapshotAck(a_base));
+    a.link->send(encodeInputs({}, {}, host.mapGeneration(), {.snapshot_tick_ns = a_base}));
     step(120);
     ASSERT_FALSE(a.delta_bases.empty()) << "the acking client never got a delta";
     for (std::int64_t const base : a.delta_bases) EXPECT_EQ(base, a_base);
@@ -3616,7 +3617,7 @@ TEST(GameHostTest, DeltaBaselinesFollowEachClientsOwnAck) {
     // keep naming A's.
     ASSERT_GT(b.last_snapshot_ns, a_base);
     std::int64_t const b_base = b.last_snapshot_ns;
-    b.link->send(encodeSnapshotAck(b_base));
+    b.link->send(encodeInputs({}, {}, host.mapGeneration(), {.snapshot_tick_ns = b_base}));
     a.delta_bases.clear();
     step(120);
     ASSERT_FALSE(b.delta_bases.empty()) << "the second client never got a delta";
@@ -3969,7 +3970,8 @@ TEST(GameHostTest, AReconnectResetsOnlyThatClientsStream) {
     step(40);
     ASSERT_GT(steady.last_snapshot_ns, 0);
     std::int64_t const steady_base = steady.last_snapshot_ns;
-    steady.link->send(encodeSnapshotAck(steady_base));
+    steady.link->send(
+        encodeInputs({}, {}, host.mapGeneration(), {.snapshot_tick_ns = steady_base}));
     step(60);
     ASSERT_FALSE(steady.delta_bases.empty());
 
@@ -8474,7 +8476,8 @@ class KnockReturnFireTest : public ::testing::Test {
         std::vector<std::int64_t> const acks = m_receiver.takeAcks();
         if (ack) {
             for (std::int64_t const t : acks) {
-                m_link.client().send(encodeSnapshotAck(t));
+                m_link.client().send(
+                    encodeInputs({}, {}, m_host.mapGeneration(), {.snapshot_tick_ns = t}));
                 m_acked_ns = t;
             }
         }
@@ -8579,7 +8582,8 @@ TEST_F(KnockReturnFireTest, ALateCopyAfterALossBurstKeepsTheBlindWindowOfItsTick
     ASSERT_TRUE(m_newest_snapshot_ns.has_value());
     ASSERT_GT(*m_newest_snapshot_ns, a_ns) << "test setup: a newer snapshot arrived";
     // The newest ack first, then the late fire, in the same poll.
-    m_link.client().send(encodeSnapshotAck(*m_newest_snapshot_ns));
+    m_link.client().send(
+        encodeInputs({}, {}, m_host.mapGeneration(), {.snapshot_tick_ns = *m_newest_snapshot_ns}));
     m_link.client().send(encodeInputs({}, m_held));
     for (int t = 0; t < 3; ++t) step(true);
     ProjectileState const* r = round(shot->first_projectile_id);

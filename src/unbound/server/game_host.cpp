@@ -2209,9 +2209,6 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
             }
             m_link->sendTo(peer, encodePong(decodePing(datagram)));
             break;
-        case MessageType::k_snapshot_ack:
-            noteSnapshotAck(*joiner, decodeSnapshotAck(datagram), true);
-            break;
         // ISSUE 26-12-22-36 A joiner can make the host send to everybody by changing its name every
         // tick
         case MessageType::k_player_info:

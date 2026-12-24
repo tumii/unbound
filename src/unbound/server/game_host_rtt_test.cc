@@ -34,8 +34,9 @@ WorldState egoWorld() {
     return initial;
 }
 
-// One host and one test-side joiner. The joiner unwraps what arrives, acks every complete
-// snapshot tick with encodeSnapshotAck and drains its reliable stream every tick, unless muted.
+// One host and one test-side joiner. The joiner unwraps what arrives, sends one k_inputs every tick
+// that names the newest complete snapshot tick (none before the first) and drains its reliable
+// stream every tick, unless muted.
 struct RttRig {
     LoopbackLink link;
     GameHost host;
@@ -44,7 +45,7 @@ struct RttRig {
     std::int64_t tick = 0;
     // Sends nothing at all (no acks, no stream drain).
     bool muted = false;
-    // Acks the snapshots it completes; off, it only acks its reliable stream.
+    // Sends the k_inputs with its snapshot ack; off, it only acks its reliable stream.
     bool acks_snapshots = true;
     // Answers an unspawned Welcome with a spawn request.
     bool wants_body = true;
@@ -52,7 +53,6 @@ struct RttRig {
     // Per snapshot tick, parts seen.
     std::map<std::int64_t, std::set<std::uint8_t>> parts;
     std::set<std::int64_t> acked_ticks;
-    std::vector<std::int64_t> owed_snapshot_acks;
     // Copies (bundle entries) per seq.
     std::map<std::uint64_t, int> copies;
     // Seq -> rig tick of its first copy.
@@ -87,7 +87,6 @@ struct RttRig {
                         if (parts[h.tick_ns].size() == h.count &&
                             !acked_ticks.contains(h.tick_ns)) {
                             acked_ticks.insert(h.tick_ns);
-                            owed_snapshot_acks.push_back(h.tick_ns);
                         }
                         break;
                     }
@@ -115,10 +114,12 @@ struct RttRig {
     }
 
     void speak() {
-        if (muted || !acks_snapshots) owed_snapshot_acks.clear();
         if (muted) return;
-        for (std::int64_t t : owed_snapshot_acks) client->send(encodeSnapshotAck(t));
-        owed_snapshot_acks.clear();
+        if (acks_snapshots) {
+            UplinkAcks acks;
+            if (!acked_ticks.empty()) acks.snapshot_tick_ns = *acked_ticks.rbegin();
+            client->send(encodeInputs({}, {}, host.mapGeneration(), acks));
+        }
         for (std::vector<std::byte>& out : stream.drainOutgoing(tick)) client->send(std::move(out));
     }
 
@@ -162,7 +163,8 @@ TEST(GameHostRttTest, AnAckOfATickNeverSentLeavesTheJoinerAbsent) {
     rig.muted = true;
     rig.hello();
     for (int t = 0; t < 30; ++t) rig.step();
-    rig.client->send(encodeSnapshotAck(987'654'321'987LL));
+    rig.client->send(
+        encodeInputs({}, {}, rig.host.mapGeneration(), {.snapshot_tick_ns = 987'650'000'000LL}));
     for (int t = 0; t < 10; ++t) rig.step();
     EXPECT_FALSE(rig.rtt().has_value());
 }
@@ -210,7 +212,8 @@ TEST(GameHostRttTest, ALateDuplicateSnapshotAckLeavesTheEstimateUnchanged) {
     std::optional<JoinerRtt> const before = rig.rtt();
     ASSERT_TRUE(before.has_value());
 
-    rig.client->send(encodeSnapshotAck(first_acked));
+    rig.client->send(
+        encodeInputs({}, {}, rig.host.mapGeneration(), {.snapshot_tick_ns = first_acked}));
     for (int t = 0; t < 10; ++t) rig.step();
     std::optional<JoinerRtt> const after = rig.rtt();
     ASSERT_TRUE(after.has_value());

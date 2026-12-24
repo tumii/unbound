@@ -64,7 +64,8 @@ enum class MessageType : std::uint8_t {
     k_spawn_request = 5,         ///< client -> server: spawn/respawn me here (server owns spawn)
     k_ping = 6,                  ///< client -> server: latency probe (opaque i64 stamp)
     k_pong = 7,                  ///< server -> client: the ping's stamp echoed verbatim
-    k_snapshot_ack = 8,          ///< client -> server: tick of the last snapshot it applied
+    k_beam_hit = 8,              ///< client -> server: my prediction ended my beam round on an
+                                 ///< agent (reliable)
     k_poll_action = 9,           ///< client -> server: one PollAction (reliable)
     k_player_info = 10,          ///< client -> server: display name + color (join metadata)
     k_roster = 11,               ///< the whole roster, in recordings and the record feed; the
@@ -116,8 +117,6 @@ enum class MessageType : std::uint8_t {
     k_spectators = 50,     ///< server -> client: who watches (net/spectator_message.hpp)
     k_round_listing = 51,  ///< server -> client: the rounds in flight (reliable,
                            ///< net/round_listing.hpp)
-    k_beam_hit = 52,       ///< client -> server: my prediction ended my beam round on an agent
-                           ///< (reliable)
     k_num_messages,        ///< always keep unnumbered at back
 };
 static_assert(toUnderlying(MessageType::k_hello) == 1);
@@ -406,6 +405,10 @@ struct UplinkAcks {
     ReliableAck reliable;
     /// \brief The newest snapshot tick, in ns, the client holds as a baseline
     ///   (SnapshotIntake::newestRemembered), of the datagram's map generation; empty: none.
+    /// \detail The server may send later snapshots as a record delta (sync/record_delta) against
+    ///   the records of that one. The delta names its base tick, so loss or reorder of acks never
+    ///   desyncs the two ends; without a usable ack the k_snapshot_part datagrams are encoded
+    ///   against empty records and name no base.
     std::optional<std::int64_t> snapshot_tick_ns;
     bool operator==(UplinkAcks const&) const = default;
 };
@@ -460,15 +463,6 @@ std::vector<std::byte> encodeSpawnRequest(SpawnRequestData const& request);
 ///   it.
 std::vector<std::byte> encodePing(std::int64_t stamp);
 std::vector<std::byte> encodePong(std::int64_t stamp);
-/// \brief Snapshot delta compression: the client acks each applied snapshot's
-///   tick; the server may then send later snapshots as a record delta
-///   (sync/record_delta) against the records of the acked snapshot instead of
-///   the full world.
-/// \detail The delta names its base tick explicitly, so loss/reorder of acks
-///   can never desync the two ends -- worst case (no usable ack) the server
-///   encodes the k_snapshot_part datagrams against empty records with no base
-///   tick.
-std::vector<std::byte> encodeSnapshotAck(std::int64_t tick_ns);
 /// \brief The header of a k_snapshot_part datagram (after its type byte).
 struct SnapshotPartHeader {
     /// The snapshot's tick.
@@ -814,7 +808,6 @@ std::uint64_t decodeSnapshotActionsReceived(std::vector<std::byte> const& datagr
 SpawnRequestData decodeSpawnRequest(std::vector<std::byte> const& datagram);
 std::int64_t decodePing(std::vector<std::byte> const& datagram);
 std::int64_t decodePong(std::vector<std::byte> const& datagram);
-std::int64_t decodeSnapshotAck(std::vector<std::byte> const& datagram);
 /// \brief The identity a k_player_info datagram carries: `agent_id` 0, both colours with alpha
 ///   255, the gender as sent. Throws std::runtime_error on a wrong type byte, a truncated body
 ///   (one that ends before the gender byte included), a name longer than

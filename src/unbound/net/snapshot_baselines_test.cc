@@ -633,7 +633,7 @@ TEST(SnapshotBaselinesPartsTest, ThrowsWhenAPartHeaderDoesNotDecode) {
     std::vector<std::byte> cut_header = parts[1];
     cut_header.resize(4);
     for (std::vector<std::byte> const& bad :
-         {encodeSnapshotAck(10), std::vector<std::byte>{}, cut_header}) {
+         {encodePing(10), std::vector<std::byte>{}, cut_header}) {
         Datagrams changed = parts;
         changed[1] = bad;
         EXPECT_THROW((void)baselines.decodeParts(changed), std::runtime_error);

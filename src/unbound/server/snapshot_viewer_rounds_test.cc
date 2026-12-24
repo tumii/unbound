@@ -188,7 +188,8 @@ void receiveAll(Match const& m, Player& player) {
     for (auto& [from, dg] : player.link->receive()) player.stream.unwrap(std::move(dg), &inner);
     for (std::vector<std::byte> const& dg : inner) takeDatagram(m, player, dg);
     for (std::int64_t const tick : player.receiver.takeAcks()) {
-        player.link->send(encodeSnapshotAck(tick));
+        player.link->send(
+            encodeInputs({}, {}, m.host->mapGeneration(), {.snapshot_tick_ns = tick}));
     }
     for (std::vector<std::byte>& out : player.stream.drainOutgoing(m.t)) {
         player.link->send(std::move(out));

@@ -130,7 +130,9 @@ struct Joiner {
     }
 
     void speak() {
-        for (std::int64_t t : receiver.takeAcks()) channel->send(encodeSnapshotAck(t));
+        for (std::int64_t t : receiver.takeAcks())
+            channel->send(
+                encodeInputs({}, {}, map_generation.value_or(0), {.snapshot_tick_ns = t}));
         std::vector<std::vector<std::byte>> out = stream.drainOutgoing(++drains);
         if (drop_next_drain && !out.empty()) {
             drop_next_drain = false;

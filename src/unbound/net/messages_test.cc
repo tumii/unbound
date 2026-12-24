@@ -800,14 +800,6 @@ TEST(MessagesTest, RejectsEmptyAndWrongType) {
     EXPECT_THROW(decodeWelcomeWorld(hello), std::runtime_error);
 }
 
-TEST(MessagesTest, SnapshotAckRoundTrip) {
-    std::vector<std::byte> const ack = encodeSnapshotAck(5'550'000'000LL);
-    EXPECT_EQ(messageType(ack), MessageType::k_snapshot_ack);
-    EXPECT_EQ(decodeSnapshotAck(ack), 5'550'000'000LL);
-
-    EXPECT_THROW(decodeSnapshotAck(encodeHello()), std::runtime_error);
-}
-
 TEST(MessagesTest, PlayerInfoAndRosterRoundTrip) {
     AgentIdentity info;
     info.name = "Shazbot Enjoyer";

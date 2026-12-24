@@ -161,7 +161,8 @@ SceneRun runScene(double drop_probability) {
                     break;
             }
         }
-        for (std::int64_t const t : owed_snapshot_acks) client.send(encodeSnapshotAck(t));
+        for (std::int64_t const t : owed_snapshot_acks)
+            client.send(encodeInputs({}, {}, host.mapGeneration(), {.snapshot_tick_ns = t}));
         owed_snapshot_acks.clear();
         for (std::vector<std::byte>& out : stream.drainOutgoing(now)) client.send(std::move(out));
     }
