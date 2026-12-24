@@ -37,6 +37,7 @@
 #include "src/unbound/replay/replay_codec.hpp"
 #include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/rules/spawn_state.hpp"
+#include "src/unbound/server/beam_shots.hpp"
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/server/input_timing.hpp"
 #include "src/unbound/server/server_command.hpp"
@@ -2068,6 +2069,105 @@ TEST(ClientInputLeadSmokeTest, JoinerControlsArriveOnTimeBehindAFiftyMsEachWayLi
     std::optional<std::int64_t> const p50 = slackPercentileTicks(slack, 0.5);
     ASSERT_TRUE(p50.has_value());
     EXPECT_GE(*p50, 0) << "median uplink slack in ticks";
+}
+
+// Smoke: a REAL runClientThread joiner with the railgun in its arm slot fires once at the host's
+// ego, which stands still; the host, paced at one tick per 10 ms, counts that one shot as a hit on
+// both sides, so the session sent its predicted hit.
+TEST(BeamHitReportSmokeTest, AJoinersRailgunHitOnTheHostsEgoCountsAsSeenByBoth) {
+    std::optional<UdpChannel> udp;
+    try {
+        udp.emplace(0);
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback UDP here: " << e.what();
+    }
+
+    GameMap const map = makeFlatMap();
+    Loadout const loadout = withArm(suit::SuitType::k_medium, weapon::WeaponType::k_railgun);
+    ASSERT_TRUE(validateLoadout(loadout));
+    WorldState initial_world;
+    PlayerState ego = makeSpawnState(map, 20'000.0, 0.0, loadout, 0 * ns);
+    ego.spawn.agent_id = k_ego_agent_id;
+    initial_world.agents = {ego};
+    GameHost host(
+        map, initial_world, &*udp,
+        [&map](Loadout const& l, double x, double y) {
+            return makeSpawnState(map, x, y, l, 0 * ns);
+        },
+        k_test_history_capacity, k_test_snapshot_period_ticks);
+
+    LatchedInputBuffer input_buffer;
+    SnapshotBuffer<SessionView> session_view_buffer;
+    SnapshotBuffer<RespawnRequest> respawn_buffer;
+    SnapshotBuffer<IdentityRequest> identity_buffer;
+    SnapshotBuffer<TeamRequest> team_buffer;
+    SnapshotBuffer<SuicideRequest> suicide_buffer;
+    SnapshotBuffer<ChatRequest> chat_buffer;
+    SoundQueue sound_queue;
+    SoundSceneQueue scene_queue;
+    PlayerIdentity const identity;
+    respawn_buffer.publish(RespawnRequest{/*request_id=*/1,
+                                          makeSpawnState(map, 0.0, 0.0, loadout, 0 * ns), loadout,
+                                          Slice{}, Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false});
+    std::jthread client(
+        runClientThread, &input_buffer, &session_view_buffer, &respawn_buffer, &identity_buffer,
+        &team_buffer, &suicide_buffer, &chat_buffer, &sound_queue, &scene_queue, &map,
+        std::string("test"), std::string("127.0.0.1"), udp->localPort(), identity,
+        /*replay_buffer=*/nullptr, replay::Settings{},
+        /*playback_commands=*/nullptr, /*spawn_release_buffer=*/nullptr,
+        /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr, nullptr, nullptr);
+
+    int fired = 0;
+    auto next = std::chrono::steady_clock::now();
+    auto const pump_until = [&](auto done, int max_ticks) {
+        for (int i = 0; i < max_ticks; ++i) {
+            if (done()) return true;
+            std::this_thread::sleep_until(next);
+            next += std::chrono::milliseconds(10);
+            host.poll();
+            host.tick();
+            for (FireEvent const& f : host.events().fires) {
+                if (f.weapon == weapon::WeaponType::k_railgun) ++fired;
+            }
+        }
+        return static_cast<bool>(done());
+    };
+    auto const slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
+    ASSERT_TRUE(pump_until([&] { return session_view_buffer.read().local.has_body; }, 500))
+        << "the joiner never spawned";
+    PlayerInputState in;
+    in.intents.select_slot = slot;
+    input_buffer.publish(in);
+    in.intents.select_slot.reset();
+    // Long enough to land from the flying start and to draw the arm weapon.
+    (void)pump_until([] { return false; }, 300);
+    ASSERT_EQ(session_view_buffer.read().local.state.live.slots.current, slot) << "test setup";
+
+    ASSERT_EQ(host.state().agents.front().spawn.agent_id, k_ego_agent_id) << "test setup";
+    Vec3Point<ExactLength> target = host.state().agents.front().live.body.position;
+    target.z += 900 * mm;
+    in.controls.aim_target = target;
+    in.controls.fire_held = true;
+    in.intents.fire_pressed = true;
+    input_buffer.publish(in);
+    in.controls.fire_held = false;
+    in.intents.fire_pressed = false;
+    input_buffer.publish(in);
+    ASSERT_TRUE(pump_until([&] { return fired > 0; }, 200)) << "the host never fired the shot";
+    EXPECT_TRUE(pump_until([&] { return host.beamTally() != BeamTally{}; },
+                           static_cast<int>(k_beam_settle_ticks) + 100))
+        << "the shot was never judged";
+
+    BeamBin sum;
+    for (BeamBin const& bin : host.beamTally().bins) {
+        sum.both += bin.both;
+        sum.client_only += bin.client_only;
+        sum.server_only += bin.server_only;
+        sum.neither += bin.neither;
+    }
+    EXPECT_EQ(fired, 1);
+    EXPECT_EQ(sum, (BeamBin{.both = 1}));
+    EXPECT_EQ(host.beamTally().refused, 0U);
 }
 
 /// \brief A host Channel that counts every k_welcome it sends naming a real agent id and drops

@@ -2132,6 +2132,7 @@ cc_test(
         "//src/unbound/net:reliable_stream",
         "//src/unbound/replay:codec",
         "//src/unbound/replay:recording_session",
+        "//src/unbound/server:beam_shots",
         "//src/unbound/server:game_host",
         "//src/unbound/server:input_timing",
         "//src/unbound/server:server_command",
