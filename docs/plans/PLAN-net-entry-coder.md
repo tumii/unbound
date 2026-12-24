@@ -31,15 +31,15 @@ Nothing uses it yet, so a wrong premise costs nothing on the wire.
 
 ## Before the coder starts
 
-The orchestrator has `PLAN-net-entry-probe.md` run. It checks the size premise and leaves two training files in `/ai/unbound/probes/net-entry-coder-1/`: `ubd_drop.agents.ubd` and `arx_novena_ta.agents.ubd`.
-Its decision table says whether this plan stands as written. Without that result the coder does not start.
+The probe `net-entry-coder-1` has run (commit `e553d1e7d`, whose agent record is that of this branch). It left two training files in `/ai/unbound/probes/net-entry-coder-1/`: `ubd_drop.agents.ubd` (9591 records, 481 KB) and `arx_novena_ta.agents.ubd` (9598 records, 361 KB), next to `model.py`, the walk as a script, and `output.txt` with the bytes per field.
+Its sanity lines hold and the premise does: trained on the other map only, an entry takes 0.454 and 0.457 of today's size, where at most 0.545 was asked for. This plan stands as written, with 8 length buckets (16 save 0.01 B). Criterion 1's 0.545 stays.
 
-**Expected sizes** (orchestrator fills this in from the probe; mean bytes per public entry, key included, base 150 ms old):
+**Expected sizes** (from the probe; mean bytes per public entry, key included, base 150 ms old):
 
 | Tested on | Current coding | Trained on the other map | Trained on both |
 |---|---|---|---|
-| `ubd_drop` | | | |
-| `arx_novena_ta` | | | |
+| `ubd_drop` | 35.8 | 16.24 | 15.86 |
+| `arx_novena_ta` | 26.9 | 12.29 | 11.90 |
 
 ## Current state
 
@@ -573,7 +573,7 @@ None.
 - [x] Every function in the API sketch has `\brief`, and `\pre` where a precondition is real.
 - [x] Every number has a source, and every criterion and Design sentence was recomputed from those numbers (495 x 16 + 103 = 8023 nodes, 16,046 bytes).
 - [x] Every "Current state" claim is cited from code read for this plan; what NR-1 changes is cited from its plan.
-- [ ] Probe: the size premise is not measured yet. `PLAN-net-entry-probe.md` measures it before the coder starts, with sanity lines and a rule for each outcome. The speed is measured in step 5.
+- [x] Probe: the size premise is measured (`net-entry-coder-1`). The speed is measured in step 5.
 - [x] Playtest steps: none.
 - [x] No "with tests" in coder steps; no issue IDs or scene shots.
 - [x] No new edge between game modules; no include cycle.

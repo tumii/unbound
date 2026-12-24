@@ -42,7 +42,8 @@ From the report (BASE `d9eb06fec`, stress harness, `ubd_drop`, 60 ms ping, 5 ms 
 - NR-4, 12 clients on `ubd_drop`, 25 s, one run per setting (the reviewer's repeat agrees): copies received per host message 1.00 at 60/5/0, 60/5/1, 60/5/3, 120/10/1 and 120/10/3 (ping/jitter/loss), before 1.00, 1.06, 1.16, 1.11 and 1.26.
 - NR-2c, 32 clients on `ubd_drop`, 30 s, 60 ms, no loss, medians of three interleaved runs on a busy machine: late controls 0.39 / 0.46 / 0.62 % at 5 / 20 / 30 ms jitter before, 0.37 / 0.46 / 0.60 % with the raise. One diagnostic run per setting: 91 to 96 % of the late datagrams fall in the first two seconds after the join, where the raise cannot act. The stress client causes them itself: it sends no ping before it plays and predicts at most two steps per loop; the real client pings from its first loop and catches up four. Raw output in `/ai/unbound/probes/net-lead-raise-1/`.
 - NR-5a, 32 clients on `ubd_drop`, 30 s, 60 ms ping, 5 ms jitter, no loss, medians of three interleaved runs: rounds and explosions cost 5.60 KB/s per client before and 0.66 after; the whole downlink 43.8 before and 38.8 after.
-- A public agent entry in recordings is 28.7 to 35.3 B; the range coder prototype 14.8 to 18.3 B.
+- A public agent entry in recordings is 28.7 to 35.3 B; the range coder prototype 14.8 to 18.3 B. Probe net-entry-coder-1 with NR-6a's own contexts, trained on the other map: 35.8 to 16.24 B on `ubd_drop`, 26.9 to 12.29 B on `arx_novena_ta`.
+- Probe net-key-relay-1: key changes known at once and applied from their own tick lower the 95th percentile of the remote position error 150 ms ahead by 25 % (0.222 to 0.166 m), an upper bound; applied from the present on, by 1 %.
 
 ## Branch rules
 
@@ -66,13 +67,13 @@ From the report (BASE `d9eb06fec`, stress harness, `ubd_drop`, 60 ms ping, 5 ms 
 | NR-4 | `PLAN-net-selective-acks.md` | F2 | yes | high | NR-3 | **merged** |
 | NR-5a | `PLAN-net-viewer-rounds.md` | B1, end of the full/lean split | yes, no snapshot layout change | high | NR-1, NR-3 | **merged** |
 | NR-5b | `PLAN-net-round-listing.md` | L2, late-join rounds | yes | high | NR-5a | **merged** |
-| NR-6p | `PLAN-net-entry-probe.md`, a prober brief | B2 premise, training files | - | prober | - | ready |
-| NR-6a | `PLAN-net-entry-coder.md`: coder, field table, model, trainer; nothing uses it yet | B2, C2 | no | high | NR-1, NR-6p | ready; its "Expected sizes" wait for NR-6p |
+| NR-6p | brief deleted; results in `PLAN-net-entry-coder.md` | B2 premise, training files | - | prober | - | **done**: passed |
+| NR-6a | `PLAN-net-entry-coder.md`: coder, field table, model, trainer; nothing uses it yet | B2, C2 | no | high | NR-1, NR-6p | running |
 | NR-6b | `PLAN-net-entry-wire.md`: the switch | B2, C2 | yes, raises the snapshot version | high | NR-5a, NR-6a | ready |
 | NR-7 | `PLAN-net-compact-events.md` | B3 | yes | normal | NR-3, NR-5b, NR-6b | ready; starts with a small probe of its own |
 | NR-8 | `PLAN-net-compact-datagrams.md` | B4, L4, the `UdpChannel::receive` buffer (C4) | yes | high | NR-4 | planned |
 | NR-9 | `PLAN-net-snapshot-phases.md` | C3 | no | normal | NR-1, NR-6b | planned |
-| NR-10 | `PLAN-net-key-relay.md`, dropped unless its probe passes the rule in it | F3 | yes | high | NR-7, probe net-key-relay-1 | draft, waits for its probe |
+| NR-10 | `PLAN-net-key-relay.md` | F3 | yes | high | NR-7, NR-9 | probe passed (variant B): a planner writes it out after NR-9 |
 | NR-11 | `PLAN-net-beam-counter.md` | beam shots that hit on the client and miss on the server (decision 1) | one new uplink message | normal | NR-5b | ready |
 | NR-12 | `PLAN-netcode-review-cleanup.md` | leftovers, B5 if cheap | - | low | all | planned |
 
@@ -89,11 +90,11 @@ Not planned: `sendmmsg`/`recvmmsg` (C4), measured again after NR-8 and NR-9; int
 
 Pieces run on a branch `nr-<n>-<slug>` inside this worktree, not in a worktree of their own: one checkout, one Bazel server, one capped `.bazelrc.local`.
 
-No coder. The two probes run on commit `e553d1e7d`; NR-6a starts after NR-6p.
+NR-6a, branch `nr-6a-entry-coder`. Both probes are done.
 
 ## Resume here (orchestrator)
 
-All pieces but NR-8 and NR-9 are planned; NR-8 is planned after NR-2a and NR-7 (both change what it packs or its `UdpChannel`), NR-9 after NR-6b. NR-1, NR-3, NR-4, NR-2a, NR-2b, NR-5a and NR-5b are merged; NR-2c is dropped; NR-6p, then NR-6a. The two probes (NR-6p, net-key-relay-1) run in the gaps between coder runs. `orc-12-20` has retired, so coders may run. Builds are pinned to threads 6, 7, 14, 15, as agreed with `free-12-21`.
+All pieces but NR-8 and NR-9 are planned; NR-8 is planned after NR-2a and NR-7 (both change what it packs or its `UdpChannel`), NR-9 after NR-6b. NR-1, NR-3, NR-4, NR-2a, NR-2b, NR-5a and NR-5b are merged; NR-2c is dropped; NR-6a runs, then NR-6b. Both probes passed. `orc-12-20` has retired, so coders may run. Builds are pinned to threads 6, 7, 14, 15, as agreed with `free-12-21`.
 
 ## Leftovers for the cleanup plan (orchestrator)
 

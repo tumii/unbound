@@ -1,6 +1,6 @@
 # PLAN-net-key-relay: tell clients about key changes before the next snapshot
 
-Status: draft (waits for its probe; no coder reads this as a task)
+Status: draft (the probe passed: variant B; waits for a planner after NR-7 and NR-9; no coder reads this as a task)
 Branch: feature/netcode-review
 Pair: high
 Backlog source: none. Runway `PLAN-RUNWAY-netcode-review.md`, piece NR-10; finding F3 of `/ai/unbound/docs/reports/2026-12-22-netcode-review.md`.
@@ -26,6 +26,21 @@ Two things in the report's proposal need care:
    - **variant B**: applied from the tick of the change.
 
 A relayed change carries the held keys and the view at that tick. It does not carry view changes without a key change, nor jumps, dashes, shots and hits.
+
+## Probe result
+
+`net-key-relay-1` has run; output in `/ai/unbound/probes/net-key-relay-1/`. Both sanity checks hold (4, 4, 4 rows of the report again; A5 and B5 equal at 50 ms).
+Fall of the 95th percentile at 150 ms:
+
+| | base | A5 | B5 | Amix | Bmix |
+|---|---|---|---|---|---|
+| recording 1 | 0.333 m | 5.0 % | 56.1 % | 0.5 % | 28.7 % |
+| recording 2 | 0.212 m | 3.6 % | 47.2 % | 0.0 % | 19.0 % |
+| recording 3 | 0.136 m | 1.4 % | 48.7 % | 0.0 % | 20.6 % |
+| pooled | 0.222 m | 5.7 % | 55.9 % | 1.1 % | 25.3 % |
+
+By the rule below: **build variant B**. Variant A, the report's proposal, gains almost nothing.
+What a player gets is the mix: 0.222 m becomes 0.166 m, as an upper bound, since the probe chose each change's tick by the best fit.
 
 ## Probe brief: `net-key-relay-1`
 
