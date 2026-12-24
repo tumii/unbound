@@ -302,9 +302,9 @@ void StressClient::applyReceived(ReceivedSnapshot const& received) {
     m_server_tick_ns = snap_ns;
     m_tick_at_sync = m_tick;
     if (m_client && m_client->tick() >= world.tick) {
-        m_client->applySnapshot(
-            world, (received.sections & SnapshotSections::k_full) == SnapshotSections::k_full,
-            received.actions_received, received.complete);
+        m_client->applySnapshot(world,
+                                hasSection(received.sections, SnapshotSections::k_projectiles),
+                                received.actions_received, received.complete);
         m_outbox.acknowledge(received.actions_received);
         m_outbox.expire(world.tick);
     }
@@ -474,6 +474,7 @@ void StressClient::processDatagrams() {
                                 : world;
                         m_client.emplace(*m_config.map, id, rebuilt, k_input_log_capacity,
                                          m_next_action_seq);
+                        m_client->setRemoteRoundSource(RemoteRoundSource::k_feed);
                         for (auto const& [agent_id, loadout] : m_agent_loadouts) {
                             if (!std::ranges::any_of(world.agents, [&](PlayerState const& a) {
                                     return a.spawn.agent_id == agent_id;

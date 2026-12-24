@@ -169,7 +169,9 @@ class StressClient {
     ActionOutbox m_outbox;
     // m_reliable's clock: one per run() iteration, never reset (m_tick restarts at every spawn).
     std::int64_t m_reliable_now_ticks = 0;
-    // This client's own prediction (from its Welcome on), which authors its actions.
+    // This client's own prediction (from its Welcome on), which authors its actions. It takes the
+    // rounds of a snapshot as the game client does (RemoteRoundSource::k_feed) but is never fed
+    // other agents' rounds, so it holds none.
     std::optional<GameClient> m_client;
     // Every agent's loadout learned from k_agent_loadouts rows and Welcome worlds, cleared on a new
     // map generation; put back into every rebuilt m_client for the agents its Welcome lacks.

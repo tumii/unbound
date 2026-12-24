@@ -291,6 +291,9 @@ class GameClient {
     /// \brief Server-authoritative correction: adopts `authoritative` (tick S <= the client's
     ///   current tick) and replays the ticks after it in APPLY mode for the local agent, so
     ///   prediction continues from corrected ground truth.
+    /// \param full Whether `authoritative` carries the viewer's rounds
+    ///   (SnapshotSections::k_projectiles). A round it could carry and lacks has ended. false: it
+    ///   says nothing about rounds.
     /// \detail Replay inputs: `actions_received` is the snapshot's marker: the highest seq of this
     ///   client's actions the server had taken when it produced S (`k_every_action_received`, the
     ///   default, when every logged action counts as received). Each replayed tick t gets the
@@ -327,7 +330,7 @@ class GameClient {
     ///   there, not where the server had them.
     /// \detail Full and complete (`full` and `complete` true, the defaults): the replay starts from
     ///   `authoritative` as given, projectiles and explosions included, and state() keeps what the
-    ///   replay produced.
+    ///   replay produced (RemoteRoundSource::k_feed changes both, see below).
     /// \detail Lean or incomplete (`full` false, or `complete` false, which treats `full` as
     ///   false), when the predicted history holds tick S (a "history hit"): the replay starts from
     ///   `authoritative` with the history's projectiles at S instead of `authoritative`'s own, less
@@ -379,6 +382,8 @@ class GameClient {
     /// \detail History: after the call the predicted history holds exactly the replayed ticks
     ///   (S, now], each as the replay left it, except after a history miss (emptied). The
     ///   ended-round entries of endRound with an end tick at/before S are forgotten.
+    /// \detail With RemoteRoundSource::k_feed, state()'s explosions after any call are those of
+    ///   state() before it, and `authoritative.explosions` has no effect.
     /// \detail RemoteRoundSource::k_feed changes the projectiles as follows; everything else is as
     ///   above. (1) No remote agent round (isRemoteAgentRound) of `authoritative` enters the replay
     ///   or state(), whether the call is full or not. (2) Full and complete with a history hit (the
@@ -405,9 +410,9 @@ class GameClient {
     ///   call (a lean or incomplete miss empties it, a full call keeps the replayed ticks). (6)
     ///   After the call every join at a tick at or before S is forgotten. Equivalence: when
     ///   `authoritative` equals the uninterrupted prediction's world at S in every field but its
-    ///   remote agent rounds (which are ignored), and the other conditions of the equivalence
-    ///   paragraph above hold, a call with a history hit leaves state() equal to state() before it
-    ///   in every field, its remote agent rounds included.
+    ///   remote agent rounds and its explosions (both ignored), and the other conditions of the
+    ///   equivalence paragraph above hold, a call with a history hit leaves state() equal to
+    ///   state() before it in every field, its remote agent rounds and explosions included.
     void applySnapshot(WorldState const& authoritative, bool full = true,
                        std::uint64_t actions_received = k_every_action_received,
                        bool complete = true);
