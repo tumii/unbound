@@ -83,6 +83,7 @@ Bytes challengeWith(std::uint64_t token) {
 }
 
 // A non-blocking loopback UDP socket for datagrams as they are on the wire.
+// ISSUE 26-12-24-07 Two test helpers exist twice
 class RawSocket {
    public:
     RawSocket() = default;

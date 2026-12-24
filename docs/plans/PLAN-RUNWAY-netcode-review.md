@@ -51,11 +51,12 @@ From the report (BASE `d9eb06fec`, stress harness, `ubd_drop`, 60 ms ping, 5 ms 
 - Since NR-8a, entries per seq without loss is 1.011 instead of 1.002 and empty-base parts 272 messages instead of 64: about 32 extra copies per client, all in the stress client's join, which has no round-trip estimate yet (cause read from the code). Do not compare these two with older baselines.
 - NR-8b, 32 clients on `ubd_drop`, 30 s, 60 ms, 5 ms jitter, no loss, medians of six interleaved runs, load average 12 to 28: out 23.46 before and 23.60 KB/s per client after, of which the tags are 0.10; no honest datagram dropped in any run; average tick 0.487 and 0.472 ms.
 - The longest tick, saved runs of 32 clients: 4.3 to 16.5 ms over 45 runs of 30 s. Of the ten printed ticks over 3 ms, seven are snapshot ticks (19 % of all printed ticks are). NR-12a makes the harness name the longest ones.
-- Branch end, 32 clients on `ubd_drop`, 30 s, medians of three interleaved runs, before (92d2c3aa4, `main` as last merged in) and after (9332b5200), load average 13 to 28. With 60 ms, 5 ms jitter, no loss: out 45.6 to 23.6 and in 8.70 to 8.08 KB/s per client without headers, average tick 0.79 to 0.52 ms, snapshot tick 1.96 to 0.78 ms, mean largest gap between snapshots 81 to 76 ms. With 120 ms, 10 ms jitter, 3 % loss: out 51.2 to 25.0, in 10.4 to 10.0 KB/s, average tick 0.79 to 0.43 ms, entries per seq 1.32 to 1.02, snapshots applied with a part missing 2169 to 3 per run, late inputs 827 and 810 (no change).
+- Branch end, 32 clients on `ubd_drop`, 30 s, medians of three interleaved runs, before (92d2c3aa4, `main` as last merged in) and after (9332b5200), load average 14 to 26 without loss and 31 to 64 with it. With 60 ms, 5 ms jitter, no loss: out 45.6 to 23.6 and in 8.70 to 8.08 KB/s per client without headers, average tick 0.79 to 0.52 ms, snapshot tick 1.96 to 0.78 ms, mean largest gap between snapshots 81 to 76 ms. With 120 ms, 10 ms jitter, 3 % loss: out 51.2 to 25.0, in 10.4 to 10.0 KB/s, average tick 0.79 to 0.43 ms, entries per seq 1.32 to 1.02, snapshots applied with a part missing 2169 to 3 per run, late inputs 827 and 810 (no change).
 - The longest ticks, named: in six runs with 32 clients each of the five longest passes of a run (30 in all, 2.4 to 18.6 ms) used at most 1.16 ms of CPU. The host's thread was waiting, not working; nothing in the host is slow there. The harness shares four threads and one process with its 32 clients, so a server of its own should not show this; that has not been measured.
-- 64 and 128 full stress clients do not fit four threads: average tick 16 to 27 ms on both builds, and 128 fall behind real time. All 128 were admitted and had a body. These runs say nothing about the host; `--light` (NR-12b) is for them.
-- `entry_tables report`, three runs on one thread: 664 to 1066 ns to encode, 989 to 1151 ns to decode, under the limit of 1200, on a machine still busy (load average 58 to 106).
-- NR-9's reopening rule, 32 clients: snapshot tick 0.78 ms (limit 1.4), mean snapshot 594 bytes (limit 1500). Not reopened by these two; the condition at 64 clients waits for the light runs.
+- Branch end, light clients on `ubd_drop`, 30 s, 60 ms, 5 ms jitter, no loss, no `--tally`, medians of three runs, load average 9 to 40. 64 clients, before (92d2c3aa4 with the light client patched in) and after (3ce93a854): out 88.6 to 44.3, in 8.8 to 8.1 KB/s per client; average tick 1.28 to 0.76 ms, snapshot tick 3.75 to 1.38 ms, mean snapshot 971 bytes. 128 clients, after: all admitted, real time kept, out 87.7 KB/s per client (about 11 MB/s in all), average tick 1.92 ms, snapshot tick 3.24 ms, mean snapshot part 1079 bytes, 2.09 parts per snapshot. The old build admits 72 of 128, so it has no figure to compare. Full stress clients at 64 do not fit four threads on either build.
+- NR-12b, 64 light clients: the tick with the broadcasts sends 110 to 120 KB instead of 263 to 287 KB (payload, from the lines of the longest ticks). 32 full clients, against the build without the new join: late inputs 345 to 85 per run, traffic and tick time unchanged. Late inputs from before this piece do not compare with later ones.
+- `entry_tables report`, three runs on one thread: 664 to 1066 ns to encode, 989 to 1151 ns to decode, under the limit of 1200, on a machine still busy (one-minute load average 106 from the runs just before).
+- NR-9's reopening rule: 32 clients, snapshot tick 0.78 ms (limit 1.4) and mean snapshot 594 bytes (limit 1500); 64 clients, snapshot tick 1.38 ms (limit 5). No condition holds: C3 is closed and its plan deleted. A real Pi 5 has not been measured.
 - Probe net-key-relay-1: key changes known at once and applied from their own tick lower the 95th percentile of the remote position error 150 ms ahead by 25 % (0.222 to 0.166 m), an upper bound; applied from the present on, by 1 %.
 
 ## Branch rules
@@ -86,11 +87,11 @@ From the report (BASE `d9eb06fec`, stress harness, `ubd_drop`, 60 ms ping, 5 ms 
 | NR-7 | `PLAN-net-compact-events.md` | B3 | yes | normal | NR-3, NR-5b, NR-6b | **merged** |
 | NR-8a | `PLAN-net-compact-datagrams.md`: the acks ride in the inputs | B4, the order of sends in a snapshot tick | yes | high | NR-4, NR-7, NR-11 | **merged** |
 | NR-8b | `PLAN-net-datagram-tag.md`: proof of origin on host datagrams | L4, ISSUE 26-12-11-69, the `UdpChannel::receive` buffer (C4) | yes | high | NR-8a | **merged** |
-| NR-9 | `PLAN-net-snapshot-phases.md` | C3 | no | normal | NR-1, NR-6b | **not built**: the snapshot tick takes 0.88 ms at 32 clients after NR-6b, and spreading would raise the average tick by about a fifth. The plan holds the rule for reopening it, applied at the branch end |
+| NR-9 | `PLAN-net-snapshot-phases.md` | C3 | no | normal | NR-1, NR-6b | **not built**: the snapshot tick takes 0.88 ms at 32 clients after NR-6b, and spreading would raise the average tick by about a fifth. Its reopening rule was applied at the branch end and does not hold; the plan is deleted |
 | NR-10 | `PLAN-net-key-relay.md` | F3 | yes | high | NR-8a | **not built**: the report asks for a fall of the 95th percentile error by about a third, and a player would get at most 25 %, for a second way to step an agent in `GameClient`. The plan is complete and names when to reopen it |
 | NR-11 | `PLAN-net-beam-counter.md` | beam shots that hit on the client and miss on the server (decision 1) | one new uplink message | normal | NR-5b | **merged** |
 | NR-12a | `PLAN-netcode-review-cleanup.md`: everything that leaves the harness numbers alone | leftovers | no | normal | all | **merged** |
-| NR-12b | `PLAN-netcode-review-cleanup-stress.md`: the two-second broadcasts spread over ticks, a stress client that joins like the game | leftovers, B5 | no | normal | NR-12a and the saved branch-end harness runs with 32 clients | in flight |
+| NR-12b | `PLAN-netcode-review-cleanup-stress.md`: the two-second broadcasts spread over ticks, a stress client that joins like the game | leftovers, B5 | no | normal | NR-12a and the saved branch-end harness runs with 32 clients | **merged** |
 
 Order: NR-1, NR-3, NR-4, NR-2a, NR-2b, NR-2c, NR-5a, NR-5b, then NR-6a, NR-6b, NR-7, NR-11, NR-8a, NR-8b. One coder at a time: nearly every piece touches `game_host.cpp` or `client_session.cpp`, and a quarter of the machine carries one build.
 
@@ -98,26 +99,24 @@ Not planned: `sendmmsg`/`recvmmsg` (C4), measured again after NR-8a; interest ma
 
 ## Branch state (orchestrator)
 
-- Forked from `main` at 4d5fa9f97; `main` last merged in at 92d2c3aa4 (exact contact physics, snapshot version 89, game version 2652C).
-- Open issue files the branch filed: 26-12-24-01 (team requests before the first spawn are not rate limited; older too), 26-12-24-02 (remote rounds meet the old map's walls after a reordered map change; from NR-5b, which keeps rounds that were dropped before), 26-12-24-04 (the admission token is no cryptographic hash; older), 26-12-24-05 (a parameter of `applySnapshot` that no caller needs), 26-12-24-06 (a hostile server can overflow a time in the client; older).
+- Forked from `main` at 4d5fa9f97; `main` last merged in at 58af3f0dc (exact contact physics, snapshot version 89, game version 2652C).
+- Open issue files the branch filed: 26-12-24-01 (team requests before the first spawn are not rate limited; older too), 26-12-24-02 (remote rounds meet the old map's walls after a reordered map change; from NR-5b, which keeps rounds that were dropped before), 26-12-24-04 (the admission token is no cryptographic hash; older), 26-12-24-05 (a parameter of `applySnapshot` that no caller needs), 26-12-24-06 (a hostile server can overflow a time in the client; older), 26-12-24-07 (two test helpers exist twice).
 
 ## In flight (orchestrator)
 
 Pieces run on a branch `nr-<n>-<slug>` inside this worktree, not in a worktree of their own: one checkout, one Bazel server, one capped `.bazelrc.local`.
 
-NR-12b, branch `nr-12b-broadcasts`.
+Nothing.
 
 ## Resume here (orchestrator)
 
-NR-1, NR-3, NR-4, NR-2a, NR-2b, NR-5a, NR-5b, NR-6a, NR-6b, NR-7, NR-11, NR-8a, NR-8b and NR-12a are merged; NR-2c is dropped, NR-9 and NR-10 are not built. NR-12b runs, then the harness runs with 64 and 128 light clients (the old build gets the light clients as a throwaway patch), then the rest of "Branch end". Both probes passed. `orc-12-20` has retired, so coders may run. Builds are pinned to threads 6, 7, 14, 15, as agreed with `free-12-21`.
+Every piece is merged or decided. `main` is merged in (58af3f0dc), the harness runs are done, the plans of merged pieces are deleted (git holds them). `PLAN-net-key-relay.md` stays: it waits for the beam counter's data (P-NET-61).
+Left, in this order: the full gate with smoke (`.smoke-deferred` deleted, cloud gate), the merge into `main` on the developer's word, then on `main` the docs commit (held playtest steps, runway deleted, game version cut), the perf gates, worktree and branch removal. Builds here are pinned to threads 6, 7, 14, 15, as agreed with `free-12-21`.
+Branch `nr-2c-input-lead-raise` (299bdceb7) is kept until the developer says it can go.
 
 ## Leftovers for the cleanup plan (orchestrator)
 
-All of them are decided in the table of `PLAN-netcode-review-cleanup.md` (built there, moved to `PLAN-netcode-review-cleanup-stress.md`, filed as an issue at its merge, or dropped with the reason). New ones since:
-
-- `RawSocket` exists twice, in `udp_channel_test.cc` and `host_tag_session_test.cc`; one shared testonly helper in `src/unbound/net` would do.
-- `addMeetingDiscs` exists twice, in `round_listing_smoke_test.cc` and `client_map_wait_test.cc`; one shared testonly header in `src/unbound/testing` would do.
-- Three tests of the real client thread have a fixed time budget; if one fails on a loaded machine, look at the budget first: `MeetingDiscsClientTest.AListingEndsTheRoundsWhoseEndsAStalledUplinkCost`, `ClientMapWaitTest.SmokeAHostThatRestartsDuringTheWaitIsSeenMovingAtOnce`, `ClientUplinkAcksTest.AfterAnOutageItNamesTheLowerTicksOfARestartedHost`.
+None: the cleanup ran, the rest is ISSUE 26-12-24-07.
 
 ## Held playtest steps (orchestrator)
 

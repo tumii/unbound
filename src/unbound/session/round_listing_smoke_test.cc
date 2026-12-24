@@ -66,6 +66,7 @@ PlayerInputState firingAt(std::int64_t x_mm, std::int64_t z_mm) {
 
 /// \brief Two discs of an absent agent high up, on their way to meet `ticks` ticks from now: their
 ///   end no client foresees, since it flies each round by itself.
+// ISSUE 26-12-24-07 Two test helpers exist twice
 void addMeetingDiscs(WorldState& w, std::int64_t ticks) {
     constexpr std::int64_t k_speed_mm_s = 10'000;
     std::int64_t const reach_mm = k_speed_mm_s * ticks * k_physics_tick_ns / 1'000'000'000;
