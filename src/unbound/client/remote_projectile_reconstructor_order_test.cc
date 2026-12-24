@@ -246,8 +246,9 @@ TEST(RemoteReconstructorOrderTest, ABeamWhoseEndCameAStepEarlierShowsForItsLinge
         EXPECT_FALSE(rig.rounds.projectiles()[0].live.should_despawn);
         EXPECT_TRUE(rig.rounds.clocks().empty());
         EXPECT_TRUE(rig.rounds.unseenEnded().empty());
-        // The slug's own flight lasts 10 ticks at most.
-        rig.step(k_fire_tick + 5 + 10 + k_beam_linger_ticks);
+        std::int64_t const flight_ticks =
+            toNanos(weapon::describe(beamWeapon()).lifetime) / k_physics_tick_ns + 1;
+        rig.step(k_fire_tick + flight_ticks + k_beam_linger_ticks);
         EXPECT_EQ(rig.flying(), 0U);
     }
 }
@@ -362,8 +363,9 @@ TEST(RemoteReconstructorOrderTest, ARememberedEndIsUsedOnce) {
 
 // --- How long an unmatched event is remembered ---
 
-// Steps at `noted`, ingests `first`, steps at each of `steps`, and returns whether a round fired at
-// the last step's tick then flies on past `first`'s kind of end, which lies 3 ticks after its fire.
+// Steps at each of `steps_before`, ingests an end, steps at each of `steps`, then ingests its fire,
+// whose tick is the last of `steps`. The end lies 3 ticks after the fire. Returns whether the round
+// still flies 5 ticks after its fire: the end was forgotten.
 bool fliesAfter(std::vector<std::int64_t> const& steps_before, std::vector<std::int64_t> steps) {
     Rig rig;
     for (std::int64_t t : steps_before) rig.step(t);

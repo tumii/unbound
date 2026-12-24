@@ -179,21 +179,21 @@ void RemoteProjectileReconstructor::noteUnmatched(NetGameEvent const& e) {
         if (!noted.attach.has_value()) noted.attach = e;
         return;
     }
-    if (!noted.end_tick.has_value()) noted.steps_at_end = m_steps;
-    noted.end_tick = std::min(noted.end_tick.value_or(e.tick), e.tick);
+    noted.ends.push_back(UnmatchedEnd{.tick = e.tick, .steps = m_steps});
 }
 
 void RemoteProjectileReconstructor::applyUnmatched(NetGameEvent const& fire) {
     auto const node = m_unmatched.extract(fire.projectile_id);
     if (node.empty()) return;
-    Unmatched const& noted = node.mapped();
+    Unmatched& noted = node.mapped();
     if (noted.attach.has_value() && noted.attach->tick >= fire.tick) {
         static_cast<void>(applyAttach(*noted.attach));
     }
-    if (noted.end_tick.has_value() && *noted.end_tick >= fire.tick) {
-        m_tracked.back().ended_before_fire = noted.steps_at_end < m_steps;
-        static_cast<void>(applyEnd(fire.projectile_id, *noted.end_tick));
-    }
+    std::erase_if(noted.ends, [&](UnmatchedEnd const& end) { return end.tick < fire.tick; });
+    if (noted.ends.empty()) return;
+    m_tracked.back().ended_before_fire = noted.ends.front().steps < m_steps;
+    static_cast<void>(
+        applyEnd(fire.projectile_id, std::ranges::min(noted.ends, {}, &UnmatchedEnd::tick).tick));
 }
 
 void RemoteProjectileReconstructor::expireUnmatched(TickPoint now_tick) {

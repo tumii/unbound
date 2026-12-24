@@ -154,15 +154,15 @@ class RemoteProjectileReconstructor {
     ///   ended and it is no longer in projectiles(); a `k_attach` for such a round is ignored.
     /// \detail Order: events of one round may arrive in any order, over several calls. A k_attach,
     ///   k_despawn or k_explosion for an id that is not tracked, and whose owner is not the local
-    ///   agent, is remembered (the earliest end tick, the first attach). A later k_fire that starts
+    ///   agent, is remembered (every end tick, the first attach). A later k_fire that starts
     ///   tracking that id applies the remembered events whose tick is at or after the fire's own
-    ///   tick, attach first, exactly as if they followed the k_fire in its batch; earlier ones are
-    ///   dropped (an id may repeat after a match reset). Each is used once.
-    /// \detail When a step() ran between the end event and its k_fire, the round's blast may
-    /// already
-    ///   be drawn: the round then gets no clock (clocks()) and is in neither detonations() nor
-    ///   leadableDetonations(). It still leaves its trail through unseenEnded(), or, a beam kind,
-    ///   shows with its linger in projectiles().
+    ///   tick, attach first, exactly as if they followed the k_fire in its batch; of several such
+    ///   ends the earliest tick counts. Older events are dropped (an id may repeat after a match
+    ///   reset). Each is used once.
+    /// \detail When a step() ran between the first ingested of the applied end events and the
+    ///   k_fire, the round's blast may already be drawn. The round then gets no clock (clocks())
+    ///   and is in neither detonations() nor leadableDetonations(). It still leaves its trail
+    ///   through unseenEnded(), or, a beam kind, shows with its linger in projectiles().
     /// \detail The remembered events of a round are dropped together by the first step() whose
     ///   now_tick is k_remote_unmatched_event_retention or more after the now_tick of the latest
     ///   step() before the first of them was ingested (after the next step()'s when there was
@@ -439,9 +439,10 @@ class RemoteProjectileReconstructor {
 
     /// \brief reset(), then ignores the shots of `local_agent_id` instead, but keeps the remembered
     ///   events of rounds whose k_fire has not arrived (ingest).
-    /// \detail For a client that learns its agent id while the same event stream and world go on.
-    ///   Remembered events owned by `local_agent_id` are dropped. The round trip stays, as with
-    ///   reset().
+    /// \detail For a client that starts over while the same world goes on, for example when it
+    ///   learns its agent id. Remembered events owned by `local_agent_id` are dropped. A step()
+    ///   before restartAs still counts for the retention and for the rule about a step() between an
+    ///   end event and its k_fire. The round trip stays, as with reset().
     void restartAs(std::uint64_t local_agent_id);
 
    private:
@@ -514,13 +515,18 @@ class RemoteProjectileReconstructor {
         bool done = false;
     };
 
+    // An end event whose k_fire has not arrived; `steps` is m_steps when it was noted.
+    struct UnmatchedEnd {
+        TickPoint tick;
+        std::uint64_t steps = 0;
+    };
+
     // The events of a round whose k_fire has not arrived.
     struct Unmatched {
         std::uint64_t owner = 0;
         std::optional<NetGameEvent> attach;
-        std::optional<TickPoint> end_tick;
-        // m_steps when the first end event was noted.
-        std::uint64_t steps_at_end = 0;
+        // In the order they were noted. More than one tick when the id repeats.
+        std::vector<UnmatchedEnd> ends;
         // now_tick of the latest step() before the first event was noted; nullopt until a step().
         std::optional<TickPoint> noted_at;
     };
@@ -531,12 +537,11 @@ class RemoteProjectileReconstructor {
     /// \brief Applies an end event of tick `end_tick` to round `id` and to its warp, as ingest
     ///   documents; returns false when no round with that id is tracked.
     bool applyEnd(std::uint64_t id, TickPoint end_tick);
-    /// \brief Remembers the k_attach, k_despawn or k_explosion `e` of an untracked round, unless
-    /// the
-    ///   local agent owns it.
+    /// \brief Remembers the k_attach, k_despawn or k_explosion `e` of an untracked round. One that
+    ///   the local agent owns is ignored.
     void noteUnmatched(NetGameEvent const& e);
     /// \brief Removes the remembered events of the just tracked round of `fire` and applies those
-    ///   at or after its tick, attach first.
+    ///   at or after its tick: the attach, then the earliest end.
     void applyUnmatched(NetGameEvent const& fire);
     /// \brief Drops the remembered events whose retention ended by `now_tick` (ingest).
     void expireUnmatched(TickPoint now_tick);
