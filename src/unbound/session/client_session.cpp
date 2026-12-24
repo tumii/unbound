@@ -608,6 +608,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // it as led, so the server's own k_explosion for it does not play again. The detonations of
     // rounds never hidden on an agent contact are also led into the explosion feed as visuals,
     // stamped at their detonation tick, so a catch-up detonation warps from there.
+    // ISSUE 26-12-24-00 A remote blast can sound twice when its fire and explosion arrive together
     auto const lead_detonations = [&] {
         std::int64_t const now_ns = nowNs();
         for (ExplosionEvent const& detonation : remote_reconstructor.detonations()) {

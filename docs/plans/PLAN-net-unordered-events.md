@@ -1,6 +1,6 @@
 # PLAN-net-unordered-events: a lost packet holds back only itself
 
-Status: ready
+Status: done
 Branch: feature/netcode-review
 Pair: high
 Backlog source: none. Runway `PLAN-RUNWAY-netcode-review.md`, piece NR-3; finding F1 of `/ai/unbound/docs/reports/2026-12-22-netcode-review.md`.

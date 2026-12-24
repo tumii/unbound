@@ -38,6 +38,7 @@ From the report (BASE `d9eb06fec`, stress harness, `ubd_drop`, 60 ms ping, 5 ms 
 - Event batches held behind a gap: 8.6 % at 60 ms/1 % (57 ms mean), 36.5 % at 120 ms/3 % (100 ms mean).
 - Messages sent per message needed: 1.07 at 60 ms/1 %, 1.29 to 1.31 at 120 ms/3 %.
 - NR-1's encoder takes 24 % of the old one's time for 64 viewers on 3 bases (0.59 against 2.45 ms per pass, three runs, busy machine). The gain in the real host is measured at the branch end.
+- NR-3, 12 clients on `ubd_drop`, 25 s, one busy-machine run each: payloads used ahead of a gap 10.6 % at 60 ms/5 ms/1 % and 34.6 % at 120 ms/10 ms/3 %; entries per seq 1.07 and 1.28, no refused send, no shed event. The report measured 8.6 % and 36.5 % held at these settings.
 - A public agent entry in recordings is 28.7 to 35.3 B; the range coder prototype 14.8 to 18.3 B.
 
 ## Branch rules
@@ -58,7 +59,7 @@ From the report (BASE `d9eb06fec`, stress harness, `ubd_drop`, 60 ms ping, 5 ms 
 | NR-2a | `PLAN-net-peer-cap.md` | L1, L3, a peer that is never released | refusal, two bytes in the server info reply | normal | NR-1 (same files) | ready |
 | NR-2b | `PLAN-net-max-spectators.md` | decision 5 | no | normal | NR-2a | ready |
 | NR-2c | `PLAN-net-input-lead-raise.md` | ISSUE 26-07-06-00 (b) | no | normal | NR-3 (same files) | ready; merges only if its harness runs pass |
-| NR-3 | `PLAN-net-unordered-events.md` | F1, `PLAN-hit-cue-lane` | no new format; a chunked payload takes one more seq | high | - | ready |
+| NR-3 | `PLAN-net-unordered-events.md` | F1, `PLAN-hit-cue-lane` | no new format; a chunked payload takes one more seq | high | - | **merged** |
 | NR-4 | `PLAN-net-selective-acks.md` | F2 | yes | high | NR-3 | ready |
 | NR-5a | `PLAN-net-viewer-rounds.md` | B1, end of the full/lean split | yes, no snapshot layout change | high | NR-1, NR-3 | ready |
 | NR-5b | `PLAN-net-round-listing.md` | L2, late-join rounds | yes | high | NR-5a | ready |
@@ -79,28 +80,33 @@ Not planned: `sendmmsg`/`recvmmsg` (C4), measured again after NR-8 and NR-9; int
 ## Branch state (orchestrator)
 
 - Forked from `main` at 4d5fa9f97; `main` last merged in at 92d2c3aa4 (exact contact physics, snapshot version 89, game version 2652C).
-- Open issue files the branch filed: none.
+- Open issue files the branch filed: 26-12-24-00 (a remote blast can sound twice; older than the branch).
 
 ## In flight (orchestrator)
 
 Pieces run on a branch `nr-<n>-<slug>` inside this worktree, not in a worktree of their own: one checkout, one Bazel server, one capped `.bazelrc.local`.
 
-NR-3, branch `nr-3-unordered-events`.
+NR-4, branch `nr-4-selective-acks`.
 
 ## Resume here (orchestrator)
 
-All pieces but NR-8 and NR-9 are planned; NR-8 waits for NR-4 and NR-9 for NR-6b, because they need the merged code. NR-1 is merged; NR-3 is next. The two probes (NR-6p, net-key-relay-1) run in the gaps between coder runs. No coder starts before `orc-12-20` has retired (its last gate on `main` was running at 23:20 on 2026-12-23). Builds are pinned to threads 6, 7, 14, 15, as agreed with `free-12-21`.
+All pieces but NR-8 and NR-9 are planned; NR-8 waits for NR-4 and NR-9 for NR-6b, because they need the merged code. NR-1 and NR-3 are merged; NR-4 is next. The two probes (NR-6p, net-key-relay-1) run in the gaps between coder runs. `orc-12-20` has retired, so coders may run. Builds are pinned to threads 6, 7, 14, 15, as agreed with `free-12-21`.
 
 ## Leftovers for the cleanup plan (orchestrator)
 
 - `GameClient::applySnapshot` keeps a `full` parameter without meaning after NR-5a; about 19 test files pass it by position.
-- To confirm in NR-3: a round whose fire and explosion arrive before the same step may play its blast sound twice today. File an issue if real.
+- ISSUE 26-12-24-00, if the fix is small.
+- Accepted in NR-3: remembered events of one flag round id share one entry in `RemoteProjectileReconstructor`. After a match reset within 6 s with the same launch number and late fires, the new round can miss its end event and fly on to its own end. Cosmetic.
 - At the branch end: a harness run with 128 clients. The transport cap becomes 144 with NR-2a, and nothing above 64 has been run.
 - `docs/ORCHESTRATION.md`, "Game version cut": the rule looks for a changed message layout in `net/messages.cpp` only; `net/game_events.cpp` belongs there too.
 
 ## Held playtest steps (orchestrator)
 
-None yet. Ids P-NET-58 to P-NET-61 are taken by the plans.
+- P-NET-60 Shots of others on a lossy link. Machine or shell A: `./play --host`, config `bots = 7`, `game_mode = tdm`, map `drop`. B: `./play --connect 127.0.0.1` after `sudo tc qdisc add dev lo root netem delay 60ms 5ms loss 3%` (undo: `sudo tc qdisc del dev lo root`). Watch and fight for 5 minutes as B.
+  Correct: the others' shots, trails, blasts and sounds come in a steady rhythm; now and then a single shot is late or shows only its trail; your hit sound follows each hit.
+  Wrong: several blasts or hit sounds burst out together after a pause; a round flies on after its blast; a round hangs in the air or flies through the map; the same blast often sounds twice (now and then is ISSUE 26-12-24-00); after a map change no remote shots appear.
+
+Ids P-NET-58, 59 and 61 are taken by plans that are not merged yet.
 
 ## Branch end
 
