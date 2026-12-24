@@ -596,6 +596,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // (the serializer is deterministic and every field round-trips bit-exact), so both ends hold
     // the same baseline without shipping it twice.
     SnapshotIntake snapshot_intake;
+    snapshot_intake.setMapGeneration(joiner_link.map_generation);
     // Sounds split by origin: own fires and own blasts that no agent caused are led locally
     // (k_local) at the predicted step that produced them; other own blasts, remote shots and
     // remote blasts come from the reliable event stream (k_remote).
