@@ -660,10 +660,10 @@ TEST(GameHostActionIntakeTest, AHostileTopSeqSaturatesOnlyItsOwnFloor) {
 
 // --- Smoke -------------------------------------------------------------------------------------
 
-// A joiner predicting with GameClient holds the chaingun's fire for 200 ticks over a lossy link;
-// every k_inputs carries every action no snapshot has acknowledged yet (actions_received). Every
-// predicted fire spawns its round exactly once, nothing is rejected, and no seq is judged late
-// twice.
+// A joiner predicting with GameClient holds the chaingun's fire for 200 ticks over a lossy link and
+// idles for 60 more, so its last fires are sent more than once too; every k_inputs carries every
+// action no snapshot has acknowledged yet (actions_received). Every predicted fire spawns its round
+// exactly once, nothing is rejected, and no seq is judged late twice.
 TEST(GameHostActionIntakeSmokeTest, AChaingunHeldOverALossyLinkFiresEveryPredictedRoundOnce) {
     Rig rig(LinkConditions{
         .latency_ticks = 2, .jitter_ticks = 1, .drop_probability = 0.2, .seed = 0x5EED0042ULL});
@@ -681,8 +681,8 @@ TEST(GameHostActionIntakeSmokeTest, AChaingunHeldOverALossyLinkFiresEveryPredict
 
     std::vector<AgentAction> unacked;
     std::vector<AgentAction> fires;
-    for (int t = 0; t < 200; ++t) {
-        PredictedTick const p = j.predict(firing());
+    for (int t = 0; t < 260; ++t) {
+        PredictedTick const p = j.predict(t < 200 ? firing() : idle());
         for (AgentAction const& a : p.actions) {
             unacked.push_back(a);
             if (a.kind == ActionKind::k_fire) fires.push_back(a);

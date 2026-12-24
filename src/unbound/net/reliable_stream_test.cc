@@ -882,13 +882,20 @@ TEST(ReliableStreamResendCapTest, EarlyCopiesAndFirstSendsAreUncappedNextToCappe
     for (auto const& dg : wire) EXPECT_EQ(decodeReliableBundle(dg).ack, 1U);
 }
 
-// --- Fast retransmit ---
+// --- Loss resends (rule 3) ---
+
+// A bundle of `epoch` with ack 0 whose mask names seq 2 alone: seq 1 is missing.
+std::vector<std::byte> seqTwoArrived(std::uint32_t epoch = 0,
+                                     std::vector<ReliableEntry> entries = {}) {
+    return encodeReliableBundle(ReliableBundle{
+        .epoch = epoch, .ack = 0, .entries = std::move(entries), .received_mask = 1});
+}
 
 // A sender with an estimate whose rttvar is above the granularity, its front (seq 1) sent at
 // tick 0 and lost, seq 2 sent at tick 1.
-struct FastRetransmitRig {
+struct LostFrontRig {
     ReliableStream sender;
-    explicit FastRetransmitRig(ReliableStreamConfig config) : sender(std::move(config)) {
+    explicit LostFrontRig(ReliableStreamConfig config) : sender(std::move(config)) {
         sender.addRttSample(6);
         sender.addRttSample(14);
         sender.send(payload(1));
@@ -896,66 +903,67 @@ struct FastRetransmitRig {
         sender.send(payload(2));
         (void)sender.drainOutgoing(1);
     }
-    // The documented fast-retransmit age threshold (strictly exceeded).
-    [[nodiscard]] double threshold() const {
+    // Hands over `ack_bundle`, runs the drain of tick 2 (which feeds the sample it holds) and
+    // returns the first tick at which seq 1 is past the documented age threshold.
+    std::int64_t lossTickAfter(std::vector<std::byte> const& ack_bundle) {
+        (void)sender.onBundle(ack_bundle);
+        EXPECT_TRUE(entrySeqs(sender.drainOutgoing(2)).empty());
         RttEstimate const e = *sender.rttEstimate();
-        return e.srtt_ticks + std::max(k_reliable_rto_granularity_ticks, e.rttvar_ticks);
+        double const threshold =
+            e.srtt_ticks + std::max(k_reliable_rto_granularity_ticks, e.rttvar_ticks);
+        return static_cast<std::int64_t>(std::floor(threshold)) + 1;
     }
 };
 
-TEST(ReliableStreamFastRetransmitTest, AnAckAfterTheNextSendResendsTheFrontOnceBeforeTheTimeout) {
-    FastRetransmitRig rig(rttConfig());
+TEST(ReliableStreamLossResendTest, ALaterAckedSeqResendsTheFrontOnceBeforeTheTimeout) {
+    LostFrontRig rig(rttConfig());
+    std::int64_t const loss_tick = rig.lossTickAfter(seqTwoArrived());
     ASSERT_GT(rig.sender.rttEstimate()->rttvar_ticks, 1.0);
     std::int64_t const rto = rig.sender.rtoTicks();
-    auto const expected_tick = static_cast<std::int64_t>(std::floor(rig.threshold())) + 1;
-    ASSERT_LT(expected_tick, rto) << "the rig must separate the fast copy from the timeout";
-    // A non-advancing ack, timed at tick 2.
-    (void)rig.sender.onBundle(ackBundle(0));
-    auto const ticks = resendTicks(rig.sender, 2, rto - 1);
+    ASSERT_LT(loss_tick, rto) << "the rig must separate the loss resend from the timeout";
+    auto const ticks = resendTicks(rig.sender, 3, rto - 1);
     ASSERT_TRUE(ticks.contains(1));
-    EXPECT_EQ(ticks.at(1), std::vector<std::int64_t>{expected_tick});
+    EXPECT_EQ(ticks.at(1), std::vector<std::int64_t>{loss_tick});
 }
 
-TEST(ReliableStreamFastRetransmitTest, NoAckAfterTheNextSendMeansNoFastCopy) {
-    FastRetransmitRig rig(rttConfig());
+TEST(ReliableStreamLossResendTest, AnAckThatNamesNoLaterSeqIsNoEvidence) {
+    LostFrontRig rig(rttConfig());
     std::int64_t const rto = rig.sender.rtoTicks();
+    (void)rig.sender.onBundle(ackBundle(0));
     EXPECT_FALSE(resendTicks(rig.sender, 2, rto - 1).contains(1));
 }
 
-TEST(ReliableStreamFastRetransmitTest, NeverASecondFastCopy) {
-    FastRetransmitRig rig(rttConfig());
+TEST(ReliableStreamLossResendTest, TheSameEvidenceDoesNotFireAgain) {
+    LostFrontRig rig(rttConfig());
+    std::int64_t const loss_tick = rig.lossTickAfter(seqTwoArrived());
     std::int64_t const rto = rig.sender.rtoTicks();
-    (void)rig.sender.onBundle(ackBundle(0));
-    // The fast copy.
-    (void)resendTicks(rig.sender, 2, rto - 1);
-    // Fresh non-advancing acks keep arriving; only the timeout may send seq 1 again.
+    ASSERT_TRUE(resendTicks(rig.sender, 3, loss_tick).contains(1));
+    // The same ack keeps arriving; only the timeout, counted from the copy, sends seq 1 again.
     std::vector<std::int64_t> later;
-    for (std::int64_t t = rto; t < 2 * rto; ++t) {
-        (void)rig.sender.onBundle(ackBundle(0));
+    for (std::int64_t t = loss_tick + 1; t <= loss_tick + rto; ++t) {
+        (void)rig.sender.onBundle(seqTwoArrived());
         for (std::uint64_t seq : entrySeqs(rig.sender.drainOutgoing(t))) {
             if (seq == 1) later.push_back(t);
         }
     }
-    for (std::int64_t t : later) EXPECT_GE(t, rto) << "a copy before the timeout";
-    EXPECT_LE(later.size(), 1U);
+    EXPECT_EQ(later, std::vector<std::int64_t>{loss_tick + rto});
 }
 
-TEST(ReliableStreamFastRetransmitTest, APayloadWithEarlyOffsetsLeftIsNeverFastRetransmitted) {
+TEST(ReliableStreamLossResendTest, APayloadWithEarlyOffsetsLeftGetsNoLossResend) {
     ReliableStreamConfig config = rttConfig();
     config.early_resend_offsets = {50};
-    FastRetransmitRig rig(config);
-    (void)rig.sender.onBundle(ackBundle(0));
-    EXPECT_FALSE(resendTicks(rig.sender, 2, 49).contains(1));
+    LostFrontRig rig(config);
+    ASSERT_LT(rig.lossTickAfter(seqTwoArrived()), 49);
+    EXPECT_FALSE(resendTicks(rig.sender, 3, 49).contains(1));
 }
 
-TEST(ReliableStreamFastRetransmitTest, ReorderingAloneSendsNoFastCopy) {
-    FastRetransmitRig rig(rttConfig());
-    auto const arrives = static_cast<std::int64_t>(std::floor(rig.threshold())) - 1;
+TEST(ReliableStreamLossResendTest, ReorderingAloneSendsNoCopy) {
+    LostFrontRig rig(rttConfig());
+    // Seq 2 before seq 1.
+    std::int64_t const arrives = rig.lossTickAfter(seqTwoArrived()) - 1;
     ASSERT_GT(arrives, 3);
     std::vector<std::int64_t> copies;
-    for (std::int64_t t = 2; t < 40; ++t) {
-        // Seq 2's, before seq 1.
-        if (t == 3) (void)rig.sender.onBundle(ackBundle(0));
+    for (std::int64_t t = 3; t < 40; ++t) {
         if (t == arrives) (void)rig.sender.onBundle(ackBundle(2));
         for (std::uint64_t seq : entrySeqs(rig.sender.drainOutgoing(t))) {
             if (seq == 1) copies.push_back(t);
@@ -1100,7 +1108,7 @@ TEST(ReliableStreamRideAlongTest, WithEmptyOffsetsAFirstSendPullsNothing) {
 }
 
 // drainOutgoing: with empty offsets, a peer whose ack retires every payload at age 10 (below the
-// 20-tick timeout and below the fast-retransmit age its own Karn samples settle at) sees every
+// 20-tick timeout and below the loss age its own Karn samples settle at) sees every
 // payload exactly once.
 TEST(ReliableStreamSteadyLinkTest, WithEmptyOffsetsAnAckBeforeTheTimeoutMeansOneDatagramEach) {
     ReliableStreamConfig const config{.initial_rto_ticks = 20,
@@ -1770,11 +1778,12 @@ TEST(ReliableStreamEpochTest, AForeignAckRetiresNothing) {
     EXPECT_EQ(stream.unackedCount(), 0U);
 }
 
-TEST(ReliableStreamEpochTest, AForeignBundleIsNoAckArrivalForTheFastRetransmit) {
-    FastRetransmitRig rig(rttConfig());
+TEST(ReliableStreamEpochTest, AForeignMaskIsNoEvidenceOfLoss) {
+    LostFrontRig rig(rttConfig());
     std::int64_t const rto = rig.sender.rtoTicks();
     ASSERT_EQ(rig.sender.epoch(), 0U);
-    (void)rig.sender.onBundle(epochBundle(1, 0));
+    (void)rig.sender.onBundle(seqTwoArrived(1));
+    EXPECT_EQ(rig.sender.unackedCount(), 2U);
     EXPECT_FALSE(resendTicks(rig.sender, 2, rto - 1).contains(1));
     EXPECT_EQ(rig.sender.foreignBundles(), 1U);
 }
@@ -1816,16 +1825,16 @@ TEST(ReliableStreamReassemblyTest, AnOversizedPayloadWhoseLastChunkOverflowsEnds
     EXPECT_EQ(got, std::vector<std::vector<std::byte>>{next});
 }
 
-TEST(ReliableStreamBundleAckTest, AnEntryCarryingBundleCountsAsAnAckArrivalForTheFastRetransmit) {
-    FastRetransmitRig rig(rttConfig());
-    std::int64_t const rto = rig.sender.rtoTicks();
-    auto const expected_tick = static_cast<std::int64_t>(std::floor(rig.threshold())) + 1;
-    ASSERT_LT(expected_tick, rto);
+TEST(ReliableStreamBundleAckTest, TheMaskOfAnEntryCarryingBundleIsEvidenceOfLoss) {
+    LostFrontRig rig(rttConfig());
     (void)rig.sender.onBundle(
-        bundleOf(0, {ReliableEntry{.seq = 1, .more = false, .bytes = payload(1)}}));
-    auto const ticks = resendTicks(rig.sender, 2, rto - 1);
+        seqTwoArrived(0, {ReliableEntry{.seq = 1, .more = false, .bytes = payload(1)}}));
+    std::int64_t const loss_tick = rig.lossTickAfter(ackBundle(0));
+    std::int64_t const rto = rig.sender.rtoTicks();
+    ASSERT_LT(loss_tick, rto);
+    auto const ticks = resendTicks(rig.sender, 3, rto - 1);
     ASSERT_TRUE(ticks.contains(1));
-    EXPECT_EQ(ticks.at(1), std::vector<std::int64_t>{expected_tick});
+    EXPECT_EQ(ticks.at(1), std::vector<std::int64_t>{loss_tick});
 }
 
 TEST(ReliableStreamBundleAckTest, TheAckPiggybackedOnAnEntryCarryingBundleRetires) {
