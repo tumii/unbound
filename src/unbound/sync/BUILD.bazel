@@ -225,6 +225,22 @@ cc_test(
     ],
 )
 
+# The predictions, gates and coding walkAgent's Doxygen lists, seen by a coder that records them.
+cc_test(
+    name = "agent_walk_test",
+    srcs = ["agent_walk_test.cc"],
+    deps = [
+        ":agent_fields",
+        ":agent_model",
+        ":agent_walk",
+        ":serialization",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:rope",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Hostile bodies, bases and heads against readAgentBody and walkAgent.
 cc_test(
     name = "agent_entry_fuzz_test",

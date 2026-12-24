@@ -302,22 +302,22 @@ TEST(ReadAgentFieldsTest, AnyFlagByteOfTwoDoesNotFit) {
     }
 }
 
-TEST(ReadAgentFieldsTest, HeldFitsUpToBitTen) {
-    std::size_t const high_byte = offsetInFullRecord(F::k_held) + 1;
+TEST(ReadAgentFieldsTest, HeldFitsBelowTheHeldBitsLikeInTheSerializer) {
+    std::size_t const low_byte = offsetInFullRecord(F::k_held);
     Bytes record = fullRecord();
-    record.at(high_byte) = std::byte{0b0000'0111};
-    EXPECT_TRUE(readAgentFields(k_every_field, record).has_value());
-    for (unsigned bit = 3; bit < 8; ++bit) {
-        record.at(high_byte) = std::byte{1} << bit;
-        EXPECT_EQ(readAgentFields(k_every_field, record), std::nullopt) << bit + 8;
-    }
+    auto const set_held = [&](unsigned held) {
+        record.at(low_byte) = static_cast<std::byte>(held & 0xFF);
+        record.at(low_byte + 1) = static_cast<std::byte>(held >> 8);
+    };
     for (unsigned bit = 0; bit < 16; ++bit) {
-        record.at(high_byte - 1) = static_cast<std::byte>((1U << bit) & 0xFF);
-        record.at(high_byte) = static_cast<std::byte>((1U << bit) >> 8);
-        if (!agentRecordLayout(k_every_field, record).has_value()) continue;
-        EXPECT_TRUE(readAgentFields(k_every_field, record).has_value())
-            << "held bit " << bit << ": " << k_missing_field;
+        SCOPED_TRACE(bit);
+        set_held(1U << bit);
+        bool const fits = bit < k_agent_held_bits;
+        EXPECT_EQ(agentRecordLayout(k_every_field, record).has_value(), fits) << k_missing_field;
+        EXPECT_EQ(readAgentFields(k_every_field, record).has_value(), fits);
     }
+    set_held((1U << k_agent_held_bits) - 1);
+    EXPECT_TRUE(readAgentFields(k_every_field, record).has_value());
 }
 
 TEST(ReadAgentFieldsTest, APivotCountAboveTheMostPivotsDoesNotFit) {

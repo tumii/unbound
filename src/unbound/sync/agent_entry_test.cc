@@ -108,9 +108,10 @@ std::vector<std::int64_t> otherValues(AgentFieldRow const& row, std::int64_t val
     if (row.flag) {
         values = {1 - value};
     } else if (row.field == F::k_held) {
-        for (unsigned bit = 0; bit < 11; ++bit) values.push_back(value ^ (std::int64_t{1} << bit));
+        for (unsigned bit = 0; bit < k_agent_held_bits; ++bit)
+            values.push_back(value ^ (std::int64_t{1} << bit));
         values.push_back(0);
-        values.push_back((1 << 11) - 1);
+        values.push_back((1 << k_agent_held_bits) - 1);
     } else if (row.field == F::k_pivot_count) {
         for (int n = 0; n <= k_rope_max_pivots; ++n)
             if (n != value) values.push_back(n);
