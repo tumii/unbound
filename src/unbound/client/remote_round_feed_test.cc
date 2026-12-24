@@ -573,6 +573,40 @@ TEST(FeedApplyRounds, ASnapshotAsTheHostSendsItThatAgreesLeavesStateUnchanged) {
     }
 }
 
+// Each apply replays from the history the one before it left.
+TEST(FeedApplyRounds, ARunOfAgreeingSnapshotsInTheHostsOrderKeepsStateAndItsProjectileOrder) {
+    FeedRun run = runThreeRounds();
+    FeedRun twin = runThreeRounds();
+    for (int s = k_join - 2; s < 30; s += 4) {
+        SCOPED_TRACE(::testing::Message() << "S index " << s);
+        WorldState const snap = sentWorld(run.worlds[static_cast<std::size_t>(s)], k_ego);
+        ASSERT_NE(roundIds(snap).front(), roundIds(run.client.state()).front()) << "test setup";
+        run.client.applySnapshot(snap, true);
+        expectSameWorld(run.client.state(), twin.client.state(), "after the call");
+        (void)run.client.predict(PlayerInputState{});
+        (void)twin.client.predict(PlayerInputState{});
+        expectSameWorld(run.client.state(), twin.client.state(), "a tick later");
+    }
+}
+
+TEST(FeedApplyRounds, RoundsTheHistoryLacksComeAfterItsOwnInTheSnapshotsOrder) {
+    FeedRun run = runThreeRounds();
+    WorldState const& at_s = run.worlds[k_join + 5];
+    std::vector<std::uint64_t> want = roundIds(run.client.state());
+    constexpr std::uint64_t k_new_turret_id = k_turret_id + 1;
+    constexpr std::uint64_t k_new_own_id = k_own_id + 1;
+    WorldState world = at_s;
+    world.projectiles.push_back(besideFarDisc(k_ego, k_new_own_id, 15'000 * mm, at_s.tick));
+    world.projectiles.push_back(besideFarDisc(k_a, k_new_turret_id, 20'000 * mm, at_s.tick));
+    WorldState const snap = sentWorld(world, k_ego);
+    ASSERT_EQ(roundIds(snap),
+              (std::vector<std::uint64_t>{k_turret_id, k_new_turret_id, k_own_id, k_new_own_id}))
+        << "test setup";
+    run.client.applySnapshot(snap, true);
+    want.insert(want.end(), {k_new_turret_id, k_new_own_id});
+    EXPECT_EQ(roundIds(run.client.state()), want);
+}
+
 TEST(FeedApplyRounds, AFullSnapshotEndsTheOwnAndTurretRoundsItLacksAndKeepsAnotherAgents) {
     FeedRun run = runThreeRounds();
     WorldState snap = run.worlds[k_join + 5];

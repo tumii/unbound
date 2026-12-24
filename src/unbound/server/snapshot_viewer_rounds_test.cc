@@ -317,6 +317,46 @@ TEST(SnapshotViewerRoundsTest, EverySnapshotHoldsTheRoundsOfItsOwnViewerAndNoExp
     EXPECT_FALSE(watcher.id.has_value());
 }
 
+// The host's agent takes the enemy's flag at its feet and throws it.
+TEST(SnapshotViewerRoundsTest, AFlagThrownByTheHostsAgentIsInAJoinersSnapshotsWhileItFlies) {
+    WorldState initial;
+    PlayerState ego = makeAgent(-20'000.0, 0.0, k_ego_agent_id);
+    ego.spawn.team_id = 1;
+    initial.agents = {ego};
+    FlagState flag;
+    flag.spawn.team_id = 2;
+    flag.spawn.stand = pointAt(-120'000, 0);
+    flag.live.position = ego.live.body.position;
+    flag.live.phase = FlagPhase::k_home;
+    initial.flags = {flag};
+    Match m(initial);
+    Player a{.link = &m.link.client()};
+
+    auto const phase = [&] { return m.host->state().flags.at(0).live.phase; };
+    auto const play = [&](bool throw_held) {
+        PlayerInputState in;
+        in.controls.aim_target = pointAt(0, 20'000);
+        in.intents.throw_held = throw_held;
+        step(m, {{&a, {}}}, in);
+    };
+    while (m.t < 100) play(false);
+    ASSERT_EQ(phase(), FlagPhase::k_carried) << "test setup: never taken, or dropped again";
+    ASSERT_EQ(a.seen.flag, 0) << "test setup: it flew before the throw";
+    for (int i = 0; i < 100; ++i) play(true);
+    for (int i = 0; i < 100 && phase() != FlagPhase::k_flying; ++i) play(false);
+    ASSERT_EQ(phase(), FlagPhase::k_flying) << "test setup: never thrown";
+    for (int i = 0; i < 1'000 && phase() == FlagPhase::k_flying; ++i) play(false);
+    ASSERT_NE(phase(), FlagPhase::k_flying) << "test setup: it never came to rest";
+    EXPECT_GT(a.seen.flag, 0);
+
+    for (int i = 0; i < k_period; ++i) play(false);
+    int const flown = a.seen.flag;
+    int const snapshots = a.seen.snapshots;
+    for (int i = 0; i < 2 * k_period; ++i) play(false);
+    EXPECT_GT(a.seen.snapshots, snapshots);
+    EXPECT_EQ(a.seen.flag, flown) << "still sent after it came to rest";
+}
+
 TEST(SnapshotViewerRoundsTest, ADeadJoinersRoundsStayInItsSnapshotsUntilTheyEnd) {
     WorldState initial;
     initial.agents = {makeAgent(-20'000.0, 0.0, k_ego_agent_id)};
