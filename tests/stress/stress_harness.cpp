@@ -356,21 +356,26 @@ void noteTick(LongTicks& ticks, TickCost const& cost) {
     if (ticks.longest.size() > k_longest_kept) ticks.longest.pop_back();
 }
 
-/// \brief Prints the count of long passes and one line per kept one, marked `snapshot` and
-///   `broadcast` when the host sends those at its count.
+/// \brief Prints the count of long passes and one line per kept one, marked `snapshot`
+///   when the host sends those at its count, and `broadcast`, `stats` or `roster` when it repeats
+///   the common group, the stats or the roster there.
 void printLongTicks(LongTicks const& ticks, int snapshot_period) {
     std::printf("Ticks over %.0f ms: %d, of them %d less than half on the CPU\n", k_long_tick_ms,
                 ticks.over, ticks.off_cpu);
     for (TickCost const& cost : ticks.longest) {
-        bool const broadcast =
-            static_cast<std::uint64_t>(cost.count) % unbound::k_roster_rebroadcast_ticks == 0;
+        std::uint64_t const phase =
+            static_cast<std::uint64_t>(cost.count) % unbound::k_roster_rebroadcast_ticks;
+        char const* broadcast = "";
+        if (phase == 0) broadcast = " broadcast";
+        if (phase == unbound::k_stats_broadcast_offset_ticks) broadcast = " stats";
+        if (phase == unbound::k_roster_broadcast_offset_ticks) broadcast = " roster";
         std::printf(
             "Longest: count=%d wall=%.2f poll=%.2f step=%.2f rest=%.2f cpu=%.2f ms "
             "switched_out=%ld faults=%ld agents=%zu joiners=%zu sent=%.1f KB%s%s\n",
             cost.count, cost.wall, cost.poll, cost.step, cost.rest, cost.cpu, cost.switched_out,
             cost.page_faults, cost.agents, cost.joiners,
             static_cast<double>(cost.bytes_sent) / 1024.0,
-            cost.count % snapshot_period == 0 ? " snapshot" : "", broadcast ? " broadcast" : "");
+            cost.count % snapshot_period == 0 ? " snapshot" : "", broadcast);
     }
 }
 
