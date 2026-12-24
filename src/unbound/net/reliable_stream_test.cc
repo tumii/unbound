@@ -49,14 +49,18 @@ std::vector<std::byte> entryBundle(std::uint64_t seq, std::vector<std::byte> byt
     return bundleOf(0, {ReliableEntry{.seq = seq, .more = false, .bytes = std::move(bytes)}});
 }
 
-// Every entry of the bundles in `wire` as a bundle of its own carrying its bundle's ack, in wire
-// order, so a test can deliver, reorder or drop single copies.
+// Every entry of the bundles in `wire` as a bundle of its own carrying its bundle's ack unit, in
+// wire order, so a test can deliver, reorder or drop single copies.
 std::vector<std::vector<std::byte>> perEntry(std::vector<std::vector<std::byte>> const& wire) {
     std::vector<std::vector<std::byte>> out;
     for (std::vector<std::byte> const& dg : wire) {
         ReliableBundle const bundle = decodeReliableBundle(dg);
         for (ReliableEntry const& entry : bundle.entries)
-            out.push_back(bundleOf(bundle.ack, {entry}));
+            out.push_back(
+                encodeReliableBundle(ReliableBundle{.epoch = bundle.epoch,
+                                                    .ack = bundle.ack,
+                                                    .entries = {entry},
+                                                    .received_mask = bundle.received_mask}));
     }
     return out;
 }
@@ -1657,10 +1661,11 @@ std::size_t greedyBundleCount(std::vector<std::vector<std::byte>> const& wire,
     for (auto const& dg : wire) {
         ReliableBundle const b = decodeReliableBundle(dg);
         for (ReliableEntry const& e : b.entries) {
-            ReliableBundle trial = has_open ? open : ReliableBundle{b.epoch, b.ack, {}};
+            ReliableBundle trial =
+                has_open ? open : ReliableBundle{b.epoch, b.ack, {}, b.received_mask};
             trial.entries.push_back(e);
             if (has_open && encodeReliableBundle(trial).size() > max_bytes) {
-                open = ReliableBundle{b.epoch, b.ack, {e}};
+                open = ReliableBundle{b.epoch, b.ack, {e}, b.received_mask};
                 ++count;
             } else {
                 if (!has_open) ++count;
@@ -2150,6 +2155,609 @@ TEST(ReliableStreamResentSampleLinkTest, UnderLossEveryPayloadArrivesOnceInOrder
         EXPECT_EQ(run.delivered, ordinalsUpTo(run.sent)) << "round trip " << r;
         EXPECT_EQ(run.unacked, 0U) << "round trip " << r;
     }
+}
+
+// --- The ack unit a receiver sends ---
+
+// The mask of an ack unit with cumulative ack `ack` that names `seqs`.
+std::uint32_t maskOf(std::uint64_t ack, std::vector<std::uint64_t> const& seqs) {
+    std::uint32_t mask = 0;
+    for (std::uint64_t seq : seqs) mask |= std::uint32_t{1} << (seq - ack - 2);
+    return mask;
+}
+
+ReliableAck unitOf(std::vector<std::byte> const& datagram) {
+    ReliableBundle const b = decodeReliableBundle(datagram);
+    return {.epoch = b.epoch, .ack = b.ack, .received_mask = b.received_mask};
+}
+
+// Hands `stream` a whole payload at `seq` and returns the ack unit it then owes.
+ReliableAck unitAfter(ReliableStream& stream, std::uint64_t seq) {
+    (void)stream.onBundle(entryBundle(seq, payload(seq)));
+    std::optional<std::vector<std::byte>> const ack = stream.drainAck(0);
+    if (!ack) {
+        ADD_FAILURE() << "no ack owed after seq " << seq;
+        return {};
+    }
+    return unitOf(*ack);
+}
+
+TEST(ReliableStreamAckUnitTest, TheMaskNamesWhatArrivedPastTheGapAndMovesWithTheAck) {
+    ReliableStream receiver;
+    EXPECT_EQ(unitAfter(receiver, 1), (ReliableAck{.ack = 1, .received_mask = 0}));
+    EXPECT_EQ(unitAfter(receiver, 3), (ReliableAck{.ack = 1, .received_mask = maskOf(1, {3})}));
+    EXPECT_EQ(unitAfter(receiver, 5), (ReliableAck{.ack = 1, .received_mask = maskOf(1, {3, 5})}));
+    EXPECT_EQ(unitAfter(receiver, 2), (ReliableAck{.ack = 3, .received_mask = maskOf(3, {5})}));
+    EXPECT_EQ(unitAfter(receiver, 4), (ReliableAck{.ack = 5, .received_mask = 0}));
+}
+
+TEST(ReliableStreamAckUnitTest, ASeqPastTheLastMaskBitIsNamedOnceTheAckHasMovedUp) {
+    std::uint64_t const last = 1 + 1 + k_reliable_ack_mask_bits;
+    std::uint32_t const top_bit = std::uint32_t{1} << (k_reliable_ack_mask_bits - 1);
+    ReliableStream receiver;
+    (void)unitAfter(receiver, 1);
+    EXPECT_EQ(unitAfter(receiver, last + 1).received_mask, 0U);
+    EXPECT_EQ(unitAfter(receiver, last).received_mask, top_bit);
+    ReliableAck const moved = unitAfter(receiver, 2);
+    EXPECT_EQ(moved.ack, 2U);
+    EXPECT_EQ(moved.received_mask, top_bit | (top_bit >> 1));
+}
+
+TEST(ReliableStreamAckUnitTest, APayloadReturnedEarlyIsNamedLikeABufferedOne) {
+    ReliableStream receiver(unorderedConfig());
+    ASSERT_EQ(receiver.onBundle(entryBundle(2, early(2))).size(), 1U);
+    ASSERT_TRUE(receiver.onBundle(entryBundle(4, ordered(4))).empty());
+    auto const ack = receiver.drainAck(0);
+    ASSERT_TRUE(ack.has_value());
+    EXPECT_EQ(unitOf(*ack), (ReliableAck{.ack = 0, .received_mask = maskOf(0, {2, 4})}));
+}
+
+TEST(ReliableStreamAckUnitTest, ADroppedEntryIsNotNamed) {
+    ReliableStream window(ReliableStreamConfig{.receive_window = 8});
+    EXPECT_EQ(unitAfter(window, 9).received_mask, 0U);
+    EXPECT_EQ(unitAfter(window, 8).received_mask, maskOf(0, {8}));
+
+    ReliableStream bytes(ReliableStreamConfig{.max_reorder_bytes = payload(1).size()});
+    EXPECT_EQ(unitAfter(bytes, 3).received_mask, maskOf(0, {3}));
+    EXPECT_EQ(unitAfter(bytes, 4).received_mask, maskOf(0, {3}));
+}
+
+// A stream with 40-byte chunks that has every seq the mask can name and misses seq 1.
+ReliableStream fullMaskStream() {
+    ReliableStream stream(chunkConfig(40), 5);
+    std::vector<ReliableEntry> entries;
+    for (std::uint64_t i = 0; i < k_reliable_ack_mask_bits; ++i) {
+        entries.push_back(whole(2 + i, payload(2 + i)));
+    }
+    (void)stream.onBundle(
+        encodeReliableBundle(ReliableBundle{.epoch = 5, .ack = 0, .entries = std::move(entries)}));
+    return stream;
+}
+
+TEST(ReliableStreamAckUnitTest, EveryKindOfBundleCarriesTheSameUnitWithinTheSizeCap) {
+    std::size_t const max_bytes = chunkConfig(40).max_bundle_bytes;
+    ReliableAck const expected{.epoch = 5, .ack = 0, .received_mask = ~std::uint32_t{0}};
+
+    ReliableStream answering = fullMaskStream();
+    auto const ack = answering.drainAck(0);
+    ASSERT_TRUE(ack.has_value());
+    EXPECT_EQ(unitOf(*ack), expected);
+
+    ReliableStream idle = fullMaskStream();
+    auto const bare = idle.drainOutgoing(0);
+    ASSERT_EQ(bare.size(), 1U);
+    EXPECT_EQ(entrylessCount(bare), 1U);
+    EXPECT_EQ(unitOf(bare[0]), expected);
+
+    ReliableStream sending = fullMaskStream();
+    for (std::uint8_t i = 0; i < 10; ++i) ASSERT_TRUE(sending.send(distinctBytes(12, i)));
+    ASSERT_TRUE(sending.send(distinctBytes(40)));
+    auto const wire = sending.drainOutgoing(0);
+    ASSERT_GT(wire.size(), 1U) << "the rig must force a split";
+    EXPECT_EQ(entrySeqs(wire), ordinalsUpTo(11));
+    EXPECT_EQ(wire.size(), greedyBundleCount(wire, max_bytes));
+    for (auto const& dg : wire) {
+        EXPECT_EQ(unitOf(dg), expected);
+        EXPECT_LE(dg.size(), max_bytes);
+    }
+}
+
+TEST(ReliableStreamAckUnitTest, AnOpenGapOwesNoSecondAckAndAMaskAloneOwesNone) {
+    ReliableStream stream;
+    (void)unitAfter(stream, 2);
+    EXPECT_TRUE(stream.drainOutgoing(1).empty());
+    (void)stream.onBundle(encodeReliableBundle(ReliableBundle{.received_mask = 1}));
+    EXPECT_FALSE(stream.drainAck(2).has_value());
+}
+
+// --- What a mask does to the sender ---
+
+// A bare bundle of epoch 0 with cumulative ack `ack` whose mask names `seqs`.
+std::vector<std::byte> selectiveAck(std::uint64_t ack, std::vector<std::uint64_t> const& seqs) {
+    return encodeReliableBundle(
+        ReliableBundle{.epoch = 0, .ack = ack, .entries = {}, .received_mask = maskOf(ack, seqs)});
+}
+
+std::vector<std::uint64_t> seqRange(std::uint64_t first, std::uint64_t last) {
+    std::vector<std::uint64_t> seqs;
+    for (std::uint64_t seq = first; seq <= last; ++seq) seqs.push_back(seq);
+    return seqs;
+}
+
+// Sends `count` payloads and drains them at `tick`.
+void sendAt(ReliableStream& sender, std::int64_t tick, int count = 1) {
+    for (int i = 0; i < count; ++i) ASSERT_TRUE(sender.send(payload(1)));
+    (void)sender.drainOutgoing(tick);
+}
+
+// A timeout no test reaches.
+ReliableStreamConfig farTimeoutConfig() {
+    return ReliableStreamConfig{
+        .initial_rto_ticks = 1000, .min_rto_ticks = 1000, .max_rto_ticks = 1000};
+}
+
+TEST(ReliableStreamSelectiveAckTest, OnlyTheMissingSeqIsSentAgain) {
+    ReliableStream sender(rttConfig());
+    sendAt(sender, 0, 5);
+    (void)sender.onBundle(selectiveAck(0, {2, 3, 4, 5}));
+    EXPECT_EQ(sender.unackedCount(), 1U);
+    auto const ticks = resendTicks(sender, 1, 500);
+    EXPECT_EQ(ticks.size(), 1U);
+    EXPECT_TRUE(ticks.contains(1));
+}
+
+TEST(ReliableStreamSelectiveAckTest, RoomCountsTheSpanAndReturnsWholeWhenTheGapIsAcked) {
+    ReliableStream sender(ReliableStreamConfig{.max_outbox = 8});
+    sendAt(sender, 0, 5);
+    (void)sender.onBundle(selectiveAck(0, {2, 3, 4, 5}));
+    EXPECT_EQ(sender.outboxRoom(), 3U) << "masked seqs behind a gap free nothing";
+    sendAt(sender, 1, 3);
+    EXPECT_FALSE(sender.send(payload(9)));
+    EXPECT_EQ(sender.unackedCount(), 4U);
+
+    (void)sender.onBundle(ackBundle(1));
+    EXPECT_EQ(sender.unackedCount(), 3U);
+    EXPECT_EQ(sender.outboxRoom(), 5U) << "seqs 6 to 8 are left";
+}
+
+TEST(ReliableStreamSelectiveAckTest, APeerThatOnlyEverSendsMasksStopsTheSenderAtTheOutboxCap) {
+    ReliableStreamConfig config = farTimeoutConfig();
+    config.max_outbox = 40;
+    ReliableStream sender(config);
+    std::size_t accepted = 0;
+    for (std::int64_t t = 0; t < 100; ++t) {
+        if (sender.send(payload(1))) ++accepted;
+        (void)sender.drainOutgoing(t);
+        (void)sender.onBundle(selectiveAck(0, seqRange(2, 1 + k_reliable_ack_mask_bits)));
+    }
+    EXPECT_EQ(accepted, config.max_outbox);
+    EXPECT_EQ(sender.unackedCount(), config.max_outbox - k_reliable_ack_mask_bits);
+}
+
+TEST(ReliableStreamSelectiveAckTest, BitsForSeqsThatNeverWentOutOrAreRetiredChangeNothing) {
+    ReliableStream sender(farTimeoutConfig());
+    sendAt(sender, 0, 2);
+    (void)sender.onBundle(selectiveAck(0, {2}));
+    (void)sender.drainOutgoing(4);
+    ASSERT_TRUE(sender.rttEstimate().has_value());
+    double const srtt = sender.rttEstimate()->srtt_ticks;
+    // Seq 3 is queued but not drained, 4 not queued.
+    ASSERT_TRUE(sender.send(payload(3)));
+    std::size_t const room = sender.outboxRoom();
+    (void)sender.onBundle(selectiveAck(0, {2, 3, 4}));
+    EXPECT_EQ(sender.unackedCount(), 2U);
+    EXPECT_EQ(sender.outboxRoom(), room);
+
+    ASSERT_TRUE(sender.send(payload(4)));
+    EXPECT_EQ(entrySeqs(sender.drainOutgoing(5)), (std::vector<std::uint64_t>{3, 4}));
+    EXPECT_EQ(sender.unackedCount(), 3U);
+    EXPECT_DOUBLE_EQ(sender.rttEstimate()->srtt_ticks, srtt);
+}
+
+TEST(ReliableStreamSelectiveAckTest, AMaskPastTheLargestSeqNamesNothing) {
+    ReliableStream sender(farTimeoutConfig());
+    sendAt(sender, 0, 2);
+    (void)sender.onBundle(encodeReliableBundle(
+        ReliableBundle{.ack = ~std::uint64_t{0}, .received_mask = ~std::uint32_t{0}}));
+    EXPECT_EQ(sender.unackedCount(), 0U);
+    ASSERT_TRUE(sender.send(payload(3)));
+    EXPECT_EQ(entrySeqs(sender.drainOutgoing(1)), std::vector<std::uint64_t>{3});
+}
+
+TEST(ReliableStreamSelectiveAckTest, AnOlderUnitRetiresWhatItNamesAndBringsNothingBack) {
+    ReliableStream sender(farTimeoutConfig());
+    sendAt(sender, 0, 5);
+    (void)sender.onBundle(ackBundle(2));
+    ASSERT_EQ(sender.unackedCount(), 3U);
+    (void)sender.onBundle(selectiveAck(0, {4}));
+    EXPECT_EQ(sender.unackedCount(), 2U);
+    EXPECT_EQ(entrySeqs(sender.drainOutgoing(1000)), (std::vector<std::uint64_t>{3, 5}));
+}
+
+TEST(ReliableStreamSelectiveAckTest, AMaskedSeqGetsNoEarlyAndNoRideAlongCopy) {
+    ReliableStream sender(rideConfig(true));
+    sendAt(sender, 0, 2);
+    (void)sender.onBundle(selectiveAck(0, {2}));
+    auto ticks = resendTicks(sender, 1, 9);
+    EXPECT_FALSE(ticks.contains(2)) << "early copies";
+    ASSERT_TRUE(sender.send(payload(3)));
+    EXPECT_EQ(entrySeqs(sender.drainOutgoing(10)), (std::vector<std::uint64_t>{1, 3}));
+}
+
+TEST(ReliableStreamSelectiveAckTest, TheOldestUnackedSeqIsTheMissingOneNotAMaskedOne) {
+    ReliableStream sender(farTimeoutConfig());
+    for (std::int64_t t : {3, 5, 7, 9}) sendAt(sender, t);
+    (void)sender.onBundle(selectiveAck(0, {2, 3}));
+    EXPECT_EQ(sender.oldestUnackedFirstSent(), std::optional<std::int64_t>{3});
+    (void)sender.onBundle(ackBundle(1));
+    EXPECT_EQ(sender.oldestUnackedFirstSent(), std::optional<std::int64_t>{9})
+        << "seqs 2 and 3 were retired by the mask";
+}
+
+TEST(ReliableStreamSelectiveAckTest, AnAckThatRetiresOnlyMaskedSeqsResetsTheBackoff) {
+    ReliableStream sender(
+        ReliableStreamConfig{.initial_rto_ticks = 8, .min_rto_ticks = 8, .max_rto_ticks = 100});
+    sendAt(sender, 0, 2);
+    std::vector<std::int64_t> const before = resendTicks(sender, 1, 40).at(1);
+    ASSERT_GE(before.size(), 2U);
+    ASSERT_GT(before[1] - before[0], sender.rtoTicks()) << "setup: the timeout has backed off";
+
+    (void)sender.onBundle(selectiveAck(0, {2}));
+    auto const after = resendTicks(sender, 41, 200);
+    ASSERT_TRUE(after.contains(1));
+    EXPECT_EQ(after.at(1).front(), std::max<std::int64_t>(41, before.back() + sender.rtoTicks()));
+}
+
+// --- Karn's rule over one ack unit ---
+
+TEST(ReliableStreamKarnTest, AUnitIsTimedFromTheHighestSeqItRetires) {
+    // Masked seqs only, then a cumulative and a masked part together.
+    for (std::vector<std::byte> const& unit : {selectiveAck(0, {2, 3}), selectiveAck(1, {3})}) {
+        ReliableStream sender(farTimeoutConfig());
+        for (std::int64_t t : {0, 3, 5}) sendAt(sender, t);
+        (void)sender.onBundle(unit);
+        (void)sender.drainOutgoing(12);
+        ASSERT_TRUE(sender.rttEstimate().has_value());
+        EXPECT_DOUBLE_EQ(sender.rttEstimate()->srtt_ticks, 12.0 - 5.0);
+    }
+}
+
+TEST(ReliableStreamKarnTest, AUnitWithOneResentSeqFeedsNothing) {
+    // The resent seqs 1 and 2 in the cumulative part, then in the mask; seq 3 is clean.
+    for (std::vector<std::byte> const& unit : {selectiveAck(1, {3}), selectiveAck(0, {2, 3})}) {
+        ReliableStream sender(
+            ReliableStreamConfig{.initial_rto_ticks = 2, .min_rto_ticks = 2, .max_rto_ticks = 2});
+        sendAt(sender, 0, 2);
+        ASSERT_EQ(entrySeqs(sender.drainOutgoing(2)), (std::vector<std::uint64_t>{1, 2}));
+        sendAt(sender, 3);
+        (void)sender.onBundle(unit);
+        (void)sender.drainOutgoing(4);
+        EXPECT_FALSE(sender.rttEstimate().has_value());
+    }
+}
+
+TEST(ReliableStreamResentSampleTest, AUnitCountsOnceHoweverManySeqsItRetires) {
+    ReliableStream sender(resentSampleConfig(2));
+    sendAt(sender, 0, 6);
+    ASSERT_EQ(entrySeqs(sender.drainOutgoing(2)).size(), 6U) << "setup: every seq is resent";
+    (void)sender.onBundle(selectiveAck(1, {3, 4, 5}));
+    (void)sender.drainOutgoing(3);
+    EXPECT_FALSE(sender.rttEstimate().has_value());
+    (void)sender.onBundle(ackBundle(6));
+    (void)sender.drainOutgoing(4);
+    EXPECT_TRUE(sender.rttEstimate().has_value());
+}
+
+// --- Loss by evidence and by age (rule 3) ---
+
+constexpr std::int64_t k_evidence = k_reliable_loss_evidence_ticks;
+
+// A sender whose round-trip estimate keeps the age threshold out of a test's reach.
+ReliableStream evidenceOnlySender(std::size_t max_resends_per_drain = 16) {
+    ReliableStreamConfig config = farTimeoutConfig();
+    config.max_resends_per_drain = max_resends_per_drain;
+    ReliableStream sender(config);
+    sender.addRttSample(500);
+    return sender;
+}
+
+// Sends one payload at each of the `count` ticks from `from`.
+void sendOnePerTick(ReliableStream& sender, std::int64_t from, std::int64_t count) {
+    for (std::int64_t t = from; t < from + count; ++t) sendAt(sender, t);
+}
+
+TEST(ReliableStreamLossResendTest, EnoughLaterAckedTicksResendAtTheNextDrainEachTimeAnew) {
+    ReliableStream sender = evidenceOnlySender();
+    sendAt(sender, 0);
+    std::int64_t now = 0;
+    std::uint64_t newest = 1;
+    for (int round = 0; round < 3; ++round) {
+        SCOPED_TRACE(round);
+        sendOnePerTick(sender, now + 1, k_evidence);
+        now += k_evidence;
+        newest += static_cast<std::uint64_t>(k_evidence);
+        (void)sender.onBundle(selectiveAck(0, seqRange(2, newest - 1)));
+        EXPECT_TRUE(sender.drainOutgoing(++now).empty()) << "one tick short";
+        (void)sender.onBundle(selectiveAck(0, seqRange(2, newest)));
+        EXPECT_EQ(entrySeqs(sender.drainOutgoing(++now)), std::vector<std::uint64_t>{1});
+        for (int i = 0; i < 5; ++i) {
+            EXPECT_TRUE(sender.drainOutgoing(++now).empty()) << "the same evidence again";
+        }
+    }
+}
+
+TEST(ReliableStreamLossResendTest, SeqsOfOneLaterTickAreOnePieceOfEvidence) {
+    ReliableStream sender = evidenceOnlySender();
+    sendAt(sender, 0);
+    sendAt(sender, 1, 10);
+    (void)sender.onBundle(selectiveAck(0, seqRange(2, 11)));
+    EXPECT_TRUE(resendTicks(sender, 2, 50).empty());
+}
+
+TEST(ReliableStreamLossResendTest, SeqsFirstSentBeforeTheLastCopyAreNoEvidence) {
+    ReliableStream sender = evidenceOnlySender();
+    sendAt(sender, 0);
+    sendOnePerTick(sender, 1, 2 * k_evidence);
+    std::uint64_t const half = 1 + static_cast<std::uint64_t>(k_evidence);
+    std::uint64_t const all = 1 + static_cast<std::uint64_t>(2 * k_evidence);
+    std::int64_t const now = 2 * k_evidence + 1;
+    (void)sender.onBundle(selectiveAck(0, seqRange(2, half)));
+    ASSERT_EQ(entrySeqs(sender.drainOutgoing(now)), std::vector<std::uint64_t>{1});
+    (void)sender.onBundle(selectiveAck(0, seqRange(2, all)));
+    EXPECT_TRUE(resendTicks(sender, now + 1, now + 50).empty());
+}
+
+TEST(ReliableStreamLossResendTest, EveryLostSeqIsResentNotOnlyTheFront) {
+    ReliableStream sender = evidenceOnlySender();
+    sendOnePerTick(sender, 0, 3 + k_evidence);
+    std::vector<std::uint64_t> arrived = seqRange(4, 3 + static_cast<std::uint64_t>(k_evidence));
+    arrived.push_back(2);
+    (void)sender.onBundle(selectiveAck(0, arrived));
+    EXPECT_EQ(entrySeqs(sender.drainOutgoing(3 + k_evidence)), (std::vector<std::uint64_t>{1, 3}));
+}
+
+// At exactly the threshold there is no copy, one tick past it there is one.
+TEST(ReliableStreamLossResendTest, OneLaterAckedTickIsEnoughPastTheAgeThreshold) {
+    ReliableStream sender(farTimeoutConfig());
+    sendAt(sender, 0);
+    sendAt(sender, 1);
+    (void)sender.onBundle(selectiveAck(0, {2}));
+    // The first sample, 4 ticks, makes the threshold a whole number.
+    ASSERT_TRUE(sender.drainOutgoing(5).empty());
+    RttEstimate const e = *sender.rttEstimate();
+    double const threshold =
+        e.srtt_ticks + std::max(k_reliable_rto_granularity_ticks, e.rttvar_ticks);
+    auto const at = static_cast<std::int64_t>(threshold);
+    ASSERT_EQ(static_cast<double>(at), threshold);
+    ASSERT_GT(at, 5);
+    EXPECT_TRUE(resendTicks(sender, 6, at).empty());
+    EXPECT_EQ(entrySeqs(sender.drainOutgoing(at + 1)), std::vector<std::uint64_t>{1});
+}
+
+TEST(ReliableStreamLossResendTest, WithoutAnEstimateAgeAloneResendsNothing) {
+    ReliableStreamConfig config = farTimeoutConfig();
+    config.early_resend_offsets = {1};
+    ReliableStream sender(config);
+    sendAt(sender, 0);
+    (void)sender.drainOutgoing(1);
+    sendAt(sender, 3);
+    // Seq 2's early copy keeps its ack from giving a sample.
+    (void)sender.drainOutgoing(4);
+    (void)sender.onBundle(selectiveAck(0, {2}));
+    EXPECT_TRUE(resendTicks(sender, 5, 200).empty());
+    ASSERT_FALSE(sender.rttEstimate().has_value());
+    sender.addRttSample(5);
+    EXPECT_EQ(entrySeqs(sender.drainOutgoing(201)), std::vector<std::uint64_t>{1});
+}
+
+TEST(ReliableStreamLossResendTest, AnyEvidenceWaitsForTheEarlyOffsets) {
+    ReliableStreamConfig config = farTimeoutConfig();
+    config.early_resend_offsets = {50};
+    ReliableStream sender(config);
+    sender.addRttSample(500);
+    sendAt(sender, 0);
+    sendOnePerTick(sender, 1, k_evidence);
+    (void)sender.onBundle(selectiveAck(0, seqRange(2, 1 + static_cast<std::uint64_t>(k_evidence))));
+    EXPECT_EQ(resendTicks(sender, k_evidence + 1, 60),
+              (std::map<std::uint64_t, std::vector<std::int64_t>>{{1, {50}}}));
+}
+
+// The timeout is due as well, and still the interval after the copy is not doubled.
+TEST(ReliableStreamLossResendTest, ACopyThatIsLostAndDueLeavesTheBackoffAlone) {
+    constexpr std::int64_t k_rto = 30;
+    ReliableStream sender(ReliableStreamConfig{
+        .initial_rto_ticks = k_rto, .min_rto_ticks = k_rto, .max_rto_ticks = 100});
+    sender.addRttSample(1);
+    sendAt(sender, 0);
+    sendOnePerTick(sender, 1, k_evidence);
+    (void)sender.onBundle(selectiveAck(0, seqRange(2, 1 + static_cast<std::uint64_t>(k_evidence))));
+    // Feeds the ack's sample while it is short, and sends no copy.
+    (void)sender.drainAck(k_evidence + 1);
+    ASSERT_EQ(entrySeqs(sender.drainOutgoing(60)), std::vector<std::uint64_t>{1});
+    std::int64_t const rto = sender.rtoTicks();
+    ASSERT_LE(rto, 60) << "setup: the copy was due by its timeout too";
+    ASSERT_LT(rto, 100) << "setup: room above the timeout for a doubling";
+    auto const ticks = resendTicks(sender, 61, 60 + rto);
+    ASSERT_TRUE(ticks.contains(1));
+    EXPECT_EQ(ticks.at(1), std::vector<std::int64_t>{60 + rto});
+}
+
+TEST(ReliableStreamLossResendTest, TheCapTakesTheOldestLostSeqsAndTheRestFollow) {
+    ReliableStream sender = evidenceOnlySender(3);
+    sendAt(sender, 0, 8);
+    sendOnePerTick(sender, 1, k_evidence);
+    std::uint64_t const newest = 8 + static_cast<std::uint64_t>(k_evidence);
+    (void)sender.onBundle(selectiveAck(0, seqRange(9, newest)));
+    ASSERT_TRUE(sender.send(payload(1)));
+    EXPECT_EQ(entrySeqs(sender.drainOutgoing(10)),
+              (std::vector<std::uint64_t>{1, 2, 3, newest + 1}))
+        << "a first send is not held back";
+    EXPECT_EQ(entrySeqs(sender.drainOutgoing(11)), (std::vector<std::uint64_t>{4, 5, 6}));
+    EXPECT_EQ(entrySeqs(sender.drainOutgoing(12)), (std::vector<std::uint64_t>{7, 8}));
+    EXPECT_TRUE(sender.drainOutgoing(13).empty());
+}
+
+TEST(ReliableStreamLossResendTest, LossResendsTakeNoRoomFromEarlyCopies) {
+    ReliableStreamConfig config = farTimeoutConfig();
+    config.early_resend_offsets = {2};
+    config.max_resends_per_drain = 1;
+    ReliableStream sender(config);
+    sender.addRttSample(500);
+    sendAt(sender, 0, 2);
+    // Seqs 1 and 2 use up their offset.
+    (void)sender.drainOutgoing(2);
+    sendOnePerTick(sender, 3, k_evidence);
+    std::int64_t const last = 2 + k_evidence;
+    std::uint64_t const newest = 2 + static_cast<std::uint64_t>(k_evidence);
+    sendAt(sender, last, 2);
+    (void)sender.onBundle(selectiveAck(0, seqRange(3, newest)));
+    EXPECT_EQ(entrySeqs(sender.drainOutgoing(last + 2)),
+              (std::vector<std::uint64_t>{1, newest + 1, newest + 2}));
+    EXPECT_EQ(entrySeqs(sender.drainOutgoing(last + 3)), std::vector<std::uint64_t>{2});
+}
+
+TEST(ReliableStreamLossResendTest, LossAndTimeoutResendsShareTheCap) {
+    ReliableStreamConfig const config{.initial_rto_ticks = 30,
+                                      .min_rto_ticks = 30,
+                                      .max_rto_ticks = 30,
+                                      .max_resends_per_drain = 3};
+    ReliableStream sender(config);
+    sendAt(sender, 0, 2);
+    sendOnePerTick(sender, 1, k_evidence);
+    // Two more with nothing acked after them: only their timeout can send them again.
+    std::uint64_t const newest = 2 + static_cast<std::uint64_t>(k_evidence);
+    sendAt(sender, k_evidence + 1, 2);
+    std::int64_t const due = k_evidence + 1 + 30;
+    (void)sender.onBundle(selectiveAck(0, seqRange(3, newest)));
+    EXPECT_EQ(entrySeqs(sender.drainOutgoing(due)), (std::vector<std::uint64_t>{1, 2, newest + 1}));
+    EXPECT_EQ(entrySeqs(sender.drainOutgoing(due + 1)), std::vector<std::uint64_t>{newest + 2});
+}
+
+TEST(ReliableStreamLossResendTest, ResetForgetsTheEvidence) {
+    ReliableStream sender = evidenceOnlySender();
+    sendAt(sender, 100);
+    sendOnePerTick(sender, 101, k_evidence);
+    (void)sender.onBundle(selectiveAck(0, seqRange(2, 1 + static_cast<std::uint64_t>(k_evidence))));
+    sender.reset();
+    EXPECT_EQ(sender.unackedCount(), 0U);
+    // The clock starts over too, so the old session's ticks lie above the new one's.
+    sendAt(sender, 0);
+    EXPECT_TRUE(resendTicks(sender, 1, 90).empty());
+}
+
+TEST(ReliableStreamAckUnitTest, ResetForgetsWhatTheMaskNamed) {
+    ReliableStream receiver(unorderedConfig());
+    ASSERT_EQ(receiver.onBundle(entryBundle(3, early(3))).size(), 1U);
+    ASSERT_TRUE(receiver.onBundle(entryBundle(4, ordered(4))).empty());
+    receiver.reset();
+    EXPECT_EQ(unitAfter(receiver, 1), (ReliableAck{.ack = 1, .received_mask = 0}));
+}
+
+// Every seventh datagram comes two ticks late, so its successors arrive ahead of it.
+TEST(ReliableStreamSteadyLinkTest, ReorderingByTwoTicksSendsEveryPayloadOnce) {
+    constexpr std::int64_t k_one_way = 4;
+    constexpr std::int64_t k_payload_ticks = 300;
+    ReliableStream sender(rttConfig());
+    ReliableStream receiver;
+    sender.addRttSample(2 * k_one_way);
+    std::multimap<std::int64_t, std::vector<std::byte>> forward;
+    DelayLine back{k_one_way, {}};
+    std::map<std::uint64_t, int> sent;
+    std::vector<std::uint64_t> delivered;
+    std::size_t held = 0;
+    for (std::int64_t t = 0; t < k_payload_ticks + 20 * k_one_way; ++t) {
+        for (auto& dg : back.pop(t)) (void)sender.onBundle(dg);
+        if (t < k_payload_ticks) sender.send(payload(static_cast<std::uint64_t>(t) + 1));
+        for (auto& dg : sender.drainOutgoing(t)) {
+            for (std::uint64_t seq : entrySeqs({dg})) ++sent[seq];
+            forward.emplace(t + k_one_way + (t % 7 == 3 ? 2 : 0), std::move(dg));
+        }
+        while (!forward.empty() && forward.begin()->first <= t) {
+            for (auto const& inner : receiver.onBundle(forward.begin()->second)) {
+                delivered.push_back(ordinalOf(inner));
+            }
+            forward.erase(forward.begin());
+        }
+        held = std::max(held, receiver.reorderedCount());
+        back.push(t, receiver.drainOutgoing(t));
+    }
+    ASSERT_GT(held, 0U) << "setup: the link reordered nothing";
+    EXPECT_EQ(delivered, ordinalsUpTo(k_payload_ticks));
+    for (auto const& [seq, count] : sent) EXPECT_EQ(count, 1) << "seq " << seq;
+}
+
+// --- Both directions with masks, under loss and reordering ---
+
+struct LossyPeer {
+    ReliableStream stream;
+    // What is on its way to this peer, by arrival tick.
+    std::multimap<std::int64_t, std::vector<std::byte>> inbox;
+    Payloads sent;
+    Payloads delivered;
+};
+
+// The payloads among `all` that isEarly does not name.
+Payloads orderedOnes(Payloads all) {
+    std::erase_if(all, [](std::vector<std::byte> const& p) { return isEarly(p); });
+    return all;
+}
+
+TEST(ReliableStreamSelectiveAckTest, BothDirectionsDeliverEverythingOnceAndThenFallSilent) {
+    constexpr std::int64_t k_payload_ticks = 300;
+    ReliableStreamConfig config = chunkConfig(40);
+    config.unordered = isEarly;
+    LossyPeer peers[2]{{ReliableStream(config), {}, {}, {}}, {ReliableStream(config), {}, {}, {}}};
+    std::mt19937_64 rng(0xACED);
+    bool gap_named = false;
+    // One tick of both peers; returns how many datagrams went out.
+    auto const step = [&](std::int64_t t, std::uint64_t loss_percent) {
+        std::size_t datagrams = 0;
+        for (int i = 0; i < 2; ++i) {
+            LossyPeer& self = peers[i];
+            while (!self.inbox.empty() && self.inbox.begin()->first <= t) {
+                for (auto& got : self.stream.onBundle(self.inbox.begin()->second)) {
+                    self.delivered.push_back(std::move(got));
+                }
+                self.inbox.erase(self.inbox.begin());
+            }
+            for (auto& dg : self.stream.drainOutgoing(t)) {
+                ++datagrams;
+                gap_named |= unitOf(dg).received_mask != 0;
+                if (rng() % 100 < loss_percent) continue;
+                peers[1 - i].inbox.emplace(t + 1 + static_cast<std::int64_t>(rng() % 8),
+                                           std::move(dg));
+            }
+        }
+        return datagrams;
+    };
+
+    std::int64_t t = 0;
+    for (; t < 20'000; ++t) {
+        if (t >= k_payload_ticks && peers[0].stream.unackedCount() == 0 &&
+            peers[1].stream.unackedCount() == 0) {
+            break;
+        }
+        for (LossyPeer& peer : peers) {
+            if (t >= k_payload_ticks) continue;
+            peer.sent.push_back({rng() % 2 == 0 ? k_early_tag : k_ordered_tag,
+                                 static_cast<std::byte>(t & 0xFF), static_cast<std::byte>(t >> 8)});
+            ASSERT_TRUE(peer.stream.send(peer.sent.back()));
+        }
+        (void)step(t, 30);
+    }
+    ASSERT_TRUE(gap_named) << "setup: the loss made no gap";
+    for (LossyPeer& peer : peers) EXPECT_EQ(peer.stream.unackedCount(), 0U);
+    for (int i = 0; i < 2; ++i) {
+        Payloads got = peers[1 - i].delivered;
+        Payloads sent = peers[i].sent;
+        EXPECT_EQ(orderedOnes(got), orderedOnes(sent)) << "from peer " << i;
+        std::sort(got.begin(), got.end());
+        std::sort(sent.begin(), sent.end());
+        EXPECT_EQ(got, sent) << "from peer " << i;
+    }
+    // Late copies still on the link are acked once; after them nobody has anything to say.
+    for (std::int64_t const settled = t + 20; t < settled; ++t) (void)step(t, 0);
+    for (std::int64_t const end = t + 300; t < end; ++t) ASSERT_EQ(step(t, 0), 0U) << "tick " << t;
 }
 
 }  // namespace
