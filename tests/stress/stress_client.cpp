@@ -186,9 +186,11 @@ void StressClient::run(std::atomic<bool> const& stop) {
                 }
 
                 if (!m_input_history.empty()) {
+                    UplinkAcks const acks{.reliable = m_reliable.takeAck(m_reliable_now_ticks),
+                                          .snapshot_tick_ns = m_intake.newestRemembered()};
                     sendUp(encodeInputs(
                         std::vector<PlayerControls>(m_input_history.begin(), m_input_history.end()),
-                        m_outbox.held(), m_joiner_link.map_generation));
+                        m_outbox.held(), m_joiner_link.map_generation, acks));
                 }
 
                 if (loop_now - m_last_ping >= k_ping_interval) {
@@ -331,9 +333,8 @@ void StressClient::applySnapshotParts() {
         applyReceived(*received);
     }
     std::vector<std::int64_t> const remembered = m_intake.rememberComplete();
+    if (!m_config.tally) return;
     for (std::int64_t const tick : remembered) {
-        sendUp(encodeSnapshotAck(tick));
-        if (!m_config.tally) continue;
         auto const parts = m_tally_parts.find(tick);
         if (parts == m_tally_parts.end()) continue;
         try {
@@ -344,7 +345,6 @@ void StressClient::applySnapshotParts() {
         } catch (std::exception const&) {
         }
     }
-    if (!m_config.tally) return;
     std::vector<std::int64_t> const held = m_intake.heldTicks();
     std::erase_if(m_tally_parts, [&held](auto const& entry) {
         return !std::ranges::binary_search(held, entry.first);

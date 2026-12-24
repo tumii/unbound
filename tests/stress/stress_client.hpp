@@ -100,13 +100,14 @@ struct StressClientMetrics {
     ///   snapshots_received (decodable or not), so the entry counts over all kinds sum to
     ///   snapshots_received. Parts are held in a SnapshotIntake; after each batch of received
     ///   messages the client applies the newest tick above the last applied one whose part 0
-    ///   arrived and whose parts decode, whole or partial, and acks every tick whose parts are all
-    ///   held. `traffic.snapshots_applied` counts the applied snapshots, so it is at most
-    ///   snapshots_received; `traffic.partial_applied` counts the applied ticks that lacked some
-    ///   part; `traffic.parts_per_tick` holds the header count of every part 0 received.
-    ///   `traffic.delta_part_bytes` and the owner and public entry fields stay 0 unless
-    ///   StressClientConfig::tally is set; with it, they are filled for every acked tick whose
-    ///   parts name a base tick the client still holds the records of.
+    ///   arrived and whose parts decode, whole or partial, and remembers every tick whose parts are
+    ///   all held as a baseline. While it plays, every k_inputs acks the newest one, together with
+    ///   its reliable stream; before that it acks no snapshot. `traffic.snapshots_applied` counts
+    ///   the applied snapshots, so it is at most snapshots_received; `traffic.partial_applied`
+    ///   counts the applied ticks that lacked some part; `traffic.parts_per_tick` holds the header
+    ///   count of every part 0 received. `traffic.delta_part_bytes` and the owner and public entry
+    ///   fields stay 0 unless StressClientConfig::tally is set; with it, they are filled for every
+    ///   remembered tick whose parts name a base tick the client still holds the records of.
     TrafficTally traffic;
 };
 
@@ -162,8 +163,8 @@ class StressClient {
     LinkConditioner m_down;
     LinkConditioner m_up;
     // The game client's stream (joinedClientReliableConfig): carries spawn and team requests,
-    // never authored actions. Reset to the epoch of the first Welcome that answers its Hello
-    // (welcomeRestartsStream).
+    // never authored actions. Every k_inputs carries its ack. Reset to the epoch of the first
+    // Welcome that answers its Hello (welcomeRestartsStream).
     ReliableStream m_reliable{joinedClientReliableConfig()};
     // The authored actions the host has not acknowledged; every k_inputs carries them.
     ActionOutbox m_outbox;
@@ -187,9 +188,10 @@ class StressClient {
     // the nonce of its one Hello episode (seeded from client_index): a stale Welcome and a
     // k_game_events batch of another generation are dropped.
     JoinerLink m_joiner_link;
-    // The held snapshot parts and the delta baselines this client remembered and acked.
+    // The held snapshot parts and the delta baselines this client remembered.
     SnapshotIntake m_intake;
-    // With config.tally: the part datagrams of every held tick, by tick, decoded once acked.
+    // With config.tally: the part datagrams of every held tick, by tick, decoded once
+    // remembered.
     std::map<std::int64_t, std::vector<std::vector<std::byte>>> m_tally_parts;
     // With config.tally: the records of every snapshot remembered (the set m_intake holds), by
     // tick, the base of the next delta.
