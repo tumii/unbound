@@ -456,6 +456,7 @@ cc_test(
     name = "record_delta_test",
     srcs = ["record_delta_test.cc"],
     deps = [
+        ":agent_entry",
         ":record_delta",
         ":serialization",
         ":snapshot_records",
@@ -465,7 +466,6 @@ cc_test(
         "//src/unbound/world:map_data",
         "//unbound/common:units",
         "//unbound/common:weapon",
-        "//unbound/kinematics:tuning",
         "//unbound/state:agent",
         "//unbound/state:agent_presentation",
         "//unbound/state:controls",
