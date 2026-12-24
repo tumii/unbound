@@ -401,10 +401,10 @@ TEST(GameHostTest, SendsDeltaSnapshotsOnceAcked) {
     EXPECT_TRUE(delta_seen) << "host never sent parts against the acked base";
 }
 
-// Smoke: field-residual deltas on the wire. Three falling, landing agents and one joiner that
-// receives every snapshot through SnapshotIntake and acks every complete tick: each decodes to
-// the host's world as that joiner views it, parts against a base arrive, and their deltas are
-// smaller than the same deltas with byte-coded agent entries.
+// Smoke: agent entries coded by fields (AgentEntryCoding::k_fields) on the wire. Three falling,
+// landing agents and one joiner that receives every snapshot through SnapshotIntake and acks every
+// complete tick: each decodes to the host's world as that joiner views it, parts against a base
+// arrive, and their deltas are smaller than the same deltas with byte-coded agent entries.
 TEST(GameHostTest, FieldDeltasDecodeToTheViewedWorldAndBeatByteCodedDeltas) {
     GameMap const map = makeFlatMap();
     WorldState initial;

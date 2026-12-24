@@ -7,6 +7,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <random>
 #include <utility>
 #include <vector>
 
@@ -36,7 +37,7 @@ namespace {
 
 constexpr int k_period = 5;
 /// Agents enough that their records alone pass 255 snapshot parts.
-constexpr std::size_t k_overflow_agents = 10'000;
+constexpr std::size_t k_overflow_agents = 5'000;
 
 /// \brief A host on `link`'s server end sending snapshots every k_period ticks.
 std::unique_ptr<GameHost> makeDeltaHost(GameMap const& map, WorldState const& initial,
@@ -260,14 +261,28 @@ TEST(SnapshotDeltaTest, AJoinerWithoutABodyStillGetsSnapshots) {
     }
 }
 
-/// \brief The ego agent plus `count` more agents 2 m apart on a grid on the flat map.
+/// \brief The ego agent plus `count` more agents 2 m apart on a grid on the flat map, each with its
+///   own random motion, view, vitals, cooldowns and shot count, so that no two entries are alike.
 std::vector<PlayerState> agentCrowd(std::size_t count) {
     std::vector<PlayerState> out = oneAgentWorld().agents;
     out.reserve(count + 1);
+    std::mt19937_64 rng(1);
+    auto const below = [&rng](std::uint64_t n) { return static_cast<std::int64_t>(rng() % n); };
     for (std::size_t i = 0; i < count; ++i) {
         auto const x = static_cast<double>(i % 100) * 2000.0 - 100'000.0;
         auto const z = static_cast<double>(i / 100) * 2000.0 + 10'000.0;
-        out.push_back(makeAgent(x, z, k_ego_agent_id + 1 + i));
+        PlayerState& a = out.emplace_back(makeAgent(x, z, k_ego_agent_id + 1 + i));
+        a.live.projectiles_spawned = rng() >> 1;
+        a.live.body.velocity = {(below(4'000) - 2'000) * (mm / s),
+                                (below(4'000) - 2'000) * (mm / s),
+                                (below(4'000) - 2'000) * (mm / s)};
+        a.live.body.jump_cooldown_remaining = below(1'000'000'000) * ns;
+        a.live.vitals.energy = static_cast<std::int32_t>(1 + below(50));
+        a.live.vitals.armor = static_cast<std::int32_t>(1 + below(50));
+        for (NanosecondI64& cooldown : a.live.slots.cooldown_remaining)
+            cooldown = below(5'000'000'000) * ns;
+        a.live.look.view_yaw = static_cast<std::uint16_t>(rng());
+        a.live.look.view_pitch = static_cast<std::int16_t>(below(16'000) - 8'000);
     }
     return out;
 }

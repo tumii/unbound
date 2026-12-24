@@ -701,8 +701,7 @@ TEST(SnapshotBaselinesPartsTest, RememberingACompleteResultMakesALaterDeltaDecod
 // --- Hostile parts ---
 
 /// \brief Whether decodeParts gives a snapshot, which then has the parts' tick; false when it
-/// throws
-///   std::runtime_error. Any other exception fails the test.
+///   throws std::runtime_error. Any other exception fails the test.
 bool decodesToTick(SnapshotBaselines const& baselines, Datagrams const& parts,
                    std::int64_t tick_ns) {
     try {
