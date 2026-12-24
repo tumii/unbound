@@ -84,7 +84,7 @@ From the report (BASE `d9eb06fec`, stress harness, `ubd_drop`, 60 ms ping, 5 ms 
 | NR-9 | `PLAN-net-snapshot-phases.md` | C3 | no | normal | NR-1, NR-6b | **not built**: the snapshot tick takes 0.88 ms at 32 clients after NR-6b, and spreading would raise the average tick by about a fifth. The plan holds the rule for reopening it, applied at the branch end |
 | NR-10 | `PLAN-net-key-relay.md` | F3 | yes | high | NR-8a | **not built**: the report asks for a fall of the 95th percentile error by about a third, and a player would get at most 25 %, for a second way to step an agent in `GameClient`. The plan is complete and names when to reopen it |
 | NR-11 | `PLAN-net-beam-counter.md` | beam shots that hit on the client and miss on the server (decision 1) | one new uplink message | normal | NR-5b | **merged** |
-| NR-12a | `PLAN-netcode-review-cleanup.md`: everything that leaves the harness numbers alone | leftovers | no | normal | all | ready |
+| NR-12a | `PLAN-netcode-review-cleanup.md`: everything that leaves the harness numbers alone | leftovers | no | normal | all | **merged** |
 | NR-12b | `PLAN-netcode-review-cleanup-stress.md`: the two-second broadcasts spread over ticks, a stress client that joins like the game | leftovers, B5 | no | normal | NR-12a and the saved branch-end harness runs | ready; may run after the merge into `main` |
 
 Order: NR-1, NR-3, NR-4, NR-2a, NR-2b, NR-2c, NR-5a, NR-5b, then NR-6a, NR-6b, NR-7, NR-11, NR-8a, NR-8b. One coder at a time: nearly every piece touches `game_host.cpp` or `client_session.cpp`, and a quarter of the machine carries one build.
@@ -94,29 +94,31 @@ Not planned: `sendmmsg`/`recvmmsg` (C4), measured again after NR-8a; interest ma
 ## Branch state (orchestrator)
 
 - Forked from `main` at 4d5fa9f97; `main` last merged in at 92d2c3aa4 (exact contact physics, snapshot version 89, game version 2652C).
-- Open issue files the branch filed: 26-12-24-00 (a remote blast can sound twice; older than the branch), 26-12-24-01 (team requests before the first spawn are not rate limited; older too), 26-12-24-03 (a client in a map wait ignores a restarted host; older), 26-12-24-02 (remote rounds meet the old map's walls after a reordered map change; from NR-5b, which keeps rounds that were dropped before), 26-12-24-04 (the admission token is no cryptographic hash; older).
+- Open issue files the branch filed: 26-12-24-01 (team requests before the first spawn are not rate limited; older too), 26-12-24-02 (remote rounds meet the old map's walls after a reordered map change; from NR-5b, which keeps rounds that were dropped before), 26-12-24-04 (the admission token is no cryptographic hash; older), 26-12-24-05 (a parameter of `applySnapshot` that no caller needs), 26-12-24-06 (a hostile server can overflow a time in the client; older).
 
 ## In flight (orchestrator)
 
 Pieces run on a branch `nr-<n>-<slug>` inside this worktree, not in a worktree of their own: one checkout, one Bazel server, one capped `.bazelrc.local`.
 
-NR-12a, branch `nr-12a-cleanup`.
+Nothing. The harness runs of "Branch end" come next (orchestrator).
 
 ## Resume here (orchestrator)
 
-NR-1, NR-3, NR-4, NR-2a, NR-2b, NR-5a, NR-5b, NR-6a, NR-6b, NR-7, NR-11, NR-8a and NR-8b are merged; NR-2c is dropped, NR-9 and NR-10 are not built. NR-12a runs, then the harness runs of "Branch end", then NR-12b and the rest of "Branch end". Both probes passed. `orc-12-20` has retired, so coders may run. Builds are pinned to threads 6, 7, 14, 15, as agreed with `free-12-21`.
+NR-1, NR-3, NR-4, NR-2a, NR-2b, NR-5a, NR-5b, NR-6a, NR-6b, NR-7, NR-11, NR-8a, NR-8b and NR-12a are merged; NR-2c is dropped, NR-9 and NR-10 are not built. Next are the harness runs of "Branch end", then NR-12b and the rest of "Branch end". Both probes passed. `orc-12-20` has retired, so coders may run. Builds are pinned to threads 6, 7, 14, 15, as agreed with `free-12-21`.
 
 ## Leftovers for the cleanup plan (orchestrator)
 
 All of them are decided in the table of `PLAN-netcode-review-cleanup.md` (built there, moved to `PLAN-netcode-review-cleanup-stress.md`, filed as an issue at its merge, or dropped with the reason). New ones since:
 
 - `RawSocket` exists twice, in `udp_channel_test.cc` and `host_tag_session_test.cc`; one shared testonly helper in `src/unbound/net` would do.
+- `addMeetingDiscs` exists twice, in `round_listing_smoke_test.cc` and `client_map_wait_test.cc`; one shared testonly header in `src/unbound/testing` would do.
+- Three tests of the real client thread have a fixed time budget; if one fails on a loaded machine, look at the budget first: `MeetingDiscsClientTest.AListingEndsTheRoundsWhoseEndsAStalledUplinkCost`, `ClientMapWaitTest.SmokeAHostThatRestartsDuringTheWaitIsSeenMovingAtOnce`, `ClientUplinkAcksTest.AfterAnOutageItNamesTheLowerTicksOfARestartedHost`.
 
 ## Held playtest steps (orchestrator)
 
 - P-NET-60 Shots of others on a lossy link. Machine or shell A: `./play --host`, config `bots = 7`, `game_mode = tdm`, map `drop`. B: `./play --connect 127.0.0.1` after `sudo tc qdisc add dev lo root netem delay 60ms 5ms loss 3%` (undo: `sudo tc qdisc del dev lo root`). Watch and fight for 5 minutes as B.
   Correct: the others' shots, trails, blasts and sounds come in a steady rhythm; now and then a single shot is late or shows only its trail; your hit sound follows each hit.
-  Wrong: several blasts or hit sounds burst out together after a pause; a round flies on after its blast; a round hangs in the air or flies through the map; the same blast often sounds twice (now and then is ISSUE 26-12-24-00); after a map change no remote shots appear.
+  Wrong: several blasts or hit sounds burst out together after a pause; a round flies on after its blast; a round hangs in the air or flies through the map; the same blast sounds twice; after a map change no remote shots appear.
 
 - P-NET-58 A full team list (two machines or two instances; `./play --serve` with `game_mode = tdm`, `bots = 0`, `max_players = 1`, `max_spectators = 1`; client A joins, picks a team and spawns; then client B joins).
   1. B picks a team. Correct: B lands in the spectator view within about half a second, the chat shows "all player places are taken, you can watch", and the team panel opens again on its key. Wrong: B sits on the loadout or spawn screen with nothing happening, or is disconnected. Over-corrected: the spectator view appears before B has picked anything.

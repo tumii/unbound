@@ -1,6 +1,6 @@
 # PLAN-netcode-review-cleanup: the leftovers of the netcode review
 
-Status: ready
+Status: done
 Branch: feature/netcode-review
 Pair: normal
 Backlog source: none; piece NR-12 of `docs/plans/PLAN-RUNWAY-netcode-review.md`, section "Leftovers for the cleanup plan". Needs every other piece merged, `PLAN-net-datagram-tag.md` included.

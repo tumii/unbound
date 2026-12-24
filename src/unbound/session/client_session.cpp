@@ -1024,6 +1024,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         own_round_offsets.reset();
                         remote_corrections.reset();
                         remote_looks.reset();
+                        // ISSUE 26-12-24-06 A server can overflow the client's arithmetic with a
+                        // pong stamp or a world tick
                         target_ns = world_ns + stamp_ticks * k_tick_ns;
                         lead_shedder.reset();
                         link.send(player_info_msg);  // (re)announce our identity
@@ -1198,6 +1200,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                             std::chrono::duration_cast<std::chrono::nanoseconds>(
                                 now_tp.time_since_epoch())
                                 .count();
+                        // ISSUE 26-12-24-06 A server can overflow the client's arithmetic with a
+                        // pong stamp or a world tick
                         std::int64_t const sample_ns = now_epoch_ns - decodePong(datagram);
                         if (sample_ns >= 0) {
                             reliable.addRttSample(pingRttTicks(sample_ns));

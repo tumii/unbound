@@ -416,6 +416,7 @@ class GameClient {
     ///   (a history hit takes the history's), and the other conditions of the equivalence
     ///   paragraph above hold, a call with a history hit leaves state() equal to state() before
     ///   it in every field, its remote agent rounds, explosions and projectile order included.
+    /// \todo ISSUE 26-12-24-05 GameClient::applySnapshot has a parameter that no caller needs
     void applySnapshot(WorldState const& authoritative, bool full = true,
                        std::uint64_t actions_received = k_every_action_received,
                        bool complete = true);
