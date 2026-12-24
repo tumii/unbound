@@ -998,6 +998,7 @@ cc_library(
         "//src/unbound/platform:socket_types",
         "//src/unbound/replay:settings",
         "//unbound/common:game_version",
+        "//unbound/game:player_limit",
     ],
 )
 
@@ -1070,6 +1071,7 @@ cc_library(
         "//src/unbound/world:map_data",
         "//src/unbound/world:map_catalog",
         "//unbound/game:game_mode",
+        "//unbound/game:player_limit",
         "//unbound/game:rule_settings",
         "//unbound/kinematics:tuning",
         "//unbound/profile:capture_json",

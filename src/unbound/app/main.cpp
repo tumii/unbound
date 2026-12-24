@@ -952,7 +952,7 @@ int main(int argc, char** argv) {
             unbound::ServeSettings{
                 config.server_name, unbound::mapFilePath(config.map_path), config.max_players,
                 unbound::sliceViewAllowedByClamp(config.server_clamp), server_replay_settings,
-                config.admin_password, config.spectator_delay_s},
+                config.admin_password, config.spectator_delay_s, config.max_spectators},
             net.port, server_constraint, mode_rules, config.ctf_overtime_min,
             config.respawn_delay_s, config.spawn_reservation_distance_m, config.bots,
             config.bot_team, config.upnp,
@@ -1327,7 +1327,7 @@ int main(int argc, char** argv) {
                 unbound::ServeSettings{
                     config.server_name, unbound::mapFilePath(config.map_path), config.max_players,
                     unbound::sliceViewAllowedByClamp(config.server_clamp), host_replay_settings,
-                    config.admin_password, config.spectator_delay_s},
+                    config.admin_password, config.spectator_delay_s, config.max_spectators},
                 net.port, server_constraint, mode_rules, config.ctf_overtime_min,
                 config.respawn_delay_s, config.spawn_reservation_distance_m, config.bots,
                 config.bot_team, config.upnp, &replay_buffer, &playback_command_buffer,
