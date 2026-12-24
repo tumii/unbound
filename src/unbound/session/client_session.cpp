@@ -701,8 +701,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         target_ns = anchoredLeadTargetNs(target_ns, snapshot_ns, stamp_ticks);
     };
     // Rebuilds everything known of other agents' rounds and blasts from nothing, for the current
-    // id. `keep_unmatched`: the event stream and the world go on, so the end events whose k_fire
-    // has not arrived yet stay.
+    // id. `keep_unmatched`: the same world goes on, so the end events whose k_fire has not arrived
+    // yet stay.
     auto const forget_remote_entities = [&](bool keep_unmatched) {
         if (keep_unmatched) {
             remote_reconstructor.restartAs(joiner_link.local_id);
@@ -874,6 +874,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // (session/joiner_link.hpp).
                         WorldState world = decodeWelcomeWorld(datagram);
                         std::int64_t const world_ns = toNanos(world.tick);
+                        std::uint32_t const held_generation = joiner_link.map_generation;
                         std::optional<WelcomeAdoption> const adoption = adoptWelcome(
                             joiner_link,
                             WelcomeFacts{decodeWelcomeAgentId(datagram),
@@ -990,10 +991,13 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // those two Hello cases. The reconstructor and the explosion feed hold no
                         // seq state -- just cached remote entities -- so it's safe (and, for the
                         // reconstructor, necessary to start filtering OUR shots under the new id)
-                        // to also rebuild them the one time we learn our first real agent id; end
-                        // events still waiting for their k_fire outlive that one.
+                        // to also rebuild them the one time we learn our first real agent id. End
+                        // events still waiting for their k_fire stay while the world is the same:
+                        // also when its plain Welcome was adopted before the session info that
+                        // announced its map, so that this Welcome counts as a map change.
                         if (was_reconnect || first_real_id || was_map_change) {
-                            forget_remote_entities(!was_reconnect && !was_map_change);
+                            forget_remote_entities(!was_reconnect &&
+                                                   joiner_link.map_generation == held_generation);
                         }
                         // A genuine world reset (never an ordinary respawn, which leaves the
                         // world's own deployables untouched): forget every tracked mine so a
@@ -1195,7 +1199,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // Reliable game events (fire/explosion/despawn) for remote projectile
                         // reconstruction + remote sounds, through the reliable stream (which
                         // acks them).
-                        // A batch of another world than the adopted Welcome's is stale: dropped.
+                        // A batch of an older world than the adopted Welcome's is stale: dropped.
                         if (!acceptsGameEvents(joiner_link,
                                                decodeGameEventsMapGeneration(datagram)))
                             break;

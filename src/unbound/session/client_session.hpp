@@ -101,16 +101,17 @@ namespace unbound {
 ///   generation that arrives while delayed, is kept (HeldGameEvents, session/held_game_events.hpp)
 ///   and handled, in arrival order, right after the next k_welcome of its generation dispatched
 ///   while not delayed, adopted or not; a restart of the reliable stream drops the kept ones. A
-///   batch of an older generation is dropped. A Welcome that only gives the client its first agent
-///   id keeps the remote end events whose k_fire has not arrived
-///   (RemoteProjectileReconstructor::restartAs). A `k_team_assigned` with `forced` set
+///   batch of an older generation is dropped. A Welcome of the held map generation that is no
+///   reconnect keeps the remote end events whose k_fire has not arrived
+///   (RemoteProjectileReconstructor::restartAs), also when an announced map change was waiting for
+///   it. A `k_team_assigned` with `forced` set
 ///   updates the published team and increments `LocalPlayerView::forced_team_moves`; a
 ///   `k_join_refused` prints "kicked by the server" for k_kicked ("the server is full" otherwise)
 ///   and ends the session. Replay recording: a client-role replay::RecordingSession over
 ///   `replay_settings`. Every main-loop iteration starts with `clientTick()` (the handshake loop
 ///   does not tick, so everything received while connecting is recorded at recording time 0);
 ///   every datagram received (the main loop: every unwrapped one) goes to `clientMessage` before
-///   it is dispatched, a k_game_events batch that waits for its Welcome (below) only when it is
+///   it is dispatched, a k_game_events batch that waits for its Welcome (above) only when it is
 ///   released; the handshake's Welcome and every adopted main-loop k_welcome set the
 ///   viewer to its agent id (`clientViewer`), or clear it (`clearClientViewer`) when the id is
 ///   k_unspawned_agent_id; after the predict
