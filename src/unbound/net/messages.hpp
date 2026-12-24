@@ -204,8 +204,8 @@ struct ScoreEntryData {
 ///   client's k_spawn_request IS the reservation announcement, and the server
 ///   broadcasts the known set as k_spawn_markers, so every screen can draw every player's spawn
 ///   marker (name + colors from the roster) and, for a same-side one, its exclusion ring.
-/// \detail Loss-tolerant / rebroadcast on the roster cadence, exactly like k_player_info /
-///   k_roster. Direction is a horizontal unit vector carried as milli-units (component * 1000,
+/// \detail Loss-tolerant: re-broadcast every k_roster_rebroadcast_ticks (server/game_host.hpp).
+///   Direction is a horizontal unit vector carried as milli-units (component * 1000,
 ///   rounded); position is integer world millimetres, matching the sim's fixed-point rule.
 ///   Reservations are permanent and carry no "spawning now" flag: the spawn orb
 ///   (AgentLive::vitals.spawn_hold_remaining_ns) is drawn from the snapshot's own hold field,
@@ -313,8 +313,8 @@ struct MatchStateData {
 };
 
 /// \brief The announced, non-serialized sim state a client must consult to
-///   predict correctly (the match phase and SessionRules::friendly_fire): sent on the
-///   roster cadence like k_match_state, but ALSO immediately on change -- a
+///   predict correctly (the match phase and SessionRules::friendly_fire): sent
+///   every k_roster_rebroadcast_ticks like k_match_state, but ALSO immediately on change -- a
 ///   late phase flip is a mispredicted tick.
 struct SimRulesData {
     MatchPhase phase = MatchPhase::k_live;

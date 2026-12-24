@@ -2938,12 +2938,18 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
         }
     }
     flushDeferredRequests();
+    // The slow re-broadcasts: the stats and the roster have ticks of their own, so that no single
+    // tick sends every kind.
     bool const convergent_tick = m_ticks_since_start % k_roster_rebroadcast_ticks == 0;
+    bool const stats_tick =
+        m_ticks_since_start % k_roster_rebroadcast_ticks == k_stats_broadcast_offset_ticks;
+    bool const roster_tick =
+        m_ticks_since_start % k_roster_rebroadcast_ticks == k_roster_broadcast_offset_ticks;
     // Roster: when it changed, plus a slow re-broadcast so a lost
     // datagram heals (a broadcast with no peers is a no-op).
-    if (m_roster_dirty || convergent_tick) {
+    if (m_roster_dirty || roster_tick) {
         std::vector<std::byte> roster_bytes = encodeRoster(roster());
-        if (convergent_tick || roster_bytes != m_last_roster_bytes) {
+        if (roster_tick || roster_bytes != m_last_roster_bytes) {
             feedRecord(roster_bytes);
             m_last_roster_bytes = std::move(roster_bytes);
             for (std::vector<std::byte>& batch : encodeRosterBatches(roster(), ++m_roster_set)) {
@@ -2980,22 +2986,22 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
         }
         m_spawn_markers_dirty = false;
     }
-    // Stats scoreboard: broadcast on the same slow cadence (they change every
+    // Stats scoreboard: broadcast on a slow tick of their own (they change every
     // tick, but the scoreboard is a low-rate overlay -- no need for 100 Hz).
     // A staged row goes out on the next tick, once.
-    if (m_ticks_since_start % k_roster_rebroadcast_ticks == 0 || m_stats_dirty) {
+    if (stats_tick || m_stats_dirty) {
         m_stats_dirty = false;
         std::vector<ScoreEntryData> const rows = scores();
         ++m_stats_set;
         sendToLiveJoiners(encodeStatsBatches(rows, m_stats_set));
         feedRecord(encodeStats(rows));
     }
-    if (m_ticks_since_start % k_roster_rebroadcast_ticks == 0) {
-        // Session info (clamp + respawn delay) on the same cadence: heals a
+    if (convergent_tick) {
+        // Session info (clamp + respawn delay) on the common tick: heals a
         // lost join-time announce (both are fixed for the session, so
         // re-sending is cheap).
         broadcastAndFeed(encodeSessionInfo(sessionInfo()));
-        // Match state + sim rules on the same cadence: convergent, so a lost
+        // Match state + sim rules on the common tick: convergent, so a lost
         // datagram heals itself.
         feedRecord(encodeMatchState(matchState()));
         sendMatchStates();
