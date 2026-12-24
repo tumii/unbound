@@ -37,6 +37,7 @@ From the report (BASE `d9eb06fec`, stress harness, `ubd_drop`, 60 ms ping, 5 ms 
 - Encode snapshots 243 / 889 µs per tick; memo hits are 69 % of the encoding cycles at 64; 1.6 / 2.8 different base ticks per snapshot.
 - Event batches held behind a gap: 8.6 % at 60 ms/1 % (57 ms mean), 36.5 % at 120 ms/3 % (100 ms mean).
 - Messages sent per message needed: 1.07 at 60 ms/1 %, 1.29 to 1.31 at 120 ms/3 %.
+- NR-1's encoder takes 24 % of the old one's time for 64 viewers on 3 bases (0.59 against 2.45 ms per pass, three runs, busy machine). The gain in the real host is measured at the branch end.
 - A public agent entry in recordings is 28.7 to 35.3 B; the range coder prototype 14.8 to 18.3 B.
 
 ## Branch rules
@@ -53,7 +54,7 @@ From the report (BASE `d9eb06fec`, stress harness, `ubd_drop`, 60 ms ping, 5 ms 
 
 | Id | Plan | Findings | Wire | Pair | Needs | State |
 |---|---|---|---|---|---|---|
-| NR-1 | `PLAN-net-encode-groups.md` | C1 | no, byte-identical | normal | - | ready |
+| NR-1 | `PLAN-net-encode-groups.md` | C1 | no, byte-identical | normal | - | **merged** |
 | NR-2a | `PLAN-net-peer-cap.md` | L1, L3, a peer that is never released | refusal, two bytes in the server info reply | normal | NR-1 (same files) | ready |
 | NR-2b | `PLAN-net-max-spectators.md` | decision 5 | no | normal | NR-2a | ready |
 | NR-2c | `PLAN-net-input-lead-raise.md` | ISSUE 26-07-06-00 (b) | no | normal | NR-3 (same files) | ready; merges only if its harness runs pass |
@@ -82,11 +83,13 @@ Not planned: `sendmmsg`/`recvmmsg` (C4), measured again after NR-8 and NR-9; int
 
 ## In flight (orchestrator)
 
-None.
+Pieces run on a branch `nr-<n>-<slug>` inside this worktree, not in a worktree of their own: one checkout, one Bazel server, one capped `.bazelrc.local`.
+
+NR-3, branch `nr-3-unordered-events`.
 
 ## Resume here (orchestrator)
 
-All pieces but NR-8 and NR-9 are planned; NR-8 waits for NR-4 and NR-9 for NR-6b, because they need the merged code. First NR-1, then the two probes (NR-6p, net-key-relay-1) in the gaps between coder runs. No coder starts before `orc-12-20` has retired (its last gate on `main` was running at 23:20 on 2026-12-23). Builds are pinned to threads 6, 7, 14, 15, as agreed with `free-12-21`.
+All pieces but NR-8 and NR-9 are planned; NR-8 waits for NR-4 and NR-9 for NR-6b, because they need the merged code. NR-1 is merged; NR-3 is next. The two probes (NR-6p, net-key-relay-1) run in the gaps between coder runs. No coder starts before `orc-12-20` has retired (its last gate on `main` was running at 23:20 on 2026-12-23). Builds are pinned to threads 6, 7, 14, 15, as agreed with `free-12-21`.
 
 ## Leftovers for the cleanup plan (orchestrator)
 

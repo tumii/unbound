@@ -1,6 +1,6 @@
 # PLAN-net-encode-groups: encode shared snapshot entries once per base, not once per joiner
 
-Status: ready
+Status: done
 Branch: feature/netcode-review
 Pair: normal
 Backlog source: none; piece NR-1 of `docs/plans/PLAN-RUNWAY-netcode-review.md`, finding C1 of `docs/reports/2026-12-22-netcode-review.md` (untracked, main checkout)
