@@ -51,6 +51,11 @@ From the report (BASE `d9eb06fec`, stress harness, `ubd_drop`, 60 ms ping, 5 ms 
 - Since NR-8a, entries per seq without loss is 1.011 instead of 1.002 and empty-base parts 272 messages instead of 64: about 32 extra copies per client, all in the stress client's join, which has no round-trip estimate yet (cause read from the code). Do not compare these two with older baselines.
 - NR-8b, 32 clients on `ubd_drop`, 30 s, 60 ms, 5 ms jitter, no loss, medians of six interleaved runs, load average 12 to 28: out 23.46 before and 23.60 KB/s per client after, of which the tags are 0.10; no honest datagram dropped in any run; average tick 0.487 and 0.472 ms.
 - The longest tick, saved runs of 32 clients: 4.3 to 16.5 ms over 45 runs of 30 s. Of the ten printed ticks over 3 ms, seven are snapshot ticks (19 % of all printed ticks are). NR-12a makes the harness name the longest ones.
+- Branch end, 32 clients on `ubd_drop`, 30 s, medians of three interleaved runs, before (92d2c3aa4, `main` as last merged in) and after (9332b5200), load average 13 to 28. With 60 ms, 5 ms jitter, no loss: out 45.6 to 23.6 and in 8.70 to 8.08 KB/s per client without headers, average tick 0.79 to 0.52 ms, snapshot tick 1.96 to 0.78 ms, mean largest gap between snapshots 81 to 76 ms. With 120 ms, 10 ms jitter, 3 % loss: out 51.2 to 25.0, in 10.4 to 10.0 KB/s, average tick 0.79 to 0.43 ms, entries per seq 1.32 to 1.02, snapshots applied with a part missing 2169 to 3 per run, late inputs 827 and 810 (no change).
+- The longest ticks, named: in six runs with 32 clients each of the five longest passes of a run (30 in all, 2.4 to 18.6 ms) used at most 1.16 ms of CPU. The host's thread was waiting, not working; nothing in the host is slow there. The harness shares four threads and one process with its 32 clients, so a server of its own should not show this; that has not been measured.
+- 64 and 128 full stress clients do not fit four threads: average tick 16 to 27 ms on both builds, and 128 fall behind real time. All 128 were admitted and had a body. These runs say nothing about the host; `--light` (NR-12b) is for them.
+- `entry_tables report`, three runs on one thread: 664 to 1066 ns to encode, 989 to 1151 ns to decode, under the limit of 1200, on a machine still busy (load average 58 to 106).
+- NR-9's reopening rule, 32 clients: snapshot tick 0.78 ms (limit 1.4), mean snapshot 594 bytes (limit 1500). Not reopened by these two; the condition at 64 clients waits for the light runs.
 - Probe net-key-relay-1: key changes known at once and applied from their own tick lower the 95th percentile of the remote position error 150 ms ahead by 25 % (0.222 to 0.166 m), an upper bound; applied from the present on, by 1 %.
 
 ## Branch rules
@@ -85,7 +90,7 @@ From the report (BASE `d9eb06fec`, stress harness, `ubd_drop`, 60 ms ping, 5 ms 
 | NR-10 | `PLAN-net-key-relay.md` | F3 | yes | high | NR-8a | **not built**: the report asks for a fall of the 95th percentile error by about a third, and a player would get at most 25 %, for a second way to step an agent in `GameClient`. The plan is complete and names when to reopen it |
 | NR-11 | `PLAN-net-beam-counter.md` | beam shots that hit on the client and miss on the server (decision 1) | one new uplink message | normal | NR-5b | **merged** |
 | NR-12a | `PLAN-netcode-review-cleanup.md`: everything that leaves the harness numbers alone | leftovers | no | normal | all | **merged** |
-| NR-12b | `PLAN-netcode-review-cleanup-stress.md`: the two-second broadcasts spread over ticks, a stress client that joins like the game | leftovers, B5 | no | normal | NR-12a and the saved branch-end harness runs | ready; may run after the merge into `main` |
+| NR-12b | `PLAN-netcode-review-cleanup-stress.md`: the two-second broadcasts spread over ticks, a stress client that joins like the game | leftovers, B5 | no | normal | NR-12a and the saved branch-end harness runs with 32 clients | in flight |
 
 Order: NR-1, NR-3, NR-4, NR-2a, NR-2b, NR-2c, NR-5a, NR-5b, then NR-6a, NR-6b, NR-7, NR-11, NR-8a, NR-8b. One coder at a time: nearly every piece touches `game_host.cpp` or `client_session.cpp`, and a quarter of the machine carries one build.
 
@@ -100,11 +105,11 @@ Not planned: `sendmmsg`/`recvmmsg` (C4), measured again after NR-8a; interest ma
 
 Pieces run on a branch `nr-<n>-<slug>` inside this worktree, not in a worktree of their own: one checkout, one Bazel server, one capped `.bazelrc.local`.
 
-Nothing. The harness runs of "Branch end" come next (orchestrator).
+NR-12b, branch `nr-12b-broadcasts`.
 
 ## Resume here (orchestrator)
 
-NR-1, NR-3, NR-4, NR-2a, NR-2b, NR-5a, NR-5b, NR-6a, NR-6b, NR-7, NR-11, NR-8a, NR-8b and NR-12a are merged; NR-2c is dropped, NR-9 and NR-10 are not built. Next are the harness runs of "Branch end", then NR-12b and the rest of "Branch end". Both probes passed. `orc-12-20` has retired, so coders may run. Builds are pinned to threads 6, 7, 14, 15, as agreed with `free-12-21`.
+NR-1, NR-3, NR-4, NR-2a, NR-2b, NR-5a, NR-5b, NR-6a, NR-6b, NR-7, NR-11, NR-8a, NR-8b and NR-12a are merged; NR-2c is dropped, NR-9 and NR-10 are not built. NR-12b runs, then the harness runs with 64 and 128 light clients (the old build gets the light clients as a throwaway patch), then the rest of "Branch end". Both probes passed. `orc-12-20` has retired, so coders may run. Builds are pinned to threads 6, 7, 14, 15, as agreed with `free-12-21`.
 
 ## Leftovers for the cleanup plan (orchestrator)
 
@@ -138,7 +143,7 @@ Id P-NET-59 belonged to a dropped piece and is free.
 ## Branch end
 
 The steps of docs/ORCHESTRATION.md "Feature branches", plus:
-- the stress harness at 32 and 64 clients before and after, same settings as the report, on a quiet slot; the numbers go into the merge report;
+- the stress harness at 32 clients (done, "Measured facts"), then after NR-12b at 32, and at 64 and 128 with `--light`; the numbers go into the merge report;
 - the report asks for a run on a real Pi 5: only the developer can do that;
 - a new game version, since the wire and the snapshot version change;
 - the reopening rule of `PLAN-net-snapshot-phases.md` applied to those harness runs; if no condition holds, delete that plan;
