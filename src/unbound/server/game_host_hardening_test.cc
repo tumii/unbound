@@ -527,10 +527,9 @@ TEST(GameHostHardeningTest, AnIdLessJoinersNewestTeamRequestWaitsForARefillAndPl
     HardeningRig rig;
     rig.host.setModeRules(rulesFor(ModeKind::k_tdm));
     TestJoiner& j = rig.joinWithoutId();
-    constexpr int k_requests = 10;
+    // An odd number over the burst: the burst's last pick and the newest name different teams.
+    constexpr int k_requests = k_team_request_burst + 7;
     auto const team_of = [](int i) { return static_cast<std::uint8_t>(i % 2 == 0 ? 2 : 1); };
-    static_assert(k_requests > k_team_request_burst);
-    static_assert((k_requests - k_team_request_burst) % 2 == 1);  // the burst ends on another team
     std::vector<TeamRequestData> picks;
     for (int i = 0; i < k_requests; ++i) picks.push_back(pick(team_of(i)));
     j.request(picks);
@@ -656,15 +655,20 @@ TEST(GameHostHardeningTest, AMapChangeDropsHeldTeamAndSpawnRequests) {
     EXPECT_NE(rig.team(j.id), std::optional<std::uint8_t>{2});
 }
 
-// A two-team host and a joiner without an id: `burst` is applied, `held` waits for a token.
+// A two-team host and a joiner without an id that spends its burst on alternating picks ending with
+// `last_applied`; `held` waits for a token.
 struct HeldTeamRequest {
     HardeningRig rig;
     TestJoiner& j;
 
-    HeldTeamRequest(std::vector<TeamRequestData> requests, TeamRequestData const& held,
+    HeldTeamRequest(TeamRequestData const& last_applied, TeamRequestData const& held,
                     ModeKind mode = ModeKind::k_tdm)
         : j(start(mode)) {
-        EXPECT_EQ(requests.size(), static_cast<std::size_t>(k_team_request_burst)) << "test setup";
+        std::vector<TeamRequestData> requests;
+        for (int left = k_team_request_burst - 1; left > 0; --left) {
+            requests.push_back(pick(left % 2 == 1 ? 2 : 1));
+        }
+        requests.push_back(last_applied);
         requests.push_back(held);
         j.request(requests);
         rig.step();
@@ -696,7 +700,7 @@ struct HeldTeamRequest {
 };
 
 TEST(GameHostHardeningTest, AMapChangeKeepsTheHeldTeamRequestOfAJoinerWithoutAnId) {
-    HeldTeamRequest c({pick(1), pick(2), pick(1)}, pick(2));
+    HeldTeamRequest c(pick(1), pick(2));
     WorldState initial;
     initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
     c.rig.host.changeMap("flat", makeFlatMap(), initial);
@@ -707,7 +711,7 @@ TEST(GameHostHardeningTest, AMapChangeKeepsTheHeldTeamRequestOfAJoinerWithoutAnI
 TEST(GameHostHardeningTest, AModeChangeKeepsAHeldPickOfAKeptTeamButNotItsRole) {
     for (bool const mode_changes : {false, true}) {
         SCOPED_TRACE(mode_changes ? "tdm to ctf" : "ctf throughout");
-        HeldTeamRequest c({pick(1), pick(2), pick(1)}, pick(2, PlayerRole::k_offense),
+        HeldTeamRequest c(pick(1), pick(2, PlayerRole::k_offense),
                           mode_changes ? ModeKind::k_tdm : ModeKind::k_ctf);
         if (mode_changes) c.changeModeTo(ModeKind::k_ctf);
         ASSERT_TRUE(c.spawns());
@@ -718,13 +722,13 @@ TEST(GameHostHardeningTest, AModeChangeKeepsAHeldPickOfAKeptTeamButNotItsRole) {
 }
 
 TEST(GameHostHardeningTest, AModeChangeKeepsAHeldSpectateRequestOfAJoinerWithoutAnId) {
-    HeldTeamRequest c({pick(1), pick(2), pick(1)}, k_spectate_request);
+    HeldTeamRequest c(pick(1), k_spectate_request);
     c.changeModeTo(ModeKind::k_ctf);
     c.expectABodyOnlyAfterANewPick();
 }
 
 TEST(GameHostHardeningTest, AModeChangeKeepsAHeldAutoRequestOfAJoinerWithoutAnId) {
-    HeldTeamRequest c({pick(1), pick(2), k_spectate_request}, k_auto_request);
+    HeldTeamRequest c(k_spectate_request, k_auto_request);
     c.changeModeTo(ModeKind::k_ctf);
     ASSERT_TRUE(c.spawns()) << "the held auto request was lost";
     ASSERT_TRUE(c.bodyTeam().has_value());
@@ -732,7 +736,7 @@ TEST(GameHostHardeningTest, AModeChangeKeepsAHeldAutoRequestOfAJoinerWithoutAnId
 }
 
 TEST(GameHostHardeningTest, AModeChangeDropsAHeldPickOfATeamItDoesNotKeep) {
-    HeldTeamRequest c({pick(1), pick(2), pick(1)}, pick(2));
+    HeldTeamRequest c(pick(1), pick(2));
     c.changeModeTo(ModeKind::k_ffa);
     c.changeModeTo(ModeKind::k_tdm);
     c.expectABodyOnlyAfterANewPick();
