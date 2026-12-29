@@ -25,6 +25,7 @@
 #include <random>
 #include <set>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -49,6 +50,7 @@
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/sync/latched_input_buffer.hpp"
 #include "src/unbound/sync/snapshot_buffer.hpp"
+#include "src/unbound/sync/varint.hpp"
 #include "src/unbound/testing/meeting_discs.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/chat.hpp"
@@ -66,6 +68,7 @@
 #include "unbound/state/projectile.hpp"
 #include "unbound/state/rules.hpp"
 #include "unbound/state/world.hpp"
+#include "unbound/structure/structure_primitive.hpp"
 
 namespace unbound {
 namespace {
@@ -124,9 +127,31 @@ class WelcomeHoldingChannel final : public Channel {
     std::function<bool(NetGameEvent const&)> gathers;
     // Loses everything the client sends; its Hellos are still noted.
     bool loses_uplink = false;
+    // Keeps the next plain session info back until a plain Welcome went out ahead of it.
+    bool swaps_the_next_info = false;
+    int infos_swapped = 0;
+    // Takes the map name out of every plain Welcome.
+    bool strips_map_names = false;
 
     void sendTo(PeerId peer, Bytes payload) override {
         if (loses && !passes(payload)) return;
+        if (swaps_the_next_info && carries(payload, MessageType::k_session_info)) {
+            m_late_info = std::move(payload);
+            swaps_the_next_info = false;
+            return;
+        }
+        if (m_late_info && carries(payload, MessageType::k_welcome)) {
+            m_inner.sendTo(peer, std::move(payload));
+            m_inner.sendTo(peer, *std::exchange(m_late_info, std::nullopt));
+            ++infos_swapped;
+            return;
+        }
+        if (strips_map_names && carries(payload, MessageType::k_welcome)) {
+            payload = encodeWelcome(decodeWelcomeAgentId(payload), decodeWelcomeWorld(payload),
+                                    decodeWelcomeMapGeneration(payload),
+                                    decodeWelcomeStreamEpoch(payload),
+                                    decodeWelcomeActionSeqFloor(payload));
+        }
         if (gathers) gather(peer, payload);
         if (misdates_listings) misdateListings(payload);
         if (hold && carriesAWelcome(payload)) {
@@ -136,7 +161,9 @@ class WelcomeHoldingChannel final : public Channel {
             m_inner.sendTo(peer, std::move(payload));
         }
     }
-    void broadcast(Bytes payload) override { m_inner.broadcast(std::move(payload)); }
+    void broadcast(Bytes payload) override {
+        if (!loses || passes(payload)) m_inner.broadcast(std::move(payload));
+    }
     std::vector<Datagram> receive() override {
         std::vector<Datagram> got = m_inner.receive();
         for (Datagram const& d : got) {
@@ -167,6 +194,36 @@ class WelcomeHoldingChannel final : public Channel {
         hold = false;
         for (auto& [peer, payload] : m_held) m_inner.sendTo(peer, std::move(payload));
         m_held.clear();
+    }
+    // Passes on the held plain Welcomes of `generation` and goes on holding the rest.
+    void releaseWelcomesOf(std::uint32_t generation) {
+        std::erase_if(m_held, [&](auto& held) {
+            if (!carries(held.second, MessageType::k_welcome) ||
+                decodeWelcomeMapGeneration(held.second) != generation) {
+                return false;
+            }
+            m_inner.sendTo(held.first, std::move(held.second));
+            return true;
+        });
+    }
+    // Sends a copy of the newest held plain Welcome of stream `epoch` with a map name length no
+    // decoder takes; false when there is none.
+    bool sendSpoiledWelcome(std::uint32_t epoch) {
+        for (auto it = m_held.rbegin(); it != m_held.rend(); ++it) {
+            Bytes spoiled = it->second;
+            if (!carries(spoiled, MessageType::k_welcome) ||
+                decodeWelcomeStreamEpoch(spoiled) != epoch) {
+                continue;
+            }
+            Bytes floor;
+            appendVarint(floor, decodeWelcomeActionSeqFloor(spoiled));
+            // Behind the type, agent id, generation, epoch and the floor.
+            spoiled[1 + 8 + 4 + 4 + floor.size()] = std::byte{65};
+            EXPECT_THROW((void)decodeWelcomeMapName(spoiled), std::runtime_error);
+            m_inner.sendTo(it->first, std::move(spoiled));
+            return true;
+        }
+        return false;
     }
     // Loses what is held back and holds nothing more.
     void discard() {
@@ -250,6 +307,7 @@ class WelcomeHoldingChannel final : public Channel {
     Channel& m_inner;
     std::mt19937 m_random{0x5EED};
     std::vector<std::pair<PeerId, Bytes>> m_held;
+    std::optional<Bytes> m_late_info;
     // By seq.
     std::map<std::uint64_t, ReliableEntry> m_gathered;
     std::set<NetEventKind> m_gathered_kinds;
@@ -383,12 +441,16 @@ class ClientMapWaitTest : public ::testing::Test {
         EXPECT_LE(m_link->hellos[seen] - from, k_hello_by);
     }
 
+    // The client asks for a body at `x_mm`.
+    void requestABody(double x_mm) {
+        Loadout const loadout = defaultLoadout(suit::SuitType::k_light);
+        m_respawn.publish(RespawnRequest{++m_requests,
+                                         makeSpawnState(m_map, x_mm, 0.0, loadout, 0 * ns), loadout,
+                                         Slice{}, Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false});
+    }
     // The client gets a body.
     void expectItSpawns() {
-        Loadout const loadout = defaultLoadout(suit::SuitType::k_light);
-        m_respawn.publish(RespawnRequest{/*request_id=*/1,
-                                         makeSpawnState(m_map, 0.0, 0.0, loadout, 0 * ns), loadout,
-                                         Slice{}, Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false});
+        requestABody(0.0);
         EXPECT_TRUE(until([&] { return m_view.read().local.has_body; })) << "no body";
     }
     // The client is in the new map's match: a spawn request gets it a body there.
@@ -397,9 +459,23 @@ class ClientMapWaitTest : public ::testing::Test {
         EXPECT_EQ(m_view.read().session.map_name, k_new_map);
     }
 
+    [[nodiscard]] bool showsAgent(std::uint64_t id) const {
+        SessionView const v = m_view.read();
+        return std::ranges::any_of(*v.others,
+                                   [&](PlayerState const& a) { return a.spawn.agent_id == id; });
+    }
     [[nodiscard]] bool showsLine(std::string_view text) const {
         SessionView const v = m_view.read();
         return std::ranges::any_of(*v.chat, [&](auto const& line) { return line.text == text; });
+    }
+
+    // The host is on the new map before the client joins, and the client meets the Welcome of its
+    // handshake ahead of the session info. From a derived fixture's constructor.
+    void joinTheNewMapWelcomeFirst() {
+        m_before_the_join = [this] {
+            changeToASmallMap();
+            m_link->swaps_the_next_info = true;
+        };
     }
 
     GameMap const m_map = makeFlatMap();
@@ -417,6 +493,7 @@ class ClientMapWaitTest : public ::testing::Test {
     LatchedInputBuffer m_input;
     SnapshotBuffer<SessionView> m_view;
     SnapshotBuffer<RespawnRequest> m_respawn;
+    std::uint64_t m_requests = 0;
     SnapshotBuffer<IdentityRequest> m_identity;
     SnapshotBuffer<TeamRequest> m_team;
     SnapshotBuffer<SuicideRequest> m_suicide;
@@ -467,6 +544,30 @@ TEST_F(ClientMapWaitTest, WhileItWaitsItAcksInBundlesAndAfterItsHelloNotAtAll) {
     EXPECT_EQ(m_link->inputs, inputs);
     m_link->release();
     expectItSpawnsOnTheNewMap();
+}
+
+// A Welcome that does not decode answers nothing: the client neither takes up its stream nor stops
+// asking, and what the host sends meanwhile is not lost.
+TEST_F(ClientMapWaitTest, AWelcomeWithAMalformedMapNameChangesNothing) {
+    expectItSpawns();  // only a joiner with an agent id gets the host's chat
+    std::size_t const seen = m_link->hellos.size();
+    m_link->hold = true;
+    changeToASmallMap();
+    ASSERT_TRUE(until([&] { return m_link->hellos.size() > seen; })) << "no Hello at all";
+    ASSERT_TRUE(m_link->nonces[seen].has_value());
+    std::uint32_t const nonce = *m_link->nonces[seen];
+    run(milliseconds(50));  // what was on its way
+    std::size_t const inputs = m_link->inputs;
+    std::size_t const bare_acks = m_link->bare_acks;
+    ASSERT_TRUE(m_link->sendSpoiledWelcome(nonce)) << "test setup: no Welcome for that Hello";
+    m_host->postLocalChat(ChatScope::k_all, "sent behind it");
+    ASSERT_TRUE(until([&] { return m_link->hellos.size() > seen + 1; })) << "it stopped asking";
+    EXPECT_EQ(m_link->nonces.back(), nonce) << "still the same Hello episode";
+    EXPECT_EQ(m_link->bare_acks, bare_acks) << "it acks a stream it was not welcomed to";
+    EXPECT_EQ(m_link->inputs, inputs);
+    m_link->release();
+    expectItSpawnsOnTheNewMap();
+    EXPECT_TRUE(until([&] { return showsLine("sent behind it"); })) << "the line was lost";
 }
 
 // Without a client no outage is declared: the wait stays one Hello episode, with one nonce.
@@ -730,6 +831,215 @@ TEST_F(ClientMapWaitTest, SmokeAHostThatRestartsDuringTheWaitIsSeenMovingAtOnce)
     m_link->loses = nullptr;
 }
 
+class WelcomeFirstJoinTest : public ClientMapWaitTest {
+   protected:
+    WelcomeFirstJoinTest() { joinTheNewMapWelcomeFirst(); }
+};
+
+TEST_F(WelcomeFirstJoinTest, AJoinThatMeetsTheWelcomeBeforeTheSessionInfoPlaysOnItsMap) {
+    ASSERT_EQ(m_link->infos_swapped, 1) << "test setup";
+    expectItSpawnsOnTheNewMap();
+    for (std::optional<std::uint32_t> const& nonce : m_link->nonces) {
+        EXPECT_EQ(nonce, m_link->nonces.front()) << "it had to join again";
+    }
+}
+
+// --- a Welcome loads the map it names ---
+
+// Two maps the client finds on its disk: "open", and "walled", the same with a wall far down the
+// shooter's line of fire. A client that flies a round on "walled" sounds its blast at the wall.
+class WalledMapClientTest : public ClientMapWaitTest {
+   protected:
+    static constexpr std::uint64_t k_shooter = 100;
+    static constexpr std::uint64_t k_next_shooter = 101;
+    static constexpr double k_wall_x_mm = 200'000.0;
+    static constexpr double k_wall_half_x_mm = 1'000.0;
+    std::string const m_open = "open";
+    std::string const m_walled = "walled";
+
+    WalledMapClientTest() {
+        m_before_the_join = [this] { saveBothMaps(); };
+    }
+    void saveBothMaps() {
+        for (std::string const& stem : {m_open, m_walled}) saveMap(mapOf(stem), fileOf(stem));
+    }
+    static std::string fileOf(std::string const& stem) { return "maps/" + stem + ".map.ubd"; }
+    [[nodiscard]] GameMap mapOf(std::string const& stem) const {
+        GameMap map = makeFlatMap();
+        if (stem != m_walled) return map;
+        StructurePrimitive wall;
+        wall.kind = StructureKind::k_box;
+        wall.center_x_mm = k_wall_x_mm;
+        wall.half_x_mm = k_wall_half_x_mm;
+        wall.half_y_mm = 50'000.0;
+        wall.half_z_mm = 100'000.0;
+        map.structures.push_back(wall);
+        return map;
+    }
+    // A host of generation 0 on `stem` takes the place of the one there is.
+    void startHostOn(std::string const& stem, std::uint64_t shooter) {
+        WorldState world;
+        world.agents = {discBot(0.0, shooter)};
+        m_host.emplace(
+            loadMap(fileOf(stem)), world, &*m_link,
+            [this](Loadout const& l, double x, double y) {
+                return makeSpawnState(m_map, x, y, l, 0 * ns);
+            },
+            256, 5);
+        m_host->configureServerInfo("test", fileOf(stem), 8, /*local_player_is_playing=*/false);
+    }
+    void changeTo(std::string const& stem, std::uint64_t shooter) {
+        WorldState world;
+        world.agents = {discBot(0.0, shooter)};
+        m_host->changeMap(stem, loadMap(fileOf(stem)), world);
+    }
+    [[nodiscard]] bool isOn(std::string const& stem, std::uint64_t shooter) const {
+        return m_view.read().session.map_name == fileOf(stem) && showsAgent(shooter);
+    }
+    // `shooter` fires down the line of the wall, high enough to clear the ground.
+    void fireAtTheWall(std::uint64_t shooter) {
+        m_round = fireOnce(shooter, Vec3Point<ExactLength>{400'000 * mm, 0 * mm, 60'000 * mm});
+        ASSERT_TRUE(m_round.has_value()) << "test setup: nobody fired";
+    }
+    [[nodiscard]] bool hostHasTheRound() const {
+        return std::ranges::any_of(m_host->state().projectiles, [&](ProjectileState const& p) {
+            return p.spawn.id == *m_round;
+        });
+    }
+    [[nodiscard]] bool clientShowsTheRound() const { return shownX().has_value(); }
+    [[nodiscard]] std::optional<double> shownX() const {
+        SessionView const v = m_view.read();
+        for (ProjectileState const& p : *v.projectiles) {
+            if (p.spawn.id == *m_round) {
+                return static_cast<double>(toMillimeters(p.live.position.x));
+            }
+        }
+        return std::nullopt;
+    }
+    [[nodiscard]] bool showsItBeyondTheWall() const {
+        return shownX().value_or(0.0) > k_wall_x_mm + (2 * k_wall_half_x_mm);
+    }
+    // Whether the client has sounded a blast of the round so far.
+    bool heardItsBlast() {
+        for (SoundEvent const& e : m_sounds.drain()) {
+            m_heard |= e.kind == SoundKind::k_explosion && e.object_id == m_round;
+        }
+        return m_heard;
+    }
+    // Every session info is lost, and the Welcome in the reliable stream; the plain Welcome
+    // arrives.
+    void loseAllButThePlainWelcome() {
+        m_link->loses = [](Bytes const& message, bool bundled) {
+            return carries(message, MessageType::k_session_info) ||
+                   (bundled && carries(message, MessageType::k_welcome));
+        };
+    }
+    std::optional<std::uint64_t> m_round;
+    bool m_heard = false;
+};
+
+TEST_F(WalledMapClientTest, SmokeAWelcomeAheadOfItsSessionInfoIsPlayedOnTheMapItNames) {
+    changeTo(m_walled, k_shooter);
+    ASSERT_TRUE(until([&] { return isOn(m_walled, k_shooter); })) << "test setup";
+    std::size_t const hellos = m_link->hellos.size();
+    loseAllButThePlainWelcome();
+    changeTo(m_open, k_next_shooter);
+    ASSERT_NO_FATAL_FAILURE(fireAtTheWall(k_next_shooter));
+    EXPECT_TRUE(until([&] { return showsItBeyondTheWall() || heardItsBlast(); }));
+    EXPECT_FALSE(heardItsBlast()) << "it flew into the wall of the map before";
+    EXPECT_TRUE(showsItBeyondTheWall());
+    ASSERT_TRUE(hostHasTheRound()) << "test setup: the round is over";
+    ASSERT_EQ(m_view.read().session.map_name, fileOf(m_walled)) << "test setup: an info arrived";
+
+    m_link->loses = nullptr;
+    ASSERT_TRUE(until([&] { return isOn(m_open, k_next_shooter); })) << "the info never arrived";
+    run(milliseconds(50));
+    ASSERT_TRUE(hostHasTheRound()) << "test setup: the round is over";
+    EXPECT_TRUE(clientShowsTheRound()) << "the session info dropped the client";
+    EXPECT_FALSE(heardItsBlast());
+    EXPECT_EQ(m_link->hellos.size(), hellos);
+}
+
+// Also the control of the test above: without the name the round meets the wall.
+TEST_F(WalledMapClientTest, AWelcomeThatNamesNoMapKeepsTheLoadedOne) {
+    changeTo(m_walled, k_shooter);
+    ASSERT_TRUE(until([&] { return isOn(m_walled, k_shooter); })) << "test setup";
+    loseAllButThePlainWelcome();
+    m_link->strips_map_names = true;
+    changeTo(m_open, k_next_shooter);
+    ASSERT_NO_FATAL_FAILURE(fireAtTheWall(k_next_shooter));
+    EXPECT_TRUE(until([&] { return showsItBeyondTheWall() || heardItsBlast(); }));
+    EXPECT_TRUE(heardItsBlast());
+    EXPECT_TRUE(hostHasTheRound()) << "test setup: the blast is the host's";
+}
+
+// The Welcome that answers a spawn request comes after the session info of the next map: until that
+// map's own Welcome the old world plays on, on the old map.
+TEST_F(WalledMapClientTest, ALateWelcomeOfTheOldWorldIsPlayedOnTheOldMap) {
+    changeTo(m_open, k_shooter);
+    ASSERT_TRUE(until([&] { return isOn(m_open, k_shooter); })) << "test setup";
+    run(milliseconds(100));
+    std::uint32_t const old_generation = m_host->mapGeneration();
+    m_link->hold = true;
+    requestABody(-30'000.0);
+    ASSERT_TRUE(until([&] { return m_link->heldCount() > 0; })) << "test setup: no Welcome";
+    ASSERT_NO_FATAL_FAILURE(fireAtTheWall(k_shooter));
+    ASSERT_TRUE(until([&] { return clientShowsTheRound(); })) << "test setup";
+
+    std::size_t const hellos = m_link->hellos.size();
+    auto const changed = Clock::now();
+    changeTo(m_walled, k_next_shooter);
+    ASSERT_TRUE(until([&] { return m_view.read().session.map_name == fileOf(m_walled); }));
+    m_link->loses = [](Bytes const& message, bool) {
+        return carries(message, MessageType::k_session_info);
+    };
+    run(milliseconds(50));
+    ASSERT_FALSE(clientShowsTheRound()) << "test setup: the session info drops the client";
+    m_link->releaseWelcomesOf(old_generation);
+    ASSERT_LT(Clock::now() - changed, k_no_hello_before) << "test setup: too slow";
+
+    EXPECT_TRUE(until([&] { return showsItBeyondTheWall() || heardItsBlast(); }))
+        << "the old world does not play on";
+    EXPECT_FALSE(heardItsBlast()) << "it flew into the wall of the next map";
+    ASSERT_EQ(m_link->hellos.size(), hellos) << "test setup: the old Welcome came too late";
+
+    m_link->loses = nullptr;
+    m_link->release();
+    EXPECT_TRUE(until([&] { return isOn(m_walled, k_next_shooter) && !clientShowsTheRound(); }))
+        << "the client never got onto the next map";
+}
+
+class RestartedHostClientTest : public WalledMapClientTest {
+   protected:
+    RestartedHostClientTest() {
+        m_before_the_join = [this] {
+            saveBothMaps();
+            startHostOn(m_walled, k_shooter);
+        };
+    }
+};
+
+// Both hosts count from generation 0, so only the name tells the maps apart.
+TEST_F(RestartedHostClientTest, AHostThatComesBackOnAnotherMapIsPlayedOnThatMap) {
+    ASSERT_TRUE(until([&] { return isOn(m_walled, k_shooter); })) << "test setup";
+    std::size_t const hellos = m_link->hellos.size();
+    m_link->loses = [](Bytes const&, bool) { return true; };
+    m_link->loss_percent = 100;
+    ASSERT_TRUE(until([&] { return m_link->hellos.size() > hellos; })) << "no outage declared";
+
+    ASSERT_EQ(m_host->mapGeneration(), 0U);
+    startHostOn(m_open, k_next_shooter);
+    ASSERT_EQ(m_host->mapGeneration(), 0U);
+    loseAllButThePlainWelcome();
+    m_link->loss_percent = 0;
+    ASSERT_TRUE(until([&] { return showsAgent(k_next_shooter); })) << "it never reconnected";
+    ASSERT_NO_FATAL_FAILURE(fireAtTheWall(k_next_shooter));
+    EXPECT_TRUE(until([&] { return showsItBeyondTheWall() || heardItsBlast(); }));
+    EXPECT_FALSE(heardItsBlast()) << "it flew into the wall of the map before";
+    EXPECT_TRUE(hostHasTheRound()) << "test setup: the round is over";
+    EXPECT_EQ(m_view.read().session.map_name, fileOf(m_walled)) << "test setup: an info arrived";
+}
+
 // --- one sound per blast ---
 
 class RemoteBlastClientTest : public ClientMapWaitTest {
@@ -910,16 +1220,22 @@ class RecordedClientMapWaitTest : public ClientMapWaitTest {
         m_replay_settings.record_on_start = true;
         m_replay_settings.directory = "recordings";
     }
-    // Stops the client and returns its files, one per map, by map stem.
-    std::map<std::string, replay::DecodedReplay> files() {
+    // Stops the client and returns its files.
+    std::vector<replay::DecodedReplay> allFiles() {
         m_client = {};
-        std::map<std::string, replay::DecodedReplay> out;
+        std::vector<replay::DecodedReplay> out;
         for (auto const& entry : std::filesystem::directory_iterator(m_replay_settings.directory)) {
             std::ifstream in(entry.path(), std::ios::binary);
             std::vector<char> const chars{std::istreambuf_iterator<char>(in),
                                           std::istreambuf_iterator<char>()};
-            replay::DecodedReplay file =
-                replay::decodeReplay(std::as_bytes(std::span<char const>(chars)));
+            out.push_back(replay::decodeReplay(std::as_bytes(std::span<char const>(chars))));
+        }
+        return out;
+    }
+    // The same, one per map, by map stem.
+    std::map<std::string, replay::DecodedReplay> files() {
+        std::map<std::string, replay::DecodedReplay> out;
+        for (replay::DecodedReplay& file : allFiles()) {
             std::string const stem = file.header.map_stem;
             EXPECT_TRUE(out.emplace(stem, std::move(file)).second) << "two files of " << stem;
         }
@@ -974,6 +1290,63 @@ TEST_F(RecordedClientMapWaitTest, AnEarlyShotIsRecordedOnceAndOnlyInTheNewMapsFi
     for (auto const& [stem, file] : by_map) {
         EXPECT_EQ(recordsOfTheFire(file, *round), stem == k_new_stem ? 1 : 0) << stem;
     }
+}
+
+// The new world is played, and recorded, before its session info names the map.
+TEST_F(RecordedClientMapWaitTest, AWorldAheadOfItsSessionInfoIsRecordedInItsOwnMapsFile) {
+    constexpr std::uint64_t k_shooter = 100;
+    m_link->loses = [](Bytes const& message, bool bundled) {
+        return carries(message, MessageType::k_session_info) ||
+               (bundled && carries(message, MessageType::k_welcome));
+    };
+    WorldState world;
+    world.agents = {discBot(0.0, k_shooter)};
+    saveMap(m_map, k_new_map);
+    m_host->changeMap(k_new_stem, m_map, world);
+    std::optional<std::uint64_t> const round =
+        fireOnce(k_shooter, Vec3Point<ExactLength>{0 * mm, 0 * mm, 400'000 * mm});
+    ASSERT_TRUE(round.has_value()) << "test setup: nobody fired";
+    ASSERT_TRUE(until([&] {
+        SessionView const v = m_view.read();
+        return std::ranges::any_of(*v.projectiles,
+                                   [&](ProjectileState const& p) { return p.spawn.id == *round; });
+    })) << "the shot never showed";
+    run(milliseconds(100));
+    ASSERT_NE(m_view.read().session.map_name, k_new_map) << "test setup: an info arrived";
+
+    m_link->loses = nullptr;
+    ASSERT_TRUE(until([&] { return m_view.read().session.map_name == k_new_map; }));
+    run(milliseconds(100));
+
+    std::map<std::string, replay::DecodedReplay> const by_map = files();
+    ASSERT_EQ(by_map.size(), 2u) << "one file per map";
+    ASSERT_TRUE(by_map.contains(k_new_stem));
+    for (auto const& [stem, file] : by_map) {
+        EXPECT_EQ(recordsOfTheFire(file, *round), stem == k_new_stem ? 1 : 0) << stem;
+    }
+}
+
+class RecordedWelcomeFirstJoinTest : public RecordedClientMapWaitTest {
+   protected:
+    RecordedWelcomeFirstJoinTest() { joinTheNewMapWelcomeFirst(); }
+};
+
+// The handshake's Welcome begins the map's file, so the session info behind it begins none and the
+// restart's Welcome begins the second.
+TEST_F(RecordedWelcomeFirstJoinTest, ARestartAfterAWelcomeFirstJoinBeginsASecondFile) {
+    constexpr std::uint64_t k_bot = 100;
+    ASSERT_EQ(m_link->infos_swapped, 1) << "test setup";
+    ASSERT_TRUE(until([&] { return m_view.read().session.map_name == k_new_map; }));
+    run(milliseconds(200));
+    WorldState world;
+    world.agents = {discBot(0.0, k_bot)};
+    m_host->changeMap(k_new_stem, m_map, world);
+    ASSERT_TRUE(until([&] { return showsAgent(k_bot); })) << "it never saw the restarted match";
+    run(milliseconds(200));
+
+    std::vector<std::string> stems;
+    for (replay::DecodedReplay const& file : allFiles()) stems.push_back(file.header.map_stem);
+    EXPECT_EQ(stems, (std::vector<std::string>{k_new_stem, k_new_stem}));
 }
 
 }  // namespace
