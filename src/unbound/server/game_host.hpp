@@ -1481,24 +1481,26 @@ class GameHost {
     ///   agent id (the name truncated to `k_max_player_name_bytes`, byte-wise). Each row's `role`
     ///   is GameServer::agentRole(id).value_or(PlayerRole::k_flex).
     ///   Every connected joiner that has spawned owns exactly one row, under its current agent id,
-    ///   with `present == true`. Two live connections announcing the same non-zero uid each own
-    ///   their own present row. Once every earlier connection with that uid has been released
-    ///   (timeout or stale-uid takeover), the uid has exactly one row: the live connection's,
-    ///   present, carrying the released rows' folded stats -- in whichever order the new
-    ///   connection's identity and first spawn arrive.
-    ///   A row stays present through a team switch, spectating and a ladder promotion; it departs
-    ///   only when its joiner is released with no present twin to fold into. The host's own ego
-    ///   (listen host) follows the same rule: `requestLocalSpectate` and a team change never make
-    ///   its row depart.
-    ///   When a joiner's uid becomes known (a k_spawn_request first spawn or a k_player_info) and
-    ///   another joiner with the same non-zero uid has sent nothing for `k_stale_takeover_ticks`,
-    ///   that other joiner is released at once, as if timed out -- see `k_stale_takeover_ticks`'s
-    ///   own doc.
-    ///   One row per id `GameServer::stats()` already has an entry for -- an agent already
-    ///   in the pre-composed world (the host's own ego, a seeded bot) has NO row here until the
-    ///   first `tick()` runs (`GameServer`'s own constructor never touches `stats()`; only a
-    ///   `tick()`'s per-agent top-speed sampling or an event does), even though `nameOf`/
-    ///   `isPresent` are both already meaningful for it from construction.
+    ///   with `present == true`, from the first tick() after that spawn on. The spawn itself
+    ///   creates no row: a first body placed between two ticks, or at the end of a tick() by a
+    ///   held request (see "Team request limit"), has none until the next tick() has run, unless a
+    ///   released row of the same uid is folded into one before.
+    ///   Two live connections announcing the same non-zero uid each own their own present row.
+    ///   Once every earlier connection with that uid has been released (timeout or stale-uid
+    ///   takeover), the uid has exactly one row: the live connection's, present, carrying the
+    ///   released rows' folded stats -- in whichever order the new connection's identity and first
+    ///   spawn arrive. A row stays present through a team switch, spectating and a ladder
+    ///   promotion; it departs only when its joiner is released with no present twin to fold into.
+    ///   The host's own ego (listen host) follows the same rule: `requestLocalSpectate` and a team
+    ///   change never make its row depart. When a joiner's uid becomes known (a k_spawn_request
+    ///   first spawn or a k_player_info) and another joiner with the same non-zero uid has sent
+    ///   nothing for `k_stale_takeover_ticks`, that other joiner is released at once, as if timed
+    ///   out -- see `k_stale_takeover_ticks`'s own doc. One row per id `GameServer::stats()`
+    ///   already has an entry for -- an agent already in the pre-composed world (the host's own
+    ///   ego, a seeded bot) has NO row here until the first `tick()` runs (`GameServer`'s own
+    ///   constructor never touches `stats()`; only a `tick()`'s per-agent top-speed sampling or an
+    ///   event does), even though `nameOf`/ `isPresent` are both already meaningful for it from
+    ///   construction.
     std::vector<ScoreEntryData> scores() const;
 
     /// Match state (mode/phase/scores/round) from the underlying GameServer -- what the
