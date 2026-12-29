@@ -99,8 +99,12 @@ namespace unbound {
 ///   Map change: every k_welcome names the map of its world (decodeWelcomeMapName); an adopted one,
 ///   the handshake's included, loads that map when it is not the loaded one and builds the client
 ///   on it, whatever k_session_info came before. So while there is a client the loaded map is the
-///   one its Welcome named, unless that map failed to load: the client then keeps the map it had.
-///   An empty name changes no map. A k_session_info that names a map other than the loaded one (a
+///   one its Welcome named, unless that map failed to load: the client then keeps the map it had,
+///   and every later k_session_info of that map drops it again until the next k_welcome.
+///   An empty name changes no map. A k_welcome whose world, action seq floor or map name does not
+///   decode is dropped and changes nothing: the reliable stream, the kept k_game_events (below) and
+///   a pending restart of the stream stay as they are.
+///   A k_session_info that names a map other than the loaded one (a
 ///   server-administered `/map`, sent just before the new world's k_welcome) drops the predicting
 ///   client (a bodiless LocalPlayerView republished immediately), loads the map it names and waits
 ///   for the next k_welcome -- k_welcome may thus arrive more than once per connection (see
@@ -230,47 +234,53 @@ namespace unbound {
 ///   k_session_info received during it, so no view goes back to an earlier map. A Welcome adopted
 ///   while delayed never begins a file on its own: when it changes the map or its generation, the
 ///   recording begins the map it names (the last announced one when it names none) with the next
-///   world it records, once the client is live, so no file without a world is left behind. Epochs:
-///   `SessionView::world_epoch` and `round_epoch` both change, to values never published before,
-///   when a delay starts or ends, at the first delayed picture and at every new map in the delayed
-///   stream; a rewind and a jump of the delayed picture change `round_epoch` alone. `profile`
-///   (nullable): when non-null, installed on this thread until it returns; each loop iteration is
-///   one frame ending before the pacing sleep, holding the scopes `session.receive` (the receive
-///   loop with its snapshot applies), `session.client_reconcile` (each snapshot's reconcile, inside
-///   `session.receive`), `session.client_predict` (the predict step), `session.profile` (the
-///   live-profile refresh), `session.publish` (from there through the view publish). Its
-///   live(k_live_window_ns, k_live_history_frames) goes to SessionView::session_profile after the
-///   first frame and then whenever k_live_publish_period_ns of wall time have passed since the last
-///   publish. Null: no profiling, session_profile stays null. Own cues: each forward predict step
-///   pushes ownStepCues of its PredictedTick at the pass's start time plus the step's offset (10 ms
-///   per step), leads each newly led blast in the sound lead and in RemoteExplosionFeed::lead
-///   stamped at its predicted tick, and plays k_hit_local on PredictedTick::local_hit. Every
-///   delivered k_explosion, of any owner, is held in the client's OwnBlastLeads. Remote rounds: the
-///   reconstructor hides a round where it meets an agent as the client predicts it (its round trip
-///   set from the smoothed RTT), every detonation it reports is led as a sound at once, unless the
-///   server's k_explosion of that round has already arrived (it sounded then), and the detonations
-///   of never-hidden rounds (leadableDetonations) are led into RemoteExplosionFeed::lead stamped at
-///   their tick. Every Explosion led into RemoteExplosionFeed::lead, own or remote, carries the
-///   `owner` and `projectile_id` of its ExplosionEvent. Remote rounds in prediction: the client
-///   predicts with RemoteRoundSource::k_feed; after every predict step the rounds it ended on or
-///   near an agent (PredictedTick::fed_round_contacts, k_near ones noted as untouched) are noted
-///   with the reconstructor before it steps, which hides them there; after every reconstructor step
-///   at the client's tick newRounds() goes to addRemoteRounds; a rebuilt client gets every tracked
-///   round again (relist); and every k_explosion/k_despawn of its own or of another agent's
-///   agent-minted id ends that round in the prediction (endRound), as does a k_round_listing that
-///   lacks it (above). The consumed input's edges reach the first step of a pass only, and a pass
-///   with no step due consumes nothing. `voice_buffer` (nullable: no voice requests) carries the
-///   player's VoiceRequests; a new request_id is handled once. It is sent as a reliable
-///   k_voice_call; each received k_voice_line that is voiceDeliveryShown publishes voiceChatLine
-///   through publishChatLine and pushes its voiceLineSound over the client's current world agents
-///   and published scoreboard rows to the live spool's sounds; any other is dropped (no chat line,
-///   no sound). `poll_buffer` (nullable: no poll actions) carries the player's PollActionRequests;
-///   a new request_id is handled once and sent to the server as a reliable k_poll_action. Each
-///   received k_poll_state is published as `SessionView::poll` with the receive time. The handshake
-///   Welcome, a k_session_info that drops the client, and a main-loop Welcome that is a reconnect
-///   or a map change (WelcomeAdoption::was_reconnect / was_map_change) publish an empty poll until
-///   the next k_poll_state arrives; any other Welcome (a spawn or respawn) keeps the published poll
-///   and its receive time.
+///   world it records, once the client is live, so no file without a world is left behind.
+///   Epochs: `SessionView::world_epoch` and `round_epoch` both change, to values never published
+///   before, when a delay starts or ends, at the first delayed picture and at every new map in the
+///   delayed stream; a rewind and a jump of the delayed picture change `round_epoch` alone.
+///   `profile` (nullable): when non-null, installed on this thread until it returns; each loop
+///   iteration is one frame ending before the pacing sleep, holding the scopes `session.receive`
+///   (the receive loop with its snapshot applies), `session.client_reconcile` (each snapshot's
+///   reconcile, inside `session.receive`), `session.client_predict` (the predict step),
+///   `session.profile` (the live-profile refresh), `session.publish` (from there through the view
+///   publish). Its live(k_live_window_ns,
+///   k_live_history_frames) goes to SessionView::session_profile after the first frame and then
+///   whenever k_live_publish_period_ns of wall time have passed since the last publish. Null: no
+///   profiling, session_profile stays null.
+///   Own cues: each forward predict step pushes ownStepCues of its PredictedTick at the pass's
+///   start time plus the step's offset (10 ms per step), leads each newly led blast in the sound
+///   lead and in RemoteExplosionFeed::lead stamped at its predicted tick, and plays k_hit_local on
+///   PredictedTick::local_hit. Every delivered k_explosion, of any owner, is held in the client's
+///   OwnBlastLeads.
+///   Remote rounds: the reconstructor hides a round where it meets an agent as the client predicts
+///   it (its round trip set from the smoothed RTT), every detonation it reports is led as a sound
+///   at once, unless the server's k_explosion of that round has already arrived (it sounded then),
+///   and the detonations of never-hidden rounds (leadableDetonations) are led into
+///   RemoteExplosionFeed::lead stamped at their tick. Every Explosion led into
+///   RemoteExplosionFeed::lead, own or remote, carries the `owner` and `projectile_id` of its
+///   ExplosionEvent.
+///   Remote rounds in prediction: the client predicts with RemoteRoundSource::k_feed; after every
+///   predict step the rounds it ended on or near an agent (PredictedTick::fed_round_contacts,
+///   k_near ones noted as untouched) are noted with the reconstructor before it steps, which
+///   hides them there; after every reconstructor
+///   step at the client's tick newRounds() goes to addRemoteRounds; a rebuilt client gets every
+///   tracked round again (relist); and every k_explosion/k_despawn of its own or of another
+///   agent's agent-minted id ends that round in the prediction (endRound), as does a
+///   k_round_listing that lacks it (above).
+///   The consumed input's edges reach the first step of a pass only, and a pass with no step due
+///   consumes nothing.
+///   `voice_buffer` (nullable: no voice requests) carries the player's VoiceRequests; a new
+///   request_id is handled once. It is sent as a reliable k_voice_call; each received k_voice_line
+///   that is voiceDeliveryShown publishes voiceChatLine through publishChatLine and pushes its
+///   voiceLineSound over the client's current world agents and published scoreboard rows to the
+///   live spool's sounds; any other is dropped (no chat line, no sound). `poll_buffer` (nullable:
+///   no poll actions) carries the player's PollActionRequests; a new request_id is handled once and
+///   sent to the server as a reliable k_poll_action. Each received k_poll_state is published as
+///   `SessionView::poll` with the receive time. The handshake Welcome, a k_session_info that
+///   drops the client, and a main-loop Welcome that is a reconnect or a map change
+///   (WelcomeAdoption::was_reconnect / was_map_change) publish an empty poll until the next
+///   k_poll_state arrives; any other Welcome (a spawn or respawn) keeps the published poll and its
+///   receive time.
 void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                      SnapshotBuffer<SessionView>* session_view_buffer,
                      SnapshotBuffer<RespawnRequest>* respawn_buffer,

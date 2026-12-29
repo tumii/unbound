@@ -774,10 +774,9 @@ MessageType messageType(std::vector<std::byte> const& datagram);
 ///   or its payload is truncated.
 std::uint64_t decodeWelcomeAgentId(std::vector<std::byte> const& datagram);
 /// \brief The reduced world of a Welcome (see encodeWelcome), decoded by deserializeWorldState.
-/// \throws std::runtime_error on another type, a truncated datagram, a malformed floor varint, a
-/// map
-///   name length above 64, whatever deserializeWorldState rejects, or a world tick outside [0,
-///   k_max_wire_time_ns] (net/wire_time.hpp).
+/// \throws std::runtime_error on another type, a truncated datagram, a malformed floor varint,
+///   a map name length above 64, whatever deserializeWorldState rejects, or a world tick outside
+///   [0, k_max_wire_time_ns] (net/wire_time.hpp).
 WorldState decodeWelcomeWorld(std::vector<std::byte> const& datagram);
 /// \brief The map generation a Welcome names (throws on a wrong type or a cut-short header).
 std::uint32_t decodeWelcomeMapGeneration(std::vector<std::byte> const& datagram);

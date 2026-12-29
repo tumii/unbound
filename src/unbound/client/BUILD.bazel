@@ -155,7 +155,7 @@ cc_test(
 )
 
 # Own actions reconciled from the predicted history: complete, incomplete and missed applies,
-# verdicts and endOwnRound against an uninterrupted twin.
+# verdicts and endRound against an uninterrupted twin.
 cc_test(
     name = "own_reconcile_test",
     srcs = ["own_reconcile_test.cc"],
