@@ -1480,11 +1480,13 @@ class GameHost {
     /// \detail Each row's `name`/`present` are `GameServer::nameOf`/`isPresent` for that row's own
     ///   agent id (the name truncated to `k_max_player_name_bytes`, byte-wise). Each row's `role`
     ///   is GameServer::agentRole(id).value_or(PlayerRole::k_flex).
-    ///   Every connected joiner that has spawned owns exactly one row, under its current agent id,
-    ///   with `present == true`, from the first tick() after that spawn on. The spawn itself
-    ///   creates no row: a first body placed between two ticks, or at the end of a tick() by a
-    ///   held request (see "Team request limit"), has none until the next tick() has run, unless a
-    ///   released row of the same uid is folded into one before.
+    ///   A connected joiner owns at most one row, under its current agent id, with
+    ///   `present == true`. The row appears with the first tick() that steps a world holding the
+    ///   joiner's body, or with an earlier event that names the joiner, and stays from then on.
+    ///   The spawn itself creates no row: a first body placed between two ticks, or at the end of
+    ///   a tick() by a held request (see "Team request limit"), has none until the next tick() has
+    ///   run, unless a released row of the same uid is folded into one before. changeMap() empties
+    ///   the table; a row then comes back the same way on the new map.
     ///   Two live connections announcing the same non-zero uid each own
     ///   their own present row. Once every earlier connection with that uid has been released
     ///   (timeout or stale-uid takeover), the uid has exactly one row: the live connection's,
