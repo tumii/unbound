@@ -18,6 +18,7 @@
 #include "src/unbound/net/channel.hpp"
 #include "src/unbound/net/fragment.hpp"
 #include "src/unbound/net/peer.hpp"
+#include "src/unbound/net/siphash.hpp"
 #include "src/unbound/platform/socket_types.hpp"
 #include "unbound/game/player_limit.hpp"
 
@@ -51,12 +52,14 @@ namespace unbound {
 ///     given byte (the app's Hello) may admit a new peer, and every other
 ///     stranger datagram is dropped -- so a stray packet can neither open a slot
 ///     nor reach the protocol layer.
-///   - Admission token: every channel mints a random per-session secret at
+///   - Admission token: every channel mints a random 128-bit per-session secret at
 ///     construction; setLatchFilter turns on token enforcement for admission
 ///     (out-of-band queries require the token always). The token itself is NOT
 ///     one shared value -- it is bound to the sender's exact (address, port),
-///     so a token minted for one address is worthless presented from another
-///     (see m_session_secret and udp_channel.cpp's tokenForAddress). A Hello
+///     so a token minted for one address is worthless presented from another,
+///     and it is SipHash-2-4 of that address under the secret, so tokens do not
+///     give the secret away (see m_session_secret and udp_channel.cpp's
+///     tokenForAddress). A Hello
 ///     without the right trailing 8 bytes never allocates a Peer -- the socket
 ///     answers it directly (out-of-band, like a TCP SYN cookie) with that
 ///     address's own token instead, so a legitimate client's OWN channel
@@ -386,8 +389,9 @@ class UdpChannel : public Channel {
     std::uint64_t m_admission_drops = 0;  ///< see admissionDrops
     // See setQueryResponder: one responder per request first byte, keyed on it.
     std::unordered_map<std::uint8_t, std::function<std::vector<std::byte>()>> m_query_responders;
-    // The per-session secret admission tokens are derived from (see the class
-    // comment and udp_channel.cpp's tokenForAddress): minted once, up front,
+    // The per-session 128-bit secret, the SipHash-2-4 key admission tokens are
+    // derived with (see the class comment and udp_channel.cpp's
+    // tokenForAddress), never sent or logged: minted once, up front,
     // whether or not setLatchFilter ever turns on enforcement -- cheap, and
     // keeps the enable/disable logic entirely in one place (the latch check).
     // Server side only. Binding each token to (address, port) rather than
@@ -399,7 +403,7 @@ class UdpChannel : public Channel {
     // legitimate joiner. That residual is accepted; nothing short of
     // per-connection proof-of-work or an external identity system closes it,
     // and neither fits this prototype.
-    std::uint64_t m_session_secret;
+    SipHashKey m_session_secret;
     // Client side only: the token this channel has learned -- for ITS OWN
     // address -- from the server's out-of-band challenge reply, attached to
     // every outgoing datagram from then on. Unset until the first reply

@@ -26,6 +26,13 @@ cc_test(
     ],
 )
 
+# SipHash-2-4, the keyed hash of the admission token. Std only.
+cc_library(
+    name = "siphash",
+    hdrs = ["siphash.hpp"],
+    visibility = ["//visibility:public"],
+)
+
 cc_library(
     # ISSUE 26-07-29-00 Enable layering_check (fmt module layering, missing BUILD deps)
     name = "net",
@@ -42,6 +49,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":fragment",
+        ":siphash",
         "//src/unbound/platform:socket",
         "//src/unbound/platform:socket_os",
         "//src/unbound/platform:socket_types",
