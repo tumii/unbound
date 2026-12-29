@@ -12,6 +12,7 @@
 #include "gtest/gtest.h"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/snapshot_baselines.hpp"
+#include "src/unbound/net/wire_time.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/sync/record_delta.hpp"
 #include "src/unbound/sync/record_delta_oracle.hpp"
@@ -400,6 +401,25 @@ TEST(SnapshotIntakeStaleTest, AfterClearARememberedTickIsHeldAgain) {
     addAll(intake, tinyParts(20));
     EXPECT_EQ(intake.heldTicks(), Ticks{tickNs(tinyAt(20))});
     EXPECT_EQ(intake.rememberComplete(), Ticks{tickNs(tinyAt(20))});
+}
+
+TEST(SnapshotIntakeTest, APartWithATimeOutsideTheWiresRangeThrowsAndIsNotHeld) {
+    WorldState const w = tinyAt(10);
+    Datagrams const parts = partsOf(nullptr, w, k_one_per_agent);
+    SnapshotIntake intake;
+    for (std::int64_t const t : {std::int64_t{-1}, k_max_wire_time_ns + 1}) {
+        SnapshotPartHeader tick = decodeSnapshotPartHeader(parts[0]);
+        SnapshotPartHeader base = tick;
+        tick.tick_ns = t;
+        base.base_tick_ns = t;
+        for (SnapshotPartHeader const& h : {tick, base}) {
+            EXPECT_THROW(intake.add(encodeSnapshotPart(h, decodeSnapshotPartDelta(parts[0]))),
+                         std::runtime_error);
+            EXPECT_EQ(intake.heldTicks(), Ticks{});
+        }
+    }
+    for (std::vector<std::byte> const& part : parts) intake.add(part);
+    expectViewed(intake.takeNewest(0), w, true);
 }
 
 TEST(SnapshotIntakeSizeTest, ADatagramLongerThanThePartBoundThrowsAndIsNotHeld) {

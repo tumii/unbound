@@ -27,6 +27,7 @@
 #include "src/unbound/net/reliable_bundle.hpp"
 #include "src/unbound/net/snapshot_intake.hpp"
 #include "src/unbound/net/udp_channel.hpp"
+#include "src/unbound/net/wire_time.hpp"
 #include "src/unbound/replay/settings.hpp"
 #include "src/unbound/rules/spawn_state.hpp"
 #include "src/unbound/server/game_host.hpp"
@@ -88,6 +89,7 @@ class Relay {
     std::optional<std::uint32_t> welcomed;     // the nonce the newest Welcome to it answers
     std::optional<std::uint64_t> token;        // the client's, from its newest real challenge
     std::function<void(Bytes&)> edits_hello;   // changes each Hello on its way
+    std::function<void(Bytes const&)> ahead;   // called before a datagram goes to the client
     std::function<void(Bytes const&)> behind;  // called when a datagram has gone to the client
 
     bool open(std::uint16_t host_port) {
@@ -121,6 +123,7 @@ class Relay {
                 }
             }
             if (starts(d, MessageType::k_welcome)) welcomed = decodeWelcomeStreamEpoch(d);
+            if (ahead) ahead(d);
             toClient(d);
             if (behind) behind(d);
         }
@@ -413,6 +416,23 @@ TEST_F(ClientHostTagTest, AForgedChallengeRightBehindTheWelcomeDoesNotSpoilTheJo
     ASSERT_TRUE(until([&] { return hasBody(); })) << "the client never got a body";
     ASSERT_TRUE(forged) << "test setup: no plain Welcome passed the relay";
     expectItTakesNewSnapshots();
+}
+
+// Someone who reads the traffic can tag what he sends. "Connected" would prove nothing: a client
+// that took the forged Welcome would be connected too, and refuse every honest one as older.
+TEST_F(ClientHostTagTest, SmokeAForgedWelcomeOfAnImpossibleTimeDoesNotSpoilTheJoin) {
+    bool forged = false;
+    m_relay.ahead = [&](Bytes const& d) {
+        if (forged || !starts(d, MessageType::k_welcome)) return;
+        forged = true;
+        WorldState world = m_host->state();
+        world.tick = tickFromNanos(k_max_wire_time_ns + 1);
+        m_relay.signedToClient(
+            encodeWelcome(decodeWelcomeAgentId(d), world, decodeWelcomeMapGeneration(d),
+                          decodeWelcomeStreamEpoch(d), decodeWelcomeActionSeqFloor(d)));
+    };
+    ASSERT_NO_FATAL_FAILURE(play());
+    EXPECT_TRUE(forged) << "test setup: no plain Welcome passed the relay";
 }
 
 // A k_reliable without a whole epoch does not stand in for the host.

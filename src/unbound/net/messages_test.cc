@@ -1284,6 +1284,36 @@ TEST(MessagesTest, ServerInfoRoundTrips) {
     EXPECT_THROW(decodeServerInfo(request), std::runtime_error);
 }
 
+// Times on both sides of the ends of what a client takes from a host.
+constexpr std::int64_t k_good_times[] = {0, k_max_wire_time_ns};
+constexpr std::int64_t k_bad_times[] = {-1, k_max_wire_time_ns + 1,
+                                        std::numeric_limits<std::int64_t>::min(),
+                                        std::numeric_limits<std::int64_t>::max()};
+
+TEST(MessagesTest, APongStampOutsideTheWiresRangeIsRejected) {
+    for (std::int64_t const t : k_good_times) EXPECT_EQ(decodePong(encodePong(t)), t);
+    for (std::int64_t const t : k_bad_times) {
+        EXPECT_THROW(decodePong(encodePong(t)), std::runtime_error) << t;
+    }
+}
+
+TEST(MessagesTest, APingStampRoundTripsAtAnyValue) {
+    for (std::int64_t const t : k_good_times) EXPECT_EQ(decodePing(encodePing(t)), t);
+    for (std::int64_t const t : k_bad_times) EXPECT_EQ(decodePing(encodePing(t)), t);
+}
+
+TEST(MessagesTest, AWelcomeWhoseWorldTickIsOutsideTheWiresRangeIsRejected) {
+    WorldState world = makeWorld();
+    for (std::int64_t const t : k_good_times) {
+        world.tick = tickFromNanos(t);
+        EXPECT_EQ(toNanos(decodeWelcomeWorld(encodeWelcome(3, world)).tick), t);
+    }
+    for (std::int64_t const t : k_bad_times) {
+        world.tick = tickFromNanos(t);
+        EXPECT_THROW(decodeWelcomeWorld(encodeWelcome(3, world)), std::runtime_error) << t;
+    }
+}
+
 TEST(MessagesTest, PingPongRoundTripsAndRejectsCrossDecoding) {
     std::vector<std::byte> const ping = encodePing(0x1122334455667788LL);
     EXPECT_EQ(messageType(ping), MessageType::k_ping);
@@ -3192,6 +3222,29 @@ TEST(SnapshotPartTest, HeaderRoundTripsAcrossItsClasses) {
         std::vector<std::byte> const dg = encodeSnapshotPart(h, someDelta());
         EXPECT_EQ(decodeSnapshotPartHeader(dg), h);
         EXPECT_EQ(static_cast<MessageType>(dg.at(0)), MessageType::k_snapshot_part);
+    }
+}
+
+TEST(SnapshotPartTest, RejectsATickOrABaseOutsideTheWiresRange) {
+    std::vector<std::byte> const delta{std::byte{7}, std::byte{8}};
+    auto const headers = [](std::int64_t t) {
+        return std::vector<SnapshotPartHeader>{
+            {.tick_ns = t}, {.tick_ns = t, .base_tick_ns = 5}, {.tick_ns = 5, .base_tick_ns = t}};
+    };
+    for (std::int64_t const t : k_good_times) {
+        for (SnapshotPartHeader const& h : headers(t)) {
+            std::vector<std::byte> const dg = encodeSnapshotPart(h, delta);
+            EXPECT_EQ(decodeSnapshotPartHeader(dg), h) << t;
+            EXPECT_EQ(decodeSnapshotPartDelta(dg), delta) << t;
+        }
+    }
+    for (std::int64_t const t : k_bad_times) {
+        for (SnapshotPartHeader const& h : headers(t)) {
+            SCOPED_TRACE(h.tick_ns == t ? "the tick" : "the base");
+            std::vector<std::byte> const dg = encodeSnapshotPart(h, delta);
+            EXPECT_THROW((void)decodeSnapshotPartHeader(dg), std::runtime_error) << t;
+            EXPECT_THROW((void)decodeSnapshotPartDelta(dg), std::runtime_error) << t;
+        }
     }
 }
 

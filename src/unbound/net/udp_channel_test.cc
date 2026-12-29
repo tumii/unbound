@@ -1160,6 +1160,52 @@ std::unique_ptr<UdpChannel> latchedServer() {
     return server;
 }
 
+TEST(UdpChannelAdmissionTest, ATokenIsOneAddressesAndOneChannelsOwn) {
+    std::unique_ptr<UdpChannel> server;
+    std::unique_ptr<UdpChannel> other_server;
+    try {
+        server = latchedServer();
+        other_server = latchedServer();
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback UDP available here: " << e.what();
+    }
+    RawUdpSocket a;
+    RawUdpSocket b;
+    ASSERT_TRUE(a.open());
+    ASSERT_TRUE(b.open());
+    // nullopt unless the answer is the plain 9-byte challenge.
+    std::optional<std::vector<std::byte>> const hello = tokenedHello(*server, a);
+    ASSERT_TRUE(hello.has_value());
+    EXPECT_EQ(tokenedHello(*server, a), hello) << "the same address got another token";
+    std::optional<std::vector<std::byte>> const other_port = tokenedHello(*server, b);
+    ASSERT_TRUE(other_port.has_value());
+    EXPECT_NE(other_port, hello);
+    std::optional<std::vector<std::byte>> const other_channel = tokenedHello(*other_server, a);
+    ASSERT_TRUE(other_channel.has_value());
+    EXPECT_NE(other_channel, hello);
+}
+
+TEST(UdpChannelAdmissionTest, ATokenFromBeforeAMoveStillAdmitsItsAddress) {
+    std::unique_ptr<UdpChannel> server;
+    try {
+        server = latchedServer();
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback UDP available here: " << e.what();
+    }
+    RawUdpSocket raw;
+    ASSERT_TRUE(raw.open());
+    std::optional<std::vector<std::byte>> const hello = tokenedHello(*server, raw);
+    ASSERT_TRUE(hello.has_value());
+
+    UdpChannel constructed(std::move(*server));
+    EXPECT_EQ(tokenedHello(constructed, raw), hello);
+    EXPECT_EQ(helloOnce(constructed, raw, *hello), HelloOutcome::k_admitted);
+    UdpChannel assigned(0);
+    assigned = std::move(constructed);
+    EXPECT_EQ(tokenedHello(assigned, raw), hello);
+    EXPECT_EQ(helloOnce(assigned, raw, *hello), HelloOutcome::k_admitted);
+}
+
 // One pair is admitted k_admissions_per_window times; the next Hello is dropped with no peer and
 // no reply, and only counted.
 TEST(UdpChannelAdmissionTest, APairIsAdmittedUpToTheWindowLimitThenDropped) {

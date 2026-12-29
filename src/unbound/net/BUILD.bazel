@@ -33,6 +33,16 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 
+cc_test(
+    name = "siphash_test",
+    srcs = ["siphash_test.cc"],
+    deps = [
+        ":siphash",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     # ISSUE 26-07-29-00 Enable layering_check (fmt module layering, missing BUILD deps)
     name = "net",
@@ -121,9 +131,6 @@ cc_test(
     ],
 )
 
-# The wire protocol (type-tagged datagrams) layered on top of a Channel. Kept
-# separate from ":net" so the transport (Channel/sockets) stays game-agnostic;
-# this target knows about WorldState/PlayerInputState via serialization.
 # The range of the times a client takes from a host. Std only.
 cc_library(
     name = "wire_time",
@@ -131,6 +138,19 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 
+cc_test(
+    name = "wire_time_test",
+    srcs = ["wire_time_test.cc"],
+    deps = [
+        ":wire_time",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The wire protocol (type-tagged datagrams) layered on top of a Channel. Kept
+# separate from ":net" so the transport (Channel/sockets) stays game-agnostic;
+# this target knows about WorldState/PlayerInputState via serialization.
 cc_library(
     name = "messages",
     srcs = ["messages.cpp"],
@@ -287,7 +307,6 @@ cc_test(
     ],
 )
 
-# Smoke: a retrying (address, port) across two admission windows; waits one window out.
 # A plain loopback UDP socket for tests that forge or read datagrams on the wire.
 cc_library(
     name = "raw_udp_socket",
@@ -301,6 +320,7 @@ cc_library(
     ],
 )
 
+# Smoke: a retrying (address, port) across two admission windows; waits one window out.
 cc_test(
     name = "udp_admission_smoke_test",
     srcs = ["udp_admission_smoke_test.cc"],
@@ -352,6 +372,7 @@ cc_test(
         ":raw_udp_socket",
         ":reliable_bundle",
         ":snapshot_intake",
+        ":wire_time",
         "//src/unbound/audio:sound_queue",
         "//src/unbound/replay:settings",
         "//src/unbound/rules:spawn_state",
@@ -794,6 +815,7 @@ cc_test(
         ":messages",
         ":snapshot_baselines",
         ":snapshot_intake",
+        ":wire_time",
         "//src/unbound/physics:sim",
         "//src/unbound/physics:types",
         "//src/unbound/sync:record_delta",
