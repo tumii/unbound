@@ -64,6 +64,22 @@ cc_library(
     ],
 )
 
+# Pairs of discs that meet in the air, an end no client foresees.
+cc_library(
+    name = "meeting_discs",
+    testonly = True,
+    hdrs = ["meeting_discs.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":net_test_util",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/state:projectile",
+        "//unbound/state:world",
+    ],
+)
+
 # A test client's cadence-snapshot receiver over net:snapshot_intake.
 cc_library(
     name = "snapshot_receiver",

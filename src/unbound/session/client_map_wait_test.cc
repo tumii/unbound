@@ -49,6 +49,7 @@
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/sync/latched_input_buffer.hpp"
 #include "src/unbound/sync/snapshot_buffer.hpp"
+#include "src/unbound/testing/meeting_discs.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -840,26 +841,9 @@ TEST_F(MisdatedListingClientTest, AListingOfAnotherMapGenerationIsDropped) {
 // client foresees their end, since it flies each round by itself.
 class MeetingDiscsClientTest : public ClientMapWaitTest {
    protected:
-    static constexpr std::uint64_t k_absent_owner = 99;
     MeetingDiscsClientTest() {
-        for (std::int64_t ticks = 100; ticks <= 500; ticks += 10) addMeetingDiscs(ticks);
-    }
-    // Two discs on their way to meet `ticks` ticks after the start.
-    void addMeetingDiscs(std::int64_t ticks) {
-        constexpr std::int64_t k_speed_mm_s = 10'000;
-        std::int64_t const reach_mm = k_speed_mm_s * ticks * k_physics_tick_ns / 1'000'000'000;
-        for (std::int64_t const side : {-1, 1}) {
-            ProjectileState p;
-            p.spawn.id = (k_absent_owner << 32) | m_start_world.projectiles.size();
-            p.spawn.owner = k_absent_owner;
-            p.spawn.weapon = weapon::WeaponType::k_disc_launcher_m;
-            p.spawn.origin = Vec3Point<ExactLength>{(side * reach_mm - 300'000) * mm, 0 * mm,
-                                                    (400'000 + 1'000 * ticks) * mm};
-            p.live.position = p.spawn.origin;
-            p.live.prev_position = p.spawn.origin;
-            p.live.velocity =
-                Vec3<ExactSpeed>{-side * k_speed_mm_s * mm / s, 0 * mm / s, 0 * mm / s};
-            m_start_world.projectiles.push_back(p);
+        for (std::int64_t ticks = 100; ticks <= 500; ticks += 10) {
+            addMeetingDiscs(m_start_world, ticks);
         }
     }
     [[nodiscard]] std::set<std::uint64_t> hostRounds() const {

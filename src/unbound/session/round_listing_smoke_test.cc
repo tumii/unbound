@@ -27,6 +27,7 @@
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/session/joiner_link.hpp"
 #include "src/unbound/sync/serialization.hpp"
+#include "src/unbound/testing/meeting_discs.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/testing/snapshot_receiver.hpp"
 #include "src/unbound/world/chat.hpp"
@@ -34,10 +35,8 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
-#include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/remote_round.hpp"
-#include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/projectile.hpp"
@@ -49,7 +48,6 @@ namespace unbound {
 namespace {
 
 constexpr std::uint64_t k_shooter = 100;
-constexpr std::uint64_t k_absent_owner = 99;
 
 using Positions = std::map<std::uint64_t, Vec3Point<ExactLength>>;
 
@@ -62,26 +60,6 @@ PlayerInputState firingAt(std::int64_t x_mm, std::int64_t z_mm) {
     in.controls.aim_target =
         Vec3Point<ExactLength>{exactLengthFromMm(x_mm), 0 * mm, exactLengthFromMm(z_mm)};
     return in;
-}
-
-/// \brief Two discs of an absent agent high up, on their way to meet `ticks` ticks from now: their
-///   end no client foresees, since it flies each round by itself.
-// ISSUE 26-12-24-07 Two test helpers exist twice
-void addMeetingDiscs(WorldState& w, std::int64_t ticks) {
-    constexpr std::int64_t k_speed_mm_s = 10'000;
-    std::int64_t const reach_mm = k_speed_mm_s * ticks * k_physics_tick_ns / 1'000'000'000;
-    for (std::int64_t const side : {-1, 1}) {
-        ProjectileState p;
-        p.spawn.id = (k_absent_owner << 32) | w.projectiles.size();
-        p.spawn.owner = k_absent_owner;
-        p.spawn.weapon = weapon::WeaponType::k_disc_launcher_m;
-        p.spawn.origin = Vec3Point<ExactLength>{(side * reach_mm - 300'000) * mm, 0 * mm,
-                                                (400'000 + 1'000 * ticks) * mm};
-        p.live.position = p.spawn.origin;
-        p.live.prev_position = p.spawn.origin;
-        p.live.velocity = Vec3<ExactSpeed>{-side * k_speed_mm_s * mm / s, 0 * mm / s, 0 * mm / s};
-        w.projectiles.push_back(p);
-    }
 }
 
 /// \brief The host and one client over a loopback link; the client's world runs at the host's tick.
