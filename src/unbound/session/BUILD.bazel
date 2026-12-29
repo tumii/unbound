@@ -1192,6 +1192,7 @@ cc_library(
         "//src/unbound/audio:sound_queue",
         "//src/unbound/net:delay_stream",
         "//src/unbound/net:messages",
+        "//src/unbound/net:wire_time",
         "//src/unbound/render:api",
         "//src/unbound/replay:format",
         "//src/unbound/replay:playback",

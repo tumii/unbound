@@ -493,7 +493,7 @@ inline constexpr std::size_t k_snapshot_part_header_max_bytes =
 ///   [zigzag varint (tick_ns - *base_tick_ns), present iff flags bit 0] |
 ///   varint (actions_received + 1) | u8 index | u8 count | varint map_generation |
 ///   [zigzag varint uplink_slack_ticks, present iff flags bit 2]`, then `delta`
-///   verbatim. Differences and the +1 wrap in 64 bits, so every value round-trips and
+///   verbatim. Differences and the +1 wrap in 64 bits, so every value can be encoded and
 ///   k_every_action_received is the one byte 0.
 /// \detail Flags bit 0 is has_base. Flags bit k (1 <= k <= 7) marks optional field k; present
 ///   optional fields follow map_generation in ascending bit order, before the delta. A decoder
@@ -515,11 +515,13 @@ std::vector<std::byte> encodeSnapshotPart(SnapshotPartHeader const& header,
 ///   k_snapshot_part_header_max_bytes. Pure.
 [[nodiscard]] std::size_t snapshotPartHeaderBytes(SnapshotPartHeader const& header);
 /// \brief The header of a k_snapshot_part datagram; decode(encode(h, d)) == h for every h meeting
-///   encodeSnapshotPart's precondition.
+///   encodeSnapshotPart's precondition whose tick_ns and present base_tick_ns lie in
+///   [0, k_max_wire_time_ns] (net/wire_time.hpp).
 /// \throws std::runtime_error when the datagram is not k_snapshot_part, ends inside the header
 ///   (the uplink slack field included), has a flags bit set that names no defined field (bits 1
 ///   and 3-7 in this build), a malformed varint, a map_generation above UINT32_MAX,
-///   an uplink slack outside [-127, 127], count 0, or index >= count.
+///   an uplink slack outside [-127, 127], count 0, index >= count, or a tick_ns or a present
+///   base_tick_ns outside [0, k_max_wire_time_ns].
 [[nodiscard]] SnapshotPartHeader decodeSnapshotPartHeader(std::vector<std::byte> const& datagram);
 /// \brief The delta of a k_snapshot_part datagram: every byte after its header (possibly none).
 /// \throws std::runtime_error as decodeSnapshotPartHeader.
@@ -770,6 +772,9 @@ MessageType messageType(std::vector<std::byte> const& datagram);
 ///   or its payload is truncated.
 std::uint64_t decodeWelcomeAgentId(std::vector<std::byte> const& datagram);
 /// \brief The reduced world of a Welcome (see encodeWelcome), decoded by deserializeWorldState.
+/// \throws std::runtime_error on another type, a truncated datagram, whatever
+///   deserializeWorldState rejects, or a world tick outside [0, k_max_wire_time_ns]
+///   (net/wire_time.hpp).
 WorldState decodeWelcomeWorld(std::vector<std::byte> const& datagram);
 /// \brief The map generation a Welcome names (throws on a wrong type or a cut-short header).
 std::uint32_t decodeWelcomeMapGeneration(std::vector<std::byte> const& datagram);
@@ -806,7 +811,12 @@ std::uint64_t decodeSnapshotActionsReceived(std::vector<std::byte> const& datagr
 ///   k_max_wire_coordinate_mm ("net message: coordinate out of range"), or a hold_until_release
 ///   byte other than 0 or 1. A reserve_only byte other than 0 reads as true.
 SpawnRequestData decodeSpawnRequest(std::vector<std::byte> const& datagram);
+/// \brief The stamp of a k_ping datagram, any value.
+/// \throws std::runtime_error on another type or a truncated datagram.
 std::int64_t decodePing(std::vector<std::byte> const& datagram);
+/// \brief The stamp of a k_pong datagram.
+/// \throws std::runtime_error on another type, a truncated datagram, or a stamp outside
+///   [0, k_max_wire_time_ns] (net/wire_time.hpp).
 std::int64_t decodePong(std::vector<std::byte> const& datagram);
 /// \brief The identity a k_player_info datagram carries: `agent_id` 0, both colours with alpha
 ///   255, the gender as sent. Throws std::runtime_error on a wrong type byte, a truncated body

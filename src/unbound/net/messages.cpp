@@ -12,6 +12,7 @@
 #include <utility>
 
 #include "src/unbound/net/fragment.hpp"
+#include "src/unbound/net/wire_time.hpp"
 #include "src/unbound/sync/actions_batch.hpp"
 #include "src/unbound/sync/controls_batch.hpp"
 #include "src/unbound/sync/serialization.hpp"
@@ -229,7 +230,11 @@ WorldState decodeWelcomeWorld(std::vector<std::byte> const& datagram) {
     if (datagram.size() < 1 + 8 + 4 + 4) throw std::runtime_error("net message: truncated welcome");
     std::size_t pos = 1 + 8 + 4 + 4;
     static_cast<void>(readVarint(datagram, pos));
-    return deserializeWorldState(payloadOf(datagram, pos));
+    WorldState world = deserializeWorldState(payloadOf(datagram, pos));
+    if (!isWireTime(toNanos(world.tick))) {
+        throw std::runtime_error("net message: welcome tick out of range");
+    }
+    return world;
 }
 
 std::uint32_t decodeWelcomeMapGeneration(std::vector<std::byte> const& datagram) {
@@ -343,7 +348,9 @@ std::int64_t decodePing(std::vector<std::byte> const& datagram) {
     return decodeStamped(datagram, MessageType::k_ping);
 }
 std::int64_t decodePong(std::vector<std::byte> const& datagram) {
-    return decodeStamped(datagram, MessageType::k_pong);
+    std::int64_t const stamp = decodeStamped(datagram, MessageType::k_pong);
+    if (!isWireTime(stamp)) throw std::runtime_error("net message: pong stamp out of range");
+    return stamp;
 }
 
 namespace {
@@ -405,10 +412,14 @@ std::pair<SnapshotPartHeader, std::size_t> readSnapshotPartHeader(
         throw std::runtime_error("net message: snapshot part flags name an unknown field");
     SnapshotPartHeader header;
     header.tick_ns = readZigzagVarint(bytes, pos);
+    if (!isWireTime(header.tick_ns))
+        throw std::runtime_error("net message: snapshot part tick out of range");
     if ((flags & 1U) != 0) {
         std::uint64_t const back = static_cast<std::uint64_t>(readZigzagVarint(bytes, pos));
         header.base_tick_ns =
             static_cast<std::int64_t>(static_cast<std::uint64_t>(header.tick_ns) - back);
+        if (!isWireTime(*header.base_tick_ns))
+            throw std::runtime_error("net message: snapshot part base tick out of range");
     }
     header.actions_received = readVarint(bytes, pos) - 1;
     if (pos + 2 > datagram.size()) throw std::runtime_error("net message: truncated snapshot part");

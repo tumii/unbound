@@ -66,7 +66,7 @@ struct RoundTripNs {
 /// \brief The predicted target after a snapshot of `snapshot_ns` is applied:
 ///   `clamp(target_ns, snapshot_ns + stamp_ticks*tick, snapshot_ns + max(stamp_ticks,
 ///   k_max_lead_ticks)*tick)`, tick = k_physics_tick_ns. Pure.
-/// \pre `stamp_ticks >= 0`; `snapshot_ns` and `target_ns` are at most 2^62.
+/// \pre `stamp_ticks` in [0, 2*k_lead_cap_ticks]; `snapshot_ns` in [0, 2^62]; any `target_ns`.
 /// \detail A target below the floor is raised to it (the lead grows at once); one above the
 ///   ceiling is lowered to it (a stall or drift); anything between is kept, so a stamp lead that
 ///   fell does not lower the actual lead.

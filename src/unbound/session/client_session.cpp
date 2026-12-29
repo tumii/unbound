@@ -430,12 +430,14 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                     // ISSUE 26-12-22-25 A join can hang when the Welcome comes before a session
                     // info of another map
                     if (!welcomeRestartsStream(joiner_link, epoch)) continue;
+                    // Whatever can throw comes before the epoch is adopted: a refused Welcome
+                    // must leave a later one of the same epoch welcome.
+                    WorldState world = decodeWelcomeWorld(datagram);
+                    std::uint64_t const action_seq_floor = decodeWelcomeActionSeqFloor(datagram);
                     joiner_link.stream_epoch = epoch;
                     joiner_link.local_id = decodeWelcomeAgentId(datagram);
                     setClientReplayViewer(replay, joiner_link.local_id);
-                    WorldState world = decodeWelcomeWorld(datagram);
-                    next_action_seq =
-                        std::max(next_action_seq, decodeWelcomeActionSeqFloor(datagram));
+                    next_action_seq = std::max(next_action_seq, action_seq_floor);
                     client.emplace(shared_active_map(), joiner_link.local_id, world,
                                    k_input_log_capacity, next_action_seq);
                     client->setRemoteRoundSource(RemoteRoundSource::k_feed);
@@ -1024,8 +1026,6 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         own_round_offsets.reset();
                         remote_corrections.reset();
                         remote_looks.reset();
-                        // ISSUE 26-12-24-06 A server can overflow the client's arithmetic with a
-                        // pong stamp or a world tick
                         target_ns = world_ns + stamp_ticks * k_tick_ns;
                         lead_shedder.reset();
                         link.send(player_info_msg);  // (re)announce our identity
@@ -1200,8 +1200,6 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                             std::chrono::duration_cast<std::chrono::nanoseconds>(
                                 now_tp.time_since_epoch())
                                 .count();
-                        // ISSUE 26-12-24-06 A server can overflow the client's arithmetic with a
-                        // pong stamp or a world tick
                         std::int64_t const sample_ns = now_epoch_ns - decodePong(datagram);
                         if (sample_ns >= 0) {
                             reliable.addRttSample(pingRttTicks(sample_ns));

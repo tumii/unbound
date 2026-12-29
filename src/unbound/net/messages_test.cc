@@ -17,6 +17,7 @@
 #include "gtest/gtest.h"
 #include "src/unbound/net/fragment.hpp"
 #include "src/unbound/net/reliable_ack.hpp"
+#include "src/unbound/net/wire_time.hpp"
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/sync/actions_batch.hpp"
 #include "src/unbound/sync/controls_batch.hpp"
@@ -1288,9 +1289,9 @@ TEST(MessagesTest, PingPongRoundTripsAndRejectsCrossDecoding) {
     EXPECT_EQ(messageType(ping), MessageType::k_ping);
     EXPECT_EQ(decodePing(ping), 0x1122334455667788LL);
 
-    std::vector<std::byte> const pong = encodePong(-42);
+    std::vector<std::byte> const pong = encodePong(k_max_wire_time_ns);
     EXPECT_EQ(messageType(pong), MessageType::k_pong);
-    EXPECT_EQ(decodePong(pong), -42);
+    EXPECT_EQ(decodePong(pong), k_max_wire_time_ns);
 
     EXPECT_THROW(decodePong(ping), std::runtime_error);  // a ping is not a pong
     EXPECT_THROW(decodePing(pong), std::runtime_error);
@@ -3175,7 +3176,7 @@ TEST(SnapshotPartTest, HeaderRoundTripsAcrossItsClasses) {
          .actions_received = 9,
          .index = 0,
          .count = 1},
-        {.tick_ns = -5, .base_tick_ns = -10, .actions_received = 0, .index = 254, .count = 255},
+        {.tick_ns = 0, .base_tick_ns = 1, .actions_received = 0, .index = 254, .count = 255},
         {.tick_ns = 7,
          .base_tick_ns = std::nullopt,
          .actions_received = 1,
@@ -3258,17 +3259,17 @@ TEST(SnapshotPartTest, MapGenerationRoundTripsAtZeroOneAndTheMaximum) {
     }
 }
 
-/// Headers across the classes of every field: ticks at 0, negative and both extremes; base absent,
-/// equal to the tick, after it and at the opposite extreme; actions_received at 0, all and
-/// UINT64_MAX - 1; generation at 0 and UINT32_MAX; index and count at their extremes.
+/// Headers across the classes of every field: ticks at and beside both ends of the wire's range;
+/// base absent, equal to the tick, beside it and at the opposite end; actions_received at 0, all
+/// and UINT64_MAX - 1; generation at 0 and UINT32_MAX; index and count at their extremes.
 std::vector<SnapshotPartHeader> partHeaderMatrix() {
-    constexpr std::int64_t k_lo = std::numeric_limits<std::int64_t>::min();
-    constexpr std::int64_t k_hi = std::numeric_limits<std::int64_t>::max();
+    constexpr std::int64_t k_hi = k_max_wire_time_ns;
     constexpr std::uint64_t k_almost_all = std::numeric_limits<std::uint64_t>::max() - 1;
     std::vector<SnapshotPartHeader> out;
-    for (std::int64_t const tick : {std::int64_t{0}, std::int64_t{-12345}, k_hi, k_lo}) {
-        std::vector<std::optional<std::int64_t>> const bases{
-            std::nullopt, tick, tick == k_hi ? tick : tick + 1, tick < 0 ? k_hi : k_lo};
+    for (std::int64_t const tick : {std::int64_t{0}, std::int64_t{1}, k_hi - 1, k_hi}) {
+        std::vector<std::optional<std::int64_t>> const bases{std::nullopt, tick,
+                                                             tick == k_hi ? tick - 1 : tick + 1,
+                                                             tick <= 1 ? k_hi : std::int64_t{0}};
         for (std::optional<std::int64_t> const& base : bases) {
             for (std::uint64_t const actions :
                  {std::uint64_t{0}, k_every_action_received, k_almost_all}) {
@@ -3327,7 +3328,7 @@ TEST(SnapshotPartTest, HeaderBytesDoNotDependOnIndexOrCount) {
 /// Every varint at its longest: zigzag tick and base difference of 10 bytes,
 /// actions_received + 1 of 10 bytes, generation of 5 bytes, uplink slack of 2 bytes.
 SnapshotPartHeader extremePartHeader() {
-    return {.tick_ns = std::numeric_limits<std::int64_t>::min(),
+    return {.tick_ns = k_max_wire_time_ns,
             .base_tick_ns = 0,
             .actions_received = std::numeric_limits<std::uint64_t>::max() - 1,
             .index = 254,
