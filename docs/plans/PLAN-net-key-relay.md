@@ -1,9 +1,9 @@
 # PLAN-net-key-relay: tell clients about key changes before the next snapshot
 
 Status: draft (decided: not built; no coder reads this as a task. Complete and without open questions: `ready` starts it. "When to reopen" names the measurement that would change the decision)
-Branch: feature/netcode-review
+Branch: its own `feature/net-key-relay`
 Pair: high
-Backlog source: none; piece NR-10 of `docs/plans/PLAN-RUNWAY-netcode-review.md`, finding F3 of `/ai/unbound/docs/reports/2026-12-22-netcode-review.md` (untracked, main checkout). Needs NR-11 and NR-8 (`PLAN-net-compact-datagrams.md`) merged.
+Backlog source: none; finding F3 of `/ai/unbound/docs/reports/2026-12-22-netcode-review.md` (untracked, main checkout). What it needs is on `main`: the beam counter (called NR-11 below) and the compact datagrams (NR-8).
 Concept sources: none (netcode; no design row is touched)
 Owner of the plan: planner + developer. Coder, tester and reviewer read it; the orchestrator trims it as sections land.
 

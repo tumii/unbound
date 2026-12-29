@@ -91,6 +91,7 @@ inline constexpr std::array k_game_versions = {
     GameVersionRecord{{26, 52, 'A'}, 0x7cd39865533e2d6bULL, 0xe5632ae905aadc86ULL, 87},
     GameVersionRecord{{26, 52, 'B'}, 0xac05d477419d1032ULL, 0xaf485e939a4df20aULL, 88},
     GameVersionRecord{{26, 52, 'C'}, 0xb0b95827e35d456cULL, 0x73a55248cd1ff7d8ULL, 89},
+    GameVersionRecord{{26, 53, 'A'}, 0xa27bce140504434cULL, 0xf4e7191e57183c9cULL, 90},
 };
 static_assert(isGameVersionTableValid(k_game_versions));
 
