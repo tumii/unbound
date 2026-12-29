@@ -479,7 +479,7 @@ TEST(GameHostHardeningTest, ATeamRequestBurstAppliesTheBucketAtOnceAndTheNewestO
     EXPECT_EQ(rig.team(j.id), team_of(k_requests - 1)) << "and nothing after it";
 }
 
-TEST(GameHostHardeningTest, AnIdLessJoinersTeamRequestsAreNotLimited) {
+TEST(GameHostHardeningTest, AnIdLessJoinersNewestTeamRequestWaitsForARefillAndPlacesItsFirstBody) {
     HardeningRig rig;
     rig.host.setModeRules(rulesFor(ModeKind::k_tdm));
     auto owned = std::make_unique<TestJoiner>();
@@ -500,7 +500,11 @@ TEST(GameHostHardeningTest, AnIdLessJoinersTeamRequestsAreNotLimited) {
     rig.run(3);
     j.silent = false;
     j.channel->send(encodeSpawnRequest(requestAt(0)));
-    for (int t = 0; t < 20 && j.id == k_unspawned_agent_id; ++t) rig.step();
+    rig.run(k_team_refill_ticks - 10);
+    EXPECT_EQ(j.id, k_unspawned_agent_id) << "the spawn waits behind the held team request";
+    int const spawn_interval_ticks =
+        static_cast<int>(k_spawn_request_min_interval_ns / k_physics_tick_ns);
+    for (int t = 0; t < 10 + spawn_interval_ticks && j.id == k_unspawned_agent_id; ++t) rig.step();
     ASSERT_NE(j.id, k_unspawned_agent_id);
     ASSERT_NE(rig.body(j.id), nullptr);
     EXPECT_EQ(rig.body(j.id)->spawn.team_id, team_of(k_requests - 1));

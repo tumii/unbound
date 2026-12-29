@@ -1272,7 +1272,16 @@ void GameHost::resetTeamsForNewMode() {
         joiner.spawn_marker.reset();
         joiner.last_spawn_request.reset();
         joiner.deferred_spawn.reset();
-        joiner.deferred_team.reset();
+        // The client of a joiner without an id asks again only when its team is not kept.
+        bool const drops_held_team =
+            joiner.agent_id ||
+            (joiner.deferred_team && joiner.deferred_team->kind == TeamRequestKind::k_join_team &&
+             !kept(joiner.deferred_team->team_id));
+        if (drops_held_team) {
+            joiner.deferred_team.reset();
+        } else if (joiner.deferred_team) {
+            joiner.deferred_team->role = PlayerRole::k_flex;
+        }
     }
     if (m_local_player_is_playing && !kept(m_server.teamOf(k_ego_agent_id))) {
         m_server.assignSpectator(k_ego_agent_id);
@@ -1394,7 +1403,8 @@ void GameHost::changeMap(std::string map_name, GameMap map, WorldState initial) 
         joiner.spawn_marker.reset();
         joiner.last_spawn_request.reset();
         joiner.deferred_spawn.reset();
-        joiner.deferred_team.reset();
+        // Without an id the held request stays: its client may not ask again.
+        if (joiner.agent_id) joiner.deferred_team.reset();
         joiner.last_welcome_tick.reset();
         joiner.last_acked_ns.reset();
         joiner.uplink_slack.reset();
@@ -2238,12 +2248,9 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
             // Before its first spawn it has no id yet -- the funnel picks the
             // team first -- so the pick is held until addAgent mints one.
             TeamRequestData const request = decodeTeamRequest(datagram);
-            // ISSUE 26-12-24-01 Team requests before the first spawn are not rate limited
-            if (!joiner->agent_id) {
-                applyTeamRequest(*joiner, request);
-            } else if (joiner->deferred_team ||
-                       !joiner->team_bucket.take(static_cast<std::int64_t>(m_ticks_since_start) *
-                                                 k_physics_tick_ns)) {
+            if (joiner->deferred_team ||
+                !joiner->team_bucket.take(static_cast<std::int64_t>(m_ticks_since_start) *
+                                          k_physics_tick_ns)) {
                 joiner->deferred_team = request;
             } else {
                 applyTeamRequest(*joiner, request);
