@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <map>
 #include <optional>
+#include <stop_token>
 #include <utility>
 #include <vector>
 
@@ -791,6 +792,22 @@ TEST(SoundMixerVoiceBankTest, EachBankPlaysItsOwnClip) {
     ASSERT_LT(peak_of(2), 1.0F);
     EXPECT_NEAR(peak_of(1) / p0, 2.0F, 1e-3F);
     EXPECT_NEAR(peak_of(2) / p0, 4.0F, 1e-3F);
+}
+
+TEST(SoundMixerVoiceBankTest, AStopRequestedBeforeTheLoadLeavesEveryClipAbsent) {
+    VoiceBanks const banks = threeBanks(0.1F, 0.2F, 0.4F);
+    std::stop_source source;
+    SoundMixer loaded(k_rate, banks, source.get_token());
+    source.request_stop();
+    SoundMixer stopped(k_rate, banks, source.get_token());
+    for (std::uint8_t bank = 0; bank < 3; ++bank) {
+        loaded.push(radioLineInBank(bank));
+        stopped.push(radioLineInBank(bank));
+    }
+    EXPECT_TRUE(stopped.oneShotVoices().empty());
+    EXPECT_TRUE(allZero(stopped.renderChunk(k_t0, 50 * k_ms)));
+    EXPECT_FALSE(loaded.oneShotVoices().empty());
+    EXPECT_FALSE(allZero(loaded.renderChunk(k_t0, 50 * k_ms)));
 }
 
 TEST(SoundMixerVoiceBankTest, AnOutOfRangeBankIsDropped) {

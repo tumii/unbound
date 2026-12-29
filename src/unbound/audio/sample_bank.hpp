@@ -33,7 +33,7 @@ namespace unbound {
 ///   x = i * from_rate / to_rate: s = max(1, from_rate / to_rate); every input index j with
 ///   |x - j| < 32 * s is a tap; a j outside [0, n) reads the nearest end sample; tap weight
 ///   g(|x - j| / s) with g(t) = sinc(0.9 * t) * I0(8 * sqrt(1 - (t / 32)^2)) / I0(8) for t < 32;
-///   the weights of one output sum to 1. g is tabulated once per call and interpolated.
+///   the weights of one output sum to 1. g is tabulated once and interpolated.
 ///   Consequences the caller may rely on: a constant signal stays that constant (within 1e-6) at
 ///   every output sample, the ends included; a sine of frequency f <= 0.4 * min(from_rate,
 ///   to_rate) keeps its frequency and, more than 64 * s input samples from either end, its

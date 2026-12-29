@@ -24,7 +24,8 @@ class SnapshotBuffer;
 ///   `master_volume` (read fresh each poll), clipped to [-1, 1].
 /// \detail If no audio device is available it logs and returns (the game stays playable, just
 ///   silent). SDL's audio subsystem is init/quit inside here. `banks` is handed to the
-///   SoundMixer constructor.
+///   SoundMixer constructor together with `stop_token`, so a stop requested while the clips are
+///   resampled ends the thread after the clip in hand, before anything is rendered.
 ///   `tap` (nullable): while it is enabled, each poll renders one chunk at each time of
 ///   captureChunkTimes(mixer cursor, now) and pushes every chunk, after gain and clamp, to the
 ///   tap with that time; the device gets a chunk only while fewer than 10 chunks are queued on it.

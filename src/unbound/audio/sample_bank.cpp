@@ -123,7 +123,7 @@ std::vector<float> resampleBandLimited(std::span<float const> samples, int from_
         1, static_cast<std::size_t>(
                std::llround(static_cast<double>(samples.size()) * static_cast<double>(to_rate) /
                             static_cast<double>(from_rate))));
-    std::vector<double> const table = resampleKernelTable();
+    static std::vector<double> const k_table = resampleKernelTable();
     auto const last = static_cast<std::int64_t>(samples.size()) - 1;
     double const reach = k_resample_half_width * scale;
     std::vector<float> out(count);
@@ -139,7 +139,7 @@ std::vector<float> resampleBandLimited(std::span<float const> samples, int from_
             double const at = t * k_resample_table_per_unit;
             auto const entry = static_cast<std::size_t>(at);
             double const fraction = at - static_cast<double>(entry);
-            double const weight = table[entry] + (table[entry + 1] - table[entry]) * fraction;
+            double const weight = k_table[entry] + (k_table[entry + 1] - k_table[entry]) * fraction;
             weight_sum += weight;
             value_sum +=
                 weight * samples[static_cast<std::size_t>(std::clamp<std::int64_t>(j, 0, last))];

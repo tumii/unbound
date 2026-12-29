@@ -43,7 +43,8 @@ void runSoundThread(std::stop_token stop_token, SoundQueue* queue,
     }
     SDL_ResumeAudioStreamDevice(stream);
 
-    SoundMixer mixer(k_sound_sample_rate, *banks);
+    // ISSUE 26-12-29-00 No sound plays until every voice clip is resampled
+    SoundMixer mixer(k_sound_sample_rate, *banks, stop_token);
     constexpr int k_chunk_frames = k_sound_sample_rate / 100;
     constexpr int k_chunk_bytes = k_chunk_frames * 2 * static_cast<int>(sizeof(float));
     constexpr int k_target_buffered_chunks = 2;
