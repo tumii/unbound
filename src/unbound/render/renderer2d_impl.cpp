@@ -91,6 +91,7 @@ class Renderer2d final : public Renderer {
     ~Renderer2d() override {
         ImGui_ImplSDLRenderer3_Shutdown();
         ImGui_ImplSDL3_Shutdown();
+        // ISSUE 26-12-29-01 Closing the 2D renderer can take seconds
         if (m_renderer != nullptr) SDL_DestroyRenderer(m_renderer);
     }
 
