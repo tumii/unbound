@@ -17,6 +17,7 @@
 
 #include "gtest/gtest.h"
 #include "src/unbound/net/fragment.hpp"
+#include "src/unbound/net/raw_udp_socket.hpp"
 #include "src/unbound/platform/socket.hpp"
 #include "src/unbound/platform/socket_os.hpp"
 #include "src/unbound/platform/socket_types.hpp"
@@ -781,58 +782,6 @@ TEST(UdpChannelTest, FragmentsWithABadTokenFromAnAdmittedPeerAreDropped) {
     platform::closeSocket(fd);
 }
 
-// A raw loopback UDP socket for hand-made datagrams; closes on destruction.
-struct RawSocket {
-    platform::SocketHandle fd{};
-    std::vector<std::byte> buf = std::vector<std::byte>(65536);
-
-    RawSocket() = default;
-    RawSocket(RawSocket const&) = delete;
-    RawSocket& operator=(RawSocket const&) = delete;
-    ~RawSocket() {
-        if (platform::isValidSocket(fd)) platform::closeSocket(fd);
-    }
-
-    bool open() {
-        platform::initSockets();
-        fd = ::socket(AF_INET, SOCK_DGRAM, 0);
-        if (!platform::isValidSocket(fd)) return false;
-        sockaddr_in local{};
-        local.sin_family = AF_INET;
-        local.sin_port = 0;
-        if (::inet_pton(AF_INET, "127.0.0.1", &local.sin_addr) != 1) return false;
-        if (::bind(fd, reinterpret_cast<sockaddr*>(&local), sizeof(local)) != 0) return false;
-        return platform::setReceiveTimeout(fd, std::chrono::milliseconds{100});
-    }
-
-    std::uint16_t port() const {
-        sockaddr_in local{};
-        platform::SocketLen len = sizeof(local);
-        ::getsockname(fd, reinterpret_cast<sockaddr*>(&local), &len);
-        return ntohs(local.sin_port);
-    }
-
-    void sendTo(std::uint16_t to_port, std::vector<std::byte> const& d) const {
-        sockaddr_in to{};
-        to.sin_family = AF_INET;
-        to.sin_port = htons(to_port);
-        ::inet_pton(AF_INET, "127.0.0.1", &to.sin_addr);
-        ::sendto(fd, platform::sendBuffer(d.data()), platform::bufferLen(d.size()), 0,
-                 reinterpret_cast<sockaddr*>(&to), sizeof(to));
-    }
-
-    // One datagram, or nullopt after the receive timeout.
-    std::optional<std::vector<std::byte>> recv() {
-        sockaddr_in from{};
-        platform::SocketLen from_len = sizeof(from);
-        platform::SocketSSize const n =
-            ::recvfrom(fd, platform::recvBuffer(buf.data()), platform::bufferLen(buf.size()), 0,
-                       reinterpret_cast<sockaddr*>(&from), &from_len);
-        if (n < 0) return std::nullopt;
-        return std::vector<std::byte>(buf.begin(), buf.begin() + n);
-    }
-};
-
 constexpr std::uint8_t k_answered_query_byte = 0x42;
 constexpr std::uint8_t k_unanswered_query_byte = 0x43;
 
@@ -852,7 +801,7 @@ bool isChallenge(std::optional<std::vector<std::byte>> const& d) {
 }
 
 // Sends `datagram` from `raw`, lets `server` drain it, then reads one datagram at `raw`.
-std::optional<std::vector<std::byte>> exchange(UdpChannel& server, RawSocket& raw,
+std::optional<std::vector<std::byte>> exchange(UdpChannel& server, RawUdpSocket& raw,
                                                std::vector<std::byte> const& datagram) {
     raw.sendTo(server.localPort(), datagram);
     for (int i = 0; i < 50; ++i) {
@@ -874,8 +823,8 @@ TEST(UdpChannelTest, QueryDatagramsAreDroppedChallengedOrAnsweredByTheirToken) {
         } catch (std::exception const& e) {
             GTEST_SKIP() << "no loopback UDP available here: " << e.what();
         }
-        RawSocket a;
-        RawSocket b;
+        RawUdpSocket a;
+        RawUdpSocket b;
         ASSERT_TRUE(a.open());
         ASSERT_TRUE(b.open());
 
@@ -915,7 +864,7 @@ TEST(UdpChannelTest, QueryByteWithoutAResponderGetsNoReplyEvenWithAValidToken) {
         } catch (std::exception const& e) {
             GTEST_SKIP() << "no loopback UDP available here: " << e.what();
         }
-        RawSocket a;
+        RawUdpSocket a;
         ASSERT_TRUE(a.open());
         std::optional<std::vector<std::byte>> const challenge =
             exchange(*server, a, withTrailer(k_answered_query_byte, std::vector<std::byte>(8)));
@@ -932,7 +881,7 @@ TEST(UdpChannelTest, QueryByteWithoutAResponderGetsNoReplyEvenWithAValidToken) {
 // A raw socket stands in as the server and reads what sendQuery puts on the wire.
 TEST(UdpChannelTest, SendQueryAppendsZerosUntilAChallengeTeachesTheToken) {
     std::unique_ptr<UdpChannel> querier;
-    RawSocket raw_server;
+    RawUdpSocket raw_server;
     try {
         querier = std::make_unique<UdpChannel>(0);
     } catch (std::exception const& e) {
@@ -984,7 +933,7 @@ TEST(UdpChannelTest, SendQueryAppendsZerosUntilAChallengeTeachesTheToken) {
 
 TEST(UdpChannelTest, AChannelRefusingChallengesDropsThemAndKeepsItsToken) {
     std::unique_ptr<UdpChannel> querier;
-    RawSocket raw_server;
+    RawUdpSocket raw_server;
     try {
         querier = std::make_unique<UdpChannel>(0);
     } catch (std::exception const& e) {
@@ -1074,7 +1023,7 @@ TEST(UdpChannelTest, AChannelRefusingChallengesIsStillAnsweredByARealServerOnceI
 
 TEST(UdpChannelTest, SendQueryViolatingItsPreconditionSendsNothing) {
     std::unique_ptr<UdpChannel> querier;
-    RawSocket raw_server;
+    RawUdpSocket raw_server;
     try {
         querier = std::make_unique<UdpChannel>(0);
     } catch (std::exception const& e) {
@@ -1118,7 +1067,7 @@ TEST(UdpChannelTest, OneReceiveReadsAtMostItsCapAndLeavesTheRestQueued) {
     } catch (std::exception const& e) {
         GTEST_SKIP() << "no loopback UDP available here: " << e.what();
     }
-    RawSocket raw;
+    RawUdpSocket raw;
     ASSERT_TRUE(raw.open());
     std::size_t const sent = UdpChannel::k_max_datagrams_per_receive + 200;
     for (std::size_t i = 0; i < sent; ++i) raw.sendTo(server->localPort(), {std::byte{7}});
@@ -1153,7 +1102,7 @@ TEST(UdpChannelTest, VerifiedQueriesAreAnsweredAtMostTheWindowLimitPerAddress) {
     } catch (std::exception const& e) {
         GTEST_SKIP() << "no loopback UDP available here: " << e.what();
     }
-    RawSocket raw;
+    RawUdpSocket raw;
     ASSERT_TRUE(raw.open());
     std::optional<std::vector<std::byte>> const challenge =
         exchange(*server, raw, withTrailer(k_answered_query_byte, std::vector<std::byte>(8)));
@@ -1178,7 +1127,7 @@ TEST(UdpChannelTest, VerifiedQueriesAreAnsweredAtMostTheWindowLimitPerAddress) {
 // --- Admission limit per (address, port) -----------------------------------
 
 // The tokened Hello for `raw`'s own (address, port), learned from the server's challenge.
-std::optional<std::vector<std::byte>> tokenedHello(UdpChannel& server, RawSocket& raw) {
+std::optional<std::vector<std::byte>> tokenedHello(UdpChannel& server, RawUdpSocket& raw) {
     std::optional<std::vector<std::byte>> const challenge =
         exchange(server, raw, {std::byte{k_hello_byte}});
     if (!isChallenge(challenge)) return std::nullopt;
@@ -1189,7 +1138,7 @@ enum class HelloOutcome { k_admitted, k_dropped, k_nothing };
 
 // Sends `hello` from `raw` and pumps `server` until the Hello is admitted (its peer is then
 // disconnected, as a host does after a refusal) or counted as an admission drop.
-HelloOutcome helloOnce(UdpChannel& server, RawSocket& raw, std::vector<std::byte> const& hello) {
+HelloOutcome helloOnce(UdpChannel& server, RawUdpSocket& raw, std::vector<std::byte> const& hello) {
     std::uint64_t const admitted_before = server.admissions();
     std::uint64_t const dropped_before = server.admissionDrops();
     raw.sendTo(server.localPort(), hello);
@@ -1220,7 +1169,7 @@ TEST(UdpChannelAdmissionTest, APairIsAdmittedUpToTheWindowLimitThenDropped) {
     } catch (std::exception const& e) {
         GTEST_SKIP() << "no loopback UDP available here: " << e.what();
     }
-    RawSocket raw;
+    RawUdpSocket raw;
     ASSERT_TRUE(raw.open());
     std::optional<std::vector<std::byte>> const hello = tokenedHello(*server, raw);
     ASSERT_TRUE(hello.has_value());
@@ -1249,8 +1198,8 @@ TEST(UdpChannelAdmissionTest, AnotherPortOfTheSameAddressIsLimitedIndependently)
     } catch (std::exception const& e) {
         GTEST_SKIP() << "no loopback UDP available here: " << e.what();
     }
-    RawSocket first;
-    RawSocket second;
+    RawUdpSocket first;
+    RawUdpSocket second;
     ASSERT_TRUE(first.open());
     ASSERT_TRUE(second.open());
     std::optional<std::vector<std::byte>> const hello_first = tokenedHello(*server, first);
@@ -1321,9 +1270,9 @@ TEST(UdpChannelAdmissionTest, ANewPairIsDroppedWhileTheTableIsFullOfLiveWindows)
         GTEST_SKIP() << "no loopback UDP available here: " << e.what();
     }
     std::size_t const pairs = UdpChannel::k_admission_limit_entries + 1;
-    std::vector<std::unique_ptr<RawSocket>> sockets;
+    std::vector<std::unique_ptr<RawUdpSocket>> sockets;
     for (std::size_t i = 0; i < pairs; ++i) {
-        sockets.push_back(std::make_unique<RawSocket>());
+        sockets.push_back(std::make_unique<RawUdpSocket>());
         ASSERT_TRUE(sockets.back()->open()) << "socket " << i;
     }
     // Every pair learns its token in one burst.
@@ -1366,10 +1315,10 @@ TEST(UdpChannelAdmissionTest, ANewPairIsDroppedWhileTheTableIsFullOfLiveWindows)
 // learned its own token.
 struct FullTable {
     std::unique_ptr<UdpChannel> server;
-    std::vector<std::unique_ptr<RawSocket>> admitted;
+    std::vector<std::unique_ptr<RawUdpSocket>> admitted;
     std::vector<std::vector<std::byte>> hellos;  // the tokened Hello of each admitted socket
     std::vector<PeerId> peers;                   // in the order of `admitted`
-    RawSocket stranger;
+    RawUdpSocket stranger;
     std::vector<std::byte> stranger_hello;
     std::uint64_t admissions = 0;
 };
@@ -1384,12 +1333,12 @@ std::unique_ptr<FullTable> fullTable(bool host_tags = false) {
         return nullptr;
     }
     // Every pair learns its token in one burst.
-    std::vector<RawSocket*> everyone;
+    std::vector<RawUdpSocket*> everyone;
     for (std::size_t i = 0; i < UdpChannel::k_max_peers; ++i) {
-        everyone.push_back(table->admitted.emplace_back(std::make_unique<RawSocket>()).get());
+        everyone.push_back(table->admitted.emplace_back(std::make_unique<RawUdpSocket>()).get());
     }
     everyone.push_back(&table->stranger);
-    for (RawSocket* raw : everyone) {
+    for (RawUdpSocket* raw : everyone) {
         EXPECT_TRUE(raw->open());
         raw->sendTo(table->server->localPort(), {std::byte{k_hello_byte}});
     }
@@ -1397,7 +1346,7 @@ std::unique_ptr<FullTable> fullTable(bool host_tags = false) {
         (void)table->server->receive();
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
-    for (RawSocket* raw : everyone) {
+    for (RawUdpSocket* raw : everyone) {
         std::optional<std::vector<std::byte>> const challenge = raw->recv();
         EXPECT_TRUE(isChallenge(challenge)) << "setup: no challenge";
         if (::testing::Test::HasFailure()) return table;
@@ -1568,7 +1517,7 @@ std::uint64_t tokenIn(Bytes const& trailer) {
 }
 
 // Every datagram that reaches `raw` until it stays quiet for its receive timeout.
-Batch wire(RawSocket& raw) {
+Batch wire(RawUdpSocket& raw) {
     Batch got;
     while (std::optional<Bytes> d = raw.recv()) got.push_back(std::move(*d));
     return got;
@@ -1595,8 +1544,8 @@ Batch reassembled(Batch const& datagrams, Bytes const& trailer) {
 // A latched server and two raw sockets it has admitted, each with its own token.
 struct WireTap {
     std::unique_ptr<UdpChannel> server;
-    RawSocket a;
-    RawSocket b;
+    RawUdpSocket a;
+    RawUdpSocket b;
     std::uint64_t token_a = 0;
     std::uint64_t token_b = 0;
     PeerId peer_a = PeerId::k_none;
@@ -1611,7 +1560,7 @@ std::unique_ptr<WireTap> wireTap(bool host_tags) {
         return nullptr;
     }
     if (host_tags) tap->server->setHostTags(k_exempt_bytes);
-    auto const admit_raw = [&](RawSocket& raw, std::uint64_t& token, PeerId& peer) {
+    auto const admit_raw = [&](RawUdpSocket& raw, std::uint64_t& token, PeerId& peer) {
         EXPECT_TRUE(raw.open());
         std::optional<Bytes> const hello = tokenedHello(*tap->server, raw);
         ASSERT_TRUE(hello.has_value()) << "setup: the challenge is not the plain 9 bytes";
@@ -1695,7 +1644,7 @@ TEST(UdpChannelHostTagTest, QueryRepliesAreNeverTagged) {
         }
         server->setHostTags(k_exempt_bytes);
         server->setQueryResponder(k_answered_query_byte, [&reply] { return reply; });
-        RawSocket raw;
+        RawUdpSocket raw;
         ASSERT_TRUE(raw.open());
         std::optional<Bytes> const challenge =
             exchange(*server, raw, withTrailer(k_answered_query_byte, Bytes(8)));
@@ -1743,7 +1692,7 @@ TEST(UdpChannelHostTagTest, WithoutALatchFilterAHostTagsNothing) {
         GTEST_SKIP() << "no loopback UDP available here: " << e.what();
     }
     server->setHostTags(k_exempt_bytes);
-    RawSocket raw;
+    RawUdpSocket raw;
     ASSERT_TRUE(raw.open());
     raw.sendTo(server->localPort(), {std::byte{k_tagged_byte}});
     std::vector<Datagram> const got = pollReceive(*server);
@@ -1756,7 +1705,7 @@ TEST(UdpChannelHostTagTest, WithoutALatchFilterAHostTagsNothing) {
 
 // A client channel whose host is a raw socket, so the test writes every datagram it gets.
 struct ForgedHost {
-    RawSocket raw;
+    RawUdpSocket raw;
     std::unique_ptr<UdpChannel> client;
 
     // What one receive() call delivers of `datagrams`, all of them queued before it.
@@ -1857,7 +1806,7 @@ TEST_F(UdpChannelForgedHostTest, TheTagAloneIsDropped) {
 
 TEST_F(UdpChannelForgedHostTest, AStrangersDatagramIsNoHostTagDrop) {
     ASSERT_NO_FATAL_FAILURE(learnToken());
-    RawSocket stranger;
+    RawUdpSocket stranger;
     ASSERT_TRUE(stranger.open());
     stranger.sendTo(m_host.client->localPort(), message(k_tagged_byte, 40));
     stranger.sendTo(m_host.client->localPort(), message(k_tagged_byte, 40) + tagOf(k_token));
@@ -2015,7 +1964,7 @@ TEST_F(UdpChannelForgedHostTest, BytesReceivedCountsAcceptedDatagramsWithTheirTa
     (void)m_host.inOneReceive({challengeWith(k_other_token)});
     EXPECT_EQ(received(), expected);
 
-    RawSocket stranger;
+    RawUdpSocket stranger;
     ASSERT_TRUE(stranger.open());
     stranger.sendTo(m_host.client->localPort(), tagged);
     (void)m_host.inOneReceive({});
@@ -2030,7 +1979,7 @@ TEST(UdpChannelTest, AServersBytesReceivedCountsWhatItsPeersSendWithTheirToken) 
         GTEST_SKIP() << "no loopback UDP available here: " << e.what();
     }
     server->setQueryResponder(k_answered_query_byte, [] { return payloadOf(16, 1); });
-    RawSocket raw;
+    RawUdpSocket raw;
     ASSERT_TRUE(raw.open());
     std::optional<Bytes> const hello = tokenedHello(*server, raw);
     ASSERT_TRUE(hello.has_value());

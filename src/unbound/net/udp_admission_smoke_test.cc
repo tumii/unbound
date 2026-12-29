@@ -23,67 +23,14 @@
 #endif
 
 #include "gtest/gtest.h"
+#include "src/unbound/net/raw_udp_socket.hpp"
 #include "src/unbound/net/udp_channel.hpp"
-#include "src/unbound/platform/socket.hpp"
-#include "src/unbound/platform/socket_os.hpp"
-#include "src/unbound/platform/socket_types.hpp"
 
 namespace unbound {
 namespace {
 
 constexpr std::uint8_t k_hello_byte = 1;
 constexpr std::size_t k_token_bytes = 8;
-
-// A raw loopback UDP socket for hand-made datagrams; closes on destruction.
-struct RawSocket {
-    platform::SocketHandle fd{};
-
-    RawSocket() = default;
-    RawSocket(RawSocket const&) = delete;
-    RawSocket& operator=(RawSocket const&) = delete;
-    ~RawSocket() {
-        if (platform::isValidSocket(fd)) platform::closeSocket(fd);
-    }
-
-    bool open() {
-        platform::initSockets();
-        fd = ::socket(AF_INET, SOCK_DGRAM, 0);
-        if (!platform::isValidSocket(fd)) return false;
-        sockaddr_in local{};
-        local.sin_family = AF_INET;
-        if (::inet_pton(AF_INET, "127.0.0.1", &local.sin_addr) != 1) return false;
-        if (::bind(fd, reinterpret_cast<sockaddr*>(&local), sizeof(local)) != 0) return false;
-        return platform::setReceiveTimeout(fd, std::chrono::milliseconds{100});
-    }
-
-    std::uint16_t port() const {
-        sockaddr_in local{};
-        platform::SocketLen len = sizeof(local);
-        ::getsockname(fd, reinterpret_cast<sockaddr*>(&local), &len);
-        return ntohs(local.sin_port);
-    }
-
-    void sendTo(std::uint16_t to_port, std::vector<std::byte> const& d) const {
-        sockaddr_in to{};
-        to.sin_family = AF_INET;
-        to.sin_port = htons(to_port);
-        ::inet_pton(AF_INET, "127.0.0.1", &to.sin_addr);
-        ::sendto(fd, platform::sendBuffer(d.data()), platform::bufferLen(d.size()), 0,
-                 reinterpret_cast<sockaddr*>(&to), sizeof(to));
-    }
-
-    std::optional<std::vector<std::byte>> recv() const {
-        std::vector<std::byte> buf(2048);
-        sockaddr_in from{};
-        platform::SocketLen from_len = sizeof(from);
-        platform::SocketSSize const n =
-            ::recvfrom(fd, platform::recvBuffer(buf.data()), platform::bufferLen(buf.size()), 0,
-                       reinterpret_cast<sockaddr*>(&from), &from_len);
-        if (n < 0) return std::nullopt;
-        buf.resize(static_cast<std::size_t>(n));
-        return buf;
-    }
-};
 
 // Drains `server` for `ms` milliseconds, releasing every peer that delivers a datagram.
 void pumpReleasing(UdpChannel& server, int ms) {
@@ -153,8 +100,8 @@ class StdoutCapture {
 #endif
 
 // Sends `hello` every 100 ms for `duration`, releasing admitted peers in between.
-void helloEvery100ms(UdpChannel& server, RawSocket const& raw, std::vector<std::byte> const& hello,
-                     std::chrono::milliseconds duration) {
+void helloEvery100ms(UdpChannel& server, RawUdpSocket const& raw,
+                     std::vector<std::byte> const& hello, std::chrono::milliseconds duration) {
     for (auto t = std::chrono::milliseconds{0}; t < duration; t += std::chrono::milliseconds{100}) {
         raw.sendTo(server.localPort(), hello);
         pumpReleasing(server, 100);
@@ -170,7 +117,7 @@ TEST(UdpAdmissionSmokeTest,
     } catch (std::exception const& e) {
         GTEST_SKIP() << "no loopback UDP available here: " << e.what();
     }
-    RawSocket raw;
+    RawUdpSocket raw;
     ASSERT_TRUE(raw.open());
 
     // Learn the pair's token from the challenge to a bare Hello.

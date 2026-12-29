@@ -288,6 +288,19 @@ cc_test(
 )
 
 # Smoke: a retrying (address, port) across two admission windows; waits one window out.
+# A plain loopback UDP socket for tests that forge or read datagrams on the wire.
+cc_library(
+    name = "raw_udp_socket",
+    testonly = True,
+    srcs = ["raw_udp_socket.cpp"],
+    hdrs = ["raw_udp_socket.hpp"],
+    deps = [
+        "//src/unbound/platform:socket",
+        "//src/unbound/platform:socket_os",
+        "//src/unbound/platform:socket_types",
+    ],
+)
+
 cc_test(
     name = "udp_admission_smoke_test",
     srcs = ["udp_admission_smoke_test.cc"],
@@ -298,9 +311,7 @@ cc_test(
     ],
     deps = [
         ":net",
-        "//src/unbound/platform:socket",
-        "//src/unbound/platform:socket_os",
-        "//src/unbound/platform:socket_types",
+        ":raw_udp_socket",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -318,6 +329,7 @@ cc_test(
     deps = [
         ":fragment",
         ":net",
+        ":raw_udp_socket",
         "//src/unbound/platform:socket",
         "//src/unbound/platform:socket_os",
         "//src/unbound/platform:socket_types",
@@ -337,12 +349,10 @@ cc_test(
         ":host_tag",
         ":messages",
         ":net",
+        ":raw_udp_socket",
         ":reliable_bundle",
         ":snapshot_intake",
         "//src/unbound/audio:sound_queue",
-        "//src/unbound/platform:socket",
-        "//src/unbound/platform:socket_os",
-        "//src/unbound/platform:socket_types",
         "//src/unbound/replay:settings",
         "//src/unbound/rules:spawn_state",
         "//src/unbound/server:game_host",
