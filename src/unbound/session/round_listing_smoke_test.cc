@@ -26,7 +26,6 @@
 #include "src/unbound/net/round_listing.hpp"
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/session/joiner_link.hpp"
-#include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/meeting_discs.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/testing/snapshot_receiver.hpp"
@@ -142,9 +141,7 @@ struct Session {
         }
         std::optional<ReceivedSnapshot> const got = receiver.receive(dg);
         if (got && game) {
-            game->applySnapshot(got->world,
-                                hasSection(got->sections, SnapshotSections::k_projectiles),
-                                got->actions_received);
+            game->applySnapshot(got->world, got->complete, got->actions_received);
         }
     }
 

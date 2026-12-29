@@ -178,9 +178,7 @@ void takeDatagram(Match const& m, Player& player, std::vector<std::byte> const& 
     checkSnapshot(m, player, *got);
     if (decodeSnapshotPartHeader(dg).base_tick_ns) ++player.seen.deltas;
     if (player.game && hasAgent(player.game->state(), *player.id)) {
-        player.game->applySnapshot(got->world,
-                                   hasSection(got->sections, SnapshotSections::k_projectiles),
-                                   got->actions_received);
+        player.game->applySnapshot(got->world, got->complete, got->actions_received);
         player.applied_ns = toNanos(got->world.tick);
     }
 }

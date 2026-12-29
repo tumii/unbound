@@ -305,9 +305,9 @@ TEST(SerializationTest, SkiHeadingLockAndDrainSurviveASnapshot) {
 }
 
 // AgentBody::jet_thrust_dir rides the snapshot on its grid: assorted grid directions (zero, axis
-// units, a diagonal) come back exactly in a full and a lean snapshot, and re-encode to the same
-// bytes.
-TEST(SerializationTest, JetThrustDirSurvivesFullAndLeanSnapshotsExactly) {
+// units, a diagonal) come back exactly in a full and an agents-only snapshot, and re-encode to
+// the same bytes.
+TEST(SerializationTest, JetThrustDirSurvivesFullAndAgentsOnlySnapshotsExactly) {
     std::vector<Vec3<double>> const dirs = {
         Vec3<double>{0.0, 0.0, 0.0},       Vec3<double>{1.0, 0.0, 0.0},
         Vec3<double>{0.0, -1.0, 0.0},      Vec3<double>{0.0, 0.0, 1.0},
@@ -462,19 +462,20 @@ TEST(SerializationTest, SuitByteAtCountIsRejectedAndTheLastSuitDecodes) {
               static_cast<suit::SuitType>(toUnderlying(suit::SuitType::k_count) - 1));
 }
 
-// A lean snapshot carries agents only; projectiles/explosions are omitted and
+// An agents-only snapshot: projectiles/explosions are omitted and
 // the reported sections say so, while a full snapshot round-trips everything.
-TEST(SerializationTest, LeanSnapshotOmitsProjectilesAndExplosions) {
+TEST(SerializationTest, AgentsOnlySnapshotOmitsProjectilesAndExplosions) {
     WorldState const original = makeVariedWorld();
 
-    SnapshotSections lean_sections{};
-    std::vector<std::byte> const lean =
+    SnapshotSections agents_only_sections{};
+    std::vector<std::byte> const agents_only =
         serializeWorldState(original, SnapshotSections::k_agents_only);
-    WorldState const lean_restored = deserializeWorldState(lean, &lean_sections);
-    EXPECT_EQ(lean_sections, SnapshotSections::k_agents_only);
-    EXPECT_EQ(lean_restored.agents.size(), original.agents.size());
-    EXPECT_TRUE(lean_restored.projectiles.empty());
-    EXPECT_TRUE(lean_restored.explosions.empty());
+    WorldState const agents_only_restored =
+        deserializeWorldState(agents_only, &agents_only_sections);
+    EXPECT_EQ(agents_only_sections, SnapshotSections::k_agents_only);
+    EXPECT_EQ(agents_only_restored.agents.size(), original.agents.size());
+    EXPECT_TRUE(agents_only_restored.projectiles.empty());
+    EXPECT_TRUE(agents_only_restored.explosions.empty());
 
     SnapshotSections full_sections{};
     std::vector<std::byte> const full = serializeWorldState(original, k_with_loadouts);
@@ -482,8 +483,8 @@ TEST(SerializationTest, LeanSnapshotOmitsProjectilesAndExplosions) {
     EXPECT_EQ(full_sections, k_with_loadouts);
     EXPECT_EQ(signature(full_restored), signature(original));
 
-    // The lean encoding is smaller -- it carries no projectile/explosion bodies.
-    EXPECT_LT(lean.size(), full.size());
+    // The agents-only encoding is smaller -- it carries no projectile/explosion bodies.
+    EXPECT_LT(agents_only.size(), full.size());
 }
 
 TEST(SerializationTest, WorldInputRoundTrips) {
@@ -1558,11 +1559,11 @@ TEST(SerializationTest, AgentsOnlySnapshotOmitsDeployablesButFullCarriesThem) {
     WorldState world = makeVariedWorld();
     world.deployables = {makeDeployableAlpha()};
 
-    SnapshotSections lean_sections{};
-    WorldState const lean_restored = deserializeWorldState(
-        serializeWorldState(world, SnapshotSections::k_agents_only), &lean_sections);
-    EXPECT_EQ(lean_sections, SnapshotSections::k_agents_only);
-    EXPECT_TRUE(lean_restored.deployables.empty());
+    SnapshotSections agents_only_sections{};
+    WorldState const agents_only_restored = deserializeWorldState(
+        serializeWorldState(world, SnapshotSections::k_agents_only), &agents_only_sections);
+    EXPECT_EQ(agents_only_sections, SnapshotSections::k_agents_only);
+    EXPECT_TRUE(agents_only_restored.deployables.empty());
 
     SnapshotSections full_sections{};
     WorldState const full_restored =
@@ -2381,9 +2382,9 @@ TEST(SerializationTest, FlagPlantNormalOnTheGridRoundTripsBitIdentically) {
     }
 }
 
-// Flags ride even a lean (agents-only) snapshot -- a carried flag moves every tick, so it can
+// Flags ride even an agents-only snapshot -- a carried flag moves every tick, so it can
 // never be an optional section the way projectiles/explosions/deployables are.
-TEST(SerializationTest, LeanAgentsOnlySnapshotStillCarriesFlags) {
+TEST(SerializationTest, AgentsOnlySnapshotStillCarriesFlags) {
     WorldState world = makeVariedWorld();
     world.flags = {makeFlagBeta()};
 
@@ -3195,7 +3196,7 @@ void expectSamePatches(std::vector<RubberPatch> const& got, std::vector<RubberPa
     }
 }
 
-TEST(SerializationTest, RubberPatchesRoundTripThroughLeanAndFullSnapshots) {
+TEST(SerializationTest, RubberPatchesRoundTripThroughAgentsOnlyAndFullSnapshots) {
     for (std::size_t const n : {std::size_t{0}, std::size_t{1}, std::size_t{3}}) {
         for (SnapshotSections const sections :
              {SnapshotSections::k_agents_only,
@@ -3275,8 +3276,8 @@ TEST(SerializationTest, RubberMineDeployableRoundTrips) {
     }
 }
 
-// AgentLook::laser_mark rides every snapshot, set and empty, lean and full.
-TEST(SerializationTest, LaserMarkRoundTripsWithAndWithoutAValueInLeanAndFullSnapshots) {
+// AgentLook::laser_mark rides every snapshot, set and empty, agents only and full.
+TEST(SerializationTest, LaserMarkRoundTripsWithAndWithoutAValueInAgentsOnlyAndFullSnapshots) {
     for (SnapshotSections const sections :
          {SnapshotSections::k_agents_only, SnapshotSections::k_full, k_with_loadouts}) {
         WorldState original = makeVariedWorld();

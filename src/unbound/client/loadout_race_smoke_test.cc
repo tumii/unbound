@@ -19,7 +19,7 @@
 #include "unbound/state/controls.hpp"
 
 // Smoke test: a local-play-shaped session where a respawn's loadout reaches the client before
-// the full snapshots captured while the agent was dead, which ride a latency-bearing
+// the complete snapshots captured while the agent was dead, which ride a latency-bearing
 // LoopbackLink. The predicted ego must carry the respawn loadout once it reappears.
 namespace unbound {
 namespace {
@@ -61,7 +61,7 @@ TEST(LoadoutRaceSmoke, ARespawnLoadoutAheadOfOlderSnapshotsStaysOnThePredictedEg
             WorldState const s = deserializeWorldState(dg);
             applied_absent_after_respawn |= respawned_yet && findAgent(s, id) == nullptr;
             client.applySnapshot(
-                deserializeWorldState(serializeWorldState(s, SnapshotSections::k_full)), true);
+                deserializeWorldState(serializeWorldState(s, SnapshotSections::k_full)));
         }
         (void)client.predict(PlayerInputState{});
 

@@ -776,7 +776,6 @@ cc_test(
         ":reliable_stream",
         "//src/unbound/client:game_client",
         "//src/unbound/server:game_host",
-        "//src/unbound/sync:serialization",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/testing:net_test_util",
         "//src/unbound/testing:snapshot_receiver",

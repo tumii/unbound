@@ -877,9 +877,7 @@ TEST(SnapshotPerViewerSmokeTest, LossyLinkAppliesTheHostWorldAsItsViewerSeesIt) 
                     applied_running_cooldown = applied_running_cooldown || c > 0 * ns;
                 }
             }
-            client.applySnapshot(got->world,
-                                 hasSection(got->sections, SnapshotSections::k_projectiles),
-                                 got->actions_received);
+            client.applySnapshot(got->world, got->complete, got->actions_received);
             for (std::int64_t const tick : receiver.takeAcks()) {
                 channel.send(
                     encodeInputs({}, {}, host.mapGeneration(), {.snapshot_tick_ns = tick}));

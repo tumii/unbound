@@ -209,7 +209,7 @@ TEST(RemoteRoundsPredictionSmoke, FedDiscsPushTheEgoAsTheServerAndEndWhereThePre
         if ((i + 1) % k_snapshot_every == 0) {
             WorldState const snap = sentWorld(server.state(), ego);
             EgoKinematics const before = egoOf(client.state(), ego);
-            client.applySnapshot(snap, /*full=*/true);
+            client.applySnapshot(snap);
             newest_applied = toNanos(snap.tick);
             if (first_join) {
                 expectSameKinematics(egoOf(client.state(), ego), before, "apply",

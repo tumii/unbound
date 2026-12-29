@@ -186,9 +186,7 @@ FireRun runJoinerFiring(GameMap const& map, Loadout const& loadout,
                 outbox.expire(got->world.tick);
                 if (toNanos(got->world.tick) <= last_applied_ns) continue;
                 last_applied_ns = toNanos(got->world.tick);
-                client.applySnapshot(got->world,
-                                     hasSection(got->sections, SnapshotSections::k_projectiles),
-                                     got->actions_received);
+                client.applySnapshot(got->world, got->complete, got->actions_received);
             } else if (messageType(dg) == MessageType::k_agent_loadouts) {
                 for (AgentLoadoutEntryData const& row : decodeAgentLoadouts(dg)) {
                     client.setAgentLoadout(row.agent_id, row.loadout);

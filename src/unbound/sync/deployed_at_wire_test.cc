@@ -58,7 +58,7 @@ WorldState worldWithCases() {
 
 int maskInt(S mask) { return int{static_cast<std::uint8_t>(mask)}; }
 
-// Full and lean, each as a plain and as a per-viewer snapshot.
+// Full and agents only, each as a plain and as a per-viewer snapshot.
 std::vector<S> masks() {
     return {S::k_full, S::k_agents_only, S::k_full | S::k_per_viewer,
             S::k_agents_only | S::k_per_viewer};

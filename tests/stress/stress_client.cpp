@@ -321,13 +321,11 @@ void StressClient::applyReceived(ReceivedSnapshot const& received) {
     m_server_tick_ns = snap_ns;
     m_tick_at_sync = m_tick;
     if (m_client && m_client->tick() >= world.tick) {
-        bool const has_rounds = hasSection(received.sections, SnapshotSections::k_projectiles);
         if (m_config.light) {
-            m_client->applySnapshot(withOnlyAgent(world, m_joiner_link.local_id), has_rounds,
-                                    received.actions_received, received.complete);
+            m_client->applySnapshot(withOnlyAgent(world, m_joiner_link.local_id), received.complete,
+                                    received.actions_received);
         } else {
-            m_client->applySnapshot(world, has_rounds, received.actions_received,
-                                    received.complete);
+            m_client->applySnapshot(world, received.complete, received.actions_received);
         }
         m_outbox.acknowledge(received.actions_received);
         m_outbox.expire(world.tick);

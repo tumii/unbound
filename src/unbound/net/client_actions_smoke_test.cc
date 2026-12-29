@@ -92,13 +92,11 @@ class Joiner {
                     m_outbox.acknowledge(received->actions_received);
                     m_outbox.expire(received->world.tick);
                     WorldState const& snap = received->world;
-                    SnapshotSections const sections = received->sections;
                     if (toNanos(snap.tick) <= m_last_applied_ns) break;
                     m_last_applied_ns = toNanos(snap.tick);
-                    bool const full = hasSection(sections, SnapshotSections::k_projectiles);
                     std::vector<std::byte> const before =
                         serializeWorldState(m_client.state(), SnapshotSections::k_full);
-                    m_client.applySnapshot(snap, full, received->actions_received);
+                    m_client.applySnapshot(snap, received->complete, received->actions_received);
                     if (check_no_op) {
                         ++no_op_checks;
                         if (serializeWorldState(m_client.state(), SnapshotSections::k_full) !=

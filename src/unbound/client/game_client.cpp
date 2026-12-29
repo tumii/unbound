@@ -485,9 +485,8 @@ void GameClient::applyMatchOverride() {
     m_world.rules.friendly_fire = m_match_override->friendly_fire;
 }
 
-void GameClient::applySnapshot(WorldState const& authoritative, bool full,
-                               std::uint64_t actions_received, bool complete) {
-    if (!complete) full = false;
+void GameClient::applySnapshot(WorldState const& authoritative, bool complete,
+                               std::uint64_t actions_received) {
     bool const feed = m_remote_source == RemoteRoundSource::k_feed;
     auto const remote = [&](ProjectileState const& projectile) {
         return isRemoteAgentRound(projectile, m_local_agent_id);
@@ -497,7 +496,7 @@ void GameClient::applySnapshot(WorldState const& authoritative, bool full,
             agents, [&](PlayerState const& agent) { return agent.spawn.agent_id == id; });
     };
     std::optional<PredictedFrame> seed;
-    if (!full || feed) {
+    if (!complete || feed) {
         auto const frame = std::ranges::find_if(m_history, [&](PredictedFrame const& entry) {
             return entry.tick == authoritative.tick;
         });
@@ -523,8 +522,8 @@ void GameClient::applySnapshot(WorldState const& authoritative, bool full,
     if (feed && !seed.has_value()) m_joins.clear();
     std::vector<ProjectileState> saved_projectiles;
     std::vector<Explosion> saved_explosions;
-    if (!full) saved_projectiles = std::move(prior.projectiles);
-    if (!full || feed) saved_explosions = std::move(prior.explosions);
+    if (!complete) saved_projectiles = std::move(prior.projectiles);
+    if (!complete || feed) saved_explosions = std::move(prior.explosions);
     m_world = authoritative;
     bool seeded_local = false;
     if (seed.has_value() && !complete) {
@@ -611,7 +610,7 @@ void GameClient::applySnapshot(WorldState const& authoritative, bool full,
         }
     }
     std::vector<std::uint64_t> rebuilt_flags;
-    if (seed.has_value() && full) {
+    if (seed.has_value() && complete) {
         std::vector<ProjectileState> start;
         start.reserve(seed->projectiles.size() + authoritative.projectiles.size());
         for (ProjectileState const& kept : seed->projectiles) {
@@ -724,7 +723,7 @@ void GameClient::applySnapshot(WorldState const& authoritative, bool full,
     for (auto const& [id, presentation] : uncovered_presentation) {
         m_presentation.agents[id] = presentation;
     }
-    if (!full) {
+    if (!complete) {
         if (!seed.has_value()) {
             for (ProjectileState const& projectile : m_world.projectiles) {
                 if (std::ranges::find(rebuilt_flags, projectile.spawn.id) != rebuilt_flags.end()) {
@@ -742,7 +741,7 @@ void GameClient::applySnapshot(WorldState const& authoritative, bool full,
         }
         if (!prior_remote.empty()) m_history.clear();
     }
-    if (!full || feed) m_world.explosions = std::move(saved_explosions);
+    if (!complete || feed) m_world.explosions = std::move(saved_explosions);
     std::erase_if(m_joins, [&](Join const& join) { return join.tick <= authoritative.tick; });
     std::erase_if(m_ended_rounds,
                   [&](auto const& entry) { return entry.second <= authoritative.tick; });
