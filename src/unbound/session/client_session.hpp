@@ -104,8 +104,8 @@ namespace unbound {
 ///   An empty name changes no map. A k_welcome whose world, action seq floor or map name does not
 ///   decode is dropped and changes nothing: the reliable stream, the kept k_game_events (below) and
 ///   a pending restart of the stream stay as they are.
-///   A k_session_info that names a map other than the loaded one (a
-///   server-administered `/map`, sent just before the new world's k_welcome) drops the predicting
+///   A k_session_info that names a map other than the loaded one (a server-administered `/map`,
+///   sent just before the new world's k_welcome) drops the predicting
 ///   client (a bodiless LocalPlayerView republished immediately), loads the map it names and waits
 ///   for the next k_welcome -- k_welcome may thus arrive more than once per connection (see
 ///   net/messages.hpp). One that comes after its map's k_welcome names the loaded map and drops
