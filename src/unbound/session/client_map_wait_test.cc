@@ -114,6 +114,8 @@ class WelcomeHoldingChannel final : public Channel {
     // acked in a bundle or a k_inputs.
     std::map<std::uint64_t, std::vector<NetGameEvent>> events_sent;
     std::uint64_t acked = 0;
+    // The seqs it named as arrived past a gap (net/reliable_ack.hpp).
+    std::set<std::uint64_t> acked_past_a_gap;
     // The snapshot ticks the k_inputs named, in the order they came.
     std::vector<std::int64_t> named_snapshots;
     // How many k_inputs came, and how many bundles without an entry.
@@ -175,11 +177,13 @@ class WelcomeHoldingChannel final : public Channel {
             if (!d.bytes.empty() && messageType(d.bytes) == MessageType::k_reliable) {
                 ReliableBundle const bundle = decodeReliableBundle(d.bytes);
                 acked = std::max(acked, bundle.ack);
+                noteAckedPastAGap(bundle.ack, bundle.received_mask);
                 if (bundle.entries.empty()) ++bare_acks;
             }
             if (!d.bytes.empty() && messageType(d.bytes) == MessageType::k_inputs) {
                 UplinkAcks const acks = decodeInputsMessage(d.bytes).acks;
                 acked = std::max(acked, acks.reliable.ack);
+                noteAckedPastAGap(acks.reliable.ack, acks.reliable.received_mask);
                 if (acks.snapshot_tick_ns) named_snapshots.push_back(*acks.snapshot_tick_ns);
                 ++inputs;
             }
@@ -232,6 +236,11 @@ class WelcomeHoldingChannel final : public Channel {
     }
 
    private:
+    void noteAckedPastAGap(std::uint64_t ack, std::uint32_t received_mask) {
+        for (std::uint64_t i = 0; i < 32; ++i) {
+            if (((received_mask >> i) & 1U) != 0) acked_past_a_gap.insert(ack + 2 + i);
+        }
+    }
     static bool carriesAWelcome(Bytes const& payload) {
         if (payload.empty()) return false;
         if (messageType(payload) == MessageType::k_welcome) return true;
@@ -568,6 +577,80 @@ TEST_F(ClientMapWaitTest, AWelcomeWithAMalformedMapNameChangesNothing) {
     m_link->release();
     expectItSpawnsOnTheNewMap();
     EXPECT_TRUE(until([&] { return showsLine("sent behind it"); })) << "the line was lost";
+}
+
+// The client has acked the shot, so the host sends it no second time: the copy it keeps for the
+// Welcome is the only one, and a Welcome it refuses neither uses that up nor drops it.
+TEST_F(ClientMapWaitTest, AShotKeptForTheWelcomeOutlivesAMalformedOne) {
+    constexpr std::uint64_t k_bot = 100;
+    std::uint32_t const epoch = m_link->nonces.back().value();
+    std::size_t const hellos = m_link->hellos.size();
+    // The stream's own Welcome never comes, so the plain one that is held is the only one.
+    m_link->loses = [](Bytes const& message, bool bundled) {
+        return bundled && carries(message, MessageType::k_welcome);
+    };
+    m_link->hold = true;
+    WorldState world;
+    world.agents = {discBot(0.0, k_bot)};
+    saveMap(m_map, k_new_map);
+    m_host->changeMap(k_new_stem, m_map, world);
+    std::optional<std::uint64_t> const round =
+        fireOnce(k_bot, Vec3Point<ExactLength>{0 * mm, 0 * mm, 400'000 * mm});
+    ASSERT_TRUE(round.has_value()) << "test setup: nobody fired";
+    ASSERT_TRUE(until([&] {
+        return std::ranges::any_of(m_link->events_sent, [&](auto const& batch) {
+            return m_link->acked_past_a_gap.contains(batch.first) &&
+                   std::ranges::any_of(batch.second, [&](NetGameEvent const& e) {
+                       return e.kind == NetEventKind::k_fire && e.projectile_id == *round;
+                   });
+        });
+    })) << "test setup: the shot was never acked";
+    auto const shows_the_round = [&] {
+        SessionView const v = m_view.read();
+        return std::ranges::any_of(*v.projectiles,
+                                   [&](auto const& p) { return p.spawn.id == *round; }) ||
+               std::ranges::any_of(*v.ended_rounds, [&](auto const& r) { return r.id == *round; });
+    };
+
+    ASSERT_TRUE(m_link->sendSpoiledWelcome(epoch)) << "test setup: no Welcome of the stream";
+    run(milliseconds(50));
+    EXPECT_FALSE(shows_the_round()) << "it plays on a Welcome that does not decode";
+    // A Hello would restart the stream, which drops what is kept.
+    ASSERT_EQ(m_link->hellos.size(), hellos) << "test setup: too slow";
+    m_link->release();
+    EXPECT_TRUE(until(shows_the_round)) << "the shot was lost";
+}
+
+// The client has no file of the new map: it plays on with the map it had, and every session info
+// that names the missing one makes it wait for a Welcome again.
+TEST_F(ClientMapWaitTest, AMapThatFailsToLoadDropsTheClientAtEveryLaterSessionInfo) {
+    std::optional<Bytes> info;
+    bool loses_infos = false;
+    m_link->loses = [&](Bytes const& message, bool) {
+        if (!carries(message, MessageType::k_session_info)) return false;
+        info = message;
+        return loses_infos;
+    };
+    m_host->changeMap(k_new_stem, m_map, WorldState{});
+    ASSERT_TRUE(until([&] { return info.has_value(); })) << "test setup: no session info";
+    ASSERT_FALSE(std::filesystem::exists(k_new_map)) << "test setup";
+    run(milliseconds(200));
+    loses_infos = true;  // the host repeats it; from here on it comes only when the test sends it
+    ASSERT_NO_FATAL_FAILURE(expectItSpawns());
+
+    auto const has_a_body = [&] { return m_view.read().local.has_body; };
+    for (int i = 0; i < 2; ++i) {
+        ASSERT_TRUE(until(has_a_body)) << "no Welcome took it back, " << i;
+        std::size_t const hellos = m_link->hellos.size();
+        run(k_hello_by);
+        ASSERT_TRUE(has_a_body()) << "it does not play on, " << i;
+        ASSERT_EQ(m_link->hellos.size(), hellos) << "it still waits, " << i;
+        m_udp->broadcast(*info);
+        EXPECT_TRUE(until([&] { return !has_a_body(); })) << "session info " << i;
+        EXPECT_TRUE(until([&] { return m_link->hellos.size() > hellos; })) << "session info " << i;
+    }
+    EXPECT_TRUE(until(has_a_body)) << "no Welcome took it back";
+    m_link->loses = nullptr;
 }
 
 // Without a client no outage is declared: the wait stays one Hello episode, with one nonce.
