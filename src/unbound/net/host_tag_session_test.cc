@@ -17,19 +17,17 @@
 #include <random>
 #include <string>
 #include <thread>
-#include <utility>
 #include <vector>
 
 #include "src/unbound/audio/sound_queue.hpp"
 #include "src/unbound/net/fragment.hpp"
 #include "src/unbound/net/host_tag.hpp"
 #include "src/unbound/net/messages.hpp"
+#include "src/unbound/net/raw_udp_socket.hpp"
 #include "src/unbound/net/reliable_bundle.hpp"
 #include "src/unbound/net/snapshot_intake.hpp"
 #include "src/unbound/net/udp_channel.hpp"
-#include "src/unbound/platform/socket.hpp"
-#include "src/unbound/platform/socket_os.hpp"
-#include "src/unbound/platform/socket_types.hpp"
+#include "src/unbound/net/wire_time.hpp"
 #include "src/unbound/replay/settings.hpp"
 #include "src/unbound/rules/spawn_state.hpp"
 #include "src/unbound/server/game_host.hpp"
@@ -82,58 +80,6 @@ Bytes challengeWith(std::uint64_t token) {
     return challenge;
 }
 
-// A non-blocking loopback UDP socket for datagrams as they are on the wire.
-// ISSUE 26-12-24-07 Two test helpers exist twice
-class RawSocket {
-   public:
-    RawSocket() = default;
-    RawSocket(RawSocket const&) = delete;
-    RawSocket& operator=(RawSocket const&) = delete;
-    ~RawSocket() {
-        if (platform::isValidSocket(m_fd)) platform::closeSocket(m_fd);
-    }
-    bool open() {
-        platform::initSockets();
-        m_fd = platform::openUdpSocketNoInherit();
-        if (!platform::isValidSocket(m_fd)) return false;
-        sockaddr_in local = loopback(0);
-        if (::bind(m_fd, reinterpret_cast<sockaddr*>(&local), sizeof(local)) != 0) return false;
-        return platform::setNonBlocking(m_fd);
-    }
-    [[nodiscard]] std::uint16_t port() const {
-        sockaddr_in local{};
-        platform::SocketLen len = sizeof(local);
-        ::getsockname(m_fd, reinterpret_cast<sockaddr*>(&local), &len);
-        return ntohs(local.sin_port);
-    }
-    void sendTo(std::uint16_t port, Bytes const& d) const {
-        sockaddr_in to = loopback(port);
-        ::sendto(m_fd, platform::sendBuffer(d.data()), platform::bufferLen(d.size()), 0,
-                 reinterpret_cast<sockaddr*>(&to), sizeof(to));
-    }
-    // The next datagram and the port it came from, or nullopt when none waits.
-    std::optional<std::pair<std::uint16_t, Bytes>> recv() {
-        sockaddr_in from{};
-        platform::SocketLen from_len = sizeof(from);
-        platform::SocketSSize const n = ::recvfrom(m_fd, platform::recvBuffer(m_buffer.data()),
-                                                   platform::bufferLen(m_buffer.size()), 0,
-                                                   reinterpret_cast<sockaddr*>(&from), &from_len);
-        if (n < 0) return std::nullopt;
-        return std::pair{ntohs(from.sin_port), Bytes(m_buffer.begin(), m_buffer.begin() + n)};
-    }
-
-   private:
-    static sockaddr_in loopback(std::uint16_t port) {
-        sockaddr_in a{};
-        a.sin_family = AF_INET;
-        a.sin_port = htons(port);
-        ::inet_pton(AF_INET, "127.0.0.1", &a.sin_addr);
-        return a;
-    }
-    platform::SocketHandle m_fd = platform::k_invalid_socket;
-    Bytes m_buffer = Bytes(65536);
-};
-
 // Sits at the address the client takes for its host's.
 class Relay {
    public:
@@ -143,18 +89,19 @@ class Relay {
     std::optional<std::uint32_t> welcomed;     // the nonce the newest Welcome to it answers
     std::optional<std::uint64_t> token;        // the client's, from its newest real challenge
     std::function<void(Bytes&)> edits_hello;   // changes each Hello on its way
+    std::function<void(Bytes const&)> ahead;   // called before a datagram goes to the client
     std::function<void(Bytes const&)> behind;  // called when a datagram has gone to the client
 
     bool open(std::uint16_t host_port) {
         m_host_port = host_port;
-        return m_front.open() && m_back.emplace().open();
+        return m_front.open(milliseconds{0}) && moveClient();
     }
     // From now on the host sees the client at another address.
-    bool moveClient() { return m_back.emplace().open(); }
+    bool moveClient() { return m_back.emplace().open(milliseconds{0}); }
     [[nodiscard]] std::uint16_t port() const { return m_front.port(); }
 
     void passUp() {
-        while (auto got = m_front.recv()) {
+        while (auto got = m_front.receiveFrom()) {
             auto& [from, d] = *got;
             m_client_port = from;
             if (starts(d, MessageType::k_hello)) {
@@ -166,8 +113,8 @@ class Relay {
         }
     }
     void passDown() {
-        while (auto got = m_back->recv()) {
-            Bytes const& d = got->second;
+        while (auto got = m_back->receiveFrom()) {
+            Bytes const& d = got->bytes;
             if (!passes) continue;
             if (d.size() == 1 + k_transport_trailer_bytes && d[0] == std::byte{0}) {
                 token = 0;
@@ -176,6 +123,7 @@ class Relay {
                 }
             }
             if (starts(d, MessageType::k_welcome)) welcomed = decodeWelcomeStreamEpoch(d);
+            if (ahead) ahead(d);
             toClient(d);
             if (behind) behind(d);
         }
@@ -190,8 +138,8 @@ class Relay {
     }
 
    private:
-    RawSocket m_front;
-    std::optional<RawSocket> m_back;
+    RawUdpSocket m_front;
+    std::optional<RawUdpSocket> m_back;
     std::uint16_t m_host_port = 0;
     std::uint16_t m_client_port = 0;
 };
@@ -468,6 +416,23 @@ TEST_F(ClientHostTagTest, AForgedChallengeRightBehindTheWelcomeDoesNotSpoilTheJo
     ASSERT_TRUE(until([&] { return hasBody(); })) << "the client never got a body";
     ASSERT_TRUE(forged) << "test setup: no plain Welcome passed the relay";
     expectItTakesNewSnapshots();
+}
+
+// Someone who reads the traffic can tag what he sends. "Connected" would prove nothing: a client
+// that took the forged Welcome would be connected too, and refuse every honest one as older.
+TEST_F(ClientHostTagTest, SmokeAForgedWelcomeOfAnImpossibleTimeDoesNotSpoilTheJoin) {
+    bool forged = false;
+    m_relay.ahead = [&](Bytes const& d) {
+        if (forged || !starts(d, MessageType::k_welcome)) return;
+        forged = true;
+        WorldState world = m_host->state();
+        world.tick = tickFromNanos(k_max_wire_time_ns + 1);
+        m_relay.signedToClient(
+            encodeWelcome(decodeWelcomeAgentId(d), world, decodeWelcomeMapGeneration(d),
+                          decodeWelcomeStreamEpoch(d), decodeWelcomeActionSeqFloor(d)));
+    };
+    ASSERT_NO_FATAL_FAILURE(play());
+    EXPECT_TRUE(forged) << "test setup: no plain Welcome passed the relay";
 }
 
 // A k_reliable without a whole epoch does not stand in for the host.

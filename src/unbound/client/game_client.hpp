@@ -37,8 +37,8 @@ inline constexpr double k_proximity_lead_clearance_mm = 2'000.0;
 
 /// \brief Where a GameClient's prediction takes remote agents' rounds (isRemoteAgentRound) from.
 enum class RemoteRoundSource : std::uint8_t {
-    /// Snapshots: a full snapshot's rounds are adopted, a lean one keeps the predicted ones
-    /// (applySnapshot). The default.
+    /// Snapshots: a complete snapshot's rounds are adopted, an incomplete one keeps the predicted
+    /// ones (applySnapshot). The default.
     k_snapshots,
     /// Only addRemoteRounds adds them; no snapshot ever does (applySnapshot).
     k_feed,
@@ -150,7 +150,7 @@ struct PredictedTick {
 ///   the endRound removal), at most `input_log_capacity` ticks, oldest dropped first; empty at
 ///   construction. applySnapshot reads it at the snapshot tick and replaces it (see there).
 /// \detail Remote agents' rounds. With RemoteRoundSource::k_snapshots (the default) they come
-///   from full snapshots as described at applySnapshot. With k_feed they enter only through
+///   from complete snapshots as described at applySnapshot. With k_feed they enter only through
 ///   addRemoteRounds and live in state() and the predicted history like any round: predicted
 ///   steps move them, push and damage agents with them, and end them; a replay starts them from
 ///   the predicted history at the snapshot tick and re-adds each at the tick addRemoteRounds
@@ -189,10 +189,10 @@ class GameClient {
                std::size_t input_log_capacity, std::uint64_t first_action_seq = 1);
 
     /// \brief Remembers `loadout` for `agent_id` and writes it into that agent now, if present.
-    /// \detail Every later applySnapshot (full or lean) writes the remembered loadout into the
+    /// \detail Every later applySnapshot (complete or not) writes the remembered loadout into the
     ///   agent with that id before replaying (a snapshot never carries loadouts); an agent with no
     ///   remembered loadout keeps the snapshot's own value-initialised one. A remembered loadout is
-    ///   kept for this client's lifetime until the next setAgentLoadout for that id: a full
+    ///   kept for this client's lifetime until the next setAgentLoadout for that id: a complete
     ///   snapshot without the agent (dead, departed, or older than this call) does not forget it,
     ///   so the agent's next appearance in any snapshot carries it.
     void setAgentLoadout(std::uint64_t agent_id, AgentLoadout const& loadout);
@@ -252,14 +252,14 @@ class GameClient {
     ///   round, and a later addRemoteRounds does not add that id while the entry lasts.
     ///   Until an applySnapshot whose `authoritative.tick >= end_tick` returns, every predict()
     ///   step and every replayed step producing a tick after `end_tick` removes that id from its
-    ///   result before the step is kept: so neither a history seed, nor a full snapshot older than
-    ///   `end_tick` that carries the round, nor an in-flight or late action the replay re-applies,
-    ///   nor a call made while state().tick is at or before `end_tick` keeps it past `end_tick`.
-    ///   That applySnapshot forgets the id. A second call for the same id keeps the earlier of the
-    ///   two ticks. An id state() does not hold (the prediction already ended the round, or never
-    ///   had it) changes nothing in state(). It acts on whatever round has that id; the session
-    ///   passes the k_explosion and k_despawn events of the local agent's rounds and of every other
-    ///   agent's agent-minted id (isAgentMintedProjectileId), and every id
+    ///   result before the step is kept: so neither a history seed, nor a complete snapshot older
+    ///   than `end_tick` that carries the round, nor an in-flight or late action the replay
+    ///   re-applies, nor a call made while state().tick is at or before `end_tick` keeps it past
+    ///   `end_tick`. That applySnapshot forgets the id. A second call for the same id keeps the
+    ///   earlier of the two ticks. An id state() does not hold (the prediction already ended the
+    ///   round, or never had it) changes nothing in state(). It acts on whatever round has that id;
+    ///   the session passes the k_explosion and k_despawn events of the local agent's rounds and of
+    ///   every other agent's agent-minted id (isAgentMintedProjectileId), and every id
     ///   RemoteProjectileReconstructor::adoptListing ended. When the prediction flagged the round
     ///   at `end_tick` too, the call changes nothing in state() or in any later apply.
     void endRound(std::uint64_t projectile_id, TickPoint end_tick);
@@ -268,7 +268,7 @@ class GameClient {
     /// \detail k_feed: every remote agent round (isRemoteAgentRound) leaves state() and every tick
     ///   of the predicted history at once, and every join (addRemoteRounds) is forgotten.
     ///   k_snapshots: every join is forgotten; state() is unchanged (its remote agent rounds stay
-    ///   until a full snapshot replaces them). A call with the current source changes nothing.
+    ///   until a complete snapshot replaces them). A call with the current source changes nothing.
     void setRemoteRoundSource(RemoteRoundSource source);
 
     /// \brief The current RemoteRoundSource (k_snapshots after construction).
@@ -293,9 +293,9 @@ class GameClient {
     /// \brief Server-authoritative correction: adopts `authoritative` (tick S <= the client's
     ///   current tick) and replays the ticks after it in APPLY mode for the local agent, so
     ///   prediction continues from corrected ground truth.
-    /// \param full Whether `authoritative` carries the viewer's rounds
-    ///   (SnapshotSections::k_projectiles). A round it could carry and lacks has ended. false: it
-    ///   says nothing about rounds.
+    /// \param complete Whether `authoritative` was decoded from every part of its snapshot
+    ///   (ReceivedSnapshot::complete). true: a round or an agent it lacks is gone. false: it says
+    ///   nothing about rounds, nor about the agents it lacks.
     /// \detail Replay inputs: `actions_received` is the snapshot's marker: the highest seq of this
     ///   client's actions the server had taken when it produced S (`k_every_action_received`, the
     ///   default, when every logged action counts as received). Each replayed tick t gets the
@@ -330,11 +330,11 @@ class GameClient {
     ///   incomplete snapshot the uncovered agents enter the start world as predicted at the
     ///   client's tick (see Incomplete below), so the frame at S and the replayed frames hold them
     ///   there, not where the server had them.
-    /// \detail Full and complete (`full` and `complete` true, the defaults): the replay starts from
-    ///   `authoritative` as given, projectiles and explosions included, and state() keeps what the
-    ///   replay produced (RemoteRoundSource::k_feed changes both, see below).
-    /// \detail Lean or incomplete (`full` false, or `complete` false, which treats `full` as
-    ///   false), when the predicted history holds tick S (a "history hit"): the replay starts from
+    /// \detail Complete (`complete` true, the default): the replay starts from `authoritative` as
+    ///   given, projectiles and explosions included, and state() keeps what the replay produced
+    ///   (RemoteRoundSource::k_feed changes both, see below).
+    /// \detail Incomplete (`complete` false, a snapshot tick decoded from some but not all of its
+    ///   parts), when the predicted history holds tick S (a "history hit"): the replay starts from
     ///   `authoritative` with the history's projectiles at S instead of `authoritative`'s own, less
     ///   (a) every k_flag_throw round whose id is not flagProjectileId(i, launches) of a flag i
     ///   that is k_flying in `authoritative` (a matching one is kept as it was, owner and spawn
@@ -347,16 +347,15 @@ class GameClient {
     ///   projectile the start world lacks gets it rebuilt (flagProjectileFromState, owner
     ///   UINT64_MAX: no agent's). After the replay state() keeps the replayed projectiles; its
     ///   explosions are those of state() before the call.
-    /// \detail Lean or incomplete without tick S in the history (a "history miss": no predict()
+    /// \detail Incomplete without tick S in the history (a "history miss": no predict()
     ///   since construction or since the last miss reached S, or S lies more than
     ///   `input_log_capacity` ticks back): the replay starts from `authoritative`'s projectiles
     ///   plus the rebuilt projectile (as above) of every k_flying flag whose projectile is in
     ///   neither `authoritative.projectiles` nor state() before the call; afterwards state()'s
     ///   projectiles are those of state() before the call plus the rebuilt flag rounds, its
     ///   explosions those of state() before the call, and the predicted history is emptied.
-    /// \detail Incomplete (`complete` false, a snapshot tick decoded from some but not all of its
-    ///   parts, see ReceivedSnapshot::complete), uncovered agents. On a history hit, every agent of
-    ///   the history at S whose agent_id `authoritative` lacks joins the replay's start world in
+    /// \detail Incomplete, uncovered agents. On a history hit, every agent of the history at S
+    ///   whose agent_id `authoritative` lacks joins the replay's start world in
     ///   its history state, placed right after the nearest agent before it in the history's agent
     ///   order that the start world already holds (first when none), so the start world keeps the
     ///   history's order; it is folded and replayed exactly like an agent of `authoritative` (steps
@@ -376,11 +375,11 @@ class GameClient {
     ///   predicted when a later snapshot reveals that hit (see presentation()). The input and
     ///   action logs are pruned by `authoritative.tick` as for a complete snapshot.
     /// \detail Equivalence: when `authoritative` is the world the uninterrupted prediction held at
-    ///   S (for a lean call without projectiles and explosions; for an incomplete call with any
-    ///   subset of its agents, in the prediction's order), every logged action at/before S has a
-    ///   seq at/below `actions_received`, no logged action has a verdict, no endRound entry
-    ///   disagrees with the prediction and the history holds S, state() after the call equals
-    ///   state() before it, every field (flying flags included).
+    ///   S (for an incomplete call any subset of the prediction's agents in its order, and
+    ///   `authoritative`'s projectiles and explosions have no effect), every logged action
+    ///   at/before S has a seq at/below `actions_received`, no logged action has a verdict, no
+    ///   endRound entry disagrees with the prediction and the history holds S, state() after the
+    ///   call equals state() before it, every field (flying flags included).
     /// \detail History: after the call the predicted history holds exactly the replayed ticks
     ///   (S, now], each as the replay left it, except after a history miss (emptied). The
     ///   ended-round entries of endRound with an end tick at/before S are forgotten.
@@ -388,38 +387,36 @@ class GameClient {
     ///   state() before it, and `authoritative.explosions` has no effect.
     /// \detail RemoteRoundSource::k_feed changes the projectiles as follows; everything else is as
     ///   above. (1) No remote agent round (isRemoteAgentRound) of `authoritative` enters the replay
-    ///   or state(), whether the call is full or not. (2) Full and complete with a history hit (the
+    ///   or state(), whether the call is complete or not. (2) Complete with a history hit (the
     ///   history holds S): the replay's start projectiles are those of the history at S, in that
     ///   order, with each round that is not a remote agent round replaced by `authoritative`'s
     ///   round of the same id or dropped when `authoritative` lacks that id; then every round of
     ///   `authoritative` that is not a remote agent round and that the history at S lacks is
-    ///   appended in `authoritative`'s order. (3) Lean or incomplete with a history hit: as above
+    ///   appended in `authoritative`'s order. (3) Incomplete with a history hit: as above
     ///   (the history's projectiles at S, remote agent rounds included, with the flag and
     ///   re-applied-action rules, which never remove a remote agent round). (4) Every replayed step
     ///   producing tick t re-adds, after its endRound removal and before it enters the history,
     ///   every join at t (in the order addRemoteRounds added them) whose id the world lacks and
     ///   that has no endRound entry with an end tick before t, so the replay holds a joined round
     ///   from its join tick on exactly as the uninterrupted prediction did; the kill guard (class
-    ///   \detail) applies to every replayed step. (5) The history lacks S, for any call, full
-    ///   ones included (for a lean or incomplete call this is the "history miss" above; a full call
+    ///   \detail) applies to every replayed step. (5) The history lacks S, for any call, complete
+    ///   ones included (for an incomplete call this is the "history miss" above; a complete call
     ///   with k_feed reads the history only to tell this case apart): the replay runs without
     ///   remote agent rounds and re-adds no join; afterwards state() holds the remote agent rounds
-    ///   state() held before the call (a lean or incomplete call puts back all its pre-call
-    ///   projectiles anyway; a full call appends them after the replayed projectiles, in their
+    ///   state() held before the call (an incomplete call puts back all its pre-call
+    ///   projectiles anyway; a complete call appends them after the replayed projectiles, in their
     ///   order before the call, minus ids with an endRound entry whose end tick is before
     ///   state().tick); every join is forgotten; and the predicted history is emptied when state()
     ///   before the call held a remote agent round; otherwise it is as described above for that
-    ///   call (a lean or incomplete miss empties it, a full call keeps the replayed ticks). (6)
+    ///   call (an incomplete miss empties it, a complete call keeps the replayed ticks). (6)
     ///   After the call every join at a tick at or before S is forgotten. Equivalence: when
     ///   `authoritative` equals the uninterrupted prediction's world at S in every field but its
     ///   remote agent rounds and its explosions (both ignored) and the order of its projectiles
     ///   (a history hit takes the history's), and the other conditions of the equivalence
     ///   paragraph above hold, a call with a history hit leaves state() equal to state() before
     ///   it in every field, its remote agent rounds, explosions and projectile order included.
-    /// \todo ISSUE 26-12-24-05 GameClient::applySnapshot has a parameter that no caller needs
-    void applySnapshot(WorldState const& authoritative, bool full = true,
-                       std::uint64_t actions_received = k_every_action_received,
-                       bool complete = true);
+    void applySnapshot(WorldState const& authoritative, bool complete = true,
+                       std::uint64_t actions_received = k_every_action_received);
 
     /// \brief Sticky session-constraint override: SessionRules::constraint is not serialized, so
     ///   every deserialized snapshot reads CLAMPED -- the override must be re-applied before

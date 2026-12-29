@@ -62,7 +62,7 @@ GameClient predicted(WorldState const& initial, InputFn const& input, int n,
     return client;
 }
 
-WorldState lean(WorldState w) {
+WorldState withoutRounds(WorldState w) {
     w.projectiles.clear();
     w.explosions.clear();
     return w;
@@ -229,26 +229,28 @@ TEST(OwnReconcileTest, ADiscJumpScenarioFiresAndLifts) {
     EXPECT_TRUE(lifted) << "test setup: the disc's blast lifts the ego";
 }
 
-TEST(OwnReconcileTest, ALeanApplyOfThePredictedWorldChangesNothingAtEveryTick) {
+TEST(OwnReconcileTest, AnIncompleteApplyOfThePredictedWorldChangesNothingAtEveryTick) {
     DiscJump const d;
     for (int s = 1; s <= k_ticks; ++s) {
         SCOPED_TRACE(s);
         GameClient client = predicted(d.initial, d.input, k_ticks);
-        client.applySnapshot(lean(d.run.held[static_cast<std::size_t>(s)]), /*full=*/false);
+        client.applySnapshot(withoutRounds(d.run.held[static_cast<std::size_t>(s)]),
+                             /*complete=*/false);
         expectSameWorld(client.state(), d.twin.state());
     }
 }
 
-TEST(OwnReconcileTest, AFullApplyOfThePredictedWorldGivesTheSameStateAsTheLeanApply) {
+TEST(OwnReconcileTest, ACompleteApplyOfThePredictedWorldGivesTheSameStateAsTheIncompleteApply) {
     DiscJump const d;
     for (int s = 1; s <= k_ticks; ++s) {
         SCOPED_TRACE(s);
-        GameClient full = predicted(d.initial, d.input, k_ticks);
-        GameClient lean_client = predicted(d.initial, d.input, k_ticks);
-        full.applySnapshot(d.run.held[static_cast<std::size_t>(s)], /*full=*/true);
-        lean_client.applySnapshot(lean(d.run.held[static_cast<std::size_t>(s)]), /*full=*/false);
-        expectSameWorld(full.state(), lean_client.state());
-        expectSameWorld(full.state(), d.twin.state());
+        GameClient complete = predicted(d.initial, d.input, k_ticks);
+        GameClient incomplete = predicted(d.initial, d.input, k_ticks);
+        complete.applySnapshot(d.run.held[static_cast<std::size_t>(s)]);
+        incomplete.applySnapshot(withoutRounds(d.run.held[static_cast<std::size_t>(s)]),
+                                 /*complete=*/false);
+        expectSameWorld(complete.state(), incomplete.state());
+        expectSameWorld(complete.state(), d.twin.state());
     }
 }
 
@@ -258,18 +260,17 @@ TEST(OwnReconcileTest, AnIncompleteApplyMissingARemoteOrTheEgoChangesNothing) {
         for (int s = 1; s <= k_ticks; ++s) {
             SCOPED_TRACE(::testing::Message() << "missing " << missing << " at " << s);
             GameClient client = predicted(d.initial, d.input, k_ticks);
-            WorldState auth = lean(d.run.held[static_cast<std::size_t>(s)]);
+            WorldState auth = withoutRounds(d.run.held[static_cast<std::size_t>(s)]);
             dropAgent(auth, missing);
-            client.applySnapshot(auth, /*full=*/false, k_every_action_received,
-                                 /*complete=*/false);
+            client.applySnapshot(auth, /*complete=*/false);
             expectSameWorld(client.state(), d.twin.state());
         }
     }
 }
 
-// The ego's chaingun kills a shieldless 1-armour remote during the prediction; a lean apply of
-// any earlier predicted tick replays that kill: the remote is gone, as in the twin.
-TEST(OwnReconcileTest, ALeanApplyBeforeAnOwnKillReplaysTheKill) {
+// The ego's chaingun kills a shieldless 1-armour remote during the prediction; an incomplete apply
+// of any earlier predicted tick replays that kill: the remote is gone, as in the twin.
+TEST(OwnReconcileTest, AnIncompleteApplyBeforeAnOwnKillReplaysTheKill) {
     WorldState initial;
     initial.agents.push_back(makeAgent(0.0, 0.0, k_ego));
     PlayerState fragile = makeAgent(6000.0, 0.0, k_other);
@@ -286,7 +287,8 @@ TEST(OwnReconcileTest, ALeanApplyBeforeAnOwnKillReplaysTheKill) {
     for (int s = 1; s <= kill; ++s) {
         SCOPED_TRACE(s);
         GameClient client = predicted(initial, input, k_ticks);
-        client.applySnapshot(lean(run.held[static_cast<std::size_t>(s)]), /*full=*/false);
+        client.applySnapshot(withoutRounds(run.held[static_cast<std::size_t>(s)]),
+                             /*complete=*/false);
         EXPECT_FALSE(hasAgent(client.state(), k_other));
         expectSameWorld(client.state(), twin.state());
     }
@@ -294,7 +296,7 @@ TEST(OwnReconcileTest, ALeanApplyBeforeAnOwnKillReplaysTheKill) {
 
 // ---- applySnapshot: actions in flight and applied late under a history seed --------------------
 
-TEST(OwnReconcileTest, AnInFlightActionUnderALeanSeedHasOneRoundPerId) {
+TEST(OwnReconcileTest, AnInFlightActionUnderAnIncompleteSeedHasOneRoundPerId) {
     for (weapon::WeaponType const w :
          {weapon::WeaponType::k_disc_launcher_s, weapon::WeaponType::k_shotgun}) {
         ShotUp const up(w);
@@ -302,8 +304,8 @@ TEST(OwnReconcileTest, AnInFlightActionUnderALeanSeedHasOneRoundPerId) {
         for (int s = up.fire_tick; s <= k_ticks; ++s) {
             SCOPED_TRACE(s);
             GameClient client = up.client();
-            client.applySnapshot(lean(serverWithout(up.run, up.fire, s)), /*full=*/false,
-                                 up.fire.seq - 1);
+            client.applySnapshot(withoutRounds(serverWithout(up.run, up.fire, s)),
+                                 /*complete=*/false, up.fire.seq - 1);
             expectNoIdTwice(client.state());
             for (std::uint64_t const id : roundIds(up.twin.state())) {
                 EXPECT_EQ(roundCount(client.state(), id), 1U) << id;
@@ -312,7 +314,7 @@ TEST(OwnReconcileTest, AnInFlightActionUnderALeanSeedHasOneRoundPerId) {
     }
 }
 
-TEST(OwnReconcileTest, AnAppliedLateActionUnderALeanSeedHasOneRoundPerId) {
+TEST(OwnReconcileTest, AnAppliedLateActionUnderAnIncompleteSeedHasOneRoundPerId) {
     ShotUp const up;
     for (int applied = up.fire_tick + 1; applied <= k_ticks; applied += 7) {
         for (int s = up.fire_tick; s < applied; s += 3) {
@@ -322,17 +324,18 @@ TEST(OwnReconcileTest, AnAppliedLateActionUnderALeanSeedHasOneRoundPerId) {
                 {ActionVerdict{up.fire.seq, VerdictKind::k_applied_late,
                                tickFromNanos(static_cast<std::int64_t>(applied) * k_test_tick_ns),
                                ActionRejectReason::k_gate_closed}});
-            client.applySnapshot(lean(serverWithout(up.run, up.fire, s)), /*full=*/false);
+            client.applySnapshot(withoutRounds(serverWithout(up.run, up.fire, s)),
+                                 /*complete=*/false);
             expectNoIdTwice(client.state());
             EXPECT_EQ(roundCount(client.state(), up.fire.first_projectile_id), 1U);
         }
     }
 }
 
-TEST(OwnReconcileTest, AnInFlightActionUnderALeanApplyAtTheNewestTickKeepsItsRounds) {
+TEST(OwnReconcileTest, AnInFlightActionUnderAnIncompleteApplyAtTheNewestTickKeepsItsRounds) {
     ShotUp const up;
     GameClient client = up.client();
-    client.applySnapshot(lean(serverWithout(up.run, up.fire, k_ticks)), /*full=*/false,
+    client.applySnapshot(withoutRounds(serverWithout(up.run, up.fire, k_ticks)), /*complete=*/false,
                          up.fire.seq - 1);
     EXPECT_EQ(roundCount(client.state(), up.fire.first_projectile_id), 1U);
     EXPECT_EQ(roundIds(client.state()), roundIds(up.twin.state()));
@@ -343,9 +346,9 @@ TEST(OwnReconcileTest, AnIncompleteApplyMissingTheEgoWithAnActionInFlightKeepsIt
     for (int s = up.fire_tick; s <= k_ticks; s += 5) {
         SCOPED_TRACE(s);
         GameClient client = up.client();
-        WorldState auth = lean(up.run.held[static_cast<std::size_t>(s)]);
+        WorldState auth = withoutRounds(up.run.held[static_cast<std::size_t>(s)]);
         dropAgent(auth, k_ego);
-        client.applySnapshot(auth, /*full=*/false, up.fire.seq - 1, /*complete=*/false);
+        client.applySnapshot(auth, /*complete=*/false, up.fire.seq - 1);
         EXPECT_EQ(roundIds(client.state()), roundIds(up.twin.state()));
     }
 }
@@ -367,13 +370,14 @@ TEST(OwnReconcileTest, AReconcileMovingTheEgoKeepsTheRoundsOfItsLoggedInTimeActi
         {"velocity 30 m/s", [](PlayerState& p) { p.live.body.velocity.x += 30'000 * mm / s; }},
     };
     for (Shift const& shift : shifts) {
-        for (bool const full : {true, false}) {
-            SCOPED_TRACE(::testing::Message() << shift.name << (full ? " full" : " lean"));
+        for (bool const complete : {true, false}) {
+            SCOPED_TRACE(::testing::Message()
+                         << shift.name << (complete ? " complete" : " incomplete"));
             GameClient client = up.client();
             WorldState auth = up.run.held[static_cast<std::size_t>(up.fire_tick - 1)];
-            if (!full) auth = lean(auth);
+            if (!complete) auth = withoutRounds(auth);
             shift.apply(agentIn(auth, k_ego));
-            client.applySnapshot(auth, full);
+            client.applySnapshot(auth, complete);
             EXPECT_EQ(roundCount(client.state(), up.fire.first_projectile_id), 1U);
         }
     }
@@ -381,23 +385,24 @@ TEST(OwnReconcileTest, AReconcileMovingTheEgoKeepsTheRoundsOfItsLoggedInTimeActi
 
 // ---- applySnapshot: a history miss --------------------------------------------------------------
 
-TEST(OwnReconcileTest, ALeanApplyOlderThanTheHistoryKeepsThePreCallRounds) {
+TEST(OwnReconcileTest, AnIncompleteApplyOlderThanTheHistoryKeepsThePreCallRounds) {
     constexpr std::size_t k_capacity = 8;
     ShotUp const up;
     ASSERT_TRUE(hasRound(up.twin.state(), up.fire.first_projectile_id)) << "test setup";
     GameClient client = up.client(k_capacity);
     std::vector<ProjectileState> const before = client.state().projectiles;
 
-    client.applySnapshot(lean(up.run.held[5]), /*full=*/false);
+    client.applySnapshot(withoutRounds(up.run.held[5]), /*complete=*/false);
     expectSameRounds(client.state().projectiles, before);
 
-    // The miss emptied the history: a lean apply of a recent tick misses as well.
-    client.applySnapshot(lean(up.run.held[k_ticks - 2]), /*full=*/false);
+    // The miss emptied the history: an incomplete apply of a recent tick misses as well.
+    client.applySnapshot(withoutRounds(up.run.held[k_ticks - 2]), /*complete=*/false);
     expectSameRounds(client.state().projectiles, before);
 
-    // A full apply repopulates it: the next lean apply is equivalent to the prediction again.
-    client.applySnapshot(up.run.held[k_ticks - 1], /*full=*/true);
-    client.applySnapshot(lean(up.run.held[k_ticks]), /*full=*/false);
+    // A complete apply repopulates it: the next incomplete apply is equivalent to the prediction
+    // again.
+    client.applySnapshot(up.run.held[k_ticks - 1]);
+    client.applySnapshot(withoutRounds(up.run.held[k_ticks]), /*complete=*/false);
     expectSameWorld(client.state(), up.twin.state());
 }
 
@@ -428,7 +433,7 @@ PlayerInputState throwFlag(int t) {
     return in;
 }
 
-TEST(OwnReconcileTest, AFlagTheEgoThrewKeepsItsRoundAndIsNotCaughtAgainAfterALeanApply) {
+TEST(OwnReconcileTest, AFlagTheEgoThrewKeepsItsRoundAndIsNotCaughtAgainAfterAnIncompleteApply) {
     Prediction run;
     InputFn const input = throwFlag;
     GameClient twin = predicted(egoCarryingTheFlag(), input, 80, &run);
@@ -450,7 +455,7 @@ TEST(OwnReconcileTest, AFlagTheEgoThrewKeepsItsRoundAndIsNotCaughtAgainAfterALea
     ASSERT_EQ(run.held[static_cast<std::size_t>(s)].flags[0].live.phase, FlagPhase::k_flying);
 
     GameClient client = predicted(egoCarryingTheFlag(), input, 80);
-    client.applySnapshot(lean(run.held[static_cast<std::size_t>(s)]), /*full=*/false);
+    client.applySnapshot(withoutRounds(run.held[static_cast<std::size_t>(s)]), /*complete=*/false);
     EXPECT_EQ(roundCount(client.state(), id), 1U);
     for (ProjectileState const& p : client.state().projectiles) {
         if (p.spawn.id != id) continue;
@@ -473,7 +478,7 @@ ActionVerdict rejected(std::uint64_t seq) {
                          ActionRejectReason::k_gate_closed};
 }
 
-TEST(OwnReconcileTest, ARejectedRoundLeavesAtOnceAndNoLaterLeanApplyBringsItBack) {
+TEST(OwnReconcileTest, ARejectedRoundLeavesAtOnceAndNoLaterIncompleteApplyBringsItBack) {
     ShotUp const up;
     for (int const s : {up.fire_tick - 3, up.fire_tick, up.fire_tick + 4}) {
         SCOPED_TRACE(s);
@@ -481,7 +486,8 @@ TEST(OwnReconcileTest, ARejectedRoundLeavesAtOnceAndNoLaterLeanApplyBringsItBack
         ASSERT_TRUE(hasRound(client.state(), up.fire.first_projectile_id));
         client.applyVerdicts({rejected(up.fire.seq)});
         EXPECT_FALSE(hasRound(client.state(), up.fire.first_projectile_id));
-        client.applySnapshot(lean(up.run.held[static_cast<std::size_t>(s)]), /*full=*/false);
+        client.applySnapshot(withoutRounds(up.run.held[static_cast<std::size_t>(s)]),
+                             /*complete=*/false);
         EXPECT_FALSE(hasRound(client.state(), up.fire.first_projectile_id));
         (void)client.predict(up.input(k_ticks + 1));
         EXPECT_FALSE(hasRound(client.state(), up.fire.first_projectile_id));
@@ -545,14 +551,14 @@ TEST(OwnReconcileTest, AnEndedRoundLeavesAtOnceAndNoEarlierSnapshotBringsItBack)
     ShotUp const up;
     std::uint64_t const id = up.fire.first_projectile_id;
     int const end = up.fire_tick + 5;
-    for (bool const full : {false, true}) {
-        SCOPED_TRACE(full ? "full" : "lean");
+    for (bool const complete : {false, true}) {
+        SCOPED_TRACE(complete ? "complete" : "incomplete");
         GameClient client = up.client();
         client.endRound(id, tickAt(end));
         EXPECT_FALSE(hasRound(client.state(), id));
         WorldState auth = up.run.held[static_cast<std::size_t>(end - 2)];
         ASSERT_TRUE(hasRound(auth, id)) << "test setup: the snapshot carries the round";
-        client.applySnapshot(full ? auth : lean(auth), full);
+        client.applySnapshot(complete ? auth : withoutRounds(auth), complete);
         EXPECT_FALSE(hasRound(client.state(), id));
         (void)client.predict(up.input(k_ticks + 1));
         EXPECT_FALSE(hasRound(client.state(), id));
@@ -596,20 +602,22 @@ TEST(OwnReconcileTest, EndingARoundThePredictionAlsoEndedChangesNothing) {
         GameClient client = predicted(d.initial, d.input, k_ticks);
         client.endRound(id, tickAt(last));
         expectSameWorld(client.state(), d.twin.state());
-        client.applySnapshot(lean(d.run.held[static_cast<std::size_t>(s)]), /*full=*/false);
+        client.applySnapshot(withoutRounds(d.run.held[static_cast<std::size_t>(s)]),
+                             /*complete=*/false);
         expectSameWorld(client.state(), d.twin.state());
     }
 }
 
-TEST(OwnReconcileTest, AFullApplyAtOrAfterTheEndTickForgetsTheEndedRound) {
+TEST(OwnReconcileTest, ACompleteApplyAtOrAfterTheEndTickForgetsTheEndedRound) {
     ShotUp const up;
     std::uint64_t const id = up.fire.first_projectile_id;
     GameClient client = up.client();
     int const end = up.fire_tick + 3;
     client.endRound(id, tickAt(end));
-    client.applySnapshot(up.run.held[static_cast<std::size_t>(end)], /*full=*/true);
-    // A later full snapshot that carries a round of that id again keeps it: the id is forgotten.
-    client.applySnapshot(up.run.held[k_ticks], /*full=*/true);
+    client.applySnapshot(up.run.held[static_cast<std::size_t>(end)]);
+    // A later complete snapshot that carries a round of that id again keeps it: the id is
+    // forgotten.
+    client.applySnapshot(up.run.held[k_ticks]);
     EXPECT_TRUE(hasRound(client.state(), id));
     (void)client.predict(up.input(k_ticks + 1));
     EXPECT_TRUE(hasRound(client.state(), id));

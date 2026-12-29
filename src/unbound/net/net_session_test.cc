@@ -372,7 +372,7 @@ TEST(NetSessionTest, AClientsHeldChaingunSpinsUpIdenticallyOnTheServerAndItsRoun
 }
 
 // Smoke test: a deployable the host adds between ticks
-// reaches the client on its next full snapshot; the client's OWN shot
+// reaches the client on its next snapshot; the client's OWN shot
 // (predicted locally, applied server-side through the ordinary input path)
 // destroys it on the host; and the client's list is empty again once a
 // snapshot taken after the destruction arrives.
@@ -623,11 +623,11 @@ TEST(NetSessionTest, CorrectionsAreNoOpsWhenPredictionIsPerfect) {
     EXPECT_LE(server.lateControlsDropped(), k_lead + k_latency);
 }
 
-// A disc jumper on lean snapshots: the ego fires a disc at its feet every 40 ticks over a lossless
-// latency-only link; three of every four received snapshots are applied lean (projectiles and
-// explosions cleared), the fourth full. The prediction is
-// exact, so every apply, lean or full, leaves the client's world unchanged.
-TEST(NetSessionTest, LeanAndFullAppliesAreNoOpsForAnOwnDiscJumper) {
+// A disc jumper on incomplete snapshots: the ego fires a disc at its feet every 40 ticks over a
+// lossless latency-only link; three of every four received snapshots are applied incomplete
+// (projectiles and explosions cleared), the fourth complete. The prediction is
+// exact, so every apply, complete or not, leaves the client's world unchanged.
+TEST(NetSessionTest, CompleteAndIncompleteAppliesAreNoOpsForAnOwnDiscJumper) {
     GameMap const map = makeFlatMap();
     GameServer server(map, Slice{}, 512);
     PlayerState jumper = makeAgent(0.0, 0.0);
@@ -644,7 +644,7 @@ TEST(NetSessionTest, LeanAndFullAppliesAreNoOpsForAnOwnDiscJumper) {
     LoopbackLink link(cond);
 
     int applies = 0;
-    int lean_applies = 0;
+    int incomplete_applies = 0;
     bool saw_round = false;
     std::int64_t last_applied = -1;
     for (int t = 1; t <= 400; ++t) {
@@ -654,16 +654,16 @@ TEST(NetSessionTest, LeanAndFullAppliesAreNoOpsForAnOwnDiscJumper) {
             if (toNanos(snap.tick) <= last_applied) continue;
             last_applied = toNanos(snap.tick);
             saw_round = saw_round || !snap.projectiles.empty();
-            bool const full = applies % 4 == 3;
-            if (!full) {
+            bool const complete = applies % 4 == 3;
+            if (!complete) {
                 snap.projectiles.clear();
                 snap.explosions.clear();
-                ++lean_applies;
+                ++incomplete_applies;
             }
             std::vector<std::int64_t> const before = worldSignature(client.state());
-            client.applySnapshot(snap, full);
+            client.applySnapshot(snap, complete);
             EXPECT_EQ(before, worldSignature(client.state()))
-                << (full ? "full" : "lean") << " apply was not a no-op at loop " << t;
+                << (complete ? "complete" : "incomplete") << " apply was not a no-op at loop " << t;
             ++applies;
         }
         std::int64_t const target = (static_cast<std::int64_t>(t) + k_lead) * k_tick_ns;
@@ -685,8 +685,8 @@ TEST(NetSessionTest, LeanAndFullAppliesAreNoOpsForAnOwnDiscJumper) {
         if (t % 5 == 0) link.server().send(server.snapshot());
     }
     EXPECT_TRUE(saw_round) << "the ego fired discs";
-    EXPECT_GT(lean_applies, 40);
-    EXPECT_GT(applies - lean_applies, 10);
+    EXPECT_GT(incomplete_applies, 40);
+    EXPECT_GT(applies - incomplete_applies, 10);
 }
 
 // A joiner falling onto a host's rubber patch: the patch rides every snapshot, the joiner predicts

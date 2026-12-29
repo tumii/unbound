@@ -344,7 +344,7 @@ TEST(GameHostTest, EchoesPingAsPong) {
 
 // Snapshot delta compression, end to end at the host: once the client acks a
 // snapshot tick, later cadence snapshot parts name that baseline, reconstruct to
-// EXACTLY the authoritative world, and are smaller than the full snapshot they
+// EXACTLY the authoritative world, and are smaller than the whole snapshot they
 // replace.
 TEST(GameHostTest, SendsDeltaSnapshotsOnceAcked) {
     GameMap const map = makeFlatMap();

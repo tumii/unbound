@@ -539,7 +539,7 @@ TEST(RecordDeltaTest, ABytePastTheTailThrows) {
 
 // ---- Real worlds ----
 
-constexpr SnapshotSections k_lean =
+constexpr SnapshotSections k_without_rounds =
     SnapshotSections::k_agents_only | SnapshotSections::k_deployables;
 constexpr std::size_t k_smoke_agents = 32;
 
@@ -608,18 +608,18 @@ TEST(RecordDeltaTest, PresentationTailRoundTrips) {
     expectRoundTrip(with_tail, without);
 }
 
-// Smoke: 32 moving agents, 5 ticks: exact, at most a quarter of the lean snapshot, and decoding
-// against another tick's records stays memory-safe.
-TEST(RecordDeltaTest, ThirtyTwoMovingAgentsFitAQuarterOfTheLeanSnapshot) {
+// Smoke: 32 moving agents, 5 ticks: exact, at most a quarter of the snapshot without rounds, and
+// decoding against another tick's records stays memory-safe.
+TEST(RecordDeltaTest, ThirtyTwoMovingAgentsFitAQuarterOfTheSnapshotWithoutRounds) {
     GameMap const map = makeFlatMap();
     WorldState w = makeCrowd();
-    SnapshotRecords const before = snapshotRecords(w, k_lean);
+    SnapshotRecords const before = snapshotRecords(w, k_without_rounds);
     SnapshotRecords other_tick;
     for (int t = 1; t <= 5; ++t) {
         w = stepWorld(w, crowdInput(t), map);
-        if (t == 2) other_tick = snapshotRecords(w, k_lean);
+        if (t == 2) other_tick = snapshotRecords(w, k_without_rounds);
     }
-    SnapshotRecords const after = snapshotRecords(w, k_lean);
+    SnapshotRecords const after = snapshotRecords(w, k_without_rounds);
     ASSERT_EQ(after.sections[0].size(), k_smoke_agents);
     std::size_t moved = 0;
     for (std::size_t i = 0; i < k_smoke_agents; ++i) {
@@ -629,7 +629,7 @@ TEST(RecordDeltaTest, ThirtyTwoMovingAgentsFitAQuarterOfTheLeanSnapshot) {
 
     Bytes const delta = encodeRecordDelta(before, after);
     EXPECT_EQ(decodeRecordDelta(before, delta), after);
-    EXPECT_LE(delta.size() * 4, serializeWorldState(w, k_lean).size());
+    EXPECT_LE(delta.size() * 4, serializeWorldState(w, k_without_rounds).size());
 
     // other_tick's head (its tick) differs from before's, so the target cannot come back.
     ASSERT_NE(other_tick.head, before.head);
@@ -946,7 +946,7 @@ TEST(RecordEntryTest, AnEqualBodyIsOneZeroByte) {
 
 TEST(RecordEntryTest, HeadsNeedTheTargetsAndHoldTheBasesWhenItReads) {
     WorldState w = makeCrowd();
-    Bytes const base = snapshotRecords(w, k_lean).head;
+    Bytes const base = snapshotRecords(w, k_without_rounds).head;
     w.tick = tickFromNanos(50 * k_test_tick_ns);
     Bytes const target = snapshotRecords(w, k_net).head;
     auto cut = [](Bytes head, std::size_t n) {

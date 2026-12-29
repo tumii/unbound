@@ -18,6 +18,7 @@
 #include "src/unbound/audio/sound_queue.hpp"
 #include "src/unbound/net/delay_stream.hpp"
 #include "src/unbound/net/messages.hpp"
+#include "src/unbound/net/wire_time.hpp"
 #include "src/unbound/render/session_types.hpp"
 #include "src/unbound/render/view_state.hpp"
 #include "src/unbound/replay/status.hpp"
@@ -433,6 +434,29 @@ TEST_F(DelayedSpoolTest, ACorruptWorldThrowsAndLeavesTheStreamAsItWas) {
     SessionView const view = rewindTo(timeOf(2));
     expectShows(view, worldN(2));
     EXPECT_TRUE(view.chat->empty());
+}
+
+TEST_F(DelayedSpoolTest, AWorldTickOutsideTheWiresRangeThrowsAndLeavesTheStreamAsItWas) {
+    for (std::int64_t const tick : {std::int64_t{-1}, k_max_wire_time_ns + 1}) {
+        SCOPED_TRACE(tick);
+        m_source = {};
+        m_spool.reset();
+        for (std::int64_t n = 0; n < 4; ++n) {  // a key, then deltas
+            SCOPED_TRACE(n);
+            WorldState bad = worldN(n);
+            bad.tick = tickFromNanos(tick);
+            Source forger = m_source;
+            bool const picture = m_spool.hasPicture();
+            std::size_t const bytes = m_spool.bytes();
+            EXPECT_THROW(m_spool.feed(forger.batch(bad)), std::runtime_error);
+            EXPECT_EQ(m_spool.hasPicture(), picture);
+            EXPECT_EQ(m_spool.bytes(), bytes);
+            feedNext();
+            EXPECT_TRUE(m_spool.hasPicture());
+            EXPECT_GT(m_spool.bytes(), bytes);
+        }
+        expectShows(playToEnd(), worldN(3));
+    }
 }
 
 // --- a new stream --------------------------------------------------------------------------------

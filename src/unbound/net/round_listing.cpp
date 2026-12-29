@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "src/unbound/net/messages.hpp"
+#include "src/unbound/net/wire_time.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/state/world.hpp"
@@ -17,9 +18,6 @@ namespace {
 
 /// \brief Bytes before the world: the type and the map generation.
 constexpr std::size_t k_round_listing_header_bytes = 5;
-
-/// \brief The latest world tick a listing may name: the bound of actionPastLateWindow.
-constexpr std::int64_t k_max_listing_tick_ns = std::int64_t{1} << 62;
 
 }  // namespace
 
@@ -56,7 +54,7 @@ RoundListing decodeRoundListing(std::vector<std::byte> const& datagram) {
         !world.flags.empty() || !world.rubber_patches.empty()) {
         throw std::runtime_error("net message: a round listing holds only rounds");
     }
-    if (toNanos(world.tick) < 0 || toNanos(world.tick) > k_max_listing_tick_ns) {
+    if (!isWireTime(toNanos(world.tick))) {
         throw std::runtime_error("net message: round listing tick out of range");
     }
     listing.tick = world.tick;

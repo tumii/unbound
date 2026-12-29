@@ -154,8 +154,8 @@ cc_test(
     ],
 )
 
-# Own actions reconciled from the predicted history: lean, incomplete and missed applies,
-# verdicts and endOwnRound against an uninterrupted twin.
+# Own actions reconciled from the predicted history: complete, incomplete and missed applies,
+# verdicts and endRound against an uninterrupted twin.
 cc_test(
     name = "own_reconcile_test",
     srcs = ["own_reconcile_test.cc"],
@@ -340,7 +340,7 @@ cc_test(
     ],
 )
 
-# Smoke test: a respawn's loadout delivered ahead of older full snapshots that ride a
+# Smoke test: a respawn's loadout delivered ahead of older complete snapshots that ride a
 # latency-bearing LoopbackLink.
 cc_test(
     name = "loadout_race_smoke_test",

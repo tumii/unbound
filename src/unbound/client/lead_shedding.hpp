@@ -31,7 +31,8 @@ inline constexpr std::int64_t k_lead_shed_stale_loops = 20;
 
 /// \brief How far the predicted `target` leads `snapshot` beyond the stamp lead, in whole ticks:
 ///   `floor((toNanos(target) − toNanos(snapshot)) / k_physics_tick_ns) − stamp_ticks`. Pure.
-/// \pre `toNanos(target)` and `toNanos(snapshot)` lie within ±2^62 ns.
+/// \pre `toNanos(target)` and `toNanos(snapshot)` are both at least 0 (their difference then fits
+///   64 bits).
 /// \detail 0: the target sits exactly on the session's floor (snapshot + stamp lead); k > 0: k
 ///   whole ticks above it; negative: below it (the session's anchor raises it). A difference that
 ///   is not a whole number of ticks rounds toward the earlier tick.

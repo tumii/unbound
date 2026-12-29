@@ -95,25 +95,36 @@ namespace unbound {
 ///   body before a team" rule), so a k_spawn_request that reaches the host before this client's
 ///   k_team_request is answered with k_pick_team_first_line and an unspawned Welcome, is only
 ///   remembered for a promotion, and is not replayed by the team pick; the body comes with the
-///   first RespawnRequest sent after the team pick has reached the host. A server-administered map
-///   change (`/map`) announces a new SessionInfo::map_name: the predicting client is dropped (a
-///   bodiless LocalPlayerView republished immediately) and rebuilt from the fresh k_welcome the
-///   host sends the same tick, on the newly reloaded map -- k_welcome may thus arrive more than
-///   once per connection (see net/messages.hpp). If that k_session_info/ k_welcome pair is lost
-///   outright, this thread re-Hellos on the same 500ms cadence the initial handshake uses until one
-///   lands -- GameHost::onHello answers an already-admitted peer with a fresh Welcome for its KEPT
-///   agent id (never a new one), so recovery never re-joins from scratch. The first Hello of that
-///   wait goes out 500 ms after the new map is loaded, the next ones every 500 ms. Every Hello
-///   carries the nonce of its Hello episode (session/joiner_link.hpp: one episode at the
-///   handshake, one when an outage is declared, one at the first re-Hello of a map wait; the nonces
-///   seeded once per thread from std::random_device). The handshake builds the client only from a
-///   Welcome for which welcomeRestartsStream holds; a main-loop Welcome is adopted by
-///   adoptWelcome's epoch and tick rules, and resets the reliable stream (to the Welcome's epoch)
-///   only when welcomeRestartsStream holds. When the thread ends because `stop_token` was requested
-///   (after the main loop, or in the handshake once a Hello went out) it sends k_leave_repeats
-///   copies of encodeLeave(e) for every e of leaveEpochs, in that order; a k_join_refused ends it
-///   without one. A k_welcome whose map generation differs from the one this client holds is
-///   adopted as a map change even when SessionInfo::map_name did not change (`/restart`, `/mode`,
+///   first RespawnRequest sent after the team pick has reached the host.
+///   Map change: every k_welcome names the map of its world (decodeWelcomeMapName); an adopted one,
+///   the handshake's included, loads that map when it is not the loaded one and builds the client
+///   on it, whatever k_session_info came before. So while there is a client the loaded map is the
+///   one its Welcome named, unless that map failed to load: the client then keeps the map it had,
+///   and every later k_session_info of that map drops it again until the next k_welcome.
+///   An empty name changes no map. A k_welcome whose world, action seq floor or map name does not
+///   decode is dropped and changes nothing: the reliable stream, the kept k_game_events (below) and
+///   a pending restart of the stream stay as they are.
+///   A k_session_info that names a map other than the loaded one (a server-administered `/map`,
+///   sent just before the new world's k_welcome) drops the predicting
+///   client (a bodiless LocalPlayerView republished immediately), loads the map it names and waits
+///   for the next k_welcome -- k_welcome may thus arrive more than once per connection (see
+///   net/messages.hpp). One that comes after its map's k_welcome names the loaded map and drops
+///   nothing; until it arrives SessionView::session still names the old map. If the
+///   k_session_info/ k_welcome pair is lost outright, this thread re-Hellos on the same 500ms
+///   cadence the initial handshake uses until one lands -- GameHost::onHello answers an
+///   already-admitted peer with a fresh Welcome for its KEPT agent id (never a new one), so
+///   recovery never re-joins from scratch. The first Hello of that wait goes out 500 ms after the
+///   new map is loaded, the next ones every 500 ms. Every Hello carries the nonce of its Hello
+///   episode (session/joiner_link.hpp: one episode at the handshake, one when an outage is
+///   declared, one at the first re-Hello of a map wait; the nonces seeded once per thread from
+///   std::random_device). The handshake builds the client only from a Welcome for which
+///   welcomeRestartsStream holds; a main-loop Welcome is adopted by adoptWelcome's epoch and tick
+///   rules, and resets the reliable stream (to the Welcome's epoch) only when welcomeRestartsStream
+///   holds. When the thread ends because `stop_token` was requested (after the main loop, or in the
+///   handshake once a Hello went out) it sends k_leave_repeats copies of encodeLeave(e) for every e
+///   of leaveEpochs, in that order; a k_join_refused ends it without one. A k_welcome whose map
+///   generation differs from the one this client holds is adopted as a map change even when
+///   SessionInfo::map_name did not change (`/restart`, `/mode`,
 ///   `/map` of the current map): it bypasses the staleness guard and rebuilds the reconstructor,
 ///   explosion feed and mine edges as a map change does. A k_game_events batch may arrive before
 ///   the Welcome of its world: one of a newer map generation than the held one, or one of the held
@@ -147,13 +158,14 @@ namespace unbound {
 ///   (RemoteProjectileReconstructor::presentedProjectiles, late rounds warped from the muzzle)
 ///   and RemoteExplosionFeed::presented with the reconstructor's clocks (late blasts on the
 ///   catch-up clock) instead. A k_session_info whose map_name differs from the
-///   last one begins a map (`beginMap(stemOfMapPath(map_name))`; the first announced map begins the
-///   first). An adopted main-loop k_welcome restarts the recording (`RecordingSession::restartMap`
-///   under the stem of the last begun map name: a new file when recording, an empty ring and live
-///   buffer) when it is a map change (a new map generation), no map was begun since the previous
-///   Welcome (handshake or main loop), and a map name was begun before. So a rebuild under an
-///   unchanged map name restarts once; a new-name Welcome adopted before its k_session_info
-///   restarts under the old stem, and that k_session_info then begins the new one. Each new
+///   last begun one begins a map (`beginMap(stemOfMapPath(map_name))`; the first named map begins
+///   the first), and so does the map name of the handshake's Welcome and of every k_welcome adopted
+///   while not delayed; an empty name begins none. An adopted main-loop k_welcome restarts the
+///   recording (`RecordingSession::restartMap` under the stem of the last begun map name: a new
+///   file when recording, an empty ring and live buffer) when it is a map change (a new map
+///   generation), no map was begun since the previous Welcome (handshake or main loop), and a map
+///   name was begun before. So a rebuild under an unchanged map name restarts once, and a new name
+///   begins once, whichever of the k_session_info and the k_welcome names it first. Each new
 ///   `replay_buffer` request (nullable, as for runHostThread, session/host_session.hpp) is answered
 ///   by `clientReplayKeyLine` (acting as on the host once a map was announced, "no map announced
 ///   yet" before), its line printed as
@@ -203,25 +215,26 @@ namespace unbound {
 ///   is not told whether a round runs. While delayed, k_delay_batch datagrams go to a DelayedSpool
 ///   (session/delayed_spool.hpp); a malformed one is dropped, and outside a delay every one is
 ///   ignored. A k_snapshot_part, k_stats_batch, k_spawn_markers_batch or k_spectators still in
-///   flight is dropped. A k_session_info gives only its constraint and the map name a later Welcome
-///   loads: it neither drops the client nor changes the published session info, since the delayed
-///   stream's own names the map to show. `clientWorld` is not called, so the recording has no
-///   worlds of that time. Once the spool has a picture each iteration ends with
-///   DelayedSpool::publish in place of the live view, with the newest `playback_commands` entry;
-///   live sounds are dropped and kill-cam and highlight requests used up. Before that the live
-///   view, an empty world, is published as usual, and kill-cam and highlight requests made then
-///   start nothing either. `SessionView::delay` is {true, delay_s, <receive time> + starts_in_s}
-///   until the first picture and {true, delay_s, empty} from then on. A mode change ends watching
-///   by choice when the published `mode_changes` shows it: with a delayed picture one delay after
-///   the server's, else at once. k_delay_state{delayed = false} ends a delay: the spool, the live
-///   buffer and the held snapshots are cleared, and the k_session_info and k_welcome after it are
-///   adopted as usual. Outside a delay it only updates `delay.delay_s`. A Welcome that ends a
-///   declared connection loss makes `SessionView::delay` the default, `delay_s` included, and so
-///   ends a delay too (the host states it again after its answer). When a delay ends, either way,
-///   the published session info is at once the last k_session_info received during it, so no view
-///   goes back to an earlier map. A Welcome adopted while delayed never begins a file on its own:
-///   when it changes the map or its generation, the recording begins the map last announced with
-///   the next world it records, once the client is live, so no file without a world is left behind.
+///   flight is dropped. A k_session_info gives only its constraint and the map name the recording
+///   owes when the delay ends and the Welcome names none: it neither drops the client nor changes
+///   the published session info, since the delayed stream's own names the map to show.
+///   `clientWorld` is not called, so the recording has no worlds of that time. Once the spool has a
+///   picture each iteration ends with DelayedSpool::publish in place of the live view, with the
+///   newest `playback_commands` entry; live sounds are dropped and kill-cam and highlight requests
+///   used up. Before that the live view, an empty world, is published as usual, and kill-cam and
+///   highlight requests made then start nothing either. `SessionView::delay` is {true, delay_s,
+///   <receive time> + starts_in_s} until the first picture and {true, delay_s, empty} from then on.
+///   A mode change ends watching by choice when the published `mode_changes` shows it: with a
+///   delayed picture one delay after the server's, else at once. k_delay_state{delayed = false}
+///   ends a delay: the spool, the live buffer and the held snapshots are cleared, and the
+///   k_session_info and k_welcome after it are adopted as usual. Outside a delay it only updates
+///   `delay.delay_s`. A Welcome that ends a declared connection loss makes `SessionView::delay` the
+///   default, `delay_s` included, and so ends a delay too (the host states it again after its
+///   answer). When a delay ends, either way, the published session info is at once the last
+///   k_session_info received during it, so no view goes back to an earlier map. A Welcome adopted
+///   while delayed never begins a file on its own: when it changes the map or its generation, the
+///   recording begins the map it names (the last announced one when it names none) with the next
+///   world it records, once the client is live, so no file without a world is left behind.
 ///   Epochs: `SessionView::world_epoch` and `round_epoch` both change, to values never published
 ///   before, when a delay starts or ends, at the first delayed picture and at every new map in the
 ///   delayed stream; a rewind and a jump of the delayed picture change `round_epoch` alone.
@@ -263,8 +276,8 @@ namespace unbound {
 ///   live spool's sounds; any other is dropped (no chat line, no sound). `poll_buffer` (nullable:
 ///   no poll actions) carries the player's PollActionRequests; a new request_id is handled once and
 ///   sent to the server as a reliable k_poll_action. Each received k_poll_state is published as
-///   `SessionView::poll` with the receive time. The handshake Welcome, a k_session_info naming a
-///   new map, and a main-loop Welcome that is a reconnect or a map change
+///   `SessionView::poll` with the receive time. The handshake Welcome, a k_session_info that
+///   drops the client, and a main-loop Welcome that is a reconnect or a map change
 ///   (WelcomeAdoption::was_reconnect / was_map_change) publish an empty poll until the next
 ///   k_poll_state arrives; any other Welcome (a spawn or respawn) keeps the published poll and its
 ///   receive time.

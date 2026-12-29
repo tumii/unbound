@@ -129,9 +129,7 @@ struct Rig {
         for (Bytes const& dg : inner) {
             std::optional<ReceivedSnapshot> const s = receiver.receive(dg);
             if (s && client) {
-                client->applySnapshot(s->world,
-                                      hasSection(s->sections, SnapshotSections::k_projectiles),
-                                      s->actions_received, s->complete);
+                client->applySnapshot(s->world, s->complete, s->actions_received);
             }
             if (messageType(dg) != MessageType::k_welcome) continue;
             id = decodeWelcomeAgentId(dg);

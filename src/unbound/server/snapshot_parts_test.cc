@@ -311,9 +311,7 @@ TEST(SnapshotPartsSmokeTest, APartialTickAppliesWithoutLosingAgentsAndIsAckedOnl
                 game.emplace(map, me, got->world, 64);
                 game->setRemoteRoundSource(RemoteRoundSource::k_feed);
             } else {
-                game->applySnapshot(got->world,
-                                    hasSection(got->sections, SnapshotSections::k_projectiles),
-                                    got->actions_received);
+                game->applySnapshot(got->world, got->complete, got->actions_received);
             }
             applied_ns = toNanos(got->world.tick);
             // Remembered but not acked, so the host keeps sending against no base: the size at
@@ -335,7 +333,7 @@ TEST(SnapshotPartsSmokeTest, APartialTickAppliesWithoutLosingAgentsAndIsAckedOnl
     EXPECT_FALSE(partial->complete);
     EXPECT_EQ(toNanos(partial->world.tick), target->tick_ns);
 
-    game->applySnapshot(partial->world, false, partial->actions_received, false);
+    game->applySnapshot(partial->world, false, partial->actions_received);
     std::set<std::uint64_t> const after = agentIds(game->state());
     for (std::uint64_t const id : before) {
         EXPECT_TRUE(after.contains(id)) << "agent " << id << " vanished on a partial apply";

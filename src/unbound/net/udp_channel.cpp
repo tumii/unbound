@@ -2,6 +2,7 @@
 
 #include "src/unbound/net/udp_channel.hpp"
 
+#include <array>
 #include <cstdio>
 #include <memory>
 #include <optional>
@@ -12,6 +13,7 @@
 #include <utility>
 
 #include "src/unbound/net/fragment.hpp"
+#include "src/unbound/net/siphash.hpp"
 #include "src/unbound/platform/socket.hpp"
 #include "src/unbound/platform/socket_os.hpp"
 
@@ -41,11 +43,17 @@ constexpr std::byte k_token_challenge_tag{0};
                              platform::lastSocketErrorText());
 }
 
-std::uint64_t randomSessionSecret() {
+// Four words of the OS's own randomness, with no generator in between.
+SipHashKey randomSessionSecret() {
     std::random_device rd;
-    std::mt19937_64 gen(static_cast<std::uint64_t>(rd()) ^
-                        (static_cast<std::uint64_t>(rd()) << 32));
-    return std::uniform_int_distribution<std::uint64_t>()(gen);
+    auto const half = [&rd] {
+        auto const low = static_cast<std::uint32_t>(rd());
+        auto const high = static_cast<std::uint32_t>(rd());
+        return static_cast<std::uint64_t>(low) | (static_cast<std::uint64_t>(high) << 32);
+    };
+    std::uint64_t const k0 = half();
+    std::uint64_t const k1 = half();
+    return SipHashKey{k0, k1};
 }
 
 std::uint32_t randomMessageId() {
@@ -64,15 +72,11 @@ std::uint64_t getTokenLE(std::byte const* p) {
     return v;
 }
 
-// A small, deliberately non-cryptographic keyed mix (SplitMix64's finalizer,
-// used twice) -- this is anti-griefing, not anti-cryptanalysis (see
-// m_session_secret's comment). The secret is folded in on BOTH sides of the
-// first avalanche round, not just XORed in once: `avalanche(secret ^ x)`
-// alone would be a bijection in x for a fixed secret, so one observed
-// (address, token) pair would hand the secret straight back by inverting a
-// single permutation. Requiring the secret again after the first round means
-// recovering it means inverting a nonlinear step you can't isolate from one
-// sample.
+// SplitMix64's finalizer: a bijection that spreads every input bit, for hostTag alone. Not a
+// cryptographic hash, and it need not be: it takes the token, never the session secret. Whoever
+// reads a tag reads the traffic, and with it the token, already, and the token gives no way back
+// to the secret (see tokenForAddress). Both ends compute the tag, so the function is part of the
+// wire protocol.
 std::uint64_t avalanche(std::uint64_t x) {
     x ^= x >> 30;
     x *= 0xBF58476D1CE4E5B9ULL;
@@ -86,10 +90,17 @@ std::uint64_t avalanche(std::uint64_t x) {
 // port), not a single value shared by the whole session -- a token minted
 // for A is worthless presented from spoofed B, because the server never
 // computes/accepts that value for B. See UdpChannel's class comment.
-// ISSUE 26-12-24-04 The admission token is mixed with SplitMix64, not with a cryptographic hash
-std::uint64_t tokenForAddress(std::uint64_t secret, std::uint32_t addr, std::uint16_t port) {
-    std::uint64_t const addr_port = (static_cast<std::uint64_t>(addr) << 16) | port;
-    return avalanche(avalanche(secret ^ addr_port) ^ secret);
+// SipHash-2-4 of the 6 bytes `addr`, `port` (as in sockaddr_in, each least significant byte
+// first), so nobody who collects tokens can work out `secret`.
+std::uint64_t tokenForAddress(SipHashKey const& secret, std::uint32_t addr, std::uint16_t port) {
+    std::array<std::byte, sizeof(addr) + sizeof(port)> message{};
+    for (std::size_t i = 0; i < sizeof(addr); ++i) {
+        message[i] = static_cast<std::byte>((addr >> (8 * i)) & 0xFFU);
+    }
+    for (std::size_t i = 0; i < sizeof(port); ++i) {
+        message[sizeof(addr) + i] = static_cast<std::byte>((port >> (8 * i)) & 0xFFU);
+    }
+    return sipHash24(secret, message);
 }
 
 // Whether the last k_token_bytes of a received datagram equal `token`. False

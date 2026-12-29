@@ -537,6 +537,27 @@ cc_test(
     ],
 )
 
+# Every Welcome names the map of the announced session info, over the loopback link.
+cc_test(
+    name = "game_host_welcome_map_test",
+    srcs = ["game_host_welcome_map_test.cc"],
+    deps = [
+        ":game_host",
+        "//src/unbound/net",
+        "//src/unbound/net:delay_stream",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_stream",
+        "//src/unbound/testing:net_test_util",
+        "//unbound/common:game_version",
+        "//unbound/common:suit",
+        "//unbound/game:game_mode",
+        "//unbound/game:loadout",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # GameHost's delayed spectators: the predicates, the refusal of their commands and poll actions, and
 # the /admin login without an agent id.
 cc_test(
@@ -1079,6 +1100,7 @@ cc_test(
         "//unbound/common:units",
         "//unbound/game:game_mode",
         "//unbound/game:match_event",
+        "//unbound/game:player_role",
         "//unbound/kinematics:tuning",
         "//unbound/state:agent",
         "//unbound/state:world",

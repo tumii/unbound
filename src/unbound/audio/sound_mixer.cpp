@@ -9,6 +9,7 @@
 #include <memory>
 #include <set>
 #include <span>
+#include <stop_token>
 #include <utility>
 #include <vector>
 
@@ -54,9 +55,11 @@ double beamHumAudibleGain(LoopSource const& source, ListenerPose const& listener
 
 }  // namespace
 
-SoundMixer::SoundMixer(int sample_rate, VoiceBanks const& banks) : m_sample_rate(sample_rate) {
+SoundMixer::SoundMixer(int sample_rate, VoiceBanks const& banks, std::stop_token const& stop)
+    : m_sample_rate(sample_rate) {
     for (std::size_t bank = 0; bank < banks.size(); ++bank) {
         for (std::size_t i = 0; i < banks[bank].size(); ++i) {
+            if (stop.stop_requested()) return;
             if (!banks[bank][i].has_value()) continue;
             std::vector<float> clip = resampleBandLimited(banks[bank][i]->samples,
                                                           banks[bank][i]->sample_rate, sample_rate);

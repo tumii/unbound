@@ -660,17 +660,14 @@ void runPhysicsThread(
             // (1) Reconcile to any snapshot that has arrived, newest only -- an
             // older, reordered one must never roll the prediction backwards.
             for (auto const& [from, datagram] : link->client().receive()) {
-                SnapshotSections sections{};
-                WorldState snapshot = decodeSnapshot(datagram, &sections);
+                WorldState snapshot = decodeSnapshot(datagram);
                 std::int64_t const snapshot_ns = toNanos(snapshot.tick);
                 if (snapshot_ns > last_applied_snapshot_ns) {
                     // Measure how far the reconcile moved the predicted ego and
                     // hand the delta to the render-side smoother.
                     auto const before = localAgentPositionMm(client->state(), k_ego_agent_id);
                     auto const before_all = agentPositionsMm(client->state());
-                    bool const full =
-                        (sections & SnapshotSections::k_full) == SnapshotSections::k_full;
-                    client->applySnapshot(snapshot, full, decodeSnapshotActionsReceived(datagram));
+                    client->applySnapshot(snapshot, true, decodeSnapshotActionsReceived(datagram));
                     auto const after = localAgentPositionMm(client->state(), k_ego_agent_id);
                     remote_corrections.onReconcile(before_all, agentPositionsMm(client->state()),
                                                    k_ego_agent_id);

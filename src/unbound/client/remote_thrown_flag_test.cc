@@ -20,8 +20,8 @@
 #include "unbound/test_support/quantity_matchers.hpp"
 
 // GameClient::applySnapshot rebuilds the projectile of a flag a remote threw when the snapshot
-// does not carry it (a lean snapshot after a join), so the client's replay and prediction fly the
-// flag instead of holding it in the air.
+// does not carry it (an incomplete snapshot after a join), so the client's replay and prediction
+// fly the flag instead of holding it in the air.
 namespace unbound {
 namespace {
 
@@ -88,10 +88,10 @@ GameClient clientPredicted(GameMap const& map, int ticks) {
     return client;
 }
 
-// A lean snapshot of a flying flag without its projectile leaves the client holding that flag's
-// projectile, and the client's prediction then flies the flag: it moves every tick and stays on
-// the server's flight given the same start state.
-TEST(RemoteThrownFlagTest, LeanSnapshotWithoutTheProjectileLeavesTheFlagFlyingOnTheClient) {
+// An incomplete snapshot of a flying flag without its projectile leaves the client holding that
+// flag's projectile, and the client's prediction then flies the flag: it moves every tick and stays
+// on the server's flight given the same start state.
+TEST(RemoteThrownFlagTest, IncompleteSnapshotWithoutTheProjectileLeavesTheFlagFlyingOnTheClient) {
     GameMap const map = makeFlatMap();
     constexpr std::int64_t k_snapshot_tick = k_launch_tick + 5;
     WorldState const server = serverWorldAt(map, k_snapshot_tick);
@@ -99,7 +99,7 @@ TEST(RemoteThrownFlagTest, LeanSnapshotWithoutTheProjectileLeavesTheFlagFlyingOn
 
     GameClient client = clientPredicted(map, k_snapshot_tick + 3);
     ASSERT_EQ(flagProjectileCount(client.state()), 0u) << "test setup: the client saw no throw";
-    client.applySnapshot(withoutProjectiles(server), /*full=*/false);
+    client.applySnapshot(withoutProjectiles(server), /*complete=*/false);
 
     ASSERT_NE(flagProjectileOf(client.state(), 0), nullptr)
         << "the flying flag's projectile must be rebuilt";
@@ -134,7 +134,7 @@ TEST(RemoteThrownFlagTest, ARebuiltFlagRoundsOriginIsAMidFlightPositionNotTheThr
     ASSERT_GT(seen.z, thrown_from.z) << "test setup: the flag has risen";
 
     GameClient client = clientPredicted(map, k_snapshot_tick + 3);
-    client.applySnapshot(withoutProjectiles(server), /*full=*/false);
+    client.applySnapshot(withoutProjectiles(server), /*complete=*/false);
     ProjectileState const* rebuilt = flagProjectileOf(client.state(), 0);
     ASSERT_NE(rebuilt, nullptr);
     Vec3Point<ExactLength> const origin = rebuilt->spawn.origin;
@@ -154,8 +154,9 @@ TEST(RemoteThrownFlagTest, ARebuiltFlagRoundsOriginIsAMidFlightPositionNotTheThr
     }
 }
 
-// The next lean snapshot, again without the projectile, keeps exactly one projectile for the flag.
-TEST(RemoteThrownFlagTest, TheNextLeanSnapshotKeepsExactlyOneFlagProjectile) {
+// The next incomplete snapshot, again without the projectile, keeps exactly one projectile for the
+// flag.
+TEST(RemoteThrownFlagTest, TheNextIncompleteSnapshotKeepsExactlyOneFlagProjectile) {
     GameMap const map = makeFlatMap();
     GameClient client = clientPredicted(map, k_launch_tick + 8);
     client.applySnapshot(withoutProjectiles(serverWorldAt(map, k_launch_tick + 5)), false);
@@ -169,20 +170,20 @@ TEST(RemoteThrownFlagTest, TheNextLeanSnapshotKeepsExactlyOneFlagProjectile) {
     EXPECT_EQ(client.state().flags[0].live.phase, FlagPhase::k_flying);
 }
 
-// A full snapshot that carries the projectile leaves exactly the server's: the one the thrower
+// A complete snapshot that carries the projectile leaves exactly the server's: the one the thrower
 // launched, not a rebuilt copy.
-TEST(RemoteThrownFlagTest, AFullSnapshotCarryingTheProjectileLeavesExactlyTheServers) {
+TEST(RemoteThrownFlagTest, ACompleteSnapshotCarryingTheProjectileLeavesExactlyTheServers) {
     GameMap const map = makeFlatMap();
-    constexpr std::int64_t k_full_tick = k_launch_tick + 12;
-    GameClient client = clientPredicted(map, static_cast<int>(k_full_tick));
+    constexpr std::int64_t k_complete_tick = k_launch_tick + 12;
+    GameClient client = clientPredicted(map, static_cast<int>(k_complete_tick));
     client.applySnapshot(withoutProjectiles(serverWorldAt(map, k_launch_tick + 5)), false);
     ASSERT_EQ(flagProjectileCount(client.state()), 1u);
 
-    WorldState const server = serverWorldAt(map, k_full_tick);
+    WorldState const server = serverWorldAt(map, k_complete_tick);
     ProjectileState const* truth = flagProjectileOf(server, 0);
     ASSERT_NE(truth, nullptr) << "test setup";
     ASSERT_EQ(client.state().tick, server.tick) << "test setup: no tick to replay";
-    client.applySnapshot(server, /*full=*/true);
+    client.applySnapshot(server);
 
     ASSERT_EQ(flagProjectileCount(client.state()), 1u);
     ProjectileState const* kept = flagProjectileOf(client.state(), 0);
@@ -194,14 +195,14 @@ TEST(RemoteThrownFlagTest, AFullSnapshotCarryingTheProjectileLeavesExactlyTheSer
     EXPECT_QUANTITY_EQ(kept->live.velocity.z, truth->live.velocity.z);
 }
 
-// A flag that is not flying gets no projectile from a lean snapshot.
+// A flag that is not flying gets no projectile from an incomplete snapshot.
 TEST(RemoteThrownFlagTest, AFlagThatIsNotFlyingGetsNoProjectile) {
     GameMap const map = makeFlatMap();
     for (FlagPhase const phase : {FlagPhase::k_home, FlagPhase::k_dropped}) {
         GameClient client = clientPredicted(map, 8);
         WorldState snapshot = serverWorldAt(map, 5);
         snapshot.flags[0].live.phase = phase;
-        client.applySnapshot(snapshot, /*full=*/false);
+        client.applySnapshot(snapshot, /*complete=*/false);
         EXPECT_EQ(flagProjectileCount(client.state()), 0u) << "phase " << static_cast<int>(phase);
     }
 }

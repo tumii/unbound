@@ -492,16 +492,16 @@ TEST(GameClientTest, LastSnapshotIsNullBeforeTheFirstThenTheWorldAsPassed) {
     WorldState snapshot = twoAgents();
     snapshot.agents[1].live.body.position.x += 700 * mm;
     snapshot.agents[1].live.vitals.armor -= 3;
-    client.applySnapshot(snapshot, /*full=*/true);
+    client.applySnapshot(snapshot);
     ASSERT_NE(client.lastSnapshot(), nullptr);
     expectSameAgents(*client.lastSnapshot(), snapshot);
 
     for (int t = 0; t < 3; ++t) (void)client.predict(PlayerInputState{});
-    WorldState lean = twoAgents();
-    lean.agents[0].live.body.position.y -= 400 * mm;
-    client.applySnapshot(lean, /*full=*/false);
+    WorldState incomplete = twoAgents();
+    incomplete.agents[0].live.body.position.y -= 400 * mm;
+    client.applySnapshot(incomplete, /*complete=*/false);
     ASSERT_NE(client.lastSnapshot(), nullptr);
-    expectSameAgents(*client.lastSnapshot(), lean);
+    expectSameAgents(*client.lastSnapshot(), incomplete);
 }
 
 TEST(GameClientTest, ReconcileToCurrentSnapshotStaysConsistentWithServer) {
@@ -629,10 +629,10 @@ TEST(GameClientTest, WithoutOverrideSnapshotsReclampByDefault) {
     EXPECT_TRUE(client.state().rules.constraint.clamped());
 }
 
-// Two-tier snapshots: a LEAN (agents-only) snapshot updates agents but must
+// An INCOMPLETE snapshot (here agents only) updates agents but must
 // NOT erase the client's own predicted projectiles ("reapply own shots"); a
-// FULL snapshot adopts projectiles as server truth (the correction substrate).
-TEST(GameClientTest, LeanSnapshotPreservesOwnPredictedProjectiles) {
+// COMPLETE snapshot adopts projectiles as server truth (the correction substrate).
+TEST(GameClientTest, IncompleteSnapshotPreservesOwnPredictedProjectiles) {
     GameMap const map = makeFlatMap();
     WorldState initial;
     initial.agents.push_back(makeAgent(0.0, 5000.0));  // ego, id 0
@@ -649,26 +649,26 @@ TEST(GameClientTest, LeanSnapshotPreservesOwnPredictedProjectiles) {
     ASSERT_EQ(client.state().projectiles.size(), 1u);
 
     SnapshotSections sections{};
-    WorldState const lean = deserializeWorldState(
+    WorldState const agents_only = deserializeWorldState(
         serializeWorldState(client.state(), SnapshotSections::k_agents_only), &sections);
     ASSERT_EQ(sections, SnapshotSections::k_agents_only);
-    ASSERT_TRUE(lean.projectiles.empty());  // the wire carried no projectile bodies
-    client.applySnapshot(lean, /*full=*/false);
-    ASSERT_EQ(client.state().projectiles.size(), 1u) << "lean apply erased the own shot";
+    ASSERT_TRUE(agents_only.projectiles.empty());  // the wire carried no projectile bodies
+    client.applySnapshot(agents_only, /*complete=*/false);
+    ASSERT_EQ(client.state().projectiles.size(), 1u) << "incomplete apply erased the own shot";
     EXPECT_EQ(client.state().projectiles.front().spawn.id, 42u);
 
-    // A full snapshot adopts server truth -- here an authoritative world with no
+    // A complete snapshot adopts server truth -- here an authoritative world with no
     // projectiles -- so the predicted shot is correctly dropped.
     WorldState empty_authoritative = client.state();
     empty_authoritative.projectiles.clear();
-    client.applySnapshot(empty_authoritative, /*full=*/true);
-    EXPECT_TRUE(client.state().projectiles.empty()) << "full apply should adopt server truth";
+    client.applySnapshot(empty_authoritative);
+    EXPECT_TRUE(client.state().projectiles.empty()) << "complete apply should adopt server truth";
 }
 
-// A LAGGING lean snapshot (tick behind the client) makes applySnapshot replay
+// A LAGGING incomplete snapshot (tick behind the client) makes applySnapshot replay
 // N logged inputs via stepWorld; the preserved own projectile must be
 // restored AFTER that replay, or it gets fast-forwarded a second time.
-TEST(GameClientTest, LeanSnapshotDoesNotDoubleAdvanceOwnPredictedProjectiles) {
+TEST(GameClientTest, IncompleteSnapshotDoesNotDoubleAdvanceOwnPredictedProjectiles) {
     GameMap const map = makeFlatMap();
     WorldState initial;
     initial.agents.push_back(makeAgent(0.0, 5000.0));  // ego, id 0
@@ -682,11 +682,11 @@ TEST(GameClientTest, LeanSnapshotDoesNotDoubleAdvanceOwnPredictedProjectiles) {
     shot.live.velocity = Vec3<ExactSpeed>{50000 * mm / s, 0 * mm / s, 0 * mm / s};
     initial.projectiles.push_back(shot);
 
-    // The lagging lean snapshot: agents-only, stamped at tick 0 -- built from
+    // The lagging incomplete snapshot: agents-only, stamped at tick 0 -- built from
     // `initial` before any prediction, so it is behind the client's replay log.
-    WorldState const lagging_lean =
+    WorldState const lagging =
         deserializeWorldState(serializeWorldState(initial, SnapshotSections::k_agents_only));
-    ASSERT_TRUE(lagging_lean.projectiles.empty());
+    ASSERT_TRUE(lagging.projectiles.empty());
 
     GameClient client(map, /*local_agent_id=*/0, initial, 512);
     int const lead_ticks = 8;
@@ -698,7 +698,7 @@ TEST(GameClientTest, LeanSnapshotDoesNotDoubleAdvanceOwnPredictedProjectiles) {
     // Positive control: the round actually moved under its own velocity.
     ASSERT_NE(expected.x.numerical_value_in(mm), shot.live.position.x.numerical_value_in(mm));
 
-    client.applySnapshot(lagging_lean, /*full=*/false);
+    client.applySnapshot(lagging, /*complete=*/false);
     ASSERT_EQ(client.state().projectiles.size(), 1u);
     EXPECT_EQ(client.state().projectiles.front().spawn.id, 42u);
     EXPECT_EQ(client.state().projectiles.front().live.position.x.numerical_value_in(mm),
@@ -709,9 +709,9 @@ TEST(GameClientTest, LeanSnapshotDoesNotDoubleAdvanceOwnPredictedProjectiles) {
         << "preserved own round was fast-forwarded a second time by the replay";
 }
 
-// applySnapshot adopts the snapshot's deployables as server truth whether `full`
-// is false (a world decoded from agents and deployables only) or true.
-TEST(GameClientTest, LeanAndFullSnapshotsBothAdoptTheServersDeployables) {
+// applySnapshot adopts the snapshot's deployables as server truth whether `complete`
+// is false (here a world decoded from agents and deployables only) or true.
+TEST(GameClientTest, IncompleteAndCompleteSnapshotsBothAdoptTheServersDeployables) {
     GameMap const map = makeFlatMap();
     WorldState initial;
     initial.agents.push_back(makeAgent(0.0, 5000.0));  // ego, id 0
@@ -728,27 +728,29 @@ TEST(GameClientTest, LeanAndFullSnapshotsBothAdoptTheServersDeployables) {
     WorldState with_deployable = client.state();
     with_deployable.deployables = {d};
     SnapshotSections sections{};
-    WorldState const lean = deserializeWorldState(
+    WorldState const partial = deserializeWorldState(
         serializeWorldState(with_deployable,
                             SnapshotSections::k_agents_only | SnapshotSections::k_deployables),
         &sections);
     ASSERT_EQ(sections, SnapshotSections::k_agents_only | SnapshotSections::k_deployables);
-    client.applySnapshot(lean, /*full=*/false);
-    ASSERT_EQ(client.state().deployables.size(), 1u) << "lean apply did not adopt the deployable";
+    client.applySnapshot(partial, /*complete=*/false);
+    ASSERT_EQ(client.state().deployables.size(), 1u)
+        << "incomplete apply did not adopt the deployable";
     EXPECT_EQ(client.state().deployables.front().spawn.id, 9u);
 
-    // A full snapshot adopts server truth -- here an authoritative world with
+    // A complete snapshot adopts server truth -- here an authoritative world with
     // no deployables at all (it was destroyed) -- so the stale entry drops.
     WorldState empty_authoritative = client.state();
     empty_authoritative.deployables.clear();
-    client.applySnapshot(empty_authoritative, /*full=*/true);
-    EXPECT_TRUE(client.state().deployables.empty()) << "full apply should adopt server truth";
+    client.applySnapshot(empty_authoritative);
+    EXPECT_TRUE(client.state().deployables.empty()) << "complete apply should adopt server truth";
 }
 
-// A lean snapshot whose deployables differ from the client's (one
+// An incomplete snapshot whose deployables differ from the client's (one
 // added, one removed, a turret's aim changed) replaces them, while the own predicted projectile
-// still survives the lean apply.
-TEST(GameClientTest, LeanSnapshotReplacesDifferingDeployablesAndKeepsOwnPredictedProjectiles) {
+// still survives the incomplete apply.
+TEST(GameClientTest,
+     IncompleteSnapshotReplacesDifferingDeployablesAndKeepsOwnPredictedProjectiles) {
     GameMap const map = makeFlatMap();
     WorldState initial;
     initial.agents.push_back(makeAgent(0.0, 5000.0));  // ego, id 0
@@ -779,16 +781,16 @@ TEST(GameClientTest, LeanSnapshotReplacesDifferingDeployablesAndKeepsOwnPredicte
     DeployableState turned = deployable(9, 1000);
     turned.live.aim_yaw = 12345;
     server.deployables = {turned, deployable(11, -2000)};
-    WorldState const lean = deserializeWorldState(serializeWorldState(
+    WorldState const partial = deserializeWorldState(serializeWorldState(
         server, SnapshotSections::k_agents_only | SnapshotSections::k_deployables));
-    client.applySnapshot(lean, /*full=*/false);
+    client.applySnapshot(partial, /*complete=*/false);
 
     std::vector<DeployableState> const& after = client.state().deployables;
     ASSERT_EQ(after.size(), 2u);
     bool saw_turned = false;
     bool saw_added = false;
     for (DeployableState const& d : after) {
-        EXPECT_NE(d.spawn.id, 10u) << "the removed deployable survived the lean apply";
+        EXPECT_NE(d.spawn.id, 10u) << "the removed deployable survived the incomplete apply";
         if (d.spawn.id == 9u) {
             saw_turned = true;
             EXPECT_EQ(d.live.aim_yaw, 12345) << "the server's turret aim was not adopted";
@@ -797,7 +799,7 @@ TEST(GameClientTest, LeanSnapshotReplacesDifferingDeployablesAndKeepsOwnPredicte
     }
     EXPECT_TRUE(saw_turned);
     EXPECT_TRUE(saw_added);
-    ASSERT_EQ(client.state().projectiles.size(), 1u) << "lean apply erased the own shot";
+    ASSERT_EQ(client.state().projectiles.size(), 1u) << "incomplete apply erased the own shot";
     EXPECT_EQ(client.state().projectiles.front().spawn.id, 42u);
 }
 
@@ -1073,7 +1075,7 @@ TEST(GameClientPresentationTest, AnIncompleteSnapshotWithoutTheRemoteKeepsItsPre
     std::erase_if(partial.agents,
                   [](PlayerState const& agent) { return agent.spawn.agent_id == k_remote; });
     for (int t = 0; t < 4; ++t) (void)client.predict(PlayerInputState{});
-    client.applySnapshot(partial, /*full=*/false, k_every_action_received, /*complete=*/false);
+    client.applySnapshot(partial, /*complete=*/false);
     WorldState revealing = nextSnapshotBase(client);
     ASSERT_EQ(agentIn(revealing, k_remote).live.vitals.last_damage, predicted)
         << "test setup: the revealing snapshot carries the predicted hit";
@@ -1230,9 +1232,8 @@ TEST(GameClientPartialSnapshotTest, AnUncoveredRemoteStaysAsBeforeAndCoveredAgen
     PlayerState const far_before = *findAgent(partial.client.state(), k_part_far);
     AgentPresentation const far_shown = shown(partial.client, k_part_far);
 
-    partial.client.applySnapshot(auth, /*full=*/false, k_every_action_received,
-                                 /*complete=*/false);
-    complete.client.applySnapshot(auth, /*full=*/false);
+    partial.client.applySnapshot(auth, /*complete=*/false);
+    complete.client.applySnapshot(auth);
 
     WorldState const& got = partial.client.state();
     ASSERT_EQ(got.agents.size(), 3u);
@@ -1254,9 +1255,8 @@ TEST(GameClientPartialSnapshotTest, AnUncoveredLocalAgentStaysAsBeforeAndARemote
     PlayerState const local_before = *findAgent(partial.client.state(), k_part_local);
     PlayerState const near_before = *findAgent(partial.client.state(), k_part_near);
 
-    partial.client.applySnapshot(auth, /*full=*/false, k_every_action_received,
-                                 /*complete=*/false);
-    complete.client.applySnapshot(auth, /*full=*/false);
+    partial.client.applySnapshot(auth, /*complete=*/false);
+    complete.client.applySnapshot(auth);
 
     expectAgentEquals(partial.client.state(), k_part_local, local_before);
     PlayerState const* near = findAgent(partial.client.state(), k_part_near);
@@ -1277,7 +1277,7 @@ TEST(GameClientPartialSnapshotTest, WithNoTickToReplayUncoveredAgentsStayAsBefor
     PlayerState const local_before = *findAgent(client.state(), k_part_local);
     PlayerState const far_before = *findAgent(client.state(), k_part_far);
 
-    client.applySnapshot(auth, /*full=*/true, k_every_action_received, /*complete=*/false);
+    client.applySnapshot(auth, /*complete=*/false);
 
     ASSERT_EQ(client.state().agents.size(), 3u);
     expectAgentEquals(client.state(), k_part_local, local_before);
@@ -1287,7 +1287,7 @@ TEST(GameClientPartialSnapshotTest, WithNoTickToReplayUncoveredAgentsStayAsBefor
               agentIn(auth, k_part_near).live.vitals.armor);
 }
 
-TEST(GameClientPartialSnapshotTest, AnIncompleteFullSnapshotKeepsThePredictedRounds) {
+TEST(GameClientPartialSnapshotTest, AnIncompleteSnapshotKeepsThePredictedRounds) {
     for (bool const complete : {false, true}) {
         SCOPED_TRACE(complete ? "complete" : "incomplete");
         WorldState initial = threeAgents();
@@ -1300,7 +1300,7 @@ TEST(GameClientPartialSnapshotTest, AnIncompleteFullSnapshotKeepsThePredictedRou
         auth.projectiles = {droppedGrenade(k_part_near, 300, 40'000.0)};
         auth.explosions.clear();
 
-        client.applySnapshot(auth, /*full=*/true, k_every_action_received, complete);
+        client.applySnapshot(auth, complete);
 
         WorldState const& want = complete ? auth : before;
         ASSERT_EQ(client.state().projectiles.size(), want.projectiles.size());
@@ -1324,7 +1324,7 @@ TEST(GameClientPartialSnapshotTest, LastSnapshotKeepsUncoveredAgentsOfThePreviou
     WorldState second = nextSnapshotBase(client);
     dropAgent(second, k_part_far);
     agentIn(second, k_part_near).live.vitals.armor -= 3;
-    client.applySnapshot(second, /*full=*/true, k_every_action_received, /*complete=*/false);
+    client.applySnapshot(second, /*complete=*/false);
 
     ASSERT_NE(client.lastSnapshot(), nullptr);
     WorldState merged = second;
@@ -1349,7 +1349,7 @@ TEST(GameClientPartialSnapshotTest, AnUncoveredRemoteKeepsItsCarriedLookAcrossAP
     dropAgent(auth, k_part_far);
     giveOtherLookNoJet(agentIn(auth, k_part_near));
 
-    client.applySnapshot(auth, /*full=*/true, k_every_action_received, /*complete=*/false);
+    client.applySnapshot(auth, /*complete=*/false);
     (void)client.predict(PlayerInputState{});
 
     expectCarries(client.state(), k_part_far, far_before);
@@ -1404,7 +1404,7 @@ TEST(GameClientPartialSnapshotTest, AnUncoveredRemoteKeepsItsPresentationEntry) 
         ASSERT_EQ(client.presentation().agents.count(k_part_far), 1u);
         AgentPresentation const before = shown(client, k_part_far);
 
-        client.applySnapshot(auth, /*full=*/true, k_every_action_received, /*complete=*/false);
+        client.applySnapshot(auth, /*complete=*/false);
 
         ASSERT_EQ(client.presentation().agents.count(k_part_far), 1u);
         expectSamePresentation(shown(client, k_part_far), before);
@@ -1413,8 +1413,8 @@ TEST(GameClientPartialSnapshotTest, AnUncoveredRemoteKeepsItsPresentationEntry) 
 
 // Remote 3 is shieldless with 1 armor; the snapshot (which lacks it) carries rounds of remote 2
 // fired at it, so the replay kills it -- a complete twin snapshot holding remote 3 shows the kill.
-// A lean apply at tick 0 (before every predicted tick) first empties the client's predicted
-// history, so the incomplete apply is a history miss and remote 3 is an uncovered agent kept from
+// An incomplete apply at tick 0 (before every predicted tick) first empties the client's predicted
+// history, so the second one is a history miss and remote 3 is an uncovered agent kept from
 // before the call.
 TEST(GameClientPartialSnapshotTest, AnUncoveredRemoteKilledInTheReplayIsPutBackLast) {
     WorldState initial = threeAgents();
@@ -1429,7 +1429,7 @@ TEST(GameClientPartialSnapshotTest, AnUncoveredRemoteKilledInTheReplayIsPutBackL
         (void)client.predict(PlayerInputState{});
         (void)twin.predict(PlayerInputState{});
     }
-    client.applySnapshot(initial, /*full=*/false);
+    client.applySnapshot(initial, /*complete=*/false);
     PlayerState const far_before = *findAgent(client.state(), k_part_far);
     std::size_t const count_before = client.state().agents.size();
     for (ProjectileState const& p : roundsAt(far_before, k_part_near, 500)) {
@@ -1438,12 +1438,12 @@ TEST(GameClientPartialSnapshotTest, AnUncoveredRemoteKilledInTheReplayIsPutBackL
 
     WorldState with_far = auth;
     agentIn(with_far, k_part_far) = far_before;
-    twin.applySnapshot(with_far, /*full=*/true);
+    twin.applySnapshot(with_far);
     ASSERT_EQ(findAgent(twin.state(), k_part_far), nullptr)
         << "test setup: the snapshot's rounds kill remote 3 in the replay";
 
     dropAgent(auth, k_part_far);
-    client.applySnapshot(auth, /*full=*/true, k_every_action_received, /*complete=*/false);
+    client.applySnapshot(auth, /*complete=*/false);
 
     ASSERT_EQ(client.state().agents.size(), count_before);
     EXPECT_EQ(client.state().agents.back().spawn.agent_id, k_part_far);
@@ -1465,7 +1465,7 @@ TEST(GameClientPartialSnapshotTest, AnUncoveredShootingLocalAgentEndsAsBeforeThe
     ASSERT_NE(before, nullptr);
     PlayerState const local_before = *before;
 
-    client.applySnapshot(auth, /*full=*/false, k_every_action_received, /*complete=*/false);
+    client.applySnapshot(auth, /*complete=*/false);
 
     expectAgentEquals(client.state(), k_part_local, local_before);
     EXPECT_NE(findAgent(client.state(), k_part_near), nullptr);
@@ -1485,8 +1485,8 @@ TEST(GameClientPartialSnapshotTest, AnIncompleteSnapshotPrunesTheLogsAsAComplete
     }
     WorldState first = stepLogged(initial, ticks, 4);
     dropAgent(first, k_part_far);
-    partial.applySnapshot(first, /*full=*/false, k_every_action_received, /*complete=*/false);
-    complete.applySnapshot(first, /*full=*/false);
+    partial.applySnapshot(first, /*complete=*/false);
+    complete.applySnapshot(first);
 
     WorldState const second = stepLogged(initial, ticks, 8);
     partial.applySnapshot(second);

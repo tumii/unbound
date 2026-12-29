@@ -292,8 +292,7 @@ TEST(CarriedRemoteTest, AnUncoveredRemoteKeepsItsStateAndNextStepsOnItsHeldLevel
     WorldState partial = s.server();
     std::erase_if(partial.agents,
                   [](PlayerState const& a) { return a.spawn.agent_id == k_remote; });
-    s.client().applySnapshot(partial, /*full=*/false, k_every_action_received,
-                             /*complete=*/false);
+    s.client().applySnapshot(partial, /*complete=*/false);
     PlayerState const* kept = findAgent(s.client().state(), k_remote);
     ASSERT_NE(kept, nullptr);
     EXPECT_QUANTITY_EQ(kept->live.body.position.x, before.live.body.position.x);

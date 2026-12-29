@@ -6,9 +6,11 @@
 #include <exception>
 #include <iterator>
 #include <limits>
+#include <stdexcept>
 #include <utility>
 
 #include "src/unbound/net/messages.hpp"
+#include "src/unbound/net/wire_time.hpp"
 #include "src/unbound/replay/playback_clock.hpp"
 #include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/sync/byte_delta.hpp"
@@ -111,7 +113,10 @@ void DelayedSpool::feed(DelayBatch const& batch) {
     std::optional<std::vector<std::byte>> world = decoder.feed(batch);
     if (!world) return;
     WorldPresentation presentation;
-    static_cast<void>(deserializeWorldState(*world, nullptr, &presentation));
+    WorldState const decoded = deserializeWorldState(*world, nullptr, &presentation);
+    if (!isWireTime(toNanos(decoded.tick))) {
+        throw std::runtime_error("delayed stream: world tick out of range");
+    }
     m_decoder = std::move(decoder);
 
     NanosecondI64 const time = timeOfTick(batch.first_tick);

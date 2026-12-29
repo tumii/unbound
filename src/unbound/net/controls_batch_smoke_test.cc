@@ -15,7 +15,6 @@
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
 #include "src/unbound/server/game_host.hpp"
-#include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/testing/snapshot_receiver.hpp"
@@ -141,11 +140,9 @@ TEST(ControlsBatchSmokeTest, RedundantBatchesFillEveryFifthDroppedInputDatagram)
             std::optional<ReceivedSnapshot> const received = snapshots.receive(dg);
             if (!received) continue;
             WorldState const& snap = received->world;
-            SnapshotSections const sections = received->sections;
             if (toNanos(snap.tick) <= last_snapshot_ns) continue;
             last_snapshot_ns = toNanos(snap.tick);
-            client.applySnapshot(snap, hasSection(sections, SnapshotSections::k_projectiles),
-                                 received->actions_received);
+            client.applySnapshot(snap, received->complete, received->actions_received);
         }
         for (std::vector<std::byte>& out : stream.drainOutgoing(++now)) c.send(std::move(out));
 

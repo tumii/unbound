@@ -17,6 +17,7 @@
 #include "gtest/gtest.h"
 #include "src/unbound/net/fragment.hpp"
 #include "src/unbound/net/reliable_ack.hpp"
+#include "src/unbound/net/wire_time.hpp"
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/sync/actions_batch.hpp"
 #include "src/unbound/sync/controls_batch.hpp"
@@ -270,20 +271,25 @@ TEST(MessagesTest, UnspawnedWelcomeCarriesNoAgent) {
 constexpr std::uint32_t k_u32_top = std::numeric_limits<std::uint32_t>::max();
 constexpr std::uint64_t k_u64_max = std::numeric_limits<std::uint64_t>::max();
 
-// One datagram for a crowded world with up to 5 flags (the documented bound), at the widest
-// generation, epoch and seq floor.
-TEST(MessagesTest, WelcomeOfACrowdedWorldIsOneDatagramUpToFiveFlags) {
-    for (std::size_t const flags : {std::size_t{0}, std::size_t{2}, std::size_t{5}}) {
+// The longest map name a Welcome carries, in bytes (the documented cut).
+constexpr std::size_t k_longest_map_name = 64;
+std::string const k_widest_map_name(k_longest_map_name, 'm');
+
+// One datagram for a crowded world with up to 4 flags (the documented bound), at the widest
+// generation, epoch, seq floor and map name.
+TEST(MessagesTest, WelcomeOfACrowdedWorldIsOneDatagramUpToFourFlags) {
+    for (std::size_t const flags : {std::size_t{0}, std::size_t{2}, std::size_t{4}}) {
         WorldState const host = makeCrowdedWorld(flags);
-        EXPECT_LE(encodeWelcome(64, host, k_u32_top, k_u32_top, k_u64_max).size(),
-                  k_max_whole_payload_bytes)
+        EXPECT_LE(
+            encodeWelcome(64, host, k_u32_top, k_u32_top, k_u64_max, k_widest_map_name).size(),
+            k_max_whole_payload_bytes)
             << flags << " flags";
     }
 }
 
 // The same with the recipient's every optional field present.
-TEST(MessagesTest, WelcomeOfACrowdedWorldWithTheRecipientsOptionalFieldsIsOneDatagramAtFiveFlags) {
-    WorldState host = makeCrowdedWorld(5);
+TEST(MessagesTest, WelcomeOfACrowdedWorldWithTheRecipientsOptionalFieldsIsOneDatagramAtFourFlags) {
+    WorldState host = makeCrowdedWorld(4);
     PlayerState& me = host.agents[63];
     ASSERT_EQ(me.spawn.agent_id, 64U);
     me.live.vitals.last_damage = tickFromNanos(80'000'000);
@@ -293,7 +299,8 @@ TEST(MessagesTest, WelcomeOfACrowdedWorldWithTheRecipientsOptionalFieldsIsOneDat
         Vec3Point<ExactLength>{-k_max_wire_coordinate_mm * mm, k_max_wire_coordinate_mm * mm,
                                -k_max_wire_coordinate_mm * mm};
     me.live.look.laser_mark = k_u64_max;
-    std::vector<std::byte> const dg = encodeWelcome(64, host, k_u32_top, k_u32_top, k_u64_max);
+    std::vector<std::byte> const dg =
+        encodeWelcome(64, host, k_u32_top, k_u32_top, k_u64_max, k_widest_map_name);
     EXPECT_LE(dg.size(), k_max_whole_payload_bytes);
     WorldState const got = decodeWelcomeWorld(dg);
     ASSERT_EQ(got.agents.size(), 1U);
@@ -333,6 +340,75 @@ TEST(MessagesTest, AWelcomeCutInsideTheFloorIsRejected) {
     }
     EXPECT_THROW((void)decodeWelcomeActionSeqFloor(encodeInputs({})), std::runtime_error)
         << "another type";
+}
+
+// Where a Welcome's map name starts: behind the type, agent id, generation, epoch and the floor.
+std::size_t welcomeNameAt(std::uint64_t floor) {
+    std::vector<std::byte> varint;
+    appendVarint(varint, floor);
+    return 1 + 8 + 4 + 4 + varint.size();
+}
+
+TEST(MessagesTest, AWelcomesMapNameRoundTripsCutToItsLongest) {
+    WorldState const world = makeWorld();
+    for (std::string const& name :
+         {std::string{}, std::string{"maps/ubd_cave.map.ubd"}, k_widest_map_name}) {
+        EXPECT_EQ(decodeWelcomeMapName(encodeWelcome(3, world, 1, 2, 300, name)), name);
+    }
+    std::string const too_long = std::string(k_longest_map_name - 1, 'a') + "bc";
+    EXPECT_EQ(decodeWelcomeMapName(encodeWelcome(3, world, 1, 2, 300, too_long)),
+              too_long.substr(0, k_longest_map_name));
+    EXPECT_EQ(decodeWelcomeMapName(encodeWelcome(3, world)), "") << "the default names no map";
+}
+
+TEST(MessagesTest, TheRestOfAWelcomeReadsTheSameWhateverItsMapName) {
+    WorldState const host = makeCrowdedWorld(2);
+    std::vector<std::byte> const nameless_world =
+        serializeWorldState(decodeWelcomeWorld(encodeWelcome(22, host)));
+    for (std::string const& name : {std::string{}, std::string{"flat"}, k_widest_map_name}) {
+        SCOPED_TRACE(name);
+        std::vector<std::byte> const dg =
+            encodeWelcome(22, host, 0xA1B2C3D4U, 0x0F1E2D3CU, 300, name);
+        EXPECT_EQ(decodeWelcomeAgentId(dg), 22U);
+        EXPECT_EQ(decodeWelcomeMapGeneration(dg), 0xA1B2C3D4U);
+        EXPECT_EQ(decodeWelcomeStreamEpoch(dg), 0x0F1E2D3CU);
+        EXPECT_EQ(decodeWelcomeActionSeqFloor(dg), 300U);
+        EXPECT_EQ(serializeWorldState(decodeWelcomeWorld(dg)), nameless_world);
+    }
+}
+
+TEST(MessagesTest, AWelcomeCutInsideItsMapNameIsRejected) {
+    std::string const name = "maps/ubd_cave.map.ubd";
+    std::vector<std::byte> const dg = encodeWelcome(3, makeWorld(), 1, 2, 300, name);
+    // The length byte, then the name.
+    for (std::size_t kept = 0; kept <= name.size(); ++kept) {
+        std::vector<std::byte> const cut(
+            dg.begin(), dg.begin() + static_cast<std::ptrdiff_t>(welcomeNameAt(300) + kept));
+        EXPECT_THROW((void)decodeWelcomeMapName(cut), std::runtime_error) << kept;
+        EXPECT_THROW((void)decodeWelcomeWorld(cut), std::runtime_error) << kept;
+    }
+}
+
+TEST(MessagesTest, AWelcomeWithATooLongMapNameLengthIsRejected) {
+    std::vector<std::byte> dg = encodeWelcome(3, makeWorld(), 1, 2, 300, k_widest_map_name);
+    ASSERT_EQ(dg[welcomeNameAt(300)], static_cast<std::byte>(k_longest_map_name));
+    dg[welcomeNameAt(300)] = static_cast<std::byte>(k_longest_map_name + 1);
+    EXPECT_THROW((void)decodeWelcomeMapName(dg), std::runtime_error);
+    EXPECT_THROW((void)decodeWelcomeWorld(dg), std::runtime_error);
+}
+
+TEST(MessagesTest, AWelcomeWithAMalformedFloorHasNoMapNameAndNoWorld) {
+    std::vector<std::byte> dg = encodeWelcome(3, makeWorld(), 1, 2, k_u64_max, "flat");
+    // Every byte of the floor says that another one follows.
+    std::fill(dg.begin() + 1 + 8 + 4 + 4,
+              dg.begin() + static_cast<std::ptrdiff_t>(welcomeNameAt(k_u64_max)), std::byte{0xFF});
+    EXPECT_THROW((void)decodeWelcomeMapName(dg), std::runtime_error);
+    EXPECT_THROW((void)decodeWelcomeWorld(dg), std::runtime_error);
+}
+
+TEST(MessagesTest, OnlyAWelcomeHasAWelcomesMapName) {
+    EXPECT_THROW((void)decodeWelcomeMapName(encodeHello()), std::runtime_error);
+    EXPECT_THROW((void)decodeWelcomeMapName(encodeInputs({})), std::runtime_error);
 }
 
 TEST(MessagesTest, HelloTypeRoundTrips) {
@@ -1283,14 +1359,44 @@ TEST(MessagesTest, ServerInfoRoundTrips) {
     EXPECT_THROW(decodeServerInfo(request), std::runtime_error);
 }
 
+// Times on both sides of the ends of what a client takes from a host.
+constexpr std::int64_t k_good_times[] = {0, k_max_wire_time_ns};
+constexpr std::int64_t k_bad_times[] = {-1, k_max_wire_time_ns + 1,
+                                        std::numeric_limits<std::int64_t>::min(),
+                                        std::numeric_limits<std::int64_t>::max()};
+
+TEST(MessagesTest, APongStampOutsideTheWiresRangeIsRejected) {
+    for (std::int64_t const t : k_good_times) EXPECT_EQ(decodePong(encodePong(t)), t);
+    for (std::int64_t const t : k_bad_times) {
+        EXPECT_THROW(decodePong(encodePong(t)), std::runtime_error) << t;
+    }
+}
+
+TEST(MessagesTest, APingStampRoundTripsAtAnyValue) {
+    for (std::int64_t const t : k_good_times) EXPECT_EQ(decodePing(encodePing(t)), t);
+    for (std::int64_t const t : k_bad_times) EXPECT_EQ(decodePing(encodePing(t)), t);
+}
+
+TEST(MessagesTest, AWelcomeWhoseWorldTickIsOutsideTheWiresRangeIsRejected) {
+    WorldState world = makeWorld();
+    for (std::int64_t const t : k_good_times) {
+        world.tick = tickFromNanos(t);
+        EXPECT_EQ(toNanos(decodeWelcomeWorld(encodeWelcome(3, world)).tick), t);
+    }
+    for (std::int64_t const t : k_bad_times) {
+        world.tick = tickFromNanos(t);
+        EXPECT_THROW(decodeWelcomeWorld(encodeWelcome(3, world)), std::runtime_error) << t;
+    }
+}
+
 TEST(MessagesTest, PingPongRoundTripsAndRejectsCrossDecoding) {
     std::vector<std::byte> const ping = encodePing(0x1122334455667788LL);
     EXPECT_EQ(messageType(ping), MessageType::k_ping);
     EXPECT_EQ(decodePing(ping), 0x1122334455667788LL);
 
-    std::vector<std::byte> const pong = encodePong(-42);
+    std::vector<std::byte> const pong = encodePong(k_max_wire_time_ns);
     EXPECT_EQ(messageType(pong), MessageType::k_pong);
-    EXPECT_EQ(decodePong(pong), -42);
+    EXPECT_EQ(decodePong(pong), k_max_wire_time_ns);
 
     EXPECT_THROW(decodePong(ping), std::runtime_error);  // a ping is not a pong
     EXPECT_THROW(decodePing(pong), std::runtime_error);
@@ -3175,7 +3281,7 @@ TEST(SnapshotPartTest, HeaderRoundTripsAcrossItsClasses) {
          .actions_received = 9,
          .index = 0,
          .count = 1},
-        {.tick_ns = -5, .base_tick_ns = -10, .actions_received = 0, .index = 254, .count = 255},
+        {.tick_ns = 0, .base_tick_ns = 1, .actions_received = 0, .index = 254, .count = 255},
         {.tick_ns = 7,
          .base_tick_ns = std::nullopt,
          .actions_received = 1,
@@ -3191,6 +3297,29 @@ TEST(SnapshotPartTest, HeaderRoundTripsAcrossItsClasses) {
         std::vector<std::byte> const dg = encodeSnapshotPart(h, someDelta());
         EXPECT_EQ(decodeSnapshotPartHeader(dg), h);
         EXPECT_EQ(static_cast<MessageType>(dg.at(0)), MessageType::k_snapshot_part);
+    }
+}
+
+TEST(SnapshotPartTest, RejectsATickOrABaseOutsideTheWiresRange) {
+    std::vector<std::byte> const delta{std::byte{7}, std::byte{8}};
+    auto const headers = [](std::int64_t t) {
+        return std::vector<SnapshotPartHeader>{
+            {.tick_ns = t}, {.tick_ns = t, .base_tick_ns = 5}, {.tick_ns = 5, .base_tick_ns = t}};
+    };
+    for (std::int64_t const t : k_good_times) {
+        for (SnapshotPartHeader const& h : headers(t)) {
+            std::vector<std::byte> const dg = encodeSnapshotPart(h, delta);
+            EXPECT_EQ(decodeSnapshotPartHeader(dg), h) << t;
+            EXPECT_EQ(decodeSnapshotPartDelta(dg), delta) << t;
+        }
+    }
+    for (std::int64_t const t : k_bad_times) {
+        for (SnapshotPartHeader const& h : headers(t)) {
+            SCOPED_TRACE(h.tick_ns == t ? "the tick" : "the base");
+            std::vector<std::byte> const dg = encodeSnapshotPart(h, delta);
+            EXPECT_THROW((void)decodeSnapshotPartHeader(dg), std::runtime_error) << t;
+            EXPECT_THROW((void)decodeSnapshotPartDelta(dg), std::runtime_error) << t;
+        }
     }
 }
 
@@ -3258,17 +3387,17 @@ TEST(SnapshotPartTest, MapGenerationRoundTripsAtZeroOneAndTheMaximum) {
     }
 }
 
-/// Headers across the classes of every field: ticks at 0, negative and both extremes; base absent,
-/// equal to the tick, after it and at the opposite extreme; actions_received at 0, all and
-/// UINT64_MAX - 1; generation at 0 and UINT32_MAX; index and count at their extremes.
+/// Headers across the classes of every field: ticks at and beside both ends of the wire's range;
+/// base absent, equal to the tick, beside it and at the opposite end; actions_received at 0, all
+/// and UINT64_MAX - 1; generation at 0 and UINT32_MAX; index and count at their extremes.
 std::vector<SnapshotPartHeader> partHeaderMatrix() {
-    constexpr std::int64_t k_lo = std::numeric_limits<std::int64_t>::min();
-    constexpr std::int64_t k_hi = std::numeric_limits<std::int64_t>::max();
+    constexpr std::int64_t k_hi = k_max_wire_time_ns;
     constexpr std::uint64_t k_almost_all = std::numeric_limits<std::uint64_t>::max() - 1;
     std::vector<SnapshotPartHeader> out;
-    for (std::int64_t const tick : {std::int64_t{0}, std::int64_t{-12345}, k_hi, k_lo}) {
-        std::vector<std::optional<std::int64_t>> const bases{
-            std::nullopt, tick, tick == k_hi ? tick : tick + 1, tick < 0 ? k_hi : k_lo};
+    for (std::int64_t const tick : {std::int64_t{0}, std::int64_t{1}, k_hi - 1, k_hi}) {
+        std::vector<std::optional<std::int64_t>> const bases{std::nullopt, tick,
+                                                             tick == k_hi ? tick - 1 : tick + 1,
+                                                             tick <= 1 ? k_hi : std::int64_t{0}};
         for (std::optional<std::int64_t> const& base : bases) {
             for (std::uint64_t const actions :
                  {std::uint64_t{0}, k_every_action_received, k_almost_all}) {
@@ -3327,7 +3456,7 @@ TEST(SnapshotPartTest, HeaderBytesDoNotDependOnIndexOrCount) {
 /// Every varint at its longest: zigzag tick and base difference of 10 bytes,
 /// actions_received + 1 of 10 bytes, generation of 5 bytes, uplink slack of 2 bytes.
 SnapshotPartHeader extremePartHeader() {
-    return {.tick_ns = std::numeric_limits<std::int64_t>::min(),
+    return {.tick_ns = k_max_wire_time_ns,
             .base_tick_ns = 0,
             .actions_received = std::numeric_limits<std::uint64_t>::max() - 1,
             .index = 254,

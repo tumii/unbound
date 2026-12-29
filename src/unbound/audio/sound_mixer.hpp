@@ -7,6 +7,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <stop_token>
 #include <tuple>
 #include <vector>
 
@@ -45,7 +46,11 @@ class SoundMixer {
     /// \pre sample_rate > 0.
     /// \detail Each present clip of every bank of `banks` is resampleBandLimited'd from its rate
     ///   to `sample_rate` and scaled by k_voice_line_gain once, here: lines and words alike.
-    explicit SoundMixer(int sample_rate, VoiceBanks const& banks = {});
+    ///   `stop` is checked before each clip: once a stop is requested the constructor returns and
+    ///   the remaining clips stay absent, as if `banks` did not hold them. The default token never
+    ///   stops.
+    explicit SoundMixer(int sample_rate, VoiceBanks const& banks = {},
+                        std::stop_token const& stop = {});
 
     /// \brief The listener every following placement, Doppler and fly-by filter uses.
     void setListener(ListenerPose const& listener);

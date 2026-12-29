@@ -12,6 +12,7 @@
 #include <utility>
 
 #include "src/unbound/net/fragment.hpp"
+#include "src/unbound/net/wire_time.hpp"
 #include "src/unbound/sync/actions_batch.hpp"
 #include "src/unbound/sync/controls_batch.hpp"
 #include "src/unbound/sync/serialization.hpp"
@@ -85,6 +86,27 @@ std::uint32_t getU32le(std::vector<std::byte> const& b, std::size_t* pos) {
     }
     return v;
 }
+
+// Length-prefixed short string (map, server and player names, chat texts).
+void putShortString(std::vector<std::byte>& out, std::string const& s, std::size_t cap) {
+    std::size_t const len = std::min(s.size(), cap);
+    out.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(len)));
+    for (std::size_t i = 0; i < len; ++i) out.push_back(static_cast<std::byte>(s[i]));
+}
+
+std::string getShortString(std::vector<std::byte> const& bytes, std::size_t* pos, std::size_t cap) {
+    auto const u8 = [&]() -> std::uint8_t {
+        if (*pos >= bytes.size()) throw std::runtime_error("net message: truncated string");
+        return static_cast<std::uint8_t>(bytes[(*pos)++]);
+    };
+    std::uint8_t const len = u8();
+    if (len > cap) throw std::runtime_error("net message: string too long");
+    std::string s;
+    for (std::uint8_t i = 0; i < len; ++i) s.push_back(static_cast<char>(u8()));
+    return s;
+}
+
+constexpr std::size_t k_max_map_name_bytes = 64;
 }  // namespace
 
 std::vector<std::byte> encodeHello(GameVersion const version, std::uint32_t const nonce) {
@@ -109,7 +131,7 @@ std::optional<std::uint32_t> decodeHelloNonce(std::vector<std::byte> const& data
 
 std::vector<std::byte> encodeWelcome(std::uint64_t agent_id, WorldState const& world,
                                      std::uint32_t map_generation, std::uint32_t stream_epoch,
-                                     std::uint64_t action_seq_floor) {
+                                     std::uint64_t action_seq_floor, std::string const& map_name) {
     std::vector<std::byte> payload(8);
     for (int i = 0; i < 8; ++i) {
         payload[i] = static_cast<std::byte>((agent_id >> (8 * i)) & 0xFFU);  // little-endian
@@ -117,6 +139,7 @@ std::vector<std::byte> encodeWelcome(std::uint64_t agent_id, WorldState const& w
     putU32le(payload, map_generation);
     putU32le(payload, stream_epoch);
     appendVarint(payload, action_seq_floor);
+    putShortString(payload, map_name, k_max_map_name_bytes);
     WorldState reduced;
     reduced.tick = world.tick;
     reduced.next_deployable_id = world.next_deployable_id;
@@ -229,7 +252,12 @@ WorldState decodeWelcomeWorld(std::vector<std::byte> const& datagram) {
     if (datagram.size() < 1 + 8 + 4 + 4) throw std::runtime_error("net message: truncated welcome");
     std::size_t pos = 1 + 8 + 4 + 4;
     static_cast<void>(readVarint(datagram, pos));
-    return deserializeWorldState(payloadOf(datagram, pos));
+    static_cast<void>(getShortString(datagram, &pos, k_max_map_name_bytes));
+    WorldState world = deserializeWorldState(payloadOf(datagram, pos));
+    if (!isWireTime(toNanos(world.tick))) {
+        throw std::runtime_error("net message: welcome tick out of range");
+    }
+    return world;
 }
 
 std::uint32_t decodeWelcomeMapGeneration(std::vector<std::byte> const& datagram) {
@@ -251,6 +279,14 @@ std::uint64_t decodeWelcomeActionSeqFloor(std::vector<std::byte> const& datagram
     if (datagram.size() < 1 + 8 + 4 + 4) throw std::runtime_error("net message: truncated welcome");
     std::size_t pos = 1 + 8 + 4 + 4;
     return readVarint(datagram, pos);
+}
+
+std::string decodeWelcomeMapName(std::vector<std::byte> const& datagram) {
+    requireType(datagram, MessageType::k_welcome);
+    if (datagram.size() < 1 + 8 + 4 + 4) throw std::runtime_error("net message: truncated welcome");
+    std::size_t pos = 1 + 8 + 4 + 4;
+    static_cast<void>(readVarint(datagram, pos));
+    return getShortString(datagram, &pos, k_max_map_name_bytes);
 }
 
 InputsMessage decodeInputsMessage(std::vector<std::byte> const& datagram) {
@@ -343,7 +379,9 @@ std::int64_t decodePing(std::vector<std::byte> const& datagram) {
     return decodeStamped(datagram, MessageType::k_ping);
 }
 std::int64_t decodePong(std::vector<std::byte> const& datagram) {
-    return decodeStamped(datagram, MessageType::k_pong);
+    std::int64_t const stamp = decodeStamped(datagram, MessageType::k_pong);
+    if (!isWireTime(stamp)) throw std::runtime_error("net message: pong stamp out of range");
+    return stamp;
 }
 
 namespace {
@@ -405,10 +443,14 @@ std::pair<SnapshotPartHeader, std::size_t> readSnapshotPartHeader(
         throw std::runtime_error("net message: snapshot part flags name an unknown field");
     SnapshotPartHeader header;
     header.tick_ns = readZigzagVarint(bytes, pos);
+    if (!isWireTime(header.tick_ns))
+        throw std::runtime_error("net message: snapshot part tick out of range");
     if ((flags & 1U) != 0) {
         std::uint64_t const back = static_cast<std::uint64_t>(readZigzagVarint(bytes, pos));
         header.base_tick_ns =
             static_cast<std::int64_t>(static_cast<std::uint64_t>(header.tick_ns) - back);
+        if (!isWireTime(*header.base_tick_ns))
+            throw std::runtime_error("net message: snapshot part base tick out of range");
     }
     header.actions_received = readVarint(bytes, pos) - 1;
     if (pos + 2 > datagram.size()) throw std::runtime_error("net message: truncated snapshot part");
@@ -542,31 +584,6 @@ std::vector<AgentIdentity> decodeRoster(std::vector<std::byte> const& datagram) 
     }
     return entries;
 }
-
-namespace {
-
-// Length-prefixed short string (shared by server info fields).
-void putShortString(std::vector<std::byte>& out, std::string const& s, std::size_t cap) {
-    std::size_t const len = std::min(s.size(), cap);
-    out.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(len)));
-    for (std::size_t i = 0; i < len; ++i) out.push_back(static_cast<std::byte>(s[i]));
-}
-
-std::string getShortString(std::vector<std::byte> const& bytes, std::size_t* pos, std::size_t cap) {
-    auto const u8 = [&]() -> std::uint8_t {
-        if (*pos >= bytes.size()) throw std::runtime_error("net message: truncated string");
-        return static_cast<std::uint8_t>(bytes[(*pos)++]);
-    };
-    std::uint8_t const len = u8();
-    if (len > cap) throw std::runtime_error("net message: string too long");
-    std::string s;
-    for (std::uint8_t i = 0; i < len; ++i) s.push_back(static_cast<char>(u8()));
-    return s;
-}
-
-constexpr std::size_t k_max_map_name_bytes = 64;
-
-}  // namespace
 
 namespace {
 void putU64le(std::vector<std::byte>& out, std::uint64_t v) {

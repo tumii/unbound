@@ -304,7 +304,7 @@ WorldState withoutLoadouts(WorldState const& w) {
     return deserializeWorldState(serializeWorldState(w, SnapshotSections::k_full));
 }
 
-TEST(ClientActionsTest, ASetLoadoutTakesEffectNowAndSurvivesFullAndLeanSnapshots) {
+TEST(ClientActionsTest, ASetLoadoutTakesEffectNowAndSurvivesCompleteAndIncompleteSnapshots) {
     WorldState const w0 = twoAgents();
     GameClient client(flatFloor(), k_local, w0, 256);
     AgentLoadout const l = heavyLoadout();
@@ -313,24 +313,24 @@ TEST(ClientActionsTest, ASetLoadoutTakesEffectNowAndSurvivesFullAndLeanSnapshots
     EXPECT_EQ(findAgent(client.state(), k_remote)->spawn.loadout.weapons, l.weapons);
 
     (void)client.predict(PlayerInputState{});
-    client.applySnapshot(withoutLoadouts(client.state()), true);
+    client.applySnapshot(withoutLoadouts(client.state()));
     EXPECT_EQ(findAgent(client.state(), k_remote)->spawn.loadout.weapons, l.weapons);
     (void)client.predict(PlayerInputState{});
     client.applySnapshot(withoutLoadouts(client.state()), false);
     EXPECT_EQ(findAgent(client.state(), k_remote)->spawn.loadout.weapons, l.weapons);
 }
 
-TEST(ClientActionsTest, AFullSnapshotWithoutTheAgentKeepsItsLoadout) {
+TEST(ClientActionsTest, ACompleteSnapshotWithoutTheAgentKeepsItsLoadout) {
     WorldState const w0 = twoAgents();
     GameClient client(flatFloor(), k_local, w0, 256);
     client.setAgentLoadout(k_remote, heavyLoadout());
 
     WorldState gone = withoutLoadouts(w0);
     gone.agents.pop_back();
-    client.applySnapshot(gone, true);
+    client.applySnapshot(gone);
     ASSERT_EQ(findAgent(client.state(), k_remote), nullptr);
 
-    client.applySnapshot(withoutLoadouts(w0), true);
+    client.applySnapshot(withoutLoadouts(w0));
     ASSERT_NE(findAgent(client.state(), k_remote), nullptr);
     EXPECT_EQ(findAgent(client.state(), k_remote)->spawn.loadout.weapons, heavyLoadout().weapons);
     client.applySnapshot(withoutLoadouts(w0), false);
@@ -365,8 +365,8 @@ TEST(ClientActionsTest, AnOlderSnapshotAppliedAfterTheCallDoesNotLoseTheLoadout)
     s0.agents.pop_back();
 
     client.setAgentLoadout(k_remote, heavyLoadout());
-    client.applySnapshot(s0, true);
-    client.applySnapshot(withoutLoadouts(w0), true);
+    client.applySnapshot(s0);
+    client.applySnapshot(withoutLoadouts(w0));
     ASSERT_NE(findAgent(client.state(), k_remote), nullptr);
     EXPECT_EQ(findAgent(client.state(), k_remote)->spawn.loadout.weapons, heavyLoadout().weapons);
 }
@@ -380,8 +380,8 @@ TEST(ClientActionsTest, ANewerSetLoadoutReplacesTheRememberedOne) {
 
     WorldState gone = withoutLoadouts(w0);
     gone.agents.pop_back();
-    client.applySnapshot(gone, true);
-    client.applySnapshot(withoutLoadouts(w0), true);
+    client.applySnapshot(gone);
+    client.applySnapshot(withoutLoadouts(w0));
     ASSERT_NE(findAgent(client.state(), k_remote), nullptr);
     EXPECT_EQ(findAgent(client.state(), k_remote)->spawn.loadout.weapons, lightLoadout().weapons);
 }
@@ -392,7 +392,7 @@ TEST(ClientActionsTest, AnAgentWithoutARememberedLoadoutKeepsTheSnapshotsOwn) {
     gone.agents.pop_back();
     GameClient client(flatFloor(), k_local, gone, 256);  // never told the remote's loadout
     WorldState const bare = withoutLoadouts(w0);
-    client.applySnapshot(bare, true);
+    client.applySnapshot(bare);
     ASSERT_NE(findAgent(client.state(), k_remote), nullptr);
     EXPECT_EQ(findAgent(client.state(), k_remote)->spawn.loadout.weapons,
               findAgent(bare, k_remote)->spawn.loadout.weapons);

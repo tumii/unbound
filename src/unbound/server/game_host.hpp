@@ -206,12 +206,11 @@ inline constexpr std::int64_t k_reserve_request_min_interval_ns = 100'000'000;
 ///   answered no sooner than this after the request it repeats.
 inline constexpr std::int64_t k_spawn_request_min_interval_ns = 250'000'000;
 
-/// \brief Team changes a joiner with an agent id may request at once before further requests
-///   wait (see GameHost, "Team request limit").
+/// \brief Team changes a joiner may request at once before further requests wait (see
+///   GameHost, "Team request limit").
 inline constexpr int k_team_request_burst = 3;
 
-/// \brief Host time that earns a joiner with an agent id one more team request, up to
-///   k_team_request_burst.
+/// \brief Host time that earns a joiner one more team request, up to k_team_request_burst.
 inline constexpr std::int64_t k_team_request_refill_ns = 1'000'000'000;
 
 /// \brief Pings a joiner may have answered at once before the rate below applies.
@@ -309,6 +308,9 @@ struct VersionRefusals {
 ///     arrival when T is after the world tick, else the one it had acked right before the host
 ///     produced T (none when the host no longer remembers T, or nothing was acked then).
 ///   - Every Welcome to a joiner names actionSeqFloor(its action watermark).
+///   - Every Welcome to a joiner, a delayed one included, names the map of the k_session_info the
+///     host announces: configureServerInfo's `map_name`, after changeMap the new map's. Without
+///     configureServerInfo and changeMap both names are empty.
 ///   - Every snapshot part of a joiner with an agent id carries that joiner's action watermark
 ///     as actions_received (k_every_action_received without an agent id), read after tick().
 ///   - Every snapshot part of a joiner carries `uplink_slack_ticks`: the joiner's
@@ -663,13 +665,17 @@ struct VersionRefusals {
 ///     and recorded request updated, the body untouched, no Welcome). A request for a body in its
 ///     hold that differs from the recorded one re-places it and restarts the hold, as do
 ///     requests from a joiner whose agent has no body or that has no id.
-///   - Team request limit: a joiner with an agent id spends one token of its own TokenBucket
-///     (k_team_request_burst, k_team_request_refill_ns, host time) per k_team_request applied.
+///   - Team request limit: a joiner spends one token of its own TokenBucket
+///     (k_team_request_burst, k_team_request_refill_ns, host time) per k_team_request applied,
+///     before and after its first spawn alike (the spawn does not refill the bucket).
 ///     Without a token, or while one is already held, the request is held, a newer one replacing
-///     it, and tick() applies it when a token is earned. A joiner without an id is not limited.
+///     it, and tick() applies it when a token is earned.
 ///     While a team request is held, every spawn request of that joiner is held behind it and
 ///     applied (subject to the spawn request limit) in the same tick() that applies the team
-///     request, after it. A map or mode change drops held team and spawn requests.
+///     request, after it. A map or mode change drops held spawn requests and the held team
+///     request of a joiner with an id. That of a joiner without an id stays, except that a mode
+///     change drops a k_join_team whose team it does not keep (teamKeptAcrossModeChange) and sets
+///     the role of any other to k_flex.
 ///   - Ping limit: a k_ping is answered with one k_pong while the joiner's own bucket has a token
 ///     (k_ping_burst, one more per k_ping_refill_ns of host time); one without is not answered but
 ///     still counts as traffic for the timeout. One joiner's pings never cost another's.
@@ -1136,8 +1142,8 @@ class GameHost {
     ///   team_count, their team)` holds for the server's current ModeRules, and otherwise go to
     ///   k_spectator_team (bodiless). A joiner's pending team is kept under the same rule and reset
     ///   otherwise; every pending role becomes k_flex; every spawn marker and last spawn request
-    ///   (joiners' and the ego's) is cleared. No forced notice is sent (the clients react to the
-    ///   mode change itself).
+    ///   (joiners' and the ego's) is cleared. Held requests: see "Team request limit". No forced
+    ///   notice is sent (the clients react to the mode change itself).
     /// \detail The session calls it after setModeRules and changeMap; called alone it applies the
     ///   same rules to the current ModeRules and map.
     /// \pre Between ticks.
@@ -1477,8 +1483,14 @@ class GameHost {
     /// \detail Each row's `name`/`present` are `GameServer::nameOf`/`isPresent` for that row's own
     ///   agent id (the name truncated to `k_max_player_name_bytes`, byte-wise). Each row's `role`
     ///   is GameServer::agentRole(id).value_or(PlayerRole::k_flex).
-    ///   Every connected joiner that has spawned owns exactly one row, under its current agent id,
-    ///   with `present == true`. Two live connections announcing the same non-zero uid each own
+    ///   A connected joiner owns at most one row, under its current agent id, with
+    ///   `present == true`. The row appears with the first tick() that steps a world holding the
+    ///   joiner's body, or with an earlier event that names the joiner, and stays from then on.
+    ///   The spawn itself creates no row: a first body placed between two ticks, or at the end of
+    ///   a tick() by a held request (see "Team request limit"), has none until the next tick() has
+    ///   run, unless a released row of the same uid is folded into one before. changeMap() empties
+    ///   the table; a row then comes back the same way on the new map.
+    ///   Two live connections announcing the same non-zero uid each own
     ///   their own present row. Once every earlier connection with that uid has been released
     ///   (timeout or stale-uid takeover), the uid has exactly one row: the live connection's,
     ///   present, carrying the released rows' folded stats -- in whichever order the new
@@ -1846,7 +1858,8 @@ class GameHost {
     ///   team, not forced: its client leaves its team when it turns delayed.
     void sendDelayState(Joiner& joiner);
     /// \brief The k_welcome for `joiner`: its agent id (k_unspawned_agent_id without one) and the
-    ///   live world, or, while `joiner.delayed`, a world of the live tick and rules only.
+    ///   live world, or, while `joiner.delayed`, a world of the live tick and rules only; either
+    ///   way with the served map's name.
     [[nodiscard]] std::vector<std::byte> welcomeFor(Joiner const& joiner) const;
     /// \brief Sends `joiner` its welcomeFor as a plain datagram and notes the world tick in it.
     void sendWelcome(Joiner& joiner);

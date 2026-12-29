@@ -153,9 +153,7 @@ struct Session {
                 if (messageType(dg) == MessageType::k_snapshot_part) {
                     std::optional<ReceivedSnapshot> const s = receiver.receive(dg);
                     if (s && client) {
-                        client->applySnapshot(
-                            s->world, hasSection(s->sections, SnapshotSections::k_projectiles),
-                            s->actions_received, s->complete);
+                        client->applySnapshot(s->world, s->complete, s->actions_received);
                         outbox.acknowledge(s->actions_received);
                         outbox.expire(s->world.tick);
                     }

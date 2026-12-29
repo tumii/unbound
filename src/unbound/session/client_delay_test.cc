@@ -114,12 +114,13 @@ class ImpairedChannel final : public Channel {
     std::set<std::uint64_t> overtaking_fires;  // the rounds whose k_fire did
     bool hold_all = false;                     // what the host sends waits for release()
     int hellos = 0;                            // every Hello a client sent, passed on or not
-    int welcomes = 0;  // every plain Welcome the host sent, passed on or not
+    int welcomes = 0;                  // every plain Welcome the host sent, passed on or not
+    bool loses_session_infos = false;  // the plain ones
     PeerId last_peer = PeerId::k_none;
 
     void sendTo(PeerId peer, Bytes payload) override {
         welcomes += !payload.empty() && messageType(payload) == MessageType::k_welcome ? 1 : 0;
-        if (lost()) return;
+        if (lost() || losesAsAnInfo(payload)) return;
         spoil(payload);
         if (heldBack(payload)) return;
         if (hold_all) {
@@ -131,7 +132,7 @@ class ImpairedChannel final : public Channel {
         m_held.push_back({m_tick + extra(m_rng), peer, std::move(payload)});
     }
     void broadcast(Bytes payload) override {
-        if (!lost()) m_inner.broadcast(std::move(payload));
+        if (!lost() && !losesAsAnInfo(payload)) m_inner.broadcast(std::move(payload));
     }
     std::vector<Datagram> receive() override {
         std::vector<Datagram> out;
@@ -173,6 +174,10 @@ class ImpairedChannel final : public Channel {
         PeerId peer;
         Bytes payload;
     };
+    bool losesAsAnInfo(Bytes const& payload) const {
+        return loses_session_infos && !payload.empty() &&
+               messageType(payload) == MessageType::k_session_info;
+    }
     bool lost() {
         return cut || std::uniform_real_distribution<double>(0.0, 1.0)(m_rng) < drop_probability;
     }
@@ -996,6 +1001,26 @@ class DelayedClientMapTest : public DelayedClientTest {
     void changeMap(std::string const& stem = "ubd_cave") {
         std::string const file = "maps/" + stem + ".map.ubd";
         GameMap const map = loadMap(file);
+        m_host->changeMap(stem, map, worldWithBots(map));
+        m_map_name = file;
+        m_bots = {900, 901};
+    }
+    // A host without a delay, freshly started on the cave.
+    void startHostOnTheCave() {
+        GameMap const map = loadMap(m_k_second_map);
+        startHost(0);
+        m_host.emplace(
+            map, worldWithBots(map), &*m_link,
+            [this](Loadout const& l, double x, double y) {
+                return makeSpawnState(m_map, x, y, l, 0 * ns);
+            },
+            256, 5);
+        m_host->configureServerInfo("test", m_k_second_map, 8, /*local_player_is_playing=*/false);
+        m_host->setModeRules(longWarmup(ModeKind::k_ctf));
+        m_map_name = m_k_second_map;
+        m_bots = {900, 901};
+    }
+    static WorldState worldWithBots(GameMap const& map) {
         WorldState world;
         std::uint64_t id = 900;
         for (std::uint8_t const team : {1, 2}) {
@@ -1003,9 +1028,7 @@ class DelayedClientMapTest : public DelayedClientTest {
             b.spawn.agent_id = id++;
             world.agents.push_back(b);
         }
-        m_host->changeMap(stem, map, world);
-        m_map_name = file;
-        m_bots = {900, 901};
+        return world;
     }
     std::string const m_k_second_map = "maps/ubd_cave.map.ubd";
 };
@@ -1317,7 +1340,43 @@ class DelayedClientRecordingTest : public DelayedClientMapTest {
         }
         return stems;
     }
+    // A watcher who lost its host finds it again without a delay on the cave, and records its world
+    // before a session info names that map.
+    void expectOneFilePerMapAfterAReconnect(Client& c, std::vector<Past> old_past) {
+        // Until it hears from the new host the client shows the old one's match.
+        m_past = std::move(old_past);
+        m_link->loses_session_infos = true;
+        m_link->cut = false;
+        ASSERT_TRUE(until([&] { return !c.view().delay.delayed && showsAgent(c.view(), 900); }))
+            << "it never reconnected";
+        run(50);
+        ASSERT_EQ(c.view().session.map_name, k_first_map) << "setup: an info arrived";
+        m_link->loses_session_infos = false;
+        ASSERT_TRUE(until([&] { return c.view().session.map_name == m_k_second_map; }));
+        ASSERT_NO_FATAL_FAILURE(expectLive(c));
+        EXPECT_EQ(filesOf(c), (std::multiset<std::string>{"ubd_cave", "ubdev_testbed"}));
+    }
 };
+
+TEST_F(DelayedClientRecordingTest, AHostBackOnAnotherMapOfTheSameGenerationLeavesOneFilePerMap) {
+    Client& c = startWatcher();
+    ASSERT_NO_FATAL_FAILURE(cutUntilHello());
+    ASSERT_EQ(m_host->mapGeneration(), 0u) << "setup";
+    std::vector<Past> const past = m_past;
+    startHostOnTheCave();
+    ASSERT_EQ(m_host->mapGeneration(), 0u) << "setup";
+    ASSERT_NO_FATAL_FAILURE(expectOneFilePerMapAfterAReconnect(c, past));
+}
+
+TEST_F(DelayedClientRecordingTest, AHostBackOnAnotherMapOfAnotherGenerationLeavesOneFilePerMap) {
+    Client& c = startWatcher();
+    ASSERT_NO_FATAL_FAILURE(cutUntilHello());
+    std::vector<Past> const past = m_past;
+    startHost(0);
+    changeMap();
+    ASSERT_NE(m_host->mapGeneration(), 0u) << "setup";
+    ASSERT_NO_FATAL_FAILURE(expectOneFilePerMapAfterAReconnect(c, past));
+}
 
 TEST_F(DelayedClientRecordingTest, AMapChangeDuringAnOutageLeavesOneReadableFilePerMap) {
     Client& c = startWatcher();

@@ -26,6 +26,7 @@
 #include "unbound/common/units.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_event.hpp"
+#include "unbound/game/player_role.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/world.hpp"
@@ -101,6 +102,8 @@ struct TestJoiner {
     std::int64_t now = 0;
     // Sends nothing at all (no stream drain, no acks, no spawn request).
     bool silent = false;
+    // Answers a Welcome without an id with first_request.
+    bool asks_to_spawn = true;
     SpawnRequestData first_request{defaultLoadout(suit::SuitType::k_light), 0, 0};
     std::uint64_t id = k_unspawned_agent_id;
     // Welcomes naming a real agent id, in any form.
@@ -108,6 +111,8 @@ struct TestJoiner {
     std::vector<JoinRefusalReason> plain_refusals;
     std::vector<JoinRefusalReason> reliable_refusals;
     int snapshot_parts = 0;
+    // k_team_assigned messages received.
+    int team_answers = 0;
     // Game events received through k_game_events, in arrival order.
     std::vector<EventKey> events;
     // Subjects of the k_player_left match events received.
@@ -116,6 +121,10 @@ struct TestJoiner {
     void sendReliable(std::vector<std::byte> payload) {
         stream.send(std::move(payload));
         for (std::vector<std::byte>& dg : stream.drainOutgoing(++now)) channel->send(std::move(dg));
+    }
+    // Sends `requests` in order; the host takes them all in its next poll().
+    void request(std::vector<TeamRequestData> const& requests) {
+        for (TeamRequestData const& r : requests) sendReliable(encodeTeamRequest(r));
     }
 };
 
@@ -176,10 +185,11 @@ struct HardeningRig {
                             j.players_left.push_back(ev.subject_agent);
                         }
                     }
+                    if (inner_type == MessageType::k_team_assigned) ++j.team_answers;
                     if (inner_type != MessageType::k_welcome) continue;
                     std::uint64_t const id = decodeWelcomeAgentId(m);
                     if (id == k_unspawned_agent_id) {
-                        if (!j.silent && j.id == k_unspawned_agent_id) {
+                        if (!j.silent && j.asks_to_spawn && j.id == k_unspawned_agent_id) {
                             j.channel->send(encodeSpawnRequest(j.first_request));
                         }
                     } else {
@@ -232,6 +242,24 @@ struct HardeningRig {
         return ref;
     }
 
+    // The first joiner, which has said Hello and sends no spawn request by itself.
+    TestJoiner& joinWithoutId() {
+        TestJoiner& j = *joiners.emplace_back(std::make_unique<TestJoiner>());
+        j.channel = &link.client(0);
+        j.peer = link.peerOf(0);
+        j.asks_to_spawn = false;
+        j.channel->send(encodeHello());
+        run(5);
+        EXPECT_EQ(host.joinerCount(), 1u) << "test setup: not admitted";
+        return j;
+    }
+
+    // Whether `j` has an agent id within `ticks` steps.
+    [[nodiscard]] bool getsAnId(TestJoiner const& j, int ticks) {
+        for (int t = 0; t < ticks && j.id == k_unspawned_agent_id; ++t) step();
+        return j.id != k_unspawned_agent_id;
+    }
+
     [[nodiscard]] PlayerState const* body(std::uint64_t id) const {
         for (PlayerState const& a : host.state().agents) {
             if (a.spawn.agent_id == id) return &a;
@@ -251,6 +279,20 @@ struct HardeningRig {
             if (e.agent_id == id) return e.team_id;
         }
         return std::nullopt;
+    }
+
+    [[nodiscard]] std::optional<PlayerRole> role(std::uint64_t id) const {
+        for (ScoreEntryData const& e : host.scores()) {
+            if (e.agent_id == id) return e.role;
+        }
+        return std::nullopt;
+    }
+
+    // The scoreboard rows of `id` that are marked present.
+    [[nodiscard]] int presentRows(std::uint64_t id) const {
+        int rows = 0;
+        for (ScoreEntryData const& e : host.scores()) rows += e.agent_id == id && e.present ? 1 : 0;
+        return rows;
     }
 
     [[nodiscard]] bool hasClient(std::uint64_t id) const {
@@ -460,10 +502,9 @@ TEST(GameHostHardeningTest, ATeamRequestBurstAppliesTheBucketAtOnceAndTheNewestO
     rig.run(k_team_refill_ticks * k_team_request_burst + 1);  // a full bucket
     ASSERT_EQ(rig.team(j.id), 1);
 
-    // Ten alternating picks: 2, 1, 2, 1, ...; the burst's last applied one and the newest differ.
-    constexpr int k_requests = 10;
+    // Alternating picks, an odd number over the burst: its last applied one and the newest differ.
+    constexpr int k_requests = k_team_request_burst + 7;
     auto const team_of = [](int i) { return static_cast<std::uint8_t>(i % 2 == 0 ? 2 : 1); };
-    static_assert(k_requests > k_team_request_burst);
     for (int i = 0; i < k_requests; ++i) {
         j.sendReliable(
             encodeTeamRequest(TeamRequestData{TeamRequestKind::k_join_team, team_of(i)}));
@@ -479,31 +520,87 @@ TEST(GameHostHardeningTest, ATeamRequestBurstAppliesTheBucketAtOnceAndTheNewestO
     EXPECT_EQ(rig.team(j.id), team_of(k_requests - 1)) << "and nothing after it";
 }
 
-TEST(GameHostHardeningTest, AnIdLessJoinersTeamRequestsAreNotLimited) {
+TeamRequestData pick(std::uint8_t team, PlayerRole role = PlayerRole::k_flex) {
+    return {TeamRequestKind::k_join_team, team, role};
+}
+constexpr TeamRequestData k_spectate_request{TeamRequestKind::k_spectate, 0};
+constexpr TeamRequestData k_auto_request{TeamRequestKind::k_auto_team, 0};
+
+// The longest a spawn request behind a held team request may take, in ticks.
+constexpr int k_held_spawn_ticks = k_team_refill_ticks + k_spawn_interval_ticks + 2;
+
+TEST(GameHostHardeningTest, AnIdLessJoinersNewestTeamRequestWaitsForARefillAndPlacesItsFirstBody) {
     HardeningRig rig;
     rig.host.setModeRules(rulesFor(ModeKind::k_tdm));
-    auto owned = std::make_unique<TestJoiner>();
-    TestJoiner& j = *owned;
-    j.channel = &rig.link.client(0);
-    j.peer = rig.link.peerOf(0);
-    j.silent = true;  // no spawn request yet
-    rig.joiners.push_back(std::move(owned));
-    j.channel->send(encodeHello());
-    rig.run(5);
-    constexpr int k_requests = 10;
+    TestJoiner& j = rig.joinWithoutId();
+    // An odd number over the burst: the burst's last pick and the newest name different teams.
+    constexpr int k_requests = k_team_request_burst + 7;
     auto const team_of = [](int i) { return static_cast<std::uint8_t>(i % 2 == 0 ? 2 : 1); };
-    for (int i = 0; i < k_requests; ++i) {
-        j.stream.send(encodeTeamRequest(TeamRequestData{TeamRequestKind::k_join_team, team_of(i)}));
-    }
-    for (std::vector<std::byte>& dg : j.stream.drainOutgoing(++j.now))
-        j.channel->send(std::move(dg));
-    rig.run(3);
-    j.silent = false;
+    std::vector<TeamRequestData> picks;
+    for (int i = 0; i < k_requests; ++i) picks.push_back(pick(team_of(i)));
+    j.request(picks);
     j.channel->send(encodeSpawnRequest(requestAt(0)));
-    for (int t = 0; t < 20 && j.id == k_unspawned_agent_id; ++t) rig.step();
-    ASSERT_NE(j.id, k_unspawned_agent_id);
+    rig.run(k_team_refill_ticks - 1);
+    EXPECT_EQ(j.id, k_unspawned_agent_id) << "the spawn waits behind the held team request";
+    ASSERT_TRUE(rig.getsAnId(j, k_held_spawn_ticks - (k_team_refill_ticks - 1)));
     ASSERT_NE(rig.body(j.id), nullptr);
     EXPECT_EQ(rig.body(j.id)->spawn.team_id, team_of(k_requests - 1));
+}
+
+TEST(GameHostHardeningTest, UpToABurstOfTeamRequestsDoesNotDelayTheFirstBody) {
+    static_assert(k_spawn_interval_ticks + 2 < k_team_refill_ticks);
+    for (int count = 1; count <= k_team_request_burst; ++count) {
+        SCOPED_TRACE(count);
+        HardeningRig rig;
+        rig.host.setModeRules(rulesFor(ModeKind::k_tdm));
+        TestJoiner& j = rig.joinWithoutId();
+        std::vector<TeamRequestData> picks;
+        for (int left = count; left > 0; --left) picks.push_back(pick(left % 2 == 1 ? 2 : 1));
+        j.request(picks);
+        j.channel->send(encodeSpawnRequest(requestAt(0)));
+        ASSERT_TRUE(rig.getsAnId(j, k_spawn_interval_ticks + 2));
+        ASSERT_NE(rig.body(j.id), nullptr);
+        EXPECT_EQ(rig.body(j.id)->spawn.team_id, 2) << "the last pick's team";
+    }
+}
+
+TEST(GameHostHardeningTest, TeamRequestsSpentBeforeTheFirstSpawnCountAfterIt) {
+    HardeningRig rig;
+    rig.host.setModeRules(rulesFor(ModeKind::k_tdm));
+    TestJoiner& j = rig.joinWithoutId();
+    j.request(std::vector<TeamRequestData>(k_team_request_burst, pick(1)));
+    j.channel->send(encodeSpawnRequest(requestAt(0)));
+    constexpr int k_spawned_by = 10;
+    rig.run(k_spawned_by);
+    ASSERT_NE(j.id, k_unspawned_agent_id) << "test setup";
+    ASSERT_EQ(rig.team(j.id), 1) << "test setup";
+
+    j.request({pick(2)});
+    rig.run(k_team_refill_ticks - k_spawned_by - 1);
+    EXPECT_EQ(rig.team(j.id), 1) << "the spawn refilled the bucket";
+    rig.run(4);
+    EXPECT_EQ(rig.team(j.id), 2) << "the held request applies on the refill";
+}
+
+// Every pick that is applied is answered, so the answers count them.
+TEST(GameHostHardeningTest, WithoutAFreePlaceTheAnswersToPicksKeepToTheTeamRequestLimit) {
+    HardeningRig rig;
+    rig.host.setModeRules(rulesFor(ModeKind::k_tdm));
+    // The listen host's ego holds the only player place.
+    rig.host.configureServerInfo("test", "flat", 1, /*local_player_is_playing=*/true, 1);
+    TestJoiner& j = rig.joinWithoutId();
+    j.request(std::vector<TeamRequestData>(10, pick(1)));
+    rig.step();
+    EXPECT_LE(j.team_answers, k_team_request_burst);
+    for (int t = 1; t <= 3 * k_team_refill_ticks + 3; ++t) {
+        j.request({pick(1)});
+        rig.step();
+        // tick() ends one tick of host time after the poll() before it.
+        ASSERT_LE(j.team_answers, k_team_request_burst + (t + 1) / k_team_refill_ticks)
+            << "tick " << t;
+    }
+    EXPECT_EQ(j.team_answers, k_team_request_burst + 3) << "one more per refill";
+    EXPECT_EQ(j.id, k_unspawned_agent_id);
 }
 
 TEST(GameHostHardeningTest, ASpawnRequestBehindAHeldTeamRequestLandsOnTheNewTeamOnly) {
@@ -562,6 +659,121 @@ TEST(GameHostHardeningTest, AMapChangeDropsHeldTeamAndSpawnRequests) {
     }
     EXPECT_EQ(rig.team(j.id), team_after_change) << "the held team request applied";
     EXPECT_NE(rig.team(j.id), std::optional<std::uint8_t>{2});
+}
+
+// A two-team host and a joiner without an id that spends its burst on alternating picks ending with
+// `last_applied`; `held` waits for a token.
+struct HeldTeamRequest {
+    HardeningRig rig;
+    TestJoiner& j;
+
+    HeldTeamRequest(TeamRequestData const& last_applied, TeamRequestData const& held,
+                    ModeKind mode = ModeKind::k_tdm)
+        : j(start(mode)) {
+        std::vector<TeamRequestData> requests;
+        for (int left = k_team_request_burst - 1; left > 0; --left) {
+            requests.push_back(pick(left % 2 == 1 ? 2 : 1));
+        }
+        requests.push_back(last_applied);
+        requests.push_back(held);
+        j.request(requests);
+        rig.step();
+    }
+
+    TestJoiner& start(ModeKind mode) {
+        rig.host.setModeRules(rulesFor(mode));
+        return rig.joinWithoutId();
+    }
+    void changeModeTo(ModeKind mode) {
+        rig.host.setModeRules(rulesFor(mode));
+        rig.host.resetTeamsForNewMode();
+    }
+    // Sends a spawn request and waits as long as a held team request may keep it.
+    [[nodiscard]] bool spawns() {
+        j.channel->send(encodeSpawnRequest(requestAt(0)));
+        return rig.getsAnId(j, k_held_spawn_ticks);
+    }
+    [[nodiscard]] std::optional<std::uint8_t> bodyTeam() const {
+        PlayerState const* b = rig.body(j.id);
+        return b ? std::optional<std::uint8_t>{b->spawn.team_id} : std::nullopt;
+    }
+    void expectABodyOnlyAfterANewPick() {
+        EXPECT_FALSE(spawns()) << "an older pick placed the body";
+        j.request({pick(2)});
+        ASSERT_TRUE(spawns()) << "the new pick gives no body";
+        EXPECT_EQ(bodyTeam(), 2);
+    }
+};
+
+TEST(GameHostHardeningTest, AMapChangeKeepsTheHeldTeamRequestOfAJoinerWithoutAnId) {
+    HeldTeamRequest c(pick(1), pick(2));
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    c.rig.host.changeMap("flat", makeFlatMap(), initial);
+    ASSERT_TRUE(c.spawns());
+    EXPECT_EQ(c.bodyTeam(), 2);
+}
+
+TEST(GameHostHardeningTest, AModeChangeKeepsAHeldPickOfAKeptTeamButNotItsRole) {
+    for (bool const mode_changes : {false, true}) {
+        SCOPED_TRACE(mode_changes ? "tdm to ctf" : "ctf throughout");
+        HeldTeamRequest c(pick(1), pick(2, PlayerRole::k_offense),
+                          mode_changes ? ModeKind::k_tdm : ModeKind::k_ctf);
+        if (mode_changes) c.changeModeTo(ModeKind::k_ctf);
+        ASSERT_TRUE(c.spawns());
+        EXPECT_EQ(c.bodyTeam(), 2);
+        c.rig.step();  // the player's first scoreboard row
+        EXPECT_EQ(c.rig.role(c.j.id), mode_changes ? PlayerRole::k_flex : PlayerRole::k_offense);
+    }
+}
+
+TEST(GameHostHardeningTest, AModeChangeKeepsAHeldSpectateRequestOfAJoinerWithoutAnId) {
+    HeldTeamRequest c(pick(1), k_spectate_request);
+    c.changeModeTo(ModeKind::k_ctf);
+    c.expectABodyOnlyAfterANewPick();
+}
+
+TEST(GameHostHardeningTest, AModeChangeKeepsAHeldAutoRequestOfAJoinerWithoutAnId) {
+    HeldTeamRequest c(k_spectate_request, k_auto_request);
+    c.changeModeTo(ModeKind::k_ctf);
+    ASSERT_TRUE(c.spawns()) << "the held auto request was lost";
+    ASSERT_TRUE(c.bodyTeam().has_value());
+    EXPECT_TRUE(*c.bodyTeam() == 1 || *c.bodyTeam() == 2) << int{*c.bodyTeam()};
+}
+
+TEST(GameHostHardeningTest, AModeChangeDropsAHeldPickOfATeamItDoesNotKeep) {
+    HeldTeamRequest c(pick(1), pick(2));
+    c.changeModeTo(ModeKind::k_ffa);
+    c.changeModeTo(ModeKind::k_tdm);
+    c.expectABodyOnlyAfterANewPick();
+}
+
+// --- The scoreboard row of a first body ----------------------------------------------------------
+
+TEST(GameHostHardeningTest, AFirstBodyPlacedBetweenTicksHasItsRowFromTheNextTickOn) {
+    HardeningRig rig;
+    TestJoiner& j = rig.joinWithoutId();
+    j.channel->send(encodeSpawnRequest(requestAt(0)));
+    rig.link.advance();
+    rig.host.poll();
+    ASSERT_EQ(rig.host.clientIds().size(), 1u) << "test setup: poll() gives the body";
+    std::uint64_t const id = rig.host.clientIds().front();
+    ASSERT_NE(rig.body(id), nullptr);
+    EXPECT_FALSE(rig.team(id).has_value()) << "a row before the tick";
+    rig.host.tick();
+    EXPECT_EQ(rig.presentRows(id), 1);
+    rig.run(3);
+    EXPECT_EQ(rig.presentRows(id), 1);
+}
+
+TEST(GameHostHardeningTest, AFirstBodyFromAHeldRequestHasItsRowFromTheNextTickOn) {
+    HeldTeamRequest c(pick(1), pick(2));
+    ASSERT_TRUE(c.spawns());
+    ASSERT_EQ(c.bodyTeam(), 2);
+    EXPECT_FALSE(c.rig.team(c.j.id).has_value()) << "a row in the tick that placed the body";
+    c.rig.step();
+    EXPECT_EQ(c.rig.presentRows(c.j.id), 1);
+    EXPECT_EQ(c.rig.team(c.j.id), 2);
 }
 
 // --- Hello-only liveness -------------------------------------------------------------------------

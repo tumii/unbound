@@ -378,26 +378,28 @@ std::optional<GameVersion> decodeHelloVersion(std::vector<std::byte> const& data
 /// \throws std::runtime_error ("net message: unexpected type") when the datagram is not a Hello.
 std::optional<std::uint32_t> decodeHelloNonce(std::vector<std::byte> const& datagram);
 /// \brief The Welcome: the type byte, `u64 agent_id`, `u32 map_generation`, `u32 stream_epoch`,
-///   `varint action_seq_floor`, then the reduced world.
+///   `varint action_seq_floor`, short-string `map_name`, then the reduced world.
 /// \detail Layout: the type byte, `u64 agent_id`, `u32 map_generation` (GameHost's count of map
 ///   changes: the generation every k_game_events batch for this world carries), `u32
 ///   stream_epoch` (the epoch of the recipient's reliable stream on the host: the nonce of the
 ///   Hello that started it), all little-endian, `varint action_seq_floor` (sync/varint LEB128),
-///   then `serializeWorldState(reduced, k_loadouts |
+///   `map_name`, then `serializeWorldState(reduced, k_loadouts |
 ///   k_per_viewer | k_expiry_ticks, nullptr, agent_id)`, where `reduced` is `world` with only the
 ///   agent whose id is `agent_id` (none when `world` has no such agent, as for
 ///   k_unspawned_agent_id), no projectiles, explosions, deployables or rubber patches, and
 ///   `world`'s head fields (tick, next_deployable_id, rules) and flags. So that agent is in owner
 ///   form with its loadout. `action_seq_floor` is the lowest authored-action seq the host still
 ///   takes from the recipient (GameHost sends actionSeqFloor of the joiner's action watermark); a
-///   client starts its next seq at no less than it. The Welcome is one datagram (at most
-///   k_max_whole_payload_bytes) for any world with at most 5 flags, for every agent id, map
-///   generation, stream epoch and floor. Every other agent's loadout reaches the client as
-///   k_agent_loadouts.
+///   client starts its next seq at no less than it. `map_name` is the map of `world`, in the form
+///   of SessionInfoData::map_name: a u8 length, then its bytes, cut to the first 64. Empty: the
+///   host names no map. The Welcome is one datagram (at most k_max_whole_payload_bytes) for any
+///   world with at most 4 flags, for every agent id, map generation, stream epoch, floor and map
+///   name. Every other agent's loadout reaches the client as k_agent_loadouts.
 std::vector<std::byte> encodeWelcome(std::uint64_t agent_id, WorldState const& world,
                                      std::uint32_t map_generation = 0,
                                      std::uint32_t stream_epoch = 0,
-                                     std::uint64_t action_seq_floor = 1);
+                                     std::uint64_t action_seq_floor = 1,
+                                     std::string const& map_name = {});
 
 /// \brief What a k_inputs datagram confirms to the host.
 struct UplinkAcks {
@@ -493,7 +495,7 @@ inline constexpr std::size_t k_snapshot_part_header_max_bytes =
 ///   [zigzag varint (tick_ns - *base_tick_ns), present iff flags bit 0] |
 ///   varint (actions_received + 1) | u8 index | u8 count | varint map_generation |
 ///   [zigzag varint uplink_slack_ticks, present iff flags bit 2]`, then `delta`
-///   verbatim. Differences and the +1 wrap in 64 bits, so every value round-trips and
+///   verbatim. Differences and the +1 wrap in 64 bits, so every value can be encoded and
 ///   k_every_action_received is the one byte 0.
 /// \detail Flags bit 0 is has_base. Flags bit k (1 <= k <= 7) marks optional field k; present
 ///   optional fields follow map_generation in ascending bit order, before the delta. A decoder
@@ -515,11 +517,13 @@ std::vector<std::byte> encodeSnapshotPart(SnapshotPartHeader const& header,
 ///   k_snapshot_part_header_max_bytes. Pure.
 [[nodiscard]] std::size_t snapshotPartHeaderBytes(SnapshotPartHeader const& header);
 /// \brief The header of a k_snapshot_part datagram; decode(encode(h, d)) == h for every h meeting
-///   encodeSnapshotPart's precondition.
+///   encodeSnapshotPart's precondition whose tick_ns and present base_tick_ns lie in
+///   [0, k_max_wire_time_ns] (net/wire_time.hpp).
 /// \throws std::runtime_error when the datagram is not k_snapshot_part, ends inside the header
 ///   (the uplink slack field included), has a flags bit set that names no defined field (bits 1
 ///   and 3-7 in this build), a malformed varint, a map_generation above UINT32_MAX,
-///   an uplink slack outside [-127, 127], count 0, or index >= count.
+///   an uplink slack outside [-127, 127], count 0, index >= count, or a tick_ns or a present
+///   base_tick_ns outside [0, k_max_wire_time_ns].
 [[nodiscard]] SnapshotPartHeader decodeSnapshotPartHeader(std::vector<std::byte> const& datagram);
 /// \brief The delta of a k_snapshot_part datagram: every byte after its header (possibly none).
 /// \throws std::runtime_error as decodeSnapshotPartHeader.
@@ -770,6 +774,9 @@ MessageType messageType(std::vector<std::byte> const& datagram);
 ///   or its payload is truncated.
 std::uint64_t decodeWelcomeAgentId(std::vector<std::byte> const& datagram);
 /// \brief The reduced world of a Welcome (see encodeWelcome), decoded by deserializeWorldState.
+/// \throws std::runtime_error on another type, a truncated datagram, a malformed floor varint,
+///   a map name length above 64, whatever deserializeWorldState rejects, or a world tick outside
+///   [0, k_max_wire_time_ns] (net/wire_time.hpp).
 WorldState decodeWelcomeWorld(std::vector<std::byte> const& datagram);
 /// \brief The map generation a Welcome names (throws on a wrong type or a cut-short header).
 std::uint32_t decodeWelcomeMapGeneration(std::vector<std::byte> const& datagram);
@@ -779,6 +786,10 @@ std::uint32_t decodeWelcomeStreamEpoch(std::vector<std::byte> const& datagram);
 /// \throws std::runtime_error on a type other than k_welcome, a header cut short, or a malformed
 ///   floor varint.
 [[nodiscard]] std::uint64_t decodeWelcomeActionSeqFloor(std::vector<std::byte> const& datagram);
+/// \brief The map name of a Welcome (see encodeWelcome); empty when the host names none.
+/// \throws std::runtime_error on a type other than k_welcome, a datagram that ends before the
+///   name does, a malformed floor varint, or a name length above 64.
+[[nodiscard]] std::string decodeWelcomeMapName(std::vector<std::byte> const& datagram);
 /// \brief Decodes a whole k_inputs datagram.
 /// \detail For every input meeting encodeInputs' precondition, `acks` comes back equal.
 /// \throws std::runtime_error on a type byte other than k_inputs, whatever readReliableAck rejects,
@@ -806,7 +817,12 @@ std::uint64_t decodeSnapshotActionsReceived(std::vector<std::byte> const& datagr
 ///   k_max_wire_coordinate_mm ("net message: coordinate out of range"), or a hold_until_release
 ///   byte other than 0 or 1. A reserve_only byte other than 0 reads as true.
 SpawnRequestData decodeSpawnRequest(std::vector<std::byte> const& datagram);
+/// \brief The stamp of a k_ping datagram, any value.
+/// \throws std::runtime_error on another type or a truncated datagram.
 std::int64_t decodePing(std::vector<std::byte> const& datagram);
+/// \brief The stamp of a k_pong datagram.
+/// \throws std::runtime_error on another type, a truncated datagram, or a stamp outside
+///   [0, k_max_wire_time_ns] (net/wire_time.hpp).
 std::int64_t decodePong(std::vector<std::byte> const& datagram);
 /// \brief The identity a k_player_info datagram carries: `agent_id` 0, both colours with alpha
 ///   255, the gender as sent. Throws std::runtime_error on a wrong type byte, a truncated body

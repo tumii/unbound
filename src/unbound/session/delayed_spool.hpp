@@ -92,7 +92,8 @@ class DelayedSpool {
     ///   When bytes() passes k_delay_spool_max_bytes, the oldest part of the stream is dropped
     ///   until at most k_delay_spool_kept_bytes are left; playback goes on, and a viewer who had
     ///   rewound into the dropped part continues at the oldest world kept.
-    /// \throws std::runtime_error when the world does not decode; the stream is then unchanged.
+    /// \throws std::runtime_error when the world does not decode or its tick is outside
+    ///   [0, k_max_wire_time_ns] (net/wire_time.hpp); the stream is then unchanged.
     /// \pre as encodeDelayBatch's.
     void feed(DelayBatch const& batch);
 
