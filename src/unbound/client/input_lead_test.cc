@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <limits>
 #include <optional>
 
 #include "unbound/kinematics/tuning.hpp"
@@ -177,6 +178,17 @@ TEST(AnchoredLeadTargetNs, StampAboveTheMaxLeadPinsTheTarget) {
     EXPECT_EQ(anchoredLeadTargetNs(k_snap, k_snap, s), pinned);
     EXPECT_EQ(anchoredLeadTargetNs(pinned, k_snap, s), pinned);
     EXPECT_EQ(anchoredLeadTargetNs(pinned + 50 * k_tick, k_snap, s), pinned);
+}
+
+TEST(AnchoredLeadTargetNs, TheLatestSnapshotAndTheLongestStampBoundAnyTarget) {
+    constexpr std::int64_t k_latest = std::int64_t{1} << 62;
+    constexpr std::int64_t k_stamp = 2 * k_lead_cap_ticks;
+    static_assert(k_stamp >= k_max_lead_ticks);
+    for (std::int64_t const target : {std::numeric_limits<std::int64_t>::min(), std::int64_t{0},
+                                      std::numeric_limits<std::int64_t>::max()}) {
+        EXPECT_EQ(anchoredLeadTargetNs(target, k_latest, k_stamp), k_latest + k_stamp * k_tick)
+            << target;
+    }
 }
 
 }  // namespace
