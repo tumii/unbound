@@ -271,20 +271,25 @@ TEST(MessagesTest, UnspawnedWelcomeCarriesNoAgent) {
 constexpr std::uint32_t k_u32_top = std::numeric_limits<std::uint32_t>::max();
 constexpr std::uint64_t k_u64_max = std::numeric_limits<std::uint64_t>::max();
 
-// One datagram for a crowded world with up to 5 flags (the documented bound), at the widest
-// generation, epoch and seq floor.
-TEST(MessagesTest, WelcomeOfACrowdedWorldIsOneDatagramUpToFiveFlags) {
-    for (std::size_t const flags : {std::size_t{0}, std::size_t{2}, std::size_t{5}}) {
+// The longest map name a Welcome carries, in bytes (the documented cut).
+constexpr std::size_t k_longest_map_name = 64;
+std::string const k_widest_map_name(k_longest_map_name, 'm');
+
+// One datagram for a crowded world with up to 4 flags (the documented bound), at the widest
+// generation, epoch, seq floor and map name.
+TEST(MessagesTest, WelcomeOfACrowdedWorldIsOneDatagramUpToFourFlags) {
+    for (std::size_t const flags : {std::size_t{0}, std::size_t{2}, std::size_t{4}}) {
         WorldState const host = makeCrowdedWorld(flags);
-        EXPECT_LE(encodeWelcome(64, host, k_u32_top, k_u32_top, k_u64_max).size(),
-                  k_max_whole_payload_bytes)
+        EXPECT_LE(
+            encodeWelcome(64, host, k_u32_top, k_u32_top, k_u64_max, k_widest_map_name).size(),
+            k_max_whole_payload_bytes)
             << flags << " flags";
     }
 }
 
 // The same with the recipient's every optional field present.
-TEST(MessagesTest, WelcomeOfACrowdedWorldWithTheRecipientsOptionalFieldsIsOneDatagramAtFiveFlags) {
-    WorldState host = makeCrowdedWorld(5);
+TEST(MessagesTest, WelcomeOfACrowdedWorldWithTheRecipientsOptionalFieldsIsOneDatagramAtFourFlags) {
+    WorldState host = makeCrowdedWorld(4);
     PlayerState& me = host.agents[63];
     ASSERT_EQ(me.spawn.agent_id, 64U);
     me.live.vitals.last_damage = tickFromNanos(80'000'000);
@@ -294,7 +299,8 @@ TEST(MessagesTest, WelcomeOfACrowdedWorldWithTheRecipientsOptionalFieldsIsOneDat
         Vec3Point<ExactLength>{-k_max_wire_coordinate_mm * mm, k_max_wire_coordinate_mm * mm,
                                -k_max_wire_coordinate_mm * mm};
     me.live.look.laser_mark = k_u64_max;
-    std::vector<std::byte> const dg = encodeWelcome(64, host, k_u32_top, k_u32_top, k_u64_max);
+    std::vector<std::byte> const dg =
+        encodeWelcome(64, host, k_u32_top, k_u32_top, k_u64_max, k_widest_map_name);
     EXPECT_LE(dg.size(), k_max_whole_payload_bytes);
     WorldState const got = decodeWelcomeWorld(dg);
     ASSERT_EQ(got.agents.size(), 1U);
@@ -334,6 +340,75 @@ TEST(MessagesTest, AWelcomeCutInsideTheFloorIsRejected) {
     }
     EXPECT_THROW((void)decodeWelcomeActionSeqFloor(encodeInputs({})), std::runtime_error)
         << "another type";
+}
+
+// Where a Welcome's map name starts: behind the type, agent id, generation, epoch and the floor.
+std::size_t welcomeNameAt(std::uint64_t floor) {
+    std::vector<std::byte> varint;
+    appendVarint(varint, floor);
+    return 1 + 8 + 4 + 4 + varint.size();
+}
+
+TEST(MessagesTest, AWelcomesMapNameRoundTripsCutToItsLongest) {
+    WorldState const world = makeWorld();
+    for (std::string const& name :
+         {std::string{}, std::string{"maps/ubd_cave.map.ubd"}, k_widest_map_name}) {
+        EXPECT_EQ(decodeWelcomeMapName(encodeWelcome(3, world, 1, 2, 300, name)), name);
+    }
+    std::string const too_long = std::string(k_longest_map_name - 1, 'a') + "bc";
+    EXPECT_EQ(decodeWelcomeMapName(encodeWelcome(3, world, 1, 2, 300, too_long)),
+              too_long.substr(0, k_longest_map_name));
+    EXPECT_EQ(decodeWelcomeMapName(encodeWelcome(3, world)), "") << "the default names no map";
+}
+
+TEST(MessagesTest, TheRestOfAWelcomeReadsTheSameWhateverItsMapName) {
+    WorldState const host = makeCrowdedWorld(2);
+    std::vector<std::byte> const nameless_world =
+        serializeWorldState(decodeWelcomeWorld(encodeWelcome(22, host)));
+    for (std::string const& name : {std::string{}, std::string{"flat"}, k_widest_map_name}) {
+        SCOPED_TRACE(name);
+        std::vector<std::byte> const dg =
+            encodeWelcome(22, host, 0xA1B2C3D4U, 0x0F1E2D3CU, 300, name);
+        EXPECT_EQ(decodeWelcomeAgentId(dg), 22U);
+        EXPECT_EQ(decodeWelcomeMapGeneration(dg), 0xA1B2C3D4U);
+        EXPECT_EQ(decodeWelcomeStreamEpoch(dg), 0x0F1E2D3CU);
+        EXPECT_EQ(decodeWelcomeActionSeqFloor(dg), 300U);
+        EXPECT_EQ(serializeWorldState(decodeWelcomeWorld(dg)), nameless_world);
+    }
+}
+
+TEST(MessagesTest, AWelcomeCutInsideItsMapNameIsRejected) {
+    std::string const name = "maps/ubd_cave.map.ubd";
+    std::vector<std::byte> const dg = encodeWelcome(3, makeWorld(), 1, 2, 300, name);
+    // The length byte, then the name.
+    for (std::size_t kept = 0; kept <= name.size(); ++kept) {
+        std::vector<std::byte> const cut(
+            dg.begin(), dg.begin() + static_cast<std::ptrdiff_t>(welcomeNameAt(300) + kept));
+        EXPECT_THROW((void)decodeWelcomeMapName(cut), std::runtime_error) << kept;
+        EXPECT_THROW((void)decodeWelcomeWorld(cut), std::runtime_error) << kept;
+    }
+}
+
+TEST(MessagesTest, AWelcomeWithATooLongMapNameLengthIsRejected) {
+    std::vector<std::byte> dg = encodeWelcome(3, makeWorld(), 1, 2, 300, k_widest_map_name);
+    ASSERT_EQ(dg[welcomeNameAt(300)], static_cast<std::byte>(k_longest_map_name));
+    dg[welcomeNameAt(300)] = static_cast<std::byte>(k_longest_map_name + 1);
+    EXPECT_THROW((void)decodeWelcomeMapName(dg), std::runtime_error);
+    EXPECT_THROW((void)decodeWelcomeWorld(dg), std::runtime_error);
+}
+
+TEST(MessagesTest, AWelcomeWithAMalformedFloorHasNoMapNameAndNoWorld) {
+    std::vector<std::byte> dg = encodeWelcome(3, makeWorld(), 1, 2, k_u64_max, "flat");
+    // Every byte of the floor says that another one follows.
+    std::fill(dg.begin() + 1 + 8 + 4 + 4,
+              dg.begin() + static_cast<std::ptrdiff_t>(welcomeNameAt(k_u64_max)), std::byte{0xFF});
+    EXPECT_THROW((void)decodeWelcomeMapName(dg), std::runtime_error);
+    EXPECT_THROW((void)decodeWelcomeWorld(dg), std::runtime_error);
+}
+
+TEST(MessagesTest, OnlyAWelcomeHasAWelcomesMapName) {
+    EXPECT_THROW((void)decodeWelcomeMapName(encodeHello()), std::runtime_error);
+    EXPECT_THROW((void)decodeWelcomeMapName(encodeInputs({})), std::runtime_error);
 }
 
 TEST(MessagesTest, HelloTypeRoundTrips) {
