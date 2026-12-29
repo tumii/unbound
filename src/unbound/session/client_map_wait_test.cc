@@ -577,11 +577,11 @@ TEST_F(ClientMapWaitTest, ShotsFiredBeforeALateWelcomeAreSeenAfterItOverALossyLi
         << " rounds seen of " << fired.size();
 }
 
-// The new world's plain Welcome arrives, its session info only later through the stream, which
-// makes the client wait for a Welcome of the generation it already holds. A round ends before
-// that and its k_fire comes after: the end is remembered, so the round never flies. The control
-// run loses the end too and shows that the round would fly on without it.
-TEST_F(ClientMapWaitTest, AnEndBeforeASecondWelcomeOfTheSameMapStillEndsItsRound) {
+// The new world's plain Welcome arrives and the client plays on in it; its session info comes only
+// later through the stream. A round ends before that and its k_fire comes after: the end is
+// remembered, so the round never flies. The control run loses the end too and shows that the round
+// would fly on without it.
+TEST_F(ClientMapWaitTest, AnEndThatOvertakesItsShotOnANewMapStillEndsTheRound) {
     constexpr std::uint64_t k_shooter = 100;
     constexpr std::uint64_t k_target = 101;
     for (bool const loses_the_end : {true, false}) {

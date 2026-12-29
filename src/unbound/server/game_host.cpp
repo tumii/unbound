@@ -979,7 +979,8 @@ std::vector<std::byte> GameHost::welcomeFor(Joiner const& joiner) const {
     }
     return encodeWelcome(joiner.agent_id.value_or(k_unspawned_agent_id),
                          joiner.delayed ? bare : m_server.state(), m_map_generation,
-                         joiner.reliable.epoch(), actionSeqFloor(joiner.action_seq_taken));
+                         joiner.reliable.epoch(), actionSeqFloor(joiner.action_seq_taken),
+                         m_server_info_base.map_name);
 }
 
 void GameHost::sendWelcome(Joiner& joiner) {
@@ -1867,8 +1868,8 @@ void GameHost::onHello(PeerId peer, std::uint32_t nonce) {
     }
     // Register the connection; do NOT spawn a body -- the client chooses a
     // spawn via the bird's-eye picker and follows up with a SpawnRequest.
-    // Session info BEFORE the welcome: the joiner needs the map name to load
-    // the correct map before building its GameClient from the welcome's world.
+    // Session info BEFORE the welcome: its rules then apply to the GameClient the joiner builds
+    // from the welcome, which names its world's map itself.
     m_link->sendTo(peer, encodeSessionInfo(sessionInfo()));
     // Report its id (or the unspawned sentinel) + world.
     sendWelcome(*joiner);

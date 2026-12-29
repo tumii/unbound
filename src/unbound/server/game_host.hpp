@@ -308,6 +308,9 @@ struct VersionRefusals {
 ///     arrival when T is after the world tick, else the one it had acked right before the host
 ///     produced T (none when the host no longer remembers T, or nothing was acked then).
 ///   - Every Welcome to a joiner names actionSeqFloor(its action watermark).
+///   - Every Welcome to a joiner, a delayed one included, names the map of the k_session_info the
+///     host announces: configureServerInfo's `map_name`, after changeMap the new map's. Without
+///     configureServerInfo and changeMap both names are empty.
 ///   - Every snapshot part of a joiner with an agent id carries that joiner's action watermark
 ///     as actions_received (k_every_action_received without an agent id), read after tick().
 ///   - Every snapshot part of a joiner carries `uplink_slack_ticks`: the joiner's
@@ -1855,7 +1858,8 @@ class GameHost {
     ///   team, not forced: its client leaves its team when it turns delayed.
     void sendDelayState(Joiner& joiner);
     /// \brief The k_welcome for `joiner`: its agent id (k_unspawned_agent_id without one) and the
-    ///   live world, or, while `joiner.delayed`, a world of the live tick and rules only.
+    ///   live world, or, while `joiner.delayed`, a world of the live tick and rules only; either
+    ///   way with the served map's name.
     [[nodiscard]] std::vector<std::byte> welcomeFor(Joiner const& joiner) const;
     /// \brief Sends `joiner` its welcomeFor as a plain datagram and notes the world tick in it.
     void sendWelcome(Joiner& joiner);

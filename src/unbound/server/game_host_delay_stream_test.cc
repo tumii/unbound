@@ -361,7 +361,8 @@ void expectBareWelcome(Rig const& rig, Peer const& peer, Bytes const& welcome,
     bare.tick = tick;
     bare.rules = rig.host.state().rules;
     EXPECT_TRUE(welcome == encodeWelcome(agent_id, bare, rig.host.mapGeneration(),
-                                         peer.stream.epoch(), decodeWelcomeActionSeqFloor(welcome)))
+                                         peer.stream.epoch(), decodeWelcomeActionSeqFloor(welcome),
+                                         decodeWelcomeMapName(welcome)))
         << "agents " << decodeWelcomeWorld(welcome).agents.size() << ", flags "
         << decodeWelcomeWorld(welcome).flags.size() << ", next deployable "
         << decodeWelcomeWorld(welcome).next_deployable_id;

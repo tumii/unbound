@@ -193,7 +193,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     SessionViewBuilder session_view;
     // The client's own recording: its presented world, what it was told
     // and, at high fidelity, its own controls and actions. A map begins the first time the server
-    // announces it (adopt_session_info below) and again on every change of the announced name.
+    // names it, in a session info (adopt_session_info below) or a Welcome, and again on every
+    // change of that name.
     replay::RecordingSession replay(replay::Role::k_client, std::move(replay_settings));
     LiveSpool spool;
     // The delayed match, published in place of the live view while `delay.delayed`.
@@ -315,9 +316,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // snapshot would silently re-clamp an unclamped session. nullopt until the
     // first announcement (assume clamped, the default) arrives.
     std::optional<MovementConstraint> announced_constraint;
-    // Loads `name` (a SessionInfo::map_name) into reloaded_map/active_map when it names a map
-    // not already loaded; a no-op otherwise. Idempotent, so the k_welcome case below may call it
-    // defensively even when adopt_session_info most likely already did.
+    // Loads `name` (the map of a session info or of a Welcome) into reloaded_map/active_map; a
+    // no-op for the loaded map and for an empty name.
     auto const reload_map_for = [&](std::string const& name) {
         if (name.empty() || name == loaded_map_name) return;
         try {
@@ -332,9 +332,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             std::printf("[net] server map '%s' -- failed to load: %s\n", name.c_str(), e.what());
         }
     };
-    // The map named by the most recently received SessionInfo, updated unconditionally -- what
-    // the k_welcome case below reloads defensively for, since a Welcome may (rarely) be
-    // processed before the SessionInfo the same host tick sent alongside it.
+    // The map named by the most recently received SessionInfo, updated unconditionally: tells
+    // whether a session info names a new map, and what the recording owes after a delay when the
+    // Welcome names no map.
     std::string last_announced_map_name = initial_map_name;
     bool match_state_since_map = false;
     auto last_hello = std::chrono::steady_clock::now() - std::chrono::seconds(60);
@@ -427,17 +427,19 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                 replay.clientMessage(datagram);
                 if (messageType(datagram) == MessageType::k_welcome) {
                     std::uint32_t const epoch = decodeWelcomeStreamEpoch(datagram);
-                    // ISSUE 26-12-22-25 A join can hang when the Welcome comes before a session
-                    // info of another map
+                    // ISSUE 26-12-22-25 A join can hang when the map changes during the handshake
                     if (!welcomeRestartsStream(joiner_link, epoch)) continue;
                     // Whatever can throw comes before the epoch is adopted: a refused Welcome
                     // must leave a later one of the same epoch welcome.
                     WorldState world = decodeWelcomeWorld(datagram);
                     std::uint64_t const action_seq_floor = decodeWelcomeActionSeqFloor(datagram);
+                    std::string const world_map = decodeWelcomeMapName(datagram);
                     joiner_link.stream_epoch = epoch;
                     joiner_link.local_id = decodeWelcomeAgentId(datagram);
                     setClientReplayViewer(replay, joiner_link.local_id);
                     next_action_seq = std::max(next_action_seq, action_seq_floor);
+                    reload_map_for(world_map);
+                    begin_replay_map(world_map);
                     client.emplace(shared_active_map(), joiner_link.local_id, world,
                                    k_input_log_capacity, next_action_seq);
                     client->setRemoteRoundSource(RemoteRoundSource::k_feed);
@@ -851,6 +853,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                     if (reliable_restart_pending && raw_type == MessageType::k_welcome) {
                         std::uint32_t const epoch = decodeWelcomeStreamEpoch(raw);
                         if (welcomeRestartsStream(joiner_link, epoch)) {
+                            // Throws for a Welcome the dispatch below would refuse, its floor and
+                            // map name included: that one must not restart the stream.
+                            static_cast<void>(decodeWelcomeWorld(raw));
                             reliable.reset(epoch);
                             held_events.clear();
                             reliable_restart_pending = false;
@@ -881,6 +886,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // Staleness, reconnect and map change: adoptWelcome
                         // (session/joiner_link.hpp).
                         WorldState world = decodeWelcomeWorld(datagram);
+                        std::string const world_map = decodeWelcomeMapName(datagram);
                         std::int64_t const world_ns = toNanos(world.tick);
                         std::uint32_t const held_generation = joiner_link.map_generation;
                         std::uint32_t const held_epoch = joiner_link.stream_epoch;
@@ -912,14 +918,18 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                             if (was_delayed) end_delay();
                             delay = DelayView{};
                         }
-                        // A restarted server may be on another map under the same generation; the
-                        // session info that says so was held back while delayed.
+                        // Before this world is recorded, also when the session info that names the
+                        // map comes later.
+                        if (!was_delayed) begin_replay_map(world_map);
+                        // A restarted server may be on another map under the same generation; while
+                        // delayed neither its session info nor this Welcome begins that map's file.
                         bool const delayed_onto_new_map =
-                            was_delayed && replay_map_name != last_announced_map_name;
+                            was_delayed && !world_map.empty() && replay_map_name != world_map;
                         if (replay_map_name && !replay_map_begun_since_welcome &&
                             (was_map_change || delayed_onto_new_map)) {
                             if (was_delayed || owed_replay_map) {
-                                owed_replay_map = last_announced_map_name;
+                                owed_replay_map =
+                                    world_map.empty() ? last_announced_map_name : world_map;
                             } else {
                                 restartReplayMap(replay, stemOfMapPath(*replay_map_name), "replay");
                             }
@@ -931,11 +941,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // reliable sequence at 1: the receive loop above already reset `reliable`
                         // when it met this Welcome, so bundles after it are judged afresh.
                         setClientReplayViewer(replay, joiner_link.local_id);
-                        // Ordinarily adopt_session_info already reloaded active_map (SessionInfo
-                        // and this Welcome are sent the same host tick, in that order); this is
-                        // the defensive fallback for the rare reorder where the Welcome is
-                        // processed first -- a no-op once the right map is already loaded.
-                        reload_map_for(last_announced_map_name);
+                        // The client below is built on the map of its own world, whichever of this
+                        // Welcome and the session info came first.
+                        reload_map_for(world_map);
                         if (client) next_action_seq = client->nextActionSeq();
                         next_action_seq =
                             std::max(next_action_seq, decodeWelcomeActionSeqFloor(datagram));
@@ -1002,12 +1010,10 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // seq state, just cached remote entities of one world, so they are rebuilt
                         // exactly when the world is replaced or the stream restarted (then a round
                         // listing brings the rounds again). At our first real agent id, and at a
-                        // map change whose world an earlier Welcome already brought (its plain copy
-                        // came before the session info that announced the map), the same world and
-                        // event stream go on: every round, blast and waiting end event stays, and
-                        // the reconstructor only starts to filter our own shots under the new id.
-                        // ISSUE 26-12-24-02 Remote rounds meet the old map's walls when a map
-                        // change's Welcome overtakes its session info
+                        // late Welcome of the held world adopted while an announced map change
+                        // waits for its own, the same world and event stream go on: every round,
+                        // blast and waiting end event stays, and the reconstructor only starts to
+                        // filter our own shots under the new id.
                         bool const world_goes_on = !was_reconnect &&
                                                    joiner_link.map_generation == held_generation &&
                                                    joiner_link.stream_epoch == held_epoch;
