@@ -15,6 +15,7 @@
 #include <utility>
 #include <vector>
 
+#include "src/unbound/net/host_tag.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/platform/paths.hpp"
@@ -38,6 +39,7 @@
 #include "src/unbound/session/tick_load.hpp"
 #include "src/unbound/shell/spawn_hold.hpp"
 #include "src/unbound/world/map_catalog.hpp"
+#include "unbound/game/player_limit.hpp"
 #include "unbound/game/rule_settings.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/profile/capture_json.hpp"
@@ -55,16 +57,20 @@ int runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::ui
     NanosecondI64 const spawn_hold = spawnHoldFromDelay(respawn_delay_s);
     UdpChannel link(port);
     link.setLatchFilter(static_cast<std::uint8_t>(MessageType::k_hello));
+    link.setHostTags(k_untagged_host_messages);
+    link.setFullReply(encodeJoinRefused(JoinRefusalReason::k_server_full));
     link.setLogNewPeers(true);
     printHostingBanner(
         port, link.socketBuffers(),
         platform::SocketBufferSizes{.send_bytes = UdpChannel::k_requested_send_buffer_bytes,
                                     .receive_bytes = UdpChannel::k_requested_receive_buffer_bytes});
     app::HostPortMapping const port_mapping(upnp_enabled, port);
-    std::printf("[serve] '%s' on udp/%u -- map %s, max %d players, %s (Ctrl-C stops)\n",
-                serve_settings.server_name.c_str(), port, serve_settings.map_name.c_str(),
-                serve_settings.max_players,
-                session_constraint.clamped() ? "clamped (y0)" : "unclamped");
+    std::printf(
+        "[serve] '%s' on udp/%u -- map %s, max %d players, %d spectators, %s (Ctrl-C stops)\n",
+        serve_settings.server_name.c_str(), port, serve_settings.map_name.c_str(),
+        serve_settings.max_players,
+        spectatorPlaces(serve_settings.max_players, serve_settings.max_spectators),
+        session_constraint.clamped() ? "clamped (y0)" : "unclamped");
     ResolvedAdminPassword const admin = resolveAdminPassword(
         serve_settings.admin_password,
         (std::uint64_t{std::random_device{}()} << 32) ^ std::random_device{}());
@@ -103,7 +109,8 @@ int runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::ui
     host.setSpectatorDelay(serve_settings.spectator_delay_s);
     host.setAdminPassword(admin.password);
     host.configureServerInfo(serve_settings.server_name, serve_settings.map_name,
-                             serve_settings.max_players, /*local_player_is_playing=*/false);
+                             serve_settings.max_players, /*local_player_is_playing=*/false,
+                             serve_settings.max_spectators);
     host.setMapCatalog(discoverMapCatalog(platform::resolveRuntimePath("maps")));
     host.setCommandSessionFacts(bot_roster.size(), mapHostsSliceWars(*map));
     std::string map_stem = stemOfMapPath(serve_settings.map_name);

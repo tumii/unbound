@@ -164,8 +164,8 @@ class ShotCueFilter {
 /// \brief The longest a delivered event batch is spread over, ns.
 inline constexpr std::int64_t k_max_remote_spread_ns = 100'000'000;
 
-/// \brief How long a joined client remembers an explosion it led (equals RemoteExplosionFeed's
-///   retention), ns.
+/// \brief How long a joined client remembers an explosion it led or was sent (equals
+///   RemoteExplosionFeed's retention), ns.
 inline constexpr std::int64_t k_led_explosion_retention_ns = 2'000'000'000;
 
 /// \brief The explosions a joined client already played ahead of the server's event.
@@ -194,7 +194,7 @@ class LedExplosions {
     std::map<std::uint64_t, Lead> m_leads;
 };
 
-/// \brief The own round blasts a joined client has led (shown and sounded ahead of the server),
+/// \brief The round blasts a joined client has led itself (shown or sounded ahead of the server),
 ///   or whose server event already arrived, so each is led at most once.
 /// \detail Holds projectile ids with the time each was first held. A fresh set holds nothing.
 class OwnBlastLeads {
@@ -203,7 +203,7 @@ class OwnBlastLeads {
     ///   keeps its first time).
     [[nodiscard]] bool tryLead(std::uint64_t projectile_id, std::int64_t now_ns);
     /// \brief Holds `projectile_id` from `now_ns` unless it is already held (then nothing
-    ///   changes): a delivered server blast of the client's own round.
+    ///   changes): a delivered server blast of any round.
     void hold(std::uint64_t projectile_id, std::int64_t now_ns);
     /// \brief Forgets every id with now_ns - its first time > k_led_explosion_retention_ns (one
     ///   held exactly that long stays).

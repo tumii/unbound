@@ -50,6 +50,8 @@ render:backend_3d -> modelling
 render:entity_effects -> render:hover_mine_pose
 
 net -> game
+# net -> //unbound/kinematics:tuning: the game-event codec counts whole physics ticks.
+net -> kinematics
 net -> overview
 net -> physics
 net -> platform
@@ -1168,6 +1170,14 @@ tools/route_replay -> kinematics
 tools/route_replay -> world
 tools/route_replay -> rules
 tools/route_replay -> state
+
+# tools/entry_tables: trains the agent entry coding's table (sync) from agent records it cuts from
+# recorded worlds.
+tools/entry_tables -> sync
+tools/entry_tables -> replay
+tools/entry_tables -> state
+# the report walks the inventory slots (k_inventory_slot_count)
+tools/entry_tables -> game
 
 # tools/path_project: scene trace feet projected through a one-pose camera track into capture pixels; reads tracks (shell) and the renderer's pure camera math.
 tools/path_project -> shell

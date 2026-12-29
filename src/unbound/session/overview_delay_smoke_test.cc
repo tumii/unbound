@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "src/unbound/net/channel.hpp"
+#include "src/unbound/net/host_tag.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/overview/overview.hpp"
@@ -129,6 +130,7 @@ TEST(OverviewDelaySmokeTest, AWatcherFirstSeesNothingAndThenTheMatchLate) {
     // so that tick is no earlier than the one the frame was answered at.
     UdpChannel joiner(0);
     joiner.connectTo("127.0.0.1", *port);
+    joiner.setHostTags(k_untagged_host_messages);
     std::optional<Bytes> const welcome =
         ask(joiner, MessageType::k_welcome, [&] { joiner.broadcast(encodeHello()); });
     ASSERT_TRUE(welcome) << "the server never welcomed the joiner";

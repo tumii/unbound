@@ -23,7 +23,8 @@ namespace unbound {
 
 /// \brief The k_game_events datagrams a recording gets for one tick: toNetEvents(events) followed
 ///   by bounceNetEvents(events.bounces), in runs of at most k_max_game_events_per_message, each
-///   stamped with `map_generation`; empty for a tick with neither.
+///   stamped with `map_generation`; empty for a tick with neither. Every position is absolute:
+///   no event has from_launch.
 [[nodiscard]] std::vector<std::vector<std::byte>> recordedGameEventDatagrams(
     WorldStepEvents const& events, std::uint32_t map_generation);
 

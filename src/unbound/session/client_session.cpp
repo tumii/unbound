@@ -34,10 +34,13 @@
 #include "src/unbound/client/lead_shedding.hpp"
 #include "src/unbound/client/remote_explosion_feed.hpp"
 #include "src/unbound/client/remote_projectile_reconstructor.hpp"
+#include "src/unbound/net/beam_hit.hpp"
 #include "src/unbound/net/delay_stream.hpp"
 #include "src/unbound/net/game_events.hpp"
+#include "src/unbound/net/host_tag.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
+#include "src/unbound/net/round_listing.hpp"
 #include "src/unbound/net/row_batches.hpp"
 #include "src/unbound/net/snapshot_baselines.hpp"
 #include "src/unbound/net/snapshot_intake.hpp"
@@ -55,6 +58,7 @@
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/session/correction_smoother.hpp"
 #include "src/unbound/session/delayed_spool.hpp"
+#include "src/unbound/session/held_game_events.hpp"
 #include "src/unbound/session/host_commands.hpp"
 #include "src/unbound/session/joiner_link.hpp"
 #include "src/unbound/session/live_profile.hpp"
@@ -224,6 +228,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         encodePlayerInfo(toAgentIdentity(local_identity, k_ego_agent_id));
     UdpChannel link;
     link.connectTo(host_address, port);
+    link.setHostTags(k_untagged_host_messages);
     std::printf("[net] connecting to udp/%s:%u ...\n", host_address.c_str(), port);
 
     constexpr std::size_t k_input_log_capacity = 256;
@@ -238,8 +243,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // repeat within the session (a stale verdict must never name a fresh action).
     std::uint64_t next_action_seq = 1;
     // map_generation: the map generation of the world the last adopted Welcome carried: a
-    // k_game_events batch of any other generation belongs to another world (one the host has
-    // since changed away from, still being resent by the reliable stream) and is dropped.
+    // k_game_events batch of an older generation belongs to a world the host has since changed
+    // away from (still being resent by the reliable stream) and is dropped; one of a newer
+    // generation waits in `held_events` for its Welcome.
     // awaiting_map_welcome: set by adopt_session_info when an announced map change drops an
     // already-built `client`; consumed by the next k_welcome, which then bypasses the ordinary
     // staleness guard (the fresh world's tick starts back near zero, like a genuine reconnect) and
@@ -332,7 +338,6 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     std::string last_announced_map_name = initial_map_name;
     bool match_state_since_map = false;
     auto last_hello = std::chrono::steady_clock::now() - std::chrono::seconds(60);
-    // ISSUE 26-12-11-69 a forged session info opens the re-handshake window to a forged refusal
     auto const adopt_session_info = [&](std::vector<std::byte> const& datagram) {
         SessionInfoData const info = decodeSessionInfo(datagram);
         announced_constraint = info.constraint;
@@ -554,12 +559,17 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // predicts that agent, and shows again when no server end event follows
     // within the smoothed round trip plus a grace (setRoundTrip).
     // Reliable one-shot sub-stream: unwraps the host's bundles (hit confirms,
-    // game events, action verdicts, ...) and acks them. Its clock is this loop's own iteration
-    // count -- the stream never reads a wall clock. Spawn requests, chat lines, team picks and
-    // ballots go out again on the joined client's early schedule; payloads past their schedule
-    // ride along with a younger payload's first send or early copies, then follow the ping-fed
-    // round-trip timeout. Authored actions never ride it: see `outbox`.
+    // game events, action verdicts, ...) and acks them: every k_inputs carries its ack unit, and a
+    // loop that sends none sends the owed ack as a bundle without entries. Its clock is this loop's
+    // own iteration count -- the stream never reads a wall clock. Spawn requests, chat lines, team
+    // picks and ballots go out again on the joined client's early schedule; payloads past their
+    // schedule ride along with a younger payload's first send or early copies, then follow the
+    // ping-fed round-trip timeout. Authored actions never ride it: see `outbox`. Event batches, hit
+    // confirms and damage cues come out on arrival, everything else in the host's send order.
     ReliableStream reliable{joinedClientReliableConfig(), joiner_link.stream_epoch};
+    // Event batches whose Welcome has not been dispatched yet: of a newer map generation, or of the
+    // live match while still delayed. The stream counts them as received, so no copy comes again.
+    HeldGameEvents held_events;
     // The authored actions the host has not acknowledged: every k_inputs datagram carries them
     // until an applied snapshot's actions_received or a verdict covers them, or the late window
     // closes, so a lost datagram delays an action by one tick and nothing else holds it back.
@@ -583,28 +593,32 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     RemoteCorrections remote_corrections;
     RemoteLookSmoother remote_looks;
     // The cadence snapshot parts of recent ticks and the delta baselines: the records of every
-    // complete tick, keyed by tick. The ack we send for a complete tick names a base the server
-    // may delta against; re-encoding the decoded world reproduces the server's records exactly
-    // (the serializer is deterministic and every field round-trips bit-exact), so both ends hold
-    // the same baseline without shipping it twice.
+    // complete tick, keyed by tick. Every k_inputs names the newest complete tick, a base the
+    // server may delta against; re-encoding the decoded world reproduces the server's records
+    // exactly (the serializer is deterministic and every field round-trips bit-exact), so both ends
+    // hold the same baseline without shipping it twice.
     SnapshotIntake snapshot_intake;
+    snapshot_intake.setMapGeneration(joiner_link.map_generation);
     // Sounds split by origin: own fires and own blasts that no agent caused are led locally
     // (k_local) at the predicted step that produced them; other own blasts, remote shots and
     // remote blasts come from the reliable event stream (k_remote).
     // Explosions this client already played ahead of the server: remote ones at the reconstructor's
     // detonation, own ones led from the prediction.
     LedExplosions led_explosions;
-    // Own round blasts already led or already delivered by the server, so each is led once.
+    // Round blasts, own and remote, that were led here or whose server event has arrived, so each
+    // is led once.
     OwnBlastLeads own_blast_leads;
     // Every agent's last observed position, where a k_kill's death cue is placed.
     std::map<std::uint64_t, SoundVec3> kill_positions;
     // Plays each detonation of the reconstructor's last step as a remote explosion now and holds
-    // it as led, so the server's own k_explosion for it does not play again. The detonations of
+    // it as led, so the server's own k_explosion for it does not play again. A round whose
+    // k_explosion has already arrived sounded with it and is skipped. The detonations of
     // rounds never hidden on an agent contact are also led into the explosion feed as visuals,
     // stamped at their detonation tick, so a catch-up detonation warps from there.
     auto const lead_detonations = [&] {
         std::int64_t const now_ns = nowNs();
         for (ExplosionEvent const& detonation : remote_reconstructor.detonations()) {
+            if (!own_blast_leads.tryLead(detonation.projectile_id, now_ns)) continue;
             SoundVec3 const position = toSoundVec3(detonation.position);
             spool.liveSounds()->push(SoundEvent{.kind = SoundKind::k_explosion,
                                                 .origin = SoundOrigin::k_remote,
@@ -654,7 +668,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     MineSoundEdges mine_sound_edges;
     // Applies an authoritative world -- whole or from some of its parts -- through the one
     // shared path: newest-only, feeds the correction smoother, re-anchors the lead target.
-    // Remembering baselines and acking happen at the end of each drained batch.
+    // Complete ticks are remembered as baselines at the end of each drained batch; the k_inputs
+    // sent later in the loop acks the newest one.
     auto const apply_authoritative = [&](ReceivedSnapshot const& received) {
         WorldState const& snapshot = received.world;
         // A snapshot in flight from before an announced map change, arriving after
@@ -663,8 +678,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         if (!client) return;
         std::int64_t const snapshot_ns = toNanos(snapshot.tick);
         if (snapshot_ns <= last_applied_snapshot_ns) return;
-        bool const full =
-            (received.sections & SnapshotSections::k_full) == SnapshotSections::k_full;
+        bool const full = hasSection(received.sections, SnapshotSections::k_projectiles);
         // Measure how far the reconcile moved the predicted ego; the
         // render-side smoother eases that delta out.
         auto const before = localAgentPositionMm(client->state(), joiner_link.local_id);
@@ -777,8 +791,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         if (mode_changes != shown_mode_changes) watching_by_choice = false;
     };
     // Server-liveness watchdog: snapshots normally arrive at 20 Hz, so ANY
-    // stretch of k_server_timeout with zero datagrams means the host is gone
-    // (crashed, killed, or the network dropped). The client then freezes the
+    // stretch of k_server_timeout without a datagram that proves the host alive
+    // (provesHostAlive: not a refusal, nor a k_reliable of another epoch) means
+    // it is gone (crashed, killed, or the network dropped). The client then freezes the
     // rendered world and Hellos on a slow cadence until the host answers --
     // whether it merely blipped (it still knows our agent) or restarted (we
     // get the unspawned sentinel and go through the picker again).
@@ -803,8 +818,10 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         std::optional<profile::Scope> receive_scope;
         receive_scope.emplace("session.receive");
         // Unwrap first: reliable bundles are consumed by the sub-stream,
-        // which hands back the inner datagrams it completed, in order. The
-        // switch below then dispatches reliable and unreliable arrivals alike.
+        // which hands back the inner datagrams it completed, in order but for
+        // the event batches, hit confirms and damage cues, which come on
+        // arrival (deliversOnArrival). The switch below then dispatches reliable and unreliable
+        // arrivals alike.
         std::vector<std::vector<std::byte>> datagrams;
         // While a reconnect's or a map-wait re-Hello's Welcome is outstanding, the host's
         // reliable stream for us restarted at seq 1 but ours still holds the old delivered mark:
@@ -815,7 +832,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         // stream resets nothing.
         bool reliable_restart_pending = awaitsReliableRestart(joiner_link);
         for (auto& [from, raw] : link.receive()) {
-            last_server_datagram = std::chrono::steady_clock::now();
+            if (provesHostAlive(joiner_link, raw)) {
+                last_server_datagram = std::chrono::steady_clock::now();
+            }
             try {
                 if (!raw.empty()) {
                     MessageType const raw_type = messageType(raw);
@@ -831,6 +850,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         std::uint32_t const epoch = decodeWelcomeStreamEpoch(raw);
                         if (welcomeRestartsStream(joiner_link, epoch)) {
                             reliable.reset(epoch);
+                            held_events.clear();
                             reliable_restart_pending = false;
                         }
                     }
@@ -840,9 +860,18 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                 // Stray/garbage datagram on an open UDP port: ignore it.
             }
         }
-        for (std::vector<std::byte> const& datagram : datagrams) {
+        std::deque<std::vector<std::byte>> to_dispatch(std::make_move_iterator(datagrams.begin()),
+                                                       std::make_move_iterator(datagrams.end()));
+        while (!to_dispatch.empty()) {
+            std::vector<std::byte> const datagram = std::move(to_dispatch.front());
+            to_dispatch.pop_front();
             try {
                 if (delay.delayed && isUnorderedMatchMessage(messageType(datagram))) continue;
+                if (messageType(datagram) == MessageType::k_game_events &&
+                    held_events.hold(datagram, decodeGameEventsMapGeneration(datagram),
+                                     joiner_link.map_generation, delay.delayed)) {
+                    continue;
+                }
                 replay.clientMessage(datagram);
                 switch (messageType(datagram)) {
                     case MessageType::k_welcome: {
@@ -851,6 +880,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // (session/joiner_link.hpp).
                         WorldState world = decodeWelcomeWorld(datagram);
                         std::int64_t const world_ns = toNanos(world.tick);
+                        std::uint32_t const held_generation = joiner_link.map_generation;
+                        std::uint32_t const held_epoch = joiner_link.stream_epoch;
                         std::optional<WelcomeAdoption> const adoption = adoptWelcome(
                             joiner_link,
                             WelcomeFacts{decodeWelcomeAgentId(datagram),
@@ -940,12 +971,13 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         if (announced_sim_rules) {
                             client->setMatchOverride(announced_sim_rules->friendly_fire);
                         }
-                        // A reconnect or a map change restarts the host's clock and acks, so
-                        // held parts and baselines are dead; an ordinary respawn keeps them
+                        // A new stream (a reconnect, or a Hello of a map wait) or a new
+                        // generation restarts what the host knows of us, so held parts and
+                        // baselines are dead; an ordinary respawn keeps them
                         // (they still match the host's acks) and only skips ticks up to the
                         // Welcome's world. A map change's new generation makes the intake forget
                         // and ignore every part of the old map.
-                        if (was_reconnect) snapshot_intake.clear();
+                        if (joiner_link.stream_epoch != held_epoch) snapshot_intake.clear();
                         if (was_reconnect || was_map_change) {
                             last_applied_snapshot_ns = -1;
                         } else {
@@ -965,11 +997,22 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // desync it from the host's still-advancing counter and silently kill the
                         // event stream for the rest of the session; the reset above covers exactly
                         // those two Hello cases. The reconstructor and the explosion feed hold no
-                        // seq state -- just cached remote entities -- so it's safe (and, for the
-                        // reconstructor, necessary to start filtering OUR shots under the new id)
-                        // to also rebuild them the one time we learn our first real agent id.
-                        if (was_reconnect || first_real_id || was_map_change) {
+                        // seq state, just cached remote entities of one world, so they are rebuilt
+                        // exactly when the world is replaced or the stream restarted (then a round
+                        // listing brings the rounds again). At our first real agent id, and at a
+                        // map change whose world an earlier Welcome already brought (its plain copy
+                        // came before the session info that announced the map), the same world and
+                        // event stream go on: every round, blast and waiting end event stays, and
+                        // the reconstructor only starts to filter our own shots under the new id.
+                        // ISSUE 26-12-24-02 Remote rounds meet the old map's walls when a map
+                        // change's Welcome overtakes its session info
+                        bool const world_goes_on = !was_reconnect &&
+                                                   joiner_link.map_generation == held_generation &&
+                                                   joiner_link.stream_epoch == held_epoch;
+                        if (!world_goes_on) {
                             forget_remote_entities();
+                        } else if (first_real_id) {
+                            remote_reconstructor.setLocalAgent(joiner_link.local_id);
                         }
                         // A genuine world reset (never an ordinary respawn, which leaves the
                         // world's own deployables untouched): forget every tracked mine so a
@@ -981,6 +1024,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         own_round_offsets.reset();
                         remote_corrections.reset();
                         remote_looks.reset();
+                        // ISSUE 26-12-24-06 A server can overflow the client's arithmetic with a
+                        // pong stamp or a world tick
                         target_ns = world_ns + stamp_ticks * k_tick_ns;
                         lead_shedder.reset();
                         link.send(player_info_msg);  // (re)announce our identity
@@ -1155,6 +1200,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                             std::chrono::duration_cast<std::chrono::nanoseconds>(
                                 now_tp.time_since_epoch())
                                 .count();
+                        // ISSUE 26-12-24-06 A server can overflow the client's arithmetic with a
+                        // pong stamp or a world tick
                         std::int64_t const sample_ns = now_epoch_ns - decodePong(datagram);
                         if (sample_ns >= 0) {
                             reliable.addRttSample(pingRttTicks(sample_ns));
@@ -1171,7 +1218,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // Reliable game events (fire/explosion/despawn) for remote projectile
                         // reconstruction + remote sounds, through the reliable stream (which
                         // acks them).
-                        // A batch of another world than the adopted Welcome's is stale: dropped.
+                        // A batch of an older world than the adopted Welcome's is stale: dropped.
                         if (!acceptsGameEvents(joiner_link,
                                                decodeGameEventsMapGeneration(datagram)))
                             break;
@@ -1187,8 +1234,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                             spool.liveSounds()->push(event);
                         }
                         for (NetGameEvent const& event : delivered) {
-                            if (event.kind == NetEventKind::k_explosion &&
-                                event.owner == joiner_link.local_id) {
+                            if (event.kind == NetEventKind::k_explosion) {
                                 own_blast_leads.hold(event.projectile_id, nowNs());
                             }
                         }
@@ -1203,6 +1249,19 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                                     client->endRound(event.projectile_id, event.tick);
                                 }
                             }
+                        }
+                        break;
+                    }
+                    case MessageType::k_round_listing: {
+                        // The rounds in flight, after a join and after lost events: the rounds
+                        // whose end events never came end in the prediction too. Another
+                        // generation's list is stale: dropped.
+                        RoundListing const listing = decodeRoundListing(datagram);
+                        if (!acceptsGameEvents(joiner_link, listing.map_generation)) break;
+                        std::vector<std::uint64_t> const ended =
+                            remote_reconstructor.adoptListing(listing.rounds, listing.tick);
+                        if (client) {
+                            for (std::uint64_t const id : ended) client->endRound(id, listing.tick);
                         }
                         break;
                     }
@@ -1286,6 +1345,15 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                     default:
                         break;  // client never receives hello/input/spawn_request
                 }
+                // The batches that waited for this Welcome come next, also when the Welcome was a
+                // second copy: the first one may have been adopted while still delayed.
+                if (messageType(datagram) == MessageType::k_welcome && !delay.delayed) {
+                    std::vector<std::vector<std::byte>> released =
+                        held_events.take(joiner_link.map_generation);
+                    to_dispatch.insert(to_dispatch.begin(),
+                                       std::make_move_iterator(released.begin()),
+                                       std::make_move_iterator(released.end()));
+                }
             } catch (std::exception const&) {
                 // Stray/garbage datagram on an open UDP port: ignore it.
             }
@@ -1294,8 +1362,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         // The batch's snapshot parts: apply the newest tick whose part 0 arrived, whole or
         // partial. An incomplete tick missing our own agent while we have one is held back:
         // last_applied_snapshot_ns stays and its parts stay held, so a late part can still
-        // complete it with our own record. Then every complete tick is remembered as a baseline
-        // and acked.
+        // complete it with our own record. Then every complete tick is remembered as a baseline;
+        // the next k_inputs names the newest one.
         if (std::optional<ReceivedSnapshot> const received =
                 snapshot_intake.takeNewest(last_applied_snapshot_ns)) {
             auto const holds_local = [&](WorldState const& world) {
@@ -1308,21 +1376,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                 holds_local(client->state()) && !holds_local(received->world);
             if (!lacks_own_agent) apply_authoritative(*received);
         }
-        for (std::int64_t const tick : snapshot_intake.rememberComplete()) {
-            link.send(encodeSnapshotAck(tick));
-        }
+        snapshot_intake.rememberComplete();
 
         receive_scope.reset();
-
-        // Reliable sub-stream: the cumulative ack we owe the host and our own payloads' sends
-        // and copies. Skipped while the host's stream for us is about to restart: old seqs would
-        // land in its fresh stream in place of the new payloads with the same seqs, and the
-        // Welcome's reset discards our outbox anyway (no ack is owed, bundles are skipped).
-        if (!awaitsReliableRestart(joiner_link)) {
-            for (std::vector<std::byte>& outgoing : reliable.drainOutgoing(reliable_now_ticks)) {
-                link.send(std::move(outgoing));
-            }
-        }
 
         // Replay keys (F9 toggle, F10 ring save): answered as a local chat line, like /record.
         if (std::optional<ReplayRequest> const replay_request = replay_cursor.take(replay_buffer)) {
@@ -1341,6 +1397,17 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         // is loaded -- GameHost::onHello answers a known peer with a fresh k_session_info +
         // k_welcome for its KEPT id (never a new one), so this recovers without a full reconnect.
         if (!client) {
+            // No inputs leave while there is no client, so the reliable sub-stream sends the ack we
+            // owe the host, our own payloads and their copies here. Skipped while the host's stream
+            // for us is about to restart: old seqs would land in its fresh stream in place of the
+            // new payloads with the same seqs, and the Welcome's reset discards our outbox anyway
+            // (no ack is owed, bundles are skipped).
+            if (!awaitsReliableRestart(joiner_link)) {
+                for (std::vector<std::byte>& outgoing :
+                     reliable.drainOutgoing(reliable_now_ticks)) {
+                    link.send(std::move(outgoing));
+                }
+            }
             if (joiner_link.awaiting_map_welcome) {
                 auto const now = std::chrono::steady_clock::now();
                 if (now - last_hello >= std::chrono::milliseconds(500)) {
@@ -1527,6 +1594,11 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                 std::int64_t const step_play_at_ns = pass_now_ns + steps * k_tick_ns;
                 PredictedTick const predicted = client->predict(
                     steps == 0 ? consumed : withoutEdges(consumed), &predicted_debug);
+                for (ProjectileState const& round : client->state().projectiles) {
+                    if (round.spawn.owner == joiner_link.local_id && isBeamHit(round)) {
+                        reliable.send(encodeBeamHit(round.spawn.id));
+                    }
+                }
                 if (predicted.local_hit) {
                     spool.liveSounds()->push(hitSoundEvent(SoundKind::k_hit_local, step_play_at_ns,
                                                            spool.live_epoch_ns));
@@ -1589,12 +1661,15 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                 outbox.add(predicted.actions);
             }
             predict_scope.reset();
-            // Ship the recent stamped controls (redundant) and every unacknowledged action;
-            // duplicate tags and seqs collapse server-side.
+            // Ship the recent stamped controls (redundant), every unacknowledged action and the
+            // acks; duplicate tags and seqs collapse server-side. The ack unit settles the owed
+            // ack, so the drain behind it sends only our own payloads and their copies.
             if (!input_history.empty()) {
+                UplinkAcks const acks{.reliable = reliable.takeAck(reliable_now_ticks),
+                                      .snapshot_tick_ns = snapshot_intake.newestRemembered()};
                 link.send(encodeInputs(
                     std::vector<PlayerControls>(input_history.begin(), input_history.end()),
-                    outbox.held(), joiner_link.map_generation));
+                    outbox.held(), joiner_link.map_generation, acks));
             }
             for (std::vector<std::byte>& outgoing : reliable.drainOutgoing(reliable_now_ticks)) {
                 link.send(std::move(outgoing));

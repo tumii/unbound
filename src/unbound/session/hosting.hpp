@@ -11,6 +11,7 @@
 
 #include "src/unbound/platform/socket_types.hpp"
 #include "src/unbound/replay/settings.hpp"
+#include "unbound/game/player_limit.hpp"
 
 namespace unbound {
 
@@ -33,6 +34,9 @@ struct ServeSettings {
     /// OverviewLog by runHostThread and runDedicatedServer before the first tick. Always in
     /// 0..300 (the key's range).
     int spectator_delay_s = 0;
+    /// GameConfig::max_spectators; handed to GameHost::configureServerInfo, which lowers it to what
+    /// fits beside max_players.
+    int max_spectators = k_default_max_spectators;
 };
 
 /// \brief Prints the "[net] hosting version <V> on udp/<port>; LAN addresses: a, b" banner

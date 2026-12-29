@@ -118,7 +118,7 @@ struct Rig {
     void run(int count) {
         for (int t = 0; t < count; ++t) step();
     }
-    // Runs to the tick after a cadence tick, so the next one is far away.
+    // Runs to the tick after one that repeats the list, so the next one is far away.
     void runPastCadence() {
         do {
             step();

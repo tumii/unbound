@@ -6,6 +6,8 @@
 #include <string>
 #include <utility>
 
+#include "src/unbound/net/host_tag.hpp"
+
 namespace unbound::loopback {
 namespace {
 
@@ -54,6 +56,7 @@ std::size_t ImpairRelay::addRoute(Impairment up, Impairment down) {
     std::size_t const index = m_routes.size();
     UdpChannel back(0);
     back.connectTo("127.0.0.1", m_host_port);
+    back.setHostTags(k_untagged_host_messages);
     m_routes.push_back(std::make_unique<Route>(Route{
         .front = UdpChannel(0),
         .back = std::move(back),

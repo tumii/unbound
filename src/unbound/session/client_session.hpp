@@ -42,6 +42,25 @@ namespace unbound {
 ///   `PredictedTick::local_hit`, at the time of that step's k_hit_local cue. The confirm is played
 ///   as hitConfirmSoundEvent(decodeHitConfirm(...)): the ka-tching for a midair the host decided,
 ///   the pling otherwise.
+///   Acks: every k_inputs carries both acks (UplinkAcks, net/messages.hpp), the reliable stream's
+///   ReliableStream::takeAck and, as the snapshot tick, SnapshotIntake::newestRemembered. An
+///   iteration that sends a k_inputs therefore sends no k_reliable without entries; own payloads
+///   and their copies still leave as bundles behind it. An iteration without one (no client while a
+///   map change awaits its Welcome, or no predicted tick to send yet) acks no snapshot; an owed
+///   reliable ack goes with the bundles of its own payloads, and only when none is due as a
+///   k_reliable without entries. While awaitsReliableRestart (session/joiner_link.hpp) holds, so
+///   after the first re-Hello of a map wait and in a declared outage, it sends neither k_inputs nor
+///   k_reliable, and so no ack, until a Welcome is adopted. An outage is declared after 3 s without
+///   a datagram for which provesHostAlive holds (session/joiner_link.hpp) while there is a client.
+///   The snapshot intake holds the map generation of the handshake's Welcome from the start, and
+///   that of each main-loop Welcome once adopted, so a client that has not spawned yet also
+///   remembers and acks the snapshots of a host that changed its map before. An adopted Welcome of
+///   another stream epoch than the held one (a reconnect, or one that answers a Hello of a map
+///   wait) makes the intake forget every held part, every baseline and the newest remembered tick,
+///   also when the map generation is the same: the lower ticks of a restarted host are then taken,
+///   and no snapshot is acked until the first complete one after that Welcome.
+///   After each predicted step every own round for which isBeamHit holds (net/beam_hit.hpp) is sent
+///   to the host as a reliable k_beam_hit, for the host's beam count alone.
 ///   Every predicted tick's controls are stamped with the tick they produce, and the predicted
 ///   tick leads the newest applied snapshot's tick by `stampTicksAfterSnapshot(<the round trip
 ///   of the 500 ms pings, nextRoundTripNs>)` (client/input_lead.hpp), set at each adopted Welcome
@@ -96,14 +115,27 @@ namespace unbound {
 ///   without one. A k_welcome whose map generation differs from the one this client holds is
 ///   adopted as a map change even when SessionInfo::map_name did not change (`/restart`, `/mode`,
 ///   `/map` of the current map): it bypasses the staleness guard and rebuilds the reconstructor,
-///   explosion feed and mine edges as a map change does. A `k_team_assigned` with `forced` set
+///   explosion feed and mine edges as a map change does. A k_game_events batch may arrive before
+///   the Welcome of its world: one of a newer map generation than the held one, or one of the held
+///   generation that arrives while delayed, is kept (HeldGameEvents, session/held_game_events.hpp)
+///   and handled, in arrival order, right after the next k_welcome of its generation dispatched
+///   while not delayed, adopted or not; a restart of the reliable stream drops the kept ones. A
+///   batch of an older generation is dropped. A Welcome of the held map generation and stream
+///   epoch that is no reconnect keeps every remote round, remote blast and led blast and every
+///   remote end event whose k_fire has not arrived, also when it brings the first real agent id
+///   (RemoteProjectileReconstructor::setLocalAgent) and when an announced map change was waiting
+///   for it; every other adopted one forgets them all. A k_round_listing of the held generation
+///   goes to RemoteProjectileReconstructor::adoptListing, and every round that ends there ends in
+///   the prediction too (GameClient::endRound at the listing's tick); one of another generation is
+///   dropped, and none is recorded. A `k_team_assigned` with `forced` set
 ///   updates the published team and increments `LocalPlayerView::forced_team_moves`; a
 ///   `k_join_refused` prints "kicked by the server" for k_kicked ("the server is full" otherwise)
 ///   and ends the session. Replay recording: a client-role replay::RecordingSession over
 ///   `replay_settings`. Every main-loop iteration starts with `clientTick()` (the handshake loop
 ///   does not tick, so everything received while connecting is recorded at recording time 0);
 ///   every datagram received (the main loop: every unwrapped one) goes to `clientMessage` before
-///   it is dispatched; the handshake's Welcome and every adopted main-loop k_welcome set the
+///   it is dispatched, a k_game_events batch that waits for its Welcome (above) only when it is
+///   released; the handshake's Welcome and every adopted main-loop k_welcome set the
 ///   viewer to its agent id (`clientViewer`), or clear it (`clearClientViewer`) when the id is
 ///   k_unspawned_agent_id; after the predict
 ///   steps, `clientOwnActions(<their actions>)` (empty while the connection is lost); the presented
@@ -205,20 +237,23 @@ namespace unbound {
 ///   Own cues: each forward predict step pushes ownStepCues of its PredictedTick at the pass's
 ///   start time plus the step's offset (10 ms per step), leads each newly led blast in the sound
 ///   lead and in RemoteExplosionFeed::lead stamped at its predicted tick, and plays k_hit_local on
-///   PredictedTick::local_hit. A delivered own k_explosion is held in the client's OwnBlastLeads.
-///   Remote rounds: the reconstructor hides a round where it meets an agent as the client
-///   predicts it (its round trip set from the smoothed RTT), every detonation it reports is led
-///   as a sound at once, and the detonations of never-hidden rounds
-///   (leadableDetonations) are led into RemoteExplosionFeed::lead stamped at their tick.
-///   Every Explosion led into RemoteExplosionFeed::lead, own or remote, carries the `owner` and
-///   `projectile_id` of its ExplosionEvent.
+///   PredictedTick::local_hit. Every delivered k_explosion, of any owner, is held in the client's
+///   OwnBlastLeads.
+///   Remote rounds: the reconstructor hides a round where it meets an agent as the client predicts
+///   it (its round trip set from the smoothed RTT), every detonation it reports is led as a sound
+///   at once, unless the server's k_explosion of that round has already arrived (it sounded then),
+///   and the detonations of never-hidden rounds (leadableDetonations) are led into
+///   RemoteExplosionFeed::lead stamped at their tick. Every Explosion led into
+///   RemoteExplosionFeed::lead, own or remote, carries the `owner` and `projectile_id` of its
+///   ExplosionEvent.
 ///   Remote rounds in prediction: the client predicts with RemoteRoundSource::k_feed; after every
 ///   predict step the rounds it ended on or near an agent (PredictedTick::fed_round_contacts,
 ///   k_near ones noted as untouched) are noted with the reconstructor before it steps, which
 ///   hides them there; after every reconstructor
 ///   step at the client's tick newRounds() goes to addRemoteRounds; a rebuilt client gets every
 ///   tracked round again (relist); and every k_explosion/k_despawn of its own or of another
-///   agent's agent-minted id ends that round in the prediction (endRound).
+///   agent's agent-minted id ends that round in the prediction (endRound), as does a
+///   k_round_listing that lacks it (above).
 ///   The consumed input's edges reach the first step of a pass only, and a pass with no step due
 ///   consumes nothing.
 ///   `voice_buffer` (nullable: no voice requests) carries the player's VoiceRequests; a new

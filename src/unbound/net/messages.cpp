@@ -21,6 +21,7 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/player_role.hpp"
 #include "unbound/game/suit_cap.hpp"
+#include "unbound/kinematics/tuning.hpp"
 
 namespace unbound {
 
@@ -135,9 +136,14 @@ std::vector<std::byte> encodeWelcome(std::uint64_t agent_id, WorldState const& w
 
 std::vector<std::byte> encodeInputs(std::vector<PlayerControls> const& controls,
                                     std::span<AgentAction const> actions,
-                                    std::uint32_t map_generation) {
+                                    std::uint32_t map_generation, UplinkAcks const& acks) {
     std::vector<std::byte> const batch = encodeControlsBatch(controls);
     std::vector<std::byte> out{static_cast<std::byte>(MessageType::k_inputs)};
+    appendReliableAck(out, acks.reliable);
+    appendVarint(out,
+                 acks.snapshot_tick_ns
+                     ? static_cast<std::uint64_t>(*acks.snapshot_tick_ns / k_physics_tick_ns) + 1
+                     : 0);
     appendVarint(out, batch.size());
     out.insert(out.end(), batch.begin(), batch.end());
     std::vector<std::span<AgentAction const>> const runs = tickRuns(actions);
@@ -251,12 +257,22 @@ InputsMessage decodeInputsMessage(std::vector<std::byte> const& datagram) {
     requireType(datagram, MessageType::k_inputs);
     std::span<std::byte const> const bytes(datagram);
     std::size_t pos = 1;
+    InputsMessage message;
+    message.acks.reliable = readReliableAck(bytes, pos);
+    if (std::uint64_t const snapshot_field = readVarint(bytes, pos); snapshot_field > 0) {
+        constexpr std::int64_t k_max_ticks =
+            std::numeric_limits<std::int64_t>::max() / k_physics_tick_ns;
+        if (snapshot_field - 1 > static_cast<std::uint64_t>(k_max_ticks)) {
+            throw std::runtime_error("net message: acked snapshot tick out of range");
+        }
+        message.acks.snapshot_tick_ns =
+            static_cast<std::int64_t>(snapshot_field - 1) * k_physics_tick_ns;
+    }
     std::uint64_t const controls_bytes = readVarint(bytes, pos);
     if (controls_bytes > bytes.size() - pos) {
         throw std::runtime_error("net message: inputs controls length exceeds bytes");
     }
     auto const length = static_cast<std::size_t>(controls_bytes);
-    InputsMessage message;
     message.controls = decodeControlsBatch(bytes.subspan(pos, length));
     ActionsBatch batch = decodeActionsBatch(bytes.subspan(pos + length));
     message.map_generation = batch.map_generation;
@@ -330,13 +346,6 @@ std::int64_t decodePong(std::vector<std::byte> const& datagram) {
     return decodeStamped(datagram, MessageType::k_pong);
 }
 
-std::vector<std::byte> encodeSnapshotAck(std::int64_t tick_ns) {
-    return encodeStamped(MessageType::k_snapshot_ack, tick_ns);
-}
-std::int64_t decodeSnapshotAck(std::vector<std::byte> const& datagram) {
-    return decodeStamped(datagram, MessageType::k_snapshot_ack);
-}
-
 namespace {
 
 /// \brief The bytes of a k_snapshot_part header before index and count: type, flags, tick,
@@ -344,7 +353,6 @@ namespace {
 void appendSnapshotPartHead(std::vector<std::byte>& out, SnapshotPartHeader const& header) {
     out.push_back(static_cast<std::byte>(MessageType::k_snapshot_part));
     out.push_back(static_cast<std::byte>((header.base_tick_ns.has_value() ? 1U : 0U) |
-                                         (header.rounds_base_tick_ns.has_value() ? 2U : 0U) |
                                          (header.uplink_slack_ticks.has_value() ? 4U : 0U)));
     appendZigzagVarint(out, header.tick_ns);
     if (header.base_tick_ns.has_value()) {
@@ -356,14 +364,9 @@ void appendSnapshotPartHead(std::vector<std::byte>& out, SnapshotPartHeader cons
 }
 
 /// \brief The bytes of a k_snapshot_part header after index and count: map_generation, then
-///   the optional rounds base difference, then the optional uplink slack.
+///   the optional uplink slack.
 void appendSnapshotPartTail(std::vector<std::byte>& out, SnapshotPartHeader const& header) {
     appendVarint(out, header.map_generation);
-    if (header.rounds_base_tick_ns.has_value()) {
-        appendZigzagVarint(out, static_cast<std::int64_t>(
-                                    static_cast<std::uint64_t>(header.tick_ns) -
-                                    static_cast<std::uint64_t>(*header.rounds_base_tick_ns)));
-    }
     if (header.uplink_slack_ticks.has_value()) appendZigzagVarint(out, *header.uplink_slack_ticks);
 }
 
@@ -398,10 +401,8 @@ std::pair<SnapshotPartHeader, std::size_t> readSnapshotPartHeader(
     std::size_t pos = 1;
     if (pos >= datagram.size()) throw std::runtime_error("net message: truncated snapshot part");
     std::uint8_t const flags = static_cast<std::uint8_t>(datagram[pos++]);
-    if ((flags & ~std::uint8_t{7}) != 0)
+    if ((flags & ~std::uint8_t{5}) != 0)
         throw std::runtime_error("net message: snapshot part flags name an unknown field");
-    if ((flags & 3U) == 2U)
-        throw std::runtime_error("net message: snapshot part has a rounds base without a base");
     SnapshotPartHeader header;
     header.tick_ns = readZigzagVarint(bytes, pos);
     if ((flags & 1U) != 0) {
@@ -417,11 +418,6 @@ std::pair<SnapshotPartHeader, std::size_t> readSnapshotPartHeader(
     if (generation > std::numeric_limits<std::uint32_t>::max())
         throw std::runtime_error("net message: snapshot part map generation above u32");
     header.map_generation = static_cast<std::uint32_t>(generation);
-    if ((flags & 2U) != 0) {
-        std::uint64_t const back = static_cast<std::uint64_t>(readZigzagVarint(bytes, pos));
-        header.rounds_base_tick_ns =
-            static_cast<std::int64_t>(static_cast<std::uint64_t>(header.tick_ns) - back);
-    }
     if ((flags & 4U) != 0) {
         std::int64_t const slack = readZigzagVarint(bytes, pos);
         if (slack < -127 || slack > 127)
@@ -881,7 +877,11 @@ std::vector<std::byte> encodeServerInfo(ServerInfoData const& info) {
     putShortString(payload, info.map_name, k_max_map_name_bytes);
     payload.push_back(static_cast<std::byte>(info.player_count));
     payload.push_back(static_cast<std::byte>(info.max_players));
-    if (info.version) putGameVersion(payload, *info.version);
+    if (info.version) {
+        putGameVersion(payload, *info.version);
+        payload.push_back(static_cast<std::byte>(info.spectator_count));
+        payload.push_back(static_cast<std::byte>(info.max_spectators));
+    }
     return withType(MessageType::k_server_info, std::move(payload));
 }
 
@@ -896,6 +896,11 @@ ServerInfoData decodeServerInfo(std::vector<std::byte> const& datagram) {
     info.max_players = static_cast<std::uint8_t>(datagram[pos + 1]);
     pos += 2;
     info.version = pos + 3 <= datagram.size() ? gameVersionAt(datagram, pos) : std::nullopt;
+    pos += 3;
+    if (pos + 2 <= datagram.size()) {
+        info.spectator_count = static_cast<std::uint8_t>(datagram[pos]);
+        info.max_spectators = static_cast<std::uint8_t>(datagram[pos + 1]);
+    }
     return info;
 }
 

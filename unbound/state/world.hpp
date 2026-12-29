@@ -54,11 +54,11 @@ struct WorldState {
     /// a mode that seeds no flags (duel, tdm, ffa), and none on a map with no flag stands.
     /// Stepped every tick by `advanceFlags`/`resolveFlagTouches` (physics/flag_step.hpp)
     /// regardless of mode; an empty vector makes the pass a no-op. Rides every snapshot,
-    /// including lean ones (a carried flag moves every tick).
+    /// whatever its sections (a carried flag moves every tick).
     std::vector<FlagState> flags;
     /// Rubber patches, in spawn order: `stepWorld` appends one per rubber explosion and drops each
     /// at the first tick with `tick - spawn_tick >= k_rubber_patch_lifetime_ns`. Rides every
-    /// snapshot, lean or full.
+    /// snapshot, whatever its sections.
     std::vector<RubberPatch> rubber_patches;
 };
 

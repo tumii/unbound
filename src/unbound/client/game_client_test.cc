@@ -709,10 +709,8 @@ TEST(GameClientTest, LeanSnapshotDoesNotDoubleAdvanceOwnPredictedProjectiles) {
         << "preserved own round was fast-forwarded a second time by the replay";
 }
 
-// Two-tier snapshots: the host's lean snapshot carries agents and deployables
-// (k_agents_only | k_deployables), and both a lean and a full apply adopt the
-// snapshot's deployables as server truth (a joiner
-// sees the host's placements without waiting for a full snapshot).
+// applySnapshot adopts the snapshot's deployables as server truth whether `full`
+// is false (a world decoded from agents and deployables only) or true.
 TEST(GameClientTest, LeanAndFullSnapshotsBothAdoptTheServersDeployables) {
     GameMap const map = makeFlatMap();
     WorldState initial;

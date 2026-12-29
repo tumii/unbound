@@ -50,7 +50,8 @@ constexpr int k_withhold_ticks = 200;
 
 // The test-side client: its endpoint, its own reliable stream, and every inner message it has
 // received in arrival order. While `acking` is false its stream's acks are dropped (bare acks
-// are not sent, and the bundles carrying its own reliable requests still go out with ack 0).
+// are not sent, and the bundles carrying its own reliable requests still go out with ack 0 and an
+// empty mask).
 struct Client {
     Channel* link = nullptr;
     ReliableStream stream;
@@ -73,6 +74,7 @@ void pump(Client& c) {
             ReliableBundle bundle = decodeReliableBundle(out);
             if (bundle.entries.empty()) continue;
             bundle.ack = 0;
+            bundle.received_mask = 0;
             out = encodeReliableBundle(bundle);
         }
         c.link->send(std::move(out));

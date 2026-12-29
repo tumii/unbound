@@ -16,7 +16,9 @@
 
 #include "src/unbound/client/game_client.hpp"
 #include "src/unbound/server/game_server.hpp"
+#include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
+#include "src/unbound/testing/sent_world.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
@@ -27,6 +29,7 @@
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
+#include "unbound/state/explosion.hpp"
 #include "unbound/state/projectile.hpp"
 #include "unbound/state/world.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
@@ -433,6 +436,192 @@ TEST(FeedApply, AHistoryMissKeepsTheRemoteRoundsHeldBeforeTheCall) {
             }
         }
     }
+}
+
+// ---- applySnapshot: explosions, and rounds a snapshot lacks -----------------------------------
+
+constexpr std::uint64_t k_own_id = 7;
+constexpr std::uint64_t k_turret_id = game::k_deployable_projectile_id_flag | 8;
+
+void expectSameExplosions(WorldState const& got, WorldState const& want, char const* what) {
+    ASSERT_EQ(got.explosions.size(), want.explosions.size()) << what;
+    for (std::size_t i = 0; i < got.explosions.size(); ++i) {
+        Explosion const& g = got.explosions[i];
+        Explosion const& e = want.explosions[i];
+        EXPECT_EQ(g.projectile_id, e.projectile_id) << what;
+        EXPECT_EQ(g.owner, e.owner) << what;
+        EXPECT_EQ(g.spawn_timestamp, e.spawn_timestamp) << what;
+        EXPECT_QUANTITY_EQ(g.position.x, e.position.x) << what;
+        EXPECT_QUANTITY_EQ(g.position.z, e.position.z) << what;
+    }
+}
+
+// A blast of B, spawned at `tick`, that no prediction here produces.
+Explosion foreignBlast(TickPoint tick) {
+    Explosion e;
+    e.position = Vec3Point<ExactLength>{40'000 * mm, 0 * mm, 1'000 * mm};
+    e.source_weapon = weapon::WeaponType::k_disc_launcher_m;
+    e.spawn_timestamp = tick;
+    e.owner = k_b;
+    e.projectile_id = (k_b << 32) | 5;
+    return e;
+}
+
+// Predicts to three ticks after the burst of the disc of A joined at k_join; `worlds` as FeedRun.
+FeedRun runPastBurst(std::size_t capacity) {
+    FeedRun run{feedClient(threeAgents(), capacity), {}};
+    for (int t = 0; run.burst < 0 || t < run.burst + 4; ++t) {
+        if (t == k_join) {
+            addOne(run.client, discAtFeet(*agentOf(run.client.state(), k_ego), k_a, k_disc_id,
+                                          run.client.tick()));
+        }
+        run.worlds.push_back(run.client.state());
+        if (t > k_join && run.burst < 0 && !hasRound(run.client.state(), k_disc_id)) run.burst = t;
+        if (t > k_ticks || (run.burst >= 0 && t == run.burst + 3)) break;
+        (void)run.client.predict(PlayerInputState{});
+    }
+    return run;
+}
+
+TEST(FeedApplyExplosions, AreTheOnesHeldBeforeAnyKindOfCall) {
+    int const burst = runPastBurst(512).burst;
+    ASSERT_GT(burst, k_join + 3) << "test setup: the disc bursts";
+    // A history of 512 ticks holds every S; one of 1 holds none of them.
+    for (std::size_t const capacity : {std::size_t{512}, std::size_t{1}}) {
+        for (int const s : {burst - 3, burst, burst + 1}) {
+            for (bool const full : {false, true}) {
+                for (bool const complete : {false, true}) {
+                    for (bool const foreign : {false, true}) {
+                        SCOPED_TRACE(::testing::Message()
+                                     << "capacity " << capacity << " S index " << s << " full "
+                                     << full << " complete " << complete << " foreign " << foreign);
+                        FeedRun run = runPastBurst(capacity);
+                        WorldState const before = run.client.state();
+                        ASSERT_FALSE(before.explosions.empty()) << "test setup";
+                        WorldState snap = run.worlds[static_cast<std::size_t>(s)];
+                        snap.explosions.clear();
+                        if (foreign) snap.explosions.push_back(foreignBlast(snap.tick));
+                        if (!complete) {
+                            std::erase_if(snap.agents, [](PlayerState const& a) {
+                                return a.spawn.agent_id == k_b;
+                            });
+                        }
+                        run.client.applySnapshot(snap, full, k_every_action_received, complete);
+                        expectSameExplosions(run.client.state(), before, "after the call");
+                    }
+                }
+            }
+        }
+    }
+}
+
+TEST(FeedApplyExplosions, WithSnapshotsAFullCallTakesTheSnapshotsAndALeanOneKeepsItsOwn) {
+    for (bool const full : {false, true}) {
+        WorldState initial = threeAgents();
+        initial.projectiles.push_back(
+            discAtFeet(*agentOf(initial, k_ego), k_a, k_disc_id, initial.tick));
+        GameClient c(makeFlatMap(), k_ego, initial, 512);
+        for (int t = 0; t < k_ticks && c.state().explosions.empty(); ++t) {
+            (void)c.predict(PlayerInputState{});
+        }
+        WorldState const before = c.state();
+        ASSERT_FALSE(before.explosions.empty()) << "test setup: the disc bursts";
+        WorldState snap = before;
+        snap.explosions = {foreignBlast(snap.tick)};
+        c.applySnapshot(snap, full);
+        expectSameExplosions(c.state(), full ? snap : before, full ? "full" : "lean");
+    }
+}
+
+ProjectileState besideFarDisc(std::uint64_t owner, std::uint64_t id, ExactLength up,
+                              TickPoint tick) {
+    ProjectileState p = farDisc(owner, id, tick);
+    p.live.position.z += up;
+    p.live.prev_position = p.live.position;
+    p.spawn.origin = p.live.position;
+    return p;
+}
+
+// 30 predicted ticks with an own round, a turret round of A's and, from k_join on, a round of A,
+// all still flying at the end.
+FeedRun runThreeRounds() {
+    WorldState initial = threeAgents();
+    initial.projectiles = {besideFarDisc(k_ego, k_own_id, 5'000 * mm, initial.tick),
+                           besideFarDisc(k_a, k_turret_id, 10'000 * mm, initial.tick)};
+    FeedRun run{feedClient(initial), {}};
+    for (int t = 0; t <= 30; ++t) {
+        if (t == k_join) addOne(run.client, farDisc(k_a, k_disc_id, run.client.tick()));
+        run.worlds.push_back(run.client.state());
+        if (t < 30) (void)run.client.predict(PlayerInputState{});
+    }
+    return run;
+}
+
+TEST(FeedApplyRounds, ASnapshotAsTheHostSendsItThatAgreesLeavesStateUnchanged) {
+    for (int const s : {k_join - 2, k_join + 5}) {
+        FeedRun run = runThreeRounds();
+        WorldState const before = run.client.state();
+        ASSERT_EQ(before.projectiles.size(), 3U) << "test setup";
+        WorldState const snap = sentWorld(run.worlds[static_cast<std::size_t>(s)], k_ego);
+        ASSERT_EQ(roundIds(snap), (std::vector<std::uint64_t>{k_turret_id, k_own_id}))
+            << "test setup: the turret round first, unlike in the client's world";
+        run.client.applySnapshot(snap, true);
+        expectSameWorld(run.client.state(), before, "agreeing snapshot");
+        EXPECT_TRUE(serializeWorldState(run.client.state(), SnapshotSections::k_full) ==
+                    serializeWorldState(before, SnapshotSections::k_full))
+            << "S index " << s;
+    }
+}
+
+// Each apply replays from the history the one before it left.
+TEST(FeedApplyRounds, ARunOfAgreeingSnapshotsInTheHostsOrderKeepsStateAndItsProjectileOrder) {
+    FeedRun run = runThreeRounds();
+    FeedRun twin = runThreeRounds();
+    for (int s = k_join - 2; s < 30; s += 4) {
+        SCOPED_TRACE(::testing::Message() << "S index " << s);
+        WorldState const snap = sentWorld(run.worlds[static_cast<std::size_t>(s)], k_ego);
+        ASSERT_NE(roundIds(snap).front(), roundIds(run.client.state()).front()) << "test setup";
+        run.client.applySnapshot(snap, true);
+        expectSameWorld(run.client.state(), twin.client.state(), "after the call");
+        (void)run.client.predict(PlayerInputState{});
+        (void)twin.client.predict(PlayerInputState{});
+        expectSameWorld(run.client.state(), twin.client.state(), "a tick later");
+    }
+}
+
+TEST(FeedApplyRounds, RoundsTheHistoryLacksComeAfterItsOwnInTheSnapshotsOrder) {
+    FeedRun run = runThreeRounds();
+    WorldState const& at_s = run.worlds[k_join + 5];
+    std::vector<std::uint64_t> want = roundIds(run.client.state());
+    constexpr std::uint64_t k_new_turret_id = k_turret_id + 1;
+    constexpr std::uint64_t k_new_own_id = k_own_id + 1;
+    WorldState world = at_s;
+    world.projectiles.push_back(besideFarDisc(k_ego, k_new_own_id, 15'000 * mm, at_s.tick));
+    world.projectiles.push_back(besideFarDisc(k_a, k_new_turret_id, 20'000 * mm, at_s.tick));
+    WorldState const snap = sentWorld(world, k_ego);
+    ASSERT_EQ(roundIds(snap),
+              (std::vector<std::uint64_t>{k_turret_id, k_new_turret_id, k_own_id, k_new_own_id}))
+        << "test setup";
+    run.client.applySnapshot(snap, true);
+    want.insert(want.end(), {k_new_turret_id, k_new_own_id});
+    EXPECT_EQ(roundIds(run.client.state()), want);
+}
+
+TEST(FeedApplyRounds, AFullSnapshotEndsTheOwnAndTurretRoundsItLacksAndKeepsAnotherAgents) {
+    FeedRun run = runThreeRounds();
+    WorldState snap = run.worlds[k_join + 5];
+    snap.projectiles.clear();
+    run.client.applySnapshot(snap, true);
+    EXPECT_EQ(roundIds(run.client.state()), std::vector<std::uint64_t>{k_disc_id});
+}
+
+TEST(FeedApplyRounds, AnIncompleteSnapshotSaysNothingAboutTheRoundsItLacks) {
+    FeedRun run = runThreeRounds();
+    std::vector<std::uint64_t> const before = roundIds(run.client.state());
+    WorldState snap = run.worlds[k_join + 5];
+    snap.projectiles.clear();
+    run.client.applySnapshot(snap, true, k_every_action_received, false);
+    EXPECT_EQ(roundIds(run.client.state()), before);
 }
 
 // ---- endRound -----------------------------------------------------------------------------------

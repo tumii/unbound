@@ -48,6 +48,7 @@ tp_run replay_missing "$d" 30 --replay "$d/missing.replay.ubd" --config-dir "$d/
 tp_exit_is replay_missing 1
 tp_expect replay_missing "^replay: $d/missing\.replay\.ubd: "
 
+# ISSUE 26-12-25-00 A local game can hang while it quits
 d="$root/local_load_lines"
 tp_client_cfg "$d/cfg"
 tp_cfg "$d/cfg" server "map_path = ubd_drop" "game_mode = duel" "upnp = false"

@@ -139,6 +139,25 @@ cc_test(
     ],
 )
 
+# Joiners' beam shots, judged by the server and by the shooter's prediction, counted per ping range;
+# pure, std only.
+cc_library(
+    name = "beam_shots",
+    srcs = ["beam_shots.cpp"],
+    hdrs = ["beam_shots.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "beam_shots_test",
+    srcs = ["beam_shots_test.cc"],
+    deps = [
+        ":beam_shots",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The uids a server keeps out and until when; pure.
 cc_library(
     name = "ban_list",
@@ -328,11 +347,46 @@ cc_test(
         ":game_server",
         ":record_feed",
         "//src/unbound/net:game_events",
+        "//src/unbound/net:launch_offset",
         "//src/unbound/net:messages",
         "//src/unbound/testing:net_test_util",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
         "//unbound/game:player_role",
         "//unbound/state:events",
         "//unbound/state:world",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The fires of the rounds in flight, to send a round's end relative to its launch.
+cc_library(
+    name = "round_launches",
+    srcs = ["round_launches.cpp"],
+    hdrs = ["round_launches.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/net:game_events",
+        "//src/unbound/net:launch_offset",
+        "//unbound/state:projectile",
+    ],
+)
+
+cc_test(
+    name = "round_launches_test",
+    srcs = ["round_launches_test.cc"],
+    deps = [
+        ":round_launches",
+        "//src/unbound/net:game_events",
+        "//src/unbound/net:launch_offset",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:projectile",
+        "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -365,11 +419,13 @@ cc_library(
         "//unbound/game:team_playable",
         "//src/unbound/world:team_palette",
         ":ban_list",
+        ":beam_shots",
         ":chat_commands",
         ":delay_ring",
         ":game_server",
         ":input_timing",
         ":record_feed",
+        ":round_launches",
         ":server_command",
         ":token_bucket",
         ":vote",
@@ -379,18 +435,18 @@ cc_library(
         "//src/unbound/rules:spawn_marker_visibility",
         "//src/unbound/rules:spawn_select",
         "//src/unbound/net",
+        "//src/unbound/net:beam_hit",
         "//src/unbound/net:delay_stream",
         "//src/unbound/net:fragment",
         "//src/unbound/net:game_events",
         "//src/unbound/net:messages",
         "//src/unbound/net:reliable_stream",
+        "//src/unbound/net:round_listing",
         "//src/unbound/net:row_batches",
         "//src/unbound/net:spectator_message",
         "//src/unbound/physics:types",
         "//src/unbound/replay:format",
-        "//src/unbound/sync:record_delta",
-        "//src/unbound/sync:serialization",
-        "//src/unbound/sync:snapshot_records",
+        "//src/unbound/sync:snapshot_groups",
         "//src/unbound/world:player_name",
         "//src/unbound/world:map_data",
         "//src/unbound/world:chat",
@@ -407,13 +463,17 @@ cc_library(
         "//unbound/game:poll_state",
         "//unbound/game:rule_settings",
         "//unbound/game:voice_line",
+        "//unbound/kinematics:remote_round",
         "//unbound/kinematics:tuning",
         "//unbound/common:units",
+        "//unbound/common:weapon",
         "//unbound/state:agent",
         "//unbound/state:agent_identity",
         "//unbound/state:agent_presentation",
         "//unbound/state:controls",
+        "//unbound/state:events",
         "//unbound/state:match",
+        "//unbound/state:projectile",
         "//unbound/state:spectator_list",
     ],
 )
@@ -554,6 +614,69 @@ cc_test(
     ],
 )
 
+# On which ticks GameHost repeats the stats, the roster and the other convergent kinds to a live
+# joiner and to the record feed, over the loopback link.
+cc_test(
+    name = "game_host_broadcast_ticks_test",
+    srcs = ["game_host_broadcast_ticks_test.cc"],
+    deps = [
+        ":game_host",
+        "//src/unbound/net",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_stream",
+        "//src/unbound/testing:net_test_util",
+        "//unbound/common:suit",
+        "//unbound/game:game_mode",
+        "//unbound/game:loadout",
+        "//unbound/game:match_phase",
+        "//unbound/state:agent_identity",
+        "//unbound/state:stats",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# GameHost's player places and spectator places: admission, who holds a place, the refusal of a
+# place, and the counts of the server info, over the loopback link.
+cc_test(
+    name = "game_host_places_test",
+    srcs = ["game_host_places_test.cc"],
+    deps = [
+        ":game_host",
+        "//src/unbound/net",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_stream",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:chat",
+        "//unbound/common:game_version",
+        "//unbound/common:suit",
+        "//unbound/game:game_mode",
+        "//unbound/game:player_limit",
+        "//unbound/game:player_role",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# GameHost's limits on one peer: answered pings, and a Hello without a nonce.
+cc_test(
+    name = "game_host_peer_limits_test",
+    srcs = ["game_host_peer_limits_test.cc"],
+    deps = [
+        ":game_host",
+        "//src/unbound/net",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_stream",
+        "//src/unbound/testing:net_test_util",
+        "//unbound/common:game_version",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # GameHost's delayed joiners: what is withheld, the batches they get instead, the switch to and from
 # live, and the same match compared with and without events, over the loopback link.
 cc_test(
@@ -572,11 +695,11 @@ cc_test(
         "//src/unbound/net:snapshot_baselines",
         "//src/unbound/rules:spawn_gate",
         "//src/unbound/sync:serialization",
+        "//src/unbound/sync:snapshot_groups",
         "//src/unbound/testing:net_test_util",
         "//src/unbound/testing:snapshot_receiver",
         "//src/unbound/world:chat",
         "//src/unbound/world:map_data",
-        "//unbound/common:enum",
         "//unbound/common:game_version",
         "//unbound/common:suit",
         "//unbound/common:units",
@@ -647,24 +770,109 @@ cc_test(
     ],
 )
 
+# What GameHost does with the acks a k_inputs carries, over the loopback link.
+cc_test(
+    name = "game_host_uplink_acks_test",
+    srcs = ["game_host_uplink_acks_test.cc"],
+    deps = [
+        ":game_host",
+        "//src/unbound/net",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_ack",
+        "//src/unbound/net:reliable_bundle",
+        "//src/unbound/net:reliable_stream",
+        "//src/unbound/net:snapshot_intake",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:chat",
+        "//unbound/common:game_version",
+        "//unbound/common:suit",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The order of GameHost's sends in one tick, seen on the host's end of the link.
+cc_test(
+    name = "game_host_send_order_test",
+    srcs = ["game_host_send_order_test.cc"],
+    deps = [
+        ":game_host",
+        "//src/unbound/net",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_bundle",
+        "//src/unbound/net:reliable_stream",
+        "//src/unbound/testing:net_test_util",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/game:game_mode",
+        "//unbound/game:loadout",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# GameHost's count of the joiners' beam shots by who saw the hit, over the loopback link.
+cc_test(
+    name = "game_host_beam_count_test",
+    srcs = ["game_host_beam_count_test.cc"],
+    deps = [
+        ":beam_shots",
+        ":game_host",
+        "//src/unbound/client:game_client",
+        "//src/unbound/net",
+        "//src/unbound/net:beam_hit",
+        "//src/unbound/net:game_events",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_stream",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/testing:snapshot_receiver",
+        "//src/unbound/world:map_data",
+        "//unbound/common:game_version",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:arm",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:events",
+        "//unbound/state:projectile",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # GameHost::takeJoinerInputTimings: per-joiner slack, late verdicts and coasts, over the loopback.
 cc_test(
     name = "game_host_live_events_test",
     srcs = ["game_host_live_events_test.cc"],
     deps = [
         ":game_host",
+        ":round_launches",
         "//src/unbound/net",
         "//src/unbound/net:game_events",
+        "//src/unbound/net:launch_offset",
         "//src/unbound/net:messages",
         "//src/unbound/net:reliable_stream",
         "//src/unbound/testing:net_test_util",
         "//src/unbound/world:chat",
         "//unbound/common:suit",
         "//unbound/common:units",
+        "//unbound/common:vec3",
         "//unbound/game:loadout",
         "//unbound/state:agent",
         "//unbound/state:controls",
         "//unbound/state:world",
+        "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -776,43 +984,15 @@ cc_test(
         "//src/unbound/net:snapshot_baselines",
         "//src/unbound/net:snapshot_intake",
         "//src/unbound/sync:serialization",
+        "//src/unbound/sync:snapshot_groups",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/testing:net_test_util",
+        "//src/unbound/testing:sent_world",
         "//src/unbound/testing:snapshot_receiver",
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/state:agent",
         "//unbound/state:controls",
-        "//unbound/state:projectile",
-        "//unbound/state:world",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
-# The rounds base of full snapshots (GameHost "Rounds base") over the loopback link, and its smoke.
-cc_test(
-    name = "snapshot_rounds_base_test",
-    srcs = ["snapshot_rounds_base_test.cc"],
-    deps = [
-        ":game_host",
-        "//src/unbound/net",
-        "//src/unbound/net:messages",
-        "//src/unbound/net:reliable_stream",
-        "//src/unbound/net:snapshot_baselines",
-        "//src/unbound/net:snapshot_intake",
-        "//src/unbound/sync:serialization",
-        "//src/unbound/testing:map_fixtures",
-        "//src/unbound/testing:net_test_util",
-        "//src/unbound/testing:snapshot_receiver",
-        "//unbound/common:suit",
-        "//unbound/common:units",
-        "//unbound/common:weapon",
-        "//unbound/game:arm",
-        "//unbound/game:loadout",
-        "//unbound/state:agent",
-        "//unbound/state:controls",
-        "//unbound/state:projectile",
         "//unbound/state:world",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -837,6 +1017,7 @@ cc_test(
         "//src/unbound/net",
         "//src/unbound/net:delay_stream",
         "//src/unbound/net:game_events",
+        "//src/unbound/net:launch_offset",
         "//src/unbound/net:messages",
         "//src/unbound/net:row_batches",
         "//src/unbound/net:reliable_bundle",
@@ -846,6 +1027,7 @@ cc_test(
         "//src/unbound/physics:types",
         "//src/unbound/sync:record_delta",
         "//src/unbound/sync:serialization",
+        "//src/unbound/sync:snapshot_groups",
         "//src/unbound/sync:snapshot_records",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/testing:net_test_util",
@@ -861,6 +1043,7 @@ cc_test(
         "//unbound/common:suit",
         "//unbound/common:types",
         "//unbound/common:units",
+        "//unbound/common:vec3",
         "//unbound/game:bot_name",
         "//unbound/kinematics:projectile",
         "//unbound/kinematics:tuning",
@@ -1010,7 +1193,8 @@ cc_test(
 )
 
 # Smoke test: GameHost and one joined client stream over a 60 ms LoopbackLink, with and without
-# loss: every reliable payload once and in order, one copy per seq without loss.
+# loss: every reliable payload once and in order, one copy per seq without loss
+# and few second copies with it.
 cc_test(
     name = "reliable_transport_smoke_test",
     srcs = ["reliable_transport_smoke_test.cc"],
@@ -1601,11 +1785,125 @@ cc_test(
         "//src/unbound/net:snapshot_baselines",
         "//src/unbound/net:snapshot_intake",
         "//src/unbound/sync:serialization",
+        "//src/unbound/sync:snapshot_groups",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/testing:net_test_util",
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/state:agent",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# When a joiner is sent the rounds in flight, and which ones: a Hello, a turn to live, lost events.
+cc_test(
+    name = "round_listing_host_test",
+    srcs = ["round_listing_host_test.cc"],
+    deps = [
+        ":game_host",
+        "//src/unbound/net",
+        "//src/unbound/net:fragment",
+        "//src/unbound/net:game_events",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_stream",
+        "//src/unbound/net:round_listing",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:chat",
+        "//unbound/common:game_version",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:deployable",
+        "//unbound/game:flag",
+        "//unbound/game:game_mode",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:remote_round",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:projectile",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Which rounds and explosions a joined client is sent, for firing, dead and bodiless joiners, and a
+# firing client over a lossy LoopbackLink.
+cc_test(
+    name = "snapshot_viewer_rounds_test",
+    srcs = ["snapshot_viewer_rounds_test.cc"],
+    deps = [
+        ":game_host",
+        "//src/unbound/client:game_client",
+        "//src/unbound/net",
+        "//src/unbound/net:fragment",
+        "//src/unbound/net:game_events",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_stream",
+        "//src/unbound/net:snapshot_baselines",
+        "//src/unbound/physics:sim",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/sync:snapshot_groups",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/testing:sent_world",
+        "//src/unbound/testing:snapshot_receiver",
+        "//src/unbound/world:map_data",
+        "//unbound/common:extension",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:arm",
+        "//unbound/game:deployable",
+        "//unbound/game:flag",
+        "//unbound/game:game_mode",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:remote_round",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:deployable",
+        "//unbound/state:flag",
+        "//unbound/state:projectile",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Smoke test: every cadence datagram of four joiners with different ack habits equals the one the
+# one-viewer oracle encodes, over a lossy LoopbackLink.
+cc_test(
+    name = "snapshot_encode_oracle_test",
+    srcs = ["snapshot_encode_oracle_test.cc"],
+    deps = [
+        ":game_host",
+        "//src/unbound/client:game_client",
+        "//src/unbound/net",
+        "//src/unbound/net:fragment",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_stream",
+        "//src/unbound/net:snapshot_baselines",
+        "//src/unbound/net:snapshot_intake",
+        "//src/unbound/sync:record_delta",
+        "//src/unbound/sync:record_delta_oracle",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/sync:snapshot_records",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/testing:sent_world",
+        "//src/unbound/world:map_data",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:arm",
+        "//unbound/game:arm_item",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:remote_round",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:deployable",
+        "//unbound/state:projectile",
         "//unbound/state:world",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -1913,12 +2211,17 @@ cc_test(
         ":delay_ring",
         "//src/unbound/net:delay_stream",
         "//src/unbound/net:messages",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
         "//src/unbound/replay:format",
         "//src/unbound/sync:serialization",
         "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:map_data",
         "//unbound/common:enum",
         "//unbound/common:units",
+        "//unbound/state:agent",
         "//unbound/state:agent_presentation",
+        "//unbound/state:controls",
         "//unbound/state:projectile",
         "//unbound/state:world",
         "@googletest//:gtest",

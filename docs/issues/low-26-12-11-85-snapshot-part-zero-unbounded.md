@@ -1,7 +1,7 @@
 # Snapshot part 0 holds every frame entry unsplit
 
 Area: network (snapshot encoding)
-Code: `src/unbound/sync/record_delta.cpp`, the part split (frame sections all go into `parts[0]`)
+Code: `src/unbound/sync/delta_parts.cpp`, `packDeltaParts` (frame sections all go into part 0)
 
 Deployables, flags and rubber patches always go into part 0, unsplit; only agents, projectiles and explosions spill into further parts. On a snapshot with no base (join, reconnect) part 0 grows with the frame entries, about 3 KB with 40 deployables, and `UdpChannel` fragments it; at 5 % loss about 86 % of such parts arrive, so a joiner waits for the next full to see the world. The cost scales with deployables and loss.
 

@@ -2543,7 +2543,7 @@ TEST(AdvanceFlagsTest, FlyingFlagWithoutItsProjectileIsHeldStillFlying) {
     GameMap const map = flatFloor();
     WorldState world = flyingFlagWorld(
         pointAt(500.0, 0.0, 3000.0), Vec3<ExactSpeed>{800 * (mm / s), 0 * (mm / s), 0 * (mm / s)});
-    world.projectiles.clear();  // e.g. a lean snapshot on a joined client
+    world.projectiles.clear();  // e.g. a snapshot on a joined client
 
     advanceFlags(&world, map, k_dt, nullptr);
 

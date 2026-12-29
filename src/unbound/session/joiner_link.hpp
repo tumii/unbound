@@ -124,9 +124,11 @@ inline constexpr int k_leave_repeats = 3;
 ///   reaches whichever it holds.
 [[nodiscard]] std::vector<std::uint32_t> leaveEpochs(JoinerLink const& link);
 
-/// \brief Whether a k_game_events batch stamped `map_generation` belongs to the world `link`
-///   holds: `map_generation == link.map_generation`. A batch of another generation is one the
-///   host's reliable stream still resends from a map it has changed away from. Pure.
+/// \brief Whether a k_game_events batch or k_round_listing stamped `map_generation` belongs to the
+///   world `link` holds: `map_generation == link.map_generation`. A batch of an older generation is
+///   one the host's reliable stream still resends from a map it has changed away from; one of a
+///   newer generation came before its Welcome (the session holds it, session/held_game_events.hpp).
+///   Pure.
 [[nodiscard]] bool acceptsGameEvents(JoinerLink const& link, std::uint32_t map_generation);
 
 /// \brief Ages after its first send, in ticks, at which a joined client sends an unacked reliable
@@ -165,9 +167,9 @@ inline constexpr std::int64_t k_joined_client_initial_rto_ticks = 20;
 inline constexpr std::int64_t k_joined_client_min_rto_ticks = 10;
 /// \brief Ceiling of a joined client's computed and backed-off timeout, ticks.
 inline constexpr std::int64_t k_joined_client_max_rto_ticks = 100;
-/// \brief The most rule-4 copies (timeout resends and ride-along copies together) one drain of a
-///   joined client's stream sends: the every-tick resend's former cap, so a blackout's expired
-///   payloads all ride along in one drain while they number at most this many.
+/// \brief The most copies by rules 3 and 4 (loss resends, timeout resends and ride-along copies
+///   together) one drain of a joined client's stream sends: the every-tick resend's former cap, so
+///   a blackout's expired payloads all ride along in one drain while they number at most this many.
 inline constexpr std::size_t k_joined_client_max_resends_per_drain = 64;
 
 /// \brief The reliable-stream configuration of every joined client: the session's and the
@@ -175,8 +177,9 @@ inline constexpr std::size_t k_joined_client_max_resends_per_drain = 64;
 /// \detail early_resend_offsets = k_joined_client_early_resend_offsets, ride_along_expired true,
 ///   initial_rto_ticks, min_rto_ticks and max_rto_ticks the three k_joined_client_*_rto_ticks
 ///   values, max_resends_per_drain = k_joined_client_max_resends_per_drain (64, not the default
-///   16), every other field (max_outbox, receive_window, max_reorder_bytes, max_bundle_bytes,
-///   max_payload_bytes) the ReliableStreamConfig default. Pure.
+///   16), unordered is deliversOnArrival (net/unordered_delivery.hpp), every other field
+///   (max_outbox, receive_window, max_reorder_bytes, max_bundle_bytes, max_payload_bytes) the
+///   ReliableStreamConfig default. Pure.
 [[nodiscard]] ReliableStreamConfig joinedClientReliableConfig();
 
 /// \brief A ping round trip in whole ticks, rounded up: `ceil(sample_ns / k_physics_tick_ns)`.
@@ -200,8 +203,21 @@ inline constexpr std::size_t k_joined_client_max_resends_per_drain = 64;
 ///   stream for it, so it is re-handshaking and the reliable path cannot carry a refusal.
 ///   Otherwise an admitted client takes both only from the reliable stream or not at all, so a
 ///   forged datagram from the server's address can neither end its session nor replace its
-///   token. `awaiting_map_welcome` alone does not count. Before the first Welcome (the
-///   handshake) the session honours both without asking. Pure.
+///   token. Nor can a forged one from a sender who cannot read the traffic bring that window
+///   about: a k_session_info, which starts the map wait, needs the host's tag
+///   (UdpChannel::setHostTags). `awaiting_map_welcome` alone does not count. Before the first
+///   Welcome (the handshake) the session honours both without asking. Pure.
 [[nodiscard]] bool acceptsUnauthenticatedControl(JoinerLink const& link);
+
+/// \brief Whether a datagram the joined client's channel delivered shows that its host is alive:
+///   only such a one restarts the client's wait for an outage.
+/// \detail By the first byte of `raw`:
+///   - k_join_refused: false. Anyone can forge one.
+///   - k_reliable: true exactly when `raw` holds a whole epoch (decodeReliableBundleEpoch) and it
+///     equals `link.stream_epoch`. The rest of the bundle is not looked at.
+///   - any other, one that names no message type included: true. The channel has checked its host
+///     tag (UdpChannel::setHostTags).
+///   An empty `raw` gives false. Never throws. Pure.
+[[nodiscard]] bool provesHostAlive(JoinerLink const& link, std::vector<std::byte> const& raw);
 
 }  // namespace unbound

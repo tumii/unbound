@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 
+#include "src/unbound/net/reliable_ack.hpp"
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/sync/varint.hpp"
@@ -57,12 +58,14 @@ enum class MessageType : std::uint8_t {
                     ///< once per connection -- a server-administered map change re-sends it,
                     ///< keeping the id but with the body gone; see GameHost::changeMap)
     /// \todo ISSUE 26-07-06-00 Sub-tick fire offsets and late-input client lead
-    k_inputs = 3,                ///< client -> server: a redundant batch of recent inputs
+    k_inputs = 3,                ///< client -> server: a redundant batch of recent inputs, the
+                                 ///< unacked actions and the client's acks (UplinkAcks)
     k_snapshot = 4,              ///< server -> client: authoritative WorldState
     k_spawn_request = 5,         ///< client -> server: spawn/respawn me here (server owns spawn)
     k_ping = 6,                  ///< client -> server: latency probe (opaque i64 stamp)
     k_pong = 7,                  ///< server -> client: the ping's stamp echoed verbatim
-    k_snapshot_ack = 8,          ///< client -> server: tick of the last snapshot it applied
+    k_beam_hit = 8,              ///< client -> server: my prediction ended my beam round on an
+                                 ///< agent (reliable)
     k_poll_action = 9,           ///< client -> server: one PollAction (reliable)
     k_player_info = 10,          ///< client -> server: display name + color (join metadata)
     k_roster = 11,               ///< the whole roster, in recordings and the record feed; the
@@ -109,10 +112,12 @@ enum class MessageType : std::uint8_t {
     k_poll_state = 46,     ///< server -> one client: its PollState (reliable)
     k_respawn_refused =
         47,  ///< server -> one client: no body for its spawn request or death (reliable)
-    k_delay_batch = 48,  ///< server -> a delayed joiner: one DelayBatch (reliable)
-    k_delay_state = 49,  ///< server -> client: whether it watches delayed (reliable)
-    k_spectators = 50,   ///< server -> client: who watches (net/spectator_message.hpp)
-    k_num_messages,      ///< always keep unnumbered at back
+    k_delay_batch = 48,    ///< server -> a delayed joiner: one DelayBatch (reliable)
+    k_delay_state = 49,    ///< server -> client: whether it watches delayed (reliable)
+    k_spectators = 50,     ///< server -> client: who watches (net/spectator_message.hpp)
+    k_round_listing = 51,  ///< server -> client: the rounds in flight (reliable,
+                           ///< net/round_listing.hpp)
+    k_num_messages,        ///< always keep unnumbered at back
 };
 static_assert(toUnderlying(MessageType::k_hello) == 1);
 static_assert(toUnderlying(MessageType::k_server_info_request) == 12);
@@ -123,7 +128,7 @@ static_assert(toUnderlying(MessageType::k_join_refused) == 29);
 /// \detail A refusal is the answer to a Hello the server will not serve -- the
 ///   client must be able to say why rather than sit in a silent connect loop.
 enum class JoinRefusalReason : std::uint8_t {
-    k_server_full = 1,       ///< max_players reached
+    k_server_full = 1,       ///< no place left (serverFull), or no transport peer
     k_kicked = 2,            ///< a /kick removed this client
     k_version_mismatch = 3,  ///< the Hello named no game version or another one than the server's
 };
@@ -199,8 +204,8 @@ struct ScoreEntryData {
 ///   client's k_spawn_request IS the reservation announcement, and the server
 ///   broadcasts the known set as k_spawn_markers, so every screen can draw every player's spawn
 ///   marker (name + colors from the roster) and, for a same-side one, its exclusion ring.
-/// \detail Loss-tolerant / rebroadcast on the roster cadence, exactly like k_player_info /
-///   k_roster. Direction is a horizontal unit vector carried as milli-units (component * 1000,
+/// \detail Loss-tolerant: re-broadcast every k_roster_rebroadcast_ticks (server/game_host.hpp).
+///   Direction is a horizontal unit vector carried as milli-units (component * 1000,
 ///   rounded); position is integer world millimetres, matching the sim's fixed-point rule.
 ///   Reservations are permanent and carry no "spawning now" flag: the spawn orb
 ///   (AgentLive::vitals.spawn_hold_remaining_ns) is drawn from the snapshot's own hold field,
@@ -236,17 +241,25 @@ struct SpawnMarkerEntryData {
 struct ServerInfoData {
     std::string server_name;
     std::string map_name;
+    /// Player places in use, watchers beyond `max_spectators` included.
     std::uint8_t player_count = 0;
+    /// Player places; 0 = no limit.
     std::uint8_t max_players = 0;
     /// \brief The answering server's game version; nullopt when its reply carried none (a build
     ///   before the version handshake) or an invalid one. Defaults to this build's.
     std::optional<GameVersion> version = k_game_version;
+    /// Spectator places in use (at most max_spectators), joiners that have not decided included.
+    std::uint8_t spectator_count = 0;
+    /// Spectator places beside the player places.
+    std::uint8_t max_spectators = 0;
 };
 
 /// \brief Whether a server answering `info` refuses a new joiner: max_players > 0 and
-///   player_count >= max_players (max_players 0 = no limit). The rule GameHost's admission applies.
+///   player_count + spectator_count >= max_players + max_spectators (max_players 0 = no limit).
+///   The rule GameHost's admission applies.
 [[nodiscard]] constexpr bool serverFull(ServerInfoData const& info) {
-    return info.max_players > 0 && info.player_count >= info.max_players;
+    return info.max_players > 0 &&
+           info.player_count + info.spectator_count >= info.max_players + info.max_spectators;
 }
 
 /// \brief GameServer's match state (mode, phase clock, per-team scores, round
@@ -300,8 +313,8 @@ struct MatchStateData {
 };
 
 /// \brief The announced, non-serialized sim state a client must consult to
-///   predict correctly (the match phase and SessionRules::friendly_fire): sent on the
-///   roster cadence like k_match_state, but ALSO immediately on change -- a
+///   predict correctly (the match phase and SessionRules::friendly_fire): sent
+///   every k_roster_rebroadcast_ticks like k_match_state, but ALSO immediately on change -- a
 ///   late phase flip is a mispredicted tick.
 struct SimRulesData {
     MatchPhase phase = MatchPhase::k_live;
@@ -333,7 +346,9 @@ struct TeamRequestData {
 /// \brief The team the server put a joiner on. `forced` is false for the answer to its own
 ///   auto-join request (k_auto_team; a manual pick already knows its team) and for every team a
 ///   joiner that is served delayed is told otherwise (GameHost, "Delay switch"), true when a /team
-///   or /spec command moved it (team_id is then k_spectator_team for /spec). Reliable one-shot.
+///   or /spec command moved it (team_id is then k_spectator_team for /spec) and, with
+///   k_spectator_team, when it asked for a player place and none was free (GameHost, "Player
+///   places"). Reliable one-shot.
 /// \detail Wire layout: type byte, u8 team_id, u8 forced (0 or 1; any other value throws on
 /// decode).
 struct TeamAssignedData {
@@ -384,6 +399,23 @@ std::vector<std::byte> encodeWelcome(std::uint64_t agent_id, WorldState const& w
                                      std::uint32_t stream_epoch = 0,
                                      std::uint64_t action_seq_floor = 1);
 
+/// \brief What a k_inputs datagram confirms to the host.
+struct UplinkAcks {
+    /// \brief The ack unit of the client's reliable stream (ReliableStream::takeAck).
+    ReliableAck reliable;
+    /// \brief The newest snapshot tick, in ns, the client holds as a baseline
+    ///   (SnapshotIntake::newestRemembered), of the datagram's map generation; empty: none.
+    /// \detail The server may send later snapshots as a record delta (sync/record_delta) against
+    ///   the records of that one. The delta names its base tick, so loss or reorder of acks never
+    ///   desyncs the two ends; without a usable ack the k_snapshot_part datagrams are encoded
+    ///   against empty records and name no base.
+    std::optional<std::int64_t> snapshot_tick_ns;
+    bool operator==(UplinkAcks const&) const = default;
+};
+
+/// \brief The most bytes the acks take in a k_inputs datagram.
+inline constexpr std::size_t k_uplink_acks_max_bytes = k_reliable_ack_max_bytes + 6;
+
 /// \brief One decoded k_inputs datagram.
 struct InputsMessage {
     std::vector<PlayerControls> controls;
@@ -391,22 +423,27 @@ struct InputsMessage {
     std::uint32_t map_generation = 0;
     /// The carried unacked actions, oldest first.
     std::vector<AgentAction> actions;
+    /// What the sender confirms.
+    UplinkAcks acks;
 };
 
-/// \brief A k_inputs datagram: the type byte, `varint c`, c bytes of
-///   encodeControlsBatch(controls) (the client's recent stamped controls, oldest first), then
+/// \brief A k_inputs datagram: the type byte, appendReliableAck(acks.reliable), `varint s` (0
+///   without acks.snapshot_tick_ns, else 1 + its count of k_physics_tick_ns), `varint c`, c bytes
+///   of encodeControlsBatch(controls) (the client's recent stamped controls, oldest first), then
 ///   encodeActionsBatch(carried, map_generation).
 /// \pre `controls` meets encodeControlsBatch's precondition; `actions` meets
 ///   encodeActionsBatch's precondition except its size bound, and every run of equal tick holds
-///   at most k_max_actions_per_message actions.
+///   at most k_max_actions_per_message actions; acks.snapshot_tick_ns, when set, is a non-negative
+///   whole multiple of k_physics_tick_ns.
 /// \detail `carried` is the longest prefix of whole tickRuns(actions) (sync/actions_batch) such
-///   that the datagram stays within k_max_whole_payload_bytes and carries at most
+///   that the datagram, acks included, stays within k_max_whole_payload_bytes and carries at most
 ///   k_max_actions_per_inputs actions, but always at least the first run when `actions` is not
 ///   empty. So a datagram that carries an action carries every earlier action of `actions`.
-///   Defaults: no actions, generation 0.
+///   Defaults: no actions, generation 0, a zero ack unit and no snapshot tick. `controls` may be
+///   empty: such a datagram only carries acks and actions.
 std::vector<std::byte> encodeInputs(std::vector<PlayerControls> const& controls,
                                     std::span<AgentAction const> actions = {},
-                                    std::uint32_t map_generation = 0);
+                                    std::uint32_t map_generation = 0, UplinkAcks const& acks = {});
 /// \brief A k_snapshot datagram: the type byte, `u64 actions_received` (little-endian: the
 ///   highest authored-action seq the host had taken from the receiving joiner when it produced
 ///   this state, GameHost's action watermark of that joiner; `k_every_action_received` when no
@@ -426,15 +463,6 @@ std::vector<std::byte> encodeSpawnRequest(SpawnRequestData const& request);
 ///   it.
 std::vector<std::byte> encodePing(std::int64_t stamp);
 std::vector<std::byte> encodePong(std::int64_t stamp);
-/// \brief Snapshot delta compression: the client acks each applied snapshot's
-///   tick; the server may then send later snapshots as a record delta
-///   (sync/record_delta) against the records of the acked snapshot instead of
-///   the full world.
-/// \detail The delta names its base tick explicitly, so loss/reorder of acks
-///   can never desync the two ends -- worst case (no usable ack) the server
-///   encodes the k_snapshot_part datagrams against empty records with no base
-///   tick, lean or full on its usual cadence.
-std::vector<std::byte> encodeSnapshotAck(std::int64_t tick_ns);
 /// \brief The header of a k_snapshot_part datagram (after its type byte).
 struct SnapshotPartHeader {
     /// The snapshot's tick.
@@ -449,10 +477,6 @@ struct SnapshotPartHeader {
     std::uint8_t count = 1;
     /// GameHost's map generation when the part was sent (as in the Welcome).
     std::uint32_t map_generation = 0;
-    /// The full snapshot whose projectile and explosion sections replace the base's in the
-    /// part's delta base (withRoundSections, net/snapshot_baselines.hpp); empty: the base's own.
-    /// Present only together with base_tick_ns.
-    std::optional<std::int64_t> rounds_base_tick_ns;
     /// The joiner's uplink slack (server/input_timing UplinkSlackWindow: the smallest margin, in
     /// whole ticks, by which its newest controls arrived before their tick over the host's last
     /// second, clamped to +-127); nullopt when the host has no sample in that second. Every part
@@ -460,45 +484,42 @@ struct SnapshotPartHeader {
     std::optional<std::int8_t> uplink_slack_ticks;
     bool operator==(SnapshotPartHeader const&) const = default;
 };
-/// \brief The most bytes a k_snapshot_part header takes: type, flags, four 10-byte varints
-///   (tick, base difference, actions_received + 1, rounds base difference), index, count, a
-///   5-byte generation varint and a 2-byte uplink slack varint.
+/// \brief The most bytes a k_snapshot_part header takes: type, flags, three 10-byte varints
+///   (tick, base difference, actions_received + 1), index, count, a 5-byte
+///   generation varint and a 2-byte uplink slack varint.
 inline constexpr std::size_t k_snapshot_part_header_max_bytes =
-    1 + 1 + 4 * k_max_varint_bytes + 1 + 1 + 5 + 2;
+    1 + 1 + 3 * k_max_varint_bytes + 1 + 1 + 5 + 2;
 /// \brief A k_snapshot_part datagram: `u8 type | u8 flags | zigzag varint tick_ns |
 ///   [zigzag varint (tick_ns - *base_tick_ns), present iff flags bit 0] |
 ///   varint (actions_received + 1) | u8 index | u8 count | varint map_generation |
-///   [zigzag varint (tick_ns - *rounds_base_tick_ns), present iff flags bit 1] |
 ///   [zigzag varint uplink_slack_ticks, present iff flags bit 2]`, then `delta`
 ///   verbatim. Differences and the +1 wrap in 64 bits, so every value round-trips and
 ///   k_every_action_received is the one byte 0.
 /// \detail Flags bit 0 is has_base. Flags bit k (1 <= k <= 7) marks optional field k; present
 ///   optional fields follow map_generation in ascending bit order, before the delta. A decoder
 ///   must know every field to find the delta, so a bit no field is defined for is 0 on encode and
-///   rejected on decode. Bit 1 is has_rounds_base (field 1 above); bit 2 is
-///   has_uplink_slack (field 2: one byte within -64..63, two bytes otherwise); bits 3-7 name no
-///   field in this build. A new field takes one bit: it lifts the
-///   rejection for that bit only, joins SnapshotPartHeader after map_generation in bit order,
+///   rejected on decode. Bit 2 is has_uplink_slack (field 2: one byte
+///   within -64..63, two bytes otherwise); bits 1 and 3-7 name no field in this build. A new
+///   field takes one bit: it lifts the rejection for that bit only, joins
+///   SnapshotPartHeader after map_generation in bit order,
 ///   raises k_snapshot_part_header_max_bytes by its largest encoded size, keeps
 ///   snapshotPartHeaderBytes exact and independent of index and count, and, when every part of a
 ///   tick must agree on it, joins the agreement checks of SnapshotIntake::add and decodeParts.
-/// \pre header.count >= 1, header.index < header.count, and rounds_base_tick_ns is empty when
-///   base_tick_ns is empty, and a present uplink_slack_ticks lies in [-127, 127].
+/// \pre header.count >= 1, header.index < header.count, and a present uplink_slack_ticks lies in
+///   [-127, 127].
 std::vector<std::byte> encodeSnapshotPart(SnapshotPartHeader const& header,
                                           std::vector<std::byte> const& delta);
-/// \brief The bytes encodeSnapshotPart writes before `delta` for `header`, rounds base and uplink
-/// slack
-///   fields included.
+/// \brief The bytes encodeSnapshotPart writes before `delta` for `header`, the uplink slack field
+///   included.
 /// \detail Independent of header.index and header.count; at most
 ///   k_snapshot_part_header_max_bytes. Pure.
 [[nodiscard]] std::size_t snapshotPartHeaderBytes(SnapshotPartHeader const& header);
 /// \brief The header of a k_snapshot_part datagram; decode(encode(h, d)) == h for every h meeting
 ///   encodeSnapshotPart's precondition.
 /// \throws std::runtime_error when the datagram is not k_snapshot_part, ends inside the header
-///   (the rounds base and uplink slack fields included), has a flags bit set that names no
-///   defined field (bits 3-7 in this build), has flags bit 1 set without bit 0, a malformed
-///   varint, a map_generation above UINT32_MAX, an uplink slack outside [-127, 127], count 0, or
-///   index >= count.
+///   (the uplink slack field included), has a flags bit set that names no defined field (bits 1
+///   and 3-7 in this build), a malformed varint, a map_generation above UINT32_MAX,
+///   an uplink slack outside [-127, 127], count 0, or index >= count.
 [[nodiscard]] SnapshotPartHeader decodeSnapshotPartHeader(std::vector<std::byte> const& datagram);
 /// \brief The delta of a k_snapshot_part datagram: every byte after its header (possibly none).
 /// \throws std::runtime_error as decodeSnapshotPartHeader.
@@ -517,7 +538,10 @@ std::vector<std::byte> encodeRoster(std::vector<AgentIdentity> const& entries);
 std::vector<std::byte> encodeServerInfoRequest();
 /// \brief k_server_info: the type byte, short-string server_name, short-string map_name,
 ///   u8 player_count, u8 max_players, then, only when `info.version` is set, u8 year, u8 week,
-///   u8 letter (ASCII).
+///   u8 letter (ASCII), u8 spectator_count, u8 max_spectators.
+/// \detail decodeServerInfo reads spectator_count and max_spectators as 0 when fewer than two
+///   bytes follow the version, and ignores bytes behind them. Without a version neither is
+///   written, so both read as 0.
 /// \pre `!info.version || isValidGameVersion(*info.version)`.
 std::vector<std::byte> encodeServerInfo(ServerInfoData const& info);
 /// \brief Encodes a k_stats datagram: each row is its numeric fields, then `role` (u8), then
@@ -756,7 +780,9 @@ std::uint32_t decodeWelcomeStreamEpoch(std::vector<std::byte> const& datagram);
 ///   floor varint.
 [[nodiscard]] std::uint64_t decodeWelcomeActionSeqFloor(std::vector<std::byte> const& datagram);
 /// \brief Decodes a whole k_inputs datagram.
-/// \throws std::runtime_error on a type byte other than k_inputs, a malformed or overlong `c`,
+/// \detail For every input meeting encodeInputs' precondition, `acks` comes back equal.
+/// \throws std::runtime_error on a type byte other than k_inputs, whatever readReliableAck rejects,
+///   a malformed `s`, an `s` above 1 + INT64_MAX / k_physics_tick_ns, a malformed or overlong `c`,
 ///   c beyond the bytes left, whatever decodeControlsBatch rejects in the c bytes, or whatever
 ///   decodeActionsBatch rejects in the rest.
 [[nodiscard]] InputsMessage decodeInputsMessage(std::vector<std::byte> const& datagram);
@@ -782,7 +808,6 @@ std::uint64_t decodeSnapshotActionsReceived(std::vector<std::byte> const& datagr
 SpawnRequestData decodeSpawnRequest(std::vector<std::byte> const& datagram);
 std::int64_t decodePing(std::vector<std::byte> const& datagram);
 std::int64_t decodePong(std::vector<std::byte> const& datagram);
-std::int64_t decodeSnapshotAck(std::vector<std::byte> const& datagram);
 /// \brief The identity a k_player_info datagram carries: `agent_id` 0, both colours with alpha
 ///   255, the gender as sent. Throws std::runtime_error on a wrong type byte, a truncated body
 ///   (one that ends before the gender byte included), a name longer than
@@ -795,7 +820,9 @@ std::vector<AgentIdentity> decodeRoster(std::vector<std::byte> const& datagram);
 /// \brief The inverse of encodeServerInfo.
 /// \detail Throws std::runtime_error on a wrong type or a cut before the two count bytes.
 ///   `version` is nullopt when fewer than 3 bytes follow max_players or when those 3 bytes are not
-///   a valid GameVersion; bytes after them are ignored.
+///   a valid GameVersion. `spectator_count` and `max_spectators` are the two bytes behind those 3,
+///   whether or not they are a valid GameVersion, and both 0 when fewer than two follow; bytes
+///   behind them are ignored.
 ServerInfoData decodeServerInfo(std::vector<std::byte> const& datagram);
 /// \brief Decodes a k_stats datagram encoded by `encodeStats`.
 /// \detail Throws std::runtime_error on a wrong type tag, truncation anywhere (including inside a

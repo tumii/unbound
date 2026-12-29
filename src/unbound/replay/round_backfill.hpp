@@ -39,7 +39,8 @@ struct BackfillResult {
 ///   - seen: when some world record holds a projectile with its id, on the first such record in
 ///     file order (tick Ta, the projectile R1 there); only when R1's `spawn_timestamp == T0`;
 ///   - unseen: when no world record holds its id, on the first `k_despawn` or `k_explosion` in
-///     file order with that id and tick >= T0 (tick Ta, its position); no such event: no anchor.
+///     file order with that id, tick >= T0 and an `endPosition` for that fire (tick Ta, that
+///     position); no such event: no anchor.
 ///   An anchor with Ta - T0 <= 0 or Ta - T0 > k_backfill_max_span_ticks ticks inserts nothing.
 ///   Every rebuildable world record W with T0 <= W.tick < Ta whose world holds no projectile with
 ///   that id gets one copy appended (after its existing projectiles, ascending id among the
@@ -50,7 +51,7 @@ struct BackfillResult {
 ///   axis round((pa - p0) / (Ta - T0)) in mm/s clamped to +-k_max_wire_speed_mm_s, motion k_free,
 ///   should_despawn false, armed_remaining_ns 0, attached_agent 0, attach_offset zero,
 ///   left_map_at empty, shockwave_hits empty, scratch default. pa is R1's position (seen) or the
-///   end event's position (unseen).
+///   end event's `endPosition` for the fire (unseen).
 ///   Output: same header, `truncated`, record count, kinds, times and order. A changed world is
 ///   re-serialized with `k_full | k_loadouts | k_presentation` and its decoded presentation; the
 ///   world chain is re-encoded so every key holds its world's full bytes and every delta is

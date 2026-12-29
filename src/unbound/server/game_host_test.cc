@@ -19,6 +19,7 @@
 #include "src/unbound/client/game_client.hpp"
 #include "src/unbound/net/delay_stream.hpp"
 #include "src/unbound/net/game_events.hpp"
+#include "src/unbound/net/launch_offset.hpp"
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_bundle.hpp"
@@ -35,6 +36,7 @@
 #include "src/unbound/server/server_command.hpp"
 #include "src/unbound/sync/record_delta.hpp"
 #include "src/unbound/sync/serialization.hpp"
+#include "src/unbound/sync/snapshot_groups.hpp"
 #include "src/unbound/sync/snapshot_records.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
@@ -49,6 +51,7 @@
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
 #include "unbound/game/bot_name.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_event.hpp"
@@ -373,7 +376,7 @@ TEST(GameHostTest, SendsDeltaSnapshotsOnceAcked) {
         }
     }
     ASSERT_GT(base_ns, 0) << "no snapshot arrived to use as a baseline";
-    link.client().send(encodeSnapshotAck(base_ns));
+    link.client().send(encodeInputs({}, {}, host.mapGeneration(), {.snapshot_tick_ns = base_ns}));
 
     // The next cadence snapshots must come as parts against that base that rebuild the exact
     // authoritative world (compared right after the sending tick()).
@@ -400,10 +403,10 @@ TEST(GameHostTest, SendsDeltaSnapshotsOnceAcked) {
     EXPECT_TRUE(delta_seen) << "host never sent parts against the acked base";
 }
 
-// Smoke: field-residual deltas on the wire. Three falling, landing agents and one joiner that
-// receives every snapshot through SnapshotIntake and acks every complete tick: each decodes to
-// the host's world as that joiner views it, parts against a base arrive, and their deltas are
-// smaller than the same deltas with byte-coded agent entries.
+// Smoke: agent entries coded by fields (AgentEntryCoding::k_fields) on the wire. Three falling,
+// landing agents and one joiner that receives every snapshot through SnapshotIntake and acks every
+// complete tick: each decodes to the host's world as that joiner views it, parts against a base
+// arrive, and their deltas are smaller than the same deltas with byte-coded agent entries.
 TEST(GameHostTest, FieldDeltasDecodeToTheViewedWorldAndBeatByteCodedDeltas) {
     GameMap const map = makeFlatMap();
     WorldState initial;
@@ -450,7 +453,8 @@ TEST(GameHostTest, FieldDeltasDecodeToTheViewedWorldAndBeatByteCodedDeltas) {
             }
             remembered.insert_or_assign(toNanos(got->world.tick), *got);
             for (std::int64_t const tick : receiver.takeAcks()) {
-                link.client().send(encodeSnapshotAck(tick));
+                link.client().send(
+                    encodeInputs({}, {}, host.mapGeneration(), {.snapshot_tick_ns = tick}));
             }
         }
     }
@@ -709,16 +713,15 @@ struct AbuseRig {
         }
     }
 
-    // Pumps until a slow-cadence k_roster_batch arrives (nothing else changes the roster
-    // meanwhile), so the next k_roster_rebroadcast_ticks - 1 ticks carry no cadence broadcast.
-    void pumpPastCadence() {
-        int const before = received[MessageType::k_roster_batch];
-        for (std::uint64_t t = 0;
-             t <= k_roster_rebroadcast_ticks && received[MessageType::k_roster_batch] == before;
+    // Pumps until a repeated `kind` arrives (nothing else sends it meanwhile), so the next
+    // k_roster_rebroadcast_ticks - 1 ticks repeat it no more.
+    void pumpPastRepeatOf(MessageType kind) {
+        int const before = received[kind];
+        for (std::uint64_t t = 0; t <= k_roster_rebroadcast_ticks && received[kind] == before;
              ++t) {
             pump(1);
         }
-        ASSERT_GT(received[MessageType::k_roster_batch], before);
+        ASSERT_GT(received[kind], before);
     }
 };
 
@@ -775,7 +778,7 @@ TEST(GameHostAbuseTest, OnlyAChangedRosterIsBroadcast) {
     AgentIdentity const identity{.name = "joiny", .body_color = {1, 2, 3, 255}};
     rig.link.client().send(encodePlayerInfo(identity));
     rig.pump(5);
-    rig.pumpPastCadence();
+    rig.pumpPastRepeatOf(MessageType::k_roster_batch);
     rig.received.clear();
     rig.roster_sets.clear();
     for (int i = 0; i < 5; ++i) {
@@ -821,8 +824,8 @@ TEST(GameHostAbuseTest, ReserveOnlyRequestsAreRateLimitedAndUnchangedMarkersNotR
     ASSERT_TRUE(held.has_value());
     EXPECT_NE(*held, *first) << "the held request never landed";
 
-    // The same spot again, past the interval and the cadence: no marker datagram goes out.
-    rig.pumpPastCadence();
+    // The same spot again, past the interval and the repeat: no marker datagram goes out.
+    rig.pumpPastRepeatOf(MessageType::k_spawn_markers_batch);
     rig.received.clear();
     reserve_at(2000);
     rig.pump(5);
@@ -3109,8 +3112,10 @@ void expectEveryEventDeliveredUnderLoss(std::uint64_t seed, bool* completed) {
     // The firing pattern must produce events -- verify setup.
     ASSERT_GT(ground_truth.size(), 0U) << "no events produced (test setup broken)";
 
-    // Exactly once and in seq order: event by event the same as the ground truth.
+    // Exactly once and in seq order: event by event the same as the ground truth, an end sent
+    // relative to its launch at the place its delivered fire gives.
     ASSERT_LE(delivered.size(), ground_truth.size()) << "more events than the host produced";
+    std::map<std::uint64_t, NetGameEvent> fires;
     for (std::size_t i = 0; i < delivered.size(); ++i) {
         EXPECT_EQ(delivered[i].kind, ground_truth[i].kind) << "kind mismatch at index " << i;
         EXPECT_EQ(delivered[i].owner, ground_truth[i].owner) << "owner mismatch at index " << i;
@@ -3118,6 +3123,17 @@ void expectEveryEventDeliveredUnderLoss(std::uint64_t seed, bool* completed) {
             << "tick mismatch at index " << i;
         EXPECT_EQ(delivered[i].projectile_id, ground_truth[i].projectile_id)
             << "projectile_id mismatch at index " << i;
+        if (delivered[i].kind == NetEventKind::k_fire) {
+            fires[delivered[i].projectile_id] = delivered[i];
+        }
+        if (delivered[i].from_launch && !fires.contains(delivered[i].projectile_id)) continue;
+        std::optional<Vec3Point<ExactLength>> const place =
+            delivered[i].from_launch ? endPosition(delivered[i], fires[delivered[i].projectile_id])
+                                     : delivered[i].position;
+        ASSERT_TRUE(place.has_value()) << "no place at index " << i;
+        EXPECT_EQ(place->x, ground_truth[i].position.x) << "x mismatch at index " << i;
+        EXPECT_EQ(place->y, ground_truth[i].position.y) << "y mismatch at index " << i;
+        EXPECT_EQ(place->z, ground_truth[i].position.z) << "z mismatch at index " << i;
     }
 
     if (host.joinerCount() == 0) return;
@@ -3324,7 +3340,7 @@ struct TestClient {
     std::int64_t now_ticks = 0;
     TestSnapshotReceiver receiver;          // its snapshot parts, whole ticks out
     int snapshots = 0;                      // complete snapshot ticks, i.e. its whole stream
-    std::int64_t last_full_ns = -1;         // newest FULL snapshot tick seen
+    std::int64_t last_snapshot_ns = -1;     // newest complete snapshot tick seen
     std::vector<std::int64_t> delta_bases;  // base tick of every snapshot against a base
     std::vector<ChatLine> chat;
     std::vector<MatchEventData> match_events;
@@ -3350,8 +3366,8 @@ void pumpClient(TestClient& client) {
                 std::optional<ReceivedSnapshot> const got = client.receiver.receive(dg);
                 if (!got) break;
                 ++client.snapshots;
-                if ((got->sections & SnapshotSections::k_full) == SnapshotSections::k_full)
-                    client.last_full_ns = toNanos(got->world.tick);
+                EXPECT_EQ(got->sections, k_joined_snapshot_sections);
+                client.last_snapshot_ns = toNanos(got->world.tick);
                 if (std::optional<std::int64_t> const base =
                         decodeSnapshotPartHeader(dg).base_tick_ns)
                     client.delta_bases.push_back(*base);
@@ -3559,8 +3575,8 @@ TEST(GameHostTest, ThreeClientsAreServedDistinctlyAndInFull) {
 }
 
 // Delta compression is per client: each gets deltas against the baseline IT
-// acked, and a client that never acks keeps getting fulls -- one client's ack
-// rate can never corrupt another's reconstruction.
+// acked, and a client that never acks keeps getting snapshots without a base --
+// one client's ack rate can never corrupt another's reconstruction.
 TEST(GameHostTest, DeltaBaselinesFollowEachClientsOwnAck) {
     GameMap const map = makeFlatMap();
     WorldState initial;
@@ -3586,11 +3602,11 @@ TEST(GameHostTest, DeltaBaselinesFollowEachClientsOwnAck) {
         }
     };
 
-    // A acks its first full snapshot; B stays silent about snapshots.
+    // A acks its newest snapshot; B stays silent about snapshots.
     step(40);
-    ASSERT_GT(a.last_full_ns, 0);
-    std::int64_t const a_base = a.last_full_ns;
-    a.link->send(encodeSnapshotAck(a_base));
+    ASSERT_GT(a.last_snapshot_ns, 0);
+    std::int64_t const a_base = a.last_snapshot_ns;
+    a.link->send(encodeInputs({}, {}, host.mapGeneration(), {.snapshot_tick_ns = a_base}));
     step(120);
     ASSERT_FALSE(a.delta_bases.empty()) << "the acking client never got a delta";
     for (std::int64_t const base : a.delta_bases) EXPECT_EQ(base, a_base);
@@ -3598,9 +3614,9 @@ TEST(GameHostTest, DeltaBaselinesFollowEachClientsOwnAck) {
 
     // Now B acks a LATER baseline of its own: its deltas name its tick, A's
     // keep naming A's.
-    ASSERT_GT(b.last_full_ns, a_base);
-    std::int64_t const b_base = b.last_full_ns;
-    b.link->send(encodeSnapshotAck(b_base));
+    ASSERT_GT(b.last_snapshot_ns, a_base);
+    std::int64_t const b_base = b.last_snapshot_ns;
+    b.link->send(encodeInputs({}, {}, host.mapGeneration(), {.snapshot_tick_ns = b_base}));
     a.delta_bases.clear();
     step(120);
     ASSERT_FALSE(b.delta_bases.empty()) << "the second client never got a delta";
@@ -3951,9 +3967,10 @@ TEST(GameHostTest, AReconnectResetsOnlyThatClientsStream) {
         }
     };
     step(40);
-    ASSERT_GT(steady.last_full_ns, 0);
-    std::int64_t const steady_base = steady.last_full_ns;
-    steady.link->send(encodeSnapshotAck(steady_base));
+    ASSERT_GT(steady.last_snapshot_ns, 0);
+    std::int64_t const steady_base = steady.last_snapshot_ns;
+    steady.link->send(
+        encodeInputs({}, {}, host.mapGeneration(), {.snapshot_tick_ns = steady_base}));
     step(60);
     ASSERT_FALSE(steady.delta_bases.empty());
 
@@ -3965,9 +3982,9 @@ TEST(GameHostTest, AReconnectResetsOnlyThatClientsStream) {
     EXPECT_FALSE(steady.delta_bases.empty()) << "a neighbour's reconnect stalled this stream";
     EXPECT_TRUE(hasAgent(host.state(), steady.agent_id));
     // The reconnecting client keeps its id (its slot was reused, not re-cut)
-    // and is sent fulls again until it acks.
+    // and is sent snapshots without a base again until it acks.
     EXPECT_EQ(host.joinerCount(), 2U);
-    EXPECT_TRUE(rejoiner.delta_bases.empty()) << "a reconnect must restart from fulls";
+    EXPECT_TRUE(rejoiner.delta_bases.empty()) << "a reconnect must restart without a base";
 }
 
 // Chat routing with three players: the server decides recipients per client,
@@ -8429,7 +8446,16 @@ class KnockReturnFireTest : public ::testing::Test {
             sent.push_back(a);
         }
         if (send) {
-            m_link.client().send(encodeInputs({predicted.controls}, sent));
+            UplinkAcks acks;
+            if (shot && m_fire_ack != FireAck::k_none) {
+                acks.snapshot_tick_ns = m_acked_ns = m_newest_snapshot_ns;
+            }
+            if (m_fire_ack == FireAck::k_one_datagram_earlier) {
+                m_link.client().send(
+                    encodeInputs({}, {}, m_host.mapGeneration(), std::exchange(acks, {})));
+            }
+            m_link.client().send(
+                encodeInputs({predicted.controls}, sent, m_host.mapGeneration(), acks));
         } else if (!sent.empty()) {
             m_held = sent;
         }
@@ -8458,7 +8484,8 @@ class KnockReturnFireTest : public ::testing::Test {
         std::vector<std::int64_t> const acks = m_receiver.takeAcks();
         if (ack) {
             for (std::int64_t const t : acks) {
-                m_link.client().send(encodeSnapshotAck(t));
+                m_link.client().send(
+                    encodeInputs({}, {}, m_host.mapGeneration(), {.snapshot_tick_ns = t}));
                 m_acked_ns = t;
             }
         }
@@ -8494,6 +8521,11 @@ class KnockReturnFireTest : public ::testing::Test {
         return a.x == b.x && a.y == b.y && a.z == b.z;
     }
 
+    // Whether the joiner names its newest snapshot when it fires, in the datagram that carries the
+    // fire or in the one before it.
+    enum class FireAck { k_none, k_one_datagram_earlier, k_same_datagram };
+    FireAck m_fire_ack = FireAck::k_none;
+
     GameMap m_map;
     LoopbackLink m_link;
     GameHost m_host;
@@ -8519,6 +8551,30 @@ TEST_F(KnockReturnFireTest, AJoinerThatNeverAckedFiresFromItsClaim) {
     EXPECT_TRUE(samePoint(r->spawn.origin, shifted(*shot)));
     EXPECT_FALSE(anyRejected());
 }
+
+// The snapshot tick of a datagram counts for the actions of the same datagram: a joiner that never
+// acked before is not blind to a shot that comes with its first ack.
+class FirstAckWithTheFireTest : public KnockReturnFireTest,
+                                public ::testing::WithParamInterface<bool> {};
+
+TEST_P(FirstAckWithTheFireTest, FiresFromTheServerMuzzle) {
+    m_fire_ack = GetParam() ? FireAck::k_same_datagram : FireAck::k_one_datagram_earlier;
+    join();
+    for (int t = 0; t < 30; ++t) (void)pump(false, true, false);
+    ASSERT_TRUE(m_newest_snapshot_ns.has_value()) << "test setup: no snapshot arrived";
+    std::optional<AgentAction> const shot = fireWhenReady(false);
+    ASSERT_TRUE(shot.has_value());
+    std::int64_t const w = blindWindowTicks(shot->tick, tickFromNanos(*m_acked_ns));
+    ASSERT_LT(actionOriginTolerance(w), k_offset) << "test setup: W " << w;
+    for (int t = 0; t < 3; ++t) step(false);
+    ProjectileState const* r = round(shot->first_projectile_id);
+    ASSERT_NE(r, nullptr);
+    EXPECT_FALSE(samePoint(r->spawn.origin, shifted(*shot)));
+    EXPECT_LE(r->spawn.origin.z, shot->basis.origin.z + k_action_origin_tolerance_mm);
+    EXPECT_FALSE(anyRejected());
+}
+
+INSTANTIATE_TEST_SUITE_P(SameDatagram, FirstAckWithTheFireTest, ::testing::Bool());
 
 TEST_F(KnockReturnFireTest, AJoinerAckingEverySnapshotFiresFromTheServerMuzzle) {
     join();
@@ -8563,7 +8619,8 @@ TEST_F(KnockReturnFireTest, ALateCopyAfterALossBurstKeepsTheBlindWindowOfItsTick
     ASSERT_TRUE(m_newest_snapshot_ns.has_value());
     ASSERT_GT(*m_newest_snapshot_ns, a_ns) << "test setup: a newer snapshot arrived";
     // The newest ack first, then the late fire, in the same poll.
-    m_link.client().send(encodeSnapshotAck(*m_newest_snapshot_ns));
+    m_link.client().send(
+        encodeInputs({}, {}, m_host.mapGeneration(), {.snapshot_tick_ns = *m_newest_snapshot_ns}));
     m_link.client().send(encodeInputs({}, m_held));
     for (int t = 0; t < 3; ++t) step(true);
     ProjectileState const* r = round(shot->first_projectile_id);

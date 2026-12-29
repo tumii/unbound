@@ -224,10 +224,12 @@ struct CountingRig {
         host.tick();
         ++ticks;
     }
-    // Ticks until the next tick() is (on_cadence) or is not (!on_cadence) a cadence tick.
+    // Ticks until the next tick() is (on_cadence) or is not (!on_cadence) one that repeats the
+    // stats anyway.
     void alignNextTick(bool on_cadence) {
         for (std::uint64_t i = 0; i < k_roster_rebroadcast_ticks + 1; ++i) {
-            bool const next_on = (ticks + 1) % k_roster_rebroadcast_ticks == 0;
+            bool const next_on =
+                (ticks + 1) % k_roster_rebroadcast_ticks == k_stats_broadcast_offset_ticks;
             if (next_on == on_cadence) return;
             step();
         }

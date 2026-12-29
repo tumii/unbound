@@ -11,6 +11,7 @@
 
 #include "src/unbound/config/config_section.hpp"
 #include "unbound/game/game_mode.hpp"
+#include "unbound/game/player_limit.hpp"
 
 namespace unbound {
 
@@ -309,10 +310,16 @@ struct GameConfig {
     // -- Serving (listen-server AND the dedicated `--serve` runnable) --
     // Shown in the server browser / Play tab via the k_server_info query.
     std::string server_name = "unbound server";
-    // Admission limit: connected joiners (spawned or not, spectators included) plus the
-    // listen host's own ego; bots do not count. Range 1-64; the default seats a 16v16.
-    // Carried in server info so browsers can display it.
+    // Player places, the listen host's own included; bots do not count. Range
+    // 1..k_max_players_limit; the default seats a 16v16. Carried in server info so browsers can
+    // display it.
     int max_players = 32;
+    /// \brief Spectator places beside the player places (config key `max_spectators`, advanced,
+    ///   0..k_max_players_limit).
+    /// \detail A joiner that has not picked a side counts as a spectator. When it does not fit
+    ///   beside max_players, the loaders warn (connectionLimitWarning), this value stays as
+    ///   configured, and the session offers spectatorPlaces(max_players, max_spectators).
+    int max_spectators = k_default_max_spectators;
     // Whether a served session clamps every client to a shared plane. "none"
     // (default) = unclamped: each client's view decides its heading (third/
     // first get free mouselook heading). "y0" = clamped to the fixed y=0
@@ -1217,7 +1224,9 @@ bool writeActiveSelectionForName(std::string const& dir, std::string const& name
 ///   domain warns (when `warnings` is non-null) and only that line is skipped: the rest of the
 ///   domain's lines apply. `player_uid` is the one the selected name's own player file holds: empty
 ///   when that file has none, and also when the player domain fell back to default.player.cfg,
-///   whose uid belongs to default.
+///   whose uid belongs to default. After the server domain is parsed, `warnings` also gets
+///   flagHoldScoreWarning's line and then connectionLimitWarning's for max_players and
+///   max_spectators, each when there is one; the loaded values stay as configured.
 [[nodiscard]] GameConfig readGameConfigFromDomains(std::string const& dir,
                                                    std::vector<std::string>* warnings = nullptr);
 
@@ -1241,7 +1250,10 @@ GameConfig loadGameConfigFromDomains(std::string const& dir,
 ///   domain warns (each parseGameConfigDomain warning and error is appended to `warnings` when
 ///   non-null) and only that line is skipped: the rest of the domain's lines apply. Writes nothing
 ///   -- unlike loadGameConfigFromDomains it never mints or persists a player_uid; `player_uid` is
-///   whatever the player file holds (empty when absent).
+///   whatever the player file holds (empty when absent). After the server domain is parsed,
+///   `warnings` also gets flagHoldScoreWarning's line and then connectionLimitWarning's for
+///   max_players and max_spectators, each when there is one; the loaded values stay as
+///   configured.
 /// \pre isValidConfigName(name).
 [[nodiscard]] GameConfig loadGameConfigNamedSet(std::string const& dir, std::string const& name,
                                                 std::vector<std::string>* warnings = nullptr);

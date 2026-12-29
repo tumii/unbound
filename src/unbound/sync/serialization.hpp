@@ -28,11 +28,11 @@ namespace unbound {
 ///   it or reaching into the .cpp.
 /// \detail Bumped whenever a wire field is added, removed, reordered or reinterpreted, or a wire
 ///   range check (a `weapon::*` / `MatchEventKind` / `DeployableKind` count, a motion byte)
-///   changes,
-///   so a decoder on the other semantics rejects the buffer instead of misreading it. The field
-///   order is the one in `putPlayer`/`getPlayer` (and the sibling put/get pairs),
-///   serialization.cpp. A shockwave part's projectile record ends with its `ShockwaveHits`
-///   (agent count and ids, flag count and ids, bounces); no other round carries those bytes.
+///   changes, or the bytes of an agent entry change their meaning (agent_entry.hpp, its shipped
+///   table), so a decoder on the other semantics rejects the buffer instead of misreading it. The
+///   field order is the one in `putPlayer`/`getPlayer` (and the sibling put/get pairs),
+///   serialization.cpp. A shockwave part's projectile record ends with its `ShockwaveHits` (agent
+///   count and ids, flag count and ids, bounces); no other round carries those bytes.
 ///   An agent's `AgentGrapple` is encoded as `u8 phase, u8 target, u64 target_id, i32
 ///   attach_length_mm, anchor (i64 per axis), hook_velocity (i32 mm/s per axis), remaining_ns
 ///   (i64), u8 pivot_count`, then per live pivot (index below `pivot_count`) `u8 kind, u16
@@ -41,7 +41,7 @@ namespace unbound {
 ///   `RopePivot{}`. A flag record ends with `plant_normal` as three `i16` (each component times
 ///   `k_attach_normal_scale`, rounded), decoded as `i16 / k_attach_normal_scale` with no range
 ///   check.
-inline constexpr std::uint8_t k_snapshot_format_version = 89;
+inline constexpr std::uint8_t k_snapshot_format_version = 90;
 
 /// \brief The largest magnitude (mm) a decoded i64 length component may have: every point, offset
 ///   and length deserializeWorldState, deserializeWorldInput and deserializePlayerInput
@@ -193,18 +193,6 @@ std::vector<std::byte> serializeWorldState(WorldState const& state,
                                               SnapshotSections sections = SnapshotSections::k_full,
                                               WorldPresentation const* presentation = nullptr,
                                               std::optional<std::uint64_t> owner = std::nullopt);
-
-/// \brief The records `snapshotRecords(state, narrower, presentation, owner)` gives, cut from
-///   `records == snapshotRecords(state, wider, presentation, owner)` without serializing again.
-/// \detail The head's sections byte (offset 5) becomes `narrower`; the agent, flag and rubber
-///   patch records are copied; the projectile, explosion and deployable records are copied when
-///   `narrower` has their bit and left empty otherwise; the tail is copied when `narrower` has
-///   k_presentation and left empty otherwise. Pure.
-/// \pre `records` came from snapshotRecords with some `wider` that has every bit of `narrower`
-///   and agrees with it on k_loadouts, k_per_viewer and k_expiry_ticks (so every copied record's
-///   bytes are the same under both).
-[[nodiscard]] SnapshotRecords narrowedRecords(SnapshotRecords const& records,
-                                              SnapshotSections narrower);
 
 /// \brief `agent` as a viewer other than its owner receives it in a per-viewer snapshot: every
 ///   field as given except the owner-only ones, which only the owner's own prediction reads:
@@ -358,18 +346,19 @@ struct AgentRecordLayout {
 
 /// \brief `record` cut into the fields deserializeWorldState reads for one agent record of a
 ///   snapshot with `sections`; nullopt when it is not exactly one such record.
-/// \detail One field per primitive read: a u8, i8 or bool is width 1, a u16 or i16 width 2, a
-///   u32 or i32 width 4, a u64, i64 or tick width 8. So a point or velocity is three width-8
-///   fields, a normal three width-2 fields, and an optional tick or point a width-1 presence field
-///   followed, when present, by its fields. With k_per_viewer the first field is the form byte
-///   and the rest follow that form (the owner form has prev_position between position and
-///   velocity, so `velocity == position + 6`; the public form has `velocity == position + 3`);
-///   without it, the owner-form fields without a form byte. k_loadouts adds the loadout's weapon
-///   bytes before the body. k_expiry_ticks changes no field: the same state with and without it
-///   has the same layout, and no expiry check is applied. The field values are not part of the
-///   result. For every record r in `snapshotRecords(state, sections, p, owner)`'s agent section,
-///   `agentRecordLayout(sections, r.bytes)` has a value, and the three i64 at `position` and at
-///   `velocity` are the agent's position (mm) and velocity (mm/s) as written.
+/// \detail Kept for tests: the test of the agent entry coding's field table (agent_fields.hpp)
+///   compares the table against it. One field per primitive read: a u8, i8 or bool is width 1, a
+///   u16 or i16 width 2, a u32 or i32 width 4, a u64, i64 or tick width 8. So a point or velocity
+///   is three width-8 fields, a normal three width-2 fields, and an optional tick or point a
+///   width-1 presence field followed, when present, by its fields. With k_per_viewer the first
+///   field is the form byte and the rest follow that form (the owner form has prev_position between
+///   position and velocity, so `velocity == position + 6`; the public form has `velocity ==
+///   position + 3`); without it, the owner-form fields without a form byte. k_loadouts adds the
+///   loadout's weapon bytes before the body. k_expiry_ticks changes no field: the same state with
+///   and without it has the same layout, and no expiry check is applied. The field values are not
+///   part of the result. For every record r in `snapshotRecords(state, sections, p, owner)`'s agent
+///   section, `agentRecordLayout(sections, r.bytes)` has a value, and the three i64 at `position`
+///   and at `velocity` are the agent's position (mm) and velocity (mm/s) as written.
 ///   nullopt when: a read runs past the end of `record`; a value is one deserializeWorldState
 ///   rejects in an agent record (form byte above 1, suit, team, weapon or other enum bytes out
 ///   of range, a coordinate or speed beyond its wire bound, a bool byte above 1 where the decode

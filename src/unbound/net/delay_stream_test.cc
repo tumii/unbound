@@ -2,6 +2,7 @@
 
 #include "src/unbound/net/delay_stream.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
@@ -14,15 +15,19 @@
 
 #include "gtest/gtest.h"
 #include "src/unbound/net/messages.hpp"
+#include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/sync/record_delta.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/sync/snapshot_records.hpp"
 #include "src/unbound/sync/varint.hpp"
+#include "src/unbound/testing/net_test_util.hpp"
+#include "src/unbound/world/map_data.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_presentation.hpp"
+#include "unbound/state/controls.hpp"
 #include "unbound/state/deployable.hpp"
 #include "unbound/state/explosion.hpp"
 #include "unbound/state/flag.hpp"
@@ -376,6 +381,39 @@ TEST(DelayWorldDecoderTest, AKeyThenDeltasGiveTheSerializedWorlds) {
         tick += count;
         previous = target;
     }
+}
+
+/// \brief Whether an agent's current slot still cools down.
+bool coolsDown(WorldState const& w) {
+    return std::ranges::any_of(w.agents, [](PlayerState const& a) {
+        return a.live.slots.cooldown_remaining[a.live.slots.current] > 0 * ns;
+    });
+}
+
+TEST(DelayWorldDecoderTest, ASteppedFightWithRunningCooldownsArrivesByteForByte) {
+    GameMap const map = makeFlatMap();
+    Recorded now;
+    for (std::uint64_t id = 1; id <= 4; ++id)
+        now.world.agents.push_back(makeAgent(4000.0 * static_cast<double>(id), 3000.0, id));
+    DelayWorldDecoder decoder;
+    std::optional<Recorded> previous;
+    int deltas_cooling = 0;
+    for (int tick = 0; tick < 40 * k_delay_batch_max_ticks; ++tick) {
+        WorldInput in;
+        for (int i = 0; i < 4; ++i)
+            in.agent_inputs.push_back(i % 2 == 0 ? egoInput(tick) : botInput(tick));
+        now.world = stepWorld(now.world, in, map);
+        now.presentation.agents[1].ski_preparing = tick % 7 < 3;
+        if (tick % k_delay_batch_max_ticks != 0) continue;
+        std::optional<Bytes> const world =
+            decoder.feed(batchOf(static_cast<std::uint64_t>(tick), k_delay_batch_max_ticks, now,
+                                 previous ? &*previous : nullptr));
+        ASSERT_TRUE(world.has_value()) << "tick " << tick;
+        EXPECT_TRUE(*world == now.bytes()) << "tick " << tick;
+        if (previous && coolsDown(previous->world) && coolsDown(now.world)) ++deltas_cooling;
+        previous = now;
+    }
+    EXPECT_GT(deltas_cooling, 0) << "test setup: no cooldown ran from one batch into the next";
 }
 
 TEST(DelayWorldDecoderTest, ADeltaBeforeAnyKeyGivesNothingAndTheNextKeyDecodes) {

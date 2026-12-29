@@ -26,6 +26,7 @@
 #include <variant>
 #include <vector>
 
+#include "src/unbound/config/connection_limit.hpp"
 #include "src/unbound/config/fov_order.hpp"
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/config/game_config_fields.hpp"
@@ -88,7 +89,11 @@ std::string serverInfoText(ServerInfoData const& info) {
     std::ostringstream out;
     out << prefix << info.server_name << "\nversion: " << version_line << "\nmap: " << info.map_name
         << "\nplayers: " << static_cast<int>(info.player_count) << "/"
-        << static_cast<int>(info.max_players) << "\n";
+        << static_cast<int>(info.max_players);
+    if (info.spectator_count > 0 || info.max_spectators > 0)
+        out << ", spectators: " << static_cast<int>(info.spectator_count) << "/"
+            << static_cast<int>(info.max_spectators);
+    out << "\n";
     return out.str();
 }
 
@@ -1601,6 +1606,12 @@ void ConfigServer::servePanel(std::string const& config_dir,
                                 fovOrderWarning(result.config.fov_min_deg, result.config.fov_deg,
                                                 result.config.fov_max_deg);
                             if (fov_warning) report += *fov_warning + "\n";
+                        }
+                        if (*domain == ConfigSection::k_server) {
+                            std::optional<std::string> const places_warning =
+                                connectionLimitWarning(result.config.max_players,
+                                                       result.config.max_spectators);
+                            if (places_warning) report += *places_warning + "\n";
                         }
                         if (*domain == ConfigSection::k_hud)
                             report += hudLayoutReport(result.config);

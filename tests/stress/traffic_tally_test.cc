@@ -91,6 +91,7 @@ TrafficTally filledTally(std::int64_t k) {
     t.owner_entry_bytes = 11 * k;
     t.public_entry_count = 2 * k;
     t.public_entry_bytes = 13 * k;
+    t.reliable_early = 17 * k;
     return t;
 }
 
@@ -108,6 +109,7 @@ TEST(TrafficTally, MergeAddsCountsAndBytes) {
     EXPECT_EQ(a.owner_entry_bytes, 33);
     EXPECT_EQ(a.public_entry_count, 6);
     EXPECT_EQ(a.public_entry_bytes, 39);
+    EXPECT_EQ(a.reliable_early, 51);
 }
 
 TEST(TrafficTally, MergeAppendsSizeVectors) {
@@ -159,6 +161,7 @@ TEST(TrafficTally, MergeEmptyChangesNothing) {
     EXPECT_EQ(a.owner_entry_bytes, ref.owner_entry_bytes);
     EXPECT_EQ(a.public_entry_count, ref.public_entry_count);
     EXPECT_EQ(a.public_entry_bytes, ref.public_entry_bytes);
+    EXPECT_EQ(a.reliable_early, ref.reliable_early);
 }
 
 // --- deltaPartBytes / deltaEntryBytes ---
@@ -341,6 +344,24 @@ TEST(DeltaPartBytesFields, ChangingOnlyTheTargetTickTouchesAtMostHeadAndAgents) 
     for (std::size_t p = 0; p < before.size(); ++p) {
         if (p != 0 && p != agents) EXPECT_EQ(after[p], before[p]) << "part " << p;
     }
+}
+
+// --- merge ---
+
+TEST(TrafficTallyMerge, AddsWhatWasSentByType) {
+    auto const inputs = static_cast<std::size_t>(MessageType::k_inputs);
+    auto const ping = static_cast<std::size_t>(MessageType::k_ping);
+    TrafficTally total;
+    total.sent_by_type[inputs] = {.messages = 3, .bytes = 210};
+    TrafficTally other;
+    other.sent_by_type[inputs] = {.messages = 4, .bytes = 300};
+    other.sent_by_type[ping] = {.messages = 1, .bytes = 9};
+    total.merge(other);
+    EXPECT_EQ(total.sent_by_type[inputs].messages, 7);
+    EXPECT_EQ(total.sent_by_type[inputs].bytes, 510);
+    EXPECT_EQ(total.sent_by_type[ping].messages, 1);
+    EXPECT_EQ(total.sent_by_type[ping].bytes, 9);
+    EXPECT_EQ(total.by_type[inputs].messages, 0) << "received messages are another table";
 }
 
 // --- nearestRankPercentile ---

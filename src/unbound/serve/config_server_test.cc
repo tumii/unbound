@@ -27,6 +27,7 @@
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "src/unbound/config/connection_limit.hpp"
 #include "src/unbound/config/fov_order.hpp"
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/config/game_config_fields.hpp"
@@ -74,6 +75,7 @@
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/loadout_stats.hpp"
+#include "unbound/game/player_limit.hpp"
 #include "unbound/game/weapon_ttk.hpp"
 #include "unbound/state/world.hpp"
 
@@ -2047,6 +2049,35 @@ ServerInfoData versionedInfo(std::optional<GameVersion> version, int count) {
     info.player_count = static_cast<std::uint8_t>(count);
     info.version = version;
     return info;
+}
+
+// The spectator part of line 4 shows as soon as either spectator number is above 0.
+TEST(ServerInfoTextTest, SpectatorsFollowThePlayersWhenEitherNumberIsAboveZero) {
+    ServerInfoData info = versionedInfo(k_game_version, 3);
+    auto const last_line = [&] {
+        std::string const text = serverInfoText(info);
+        return text.substr(text.find("players: "));
+    };
+    EXPECT_EQ(last_line(), "players: 3/4\n");
+    info.max_spectators = 6;
+    EXPECT_EQ(last_line(), "players: 3/4, spectators: 0/6\n");
+    info.spectator_count = 2;
+    EXPECT_EQ(last_line(), "players: 3/4, spectators: 2/6\n");
+    info.max_spectators = 0;
+    EXPECT_EQ(last_line(), "players: 3/4, spectators: 2/0\n");
+}
+
+// A server whose player places are taken is full only once its spectator places are taken too.
+TEST(ServerInfoTextTest, FullFollowsServerFullWithSpectatorPlaces) {
+    ServerInfoData info = versionedInfo(k_game_version, 4);
+    info.max_spectators = 2;
+    for (int const watching : {0, 1, 2}) {
+        info.spectator_count = static_cast<std::uint8_t>(watching);
+        EXPECT_EQ(serverFull(info), watching == 2) << watching;
+        EXPECT_TRUE(
+            serverInfoText(info).starts_with(serverFull(info) ? "full: den\n" : "online: den\n"))
+            << serverInfoText(info);
+    }
 }
 
 // Another version's server reads "other version: " whether full or not, and line 2 names both
@@ -4386,6 +4417,75 @@ TEST(ConfigServerTest, NonGameDomainSaveNeverCarriesTheFovOrderWarning) {
             ASSERT_TRUE(saved.has_value()) << domain;
             EXPECT_TRUE(hasStatus(*saved, "200")) << domain << ": " << *saved;
             EXPECT_EQ(saved->find("fov_min_deg <= fov_deg"), std::string::npos)
+                << domain << ": " << *saved;
+        }
+    });
+}
+
+// -- Connection limit warning on a server save -----------------------
+
+// What every connectionLimitWarning line starts with.
+constexpr std::string_view k_connection_limit_line = "max_players + max_spectators is over";
+
+// A server save whose places do not fit one session answers 200 with the warning and writes the
+// file as sent.
+TEST(ConfigServerTest, ServerSaveWithPlacesThatDoNotFitWarnsAndSaves) {
+    std::string const config_dir = tempConfigDir("config_server_test_places_over");
+    int const spectators = k_max_connections - k_max_players_limit + 1;
+    std::string const warning = *connectionLimitWarning(k_max_players_limit, spectators);
+    withPanel(config_dir, [&](std::uint16_t port) {
+        std::string const body = "max_players = " + std::to_string(k_max_players_limit) +
+                                 "\nmax_spectators = " + std::to_string(spectators) + "\n";
+        auto const saved = httpRequest(port, "POST", "/configs/server/crowd", body);
+        ASSERT_TRUE(saved.has_value());
+        EXPECT_TRUE(hasStatus(*saved, "200")) << *saved;
+        EXPECT_NE(responseBody(*saved).find(warning), std::string::npos) << *saved;
+
+        auto const read_back = httpRequest(port, "GET", "/configs/server/crowd");
+        ASSERT_TRUE(read_back.has_value());
+        EXPECT_EQ(responseBody(*read_back), body);
+    });
+}
+
+// A file without max_players is checked against the default player places.
+TEST(ConfigServerTest, ServerSavePlacesCheckFillsAMissingKeyFromTheDefaults) {
+    std::string const config_dir = tempConfigDir("config_server_test_places_partial");
+    int const players = GameConfig{}.max_players;
+    int const fitting = k_max_connections - players;
+    ASSERT_LT(fitting, k_max_players_limit);
+    std::string const warning = *connectionLimitWarning(players, fitting + 1);
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const over = httpRequest(port, "POST", "/configs/server/crowd",
+                                      "max_spectators = " + std::to_string(fitting + 1) + "\n");
+        ASSERT_TRUE(over.has_value());
+        EXPECT_TRUE(hasStatus(*over, "200")) << *over;
+        EXPECT_NE(responseBody(*over).find(warning), std::string::npos) << *over;
+
+        auto const fits = httpRequest(port, "POST", "/configs/server/crowdfits",
+                                      "max_spectators = " + std::to_string(fitting) + "\n");
+        ASSERT_TRUE(fits.has_value());
+        EXPECT_TRUE(hasStatus(*fits, "200")) << *fits;
+        EXPECT_EQ(fits->find(k_connection_limit_line), std::string::npos) << *fits;
+    });
+}
+
+// The line belongs to a server save: another domain of a set whose server file does not fit
+// saves without it.
+TEST(ConfigServerTest, NonServerDomainSaveNeverCarriesTheConnectionLimitWarning) {
+    std::string const config_dir = tempConfigDir("config_server_test_places_other_domain");
+    std::string const most = std::to_string(k_max_players_limit);
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const server =
+            httpRequest(port, "POST", "/configs/server/crowd",
+                        "max_players = " + most + "\nmax_spectators = " + most + "\n");
+        ASSERT_TRUE(server.has_value());
+        ASSERT_NE(server->find(k_connection_limit_line), std::string::npos) << *server;
+        for (char const* domain : {"game", "input", "graphics", "hud", "loadouts"}) {
+            auto const saved =
+                httpRequest(port, "POST", std::string("/configs/") + domain + "/crowd", "");
+            ASSERT_TRUE(saved.has_value()) << domain;
+            EXPECT_TRUE(hasStatus(*saved, "200")) << domain << ": " << *saved;
+            EXPECT_EQ(saved->find(k_connection_limit_line), std::string::npos)
                 << domain << ": " << *saved;
         }
     });

@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "src/unbound/config/connection_limit.hpp"
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/config/game_config_fields.hpp"
 #include "unbound/common/file_kinds.hpp"
@@ -269,7 +270,8 @@ TEST(DefaultConfigFileTest, ServerFileHostsTheDefaultMatchWithNoBots) {
 }
 
 // The shipped server presets: each lists exactly the server descriptor keys once and parses with
-// no warning (flagHoldScoreWarning included), the same as default.server.cfg.
+// no warning (flagHoldScoreWarning and connectionLimitWarning included), the same as
+// default.server.cfg.
 class ShippedServerPresetTest : public ::testing::TestWithParam<char const*> {};
 
 TEST_P(ShippedServerPresetTest, ListsEveryServerKeyExactlyOnceAndParsesCleanly) {
@@ -287,6 +289,9 @@ TEST_P(ShippedServerPresetTest, ListsEveryServerKeyExactlyOnceAndParsesCleanly) 
     EXPECT_TRUE(parsed.warnings.empty())
         << (parsed.warnings.empty() ? std::string{} : parsed.warnings.front());
     EXPECT_EQ(flagHoldScoreWarning(parsed.config), std::nullopt) << path;
+    EXPECT_EQ(connectionLimitWarning(parsed.config.max_players, parsed.config.max_spectators),
+              std::nullopt)
+        << path;
 }
 
 // Every shipped preset lists its keys in fieldDescriptors() order, the order the serializer writes.

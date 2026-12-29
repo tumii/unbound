@@ -17,6 +17,7 @@
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/game/match_phase.hpp"
+#include "unbound/kinematics/remote_round.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/controls.hpp"
@@ -33,11 +34,6 @@ namespace unbound {
 ///   (PredictedTick::explosions). Covers an agent's travel during one step and the step's later
 ///   position changes.
 inline constexpr double k_proximity_lead_clearance_mm = 2'000.0;
-
-/// \brief True iff `round` is a remote agent's round: its id is agent-minted
-///   (isAgentMintedProjectileId, client/remote_projectile_reconstructor.hpp) and
-///   `round.spawn.owner != local_agent_id`. Pure.
-[[nodiscard]] bool isRemoteAgentRound(ProjectileState const& round, std::uint64_t local_agent_id);
 
 /// \brief Where a GameClient's prediction takes remote agents' rounds (isRemoteAgentRound) from.
 enum class RemoteRoundSource : std::uint8_t {
@@ -247,7 +243,8 @@ class GameClient {
 
     /// \brief Ends round `projectile_id` on the server's word: the server's k_explosion or
     ///   k_despawn event for it, `end_tick` the event's tick (the server world at `end_tick` still
-    ///   holds the round, flagged `should_despawn`; every later world lacks it).
+    ///   holds the round, flagged `should_despawn`; every later world lacks it), or a round listing
+    ///   of tick `end_tick` that lacks it (the server's world lost it at or before `end_tick`).
     /// \detail Every world after `end_tick` loses the round, none at or before it: every projectile
     ///   with that id is removed from state() at once when state().tick is after `end_tick`, and
     ///   from every tick of the predicted history after `end_tick` (ticks at or before it keep it).
@@ -262,7 +259,8 @@ class GameClient {
     ///   two ticks. An id state() does not hold (the prediction already ended the round, or never
     ///   had it) changes nothing in state(). It acts on whatever round has that id; the session
     ///   passes the k_explosion and k_despawn events of the local agent's rounds and of every other
-    ///   agent's agent-minted id (isAgentMintedProjectileId). When the prediction flagged the round
+    ///   agent's agent-minted id (isAgentMintedProjectileId), and every id
+    ///   RemoteProjectileReconstructor::adoptListing ended. When the prediction flagged the round
     ///   at `end_tick` too, the call changes nothing in state() or in any later apply.
     void endRound(std::uint64_t projectile_id, TickPoint end_tick);
 
@@ -295,6 +293,9 @@ class GameClient {
     /// \brief Server-authoritative correction: adopts `authoritative` (tick S <= the client's
     ///   current tick) and replays the ticks after it in APPLY mode for the local agent, so
     ///   prediction continues from corrected ground truth.
+    /// \param full Whether `authoritative` carries the viewer's rounds
+    ///   (SnapshotSections::k_projectiles). A round it could carry and lacks has ended. false: it
+    ///   says nothing about rounds.
     /// \detail Replay inputs: `actions_received` is the snapshot's marker: the highest seq of this
     ///   client's actions the server had taken when it produced S (`k_every_action_received`, the
     ///   default, when every logged action counts as received). Each replayed tick t gets the
@@ -331,7 +332,7 @@ class GameClient {
     ///   there, not where the server had them.
     /// \detail Full and complete (`full` and `complete` true, the defaults): the replay starts from
     ///   `authoritative` as given, projectiles and explosions included, and state() keeps what the
-    ///   replay produced.
+    ///   replay produced (RemoteRoundSource::k_feed changes both, see below).
     /// \detail Lean or incomplete (`full` false, or `complete` false, which treats `full` as
     ///   false), when the predicted history holds tick S (a "history hit"): the replay starts from
     ///   `authoritative` with the history's projectiles at S instead of `authoritative`'s own, less
@@ -383,6 +384,8 @@ class GameClient {
     /// \detail History: after the call the predicted history holds exactly the replayed ticks
     ///   (S, now], each as the replay left it, except after a history miss (emptied). The
     ///   ended-round entries of endRound with an end tick at/before S are forgotten.
+    /// \detail With RemoteRoundSource::k_feed, state()'s explosions after any call are those of
+    ///   state() before it, and `authoritative.explosions` has no effect.
     /// \detail RemoteRoundSource::k_feed changes the projectiles as follows; everything else is as
     ///   above. (1) No remote agent round (isRemoteAgentRound) of `authoritative` enters the replay
     ///   or state(), whether the call is full or not. (2) Full and complete with a history hit (the
@@ -409,9 +412,11 @@ class GameClient {
     ///   call (a lean or incomplete miss empties it, a full call keeps the replayed ticks). (6)
     ///   After the call every join at a tick at or before S is forgotten. Equivalence: when
     ///   `authoritative` equals the uninterrupted prediction's world at S in every field but its
-    ///   remote agent rounds (which are ignored), and the other conditions of the equivalence
-    ///   paragraph above hold, a call with a history hit leaves state() equal to state() before it
-    ///   in every field, its remote agent rounds included.
+    ///   remote agent rounds and its explosions (both ignored) and the order of its projectiles
+    ///   (a history hit takes the history's), and the other conditions of the equivalence
+    ///   paragraph above hold, a call with a history hit leaves state() equal to state() before
+    ///   it in every field, its remote agent rounds, explosions and projectile order included.
+    /// \todo ISSUE 26-12-24-05 GameClient::applySnapshot has a parameter that no caller needs
     void applySnapshot(WorldState const& authoritative, bool full = true,
                        std::uint64_t actions_received = k_every_action_received,
                        bool complete = true);

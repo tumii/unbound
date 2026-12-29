@@ -97,10 +97,6 @@ std::optional<std::uint64_t> proximityAgent(ProjectileState const& round,
 
 }  // namespace
 
-bool isRemoteAgentRound(ProjectileState const& round, std::uint64_t local_agent_id) {
-    return isAgentMintedProjectileId(round.spawn.id) && round.spawn.owner != local_agent_id;
-}
-
 GameClient::GameClient(GameMap map, std::uint64_t local_agent_id, WorldState initial,
                        std::size_t input_log_capacity, std::uint64_t first_action_seq)
     : GameClient(
@@ -527,10 +523,8 @@ void GameClient::applySnapshot(WorldState const& authoritative, bool full,
     if (feed && !seed.has_value()) m_joins.clear();
     std::vector<ProjectileState> saved_projectiles;
     std::vector<Explosion> saved_explosions;
-    if (!full) {
-        saved_projectiles = std::move(prior.projectiles);
-        saved_explosions = std::move(prior.explosions);
-    }
+    if (!full) saved_projectiles = std::move(prior.projectiles);
+    if (!full || feed) saved_explosions = std::move(prior.explosions);
     m_world = authoritative;
     bool seeded_local = false;
     if (seed.has_value() && !complete) {
@@ -740,7 +734,6 @@ void GameClient::applySnapshot(WorldState const& authoritative, bool full,
             m_world.projectiles = std::move(saved_projectiles);
             m_history.clear();
         }
-        m_world.explosions = std::move(saved_explosions);
     } else if (feed && !seed.has_value()) {
         for (ProjectileState const& round : prior_remote) {
             auto const ended = m_ended_rounds.find(round.spawn.id);
@@ -749,6 +742,7 @@ void GameClient::applySnapshot(WorldState const& authoritative, bool full,
         }
         if (!prior_remote.empty()) m_history.clear();
     }
+    if (!full || feed) m_world.explosions = std::move(saved_explosions);
     std::erase_if(m_joins, [&](Join const& join) { return join.tick <= authoritative.tick; });
     std::erase_if(m_ended_rounds,
                   [&](auto const& entry) { return entry.second <= authoritative.tick; });

@@ -4,6 +4,7 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -18,8 +19,10 @@
 #include <vector>
 
 #include "src/unbound/net/fragment.hpp"
+#include "src/unbound/net/host_tag.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/udp_channel.hpp"
+#include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/platform/paths.hpp"
 #include "src/unbound/rules/spawn_state.hpp"
 #include "src/unbound/server/game_host.hpp"
@@ -33,11 +36,13 @@
 #include "unbound/state/agent.hpp"
 
 #ifdef __linux__
+#include <sys/resource.h>
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
 #include <csignal>
+#include <ctime>
 #endif
 
 namespace {
@@ -53,6 +58,7 @@ struct Args {
     std::string report_path;
     bool spectate = false;
     bool tally = false;
+    bool light = false;
     int stall_uplink_ms = 0;
 };
 
@@ -79,6 +85,8 @@ Args parseArgs(int argc, char** argv) {
             args.spectate = true;
         } else if (std::strcmp(argv[i], "--tally") == 0) {
             args.tally = true;
+        } else if (std::strcmp(argv[i], "--light") == 0) {
+            args.light = true;
         } else if (std::strcmp(argv[i], "--stall-uplink") == 0 && i + 1 < argc) {
             args.stall_uplink_ms = std::atoi(argv[++i]);
         }
@@ -135,6 +143,8 @@ char const* messageTypeName(std::size_t type) {
             return "action_verdicts";
         case MessageType::k_game_events:
             return "game_events";
+        case MessageType::k_round_listing:
+            return "round_listing";
         case MessageType::k_damage_taken:
             return "damage_taken";
         case MessageType::k_voice_line:
@@ -143,6 +153,16 @@ char const* messageTypeName(std::size_t type) {
             return "poll_state";
         case MessageType::k_server_info:
             return "server_info";
+        case MessageType::k_inputs:
+            return "inputs";
+        case MessageType::k_ping:
+            return "ping";
+        case MessageType::k_hello:
+            return "hello";
+        case MessageType::k_player_info:
+            return "player_info";
+        case MessageType::k_spawn_request:
+            return "spawn_request";
         default:
             return "?";
     }
@@ -179,10 +199,18 @@ void printTypeTable(char const* title, std::array<unbound::MessageTally, 256> co
     }
 }
 
-void printTrafficSummary(unbound::TrafficTally const& all, double mean_max_gap_ms, bool tally,
-                         std::string const& host_reliable_line) {
+void printTrafficSummary(unbound::TrafficTally const& all, double client_seconds,
+                         double mean_max_gap_ms, bool tally, std::string const& host_reliable_line,
+                         std::uint64_t host_tag_drops) {
     printTypeTable("Received payload by type (all clients):", all.by_type);
     printTypeTable("Inside reliable bundles:", all.inner_by_type);
+    printTypeTable("Sent payload by type (all clients):", all.sent_by_type);
+    std::int64_t sent = 0;
+    for (unbound::MessageTally const& tally_of_type : all.sent_by_type) {
+        sent += tally_of_type.messages;
+    }
+    std::printf("Uplink datagrams per client and second: %.1f\n",
+                client_seconds > 0.0 ? static_cast<double>(sent) / client_seconds : 0.0);
     for (std::size_t k = 0; k < unbound::k_snapshot_kind_count; ++k) {
         std::vector<std::size_t> const& sizes = all.snapshot_sizes[k];
         if (sizes.empty()) continue;
@@ -227,7 +255,15 @@ void printTrafficSummary(unbound::TrafficTally const& all, double mean_max_gap_m
         static_cast<long long>(all.reliable_seqs),
         seqs > 0 ? static_cast<double>(all.reliable_entries) / seqs : 0.0,
         seqs > 0 ? static_cast<double>(bundles) / seqs : 0.0);
+    std::int64_t delivered = 0;
+    for (unbound::MessageTally const& inner : all.inner_by_type) delivered += inner.messages;
+    std::printf("Reliable early deliveries: early=%lld share=%.3f\n",
+                static_cast<long long>(all.reliable_early),
+                delivered > 0
+                    ? static_cast<double>(all.reliable_early) / static_cast<double>(delivered)
+                    : 0.0);
     std::printf("%s\n", host_reliable_line.c_str());
+    std::printf("Host tag drops: %llu\n", static_cast<unsigned long long>(host_tag_drops));
     if (!tally) return;
     auto const& d = all.delta_part_bytes;
     std::printf(
@@ -259,6 +295,90 @@ pid_t launchSpectator(std::uint16_t port) {
 }
 #endif
 
+/// \brief What one pass of the host cost its thread. Times in ms.
+struct TickCost {
+    /// The host's count of ticks after this one: the loop index plus one.
+    int count = 0;
+    double wall = 0.0;
+    /// Shares of `wall`: GameHost::poll, the simulation step, the rest of GameHost::tick.
+    double poll = 0.0;
+    double step = 0.0;
+    double rest = 0.0;
+    /// Time the thread ran on a CPU, and how often it was taken off one.
+    double cpu = 0.0;
+    long switched_out = 0;
+    long page_faults = 0;
+    std::size_t agents = 0;
+    std::size_t joiners = 0;
+    std::uint64_t bytes_sent = 0;
+};
+
+/// \brief What the calling thread has used since it started.
+struct ThreadUsage {
+    double cpu_ms = 0.0;
+    long switched_out = 0;
+    long page_faults = 0;
+};
+
+/// \brief The calling thread's usage so far.
+ThreadUsage threadUsage() {
+    timespec cpu{};
+    clock_gettime(CLOCK_THREAD_CPUTIME_ID, &cpu);
+    rusage usage{};
+    getrusage(RUSAGE_THREAD, &usage);
+    return {.cpu_ms =
+                (static_cast<double>(cpu.tv_sec) * 1e3) + (static_cast<double>(cpu.tv_nsec) / 1e6),
+            .switched_out = usage.ru_nivcsw,
+            .page_faults = usage.ru_minflt + usage.ru_majflt};
+}
+
+constexpr double k_long_tick_ms = 2.0;
+constexpr std::size_t k_longest_kept = 5;
+
+/// \brief The longest passes of a run, and how many were long.
+struct LongTicks {
+    /// At most k_longest_kept, the greatest `wall` first.
+    std::vector<TickCost> longest;
+    /// Passes over k_long_tick_ms, and those of them with `cpu` under half of `wall`.
+    int over = 0;
+    int off_cpu = 0;
+};
+
+/// \brief Counts `cost` in `ticks` and keeps it when it is among the longest.
+void noteTick(LongTicks& ticks, TickCost const& cost) {
+    if (cost.wall > k_long_tick_ms) {
+        ++ticks.over;
+        if (cost.cpu < cost.wall / 2.0) ++ticks.off_cpu;
+    }
+    ticks.longest.insert(
+        std::ranges::upper_bound(ticks.longest, cost.wall, std::ranges::greater{}, &TickCost::wall),
+        cost);
+    if (ticks.longest.size() > k_longest_kept) ticks.longest.pop_back();
+}
+
+/// \brief Prints the count of long passes and one line per kept one, marked `snapshot`
+///   when the host sends those at its count, and `broadcast`, `stats` or `roster` when it repeats
+///   the common group, the stats or the roster there.
+void printLongTicks(LongTicks const& ticks, int snapshot_period) {
+    std::printf("Ticks over %.0f ms: %d, of them %d less than half on the CPU\n", k_long_tick_ms,
+                ticks.over, ticks.off_cpu);
+    for (TickCost const& cost : ticks.longest) {
+        std::uint64_t const phase =
+            static_cast<std::uint64_t>(cost.count) % unbound::k_roster_rebroadcast_ticks;
+        char const* broadcast = "";
+        if (phase == 0) broadcast = " broadcast";
+        if (phase == unbound::k_stats_broadcast_offset_ticks) broadcast = " stats";
+        if (phase == unbound::k_roster_broadcast_offset_ticks) broadcast = " roster";
+        std::printf(
+            "Longest: count=%d wall=%.2f poll=%.2f step=%.2f rest=%.2f cpu=%.2f ms "
+            "switched_out=%ld faults=%ld agents=%zu joiners=%zu sent=%.1f KB%s%s\n",
+            cost.count, cost.wall, cost.poll, cost.step, cost.rest, cost.cpu, cost.switched_out,
+            cost.page_faults, cost.agents, cost.joiners,
+            static_cast<double>(cost.bytes_sent) / 1024.0,
+            cost.count % snapshot_period == 0 ? " snapshot" : "", broadcast);
+    }
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -277,11 +397,13 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    std::printf("[harness] starting server on port %u, %d clients, %d seconds\n", args.port,
-                args.num_clients, args.duration_s);
+    std::printf("[harness] starting server on port %u, %d%s clients, %d seconds\n", args.port,
+                args.num_clients, args.light ? " light" : "", args.duration_s);
 
     unbound::UdpChannel server_link(args.port);
     server_link.setLatchFilter(static_cast<std::uint8_t>(unbound::MessageType::k_hello));
+    server_link.setHostTags(unbound::k_untagged_host_messages);
+    server_link.setFullReply(unbound::encodeJoinRefused(unbound::JoinRefusalReason::k_server_full));
 
     unbound::WorldState world;
     world.rules.slice = unbound::Slice{};
@@ -333,6 +455,7 @@ int main(int argc, char** argv) {
                 .type;
         cfg.link = unbound::LinkConditions{args.ping_ms, args.jitter_ms, args.loss_pct};
         cfg.tally = args.tally;
+        cfg.light = args.light;
         cfg.input_seed = static_cast<std::uint32_t>(i * 1000);
         cfg.player_name = "bot_" + std::to_string(i);
         cfg.client_index = i;
@@ -358,6 +481,7 @@ int main(int argc, char** argv) {
     double total_tick_ms = 0.0;
     double max_tick_ms = 0.0;
     int tick_count = 0;
+    LongTicks long_ticks;
     auto const start = std::chrono::steady_clock::now();
     auto last_report = start;
     std::uint64_t last_bytes_in = 0;
@@ -371,11 +495,30 @@ int main(int argc, char** argv) {
     };
 
     for (int t = 0; t < duration_ticks; ++t) {
+        unbound::WorldStepTiming step_timing;
+        std::uint64_t const sent_before = server_link.bytesSent();
+        ThreadUsage const usage_before = threadUsage();
         auto const t0 = std::chrono::steady_clock::now();
         host.poll();
-        host.tick();
+        auto const polled = std::chrono::steady_clock::now();
+        host.tick(&step_timing);
         auto const t1 = std::chrono::steady_clock::now();
+        ThreadUsage const usage_after = threadUsage();
         double const ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
+        double const poll_ms = std::chrono::duration<double, std::milli>(polled - t0).count();
+        double const step_ms = static_cast<double>(step_timing.total_ns) / 1e6;
+        noteTick(long_ticks,
+                 TickCost{.count = t + 1,
+                          .wall = ms,
+                          .poll = poll_ms,
+                          .step = step_ms,
+                          .rest = ms - poll_ms - step_ms,
+                          .cpu = usage_after.cpu_ms - usage_before.cpu_ms,
+                          .switched_out = usage_after.switched_out - usage_before.switched_out,
+                          .page_faults = usage_after.page_faults - usage_before.page_faults,
+                          .agents = host.state().agents.size(),
+                          .joiners = host.joinerCount(),
+                          .bytes_sent = server_link.bytesSent() - sent_before});
         total_tick_ms += ms;
         if (ms > max_tick_ms) max_tick_ms = ms;
         ++tick_count;
@@ -423,6 +566,7 @@ int main(int argc, char** argv) {
     std::printf("Duration: %d s (%d ticks)\n", args.duration_s, tick_count);
     std::printf("Avg tick: %.3f ms  Max tick: %.3f ms  Budget: %.1f%%\n", avg_tick_ms, max_tick_ms,
                 avg_tick_ms / 10.0 * 100.0);
+    printLongTicks(long_ticks, k_snapshot_period);
     std::printf("Server bandwidth: in=%.1f KB total  out=%.1f KB total  send failures=%llu\n",
                 server_link.bytesReceived() / 1024.0, server_link.bytesSent() / 1024.0,
                 static_cast<unsigned long long>(server_link.sendFailures()));
@@ -433,6 +577,7 @@ int main(int argc, char** argv) {
     unbound::TrafficTally all_traffic;
     double sum_max_gap_ms = 0.0;
     int gap_clients = 0;
+    std::uint64_t host_tag_drops = 0;
     for (int i = 0; i < args.num_clients; ++i) {
         auto const& m = clients[i].metrics();
         all_traffic.merge(m.traffic);
@@ -441,6 +586,7 @@ int main(int argc, char** argv) {
             ++gap_clients;
         }
         total_deaths += m.deaths;
+        host_tag_drops += m.host_tag_drops;
         total_snaps += m.snapshots_received;
         if (m.max_rtt_ms > worst_rtt) worst_rtt = m.max_rtt_ms;
     }
@@ -463,9 +609,11 @@ int main(int argc, char** argv) {
         static_cast<long long>(input_timing_total.refused_late), slack_ms(0.05).c_str(),
         slack_ms(0.5).c_str());
     printTrafficSummary(
-        all_traffic, gap_clients > 0 ? sum_max_gap_ms / gap_clients : 0.0, args.tally,
+        all_traffic, static_cast<double>(args.num_clients) * args.duration_s,
+        gap_clients > 0 ? sum_max_gap_ms / gap_clients : 0.0, args.tally,
         "Reliable host refusals: refused=" + std::to_string(host.reliableSendsRefused()) +
-            " events_shed=" + std::to_string(host.gameEventBatchesShed()));
+            " events_shed=" + std::to_string(host.gameEventBatchesShed()),
+        host_tag_drops);
 
     if (!args.report_path.empty()) {
         std::printf("CSV report: %s\n", args.report_path.c_str());

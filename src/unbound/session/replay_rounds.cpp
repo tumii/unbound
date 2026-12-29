@@ -6,10 +6,12 @@
 #include <cmath>
 #include <utility>
 
+#include "src/unbound/net/launch_offset.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "unbound/common/interp.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
+#include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/state/projectile.hpp"
 
@@ -51,6 +53,28 @@ bool holdsProjectile(WorldState const& world, std::uint64_t id) {
 
 }  // namespace
 
+bool ReplayRoundQueue::applyEnd(NetGameEvent const& end, std::span<PlayerState const> agents) {
+    auto const fire = m_fires.find(end.projectile_id);
+    if (fire != m_fires.end()) {
+        NetGameEvent const& f = fire->second;
+        std::optional<Vec3Point<ExactLength>> const position = endPosition(end, f);
+        if (!position) return true;
+        m_queued.push_back(EndedRound{f.projectile_id, f.weapon, f.position, f.tick, *position,
+                                      end.tick, f.owner, ownerTeam(agents, f.owner)});
+        m_fires.erase(fire);
+        return true;
+    }
+    auto const round = m_rounds.find(end.projectile_id);
+    if (round == m_rounds.end()) return false;
+    Round& r = round->second;
+    if (r.end_tick || end.tick < r.fire.tick) return true;
+    std::optional<Vec3Point<ExactLength>> const position = endPosition(end, r.fire);
+    if (!position) return true;
+    r.end_tick = end.tick;
+    r.end_position = *position;
+    return true;
+}
+
 void ReplayRoundQueue::addEvents(std::span<NetGameEvent const> events,
                                  std::span<PlayerState const> agents) {
     for (NetGameEvent const& event : events) {
@@ -59,34 +83,20 @@ void ReplayRoundQueue::addEvents(std::span<NetGameEvent const> events,
                 m_fires.insert_or_assign(event.projectile_id, event);
             } else if (ghostable(event.weapon)) {
                 Round round;
-                round.fire_tick = event.tick;
-                round.muzzle = event.position;
-                round.owner = event.owner;
+                round.fire = event;
                 round.owner_team = ownerTeam(agents, event.owner);
-                round.weapon = event.weapon;
                 m_rounds.try_emplace(event.projectile_id, round);
+            }
+            auto const early_end = m_early_ends.extract(event.projectile_id);
+            if (!early_end.empty() && early_end.mapped().tick >= event.tick) {
+                static_cast<void>(applyEnd(early_end.mapped(), agents));
             }
             continue;
         }
         if (event.kind != NetEventKind::k_despawn && event.kind != NetEventKind::k_explosion) {
             continue;
         }
-        auto const fire = m_fires.find(event.projectile_id);
-        if (fire != m_fires.end()) {
-            NetGameEvent const& f = fire->second;
-            m_queued.push_back(EndedRound{f.projectile_id, f.weapon, f.position, f.tick,
-                                          event.position, event.tick, f.owner,
-                                          ownerTeam(agents, f.owner)});
-            m_fires.erase(fire);
-            continue;
-        }
-        auto const round = m_rounds.find(event.projectile_id);
-        if (round == m_rounds.end() || round->second.end_tick ||
-            event.tick < round->second.fire_tick) {
-            continue;
-        }
-        round->second.end_tick = event.tick;
-        round->second.end_position = event.position;
+        if (!applyEnd(event, agents)) m_early_ends.try_emplace(event.projectile_id, event);
     }
 }
 
@@ -104,7 +114,7 @@ void ReplayRoundQueue::applyGhosts(WorldState* world, replay::RoundSightings con
     std::int64_t const max_span_ns = replay::k_backfill_max_span_ticks * k_physics_tick_ns;
     std::vector<ProjectileState> ghosts;
     for (auto& [id, round] : m_rounds) {
-        std::int64_t const t0_ns = toNanos(round.fire_tick);
+        std::int64_t const t0_ns = toNanos(round.fire.tick);
         std::optional<replay::RoundSighting> const sighting =
             sightings != nullptr ? sightings->find(id) : std::nullopt;
         bool end_anchor = false;
@@ -125,21 +135,22 @@ void ReplayRoundQueue::applyGhosts(WorldState* world, replay::RoundSightings con
 
         ProjectileState ghost;
         ghost.spawn.id = id;
-        ghost.spawn.owner = round.owner;
+        ghost.spawn.owner = round.fire.owner;
         ghost.spawn.owner_team = round.owner_team;
-        ghost.spawn.weapon = round.weapon;
-        ghost.spawn.spawn_timestamp = round.fire_tick;
-        ghost.spawn.origin = round.muzzle;
-        ghost.live.velocity = Vec3<ExactSpeed>{chordSpeed(pa.x - round.muzzle.x, span_ns),
-                                               chordSpeed(pa.y - round.muzzle.y, span_ns),
-                                               chordSpeed(pa.z - round.muzzle.z, span_ns)};
+        ghost.spawn.weapon = round.fire.weapon;
+        ghost.spawn.spawn_timestamp = round.fire.tick;
+        ghost.spawn.origin = round.fire.position;
+        ghost.live.velocity = Vec3<ExactSpeed>{chordSpeed(pa.x - round.fire.position.x, span_ns),
+                                               chordSpeed(pa.y - round.fire.position.y, span_ns),
+                                               chordSpeed(pa.z - round.fire.position.z, span_ns)};
         ghost.live.motion = ProjectileMotion::k_free;
         if (x_ns >= t0_ns && x_ns < ta_ns) {
             if (end_anchor && holdsProjectile(*world, id)) continue;
             std::erase_if(world->projectiles,
                           [id](ProjectileState const& p) { return p.spawn.id == id; });
-            ghost.live.position = lerpPoint(
-                round.muzzle, pa, static_cast<double>(x_ns - t0_ns) / static_cast<double>(span_ns));
+            ghost.live.position =
+                lerpPoint(round.fire.position, pa,
+                          static_cast<double>(x_ns - t0_ns) / static_cast<double>(span_ns));
             ghost.live.prev_position = ghost.live.position;
             ghosts.push_back(ghost);
         } else if (end_anchor && x_ns >= ta_ns && x_ns < ta_ns + k_replay_round_end_window_ns &&
@@ -176,13 +187,15 @@ std::vector<EndedRound> ReplayRoundQueue::takeDue(TickPoint tick) {
                    m_queued, [&](EndedRound const& round) { return round.id == entry.first; });
     });
     std::erase_if(m_fires, [&](auto const& entry) { return expired(entry.second.tick); });
-    std::erase_if(m_rounds, [&](auto const& entry) { return expired(entry.second.fire_tick); });
+    std::erase_if(m_rounds, [&](auto const& entry) { return expired(entry.second.fire.tick); });
+    std::erase_if(m_early_ends, [&](auto const& entry) { return expired(entry.second.tick); });
     return due;
 }
 
 void ReplayRoundQueue::reset() {
     m_fires.clear();
     m_rounds.clear();
+    m_early_ends.clear();
     m_queued.clear();
     m_seen.clear();
 }

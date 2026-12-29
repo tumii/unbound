@@ -8,14 +8,18 @@
 #include <cstdio>
 #include <exception>
 #include <memory>
+#include <optional>
+#include <string>
 #include <thread>
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "src/unbound/net/host_tag.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/rules/spawn_state.hpp"
 #include "src/unbound/server/game_host.hpp"
+#include "src/unbound/server/input_timing.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "tests/stress/stress_client.hpp"
 #include "tests/stress/traffic_tally.hpp"
@@ -24,6 +28,7 @@
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
+#include "unbound/state/agent_identity.hpp"
 #include "unbound/state/rules.hpp"
 
 namespace unbound {
@@ -56,6 +61,7 @@ struct TestHarness {
         }
         port = host_link->localPort();
         host_link->setLatchFilter(static_cast<std::uint8_t>(MessageType::k_hello));
+        host_link->setHostTags(k_untagged_host_messages);
 
         GameMap const map = makeFlatMap();
         WorldState world;
@@ -306,6 +312,7 @@ TEST(StressTest, EightClientsConnectPlayAndRespawn) {
     }
     std::uint16_t const port = host_link->localPort();
     host_link->setLatchFilter(static_cast<std::uint8_t>(MessageType::k_hello));
+    host_link->setHostTags(k_untagged_host_messages);
 
     GameMap const map = makeFlatMap();
     WorldState world;
@@ -490,6 +497,33 @@ TEST(StressClientTraffic, TwoClientsApplySnapshotPartsAndReceiveNoWholeSnapshots
     }
 }
 
+MessageTally sentOf(StressClientMetrics const& m, MessageType type) {
+    return m.traffic.sent_by_type[static_cast<std::uint8_t>(type)];
+}
+
+// A playing client sends one k_inputs per loop, and those carry its acks: it sends far fewer
+// bundles than it receives.
+TEST(StressClientTraffic, SentMessagesAreCountedByTypeAndInputsCarryTheAcks) {
+    TestHarness h;
+    if (!h.init(suit::SuitType::k_medium)) GTEST_SKIP() << "no loopback UDP";
+    auto const m = runOneClient(h.clientConfig(suit::SuitType::k_medium), h, 400);
+    ASSERT_TRUE(m.has_value());
+    ASSERT_GT(m->ticks_played, 0);
+    MessageTally const inputs = sentOf(*m, MessageType::k_inputs);
+    EXPECT_GT(inputs.messages, 0);
+    EXPECT_LE(inputs.messages, m->ticks_played);
+    EXPECT_GT(inputs.bytes, inputs.messages) << "every message has a body";
+    EXPECT_GT(sentOf(*m, MessageType::k_hello).messages, 0);
+    std::int64_t bytes = 0;
+    for (MessageTally const& t : m->traffic.sent_by_type) bytes += t.bytes;
+    EXPECT_LE(bytes, m->bytes_sent) << "the socket's count includes the transport's token";
+
+    std::int64_t const received =
+        m->traffic.by_type[static_cast<std::uint8_t>(MessageType::k_reliable)].messages;
+    ASSERT_GT(received, 30) << "test setup: the firing client got bundles";
+    EXPECT_LT(sentOf(*m, MessageType::k_reliable).messages, received / 2);
+}
+
 // Nothing gets through a 100 % lossy link: no pong, so the RTT stays 0.
 TEST(StressClientTraffic, NoPongMeansZeroRtt) {
     TestHarness h;
@@ -501,6 +535,7 @@ TEST(StressClientTraffic, NoPongMeansZeroRtt) {
     EXPECT_EQ(m->avg_rtt_ms, 0.0);
     EXPECT_EQ(m->snapshots_received, 0);
     EXPECT_EQ(m->bytes_sent, 0);
+    for (MessageTally const& t : m->traffic.sent_by_type) EXPECT_EQ(t.messages, 0);
 }
 
 TEST(StressClientTraffic, PingRaisesMeasuredRtt) {
@@ -583,6 +618,129 @@ TEST(StressClientTraffic, DelayedLinkInputsArriveInTimeAndAgentsMove) {
     for (Track const& t : tracks) {
         EXPECT_GT(t.max_mm, 1000.0) << "agent " << t.id << " barely moved: inputs arrived late";
     }
+}
+
+// The agent the host's roster lists under `name`; nullopt when none.
+std::optional<std::uint64_t> agentNamed(GameHost const& host, std::string const& name) {
+    for (AgentIdentity const& entry : host.roster()) {
+        if (entry.name == name) return entry.agent_id;
+    }
+    return std::nullopt;
+}
+
+// A light client among several full ones joins, plays, fires, moves and applies snapshots.
+TEST(StressClientLight, PlaysAmongOthersLikeAFullClient) {
+    TestHarness h;
+    if (!h.init(suit::SuitType::k_medium)) GTEST_SKIP() << "no loopback UDP";
+    constexpr int k_clients = 4;
+    constexpr int k_light = k_clients - 1;
+    std::vector<StressClient> clients;
+    std::string light_name;
+    for (int i = 0; i < k_clients; ++i) {
+        StressClientConfig cfg = h.clientConfig(suit::SuitType::k_medium, i);
+        cfg.team_id = static_cast<std::uint8_t>((i % 2) + 1);
+        cfg.light = i == k_light;
+        if (cfg.light) light_name = cfg.player_name;
+        clients.emplace_back(std::move(cfg));
+    }
+    std::atomic<bool> stop{false};
+    std::vector<std::thread> threads;
+    for (int i = 0; i < k_light; ++i) {
+        threads.emplace_back([&c = clients[i], &stop] { c.run(stop); });
+    }
+    h.tickFor(100);  // the others are in the world the light client is welcomed with
+    std::size_t const others = h.host->state().agents.size();
+    threads.emplace_back([&c = clients[k_light], &stop] { c.run(stop); });
+
+    int fires = 0;
+    double path_mm = 0.0;
+    auto next = std::chrono::steady_clock::now();
+    for (int i = 0; i < 500; ++i) {
+        h.tick();
+        if (std::optional<std::uint64_t> const id = agentNamed(*h.host, light_name)) {
+            for (FireEvent const& f : h.host->events().fires) fires += f.owner == *id ? 1 : 0;
+            if (PlayerState const* a = h.findAgent(*id)) {
+                // Per tick, so that a respawn elsewhere does not count.
+                auto const& now = a->live.body.position;
+                auto const& before = a->live.body.prev_position;
+                path_mm +=
+                    std::hypot(static_cast<double>((now.x - before.x).numerical_value_in(mm)),
+                               static_cast<double>((now.y - before.y).numerical_value_in(mm)));
+            }
+        }
+        next += std::chrono::nanoseconds(k_tick_ns);
+        std::this_thread::sleep_until(next);
+    }
+    stop.store(true);
+    for (auto& t : threads) t.join();
+
+    ASSERT_GT(others, 1u) << "setup: the light client joined an empty host";
+    StressClientMetrics const& m = clients[k_light].metrics();
+    EXPECT_GT(m.ticks_played, 0);
+    EXPECT_GT(m.traffic.snapshots_applied, 0);
+    EXPECT_GT(m.events_received, 0);
+    EXPECT_GT(fires, 1) << "the host saw no rounds of the light client";
+    EXPECT_GT(path_mm, 1000.0) << "the light client's agent barely moved";
+}
+
+// The client is stopped when the host gives it a body, half a round trip before it learns of it.
+TEST(StressClientTraffic, PingsLeaveBeforeTheClientFirstPlays) {
+    TestHarness h;
+    if (!h.init(suit::SuitType::k_medium)) GTEST_SKIP() << "no loopback UDP";
+    StressClientConfig cfg = h.clientConfig(suit::SuitType::k_medium);
+    cfg.link.ping_ms = 1000;
+    StressClient client(std::move(cfg));
+    std::atomic<bool> stop{false};
+    std::thread t([&] { client.run(stop); });
+    for (int i = 0; i < 1000 && h.host->state().agents.empty(); ++i) h.tickFor(1);
+    bool const spawned = !h.host->state().agents.empty();
+    stop.store(true);
+    t.join();
+    ASSERT_TRUE(spawned) << "setup: it never spawned";
+    ASSERT_EQ(client.metrics().ticks_played, 0) << "setup: it plays already";
+    EXPECT_GT(sentOf(client.metrics(), MessageType::k_ping).messages, 0);
+}
+
+// The longer run differs only in time spent playing; pings that stopped with the first body would
+// leave both runs about as many.
+TEST(StressClientTraffic, PingsGoOnWhileTheClientPlays) {
+    std::int64_t pings[2] = {};
+    int played[2] = {};
+    constexpr int k_run_ticks[2] = {100, 500};
+    for (int i = 0; i < 2; ++i) {
+        TestHarness h;
+        if (!h.init(suit::SuitType::k_medium)) GTEST_SKIP() << "no loopback UDP";
+        auto const m = runOneClient(h.clientConfig(suit::SuitType::k_medium), h, k_run_ticks[i]);
+        ASSERT_TRUE(m.has_value());
+        pings[i] = sentOf(*m, MessageType::k_ping).messages;
+        played[i] = m->ticks_played;
+    }
+    std::printf("[ping_test] played=%d/%d pings=%lld/%lld\n", played[0], played[1],
+                static_cast<long long>(pings[0]), static_cast<long long>(pings[1]));
+    ASSERT_GT(played[0], 0) << "setup: the short run never played";
+    ASSERT_GT(played[1], 2 * played[0]) << "setup: the long run hardly played longer";
+    EXPECT_GT(pings[1], 2 * pings[0]);
+}
+
+// A client that learned the round trip only while it plays would send at least a whole round trip
+// of late inputs.
+TEST(StressClientTraffic, OnADelayedLinkFewInputsAreLateFromTheFirstPlayedTickOn) {
+    TestHarness h;
+    if (!h.init(suit::SuitType::k_medium)) GTEST_SKIP() << "no loopback UDP";
+    StressClientConfig cfg = h.clientConfig(suit::SuitType::k_medium);
+    cfg.link.ping_ms = 200;
+    int const round_trip_ticks = cfg.link.ping_ms / (k_tick_ns / 1'000'000);
+    auto const m = runOneClient(std::move(cfg), h, 400);
+    ASSERT_TRUE(m.has_value());
+    std::vector<JoinerInputTiming> const timings = h.host->takeJoinerInputTimings();
+    ASSERT_EQ(timings.size(), 1u);
+    InputSlackStats const& slack = timings[0].window.slack;
+    std::printf("[late_test] ticks=%d inputs=%lld late=%lld min=%lld\n", m->ticks_played,
+                static_cast<long long>(slack.count), static_cast<long long>(slack.late),
+                static_cast<long long>(slack.min_ticks));
+    ASSERT_GT(m->ticks_played, 5 * round_trip_ticks) << "setup: it hardly played";
+    ASSERT_GT(slack.count, 5 * round_trip_ticks) << "setup: hardly an input arrived";
+    EXPECT_LT(slack.late, round_trip_ticks);
 }
 
 }  // namespace

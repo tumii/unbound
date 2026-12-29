@@ -18,15 +18,24 @@ void requireBundleHeader(std::vector<std::byte> const& datagram) {
     }
 }
 
+/// \brief The little-endian u32 at `bytes[pos]`.
+/// \pre `bytes` holds 4 bytes from `pos` on.
+std::uint32_t readEpoch(std::span<std::byte const> bytes, std::size_t pos) {
+    std::uint32_t epoch = 0;
+    for (std::size_t i = 0; i < 4; ++i) {
+        epoch |= std::to_integer<std::uint32_t>(bytes[pos + i]) << (8 * i);
+    }
+    return epoch;
+}
+
 }  // namespace
 
 std::vector<std::byte> encodeReliableBundle(ReliableBundle const& bundle) {
     std::vector<std::byte> out;
     out.push_back(static_cast<std::byte>(MessageType::k_reliable));
-    for (int i = 0; i < 4; ++i) {
-        out.push_back(static_cast<std::byte>((bundle.epoch >> (8 * i)) & 0xFFU));
-    }
-    appendVarint(out, bundle.ack);
+    appendReliableAck(
+        out, ReliableAck{
+                 .epoch = bundle.epoch, .ack = bundle.ack, .received_mask = bundle.received_mask});
     appendVarint(out, bundle.entries.size());
     std::uint64_t previous = 0;
     for (ReliableEntry const& entry : bundle.entries) {
@@ -40,11 +49,11 @@ std::vector<std::byte> encodeReliableBundle(ReliableBundle const& bundle) {
 }
 
 ReliableBundle decodeReliableBundle(std::vector<std::byte> const& datagram) {
-    ReliableBundle bundle;
-    bundle.epoch = decodeReliableBundleEpoch(datagram);
+    requireBundleHeader(datagram);
     std::span<std::byte const> const bytes(datagram);
-    std::size_t pos = 5;
-    bundle.ack = readVarint(bytes, pos);
+    std::size_t pos = 1;
+    ReliableAck const ack = readReliableAck(bytes, pos);
+    ReliableBundle bundle{.epoch = ack.epoch, .ack = ack.ack, .received_mask = ack.received_mask};
     std::uint64_t const count = readVarint(bytes, pos);
     std::uint64_t previous = 0;
     for (std::uint64_t i = 0; i < count; ++i) {
@@ -73,11 +82,7 @@ ReliableBundle decodeReliableBundle(std::vector<std::byte> const& datagram) {
 
 std::uint32_t decodeReliableBundleEpoch(std::vector<std::byte> const& datagram) {
     requireBundleHeader(datagram);
-    std::uint32_t epoch = 0;
-    for (int i = 0; i < 4; ++i) {
-        epoch |= static_cast<std::uint32_t>(static_cast<std::uint8_t>(datagram[1 + i])) << (8 * i);
-    }
-    return epoch;
+    return readEpoch(datagram, 1);
 }
 
 }  // namespace unbound

@@ -38,11 +38,11 @@
 #include "src/unbound/server/delay_ring.hpp"
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/sync/serialization.hpp"
+#include "src/unbound/sync/snapshot_groups.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/testing/snapshot_receiver.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/map_data.hpp"
-#include "unbound/common/enum.hpp"
 #include "unbound/common/game_version.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
@@ -205,6 +205,7 @@ struct Rig {
                     ReliableBundle bundle = decodeReliableBundle(out);
                     if (bundle.entries.empty()) continue;
                     bundle.ack = 0;
+                    bundle.received_mask = 0;
                     out = encodeReliableBundle(bundle);
                 }
                 peer->link->send(std::move(out));
@@ -227,7 +228,8 @@ struct Rig {
     void run(std::int64_t count) {
         for (std::int64_t t = 0; t < count; ++t) step();
     }
-    // Runs to the tick after a cadence tick, so the next one is far away.
+    // Runs to the tick after a common broadcast tick, so the next one is far away; the stats and
+    // the roster repeat in between.
     void runPastCadence() {
         do {
             step();
@@ -571,7 +573,9 @@ struct Match {
         if (t % 100 == 37) peer.stream.send(encodeVoiceCall(VoiceCall{VoiceLineId::k_hi}));
         if (t % 100 == 47) peer.stream.send(encodeSuicideRequest());
         if (t % 100 == 57) Rig::sendTeam(peer, TeamRequestKind::k_spectate);
-        if (t % 100 == 67) peer.link->send(encodeSnapshotAck(toNanos(rig.host.state().tick)));
+        if (t % 100 == 67)
+            peer.link->send(encodeInputs({}, {}, rig.host.mapGeneration(),
+                                         {.snapshot_tick_ns = toNanos(rig.host.state().tick)}));
         if (t % 100 == 77) peer.link->send(encodeInputs({PlayerControls{}}));
     }
 };
@@ -713,6 +717,15 @@ std::optional<std::uint64_t> firstDifference(std::vector<Arrival> const& quiet,
     return std::nullopt;
 }
 
+// How many datagrams `peer` got after tick `from` up to and including `to`, the answers to its own
+// pings left out.
+std::size_t unaskedIn(Peer const& peer, std::uint64_t from, std::uint64_t to) {
+    return static_cast<std::size_t>(
+        std::count_if(peer.wire.begin(), peer.wire.end(), [&](Arrival const& a) {
+            return a.tick > from && a.tick <= to && a.type() != MessageType::k_pong;
+        }));
+}
+
 // Every datagram `quiet` and `loud` got after tick `from` up to and including `to` is the same.
 void expectSameWire(Peer const& quiet, Peer const& loud, std::uint64_t from, std::uint64_t to) {
     std::optional<std::uint64_t> const at = firstDifference(quiet.wire, loud.wire, from, to);
@@ -720,11 +733,6 @@ void expectSameWire(Peer const& quiet, Peer const& loud, std::uint64_t from, std
                                  << " ticks after the first event the quiet run sent the types "
                                  << typesAt(quiet, *at) << "and the eventful one "
                                  << typesAt(loud, *at);
-    auto const compared =
-        std::count_if(quiet.wire.begin(), quiet.wire.end(),
-                      [&](Arrival const& a) { return a.tick > from && a.tick <= to; });
-    EXPECT_GE(static_cast<std::uint64_t>(compared), to - from)
-        << "setup: next to nothing was compared";
 }
 
 // The comparison itself, on a recorded stream and copies of it that a leak of each shape changed.
@@ -756,7 +764,8 @@ TEST(GameHostDelayLeakTest, TheComparisonReportsAnExtraALostAShiftedAndAChangedD
         changed[i].bytes.back() ^= std::byte{1};
         ASSERT_EQ(firstDifference(recorded, changed, from, to), tick);
     }
-    EXPECT_GE(tried, to - from);
+    EXPECT_GT(tried, 0u) << "setup: nothing was tried";
+    EXPECT_GT(unaskedIn(m.w, from, to), 0u) << "setup: nothing but pongs was tried";
 }
 
 // Runs the match twice, once with `act` called before every tick, and compares what both delayed
@@ -786,6 +795,7 @@ Happened expectEventsStayHidden(ModeKind kind, bool live,
                                      std::tuple{&quiet.s, &loud.s, "with an agent id"}}) {
         SCOPED_TRACE(name);
         expectSameWire(*a, *b, first, last);
+        EXPECT_GT(unaskedIn(*a, first, last), 0u) << "setup: nothing but pongs was compared";
         EXPECT_NE(recordedIn(batchesOf(*a)).size(), recordedIn(batchesOf(*b)).size())
             << "setup: the events never reached it at all";
     }
@@ -868,6 +878,8 @@ TEST(GameHostDelayLeakTest, AnotherJoinersSpawnShowsOnlyInTheRosterAndTheTeamCou
     for (auto const& [a, b] : {std::pair{&quiet.w, &loud.w}, std::pair{&quiet.s, &loud.s}}) {
         SCOPED_TRACE(b == &loud.w ? "without an agent id" : "with an agent id");
         EXPECT_TRUE(others(*a) == others(*b));
+        EXPECT_GT(unaskedIn(*a, first, quiet.rig.ticks), 0u) << "setup: nothing but pongs came";
+        // It is silent until the spawn, so one datagram too many is a leak.
         expectSameWire(*a, *b, first, first + k_spawn_at);
 
         MatchStateData const before = lastMatchState(*a);
@@ -907,6 +919,32 @@ TEST(GameHostDelayedMatchStateTest, ComesOnTheCadenceAndWhenItsOwnContentChanges
     ASSERT_EQ(all.size(), 2u) << "one for the change, one on the cadence";
     EXPECT_EQ(all[1].tick, m.rig.ticks);
     EXPECT_EQ(all[1].bytes, all[0].bytes);
+}
+
+TEST(GameHostDelayedJoinerTest, GetsTheRosterOnTheRosterTickAndNoStats) {
+    Match m(ModeKind::k_ctf, 2);
+    m.rig.runPastCadence();
+    std::uint64_t const from = m.rig.ticks;
+    std::size_t const mark_p = m.p.got.size();
+    std::size_t const mark_w = m.w.got.size();
+    std::size_t const mark_s = m.s.got.size();
+    m.rig.run(2 * static_cast<std::int64_t>(k_roster_rebroadcast_ticks));
+    std::vector<std::uint64_t> expected;
+    for (std::uint64_t t = from + 1; t <= m.rig.ticks; ++t) {
+        if (t % k_roster_rebroadcast_ticks == k_roster_broadcast_offset_ticks) {
+            expected.push_back(t);
+        }
+    }
+    ASSERT_GT(m.p.count(MessageType::k_stats_batch, mark_p), 0u) << "setup: a live joiner's stats";
+    for (auto const& [peer, mark] : {std::pair{&m.w, mark_w}, std::pair{&m.s, mark_s}}) {
+        SCOPED_TRACE(peer == &m.w ? "without an agent id" : "with an agent id");
+        std::vector<std::uint64_t> at;
+        for (Arrival const& a : peer->ofType(MessageType::k_roster_batch, mark)) {
+            at.push_back(a.tick);
+        }
+        EXPECT_EQ(at, expected);
+        EXPECT_EQ(peer->count(MessageType::k_stats_batch, mark), 0u);
+    }
 }
 
 TEST(GameHostDelayedMatchStateTest, CountsPlayersDeadOrAlive) {
@@ -1539,7 +1577,7 @@ void expectTheLiveWelcomeIsTheNewest(Peer const& peer, std::size_t mark) {
 }
 
 // `peer` got the live sequence in order, all of it at host tick `tick` and nothing live before it;
-// then a full snapshot.
+// then a snapshot without a base.
 void expectTurnedLive(Rig& rig, Peer const& peer, std::size_t mark, std::uint64_t tick) {
     std::vector<Arrival> const seq = liveSequence(peer, mark);
     std::optional<std::size_t> const live_at = turnedLiveAt(peer, mark);
@@ -1590,8 +1628,7 @@ void expectTurnedLive(Rig& rig, Peer const& peer, std::size_t mark, std::uint64_
         snapshot = receiver.receive(peer.got[i].bytes);
     }
     ASSERT_TRUE(snapshot.has_value()) << "no snapshot by the next cadence tick";
-    auto const full = toUnderlying(SnapshotSections::k_full);
-    EXPECT_EQ(toUnderlying(snapshot->sections) & full, full);
+    EXPECT_EQ(snapshot->sections, k_joined_snapshot_sections);
     EXPECT_EQ(snapshot->world.agents.size(), rig.host.state().agents.size());
 }
 
@@ -1625,19 +1662,23 @@ TEST(GameHostDelaySwitchTest, AJoinersTeamPickTurnsItLiveOnTheNextTick) {
 }
 
 TEST(GameHostDelaySwitchTest, TheOrderHoldsAtEveryOffsetOfTheSnapshotAndTheBroadcastCadence) {
-    for (int offset = 0; offset < 2 * k_snapshot_period; ++offset) {
-        for (bool const with_id : {true, false}) {
-            SCOPED_TRACE(std::to_string(offset) + (with_id ? " with an id" : " without an id"));
-            Match m(ModeKind::k_ctf, 2);
-            // The switch falls on ticks around a broadcast cadence tick and on it.
-            m.rig.runPastCadence();
-            m.rig.run(static_cast<int>(k_roster_rebroadcast_ticks) - k_snapshot_period - 1 +
-                      offset);
-            Peer& peer = with_id ? m.s : m.w;
-            std::size_t const mark = peer.got.size();
-            Rig::sendTeam(peer, TeamRequestKind::k_join_team, 1);
-            m.rig.step();
-            ASSERT_NO_FATAL_FAILURE(expectTurnedLive(m.rig, peer, mark, m.rig.ticks));
+    // The switch falls on the ticks around each kind of broadcast tick and on it.
+    for (std::uint64_t const broadcast :
+         {k_stats_broadcast_offset_ticks, k_roster_broadcast_offset_ticks,
+          k_roster_rebroadcast_ticks}) {
+        for (int offset = 0; offset < 2 * k_snapshot_period; ++offset) {
+            for (bool const with_id : {true, false}) {
+                SCOPED_TRACE(std::to_string(broadcast) + " " + std::to_string(offset) +
+                             (with_id ? " with an id" : " without an id"));
+                Match m(ModeKind::k_ctf, 2);
+                m.rig.runPastCadence();
+                m.rig.run(static_cast<int>(broadcast) - k_snapshot_period - 1 + offset);
+                Peer& peer = with_id ? m.s : m.w;
+                std::size_t const mark = peer.got.size();
+                Rig::sendTeam(peer, TeamRequestKind::k_join_team, 1);
+                m.rig.step();
+                ASSERT_NO_FATAL_FAILURE(expectTurnedLive(m.rig, peer, mark, m.rig.ticks));
+            }
         }
     }
 }
@@ -1696,7 +1737,7 @@ struct KeptByClient {
     std::size_t dropped = 0;  // live datagrams that came too early
     std::optional<std::uint64_t> markers;
     std::optional<std::uint64_t> stats;
-    std::optional<std::uint64_t> full_snapshot;
+    std::optional<std::uint64_t> snapshot;
     std::set<std::uint64_t> agents;  // of the newest snapshot
 };
 
@@ -1707,15 +1748,14 @@ std::optional<KeptByClient> keptByClient(Peer const& peer, std::size_t mark) {
     out.live_tick = peer.got[*live_at].tick;
     for (std::size_t i = mark; i < *live_at; ++i) out.dropped += isWithheld(peer.got[i].type());
     TestSnapshotReceiver receiver;
-    auto const full = toUnderlying(SnapshotSections::k_full);
     for (std::size_t i = *live_at; i < peer.got.size(); ++i) {
         Arrival const& a = peer.got[i];
         if (a.type() == MessageType::k_spawn_markers_batch && !out.markers) out.markers = a.tick;
         if (a.type() == MessageType::k_stats_batch && !out.stats) out.stats = a.tick;
         std::optional<ReceivedSnapshot> const snapshot = receiver.receive(a.bytes);
         if (!snapshot) continue;
-        if ((toUnderlying(snapshot->sections) & full) == full && !out.full_snapshot) {
-            out.full_snapshot = a.tick;
+        if (snapshot->sections == k_joined_snapshot_sections && !out.snapshot) {
+            out.snapshot = a.tick;
         }
         out.agents.clear();
         for (PlayerState const& p : snapshot->world.agents) out.agents.insert(p.spawn.agent_id);
@@ -1746,12 +1786,10 @@ TEST(GameHostDelaySwitchTest, ALostSwitchHealsWithinTheCadences) {
         std::optional<KeptByClient> const kept = keptByClient(m.w, mark);
         ASSERT_TRUE(kept.has_value()) << "the sequence never arrived";
         dropped += kept->dropped;
-        ASSERT_TRUE(kept->markers && kept->stats && kept->full_snapshot);
+        ASSERT_TRUE(kept->markers && kept->stats && kept->snapshot);
         EXPECT_LE(*kept->markers, kept->live_tick + k_roster_rebroadcast_ticks);
         EXPECT_LE(*kept->stats, kept->live_tick + k_roster_rebroadcast_ticks);
-        EXPECT_LE(*kept->full_snapshot,
-                  kept->live_tick + static_cast<std::uint64_t>(GameHost::k_full_snapshot_period *
-                                                               k_snapshot_period));
+        EXPECT_LE(*kept->snapshot, kept->live_tick + static_cast<std::uint64_t>(k_snapshot_period));
         EXPECT_EQ(kept->agents, agentsOf(m.rig.host));
     }
     EXPECT_GT(dropped, 0u) << "setup: nothing live ever overtook the sequence";
@@ -1789,10 +1827,10 @@ TEST(GameHostDelaySwitchTest, ALossyReorderingLinkStillEndsWithTheLiveMatch) {
         std::optional<KeptByClient> const kept = keptByClient(w, mark);
         ASSERT_TRUE(kept.has_value());
         dropped += kept->dropped;
-        ASSERT_TRUE(kept->markers && kept->stats && kept->full_snapshot);
+        ASSERT_TRUE(kept->markers && kept->stats && kept->snapshot);
         EXPECT_LE(*kept->markers, kept->live_tick + k_patience);
         EXPECT_LE(*kept->stats, kept->live_tick + k_patience);
-        EXPECT_LE(*kept->full_snapshot, kept->live_tick + k_patience);
+        EXPECT_LE(*kept->snapshot, kept->live_tick + k_patience);
         EXPECT_EQ(kept->agents, agentsOf(rig.host));
     }
     EXPECT_GT(dropped, 0u) << "setup: nothing live ever overtook the sequence";

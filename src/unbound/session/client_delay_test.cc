@@ -67,8 +67,10 @@
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/controls.hpp"
+#include "unbound/state/ended_round.hpp"
 #include "unbound/state/events.hpp"
 #include "unbound/state/explosion.hpp"
+#include "unbound/state/projectile.hpp"
 #include "unbound/state/rules.hpp"
 #include "unbound/state/spectator_list.hpp"
 #include "unbound/state/world.hpp"
@@ -107,9 +109,12 @@ class ImpairedChannel final : public Channel {
     // From the k_delay_state that ends a delay on, everything the host sends waits behind it.
     bool hold_after_live = false;
     std::optional<std::uint64_t> live_seq;  // that message's reliable seq, once it passed
-    bool hold_all = false;                  // what the host sends waits for release()
-    int hellos = 0;                         // every Hello a client sent, passed on or not
-    int welcomes = 0;                       // every plain Welcome the host sent, passed on or not
+    // With hold_after_live: that k_delay_state waits too, and only k_game_events pass from it on.
+    bool events_overtake = false;
+    std::set<std::uint64_t> overtaking_fires;  // the rounds whose k_fire did
+    bool hold_all = false;                     // what the host sends waits for release()
+    int hellos = 0;                            // every Hello a client sent, passed on or not
+    int welcomes = 0;  // every plain Welcome the host sent, passed on or not
     PeerId last_peer = PeerId::k_none;
 
     void sendTo(PeerId peer, Bytes payload) override {
@@ -185,7 +190,20 @@ class ImpairedChannel final : public Channel {
             if (!decodeDelayState(entry.bytes).delayed) live_seq = entry.seq;
         }
         if (!live_seq) return false;
-        std::erase_if(bundle.entries, [&](ReliableEntry const& e) { return e.seq > *live_seq; });
+        std::erase_if(bundle.entries, [&](ReliableEntry const& e) {
+            if (!events_overtake) return e.seq > *live_seq;
+            if (e.seq < *live_seq) return false;
+            if (e.bytes.empty() ||
+                e.bytes.front() != static_cast<std::byte>(MessageType::k_game_events)) {
+                return true;
+            }
+            for (NetGameEvent const& event : decodeGameEvents(e.bytes)) {
+                if (event.kind == NetEventKind::k_fire) {
+                    overtaking_fires.insert(event.projectile_id);
+                }
+            }
+            return false;
+        });
         payload = encodeReliableBundle(bundle);
         return false;
     }
@@ -643,6 +661,42 @@ TEST_F(DelayedClientTest, ChatAndSoundsComeWithTheirPictureAndAPrivateLineAtOnce
     SessionView const v = c.view();
     EXPECT_TRUE(showsLine(v, "for you alone")) << "the live lines stay beside the streamed ones";
     EXPECT_GE(tickShown(v).value_or(0), *m_fire_from - 1) << "the sound came before its picture";
+}
+
+// Shots of the live match that arrive while the client is still delayed show once it is live: not
+// before, and not lost.
+TEST_F(DelayedClientTest, LiveShotsThatOvertakeTheEndOfTheDelayShowAfterIt) {
+    startHost(k_delay_s);
+    warm(300);
+    Client& c = startClient();
+    ASSERT_TRUE(until([&] { return hasDelayedPicture(c.view()); }));
+    m_link->hold_after_live = true;
+    m_link->events_overtake = true;
+    c.join(1);
+    ASSERT_TRUE(until([&] { return m_link->live_seq.has_value(); })) << "setup: never live";
+    m_fire_from = now();
+    ASSERT_TRUE(until([&] { return !m_link->overtaking_fires.empty(); }))
+        << "setup: no shot overtook the end of the delay";
+    m_fire_from.reset();
+    run(5);  // the shots have reached the client, and no later one stands in for them
+    std::set<std::uint64_t> const early = m_link->overtaking_fires;
+    ASSERT_TRUE(c.view().delay.delayed) << "setup: the client knows of no live match yet";
+
+    std::set<std::uint64_t> seen;
+    auto const note = [&] {
+        SessionView const v = c.view();
+        for (ProjectileState const& p : *v.projectiles) seen.insert(p.spawn.id);
+        for (EndedRound const& r : *v.ended_rounds) seen.insert(r.id);
+    };
+    note();
+    EXPECT_TRUE(seen.empty()) << "a live shot showed in the delayed picture";
+    m_link->hold_after_live = false;
+    EXPECT_TRUE(until([&] {
+        note();
+        return std::ranges::includes(seen, early);
+    })) << seen.size()
+        << " rounds seen, " << early.size() << " came early";
+    EXPECT_FALSE(c.view().delay.delayed);
 }
 
 // --- picking a team, spawning, spectating again --------------------------------------------------

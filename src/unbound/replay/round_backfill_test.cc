@@ -19,6 +19,7 @@
 #include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/sync/byte_delta.hpp"
 #include "src/unbound/sync/serialization.hpp"
+#include "src/unbound/testing/launch_relative.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
@@ -369,6 +370,41 @@ TEST(BackfillRoundsTest, TheFirstEndEventInFileOrderAtOrAfterTheFireCounts) {
                          event(NetEventKind::k_despawn, k_t0 + 8, 42, first),
                          event(NetEventKind::k_explosion, k_t0 + 4, 42, pointMm(7, 7, 7))});
     expectUnseenOnSegment(backfillRounds(b.replay()), 8, first);
+}
+
+TEST(BackfillRoundsTest, AnEndRelativeToItsLaunchFillsLikeTheAbsoluteEnd) {
+    Vec3Point<ExactLength> const at = pointMm(1800, 4000, -1400);
+    NetGameEvent const fired = event(NetEventKind::k_fire, k_t0, 42, k_muzzle);
+    NetGameEvent const ended = event(NetEventKind::k_despawn, k_t0 + 8, 42, at);
+    Builder absolute = unseen();
+    absolute.events(k_t0 + 12, {ended});
+    Builder relative = unseen();
+    relative.events(k_t0 + 12, {unbound::testing::relativeToLaunch(ended, fired)});
+
+    BackfillResult const out = backfillRounds(relative.replay());
+    expectUnseenOnSegment(out, 8, at);
+    std::vector<WorldState> const got = worldsOf(out.replay);
+    std::vector<WorldState> const want = worldsOf(backfillRounds(absolute.replay()).replay);
+    ASSERT_EQ(got.size(), want.size());
+    WorldPresentation const presentation;
+    for (std::size_t i = 0; i < want.size(); ++i) {
+        EXPECT_EQ(serializeWorldState(got[i], k_world_sections, &presentation),
+                  serializeWorldState(want[i], k_world_sections, &presentation))
+            << "world " << i;
+    }
+}
+
+TEST(BackfillRoundsTest, AnEndWithoutAPlaceIsNoAnchorAndTheNextEndCounts) {
+    NetGameEvent const lost = unbound::testing::withoutPlace(
+        event(NetEventKind::k_despawn, k_t0 + 8, 42, pointMm(9, 9, 9)));
+    Builder only_lost = unseen();
+    only_lost.events(k_t0 + 12, {lost});
+    expectUnchanged(only_lost.replay());
+
+    Vec3Point<ExactLength> const at = pointMm(1800, 4000, -1400);
+    Builder then_placed = unseen();
+    then_placed.events(k_t0 + 12, {lost, event(NetEventKind::k_explosion, k_t0 + 6, 42, at)});
+    expectUnseenOnSegment(backfillRounds(then_placed.replay()), 6, at);
 }
 
 TEST(BackfillRoundsTest, AnUnseenRoundTakesItsIdentityFromTheFireAndItsTeamFromTheRecord) {

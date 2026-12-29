@@ -53,7 +53,8 @@ struct ModelRenderResult {
 ///      another version; "version: unknown (yours <C>)" when info.version is nullopt;
 ///      V = formatGameVersion(*info.version), C = formatGameVersion(k_game_version);
 ///   3. "map: <map_name>";
-///   4. "players: <player_count>/<max_players>" (decimal).
+///   4. "players: <player_count>/<max_players>" (decimal), followed by
+///      ", spectators: <spectator_count>/<max_spectators>" when either of these two is above 0.
 /// \detail The page disables Connect while the last answer starts with "other version:" or
 ///   "full:". Pure.
 /// \pre `!info.version || isValidGameVersion(*info.version)` (decodeServerInfo guarantees it).
@@ -239,7 +240,10 @@ struct ModelRenderResult {
 //                                 on the posted file parsed over the defaults: a
 //                                 FOV key missing from the file counts as its
 //                                 default, so a file holding only
-//                                 fov_min_deg = 100 warns with (100, 90, 110); a hud
+//                                 fov_min_deg = 100 warns with (100, 90, 110); a
+//                                 server save also warns when the places do not
+//                                 fit, connectionLimitWarning, checked on the
+//                                 posted file parsed over the defaults; a hud
 //                                 save also lists both layouts' grammar errors;
 //                                 the file is saved regardless). The body is
 //                                 written as sent, with one exception: a player

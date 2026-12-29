@@ -11,11 +11,11 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
-#include <map>
 #include <memory>
 #include <numbers>
 #include <optional>
 #include <random>
+#include <set>
 #include <string>
 #include <thread>
 #include <unordered_set>
@@ -32,21 +32,20 @@
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/peer.hpp"
+#include "src/unbound/net/reliable_bundle.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
-#include "src/unbound/net/snapshot_baselines.hpp"
-#include "src/unbound/net/snapshot_intake.hpp"
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/replay/recording_session.hpp"
 #include "src/unbound/replay/replay_codec.hpp"
 #include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/rules/spawn_state.hpp"
+#include "src/unbound/server/beam_shots.hpp"
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/server/input_timing.hpp"
 #include "src/unbound/server/server_command.hpp"
 #include "src/unbound/shell/connect_progress.hpp"
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/sync/record_delta.hpp"
-#include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/sync/snapshot_records.hpp"
 #include "src/unbound/testing/agent_fixtures.hpp"
 #include "src/unbound/world/chat.hpp"
@@ -915,12 +914,10 @@ TEST(SessionNetTest, ABodilessSpectatorStillReceivesReliableGameEvents) {
         << "a bodiless spectator never received a single reliable game event";
 }
 
-// Explosions do not blink: GameHost's two-tier snapshot cadence (server/game_host.cpp's
-// k_full_snapshot_period) sends a FULL snapshot at only ~5 Hz -- too sparse
-// to drive a delayed playback buffer sized for the 20 Hz lean cadence, so remote
-// explosions ride the reliable k_explosion event stream (client/
-// proves the explosion stays renderable across a long stretch where no
-// snapshot (full or lean) ever arrives.
+// Explosions do not blink: a joined client's snapshots carry none, so remote
+// explosions ride the reliable k_explosion event stream into the client's
+// RemoteExplosionFeed. This proves the explosion stays renderable across a
+// long stretch where no snapshot ever arrives.
 TEST(SessionNetTest, EventDeliveredExplosionStaysRenderableWithNoSnapshots) {
     constexpr std::int64_t k_tick_ns = 10'000'000;  // 100 Hz, matches the sim
 
@@ -1766,59 +1763,12 @@ TEST(SpawnRequestForSmokeTest, JoinerSpawnsOnTheHostWithANonDefaultThrowable) {
 
 // Marker reproduction: the host's own ego places a marker while a REAL
 // runClientThread joiner (over loopback UDP) is alive, spawn-held after a death, bodiless on the
-// spawn screen, or spectating. From the placement on, the host's link withholds every FULL
-// snapshot (raw or delta) from the joiner, so only lean snapshots can carry the marker; its id
-// must reach the joiner's PUBLISHED SessionView::deployables (what it renders) within
-// 2 x GameHost::k_full_snapshot_period snapshots. A lean apply must not restore the
-// joiner's predicted deployables, or the marker would not show until a full snapshot (or a
-// respawn's Welcome) arrived.
+// spawn screen, or spectating. The marker's id must reach the joiner's PUBLISHED
+// SessionView::deployables (what it renders) within k_marker_snapshots cadence snapshots. An apply
+// must not restore the joiner's predicted deployables, or the marker would not show until a
+// respawn's Welcome arrived.
+constexpr int k_marker_snapshots = 8;
 enum class JoinerState { k_alive, k_spawn_held, k_no_body, k_spectating };
-
-/// \brief A server Channel that forwards everything except, while `withhold_full` is set, every
-///   part of a full snapshot (one carrying every section).
-/// \detail A peer's snapshot tick is told full or lean by decoding its part 0 against every
-///   complete snapshot the host sent that peer, withheld or not, remembered per peer.
-class FullSnapshotWithholdingChannel final : public Channel {
-   public:
-    explicit FullSnapshotWithholdingChannel(Channel& inner) : m_inner(inner) {}
-    bool withhold_full = false;
-
-    void sendTo(PeerId peer, std::vector<std::byte> payload) override {
-        if (isFullSnapshot(m_sent[peer], payload) && withhold_full) return;
-        m_inner.sendTo(peer, std::move(payload));
-    }
-    // Forwarded untouched: GameHost::tick() sends each joiner ITS snapshot by sendTo, never by
-    // broadcast.
-    void broadcast(std::vector<std::byte> payload) override {
-        m_inner.broadcast(std::move(payload));
-    }
-    std::vector<Datagram> receive() override { return m_inner.receive(); }
-    void disconnect(PeerId peer) override { m_inner.disconnect(peer); }
-
-   private:
-    /// \brief What the host sent one peer: its parts and baselines, and each tick's kind.
-    struct SentSnapshots {
-        SnapshotIntake intake;
-        std::map<std::int64_t, bool> full;
-    };
-
-    static bool isFullSnapshot(SentSnapshots& sent, std::vector<std::byte> const& payload) {
-        if (messageType(payload) != MessageType::k_snapshot_part) return false;
-        SnapshotPartHeader const header = decodeSnapshotPartHeader(payload);
-        sent.intake.add(payload);
-        if (header.index == 0) {
-            std::optional<ReceivedSnapshot> const decoded =
-                sent.intake.takeNewest(header.tick_ns - 1);
-            sent.full[header.tick_ns] =
-                decoded && toNanos(decoded->world.tick) == header.tick_ns &&
-                hasSection(decoded->sections, SnapshotSections::k_projectiles);
-        }
-        (void)sent.intake.rememberComplete();
-        return sent.full[header.tick_ns];
-    }
-    Channel& m_inner;
-    std::map<PeerId, SentSnapshots> m_sent;
-};
 
 void expectJoinerSeesHostMarker(JoinerState joiner_state) {
     std::optional<UdpChannel> udp;
@@ -1827,7 +1777,6 @@ void expectJoinerSeesHostMarker(JoinerState joiner_state) {
     } catch (std::exception const& e) {
         GTEST_SKIP() << "no loopback UDP here: " << e.what();
     }
-    FullSnapshotWithholdingChannel host_link(*udp);
 
     GameMap const map = makeFlatMap();
     Loadout const loadout = defaultLoadout(suit::SuitType::k_medium);
@@ -1840,7 +1789,7 @@ void expectJoinerSeesHostMarker(JoinerState joiner_state) {
     ego.live.arm.items_ready = armCapacity(ego.spawn.suit_type, ArmItem::k_marker_turret);
     initial_world.agents = {ego};
     GameHost host(
-        map, initial_world, &host_link,
+        map, initial_world, &*udp,
         [&map](Loadout const& l, double x, double y) {
             return makeSpawnState(map, x, y, l, 0 * ns);
         },
@@ -1923,7 +1872,6 @@ void expectJoinerSeesHostMarker(JoinerState joiner_state) {
             << "the joiner never respawned held";
     }
 
-    host_link.withhold_full = true;
     PlayerInputState held_throw;
     held_throw.intents.throw_held = true;
     held_throw.controls.aim_target =
@@ -1945,8 +1893,8 @@ void expectJoinerSeesHostMarker(JoinerState joiner_state) {
     host.setLocalInput(released);
 
     EXPECT_TRUE(pump_until([&] { return sees(*marker_id); },
-                           2 * GameHost::k_full_snapshot_period * k_test_snapshot_period_ticks))
-        << "the joiner's published view never showed the host's marker from lean snapshots";
+                           k_marker_snapshots * k_test_snapshot_period_ticks))
+        << "the joiner's published view never showed the host's marker from snapshots";
 }
 
 TEST(JoinerSeesHostDeployablesTest, AliveJoiner) {
@@ -2123,6 +2071,171 @@ TEST(ClientInputLeadSmokeTest, JoinerControlsArriveOnTimeBehindAFiftyMsEachWayLi
     std::optional<std::int64_t> const p50 = slackPercentileTicks(slack, 0.5);
     ASSERT_TRUE(p50.has_value());
     EXPECT_GE(*p50, 0) << "median uplink slack in ticks";
+}
+
+/// \brief A host Channel that notes the k_beam_hit messages it receives, by their stream seq.
+class BeamReportChannel final : public Channel {
+   public:
+    explicit BeamReportChannel(Channel& inner) : m_inner(inner) {}
+    std::set<std::uint64_t> beam_hits;
+
+    void sendTo(PeerId peer, std::vector<std::byte> payload) override {
+        m_inner.sendTo(peer, std::move(payload));
+    }
+    void broadcast(std::vector<std::byte> payload) override {
+        m_inner.broadcast(std::move(payload));
+    }
+    std::vector<Datagram> receive() override {
+        std::vector<Datagram> got = m_inner.receive();
+        for (Datagram const& d : got) {
+            if (d.bytes.empty() || messageType(d.bytes) != MessageType::k_reliable) continue;
+            for (ReliableEntry const& e : decodeReliableBundle(d.bytes).entries) {
+                if (!e.bytes.empty() && messageType(e.bytes) == MessageType::k_beam_hit) {
+                    beam_hits.insert(e.seq);
+                }
+            }
+        }
+        return got;
+    }
+    void disconnect(PeerId peer) override { m_inner.disconnect(peer); }
+
+   private:
+    Channel& m_inner;
+};
+
+/// \brief A REAL runClientThread joiner that shoots its arm weapon once at the host's ego, which
+///   stands still 20 m away; the host is paced at one tick per 10 ms.
+class BeamHitReportSmokeTest : public ::testing::Test {
+   protected:
+    void SetUp() override {
+        try {
+            m_udp.emplace(0);
+        } catch (std::exception const& e) {
+            GTEST_SKIP() << "no loopback UDP here: " << e.what();
+        }
+        m_link.emplace(*m_udp);
+    }
+
+    /// \brief Runs the host until `done()` or for `max_ticks`; returns done().
+    template <typename Done>
+    bool pumpUntil(Done done, int max_ticks) {
+        for (int i = 0; i < max_ticks; ++i) {
+            if (done()) return true;
+            std::this_thread::sleep_until(m_next);
+            m_next += std::chrono::milliseconds(10);
+            m_host->poll();
+            m_host->tick();
+            for (FireEvent const& f : m_host->events().fires) {
+                if (f.weapon == m_weapon) ++m_fired;
+            }
+            for (std::uint64_t const id : m_host->clientIds()) {
+                if (hitConfirmFor(m_host->events(), id)) ++m_hits;
+            }
+        }
+        return static_cast<bool>(done());
+    }
+
+    /// \brief The joiner spawns with `weapon` in its arm slot, draws it and fires once at the ego.
+    void shootOnceAtTheEgo(weapon::WeaponType weapon) {
+        m_weapon = weapon;
+        Loadout const loadout = withArm(suit::SuitType::k_medium, weapon);
+        ASSERT_TRUE(validateLoadout(loadout));
+        WorldState initial_world;
+        PlayerState ego = makeSpawnState(m_map, 20'000.0, 0.0, loadout, 0 * ns);
+        ego.spawn.agent_id = k_ego_agent_id;
+        initial_world.agents = {ego};
+        m_host.emplace(
+            m_map, initial_world, &*m_link,
+            [this](Loadout const& l, double x, double y) {
+                return makeSpawnState(m_map, x, y, l, 0 * ns);
+            },
+            k_test_history_capacity, k_test_snapshot_period_ticks);
+        m_respawn.publish(RespawnRequest{/*request_id=*/1,
+                                         makeSpawnState(m_map, 0.0, 0.0, loadout, 0 * ns), loadout,
+                                         Slice{}, Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false});
+        m_client = std::jthread(
+            runClientThread, &m_input, &m_view, &m_respawn, &m_identity, &m_team, &m_suicide,
+            &m_chat, &m_sounds, &m_scenes, &m_map, std::string("test"), std::string("127.0.0.1"),
+            m_udp->localPort(), PlayerIdentity{},
+            /*replay_buffer=*/nullptr, replay::Settings{},
+            /*playback_commands=*/nullptr, /*spawn_release_buffer=*/nullptr,
+            /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr, nullptr, nullptr);
+
+        m_next = std::chrono::steady_clock::now();
+        auto const slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
+        ASSERT_TRUE(pumpUntil([&] { return m_view.read().local.has_body; }, 500))
+            << "the joiner never spawned";
+        PlayerInputState in;
+        in.intents.select_slot = slot;
+        m_input.publish(in);
+        in.intents.select_slot.reset();
+        // Long enough to land from the flying start and to draw the arm weapon.
+        (void)pumpUntil([] { return false; }, 300);
+        ASSERT_EQ(m_view.read().local.state.live.slots.current, slot) << "test setup";
+
+        ASSERT_EQ(m_host->state().agents.front().spawn.agent_id, k_ego_agent_id) << "test setup";
+        Vec3Point<ExactLength> target = m_host->state().agents.front().live.body.position;
+        target.z += 900 * mm;
+        in.controls.aim_target = target;
+        in.controls.fire_held = true;
+        in.intents.fire_pressed = true;
+        m_input.publish(in);
+        in.controls.fire_held = false;
+        in.intents.fire_pressed = false;
+        m_input.publish(in);
+        ASSERT_TRUE(pumpUntil([&] { return m_fired > 0; }, 200)) << "the host never fired the shot";
+    }
+
+    GameMap const m_map = makeFlatMap();
+    std::optional<UdpChannel> m_udp;
+    std::optional<BeamReportChannel> m_link;
+    std::optional<GameHost> m_host;
+    weapon::WeaponType m_weapon = weapon::WeaponType::k_none;
+    // The host's shots of m_weapon.
+    int m_fired = 0;
+    // The ticks in which the host confirmed a hit of the joiner.
+    int m_hits = 0;
+    std::chrono::steady_clock::time_point m_next;
+    LatchedInputBuffer m_input;
+    SnapshotBuffer<SessionView> m_view;
+    SnapshotBuffer<RespawnRequest> m_respawn;
+    SnapshotBuffer<IdentityRequest> m_identity;
+    SnapshotBuffer<TeamRequest> m_team;
+    SnapshotBuffer<SuicideRequest> m_suicide;
+    SnapshotBuffer<ChatRequest> m_chat;
+    SoundQueue m_sounds;
+    SoundSceneQueue m_scenes;
+    // Last: joined (stop requested) before the buffers it reads die.
+    std::jthread m_client;
+};
+
+// The host counts the one shot as a hit on both sides, so the session sent its predicted hit.
+TEST_F(BeamHitReportSmokeTest, AJoinersRailgunHitOnTheHostsEgoCountsAsSeenByBoth) {
+    ASSERT_NO_FATAL_FAILURE(shootOnceAtTheEgo(weapon::WeaponType::k_railgun));
+    EXPECT_TRUE(pumpUntil([&] { return m_host->beamTally() != BeamTally{}; },
+                          static_cast<int>(k_beam_settle_ticks) + 100))
+        << "the shot was never judged";
+
+    BeamBin sum;
+    for (BeamBin const& bin : m_host->beamTally().bins) {
+        sum.both += bin.both;
+        sum.client_only += bin.client_only;
+        sum.server_only += bin.server_only;
+        sum.neither += bin.neither;
+    }
+    EXPECT_EQ(m_fired, 1);
+    EXPECT_EQ(sum, (BeamBin{.both = 1}));
+    EXPECT_EQ(m_host->beamTally().refused, 0U);
+    EXPECT_EQ(m_link->beam_hits.size(), 1U);
+}
+
+// The test above is the control: there the same channel sees the report.
+TEST_F(BeamHitReportSmokeTest, AHitOfAnotherArmWeaponIsNotReported) {
+    ASSERT_NO_FATAL_FAILURE(shootOnceAtTheEgo(weapon::WeaponType::k_disc_launcher_s));
+    ASSERT_TRUE(pumpUntil([&] { return m_hits > 0; }, 300)) << "test setup: it missed the ego";
+    (void)pumpUntil([] { return false; }, static_cast<int>(k_beam_settle_ticks) + 100);
+    EXPECT_TRUE(m_link->beam_hits.empty());
+    EXPECT_EQ(m_host->beamTally(), BeamTally{});
 }
 
 /// \brief A host Channel that counts every k_welcome it sends naming a real agent id and drops

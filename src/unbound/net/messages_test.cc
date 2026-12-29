@@ -16,6 +16,7 @@
 
 #include "gtest/gtest.h"
 #include "src/unbound/net/fragment.hpp"
+#include "src/unbound/net/reliable_ack.hpp"
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/sync/actions_batch.hpp"
 #include "src/unbound/sync/controls_batch.hpp"
@@ -39,6 +40,7 @@
 #include "unbound/game/poll_state.hpp"
 #include "unbound/game/voice_line.hpp"
 #include "unbound/kinematics/suit.hpp"
+#include "unbound/kinematics/tuning.hpp"
 #include "unbound/kinematics/weapon.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
@@ -92,6 +94,43 @@ TEST(MessagesTest, ServerFullFollowsTheCountAgainstTheLimit) {
     EXPECT_TRUE(serverFull(info));
     info.player_count = 9;
     EXPECT_TRUE(serverFull(info));
+}
+
+TEST(MessagesTest, ServerFullComparesTheSumOfPlayersAndSpectatorsWithTheSumOfPlaces) {
+    ServerInfoData info;
+    info.max_players = 4;
+    info.max_spectators = 2;
+    // Which places are taken does not matter, only how many.
+    for (int const players : {0, 1, 3, 4}) {
+        for (int const connections : {5, 6, 7}) {
+            info.player_count = static_cast<std::uint8_t>(players);
+            info.spectator_count = static_cast<std::uint8_t>(connections - players);
+            EXPECT_EQ(serverFull(info), connections >= 6)
+                << players << " players of " << connections << " connections";
+        }
+    }
+    // The sums do not wrap at a byte.
+    info = ServerInfoData{};
+    info.player_count = 200;
+    info.max_players = 200;
+    info.spectator_count = 99;
+    info.max_spectators = 100;
+    EXPECT_FALSE(serverFull(info));
+    info.spectator_count = 100;
+    EXPECT_TRUE(serverFull(info));
+}
+
+TEST(MessagesTest, ServerFullIsNeverTrueWithoutAPlayerLimit) {
+    ServerInfoData info;
+    info.max_players = 0;
+    for (int const count : {0, 1, 255}) {
+        for (int const places : {0, 1, 255}) {
+            info.player_count = static_cast<std::uint8_t>(count);
+            info.spectator_count = static_cast<std::uint8_t>(count);
+            info.max_spectators = static_cast<std::uint8_t>(places);
+            EXPECT_FALSE(serverFull(info)) << count << " of each, " << places << " places";
+        }
+    }
 }
 
 // A Welcome for a crowded world (16 agents, each with every rope pivot live, and 128
@@ -350,19 +389,46 @@ std::vector<PlayerControls> sampleControls() {
     return {a, b};
 }
 
-TEST(MessagesTest, InputsAreTheTypeByteTheSizedControlsBatchThenTheActionPart) {
+// The acks of a k_inputs datagram as its documented layout spells them: the ack unit, then the
+// snapshot tick as a count of physics ticks plus one, 0 for none.
+std::vector<std::byte> ackBytes(UplinkAcks const& acks) {
+    std::vector<std::byte> out;
+    appendReliableAck(out, acks.reliable);
+    appendVarint(out, acks.snapshot_tick_ns ? 1 + static_cast<std::uint64_t>(
+                                                      *acks.snapshot_tick_ns / k_physics_tick_ns)
+                                            : 0);
+    return out;
+}
+
+// Acks that take the most bytes the format allows.
+UplinkAcks largestAcks() {
+    constexpr std::int64_t k_last_tick =
+        std::numeric_limits<std::int64_t>::max() / k_physics_tick_ns;
+    return {.reliable = {.epoch = ~std::uint32_t{0},
+                         .ack = ~std::uint64_t{0},
+                         .received_mask = ~std::uint32_t{0}},
+            .snapshot_tick_ns = k_last_tick * k_physics_tick_ns};
+}
+
+// Where the length of the controls batch starts in encodeInputs(controls) (default acks).
+std::size_t controlsLengthAt() { return 1 + ackBytes({}).size(); }
+
+TEST(MessagesTest, InputsAreTheTypeByteTheAcksTheSizedControlsBatchThenTheActionPart) {
     for (std::vector<PlayerControls> const& controls :
          {std::vector<PlayerControls>{}, sampleControls()}) {
-        std::vector<std::byte> const dg = encodeInputs(controls);
-        ASSERT_FALSE(dg.empty());
-        EXPECT_EQ(messageType(dg), MessageType::k_inputs);
-        std::vector<std::byte> const batch = encodeControlsBatch(controls);
-        std::vector<std::byte> want;
-        appendVarint(want, batch.size());
-        want.insert(want.end(), batch.begin(), batch.end());
-        std::vector<std::byte> const action_part = encodeActionsBatch({}, 0);
-        want.insert(want.end(), action_part.begin(), action_part.end());
-        EXPECT_EQ(std::vector<std::byte>(dg.begin() + 1, dg.end()), want);
+        for (UplinkAcks const& acks :
+             {UplinkAcks{}, UplinkAcks{.snapshot_tick_ns = 0}, largestAcks()}) {
+            std::vector<std::byte> const dg = encodeInputs(controls, {}, 0, acks);
+            ASSERT_FALSE(dg.empty());
+            EXPECT_EQ(messageType(dg), MessageType::k_inputs);
+            std::vector<std::byte> const batch = encodeControlsBatch(controls);
+            std::vector<std::byte> want = ackBytes(acks);
+            appendVarint(want, batch.size());
+            want.insert(want.end(), batch.begin(), batch.end());
+            std::vector<std::byte> const action_part = encodeActionsBatch({}, 0);
+            want.insert(want.end(), action_part.begin(), action_part.end());
+            EXPECT_EQ(std::vector<std::byte>(dg.begin() + 1, dg.end()), want);
+        }
     }
 }
 
@@ -380,7 +446,7 @@ TEST(MessagesTest, InputsWithAPayloadTheBatchDecoderRejectsAreRejected) {
     std::vector<std::byte> cut(good.begin(), good.end() - 1);
     EXPECT_THROW((void)decodeInputs(cut), std::runtime_error);
     std::vector<std::byte> overlong = good;
-    overlong[1] = std::byte{0x7F};
+    overlong[controlsLengthAt()] = std::byte{0x7F};
     EXPECT_THROW((void)decodeInputs(overlong), std::runtime_error);
     std::vector<std::byte> type_only(good.begin(), good.begin() + 1);
     EXPECT_THROW((void)decodeInputs(type_only), std::runtime_error);
@@ -445,11 +511,13 @@ void expectSameControls(std::vector<PlayerControls> const& got,
 
 // The datagram encodeInputs would build if it carried exactly `carried` (the documented layout).
 std::size_t inputsSize(std::vector<PlayerControls> const& controls,
-                       std::span<AgentAction const> carried, std::uint32_t generation) {
+                       std::span<AgentAction const> carried, std::uint32_t generation,
+                       UplinkAcks const& acks = {}) {
     std::vector<std::byte> const batch = encodeControlsBatch(controls);
     std::vector<std::byte> c;
     appendVarint(c, batch.size());
-    return 1 + c.size() + batch.size() + encodeActionsBatch(carried, generation).size();
+    return 1 + ackBytes(acks).size() + c.size() + batch.size() +
+           encodeActionsBatch(carried, generation).size();
 }
 
 // Eight controls whose every field differs from its predecessor's.
@@ -508,10 +576,12 @@ std::vector<AgentAction> wideRuns(int runs, int per_run) {
 
 TEST(MessagesTest, InputsCarryTheLongestPrefixOfWholeRunsWithinTheBudget) {
     std::vector<PlayerControls> const controls = wideControls();
-    for (int per_run : {1, 3, 7}) {
+    for (auto const& [per_run, acks] :
+         {std::pair{1, UplinkAcks{}}, std::pair{3, UplinkAcks{}}, std::pair{7, UplinkAcks{}},
+          std::pair{1, largestAcks()}, std::pair{3, largestAcks()}}) {
         SCOPED_TRACE(per_run);
         std::vector<AgentAction> const actions = wideRuns(60, per_run);
-        std::vector<std::byte> const dg = encodeInputs(controls, actions, 5);
+        std::vector<std::byte> const dg = encodeInputs(controls, actions, 5, acks);
         InputsMessage const got = decodeInputsMessage(dg);
         std::size_t const n = got.actions.size();
         ASSERT_GT(n, std::size_t{0});
@@ -519,12 +589,13 @@ TEST(MessagesTest, InputsCarryTheLongestPrefixOfWholeRunsWithinTheBudget) {
         ASSERT_EQ(n % static_cast<std::size_t>(per_run), 0U) << "whole runs only";
         expectSameActions(got.actions, std::span<AgentAction const>(actions).first(n));
         EXPECT_EQ(got.map_generation, 5U);
+        EXPECT_EQ(got.acks, acks);
         if (n > static_cast<std::size_t>(per_run)) {
             EXPECT_LE(dg.size(), k_max_whole_payload_bytes);
         }
         std::span<AgentAction const> const longer =
             std::span<AgentAction const>(actions).first(n + static_cast<std::size_t>(per_run));
-        EXPECT_TRUE(inputsSize(controls, longer, 5) > k_max_whole_payload_bytes ||
+        EXPECT_TRUE(inputsSize(controls, longer, 5, acks) > k_max_whole_payload_bytes ||
                     longer.size() > k_max_actions_per_inputs)
             << "the next run would have fit";
     }
@@ -551,16 +622,16 @@ TEST(MessagesTest, InputsWithTheControlsLengthPastTheEndAreRejected) {
     ASSERT_LT(batch.size(), std::size_t{127}) << "test setup: c is one byte";
     EXPECT_NO_THROW((void)decodeInputsMessage(good));
     std::vector<std::byte> bad = good;
-    bad[1] = static_cast<std::byte>(good.size());  // c beyond the bytes left
+    bad[controlsLengthAt()] = static_cast<std::byte>(good.size());  // c beyond the bytes left
     EXPECT_THROW((void)decodeInputsMessage(bad), std::runtime_error);
 }
 
 TEST(MessagesTest, InputsWhoseControlsBatchTheCodecRejectsAreRejected) {
     std::vector<std::byte> const good = encodeInputs(sampleControls(), {}, 3);
     EXPECT_NO_THROW((void)decodeInputsMessage(good));
-    // c bytes [2, 2 + c): n, then the first entry's flags; set a reserved flag bit there.
+    // Behind the length: n, then the first entry's flags; set a reserved flag bit there.
     std::vector<std::byte> bad = good;
-    bad[3] = bad[3] | std::byte{0x80};
+    bad[controlsLengthAt() + 2] |= std::byte{0x80};
     EXPECT_THROW((void)decodeInputsMessage(bad), std::runtime_error);
     EXPECT_THROW((void)decodeInputs(bad), std::runtime_error);
 }
@@ -578,6 +649,120 @@ TEST(MessagesTest, InputsWithAValidControlsBatchAndAMalformedActionPartAreReject
     std::vector<std::byte> no_part(good.begin(),
                                    good.begin() + static_cast<std::ptrdiff_t>(action_at));
     EXPECT_THROW((void)decodeInputsMessage(no_part), std::runtime_error);
+}
+
+// --- the acks of a k_inputs ---------------------------------------------------------------------
+
+TEST(MessagesTest, InputsRoundTripEveryClassOfAcks) {
+    std::vector<UplinkAcks> cases{UplinkAcks{}, largestAcks()};
+    for (std::uint32_t epoch : {0U, ~0U}) cases.push_back({.reliable = {.epoch = epoch}});
+    for (std::uint64_t ack :
+         {std::uint64_t{0}, std::uint64_t{127}, std::uint64_t{128}, ~std::uint64_t{0}}) {
+        cases.push_back({.reliable = {.ack = ack}});
+    }
+    for (std::uint32_t mask : {0U, 1U, ~0U}) cases.push_back({.reliable = {.received_mask = mask}});
+    for (std::int64_t tick_ns :
+         {std::int64_t{0}, k_physics_tick_ns, *largestAcks().snapshot_tick_ns}) {
+        cases.push_back({.snapshot_tick_ns = tick_ns});
+    }
+    std::vector<AgentAction> const actions{inputsAction(ActionKind::k_jump, 8, 41)};
+    for (std::size_t i = 0; i < cases.size(); ++i) {
+        SCOPED_TRACE(i);
+        for (bool const with_controls : {false, true}) {
+            for (bool const with_actions : {false, true}) {
+                std::vector<PlayerControls> const controls =
+                    with_controls ? sampleControls() : std::vector<PlayerControls>{};
+                std::span<AgentAction const> const sent =
+                    with_actions ? std::span<AgentAction const>(actions)
+                                 : std::span<AgentAction const>{};
+                InputsMessage const got =
+                    decodeInputsMessage(encodeInputs(controls, sent, 9, cases[i]));
+                EXPECT_EQ(got.acks, cases[i]);
+                EXPECT_EQ(got.map_generation, 9U);
+                expectSameControls(got.controls, controls);
+                expectSameActions(got.actions, sent);
+            }
+        }
+    }
+}
+
+TEST(MessagesTest, NoSnapshotTickAndTickZeroAreToldApart) {
+    EXPECT_FALSE(decodeInputsMessage(encodeInputs({})).acks.snapshot_tick_ns.has_value());
+    EXPECT_EQ(
+        decodeInputsMessage(encodeInputs({}, {}, 0, {.snapshot_tick_ns = 0})).acks.snapshot_tick_ns,
+        std::optional<std::int64_t>{0});
+}
+
+TEST(MessagesTest, TheAcksOfAnInputsTakeAtMostTheirBound) {
+    std::size_t const without_acks = inputsSize({}, {}, 0) - ackBytes({}).size();
+    for (UplinkAcks const& acks : {UplinkAcks{}, largestAcks()}) {
+        EXPECT_LE(encodeInputs({}, {}, 0, acks).size() - without_acks, k_uplink_acks_max_bytes);
+    }
+}
+
+TEST(MessagesTest, EveryProperPrefixOfAnInputsAndATrailingByteAreRejected) {
+    std::vector<AgentAction> const actions{inputsAction(ActionKind::k_jump, 8, 41)};
+    std::vector<std::byte> dg = encodeInputs(sampleControls(), actions, 9, largestAcks());
+    ASSERT_NO_THROW((void)decodeInputsMessage(dg));
+    for (std::size_t n = 1; n < dg.size(); ++n) {
+        std::vector<std::byte> const cut(dg.begin(), dg.begin() + static_cast<std::ptrdiff_t>(n));
+        EXPECT_THROW((void)decodeInputsMessage(cut), std::runtime_error) << n << " bytes";
+    }
+    dg.push_back(std::byte{0});
+    EXPECT_THROW((void)decodeInputsMessage(dg), std::runtime_error);
+}
+
+// A k_inputs without controls and actions whose three ack varints are the given bytes.
+std::vector<std::byte> inputsWithAckVarints(std::vector<std::byte> const& ack,
+                                            std::vector<std::byte> const& mask,
+                                            std::vector<std::byte> const& snapshot) {
+    std::vector<std::byte> const plain = encodeInputs({});
+    std::vector<std::byte> dg(plain.begin(), plain.begin() + 5);  // the type byte and the epoch
+    for (std::vector<std::byte> const* field : {&ack, &mask, &snapshot}) {
+        dg.insert(dg.end(), field->begin(), field->end());
+    }
+    dg.insert(dg.end(), plain.begin() + static_cast<std::ptrdiff_t>(controlsLengthAt()),
+              plain.end());
+    return dg;
+}
+
+std::vector<std::byte> varintBytes(std::uint64_t v) {
+    std::vector<std::byte> out;
+    appendVarint(out, v);
+    return out;
+}
+
+TEST(MessagesTest, InputsWithAMalformedAckVarintAreRejected) {
+    std::vector<std::byte> const zero = varintBytes(0);
+    std::vector<std::byte> overlong(k_max_varint_bytes, std::byte{0x80});
+    overlong.push_back(std::byte{0});
+    ASSERT_NO_THROW((void)decodeInputsMessage(inputsWithAckVarints(zero, zero, zero)));
+    EXPECT_THROW((void)decodeInputsMessage(inputsWithAckVarints(overlong, zero, zero)),
+                 std::runtime_error);
+    EXPECT_THROW((void)decodeInputsMessage(inputsWithAckVarints(zero, overlong, zero)),
+                 std::runtime_error);
+    EXPECT_THROW((void)decodeInputsMessage(inputsWithAckVarints(zero, zero, overlong)),
+                 std::runtime_error);
+}
+
+TEST(MessagesTest, InputsWithAnAckFieldPastItsRangeAreRejected) {
+    std::vector<std::byte> const zero = varintBytes(0);
+    std::uint64_t const widest_mask = ~std::uint32_t{0};
+    EXPECT_NO_THROW(
+        (void)decodeInputsMessage(inputsWithAckVarints(zero, varintBytes(widest_mask), zero)));
+    EXPECT_THROW(
+        (void)decodeInputsMessage(inputsWithAckVarints(zero, varintBytes(widest_mask + 1), zero)),
+        std::runtime_error);
+
+    std::uint64_t const last =
+        1 +
+        static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max() / k_physics_tick_ns);
+    EXPECT_NO_THROW((void)decodeInputsMessage(inputsWithAckVarints(zero, zero, varintBytes(last))));
+    for (std::uint64_t s : {last + 1, ~std::uint64_t{0}}) {
+        EXPECT_THROW((void)decodeInputsMessage(inputsWithAckVarints(zero, zero, varintBytes(s))),
+                     std::runtime_error)
+            << s;
+    }
 }
 
 TEST(MessagesTest, InputsMessageWithAWrongTypeByteIsRejected) {
@@ -761,14 +946,6 @@ TEST(MessagesTest, RejectsEmptyAndWrongType) {
     std::vector<std::byte> const hello = encodeHello();
     EXPECT_THROW(decodeSnapshot(hello), std::runtime_error);  // hello decoded as snapshot
     EXPECT_THROW(decodeWelcomeWorld(hello), std::runtime_error);
-}
-
-TEST(MessagesTest, SnapshotAckRoundTrip) {
-    std::vector<std::byte> const ack = encodeSnapshotAck(5'550'000'000LL);
-    EXPECT_EQ(messageType(ack), MessageType::k_snapshot_ack);
-    EXPECT_EQ(decodeSnapshotAck(ack), 5'550'000'000LL);
-
-    EXPECT_THROW(decodeSnapshotAck(encodeHello()), std::runtime_error);
 }
 
 TEST(MessagesTest, PlayerInfoAndRosterRoundTrip) {
@@ -3053,7 +3230,14 @@ TEST(SnapshotPartTest, RejectsADatagramOneByteShortOfTheHeader) {
     expectPartRejected(dg);
 }
 
-TEST(SnapshotPartTest, RejectsARoundsBaseWithoutABase) { expectPartRejected(partWithByte(1, 2)); }
+// The header has no base and is otherwise well formed.
+TEST(SnapshotPartTest, RejectsFlagsBitOneWithoutBitZero) {
+    std::vector<std::byte> dg =
+        encodeSnapshotPart({.tick_ns = 20, .index = 1, .count = 3}, someDelta());
+    ASSERT_NO_THROW((void)decodeSnapshotPartHeader(dg));
+    dg.at(1) |= std::byte{2};
+    expectPartRejected(dg);
+}
 
 TEST(SnapshotPartTest, RejectsCountZero) { expectPartRejected(partWithByte(6, 0)); }
 
@@ -3140,8 +3324,8 @@ TEST(SnapshotPartTest, HeaderBytesDoNotDependOnIndexOrCount) {
     }
 }
 
-/// Every varint at its longest: zigzag tick, base difference and rounds base difference of 10
-/// bytes, actions_received + 1 of 10 bytes, generation of 5 bytes, uplink slack of 2 bytes.
+/// Every varint at its longest: zigzag tick and base difference of 10 bytes,
+/// actions_received + 1 of 10 bytes, generation of 5 bytes, uplink slack of 2 bytes.
 SnapshotPartHeader extremePartHeader() {
     return {.tick_ns = std::numeric_limits<std::int64_t>::min(),
             .base_tick_ns = 0,
@@ -3149,7 +3333,6 @@ SnapshotPartHeader extremePartHeader() {
             .index = 254,
             .count = 255,
             .map_generation = UINT32_MAX,
-            .rounds_base_tick_ns = 0,
             .uplink_slack_ticks = -127};
 }
 
@@ -3160,7 +3343,7 @@ TEST(SnapshotPartTest, AnExtremeHeaderAttainsTheMaximum) {
 }
 
 TEST(SnapshotPartTest, RejectsEachUndefinedFlagsBit) {
-    for (int bit = 3; bit <= 7; ++bit) {
+    for (int bit : {1, 3, 4, 5, 6, 7}) {
         SCOPED_TRACE(bit);
         // partWithByte's header has a base, so bit 0 stays set.
         expectPartRejected(partWithByte(1, 1 | (1 << bit)));
@@ -3194,112 +3377,6 @@ TEST(SnapshotPartTest, RejectsAnElevenByteVarint) {
     std::vector<std::byte> dg = encodeSnapshotPart({.tick_ns = 0, .index = 0, .count = 1}, {});
     ASSERT_EQ(dg.at(2), std::byte{0});
     dg.insert(dg.begin() + 2, 10, std::byte{0x80});
-    expectPartRejected(dg);
-}
-
-/// Headers naming a rounds base across its classes: ticks at 0, a match tick, negative and both
-/// extremes; a base equal to, older than and at the opposite extreme from the tick; a rounds base
-/// equal to the tick, equal to the base, older, newer and at the opposite extreme from the tick.
-std::vector<SnapshotPartHeader> roundsBaseMatrix() {
-    constexpr std::int64_t k_lo = std::numeric_limits<std::int64_t>::min();
-    constexpr std::int64_t k_hi = std::numeric_limits<std::int64_t>::max();
-    std::vector<SnapshotPartHeader> out;
-    for (std::int64_t const tick :
-         {std::int64_t{0}, std::int64_t{150'000'000}, std::int64_t{-12345}, k_hi, k_lo}) {
-        std::int64_t const opposite = tick < 0 ? k_hi : k_lo;
-        std::int64_t const older = tick == k_lo ? tick : tick - 1;
-        std::int64_t const newer = tick == k_hi ? tick : tick + 1;
-        for (std::int64_t const base : {tick, older, opposite}) {
-            for (std::int64_t const rounds : {tick, base, older, newer, opposite}) {
-                for (std::uint32_t const generation : {std::uint32_t{0}, UINT32_MAX}) {
-                    out.push_back({.tick_ns = tick,
-                                   .base_tick_ns = base,
-                                   .actions_received = 9,
-                                   .index = 1,
-                                   .count = 3,
-                                   .map_generation = generation,
-                                   .rounds_base_tick_ns = rounds});
-                }
-            }
-        }
-    }
-    return out;
-}
-
-TEST(SnapshotPartRoundsBaseTest, RoundTripsWithEveryOtherFieldUnchanged) {
-    for (SnapshotPartHeader const& h : roundsBaseMatrix()) {
-        SCOPED_TRACE(testing::Message() << h.tick_ns << " " << *h.base_tick_ns << " "
-                                        << *h.rounds_base_tick_ns << " " << h.map_generation);
-        std::vector<std::byte> const dg = encodeSnapshotPart(h, someDelta());
-        EXPECT_EQ(decodeSnapshotPartHeader(dg), h);
-        EXPECT_EQ(decodeSnapshotPartDelta(dg), someDelta());
-    }
-}
-
-TEST(SnapshotPartRoundsBaseTest, HeaderBytesAreExactIndependentOfIndexAndWithinTheMaximum) {
-    for (SnapshotPartHeader h : roundsBaseMatrix()) {
-        SCOPED_TRACE(testing::Message() << h.tick_ns << " " << *h.rounds_base_tick_ns);
-        std::size_t const bytes = snapshotPartHeaderBytes(h);
-        EXPECT_EQ(bytes, encodeSnapshotPart(h, someDelta()).size() - someDelta().size());
-        EXPECT_LE(bytes, k_snapshot_part_header_max_bytes);
-        for (auto const [index, count] : {std::pair{0, 1}, std::pair{254, 255}}) {
-            h.index = static_cast<std::uint8_t>(index);
-            h.count = static_cast<std::uint8_t>(count);
-            EXPECT_EQ(snapshotPartHeaderBytes(h), bytes);
-            EXPECT_EQ(encodeSnapshotPart(h, {}).size(), bytes);
-        }
-    }
-}
-
-TEST(SnapshotPartRoundsBaseTest, NamingARoundsBaseMakesTheHeaderLarger) {
-    for (SnapshotPartHeader const& h : roundsBaseMatrix()) {
-        SnapshotPartHeader without = h;
-        without.rounds_base_tick_ns.reset();
-        EXPECT_GT(snapshotPartHeaderBytes(h), snapshotPartHeaderBytes(without));
-    }
-}
-
-TEST(SnapshotPartRoundsBaseTest, TheFieldFollowsTheGenerationAndSetsFlagsBitOne) {
-    for (SnapshotPartHeader const& h : roundsBaseMatrix()) {
-        SnapshotPartHeader without = h;
-        without.rounds_base_tick_ns.reset();
-        std::vector<std::byte> const with_bytes = encodeSnapshotPart(h, {});
-        std::vector<std::byte> const without_bytes = encodeSnapshotPart(without, {});
-        ASSERT_LT(without_bytes.size(), with_bytes.size());
-        std::vector<std::byte> prefix(
-            with_bytes.begin(),
-            with_bytes.begin() + static_cast<std::ptrdiff_t>(without_bytes.size()));
-        EXPECT_EQ(std::to_integer<int>(prefix.at(1)) & 2, 2);
-        prefix.at(1) &= std::byte{0xFD};
-        EXPECT_EQ(prefix, without_bytes);
-    }
-}
-
-/// A header without a rounds base, encoded with no delta, so map_generation is its last byte.
-std::vector<std::byte> partEndingAtTheGeneration(bool with_base) {
-    SnapshotPartHeader h{.tick_ns = 20, .index = 0, .count = 1};
-    if (with_base) h.base_tick_ns = 10;
-    return encodeSnapshotPart(h, {});
-}
-
-TEST(SnapshotPartRoundsBaseTest, RejectsBitOneWithoutBitZeroOtherwiseWellFormed) {
-    std::vector<std::byte> dg = partEndingAtTheGeneration(false);
-    dg.at(1) |= std::byte{2};
-    appendVarint(dg, std::uint64_t{2});  // a well-formed rounds base field
-    expectPartRejected(dg);
-}
-
-TEST(SnapshotPartRoundsBaseTest, RejectsBitOneWithTheFieldMissing) {
-    std::vector<std::byte> dg = partEndingAtTheGeneration(true);
-    dg.at(1) |= std::byte{2};
-    expectPartRejected(dg);
-}
-
-TEST(SnapshotPartRoundsBaseTest, RejectsAnElevenByteRoundsBaseVarint) {
-    std::vector<std::byte> dg = partEndingAtTheGeneration(true);
-    dg.at(1) |= std::byte{2};
-    dg.insert(dg.end(), 10, std::byte{0x80});
-    dg.push_back(std::byte{0});
     expectPartRejected(dg);
 }
 
@@ -3925,10 +4002,12 @@ ServerInfoData sampleServerInfo() {
     info.player_count = 3;
     info.max_players = 8;
     info.version = anotherGameVersion();
+    info.spectator_count = 5;
+    info.max_spectators = 6;
     return info;
 }
 
-TEST(MessagesVersionTest, ServerInfoRoundTripsAllFiveFields) {
+TEST(MessagesVersionTest, ServerInfoRoundTripsAllSevenFields) {
     ServerInfoData const info = sampleServerInfo();
     ServerInfoData const round = decodeServerInfo(encodeServerInfo(info));
     EXPECT_EQ(round.server_name, info.server_name);
@@ -3936,44 +4015,84 @@ TEST(MessagesVersionTest, ServerInfoRoundTripsAllFiveFields) {
     EXPECT_EQ(round.player_count, info.player_count);
     EXPECT_EQ(round.max_players, info.max_players);
     EXPECT_TRUE(round.version == info.version);
+    EXPECT_EQ(round.spectator_count, info.spectator_count);
+    EXPECT_EQ(round.max_spectators, info.max_spectators);
 
     EXPECT_TRUE(decodeServerInfo(encodeServerInfo(ServerInfoData{})).version ==
                 std::optional<GameVersion>(k_game_version));
 }
 
-TEST(MessagesVersionTest, ServerInfoWithoutAVersionIsThreeBytesShorterAndDecodesNone) {
+TEST(MessagesVersionTest, ServerInfoWithoutAVersionIsFiveBytesShorterAndDecodesNone) {
     ServerInfoData with = sampleServerInfo();
     ServerInfoData without = with;
     without.version = std::nullopt;
     std::vector<std::byte> const a = encodeServerInfo(with);
     std::vector<std::byte> const b = encodeServerInfo(without);
-    EXPECT_EQ(a.size(), b.size() + 3);
+    EXPECT_EQ(a.size(), b.size() + 5);
     ServerInfoData const round = decodeServerInfo(b);
     EXPECT_FALSE(round.version.has_value());
     EXPECT_EQ(round.player_count, with.player_count);
     EXPECT_EQ(round.max_players, with.max_players);
+    EXPECT_EQ(round.spectator_count, 0);
+    EXPECT_EQ(round.max_spectators, 0);
 }
 
 TEST(MessagesVersionTest, AServerInfoCutInsideTheVersionKeepsTheCountsAndNamesNone) {
     ServerInfoData const info = sampleServerInfo();
     std::vector<std::byte> const dg = encodeServerInfo(info);
-    for (std::ptrdiff_t const cut : {1, 2}) {
+    for (std::ptrdiff_t const cut : {3, 4}) {
         ServerInfoData const round = decodeServerInfo({dg.begin(), dg.end() - cut});
         EXPECT_FALSE(round.version.has_value()) << cut;
         EXPECT_EQ(round.player_count, info.player_count);
         EXPECT_EQ(round.max_players, info.max_players);
+        EXPECT_EQ(round.spectator_count, 0) << cut;
+        EXPECT_EQ(round.max_spectators, 0) << cut;
     }
-    // 3 bytes cut is the versionless form; 4 reaches max_players.
-    EXPECT_THROW(decodeServerInfo({dg.begin(), dg.end() - 4}), std::runtime_error);
+    // 5 bytes cut is the versionless form; 6 reaches max_players.
+    EXPECT_THROW(decodeServerInfo({dg.begin(), dg.end() - 6}), std::runtime_error);
 }
 
 TEST(MessagesVersionTest, AServerInfoWithInvalidVersionBytesNamesNone) {
     std::vector<std::byte> const dg = encodeServerInfo(sampleServerInfo());
-    std::size_t const at = dg.size() - 3;
+    std::size_t const at = dg.size() - 5;
     EXPECT_FALSE(decodeServerInfo(withVersionBytes(dg, at, 26, 0, 'A')).version.has_value());
     EXPECT_FALSE(decodeServerInfo(withVersionBytes(dg, at, 26, 10, 'a')).version.has_value());
     EXPECT_FALSE(decodeServerInfo(withVersionBytes(dg, at, 100, 10, 'A')).version.has_value());
 }
+
+// A server from before the spectator places ends its reply behind the version.
+TEST(MessagesVersionTest, AServerInfoWithoutBothSpectatorBytesReadsNoSpectatorsAndKeepsTheRest) {
+    ServerInfoData const info = sampleServerInfo();
+    std::vector<std::byte> const dg = encodeServerInfo(info);
+    for (std::ptrdiff_t const cut : {2, 1}) {
+        SCOPED_TRACE(cut);
+        ServerInfoData const round = decodeServerInfo({dg.begin(), dg.end() - cut});
+        EXPECT_EQ(round.spectator_count, 0);
+        EXPECT_EQ(round.max_spectators, 0);
+        EXPECT_EQ(round.server_name, info.server_name);
+        EXPECT_EQ(round.map_name, info.map_name);
+        EXPECT_EQ(round.player_count, info.player_count);
+        EXPECT_EQ(round.max_players, info.max_players);
+        EXPECT_TRUE(round.version == info.version);
+    }
+}
+
+TEST(MessagesVersionTest, BytesBehindTheSpectatorPlacesOfAServerInfoAreIgnored) {
+    ServerInfoData const info = sampleServerInfo();
+    std::vector<std::byte> dg = encodeServerInfo(info);
+    dg.insert(dg.end(), {std::byte{0xAA}, std::byte{0xBB}, std::byte{0xCC}});
+    EXPECT_EQ(encodeServerInfo(decodeServerInfo(dg)), encodeServerInfo(info));
+}
+
+TEST(MessagesVersionTest, TheSpectatorBytesAreReadBehindAnInvalidVersionToo) {
+    ServerInfoData const info = sampleServerInfo();
+    std::vector<std::byte> const dg = encodeServerInfo(info);
+    ServerInfoData const round = decodeServerInfo(withVersionBytes(dg, dg.size() - 5, 26, 0, 'A'));
+    ASSERT_FALSE(round.version.has_value()) << "setup";
+    EXPECT_EQ(round.spectator_count, info.spectator_count);
+    EXPECT_EQ(round.max_spectators, info.max_spectators);
+}
+
 // --- varint match state and match event ---
 
 void expectSameMatchState(MatchStateData const& got, MatchStateData const& want) {
@@ -4076,12 +4195,6 @@ std::vector<std::byte> rawMatchState(std::vector<std::byte> const& round_index,
     for (int i = 0; i <= k_max_teams; ++i) dg.push_back(std::byte{0});  // team_population
     for (int t = 1; t <= k_max_teams; ++t) dg.push_back(std::byte{0});  // shown lines
     return dg;
-}
-
-std::vector<std::byte> varintBytes(std::uint64_t v) {
-    std::vector<std::byte> out;
-    appendVarint(out, v);
-    return out;
 }
 
 TEST(MatchStateVarintTest, TheDocumentedLayoutIsWhatEncodeWrites) {
@@ -4260,28 +4373,22 @@ std::size_t uplinkSlackFieldBytes(std::optional<std::int8_t> slack) {
     return *slack >= -64 && *slack <= 63 ? 1 : 2;
 }
 
-/// Bases for the slack matrix: the other fields at their extremes, with the rounds base field
-/// (bit 1) absent and present.
+/// Bases for the slack matrix: the other fields at their extremes, with and without a base.
 std::vector<SnapshotPartHeader> uplinkSlackBaseHeaders() {
     SnapshotPartHeader const extreme = extremePartHeader();
-    SnapshotPartHeader no_rounds = extreme;
-    no_rounds.rounds_base_tick_ns.reset();
     SnapshotPartHeader no_base = extreme;
     no_base.base_tick_ns.reset();
-    no_base.rounds_base_tick_ns.reset();
-    SnapshotPartHeader const small{
-        .tick_ns = 20, .base_tick_ns = 10, .index = 0, .count = 1, .rounds_base_tick_ns = 5};
+    SnapshotPartHeader const small{.tick_ns = 20, .base_tick_ns = 10, .index = 0, .count = 1};
     SnapshotPartHeader const plain{.tick_ns = 0, .index = 0, .count = 1};
-    return {extreme, no_rounds, no_base, small, plain};
+    return {extreme, no_base, small, plain};
 }
 
-TEST(SnapshotPartUplinkSlackTest, RoundTripsWithAndWithoutARoundsBaseAndExtremeFields) {
+TEST(SnapshotPartUplinkSlackTest, RoundTripsWithAndWithoutABaseAndExtremeFields) {
     for (SnapshotPartHeader h : uplinkSlackBaseHeaders()) {
         for (std::optional<std::int8_t> const slack : uplinkSlackValues()) {
             h.uplink_slack_ticks = slack;
-            SCOPED_TRACE(testing::Message()
-                         << h.tick_ns << " rounds " << h.rounds_base_tick_ns.has_value()
-                         << " slack " << (slack ? int{*slack} : 999));
+            SCOPED_TRACE(testing::Message() << h.tick_ns << " base " << h.base_tick_ns.has_value()
+                                            << " slack " << (slack ? int{*slack} : 999));
             std::vector<std::byte> const dg = encodeSnapshotPart(h, someDelta());
             EXPECT_EQ(decodeSnapshotPartHeader(dg), h);
             EXPECT_EQ(decodeSnapshotPartDelta(dg), someDelta());

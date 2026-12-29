@@ -21,6 +21,7 @@
 #include <variant>
 #include <vector>
 
+#include "src/unbound/net/host_tag.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/physics/world_state.hpp"
@@ -105,6 +106,8 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     // Open port on all interfaces: only a Hello may open a peer slot; every
     // other stranger datagram is dropped at the transport.
     link.setLatchFilter(static_cast<std::uint8_t>(MessageType::k_hello));
+    link.setHostTags(k_untagged_host_messages);
+    link.setFullReply(encodeJoinRefused(JoinRefusalReason::k_server_full));
     // ISSUE 26-12-16-02 Net line for the listen host; socket receive-overflow counts
     link.setLogNewPeers(true);
     printHostingBanner(
@@ -159,7 +162,8 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     // Play-tab query never touches the served session. The host counts as a
     // player (listen-server).
     host.configureServerInfo(serve_settings.server_name, serve_settings.map_name,
-                             serve_settings.max_players, /*local_player_is_playing=*/true);
+                             serve_settings.max_players, /*local_player_is_playing=*/true,
+                             serve_settings.max_spectators);
     host.setMapCatalog(discoverMapCatalog(platform::resolveRuntimePath("maps")));
     host.setCommandSessionFacts(bot_roster.size(), mapHostsSliceWars(*map));
     std::string map_stem = stemOfMapPath(serve_settings.map_name);

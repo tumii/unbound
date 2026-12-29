@@ -58,6 +58,14 @@ struct StressClientConfig {
     ///   `owner_entry_*` / `public_entry_*` fields stay 0; every other traffic field is filled
     ///   either way.
     bool tally = false;
+    /// \brief Whether the client predicts its own agent alone, which keeps the cost of its
+    ///   prediction independent of the number of agents.
+    /// \detail When true, every other agent is taken out of each world its GameClient is built from
+    ///   or corrected with, so contacts with other agents are not predicted; the snapshots correct
+    ///   them. Everything else is as when false: the client decodes every snapshot, acks, authors
+    ///   its actions, fires, respawns and counts the same, and the host sees the same kinds of
+    ///   datagrams.
+    bool light = false;
     std::uint32_t input_seed = 0;        ///< seeds the movement phase and both link conditioners
     std::string player_name = "stress";  ///< the display name sent in the player info
     int client_index = 0;                ///< spreads the spawn requests around the map
@@ -84,6 +92,9 @@ struct StressClientMetrics {
     std::int64_t bytes_sent = 0;
     /// Bytes the client's socket received, counted before the down conditioner can drop or delay.
     std::int64_t bytes_received = 0;
+    /// \brief Datagrams from the host the client's socket dropped for a missing or wrong host tag
+    ///   (UdpChannel::hostTagDrops); 0 against an honest host. Set when run() returns.
+    std::uint64_t host_tag_drops = 0;
     /// \brief Mean round trip of the pongs received, in ms; 0 when no pong arrived.
     /// \detail Measured from the clock reading stored in the ping, taken before the ping enters
     ///   the up conditioner, to the loop iteration that processes the pong after the down
@@ -95,18 +106,19 @@ struct StressClientMetrics {
     /// ms from run() start to the first time the client entered play; 0 if it never did.
     double connect_time_ms = 0.0;
     int deaths = 0;  ///< times the client lost its agent and went to respawn
-    /// \brief The client's received traffic, filled by this client alone (merge for a total).
+    /// \brief The client's traffic, filled by this client alone (merge for a total).
     /// \detail `traffic.snapshot_sizes` holds one entry per snapshot message counted in
     ///   snapshots_received (decodable or not), so the entry counts over all kinds sum to
     ///   snapshots_received. Parts are held in a SnapshotIntake; after each batch of received
     ///   messages the client applies the newest tick above the last applied one whose part 0
-    ///   arrived and whose parts decode, whole or partial, and acks every tick whose parts are all
-    ///   held. `traffic.snapshots_applied` counts the applied snapshots, so it is at most
-    ///   snapshots_received; `traffic.partial_applied` counts the applied ticks that lacked some
-    ///   part; `traffic.parts_per_tick` holds the header count of every part 0 received.
-    ///   `traffic.delta_part_bytes` and the owner and public entry fields stay 0 unless
-    ///   StressClientConfig::tally is set; with it, they are filled for every acked tick whose
-    ///   parts name a base tick the client still holds the records of.
+    ///   arrived and whose parts decode, whole or partial, and remembers every tick whose parts are
+    ///   all held as a baseline. While it plays, every k_inputs acks the newest one, together with
+    ///   its reliable stream; before that it acks no snapshot. `traffic.snapshots_applied` counts
+    ///   the applied snapshots, so it is at most snapshots_received; `traffic.partial_applied`
+    ///   counts the applied ticks that lacked some part; `traffic.parts_per_tick` holds the header
+    ///   count of every part 0 received. `traffic.delta_part_bytes` and the owner and public entry
+    ///   fields stay 0 unless StressClientConfig::tally is set; with it, they are filled for every
+    ///   remembered tick whose parts name a base tick the client still holds the records of.
     TrafficTally traffic;
 };
 
@@ -116,6 +128,13 @@ weapon::WeaponType weaponForSuit(suit::SuitType suit);
 // Read from weapon_table.hpp's own catalogue -- never a duplicated number.
 int fireCooldownTicks(weapon::WeaponType weapon);
 
+/// \brief A headless player on its own UDP link: joins a host, plays from generated input and
+///   measures its traffic (StressClientMetrics).
+/// \detail It pings from the loop iteration that takes in its first Welcome on, before it has
+///   spawned, and goes on in every later state until it is done. While it plays, it predicts up to
+///   its input lead over the newest snapshot, but per loop iteration at most as many ticks as the
+///   game's client does, so its first few inputs can reach the host late while it builds up that
+///   lead.
 class StressClient {
    public:
     explicit StressClient(StressClientConfig config);
@@ -150,8 +169,8 @@ class StressClient {
     void flushUp();
     void recordSnapshot(std::vector<std::byte> const& datagram, SnapshotKind snapshot_kind);
     /// \brief Adds the delta bytes of `received` against the base `header` names (the baseline
-    ///   of base_tick_ns, with withRoundSections of the rounds base's when it names one) to the
-    ///   tally, skipped when a named tick has no tally records; then keeps `received`'s records.
+    ///   of base_tick_ns) to the tally, skipped when it names no tick or one without tally records;
+    ///   then keeps `received`'s records.
     void tallyDelta(SnapshotPartHeader const& header, ReceivedSnapshot const& received);
     void applyReceived(ReceivedSnapshot const& received);
     void applySnapshotParts();
@@ -162,14 +181,16 @@ class StressClient {
     LinkConditioner m_down;
     LinkConditioner m_up;
     // The game client's stream (joinedClientReliableConfig): carries spawn and team requests,
-    // never authored actions. Reset to the epoch of the first Welcome that answers its Hello
-    // (welcomeRestartsStream).
+    // never authored actions. Every k_inputs carries its ack. Reset to the epoch of the first
+    // Welcome that answers its Hello (welcomeRestartsStream).
     ReliableStream m_reliable{joinedClientReliableConfig()};
     // The authored actions the host has not acknowledged; every k_inputs carries them.
     ActionOutbox m_outbox;
     // m_reliable's clock: one per run() iteration, never reset (m_tick restarts at every spawn).
     std::int64_t m_reliable_now_ticks = 0;
-    // This client's own prediction (from its Welcome on), which authors its actions.
+    // This client's own prediction (from its Welcome on), which authors its actions. It takes the
+    // rounds of a snapshot as the game client does (RemoteRoundSource::k_feed) but is never fed
+    // other agents' rounds, so it holds none. With config.light its world holds no other agent.
     std::optional<GameClient> m_client;
     // Every agent's loadout learned from k_agent_loadouts rows and Welcome worlds, cleared on a new
     // map generation; put back into every rebuilt m_client for the agents its Welcome lacks.
@@ -185,9 +206,10 @@ class StressClient {
     // the nonce of its one Hello episode (seeded from client_index): a stale Welcome and a
     // k_game_events batch of another generation are dropped.
     JoinerLink m_joiner_link;
-    // The held snapshot parts and the delta baselines this client remembered and acked.
+    // The held snapshot parts and the delta baselines this client remembered.
     SnapshotIntake m_intake;
-    // With config.tally: the part datagrams of every held tick, by tick, decoded once acked.
+    // With config.tally: the part datagrams of every held tick, by tick, decoded once
+    // remembered.
     std::map<std::int64_t, std::vector<std::vector<std::byte>>> m_tally_parts;
     // With config.tally: the records of every snapshot remembered (the set m_intake holds), by
     // tick, the base of the next delta.

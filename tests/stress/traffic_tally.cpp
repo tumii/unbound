@@ -33,6 +33,8 @@ void TrafficTally::merge(TrafficTally const& other) {
         by_type[i].bytes += other.by_type[i].bytes;
         inner_by_type[i].messages += other.inner_by_type[i].messages;
         inner_by_type[i].bytes += other.inner_by_type[i].bytes;
+        sent_by_type[i].messages += other.sent_by_type[i].messages;
+        sent_by_type[i].bytes += other.sent_by_type[i].bytes;
     }
     for (std::size_t k = 0; k < k_snapshot_kind_count; ++k) {
         snapshot_sizes[k].insert(snapshot_sizes[k].end(), other.snapshot_sizes[k].begin(),
@@ -41,6 +43,7 @@ void TrafficTally::merge(TrafficTally const& other) {
     }
     reliable_entries += other.reliable_entries;
     reliable_seqs += other.reliable_seqs;
+    reliable_early += other.reliable_early;
     snapshots_applied += other.snapshots_applied;
     parts_per_tick.insert(parts_per_tick.end(), other.parts_per_tick.begin(),
                           other.parts_per_tick.end());

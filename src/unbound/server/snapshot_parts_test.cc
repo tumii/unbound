@@ -1,6 +1,6 @@
 /// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-// Cadence snapshots as k_snapshot_part datagrams (GameHost::k_full_snapshot_period), seen from
+// Cadence snapshots as k_snapshot_part datagrams (GameHost, "Snapshots"), seen from
 // one joiner over a LoopbackLink holding the parts in a SnapshotIntake.
 #include <algorithm>
 #include <cstddef>
@@ -22,6 +22,7 @@
 #include "src/unbound/net/snapshot_intake.hpp"
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/sync/serialization.hpp"
+#include "src/unbound/sync/snapshot_groups.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -168,7 +169,7 @@ TEST(SnapshotPartsTest, AfterAnAckTheNextSnapshotsPartsNameThatBase) {
     ASSERT_TRUE(base.has_value());
     for (std::vector<std::byte> const& p : base->parts) intake.add(p);
     ASSERT_EQ(intake.rememberComplete(), std::vector<std::int64_t>{base->tick_ns});
-    client.send(encodeSnapshotAck(base->tick_ns));
+    client.send(encodeInputs({}, {}, host.mapGeneration(), {.snapshot_tick_ns = base->tick_ns}));
 
     std::optional<TickParts> const next = nextTick(host, link, client);
     ASSERT_TRUE(next.has_value());
@@ -208,7 +209,7 @@ TEST(SnapshotPartsTest, AfterIdleCadencesTheFirstJoinerGetsSnapshotsThenDeltasOn
     EXPECT_EQ(serializeWorldState(got_first->world, got_first->sections, nullptr, me),
               serializeWorldState(viewedBy(host.state(), me), got_first->sections, nullptr, me));
     ASSERT_EQ(intake.rememberComplete(), std::vector<std::int64_t>{first->tick_ns});
-    client.send(encodeSnapshotAck(first->tick_ns));
+    client.send(encodeInputs({}, {}, host.mapGeneration(), {.snapshot_tick_ns = first->tick_ns}));
 
     std::optional<TickParts> const next = nextTick(host, link, client);
     ASSERT_TRUE(next.has_value());
@@ -242,7 +243,9 @@ TEST(SnapshotPartsTest, EveryPartDatagramFitsAWholePayloadAt64Agents) {
             }
             // Ack every other tick so parts both against a base and against none are measured.
             for (std::int64_t const done : intake.rememberComplete()) {
-                if (ticks % 2 == 0) client.send(encodeSnapshotAck(done));
+                if (ticks % 2 == 0)
+                    client.send(
+                        encodeInputs({}, {}, host.mapGeneration(), {.snapshot_tick_ns = done}));
             }
         }
     }
@@ -261,7 +264,7 @@ TEST(SnapshotPartsTest, AnAckThatLeftTheRingGivesPartsWithoutABase) {
 
     std::optional<TickParts> const base = nextTick(host, link, client);
     ASSERT_TRUE(base.has_value());
-    client.send(encodeSnapshotAck(base->tick_ns));
+    client.send(encodeInputs({}, {}, host.mapGeneration(), {.snapshot_tick_ns = base->tick_ns}));
     std::optional<TickParts> const next = nextTick(host, link, client);
     ASSERT_TRUE(next.has_value());
     ASSERT_TRUE(everyPartHasBase(*next, base->tick_ns)) << "precondition: the ack was counted";
@@ -303,12 +306,14 @@ TEST(SnapshotPartsSmokeTest, APartialTickAppliesWithoutLosingAgentsAndIsAckedOnl
             for (std::vector<std::byte> const& p : tick.parts) intake.add(p);
             std::optional<ReceivedSnapshot> const got = intake.takeNewest(applied_ns);
             if (!got || !got->complete) continue;
-            bool const full =
-                (got->sections & SnapshotSections::k_full) == SnapshotSections::k_full;
+            EXPECT_EQ(got->sections, k_joined_snapshot_sections);
             if (!game) {
                 game.emplace(map, me, got->world, 64);
+                game->setRemoteRoundSource(RemoteRoundSource::k_feed);
             } else {
-                game->applySnapshot(got->world, full, got->actions_received);
+                game->applySnapshot(got->world,
+                                    hasSection(got->sections, SnapshotSections::k_projectiles),
+                                    got->actions_received);
             }
             applied_ns = toNanos(got->world.tick);
             // Remembered but not acked, so the host keeps sending against no base: the size at

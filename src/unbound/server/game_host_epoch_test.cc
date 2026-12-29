@@ -108,7 +108,8 @@ struct Client {
 
     void speak(std::int64_t tick) {
         if (ack_snapshots) {
-            for (std::int64_t t : owed_acks) channel->send(encodeSnapshotAck(t));
+            for (std::int64_t t : owed_acks)
+                channel->send(encodeInputs({}, {}, 0, {.snapshot_tick_ns = t}));
         }
         owed_acks.clear();
         if (drain_stream) {

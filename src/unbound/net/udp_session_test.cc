@@ -1,11 +1,14 @@
 /// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
 #include <algorithm>
+#include <array>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <exception>
 #include <optional>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -24,6 +27,7 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/game/game_mode.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/controls.hpp"
@@ -263,6 +267,127 @@ TEST(UdpSessionTest, HostReAcceptsAReconnectingClientOnANewPort) {
     EXPECT_NE(first_link->localPort(), second_link->localPort());
     EXPECT_TRUE(pump_until_welcome(*second_link))
         << "host did not re-accept the reconnecting client";
+}
+
+// Smoke: a server with one player place and one spectator place over real sockets. The first client
+// plays, the second asks for a team and is told to watch, the third is refused as full, and a
+// browser's query says full too.
+TEST(UdpSessionTest, SmokeAFullServerKeepsItsWatcherAndRefusesTheNextClient) {
+    struct Joiner {
+        std::optional<UdpChannel> link;
+        ReliableStream stream;
+        std::vector<std::vector<std::byte>> got;
+
+        std::size_t count(MessageType type) const {
+            return static_cast<std::size_t>(std::count_if(
+                got.begin(), got.end(), [&](auto const& m) { return messageType(m) == type; }));
+        }
+    };
+    std::optional<UdpChannel> host_link;
+    std::array<Joiner, 3> joiners;
+    std::optional<UdpChannel> browser;
+    try {
+        host_link.emplace(0);
+        host_link->setLatchFilter(static_cast<std::uint8_t>(MessageType::k_hello));
+        for (Joiner& joiner : joiners) {
+            joiner.link.emplace(0);
+            joiner.link->connectTo("127.0.0.1", host_link->localPort());
+        }
+        browser.emplace(0);
+        browser->connectTo("127.0.0.1", host_link->localPort());
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback UDP here: " << e.what();
+    }
+    GameHost host(
+        makeFlatMap(), WorldState{}, &*host_link,
+        [](Loadout const& loadout, double x, double y) { return makeAgent(x, y, 0, loadout.suit); },
+        256, 5);
+    host.setModeRules(rulesFor(ModeKind::k_ctf));
+    host.configureServerInfo("small", "flatmap", 1, /*local_player_is_playing=*/false, 1);
+    host_link->setQueryResponder(static_cast<std::uint8_t>(MessageType::k_server_info_request),
+                                 [&host] { return encodeServerInfo(host.serverInfo()); });
+
+    // Pumps everything until `done`, with `each_time` before every round.
+    std::int64_t now_ticks = 0;
+    std::optional<ServerInfoData> info;
+    auto const pump_until = [&](auto const& done, auto const& each_time) {
+        for (int t = 0; t < 1000 && !done(); ++t) {
+            each_time();
+            ++now_ticks;
+            for (Joiner& joiner : joiners) {
+                for (std::vector<std::byte>& out : joiner.stream.drainOutgoing(now_ticks)) {
+                    joiner.link->send(std::move(out));
+                }
+                joiner.link->send(encodePing(now_ticks));  // none is released as silent
+            }
+            host.poll();
+            host.tick();
+            for (Joiner& joiner : joiners) {
+                for (auto& [from, dg] : joiner.link->receive()) {
+                    joiner.stream.unwrap(std::move(dg), &joiner.got);
+                }
+            }
+            for (auto const& [from, dg] : browser->receive()) {
+                if (messageType(dg) == MessageType::k_server_info) info = decodeServerInfo(dg);
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        return done();
+    };
+    auto const nothing = [] {};
+    auto const joins = [&](Joiner& joiner) {
+        return pump_until([&] { return joiner.count(MessageType::k_welcome) > 0; },
+                          [&] { joiner.link->send(encodeHello()); });
+    };
+
+    Joiner& player = joiners[0];
+    Joiner& watcher = joiners[1];
+    Joiner& refused = joiners[2];
+    ASSERT_TRUE(joins(player));
+    player.stream.send(encodeTeamRequest(TeamRequestData{TeamRequestKind::k_join_team, 1}));
+    player.stream.send(
+        encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_medium), 2000, 0}));
+    ASSERT_TRUE(pump_until([&] { return host.clientIds().size() == 1; }, nothing));
+    std::uint64_t const player_id = host.clientIds().front();
+    EXPECT_TRUE(hasAgent(host.state(), player_id));
+
+    ASSERT_TRUE(joins(watcher));
+    watcher.stream.send(encodeTeamRequest(TeamRequestData{TeamRequestKind::k_join_team, 2}));
+    auto const told_to_watch = [&] {
+        bool line = false;
+        bool assigned = false;
+        for (std::vector<std::byte> const& m : watcher.got) {
+            if (messageType(m) == MessageType::k_team_assigned) {
+                TeamAssignedData const data = decodeTeamAssigned(m);
+                assigned |= data.team_id == k_spectator_team && data.forced;
+            }
+            if (messageType(m) == MessageType::k_chat_line) {
+                line |= decodeChatLine(m).text == k_players_full_line;
+            }
+        }
+        return line && assigned;
+    };
+    ASSERT_TRUE(pump_until(told_to_watch, nothing));
+
+    ASSERT_TRUE(pump_until([&] { return refused.count(MessageType::k_join_refused) > 0; },
+                           [&] { refused.link->send(encodeHello()); }));
+    for (std::vector<std::byte> const& m : refused.got) {
+        ASSERT_EQ(messageType(m), MessageType::k_join_refused) << "it must hear nothing else";
+        EXPECT_EQ(decodeJoinRefused(m), JoinRefusalReason::k_server_full);
+    }
+
+    ASSERT_TRUE(pump_until([&] { return info.has_value(); },
+                           [&] { browser->sendQuery(encodeServerInfoRequest()); }));
+    EXPECT_TRUE(serverFull(*info));
+    EXPECT_EQ(info->player_count, 1);
+    EXPECT_EQ(info->spectator_count, 1);
+
+    std::size_t const parts = watcher.count(MessageType::k_snapshot_part);
+    EXPECT_TRUE(
+        pump_until([&] { return watcher.count(MessageType::k_snapshot_part) > parts; }, nothing))
+        << "the watcher is still served";
+    EXPECT_EQ(host.joinerCount(), 2U);
+    EXPECT_TRUE(hasAgent(host.state(), player_id));
 }
 
 // The server-browser query: a stranger fires k_server_info_request at a

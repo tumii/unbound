@@ -45,6 +45,7 @@ cc_library(
         "//src/unbound/platform:socket",
         "//src/unbound/platform:socket_os",
         "//src/unbound/platform:socket_types",
+        "//unbound/game:player_limit",
     ],
 )
 
@@ -122,6 +123,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":fragment",
+        ":reliable_ack",
         "//src/unbound/overview",
         "//src/unbound/sync:actions_batch",
         "//src/unbound/sync:controls_batch",
@@ -141,6 +143,7 @@ cc_library(
         "//unbound/common:suit",
         "//unbound/game:match_phase",
         "//unbound/game:suit_cap",
+        "//unbound/kinematics:tuning",
         "//unbound/state:agent",
         "//unbound/state:agent_identity",
         "//unbound/state:controls",
@@ -149,6 +152,14 @@ cc_library(
         "//unbound/state:rules",
         "//unbound/state:world",
     ],
+)
+
+# The message types a host's datagrams travel untagged with; a header-only table.
+cc_library(
+    name = "host_tag",
+    hdrs = ["host_tag.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [":messages"],
 )
 
 # Row batches: a table's rows cut into one-datagram batches of a set, the client-side merge, and
@@ -200,11 +211,11 @@ cc_test(
         "//unbound/state:agent",
         "//unbound/state:controls",
         "//src/unbound/sync:record_delta",
+        "//src/unbound/sync:record_delta_oracle",
         "//src/unbound/sync:serialization",
         "//src/unbound/sync:snapshot_records",
         "//src/unbound/testing:net_test_util",
         "//unbound/common:units",
-        "//unbound/state:projectile",
         "//unbound/state:world",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -222,6 +233,7 @@ cc_test(
         "//unbound/state:match_stats",
         ":fragment",
         ":messages",
+        ":reliable_ack",
         "//src/unbound/overview",
         "//src/unbound/sync:actions_batch",
         "//src/unbound/sync:controls_batch",
@@ -239,6 +251,7 @@ cc_test(
         "//unbound/game:poll_state",
         "//unbound/game:voice_line",
         "//unbound/kinematics:suit",
+        "//unbound/kinematics:tuning",
         "//unbound/kinematics:weapon",
         "//unbound/state:agent",
         "//unbound/state:agent_identity",
@@ -296,6 +309,50 @@ cc_test(
     ],
 )
 
+# A joined client behind a relay that forges its host's address: what it believes (host tags).
+cc_test(
+    name = "host_tag_session_test",
+    srcs = ["host_tag_session_test.cc"],
+    # As udp_channel_test.
+    tags = ["requires-network"],
+    deps = [
+        ":fragment",
+        ":host_tag",
+        ":messages",
+        ":net",
+        ":reliable_bundle",
+        ":snapshot_intake",
+        "//src/unbound/audio:sound_queue",
+        "//src/unbound/platform:socket",
+        "//src/unbound/platform:socket_os",
+        "//src/unbound/platform:socket_types",
+        "//src/unbound/replay:settings",
+        "//src/unbound/rules:spawn_state",
+        "//src/unbound/server:game_host",
+        "//src/unbound/session:client_session",
+        "//src/unbound/shell:connect_progress",
+        "//src/unbound/shell:session_datums",
+        "//src/unbound/sync",
+        "//src/unbound/sync:latched_input_buffer",
+        "//src/unbound/sync:record_delta",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/sync:snapshot_groups",
+        "//src/unbound/sync:snapshot_records",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:map_data",
+        "//unbound/common:game_version",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/game:loadout",
+        "//unbound/state:agent",
+        "//unbound/state:rules",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The game events every joiner receives (fires, attaches, explosions, despawns): the wire-neutral
 # event form and the k_game_events datagram that carries a batch through the reliable stream.
 cc_library(
@@ -313,7 +370,24 @@ cc_library(
         "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/common:weapon",
+        "//unbound/kinematics:tuning",
         "//unbound/state:events",
+    ],
+)
+
+# A round's end position relative to the straight line of its fire event.
+cc_library(
+    name = "launch_offset",
+    srcs = ["launch_offset.cpp"],
+    hdrs = ["launch_offset.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":game_events",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/sync:varint",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:tuning",
     ],
 )
 
@@ -326,10 +400,29 @@ cc_test(
         ":messages",
         ":reliable_bundle",
         "//src/unbound/sync:serialization",
+        "//src/unbound/sync:varint",
         "//unbound/common:units",
         "//unbound/common:weapon",
+        "//unbound/kinematics:tuning",
         "//unbound/state:events",
         "//unbound/state:projectile",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "launch_offset_test",
+    srcs = ["launch_offset_test.cc"],
+    deps = [
+        ":game_events",
+        ":launch_offset",
+        "//src/unbound/sync:serialization",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/kinematics:tuning",
+        "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -444,8 +537,41 @@ cc_test(
     ],
 )
 
-# The k_reliable bundle: the reliable stream's one wire message (epoch, cumulative ack, payload
-# copies), its codec and its overhead bounds. Pure.
+# Which reliable payloads a joined client uses on arrival, ahead of missing earlier ones. Pure.
+cc_library(
+    name = "unordered_delivery",
+    hdrs = ["unordered_delivery.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [":messages"],
+)
+
+cc_test(
+    name = "unordered_delivery_test",
+    srcs = ["unordered_delivery_test.cc"],
+    deps = [
+        ":delay_stream",
+        ":game_events",
+        ":messages",
+        ":unordered_delivery",
+        "//src/unbound/world:chat",
+        "//unbound/game:match_event",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The ack unit of the reliable stream (epoch, cumulative ack, received mask) and its codec. Pure.
+cc_library(
+    name = "reliable_ack",
+    srcs = ["reliable_ack.cpp"],
+    hdrs = ["reliable_ack.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//src/unbound/sync:varint"],
+)
+
+# The k_reliable bundle: the reliable stream's one wire message (the ack unit of epoch, cumulative
+# ack and received mask, then payload copies), its codec and its overhead bounds. Pure.
 cc_library(
     name = "reliable_bundle",
     srcs = ["reliable_bundle.cpp"],
@@ -454,6 +580,7 @@ cc_library(
     deps = [
         ":fragment",
         ":messages",
+        ":reliable_ack",
         "//src/unbound/sync:varint",
     ],
 )
@@ -473,9 +600,10 @@ cc_test(
 )
 
 # The payload-agnostic reliable sub-stream over a Channel: sender outbox with
-# timeout resends, cumulative acks, receiver dedup/reordering. Bidirectional and
-# transport-neutral -- what one-shot messages (hit confirms, later chat and
-# round transitions) ride instead of a fire-and-forget datagram.
+# loss and timeout resends, cumulative and selective acks, receiver
+# dedup/reordering. Bidirectional and transport-neutral -- what one-shot messages
+# (hit confirms, later chat and round transitions) ride instead of a
+# fire-and-forget datagram.
 cc_library(
     name = "reliable_stream",
     srcs = ["reliable_stream.cpp"],
@@ -484,6 +612,7 @@ cc_library(
     deps = [
         ":fragment",
         ":messages",
+        ":reliable_ack",
         ":reliable_bundle",
     ],
 )
@@ -494,6 +623,7 @@ cc_test(
     deps = [
         ":messages",
         ":net",
+        ":reliable_ack",
         ":reliable_bundle",
         ":reliable_stream",
         "@googletest//:gtest",
@@ -522,6 +652,7 @@ cc_test(
         "//src/unbound/server:game_host",
         "//src/unbound/server:game_server",
         "//src/unbound/sync:serialization",
+        "//src/unbound/sync:snapshot_groups",
         "//src/unbound/testing:net_test_util",
         "//src/unbound/testing:snapshot_receiver",
         "//src/unbound/visibility:knowledge",
@@ -577,6 +708,7 @@ cc_test(
         "//unbound/common:suit",
         "//unbound/common:types",
         "//unbound/common:units",
+        "//unbound/game:game_mode",
         "//unbound/state:agent",
         "//unbound/state:agent_identity",
         "//unbound/state:controls",
@@ -637,6 +769,7 @@ cc_test(
         "//src/unbound/physics:sim",
         "//src/unbound/physics:types",
         "//src/unbound/sync:record_delta",
+        "//src/unbound/sync:record_delta_oracle",
         "//src/unbound/sync:serialization",
         "//src/unbound/sync:snapshot_records",
         "//src/unbound/testing:net_test_util",
@@ -724,6 +857,68 @@ cc_library(
     ],
 )
 
+# k_beam_hit: the rule for a beam round that ended on an agent, and the message that reports one.
+cc_library(
+    name = "beam_hit",
+    srcs = ["beam_hit.cpp"],
+    hdrs = ["beam_hit.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":messages",
+        "//unbound/common:weapon",
+        "//unbound/state:projectile",
+    ],
+)
+
+cc_test(
+    name = "beam_hit_test",
+    srcs = ["beam_hit_test.cc"],
+    deps = [
+        ":beam_hit",
+        ":messages",
+        "//unbound/common:weapon",
+        "//unbound/state:projectile",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# k_round_listing: the rounds in flight that one client rebuilds from events, as world state.
+cc_library(
+    name = "round_listing",
+    srcs = ["round_listing.cpp"],
+    hdrs = ["round_listing.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":messages",
+        "//src/unbound/sync:serialization",
+        "//unbound/common:units",
+        "//unbound/state:projectile",
+        "//unbound/state:world",
+    ],
+)
+
+# The k_round_listing codec, hostile datagrams included.
+cc_test(
+    name = "round_listing_test",
+    srcs = ["round_listing_test.cc"],
+    deps = [
+        ":messages",
+        ":round_listing",
+        "//src/unbound/sync:serialization",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/state:agent",
+        "//unbound/state:flag",
+        "//unbound/state:projectile",
+        "//unbound/state:rubber_patch",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # k_spectators: who watches the match, as one whole list.
 cc_library(
     name = "spectator_message",
@@ -758,15 +953,20 @@ cc_test(
     deps = [
         ":delay_stream",
         ":messages",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
         "//src/unbound/sync:record_delta",
         "//src/unbound/sync:serialization",
         "//src/unbound/sync:snapshot_records",
         "//src/unbound/sync:varint",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:map_data",
         "//unbound/common:enum",
         "//unbound/common:units",
         "//unbound/common:weapon",
         "//unbound/state:agent",
         "//unbound/state:agent_presentation",
+        "//unbound/state:controls",
         "//unbound/state:deployable",
         "//unbound/state:explosion",
         "//unbound/state:flag",

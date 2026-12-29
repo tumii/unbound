@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "src/unbound/net/game_events.hpp"
+#include "src/unbound/net/launch_offset.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/sync/byte_delta.hpp"
@@ -135,12 +136,16 @@ std::optional<Anchor> anchorOf(NetGameEvent const& fire, RecordedEvents const& e
     } else {
         auto const ends = events.ends.find(fire.projectile_id);
         if (ends == events.ends.end()) return std::nullopt;
-        auto const end =
-            std::find_if(ends->second.begin(), ends->second.end(),
-                         [&fire](NetGameEvent const& e) { return e.tick >= fire.tick; });
-        if (end == ends->second.end()) return std::nullopt;
-        anchor.ta = end->tick;
-        anchor.pa = end->position;
+        std::optional<Vec3Point<ExactLength>> position;
+        for (NetGameEvent const& end : ends->second) {
+            if (end.tick < fire.tick) continue;
+            position = endPosition(end, fire);
+            if (!position) continue;
+            anchor.ta = end.tick;
+            break;
+        }
+        if (!position) return std::nullopt;
+        anchor.pa = *position;
         anchor.round.spawn.id = fire.projectile_id;
         anchor.round.spawn.owner = fire.owner;
         anchor.round.spawn.spawn_timestamp = fire.tick;

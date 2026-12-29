@@ -15,11 +15,15 @@
 #include <utility>
 #include <vector>
 
+#include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_bundle.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
+#include "src/unbound/net/unordered_delivery.hpp"
+#include "src/unbound/world/chat.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/controls.hpp"
+#include "unbound/state/world.hpp"
 
 namespace unbound {
 namespace {
@@ -240,6 +244,36 @@ TEST(JoinedClientReliableConfigTest, CarriesTheJoinedClientConstantsAndDefaultsE
     EXPECT_EQ(c.max_outbox, d.max_outbox);
     EXPECT_EQ(c.receive_window, d.receive_window);
     EXPECT_EQ(c.max_reorder_bytes, d.max_reorder_bytes);
+}
+
+TEST(JoinedClientReliableConfigTest, UnorderedAnswersAsDeliversOnArrivalForEveryMessageType) {
+    ReliableStreamConfig const c = joinedClientReliableConfig();
+    ASSERT_NE(c.unordered, nullptr);
+    for (int value = 0; value < 256; ++value) {
+        std::vector<std::byte> const payload{static_cast<std::byte>(value), std::byte{1}};
+        EXPECT_EQ(c.unordered(payload), deliversOnArrival(payload)) << "type " << value;
+    }
+}
+
+TEST(JoinedClientReliableConfigTest, EventsConfirmsAndDamagePassAGapAndAChatLineWaits) {
+    using Payloads = std::vector<std::vector<std::byte>>;
+    ChatLine first;
+    first.text = "first";
+    ChatLine second;
+    second.text = "second";
+    Payloads const sent{encodeChatLine(first), encodeGameEvents({NetGameEvent{}}),
+                        encodeChatLine(second), payloadOf(7), encodeDamageTaken(DamageTakenData{})};
+    Payloads wire;
+    for (std::size_t i = 0; i < sent.size(); ++i) {
+        wire.push_back(encodeReliableBundle(
+            ReliableBundle{.epoch = 0, .ack = 0, .entries = {{i + 1, false, sent[i]}}}));
+    }
+    ReliableStream receiver(joinedClientReliableConfig());
+    EXPECT_EQ(receiver.onBundle(wire[1]), Payloads{sent[1]});
+    EXPECT_TRUE(receiver.onBundle(wire[2]).empty());
+    EXPECT_EQ(receiver.onBundle(wire[3]), Payloads{sent[3]});
+    EXPECT_EQ(receiver.onBundle(wire[4]), Payloads{sent[4]});
+    EXPECT_EQ(receiver.onBundle(wire[0]), (Payloads{sent[0], sent[2]}));
 }
 
 // The ages (ticks since tick 0) at which one never-acked payload goes out, drains every tick.
@@ -661,6 +695,67 @@ TEST(AdoptWelcomeEpochTest, NotAwaitingTheHeldEpochFollowsTheTickRule) {
     EXPECT_TRUE(map_change->was_map_change);
     EXPECT_EQ(link.stream_epoch, 2U);
     EXPECT_EQ(link.hello_nonce, 2U);
+}
+
+// --- provesHostAlive ---
+
+using Bytes = std::vector<std::byte>;
+
+Bytes bundleOf(std::uint32_t epoch, bool with_entry) {
+    ReliableBundle bundle{.epoch = epoch, .ack = 3};
+    if (with_entry) bundle.entries = {{.seq = 1, .bytes = encodePong(1)}};
+    return encodeReliableBundle(bundle);
+}
+
+TEST(ProvesHostAliveTest, ABundleDoesExactlyWhenItIsOfTheHeldStream) {
+    for (bool const with_entry : {false, true}) {
+        SCOPED_TRACE(with_entry);
+        EXPECT_TRUE(provesHostAlive(linkWith(5, 5), bundleOf(5, with_entry)));
+        EXPECT_FALSE(provesHostAlive(linkWith(5, 5), bundleOf(4, with_entry)));
+        EXPECT_FALSE(provesHostAlive(linkWith(5, 5), bundleOf(5 << 8, with_entry)));
+        // While an answer is awaited the nonce is not the held epoch yet.
+        EXPECT_FALSE(provesHostAlive(linkWith(6, 5), bundleOf(6, with_entry)));
+        EXPECT_TRUE(provesHostAlive(linkWith(6, 5), bundleOf(5, with_entry)));
+    }
+}
+
+TEST(ProvesHostAliveTest, ABundleNeedsAWholeEpochAndNothingBehindIt) {
+    JoinerLink const link = linkWith(5, 5);
+    for (std::size_t const size : {1U, 4U}) {
+        Bytes cut = bundleOf(5, true);
+        cut.resize(size);
+        EXPECT_FALSE(provesHostAlive(link, cut)) << size;
+        // An epoch that is all zero bytes is no excuse for the missing ones.
+        cut = bundleOf(0, true);
+        cut.resize(size);
+        EXPECT_FALSE(provesHostAlive(linkWith(0, 0), cut)) << size;
+    }
+    Bytes epoch_only = bundleOf(5, true);
+    epoch_only.resize(5);
+    EXPECT_TRUE(provesHostAlive(link, epoch_only));
+}
+
+TEST(ProvesHostAliveTest, ARefusalNeverDoes) {
+    for (JoinRefusalReason const reason :
+         {JoinRefusalReason::k_server_full, JoinRefusalReason::k_kicked,
+          JoinRefusalReason::k_version_mismatch}) {
+        JoinerLink link = linkWith(5, 5);
+        EXPECT_FALSE(provesHostAlive(link, encodeJoinRefused(reason)));
+        (void)declareConnectionLost(link);
+        ASSERT_TRUE(acceptsUnauthenticatedControl(link));
+        EXPECT_FALSE(provesHostAlive(link, encodeJoinRefused(reason)));
+    }
+}
+
+TEST(ProvesHostAliveTest, EveryOtherDatagramDoesAndAnEmptyOneDoesNot) {
+    JoinerLink const link = linkWith(5, 5);
+    EXPECT_TRUE(provesHostAlive(link, encodeSnapshotPart(SnapshotPartHeader{}, {})));
+    EXPECT_TRUE(provesHostAlive(link, encodePong(1)));
+    EXPECT_TRUE(provesHostAlive(link, encodeWelcome(k_id, WorldState{})));
+    for (std::uint8_t const unknown : {0x00, 0xEE, 0xFF}) {
+        EXPECT_TRUE(provesHostAlive(link, {std::byte{unknown}})) << int{unknown};
+    }
+    EXPECT_FALSE(provesHostAlive(link, {}));
 }
 
 TEST(LeaveRepeatsTest, AQuitSendsAtLeastOneCopy) { EXPECT_GE(k_leave_repeats, 1); }
