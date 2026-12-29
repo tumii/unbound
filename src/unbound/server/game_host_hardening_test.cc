@@ -288,6 +288,13 @@ struct HardeningRig {
         return std::nullopt;
     }
 
+    // The scoreboard rows of `id` that are marked present.
+    [[nodiscard]] int presentRows(std::uint64_t id) const {
+        int rows = 0;
+        for (ScoreEntryData const& e : host.scores()) rows += e.agent_id == id && e.present ? 1 : 0;
+        return rows;
+    }
+
     [[nodiscard]] bool hasClient(std::uint64_t id) const {
         for (std::uint64_t c : host.clientIds()) {
             if (c == id) return true;
@@ -495,10 +502,9 @@ TEST(GameHostHardeningTest, ATeamRequestBurstAppliesTheBucketAtOnceAndTheNewestO
     rig.run(k_team_refill_ticks * k_team_request_burst + 1);  // a full bucket
     ASSERT_EQ(rig.team(j.id), 1);
 
-    // Ten alternating picks: 2, 1, 2, 1, ...; the burst's last applied one and the newest differ.
-    constexpr int k_requests = 10;
+    // Alternating picks, an odd number over the burst: its last applied one and the newest differ.
+    constexpr int k_requests = k_team_request_burst + 7;
     auto const team_of = [](int i) { return static_cast<std::uint8_t>(i % 2 == 0 ? 2 : 1); };
-    static_assert(k_requests > k_team_request_burst);
     for (int i = 0; i < k_requests; ++i) {
         j.sendReliable(
             encodeTeamRequest(TeamRequestData{TeamRequestKind::k_join_team, team_of(i)}));
@@ -740,6 +746,34 @@ TEST(GameHostHardeningTest, AModeChangeDropsAHeldPickOfATeamItDoesNotKeep) {
     c.changeModeTo(ModeKind::k_ffa);
     c.changeModeTo(ModeKind::k_tdm);
     c.expectABodyOnlyAfterANewPick();
+}
+
+// --- The scoreboard row of a first body ----------------------------------------------------------
+
+TEST(GameHostHardeningTest, AFirstBodyPlacedBetweenTicksHasItsRowFromTheNextTickOn) {
+    HardeningRig rig;
+    TestJoiner& j = rig.joinWithoutId();
+    j.channel->send(encodeSpawnRequest(requestAt(0)));
+    rig.link.advance();
+    rig.host.poll();
+    ASSERT_EQ(rig.host.clientIds().size(), 1u) << "test setup: poll() gives the body";
+    std::uint64_t const id = rig.host.clientIds().front();
+    ASSERT_NE(rig.body(id), nullptr);
+    EXPECT_FALSE(rig.team(id).has_value()) << "a row before the tick";
+    rig.host.tick();
+    EXPECT_EQ(rig.presentRows(id), 1);
+    rig.run(3);
+    EXPECT_EQ(rig.presentRows(id), 1);
+}
+
+TEST(GameHostHardeningTest, AFirstBodyFromAHeldRequestHasItsRowFromTheNextTickOn) {
+    HeldTeamRequest c(pick(1), pick(2));
+    ASSERT_TRUE(c.spawns());
+    ASSERT_EQ(c.bodyTeam(), 2);
+    EXPECT_FALSE(c.rig.team(c.j.id).has_value()) << "a row in the tick that placed the body";
+    c.rig.step();
+    EXPECT_EQ(c.rig.presentRows(c.j.id), 1);
+    EXPECT_EQ(c.rig.team(c.j.id), 2);
 }
 
 // --- Hello-only liveness -------------------------------------------------------------------------
