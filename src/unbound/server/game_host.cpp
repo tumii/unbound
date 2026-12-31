@@ -153,6 +153,7 @@ std::vector<SpawnPoint> GameHost::reservationsExcept(
                                           m_server.teamOf(k_ego_agent_id)});
     }
     for (Joiner const& joiner : m_joiners) {
+        // ISSUE 26-12-31-02 A spectator's old spawn marker still keeps others away
         if (!joiner.spawn_marker) continue;
         if (exclude_agent_id && joiner.agent_id && *joiner.agent_id == *exclude_agent_id) continue;
         std::uint8_t const team =

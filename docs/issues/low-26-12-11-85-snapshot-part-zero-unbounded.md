@@ -1,8 +1,10 @@
 # Snapshot part 0 holds every frame entry unsplit
 
 Area: network (snapshot encoding)
-Code: `src/unbound/sync/delta_parts.cpp`, `packDeltaParts` (frame sections all go into part 0)
+Where: `src/unbound/sync/delta_parts.cpp` (`packDeltaParts`)
 
-Deployables, flags and rubber patches always go into part 0, unsplit; only agents, projectiles and explosions spill into further parts. On a snapshot with no base (join, reconnect) part 0 grows with the frame entries, about 3 KB with 40 deployables, and `UdpChannel` fragments it; at 5 % loss about 86 % of such parts arrive, so a joiner waits for the next full to see the world. The cost scales with deployables and loss.
+Deployables, flags and rubber patches always go into part 0, unsplit; only agents and rounds spill into further parts. A snapshot against an acknowledged base carries only the changed entries, so part 0 stays small. A snapshot without a base (after a join, a reconnect or a map change, until the first acknowledged tick) carries all of them. With 40 deployables part 0 is then estimated at about 3 KB, which `UdpChannel` sends as three fragments. One lost fragment loses the part: at 5 % loss about 86 % of such parts arrive (computed).
+A tick without part 0 is not applied (`SnapshotIntake::takeNewest`), so the joiner waits for the next snapshot, 50 ms later, and that one is as large until a complete tick is acknowledged (by reading). The cost grows with the number of deployables and with the loss.
 
-Fix candidates: spill frame entries into further parts with a frame-incomplete flag, or give frame sections a part kind of their own. Changes the snapshot layout, so it lands in a wire series with a game-version row.
+Fix candidates: spill these entries into further parts with a flag that says the frame is incomplete, or give the frame sections a part kind of their own. Either changes the snapshot layout and needs a new game version.
+Done when no snapshot part exceeds one datagram whatever the number of deployables and rubber patches, or a measurement of joins at 5 % loss on a map full of deployables shows that the wait does not matter and that is recorded as a decision.

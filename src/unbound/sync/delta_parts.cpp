@@ -95,6 +95,7 @@ std::span<std::byte const> entryBytes(EncodedSection const& section, std::size_t
     return std::span<std::byte const>(section.bytes).subspan(start, section.ends[index] - start);
 }
 
+// ISSUE 26-12-11-85 Snapshot part 0 holds every frame entry unsplit
 std::optional<std::vector<std::vector<std::byte>>> packDeltaParts(
     std::span<std::byte const> head_body,
     std::array<SectionEntries, k_record_section_count> const& sections,
