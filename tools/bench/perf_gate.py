@@ -27,7 +27,7 @@ import subprocess
 import sys
 import tempfile
 
-# ISSUE 26-12-22-71 the CPU perf gate has no baseline for the rope scenario
+# ISSUE 26-12-22-71 the laser scenario's cost is not settled against its limit
 SCENARIOS = ("skatepark_baseline", "skatepark_debris", "skatepark_firefight",
              "skatepark_knowledge", "skatepark_laser", "skatepark_rope")
 RUNS = 3
