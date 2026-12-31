@@ -29,6 +29,7 @@
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/events.hpp"
+#include "unbound/state/match_counts.hpp"
 #include "unbound/state/match_stats.hpp"
 #include "unbound/state/rules.hpp"
 #include "unbound/state/world.hpp"
@@ -198,6 +199,8 @@ struct ScoreEntryData {
     std::string name;
     /// \brief `GameServer::isPresent`: false = the agent left, the row is history.
     bool present = true;
+    /// \brief The other counts of the match-end table (scoreEntries fills them).
+    MatchCounts counts;
 };
 
 /// \brief A player's reserved spawn -- deliberately NOT sim state (never rides a snapshot): a
@@ -548,8 +551,9 @@ std::vector<std::byte> encodeServerInfoRequest();
 ///   written, so both read as 0.
 /// \pre `!info.version || isValidGameVersion(*info.version)`.
 std::vector<std::byte> encodeServerInfo(ServerInfoData const& info);
-/// \brief Encodes a k_stats datagram: each row is its numeric fields, then `role` (u8), then
-///   `present` (u8, 0 or 1), then `name` as a u8 length + that many bytes.
+/// \brief Encodes a k_stats datagram: each row is its numeric fields (the `counts` in MatchCounts'
+///   declaration order after `score`), then `team_id` (u8), `role` (u8), `present` (u8, 0 or 1),
+///   then `name` as a u8 length + that many bytes.
 /// \pre Every row's `name.size() <= k_max_player_name_bytes`.
 std::vector<std::byte> encodeStats(std::vector<ScoreEntryData> const& scores);
 
@@ -841,10 +845,10 @@ std::vector<AgentIdentity> decodeRoster(std::vector<std::byte> const& datagram);
 ///   behind them are ignored.
 ServerInfoData decodeServerInfo(std::vector<std::byte> const& datagram);
 /// \brief Decodes a k_stats datagram encoded by `encodeStats`.
-/// \detail Throws std::runtime_error on a wrong type tag, truncation anywhere (including inside a
-///   row's name or before its `present` byte), a name length above `k_max_player_name_bytes`, a
-///   role byte >= k_player_role_count ("net message: stats: bad role"), or a `present` byte other
-///   than 0/1.
+/// \detail Every i64 value of a count decodes. Throws std::runtime_error on a wrong type tag,
+///   truncation anywhere (including inside a row's `counts` or name, or before its `present` byte),
+///   a name length above `k_max_player_name_bytes`, a role byte >= k_player_role_count
+///   ("net message: stats: bad role"), or a `present` byte other than 0/1.
 std::vector<ScoreEntryData> decodeStats(std::vector<std::byte> const& datagram);
 
 /// \brief A k_match_summary datagram: the type byte, then every MatchSummary field in declaration

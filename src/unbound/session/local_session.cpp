@@ -30,6 +30,7 @@
 #include "src/unbound/server/chat_commands.hpp"
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/server/game_server.hpp"
+#include "src/unbound/server/record_feed.hpp"
 #include "src/unbound/server/round_end_respawn.hpp"
 #include "src/unbound/server/server_command.hpp"
 #include "src/unbound/session/command_rules.hpp"
@@ -59,7 +60,6 @@
 #include "src/unbound/world/map_catalog.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/game/game_mode.hpp"
-#include "unbound/game/player_role.hpp"
 #include "unbound/game/rule_settings.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent_identity.hpp"
@@ -110,19 +110,14 @@ std::vector<CommandPlayer> localCommandPlayers(GameServer const& server) {
     return players;
 }
 
-/// \brief Render-side scoreboard rows from the authoritative server's stats map. Every known id
-///   keeps a row (spectators included -- the row is also how a pure client learns its own team);
-///   the scoreboard drops the spectators on draw.
+/// \brief Render-side scoreboard rows of the authoritative server: scoreEntries through
+///   toPlayerScore. Every known id keeps a row (spectators included -- the row is also
+///   how a pure client learns its own team); the scoreboard drops the spectators on draw.
 std::vector<PlayerScore> scoresFromServer(GameServer const& server) {
+    std::vector<ScoreEntryData> const entries = scoreEntries(server);
     std::vector<PlayerScore> out;
-    out.reserve(server.stats().size());
-    for (auto const& [id, s] : server.stats()) {
-        std::int64_t const score = server.scoreboardScore(id);
-        out.push_back(PlayerScore{id, s.kills, s.deaths, s.damage_dealt, s.damage_taken,
-                                  s.top_speed_mm_s, s.captures, s.returns, score, server.teamOf(id),
-                                  server.nameOf(id), server.isPresent(id),
-                                  server.agentRole(id).value_or(PlayerRole::k_flex)});
-    }
+    out.reserve(entries.size());
+    for (ScoreEntryData const& entry : entries) out.push_back(toPlayerScore(entry));
     return out;
 }
 

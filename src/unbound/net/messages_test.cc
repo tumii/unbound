@@ -50,6 +50,7 @@
 #include "unbound/state/events.hpp"
 #include "unbound/state/explosion.hpp"
 #include "unbound/state/flag.hpp"
+#include "unbound/state/match_counts.hpp"
 #include "unbound/state/match_stats.hpp"
 #include "unbound/state/projectile.hpp"
 #include "unbound/state/rope.hpp"
@@ -1274,6 +1275,84 @@ TEST(MessagesTest, StatsRoundTripsEveryFieldAndRejectsATruncatedRowAndAWrongType
     truncated.pop_back();
     EXPECT_THROW(decodeStats(truncated), std::runtime_error);
     EXPECT_THROW(decodeStats(encodeServerInfoRequest()), std::runtime_error);
+}
+
+/// One MatchCounts per value class: distinct neighbours, zero, negative, and both int64 ends (all
+/// of one end, and the two ends alternating).
+std::vector<MatchCounts> countsOfEveryClass() {
+    constexpr std::int64_t k_lo = std::numeric_limits<std::int64_t>::min();
+    constexpr std::int64_t k_hi = std::numeric_limits<std::int64_t>::max();
+    return {MatchCounts{101, 202, 303, 404, 505, 606, 707},
+            MatchCounts{},
+            MatchCounts{-1, -2, -3, -4, -5, -6, -7},
+            MatchCounts{k_hi, k_hi, k_hi, k_hi, k_hi, k_hi, k_hi},
+            MatchCounts{k_lo, k_lo, k_lo, k_lo, k_lo, k_lo, k_lo},
+            MatchCounts{k_hi, k_lo, k_hi, k_lo, k_hi, k_lo, k_hi}};
+}
+
+TEST(MessagesTest, StatsRoundTripTheMatchCountsOfEveryValueClass) {
+    std::vector<ScoreEntryData> rows;
+    for (MatchCounts const& counts : countsOfEveryClass()) {
+        ScoreEntryData row;
+        row.agent_id = rows.size() + 1;
+        row.score = 77;
+        row.team_id = 2;
+        row.name = "p";
+        row.counts = counts;
+        rows.push_back(row);
+    }
+    std::vector<ScoreEntryData> const round = decodeStats(encodeStats(rows));
+    ASSERT_EQ(round.size(), rows.size());
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        SCOPED_TRACE(i);
+        EXPECT_TRUE(round[i].counts == rows[i].counts);
+        EXPECT_EQ(round[i].score, 77);
+        EXPECT_EQ(round[i].team_id, 2);
+        EXPECT_EQ(round[i].name, "p");
+    }
+}
+
+// The documented order: score, the counts in MatchCounts' declaration order, team_id. Each field
+// changed alone moves the first differing byte further back.
+TEST(MessagesTest, StatsWriteTheMatchCountsInDeclarationOrderBetweenScoreAndTeam) {
+    ScoreEntryData const zero;
+    std::vector<ScoreEntryData> changed(9, zero);
+    changed[0].score = -1;
+    changed[1].counts.midairs = -1;
+    changed[2].counts.assists = -1;
+    changed[3].counts.capture_assists = -1;
+    changed[4].counts.grabs = -1;
+    changed[5].counts.carrier_kills = -1;
+    changed[6].counts.carrier_assists = -1;
+    changed[7].counts.spotted_carriers = -1;
+    changed[8].team_id = 1;
+
+    std::vector<std::byte> const base = encodeStats({zero});
+    std::ptrdiff_t previous = -1;
+    for (std::size_t i = 0; i < changed.size(); ++i) {
+        SCOPED_TRACE(i);
+        std::vector<std::byte> const msg = encodeStats({changed[i]});
+        ASSERT_EQ(msg.size(), base.size());
+        std::ptrdiff_t const at =
+            std::mismatch(base.begin(), base.end(), msg.begin()).first - base.begin();
+        ASSERT_LT(at, std::ssize(base)) << "the field is not in the datagram";
+        EXPECT_GT(at, previous);
+        previous = at;
+    }
+}
+
+TEST(MessagesTest, DecodeStatsRejectsADatagramCutAnywhereInItsRow) {
+    ScoreEntryData entry;
+    entry.agent_id = 1;
+    entry.name = "Alice";
+    entry.counts = MatchCounts{101, 202, 303, 404, 505, 606, 707};
+    std::vector<std::byte> const msg = encodeStats({entry});
+    for (std::size_t len = 1; len < msg.size(); ++len) {
+        SCOPED_TRACE(len);
+        EXPECT_THROW((void)decodeStats(std::vector<std::byte>(
+                         msg.begin(), msg.begin() + static_cast<std::ptrdiff_t>(len))),
+                     std::runtime_error);
+    }
 }
 
 // ScoreEntryData carries `name`/`present`, appended after

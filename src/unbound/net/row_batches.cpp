@@ -139,6 +139,13 @@ std::vector<std::vector<std::byte>> encodeStatsBatches(std::span<ScoreEntryData 
         appendZigzagVarint(row, s.captures);
         appendZigzagVarint(row, s.returns);
         appendZigzagVarint(row, s.score);
+        appendZigzagVarint(row, s.counts.midairs);
+        appendZigzagVarint(row, s.counts.assists);
+        appendZigzagVarint(row, s.counts.capture_assists);
+        appendZigzagVarint(row, s.counts.grabs);
+        appendZigzagVarint(row, s.counts.carrier_kills);
+        appendZigzagVarint(row, s.counts.carrier_assists);
+        appendZigzagVarint(row, s.counts.spotted_carriers);
         row.push_back(static_cast<std::byte>(s.team_id));
         row.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(s.role)));
         row.push_back(static_cast<std::byte>(s.present ? 1U : 0U));
@@ -170,6 +177,13 @@ RowBatch<ScoreEntryData> decodeStatsBatch(std::vector<std::byte> const& datagram
         s.captures = readZigzagVarint(bytes, pos);
         s.returns = readZigzagVarint(bytes, pos);
         s.score = readZigzagVarint(bytes, pos);
+        s.counts.midairs = readZigzagVarint(bytes, pos);
+        s.counts.assists = readZigzagVarint(bytes, pos);
+        s.counts.capture_assists = readZigzagVarint(bytes, pos);
+        s.counts.grabs = readZigzagVarint(bytes, pos);
+        s.counts.carrier_kills = readZigzagVarint(bytes, pos);
+        s.counts.carrier_assists = readZigzagVarint(bytes, pos);
+        s.counts.spotted_carriers = readZigzagVarint(bytes, pos);
         s.team_id = readByte(datagram, pos);
         std::uint8_t const role = readByte(datagram, pos);
         if (role >= k_player_role_count)

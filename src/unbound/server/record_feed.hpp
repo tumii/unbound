@@ -17,7 +17,9 @@ namespace unbound {
 
 /// \brief One scoreboard row per entry of `server.stats()`, in its order.
 /// \detail score = scoreboardScore, team = teamOf, role = agentRole or k_flex, name = nameOf cut
-///   byte-wise to k_max_player_name_bytes (encodeStats' own precondition), present = isPresent.
+///   byte-wise to k_max_player_name_bytes (encodeStats' own precondition), present = isPresent;
+///   counts.midairs = the stats entry's midairs; the other counts = matchStats().match.rows of the
+///   id, 0 without a row.
 ///   A server without stats rows gives an empty list.
 [[nodiscard]] std::vector<ScoreEntryData> scoreEntries(GameServer const& server);
 

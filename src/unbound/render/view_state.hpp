@@ -26,6 +26,7 @@
 #include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/debug.hpp"
 #include "unbound/state/flag.hpp"
+#include "unbound/state/match_counts.hpp"
 
 // The data contract between the simulation/session layer and whichever
 // renderer draws it. These are plain, SDL-free value types: the session
@@ -561,6 +562,8 @@ struct ScoreRow {
     /// \brief The row's role in a mode with roles (modeHasRoles), nullopt in every other mode;
     ///   set by ui::scoreRowsFrom.
     std::optional<PlayerRole> role;
+    /// \brief The other counts of the match-end table (PlayerScore::counts).
+    MatchCounts counts;
 };
 
 }  // namespace unbound

@@ -21,6 +21,7 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/player_role.hpp"
 #include "unbound/state/agent_identity.hpp"
+#include "unbound/state/match_counts.hpp"
 
 namespace unbound {
 namespace {
@@ -205,6 +206,7 @@ void expectSameRow(ScoreEntryData const& a, ScoreEntryData const& b) {
     EXPECT_EQ(a.role, b.role);
     EXPECT_EQ(a.name, b.name);
     EXPECT_EQ(a.present, b.present);
+    EXPECT_TRUE(a.counts == b.counts) << "the match counts differ";
 }
 
 /// Every row of every batch, in index order, checking the batches' header fields agree.
@@ -259,7 +261,8 @@ ScoreEntryData extremeRow(bool low) {
             .team_id = low ? std::uint8_t{0} : std::uint8_t{255},
             .role = static_cast<PlayerRole>(low ? 0 : k_player_role_count - 1),
             .name = std::string(low ? 0 : k_max_player_name_bytes, 'x'),
-            .present = !low};
+            .present = !low,
+            .counts = {v, v, v, v, v, v, v}};
 }
 
 TEST(StatsBatchesTest, ExtremeAndNegativeValuesRoundTripAtTheSmallestAllowedDatagram) {
@@ -273,6 +276,55 @@ TEST(StatsBatchesTest, ExtremeAndNegativeValuesRoundTripAtTheSmallestAllowedData
     std::vector<ScoreEntryData> const decoded = decodeAll(batches, UINT32_MAX);
     ASSERT_EQ(decoded.size(), rows.size());
     for (std::size_t i = 0; i < rows.size(); ++i) expectSameRow(decoded[i], rows[i]);
+}
+
+/// One MatchCounts per value class: distinct neighbours, zero, negative, and both int64 ends (all
+/// of one end, and the two ends alternating).
+std::vector<MatchCounts> countsOfEveryClass() {
+    constexpr std::int64_t k_lo = std::numeric_limits<std::int64_t>::min();
+    constexpr std::int64_t k_hi = std::numeric_limits<std::int64_t>::max();
+    return {MatchCounts{101, 202, 303, 404, 505, 606, 707},
+            MatchCounts{},
+            MatchCounts{-1, -2, -3, -4, -5, -6, -7},
+            MatchCounts{k_hi, k_hi, k_hi, k_hi, k_hi, k_hi, k_hi},
+            MatchCounts{k_lo, k_lo, k_lo, k_lo, k_lo, k_lo, k_lo},
+            MatchCounts{k_hi, k_lo, k_hi, k_lo, k_hi, k_lo, k_hi}};
+}
+
+TEST(StatsBatchesTest, TheMatchCountsOfEveryValueClassRoundTrip) {
+    std::vector<ScoreEntryData> rows;
+    for (MatchCounts const& counts : countsOfEveryClass()) {
+        rows.push_back(statsRow(rows.size() + 1, 5));
+        rows.back().counts = counts;
+    }
+    std::vector<ScoreEntryData> const decoded = decodeAll(encodeStatsBatches(rows, 3), 3);
+    ASSERT_EQ(decoded.size(), rows.size());
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        SCOPED_TRACE(i);
+        expectSameRow(decoded[i], rows[i]);
+    }
+}
+
+TEST(StatsBatchesTest, ARowOfAllMaximalValuesStaysWithinTheRowBound) {
+    ScoreEntryData const row = extremeRow(false);
+    ASSERT_EQ(row.name.size(), k_max_player_name_bytes) << "test setup: the longest name";
+    Batches const batches = encodeStatsBatches(std::vector<ScoreEntryData>{row}, 0);
+    ASSERT_EQ(batches.size(), 1U);
+    std::size_t const rows_offset =
+        readRowBatchHeader(batches[0], MessageType::k_stats_batch).rows_offset;
+    EXPECT_LE(batches[0].size() - rows_offset, k_stats_row_max_bytes);
+}
+
+// Every count takes several bytes here, so the cuts fall inside varints as well as between them.
+TEST(StatsBatchesTest, ARowWithLongCountsCutAnywhereIsRejected) {
+    Datagram const dg = encodeStatsBatches(std::vector<ScoreEntryData>{extremeRow(false)}, 0).at(0);
+    std::size_t const rows_offset = readRowBatchHeader(dg, MessageType::k_stats_batch).rows_offset;
+    for (std::size_t len = rows_offset; len < dg.size(); ++len) {
+        SCOPED_TRACE(len);
+        EXPECT_THROW((void)decodeStatsBatch(
+                         Datagram(dg.begin(), dg.begin() + static_cast<std::ptrdiff_t>(len))),
+                     std::runtime_error);
+    }
 }
 
 /// A one-row k_stats_batch datagram built from the documented layout, with each part overridable.
@@ -297,8 +349,9 @@ Datagram rawStatsBatch(RawRow const& r) {
     }
     for (int i = 0; i < 4; ++i) appendZigzagVarint(dg, i);  // kills .. damage_taken
     appendZigzagVarint(dg, r.top_speed);
-    for (int i = 0; i < 3; ++i) appendZigzagVarint(dg, i);  // captures, returns, score
-    dg.push_back(std::byte{2});                             // team
+    for (int i = 0; i < 3; ++i) appendZigzagVarint(dg, i);       // captures, returns, score
+    for (int i = 0; i < 7; ++i) appendZigzagVarint(dg, 11 + i);  // midairs .. spotted_carriers
+    dg.push_back(std::byte{2});                                  // team
     dg.push_back(static_cast<std::byte>(r.role));
     dg.push_back(static_cast<std::byte>(r.present));
     dg.push_back(static_cast<std::byte>(r.name_length));
@@ -313,6 +366,13 @@ TEST(DecodeStatsBatchTest, ReadsARowBuiltFromTheDocumentedLayout) {
     EXPECT_EQ(b.rows[0].agent_id, 42U);
     EXPECT_EQ(b.rows[0].top_speed_mm_s, -5);
     EXPECT_EQ(b.rows[0].score, 2);
+    EXPECT_EQ(b.rows[0].counts.midairs, 11);
+    EXPECT_EQ(b.rows[0].counts.assists, 12);
+    EXPECT_EQ(b.rows[0].counts.capture_assists, 13);
+    EXPECT_EQ(b.rows[0].counts.grabs, 14);
+    EXPECT_EQ(b.rows[0].counts.carrier_kills, 15);
+    EXPECT_EQ(b.rows[0].counts.carrier_assists, 16);
+    EXPECT_EQ(b.rows[0].counts.spotted_carriers, 17);
     EXPECT_EQ(b.rows[0].team_id, 2);
     EXPECT_EQ(b.rows[0].name, "aaa");
 }

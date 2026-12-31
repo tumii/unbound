@@ -4,8 +4,10 @@
 
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -14,10 +16,20 @@
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
+#include "src/unbound/world/map_data.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
+#include "unbound/game/game_mode.hpp"
+#include "unbound/game/match_phase.hpp"
 #include "unbound/game/player_role.hpp"
+#include "unbound/kinematics/flag.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/deployable.hpp"
 #include "unbound/state/events.hpp"
+#include "unbound/state/flag.hpp"
+#include "unbound/state/match_counts.hpp"
+#include "unbound/state/match_stats.hpp"
+#include "unbound/state/stats.hpp"
 #include "unbound/state/world.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
 
@@ -102,6 +114,223 @@ TEST(ScoreEntriesTest, ANameAtTheWireMaximumIsKeptWhole) {
 
     for (ScoreEntryData const& row : scoreEntries(server)) {
         if (row.agent_id == 7) EXPECT_EQ(row.name, name);
+    }
+}
+
+// --- scoreEntries: the match counts ------------------------------------------------------
+
+constexpr double k_own_stand_mm = 0.0;
+constexpr double k_enemy_stand_mm = 20'000.0;
+constexpr double k_between_mm = 10'000.0;
+
+GameMap twoStandMap() {
+    GameMap map = makeFlatMap();
+    map.objectives.push_back(
+        MapObjective{ObjectiveKind::k_flag_stand, 1, k_own_stand_mm, 0.0, 0.0});
+    map.objectives.push_back(
+        MapObjective{ObjectiveKind::k_flag_stand, 2, k_enemy_stand_mm, 0.0, 0.0});
+    return map;
+}
+
+// A CTF server without a warmup wait: runner and mate on team 1, killer and helper on team 2, all
+// but the runner standing far to the side. Positions are setup only.
+struct CtfCounts {
+    GameServer server{twoStandMap(), Slice{}, 64};
+    std::uint64_t runner = 0;
+    std::uint64_t mate = 0;
+    std::uint64_t killer = 0;
+    std::uint64_t helper = 0;
+
+    // score_limit 0: no capture ends the match.
+    explicit CtfCounts(std::uint32_t score_limit) {
+        ModeRules rules = rulesFor(ModeKind::k_ctf);
+        rules.score_limit = score_limit;
+        rules.warmup_s = 0;
+        rules.time_limit_s = 0;
+        rules.intermission_s = 0;
+        server.setModeRules(rules);
+        runner = join(1, 0.0);
+        mate = join(1, 60'000.0);
+        killer = join(2, 80'000.0);
+        helper = join(2, 100'000.0);
+    }
+
+    std::uint64_t join(std::uint8_t team, double y_mm) {
+        std::uint64_t const id = server.addAgent(at(k_between_mm, y_mm));
+        EXPECT_TRUE(server.assignTeam(id, team));
+        return id;
+    }
+
+    static PlayerState at(double x_mm, double y_mm, std::uint64_t id = 0) {
+        PlayerState p = makeAgent(x_mm, 0.0, id);
+        p.live.body.position.y = exactLengthFromMm(std::llround(y_mm));
+        p.live.body.prev_position = p.live.body.position;
+        return p;
+    }
+
+    bool goLive() {
+        for (int t = 0; t < 50 && server.match().phase != MatchPhase::k_live; ++t) server.tick();
+        if (server.match().phase != MatchPhase::k_live) return false;
+        server.tick();  // one step that began live
+        return true;
+    }
+
+    PlayerState const* body(std::uint64_t id) const {
+        for (PlayerState const& p : server.state().agents) {
+            if (p.spawn.agent_id == id) return &p;
+        }
+        return nullptr;
+    }
+
+    // Moves the living body in place, with `armor` when given.
+    void moveTo(std::uint64_t id, double x_mm, std::optional<std::int32_t> armor = std::nullopt) {
+        ASSERT_NE(body(id), nullptr) << "test setup: the agent must be alive";
+        PlayerState p = *body(id);
+        p.live.body.position =
+            Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)), 0 * mm, 0 * mm};
+        p.live.body.prev_position = p.live.body.position;
+        if (armor) {
+            p.live.vitals.armor = *armor;
+            p.live.vitals.shield = 0;
+        }
+        ASSERT_TRUE(server.resetAgent(id, p));
+    }
+
+    bool holdsFlag(std::uint64_t id) const {
+        return flagIndexHeldBy(server.state().flags, id).has_value();
+    }
+
+    // Walks `id` onto `x_mm` and ticks until it holds a flag.
+    void grabAt(std::uint64_t id, double x_mm) {
+        ASSERT_NO_FATAL_FAILURE(moveTo(id, x_mm));
+        for (int t = 0; t < 50 && !holdsFlag(id); ++t) server.tick();
+        ASSERT_TRUE(holdsFlag(id)) << "test setup: the grab";
+    }
+
+    // Carries the held flag home; the capture takes it off `id`.
+    void captureWith(std::uint64_t id) {
+        ASSERT_NO_FATAL_FAILURE(moveTo(id, k_own_stand_mm));
+        for (int t = 0; t < 50 && holdsFlag(id); ++t) server.tick();
+        ASSERT_FALSE(holdsFlag(id)) << "test setup: the capture";
+    }
+
+    // An armed mine of `owner` on the runner's body, ticked until it dealt its damage.
+    void mineOnRunner(std::uint64_t owner) {
+        DeployableState mine;
+        mine.spawn.owner = owner;
+        mine.spawn.kind = DeployableKind::k_mine;
+        mine.spawn.half_extents = Vec3<ExactLength>{100 * mm, 100 * mm, 100 * mm};
+        mine.live.center = body(runner)->live.body.position;
+        mine.live.mine_armed = true;
+        ASSERT_NE(server.addDeployable(mine), 0u);
+        for (int t = 0; t < 50; ++t) {
+            server.tick();
+            for (DamageEvent const& d : server.events().damage) {
+                if (d.source_owner == owner && d.target_agent == runner && d.amount > 0) return;
+            }
+        }
+        FAIL() << "test setup: the mine must hurt the runner";
+    }
+
+    // The helper hurts the runner standing between the stands, then the killer kills it there.
+    void killRunnerWithHelp() {
+        ASSERT_NO_FATAL_FAILURE(moveTo(runner, k_between_mm, 100'000));
+        ASSERT_NO_FATAL_FAILURE(mineOnRunner(helper));
+        ASSERT_NO_FATAL_FAILURE(moveTo(runner, k_between_mm, 1));
+        ASSERT_NO_FATAL_FAILURE(mineOnRunner(killer));
+        ASSERT_EQ(body(runner), nullptr) << "test setup: the second mine must kill";
+    }
+};
+
+std::optional<MatchCounts> countsOf(std::vector<ScoreEntryData> const& rows, std::uint64_t id) {
+    for (ScoreEntryData const& row : rows) {
+        if (row.agent_id == id) return row.counts;
+    }
+    return std::nullopt;
+}
+
+PlayerStats midairStats(std::int64_t midairs) {
+    PlayerStats stats;
+    stats.midairs = midairs;
+    return stats;
+}
+
+// The runner grabs, dies carrying (killer, helped by helper), its mate brings the flag home, and
+// the runner dies once more the same way: every count but the spots is made by play.
+TEST(ScoreEntriesTest, TheCountsAreTheMatchTablesRowAndTheStatsEntrysMidairs) {
+    CtfCounts f(/*score_limit=*/0);
+    ASSERT_TRUE(f.goLive());
+    ASSERT_NO_FATAL_FAILURE(f.grabAt(f.runner, k_enemy_stand_mm));
+    ASSERT_NO_FATAL_FAILURE(f.killRunnerWithHelp());
+    ASSERT_NO_FATAL_FAILURE(f.grabAt(f.mate, k_between_mm));
+    ASSERT_NO_FATAL_FAILURE(f.captureWith(f.mate));
+    ASSERT_TRUE(f.server.resetAgent(f.runner, CtfCounts::at(k_between_mm, 0.0, f.runner)));
+    ASSERT_NO_FATAL_FAILURE(f.killRunnerWithHelp());
+    ASSERT_TRUE(f.server.stageAgentStats(f.killer, midairStats(9), std::nullopt));
+
+    auto const& match_rows = f.server.matchStats().match.rows;
+    ASSERT_TRUE(match_rows.contains(f.runner) && match_rows.contains(f.killer) &&
+                match_rows.contains(f.helper));
+    ASSERT_GT(match_rows.at(f.runner).grabs, 0);
+    ASSERT_GT(match_rows.at(f.runner).capture_assists, 0);
+    ASSERT_GT(match_rows.at(f.killer).carrier_kills, 0);
+    ASSERT_GT(match_rows.at(f.helper).carrier_assists, 0);
+    ASSERT_GT(match_rows.at(f.helper).assists, match_rows.at(f.helper).carrier_assists)
+        << "test setup: the second death is no carrier's";
+
+    std::vector<ScoreEntryData> const rows = scoreEntries(f.server);
+    ASSERT_EQ(rows.size(), f.server.stats().size());
+    for (ScoreEntryData const& row : rows) {
+        SCOPED_TRACE(row.agent_id);
+        auto const it = match_rows.find(row.agent_id);
+        MatchStatsRow const want = it == match_rows.end() ? MatchStatsRow{} : it->second;
+        EXPECT_EQ(row.counts.midairs, f.server.stats().at(row.agent_id).midairs);
+        EXPECT_EQ(row.counts.assists, want.assists);
+        EXPECT_EQ(row.counts.capture_assists, want.capture_assists);
+        EXPECT_EQ(row.counts.grabs, want.grabs);
+        EXPECT_EQ(row.counts.carrier_kills, want.carrier_kills);
+        EXPECT_EQ(row.counts.carrier_assists, want.carrier_assists);
+        EXPECT_EQ(row.counts.spotted_carriers, want.spotted_carriers);
+    }
+}
+
+TEST(ScoreEntriesTest, AnAgentWithoutAMatchRowHasOnlyItsMidairs) {
+    CtfCounts f(/*score_limit=*/0);
+    ASSERT_TRUE(f.goLive());
+    constexpr std::uint64_t k_no_match_row = 77;
+    ASSERT_TRUE(f.server.stageAgentStats(k_no_match_row, midairStats(3), std::nullopt));
+    ASSERT_FALSE(f.server.matchStats().match.rows.contains(k_no_match_row));
+
+    std::optional<MatchCounts> const counts = countsOf(scoreEntries(f.server), k_no_match_row);
+
+    ASSERT_TRUE(counts.has_value());
+    EXPECT_TRUE(*counts == MatchCounts{.midairs = 3});
+}
+
+TEST(ScoreEntriesTest, EveryCountIsZeroWhenTheNextMatchGoesLiveFromWarmup) {
+    CtfCounts f(/*score_limit=*/1);
+    ASSERT_TRUE(f.goLive());
+    ASSERT_NO_FATAL_FAILURE(f.grabAt(f.runner, k_enemy_stand_mm));
+    ASSERT_TRUE(f.server.stageAgentStats(f.runner, midairStats(3), std::nullopt));
+    std::optional<MatchCounts> const played = countsOf(scoreEntries(f.server), f.runner);
+    ASSERT_TRUE(played.has_value());
+    ASSERT_GT(played->grabs, 0) << "test setup";
+    ASSERT_GT(played->midairs, 0) << "test setup";
+
+    ASSERT_NO_FATAL_FAILURE(f.captureWith(f.runner));  // the score limit ends the match
+    bool warmup = false;
+    bool live_again = false;
+    for (int t = 0; t < 400 && !live_again; ++t) {
+        f.server.tick();
+        warmup = warmup || f.server.match().phase == MatchPhase::k_warmup;
+        live_again = warmup && f.server.match().phase == MatchPhase::k_live;
+    }
+    ASSERT_TRUE(live_again) << "test setup: the next match never went live";
+
+    std::vector<ScoreEntryData> const rows = scoreEntries(f.server);
+    EXPECT_TRUE(countsOf(rows, f.runner).has_value()) << "the present player keeps its row";
+    for (ScoreEntryData const& row : rows) {
+        EXPECT_TRUE(row.counts == MatchCounts{}) << row.agent_id;
     }
 }
 

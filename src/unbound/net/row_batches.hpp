@@ -147,15 +147,16 @@ class RowBatchAssembler {
     std::vector<Row> m_set_rows;
 };
 
-/// \brief The most bytes one stats row takes: a 10-byte agent id varint, eight 10-byte zigzag
-///   varints, team, role, present, name length and k_max_player_name_bytes.
+/// \brief The most bytes one stats row takes: a 10-byte agent id varint, fifteen 10-byte
+///   zigzag varints, team, role, present, name length and k_max_player_name_bytes.
 inline constexpr std::size_t k_stats_row_max_bytes =
-    9 * k_max_varint_bytes + 4 + k_max_player_name_bytes;
+    16 * k_max_varint_bytes + 4 + k_max_player_name_bytes;
 
 /// \brief The first k_max_rows_per_set of `rows`, in order, as k_stats_batch datagrams
 ///   (packRowBatches). A row: `varint agent_id`, zigzag varints of kills, deaths, damage_dealt,
-///   damage_taken, top_speed_mm_s, captures, returns, score, then `u8 team_id`, `u8 role`,
-///   `u8 present (0/1)`, `u8 name length` and the name bytes. Pure.
+///   damage_taken, top_speed_mm_s, captures, returns, score, midairs, assists,
+///   capture_assists, grabs, carrier_kills, carrier_assists, spotted_carriers, then `u8 team_id`,
+///   `u8 role`, `u8 present (0/1)`, `u8 name length` and the name bytes. Pure.
 /// \pre max_datagram_bytes >= k_row_batch_header_max_bytes + k_stats_row_max_bytes; every
 ///   row's name is at most k_max_player_name_bytes.
 [[nodiscard]] std::vector<std::vector<std::byte>> encodeStatsBatches(
@@ -163,10 +164,10 @@ inline constexpr std::size_t k_stats_row_max_bytes =
     std::size_t max_datagram_bytes = k_max_whole_payload_bytes);
 
 /// \brief The batch encodeStatsBatches wrote: every field of every row equals the encoded one.
-/// \throws std::runtime_error as readRowBatchHeader, and on truncation inside a row, a
-///   malformed varint, a role byte >= k_player_role_count, a present byte above 1, a name
-///   longer than k_max_player_name_bytes, or a top_speed_mm_s outside int32. Bytes after the
-///   last row are ignored.
+/// \throws std::runtime_error as readRowBatchHeader, and on truncation inside a row (its
+///   counts included), a malformed varint, a role byte >= k_player_role_count, a present byte
+///   above 1, a name longer than k_max_player_name_bytes, or a top_speed_mm_s outside int32.
+///   Every i64 value of a count decodes. Bytes after the last row are ignored.
 [[nodiscard]] RowBatch<ScoreEntryData> decodeStatsBatch(std::vector<std::byte> const& datagram);
 
 /// \brief Stats rows name the same entry when their agent_id is equal. Pure.
