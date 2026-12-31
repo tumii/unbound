@@ -11,6 +11,7 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <map>
 #include <memory>
 #include <numbers>
 #include <optional>
@@ -70,8 +71,10 @@
 #include "unbound/state/controls.hpp"
 #include "unbound/state/deployable.hpp"
 #include "unbound/state/events.hpp"
+#include "unbound/state/match_counts.hpp"
 #include "unbound/state/projectile.hpp"
 #include "unbound/state/rules.hpp"
+#include "unbound/state/stats.hpp"
 #include "unbound/state/world.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
 
@@ -1161,6 +1164,105 @@ TEST(SessionViewSmokeTest, AJoinedClientsViewCarriesRosterStatsAndAHostPostedCha
     EXPECT_FALSE(view->stats->empty()) << "the joiner's own scoreboard row never arrived";
     ASSERT_FALSE(view->chat->empty()) << "the host's chat line never reached the joiner";
     EXPECT_EQ(view->chat->back().text, "hello from host");
+}
+
+/// \brief The match counts per agent id of `rows` (ScoreEntryData or PlayerScore).
+template <class Rows>
+std::map<std::uint64_t, MatchCounts> countsById(Rows const& rows) {
+    std::map<std::uint64_t, MatchCounts> out;
+    for (auto const& row : rows) out[row.agent_id] = row.counts;
+    return out;
+}
+
+// Smoke: in a live CTF match the host's ego grabs the enemy flag, and a real runClientThread
+// joiner's SessionView::stats rows then carry the match counts of GameHost::scores().
+TEST(SessionViewSmokeTest, AJoinedClientsStatsRowsCarryTheHostsMatchCounts) {
+    std::optional<UdpChannel> host_link;
+    try {
+        host_link.emplace(0);
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback UDP here: " << e.what();
+    }
+
+    constexpr double k_enemy_stand_mm = 20'000.0;
+    GameMap map = makeFlatMap();
+    map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 1, 0.0, 0.0, 0.0});
+    map.objectives.push_back(
+        MapObjective{ObjectiveKind::k_flag_stand, 2, k_enemy_stand_mm, 0.0, 0.0});
+    Loadout const loadout = defaultLoadout(suit::SuitType::k_light);
+    GameHost host(
+        map, WorldState{}, &*host_link,
+        [&map](Loadout const& l, double x, double y) {
+            return makeSpawnState(map, x, y, l, 0 * ns);
+        },
+        k_test_history_capacity, k_test_snapshot_period_ticks);
+    ModeRules rules = rulesFor(ModeKind::k_ctf);
+    rules.warmup_s = 0;
+    rules.time_limit_s = 0;
+    rules.score_limit = 0;
+    host.setModeRules(rules);
+    ASSERT_TRUE(host.requestLocalTeam(1));
+    auto const spawn_ego = [&](double x_mm) {
+        host.respawnLocal(makeSpawnState(map, x_mm, 0.0, loadout, 0 * ns), Vec3d{1.0, 0.0, 0.0},
+                          /*reserve_only=*/false);
+    };
+    spawn_ego(-k_enemy_stand_mm);  // away from both stands
+
+    LatchedInputBuffer input_buffer;
+    SnapshotBuffer<SessionView> session_view_buffer;
+    SnapshotBuffer<RespawnRequest> respawn_buffer;
+    SnapshotBuffer<IdentityRequest> identity_buffer;
+    SnapshotBuffer<TeamRequest> team_buffer;
+    SnapshotBuffer<SuicideRequest> suicide_buffer;
+    SnapshotBuffer<ChatRequest> chat_buffer;
+    SoundQueue sound_queue;
+    SoundSceneQueue scene_queue;
+    PlayerIdentity identity;
+    identity.name = "tester";
+    team_buffer.publish(TeamRequest{/*request_id=*/1, /*team_id=*/2});
+    std::jthread client(
+        runClientThread, &input_buffer, &session_view_buffer, &respawn_buffer, &identity_buffer,
+        &team_buffer, &suicide_buffer, &chat_buffer, &sound_queue, &scene_queue, &map,
+        std::string("test"), std::string("127.0.0.1"), host_link->localPort(), identity,
+        /*replay_buffer=*/nullptr, replay::Settings{},
+        /*playback_commands=*/nullptr, /*spawn_release_buffer=*/nullptr,
+        /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr, nullptr, nullptr);
+
+    auto const pump_until = [&](auto&& done) {
+        auto const deadline = std::chrono::steady_clock::now() + k_session_wait_deadline;
+        while (std::chrono::steady_clock::now() < deadline) {
+            host.poll();
+            host.tick();
+            if (done()) return true;
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        return false;
+    };
+    ASSERT_TRUE(pump_until([&] {
+        return host.match().phase == MatchPhase::k_live &&
+               !session_view_buffer.readShared()->stats->empty();
+    })) << "test setup: a live match and a joiner that shows its stats";
+    respawn_buffer.publish(RespawnRequest{
+        /*request_id=*/1, makeSpawnState(map, 2.0 * k_enemy_stand_mm, 0.0, loadout, 0 * ns),
+        loadout, Slice{}, Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false});
+    ASSERT_TRUE(pump_until([&] {
+        return session_view_buffer.read().local.has_body && host.scores().size() == 2;
+    })) << "test setup: the joiner spawns and has a row";
+
+    spawn_ego(k_enemy_stand_mm);
+    ASSERT_TRUE(pump_until([&] { return countsById(host.scores())[k_ego_agent_id].grabs > 0; }))
+        << "test setup: the ego grabs the flag it stands on";
+    PlayerStats staged;
+    staged.midairs = 5;
+    ASSERT_TRUE(host.stageAgentStats(k_ego_agent_id, staged, std::nullopt));
+
+    std::map<std::uint64_t, MatchCounts> const want = countsById(host.scores());
+    ASSERT_GT(want.at(k_ego_agent_id).grabs, 0);
+    ASSERT_EQ(want.at(k_ego_agent_id).midairs, 5);
+    EXPECT_TRUE(pump_until([&] {
+        return countsById(*session_view_buffer.readShared()->stats) == want;
+    })) << "the joiner's rows never carried the host's counts";
+    EXPECT_TRUE(countsById(host.scores()) == want) << "test setup: the counts stood still";
 }
 
 // Test contract: the joining client's own ConnectProgress,

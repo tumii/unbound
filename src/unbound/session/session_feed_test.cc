@@ -46,6 +46,7 @@
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/ended_round.hpp"
+#include "unbound/state/match_counts.hpp"
 #include "unbound/state/match_stats.hpp"
 #include "unbound/state/projectile.hpp"
 #include "unbound/state/rules.hpp"
@@ -214,6 +215,29 @@ TEST(ToPlayerScoreTest, CopiesEachRole) {
         entry.agent_id = 3;
         entry.role = static_cast<PlayerRole>(i);
         EXPECT_EQ(toPlayerScore(entry).role, entry.role) << i;
+    }
+}
+
+TEST(ToPlayerScoreTest, CopiesTheMatchCounts) {
+    ScoreEntryData entry;
+    entry.counts = MatchCounts{1, 2, 3, 4, 5, 6, 7};
+    EXPECT_TRUE(toPlayerScore(entry).counts == entry.counts);
+}
+
+// The recorded form: what a replay and a delayed spectator read their rows from.
+TEST(ApplyViewMessageTest, StatsCarryTheirMatchCountsThroughTheWire) {
+    Fixture f;
+    std::vector<ScoreEntryData> rows(2);
+    rows[0].agent_id = 4;
+    rows[0].counts = MatchCounts{1, 2, 3, 4, 5, 6, 7};
+    rows[1].agent_id = 9;
+    rows[1].counts = MatchCounts{70, 60, 50, 40, 30, 20, 10};
+    f.apply(encodeStats(rows));
+    auto const& stats = *f.view.current().stats;
+    ASSERT_EQ(stats.size(), 2u);
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        EXPECT_EQ(stats[i].agent_id, rows[i].agent_id);
+        EXPECT_TRUE(stats[i].counts == rows[i].counts) << i;
     }
 }
 

@@ -507,6 +507,7 @@ cc_test(
         "//unbound/kinematics:suit",
         "//unbound/state:agent",
         "//unbound/state:agent_identity",
+        "//unbound/state:match_counts",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
