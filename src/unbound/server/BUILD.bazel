@@ -675,7 +675,7 @@ cc_test(
 )
 
 # GameHost's player places and spectator places: admission, who holds a place, the refusal of a
-# place, and the counts of the server info, over the loopback link.
+# place, the counts of the server info, and a spectator's spawn marker, over the loopback link.
 cc_test(
     name = "game_host_places_test",
     srcs = ["game_host_places_test.cc"],
@@ -684,14 +684,20 @@ cc_test(
         "//src/unbound/net",
         "//src/unbound/net:messages",
         "//src/unbound/net:reliable_stream",
+        "//src/unbound/net:row_batches",
         "//src/unbound/testing:net_test_util",
         "//src/unbound/world:chat",
         "//unbound/common:game_version",
         "//unbound/common:suit",
+        "//unbound/common:types",
+        "//unbound/common:units",
         "//unbound/game:game_mode",
         "//unbound/game:player_limit",
         "//unbound/game:player_role",
+        "//unbound/game:suit_cap",
+        "//unbound/state:agent",
         "//unbound/state:world",
+        "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

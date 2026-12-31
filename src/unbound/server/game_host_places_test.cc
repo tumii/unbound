@@ -16,18 +16,25 @@
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
+#include "src/unbound/net/row_batches.hpp"
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "unbound/common/game_version.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/types.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/player_limit.hpp"
 #include "unbound/game/player_role.hpp"
+#include "unbound/game/suit_cap.hpp"
+#include "unbound/state/agent.hpp"
 #include "unbound/state/world.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 // GameHost's player places and spectator places over the loopback link: who is admitted, who holds
-// a player place, what a joiner without one is told, and the counts serverInfo gives.
+// a player place, what a joiner without one is told, the counts serverInfo gives, and what becomes
+// of a spectator's spawn marker.
 namespace unbound {
 namespace {
 
@@ -186,7 +193,11 @@ struct Rig {
     }
     void askToSpawn(Peer& peer, bool reserve_only = false) {
         next_spawn_x_mm += 5000;
-        SpawnRequestData spawn{defaultLoadout(suit::SuitType::k_medium), next_spawn_x_mm, 0};
+        askAt(peer, next_spawn_x_mm, reserve_only);
+    }
+    void askAt(Peer& peer, std::int64_t x_mm, bool reserve_only = false,
+               suit::SuitType suit = suit::SuitType::k_medium) {
+        SpawnRequestData spawn{defaultLoadout(suit), x_mm, 0};
         spawn.reserve_only = reserve_only;
         peer.link->send(encodeSpawnRequest(spawn));
         run(k_settle_ticks);
@@ -252,6 +263,57 @@ std::vector<std::tuple<std::uint64_t, std::int64_t, std::int64_t>> markerSpots(
         out.emplace_back(row.agent_id, row.marker.x_mm, row.marker.y_mm);
     }
     return out;
+}
+
+// Two spawn columns well away from every one askToSpawn uses, and from each other.
+constexpr std::int64_t k_spot_x_mm = 200'000;
+constexpr std::int64_t k_other_spot_x_mm = -200'000;
+// A reservation distance shorter than the gaps between askToSpawn's columns.
+constexpr double k_kept_apart_m = 3.0;
+
+std::ptrdiff_t markersAt(GameHost const& host, std::int64_t x_mm) {
+    auto const spots = markerSpots(host);
+    return std::count_if(spots.begin(), spots.end(), [&](auto const& spot) {
+        return std::get<1>(spot) == x_mm && std::get<2>(spot) == 0;
+    });
+}
+
+std::ptrdiff_t markersOf(GameHost const& host, std::uint64_t agent_id) {
+    auto const spots = markerSpots(host);
+    return std::count_if(spots.begin(), spots.end(),
+                         [&](auto const& spot) { return std::get<0>(spot) == agent_id; });
+}
+
+void expectBodyAt(GameHost const& host, std::uint64_t agent_id, std::int64_t x_mm) {
+    auto const& agents = host.state().agents;
+    auto const body = std::find_if(agents.begin(), agents.end(), [&](PlayerState const& a) {
+        return a.spawn.agent_id == agent_id;
+    });
+    ASSERT_NE(body, agents.end()) << "agent " << agent_id << " has no body";
+    EXPECT_QUANTITY_EQ(body->live.body.position.x, exactLengthFromMm(x_mm));
+}
+
+// `peer`'s spawn at `x_mm` was placed exactly there: its body and its only marker.
+void expectPlacedAt(GameHost const& host, Peer const& peer, std::int64_t x_mm) {
+    expectBodyAt(host, peer.agent_id, x_mm);
+    EXPECT_EQ(markersOf(host, peer.agent_id), 1);
+    EXPECT_EQ(markersAt(host, x_mm), 1);
+}
+
+void egoAsksAt(GameHost& host, std::int64_t x_mm, bool reserve_only = false) {
+    host.respawnLocal(
+        makeAgent(static_cast<double>(x_mm), 0.0, k_ego_agent_id, suit::SuitType::k_medium),
+        Vec3d{1.0, 0.0, 0.0}, reserve_only);
+}
+
+// The marker rows `peer` got since `from`, as the bytes of one whole list.
+Bytes markerRowsSince(Peer const& peer, std::size_t from) {
+    std::vector<SpawnMarkerEntryData> rows;
+    for (Message const& m : peer.ofType(MessageType::k_spawn_markers_batch, from)) {
+        std::vector<SpawnMarkerEntryData> const batch = decodeSpawnMarkerBatch(m.bytes).rows;
+        rows.insert(rows.end(), batch.begin(), batch.end());
+    }
+    return encodeSpawnMarkers(rows);
 }
 
 void expectRefusedAsFull(Peer const& peer) {
@@ -496,38 +558,62 @@ TEST(GameHostPlacesTest, AReservationWithoutAFreePlaceIsIgnored) {
     rig.expectCounts(1, 1);
 }
 
-TEST(GameHostPlacesTest, ASpawnRequestWithoutAFreePlaceLeavesTheSpawnMarkersAsTheyWere) {
+TEST(GameHostPlacesTest, ARequestRefusedAPlaceRemovesOnlyTheAskersOwnSpawnMarker) {
+    enum class Ask { k_spawn, k_join_team, k_auto_team };
     for (bool const reserved_before : {false, true}) {
-        SCOPED_TRACE(reserved_before ? "a marker from before" : "no marker");
-        Rig rig({.players = 1, .spectators = 1, .kind = ModeKind::k_ffa});
-        Peer& late = rig.join();
-        if (reserved_before) rig.askToSpawn(late, /*reserve_only=*/true);
-        ASSERT_EQ(rig.host.spawnMarkers().size(), reserved_before ? 1u : 0u) << "setup";
-        (void)rig.player();
-        auto const before = markerSpots(rig.host);
-        ASSERT_EQ(before.size(), reserved_before ? 2u : 1u) << "setup";
-        for (bool const reserve_only : {false, true}) {
-            SCOPED_TRACE(reserve_only ? "a reservation" : "a spawn");
+        for (Ask const ask : {Ask::k_spawn, Ask::k_join_team, Ask::k_auto_team}) {
+            SCOPED_TRACE(std::string{reserved_before ? "a marker from before" : "no marker"} +
+                         ", ask " + std::to_string(static_cast<int>(ask)));
+            Rig rig({.players = 1, .spectators = 1, .kind = ModeKind::k_ffa});
+            Peer& late = rig.join();
+            if (reserved_before) rig.askToSpawn(late, /*reserve_only=*/true);
+            ASSERT_EQ(rig.host.spawnMarkers().size(), reserved_before ? 1u : 0u) << "setup";
+            Peer const& holder = rig.player();
+            auto others = markerSpots(rig.host);
+            ASSERT_EQ(others.size(), reserved_before ? 2u : 1u) << "setup";
+            std::erase_if(others,
+                          [&](auto const& spot) { return std::get<0>(spot) != holder.agent_id; });
+            ASSERT_EQ(others.size(), 1u) << "setup";
+
             std::size_t const mark = late.got.size();
-            rig.askToSpawn(late, reserve_only);
-            EXPECT_EQ(countLine(late, k_players_full_line, mark), reserve_only ? 0u : 1u);
-            EXPECT_EQ(markerSpots(rig.host), before);
+            if (ask == Ask::k_spawn) rig.askToSpawn(late);
+            if (ask == Ask::k_join_team) rig.request(late, TeamRequestKind::k_join_team, 0);
+            if (ask == Ask::k_auto_team) rig.request(late, TeamRequestKind::k_auto_team);
+            EXPECT_EQ(countLine(late, k_players_full_line, mark), 1u);
+            EXPECT_EQ(markerSpots(rig.host), others);
+            rig.askToSpawn(late, /*reserve_only=*/true);
+            EXPECT_EQ(countLine(late, k_players_full_line, mark), 1u) << "a reservation is ignored";
+            EXPECT_EQ(markerSpots(rig.host), others);
         }
     }
 }
 
-TEST(GameHostPlacesTest, ASpawnRequestWithoutATeamPickLeavesAnEarlierMarkerAsItWas) {
+TEST(GameHostPlacesTest, AReservationAfterARefusedPlaceSetsNoMarkerAlsoOnceAPlaceIsFree) {
+    Rig rig({.players = 1, .spectators = 2, .kind = ModeKind::k_ffa});
+    Peer& holder = rig.player();
+    Peer& refused = rig.join();
+    Peer& fresh = rig.join();
+    rig.askToSpawn(refused);
+    ASSERT_EQ(countLine(refused, k_players_full_line, 0), 1u) << "setup";
+    rig.leave(holder);
+    rig.askToSpawn(refused, /*reserve_only=*/true);
+    EXPECT_TRUE(rig.host.spawnMarkers().empty());
+    rig.askToSpawn(fresh, /*reserve_only=*/true);
+    EXPECT_EQ(rig.host.spawnMarkers().size(), 1u) << "one that was never refused still reserves";
+}
+
+TEST(GameHostPlacesTest, ASpawnRequestWithoutATeamPickAddsNoMarkerAfterSpectatingRemovedIt) {
     Rig rig({.players = 1, .spectators = 1});
     Peer& peer = rig.join();
     rig.request(peer, TeamRequestKind::k_join_team, 1);
     rig.askToSpawn(peer, /*reserve_only=*/true);
+    ASSERT_EQ(rig.host.spawnMarkers().size(), 1u) << "setup";
     rig.request(peer, TeamRequestKind::k_spectate);  // its pick is gone
-    auto const before = markerSpots(rig.host);
-    ASSERT_EQ(before.size(), 1u) << "setup";
+    EXPECT_TRUE(rig.host.spawnMarkers().empty());
     std::size_t const mark = peer.got.size();
     rig.askToSpawn(peer);
     EXPECT_EQ(countLine(peer, k_pick_team_first_line, mark), 1u);
-    EXPECT_EQ(markerSpots(rig.host), before);
+    EXPECT_TRUE(rig.host.spawnMarkers().empty());
 }
 
 // In a mode with teams the missing pick is the answer, whether or not a place is free.
@@ -558,6 +644,216 @@ TEST(GameHostPlacesTest, APickOfATeamTheModeHasNotGotIsIgnoredWhileEveryPlaceIsH
     rig.leave(holder);
     Peer const& next = rig.player();
     EXPECT_TRUE(hasAgent(rig.host.state(), next.agent_id));
+}
+
+// --- a spectator's spawn marker ------------------------------------------------------------------
+
+TEST(GameHostPlacesTest, APlayerThatStopsPlayingFreesItsSpotAtOnce) {
+    for (bool const forced : {false, true}) {
+        SCOPED_TRACE(forced ? "forceSpectate" : "its own request");
+        Rig rig({.kind = ModeKind::k_ffa});
+        rig.host.setSpawnReservationDistance(k_kept_apart_m);
+        Peer& a = rig.join();
+        rig.askAt(a, k_spot_x_mm);
+        expectPlacedAt(rig.host, a, k_spot_x_mm);
+        Peer& b = rig.join();
+        rig.askAt(b, k_spot_x_mm, /*reserve_only=*/true);
+        ASSERT_EQ(rig.host.spawnMarkers().size(), 2u) << "setup";
+        ASSERT_EQ(markersAt(rig.host, k_spot_x_mm), 1) << "setup: A's marker keeps B away";
+
+        if (forced) {
+            ASSERT_TRUE(rig.host.forceSpectate(a.agent_id));
+        } else {
+            rig.request(a, TeamRequestKind::k_spectate);
+        }
+        EXPECT_EQ(markersOf(rig.host, a.agent_id), 0);
+        EXPECT_EQ(rig.host.spawnMarkers().size(), 1u) << "B's own stays";
+        rig.askAt(b, k_spot_x_mm);
+        expectPlacedAt(rig.host, b, k_spot_x_mm);
+    }
+}
+
+TEST(GameHostPlacesTest, TheEgoThatStopsPlayingFreesItsSpotAtOnce) {
+    for (bool const forced : {false, true}) {
+        SCOPED_TRACE(forced ? "forceSpectate" : "requestLocalSpectate");
+        Rig rig({.kind = ModeKind::k_ffa, .listen_host = true});
+        rig.host.setSpawnReservationDistance(k_kept_apart_m);
+        egoAsksAt(rig.host, k_spot_x_mm);
+        ASSERT_EQ(markersOf(rig.host, k_ego_agent_id), 1) << "setup";
+        Peer& b = rig.join();
+        rig.askAt(b, k_spot_x_mm, /*reserve_only=*/true);
+        ASSERT_EQ(markersAt(rig.host, k_spot_x_mm), 1) << "setup: the ego's marker keeps B away";
+
+        EXPECT_TRUE(forced ? rig.host.forceSpectate(k_ego_agent_id)
+                           : rig.host.requestLocalSpectate());
+        EXPECT_EQ(markersOf(rig.host, k_ego_agent_id), 0);
+        rig.askAt(b, k_spot_x_mm);
+        expectPlacedAt(rig.host, b, k_spot_x_mm);
+    }
+}
+
+TEST(GameHostPlacesTest, AJoinerWithoutAnIdThatSpectatesFreesItsSpotForBothTeams) {
+    Rig rig({});
+    ModeRules rules = rulesFor(ModeKind::k_ctf);
+    rules.warmup_s = 600;
+    rules.suit_cap_thirds.fill(k_suit_cap_unlimited);
+    rules.suit_cap_thirds[static_cast<std::size_t>(suit::SuitType::k_heavy)] = 0;
+    rig.host.setModeRules(rules);
+    rig.host.setSpawnReservationDistance(k_kept_apart_m);
+    Peer& a = rig.join();
+    rig.request(a, TeamRequestKind::k_join_team, 1);
+    rig.askAt(a, k_spot_x_mm, /*reserve_only=*/false, suit::SuitType::k_heavy);
+    ASSERT_EQ(a.agent_id, k_unspawned_agent_id) << "setup: its suit is full";
+    ASSERT_EQ(markersAt(rig.host, k_spot_x_mm), 1) << "setup: a refused suit keeps the marker";
+    Peer& ally = rig.join();
+    rig.request(ally, TeamRequestKind::k_join_team, 1);
+    rig.askAt(ally, k_spot_x_mm, /*reserve_only=*/true);
+    ASSERT_EQ(rig.host.spawnMarkers().size(), 2u) << "setup";
+    ASSERT_EQ(markersAt(rig.host, k_spot_x_mm), 1) << "setup: A's marker keeps its ally away";
+
+    rig.request(a, TeamRequestKind::k_spectate);
+    EXPECT_EQ(rig.host.spawnMarkers().size(), 1u);
+    EXPECT_EQ(markersAt(rig.host, k_spot_x_mm), 0);
+    rig.askAt(ally, k_spot_x_mm);
+    expectPlacedAt(rig.host, ally, k_spot_x_mm);
+    Peer& enemy = rig.join();
+    rig.request(enemy, TeamRequestKind::k_join_team, 2);
+    ASSERT_TRUE(rig.host.forceSpectate(ally.agent_id)) << "two bodies would push each other";
+    rig.askAt(enemy, k_spot_x_mm);
+    expectPlacedAt(rig.host, enemy, k_spot_x_mm);
+}
+
+TEST(GameHostPlacesTest, AJoinerWithoutAnIdThatSpectatedReservesNothingUntilItSpawns) {
+    Rig rig({.kind = ModeKind::k_ffa});
+    Peer& peer = rig.join();
+    rig.request(peer, TeamRequestKind::k_spectate);
+    rig.askAt(peer, k_spot_x_mm, /*reserve_only=*/true);
+    EXPECT_TRUE(rig.host.spawnMarkers().empty());
+    rig.askAt(peer, k_spot_x_mm);
+    expectPlacedAt(rig.host, peer, k_spot_x_mm);
+}
+
+TEST(GameHostPlacesTest, ASpectatorsSpawnRequestsGiveNoMarkerAndNoBody) {
+    for (ModeKind const kind : {ModeKind::k_ffa, ModeKind::k_ctf}) {
+        SCOPED_TRACE(modeName(kind));
+        Rig rig({.kind = kind, .listen_host = true});
+        Peer& peer = rig.formerPlayer();
+        ASSERT_TRUE(rig.host.requestLocalSpectate()) << "setup";
+        std::uint32_t const ego_refusals = rig.host.localRespawnRefusals();
+        for (bool const reserve_only : {true, false}) {
+            SCOPED_TRACE(reserve_only ? "a reservation" : "a spawn");
+            rig.askAt(peer, k_spot_x_mm, reserve_only);
+            egoAsksAt(rig.host, k_other_spot_x_mm, reserve_only);
+            rig.step();
+            EXPECT_TRUE(rig.host.spawnMarkers().empty());
+            EXPECT_FALSE(hasAgent(rig.host.state(), peer.agent_id));
+            EXPECT_FALSE(hasAgent(rig.host.state(), k_ego_agent_id));
+        }
+        EXPECT_EQ(rig.host.localRespawnRefusals(), ego_refusals);
+    }
+}
+
+// A ladder promotion replays the last request, which is how a remembered one shows.
+TEST(GameHostPlacesTest, ASpectatorsUnmarkedSpawnRequestIsStillRememberedAsItsLast) {
+    for (bool const reserve_only : {false, true}) {
+        SCOPED_TRACE(reserve_only ? "a reservation" : "a spawn");
+        Rig rig({.listen_host = true});
+        Peer& peer = rig.formerPlayer();
+        ASSERT_TRUE(rig.host.requestLocalSpectate()) << "setup";
+        rig.askAt(peer, k_spot_x_mm, reserve_only);
+        egoAsksAt(rig.host, k_other_spot_x_mm, reserve_only);
+        ASSERT_TRUE(rig.host.spawnMarkers().empty()) << "setup";
+        rig.setMode(ModeKind::k_duel);
+        rig.run(k_settle_ticks);
+        expectBodyAt(rig.host, peer.agent_id, k_spot_x_mm);
+        expectBodyAt(rig.host, k_ego_agent_id, k_other_spot_x_mm);
+    }
+}
+
+TEST(GameHostPlacesTest, AWaitingDuelistKeepsItsMarkerAndIsPromotedAtItsLastSpot) {
+    Rig rig({.kind = ModeKind::k_duel});
+    Peer& duelist = rig.player(1);
+    (void)rig.player(2);
+    Peer& waiting = rig.player(1);
+    ASSERT_EQ(rig.teamOf(waiting), k_spectator_team) << "setup: it waits behind the duelists";
+    rig.askAt(waiting, k_other_spot_x_mm);
+    auto const before = markerSpots(rig.host);
+    ASSERT_EQ(markersAt(rig.host, k_other_spot_x_mm), 1) << "setup";
+    rig.request(waiting, TeamRequestKind::k_spectate);
+    EXPECT_EQ(markerSpots(rig.host), before);
+    ASSERT_TRUE(rig.host.forceSpectate(waiting.agent_id));
+    EXPECT_EQ(markerSpots(rig.host), before);
+    rig.askAt(waiting, k_spot_x_mm, /*reserve_only=*/true);
+    EXPECT_EQ(markersAt(rig.host, k_spot_x_mm), 1) << "it may still move its reservation";
+    EXPECT_FALSE(hasAgent(rig.host.state(), waiting.agent_id));
+
+    rig.leave(duelist);
+    rig.run(k_settle_ticks);
+    expectPlacedAt(rig.host, waiting, k_spot_x_mm);
+}
+
+TEST(GameHostPlacesTest, AForfeitChangesNoSpawnMarkerWhetherAcceptedOrRefused) {
+    for (bool const accepted : {false, true}) {
+        SCOPED_TRACE(accepted ? "accepted" : "refused");
+        Rig rig({.kind = ModeKind::k_duel});
+        Peer& duelist = rig.player(1);
+        (void)rig.player(2);
+        if (accepted) (void)rig.player(1);
+        auto const before = markerSpots(rig.host);
+        ASSERT_EQ(before.size(), accepted ? 3u : 2u) << "setup";
+        std::size_t const mark = duelist.got.size();
+        rig.request(duelist, TeamRequestKind::k_spectate);
+        EXPECT_EQ(countLine(duelist, k_forfeit_refused_line, mark), accepted ? 0u : 1u);
+        EXPECT_EQ(hasAgent(rig.host.state(), duelist.agent_id), !accepted);
+        EXPECT_EQ(markerSpots(rig.host), before);
+    }
+}
+
+TEST(GameHostPlacesTest, TheTickAfterAMarkerIsRemovedSendsEveryPeerItsShorterList) {
+    Rig rig({.kind = ModeKind::k_ffa});
+    Peer& a = rig.player();
+    (void)rig.player();
+    (void)rig.player();
+    std::vector<std::size_t> marks;
+    for (Peer const& peer : rig.peers) marks.push_back(peer.got.size());
+    ASSERT_TRUE(rig.host.forceSpectate(a.agent_id));
+    ASSERT_EQ(rig.host.spawnMarkers().size(), 2u);
+    rig.step();
+    for (std::size_t i = 0; i < rig.peers.size(); ++i) {
+        SCOPED_TRACE(i);
+        EXPECT_GT(rig.peers[i].count(MessageType::k_spawn_markers_batch, marks[i]), 0u);
+        EXPECT_EQ(markerRowsSince(rig.peers[i], marks[i]),
+                  encodeSpawnMarkers(rig.host.spawnMarkersFor(rig.link.peerOf(i))));
+    }
+}
+
+// End to end by datagrams alone: what B is told of A's spot, before and after A stops playing.
+TEST(GameHostPlacesTest, ASpectatorsSpotIsSeenFreeAndTakenByAnotherPlayer) {
+    Rig rig({.kind = ModeKind::k_ffa});
+    rig.host.setSpawnReservationDistance(k_kept_apart_m);
+    Peer& a = rig.join();
+    Peer& b = rig.join();
+    // Who holds the spot in the last batch B got since `from`.
+    auto const holders = [&](std::size_t from) {
+        std::vector<std::uint64_t> ids;
+        std::vector<Message> const batches = b.ofType(MessageType::k_spawn_markers_batch, from);
+        if (batches.empty()) return ids;
+        for (SpawnMarkerEntryData const& row : decodeSpawnMarkerBatch(batches.back().bytes).rows) {
+            if (row.marker.x_mm == k_spot_x_mm) ids.push_back(row.agent_id);
+        }
+        return ids;
+    };
+    rig.askAt(a, k_spot_x_mm);
+    EXPECT_EQ(holders(0), std::vector{a.agent_id});
+    std::size_t mark = b.got.size();
+    rig.request(a, TeamRequestKind::k_spectate);
+    EXPECT_GT(b.count(MessageType::k_spawn_markers_batch, mark), 0u);
+    EXPECT_TRUE(holders(mark).empty());
+    mark = b.got.size();
+    rig.askAt(b, k_spot_x_mm);
+    EXPECT_EQ(holders(mark), std::vector{b.agent_id});
+    expectBodyAt(rig.host, b.agent_id, k_spot_x_mm);
+    EXPECT_FALSE(hasAgent(rig.host.state(), a.agent_id));
 }
 
 // --- who holds a place ---------------------------------------------------------------------------
