@@ -36,6 +36,12 @@ Planner defaults, told to the developer on 2026-12-31 with no objection; he may 
 9. Going live from warmup makes every zone neutral again. A player whose pick lies in one starts in its team's nearest zone (what `selectSpawn` does today); nobody is sent back to the spawn screen at that moment.
 10. A marked structure uses its normal outline while its zone is neutral.
 
+Chosen by the developer, 2027-01-01:
+
+11. Piece 2 runs as two plans (2 and 2b), so the branch has five plans before the cleanup instead of decision 4's four.
+12. A zone flag gives its carrier and its hunters nothing for now: no capture, grab or return count, no role points, no carrier kill, no flag denial (decision 1 applied to every flag stat). He may add a score later; that is not part of this series.
+13. An owned zone's stand detects enemies for its owner like a team's own flag stand, with half the radii (50 m full, 125 m sparse).
+
 ## Measured facts
 
 No probe so far. Dependents (`bazel query 'rdeps(//..., <target>)' | wc -l`, at 499d64a59):
@@ -48,7 +54,9 @@ No probe so far. Dependents (`bazel query 'rdeps(//..., <target>)' | wc -l`, at 
 | `//unbound/kinematics:flag` | 593 | 2 |
 | `//src/unbound/net:messages` | 323 | 3 |
 | `//src/unbound/world:map_compile_lib` | 289 | 1, 4 |
-| `//src/unbound/rules:match` | 203 | 2 |
+| `//unbound/state:events` | 668 | 2 |
+| `//src/unbound/sync:serialization` | 374 | 2 |
+| `//src/unbound/rules:match` | 203 | 2b |
 | `//src/unbound/rules:spawn_select` | 167 | 3 |
 
 What the code already does, so no piece rebuilds it:
@@ -69,18 +77,16 @@ What the code already does, so no piece rebuilds it:
 
 1. **Map format and test map**: `PLAN-capture-zones-1-map.md`, `Pair: normal`, no dependency. State: ready.
    Zone kind `flag`, a flag stand's zone link, the neutral value of `effectiveSpawnZoneTeam`, bake checks, editor, `ubdev_side_base`.
-2. **Flag and match rules**: `PLAN-capture-zones-2-flag.md`, needs 1. State: planned (not written).
-   - `FlagLive::owner_team` (0 = nobody), on the wire: snapshot version, kernel hashes and replays change together. A capture of a team-0 flag sets it to the capturer's team.
-   - One predicate for "whose flag is this": `spawn.team_id` when numbered, else `owner_team`; `flagIsOwn` and `flagHandleable` follow it. The CAPTURE rule in `resolveFlagTouches` takes the first flag that `flagIsOwn`; it must instead ask for the flag whose `spawn.team_id` is the agent's team (decision 8).
-   - `seededFlags`: CTF also seeds the stands linked to a zone; every other mode leaves them out, the MERC-flag modes included.
-   - `stepMatch`: a linked zone's owner is its flag's `owner_team`; owners reset in the same step as a `ResetFlags`, because `respawnForLive` reads them in that tick.
-   - Decision 1: the `k_captures` bank, `rules/stats.cpp` captures and returns, `rules/match_stats.cpp` role points and `carriedFlags()` for overtime skip zone flags. The rabbit and ftdm presets keep scoring their MERC flag.
-3. **Spawning**: `PLAN-capture-zones-3-respawn.md`, needs 2. State: planned (not written).
+2. **The flag, in the sim and on the wire**: `PLAN-capture-zones-2-flag.md`, `Pair: normal`, needs 1. State: ready.
+   `FlagSpawn::zone_index` (which zone a flag captures), `FlagLive::owner_team`, `FlagEvent::zone_index`; `isZoneFlag` and `flagTeam` ("whose flag is this"); the touch rules; snapshot version and kernel hashes; the owned stand's detection. Touches no renderer.
+2b. **Match rules**: `PLAN-capture-zones-2b-rules.md`, `Pair: normal`, needs 2. State: ready.
+   CTF seeds the zone flags; `zone_owners` follows their owners and is neutral on the go-live tick; zone flags count for no score, stat or overtime.
+3. **Spawning**: `PLAN-capture-zones-3-respawn.md`, needs 2b. State: planned (not written).
    - One shared predicate "this spot lies in a flag zone that does not serve this team, and in no zone that does", used by the host, by local play and by the client.
    - The host refuses such a spot with a new `RespawnRefusalReason`, at a death and at a request. It takes a body out of the world while its spawn hold runs, with no death counted. The match state is sent at once on an owner change.
    - The client forgets the remembered spot, so the spawn screen opens without a pick. The client session decodes the refusal's reason today but publishes only a count.
-4. **Look**: `PLAN-capture-zones-4-look.md`, needs 2. State: planned (not written). Recommended `Pair: art-ultra`, for the developer to decide.
-   - MERC flag cloth in the owner's colour in 3D, 2D, minimap and compass; flag markers for an owned zone flag; event log and announcement wording for a zone capture.
+4. **Look**: `PLAN-capture-zones-4-look.md`, needs 2b. State: planned (not written). Recommended `Pair: art-ultra`, for the developer to decide.
+   - MERC flag cloth in the owner's colour (`flagTeam`) in 3D, 2D, minimap and compass; flag markers for an owned zone flag; event log and announcement wording for a zone capture. A client's match event names only the flag's team (0); the sim's `FlagEvent::zone_index` knows the zone, so wording that names it needs a place in `MatchEventData`.
    - The structure mark in the map format, resolved to the owner's outline colour each frame.
 5. **Cleanup**: `PLAN-capture-zones-cleanup.md`, written at the branch end.
 
