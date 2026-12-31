@@ -733,6 +733,22 @@ TEST(GameHostPlacesTest, AJoinerWithoutAnIdThatSpectatedReservesNothingUntilItSp
     expectPlacedAt(rig.host, peer, k_spot_x_mm);
 }
 
+TEST(GameHostPlacesTest, AJoinerWithoutAnIdThatSpectatedKeepsTheMarkerOfASpawnRefusedForItsSuit) {
+    Rig rig({.kind = ModeKind::k_ffa});
+    ModeRules rules = rulesFor(ModeKind::k_ffa);
+    rules.warmup_s = 600;
+    rules.suit_cap_thirds.fill(k_suit_cap_unlimited);
+    rules.suit_cap_thirds[static_cast<std::size_t>(suit::SuitType::k_heavy)] = 0;
+    rig.host.setModeRules(rules);
+    Peer& peer = rig.join();
+    rig.request(peer, TeamRequestKind::k_spectate);
+    rig.askAt(peer, k_spot_x_mm, /*reserve_only=*/false, suit::SuitType::k_heavy);
+    EXPECT_EQ(peer.count(MessageType::k_respawn_refused), 1u);
+    EXPECT_EQ(peer.agent_id, k_unspawned_agent_id);
+    EXPECT_EQ(rig.host.spawnMarkers().size(), 1u);
+    EXPECT_EQ(markersAt(rig.host, k_spot_x_mm), 1);
+}
+
 TEST(GameHostPlacesTest, ASpectatorsSpawnRequestsGiveNoMarkerAndNoBody) {
     for (ModeKind const kind : {ModeKind::k_ffa, ModeKind::k_ctf}) {
         SCOPED_TRACE(modeName(kind));
@@ -767,6 +783,28 @@ TEST(GameHostPlacesTest, ASpectatorsUnmarkedSpawnRequestIsStillRememberedAsItsLa
         rig.run(k_settle_ticks);
         expectBodyAt(rig.host, peer.agent_id, k_spot_x_mm);
         expectBodyAt(rig.host, k_ego_agent_id, k_other_spot_x_mm);
+    }
+}
+
+// With no request on record a promotion takes the server's default pick, not the old spot.
+TEST(GameHostPlacesTest, ResetTeamsForNewModeForgetsTheSpawnRequestsSetModeRulesKeeps) {
+    for (bool const reset : {false, true}) {
+        SCOPED_TRACE(reset ? "rules, then reset" : "rules alone");
+        Rig rig({.listen_host = true});
+        Peer& peer = rig.formerPlayer();
+        ASSERT_TRUE(rig.host.requestLocalSpectate()) << "setup";
+        rig.askAt(peer, k_spot_x_mm);
+        egoAsksAt(rig.host, k_other_spot_x_mm);
+        rig.setMode(ModeKind::k_duel);
+        if (reset) rig.host.resetTeamsForNewMode();
+        rig.run(k_settle_ticks);
+        for (std::uint64_t const id : {peer.agent_id, k_ego_agent_id}) {
+            SCOPED_TRACE(id);
+            EXPECT_TRUE(hasAgent(rig.host.state(), id));
+            EXPECT_EQ(markersOf(rig.host, id), 1);
+        }
+        EXPECT_EQ(markersAt(rig.host, k_spot_x_mm), reset ? 0 : 1);
+        EXPECT_EQ(markersAt(rig.host, k_other_spot_x_mm), reset ? 0 : 1);
     }
 }
 
