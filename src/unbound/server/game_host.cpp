@@ -1942,6 +1942,7 @@ std::optional<GameHost::PlacedRequest> GameHost::placeSpawnRequest(
                     m_reservation_mm, m_server.state().rules.constraint.plane);
     // This message IS the reservation announcement: record it regardless of reserve_only, and
     // broadcast the updated set. A spectator that waits on no ladder announces none.
+    // ISSUE 27-01-01-01 a spectating joiner's spawn refused for its suit still reserves a spot
     bool const spectating = joiner.agent_id ? spectatesOutsideLadder(*joiner.agent_id)
                                             : joiner.spectate_requested && request.reserve_only;
     if (!spectating) {
