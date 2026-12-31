@@ -3,7 +3,7 @@
 Status: draft (decided: not built; no coder reads this as a task. Complete and without open questions: `ready` starts it. "When to reopen" names the measurement that would change the decision)
 Branch: its own `feature/net-key-relay`
 Pair: high
-Backlog source: none; finding F3 of `/ai/unbound/docs/reports/2026-12-22-netcode-review.md` (untracked, main checkout). What it needs is on `main`: the beam counter (called NR-11 below) and the compact datagrams (NR-8).
+Backlog source: none; finding F3 of `docs/reports/2026-12-22-netcode-review.md`. The probe sources and outputs named below under `probes/` are only in the developer's checkout, since git ignores them; the results the plan needs are in "Probe result". What it needs is on `main`: the beam counter (called NR-11 below) and the compact datagrams (NR-8).
 Concept sources: none (netcode; no design row is touched)
 Owner of the plan: planner + developer. Coder, tester and reviewer read it; the orchestrator trims it as sections land.
 
