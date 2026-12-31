@@ -633,6 +633,13 @@ std::vector<std::byte> encodeStats(std::vector<ScoreEntryData> const& scores) {
         putU64le(payload, static_cast<std::uint64_t>(s.captures));
         putU64le(payload, static_cast<std::uint64_t>(s.returns));
         putU64le(payload, static_cast<std::uint64_t>(s.score));
+        putU64le(payload, static_cast<std::uint64_t>(s.counts.midairs));
+        putU64le(payload, static_cast<std::uint64_t>(s.counts.assists));
+        putU64le(payload, static_cast<std::uint64_t>(s.counts.capture_assists));
+        putU64le(payload, static_cast<std::uint64_t>(s.counts.grabs));
+        putU64le(payload, static_cast<std::uint64_t>(s.counts.carrier_kills));
+        putU64le(payload, static_cast<std::uint64_t>(s.counts.carrier_assists));
+        putU64le(payload, static_cast<std::uint64_t>(s.counts.spotted_carriers));
         payload.push_back(static_cast<std::byte>(s.team_id));
         payload.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(s.role)));
         payload.push_back(static_cast<std::byte>(s.present ? 1U : 0U));
@@ -660,6 +667,13 @@ std::vector<ScoreEntryData> decodeStats(std::vector<std::byte> const& datagram) 
         s.captures = static_cast<std::int64_t>(getU64le(datagram, &pos));
         s.returns = static_cast<std::int64_t>(getU64le(datagram, &pos));
         s.score = static_cast<std::int64_t>(getU64le(datagram, &pos));
+        s.counts.midairs = static_cast<std::int64_t>(getU64le(datagram, &pos));
+        s.counts.assists = static_cast<std::int64_t>(getU64le(datagram, &pos));
+        s.counts.capture_assists = static_cast<std::int64_t>(getU64le(datagram, &pos));
+        s.counts.grabs = static_cast<std::int64_t>(getU64le(datagram, &pos));
+        s.counts.carrier_kills = static_cast<std::int64_t>(getU64le(datagram, &pos));
+        s.counts.carrier_assists = static_cast<std::int64_t>(getU64le(datagram, &pos));
+        s.counts.spotted_carriers = static_cast<std::int64_t>(getU64le(datagram, &pos));
         if (pos >= datagram.size()) throw std::runtime_error("net message: truncated stats");
         s.team_id = static_cast<std::uint8_t>(datagram[pos++]);
         if (pos >= datagram.size()) throw std::runtime_error("net message: truncated stats");

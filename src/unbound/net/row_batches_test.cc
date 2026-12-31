@@ -298,6 +298,7 @@ Datagram rawStatsBatch(RawRow const& r) {
     for (int i = 0; i < 4; ++i) appendZigzagVarint(dg, i);  // kills .. damage_taken
     appendZigzagVarint(dg, r.top_speed);
     for (int i = 0; i < 3; ++i) appendZigzagVarint(dg, i);  // captures, returns, score
+    for (int i = 0; i < 7; ++i) appendZigzagVarint(dg, i);  // midairs .. spotted_carriers
     dg.push_back(std::byte{2});                             // team
     dg.push_back(static_cast<std::byte>(r.role));
     dg.push_back(static_cast<std::byte>(r.present));
