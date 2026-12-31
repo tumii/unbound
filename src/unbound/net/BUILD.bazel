@@ -184,6 +184,7 @@ cc_library(
         "//unbound/state:agent_identity",
         "//unbound/state:controls",
         "//unbound/state:events",
+        "//unbound/state:match_counts",
         "//unbound/state:match_stats",
         "//unbound/state:rules",
         "//unbound/state:world",

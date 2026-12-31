@@ -17,6 +17,7 @@
 #include "unbound/game/player_role.hpp"
 #include "unbound/game/voice_line.hpp"
 #include "unbound/state/agent_identity.hpp"
+#include "unbound/state/match_counts.hpp"
 #include "unbound/state/match_stats.hpp"
 
 // The session/render seam's own small data leaves: what the session layer (//src/unbound/session)
@@ -55,6 +56,8 @@ struct PlayerScore {
     /// \brief The server's role for this row (GameServer::agentRole, k_flex for none; ridden by
     ///   ScoreEntryData::role on a networked client). Read only in a mode with roles.
     PlayerRole role = PlayerRole::k_flex;
+    /// \brief The other counts of the match-end table (ScoreEntryData::counts).
+    MatchCounts counts;
 };
 
 /// \brief One chat line delivered to this client, published to the render thread's overlay.

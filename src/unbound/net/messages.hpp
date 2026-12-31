@@ -29,6 +29,7 @@
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/events.hpp"
+#include "unbound/state/match_counts.hpp"
 #include "unbound/state/match_stats.hpp"
 #include "unbound/state/rules.hpp"
 #include "unbound/state/world.hpp"
@@ -198,6 +199,8 @@ struct ScoreEntryData {
     std::string name;
     /// \brief `GameServer::isPresent`: false = the agent left, the row is history.
     bool present = true;
+    /// \brief The other counts of the match-end table (scoreEntries fills them).
+    MatchCounts counts;
 };
 
 /// \brief A player's reserved spawn -- deliberately NOT sim state (never rides a snapshot): a
