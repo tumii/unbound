@@ -14,6 +14,7 @@
 #include <string>
 #include <vector>
 
+#include "src/unbound/net/messages.hpp"
 #include "src/unbound/render/hud_common.hpp"
 #include "src/unbound/render/view_state.hpp"
 #include "src/unbound/ui/live_scoreboard.hpp"
@@ -164,6 +165,31 @@ class BoardDrawTest : public ::testing::Test {
         return std::nullopt;
     }
 
+    // The glyphs of `a` that are another character in `b`.
+    static std::vector<Glyph> changes(Picture const& a, Picture const& b) {
+        EXPECT_EQ(a.glyphs.size(), b.glyphs.size());
+        std::vector<Glyph> out;
+        for (std::size_t i = 0; i < std::min(a.glyphs.size(), b.glyphs.size()); ++i) {
+            if (a.glyphs[i].uv.x != b.glyphs[i].uv.x || a.glyphs[i].uv.y != b.glyphs[i].uv.y) {
+                out.push_back(a.glyphs[i]);
+            }
+        }
+        return out;
+    }
+
+    // `text` with another character in every place that draws one. Not '#': ImGui hides a label
+    // from
+    // "##" on.
+    static std::string masked(std::string text) {
+        std::replace_if(text.begin(), text.end(), [](char c) { return c != ' '; }, 'X');
+        return text;
+    }
+
+    static bool insideItsClip(Glyph const& g) {
+        return g.min.x >= g.clip.x && g.max.x <= g.clip.z && g.min.y >= g.clip.y &&
+               g.max.y <= g.clip.w;
+    }
+
     static bool groupOpen() {
         ImGui::NewFrame();
         bool const open = render::spectatorGroupOpen(false);
@@ -179,11 +205,11 @@ class BoardDrawTest : public ::testing::Test {
 
     // Where the group's label shows on the closed and on the open board: its first glyph is the
     // "+" or "-" and the first one that differs. Empty when the label is not in sight. Leaves the
-    // group closed.
+    // group closed. The lines are the top of the label's next glyph, the same letter in both.
     struct Label {
         ImVec2 closed;
         ImVec2 open;
-        float closed_line = 0.0F;  // top of the label's next glyph, the same letter in both
+        float closed_line = 0.0F;
         float open_line = 0.0F;
     };
     static std::optional<Label> findLabel(Draw const& draw) {
@@ -218,6 +244,20 @@ class BoardDrawTest : public ::testing::Test {
             io.AddMouseWheelEvent(0.0F, -5.0F);
             (void)picture(draw);
         }
+    }
+
+    // Whether the wheel moves the board's content.
+    static bool scrolls(Draw const& draw) {
+        ImGuiIO& io = ImGui::GetIO();
+        io.AddMousePosEvent(io.DisplaySize.x / 2.0F, io.DisplaySize.y / 2.0F);
+        Picture const before = picture(draw);
+        io.AddMouseWheelEvent(0.0F, -5.0F);
+        Picture const after = picture(draw);
+        if (before.glyphs.size() != after.glyphs.size()) return true;
+        for (std::size_t i = 0; i < before.glyphs.size(); ++i) {
+            if (before.glyphs[i].min.y != after.glyphs[i].min.y) return true;
+        }
+        return false;
     }
 
     // Two teams of `per_team` players.
@@ -298,15 +338,22 @@ TEST_F(LiveScoreboardDrawTest, AClickOnTheLabelOpensTheGroupAndOneAtTheSameSpotC
 }
 
 TEST_F(LiveScoreboardDrawTest, TheLabelStaysOnItsLineClosedAndOpen) {
-    // Also where opening the group makes the content taller than the board.
-    for (int const per_team : {1, 3, 6, 8, 10}) {
+    // One more player a team until the label is out of sight, so the sizes run from content that
+    // fits to content that the names make taller than the board.
+    bool fitted = false;
+    bool taller = false;
+    for (int per_team = 1; per_team < 40; ++per_team) {
         SCOPED_TRACE(per_team);
         startRun(1280, 720);
-        std::optional<Label> const label =
-            findLabel(large(layoutOf(teams(per_team)), watchers(20)));
-        if (per_team <= 3) ASSERT_TRUE(label.has_value());
-        if (label) EXPECT_FLOAT_EQ(label->open_line, label->closed_line);
+        Draw const board = large(layoutOf(teams(per_team)), watchers(20));
+        std::optional<Label> const label = findLabel(board);
+        if (!label) break;
+        EXPECT_FLOAT_EQ(label->open_line, label->closed_line);
+        setGroupOpen(true);
+        (scrolls(board) ? taller : fitted) = true;
     }
+    EXPECT_TRUE(fitted);
+    EXPECT_TRUE(taller);
 }
 
 TEST_F(LiveScoreboardDrawTest, TheWheelScrollsALongBoardDownToTheGroup) {
@@ -388,71 +435,289 @@ class BoardColumnsTest : public BoardDrawTest {
     }
 };
 
-// A one-digit cell is changed in place: the glyph that differs is that cell's.
+// A one-digit cell is changed in place: the glyph that differs is that cell's. The match-end
+// table's blocks stand under each other, so a column has one place; the large board's stand side by
+// side, so every column of the right one is the left one's moved by the same distance.
 TEST_F(BoardColumnsTest, BothTeamsStatColumnsLineUp) {
     std::vector<ScoreRow> rows = teams(1);
     rows[0].name = "a_far_longer_player_name";
     ui::MatchSummaryLayout layout = layoutOf(rows);
     ASSERT_EQ(layout.blocks.size(), 2U);
+    std::array<std::vector<float>, 2> shifts;
     for (std::size_t column = 0; column < layout.columns.size(); ++column) {
         SCOPED_TRACE(layout.headers[column]);
         // Wide text in one block only, in another column than the measured one.
         for (ui::SummaryBlock& block : layout.blocks) {
             for (std::string& cell : block.players[0].cells) cell = "3";
         }
-        layout.blocks[0].players[0].cells[(column + 1) % layout.columns.size()] = "1234567890";
-        std::vector<Draw> const before = bothBoards(layout);
-        for (std::size_t board = 0; board < before.size(); ++board) {
+        layout.blocks[0].players[0].cells[(column + 1) % layout.columns.size()] = "123456";
+        for (std::size_t board = 0; board < shifts.size(); ++board) {
             SCOPED_TRACE(board);
-            Picture const plain = picture(before[board]);
+            Picture const plain = picture(bothBoards(layout)[board]);
             std::array<float, 2> x{};
             for (std::size_t b = 0; b < x.size(); ++b) {
                 ui::MatchSummaryLayout changed = layout;
                 changed.blocks[b].players[0].cells[column] = "4";
-                Picture const other = picture(bothBoards(changed)[board]);
-                std::optional<std::size_t> const at = firstChange(plain, other);
-                ASSERT_TRUE(at.has_value()) << "block " << b;
-                x[b] = plain.glyphs[*at].centre().x;
+                std::vector<Glyph> const cell = changes(plain, picture(bothBoards(changed)[board]));
+                ASSERT_FALSE(cell.empty()) << "block " << b;
+                x[b] = cell.front().centre().x;
             }
-            EXPECT_NEAR(x[0], x[1], 0.5F);
+            shifts[board].push_back(x[1] - x[0]);
         }
     }
+    auto const& [large_board, match_end] = shifts;
+    EXPECT_GT(large_board.front(), 0.0F);
+    for (float const shift : large_board) EXPECT_NEAR(shift, large_board.front(), 0.5F);
+    for (float const shift : match_end) EXPECT_NEAR(shift, 0.0F, 0.5F);
 }
 
-// The last letter of a header is changed in place to find it. It must be drawn inside its clip
-// and as wide as in a table with that column alone, where nothing crowds it.
+// Every letter of a header is changed in place to find it, in both blocks. Each must be drawn
+// inside its clip and as large as in a table with that column alone, where nothing crowds it: a
+// header that is cut or ends in an ellipsis loses letters or parts of them.
 TEST_F(BoardColumnsTest, NoCtfHeaderIsCut) {
-    auto const last_letter = [this](ui::MatchSummaryLayout const& layout, std::size_t column,
-                                    std::size_t board) -> std::optional<Glyph> {
+    auto const letters = [this](ui::MatchSummaryLayout const& layout, std::size_t column,
+                                std::size_t board) {
         ui::MatchSummaryLayout changed = layout;
-        changed.headers[column].back() = '#';
-        Picture const plain = picture(bothBoards(layout)[board]);
-        std::optional<std::size_t> const at =
-            firstChange(plain, picture(bothBoards(changed)[board]));
-        return at ? std::optional(plain.glyphs[*at]) : std::nullopt;
+        changed.headers[column] = masked(changed.headers[column]);
+        return changes(picture(bothBoards(layout)[board]), picture(bothBoards(changed)[board]));
     };
     for (std::array<int, 2> const screen : {std::array{1280, 720}, std::array{1920, 1080}}) {
         startRun(screen[0], screen[1]);
         ui::MatchSummaryLayout const layout = layoutOf(teams(3));
         for (std::size_t column = 0; column < layout.headers.size(); ++column) {
+            std::string const& header = layout.headers[column];
             ui::MatchSummaryLayout alone = layout;
             alone.columns = {layout.columns[column]};
-            alone.headers = {layout.headers[column]};
+            alone.headers = {header};
             for (ui::SummaryBlock& block : alone.blocks) {
                 for (ui::SummaryPlayer& p : block.players) p.cells = {"0"};
             }
+            auto const drawn_letters = static_cast<std::size_t>(
+                std::count_if(header.begin(), header.end(), [](char c) { return c != ' '; }));
             for (std::size_t board = 0; board < 2; ++board) {
-                SCOPED_TRACE(testing::Message() << screen[0] << " px, board " << board << ", "
-                                                << layout.headers[column]);
-                std::optional<Glyph> const last = last_letter(layout, column, board);
-                std::optional<Glyph> const uncut = last_letter(alone, 0, board);
-                ASSERT_TRUE(last.has_value()) << "the last letter is not drawn";
-                ASSERT_TRUE(uncut.has_value());
-                EXPECT_GE(last->min.x, last->clip.x);
-                EXPECT_LE(last->max.x, last->clip.z);
-                EXPECT_NEAR(last->max.x - last->min.x, uncut->max.x - uncut->min.x, 0.1F);
+                SCOPED_TRACE(testing::Message()
+                             << screen[0] << " px, board " << board << ", " << header);
+                std::vector<Glyph> const shown = letters(layout, column, board);
+                std::vector<Glyph> const uncut = letters(alone, 0, board);
+                // Two triangles a letter, two blocks.
+                ASSERT_EQ(shown.size(), 4 * drawn_letters);
+                ASSERT_EQ(uncut.size(), shown.size());
+                for (std::size_t i = 0; i < shown.size(); ++i) {
+                    EXPECT_TRUE(insideItsClip(shown[i])) << i;
+                    EXPECT_NEAR(shown[i].max.x - shown[i].min.x, uncut[i].max.x - uncut[i].min.x,
+                                0.1F);
+                    EXPECT_NEAR(shown[i].max.y - shown[i].min.y, uncut[i].max.y - uncut[i].min.y,
+                                0.1F);
+                }
+                // The large board's headers rise to the right, the match-end table's are level.
+                ImVec2 const first = shown.front().centre();
+                ImVec2 const last = shown[2 * drawn_letters - 2].centre();
+                EXPECT_LT(first.x, last.x);
+                if (board == 0) EXPECT_GT(shown.front().min.y, shown[2 * drawn_letters - 2].max.y);
             }
         }
+    }
+}
+
+// --- how the large board arranges its blocks ----------------------------------------------
+
+class BoardArrangementTest : public BoardDrawTest {
+   protected:
+    struct Box {
+        float left = 1e9F;
+        float top = 1e9F;
+        float right = -1e9F;
+        float bottom = -1e9F;
+    };
+
+    static Box around(std::vector<Glyph> const& glyphs) {
+        Box box;
+        for (Glyph const& g : glyphs) {
+            box.left = std::min(box.left, g.min.x);
+            box.top = std::min(box.top, g.min.y);
+            box.right = std::max(box.right, g.max.x);
+            box.bottom = std::max(box.bottom, g.max.y);
+        }
+        return box;
+    }
+
+    // The glyphs of `layout`'s board that `edit` changes.
+    [[nodiscard]] std::vector<Glyph> edited(
+        ui::MatchSummaryLayout const& layout, SpectatorList const& list,
+        std::function<void(ui::MatchSummaryLayout&)> const& edit) const {
+        ui::MatchSummaryLayout changed = layout;
+        edit(changed);
+        return changes(picture(large(layout, list)), picture(large(changed, list)));
+    }
+
+    // Around the first player's row of block `b`, from its name to its last cell.
+    [[nodiscard]] Box firstRow(ui::MatchSummaryLayout const& layout, std::size_t b,
+                               SpectatorList const& list = {}) const {
+        std::vector<Glyph> const row = edited(layout, list, [b](ui::MatchSummaryLayout& l) {
+            ui::SummaryPlayer& p = l.blocks[b].players[0];
+            p.name = masked(p.name);
+            for (std::string& cell : p.cells) cell = masked(cell);
+        });
+        EXPECT_FALSE(row.empty()) << "test setup: block " << b << "'s first row is out of sight";
+        return around(row);
+    }
+
+    // Around the score in block `b`'s team line; the score is one digit below 9.
+    [[nodiscard]] Box teamLine(ui::MatchSummaryLayout const& layout, std::size_t b) const {
+        std::vector<Glyph> const score =
+            edited(layout, {}, [b](ui::MatchSummaryLayout& l) { ++l.blocks[b].team_score; });
+        EXPECT_FALSE(score.empty()) << "block " << b;
+        return around(score);
+    }
+
+    // The board is centred, so a block over the full width crosses the screen's middle and one in
+    // the left half does not.
+    [[nodiscard]] bool overTheFullWidth(ui::MatchSummaryLayout const& layout,
+                                        SpectatorList const& list = {}) const {
+        float const middle = static_cast<float>(m_width) / 2.0F;
+        Box const row = firstRow(layout, 0, list);
+        EXPECT_LT(row.left, middle);
+        return row.right > middle;
+    }
+
+    void expectStacked(ui::MatchSummaryLayout const& layout) const {
+        std::vector<Box> rows;
+        for (std::size_t b = 0; b < layout.blocks.size(); ++b) rows.push_back(firstRow(layout, b));
+        for (std::size_t b = 0; b < rows.size(); ++b) {
+            SCOPED_TRACE(b);
+            EXPECT_LT(rows[b].left, static_cast<float>(m_width) / 2.0F);
+            EXPECT_GT(rows[b].right, static_cast<float>(m_width) / 2.0F);
+            if (b > 0) EXPECT_GT(rows[b].top, rows[b - 1].bottom);
+        }
+    }
+
+    // One player on each of `team_ids`.
+    static std::vector<ScoreRow> oneEach(std::vector<std::uint8_t> const& team_ids) {
+        std::vector<ScoreRow> rows;
+        for (std::uint8_t const team : team_ids) {
+            ScoreRow row;
+            row.name = "player_" + std::to_string(team);
+            row.team_id = team;
+            rows.push_back(row);
+        }
+        return rows;
+    }
+
+    // Two teams of `per_team` players with the longest names and long numbers.
+    static std::vector<ScoreRow> fullNames(int per_team) {
+        std::vector<ScoreRow> rows = teams(per_team);
+        for (ScoreRow& row : rows) {
+            row.name = std::string(k_max_player_name_bytes, 'W');
+            row.kills = 123;
+            row.deaths = 124;
+            row.damage_dealt = 123'456;
+            row.damage_taken = 123'457;
+            row.score = 1'234'567;
+        }
+        return rows;
+    }
+
+    // Every letter of the first name of both blocks is drawn, inside its clip, at full width. The
+    // names are one letter repeated.
+    void expectNamesWhole(ui::MatchSummaryLayout const& layout) const {
+        for (std::size_t b = 0; b < layout.blocks.size(); ++b) {
+            SCOPED_TRACE(b);
+            std::string const& name = layout.blocks[b].players[0].name;
+            std::vector<Glyph> const letters = edited(layout, {}, [b](ui::MatchSummaryLayout& l) {
+                l.blocks[b].players[0].name = masked(l.blocks[b].players[0].name);
+            });
+            // Two triangles a letter.
+            ASSERT_EQ(letters.size(), 2 * name.size());
+            for (Glyph const& g : letters) {
+                EXPECT_TRUE(insideItsClip(g));
+                EXPECT_NEAR(g.max.x - g.min.x, letters[0].max.x - letters[0].min.x, 0.1F);
+            }
+        }
+    }
+};
+
+TEST_F(BoardArrangementTest, TwoNumberedTeamsStandSideBySideTheFirstOnTheLeft) {
+    for (std::array<int, 2> const screen : {std::array{1280, 720}, std::array{1920, 1080}}) {
+        for (ModeKind const mode : {ModeKind::k_ctf, ModeKind::k_tdm, ModeKind::k_shootout}) {
+            SCOPED_TRACE(testing::Message() << screen[0] << " px, " << modeName(mode));
+            startRun(screen[0], screen[1]);
+            ui::MatchSummaryLayout const layout = layoutOf(teams(3), mode);
+            ASSERT_EQ(layout.blocks.size(), 2U);
+            Box const left = firstRow(layout, 0);
+            Box const right = firstRow(layout, 1);
+            EXPECT_NEAR(left.top, right.top, 0.5F);
+            EXPECT_LT(left.right, right.left);
+            EXPECT_NEAR(teamLine(layout, 0).top, teamLine(layout, 1).top, 0.5F);
+            EXPECT_LT(teamLine(layout, 0).right, right.left);
+            EXPECT_GT(teamLine(layout, 1).left, left.right);
+
+            // The slanted headers lean right, but not into the other team's table.
+            std::vector<Glyph> const headers = edited(layout, {}, [](ui::MatchSummaryLayout& l) {
+                for (std::string& header : l.headers) header = masked(header);
+            });
+            ASSERT_FALSE(headers.empty());
+            auto const half = headers.begin() + static_cast<std::ptrdiff_t>(headers.size() / 2);
+            Box const left_headers = around({headers.begin(), half});
+            Box const right_headers = around({half, headers.end()});
+            EXPECT_NEAR(left_headers.top, right_headers.top, 0.5F);
+            EXPECT_LT(left_headers.right, right.left);
+            EXPECT_GT(right_headers.left, right.left);
+            EXPECT_LT(left_headers.bottom, left.top);
+        }
+    }
+}
+
+TEST_F(BoardArrangementTest, AnyOtherBlocksStackInLayoutOrder) {
+    startRun(1920, 1080);
+    for (std::vector<std::uint8_t> const& team_ids :
+         {std::vector<std::uint8_t>{1}, {1, 2, 3}, {1, 2, 0}, {1, 0}}) {
+        SCOPED_TRACE(testing::PrintToString(team_ids));
+        ui::MatchSummaryLayout const layout = layoutOf(oneEach(team_ids), ModeKind::k_tdm);
+        ASSERT_EQ(layout.blocks.size(), team_ids.size());
+        expectStacked(layout);
+    }
+    for (ModeKind const mode : {ModeKind::k_duel, ModeKind::k_ffa}) {
+        SCOPED_TRACE(modeName(mode));
+        std::vector<std::uint8_t> const team_ids = mode == ModeKind::k_duel
+                                                       ? std::vector<std::uint8_t>{1, 2}
+                                                       : std::vector<std::uint8_t>{0};
+        expectStacked(layoutOf(oneEach(team_ids), mode));
+    }
+}
+
+TEST_F(BoardArrangementTest, TheLongestNamesAreWholeInBothHalves) {
+    for (ModeKind const mode : {ModeKind::k_ctf, ModeKind::k_tdm}) {
+        SCOPED_TRACE(modeName(mode));
+        ui::MatchSummaryLayout const layout = layoutOf(fullNames(3), mode);
+        EXPECT_FALSE(overTheFullWidth(layout));
+        expectNamesWhole(layout);
+    }
+}
+
+// From a wide screen down to the first one on which the teams stack: short names stack with the
+// longest ones, neither the rows nor the group count, and names are whole on either side.
+TEST_F(BoardArrangementTest, OnlyTheWidthDecidesAndTheTurnToStackingCutsNoName) {
+    for (ModeKind const mode : {ModeKind::k_ctf, ModeKind::k_tdm}) {
+        SCOPED_TRACE(modeName(mode));
+        bool stacked = false;
+        for (int width = 1280; width > 500 && !stacked; width -= 4) {
+            SCOPED_TRACE(width);
+            startRun(width, 720);
+            ui::MatchSummaryLayout const longest = layoutOf(fullNames(1), mode);
+            stacked = overTheFullWidth(longest);
+            expectNamesWhole(longest);
+            if (stacked) expectStacked(longest);
+            for (int const per_team : {1, 40}) {
+                std::vector<ScoreRow> rows = fullNames(per_team);
+                for (ScoreRow& row : rows) row.name = "short";
+                for (bool const open : {false, true}) {
+                    SCOPED_TRACE(testing::Message() << per_team << " a team, open " << open);
+                    setGroupOpen(open);
+                    EXPECT_EQ(overTheFullWidth(layoutOf(rows, mode), watchers(20)), stacked);
+                }
+            }
+        }
+        EXPECT_TRUE(stacked) << "no screen was too narrow";
     }
 }
 

@@ -248,7 +248,8 @@ struct CtfCounts {
                                 to.live.body.position.z};
             target.z = target.z + suitCapsule(to.spawn.suit_type).heightMm() / 2.0;
             PlayerInputState in;
-            for (int i = 0; i < 4; ++i) {  // the eye turns with the view
+            // The eye turns with the view, so the angles settle over a few rounds.
+            for (int i = 0; i < 4; ++i) {
                 Vec3<Length> const d = target - eyePoint(from);
                 double const dx = d.x.numerical_value_in(mm);
                 double const dy = d.y.numerical_value_in(mm);
@@ -295,8 +296,8 @@ PlayerStats midairStats(std::int64_t midairs) {
 
 // Killer and helper spot the runner, which grabs and dies carrying (killer, helped by helper), its
 // mate brings the flag home, and the runner dies once more the same way: every count is made by
-// play. Both spot, so in one row or the other the spots differ from the carrier kills and from the
-// carrier assists.
+// play. Both spot, so the killer's spots differ from its carrier assists and the helper's from its
+// carrier kills.
 TEST(ScoreEntriesTest, TheCountsAreTheMatchTablesRowAndTheStatsEntrysMidairs) {
     CtfCounts f(/*score_limit=*/0);
     ASSERT_TRUE(f.goLive());
@@ -319,6 +320,8 @@ TEST(ScoreEntriesTest, TheCountsAreTheMatchTablesRowAndTheStatsEntrysMidairs) {
     ASSERT_GT(match_rows.at(f.helper).carrier_assists, 0);
     ASSERT_GT(match_rows.at(f.killer).spotted_carriers, 0);
     ASSERT_GT(match_rows.at(f.helper).spotted_carriers, 0);
+    ASSERT_NE(match_rows.at(f.killer).spotted_carriers, match_rows.at(f.killer).carrier_assists);
+    ASSERT_NE(match_rows.at(f.helper).spotted_carriers, match_rows.at(f.helper).carrier_kills);
     ASSERT_GT(match_rows.at(f.helper).assists, match_rows.at(f.helper).carrier_assists)
         << "test setup: the second death is no carrier's";
 

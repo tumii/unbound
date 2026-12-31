@@ -549,6 +549,7 @@ cc_test(
     srcs = ["match_summary_screen_test.cc"],
     deps = [
         ":match_summary_screen",
+        "//src/unbound/net:messages",
         "//src/unbound/render:api",
         "//src/unbound/render:hud_common",
         "//src/unbound/ui:live_scoreboard",
