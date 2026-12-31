@@ -662,6 +662,7 @@ std::vector<ScoreEntryData> decodeStats(std::vector<std::byte> const& datagram) 
         s.deaths = static_cast<std::int64_t>(getU64le(datagram, &pos));
         s.damage_dealt = static_cast<std::int64_t>(getU64le(datagram, &pos));
         s.damage_taken = static_cast<std::int64_t>(getU64le(datagram, &pos));
+        // ISSUE 26-12-31-04 a top speed beyond int32 is cut, not refused
         s.top_speed_mm_s =
             static_cast<std::int32_t>(static_cast<std::uint32_t>(getU64le(datagram, &pos)));
         s.captures = static_cast<std::int64_t>(getU64le(datagram, &pos));
