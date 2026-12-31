@@ -100,14 +100,17 @@ The developer picks which one runs; ask with a short list if they have not said.
   Run `git status --porcelain` on `main` as a step of its own, never chained into the merge (it exits 0 either way).
   The developer's uncommitted changes do not stop a merge: work around them as long as the merge touches none of their files (`git diff --name-only main...<branch>` against the dirty list); if it does touch one, say so and wait.
   When another branch merged into `main` after this branch's base, the two can conflict semantically although each passed alone and `git merge-tree` is clean: first merge `main` into the coder's worktree yourself (the coder cannot, the auto-mode classifier refuses it) and run the suite there.
-  Then merge early and fix on the way: `git merge --no-ff <branch>` on `main` as soon as the tests are green and the verdict is mergeable, then run `tools/run_tests.sh --config=quiet`, `python3 scripts/unused_deps.py --check`, `scripts/dependency-graph.sh --check` and `python3 scripts/check_docs_refs.py --check`.
+  Then merge early and fix on the way: `git merge --no-ff <branch>` on `main` as soon as the tests are green and the verdict is mergeable, then run the unit stage (`bazel test --config=quiet //...`, cached; `tools/shaders/recompile.sh --check` too when a shader changed), `python3 scripts/unused_deps.py --check`, `scripts/dependency-graph.sh --check` and `python3 scripts/check_docs_refs.py --check`.
+  Smoke does not run per plan: the full gate with smoke (`tools/merge_gate.sh --config=quiet`) runs once at the end of a series or before a push, and before the series' game version cut.
+  Name in every report which merges no smoke run has covered yet, with any smoke test an agent saw fail or time out.
+  Uncached runs (`--nocache_test_results`) belong in that full gate or where you can state why you expect trouble; never let an agent force one for ordinary work or a small fix.
   Judge each gate by its exit code, never by its last lines: `dependency-graph.sh` prints a FAIL line before trailing PASS lines, and `tools/run_tests.sh` stops after a red unit stage without running smoke, so smoke then needs its own `bazel test //:smoke`.
   An agent's claim that a test "fails on main too" needs an uncached rerun on `main` (`--nocache_test_results`) before anyone acts on it.
   Stage your own commits by explicit path, never `git add -A` or `git add docs`: the developer's plan and backlog edits sit in the same directories.
   Open should-fix items ride along and are filed as issue files (code link in the same commit) or sent to the next coder round on `main`.
   A red main is your next task, before anything else: fix forward through the coder or `git revert -m 1` the merge; never rewrite history.
   The five-line summary (what landed, tests, review and critic verdicts, what still needs a playtest) goes into your report, not into a question.
-  A plan with a `Branch:` line merges into its feature branch instead, inside the feature worktree, with the same gates; there the branch's `.smoke-deferred` makes `tools/run_tests.sh` skip the smoke stage, which runs once at the branch end ("Feature branches").
+  A plan with a `Branch:` line merges into its feature branch instead, inside the feature worktree, with the same gates; smoke runs once at the branch end ("Feature branches").
 9. **Update the knowledge docs.** Put the plan's MERGED line (hash, suite count) into your report first; it never goes into a knowledge doc or code.
   Then go through this checklist and record it in the report, each line either "touched: <section>" or "unchanged: <reason>": STATUS (affected bullets rewritten in place), issues (leftovers filed; ones this plan closed are already deleted by the coder, check no link dangles), PLAYTEST, KEYS, MAP (prompt yourself with `git diff --name-status <merge>^1 <merge> -- '*.hpp' '*BUILD.bazel'`: every added, moved or deleted header is a MAP question), plan file, worktree and branch, journals.
   When the merge changes behaviour, rewrite the affected bullet in its `docs/status/<area>.md` file in place, and the `STATUS.md` summary only when it no longer holds: current state only, STATUS hard cap 30 KB, no "landed", no plan names, dates or hashes.
@@ -211,7 +214,7 @@ Your final message after a long stretch of tool calls is the developer's first l
 
 # Repo facts that matter here
 
-- Build and test: `bazel build --config=quiet //...`, `tools/run_tests.sh --config=quiet` (errors and failing tests only; whatever a tool returns stays in your context for the session).
+- Build and test: `bazel build --config=quiet //...`, `bazel test --config=quiet //...` (`tools/run_tests.sh` adds smoke: series end or before a push only) (errors and failing tests only; whatever a tool returns stays in your context for the session).
   Temporary files of yours (screenshots, scene scripts, throwaway config dirs, script output) go under `generated/<purpose>/` of the main checkout, never `/tmp`: `generated/` is gitignored, inside the sandbox's allowed paths, and the developer sees it in the IDE.
   The scene viewer, run outside the sandbox, writes to the main checkout's `generated/` by absolute path from anywhere.
   The file tools cannot write the main checkout while the session stands in a worktree: write scene scripts there into the worktree's `generated/sv/<slug>/` and copy them to the main checkout after `ExitWorktree`, since the worktree's copy disappears with the worktree.
