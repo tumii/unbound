@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -30,8 +31,10 @@
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_event.hpp"
 #include "unbound/game/match_phase.hpp"
+#include "unbound/game/player_role.hpp"
 #include "unbound/profile/profile_data.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/match_counts.hpp"
 #include "unbound/state/spectator_list.hpp"
 #include "unbound/state/world.hpp"
 
@@ -359,6 +362,56 @@ TEST(SceneScoreRowsTest, LinePositionsAreTheShootoutLinePlacesAndZeroForAbsentRo
     for (std::size_t i = scene.world.agents.size(); i < rows.size(); ++i) {
         EXPECT_FALSE(rows[i].present);
         EXPECT_EQ(rows[i].line_position, 0);
+    }
+}
+
+std::size_t digitsOf(std::int64_t value) { return std::to_string(value).size(); }
+
+TEST(SceneScoreRowsTest, TheLargeBoardsRowsCarryWideNumbersAndLongAbsentNames) {
+    ParsedScene const scene =
+        mixedScene({"--match", "--match-mode", "ctf", "--scoreboard", "--scoreboard-large"});
+    std::vector<ScoreRow> const rows = sceneScoreRows(scene.script, scene.world, {});
+    ASSERT_GT(rows.size(), scene.world.agents.size());
+    std::set<std::int64_t> agent_scores;
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        SCOPED_TRACE(i);
+        ScoreRow const& row = rows[i];
+        EXPECT_EQ(digitsOf(row.kills), 3U);
+        EXPECT_EQ(digitsOf(row.deaths), 3U);
+        EXPECT_EQ(digitsOf(row.damage_dealt), 6U);
+        EXPECT_EQ(digitsOf(row.damage_taken), 6U);
+        EXPECT_EQ(digitsOf(row.score), 7U);
+        for (std::int64_t const count :
+             {row.captures, row.returns, row.counts.midairs, row.counts.assists,
+              row.counts.capture_assists, row.counts.grabs, row.counts.carrier_kills,
+              row.counts.carrier_assists, row.counts.spotted_carriers}) {
+            EXPECT_GE(digitsOf(count), 2U);
+            EXPECT_LE(digitsOf(count), 3U);
+        }
+        EXPECT_EQ(row.role, PlayerRole::k_on_flag);
+        if (row.present) agent_scores.insert(row.score);
+        if (!row.present) EXPECT_EQ(row.name.size(), k_scene_name_max_bytes);
+    }
+    EXPECT_EQ(agent_scores.size(), scene.world.agents.size());
+}
+
+TEST(SceneScoreRowsTest, TheLargeBoardsRowsHaveNoRoleInAModeWithoutRoles) {
+    ParsedScene const scene =
+        mixedScene({"--match", "--match-mode", "tdm", "--scoreboard", "--scoreboard-large"});
+    std::vector<ScoreRow> const rows = sceneScoreRows(scene.script, scene.world, {});
+    ASSERT_FALSE(rows.empty());
+    for (ScoreRow const& row : rows) EXPECT_FALSE(row.role.has_value());
+}
+
+TEST(SceneScoreRowsTest, TheTabBoardsRowsCarryNoNumberButTheScoreAndNoRole) {
+    ParsedScene const scene = mixedScene({"--match", "--match-mode", "ctf", "--scoreboard"});
+    std::vector<ScoreRow> const rows = sceneScoreRows(scene.script, scene.world, {});
+    ASSERT_FALSE(rows.empty());
+    for (ScoreRow const& row : rows) {
+        EXPECT_EQ(row.kills + row.deaths + row.damage_dealt + row.damage_taken, 0);
+        EXPECT_EQ(row.captures + row.returns, 0);
+        EXPECT_TRUE(row.counts == MatchCounts{});
+        EXPECT_FALSE(row.role.has_value());
     }
 }
 

@@ -143,6 +143,8 @@ cc_test(
         "//unbound/state:agent",
         "//unbound/state:spectator_list",
         "//unbound/state:world",
+        "//unbound/game:player_role",
+        "//unbound/state:match_counts",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
