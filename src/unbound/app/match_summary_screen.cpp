@@ -31,6 +31,9 @@ constexpr float k_title_font_scale = 1.5f;
 constexpr float k_accuracy_font_scale = 0.85f;
 /// \brief The smallest height of the rows area in logical px; the awards area gives way below it.
 constexpr float k_rows_min_height = 60.0f;
+/// \brief The least width the player column keeps beside text-wide stat columns, logical px; below
+///   it all columns stretch.
+constexpr float k_player_min_width = 160.0f;
 /// \brief Text colour of an absent player.
 constexpr ImVec4 k_absent_color{0.55f, 0.55f, 0.55f, 1.0f};
 /// \brief Distance of the highlight hint's baseline above the viewport's bottom edge, logical px.
@@ -99,10 +102,36 @@ void drawCard(ui::MatchSummaryLayout const& layout, ui::SummaryBlock const& card
     }
 }
 
+/// \brief The width of each stat column in the current window's font: its widest text, header and
+///   cells, over all blocks of `layout`, so the columns of every block line up. Empty when these
+///   widths would leave the player column under k_player_min_width of the available width.
+/// \pre A window is open.
+std::vector<float> statColumnWidths(ui::MatchSummaryLayout const& layout) {
+    constexpr float k_border_width = 1.0f;
+    float const column_extra = (2.0f * ImGui::GetStyle().CellPadding.x) + k_border_width;
+    float used = k_player_min_width + column_extra + k_border_width;
+    std::vector<float> widths;
+    for (std::size_t i = 0; i < layout.headers.size(); ++i) {
+        float width = ImGui::CalcTextSize(layout.headers[i].c_str()).x;
+        for (ui::SummaryBlock const& block : layout.blocks) {
+            for (ui::SummaryPlayer const& player : block.players) {
+                width = std::max(width, ImGui::CalcTextSize(player.cells[i].c_str()).x);
+            }
+        }
+        used += width + column_extra;
+        widths.push_back(width);
+    }
+    if (used > ImGui::GetContentRegionAvail().x) widths.clear();
+    return widths;
+}
+
 /// \brief Draws one framed table block: its header line, the column headers and a row per player
 ///   with a smaller accuracy line under the name.
+/// \detail Each stat column has its width of `stat_widths` (statColumnWidths) and the player column
+///   takes the rest; empty `stat_widths` stretches every column.
 void drawBlock(ui::MatchSummaryLayout const& layout, ui::SummaryBlock const& block,
-               std::size_t index, ColorPalette const& palette) {
+               std::size_t index, std::vector<float> const& stat_widths,
+               ColorPalette const& palette) {
     std::string const header = blockHeader(block);
     if (!header.empty()) {
         ImGui::PushStyleColor(ImGuiCol_Text, toImVec4(paletteTeam(palette, block.team_id).effect));
@@ -117,8 +146,12 @@ void drawBlock(ui::MatchSummaryLayout const& layout, ui::SummaryBlock const& blo
         return;
     }
     ImGui::TableSetupColumn("Player", ImGuiTableColumnFlags_WidthStretch, 3.0f);
-    for (std::string const& column : layout.headers) {
-        ImGui::TableSetupColumn(column.c_str(), ImGuiTableColumnFlags_WidthStretch, 1.0f);
+    for (std::size_t i = 0; i < layout.headers.size(); ++i) {
+        bool const fixed = !stat_widths.empty();
+        ImGui::TableSetupColumn(
+            layout.headers[i].c_str(),
+            fixed ? ImGuiTableColumnFlags_WidthFixed : ImGuiTableColumnFlags_WidthStretch,
+            fixed ? stat_widths[i] : 1.0f);
     }
     ImGui::TableHeadersRow();
     for (ui::SummaryPlayer const& player : block.players) {
@@ -140,6 +173,15 @@ void drawBlock(ui::MatchSummaryLayout const& layout, ui::SummaryBlock const& blo
         if (!player.present) ImGui::PopStyleColor();
     }
     ImGui::EndTable();
+}
+
+/// \brief Draws every block of `layout` in order, each with a gap under it.
+void drawBlocks(ui::MatchSummaryLayout const& layout, ColorPalette const& palette) {
+    std::vector<float> const stat_widths = statColumnWidths(layout);
+    for (std::size_t i = 0; i < layout.blocks.size(); ++i) {
+        drawBlock(layout, layout.blocks[i], i, stat_widths, palette);
+        ImGui::Spacing();
+    }
 }
 
 /// \brief The verdict colour: the winning team's effect colour, white otherwise.
@@ -200,10 +242,7 @@ std::optional<HighlightPick> drawMatchSummaryScreen(
                 ImGui::EndTable();
             }
         } else {
-            for (std::size_t i = 0; i < layout.blocks.size(); ++i) {
-                drawBlock(layout, layout.blocks[i], i, palette);
-                ImGui::Spacing();
-            }
+            drawBlocks(layout, palette);
         }
     }
     ImGui::EndChild();

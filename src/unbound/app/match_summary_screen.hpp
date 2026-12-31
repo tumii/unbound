@@ -25,7 +25,10 @@ using HighlightPick = ui::HighlightPick;
 ///   players greyed, the accuracy lines under each player, the award lines (an area tall enough for
 ///   every line, the rows area keeping at least 60 logical px), and the footer hint
 ///   "<key_label>: details" (passive) or "<key_label> / Esc: close" (focused).
-/// \detail Passive: input-transparent, no dim, returns nullopt. Focused: drawModalDim first; an
+/// \detail Table stat columns are as wide as their widest text over every block, so the blocks'
+///   columns line up, and the player column takes the rest; where that would leave the player
+///   column under 160 logical px, every column stretches instead.
+///   Passive: input-transparent, no dim, returns nullopt. Focused: drawModalDim first; an
 ///   award line for which ui::awardReplayable(line, rewind_first_tick, highlights_allowed) holds
 ///   is a button, every other line text, with the tooltip "replay not available" on a line that
 ///   has a moment. Returns the clicked award's {agent_id, moment tick}, else nullopt.
