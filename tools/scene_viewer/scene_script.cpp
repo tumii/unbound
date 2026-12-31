@@ -684,6 +684,10 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
             script.scoreboard = true;
             continue;
         }
+        if (flag == "--scoreboard-large") {
+            script.scoreboard_large = true;
+            continue;
+        }
         if (flag == "--menu-advanced") {
             script.menu_advanced = true;
             continue;
@@ -1296,6 +1300,9 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
     }
     if (script.scoreboard_spectators.has_value() && !script.scoreboard) {
         return std::string("--scoreboard-spectators needs --scoreboard");
+    }
+    if (script.scoreboard_large && !script.scoreboard) {
+        return std::string("--scoreboard-large needs --scoreboard");
     }
     if (match_mode_given && !script.match) return std::string("--match-mode needs --match");
     if (match_phase_given && !script.match) return std::string("--match-phase needs --match");

@@ -777,6 +777,10 @@ struct SceneScript {
     ///   Needs `--scoreboard`, else `"--scoreboard-spectators needs --scoreboard"` (checked after
     ///   the whole argv, so flag order does not matter). Absent = nobody watches, no group.
     std::optional<SceneSpectators> scoreboard_spectators;
+    /// `--scoreboard-large`: the large scoreboard instead of the Tab board, its rows with the wide
+    ///   numbers of `sceneScoreRows`. Needs `--scoreboard`, else
+    ///   `"--scoreboard-large needs --scoreboard"` (checked after every flag is read).
+    bool scoreboard_large = false;
     /// `--hit-marker confirmed|blocked|predicted|both`: the hit marker drawn over every shot (see
     ///   SceneHitMarker); absent = none. Any other value is the parse error
     ///   `"unknown --hit-marker '<v>'"`; a later occurrence replaces an earlier one.
@@ -850,6 +854,7 @@ struct SceneScript {
 ///   (`agents[0]`'s x/y and, with a third value, its exact feet z as `--agent z=`, which wins over
 ///   `--spawn`; two or three finite numbers, else `"invalid --spawn-xy '<v>'"`), `--slot`,
 ///   `--structure`, `--backend`, `--hit-marker`, `--scoreboard`, `--scoreboard-spectators`,
+///   `--scoreboard-large`,
 ///   `--connect-seconds`,
 ///   `--menu-advanced`,
 ///   `--menu-tab`, `--funnel-stage`, `--funnel-hover`, `--debug-tab`, `--profile-fixture`,
