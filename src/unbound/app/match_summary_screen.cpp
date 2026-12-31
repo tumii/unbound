@@ -3,7 +3,10 @@
 #include "src/unbound/app/match_summary_screen.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
+#include <cstdint>
+#include <numbers>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -11,6 +14,7 @@
 
 #include "imgui.h"
 #include "src/unbound/app/shell_panels.hpp"
+#include "src/unbound/net/messages.hpp"
 #include "src/unbound/render/hud_common.hpp"
 #include "src/unbound/ui/match_summary_layout.hpp"
 #include "src/unbound/ui/spectator_group.hpp"
@@ -37,6 +41,15 @@ constexpr float k_rows_min_height = 60.0f;
 /// \brief The least width the player column keeps beside text-wide stat columns, logical px; below
 ///   it all columns stretch.
 constexpr float k_player_min_width = 160.0f;
+/// \brief Width of a table's border lines, logical px.
+constexpr float k_table_border_width = 1.0f;
+/// \brief Lean of the large scoreboard's stat headers from the vertical, radians.
+constexpr float k_header_angle = 35.0f * std::numbers::pi_v<float> / 180.0f;
+/// \brief Cell padding left and right on the large scoreboard, logical px: two teams with wide
+///   numbers and full names still stand side by side at 1200 px.
+constexpr float k_live_cell_padding_x = 3.0f;
+/// \brief Gap between two teams side by side on the large scoreboard, logical px.
+constexpr float k_halves_gap = 12.0f;
 /// \brief Text colour of an absent player.
 constexpr ImVec4 k_absent_color{0.55f, 0.55f, 0.55f, 1.0f};
 /// \brief Distance of the highlight hint's baseline above the viewport's bottom edge, logical px.
@@ -49,6 +62,9 @@ constexpr int k_hint_backdrop_alpha = 160;
 constexpr float k_live_board_bg_alpha = 0.85f;
 /// \brief Text colour of the footer hint.
 constexpr ImVec4 k_hint_color{0.75f, 0.75f, 0.75f, 1.0f};
+
+/// \brief How a block's table writes its stat headers: in the header row, or slanted above it.
+enum class HeaderStyle : std::uint8_t { k_straight, k_slanted };
 
 /// \brief `color` as an ImGui colour.
 ImVec4 toImVec4(Color color) {
@@ -107,36 +123,71 @@ void drawCard(ui::MatchSummaryLayout const& layout, ui::SummaryBlock const& card
     }
 }
 
-/// \brief The width of each stat column in the current window's font: its widest text, header and
-///   cells, over all blocks of `layout`, so the columns of every block line up. Empty when these
-///   widths would leave the player column under k_player_min_width of the available width.
+/// \brief The widest cell of each stat column over all blocks of `layout`, so the columns of every
+///   block line up, in the current window's font.
 /// \pre A window is open.
-std::vector<float> statColumnWidths(ui::MatchSummaryLayout const& layout) {
-    constexpr float k_border_width = 1.0f;
-    float const column_extra = (2.0f * ImGui::GetStyle().CellPadding.x) + k_border_width;
-    float used = k_player_min_width + column_extra + k_border_width;
-    std::vector<float> widths;
-    for (std::size_t i = 0; i < layout.headers.size(); ++i) {
-        float width = ImGui::CalcTextSize(layout.headers[i].c_str()).x;
-        for (ui::SummaryBlock const& block : layout.blocks) {
-            for (ui::SummaryPlayer const& player : block.players) {
-                width = std::max(width, ImGui::CalcTextSize(player.cells[i].c_str()).x);
+std::vector<float> widestCells(ui::MatchSummaryLayout const& layout) {
+    std::vector<float> widths(layout.headers.size(), 0.0f);
+    for (ui::SummaryBlock const& block : layout.blocks) {
+        for (ui::SummaryPlayer const& player : block.players) {
+            for (std::size_t i = 0; i < widths.size(); ++i) {
+                widths[i] = std::max(widths[i], ImGui::CalcTextSize(player.cells[i].c_str()).x);
             }
         }
-        used += width + column_extra;
-        widths.push_back(width);
     }
-    if (used > ImGui::GetContentRegionAvail().x) widths.clear();
+    return widths;
+}
+
+/// \brief What a table column takes beside its content: its cell padding and one border.
+float columnExtra() { return (2.0f * ImGui::GetStyle().CellPadding.x) + k_table_border_width; }
+
+/// \brief The width of a block's table with a player column of `player_width` and these stat
+///   columns, padding and borders included.
+float tableWidth(std::vector<float> const& stat_widths, float player_width) {
+    float width = player_width + columnExtra() + k_table_border_width;
+    for (float const stat_width : stat_widths) width += stat_width + columnExtra();
+    return width;
+}
+
+/// \brief The stat column widths under straight headers: each its widest text, header and cells.
+/// \pre A window is open.
+std::vector<float> straightColumnWidths(ui::MatchSummaryLayout const& layout) {
+    std::vector<float> widths = widestCells(layout);
+    for (std::size_t i = 0; i < widths.size(); ++i) {
+        widths[i] = std::max(widths[i], ImGui::CalcTextSize(layout.headers[i].c_str()).x);
+    }
+    return widths;
+}
+
+/// \brief The stat column widths under slanted headers: each its widest cell, at least what a
+///   slanted line of text needs across, and the last one so much wider that no header's text leans
+///   out of the table.
+/// \pre A window is open.
+std::vector<float> slantedColumnWidths(ui::MatchSummaryLayout const& layout) {
+    ImVec2 const padding = ImGui::GetStyle().CellPadding;
+    float const line_across = ImGui::GetFontSize() / std::cos(k_header_angle);
+    std::vector<float> widths = widestCells(layout);
+    float to_table_end = 0.0f;
+    float missing = 0.0f;
+    for (std::size_t i = widths.size(); i-- > 0;) {
+        widths[i] = std::max(widths[i], std::ceil(line_across - padding.x));
+        to_table_end += widths[i] + columnExtra();
+        float const text_end = padding.x + line_across +
+                               ((ImGui::CalcTextSize(layout.headers[i].c_str()).x + padding.y) *
+                                std::sin(k_header_angle));
+        missing = std::max(missing, text_end - to_table_end);
+    }
+    if (!widths.empty()) widths.back() += std::ceil(missing);
     return widths;
 }
 
 /// \brief Draws one framed table block: its header line, the column headers and a row per player
 ///   with a smaller accuracy line under the name.
-/// \detail Each stat column has its width of `stat_widths` (statColumnWidths) and the player column
-///   takes the rest; empty `stat_widths` stretches every column.
+/// \detail The table is `width` wide. Each stat column has its width of `stat_widths` and the
+///   player column takes the rest; where that is under k_player_min_width every column stretches.
 void drawBlock(ui::MatchSummaryLayout const& layout, ui::SummaryBlock const& block,
-               std::size_t index, std::vector<float> const& stat_widths,
-               ColorPalette const& palette) {
+               std::size_t index, std::vector<float> const& stat_widths, HeaderStyle header_style,
+               float width, ColorPalette const& palette) {
     std::string const header = blockHeader(block);
     if (!header.empty()) {
         ImGui::PushStyleColor(ImGuiCol_Text, toImVec4(paletteTeam(palette, block.team_id).effect));
@@ -147,16 +198,26 @@ void drawBlock(ui::MatchSummaryLayout const& layout, ui::SummaryBlock const& blo
     std::string const id = "##summary_block_" + std::to_string(index);
     if (!ImGui::BeginTable(
             id.c_str(), column_count,
-            ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
+            ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp,
+            ImVec2{width, 0.0f})) {
         return;
     }
     ImGui::TableSetupColumn("Player", ImGuiTableColumnFlags_WidthStretch, 3.0f);
+    bool const fixed = tableWidth(stat_widths, k_player_min_width) <= width;
+    bool const slanted = header_style == HeaderStyle::k_slanted;
+    ImGuiTableColumnFlags const stat_flags =
+        (fixed ? ImGuiTableColumnFlags_WidthFixed : ImGuiTableColumnFlags_WidthStretch) |
+        (slanted ? ImGuiTableColumnFlags_AngledHeader | ImGuiTableColumnFlags_NoHeaderLabel
+                 : ImGuiTableColumnFlags_None);
     for (std::size_t i = 0; i < layout.headers.size(); ++i) {
-        bool const fixed = !stat_widths.empty();
-        ImGui::TableSetupColumn(
-            layout.headers[i].c_str(),
-            fixed ? ImGuiTableColumnFlags_WidthFixed : ImGuiTableColumnFlags_WidthStretch,
-            fixed ? stat_widths[i] : 1.0f);
+        ImGui::TableSetupColumn(layout.headers[i].c_str(), stat_flags,
+                                fixed ? stat_widths[i] : 1.0f);
+    }
+    if (slanted) {
+        ImGui::PushStyleVar(ImGuiStyleVar_TableAngledHeadersAngle, k_header_angle);
+        ImGui::PushStyleVar(ImGuiStyleVar_TableAngledHeadersTextAlign, ImVec2{0.0f, 0.0f});
+        ImGui::TableAngledHeadersRow();
+        ImGui::PopStyleVar(2);
     }
     ImGui::TableHeadersRow();
     for (ui::SummaryPlayer const& player : block.players) {
@@ -180,13 +241,67 @@ void drawBlock(ui::MatchSummaryLayout const& layout, ui::SummaryBlock const& blo
     ImGui::EndTable();
 }
 
-/// \brief Draws every block of `layout` in order, each with a gap under it.
-void drawBlocks(ui::MatchSummaryLayout const& layout, ColorPalette const& palette) {
-    std::vector<float> const stat_widths = statColumnWidths(layout);
+/// \brief Draws every block of `layout` in order over the whole content width, each with a gap
+///   under it.
+void drawStackedBlocks(ui::MatchSummaryLayout const& layout, std::vector<float> const& stat_widths,
+                       HeaderStyle header_style, ColorPalette const& palette) {
     for (std::size_t i = 0; i < layout.blocks.size(); ++i) {
-        drawBlock(layout, layout.blocks[i], i, stat_widths, palette);
+        drawBlock(layout, layout.blocks[i], i, stat_widths, header_style,
+                  ImGui::GetContentRegionAvail().x, palette);
         ImGui::Spacing();
     }
+}
+
+/// \brief The player column's width that cuts no name: of a name of k_max_player_name_bytes
+///   characters, or of the widest name of `layout` when that is wider.
+/// \pre A window is open.
+float fullNameWidth(ui::MatchSummaryLayout const& layout) {
+    float width = ImGui::CalcTextSize(std::string(k_max_player_name_bytes, '0').c_str()).x;
+    for (ui::SummaryBlock const& block : layout.blocks) {
+        for (ui::SummaryPlayer const& player : block.players) {
+            width = std::max(width, ImGui::CalcTextSize(playerLabel(player).c_str()).x);
+        }
+    }
+    return width;
+}
+
+/// \brief The width of one of two halves of `width` with k_halves_gap between them.
+float halfWidth(float width) { return std::floor((width - k_halves_gap) * 0.5f); }
+
+/// \brief Whether `layout`'s blocks stand side by side: exactly two blocks, both of a team, and
+///   half the window holds `stat_widths` and fullNameWidth.
+/// \detail Counts the scrollbar's width as taken whether it shows or not, so the answer never
+///   depends on how tall the board is.
+/// \pre A window without padding is open.
+bool blocksSideBySide(ui::MatchSummaryLayout const& layout, std::vector<float> const& stat_widths) {
+    if (layout.blocks.size() != 2) return false;
+    if (layout.blocks[0].team_id == 0 || layout.blocks[1].team_id == 0) return false;
+    float const width = ImGui::GetWindowWidth() - ImGui::GetStyle().ScrollbarSize;
+    return tableWidth(stat_widths, fullNameWidth(layout)) <= halfWidth(width);
+}
+
+/// \brief Draws the large scoreboard's blocks under slanted headers: side by side when
+///   blocksSideBySide, else stacked.
+/// \pre A window without padding is open.
+void drawLiveBlocks(ui::MatchSummaryLayout const& layout, ColorPalette const& palette) {
+    ImGui::PushStyleVar(ImGuiStyleVar_CellPadding,
+                        ImVec2{k_live_cell_padding_x, ImGui::GetStyle().CellPadding.y});
+    std::vector<float> const stat_widths = slantedColumnWidths(layout);
+    if (blocksSideBySide(layout, stat_widths)) {
+        float const left = ImGui::GetCursorPosX();
+        float const half = halfWidth(ImGui::GetContentRegionAvail().x);
+        for (std::size_t i = 0; i < 2; ++i) {
+            if (i == 1) ImGui::SameLine(left + half + k_halves_gap, 0.0f);
+            ImGui::BeginGroup();
+            drawBlock(layout, layout.blocks[i], i, stat_widths, HeaderStyle::k_slanted, half,
+                      palette);
+            ImGui::EndGroup();
+        }
+        ImGui::Spacing();
+    } else {
+        drawStackedBlocks(layout, stat_widths, HeaderStyle::k_slanted, palette);
+    }
+    ImGui::PopStyleVar();
 }
 
 /// \brief Places the next window as the panel: centred in the logical UI viewport `window_width` x
@@ -263,7 +378,8 @@ std::optional<HighlightPick> drawMatchSummaryScreen(
                 ImGui::EndTable();
             }
         } else {
-            drawBlocks(layout, palette);
+            drawStackedBlocks(layout, straightColumnWidths(layout), HeaderStyle::k_straight,
+                              palette);
         }
     }
     ImGui::EndChild();
@@ -315,7 +431,7 @@ void drawLiveScoreboard(ui::MatchSummaryLayout const& layout, SpectatorList cons
         ImGui::Separator();
         if (ImGui::BeginChild("##live_rows", ImVec2{0.0f, -ImGui::GetTextLineHeightWithSpacing()},
                               ImGuiChildFlags_None, ImGuiWindowFlags_NoNav)) {
-            drawBlocks(layout, palette);
+            drawLiveBlocks(layout, palette);
             if (spectators.total > 0) {
                 flipped = render::drawSpectatorGroup(spectators, group_open);
                 if (!group_open) reserveSpectatorNames(spectators);

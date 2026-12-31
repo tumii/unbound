@@ -530,6 +530,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":shell_panels",
+        "//src/unbound/net:messages",
         "//src/unbound/render:hud_common",
         "//src/unbound/ui:match_summary_layout",
         "//src/unbound/ui:spectator_group",
