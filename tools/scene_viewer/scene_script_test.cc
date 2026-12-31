@@ -2431,6 +2431,13 @@ TEST(ParseSceneArgsTest, ALaterScoreboardSpectatorsReplacesTheEarlierOneWhole) {
     EXPECT_FALSE(got->open);
 }
 
+TEST(ParseSceneArgsTest, ScoreboardLargeNeedsTheScoreboardInEitherFlagOrder) {
+    EXPECT_FALSE(parsedOk({"--scoreboard"}).scoreboard_large);
+    EXPECT_TRUE(parsedOk({"--scoreboard", "--scoreboard-large"}).scoreboard_large);
+    EXPECT_TRUE(parsedOk({"--scoreboard-large", "--scoreboard"}).scoreboard_large);
+    expectParseError({"--scoreboard-large"}, "--scoreboard-large needs --scoreboard");
+}
+
 TEST(ParseSceneArgsTest, ConnectSecondsNeedsTheConnectingMenuAndAFiniteNonNegativeValue) {
     EXPECT_EQ(parsedOk({"--menu", "connecting", "--connect-seconds", "8"}).connect_seconds, 8.0);
     EXPECT_EQ(parsedOk({"--connect-seconds", "0", "--menu", "connecting"}).connect_seconds, 0.0);

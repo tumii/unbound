@@ -65,6 +65,11 @@ inline constexpr std::int64_t k_scene_match_remaining_ns = 260'000'000'000;
 ///   id)`), then one absent row per team that has agents (`present == false`, name
 ///   "left_the_match", line_position 0), lowest team first, so the grey row is on the board.
 ///   Empty `world`: empty. Pure.
+/// \detail With `script.scoreboard_large` every row, the absent ones too, also carries wide
+///   numbers: kills and deaths of three digits, damage dealt and taken of six, a score of seven
+///   (a different one per agent), every other count of two or three, the role k_on_flag in a
+///   mode with roles; and an absent row's name is k_scene_name_max_bytes long. Without it every
+///   number but the score is 0 and no row has a role.
 [[nodiscard]] std::vector<ScoreRow> sceneScoreRows(
     SceneScript const& script, WorldState const& world,
     std::array<std::vector<std::uint64_t>, k_max_teams + 1> const& shootout_lines);

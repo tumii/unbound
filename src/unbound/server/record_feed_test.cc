@@ -17,13 +17,17 @@
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/common/angle.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_phase.hpp"
 #include "unbound/game/player_role.hpp"
 #include "unbound/kinematics/flag.hpp"
+#include "unbound/kinematics/suit.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/controls.hpp"
 #include "unbound/state/deployable.hpp"
 #include "unbound/state/events.hpp"
 #include "unbound/state/flag.hpp"
@@ -232,6 +236,41 @@ struct CtfCounts {
         FAIL() << "test setup: the mine must hurt the runner";
     }
 
+    // `id` holds its wrist laser on the runner until the step marks it, then stands far away again.
+    void laserOnRunner(std::uint64_t id) {
+        ASSERT_NO_FATAL_FAILURE(moveTo(runner, k_between_mm));
+        ASSERT_NO_FATAL_FAILURE(moveTo(id, k_between_mm + 6'000.0));
+        bool marked = false;
+        for (int t = 0; t < 200 && !marked; ++t) {
+            PlayerState from = *body(id);
+            PlayerState const& to = *body(runner);
+            Vec3<Length> target{to.live.body.position.x, to.live.body.position.y,
+                                to.live.body.position.z};
+            target.z = target.z + suitCapsule(to.spawn.suit_type).heightMm() / 2.0;
+            PlayerInputState in;
+            // The eye turns with the view, so the angles settle over a few rounds.
+            for (int i = 0; i < 4; ++i) {
+                Vec3<Length> const d = target - eyePoint(from);
+                double const dx = d.x.numerical_value_in(mm);
+                double const dy = d.y.numerical_value_in(mm);
+                double const dz = d.z.numerical_value_in(mm);
+                from.live.look.view_yaw = yawToQuantum(std::atan2(dy, dx));
+                from.live.look.view_pitch = pitchToQuantum(std::atan2(dz, std::hypot(dx, dy)));
+            }
+            in.controls.view_yaw = from.live.look.view_yaw;
+            in.controls.view_pitch = from.live.look.view_pitch;
+            in.controls.laser_held = true;
+            server.setInput(id, in);
+            server.tick();
+            ASSERT_NE(body(id), nullptr);
+            ASSERT_NE(body(runner), nullptr);
+            marked = body(id)->live.look.laser_mark == std::optional<std::uint64_t>{runner};
+        }
+        ASSERT_TRUE(marked) << "test setup: the laser must mark the runner";
+        server.setInput(id, PlayerInputState{});
+        ASSERT_TRUE(server.resetAgent(id, at(k_between_mm, 80'000.0, id)));
+    }
+
     // The helper hurts the runner standing between the stands, then the killer kills it there.
     void killRunnerWithHelp() {
         ASSERT_NO_FATAL_FAILURE(moveTo(runner, k_between_mm, 100'000));
@@ -255,11 +294,15 @@ PlayerStats midairStats(std::int64_t midairs) {
     return stats;
 }
 
-// The runner grabs, dies carrying (killer, helped by helper), its mate brings the flag home, and
-// the runner dies once more the same way: every count but the spots is made by play.
+// Killer and helper spot the runner, which grabs and dies carrying (killer, helped by helper), its
+// mate brings the flag home, and the runner dies once more the same way: every count is made by
+// play. Both spot, so the killer's spots differ from its carrier assists and the helper's from its
+// carrier kills.
 TEST(ScoreEntriesTest, TheCountsAreTheMatchTablesRowAndTheStatsEntrysMidairs) {
     CtfCounts f(/*score_limit=*/0);
     ASSERT_TRUE(f.goLive());
+    ASSERT_NO_FATAL_FAILURE(f.laserOnRunner(f.killer));
+    ASSERT_NO_FATAL_FAILURE(f.laserOnRunner(f.helper));
     ASSERT_NO_FATAL_FAILURE(f.grabAt(f.runner, k_enemy_stand_mm));
     ASSERT_NO_FATAL_FAILURE(f.killRunnerWithHelp());
     ASSERT_NO_FATAL_FAILURE(f.grabAt(f.mate, k_between_mm));
@@ -275,6 +318,10 @@ TEST(ScoreEntriesTest, TheCountsAreTheMatchTablesRowAndTheStatsEntrysMidairs) {
     ASSERT_GT(match_rows.at(f.runner).capture_assists, 0);
     ASSERT_GT(match_rows.at(f.killer).carrier_kills, 0);
     ASSERT_GT(match_rows.at(f.helper).carrier_assists, 0);
+    ASSERT_GT(match_rows.at(f.killer).spotted_carriers, 0);
+    ASSERT_GT(match_rows.at(f.helper).spotted_carriers, 0);
+    ASSERT_NE(match_rows.at(f.killer).spotted_carriers, match_rows.at(f.killer).carrier_assists);
+    ASSERT_NE(match_rows.at(f.helper).spotted_carriers, match_rows.at(f.helper).carrier_kills);
     ASSERT_GT(match_rows.at(f.helper).assists, match_rows.at(f.helper).carrier_assists)
         << "test setup: the second death is no carrier's";
 

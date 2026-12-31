@@ -11,7 +11,7 @@
 
 #include "unbound/state/spectator_list.hpp"
 
-// The spectators group of the Tab scoreboard as text: its label, its lines of names and how many
+// The spectators group of the scoreboards as text: its label, its lines of names and how many
 // rows it takes. Pure and ImGui-free; render/hud_common draws it.
 namespace unbound::ui {
 

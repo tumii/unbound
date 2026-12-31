@@ -151,11 +151,10 @@ struct MatchSummaryLayout {
 ///   title, verdict, columns and headers (summaryColumns / summaryHeader), blocks with their
 ///   order and winners, accuracy lines except for CTF, award lines in `summary.awards` order with
 ///   player "?" for an id no row has.
-/// \pre `summary.rows.size() <= k_max_summary_rows` (64).
-/// \detail Duel k_match: one card per row with team_id 1 then 2, every other row left out (a
-///   missing duelist's card is absent). Duel k_map: one block (team 0) of every row. Every other
-///   mode: one block per distinct row team_id, numbered teams ascending, then 0, then
-///   k_spectator_team; team_score = team_scores[team_id] for a numbered team, else 0; block
+/// \detail Any number of rows. Duel k_match: one card per row with team_id 1 then 2, every other
+///   row left out (a missing duelist's card is absent). Duel k_map: one block (team 0) of every
+///   row. Every other mode: one block per distinct row team_id, numbered teams ascending, then 0,
+///   then k_spectator_team; team_score = team_scores[team_id] for a numbered team, else 0; block
 ///   winner = winner_team != 0 && team_id == winner_team. Rows inside a block: present first,
 ///   then CTF captures desc, kills desc, damage_dealt desc, name asc; ffa score desc, kills
 ///   desc, deaths asc, damage_dealt desc, name asc; other modes kills desc, deaths asc,
@@ -176,7 +175,7 @@ class MatchSummaryLayoutCache {
    public:
     /// \brief layoutMatchSummary(*summary, unit), laid out again only when `summary` is not the
     ///   pointer of the previous call or `unit` differs from it.
-    /// \pre `summary` is non-null and meets layoutMatchSummary's precondition.
+    /// \pre `summary` is non-null.
     /// \detail The reference stays valid until the next layoutFor or clear.
     [[nodiscard]] MatchSummaryLayout const& layoutFor(
         std::shared_ptr<MatchSummary const> const& summary, render::SpeedUnit unit);

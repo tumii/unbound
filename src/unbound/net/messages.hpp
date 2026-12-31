@@ -554,6 +554,8 @@ std::vector<std::byte> encodeServerInfo(ServerInfoData const& info);
 /// \brief Encodes a k_stats datagram: each row is its numeric fields (the `counts` in MatchCounts'
 ///   declaration order after `score`), then `team_id` (u8), `role` (u8), `present` (u8, 0 or 1),
 ///   then `name` as a u8 length + that many bytes.
+/// \detail Every numeric field is a fixed-width little-endian i64, except `agent_id` (a
+///   little-endian u64) and `top_speed_mm_s` (its 32 bits zero-extended to a little-endian u64).
 /// \pre Every row's `name.size() <= k_max_player_name_bytes`.
 std::vector<std::byte> encodeStats(std::vector<ScoreEntryData> const& scores);
 

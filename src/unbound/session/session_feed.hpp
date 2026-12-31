@@ -70,7 +70,7 @@ void pushMatchEvent(MatchEventData const& event, std::int64_t now_ns,
                                            std::deque<MatchEventTag> const& events);
 
 /// \brief A wire stats row as the render-side scoreboard row: every field copied, `counts`
-/// included.
+///   included.
 [[nodiscard]] PlayerScore toPlayerScore(ScoreEntryData const& entry);
 
 /// \brief A wire spawn marker (int mm, direction in milli-units) as the render-side tag (double
