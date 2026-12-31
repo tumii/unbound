@@ -10,9 +10,11 @@
 #include "src/unbound/ui/match_summary_layout.hpp"
 #include "src/unbound/world/color_palette.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/state/spectator_list.hpp"
 
 // The end-of-match summary screen as one ImGui window over the logical UI viewport: passive
-// (input-transparent) or focused (modal, award highlights clickable).
+// (input-transparent) or focused (modal, award highlights clickable). And the large scoreboard: the
+// running match in the same tables.
 namespace unbound::app {
 
 /// \brief An award the player clicked (ui::HighlightPick, the type PanelActions carries).
@@ -38,6 +40,22 @@ std::optional<HighlightPick> drawMatchSummaryScreen(
     ui::MatchSummaryLayout const& layout, bool focused, std::optional<TickPoint> rewind_first_tick,
     bool highlights_allowed, std::string_view key_label, ColorPalette const& palette,
     int window_width, int window_height);
+
+/// \brief Draws the large scoreboard in the logical UI viewport `window_width` x `window_height`:
+///   one centred window at most 1200 x 640 logical px with the title, a scrolling area with one
+///   framed table per block and the spectators group under them, and the hint "Tab / Esc: close".
+/// \detail Takes the mouse: the wheel scrolls, a left click on the group's label flips it
+///   (render::setSpectatorGroupOpen, so the Tab board follows from its next draw). The names open
+///   below the label, which stays where it is: the scrolling area leaves their room under a closed
+///   group too, so its scroll range is the same closed and open. Takes no keyboard input.
+///   `spectators.total` 0 draws no group. `spectators_start_open` is the group's first value in a
+///   run. Column widths as drawMatchSummaryScreen's tables. `layout.verdict` and `layout.awards`
+///   are not drawn. Content scrolled out of the area is clipped to it.
+/// \pre An ImGui frame is open, no window is begun, layout.kind is k_table (as
+///   ui::layoutLiveScoreboard gives), spectators.names.size() <= spectators.total.
+void drawLiveScoreboard(ui::MatchSummaryLayout const& layout, SpectatorList const& spectators,
+                        bool spectators_start_open, ColorPalette const& palette, int window_width,
+                        int window_height);
 
 /// \brief "Esc / <key_label> / click: back to summary"; `key_label` "unbound" when empty. Pure.
 [[nodiscard]] std::string highlightHintText(std::string_view key_label);

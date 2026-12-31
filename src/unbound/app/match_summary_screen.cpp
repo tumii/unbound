@@ -11,11 +11,14 @@
 
 #include "imgui.h"
 #include "src/unbound/app/shell_panels.hpp"
+#include "src/unbound/render/hud_common.hpp"
 #include "src/unbound/ui/match_summary_layout.hpp"
+#include "src/unbound/ui/spectator_group.hpp"
 #include "src/unbound/world/color_palette.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/color.hpp"
 #include "unbound/game/game_mode.hpp"
+#include "unbound/state/spectator_list.hpp"
 
 namespace unbound::app {
 
@@ -42,6 +45,8 @@ constexpr float k_hint_baseline_above_bottom = 48.0f;
 constexpr float k_hint_padding = 6.0f;
 /// \brief Alpha of the highlight hint's dark backdrop.
 constexpr int k_hint_backdrop_alpha = 160;
+/// \brief Background alpha of the large scoreboard: the match stays visible behind it.
+constexpr float k_live_board_bg_alpha = 0.85f;
 /// \brief Text colour of the footer hint.
 constexpr ImVec4 k_hint_color{0.75f, 0.75f, 0.75f, 1.0f};
 
@@ -184,6 +189,28 @@ void drawBlocks(ui::MatchSummaryLayout const& layout, ColorPalette const& palett
     }
 }
 
+/// \brief Places the next window as the panel: centred in the logical UI viewport `window_width` x
+///   `window_height`, at most k_panel_max_width x k_panel_max_height.
+void placeNextPanel(int window_width, int window_height) {
+    float const width = std::min(k_panel_max_width, static_cast<float>(window_width));
+    float const height = std::min(k_panel_max_height, static_cast<float>(window_height));
+    ImGuiViewport const* const viewport = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(ImVec2{viewport->Pos.x + (static_cast<float>(window_width) * 0.5f),
+                                   viewport->Pos.y + (static_cast<float>(window_height) * 0.5f)},
+                            ImGuiCond_Always, ImVec2{0.5f, 0.5f});
+    ImGui::SetNextWindowSize(ImVec2{width, height}, ImGuiCond_Always);
+}
+
+/// \brief Leaves the room the names of `list` take in an open group under the closed group just
+///   drawn, so the content is as tall closed as open and closing never moves a scrolled board.
+/// \pre list.total > 0; list.names.size() <= list.total.
+void reserveSpectatorNames(SpectatorList const& list) {
+    ImGuiStyle const& style = ImGui::GetStyle();
+    float const names_height = static_cast<float>(ui::spectatorGroupLines(list).size()) *
+                               (ImGui::GetTextLineHeight() + (2.0f * style.CellPadding.y));
+    ImGui::Dummy(ImVec2{0.0f, names_height - style.ItemSpacing.y});
+}
+
 /// \brief The verdict colour: the winning team's effect colour, white otherwise.
 ImVec4 verdictColor(ui::MatchSummaryLayout const& layout, ColorPalette const& palette) {
     for (ui::SummaryBlock const& block : layout.blocks) {
@@ -199,13 +226,7 @@ std::optional<HighlightPick> drawMatchSummaryScreen(
     bool highlights_allowed, std::string_view key_label, ColorPalette const& palette,
     int window_width, int window_height) {
     if (focused) drawModalDim();
-    float const width = std::min(k_panel_max_width, static_cast<float>(window_width));
-    float const height = std::min(k_panel_max_height, static_cast<float>(window_height));
-    ImGuiViewport const* const viewport = ImGui::GetMainViewport();
-    ImGui::SetNextWindowPos(ImVec2{viewport->Pos.x + (static_cast<float>(window_width) * 0.5f),
-                                   viewport->Pos.y + (static_cast<float>(window_height) * 0.5f)},
-                            ImGuiCond_Always, ImVec2{0.5f, 0.5f});
-    ImGui::SetNextWindowSize(ImVec2{width, height}, ImGuiCond_Always);
+    placeNextPanel(window_width, window_height);
     ImGuiWindowFlags flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
                              ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
                              ImGuiWindowFlags_NoSavedSettings;
@@ -275,6 +296,36 @@ std::optional<HighlightPick> drawMatchSummaryScreen(
     ImGui::TextColored(k_hint_color, "%s", hint.c_str());
     ImGui::End();
     return pick;
+}
+
+void drawLiveScoreboard(ui::MatchSummaryLayout const& layout, SpectatorList const& spectators,
+                        bool spectators_start_open, ColorPalette const& palette, int window_width,
+                        int window_height) {
+    bool const group_open = render::spectatorGroupOpen(spectators_start_open);
+    placeNextPanel(window_width, window_height);
+    ImGui::SetNextWindowBgAlpha(k_live_board_bg_alpha);
+    bool flipped = false;
+    if (ImGui::Begin("##live_scoreboard", nullptr,
+                     ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
+                         ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
+                         ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoNav)) {
+        ImGui::SetWindowFontScale(k_title_font_scale);
+        ImGui::TextUnformatted(layout.title.c_str());
+        ImGui::SetWindowFontScale(1.0f);
+        ImGui::Separator();
+        if (ImGui::BeginChild("##live_rows", ImVec2{0.0f, -ImGui::GetTextLineHeightWithSpacing()},
+                              ImGuiChildFlags_None, ImGuiWindowFlags_NoNav)) {
+            drawBlocks(layout, palette);
+            if (spectators.total > 0) {
+                flipped = render::drawSpectatorGroup(spectators, group_open);
+                if (!group_open) reserveSpectatorNames(spectators);
+            }
+        }
+        ImGui::EndChild();
+        ImGui::TextColored(k_hint_color, "Tab / Esc: close");
+    }
+    ImGui::End();
+    if (flipped) render::setSpectatorGroupOpen(!group_open);
 }
 
 std::string highlightHintText(std::string_view key_label) {
