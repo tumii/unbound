@@ -440,12 +440,21 @@ float spectatorGroupHeight(std::size_t rows) {
            k_scoreboard_block_gap_px + (2.0f * style.ItemSpacing.y);
 }
 
-/// \brief Draws the framed spectators group at the window's cursor: the label, and the names while
-///   `open`, every text k_scoreboard_spectator_padding_x_px clear of the frame's sides, the
-///   "+N more" cell in the blocks' k_more grey. Returns whether the label took a left click this
-///   frame.
-/// \pre The Scoreboard window is open and list.total > 0.
-[[nodiscard]] bool drawSpectatorGroup(SpectatorList const& list, bool open) {
+/// \brief The key of the shared open/closed state in the implicit window's state storage.
+/// \pre No window is begun.
+ImGuiID spectatorGroupOpenId() { return ImGui::GetID("spectators_open"); }
+
+}  // namespace
+
+bool spectatorGroupOpen(bool start_open) {
+    return *ImGui::GetStateStorage()->GetBoolRef(spectatorGroupOpenId(), start_open);
+}
+
+void setSpectatorGroupOpen(bool open) {
+    ImGui::GetStateStorage()->SetBool(spectatorGroupOpenId(), open);
+}
+
+bool drawSpectatorGroup(SpectatorList const& list, bool open) {
     ImGui::Dummy(ImVec2(0.0f, k_scoreboard_block_gap_px));
     ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(k_scoreboard_spectator_padding_x_px,
                                                           ImGui::GetStyle().CellPadding.y));
@@ -484,12 +493,11 @@ float spectatorGroupHeight(std::size_t rows) {
     return clicked;
 }
 
-}  // namespace
-
 // ISSUE 26-12-22-45 Decide: opening the spectators group moves its line away from the cursor
 void drawScoreboard(std::vector<unbound::ScoreRow> const& rows, ScoreboardSpectators spectators,
                     unbound::ModeKind mode, ColorPalette const& palette, int window_width,
                     int window_height) {
+    bool const group_open = spectatorGroupOpen(spectators.start_open);
     float const top = static_cast<float>(window_height) * k_scoreboard_top_fraction;
     ImGui::SetNextWindowPos(ImVec2(static_cast<float>(window_width) * 0.5f, top), ImGuiCond_Always,
                             ImVec2(0.5f, 0.0f));
@@ -498,8 +506,6 @@ void drawScoreboard(std::vector<unbound::ScoreRow> const& rows, ScoreboardSpecta
                      ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings |
                      ImGuiWindowFlags_NoNav |
                      (spectators.clickable ? 0 : ImGuiWindowFlags_NoMouseInputs));
-    ImGuiID const open_id = ImGui::GetID("spectators_open");
-    bool const group_open = *ImGui::GetStateStorage()->GetBoolRef(open_id, spectators.start_open);
     std::vector<ui::ScoreboardColumn> const columns = ui::visibleScoreboardColumns(mode);
     std::vector<ui::ScoreboardBlock> const blocks = ui::layoutScoreboard(rows);
     // The window grows down from `top`; the rows that fit above the bottom margin, under the
@@ -514,10 +520,10 @@ void drawScoreboard(std::vector<unbound::ScoreRow> const& rows, ScoreboardSpecta
         k_scoreboard_block_gap_px, blocks.size());
     drawScoreboardBody(rows, ui::fitScoreboardBlocks(blocks, rows, row_capacity), columns, palette,
                        ImGuiTableFlags_SizingFixedFit);
-    if (spectators.list.total > 0 && drawSpectatorGroup(spectators.list, group_open)) {
-        ImGui::GetStateStorage()->SetBool(open_id, !group_open);
-    }
+    bool const flipped =
+        spectators.list.total > 0 && drawSpectatorGroup(spectators.list, group_open);
     ImGui::End();
+    if (flipped) setSpectatorGroupOpen(!group_open);
 }
 
 void drawScoreboardIn(std::vector<unbound::ScoreRow> const& rows,

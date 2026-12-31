@@ -253,7 +253,7 @@ cc_test(
     ],
 )
 
-# The Tab scoreboard's spectators group as text: label, lines of names, row count. Pure,
+# The scoreboards' spectators group as text: label, lines of names, row count. Pure,
 # header-only, ImGui-free; render/hud_common.cpp draws it.
 cc_library(
     name = "spectator_group",
