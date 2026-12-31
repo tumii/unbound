@@ -80,6 +80,8 @@ struct ControlsOutput {
 ///   - input_live = app::simInputLive(app_mode, panels.settings_open, chat_input_open,
 ///     panels.loadout_screen_open || panels.match_summary_focused, panels.tutorial_dialog_open).
 ///     When it is false every level is dropped (all false) for everything below.
+///   - With panels.large_scoreboard_open the fire, throw and melee-attack levels are dropped;
+///     every other level stays.
 ///   - dropKeyLevels(*in.input_bindings, masked_keys, &levels) before every later use of the
 ///     levels (FOV, preview and laser keys, key mapper): an action bound to a key the voice menu
 ///     holds stays off until that key is released.

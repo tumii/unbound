@@ -189,8 +189,14 @@ struct AssemblyContext {
     bool chat_input_open = false;
     /// A camera track holds the scoreboard open (trackScoreboardShown at the displayed recording
     ///   time, while the track drives the replay). Shows it whatever the Tab key and the chat
-    ///   field.
+    ///   field, but not over the open large scoreboard.
     bool track_scoreboard = false;
+    /// The large scoreboard is open (LargeScoreboardState::open): the Tab board does not show, and
+    /// the rows and spectators are filled for the large one.
+    bool large_scoreboard_open = false;
+    /// The Tab press now held opened or closed the large scoreboard
+    /// (LargeScoreboardState::tab_spent): it shows no Tab board.
+    bool tab_spent = false;
     /// The window holds the mouse in relative mode this frame.
     bool relative_mouse = false;
     /// The local player's body takes this frame's fire input: ControlsOutput::input_live with a
@@ -250,8 +256,8 @@ struct SceneOverlays {
     bool show_flag_markers = true;
     bool show_scoreboard = false;
     std::vector<ScoreRow> scoreboard;
-    /// Who watches the match: the group under the scoreboard's teams. Read only while
-    /// show_scoreboard; total 0 draws no group.
+    /// Who watches the match: the group under the scoreboard's teams, on the Tab board
+    /// (show_scoreboard) and the large scoreboard; total 0 draws no group.
     SpectatorList spectators;
     /// The scoreboard takes mouse input: false while the window holds the mouse in relative mode,
     /// and while a click also reaches the local player's weapon.
@@ -460,12 +466,13 @@ void endHudDrags(AssemblyState& state);
 ///   context.tutorial->glows entry in order (centre, radius, and colour with alpha 1, copied; empty
 ///   without a tutorial); show_flag_markers, false exactly while context.tutorial is non-null and
 ///   its show_flags is false (true without a tutorial); the scoreboard rows (ui::scoreRowsFrom with
-///   bot_suit_memory) while Tab is held at the pump and context.chat_input_open is false, or
-///   context.track_scoreboard is true, or app_mode is k_birds_eye_select_spawn with
-///   panels.scoreboard_over_lower (show_scoreboard is Tab held with the chat field closed, or
-///   track_scoreboard), where, while context.tutorial is non-null and its show_teams is false,
-///   every row's team_id is 0 (one table); spectators, a copy of `*view.spectators` while
-///   show_scoreboard, else empty (the spawn screen's compact board lists nobody);
+///   bot_suit_memory) while show_scoreboard or context.large_scoreboard_open is true, or app_mode
+///   is k_birds_eye_select_spawn with panels.scoreboard_over_lower (show_scoreboard is Tab held at
+///   the pump, not context.tab_spent, with the chat field closed, or track_scoreboard; always
+///   false while context.large_scoreboard_open), where, while context.tutorial is non-null and its
+///   show_teams is false, every row's team_id is 0 (one table); spectators, a copy of
+///   `*view.spectators` while show_scoreboard or context.large_scoreboard_open, else empty (the
+///   spawn screen's compact board lists nobody);
 ///   scoreboard_clickable, which is `!context.relative_mouse && !context.body_takes_fire` whether
 ///   or not the board shows; and
 ///   `*context.match` copied (a default MatchHudView, and hud.match null, when context.match is

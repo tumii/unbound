@@ -630,19 +630,21 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
         }
         overlays.show_flag_markers = context.tutorial->show_flags;
     }
+    bool const tab_shows_board = k_key_tab < in.held_keys.size() && in.held_keys[k_key_tab] &&
+                                 !context.tab_spent && !context.chat_input_open;
     overlays.show_scoreboard =
-        (k_key_tab < in.held_keys.size() && in.held_keys[k_key_tab] && !context.chat_input_open) ||
-        context.track_scoreboard;
+        !context.large_scoreboard_open && (tab_shows_board || context.track_scoreboard);
+    bool const lists_spectators = overlays.show_scoreboard || context.large_scoreboard_open;
     bool const scoreboard_in_column =
         screen.app_mode == AppMode::k_birds_eye_select_spawn && panels.scoreboard_over_lower;
-    if (overlays.show_scoreboard || scoreboard_in_column) {
+    if (lists_spectators || scoreboard_in_column) {
         overlays.scoreboard = ui::scoreRowsFrom(*view.stats, roster, bots, state.bot_suit_memory,
                                                 view.match.shootout_lines, view.match.mode);
         if (context.tutorial != nullptr && !context.tutorial->show_teams) {
             for (auto& row : overlays.scoreboard) row.team_id = 0;
         }
     }
-    if (overlays.show_scoreboard) overlays.spectators = *view.spectators;
+    if (lists_spectators) overlays.spectators = *view.spectators;
     overlays.scoreboard_clickable = !context.relative_mouse && !context.body_takes_fire;
     overlays.match = context.match != nullptr ? *context.match : MatchHudView{};
     return out;
