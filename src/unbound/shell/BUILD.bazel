@@ -1487,6 +1487,7 @@ cc_library(
         ":hud_weapon_keys",
         ":keys",
         ":killcam",
+        ":large_scoreboard",
         "//src/unbound/config:loadout_config",
         ":loadout_notice",
         ":match_summary",
