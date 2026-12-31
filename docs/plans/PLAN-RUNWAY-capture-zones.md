@@ -89,6 +89,7 @@ What the code already does, so no piece rebuilds it:
 - Forked from `main` at 7a2dc00e8; `main` last merged in: never.
 - On the branch so far: `.smoke-deferred`, this runway and the plan of piece 1; no code.
 - Open issue files the branch filed: none.
+- Overlap with `feature/visual-fidelity-opus-5-6` (its session, 2026-12-31), for pieces 2 and 4: that branch has rebuilt the flag drawing and none of it is on `main`: new `flag_form.*` and `flag_cloth.*`, `flag_mesh.*` mostly rewritten, uploads in `suit_mesh_upload.*`, drawing in `renderer3d_impl.cpp`. Keep the owner-colour rule in one small function outside `flag_mesh.*`, so it can be put onto the new meshes. Open there now, best left alone: `entity_effects.*`, `entity_renderer.*`, `primitives.*`, `renderer.*`, `renderer3d_impl.cpp`, `ski_dish.*`. The orchestrator writes to that session before a piece that changes the flag's state or colour in the renderers starts.
 
 ## In flight (orchestrator)
 
