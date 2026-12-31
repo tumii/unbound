@@ -301,5 +301,107 @@ TEST_F(DrawScoreboardTest, AFullOpenGroupUnderTwoFullTeamsStaysOnTheScreen) {
     EXPECT_LE(board.bottom, static_cast<float>(k_height) - k_scoreboard_bottom_margin_px);
 }
 
+// The open/closed state every board shares: one value per ImGui context.
+class SpectatorGroupTest : public DrawScoreboardTest {
+   protected:
+    // What spectatorGroupOpen says in a frame of its own.
+    static bool groupOpen(bool start_open) {
+        ImGui::NewFrame();
+        bool const open = spectatorGroupOpen(start_open);
+        ImGui::Render();
+        return open;
+    }
+
+    static void setGroupOpen(bool open) {
+        ImGui::NewFrame();
+        setSpectatorGroupOpen(open);
+        ImGui::Render();
+    }
+
+    // The group drawn alone in a window: where it began and ended, and the label clicks it
+    // reported over the frames drawn.
+    struct GroupDraw {
+        ImVec2 begin;
+        float bottom = 0.0F;
+        int clicks = 0;
+    };
+
+    static GroupDraw drawGroup(SpectatorList const& list, bool open) {
+        GroupDraw drawn;
+        for (int i = 0; i < 4; ++i) {
+            ImGui::NewFrame();
+            ImGui::SetNextWindowPos(ImVec2(100.0F, 100.0F));
+            ImGui::SetNextWindowSize(ImVec2(700.0F, 400.0F));
+            ImGui::Begin("group");
+            drawn.begin = ImGui::GetCursorScreenPos();
+            if (drawSpectatorGroup(list, open)) ++drawn.clicks;
+            drawn.bottom = ImGui::GetCursorScreenPos().y;
+            ImGui::End();
+            ImGui::Render();
+        }
+        return drawn;
+    }
+
+    // The label clicks reported while the left button goes down and up at `at`.
+    static int clicksAt(ImVec2 at, SpectatorList const& list, bool open) {
+        ImGuiIO& io = ImGui::GetIO();
+        io.AddMousePosEvent(at.x, at.y);
+        int clicks = drawGroup(list, open).clicks;
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        clicks += drawGroup(list, open).clicks;
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+        return clicks + drawGroup(list, open).clicks;
+    }
+};
+
+TEST_F(SpectatorGroupTest, TheFirstCallKeepsItsStartValue) {
+    for (bool const start_open : {false, true}) {
+        startRun();
+        EXPECT_EQ(groupOpen(start_open), start_open);
+        EXPECT_EQ(groupOpen(!start_open), start_open) << "a later start value is ignored";
+    }
+}
+
+TEST_F(SpectatorGroupTest, ASetValueHoldsWhateverTheStartValueSays) {
+    for (bool const open : {false, true}) {
+        startRun();
+        setGroupOpen(open);
+        EXPECT_EQ(groupOpen(!open), open);
+        setGroupOpen(!open);
+        EXPECT_EQ(groupOpen(open), !open);
+    }
+}
+
+TEST_F(SpectatorGroupTest, AFreshContextStartsAnew) {
+    setGroupOpen(true);
+    startRun();
+    EXPECT_FALSE(groupOpen(false));
+}
+
+TEST_F(SpectatorGroupTest, TheTabBoardShowsTheSharedState) {
+    std::vector<ScoreRow> const rows = teams(3);
+    float const closed = draw(rows, watchers(3), false, false).height();
+    setGroupOpen(true);
+    EXPECT_GT(draw(rows, watchers(3), false, false).height(), closed);
+    setGroupOpen(false);
+    EXPECT_NEAR(draw(rows, watchers(3), false, true).height(), closed, 1.0F);
+}
+
+TEST_F(SpectatorGroupTest, OnlyAClickOnTheLabelIsReportedAndTheStateStays) {
+    SpectatorList const list = watchers(3);
+    ASSERT_FALSE(groupOpen(false));
+    GroupDraw const closed = drawGroup(list, false);
+    float const open_bottom = drawGroup(list, true).bottom;
+    ASSERT_GT(open_bottom, closed.bottom) << "the names stand under the label";
+
+    float const x = closed.begin.x + k_scoreboard_spectator_padding_x_px + 4.0F;
+    ImVec2 const label(x, (closed.begin.y + closed.bottom) / 2.0F);
+    ImVec2 const names(x, (closed.bottom + open_bottom) / 2.0F);
+    EXPECT_EQ(clicksAt(label, list, false), 1);
+    EXPECT_EQ(clicksAt(label, list, true), 1);
+    EXPECT_EQ(clicksAt(names, list, true), 0);
+    EXPECT_FALSE(groupOpen(true)) << "drawing the group does not change the state";
+}
+
 }  // namespace
 }  // namespace unbound::render

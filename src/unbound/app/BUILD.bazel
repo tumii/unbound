@@ -548,8 +548,16 @@ cc_test(
     srcs = ["match_summary_screen_test.cc"],
     deps = [
         ":match_summary_screen",
+        "//src/unbound/render:api",
+        "//src/unbound/render:hud_common",
+        "//src/unbound/ui:live_scoreboard",
+        "//src/unbound/ui:match_summary_layout",
+        "//src/unbound/world:color_palette",
+        "//unbound/game:game_mode",
+        "//unbound/state:spectator_list",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "@imgui",
     ],
 )
 
