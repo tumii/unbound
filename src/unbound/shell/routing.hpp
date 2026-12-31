@@ -118,6 +118,11 @@ struct ToggleMatchSummary {};
 struct CloseMatchSummary {};
 /// \brief Leave the running highlight replay for live.
 struct LeaveHighlight {};
+/// \brief Shift+Tab on the closed large scoreboard, Tab or Escape on the open one:
+///   toggleLargeScoreboard. `by_tab` is false for Escape.
+struct ToggleLargeScoreboard {
+    bool by_tab = true;
+};
 /// \brief Keys 1-9 on the open loadout screen: select row `row` (1-9) and choose its loadout.
 struct SelectLoadoutRow {
     int row = 1;
@@ -245,7 +250,8 @@ using ShellCommand = std::variant<
     ToggleDebugSpectate, ToggleDebugOverlay, SpectatorKey, ToggleView, ToggleSpectatorHud,
     SelectView, SideView, ChooseLoadout, PickTeam, AutoTeam, PickRole, Spectate, MapWheel, Wheel,
     SpectatorClick, HudPress, MapPanStart, MapPanEnd, MapPress, MapRelease, MapPan, ScrubRelease,
-    SayVoiceLine, SendPollAction, ToggleMatchSummary, CloseMatchSummary, LeaveHighlight>;
+    SayVoiceLine, SendPollAction, ToggleMatchSummary, CloseMatchSummary, LeaveHighlight,
+    ToggleLargeScoreboard>;
 
 /// \brief The router's own state: the chat field and the voice menu.
 /// \detail `chat_opened_this_frame` is frame-local (beginRouteFrame clears it): set when a chat
@@ -284,7 +290,8 @@ struct RoutingState {
 ///   play); "ImGui wanting the mouse" is in.imgui.want_capture_mouse and "ImGui text input" is
 ///   in.imgui.want_text_input. "No panel open" and "neither panel open" both mean
 ///   panels.settings_open and panels.loadout_screen_open are both false.
-///   panels.tutorial_dialog_open is never one of these panels: it acts only in k_start.
+///   panels.tutorial_dialog_open and panels.large_scoreboard_open are never among these panels:
+///   the first acts in k_start and k_large_scoreboard, the second in k_large_scoreboard only.
 struct RouteContext {
     PanelFlags panels;
     AppMode app_mode = AppMode::k_playing;
@@ -343,6 +350,7 @@ enum class RouteStage : std::uint8_t {
     k_chat_open,
     k_chat_open_after_skip,
     k_binding_capture,
+    k_large_scoreboard,
     k_killcam,
     k_killcam_repeat,
     k_voice_menu_open,
@@ -449,6 +457,12 @@ void beginRouteFrame(RoutingState& state);
 ///     and ends.
 ///   - k_binding_capture: while the settings menu captures a binding, a key down, button down or
 ///     wheel goes to k_binding_capture and ends.
+///   - k_large_scoreboard: with panels.large_scoreboard_open: Tab down without Alt, or Escape
+///     down, ends the event, giving ToggleLargeScoreboard unless a repeat; a button press or a
+///     wheel event ends it without a command (ImGui still gets it). While closed: a non-repeat
+///     Tab down with Shift and without Alt or a GUI key, in play, outside the tutorial, with no
+///     settings, loadout screen, focused summary, tutorial dialog or running highlight, gives
+///     ToggleLargeScoreboard and ends.
 ///   - k_killcam: during the after-death view, with neither panel open and no chat key down,
 ///     keys and mouse events are classified (classifyKillCamInput with over_hud_action,
 ///     over_spawn_button and body_held = body_waiting): k_skip of a map key gives KillCamMapKey and
@@ -564,16 +578,17 @@ void beginRouteFrame(RoutingState& state);
 ///   gives, collecting the commands in order. Between steps only the panel flags of the context
 ///   follow the commands (OpenSettings and CloseSettings set and clear settings_open,
 ///   ToggleLoadoutScreen flips and CloseLoadoutScreen clears loadout_screen_open,
-///   ToggleMatchSummary flips and CloseMatchSummary clears match_summary_focused); every other
-///   context field stays as given. One route per event, same index.
-///   Unlike stepShell, which rebuilds the whole context before every step, this form freezes every
-///   RouteContext field except panels.settings_open, panels.loadout_screen_open and
-///   panels.match_summary_focused for the whole frame: app_mode, killcam_on, death_cam_active,
-///   spawn_button_shown, body_waiting, killcam_skip_allowed, spawn_release_ready, over_hud_action,
-///   over_spawn_button (the same values for every event), relative_mouse, spectating, the playback,
-///   view, funnel and map flags, team_count, the window size, the binding sets and the other panel
-///   flags. A command that would change one of them (a kill-cam skip, MapKey, MapPress, ...) does
-///   not affect the later events' routes.
+///   ToggleMatchSummary flips and CloseMatchSummary clears match_summary_focused,
+///   ToggleLargeScoreboard flips large_scoreboard_open); every other context field stays as given.
+///   One route per event, same index. Unlike stepShell, which rebuilds the whole context before
+///   every step, this form freezes every RouteContext field except panels.settings_open,
+///   panels.loadout_screen_open, panels.match_summary_focused and panels.large_scoreboard_open for
+///   the whole frame: app_mode, killcam_on, death_cam_active, spawn_button_shown, body_waiting,
+///   killcam_skip_allowed, spawn_release_ready, over_hud_action, over_spawn_button (the same values
+///   for every event), relative_mouse, spectating, the playback, view, funnel and map flags,
+///   team_count, the window size, the binding sets and the other panel flags. A command that would
+///   change one of them (a kill-cam skip, MapKey, MapPress, ...) does not affect the later events'
+///   routes.
 [[nodiscard]] std::vector<EventRoute> routeEvents(RoutingState& state, FrameInputs const& in,
                                                   RouteContext const& context);
 

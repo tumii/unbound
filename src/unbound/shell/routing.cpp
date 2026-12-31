@@ -39,6 +39,9 @@ void followPanelCommand(PanelFlags& panels, ShellCommand const& command) {
         panels.match_summary_focused = !panels.match_summary_focused;
     }
     if (std::holds_alternative<CloseMatchSummary>(command)) panels.match_summary_focused = false;
+    if (std::holds_alternative<ToggleLargeScoreboard>(command)) {
+        panels.large_scoreboard_open = !panels.large_scoreboard_open;
+    }
 }
 
 }  // namespace
@@ -101,6 +104,7 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
     bool const text_input = std::holds_alternative<TextInputEvent>(event);
     bool const alt = key_event != nullptr && (key_event->mods & k_mod_alt) != 0;
     bool const shift = key_event != nullptr && (key_event->mods & k_mod_shift) != 0;
+    bool const gui = key_event != nullptr && (key_event->mods & k_mod_gui) != 0;
     bool const no_panel = !panels.settings_open && !panels.loadout_screen_open;
     bool const after_death_view = context.killcam_on;
     bool const playing = context.app_mode == AppMode::k_playing;
@@ -227,7 +231,28 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
                     (key_down || button_down || wheel_event != nullptr)) {
                     return fired(RouteConsumer::k_binding_capture, {}, std::nullopt);
                 }
+                stage = RouteStage::k_large_scoreboard;
+                break;
+            }
+            case RouteStage::k_large_scoreboard: {
                 stage = RouteStage::k_killcam;
+                bool const tab_down = key_down && key_event->key == k_key_tab && !alt;
+                if (panels.large_scoreboard_open) {
+                    bool const escape_down = key_down && key_event->key == k_key_escape;
+                    if ((tab_down || escape_down) && fresh_down) {
+                        return fired(RouteConsumer::k_shell, {ToggleLargeScoreboard{tab_down}},
+                                     std::nullopt);
+                    }
+                    if (tab_down || escape_down || button_down || wheel_event != nullptr) {
+                        return fired(RouteConsumer::k_shell, {}, std::nullopt);
+                    }
+                    break;
+                }
+                if (tab_down && fresh_down && shift && !gui && playing &&
+                    !session.tutorial_active && no_panel && !panels.match_summary_focused &&
+                    !panels.tutorial_dialog_open && !context.highlight_active) {
+                    return fired(RouteConsumer::k_shell, {ToggleLargeScoreboard{}}, std::nullopt);
+                }
                 break;
             }
             case RouteStage::k_killcam: {
