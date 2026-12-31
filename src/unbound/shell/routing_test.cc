@@ -405,6 +405,198 @@ TEST_F(RoutingTest, LoadoutKeyThenEscapeClosesScreenInOneFrame) {
     EXPECT_EQ(countOf<OpenSettings>(routes[1].commands), 0u);
 }
 
+// --- large scoreboard ---------------------------------------------------------------------------
+
+// The by_tab of the one ToggleLargeScoreboard among `commands`; nullopt without exactly one.
+std::optional<bool> toggledByTab(std::vector<ShellCommand> const& commands) {
+    if (countOf<ToggleLargeScoreboard>(commands) != 1) return std::nullopt;
+    return std::get<ToggleLargeScoreboard>(commands[*indexOf<ToggleLargeScoreboard>(commands)])
+        .by_tab;
+}
+
+TEST_F(RoutingTest, ShiftTabOpensTheLargeScoreboardAndEndsTheEvent) {
+    m_bindings.toggle_view = key(k_key_tab);
+    constexpr KeyMods k_left_shift = 0x0001;
+    constexpr KeyMods k_right_shift = 0x0002;
+    for (KeyMods const mods : {k_left_shift, k_right_shift, k_mod_shift,
+                               static_cast<KeyMods>(k_left_shift | k_mod_ctrl)}) {
+        EventRoute const r = route(down(k_key_tab, false, mods));
+        ASSERT_EQ(r.commands.size(), 1u) << mods;
+        EXPECT_EQ(toggledByTab(r.commands), std::optional{true}) << mods;
+        EXPECT_FALSE(step(down(k_key_tab, false, mods)).resume.has_value()) << mods;
+    }
+}
+
+TEST_F(RoutingTest, TabWithoutShiftOpensNoLargeScoreboardAndReachesTheLaterStages) {
+    m_bindings.toggle_view = key(k_key_tab);
+    EventRoute const r = route(down(k_key_tab));
+    EXPECT_EQ(countOf<ToggleLargeScoreboard>(r.commands), 0u);
+    EXPECT_EQ(countOf<ToggleView>(r.commands), 1u);
+}
+
+TEST_F(RoutingTest, ARepeatOrAnAltOrGuiKeyOpensNoLargeScoreboard) {
+    EXPECT_TRUE(route(down(k_key_tab, true, k_mod_shift)).commands.empty());
+    constexpr KeyMods k_blockers[] = {0x0100, 0x0200, 0x0400, 0x0800};  // each Alt, each GUI key
+    for (KeyMods const mods : k_blockers) {
+        KeyMods const with_shift = static_cast<KeyMods>(mods | k_mod_shift);
+        EXPECT_TRUE(route(down(k_key_tab, false, with_shift)).commands.empty()) << mods;
+    }
+}
+
+TEST_F(RoutingTest, EachForbiddenContextAloneOpensNoLargeScoreboard) {
+    // From the stage itself, so an earlier handler (the dialog's) does not hide the condition.
+    auto const toggles = [this] {
+        RouteStep const s =
+            step(down(k_key_tab, false, k_mod_shift), RouteStage::k_large_scoreboard);
+        return countOf<ToggleLargeScoreboard>(s.commands);
+    };
+    ASSERT_EQ(toggles(), 1u);
+
+    for (AppMode const mode : {AppMode::k_birds_eye_select_spawn, AppMode::k_connecting}) {
+        m_context.app_mode = mode;
+        EXPECT_EQ(toggles(), 0u) << static_cast<int>(mode);
+    }
+    m_context.app_mode = AppMode::k_playing;
+
+    m_session.tutorial_active = true;
+    EXPECT_EQ(toggles(), 0u) << "tutorial";
+    m_session.tutorial_active = false;
+
+    for (bool PanelFlags::* const panel :
+         {&PanelFlags::settings_open, &PanelFlags::loadout_screen_open,
+          &PanelFlags::match_summary_focused, &PanelFlags::tutorial_dialog_open}) {
+        m_context.panels = PanelFlags{};
+        m_context.panels.*panel = true;
+        EXPECT_EQ(toggles(), 0u);
+    }
+    m_context.panels = PanelFlags{};
+
+    m_context.highlight_active = true;
+    EXPECT_EQ(toggles(), 0u) << "highlight";
+    m_context.highlight_active = false;
+    EXPECT_EQ(toggles(), 1u);
+}
+
+TEST_F(RoutingTest, WatchingAReplayAndAKillCamOpenTheLargeScoreboard) {
+    ShellEvent const shift_tab = down(k_key_tab, false, k_mod_shift);
+    m_context.spectating = true;
+    EXPECT_EQ(toggledByTab(route(shift_tab).commands), std::optional{true});
+    m_context.spectating = false;
+
+    m_session.replay_mode = true;
+    m_context.replay_playback_active = true;
+    EXPECT_EQ(toggledByTab(route(shift_tab).commands), std::optional{true});
+    m_session.replay_mode = false;
+    m_context.replay_playback_active = false;
+
+    m_context.killcam_on = true;
+    m_context.killcam_skip_allowed = true;
+    EventRoute const r = route(shift_tab);
+    ASSERT_EQ(r.commands.size(), 1u) << "the kill-cam is not skipped";
+    EXPECT_EQ(toggledByTab(r.commands), std::optional{true});
+}
+
+TEST_F(RoutingTest, TabShiftTabAndEscapeCloseTheOpenLargeScoreboardAndNothingElse) {
+    m_bindings.toggle_view = key(k_key_tab);
+    m_context.panels.large_scoreboard_open = true;
+    m_context.killcam_skip_allowed = true;
+    for (bool const killcam : {false, true}) {
+        m_context.killcam_on = killcam;
+        for (KeyMods const mods : {KeyMods{0}, k_mod_shift, k_mod_gui}) {
+            EventRoute const tab = route(down(k_key_tab, false, mods));
+            ASSERT_EQ(tab.commands.size(), 1u) << killcam << mods;
+            EXPECT_EQ(toggledByTab(tab.commands), std::optional{true}) << killcam << mods;
+        }
+        EventRoute const escape = route(down(k_key_escape));
+        ASSERT_EQ(escape.commands.size(), 1u) << killcam;
+        EXPECT_EQ(toggledByTab(escape.commands), std::optional{false}) << killcam;
+    }
+}
+
+TEST_F(RoutingTest, RepeatsOfTheClosingKeysAreSwallowedByTheOpenLargeScoreboard) {
+    m_context.panels.large_scoreboard_open = true;
+    for (KeyCode const code : {k_key_tab, k_key_escape}) {
+        RouteStep const s = step(down(code, true));
+        EXPECT_TRUE(s.commands.empty()) << code;
+        EXPECT_FALSE(s.resume.has_value()) << code;
+    }
+}
+
+TEST_F(RoutingTest, AltTabPassesTheOpenLargeScoreboard) {
+    m_bindings.toggle_view = key(k_key_tab);
+    m_context.panels.large_scoreboard_open = true;
+    EventRoute const r = route(down(k_key_tab, false, k_mod_alt));
+    EXPECT_EQ(countOf<ToggleLargeScoreboard>(r.commands), 0u);
+    EXPECT_EQ(countOf<ToggleView>(r.commands), 1u);
+}
+
+TEST_F(RoutingTest, PressesAndTheWheelEndOnTheOpenLargeScoreboardButReachImGui) {
+    m_in.supports_mouselook = true;
+    m_context.spectating = true;
+    ShellEvent const wheel = MouseWheelEvent{.notches = 1.0F};
+    ASSERT_EQ(countOf<SpectatorClick>(route(press(k_button_left)).commands), 1u);
+    ASSERT_EQ(countOf<HudPress>(route(press(k_button_left)).commands), 1u);
+    ASSERT_EQ(countOf<Wheel>(route(wheel).commands), 1u);
+
+    m_context.panels.large_scoreboard_open = true;
+    m_context.killcam_skip_allowed = true;
+    for (bool const killcam : {false, true}) {
+        m_context.killcam_on = killcam;
+        for (ShellEvent const& event :
+             {ShellEvent{press(k_button_left)}, ShellEvent{press(k_button_right)},
+              ShellEvent{press(k_button_middle)}, wheel}) {
+            EventRoute const r = route(event);
+            EXPECT_TRUE(r.commands.empty()) << killcam;
+            EXPECT_TRUE(r.forward_to_imgui) << killcam;
+        }
+    }
+}
+
+TEST_F(RoutingTest, ReleasesMotionAndOtherKeysPassTheOpenLargeScoreboard) {
+    m_context.panels.large_scoreboard_open = true;
+    EXPECT_EQ(countOf<ScrubRelease>(route(release(k_button_left)).commands), 1u);
+    EXPECT_EQ(countOf<MapPanEnd>(route(release(k_button_right)).commands), 1u);
+    EXPECT_EQ(countOf<RespawnKey>(route(down(k_k)).commands), 1u);
+    m_context.map_pan_active = true;
+    EXPECT_EQ(countOf<MapPan>(route(MouseMotionEvent{.dx = 3.0F}).commands), 1u);
+    m_context.map_pan_active = false;
+
+    RouteStep const move = step(down(k_key_w));
+    EXPECT_TRUE(move.commands.empty());
+    EXPECT_TRUE(move.forward_to_imgui);
+}
+
+TEST_F(RoutingTest, TheLargeScoreboardFlagFollowsTheCommandsWithinAFrame) {
+    std::vector<EventRoute> const routes =
+        routeAll({down(k_key_tab, false, k_mod_shift), press(k_button_left), down(k_key_escape),
+                  down(k_key_escape)});
+    ASSERT_EQ(routes.size(), 4u);
+    EXPECT_EQ(toggledByTab(routes[0].commands), std::optional{true});
+    EXPECT_TRUE(routes[1].commands.empty());
+    EXPECT_EQ(toggledByTab(routes[2].commands), std::optional{false});
+    EXPECT_EQ(countOf<OpenSettings>(routes[2].commands), 0u);
+    EXPECT_EQ(countOf<OpenSettings>(routes[3].commands), 1u);
+    EXPECT_EQ(countOf<ToggleLargeScoreboard>(routes[3].commands), 0u);
+}
+
+TEST_F(RoutingTest, TheChatFieldOverTheLargeScoreboardKeepsItsTabAndEscape) {
+    m_context.panels.large_scoreboard_open = true;
+    m_state.chat_input_open = true;
+    EventRoute const tab = route(down(k_key_tab));
+    EXPECT_EQ(tab.consumer, RouteConsumer::k_chat_field);
+    EXPECT_TRUE(tab.commands.empty());
+    EventRoute const escape = route(down(k_key_escape));
+    ASSERT_EQ(escape.commands.size(), 1u);
+    EXPECT_TRUE(std::holds_alternative<CloseChat>(escape.commands[0]));
+}
+
+TEST_F(RoutingTest, AnOpenVoiceMenuTakesEscapeBeforeTheLargeScoreboard) {
+    m_context.panels.large_scoreboard_open = true;
+    m_state.voice_menu = std::string(ui::k_voice_menu_root);
+    EXPECT_TRUE(route(down(k_key_escape)).commands.empty());
+    EXPECT_FALSE(m_state.voice_menu.has_value());
+}
+
 // --- match summary -----------------------------------------------------------------------------
 
 TEST_F(RoutingTest, SummaryKeyTogglesAndItsRepeatGivesNothing) {
