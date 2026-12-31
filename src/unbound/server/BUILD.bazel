@@ -337,6 +337,8 @@ cc_library(
         "//src/unbound/net:messages",
         "//unbound/game:player_role",
         "//unbound/state:events",
+        "//unbound/state:match_counts",
+        "//unbound/state:match_stats",
     ],
 )
 
