@@ -155,6 +155,7 @@
 #include "src/unbound/ui/chat_history.hpp"
 #include "src/unbound/ui/funnel_panels.hpp"
 #include "src/unbound/ui/join_flow.hpp"
+#include "src/unbound/ui/live_scoreboard.hpp"
 #include "src/unbound/ui/match_summary_layout.hpp"
 #include "src/unbound/ui/role_counts.hpp"
 #include "src/unbound/ui/session_derivations.hpp"
@@ -2093,6 +2094,12 @@ int main(int argc, char** argv) {
                         ui_w, ui_h)) {
                 next_panel_actions.highlight_pick = *pick;
             }
+        }
+        if (labels.large_scoreboard) {
+            unbound::app::drawLiveScoreboard(
+                unbound::ui::layoutLiveScoreboard(out.frame.overlays.scoreboard, view->match.mode,
+                                                  view->match.team_scores),
+                out.frame.overlays.spectators, false, shell.palette, ui_w, ui_h);
         }
 
         // The modal settings menu, drawn before the HUD so it always sits on top. A domain LOAD
