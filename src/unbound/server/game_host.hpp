@@ -563,12 +563,12 @@ struct VersionRefusals {
 ///     while max_players > 0 places or more are held stays connected and becomes a spectator: it
 ///     gets the private line k_players_full_line and k_team_assigned{k_spectator_team,
 ///     forced = true}, both reliable, and no team, no body and no new id (one that has an id keeps
-///     it). A refused spawn request is not recorded as its last one, sets no spawn marker, leaves
-///     a marker set earlier as it was, and is also answered with a Welcome. A reserve_only request
-///     in the same case is ignored: nothing is sent, no marker is set and the joiner stays as it
-///     was. The request may be repeated and is granted once a place is free. A holder's own team
-///     or role change is never refused. forceTeam on a joiner without a place returns false then
-///     and sends nothing. A mode change moves nobody because of a count.
+///     it), and it loses a spawn marker set earlier. A refused spawn request is not recorded as
+///     its last one, sets no spawn marker, and is also answered with a Welcome. A reserve_only
+///     request in the same case is ignored: nothing is sent, no marker is set and the joiner stays
+///     as it was. The request may be repeated and is granted once a place is free. A holder's own
+///     team or role change is never refused. forceTeam on a joiner without a place returns false
+///     then and sends nothing. A mode change moves nobody because of a count.
 ///   - Shootout fighters: in k_shootout every fighter, at a round start and as a mid-round
 ///     replacement (a k_up_next), stands in a fresh body that replaces any body it has: full
 ///     armor, shield and energy and a full pouch, at selectSpawn of its last requested spot, with
@@ -603,7 +603,8 @@ struct VersionRefusals {
 ///     body, a first spawn included; or the suit over the team's cap) gives no
 ///     body and mints no id: that joiner alone gets spawnRefusalLine as one server chat line on
 ///     its reliable stream (an id-less joiner included); addAgent/resetAgent are not called; the
-///     spawn marker is still recorded and broadcast and the Welcome is still sent (with
+///     spawn marker is still recorded and broadcast (except for a spectator outside a ladder, see
+///     spawnMarkers()) and the Welcome is still sent (with
 ///     k_unspawned_agent_id when it has no id), as for any request that passed the team-pick
 ///     check and the player-place check; the joiner is also sent one k_respawn_refused with the
 ///     matching RespawnRefusalReason (k_no_lives or k_suit_full) over its reliable stream, queued
@@ -815,14 +816,16 @@ class GameHost {
     /// \detail `spawn` must come from the host's own spawn factory (the hold is already set); a
     ///   relocated point is rebuilt through that factory, keeping `spawn.hold_until_release`; the
     ///   recorded last spawn request never asks for the hold, so a promotion replay (spawnPromoted)
-    ///   spawns unheld. Reservation and last-spawn-request are remembered even while the ego is a
-    ///   spectator (a later promotion replays them). Keeps the rest of the world (bots, joiners)
-    ///   intact -- so the host dying doesn't disturb anyone. Not reserve_only with
+    ///   spawns unheld. The last spawn request is remembered even while the ego is a spectator (a
+    ///   later promotion replays it); the reservation of a spectating ego is recorded only on a
+    ///   ladder (GameServer::isQueueEntrant), else none is set. Keeps the rest of the world (bots,
+    ///   joiners) intact -- so the host dying doesn't disturb anyone. Not reserve_only with
     ///   GameServer::spawnRefusalFor(k_ego_agent_id, its team, spawn's suit) set: the reservation
-    ///   is still recorded, the ego gets spawnRefusalLine privately and no body, and
-    ///   localRespawnRefusals() grows by one. Not reserve_only with resetAgent returning false
-    ///   while the ego is not on k_spectator_team: the ego gets k_respawn_round_line privately and
-    ///   localRespawnRefusals() grows by one; a spectator's refused reset counts nothing.
+    ///   is still recorded (under the rule above), the ego gets spawnRefusalLine privately and no
+    ///   body, and localRespawnRefusals() grows by one. Not reserve_only with resetAgent returning
+    ///   false while the ego is not on k_spectator_team: the ego gets k_respawn_round_line
+    ///   privately and localRespawnRefusals() grows by one; a spectator's refused reset counts
+    ///   nothing.
     void respawnLocal(PlayerState spawn, Vec3d const& direction, bool reserve_only);
 
     /// \brief How many times the ego got no body since construction: a non-reserve respawnLocal
@@ -918,7 +921,8 @@ class GameHost {
         return m_server.assignTeam(k_ego_agent_id, team_id);
     }
     /// \brief The host's own spectate request: requestForfeit(k_ego_agent_id) while the ego is a
-    ///   current duelist (GameServer::isDuelist), else GameServer::assignSpectator. Returns
+    ///   current duelist (GameServer::isDuelist), else GameServer::assignSpectator, after which an
+    ///   ego on no ladder loses its spawn reservation (see spawnMarkers()). Returns
     ///   whether it was a plain spectate (false: it was handled as a forfeit, accepted or not).
     bool requestLocalSpectate();
 
@@ -1128,6 +1132,8 @@ class GameHost {
 
     /// \brief forceTeam's twin for GameServer::assignSpectator: k_team_assigned{k_spectator_team,
     ///   forced = true} and "you were moved to spectators". false for a bot or an unknown id.
+    /// \detail A player moved to spectators that waits on no ladder (GameServer::isQueueEntrant
+    ///   false) loses its spawn reservation (see spawnMarkers()); a ladder entrant keeps it.
     /// \pre Between ticks.
     [[nodiscard]] bool forceSpectate(std::uint64_t agent_id);
 
@@ -1460,8 +1466,14 @@ class GameHost {
 
     /// \brief Every known reservation (host ego + joiners that ever sent a spawn request past the
     ///   team-pick check and the player-place check; a request refused for having no team pick or
-    ///   no free player place records none and leaves an earlier marker as it was), the
-    ///   k_spawn_markers payload of the record feed. tick() sends the markers when this list's
+    ///   no free player place records none), the k_spawn_markers payload of the record feed.
+    /// \detail A player that becomes a spectator outside the ladder of a ladder mode (its own
+    ///   request, forceSpectate, requestLocalSpectate, or a request refused a player place) loses
+    ///   its reservation at once, and a spawn request it sends while spectating records none. The
+    ///   reserve_only request of a joiner without an agent id whose last team request was to
+    ///   spectate, or that was refused a player place, records none either. A ladder
+    ///   entrant keeps its reservation while it waits.
+    ///   tick() sends the markers when this list's
     ///   whole k_spawn_markers encoding differs from the last one sent, and on the slow cadence:
     ///   this list whole to the record feed, and to each peer the k_spawn_markers_batch datagrams
     ///   of spawnMarkersFor(peer) under one new set for the pass. Each entry carries the
@@ -1618,7 +1630,8 @@ class GameHost {
         std::optional<std::pair<std::uint64_t, std::int64_t>> coasted_baseline;
         // This joiner's spawn reservation -- filled from its own k_spawn_request (which IS the
         // reservation announcement) rather than a separate marker message.
-        // Persists across death; dropped only when the joiner disconnects.
+        // Persists across death; dropped when the joiner disconnects, at a map or mode change, and
+        // when it becomes a spectator outside a ladder (see spawnMarkers()).
         std::optional<SpawnMarkerData> spawn_marker;
         // The team this joiner picked BEFORE it had an id: the join funnel
         // picks a team first, so the pick lands here and is applied (and used
@@ -1724,7 +1737,10 @@ class GameHost {
     };
     /// \brief The part of a SpawnRequest every request shares: records it as `joiner`'s last
     ///   request, then, past the team-pick check (the class's "No body before a team"), places it
-    ///   with selectSpawn, records the result as its spawn marker and marks the markers dirty.
+    ///   with selectSpawn, records the result as its spawn marker and marks the markers dirty. No
+    ///   marker is recorded and nothing is marked for a joiner with an id that
+    ///   spectatesOutsideLadder, or for a reserve_only request of a joiner without an id whose
+    ///   last team request was to spectate (or that was refused a player place).
     ///   Returns the placed point and the team it was placed for; nullopt when the team-pick check
     ///   stopped it.
     struct PlacedRequest {
@@ -1910,6 +1926,8 @@ class GameHost {
     ///   nothing and changes nothing but that a remembered spectate request is cleared. Every other
     ///   request of a `delayed` joiner is answered with k_team_assigned{joinerTeam, forced false},
     ///   also when the team did not change; of a live one only an auto request is.
+    ///   A spectate request removes the joiner's spawn marker: always for a joiner without id,
+    ///   else when the request was not a forfeit and it spectatesOutsideLadder afterwards.
     void applyTeamRequest(Joiner& joiner, TeamRequestData const& request);
     /// \brief The per-tick() flush of held requests, per joiner: a held team request when its
     ///   bucket yields a token, then, with no team request held, a held spawn request whose kind's
@@ -2059,10 +2077,16 @@ class GameHost {
     ///   and max_players or more are held.
     [[nodiscard]] bool playerPlaceRefused(Joiner const& joiner) const;
     /// \brief Makes `joiner` a spectator that is told no player place is free: its pending team and
-    ///   role are dropped, k_players_full_line and a forced k_team_assigned{k_spectator_team} go
-    ///   out on its reliable stream.
+    ///   role are dropped, its spawn marker is removed, and k_players_full_line and a forced
+    ///   k_team_assigned{k_spectator_team} go out on its reliable stream.
     /// \pre playerPlaceRefused(joiner).
     void refusePlayerPlace(Joiner& joiner);
+    /// \brief Whether `agent_id` is a spectator that waits on no ladder: its team is
+    ///   k_spectator_team and GameServer::isQueueEntrant is false. Such a player holds no spawn
+    ///   marker.
+    [[nodiscard]] bool spectatesOutsideLadder(std::uint64_t agent_id) const;
+    /// \brief Clears `marker` and marks the marker list dirty; does nothing when it is unset.
+    void dropMarker(std::optional<SpawnMarkerData>& marker);
     /// \brief selectSpawn's reservation table: every OTHER known reservation (the host ego's own
     ///   marker plus each joiner's), keyed by that holder's CURRENT team.
     /// \detail A holder's team is `teamOf` once it has spawned, else its pending team while still
