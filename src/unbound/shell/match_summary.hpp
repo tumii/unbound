@@ -60,6 +60,8 @@ void closeMatchSummary(MatchSummaryScreenState& state);
 
 /// \brief The frame facts the draw gate reads.
 struct SummaryDrawGates {
+    /// The Tab board or the large scoreboard covers the screen: Tab is held and its press did not
+    /// open or close the large scoreboard, or the large scoreboard is open.
     bool tab_held = false;
     bool settings_open = false;
     bool loadout_screen_open = false;

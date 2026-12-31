@@ -173,6 +173,36 @@ TEST_F(ControlsTest, PlayingWithoutWatchingKeepsWeaponSelect) {
     ASSERT_TRUE(out.input.intents.select_slot.has_value());
 }
 
+// --- the open large scoreboard ---
+
+TEST_F(ControlsTest, TheLargeScoreboardDropsFireThrowAndMeleeAndKeepsEveryOtherLevel) {
+    m_in.levels.fill(true);
+    ControlsOutput const closed = frame();
+    EXPECT_EQ(closed.levels, m_in.levels) << "nothing is dropped without the board";
+
+    m_state = makeControlsState(m_config);
+    m_context.panels.large_scoreboard_open = true;
+    ActionLevels expected = m_in.levels;
+    for (InputAction const action :
+         {InputAction::k_fire, InputAction::k_throw, InputAction::k_melee_attack}) {
+        expected[static_cast<std::size_t>(action)] = false;
+    }
+    ControlsOutput const open = frame();
+    EXPECT_EQ(open.levels, expected);
+    EXPECT_TRUE(open.input_live);
+    EXPECT_FALSE(open.input.controls.fire_held);
+    EXPECT_FALSE(open.input.intents.fire_pressed);
+}
+
+TEST_F(ControlsTest, MovementAndJetReachTheBodyUnderTheLargeScoreboard) {
+    m_context.panels.large_scoreboard_open = true;
+    hold(InputAction::k_move_left);
+    hold(InputAction::k_jet);
+    ControlsOutput const out = frame();
+    EXPECT_TRUE(out.input.controls.move_left);
+    EXPECT_TRUE(out.input.controls.jet_held);
+}
+
 // --- the body edge resets the key mapper ---
 
 TEST_F(ControlsTest, JetDoubleTapWithinWindowDashesWithoutBodyChange) {

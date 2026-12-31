@@ -603,6 +603,31 @@ TEST_F(CamerasTest, OpenSettingsLeaveTheMotionAndTheHeading) {
     EXPECT_DOUBLE_EQ(m_state.look_heading_yaw, yaw);
 }
 
+TEST_F(CamerasTest, TheOpenLargeScoreboardHoldsTheViewAndReturnsTheMotion) {
+    for (int const view : {0, 1}) {  // first person, then a third-person port
+        (void)run({SelectView{view}});
+        ASSERT_NE(m_state.view_mode, ViewMode::k_side);
+        LookContext look;
+        look.supports_mouselook = true;
+        look.panels.large_scoreboard_open = true;
+        look.mouse_dx = 10.0F;
+        look.mouse_dy = -5.0F;
+        look.radians_per_pixel = 0.002;
+        double const yaw = m_state.look_heading_yaw;
+        double const pitch = m_state.look_view_pitch;
+        MouseDelta const held = updateCameraLook(m_state, look);
+        EXPECT_EQ(held.dx, look.mouse_dx) << view;
+        EXPECT_EQ(held.dy, look.mouse_dy) << view;
+        EXPECT_DOUBLE_EQ(m_state.look_heading_yaw, yaw) << view;
+        EXPECT_DOUBLE_EQ(m_state.look_view_pitch, pitch) << view;
+
+        look.panels.large_scoreboard_open = false;
+        (void)updateCameraLook(m_state, look);
+        EXPECT_NE(m_state.look_heading_yaw, yaw) << view;
+        EXPECT_NE(m_state.look_view_pitch, pitch) << view;
+    }
+}
+
 TEST_F(CamerasTest, SideViewLeavesTheMotionForTheSpectator) {
     LookContext look;
     look.supports_mouselook = true;

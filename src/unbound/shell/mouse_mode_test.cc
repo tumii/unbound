@@ -20,9 +20,12 @@ TEST(WantsRelativeMouseTest, PlayingSideViewWithNothingActiveReleases) {
 }
 
 TEST(WantsRelativeMouseTest, EveryModalReleasesAnOtherwiseCapturingState) {
-    bool MouseOwners::* const modals[] = {
-        &MouseOwners::config_menu_open, &MouseOwners::loadout_screen_open, &MouseOwners::chat_open,
-        &MouseOwners::tutorial_dialog_open, &MouseOwners::match_summary_focused};
+    bool MouseOwners::* const modals[] = {&MouseOwners::config_menu_open,
+                                          &MouseOwners::loadout_screen_open,
+                                          &MouseOwners::chat_open,
+                                          &MouseOwners::tutorial_dialog_open,
+                                          &MouseOwners::match_summary_focused,
+                                          &MouseOwners::large_scoreboard_open};
     ASSERT_TRUE(wantsRelativeMouse(capturing()));
     for (bool MouseOwners::* const modal : modals) {
         MouseOwners owners = capturing();
@@ -30,6 +33,23 @@ TEST(WantsRelativeMouseTest, EveryModalReleasesAnOtherwiseCapturingState) {
         owners.spectator_look_held = true;
         owners.*modal = true;
         EXPECT_FALSE(wantsRelativeMouse(owners));
+    }
+}
+
+TEST(WantsRelativeMouseTest, TheLargeScoreboardReleasesEveryViewAndASpectatorsLook) {
+    for (ViewMode const view : {ViewMode::k_side, ViewMode::k_first, ViewMode::k_third}) {
+        MouseOwners player;
+        player.view_mode = view;
+        player.large_scoreboard_open = true;
+        EXPECT_FALSE(wantsRelativeMouse(player));
+
+        MouseOwners spectator;
+        spectator.view_mode = view;
+        spectator.spectating = true;
+        spectator.spectator_look_held = true;
+        ASSERT_TRUE(wantsRelativeMouse(spectator));
+        spectator.large_scoreboard_open = true;
+        EXPECT_FALSE(wantsRelativeMouse(spectator));
     }
 }
 

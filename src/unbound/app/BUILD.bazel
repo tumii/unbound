@@ -1424,6 +1424,7 @@ cc_binary(
         "//src/unbound/ui:chat_history",
         "//src/unbound/ui:funnel_panels",
         "//src/unbound/ui:join_flow",
+        "//src/unbound/ui:live_scoreboard",
         "//src/unbound/ui:match_summary_layout",
         "//src/unbound/ui:role_counts",
         "//src/unbound/ui:session_derivations",
