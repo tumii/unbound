@@ -118,6 +118,9 @@ struct PanelFlags {
     /// The summary screen is focused (MatchSummaryScreenState::focused); the shell fills it from
     /// its own state, the app leaves it false.
     bool match_summary_focused = false;
+    /// The large scoreboard is open (LargeScoreboardState::open); the shell fills it from its own
+    /// state, the app leaves it false.
+    bool large_scoreboard_open = false;
 };
 
 /// \brief A loadout a panel picked: its row `index` (1-9), the loadout and the row's display name

@@ -1330,6 +1330,14 @@ cc_test(
     ],
 )
 
+# The large scoreboard's state: open or closed, when it closes by itself, the Tab press it used.
+cc_library(
+    name = "large_scoreboard",
+    hdrs = ["large_scoreboard.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//src/unbound/render:api"],
+)
+
 # Relative mouse mode as a pure function of the screen state.
 cc_library(
     name = "mouse_mode",
