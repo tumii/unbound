@@ -594,9 +594,8 @@ class Frame {
     }
 
     /// \brief After the events: the large scoreboard's close rule, the relative mouse, the look and
-    /// fly, the controls, the HUD
-    ///   pointer, the funnel's view sync, the voice menu's close rule, the spectator cameras, the
-    ///   death frame and the listener.
+    ///   fly, the controls, the HUD pointer, the funnel's view sync, the voice menu's close rule,
+    ///   the spectator cameras, the death frame and the listener.
     void afterEvents() {
         closeLargeScoreboard();
         CameraState const& cameras = m_s.cameras;
