@@ -747,6 +747,15 @@ TEST_F(DelayedSpoolTest, ABaselineBelowZeroAddsTheChangesOfTheHostBefore) {
         << "nor does a higher baseline";
 }
 
+TEST_F(DelayedSpoolTest, WithoutAMatchStateInTheStreamTheModeChangesStay) {
+    m_live.setModeChanges(4);
+    feedCount(10);
+    EXPECT_EQ(publish(0, std::nullopt, /*baseline=*/-3).local.mode_changes, 4u);
+    m_live.setModeChanges(0);
+    EXPECT_EQ(publish(0, std::nullopt, /*baseline=*/-9).local.mode_changes, 4u);
+    EXPECT_EQ(playToEnd(/*baseline=*/2).local.mode_changes, 4u);
+}
+
 // --- the memory bound ----------------------------------------------------------------------------
 
 // Tiny deltas over a big world, never another key: the kept stream stays bounded and plays on.

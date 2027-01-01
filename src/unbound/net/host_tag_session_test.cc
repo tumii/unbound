@@ -457,6 +457,32 @@ TEST_F(ClientHostTagTest, AForgedChallengeRightBehindTheWelcomeDoesNotSpoilTheJo
     expectItTakesNewSnapshots();
 }
 
+// A refusal needs no tag, so anyone can send one.
+TEST_F(ClientHostTagTest, ARefusalRightBehindTheWelcomeDoesNotEndTheSession) {
+    bool forged = false;
+    m_relay.behind = [&](Bytes const& d) {
+        if (forged || !starts(d, MessageType::k_welcome)) return;
+        forged = true;
+        m_relay.toClient(encodeJoinRefused(JoinRefusalReason::k_kicked));
+    };
+    ASSERT_NO_FATAL_FAILURE(play());
+    EXPECT_TRUE(forged) << "test setup: no plain Welcome passed the relay";
+    EXPECT_EQ(m_view.read().connect.refusal, ConnectRefusal::k_none);
+}
+
+TEST_F(ClientHostTagTest, ARefusalRightAheadOfTheWelcomeEndsTheJoin) {
+    m_relay.ahead = [&](Bytes const& d) {
+        if (!starts(d, MessageType::k_welcome)) return;
+        m_relay.toClient(encodeJoinRefused(JoinRefusalReason::k_kicked));
+    };
+    start();
+    ASSERT_TRUE(until([&] { return m_view.read().connect.refusal != ConnectRefusal::k_none; }))
+        << "the refusal never reached the view";
+    EXPECT_EQ(m_view.read().connect.refusal, ConnectRefusal::k_kicked);
+    EXPECT_FALSE(m_view.read().connect.connected);
+    m_client.join();  // a refusal ends the thread by itself
+}
+
 // Someone who reads the traffic can tag what he sends. "Connected" would prove nothing: a client
 // that took the forged Welcome would be connected too, and refuse every honest one as older.
 TEST_F(ClientHostTagTest, SmokeAForgedWelcomeOfAnImpossibleTimeDoesNotSpoilTheJoin) {
@@ -643,6 +669,23 @@ TEST_F(ClientRejoinTest, AfterAnAddressChangeOneSpawnRequestGivesABodyOnTheOldTe
     ASSERT_NO_FATAL_FAILURE(expectOneSpawnRequestGivesABodyOn(2));
 }
 
+// The request waits for the new host's Welcome and then goes out behind the repeated pick.
+TEST_F(ClientRejoinTest, ASpawnRequestDuringTheOutageGivesABodyOnTheOldTeam) {
+    ASSERT_NO_FATAL_FAILURE(playOnTeamTwo());
+    m_relay.loses = {MessageType::k_welcome};
+    restartTheHost();
+    ASSERT_TRUE(until([&] { return m_relay.hellos > m_hellos_before; })) << "no outage declared";
+    askForABody();
+    std::size_t const hellos = m_relay.hellos;
+    ASSERT_TRUE(until([&] { return m_relay.hellos > hellos; }));
+    ASSERT_TRUE(m_host->clientIds().empty()) << "test setup: the new host knows the client";
+
+    m_relay.loses.clear();
+    ASSERT_TRUE(until([&] { return !m_host->clientIds().empty(); })) << "the host gave no body";
+    ASSERT_NO_FATAL_FAILURE(expectItTakesNewSnapshots(k_patience));
+    EXPECT_TRUE(hasBodyOn(2));
+}
+
 TEST_F(ClientRejoinTest, APlayerTheServerMovedRejoinsOnTheTeamItWasMovedTo) {
     ASSERT_NO_FATAL_FAILURE(playOnTeamTwo());
     ASSERT_TRUE(m_host->forceTeam(m_host->clientIds().front(), 1)) << "test setup";
@@ -691,11 +734,16 @@ TEST_F(ClientRejoinTest, AHostThatKeptThePlayerGetsItsPickOnce) {
 
 // The match state that answers the Hello is the first one: a change right behind it counts.
 TEST_F(ClientRejoinTest, AModeChangeRightAfterTheJoinCounts) {
+    // The repeats of the match state are lost until then, however long the join takes.
+    m_relay.behind = [&](Bytes const& d) {
+        if (starts(d, MessageType::k_match_state)) m_relay.loses = {MessageType::k_match_state};
+    };
     pickToWatch();
     startWithoutABody();
     ASSERT_TRUE(until([&] { return pickOnThisStream() && watches(); }));
     ASSERT_NO_FATAL_FAILURE(expectItTakesNewSnapshots(k_patience));
-    ASSERT_EQ(m_relay.passed[MessageType::k_match_state], 1U) << "test setup";
+    m_relay.behind = nullptr;
+    m_relay.loses.clear();
     SessionView const before = m_view.read();
     changeMode(ModeKind::k_ctf);
     ASSERT_NO_FATAL_FAILURE(expectItTakesAMatchState());

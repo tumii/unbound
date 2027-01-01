@@ -365,7 +365,7 @@ cc_test(
 cc_test(
     name = "host_tag_session_test",
     srcs = ["host_tag_session_test.cc"],
-    shard_count = 2,
+    shard_count = 3,
     # As udp_channel_test.
     tags = ["requires-network"],
     deps = [

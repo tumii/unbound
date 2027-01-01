@@ -4,7 +4,8 @@
 // first Hello of that wait goes out 500 ms after the new map is loaded, the next ones every
 // 500 ms"): a real client thread against a GameHost over loopback UDP, one host tick per 10 ms. The
 // new map is a tiny file or, for a slow load, a named pipe the test feeds late. On the same link:
-// remote rounds of a late joiner, of one whose uplink stalls, and the sound of a remote blast.
+// remote rounds of a late joiner, of one whose uplink stalls, the sound of a remote blast, and what
+// arrives in one batch behind the handshake's Welcome.
 
 #include <fcntl.h>
 #include <gtest/gtest.h>
@@ -12,6 +13,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -40,6 +42,7 @@
 #include "src/unbound/net/peer.hpp"
 #include "src/unbound/net/reliable_bundle.hpp"
 #include "src/unbound/net/round_listing.hpp"
+#include "src/unbound/net/row_batches.hpp"
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/replay/replay_codec.hpp"
 #include "src/unbound/replay/replay_format.hpp"
@@ -59,9 +62,11 @@
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
+#include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/agent_identity.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/ended_round.hpp"
 #include "unbound/state/events.hpp"
@@ -134,9 +139,20 @@ class WelcomeHoldingChannel final : public Channel {
     int infos_swapped = 0;
     // Takes the map name out of every plain Welcome.
     bool strips_map_names = false;
+    // What the host sends waits for flush(), which sends it in one go.
+    bool queues = false;
+    // The peer of the newest plain Welcome.
+    std::optional<PeerId> welcomed;
+    // The team requests that came, by stream epoch.
+    std::map<std::uint32_t, TeamRequestData> team_requests;
 
     void sendTo(PeerId peer, Bytes payload) override {
         if (loses && !passes(payload)) return;
+        if (carries(payload, MessageType::k_welcome)) welcomed = peer;
+        if (queues) {
+            m_queue.emplace_back(peer, std::move(payload));
+            return;
+        }
         if (swaps_the_next_info && carries(payload, MessageType::k_session_info)) {
             m_late_info = std::move(payload);
             swaps_the_next_info = false;
@@ -164,7 +180,12 @@ class WelcomeHoldingChannel final : public Channel {
         }
     }
     void broadcast(Bytes payload) override {
-        if (!loses || passes(payload)) m_inner.broadcast(std::move(payload));
+        if (loses && !passes(payload)) return;
+        if (queues) {
+            m_queue.emplace_back(std::nullopt, std::move(payload));
+        } else {
+            m_inner.broadcast(std::move(payload));
+        }
     }
     std::vector<Datagram> receive() override {
         std::vector<Datagram> got = m_inner.receive();
@@ -179,6 +200,10 @@ class WelcomeHoldingChannel final : public Channel {
                 acked = std::max(acked, bundle.ack);
                 noteAckedPastAGap(bundle.ack, bundle.received_mask);
                 if (bundle.entries.empty()) ++bare_acks;
+                for (ReliableEntry const& e : bundle.entries) {
+                    if (!carries(e.bytes, MessageType::k_team_request)) continue;
+                    team_requests[bundle.epoch] = decodeTeamRequest(e.bytes);
+                }
             }
             if (!d.bytes.empty() && messageType(d.bytes) == MessageType::k_inputs) {
                 UplinkAcks const acks = decodeInputsMessage(d.bytes).acks;
@@ -193,6 +218,16 @@ class WelcomeHoldingChannel final : public Channel {
     }
     void disconnect(PeerId peer) override { m_inner.disconnect(peer); }
 
+    void flush() {
+        for (auto& [peer, payload] : m_queue) {
+            if (peer) {
+                m_inner.sendTo(*peer, std::move(payload));
+            } else {
+                m_inner.broadcast(std::move(payload));
+            }
+        }
+        m_queue.clear();
+    }
     [[nodiscard]] std::size_t heldCount() const { return m_held.size(); }
     void release() {
         hold = false;
@@ -316,6 +351,7 @@ class WelcomeHoldingChannel final : public Channel {
     Channel& m_inner;
     std::mt19937 m_random{0x5EED};
     std::vector<std::pair<PeerId, Bytes>> m_held;
+    std::vector<std::pair<std::optional<PeerId>, Bytes>> m_queue;  // no peer: a broadcast
     std::optional<Bytes> m_late_info;
     // By seq.
     std::map<std::uint64_t, ReliableEntry> m_gathered;
@@ -372,7 +408,11 @@ class ClientMapWaitTest : public ::testing::Test {
         m_next = std::max(m_next + milliseconds(10), Clock::now() - milliseconds(50));
         std::this_thread::sleep_until(m_next);
         m_host->poll();
+        if (m_behind_the_welcome && m_link->welcomed) {
+            std::exchange(m_behind_the_welcome, nullptr)();
+        }
         m_host->tick();
+        m_link->flush();
     }
     void run(milliseconds span) {
         auto const end = Clock::now() + span;
@@ -487,7 +527,15 @@ class ClientMapWaitTest : public ::testing::Test {
         };
     }
 
+    // `then` runs right after the host has answered the client's first Hello; what it sends leaves
+    // in one go with that answer. From a derived fixture's constructor.
+    void behindTheHandshakesWelcome(std::function<void()> then) {
+        m_before_the_join = [this] { m_link->queues = true; };
+        m_behind_the_welcome = std::move(then);
+    }
+
     GameMap const m_map = makeFlatMap();
+    std::function<void()> m_behind_the_welcome;
     // For a derived fixture: the host's first world, and what happens in it before the client
     // joins.
     WorldState m_start_world;
@@ -927,6 +975,132 @@ TEST_F(WelcomeFirstJoinTest, AJoinThatMeetsTheWelcomeBeforeTheSessionInfoPlaysOn
     }
 }
 
+// --- what arrives in one batch behind the handshake's Welcome ---
+
+class MapChangeBehindTheWelcomeTest : public ClientMapWaitTest {
+   protected:
+    MapChangeBehindTheWelcomeTest() {
+        behindTheHandshakesWelcome([this] { changeToASmallMap(); });
+    }
+};
+
+TEST_F(MapChangeBehindTheWelcomeTest, TheClientJoinsOnTheNewMap) {
+    ASSERT_EQ(m_host->mapGeneration(), 1U) << "test setup";
+    expectItSpawnsOnTheNewMap();
+}
+
+class LostMapChangeBehindTheWelcomeTest : public ClientMapWaitTest {
+   protected:
+    LostMapChangeBehindTheWelcomeTest() {
+        behindTheHandshakesWelcome([this] {
+            m_hellos = m_link->hellos.size();
+            // The new map's Welcome, plain and in the stream, until the client asks again.
+            m_link->loses = [this](Bytes const& message, bool) {
+                return carries(message, MessageType::k_welcome) &&
+                       decodeWelcomeMapGeneration(message) == 1 &&
+                       m_link->nonces.back() == m_link->nonces.front();
+            };
+            changeToASmallMap();
+        });
+    }
+    std::size_t m_hellos = 0;
+};
+
+TEST_F(LostMapChangeBehindTheWelcomeTest, TheClientAsksAgainAndJoinsOnTheNewMap) {
+    ASSERT_EQ(m_host->mapGeneration(), 1U) << "test setup";
+    ASSERT_TRUE(until([&] { return m_link->nonces.back() != m_link->nonces.front(); }))
+        << "it never said Hello for the new map";
+    EXPECT_GT(m_link->hellos.size(), m_hellos);
+    expectItSpawnsOnTheNewMap();
+}
+
+// Everything that comes again later is lost from then on, so a view that shows it has it from the
+// batch of the Welcome.
+class ListsBehindTheWelcomeTest : public ClientMapWaitTest {
+   protected:
+    static constexpr std::uint64_t k_marked = 4242;
+    static constexpr std::string_view k_line = "behind the welcome";
+
+    ListsBehindTheWelcomeTest() {
+        behindTheHandshakesWelcome([this] {
+            SpawnMarkerEntryData entry;
+            entry.agent_id = k_marked;
+            m_link->sendTo(*m_link->welcomed,
+                           encodeSpawnMarkerBatches(std::span(&entry, 1), /*set=*/1000).front());
+            ChatLine line;
+            line.text = k_line;
+            m_link->sendTo(*m_link->welcomed, encodeChatLine(line));
+            m_link->loses = [](Bytes const& message, bool) {
+                return std::ranges::any_of(
+                    k_repeated, [&](MessageType type) { return carries(message, type); });
+            };
+        });
+        m_before_the_join = [this] {
+            m_link->queues = true;
+            AgentIdentity identity;
+            identity.name = "lister";
+            m_host->setBotIdentity(m_host->addBot(makeAgent(5'000.0, 0.0)), identity);
+        };
+    }
+    static constexpr std::array k_repeated = {
+        MessageType::k_roster_batch, MessageType::k_spectators, MessageType::k_spawn_markers_batch,
+        MessageType::k_match_state};
+};
+
+TEST_F(ListsBehindTheWelcomeTest, TheyAreInTheViewWithoutARepeat) {
+    EXPECT_TRUE(until([&] { return !m_view.read().roster->empty(); })) << "no roster";
+    EXPECT_TRUE(until([&] { return m_view.read().spectators->total > 0; })) << "no spectators";
+    EXPECT_TRUE(until([&] { return !m_view.read().spawn_markers->empty(); })) << "no markers";
+    EXPECT_TRUE(until([&] { return m_view.read().match.mode_announced; })) << "no match state";
+    SessionView const v = m_view.read();
+    ASSERT_EQ(v.roster->size(), 1U);
+    EXPECT_EQ(v.roster->front().name, "lister");
+    ASSERT_EQ(v.spawn_markers->size(), 1U);
+    EXPECT_EQ(v.spawn_markers->front().agent_id, k_marked);
+}
+
+// --- a team picked before a map change ---
+
+class TeamMapWaitTest : public ClientMapWaitTest {
+   protected:
+    TeamMapWaitTest() {
+        m_before_the_join = [this] { setTeamRules(); };
+    }
+    void setTeamRules() {
+        ModeRules rules = rulesFor(ModeKind::k_tdm);
+        rules.warmup_s = 600;  // no phase change in the test
+        m_host->setModeRules(rules);
+    }
+};
+
+// The host restarts while the client waits for a map's Welcome, so nobody there knows the pick.
+TEST_F(TeamMapWaitTest, AHelloOfTheWaitAnsweredWithoutAnAgentIdRepeatsThePick) {
+    m_team.publish(TeamRequest{.request_id = 1, .team_id = 2});
+    ASSERT_TRUE(until([&] { return !m_link->team_requests.empty(); })) << "test setup: no pick";
+    std::size_t const seen = m_link->hellos.size();
+    m_link->hold = true;
+    changeToASmallMap();
+    ASSERT_TRUE(until([&] { return m_link->hellos.size() > seen; })) << "no Hello at all";
+    m_link->discard();
+    m_host.emplace(
+        m_map, WorldState{}, &*m_link,
+        [this](Loadout const& l, double x, double y) {
+            return makeSpawnState(m_map, x, y, l, 0 * ns);
+        },
+        256, 5);
+    m_host->configureServerInfo("test", k_new_map, 8, /*local_player_is_playing=*/false);
+    setTeamRules();
+
+    ASSERT_TRUE(until([&] { return m_link->team_requests.contains(*m_link->nonces.back()); }))
+        << "the client repeated no pick";
+    ASSERT_NE(m_link->nonces.back(), m_link->nonces.front()) << "test setup";
+    TeamRequestData const repeated = m_link->team_requests.at(*m_link->nonces.back());
+    EXPECT_EQ(repeated.kind, TeamRequestKind::k_join_team);
+    EXPECT_EQ(repeated.team_id, 2);
+    expectItSpawnsOnTheNewMap();
+    EXPECT_EQ(m_view.read().local.state.spawn.team_id, 2);
+}
+
 // --- a Welcome loads the map it names ---
 
 // Two maps the client finds on its disk: "open", and "walled", the same with a wall far down the
@@ -1297,6 +1471,19 @@ TEST_F(MeetingDiscsClientTest, AListingEndsTheRoundsWhoseEndsAStalledUplinkCost)
 
 // --- recording ---
 
+// Stops `client` and returns the files in `directory`.
+std::vector<replay::DecodedReplay> filesOf(std::jthread& client, std::string const& directory) {
+    client = {};
+    std::vector<replay::DecodedReplay> out;
+    for (auto const& entry : std::filesystem::directory_iterator(directory)) {
+        std::ifstream in(entry.path(), std::ios::binary);
+        std::vector<char> const chars{std::istreambuf_iterator<char>(in),
+                                      std::istreambuf_iterator<char>()};
+        out.push_back(replay::decodeReplay(std::as_bytes(std::span<char const>(chars))));
+    }
+    return out;
+}
+
 class RecordedClientMapWaitTest : public ClientMapWaitTest {
    protected:
     RecordedClientMapWaitTest() {
@@ -1305,15 +1492,7 @@ class RecordedClientMapWaitTest : public ClientMapWaitTest {
     }
     // Stops the client and returns its files.
     std::vector<replay::DecodedReplay> allFiles() {
-        m_client = {};
-        std::vector<replay::DecodedReplay> out;
-        for (auto const& entry : std::filesystem::directory_iterator(m_replay_settings.directory)) {
-            std::ifstream in(entry.path(), std::ios::binary);
-            std::vector<char> const chars{std::istreambuf_iterator<char>(in),
-                                          std::istreambuf_iterator<char>()};
-            out.push_back(replay::decodeReplay(std::as_bytes(std::span<char const>(chars))));
-        }
-        return out;
+        return filesOf(m_client, m_replay_settings.directory);
     }
     // The same, one per map, by map stem.
     std::map<std::string, replay::DecodedReplay> files() {
@@ -1407,6 +1586,28 @@ TEST_F(RecordedClientMapWaitTest, AWorldAheadOfItsSessionInfoIsRecordedInItsOwnM
     for (auto const& [stem, file] : by_map) {
         EXPECT_EQ(recordsOfTheFire(file, *round), stem == k_new_stem ? 1 : 0) << stem;
     }
+}
+
+class RecordedListsBehindTheWelcomeTest : public ListsBehindTheWelcomeTest {
+   protected:
+    RecordedListsBehindTheWelcomeTest() {
+        m_replay_settings.record_on_start = true;
+        m_replay_settings.directory = "recordings";
+    }
+};
+
+// A chat line: unlike the lists, no keyframe of the recording states it again.
+TEST_F(RecordedListsBehindTheWelcomeTest, AMessageIsRecordedOnce) {
+    ASSERT_TRUE(until([&] { return showsLine(k_line); })) << "the line never showed";
+    run(milliseconds(100));
+    std::vector<replay::DecodedReplay> const files = filesOf(m_client, m_replay_settings.directory);
+    ASSERT_EQ(files.size(), 1U);
+    EXPECT_EQ(std::ranges::count_if(files.front().records,
+                                    [](replay::Record const& r) {
+                                        return r.kind == replay::RecordKind::k_message &&
+                                               carries(r.payload, MessageType::k_chat_line);
+                                    }),
+              1);
 }
 
 class RecordedWelcomeFirstJoinTest : public RecordedClientMapWaitTest {
