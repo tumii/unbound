@@ -47,7 +47,6 @@ void forgetSpotOnTeamChange(FunnelState& state, std::optional<std::uint8_t> team
 ///   pick closes it, forgets the spot on a team change and issues its TeamRequest.
 void pickTeam(FunnelState& state, std::uint8_t team, RequestState& ids, ShellRequests& requests) {
     ui::JoinFunnel const& funnel = state.join_funnel;
-    // ISSUE 26-12-31-01 After a lost session a player cannot pick its old team again
     if (funnel.team == team && !funnel.watching && !funnel.auto_pending) {
         state.team_panel_open = false;
         if (funnel.roles) state.join_funnel.role.reset();
