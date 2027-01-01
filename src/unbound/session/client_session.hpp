@@ -87,15 +87,21 @@ namespace unbound {
 ///   its own). A k_respawn_refused is decoded (its reason is not published), adds one to the
 ///   published `LocalPlayerView::respawn_refusals` (SessionViewBuilder::setRespawnRefusals) and
 ///   clears an armed spawn retry.
-///   A joiner without an agent id takes its published team from its own request: a spectate
-///   request makes it k_spectator_team, so its bodiless kind is k_watching from that iteration on
-///   (the spectator cameras and the rewind), a join or auto request makes it 0 until the server's
-///   k_team_assigned.
+///   A joiner without an agent id takes its published team from its own request, a repeated one
+///   ("Rejoin" below) included: a spectate request makes it k_spectator_team, so its bodiless kind
+///   is k_watching from that iteration on (the spectator cameras and the rewind), a join or auto
+///   request makes it 0 until the server's k_team_assigned.
 ///   Join order in a mode with teams: the host builds no body before a team pick (GameHost's "No
 ///   body before a team" rule), so a k_spawn_request that reaches the host before this client's
 ///   k_team_request is answered with k_pick_team_first_line and an unspawned Welcome, is only
 ///   remembered for a promotion, and is not replayed by the team pick; the body comes with the
 ///   first RespawnRequest sent after the team pick has reached the host.
+///   Rejoin: the thread remembers its last team choice (TeamMemory, session/team_memory.hpp). An
+///   adopted main-loop k_welcome of another stream epoch that carries k_unspawned_agent_id (a
+///   restarted host, a changed address, an outage past the host's timeout) makes it send that
+///   choice again on the new stream, before any later spawn request. So the first RespawnRequest
+///   after the reconnect gets a body on the old team without a new TeamRequest. No body is asked
+///   for by itself, and a k_welcome with an agent id repeats nothing.
 ///   Map change: every k_welcome names the map of its world (decodeWelcomeMapName); an adopted one,
 ///   the handshake's included, loads that map when it is not the loaded one and builds the client
 ///   on it, whatever k_session_info came before. So while there is a client the loaded map is the

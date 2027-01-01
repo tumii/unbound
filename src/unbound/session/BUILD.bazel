@@ -2054,6 +2054,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":spawn_retry",
+        ":team_memory",
         ":session_sounds",
         ":delayed_spool",
         ":held_game_events",

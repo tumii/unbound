@@ -74,6 +74,7 @@
 #include "src/unbound/session/session_world.hpp"
 #include "src/unbound/session/sound_feed.hpp"
 #include "src/unbound/session/spawn_retry.hpp"
+#include "src/unbound/session/team_memory.hpp"
 #include "src/unbound/session/voice_feed.hpp"
 #include "src/unbound/shell/playback_command.hpp"
 #include "src/unbound/shell/session_datums.hpp"
@@ -518,6 +519,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // so there is no round trip to wait out here) -- session_team alone
     // cannot tell a deliberate watch from "no stats row seen yet".
     bool watching_by_choice = false;
+    // The last team choice, repeated to a host that no longer knows this client.
+    TeamMemory team_memory;
     RequestCursor chat_cursor;
     RequestCursor voice_cursor;
     RequestCursor poll_cursor;
@@ -1037,6 +1040,16 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                             std::printf("[net] spawned as agent %llu\n",
                                         static_cast<unsigned long long>(joiner_link.local_id));
                         }
+                        // A new stream without an agent id: the host holds no team for us, so the
+                        // last choice goes out again, ahead of every later spawn request. The
+                        // published team follows it as it does for a fresh pick without an id.
+                        if (joiner_link.stream_epoch != held_epoch &&
+                            joiner_link.local_id == k_unspawned_agent_id && team_memory.held) {
+                            reliable.send(encodeTeamRequest(*team_memory.held));
+                            session_team = team_memory.held->kind == TeamRequestKind::k_spectate
+                                               ? k_spectator_team
+                                               : 0;
+                        }
                         break;
                     }
                     case MessageType::k_snapshot_part:
@@ -1121,6 +1134,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                             // A delayed picture gets to the change later (after its publish below).
                             if (!delayed_spool.hasPicture()) watching_by_choice = false;
                             session_view.setModeChanges(mode_changes);
+                            noteTeamModeChange(team_memory, announced_match_state->mode,
+                                               rulesFor(announced_match_state->mode).life,
+                                               announced_match_state->team_count);
                         }
                         // SessionInfo carries no team_count of its own (see adopt_session_info's
                         // own comment) -- update ONLY team_count, keeping the session info as-is.
@@ -1274,6 +1290,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         {
                             TeamAssignedData const assigned = decodeTeamAssigned(datagram);
                             session_team = assigned.team_id;
+                            noteTeamAssigned(team_memory, assigned.team_id);
                             if (assigned.forced) {
                                 session_view.setForcedTeamMoves(++forced_team_moves);
                                 watching_by_choice = assigned.team_id == k_spectator_team;
@@ -1511,8 +1528,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             // comes back on the next snapshot as AgentSpawn::team_id, or, while delayed, as a
             // k_team_assigned.
             if (std::optional<TeamRequest> const team_request = team_cursor.take(team_buffer)) {
-                watching_by_choice =
-                    team_request->spectate && !ui::isLocalDuelist(session_view.current().match);
+                bool const forfeit =
+                    team_request->spectate && ui::isLocalDuelist(session_view.current().match);
+                watching_by_choice = team_request->spectate && !forfeit;
                 // Without an id no stats row ever names our team, so the pick itself does (an auto
                 // pick until its k_team_assigned).
                 if (joiner_link.local_id == k_unspawned_agent_id) {
@@ -1526,6 +1544,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                     team_request->spectate || team_request->auto_pick ? 0 : team_request->team_id;
                 data.role = team_request->role;
                 reliable.send(encodeTeamRequest(data));
+                noteTeamRequest(team_memory, data, forfeit);
             }
 
             // Suicide: a one-shot like the team pick (a dropped datagram would
