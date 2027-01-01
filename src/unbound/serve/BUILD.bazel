@@ -138,6 +138,21 @@ cc_library(
     ],
 )
 
+# The server and its clients in one process over loopback; skipped where loopback TCP is missing.
+cc_test(
+    name = "frame_server_test",
+    srcs = ["frame_server_test.cc"],
+    tags = ["requires-network"],
+    deps = [
+        ":frame_server",
+        "//src/unbound/platform:socket",
+        "//src/unbound/platform:socket_os",
+        "//src/unbound/platform:socket_types",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The configure page's routes tab: the route file listing, a map's stands and a route's rollout
 # through the route follower, as JSON text.
 cc_library(
@@ -395,6 +410,7 @@ cc_test(
     srcs = ["model_shot_spec_test.cc"],
     deps = [
         ":model_shot_spec",
+        "//unbound/common:gender",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

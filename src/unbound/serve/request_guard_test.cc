@@ -2,8 +2,11 @@
 
 #include "src/unbound/serve/request_guard.hpp"
 
+#include <cstdint>
+#include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -212,6 +215,111 @@ TEST(RequestGuardTest, TheTestClientsHeadersCoverTheRule) {
           foreign_host}) {
         EXPECT_TRUE(sent.contains(kind)) << kind;
     }
+}
+
+// --- panelPageOrigin ---
+
+constexpr std::uint16_t k_panel_port = 7788;
+
+TEST(PanelPageOriginTest, AnOriginOfThePanelIsReturnedAsItWasSent) {
+    for (std::string const value : {"http://127.0.0.1:7788", "http://localhost:7788",
+                                    "HTTP://LOCALHOST:7788", "http://LocalHost:7788"}) {
+        for (char const* name :
+             {"127.0.0.1", "localhost", "LOCALHOST", "127.0.0.1:40123", "localhost:7788"}) {
+            EXPECT_EQ(panelPageOrigin(host(name) + origin(value), k_panel_port), value) << name;
+            EXPECT_EQ(panelPageOrigin(origin(value) + host(name), k_panel_port), value)
+                << name << ", Origin first";
+        }
+    }
+}
+
+TEST(PanelPageOriginTest, TheReturnedTextPointsIntoTheHeadersWithoutTheBlanks) {
+    std::string const headers = host("127.0.0.1:1") + "oRiGiN \t: \t http://LocalHost:7788 \t\r\n";
+    std::optional<std::string_view> const got = panelPageOrigin(headers, k_panel_port);
+    ASSERT_TRUE(got.has_value());
+    EXPECT_EQ(*got, "http://LocalHost:7788");
+    EXPECT_EQ(got->data(), headers.data() + headers.find("http://"));
+}
+
+TEST(PanelPageOriginTest, ThePortIsThePanelsInPlainDecimal) {
+    for (std::uint16_t const port : {1, 80, 9, 65535}) {
+        std::string const own = "http://127.0.0.1:" + std::to_string(port);
+        EXPECT_EQ(panelPageOrigin(host("127.0.0.1") + origin(own), port), own);
+        EXPECT_EQ(panelPageOrigin(host("127.0.0.1") + origin(own), k_panel_port), std::nullopt);
+    }
+}
+
+TEST(PanelPageOriginTest, AnyOtherOriginGivesNothing) {
+    for (char const* value :
+         {"", "null", "http://", "http://127.0.0.1", "http://localhost",
+          "http://127.0.0.1:", "http://127.0.0.1:7789", "http://127.0.0.1:77880",
+          "http://127.0.0.1:778", "http://127.0.0.1:07788", "http://127.0.0.1:+7788",
+          "https://127.0.0.1:7788", "127.0.0.1:7788", "http://127.0.0.1:7788/",
+          "http://127.0.0.2:7788", "http://example.com:7788", "http://127.0.0.1:7788.example.com",
+          "http://user@127.0.0.1:7788", "http://127.0.0.1:7788 http://example.com"}) {
+        EXPECT_EQ(panelPageOrigin(host("127.0.0.1") + origin(value), k_panel_port), std::nullopt)
+            << value;
+    }
+}
+
+TEST(PanelPageOriginTest, ExactlyOneOriginIsNeeded) {
+    std::string const own = origin("http://127.0.0.1:7788");
+    EXPECT_EQ(panelPageOrigin(host("127.0.0.1"), k_panel_port), std::nullopt) << "missing";
+    EXPECT_EQ(panelPageOrigin(host("127.0.0.1") + own + own, k_panel_port), std::nullopt);
+    EXPECT_EQ(panelPageOrigin(host("127.0.0.1") + own + origin("http://example.com"), k_panel_port),
+              std::nullopt);
+    EXPECT_EQ(panelPageOrigin(host("127.0.0.1") + origin("http://example.com") + own, k_panel_port),
+              std::nullopt);
+}
+
+TEST(PanelPageOriginTest, ExactlyOneLoopbackHostIsNeeded) {
+    std::string const own = origin("http://127.0.0.1:7788");
+    EXPECT_EQ(panelPageOrigin("", k_panel_port), std::nullopt);
+    EXPECT_EQ(panelPageOrigin(own, k_panel_port), std::nullopt) << "missing";
+    EXPECT_EQ(panelPageOrigin(host("127.0.0.1") + host("127.0.0.1") + own, k_panel_port),
+              std::nullopt);
+    for (char const* value : {"", "example.com", "example.com:7788", "127.0.0.1:", "127.0.0.1:80x",
+                              "127.0.0.1.example.com", "[::1]:7788"}) {
+        EXPECT_EQ(panelPageOrigin(host(value) + own, k_panel_port), std::nullopt) << value;
+    }
+}
+
+TEST(PanelPageOriginTest, AFoldedLineAnywhereGivesNothing) {
+    std::string const first = host("127.0.0.1");
+    std::string const second = origin("http://127.0.0.1:7788");
+    ASSERT_TRUE(panelPageOrigin(first + second, k_panel_port).has_value());
+    for (std::string const line : {" more\r\n", "\tAccept: */*\r\n"}) {
+        EXPECT_EQ(panelPageOrigin(line + first + second, k_panel_port), std::nullopt);
+        EXPECT_EQ(panelPageOrigin(first + line + second, k_panel_port), std::nullopt);
+        EXPECT_EQ(panelPageOrigin(first + second + line, k_panel_port), std::nullopt);
+    }
+}
+
+TEST(PanelPageOriginTest, LinesWithoutAColonAndAMissingLastLineEndDoNotMatter) {
+    EXPECT_EQ(panelPageOrigin("garbage\r\n" + host("localhost") + "Origin: http://127.0.0.1:7788",
+                              k_panel_port),
+              "http://127.0.0.1:7788");
+}
+
+// --- findHeader ---
+
+TEST(FindHeaderTest, CountsAHeaderInAnyCaseAndGivesItsLastValueWithoutBlanks) {
+    std::string const headers = "Accept: a\r\nX-Accept: no\r\nACCEPT \t:\t b c \r\nAccept\r\n";
+    HeaderMatch const match = findHeader(headers, "aCCept");
+    EXPECT_EQ(match.count, 2U) << "a longer name and a line without a colon are other things";
+    EXPECT_EQ(match.value, "b c");
+}
+
+TEST(FindHeaderTest, AnAbsentHeaderHasCountZeroAndNoValue) {
+    HeaderMatch const match = findHeader(host("127.0.0.1"), "Origin");
+    EXPECT_EQ(match.count, 0U);
+    EXPECT_TRUE(match.value.empty());
+}
+
+TEST(FindHeaderTest, AHeaderWithAnEmptyValueOccurs) {
+    HeaderMatch const match = findHeader("Origin:\r\n", "Origin");
+    EXPECT_EQ(match.count, 1U);
+    EXPECT_TRUE(match.value.empty());
 }
 
 }  // namespace
