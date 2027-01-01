@@ -49,6 +49,7 @@
 #include "src/unbound/session/client_session.hpp"
 #include "src/unbound/session/delayed_spool.hpp"
 #include "src/unbound/session/session_feed.hpp"
+#include "src/unbound/shell/connect_progress.hpp"
 #include "src/unbound/shell/playback_command.hpp"
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/sync/latched_input_buffer.hpp"
@@ -1117,6 +1118,32 @@ TEST_F(DelayedClientMapTest, TheFirstLiveViewAfterAMapChangeAlreadyNamesTheNewMa
         return showsAgent(c.view(), 900) || HasFailure();
     }));
     ASSERT_NO_FATAL_FAILURE(expectLive(c));
+}
+
+// The host sends a delayed client no Welcome at a map change, and its session info loads nothing.
+TEST_F(DelayedClientMapTest, AMissingMapEndsTheSessionOnceTheClientIsLiveAgain) {
+    std::string const missing = "maps/not_here.map.ubd";
+    startHost(k_delay_s);
+    warm(300);
+    Client& c = startClient();
+    ASSERT_TRUE(until([&] { return hasDelayedPicture(c.view()); }));
+    m_host->changeMap("not_here", m_map, worldWithBots(m_map));
+    m_map_name = missing;
+    m_bots = {900, 901};
+    ASSERT_TRUE(until([&] { return c.view().session.map_name == missing; }))
+        << "the delayed match never reached the new map";
+    ASSERT_TRUE(c.view().delay.delayed) << "setup";
+    EXPECT_EQ(c.view().connect.refusal, ConnectRefusal::k_none) << "it left while delayed";
+    EXPECT_EQ(m_host->joinerCount(), 1U);
+
+    c.join(1);
+    ASSERT_TRUE(until([&] { return c.view().connect.refusal != ConnectRefusal::k_none; }))
+        << "it stayed on a map it does not have";
+    EXPECT_EQ(c.view().connect.refusal, ConnectRefusal::k_map_missing);
+    EXPECT_EQ(c.view().connect.missing_map, missing);
+    EXPECT_TRUE(until([&] { return m_host->joinerCount() == 0; },
+                      milliseconds(k_client_timeout_ticks * 10 / 2)))
+        << "the host waits for its timeout";
 }
 
 TEST_F(DelayedClientMapTest, AModeChangeReachesTheWatcherOneDelayLater) {

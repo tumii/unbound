@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "src/unbound/shell/connect_progress.hpp"
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "tests/loopback/impair_relay.hpp"
@@ -279,14 +280,17 @@ TEST(LoopbackHarnessTest, ClientHearsChatAgainAfterAnOutageEnds) {
     })) << h->dump(1);
 }
 
+// The rebuild names the map in its path form, and a client leaves for a name it cannot load. The
+// harness's map is no file, so both sides start under that form, as the app's do.
 TEST(LoopbackHarnessTest, HostModeCommandReachesAClient) {
-    MAKE_HARNESS(h, HostSpec{});
+    MAKE_HARNESS(h, HostSpec{.map_name = "maps/test.map.ubd"});
     ASSERT_TRUE(h->addClient("one").has_value());
     h->say(0, "/mode ffa");
     EXPECT_TRUE(h->waitFor(1, [&](SessionView const&) {
         auto const match = linesWith(h->dump(1), "match ");
         return match.size() == 1 && match.front().rfind("match mode=ffa ", 0) == 0;
     })) << h->dump(1);
+    EXPECT_EQ(h->view(1).connect.refusal, ConnectRefusal::k_none) << "the client left";
 }
 
 TEST(LoopbackHarnessTest, RuleOverlayAppliesOverTheModeRulesOnTheHost) {
