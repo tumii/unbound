@@ -517,12 +517,18 @@ class ClientSideBaseTest : public ::testing::Test {
         })) << "test setup: no body";
     }
     // What `/mode duel` does (session/host_commands.hpp), and the joiner enters the ladder.
+    // The ladder's default body comes one tick after the change, so a view without a body may never
+    // be published; that the body held before is gone lasts.
     void changeToDuelAndJoin() {
+        SessionView const before = view();
+        double const held_x_mm =
+            static_cast<double>(toMillimeters(before.local.state.live.body.position.x));
         m_host->setModeRules(warmupRules(ModeKind::k_duel));
         m_host->changeMap(m_stem, m_map, WorldState{});
         m_host->resetTeamsForNewMode();
-        ASSERT_TRUE(until([](SessionView const& v) {
-            return v.match.mode == ModeKind::k_duel && !v.local.has_body;
+        ASSERT_TRUE(until([&](SessionView const& v) {
+            bool const holds_old_body = before.local.has_body && standsAt(v, held_x_mm);
+            return v.match.mode == ModeKind::k_duel && !holds_old_body;
         })) << "test setup: the client never saw the duel";
         m_joiner.askForTeam(1);
     }
