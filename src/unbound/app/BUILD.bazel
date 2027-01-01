@@ -788,19 +788,73 @@ cc_test(
     deps = [
         ":model_shot",
         "//src/unbound/render:api",
+        "//src/unbound/render:suit_model",
         "//src/unbound/serve:model_shot_spec",
         "//src/unbound/config:loadout_config",
+        "//src/unbound/world:color_palette",
         "//src/unbound/world:map_data",
         "//src/unbound/world:spawn_surface",
         "//src/unbound/world:viewer_stage",
         "//unbound/common:angle",
+        "//unbound/common:gender",
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/game:arm_item",
         "//unbound/game:flag",
         "//unbound/game:loadout",
+        "//unbound/kinematics:tuning",
         "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent_presentation",
         "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The live suit without a renderer: ticks, slot switches, new worlds, and a minute of standing for
+# every suit, team and flag.
+cc_test(
+    name = "model_run_test",
+    srcs = ["model_run_test.cc"],
+    deps = [
+        ":model_run",
+        ":model_shot",
+        "//src/unbound/config:loadout_config",
+        "//src/unbound/physics:types",
+        "//src/unbound/render:api",
+        "//src/unbound/serve:model_shot_spec",
+        "//src/unbound/world:color_palette",
+        "//unbound/common:angle",
+        "//unbound/common:gender",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:arm_item",
+        "//unbound/game:flag",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The serve loop over loopback with a fake draw (no renderer starts), the arguments and the ready
+# file; skipped where loopback TCP is missing.
+cc_test(
+    name = "model_viewer_test",
+    srcs = ["model_viewer_test.cc"],
+    tags = ["requires-network"],
+    deps = [
+        ":model_run",
+        ":model_viewer",
+        "//src/unbound/config:loadout_config",
+        "//src/unbound/render:api",
+        "//src/unbound/serve:frame_server",
+        "//src/unbound/serve:http_test_client",
+        "//unbound/common:suit",
+        "//unbound/game:loadout",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

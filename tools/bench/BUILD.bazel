@@ -185,3 +185,16 @@ py_binary(
     ],
     legacy_create_init = False,
 )
+
+# The timing gate's pure functions, its usage errors and its refusals before any build; no viewer
+# starts.
+py_test(
+    name = "model_viewer_timing_test",
+    srcs = [
+        "model_viewer_timing.py",
+        "model_viewer_timing_test.py",
+        "perf_gate.py",
+    ],
+    legacy_create_init = False,
+    main = "model_viewer_timing_test.py",
+)
