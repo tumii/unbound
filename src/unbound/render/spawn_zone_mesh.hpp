@@ -9,8 +9,10 @@
 #include <vector>
 
 #include "src/unbound/render/terrain_mesh.hpp"
+#include "src/unbound/world/color_palette.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
+#include "unbound/common/color.hpp"
 #include "unbound/game/game_mode.hpp"
 
 // Pure spawn-zone overlay builder for the map/spawn-picking screen.
@@ -105,10 +107,27 @@ struct SpawnZoneFill {
 /// \detail So: a spectator sees every zone, closed ones included; viewer 0 (teamless mode, or no
 ///   team picked yet) sees every open zone; a viewer on team t >= 1 sees open zones of team t and
 ///   of team 0, and every unowned flag zone, which he may not use (zoneTeamServes) and which
-///   therefore draws in the weak tint.
+///   therefore draws in the weak tint of spawnZoneEffect's grey.
 [[nodiscard]] constexpr bool spawnZoneShown(std::uint8_t zone_team, std::uint8_t viewer_team) {
     return viewer_team == k_spectator_team || zone_team == k_zone_neutral ||
            zoneTeamServes(zone_team, viewer_team);
+}
+
+/// \brief The hueless grey an unowned flag zone takes on the spawn screen (engineering value).
+/// \detail For a viewer who may not use the zone, spawnZoneTint (render/visuals.hpp) makes it a
+///   fill factor of 0.80, so the ground inside is a fifth darker, and spawnZoneOutlineColor an
+///   outline of about 143 of 255, which carries the shape: dark map ground (about 48 of 255) lies
+///   far below it. A lighter grey gains little outline and loses the fill.
+inline constexpr Color k_neutral_zone_effect{128, 128, 128, 255};
+
+/// \brief The effect colour the spawn screen tints and outlines a zone with that currently serves
+///   `zone_team` (teamOfFill's result): `k_neutral_zone_effect` for `k_zone_neutral`, whatever the
+///   palette, else `paletteTeam(palette, zone_team).effect` (MERC's for team 0 and for a closed
+///   zone). Shared by both backends' zone drawing; the strength rule (spawnZoneTint,
+///   spawnZoneOutlineColor) applies to it unchanged. Pure.
+[[nodiscard]] inline Color spawnZoneEffect(ColorPalette const& palette, std::uint8_t zone_team) {
+    return zone_team == k_zone_neutral ? k_neutral_zone_effect
+                                       : paletteTeam(palette, zone_team).effect;
 }
 
 }  // namespace unbound::render3d

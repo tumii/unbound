@@ -547,7 +547,8 @@ struct FrameScene {
     std::optional<double> crosshair_max_range_elevation_rad;
 
     // Spawn-zone overlay on the map/spawn-picking screen: the map's authored
-    // zones, painted in their teams' colours so the server's relocation
+    // zones, painted in their teams' colours (an unowned flag zone in grey,
+    // render3d::spawnZoneEffect) so the server's relocation
     // (selectSpawn) is never a surprise. The GEOMETRY is static map data both
     // backends build once at construction -- the shell only says whether the
     // overlay shows and which team's zones light: only zones render3d::spawnZoneShown accepts

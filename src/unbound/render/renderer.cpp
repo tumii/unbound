@@ -2291,7 +2291,7 @@ void drawSpawnZonesBirdsEye(SDL_Renderer* renderer, render::OverviewView const& 
     auto const look_of = [&](render3d::SpawnZoneFill const& fill) {
         std::uint8_t const dim_team =
             render3d::teamOfFill(fill.team_id, effective_teams, fill.zone_index);
-        return ZoneLook{opaqueSdlColor(paletteTeam(palette, dim_team).effect),
+        return ZoneLook{opaqueSdlColor(render3d::spawnZoneEffect(palette, dim_team)),
                         !own_dimmed && zoneTeamServes(dim_team, viewer_team)};
     };
 

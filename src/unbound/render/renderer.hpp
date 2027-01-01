@@ -462,7 +462,7 @@ void drawBirdsEyeView(SDL_Renderer* renderer, BirdsEyeCamera const& camera,
 ///   Every fill is drawn before any outline, so no zone's fill tints another zone's outline.
 ///   A fill for which `render3d::spawnZoneShown(team, viewer_team)` is false (team as below) is
 ///   drawn neither as fill nor as outline.
-///   `effect` is `opaqueSdlColor(paletteTeam(palette, team).effect)`: each of r, g, b is the
+///   `effect` is `opaqueSdlColor(render3d::spawnZoneEffect(palette, team))`: each of r, g, b is the
 ///   palette byte / 255, alpha 1 whatever the palette's alpha. `serves` is false for a zone
 ///   `viewer_team` may not use, which tints weaker and outlines darker.
 /// \detail `fills` is the SAME geometry the 3D path drapes over the ground
@@ -470,13 +470,14 @@ void drawBirdsEyeView(SDL_Renderer* renderer, BirdsEyeCamera const& camera,
 ///   caller; only its plan-view x/y is read here, mapped through `view` (north-up). Each fill's
 ///   dimming colour is `render3d::teamOfFill(fill.team_id, effective_teams, fill.zone_index)` --
 ///   `effective_teams` empty keeps the fill's own `team_id` (the authored owners, which hold
-///   before the first k_match_state, so a flag zone reads as neutral); non-empty (live per-zone
-///   ownership) overrides it per zone, so a closed slice's zones dim for every viewer regardless
-///   of their authored team. `own_dimmed` (FrameScene::spawn_zone_own_dimmed) draws the zones
-///   `viewer_team` may use dimmed like the rest. Call after drawBirdsEyeView's terrain, before the
-///   screen-space markers: this view has no depth buffer, so draw ORDER is what makes the zones an
-///   always-on-top overlay (the 3D path's own pipeline turns depth off for the same reason). Picker
-///   screen only, like that pass. The renderer's draw blend mode on return equals the one on entry.
+///   before the first k_match_state, so a flag zone reads as neutral); non-empty (the live
+///   per-zone owners, or the authored ones before the first announcement) overrides it per zone,
+///   so a closed slice's zones dim for every viewer regardless of their authored team. `own_dimmed`
+///   (FrameScene::spawn_zone_own_dimmed) draws the zones `viewer_team` may use dimmed like the
+///   rest. Call after drawBirdsEyeView's terrain, before the screen-space markers: this view has no
+///   depth buffer, so draw ORDER is what makes the zones an always-on-top overlay (the 3D path's
+///   own pipeline turns depth off for the same reason). Picker screen only, like that pass. The
+///   renderer's draw blend mode on return equals the one on entry.
 void drawSpawnZonesBirdsEye(SDL_Renderer* renderer, render::OverviewView const& view,
                             std::vector<render3d::SpawnZoneFill> const& fills,
                             ColorPalette const& palette, std::uint8_t viewer_team,
