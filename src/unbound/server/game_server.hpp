@@ -642,6 +642,15 @@ class GameServer {
     /// \pre Between ticks.
     bool withdrawWaitingBody(std::uint64_t agent_id);
 
+    /// \brief Takes `agent_id`'s body out of the world while its spawn hold runs
+    ///   (`vitals.spawn_hold_remaining_ns > 0`): no DeathEvent, no stat, no life. Row, name, team,
+    ///   uid and ladder place stay, as for a team switch. Returns whether a body was removed: false
+    ///   without a body and for one whose hold is over.
+    /// \detail The pouch the body had at the last tick is what the next resetAgent gives
+    ///   (carriedPouchFor).
+    /// \pre Between ticks.
+    bool withdrawHeldBody(std::uint64_t agent_id);
+
     /// \brief Whether `agent_id` is one of the first team_count ladder entries of a ladder mode
     ///   (ladderRounds: duel, slice wars), i.e. a current duelist; false in every other mode,
     ///   shootout included.
@@ -1179,9 +1188,9 @@ class GameServer {
     /// \brief Takes `agent_id`'s body out of the world with its buffered inputs and pending slot
     ///   grant; presence, stats row, name, team and uid association stay as they are.
     /// \detail The shared tail of `removeAgent` and the whole of every body-only removal (team
-    ///   switch, spectating, slice-wars round reset). No body is a no-op. The body's in-flight
-    ///   projectiles keep its stable id as their owner, so none is invalidated; with no body
-    ///   behind that id they hit everyone, with no self-grace.
+    ///   switch, spectating, slice-wars round reset, a withdrawn waiting or held body). No body is
+    ///   a no-op. The body's in-flight projectiles keep its stable id as their owner, so none is
+    ///   invalidated; with no body behind that id they hit everyone, with no self-grace.
     void removeBody(std::uint64_t agent_id);
     // Recent chat, oldest first (see postChat) -- server-side metadata beside
     // the stats, never sim state.

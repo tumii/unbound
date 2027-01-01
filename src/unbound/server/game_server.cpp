@@ -382,6 +382,16 @@ bool GameServer::withdrawWaitingBody(std::uint64_t agent_id) {
     return true;
 }
 
+bool GameServer::withdrawHeldBody(std::uint64_t agent_id) {
+    bool const held =
+        std::any_of(m_world.agents.begin(), m_world.agents.end(), [&](PlayerState const& a) {
+            return a.spawn.agent_id == agent_id && a.live.vitals.spawn_hold_remaining_ns > 0 * ns;
+        });
+    if (!held) return false;
+    removeBody(agent_id);
+    return true;
+}
+
 bool GameServer::isDuelist(std::uint64_t agent_id) const {
     if (!ladderRounds(m_match)) return false;
     std::size_t const slots = std::min<std::size_t>(m_match.rules.team_count, m_match.queue.size());
