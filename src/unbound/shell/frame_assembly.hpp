@@ -239,8 +239,11 @@ struct SceneOverlays {
     /// ui::k_spawn_veil_max_alpha, when spawn_veil_at_ns is set. Else 0.
     float spawn_zone_veil = 0.0F;
     /// On every screen: effectiveSpawnZoneTeam of each map.spawn_zones entry, in map order, under
-    /// zoneOwnersForMap(view, map) (the authored owners when that is empty). Empty only for a map
-    /// without spawn zones. Also colours marked structures (render/team_outline.hpp).
+    /// zoneOwnersForMap(view, map) (the authored owners when that is empty), except that a
+    /// k_zone_neutral entry becomes k_zone_closed when spawn_zone_team is a numbered team,
+    /// match.mode_announced holds and !modePlaysZoneFlags(match.mode): a side base nobody can
+    /// capture in the running mode is not shown to a player (render3d::spawnZoneShown). Empty only
+    /// for a map without spawn zones. Also colours marked structures (render/team_outline.hpp).
     std::vector<std::uint8_t> spawn_zone_effective_teams;
     /// One marker per entry of the view's spawn_markers that
     /// spawnMarkerVisibleTo(entry.team_id, pickingTeam(funnel)) accepts (roster colours and name
@@ -448,7 +451,8 @@ void endHudDrags(AssemblyState& state);
 ///   self view (an unparseable `self_view` token falls back to k_med), body motion, death debris,
 ///   glow, local lights and tilt; the live spawn pick; the spawn zones (show_spawn_zones) off play
 ///   and connecting and only when the map has spawn zones (the picking team's, dimmed while the
-///   exit refusal blinks off); spawn_zone_effective_teams, each spawn zone's live team, on every
+///   exit refusal blinks off); spawn_zone_effective_teams, each spawn zone's live team (a neutral
+///   one closed for a numbered spawn_zone_team in an announced mode without zone flags), on every
 ///   screen; spawn_zone_veil = ui::spawnVeilAlpha(in.now_ns -
 ///   funnel.spawn_veil_at_ns)
 ///   * ui::k_spawn_veil_max_alpha while show_spawn_zones and funnel.spawn_veil_at_ns is set, else 0

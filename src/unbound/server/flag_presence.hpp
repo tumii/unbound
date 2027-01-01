@@ -54,8 +54,8 @@ enum class FlagSeed : std::uint8_t { k_none, k_merc, k_numbered };
 ///   and the tutorial keep the team flags), else k_none. Pure; total.
 [[nodiscard]] FlagSeed flagSeedFor(ModeRules const& rules);
 
-/// \brief Whether a match under `rules` puts the zones' flags in play: `rules.kind` is
-///   ModeKind::k_ctf. Pure; total.
+/// \brief Whether a match under `rules` puts the zones' flags in play:
+///   modePlaysZoneFlags(rules.kind) (rules/zone_flag_mode.hpp). Pure; total.
 [[nodiscard]] bool seedsZoneFlags(ModeRules const& rules);
 
 /// \brief Whether seededFlags(map, to) keeps other stands than seededFlags(map, from) by rule:
