@@ -42,6 +42,12 @@ Chosen by the developer, 2027-01-01:
 12. A zone flag gives its carrier and its hunters nothing for now: no capture, grab or return count, no role points, no carrier kill, no flag denial (decision 1 applied to every flag stat). He may add a score later; that is not part of this series.
 13. An owned zone's stand detects enemies for its owner like a team's own flag stand, with half the radii (50 m full, 125 m sparse).
 
+Planner defaults, 2027-01-01, told to the developer with plans 3 and 3b; he may still change them:
+
+14. A lost pick is forgotten for good: taking the zone back does not restore it. A living player whose pick is lost gets the chat line at once and the spawn screen at his next death.
+15. Only a body still in its spawn hold is taken out; a player whose hold is over stays in the lost base.
+16. Piece 3 runs as two plans (3 the host, 3b local play and the client), so the branch has six plans before the cleanup.
+
 ## Measured facts
 
 No probe so far. Dependents (`bazel query 'rdeps(//..., <target>)' | wc -l`, at 499d64a59):
@@ -57,7 +63,11 @@ No probe so far. Dependents (`bazel query 'rdeps(//..., <target>)' | wc -l`, at 
 | `//unbound/state:events` | 668 | 2 |
 | `//src/unbound/sync:serialization` | 374 | 2 |
 | `//src/unbound/rules:match` | 203 | 2b |
-| `//src/unbound/rules:spawn_select` | 167 | 3 |
+| `//src/unbound/rules:spawn_select` | 167 (168 at 7910b5a03) | 3 |
+| `//src/unbound/server:game_server` | 189 (at 7910b5a03) | 2b, 3 |
+| `//src/unbound/server:game_host` | 121 (at 7910b5a03) | 3 |
+| `//src/unbound/shell:funnel` | 24 (at 7910b5a03) | 3b |
+| `//src/unbound/session:local_session` | 16 (at 7910b5a03) | 3b |
 
 What the code already does, so no piece rebuilds it:
 
@@ -81,11 +91,12 @@ What the code already does, so no piece rebuilds it:
    `FlagSpawn::zone_index` (which zone a flag captures), `FlagLive::owner_team`, `FlagEvent::zone_index`; `isZoneFlag` and `flagTeam` ("whose flag is this"); the touch rules; snapshot version and kernel hashes; the owned stand's detection. Touches no renderer.
 2b. **Match rules**: `PLAN-capture-zones-2b-rules.md`, `Pair: normal`, needs 2. State: ready.
    CTF seeds the zone flags; `zone_owners` follows their owners and is neutral on the go-live tick; zone flags count for no score, stat or overtime.
-3. **Spawning**: `PLAN-capture-zones-3-respawn.md`, needs 2b. State: planned (not written).
-   - One shared predicate "this spot lies in a flag zone that does not serve this team, and in no zone that does", used by the host, by local play and by the client.
-   - The host refuses such a spot with a new `RespawnRefusalReason`, at a death and at a request. It takes a body out of the world while its spawn hold runs, with no death counted. The match state is sent at once on an owner change.
-   - The client forgets the remembered spot, so the spawn screen opens without a pick. The client session decodes the refusal's reason today but publishes only a count.
+3. **Spawning, the host**: `PLAN-capture-zones-3-respawn.md`, `Pair: normal`, needs 2b. State: ready.
+   One shared predicate `spawnSpotLost`. The host refuses a request for a lost spot, forgets a lost pick and takes a held body out of the world with no death counted; `k_match_state` goes out at once on an owner change. No new wire reason (`k_no_spot`), the chat line says why.
+3b. **Spawning, local play and the client**: `PLAN-capture-zones-3b-client.md`, `Pair: normal`, needs 3. State: ready.
+   The shell forgets the remembered spot; local play's own respawn path follows the host's rule. Adds P-FUNNEL-45.
 4. **Look**: `PLAN-capture-zones-4-look.md`, needs 2b. State: planned (not written). Recommended `Pair: art-ultra`, for the developer to decide.
+   - `spawnZoneShown` (`render/spawn_zone_mesh.hpp`) hides a neutral zone from viewers on a numbered team; only spectators and team-0 viewers see it in MERC grey. Decide whether a player sees a side base on the spawn screen before his team owns it.
    - MERC flag cloth in the owner's colour (`flagTeam`) in 3D, 2D, minimap and compass; flag markers for an owned zone flag; event log and announcement wording for a zone capture. A client's match event names only the flag's team (0); the sim's `FlagEvent::zone_index` knows the zone, so wording that names it needs a place in `MatchEventData`.
    - The structure mark in the map format, resolved to the owner's outline colour each frame.
 5. **Cleanup**: `PLAN-capture-zones-cleanup.md`, written at the branch end.
@@ -103,7 +114,7 @@ Piece 2, coder running in a worktree of its own (`git worktree list`), branched 
 
 ## Resume here (orchestrator)
 
-Order: piece 2, then 2b, one at a time. After each merge tell the planner (`planner-12-31`), which writes pieces 3 and 4. The machine is shared with the visual fidelity session: 2 jobs, 2500 MB, `taskset -c 6,7,14,15`, no build below 5000 MB available, until that session frees more.
+Order: piece 2, then 2b, 3, 3b, one at a time. After each merge tell the planner (`planner-12-31`), which still has piece 4 to write. The machine is shared with the visual fidelity session: 2 jobs, 2500 MB, `taskset -c 6,7,14,15`, no build below 5000 MB available, until that session frees more.
 `main` is not merged in yet: the merge touches `.claude/skills`, which the sandbox protects, so the developer runs `git -C .claude/worktrees/capture-zones merge main`. Until then the branch's agent files still name the older smoke rule, so briefs state the test rule themselves: `bazel test --config=quiet //...` (cached), no smoke. Piece 2 overlaps `main` in `unbound/state/BUILD.bazel` only.
 
 ## Leftovers for the cleanup plan (orchestrator)
