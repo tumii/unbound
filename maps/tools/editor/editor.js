@@ -1601,21 +1601,29 @@
     renderShapeFields(record);
   }
 
-  /** \brief The "<i>: <name>" select label for zone `i`, or the sentinel for unlinked. */
-  function zoneLinkLabel(index, model) {
-    if (index === null || index === undefined) return "(play field)";
+  /** \brief The "<i>: <name>" select label for zone `i`, or `unlinkedLabel` for unlinked. */
+  function zoneLinkLabel(index, model, unlinkedLabel) {
+    if (index === null || index === undefined) return unlinkedLabel;
     var zone = model.zones[index];
     return index + ": " + (zone ? zone.name : "?");
   }
 
-  function renderZonePanel(record) {
-    var options = ["(play field)"].concat(state.model.zones.map(function (z, i) { return zoneLinkLabel(i, state.model); }));
-    addSelectField("zone", options, zoneLinkLabel(record.zone, state.model), function (v) {
+  /** \brief The "zone" select of a spawn zone or an objective: `unlinkedLabel` (sets the record's
+   *   `zone` to null), then every zone of the model (sets its index). */
+  function renderZoneLinkField(record, unlinkedLabel) {
+    var options = [unlinkedLabel].concat(state.model.zones.map(function (z, i) {
+      return zoneLinkLabel(i, state.model, unlinkedLabel);
+    }));
+    addSelectField("zone", options, zoneLinkLabel(record.zone, state.model, unlinkedLabel), function (v) {
       updateSelectedRecord(function (r) {
-        r.zone = v === "(play field)" ? null : parseInt(v, 10);
+        r.zone = v === unlinkedLabel ? null : parseInt(v, 10);
         return r;
       });
     });
+  }
+
+  function renderZonePanel(record) {
+    renderZoneLinkField(record, "(play field)");
     var teamLabel = record.zone === null || record.zone === undefined ? "team" : "team (0 = zone owner)";
     addNumberField(teamLabel, record.team, function (v) { updateSelectedRecord(function (r) { r.team = Math.round(v); return r; }); });
     addCheckboxField("mirror", record.mirror, function (v) { updateSelectedRecord(function (r) { r.mirror = v; return r; }); });
@@ -1644,7 +1652,7 @@
   }
 
   /** \brief The property panel for a zone (world/spawn_zone.hpp's MapZone): name, kind
-   *   (capture/course), owner, the optional z span, a polygon<->circle shape toggle (Editor.geometry.circleFromPolygon/polygonFromCircle), then
+   *   (capture/course/flag), owner, the optional z span, a polygon<->circle shape toggle (Editor.geometry.circleFromPolygon/polygonFromCircle), then
    *   the shape's own fields. */
   function renderCaptureZonePanel(record) {
     var nameInput = document.createElement("input");
@@ -1654,7 +1662,7 @@
       updateSelectedRecord(function (r) { r.name = nameInput.value; return r; });
     });
     addField("name", nameInput);
-    addSelectField("kind", ["capture", "course"], record.kind === "course" ? "course" : "capture", function (v) {
+    addSelectField("kind", ["capture", "course", "flag"], record.kind, function (v) {
       updateSelectedRecord(function (r) { r.kind = v; return r; });
     });
     addNumberField("owner", record.owner, function (v) { updateSelectedRecord(function (r) { r.owner = Math.round(v); return r; }); });
@@ -1670,6 +1678,7 @@
   }
 
   function renderObjectivePanel(record) {
+    renderZoneLinkField(record, "(no zone)");
     addNumberField("team", record.team, function (v) { updateSelectedRecord(function (r) { r.team = Math.round(v); return r; }); });
     ["x", "y", "z"].forEach(function (axis, i) {
       addNumberField("position " + axis, record.position_mm[i], function (v) {

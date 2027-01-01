@@ -13,10 +13,11 @@ std::uint8_t effectiveSpawnZoneTeam(GameMap const& map, std::span<std::uint8_t c
     if (spawn_zone.zone_index == k_spawn_zone_unlinked) return spawn_zone.team_id;
 
     std::size_t const zone_index = static_cast<std::size_t>(spawn_zone.zone_index);
-    std::uint8_t const owner =
-        zone_owners.empty() ? map.zones[zone_index].owner_team : zone_owners[zone_index];
+    MapZone const& zone = map.zones[zone_index];
+    std::uint8_t const owner = zone_owners.empty() ? zone.owner_team : zone_owners[zone_index];
     if (owner == k_zone_closed) return k_zone_closed;
     if (spawn_zone.team_id != 0) return spawn_zone.team_id;
+    if (zone.kind == MapZoneKind::k_flag && owner == 0) return k_zone_neutral;
     return owner;
 }
 

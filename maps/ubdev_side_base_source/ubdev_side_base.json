@@ -1,0 +1,133 @@
+{
+  "name": "ubdev_side_base",
+  "cell_size_mm": 2000,
+  "layers": [
+    {
+      "heightmap": "ubdev_side_base_layer0.png",
+      "z_zero_mm": 0,
+      "z_step_mm": 1
+    }
+  ],
+  "structure_outline_color": [
+    0,
+    0,
+    0,
+    1
+  ],
+  "structures": [
+    {
+      "kind": "box",
+      "center_mm": [
+        -15000,
+        -95000,
+        3000
+      ],
+      "half_mm": [
+        4000,
+        4000,
+        3000
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        15000,
+        95000,
+        3000
+      ],
+      "half_mm": [
+        4000,
+        4000,
+        3000
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        85000,
+        0,
+        3000
+      ],
+      "half_mm": [
+        2000,
+        8000,
+        3000
+      ]
+    }
+  ],
+  "zones": [
+    {
+      "shape": "circle",
+      "center_mm": [
+        75000,
+        0
+      ],
+      "radius_mm": 20000,
+      "kind": "flag",
+      "name": "side base"
+    }
+  ],
+  "spawn_zones": [
+    {
+      "shape": "circle",
+      "center_mm": [
+        0,
+        -90000
+      ],
+      "radius_mm": 25000,
+      "team": 1
+    },
+    {
+      "shape": "circle",
+      "center_mm": [
+        0,
+        90000
+      ],
+      "radius_mm": 25000,
+      "team": 2
+    },
+    {
+      "shape": "circle",
+      "center_mm": [
+        75000,
+        0
+      ],
+      "radius_mm": 15000,
+      "team": 0,
+      "zone": 0
+    }
+  ],
+  "objectives": [
+    {
+      "kind": "flag_stand",
+      "team": 1,
+      "position_mm": [
+        0,
+        -80000,
+        0
+      ]
+    },
+    {
+      "kind": "flag_stand",
+      "team": 2,
+      "position_mm": [
+        0,
+        80000,
+        0
+      ]
+    },
+    {
+      "kind": "flag_stand",
+      "team": 0,
+      "position_mm": [
+        65000,
+        0,
+        0
+      ],
+      "zone": 0
+    }
+  ],
+  "modes": [
+    "two_flag"
+  ]
+}

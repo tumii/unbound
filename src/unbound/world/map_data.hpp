@@ -244,7 +244,7 @@ void buildRegionIndex(GameMap* map);
 /// \detail The low 16 bits stay 0x4D56, so the word's first byte (read little-endian) is 0x56 and
 ///   its second 0x4D. A file without the version word had its flag-modes byte (0 to 3) and a
 ///   spawn-layer presence byte (0 or 1) there, so no such file matches any version.
-inline constexpr std::uint32_t k_map_format_version = 0x0001'4D56;
+inline constexpr std::uint32_t k_map_format_version = 0x0002'4D56;
 
 /// \brief How to rebuild the baked maps after a format change; ends every format-version
 ///   mismatch message and the map-load failure hints.
@@ -266,6 +266,7 @@ inline constexpr char k_map_rebake_hint[] =
 ///   the sample index. Throws when a callout's name count exceeds k_max_callout_name_bytes or its
 ///   vertex count exceeds k_max_callout_vertices. Throws on:
 ///   - a structure kind byte that is no StructureKind: message contains "unknown structure kind";
+///   - a zone kind byte that is no MapZoneKind (>= k_map_zone_kind_count): "unknown zone kind";
 ///   - a structure surface byte that is no StructureSurface: "unknown structure surface";
 ///   - a feature count greater than the structure count (checked before reading the features):
 ///     "bad feature";
@@ -312,6 +313,7 @@ void dropSkyboxPixels(GameMap& map);
 /// \detail Used by map generation tools, not by the running game. Every StructurePrimitive field,
 ///   including the render-only grid_offset_x/y/z_mm, start_joined and end_joined, and the pipe
 ///   fields slope, bend_radius_mm and bend_rad, round-trips through saveMap/loadMap; so does every
+///   MapObjective field, `zone_index` included (written directly after `team_id`); so does every
 ///   MapSign field (signs follow the objectives in the file), `yaw_rad` absent or present; so does
 ///   every TerrainPaint field (paints follow the signs); so does every MapCallout field (callouts
 ///   follow the terrain paints). Every StructurePrimitive field round-trips, `surface` included,

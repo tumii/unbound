@@ -23,9 +23,17 @@ namespace unbound {
 // which the bake validates -- k_spectator_team is never a valid binding.
 
 /// \brief What a zone is for: `k_capture` is an area a mode can hand to a team (JSON "capture");
-///   `k_course` is a named place the tutorial reacts to (JSON "course") and no mode reads.
-enum class MapZoneKind : std::uint8_t { k_capture = 0, k_course = 1 };
-inline constexpr std::size_t k_map_zone_kind_count = 2;
+///   `k_course` is a named place the tutorial reacts to (JSON "course") and no mode reads; `k_flag`
+///   is an area owned by the team that brought its flag home (JSON "flag").
+/// \detail A `k_flag` zone is authored without an owner. Its flag is the one flag stand linked to
+///   it (`MapObjective::zone_index`).
+enum class MapZoneKind : std::uint8_t { k_capture = 0, k_course = 1, k_flag = 2 };
+inline constexpr std::size_t k_map_zone_kind_count = 3;
+
+/// \brief What effectiveSpawnZoneTeam returns for a spawn zone whose `k_flag` zone nobody owns.
+/// \detail Never authored, never an entry of a zone-owner vector, never on the wire. No agent has
+///   this team id, so zoneTeamServes(k_zone_neutral, t) is true for t == k_merc_team only.
+inline constexpr std::uint8_t k_zone_neutral = 254;
 
 /// \brief A vertical extent in world millimetres, inclusive on both ends (JSON "z_span_mm":
 ///   [min, max]).
@@ -42,7 +50,8 @@ inline constexpr std::int32_t k_spawn_zone_unlinked = -1;
 ///   (0 = neutral), a name unique within the map (what a mode and the editor call it) and an
 ///   optional vertical span.
 /// \detail `k_course` zones are read by the tutorial alone; no mode reads them (the slice-wars
-///   contract rejects a map carrying one). `z_span` absent = unbounded in z.
+///   contract rejects a map carrying a zone of any kind but `k_capture`). `z_span` absent =
+///   unbounded in z.
 struct MapZone {
     PlanShape footprint;
     MapZoneKind kind = MapZoneKind::k_capture;
@@ -57,6 +66,8 @@ struct MapZone {
 /// picked point alone. `zone_index >= 0` links it to `GameMap::zones[zone_index]`: the zone gates
 ///   it (a closed zone serves nobody) and, when `team_id == 0`, the zone's owner is the team it
 ///   serves; a numbered `team_id` serves that team while the zone is open (effectiveSpawnZoneTeam).
+///   Linked to a `k_flag` zone, its `team_id` is 0 (the bake guarantees it) and it serves no
+///   numbered team while nobody owns that zone.
 ///   MERC (team 0) may use every zone that is not closed (zoneTeamServes).
 ///   `k_spawn_zone_unlinked` keeps today's meaning of `team_id` alone. `z_span` present: a spawn
 ///   standing anywhere in this footprint stands on the highest spawnSurfaceHeight candidate (the
@@ -75,8 +86,9 @@ struct SpawnZone {
 ///   disagree about which zones are yours. A closed zone (`zone_team == k_zone_closed`) serves
 ///   nobody. An unbound zone (`zone_team == 0`) serves every team. MERC (`team_id ==
 ///   k_merc_team`, every agent of a teamless mode: ffa, roam) is served by every zone that is not
-///   closed. Otherwise a zone serves only its own team. The team-id form is what a renderer
-///   holding a zone's colour (but not its footprint) asks.
+///   closed. Otherwise a zone serves only its own team. An unowned flag zone (`zone_team ==
+///   k_zone_neutral`) therefore serves MERC and no numbered team. The team-id form is what a
+///   renderer holding a zone's colour (but not its footprint) asks.
 [[nodiscard]] constexpr bool zoneTeamServes(std::uint8_t zone_team, std::uint8_t team_id) {
     if (zone_team == k_zone_closed) return false;
     return zone_team == 0 || team_id == k_merc_team || zone_team == team_id;
@@ -94,8 +106,9 @@ struct GameMap;
 ///   `owner` be `zone_owners[zone_index]` when `zone_owners` is non-empty (a mode's live
 ///   ownership, one byte per zone in map order), else the zone's authored `owner_team`. Then:
 ///   `owner == k_zone_closed` -> `k_zone_closed` (serves nobody: zoneTeamServes is false for
-///   every team); else `spawn_zone.team_id != 0` -> `spawn_zone.team_id`; else `owner`. 0 means
-///   "serves every team" as for zoneTeamServes.
+///   every team); else `spawn_zone.team_id != 0` -> `spawn_zone.team_id`; else the zone's kind is
+///   `k_flag` and `owner == 0` -> `k_zone_neutral` (serves MERC and no numbered team); else
+///   `owner`. 0 means "serves every team" as for zoneTeamServes.
 /// \pre spawn_zone_index < map.spawn_zones.size(); a linked zone_index < map.zones.size() (the
 ///   bake guarantees it); zone_owners is empty or has exactly map.zones.size() entries.
 [[nodiscard]] std::uint8_t effectiveSpawnZoneTeam(GameMap const& map,
@@ -124,21 +137,27 @@ enum class SpawnPickRefusal : std::uint8_t {
 };
 
 /// \brief What an objective placement is for.
-/// \detail Declared so the map format is ready for the capture modes; nothing
-/// reads it yet.
+/// \detail `k_flag_stand` is where a flag stands at home: the flag modes seed their flags from
+///   these.
 enum class ObjectiveKind : std::uint8_t {
     k_flag_stand = 0,
 };
 
-/// \brief One authored objective: a point placement (world millimetres, map
-/// center at (0, 0)) owned by a team.
-/// \detail Every map in the game declares an empty list.
+/// \brief `MapObjective::zone_index` for an objective that belongs to no zone.
+inline constexpr std::int32_t k_objective_unlinked = -1;
+
+/// \brief One authored objective: a point placement (world millimetres, map center at (0, 0))
+///   owned by a team.
+/// \detail `zone_index >= 0` links a team-0 flag stand to the `k_flag` zone
+///   `GameMap::zones[zone_index]`: its flag is the one that captures the zone (the bake guarantees
+///   the index, the kind and the team).
 struct MapObjective {
     ObjectiveKind kind = ObjectiveKind::k_flag_stand;
     std::uint8_t team_id = 0;
     double x_mm = 0.0;
     double y_mm = 0.0;
     double z_mm = 0.0;
+    std::int32_t zone_index = k_objective_unlinked;
 };
 
 /// \brief The flag-stand objectives of `map.objectives`, in their authored order; empty when the

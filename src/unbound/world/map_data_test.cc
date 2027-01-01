@@ -277,12 +277,52 @@ TEST(MapDataTest, LoadRejectsUnknownZoneKindByte) {
     GameMap map = makeMap();
     MapZone bad;
     bad.name = "bad";
-    bad.kind = static_cast<MapZoneKind>(2);  // >= k_map_zone_kind_count (2)
+    bad.kind = static_cast<MapZoneKind>(k_map_zone_kind_count);  // the first byte past the enum
     map.zones.push_back(bad);
 
     std::string const path = tempPath("bad_zone_kind.map.ubd");
     saveMap(map, path);
-    EXPECT_THROW(loadMap(path), std::runtime_error);
+    std::string message;
+    try {
+        (void)loadMap(path);
+    } catch (std::runtime_error const& e) {
+        message = e.what();
+    }
+    EXPECT_NE(message.find("unknown zone kind"), std::string::npos) << message;
+}
+
+TEST(MapDataTest, RoundTripPreservesAFlagZoneAndEveryFieldOfLinkedAndUnlinkedObjectives) {
+    GameMap map = makeMap();
+    for (char const* name : {"side", "other side"}) {
+        MapZone zone;
+        zone.name = name;
+        zone.kind = MapZoneKind::k_flag;
+        map.zones.push_back(zone);
+    }
+    map.objectives = {
+        MapObjective{ObjectiveKind::k_flag_stand, 0, 1000.5, -2000.25, 300.125, 1},
+        MapObjective{ObjectiveKind::k_flag_stand, 1, -4000.0, 5000.0, -6.5, k_objective_unlinked},
+        MapObjective{ObjectiveKind::k_flag_stand, 0, 7000.0, 8000.0, 9.75, 0},
+        MapObjective{ObjectiveKind::k_flag_stand, 2, 0.0, -1.0, 2.0, k_objective_unlinked},
+    };
+
+    std::string const path = tempPath("objective_links.map.ubd");
+    saveMap(map, path);
+    GameMap const loaded = loadMap(path);
+
+    ASSERT_EQ(loaded.zones.size(), 2u);
+    EXPECT_EQ(loaded.zones[0].kind, MapZoneKind::k_flag);
+    EXPECT_EQ(loaded.zones[1].kind, MapZoneKind::k_flag);
+    ASSERT_EQ(loaded.objectives.size(), map.objectives.size());
+    for (std::size_t i = 0; i < map.objectives.size(); ++i) {
+        SCOPED_TRACE(i);
+        EXPECT_EQ(loaded.objectives[i].kind, map.objectives[i].kind);
+        EXPECT_EQ(loaded.objectives[i].team_id, map.objectives[i].team_id);
+        EXPECT_EQ(loaded.objectives[i].x_mm, map.objectives[i].x_mm);
+        EXPECT_EQ(loaded.objectives[i].y_mm, map.objectives[i].y_mm);
+        EXPECT_EQ(loaded.objectives[i].z_mm, map.objectives[i].z_mm);
+        EXPECT_EQ(loaded.objectives[i].zone_index, map.objectives[i].zone_index);
+    }
 }
 
 TEST(PlayBoundsTest, BoundsContainInsideAndEdgesAndOutside) {

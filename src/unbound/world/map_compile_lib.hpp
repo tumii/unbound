@@ -306,9 +306,10 @@ struct LayerImage {
 /// to both shapes. A top-level "zones" array
 /// (optional; absent leaves `spec.zones` empty) holds objects of the plan-shape keys
 /// (`parsePlanShape`'s "shape" vocabulary) plus a required `"kind"` (`"capture"` ->
-/// MapZoneKind::k_capture or `"course"` -> k_course; `zone.kind: missing required field "kind"`
-/// when absent, `zone.kind: unknown value "..." (expected capture|course)` when present but
-/// wrong), an optional `"z_span_mm"` (`[min, max]`, two numbers -> MapZone::z_span; absent ->
+/// MapZoneKind::k_capture, `"course"` -> k_course or `"flag"` -> k_flag; `zone.kind: missing
+/// required field "kind"` when absent, `zone.kind: unknown value "..." (expected
+/// capture|course|flag)` when present but wrong), an optional `"z_span_mm"` (`[min, max]`,
+/// two numbers -> MapZone::z_span; absent ->
 /// nullopt; `zone.z_span_mm: expected [min, max]` when not a two-element array; ordering is NOT
 /// checked here, see bakeMap), an optional `"owner"` (a team
 /// id in [0, k_max_teams], default 0, `zone.owner: ... is not a team id in [0, N]` otherwise) and
@@ -318,6 +319,11 @@ struct LayerImage {
 /// entry it links to, `>= 0`, `spawn_zone.zone: must be >= 0` otherwise; absent leaves it
 /// unlinked) alongside its existing `"team"`, and an optional `"z_span_mm"` (`[min, max]` ->
 /// SpawnZone::z_span, same shape rule, message `spawn_zone.z_span_mm: expected [min, max]`).
+/// Each `objectives[i]` object may also carry an integer `"zone"` (the index of the `"zones"` entry
+/// it links to -> MapObjective::zone_index; absent leaves it `k_objective_unlinked`): a negative
+/// one fails `objective.zone: must be >= 0`, a non-integer (1.5, a string) fails `objective.zone:
+/// expected an integer`. Whether the index exists and the zone is a flag zone is checked by
+/// bakeMap.
 /// A structure of kind "frustum" requires "bottom_radius_mm" (> 0, `structure.bottom_radius_mm
 /// must be > 0`), "top_radius_mm" (>= 0, `structure.top_radius_mm must be >= 0`) and
 /// "half_height_mm" (> 0, `structure.half_height_mm must be > 0`), mapped to radius_mm,
@@ -605,7 +611,16 @@ inline constexpr double k_span_cut_slack_mm = 2.0;
 /// in validateSpawnZones; a mirrored spawn-zone copy keeps its span). Each spawn zone's
 /// `zone_index` is then checked against `map.zones.size()` (unlinked
 /// (`k_spawn_zone_unlinked`) always passes; else "bake: spawn_zone N links zone M, but the map
-/// declares K zones" when out of range) alongside its existing team/footprint/anchor checks.
+/// declares K zones" when out of range) alongside its existing team/footprint/anchor checks. The N
+/// of a spawn-zone message indexes the baked list `map.spawn_zones`: each authored spawn zone in
+/// manifest order, followed directly by its reflected copies when its placement has `mirror` set
+/// (across x = 0, then across y = 0, then across both, each only when the map mirrors that way).
+/// A copy has a reflected footprint and keeps its original's team, z_span and `zone_index`. So N is
+/// the manifest index as long as no earlier spawn zone was copied. Each objective's team is checked
+/// next, in order (above k_max_teams fails "bake: objective J names team T, outside [0, 4]", the 4
+/// being k_max_teams). That objective's `zone_index` is then checked like a spawn zone's, before
+/// its extent check (`k_objective_unlinked` always passes; else "bake: objective J links zone M,
+/// but the map declares K zones").
 /// `spec.play_bounds`/`spec.bounds_style` are copied onto the map (bounds_style verbatim); when
 /// play_bounds is set its boundsAabb must lie within the mirror-expanded extent, inclusive (else
 /// "bake: play_bounds lies outside the map extent"), and every spawn-zone anchor, zone anchor
@@ -614,9 +629,21 @@ inline constexpr double k_span_cut_slack_mm = 2.0;
 /// "bake: objective N stands outside the play bounds") -- checked before transformMapOrientation,
 /// in the authored (pre-flip/rotate) frame. `map.flag_modes = spec.flag_modes`, validated after
 /// the objective play-bounds check against the objectives: one_flag set and no
-/// k_flag_stand with team 0 fails `bake: modes one_flag needs a team-0 flag stand`; two_flag set
+/// k_flag_stand with team 0 that links no zone fails `bake: modes one_flag needs a team-0 flag
+/// stand` (a stand linked to a zone does not count); two_flag set
 /// and no team-1 or no team-2 k_flag_stand fails `bake: modes two_flag needs a team-1 and a team-2
-/// flag stand`. Flag stands without a declared mode are allowed. `map.signs = spec.signs` (never
+/// flag stand`. Flag stands without a declared mode are allowed. Directly after the flag-mode check
+/// the flag zones are validated; the first failure in this order is reported:
+/// 1. objectives in order, each: linked to a zone that is not k_flag -> `bake: objective J links
+///    zone M, which is not of kind flag`; linked with team != 0 -> `bake: objective J links a zone,
+///    so its team must be 0`.
+/// 2. spawn zones in baked order (copies included, I as N above): linked to a k_flag zone with
+///    team != 0 -> `bake: spawn_zone I links the flag zone M, so its team must be 0`.
+/// 3. k_flag zones in order, each: owner != 0 -> `bake: zone M of kind flag must have owner 0`;
+///    flag_modes.two_flag not set -> `bake: zone M of kind flag needs modes two_flag`; linked flag
+///    stands != 1 -> `bake: zone M of kind flag needs exactly one linked flag stand, has K`; no
+///    linked spawn zone -> `bake: zone M of kind flag has no linked spawn zone`.
+/// `map.signs = spec.signs` (never
 /// mirror-expanded), each validated before transformMapOrientation, failing `manifest.signs[<i>]:
 /// <reason>` with the first that applies: a k_text sign's text empty ("text is empty") or holding a
 /// byte outside printable ASCII other than '\n' ("text holds a character outside printable ASCII");
@@ -951,9 +978,11 @@ QuantizedLayer quantizeLayer(MapLayer const& layer);
 ///   from `StructureStyle{}`'s and `fill_color` where it differs or where neither of the other
 ///   two is emitted (so an all-default style still re-parses as styled); an unstyled region emits
 ///   none of the three. Each `spec.zones[i]` emits its footprint keys, `"kind"`, `"name"`, and
-///   `"owner"` only when non-zero, `"kind"` as `"capture"` or `"course"`, and `"z_span_mm"` `[min,
-///   max]` only when set; each linked spawn zone emits `"zone"` (its `zone_index`) alongside its
-///   `"team"`, and every spawn zone emits `"z_span_mm"` only when set. A layer whose
+///   `"owner"` only when non-zero, `"kind"` as `"capture"`, `"course"` or `"flag"`, and
+///   `"z_span_mm"` `[min, max]` only when set; each linked spawn zone emits `"zone"` (its
+///   `zone_index`) alongside its `"team"`, and every spawn zone emits `"z_span_mm"` only when set;
+///   each objective emits `"zone"` (its `zone_index`) only when linked. Both links and every zone
+///   kind re-parse equal. A layer whose
 ///   LayerSource::bounded is set writes `"bounded": true` (after `"z_step_mm"`); an unbounded
 ///   layer writes nothing for it. A non-empty `spec.terrain_paints` writes `"terrain_paints"`:
 ///   per paint `"layers"` ascending, `"points_mm"`, `"arc_deg"` only when some sweep is nonzero,
@@ -1002,8 +1031,9 @@ void writeHeightmapPng(std::string const& path, LayerImage const& image);
 /// `map.structures[i].style` differs from `map.structure_style`'s. Each region's `style`
 /// exports with it (serializeManifest's region colour rule). Zones, spawn zones and
 /// objectives also export 1:1 in map order: each zone with its footprint, kind
-/// ("capture"/"course"), owner, name and z_span; each spawn zone with its footprint, team, zone
-/// link and z_span, unmirrored (default placement, no "mirror" key); each objective verbatim.
+/// ("capture"/"course"/"flag"), owner, name and z_span; each spawn zone with its footprint,
+/// team, zone link and z_span, unmirrored (default placement, no "mirror" key); each objective
+/// verbatim, its zone link included.
 /// Signs export 1:1 in map order as "signs" entries (serializeManifest writes the content key,
 /// "show" for a weapon or suit, "prefix" for a weapon or suit name sign with non-empty text,
 /// "position_mm", "height_mm", "yaw_deg" when set (yaw_rad in

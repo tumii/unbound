@@ -539,6 +539,16 @@ py_test(
     main = "ubdev_carve_slope_source/gen_carve_slope.py",
 )
 
+# The checked-in side_base outputs are what gen_side_base.py writes, byte for byte.
+py_test(
+    name = "side_base_gen_check_test",
+    srcs = ["ubdev_side_base_source/gen_side_base.py"],
+    args = ["--check"],
+    data = glob(["ubdev_side_base_source/ubdev_side_base*"]),
+    legacy_create_init = False,
+    main = "ubdev_side_base_source/gen_side_base.py",
+)
+
 # The checked-in ski_school outputs are what gen_ski_school.py writes, byte for byte.
 py_test(
     name = "ski_school_gen_check_test",

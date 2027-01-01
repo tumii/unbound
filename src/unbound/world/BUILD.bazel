@@ -1414,6 +1414,19 @@ cc_test(
     ],
 )
 
+# Flag zones in the manifest, the bake checks and their order, and the round trips.
+cc_test(
+    name = "map_flag_zones_test",
+    srcs = ["map_flag_zones_test.cc"],
+    deps = [
+        ":map_compile_lib",
+        ":map_data",
+        "//unbound/game:game_mode",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "map_layer_keys_test",
     srcs = ["map_layer_keys_test.cc"],

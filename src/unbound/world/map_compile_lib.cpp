@@ -470,12 +470,13 @@ SpawnZone parseSpawnZone(json const& z, std::vector<RegionPoint>* points) {
     return out;
 }
 
-/// \brief Parses a zone's "kind" value: "capture" or "course".
+/// \brief Parses a zone's "kind" value: "capture", "course" or "flag".
 /// \throws via fail() on any other value.
 MapZoneKind parseMapZoneKind(std::string const& text) {
     if (text == "capture") return MapZoneKind::k_capture;
     if (text == "course") return MapZoneKind::k_course;
-    fail("zone.kind: unknown value \"" + text + "\" (expected capture|course)");
+    if (text == "flag") return MapZoneKind::k_flag;
+    fail("zone.kind: unknown value \"" + text + "\" (expected capture|course|flag)");
 }
 
 /// \brief Parses one "zones" entry: the footprint keys parsePlanShape reads for its own "shape"
@@ -520,7 +521,8 @@ ObjectiveKind parseObjectiveKind(std::string const& text) {
 
 MapObjective parseObjective(json const& o, ObjectivePlacement* placement) {
     for (auto const& [key, value] : o.items()) {
-        if (key != "kind" && key != "team" && key != "position_mm" && key != "ground_relative") {
+        if (key != "kind" && key != "team" && key != "position_mm" && key != "ground_relative" &&
+            key != "zone") {
             fail("objective: unknown field \"" + key + "\"");
         }
     }
@@ -534,6 +536,11 @@ MapObjective parseObjective(json const& o, ObjectivePlacement* placement) {
     out.y_mm = pos[1];
     out.z_mm = pos[2];
     placement->ground_relative = optBool(o, "ground_relative", false, "objective.ground_relative");
+    if (o.contains("zone")) {
+        std::int64_t const zone_index = readInteger(o.at("zone"), "objective.zone");
+        if (zone_index < 0) fail("objective.zone: must be >= 0");
+        out.zone_index = static_cast<std::int32_t>(zone_index);
+    }
     return out;
 }
 
@@ -2424,10 +2431,19 @@ void validateZones(GameMap const& map) {
     }
 }
 
+/// \brief Fails the bake when `zone_index` is not an index into `map.zones`; `where` names the
+///   linking record in the message.
+void validateZoneLink(GameMap const& map, std::int32_t zone_index, std::string const& where) {
+    if (zone_index < 0 || static_cast<std::size_t>(zone_index) >= map.zones.size()) {
+        fail("bake: " + where + " links zone " + std::to_string(zone_index) +
+             ", but the map declares " + std::to_string(map.zones.size()) + " zones");
+    }
+}
+
 // Spawn zones and objectives: a well-formed footprint that reaches the map, a
-// real team binding, and an anchor the selection actually lands on -- a zone
-// whose representative point falls outside its own footprint would spawn a
-// player next to it rather than in it, so it is rejected here.
+// real team binding, a link to a declared zone, and an anchor the selection
+// actually lands on -- a zone whose representative point falls outside its own footprint would
+// spawn a player next to it rather than in it, so it is rejected here.
 void validateSpawnZones(GameMap const& map) {
     for (std::size_t i = 0; i < map.spawn_zones.size(); ++i) {
         SpawnZone const& z = map.spawn_zones[i];
@@ -2442,12 +2458,7 @@ void validateSpawnZones(GameMap const& map) {
         if (!pointInOrOnPlanShape(map, z.footprint, anchor.x_mm, anchor.y_mm)) {
             fail("bake: " + where + " has its anchor outside its own footprint");
         }
-        if (z.zone_index != k_spawn_zone_unlinked) {
-            if (z.zone_index < 0 || static_cast<std::size_t>(z.zone_index) >= map.zones.size()) {
-                fail("bake: " + where + " links zone " + std::to_string(z.zone_index) +
-                     ", but the map declares " + std::to_string(map.zones.size()) + " zones");
-            }
-        }
+        if (z.zone_index != k_spawn_zone_unlinked) validateZoneLink(map, z.zone_index, where);
     }
 
     double const half_w_mm = map.width_m * 1000.0 / 2.0;
@@ -2459,6 +2470,7 @@ void validateSpawnZones(GameMap const& map) {
             fail("bake: " + where + " names team " + std::to_string(static_cast<int>(o.team_id)) +
                  ", outside [0, " + std::to_string(static_cast<int>(k_max_teams)) + "]");
         }
+        if (o.zone_index != k_objective_unlinked) validateZoneLink(map, o.zone_index, where);
         if (std::abs(o.x_mm) > half_w_mm || std::abs(o.y_mm) > half_h_mm) {
             fail("bake: " + where + " stands outside the map extent");
         }
@@ -2602,18 +2614,63 @@ void validatePlayBounds(GameMap const& map) {
 }
 
 /// \brief Fails the bake when a declared flag mode lacks the flag stands it needs.
-/// \detail one_flag needs a team-0 k_flag_stand; two_flag a team-1 and a team-2 one. Stands
-///   without a declared mode pass.
+/// \detail one_flag needs a team-0 k_flag_stand that links no zone; two_flag a team-1 and a team-2
+///   one. Stands without a declared mode pass.
 void validateFlagModes(GameMap const& map) {
     std::array<bool, 3> has_team{};
     for (MapObjective const& o : map.objectives) {
-        if (o.kind == ObjectiveKind::k_flag_stand && o.team_id < 3) has_team[o.team_id] = true;
+        if (o.kind != ObjectiveKind::k_flag_stand || o.team_id >= 3) continue;
+        if (o.team_id == 0 && o.zone_index != k_objective_unlinked) continue;
+        has_team[o.team_id] = true;
     }
     if (map.flag_modes.one_flag && !has_team[0]) {
         fail("bake: modes one_flag needs a team-0 flag stand");
     }
     if (map.flag_modes.two_flag && (!has_team[1] || !has_team[2])) {
         fail("bake: modes two_flag needs a team-1 and a team-2 flag stand");
+    }
+}
+
+/// \brief Fails the bake when a `k_flag` zone or a link to one is incomplete or contradictory.
+/// \detail First failure in this order: every linked objective, in order (its zone is a flag zone,
+///   its team is 0); every spawn zone linked to a flag zone, in order (its team is 0); every flag
+///   zone, in order (owner 0, two_flag offered, exactly one linked flag stand, at least one linked
+///   spawn zone).
+/// \pre Every link is an index into `map.zones` (validateSpawnZones); `map.flag_modes` is set.
+void validateFlagZones(GameMap const& map) {
+    for (std::size_t i = 0; i < map.objectives.size(); ++i) {
+        MapObjective const& o = map.objectives[i];
+        if (o.zone_index == k_objective_unlinked) continue;
+        std::string const where = "objective " + std::to_string(i);
+        if (map.zones[static_cast<std::size_t>(o.zone_index)].kind != MapZoneKind::k_flag) {
+            fail("bake: " + where + " links zone " + std::to_string(o.zone_index) +
+                 ", which is not of kind flag");
+        }
+        if (o.team_id != 0) fail("bake: " + where + " links a zone, so its team must be 0");
+    }
+    for (std::size_t i = 0; i < map.spawn_zones.size(); ++i) {
+        SpawnZone const& z = map.spawn_zones[i];
+        if (z.zone_index == k_spawn_zone_unlinked || z.team_id == 0) continue;
+        if (map.zones[static_cast<std::size_t>(z.zone_index)].kind != MapZoneKind::k_flag) continue;
+        fail("bake: spawn_zone " + std::to_string(i) + " links the flag zone " +
+             std::to_string(z.zone_index) + ", so its team must be 0");
+    }
+    for (std::size_t i = 0; i < map.zones.size(); ++i) {
+        MapZone const& zone = map.zones[i];
+        if (zone.kind != MapZoneKind::k_flag) continue;
+        std::string const where = "bake: zone " + std::to_string(i) + " of kind flag";
+        auto const links_zone = [i](auto const& record) {
+            return record.zone_index == static_cast<std::int32_t>(i);
+        };
+        if (zone.owner_team != 0) fail(where + " must have owner 0");
+        if (!map.flag_modes.two_flag) fail(where + " needs modes two_flag");
+        auto const stands = std::ranges::count_if(map.objectives, links_zone);
+        if (stands != 1) {
+            fail(where + " needs exactly one linked flag stand, has " + std::to_string(stands));
+        }
+        if (std::ranges::none_of(map.spawn_zones, links_zone)) {
+            fail(where + " has no linked spawn zone");
+        }
     }
 }
 
@@ -2919,6 +2976,9 @@ json zoneToJson(MapZone const& z, std::vector<RegionPoint> const& points) {
         case MapZoneKind::k_course:
             j["kind"] = "course";
             break;
+        case MapZoneKind::k_flag:
+            j["kind"] = "flag";
+            break;
     }
     if (z.owner_team != 0) j["owner"] = static_cast<std::int64_t>(z.owner_team);
     j["name"] = z.name;
@@ -2963,6 +3023,9 @@ json objectiveToJson(MapObjective const& o) {
     }
     j["team"] = static_cast<std::int64_t>(o.team_id);
     j["position_mm"] = {o.x_mm, o.y_mm, o.z_mm};
+    if (o.zone_index != k_objective_unlinked) {
+        j["zone"] = static_cast<std::int64_t>(o.zone_index);
+    }
     return j;
 }
 
@@ -3948,6 +4011,7 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
     validatePlayBounds(map);
     map.flag_modes = spec.flag_modes;
     validateFlagModes(map);
+    validateFlagZones(map);
     map = transformMapOrientation(std::move(map), spec.flip_x, spec.rotate_quarter_turns);
 
     if (spec.skybox.has_value()) {
