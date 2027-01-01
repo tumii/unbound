@@ -71,6 +71,11 @@ TEST(DetectionQuartersTest, BothShippedSpheresGiveEveryCountAtTheirRingMidpoints
     }
 }
 
+TEST(ZoneStandDetectionTest, EachRangeIsHalfTheTeamStandsRange) {
+    EXPECT_EQ(k_zone_stand_detection.full_range * 2.0, k_flag_stand_detection.full_range);
+    EXPECT_EQ(k_zone_stand_detection.sparse_range * 2.0, k_flag_stand_detection.sparse_range);
+}
+
 TEST(QuartersOfGatheredTest, NothingOrNegativeGivesZero) {
     EXPECT_EQ(quartersOfGathered(0 * ns), 0);
     EXPECT_EQ(quartersOfGathered(std::int64_t{-1} * ns), 0);

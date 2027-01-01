@@ -38,10 +38,10 @@ namespace unbound {
 ///   (i64), u8 pivot_count`, then per live pivot (index below `pivot_count`) `u8 kind, u16
 ///   structure, u8 feature, i8 winding, i32 wrapped_urad, far_point (i32 per axis), owner_point
 ///   (i32 per axis)`; entries at or past `pivot_count` are not written and decode as
-///   `RopePivot{}`. A flag record ends with `plant_normal` as three `i16` (each component times
-///   `k_attach_normal_scale`, rounded), decoded as `i16 / k_attach_normal_scale` with no range
-///   check.
-inline constexpr std::uint8_t k_snapshot_format_version = 90;
+///   `RopePivot{}`. A flag record starts `u8 team_id, i16 zone_index, u8 phase, u8 owner_team` and
+///   ends with `plant_normal` as three `i16` (each component times `k_attach_normal_scale`,
+///   rounded), decoded as `i16 / k_attach_normal_scale` with no range check.
+inline constexpr std::uint8_t k_snapshot_format_version = 91;
 
 /// \brief The largest magnitude (mm) a decoded i64 length component may have: every point, offset
 ///   and length deserializeWorldState, deserializeWorldInput and deserializePlayerInput
@@ -167,6 +167,7 @@ enum class SnapshotSections : std::uint8_t {
 /// \pre agent ids in `state.agents` are unique.
 /// \pre with k_expiry_ticks: state.tick >= 0, every listed countdown >= 0 and
 ///   T + 2 * v <= INT64_MAX (a sim-produced state meets all three).
+/// \pre every flag's `spawn.zone_index` fits i16.
 std::vector<std::byte> serializeWorldState(WorldState const& state,
                                            SnapshotSections sections = SnapshotSections::k_full,
                                            WorldPresentation const* presentation = nullptr,
@@ -189,6 +190,7 @@ std::vector<std::byte> serializeWorldState(WorldState const& state,
 /// \pre `presentation != nullptr` when `sections` has `k_presentation`.
 /// \pre agent ids in `state.agents` are unique.
 /// \pre with k_expiry_ticks: as serializeWorldState.
+/// \pre every flag's `spawn.zone_index` fits i16.
 [[nodiscard]] SnapshotRecords snapshotRecords(WorldState const& state,
                                               SnapshotSections sections = SnapshotSections::k_full,
                                               WorldPresentation const* presentation = nullptr,
@@ -252,7 +254,11 @@ MovementConstraint deserializeMovementConstraint(std::vector<std::byte> const& b
 ///     `DeployableSpawn::team_id` and `ProjectileSpawn::owner_team`)
 ///   - a flag `FlagSpawn::team_id` byte above `k_max_teams` (0, the MERC flag, is valid; 255 is
 ///     not), message "deserialize: bad flag team_id"
+///   - a flag `FlagSpawn::zone_index` below `k_flag_no_zone`, message "deserialize: bad flag
+///     zone_index"
 ///   - a `FlagLive::phase` byte at/past `k_flag_phase_count`, message "deserialize: bad FlagPhase"
+///   - a `FlagLive::owner_team` byte above `k_max_teams`, message "deserialize: bad flag
+///     owner_team"
 ///   - a `AgentLive::look.aim_target` presence byte other than 0/1
 ///   - a `AgentLive::look.laser_mark` presence byte other than 0/1
 ///   - a decoded `AgentLive::look.view_pitch` or `AgentLive::melee.swing_pitch` outside

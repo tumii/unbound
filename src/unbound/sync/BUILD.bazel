@@ -470,6 +470,7 @@ cc_test(
         "//unbound/state:agent_presentation",
         "//unbound/state:controls",
         "//unbound/state:explosion",
+        "//unbound/state:flag",
         "//unbound/state:rubber_patch",
         "//unbound/state:world",
         "@googletest//:gtest",

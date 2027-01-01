@@ -47,11 +47,13 @@ struct PlacedSphere {
 
 /// \brief Every detection sphere of `side` in `world`.
 /// \pre every agent's `spawn.suit_type` valid.
-/// \detail Numbered side: first one `k_flag_stand_detection` at `flag.spawn.stand` per
-///   `world.flags` entry with `spawn.team_id == side.team_id` (whatever its phase), in
-///   `world.flags` order; then, for any side, one `k_agent_detection` at the capsule centre (feet
-///   + suit height / 2) of every agent of `world.agents` with `armor > 0` that is not a subject of
-///   `side`, in `world.agents` order. A teamless side has no stand sphere. Pure.
+/// \detail Numbered side: first one sphere at `flag.spawn.stand` per `world.flags` entry with
+///   `flagTeam(flag) == side.team_id` (whatever its phase), in `world.flags` order:
+///   `k_zone_stand_detection` for a zone flag (`isZoneFlag`), `k_flag_stand_detection` for every
+///   other; then, for any side, one `k_agent_detection` at the capsule centre (feet + suit height
+///   / 2) of every agent of `world.agents` with `armor > 0` that is not a subject of `side`, in
+///   `world.agents` order. A zone flag nobody owns gives no sphere to any side. A teamless side has
+///   no stand sphere. Pure.
 [[nodiscard]] std::vector<PlacedSphere> detectionSpheres(WorldState const& world,
                                                          KnowledgeSide side);
 
@@ -63,13 +65,15 @@ struct PlacedSphere {
 
 /// \brief The most quarters any sphere of `side` gives `target` in `world`.
 /// \pre every agent's `spawn.suit_type` valid.
-/// \detail Spheres: (a) for a numbered side, `k_flag_stand_detection` centred on
-///   `flag.spawn.stand` of every `world.flags` entry with `spawn.team_id == side.team_id`
-///   (whatever the flag's phase); (b) `k_agent_detection` centred on the capsule centre (feet +
-///   suit height / 2) of every agent of `world.agents` with `armor > 0` that is not a subject
-///   (`!isKnowledgeSubject(side, agent)`). Distance to `target`'s capsule centre, 3D Euclidean,
-///   each sphere giving `detectionQuarters(sphere, distance)`. A teamless side (`team_id == 0`)
-///   has no stand sphere. 0 when there is no sphere. Pure.
+/// \detail Spheres: (a) for a numbered side, one centred on `flag.spawn.stand` of every
+///   `world.flags` entry with `flagTeam(flag) == side.team_id` (whatever the flag's phase):
+///   `k_zone_stand_detection` for a zone flag (`isZoneFlag`), `k_flag_stand_detection` for every
+///   other, so a zone flag nobody owns gives no sphere to any side; (b) `k_agent_detection`
+///   centred on the capsule centre (feet + suit height / 2) of every agent of `world.agents` with
+///   `armor > 0` that is not a subject (`!isKnowledgeSubject(side, agent)`). Distance to
+///   `target`'s capsule centre, 3D Euclidean, each sphere giving `detectionQuarters(sphere,
+///   distance)`. A teamless side (`team_id == 0`) has no stand sphere. 0 when there is no sphere.
+///   Pure.
 [[nodiscard]] int sphereQuarters(WorldState const& world, KnowledgeSide side,
                                  PlayerState const& target);
 

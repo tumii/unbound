@@ -58,6 +58,23 @@ TEST(InitialFlagsTest, TwoFlagStandObjectivesYieldTwoHomeFlagsInOrder) {
     EXPECT_EQ(flags[1].live.return_remaining_ns, 0 * ns);
 }
 
+TEST(InitialFlagsTest, AFlagGetsItsStandsZoneAndNoOwner) {
+    GameMap map;
+    map.objectives = {
+        MapObjective{.kind = ObjectiveKind::k_flag_stand, .team_id = 0, .zone_index = 3},
+        MapObjective{.kind = ObjectiveKind::k_flag_stand, .team_id = 1},
+        MapObjective{.kind = ObjectiveKind::k_flag_stand, .team_id = 0}};
+
+    std::vector<FlagState> const flags = initialFlags(map);
+
+    ASSERT_EQ(flags.size(), 3u);
+    EXPECT_EQ(flags[0].spawn.team_id, 0);
+    EXPECT_EQ(flags[0].spawn.zone_index, 3);
+    EXPECT_EQ(flags[1].spawn.zone_index, k_flag_no_zone);
+    EXPECT_EQ(flags[2].spawn.zone_index, k_flag_no_zone);
+    for (FlagState const& flag : flags) EXPECT_EQ(flag.live.owner_team, 0);
+}
+
 // --- flagTouches ---
 
 FlagState flagAt(double x_mm, double y_mm, double z_mm) {

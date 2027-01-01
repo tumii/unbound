@@ -89,6 +89,68 @@ TEST(FlagHandleableTest, OwnFlagIsHandleableOnlyWhileDropped) {
     }
 }
 
+// --- zone flags ---
+
+FlagState zoneFlagOf(std::uint8_t owner, FlagPhase phase) {
+    FlagState f = flagOf(0, phase);
+    f.spawn.zone_index = 0;
+    f.live.owner_team = owner;
+    return f;
+}
+
+TEST(IsZoneFlagTest, OnlyAFlagWithAZoneIndexIsAZoneFlag) {
+    FlagState f = flagOf(0, FlagPhase::k_home);
+    f.spawn.zone_index = k_flag_no_zone;
+    EXPECT_FALSE(isZoneFlag(f));
+    for (std::int32_t const zone : {0, 7}) {
+        f.spawn.zone_index = zone;
+        EXPECT_TRUE(isZoneFlag(f)) << zone;
+    }
+}
+
+TEST(FlagTeamTest, ATeamFlagBelongsToItsTeamWhateverTheOwnerHolds) {
+    for (std::uint8_t team = 1; team <= 2; ++team) {
+        for (std::uint8_t owner = 0; owner <= 2; ++owner) {
+            FlagState f = flagOf(team, FlagPhase::k_home);
+            f.live.owner_team = owner;
+            EXPECT_EQ(flagTeam(f), team) << int{owner};
+        }
+    }
+}
+
+TEST(FlagTeamTest, ATeamZeroFlagBelongsToItsOwnerInEveryPhase) {
+    for (std::uint8_t owner = 0; owner <= 2; ++owner) {
+        for (FlagPhase const phase : k_all_phases) {
+            EXPECT_EQ(flagTeam(zoneFlagOf(owner, phase)), owner) << static_cast<int>(phase);
+        }
+    }
+}
+
+TEST(FlagIsOwnTest, AZoneFlagIsOwnExactlyToItsNumberedOwner) {
+    for (std::uint8_t owner = 0; owner <= 2; ++owner) {
+        for (std::uint8_t agent_team = 0; agent_team <= 2; ++agent_team) {
+            for (FlagPhase const phase : k_all_phases) {
+                EXPECT_EQ(flagIsOwn(zoneFlagOf(owner, phase), agent_team),
+                          agent_team != k_merc_team && agent_team == owner)
+                    << int{owner} << " " << int{agent_team} << " " << static_cast<int>(phase);
+            }
+        }
+    }
+}
+
+TEST(FlagHandleableTest, AZoneFlagsOwnerOnlyReturnsItEveryOtherTeamMayTakeIt) {
+    for (std::uint8_t owner = 0; owner <= 2; ++owner) {
+        for (std::uint8_t agent_team = 0; agent_team <= 2; ++agent_team) {
+            bool const is_owner = owner != 0 && agent_team == owner;
+            SCOPED_TRACE(::testing::Message() << int{owner} << " " << int{agent_team});
+            EXPECT_EQ(flagHandleable(zoneFlagOf(owner, FlagPhase::k_home), agent_team), !is_owner);
+            EXPECT_TRUE(flagHandleable(zoneFlagOf(owner, FlagPhase::k_dropped), agent_team));
+            EXPECT_FALSE(flagHandleable(zoneFlagOf(owner, FlagPhase::k_carried), agent_team));
+            EXPECT_FALSE(flagHandleable(zoneFlagOf(owner, FlagPhase::k_flying), agent_team));
+        }
+    }
+}
+
 TEST(FlagCarryVelocityCorrectionTest, ZeroInputsGiveZero) {
     Vec3<Speed> const zero = speedMmS(0, 0, 0);
     Vec3<Speed> const out = flagCarryVelocityCorrection(80.0 * kg, zero, zero, k_dt);

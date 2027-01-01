@@ -27,6 +27,7 @@
 #include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/explosion.hpp"
+#include "unbound/state/flag.hpp"
 #include "unbound/state/rubber_patch.hpp"
 #include "unbound/state/world.hpp"
 
@@ -758,6 +759,32 @@ TEST(AgentEntryCodingTest, ABaseDifferingOnlyInAnAgentTheTargetLacksStillDecodes
     for (AgentEntryCoding c : k_codings) {
         EXPECT_EQ(decodeRecordDelta(other, encodeRecordDelta(steps[5], target, c), c), target)
             << static_cast<int>(c);
+    }
+}
+
+// A capture changes only a zone flag's owner: the delta carries it, and a world decoded from the
+// rebuilt records has it.
+TEST(AgentEntryCodingTest, AChangedZoneFlagOwnerReachesTheReceiverThroughADelta) {
+    WorldState w = makeCrowd();
+    FlagState flag;
+    flag.spawn.team_id = 0;
+    flag.spawn.zone_index = 3;
+    w.flags = {flag, flag};
+    SnapshotRecords const base = snapshotRecords(w, k_net, nullptr, 1);
+    w.flags[1].live.owner_team = 2;
+    SnapshotRecords const target = snapshotRecords(w, k_net, nullptr, 1);
+    ASSERT_NE(base, target);
+
+    for (AgentEntryCoding c : k_codings) {
+        SCOPED_TRACE(static_cast<int>(c));
+        SnapshotRecords const rebuilt =
+            decodeRecordDelta(base, encodeRecordDelta(base, target, c), c);
+        WorldState const got = deserializeWorldState(joinSnapshotRecords(rebuilt));
+        ASSERT_EQ(got.flags.size(), 2U);
+        EXPECT_EQ(got.flags[0].live.owner_team, 0);
+        EXPECT_EQ(got.flags[1].live.owner_team, 2);
+        EXPECT_EQ(got.flags[0].spawn.zone_index, 3);
+        EXPECT_EQ(got.flags[1].spawn.zone_index, 3);
     }
 }
 

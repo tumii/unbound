@@ -66,7 +66,7 @@
 namespace unbound {
 namespace {
 
-constexpr std::uint64_t k_kernel_identity_hash = 0xa27bce140504434cULL;
+constexpr std::uint64_t k_kernel_identity_hash = 0x1b63e9ec9d7c7dc4ULL;
 
 constexpr std::uint64_t k_fnv_offset_basis = 0xcbf29ce484222325ULL;
 constexpr std::uint64_t k_fnv_prime = 0x100000001b3ULL;
@@ -584,7 +584,7 @@ TEST(KernelIdentityTest, ScenarioHashMatchesCommittedHash) {
     }
 }
 
-constexpr std::uint64_t k_ski_lock_identity_hash = 0xf4e7191e57183c9cULL;
+constexpr std::uint64_t k_ski_lock_identity_hash = 0x58afb3f98402b134ULL;
 
 constexpr std::array<suit::SuitType, 3> k_ski_suits = {
     suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};

@@ -313,6 +313,7 @@ cc_library(
         "//unbound/game:deployable",
         "//unbound/game:direct_hit",
         "//unbound/game:flag",
+        "//unbound/game:game_mode",
         "//unbound/game:loadout",
         "//unbound/game:rubber_patch",
         "//unbound/game:shield",
@@ -1468,6 +1469,32 @@ cc_test(
         "//unbound/state:flag",
         "//unbound/state:projectile",
         "//unbound/structure:structure_primitive",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Zone flags in physics/flag_step.hpp: capture, owner, grab, return and the events' zone index, plus
+# a capture run through stepWorld beside a world decoded from a snapshot every tick.
+cc_test(
+    name = "zone_flag_step_test",
+    srcs = ["zone_flag_step_test.cc"],
+    deps = [
+        ":sim",
+        ":types",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/testing:agent_fixtures",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world:map_data",
+        "//unbound/common:units",
+        "//unbound/game:arm_item",
+        "//unbound/game:flag",
+        "//unbound/game:shock",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:events",
+        "//unbound/state:flag",
         "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",

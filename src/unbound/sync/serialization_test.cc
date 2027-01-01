@@ -2329,9 +2329,71 @@ void appendFlag(std::vector<std::int64_t>& sig, FlagState const& f) {
     sig.push_back(f.live.velocity.z.numerical_value_in(mm / s));
     sig.push_back(static_cast<std::int64_t>(f.live.holder));
     sig.push_back(toNanos(f.live.return_remaining_ns));
+    sig.push_back(f.spawn.zone_index);
+    sig.push_back(f.live.owner_team);
+}
+
+// A zone flag of zone `zone_index` owned by `owner`.
+FlagState makeZoneFlag(std::int32_t zone_index, std::uint8_t owner) {
+    FlagState flag = makeFlagAlpha();
+    flag.spawn.team_id = 0;
+    flag.spawn.zone_index = zone_index;
+    flag.live.owner_team = owner;
+    return flag;
+}
+
+// The message deserializeWorldState throws for a snapshot holding `flag`; empty when it decodes.
+std::string flagDecodeError(FlagState const& flag) {
+    WorldState world = makeVariedWorld();
+    world.flags = {flag};
+    try {
+        (void)deserializeWorldState(serializeWorldState(world));
+    } catch (std::runtime_error const& e) {
+        return e.what();
+    }
+    return "";
 }
 
 }  // namespace
+
+// A flag's zone and owner survive a snapshot at both ends of their ranges, in every phase.
+TEST(SerializationTest, FlagZoneIndexAndOwnerTeamRoundTrip) {
+    for (std::int32_t const zone :
+         {k_flag_no_zone, 0, std::int32_t{std::numeric_limits<std::int16_t>::max()}}) {
+        for (std::uint8_t const owner : {std::uint8_t{0}, std::uint8_t{1}, k_max_teams}) {
+            WorldState world = makeVariedWorld();
+            for (std::size_t phase = 0; phase < k_flag_phase_count; ++phase) {
+                FlagState flag = makeZoneFlag(zone, owner);
+                flag.live.phase = static_cast<FlagPhase>(phase);
+                world.flags.push_back(flag);
+            }
+            WorldState const restored = deserializeWorldState(serializeWorldState(world));
+            ASSERT_EQ(restored.flags.size(), world.flags.size());
+            for (std::size_t i = 0; i < world.flags.size(); ++i) {
+                std::vector<std::int64_t> expected;
+                std::vector<std::int64_t> actual;
+                appendFlag(expected, world.flags[i]);
+                appendFlag(actual, restored.flags[i]);
+                EXPECT_EQ(actual, expected) << "zone " << zone << " owner " << int{owner};
+            }
+        }
+    }
+}
+
+TEST(SerializationTest, FlagOwnerTeamAboveMaxTeamsThrows) {
+    EXPECT_EQ(flagDecodeError(makeZoneFlag(0, k_max_teams)), "");
+    for (int const owner : {k_max_teams + 1, 255}) {
+        EXPECT_EQ(flagDecodeError(makeZoneFlag(0, static_cast<std::uint8_t>(owner))),
+                  "deserialize: bad flag owner_team")
+            << owner;
+    }
+}
+
+TEST(SerializationTest, FlagZoneIndexBelowNoZoneThrows) {
+    EXPECT_EQ(flagDecodeError(makeZoneFlag(k_flag_no_zone, 0)), "");
+    EXPECT_EQ(flagDecodeError(makeZoneFlag(k_flag_no_zone - 1, 0)),
+              "deserialize: bad flag zone_index");
+}
 
 // Every phase round-trips exactly, alongside a carrier's arm_item/arm_weapon and the world's own
 // flag_return_ns -- the plan's own fixture (Test contract).
