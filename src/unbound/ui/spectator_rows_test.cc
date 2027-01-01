@@ -138,6 +138,22 @@ TEST(BuildSpectatorRowsTest, FlagCarrierShowsThatFlagsTeam) {
     EXPECT_EQ(rows[1].status, SpectatorStatus::k_none);
 }
 
+TEST(BuildSpectatorRowsTest, AZoneFlagsCarrierShowsTheZonesOwner) {
+    for (std::uint8_t const owner : {std::uint8_t{0}, std::uint8_t{1}}) {
+        SCOPED_TRACE(int{owner});
+        FlagState carried;
+        carried.spawn.team_id = 0;
+        carried.spawn.zone_index = 0;
+        carried.live.owner_team = owner;
+        carried.live.phase = FlagPhase::k_carried;
+        carried.live.holder = 5;
+        std::vector<SpectatorRow> const rows = build({agent(5, 2)}, {}, {}, {carried});
+        ASSERT_EQ(rows.size(), 1u);
+        EXPECT_EQ(rows[0].status, SpectatorStatus::k_flag);
+        EXPECT_EQ(rows[0].flag_team, owner);
+    }
+}
+
 TEST(BuildSpectatorRowsTest, SpectatorsAreExcluded) {
     std::vector<SpectatorRow> const rows =
         build({agent(1, k_spectator_team), agent(2, 1)}, {score(3, k_spectator_team)});

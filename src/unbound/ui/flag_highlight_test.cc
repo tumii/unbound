@@ -213,5 +213,107 @@ TEST(FlagHighlightsTest, TwoNeutralFlagsAtHomeAreMarkedInIndexOrder) {
     EXPECT_EQ(highlights[1].word, FlagHighlightWord::k_capture);
 }
 
+// Rule (z): a zone flag its team owns is the viewer's own flag without a stand marker; every other
+// zone flag follows rule (n).
+constexpr FlagPhase k_all_phases[] = {FlagPhase::k_home, FlagPhase::k_dropped, FlagPhase::k_flying,
+                                      FlagPhase::k_carried};
+
+FlagState zoneFlag(std::uint8_t owner, FlagPhase phase, std::uint64_t holder = k_other) {
+    FlagState flag = neutralFlag(phase);
+    flag.spawn.zone_index = 0;
+    flag.live.owner_team = owner;
+    flag.live.holder = holder;
+    return flag;
+}
+
+TEST(FlagHighlightsTest, TheOwnersZoneFlagHasNoMarkerAtHomeAndAReturnMarkerWhileAway) {
+    EXPECT_TRUE(
+        flagHighlights({zoneFlag(k_viewer_team, FlagPhase::k_home)}, k_viewer, k_viewer_team)
+            .empty());
+    for (FlagPhase const phase :
+         {FlagPhase::k_dropped, FlagPhase::k_flying, FlagPhase::k_carried}) {
+        for (std::uint64_t const holder : {k_other, k_viewer}) {
+            SCOPED_TRACE(::testing::Message()
+                         << "phase " << static_cast<int>(phase) << " holder " << holder);
+            std::vector<FlagHighlight> const highlights =
+                flagHighlights({zoneFlag(k_viewer_team, phase, holder)}, k_viewer, k_viewer_team);
+            ASSERT_EQ(highlights.size(), 1u);
+            EXPECT_EQ(highlights[0].flag_index, 0u);
+            EXPECT_FALSE(highlights[0].at_stand);
+            EXPECT_EQ(highlights[0].word, FlagHighlightWord::k_return);
+        }
+    }
+}
+
+TEST(FlagHighlightsTest, ANeutralOrEnemyZoneFlagGetsACaptureMarkerInEveryPhase) {
+    for (std::uint8_t const owner : {std::uint8_t{0}, std::uint8_t{2}}) {
+        for (FlagPhase const phase : k_all_phases) {
+            SCOPED_TRACE(::testing::Message()
+                         << "owner " << int{owner} << " phase " << static_cast<int>(phase));
+            expectSingleCaptureOnFlag(
+                flagHighlights({zoneFlag(owner, phase)}, k_viewer, k_viewer_team), 0);
+        }
+    }
+}
+
+TEST(FlagHighlightsTest, ATeamlessOrSpectatingViewerGetsACaptureMarkerForEveryZoneFlag) {
+    for (std::uint8_t const viewer_team : {std::uint8_t{0}, k_spectator_team}) {
+        for (std::uint8_t const owner : {std::uint8_t{0}, std::uint8_t{1}, std::uint8_t{2}}) {
+            for (FlagPhase const phase : k_all_phases) {
+                SCOPED_TRACE(::testing::Message()
+                             << "viewer team " << int{viewer_team} << " owner " << int{owner}
+                             << " phase " << static_cast<int>(phase));
+                expectSingleCaptureOnFlag(
+                    flagHighlights({zoneFlag(owner, phase)}, k_viewer, viewer_team), 0);
+            }
+        }
+    }
+}
+
+TEST(FlagHighlightsTest, ItsCarrierGetsNoMarkerForANeutralOrEnemyZoneFlag) {
+    for (std::uint8_t const owner : {std::uint8_t{0}, std::uint8_t{2}}) {
+        std::vector<FlagState> const flags = {zoneFlag(owner, FlagPhase::k_carried, k_viewer)};
+        for (std::uint8_t const team : {std::uint8_t{0}, k_viewer_team}) {
+            EXPECT_TRUE(flagHighlights(flags, k_viewer, team).empty())
+                << "owner " << int{owner} << " viewer team " << int{team};
+        }
+        SCOPED_TRACE(int{owner});
+        expectSingleCaptureOnFlag(flagHighlights(flags, k_viewer, k_spectator_team), 0);
+    }
+}
+
+// Rule (c) with a zone flag in hand marks the team flag's stand; an owned zone flag at home is no
+// stand to capture at.
+TEST(FlagHighlightsTest, CarryingAZoneFlagMarksTheOwnTeamFlagsStandButNoZoneFlagsStand) {
+    for (std::uint8_t const owner : {std::uint8_t{0}, std::uint8_t{2}}) {
+        SCOPED_TRACE(int{owner});
+        std::vector<FlagState> flags = makeFlags();
+        flags.push_back(zoneFlag(k_viewer_team, FlagPhase::k_home));
+        flags.push_back(zoneFlag(owner, FlagPhase::k_carried, k_viewer));
+        std::vector<FlagHighlight> const highlights =
+            flagHighlights(flags, k_viewer, k_viewer_team);
+        ASSERT_EQ(highlights.size(), 1u);
+        EXPECT_EQ(highlights[0].flag_index, 0u);
+        EXPECT_TRUE(highlights[0].at_stand);
+        EXPECT_EQ(highlights[0].word, FlagHighlightWord::k_capture);
+    }
+}
+
+TEST(FlagHighlightsTest, ZoneFlagMarkersKeepTheIndexOrderAmongTheOtherFlags) {
+    std::vector<FlagState> flags = {zoneFlag(k_viewer_team, FlagPhase::k_dropped)};
+    for (FlagState const& f : makeFlags()) flags.push_back(f);
+    flags[2].live.phase = FlagPhase::k_dropped;
+    flags.push_back(zoneFlag(2, FlagPhase::k_home));
+
+    std::vector<FlagHighlight> const highlights = flagHighlights(flags, k_viewer, k_viewer_team);
+    ASSERT_EQ(highlights.size(), 3u);
+    EXPECT_EQ(highlights[0].flag_index, 0u);
+    EXPECT_EQ(highlights[0].word, FlagHighlightWord::k_return);
+    EXPECT_EQ(highlights[1].flag_index, 2u);
+    EXPECT_EQ(highlights[1].word, FlagHighlightWord::k_capture);
+    EXPECT_EQ(highlights[2].flag_index, 3u);
+    EXPECT_EQ(highlights[2].word, FlagHighlightWord::k_capture);
+}
+
 }  // namespace
 }  // namespace unbound::ui

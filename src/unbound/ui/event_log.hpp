@@ -21,6 +21,7 @@
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/weapon/weapons.hpp"
+#include "unbound/game/flag.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_event.hpp"
 
@@ -52,20 +53,25 @@ struct TextSegment {
     render::FeedGlyph glyph = render::FeedGlyph::k_none;
 };
 
-/// \brief The word "flag" tinted in `team`'s colour: `TextSegment{"flag", 0, SegmentTint::k_team,
-///   team}` (no agent). How the centre announcement feed names a flag. Pure.
+/// \brief The words naming a flag in the centre feed: "flag", or `zone_name` + " flag" when
+///   `zone_name` is not empty ("side base flag"); tinted `SegmentTint::k_team` with `tint_value =
+///   team` (the flag's owner for a zone flag). No agent. Pure.
 /// \todo ISSUE 26-09-15-02 Fix event-feed and flag-word colour collisions
-[[nodiscard]] inline TextSegment flagWordSegment(std::uint8_t team) {
-    return TextSegment{"flag", 0, SegmentTint::k_team, team};
+[[nodiscard]] inline TextSegment flagWordSegment(std::uint8_t team,
+                                                 std::string_view zone_name = {}) {
+    std::string text = zone_name.empty() ? "flag" : std::string(zone_name) + " flag";
+    return TextSegment{std::move(text), 0, SegmentTint::k_team, team};
 }
 
-/// \brief The event log's name for `team`'s flag: text "[" + the team's display name
-///   (world/team_palette.hpp teamDisplayName) in ASCII upper case + " FLAG]", e.g.
-///   "[DEEP FLAG]", "[TEAM 3 FLAG]"; tinted `SegmentTint::k_team` with `tint_value = team`; no
-///   agent, no glyph. Pure.
+/// \brief The event log's name for a flag: text "[" + the team's display name
+///   (world/team_palette.hpp teamDisplayName), or `zone_name` when it is not empty, in ASCII upper
+///   case + " FLAG]", e.g. "[DEEP FLAG]", "[TEAM 3 FLAG]", "[SIDE BASE FLAG]"; tinted
+///   `SegmentTint::k_team` with `tint_value = team` (the flag's owner for a zone flag); no agent,
+///   no glyph. Pure.
 /// \todo ISSUE 26-09-15-02 Fix event-feed and flag-word colour collisions
-[[nodiscard]] inline TextSegment flagTagSegment(std::uint8_t team) {
-    std::string name = teamDisplayName(team);
+[[nodiscard]] inline TextSegment flagTagSegment(std::uint8_t team,
+                                                std::string_view zone_name = {}) {
+    std::string name = zone_name.empty() ? teamDisplayName(team) : std::string(zone_name);
     for (char& c : name) {
         if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
     }
@@ -82,14 +88,17 @@ struct EventLogLine {
 /// \detail `subject_name`/`other_name` are `event.subject_agent`/`event.other_agent`'s display
 ///   names; `subject_team`/`other_team` their teams. `flag_team_name` is the team name
 ///   (`k_team_names`) of `k_team_joined`'s destination team -- unused, and safe to leave empty, for
-///   every other kind (the flag kinds name their team through flagTagSegment instead, never an
-///   actor field) and for a k_team_joined that names the spectator sentinel.
+///   every other kind (the flag kinds name their flag through flagTagSegment instead) and for a
+///   k_team_joined that names the spectator sentinel. `zone_name` is the name of the zone
+///   `event.zone_index` names; empty for an event without a zone or with an index outside the
+///   map's zones.
 struct EventActors {
     std::string_view subject_name;
     std::string_view other_name;
     std::uint8_t subject_team = 0;
     std::uint8_t other_team = 0;
     std::string_view flag_team_name;
+    std::string_view zone_name;
 };
 
 /// \brief At most this many event-log lines are kept on screen at once, the newest ones.
@@ -106,13 +115,35 @@ inline constexpr std::size_t k_event_log_max_visible = 8;
     return "the world";
 }
 
+/// \brief The tone of a zone flag's event for a viewer: `owner_team` owned the zone at the event
+///   (0 = nobody), `actor_team` is the acting agent's team (0 when unknown or no agent).
+/// \detail A viewer on no numbered team: k_neutral. owner_team == viewer_team: taken and captured
+///   k_bad, returned and dropped (thrown included) k_good. Otherwise: taken and captured k_good
+///   when actor_team == viewer_team, else k_bad; dropped k_bad when actor_team == viewer_team, else
+///   k_good; returned k_bad when owner_team is a numbered team, else k_neutral. Pure.
+/// \pre `kind` is one of the four flag kinds.
+[[nodiscard]] constexpr AnnouncementTone zoneFlagTone(MatchEventKind kind, std::uint8_t viewer_team,
+                                                      std::uint8_t owner_team,
+                                                      std::uint8_t actor_team) {
+    if (!isNumberedTeam(viewer_team)) return AnnouncementTone::k_neutral;
+    bool const returned = kind == MatchEventKind::k_flag_returned;
+    bool const dropped = kind == MatchEventKind::k_flag_dropped;
+    if (owner_team == viewer_team) {
+        return returned || dropped ? AnnouncementTone::k_good : AnnouncementTone::k_bad;
+    }
+    if (returned) {
+        return isNumberedTeam(owner_team) ? AnnouncementTone::k_bad : AnnouncementTone::k_neutral;
+    }
+    bool const own_actor = actor_team == viewer_team;
+    return own_actor != dropped ? AnnouncementTone::k_good : AnnouncementTone::k_bad;
+}
+
 namespace detail {
 
-// Own/enemy/neutral tone for the four flag kinds (taken/returned/captured/dropped), viewed from
-// `viewer_team` -- the same table ui/flag_announcement.hpp's flagAnnouncementFor uses for its own
-// three, kept local so this header does not depend on that one. A drop reads exactly like a
-// return (own team's flag coming loose is good news, an enemy's own drop is bad for THEM) --
-// k_flag_dropped joins k_flag_returned's own_is_bad = false column.
+// Own/enemy/neutral tone for the four flag kinds (taken/returned/captured/dropped) of a flag that
+// captures no zone, viewed from `viewer_team`. A drop reads exactly like a return (own team's flag
+// coming loose is good news, an enemy's own drop is bad for THEM) -- k_flag_dropped joins
+// k_flag_returned's own_is_bad = false column.
 [[nodiscard]] constexpr AnnouncementTone flagTone(MatchEventKind kind, std::uint8_t viewer_team,
                                                   std::uint8_t flag_team) {
     bool const numbered = isNumberedTeam(viewer_team);
@@ -125,6 +156,19 @@ namespace detail {
     return AnnouncementTone::k_neutral;
 }
 
+/// \brief The tone of the flag event `event` for a viewer on `viewer_team`, in both feeds:
+///   zoneFlagTone with `event.winner_team` as the owner when the event has a zone
+///   (`event.zone_index != k_flag_no_zone`, inside the map's zones or not), else flagTone;
+///   `actor_team` is read only for an event with a zone. Pure.
+/// \pre `event.kind` is one of the four flag kinds.
+[[nodiscard]] constexpr AnnouncementTone flagEventTone(MatchEventData const& event,
+                                                       std::uint8_t viewer_team,
+                                                       std::uint8_t actor_team) {
+    return event.zone_index != k_flag_no_zone
+               ? zoneFlagTone(event.kind, viewer_team, event.winner_team, actor_team)
+               : flagTone(event.kind, viewer_team, event.winner_team);
+}
+
 }  // namespace detail
 
 /// \brief The event-log line `event` shows a viewer on `viewer_team` (with stable id
@@ -134,11 +178,11 @@ namespace detail {
 ///   name, `agent` its id); a glyph segment has empty text, agent 0 and the named
 ///   render::FeedGlyph; TAG is the text segment killWeaponName(event.detail), tinted `k_weapon`
 ///   with `tint_value = event.detail` when the detail is a `weapon::WeaponType` byte (melee
-///   weapons included), untinted otherwise; FLAG is flagTagSegment(event.winner_team); "flag" is
-///   a k_flag glyph tinted `k_team` with `tint_value = event.winner_team`. N =
-///   llround(event.distance_mm / 1000.0), and a distance counts as shown when N >= 1. The speed
-///   text is render::speedInUnit(event.value, speed_unit) rounded to the nearest integer, a space
-///   and render::speedUnitCaption(speed_unit).
+///   weapons included), untinted otherwise; FLAG is flagTagSegment(event.winner_team,
+///   actors.zone_name); "flag" is a k_flag glyph tinted `k_team` with `tint_value =
+///   event.winner_team`. N = llround(event.distance_mm / 1000.0), and a distance counts as shown
+///   when N >= 1. The speed text is render::speedInUnit(event.value, speed_unit) rounded to the
+///   nearest integer, a space and render::speedUnitCaption(speed_unit).
 ///   - k_kill, detail == k_kill_detail_crater: [subject], " cratered", skull glyph.
 ///   - k_kill, otherwise subject_agent == other_agent (a self-kill) and detail a
 ///     `weapon::WeaponType` byte (an own round or blast): [subject], " blew themselves up", skull
@@ -179,9 +223,12 @@ namespace detail {
 ///   crater included when its subject is its other): k_bad if subject_team == viewer_team
 ///   (numbered), else neutral. Every other k_kill (a crater with distinct agents included): k_good
 ///   if other_agent == viewer_agent or other_team == viewer_team (numbered), k_bad if
-///   subject_team == viewer_team (numbered), else neutral. The four flag kinds: detail::flagTone
-///   (a drop reads exactly like a return: good for the flag's own team, bad for a numbered viewer
-///   on another team). Joins, leaves and team joins: neutral.
+///   subject_team == viewer_team (numbered), else neutral. A flag kind with `event.zone_index ==
+///   k_flag_no_zone`: detail::flagTone (a drop reads exactly like a return: good for the flag's own
+///   team, bad for a numbered viewer on another team). A flag kind with `event.zone_index !=
+///   k_flag_no_zone`, whether or not `actors.zone_name` is empty: zoneFlagTone(kind, viewer_team,
+///   event.winner_team, actors.subject_team); a return's tone does not depend on the actor, so the
+///   timer's return needs none. Joins, leaves and team joins: neutral.
 ///   k_flag_denial: k_good when subject_agent == viewer_agent; else k_bad when other_agent ==
 ///   viewer_agent; else, for a numbered viewer_team, k_good when subject_team == viewer_team and
 ///   k_bad when other_team == viewer_team; else k_neutral.
@@ -190,7 +237,6 @@ namespace detail {
                                                                  std::uint8_t viewer_team,
                                                                  EventActors const& actors,
                                                                  render::SpeedUnit speed_unit) {
-    using detail::flagTone;
     using render::FeedGlyph;
 
     long long const distance_m = std::llround(static_cast<double>(event.distance_mm) / 1000.0);
@@ -268,10 +314,11 @@ namespace detail {
         case MatchEventKind::k_flag_returned:
         case MatchEventKind::k_flag_captured:
         case MatchEventKind::k_flag_dropped: {
-            TextSegment const flag_tag = flagTagSegment(event.winner_team);
+            TextSegment const flag_tag = flagTagSegment(event.winner_team, actors.zone_name);
             TextSegment const flag =
                 glyph(FeedGlyph::k_flag, SegmentTint::k_team, event.winner_team);
-            AnnouncementTone const tone = flagTone(event.kind, viewer_team, event.winner_team);
+            AnnouncementTone const tone =
+                detail::flagEventTone(event, viewer_team, actors.subject_team);
             std::vector<TextSegment> segments;
             char const* verb = " captured ";
             if (event.kind == MatchEventKind::k_flag_taken) {
@@ -316,7 +363,7 @@ namespace detail {
             }
             TextSegment const margin{"(" + std::to_string(event.value) + " ms) "};
             TextSegment const other{std::string(actors.other_name), event.other_agent};
-            TextSegment const flag_tag = flagTagSegment(event.winner_team);
+            TextSegment const flag_tag = flagTagSegment(event.winner_team, actors.zone_name);
             TextSegment const flag =
                 glyph(FeedGlyph::k_flag, SegmentTint::k_team, event.winner_team);
             if (event.detail == 1) {

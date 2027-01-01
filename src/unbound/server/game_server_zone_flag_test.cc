@@ -2,8 +2,8 @@
 
 // GameServer and the zones' flags, from game_server.hpp's Doxygen: which mode changes put them into
 // play, and the zone owners that follow them. Then the smoke on the baked maps/ubdev_side_base:
-// each team brings the side base's flag home and gets the zone and its spawn area, and the match
-// events name the team that owned it.
+// each team brings the side base's flag home and gets the zone and its spawn area, the match
+// events name the team that owned it, and both feeds name the side base with each team's tone.
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -11,12 +11,19 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <vector>
 
+#include "src/unbound/render/session_types.hpp"
+#include "src/unbound/render/speed_unit.hpp"
+#include "src/unbound/render/view_state.hpp"
 #include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
+#include "src/unbound/ui/session_derivations.hpp"
+#include "src/unbound/world/color_palette.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/common/color.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/flag.hpp"
@@ -267,6 +274,23 @@ std::optional<MatchEventData> announced(GameServer const& server, MatchEventKind
     return std::nullopt;
 }
 
+// Puts k_blue on the side base's stand and ticks until it takes the flag: that tick's event, or
+// nullopt when it never does.
+std::optional<MatchEventData> tickUntilBlueGrabsTheSideBase(GameServer& server) {
+    auto const flag = std::ranges::find_if(server.state().flags, isZoneFlag);
+    if (flag == server.state().flags.end()) return std::nullopt;
+    PlayerState grabber = makeAgent(0.0, 0.0, k_blue);
+    grabber.spawn.team_id = 2;
+    grabber.live.body.position = flag->spawn.stand;
+    grabber.live.body.prev_position = grabber.live.body.position;
+    if (!server.resetAgent(k_blue, grabber)) return std::nullopt;
+    for (int t = 0; t < 10; ++t) {
+        server.tick();
+        if (auto const grab = announced(server, MatchEventKind::k_flag_taken)) return grab;
+    }
+    return std::nullopt;
+}
+
 TEST(SideBaseZoneFlagTest, SmokeTheSideBasesEventsNameTheTeamThatOwnedIt) {
     GameServer server(sideBaseMap(), twoCappers(sideBaseMap()), 64);
     server.setConstraint(freeHeading());  // the stands do not share one 2D slice
@@ -281,23 +305,90 @@ TEST(SideBaseZoneFlagTest, SmokeTheSideBasesEventsNameTheTeamThatOwnedIt) {
     EXPECT_EQ(first->winner_team, 0) << "the zone was neutral";
     EXPECT_EQ(first->zone_index, 0);
 
-    auto const flag = std::ranges::find_if(server.state().flags, isZoneFlag);
-    ASSERT_NE(flag, server.state().flags.end());
-    PlayerState grabber = makeAgent(0.0, 0.0, k_blue);
-    grabber.spawn.team_id = 2;
-    grabber.live.body.position = flag->spawn.stand;
-    grabber.live.body.prev_position = grabber.live.body.position;
-    ASSERT_TRUE(server.resetAgent(k_blue, grabber));
-    std::optional<MatchEventData> grab;
-    for (int t = 0; t < 10 && !grab; ++t) {
-        server.tick();
-        grab = announced(server, MatchEventKind::k_flag_taken);
-    }
+    std::optional<MatchEventData> const grab = tickUntilBlueGrabsTheSideBase(server);
     ASSERT_TRUE(grab.has_value()) << "blue never grabbed the side base's flag";
     EXPECT_EQ(grab->subject_agent, k_blue);
     EXPECT_EQ(grab->detail, 0) << "from its stand";
     EXPECT_EQ(grab->winner_team, 1) << "red owns the zone";
     EXPECT_EQ(grab->zone_index, 0);
+}
+
+// What a viewer on `viewer_team` reads in both feeds about the last tick's flag event.
+struct FeedLines {
+    HudAnnouncement log;
+    HudAnnouncement announced;
+};
+
+std::string textOf(HudAnnouncement const& line) {
+    std::string text;
+    for (HudTextSegment const& segment : line.segments) text += segment.text;
+    return text;
+}
+
+// The last tick's events through both feeds, with the map's zones and the server's stats and teams.
+FeedLines feedLines(GameServer const& server, std::uint8_t viewer_team) {
+    std::vector<MatchEventTag> events;
+    for (MatchEventData const& e : server.matchEvents()) events.push_back(MatchEventTag{e, 0});
+    std::vector<PlayerScore> stats;
+    for (auto const& [id, row] : server.stats()) {
+        stats.push_back(PlayerScore{.agent_id = id, .team_id = server.teamOf(id)});
+    }
+    std::vector<MapZone> const& zones = sideBaseMap().zones;
+    std::vector<HudAnnouncement> const log =
+        ui::eventLogFrom(events, {}, {}, {}, stats, /*viewer_agent=*/99, viewer_team,
+                         render::SpeedUnit::k_kmh, /*now_ns=*/0, ColorPalette{}, zones);
+    std::vector<HudAnnouncement> const announced = ui::announcementsFrom(
+        events, {}, {}, {}, viewer_team, /*now_ns=*/0, ColorPalette{}, stats, zones);
+    EXPECT_EQ(log.size(), 1u);
+    EXPECT_EQ(announced.size(), 1u);
+    return FeedLines{log.empty() ? HudAnnouncement{} : log[0],
+                     announced.empty() ? HudAnnouncement{} : announced[0]};
+}
+
+void expectTones(GameServer const& server, AnnouncementTone team_1, AnnouncementTone team_2) {
+    struct Case {
+        std::uint8_t viewer;
+        AnnouncementTone tone;
+    };
+    for (Case const& c :
+         {Case{1, team_1}, Case{2, team_2}, Case{k_spectator_team, AnnouncementTone::k_neutral}}) {
+        FeedLines const lines = feedLines(server, c.viewer);
+        EXPECT_EQ(lines.log.tone, c.tone) << "log, viewer team " << int{c.viewer};
+        EXPECT_EQ(lines.announced.tone, c.tone) << "announcement, viewer team " << int{c.viewer};
+    }
+}
+
+// Whether `line` has a segment `text` in team 1's flag colour.
+bool inTeam1sColour(HudAnnouncement const& line, std::string const& text) {
+    Color const want = paletteTeam(ColorPalette{}, 1).effect;
+    return std::ranges::any_of(line.segments, [&](HudTextSegment const& s) {
+        return s.text == text && s.color.has_value() && s.color->r == want.r &&
+               s.color->g == want.g && s.color->b == want.b;
+    });
+}
+
+TEST(SideBaseZoneFlagTest, SmokeBothFeedsNameTheSideBaseAndToneItForEachTeam) {
+    GameServer server(sideBaseMap(), twoCappers(sideBaseMap()), 64);
+    server.setConstraint(freeHeading());  // the stands do not share one 2D slice
+    server.setModeRules(ctfRules(0));
+    ASSERT_TRUE(goLive(server));
+
+    ASSERT_TRUE(server.stageFlagCarry(0, k_red));
+    server.tick();
+    ASSERT_TRUE(announced(server, MatchEventKind::k_flag_captured).has_value());
+    FeedLines const captured = feedLines(server, 1);
+    EXPECT_EQ(textOf(captured.log), "agent 1 captured [SIDE BASE FLAG]");
+    EXPECT_EQ(textOf(captured.announced), "the side base flag was captured by agent 1");
+    expectTones(server, AnnouncementTone::k_good, AnnouncementTone::k_bad);
+
+    ASSERT_TRUE(tickUntilBlueGrabsTheSideBase(server).has_value());
+    FeedLines const grabbed = feedLines(server, 1);
+    EXPECT_TRUE(textOf(grabbed.log).ends_with("agent 2 grabbed [SIDE BASE FLAG]"))
+        << textOf(grabbed.log);
+    EXPECT_EQ(textOf(grabbed.announced), "the side base flag was taken by agent 2");
+    EXPECT_TRUE(inTeam1sColour(grabbed.log, "[SIDE BASE FLAG]"));
+    EXPECT_TRUE(inTeam1sColour(grabbed.announced, "side base flag"));
+    expectTones(server, AnnouncementTone::k_bad, AnnouncementTone::k_good);
 }
 
 TEST(SideBaseZoneFlagTest, SmokeAZoneCapturedInWarmupIsNeutralOnTheTickTheMatchGoesLive) {

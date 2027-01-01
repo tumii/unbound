@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "unbound/game/voice_rules.hpp"
+#include "unbound/kinematics/flag.hpp"
 
 namespace unbound::shell {
 
@@ -122,7 +123,7 @@ VoiceTimerMark voiceTimerMark(bool has_body, std::span<FlagState const> flags,
     if (!has_body) return {render::SpectatorStatus::k_dead, 0};
     for (FlagState const& flag : flags) {
         if (flag.live.phase == FlagPhase::k_carried && flag.live.holder == speaker) {
-            return {render::SpectatorStatus::k_flag, flag.spawn.team_id};
+            return {render::SpectatorStatus::k_flag, flagTeam(flag)};
         }
     }
     return {};

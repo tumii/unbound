@@ -508,6 +508,18 @@ TEST(VoiceTimerMarkTest, TheCarriedFlagHeldByTheSpeakerGivesItsTeam) {
     EXPECT_EQ(voiceTimerMark(true, flags, 7), (VoiceTimerMark{render::SpectatorStatus::k_flag, 3}));
 }
 
+TEST(VoiceTimerMarkTest, ACarriedZoneFlagGivesItsOwner) {
+    for (std::uint8_t const owner : {std::uint8_t{0}, std::uint8_t{1}}) {
+        FlagState flag = flagOf(0, FlagPhase::k_carried, 7);
+        flag.spawn.zone_index = 0;
+        flag.live.owner_team = owner;
+        std::vector<FlagState> const flags{flag};
+        EXPECT_EQ(voiceTimerMark(true, flags, 7),
+                  (VoiceTimerMark{render::SpectatorStatus::k_flag, owner}))
+            << int{owner};
+    }
+}
+
 TEST(VoiceTimerMarkTest, TheFirstCarriedFlagInOrderWins) {
     std::vector<FlagState> const flags{flagOf(2, FlagPhase::k_carried, 7),
                                        flagOf(3, FlagPhase::k_carried, 7)};

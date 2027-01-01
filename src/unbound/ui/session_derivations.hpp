@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <span>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -14,8 +15,10 @@
 #include "src/unbound/render/view_state.hpp"
 #include "src/unbound/ui/feed_timing.hpp"
 #include "src/unbound/world/color_palette.hpp"
+#include "src/unbound/world/spawn_zone.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/game_mode.hpp"
+#include "unbound/game/match_event.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
 
@@ -94,23 +97,30 @@ struct ChatOverlayLine {
     std::vector<PlayerScore> const& stats, std::uint8_t viewer_team, std::int64_t now_ns,
     ScopeColorFn scope_color, ColorPalette const& palette, bool chat_input_open = false);
 
+/// \brief The name of the zone `event.zone_index` names in `zones`; empty when the index is
+///   k_flag_no_zone or outside `zones`. The view points into `zones`. Pure.
+[[nodiscard]] std::string_view eventZoneName(MatchEventData const& event,
+                                             std::span<MapZone const> zones);
+
 /// \brief The `eventlog` feed lines for `events` as seen by `viewer_agent`/`viewer_team`, oldest
 ///   first and newest last (the chat log's order), aged to `alpha > 0`, the newest
 ///   `ui::k_event_log_max_visible` lines at most (see `ui::eventLogLineFor`/`ui::eventLogAlpha`).
 /// \detail Agent names use the same rule as `scoreRowsFrom` (roster, then `others`, then
 ///   `bot_suit_memory`, else "agent <id>"); a sender's team (for `ui::EventActors`) comes from
 ///   `stats` (`PlayerScore::team_id`, the one place that still knows a spectating or dead agent's
-///   team), defaulting to 0 when absent. Each returned segment's colours: when the source
-///   `ui::TextSegment::agent != 0` (a name, winning over any tint), with the agent's team from
-///   `stats`, else from its live `others` entry, else 0: an agent with a roster tag has
-///   `HudTextSegment::color` = `paletteAgent(palette, {agent, team, tag body_color, tag
-///   effect_color})`'s player colour and `HudTextSegment::outline` = its team colour; a live bot
-///   with no roster tag the same with no configured colours (`nullopt`, `nullopt`); an agent in
+///   team), defaulting to 0 when absent. A zone flag is named by eventZoneName(event, `zones`),
+///   `zones` being the viewer's loaded map's; with an empty name (an index outside `zones`) its
+///   line names the flag by team, and its tone stays a zone flag's. Each returned segment's
+///   colours: when the source `ui::TextSegment::agent != 0` (a name, winning over any tint), with
+///   the agent's team from `stats`, else from its live `others` entry, else 0: an agent with a
+///   roster tag has `HudTextSegment::color` = `paletteAgent(palette, {agent, team, tag body_color,
+///   tag effect_color})`'s player colour and `HudTextSegment::outline` = its team colour; a live
+///   bot with no roster tag the same with no configured colours (`nullopt`, `nullopt`); an agent in
 ///   neither has white and no outline. Otherwise `outline` is nullopt and `color` is resolved from
 ///   `ui::TextSegment::tint`: for `k_weapon`, `weapon::color(tint_value)`'s r, g, b bytes exactly
-///   (`unbound/common/weapon/weapons.hpp`; `tint_value` is the raw `weapon::WeaponType`
-///   byte; `ui::eventLogLineFor` never emits a `k_weapon` tint for a byte
-///   `>= weapon::WeaponType::k_count`, so no input reaches that case); for `k_team`,
+///   (`unbound/common/weapon/weapons.hpp`; `tint_value` is the raw `weapon::WeaponType` byte;
+///   `ui::eventLogLineFor` never emits a `k_weapon` tint for a byte `>=
+///   weapon::WeaponType::k_count`, so no input reaches that case); for `k_team`,
 ///   `paletteTeam(palette, tint_value).effect` for every value (team 0, the spectator sentinel and
 ///   out-of-range ids read MERC's effect); for `k_none`, `nullopt`, the line's own tone colour. A
 ///   glyph segment keeps its glyph (`HudTextSegment::glyph`) and resolves its colour by its tint
@@ -128,17 +138,22 @@ struct ChatOverlayLine {
     std::span<PlayerState const> others,
     std::unordered_map<std::uint64_t, suit::SuitType> const& bot_suit_memory,
     std::vector<PlayerScore> const& stats, std::uint64_t viewer_agent, std::uint8_t viewer_team,
-    render::SpeedUnit speed_unit, std::int64_t now_ns, ColorPalette const& palette);
+    render::SpeedUnit speed_unit, std::int64_t now_ns, ColorPalette const& palette,
+    std::span<MapZone const> zones = {});
 
 /// \brief The `announce` feed lines (the three flag events only) for `events` as seen by
 ///   `viewer_team`, newest first, aged to `alpha > 0`, at most `ui::k_announce_max_visible` lines
 ///   (see `ui::flagAnnouncementFor`/`ui::announcementAlpha`). Same naming and colour rules as
-///   `eventLogFrom`, except that a name's team comes from its live `others` entry only (else 0;
-///   there are no stats here) and a name segment carries no `outline`.
+///   `eventLogFrom`, except that a name's colour takes its team from its live `others` entry only
+///   (else 0), never from `stats`, and a name segment carries no `outline`.
+/// \detail A zone flag is named by eventZoneName(event, `zones`), by the plain word "flag" when
+///   that is empty; the actor's team comes from `stats` (`PlayerScore::team_id`), 0 when absent,
+///   and sets only the tone of a zone flag's line.
 [[nodiscard]] std::vector<HudAnnouncement> announcementsFrom(
     std::vector<MatchEventTag> const& events, std::vector<AgentIdentity> const& roster,
     std::span<PlayerState const> others,
     std::unordered_map<std::uint64_t, suit::SuitType> const& bot_suit_memory,
-    std::uint8_t viewer_team, std::int64_t now_ns, ColorPalette const& palette);
+    std::uint8_t viewer_team, std::int64_t now_ns, ColorPalette const& palette,
+    std::span<PlayerScore const> stats = {}, std::span<MapZone const> zones = {});
 
 }  // namespace unbound::ui

@@ -4,9 +4,13 @@
 
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <optional>
 #include <string>
 
+#include "src/unbound/render/view_state.hpp"
+#include "src/unbound/ui/event_log.hpp"
+#include "unbound/game/flag.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_event.hpp"
 
@@ -253,6 +257,101 @@ TEST(FlagAnnouncementForTest, EveryNonFlagKindReturnsNullopt) {
         MatchEventData const event = makeEvent(kind, 7, 2);
         EXPECT_FALSE(flagAnnouncementFor(event, 2, "guy").has_value()) << static_cast<int>(kind);
     }
+}
+
+// -- zone flags --------------------------------------------------------------------------------
+
+MatchEventData zoneEvent(MatchEventKind kind, std::uint8_t owner, std::uint8_t detail = 0) {
+    MatchEventData event = makeEvent(kind, 7, owner);
+    event.detail = detail;
+    event.zone_index = 0;
+    return event;
+}
+
+TEST(FlagAnnouncementForTest, AZoneFlagIsNamedByItsZoneInTheOwnersTintForEveryKindAndDetail) {
+    struct Case {
+        MatchEventKind kind;
+        std::uint8_t detail;
+        char const* verb;
+        bool named;
+    };
+    for (Case const& c : {Case{MatchEventKind::k_flag_taken, 0, " was taken by ", true},
+                          Case{MatchEventKind::k_flag_taken, 1, " was picked up by ", true},
+                          Case{MatchEventKind::k_flag_taken, 2, " was caught by ", true},
+                          Case{MatchEventKind::k_flag_taken, 7, " was taken by ", true},
+                          Case{MatchEventKind::k_flag_returned, 0, " was returned by ", true},
+                          Case{MatchEventKind::k_flag_returned, 1, " was returned", false},
+                          Case{MatchEventKind::k_flag_returned, 2, " was intercepted by ", true},
+                          Case{MatchEventKind::k_flag_returned, 7, " was returned by ", true},
+                          Case{MatchEventKind::k_flag_captured, 0, " was captured by ", true}}) {
+        for (std::uint8_t owner = 0; owner <= 2; ++owner) {
+            SCOPED_TRACE(std::string(c.verb) + std::to_string(c.detail) + " owner " +
+                         std::to_string(owner));
+            std::optional<FlagAnnouncement> const a =
+                flagAnnouncementFor(zoneEvent(c.kind, owner, c.detail), 1, "guy", 2, "side base");
+            ASSERT_TRUE(a.has_value());
+            ASSERT_EQ(a->segments.size(), c.named ? 4u : 3u);
+            EXPECT_EQ(a->segments[0].text, "the ");
+            EXPECT_EQ(a->segments[1].text, "side base flag");
+            EXPECT_EQ(a->segments[1].agent, 0u);
+            EXPECT_EQ(a->segments[1].tint, SegmentTint::k_team);
+            EXPECT_EQ(a->segments[1].tint_value, owner);
+            EXPECT_EQ(a->segments[2].text, c.verb);
+            if (c.named) {
+                EXPECT_EQ(a->segments[3].text, "guy");
+                EXPECT_EQ(a->segments[3].agent, 7u);
+            }
+        }
+    }
+}
+
+// The documented tone of a zone's event, whether the viewer's map names the zone or not.
+TEST(FlagAnnouncementForTest, AZoneFlagsToneIsZoneFlagToneWithAndWithoutAName) {
+    for (MatchEventKind const kind : {MatchEventKind::k_flag_taken, MatchEventKind::k_flag_returned,
+                                      MatchEventKind::k_flag_captured}) {
+        for (std::uint8_t const viewer :
+             {std::uint8_t{0}, std::uint8_t{1}, std::uint8_t{2}, k_spectator_team}) {
+            for (std::uint8_t owner = 0; owner <= 2; ++owner) {
+                for (std::uint8_t actor = 0; actor <= 2; ++actor) {
+                    SCOPED_TRACE(::testing::Message()
+                                 << "kind " << static_cast<int>(kind) << " viewer " << int{viewer}
+                                 << " owner " << int{owner} << " actor " << int{actor});
+                    for (char const* const zone_name : {"side base", ""}) {
+                        std::optional<FlagAnnouncement> const a = flagAnnouncementFor(
+                            zoneEvent(kind, owner), viewer, "guy", actor, zone_name);
+                        ASSERT_TRUE(a.has_value());
+                        EXPECT_EQ(a->tone, zoneFlagTone(kind, viewer, owner, actor));
+                    }
+                }
+            }
+        }
+    }
+}
+
+TEST(FlagAnnouncementForTest, AZoneEventWithAnEmptyNameSaysThePlainWordFlag) {
+    std::optional<FlagAnnouncement> const a =
+        flagAnnouncementFor(zoneEvent(MatchEventKind::k_flag_captured, 0), 1, "guy", 2, "");
+    ASSERT_TRUE(a.has_value());
+    EXPECT_EQ(concatText(*a), "the flag was captured by guy");
+    EXPECT_EQ(a->tone, AnnouncementTone::k_bad);
+}
+
+// The counterexample: without a zone the actor's team is not read, so an enemy capturing the MERC
+// flag keeps the team rule's tone.
+TEST(FlagAnnouncementForTest, WithoutAZoneTheActorsTeamDoesNotChangeTheTone) {
+    MatchEventData merc = zoneEvent(MatchEventKind::k_flag_captured, 0);
+    merc.zone_index = k_flag_no_zone;
+    for (std::uint8_t actor = 0; actor <= 2; ++actor) {
+        std::optional<FlagAnnouncement> const a = flagAnnouncementFor(merc, 1, "guy", actor);
+        ASSERT_TRUE(a.has_value()) << int{actor};
+        EXPECT_EQ(a->tone, AnnouncementTone::k_good) << int{actor};
+    }
+}
+
+TEST(FlagAnnouncementForTest, ADroppedZoneFlagIsNotAnnounced) {
+    EXPECT_FALSE(
+        flagAnnouncementFor(zoneEvent(MatchEventKind::k_flag_dropped, 1), 1, "guy", 2, "side base")
+            .has_value());
 }
 
 // -- announcementAlpha -----------------------------------------------------------------------

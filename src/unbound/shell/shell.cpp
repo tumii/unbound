@@ -837,9 +837,9 @@ class Frame {
                                 .overview_levels = *m_in.map.overview_levels,
                                 .overview_structures = *m_in.map.overview_structures,
                                 .flag_stands = *m_in.map.flag_stands};
-        context.announcements =
-            ui::announcementsFrom(match.events, roster, bots, m_s.assembly.bot_suit_memory,
-                                  match.local_team, m_in.epoch_now_ns, m_s.palette);
+        context.announcements = ui::announcementsFrom(
+            match.events, roster, bots, m_s.assembly.bot_suit_memory, match.local_team,
+            m_in.epoch_now_ns, m_s.palette, *m_view.stats, m_in.map.map->zones);
         std::vector<PlayerState> agents = bots;
         if (local_view.has_body) agents.push_back(snapshot);
         foldVoiceTimers(&m_s.voice_timers, *m_view.chat, [&](std::uint64_t speaker) {
@@ -848,7 +848,7 @@ class Frame {
         context.event_log =
             ui::eventLogFrom(match.events, roster, bots, m_s.assembly.bot_suit_memory,
                              *m_view.stats, match.local_agent_id, match.local_team,
-                             event_speed_unit, m_in.epoch_now_ns, m_s.palette);
+                             event_speed_unit, m_in.epoch_now_ns, m_s.palette, m_in.map.map->zones);
         context.slice = m_s.active_slice;
         context.fov_target_deg = m_out.controls.fov_target_deg;
         context.tick_wall_ns = tick_wall_ns;

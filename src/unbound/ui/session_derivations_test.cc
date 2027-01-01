@@ -8,9 +8,11 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -23,11 +25,15 @@
 #include "src/unbound/ui/flag_announcement.hpp"
 #include "src/unbound/ui/scoreboard_layout.hpp"
 #include "src/unbound/world/chat.hpp"
+#include "src/unbound/world/color_palette.hpp"
+#include "src/unbound/world/color_scheme.hpp"
+#include "src/unbound/world/spawn_zone.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/bot_name.hpp"
+#include "unbound/game/flag.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_event.hpp"
 #include "unbound/game/player_role.hpp"
@@ -37,7 +43,8 @@
 
 // session_derivations.hpp's own Doxygen: scoreRowsFrom's roster-wins/bot-naming-fallback/
 // spectator-drop/ordering rules, chatOverlayLinesFrom's sender colour/scope colour/spectator tag/
-// alpha-by-age rules, and eventLogFrom/announcementsFrom's flag-kind filter and visible-line caps.
+// alpha-by-age rules, eventLogFrom/announcementsFrom's flag-kind filter and visible-line caps, and
+// both feeds' names and tones for a zone flag.
 namespace unbound::ui {
 namespace {
 
@@ -974,6 +981,242 @@ TEST(AnnouncementsFromTest, AFullyFadedFlagEventIsDropped) {
 
     EXPECT_TRUE(
         announcementsFrom(events, {}, {}, {}, 2, /*now_ns=*/1'000'000'000, ColorPalette{}).empty());
+}
+
+// -- zone flags --------------------------------------------------------------------------------
+
+constexpr std::uint64_t k_actor = 5;
+
+std::vector<MapZone> twoZones() {
+    std::vector<MapZone> zones(2);
+    zones[0].name = "north base";
+    zones[1].name = "south base";
+    return zones;
+}
+
+MatchEventTag zoneTag(MatchEventKind kind, std::uint8_t owner, std::int32_t zone_index,
+                      std::uint8_t detail = 0) {
+    MatchEventData event;
+    event.kind = kind;
+    event.subject_agent = k_actor;
+    event.winner_team = owner;
+    event.zone_index = zone_index;
+    event.detail = detail;
+    return MatchEventTag{event, 0};
+}
+
+std::vector<PlayerScore> actorOnTeam(std::uint8_t team) {
+    return {PlayerScore{.agent_id = k_actor, .team_id = team}};
+}
+
+// The one line each feed gives `tag` for a viewer on `viewer_team`.
+HudAnnouncement logLine(MatchEventTag const& tag, std::uint8_t viewer_team,
+                        std::vector<PlayerScore> const& stats, std::span<MapZone const> zones) {
+    std::vector<HudAnnouncement> const lines =
+        eventLogFrom({tag}, {}, {}, {}, stats, /*viewer_agent=*/0, viewer_team,
+                     render::SpeedUnit::k_kmh, /*now_ns=*/0, ColorPalette{}, zones);
+    EXPECT_EQ(lines.size(), 1u);
+    return lines.empty() ? HudAnnouncement{} : lines[0];
+}
+
+HudAnnouncement announceLine(MatchEventTag const& tag, std::uint8_t viewer_team,
+                             std::vector<PlayerScore> const& stats,
+                             std::span<MapZone const> zones) {
+    std::vector<HudAnnouncement> const lines = announcementsFrom(
+        {tag}, {}, {}, {}, viewer_team, /*now_ns=*/0, ColorPalette{}, stats, zones);
+    EXPECT_EQ(lines.size(), 1u);
+    return lines.empty() ? HudAnnouncement{} : lines[0];
+}
+
+// The colour of the line's segment reading `text`; fails when there is none or it has no colour.
+SegmentColor colorOf(HudAnnouncement const& line, std::string const& text) {
+    for (HudTextSegment const& s : line.segments) {
+        if (s.text == text && s.color.has_value()) return *s.color;
+    }
+    ADD_FAILURE() << "no coloured segment '" << text << "' in '" << concatText(line) << "'";
+    return {};
+}
+
+void expectColor(SegmentColor const& got, Color const& want) {
+    EXPECT_EQ(got.r, want.r);
+    EXPECT_EQ(got.g, want.g);
+    EXPECT_EQ(got.b, want.b);
+}
+
+// Indices no zone of twoZones() has: below the sentinel, the count itself and far past it.
+constexpr std::int32_t k_foreign_indices[] = {std::numeric_limits<std::int32_t>::min(), -2, 2, 254,
+                                              std::numeric_limits<std::int32_t>::max()};
+
+TEST(EventZoneNameTest, TheFirstAndLastIndexNameTheirZoneAsAViewIntoIt) {
+    std::vector<MapZone> const zones = twoZones();
+    for (std::size_t i = 0; i < zones.size(); ++i) {
+        MatchEventData event;
+        event.zone_index = static_cast<std::int32_t>(i);
+        std::string_view const name = eventZoneName(event, zones);
+        EXPECT_EQ(name, zones[i].name);
+        EXPECT_EQ(name.data(), zones[i].name.data());
+    }
+}
+
+TEST(EventZoneNameTest, NoZoneAndEveryIndexOutsideTheZonesAreEmpty) {
+    std::vector<MapZone> const zones = twoZones();
+    MatchEventData event;
+    event.zone_index = k_flag_no_zone;
+    EXPECT_TRUE(eventZoneName(event, zones).empty());
+    for (std::int32_t const index : k_foreign_indices) {
+        event.zone_index = index;
+        EXPECT_TRUE(eventZoneName(event, zones).empty()) << index;
+    }
+    for (std::int32_t const index : {k_flag_no_zone, 0, 1}) {
+        event.zone_index = index;
+        EXPECT_TRUE(eventZoneName(event, {}).empty()) << index << " in no zones";
+    }
+}
+
+TEST(ZoneFlagFeedsTest, BothFeedsNameTheZoneAndToneByTheActorsTeamInTheStats) {
+    std::vector<MapZone> const zones = twoZones();
+    MatchEventTag const captured = zoneTag(MatchEventKind::k_flag_captured, 0, 1);
+    struct Case {
+        std::uint8_t viewer;
+        AnnouncementTone tone;
+    };
+    for (Case const& c : {Case{1, AnnouncementTone::k_good}, Case{2, AnnouncementTone::k_bad},
+                          Case{0, AnnouncementTone::k_neutral},
+                          Case{k_spectator_team, AnnouncementTone::k_neutral}}) {
+        SCOPED_TRACE(int{c.viewer});
+        HudAnnouncement const log = logLine(captured, c.viewer, actorOnTeam(1), zones);
+        EXPECT_EQ(concatText(log), "agent 5 captured [SOUTH BASE FLAG]");
+        EXPECT_EQ(log.tone, c.tone);
+        HudAnnouncement const announced = announceLine(captured, c.viewer, actorOnTeam(1), zones);
+        EXPECT_EQ(concatText(announced), "the south base flag was captured by agent 5");
+        EXPECT_EQ(announced.tone, c.tone);
+    }
+}
+
+TEST(ZoneFlagFeedsTest, TheZonesNameHasItsOwnersColourInBothFeeds) {
+    std::vector<MapZone> const zones = twoZones();
+    for (std::uint8_t owner = 0; owner <= 2; ++owner) {
+        SCOPED_TRACE(int{owner});
+        MatchEventTag const taken = zoneTag(MatchEventKind::k_flag_taken, owner, 0);
+        Color const expected = paletteTeam(ColorPalette{}, owner).effect;
+        expectColor(colorOf(logLine(taken, 1, actorOnTeam(2), zones), "[NORTH BASE FLAG]"),
+                    expected);
+        expectColor(colorOf(announceLine(taken, 1, actorOnTeam(2), zones), "north base flag"),
+                    expected);
+    }
+}
+
+// An actor without a stats row is on team 0, so to every numbered viewer he is not his own.
+TEST(ZoneFlagFeedsTest, AnActorMissingFromTheStatsIsOnNoTeam) {
+    std::vector<MapZone> const zones = twoZones();
+    MatchEventTag const captured = zoneTag(MatchEventKind::k_flag_captured, 0, 0);
+    std::vector<PlayerScore> const others = {PlayerScore{.agent_id = k_actor + 1, .team_id = 1}};
+    for (std::uint8_t const viewer : {std::uint8_t{1}, std::uint8_t{2}}) {
+        EXPECT_EQ(logLine(captured, viewer, others, zones).tone, AnnouncementTone::k_bad);
+        EXPECT_EQ(announceLine(captured, viewer, others, zones).tone, AnnouncementTone::k_bad);
+    }
+}
+
+// The feeds are derived from the stats they are given: the same event changes its tone when the
+// actor's row changes team.
+TEST(ZoneFlagFeedsTest, TheActorsTeamIsTheOneTheStatsGiveNow) {
+    std::vector<MapZone> const zones = twoZones();
+    MatchEventTag const captured = zoneTag(MatchEventKind::k_flag_captured, 0, 0);
+    EXPECT_EQ(logLine(captured, 1, actorOnTeam(1), zones).tone, AnnouncementTone::k_good);
+    EXPECT_EQ(logLine(captured, 1, actorOnTeam(2), zones).tone, AnnouncementTone::k_bad);
+    EXPECT_EQ(announceLine(captured, 1, actorOnTeam(1), zones).tone, AnnouncementTone::k_good);
+    EXPECT_EQ(announceLine(captured, 1, actorOnTeam(2), zones).tone, AnnouncementTone::k_bad);
+}
+
+TEST(ZoneFlagFeedsTest, AReturnsToneIgnoresTheActorsTeam) {
+    std::vector<MapZone> const zones = twoZones();
+    for (std::uint8_t const detail : {std::uint8_t{0}, std::uint8_t{1}, std::uint8_t{2}}) {
+        for (std::uint8_t actor = 0; actor <= 2; ++actor) {
+            SCOPED_TRACE(std::to_string(detail) + " actor " + std::to_string(actor));
+            std::vector<PlayerScore> const stats = actorOnTeam(actor);
+            struct Case {
+                std::uint8_t owner;
+                AnnouncementTone tone;
+            };
+            for (Case const& c :
+                 {Case{0, AnnouncementTone::k_neutral}, Case{1, AnnouncementTone::k_good},
+                  Case{2, AnnouncementTone::k_bad}}) {
+                MatchEventTag const returned =
+                    zoneTag(MatchEventKind::k_flag_returned, c.owner, 0, detail);
+                EXPECT_EQ(logLine(returned, 1, stats, zones).tone, c.tone) << int{c.owner};
+                EXPECT_EQ(announceLine(returned, 1, stats, zones).tone, c.tone) << int{c.owner};
+            }
+        }
+    }
+}
+
+// A client may hold an event whose zone its own map lacks (or no map zones at all): the line names
+// the flag by team, its tone stays the zone flag's.
+TEST(ZoneFlagFeedsTest, AnIndexOutsideTheZonesReadsByTeamAndKeepsTheZoneTone) {
+    std::vector<MapZone> const zones = twoZones();
+    auto const expect_team_words = [](std::int32_t index, std::span<MapZone const> known) {
+        SCOPED_TRACE(::testing::Message() << "index " << index << " of " << known.size());
+        for (std::uint8_t owner = 0; owner <= 1; ++owner) {
+            MatchEventTag const tag = zoneTag(MatchEventKind::k_flag_captured, owner, index);
+            HudAnnouncement const log = logLine(tag, 1, actorOnTeam(2), known);
+            EXPECT_EQ(concatText(log), "agent 5 captured " + flagTagSegment(owner).text);
+            EXPECT_EQ(log.tone, AnnouncementTone::k_bad);
+            HudAnnouncement const announced = announceLine(tag, 1, actorOnTeam(2), known);
+            EXPECT_EQ(concatText(announced), "the flag was captured by agent 5");
+            EXPECT_EQ(announced.tone, AnnouncementTone::k_bad);
+        }
+    };
+    for (std::int32_t const index : k_foreign_indices) expect_team_words(index, zones);
+    for (std::int32_t const index : {0, 1, 254}) expect_team_words(index, {});
+}
+
+// -1 is "no zone", not a foreign index: the MERC flag's own rule, by which an enemy's capture of a
+// team 0 flag is good news.
+TEST(ZoneFlagFeedsTest, AnEventWithoutAZoneKeepsTheTeamWordsAndTone) {
+    std::vector<MapZone> const zones = twoZones();
+    MatchEventTag const merc = zoneTag(MatchEventKind::k_flag_captured, 0, k_flag_no_zone);
+    HudAnnouncement const log = logLine(merc, 1, actorOnTeam(2), zones);
+    EXPECT_EQ(concatText(log), "agent 5 captured " + flagTagSegment(0).text);
+    EXPECT_EQ(log.tone, AnnouncementTone::k_good);
+    HudAnnouncement const announced = announceLine(merc, 1, actorOnTeam(2), zones);
+    EXPECT_EQ(concatText(announced), "the flag was captured by agent 5");
+    EXPECT_EQ(announced.tone, AnnouncementTone::k_good);
+}
+
+TEST(ZoneFlagFeedsTest, LeavingTheZonesAndStatsOutEqualsPassingNone) {
+    MatchEventTag const captured = zoneTag(MatchEventKind::k_flag_captured, 0, 0);
+    std::vector<HudAnnouncement> const log = eventLogFrom(
+        {captured}, {}, {}, {}, actorOnTeam(1), 0, 1, render::SpeedUnit::k_kmh, 0, ColorPalette{});
+    ASSERT_EQ(log.size(), 1u);
+    HudAnnouncement const log_none = logLine(captured, 1, actorOnTeam(1), {});
+    EXPECT_EQ(concatText(log[0]), concatText(log_none));
+    EXPECT_EQ(log[0].tone, log_none.tone);
+
+    std::vector<HudAnnouncement> const announced =
+        announcementsFrom({captured}, {}, {}, {}, 1, 0, ColorPalette{});
+    ASSERT_EQ(announced.size(), 1u);
+    HudAnnouncement const announced_none = announceLine(captured, 1, {}, {});
+    EXPECT_EQ(concatText(announced[0]), concatText(announced_none));
+    EXPECT_EQ(announced[0].tone, announced_none.tone);
+}
+
+// In the announcement the stats set only the tone: the name's colour stays the one of team 0 for an
+// actor with no live body, also under a scheme that colours names by team.
+TEST(ZoneFlagFeedsTest, TheStatsDoNotChangeTheAnnouncedNamesColour) {
+    ColorPalette palette;
+    palette.settings.scheme = ColorScheme::k_canonical;
+    AgentIdentity const tag{.agent_id = k_actor, .name = "Ann", .body_color = {9, 8, 7, 255}};
+    ColorIdentity const teamless{k_actor, 0, tag.body_color, tag.effect_color};
+    ColorIdentity const on_team_1{k_actor, 1, tag.body_color, tag.effect_color};
+    ASSERT_NE(paletteAgent(palette, teamless).player, paletteAgent(palette, on_team_1).player)
+        << "test setup: the scheme must tell the teams apart";
+
+    std::vector<MapZone> const zones = twoZones();
+    std::vector<HudAnnouncement> const lines =
+        announcementsFrom({zoneTag(MatchEventKind::k_flag_captured, 0, 0)}, {tag}, {}, {}, 1, 0,
+                          palette, actorOnTeam(1), zones);
+    ASSERT_EQ(lines.size(), 1u);
+    expectColor(colorOf(lines[0], "Ann"), paletteAgent(palette, teamless).player);
 }
 
 }  // namespace

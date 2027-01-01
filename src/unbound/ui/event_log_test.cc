@@ -8,19 +8,22 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "src/unbound/render/feed_glyph.hpp"
 #include "src/unbound/render/speed_unit.hpp"
+#include "src/unbound/render/view_state.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/weapon/weapons.hpp"
+#include "unbound/game/flag.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_event.hpp"
 
 // event_log.hpp's own Doxygen: eventLogLineFor's segment shapes per MatchEventKind and detail
 // (names, glyphs, fixed words, the bonus figures in front, the end glyph), its tones per viewer
-// relation, flagTagSegment's text and tint, killWeaponName's mapping and eventLogAlpha's
-// hold/fade shape.
+// relation, flagTagSegment's text and tint, killWeaponName's mapping, eventLogAlpha's hold/fade
+// shape, and a zone flag's name and tones.
 namespace unbound::ui {
 namespace {
 
@@ -707,6 +710,220 @@ TEST(FlagWordSegmentTest, IsTheWordFlagTintedInTheTeamsColourWithNoAgent) {
         EXPECT_EQ(segment.tint, SegmentTint::k_team);
         EXPECT_EQ(segment.tint_value, team);
         EXPECT_EQ(segment.glyph, FeedGlyph::k_none);
+    }
+}
+
+// -- zone flags: the flag's name ------------------------------------------------------------------
+
+TEST(FlagTagSegmentTest, AZoneNameReplacesTheTeamNameInAsciiUpperCaseWithTheOwnersTint) {
+    struct Case {
+        char const* zone_name;
+        char const* text;
+    };
+    for (Case const& c :
+         {Case{"side base", "[SIDE BASE FLAG]"}, Case{"North Tower 2", "[NORTH TOWER 2 FLAG]"},
+          Case{"h\xC3\xB6he", "[H\xC3\xB6HE FLAG]"}}) {
+        for (std::uint8_t const owner : {std::uint8_t{0}, std::uint8_t{1}, std::uint8_t{2}}) {
+            SCOPED_TRACE(std::string(c.zone_name) + " " + std::to_string(owner));
+            TextSegment const tag = flagTagSegment(owner, c.zone_name);
+            EXPECT_EQ(tag.text, c.text);
+            EXPECT_EQ(tag.agent, 0u);
+            EXPECT_EQ(tag.tint, SegmentTint::k_team);
+            EXPECT_EQ(tag.tint_value, owner);
+            EXPECT_EQ(tag.glyph, FeedGlyph::k_none);
+        }
+    }
+}
+
+TEST(FlagWordSegmentTest, AZoneNameStandsBeforeTheWordInItsOwnCaseWithTheOwnersTint) {
+    for (std::string const zone_name : {"side base", "North Tower 2"}) {
+        for (std::uint8_t const owner : {std::uint8_t{0}, std::uint8_t{1}, std::uint8_t{2}}) {
+            SCOPED_TRACE(zone_name + " " + std::to_string(owner));
+            TextSegment const segment = flagWordSegment(owner, zone_name);
+            EXPECT_EQ(segment.text, zone_name + " flag");
+            EXPECT_EQ(segment.agent, 0u);
+            EXPECT_EQ(segment.tint, SegmentTint::k_team);
+            EXPECT_EQ(segment.tint_value, owner);
+            EXPECT_EQ(segment.glyph, FeedGlyph::k_none);
+        }
+    }
+}
+
+// -- zone flags: tones ----------------------------------------------------------------------------
+
+// zoneFlagTone's documented table for a numbered viewer, one row per flag kind.
+struct ZoneToneRow {
+    MatchEventKind kind;
+    AnnouncementTone own_zone;
+    AnnouncementTone enemy_zone_own_actor;
+    AnnouncementTone enemy_zone_other_actor;
+    AnnouncementTone neutral_zone_own_actor;
+    AnnouncementTone neutral_zone_other_actor;
+};
+
+constexpr AnnouncementTone k_neutral = AnnouncementTone::k_neutral;
+constexpr AnnouncementTone k_good = AnnouncementTone::k_good;
+constexpr AnnouncementTone k_bad = AnnouncementTone::k_bad;
+
+constexpr ZoneToneRow k_zone_tones[] = {
+    {MatchEventKind::k_flag_taken, k_bad, k_good, k_bad, k_good, k_bad},
+    {MatchEventKind::k_flag_captured, k_bad, k_good, k_bad, k_good, k_bad},
+    {MatchEventKind::k_flag_dropped, k_good, k_bad, k_good, k_bad, k_good},
+    {MatchEventKind::k_flag_returned, k_good, k_bad, k_bad, k_neutral, k_neutral},
+};
+
+AnnouncementTone tableTone(ZoneToneRow const& row, std::uint8_t viewer, std::uint8_t owner,
+                           std::uint8_t actor) {
+    if (owner == viewer) return row.own_zone;
+    if (owner == 0) {
+        return actor == viewer ? row.neutral_zone_own_actor : row.neutral_zone_other_actor;
+    }
+    return actor == viewer ? row.enemy_zone_own_actor : row.enemy_zone_other_actor;
+}
+
+TEST(ZoneFlagToneTest, NumberedViewersFollowTheTableForEveryOwnerAndActor) {
+    for (ZoneToneRow const& row : k_zone_tones) {
+        for (std::uint8_t viewer = 1; viewer <= 2; ++viewer) {
+            for (std::uint8_t owner = 0; owner <= 2; ++owner) {
+                for (std::uint8_t actor = 0; actor <= 2; ++actor) {
+                    EXPECT_EQ(zoneFlagTone(row.kind, viewer, owner, actor),
+                              tableTone(row, viewer, owner, actor))
+                        << "kind " << static_cast<int>(row.kind) << " viewer " << int{viewer}
+                        << " owner " << int{owner} << " actor " << int{actor};
+                }
+            }
+        }
+    }
+}
+
+TEST(ZoneFlagToneTest, AViewerOnNoNumberedTeamIsNeutralEvenWhenOwnerAndActorMatchHim) {
+    for (ZoneToneRow const& row : k_zone_tones) {
+        for (std::uint8_t const viewer : {std::uint8_t{0}, k_spectator_team}) {
+            for (std::uint8_t const owner : {std::uint8_t{0}, std::uint8_t{1}, std::uint8_t{2}}) {
+                for (std::uint8_t const actor :
+                     {std::uint8_t{0}, std::uint8_t{1}, std::uint8_t{2}, k_spectator_team}) {
+                    EXPECT_EQ(zoneFlagTone(row.kind, viewer, owner, actor), k_neutral)
+                        << "kind " << static_cast<int>(row.kind) << " viewer " << int{viewer}
+                        << " owner " << int{owner} << " actor " << int{actor};
+                }
+            }
+        }
+    }
+}
+
+// -- zone flags: lines ----------------------------------------------------------------------------
+
+constexpr std::uint64_t k_zone_actor = 3;
+
+MatchEventData zoneEvent(MatchEventKind kind, std::uint8_t owner, std::uint8_t detail = 0,
+                         std::int32_t value = 0, std::int32_t distance_mm = 0) {
+    MatchEventData event = makeEvent(kind, k_zone_actor, 0, owner, detail, value, distance_mm);
+    event.zone_index = 0;
+    return event;
+}
+
+EventActors zoneActors(std::uint8_t actor_team, std::string_view zone_name = "side base") {
+    EventActors actors{"carrier", "", actor_team, 0, ""};
+    actors.zone_name = zone_name;
+    return actors;
+}
+
+TEST(EventLogLineForTest, EveryNamedFlagLineOfAZoneReadsByTheZoneInTheOwnersTint) {
+    std::string const speed = "(" + speedText(k_speed, SpeedUnit::k_kmh) + ") ";
+    struct Case {
+        MatchEventKind kind;
+        std::uint8_t detail;
+        std::int32_t distance_mm;
+        std::string bonus;
+        char const* verb;
+    };
+    std::vector<Case> const cases = {
+        {MatchEventKind::k_flag_taken, 0, 0, speed, " grabbed "},
+        {MatchEventKind::k_flag_taken, 1, 0, speed, " picked up "},
+        {MatchEventKind::k_flag_taken, 2, 0, speed, " caught "},
+        {MatchEventKind::k_flag_taken, 2, 40'000, "(40 m) ", " caught "},
+        {MatchEventKind::k_flag_taken, 7, 0, speed, " grabbed "},
+        {MatchEventKind::k_flag_returned, 0, 0, "", " returned "},
+        {MatchEventKind::k_flag_returned, 2, 25'000, "(25 m) ", " intercepted "},
+        {MatchEventKind::k_flag_returned, 7, 0, "", " returned "},
+        {MatchEventKind::k_flag_captured, 0, 0, "", " captured "},
+        {MatchEventKind::k_flag_dropped, 0, 0, "", " dropped "},
+        {MatchEventKind::k_flag_dropped, 1, 0, "", " threw "},
+        {MatchEventKind::k_flag_dropped, 7, 0, "", " dropped "},
+    };
+    for (Case const& c : cases) {
+        for (std::uint8_t owner = 0; owner <= 2; ++owner) {
+            SCOPED_TRACE(std::string(c.verb) + std::to_string(c.detail) + " owner " +
+                         std::to_string(owner));
+            std::vector<Seg> expected;
+            if (!c.bonus.empty()) expected.push_back(text(c.bonus));
+            expected.push_back(name("carrier", k_zone_actor));
+            expected.push_back(text(c.verb));
+            expected.push_back(Seg{"[SIDE BASE FLAG]", 0, SegmentTint::k_team, owner});
+            expected.push_back(flagGlyph(owner));
+            expectSegments(
+                lineFor(zoneEvent(c.kind, owner, c.detail, k_speed, c.distance_mm), zoneActors(1)),
+                expected);
+        }
+    }
+}
+
+TEST(EventLogLineForTest, AZoneFlagsTimerReturnIsTheZonesNameWithoutAnActor) {
+    for (std::uint8_t owner = 0; owner <= 2; ++owner) {
+        SCOPED_TRACE(int{owner});
+        expectSegments(lineFor(zoneEvent(MatchEventKind::k_flag_returned, owner, 1), zoneActors(0)),
+                       {Seg{"[SIDE BASE FLAG]", 0, SegmentTint::k_team, owner}, text(" returned"),
+                        flagGlyph(owner)});
+    }
+}
+
+TEST(EventLogLineForTest, AZoneFlagsToneFollowsTheTableForEveryDetail) {
+    for (ZoneToneRow const& row : k_zone_tones) {
+        for (std::uint8_t detail = 0; detail <= 2; ++detail) {
+            for (std::uint8_t viewer = 1; viewer <= 2; ++viewer) {
+                for (std::uint8_t owner = 0; owner <= 2; ++owner) {
+                    for (std::uint8_t actor = 0; actor <= 2; ++actor) {
+                        EXPECT_EQ(lineFor(zoneEvent(row.kind, owner, detail), zoneActors(actor), 0,
+                                          viewer)
+                                      .tone,
+                                  tableTone(row, viewer, owner, actor))
+                            << "kind " << static_cast<int>(row.kind) << " detail " << int{detail}
+                            << " viewer " << int{viewer} << " owner " << int{owner} << " actor "
+                            << int{actor};
+                    }
+                }
+            }
+        }
+    }
+}
+
+// An index outside the viewer's map leaves the name empty: the words fall back to the team, the
+// tone does not.
+TEST(EventLogLineForTest, AZoneEventWithAnEmptyNameReadsByTeamAndKeepsTheZoneTone) {
+    for (ZoneToneRow const& row : k_zone_tones) {
+        for (std::uint8_t owner = 0; owner <= 2; ++owner) {
+            SCOPED_TRACE(std::to_string(static_cast<int>(row.kind)) + " owner " +
+                         std::to_string(owner));
+            MatchEventData const event = zoneEvent(row.kind, owner);
+            MatchEventData team_event = event;
+            team_event.zone_index = k_flag_no_zone;
+            EventLogLine const line = lineFor(event, zoneActors(2, ""), 0, 1);
+            EXPECT_EQ(concatText(line), concatText(lineFor(team_event, zoneActors(2, ""), 0, 1)));
+            EXPECT_NE(concatText(line).find(flagTagSegment(owner).text), std::string::npos);
+            EXPECT_EQ(line.tone, tableTone(row, 1, owner, 2));
+        }
+    }
+}
+
+// The counterexample: an enemy capturing the MERC flag stays good news by the team rule, the same
+// event on a neutral zone flag is bad. Without a zone the actor's team changes nothing.
+TEST(EventLogLineForTest, WithoutAZoneTheActorsTeamDoesNotChangeTheTone) {
+    MatchEventData const zone = zoneEvent(MatchEventKind::k_flag_captured, 0);
+    MatchEventData merc = zone;
+    merc.zone_index = k_flag_no_zone;
+    EXPECT_EQ(lineFor(zone, zoneActors(2), 0, 1).tone, k_bad);
+    for (std::uint8_t actor = 0; actor <= 2; ++actor) {
+        EXPECT_EQ(lineFor(merc, zoneActors(actor, ""), 0, 1).tone, k_good) << int{actor};
     }
 }
 

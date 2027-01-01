@@ -92,7 +92,7 @@ struct VoiceTimerMark {
     bool operator==(VoiceTimerMark const&) const = default;
 };
 
-/// \brief The mark of `speaker`: {k_dead, 0} when !has_body; else {k_flag, spawn.team_id of the
+/// \brief The mark of `speaker`: {k_dead, 0} when !has_body; else {k_flag, flagTeam of the
 ///   first flag of `flags` whose live.phase is k_carried and live.holder == speaker}; else
 ///   {k_none, 0}. A flag in any other phase never marks, whatever its holder field. Pure.
 /// \detail has_body: whether the client's world holds a body with that agent id (the
