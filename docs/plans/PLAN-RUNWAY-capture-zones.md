@@ -108,9 +108,9 @@ What the code already does, so no piece rebuilds it:
    One shared predicate `spawnSpotLost`. The host refuses a request for a lost spot, forgets a lost pick and takes a held body out of the world with no death counted; `k_match_state` goes out at once on an owner change. No new wire reason (`k_no_spot`), the chat line says why.
 3b. **Spawning, local play and the client**: `Pair: normal`, needs 3. State: merged, plan deleted.
    The shell forgets the remembered spot; local play's own respawn path follows the host's rule. Adds P-FUNNEL-45.
-4. **Whose flag, in the data**: `PLAN-capture-zones-4-owner.md`, `Pair: normal`, needs 2b. State: in flight.
+4. **Whose flag, in the data**: `Pair: normal`, needs 2b. State: merged, plan deleted.
    `MatchEventData::zone_index` on the wire, and `winner_team` = the zone's owner at the event, so the owner hears the flag alarm; the overview's flag team is the owner; replay facts leave zone flags out of passes.
-4b. **Messages and markers**: `PLAN-capture-zones-4b-messages.md`, `Pair: normal`, needs 4; not beside 3b (`shell.cpp`). State: ready.
+4b. **Messages and markers**: `PLAN-capture-zones-4b-messages.md`, `Pair: normal`, needs 4; not beside 3b (`shell.cpp`). State: in flight.
    Log and announcement name the base ("[SIDE BASE FLAG]") with a tone per viewer; flag markers, spectator rows and voice timers follow the owner.
 4c. **Look of flag and zone**: `PLAN-capture-zones-4c-look.md`, `Pair: normal`, needs 2b (the minimap's flag colour comes with 4). State: ready.
    The MERC flag in its owner's colours in 3D, 2D and on the compass; the neutral zone on every player's spawn screen; the scene viewer's `--zone-owner`. Touches the renderers: write to the visual fidelity session first.
@@ -123,17 +123,17 @@ What the code already does, so no piece rebuilds it:
 ## Branch state (orchestrator)
 
 - Forked from `main` at 7a2dc00e8; `main` last merged in: never.
-- On the branch so far: `.smoke-deferred`, this runway, pieces 1, 2, 2b, 3 and 3b (snapshot format 91, both kernel hashes moved by the layout alone). Unit stage 1223 of 1223. Smoke has not run on any of it.
+- On the branch so far: `.smoke-deferred`, this runway, pieces 1, 2, 2b, 3, 3b and 4 (snapshot format 91, both kernel hashes moved by the layout alone). Unit stage 1223 of 1223. Smoke has not run on any of it.
 - Open issue files the branch filed: none.
 - Overlap with `feature/visual-fidelity-opus-5-6` (its session, 2026-12-31), for pieces 2 and 4: that branch has rebuilt the flag drawing and none of it is on `main`: new `flag_form.*` and `flag_cloth.*`, `flag_mesh.*` mostly rewritten, uploads in `suit_mesh_upload.*`, drawing in `renderer3d_impl.cpp`. Keep the owner-colour rule in one small function outside `flag_mesh.*`, so it can be put onto the new meshes. Open there now, best left alone: `entity_effects.*`, `entity_renderer.*`, `primitives.*`, `renderer.*`, `renderer3d_impl.cpp`, `ski_dish.*`. The orchestrator writes to that session before a piece that changes the flag's state or colour in the renderers starts.
 
 ## In flight (orchestrator)
 
-Piece 4, coder running in a worktree of its own (`git worktree list`), branched from this commit.
+Piece 4b, coder running in a worktree of its own (`git worktree list`), branched from this commit.
 
 ## Resume here (orchestrator)
 
-Order: piece 4, then 4b, then 4c once the developer has answered the two open decisions and its plan is there. After each merge tell the planner (`planner-12-31`). The machine is shared with the visual fidelity session: 2 jobs, 2500 MB, `taskset -c 6,7,14,15`, no build below 5000 MB available, until that session frees more.
+Order: piece 4b, then 4c, 4d, 4e, one at a time. Write to the visual fidelity session before 4c and 4e (renderers) and before 4d (rebuilds nearly everything). After each merge tell the planner (`planner-12-31`). The machine is shared with the visual fidelity session: 2 jobs, 2500 MB, `taskset -c 6,7,14,15`, no build below 5000 MB available, until that session frees more.
 `main` is not merged in yet: the merge touches `.claude/skills`, which the sandbox protects, so the developer runs `git -C .claude/worktrees/capture-zones merge main`. Until then the branch's agent files still name the older smoke rule, so briefs state the test rule themselves: `bazel test --config=quiet //...` (cached), no smoke. Piece 2 overlaps `main` in `unbound/state/BUILD.bazel` only.
 
 ## Leftovers for the cleanup plan (orchestrator)
@@ -146,8 +146,6 @@ From piece 1:
 - The uneven comment above `validateSpawnZones` in `map_compile_lib.cpp`.
 
 From piece 2:
-- `unbound/state/events.hpp`, `FlagEvent::flag_team`: say "`FlagSpawn::team_id`, so 0 for every zone flag, owned or not" (668 dependents; ride with piece 4 if it edits that header).
-- `replay/playtest_facts.cpp`: passes are tracked per flag team and `flewWholeWay` samples the first flag of a team, so zone flags would count and two would be confused.
 - `route/route_follow.cpp` `startRouteRun` seeds `initialFlags` unfiltered: a runner touching a linked stand grabs the zone flag and jumps to its return legs.
 - Scene viewer: event digest and expectations do not show `zone_index`.
 - Tests: two lines for the new fields in `WelcomeWorldHoldsOnlyTheRecipientTheFlagsAndTheHeadFields`; `AChangedZoneFlagOwnerReachesTheReceiverThroughADelta` sits in the wrong suite.
@@ -171,9 +169,14 @@ From piece 3b:
 - Decide: a joined client whose first spawn hold is ended by the loss sees the spawn screen about 300 ms late (`shell/death.cpp`; the refusal arrives before the body leaves the view). The smallest fix delays genuine refusals of a re-pick.
 - `shell/session_datums.hpp`, `respawn_refusals`: its list of reasons lacks the lost spot.
 
-For piece 4: outdated comments on empty zone owners in `render/session_types.hpp` 123-124, `render/renderer_api.hpp` 558-561 and `render/renderer.hpp` 472.
-For piece 4, named by no plan yet: the own-flag alarm (`session/sound_feed.cpp` `flagCueFor`) stays silent for a zone's owner; the message tone (`ui/event_log.hpp` `flagTone`, `flagAnnouncementFor`) shows an owner the loss of its zone flag as good news; `OverviewFlag` carries only the team, so an owner's colour there needs a wire field; `shell/voice_timers.cpp`, `ui/spectator_rows.cpp` and the HUD score panel read `spawn.team_id`; a zone looked up by `zone_index` needs a range check.
-For piece 4: `spawnZoneShown` hides a neutral zone from viewers on a numbered team; only spectators and team-0 viewers see it in MERC grey.
+
+From piece 4:
+- `net/messages.hpp` `encodeMatchEvent`: name the legal range of `zone_index` (-1 to 254); the bake has no limit on the number of zones, and a flag event of a zone past 254 would be dropped by every reader.
+- Recordings and builds of this branch from before piece 4 (snapshot format 91 already) open, but lose their match events without a message. Nothing to fix; keep no such recordings.
+
+For 4d, which rebuilds nearly everything anyway, two comments in wide headers: `unbound/game/match_event.hpp`, a zone flag's `winner_team` is the team that owned the zone before the step (`rules/match.hpp`, step 3, is right), not "when the event happened"; `unbound/state/events.hpp`, `FlagEvent::flag_team` is `FlagSpawn::team_id`, so 0 for every zone flag, owned or not.
+
+For the branch end: the event layout and the snapshot format changed on this branch, so after merging `main` a new row in `k_game_versions` is required. `git merge-tree` against `main` conflicts in `docs/STATUS.md` and `server/game_host.hpp`.
 
 ## Held playtest steps (orchestrator)
 
