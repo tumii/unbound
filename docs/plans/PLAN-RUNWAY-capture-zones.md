@@ -95,9 +95,9 @@ What the code already does, so no piece rebuilds it:
    CTF seeds the zone flags; `zone_owners` follows their owners and is neutral on the go-live tick; zone flags count for no score, stat or overtime.
 3. **Spawning, the host**: `Pair: normal`, needs 2b. State: merged, plan deleted.
    One shared predicate `spawnSpotLost`. The host refuses a request for a lost spot, forgets a lost pick and takes a held body out of the world with no death counted; `k_match_state` goes out at once on an owner change. No new wire reason (`k_no_spot`), the chat line says why.
-3b. **Spawning, local play and the client**: `PLAN-capture-zones-3b-client.md`, `Pair: normal`, needs 3. State: in flight.
+3b. **Spawning, local play and the client**: `Pair: normal`, needs 3. State: merged, plan deleted.
    The shell forgets the remembered spot; local play's own respawn path follows the host's rule. Adds P-FUNNEL-45.
-4. **Whose flag, in the data**: `PLAN-capture-zones-4-owner.md`, `Pair: normal`, needs 2b. State: ready.
+4. **Whose flag, in the data**: `PLAN-capture-zones-4-owner.md`, `Pair: normal`, needs 2b. State: in flight.
    `MatchEventData::zone_index` on the wire, and `winner_team` = the zone's owner at the event, so the owner hears the flag alarm; the overview's flag team is the owner; replay facts leave zone flags out of passes.
 4b. **Messages and markers**: `PLAN-capture-zones-4b-messages.md`, `Pair: normal`, needs 4; not beside 3b (`shell.cpp`). State: ready.
    Log and announcement name the base ("[SIDE BASE FLAG]") with a tone per viewer; flag markers, spectator rows and voice timers follow the owner.
@@ -110,17 +110,17 @@ What the code already does, so no piece rebuilds it:
 ## Branch state (orchestrator)
 
 - Forked from `main` at 7a2dc00e8; `main` last merged in: never.
-- On the branch so far: `.smoke-deferred`, this runway, pieces 1, 2, 2b and 3 (snapshot format 91, both kernel hashes moved by the layout alone). Unit stage 1222 of 1222. Smoke has not run on any of it.
+- On the branch so far: `.smoke-deferred`, this runway, pieces 1, 2, 2b, 3 and 3b (snapshot format 91, both kernel hashes moved by the layout alone). Unit stage 1223 of 1223. Smoke has not run on any of it.
 - Open issue files the branch filed: none.
 - Overlap with `feature/visual-fidelity-opus-5-6` (its session, 2026-12-31), for pieces 2 and 4: that branch has rebuilt the flag drawing and none of it is on `main`: new `flag_form.*` and `flag_cloth.*`, `flag_mesh.*` mostly rewritten, uploads in `suit_mesh_upload.*`, drawing in `renderer3d_impl.cpp`. Keep the owner-colour rule in one small function outside `flag_mesh.*`, so it can be put onto the new meshes. Open there now, best left alone: `entity_effects.*`, `entity_renderer.*`, `primitives.*`, `renderer.*`, `renderer3d_impl.cpp`, `ski_dish.*`. The orchestrator writes to that session before a piece that changes the flag's state or colour in the renderers starts.
 
 ## In flight (orchestrator)
 
-Piece 3b, coder running in a worktree of its own (`git worktree list`), branched from this commit.
+Piece 4, coder running in a worktree of its own (`git worktree list`), branched from this commit.
 
 ## Resume here (orchestrator)
 
-Order: piece 3b, then 4 once its plan is there. After each merge tell the planner (`planner-12-31`), which still has piece 4 to write. The machine is shared with the visual fidelity session: 2 jobs, 2500 MB, `taskset -c 6,7,14,15`, no build below 5000 MB available, until that session frees more.
+Order: piece 4, then 4b, then 4c once the developer has answered the two open decisions and its plan is there. After each merge tell the planner (`planner-12-31`). The machine is shared with the visual fidelity session: 2 jobs, 2500 MB, `taskset -c 6,7,14,15`, no build below 5000 MB available, until that session frees more.
 `main` is not merged in yet: the merge touches `.claude/skills`, which the sandbox protects, so the developer runs `git -C .claude/worktrees/capture-zones merge main`. Until then the branch's agent files still name the older smoke rule, so briefs state the test rule themselves: `bazel test --config=quiet //...` (cached), no smoke. Piece 2 overlaps `main` in `unbound/state/BUILD.bazel` only.
 
 ## Leftovers for the cleanup plan (orchestrator)
@@ -151,13 +151,24 @@ From piece 3:
 - `game_host.hpp`: "Delayed joiner" does not name the lost-spot answer among the live ones; "Lost spot" says nothing of a joiner without a pending team (team 0), nor that a request moved into the zone by `selectSpawn` stays on record; the uneven wrap before "Lost spot".
 - Test: `withdrawHeldBody` keeps the uid.
 
+From piece 3b:
+- The promotion memory of local play does the same (`local_session.cpp`, `last_spawn_state`, about 908): after CTF changes to duel with a lost pick, the ego gets a held body there and loses it again once per second until he picks.
+- In a clamped (2D) session a respawn moved to another zone keeps the plane of the original pick (`serve_ego_respawn`, `clampedTo(request.slice)`): after the move at go-live the first live tick projects the player onto it, up to 90 m from his zone on `ubdev_side_base`.
+- At go-live in local play a held body without a remembered request is refused, where the host moves it (needs two flag zones).
+- Decide: a joined client whose first spawn hold is ended by the loss sees the spawn screen about 300 ms late (`shell/death.cpp`; the refusal arrives before the body leaves the view). The smallest fix delays genuine refusals of a re-pick.
+- `shell/session_datums.hpp`, `respawn_refusals`: its list of reasons lacks the lost spot.
+
 For piece 4: outdated comments on empty zone owners in `render/session_types.hpp` 123-124, `render/renderer_api.hpp` 558-561 and `render/renderer.hpp` 472.
 For piece 4, named by no plan yet: the own-flag alarm (`session/sound_feed.cpp` `flagCueFor`) stays silent for a zone's owner; the message tone (`ui/event_log.hpp` `flagTone`, `flagAnnouncementFor`) shows an owner the loss of its zone flag as good news; `OverviewFlag` carries only the team, so an owner's colour there needs a wire field; `shell/voice_timers.cpp`, `ui/spectator_rows.cpp` and the HUD score panel read `spawn.team_id`; a zone looked up by `zone_index` needs a range check.
 For piece 4: `spawnZoneShown` hides a neutral zone from viewers on a numbered team; only spectators and team-0 viewers see it in MERC grey.
 
 ## Held playtest steps (orchestrator)
 
-None.
+Area FUNNEL:
+
+- P-FUNNEL-45 Losing a side base over a link. `./play --host` with mode ctf, `bots 0`, `respawn_delay_s = 8`, kill cam off, then `/dev_test_map ubdev_side_base`; a second client `./play --connect 127.0.0.1`. Host on CORE, client on DEEP, both in the light suit. The host carries the side base's flag to its own flag at home, then presses K and picks a spot in the side base; while the host waits there for SPAWN NOW, the client carries the side base's flag to its own flag.
+  Correct: the host's waiting view ends at once, the spawn screen opens with the side base no longer marked as the host's and no spot of its own on the map; the chat says "that spawn zone is not your team's: pick a new spot"; a pick at home spawns as usual. Repeat with the host alive outside the side base when it falls: nothing interrupts play, the chat line appears, and the next death lands on the spawn screen.
+  Wrong: a kill or death is announced, the camera jumps or stays black, the host is put at another base without asking, or the screen closes by itself. Over-corrected: a host standing in the side base with its spawn over is thrown out of play.
 
 ## Branch end
 
