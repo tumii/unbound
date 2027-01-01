@@ -3,8 +3,9 @@
 // runPhysicsThread and a spawn spot in a flag zone the ego's team does not own: the request for it,
 // and what a tick that loses the zone takes from the ego (local_session.hpp, "Lost spot"). The zone
 // changes hands through the game itself: the ego, and later a typed-in bot, spawns within reach of
-// both the zone's flag and its own flag stand, grabs the one and brings it home to the other. Last
-// the smoke on the baked maps/ubdev_side_base.
+// both the zone's flag and its own flag stand, grabs the one and brings it home to the other. Then
+// what a duel replays of such a pick, and the zone's events after a rebuilt world. Last the smoke
+// on the baked maps/ubdev_side_base.
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -20,6 +21,7 @@
 #include <utility>
 
 #include "src/unbound/audio/sound_queue.hpp"
+#include "src/unbound/render/session_types.hpp"
 #include "src/unbound/rules/spawn_gate.hpp"
 #include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/rules/spawn_state.hpp"
@@ -34,6 +36,7 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/game/flag.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/match_phase.hpp"
@@ -156,8 +159,11 @@ class LocalPlay {
         return true;
     }
 
-    void joinTeam(std::uint8_t team) {
+    void askForTeam(std::uint8_t team) {
         m_team.publish(TeamRequest{++m_ids, team, /*spectate=*/false});
+    }
+    void joinTeam(std::uint8_t team) {
+        askForTeam(team);
         ASSERT_TRUE(await([&](SessionView const& v) { return v.local.server_team == team; }))
             << "test setup";
     }
@@ -427,6 +433,94 @@ TEST_P(LocalLostSpotTest, AGoRespawnOverTheSuitCapPrintsItsOwnLineAndCounts) {
     EXPECT_EQ(after.local.respawn_refusals, 1u);
     EXPECT_FALSE(after.local.has_body) << "the body held in the lost zone is withdrawn";
     EXPECT_EQ(after.local_death.count, 0u);
+}
+
+// --- a change to duel -----------------------------------------------------------------------
+
+// Longer than a few of the promotion's retries.
+constexpr std::chrono::milliseconds k_watch = 3s;
+
+// Duel has places for mediums only.
+constexpr Ask k_medium_ask{.suit = suit::SuitType::k_medium};
+
+// The ego is a duelist of the warmup.
+void changeToDuelAndJoin(LocalPlay& play) {
+    play.say("/mode duel");
+    ASSERT_TRUE(play.await([](SessionView const& v) {
+        return v.match.mode == ModeKind::k_duel && v.local.server_team == k_spectator_team;
+    })) << "test setup: no duel";
+    play.askForTeam(1);
+    ASSERT_TRUE(play.await([](SessionView const& v) {
+        return v.local.server_team == 1 || v.local.server_team == 2;
+    })) << "test setup: the ego was not promoted";
+}
+
+TEST_P(LocalLostSpotTest, ALostPickIsNotAskedForAgainInADuel) {
+    for (bool const lost_by_capture : {true, false}) {
+        SCOPED_TRACE(lost_by_capture ? "captured by the enemy" : "lost with the mode");
+        LocalPlay play(zoneMap(), settings());
+        ASSERT_NO_FATAL_FAILURE(play.egoCaptures());
+        ASSERT_NO_FATAL_FAILURE(play.spawnIn(k_flag_area, k_spot_x_mm, k_medium_ask));
+        if (lost_by_capture) {
+            ASSERT_NO_FATAL_FAILURE(play.enemyCaptures());
+            play.expectTold(1, 1);
+        }
+
+        ASSERT_NO_FATAL_FAILURE(changeToDuelAndJoin(play));
+        std::this_thread::sleep_for(k_watch);
+
+        SessionView const after = play.view();
+        ASSERT_EQ(after.match.phase, MatchPhase::k_warmup) << "test setup";
+        EXPECT_LE(LocalPlay::countLines(after, k_spawn_spot_lost_line), 1);
+        EXPECT_LE(after.local.respawn_refusals, 1u);
+        EXPECT_FALSE(after.local.has_body) << "it picks on the spawn screen";
+
+        play.ask(k_home_x_mm, 0.0, k_medium_ask);
+        EXPECT_TRUE(play.await([](SessionView const& v) { return v.local.has_body; }))
+            << "a new pick works at once";
+        EXPECT_EQ(play.view().local.respawn_refusals, after.local.respawn_refusals);
+    }
+}
+
+TEST_P(LocalLostSpotTest, AHomePickGivesOneBodyInADuel) {
+    LocalPlay play(zoneMap(), settings());
+    ASSERT_NO_FATAL_FAILURE(play.joinTeam(1));
+    ASSERT_NO_FATAL_FAILURE(play.spawnIn(k_home_area, k_home_x_mm, k_medium_ask));
+
+    ASSERT_NO_FATAL_FAILURE(changeToDuelAndJoin(play));
+    ASSERT_TRUE(play.await([](SessionView const& v) { return v.local.has_body; }))
+        << "the pick is replayed without a new request";
+
+    // A second body would start its hold anew.
+    NanosecondI64 const first = play.view().local.spawn_hold_left;
+    std::this_thread::sleep_for(k_watch);
+    SessionView const after = play.view();
+    EXPECT_TRUE(after.local.has_body);
+    EXPECT_LT(after.local.spawn_hold_left, first - k_watch / 2ns * ns);
+    EXPECT_EQ(after.local.respawn_refusals, 0u);
+    EXPECT_EQ(LocalPlay::countLines(after, k_spawn_spot_lost_line), 0);
+}
+
+// --- a rebuilt world ------------------------------------------------------------------------
+
+TEST_P(LocalLostSpotTest, ARestartDropsTheEventsOfTheZoneAndKeepsTheOthers) {
+    LocalPlay play(zoneMap(), settings());
+    ASSERT_NO_FATAL_FAILURE(play.egoCaptures());
+    ASSERT_NO_FATAL_FAILURE(play.die(1));
+    auto const count = [](SessionView const& v, bool of_a_zone) {
+        return std::ranges::count_if(v.match.events, [&](MatchEventTag const& tag) {
+            return (tag.event.zone_index != k_flag_no_zone) == of_a_zone;
+        });
+    };
+    ASSERT_TRUE(play.await([&](SessionView const& v) {
+        return count(v, true) > 0 && count(v, false) > 0;
+    })) << "test setup: no capture or no kill";
+    std::ptrdiff_t const others = count(play.view(), false);
+
+    play.say("/restart");
+
+    EXPECT_TRUE(play.await([&](SessionView const& v) { return count(v, true) == 0; }));
+    EXPECT_GE(count(play.view(), false), others);
 }
 
 // --- smoke: ubdev_side_base -----------------------------------------------------------------
