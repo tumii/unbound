@@ -5280,5 +5280,141 @@ TEST(StepMatchZoneFlagTest, FlagHeldWaitsForTheTeamFlagAndNotForAZoneFlag) {
     EXPECT_EQ(step(held.next, {}, map, world).next.phase, MatchPhase::k_intermission);
 }
 
+// A live capture match on ownedZonesMap() whose flag zone `owner` holds.
+struct OwnedZone {
+    GameMap map = ownedZonesMap();
+    WorldState world = worldAt(atSeconds(0), {body(1, 1), body(2, 2)});
+    MatchState match;
+    explicit OwnedZone(std::uint8_t owner) {
+        match = liveContinuous(captureRules(), map, world);
+        nextTick(owner);
+        match = step(match, {}, map, world).next;
+        EXPECT_EQ(match.zone_owners[k_flag_zone], owner) << "test setup";
+        nextTick(owner);
+    }
+    // The world after the next step, in which the zone's flag belongs to `owner`.
+    void nextTick(std::uint8_t owner) {
+        world.tick = oneTickAfter(world.tick);
+        world.flags = {zoneFlagOf(k_flag_zone, owner)};
+    }
+    MatchStep stepWith(std::vector<FlagEvent> events) const {
+        return step(match, flagEvents(std::move(events)), map, world);
+    }
+};
+
+FlagEvent zoneEvent(FlagEventKind kind, FlagEventOrigin origin, std::uint64_t agent) {
+    return FlagEvent{.kind = kind,
+                     .agent = agent,
+                     .flag_team = 0,
+                     .agent_team = static_cast<std::uint8_t>(agent),
+                     .origin = origin,
+                     .zone_index = static_cast<std::int32_t>(k_flag_zone)};
+}
+
+TEST(StepMatchZoneFlagTest, EveryEventOfAZoneFlagNamesItsZoneAndTheZonesOwner) {
+    struct Case {
+        FlagEventKind kind;
+        FlagEventOrigin origin;
+        std::uint64_t agent;
+        MatchEventKind announced;
+    };
+    for (std::uint8_t const owner : {std::uint8_t{0}, std::uint8_t{1}, std::uint8_t{2}}) {
+        OwnedZone const z(owner);
+        for (Case const c : {Case{FlagEventKind::k_grabbed, FlagEventOrigin::k_stand, 1,
+                                  MatchEventKind::k_flag_taken},
+                             Case{FlagEventKind::k_grabbed, FlagEventOrigin::k_ground, 1,
+                                  MatchEventKind::k_flag_taken},
+                             Case{FlagEventKind::k_grabbed, FlagEventOrigin::k_air, 1,
+                                  MatchEventKind::k_flag_taken},
+                             Case{FlagEventKind::k_dropped, FlagEventOrigin::k_none, 1,
+                                  MatchEventKind::k_flag_dropped},
+                             Case{FlagEventKind::k_thrown, FlagEventOrigin::k_none, 1,
+                                  MatchEventKind::k_flag_dropped},
+                             Case{FlagEventKind::k_returned, FlagEventOrigin::k_ground, 2,
+                                  MatchEventKind::k_flag_returned},
+                             Case{FlagEventKind::k_returned, FlagEventOrigin::k_air, 2,
+                                  MatchEventKind::k_flag_returned},
+                             Case{FlagEventKind::k_returned, FlagEventOrigin::k_timer, 0,
+                                  MatchEventKind::k_flag_returned}}) {
+            SCOPED_TRACE(::testing::Message()
+                         << "owner " << int{owner} << " kind " << static_cast<int>(c.kind)
+                         << " origin " << static_cast<int>(c.origin));
+            MatchStep const out = z.stepWith({zoneEvent(c.kind, c.origin, c.agent)});
+            ASSERT_EQ(out.events.size(), 1u);
+            EXPECT_EQ(out.events[0].kind, c.announced);
+            EXPECT_EQ(out.events[0].subject_agent, c.agent);
+            EXPECT_EQ(out.events[0].winner_team, owner);
+            EXPECT_EQ(out.events[0].zone_index, static_cast<std::int32_t>(k_flag_zone));
+        }
+    }
+}
+
+TEST(StepMatchZoneFlagTest, ACaptureNamesTheTeamThatLosesTheZone) {
+    for (std::uint8_t const loser : {std::uint8_t{0}, std::uint8_t{1}, std::uint8_t{2}}) {
+        SCOPED_TRACE(int{loser});
+        std::uint8_t const capturer = loser == 1 ? 2 : 1;
+        OwnedZone z(loser);
+        z.world.flags = {zoneFlagOf(k_flag_zone, capturer)};  // the step gave it to the capturer
+        MatchStep const out =
+            z.stepWith({captureBy(capturer, capturer, 0, static_cast<std::int32_t>(k_flag_zone))});
+        ASSERT_EQ(out.next.zone_owners[k_flag_zone], capturer);
+        ASSERT_EQ(out.events.size(), 1u);
+        EXPECT_EQ(out.events[0].kind, MatchEventKind::k_flag_captured);
+        EXPECT_EQ(out.events[0].subject_agent, capturer);
+        EXPECT_EQ(out.events[0].winner_team, loser);
+        EXPECT_EQ(out.events[0].zone_index, static_cast<std::int32_t>(k_flag_zone));
+    }
+}
+
+TEST(StepMatchZoneFlagTest, AGrabInTheStepOfTheCaptureNamesTheOwnerBeforeItAndTheNextTheNewOne) {
+    OwnedZone z(2);
+    z.world.flags = {zoneFlagOf(k_flag_zone, 1)};
+    FlagEvent const grab = zoneEvent(FlagEventKind::k_grabbed, FlagEventOrigin::k_stand, 2);
+    MatchStep const out =
+        z.stepWith({captureBy(1, 1, 0, static_cast<std::int32_t>(k_flag_zone)), grab});
+    ASSERT_EQ(out.events.size(), 2u);
+    EXPECT_EQ(out.events[0].winner_team, 2);
+    EXPECT_EQ(out.events[1].winner_team, 2);
+
+    z.match = out.next;
+    z.nextTick(1);
+    MatchStep const later = z.stepWith({grab});
+    ASSERT_EQ(later.events.size(), 1u);
+    EXPECT_EQ(later.events[0].winner_team, 1);
+}
+
+TEST(StepMatchZoneFlagTest, AnEventNamingNoZoneOfTheMapKeepsItsFlagTeamAndItsZoneIndex) {
+    OwnedZone const z(1);
+    FlagEvent grab = zoneEvent(FlagEventKind::k_grabbed, FlagEventOrigin::k_stand, 1);
+    grab.flag_team = 2;
+    grab.zone_index = static_cast<std::int32_t>(z.match.zone_owners.size());
+    MatchStep const out = z.stepWith({grab});
+    ASSERT_EQ(out.events.size(), 1u);
+    EXPECT_EQ(out.events[0].winner_team, 2);
+    EXPECT_EQ(out.events[0].zone_index, grab.zone_index);
+}
+
+TEST(StepMatchZoneFlagTest, TeamAndMercFlagsBesideAZoneFlagNameTheirOwnTeamAndNoZone) {
+    OwnedZone const z(2);
+    auto const grab_of = [](std::uint8_t flag_team) {
+        return FlagEvent{.kind = FlagEventKind::k_grabbed,
+                         .agent = 1,
+                         .flag_team = flag_team,
+                         .origin = FlagEventOrigin::k_stand};
+    };
+    MatchStep const out =
+        z.stepWith({zoneEvent(FlagEventKind::k_grabbed, FlagEventOrigin::k_stand, 1), grab_of(1),
+                    grab_of(2), grab_of(0)});
+    ASSERT_EQ(out.events.size(), 4u);
+    EXPECT_EQ(out.events[0].winner_team, 2);
+    EXPECT_EQ(out.events[0].zone_index, static_cast<std::int32_t>(k_flag_zone));
+    std::size_t at = 1;
+    for (std::uint8_t const team : {std::uint8_t{1}, std::uint8_t{2}, std::uint8_t{0}}) {
+        EXPECT_EQ(out.events[at].winner_team, team);
+        EXPECT_EQ(out.events[at].zone_index, k_flag_no_zone) << "flag of team " << int{team};
+        ++at;
+    }
+}
+
 }  // namespace
 }  // namespace unbound
