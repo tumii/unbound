@@ -6,19 +6,9 @@ The developer went unattended after the spawn marker merge. His words: coordinat
 
 ## Resume here (cold start, written 2027-01-01 about 19:00)
 
-Usage is nearly spent until about 22:00; the developer wants no parallel agents before the reset. He allows half the machine now (before: threads 6,7,14,15, 2 jobs, 2500 MB); the visual fidelity session `free-12-21` is paused and has nothing running.
+Usage is nearly spent until about 22:00; the developer wants no parallel agents before the reset. He allows the whole machine (pass 16 jobs on the command line; `.bazelrc.local` still says half); the visual fidelity session `free-12-21` is paused and has nothing running.
 
-1. **Model viewer engine** (`PLAN-model-viewer-engine.md`, main): worktree `agent-ab00b33a03b3ecfdb`, head c6884c4c9, tested (1223/1223) and reviewed, not merged. Its timing gate passed on both GPUs (exit 0, 18:51 to 18:55, quiet machine), so the next step is the merge; `main` has only gained docs and plans since the branch's base.
-
-   | Measure | igpu (7800X3D) | dgpu (RX 7700 XT) | Limit |
-   |---|---|---|---|
-   | boot | 26,388 ms | 26,100 ms | 60,000 |
-   | orbit | 7.59 ms | 4.71 ms | 33.3 |
-   | switch | 7.11 ms | 4.55 ms | 33.3 |
-   | change | 11.05 ms | 9.34 ms | 500 |
-   | memory | 0.00 MB | 0.00 MB | 100 |
-
-   At the merge: both tables into this log; `docs/MAP.md` (`frame_server.hpp`, `request_guard.hpp` under serve; `model_run.hpp`, `model_viewer.hpp` under app; `model_viewer_timing.py` under tools/bench); `docs/status/config.md` (`--model-view`, protocol, `gender` key); new issue "Model viewer start: back to 10 s once the suits are baked" (plan, "The start"). 26-10-18-08 stays open.
+1. Done: the model viewer engine is merged into `main` (entry under Plans).
 2. **Capture zones, second cleanup** (`PLAN-capture-zones-cleanup.md`, on `feature/capture-zones`): worktree `agent-a6527f845c8d06f7e`, base 117a1f140, steps 1 to 3 of 4 committed (e50fe872e). Its coder was stopped while it waited; step 4 (comments, `team_outline.cpp`, the first four points "From piece 5" in the runway) lies there staged, uncommitted and not yet built or tested (10 files): check it, build, commit. Then the one full cached unit run and the three other gates, tester, reviewer, merge into the feature branch. The plan names three issue files to file at its merge.
 3. Then, one after the other: the capture zones branch end (runway, "Branch end": docs reconciliation, new `k_game_versions` row, cloud gate with smoke, the developer's word for the merge into `main`) and `PLAN-model-viewer-page.md` (needs 1 merged).
 4. `feature/hud-editor` exists (worktree `hud-editor`) and waits for its runway from `planner-12-31-aux`. `PLAN-shadow-edges.md` waits until visual fidelity is in `main` (O8).
@@ -150,3 +140,19 @@ The bake now refuses side base maps that cannot work (a mirrored spawn zone on a
 MERGED 9aefaa74e into the feature branch, tree equal to the reviewed one: unit stage green (1226), the other three gates green; the map editor's browser check, run by me outside the sandbox: 189 checks, 0 failed. Smoke deferred to the branch end.
 Checklist (on the branch): STATUS unchanged (names no bake rule); status/maps.md touched (flag zones); issues unchanged (leftovers in the runway); PLAYTEST, KEYS unchanged; MAP unchanged (no header added or moved); plan deleted, runway state rewritten; worktree: O4.
 Runs: coder_low 89 calls, 99 min; tester 37, 7 min; reviewer_low 21, 2 min; 35 files.
+
+### Model viewer engine
+
+`--model-view` starts one hidden client that answers each request with a finished picture of a living suit; no page uses it yet. The start takes about 27 s and the limit is 60 s until the suits are baked (27-01-01-07). The timing gate passed on both GPUs on a quiet machine:
+
+| Measure | igpu (7800X3D) | dgpu (RX 7700 XT) | Limit |
+|---|---|---|---|
+| boot | 26,388 ms | 26,100 ms | 60,000 |
+| orbit | 7.59 ms | 4.71 ms | 33.3 |
+| switch | 7.11 ms | 4.55 ms | 33.3 |
+| change | 11.05 ms | 9.34 ms | 500 |
+| memory | 0.00 MB | 0.00 MB | 100 |
+
+MERGED 4e6e5ea91; unit stage green (1223 tests pass), the other three gates green. No smoke coverage (D2).
+Checklist: STATUS unchanged (its summary holds); status/config.md touched (live model viewer); issues touched (27-01-01-07 filed, 26-10-18-08 stays open); PLAYTEST unchanged (the plan has no step; 875 open, 0 added, 0 retired); KEYS unchanged; MAP touched (serve, app, tools/bench); plan, worktree and branch removed.
+Runs: 27 files; the agents' counts were not kept.

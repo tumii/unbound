@@ -59,6 +59,7 @@ MEMORY_CHANGES = 200
 MEMORY_ORBIT_FRAMES = 3000
 
 # Measure -> (limit, unit); a value on the limit holds it.
+# ISSUE 27-01-01-07 Model viewer start: back to 10 s once the suits are baked
 LIMITS = {"boot": (60000.0, "ms"), "orbit": (33.3, "ms"), "switch": (33.3, "ms"),
           "change": (500.0, "ms"), "memory": (100.0, "MB")}
 
