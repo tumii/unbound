@@ -47,6 +47,8 @@ Planner defaults, 2027-01-01, told to the developer with plans 3 and 3b; he may 
 14. A lost pick is forgotten for good: taking the zone back does not restore it. A living player whose pick is lost gets the chat line at once and the spawn screen at his next death.
 15. Only a body still in its spawn hold is taken out; a player whose hold is over stays in the lost base.
 16. Piece 3 runs as two plans (3 the host, 3b local play and the client), so the branch has six plans before the cleanup.
+17. Piece 4 is split too (4 data, 4b messages and markers, 4c look), so the branch has at least eight plans before the cleanup.
+18. Messages call a side base's flag by the zone's name in the map. The HUD score panel keeps showing only the two team flags.
 
 ## Measured facts
 
@@ -95,10 +97,14 @@ What the code already does, so no piece rebuilds it:
    One shared predicate `spawnSpotLost`. The host refuses a request for a lost spot, forgets a lost pick and takes a held body out of the world with no death counted; `k_match_state` goes out at once on an owner change. No new wire reason (`k_no_spot`), the chat line says why.
 3b. **Spawning, local play and the client**: `PLAN-capture-zones-3b-client.md`, `Pair: normal`, needs 3. State: in flight.
    The shell forgets the remembered spot; local play's own respawn path follows the host's rule. Adds P-FUNNEL-45.
-4. **Look**: `PLAN-capture-zones-4-look.md`, needs 2b. State: planned (not written). Recommended `Pair: art-ultra`, for the developer to decide.
-   - `spawnZoneShown` (`render/spawn_zone_mesh.hpp`) hides a neutral zone from viewers on a numbered team; only spectators and team-0 viewers see it in MERC grey. Decide whether a player sees a side base on the spawn screen before his team owns it.
-   - MERC flag cloth in the owner's colour (`flagTeam`) in 3D, 2D, minimap and compass; flag markers for an owned zone flag; event log and announcement wording for a zone capture. A client's match event names only the flag's team (0); the sim's `FlagEvent::zone_index` knows the zone, so wording that names it needs a place in `MatchEventData`.
-   - The structure mark in the map format, resolved to the owner's outline colour each frame.
+4. **Whose flag, in the data**: `PLAN-capture-zones-4-owner.md`, `Pair: normal`, needs 2b. State: ready.
+   `MatchEventData::zone_index` on the wire, and `winner_team` = the zone's owner at the event, so the owner hears the flag alarm; the overview's flag team is the owner; replay facts leave zone flags out of passes.
+4b. **Messages and markers**: `PLAN-capture-zones-4b-messages.md`, `Pair: normal`, needs 4; not beside 3b (`shell.cpp`). State: ready.
+   Log and announcement name the base ("[SIDE BASE FLAG]") with a tone per viewer; flag markers, spectator rows and voice timers follow the owner.
+4c. **Look**: `PLAN-capture-zones-4c-look.md`, needs 4. State: planned (not written), waits for the two open decisions below. Recommended `Pair: art-ultra`.
+   - MERC flag cloth in the owner's colour (`flagTeam`) in 3D, 2D and compass (the minimap follows from piece 4).
+   - `spawnZoneShown` (`render/spawn_zone_mesh.hpp`) hides a neutral zone from viewers on a numbered team; only spectators and team-0 viewers see it in MERC grey. With it the outdated comments on empty zone owners.
+   - The structure mark in the map format, resolved to the owner's outline colour each frame; possibly a plan of its own, since it changes the map format.
 5. **Cleanup**: `PLAN-capture-zones-cleanup.md`, written at the branch end.
 
 ## Branch state (orchestrator)
@@ -159,4 +165,7 @@ The steps of docs/ORCHESTRATION.md "Feature branches". The merge into `main` wai
 
 ## Open decisions for the developer
 
-None that blocks a piece. The pair of piece 4 is asked when it is written.
+Both asked on 2027-01-01, both block only 4c:
+
+- Does a player see a neutral side base on the spawn screen before his team owns it? Recommended: yes, grey and not pickable.
+- The pair of 4c. Recommended: `art-ultra`.
