@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <string>
 #include <vector>
 
 #include "src/unbound/rules/spawn_gate.hpp"
@@ -285,6 +286,143 @@ TEST(RespawnLocalEgoSmokeTest, ARespawnAfterADeathInLiveKeepsTheMatchRunning) {
     ASSERT_NE(bodyOf(f.server, k_bot), nullptr);
     expectSameBody(bot_before, *bodyOf(f.server, k_bot));
     EXPECT_NE(bodyOf(f.server, k_ego_agent_id), nullptr);
+}
+
+// --- localSpawnLoss -------------------------------------------------------------------------
+
+constexpr double k_flag_spot_x_mm = 0.0;
+
+// zonedFloor with a flag zone in the middle; tdm seeds no flags, so setZoneOwners lasts.
+GameMap flagZoneFloor() {
+    GameMap map = zonedFloor();
+    MapZone zone;
+    zone.kind = MapZoneKind::k_flag;
+    zone.name = "side";
+    zone.footprint.shape = RegionShape::k_circle;
+    zone.footprint.center_x_mm = k_flag_spot_x_mm;
+    zone.footprint.radius_mm = 1000.0;
+    SpawnZone linked;
+    linked.footprint = zone.footprint;
+    linked.zone_index = 0;
+    map.zones = {zone};
+    map.spawn_zones.push_back(linked);
+    return map;
+}
+
+// The ego on team 1, without a body, on flagZoneFloor in an endless warmup.
+struct LossFixture {
+    GameServer server{flagZoneFloor(), WorldState{}, 512};
+
+    LossFixture() {
+        ModeRules rules = tdmLikeRules(3);
+        rules.warmup_s = 600;
+        server.setModeRules(rules);
+        EXPECT_TRUE(server.assignTeam(k_ego_agent_id, 1));
+    }
+    void own(std::uint8_t team) { ASSERT_TRUE(server.setZoneOwners({team})); }
+    // The ego's body at `x_mm`, in its hold or past it, as a tick leaves it.
+    void body(double x_mm, bool held) {
+        PlayerState p = makeSpawnState(server.map(), x_mm, 0.0, loadoutOf(suit::SuitType::k_light),
+                                       (held ? std::int64_t{60'000'000'000} : 0) * ns);
+        p.spawn.hold_until_release = held;
+        ASSERT_TRUE(server.resetAgent(k_ego_agent_id, p));
+        server.tick();
+        ASSERT_NE(bodyOf(server, k_ego_agent_id), nullptr);
+        ASSERT_EQ(bodyOf(server, k_ego_agent_id)->live.vitals.spawn_hold_remaining_ns > 0 * ns,
+                  held);
+    }
+};
+
+// Every body and remembered request while the flag zone belongs to an owner team 1 is not.
+TEST(LocalSpawnLossTest, AHeldBodyInALostZoneWinsOverTheRequestAndALiveOneIsNeverLost) {
+    struct BodyCase {
+        char const* name;
+        std::optional<double> x_mm;  // unset: no body
+        bool held;
+    };
+    for (std::uint8_t const owner : {std::uint8_t{0}, std::uint8_t{2}}) {
+        for (BodyCase const& body : {BodyCase{"no body", std::nullopt, false},
+                                     BodyCase{"live in the lost zone", k_flag_spot_x_mm, false},
+                                     BodyCase{"live at home", k_team1_x_mm, false},
+                                     BodyCase{"held in the lost zone", k_flag_spot_x_mm, true},
+                                     BodyCase{"held at home", k_team1_x_mm, true}}) {
+            SCOPED_TRACE("owner " + std::to_string(owner) + ", " + body.name);
+            LossFixture f;
+            if (body.x_mm) ASSERT_NO_FATAL_FAILURE(f.body(*body.x_mm, body.held));
+            ASSERT_NO_FATAL_FAILURE(f.own(owner));
+            GameMap const& map = f.server.map();
+
+            bool const body_lost = body.held && body.x_mm == k_flag_spot_x_mm;
+            LocalSpawnLoss const without_request =
+                body_lost ? LocalSpawnLoss::k_held_body : LocalSpawnLoss::k_none;
+            EXPECT_EQ(localSpawnLoss(f.server, std::nullopt), without_request);
+            EXPECT_EQ(localSpawnLoss(f.server, requestAt(map, k_team1_x_mm, 0.0)), without_request);
+            EXPECT_EQ(localSpawnLoss(f.server, requestAt(map, k_flag_spot_x_mm, 0.0)),
+                      body_lost ? LocalSpawnLoss::k_held_body : LocalSpawnLoss::k_request);
+        }
+    }
+}
+
+TEST(LocalSpawnLossTest, NothingIsLostInAZoneOfTheEgosTeam) {
+    LossFixture f;
+    ASSERT_NO_FATAL_FAILURE(f.body(k_flag_spot_x_mm, /*held=*/true));
+    ASSERT_NO_FATAL_FAILURE(f.own(1));
+    EXPECT_EQ(localSpawnLoss(f.server, requestAt(f.server.map(), k_flag_spot_x_mm, 0.0)),
+              LocalSpawnLoss::k_none);
+}
+
+TEST(LocalSpawnLossTest, ASpectatorLosesNothing) {
+    LossFixture f;
+    f.server.assignSpectator(k_ego_agent_id);
+    ASSERT_NO_FATAL_FAILURE(f.own(2));
+    EXPECT_EQ(localSpawnLoss(f.server, requestAt(f.server.map(), k_flag_spot_x_mm, 0.0)),
+              LocalSpawnLoss::k_none);
+}
+
+TEST(LocalSpawnLossTest, WithoutAFlagZoneNothingIsLostAnywhere) {
+    Fixture f;
+    for (double const x_mm : {k_team1_x_mm, k_team2_x_mm, 0.0}) {
+        EXPECT_EQ(localSpawnLoss(f.server, requestAt(f.server.map(), x_mm, 0.0)),
+                  LocalSpawnLoss::k_none)
+            << x_mm;
+    }
+}
+
+// A capture against the ego's team, from the judgement to the tick after the withdrawal.
+TEST(LocalSpawnLossTest, AWithdrawnHeldBodyLeavesNoDeathAndNoFurtherLoss) {
+    LossFixture f;
+    ASSERT_NO_FATAL_FAILURE(f.body(k_flag_spot_x_mm, /*held=*/true));
+    ASSERT_NO_FATAL_FAILURE(f.own(2));
+    ASSERT_EQ(localSpawnLoss(f.server, std::nullopt), LocalSpawnLoss::k_held_body);
+    ASSERT_NE(bodyOf(f.server, k_ego_agent_id), nullptr) << "judging changes nothing";
+
+    EXPECT_TRUE(f.server.withdrawHeldBody(k_ego_agent_id));
+
+    EXPECT_EQ(localSpawnLoss(f.server, std::nullopt), LocalSpawnLoss::k_none);
+    f.server.tick();
+    EXPECT_EQ(bodyOf(f.server, k_ego_agent_id), nullptr);
+    EXPECT_TRUE(f.server.events().deaths.empty());
+}
+
+// The go's answer: the same request served again, the zone neutral by now.
+TEST(LocalSpawnLossTest, AReServedRequestHoldsTheEgoInAZoneOfItsTeamAndOnlyTheRequestStaysLost) {
+    LossFixture f;
+    ASSERT_NO_FATAL_FAILURE(f.body(k_flag_spot_x_mm, /*held=*/true));
+    ASSERT_NO_FATAL_FAILURE(f.own(0));
+    RespawnRequest const request = requestAt(f.server.map(), k_flag_spot_x_mm, 0.0,
+                                             suit::SuitType::k_light, /*hold_until_release=*/true);
+    ASSERT_EQ(localSpawnLoss(f.server, request), LocalSpawnLoss::k_held_body);
+
+    EXPECT_FALSE(
+        respawnLocalEgo(f.server, request, MovementConstraint{std::nullopt}, 60'000'000'000 * ns)
+            .has_value());
+
+    PlayerState const* ego = bodyOf(f.server, k_ego_agent_id);
+    ASSERT_NE(ego, nullptr);
+    EXPECT_TRUE(ego->spawn.hold_until_release);
+    EXPECT_GT(ego->live.vitals.spawn_hold_remaining_ns, 0 * ns);
+    EXPECT_EQ(localSpawnLoss(f.server, std::nullopt), LocalSpawnLoss::k_none);
+    EXPECT_EQ(localSpawnLoss(f.server, request), LocalSpawnLoss::k_request);
 }
 
 }  // namespace
