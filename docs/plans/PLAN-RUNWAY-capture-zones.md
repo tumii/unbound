@@ -116,24 +116,24 @@ What the code already does, so no piece rebuilds it:
    The MERC flag in its owner's colours in 3D, 2D and on the compass; the neutral zone on every player's spawn screen; the scene viewer's `--zone-owner`. Touches the renderers: write to the visual fidelity session first.
 4d. **The structure mark in the map**: `Pair: normal`, needs 1. State: merged, plan deleted. Map format version 3.
    `"outline_color": "team"` on a structure, resolved by the bake to the nearest spawn zone; map format version 3; editor; the three boxes of `ubdev_side_base`. Rebuilds nearly everything and bakes every map again.
-4e. **Team outlines drawn**: `PLAN-capture-zones-4e-outline.md`, `Pair: normal`, needs 4c and 4d. State: in flight.
+4e. **Team outlines drawn**: `Pair: normal`, needs 4c and 4d. State: merged, plan deleted.
    Marked structures take the live team colour of their base in 3D, the 3D map view and the 2D side view. Adds P-FUNNEL-46. Touches the renderers, as 4c.
 5. **Cleanup**: `PLAN-capture-zones-cleanup.md`, written at the branch end.
 
 ## Branch state (orchestrator)
 
 - Forked from `main` at 7a2dc00e8; `main` last merged in: never.
-- On the branch so far: `.smoke-deferred`, this runway, pieces 1, 2, 2b, 3, 3b, 4, 4b, 4c and 4d (snapshot format 91, both kernel hashes moved by the layout alone). Unit stage 1223 of 1223. Smoke has not run on any of it.
+- On the branch so far: `.smoke-deferred`, this runway, pieces 1, 2, 2b, 3, 3b, 4, 4b, 4c, 4d and 4e (snapshot format 91, both kernel hashes moved by the layout alone). Unit stage 1226 of 1226. Smoke has not run on any of it.
 - Open issue files the branch filed: none.
 - Overlap with `feature/visual-fidelity-opus-5-6` (its session, 2026-12-31), for pieces 2 and 4: that branch has rebuilt the flag drawing and none of it is on `main`: new `flag_form.*` and `flag_cloth.*`, `flag_mesh.*` mostly rewritten, uploads in `suit_mesh_upload.*`, drawing in `renderer3d_impl.cpp`. Keep the owner-colour rule in one small function outside `flag_mesh.*`, so it can be put onto the new meshes. Open there now, best left alone: `entity_effects.*`, `entity_renderer.*`, `primitives.*`, `renderer.*`, `renderer3d_impl.cpp`, `ski_dish.*`. The orchestrator writes to that session before a piece that changes the flag's state or colour in the renderers starts.
 
 ## In flight (orchestrator)
 
-Piece 4e, coder running in a worktree of its own (`git worktree list`), branched from this commit.
+None. The cleanup plan is asked for from the planner.
 
 ## Resume here (orchestrator)
 
-Order: piece 4e, then the cleanup plan (ask the planner for it at 4e's merge). The visual fidelity session (`free-12-21`) knows of all three and agrees: 4e keeps its work in `team_outline.*` with few lines of calls in the renderers, and asks first before it changes `structure.frag` or its uniforms; a trial merge with that branch shows the fit; that session offers to join the renderers when the second of the two branches reaches `main`. Scene viewer pictures on the real card only (`UNBOUND_GPU_SYNC=1` if ever on the software driver, which grew to 11 GB). After each merge tell the planner (`planner-12-31`). The machine is shared with the visual fidelity session: 2 jobs, 2500 MB, `taskset -c 6,7,14,15`, no build below 5000 MB available, until that session frees more.
+Order: the developer merges `main` in (below), best before the cleanup coder starts; then the cleanup plan; then the branch end. The visual fidelity session (`free-12-21`) offers to join the renderers when the second of the two branches reaches `main`. Scene viewer pictures on the real card only (`UNBOUND_GPU_SYNC=1` if ever on the software driver, which grew to 11 GB). After each merge tell the planner (`planner-12-31`). The machine is shared with the visual fidelity session: 2 jobs, 2500 MB, `taskset -c 6,7,14,15`, no build below 5000 MB available, until that session frees more.
 `main` is not merged in yet: the merge touches `.claude/skills`, which the sandbox protects, so the developer runs `git -C .claude/worktrees/capture-zones merge main`. Until then the branch's agent files still name the older smoke rule, so briefs state the test rule themselves: `bazel test --config=quiet //...` (cached), no smoke. Piece 2 overlaps `main` in `unbound/state/BUILD.bazel` only.
 
 ## Leftovers for the cleanup plan (orchestrator)
@@ -190,6 +190,12 @@ From piece 4d:
 - A bad outline value in a feature block ("Team") is refused with a message that offers "team", which is refused there, too.
 - The editor's checkbox was never seen in a browser: a check in `maps/tools/editor_check/check.py` (drives Chromium) for showing it, hiding the colour field and undo, or a playtest step.
 
+From piece 4e:
+- Two maps with the same number of spawn zones: after a map change a joined client uses the old map's zone owners until the new map's match state arrives, now also for the outlines (`client_session.cpp` 529, `announced_match_state`; `zoneOwnersForMap` only compares the count).
+- `render/team_outline.cpp` divides by 255 by hand; `toFloat(Color)` exists.
+- At the join with the visual fidelity branch: the team colour replaces the outline colour only, stays flat (not shaded, bloomed or thinned; teal has the least contrast), closes at 60 m, and shows even where the new look turns default outlines off; neutral stays clearly different from both teams; 3D, spawn screen and 2D agree. Reshoot `structure_team_outline_a_side_base.sh` and the 60 m shots (`generated/sv/capture-zones-4e/far.sh`) for all three owners.
+- If the 1 px line proves too weak in motion (P-FUNNEL-46): a heavier rim for marked structures only.
+
 For the branch end: the event layout and the snapshot format changed on this branch, so after merging `main` a new row in `k_game_versions` is required. `git merge-tree` against `main` conflicts in `docs/STATUS.md` and `server/game_host.hpp`.
 
 ## Held playtest steps (orchestrator)
@@ -199,6 +205,10 @@ Area FUNNEL:
 - P-FUNNEL-45 Losing a side base over a link. `./play --host` with mode ctf, `bots 0`, `respawn_delay_s = 8`, kill cam off, then `/dev_test_map ubdev_side_base`; a second client `./play --connect 127.0.0.1`. Host on CORE, client on DEEP, both in the light suit. The host carries the side base's flag to its own flag at home, then presses K and picks a spot in the side base; while the host waits there for SPAWN NOW, the client carries the side base's flag to its own flag.
   Correct: the host's waiting view ends at once, the spawn screen opens with the side base no longer marked as the host's and no spot of its own on the map; the chat says "that spawn zone is not your team's: pick a new spot"; a pick at home spawns as usual. Repeat with the host alive outside the side base when it falls: nothing interrupts play, the chat line appears, and the next death lands on the spawn screen.
   Wrong: a kill or death is announced, the camera jumps or stays black, the host is put at another base without asking, or the screen closes by itself. Over-corrected: a host standing in the side base with its spawn over is thrown out of play.
+
+- P-FUNNEL-46 A side base changes hands in play. `./play --host`, mode ctf, `bots 0`, default graphics, 1280x720, 3D, then `/dev_test_map ubdev_side_base`; a second client `./play --connect 127.0.0.1`. Host on CORE, client on DEEP. The host carries the side base's flag to its own flag at home while the client watches the side base from about 60 m, skiing past it; then the client does the same.
+  Correct: from that distance the client can tell at a glance who holds the base, by the flag and by the box's outline, also while moving; both change together at the capture; the flag reads as a MERC flag; the spawn screen shows the neutral base in grey, clearly not one's own.
+  Wrong: the outline is lost against the ground or the sky or flickers in motion, the owned flag is taken for a team's home flag, or the grey zone looks open for a pick. Over-corrected: the coloured outlines draw more attention than players do.
 
 ## Branch end
 
