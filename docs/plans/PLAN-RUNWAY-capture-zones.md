@@ -50,6 +50,17 @@ Planner defaults, 2027-01-01, told to the developer with plans 3 and 3b; he may 
 17. Piece 4 is split too (4 data, 4b messages and markers, 4c look), so the branch has at least eight plans before the cleanup.
 18. Messages call a side base's flag by the zone's name in the map. The HUD score panel keeps showing only the two team flags.
 
+Chosen by the developer, 2027-01-01:
+
+19. Every player sees a neutral side base on the spawn screen, in grey and not pickable.
+20. Piece 4c runs with the `normal` pair.
+
+Planner defaults, 2027-01-01, told to the developer with plans 4c to 4e; he may still change them:
+
+21. The look is three plans (4c flag and zone, 4d the mark in the map, 4e drawing it), all `normal`, so the branch has ten plans before the cleanup.
+22. The mark is `"outline_color": "team"` on a structure (the request's own words) and works for every base, home bases included: the structure belongs to the nearest spawn zone and takes that zone's live team. So a marked home base has its team's colour in every mode.
+23. A side base the enemy owns is not on the spawn screen, like every enemy spawn zone.
+
 ## Measured facts
 
 No probe so far. Dependents (`bazel query 'rdeps(//..., <target>)' | wc -l`, at 499d64a59):
@@ -101,10 +112,12 @@ What the code already does, so no piece rebuilds it:
    `MatchEventData::zone_index` on the wire, and `winner_team` = the zone's owner at the event, so the owner hears the flag alarm; the overview's flag team is the owner; replay facts leave zone flags out of passes.
 4b. **Messages and markers**: `PLAN-capture-zones-4b-messages.md`, `Pair: normal`, needs 4; not beside 3b (`shell.cpp`). State: ready.
    Log and announcement name the base ("[SIDE BASE FLAG]") with a tone per viewer; flag markers, spectator rows and voice timers follow the owner.
-4c. **Look**: `PLAN-capture-zones-4c-look.md`, needs 4. State: planned (not written), waits for the two open decisions below. Recommended `Pair: art-ultra`.
-   - MERC flag cloth in the owner's colour (`flagTeam`) in 3D, 2D and compass (the minimap follows from piece 4).
-   - `spawnZoneShown` (`render/spawn_zone_mesh.hpp`) hides a neutral zone from viewers on a numbered team; only spectators and team-0 viewers see it in MERC grey. With it the outdated comments on empty zone owners.
-   - The structure mark in the map format, resolved to the owner's outline colour each frame; possibly a plan of its own, since it changes the map format.
+4c. **Look of flag and zone**: `PLAN-capture-zones-4c-look.md`, `Pair: normal`, needs 2b (the minimap's flag colour comes with 4). State: ready.
+   The MERC flag in its owner's colours in 3D, 2D and on the compass; the neutral zone on every player's spawn screen; the scene viewer's `--zone-owner`. Touches the renderers: write to the visual fidelity session first.
+4d. **The structure mark in the map**: `PLAN-capture-zones-4d-mark.md`, `Pair: normal`, needs 1. State: ready.
+   `"outline_color": "team"` on a structure, resolved by the bake to the nearest spawn zone; map format version 3; editor; the three boxes of `ubdev_side_base`. Rebuilds nearly everything and bakes every map again.
+4e. **Team outlines drawn**: `PLAN-capture-zones-4e-outline.md`, `Pair: normal`, needs 4c and 4d. State: ready.
+   Marked structures take the live team colour of their base in 3D, the 3D map view and the 2D side view. Adds P-FUNNEL-46. Touches the renderers, as 4c.
 5. **Cleanup**: `PLAN-capture-zones-cleanup.md`, written at the branch end.
 
 ## Branch state (orchestrator)
@@ -176,7 +189,4 @@ The steps of docs/ORCHESTRATION.md "Feature branches". The merge into `main` wai
 
 ## Open decisions for the developer
 
-Both asked on 2027-01-01, both block only 4c:
-
-- Does a player see a neutral side base on the spawn screen before his team owns it? Recommended: yes, grey and not pickable.
-- The pair of 4c. Recommended: `art-ultra`.
+None that blocks a piece.
