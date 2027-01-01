@@ -19,6 +19,8 @@
   var DEFAULT_STRUCTURE_FILL_COLOR = [0.8, 0.8, 0.8, 1];
   var DEFAULT_STRUCTURE_GRID_COLOR = [0.744, 0.744, 0.744, 1];
   var DEFAULT_STRUCTURE_OUTLINE_COLOR = [0, 0, 0, 0];
+  /** A structure's `outline_color` that takes its base's team colour instead of a colour. */
+  var TEAM_OUTLINE = "team";
 
   /** The PNG file each decoded layer's `samples` array came from (fromBundle fills it). Every
    *  edit of a layer makes a new array, so the file holds exactly the samples of an array that
@@ -724,7 +726,9 @@
    *   - "objective <i>: a stand linked to a zone needs team 0": any linked objective with a team,
    *     in addition to one of the two above;
    *   - "zone <i>: a flag zone needs owner 0";
-   *   - "zone <i>: a flag zone needs exactly one linked flag stand": none, or more than one. */
+   *   - "zone <i>: a flag zone needs exactly one linked flag stand": none, or more than one.
+   *   Structures: "structure <i>: a team outline needs a spawn zone" for an `outline_color` of
+   *   TEAM_OUTLINE in a model without spawn zones. */
   function validate(model) {
     var findings = [];
 
@@ -877,7 +881,12 @@
       }
     }
 
-    model.structures.forEach(function (s, i) { checkStructure(s, "structure " + i); });
+    model.structures.forEach(function (s, i) {
+      checkStructure(s, "structure " + i);
+      if (s.outline_color === TEAM_OUTLINE && model.spawnZones.length === 0) {
+        findings.push("structure " + i + ": a team outline needs a spawn zone");
+      }
+    });
 
     (model.features || []).forEach(function (f, i) {
       var where = "features[" + i + "]";
@@ -999,5 +1008,6 @@
     DEFAULT_STRUCTURE_FILL_COLOR: DEFAULT_STRUCTURE_FILL_COLOR,
     DEFAULT_STRUCTURE_GRID_COLOR: DEFAULT_STRUCTURE_GRID_COLOR,
     DEFAULT_STRUCTURE_OUTLINE_COLOR: DEFAULT_STRUCTURE_OUTLINE_COLOR,
+    TEAM_OUTLINE: TEAM_OUTLINE,
   };
 })();
