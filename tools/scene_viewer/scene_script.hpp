@@ -638,8 +638,9 @@ struct SceneScript {
     /// Independent of `--flags`. `nullopt` (the default) seeds nothing.
     std::optional<double> flag_ahead_mm;
     /// `--zone-owner <0..4>`: stages the map's zone 0 as owned by this team (0 = nobody). The
-    /// map-select screen's zones then draw by these owners (every other zone keeps its authored
-    /// one), and the `--flag-ahead` flag becomes zone 0's flag: team 0, zone index 0, this owner.
+    /// map-select screen's zones and, in every view, the outlines of structures marked for their
+    /// base's team then draw by these owners (every other zone keeps its authored one), and the
+    /// `--flag-ahead` flag becomes zone 0's flag: team 0, zone index 0, this owner.
     /// Any other value is the parse error `"invalid --zone-owner '<v>'"`. `nullopt` (absent flag):
     /// authored owners, and `--flag-ahead` seeds its team-2 flag. On a map without zones only the
     /// flag changes.
