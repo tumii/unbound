@@ -176,7 +176,7 @@
 
   /** \brief A zone record ({...planShape, kind, owner, name, z_span_mm}, manifest keys, defaults
    *   filled in) from a parsed manifest "zones" entry; `owner` defaults to 0, `z_span_mm` to
-   *   `null` (no span). `kind` is "capture" or "course". Pure. */
+   *   `null` (no span). `kind` is "capture", "course" or "flag". Pure. */
   function captureZoneRecordFromManifest(z) {
     var out = planShapeFromManifest(z);
     out.kind = z.kind;
@@ -198,22 +198,26 @@
   }
 
   /** \brief An objective record (manifest keys, defaults filled in) from a parsed manifest
-   *   objective object. Pure. */
+   *   objective object. `zone` is the linked zone's index into `model.zones`, or `null` when the
+   *   manifest's "zone" key is absent (unlinked). Pure. */
   function objectiveRecordFromManifest(o) {
     return {
       kind: o.kind,
       team: o.team || 0,
       position_mm: o.position_mm.slice(),
       ground_relative: !!o.ground_relative,
+      zone: o.zone === undefined ? null : o.zone,
     };
   }
 
   /** \brief The inverse of objectiveRecordFromManifest: manifest keys with defaults omitted
    *   (ground_relative defaults to false, so it is emitted only when true, the same convention
-   *   structureRecordToManifest uses). Pure. */
+   *   structureRecordToManifest uses; `zone` is emitted only when it is neither `null` nor
+   *   undefined). Pure. */
   function objectiveRecordToManifest(o) {
     var out = { kind: o.kind, team: o.team || 0, position_mm: o.position_mm.slice() };
     if (o.ground_relative) out.ground_relative = true;
+    if (o.zone !== null && o.zone !== undefined) out.zone = o.zone;
     return out;
   }
 
@@ -701,7 +705,8 @@
   /** \brief The team a spawn zone appears as in the editor: unlinked -> its own team; linked ->
    *   the zone's authored owner when its own team is 0, else its own team. The editor has no live
    *   ownership, so this is world/spawn_zone.hpp's effectiveSpawnZoneTeam with an empty
-   *   `zone_owners`. Pure. */
+   *   `zone_owners`, except that an unowned flag zone gives 0 (drawn in team 0's colour) and not
+   *   k_zone_neutral. Pure. */
   function effectiveSpawnZoneTeam(model, spawnZoneRecord) {
     if (spawnZoneRecord.zone === null || spawnZoneRecord.zone === undefined) {
       return spawnZoneRecord.team || 0;
@@ -711,7 +716,15 @@
     return spawnZoneRecord.team || zone.owner || 0;
   }
 
-  /** \brief Findings (strings, empty = ok) per the Validation list in Design. Pure. */
+  /** \brief Findings (strings, empty = ok) per the Validation list in Design. Pure.
+   *  \detail Flag zones and objective links (an objective whose `zone` is `null` or undefined is
+   *   unlinked and gives none of the link findings):
+   *   - "objective <i>: zone <z> does not exist": a link outside `model.zones`;
+   *   - "objective <i>: zone <z> is not of kind flag": a link to a zone of another kind;
+   *   - "objective <i>: a stand linked to a zone needs team 0": any linked objective with a team,
+   *     in addition to one of the two above;
+   *   - "zone <i>: a flag zone needs owner 0";
+   *   - "zone <i>: a flag zone needs exactly one linked flag stand": none, or more than one. */
   function validate(model) {
     var findings = [];
 
@@ -780,6 +793,13 @@
       if (z.z_span_mm && !(z.z_span_mm[0] < z.z_span_mm[1])) {
         findings.push("zone " + i + ": z span min must be below max");
       }
+      if (z.kind === "flag") {
+        if (z.owner) findings.push("zone " + i + ": a flag zone needs owner 0");
+        var stands = model.objectives.filter(function (o) { return o.zone === i; });
+        if (stands.length !== 1) {
+          findings.push("zone " + i + ": a flag zone needs exactly one linked flag stand");
+        }
+      }
     });
 
     model.spawnZones.forEach(function (z, i) {
@@ -795,6 +815,14 @@
 
     model.objectives.forEach(function (o, i) {
       if (o.team < 0 || o.team > 4) findings.push("objective " + i + ": team must be in [0, 4]");
+      if (o.zone === null || o.zone === undefined) return;
+      var zone = model.zones[o.zone];
+      if (!zone) {
+        findings.push("objective " + i + ": zone " + o.zone + " does not exist");
+      } else if (zone.kind !== "flag") {
+        findings.push("objective " + i + ": zone " + o.zone + " is not of kind flag");
+      }
+      if (o.team) findings.push("objective " + i + ": a stand linked to a zone needs team 0");
     });
 
     function checkCapsule(r, where) {
