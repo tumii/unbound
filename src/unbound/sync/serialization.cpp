@@ -247,6 +247,20 @@ std::uint8_t checkedFlagTeam(Reader& r) {
     if (team > k_max_teams) throw std::runtime_error("deserialize: bad flag team_id");
     return team;
 }
+/// \brief Reads a `FlagSpawn::zone_index`, an i16: `k_flag_no_zone` or a zone index; any value
+///        below `k_flag_no_zone` throws `std::runtime_error("deserialize: bad flag zone_index")`.
+std::int32_t checkedFlagZoneIndex(Reader& r) {
+    std::int32_t const zone_index = r.i16();
+    if (zone_index < k_flag_no_zone) throw std::runtime_error("deserialize: bad flag zone_index");
+    return zone_index;
+}
+/// \brief Reads a `FlagLive::owner_team` byte: 0 (nobody) or a team up to `k_max_teams`; any byte
+///        above throws `std::runtime_error("deserialize: bad flag owner_team")`.
+std::uint8_t checkedFlagOwnerTeam(Reader& r) {
+    std::uint8_t const team = r.u8();
+    if (team > k_max_teams) throw std::runtime_error("deserialize: bad flag owner_team");
+    return team;
+}
 
 // --- Typed sim-quantity helpers (canonical units: mm, mm/s, ns) ---
 
@@ -1179,7 +1193,9 @@ DeployableState getDeployable(Reader& r) {
 
 void putFlag(Bytes& b, FlagState const& f) {
     putU8(b, f.spawn.team_id);
+    putI16(b, static_cast<std::int16_t>(f.spawn.zone_index));
     putU8(b, static_cast<std::uint8_t>(f.live.phase));
+    putU8(b, f.live.owner_team);
     putPoint(b, f.spawn.stand);
     putPoint(b, f.live.position);
     putVel(b, f.live.velocity);
@@ -1191,7 +1207,9 @@ void putFlag(Bytes& b, FlagState const& f) {
 FlagState getFlag(Reader& r) {
     FlagState f;
     f.spawn.team_id = checkedFlagTeam(r);
+    f.spawn.zone_index = checkedFlagZoneIndex(r);
     f.live.phase = checkedFlagPhase(r);
+    f.live.owner_team = checkedFlagOwnerTeam(r);
     f.spawn.stand = getPoint(r);
     f.live.position = getPoint(r);
     f.live.velocity = getVel(r);
