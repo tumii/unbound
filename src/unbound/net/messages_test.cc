@@ -24,6 +24,7 @@
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/sync/varint.hpp"
 #include "src/unbound/world/chat.hpp"
+#include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/game_version.hpp"
@@ -35,6 +36,7 @@
 #include "unbound/common/weapon/projectile_type.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/game/arm_item.hpp"
+#include "unbound/game/flag.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_event.hpp"
 #include "unbound/game/player_role.hpp"
@@ -1913,6 +1915,16 @@ TEST(MessagesTest, TypeBytesInTheDenseRangeAreAcceptedAndOthersRejected) {
     }
 }
 
+// What decodeMatchEvent's std::runtime_error says about `dg`, "" when it decodes.
+std::string matchEventError(std::vector<std::byte> const& dg) {
+    try {
+        (void)decodeMatchEvent(dg);
+    } catch (std::runtime_error const& e) {
+        return e.what();
+    }
+    return "";
+}
+
 // Match announcements are one-shots on the reliable stream: every field must
 // survive the round trip, and a corrupt kind / truncated payload must be
 // rejected outright rather than decoded into a guessed announcement.
@@ -1939,8 +1951,11 @@ TEST(MessagesTest, MatchEventRoundTripsAndRejectsMalformedPayloads) {
 
     // k_spectator_team is not a team a k_elimination event can name (only k_team_joined may).
     std::vector<std::byte> bad_team = datagram;
-    // winner_team sits before the trailing detail, value 0 and distance 0 (one byte each).
-    bad_team[bad_team.size() - 1 - 1 - 1 - 1] = static_cast<std::byte>(k_spectator_team);
+    // winner_team sits before the trailing detail, value 0, distance 0 and zone index -1 (one byte
+    // each).
+    std::size_t const team_at = bad_team.size() - 1 - 1 - 1 - 1 - 1;
+    ASSERT_EQ(bad_team[team_at], std::byte{2}) << "test setup: the winner_team byte";
+    bad_team[team_at] = static_cast<std::byte>(k_spectator_team);
     EXPECT_THROW(decodeMatchEvent(bad_team), std::runtime_error);
 }
 
@@ -1967,12 +1982,18 @@ TEST(MessagesTest, MatchEventDistanceAboveInt32MaxIsRejected) {
                               .other_agent = 6,
                               .winner_team = 1,
                               .distance_mm = 1};
-    std::vector<std::byte> datagram = encodeMatchEvent(sent);
-    // The payload ends with distance_mm as a varint (1 is one byte): write INT32_MAX + 1 there.
-    datagram.pop_back();
-    appendVarint(datagram,
-                 static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max()) + 1);
-    EXPECT_THROW(decodeMatchEvent(datagram), std::runtime_error);
+    // The payload ends with distance_mm as a varint and zone_index as a zigzag varint (1 and -1
+    // are one byte each): write another distance there.
+    auto const with_distance = [&sent](std::uint64_t distance) {
+        std::vector<std::byte> datagram = encodeMatchEvent(sent);
+        datagram.resize(datagram.size() - 2);
+        appendVarint(datagram, distance);
+        appendZigzagVarint(datagram, k_flag_no_zone);
+        return datagram;
+    };
+    EXPECT_EQ(decodeMatchEvent(with_distance(1)), sent) << "test setup: where the distance is";
+    std::uint64_t const max = std::numeric_limits<std::int32_t>::max();
+    EXPECT_EQ(matchEventError(with_distance(max + 1)), "net message: bad event distance");
 }
 
 // MatchEventKind has three flag kinds (5/6/7) -- all three round-trip, and decode
@@ -2133,9 +2154,9 @@ TEST(MessagesTest, MatchEventFlagDenialWithADetailAboveOneIsRejected) {
                               .detail = 1,
                               .value = 120};
     std::vector<std::byte> datagram = encodeMatchEvent(sent);
-    // detail sits before the trailing value varint (120 zigzags to 240: 2 bytes) + distance 0
-    // (1 byte).
-    std::size_t const detail_at = datagram.size() - 2 - 1 - 1;
+    // detail sits before the trailing value varint (120 zigzags to 240: 2 bytes), distance 0
+    // (1 byte) and zone index -1 (1 byte).
+    std::size_t const detail_at = datagram.size() - 2 - 1 - 1 - 1;
     ASSERT_EQ(datagram[detail_at], std::byte{1}) << "test setup: the detail byte";
     for (std::uint8_t const bad : {std::uint8_t{2}, std::uint8_t{255}}) {
         datagram[detail_at] = static_cast<std::byte>(bad);
@@ -2412,6 +2433,26 @@ TEST(MessagesTest, OverviewRoundTripsWithZeroOneAndEightFlags) {
     EXPECT_EQ(decodeOverview(encodeOverview(frame_with_flags(1))), frame_with_flags(1));
     EXPECT_EQ(decodeOverview(encodeOverview(frame_with_flags(k_overview_flag_cap))),
               frame_with_flags(k_overview_flag_cap));
+}
+
+TEST(MessagesTest, AnOverviewKeepsTheTeamEachFlagBelongsTo) {
+    auto const flag = [](std::uint8_t team, std::int32_t zone_index, std::uint8_t owner) {
+        FlagState f;
+        f.spawn.team_id = team;
+        f.spawn.zone_index = zone_index;
+        f.live.owner_team = owner;
+        return f;
+    };
+    WorldState world;
+    world.flags = {flag(0, 0, 0), flag(0, 1, 1), flag(0, 2, 2), flag(0, k_flag_no_zone, 0),
+                   flag(1, k_flag_no_zone, 0)};
+    OverviewFrame const frame = buildOverviewFrame(world, GameMap{}, std::nullopt);
+
+    OverviewFrame const got = decodeOverview(encodeOverview(frame));
+
+    std::vector<int> teams;
+    for (OverviewFlag const& f : got.flags) teams.push_back(f.team_id);
+    EXPECT_EQ(teams, (std::vector<int>{0, 1, 2, 0, 1}));
 }
 
 TEST(MessagesTest, OverviewRoundTripsAtEveryCap) {
@@ -4359,10 +4400,18 @@ TEST(MatchStateVarintTest, AnElevenByteVarintIsRejected) {
     EXPECT_THROW((void)decodeMatchState(rawMatchState(varintBytes(0), eleven)), std::runtime_error);
 }
 
-/// A k_match_event built from the documented layout, with value and distance as raw varints.
-std::vector<std::byte> rawMatchEvent(MatchEventKind kind, std::vector<std::byte> const& round_index,
-                                     std::vector<std::byte> const& value,
-                                     std::vector<std::byte> const& distance) {
+std::vector<std::byte> zigzagBytes(std::int64_t v) {
+    std::vector<std::byte> out;
+    appendZigzagVarint(out, v);
+    return out;
+}
+
+/// A k_match_event built from the documented layout, with value, distance and zone index as raw
+/// varints.
+std::vector<std::byte> rawMatchEvent(
+    MatchEventKind kind, std::vector<std::byte> const& round_index,
+    std::vector<std::byte> const& value, std::vector<std::byte> const& distance,
+    std::vector<std::byte> const& zone_index = zigzagBytes(k_flag_no_zone)) {
     std::vector<std::byte> dg{static_cast<std::byte>(MessageType::k_match_event),
                               static_cast<std::byte>(kind)};
     dg.insert(dg.end(), round_index.begin(), round_index.end());
@@ -4372,13 +4421,8 @@ std::vector<std::byte> rawMatchEvent(MatchEventKind kind, std::vector<std::byte>
     dg.push_back(std::byte{0});  // detail
     dg.insert(dg.end(), value.begin(), value.end());
     dg.insert(dg.end(), distance.begin(), distance.end());
+    dg.insert(dg.end(), zone_index.begin(), zone_index.end());
     return dg;
-}
-
-std::vector<std::byte> zigzagBytes(std::int64_t v) {
-    std::vector<std::byte> out;
-    appendZigzagVarint(out, v);
-    return out;
 }
 
 TEST(MatchEventVarintTest, TheDocumentedLayoutIsWhatEncodeWrites) {
@@ -4391,6 +4435,59 @@ TEST(MatchEventVarintTest, TheDocumentedLayoutIsWhatEncodeWrites) {
                            .distance_mm = 9};
     EXPECT_EQ(rawMatchEvent(e.kind, varintBytes(300), zigzagBytes(-5), varintBytes(9)),
               encodeMatchEvent(e));
+
+    MatchEventData zone_flag = e;
+    zone_flag.kind = MatchEventKind::k_flag_taken;
+    zone_flag.zone_index = 200;
+    EXPECT_EQ(rawMatchEvent(zone_flag.kind, varintBytes(300), zigzagBytes(-5), varintBytes(9),
+                            zigzagBytes(200)),
+              encodeMatchEvent(zone_flag));
+}
+
+// The zones of a map that k_match_state can carry owners for: 255, so 254 is the last index.
+constexpr std::int32_t k_last_zone_index = 254;
+
+TEST(MatchEventVarintTest, TheZoneIndexRoundTripsForEveryFlagKind) {
+    for (MatchEventKind const kind :
+         {MatchEventKind::k_flag_taken, MatchEventKind::k_flag_returned,
+          MatchEventKind::k_flag_captured, MatchEventKind::k_flag_dropped}) {
+        for (std::int32_t const zone : {k_flag_no_zone, 0, k_last_zone_index}) {
+            MatchEventData const e{.kind = kind,
+                                   .subject_agent = 4,
+                                   .winner_team = 2,
+                                   .distance_mm = 9,
+                                   .zone_index = zone};
+            EXPECT_EQ(decodeMatchEvent(encodeMatchEvent(e)), e)
+                << "kind " << static_cast<int>(kind) << " zone " << zone;
+        }
+    }
+}
+
+// The far values are the ones that would turn into a legal index if cut to 32 or 8 bits.
+TEST(MatchEventVarintTest, AZoneIndexOutsideTheLegalRangeIsRejected) {
+    std::int64_t const two32 = std::int64_t{1} << 32;
+    for (std::int64_t const bad :
+         {std::int64_t{k_flag_no_zone} - 1, std::int64_t{k_last_zone_index} + 1, std::int64_t{256},
+          two32, two32 - 1, -two32, std::numeric_limits<std::int64_t>::min(),
+          std::numeric_limits<std::int64_t>::max()}) {
+        EXPECT_EQ(matchEventError(rawMatchEvent(MatchEventKind::k_flag_taken, varintBytes(0),
+                                                zigzagBytes(0), varintBytes(0), zigzagBytes(bad))),
+                  "net message: bad event zone")
+            << bad;
+    }
+}
+
+TEST(MatchEventVarintTest, ADatagramWithoutItsWholeZoneIndexIsTruncated) {
+    std::vector<std::byte> const whole = zigzagBytes(k_last_zone_index);
+    ASSERT_EQ(whole.size(), 2u) << "test setup: a zone index that can be cut in half";
+    for (std::size_t keep = 0; keep < whole.size(); ++keep) {
+        std::vector<std::byte> const part(whole.begin(),
+                                          whole.begin() + static_cast<std::ptrdiff_t>(keep));
+        EXPECT_EQ(matchEventError(rawMatchEvent(MatchEventKind::k_flag_taken, varintBytes(0),
+                                                zigzagBytes(0), varintBytes(0), part)),
+                  "net message: truncated match event")
+            << keep << " bytes";
+    }
 }
 
 TEST(MatchEventVarintTest, EveryKindRoundTripsWithExtremeAllowedValues) {
@@ -4416,7 +4513,7 @@ TEST(MatchEventVarintTest, EveryKindRoundTripsWithExtremeAllowedValues) {
     }
 }
 
-TEST(MatchEventVarintTest, BytesAfterTheDistanceAreIgnored) {
+TEST(MatchEventVarintTest, BytesAfterTheZoneIndexAreIgnored) {
     MatchEventData const e{.kind = MatchEventKind::k_player_left, .subject_agent = 4};
     std::vector<std::byte> dg = encodeMatchEvent(e);
     dg.push_back(std::byte{0x80});
