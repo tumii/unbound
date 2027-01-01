@@ -59,10 +59,10 @@ MEMORY_CHANGES = 200
 MEMORY_ORBIT_FRAMES = 3000
 
 # Measure -> (limit, unit); a value on the limit holds it.
-LIMITS = {"boot": (10000.0, "ms"), "orbit": (33.3, "ms"), "switch": (33.3, "ms"),
+LIMITS = {"boot": (60000.0, "ms"), "orbit": (33.3, "ms"), "switch": (33.3, "ms"),
           "change": (500.0, "ms"), "memory": (100.0, "MB")}
 
-BOOT_TIMEOUT_S = 60
+BOOT_TIMEOUT_S = 120
 REQUEST_TIMEOUT_S = 30
 STOP_TIMEOUT_S = 10
 

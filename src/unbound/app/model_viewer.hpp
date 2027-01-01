@@ -22,7 +22,7 @@ inline constexpr int k_model_view_width_px = 1280;
 inline constexpr int k_model_view_height_px = 720;
 
 /// \brief How long the viewer stays without a request before it ends itself.
-inline constexpr std::chrono::milliseconds k_model_viewer_idle_limit{30'000};
+inline constexpr std::chrono::milliseconds k_model_viewer_idle_limit{300'000};
 
 /// \brief What `--model-view` is told.
 struct ModelViewerArgs {
