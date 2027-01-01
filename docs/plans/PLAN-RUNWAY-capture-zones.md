@@ -138,8 +138,6 @@ From piece 2b:
 - Test: a captured zone is 0 after `GameServer::resetWorld` on the same map, and stays 0 after a tick.
 - A CTF with kill scoring (none exists) would need `isZoneFlag` in `flagKillMultiplier` and in the teamless hold score.
 
-For piece 3 (orchestrator's decision, in the coder's brief): a held body that `respawnForLive` skips at go-live, because even its current suit is over the cap, is withdrawn from the now neutral zone like any other and its player picks again.
-For piece 3b: `effectiveSpawnZoneTeam` indexes `zone_owners` without a size check, and on a map change a client keeps the old match state until a new one arrives. Guard `acceptSpawnPick` and the overlay in `frame_assembly.cpp` by size too, or show that they cannot run then.
 For piece 4: outdated comments on empty zone owners in `render/session_types.hpp` 123-124, `render/renderer_api.hpp` 558-561 and `render/renderer.hpp` 472.
 For piece 4, named by no plan yet: the own-flag alarm (`session/sound_feed.cpp` `flagCueFor`) stays silent for a zone's owner; the message tone (`ui/event_log.hpp` `flagTone`, `flagAnnouncementFor`) shows an owner the loss of its zone flag as good news; `OverviewFlag` carries only the team, so an owner's colour there needs a wire field; `shell/voice_timers.cpp`, `ui/spectator_rows.cpp` and the HUD score panel read `spawn.team_id`; a zone looked up by `zone_index` needs a range check.
 For piece 4: `spawnZoneShown` hides a neutral zone from viewers on a numbered team; only spectators and team-0 viewers see it in MERC grey.

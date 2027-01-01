@@ -131,7 +131,7 @@ None: no wire layout, version, kernel, map or table change. Both kernel hashes s
 2. In the tick an enemy captures a zone, a joiner's and the ego's held body in it is gone from `state()`, with no `DeathEvent` for it and its deaths count unchanged.
 3. That player gets exactly one `k_spawn_spot_lost_line` and one refusal (`k_no_spot`, or one more in `localRespawnRefusals()`).
 4. A body past its hold in the same zone stays; its player's recorded request is cleared, so its next death is refused with `k_no_spot` and builds no body.
-5. On the go-live tick no player with a body is refused: one held in, or with a pick in, a zone that turns neutral has a body in a zone that serves its team. (One who dies in that very tick with such a pick is refused like any death without a pick.)
+5. On the go-live tick no player with a body is refused: one held in, or with a pick in, a zone that turns neutral has a body in a zone that serves its team. Two exceptions: one who dies in that very tick with such a pick is refused like any death without a pick; a held body that `respawnForLive` skips, because even its current suit is over the cap, is withdrawn from the now neutral zone and refused like any other.
 6. A `k_match_state` with the new owners is sent in the tick of the capture.
 7. On a map without a flag zone, and in `k_shootout`, every existing host test passes unedited. If a test counts the match states of a slice-wars map, the extra one on an owner change is right, and the tester adjusts it.
 

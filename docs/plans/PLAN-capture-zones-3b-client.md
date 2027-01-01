@@ -16,6 +16,7 @@ When a team loses a zone, its players' spawn screens open without the lost spot,
 In:
 - The shell forgets the remembered spot when its zone is lost.
 - Local play: refusal at a request, the lost pick forgotten, the held ego withdrawn, the go-live case.
+- The shell reads zone owners only when they fit the loaded map.
 
 Out:
 - The host (piece 3). Colours, markers and texts beyond the chat line (piece 4).
@@ -29,6 +30,7 @@ After `PLAN-capture-zones-3-respawn.md`: `spawnSpotLost` and `k_spawn_spot_lost_
 - `src/unbound/shell/funnel_state.hpp`: `FunnelState::remembered_spawn` is the last published spot, `reopen_with_spot` whether the screen was opened with one. `forgetSpotOnTeamChange` (`funnel.cpp`) resets both. `acceptSpawnPick` already refuses a pick outside the team's zones from `view.match.zone_owners`.
 - `src/unbound/shell/shell.cpp`: each frame calls `syncFunnelFromView`, later `updateDeath`, which opens the spawn screen on a refusal and reads `remembered_spawn` for `reopen_with_spot`.
 - `SessionView::match.zone_owners` is empty before the first match state and for a delayed watcher (`redactedMatchState`).
+- After a map change a client keeps the old map's owners until the next match state. `effectiveSpawnZoneTeam` indexes them without a size check, and both shell readers pass them on as they are: `acceptSpawnPick` (`funnel_state.cpp`) and the zone overlay (`frame_assembly.cpp`), which draws on the spawn screen a map change opens. Fewer old owners than new zones is a read past the end.
 - `src/unbound/session/local_session.cpp`: `last_respawn` is the last served request; `serve_ego_respawn` serves one and counts a refusal; `answer_ego_death` and `answer_ego_round_end` follow each of the two `server.tick` calls. A death without `last_respawn` counts a refusal. Local play has no go-live respawn: bodies stay where they are.
 - `src/unbound/session/local_respawn.hpp` holds the tested part of that path (`respawnLocalEgo`).
 - No issue file is closed.
@@ -36,6 +38,7 @@ After `PLAN-capture-zones-3-respawn.md`: `spawnSpotLost` and `k_spawn_spot_lost_
 ## Design
 
 - **Shell.** `forgetLostSpot` runs right after `syncFunnelFromView`, so the spawn screen that `updateDeath` opens in that frame has no spot. Commands earlier in the frame are covered by `acceptSpawnPick`.
+- **Owners that fit.** `zoneOwnersForMap` is the shell's only way to the view's zone owners: `acceptSpawnPick`, the overlay in `frame_assembly.cpp` and `forgetLostSpot` all use it. Owners of another length count as none, so the overlay and the pick rule fall back to the authored owners until the new match state arrives.
 - **Local play.** A pure function in `local_respawn` says what is lost; the session thread acts on it in a lambda `answer_lost_spawn(phase_before)`, called after both `server.tick` calls, before `answer_ego_death`. It does nothing in a tutorial. `phase_before` is `server.match().phase` before the tick.
   - `k_none`: nothing.
   - `k_request`: `last_respawn` is reset, the line is posted.
@@ -47,15 +50,26 @@ After `PLAN-capture-zones-3-respawn.md`: `spawnSpotLost` and `k_spawn_spot_lost_
 
 ### Public API sketch
 
+`src/unbound/shell/funnel_state.hpp`:
+
+```cpp
+/// \brief The view's live zone owners for `map`: view.match.zone_owners when it has exactly
+///   map.zones.size() entries, else empty (the authored owners for every reader).
+/// \detail Empty before the first match state, for a state without owners, and after a map change
+///   until the new map's match state when the two maps' zone counts differ. The span points into
+///   `view`.
+[[nodiscard]] std::span<std::uint8_t const> zoneOwnersForMap(SessionView const& view,
+                                                             GameMap const& map);
+```
+
 `src/unbound/shell/funnel.hpp`:
 
 ```cpp
 /// \brief Forgets a remembered spot whose zone the picking team lost: when
-///   spawnSpotLost(map, pickingTeam(state), view.match.zone_owners, the spot's x, y),
+///   spawnSpotLost(map, pickingTeam(state), zoneOwnersForMap(view, map), the spot's x, y),
 ///   remembered_spawn and reopen_with_spot reset.
 /// \detail Nothing else changes: no request is issued, the screen stays. Nothing happens without a
-///   remembered spot, and while view.match.zone_owners does not have exactly map.zones.size()
-///   entries (no match state yet, one without owners, or another map's).
+///   remembered spot, and while zoneOwnersForMap(view, map) is empty.
 ///   Frame order (shell::stepShell): right after syncFunnelFromView, before updateDeath.
 void forgetLostSpot(FunnelState& state, SessionView const& view, GameMap const& map);
 ```
@@ -84,9 +98,9 @@ enum class LocalSpawnLoss : std::uint8_t {
 
 ### Blast radius
 
-Dependents, at 7910b5a03: `//src/unbound/shell:funnel` 24, `//src/unbound/session:local_respawn` 18, `//src/unbound/session:local_session` 16. No shared header changes.
-Size: 9 files (`funnel.hpp/.cpp`, `shell.cpp`, `local_respawn.hpp/.cpp`, `local_session.hpp/.cpp`, two `BUILD.bazel`), two modules, about 40 coder turns.
-`main` has changed `shell.cpp`, `local_session.cpp` and both `BUILD.bazel` since the fork, so the branch's merge from `main` may conflict there.
+Dependents, at 7910b5a03: `//src/unbound/shell:funnel_state` 27, `//src/unbound/shell:funnel` 24, `//src/unbound/session:local_respawn` 18, `//src/unbound/session:local_session` 16; `//src/unbound/shell:frame_assembly` 22 at da18a4373. No shared header changes.
+Size: 12 files (`funnel_state.hpp/.cpp`, `funnel.hpp/.cpp`, `frame_assembly.cpp`, `shell.cpp`, `local_respawn.hpp/.cpp`, `local_session.hpp/.cpp`, two `BUILD.bazel`), two modules, about 45 coder turns.
+`main` has changed `shell.cpp`, `frame_assembly.cpp`, `local_session.cpp` and both `BUILD.bazel` since the fork, so the branch's merge from `main` may conflict there.
 
 ### Derived data
 
@@ -100,9 +114,12 @@ None.
 4. In local play a tick that goes live leaves an ego held in a captured side base held in its team's zone, with no refusal counted.
 5. In local play a request for a lost spot gives no body, one line and one more refusal.
 6. On a map without a flag zone every existing shell and session test passes unedited.
+7. In `src/unbound/shell`, only `zoneOwnersForMap` reads `SessionView::match.zone_owners` (tests aside).
 
 ## Test contract
 
+- `zoneOwnersForMap`: as many owners as zones, one fewer, one more, none; a map without zones.
+- `acceptSpawnPick` and the overlay's `spawn_zone_effective_teams`, on a map with a linked spawn zone: with owners of another length both answer as with empty owners.
 - `forgetLostSpot`: spot in the flag zone with owner own team / neutral / enemy; spot in the home zone; no spot; owners empty; owners of another length; the funnel's pick of a team against `server_team` (what `pickingTeam` gives). Assert both fields, and that `app_mode`, `map_edit_mode` and the requests are untouched.
 - Shell, one frame through `stepShell`: a view in play without a body, with one more respawn refusal and owners that lose the spot: the spawn screen is up, without a remembered spot and with `reopen_with_spot` false.
 - `localSpawnLoss`: body held / past its hold / none, each in a lost and in a served zone, with `last_respawn` unset, lost and served; the held body wins over the request; a spectator gives `k_none`.
@@ -122,9 +139,10 @@ Supersedes none.
 
 Each step builds on its own and ends in a commit.
 
-1. `forgetLostSpot` with its dep, and the call in `shell.cpp`.
-2. `LocalSpawnLoss` and `localSpawnLoss`.
-3. `local_session`: the request rule and `answer_lost_spawn`, the dep and the header comment.
+1. `zoneOwnersForMap`, and its use in `acceptSpawnPick` and `frame_assembly.cpp`.
+2. `forgetLostSpot` with its dep, and the call in `shell.cpp`.
+3. `LocalSpawnLoss` and `localSpawnLoss`.
+4. `local_session`: the request rule and `answer_lost_spawn`, the dep and the header comment.
 
 Not beside another plan that edits `shell.cpp` or `local_session.cpp`.
 
@@ -141,7 +159,7 @@ None.
 - [x] Playtest steps hold only what a human must see, in absolute terms; none is superseded.
 - [x] P-FUNNEL-45 is free on this branch (the last one is P-FUNNEL-44); no "with tests" in coder steps.
 - [x] No new module edge; no include cycle.
-- [x] Blast radius filled in; no shared header changes; two modules, 9 files.
+- [x] Blast radius filled in; no shared header changes; two modules, 12 files.
 - [x] Simulation invariants hold: nothing in `stepWorld` changes.
 - [x] Acceptance criteria and test contract cover every "In" scope line; what only the reviewer can check is named.
 - [x] Open questions empty.
